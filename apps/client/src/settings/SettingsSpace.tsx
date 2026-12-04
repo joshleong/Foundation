@@ -14,6 +14,7 @@
  */
 
 import { setWheelMode, wheelMode } from "../lib/wheel";
+import { setEmptyCardWhere, useEmptyCardWhere } from "../lib/sectionStart";
 import { useEffect, useState } from "react";
 import type { UserInfo } from "@foundation/protocol";
 import { chooseNight, nightChoice, onNight } from "@foundation/ui";
@@ -108,6 +109,27 @@ export function Group({ title, note, children }: { title: React.ReactNode; note?
       </div>
       <div className="set-rows">{children}</div>
     </section>
+  );
+}
+
+/** where the "Bring work here" card shows in an empty section (lib/sectionStart.ts) */
+function EmptyCardRow() {
+  const where = useEmptyCardWhere();
+  return (
+    <Row
+      name="The card in an empty section"
+      detail={where === "first" ? "Shown only in a grid's top-left section, while it's empty. Other new sections start bare." : "Shown in the middle of every empty section until something is put in it."}
+    >
+      <Seg
+        label="The card in an empty section"
+        value={where}
+        options={[
+          { id: "first", label: "First section only" },
+          { id: "every", label: "Every empty section" },
+        ]}
+        onChange={setEmptyCardWhere}
+      />
+    </Row>
   );
 }
 
@@ -212,6 +234,7 @@ function GeneralTab({ user }: { user: UserInfo }) {
             }}
           />
         </Row>
+        <EmptyCardRow />
         <Row name="Side menu" detail={ui.pane ? "Open. It stays the way you leave it; the top bar's first button folds it." : "Folded. It stays the way you leave it; the top bar's first button opens it."} />
       </Group>
 
