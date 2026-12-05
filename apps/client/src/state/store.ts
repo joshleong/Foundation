@@ -2003,6 +2003,8 @@ export function moveObjectToSection(id: string, sectionId: string, at?: { wx: nu
     [found.key]: { ...(state[found.key] as Record<string, AnyObject>), [id]: { ...found.obj, sectionId, ...pos } },
     ...(inView ? { activeSectionId: sectionId, activeObjectId: id } : {}),
   } as Partial<AppState>);
+  // a card carried into another section is news to whoever reads that as a move (the Plan grid: plan/planLive.ts)
+  if (typeof window !== "undefined") window.dispatchEvent(new CustomEvent("foundation:carried", { detail: { id, from: found.obj.sectionId, to: sectionId } }));
 }
 
 /** a fresh, empty section in an uncovered cell, without moving the camera (a card is about to land in it) */
@@ -2588,6 +2590,7 @@ const PANEL_SIZE: Record<PanelMeta["panel"], [number, number]> = {
   character: [460, 720],
   grid: [720, 520],
   kanban: [1480, 980],
+  plancard: [400, 330],
   design: [1180, 900],
   pipeline: [1480, 330],
   collection: [360, 420],

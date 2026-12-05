@@ -25,6 +25,7 @@ export * from "./localdev.ts";
 export * from "./flows.ts";
 export * from "./outlets.ts";
 export * from "./council.ts";
+export * from "./plan.ts";
 // the spreadsheet engine (2026-12-04: one for the browser and the server, so an agent reads what a person sees)
 export * from "./sheet/formula.ts";
 export * from "./sheet/workbook.ts";
@@ -315,6 +316,7 @@ export type PanelKind =
   | "crew" // the agents of the section it sits in: who is at work there, what each is doing, and a place to ask one
   | "grid" // a grid inside this one (2026-11-15): the section that holds it stands for a child grid and opens it
   | "kanban" // a kanban board: columns of cards moved between them (the plan is one)
+  | "plancard" // one card of Foundation's plan, drawn live from the server's file (`source`: the plan card's id, or PLAN_SUMMARY); feedback on it is the server's (plan.ts)
   | "design" // a chapter of the design language, live on its tokens
   | "uploader" // Foundation's avatars: the characters wired into it are avatars on every Foundation; it uploads them to main's starter set, pressed or on a timer (avatars.ts)
   | "collection" // a collector: gathers what the cards wired into it make (pictures, characters) and can lay it out in a section; tiles drag out as copies
@@ -350,7 +352,7 @@ export interface PanelDoc extends ObjectBaseDoc {
   ports: Port[];
   /** the child grid a "grid" card stands for (a board id); kept by the server when a grid is put inside another */
   board?: string;
-  /** what a "kanban" card shows ("plan": Foundation's own plan) or which chapter a "design" card draws */
+  /** what a "kanban" card shows ("plan": Foundation's own plan), which chapter a "design" card draws, or which plan card a "plancard" draws */
   source?: string;
   /** which node of the Character studio's flow a "pipeline" card is (characters.ts PIPELINE_NODES); absent on the one-card flow of 2026-11-16 */
   node?: string;

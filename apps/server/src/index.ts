@@ -72,6 +72,7 @@ import { flushTimeline, startTimeline, timelineRoutes } from "./timeline.ts";
 import { answerAsk, startMachineAsks } from "./machineasks.ts";
 import { answerAppToolAsk } from "./apptools.ts";
 import { createPlanCard, movePlanCard, readPlan, syncPlan, type NewCard } from "./plan.ts";
+import { planGridRoutes } from "./plangrid.ts";
 import { startDigest } from "./digest.ts";
 import { boardHasChannel, buildSlackBoard, fromBridge, joinFor, setAgents, setCurator, slackLiveStatus, startSlackLive, syncChannel, type BridgeMessage } from "./slacklive.ts";
 import { avatarRoutes, startAvatars } from "./avatars.ts";
@@ -372,6 +373,8 @@ r.post("/api/plan/sync", async (req) => {
   const u = requirePerson(req, "Syncing the plan with GitHub");
   return syncPlan(u);
 });
+// the Plan grid: feedback on a card, the plan's live changes, and the evidence each slice left (plangrid.ts)
+planGridRoutes(r);
 
 // who may edit a board: an admin, in person (an admin's agent token can't change roles)
 r.post("/api/boards/:id/people", async (req) => {

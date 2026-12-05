@@ -61,6 +61,9 @@ export const READ_TOOLS = new Set([
   "run_code",
   // the agents at work on the grid (worktrail.ts): the grid's shape, never another run's words
   "concurrent_work",
+  // Foundation's plan (plantools.ts): the file and the feedback on its cards; reads only
+  "read_plan",
+  "plan_feedback",
 ]);
 
 function accountRole(userId: string): BoardRole {

@@ -7,12 +7,15 @@
  * just not listed in All Grids: they're reached from Settings.
  */
 
-import { DESIGN_CHAPTERS, boardMaps, logActivity, uid, type PanelDoc, type SectionDoc } from "@foundation/protocol";
+import { DESIGN_CHAPTERS, PLAN_GRID, boardMaps, logActivity, uid, type PanelDoc, type SectionDoc } from "@foundation/protocol";
 import { editBoard, ensureBoardRow, getBoard } from "./boards.ts";
+import { openPlanGrid } from "./plangrid.ts";
 
 export const SYSTEM_GRIDS = {
   plan: { id: "foundation-plan", name: "The plan" },
   design: { id: "foundation-design", name: "Design language" },
+  // the plan as a grid of its cards (plangrid.ts): reached from ⌘K and Settings → Plan, kept in step with the file
+  plangrid: PLAN_GRID,
 } as const;
 export type SystemGridKey = keyof typeof SYSTEM_GRIDS;
 
@@ -31,6 +34,7 @@ function hosted(m: ReturnType<typeof boardMaps>, sec: SectionDoc, panel: "kanban
 
 /** the grid's id, made and laid out if this is the first time */
 export function openSystemGrid(key: SystemGridKey): { id: string; made: boolean } {
+  if (key === "plangrid") return openPlanGrid();
   const { id, name } = SYSTEM_GRIDS[key];
   ensureBoardRow(id, name);
   if (boardMaps(getBoard(id).doc).sections.size > 0) return { id, made: false };

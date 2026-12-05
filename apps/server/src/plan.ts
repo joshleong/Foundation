@@ -14,29 +14,8 @@ import { GH_ENV } from "./github.ts";
 import { existsSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
-import type { UserInfo } from "@foundation/protocol";
+import type { Plan, PlanCard, UserInfo } from "@foundation/protocol";
 import { HttpError } from "./http.ts";
-
-export interface PlanCard {
-  id: string;
-  title: string;
-  kind: "bug" | "plan" | "hookup";
-  milestone: string;
-  area: string;
-  status: string;
-  body: string;
-  issue?: number | null;
-  /** moved in the app since the last push to GitHub */
-  moved?: { by: string; at: number; from: string } | null;
-}
-export interface Plan {
-  about: string;
-  repo: string;
-  syncedAt: string | null;
-  columns: Array<{ id: string; name: string; hint: string }>;
-  milestones: Array<{ id: string; name: string; about: string }>;
-  cards: PlanCard[];
-}
 
 export function planFile(): string {
   return process.env.FOUNDATION_PLAN_FILE ?? resolve(dirname(fileURLToPath(import.meta.url)), "..", "..", "..", "docs", "plan.json");

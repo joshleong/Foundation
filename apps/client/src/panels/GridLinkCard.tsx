@@ -67,6 +67,7 @@ const GLYPH: Record<string, string> = {
   character: "☺",
   grid: "▦",
   kanban: "▥",
+  plancard: "▤",
   connector: "⇄",
   agent: "✦",
   crew: "✦",

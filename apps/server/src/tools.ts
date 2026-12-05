@@ -96,6 +96,7 @@ import { layFlowExamples } from "./flows.ts";
 import { ensureTwinApp, layFactoryTwin } from "./factorytwin.ts";
 import { addCharacterPipeline, collectionOf, copyOut, layOut as layOutCollection, putIn, takeOut } from "./collections.ts";
 import { CHAT_TOOLS } from "./chattools.ts";
+import { PLAN_TOOLS } from "./plantools.ts";
 import { addReplayCard, placeFile, timelineText, userById } from "./replay.ts";
 import { canSeeChannel, getChannel } from "./chat.ts";
 import { codeHash, codeTools, NO_REPLAY } from "./codemode.ts";
@@ -232,6 +233,7 @@ const PANEL_SIZES: Record<PanelKind, [number, number]> = {
   uploader: [960, 1100],
   grid: [720, 520],
   kanban: [1480, 980],
+  plancard: [400, 330],
   design: [1180, 900],
   pipeline: [1480, 330],
   collection: [360, 420],
@@ -2098,6 +2100,8 @@ export const TOOLS: BoardTool[] = [
   }),
   // ChatForm (chattools.ts): channels, read, search, post, react — the person's own access, no board
   ...CHAT_TOOLS,
+  // Foundation's plan (plantools.ts): read it and the feedback on its cards, and answer that feedback; no board
+  ...PLAN_TOOLS,
   // code mode (codemode.ts): find tools by what they do, and run a script that calls them through runTool
   ...codeTools({ tools: () => TOOLS, run: (ctx, name, input) => runTool(ctx, name, input) }),
 ];

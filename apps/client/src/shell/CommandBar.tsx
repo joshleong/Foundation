@@ -9,6 +9,7 @@ import { openNeuron } from "../neuron/open";
 import { goChat, goSettings, goToday } from "../lib/place";
 import { openCouncil } from "../lib/councilOpen";
 import { newCharacter, openCharacterStudio } from "../lib/characterStudio";
+import { openPlanGrid } from "../plan/planLive";
 import { keys } from "../lib/keys";
 import { openSlackBoard } from "../lib/slackBoard";
 import { useEffect, useMemo, useRef, useState } from "react";
@@ -193,6 +194,7 @@ export function CommandBar() {
       { id: "timeline", glyph: "◷", label: "Timeline", hint: "this grid's past: what changed, who was here, what was said", keys: "H", run: () => openGridTimeline() },
       ...(sec && st.sections[sec] ? [{ id: "timeline-section", glyph: "◷", label: `Timeline of ${st.sections[sec].name}`, hint: "scrub just this section", run: () => openSectionTimeline(sec) }] : []),
       { id: "character-studio", glyph: "☺", label: "Open the Character studio", hint: "inspiration → sheet → 3D model or mesh avatar, for the council", run: () => void openCharacterStudio() },
+      { id: "plan-grid", glyph: "▤", label: "Open the Plan grid", hint: "every open card of the plan, to pick, talk into and give feedback on", run: () => void openPlanGrid() },
       ...(sec ? [{ id: "character", glyph: "☺", label: "Add a character to this section", hint: "a card that draws, models and animates an avatar", run: () => void newCharacter(sec) }] : []),
       { id: "note", glyph: "¶", label: "Add a note", run: () => void addNote(sec) },
       { id: "text", glyph: "T", label: "Add text", hint: "one line, set large, for showing", run: () => void addText(sec) },

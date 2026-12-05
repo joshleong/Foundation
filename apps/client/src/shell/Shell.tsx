@@ -39,6 +39,7 @@ import { RepoDrawer } from "./RepoDrawer";
 import { HuddlePip } from "./HuddlePip";
 import { UploadTray } from "./UploadTray";
 import { SidePane, isSystemGrid } from "./SidePane";
+import { PlanTellLine } from "../panels/PlanCardView";
 import { Today } from "../today/Today";
 import { SettingsSpace, SETTINGS_GRIDS } from "../settings/SettingsSpace";
 import { ChatForm } from "../chat/ChatForm";
@@ -362,6 +363,7 @@ export function Shell({ user, route, titleActive = true }: { user: UserInfo; rou
       {onGrid && <ImageViewLayer />}
       <ContextMenuView />
       <CommandBar />
+      <PlanTellLine />
       <Present />
       <RepoDrawer />
       <HuddlePip />

@@ -1,0 +1,567 @@
+/* A card of the plan on the Plan grid (PlanCardView.tsx). On tokens only; it adapts to its width (260 / 400 / 560). */
+
+.panel-plancard .panel-inner {
+  height: var(--h, 100%);
+}
+
+.pc {
+  container-type: inline-size;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  height: 100%;
+  padding: var(--space-3) var(--space-4) var(--space-3);
+  overflow: auto;
+  color: var(--ink);
+  font: var(--text-13) / 1.45 var(--font-sans);
+  border-radius: var(--radius-card);
+  box-shadow: inset 0 0 0 2px transparent;
+}
+.pc.is-picked {
+  box-shadow: inset 0 0 0 2px var(--select);
+  background: var(--select-soft);
+}
+.pc.is-refused {
+  box-shadow: inset 0 0 0 2px var(--color-bad);
+}
+
+/* ---- the line of quiet facts ---- */
+.pc-meta {
+  display: flex;
+  align-items: center;
+  gap: var(--space-1);
+  min-height: 20px;
+  font-size: var(--text-11);
+  color: var(--ink-soft);
+  white-space: nowrap;
+}
+.pc-chip {
+  padding: 0 var(--space-2);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-pill);
+  line-height: 18px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: 120px;
+}
+.pc-kind.is-bug {
+  border-color: color-mix(in srgb, var(--color-bad) 45%, transparent);
+}
+.pc-kind.is-hookup {
+  border-color: color-mix(in srgb, var(--color-warn) 55%, transparent);
+}
+.pc-milestone {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  min-width: 0;
+}
+.pc-gap {
+  flex: 1;
+}
+.pc-moved {
+  padding: 0 var(--space-2);
+  border-radius: var(--radius-pill);
+  line-height: 18px;
+  color: var(--ink);
+  background: color-mix(in srgb, var(--color-warn) 22%, transparent);
+}
+.pc-issue {
+  color: var(--accent);
+  font-family: var(--font-code);
+  text-decoration: none;
+}
+.pc-issue:hover {
+  text-decoration: underline;
+}
+.pc-issue.is-none {
+  color: var(--ink-faint);
+  font-family: var(--font-sans);
+}
+
+.pc-title {
+  margin: 0;
+  font: 600 var(--text-14) / 1.3 var(--font-sans);
+  color: var(--ink);
+}
+
+.pc-body {
+  margin: 0;
+  color: var(--ink-soft);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
+  overflow: hidden;
+  cursor: pointer;
+}
+.pc-body.is-open {
+  display: block;
+  -webkit-line-clamp: unset;
+}
+
+/* ---- evidence ---- */
+.pc-strip {
+  display: flex;
+  gap: var(--space-1);
+  overflow: hidden;
+  flex: none;
+}
+.pc-thumb {
+  flex: none;
+  width: 64px;
+  height: 40px;
+  padding: 0;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-card);
+  background: var(--paper-raised);
+  overflow: hidden;
+  cursor: zoom-in;
+  display: grid;
+  place-items: center;
+  color: var(--ink-soft);
+}
+.pc-thumb img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+.pc-thumb:hover {
+  border-color: var(--line-strong);
+}
+.pc-play {
+  font-size: var(--text-12);
+}
+.pc-more {
+  align-self: center;
+  font-size: var(--text-11);
+  color: var(--ink-faint);
+}
+
+/* ---- feedback ---- */
+.pc-foot {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  margin-top: auto;
+}
+.pc-count {
+  height: 22px;
+  padding: 0 var(--space-2);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-pill);
+  background: transparent;
+  color: var(--ink);
+  font: var(--text-12) var(--font-sans);
+  cursor: pointer;
+}
+.pc-count.is-none {
+  color: var(--ink-soft);
+}
+/* amber is a person's feedback that no agent has answered yet: colour means state */
+.pc-count.is-waiting {
+  border-color: var(--color-warn);
+  background: color-mix(in srgb, var(--color-warn) 18%, transparent);
+}
+.pc-wait-word {
+  color: var(--ink-soft);
+}
+.pc-refusal {
+  font-size: var(--text-12);
+  color: var(--color-bad);
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.pc-rows {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+.pc-rows-empty {
+  margin: 0;
+  font-size: var(--text-12);
+  color: var(--ink-faint);
+}
+.pc-row {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: var(--space-1) var(--space-6) var(--space-1) var(--space-2);
+  border-left: 2px solid var(--line-strong);
+}
+.pc-row.is-person {
+  color: var(--ink);
+}
+/* violet is an agent's, always and only */
+.pc-row.is-agent {
+  border-left-color: var(--color-agent);
+  color: var(--ink-soft);
+}
+.pc-row.is-resolved {
+  opacity: 0.6;
+}
+.pc-row-who {
+  display: flex;
+  align-items: center;
+  gap: var(--space-1);
+  font: 600 var(--text-11) var(--font-sans);
+}
+.pc-row-who time {
+  font-weight: 400;
+  color: var(--ink-faint);
+}
+.pc-agent-mark {
+  width: 8px;
+  height: 8px;
+  border-radius: var(--radius-pill);
+  background: var(--color-agent);
+}
+.pc-row-text {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.pc-voice {
+  height: 28px;
+  width: 100%;
+}
+.pc-tick,
+.pc-ticked {
+  position: absolute;
+  top: var(--space-1);
+  right: 0;
+  width: 22px;
+  height: 22px;
+  display: grid;
+  place-items: center;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-pill);
+  background: transparent;
+  color: var(--ink-soft);
+  font-size: var(--text-12);
+}
+.pc-tick {
+  cursor: pointer;
+}
+.pc-tick:hover {
+  border-color: var(--color-ok);
+  color: var(--color-ok);
+}
+.pc-ticked {
+  border-color: transparent;
+  color: var(--color-ok);
+}
+
+/* ---- the line at the foot ---- */
+.pc-say {
+  display: flex;
+  align-items: center;
+  gap: var(--space-1);
+  flex: none;
+}
+.pc-say-text {
+  flex: 1;
+  min-width: 0;
+  height: 28px;
+  padding: 0 var(--space-2);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-pill);
+  background: var(--paper);
+  color: var(--ink);
+  font: var(--text-13) var(--font-sans);
+}
+.pc-say-text:focus {
+  outline: none;
+  border-color: var(--select);
+}
+.pc-mic,
+.pc-clip {
+  flex: none;
+  height: 28px;
+  min-width: 28px;
+  display: grid;
+  place-items: center;
+  padding: 0 var(--space-1);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-pill);
+  background: transparent;
+  color: var(--ink-soft);
+  font: var(--text-12) var(--font-sans);
+  cursor: pointer;
+}
+.pc-mic.is-on {
+  border-color: var(--color-bad);
+  color: var(--color-bad);
+}
+.pc-rec-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: var(--radius-pill);
+  background: var(--color-bad);
+}
+@media (prefers-reduced-motion: no-preference) {
+  /* only while a recording is happening */
+  .pc-say.is-recording .pc-rec-dot {
+    animation: pc-rec 1.2s var(--ease-move) infinite alternate;
+  }
+}
+@keyframes pc-rec {
+  to {
+    opacity: 0.35;
+  }
+}
+.pc-send {
+  flex: none;
+  height: 28px;
+  padding: 0 var(--space-3);
+  border: 0;
+  border-radius: var(--radius-pill);
+  background: var(--ink);
+  color: var(--paper);
+  font: 600 var(--text-12) var(--font-sans);
+  cursor: pointer;
+}
+.pc-send:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+
+/* ---- no longer on the plan, or still reading ---- */
+.pc.is-gone {
+  justify-content: center;
+  align-items: center;
+  text-align: center;
+  color: var(--ink-soft);
+}
+.pc-gone {
+  margin: 0;
+  font: 600 var(--text-14) var(--font-sans);
+}
+.pc-gone-id {
+  margin: 0;
+  font: var(--text-12) var(--font-code);
+  color: var(--ink-faint);
+}
+
+/* ---- Done, in sum ---- */
+.pc-big {
+  margin: 0;
+  font: 600 var(--text-32) / 1 var(--font-display);
+}
+.pc-big span {
+  font: 400 var(--text-14) var(--font-sans);
+  color: var(--ink-soft);
+}
+.pc-cols {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: 2px var(--space-3);
+  font-size: var(--text-12);
+  color: var(--ink-soft);
+}
+.pc-cols li {
+  display: contents;
+}
+.pc-cols b {
+  color: var(--ink);
+  font-weight: 600;
+  text-align: right;
+}
+.pc-synced,
+.pc-said {
+  margin: 0;
+  font-size: var(--text-12);
+  color: var(--ink-soft);
+}
+.pc-waiting-sync {
+  color: var(--ink);
+  font-weight: 600;
+}
+.pc-summary-acts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  margin-top: auto;
+}
+
+/* ---- by width: 260 quiet, 400 as laid, 560 roomier ---- */
+@container (max-width: 320px) {
+  .pc-milestone,
+  .pc-wait-word {
+    display: none;
+  }
+  .pc-thumb {
+    width: 48px;
+    height: 32px;
+  }
+  .pc-send {
+    padding: 0 var(--space-2);
+  }
+}
+@container (min-width: 520px) {
+  .pc-title {
+    font-size: var(--text-16);
+  }
+  .pc-body {
+    -webkit-line-clamp: 5;
+  }
+  .pc-thumb {
+    width: 96px;
+    height: 60px;
+  }
+}
+
+/* ---- several picked: one floating line (glass) ---- */
+.pc-tell {
+  position: fixed;
+  left: 50%;
+  bottom: var(--space-7);
+  z-index: 60;
+  width: min(560px, calc(100vw - 2 * var(--space-6)));
+  transform: translateX(-50%);
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  padding: var(--space-3) var(--space-4);
+  border-radius: var(--radius-pane);
+  background: var(--glass-fill-strong);
+  backdrop-filter: blur(var(--glass-blur));
+  -webkit-backdrop-filter: blur(var(--glass-blur));
+  box-shadow: var(--shadow-glass), inset 0 0 0 1px var(--glass-edge);
+  color: var(--ink);
+  font: var(--text-13) var(--font-sans);
+}
+.pc-tell.is-specimen {
+  position: relative;
+  left: auto;
+  bottom: auto;
+  transform: none;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .pc-tell:not(.is-specimen) {
+    animation: pc-tell-in var(--dur-rise) var(--ease-spring);
+  }
+}
+@keyframes pc-tell-in {
+  from {
+    opacity: 0;
+    transform: translate(-50%, 8px);
+  }
+}
+.pc-tell-head {
+  display: flex;
+  align-items: baseline;
+  gap: var(--space-2);
+  min-width: 0;
+}
+.pc-tell-names {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: var(--text-12);
+  color: var(--ink-soft);
+}
+.pc-tell-close {
+  border: 0;
+  background: transparent;
+  color: var(--ink-soft);
+  font-size: var(--text-16);
+  cursor: pointer;
+}
+
+/* ---- #/design: the card at three widths, in each state ---- */
+.pc-demo {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-6);
+}
+.pc-demo-row {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+.pc-demo-w {
+  margin: 0;
+  font: 600 var(--text-11) var(--font-sans);
+  letter-spacing: var(--track-caps);
+  text-transform: uppercase;
+  color: var(--ink-soft);
+}
+.pc-demo-cards {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-4);
+  align-items: flex-start;
+}
+.pc-demo-fig {
+  margin: 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+}
+.pc-demo-fig figcaption {
+  font-size: var(--text-11);
+  color: var(--ink-faint);
+}
+.pc-demo-card {
+  height: 330px;
+  border-radius: var(--radius-card);
+  background: var(--paper-raised);
+  box-shadow: var(--shadow-card);
+  overflow: hidden;
+}
+.pc-demo .pc-tell {
+  width: 560px;
+}
+
+/* ---- a picture or a video of the evidence, full ---- */
+.pc-full {
+  position: fixed;
+  inset: 0;
+  z-index: 90;
+  display: grid;
+  place-items: center;
+  padding: var(--space-7);
+  background: color-mix(in srgb, var(--paper) 86%, transparent);
+  backdrop-filter: blur(var(--glass-blur));
+  -webkit-backdrop-filter: blur(var(--glass-blur));
+}
+.pc-full figure {
+  margin: 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  max-width: 100%;
+  max-height: 100%;
+}
+.pc-full img,
+.pc-full video {
+  max-width: calc(100vw - 2 * var(--space-7));
+  max-height: calc(100vh - 2 * var(--space-7) - 48px);
+  object-fit: contain;
+  border-radius: var(--radius-card);
+  box-shadow: var(--shadow-sheet);
+  background: var(--paper-raised);
+}
+.pc-full figcaption {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  font-size: var(--text-12);
+  color: var(--ink-soft);
+}
+.pc-full-at {
+  margin-left: auto;
+}

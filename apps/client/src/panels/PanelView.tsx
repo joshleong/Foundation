@@ -18,6 +18,7 @@ import { LocalBody } from "./LocalView";
 import { UploaderBody } from "./UploaderView";
 import { PortLabel, portHoverProps } from "../shell/portHover";
 import { DesignBody, GridLinkBody, KanbanBody } from "./SystemCards";
+import { PlanCardBody } from "./PlanCardView";
 import { CadPreview } from "../cad/CadPreview";
 import { CadFeedStrip } from "../cad/CadFeedStrip";
 import { MODEL_EXT } from "../cad/model";
@@ -79,6 +80,7 @@ const GLYPH: Record<PanelMeta["panel"], string> = {
   character: "☺",
   grid: "▦",
   kanban: "▥",
+  plancard: "▤",
   design: "◐",
   pipeline: "⇢",
   collection: "❖",
@@ -157,6 +159,8 @@ export const PanelView = memo(function PanelView({ panel, pos, isActive, getScal
       <GridLinkBody panel={panel} />
     ) : panel.panel === "kanban" ? (
       <KanbanBody panel={panel} />
+    ) : panel.panel === "plancard" ? (
+      <PlanCardBody panel={panel} />
     ) : panel.panel === "design" ? (
       <DesignBody panel={panel} />
     ) : panel.panel === "pipeline" ? (

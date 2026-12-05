@@ -41,6 +41,7 @@ import { Still } from "../characters/Avatar";
 import { chooseAvatar, readyCharacters, useRoster, type RosterCharacter } from "../characters/roster";
 import { ProviderMark, providerOf, type Provider } from "../characters/providers";
 import { openCharacterStudio } from "../lib/characterStudio";
+import { openPlanGrid } from "../plan/planLive";
 import "./settings-space.css";
 
 const LABEL: Record<SettingsTab, string> = { general: "General", agents: "Agents", avatars: "Avatars", plan: "Plan", design: "Design language", services: "Services", places: "Places", renderer: "Renderer", releases: "Releases" };
@@ -64,9 +65,14 @@ export function SettingsSpace({ place, user }: { place: Extract<Place, { kind: "
           ))}
         </nav>
         {place.tab === "plan" && (
-          <a className="settings-strip-link" href={FLOORPLAN_URL} target="_blank" rel="noopener">
-            App floorplan ↗
-          </a>
+          <>
+            <button type="button" className="settings-strip-link" onClick={() => void openPlanGrid()} data-open-plan-grid>
+              As a grid of its cards ↗
+            </button>
+            <a className="settings-strip-link" href={FLOORPLAN_URL} target="_blank" rel="noopener">
+              App floorplan ↗
+            </a>
+          </>
         )}
         {place.tab === "design" && (
           <a className="settings-strip-link" href="#/design">
