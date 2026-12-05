@@ -41,6 +41,8 @@ import { setUi, toast, useUi } from "../state/ui";
 import { activeBoard } from "../sync/board";
 import { openExternal } from "../utils/media";
 import { Still } from "../characters/Avatar";
+import { NewAvatar } from "../characters/NewAvatar";
+import { startAvatar } from "../lib/characterStudio";
 import { ProviderMark, providerOf, type Provider } from "../characters/providers";
 import { chooseAvatar, readyCharacters, useRoster, type RosterCharacter } from "../characters/roster";
 import { T3AddForm, type T3Agent, type T3Local, type T3Preset } from "./AgentsPane";
@@ -705,6 +707,8 @@ export function AddAgent({ onDone }: { onDone(): void }) {
               {avatar ? "" : " (chosen for you; press another to change it)"}.
             </p>
           )}
+          {/* the studio opens on its new card; this sheet closes, and its agent can wear it once it is on this server */}
+          <NewAvatar label="Make a new one in the studio" onStart={async (n) => (await startAvatar(n)) && (onDone(), true)} />
         </div>,
       )}
 

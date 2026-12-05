@@ -1,0 +1,59 @@
+/* New avatar (characters/NewAvatar.tsx): a door, and when it's open a small form of a name, what it becomes and its
+   set. On tokens only. */
+
+.new-avatar {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  padding: var(--space-3);
+  border: 1px solid var(--color-line-strong);
+  border-radius: var(--radius-paper);
+  background: var(--color-panel);
+  max-width: 420px;
+}
+.new-avatar-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+}
+.new-avatar-field,
+.new-avatar-set {
+  font: 400 var(--text-13) / 1.3 var(--font-sans);
+  color: var(--color-frost);
+  background: var(--color-raise);
+  border: 1px solid var(--color-line-strong);
+  border-radius: var(--radius-paper);
+  padding: var(--space-2) var(--space-3);
+  min-width: 0;
+}
+.new-avatar-set {
+  font-size: var(--text-12);
+  border-radius: var(--radius-pill);
+  padding: var(--space-1) var(--space-3);
+}
+.new-avatar-field:focus-visible,
+.new-avatar-set:focus-visible,
+.new-avatar-opt:focus-visible {
+  outline: 2px solid var(--color-pulse);
+  outline-offset: 1px;
+}
+.new-avatar-opt {
+  font: 500 var(--text-12) / 1.2 var(--font-sans);
+  color: var(--color-mist);
+  background: transparent;
+  border: 1px solid var(--color-line-strong);
+  border-radius: var(--radius-pill);
+  padding: var(--space-1) var(--space-3);
+  cursor: pointer;
+}
+.new-avatar-opt.is-on {
+  color: var(--color-frost);
+  border-color: var(--color-frost);
+}
+.new-avatar-note {
+  margin: 0;
+  color: var(--color-dim);
+  font: 400 var(--text-12) / 1.45 var(--font-sans);
+  text-wrap: pretty;
+}

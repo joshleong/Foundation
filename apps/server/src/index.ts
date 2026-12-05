@@ -75,7 +75,7 @@ import { createPlanCard, movePlanCard, readPlan, syncPlan, type NewCard } from "
 import { planGridRoutes } from "./plangrid.ts";
 import { startDigest } from "./digest.ts";
 import { boardHasChannel, buildSlackBoard, fromBridge, joinFor, setAgents, setCurator, slackLiveStatus, startSlackLive, syncChannel, type BridgeMessage } from "./slacklive.ts";
-import { avatarRoutes, startAvatars } from "./avatars.ts";
+import { avatarRoutes, onServerAvatars, startAvatars } from "./avatars.ts";
 import { addInspiration, attachMavatar, characterFile, characterTasks, costs as characterCosts, createCharacter, editCharacter, bringInStarter, openStudio, resumeCharacters, roster, setAvatar, startStage, type NewCharacter, setApproval } from "./characters.ts";
 import { CHARACTER_STAGES, type CharacterStageKey } from "@foundation/protocol";
 import { readBody } from "./http.ts";
@@ -92,7 +92,7 @@ import { attachNetwork, isLocalRequest, networkFront, networkRoutes, networkUpgr
 import { serveClient } from "./clientfiles.ts";
 import { whereaboutsFor } from "./whereabouts.ts";
 import { gridOutline } from "./subgrids.ts";
-import { canSeeChatFile, chatRoutes } from "./chat.ts";
+import { canSeeChatFile, chatRoutes, publish as publishChat } from "./chat.ts";
 import { actorScope, audit, callScope, readAudit, verifyAudit, type ScopeActor } from "./audit.ts";
 import { egressState, routeScope, serviceKind, setAllowance } from "./egress.ts";
 import { listServerUsers, requireLocalFeature, serverCapabilities, setServerUserRole, type ServerRole } from "./hosted.ts";
@@ -1335,6 +1335,8 @@ r.post("/api/system-grids/:key", (req) => {
 });
 
 avatarRoutes(r);
+// this server's avatars changed: every open window reads the roster again, whatever grid it has open (its council, its pickers)
+onServerAvatars(() => publishChat({ t: "characters" }, "all"));
 
 /** make the Character studio board (or say where the one there is) */
 r.post("/api/characters/studio", (req) => {

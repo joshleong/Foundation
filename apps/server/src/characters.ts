@@ -43,6 +43,7 @@ import {
   CHARACTER_OUT,
   CHARACTER_STAGES,
   CHARACTER_TYPE,
+  characterChoosable,
   DEFAULT_COL_W,
   DEFAULT_ROW_H,
   logActivity,
@@ -67,6 +68,7 @@ import {
 import { config } from "./config.ts";
 import { all, db, one, run } from "./db.ts";
 import { createBoardRow, editBoard, getBoard, listBoards, onBoardOpen, type Board } from "./boards.ts";
+import { actorOfOrigin, avatarsChanged, noteStanding, recordChange, THE_SYSTEM, type AvatarActor } from "./avatarchanges.ts";
 import { storeFile, type FileRow } from "./files.ts";
 import { imageSize } from "./construct.ts";
 import { HttpError } from "./http.ts";
@@ -304,15 +306,22 @@ export function moveCharacter(fromBoard: string, toBoard: string, panelId: strin
   return stateOf(row);
 }
 
-/** write a character's state: SQLite, then the board's map (so every browser on the board sees it) */
-function keep(row: CharRow, c: CharacterState) {
+/**
+ * write a character's state: SQLite, then the board's map (so every browser on the board sees it). A change that
+ * puts it on this server or takes it off (finished and approved, its card standing) is written down as `by`'s:
+ * a person's press says so; a stage landing, a timer or the starter set is the system's.
+ */
+function keep(row: CharRow, c: CharacterState, by: AvatarActor = THE_SYSTEM, why = "its stages changed") {
   c.ready = c.form === "model" ? Boolean(c.files.clips) : Boolean(c.files.mavatar);
+  const stands = cardThere(row);
+  noteStanding(c, characterChoosable(stateOf(row)) && stands, characterChoosable(c) && stands, by, why);
   run("update characters set state = ?, updated_at = ? where id = ?", JSON.stringify(c), Date.now(), row.id);
   editBoard(row.board_id, "characters", (doc) => {
     const m = boardMaps(doc);
     if (m.objects.has(row.panel_id)) m.characters.set(row.panel_id, c);
     else m.characters.delete(row.panel_id);
   });
+  avatarsChanged();
 }
 
 /**
@@ -332,6 +341,12 @@ function followCards(board: Board) {
       else if (ch.action === "add" && !m.characters.has(id) && (m.objects.get(id) as PanelDoc | undefined)?.panel === "character") back.push(id);
     }
     if (!gone.length && !back.length) return;
+    // a character on this server leaves it with its card (one moved to another grid has its row there already: no change)
+    const by = actorOfOrigin(ev.transaction.origin);
+    for (const id of gone) {
+      const c = m.characters.get(id);
+      if (c && characterChoosable(c) && rowByPanel(board.id, id)) recordChange("removed", c, by, "its card was taken off the grid");
+    }
     board.doc.transact(() => {
       for (const id of gone) m.characters.delete(id);
       for (const id of back) {
@@ -339,6 +354,11 @@ function followCards(board: Board) {
         if (row) m.characters.set(id, stateOf(row));
       }
     }, "characters");
+    for (const id of back) {
+      const row = rowByPanel(board.id, id);
+      if (row && characterChoosable(stateOf(row))) noteStanding(stateOf(row), false, true, by, "its card came back");
+    }
+    avatarsChanged();
   });
 }
 onBoardOpen(followCards);
@@ -753,7 +773,7 @@ async function seedStarterNow(boardId: string, user: UserInfo): Promise<number> 
     c.files = files;
     // every stage it went through; the expressions sheet only where the set carries one (the first sets were made before it)
     for (const stage of CHARACTER_STAGES[c.form]) if (stage !== "expressions" || files.expressions) c.stages[stage] = { state: "done", by: "the starter set" };
-    keep(row, c);
+    keep(row, c, STARTER_SET, "from the app's starter set");
     n++;
   }
   if (n) editBoard(boardId, "characters", (doc) => logActivity(doc, { who: "Foundation", role: "system", text: had.size > n ? `brought in ${n} new character${n === 1 ? "" : "s"} from the starter set, ready for the council` : `brought in the starter set: ${n} characters, ready for the council` }));
@@ -782,6 +802,7 @@ export async function bringInStarter(): Promise<number> {
  * approved again, if it was the set that took it out. A character only this install has is never touched.
  * Rows from before `listed` was kept count as listed when the set has them now (the set those installs read).
  */
+const STARTER_SET: AvatarActor = { kind: "system", name: "Foundation" };
 export function withdrawFromStarter(set: StarterCharacter[]): { withdrawn: number; back: number } {
   const listed = new Set(set.map(starterKey));
   const rows = all<{ key: string; character_id: string | null; listed: number | null; withdrawn: number }>("select key, character_id, listed, withdrawn from character_starter");
@@ -794,10 +815,10 @@ export function withdrawFromStarter(set: StarterCharacter[]): { withdrawn: numbe
     }
     if (r.listed && !r.withdrawn && !listed.has(r.key)) {
       run("update character_starter set withdrawn = 1 where key = ?", r.key);
-      if (r.character_id && setApprovalOf(r.character_id, "archived", "Foundation", "it was taken out of Foundation's avatars")) withdrawn++;
+      if (r.character_id && setApprovalOf(r.character_id, "archived", STARTER_SET, "it was taken out of Foundation's avatars")) withdrawn++;
     } else if (r.withdrawn && listed.has(r.key)) {
       run("update character_starter set withdrawn = 0 where key = ?", r.key);
-      if (r.character_id && setApprovalOf(r.character_id, "approved", "Foundation", "it is one of Foundation's avatars again")) back++;
+      if (r.character_id && setApprovalOf(r.character_id, "approved", STARTER_SET, "it is one of Foundation's avatars again")) back++;
     } else if (!r.listed && listed.has(r.key)) run("update character_starter set listed = 1 where key = ?", r.key);
   }
   return { withdrawn, back };
@@ -878,7 +899,7 @@ export function setApproval(boardId: string, panelId: string, approval: "pending
   const c = stateOf(row);
   if (approval === "approved" && !c.ready) throw new HttpError(409, `${c.name} isn't finished yet: it needs its last stage before it can be approved.`);
   c.approval = approval;
-  keep(row, c);
+  keep(row, c, { kind: "person", id: user.id, name: user.name }, approval === "approved" ? "approved" : approval === "archived" ? "archived on its card" : "put back in the pipeline");
   editBoard(boardId, "characters", (doc) => logActivity(doc, { who: user.name, role: "human", text: approval === "approved" ? `approved ${c.name} for the council` : approval === "archived" ? `archived ${c.name}` : `put ${c.name} back in the pipeline`, objectId: panelId }));
   return c;
 }
@@ -888,15 +909,15 @@ export function setApproval(boardId: string, panelId: string, approval: "pending
  * approved; a starter set that dropped it withdraws it). By its id, on whatever board its card is. Returns
  * false when there's nothing to change (gone, unfinished, or already so).
  */
-export function setApprovalOf(id: string, approval: "approved" | "archived", who: string, why: string): boolean {
+export function setApprovalOf(id: string, approval: "approved" | "archived", by: AvatarActor, why: string): boolean {
   const row = rowById(id);
   if (!row) return false;
   const c = stateOf(row);
   const now = c.approval ?? "approved";
   if (now === approval || (approval === "approved" && !c.ready)) return false;
   c.approval = approval;
-  keep(row, c);
-  editBoard(row.board_id, "characters", (doc) => logActivity(doc, { who, role: "system", text: `${approval === "approved" ? "made" : "archived"} ${c.name}${approval === "approved" ? " an avatar again" : ""}: ${why}`, objectId: row.panel_id }));
+  keep(row, c, by, why);
+  editBoard(row.board_id, "characters", (doc) => logActivity(doc, { who: by.kind === "system" ? "Foundation" : by.name, role: by.kind === "person" ? "human" : by.kind, text: `${approval === "approved" ? "put" : "archived"} ${c.name}${approval === "approved" ? " back on this server" : ""}: ${why}`, objectId: row.panel_id }));
   return true;
 }
 

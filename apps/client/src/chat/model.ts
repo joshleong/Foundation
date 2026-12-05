@@ -490,6 +490,10 @@ function apply(ev: ChatEvent) {
       // the Inbox tab's (and the Slack guide's): they follow a bridge's state live
       for (const fn of bridgeSubs) fn(ev.bridge);
       return;
+    case "characters":
+      // this server's avatars changed: the roster (every council and picker) reads them again (characters/roster.ts)
+      window.dispatchEvent(new Event("foundation:characters"));
+      return;
   }
 }
 
