@@ -333,6 +333,30 @@
   cursor: default;
 }
 
+/* a viewer reads the feedback; they don't add to it or tick it */
+.is-viewer .pc-say,
+.is-viewer .pc-tick {
+  display: none;
+}
+
+/* ---- far off: the title, set to be read from a distance, and the count ---- */
+.pc.is-far {
+  overflow: hidden;
+}
+.pc.is-far .pc-title {
+  font-size: var(--text-24);
+  line-height: 1.2;
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 6;
+  overflow: hidden;
+}
+.pc.is-far .pc-count {
+  height: auto;
+  padding: var(--space-1) var(--space-3);
+  font-size: var(--text-20);
+}
+
 /* ---- no longer on the plan, or still reading ---- */
 .pc.is-gone {
   justify-content: center;

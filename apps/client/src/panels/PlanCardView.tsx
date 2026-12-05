@@ -23,8 +23,9 @@ import { MicGlyph } from "../shell/glyphs";
 import { toast, useUi } from "../state/ui";
 import { activeBoard, onBoardChange } from "../sync/board";
 import { ago, issueUrl } from "../settings/plan";
-import { clearPlanPick, pickPlanCard, resolveFeedback, sendFeedback, syncPlan, useFeedbackRows, usePlanLive, usePlanPick, useRefusal } from "../plan/planLive";
+import { clearPlanPick, pickPlanCard, resolveFeedback, sendFeedback, syncPlan, useFeedbackRows, usePlanLive, usePlanNear, usePlanPick, useRefusal } from "../plan/planLive";
 import { getState, type PanelMeta } from "../state/store";
+import { countRender } from "../state/renders";
 import "./plancard.css";
 
 const KIND: Record<PlanCard["kind"], string> = { bug: "Bug", plan: "Plan", hookup: "Needs a person" };
@@ -60,7 +61,7 @@ export interface PlanCardFaceProps {
 
 /** a plan card as the grid draws it; the design page draws the same face with rows of its own */
 export function PlanCardFace({ panelId, cardId, card, plan, loaded, feedback, evidence, specimen }: PlanCardFaceProps) {
-  const ui = useUi();
+  countRender("PlanCardFace");
   const picks = usePlanPick();
   const refusal = useRefusal(panelId);
   const [bodyOpen, setBodyOpen] = useState(false);
@@ -70,7 +71,10 @@ export function PlanCardFace({ panelId, cardId, card, plan, loaded, feedback, ev
   const rows = specimen ? specimen.rows : liveRows;
   const picked = specimen?.picked ?? picks.includes(panelId);
   const why = specimen?.refused ?? refusal;
-  const viewer = ui.role === "viewer";
+  // a viewer's line is hidden by the page's is-viewer (the server refuses their feedback in any case): no card here
+  // follows the whole UI state, which changes while the grid pans
+  const nearCam = usePlanNear();
+  const near = !!specimen || nearCam;
 
   if (!card)
     return (
@@ -82,6 +86,23 @@ export function PlanCardFace({ panelId, cardId, card, plan, loaded, feedback, ev
 
   const waiting = !!feedback?.waiting;
   const count = feedback?.open ?? 0;
+  // far off, its words can't be read: the title large and the feedback count, nothing else to draw
+  if (!near)
+    return (
+      <div className={`pc is-far${picked ? " is-picked" : ""}`} data-plancard={card.id} data-plancard-column={card.status} onPointerDown={(e) => pickPlanCard(panelId, e.shiftKey)}>
+        <h3 className="pc-title">{card.title}</h3>
+        <div className="pc-foot">
+          <span className={`pc-count${waiting ? " is-waiting" : ""}${count ? "" : " is-none"}`} data-plancard-count={count} data-plancard-waiting={waiting ? "1" : "0"}>
+            {count ? `${count} feedback` : card.issue ? `#${card.issue}` : "no issue yet"}
+          </span>
+          {why && (
+            <span className="pc-refusal" role="status">
+              {why}
+            </span>
+          )}
+        </div>
+      </div>
+    );
   return (
     <div
       className={`pc${picked ? " is-picked" : ""}${why ? " is-refused" : ""}`}
@@ -137,8 +158,8 @@ export function PlanCardFace({ panelId, cardId, card, plan, loaded, feedback, ev
           </span>
         )}
       </div>
-      {listOpen && <FeedbackRows card={card.id} rows={rows} canResolve={!viewer && !specimen} />}
-      {!viewer && <TellLine cards={[card.id]} placeholder="Tell this card…" recording={specimen?.recording} inert={!!specimen} />}
+      {listOpen && <FeedbackRows card={card.id} rows={rows} canResolve={!specimen} />}
+      <TellLine cards={[card.id]} placeholder="Tell this card…" recording={specimen?.recording} inert={!!specimen} />
       {full !== null && <EvidenceFull items={evidence} at={full} onAt={setFull} onClose={() => setFull(null)} />}
     </div>
   );
@@ -329,7 +350,15 @@ export function PlanTellBar({ cards, titles, inert }: { cards: string[]; titles:
           </button>
         )}
       </div>
-      <TellLine cards={cards} placeholder={`Tell these ${cards.length} cards…`} inert={inert} onSent={() => toast(`Told ${cards.length} cards`, "ok")} />
+      <TellLine
+        cards={cards}
+        placeholder={`Tell these ${cards.length} cards…`}
+        inert={inert}
+        onSent={() => {
+          toast(`Told ${cards.length} cards`, "ok");
+          clearPlanPick();
+        }}
+      />
     </div>
   );
 }

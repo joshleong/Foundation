@@ -80,11 +80,14 @@ const HEAD = 42;
 
 const span = (n: number, size: number) => n * size + Math.max(0, n - 1) * GAP + PAD * 2 + 8;
 
-/** the tracks that hold every column at full size: rows for the fullest column, columns as wide as each needs */
+/**
+ * The tracks that hold every column at full size: at most five rows of cards (a column framed on its own is then
+ * read at about 40 %, not 20 %), and columns as wide as each needs. A full column is long, not tall.
+ */
 function tracksFor(counts: number[]): GridTracks {
   const [w, h] = PLANCARD_SIZE;
   const most = Math.max(1, ...counts);
-  const rows = Math.max(3, Math.ceil(Math.sqrt((most * w) / h)));
+  const rows = Math.min(5, Math.max(3, Math.ceil(Math.sqrt((most * w) / h))));
   return { cols: counts.map((n) => span(Math.max(1, Math.ceil(n / rows)), w)), rows: [span(rows, h) + HEAD] };
 }
 

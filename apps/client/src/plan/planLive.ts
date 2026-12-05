@@ -13,6 +13,7 @@ import { api, eventStream } from "../lib/api";
 import { getState, moveObjectToSection } from "../state/store";
 import { activeBoard } from "../sync/board";
 import { toast } from "../state/ui";
+import { camera, onCamera } from "../state/camera";
 
 export interface PlanLive {
   plan: Plan | null;
@@ -143,6 +144,35 @@ export async function openPlanGrid() {
   } catch (e) {
     toast((e as Error).message, "bad");
   }
+}
+
+// ---------- near or far ----------
+
+/**
+ * Below this zoom a plancard's words can't be read: it draws its title and its count alone, and no pictures, so the
+ * whole grid (200 and more cards) pans light. One camera listener for every card; they hear only the crossing.
+ */
+export const PLAN_NEAR_ZOOM = 0.4;
+let near = camera.scale >= PLAN_NEAR_ZOOM;
+const nearSubs = new Set<() => void>();
+let nearWatched = false;
+export function usePlanNear(): boolean {
+  return useSyncExternalStore(
+    (fn) => {
+      nearSubs.add(fn);
+      if (!nearWatched) {
+        nearWatched = true;
+        onCamera((c) => {
+          const now = c.scale >= PLAN_NEAR_ZOOM;
+          if (now === near) return;
+          near = now;
+          nearSubs.forEach((f) => f());
+        });
+      }
+      return () => nearSubs.delete(fn);
+    },
+    () => near,
+  );
 }
 
 // ---------- which plancards are picked, in this window ----------
