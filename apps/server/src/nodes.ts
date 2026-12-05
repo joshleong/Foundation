@@ -137,9 +137,18 @@ export function runNodes(doc: Y.Doc, boardId: string, now: number): { wrote: num
   const links = [...m.links.values()].sort(byMade);
   const ids = new Set(nodes.map((n) => n.id));
 
-  // the order: a node after every node that feeds it (Kahn); what is left over is in a loop or after one
+  // the order: a node after every node that feeds it (Kahn), straight or through a note it writes (so the node
+  // reading that note sees its new words in the same pass); what is left over is in a loop or after one
   const feeds = new Map<string, Set<string>>(nodes.map((n) => [n.id, new Set<string>()]));
-  for (const l of links) if (ids.has(l.from.panel) && ids.has(l.to.panel)) feeds.get(l.to.panel)!.add(l.from.panel);
+  const into = new Map<string, string[]>(); // note id → the nodes that write it
+  for (const l of links) if (ids.has(l.from.panel) && m.objects.get(l.to.panel)?.kind === "note") into.set(l.to.panel, [...(into.get(l.to.panel) ?? []), l.from.panel]);
+  for (const l of links) {
+    if (!ids.has(l.to.panel)) continue;
+    if (ids.has(l.from.panel)) feeds.get(l.to.panel)!.add(l.from.panel);
+    for (const w of into.get(l.from.panel) ?? []) feeds.get(l.to.panel)!.add(w);
+  }
+  const fed = new Map<string, Set<string>>(nodes.map((n) => [n.id, new Set<string>()]));
+  for (const [to, froms] of feeds) for (const f of froms) fed.get(f)!.add(to);
   const order: string[] = [];
   const left = new Map([...feeds].map(([id, s]) => [id, new Set(s)]));
   let ready = nodes.filter((n) => !left.get(n.id)!.size).map((n) => n.id);
@@ -153,11 +162,11 @@ export function runNodes(doc: Y.Doc, boardId: string, now: number): { wrote: num
   }
   // a node is in a loop when it can reach itself; one only downstream of a loop waits
   const reaches = (from: string, to: string, seen = new Set<string>()): boolean => {
-    for (const l of links) {
-      if (l.from.panel !== from || !left.has(l.to.panel) || seen.has(l.to.panel)) continue;
-      if (l.to.panel === to) return true;
-      seen.add(l.to.panel);
-      if (reaches(l.to.panel, to, seen)) return true;
+    for (const next of fed.get(from) ?? []) {
+      if (!left.has(next) || seen.has(next)) continue;
+      if (next === to) return true;
+      seen.add(next);
+      if (reaches(next, to, seen)) return true;
     }
     return false;
   };

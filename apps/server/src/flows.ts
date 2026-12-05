@@ -285,18 +285,26 @@ function arm() {
   wakeTimer = setTimeout(
     () => {
       wakeTimer = null;
-      const now = Date.now();
-      for (const [b, at] of [...wakes]) {
-        if (at > now) continue;
-        wakes.delete(b);
-        // only a board that is followed (open on the server) is evaluated: a closed one's timers wait for it
-        if (followed.has(b)) soon(b, false);
-      }
-      arm();
+      runWakes();
     },
-    Math.min(2 ** 31 - 1, Math.max(0, soonest - Date.now())),
+    Math.min(2 ** 31 - 1, Math.max(0, soonest - nodeClock())),
   );
   wakeTimer.unref?.();
+}
+
+/** the boards whose nodes asked for now: evaluated soon. Only a board open on the server is (a closed one's timers wait for it). Returns which were */
+export function runWakes(): string[] {
+  const now = nodeClock();
+  const ran: string[] = [];
+  for (const [b, at] of [...wakes]) {
+    if (at > now) continue;
+    wakes.delete(b);
+    if (!followed.has(b)) continue;
+    soon(b, false);
+    ran.push(b);
+  }
+  arm();
+  return ran;
 }
 
 function follow(board: Board) {
@@ -480,11 +488,12 @@ export function layFlowExamples(boardId: string, actor: string): { section: stri
     const shift: NoteDoc & { text: string } = { ...base("Shift notes · type here"), id: uid("note"), kind: "note", w: 360, h: 220, text: "Line 2 running normally.\nURGENT: chamber 3 door seal is leaking." };
     putNote(doc, shift);
     cards.push(shift.id);
-    const watch = node("Watch the shift notes", "watch");
-    const urgent = node("Only when urgent", "filter", { where: "value ~ urgent" });
-    const flagged = table("Urgent · from the shift notes", { columns: "n, at, value" });
-    join(shift.id, NOTE_PORT, watch.id, "in");
-    join(watch.id, "out", urgent.id, "in");
+    // laid left to right in the order it flows: the note, its lines, the urgent ones, the table
+    const lines = node("Its lines", "split");
+    const urgent = node("Only the urgent ones", "filter", { where: "line ~ urgent" });
+    const flagged = table("Urgent · from the shift notes", { columns: "n, line" });
+    join(shift.id, NOTE_PORT, lines.id, "in");
+    join(lines.id, "out", urgent.id, "in");
     join(urgent.id, "out", flagged.id, TABLE_PORT);
     const every = node("Every minute", "timer", { every: 60 });
     const ticks = node("Ticks so far", "count", { of: "arrivals" });
@@ -506,7 +515,7 @@ export function layFlowExamples(boardId: string, actor: string): { section: stri
         "- **BomForm → Open cert programs**: the table's lens keeps programs with items open (`itemsOpen > 0`) and four columns. Change the lens on the table and it refills.",
         "- **FactoryForm → Stations**: its stations as they are now (five columns; `provenance` says which are demo), read again every minute while wired.",
         "- **Places → map**: every row with a Lat and a Lng is a pin. Type your own places over the example rows.",
-        "- **Shift notes → Watch → Filter → Urgent**: type in the shift notes. Each change passes the watch; the filter lets it through only when it says urgent, and the table shows it. Each node's line says why it passed or held.",
+        "- **Shift notes → Split → Filter → Urgent**: type in the shift notes. The split makes each line a row; the filter keeps the lines that say urgent, and the table shows only those. Each node's line says why it passed or held.",
         "- **Every minute → Ticks so far → a note**: a timer ticks while it's wired; the count writes how many ticks into the note.",
         "",
         "Take a wire off (press it, then Disconnect, or ⌫) and the table stops following: it keeps its last rows and says it's no longer fed. ⌘Z puts the wire back and it fills again.",

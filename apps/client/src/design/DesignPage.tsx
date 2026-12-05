@@ -763,7 +763,7 @@ function DesignSections() {
         <FlowSpecimens />
       </Section>
 
-      <Section title="Logic nodes" note="A small card on the wires that computes: watch, filter, gate, timer, collect, merge, count, pick, template. The server runs it; the card draws what the server says. Its glyph and op, its params set in place (a clause as text, an interval as a choice), how many times it fired in tabular figures, and one line that is always the server's why: what changed when it fires, what it waits for when it holds, the reason when it fails. Its edge carries the state's tone: ok, held in the wire's blue, error, paused in amber. It lights once when its out value changes, never at rest.">
+      <Section title="Logic nodes" note="A small card on the wires that computes: split, watch, filter, gate, timer, collect, merge, count, pick, template. The server runs it; the card draws what the server says. Its glyph and op, its params set in place (a clause as text, an interval as a choice), how many times it fired in tabular figures, and one line that is always the server's why: what changed when it fires, what it waits for when it holds, the reason when it fails. Its edge carries the state's tone: ok, held in the wire's blue, error, paused in amber. It lights once when its out value changes, never at rest.">
         <NodeSpecimens />
       </Section>
 

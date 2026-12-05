@@ -2,12 +2,13 @@
  * Logic nodes in a real browser (2026-12-05, Josh: "connecting a note to a filter, or a harness that looks for
  * changes in that note, and then propagates it to a table"):
  *
- *  1. a watch and a filter from the section's menu (its Logic column), the filter's clause typed in place
- *  2. note → watch → filter → table wired by dragging ports: backwards out of the watch's open input onto the
- *     note, out of the watch's output onto the filter's input, out of the filter's output onto the table
- *  3. typing in the note: the table fills, each node's line says why and its count goes up
+ *  1. a split and a filter from the section's menu (its Logic column), the filter's clause typed in place, laid
+ *     left to right in flow order
+ *  2. note → split → filter → table wired by dragging ports: backwards out of the split's open input onto the
+ *     note, out of the split's output onto the filter's input, out of the filter's output onto the table
+ *  3. typing in the note: only the urgent line reaches the table; the note's wire moves while it changes, then rests
  *  4. paused, nothing arrives; resumed, it does
- *  5. #/design: all nine ops at 260 and 400 px, ok, held and error, day and night
+ *  5. #/design: all ten ops at 260 and 400 px, ok, held and error, day and night
  *
  * A video of the wiring and the flow is kept with the shots.
  */
@@ -107,9 +108,9 @@ async function endVideo(browser: Browser) {
   ctx = a.context;
 }
 
-test("1 · a watch and a filter from the section's Logic column; the filter's clause typed in place", async () => {
+test("1 · a split and a filter from the section's Logic column; the filter's clause typed in place", async () => {
   for (const [label, x] of [
-    ["Watch", 300],
+    ["Split", 300],
     ["Filter", 60],
   ] as const) {
     // adding a card frames it: the whole section first
@@ -120,8 +121,8 @@ test("1 · a watch and a filter from the section's Logic column; the filter's cl
     await ada.mouse.click(at!.x, at!.y, { button: "right" });
     const col = ada.locator('.context-menu [data-menu-col="logic"]');
     await expect(col).toBeVisible();
-    await expect(col.locator("button.menu-item")).toHaveCount(9);
-    if (label === "Watch") await ada.screenshot({ path: `${SHOTS}/01_menu-logic-column-night.jpg`, type: "jpeg", quality: 80 });
+    await expect(col.locator("button.menu-item")).toHaveCount(10);
+    if (label === "Split") await ada.screenshot({ path: `${SHOTS}/01_menu-logic-column-night.jpg`, type: "jpeg", quality: 80 });
     await col.locator("button.menu-item", { hasText: label }).click();
     await expect.poll(async () => Boolean(await nodeOf(label.toLowerCase()))).toBe(true);
     await settle(ada, 500);
@@ -129,57 +130,92 @@ test("1 · a watch and a filter from the section's Logic column; the filter's cl
   const filter = (await nodeOf("filter"))!;
   const where = card(filter.id).locator('[data-node-param="where"]');
   await where.click();
-  await where.fill("value ~ urgent");
+  await where.fill("line ~ urgent");
   await where.press("Enter");
-  await expect.poll(async () => ((await nodeOf("filter")) as unknown as { logic: { params: { where: string } } }).logic.params.where).toBe("value ~ urgent");
-});
-
-test("2 · note → watch → filter → table, wired by dragging ports", async () => {
-  const watch = (await nodeOf("watch"))!;
-  const filter = (await nodeOf("filter"))!;
-  // adding a card frames it: the whole section again
+  await expect.poll(async () => ((await nodeOf("filter")) as unknown as { logic: { params: { where: string } } }).logic.params.where).toBe("line ~ urgent");
+  // laid left to right in the order it flows: the note, the split, the filter, the table
+  const split = (await nodeOf("split"))!;
+  await ada.evaluate(
+    ([note, s, f, t]) => {
+      const store = (window as unknown as { __foundation: { getState(): Record<string, Record<string, { w?: number }>>; setState(p: object): void } }).__foundation;
+      const now = store.getState();
+      const at = (o: object, x: number) => ({ ...o, float: true, x, y: 40 });
+      const nx = (now.notes[note].w ?? 420) + 80;
+      store.setState({
+        notes: { ...now.notes, [note]: at(now.notes[note], 0) },
+        panels: { ...now.panels, [s]: at(now.panels[s], nx), [f]: at(now.panels[f], nx + 300) },
+        tables: { ...now.tables, [t]: at(now.tables[t], nx + 600) },
+      });
+    },
+    [NOTE, split.id, filter.id, TABLE] as const,
+  );
   await snap(ada, SEC);
   await settle(ada, 1200);
-  // backwards out of the watch's open input, let go over the note: the note's words feed it
-  await drag(await centre(ada.locator(`.port.port-in[data-panel="${watch.id}"]`).first()), await centre(card(NOTE)));
-  await expect.poll(async () => (await st(ada)).links.some((l) => l.from.panel === NOTE && l.to.panel === watch.id)).toBe(true);
-  // the watch's output onto the filter's input
-  await drag(await centre(ada.locator(`.port.port-out[data-panel="${watch.id}"]`).first()), await centre(ada.locator(`.port.port-in[data-panel="${filter.id}"]`).first()));
-  await expect.poll(async () => (await st(ada)).links.some((l) => l.from.panel === watch.id && l.to.panel === filter.id)).toBe(true);
+});
+
+test("2 · note → split → filter → table, wired by dragging ports", async () => {
+  const split = (await nodeOf("split"))!;
+  const filter = (await nodeOf("filter"))!;
+  // backwards out of the split's open input, let go over the note: the note's words feed it
+  await drag(await centre(ada.locator(`.port.port-in[data-panel="${split.id}"]`).first()), await centre(card(NOTE).locator(".note-rendered")));
+  await expect.poll(async () => (await st(ada)).links.some((l) => l.from.panel === NOTE && l.to.panel === split.id)).toBe(true);
+  // the split's output onto the filter's input
+  await drag(await centre(ada.locator(`.port.port-out[data-panel="${split.id}"]`).first()), await centre(ada.locator(`.port.port-in[data-panel="${filter.id}"]`).first()));
+  await expect.poll(async () => (await st(ada)).links.some((l) => l.from.panel === split.id && l.to.panel === filter.id)).toBe(true);
   // the filter's output onto the table
   await drag(await centre(ada.locator(`.port.port-out[data-panel="${filter.id}"]`).first()), await centre(card(TABLE).locator(".sheet")));
   await expect.poll(async () => (await st(ada)).links.some((l) => l.from.panel === filter.id && l.to.panel === TABLE)).toBe(true);
-  // the note's words arrived when it was wired: the watch fired once, the filter lets nothing through yet
-  await expect(card(watch.id).locator("[data-node-fired]")).toHaveText("1");
-  await expect(card(filter.id).locator("[data-node-why]")).toContainText("0 of 1 row pass `value ~ urgent`");
-  await ada.screenshot({ path: `${SHOTS}/02_wired-note-watch-filter-table-night.jpg`, type: "jpeg", quality: 80 });
+  // the note's words arrived when it was wired: one line, and the filter lets nothing through yet
+  await expect(card(split.id).locator("[data-node-why]")).toContainText("1 row from “Shift notes”");
+  await expect(card(filter.id).locator("[data-node-why]")).toContainText("0 of 1 row pass `line ~ urgent`");
+  // the first hop shows what's on it: the note's words (a chip, or on roll-over when the wire is short)
+  const first = (await st(ada)).links.find((l) => l.from.panel === NOTE)!;
+  const chip = ada.locator(`.flow-chip[data-link="${first.id}"]`);
+  await expect(chip).toContainText("text · 24 characters");
+  // a short wire keeps its chip off the cards at rest, and shows it while its port is pointed at
+  await expect(chip.locator("span")).toBeHidden();
+  // the wire lies over the port it lands on and hands the pointer to it, as a hand moving there would
+  const p = await centre(ada.locator(`.port.port-in[data-panel="${split.id}"]`).first());
+  await ada.mouse.move(p.x - 30, p.y, { steps: 3 });
+  await ada.mouse.move(p.x, p.y, { steps: 6 });
+  await expect(chip.locator("span")).toBeVisible();
+  await settle(ada, 400);
+  await ada.screenshot({ path: `${SHOTS}/02_wired-note-split-filter-table-night.jpg`, type: "jpeg", quality: 80 });
 });
 
-test("3 · typing in the note fills the table; each node's line says why and its count goes up", async () => {
-  const watch = (await nodeOf("watch"))!;
+/** the wire's group on the port layer, by its link id */
+const pipeSending = (id: string) => ada.evaluate((l) => [...document.querySelectorAll(".port-layer g.pipe")].find((g) => g.querySelector("mask")?.id === `tun-${l}`)?.classList.contains("is-sending") ?? null, id);
+
+test("3 · typing in the note: only the urgent line reaches the table; the first hop moves when the note changes and rests after", async () => {
+  const split = (await nodeOf("split"))!;
   const filter = (await nodeOf("filter"))!;
+  const first = (await st(ada)).links.find((l) => l.from.panel === NOTE)!;
+  await settle(ada, 2800);
+  expect(await pipeSending(first.id), "at rest, the note's wire is still").toBe(false);
   await card(NOTE).locator(".note-rendered").click();
   await ada.keyboard.press("Control+End");
   await ada.keyboard.press("Enter");
   await ada.keyboard.type("URGENT: chamber 3 door seal is leaking", { delay: 25 });
+  expect(await pipeSending(first.id), "typing: the note's wire carries it").toBe(true);
   await ada.keyboard.press("Escape");
   await ada.mouse.click(20, 400);
   await expect.poll(() => sheetText(TABLE), { timeout: 15_000 }).toContain("URGENT: chamber 3 door seal is leaking");
-  await expect(card(watch.id).locator("[data-node-why]")).toContainText("“Shift notes” changed");
-  expect(Number(await card(watch.id).locator("[data-node-fired]").innerText())).toBeGreaterThan(1);
-  await expect(card(filter.id).locator("[data-node-why]")).toContainText("1 of 1 row pass `value ~ urgent`");
+  expect(await sheetText(TABLE), "the line that doesn't say urgent isn't in the table").not.toContain("Line 2 running normally");
+  await expect(card(split.id).locator("[data-node-why]")).toContainText("2 rows from “Shift notes”");
+  await expect(card(filter.id).locator("[data-node-why]")).toContainText("1 of 2 rows pass `line ~ urgent`");
   await settle(ada, 400);
-  await ada.screenshot({ path: `${SHOTS}/03_typed-and-the-table-filled-night.jpg`, type: "jpeg", quality: 80 });
-  // at rest nothing animates: no node is lit
-  await settle(ada, 900);
+  await ada.screenshot({ path: `${SHOTS}/03_typed-only-the-urgent-line-night.jpg`, type: "jpeg", quality: 80 });
+  // at rest nothing animates: no node is lit, and the note's wire is still again
+  await settle(ada, 2800);
   await expect(ada.locator(".node-card.is-lit")).toHaveCount(0);
   expect(await ada.evaluate(() => document.getAnimations().filter((a) => (a.effect as KeyframeEffect | null)?.target instanceof Element && ((a.effect as KeyframeEffect).target as Element).closest(".node-card")).length)).toBe(0);
+  expect(await pipeSending(first.id)).toBe(false);
 });
 
 test("4 · paused, nothing arrives; resumed, it does", async () => {
-  const watch = (await nodeOf("watch"))!;
-  await card(watch.id).locator("[data-node-pause]").click();
-  await expect(card(watch.id).locator(".node-card")).toHaveAttribute("data-node-status", "paused");
+  const filter = (await nodeOf("filter"))!;
+  await card(filter.id).locator("[data-node-pause]").click();
+  await expect(card(filter.id).locator(".node-card")).toHaveAttribute("data-node-status", "paused");
   const before = await sheetText(TABLE);
   await card(NOTE).locator(".note-rendered").click();
   await ada.keyboard.press("Control+End");
@@ -190,7 +226,7 @@ test("4 · paused, nothing arrives; resumed, it does", async () => {
   await settle(ada, 1500);
   expect(await sheetText(TABLE)).toBe(before);
   await ada.screenshot({ path: `${SHOTS}/04_paused-nothing-arrives-night.jpg`, type: "jpeg", quality: 80 });
-  await card(watch.id).locator("[data-node-pause]").click();
+  await card(filter.id).locator("[data-node-pause]").click();
   await expect.poll(() => sheetText(TABLE), { timeout: 15_000 }).toContain("URGENT: second leak");
 });
 
@@ -217,17 +253,17 @@ test("5 · day: the wired nodes on the grid", async ({ browser }) => {
   await ada.screenshot({ path: `${SHOTS}/05_wired-nodes-day.jpg`, type: "jpeg", quality: 80 });
 });
 
-test("6 · #/design: all nine at 260 and 400 px, ok, held and error, day and night", async () => {
+test("6 · #/design: all ten at 260 and 400 px, ok, held and error, day and night", async () => {
   for (const when of ["day", "night"] as const) {
     await ada.goto(`/?board=${board}`);
     await waitLive(ada);
     await look(when === "night");
     await ada.goto("/#/design");
     const demo = ada.locator("[data-design-nodes]");
-    await expect(demo.locator("[data-design-node]")).toHaveCount(54);
+    await expect(demo.locator("[data-design-node]")).toHaveCount(60);
     await expect(demo.locator('[data-design-node="filter-ok"]').first()).toContainText("2 of 14 rows pass");
     expect(await ada.evaluate(() => document.documentElement.classList.contains("is-night"))).toBe(when === "night");
-    for (const [i, w] of [[0, 260], [27, 400]] as const) {
+    for (const [i, w] of [[0, 260], [30, 400]] as const) {
       await demo.locator("[data-design-node]").nth(i).evaluate((el) => el.scrollIntoView({ block: "start" }));
       await settle(ada, 500);
       await ada.screenshot({ path: `${SHOTS}/06_design-logic-nodes-${w}-${when}.jpg`, type: "jpeg", quality: 82 });

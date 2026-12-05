@@ -17,7 +17,7 @@ import { peek, ValueSample } from "./flowPeek";
 import { flowWork, type FlowWork } from "./flowWork";
 import { memo, useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { boardMaps, CHARACTER_TYPE, NOTE_PORT, SECTION_COLLECT_MAX, SECTION_COLLECT_PORT, SECTION_PORT, TABLE_PORT, type LinkDoc } from "@foundation/protocol";
-import { addLink, applyWireClip, getState, gridSize, objectWorldRect, removeLink, sectionAtWorld, subscribe, uid, updatePanel, usePanel, wireBackstage, wireClipRect, type PanelMeta } from "../state/store";
+import { addLink, applyWireClip, sourceValueOf, wireSources, getState, gridSize, objectWorldRect, removeLink, sectionAtWorld, subscribe, uid, updatePanel, usePanel, wireBackstage, wireClipRect, type PanelMeta } from "../state/store";
 import { boardTool } from "../lib/collectionDrag";
 import { toast } from "../state/ui";
 import { useActiveBoard } from "./Presence";
@@ -385,7 +385,7 @@ export const PortWires = memo(function PortWires() {
   // a wire's packets run when a value arrives, not while one is merely there (shell/deliveries.ts)
   useEffect(() => {
     if (!board) return;
-    const look = () => noteOutputs(board.boardId, getState().panels, Date.now(), board.status !== "connecting");
+    const look = () => noteOutputs(board.boardId, wireSources(), Date.now(), board.status !== "connecting");
     look();
     return subscribe(look);
   }, [board]);
@@ -483,7 +483,8 @@ export const PortWires = memo(function PortWires() {
         if (chip) {
           chip.dataset.x = String(at.x);
           chip.dataset.y = String(at.y);
-          chip.classList.toggle("is-short", length < 160);
+          // the straight run it sits on: a chip wider than that would lie on the cards at its ends
+          chip.dataset.run = String(Math.max(0, at.len));
         }
       }
       // the chips ride their wires at a constant size on screen
@@ -491,9 +492,15 @@ export const PortWires = memo(function PortWires() {
       for (const [id, chip] of chips.current) {
         const g = groups.current.get(id);
         const hidden = !g || g.style.display === "none" || chip.dataset.x === undefined;
-        const key = `${chip.dataset.x},${chip.dataset.y},${k.toFixed(3)},${hidden}`;
+        const key = `${chip.dataset.x},${chip.dataset.y},${k.toFixed(3)},${hidden},${chip.dataset.run},${chip.textContent}`;
         if (chip.dataset.key === key) continue;
         chip.dataset.key = key;
+        // a wire shorter than its chip and 16 px shows its chip only when it or a port it lands on is pointed at
+        // (DESIGN §5.1): at rest a chip never sits on a card. Its width on the paper is its screen width over the zoom
+        // (a data attribute, not a class: React owns the chip's class and would take it off at its next render)
+        const w = (chip.firstElementChild as HTMLElement | null)?.offsetWidth ?? 0;
+        if (!hidden && Number(chip.dataset.run ?? 0) < (w + 16) * k) chip.dataset.short = "";
+        else delete chip.dataset.short;
         chip.style.display = hidden ? "none" : "";
         chip.style.transform = `translate3d(${chip.dataset.x}px, ${chip.dataset.y}px, 0) scale(${k})`;
       }
@@ -577,7 +584,7 @@ export const PortWires = memo(function PortWires() {
           const type = portType(l.from.panel, l.from.port);
           // it holds a value (a character wire always carries its characters): lit, at rest. Its packets are
           // is-sending, set per frame while a value has just arrived
-          const live = state.panels[l.from.panel]?.outputs?.[l.from.port] !== undefined || type === CHARACTER_TYPE;
+          const live = sourceValueOf(l.from) !== undefined || type === CHARACTER_TYPE;
           const backstage = wireBackstage(state, state.panels[l.from.panel]?.sectionId, state.panels[l.to.panel]?.sectionId);
           return (
             <g
@@ -727,7 +734,7 @@ function PipeTip({ link, x, y }: { link: LinkDoc; x: number; y: number }) {
         {fromPort ? ` (${fromPort.name})` : ""} → into <b>{to?.name}</b>
         {toPort ? ` (${toPort.name})` : ""}
       </span>
-      <ValueSample value={from?.outputs?.[link.from.port]} />
+      <ValueSample value={sourceValueOf(link.from)} />
       <Arrived panel={link.from.panel} port={link.from.port} />
       <span className="pipe-tip-hint">press it for its bar: Disconnect, or ⌫</span>
     </div>
@@ -743,14 +750,9 @@ export function usePortLayout(panel: PanelMeta) {
 
 // ---------- what a wire carries, on the wire ----------
 
-/** the value at a wire's source end, as the client can see it (an app's or connector's output; a table's rows are the server's to read) */
-function wireValue(l: LinkDoc): unknown {
-  return getState().panels[l.from.panel]?.outputs?.[l.from.port];
-}
-
 /** a wire shows its chip (and not its plain label) when something is on it or it feeds a table the server fills */
 function chipShows(state: ReturnType<typeof getState>, l: LinkDoc): boolean {
-  return state.panels[l.from.panel]?.outputs?.[l.from.port] !== undefined || !!state.tables[l.to.panel];
+  return sourceValueOf(l.from) !== undefined || !!state.tables[l.to.panel];
 }
 
 /**
@@ -759,8 +761,10 @@ function chipShows(state: ReturnType<typeof getState>, l: LinkDoc): boolean {
  * data, or why it failed. It rings once when a new value arrives. Placed per frame by PortWires' loop.
  */
 function FlowChip({ link, hot, ref }: { link: LinkDoc; hot: boolean; ref: (el: HTMLDivElement | null) => void }) {
-  const from = usePanel(link.from.panel);
-  const value = from?.outputs?.[link.from.port];
+  // what is on its source end now (store.sourceValueOf: a card's output, a note's words, a table's rows)
+  // as its JSON: a table's rows are a new array at each read, the same words are the same string
+  const sig = useSyncExternalStore(subscribe, () => JSON.stringify(sourceValueOf(link.from)) ?? "");
+  const value = useMemo(() => (sig ? (JSON.parse(sig) as unknown) : undefined), [sig]);
   const tick = useFlowTick(link.to.panel);
   const work: FlowWork = flowWork(link, value, tick);
   const [fresh, setFresh] = useState(false);
@@ -822,7 +826,7 @@ function WireBar({ link, x, y, onDone }: { link: LinkDoc; x: number; y: number; 
   const toName = to?.name ?? st.tables[link.to.panel]?.name ?? st.notes[link.to.panel]?.name ?? "a card that's gone";
   const fromName = from?.name ?? st.tables[link.from.panel]?.name ?? st.notes[link.from.panel]?.name ?? "?";
   const fromPort = from?.ports.find((p) => p.id === link.from.port);
-  const value = wireValue(link);
+  const value = sourceValueOf(link.from);
   return (
     <div
       className="wire-bar"

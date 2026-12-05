@@ -18,9 +18,9 @@
 import { applyLens, field, toRecords, type FlowRecord } from "./flows.ts";
 import { walk } from "./sheet/gridNames.ts";
 
-export type NodeOp = "watch" | "filter" | "gate" | "timer" | "collect" | "merge" | "count" | "pick" | "template";
+export type NodeOp = "split" | "watch" | "filter" | "gate" | "timer" | "collect" | "merge" | "count" | "pick" | "template";
 /** the ops in the order a menu lists them */
-export const NODE_OP_LIST: readonly NodeOp[] = ["watch", "filter", "gate", "timer", "collect", "merge", "count", "pick", "template"];
+export const NODE_OP_LIST: readonly NodeOp[] = ["split", "watch", "filter", "gate", "timer", "collect", "merge", "count", "pick", "template"];
 
 /** a node's card: what it is and how it's set. A person's or an agent's write, an ordinary (undoable) board change */
 export interface NodeDoc {
@@ -70,6 +70,8 @@ export interface NodeParamSpec {
   max?: number;
   choices?: readonly string[];
   hint: string;
+  /** set in place only while another param has this value (a split's separator, while it splits by one) */
+  shownWhen?: { name: string; is: string };
 }
 
 export interface NodePortSpec {
@@ -216,15 +218,53 @@ const IN: NodePortSpec = { name: "in", type: "json", about: "what arrives" };
 const OUT: NodePortSpec = { name: "out", type: "json", about: "what it passes on" };
 const waiting = (c: NodeCtx, port = "in"): NodeResult => ({ why: c.wired.has(port) ? `waiting for ${named(c.from[port])}: nothing on it yet` : "nothing is wired in", status: c.wired.has(port) ? undefined : "idle" });
 
+/** a list's or a task's marker at a line's start: `- `, `* `, `+ `, `1. `, and `[ ]` or `[x]` after one */
+const MARKER = /^\s*(?:[-*+]|\d+[.)])\s+(?:\[([ xX])\]\s+)?/;
+
+/** text as rows, one per line (or per separator): blank ones dropped, a list marker taken off, a task's box as `done` */
+export function splitText(text: string, separator?: string): Array<{ line: string; n: number; done?: boolean }> {
+  const parts = separator ? text.split(separator) : text.split(/\r?\n/);
+  const out: Array<{ line: string; n: number; done?: boolean }> = [];
+  for (const raw of parts) {
+    const m = separator ? null : MARKER.exec(raw);
+    const line = (m ? raw.slice(m[0].length) : raw).trim();
+    if (!line) continue;
+    out.push({ line, n: out.length + 1, ...(m?.[1] !== undefined ? { done: m[1].toLowerCase() === "x" } : {}) });
+  }
+  return out;
+}
+
 export const NODE_OPS: Record<NodeOp, NodeSpec> = {
+  split: {
+    label: "Split",
+    glyph: "≣",
+    family: "transform",
+    about: "Turns text into rows, one per line (or per separator), so a filter can pick lines out of a note. A list's marker is taken off; a task's box becomes done.",
+    ins: [{ name: "in", type: "text", about: "text: a note's words" }],
+    outs: [{ name: "out", type: "json", about: "{ line, n } per line, with done for a task" }],
+    params: [
+      { name: "by", label: "By", kind: "choice", default: "line", choices: ["line", "separator"], hint: "line: one row per line · separator: split where the separator is" },
+      { name: "separator", label: "Sep", kind: "text", default: ",", hint: "what to split on", shownWhen: { name: "by", is: "separator" } },
+    ],
+    evaluate(c) {
+      const v = c.in.in;
+      if (v === undefined) return waiting(c);
+      // text, or a record that carries it (a watch's change)
+      const text = typeof v === "string" ? v : v && typeof v === "object" && !Array.isArray(v) ? [(v as FlowRecord).value, (v as FlowRecord).text, (v as FlowRecord).line].find((x) => typeof x === "string") : undefined;
+      if (typeof text !== "string") return { why: `split takes text, and ${named(c.from.in)} gives ${sizeOf(v)}`, status: "error" };
+      const sep = str(c.params.by) === "separator" ? String(c.params.separator ?? "") || "," : undefined;
+      const rows = splitText(text, sep);
+      return { out: { out: rows }, why: `${plural(rows.length, "row")} from ${named(c.from.in)}${sep ? ` split on “${sep}”` : ""}` };
+    },
+  },
   watch: {
     label: "Watch",
     glyph: "◎",
     family: "arrival",
-    about: "Passes its input on only when it changes, as a record of the change: its value, when, and which change it was.",
+    about: "Passes its input on only when it changes, as a record of the change: its value, when, and which change it was. It waits for 2 s of quiet first, so typing a line is one change; set Settle to at once for every change.",
     ins: [IN],
     outs: [{ name: "out", type: "json", about: "{ value, at, n } for each change" }],
-    params: [{ name: "settle", label: "Settle", kind: "duration", default: 0, min: 0, max: 3600, hint: "seconds of quiet before a change passes (0: at once)" }],
+    params: [{ name: "settle", label: "Settle", kind: "duration", default: 2, min: 0, max: 3600, hint: "seconds of quiet before a change passes (at once: 0)" }],
     reset: "Reset",
     evaluate(c) {
       const m = c.memory as { n?: number; last?: unknown; at?: number; said?: string; pending?: { value: unknown; since: number } };

@@ -8,7 +8,7 @@
  */
 
 import { useRef, useSyncExternalStore } from "react";
-import { getState, subscribe, type AppState } from "./store";
+import { getState, sourceValueOf, subscribe, type AppState } from "./store";
 
 /** same keys, and each value the same object */
 export function shallowEqual<T>(a: T, b: T): boolean {
@@ -85,7 +85,7 @@ export function portWiresSlice(st: AppState) {
     const a = st.panels[l.from.panel];
     const b = st.panels[l.to.panel];
     const type = a?.ports.find((p) => p.id === l.from.port)?.type ?? "";
-    wires += `${l.id}:${a?.outputs?.[l.from.port] !== undefined ? 1 : 0}:${type}:${a?.sectionId ?? ""}:${b?.sectionId ?? ""},`;
+    wires += `${l.id}:${sourceValueOf(l.from) !== undefined ? 1 : 0}:${type}:${a?.sectionId ?? ""}:${b?.sectionId ?? ""},`;
   }
   let running = "";
   // a machine's "running" is the machine, not an agent at work on the card: it wears no agent's ring

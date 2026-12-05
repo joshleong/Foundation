@@ -11,7 +11,7 @@
  */
 
 import { useSyncExternalStore } from "react";
-import { NODE_H, NODE_W } from "@foundation/protocol";
+import { cellRef, NODE_H, NODE_W } from "@foundation/protocol";
 import { isHostable, TEXT_PX, TEXT_PX_MAX, TEXT_PX_MIN, type GridTracks, type HuddleState, type LinkDoc, type MediaDoc, type NoteSize, type PanelDoc, type TableFeed, type TextFx } from "@foundation/protocol";
 import { workbook } from "../engine/workbook";
 import { sectionStartDefault, type SectionStart } from "../lib/sectionStart";
@@ -2708,12 +2708,46 @@ export function removeLink(id: string) {
   set({ links: rest });
 }
 
+/**
+ * The value on a wire's source end, read as the server's `sourceValue` reads it (apps/server/src/machineio.ts): a
+ * card's output, a note's words, a table's rows as a person sees them (a formula as what it comes to) or one cell.
+ * The one answer for the client: a wire's sample and chip, its packets, an input's value.
+ */
+export function sourceValueOf(end: { panel: string; port: string }): unknown {
+  const p = state.panels[end.panel];
+  if (p) return p.outputs?.[end.port];
+  const n = state.notes[end.panel];
+  if (n) return n.text;
+  if (!state.tables[end.panel]) return undefined;
+  const t = workbook.getTable(end.panel);
+  if (!t) return undefined;
+  const shown = (c: { raw: string; value: unknown; ast: unknown } | undefined) => (!c ? "" : c.ast ? String(c.value ?? "") : c.raw);
+  const ref = cellRef(end.port);
+  if (ref) return shown(t.cells.get(`${ref.c},${ref.r}`));
+  let maxC = -1;
+  let maxR = -1;
+  for (const [k, c] of t.cells) {
+    if (!shown(c)) continue;
+    const [col, row] = k.split(",").map(Number);
+    maxC = Math.max(maxC, col);
+    maxR = Math.max(maxR, row);
+  }
+  const rows: string[][] = [];
+  for (let r = 0; r <= maxR; r++) rows.push(Array.from({ length: maxC + 1 }, (_, c) => shown(t.cells.get(`${c},${r}`))));
+  return rows;
+}
+
+/** every wired source end and what is on it now, by card and port: what a wire's packets watch (shell/deliveries.ts) */
+export function wireSources(): Record<string, { outputs: Record<string, unknown> }> {
+  const out: Record<string, { outputs: Record<string, unknown> }> = {};
+  for (const l of Object.values(state.links)) (out[l.from.panel] ??= { outputs: {} }).outputs[l.from.port] = sourceValueOf(l.from);
+  return out;
+}
+
 /** the value arriving at an input port, following the wire back to its source */
 export function inputValue(panelId: string, portId: string): unknown {
   for (const l of Object.values(state.links)) {
-    if (l.to.panel === panelId && l.to.port === portId) {
-      return state.panels[l.from.panel]?.outputs?.[l.from.port];
-    }
+    if (l.to.panel === panelId && l.to.port === portId) return sourceValueOf(l.from);
   }
   return undefined;
 }

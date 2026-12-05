@@ -67,7 +67,7 @@ export function NodeFace({ logic, state, readOnly, onLogic }: { logic: NodeDoc; 
       </div>
       {spec.params.length > 0 && (
         <div className="node-params">
-          {spec.params.map((p) => (
+          {spec.params.filter((p) => !p.shownWhen || String(params[p.shownWhen.name]) === p.shownWhen.is).map((p) => (
             <Param key={p.name} spec={p} value={params[p.name]} readOnly={readOnly || !onLogic} onSet={(v) => set(p.name, v)} />
           ))}
         </div>

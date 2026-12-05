@@ -24,7 +24,7 @@ process.env.FOUNDATION_STARTER_DIR = "";
 
 // nothing a node does reaches the network: any fetch during these tests is counted and refused
 let fetched = 0;
-globalThis.fetch = (async () => {
+globalThis.fetch = (async (u: unknown) => {
   fetched++;
   throw new Error("no network in nodes.test");
 }) as typeof fetch;
@@ -32,7 +32,9 @@ globalThis.fetch = (async () => {
 const { closeBoards, editBoard, getBoard, createBoardRow, SERVER_MAPS } = await import("../src/boards.ts");
 const { upsertUser } = await import("../src/auth.ts");
 const { runTool } = await import("../src/tools.ts");
-const { fill, setNodeClock, stopFlows } = await import("../src/flows.ts");
+const { fill, pendingWakes, runWakes, setConnectorReader, setNodeClock, stopFlows } = await import("../src/flows.ts");
+// the examples lay connector cards too: they are read by a stand-in here, never the systems on this computer
+setConnectorReader(async (id) => ({ id, name: id, ok: false, url: "", summary: "offline — a stand-in", metrics: [], checkedAt: Date.now() }) as never);
 const { dropNodeCache, nodeMemoryOf, NODE_PASS_MAX } = await import("../src/nodes.ts");
 const { tableRows } = await import("../src/machineio.ts");
 const { run: runSql } = await import("../src/db.ts");
@@ -51,6 +53,7 @@ setNodeClock(() => clock);
 after(() => {
   stopFlows();
   setNodeClock(null);
+  setConnectorReader(null);
   closeBoards();
 });
 
@@ -63,22 +66,40 @@ const ctxOf = (op: NodeOp, over: Partial<NodeCtx> = {}): NodeCtx => ({ params: n
 
 test("watch: holds while its input is the same; a change passes as a record of it, saying what changed", () => {
   const w = NODE_OPS.watch;
-  const first = w.evaluate(ctxOf("watch", { in: { in: "a\nb\nc" }, arrived: new Set(["in"]) }));
+  const now = { settle: 0 };
+  const first = w.evaluate(ctxOf("watch", { params: now, in: { in: "a\nb\nc" }, arrived: new Set(["in"]) }));
   assert.deepEqual((first.out!.out as { value: string; n: number }).value, "a\nb\nc");
   assert.equal((first.out!.out as { n: number }).n, 1);
   assert.match(first.why, /“Shift notes” arrived: 3 lines/);
-  const held = w.evaluate(ctxOf("watch", { in: { in: "a\nb\nc" }, memory: first.memory! }));
+  const held = w.evaluate(ctxOf("watch", { params: now, in: { in: "a\nb\nc" }, memory: first.memory! }));
   assert.equal(held.out, undefined);
   assert.equal(held.why, "“Shift notes” arrived: 3 lines at 12:00; unchanged since");
-  const next = w.evaluate(ctxOf("watch", { in: { in: "a\nb\nc\nd" }, arrived: new Set(["in"]), memory: first.memory! }));
+  const next = w.evaluate(ctxOf("watch", { params: now, in: { in: "a\nb\nc\nd" }, arrived: new Set(["in"]), memory: first.memory! }));
   assert.match(next.why, /changed: 3 lines → 4/);
   assert.equal((next.out!.out as { n: number }).n, 2);
-  // with a settle time it waits for quiet, then passes
-  const settling = w.evaluate(ctxOf("watch", { params: { settle: 5 }, in: { in: "x" }, arrived: new Set(["in"]) }));
+  // by default it waits for 2 s of quiet (typing a line is one change), then passes
+  assert.equal(nodeParams("watch", {}).settle, 2);
+  const settling = w.evaluate(ctxOf("watch", { in: { in: "x" }, arrived: new Set(["in"]) }));
   assert.equal(settling.out, undefined);
-  assert.equal(settling.wake, clock + 5000);
-  const settled = w.evaluate(ctxOf("watch", { params: { settle: 5 }, in: { in: "x" }, memory: settling.memory!, now: clock + 5000 }));
-  assert.equal((settled.out!.out as { value: string }).value, "x");
+  assert.equal(settling.wake, clock + 2000);
+  const typing = w.evaluate(ctxOf("watch", { in: { in: "xy" }, arrived: new Set(["in"]), memory: settling.memory!, now: clock + 1500 }));
+  assert.equal(typing.out, undefined, "another keystroke starts the quiet again");
+  const settled = w.evaluate(ctxOf("watch", { in: { in: "xy" }, memory: typing.memory!, now: clock + 3500 }));
+  assert.equal((settled.out!.out as { value: string }).value, "xy");
+});
+
+test("split: a note's words as rows, one per line; blank lines dropped, list markers off, a task's box as done; or by a separator", () => {
+  const r = NODE_OPS.split.evaluate(ctxOf("split", { in: { in: "Line 2 running normally.\n\n- URGENT: door seal\n- [x] checked the pump\n- [ ] order gaskets\n" } }));
+  assert.deepEqual(r.out!.out, [
+    { line: "Line 2 running normally.", n: 1 },
+    { line: "URGENT: door seal", n: 2 },
+    { line: "checked the pump", n: 3, done: true },
+    { line: "order gaskets", n: 4, done: false },
+  ]);
+  assert.equal(r.why, "4 rows from “Shift notes”");
+  const bySep = NODE_OPS.split.evaluate(ctxOf("split", { params: { by: "separator", separator: ";" }, in: { in: "a; b;; c" } }));
+  assert.deepEqual((bySep.out!.out as Array<{ line: string }>).map((x) => x.line), ["a", "b", "c"]);
+  assert.equal(NODE_OPS.split.evaluate(ctxOf("split", { in: { in: [1, 2] } })).status, "error");
 });
 
 test("filter: the table lens's own clauses; says how many pass, and an unreadable clause is an error", () => {
@@ -186,32 +207,32 @@ function wire(board: string, from: string, fromPort: string, to: string, toPort:
 const stateOf = (board: string, id: string) => mapsOf(board).flows.get(id) as NodeState | undefined;
 const outOf = (board: string, id: string, port = "out") => (mapsOf(board).objects.get(id) as PanelDoc).outputs?.[port];
 
-test("note → watch → filter → table: an edit flows through, the same words again move nothing, disconnecting stops it", () => {
+test("note → split → filter → table: only the urgent line arrives; an edit flows through, the same words again move nothing, disconnecting stops it", () => {
   const { id: b, sec } = freshBoard("Nodes e2e");
   const note = addNoteCard(b, sec.id, "all quiet");
-  const watch = addNode(b, sec.id, "watch");
-  const filter = addNode(b, sec.id, "filter", { where: "value ~ urgent" });
+  const split = addNode(b, sec.id, "split");
+  const filter = addNode(b, sec.id, "filter", { where: "line ~ urgent" });
   const table = addTable(b, sec.id, "Urgent");
-  editBoard(b, "test", (doc) => boardMaps(doc).objects.set(table.id, { ...(boardMaps(doc).objects.get(table.id) as TableDoc), feed: { columns: "n, value" } }));
-  wire(b, note, NOTE_PORT, watch.id, "in");
-  wire(b, watch.id, "out", filter.id, "in");
+  editBoard(b, "test", (doc) => boardMaps(doc).objects.set(table.id, { ...(boardMaps(doc).objects.get(table.id) as TableDoc), feed: { columns: "n, line" } }));
+  wire(b, note, NOTE_PORT, split.id, "in");
+  wire(b, split.id, "out", filter.id, "in");
   const last = wire(b, filter.id, "out", table.id, TABLE_PORT);
   fill(b);
-  assert.equal(stateOf(b, watch.id)!.fired, 1, "the note's words arrive when it's wired");
-  assert.equal(stateOf(b, filter.id)!.why, "0 of 1 row pass `value ~ urgent`");
-  editBoard(b, "person", (doc) => setNoteText(doc, note, "all quiet\nURGENT: door seal"));
+  assert.equal(stateOf(b, split.id)!.why, "1 row from “Shift notes”");
+  assert.equal(stateOf(b, filter.id)!.why, "0 of 1 row pass `line ~ urgent`");
+  editBoard(b, "person", (doc) => setNoteText(doc, note, "all quiet\n\nURGENT: door seal"));
   fill(b);
-  assert.match(stateOf(b, watch.id)!.why, /“Shift notes” changed: 1 line → 2/);
-  assert.equal(stateOf(b, filter.id)!.why, "1 of 1 row pass `value ~ urgent`");
+  assert.equal(stateOf(b, split.id)!.why, "2 rows from “Shift notes”");
+  assert.equal(stateOf(b, filter.id)!.why, "1 of 2 rows pass `line ~ urgent`");
   const rows = tableRows(getBoard(b).doc, mapsOf(b).objects.get(table.id) as TableDoc);
-  assert.deepEqual(rows, [["n", "value"], ["2", "all quiet\nURGENT: door seal"]]);
-  // the same words again: nothing moves (once the watch has said it holds)
-  fill(b);
+  assert.deepEqual(rows, [["n", "line"], ["2", "URGENT: door seal"]]);
+  assert.ok(!rows.flat().includes("all quiet"), "the line that doesn't say urgent isn't in the table");
+  // the same words again: nothing moves
   const sv = Y.encodeStateVector(getBoard(b).doc);
-  editBoard(b, "person", (doc) => setNoteText(doc, note, "all quiet\nURGENT: door seal"));
+  editBoard(b, "person", (doc) => setNoteText(doc, note, "all quiet\n\nURGENT: door seal"));
   fill(b);
   assert.deepEqual(Y.encodeStateVector(getBoard(b).doc), sv, "an unchanged edit writes nothing");
-  assert.equal(stateOf(b, watch.id)!.fired, 2);
+  assert.equal(stateOf(b, filter.id)!.fired, 2);
   // disconnected: an edit no longer arrives
   editBoard(b, "person", (doc) => boardMaps(doc).links.delete(last.id));
   editBoard(b, "person", (doc) => setNoteText(doc, note, "URGENT again"));
@@ -219,6 +240,34 @@ test("note → watch → filter → table: an edit flows through, the same words
   assert.deepEqual(tableRows(getBoard(b).doc, mapsOf(b).objects.get(table.id) as TableDoc), rows, "the table keeps what it had");
   assert.equal(mapsOf(b).flows.get(table.id)!.status, "unfed");
 });
+
+test("a note a node writes wakes the node that reads it in the same pass; a node that writes the note it reads is a loop", () => {
+  const { id: b, sec } = freshBoard("Nodes through a note");
+  const src = addNoteCard(b, sec.id, "a\nb\nc");
+  const mid = addNoteCard(b, sec.id, "");
+  // made last-first, so the order made isn't the order they flow in
+  const count = addNode(b, sec.id, "count");
+  const again = addNode(b, sec.id, "split");
+  const split = addNode(b, sec.id, "split");
+  const tpl = addNode(b, sec.id, "template", { text: "{line}" });
+  wire(b, src, NOTE_PORT, split.id, "in");
+  wire(b, split.id, "out", tpl.id, "in");
+  wire(b, tpl.id, "out", mid, NOTE_PORT);
+  wire(b, mid, NOTE_PORT, again.id, "in");
+  wire(b, again.id, "out", count.id, "in");
+  fill(b);
+  assert.equal(noteTextOf(getBoard(b).doc, { id: mid }), "a\nb\nc");
+  assert.equal(outOf(b, count.id), 3, "the count read the note's new words in the same pass: 3 lines");
+  // a node writing the note it reads: an error on it, and nothing spins
+  const echo = addNoteCard(b, sec.id, "x");
+  const loop = addNode(b, sec.id, "pick", {}, "Echo");
+  wire(b, echo, NOTE_PORT, loop.id, "in");
+  wire(b, loop.id, "out", echo, NOTE_PORT);
+  fill(b);
+  assert.equal(stateOf(b, loop.id)!.status, "error");
+  assert.match(stateOf(b, loop.id)!.why, /feed each other in a loop/);
+});
+
 
 test("the pass order: a long chain settles in one pass; a loop evaluates nothing and can't spin", () => {
   const { id: b, sec } = freshBoard("Nodes order");
@@ -286,6 +335,22 @@ test("budgets: an out value over 200 records is an error and isn't written; a pa
   assert.match(stateOf(b, f.id)!.why, /300 records is more than a port carries \(200\)/);
   assert.equal(outOf(b, f.id), undefined);
   assert.equal(NODE_PASS_MAX, 500);
+  // 501 nodes: the pass runs 500 and says so on the last, quickly
+  const { id: big2, sec: s2 } = freshBoard("Nodes 501");
+  const many: PanelDoc[] = [];
+  editBoard(big2, "person", (doc) => {
+    for (let i = 0; i < NODE_PASS_MAX + 1; i++) {
+      const p = { id: `pnl_many_${String(i).padStart(4, "0")}`, kind: "panel", panel: "node", sectionId: s2.id, name: `n${i}`, x: 0, y: 0, float: false, bornAt: i, w: 220, h: 112, ports: nodePorts("pick"), logic: { op: "pick", params: nodeParams("pick", {}) } } as PanelDoc;
+      boardMaps(doc).objects.set(p.id, p);
+      many.push(p);
+    }
+  });
+  const t0 = performance.now();
+  fill(big2);
+  assert.ok(performance.now() - t0 < 2000, `a pass over 501 nodes took ${Math.round(performance.now() - t0)} ms`);
+  assert.equal(stateOf(big2, many[NODE_PASS_MAX - 1].id)!.status, "idle", "the 500th ran");
+  assert.equal(stateOf(big2, many[NODE_PASS_MAX].id)!.status, "error");
+  assert.match(stateOf(big2, many[NODE_PASS_MAX].id)!.why, /more nodes than one pass runs \(500/);
 });
 
 test("a timer on the server: unwired it never ticks; wired it ticks, holds, ticks again; after a restart no backlog", () => {
@@ -354,7 +419,7 @@ test("a section collects: each change a note card there, up to 50; full, it says
   const { id: b, sec } = freshBoard("Nodes section");
   const inbox = editBoard(b, "test", (doc) => appendSection(doc, "Inbox"));
   const note = addNoteCard(b, sec.id, "0");
-  const watch = addNode(b, sec.id, "watch", {}, "Changes");
+  const watch = addNode(b, sec.id, "watch", { settle: 0 }, "Changes");
   const tpl = addNode(b, sec.id, "template", { text: "change {n}: {value}" });
   wire(b, note, NOTE_PORT, watch.id, "in");
   wire(b, watch.id, "out", tpl.id, "in");
@@ -371,17 +436,37 @@ test("a section collects: each change a note card there, up to 50; full, it says
   assert.match(stateOf(b, tpl.id)!.why, /Inbox is full: 50 of 50/);
 });
 
-test("the flow examples: the shift notes watched and filtered into a table; a timer counted into a note", async () => {
+test("the flow examples: the shift notes split and filtered into a table, only the urgent line; a timer counted into a note", async () => {
   const { id: b } = freshBoard("Nodes examples");
   const out = (await runTool({ ...ctx, boardId: b }, "lay_flow_examples", { request_id: "ex" })) as { cards: string[] };
   fill(b);
   const objs = out.cards.map((id) => mapsOf(b).objects.get(id)!);
   const urgent = objs.find((o) => o.name.startsWith("Urgent"))! as TableDoc;
   const rows = tableRows(getBoard(b).doc, urgent);
-  assert.deepEqual(rows[0], ["n", "at", "value"]);
-  assert.match(rows[1][2], /URGENT: chamber 3 door seal/);
+  assert.deepEqual(rows, [["n", "line"], ["2", "URGENT: chamber 3 door seal is leaking."]]);
   const ticks = objs.find((o) => o.name.startsWith("How many ticks"))!;
   assert.equal(noteTextOf(getBoard(b).doc, ticks as { id: string }), "1");
+});
+
+test("a timer's wake runs only for a board open on the server; a closed board's timer waits", async () => {
+  const { id: b, sec } = freshBoard("Nodes closed");
+  const timer = addNode(b, sec.id, "timer", { every: 10 });
+  const note = addNoteCard(b, sec.id, "");
+  wire(b, timer.id, "tick", note, NOTE_PORT);
+  fill(b);
+  assert.equal((nodeMemoryOf(b, timer.id) as { n: number }).n, 1);
+  assert.ok(pendingWakes().has(b), "it asked to be woken at its next tick");
+  // open: its wake runs it
+  clock += 10_000;
+  assert.ok(runWakes().includes(b));
+  await new Promise((res) => setTimeout(res, 120));
+  assert.equal((nodeMemoryOf(b, timer.id) as { n: number }).n, 2);
+  // closed (no longer open on the server): its wake runs nothing
+  getBoard(b).doc.destroy();
+  clock += 10_000;
+  assert.ok(!runWakes().includes(b));
+  await new Promise((res) => setTimeout(res, 120));
+  assert.equal((nodeMemoryOf(b, timer.id) as { n: number }).n, 2, "no tick for a board that isn't open");
 });
 
 // ---------- invariants ----------
@@ -425,7 +510,7 @@ test("a viewer can't add or set a node; add_node and set_node replay on the same
   await assert.rejects(() => runTool(v, "add_node", { op: "watch" }), /View only/);
   await assert.rejects(() => runTool(v, "set_node", { card: made.id, paused: false }), /View only/);
   const read = (await runTool(v, "describe_nodes", {})) as { ops: Array<{ op: string }> };
-  assert.deepEqual(read.ops.map((o) => o.op), ["watch", "filter", "gate", "timer", "collect", "merge", "count", "pick", "template"], "a viewer reads the op table");
+  assert.deepEqual(read.ops.map((o) => o.op), ["split", "watch", "filter", "gate", "timer", "collect", "merge", "count", "pick", "template"], "a viewer reads the op table");
 });
 
 test("connect lets a note, a table or a section meet a node, and refuses a port a node doesn't have", async () => {
@@ -457,7 +542,7 @@ test("an idle board: a flow pass writes nothing, with no node and with idle node
   let prevPort: string = NOTE_PORT;
   for (let i = 0; i < 50; i++) {
     const op = ops[i % ops.length] === "timer" ? "pick" : ops[i % ops.length];
-    const n = addNode(b, sec.id, op);
+    const n = addNode(b, sec.id, op, op === "watch" ? { settle: 0 } : {});
     wire(b, prev, prevPort, n.id, "in");
     prev = n.id;
     prevPort = op === "gate" ? "then" : "out";
