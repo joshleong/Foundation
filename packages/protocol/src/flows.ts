@@ -25,10 +25,17 @@ export interface TableFeed {
   limit?: number;
 }
 
-/** What the server says about a fed card: kept by the server alone, by the card's id. */
+/**
+ * What the server says about a fed card: kept by the server alone, by the card's id. A logic node's entry is a
+ * NodeState (nodes.ts): its status, `why` and `fired`.
+ */
 export interface FlowState {
-  /** working: its source is being read; waiting: wired, nothing has arrived yet; unfed: its wire came off (it keeps its rows) */
-  status: "working" | "waiting" | "ok" | "error" | "unfed";
+  /** working: its source is being read; waiting: wired, nothing has arrived yet; unfed: its wire came off (it keeps its rows). A node: idle, ok, held, error, paused */
+  status: "working" | "waiting" | "ok" | "error" | "unfed" | "idle" | "held" | "paused";
+  /** a node's: why it fired or held, in a person's words */
+  why?: string;
+  /** a node's: how many times its out value changed */
+  fired?: number;
   /** the card the rows came from, by name */
   from?: string;
   /** rows written / rows that arrived before the lens */
@@ -93,7 +100,7 @@ export function parseFilter(filter: string | undefined): { clauses: Clause[]; er
 }
 
 /** a record's field by a person's name for it: exact, else ignoring case, spaces and underscores */
-function field(r: FlowRecord, key: string): unknown {
+export function field(r: FlowRecord, key: string): unknown {
   if (key in r) return r[key];
   const norm = (s: string) => s.toLowerCase().replace(/[\s_-]+/g, "");
   const k = Object.keys(r).find((x) => norm(x) === norm(key));

@@ -1,0 +1,177 @@
+/* A logic node's card (NodeView.tsx): small, like a machine on a belt. Tokens only. Nothing moves at rest: the
+   one animation is a single light when its out value changes, off under reduced motion. */
+
+.node-card {
+  --node-tone: var(--color-dim);
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  height: 100%;
+  padding: var(--space-2) var(--space-3);
+  font-family: var(--font-sans);
+  font-size: var(--text-12);
+  color: var(--color-frost);
+  border-left: 2px solid var(--node-tone);
+  border-radius: var(--radius-paper);
+  box-sizing: border-box;
+  min-width: 0;
+}
+.node-card[data-node-status="ok"] {
+  --node-tone: var(--color-ok);
+}
+.node-card[data-node-status="held"] {
+  --node-tone: var(--color-pulse);
+}
+.node-card[data-node-status="error"] {
+  --node-tone: var(--color-bad);
+}
+.node-card[data-node-status="paused"] {
+  --node-tone: var(--color-warn);
+}
+.node-card[data-node-status="paused"] .node-params,
+.node-card[data-node-status="paused"] .node-head .node-op {
+  opacity: 0.6;
+}
+
+.node-head {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-width: 0;
+}
+.node-glyph {
+  font-size: var(--text-14);
+  color: var(--node-tone);
+  width: 16px;
+  text-align: center;
+}
+.node-op {
+  font-weight: 600;
+  font-size: var(--text-13);
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.node-fired {
+  font-variant-numeric: tabular-nums;
+  font-family: var(--font-code);
+  font-size: var(--text-12);
+  color: var(--color-mist);
+  padding: 0 var(--space-2);
+  border-radius: var(--radius-pill);
+  background: color-mix(in srgb, var(--node-tone) 12%, transparent);
+}
+.node-btn,
+.node-reset {
+  font: inherit;
+  font-size: var(--text-11);
+  color: var(--color-mist);
+  background: none;
+  border: 1px solid var(--color-line);
+  border-radius: var(--radius-pill);
+  padding: 0 var(--space-2);
+  height: 20px;
+  cursor: pointer;
+}
+.node-btn:hover,
+.node-reset:hover {
+  color: var(--color-frost);
+  border-color: var(--color-line-strong);
+}
+
+.node-params {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+}
+.node-param {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-width: 0;
+}
+.node-param-label {
+  font-size: var(--text-11);
+  color: var(--color-dim);
+  letter-spacing: var(--track-caps);
+  text-transform: uppercase;
+  width: 44px;
+  flex: none;
+}
+.node-param input,
+.node-param select {
+  flex: 1;
+  min-width: 0;
+  height: 22px;
+  font-family: var(--font-code);
+  font-size: var(--text-12);
+  color: var(--color-frost);
+  background: var(--color-abyss);
+  border: 1px solid var(--color-line);
+  border-radius: var(--radius-paper);
+  padding: 0 var(--space-2);
+}
+.node-param input:focus,
+.node-param select:focus {
+  border-color: var(--color-pulse);
+  outline: none;
+}
+
+.node-why {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  margin-top: auto;
+  min-width: 0;
+  color: var(--color-mist);
+  font-size: var(--text-11);
+}
+.node-why-text {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.node-card[data-node-status="error"] .node-why-text {
+  color: var(--color-bad);
+}
+.node-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: var(--radius-pill);
+  background: var(--node-tone);
+  flex: none;
+}
+
+/* it fired: one light, once */
+.node-card.is-lit {
+  animation: node-fire 520ms var(--ease-out-soft) 1;
+}
+.node-card.is-lit .node-dot {
+  animation: node-dot 520ms var(--ease-spring) 1;
+}
+@keyframes node-fire {
+  from {
+    box-shadow: inset 0 0 0 2px color-mix(in srgb, var(--node-tone) 70%, transparent);
+  }
+  to {
+    box-shadow: inset 0 0 0 2px transparent;
+  }
+}
+@keyframes node-dot {
+  from {
+    transform: scale(1.8);
+  }
+  to {
+    transform: scale(1);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .node-card.is-lit,
+  .node-card.is-lit .node-dot {
+    animation: none;
+  }
+}

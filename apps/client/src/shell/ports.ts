@@ -11,7 +11,7 @@
  * a short straight road, and apps further apart by one long diagonal.
  */
 
-import { CHARACTER_TYPE, SECTION_PORT, type LinkDoc } from "@foundation/protocol";
+import { CHARACTER_TYPE, SECTION_COLLECT_PORT, SECTION_PORT, type LinkDoc } from "@foundation/protocol";
 import { SECTION_HEADER, allObjects, getState, objectWorldRect, sectionBodyRect, sectionCardRect, sharedSection, type PanelMeta } from "../state/store";
 import type { P, Rect, Side } from "./wireGeometry";
 import { pipeIntake, pipeMetrics, sideToward } from "./wireGeometry";
@@ -76,7 +76,7 @@ export function sectionEndRect(id: string): Rect | null {
 }
 
 const sectionEnds = new Map<string, PanelMeta>();
-/** a wire's end as a panel: the card, or a section standing in as one with its one output */
+/** a wire's end as a panel: the card, or a section standing in as one: its characters out, and in, what a logic node collects there (nodes.ts) */
 export function endPanel(id: string): PanelMeta | undefined {
   const st = getState();
   const p = st.panels[id];
@@ -85,7 +85,7 @@ export function endPanel(id: string): PanelMeta | undefined {
   if (!sec) return undefined;
   const was = sectionEnds.get(id);
   if (was && was.name === sec.name) return was;
-  const pseudo = { id, kind: "panel", panel: "grid", sectionId: id, name: sec.name, x: 0, y: 0, w: 0, h: 0, float: false, ports: [{ id: SECTION_PORT, name: SECTION_PORT, dir: "out", type: CHARACTER_TYPE }] } as unknown as PanelMeta;
+  const pseudo = { id, kind: "panel", panel: "grid", sectionId: id, name: sec.name, x: 0, y: 0, w: 0, h: 0, float: false, ports: [{ id: SECTION_PORT, name: SECTION_PORT, dir: "out", type: CHARACTER_TYPE }, { id: SECTION_COLLECT_PORT, name: SECTION_COLLECT_PORT, dir: "in", type: "json" }] } as unknown as PanelMeta;
   sectionEnds.set(id, pseudo);
   return pseudo;
 }

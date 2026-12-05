@@ -55,6 +55,7 @@ import {
   type Port,
 } from "@foundation/protocol";
 import { cadLinked, type CadFeed } from "@foundation/protocol";
+import { NODE_H, NODE_W, SECTION_COLLECT_PORT } from "@foundation/protocol";
 import { editBoard, getBoard, listBoards } from "./boards.ts";
 import { canSeeBoard } from "./members.ts";
 import type { MediaDoc, UserInfo } from "@foundation/protocol";
@@ -97,6 +98,7 @@ import { ensureTwinApp, layFactoryTwin } from "./factorytwin.ts";
 import { addCharacterPipeline, collectionOf, copyOut, layOut as layOutCollection, putIn, takeOut } from "./collections.ts";
 import { CHAT_TOOLS } from "./chattools.ts";
 import { PLAN_TOOLS } from "./plantools.ts";
+import { nodeTools } from "./nodetools.ts";
 import { addReplayCard, placeFile, timelineText, userById } from "./replay.ts";
 import { canSeeChannel, getChannel } from "./chat.ts";
 import { codeHash, codeTools, NO_REPLAY } from "./codemode.ts";
@@ -251,6 +253,7 @@ const PANEL_SIZES: Record<PanelKind, [number, number]> = {
   replay: [360, 120],
   local: [480, 420],
   chat: [400, 560],
+  node: [NODE_W, NODE_H],
 };
 
 function sectionOrCreate(doc: Y.Doc, section?: string) {
@@ -340,7 +343,7 @@ function touch(ctx: ToolCtx, objectId: string | undefined, text: string) {
 
 export function addPanel(
   ctx: ToolCtx,
-  p: { section?: string; panel: PanelKind; name: string; channel?: string; url?: string; repo?: string; mcp?: string; text?: string; ports?: Array<Omit<Port, "id">>; connector?: string; fileId?: string; mime?: string; assignee?: string; status?: PanelDoc["status"]; w?: number; h?: number },
+  p: { section?: string; panel: PanelKind; name: string; channel?: string; url?: string; repo?: string; mcp?: string; text?: string; ports?: Array<Omit<Port, "id"> & { id?: string }>; connector?: string; fileId?: string; mime?: string; assignee?: string; status?: PanelDoc["status"]; w?: number; h?: number; logic?: PanelDoc["logic"] },
 ): PanelDoc {
   return editBoard(ctx.boardId, "agent", (doc) => {
     const sec = sectionOrCreate(doc, p.section);
@@ -361,7 +364,8 @@ export function addPanel(
       repo: p.repo ? (parseRepo(p.repo) ?? p.repo) : undefined,
       mcp: p.mcp,
       text: p.text,
-      ports: (p.ports ?? []).map((pt) => ({ ...pt, id: uid("port") })),
+      ports: (p.ports ?? []).map((pt) => ({ ...pt, id: pt.id ?? uid("port") })),
+      logic: p.logic,
       connector: p.connector,
       channel: p.channel,
       fileId: p.fileId,
@@ -892,7 +896,7 @@ export const TOOLS: BoardTool[] = [
   def({
     name: "connect",
     description:
-      "Wire an app's output port to another app's input port. Values the source emits flow to the target (delivered to the running app via the Foundation bridge). A machine card has two ports: `in` (what arrives is written to /foundation/in inside the machine) and `out` (whatever the machine writes to /foundation/out). A table takes a wire from any output into its rows (port `rows`): the server writes what arrives into its cells through the table's lens (set_table_lens), and a connector card (BomForm, FactoryForm …) puts its system's main list on its `out` port while it's wired. To or from a machine, the other end may also be a note (its text; port `text`) or a table (its rows, port `rows`, or one cell, e.g. port `B2`): pass the note's or table's id as the panel.",
+      "Wire an app's output port to another app's input port. Values the source emits flow to the target (delivered to the running app via the Foundation bridge). A machine card has two ports: `in` (what arrives is written to /foundation/in inside the machine) and `out` (whatever the machine writes to /foundation/out). A table takes a wire from any output into its rows (port `rows`): the server writes what arrives into its cells through the table's lens (set_table_lens), and a connector card (BomForm, FactoryForm …) puts its system's main list on its `out` port while it's wired. To or from a machine, the other end may also be a note (its text; port `text`) or a table (its rows, port `rows`, or one cell, e.g. port `B2`): pass the note's or table's id as the panel. A logic node (add_node, describe_nodes) is wired by its ports' names: a note, a table or any output into its inputs, and its outputs into anything that takes a wire, a note (its words are written) or a section (to_panel: the section, to_port: collect; each change becomes a note card there).",
     schema: z.object({ from_panel: z.string(), from_port: z.string(), to_panel: z.string(), to_port: z.string(), label: z.string().optional() }),
     write: true,
     run: (ctx, i) => {
@@ -911,18 +915,29 @@ export const TOOLS: BoardTool[] = [
           }
           return port.id;
         };
+        const isNode = (o: typeof a) => o?.kind === "panel" && o.panel === "node";
+        // a section a node's output goes to: each change becomes a note card there (nodes.ts)
+        const toSection = !b && isNode(a) ? findSection(doc, i.to_panel) : undefined;
         // a note or a table has no ports: its end names what it carries (its text, its rows, or one cell)
         const end = (o: typeof a, id: string, port: string, dir: "in" | "out", other: typeof a) => {
+          if (o?.kind === "panel" && o.panel === "node") {
+            // a node's ports are its op's: one it doesn't have is refused, never made
+            const p = o.ports.find((x) => (x.name === port || x.id === port) && x.dir === dir);
+            if (!p) throw new HttpError(400, `“${o.name}” has no ${dir} port “${port}”: its ${dir} ports are ${o.ports.filter((x) => x.dir === dir).map((x) => x.name).join(", ") || "none"}`);
+            return p.id;
+          }
           if (o?.kind === "panel") return ensurePort(objects.get(id) as PanelDoc, port, dir);
+          if (toSection && dir === "in") return SECTION_COLLECT_PORT;
           if (o?.kind !== "note" && o?.kind !== "table") throw new Error(`no panel ${id}`);
           // a table takes a wire from anything into its rows: the server fills it through its lens (flows.ts)
           if (o.kind === "table" && dir === "in" && !cellRef(port) && !isMachine(other)) return TABLE_PORT;
-          if (!isMachine(other)) throw new Error(`“${o.name}” is a ${o.kind}: it can be wired to a machine's in or out, not to an app`);
+          // a note's text or a table's rows meet a machine or a logic node, either way
+          if (!isMachine(other) && !isNode(other)) throw new Error(`“${o.name}” is a ${o.kind}: it can be wired to a machine's in or out, or to a logic node, not to an app`);
           return o.kind === "note" ? NOTE_PORT : cellRef(port) ? port.toUpperCase() : TABLE_PORT;
         };
         const fp = end(a, i.from_panel, i.from_port, "out", b);
         const tp = end(b, i.to_panel, i.to_port, "in", a);
-        const l: LinkDoc = { id: uid("lnk"), from: { panel: i.from_panel, port: fp }, to: { panel: i.to_panel, port: tp }, label: i.label, createdBy: ctx.actor };
+        const l: LinkDoc = { id: uid("lnk"), from: { panel: i.from_panel, port: fp }, to: { panel: toSection?.id ?? i.to_panel, port: tp }, label: i.label, createdBy: ctx.actor };
         boardMaps(doc).links.set(l.id, l);
         return l;
       });
@@ -2102,6 +2117,7 @@ export const TOOLS: BoardTool[] = [
   ...CHAT_TOOLS,
   // Foundation's plan (plantools.ts): read it and the feedback on its cards, and answer that feedback; no board
   ...PLAN_TOOLS,
+  ...nodeTools({ addPanel, touch }),
   // code mode (codemode.ts): find tools by what they do, and run a script that calls them through runTool
   ...codeTools({ tools: () => TOOLS, run: (ctx, name, input) => runTool(ctx, name, input) }),
 ];

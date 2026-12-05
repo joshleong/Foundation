@@ -241,6 +241,7 @@ import { KeysLine, MachineAskList, MachinePickerView, StartLine } from "../panel
 import { MachineTools } from "../panels/MachineTools";
 import { MachineHeadSpecimens } from "./MachineSpecimens";
 import { FlowSpecimens } from "./FlowSpecimens";
+import { NodeSpecimens } from "./NodeSpecimens";
 import { NeuronDemo } from "./NeuronDemo";
 import { TwinSpecimens } from "./TwinSpecimens";
 import { AgentsMayLine, AgentUseLine, DesktopWell, ViewSwitch } from "../panels/MachineViewDesktop";
@@ -760,6 +761,10 @@ function DesignSections() {
 
       <Section title="What flows along a wire" note="A port's card opens on the page's top layer, beside its pill, never under the next card: its name, type, a peek and a sample of the value (rows as a small table, a picture as a thumbnail, fields, text), and where it's wired. A wire with something on it carries a chip at a constant screen size: a peek, or what the card it feeds is doing, from real state only (the server's word on a fed table, a character stage's progress, a card running or failed); a spinner in the agent violet while it works. Pressing a wire opens its bar with the sample and Disconnect (⌫ too; ⌘Z puts it back). A table wired into shows its lens: where its rows come from, what passed, Rows where and Columns.">
         <FlowSpecimens />
+      </Section>
+
+      <Section title="Logic nodes" note="A small card on the wires that computes: watch, filter, gate, timer, collect, merge, count, pick, template. The server runs it; the card draws what the server says. Its glyph and op, its params set in place (a clause as text, an interval as a choice), how many times it fired in tabular figures, and one line that is always the server's why: what changed when it fires, what it waits for when it holds, the reason when it fails. Its edge carries the state's tone: ok, held in the wire's blue, error, paused in amber. It lights once when its out value changes, never at rest.">
+        <NodeSpecimens />
       </Section>
 
       <Section title="Sheet and channels" note="A table full size is a sheet over its grid (from the side menu's Tables, or its card's sheet button), with the path back. The bar names the cell and holds what was typed; while a formula is typed, the functions that begin with it are offered (Tab takes the first), then how the one being filled in is called, and a press on a cell or a drag over several writes the reference. What the active cell reads is outlined in the formula tone, dashed; a formula's cell wears a corner of that tone. Beside it: what the cell reads, what the table reads and feeds across the grid (a formula green, a map's rows blue, a wire in its tone), and the names a formula can use, each a press. The grid's tables are tabs along the foot, by section. Channels: every wire, map binding and formula reference is one road system that rests under the sections, at 45 %, seen through their paper and in the gaps between them; the pointer on an input or output (a port's pill, or the nub where a channel meets a table, a map or a note) lifts the layer over the cards, lights that side's channels with their flow, and steps the rest back to 10 %.">

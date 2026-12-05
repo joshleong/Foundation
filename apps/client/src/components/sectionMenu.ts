@@ -49,6 +49,7 @@ import { pingAboutSection } from "../chat/ping";
 import { clipActs } from "./cardMenu";
 import { keys } from "../lib/keys";
 import { CHAT_CARD } from "../chat/gridChat";
+import { logicMenuItems } from "../lib/logicNodes";
 
 export interface SectionMenuContext {
   /** where the menu was opened, on screen (the ping picker opens there) */
@@ -134,6 +135,8 @@ export function sectionMenuItems(section: Section, pt: { x: number; y: number } 
     { icon: "⇢", label: "Character pipeline", action: () => void addCharacterPipeline(section) },
     { icon: "◨", label: "All agents on this grid", action: () => openAgentsPane(section.id) },
     ]),
+    // logic nodes on the wires (lib/logicNodes.ts); never a viewer's
+    ...(getUi().role === "viewer" ? [] : logicMenuItems(section.id, at)),
     ...tag("grid", [
     ...(host
       ? [

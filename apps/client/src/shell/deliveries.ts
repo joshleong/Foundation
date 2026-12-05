@@ -7,6 +7,8 @@
  * Pure but for its two maps, so it's tested (test/deliveries.test.ts) and the design page can drive it.
  */
 
+import { sameValue } from "@foundation/protocol";
+
 /** how long a wire's packets run after a delivery */
 export const SENDING_MS = 2400;
 
@@ -21,16 +23,6 @@ let scope: string | null = null;
 
 const keyOf = (panel: string, port: string) => `${panel}\u0000${port}`;
 
-/** the same value, by what it holds: a board sync rebuilds a card's outputs without changing them */
-function same(a: unknown, b: unknown): boolean {
-  if (a === b) return true;
-  if (typeof a !== "object" || typeof b !== "object" || a === null || b === null) return false;
-  try {
-    return JSON.stringify(a) === JSON.stringify(b);
-  } catch {
-    return false;
-  }
-}
 
 /**
  * Look at every card's outputs; true when some port's value arrived just now. `board` names the grid being
@@ -51,7 +43,9 @@ export function noteOutputs(board: string, panels: Record<string, { outputs?: Re
       if (value === undefined) continue;
       const k = keyOf(id, port);
       const was = seen.get(k);
-      if (was && same(was.value, value)) {
+      // the same value by what it holds (a board sync rebuilds a card's outputs without changing them): the one
+      // arrival rule, which logic nodes follow too (protocol nodes.ts)
+      if (was && sameValue(was.value, value)) {
         was.value = value;
         continue;
       }

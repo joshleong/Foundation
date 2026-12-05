@@ -25,6 +25,7 @@ export type BoardRole = "admin" | "member" | "viewer";
 export const READ_TOOLS = new Set([
   "read_board",
   "read_card",
+  "describe_nodes", // the logic nodes' op table; reads only
   "read_collection",
   "machines",
   "search",

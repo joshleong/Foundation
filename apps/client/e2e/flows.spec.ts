@@ -159,7 +159,8 @@ test("3 · Disconnect stops the flow; what's emitted after doesn't arrive; ⌘Z 
 
 test("4 · the flow examples: each wire's chip says what its system answered", async () => {
   const out = await tool<{ section: string; links: string[] }>("lay_flow_examples", {});
-  expect(out.links.length).toBe(2);
+  // two connector wires, and five for the logic nodes' two examples (nodes.spec.ts, nodes.test.ts)
+  expect(out.links.length).toBe(7);
   await frame(ada, out.section);
   await settle(ada, 2500);
   // a test server has no BomForm configured: its chip and its table say so, plainly

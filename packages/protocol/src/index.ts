@@ -15,6 +15,7 @@ import type { UploaderState } from "./avatars.ts";
 import type { LocalProject, LocalWatch } from "./localdev.ts";
 import type { FlowState, TableFeed } from "./flows.ts";
 import type { CouncilRole } from "./council.ts";
+import type { NodeDoc } from "./nodes.ts";
 export * from "./characters.ts";
 export * from "./collections.ts";
 export * from "./chat.ts";
@@ -23,6 +24,7 @@ export * from "./timeline.ts";
 export * from "./avatars.ts";
 export * from "./localdev.ts";
 export * from "./flows.ts";
+export * from "./nodes.ts";
 export * from "./outlets.ts";
 export * from "./council.ts";
 export * from "./plan.ts";
@@ -324,6 +326,7 @@ export type PanelKind =
   | "character" // a character in the making: inspiration, its sheet, its 3D model or mesh avatar, and the presses that pay for each stage
   | "local" // one of this computer's projects (localdev.ts; `source`: the project key, `node`: preview, progress or changes), kept by the server
   | "replay" // a recorded huddle session's clock (ChatForm R1): scrub it and the section it sits in is drawn as it was then (`sessionId`: the huddle session)
+  | "node" // a logic node on the wires (nodes.ts): `logic` says which op and how it's set; the server runs it
   | "chat"; // a ChatForm conversation on the grid (2026-11-25): `channel` is its id and `chatServer` the chat server it lives on. A reference only: who may read it, its name when it's private, and every word said stay the chat server's
 
 export interface Port {
@@ -356,6 +359,8 @@ export interface PanelDoc extends ObjectBaseDoc {
   source?: string;
   /** which node of the Character studio's flow a "pipeline" card is (characters.ts PIPELINE_NODES); absent on the one-card flow of 2026-11-16 */
   node?: string;
+  /** a "node" card's op and params (nodes.ts): the server runs it and puts its result on its out ports */
+  logic?: NodeDoc;
   /** connector id for panel === "connector" */
   connector?: string;
   /** Slack channel id — a "slack" card's channel, or the channel a huddle was opened for; a "chat" card's ChatForm channel id */

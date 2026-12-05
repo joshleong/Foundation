@@ -16,7 +16,7 @@ import { portHover, setPortHover, usePortHover, useCardHover, useLift } from "./
 import { peek, ValueSample } from "./flowPeek";
 import { flowWork, type FlowWork } from "./flowWork";
 import { memo, useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
-import { boardMaps, CHARACTER_TYPE, SECTION_PORT, TABLE_PORT, type LinkDoc } from "@foundation/protocol";
+import { boardMaps, CHARACTER_TYPE, NOTE_PORT, SECTION_COLLECT_MAX, SECTION_COLLECT_PORT, SECTION_PORT, TABLE_PORT, type LinkDoc } from "@foundation/protocol";
 import { addLink, applyWireClip, getState, gridSize, objectWorldRect, removeLink, sectionAtWorld, subscribe, uid, updatePanel, usePanel, wireBackstage, wireClipRect, type PanelMeta } from "../state/store";
 import { boardTool } from "../lib/collectionDrag";
 import { toast } from "../state/ui";
@@ -92,11 +92,17 @@ function markSection(id: string | null) {
   if (id) document.querySelector<HTMLElement>(`.section-card[data-section-id="${CSS.escape(id)}"]`)?.classList.add("is-wire-target");
 }
 
+/** is this card a logic node (nodes.ts): its wires also meet notes, tables and sections */
+const isNodeCard = (id: string) => getState().panels[id]?.panel === "node";
+
+/** drawn backwards out of an input, which outputs it may take: a character's own type only; a node's, any that fits */
+const takesBackward = (d: Drag, type: string | undefined) => (isNodeCard(d.from.panel) ? typesCompatible(type, d.type) : type === d.type);
+
 /** light up every input this wire could land on; mark the one it's snapped to */
 function markTargets(on: boolean) {
   document.body.classList.toggle("is-connecting", on);
   document.querySelectorAll<HTMLElement>(drag?.reverse ? ".port.port-out" : ".port.port-in").forEach((el) => {
-    const compatible = on && drag && el.dataset.panel !== drag.from.panel && (drag.reverse ? el.dataset.type === drag.type : typesCompatible(drag.type, el.dataset.type));
+    const compatible = on && drag && el.dataset.panel !== drag.from.panel && (drag.reverse ? takesBackward(drag, el.dataset.type) : typesCompatible(drag.type, el.dataset.type));
     el.classList.toggle("is-target", Boolean(compatible));
     el.classList.toggle("is-snap", Boolean(on && drag?.snap && el.dataset.portId === drag.snap.port));
   });
@@ -118,7 +124,7 @@ function startDrag(e: React.PointerEvent, from: { panel: string; port: string },
     for (const panel of Object.values(st.panels)) {
       if (panel.id === drag.from.panel) continue;
       for (const port of panel.ports) {
-        if (drag.reverse ? port.dir !== "out" || port.type !== drag.type : port.dir !== "in" || !typesCompatible(drag.type, port.type)) continue;
+        if (drag.reverse ? port.dir !== "out" || !takesBackward(drag, port.type) : port.dir !== "in" || !typesCompatible(drag.type, port.type)) continue;
         const pt = portPoint(panel, port.id, undefined, links);
         if (!pt) continue;
         const dist = Math.hypot(pt.x - p.x, pt.y - p.y);
@@ -130,9 +136,11 @@ function startDrag(e: React.PointerEvent, from: { panel: string; port: string },
     }
     const under = document.elementFromPoint(ev.clientX, ev.clientY) as HTMLElement | null;
     const hit = under?.closest<HTMLElement>("[data-panel-id]");
-    // a table takes a wire too (its rows: the server writes what arrives into its cells, flows.ts)
-    const objId = !hit && !drag.reverse ? under?.closest<HTMLElement>("[data-obj-id]")?.dataset.objId : undefined;
-    const tableId = objId && st.tables[objId] ? objId : null;
+    // a table takes a wire too (its rows: the server writes what arrives into its cells, flows.ts); a logic node's
+    // wire also meets a note (its words), either way, and a table drawn backwards gives its rows to the node
+    const node = isNodeCard(drag.from.panel);
+    const objId = !hit && (!drag.reverse || node) ? under?.closest<HTMLElement>("[data-obj-id]")?.dataset.objId : undefined;
+    const tableId = objId && (st.tables[objId] || (node && st.notes[objId])) ? objId : null;
     markTable(best ? null : tableId);
     const over = hit?.dataset.panelId && hit.dataset.panelId !== drag.from.panel ? hit.dataset.panelId : tableId;
     const changed = best?.port !== drag.snap?.port;
@@ -153,6 +161,19 @@ function startDrag(e: React.PointerEvent, from: { panel: string; port: string },
     notifyDrag();
     if (!d) return;
     const st = getState();
+    const wired = (l: Pick<LinkDoc, "from" | "to">) => Object.values(st.links).some((x) => x.from.panel === l.from.panel && x.from.port === l.from.port && x.to.panel === l.to.panel && x.to.port === l.to.port);
+    // a logic node's wire let go over a note or a table: forward, the node writes the note (a table takes it as
+    // any wire, below); backward, the note's words or the table's rows feed the node's input
+    const obj = !d.snap && d.overPanel && isNodeCard(d.from.panel) ? (st.notes[d.overPanel] ?? (d.reverse ? st.tables[d.overPanel] : undefined)) : undefined;
+    if (obj) {
+      const end = { panel: obj.id, port: st.notes[obj.id] ? NOTE_PORT : TABLE_PORT };
+      const l = d.reverse ? { from: end, to: d.from } : { from: d.from, to: end };
+      if (!wired(l)) {
+        addLink({ ...l, label: d.reverse ? obj.name.slice(0, 80) : st.panels[d.from.panel]?.ports.find((p) => p.id === d.from.port)?.name });
+        toast(d.reverse ? `${obj.name} is wired in` : `Wired into ${obj.name}: what arrives is written there`, "ok");
+      }
+      return;
+    }
     // let go over a table: the wire lands on its rows
     if (!d.reverse && !d.snap && d.overPanel && st.tables[d.overPanel]) {
       const t = st.tables[d.overPanel];
@@ -166,8 +187,8 @@ function startDrag(e: React.PointerEvent, from: { panel: string; port: string },
     if (d.reverse) {
       // out of an input: a card's output it snapped to or was let go over, else the section under the pointer
       const over = d.overPanel ? st.panels[d.overPanel] : undefined;
-      const outPort = over?.ports.find((p) => p.dir === "out" && p.type === d.type);
-      const sec = !d.snap && !outPort ? sectionAtWorld(d.x, d.y) : null;
+      const outPort = over?.ports.find((p) => p.dir === "out" && takesBackward(d, p.type));
+      const sec = !d.snap && !outPort && d.type === CHARACTER_TYPE ? sectionAtWorld(d.x, d.y) : null;
       const from = d.snap ? { panel: d.snap.panel, port: d.snap.port } : over && outPort ? { panel: over.id, port: outPort.id } : sec && sec.id !== st.panels[d.from.panel]?.sectionId ? { panel: sec.id, port: SECTION_PORT } : null;
       if (!from) return;
       if (Object.values(st.links).some((l) => l.from.panel === from.panel && l.from.port === from.port && l.to.port === d.from.port)) return;
@@ -188,8 +209,18 @@ function startDrag(e: React.PointerEvent, from: { panel: string; port: string },
       }
     }
     if (!to) {
-      // a collection's output let go over a section (not on a card): it lays its items out there
       const src = st.panels[d.from.panel];
+      // a logic node's output let go over another section (not on a card): each change becomes a note card there
+      const into = src?.panel === "node" && !d.overPanel ? sectionAtWorld(d.x, d.y) : null;
+      if (src && into) {
+        if (into.id === src.sectionId) toast("Let go over another section to collect into it");
+        else if (!wired({ from: d.from, to: { panel: into.id, port: SECTION_COLLECT_PORT } })) {
+          addLink({ from: d.from, to: { panel: into.id, port: SECTION_COLLECT_PORT }, label: into.name.slice(0, 80) });
+          toast(`${into.name} collects what ${src.name} passes on: each change a card, up to ${SECTION_COLLECT_MAX}`, "ok");
+        }
+        return;
+      }
+      // a collection's output let go over a section (not on a card): it lays its items out there
       const sec = src?.panel === "collection" && !d.overPanel ? sectionAtWorld(d.x, d.y) : null;
       if (src && sec) {
         void boardTool<{ into: string | null; laid: number }>("collection_lay_out", { collection: src.id, section: sec.id })

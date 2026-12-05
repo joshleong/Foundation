@@ -14,7 +14,8 @@ import { keys } from "../lib/keys";
 import { openSlackBoard } from "../lib/slackBoard";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { AnimatePresence, motion } from "motion/react";
-import type { SearchHit } from "@foundation/protocol";
+import { NODE_OP_LIST, NODE_OPS, type SearchHit } from "@foundation/protocol";
+import { addNode } from "../lib/logicNodes";
 import { isNight, setNight } from "@foundation/ui";
 import { api, logout, search } from "../lib/api";
 import { IMAGE, imageSize } from "../lib/hits";
@@ -206,6 +207,8 @@ export function CommandBar() {
           ]
         : []),
       { id: "table", glyph: "⊞", label: "Add a table", run: () => void createTable(sec) },
+      // logic nodes (lib/logicNodes.ts): one per op, its about as the hint
+      ...(sec && getUi().role !== "viewer" ? NODE_OP_LIST.map((op) => ({ id: `node-${op}`, glyph: NODE_OPS[op].glyph, label: `Add a ${NODE_OPS[op].label.toLowerCase()} node`, hint: NODE_OPS[op].about, run: () => void addNode(sec, op) })) : []),
       { id: "vm-docker", glyph: "▣", label: "Add a Docker VM to this section", hint: "light: a container, up in seconds", run: () => void startMachine(sec, {}, "docker") },
       { id: "vm-kiri", glyph: "▣", label: "Add a Kiri VM to this section", hint: "medium: Linux in Kiri's small VM, its own disk", run: () => void startMachine(sec, {}, "kiri") },
       { id: "vm-qemu", glyph: "▣", label: "Add a QEMU VM to this section", hint: "heavy: a whole OS from an ISO, with a desktop", run: () => void startVm(sec) },
