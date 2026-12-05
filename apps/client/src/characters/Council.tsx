@@ -31,7 +31,7 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties } from "react";
 import { createPortal } from "react-dom";
 import { useSyncExternalStore } from "react";
-import type { CrewAct, CrewPlan, Mood } from "@foundation/protocol";
+import type { CouncilRole, CrewAct, CrewPlan, Mood } from "@foundation/protocol";
 import { closeCouncil, councilOpen, councilSelection, keepLine, logSaid, openCouncil, placeOf, selectSeat, useCouncilLines, useCouncilOpen, answersBySeat, type SeatAnswer, type CouncilScope } from "../lib/councilOpen";
 import { useCrew, boardWhere } from "../lib/crewWatch";
 import { crewIsIn, sectionOfCrew } from "../lib/sectionCrew";
@@ -67,6 +67,8 @@ export interface CouncilSeat {
   seatId?: string;
   /** the seat's own name ("Zephyr"): what it wears over its head and what its character is chosen by */
   alias?: string;
+  /** what its seat plays when the council works in dialog (absent: it builds) */
+  role?: CouncilRole;
   provider: Provider;
   where?: "cloud" | "local";
   service?: string;
@@ -145,6 +147,7 @@ export function buildSeats(scope: CouncilScope, posted: Record<string, PostedAge
         agentKey: a.key,
         seatId: a.id,
         alias: a.alias,
+        ...(a.role ? { role: a.role } : {}),
         provider: providerOf(a),
         where: a.where,
         service: a.service,

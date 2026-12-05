@@ -83,7 +83,21 @@ Two tools on the one tool surface (`apps/server/src/codemode.ts`), both in `READ
 
 **Foundation's own runs.** `FOUNDATION_AGENT_TOOLS` (`all` by default, or `code`) decides whether a `claude-account` run's MCP address carries `&mode=code`, and whether the API loop is given every tool or only the code-mode ones. `read_card` is among those because reading one card in full is a single read the model needs to see before it decides anything, and going through `run_code` for it costs a round trip. The default stays `all`: on a real one-write turn, code mode was correct but slower and wrote more (docs/evidence/2026-11-24_council-harness/REAL-TURN.md).
 
-## 4. Connecting an MCP client
+## 4. A council in dialog (2026-12-05, `councilsession.ts`; the shape is protocol `council.ts`)
+
+A person's one press starts a **session**: the council's seats work one ask in a fixed method, each turn a run through `startRun` exactly as a council line's (the seat's kind, model and credentials as the server knows them; a `runtime` or `kind` in the body is not read).
+
+**Roles.** `PostedAgent.role` is `lead | challenger | builder | reviewer` (absent: builder), set when seating (`POST /api/boards/:id/agents` `{ role?, alias? }`; an alias is the seat's own name, refused when another seat on the grid goes by it) or changed by `POST /api/boards/:id/agents/role` `{ place, seat, role }`. Both are an editor's change. `seatsFor` casts a session when it starts: one lead (the first seat when none has the role), every challenger, every builder, one reviewer; the acting lead plays nothing else.
+
+**Phases** (`PHASES`, a table; `nextPhase` is the state machine over it): frame (lead) → challenge → revise (lead) → build (every builder at once) → review → at most one rework (builders) and review again → consolidate (lead) → done. A phase with no seat for its role is a `skipped` turn that says so. Only build and rework change the grid: every other turn's run is a `councilTurn: "reads"` crew member, and `runTool` refuses it any tool that writes ("This turn only reads"), inner `run_code` calls included. No turn calls in help. The frame names one proof someone other than the council could run (`Proof: …`), kept as the session's `proof`; the revise turn answers each objection `Accepted:` or `Rejected:`, and the rejected ones are kept as `disputed` and shown at the end; the review ends with a fenced json verdict (`score`, `sendBack`, `reasons`, `proofRun`, `proofResult`, `proofPassed`), read leniently (unreadable: no score, no send-back).
+
+**Bounds.** `maxTurns` 3..12 (default 8) counts every run the session starts, failed or stopped ones too; the sheet and `GET …/sessions` (`plan.runs`) say the number before the press. A rework is taken only if it, its review and the consolidation still fit. The session ends at its bound, on Stop (the starter or an admin), when a lead turn fails, or at `FOUNDATION_COUNCIL_MAX_MS` (30 minutes). A T3 seat's turn is skipped: its thread can't be counted, stopped or read back. One running session per place; a server restart marks running sessions `stopped` ("the server restarted").
+
+**Privacy.** A turn's words reach others by `answerFor`. A turn given an earlier turn's words that were withheld from the grid is marked private before it starts (`markPrivate`), its ask isn't shown on the timeline, and its proof, rejected objections and review reasons are withheld with it.
+
+**Routes.** `GET /api/boards/:id/council/sessions?place=` (anyone who can see the grid) → `{ sessions, plan: { cast, runs, maxTurns } }`; `GET …/sessions/:id`; `POST …/sessions` `{ place, ask, maxTurns?, request_id }` (a person at their browser who may change the grid: `requirePerson`; no agent bearer, service token or timer); `POST …/sessions/:id/stop`. The ask is kept as a council line; the Council tab shows the session under it, read again every 2.5 s while it runs.
+
+## 5. Connecting an MCP client
 
 `POST /api/agent/token` (a person) mints a 7-day token. Then, for Claude Code:
 
