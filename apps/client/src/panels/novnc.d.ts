@@ -14,6 +14,8 @@ declare module "@novnc/novnc/core/rfb.js" {
     sendKey(keysym: number, code: string | null, down?: boolean): void;
     /** sets the machine's clipboard (x11vnc puts it on the X selection) */
     clipboardPasteFrom(text: string): void;
+    /** answers "credentialsrequired": a VNC password, or Apple's ARD user and password */
+    sendCredentials(creds: { username?: string; password?: string; target?: string }): void;
   }
 }
 

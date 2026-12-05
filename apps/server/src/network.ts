@@ -443,6 +443,8 @@ export const LOCAL_ONLY: Array<[string | null, RegExp, string]> = [
   ["POST", /^\/api\/factoryform\/start$/, "Starting FactoryForm on this computer"],
   ["POST", /^\/api\/boards\/[^/]+\/(machines|clusters)\//, "Machines on this computer"],
   ["POST", /^\/api\/boards\/[^/]+\/clusters$/, "Machines on this computer"],
+  [null, /^\/api\/tailnet(\/|$)/, "The tailnet's computers"],
+  [null, /^\/api\/boards\/[^/]+\/remotes\//, "A tailnet computer's screen"],
   ["GET", /^\/api\/boards\/[^/]+\/clusters\/[^/]+\/kubeconfig$/, "A cluster's kubeconfig"],
   ["POST", /^\/api\/boards\/[^/]+\/collections\/[^/]+\/machine$/, "Machines on this computer"],
   ["POST", /^\/api\/jobs\/[^/]+\/run$/, "Running a job"],
@@ -464,6 +466,7 @@ export function localOnlyRefusal(req: IncomingMessage, pathname: string): string
 const LOOPBACK_PEERS = new Set(["127.0.0.1", "::1", "::ffff:127.0.0.1"]);
 const HOST_SOCKET = /^\/host\/(terminal|browser)\//;
 const MACHINE_INPUT = /^\/machines\/[^/]+\/[^/]+\/(tty|vnc)$/;
+const REMOTE_SCREEN = /^\/remotes\/[^/]+\/[^/]+\/vnc$/;
 
 /**
  * Every request passes here first (index.ts), after the Host check: it notes which session a network
@@ -510,7 +513,7 @@ export function networkUpgradeRefusal(req: IncomingMessage, socket: Duplex): boo
     return true;
   };
   if (isNetworkHost(req) && path.startsWith("/m/")) return refuse();
-  if ((HOST_SOCKET.test(path) || MACHINE_INPUT.test(path)) && !isLocalRequest(req)) return refuse();
+  if ((HOST_SOCKET.test(path) || MACHINE_INPUT.test(path) || REMOTE_SCREEN.test(path)) && !isLocalRequest(req)) return refuse();
   const hash = sessionHashOf(req);
   if (hash) {
     track(hash, socket);

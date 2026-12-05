@@ -7,6 +7,8 @@
 import { ErrorCard } from "../components/ErrorCard";
 import { CouncilTalkView } from "../shell/CouncilTalk";
 import { VmSetupView, VmStatusView } from "../panels/LocalVm";
+import { RemotePickerView, RemoteStatusView, type Tailnet } from "../panels/RemoteDesktop";
+import { RemoteSignIn } from "../panels/MachineViewDesktop";
 import { ProgressiveImageDemo } from "./ProgressiveImageDemo";
 import { PeopleSectionView, type ServerRole, type ServerUser } from "../settings/PeopleSection";
 import { CouncilView, type CouncilSeat } from "../characters/Council";
@@ -1563,6 +1565,22 @@ function DesignSections() {
         <h3>Full operating systems · native QEMU</h3>
         <div className="adapt-row">{[260, 400, 560].map((width) => <div key={width} className="frame-card live-specimen" style={{ width, height: 700 }}><VmSetupView files={[{ id: "demo-iso", name: "wildos-amd64.iso", size: 3 * 1073741824, sha256: "a2b4c6d8".repeat(8) }]} host={{ available: true, note: "Native QEMU · no WSL or Docker required", maxMemoryMB: 16384, maxCpus: 8 }} /></div>)}</div>
         <div className="adapt-row"><div className="frame-card live-specimen" style={{ width: 560 }}><VmStatusView vm={{ name: "WildOS", os: "WildOS / Linux x86-64", state: "stopped", isoName: "wildos-amd64.iso", memoryMB: 4096, cpus: 2, diskGB: 64, acceleration: "software", bootIso: false, detail: "VM stopped. Its disk is kept." }} /></div><div className="frame-card live-specimen" style={{ width: 400 }}><VmStatusView vm={{ name: "WildOS", os: "WildOS / Linux x86-64", state: "error", isoName: "wildos-amd64.iso", memoryMB: 4096, cpus: 2, diskGB: 64, acceleration: "native", bootIso: true }} viewer error="Not enough available host memory. Close other VMs/apps or configure a smaller VM." /></div></div>
+        <h3>A computer on the tailnet · remote desktop</h3>
+        <div className="adapt-row">{[400, 640].map((width) => <div key={width} className="frame-card live-specimen" style={{ width, height: 460 }}><RemotePickerView net={DEMO_TAILNET} /></div>)}<div className="frame-card live-specimen" style={{ width: 400, height: 300 }}><RemotePickerView net={{ available: false, note: "Tailscale isn't installed on the computer this server runs on. Install it and sign in to the company tailnet, then look again.", peers: [] }} /></div></div>
+        <div className="adapt-row">
+          <div className="frame-card live-specimen" style={{ width: 560 }}><RemoteStatusView remote={{ name: "Toro’s Mac Studio", dns: "toros-mac-studio.tail0.ts.net", os: "macOS", protocol: "vnc", port: 5900, state: "online" }} /></div>
+          <div className="frame-card live-specimen" style={{ width: 560 }}><RemoteStatusView remote={{ name: "Toro’s Mac Studio", dns: "toros-mac-studio.tail0.ts.net", os: "macOS", protocol: "vnc", port: 5900, state: "online" }} connected /></div>
+          <div className="frame-card live-specimen" style={{ width: 400 }}><RemoteStatusView remote={{ name: "Josh’s MacBook Pro", dns: "joshs-macbook-pro.tail0.ts.net", os: "macOS", protocol: "vnc", port: 5900, state: "offline" }} confirm /></div>
+        </div>
+        <div className="adapt-row">
+          <div className="frame-card live-specimen" style={{ width: 480, height: 340, position: "relative" }}><RemoteSignIn name="Toro’s Mac Studio" types={["username", "password"]} onSend={() => {}} /></div>
+          <div className="frame-card live-specimen" style={{ width: 400, height: 300, position: "relative" }}><RemoteSignIn name="lab-linux" types={["password"]} onSend={() => {}} /></div>
+        </div>
+        <div className="effect-label">
+          The VM menu's fourth choice, <b>Tailnet · Remote</b>: Tailscale on the server's computer lists the company tailnet, online first; a person picks one and
+          its own screen opens in the section, relayed by Foundation. The screen asks for its own sign-in (a Mac's user and password), which goes straight into
+          the handshake and is never kept. Only at the server's computer, for a person who can edit
+        </div>
         <MachineHeadSpecimens />
         <div className="adapt-row">
           <div className="frame-card live-specimen" style={{ width: 400, height: 220 }}>
@@ -3696,3 +3714,15 @@ function TraceSpecimen() {
 
 /** the sheet specimen: what a 460-wide section folds */
 const DEMO_FOLDED = sectionTools({ id: "demo", name: "Notes" } as Section, { host: null, hostable: null, viewer: false, upload() {} }).filter((t) => ["map", "voice", "vm", "neuron"].includes(t.id));
+
+/** the tailnet as the remote-desktop specimens show it (#/design): two Macs and a Windows PC, one offline */
+const DEMO_TAILNET: Tailnet = {
+  available: true,
+  note: "2 of 3 on the tailnet now",
+  tailnet: "tail0.ts.net",
+  peers: [
+    { id: "a", name: "Toro’s Mac Studio", dns: "toros-mac-studio.tail0.ts.net", os: "macOS", online: true },
+    { id: "b", name: "office-pc", dns: "office-pc.tail0.ts.net", os: "windows", online: true },
+    { id: "c", name: "Josh’s MacBook Pro", dns: "joshs-macbook-pro.tail0.ts.net", os: "macOS", online: false },
+  ],
+};

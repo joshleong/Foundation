@@ -45,6 +45,7 @@ import { AgentGlyph, DesktopGlyph, GlobeGlyph, LockGlyph, PackageGlyph, PlayGlyp
 import { HubSearch } from "./MachineHub";
 import { AddressBar, MachineTitle } from "./MachineBar";
 import { LocalVm } from "./LocalVm";
+import { RemoteDesktop } from "./RemoteDesktop";
 import { Access } from "./MachineAccess";
 import { ClusterStart, ClusterView, PodWell } from "./MachineCluster";
 import { copyText, mountTerminal, readClipboard, type MachineTerminal } from "./machineTerminal";
@@ -79,6 +80,8 @@ export function machineAction(panelId: string, verb: "start" | "stop" | "restart
 export function MachineBody({ panel }: { panel: PanelMeta }) {
   const [kind, setKind] = useState<"container" | "vm">(panel.machine?.wantVm ? "vm" : "container");
   if (panel.vm) return <LocalVm panel={panel} />;
+  // a computer on the tailnet (2026-12-05): picked, then its screen; never a machine on this computer
+  if (panel.remote || panel.machine?.wantRemote) return <RemoteDesktop panel={panel} />;
   if (panel.machine?.state === "absent") return <div className="machine-body vm-picker"><div className="vm-kind" role="tablist" aria-label="Machine type"><button className={`f-pill${kind === "container" ? " is-accent" : ""}`} role="tab" aria-selected={kind === "container"} onClick={() => setKind("container")}>Container</button><button className={`f-pill${kind === "vm" ? " is-accent" : ""}`} role="tab" aria-selected={kind === "vm"} onClick={() => setKind("vm")}>Full OS / WildOS VM</button></div>{kind === "vm" ? <LocalVm panel={panel} /> : <ContainerMachineBody panel={panel} />}</div>;
   return <ContainerMachineBody panel={panel} />;
 }
