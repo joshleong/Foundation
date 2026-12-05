@@ -103,8 +103,8 @@
       "kind": "plan",
       "milestone": "primitives",
       "area": "wires",
-      "status": "doing",
-      "body": "Josh, 2026-12-05: \"connecting a note to a filter, or a harness that looks for changes in that note, and the propagates it to a table ... In a factorio esque way there should be timers, and outputs, and conditions, and programming level concepts that are visualized that we can share with the agents.\"",
+      "status": "review",
+      "body": "Josh, 2026-12-05: \"connecting a note to a filter, or a harness that looks for changes in that note, and the propagates it to a table ... In a factorio esque way there should be timers, and outputs, and conditions, and programming level concepts that are visualized that we can share with the agents.\" Built 2026-12-05 (SPEC 0.47): ten ops (watch, split, filter, gate, timer, collect, merge, count, pick, template) as one card kind run by the server, each saying why it fired or held; describe_nodes, add_node, set_node. Checked: nodes.test.ts, e2e/nodes.spec.ts, docs/evidence/2026-12-05_logic-nodes/. Open: the neuron view shows no value on a lane out of a note; not seen under Rune or in the desktop window.",
       "issue": null
     },
     {
@@ -113,8 +113,8 @@
       "kind": "plan",
       "milestone": "primitives",
       "area": "crew",
-      "status": "doing",
-      "body": "Josh, 2026-12-05: \"I see sometimes that Agents are in foundation, but I don't see them visualize that they worked on something, even if it is visual that fades with time, or leave notes and their thoughts.\"",
+      "status": "review",
+      "body": "Josh, 2026-12-05: \"I see sometimes that Agents are in foundation, but I don't see them visualize that they worked on something, even if it is visual that fades with time, or leave notes and their thoughts.\" Built 2026-12-05 (SPEC 0.47): marks worked out from the timeline, fading in steps over a week, a run's path in order, leave_note as a margin note. Checked: trailmarks tests (server and client), e2e/trailmarks.spec.ts, docs/evidence/2026-12-05_agent-trail-on-grid/. Open: the switch is per device; MCP clients have no path; no real model's turn seen.",
       "issue": null
     },
     {
@@ -123,8 +123,8 @@
       "kind": "plan",
       "milestone": "primitives",
       "area": "crew",
-      "status": "doing",
-      "body": "Josh, 2026-12-05: \"Build this methodology into the Agent Council, they should be in dialog with each other ... both in the selectors of agents\" and on the grid. One press starts a bounded session with a turn cap; ChatGPT as Astra and Gemini as Neon beside Claude.",
+      "status": "review",
+      "body": "Josh, 2026-12-05: \"Build this methodology into the Agent Council, they should be in dialog with each other ... both in the selectors of agents\" and on the grid. One press starts a bounded session with a turn cap; ChatGPT as Astra and Gemini as Neon beside Claude. Built 2026-12-05 (SPEC 0.47): roles on seats, Convene, a bounded session of phases with a named proof, only build turns write. Checked: councilsession.test.ts, e2e/council-dialog.spec.ts, docs/evidence/2026-12-05_council-dialog/. Open: never run with a real model; no ChatGPT or Gemini key is stored, so Astra and Neon have not sat for real; T3 seats sit out.",
       "issue": null
     },
     {
@@ -133,8 +133,8 @@
       "kind": "plan",
       "milestone": "primitives",
       "area": "crew",
-      "status": "doing",
-      "body": "Josh, 2026-12-05: \"I want Avatars that we make to be part of the server ... be clear that we are exporting it to a server database that is updating them for foundation.\"",
+      "status": "review",
+      "body": "Josh, 2026-12-05: \"I want Avatars that we make to be part of the server ... be clear that we are exporting it to a server database that is updating them for foundation.\" Built 2026-12-05 (SPEC 0.47): the card says On this server, Ship with the app and History apart; New avatar; two uploaders no longer remove each other's avatars. Checked: avatars.test.ts, e2e/avatars.spec.ts, docs/evidence/2026-12-05_avatar-registry/.",
       "issue": null
     },
     {
@@ -143,8 +143,8 @@
       "kind": "plan",
       "milestone": "primitives",
       "area": "vision",
-      "status": "doing",
-      "body": "Josh, 2026-12-05: \"being able to call on them in primitive nodes of themselves, like woodform to build cabinets and produce CAM for the CNC, the Shapeform in outlining a surfboard project, and the PEO system ... SystemForm ... ComputeForm.\" A runner in Vision's repo that Foundation presses; a node per tool with typed ports, its files and tables out, and a link back to Vision.",
+      "status": "review",
+      "body": "Josh, 2026-12-05: \"being able to call on them in primitive nodes of themselves, like woodform to build cabinets and produce CAM for the CNC, the Shapeform in outlining a surfboard project, and the PEO system ... SystemForm ... ComputeForm.\" A runner in Vision's repo that Foundation presses; a node per tool with typed ports, its files and tables out, and a link back to Vision. Built 2026-12-05 (SPEC 0.47): a tool card per Vision tool, run by a person at the server's computer through Vision's tools/foundation-tool.ts; tables, the model and files on out ports. Checked: formtools tests, e2e/form-tools.spec.ts with the real runner, docs/evidence/2026-12-05_form-tools-as-nodes/. Open: the runner is uncommitted in Vision's repo; a failed check still reads Ran; only the first table on a port is carried.",
       "issue": null
     },
     {
@@ -153,8 +153,8 @@
       "kind": "plan",
       "milestone": "primitives",
       "area": "board",
-      "status": "doing",
-      "body": "Josh, 2026-12-05: \"build a foundation grid for the plan ... sync it with the github issues and plan cards, bring those in as firstclass live objects ... allow me to select these, talk into them as well and provide live feedback.\" A Plan grid with a section per column and a card per plan card, read live from docs/plan.json; feedback by text or voice kept on the card and readable by agents; Sync stays a person's press.",
+      "status": "review",
+      "body": "Josh, 2026-12-05: \"build a foundation grid for the plan ... sync it with the github issues and plan cards, bring those in as firstclass live objects ... allow me to select these, talk into them as well and provide live feedback.\" A Plan grid with a section per column and a card per plan card, read live from docs/plan.json; feedback by text or voice kept on the card and readable by agents; Sync stays a person's press. Built 2026-12-05 (SPEC 0.47): the Plan grid from Cmd-K, a live card per open plan card with its issue, evidence and feedback; read_plan, plan_feedback, answer_plan_feedback. Checked: plangrid.test.ts, e2e/plan-grid.spec.ts, docs/evidence/2026-12-05_plan-grid/. Open: voice not run in a browser; feedback does not go to GitHub; the layout is a long strip.",
       "issue": null
     },
     {

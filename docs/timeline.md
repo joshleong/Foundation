@@ -92,3 +92,7 @@ See SPEC §0.21 for what was checked. Not built, each reserved in the model rath
 - **Restoring** from the past (bring a removed card back, or a whole section): the timeline only looks.
 - A **purge** of a stretch of history, and a per-person opt-out of kept pointers.
 - **Transcripts** of voice and video notes, and leaving a note *for* a named person.
+
+## The grid's marks (2026-12-05)
+
+`GET /api/boards/:id/marks` answers anyone who can see the grid (a viewer may read; anyone else gets 404) with what agents did to its cards in the last week: for each card, agent and act (read, write, made), the newest step. Nothing stores a mark: they are worked out from the `agent.tool` events at every read, so no route or tool creates one. Each step keeps, in the server's own keys, what it did (from the tool's own `write` flag), who it worked for and its crew colour; a run's span keeps who asked and whether the run read beyond the grid. Marks are projected for the reader each time: once a run has read beyond the grid, its marks, the earlier ones included, are its asker's alone, in open windows (the timeline's push tells them) and after a restart. A read reaches the timeline at once and later reads in the same stretch count into it (it used to be written after 30 s). The client draws them in `apps/client/src/shell/TrailMarks.tsx`; SPEC §0.47.
