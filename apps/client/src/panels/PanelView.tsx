@@ -45,7 +45,7 @@ import { AppToolAsks, MachineBody, machineAction } from "./MachineView";
 import { CharacterBody } from "./CharacterView";
 import { machinePage, type FromMachine, type MachinePage } from "./machinePage";
 import { bridgeAccepts, bridgeTarget, frameAllow, frameFor, type FrameDecision } from "./frameSandbox";
-import { useFrameContext } from "../lib/frames";
+import { refreshSavedApps, useFrameContext } from "../lib/frames";
 import { countRender } from "../state/renders";
 import { putInUse, modHeld } from "../lib/cardUse";
 import { useCalmAdmit } from "../lib/calm";
@@ -277,6 +277,7 @@ export function PanelActions({ panel }: { panel: PanelMeta; ask?: boolean }) {
   const tip = (label: string) => ({ "data-tip": label, "aria-label": label });
   return (
     <>
+      {panel.panel === "app" && panel.url && !panel.fromMachine && <SaveApp panel={panel} />}
       {panel.repo && (
         <button className="icon-btn panel-chip" {...tip(`Repository · ${panel.repo}`)} onClick={() => openRepo(panel.repo!)}>
           <GithubGlyph />
@@ -294,6 +295,52 @@ export function PanelActions({ panel }: { panel: PanelMeta; ask?: boolean }) {
       )}
 
     </>
+  );
+}
+
+/**
+ * Save this app (2026-12-04): the one press that makes an address a saved app (the apps registry, POST /api/apps:
+ * a person, at the server's computer, audited). Until then its frame is sent nothing by the grid, and an address on
+ * this computer runs without an origin of its own (frameSandbox.ts). Two presses, since the second is trust: the
+ * first says what saving gives. Nothing shows once it is saved, or to a viewer.
+ */
+function SaveApp({ panel }: { panel: PanelMeta }) {
+  const ctx = useFrameContext();
+  const viewer = useUi().role === "viewer";
+  const [asked, setAsked] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const decision = useMemo(() => (panel.url ? frameFor(panel.url, ctx) : null), [panel.url, ctx, ctx.saved]);
+  useEffect(() => {
+    if (!asked) return;
+    const t = setTimeout(() => setAsked(false), 6000);
+    return () => clearTimeout(t);
+  }, [asked]);
+  if (viewer || !ctx.ready || !decision?.ok || decision.trusted) return null;
+  const host = new URL(decision.url).host;
+  const save = async () => {
+    if (!asked) return setAsked(true);
+    setBusy(true);
+    try {
+      await api("/api/apps", {
+        method: "POST",
+        json: { name: panel.name, url: decision.url, repo: panel.repo, mcp: panel.mcp, description: panel.text, ports: panel.ports.map(({ name, dir, type }) => ({ name, dir, type })) },
+      });
+      await refreshSavedApps();
+      toast(`Saved · ${panel.name} now takes what its wires bring`, "ok");
+    } catch (e) {
+      toast((e as Error).message || "Couldn't save this app", "bad");
+    } finally {
+      setBusy(false);
+      setAsked(false);
+    }
+  };
+  const label = asked
+    ? `Trust ${host}: it keeps its own sign-in and storage, may ask for the camera and microphone, and is sent what its wires bring`
+    : "Save this app: wires can then send to it, and anyone can add it from search";
+  return (
+    <button className={`icon-btn panel-chip is-save${asked ? " is-asked" : ""}`} data-save-app={asked ? "asked" : ""} data-tip={label} aria-label={label} disabled={busy} onClick={() => void save()}>
+      {asked ? `Trust ${host}?` : "Save"}
+    </button>
   );
 }
 
@@ -443,6 +490,10 @@ function LiveFrame({ panel }: { panel: PanelMeta }) {
     return () => window.removeEventListener(RELOAD_FRAMES, on);
   }, []);
 
+  // saved (or no longer): the frame loads again as what it now may be, and is greeted once it has
+  const sandbox = decision?.ok ? decision.sandbox : null;
+  useEffect(() => setLoaded(false), [sandbox]);
+
   // Foundation bridge: apps talk to the grid with postMessage
   //   app → grid  { type: "foundation:output", port, value }
   //   grid → app  { type: "foundation:input", port, value } and { type: "foundation:hello", panel, ports }
@@ -458,7 +509,8 @@ function LiveFrame({ panel }: { panel: PanelMeta }) {
           port = { id: `port_${Math.random().toString(36).slice(2, 9)}`, name: d.port, dir: "out" };
           updatePanel(panel.id, { ports: [...cur.ports, port] });
         }
-        if (port) emitPort(panel.id, port.id, d.value);
+        // the same value again (an app says what it has each time its frame loads) is not a delivery, and not a write
+        if (port && JSON.stringify(cur?.outputs?.[port.id]) !== JSON.stringify(d.value)) emitPort(panel.id, port.id, d.value);
       } else if (d?.type === "foundation:ports" && Array.isArray(d.ports)) {
         const cur = getState().panels[panel.id];
         if (!cur) return;
@@ -509,7 +561,7 @@ function LiveFrame({ panel }: { panel: PanelMeta }) {
     <div ref={host} className={`live-frame${engaged ? " is-engaged" : ""}`}>
       {mount && decision?.ok && (
         <iframe
-          key={`${url}#${reloads}`}
+          key={`${url}#${reloads}#${decision.sandbox}`}
           ref={frame}
           src={decision.url}
           title={panel.name}

@@ -27,6 +27,9 @@ process.env.E2E_MESHY_PORT = MESHY_PORT;
 process.env.E2E_CLIENT_PORT = CLIENT_PORT;
 // the stand-in Slack also serves the stand-in live app (helpers.ts FRAME): on its own origin, not Foundation's
 process.env.E2E_SLACK_PORT = SLACK_PORT;
+// the example app that speaks the bridge (examples/stock-count), on its own origin (app-bridge.spec.ts)
+const APP_PORT = process.env.E2E_APP_PORT ?? "4452";
+process.env.E2E_APP_PORT = APP_PORT;
 export const CLIENT = `http://localhost:${CLIENT_PORT}`;
 
 export default defineConfig({
@@ -53,6 +56,14 @@ export default defineConfig({
       reuseExistingServer: false,
       timeout: 20_000,
       ignoreHTTPSErrors: true,
+    },
+    {
+      // the example app, as a person would run it: its page, its manifest and its own counts
+      command: `node ../../../examples/stock-count/serve.mjs ${APP_PORT}`,
+      cwd: ".",
+      url: `http://127.0.0.1:${APP_PORT}/.well-known/foundation.json`,
+      reuseExistingServer: false,
+      timeout: 20_000,
     },
     {
       // a stand-in Meshy (e2e/meshy-standin.mjs): the character pipeline runs end to end and nothing is charged

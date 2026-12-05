@@ -1317,6 +1317,13 @@ function DesignSections() {
             </div>
             <div className="effect-label">At rest: the pointer on it shows how to use it; the wheel still pans</div>
           </div>
+          <div className="oncall-cell" data-design-save-app>
+            <div style={{ display: "flex", gap: 12, alignItems: "center", height: 30 }}>
+              <button type="button" className="icon-btn panel-chip is-save">Save</button>
+              <button type="button" className="icon-btn panel-chip is-save is-asked">Trust 127.0.0.1:4460?</button>
+            </div>
+            <div className="effect-label">An app nobody saved: Save on its bar, then the question it asks. The second press is trust: the app keeps its own sign-in, and the grid sends it what its wires bring. Nothing shows once saved, or to a viewer</div>
+          </div>
           <div className="oncall-cell">
             <div className="frame-card live-specimen" style={{ width: 360, height: 220, position: "relative" }}>
               <div className="live-frame is-engaged">

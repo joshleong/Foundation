@@ -93,6 +93,15 @@
   ],
   "cards": [
     {
+      "id": "app-bridge-demo",
+      "title": "A real app on the bridge: the example Stock count, and Save on an app's card",
+      "kind": "plan",
+      "milestone": "apps",
+      "area": "apps",
+      "status": "review",
+      "body": "Josh, 2026-12-04, from the four-themes survey: no app had spoken the bridge, and the grid sends only to a saved app while nothing in the app could save one. Built (SPEC 0.45): examples/stock-count (a page, its /.well-known/foundation.json and a small server of its own) sends its counts and takes a number from the grid; Save on an app card, two presses with the second as trust, posts to the existing POST /api/apps; a frame loads again when it becomes a saved app; the same value sent again is not a write. Checked: e2e/app-bridge.spec.ts 6 of 6 with the example on its own origin, #/design day and night, docs/evidence/2026-12-04_app-bridge/. Open: none of Form's own apps publishes a manifest (foundation-json); a saved app can't be seen or removed in the app (app-registry); Save from another computer on the network is refused by the server and the chip still shows there; not looked at in the desktop window or under Rune."
+    },
+    {
       "id": "council-read-write",
       "title": "The council tells reading from writing: the tool says which, a read looks at its card, every step names it",
       "kind": "plan",

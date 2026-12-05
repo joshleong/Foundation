@@ -1,0 +1,8 @@
+{
+  "name": "Stock count",
+  "description": "Count what is in each bin. Every count goes out as rows; the grid can say when a part is low.",
+  "ports": [
+    { "name": "counts", "dir": "out", "type": "json" },
+    { "name": "reorder at", "dir": "in", "type": "number" }
+  ]
+}

@@ -2417,6 +2417,12 @@ body.is-presenting .empty-cell {
 .icon-btn.panel-chip.is-mcp {
   color: var(--color-agent);
 }
+/* Save this app: quiet until pressed, then the question it asks (the second press is trust) */
+.icon-btn.panel-chip.is-save.is-asked {
+  color: var(--color-warn);
+  background: color-mix(in srgb, var(--color-warn) 14%, transparent);
+  letter-spacing: 0.02em;
+}
 .icon-btn.is-agent {
   color: var(--color-agent);
 }
