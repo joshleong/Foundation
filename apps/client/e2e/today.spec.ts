@@ -34,7 +34,7 @@ test("Today is home, inside Foundation: the side menu, the Shiba, todos and apps
   // what's waiting (the ask above) is counted right beside the word
   await expect(page.locator(".top-bar [data-top-today] [data-today-badge]")).toBeVisible();
   // (Chats joined the side menu with ChatForm's second round, 4fc3e46)
-  await expect(page.locator(".side-pane .pane-seg-btn")).toHaveText(["Recent", "All Grids", "Notes", "Chats"]);
+  await expect(page.locator(".side-pane .pane-seg-btn")).toHaveText(["All Grids", "Recent", "More"]);
   await expect(page.locator(".today-line")).toContainText("Tess");
   await expect(page.locator(".shiba-room")).toBeVisible();
   // the room is the whole window, behind every panel; the side menu and the top bar are clear over it, in white

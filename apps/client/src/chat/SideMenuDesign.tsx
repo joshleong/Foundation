@@ -55,11 +55,17 @@ function Selector({ over }: { over?: boolean }) {
   return (
     <div className="pane-pick">
       <div className="pane-seg" role="tablist" aria-label="How grids are listed (design)">
-        {(["Recent", "All Grids", "Chats"] as const).map((v) => (
-          <span key={v} role="tab" aria-selected={v === "Chats"} className={`pane-seg-btn${v === "Chats" ? " is-on" : ""}${v === "Chats" && over ? " is-over" : ""}`} style={{ display: "inline-grid", placeItems: "center" }}>
+        {(["All Grids", "Recent"] as const).map((v) => (
+          <span key={v} role="tab" aria-selected={false} className="pane-seg-btn" style={{ display: "inline-grid", placeItems: "center" }}>
             {v}
           </span>
         ))}
+        {/* the pill's last segment: the list that's showing, of the three it opens (Notes, Tables, Chats) */}
+        <span className="pane-more">
+          <span role="tab" aria-selected className={`pane-seg-btn pane-seg-more is-on${over ? " is-over" : ""}`}>
+            <span className="pane-seg-word">Chats</span>
+          </span>
+        </span>
       </div>
       <span className="pane-new" aria-hidden>
         <PlusGlyph />

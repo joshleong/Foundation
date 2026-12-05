@@ -18,6 +18,7 @@ import { floorInsets, useUi } from "../state/ui";
 import { openAppOnGrid } from "../lib/openApp";
 import { ask, assignTodo, findNotes, loadAssign, loadSuperAdmins, loadToday, readHyperForm, restoreConversation, saveCompanyGoal, saveGoal, setHeard, setSuperAdmin, stopAsking, useToday, wordsLevel, type CompanyApp, type CompanyGoal, type FocusItem, type Goal, type Mood } from "./model";
 import { TodayPanel, type TodayActions } from "./TodayPanel";
+import { FloorEdge } from "../shell/FloorEdge";
 import { deployTone, deployWords, hyperformLine, shouldRead, type HyperFormState } from "./hyperformLogic";
 import { connectHyperForm } from "./hyperformConnect";
 import { goToPlace, plainPress } from "../lib/goPlace";
@@ -260,18 +261,61 @@ function greeting(first: string, n: number) {
 
 const MOOD_WORD: Record<Mood, string> = { idle: "Shiba", listening: "Listening", thinking: "Thinking", speaking: "Shiba" };
 
+/** the Today panel's width, between a column of rows and half a small window */
+const PANEL_W = { min: 280, max: 560, initial: 340 };
+/** the panel's own left padding (--space-5), so its words (not its box) start on the first tool's line */
+const PANEL_PAD = 16;
+const PANEL_W_KEY = "foundation.today.w";
+/** the least the Shiba's words keep beside the panel */
+const WORDS_MIN = 440;
+const clampPanelW = (w: number) => Math.round(Math.max(PANEL_W.initial, Math.min(PANEL_W.max, w)));
+function keptPanelW(): number | null {
+  try {
+    const w = Number(localStorage.getItem(PANEL_W_KEY));
+    return w >= PANEL_W.min && w <= PANEL_W.max ? w : null;
+  } catch {
+    return null;
+  }
+}
+
 export function Today({ user }: { user: UserInfo }) {
   const t = useToday();
   const insets = floorInsets(useUi());
-  // under 760 px of open paper the room goes on top and the panel follows it in one scroll
+  // the open paper's width: too little for the panel and the words, and the room goes on top (narrow, below)
   const room = useRef<HTMLDivElement>(null);
-  const [narrow, setNarrow] = useState(false);
+  const [open, setOpen] = useState(0);
+  /** the panel's width: the person's own once they drag its edge, else from the top bar's first tool to the window's edge */
+  const [aligned, setAligned] = useState(PANEL_W.initial);
+  const [kept, setKept] = useState<number | null>(keptPanelW);
   useEffect(() => {
     if (!room.current) return;
-    const ro = new ResizeObserver(([e]) => setNarrow(e.contentRect.width < 760));
+    const ro = new ResizeObserver((entries) => {
+      for (const e of entries) if (e.target === room.current) setOpen(e.contentRect.width);
+      // the panel's words start on the line the first tool (ChatForm) starts on
+      const tool = document.querySelector<HTMLElement>(".tool-buttons > *");
+      if (tool) setAligned(clampPanelW(window.innerWidth - tool.getBoundingClientRect().left + PANEL_PAD));
+    });
     ro.observe(room.current);
+    const bar = document.querySelector(".tool-buttons");
+    if (bar) ro.observe(bar);
     return () => ro.disconnect();
   }, []);
+  // the panel gives way before the words do: it is never wider than the open paper less a column of words. When the
+  // paper can't hold even its least beside them, the room goes on top and the panel follows it in one scroll
+  const room4panel = open > 0 ? Math.max(PANEL_W.min, open - WORDS_MIN) : PANEL_W.max;
+  const panelW = Math.min(kept ?? aligned, room4panel);
+  const narrow = open > 0 && open < PANEL_W.min + WORDS_MIN;
+  const keepPanelW = (w: number) => {
+    // back on the tools' line (a double-click, or Enter): the panel follows the top bar again
+    const own = w === Math.min(aligned, room4panel) ? null : w;
+    setKept(own);
+    try {
+      if (own === null) localStorage.removeItem(PANEL_W_KEY);
+      else localStorage.setItem(PANEL_W_KEY, String(own));
+    } catch {
+      /* private window */
+    }
+  };
   const [draft, setDraft] = useState("");
   const [status, setStatus] = useState<Record<string, "ok" | "warn">>({});
   const listening = useRef<Listening | null>(null);
@@ -387,7 +431,7 @@ export function Today({ user }: { user: UserInfo }) {
   const rich = !!last && last.status !== "error" && !!last.answer && t.heard === null;
 
   return (
-    <div ref={room} className={`today${narrow ? " is-narrow" : ""}`} data-mood={t.mood} style={{ paddingLeft: insets.left, paddingTop: insets.top, paddingRight: insets.right }}>
+    <div ref={room} className={`today${narrow ? " is-narrow" : ""}`} data-mood={t.mood} style={{ paddingLeft: insets.left, paddingTop: insets.top, paddingRight: insets.right, ["--today-w" as string]: `${panelW}px` }}>
       <ShibaRoom mood={t.mood} levels={wordsLevel} />
       <div className="today-veil" aria-hidden />
 
@@ -442,6 +486,12 @@ export function Today({ user }: { user: UserInfo }) {
         </form>
       </main>
 
+      {/* the panel's left edge is the one you drag: a small handle shows on it (2026-12-05) */}
+      {!narrow && (
+        <div className="today-edge" style={{ top: insets.top, right: insets.right + panelW }}>
+          <FloorEdge side="left" value={panelW} min={PANEL_W.min} max={Math.min(PANEL_W.max, room4panel)} initial={Math.min(aligned, room4panel)} onChange={keepPanelW} label="the Today panel" />
+        </div>
+      )}
       <aside className="today-state" aria-label="Today">
         <h2 className="today-panel-title">Today</h2>
         <TodayPanel

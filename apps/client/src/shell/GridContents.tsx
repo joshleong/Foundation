@@ -119,7 +119,7 @@ export function GridContents({ grid: g, depth, current, notes, tables, pages, ca
         const n = ns.length + ts.length;
         const open = !path || current !== flipped.has(path);
         const name = path.split(" › ").pop() || path;
-        const d = path ? depth + 1 : depth;
+        const d = depth;
         return (
           <div key={path} className="grid-note-section" role="group" aria-label={path || g.name}>
             {path && (
@@ -143,7 +143,6 @@ export function GridContents({ grid: g, depth, current, notes, tables, pages, ca
                     ›
                   </span>
                   <span className="grid-note-where-name">{name}</span>
-                  <span className="grid-note-where-rule" aria-hidden />
                   {!open && <span className="pane-when">{n}</span>}
                 </button>
               </div>

@@ -74,7 +74,7 @@ test("Today's tabs: a super admin sets the company's goals and assigns a todo; a
   expect((await remy.request.post(`${CLIENT}/api/today/assign`, { data: { to: "x", title: "Not mine" } })).status()).toBe(403);
 
   // My goals: their page; a goal of their own, linked to their note
-  await tab(r, "goals");
+  await tab(r, "todos");
   await r.getByLabel("Add a goal").fill(`Sign off the rotor ${stamp}`);
   await r.getByLabel("Add a goal").press("Enter");
   const wrap = r.locator(".today-goal-wrap", { hasText: `Sign off the rotor ${stamp}` });
@@ -100,7 +100,7 @@ test("Today's tabs: a super admin sets the company's goals and assigns a todo; a
   await r.locator(".today-state").screenshot({ path: `${SHOTS}/05_apps-hover-night.png` });
 
   // day
-  for (const [p, name, t] of [[r, "06_overview-day", "today"], [g, "07_company-day", "company"], [r, "08_my-goals-day", "goals"]] as const) {
+  for (const [p, name, t] of [[r, "06_overview-day", "today"], [g, "07_company-day", "company"], [r, "08_my-goals-day", "todos"]] as const) {
     await p.emulateMedia({ colorScheme: "light" });
     await tab(p, t);
     await settle(p, 600);

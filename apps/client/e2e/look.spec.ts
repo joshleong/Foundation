@@ -126,7 +126,7 @@ test("the terminal's ink follows the place: white in the room, ink on a grid's p
   await settle(admin, 2200);
   expect(await fg()).toBeLessThan(0.3);
   await admin.screenshot({ path: `${SHOTS}/04-grid-terminal.png` });
-  await admin.locator(".tool-close").click();
+  await admin.locator(".tool-body:not([hidden]) .tool-close").click();
 });
 
 test("the wheel zooms the grid around the pointer; Shift+wheel slides the paper; small and fractional steps zoom too", async () => {

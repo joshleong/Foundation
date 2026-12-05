@@ -17,13 +17,10 @@
  */
 
 import { SunGlyph, PlusGlyph } from "./glyphs";
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { AnimatePresence, motion } from "motion/react";
 import type { UserInfo } from "@foundation/protocol";
 import { RAIL_W, WIDTHS, isRail, setUi, spaceOpenedAt, toast, useUi, type UiState } from "../state/ui";
-import { PageGlyph } from "../components/NoteView";
-import { SheetGlyph } from "../sheets/GridTablesTree";
-import { IconHash } from "../chat/Icons";
 import { TimeGlyph } from "./glyphs";
 import { KIND_NAME, childrenOf, isNoteKind, isPageKind, fileGrid, parentOf, wouldLoop, type BoardRow, type SpaceKind } from "../lib/grids";
 import { NOTE_PAGE_MIME } from "../notes/noteSync";
@@ -67,6 +64,13 @@ const DRAG = "application/x-foundation-grid";
 /** the menu's five lists, in the order they stand: All Grids first (2026-12-04) */
 const VIEWS = ["all", "recent", "notes", "tables", "chats"] as const;
 const VIEW_NAME: Record<UiState["spacesView"], string> = { all: "All Grids", recent: "Recent", notes: "Notes", tables: "Tables", chats: "Chats" };
+/** the pill holds the two ways grids are listed; the other three lists open from its last segment (2026-12-05,
+    Josh: "too crowded, let's collapse notes, tables and chats into a drop down") */
+const SEG_VIEWS = ["all", "recent"] as const;
+const MORE_VIEWS = ["notes", "tables", "chats"] as const;
+type MoreView = (typeof MORE_VIEWS)[number];
+const MORE_HINT: Record<MoreView, string> = { notes: "Pages, and the notes on each grid", tables: "Every sheet, grid by grid", chats: "Conversations kept here" };
+const isMore = (v: UiState["spacesView"]): v is MoreView => (MORE_VIEWS as readonly string[]).includes(v);
 
 /** All Grids, as a mark: four cells */
 function GridsGlyph() {
@@ -89,7 +93,41 @@ function RailGlyph({ out }: { out: boolean }) {
     </svg>
   );
 }
-const viewGlyph = (v: UiState["spacesView"]) => (v === "all" ? <GridsGlyph /> : v === "recent" ? <TimeGlyph /> : v === "notes" ? <PageGlyph /> : v === "tables" ? <SheetGlyph /> : <IconHash size={16} />);
+/** Notes, as a mark: a page with its corner turned and three lines */
+function NotesGlyph() {
+  return (
+    <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.3" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+      <path d="M4 2.5h5.2L12 5.3v7.2a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1v-9a1 1 0 0 1 1-1Z" />
+      <path d="M9 2.7v2.8h2.8M5.4 8h4.4M5.4 10.6h3" />
+    </svg>
+  );
+}
+/** Tables, as a mark: a sheet with its header row and first column ruled off */
+function TablesGlyph() {
+  return (
+    <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.3" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+      <rect x="2.5" y="3" width="11" height="10" rx="1.6" />
+      <path d="M2.5 6.4h11M6.3 6.4V13M2.5 9.7h11" />
+    </svg>
+  );
+}
+/** Chats, as a mark: two speech bubbles */
+function ChatsGlyph() {
+  return (
+    <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.3" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+      <path d="M3.4 2.8h6.2a1.4 1.4 0 0 1 1.4 1.4v3.2a1.4 1.4 0 0 1-1.4 1.4H6.2L3.8 10.9V8.8h-.4A1.4 1.4 0 0 1 2 7.4V4.2a1.4 1.4 0 0 1 1.4-1.4Z" />
+      <path d="M12.6 6.2A1.4 1.4 0 0 1 14 7.6v2.9a1.4 1.4 0 0 1-1.4 1.4h-.3v1.6l-2-1.6H8.6" />
+    </svg>
+  );
+}
+function MoreChevron() {
+  return (
+    <svg className="pane-seg-chev" width="8" height="8" viewBox="0 0 8 8" fill="none" stroke="currentColor" strokeWidth="1.3" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+      <path d="M1 2.5l3 3 3-3" />
+    </svg>
+  );
+}
+const viewGlyph = (v: UiState["spacesView"]) => (v === "all" ? <GridsGlyph /> : v === "recent" ? <TimeGlyph /> : v === "notes" ? <NotesGlyph /> : v === "tables" ? <TablesGlyph /> : <ChatsGlyph />);
 
 export function SidePane({ user, boards, current, place, onSwitch, onNew, onRename }: Props) {
   const ui = useUi();
@@ -114,6 +152,24 @@ export function SidePane({ user, boards, current, place, onSwitch, onNew, onRena
   const [over, setOver] = useState<string | null>(null);
   /** the row whose name is being changed in place (a double-click on it) */
   const [renaming, setRenaming] = useState<string | null>(null);
+  /** the pill's last segment, open: Notes, Tables and Chats to pick from */
+  const [more, setMore] = useState(false);
+  const moreRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (!more) return;
+    const away = (e: PointerEvent) => !moreRef.current?.contains(e.target as Node) && setMore(false);
+    const esc = (e: KeyboardEvent) => {
+      if (e.key !== "Escape") return;
+      setMore(false);
+      moreRef.current?.querySelector<HTMLElement>("[data-pane-more]")?.focus();
+    };
+    window.addEventListener("pointerdown", away, true);
+    window.addEventListener("keydown", esc);
+    return () => {
+      window.removeEventListener("pointerdown", away, true);
+      window.removeEventListener("keydown", esc);
+    };
+  }, [more]);
 
   // grids, and note pages: notes are their own tree (Notes), never in Recent or All Grids (docs/notes.md)
   const listed = useMemo(() => boards.filter((b) => !isSystemGrid(b.id) && !isNoteKind(b.kind)), [boards]);
@@ -278,7 +334,7 @@ export function SidePane({ user, boards, current, place, onSwitch, onNew, onRena
           )}
         </div>
         {tree && open && kids.map((k) => row(k, depth + 1, true))}
-        {tree && open && itsNotes.length + itsTables.length > 0 && <GridContents grid={b} depth={depth + 1} current={b.id === onGridNow} notes={itsNotes} tables={itsTables} pages={notes} canWrite={!viewer} onRename={onRename} />}
+        {tree && open && itsNotes.length + itsTables.length > 0 && <GridContents grid={b} depth={depth} current={b.id === onGridNow} notes={itsNotes} tables={itsTables} pages={notes} canWrite={!viewer} onRename={onRename} />}
       </div>
     );
   };
@@ -313,11 +369,55 @@ export function SidePane({ user, boards, current, place, onSwitch, onNew, onRena
           {/* how the grids are listed, at the top of them; the rows start at the selector's own left edge */}
           <div className="pane-pick">
             <div className="pane-seg" role="tablist" aria-label="How grids are listed">
-              {VIEWS.map((v) => (
-                <button key={v} type="button" role="tab" aria-selected={ui.spacesView === v} className={`pane-seg-btn${ui.spacesView === v ? " is-on" : ""}${((v === "all" || v === "notes") && over === "top" && (v === "notes") === (poolOf(drag) === notes)) || (v === "chats" && held) ? " is-over" : ""}`} onClick={() => setUi({ spacesView: v })} data-pane-seg={v} {...(v === "all" || v === "notes" ? dropProps(null) : {})}>
+              {SEG_VIEWS.map((v) => (
+                <button key={v} type="button" role="tab" aria-selected={ui.spacesView === v} className={`pane-seg-btn${ui.spacesView === v ? " is-on" : ""}${v === "all" && over === "top" && poolOf(drag) !== notes ? " is-over" : ""}`} onClick={() => setUi({ spacesView: v })} data-pane-seg={v} {...(v === "all" ? dropProps(null) : {})}>
                   {VIEW_NAME[v]}
                 </button>
               ))}
+              {/* the other lists: the segment names the one that's showing (its mark and its word), or says More */}
+              <div className="pane-more" ref={moreRef}>
+                <button
+                  type="button"
+                  role="tab"
+                  aria-selected={isMore(ui.spacesView)}
+                  aria-haspopup="menu"
+                  aria-expanded={more}
+                  aria-label={isMore(ui.spacesView) ? `${VIEW_NAME[ui.spacesView]}: choose another list` : "More lists: Notes, Tables, Chats"}
+                  className={`pane-seg-btn pane-seg-more${isMore(ui.spacesView) ? " is-on" : ""}${more ? " is-open" : ""}${(over === "top" && poolOf(drag) === notes) || held ? " is-over" : ""}`}
+                  onClick={() => setMore((m) => !m)}
+                  data-pane-seg={isMore(ui.spacesView) ? ui.spacesView : "more"}
+                  data-pane-more
+                  {...(ui.spacesView === "notes" ? dropProps(null) : {})}
+                >
+                  {isMore(ui.spacesView) && viewGlyph(ui.spacesView)}
+                  <span className="pane-seg-word">{isMore(ui.spacesView) ? VIEW_NAME[ui.spacesView] : "More"}</span>
+                  <MoreChevron />
+                </button>
+                {more && (
+                  <div className="pane-more-menu" role="menu" aria-label="More lists">
+                    {MORE_VIEWS.map((v) => (
+                      <button
+                        key={v}
+                        type="button"
+                        role="menuitemradio"
+                        aria-checked={ui.spacesView === v}
+                        className={`pane-more-item${ui.spacesView === v ? " is-on" : ""}`}
+                        onClick={() => {
+                          setMore(false);
+                          setUi({ spacesView: v });
+                        }}
+                        data-pane-pick={v}
+                      >
+                        <span className="pane-more-glyph" aria-hidden>
+                          {viewGlyph(v)}
+                        </span>
+                        <span className="pane-more-name">{VIEW_NAME[v]}</span>
+                        <span className="pane-more-hint">{MORE_HINT[v]}</span>
+                      </button>
+                    ))}
+                  </div>
+                )}
+              </div>
             </div>
             {!viewer && (
               <button type="button" className="pane-new" onClick={() => onNew(ui.spacesView === "notes" ? "note" : "grid")} aria-label={ui.spacesView === "notes" ? "Create new note" : "Create new grid"} data-tip={ui.spacesView === "notes" ? "New note" : "New grid"} data-pane-new={ui.spacesView === "notes" ? "note" : "grid"}>

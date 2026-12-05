@@ -147,12 +147,11 @@ export function GridNotesTree({ grids, pages, current, live, onRename }: { grids
                           ›
                         </span>
                         <span className="grid-note-where-name">{name}</span>
-                        <span className="grid-note-where-rule" aria-hidden />
                         {!sectionOpen && <span className="pane-when">{notes.length}</span>}
                       </button>
                     </div>
                   )}
-                  {sectionOpen && notes.map((n) => noteRow(g, n, path ? depth + 2 : depth + 1))}
+                  {sectionOpen && notes.map((n) => noteRow(g, n, depth + 1))}
                 </div>
               );
             })}
