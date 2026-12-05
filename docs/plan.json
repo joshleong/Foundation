@@ -262,6 +262,15 @@
       "issue": 226
     },
     {
+      "id": "tailnet-remote-desktop",
+      "title": "A tailnet computer's screen in a section, signed in: the VM menu's fourth choice",
+      "kind": "plan",
+      "milestone": "ship",
+      "area": "machines",
+      "status": "review",
+      "body": "Josh, 2026-12-05: \"can we make this an option as well on the vm tool, to remote connect to our tailnet in foundation, in addition to starting a local vm with kiri or qemu or docker … so that a remote desktop can be viewed in a Foundation Section and logged into.\" The VM button offers Tailnet · Remote: Tailscale on the server's computer lists the peers, a person picks one, its screen opens in the card over VNC relayed by Foundation (apps/server/src/tailnet.ts, panels/RemoteDesktop.tsx), and the screen's own sign-in (a Mac's user and password, Apple ARD) is asked on the card and never kept. Only at the server's computer, for a person who can edit; only tailnet addresses are dialled, read from Tailscale at every connect. Checked: apps/server/test/tailnet.test.ts (8); e2e/tailnet-remote.spec.ts against Toro's Mac Studio for real (the card asked for its sign-in); docs/evidence/2026-12-05_tailnet-remote/ day and night; #/design specimens. Waiting on a person: sign in once on a Mac with its own account to see its desktop; Windows peers need a VNC server (RDP isn't relayed yet)."
+    },
+    {
       "id": "chatform-slack-export",
       "title": "Export the Slack workspace and bring it in",
       "kind": "hookup",

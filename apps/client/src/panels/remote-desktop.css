@@ -1,0 +1,31 @@
+/* A tailnet computer's screen in a section (RemoteDesktop.tsx). On tokens only; shown on #/design. */
+.remote-peers { display: flex; flex-direction: column; gap: var(--space-2); }
+.remote-peer { display: grid; grid-template-columns: auto auto 1fr auto auto; align-items: center; gap: var(--space-3); padding: var(--space-3) var(--space-4); border: 1px solid var(--color-line); border-radius: var(--radius-card); background: var(--color-raise); cursor: pointer; transition: border-color var(--dur-quick) var(--ease-out-soft), box-shadow var(--dur-quick) var(--ease-out-soft); }
+.remote-peer:hover { border-color: var(--color-line-strong); }
+.remote-peer.is-chosen { border-color: var(--color-pulse); box-shadow: 0 0 0 1px var(--color-pulse) inset; }
+.remote-peer.is-offline { color: var(--color-dim); }
+.remote-peer input { accent-color: var(--color-pulse); margin: 0; }
+.vm-setup .remote-peer { display: grid; font-size: var(--text-13); color: var(--color-frost); }
+.vm-setup .remote-peer input[type=radio] { width: auto; padding: 0; border: 0; background: none; }
+.vm-setup .remote-peer.is-offline { color: var(--color-dim); }
+.remote-peer-words { display: flex; flex-direction: column; min-width: 0; }
+.remote-peer-name { font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.remote-peer-dns { font-size: var(--text-11); color: var(--color-dim); font-family: var(--font-code); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.remote-os { font-size: var(--text-11); color: var(--color-mist); }
+.remote-peer-state { font-size: var(--text-11); color: var(--color-mist); font-variant-numeric: tabular-nums; }
+.remote-row { display: flex; align-items: end; gap: var(--space-3); flex-wrap: wrap; }
+.vm-setup .remote-port { width: 112px; }
+.remote-row .f-pill.is-accent { margin-left: auto; }
+.remote-body { display: flex; flex-direction: column; }
+.remote-body > .machine-desk { flex: 1; min-height: 0; }
+
+/* the screen's own sign-in, over the screen while it waits */
+.remote-signin { position: absolute; inset: 50% auto auto 50%; transform: translate(-50%, -50%); width: min(320px, calc(100% - 2 * var(--space-4))); display: flex; flex-direction: column; gap: var(--space-3); padding: var(--space-5); background: var(--color-raise); color: var(--color-frost); border: 1px solid var(--color-line); border-radius: var(--radius-card); box-shadow: var(--shadow-lift); z-index: 3; }
+.remote-signin h3 { margin: 0; font-size: var(--text-16); font-weight: 600; text-wrap: balance; }
+.remote-signin p, .remote-signin small { margin: 0; color: var(--color-mist); font-size: var(--text-12); line-height: 1.45; text-wrap: pretty; }
+.remote-signin small { color: var(--color-dim); font-size: var(--text-11); }
+.remote-signin label { display: flex; flex-direction: column; gap: 4px; font-size: var(--text-12); color: var(--color-mist); }
+.remote-signin input { border: 1px solid var(--color-line-strong); border-radius: var(--radius-paper); background: var(--color-panel); color: var(--color-frost); padding: var(--space-3); font: inherit; }
+.remote-signin input:focus-visible { outline: 2px solid var(--color-pulse); outline-offset: 2px; }
+.remote-signin .f-pill { align-self: flex-start; }
+@container (max-width: 360px) { .remote-peer { grid-template-columns: auto auto 1fr auto; } .remote-peer .remote-os { display: none; } }

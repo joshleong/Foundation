@@ -20,6 +20,7 @@ export type LocalFeature =
   | "browser"
   | "machines"
   | "vms"
+  | "remotes"
   | "t3"
   | "vision"
   | "places"
@@ -31,6 +32,7 @@ const FEATURE_LABELS: Record<LocalFeature, string> = {
   browser: "The server's built-in browser",
   machines: "Local container machines",
   vms: "Local QEMU virtual machines",
+  remotes: "Remote desktops on the tailnet",
   t3: "Local T3 agents",
   vision: "Vision Code on this computer",
   places: "Local computer folders (Places)",
@@ -84,6 +86,7 @@ export function serverCapabilities(): ServerCapabilities {
       browser: localFeatureAllowed("browser"),
       machines: localFeatureAllowed("machines"),
       vms: localFeatureAllowed("vms"),
+      remotes: localFeatureAllowed("remotes"),
       t3: localFeatureAllowed("t3"),
       vision: localFeatureAllowed("vision"),
       places: localFeatureAllowed("places"),
