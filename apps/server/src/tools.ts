@@ -55,7 +55,7 @@ import {
   type Port,
 } from "@foundation/protocol";
 import { cadLinked, type CadFeed } from "@foundation/protocol";
-import { NODE_H, NODE_W, SECTION_COLLECT_PORT } from "@foundation/protocol";
+import { NODE_H, NODE_W, SECTION_COLLECT_PORT, TOOL_H, TOOL_W } from "@foundation/protocol";
 import { editBoard, getBoard, listBoards } from "./boards.ts";
 import { canSeeBoard } from "./members.ts";
 import type { MediaDoc, UserInfo } from "@foundation/protocol";
@@ -99,6 +99,7 @@ import { addCharacterPipeline, collectionOf, copyOut, layOut as layOutCollection
 import { CHAT_TOOLS } from "./chattools.ts";
 import { PLAN_TOOLS } from "./plantools.ts";
 import { nodeTools } from "./nodetools.ts";
+import { formToolTools } from "./formtooltools.ts";
 import { addReplayCard, placeFile, timelineText, userById } from "./replay.ts";
 import { canSeeChannel, getChannel } from "./chat.ts";
 import { codeHash, codeTools, NO_REPLAY } from "./codemode.ts";
@@ -254,6 +255,7 @@ const PANEL_SIZES: Record<PanelKind, [number, number]> = {
   local: [480, 420],
   chat: [400, 560],
   node: [NODE_W, NODE_H],
+  tool: [TOOL_W, TOOL_H],
 };
 
 function sectionOrCreate(doc: Y.Doc, section?: string) {
@@ -343,7 +345,7 @@ function touch(ctx: ToolCtx, objectId: string | undefined, text: string) {
 
 export function addPanel(
   ctx: ToolCtx,
-  p: { section?: string; panel: PanelKind; name: string; channel?: string; url?: string; repo?: string; mcp?: string; text?: string; ports?: Array<Omit<Port, "id"> & { id?: string }>; connector?: string; fileId?: string; mime?: string; assignee?: string; status?: PanelDoc["status"]; w?: number; h?: number; logic?: PanelDoc["logic"] },
+  p: { section?: string; panel: PanelKind; name: string; channel?: string; url?: string; repo?: string; mcp?: string; text?: string; ports?: Array<Omit<Port, "id"> & { id?: string }>; connector?: string; fileId?: string; mime?: string; assignee?: string; status?: PanelDoc["status"]; w?: number; h?: number; logic?: PanelDoc["logic"]; tool?: PanelDoc["tool"] },
 ): PanelDoc {
   return editBoard(ctx.boardId, "agent", (doc) => {
     const sec = sectionOrCreate(doc, p.section);
@@ -366,6 +368,7 @@ export function addPanel(
       text: p.text,
       ports: (p.ports ?? []).map((pt) => ({ ...pt, id: pt.id ?? uid("port") })),
       logic: p.logic,
+      tool: p.tool,
       connector: p.connector,
       channel: p.channel,
       fileId: p.fileId,
@@ -916,11 +919,13 @@ export const TOOLS: BoardTool[] = [
           return port.id;
         };
         const isNode = (o: typeof a) => o?.kind === "panel" && o.panel === "node";
+        // a Vision tool card's ports are its tool's, as a node's are its op's (formtools.ts)
+        const isTool = (o: typeof a) => o?.kind === "panel" && o.panel === "tool";
         // a section a node's output goes to: each change becomes a note card there (nodes.ts)
         const toSection = !b && isNode(a) ? findSection(doc, i.to_panel) : undefined;
         // a note or a table has no ports: its end names what it carries (its text, its rows, or one cell)
         const end = (o: typeof a, id: string, port: string, dir: "in" | "out", other: typeof a) => {
-          if (o?.kind === "panel" && o.panel === "node") {
+          if (o?.kind === "panel" && (o.panel === "node" || o.panel === "tool")) {
             // a node's ports are its op's: one it doesn't have is refused, never made
             const p = o.ports.find((x) => (x.name === port || x.id === port) && x.dir === dir);
             if (!p) throw new HttpError(400, `“${o.name}” has no ${dir} port “${port}”: its ${dir} ports are ${o.ports.filter((x) => x.dir === dir).map((x) => x.name).join(", ") || "none"}`);
@@ -932,7 +937,7 @@ export const TOOLS: BoardTool[] = [
           // a table takes a wire from anything into its rows: the server fills it through its lens (flows.ts)
           if (o.kind === "table" && dir === "in" && !cellRef(port) && !isMachine(other)) return TABLE_PORT;
           // a note's text or a table's rows meet a machine or a logic node, either way
-          if (!isMachine(other) && !isNode(other)) throw new Error(`“${o.name}” is a ${o.kind}: it can be wired to a machine's in or out, or to a logic node, not to an app`);
+          if (!isMachine(other) && !isNode(other) && !isTool(other)) throw new Error(`“${o.name}” is a ${o.kind}: it can be wired to a machine's in or out, or to a logic node, not to an app`);
           return o.kind === "note" ? NOTE_PORT : cellRef(port) ? port.toUpperCase() : TABLE_PORT;
         };
         const fp = end(a, i.from_panel, i.from_port, "out", b);
@@ -2118,6 +2123,7 @@ export const TOOLS: BoardTool[] = [
   // Foundation's plan (plantools.ts): read it and the feedback on its cards, and answer that feedback; no board
   ...PLAN_TOOLS,
   ...nodeTools({ addPanel, touch }),
+  ...formToolTools({ addPanel, touch }),
   // code mode (codemode.ts): find tools by what they do, and run a script that calls them through runTool
   ...codeTools({ tools: () => TOOLS, run: (ctx, name, input) => runTool(ctx, name, input) }),
 ];

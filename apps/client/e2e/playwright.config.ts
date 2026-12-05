@@ -11,6 +11,7 @@ import { defineConfig } from "@playwright/test";
 import { copyFileSync, mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { fileURLToPath } from "node:url";
 import { standinLauncher } from "../../server/test/t3-standin.ts";
 
 const data = mkdtempSync(join(tmpdir(), "foundation-e2e-"));
@@ -131,6 +132,8 @@ export default defineConfig({
         FOUNDATION_T3_CLI: standinLauncher(data, { T3_STANDIN_DIR: data, T3_STANDIN_FINISH_MS: "6000", T3_STANDIN_USE_TOOLS: "1", T3_STANDIN_WORK: "1", T3_STANDIN_WORK_MS: "350" }),
         FOUNDATION_T3_PORT: process.env.E2E_T3_PORT ?? "15790",
         ANTHROPIC_API_KEY: "",
+        // Vision's tools (form-tools.spec.ts): a stand-in runner, unless E2E_VISION=1 runs Vision's own (FOUNDATION_SIBLINGS names where it is)
+        FOUNDATION_FORM_TOOL_RUNNER: process.env.E2E_VISION ? "" : fileURLToPath(new URL("../../server/test/formtool-standin.mjs", import.meta.url)),
         // Anthropic here is the stand-in: a key checked or a model list read never leaves this computer
         ANTHROPIC_BASE_URL: `http://127.0.0.1:${ANTHROPIC_PORT}`,
       },

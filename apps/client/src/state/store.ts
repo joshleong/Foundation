@@ -12,6 +12,7 @@
 
 import { useSyncExternalStore } from "react";
 import { cellRef, NODE_H, NODE_W } from "@foundation/protocol";
+import { TOOL_H, TOOL_W } from "@foundation/protocol";
 import { isHostable, TEXT_PX, TEXT_PX_MAX, TEXT_PX_MIN, type GridTracks, type HuddleState, type LinkDoc, type MediaDoc, type NoteSize, type PanelDoc, type TableFeed, type TextFx } from "@foundation/protocol";
 import { workbook } from "../engine/workbook";
 import { sectionStartDefault, type SectionStart } from "../lib/sectionStart";
@@ -2600,6 +2601,7 @@ const PANEL_SIZE: Record<PanelMeta["panel"], [number, number]> = {
   uploader: [960, 1100],
   chat: [400, 560],
   node: [NODE_W, NODE_H],
+  tool: [TOOL_W, TOOL_H],
 };
 
 export function addPanel(

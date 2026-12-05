@@ -18,10 +18,10 @@
 
 import type { ReactNode } from "react";
 
-export type MenuGroup = "add" | "live" | "logic" | "grid";
-/** the columns, left to right */
-export type MenuCol = "add" | "live" | "logic";
-const COLS: readonly MenuCol[] = ["add", "live", "logic"];
+export type MenuGroup = "add" | "live" | "logic" | "tools" | "grid";
+/** the columns, left to right (tools: Vision's tools, lib/formTools.ts) */
+export type MenuCol = "add" | "live" | "logic" | "tools";
+export const COLS: readonly MenuCol[] = ["add", "live", "logic", "tools"];
 export type Zone = "top" | MenuGroup;
 
 export interface MenuItem {
@@ -107,8 +107,9 @@ export interface MenuLayout {
   add: MenuItem[];
   live: MenuItem[];
   logic: MenuItem[];
+  tools: MenuItem[];
   grid: MenuItem[];
-  captions: { add: string; live: string; logic?: string };
+  captions: { add: string; live: string; logic?: string; tools?: string };
 }
 
 const isRow = (it: MenuItem) => !it.divider && !it.heading;
@@ -123,9 +124,10 @@ export function layoutMenu(items: readonly MenuItem[]): MenuLayout {
     add: of("add"),
     live: of("live"),
     logic: of("logic"),
+    tools: of("tools"),
     // the dangerous one goes last
     grid: [...of("grid").filter((it) => !it.danger), ...of("grid").filter((it) => it.danger)],
-    captions: { add: caption("add", "Add"), live: caption("live", "Live"), ...(of("logic").length ? { logic: caption("logic", "Logic") } : {}) },
+    captions: { add: caption("add", "Add"), live: caption("live", "Live"), ...(of("logic").length ? { logic: caption("logic", "Logic") } : {}), ...(of("tools").length ? { tools: caption("tools", "Vision tools") } : {}) },
   };
 }
 
@@ -139,9 +141,9 @@ export type NavKey = "ArrowUp" | "ArrowDown" | "ArrowLeft" | "ArrowRight" | "Hom
 export const NAV_KEYS: readonly string[] = ["ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight", "Home", "End"];
 
 /** how many things can take the keyboard in each zone (disabled ones left out) */
-export type Counts = Record<Exclude<Zone, "logic">, number> & { logic?: number };
+export type Counts = Record<Exclude<Zone, "logic" | "tools">, number> & { logic?: number; tools?: number };
 
-const ORDER: Zone[] = ["top", "add", "live", "logic", "grid"];
+const ORDER: Zone[] = ["top", "add", "live", "logic", "tools", "grid"];
 const clamp = (i: number, n: number) => Math.max(0, Math.min(n - 1, i));
 
 /**
@@ -152,7 +154,7 @@ const clamp = (i: number, n: number) => Math.max(0, Math.min(n - 1, i));
  * walk the icon row. Returns null when there's nothing to go to.
  */
 export function nextSpot(counts: Counts, at: Spot | null, key: NavKey, col: MenuCol = "add"): Spot | null {
-  const n: Record<Zone, number> = { ...counts, logic: counts.logic ?? 0 };
+  const n: Record<Zone, number> = { ...counts, logic: counts.logic ?? 0, tools: counts.tools ?? 0 };
   const first = ORDER.find((z) => n[z] > 0);
   if (!first) return null;
   const last = [...ORDER].reverse().find((z) => n[z] > 0)!;

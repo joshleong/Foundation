@@ -16,6 +16,7 @@ import type { LocalProject, LocalWatch } from "./localdev.ts";
 import type { FlowState, TableFeed } from "./flows.ts";
 import type { CouncilRole } from "./council.ts";
 import type { NodeDoc } from "./nodes.ts";
+import type { ToolDoc, ToolRunState } from "./formtools.ts";
 export * from "./characters.ts";
 export * from "./collections.ts";
 export * from "./chat.ts";
@@ -28,6 +29,7 @@ export * from "./nodes.ts";
 export * from "./outlets.ts";
 export * from "./council.ts";
 export * from "./plan.ts";
+export * from "./formtools.ts";
 // the spreadsheet engine (2026-12-04: one for the browser and the server, so an agent reads what a person sees)
 export * from "./sheet/formula.ts";
 export * from "./sheet/workbook.ts";
@@ -57,6 +59,7 @@ export const BOARD = {
   flows: "flows", // fed card id → FlowState (what the server did with what's wired into it: working, ok, error; kept by the server alone, flows.ts)
   desktopLeave: "desktopLeave", // machine panel id → DesktopLeave (a person's leave for agents to use its desktop, and an agent's ask for it; kept by the server alone, off the card)
   workers: "workers", // party id → WorkerDoc (who has worked on this grid, a person or an agent, and when last; kept by the server alone)
+  toolRuns: "toolRuns", // tool card id → ToolRunState (a Vision tool's last run: its state, summary and archived files; kept by the server alone, formtools.ts)
 } as const;
 
 /** the place that means "the whole grid" in the board's `agents` map */
@@ -327,6 +330,7 @@ export type PanelKind =
   | "local" // one of this computer's projects (localdev.ts; `source`: the project key, `node`: preview, progress or changes), kept by the server
   | "replay" // a recorded huddle session's clock (ChatForm R1): scrub it and the section it sits in is drawn as it was then (`sessionId`: the huddle session)
   | "node" // a logic node on the wires (nodes.ts): `logic` says which op and how it's set; the server runs it
+  | "tool" // one of Vision's design tools (formtools.ts): `tool` says which and its values; a person presses Run, the server runs it on its computer
   | "chat"; // a ChatForm conversation on the grid (2026-11-25): `channel` is its id and `chatServer` the chat server it lives on. A reference only: who may read it, its name when it's private, and every word said stay the chat server's
 
 export interface Port {
@@ -361,6 +365,8 @@ export interface PanelDoc extends ObjectBaseDoc {
   node?: string;
   /** a "node" card's op and params (nodes.ts): the server runs it and puts its result on its out ports */
   logic?: NodeDoc;
+  /** a "tool" card's tool and the values set on it (formtools.ts); its runs are in the board's `toolRuns` map */
+  tool?: ToolDoc;
   /** connector id for panel === "connector" */
   connector?: string;
   /** Slack channel id — a "slack" card's channel, or the channel a huddle was opened for; a "chat" card's ChatForm channel id */
@@ -1000,6 +1006,7 @@ export function boardMaps(doc: Y.Doc) {
     local: doc.getMap<LocalProject>(BOARD.local),
     localWatch: doc.getMap<LocalWatch>(BOARD.localWatch),
     workers: doc.getMap<WorkerDoc>(BOARD.workers),
+    toolRuns: doc.getMap<ToolRunState>(BOARD.toolRuns),
   };
 }
 

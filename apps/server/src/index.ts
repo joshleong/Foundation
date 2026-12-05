@@ -1007,6 +1007,24 @@ r.post("/api/jobs/:id/run", async (req) => {
   return { job: startJob(job.id, job.board_id ?? "company", u.name, typeof shown === "string" ? shown : "", u.id) };
 });
 
+// ---------- Vision's tools as cards (formtools.ts; docs/form-tools.md) ----------
+
+/** the tools Vision's runner lists, or none and why */
+r.get("/api/tools/catalog", async (req) => {
+  requireUser(req);
+  const { loadCatalog } = await import("./formtools.ts");
+  return loadCatalog();
+});
+// Run runs Vision's code on this computer: a person's own press, an editor of the grid, at this computer (LOCAL_ONLY)
+r.post("/api/boards/:id/tools/:panel/run", async (req) => {
+  const u = requirePerson(req, "Running one of Vision's tools");
+  requireBoard(u, req.params.id);
+  requireWriter(u, req.params.id);
+  const { request_id } = await readJson<{ request_id?: unknown }>(req);
+  const { runFormTool } = await import("./formtools.ts");
+  return { run: await runFormTool(req.params.id, req.params.panel, u, typeof request_id === "string" && request_id ? request_id.slice(0, 120) : undefined) };
+});
+
 // ---------- machines (Kiri or Docker, through the Engine API) ----------
 
 r.get("/api/machines/engines", async (req) => {

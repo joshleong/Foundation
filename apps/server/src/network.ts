@@ -446,6 +446,7 @@ export const LOCAL_ONLY: Array<[string | null, RegExp, string]> = [
   ["GET", /^\/api\/boards\/[^/]+\/clusters\/[^/]+\/kubeconfig$/, "A cluster's kubeconfig"],
   ["POST", /^\/api\/boards\/[^/]+\/collections\/[^/]+\/machine$/, "Machines on this computer"],
   ["POST", /^\/api\/jobs\/[^/]+\/run$/, "Running a job"],
+  ["POST", /^\/api\/boards\/[^/]+\/tools\/[^/]+\/run$/, "Running one of Vision's tools on this computer"],
   ["POST", /^\/api\/apps(\/probe)?$/, "Saving or probing an app"],
   ["POST", /^\/api\/boards\/[^/]+\/apps\/[^/]+\/asks\//, "Allowing an app's tool"],
   ["POST", /^\/api\/agent\/token$/, "Making an agent token"],

@@ -1,0 +1,423 @@
+/* One of Vision's tools as a card (ToolView.tsx): a logic node's language a size up. Tokens only. Nothing moves at
+   rest: while it runs, the line counts seconds; nothing else animates. Container queries at 260, 400 and 560. */
+
+.ftool-card {
+  --tool-tone: var(--color-dim);
+  container-type: inline-size;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  height: 100%;
+  padding: var(--space-3) var(--space-4);
+  font-family: var(--font-sans);
+  font-size: var(--text-12);
+  color: var(--color-frost);
+  border-left: 2px solid var(--tool-tone);
+  border-radius: var(--radius-paper);
+  box-sizing: border-box;
+  min-width: 0;
+  overflow: hidden;
+}
+.ftool-card[data-tool-status="ok"] {
+  --tool-tone: var(--color-ok);
+}
+.ftool-card[data-tool-status="running"] {
+  --tool-tone: var(--color-pulse);
+}
+.ftool-card[data-tool-status="error"] {
+  --tool-tone: var(--color-bad);
+}
+.ftool-card[data-tool-status="stale"] {
+  --tool-tone: var(--color-warn);
+}
+
+.ftool-head {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-width: 0;
+}
+.ftool-glyph {
+  font-size: var(--text-14);
+  color: var(--tool-tone);
+  width: 16px;
+  text-align: center;
+  flex: none;
+}
+.ftool-name {
+  font-weight: 600;
+  font-size: var(--text-13);
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.ftool-pill {
+  flex: none;
+  font-size: var(--text-11);
+  color: var(--color-mist);
+  padding: 0 var(--space-2);
+  border-radius: var(--radius-pill);
+  background: color-mix(in srgb, var(--tool-tone) 14%, transparent);
+  white-space: nowrap;
+}
+.ftool-open {
+  flex: none;
+  font-size: var(--text-11);
+  color: var(--color-mist);
+  text-decoration: none;
+  border: 1px solid var(--color-line);
+  border-radius: var(--radius-pill);
+  padding: 0 var(--space-3);
+  line-height: 20px;
+  white-space: nowrap;
+}
+.ftool-open:hover {
+  color: var(--color-frost);
+  border-color: var(--color-line-strong);
+}
+
+.ftool-about,
+.ftool-missing {
+  color: var(--color-mist);
+  font-size: var(--text-12);
+  line-height: 1.4;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+.ftool-missing {
+  color: var(--color-warn);
+}
+
+/* an agent set it up: violet means an agent, and only that */
+.ftool-setup {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  font-size: var(--text-11);
+  color: var(--color-agent);
+}
+
+.ftool-scroll {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+}
+
+.ftool-params {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: var(--space-2);
+}
+.ftool-field {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  min-width: 0;
+}
+.ftool-field-label {
+  font-size: var(--text-11);
+  color: var(--color-dim);
+  width: 40%;
+  flex: none;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.ftool-field-input,
+.ftool-field-wire {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+.ftool-field input,
+.ftool-field select {
+  flex: 1;
+  min-width: 0;
+  height: 24px;
+  font-family: var(--font-code);
+  font-size: var(--text-12);
+  font-variant-numeric: tabular-nums;
+  color: var(--color-frost);
+  background: var(--color-abyss);
+  border: 1px solid var(--color-line);
+  border-radius: var(--radius-paper);
+  padding: 0 var(--space-2);
+}
+.ftool-field input:focus,
+.ftool-field select:focus {
+  border-color: var(--color-pulse);
+  outline: none;
+}
+.ftool-field-unit {
+  flex: none;
+  font-size: var(--text-11);
+  color: var(--color-dim);
+}
+.ftool-field.is-wired .ftool-field-value {
+  font-family: var(--font-code);
+  font-variant-numeric: tabular-nums;
+  color: var(--color-frost);
+}
+.ftool-wire-mark {
+  margin-left: auto;
+  font-size: var(--text-11);
+  color: var(--color-wire);
+  border: 1px dashed var(--color-line-strong);
+  border-radius: var(--radius-pill);
+  padding: 0 var(--space-2);
+  white-space: nowrap;
+}
+
+.ftool-run-row {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  min-width: 0;
+}
+.ftool-run {
+  flex: none;
+}
+.ftool-line {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  flex: 1;
+  min-width: 0;
+  font-size: var(--text-11);
+  color: var(--color-mist);
+  font-variant-numeric: tabular-nums;
+}
+.ftool-line-text {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.ftool-card[data-tool-status="error"] .ftool-line-text {
+  color: var(--color-bad);
+  white-space: normal;
+}
+.ftool-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: var(--radius-pill);
+  background: var(--tool-tone);
+  flex: none;
+}
+.ftool-block {
+  font-size: var(--text-11);
+  color: var(--color-dim);
+}
+
+.ftool-stale {
+  font-size: var(--text-12);
+  color: var(--color-frost);
+  background: color-mix(in srgb, var(--color-warn) 14%, transparent);
+  border-left: 2px solid var(--color-warn);
+  border-radius: var(--radius-paper);
+  padding: var(--space-2) var(--space-3);
+}
+
+.ftool-summary {
+  margin: 0;
+  font-size: var(--text-12);
+  line-height: 1.45;
+  color: var(--color-frost);
+}
+.ftool-card[data-tool-status="stale"] .ftool-summary,
+.ftool-card[data-tool-status="stale"] .ftool-metrics {
+  opacity: 0.6;
+}
+
+.ftool-metrics {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--space-2) var(--space-4);
+}
+.ftool-metric {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+.ftool-metric-value {
+  font-family: var(--font-code);
+  font-size: var(--text-13);
+  font-variant-numeric: tabular-nums;
+  color: var(--color-frost);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.ftool-metric-unit {
+  font-size: var(--text-11);
+  color: var(--color-dim);
+}
+.ftool-metric-label {
+  font-size: var(--text-11);
+  color: var(--color-dim);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.ftool-files {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  border-top: 1px solid var(--color-line);
+}
+.ftool-file {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  min-width: 0;
+  padding: var(--space-2) 0;
+  border-bottom: 1px solid var(--color-line);
+}
+.ftool-file-kind {
+  flex: none;
+  width: 32px;
+  font-family: var(--font-code);
+  font-size: var(--text-11);
+  color: var(--color-dim);
+  text-transform: uppercase;
+}
+.ftool-file-name {
+  flex: 1;
+  min-width: 0;
+  text-align: left;
+  font: inherit;
+  font-size: var(--text-12);
+  color: var(--color-frost);
+  background: none;
+  border: 0;
+  padding: 0;
+  cursor: pointer;
+  text-decoration: none;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.ftool-file-name:hover {
+  text-decoration: underline;
+}
+.ftool-file-size {
+  flex: none;
+  font-size: var(--text-11);
+  color: var(--color-dim);
+  font-variant-numeric: tabular-nums;
+}
+.ftool-file-act,
+.ftool-peek-back,
+.ftool-peek-dl {
+  flex: none;
+  font: inherit;
+  font-size: var(--text-11);
+  color: var(--color-mist);
+  background: none;
+  border: 1px solid var(--color-line);
+  border-radius: var(--radius-pill);
+  padding: 0 var(--space-3);
+  line-height: 20px;
+  cursor: pointer;
+  text-decoration: none;
+}
+.ftool-file-act:hover,
+.ftool-peek-back:hover,
+.ftool-peek-dl:hover {
+  color: var(--color-frost);
+  border-color: var(--color-line-strong);
+}
+
+.ftool-peek {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+.ftool-peek-head {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  min-width: 0;
+}
+.ftool-peek-name {
+  flex: 1;
+  min-width: 0;
+  font-family: var(--font-code);
+  font-size: var(--text-11);
+  color: var(--color-mist);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.ftool-peek-text {
+  flex: 1;
+  min-height: 0;
+  margin: 0;
+  overflow: auto;
+  font-family: var(--font-code);
+  font-size: var(--text-11);
+  line-height: 1.45;
+  color: var(--color-frost);
+  background: var(--color-abyss);
+  border: 1px solid var(--color-line);
+  border-radius: var(--radius-paper);
+  padding: var(--space-3);
+  white-space: pre;
+}
+.ftool-peek-pic {
+  flex: 1;
+  min-height: 0;
+  width: 100%;
+  object-fit: contain;
+  background: var(--color-over-room);
+  border-radius: var(--radius-paper);
+}
+.ftool-peek-wait,
+.ftool-peek-err {
+  font-size: var(--text-12);
+  color: var(--color-mist);
+}
+.ftool-peek-err {
+  color: var(--color-bad);
+}
+
+/* narrow: the tool's name and its line; the about and the figures give way */
+@container (max-width: 260px) {
+  .ftool-about,
+  .ftool-metrics,
+  .ftool-open {
+    display: none;
+  }
+  .ftool-field-label {
+    width: 34%;
+  }
+}
+@container (min-width: 400px) {
+  .ftool-metrics {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+@container (min-width: 560px) {
+  .ftool-params {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    column-gap: var(--space-5);
+  }
+  .ftool-metrics {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+}
