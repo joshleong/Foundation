@@ -84,6 +84,8 @@ test("a live app never takes the wheel until it's put in use; Ctrl+Enter is full
   await page.mouse.move(box3.x + box3.width / 2, box3.y + box3.height / 2);
   await page.keyboard.press("ControlOrMeta+Enter");
   await page.waitForFunction(() => !!document.fullscreenElement);
+  // its bar is drawn once the page hears it is full screen, a frame after the element is
+  await expect(page.locator(".fs-able .fs-bar")).toBeVisible();
   const fs = await page.evaluate(() => {
     const el = document.fullscreenElement as HTMLElement;
     const r = el.getBoundingClientRect();

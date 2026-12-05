@@ -380,7 +380,10 @@ export function useOnScreen(ref: React.RefObject<HTMLElement | null>, minScale =
     };
     const check = () => askOnScreen(el, measure, apply);
     const io = new IntersectionObserver(
-      ([e]) => {
+      (entries) => {
+        // the newest word: two changes can arrive in one call (off screen as it mounts, then framed, on a busy
+        // page), oldest first. Reading the first left a framed card "not near" until it left and came back
+        const e = entries[entries.length - 1];
         near = e.isIntersecting;
         setLive(near && big);
         el.dataset.seen = near ? "1" : "0";
