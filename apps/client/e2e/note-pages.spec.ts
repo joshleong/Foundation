@@ -168,7 +168,8 @@ test("every grid's notes are in Notes under their grid and section; one opens fu
   await expect(node).toBeVisible({ timeout: 10_000 });
   await expect(node.locator(".grid-note-where", { hasText: "Motors" })).toBeVisible();
   const row = node.locator(`[data-grid-note-row="${id}"]`);
-  await expect(row).toHaveText(`¶Torque ${stamp}`);
+  // its name alone: a note wears the note-page icon, not a pilcrow (2026-12-02)
+  await expect(row).toHaveText(`Torque ${stamp}`);
   // open full size: its path is the grid, then the section
   await row.locator("button").click();
   const full = a.locator(`.note-page.is-grid-note[data-grid-note="${id}"]`);
