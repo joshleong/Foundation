@@ -556,6 +556,12 @@ test("the mood machine: arriving waves, reading thinks, writing works, finishing
   assert.equal(baseMood({ status: "working", doing: "adding a table of parts" }), "working");
   assert.equal(baseMood({ status: "working", doing: "adding a note", asking: true }), "talking");
   assert.equal(baseMood({ status: "done", doing: "" }), "idle");
+  // the step's act (the server's word, from the tool) outranks the words; with none, the words say
+  assert.equal(baseMood({ status: "working", doing: "running a script", act: "read" }), "thinking");
+  assert.equal(baseMood({ status: "working", doing: "checking the crew's work", act: "write" }), "working");
+  assert.equal(baseMood({ status: "working", doing: "writing its answer", act: null }), "working");
+  assert.equal(baseMood({ status: "working", doing: "thinking", act: null }), "thinking");
+  assert.equal(baseMood({ status: "error", doing: "", act: "write" }), "sad");
 
   let s = nextMood(MOOD_START, { status: "working", doing: "reading the board" }, 1000);
   assert.equal(s.mood, "waving");

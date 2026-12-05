@@ -2212,12 +2212,13 @@ export async function runTool(ctx: ToolCtx, name: string, rawInput: unknown): Pr
       if (d.held.some((h) => !h.partial)) return heldNote;
     }
   }
-  // a visible agent says what it's doing, and goes to what it's about to change before changing it
+  // a visible agent says what it's doing, and goes to what it's about to change before changing it; a read looks
+  // at its card from where it stands (no wait). Whether it reads or writes is the tool's to say, not the words'
   const member = crewMember(ctx.crew);
   if (member && member.boardId === ctx.boardId) {
     const doing = describeStep(name, input, ctx.boardId);
-    if (tool.write) await travel(member, stepTarget(ctx.boardId, name, input), doing);
-    else setDoing(member, doing);
+    if (tool.write) await travel(member, stepTarget(ctx.boardId, name, input), doing, "write");
+    else aim(member, stepTarget(ctx.boardId, name, input), doing, "read");
   }
   // its trail (worktrail.ts): the step, where it acted, and how it ended
   const trailStep = member && member.boardId === ctx.boardId ? trailStepStart(member, ctx.boardId, name, input, READ_TOOLS.has(name)) : null;

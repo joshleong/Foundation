@@ -41,7 +41,7 @@ const kai = upsertUser("kai@formindustries.com", "Kai");
 const vic = upsertUser("vic@formindustries.com", "Vic");
 run("update users set role = 'viewer' where id = ?", vic.id);
 
-type CrewAw = { user: { name: string; agent: boolean }; crew: { id: string; asker: string; doing: string; target: { id: string; kind: string } | null; guide: { to: string; target: { id: string } } | null; status: string; lead?: string } };
+type CrewAw = { user: { name: string; agent: boolean }; crew: { id: string; asker: string; doing: string; act: "read" | "write" | null; target: { id: string; kind: string } | null; guide: { to: string; target: { id: string } } | null; status: string; lead?: string } };
 function crewStates(boardId: string) {
   return [...getBoard(boardId).awareness.getStates().entries()]
     .filter(([, s]) => (s as CrewAw | null)?.crew)
@@ -186,6 +186,36 @@ test("a cursor names what it wires by card, not by the ids a real model passes",
   const input = { from_panel: from.id, from_port: "port_x1", to_panel: to.id, to_port: "port_y2" };
   assert.equal(describeStep("connect", input, "c9"), "wiring Stock feed → Shortages");
   assert.equal(describeStep("connect", { ...input, from_panel: "nope" }, "c9"), "wiring nope → Shortages", "an unknown id is shown as given");
+  leaveCrew(m, "done", 0);
+});
+
+test("whether a step reads or writes is the tool's to say: a read looks at its card, a write goes to it, and both name it", async () => {
+  const m = joinCrew({ boardId: "c10", userId: ada.id, userName: ada.name, runId: "run_rw", task: "read then write" });
+  const ctx = { boardId: "c10", actor: m.name, userId: ada.id, crew: m.id };
+  const now = () => crewStates("c10")[0].crew;
+  assert.equal(now().act, null, "before its first step: neither");
+  await runTool(ctx, "add_section", { name: "Parts" });
+  assert.equal(now().act, "write");
+  const a = (await runTool(ctx, "add_note", { section: "Parts", title: "Vanes", markdown: "twelve" })) as { id: string };
+  const b = (await runTool(ctx, "add_note", { section: "Parts", title: "Hubs", markdown: "two" })) as { id: string };
+  assert.equal(now().target?.id, b.id);
+  // a read: the figure looks at the card it reads (it had been on the other one), and the step is a read
+  await runTool(ctx, "read_card", { id: a.id });
+  assert.equal(now().act, "read");
+  assert.equal(now().target?.id, a.id, "a read aims at its card");
+  assert.equal(now().doing, "reading “Vanes”");
+  // a read of the whole board names no card: it stays where it was
+  await runTool(ctx, "read_board", {});
+  assert.equal(now().act, "read");
+  assert.equal(now().target?.id, a.id);
+  // the words alone would have said otherwise: a tool whose name reads like a read is still what its flag says
+  await runTool(ctx, "update_card", { id: b.id, name: "Hubs, checked" });
+  assert.equal(now().act, "write");
+  assert.equal(now().target?.id, b.id);
+  assert.equal(describeStep("update_card", { id: a.id, name: "x" }, "c10"), "changing “Vanes”");
+  assert.equal(describeStep("update_card", { id: a.id, section: "Parts" }, "c10"), "moving “Vanes” to Parts");
+  assert.equal(describeStep("delete_card", { id: a.id, confirm: true }, "c10"), "removing “Vanes”");
+  assert.equal(describeStep("delete_card", {}, "c10"), "removing a card");
   leaveCrew(m, "done", 0);
 });
 

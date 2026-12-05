@@ -2928,6 +2928,12 @@ function CouncilDemo() {
       <div data-design-council-main style={{ display: "flow-root" }}>
         <CouncilView title="Supply" kind="section" seats={seats} ghost={others[3]} canAsk onSay={() => {}} onAdd={() => {}} onAbout={() => {}} onPanel={() => {}} onClose={() => {}} inline />
       </div>
+      {/* the step's act, from the tool: an eye and a thinking figure for a read, a pen and a working one for a write (2026-12-04) */}
+      <div className="f-eyebrow update-demo-label">A step that reads (an eye; the figure thinks) and a step that writes (a pen; it works): the server says which, from the tool. Between steps, the dots</div>
+      <div data-design-council-acts style={{ display: "flex", gap: "var(--space-6)", flexWrap: "wrap" }}>
+        <CouncilView title="Supply" kind="section" seats={[{ ...seats[0]!, id: "read", doing: "reading “Parts”", act: "read", mood: "thinking" }]} canAsk onSay={() => {}} onAbout={() => {}} onPanel={() => {}} inline />
+        <CouncilView title="Supply" kind="section" seats={[{ ...seats[0]!, id: "write", doing: "changing “Parts”", act: "write", mood: "working" }]} canAsk onSay={() => {}} onAbout={() => {}} onPanel={() => {}} inline />
+      </div>
       {/* pressed: the bar stays as it is and the line to that agent is a pill of its own under it (2026-11-26) */}
       <div className="f-eyebrow update-demo-label">Pressed: its pill opens into the line to it, from its top-left corner (at work, the line comes in under the bar)</div>
       <div data-design-council-say style={{ display: "flow-root" }}>

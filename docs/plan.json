@@ -93,6 +93,15 @@
   ],
   "cards": [
     {
+      "id": "council-read-write",
+      "title": "The council tells reading from writing: the tool says which, a read looks at its card, every step names it",
+      "kind": "plan",
+      "milestone": "crew",
+      "area": "crew",
+      "status": "review",
+      "body": "Josh, 2026-12-04, from the four-themes survey (SPEC 0.43): the council's mood was read from the first word of what the cursor said, a read left the figure aimed at the last card it wrote, and some steps named no card. Built (SPEC 0.44): CrewAct (read or write) on the crew's presence, set by runTool from the tool's own write flag and null between steps; baseMood uses it (the words only when there is none); a read aims at its card at once; update_card and delete_card name their card; on the council's bar an eye for a read and a pen for a write in place of the dots. Checked: apps/server/test/crew.test.ts and characters.test.ts, e2e/council.spec.ts 10 of 10 with the script runtime, #/design day and night, docs/evidence/2026-12-04_council-read-write/. Open: not seen with a real model's turn (council-real-turn); run_code shows as a read until one of its inner calls writes; answers are still plain text (session-components)."
+    },
+    {
       "id": "wire-deliveries",
       "title": "A wire moves when data moves: packets on a delivery, and when it arrived on the wire and the fed table",
       "kind": "plan",

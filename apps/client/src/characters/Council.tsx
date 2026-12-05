@@ -31,14 +31,14 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties } from "react";
 import { createPortal } from "react-dom";
 import { useSyncExternalStore } from "react";
-import type { CrewPlan, Mood } from "@foundation/protocol";
+import type { CrewAct, CrewPlan, Mood } from "@foundation/protocol";
 import { closeCouncil, councilOpen, councilSelection, keepLine, logSaid, openCouncil, placeOf, selectSeat, useCouncilLines, useCouncilOpen, answersBySeat, type SeatAnswer, type CouncilScope } from "../lib/councilOpen";
 import { useCrew, boardWhere } from "../lib/crewWatch";
 import { crewIsIn, sectionOfCrew } from "../lib/sectionCrew";
 import { GRID_PLACE, usePosted, type PostedAgent } from "../lib/posted";
 import { useAvailable } from "../lib/agentsAvailable";
 import { listen, type Listening } from "../lib/voice";
-import { AllGlyph, CloseGlyph, CloudGlyph, ComputerGlyph, MicGlyph, OfflineGlyph, PanelGlyph, PlusGlyph, SendGlyph } from "../shell/glyphs";
+import { AllGlyph, CloseGlyph, CloudGlyph, ComputerGlyph, EyeGlyph, MicGlyph, OfflineGlyph, PanelGlyph, PenGlyph, PlusGlyph, SendGlyph } from "../shell/glyphs";
 import { api } from "../lib/api";
 import { activeBoard } from "../sync/board";
 import { useActiveBoard } from "../shell/Presence";
@@ -79,6 +79,8 @@ export interface CouncilSeat {
   hue: number;
   status: "idle" | "working" | "done" | "stopped" | "error";
   doing?: string;
+  /** its step reads or writes the grid (the server's word, from the tool); nothing between steps */
+  act?: CrewAct | null;
   task?: string;
   askerName?: string;
   leadName?: string;
@@ -129,7 +131,7 @@ export function buildSeats(scope: CouncilScope, posted: Record<string, PostedAge
   const taken = new Set<string>();
   const places = [scope.kind === "section" ? scope.id : GRID_PLACE];
   const out: CouncilSeat[] = [];
-  const fromPeer = (p: CrewPeer): Partial<CouncilSeat> => ({ name: p.user.name, hue: p.crew.hue, status: p.crew.status, doing: p.crew.doing, task: p.crew.task, askerName: p.crew.askerName, leadName: p.crew.leadName, mine: p.crew.asker === me, crewId: p.crew.id, mood: moods[p.crew.id] ?? "idle", plan: p.crew.plan ?? null, thought: p.crew.thought, started: p.crew.started });
+  const fromPeer = (p: CrewPeer): Partial<CouncilSeat> => ({ name: p.user.name, hue: p.crew.hue, status: p.crew.status, doing: p.crew.doing, act: p.crew.act, task: p.crew.task, askerName: p.crew.askerName, leadName: p.crew.leadName, mine: p.crew.asker === me, crewId: p.crew.id, mood: moods[p.crew.id] ?? "idle", plan: p.crew.plan ?? null, thought: p.crew.thought, started: p.crew.started });
 
   for (const place of places) {
     for (const a of posted[place] ?? []) {
@@ -214,7 +216,7 @@ export function useCouncilSeats(scope: CouncilScope | null): { seats: CouncilSea
   const roster = useRoster();
   const posted = usePosted();
   const sections = useSyncExternalStore(subscribe, sectionsOf);
-  const moods = useMoods(crew.map((p) => ({ id: p.crew.id, status: p.crew.status, doing: p.crew.doing, asking: Boolean(p.crew.guide), aiming: Boolean(p.crew.target) })));
+  const moods = useMoods(crew.map((p) => ({ id: p.crew.id, status: p.crew.status, doing: p.crew.doing, asking: Boolean(p.crew.guide), act: p.crew.act })));
   const me = board?.user.id;
   const moodKey = JSON.stringify(moods);
   // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -557,7 +559,7 @@ const FIG_H = 190;
 /** the silhouette's size beside agents, as a share of a figure's (council.css .council-ghosts.is-peek) */
 const GHOST_PEEK = 0.5;
 
-type BarSeat = Pick<CouncilSeat, "name" | "provider" | "where" | "offline" | "why" | "status" | "doing" | "crewId" | "mine" | "session" | "pending">;
+type BarSeat = Pick<CouncilSeat, "name" | "provider" | "where" | "offline" | "why" | "status" | "doing" | "act" | "crewId" | "mine" | "session" | "pending">;
 
 /**
  * Over each head, one bar (2026-11-24, Josh: "one unified bar above the agent's head"): its model's mark, its name in full,
@@ -653,12 +655,18 @@ export function SeatBar({ seat, onAbout, say, onLeave, answer, onAnswer }: { sea
           </button>
           {working && (
             <>
-              <span className="council-bar-doing" data-council-doing>
-                <span className="council-bar-live" aria-hidden>
-                  <i />
-                  <i />
-                  <i />
-                </span>
+              <span className="council-bar-doing" data-council-doing data-act={seat.act ?? undefined} data-tip={seat.act === "read" ? "Reading: nothing on the grid changes" : seat.act === "write" ? "Changing the grid" : undefined}>
+                {seat.act ? (
+                  <span className="council-bar-act" data-act-glyph={seat.act} aria-hidden>
+                    {seat.act === "read" ? <EyeGlyph size={14} /> : <PenGlyph size={14} />}
+                  </span>
+                ) : (
+                  <span className="council-bar-live" aria-hidden>
+                    <i />
+                    <i />
+                    <i />
+                  </span>
+                )}
                 <span className="council-bar-doing-text">{seat.doing || "working"}</span>
               </span>
               <span className="council-bar-acts">

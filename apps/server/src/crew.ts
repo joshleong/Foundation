@@ -20,7 +20,7 @@
 
 import * as Y from "yjs";
 import * as awarenessProtocol from "y-protocols/awareness";
-import { CREW_PLAN_STEPS, CREW_THOUGHT_CHARS, boardMaps, findSection, type CrewPlan } from "@foundation/protocol";
+import { CREW_PLAN_STEPS, CREW_THOUGHT_CHARS, boardMaps, findSection, type CrewAct, type CrewPlan } from "@foundation/protocol";
 import { getBoard } from "./boards.ts";
 
 /** short, unlike anyone's real name: winds, birds, stones, stars */
@@ -76,6 +76,8 @@ export interface CrewState {
     /** which agent this is: "claude" (the server's own) or "t3:<id>" (one of this computer's). A council seats it where that agent is assigned */
     via: string;
     doing: string;
+    /** the tool step it is on reads or writes the grid (from the tool, set by runTool); null between steps */
+    act: CrewAct | null;
     target: CrewTarget | null;
     guide: CrewGuide | null;
     status: "working" | "done" | "stopped" | "error";
@@ -209,6 +211,7 @@ export function joinCrew(opts: { boardId: string; userId: string; userName: stri
         task: opts.task.slice(0, 200),
         via: opts.via ?? "claude",
         doing: opts.lead ? `called in by ${opts.lead.name}` : "reading the ask",
+        act: null,
         target: null,
         guide: null,
         status: "working",
@@ -329,9 +332,10 @@ export function markPrivate(m: CrewMember) {
   if (m.state.crew.guide) m.state.crew.guide = { ...m.state.crew.guide, note: undefined };
 }
 
-/** what the agent is doing now, in a few words */
-export function setDoing(m: CrewMember, doing: string) {
+/** what the agent is doing now, in a few words; `act` only for a tool step (runTool) */
+export function setDoing(m: CrewMember, doing: string, act: CrewAct | null = null) {
   m.state.crew.doing = takeStep(m, doing).slice(0, 80);
+  m.state.crew.act = act;
   publish(m);
 }
 
@@ -399,20 +403,23 @@ export function resolveTarget(boardId: string, ref: string | undefined | null): 
   return sec ? { id: sec.id, kind: "section" } : null;
 }
 
-/** aim the cursor at a card or section (null: stay where it is) */
-export function aim(m: CrewMember, target: CrewTarget | null, doing?: string) {
+/** aim the cursor at a card or section (null: stay where it is); new words say what it does there (`act`, for a tool step) */
+export function aim(m: CrewMember, target: CrewTarget | null, doing?: string, act: CrewAct | null = null) {
   if (target) {
     m.state.crew.target = target;
     m.state.focus = target.kind === "object" ? target.id : null;
   }
-  if (doing) m.state.crew.doing = takeStep(m, doing).slice(0, 80);
+  if (doing) {
+    m.state.crew.doing = takeStep(m, doing).slice(0, 80);
+    m.state.crew.act = act;
+  }
   publish(m);
 }
 
 /** aim, then give the cursor time to get there before the change lands */
-export async function travel(m: CrewMember, target: CrewTarget | null, doing?: string) {
+export async function travel(m: CrewMember, target: CrewTarget | null, doing?: string, act: CrewAct | null = null) {
   const moved = target && (m.state.crew.target?.id !== target.id);
-  aim(m, target, doing);
+  aim(m, target, doing, act);
   const ms = travelMs();
   if (moved && ms > 0) await new Promise((r) => setTimeout(r, ms));
 }
@@ -429,6 +436,7 @@ export function leaveCrew(m: CrewMember, status: "done" | "stopped" | "error" = 
   if (m.left) return;
   m.state.crew.status = status;
   m.state.crew.doing = status === "done" ? "done" : status === "stopped" ? "stopped" : "hit a problem";
+  m.state.crew.act = null;
   m.state.crew.guide = null;
   m.state.crew.thought = null;
   publish(m);
@@ -491,11 +499,11 @@ export function describeStep(name: string, input: Record<string, unknown>, board
     case "connect":
       return `wiring ${named("from_panel")} → ${named("to_panel")}`;
     case "update_card":
-      return input.section ? `moving it to ${q("section")}` : "tidying a card";
+      return input.section ? `moving ${named("id") ? `“${named("id")}”` : "it"} to ${q("section")}` : named("id") ? `changing “${named("id")}”` : "tidying a card";
     case "arrange_section":
       return "arranging the section";
     case "delete_card":
-      return "removing a card";
+      return named("id") ? `removing “${named("id")}”` : "removing a card";
     case "bring_view":
       return "showing you";
     case "call_in_help":

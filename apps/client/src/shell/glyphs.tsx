@@ -439,6 +439,16 @@ export function EyeGlyph({ size = 16 }: { size?: number }) {
 }
 
 /** a command: a prompt */
+/** a step that changes the grid (the council's bar, 2026-12-04): a pen, nib down */
+export function PenGlyph({ size = 16 }: { size?: number }) {
+  return (
+    <svg width={size} height={size} viewBox="0 0 16 16" aria-hidden {...S}>
+      <path d="M10.6 2.9l2.5 2.5-7.4 7.4-3.1.6.6-3.1z" />
+      <path d="M9.1 4.4l2.5 2.5" />
+    </svg>
+  );
+}
+
 export function PromptGlyph({ size = 16 }: { size?: number }) {
   return (
     <svg width={size} height={size} viewBox="0 0 16 16" aria-hidden {...S}>
