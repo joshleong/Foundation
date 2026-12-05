@@ -28,6 +28,7 @@ import { cardRects, endPanel, endRect, obstaclesFor, portLayout, portPoint, port
 import { countRender } from "../state/renders";
 import { parsePairs, portWiresSlice, useStoreSlice } from "../state/slices";
 import type { BoardSync } from "../sync/board";
+import { arrivedAt, arrivedWords, isSending, noteOutputs } from "./deliveries";
 
 const SNAP_RADIUS = 32;
 /** a table's or note's wires meet it level with its header (52 px) */
@@ -348,7 +349,15 @@ export const PortWires = memo(function PortWires() {
   const onPort = usePortHover();
   // …or the input or output of a card without ports (a table's rows, a note's text)
   const onCard = useCardHover();
-  const peerFocus = usePeerFocus(useActiveBoard());
+  const board = useActiveBoard();
+  const peerFocus = usePeerFocus(board);
+  // a wire's packets run when a value arrives, not while one is merely there (shell/deliveries.ts)
+  useEffect(() => {
+    if (!board) return;
+    const look = () => noteOutputs(board.boardId, getState().panels, Date.now(), board.status !== "connecting");
+    look();
+    return subscribe(look);
+  }, [board]);
   const d = useDrag();
   const groups = useRef(new Map<string, SVGGElement>());
   const ghost = useRef<SVGPathElement>(null);
@@ -398,6 +407,7 @@ export const PortWires = memo(function PortWires() {
     let lastVersion = -1;
     const tick = () => {
       const frames = routesFor(links);
+      const sendNow = Date.now();
       for (const l of links) {
         const g = groups.current.get(l.id);
         const f = frames.get(l.id);
@@ -407,6 +417,7 @@ export const PortWires = memo(function PortWires() {
           continue;
         }
         g.style.display = "";
+        g.classList.toggle("is-sending", isSending(l.from.panel, l.from.port, sendNow));
         const key = f.clip ? `${f.d}|${f.clip.x},${f.clip.y},${f.clip.w},${f.clip.h}` : f.d;
         if (lastD.get(l.id) === key) continue;
         lastD.set(l.id, key);
@@ -533,7 +544,8 @@ export const PortWires = memo(function PortWires() {
       >
         {links.map((l) => {
           const type = portType(l.from.panel, l.from.port);
-          // a character wire always carries its characters (into Foundation's avatars, a collection): it flows
+          // it holds a value (a character wire always carries its characters): lit, at rest. Its packets are
+          // is-sending, set per frame while a value has just arrived
           const live = state.panels[l.from.panel]?.outputs?.[l.from.port] !== undefined || type === CHARACTER_TYPE;
           const backstage = wireBackstage(state, state.panels[l.from.panel]?.sectionId, state.panels[l.to.panel]?.sectionId);
           return (
@@ -652,6 +664,21 @@ export const PortWires = memo(function PortWires() {
   );
 });
 
+/** when the value on a wire last arrived in this window, counting while it's looked at; nothing if it hasn't since the grid was opened */
+function Arrived({ panel, port }: { panel: string; port: string }) {
+  const [now, setNow] = useState(() => Date.now());
+  useEffect(() => {
+    const t = setInterval(() => setNow(Date.now()), 1000);
+    return () => clearInterval(t);
+  }, []);
+  const at = arrivedAt(panel, port);
+  return at === undefined ? null : (
+    <span className="wire-when" data-arrived={at}>
+      {arrivedWords(at, now)}
+    </span>
+  );
+}
+
 /** what flows along a hovered wire: follows its two apps (the value updates while you look) */
 function PipeTip({ link, x, y }: { link: LinkDoc; x: number; y: number }) {
   const from = usePanel(link.from.panel) ?? endPanel(link.from.panel);
@@ -670,6 +697,7 @@ function PipeTip({ link, x, y }: { link: LinkDoc; x: number; y: number }) {
         {toPort ? ` (${toPort.name})` : ""}
       </span>
       <ValueSample value={from?.outputs?.[link.from.port]} />
+      <Arrived panel={link.from.panel} port={link.from.port} />
       <span className="pipe-tip-hint">press it for its bar: Disconnect, or ⌫</span>
     </div>
   );
@@ -777,6 +805,7 @@ function WireBar({ link, x, y, onDone }: { link: LinkDoc; x: number; y: number; 
       </span>
       <span className="wire-bar-head">{value === undefined && st.tables[link.from.panel] ? "its rows" : peek(value)}</span>
       {value !== undefined && <ValueSample value={value} />}
+      <Arrived panel={link.from.panel} port={link.from.port} />
       <span className="wire-bar-actions">
         <button
           type="button"

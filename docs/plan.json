@@ -93,6 +93,15 @@
   ],
   "cards": [
     {
+      "id": "wire-deliveries",
+      "title": "A wire moves when data moves: packets on a delivery, and when it arrived on the wire and the fed table",
+      "kind": "plan",
+      "milestone": "apps",
+      "area": "wires",
+      "status": "review",
+      "body": "Josh, 2026-12-04: \"focus our design on the moving and representation of data in foundation\". Found: a wire's packets ran for as long as its source port held a value, so every wired grid moved all the time and none of it said that anything had arrived; a fed table kept the time of its last fill (FlowState.at) and never showed it. Built (SPEC 0.43, DESIGN 5.1 rule 7): shell/deliveries.ts keeps, per output port, the value this window last saw; a delivery is that value changing. A wire is empty, holding (lit, still) or sending (packets for 2.4 s). What the grid held when it was opened and the same value sent again move nothing. The wire's tooltip says \"arrived 12 s ago\"; the fed table's lens says when its rows came, from the server's time. A formula's channel uses the same class. Checked: test/deliveries.test.ts (8), e2e/flows.spec.ts 7 (the specimen and a real wire, day and night), docs/evidence/2026-12-04_wire-deliveries/. Open: a port's value carries no time of its own, so \"arrived\" is only known for what came while this window was open; the neuron view's vehicles still run for as long as a road is live; not looked at under Rune or in the desktop window."
+    },
+    {
       "id": "side-menu-notes-dock",
       "title": "All Grids first and unfolding, ChatForm's rail, a note's name and bare bar, copy and paste on notes, docking to a section's sides",
       "kind": "plan",

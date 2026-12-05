@@ -50,6 +50,7 @@ import { TOOLS } from "../shell/Tools";
 import { ChannelSpecimen, SheetSpecimen } from "./SheetSpecimen";
 import { pipeCrossings, polyline, route, routeSides, sideToward, type Side } from "../shell/wireGeometry";
 import { tunnelGeometry } from "../shell/wireGeometry";
+import { SENDING_MS } from "../shell/deliveries";
 import { AppChip, AppRow, FocusRow, GoalRow, HyperFormLine, ShibaRoom } from "../today/Today";
 import type { HyperFormState } from "../today/hyperformLogic";
 import type { CompanyApp, CompanyGoal, FocusItem, Goal, Mood } from "../today/model";
@@ -788,6 +789,10 @@ function DesignSections() {
           <div className="effect-card effect-wire">
             <WireDemo />
             <div className="effect-label">Wires · 45° roads, lanes, and a tunnel where one passes under</div>
+          </div>
+          <div className="effect-card effect-wire">
+            <WireStatesDemo />
+            <div className="effect-label">A wire says what it carries · empty, holding a value (lit, still), and a value arriving (packets for 2.4 s, then still)</div>
           </div>
           <div className="effect-card effect-wire">
             <AppSectionsDemo />
@@ -3078,6 +3083,52 @@ function WireDemo() {
         <path className="pipe-pulse" d={polyline(back)} />
       </g>
     </svg>
+  );
+}
+
+/** A wire's three states. Send puts a value on the third, as an app's output would: its packets run for SENDING_MS. */
+function WireStatesDemo() {
+  const [sentAt, setSentAt] = useState(0);
+  const [sending, setSending] = useState(false);
+  useEffect(() => {
+    if (!sentAt) return;
+    setSending(true);
+    const t = setTimeout(() => setSending(false), SENDING_MS);
+    return () => clearTimeout(t);
+  }, [sentAt]);
+  const rows: { y: number; cls: string; label: string }[] = [
+    { y: 30, cls: "", label: "Nothing on it" },
+    { y: 78, cls: " is-live", label: "Holds a value" },
+    { y: 126, cls: ` is-live${sending ? " is-sending" : ""}`, label: sending ? "A value arrives" : "Holds a value · press Send" },
+  ];
+  return (
+    <div className="wire-states" data-wire-states>
+      <svg viewBox="0 0 340 200" width="100%" height="200" className="wire-demo">
+        {rows.map((r) => {
+          const d = polyline([
+            { x: 62, y: r.y },
+            { x: 278, y: r.y },
+          ]);
+          return (
+            <g key={r.y}>
+              <rect x={14} y={r.y - 16} width={48} height={32} rx={6} className="wire-demo-card" />
+              <rect x={278} y={r.y - 16} width={48} height={32} rx={6} className="wire-demo-card" />
+              <g className={`pipe${r.cls}`} style={{ ["--wire-tone" as string]: "var(--viz-2)", ["--pipe-opacity" as string]: 1 }}>
+                <path className="pipe-lane" d={d} />
+                <path className="pipe-wire" d={d} />
+                <path className="pipe-pulse" d={d} />
+              </g>
+              <text x={170} y={r.y - 10} textAnchor="middle" className="wire-states-label">
+                {r.label}
+              </text>
+            </g>
+          );
+        })}
+      </svg>
+      <button type="button" className="f-pill wire-states-send" data-wire-send onClick={() => setSentAt(Date.now())}>
+        Send
+      </button>
+    </div>
   );
 }
 

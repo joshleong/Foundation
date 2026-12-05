@@ -226,7 +226,7 @@ export const WireLayer = memo(function WireLayer() {
         routes.set(edge.key, pts);
         g.classList.toggle("rebinding", !!activeRebind);
         // recalc pulse: packets flow for a moment after the source table changes
-        g.classList.toggle("is-live", (hotUntil.current.get(edge.from) ?? 0) > now);
+        g.classList.toggle("is-sending", (hotUntil.current.get(edge.from) ?? 0) > now);
         const d = polyline(pts);
         const clip = activeRebind || !a || !b ? null : wireClipRect(a, b);
         const key = clip ? `${d}|${clip.x},${clip.y},${clip.w},${clip.h}` : d;

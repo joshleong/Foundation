@@ -308,6 +308,13 @@
   align-items: center;
   gap: 7px;
 }
+/* when its rows last came: quiet, at the line's end */
+.table-feed-when {
+  margin-left: auto;
+  flex: none;
+  color: var(--color-dim);
+  font-variant-numeric: tabular-nums;
+}
 .table-feed-dot {
   flex: none;
   width: 7px;

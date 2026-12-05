@@ -2223,9 +2223,16 @@ body.is-presenting .empty-cell {
   stroke-dasharray: 10 150;
   opacity: 0;
 }
-.pipe.is-live .pipe-pulse {
+/* a wire that holds a value is lit and still; its packets run only while a value has just arrived
+   (shell/deliveries.ts: SENDING_MS, two passes of the dash) */
+.pipe.is-live .pipe-wire {
+  stroke: var(--wire-tone);
+}
+.pipe.is-sending .pipe-pulse {
   opacity: var(--pipe-opacity);
-  animation: pipe-flow 4s linear infinite;
+  stroke: color-mix(in srgb, var(--wire-tone) 30%, var(--color-frost));
+  stroke-width: 3.6;
+  animation: pipe-flow 1.2s linear infinite;
 }
 /* a sheet's channel under the pointer shows its flow: a table always holds its rows */
 .wire-layer .pipe.is-hover .pipe-pulse {
@@ -2234,8 +2241,8 @@ body.is-presenting .empty-cell {
 }
 /* the pulse is a repaint a frame: it rests while the board is drawn small (a few pixels there) and while the camera
    moves, so a Mac's WebKit isn't repainting every wire under its mask as you pan and zoom (GridViewport markCamera) */
-.port-layer[data-far] .pipe.is-live .pipe-pulse,
-.port-layer[data-moving] .pipe.is-live .pipe-pulse {
+.port-layer[data-far] .pipe.is-sending .pipe-pulse,
+.port-layer[data-moving] .pipe.is-sending .pipe-pulse {
   animation-play-state: paused;
 }
 /* …and a tunnel's cut (an SVG mask) waits for the camera to rest at a readable size: WebKit re-renders a mask as
@@ -2350,6 +2357,12 @@ body.is-presenting .empty-cell {
   font-family: var(--font-code);
   font-size: 11px;
   color: var(--color-frost);
+}
+/* when the value on a wire arrived, on its tooltip and its bar */
+.wire-when {
+  color: var(--color-mist);
+  font-size: var(--text-11);
+  font-variant-numeric: tabular-nums;
 }
 .pipe-tip .pipe-tip-hint {
   color: var(--color-dim);
@@ -4729,6 +4742,18 @@ body.is-connecting .port-in.is-snap {
 .wire-demo-card {
   fill: var(--color-raise);
   stroke: var(--color-line-strong);
+}
+.wire-states {
+  position: relative;
+}
+.wire-states-label {
+  fill: var(--color-mist);
+  font-size: var(--text-11);
+}
+.wire-states-send {
+  position: absolute;
+  top: var(--space-2);
+  right: var(--space-2);
 }
 .s-text.note-rendered,
 .plan-md.note-rendered {

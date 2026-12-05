@@ -6,11 +6,22 @@
  * (apps/server/src/flows.ts); the lens is the table's own, so ⌘Z takes a change back.
  */
 
-import { useCallback, useState, useSyncExternalStore } from "react";
+import { useCallback, useEffect, useState, useSyncExternalStore } from "react";
 import { boardMaps, TABLE_PORT, type FlowState } from "@foundation/protocol";
 import { getState, setTableFeed, subscribe, type TableMeta } from "../state/store";
 import { useActiveBoard } from "../shell/Presence";
 import { endPanel } from "../shell/ports";
+import { since } from "../cad/feedWords";
+
+/** the clock, slowly: "3 min ago" stays true while the table is looked at */
+function useMinute(): number {
+  const [now, setNow] = useState(() => Date.now());
+  useEffect(() => {
+    const t = setInterval(() => setNow(Date.now()), 30_000);
+    return () => clearInterval(t);
+  }, []);
+  return now;
+}
 
 const linksOf = () => getState().links;
 
@@ -32,6 +43,7 @@ function useFlow(tableId: string): FlowState | undefined {
 export function TableFeed({ table }: { table: TableMeta }) {
   const links = useSyncExternalStore(subscribe, linksOf);
   const flow = useFlow(table.id);
+  const now = useMinute();
   const feed = Object.values(links)
     .filter((l) => l.to.panel === table.id && l.to.port === TABLE_PORT)
     .pop();
@@ -57,6 +69,8 @@ export function TableFeed({ table }: { table: TableMeta }) {
         : flow.status === "error"
           ? { tone: "bad", text: flow.error ?? "failed" }
           : { tone: "ok", text: `${flow.rows ?? 0} of ${flow.total ?? 0} rows from ${from} pass` };
+  // when the server last filled it (FlowState.at): the rows are as old as this
+  const when = feed && flow && (flow.status === "ok" || flow.status === "error") && flow.at ? since(flow.at, Math.max(now, flow.at)) : null;
   const field = (label: string, value: string, set: (v: string) => void, placeholder: string, attr: string) => (
     <label>
       <span>{label}</span>
@@ -79,6 +93,11 @@ export function TableFeed({ table }: { table: TableMeta }) {
       <span className="table-feed-say">
         <span className="table-feed-dot" aria-hidden />
         {say.text}
+        {when && flow && (
+          <time className="table-feed-when" data-feed-when dateTime={new Date(flow.at).toISOString()} title={new Date(flow.at).toLocaleString()}>
+            {when}
+          </time>
+        )}
       </span>
       {feed && (
         <span className="table-feed-lens">
