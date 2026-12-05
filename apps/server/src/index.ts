@@ -46,12 +46,13 @@ import { boardPeople, boardRole, canWrite, requireWriter, setBoardRole } from ".
 import { handleUpgrade, issueTicket } from "./sockets.ts";
 import { SERVER_VERSION, minClient, requireCurrentClient } from "./clientversion.ts";
 import { addCouncilLine, councilLines, type CouncilLineInput } from "./council.ts";
+import { councilSession, councilSessions, sessionPlan, settleCouncilSessions, startSession, stopSession, type StartInput } from "./councilsession.ts";
 import { httpToolCtx, runTool, TOOLS } from "./tools.ts";
 import { handleMcp } from "./mcp.ts";
 import { seedCompanyBoard } from "./seed.ts";
 import { huddleArchive, huddleForInvite, huddleRoutes, transcriptText, type NewHuddle } from "./huddles.ts";
 import { boardLink, channelHistory, channelInfo, inviteText, listChannels, postMessage, shareText, SlackError, slackStatus } from "./slack.ts";
-import { appendSection, boardMaps, huddleStateOf } from "@foundation/protocol";
+import { appendSection, boardMaps, huddleStateOf, isCouncilRole } from "@foundation/protocol";
 import { migrateAllBoards } from "./migrate.ts";
 import { assignTodo, companyApps, isSuperAdmin, notesToLink, peopleToAssign, saveCompanyGoal, saveGoal, setProfile, setSuperAdmin, superAdmins, todayFor, todosAssignedBy, type CompanyGoalInput, type GoalInput } from "./today.ts";
 import { hyperformState, link as hyperformLink, readHyperForm, unlinkHyperForm } from "./hyperform.ts";
@@ -65,7 +66,7 @@ import { beginGrant, downloadsStatus, dropSession, fileThumb } from "./flowformf
 import { isPerson, requirePerson } from "./auth.ts";
 import { isSystemGridKey, openSystemGrid } from "./systemgrids.ts";
 import { connectLocal, localStatus, resumeLocal, stopLocal } from "./localdev.ts";
-import { availableAgents, findSeat, postAgent, seatKind, seatModel, unpostAgent } from "./posted.ts";
+import { availableAgents, findSeat, postAgent, seatKind, seatModel, setSeatRole, unpostAgent } from "./posted.ts";
 import { startGridLog } from "./gridlog.ts";
 import { flushTimeline, startTimeline, timelineRoutes } from "./timeline.ts";
 import { answerAsk, startMachineAsks } from "./machineasks.ts";
@@ -490,6 +491,35 @@ r.post("/api/boards/:id/council", async (req) => {
   if (!listBoards().some((b) => b.id === req.params.id)) throw new HttpError(404, "No such grid");
   const body = await readJson<CouncilLineInput>(req);
   return { line: addCouncilLine(req.params.id, u, body) };
+});
+/**
+ * A council in dialog (councilsession.ts): a person's one press starts a bounded session of the council's agents.
+ * Anyone who can see the grid reads; only a person at their browser who may change it starts one (no agent, bearer,
+ * service token or timer), and its body names no runtime or kind (what each seat runs as is the server's).
+ */
+r.get("/api/boards/:id/council/sessions", (req) => {
+  const u = requireUser(req);
+  requireBoard(u, req.params.id);
+  const place = req.query.get("place") ?? "board";
+  return { sessions: councilSessions(req.params.id, place, u), plan: sessionPlan(req.params.id, place) };
+});
+r.get("/api/boards/:id/council/sessions/:session", (req) => {
+  const u = requireUser(req);
+  requireBoard(u, req.params.id);
+  return { session: councilSession(req.params.id, req.params.session, u) };
+});
+r.post("/api/boards/:id/council/sessions", async (req) => {
+  const u = requirePerson(req, "Starting a council session");
+  requireBoard(u, req.params.id);
+  requireWriter(u, req.params.id);
+  if (!listBoards().some((b) => b.id === req.params.id)) throw new HttpError(404, "No such grid");
+  const { place, ask, maxTurns, request_id } = await readJson<StartInput>(req);
+  return { session: startSession(req.params.id, u, { place, ask, maxTurns, request_id }) };
+});
+r.post("/api/boards/:id/council/sessions/:session/stop", (req) => {
+  const u = requireUser(req);
+  requireBoard(u, req.params.id);
+  return { session: stopSession(req.params.id, req.params.session, u) };
 });
 r.get("/api/boards/:id/outline", (req) => {
   const u = requireUser(req);
@@ -1269,10 +1299,20 @@ r.post("/api/boards/:id/agents", async (req) => {
   const u = requireUser(req);
   requireBoard(u, req.params.id);
   requireWriter(u, req.params.id);
-  const { place, agent, model } = await readJson<{ place?: string; agent?: string; model?: unknown }>(req);
+  const { place, agent, model, role, alias } = await readJson<{ place?: string; agent?: string; model?: unknown; role?: unknown; alias?: unknown }>(req);
   if (!place || !agent) throw new HttpError(400, "place (a section id, or * for the grid) and agent required");
-  // a seat's own model (claude-api, claude-federated only; postAgent refuses it for the others)
-  return postAgent(req.params.id, place, agent, u, await seatModel(model, agent));
+  if (role !== undefined && !isCouncilRole(role)) throw new HttpError(400, "A seat's role is lead, builder, challenger or reviewer.");
+  // a seat's own model (claude-api, claude-federated only; postAgent refuses it for the others); its role and its own name, when the person chose them
+  return postAgent(req.params.id, place, agent, u, await seatModel(model, agent), { ...(role ? { role } : {}), ...(alias !== undefined && alias !== "" ? { alias: String(alias) } : {}) });
+});
+r.post("/api/boards/:id/agents/role", async (req) => {
+  const u = requireUser(req);
+  requireBoard(u, req.params.id);
+  requireWriter(u, req.params.id);
+  const { place, seat, role } = await readJson<{ place?: string; seat?: string; role?: unknown }>(req);
+  if (!place || !seat) throw new HttpError(400, "place and seat required");
+  if (!isCouncilRole(role)) throw new HttpError(400, "A seat's role is lead, builder, challenger or reviewer.");
+  return { agents: setSeatRole(req.params.id, place, seat, role, u) };
 });
 r.post("/api/boards/:id/agents/remove", async (req) => {
   const u = requireUser(req);
@@ -1797,6 +1837,7 @@ setInterval(() => {
 seedCompanyBoard();
 migrateAllBoards();
 settleOrphanRuns();
+settleCouncilSessions();
 startHermes();
 startDigest();
 resumeCharacters();

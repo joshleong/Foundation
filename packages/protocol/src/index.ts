@@ -14,6 +14,7 @@ import type { CollectionState } from "./collections.ts";
 import type { UploaderState } from "./avatars.ts";
 import type { LocalProject, LocalWatch } from "./localdev.ts";
 import type { FlowState, TableFeed } from "./flows.ts";
+import type { CouncilRole } from "./council.ts";
 export * from "./characters.ts";
 export * from "./collections.ts";
 export * from "./chat.ts";
@@ -23,6 +24,7 @@ export * from "./avatars.ts";
 export * from "./localdev.ts";
 export * from "./flows.ts";
 export * from "./outlets.ts";
+export * from "./council.ts";
 // the spreadsheet engine (2026-12-04: one for the browser and the server, so an agent reads what a person sees)
 export * from "./sheet/formula.ts";
 export * from "./sheet/workbook.ts";
@@ -83,6 +85,8 @@ export interface PostedAgent {
   id?: string;
   /** the seat's own name ("Zephyr"), worn over its head, on its cursor while it works, and the name its character is chosen by; absent on older ones (they go by `name`) */
   alias?: string;
+  /** what it plays when the council works in dialog (council.ts): lead, builder, challenger or reviewer; absent builds */
+  role?: CouncilRole;
 }
 
 /** what an agent is, as the server knows it (docs/agent-harness.md §1) */

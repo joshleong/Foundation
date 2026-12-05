@@ -2065,6 +2065,7 @@ export const TOOLS: BoardTool[] = [
     run: (ctx, { task, section }) => {
       const member = crewMember(ctx.crew);
       if (!member) return "help can only be called in by one of Foundation's own agents";
+      if (member.councilTurn) throw new Error("can't call in help in a council session's turn: a helper would be a run outside the number of runs the person's press allowed. Do your part yourself, or say what's left.");
       const why = canCallHelp(member);
       if (why) throw new Error(`can't call in help: ${why}`);
       if (!helperStarter) throw new Error("no agent runtime to start a helper");
@@ -2171,6 +2172,11 @@ export async function runTool(ctx: ToolCtx, name: string, rawInput: unknown): Pr
   if (!READ_TOOLS.has(name) && !canWrite(ctx.userId, ctx.boardId)) {
     rec({ decision: "refused", reason: "view only" });
     throw new HttpError(403, `View only: this person can read the board “${ctx.boardId}” but not change it, so ${name} can't run. Say what you would change instead.`);
+  }
+  // a council session's reading turn (frame, challenge, revise, review, consolidate) reads as a viewer does, inner run_code calls included
+  if ((tool.write || !READ_TOOLS.has(name)) && crewMember(ctx.crew)?.councilTurn === "reads") {
+    rec({ decision: "refused", reason: "council turn reads only" });
+    throw new HttpError(403, `This turn only reads: ${name} can't run in it. Only a build or rework turn of the council changes the grid; say what should change instead.`);
   }
   const rid = (parsed.data as { request_id?: string }).request_id;
   // the same request_id replays only the same tool (and, for run_code, the same script)

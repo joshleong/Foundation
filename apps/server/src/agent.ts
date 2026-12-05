@@ -69,7 +69,7 @@ function contextBlock(opts: { boardId: string; user: UserInfo; persona?: "shiba"
 }
 import { focusBlock } from "./focus.ts";
 import { trailNote } from "./worktrail.ts";
-import { describeCrewWork, joinCrew, leaveCrew, setDoing, setThought, type CrewMember, seatName } from "./crew.ts";
+import { describeCrewWork, joinCrew, leaveCrew, markPrivate, setDoing, setThought, type CrewMember, seatName } from "./crew.ts";
 import { setHelperStarter } from "./tools.ts";
 import { runScript } from "./script.ts";
 import { CLAUDE_CODE_ENV, claudeCommand, here, type Runtime } from "./rea.ts";
@@ -392,10 +392,21 @@ interface LiveRun {
   /** the kind it runs as (and a seat's own model): a helper it calls in runs the same way */
   kind?: AgentKind;
   model?: string;
+  /** set as it ends: it read beyond the grid (crew.ts markPrivate), so its words are its person's alone */
+  private?: boolean;
 }
 const live = new Map<string, LiveRun>();
 
-export function startRun(opts: Omit<Parameters<typeof runAgent>[0], "emit" | "signal" | "runId" | "crew"> & { lead?: CrewMember }): LiveRun {
+/**
+ * A council session's turn (councilsession.ts): `reads` refuses every write for the run (tools.ts runTool), and
+ * `private` marks it private before it starts, because its prompt carries words withheld from the grid.
+ */
+export interface CouncilTurnOpts {
+  reads: boolean;
+  private: boolean;
+}
+
+export function startRun(opts: Omit<Parameters<typeof runAgent>[0], "emit" | "signal" | "runId" | "crew"> & { lead?: CrewMember; council?: CouncilTurnOpts }): LiveRun {
   // a helper runs as its lead does: the same kind, the same model
   const leadRun = opts.lead ? live.get(opts.lead.runId) : undefined;
   if (leadRun && !opts.kind) opts = { ...opts, kind: leadRun.kind, model: opts.model ?? leadRun.model };
@@ -426,7 +437,12 @@ export function startRun(opts: Omit<Parameters<typeof runAgent>[0], "emit" | "si
   let crew: CrewMember | undefined;
   if (opts.persona !== "shiba" && !opts.chat) {
     try {
-      crew = joinCrew({ boardId: opts.boardId, userId: opts.user.id, userName: opts.user.name, runId: r.id, task: opts.prompt, lead: opts.lead, name: seatName(opts.as) });
+      // a council turn's task on the grid is its first line (the phase and the ask), never the earlier turns' words under it
+      crew = joinCrew({ boardId: opts.boardId, userId: opts.user.id, userName: opts.user.name, runId: r.id, task: opts.council ? opts.prompt.split("\n")[0] : opts.prompt, lead: opts.lead, name: seatName(opts.as) });
+      if (opts.council) {
+        crew.councilTurn = opts.council.reads ? "reads" : "builds";
+        if (opts.council.private) markPrivate(crew);
+      }
     } catch (e) {
       emit({ type: "error", message: (e as Error).message });
       end();
@@ -448,7 +464,7 @@ export function startRun(opts: Omit<Parameters<typeof runAgent>[0], "emit" | "si
   // the timeline (timeline.ts): a run on a grid is a span in the agents' lane, a person's ask and the answer are in its chat
   const tl = crew ? { board: opts.boardId, section: opts.section ?? null, runId: r.id, agent: { id: crew.id, name: crew.name }, user: { id: opts.user.id, name: opts.user.name } } : null;
   // a helper's brief is its lead's, not a person's ask; a viewer's ask isn't in the board's activity, so its words stay the asker's
-  const askShown = opts.lead ? true : canWrite(opts.user.id, opts.boardId);
+  const askShown = opts.lead ? true : canWrite(opts.user.id, opts.boardId) && !opts.council?.private;
   if (tl) runStarted({ ...tl, ...(opts.lead ? {} : { ask: { shown: askShown } }) });
   const go = () => runAgent({ ...opts, prompt, crew, runId: r.id, emit: watch, signal: r.ctrl.signal });
   // runAgent ends every throw as an error event; this catch is the fence behind it, so nothing escapes as an unhandled rejection
@@ -460,6 +476,7 @@ export function startRun(opts: Omit<Parameters<typeof runAgent>[0], "emit" | "si
       // its answer is shared with the grid as its reasoning is: not once it has read beyond the grid (crew.ts markPrivate),
       // and not when the ask itself was the asker's alone (a viewer's ask isn't on the board, so neither is its answer)
       if (tl && crew) runEnded({ ...tl, answered: r.events.some((e) => e.type === "text" && e.text.trim()), private: Boolean(crew.private) || !askShown, why: crew.private ? "read" : "ask" });
+      r.private = Boolean(crew?.private) || !askShown;
       if (crew) {
         leaveCrew(crew, r.ctrl.signal.aborted ? "stopped" : failed ? "error" : "done");
         crewUsers.delete(crew.id);
