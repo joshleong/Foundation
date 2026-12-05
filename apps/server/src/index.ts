@@ -1009,11 +1009,11 @@ r.post("/api/jobs/:id/run", async (req) => {
 
 // ---------- Vision's tools as cards (formtools.ts; docs/form-tools.md) ----------
 
-/** the tools Vision's runner lists, or none and why */
+/** the tools Vision's runner lists, or none and why: only a person at this computer starts the runner to read them; anyone else gets what was kept */
 r.get("/api/tools/catalog", async (req) => {
-  requireUser(req);
-  const { loadCatalog } = await import("./formtools.ts");
-  return loadCatalog();
+  const u = requireUser(req);
+  const { keptCatalog, loadCatalog } = await import("./formtools.ts");
+  return isPerson(req) && isLocalRequest(req) ? loadCatalog({ id: u.id, name: u.name }) : keptCatalog();
 });
 // Run runs Vision's code on this computer: a person's own press, an editor of the grid, at this computer (LOCAL_ONLY)
 r.post("/api/boards/:id/tools/:panel/run", async (req) => {

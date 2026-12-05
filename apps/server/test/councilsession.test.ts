@@ -246,6 +246,26 @@ test("a council turn: a reading one writes nothing (inner run_code calls include
   leaveCrew(builds, "done");
 });
 
+test("a council's reading turns leave the grid as it was: no activity line of their prompt (so none of a private turn's words), and the board's state vector unchanged", async () => {
+  const Y = await import("yjs");
+  const g = grid("Reading turns");
+  sit(g, "lead");
+  sit(g, "challenger");
+  const doc = getBoard(g).doc;
+  const before = Y.encodeStateVector(doc);
+  const activityBefore = P.boardMaps(doc).activity.length;
+  // frame, challenge (it reads the asker's channels: private), revise (given those words), consolidate: every one reads
+  const s = await ended(g, S.startSession(g, ada, { place: "board", ask: "Quietly [private]" }).id);
+  assert.equal(s.state, "done", s.note);
+  assert.deepEqual(s.turns.map((t) => [t.phase, t.state]), [["frame", "answered"], ["challenge", "answered"], ["revise", "answered"], ["build", "skipped"], ["review", "skipped"], ["consolidate", "answered"]]);
+  assert.ok(s.turns[2].private, "the revise turn was given words withheld from the grid");
+  const lines = P.boardMaps(doc).activity.toArray().slice(activityBefore).map((a) => a.text);
+  assert.deepEqual(lines, [], "no turn wrote an activity line");
+  for (const withheld of ["The plan assumes", "builders won't collide", "Accepted:", "council_so_far"]) assert.ok(!JSON.stringify(P.boardMaps(doc).activity.toArray()).includes(withheld), withheld);
+  // the crew's presence (its cursor, what it is doing) is awareness, beside the document: it changes no state vector
+  assert.deepEqual(Y.encodeStateVector(doc), before, "the grid's document is as it was");
+});
+
 test("a seat's role is an editor's change; a restart stops the sessions it was driving", () => {
   const g = grid("Roles");
   const s = sit(g, "builder");

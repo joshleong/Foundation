@@ -62,7 +62,7 @@ export function toolMenuItems(sectionId: string, at: (w: number, h: number) => P
     void loadFormTools().catch(() => {});
     return [head, { icon: "⚒", label: "Reading Vision's tools…", group: "tools", disabled: true }];
   }
-  if (!catalog.tools.length) return [head, { icon: "⚒", label: "Vision isn't on this server's computer", hint: catalog.reason, group: "tools", disabled: true }];
+  if (!catalog.tools.length) return [head, { icon: "⚒", label: "No Vision tools here", hint: catalog.reason, group: "tools", disabled: true }];
   return [head, ...catalog.tools.map((t): MenuItem => ({ icon: "⚒", label: t.name, hint: t.about, group: "tools", action: () => addToolCard(sectionId, t, at(TOOL_W, TOOL_H)) }))];
 }
 

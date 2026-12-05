@@ -329,8 +329,9 @@ export async function runAgent(opts: {
     };
     // a viewer's question isn't a change to the board, so it doesn't go in its activity;
     // a helper's brief isn't the person's ask (call_in_help logs it, signed by the lead);
-    // the Shiba's talk is the person's own, not the board's
-    if (!opts.crew?.lead && opts.persona !== "shiba" && !opts.chat && canWrite(opts.user.id, opts.boardId)) editBoard(opts.boardId, "agent", (doc) => logActivity(doc, { who: opts.user.name, role: "human", text: `asked the agent: ${opts.prompt.slice(0, 140)}` }));
+    // the Shiba's talk is the person's own, not the board's;
+    // a council turn's ask is the session's (its council line), and its prompt carries earlier turns' words
+    if (!opts.crew?.lead && !opts.crew?.councilTurn && opts.persona !== "shiba" && !opts.chat && canWrite(opts.user.id, opts.boardId)) editBoard(opts.boardId, "agent", (doc) => logActivity(doc, { who: opts.user.name, role: "human", text: `asked the agent: ${opts.prompt.slice(0, 140)}` }));
     if (runtime === "api" || runtime === "federated") await runApi(opts, emit, kind, runtime);
     else if (runtime === "vendor") await runVendor(opts, emit, vendorOfKind(kind)!);
     else if (runtime === "script") await runScript(opts, emit, { boardId: opts.boardId, actor: opts.crew?.name ?? opts.chat?.agent ?? "Foundation Agent", userId: opts.user.id, crew: opts.crew?.id, door: "agent-run" });

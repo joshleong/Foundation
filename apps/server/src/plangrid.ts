@@ -20,8 +20,8 @@
  */
 
 import { EventEmitter } from "node:events";
-import { createReadStream, existsSync, lstatSync, readdirSync, realpathSync, watch, type FSWatcher } from "node:fs";
-import { basename, dirname, extname, isAbsolute, join, relative, resolve, sep } from "node:path";
+import { createReadStream, existsSync, lstatSync, readdirSync, watch, type FSWatcher } from "node:fs";
+import { basename, dirname, extname, isAbsolute, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import {
   EVIDENCE_FILE,
@@ -48,6 +48,7 @@ import { HttpError, readJson, sse, type Router } from "./http.ts";
 import { isPerson, requirePerson, requireUser } from "./auth.ts";
 import { canWrite, requireWriter } from "./roles.ts";
 import { requireFileVisible } from "./files.ts";
+import { fileInFolder } from "./infolder.ts";
 import { planFile, readPlan } from "./plan.ts";
 
 const ORIGIN = "plangrid";
@@ -343,20 +344,10 @@ export function evidenceFile(folder: string, name: string): { path: string; type
   if (!EVIDENCE_FOLDER.test(folder) || !EVIDENCE_FILE.test(name) || isAbsolute(folder) || isAbsolute(name)) throw no();
   const type = TYPES[extname(name).toLowerCase()];
   if (!type) throw no();
-  const root = evidenceRoot();
-  const path = resolve(root, folder, name);
-  const rel = relative(root, path);
-  if (!rel || rel.startsWith("..") || isAbsolute(rel)) throw no();
-  try {
-    // a link (to anywhere) is not evidence: the folder and the file are each themselves, inside the real folder
-    if (lstatSync(join(root, folder)).isSymbolicLink() || !lstatSync(path).isFile()) throw no();
-    const real = realpathSync(path);
-    const realRoot = realpathSync(root);
-    if (!real.startsWith(realRoot + sep)) throw no();
-    return { path: real, type };
-  } catch {
-    throw no();
-  }
+  // a link (to anywhere) is not evidence: the folder and the file are each themselves, inside the real folder
+  const real = fileInFolder(evidenceRoot(), join(folder, name));
+  if (!real) throw no();
+  return { path: real, type };
 }
 
 // ---------- routes ----------

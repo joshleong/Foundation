@@ -343,3 +343,79 @@ test("the examples: a Workshop of three tools wired into tables, a CAD card and 
   assert.equal((await runFormTool(b, shape, by)).status, "ok");
   assert.equal((m.objects.get(out.cards[3]) as PanelDoc).fileId, (cardOf(b, shape).outputs!.board as { fileId: string }).fileId, "the surfboard is on the CAD card");
 });
+
+// ---------- a result's files by their real path ----------
+
+test("a file listed through a folder that is a link out of its folder (a junction on Windows) refuses the whole result: nothing is archived, the outputs stay", async () => {
+  const { id: b, sec } = freshBoard("Tools junction");
+  const card = await addTool(b, sec.id);
+  const good = await runFormTool(b, card.id, by);
+  assert.equal(good.status, "ok");
+  const before = JSON.stringify(cardOf(b, card.id).outputs);
+  const filesBefore = one<{ n: number }>("select count(*) as n from files where board_id = ?", b)!.n;
+  setParams(b, card.id, { mode: "junction" });
+  const s = await runFormTool(b, card.id, by);
+  assert.equal(s.status, "error");
+  assert.match(s.error ?? "", /linked\/secret\.txt is outside its folder; nothing was kept/);
+  assert.equal(JSON.stringify(cardOf(b, card.id).outputs), before, "the outputs are the ones it had");
+  assert.deepEqual(s.files, good.files);
+  assert.equal(one<{ n: number }>("select count(*) as n from files where board_id = ?", b)!.n, filesBefore, "nothing new was archived");
+});
+
+// ---------- starting the runner for the catalogue is a person's act ----------
+
+test("the catalogue: an agent's describe, a council reading turn and following a board with a tool card start nothing; a person's read starts the runner once and is kept", async () => {
+  const { copyFileSync, writeFileSync } = await import("node:fs");
+  const { joinCrew, leaveCrew } = await import("../src/crew.ts");
+  const { keptCatalog, NOT_READ_YET } = await import("../src/formtools.ts");
+  const box = await spec();
+  // a stand-in that counts its launches, and nothing kept
+  const dir = mkdtempSync(join(tmpdir(), "foundation-formtools-runner-"));
+  copyFileSync(resolve(import.meta.dirname, "formtool-standin.mjs"), join(dir, "runner.mjs"));
+  const log = join(dir, "launches.log");
+  writeFileSync(log, "");
+  const launches = () => readFileSync(log, "utf8").split("\n").filter(Boolean);
+  const was = process.env.FOUNDATION_FORM_TOOL_RUNNER;
+  process.env.FOUNDATION_FORM_TOOL_RUNNER = join(dir, "runner.mjs");
+  forgetCatalog();
+  try {
+    const { id: b, sec } = freshBoard("Tools nobody read");
+    const agent = { boardId: b, actor: "Wren", userId: ada.id };
+    const read = (await runTool(agent, "describe_form_tools", {})) as { tools: unknown[]; reason?: string };
+    assert.deepEqual(read.tools, []);
+    assert.equal(read.reason, NOT_READ_YET);
+    await assert.rejects(() => runTool(agent, "add_form_tool", { tool: "standin.box" }), /Nobody has read Vision's tools on this server yet/);
+    // a council session's reading turn
+    const turn = joinCrew({ boardId: b, userId: ada.id, userName: ada.name, runId: "run_catalogue", task: "t" });
+    turn.councilTurn = "reads";
+    assert.deepEqual(((await runTool({ ...agent, actor: turn.name, crew: turn.id }, "describe_form_tools", {})) as { tools: unknown[] }).tools, []);
+    leaveCrew(turn, "done", 0);
+    // a board holding a tool card, opened and followed, its params wire changed
+    const p = { id: uid("pnl"), kind: "panel", panel: "tool", sectionId: sec.id, name: box.name, x: 0, y: 0, float: false, bornAt: Date.now(), w: 360, h: 420, ports: toolPorts(box), tool: { id: box.id, params: {} } } as PanelDoc;
+    editBoard(b, "person", (doc) => boardMaps(doc).objects.set(p.id, p));
+    const t = addTable(b, sec.id, "Sizes", { "0,0": "Width", "0,1": "650" });
+    wire(b, t.id, TABLE_PORT, p.id, "params");
+    assert.equal(noteWired(b), 0);
+    await new Promise((r) => setTimeout(r, 300));
+    assert.deepEqual(launches(), [], "nothing started the runner");
+    assert.equal(stateOf(b, p.id), undefined);
+
+    // a person's read starts it once; every later read is the kept one
+    const c = await loadCatalog(by);
+    assert.ok(c.tools.some((x) => x.id === "standin.box"));
+    assert.deepEqual(launches(), ["--list"]);
+    await loadCatalog(by);
+    assert.ok(((await runTool(agent, "describe_form_tools", {})) as { tools: unknown[] }).tools.length);
+    assert.deepEqual(keptCatalog(), c);
+    await new Promise((r) => setTimeout(r, 300));
+    assert.deepEqual(stateOf(b, p.id)?.wired, { width: 650 }, "the open board's card took the read");
+    assert.deepEqual(launches(), ["--list"], "later reads start nothing");
+    // kept in SQLite, with the runner's file and who read it
+    const row = one<{ read_by_name: string; runner_size: number }>("select read_by_name, runner_size from form_tool_catalog")!;
+    assert.equal(row.read_by_name, "Ada Lovelace");
+    assert.ok(row.runner_size > 0);
+  } finally {
+    process.env.FOUNDATION_FORM_TOOL_RUNNER = was;
+    forgetCatalog();
+  }
+});

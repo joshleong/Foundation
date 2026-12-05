@@ -375,6 +375,47 @@ test("two uploaders: a wire off on one archives only what no other brings; a shi
   av.reconcile(BOARD);
 });
 
+test("an uploader is its board and its id: one with the same id on another grid that still brings a character keeps it on when this one's wire comes off; their timers are their own", async () => {
+  const { createBoardRow } = await import("../src/boards.ts");
+  const { one } = await import("../src/db.ts");
+  const { appendSection } = await import("@foundation/protocol");
+  const other = createBoardRow("Another studio");
+  const card = m().objects.get(UP) as PanelDoc;
+  const aoiState = structuredClone(m().characters.get(aoi.panelId)!) as CharacterState;
+  // the other grid: Aoi's card wired into an uploader whose card has the same id as this studio's
+  editBoard(other, "test", (doc) => {
+    const bm = boardMaps(doc);
+    const sec = appendSection(doc, "Elsewhere");
+    const aoiCard = { ...(m().objects.get(aoi.panelId) as PanelDoc), id: "pnl_aoi_elsewhere", sectionId: sec.id };
+    bm.objects.set(aoiCard.id, aoiCard);
+    bm.characters.set(aoiCard.id, aoiState);
+    bm.objects.set(UP, { ...card, sectionId: sec.id });
+    bm.links.set("lnk_elsewhere", { id: "lnk_elsewhere", from: { panel: aoiCard.id, port: aoiCard.ports.find((p) => p.dir === "out")!.id }, to: { panel: UP, port: card.ports[0].id } });
+  });
+  av.reconcile(other);
+  assert.equal((boardMaps(getBoard(other).doc).uploaders.get(UP) as UploaderState).entries.find((e) => e.name === "Aoi")?.wired, true, "the other grid's uploader brings Aoi");
+  // this studio's wire off: the other grid's uploader still brings Aoi, so it stays on this server
+  unwire("lnk_anime");
+  av.reconcile(BOARD);
+  av.reconcile(BOARD);
+  assert.equal(chars.characterById(aoi.id)!.approval, "approved", "another uploader brings it, whatever its card's id");
+  wire("lnk_anime", sectionNamed("Characters · Anime").id, SECTION_PORT, UP);
+  av.reconcile(BOARD);
+  // a timer on each: turning one off leaves the other's
+  av.setTimer(other, UP, 3_600_000, ada);
+  av.setTimer(BOARD, UP, 3_600_000, ada);
+  av.setTimer(BOARD, UP, 0, ada);
+  assert.ok(one("select 1 from avatar_timers where board_id = ? and panel_id = ?", other, UP), "the other grid's timer is still set");
+  av.setTimer(other, UP, 0, ada);
+  editBoard(other, "test", (doc) => {
+    boardMaps(doc).links.delete("lnk_elsewhere");
+    boardMaps(doc).objects.delete(UP);
+  });
+  av.reconcile(other);
+  await settled();
+  av.reconcile(BOARD);
+});
+
 test("history: who put what on this server or took it off is the session's; a timer's ship is the system's; the card shows the newest", async () => {
   // a person's request takes the wire off (its own write, in its session's scope)
   actorScope.run({ kind: "person", id: ada.id, name: "Ada" }, () => editBoard(BOARD, "system", (doc) => boardMaps(doc).links.delete("lnk_anime")));

@@ -229,6 +229,28 @@ test("a run that reads beyond the grid: its marks, earlier ones included, leave 
   assert.equal((await marks(C.ada, g.id)).marks.filter((x) => x.run === m.id).length, 2, "still Ada's");
 });
 
+test("a run that read beyond the grid, on another's timeline: each step is only reading or changing the grid, in its section; no tool, no card, no step words; its asker keeps them", async () => {
+  const g = grid("Private steps");
+  const { m, ctx } = runOn(g.id, ada, "run_private_steps");
+  await runTool(ctx, "update_card", { id: g.plan, name: "Plan, renamed" });
+  await runTool(ctx, "chat_channels", { limit: 5 });
+  await runTool(ctx, "read_card", { id: g.brief });
+  timeline.flushTimeline();
+  const steps = async (c: string) => (await api<TimelineSlice>(c, "GET", `/api/boards/${g.id}/timeline?from=0&to=${Date.now() + 1000}`)).body.events.filter((e) => (e.kind === "agent.tool" || e.kind === "agent.code") && e.actor.id === m.id);
+  const adas = await steps(C.ada);
+  const kais = await steps(C.kai);
+  assert.equal(kais.length, adas.length, "the steps are there for Kai too, as many");
+  assert.ok(adas.some((e) => e.data?.tool === "update_card" && e.object === g.plan), "Ada keeps the step, its tool and its card");
+  for (const e of kais) {
+    assert.ok(e.text === "reading" || e.text === "changing the grid", e.text);
+    assert.equal(e.object, undefined);
+    assert.equal(e.data?.tool, undefined);
+    for (const word of ["update_card", "chat_channels", "read_card", ...adas.map((a) => a.text)]) assert.ok(!JSON.stringify(e).includes(word), `${word} isn't in Kai's step`);
+  }
+  assert.ok(kais.some((e) => e.text === "changing the grid" && e.section === g.section), "the section it stood in stays");
+  assert.ok(kais.some((e) => e.text === "reading"));
+});
+
 test("a malformed row costs its own mark, never the list", async () => {
   const g = grid("Bad rows");
   const { ctx } = runOn(g.id, ada, "run_bad");

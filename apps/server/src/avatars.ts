@@ -60,9 +60,18 @@ import { requireWriter } from "./roles.ts";
 const ORIGIN = "avatars";
 // git gets the allowlisted environment (child.ts), no extras: its own sign-in is in this computer's credential store, not the server's keys
 
-db.exec(`
-create table if not exists avatar_timers (panel_id text primary key, board_id text not null, every integer not null, next_at integer not null, by_id text, by_name text);
-`);
+// a timer is its uploader's: the board and the card's id together (a card on another board may have the same id)
+const TIMERS = "(board_id text not null, panel_id text not null, every integer not null, next_at integer not null, by_id text, by_name text, primary key (board_id, panel_id))";
+db.exec(`create table if not exists avatar_timers ${TIMERS};`);
+// one kept by the card's id alone, before: moved over as it is
+if (all<{ name: string; pk: number }>("pragma table_info(avatar_timers)").some((c) => c.name === "board_id" && c.pk === 0)) {
+  db.exec(`begin;
+alter table avatar_timers rename to avatar_timers_by_card;
+create table avatar_timers ${TIMERS};
+insert into avatar_timers (board_id, panel_id, every, next_at, by_id, by_name) select board_id, panel_id, every, next_at, by_id, by_name from avatar_timers_by_card;
+drop table avatar_timers_by_card;
+commit;`);
+}
 
 /** the section on the studio's left, and the uploader's size in it */
 export const AVATARS_SECTION = "Foundation avatars";
@@ -217,17 +226,20 @@ const uploaderBoards = new Set<string>();
 /** who last changed a followed board's wires or cards, as its transaction said (a person's socket, a request's or a tool's write) */
 const lastActor = new Map<string, AvatarActor>();
 
-/** what every other uploader on this server brings now (its own board's, and every other followed board's) */
+/**
+ * What every other uploader on this server brings now (its own board's, and every other followed board's). An
+ * uploader is its board and its card's id together: a card on another board may have the same id.
+ */
 function broughtElsewhere(boardId: string, doc: Y.Doc, except: string): Set<string> {
   const out = new Set<string>();
-  const scan = (d: Y.Doc) => {
-    for (const o of boardMaps(d).objects.values()) if (o.kind === "panel" && o.panel === "uploader" && o.id !== except) for (const id of wiredInto(d, o.id).keys()) out.add(id);
+  const scan = (b: string, d: Y.Doc) => {
+    for (const o of boardMaps(d).objects.values()) if (o.kind === "panel" && o.panel === "uploader" && !(b === boardId && o.id === except)) for (const id of wiredInto(d, o.id).keys()) out.add(id);
   };
-  scan(doc);
+  scan(boardId, doc);
   for (const b of uploaderBoards) {
     if (b === boardId) continue;
     try {
-      scan(getBoard(b).doc);
+      scan(b, getBoard(b).doc);
     } catch {
       uploaderBoards.delete(b);
     }
@@ -661,10 +673,10 @@ export function setTimer(boardId: string, panelId: string, every: number, user: 
     const repo = repoInfo();
     if (repo.cannot) throw new HttpError(409, repo.cannot);
     const nextAt = Date.now() + every;
-    run("insert or replace into avatar_timers (panel_id, board_id, every, next_at, by_id, by_name) values (?, ?, ?, ?, ?, ?)", panelId, boardId, every, nextAt, user.id, user.name);
+    run("insert or replace into avatar_timers (board_id, panel_id, every, next_at, by_id, by_name) values (?, ?, ?, ?, ?, ?)", boardId, panelId, every, nextAt, user.id, user.name);
     patch(boardId, panelId, { every, everyBy: user.name, nextAt });
   } else {
-    run("delete from avatar_timers where panel_id = ?", panelId);
+    run("delete from avatar_timers where board_id = ? and panel_id = ?", boardId, panelId);
     patch(boardId, panelId, { every: undefined, everyBy: undefined, nextAt: undefined });
   }
   const label = UPLOAD_EVERY.find((o) => o.ms === every)!.label.toLowerCase();
@@ -681,11 +693,11 @@ export function tick(now = Date.now()): Array<Promise<UploadResult>> {
   for (const t of all<{ panel_id: string; board_id: string; every: number; next_at: number; by_name: string | null }>("select * from avatar_timers where next_at <= ?", now)) {
     const card = boards.has(t.board_id) ? boardMaps(getBoard(t.board_id).doc).objects.get(t.panel_id) : undefined;
     if (!card || card.kind !== "panel" || card.panel !== "uploader") {
-      run("delete from avatar_timers where panel_id = ?", t.panel_id);
+      run("delete from avatar_timers where board_id = ? and panel_id = ?", t.board_id, t.panel_id);
       continue;
     }
     const nextAt = now + t.every;
-    run("update avatar_timers set next_at = ? where panel_id = ?", nextAt, t.panel_id);
+    run("update avatar_timers set next_at = ? where board_id = ? and panel_id = ?", nextAt, t.board_id, t.panel_id);
     patch(t.board_id, t.panel_id, { nextAt });
     try {
       out.push(uploadAvatars(t.board_id, t.panel_id, t.by_name ?? "a person", "timer").started);

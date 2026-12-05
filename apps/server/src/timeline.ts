@@ -1440,11 +1440,18 @@ const hashHue = (s: string) => {
   return (h >>> 0) % CREW_COLOURS;
 };
 
-/** one stored event as this reader gets it: the server's own keys never leave; an ask's and an answer's words only as far as they may */
-function eventFor(r: EventRow, reader: UserInfo, hideObject = false): TimelineEvent {
+/**
+ * One stored event as this reader gets it: the server's own keys never leave; an ask's and an answer's words only as
+ * far as they may. A hidden step (an agent's step whose run read beyond the grid, to anyone but its asker) is only
+ * "reading" or "changing the grid" in its section: no tool, no card, no step words (the work trail's own rule).
+ */
+function eventFor(r: EventRow, reader: UserInfo, hideStep = false): TimelineEvent {
   const raw = r.data_json ? (JSON.parse(r.data_json) as Record<string, unknown>) : {};
   const data: Record<string, unknown> = {};
-  for (const [k, v] of Object.entries(raw)) if (!k.startsWith("_")) data[k] = v;
+  if (hideStep) {
+    if (typeof raw.ok === "boolean") data.ok = raw.ok;
+    r = { ...r, object_id: null, text: raw._act === "read" ? "reading" : "changing the grid" };
+  } else for (const [k, v] of Object.entries(raw)) if (!k.startsWith("_")) data[k] = v;
   let withheld: string | undefined;
   if (r.kind === "chat.ask" || r.kind === "chat.answer") {
     const runId = String(raw._run ?? "");
@@ -1467,7 +1474,7 @@ function eventFor(r: EventRow, reader: UserInfo, hideObject = false): TimelineEv
     ...(SPAN_KINDS.includes(r.kind) ? { end: r.end_at } : {}),
     kind: r.kind,
     actor: { kind: r.actor_kind, ...(r.actor_id ? { id: r.actor_id } : {}), name: r.actor_name, ...(r.actor_for ? { for: r.actor_for } : {}) },
-    ...(r.object_id && !hideObject ? { object: r.object_id } : {}),
+    ...(r.object_id ? { object: r.object_id } : {}),
     text: r.text,
     ...(r.ref_type && r.ref_id ? { ref: { type: r.ref_type, id: r.ref_id, ...(r.ref_within ? { within: r.ref_within } : {}) } } : {}),
     ...(Object.keys(data).length ? { data } : {}),

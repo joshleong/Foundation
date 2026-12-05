@@ -92,6 +92,17 @@ async function call(method: string, path: string, opts: { cookie?: string; beare
 }
 const signIn = (email: string, more: Record<string, unknown> = {}) => call("POST", "/auth/dev", { body: { email, name: email.split("@")[0], ...more } });
 
+test("the catalogue over HTTP: an agent's bearer and the service token get the kept one (none yet), never a read of the runner", async () => {
+  const ada = (await signIn("ada@example.test")).cookie;
+  const agent = (await call("POST", "/api/agent/token", { cookie: ada })).json.token as string;
+  for (const [who, bearer] of [["an agent's bearer", agent], ["the service token", SERVICE]] as const) {
+    const cat = await call("GET", "/api/tools/catalog", { bearer });
+    assert.equal(cat.status, 200, `${who}: ${cat.text}`);
+    assert.deepEqual(cat.json.tools, [], who);
+    assert.match(cat.json.reason, /^Nobody has read Vision's tools on this server yet/, who);
+  }
+});
+
 test("Run: a person's press only; a viewer can't; the same request_id is one run; anyone signed in reads the catalogue", async () => {
   const ada = (await signIn("ada@example.test")).cookie;
   const adaApp = (await signIn("ada@example.test", { bearer: true })).json.session as string;

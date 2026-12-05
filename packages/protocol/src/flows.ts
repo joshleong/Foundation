@@ -55,23 +55,33 @@ const isRecord = (v: unknown): v is FlowRecord => typeof v === "object" && v !==
  * Any value as records: records as they are; rows of cells with a header row (the first row);
  * `{ rows | items | data | results: [...] }`; a list of values as `{ value }`; one value as one record.
  */
-export function toRecords(v: unknown): FlowRecord[] {
+export function toRecords(v: unknown, max = Infinity): FlowRecord[] {
   if (v === undefined || v === null || v === "") return [];
   if (Array.isArray(v)) {
     if (!v.length) return [];
-    if (v.every(isRecord)) return v as FlowRecord[];
+    if (v.every(isRecord)) return (v.length > max ? v.slice(0, max) : v) as FlowRecord[];
     if (v.every(Array.isArray)) {
       const rows = v as unknown[][];
       const head = rows[0].map((c, i) => (typeof c === "string" && c.trim() ? c.trim() : `col${i + 1}`));
-      return rows.slice(1).map((r) => Object.fromEntries(head.map((h, i) => [h, r[i] ?? ""])));
+      return rows.slice(1, 1 + Math.min(max, rows.length)).map((r) => Object.fromEntries(head.map((h, i) => [h, r[i] ?? ""])));
     }
-    return v.map((x) => ({ value: x }));
+    return v.slice(0, Math.min(max, v.length)).map((x) => ({ value: x }));
   }
   if (isRecord(v)) {
-    for (const k of ["rows", "items", "data", "results"]) if (Array.isArray(v[k])) return toRecords(v[k]);
+    for (const k of ["rows", "items", "data", "results"]) if (Array.isArray(v[k])) return toRecords(v[k], max);
     return [v];
   }
   return [{ value: v }];
+}
+
+/** how many records toRecords makes of a value, without making them */
+export function recordCount(v: unknown): number {
+  if (v === undefined || v === null || v === "") return 0;
+  if (Array.isArray(v)) return v.length && !v.every(isRecord) && v.every(Array.isArray) ? v.length - 1 : v.length;
+  if (isRecord(v)) {
+    for (const k of ["rows", "items", "data", "results"]) if (Array.isArray(v[k])) return recordCount(v[k]);
+  }
+  return 1;
 }
 
 /** records as rows of cells, their keys heading the columns (in first-seen order) */
@@ -86,15 +96,63 @@ interface Clause {
   value: string;
 }
 
+const OPS: readonly Clause["op"][] = ["!=", ">=", "<=", "!~", "=", ">", "<", "~"];
+const isSpace = (c: string | undefined) => c !== undefined && /\s/.test(c);
+
+/** a filter's parts: split at `;` or at ` and ` (any case, any spaces around it), in one pass over the words */
+function filterParts(text: string): string[] {
+  const out: string[] = [];
+  let start = 0;
+  let i = 0;
+  while (i < text.length) {
+    if (text[i] === ";") {
+      out.push(text.slice(start, i));
+      start = ++i;
+      continue;
+    }
+    if (!isSpace(text[i])) {
+      i++;
+      continue;
+    }
+    let j = i;
+    while (isSpace(text[j])) j++;
+    let e = j + 3;
+    if (text.slice(j, e).toLowerCase() === "and" && isSpace(text[e])) {
+      while (isSpace(text[e])) e++;
+      out.push(text.slice(start, i));
+      start = i = e;
+    } else i = j;
+  }
+  out.push(text.slice(start));
+  return out;
+}
+
+const LINE_ENDS = ["\n", "\r", String.fromCharCode(0x2028), String.fromCharCode(0x2029)];
+const hasLineEnd = (s: string) => LINE_ENDS.some((c) => s.includes(c));
+
+/** one clause: its column, then the first operator after it, then the value (one pass; no pattern that backtracks) */
+function clauseOf(part: string): Clause | null {
+  for (let j = 1; j < part.length; j++) {
+    const op = OPS.find((o) => part.startsWith(o, j));
+    if (!op) continue;
+    const key = part.slice(0, j).trim();
+    const value = part.slice(j + op.length).trim();
+    // a column or a value is one line, as the words a person writes in a lens are
+    if (hasLineEnd(key) || hasLineEnd(value)) return null;
+    return { key, op, value: value.replace(/^["']|["']$/g, "") };
+  }
+  return null;
+}
+
 /** the filter's clauses; a clause it can't read is an error, said back in the person's words */
 export function parseFilter(filter: string | undefined): { clauses: Clause[]; error?: string } {
   const clauses: Clause[] = [];
-  for (const raw of (filter ?? "").split(/;|\s+and\s+/i)) {
+  for (const raw of filterParts(filter ?? "")) {
     const part = raw.trim();
     if (!part) continue;
-    const m = /^(.+?)\s*(!=|>=|<=|!~|=|>|<|~)\s*(.*)$/.exec(part);
-    if (!m) return { clauses, error: `"${part}" isn't a filter: write it as column = value (or != > < >= <= ~ for contains)` };
-    clauses.push({ key: m[1].trim(), op: m[2] as Clause["op"], value: m[3].trim().replace(/^["']|["']$/g, "") });
+    const c = clauseOf(part);
+    if (!c) return { clauses, error: `"${part}" isn't a filter: write it as column = value (or != > < >= <= ~ for contains)` };
+    clauses.push(c);
   }
   return { clauses };
 }
@@ -133,9 +191,9 @@ function test(r: FlowRecord, c: Clause): boolean {
   }
 }
 
-/** what a table's lens lets through: filtered, its columns picked, cut to its limit */
-export function applyLens(value: unknown, feed: TableFeed | undefined): { records: FlowRecord[]; total: number; error?: string } {
-  const all = toRecords(value);
+/** what a table's lens lets through: filtered, its columns picked, cut to its limit (of the first `read` records, when given) */
+export function applyLens(value: unknown, feed: TableFeed | undefined, read = Infinity): { records: FlowRecord[]; total: number; error?: string } {
+  const all = toRecords(value, read);
   const { clauses, error } = parseFilter(feed?.filter);
   if (error) return { records: [], total: all.length, error };
   let out = clauses.length ? all.filter((r) => clauses.every((c) => test(r, c))) : all;

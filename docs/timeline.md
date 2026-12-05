@@ -61,6 +61,7 @@ A section that hosts a `grid` card **is** that grid: its timeline is the child g
    - **A conversation's words** reach only its members, admins included. To anyone else the event is not there at all (a chat card already shows such a person a lock and nothing more).
    - **An agent's answer** is shown to the person it worked for. To others on the grid it is shown only if the run read nothing beyond the grid (the rule its reasoning already follows); otherwise `withheld` says so.
    - **A script's code and a command's text** follow what the grid already shows of them (a machine's ask is on its card); a script shows its length, not its text.
+   - **An agent's step** (`agent.tool`, `agent.code`) of a run that read beyond the grid is, to anyone but the person it worked for, only "reading" or "changing the grid" in the section it stood in: no tool, no card, no step words (the work trail's rule).
 4. History holds what a grid held, including cards since removed: that is what it is for. Removing a card does not remove it from the past. (An admin's purge of a stretch of history is not built.)
 5. ChatForm on a chat server of its own (the desktop app's default) keeps its messages there. Foundation's server then has no `chat.message` events for it; the client asks that chat server, as the person looking. That server pages by message, not by time, so the client reads back a bounded way (200 messages) and past that offers the conversation itself.
 

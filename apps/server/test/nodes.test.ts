@@ -559,3 +559,110 @@ test("an idle board: a flow pass writes nothing, with no node and with idle node
   assert.ok(per < 50, `an idle pass took ${per} ms`);
   assert.equal(fetched, 0, "nothing reached the network");
 });
+
+// ---------- an op's output is bounded while it is built ----------
+
+/** an op's evaluation, timed */
+function timed(op: NodeOp, over: Partial<NodeCtx>) {
+  const t0 = performance.now();
+  const r = NODE_OPS[op].evaluate(ctxOf(op, over));
+  return { r, ms: performance.now() - t0 };
+}
+
+test("budgets while built: a template naming a large field many times, a split of a very long text and a merge of large lists end in the error quickly, with no huge output", () => {
+  // 50 records, each with a 64 KB field the template names 64 times
+  const big = "x".repeat(64 * 1024);
+  const recs = Array.from({ length: 50 }, (_, i) => ({ n: i, big }));
+  const tpl = timed("template", { params: { text: "{big}".repeat(64) }, in: { in: recs } });
+  assert.equal(tpl.r.status, "error");
+  assert.equal(tpl.r.out, undefined, "the result is the error, not a huge string");
+  assert.match(tpl.r.why, /too much to pass on: its text of over 256 KB is more than a port carries/);
+  assert.ok(tpl.ms < 100, `the template stopped in ${tpl.ms.toFixed(1)} ms`);
+  // a field's words are cut to their stated length, so one line with a long field still fits
+  const one = NODE_OPS.template.evaluate(ctxOf("template", { params: { text: "{big}" }, in: { in: [{ big: "y".repeat(100_000) }] } }));
+  assert.equal((one.out!.out as string).length, P.NODE_FIELD_MAX);
+
+  // 2,000,000 lines, and one line of 5 MB
+  for (const text of ["a\n".repeat(2_000_000), "x".repeat(5_000_000)]) {
+    const s = timed("split", { in: { in: text } });
+    assert.equal(s.r.status, "error");
+    assert.equal(s.r.out, undefined);
+    assert.match(s.r.why, /too much to pass on: over (200 rows|256 KB of words) is more than a port carries/);
+    assert.ok(s.ms < 100, `the split stopped in ${s.ms.toFixed(1)} ms`);
+  }
+
+  // three lists of 100,000 records, joined
+  const list = Array.from({ length: 100_000 }, (_, i) => ({ i }));
+  const ins = [0, 1, 2].map((k) => ({ from: `List ${k}`, value: list, arrived: true }));
+  const mg = timed("merge", { params: { mode: "join" }, in: { in: ins } });
+  assert.equal(mg.r.status, "error");
+  assert.equal(mg.r.out, undefined);
+  assert.match(mg.r.why, /over 200 records is more than a port carries/);
+  assert.ok(mg.ms < 50, `the merge stopped in ${mg.ms.toFixed(1)} ms`);
+
+  // a pick through a list, a collect of one huge arrival, a filter of more than an op reads
+  const pk = timed("pick", { params: { path: "i" }, in: { in: list } });
+  assert.equal(pk.r.status, "error");
+  assert.ok(pk.ms < 50, `the pick stopped in ${pk.ms.toFixed(1)} ms`);
+  const col = NODE_OPS.collect.evaluate(ctxOf("collect", { in: { in: "z".repeat(1_000_000) }, arrived: new Set(["in"]) }));
+  assert.equal(col.status, "error");
+  assert.equal(col.memory, undefined, "nothing of it is kept");
+  const ft = timed("filter", { params: { where: "i < 3" }, in: { in: list } });
+  assert.deepEqual((ft.r.out!.out as Array<{ i: number }>).map((r) => r.i), [0, 1, 2]);
+  assert.match(ft.r.why, /reads the first 5000 of 100000/);
+  // and the port's own check measures a huge value only as far as its cap
+  const t0 = performance.now();
+  assert.match(P.overBudget({ big: "q".repeat(50_000_000) }) ?? "", /over 1024 KB is more than a port carries \(256 KB\)/);
+  assert.ok(performance.now() - t0 < 50);
+});
+
+test("the lens's clauses are read in one pass: long words with no operator, and long spaces before a word, read quickly", () => {
+  const rows = [{ a: "1" }];
+  for (const filter of [`a${" ".repeat(20_000)}b`, `a = 1${" ".repeat(20_000)}andx`, `${"a ".repeat(10_000)}`]) {
+    const t0 = performance.now();
+    const lens = P.applyLens(rows, { filter });
+    const ms = performance.now() - t0;
+    assert.ok(ms < 100, `a lens of ${filter.length} characters read in ${ms.toFixed(1)} ms`);
+    assert.ok(lens.error || lens.records, "it says what it read");
+  }
+  // the same reading as before: clauses at ; or " and ", the first operator after the column, quotes off the value
+  assert.deepEqual(P.parseFilter(`status = open; qty>=3 AND\tname ~ "motor"`).clauses, [
+    { key: "status", op: "=", value: "open" },
+    { key: "qty", op: ">=", value: "3" },
+    { key: "name", op: "~", value: "motor" },
+  ]);
+  assert.deepEqual(P.parseFilter("a != b").clauses, [{ key: "a", op: "!=", value: "b" }]);
+  assert.match(P.parseFilter("=5").error ?? "", /isn't a filter/);
+  assert.match(P.parseFilter("status").error ?? "", /isn't a filter/);
+});
+
+// ---------- a pass over very many nodes ----------
+
+test("a pass over 5,000 node cards in one chain, or in a ring, ends well under a second with the cap's reason on the nodes past it", () => {
+  for (const ring of [false, true]) {
+    const { id: b, sec } = freshBoard(ring ? "Nodes ring" : "Nodes chain");
+    const ids: string[] = [];
+    editBoard(b, "person", (doc) => {
+      const bm = boardMaps(doc);
+      for (let i = 0; i < 5000; i++) {
+        const id = `pnl_long_${String(i).padStart(5, "0")}`;
+        bm.objects.set(id, { id, kind: "panel", panel: "node", sectionId: sec.id, name: `n${i}`, x: 0, y: 0, float: false, bornAt: i, w: 220, h: 112, ports: nodePorts("pick"), logic: { op: "pick", params: nodeParams("pick", {}) } } as PanelDoc);
+        ids.push(id);
+      }
+      for (let i = 1; i < 5000 + (ring ? 1 : 0); i++) {
+        const id = `lnk_long_${String(i).padStart(5, "0")}`;
+        bm.links.set(id, { id, from: { panel: ids[i - 1], port: "out" }, to: { panel: ids[i % 5000], port: "in" } });
+      }
+    });
+    const t0 = performance.now();
+    fill(b);
+    const ms = performance.now() - t0;
+    console.log(`  a pass over 5,000 nodes in a ${ring ? "ring" : "chain"}: ${Math.round(ms)} ms`);
+    assert.ok(ms < 1000, `a pass over 5,000 nodes in a ${ring ? "ring" : "chain"} took ${Math.round(ms)} ms`);
+    for (const id of [ids[NODE_PASS_MAX], ids[4999]]) {
+      assert.equal(stateOf(b, id)!.status, "error");
+      assert.match(stateOf(b, id)!.why, /more nodes than one pass runs \(500/);
+    }
+    assert.notEqual(stateOf(b, ids[0])!.status, "error", "the first ones ran");
+  }
+});

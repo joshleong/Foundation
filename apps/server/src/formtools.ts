@@ -3,8 +3,11 @@
  * architecture docs/form-tools.md).
  *
  * - The catalogue is Vision's own: its runner (`tools/foundation-tool.ts --list`, in Vision's checkout beside
- *   Foundation, scripts/siblings.mjs) lists each tool's params and outputs. Read once and kept until the runner's file
- *   changes. No Vision here: no tools, and the cards say why.
+ *   Foundation, scripts/siblings.mjs) lists each tool's params and outputs. Starting it is a person's act: only a
+ *   person's own read at the server's computer (or their Run) lists them, and what it found is kept (SQLite, with the
+ *   runner file's mtime and size). Everyone else (agents, council turns, following a board, a menu elsewhere) gets the
+ *   kept catalogue, or none and why; a changed runner is read again only at a person's next read. No Vision here: no
+ *   tools, and the cards say why.
  * - A run is a person's press (the route asks requirePerson and an editor of the grid; network.ts keeps it to the
  *   server's own computer): Vision's code runs here, through the one door (child.ts) with the allow-listed
  *   environment only, in Vision's folder, its params in a temp file, its outputs in a temp folder that is removed
@@ -44,8 +47,10 @@ import { audit } from "./audit.ts";
 import { editBoard, getBoard, onBoardOpen, type Board } from "./boards.ts";
 import { childOptions, spawnChild } from "./child.ts";
 import { workFolder } from "./childenv.ts";
+import { one, run } from "./db.ts";
 import { storeFile } from "./files.ts";
 import { requireLocalFeature } from "./hosted.ts";
+import { fileInFolder } from "./infolder.ts";
 import { HttpError } from "./http.ts";
 import { sourceValue } from "./machineio.ts";
 
@@ -152,25 +157,75 @@ const Catalog = z.object({
     .max(40),
 });
 
-let cached: { mtime: number; at: number; catalog: ToolCatalog } | null = null;
+/**
+ * The kept catalogue: what a person's read last found, with the runner file it was read from (its mtime and size)
+ * and when and by whom. One row, in SQLite, so a restart starts nobody's program to know Vision's tools.
+ */
+run(`create table if not exists form_tool_catalog (
+  id integer primary key check (id = 1), catalog_json text not null, runner_mtime real not null, runner_size integer not null,
+  read_at integer not null, read_by_id text, read_by_name text)`);
+
+interface KeptCatalog {
+  mtime: number;
+  size: number;
+  at: number;
+  catalog: ToolCatalog;
+}
+let cached: KeptCatalog | null | undefined;
 let listing: Promise<ToolCatalog> | null = null;
-/** a catalogue that failed is asked again after this, or when the runner's file changes */
+/** a person's read of a catalogue that failed starts the runner again after this */
 const RETRY_MS = 30_000;
+/** what anyone but a person's own read gets before a person has read the catalogue */
+export const NOT_READ_YET = "Nobody has read Vision's tools on this server yet: open a tool card at the server's computer.";
 
-/** the catalogue now, if it was read (nothing is started for it) */
-export const catalogNow = (): ToolCatalog | null => cached?.catalog ?? null;
+function kept(): KeptCatalog | null {
+  if (cached !== undefined) return cached;
+  const row = one<{ catalog_json: string; runner_mtime: number; runner_size: number; read_at: number }>("select catalog_json, runner_mtime, runner_size, read_at from form_tool_catalog where id = 1");
+  cached = row ? { mtime: row.runner_mtime, size: row.runner_size, at: row.read_at, catalog: JSON.parse(row.catalog_json) as ToolCatalog } : null;
+  return cached;
+}
 
-/** Vision's tools: read from its runner once, again when the runner's file changes; none, with why, when it isn't here */
-export async function loadCatalog(): Promise<ToolCatalog> {
+function keep(next: KeptCatalog, by: Reader | undefined): ToolCatalog {
+  const was = kept();
+  cached = next;
+  run(
+    "insert into form_tool_catalog (id, catalog_json, runner_mtime, runner_size, read_at, read_by_id, read_by_name) values (1, ?, ?, ?, ?, ?, ?) on conflict(id) do update set catalog_json = excluded.catalog_json, runner_mtime = excluded.runner_mtime, runner_size = excluded.runner_size, read_at = excluded.read_at, read_by_id = excluded.read_by_id, read_by_name = excluded.read_by_name",
+    JSON.stringify(next.catalog), next.mtime, next.size, next.at, by?.id ?? null, by?.name ?? null,
+  );
+  // the open boards' tool cards take the new catalogue (their params wires are read against it)
+  if (JSON.stringify(was?.catalog) !== JSON.stringify(next.catalog)) for (const b of followed.values()) soon(b);
+  return next.catalog;
+}
+
+/**
+ * The catalogue for anyone but a person's own read (an agent's tools, a council turn, following a board, the menu of
+ * someone not at the server's computer): the kept one, or none and why. It starts nothing, and it is not read again
+ * when the runner's file changes: only a person's next read notices that.
+ */
+export function keptCatalog(): ToolCatalog {
+  return kept()?.catalog ?? { tools: [], reason: NOT_READ_YET };
+}
+
+export interface Reader {
+  id: string;
+  name: string;
+}
+
+/**
+ * Vision's tools, for a person's own request only (`GET /api/tools/catalog` at the server's computer, and their
+ * Run): starts the runner to list them when nothing is kept, when the runner's file changed since (its mtime or
+ * size), or when the kept read failed over 30 s ago; else the kept one. None, with why, when the runner isn't here.
+ */
+export async function loadCatalog(by?: Reader): Promise<ToolCatalog> {
   const r = runnerOf();
-  let mtime = 0;
+  let st: { mtimeMs: number; size: number };
   try {
-    mtime = statSync(r.path).mtimeMs;
+    st = statSync(r.path);
   } catch {
-    cached = { mtime: 0, at: Date.now(), catalog: { tools: [], reason: `Vision isn't on this server's computer: there is no ${RUNNER.replace(/\\/g, "/")} in ${r.vision}. Check Vision out beside Foundation (or set FOUNDATION_SIBLINGS), and its tools appear here.` } };
-    return cached.catalog;
+    return keep({ mtime: 0, size: 0, at: Date.now(), catalog: { tools: [], reason: `Vision isn't on this server's computer: there is no ${RUNNER.replace(/\\/g, "/")} in ${r.vision}. Check Vision out beside Foundation (or set FOUNDATION_SIBLINGS), and its tools appear here.` } }, by);
   }
-  if (cached && cached.mtime === mtime && (cached.catalog.tools.length || Date.now() - cached.at < RETRY_MS)) return cached.catalog;
+  const k = kept();
+  if (k && k.mtime === st.mtimeMs && k.size === st.size && (k.catalog.tools.length || Date.now() - k.at < RETRY_MS)) return k.catalog;
   listing ??= (async () => {
     const ran = await runRunner(["--list"], 60_000);
     let catalog: ToolCatalog;
@@ -183,23 +238,25 @@ export async function loadCatalog(): Promise<ToolCatalog> {
         catalog = { tools: [], reason: `Vision's runner listed something that isn't a catalogue: ${(e as Error).message.slice(0, 200)}` };
       }
     }
-    cached = { mtime, at: Date.now(), catalog };
-    return catalog;
+    return keep({ mtime: st.mtimeMs, size: st.size, at: Date.now(), catalog }, by);
   })().finally(() => (listing = null));
   return listing;
 }
 
-/** forget the catalogue (tests) */
+/** forget the kept catalogue (tests) */
 export function forgetCatalog() {
   cached = null;
+  run("delete from form_tool_catalog");
 }
 
-export async function toolSpec(id: string): Promise<ToolSpec> {
-  const c = await loadCatalog();
+function specIn(c: ToolCatalog, id: string): ToolSpec {
   const spec = c.tools.find((t) => t.id === id);
   if (spec) return spec;
   throw new HttpError(409, c.tools.length ? `Vision's runner has no tool “${id}”: it lists ${c.tools.map((t) => t.id).join(", ")}.` : (c.reason ?? "Vision lists no tools here."));
 }
+
+/** a tool by its id, from the kept catalogue (an agent's tools: nothing is started for it) */
+export const toolSpec = (id: string): ToolSpec => specIn(keptCatalog(), id);
 
 // ---------- reading a result as untrusted ----------
 
@@ -231,6 +288,7 @@ export function readResult(dir: string, spec: ToolSpec): { result: Result; files
   const file = join(dir, "result.json");
   let text: string;
   try {
+    if (!lstatSync(dir).isDirectory()) return { error: "its out folder isn't a folder" };
     const st = lstatSync(file);
     if (!st.isFile()) return { error: "its result.json isn't a file" };
     if (st.size > RESULT_MAX) return { error: `its result.json is ${Math.round(st.size / 1024 / 1024)} MB, over ${RESULT_MAX / 1024 / 1024} MB` };
@@ -269,6 +327,8 @@ export function readResult(dir: string, spec: ToolSpec): { result: Result; files
       return { error: `its file ${f.path} isn't there` };
     }
     if (!st.isFile()) return { error: `its file ${f.path} isn't a plain file` };
+    // and by its real path: no folder on the way is a link (a symlink or a junction) out of the folder
+    if (!fileInFolder(root, rel)) return { error: `its file ${f.path} is outside its folder` };
     if (st.size !== f.bytes) return { error: `its file ${f.path} is ${st.size} bytes, not the ${f.bytes} it says` };
     const body = readFileSync(abs);
     const sha = createHash("sha256").update(body).digest("hex");
@@ -412,7 +472,8 @@ async function runOnce(boardId: string, cardId: string, by: { id: string; name: 
   const doc = getBoard(boardId).doc;
   const card = boardMaps(doc).objects.get(cardId);
   if (!isTool(card)) throw new HttpError(404, "There's no Vision tool card by that id on this grid.");
-  const spec = await toolSpec(card.tool.id);
+  // a person's Run may read the catalogue (it starts their program anyway)
+  const spec = specIn(await loadCatalog(by), card.tool.id);
   const k = `${boardId}|${cardId}`;
   if (running.has(k)) throw new HttpError(409, `${card.name} is already running: one run of a card at a time.`);
   if (running.size >= TOOL_LIMITS.concurrent) throw new HttpError(429, `${TOOL_LIMITS.concurrent} of Vision's tools are running on this computer already: press Run again in a moment.`);
@@ -488,11 +549,9 @@ const pending = new Map<string, ReturnType<typeof setTimeout>>();
 
 /** bring each tool card's `wired` up to date with its params wire (only when it changed) */
 export function noteWired(boardId: string): number {
-  const catalog = catalogNow();
-  if (!catalog) {
-    void loadCatalog().then((c) => c.tools.length && noteWired(boardId));
-    return 0;
-  }
+  // the kept catalogue only: following a board starts nothing (a person's read brings this round again)
+  const catalog = keptCatalog();
+  if (!catalog.tools.length) return 0;
   let n = 0;
   editBoard(boardId, ORIGIN, (doc) => {
     const m = boardMaps(doc);
@@ -533,18 +592,23 @@ function soon(board: Board) {
   );
 }
 
+/** the open boards, so a person's read of the catalogue reaches their tool cards */
+const followed = new Map<string, Board>();
+
 function follow(board: Board) {
+  followed.set(board.id, board);
   board.doc.on("destroy", () => {
     clearTimeout(pending.get(board.id));
     pending.delete(board.id);
+    if (followed.get(board.id) === board) followed.delete(board.id);
   });
   const m = boardMaps(board.doc);
   m.links.observe((e, tr) => {
     if (tr.origin === ORIGIN) return;
     soon(board);
     // a wire made from a tool's model port into a CAD card: the card shows the model at once
-    const catalog = catalogNow();
-    if (!catalog) return;
+    const catalog = keptCatalog();
+    if (!catalog.tools.length) return;
     for (const [key, ch] of e.changes.keys) {
       if (ch.action !== "add") continue;
       const l = m.links.get(key);

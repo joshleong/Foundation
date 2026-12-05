@@ -15,7 +15,7 @@
  * apps/client/src/shell/deliveries.ts uses for a wire's packets). `arrivalSig` is that rule.
  */
 
-import { applyLens, field, toRecords, type FlowRecord } from "./flows.ts";
+import { applyLens, field, recordCount, toRecords, type FlowRecord } from "./flows.ts";
 import { walk } from "./sheet/gridNames.ts";
 
 export type NodeOp = "split" | "watch" | "filter" | "gate" | "timer" | "collect" | "merge" | "count" | "pick" | "template";
@@ -49,9 +49,13 @@ export type NodeMemory = Record<string, unknown>;
 export const SECTION_COLLECT_PORT = "collect";
 /** the most cards a section collects into */
 export const SECTION_COLLECT_MAX = 50;
-/** what one out port may carry */
+/** what one out port may carry: an op stops building its output as soon as it is past either */
 export const NODE_OUT_MAX_RECORDS = 200;
 export const NODE_OUT_MAX_BYTES = 256 * 1024;
+/** what an op reads of its input: the first so many records of a list (its words say when it read fewer than came) */
+export const NODE_IN_MAX_RECORDS = 5000;
+/** a field's text as a template writes it: cut to this many characters */
+export const NODE_FIELD_MAX = 4000;
 /** collect's list */
 export const COLLECT_MAX = 200;
 /** a timer's shortest interval, in seconds */
@@ -144,14 +148,19 @@ const stamp = (at: number) => {
 };
 const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
 const named = (s: string | undefined) => (s ? `“${s}”` : "its input");
-const lineCount = (s: string) => (s ? s.split("\n").length : 0);
+const lineCount = (s: string) => {
+  if (!s) return 0;
+  let n = 1;
+  for (let i = s.indexOf("\n"); i >= 0; i = s.indexOf("\n", i + 1)) n++;
+  return n;
+};
 
 /** what a value is, in a few words: "4 lines", "14 rows", "42" */
 export function sizeOf(v: unknown): string {
   if (typeof v === "string") return lineCount(v) > 1 ? plural(lineCount(v), "line") : `“${v.length > 40 ? `${v.slice(0, 39)}…` : v}”`;
   if (Array.isArray(v)) return plural(v.length, "row");
   if (typeof v === "number" || typeof v === "boolean") return String(v);
-  if (v && typeof v === "object") return plural(toRecords(v).length, "row");
+  if (v && typeof v === "object") return plural(recordCount(v), "row");
   return "nothing";
 }
 
@@ -201,13 +210,44 @@ export function sameValue(a: unknown, b: unknown): boolean {
   }
 }
 
+/**
+ * A value's length as JSON, counted only as far as `cap` (past it, the count stops: more than cap), walked without
+ * recursion and without writing the JSON out, so measuring a huge value costs no more than the cap.
+ */
+export function jsonSize(v: unknown, cap: number): number {
+  let n = 0;
+  const stack: unknown[] = [v];
+  while (stack.length && n <= cap) {
+    const x = stack.pop();
+    if (x === undefined || typeof x === "function" || typeof x === "symbol") n += 4;
+    else if (typeof x === "string") n += x.length + 2 > cap - n ? x.length + 2 : JSON.stringify(x).length;
+    else if (typeof x === "number" || typeof x === "boolean" || typeof x === "bigint" || x === null) n += String(x).length;
+    else if (Array.isArray(x)) {
+      n += 2 + Math.max(0, x.length - 1);
+      for (let i = x.length - 1; i >= 0 && n <= cap; i--) stack.push(x[i]);
+    } else {
+      const keys = Object.keys(x as object);
+      n += 2 + Math.max(0, keys.length - 1);
+      for (const k of keys) {
+        if (n > cap) break;
+        n += k.length + 3;
+        stack.push((x as Record<string, unknown>)[k]);
+      }
+    }
+  }
+  return n;
+}
+
 /** a value over what one port may carry: why, else null */
 export function overBudget(v: unknown): string | null {
   if (Array.isArray(v) && v.length > NODE_OUT_MAX_RECORDS) return `${v.length} records is more than a port carries (${NODE_OUT_MAX_RECORDS})`;
-  const bytes = v === undefined ? 0 : (JSON.stringify(v) ?? "").length;
-  if (bytes > NODE_OUT_MAX_BYTES) return `${Math.round(bytes / 1024)} KB is more than a port carries (${NODE_OUT_MAX_BYTES / 1024} KB)`;
+  const bytes = v === undefined ? 0 : jsonSize(v, 4 * NODE_OUT_MAX_BYTES);
+  if (bytes > NODE_OUT_MAX_BYTES) return `${bytes > 4 * NODE_OUT_MAX_BYTES ? "over " : ""}${Math.round(Math.min(bytes, 4 * NODE_OUT_MAX_BYTES) / 1024)} KB is more than a port carries (${NODE_OUT_MAX_BYTES / 1024} KB)`;
   return null;
 }
+
+/** an op that stopped building its output at the port's budget: its error, in the words the server's own check uses */
+const tooMuch = (what: string): NodeResult => ({ why: `too much to pass on: ${what} is more than a port carries`, status: "error" });
 
 // ---------- the ops ----------
 
@@ -221,17 +261,57 @@ const waiting = (c: NodeCtx, port = "in"): NodeResult => ({ why: c.wired.has(por
 /** a list's or a task's marker at a line's start: `- `, `* `, `+ `, `1. `, and `[ ]` or `[x]` after one */
 const MARKER = /^\s*(?:[-*+]|\d+[.)])\s+(?:\[([ xX])\]\s+)?/;
 
-/** text as rows, one per line (or per separator): blank ones dropped, a list marker taken off, a task's box as `done` */
-export function splitText(text: string, separator?: string): Array<{ line: string; n: number; done?: boolean }> {
-  const parts = separator ? text.split(separator) : text.split(/\r?\n/);
-  const out: Array<{ line: string; n: number; done?: boolean }> = [];
-  for (const raw of parts) {
+/**
+ * Text as rows, one per line (or per separator): blank ones dropped, a list marker taken off, a task's box as `done`.
+ * Read a part at a time, and it stops (with `over`, why) as soon as the rows are past what a port carries: past
+ * NODE_OUT_MAX_RECORDS rows or NODE_OUT_MAX_BYTES of words, before taking out a part that alone would pass the budget.
+ */
+export function splitText(text: string, separator?: string): { rows: Array<{ line: string; n: number; done?: boolean }>; over?: string } {
+  const rows: Array<{ line: string; n: number; done?: boolean }> = [];
+  const sep = separator || "\n";
+  let bytes = 0;
+  for (let at = 0; at <= text.length; ) {
+    const found = text.indexOf(sep, at);
+    const end = found < 0 ? text.length : found;
+    // a line ends at "\n" or "\r\n"
+    const stop = !separator && end > at && text[end - 1] === "\r" ? end - 1 : end;
+    if (stop - at > NODE_OUT_MAX_BYTES - bytes) return { rows, over: `over ${NODE_OUT_MAX_BYTES / 1024} KB of words` };
+    const raw = text.slice(at, stop);
+    at = found < 0 ? text.length + 1 : end + sep.length;
     const m = separator ? null : MARKER.exec(raw);
     const line = (m ? raw.slice(m[0].length) : raw).trim();
     if (!line) continue;
-    out.push({ line, n: out.length + 1, ...(m?.[1] !== undefined ? { done: m[1].toLowerCase() === "x" } : {}) });
+    if (rows.length === NODE_OUT_MAX_RECORDS) return { rows, over: `over ${NODE_OUT_MAX_RECORDS} rows` };
+    rows.push({ line, n: rows.length + 1, ...(m?.[1] !== undefined ? { done: m[1].toLowerCase() === "x" } : {}) });
+    bytes += line.length + 24;
   }
-  return out;
+  return { rows };
+}
+
+/** a template's words as its pieces: plain words, and `{field}` (a brace with no other brace inside before its close) */
+function templateParts(text: string): Array<string | { key: string }> {
+  const parts: Array<string | { key: string }> = [];
+  let lit = "";
+  let i = 0;
+  while (i < text.length) {
+    const open = text.indexOf("{", i);
+    if (open < 0) break;
+    let j = open + 1;
+    while (j < text.length && text[j] !== "{" && text[j] !== "}") j++;
+    if (text[j] === "}" && j > open + 1) {
+      lit += text.slice(i, open);
+      if (lit) parts.push(lit);
+      lit = "";
+      parts.push({ key: text.slice(open + 1, j).trim() });
+      i = j + 1;
+    } else {
+      lit += text.slice(i, j);
+      i = j;
+    }
+  }
+  lit += text.slice(i);
+  if (lit) parts.push(lit);
+  return parts;
 }
 
 export const NODE_OPS: Record<NodeOp, NodeSpec> = {
@@ -253,7 +333,8 @@ export const NODE_OPS: Record<NodeOp, NodeSpec> = {
       const text = typeof v === "string" ? v : v && typeof v === "object" && !Array.isArray(v) ? [(v as FlowRecord).value, (v as FlowRecord).text, (v as FlowRecord).line].find((x) => typeof x === "string") : undefined;
       if (typeof text !== "string") return { why: `split takes text, and ${named(c.from.in)} gives ${sizeOf(v)}`, status: "error" };
       const sep = str(c.params.by) === "separator" ? String(c.params.separator ?? "") || "," : undefined;
-      const rows = splitText(text, sep);
+      const { rows, over } = splitText(text, sep);
+      if (over) return tooMuch(over);
       return { out: { out: rows }, why: `${plural(rows.length, "row")} from ${named(c.from.in)}${sep ? ` split on “${sep}”` : ""}` };
     },
   },
@@ -300,9 +381,11 @@ export const NODE_OPS: Record<NodeOp, NodeSpec> = {
       const v = c.in.in;
       if (v === undefined) return waiting(c);
       const where = str(c.params.where);
-      const lens = applyLens(v, { filter: where, limit: 500 });
+      const lens = applyLens(v, { filter: where, limit: 500 }, NODE_IN_MAX_RECORDS);
       if (lens.error) return { why: lens.error, status: "error" };
-      return { out: { out: lens.records }, why: where ? `${lens.records.length} of ${plural(lens.total, "row")} pass \`${where}\`` : `all ${plural(lens.total, "row")} pass: no clause yet` };
+      const total = recordCount(v);
+      const read = total > lens.total ? ` (it reads the first ${NODE_IN_MAX_RECORDS} of ${total})` : "";
+      return { out: { out: lens.records }, why: where ? `${lens.records.length} of ${plural(lens.total, "row")} pass \`${where}\`${read}` : `all ${plural(lens.total, "row")} pass: no clause yet${read}` };
     },
   },
   gate: {
@@ -323,7 +406,7 @@ export const NODE_OPS: Record<NodeOp, NodeSpec> = {
       let holds: boolean;
       if (!clause) holds = truthy(test);
       else {
-        const lens = applyLens(test, { filter: clause, limit: 500 });
+        const lens = applyLens(test, { filter: clause, limit: 500 }, NODE_IN_MAX_RECORDS);
         if (lens.error) return { why: lens.error, status: "error" };
         holds = lens.records.length > 0;
       }
@@ -365,6 +448,8 @@ export const NODE_OPS: Record<NodeOp, NodeSpec> = {
       const items = m.items ?? [];
       const v = c.in.in;
       if (c.arrived.has("in") && v !== undefined) {
+        // one arrival that alone is past what the list may carry isn't kept (the list stays as it was)
+        if (jsonSize(v, NODE_OUT_MAX_BYTES) > NODE_OUT_MAX_BYTES) return tooMuch(`one arrival of over ${NODE_OUT_MAX_BYTES / 1024} KB`);
         const next = [...items, v].slice(-COLLECT_MAX);
         return { out: { out: next }, memory: { items: next, at: c.now }, why: `${named(c.from.in)} arrived: ${plural(next.length, "item")} collected${next.length === COLLECT_MAX ? ` (the most it keeps; the oldest went)` : ""}` };
       }
@@ -385,7 +470,12 @@ export const NODE_OPS: Record<NodeOp, NodeSpec> = {
       const have = ins.filter((i) => i.value !== undefined);
       if (!have.length) return waiting(c);
       if (str(c.params.mode) === "join") {
-        const rows: FlowRecord[] = have.flatMap((i) => toRecords(i.value));
+        // joined only until it is past what a port carries
+        const rows: FlowRecord[] = [];
+        for (const i of have) {
+          for (const r of toRecords(i.value, NODE_OUT_MAX_RECORDS + 1 - rows.length)) rows.push(r);
+          if (rows.length > NODE_OUT_MAX_RECORDS) return tooMuch(`over ${NODE_OUT_MAX_RECORDS} records`);
+        }
         return { out: { out: rows }, why: `${plural(rows.length, "row")} joined from ${plural(have.length, "input")}` };
       }
       const fresh = have.filter((i) => i.arrived);
@@ -414,7 +504,7 @@ export const NODE_OPS: Record<NodeOp, NodeSpec> = {
         return m.n ? { why: `${plural(m.n, "arrival")}; the last at ${clockOf(m.at ?? c.now)}` } : v === undefined ? waiting(c) : { why: "waiting for the first change" };
       }
       if (v === undefined) return waiting(c);
-      const n = toRecords(v).length;
+      const n = recordCount(v);
       return { out: { out: n }, why: `${plural(n, "row")} in ${named(c.from.in)}` };
     },
   },
@@ -431,8 +521,10 @@ export const NODE_OPS: Record<NodeOp, NodeSpec> = {
       if (v === undefined) return waiting(c);
       const path = str(c.params.path);
       if (!path) return { out: { out: v }, why: "no path yet: it passes the whole value" };
-      const got = walk(v, path.split(".").map((s) => s.trim()).filter(Boolean));
+      // a step into a list gathers only until it is past what a port carries
+      const got = walk(v, path.split(".").map((s) => s.trim()).filter(Boolean), NODE_OUT_MAX_RECORDS);
       if (got === undefined) return { out: { out: undefined }, why: `nothing at \`${path}\` in ${named(c.from.in)}` };
+      if (Array.isArray(got) && got.length > NODE_OUT_MAX_RECORDS) return tooMuch(`over ${NODE_OUT_MAX_RECORDS} records`);
       return { out: { out: got }, why: `\`${path}\` is ${sizeOf(got)}` };
     },
   },
@@ -447,11 +539,25 @@ export const NODE_OPS: Record<NodeOp, NodeSpec> = {
     evaluate(c) {
       const v = c.in.in;
       if (v === undefined) return waiting(c);
-      const text = String(c.params.text ?? "");
-      const recs = toRecords(v);
-      const show = (x: unknown) => (x === undefined || x === null ? "" : typeof x === "object" ? JSON.stringify(x) : String(x));
-      const lines = recs.slice(0, NODE_OUT_MAX_RECORDS).map((r) => text.replace(/\{([^{}]+)\}/g, (_, k: string) => show(field(r, k.trim()))));
-      return { out: { out: lines.join("\n") }, why: `${plural(lines.length, "line")} from ${plural(recs.length, "record")}` };
+      const parts = templateParts(String(c.params.text ?? ""));
+      const recs = toRecords(v, NODE_OUT_MAX_RECORDS);
+      // a field's words cut to NODE_FIELD_MAX characters; a list or record that long is said by its size
+      const show = (x: unknown): string => {
+        if (x === undefined || x === null) return "";
+        if (typeof x !== "object") return String(x).slice(0, NODE_FIELD_MAX);
+        return jsonSize(x, NODE_FIELD_MAX) > NODE_FIELD_MAX ? `(${sizeOf(x)})` : JSON.stringify(x);
+      };
+      // the text is written a piece at a time, and stops as soon as it is past what a port carries
+      let out = "";
+      for (let i = 0; i < recs.length; i++) {
+        if (i) out += "\n";
+        for (const p of parts) {
+          const piece = typeof p === "string" ? p : show(field(recs[i], p.key));
+          if (out.length + piece.length > NODE_OUT_MAX_BYTES) return tooMuch(`its text of over ${NODE_OUT_MAX_BYTES / 1024} KB`);
+          out += piece;
+        }
+      }
+      return { out: { out }, why: `${plural(recs.length, "line")} from ${plural(recordCount(v), "record")}` };
     },
   },
 };

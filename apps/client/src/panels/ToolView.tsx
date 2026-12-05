@@ -42,7 +42,7 @@ export function ToolBody({ panel }: { panel: PanelMeta }) {
   const [pressed, setPressed] = useState(false);
   if (!panel.tool) return null;
   const spec = catalog?.tools.find((t) => t.id === panel.tool!.id);
-  const missing = !catalog ? "Reading Vision's tools…" : spec ? undefined : catalog.tools.length ? `Vision's runner no longer lists “${panel.tool.id}”.` : "Vision isn't on this server's computer.";
+  const missing = !catalog ? "Reading Vision's tools…" : spec ? undefined : catalog.tools.length ? `Vision's runner no longer lists “${panel.tool.id}”.` : (catalog.reason ?? "Vision lists no tools here.");
   const block = viewer ? "View only: someone who can edit this grid runs it." : !atServerComputer() ? "Run works at the server's own computer: Vision runs there." : missing ? missing : undefined;
   const run = async () => {
     setPressed(true);

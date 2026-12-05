@@ -2,12 +2,18 @@
  * A stand-in for Vision's runner (C:\Dev\Vision\tools\foundation-tool.ts), speaking the same contract, so the tests
  * never depend on Vision being checked out: `--list` prints a catalogue; `<id> --params <file> --out <dir>` writes
  * result.json and the files it names. The `mode` param of standin.box picks a way to go wrong: badsha (a file isn't
- * what it says), escape (a file outside its folder), bigtable (600 rows), hang (never ends), exit2 (a bad param),
- * fail (exit 1). Every run also lists the names in its environment on the `env` port, so a test sees what it got.
+ * what it says), escape (a file outside its folder), junction (a file reached through a folder that is a link out of
+ * its folder: a junction on Windows, a symlink elsewhere), bigtable (600 rows), hang (never ends), exit2 (a bad
+ * param), fail (exit 1). Every run also lists the names in its environment on the `env` port, so a test sees what it
+ * got. A copy of it with a `launches.log` beside it writes a line there each time it is started.
  */
 import { createHash } from "node:crypto";
-import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { appendFileSync, existsSync, mkdirSync, readFileSync, symlinkSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
+import { fileURLToPath } from "node:url";
+
+const launches = join(dirname(fileURLToPath(import.meta.url)), "launches.log");
+if (existsSync(launches)) appendFileSync(launches, `${process.argv.slice(2).join(" ")}\n`);
 
 const OPEN = "http://localhost:1420/?view=model";
 const tools = [
@@ -17,7 +23,7 @@ const tools = [
     about: "A box of the width you give, with its cut list, a G-code file, a model and its design.",
     params: [
       { name: "width", label: "Width", kind: "number", unit: "mm", default: 400, min: 1, max: 1000 },
-      { name: "mode", label: "Mode", kind: "choice", default: "ok", choices: ["ok", "badsha", "escape", "bigtable", "hang", "exit2", "fail"].map((v) => ({ value: v, label: v })) },
+      { name: "mode", label: "Mode", kind: "choice", default: "ok", choices: ["ok", "badsha", "escape", "junction", "bigtable", "hang", "exit2", "fail"].map((v) => ({ value: v, label: v })) },
       { name: "name", label: "Name", kind: "text", default: "Box" },
     ],
     outputs: [
@@ -108,6 +114,13 @@ if (args[0] === "--list") {
     if (p.mode === "escape") {
       writeFileSync(join(out, "..", "escape.txt"), "outside");
       files.push({ port: tool.outputs[1]?.port ?? "gcode", path: "../escape.txt", kind: "txt", sha256: createHash("sha256").update("outside").digest("hex"), bytes: 7 });
+    }
+    if (p.mode === "junction") {
+      const elsewhere = join(out, "..", "elsewhere");
+      mkdirSync(elsewhere, { recursive: true });
+      writeFileSync(join(elsewhere, "secret.txt"), "outside");
+      symlinkSync(elsewhere, join(out, "linked"), process.platform === "win32" ? "junction" : "dir");
+      files.push({ port: "gcode", path: "linked/secret.txt", kind: "txt", sha256: createHash("sha256").update("outside").digest("hex"), bytes: 7 });
     }
     const result = {
       format: "vision.foundation-tool-result/1",

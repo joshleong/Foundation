@@ -1,6 +1,7 @@
 /**
  * Vision's tools on the one tool surface (tools.ts spreads these into TOOLS, so runTool's request_id replay, viewer
- * refusal and audit row apply as to any tool). An agent reads the catalogue, puts a tool card on the grid and sets its
+ * refusal and audit row apply as to any tool). An agent reads the kept catalogue (nothing is started for it: formtools.ts
+ * keptCatalog), puts a tool card on the grid and sets its
  * values; there is no tool that runs one. Running is a person's press on the card (formtools.ts, the route).
  */
 
@@ -32,7 +33,7 @@ import {
   type ToolSpec,
 } from "@foundation/protocol";
 import { editBoard, getBoard } from "./boards.ts";
-import { loadCatalog, toolSpec } from "./formtools.ts";
+import { keptCatalog, toolSpec } from "./formtools.ts";
 import { HttpError } from "./http.ts";
 import type { BoardTool, ToolCtx } from "./tools.ts";
 
@@ -54,7 +55,7 @@ export function formToolTools({ addPanel, touch }: Helpers): BoardTool[] {
         "Vision's design tools a person can run from a card on the grid (WoodForm's drawer and cabinet organisers with CAM for the CNC router, ShapeForm's surfboards, the PEO power stage, SystemForm's simulated day, ComputeForm's inference node): each tool's params with their kinds, units and bounds, and its out ports (tables, a 3D model, files). Read it before add_form_tool.",
       schema: z.object({}),
       run: async () => ({
-        ...describeToolCatalog(await loadCatalog()),
+        ...describeToolCatalog(keptCatalog()),
         how: "add_form_tool puts a tool card in a section and set_form_tool sets its values. Nothing runs until a person presses Run on the card: say so, and don't wait for it. Once run, its out ports carry tables (wire one into a table with connect, to_port rows, or into a logic node's in), a model (wire it into a CAD card's model port) and lists of files kept in the grid's files. A record or a one-row table wired into its `params` port sets the fields it names.",
       }),
     },
@@ -64,7 +65,7 @@ export function formToolTools({ addPanel, touch }: Helpers): BoardTool[] {
       schema: z.object({ section: z.string().optional(), tool: z.string().max(80), params: paramsSchema.optional(), name: z.string().max(80).optional(), request_id: z.string().optional() }),
       write: true,
       run: async (ctx: ToolCtx, i: { section?: string; tool: string; params?: Record<string, string | number>; name?: string }) => {
-        const spec = await toolSpec(i.tool);
+        const spec = toolSpec(i.tool);
         const params = toolParams(spec, i.params);
         const card = addPanel(ctx, { section: i.section, panel: "tool", name: i.name?.trim() || spec.name, ports: toolPorts(spec), w: TOOL_W, h: TOOL_H, tool: { id: spec.id, params, ...setUpBy(ctx) } });
         touch(ctx, card.id, `set up ${spec.name}`);
@@ -79,7 +80,7 @@ export function formToolTools({ addPanel, touch }: Helpers): BoardTool[] {
       run: async (ctx: ToolCtx, i: { card: string; params: Record<string, string | number> }) => {
         const doc0 = boardMaps(getBoard(ctx.boardId).doc).objects.get(i.card);
         if (doc0?.kind !== "panel" || doc0.panel !== "tool" || !doc0.tool) throw new HttpError(404, `no Vision tool card ${i.card} on this board`);
-        const spec = await toolSpec(doc0.tool.id);
+        const spec = toolSpec(doc0.tool.id);
         const out = editBoard(ctx.boardId, "agent", (doc) => {
           const m = boardMaps(doc);
           const o = m.objects.get(i.card) as PanelDoc | undefined;
@@ -100,7 +101,7 @@ export function formToolTools({ addPanel, touch }: Helpers): BoardTool[] {
       schema: z.object({ request_id: z.string().optional() }),
       write: true,
       run: async (ctx: ToolCtx) => {
-        const specs = await Promise.all(["woodform.organiser", "shapeform.board", "system.day"].map((id) => toolSpec(id)));
+        const specs = ["woodform.organiser", "shapeform.board", "system.day"].map((id) => toolSpec(id));
         const out = layFormToolExamples(ctx.boardId, ctx.actor, specs as [ToolSpec, ToolSpec, ToolSpec]);
         if (!out.already) touch(ctx, undefined, `laid the Vision tool examples (${out.cards.length} cards, ${out.links.length} wires)`);
         return { ...out, note: out.already ? "already laid" : "Nothing has run: a person presses Run on each tool card." };
