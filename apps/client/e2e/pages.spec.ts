@@ -11,7 +11,7 @@
  */
 
 import { test, expect, type Page, type BrowserContext } from "@playwright/test";
-import { person, settle, waitLive } from "./helpers";
+import { person, settle, waitLive, todayTab } from "./helpers";
 
 const SHOTS = "../../docs/evidence/2026-11-19_hyperform";
 /** a page card at rest takes a plain click, and typing only in a field (2026-11-24) */
@@ -24,7 +24,7 @@ const state = (p: Page) => p.evaluate(() => (window as unknown as { __foundation
 // Today, on its Apps tab (2026-12-03: the panel has tabs; the apps are a tab of their own)
 const toToday = async (p: Page) => {
   await p.evaluate(() => void (window.location.hash = "#/today"));
-  await p.locator('[data-today-tab-btn="apps"]').click();
+  await todayTab(p, "apps");
 };
 
 let admin: Page;

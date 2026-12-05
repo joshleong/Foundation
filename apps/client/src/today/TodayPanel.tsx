@@ -9,6 +9,10 @@
  *  - Apps: the company's vibe-coded apps, one press away.
  * An empty part says so in a few words. Presentational over `TodayPanelData`; what it does goes through `actions`,
  * so `#/design` draws it from fixtures.
+ *
+ * 2026-12-04 (Josh): the panel is narrower and its strip sits on the bar's line. The strip keeps three parts as icons
+ * (the open one says its name): Overview, Todos, Notifications. Company, My goals and Apps live behind More, a sheet
+ * over half the room with space for their forms; Esc or × puts it away. Today opens on a strip part, never the sheet.
  */
 
 import { useEffect, useMemo, useRef, useState } from "react";
@@ -21,19 +25,85 @@ import { goToPlace, plainPress } from "../lib/goPlace";
 import { placeHref } from "./noticesLogic";
 
 export type TodayTab = "today" | "company" | "todos" | "goals" | "notices" | "apps";
-const TABS: Array<{ id: TodayTab; label: string }> = [
+type Tab = { id: TodayTab; label: string };
+/** in the panel's strip */
+const STRIP: Tab[] = [
   { id: "today", label: "Overview" },
-  { id: "company", label: "Company" },
   { id: "todos", label: "Todos" },
-  { id: "goals", label: "My goals" },
   { id: "notices", label: "Notifications" },
+];
+/** behind More, in the half-room sheet */
+const MORE: Tab[] = [
+  { id: "company", label: "Company" },
+  { id: "goals", label: "My goals" },
   { id: "apps", label: "Apps" },
 ];
+const inMore = (t: TodayTab) => MORE.some((x) => x.id === t);
+
+/** each part's mark: 16px, a 1.6 stroke in the type's colour */
+const ICONS: Record<TodayTab | "more", React.ReactNode> = {
+  today: (
+    <>
+      <rect x="4" y="4" width="7" height="7" rx="1.6" />
+      <rect x="13" y="4" width="7" height="7" rx="1.6" />
+      <rect x="4" y="13" width="7" height="7" rx="1.6" />
+      <rect x="13" y="13" width="7" height="7" rx="1.6" />
+    </>
+  ),
+  todos: (
+    <>
+      <circle cx="12" cy="12" r="8" />
+      <path d="m8.5 12.2 2.4 2.4 4.6-5" />
+    </>
+  ),
+  notices: (
+    <>
+      <path d="M6.5 16.5V11a5.5 5.5 0 0 1 11 0v5.5l1.5 1.5H5z" />
+      <path d="M10 20.5h4" />
+    </>
+  ),
+  company: (
+    <>
+      <path d="M6 21V4" />
+      <path d="M6 4.5h11l-2.2 4 2.2 4H6" />
+    </>
+  ),
+  goals: (
+    <>
+      <circle cx="12" cy="12" r="8" />
+      <circle cx="12" cy="12" r="4.4" />
+      <circle cx="12" cy="12" r="1" />
+    </>
+  ),
+  apps: (
+    <>
+      <rect x="4" y="4" width="6.5" height="6.5" rx="3.25" />
+      <rect x="13.5" y="4" width="6.5" height="6.5" rx="1.6" />
+      <rect x="4" y="13.5" width="6.5" height="6.5" rx="1.6" />
+      <rect x="13.5" y="13.5" width="6.5" height="6.5" rx="1.6" />
+    </>
+  ),
+  more: (
+    <>
+      <circle cx="6" cy="12" r="1.3" />
+      <circle cx="12" cy="12" r="1.3" />
+      <circle cx="18" cy="12" r="1.3" />
+    </>
+  ),
+};
+function TabIcon({ id }: { id: TodayTab | "more" }) {
+  return (
+    <svg className="today-tab-icon" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+      {ICONS[id]}
+    </svg>
+  );
+}
+
 const TAB_KEY = "foundation.today.tab";
 function savedTab(): TodayTab {
   try {
     const t = localStorage.getItem(TAB_KEY) as TodayTab | null;
-    return t && TABS.some((x) => x.id === t) ? t : "today";
+    return t && STRIP.some((x) => x.id === t) ? t : "today";
   } catch {
     return "today";
   }
@@ -63,48 +133,122 @@ const dateInput = (v: string) => (v ? Date.parse(`${v}T12:00:00`) : null);
 
 export function TodayPanel({ data, actions, initialTab }: { data: TodayPanelData; actions: TodayActions; initialTab?: TodayTab }) {
   const [tab, setTabState] = useState<TodayTab>(() => initialTab ?? savedTab());
+  // the strip's part to come back to when the sheet is put away
+  const [stripTab, setStripTab] = useState<TodayTab>(() => (inMore(tab) ? "today" : tab));
   const setTab = (t: TodayTab) => {
     setTabState(t);
+    if (!inMore(t)) setStripTab(t);
     try {
       localStorage.setItem(TAB_KEY, t);
     } catch {
       /* private window */
     }
   };
+  const sheetOpen = inMore(tab);
+  const closeSheet = () => setTab(stripTab);
+  const sheet = useRef<HTMLDivElement>(null);
+  const moreBtn = useRef<HTMLButtonElement>(null);
+  const wasOpen = useRef(false);
+  useEffect(() => {
+    // focus goes into the sheet when it opens, and back to More when it's put away
+    if (sheetOpen) sheet.current?.querySelector<HTMLElement>('[aria-selected="true"]')?.focus({ preventScroll: true });
+    else if (wasOpen.current) moreBtn.current?.focus({ preventScroll: true });
+    wasOpen.current = sheetOpen;
+  }, [sheetOpen]);
   const t = data.today;
   const company = t?.company ?? { goals: [], canSet: false };
   const todos = t?.todos ?? [];
   const goals = t?.goals ?? [];
   const apps = (t?.apps ?? []).filter((a) => a.id !== "foundation");
-  // only what is new carries a count on its tab (the rest show theirs inside), so six tabs fit the panel
+  // only what is new carries a count on its tab (the rest show theirs inside)
   const counts: Partial<Record<TodayTab, number>> = { notices: data.notices.unseen };
+  const shown = sheetOpen ? stripTab : tab;
+
+  // the open part says its name; the others are their mark, named on hover and to a screen reader
+  const tabButton = (x: Tab, open: boolean, labelled: boolean) => (
+    <button
+      key={x.id}
+      type="button"
+      role="tab"
+      id={`today-tab-${x.id}`}
+      aria-selected={open}
+      aria-controls={inMore(x.id) ? "today-more-panel" : "today-tabpanel"}
+      aria-label={labelled ? undefined : counts[x.id] ? `${x.label}, ${counts[x.id]} new` : x.label}
+      data-tip={labelled ? undefined : x.label}
+      className="today-tab"
+      onClick={() => setTab(x.id)}
+      data-today-tab-btn={x.id}
+    >
+      <TabIcon id={x.id} />
+      {labelled && <span className="today-tab-label">{x.label}</span>}
+      {!!counts[x.id] && <span className="today-tab-n">{counts[x.id]}</span>}
+    </button>
+  );
 
   return (
     <div className="today-panel" data-today-tab={tab}>
+      {/* under the sheet, the strip and its part are out of reach (More stays: it puts the sheet away) */}
       <div className="today-tabs" role="tablist" aria-label="Today">
-        {TABS.map((x) => (
-          <button key={x.id} type="button" role="tab" id={`today-tab-${x.id}`} aria-selected={tab === x.id} aria-controls="today-tabpanel" className="today-tab" onClick={() => setTab(x.id)} data-today-tab-btn={x.id}>
-            {x.label}
-            {!!counts[x.id] && <span className="today-tab-n">{counts[x.id]}</span>}
-          </button>
-        ))}
+        <div className="today-tabs-strip" inert={sheetOpen} aria-hidden={sheetOpen || undefined}>
+          {STRIP.map((x) => tabButton(x, shown === x.id, shown === x.id))}
+        </div>
+        <span className="today-tabs-gap" aria-hidden />
+        <button
+          ref={moreBtn}
+          type="button"
+          className="today-tab today-more-btn"
+          aria-expanded={sheetOpen}
+          aria-controls="today-more"
+          onClick={() => (sheetOpen ? closeSheet() : setTab("company"))}
+          data-today-more
+          data-tip="Company, My goals, Apps"
+        >
+          <TabIcon id="more" />
+          <span className="today-tab-label">More</span>
+        </button>
       </div>
-      <div className="today-tabpanel" id="today-tabpanel" role="tabpanel" aria-labelledby={`today-tab-${tab}`} key={tab}>
-        {tab === "today" && <Overview data={data} actions={actions} go={setTab} apps={apps} />}
-        {tab === "company" && <CompanyTab goals={company.goals} canSet={company.canSet} superAdmin={!!t?.superAdmin} pointed={data.pointed} actions={actions} />}
-        {tab === "todos" && <TodosTab wants={data.wants} todos={todos} superAdmin={!!t?.superAdmin} pointed={data.pointed} actions={actions} loaded={!!t} />}
-        {tab === "goals" && <GoalsTab today={t} goals={goals} pointed={data.pointed} actions={actions} />}
-        {tab === "notices" && <NoticeList {...data.notices} pointed={data.pointed} />}
-        {tab === "apps" && (
-          <section className="today-group" aria-label="Apps">
-            {apps.length === 0 && <p className="today-empty">{t ? "No apps yet." : "…"}</p>}
-            {apps.map((a) => (
-              <AppRow key={a.id} app={a} status={a.connector ? (data.appStatus[a.connector] ?? "unknown") : undefined} pointed={data.pointed.has(a.id)} />
-            ))}
-            {data.hyperform && <HyperFormLine state={data.hyperform} />}
-          </section>
-        )}
+      <div className="today-tabpanel" id="today-tabpanel" role="tabpanel" aria-labelledby={`today-tab-${shown}`} key={shown} inert={sheetOpen} aria-hidden={sheetOpen || undefined}>
+        {shown === "today" && <Overview data={data} actions={actions} go={setTab} apps={apps} />}
+        {shown === "todos" && <TodosTab wants={data.wants} todos={todos} superAdmin={!!t?.superAdmin} pointed={data.pointed} actions={actions} loaded={!!t} />}
+        {shown === "notices" && <NoticeList {...data.notices} pointed={data.pointed} />}
       </div>
+      {sheetOpen && (
+        <div
+          ref={sheet}
+          className="today-more"
+          id="today-more"
+          role="dialog"
+          aria-label="More of today"
+          data-today-more-sheet
+          onKeyDown={(e) => {
+            if (e.key !== "Escape" || e.defaultPrevented) return;
+            e.stopPropagation();
+            closeSheet();
+          }}
+        >
+          <div className="today-more-head">
+            <div className="today-tabs is-sheet" role="tablist" aria-label="More of today">
+              {MORE.map((x) => tabButton(x, tab === x.id, true))}
+            </div>
+            <button type="button" className="today-more-close" onClick={closeSheet} aria-label="Put More away" data-tip="Close" data-kbd="Esc">
+              ×
+            </button>
+          </div>
+          <div className="today-tabpanel today-more-panel" id="today-more-panel" role="tabpanel" aria-labelledby={`today-tab-${tab}`} key={tab}>
+            {tab === "company" && <CompanyTab goals={company.goals} canSet={company.canSet} superAdmin={!!t?.superAdmin} pointed={data.pointed} actions={actions} />}
+            {tab === "goals" && <GoalsTab today={t} goals={goals} pointed={data.pointed} actions={actions} />}
+            {tab === "apps" && (
+              <section className="today-group" aria-label="Apps">
+                {apps.length === 0 && <p className="today-empty">{t ? "No apps yet." : "…"}</p>}
+                {apps.map((a) => (
+                  <AppRow key={a.id} app={a} status={a.connector ? (data.appStatus[a.connector] ?? "unknown") : undefined} pointed={data.pointed.has(a.id)} />
+                ))}
+                {data.hyperform && <HyperFormLine state={data.hyperform} />}
+              </section>
+            )}
+          </div>
+        </div>
+      )}
     </div>
   );
 }

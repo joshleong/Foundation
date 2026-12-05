@@ -912,6 +912,16 @@ Evidence: `docs/evidence/2026-11-27_factoryform-twin/`.
 
 **Not built, or not verified.** See §7.
 
+### 0.40 Today's panel narrower, on the bar's line, with More (Josh, 2026-12-04)
+
+**The ask.** "The today panel should be about 30% smaller, aligned with the line separating the tool bar above. Possibly we should have less sub-tabs, at least provide icons for them and collapse them into a more panel that can take over half of the screen."
+
+**What was built** (`today/TodayPanel.tsx`, `today.css`). The panel's column is 280–322 px (was 360–460), its rows a size down (titles 14, 28 px marks). The big *Today* heading is gone from sight (kept for screen readers); the tab strip is the panel's first line, on the top bar's hairline, and stays there as the panel scrolls. The strip keeps three parts as 16 px line icons: **Overview · Todos · Notifications**; the open one says its name, the others say theirs on roll-over, and Notifications' unseen count sits on its icon's corner. **More** (at the strip's right) opens **Company · My goals · Apps** in a sheet over half the room, from the bar's line to the floor (glass over the Shiba, a hairline at its left, sliding in over 280 ms); × or Esc puts it away and focus goes back to More. An Overview card's name opens its part, in the sheet for those three. Today opens on a strip part, never with the sheet open. Under 760 px the sheet is the whole room.
+
+**What shows it's right.** `e2e/today-tabs.spec.ts` (now also: the strip within 1 px of the bar's line, the panel at most 330 wide, Company not in the strip, More opening the sheet, Esc closing it with focus back on More), and `today.spec.ts`, `pages.spec.ts`, `extension.spec.ts` going through More (`todayTab` in `e2e/helpers.ts`). Seen in the browser on a throwaway server, night and day, and on `#/design`. Evidence: `docs/evidence/2026-12-04_today-more/`.
+
+**Not built, or not verified.** The sheet has no drag to resize and no way to keep it open beside the strip; the desktop window itself wasn't checked.
+
 ## 1. What Foundation is
 
 | | |

@@ -12,7 +12,7 @@
  */
 import { mkdirSync } from "node:fs";
 import { expect, test } from "@playwright/test";
-import { CLIENT, settle } from "./helpers";
+import { CLIENT, settle, todayTab } from "./helpers";
 
 test("Today is home, inside Foundation: the side menu, the Shiba, todos and apps in its panel, and the way to a grid and back", async ({ browser }) => {
   const context = await browser.newContext({ viewport: { width: 1440, height: 900 }, colorScheme: "light" });
@@ -77,7 +77,7 @@ test("Today is home, inside Foundation: the side menu, the Shiba, todos and apps
   await expect(panel.locator(".today-app[data-unlinked]", { hasText: "FleetForm" })).toBeVisible();
 
   // a todo added here is kept (on the Todos tab, which the panel remembers)
-  await panel.locator('[data-today-tab-btn="todos"]').click();
+  await todayTab(page, "todos");
   await page.getByLabel("Add a todo").fill("Ship Today to the team");
   await page.getByLabel("Add a todo").press("Enter");
   await expect(page.locator(".today-goal", { hasText: "Ship Today to the team" })).toBeVisible();
@@ -135,10 +135,10 @@ test("the company's goals open Today: set on the page by a super admin, in focus
   expect((await context.request.post(`${CLIENT}/api/today/company-goals`, { data: { id, owner: "Gale", progress: 0.3, request_id: "e2e-own" } })).ok()).toBeTruthy();
   await page.reload();
   await expect(row).toContainText("Carried by Gale");
-  await page.locator('[data-today-tab-btn="todos"]').click();
+  await todayTab(page, "todos");
   await expect(page.locator(".today-row[data-kind=goal]", { hasText: "Certify the rim drive for flight" })).toBeVisible();
   await settle(page);
-  await page.locator('[data-today-tab-btn="company"]').click();
+  await todayTab(page, "company");
   await page.screenshot({ path: "../../docs/evidence/2026-11-14_company-goals/01_today-company-goals_day.png" });
   await page.emulateMedia({ colorScheme: "dark" });
   await page.reload();
@@ -201,7 +201,7 @@ test("Today lists what was said to you, beside the bell: a DM opens at the messa
   await expect(page.locator(".today")).toBeVisible();
   // the bell sits right against Today, in the corner
   await expect(page.locator(".top-bar [data-top-today-pair] [data-top-bell]")).toBeVisible({ timeout: 30_000 });
-  await page.locator('[data-today-tab-btn="notices"]').click();
+  await todayTab(page, "notices");
   const notices = page.locator("[data-today-notices]");
   const chatRow = notices.locator(`[data-today-notice="chat:${msg.id}"]`);
   const gridRow = notices.locator(`[data-today-notice="mention:company:${noteId}"]`);

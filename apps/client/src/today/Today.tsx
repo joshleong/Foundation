@@ -387,7 +387,7 @@ export function Today({ user }: { user: UserInfo }) {
   const rich = !!last && last.status !== "error" && !!last.answer && t.heard === null;
 
   return (
-    <div ref={room} className={`today${narrow ? " is-narrow" : ""}`} data-mood={t.mood} style={{ paddingLeft: insets.left, paddingTop: insets.top, paddingRight: insets.right }}>
+    <div ref={room} className={`today${narrow ? " is-narrow" : ""}`} data-mood={t.mood} style={{ paddingLeft: insets.left, paddingTop: insets.top, paddingRight: insets.right, ["--today-top" as string]: `${insets.top}px`, ["--today-left" as string]: `${insets.left}px` }}>
       <ShibaRoom mood={t.mood} levels={wordsLevel} />
       <div className="today-veil" aria-hidden />
 
@@ -443,7 +443,7 @@ export function Today({ user }: { user: UserInfo }) {
       </main>
 
       <aside className="today-state" aria-label="Today">
-        <h2 className="today-panel-title">Today</h2>
+        <h2 className="today-panel-title f-sr-only">Today</h2>
         <TodayPanel
           data={{
             today,
