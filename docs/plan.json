@@ -89,9 +89,74 @@
       "id": "hosted",
       "name": "Hosted Foundation",
       "about": "One server everyone's apps and browsers reach, so the company's chat, boards and agents are shared"
+    },
+    {
+      "id": "primitives",
+      "name": "Primitives that compute",
+      "about": "Logic nodes, tools as nodes, agents that build and leave a trail, councils in dialog"
     }
   ],
   "cards": [
+    {
+      "id": "logic-nodes",
+      "title": "Logic nodes: watch, filter, gate, timer, collect and more as cards on the wires, run by the server, built by people and agents",
+      "kind": "plan",
+      "milestone": "primitives",
+      "area": "wires",
+      "status": "doing",
+      "body": "Josh, 2026-12-05: \"connecting a note to a filter, or a harness that looks for changes in that note, and the propagates it to a table ... In a factorio esque way there should be timers, and outputs, and conditions, and programming level concepts that are visualized that we can share with the agents.\"",
+      "issue": null
+    },
+    {
+      "id": "agent-trail-on-grid",
+      "title": "What agents did, on the grid itself: a mark on every card they touched that fades with time, their path, and notes they leave",
+      "kind": "plan",
+      "milestone": "primitives",
+      "area": "crew",
+      "status": "doing",
+      "body": "Josh, 2026-12-05: \"I see sometimes that Agents are in foundation, but I don't see them visualize that they worked on something, even if it is visual that fades with time, or leave notes and their thoughts.\"",
+      "issue": null
+    },
+    {
+      "id": "council-dialog",
+      "title": "A council in dialog: roles on seats, a lead that frames, a challenger from another lab, builders, a reviewer that sends work back",
+      "kind": "plan",
+      "milestone": "primitives",
+      "area": "crew",
+      "status": "doing",
+      "body": "Josh, 2026-12-05: \"Build this methodology into the Agent Council, they should be in dialog with each other ... both in the selectors of agents\" and on the grid. One press starts a bounded session with a turn cap; ChatGPT as Astra and Gemini as Neon beside Claude.",
+      "issue": null
+    },
+    {
+      "id": "avatar-registry",
+      "title": "Avatars kept by the server: made in the grid, published to the server's own set, said plainly on the card",
+      "kind": "plan",
+      "milestone": "primitives",
+      "area": "crew",
+      "status": "doing",
+      "body": "Josh, 2026-12-05: \"I want Avatars that we make to be part of the server ... be clear that we are exporting it to a server database that is updating them for foundation.\"",
+      "issue": null
+    },
+    {
+      "id": "form-tools-as-nodes",
+      "title": "Vision's tools as nodes: WoodForm, ShapeForm, the PEO stage, SystemForm and ComputeForm run from a card",
+      "kind": "plan",
+      "milestone": "primitives",
+      "area": "vision",
+      "status": "doing",
+      "body": "Josh, 2026-12-05: \"being able to call on them in primitive nodes of themselves, like woodform to build cabinets and produce CAM for the CNC, the Shapeform in outlining a surfboard project, and the PEO system ... SystemForm ... ComputeForm.\" A runner in Vision's repo that Foundation presses; a node per tool with typed ports, its files and tables out, and a link back to Vision.",
+      "issue": null
+    },
+    {
+      "id": "plan-grid",
+      "title": "The plan as a grid: every card a live object you can select, talk into and give feedback on, in step with GitHub",
+      "kind": "plan",
+      "milestone": "primitives",
+      "area": "board",
+      "status": "doing",
+      "body": "Josh, 2026-12-05: \"build a foundation grid for the plan ... sync it with the github issues and plan cards, bring those in as firstclass live objects ... allow me to select these, talk into them as well and provide live feedback.\" A Plan grid with a section per column and a card per plan card, read live from docs/plan.json; feedback by text or voice kept on the card and readable by agents; Sync stays a person's press.",
+      "issue": null
+    },
     {
       "id": "app-bridge-demo",
       "title": "A real app on the bridge: the example Stock count, and Save on an app's card",
