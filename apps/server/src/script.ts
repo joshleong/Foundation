@@ -152,6 +152,20 @@ export async function runScript(opts: { prompt: string; signal: AbortSignal; per
     return;
   }
 
+  // the grid's marks (browser checks): "[trail] read <card> change <card> in <section>" reads one card, changes another,
+  // makes a third and leaves a note in the changed one's margin, in that order
+  const trail = /\[trail\] read (\S+) change (\S+) in (\S+)/.exec(opts.prompt);
+  if (trail) {
+    const [, readId, changeId, sectionId] = trail;
+    await step("read_card", { id: readId });
+    await step("update_card", { id: changeId, markdown: "Checked against the brief: the dates hold." });
+    await step("add_note", { section: sectionId, title: "Follow-ups", markdown: "- Confirm the second supplier" });
+    await step("leave_note", { card: changeId, text: "I rewrote this from the brief; the dates are unchanged.", request_id: `trail-${changeId}` });
+    emit({ type: "text", text: "Read the brief, checked the plan against it, and wrote the follow-ups." });
+    emit({ type: "done", runtime: "script" });
+    return;
+  }
+
   const section = quoted(opts.prompt) ?? "Supply chain";
   // its reasoning, as a model's comes: in pieces, a little ahead of each stretch of work (docs/agent-harness.md §2)
   const think = async (text: string) => {

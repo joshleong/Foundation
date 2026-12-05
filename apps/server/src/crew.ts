@@ -326,10 +326,17 @@ function takeStep(m: CrewMember, doing: string): string {
   return doing;
 }
 
+/** told once when a run goes private (timeline.ts keeps it as the run's own fact, so its marks leave the grid) */
+const privateListeners = new Set<(m: CrewMember) => void>();
+export function onRunPrivate(fn: (m: CrewMember) => void) {
+  privateListeners.add(fn);
+}
+
 /** from now on this run's presence shows none of its reasoning (PRIVATE_READS) */
 export function markPrivate(m: CrewMember) {
   if (m.private) return;
   m.private = true;
+  for (const fn of privateListeners) fn(m);
   m.state.crew.thought = null;
   if (m.state.crew.guide) m.state.crew.guide = { ...m.state.crew.guide, note: undefined };
 }

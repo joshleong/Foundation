@@ -165,5 +165,41 @@ export interface HistoryHead extends TakeHead {
   thinned?: number;
 }
 
+/**
+ * What an agent did to a card, as the grid draws it (2026-12-05, Josh: "I don't see them visualize that they worked on
+ * something, even if it is visual that fades with time"). Derived on each read from the timeline's `agent.tool` events
+ * (no store of its own, and no route or tool makes one), per reader: a run that read beyond the grid leaves no mark for
+ * anyone but its asker, its earlier steps included. No words of the model's travel in a mark.
+ */
+export type TrailAct = "read" | "write" | "made";
+
+export interface TrailMark {
+  card: string;
+  section: string | null;
+  /** the agent's name (a council seat's, or the crew's) */
+  agent: string;
+  /** its colour: `--color-crew-<crew>` */
+  crew: number;
+  act: TrailAct;
+  /** the newest such step, ms */
+  at: number;
+  /** the run it was part of (its crew id), for its path and its trace; absent for an agent with no run (MCP) */
+  run?: string;
+  /** the reader asked for that run: "See the run" */
+  mine?: boolean;
+  /** what the step was, in the timeline's own words ("changed a card"), for a write or a card it made */
+  what?: string;
+}
+
+/** `GET /api/boards/:id/marks`: the newest per (card, agent, act) in the last TRAIL_MARK_MS, oldest first */
+export interface TrailMarks {
+  board: string;
+  now: number;
+  marks: TrailMark[];
+}
+
+/** how long a mark stays on the grid */
+export const TRAIL_MARK_MS = 7 * 24 * 3600_000;
+
 /** the longest a voice or video note may run, ms: these are short notes, not recordings */
 export const MEDIA_NOTE_MAX_MS = { audio: 5 * 60_000, video: 2 * 60_000 } as const;

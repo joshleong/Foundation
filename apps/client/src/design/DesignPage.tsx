@@ -263,6 +263,7 @@ import { SubGridDemo } from "./SubGridDemo";
 import { PointerDemo } from "./PointerDemo";
 import { CharacterStudioDemo } from "./CharacterStudioDemo";
 import { CollectionDemo } from "./CollectionDemo";
+import { TrailMarksDemo } from "./TrailMarksDemo";
 import { LocalDemo } from "./LocalDemo";
 import { ChatFormDemo } from "../chat/ChatDesign";
 import { UploaderDemo } from "./UploaderDemo";
@@ -299,7 +300,7 @@ export const CHAPTER_SECTIONS: Record<DesignChapter, string[]> = {
   chat: ["ChatForm"],
   machines: ["Machines"],
   agents: ["Running a job", "The crew", "Agents in a section", "Agents in the section"],
-  council: ["The council", "Behind the grid", "Collections", "Foundation's avatars"],
+  council: ["The council", "Behind the grid", "Trail on the grid", "Collections", "Foundation's avatars"],
   today: ["Today and the Shiba", "Today's row, what the Shiba says, adding an agent"],
   own: ["Settings, and grids inside grids", "People on a hosted server", "What agents may send outside", "Plan board", "Release notes", "Release page", "Rune renderer", "This computer"],
 };
@@ -1718,6 +1719,9 @@ function DesignSections() {
       </Section>
       <Section title="A run, step by step" note="2026-12-02, Josh: “a little more space between steps and paragraphs will make it easier to read.” The agent's pane shows its last run as a thread of steps (Thinking, under the seat): each thought and answer in the paragraphs it wrote (a blank line starts one; 8 px between them, at 1.6 line height), each step 16 px from the next on the thread. The chain behind the grid takes the same paragraphs, its capsules 12 px apart.">
         <TraceSpecimen />
+      </Section>
+      <Section title="Trail on the grid" note="2026-12-05, Josh: “I don't see them visualize that they worked on something, even if it is visual that fades with time, or leave notes.” Every card an agent read, changed or made carries its mark: a 2 px trace along the card's left edge and, in the margin, a 24 px chip in that agent's crew colour with an eye (read, dashed ring), a pen (changed) or a spark (made, filled), told apart by shape. Marks fade in steps by age, set on a one-minute clock and never animated: under 5 min full, under an hour 70 %, under a day 40 %, under a week 15 %, then gone. Three agents on a card, then +n. Rolled over: who, what, when; your own run offers See the run. Pressed: that one run's steps, numbered in the order it took them along a dotted line in its colour, no arrows. A margin note (leave_note) is a tab on the card's right edge with the agent's initial and its first words; pressed, it opens in place. Far out only the trace shows; Agents' marks in the grid's ⓘ pane turns them off. On tokens only.">
+        <TrailMarksDemo />
       </Section>
 
       <Section title="Collections" note="A collection gathers what the cards wired into it make: from the Character studio's flow, a stage's wire brings the pictures drawn there (sheets, expression sheets, portraits) and Output's brings the finished characters; another collection brings what it holds. ❖ in a section's right-click menu, and Character pipeline lays the whole flow into a section with one after Output. Folded (360 × 420) it is a stack of the five newest, fanned 9 px and 2.2° apart and opening wider on roll-over on the spring; Expand opens it to 920 × 700, a grid of tiles at least 140 wide, each on raised paper with a hairline (a character's tinted violet, as an agent's work is). A tile is pressed and pulled out as a copy, lifted as a carried card is; the tile stays, at 45 %, while its copy is out. Lay out in pipes it into a section, where each thing becomes a docked card the section arranges; its output dragged onto a section does the same. On tokens only.">

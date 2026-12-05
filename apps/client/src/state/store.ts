@@ -76,6 +76,8 @@ export interface NoteMeta extends ObjectBase {
   paper?: boolean;
   /** a Text's animation or particles (protocol NoteDoc.fx) */
   fx?: TextFx;
+  /** a margin note: drawn on this card's edge, not in the flow, while that card is here (protocol NoteDoc.about) */
+  about?: string;
 }
 
 export interface MediaMeta extends ObjectBase {
@@ -247,7 +249,8 @@ export function objectsInSection(sectionId: string): AnyObject[] {
     ...Object.values(st.media),
     ...Object.values(st.panels),
   ];
-  return all.filter((o) => o.sectionId === sectionId);
+  // a margin note is drawn on its card's edge (shell/TrailMarks.tsx), not in the flow, while that card is here
+  return all.filter((o) => o.sectionId === sectionId && !(("about" in o && o.about && getObject(o.about))));
 }
 
 export function allObjects(): AnyObject[] {
@@ -2169,6 +2172,14 @@ export function setNoteBare(id: string, bare: boolean) {
   if (!n || !!n.bare === bare) return;
   const { bare: _was, ...rest } = n;
   set({ notes: { ...state.notes, [id]: bare ? { ...rest, bare: true } : rest } });
+}
+
+/** a margin note taken off its card (null): an ordinary note in its section's flow again (protocol NoteDoc.about) */
+export function setNoteAbout(id: string, about: string | null) {
+  const n = state.notes[id];
+  if (!n || (n.about ?? null) === about) return;
+  const { about: _was, ...rest } = n;
+  set({ notes: { ...state.notes, [id]: about ? { ...rest, about } : rest } });
 }
 
 /** a note's name, changed on its card's bar (a double-click on it); the side menu's lists read it from the board */

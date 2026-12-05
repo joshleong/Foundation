@@ -22,6 +22,7 @@ import { isPageKind, wouldLoop } from "../lib/grids";
 import { THEMES } from "@foundation/ui";
 import { KIND_GLYPH, KIND_NAME, type BoardRow } from "./Shell";
 import { Egress } from "./EgressSettings";
+import { TrailMarksSwitch } from "./TrailMarks";
 
 interface Props {
   user: UserInfo;
@@ -101,6 +102,14 @@ export function SpaceInfo({ user, space, boards, onUpdate }: Props) {
                   </>
                 )}
                 {!isPageKind(kind) && <Counts />}
+                {!isPageKind(kind) && (
+                  <>
+                    <dt>Agents' marks</dt>
+                    <dd>
+                      <TrailMarksSwitch />
+                    </dd>
+                  </>
+                )}
               </dl>
             </section>
 

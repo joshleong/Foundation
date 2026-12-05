@@ -1,0 +1,277 @@
+/* What agents did, on the cards (TrailMarks.tsx). Violet is an agent's, always: each chip wears its agent's crew
+   colour (--trail-tone). Under the card's own chrome (its bar and corner buttons come later in the frame and lie
+   over it), in the card's margin, not over its words. Ages are steps set by a data attribute on a 60 s clock: no
+   animation at rest. Nothing here transitions a colour (the night fade drives the tokens). */
+
+.trail-marks {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  z-index: 0;
+}
+
+/* the trace: a thin line along the card's left edge, just outside it */
+.trail-edge {
+  position: absolute;
+  left: calc(-1 * var(--space-2) - 1px);
+  top: var(--space-3);
+  bottom: var(--space-3);
+  width: 2px;
+  border-radius: var(--radius-pill);
+  background: var(--trail-tone, var(--color-agent));
+}
+
+/* fading by age, in steps: under 5 min, under an hour, under a day, under 7 days */
+.trail-marks [data-age="fresh"] {
+  opacity: 1;
+}
+.trail-marks [data-age="hour"] {
+  opacity: 0.7;
+}
+.trail-marks [data-age="day"] {
+  opacity: 0.4;
+}
+.trail-marks [data-age="week"] {
+  opacity: 0.15;
+}
+
+/* the chips: a column in the left margin, from the card's top */
+.trail-chips {
+  position: absolute;
+  right: calc(100% + var(--space-3));
+  top: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--space-2);
+  pointer-events: auto;
+}
+.trail-chip-wrap {
+  position: relative;
+  display: flex;
+}
+.trail-chip {
+  display: grid;
+  place-items: center;
+  width: var(--space-6);
+  height: var(--space-6);
+  padding: 0;
+  border-radius: var(--radius-pill);
+  border: 1.5px solid var(--trail-tone);
+  background: var(--color-raise);
+  color: var(--trail-tone);
+  box-shadow: var(--shadow-card);
+  cursor: pointer;
+}
+/* a card it made is a filled chip: told apart by shape and fill, not by colour alone */
+.trail-chip[data-act="made"] {
+  background: var(--trail-tone);
+  color: var(--color-on-fill);
+}
+.trail-chip[data-act="read"] {
+  border-style: dashed;
+}
+.trail-chip.is-path,
+.trail-chip:focus-visible {
+  opacity: 1;
+  box-shadow: 0 0 0 3px var(--color-agent-dim), var(--shadow-card);
+}
+.trail-more {
+  font: 600 var(--text-11) / 1 var(--font-sans);
+  color: var(--color-agent);
+  pointer-events: none;
+}
+
+/* rolled over: who, what, when */
+.trail-tip {
+  position: absolute;
+  right: calc(100% + var(--space-3));
+  top: calc(-1 * var(--space-2));
+  display: none;
+  flex-direction: column;
+  gap: var(--space-2);
+  width: max-content;
+  max-width: 260px;
+  padding: var(--space-3) var(--space-4);
+  border-radius: var(--radius-pane);
+  border: 1px solid var(--color-line);
+  border-left: 3px solid var(--trail-tone);
+  background: var(--color-raise);
+  box-shadow: var(--shadow-pane);
+  font: 500 var(--text-12) / 1.35 var(--font-sans);
+  color: var(--color-frost);
+  z-index: 3;
+}
+.trail-tip b {
+  font-weight: 600;
+}
+.trail-tip-what {
+  color: var(--color-mist);
+}
+.trail-tip-acts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+.trail-chip-wrap:hover .trail-tip,
+.trail-chip-wrap:focus-within .trail-tip {
+  display: flex;
+}
+
+/* a margin note: a tab hung from the card's bottom edge at its right, its first words, in the gap below (clear of
+   this card's words and of its resize edge, which stays the card's) */
+.trail-margin {
+  position: absolute;
+  right: var(--space-4);
+  top: calc(100% + var(--space-1));
+  display: flex;
+  gap: var(--space-2);
+  pointer-events: auto;
+}
+.trail-note {
+  position: relative;
+  display: flex;
+}
+.trail-note-tab {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  max-width: 160px;
+  padding: var(--space-1) var(--space-3) var(--space-1) var(--space-2);
+  border: 1px solid var(--trail-tone);
+  border-top-width: 3px;
+  border-radius: 0 0 var(--radius-card) var(--radius-card);
+  background: var(--color-raise);
+  box-shadow: var(--shadow-card);
+  color: var(--color-frost);
+  font: 500 var(--text-11) / 1.3 var(--font-sans);
+  cursor: pointer;
+}
+.trail-note-who {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: var(--space-5);
+  height: var(--space-5);
+  border-radius: var(--radius-pill);
+  background: var(--trail-tone);
+  color: var(--color-on-fill);
+  font: 700 var(--text-11) / 1 var(--font-sans);
+}
+.trail-note-first {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.trail-note-open {
+  position: absolute;
+  right: 0;
+  top: calc(100% + var(--space-2));
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  width: 260px;
+  padding: var(--space-4);
+  border-radius: var(--radius-pane);
+  border: 1px solid var(--color-line);
+  border-left: 3px solid var(--trail-tone);
+  background: var(--color-raise);
+  box-shadow: var(--shadow-pane);
+  font: 500 var(--text-13) / 1.45 var(--font-sans);
+  color: var(--color-frost);
+  z-index: 3;
+}
+/* a tip or an open note is drawn over the neighbouring cards, as a risen bar is (App.css) */
+:is(.frame-anchor, .table-anchor):has(.trail-chip-wrap:hover, .trail-chip-wrap:focus-within, .trail-note.is-open) {
+  z-index: 3;
+}
+.trail-note-words {
+  white-space: pre-wrap;
+}
+
+/* one run's steps, in order: a dotted line in its colour and a number at each stop, no arrows */
+.trail-path {
+  pointer-events: none;
+}
+.trail-path-line {
+  fill: none;
+  stroke: var(--trail-tone);
+  stroke-width: 2;
+  stroke-dasharray: 2 6;
+  stroke-linecap: round;
+}
+.trail-path-stop circle {
+  fill: var(--trail-tone);
+  stroke: var(--color-raise);
+  stroke-width: 2;
+}
+.trail-path-stop text {
+  fill: var(--color-on-fill);
+  font: 700 var(--text-11) / 1 var(--font-sans);
+  text-anchor: middle;
+}
+
+.trail-switch {
+  display: inline-flex;
+  gap: var(--space-2);
+}
+
+/* #/design: Trail on the grid (design/TrailMarksDemo.tsx) */
+.trail-demo {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-7);
+  padding-left: var(--space-7);
+}
+.trail-demo-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: var(--space-7) calc(var(--space-7) + var(--space-6));
+}
+.trail-demo-cell {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+}
+.trail-demo-card {
+  min-height: 96px;
+  padding: var(--space-4) var(--space-5);
+}
+.trail-demo-title {
+  font: 600 var(--text-13) / 1.3 var(--font-sans);
+  color: var(--color-frost);
+}
+.trail-demo-lines {
+  font: 400 var(--text-12) / 1.4 var(--font-sans);
+  color: var(--color-mist);
+}
+.trail-demo-label {
+  max-width: 240px;
+  font: 500 var(--text-11) / 1.4 var(--font-sans);
+  color: var(--color-mist);
+}
+.trail-demo-open {
+  padding-bottom: 180px;
+}
+.trail-demo-path {
+  position: relative;
+  height: 260px;
+  max-width: 100%;
+  overflow-x: auto;
+}
+.trail-demo-abs {
+  position: absolute;
+}
+.trail-demo-path .trail-path {
+  position: absolute;
+  left: 0;
+  top: 0;
+  z-index: 1;
+}
+.trail-demo-path-label {
+  position: absolute;
+  left: var(--space-7);
+  bottom: 0;
+  max-width: none;
+}

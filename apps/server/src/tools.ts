@@ -40,6 +40,7 @@ import {
   type LinkDoc,
   type NoteDoc,
   NOTE_SIZES,
+  MARGIN_NOTE_CHARS,
   TEXT_FX,
   TEXT_PX,
   TEXT_PX_MAX,
@@ -580,6 +581,26 @@ export const TOOLS: BoardTool[] = [
       });
       touch(ctx, note.id, `wrote “${title}”`);
       return { id: note.id };
+    },
+  }),
+  def({
+    name: "leave_note",
+    description: `Leave a short note in a card's margin: a few words a person will read beside it, such as why you changed it or what is still open (at most ${MARGIN_NOTE_CHARS} characters). It shows as a tab on the card's edge with your name, and is a real note people can open, edit, take off the card or remove. Leave one when you changed something a person will want explained; not for every step.`,
+    schema: z.object({ card: z.string(), text: z.string().trim().min(1).max(MARGIN_NOTE_CHARS), request_id: z.string() }),
+    write: true,
+    run: (ctx, { card, text }) => {
+      // who left it is the run's seat (or the agent's session), never a name in the request
+      const by = crewMember(ctx.crew)?.name ?? (ctx.person ? undefined : scopeActorOf(ctx).name);
+      const note = editBoard(ctx.boardId, "agent", (doc) => {
+        const o = boardMaps(doc).objects.get(card);
+        if (!o) throw new HttpError(404, `No card “${card}” on this grid: read_board gives the cards' ids`);
+        const words = oneLine(text);
+        const n: NoteDoc & { text: string } = { id: uid("note"), kind: "note", sectionId: o.sectionId, name: words.length > 40 ? `${words.slice(0, 39)}…` : words, x: 0, y: 0, float: false, bornAt: Date.now(), w: 280, h: 160, text, about: o.id, ...(by ? { createdBy: by } : {}) };
+        putNote(doc, n);
+        return n;
+      });
+      touch(ctx, card, `left a note on a card`);
+      return { id: note.id, about: card };
     },
   }),
   def({
@@ -2235,7 +2256,9 @@ export async function runTool(ctx: ToolCtx, name: string, rawInput: unknown): Pr
     if (ctx.person) return; // a person's own call is their edits, in Changes
     // the card it acted on: what it named, or else what it made (a result's id, checked against the board in timeline.ts)
     const made = result && typeof result === "object" && typeof (result as { id?: unknown }).id === "string" ? (result as { id: string }).id : null;
-    recordToolCall({ board: ctx.boardId, tool: name, ok, actor, read: READ_TOOLS.has(name), target: target(), made, requestKey: key, ...(name === "run_code" ? { codeLines: String((parsed.data as { code?: string }).code ?? "").split("\n").length } : {}) });
+    // the grid's marks read from this line: whether it wrote (the tool's own flag), its colour, and whether its run had read beyond the grid
+    const crew = member && member.boardId === ctx.boardId ? { hue: member.hue, private: Boolean(member.private) } : {};
+    recordToolCall({ board: ctx.boardId, tool: name, ok, actor, read: READ_TOOLS.has(name), writes: Boolean(tool.write), target: target(), made, requestKey: key, ...crew, ...(name === "run_code" ? { codeLines: String((parsed.data as { code?: string }).code ?? "").split("\n").length } : {}) });
   };
   let out: unknown;
   try {

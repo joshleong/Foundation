@@ -242,7 +242,14 @@ export interface NoteDoc extends ObjectBaseDoc {
   paper?: boolean;
   /** a Text's animation or particles (unset: none) */
   fx?: TextFx;
+  /**
+   * A margin note (2026-12-05): the card it is about. It is drawn as a tab on that card's edge rather than in the
+   * flow, while that card is on the grid; cleared, it is an ordinary note again. An agent leaves one with leave_note.
+   */
+  about?: string;
 }
+/** the most a margin note says */
+export const MARGIN_NOTE_CHARS = 280;
 /** a Text's size when it's made, and the most and least it can be set */
 export const TEXT_PX = 48;
 export const TEXT_PX_MIN = 12;
