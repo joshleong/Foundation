@@ -159,7 +159,8 @@ test("3 · Disconnect stops the flow; what's emitted after doesn't arrive; ⌘Z 
 
 test("4 · the flow examples: each wire's chip says what its system answered", async () => {
   const out = await tool<{ section: string; links: string[] }>("lay_flow_examples", {});
-  expect(out.links.length).toBe(2);
+  // two connector wires, and five for the logic nodes' two examples (nodes.spec.ts, nodes.test.ts)
+  expect(out.links.length).toBe(7);
   await frame(ada, out.section);
   await settle(ada, 2500);
   // a test server has no BomForm configured: its chip and its table say so, plainly
@@ -208,5 +209,65 @@ test("6 · #/design shows the samples, the chip's states and the lens bar, day a
     await expect(demo.locator(".flow-sample.is-rows td").first()).toHaveText("UL-2271");
     await settle(ada, 500);
     await demo.screenshot({ path: `${SHOTS}/08_design-${when}.png` });
+  }
+});
+
+test("7 · a wire's packets run when a value arrives, not while one is there; the wire and the table say when", async () => {
+  const NEW = "../../docs/evidence/2026-12-04_wire-deliveries";
+  mkdirSync(NEW, { recursive: true });
+  for (const when of ["night", "day"] as const) {
+    await ada.emulateMedia({ colorScheme: when === "day" ? "light" : "dark" });
+    // the specimen: three wires, and Send puts a value on the third
+    await ada.goto("/#/design");
+    const demo = ada.locator("[data-wire-states]");
+    await demo.scrollIntoViewIfNeeded();
+    await expect(demo.locator(".pipe.is-sending")).toHaveCount(0);
+    await demo.locator("[data-wire-send]").click();
+    await expect(demo.locator(".pipe.is-live.is-sending")).toHaveCount(1);
+    await settle(ada, 300);
+    await demo.screenshot({ path: `${NEW}/01_design-wire-states-sending-${when}.png` });
+    await expect(demo.locator(".pipe.is-sending")).toHaveCount(0, { timeout: 4000 });
+    await demo.screenshot({ path: `${NEW}/02_design-wire-states-rest-${when}.png` });
+
+    // the grid: the wire into Parts holds the app's rows from before this page opened. Lit, and still
+    await ada.goto(`/?board=${board}`);
+    await waitLive(ada);
+    const flow = await ada.evaluate(() => Object.values((window as unknown as { __foundation: { getState(): { sections: Record<string, { id: string; name: string }> } } }).__foundation.getState().sections).find((s) => s.name === "Flow")!.id);
+    await frame(ada, flow);
+    await settle(ada, 1500);
+    const at = await wirePoint(ada, TABLE);
+    const pipe = ada.locator(`.port-layer .pipe:has(#clip-${at.id})`);
+    await expect(pipe).toHaveClass(/is-live/);
+    await expect(pipe).not.toHaveClass(/is-sending/);
+    expect(await pipe.locator(".pipe-pulse").evaluate((el) => getComputedStyle(el).animationName), "no packets on a value that was already there").toBe("none");
+    // its bar (a press on the wire) says what is on it, and nothing about when: nothing has arrived since the grid was opened
+    const bar = ada.locator(`.wire-bar[data-wire-bar="${at.id}"]`);
+    await ada.mouse.click(at.x, at.y);
+    await expect(bar).toBeVisible();
+    await expect(bar.locator("[data-arrived]")).toHaveCount(0);
+    await ada.mouse.click(30, 450);
+    await expect(bar).toHaveCount(0);
+    await ada.screenshot({ path: `${NEW}/03_grid-holding-${when}.png` });
+
+    // the app sends a new list: packets, for a moment
+    await tool("send_to_port", { panel: APP, port: "parts", value: [{ part: `rotor ${when}`, qty: 9, vendor: "Spin" }, { part: "stator", qty: 9, vendor: "Spin" }] });
+    await expect(pipe).toHaveClass(/is-sending/);
+    expect(await pipe.locator(".pipe-pulse").evaluate((el) => getComputedStyle(el).animationName)).toBe("pipe-flow");
+    await ada.screenshot({ path: `${NEW}/04_grid-sending-${when}.png` });
+    await expect.poll(() => sheetText(ada, TABLE)).toContain(`rotor ${when}`);
+    const feed = ada.locator(`[data-table-feed="${TABLE}"]`);
+    await expect(feed.locator("[data-feed-when]"), "the table says when its rows came").toHaveText("just now");
+    await expect(pipe).not.toHaveClass(/is-sending/, { timeout: 5000 });
+    // and the wire says when, counting
+    await ada.mouse.click(at.x, at.y);
+    await expect(bar.locator("[data-arrived]")).toHaveText(/^arrived (just now|\d+ s ago)$/);
+    await ada.screenshot({ path: `${NEW}/05_grid-arrived-on-the-bar-${when}.png` });
+    await ada.mouse.click(30, 450);
+    await expect(bar).toHaveCount(0);
+
+    // the same list again is not a delivery
+    await tool("send_to_port", { panel: APP, port: "parts", value: [{ part: `rotor ${when}`, qty: 9, vendor: "Spin" }, { part: "stator", qty: 9, vendor: "Spin" }] });
+    await settle(ada, 900);
+    await expect(pipe).not.toHaveClass(/is-sending/);
   }
 });

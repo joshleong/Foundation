@@ -1,6 +1,6 @@
 /**
  * The draggable edge of a floor pane (side pane, session, search). Invisible
- * at rest; the pointer finds a hairline and a grab knob. Double-click resets.
+ * at rest; the pointer finds a hairline and a small handle at its middle. Double-click resets.
  */
 
 import { useRef, useState } from "react";
@@ -73,6 +73,7 @@ export function FloorEdge({ side, value, min, max, initial, onChange, label }: P
       }}
     >
       <span className="floor-edge-line" />
+      <span className="floor-edge-knob" aria-hidden />
     </div>
   );
 }

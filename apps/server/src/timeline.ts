@@ -39,7 +39,11 @@ import {
   type TimelineEvent,
   type TimelineRef,
   type TimelineSlice,
+  type TrailAct,
+  type TrailMark,
+  type TrailMarks,
   type UserInfo,
+  TRAIL_MARK_MS,
 } from "@foundation/protocol";
 import { all, db, one, run } from "./db.ts";
 import { getBoard, liveBoardIds, nudgeTimeline, onBoardOpen, onBoardsClosed, onBoardUpdate, socketUserId, whoIsOn, type Board } from "./boards.ts";
@@ -49,6 +53,7 @@ import { canSeeChannel, getChannel } from "./chat.ts";
 import { sessionFor } from "./huddles.ts";
 import { HttpError, type Router } from "./http.ts";
 import { requireUser } from "./auth.ts";
+import { onRunPrivate } from "./crew.ts";
 
 db.exec(`
 create table if not exists timeline_base (
@@ -567,13 +572,12 @@ function flushLive(l: Live) {
 /** write every board's gathered burst now (tests, shutdown, before reading) */
 export function flushTimeline() {
   for (const l of lives.values()) flushLive(l);
-  for (const p of [...pendingReads.values()]) flushRead(p);
+  for (const p of [...pendingReads.values()]) closeRead(p);
 }
 
 function flushBoard(boardId: string) {
   const l = lives.get(boardId);
   if (l) flushLive(l);
-  for (const p of [...pendingReads.values()]) if (p.ev.board === boardId) flushRead(p);
 }
 
 /**
@@ -1043,7 +1047,7 @@ export function startTimeline() {
   for (const id of liveBoardIds()) attach(getBoard(id));
   onBoardsClosed(() => {
     for (const l of [...lives.values()]) forget(l);
-    for (const p of [...pendingReads.values()]) flushRead(p);
+    for (const p of [...pendingReads.values()]) closeRead(p);
   });
 }
 
@@ -1087,41 +1091,55 @@ export function toolWords(name: string): string {
 
 interface PendingRead {
   key: string;
+  /** the event already recorded for the first read; later reads in the window count into it */
+  id: string;
   ev: NewEvent;
   n: number;
+  /** the cards these reads named, each with when it was first read (the grid's marks, never shown on the timeline) */
+  cards: Array<[string, number]>;
   timer: ReturnType<typeof setTimeout>;
 }
 const pendingReads = new Map<string, PendingRead>();
 /** how many tool calls each agent (by its crew id) has made, for its run's line */
 const toolCounts = new Map<string, number>();
+/** the most cards one counted read keeps */
+const READ_CARDS = 100;
 
-function flushRead(p: PendingRead) {
+function closeRead(p: PendingRead) {
   clearTimeout(p.timer);
   pendingReads.delete(p.key);
-  recordEvent({ ...p.ev, text: p.n > 1 ? `${p.ev.text} (${p.n} times)` : p.ev.text, data: { ...p.ev.data, ...(p.n > 1 ? { n: p.n } : {}) } });
 }
 
 /**
  * runTool (tools.ts), after an agent's call was allowed and ran: one event in the Behind the scenes lane. A
  * replayed request_id never gets here (runTool answers it before running). Reads by one agent with one tool are
- * one event per 30 s, counted. run_code is `agent.code`, with its length and never its text.
+ * one event per 30 s, recorded at the first and counted as more come (so the grid's marks arrive at once). run_code
+ * is `agent.code`, with its length and never its text.
+ *
+ * Kept for the grid's marks (`marksFor`), in the server's own keys: what the step did to its card (`_act`: read, write,
+ * or made, from the tool's own `write` flag), the person it worked for (`_by`), its colour (`_hue`), and whether its
+ * run had read beyond the grid by then (`_private`; the run's span keeps it for the whole run, `markRunPrivate`).
  */
-export function recordToolCall(c: { board: string; tool: string; ok: boolean; actor: ScopeActor; read: boolean; target?: string | null; made?: string | null; requestKey?: string | null; codeLines?: number }) {
+export function recordToolCall(c: { board: string; tool: string; ok: boolean; actor: ScopeActor; read: boolean; writes?: boolean; target?: string | null; made?: string | null; requestKey?: string | null; codeLines?: number; hue?: number; private?: boolean }) {
   try {
     if (c.actor.kind !== "agent") return;
     if (c.actor.id && toolCounts.has(c.actor.id)) toolCounts.set(c.actor.id, (toolCounts.get(c.actor.id) ?? 0) + 1);
     let object: string | null = null;
     let section: string | null = null;
+    let madeIt = false;
     const l = lives.get(c.board);
     const m = (c.target || c.made) && l && !l.board.doc.isDestroyed ? boardMaps(l.board.doc) : null;
     if (m) {
-      const o = (c.target ? m.objects.get(c.target) : undefined) ?? (c.made ? m.objects.get(c.made) : undefined);
+      const named = c.target ? m.objects.get(c.target) : undefined;
+      const o = named ?? (c.made ? m.objects.get(c.made) : undefined);
       if (o) {
         object = o.id;
         section = o.sectionId;
+        madeIt = !named;
       } else if (c.target && m.sections.has(c.target)) section = c.target;
     }
     const isCode = c.tool === "run_code";
+    const act = c.writes ? (madeIt ? "made" : "write") : "read";
     const ev: NewEvent = {
       board: c.board,
       at: Date.now(),
@@ -1131,7 +1149,14 @@ export function recordToolCall(c: { board: string; tool: string; ok: boolean; ac
       kind: isCode ? "agent.code" : "agent.tool",
       text: isCode ? `ran a script of ${c.codeLines ?? 0} line${c.codeLines === 1 ? "" : "s"}` : toolWords(c.tool),
       // a label the caller gave itself (MCP ?as=) rides along as a claim; who it is comes from the session
-      data: { ...(isCode ? { lines: c.codeLines ?? 0, ok: c.ok } : { tool: c.tool, ok: c.ok }), ...(c.actor.claim ? { as: c.actor.claim, claimed: true } : {}) },
+      data: {
+        ...(isCode ? { lines: c.codeLines ?? 0, ok: c.ok } : { tool: c.tool, ok: c.ok }),
+        ...(c.actor.claim ? { as: c.actor.claim, claimed: true } : {}),
+        _act: act,
+        ...(c.actor.forId ? { _by: c.actor.forId } : {}),
+        ...(c.hue !== undefined ? { _hue: c.hue } : {}),
+        ...(c.private ? { _private: true } : {}),
+      },
       // only a call that worked takes its request_id: a failed one may be run again with the same id, and that try is shown too
       requestKey: c.ok ? (c.requestKey ?? null) : null,
     };
@@ -1139,17 +1164,32 @@ export function recordToolCall(c: { board: string; tool: string; ok: boolean; ac
       recordEvent(ev);
       return;
     }
-    const key = `${c.board}|${c.actor.kind}:${c.actor.id ?? c.actor.name}|${c.tool}|${c.ok}`;
+    const key = `${c.board}|${c.actor.kind}:${c.actor.id ?? c.actor.name}|${c.tool}|${c.ok}|${c.private ? 1 : 0}`;
     const had = pendingReads.get(key);
     if (had) {
       had.n++;
+      if (object && had.cards.length < READ_CARDS && !had.cards.some(([id]) => id === object)) had.cards.push([object, Date.now()]);
+      patchEvent(c.board, had.id, `${had.ev.text} (${had.n} times)`, { ...had.ev.data, n: had.n, _cards: had.cards });
       return;
     }
-    const p: PendingRead = { key, ev, n: 1, timer: actorScope.exit(() => setTimeout(() => flushRead(p), readCoalesceMs())) };
+    const cards: Array<[string, number]> = object ? [[object, ev.at!]] : [];
+    const id = recordEvent({ ...ev, data: { ...ev.data, _cards: cards } });
+    if (!id) return;
+    const p: PendingRead = { key, id, ev, n: 1, cards, timer: actorScope.exit(() => setTimeout(() => closeRead(p), readCoalesceMs())) };
     p.timer.unref?.();
     pendingReads.set(key, p);
   } catch (e) {
     console.error("timeline: couldn't record a tool call", e);
+  }
+}
+
+/** a counted read says more: its words and its data, and the windows on the grid hear of it */
+function patchEvent(board: string, id: string, text: string, data: Record<string, unknown>) {
+  try {
+    run("update timeline_events set text = ?, data_json = ? where id = ?", clip(text, 300), JSON.stringify(data), id);
+    nudge(board);
+  } catch (err) {
+    console.error(`timeline: couldn't count a read: ${(err as Error).message}`);
   }
 }
 
@@ -1177,10 +1217,30 @@ export function runStarted(r: { board: string; section?: string | null; runId: s
     });
   }
   toolCounts.set(r.agent.id, 0);
-  const id = recordEvent({ board: r.board, section: r.section ?? null, kind: "agent.run", actor, text: `working for ${r.user.name}`, ref: { type: "run", id: r.runId } });
+  // the run's own facts, kept on its span for the grid's marks: who it worked for, and (markRunPrivate) whether it read beyond the grid
+  const id = recordEvent({ board: r.board, section: r.section ?? null, kind: "agent.run", actor, text: `working for ${r.user.name}`, ref: { type: "run", id: r.runId }, data: { _by: r.user.id } });
   if (id) runSpans.set(r.runId, id);
   return id;
 }
+
+/**
+ * A run read beyond the grid (crew.ts markPrivate): kept on its span, for good. From then on the grid's marks of
+ * that run, its earlier steps included, are its asker's alone (marksFor reads this for every reader, every time), and
+ * the windows on the grid hear of it so the marks leave them too.
+ */
+export function markRunPrivate(board: string, crewId: string) {
+  try {
+    const span = one<{ id: string; data_json: string | null }>("select id, data_json from timeline_events where board_id = ? and kind = 'agent.run' and actor_id = ? order by at desc limit 1", board, crewId);
+    if (span) {
+      const data = { ...(span.data_json ? (JSON.parse(span.data_json) as Record<string, unknown>) : {}), _private: true };
+      run("update timeline_events set data_json = ? where id = ?", JSON.stringify(data), span.id);
+    }
+    nudge(board);
+  } catch (err) {
+    console.error(`timeline: couldn't keep that a run went private: ${(err as Error).message}`);
+  }
+}
+onRunPrivate((m) => markRunPrivate(m.boardId, m.id));
 
 /**
  * A run ends. `answer`: it said something back; `private`: it read beyond the grid (crew.ts `markPrivate`, the
@@ -1190,7 +1250,7 @@ export function runStarted(r: { board: string; section?: string | null; runId: s
 export function runEnded(r: { board: string; section?: string | null; runId: string; agent: { id: string; name: string }; user: { id: string; name: string }; answered: boolean; private: boolean; why?: "read" | "ask" }) {
   const steps = toolCountOf(r.agent.id);
   toolCounts.delete(r.agent.id);
-  for (const p of [...pendingReads.values()]) if (p.ev.actor.id === r.agent.id) flushRead(p);
+  for (const p of [...pendingReads.values()]) if (p.ev.actor.id === r.agent.id) closeRead(p);
   endEvent(runSpans.get(r.runId), Date.now(), { text: `worked for ${r.user.name}: ${steps} step${steps === 1 ? "" : "s"}`, data: { steps } });
   runSpans.delete(r.runId);
   if (r.answered) {
@@ -1267,11 +1327,131 @@ export function answerFor(runId: string, reader: UserInfo): { state: "running" |
   return text ? { state: "answered", text } : { state: "none" };
 }
 
-/** one stored event as this reader gets it: the server's own keys never leave; an ask's and an answer's words only as far as they may */
-function eventFor(r: EventRow, reader: UserInfo): TimelineEvent {
+// ---------- the grid's marks: what agents did to its cards ----------
+
+interface RunFact {
+  at: number;
+  by: string | null;
+  private: boolean;
+}
+
+/**
+ * The runs' own facts (their spans: who each worked for, whether it read beyond the grid), for the agents these
+ * rows name. A step belongs to the newest span of its agent begun at or before it.
+ */
+function runFacts(boardId: string, rows: EventRow[]): (r: EventRow) => RunFact | null {
+  const ids = [...new Set(rows.filter((r) => r.actor_kind === "agent" && r.actor_id).map((r) => r.actor_id!))];
+  const by = new Map<string, RunFact[]>();
+  for (let i = 0; i < ids.length; i += 400) {
+    const part = ids.slice(i, i + 400);
+    for (const s of all<{ actor_id: string; at: number; data_json: string | null }>(
+      `select actor_id, at, data_json from timeline_events where board_id = ? and kind = 'agent.run' and actor_id in (${part.map(() => "?").join(", ")}) order by at`,
+      boardId,
+      ...part,
+    )) {
+      let d: Record<string, unknown> = {};
+      try {
+        d = rec(s.data_json ? JSON.parse(s.data_json) : null) ?? {};
+      } catch {
+        /* a span that can't be read says nothing more */
+      }
+      const list = by.get(s.actor_id) ?? [];
+      list.push({ at: s.at, by: idOf(d._by), private: d._private === true });
+      by.set(s.actor_id, list);
+    }
+  }
+  return (r) => {
+    const list = r.actor_id ? by.get(r.actor_id) : undefined;
+    if (!list) return null;
+    let f: RunFact | null = null;
+    for (const s of list) if (s.at <= r.at + 1000) f = s;
+    return f;
+  };
+}
+
+/** is this agent step's card hidden from this reader: its run read beyond the grid (at any time) and they didn't ask for it */
+function stepHidden(r: EventRow, raw: Record<string, unknown>, fact: RunFact | null, reader: UserInfo): boolean {
+  if (!(fact?.private || raw._private === true)) return false;
+  const asker = fact?.by ?? idOf(raw._by);
+  return asker !== reader.id;
+}
+
+const ACTS = new Set<TrailAct>(["read", "write", "made"]);
+/** the most steps one read of the marks looks at */
+const MARK_ROWS = 5000;
+
+/**
+ * A grid's marks for one reader (`GET /api/boards/:id/marks`): every card an agent read, changed or made in the last
+ * TRAIL_MARK_MS, the newest per (card, agent, act), derived from the timeline's `agent.tool` events every time it is
+ * asked (no store of its own). A run that read beyond the grid leaves no mark for anyone but its asker, its steps
+ * before that included. Only what is on the grid now; a row that can't be read costs its own mark. Never writes.
+ */
+export function marksFor(reader: UserInfo, boardId: string): TrailMarks {
+  const now = Date.now();
+  const objects = boardMaps(liveDoc(boardId)).objects;
+  const rows = all<EventRow>("select rowid as n, * from timeline_events where board_id = ? and kind = 'agent.tool' and at >= ? order by at desc, rowid desc limit ?", boardId, now - TRAIL_MARK_MS, MARK_ROWS);
+  const factOf = runFacts(boardId, rows);
+  const best = new Map<string, TrailMark>();
+  for (const r of rows) {
+    try {
+      const raw = rec(r.data_json ? JSON.parse(r.data_json) : null) ?? {};
+      if (raw.ok === false || !ACTS.has(raw._act as TrailAct)) continue;
+      const fact = factOf(r);
+      if (stepHidden(r, raw, fact, reader)) continue;
+      const act = raw._act as TrailAct;
+      const asker = fact?.by ?? idOf(raw._by);
+      const cards: Array<[string, number]> = [];
+      if (act === "read" && Array.isArray(raw._cards) && raw._cards.length) {
+        for (const c of raw._cards) if (Array.isArray(c) && idOf(c[0]) && numOf(c[1]) !== null) cards.push([c[0] as string, c[1] as number]);
+      } else if (r.object_id) cards.push([r.object_id, r.at]);
+      const agent = clip(r.actor_name, 40) || "An agent";
+      const hue = numOf(raw._hue);
+      const run = r.actor_id?.startsWith("crew_") ? r.actor_id : undefined;
+      for (const [card, at] of cards) {
+        const o = rec(objects.get(card));
+        if (!o) continue;
+        const key = `${card}\u0000${agent}\u0000${act}`;
+        const had = best.get(key);
+        if (had && had.at >= at) continue;
+        best.set(key, {
+          card,
+          section: idOf(o.sectionId),
+          agent,
+          crew: hue !== null ? ((Math.floor(hue) % CREW_COLOURS) + CREW_COLOURS) % CREW_COLOURS : hashHue(agent),
+          act,
+          at,
+          ...(run ? { run } : {}),
+          ...(asker && asker === reader.id ? { mine: true } : {}),
+          ...(act !== "read" ? { what: clip(r.text, 80) } : {}),
+        });
+      }
+    } catch {
+      /* a malformed row: its own mark is lost, never the list */
+    }
+  }
+  return { board: boardId, now, marks: [...best.values()].sort((a, b) => a.at - b.at) };
+}
+
+/** the crew's colours the browsers know (crew.ts CREW_HUES) */
+const CREW_COLOURS = 6;
+const hashHue = (s: string) => {
+  let h = 2166136261;
+  for (let i = 0; i < s.length; i++) h = Math.imul(h ^ s.charCodeAt(i), 16777619);
+  return (h >>> 0) % CREW_COLOURS;
+};
+
+/**
+ * One stored event as this reader gets it: the server's own keys never leave; an ask's and an answer's words only as
+ * far as they may. A hidden step (an agent's step whose run read beyond the grid, to anyone but its asker) is only
+ * "reading" or "changing the grid" in its section: no tool, no card, no step words (the work trail's own rule).
+ */
+function eventFor(r: EventRow, reader: UserInfo, hideStep = false): TimelineEvent {
   const raw = r.data_json ? (JSON.parse(r.data_json) as Record<string, unknown>) : {};
   const data: Record<string, unknown> = {};
-  for (const [k, v] of Object.entries(raw)) if (!k.startsWith("_")) data[k] = v;
+  if (hideStep) {
+    if (typeof raw.ok === "boolean") data.ok = raw.ok;
+    r = { ...r, object_id: null, text: raw._act === "read" ? "reading" : "changing the grid" };
+  } else for (const [k, v] of Object.entries(raw)) if (!k.startsWith("_")) data[k] = v;
   let withheld: string | undefined;
   if (r.kind === "chat.ask" || r.kind === "chat.answer") {
     const runId = String(raw._run ?? "");
@@ -1465,7 +1645,17 @@ export function timelineFor(reader: UserInfo, boardId: string, qy: SliceQuery): 
   // one order, the same for every reader and every read: time, then the order the server recorded them in
   const order = new Map<string, number>();
   for (const r of [...rows, ...spans]) order.set(r.id, r.n ?? 0);
-  let events = [...rows, ...spans].map((r) => eventFor(r, reader));
+  // an agent's step names its card only as the grid's marks do: not to others once its run read beyond the grid
+  const factOf = runFacts(boardId, rows.filter((r) => r.kind === "agent.tool" || r.kind === "agent.code"));
+  const hides = (r: EventRow) => {
+    if (r.kind !== "agent.tool" && r.kind !== "agent.code") return false;
+    try {
+      return stepHidden(r, rec(r.data_json ? JSON.parse(r.data_json) : null) ?? {}, factOf(r), reader);
+    } catch {
+      return true;
+    }
+  };
+  let events = [...rows, ...spans].map((r) => eventFor(r, reader, hides(r)));
   events.push(...chatMessages(reader, boardId, doc, from, to, limit + 1, under), ...huddleSpans(reader, boardId, doc, from, to, under));
   events.sort((a, b) => a.at - b.at || (order.get(a.id) ?? Number.MAX_SAFE_INTEGER) - (order.get(b.id) ?? Number.MAX_SAFE_INTEGER) || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
   const more = events.length > limit;
@@ -1657,6 +1847,12 @@ export function timelineRoutes(r: Router) {
     const section = req.query.get("section") || null;
     if (section && (section.length > 80 || !/^[\w:*.-]+$/.test(section))) throw new HttpError(400, "section is a section's id");
     return timelineFor(u, req.params.id, { section: section === "*" ? null : section, from, to, limit });
+  });
+  // what agents did to the grid's cards, for this reader (marksFor): a read, anyone who can see the grid
+  r.get("/api/boards/:id/marks", (req) => {
+    const u = requireUser(req);
+    seeBoard(u, req.params.id);
+    return marksFor(u, req.params.id);
   });
   r.get("/api/boards/:id/history", (req, res) => {
     const u = requireUser(req);

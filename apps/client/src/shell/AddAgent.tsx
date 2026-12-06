@@ -41,12 +41,16 @@ import { setUi, toast, useUi } from "../state/ui";
 import { activeBoard } from "../sync/board";
 import { openExternal } from "../utils/media";
 import { Still } from "../characters/Avatar";
+import { NewAvatar } from "../characters/NewAvatar";
+import { startAvatar } from "../lib/characterStudio";
 import { ProviderMark, providerOf, type Provider } from "../characters/providers";
 import { chooseAvatar, readyCharacters, useRoster, type RosterCharacter } from "../characters/roster";
 import { T3AddForm, type T3Agent, type T3Local, type T3Preset } from "./AgentsPane";
 import { ClaudeKey, ClaudeModelPicker, Federation, McpConnect, OLDER_WORDS, Readiness, wayState, type ClaudeWayId } from "./AgentSetup";
 import { VendorConnect } from "./VendorSetup";
 import { refreshVendors, useVendors, type VendorId } from "../lib/vendorAgents";
+import type { CouncilRole } from "@foundation/protocol";
+import { RolePicker } from "../characters/CouncilSession";
 
 export type KindId = "claude" | VendorId | "t3";
 export type T3WayId = "t3" | "key" | "local";
@@ -71,6 +75,9 @@ export const KINDS: Array<{ id: KindId; label: string; what: string; provider?: 
   { id: "amazon", label: "Amazon", provider: "amazon", what: "Amazon's open-weight models, run by Foundation on Amazon Bedrock's API. A Bedrock key an admin stores here pays." },
   { id: "t3", label: "T3", what: "A separate harness: T3 Code runs an agent program on this computer (Claude Code, Codex, Antigravity or a local model) in a session Foundation starts, paid by whatever that program is signed in to or keyed with." },
 ];
+
+/** a name and a role suggested when a kind is picked (Josh calls the ChatGPT seat Astra, his challenger, and the Gemini one Neon); both editable */
+const SUGGESTED: Partial<Record<KindId, { alias: string; role: CouncilRole }>> = { openai: { alias: "Astra", role: "challenger" }, gemini: { alias: "Neon", role: "builder" } };
 
 /** the vendor a kind is, if it is one (the server's agent key is `api:<vendor>`) */
 const VENDOR_KINDS: VendorId[] = ["openai", "gemini", "kimi", "amazon"];
@@ -220,6 +227,7 @@ export function AddAgent({ onDone }: { onDone(): void }) {
   const place = sectionId ?? GRID_PLACE;
   const placeName = sectionId ? (st.allSections[sectionId]?.name ?? "this section") : "this grid";
   const here = new Set((posted[place] ?? []).map((p) => p.key));
+  const takenNames = new Set(Object.values(posted).flatMap((l) => l.map((p) => (p.alias ?? p.name).toLowerCase())));
   const admin = ui.role === "admin";
 
   const [kind, setKind] = useState<KindId | null>(null);
@@ -236,6 +244,9 @@ export function AddAgent({ onDone }: { onDone(): void }) {
   const [formError, setFormError] = useState<string | null>(null);
   // a Claude on the API (key or federated): the model this seat runs, when the person picks one
   const [seatModelPick, setSeatModel] = useState<string | null>(null);
+  // what it plays when the council works in dialog, and the name it goes by (ChatGPT is Astra, Gemini Neon: Josh's names)
+  const [role, setRole] = useState<CouncilRole>("builder");
+  const [alias, setAlias] = useState("");
 
   useEffect(() => {
     void refreshAvailable();
@@ -313,7 +324,7 @@ export function AddAgent({ onDone }: { onDone(): void }) {
     try {
       // a new seat with a name of its own: its character is chosen for that name, so a second Claude doesn't re-dress the first
       const own = (found.key === "claude-api" || found.key === "claude-fed" || found.key.startsWith("api:")) && seatModelPick ? seatModelPick : undefined;
-      const seat = await postAgent(place, found.key, own);
+      const seat = await postAgent(place, found.key, own, { role, alias });
       const who = seat?.alias ?? found.name;
       if (picked) await chooseAvatar(who, picked.id).catch(() => {});
       let opened = "";
@@ -635,7 +646,18 @@ export function AddAgent({ onDone }: { onDone(): void }) {
         <button type="button" className="add-link" onClick={() => setKind(null)}>
           {kindLabel} · change
         </button>,
-        <KindList kind={kind} words={kindWords} onPick={(id) => (setKind(id), setFormError(null), setSeatModel(null))} />,
+        <KindList
+          kind={kind}
+          words={kindWords}
+          onPick={(id) => {
+            setKind(id);
+            setFormError(null);
+            setSeatModel(null);
+            const s = SUGGESTED[id];
+            setRole(s?.role ?? "builder");
+            setAlias(s && !takenNames.has(s.alias.toLowerCase()) ? s.alias : "");
+          }}
+        />,
       )}
 
       {step(
@@ -685,6 +707,8 @@ export function AddAgent({ onDone }: { onDone(): void }) {
               {avatar ? "" : " (chosen for you; press another to change it)"}.
             </p>
           )}
+          {/* the studio opens on its new card; this sheet closes, and its agent can wear it once it is on this server */}
+          <NewAvatar label="Make a new one in the studio" onStart={async (n) => (await startAvatar(n)) && (onDone(), true)} />
         </div>,
       )}
 
@@ -707,6 +731,14 @@ export function AddAgent({ onDone }: { onDone(): void }) {
               </span>
             </label>
           )}
+          <label className="add-name">
+            <span>Its name on the council</span>
+            <input type="text" maxLength={40} value={alias} placeholder="One is chosen for it" onChange={(e) => setAlias(e.target.value)} data-add-alias />
+          </label>
+          <div className="add-role" data-add-role>
+            <span>Its role when the council works in dialog</span>
+            <RolePicker value={role} onPick={setRole} words />
+          </div>
           <button type="button" className="f-pill is-accent" disabled={!found || busy === "add"} onClick={() => void add()} data-add-submit>
             {busy === "add" ? "Adding…" : `${found && here.has(found.key) ? "Add another" : "Add"} ${found?.name ?? "it"} to ${placeName}`}
           </button>

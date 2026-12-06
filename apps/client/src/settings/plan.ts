@@ -5,37 +5,12 @@
  */
 
 import planJson from "../../../../docs/plan.json";
-
-export type CardKind = "bug" | "plan" | "hookup";
-export interface PlanCard {
-  id: string;
-  title: string;
-  kind: CardKind;
-  milestone: string;
-  area: string;
-  status: string;
-  body: string;
-  issue?: number | null;
-  moved?: { by: string; at: number; from: string } | null;
-}
-export interface PlanColumn {
-  id: string;
-  name: string;
-  hint: string;
-}
-export interface Plan {
-  about: string;
-  repo: string;
-  syncedAt: string | null;
-  columns: PlanColumn[];
-  milestones: Array<{ id: string; name: string; about: string }>;
-  cards: PlanCard[];
-}
+import type { Plan, PlanCard, PlanCardKind, PlanColumn } from "@foundation/protocol";
 
 export const PLAN = planJson as Plan;
 
 export interface PlanFilter {
-  kind?: CardKind;
+  kind?: PlanCardKind;
   milestone?: string;
   query?: string;
 }
@@ -51,7 +26,7 @@ export function boardColumns(plan: Plan, filter: PlanFilter): Array<PlanColumn &
 }
 
 export function counts(plan: Plan) {
-  const by = (k: CardKind) => plan.cards.filter((c) => c.kind === k && c.status !== "done").length;
+  const by = (k: PlanCardKind) => plan.cards.filter((c) => c.kind === k && c.status !== "done").length;
   return { bug: by("bug"), plan: by("plan"), hookup: by("hookup"), open: plan.cards.filter((c) => c.status !== "done").length };
 }
 

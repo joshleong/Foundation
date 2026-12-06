@@ -12,7 +12,7 @@
  */
 import { mkdirSync } from "node:fs";
 import { expect, test } from "@playwright/test";
-import { CLIENT, settle, todayTab } from "./helpers";
+import { CLIENT, settle } from "./helpers";
 
 test("Today is home, inside Foundation: the side menu, the Shiba, todos and apps in its panel, and the way to a grid and back", async ({ browser }) => {
   const context = await browser.newContext({ viewport: { width: 1440, height: 900 }, colorScheme: "light" });
@@ -33,8 +33,8 @@ test("Today is home, inside Foundation: the side menu, the Shiba, todos and apps
   await expect(page.locator(".top-bar .top-left [data-top-today]")).toHaveClass(/is-on/);
   // what's waiting (the ask above) is counted right beside the word
   await expect(page.locator(".top-bar [data-top-today] [data-today-badge]")).toBeVisible();
-  // (Chats joined the side menu with ChatForm's second round, 4fc3e46; Tables, and All Grids first, on 2026-12-04)
-  await expect(page.locator(".side-pane .pane-seg-btn")).toHaveText(["All Grids", "Recent", "Notes", "Tables", "Chats"]);
+  // (Chats joined the side menu with ChatForm's second round, 4fc3e46)
+  await expect(page.locator(".side-pane .pane-seg-btn")).toHaveText(["All Grids", "Recent", "More"]);
   await expect(page.locator(".today-line")).toContainText("Tess");
   await expect(page.locator(".shiba-room")).toBeVisible();
   // the room is the whole window, behind every panel; the side menu and the top bar are clear over it, in white
@@ -77,7 +77,7 @@ test("Today is home, inside Foundation: the side menu, the Shiba, todos and apps
   await expect(panel.locator(".today-app[data-unlinked]", { hasText: "FleetForm" })).toBeVisible();
 
   // a todo added here is kept (on the Todos tab, which the panel remembers)
-  await todayTab(page, "todos");
+  await panel.locator('[data-today-tab-btn="todos"]').click();
   await page.getByLabel("Add a todo").fill("Ship Today to the team");
   await page.getByLabel("Add a todo").press("Enter");
   await expect(page.locator(".today-goal", { hasText: "Ship Today to the team" })).toBeVisible();
@@ -135,10 +135,10 @@ test("the company's goals open Today: set on the page by a super admin, in focus
   expect((await context.request.post(`${CLIENT}/api/today/company-goals`, { data: { id, owner: "Gale", progress: 0.3, request_id: "e2e-own" } })).ok()).toBeTruthy();
   await page.reload();
   await expect(row).toContainText("Carried by Gale");
-  await todayTab(page, "todos");
+  await page.locator('[data-today-tab-btn="todos"]').click();
   await expect(page.locator(".today-row[data-kind=goal]", { hasText: "Certify the rim drive for flight" })).toBeVisible();
   await settle(page);
-  await todayTab(page, "company");
+  await page.locator('[data-today-tab-btn="company"]').click();
   await page.screenshot({ path: "../../docs/evidence/2026-11-14_company-goals/01_today-company-goals_day.png" });
   await page.emulateMedia({ colorScheme: "dark" });
   await page.reload();
@@ -201,7 +201,7 @@ test("Today lists what was said to you, beside the bell: a DM opens at the messa
   await expect(page.locator(".today")).toBeVisible();
   // the bell sits right against Today, in the corner
   await expect(page.locator(".top-bar [data-top-today-pair] [data-top-bell]")).toBeVisible({ timeout: 30_000 });
-  await todayTab(page, "notices");
+  await page.locator('[data-today-tab-btn="notices"]').click();
   const notices = page.locator("[data-today-notices]");
   const chatRow = notices.locator(`[data-today-notice="chat:${msg.id}"]`);
   const gridRow = notices.locator(`[data-today-notice="mention:company:${noteId}"]`);

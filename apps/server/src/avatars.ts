@@ -1,17 +1,23 @@
 /**
- * Foundation's avatars (protocol avatars.ts): the uploader card, what is wired into it, and the upload.
+ * Foundation's avatars (protocol avatars.ts): the uploader card, what is wired into it, and the ship.
+ *
+ * This server's avatars are what `roster()` offers (characters.ts): every finished, approved original whose
+ * card stands, kept in this server's database. Every Foundation connected to this server wears them the moment
+ * they are so; nothing is uploaded for that. The uploader shows them, says how each stands (approved, on this
+ * server, shipped with the app), and its wires are how a set is taken off this server and put back.
  *
  * On the Character studio it stands in a section of its own on the left, *Foundation avatars*, hosted (so its
  * wires land on the section's edge), with a wire in from each `Characters · <Set>` section when it's laid.
  * The server follows the board: whenever a wire, a card or a character changes, each uploader works out what
  * is wired into it now (a character card, every character card in a wired section, a collection's
- * characters, an Output node's finished characters). A wire taken off archives the avatars only it brought;
- * one put back approves the ones it archived. The first reading after the uploader is laid changes nobody's
- * approval: that's where it starts from.
+ * characters, an Output node's finished characters). A wire taken off archives the avatars only it brought
+ * (and that no other uploader on this server brings); one put back approves the ones it archived. The first
+ * reading after the uploader is laid changes nobody's approval: that's where it starts from.
  *
- * An upload copies the avatars into main's starter set (`apps/server/starter/characters`) in a worktree of
- * `origin/main`, commits it if it changed, and pushes. Only a server started from a checkout of the repo can
- * (the desktop's bundled server says so on the card), and only a person presses Upload now or sets a timer.
+ * A ship copies this server's avatars (all of them, whichever uploader is pressed) into main's starter set
+ * (`apps/server/starter/characters`) in a worktree of `origin/main`, commits it if it changed, and pushes: a
+ * release, so a new install starts with them. Only a server started from a checkout of the repo can (the
+ * desktop's bundled server says so on the card), and only a person presses Ship now or sets a timer.
  */
 
 import { childOptions, execFileSyncChild, execFileText, type ExecFileOptions, type ExecFileSyncOptions } from "./child.ts";
@@ -23,6 +29,7 @@ import { promisify } from "node:util";
 import {
   avatarKey,
   boardMaps,
+  characterChoosable,
   CHARACTER_TYPE,
   DEFAULT_COL_W,
   DEFAULT_ROW_H,
@@ -43,7 +50,8 @@ import type * as Y from "yjs";
 import { config } from "./config.ts";
 import { all, db, one, run } from "./db.ts";
 import { editBoard, getBoard, listBoards, onBoardOpen, type Board } from "./boards.ts";
-import { characterById, giveCharactersAPort, readStarter, setApprovalOf, starterDir, studioLayers, upgradeStudio, type StarterCharacter } from "./characters.ts";
+import { characterById, giveCharactersAPort, readStarter, roster, setApprovalOf, starterDir, studioLayers, upgradeStudio, type RosterEntry, type StarterCharacter } from "./characters.ts";
+import { actorInScope, actorOfOrigin, onAvatarsChanged, recentChanges, recordChange, stopAvatarChanges, THE_SYSTEM, type AvatarActor } from "./avatarchanges.ts";
 import { fileBytesSync } from "./files.ts";
 import { HttpError, readJson, type Router } from "./http.ts";
 import { requirePerson } from "./auth.ts";
@@ -52,9 +60,18 @@ import { requireWriter } from "./roles.ts";
 const ORIGIN = "avatars";
 // git gets the allowlisted environment (child.ts), no extras: its own sign-in is in this computer's credential store, not the server's keys
 
-db.exec(`
-create table if not exists avatar_timers (panel_id text primary key, board_id text not null, every integer not null, next_at integer not null, by_id text, by_name text);
-`);
+// a timer is its uploader's: the board and the card's id together (a card on another board may have the same id)
+const TIMERS = "(board_id text not null, panel_id text not null, every integer not null, next_at integer not null, by_id text, by_name text, primary key (board_id, panel_id))";
+db.exec(`create table if not exists avatar_timers ${TIMERS};`);
+// one kept by the card's id alone, before: moved over as it is
+if (all<{ name: string; pk: number }>("pragma table_info(avatar_timers)").some((c) => c.name === "board_id" && c.pk === 0)) {
+  db.exec(`begin;
+alter table avatar_timers rename to avatar_timers_by_card;
+create table avatar_timers ${TIMERS};
+insert into avatar_timers (board_id, panel_id, every, next_at, by_id, by_name) select board_id, panel_id, every, next_at, by_id, by_name from avatar_timers_by_card;
+drop table avatar_timers_by_card;
+commit;`);
+}
 
 /** the section on the studio's left, and the uploader's size in it */
 export const AVATARS_SECTION = "Foundation avatars";
@@ -155,50 +172,105 @@ export function wiredInto(doc: Y.Doc, uploaderId: string): Map<string, Wired> {
   return out;
 }
 
-function entryOf(c: CharacterState, w: Wired): UploaderEntry {
+/** what a wired character waits for before it is on this server, in a few words */
+function waitsFor(c: CharacterState, stands: boolean): string | undefined {
   const approval = c.approval ?? "approved";
-  const avatar = c.ready && approval === "approved";
+  if (characterChoosable(c) && stands) return undefined;
+  if (!c.ready) return "finish its stages";
+  if (approval === "pending") return "approve it";
+  if (approval === "archived") return "archived: approve it to put it on this server";
+  return "its own card is gone";
+}
+
+function entryOf(c: CharacterState, w: Wired, server: Set<string>, stands: Set<string>, inMain: Set<string>): UploaderEntry {
+  const key = avatarKey(c);
+  const why = waitsFor(c, stands.has(c.id));
   return {
     id: c.id,
     name: c.name,
     set: c.set,
     form: c.form,
     panel: w.panel,
-    key: avatarKey(c),
-    state: avatar ? "avatar" : "waiting",
-    why: avatar ? undefined : !c.ready ? "not finished yet" : approval === "pending" ? "waiting for a person to approve it" : "archived: approve it to make it an avatar",
+    key,
+    wired: true,
+    approval: c.approval ?? "approved",
+    ready: c.ready,
+    onServer: server.has(c.id),
+    shipped: inMain.has(key),
+    ...(why ? { why } : {}),
     via: w.via,
   };
 }
 
-/** every character this install has, by its key (an original, the newest where two share one), for what main has that isn't wired */
-function characterKeys(): Map<string, { id: string; name: string; set: string; form: string }> {
-  const out = new Map<string, { id: string; name: string; set: string; form: string }>();
+/** every character this install has, by its key (an original, the newest where two share one), for what main has that isn't on this server */
+function characterKeys(): Map<string, CharacterState> {
+  const out = new Map<string, CharacterState>();
   for (const r of all<{ id: string; state: string }>("select id, state from characters order by created_at")) {
     const c = JSON.parse(r.state) as CharacterState;
-    if (!c.copyOf) out.set(avatarKey(c), { id: c.id, name: c.name, set: c.set, form: c.form });
+    if (!c.copyOf) out.set(avatarKey(c), c);
   }
   return out;
+}
+
+/** this server's avatars: every finished, approved original whose card stands (what GET /api/characters offers to wear) */
+export function serverAvatars(): { avatars: Map<string, RosterEntry>; stands: Set<string> } {
+  const all = roster().characters;
+  return { avatars: new Map(all.filter(characterChoosable).map((c) => [c.id, c])), stands: new Set(all.map((c) => c.id)) };
 }
 
 /** the server's own fields, never kept in the map: the characters an uploader archived when their wire came off */
 type Kept = UploaderState & { withdrawn?: string[] };
 
+/** the boards that have an uploader (followed while open), so a change anywhere on this server reaches every card */
+const uploaderBoards = new Set<string>();
+/** who last changed a followed board's wires or cards, as its transaction said (a person's socket, a request's or a tool's write) */
+const lastActor = new Map<string, AvatarActor>();
+
 /**
- * Bring every uploader on a board up to date with its wires. A character whose wire came off (and that was
- * an avatar) is archived; one wired back that the uploader archived is approved again. Approvals are written
- * after the board's edit, and the change they make brings this round again, which then finds nothing to do.
+ * What every other uploader on this server brings now (its own board's, and every other followed board's). An
+ * uploader is its board and its card's id together: a card on another board may have the same id.
+ */
+function broughtElsewhere(boardId: string, doc: Y.Doc, except: string): Set<string> {
+  const out = new Set<string>();
+  const scan = (b: string, d: Y.Doc) => {
+    for (const o of boardMaps(d).objects.values()) if (o.kind === "panel" && o.panel === "uploader" && !(b === boardId && o.id === except)) for (const id of wiredInto(d, o.id).keys()) out.add(id);
+  };
+  scan(boardId, doc);
+  for (const b of uploaderBoards) {
+    if (b === boardId) continue;
+    try {
+      scan(b, getBoard(b).doc);
+    } catch {
+      uploaderBoards.delete(b);
+    }
+  }
+  return out;
+}
+
+/**
+ * Bring every uploader on a board up to date with its wires and with this server's avatars. A character whose
+ * wire came off (and that was on this server) is archived, unless another uploader still brings it; one wired
+ * back that this uploader archived is approved again. Approvals are written after the board's edit, and the
+ * change they make brings this round again, which then finds nothing to do.
  */
 export function reconcile(boardId: string): void {
   const approvals: Array<{ id: string; to: "approved" | "archived"; why: string }> = [];
   const inMain = new Set(mainKeys());
+  const by = lastActor.get(boardId) ?? THE_SYSTEM;
+  lastActor.delete(boardId);
+  const { avatars: server, stands } = serverAvatars();
+  const history = recentChanges();
+  const repo = repoInfo();
   editBoard(boardId, ORIGIN, (doc) => {
     const m = boardMaps(doc);
     for (const card of [...m.objects.values()]) {
       if (card.kind !== "panel" || card.panel !== "uploader") continue;
+      uploaderBoards.add(boardId);
       const was = m.uploaders.get(card.id) as Kept | undefined;
       const withdrawn = new Set(was?.withdrawn ?? []);
       const now = wiredInto(doc, card.id);
+      // this server's set after this round's own approvals
+      const on = new Set(server.keys());
       const entries: UploaderEntry[] = [];
       for (const [id, w] of now) {
         const c = characterById(id);
@@ -208,41 +280,57 @@ export function reconcile(boardId: string): void {
           if (c.ready && c.approval === "archived") {
             approvals.push({ id, to: "approved", why: `it was wired into ${AVATARS_SECTION} again` });
             c.approval = "approved";
+            if (stands.has(id)) on.add(id);
           }
         }
-        entries.push(entryOf(c, w));
+        entries.push(entryOf(c, w, on, stands, inMain));
       }
       if (was) {
+        const elsewhere = was.entries.some((e) => e.wired && e.onServer && !now.has(e.id)) ? broughtElsewhere(boardId, doc, card.id) : new Set<string>();
         for (const e of was.entries) {
-          if (now.has(e.id) || e.state !== "avatar") continue;
+          // only what this card's wires alone brought, and no other uploader on this server brings
+          if (now.has(e.id) || !e.wired || !e.onServer || elsewhere.has(e.id)) continue;
           approvals.push({ id: e.id, to: "archived", why: `its wire into ${AVATARS_SECTION} was taken off` });
           withdrawn.add(e.id);
+          on.delete(e.id);
         }
       }
-      // what an upload would take out of main: everything main has that isn't an avatar here, shown before anyone presses
-      const avatars = new Set(entries.filter((e) => e.state === "avatar").map((e) => e.key));
-      const leaving = [...inMain].filter((k) => !avatars.has(k));
+      // what a ship would take out of the app's starter set: everything main has that isn't on this server, shown before anyone presses
+      const onKeys = new Set([...on].map((id) => avatarKey(server.get(id) ?? characterById(id)!)));
+      const leaving = [...inMain].filter((k) => !onKeys.has(k));
       if (leaving.length) {
         const known = characterKeys();
         for (const key of leaving) {
           const waiting = entries.find((e) => e.key === key);
           if (waiting) {
-            waiting.why = `${waiting.why}; until then it leaves main at the next upload`;
+            waiting.why = `${waiting.why}; until then it leaves the app at the next ship`;
             continue;
           }
           const c = known.get(key);
           const [form, set, name] = key.split(":");
-          entries.push({ id: c?.id ?? key, name: c?.name ?? mainNames.get(key) ?? name, set: c?.set ?? set, form: (c?.form ?? form) as UploaderEntry["form"], key, state: "removed", why: c ? (now.has(c.id) ? "not an avatar here" : "in main, but not wired in here") : "in main, but not on this Foundation" });
+          entries.push({
+            id: c?.id ?? key,
+            name: c?.name ?? mainNames.get(key) ?? name,
+            set: c?.set ?? set,
+            form: (c?.form ?? form) as UploaderEntry["form"],
+            key,
+            wired: false,
+            ...(c ? { approval: c.approval ?? "approved" } : {}),
+            ready: c?.ready ?? false,
+            onServer: false,
+            shipped: true,
+            why: c ? "in main, but not on this server" : "in main, but not on this Foundation",
+          });
         }
       }
-      const repo = repoInfo();
-      const next: Kept = { ...(was ?? {}), entries, inMain: [...inMain], withdrawn: [...withdrawn], cannot: repo.cannot, target: repo.target };
+      const unwired = [...on].filter((id) => !now.has(id)).map((id) => server.get(id) ?? characterById(id)!).map((c) => ({ id: c.id, name: c.name, form: c.form, shipped: inMain.has(avatarKey(c)) }));
+      const next: Kept = { ...(was ?? {}), entries, server: { count: on.size, unwired }, history, inMain: [...inMain], withdrawn: [...withdrawn], cannot: repo.cannot, target: repo.target };
       if (!next.cannot) delete next.cannot;
       if (!next.target) delete next.target;
       if (JSON.stringify(next) !== JSON.stringify(was)) m.uploaders.set(card.id, next);
     }
   });
-  for (const a of approvals) setApprovalOf(a.id, a.to, AVATARS_SECTION, a.why);
+  for (const a of approvals) setApprovalOf(a.id, a.to, by, a.why);
 }
 
 const pending = new Map<string, ReturnType<typeof setTimeout>>();
@@ -267,6 +355,9 @@ function follow(board: Board) {
   const has = () => [...m.objects.values()].some((o) => o.kind === "panel" && o.panel === "uploader");
   const on = (_e: unknown, tr: Y.Transaction) => {
     if (tr.origin === ORIGIN || !has()) return;
+    // who changed it, for the history: a person or an agent outranks the system's own writes in the same round
+    const who = actorOfOrigin(tr.origin);
+    if (who.kind !== "system" || !lastActor.has(board.id)) lastActor.set(board.id, who);
     reconcileSoon(board.id);
   };
   m.links.observe(on);
@@ -281,14 +372,36 @@ function follow(board: Board) {
       /* a board that closed meanwhile */
     }
   }, 0);
-  if (has()) reconcileSoon(board.id);
+  if (has()) {
+    uploaderBoards.add(board.id);
+    reconcileSoon(board.id);
+  }
 }
 onBoardOpen(follow);
+
+// ---------- this server's set, followed ----------
+
+const serverSubs = new Set<() => void>();
+/** this server's avatars changed (one put on or taken off, renamed, a new picture, a change recorded): every open window reads them again (index.ts) */
+export function onServerAvatars(fn: () => void): () => void {
+  serverSubs.add(fn);
+  return () => serverSubs.delete(fn);
+}
+let serverKey = "";
+onAvatarsChanged(() => {
+  const { avatars } = serverAvatars();
+  const key = `${[...avatars.values()].map((c) => `${c.id}:${c.name}:${c.files.thumb ?? ""}:${c.files.mavatar ?? c.files.clips ?? ""}`).join(",")}|${recentChanges(1)[0]?.at ?? 0}`;
+  if (key === serverKey) return;
+  serverKey = key;
+  for (const b of uploaderBoards) reconcileSoon(b);
+  for (const fn of serverSubs) fn();
+});
 
 /** stop following (tests, shutdown) */
 export function stopAvatars() {
   for (const t of pending.values()) clearTimeout(t);
   pending.clear();
+  stopAvatarChanges();
   if (ticker) clearInterval(ticker);
   ticker = null;
 }
@@ -297,13 +410,14 @@ function stateOf(boardId: string, panelId: string): Kept {
   const doc = getBoard(boardId).doc;
   const card = boardMaps(doc).objects.get(panelId);
   if (!card || card.kind !== "panel" || card.panel !== "uploader") throw new HttpError(404, `no uploader ${panelId} on this board`);
-  return (boardMaps(doc).uploaders.get(panelId) as Kept | undefined) ?? { entries: [], inMain: mainKeys() };
+  return (boardMaps(doc).uploaders.get(panelId) as Kept | undefined) ?? blank();
 }
+const blank = (): Kept => ({ entries: [], server: { count: 0, unwired: [] }, history: [], inMain: mainKeys() });
 
 function patch(boardId: string, panelId: string, p: Partial<Kept>) {
   editBoard(boardId, ORIGIN, (doc) => {
     const m = boardMaps(doc);
-    const was = (m.uploaders.get(panelId) as Kept | undefined) ?? { entries: [], inMain: mainKeys() };
+    const was = (m.uploaders.get(panelId) as Kept | undefined) ?? blank();
     const next = { ...was, ...p } as Record<string, unknown>;
     for (const k of Object.keys(next)) if (next[k] === undefined) delete next[k];
     m.uploaders.set(panelId, next as unknown as UploaderState);
@@ -326,10 +440,10 @@ export function repoInfo(): RepoInfo {
   if (repoCache) return repoCache;
   const branch = (process.env.FOUNDATION_AVATARS_BRANCH ?? "main").trim() || "main";
   const named = process.env.FOUNDATION_AVATARS_REPO;
-  if (named === "") return (repoCache = { branch, cannot: "Uploading is turned off on this server." });
+  if (named === "") return (repoCache = { branch, cannot: "Shipping with the app is turned off on this server." });
   const dir = resolve(named ?? config.root);
   if (!existsSync(join(dir, ".git")) || !existsSync(join(dir, "apps/server"))) {
-    return (repoCache = { branch, cannot: "Only a Foundation server started from a checkout of its code can upload. This one runs from its install: what main has arrives here when its server starts." });
+    return (repoCache = { branch, cannot: "Only a Foundation server started from a checkout of its code can ship. This one runs from its install: what the app ships arrives here when its server starts." });
   }
   let target = `origin · ${branch}`;
   try {
@@ -337,7 +451,7 @@ export function repoInfo(): RepoInfo {
     const gh = /github\.com[:/]([^/]+\/[^/]+?)(\.git)?$/.exec(url);
     target = `${gh ? gh[1] : url.replace(/^.*[\\/]/, "")} · ${branch}`;
   } catch {
-    return (repoCache = { dir, branch, cannot: "This checkout has no remote called origin to upload to." });
+    return (repoCache = { dir, branch, cannot: "This checkout has no remote called origin to ship to." });
   }
   return (repoCache = { dir, branch, target });
 }
@@ -468,24 +582,24 @@ async function pushOnce(repo: RepoInfo & { dir: string }, ids: string[], by: str
       () => true,
     );
     const at = Date.now();
-    if (!changed) return { at, outcome: "same", text: `Main already has these ${ids.length} avatars: nothing to upload.`, by, how };
+    if (!changed) return { at, outcome: "same", text: `The app already ships these ${ids.length} avatars: nothing to ship.`, by, how };
     const files = (await git(["diff", "--cached", "--name-only"], tmp)).stdout.split("\n").filter(Boolean);
     const onlyManifest = files.every((f) => f.endsWith("/manifest.json"));
     const what = [added.length ? `+${list(added)}` : "", removed.length ? `−${list(removed)}` : ""].filter(Boolean).join(", ") || (onlyManifest ? "the manifest: where each file came from" : "new pictures or files");
     const message = [
       `Characters: Foundation's avatars from the Character studio (${what})`,
       "",
-      `The ${ids.length} characters wired into ${AVATARS_SECTION}, uploaded to the starter set${how === "timer" ? " by a timer" : ""}.`,
+      `The ${ids.length} avatars on the Foundation server at ${config.publicUrl}, copied into the app's starter set${how === "timer" ? " by a timer" : ""}, so a new install begins with them.`,
       added.length ? `Added: ${added.join(", ")}.` : "",
       removed.length ? `Taken out (every Foundation archives them when its server next starts): ${removed.join(", ")}.` : "",
-      `${how === "timer" ? "Timer set by" : "Uploaded by"} ${by}, from ${config.publicUrl}.`,
+      `${how === "timer" ? "Timer set by" : "Shipped by"} ${by}.`,
     ]
       .filter((l, i) => l || i === 1)
       .join("\n");
     await git(["commit", "--quiet", "-m", message], tmp);
     const commit = (await git(["rev-parse", "HEAD"], tmp)).stdout.trim();
     await git(["push", "--quiet", "origin", `HEAD:${repo.branch}`], tmp);
-    return { at, outcome: "pushed", text: `Uploaded ${ids.length} avatars to ${repo.target ?? repo.branch}${added.length || removed.length ? ` (${what})` : ""}.`, commit, by, how, added, removed };
+    return { at, outcome: "pushed", text: `Shipped ${ids.length} avatars with the app: ${repo.target ?? repo.branch}${added.length || removed.length ? ` (${what})` : ""}.`, commit, by, how, added, removed };
   } finally {
     await git(["worktree", "remove", "--force", tmp], repo.dir).catch(() => undefined);
     rmSync(tmp, { recursive: true, force: true });
@@ -496,19 +610,23 @@ async function pushOnce(repo: RepoInfo & { dir: string }, ids: string[], by: str
 const running = new Set<string>();
 
 /**
- * Upload an uploader's avatars to main. Checks what it can at once (a server that can't upload, one under way,
- * an empty set: an upload of nothing would take every character away from every Foundation), then runs in
- * the background: the card follows it in the board's map. Returns the result when it's done.
+ * Ship this server's avatars with the app: copy them into main's starter set. Pressed on any uploader, it is
+ * the whole of this server's set (never one card's view of it), so two uploaders can't take each other's out.
+ * Checks what it can at once (a server that can't ship, one under way, nothing wired into this card or nothing
+ * on this server: a ship of nothing would take every character away from every new install), then runs in the
+ * background: the card follows it in the board's map. Returns the result when it's done. The history's word on
+ * who shipped is the request's session (a person's press) or the system's (a timer).
  */
 export function uploadAvatars(boardId: string, panelId: string, by: string, how: "manual" | "timer"): { started: Promise<UploadResult> } {
   stateOf(boardId, panelId);
   reconcile(boardId);
   const st = stateOf(boardId, panelId);
   const repo = repoInfo();
-  if (repo.cannot || !repo.dir) throw new HttpError(409, repo.cannot ?? "This server can't upload.");
-  if (running.has(panelId)) throw new HttpError(409, "An upload is already under way.");
-  const ids = st.entries.filter((e) => e.state === "avatar").map((e) => e.id);
-  if (!ids.length) throw new HttpError(409, "Nothing is wired in as an avatar. An upload of nothing would take every character away from every Foundation, so it isn't made.");
+  if (repo.cannot || !repo.dir) throw new HttpError(409, repo.cannot ?? "This server can't ship.");
+  if (running.size) throw new HttpError(409, "A ship is already under way.");
+  const ids = [...serverAvatars().avatars.keys()];
+  if (!st.entries.some((e) => e.wired && e.onServer) || !ids.length) throw new HttpError(409, "Nothing is wired in as an avatar. A ship of nothing would take every character away from every new install, so it isn't made.");
+  const actor: AvatarActor = how === "timer" ? THE_SYSTEM : actorInScope();
   running.add(panelId);
   patch(boardId, panelId, { running: true });
   const dir = repo.dir;
@@ -525,9 +643,13 @@ export function uploadAvatars(boardId: string, panelId: string, by: string, how:
       if (result.outcome !== "failed") mainCache = ids.map((id) => characterById(id)).filter((c): c is CharacterState => Boolean(c)).map(avatarKey);
     } catch (e) {
       const text = ((e as { stderr?: string }).stderr || (e as Error).message || "").trim().split("\n").filter(Boolean).slice(-2).join(" ");
-      result = { at: Date.now(), outcome: "failed", text: `The upload didn't go: ${text.slice(0, 300)}`, by, how };
+      result = { at: Date.now(), outcome: "failed", text: `The ship didn't go: ${text.slice(0, 300)}`, by, how };
     } finally {
       running.delete(panelId);
+    }
+    if (result.outcome === "pushed") {
+      const what = [result.added?.length ? `+${list(result.added)}` : "", result.removed?.length ? `−${list(result.removed)}` : ""].filter(Boolean).join(", ");
+      recordChange("shipped", { name: what || `${ids.length} avatars` }, actor, `${ids.length} avatars into the app's starter set${how === "timer" ? `, on the timer ${by} set` : ""}${result.commit ? ` (${result.commit.slice(0, 7)})` : ""}`);
     }
     try {
       patch(boardId, panelId, { running: undefined, last: result });
@@ -551,14 +673,14 @@ export function setTimer(boardId: string, panelId: string, every: number, user: 
     const repo = repoInfo();
     if (repo.cannot) throw new HttpError(409, repo.cannot);
     const nextAt = Date.now() + every;
-    run("insert or replace into avatar_timers (panel_id, board_id, every, next_at, by_id, by_name) values (?, ?, ?, ?, ?, ?)", panelId, boardId, every, nextAt, user.id, user.name);
+    run("insert or replace into avatar_timers (board_id, panel_id, every, next_at, by_id, by_name) values (?, ?, ?, ?, ?, ?)", boardId, panelId, every, nextAt, user.id, user.name);
     patch(boardId, panelId, { every, everyBy: user.name, nextAt });
   } else {
-    run("delete from avatar_timers where panel_id = ?", panelId);
+    run("delete from avatar_timers where board_id = ? and panel_id = ?", boardId, panelId);
     patch(boardId, panelId, { every: undefined, everyBy: undefined, nextAt: undefined });
   }
   const label = UPLOAD_EVERY.find((o) => o.ms === every)!.label.toLowerCase();
-  editBoard(boardId, ORIGIN, (doc) => logActivity(doc, { who: user.name, role: "human", text: every ? `set ${AVATARS_SECTION} to upload ${label}` : `turned off ${AVATARS_SECTION}'s timer`, objectId: panelId }));
+  editBoard(boardId, ORIGIN, (doc) => logActivity(doc, { who: user.name, role: "human", text: every ? `set ${AVATARS_SECTION} to ship with the app ${label}` : `turned off ${AVATARS_SECTION}'s timer`, objectId: panelId }));
   return stateOf(boardId, panelId);
 }
 
@@ -571,17 +693,17 @@ export function tick(now = Date.now()): Array<Promise<UploadResult>> {
   for (const t of all<{ panel_id: string; board_id: string; every: number; next_at: number; by_name: string | null }>("select * from avatar_timers where next_at <= ?", now)) {
     const card = boards.has(t.board_id) ? boardMaps(getBoard(t.board_id).doc).objects.get(t.panel_id) : undefined;
     if (!card || card.kind !== "panel" || card.panel !== "uploader") {
-      run("delete from avatar_timers where panel_id = ?", t.panel_id);
+      run("delete from avatar_timers where board_id = ? and panel_id = ?", t.board_id, t.panel_id);
       continue;
     }
     const nextAt = now + t.every;
-    run("update avatar_timers set next_at = ? where panel_id = ?", nextAt, t.panel_id);
+    run("update avatar_timers set next_at = ? where board_id = ? and panel_id = ?", nextAt, t.board_id, t.panel_id);
     patch(t.board_id, t.panel_id, { nextAt });
     try {
       out.push(uploadAvatars(t.board_id, t.panel_id, t.by_name ?? "a person", "timer").started);
     } catch (e) {
       const text = (e as Error).message;
-      patch(t.board_id, t.panel_id, { last: { at: now, outcome: "failed", text: `The timer's upload didn't go: ${text}`, by: t.by_name ?? "a person", how: "timer" } });
+      patch(t.board_id, t.panel_id, { last: { at: now, outcome: "failed", text: `The timer's ship didn't go: ${text}`, by: t.by_name ?? "a person", how: "timer" } });
     }
   }
   return out;
@@ -617,9 +739,9 @@ export function startAvatars() {
 // ---------- the routes ----------
 
 export function avatarRoutes(r: Router) {
-  /** upload now: a person's press (it pushes to main, which publishes a release) */
+  /** ship now: a person's press (it pushes this server's avatars to main, which publishes a release) */
   r.post("/api/boards/:board/uploaders/:panel/upload", (req) => {
-    const u = requirePerson(req, "Uploading Foundation's avatars");
+    const u = requirePerson(req, "Shipping Foundation's avatars with the app");
     requireWriter(u, req.params.board);
     const { started } = uploadAvatars(req.params.board, req.params.panel, u.name, "manual");
     started.catch(() => undefined);
@@ -627,7 +749,7 @@ export function avatarRoutes(r: Router) {
   });
   /** set the timer (ms; 0 turns it off): a person's, since each run can push to main */
   r.post("/api/boards/:board/uploaders/:panel/timer", async (req) => {
-    const u = requirePerson(req, "Setting Foundation's avatars to upload on a timer");
+    const u = requirePerson(req, "Setting Foundation's avatars to ship with the app on a timer");
     requireWriter(u, req.params.board);
     const b = await readJson<{ every?: number }>(req);
     return setTimer(req.params.board, req.params.panel, Number(b.every ?? 0), u);

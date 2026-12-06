@@ -210,7 +210,8 @@ test("a lens it can't read, and an offline system, say why on the table", async 
 
 test("the examples lay once, wired: BomForm and FactoryForm into tables, places onto a map", async () => {
   const out = (await runTool(ctx, "lay_flow_examples", { request_id: "ex1" })) as { section: string; cards: string[]; links: string[] };
-  assert.equal(out.links.length, 2);
+  // two connector wires, and five for the logic nodes' two examples (nodes.test.ts runs them)
+  assert.equal(out.links.length, 7);
   const objs = out.cards.map((id) => m().objects.get(id)!);
   const map = objs.find((o) => o.kind === "map")!;
   const places = objs.find((o) => o.kind === "table" && o.name.startsWith("Places"))!;

@@ -8,6 +8,7 @@ import { Spring2D, presets } from "../physics/spring";
 import { countRender } from "../state/renders";
 import { LIFT, MAX_LEAN, startCarry, type Carry } from "../lib/carry";
 import { FullscreenBar, FullscreenButton, useFullscreenCard } from "./Fullscreen";
+import { CardTrail } from "../shell/TrailMarks";
 
 /**
  * Shared card frame for the lightweight primitives (notes, images, videos,
@@ -15,9 +16,7 @@ import { FullscreenBar, FullscreenButton, useFullscreenCard } from "./Fullscreen
  * handle, remove button, springy entrance.
  *
  * Cards rest clean — no menu bar. Their chrome is called by the pointer:
- * `bar` (default) slides a glass bar in at the card's top edge on hover, and
- * the card's content moves down to make room for it (2026-11-16, Josh: "The
- * Cards roll over menu covers up the card contents, it should push it down");
+ * `bar` (default) slides the card's bar out above its top edge on hover;
  * `icons` (images, video) shows a few round buttons in the card's top-right
  * corner, full screen last (2026-11-24, Josh: "The expansion icon should be in
  * the top right of the card"). There's no ✕ on them: an image or a video goes
@@ -33,22 +32,17 @@ import { FullscreenBar, FullscreenButton, useFullscreenCard } from "./Fullscreen
  * movable around the grid"); a tap on a video, without moving, still plays or
  * pauses it.
  *
- * Making room never changes the card's own box (the section's flow doesn't
- * move): the body clips, and what's inside it either gets shorter from the
- * top (`.bar-reflow`: lists, notes, anything that lays itself out again
- * cheaply, so its last line and its bottom controls stay in the card) or just
- * slides (`.bar-slide`: a live app, a terminal, a model — nothing that would
- * have to resize a document).
- *
- * `barRise` (notes and chat cards, 2026-11-25, Josh: "the menus for notes
- * should be about 20% larger, and should actually animate up, not moving the
- * text down, keep it steady, same with the chat window"): the bar is 36 tall
- * and rises into place just above the card's top edge instead, so nothing in
- * the card moves at all. It is drawn over its neighbours (the anchor and its
- * section's body are lifted while it shows, App.css), a strip under it bridges
- * the gap to the card so the pointer can travel up to it, and it lingers as
- * long as it takes to fade (`bar-linger`), so the lift doesn't drop under it.
- * Another card opts in with this one prop.
+ * Nothing in a card moves for its chrome (DESIGN §5 "Card chrome"; 2026-11-25,
+ * Josh: "should actually animate up, not moving the text down, keep it
+ * steady"; 2026-12-05: "It should not push down the cad, when rolling over"):
+ * the bar slides up out of the card's top edge, its `tray` (a file's details
+ * and what can be done with it) slides down out of its foot, and a note's
+ * formatting does the same while it is written in (RichText.tsx). Each slides
+ * on --dur-quick with no fade, and goes back the same way after a 140 ms
+ * linger. The card is lifted over its neighbours while either shows
+ * (`bar-linger` holds it through the slide back), and one selection ring
+ * (`.frame-card::after`) goes round the card and whatever is out, on the same
+ * clock.
  */
 /** which edge or corner is pulled: east, south, west, and the two bottom corners */
 type ResizeDir = "e" | "s" | "w" | "sw" | "se";
@@ -83,8 +77,8 @@ interface Props {
   openUrl?: string;
   /** removing it loses something a person paid for or made: ✕ asks first, saying this (deletes need confirm) */
   confirmRemove?: { name: string; note: string };
-  /** `bar` chrome: the bar rises above the card's top edge and the content holds still (see above) */
-  barRise?: boolean;
+  /** `bar` chrome: what slides out under the card's foot on hover (a file's details and actions, see above) */
+  tray?: ReactNode;
   /** its name can be changed on its bar: a double-click on the name turns it into a field (Enter keeps, Esc drops) */
   onRename?(name: string): void;
 }
@@ -114,7 +108,7 @@ export function ObjectFrame({
   onTap,
   openUrl,
   confirmRemove,
-  barRise = false,
+  tray,
   onRename,
 }: Props) {
   const [renaming, setRenaming] = useState(false);
@@ -123,10 +117,10 @@ export function ObjectFrame({
   countRender("ObjectFrame");
   const fullscreen = useFullscreenCard() === id;
   const rootRef = useRef<HTMLDivElement>(null);
-  const rise = barRise && chrome === "bar";
+  const rise = chrome === "bar";
 
-  // a risen bar fades for a moment after the pointer leaves: its card stays lifted (over its neighbours, its
-  // section's header) until it has gone, so it doesn't drop under them mid-fade
+  // its chrome slides back a moment after the pointer leaves: the card stays lifted (over its neighbours, its
+  // section's header) until it has gone, so it doesn't drop under them mid-slide
   const lingerRef = useRef(0);
   useEffect(() => () => window.clearTimeout(lingerRef.current), []);
   const linger = (on: boolean) => {
@@ -358,6 +352,9 @@ export function ObjectFrame({
     if (grew && d.active && d.dir.includes("w")) spring.set(spring.x.goal - grew, spring.y.goal);
   }, [width, spring]);
   const resizeHandlers = {
+    // pulling an edge isn't leaving the words: a note being written stays written in, its toolbar where it was
+    // (2026-12-04, Josh: "It's hard to resize things on the mac while creating them, especially on notes")
+    onMouseDown: (e: React.MouseEvent) => e.preventDefault(),
     onPointerDown: onResizeDown,
     onPointerMove: onResizeMove,
     onPointerUp: onResizeUp,
@@ -374,7 +371,7 @@ export function ObjectFrame({
   return (
     <div
       ref={rootRef}
-      className={`frame-anchor chrome-${chrome}${rise ? " bar-rise" : ""}${confirming ? " is-confirming" : ""}${folded ? " is-folded" : ""}`}
+      className={`frame-anchor chrome-${chrome}${rise ? " bar-rise" : ""}${tray && !folded ? " has-tray" : ""}${confirming ? " is-confirming" : ""}${folded ? " is-folded" : ""}`}
       style={{ width }}
       // how small this card is drawn right now (the grid's zoom times its section's fit), for the ✕'s press area (App.css)
       onPointerEnter={(e) => {
@@ -409,7 +406,7 @@ export function ObjectFrame({
             : undefined
         }
       >
-        {fullscreen && <FullscreenBar id={id} title={title} url={openUrl} />}
+        {fullscreen ? <FullscreenBar id={id} title={title} url={openUrl} /> : <CardTrail id={id} />}
         {chrome === "bar" && (
           <div
             className="frame-header"
@@ -532,6 +529,7 @@ export function ObjectFrame({
             <FullscreenButton id={id} round />
           </div>
         )}
+        {tray && !folded && !fullscreen && <div className="frame-tray">{tray}</div>}
         {!folded && overlay}
         {onResize && !folded && !fullscreen && (
           <>

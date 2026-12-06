@@ -9,6 +9,7 @@ import {
 } from "react";
 import { TableFeed } from "./TableFeed";
 import { ChannelNubs } from "./ChannelNubs";
+import { CardTrail } from "../shell/TrailMarks";
 import { SheetGlyph } from "../sheets/GridTablesTree";
 import { setUi } from "../state/ui";
 import { activeBoard } from "../sync/board";
@@ -341,7 +342,7 @@ export const TableView = memo(function TableView({ table, framePos, isActive, ge
           danger: true,
           action: () => removeTable(table.id),
         },
-      ]);
+      ], { kind: "Cell", name: `${colLabel}${row + 1} in ${table.name || "the table"}`, el: (e.target as HTMLElement).closest("td, [role=gridcell], .cell") ?? (e.currentTarget as HTMLElement) });
     },
     [table.id, table.rows, table.cols, editing, commitEdit],
   );
@@ -563,6 +564,7 @@ export const TableView = memo(function TableView({ table, framePos, isActive, ge
         onPointerDown={() => setActiveObject(table.id)}
       >
         <ChannelNubs id={table.id} />
+        <CardTrail id={table.id} />
         {/* header / drag handle */}
         <div
           className="table-header"

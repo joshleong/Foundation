@@ -1,0 +1,26 @@
+{
+  "at": "2026-12-05T21:10:01.255Z",
+  "cards": 227,
+  "mounted": 227,
+  "results": [
+    {
+      "label": "pan the whole Plan grid (3 s)",
+      "frames": 276,
+      "p50": 16.7,
+      "p95": 33.4,
+      "max": 50,
+      "over33": 6,
+      "renders": {}
+    },
+    {
+      "label": "pan inside Review, its cards readable (3 s)",
+      "frames": 279,
+      "p50": 16.7,
+      "p95": 33.3,
+      "max": 100.1,
+      "over33": 7,
+      "renders": {}
+    }
+  ],
+  "gpu": "headless default"
+}

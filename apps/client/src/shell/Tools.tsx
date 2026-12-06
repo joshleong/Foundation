@@ -66,6 +66,7 @@ import { useFrameContext } from "../lib/frames";
 import { ChatMark } from "../chat/Icons";
 import { PinnedChat } from "../chat/PinnedChat";
 import { ChatToolButton } from "../chat/ChatButton";
+import { ToolClose, ToolHead, ToolName } from "./ToolHead";
 
 export const TOOLS: Array<{ id: ToolId; name: string; tip: string; glyph: ReactNode }> = [
   { id: "chat", name: "ChatForm", tip: "ChatForm: a conversation pinned beside your work", glyph: <ChatMark size={16} /> },
@@ -114,17 +115,8 @@ export function ToolPane() {
   return (
     <aside className="tool-pane floor-pane" style={{ width: ui.toolW }} aria-label={at.name} data-tool={ui.tool}>
       <FloorEdge side="left" value={ui.toolW} {...WIDTHS.tool} onChange={(w) => setUi({ toolW: w })} label={at.name} />
-      <nav className="tool-tabs" role="tablist" aria-label="Tools">
-        {TOOLS.map((t) => (
-          <button key={t.id} type="button" role="tab" aria-selected={ui.tool === t.id} className={`tool-tab${ui.tool === t.id ? " is-on" : ""}`} onClick={() => setUi({ tool: t.id })} aria-label={t.name} data-tip={ui.tool === t.id ? undefined : t.name} data-tool-tab={t.id}>
-            {t.glyph}
-            <span className="tool-tab-name">{t.name}</span>
-          </button>
-        ))}
-        <button type="button" className="top-btn tool-close" onClick={() => setUi({ tool: null })} aria-label="Close tools pane" data-tip="Close">
-          ✕
-        </button>
-      </nav>
+      {/* no row of tools here: the top bar's buttons, right above, choose the tool; each tool's own first row says its
+          name and folds the pane (ToolHead.tsx) */}
       {seen.map((id) => (
         <div key={id} className="tool-body" hidden={id !== ui.tool} data-tool-body={id}>
           {id === "chat" ? <PinnedChat shown={id === ui.tool} /> : id === "terminal" ? <TerminalTool shown={id === ui.tool} /> : id === "browser" ? <BrowserTool /> : id === "files" ? <FilesTool /> : id === "changes" ? <ChangesTool /> : <T3Tool shown={id === ui.tool} />}
@@ -301,23 +293,31 @@ function TerminalTool({ shown }: { shown: boolean }) {
     void start();
   };
 
+  const head = <ToolHead glyph={<TerminalGlyph />} name="Terminal" />;
   if (!caps.local.terminal)
     return (
-      <div className="tool-empty" data-hosted-terminal>
-        <b>A terminal on the server's computer</b>
-        <p>The built-in terminal runs on a local computer and is turned off on a hosted Foundation server.</p>
+      <div className="tool-term">
+        {head}
+        <div className="tool-empty" data-hosted-terminal>
+          <b>A terminal on the server's computer</b>
+          <p>The built-in terminal runs on a local computer and is turned off on a hosted Foundation server.</p>
+        </div>
       </div>
     );
 
   if (role !== "admin")
     return (
-      <div className="tool-empty">
-        <b>A terminal on the server's computer</b>
-        <p>It runs what's typed on the computer Foundation's server runs on, so only an admin opens one.</p>
+      <div className="tool-term">
+        {head}
+        <div className="tool-empty">
+          <b>A terminal on the server's computer</b>
+          <p>It runs what's typed on the computer Foundation's server runs on, so only an admin opens one.</p>
+        </div>
       </div>
     );
   return (
     <div className="tool-term">
+      {(state === "idle" || state === "opening") && head}
       {state === "idle" || state === "opening" ? (
         <div className="tool-empty">
           <b>A terminal on the server's computer</b>
@@ -328,6 +328,7 @@ function TerminalTool({ shown }: { shown: boolean }) {
         </div>
       ) : (
         <div className="tool-term-head">
+          <ToolName glyph={<TerminalGlyph />} name="Terminal" />
           <span className={`f-dot ${state === "open" ? "is-ok" : "is-warn"}`} />
           <span>
             {where?.shell} · <code>{where?.cwd}</code>
@@ -337,6 +338,7 @@ function TerminalTool({ shown }: { shown: boolean }) {
               Start again
             </button>
           )}
+          <ToolClose />
         </div>
       )}
       <div ref={host} className="tool-term-screen" hidden={state === "idle" || state === "opening"} {...{ [HOLDS_KEYS]: "" }} data-term-screen />
@@ -380,6 +382,7 @@ function FilesTool() {
   return (
     <div className="tool-files">
       <div className="tool-faces" role="tablist">
+        <ToolName glyph={<FilesGlyph />} name="Files" />
         <button role="tab" aria-selected={face === "grid"} className={`agents-tab${face === "grid" ? " is-on" : ""}`} onClick={() => setFace("grid")}>
           This grid
         </button>
@@ -387,6 +390,7 @@ function FilesTool() {
           This computer
         </button>
         <input className="tool-filter" value={q} onChange={(e) => setQ(e.target.value)} placeholder="Filter by name" aria-label="Filter files" />
+        <ToolClose />
       </div>
       {face === "computer" ? (
         <PlacesBrowser board={board} filter={q.trim()} />
@@ -462,6 +466,7 @@ function ChangesTool() {
   return (
     <div className="tool-changes">
       <div className="tool-faces" role="tablist">
+        <ToolName glyph={<ChangesGlyph />} name="Changes" />
         {(["releases", "code", "grid"] as const).map((f) => (
           <button key={f} role="tab" aria-selected={face === f} className={`agents-tab${face === f ? " is-on" : ""}`} onClick={() => setFace(f)} data-changes-face={f}>
             {f === "code" ? "Code" : f === "releases" ? "Releases" : "This grid"}
@@ -472,6 +477,7 @@ function ChangesTool() {
           {STANDING.version}
           {STANDING.kind === "checkout" ? "+" : ""}
         </span>
+        <ToolClose />
       </div>
       <div className="tool-scroll">
         {face === "code" &&
@@ -594,6 +600,7 @@ export function T3Tool({ shown, full = false }: { shown: boolean; full?: boolean
   if (!caps.local.t3)
     return (
       <div className={`tool-t3${full ? " is-full" : ""}`} data-hosted-t3>
+        {!full && <ToolHead glyph={<T3Glyph />} name="T3" />}
         <div className="tool-empty">
           <b>This computer's agents</b>
           <p>Local T3 agents run on a local computer and are turned off on a hosted Foundation server. Connect your own local agent over MCP in Settings → Agents, or use the server's API agent.</p>
@@ -613,6 +620,7 @@ export function T3Tool({ shown, full = false }: { shown: boolean; full?: boolean
   return (
     <div className={`tool-t3${full ? " is-full" : ""}`}>
       <div className="tool-term-head">
+        {!full && <ToolName glyph={<T3Glyph />} name="T3" />}
         <span className={`f-dot ${t3 === "running" ? "is-ok" : t3 === "error" ? "is-bad" : t3 === "starting" ? "is-live" : ""}`} />
         <span>
           {t3 === "running" ? `T3 ${host?.version ?? ""} is running · ${ready.length} of ${agents.length} agents ready` : t3 === "starting" ? "T3 is starting…" : t3 === "error" ? `T3 failed: ${host?.detail ?? "no reason given"}` : "T3 is off"}
@@ -646,6 +654,7 @@ export function T3Tool({ shown, full = false }: { shown: boolean; full?: boolean
             <ExpandGlyph />
           </button>
         )}
+        {!full && <ToolClose />}
       </div>
       {t3 === "running" && page && t3Frame?.ok ? (
         // T3's own address (from the server, not typed) keeps its origin; still sandboxed, and never Foundation (frameSandbox.ts)

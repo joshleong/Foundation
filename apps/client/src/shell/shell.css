@@ -177,6 +177,23 @@ body.is-presenting .world-mask {
 .floor-edge.is-dragging .floor-edge-line {
   opacity: 1;
 }
+/* …and a small handle at its middle, where the hand goes (2026-12-05) */
+.floor-edge-knob {
+  position: absolute;
+  top: calc(50% - 16px);
+  left: 2px;
+  width: 4px;
+  height: 32px;
+  border-radius: var(--radius-pill);
+  background: var(--color-pulse);
+  opacity: 0;
+  transition: opacity var(--dur-quick) var(--ease-out-soft);
+}
+.floor-edge:hover .floor-edge-knob,
+.floor-edge:focus-visible .floor-edge-knob,
+.floor-edge.is-dragging .floor-edge-knob {
+  opacity: 1;
+}
 .floor-edge:focus-visible {
   outline: 2px solid var(--color-pulse);
   outline-offset: -2px;
@@ -555,6 +572,131 @@ html[data-theme="room"] .window-controls:not(.f-day, .is-demo) .win-btn.is-close
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
+}
+/* you, at the foot: one button that opens your profile (Profile.tsx, 2026-12-04) */
+.pane-me-wrap {
+  position: relative;
+  flex: 1;
+  min-width: 0;
+}
+.pane-me-button {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  width: 100%;
+  min-width: 0;
+  margin: calc(-1 * var(--space-2)) 0;
+  padding: var(--space-2);
+  border: 0;
+  border-radius: var(--radius-pane);
+  background: transparent;
+  color: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.pane-me-button:hover,
+.pane-me-button.is-open {
+  background: var(--color-pulse-dim);
+}
+.pane-me-button:focus-visible {
+  outline: 2px solid var(--color-pulse);
+  outline-offset: 1px;
+}
+.pane-me-email {
+  color: var(--color-dim);
+  font-size: var(--text-11);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.me-avatar {
+  overflow: hidden;
+}
+.me-avatar img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+.me-avatar.is-large {
+  font-size: var(--text-20);
+  border-width: 3px;
+}
+.profile-card {
+  position: absolute;
+  left: 0;
+  bottom: calc(100% + var(--space-3));
+  width: max(100%, 248px);
+  z-index: 30;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--space-3);
+  padding: var(--space-5) var(--space-4) var(--space-4);
+  border: 1px solid var(--color-line);
+  border-radius: var(--radius-pane);
+  background: var(--color-raise);
+  color: var(--color-frost);
+  box-shadow: var(--shadow-pane);
+  transform-origin: 24px 100%;
+}
+.profile-card.is-static {
+  position: relative;
+  bottom: auto;
+}
+.profile-photo {
+  position: relative;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: transparent;
+  cursor: pointer;
+}
+.profile-photo-hint {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 50%;
+  background: color-mix(in srgb, var(--color-room-shade) 50%, transparent);
+  color: var(--color-over-room);
+  font: 600 var(--text-11) / 1 var(--font-sans);
+  opacity: 0;
+  transition: opacity 120ms ease;
+}
+.profile-photo:hover .profile-photo-hint,
+.profile-photo:focus-visible .profile-photo-hint,
+.profile-photo:disabled .profile-photo-hint {
+  opacity: 1;
+}
+.profile-who {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  max-width: 100%;
+  text-align: center;
+}
+.profile-who b {
+  font: 600 var(--text-14) / 1.3 var(--font-sans);
+}
+.profile-email {
+  max-width: 100%;
+  overflow-wrap: anywhere;
+  font-size: var(--text-12);
+  color: var(--color-mist);
+  user-select: text;
+}
+.profile-meta {
+  font-size: var(--text-11);
+  color: var(--color-dim);
+}
+.profile-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: var(--space-2);
 }
 .pane-signout {
   align-self: flex-start;
@@ -1988,6 +2130,7 @@ body.is-presenting .side-pane,
 body.is-presenting .hud,
 body.is-presenting .track-label,
 body.is-presenting .gutter,
+body.is-presenting .gutter-trace,
 body.is-presenting .add-btn,
 body.is-presenting .empty-cell {
   opacity: 0 !important;
@@ -2097,9 +2240,16 @@ body.is-presenting .empty-cell {
   stroke-dasharray: 10 150;
   opacity: 0;
 }
-.pipe.is-live .pipe-pulse {
+/* a wire that holds a value is lit and still; its packets run only while a value has just arrived
+   (shell/deliveries.ts: SENDING_MS, two passes of the dash) */
+.pipe.is-live .pipe-wire {
+  stroke: var(--wire-tone);
+}
+.pipe.is-sending .pipe-pulse {
   opacity: var(--pipe-opacity);
-  animation: pipe-flow 4s linear infinite;
+  stroke: color-mix(in srgb, var(--wire-tone) 30%, var(--color-frost));
+  stroke-width: 3.6;
+  animation: pipe-flow 1.2s linear infinite;
 }
 /* a sheet's channel under the pointer shows its flow: a table always holds its rows */
 .wire-layer .pipe.is-hover .pipe-pulse {
@@ -2108,8 +2258,8 @@ body.is-presenting .empty-cell {
 }
 /* the pulse is a repaint a frame: it rests while the board is drawn small (a few pixels there) and while the camera
    moves, so a Mac's WebKit isn't repainting every wire under its mask as you pan and zoom (GridViewport markCamera) */
-.port-layer[data-far] .pipe.is-live .pipe-pulse,
-.port-layer[data-moving] .pipe.is-live .pipe-pulse {
+.port-layer[data-far] .pipe.is-sending .pipe-pulse,
+.port-layer[data-moving] .pipe.is-sending .pipe-pulse {
   animation-play-state: paused;
 }
 /* …and a tunnel's cut (an SVG mask) waits for the camera to rest at a readable size: WebKit re-renders a mask as
@@ -2225,6 +2375,12 @@ body.is-presenting .empty-cell {
   font-size: 11px;
   color: var(--color-frost);
 }
+/* when the value on a wire arrived, on its tooltip and its bar */
+.wire-when {
+  color: var(--color-mist);
+  font-size: var(--text-11);
+  font-variant-numeric: tabular-nums;
+}
 .pipe-tip .pipe-tip-hint {
   color: var(--color-dim);
   font-size: var(--text-11);
@@ -2277,6 +2433,12 @@ body.is-presenting .empty-cell {
 }
 .icon-btn.panel-chip.is-mcp {
   color: var(--color-agent);
+}
+/* Save this app: quiet until pressed, then the question it asks (the second press is trust) */
+.icon-btn.panel-chip.is-save.is-asked {
+  color: var(--color-warn);
+  background: color-mix(in srgb, var(--color-warn) 14%, transparent);
+  letter-spacing: 0.02em;
 }
 .icon-btn.is-agent {
   color: var(--color-agent);
@@ -2673,12 +2835,7 @@ body.is-connecting .port-in.is-snap {
   color: var(--color-mist);
   font-size: var(--text-12);
 }
-.cad-actions {
-  display: flex;
-  gap: var(--space-3);
-  margin-top: var(--space-3);
-}
-/* a model fills its card: the card is the 3D node; the strip and the actions keep to its edges */
+/* a model fills its card: the card is the 3D node; what can be done with it is in its tray, under it */
 .cad-card.is-model {
   padding: var(--space-2);
   gap: var(--space-2);
@@ -2690,9 +2847,147 @@ body.is-connecting .port-in.is-snap {
 .cad-card.is-model .cad-stage {
   min-height: 0;
 }
-.cad-card.is-model .cad-actions {
-  margin-top: 0;
-  justify-content: center;
+
+/* ---------- a file card's tray (panels/FileTray.tsx): what it is, then what can be done with it ---------- */
+
+.file-tray {
+  height: 100%;
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  padding: var(--space-2) var(--space-2) var(--space-2) var(--space-3);
+  container-type: inline-size;
+  user-select: none;
+}
+.tray-head {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  min-height: 24px;
+}
+.tray-kind {
+  flex: none;
+  font: 700 var(--text-11) / 1 var(--font-sans);
+  letter-spacing: var(--track-eyebrow);
+  color: var(--color-moss);
+}
+.tray-detail {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--color-dim);
+  font: 500 var(--text-11) / 1.2 var(--font-sans);
+  font-variant-numeric: tabular-nums;
+}
+/* how the part is drawn: one segmented control, the chosen look raised */
+.tray-looks {
+  flex: none;
+  display: inline-flex;
+  gap: 2px;
+  padding: 2px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-pill);
+}
+.tray-look {
+  height: 20px;
+  padding: 0 var(--space-2);
+  border: 0;
+  border-radius: var(--radius-pill);
+  background: none;
+  color: var(--color-dim);
+  font: 600 var(--text-11) / 1 var(--font-sans);
+  cursor: pointer;
+}
+.tray-look:hover {
+  color: var(--color-frost);
+}
+.tray-look.is-on {
+  background: var(--color-raise);
+  color: var(--color-frost);
+  box-shadow: inset 0 0 0 1px var(--line-strong);
+}
+.tray-acts {
+  flex: 1;
+  min-height: 0;
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: minmax(0, 1fr);
+  gap: var(--space-1);
+}
+.tray-act {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  grid-template-rows: auto 1fr;
+  column-gap: var(--space-2);
+  row-gap: 2px;
+  align-content: start;
+  min-width: 0;
+  padding: var(--space-2);
+  border: 1px solid transparent;
+  border-radius: var(--radius-card);
+  background: none;
+  color: var(--color-frost);
+  text-align: left;
+  text-decoration: none;
+  cursor: pointer;
+  transition: border-color var(--dur-quick) var(--ease-out-soft);
+}
+.tray-act:hover,
+.tray-act:focus-visible {
+  background: var(--color-raise);
+  border-color: var(--line);
+  outline: none;
+}
+.tray-act:active {
+  transform: scale(0.98);
+}
+.tray-glyph {
+  grid-row: 1 / span 2;
+  width: 16px;
+  height: 16px;
+  margin-top: 1px;
+  color: var(--color-pulse);
+}
+.tray-act b {
+  font: 600 var(--text-12) / 1.25 var(--font-sans);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.tray-act span {
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  max-height: calc(2 * 1.3em);
+  color: var(--color-dim);
+  font: 400 var(--text-11) / 1.3 var(--font-sans);
+}
+/* the wire is pulled out of it: it reads as a handle */
+.tray-act.is-wire {
+  cursor: grab;
+}
+.tray-act.is-wire .tray-glyph {
+  color: var(--color-wire);
+}
+.tray-act.is-agent .tray-glyph {
+  color: var(--color-agent);
+}
+/* a narrow card: the names alone, the lines on what happens in their tips */
+@container (max-width: 360px) {
+  .tray-act span {
+    display: none;
+  }
+  .tray-looks .tray-look {
+    padding: 0 6px;
+  }
+  .tray-detail {
+    display: none;
+  }
 }
 
 /* a fed CAD card's strip: where its model comes from and how the last fetch went (cad/CadFeedStrip.tsx) */
@@ -4604,6 +4899,18 @@ body.is-connecting .port-in.is-snap {
   fill: var(--color-raise);
   stroke: var(--color-line-strong);
 }
+.wire-states {
+  position: relative;
+}
+.wire-states-label {
+  fill: var(--color-mist);
+  font-size: var(--text-11);
+}
+.wire-states-send {
+  position: absolute;
+  top: var(--space-2);
+  right: var(--space-2);
+}
 .s-text.note-rendered,
 .plan-md.note-rendered {
   height: auto;
@@ -4851,6 +5158,7 @@ body.is-viewer .empty-cell-add,
 body.is-viewer .add-btn,
 body.is-viewer .section-tools,
 body.is-viewer .gutter-knob,
+body.is-viewer .gutter-trace,
 body.is-viewer .map-resize,
 body.is-viewer .frame-edge,
 body.is-viewer .frame-header .header-actions,
@@ -5772,57 +6080,46 @@ body.is-viewer .port {
   /* its own width decides how much the menu says (2026-11-25: a narrow pane cut the menu off at its right side) */
   container-type: inline-size;
 }
-/* narrow: the tools you're not in are their glyphs (named on hover), the one you're in keeps its name, and
-   Close stays in reach */
+/* narrow: the browser's Agents press keeps its mark */
 @container (max-width: 520px) {
-  .tool-tab:not(.is-on) {
-    padding: 0 var(--space-3);
-  }
-  .tool-tab:not(.is-on) .tool-tab-name {
-    display: none;
-  }
   .btool-agents-word {
     display: none;
   }
 }
-.tool-tabs {
+/* a tool's own first row carries its name and the pane's fold (ToolHead.tsx): no row of tools above it since
+   2026-12-05, the top bar's buttons choose the tool */
+.tool-name {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-3);
+  margin-right: var(--space-3);
+  color: var(--color-frost);
+  font: 600 var(--text-13) / 1 var(--font-sans);
+  white-space: nowrap;
+}
+.tool-name > b {
+  font-weight: inherit;
+}
+.tool-head {
   flex: none;
   display: flex;
   align-items: center;
-  gap: var(--space-1);
-  height: 48px;
-  padding: var(--space-2) var(--space-3) var(--space-2) var(--space-4);
+  gap: var(--space-3);
+  height: 44px;
+  padding: 0 var(--space-4) 0 var(--space-5);
   border-bottom: 1px solid var(--color-line);
-  overflow-x: auto;
-  overscroll-behavior-x: contain;
-  scrollbar-width: none;
 }
-.tool-tab {
-  height: 28px;
-  display: inline-flex;
-  align-items: center;
-  gap: var(--space-2);
-  padding: 0 var(--space-4) 0 var(--space-3);
-  border: 0;
-  border-radius: var(--radius-pill);
-  background: transparent;
-  color: var(--color-mist);
-  font: 500 var(--text-12) / 1 var(--font-sans);
-  white-space: nowrap;
-  cursor: pointer;
-}
-.tool-tab:hover {
-  color: var(--color-frost);
-}
-.tool-tab.is-on {
-  background: var(--color-raise);
-  color: var(--color-frost);
-  box-shadow:
-    var(--shadow-sheet),
-    0 0 0 1px var(--color-line);
+.tool-head-rest {
+  flex: 1;
+  min-width: 0;
 }
 .tool-close {
+  flex: none;
   margin-left: auto;
+}
+.chat-head-btn.tool-close {
+  margin-left: 0;
 }
 .tool-body {
   flex: 1;
@@ -6143,7 +6440,6 @@ html[data-theme="room"] .tool-frame.is-themed {
   .hud-zoom,
   .hud-icon,
   .night-orb,
-  .tool-tab,
   .upload-btn,
   .upload-row-retry,
   .present-slide,

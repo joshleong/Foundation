@@ -141,8 +141,9 @@ test("words copied from one note keep their formatting in another; with Shift th
   const from = ada.locator(`.obj-slot[data-obj-id="${ids.plan}"] .note-rendered`);
   const to = ada.locator(`.obj-slot[data-obj-id="${ids.scratch}"] .note-rendered`);
   await from.locator("p").first().click();
-  await ada.keyboard.press("Home");
-  await ada.keyboard.press("Shift+End");
+  // the line's start and end: on a Mac, Home and End scroll the page (⌘← and ⌘→ are the line's)
+  await ada.keyboard.press(process.platform === "darwin" ? "Meta+ArrowLeft" : "Home");
+  await ada.keyboard.press(process.platform === "darwin" ? "Meta+Shift+ArrowRight" : "Shift+End");
   await ada.keyboard.press(`${MOD}+C`);
   await to.click();
   await ada.keyboard.press(`${MOD}+A`);
@@ -157,7 +158,8 @@ test("words copied from one note keep their formatting in another; with Shift th
   await expect(to.locator("strong")).toHaveCount(0);
   // the menu says both
   await to.click({ button: "right" });
-  await expect(ada.getByText(/^Paste without formatting/)).toBeVisible();
+  // (a button in the menu's line of clipboard buttons, named on roll-over)
+  await expect(ada.getByRole("button", { name: /^Paste without formatting/ })).toBeVisible();
   await ada.screenshot({ path: `${SHOTS}/06_note-menu-paste-night.png` });
   await ada.keyboard.press("Escape");
 });

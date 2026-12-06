@@ -258,14 +258,6 @@ export async function signOutOfChat() {
   set({ ...EMPTY, status: "signin" });
 }
 
-/** for tests and sign-out: everything forgotten */
-export function stopChat() {
-  haltChat();
-  claimTried = false;
-  state = EMPTY;
-  subs.forEach((f) => f());
-}
-
 async function loadList(): Promise<boolean> {
   try {
     const r = await api<{ channels: ChatChannelView[]; people: ChatParty[]; agents: ChatAgentRef[]; online: string[] }>("/api/chat");
@@ -497,6 +489,10 @@ function apply(ev: ChatEvent) {
     case "bridge":
       // the Inbox tab's (and the Slack guide's): they follow a bridge's state live
       for (const fn of bridgeSubs) fn(ev.bridge);
+      return;
+    case "characters":
+      // this server's avatars changed: the roster (every council and picker) reads them again (characters/roster.ts)
+      window.dispatchEvent(new Event("foundation:characters"));
       return;
   }
 }

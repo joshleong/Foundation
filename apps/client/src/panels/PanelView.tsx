@@ -15,14 +15,20 @@ import { JobWhat, type JobShown } from "./JobWhat";
 import { PipelineBody } from "./PipelineView";
 import { CollectionBody } from "./CollectionView";
 import { LocalBody } from "./LocalView";
+import { NodeBody } from "./NodeView";
+import { ToolBody } from "./ToolView";
 import { UploaderBody } from "./UploaderView";
 import { PortLabel, portHoverProps } from "../shell/portHover";
 import { DesignBody, GridLinkBody, KanbanBody } from "./SystemCards";
+import { PlanCardBody } from "./PlanCardView";
 import { CadPreview } from "../cad/CadPreview";
 import { CadFeedStrip } from "../cad/CadFeedStrip";
 import { MODEL_EXT } from "../cad/model";
+import { setCadFacts, useCadLook } from "../cad/look";
+import { CAD, TABULAR, TEXTY, csvShape, fileOf, setCsvShape } from "./fileCard";
+import { FileTray } from "./FileTray";
 import { memo, useEffect, useMemo, useRef, useState } from "react";
-import { drawnScale, isHosted, MINI_HEADER, emitPort, getState, subscribe, inputValue, movePanel, removePanel, requestSnap, resizePanel, sectionBodyRect, updatePanel, usePanel, type PanelMeta } from "../state/store";
+import { drawnScale, isHosted, emitPort, getState, subscribe, inputValue, movePanel, removePanel, requestSnap, resizePanel, sectionBodyRect, updatePanel, usePanel, type PanelMeta } from "../state/store";
 import { drawnScaleOf } from "./scaledMouse";
 import { ObjectFrame } from "../components/ObjectFrame";
 import { beginConnect, beginDetach, beginGather, usePortLayout } from "../shell/AgentLayer";
@@ -45,7 +51,7 @@ import { AppToolAsks, MachineBody, machineAction } from "./MachineView";
 import { CharacterBody } from "./CharacterView";
 import { machinePage, type FromMachine, type MachinePage } from "./machinePage";
 import { bridgeAccepts, bridgeTarget, frameAllow, frameFor, type FrameDecision } from "./frameSandbox";
-import { useFrameContext } from "../lib/frames";
+import { refreshSavedApps, useFrameContext } from "../lib/frames";
 import { countRender } from "../state/renders";
 import { putInUse, modHeld } from "../lib/cardUse";
 import { useCalmAdmit } from "../lib/calm";
@@ -79,6 +85,7 @@ const GLYPH: Record<PanelMeta["panel"], string> = {
   character: "☺",
   grid: "▦",
   kanban: "▥",
+  plancard: "▤",
   design: "◐",
   pipeline: "⇢",
   collection: "❖",
@@ -86,11 +93,9 @@ const GLYPH: Record<PanelMeta["panel"], string> = {
   uploader: "⇪",
   local: "⌂",
   chat: "#",
+  node: "⌁",
+  tool: "⚒",
 };
-
-/** cards whose content only slides when the hover bar makes room (a page, a terminal or desktop, a model or PDF:
- *  nothing that should resize a document for a hover); every other kind gets shorter from the top instead */
-const SLIDES = new Set<PanelMeta["panel"]>(["app", "link", "machine", "file"]);
 
 export const PanelView = memo(function PanelView({ panel, pos, isActive, getScale, hosted }: Props) {
   countRender("PanelView");
@@ -111,10 +116,11 @@ export const PanelView = memo(function PanelView({ panel, pos, isActive, getScal
             data-port-id={p.id}
             data-type={p.type ?? "json"}
             style={{ top: l.y, height: l.height, ["--wire-tone" as string]: toneOf(p.type) }}
-            onPointerDown={(e) => (p.dir === "out" ? beginConnect(e, panel.id, p.id) : connected ? beginDetach(e, panel.id, p.id) : undefined)}
+            // a node's open input draws a wire backwards: let go over a note, a table or a card's output (AgentLayer)
+            onPointerDown={(e) => (p.dir === "out" ? beginConnect(e, panel.id, p.id) : connected ? beginDetach(e, panel.id, p.id) : panel.panel === "node" ? beginGather(e, panel.id, p.id) : undefined)}
             {...portHoverProps(panel.id, p.id)}
           >
-            <PortLabel panel={panel} port={p} hint={p.dir === "out" ? "drag to connect it to another card" : connected ? "drag to re-route" : "drop a wire here"} />
+            <PortLabel panel={panel} port={p} hint={p.dir === "out" ? "drag to connect it to another card" : connected ? "drag to re-route" : panel.panel === "node" ? "drop a wire here, or drag to a note or a table" : "drop a wire here"} />
           </div>
         );
       })}
@@ -157,6 +163,8 @@ export const PanelView = memo(function PanelView({ panel, pos, isActive, getScal
       <GridLinkBody panel={panel} />
     ) : panel.panel === "kanban" ? (
       <KanbanBody panel={panel} />
+    ) : panel.panel === "plancard" ? (
+      <PlanCardBody panel={panel} />
     ) : panel.panel === "design" ? (
       <DesignBody panel={panel} />
     ) : panel.panel === "pipeline" ? (
@@ -171,6 +179,10 @@ export const PanelView = memo(function PanelView({ panel, pos, isActive, getScal
       <UploaderBody panel={panel} />
     ) : panel.panel === "chat" ? (
       <ChatCardBody panel={panel} />
+    ) : panel.panel === "node" ? (
+      <NodeBody panel={panel} />
+    ) : panel.panel === "tool" ? (
+      <ToolBody panel={panel} />
     ) : panel.panel === "crew" ? (
       <CrewCardBody sectionId={panel.sectionId} />
     ) : (
@@ -253,16 +265,13 @@ export const PanelView = memo(function PanelView({ panel, pos, isActive, getScal
       headerExtras={extras}
       bodyClass={`panel-body panel-${panel.panel}`}
       cardClass={`panel-card kind-${panel.panel}${panel.status ? ` status-${panel.status}` : ""}${chat && panel.bare ? " is-bare" : ""}`}
-      // a chat card's bar rises above it and the conversation holds still, as a note's does (2026-11-25)
-      // a terminal or a desktop keeps still too (2026-11-27, plan card-chrome-elsewhere): its bar rises over the
-      // card, so its last line (where you type) never slides under the card's edge while it's hovered
-      barRise={chat || panel.panel === "machine"}
+      // a file's details and what can be done with it slide out under it (FileTray.tsx); nothing in the card moves
+      tray={panel.panel === "file" && panel.status !== "running" ? <FileTray panel={panel} /> : undefined}
       data={{ "panel-id": panel.id }}
       openUrl={panel.url}
       overlay={panel.ports.length ? <div className="port-rail">{ports}</div> : null}
     >
-      {/* the bar makes room: most cards get shorter from the top; one that holds a document, a terminal or a model slides (ObjectFrame) */}
-      <div style={SLIDES.has(panel.panel) ? { height: panel.h } : { ["--h" as string]: `${panel.h}px` }} className={`panel-inner ${SLIDES.has(panel.panel) ? "bar-slide" : "bar-reflow"}`}>
+      <div style={{ height: panel.h }} className="panel-inner">
         {body}
       </div>
     </ObjectFrame>
@@ -277,6 +286,7 @@ export function PanelActions({ panel }: { panel: PanelMeta; ask?: boolean }) {
   const tip = (label: string) => ({ "data-tip": label, "aria-label": label });
   return (
     <>
+      {panel.panel === "app" && panel.url && !panel.fromMachine && <SaveApp panel={panel} />}
       {panel.repo && (
         <button className="icon-btn panel-chip" {...tip(`Repository · ${panel.repo}`)} onClick={() => openRepo(panel.repo!)}>
           <GithubGlyph />
@@ -294,6 +304,52 @@ export function PanelActions({ panel }: { panel: PanelMeta; ask?: boolean }) {
       )}
 
     </>
+  );
+}
+
+/**
+ * Save this app (2026-12-04): the one press that makes an address a saved app (the apps registry, POST /api/apps:
+ * a person, at the server's computer, audited). Until then its frame is sent nothing by the grid, and an address on
+ * this computer runs without an origin of its own (frameSandbox.ts). Two presses, since the second is trust: the
+ * first says what saving gives. Nothing shows once it is saved, or to a viewer.
+ */
+function SaveApp({ panel }: { panel: PanelMeta }) {
+  const ctx = useFrameContext();
+  const viewer = useUi().role === "viewer";
+  const [asked, setAsked] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const decision = useMemo(() => (panel.url ? frameFor(panel.url, ctx) : null), [panel.url, ctx, ctx.saved]);
+  useEffect(() => {
+    if (!asked) return;
+    const t = setTimeout(() => setAsked(false), 6000);
+    return () => clearTimeout(t);
+  }, [asked]);
+  if (viewer || !ctx.ready || !decision?.ok || decision.trusted) return null;
+  const host = new URL(decision.url).host;
+  const save = async () => {
+    if (!asked) return setAsked(true);
+    setBusy(true);
+    try {
+      await api("/api/apps", {
+        method: "POST",
+        json: { name: panel.name, url: decision.url, repo: panel.repo, mcp: panel.mcp, description: panel.text, ports: panel.ports.map(({ name, dir, type }) => ({ name, dir, type })) },
+      });
+      await refreshSavedApps();
+      toast(`Saved · ${panel.name} now takes what its wires bring`, "ok");
+    } catch (e) {
+      toast((e as Error).message || "Couldn't save this app", "bad");
+    } finally {
+      setBusy(false);
+      setAsked(false);
+    }
+  };
+  const label = asked
+    ? `Trust ${host}: it keeps its own sign-in and storage, may ask for the camera and microphone, and is sent what its wires bring`
+    : "Save this app: wires can then send to it, and anyone can add it from search";
+  return (
+    <button className={`icon-btn panel-chip is-save${asked ? " is-asked" : ""}`} data-save-app={asked ? "asked" : ""} data-tip={label} aria-label={label} disabled={busy} onClick={() => void save()}>
+      {asked ? `Trust ${host}?` : "Save"}
+    </button>
   );
 }
 
@@ -333,7 +389,10 @@ export function useOnScreen(ref: React.RefObject<HTMLElement | null>, minScale =
     };
     const check = () => askOnScreen(el, measure, apply);
     const io = new IntersectionObserver(
-      ([e]) => {
+      (entries) => {
+        // the newest word: two changes can arrive in one call (off screen as it mounts, then framed, on a busy
+        // page), oldest first. Reading the first left a framed card "not near" until it left and came back
+        const e = entries[entries.length - 1];
         near = e.isIntersecting;
         setLive(near && big);
         el.dataset.seen = near ? "1" : "0";
@@ -443,6 +502,10 @@ function LiveFrame({ panel }: { panel: PanelMeta }) {
     return () => window.removeEventListener(RELOAD_FRAMES, on);
   }, []);
 
+  // saved (or no longer): the frame loads again as what it now may be, and is greeted once it has
+  const sandbox = decision?.ok ? decision.sandbox : null;
+  useEffect(() => setLoaded(false), [sandbox]);
+
   // Foundation bridge: apps talk to the grid with postMessage
   //   app → grid  { type: "foundation:output", port, value }
   //   grid → app  { type: "foundation:input", port, value } and { type: "foundation:hello", panel, ports }
@@ -458,7 +521,8 @@ function LiveFrame({ panel }: { panel: PanelMeta }) {
           port = { id: `port_${Math.random().toString(36).slice(2, 9)}`, name: d.port, dir: "out" };
           updatePanel(panel.id, { ports: [...cur.ports, port] });
         }
-        if (port) emitPort(panel.id, port.id, d.value);
+        // the same value again (an app says what it has each time its frame loads) is not a delivery, and not a write
+        if (port && JSON.stringify(cur?.outputs?.[port.id]) !== JSON.stringify(d.value)) emitPort(panel.id, port.id, d.value);
       } else if (d?.type === "foundation:ports" && Array.isArray(d.ports)) {
         const cur = getState().panels[panel.id];
         if (!cur) return;
@@ -509,7 +573,7 @@ function LiveFrame({ panel }: { panel: PanelMeta }) {
     <div ref={host} className={`live-frame${engaged ? " is-engaged" : ""}`}>
       {mount && decision?.ok && (
         <iframe
-          key={`${url}#${reloads}`}
+          key={`${url}#${reloads}#${decision.sandbox}`}
           ref={frame}
           src={decision.url}
           title={panel.name}
@@ -655,17 +719,10 @@ function MachineHold({ page, from, viewer }: { page: Exclude<MachinePage, { kind
 
 // ---------- files ----------
 
-const CAD = /\.(step|stp|iges|igs|stl|obj|3mf|glb|gltf|f3d|sldprt|sldasm|x_t|dxf|dwg)$/i;
-/** a model's type as the server keeps it (cadfeed.ts), as the extension the viewer loads by */
-const MODEL_MIME_EXT: Record<string, string> = { "model/stl": ".stl", "application/sla": ".stl", "model/obj": ".obj", "model/gltf-binary": ".glb", "model/step": ".step", "model/iges": ".iges", "model/3mf": ".3mf" };
-const TEXTY = /\.(txt|md|markdown|csv|tsv|json|ya?ml|toml|xml|log|js|ts|tsx|py|rs|go)$/i;
-
+/** the file itself: what it can be done with is in its tray (FileTray.tsx), under the card, not in it */
 function FilePreview({ panel }: { panel: PanelMeta }) {
-  // the file's own path (`/files/…`): fetched with this device's session, wherever the server is (lib/fileSrc.ts)
-  const url = panel.fileId ? `/files/${panel.fileId}` : panel.url;
-  const mime = panel.mime ?? "";
-  // a card named for its part ("Fan hub", from add_cad) is still its model: the type gives the viewer its loader
-  const name = !CAD.test(panel.name) && MODEL_MIME_EXT[mime.toLowerCase()] ? `${panel.name}${MODEL_MIME_EXT[mime.toLowerCase()]}` : panel.name;
+  const { url, name, mime } = fileOf(panel);
+  const look = useCadLook(panel.id);
   const [text, setText] = useState<string | null>(null);
   const host = useRef<HTMLDivElement>(null);
   const live = useOnScreen(host, 0.2);
@@ -686,12 +743,17 @@ function FilePreview({ panel }: { panel: PanelMeta }) {
           .catch(() => setText(""));
       } else {
         fetchFile(url, { headers: { range: "bytes=0-8191" } })
-          .then((r) => r.text())
-          .then(setText)
+          .then(async (r) => {
+            const t = await r.text();
+            // a table file's shape goes to its tray (only its start was read when the range came back full: a server
+            // answers 206 for a file shorter than the range too)
+            if (TABULAR.test(name)) setCsvShape(panel.id, csvShape(t, /\.tsv$/i.test(name), r.status === 206 && new TextEncoder().encode(t).length >= 8192));
+            setText(t);
+          })
           .catch(() => setText(""));
       }
     }
-  }, [live, url, name, mime, text, panel.fileId]);
+  }, [live, url, name, mime, text, panel.fileId, panel.id]);
 
   // the observed element stays the same through the upload, so the preview starts when it lands
   return (
@@ -716,7 +778,7 @@ function FilePreview({ panel }: { panel: PanelMeta }) {
           {panel.feed && <CadFeedStrip panel={panel as PanelMeta & { feed: NonNullable<PanelMeta["feed"]> }} />}
           {MODEL_EXT.test(name) && url && (live || seenLive) ? (
             // the part itself (OpenCascade for STEP/IGES, as Vision reads it)
-            <CadPreview url={url} name={name} />
+            <CadPreview url={url} name={name} look={look} onFacts={(f) => setCadFacts(panel.id, f)} />
           ) : (
             <>
               <div className="cad-glyph">
@@ -726,14 +788,6 @@ function FilePreview({ panel }: { panel: PanelMeta }) {
               {text && <div className="cad-header">{text.slice(0, 220)}</div>}
             </>
           )}
-          <div className="cad-actions">
-            <a className="f-pill" {...fileLink(url ?? "", name)} download={name}>
-              Download
-            </a>
-            <button className="f-pill is-agent" onClick={() => askAgent(`Brief Vision on “${name}”: review this CAD, simulate what matters, and ask the right people to review.`)}>
-              Send to Vision
-            </button>
-          </div>
         </div>
       ) : text !== null ? (
         <pre className="file-text">{text.slice(0, 6000)}</pre>
@@ -1037,5 +1091,3 @@ function CubeGlyph() {
     </svg>
   );
 }
-
-export const PANEL_HEADER = MINI_HEADER;

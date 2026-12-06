@@ -294,7 +294,7 @@ test("the tools: a terminal that runs a line for an admin, the change log, the f
 
   // the change log: this checkout's commits
   // (2026-11-27) it opens on Releases: this app's version set large, then every release by day
-  await admin.locator('[data-tool-tab="changes"]').click();
+  await admin.locator('[data-tool-open="changes"]').click();
   await expect(pane.locator("[data-history-now] .history-now-version")).toHaveText(/^\d+\.\d+\.\d+/, { timeout: 10_000 });
   await expect(pane.locator(".history-faces-version")).toHaveText(/^\d+\.\d+\.\d+/);
   expect(await pane.locator("[data-history-release]").count()).toBeGreaterThan(40);
@@ -307,20 +307,20 @@ test("the tools: a terminal that runs a line for an admin, the change log, the f
   await expect(pane.locator("[data-release-cut]").first()).toBeVisible();
   await admin.screenshot({ path: `${SHOTS}/10_changes.png` });
   // the terminal is still there, its shell alive, when you go back
-  await admin.locator('[data-tool-tab="terminal"]').click();
+  await admin.locator('[data-tool-open="terminal"]').click();
   await expect(screen).toContainText("foundation-terminal-ok");
 
   // files and the browser
-  await admin.locator('[data-tool-tab="files"]').click();
+  await admin.locator('[data-tool-open="files"]').click();
   await expect(pane.locator(".tool-files")).toBeVisible();
-  await admin.locator('[data-tool-tab="browser"]').click();
+  await admin.locator('[data-tool-open="browser"]').click();
   await pane.locator("[data-browser-addr]").fill(FRAME.replace(/^http:\/\//, ""));
   await pane.locator("[data-browser-addr]").press("Enter");
   await expect(pane.locator("[data-browser-frame]")).toBeVisible();
   await admin.screenshot({ path: `${SHOTS}/11_browser.png` });
 
   // T3: the stand-in starts on a person's press, and its page opens here
-  await admin.locator('[data-tool-tab="t3"]').click();
+  await admin.locator('[data-tool-open="t3"]').click();
   await expect(pane.locator("[data-t3-start]")).toBeVisible();
   await pane.locator("[data-t3-start]").click();
   await expect(pane.locator('[data-tool-body="t3"] .tool-term-head')).toContainText("is running", { timeout: 20_000 });
@@ -329,7 +329,7 @@ test("the tools: a terminal that runs a line for an admin, the change log, the f
   await expect(pane.locator('[data-tool-body="t3"] .tool-term-head')).toContainText("off", { timeout: 10_000 });
 
   // closing the pane ends the shell
-  await admin.locator(".tool-close").click();
+  await admin.locator(".tool-body:not([hidden]) .tool-close").click();
   await expect(pane).toHaveCount(0);
 });
 

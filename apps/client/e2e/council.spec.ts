@@ -667,6 +667,20 @@ test("an agent at work stands in the council on its cursor's colour, wearing a c
   const doing = seat.locator("[data-council-doing]");
   await expect(doing).toBeVisible();
   await expect.poll(async () => (await doing.innerText()).trim().length).toBeGreaterThan(3);
+  // 2026-12-04: the bar says whether the step reads or writes, from the tool (the script's steps: a read of the board, then writes)
+  const seenActs = new Set<string>();
+  await expect
+    .poll(
+      async () => {
+        const act = await doing.getAttribute("data-act", { timeout: 500 }).catch(() => null);
+        if (act) seenActs.add(act);
+        return seenActs.has("write");
+      },
+      { timeout: 15_000, intervals: [80] },
+    )
+    .toBe(true);
+  expect([...seenActs].every((x) => x === "read" || x === "write"), [...seenActs].join()).toBe(true);
+  test.info().annotations.push({ type: "acts seen on the bar", description: [...seenActs].join(", ") });
   await expect(seat.locator("[data-council-follow]")).toBeVisible();
   await expect(seat.locator("[data-council-open-run]")).toBeVisible();
   await expect(seat.locator("[data-council-stop]")).toBeVisible();
@@ -917,6 +931,20 @@ test("#/design shows the council and the agent's pane, day and night", async ({ 
     await expect(demo.locator("[data-council-talk] [data-council-reply]")).toHaveCount(4);
     await expect(demo.locator("[data-council-talk] .council-talk-withheld")).toContainText("beyond the grid");
     await expect(demo.locator(".design-agent-info").first()).toContainText("ChatGPT");
+    // a step that reads and a step that writes (2026-12-04): an eye and a thinking figure, a pen and a working one
+    const acts = demo.locator("[data-design-council-acts]");
+    await acts.scrollIntoViewIfNeeded();
+    for (const act of ["read", "write"]) {
+      const bar = acts.locator(`[data-council-doing][data-act="${act}"]`);
+      await expect(bar.locator(`[data-act-glyph="${act}"] svg`), `an eye for a read, a pen for a write: ${act}`).toBeVisible();
+      await expect(bar.locator(".council-bar-live"), "the glyph stands in for the dots").toHaveCount(0);
+    }
+    // between steps there is no act: the dots, as before
+    await expect(main.locator("[data-council-doing] [data-act-glyph]")).toHaveCount(0);
+    await expect(main.locator("[data-council-doing] .council-bar-live")).toHaveCount(1);
+    await expect(acts.locator('[data-council-doing][data-act="read"]')).toContainText("reading “Parts”");
+    await settle(p, 600);
+    await acts.screenshot({ path: `../../docs/evidence/2026-12-04_council-read-write/01_design-read-and-write-${scheme === "light" ? "day" : "night"}.png` });
     await expect(demo.locator("[data-design-agent-working] .run-card.is-full .run-step")).toHaveCount(5);
     await settle(p, 1400);
     const fit = await figuresFit(main);

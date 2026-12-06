@@ -9,11 +9,14 @@ import { openNeuron } from "../neuron/open";
 import { goChat, goSettings, goToday } from "../lib/place";
 import { openCouncil } from "../lib/councilOpen";
 import { newCharacter, openCharacterStudio } from "../lib/characterStudio";
+import { openPlanGrid } from "../plan/planLive";
 import { keys } from "../lib/keys";
 import { openSlackBoard } from "../lib/slackBoard";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { AnimatePresence, motion } from "motion/react";
-import type { SearchHit } from "@foundation/protocol";
+import { NODE_OP_LIST, NODE_OPS, type SearchHit } from "@foundation/protocol";
+import { addNode } from "../lib/logicNodes";
+import { addToolCard, formToolsNow } from "../lib/formTools";
 import { isNight, setNight } from "@foundation/ui";
 import { api, logout, search } from "../lib/api";
 import { IMAGE, imageSize } from "../lib/hits";
@@ -193,6 +196,7 @@ export function CommandBar() {
       { id: "timeline", glyph: "◷", label: "Timeline", hint: "this grid's past: what changed, who was here, what was said", keys: "H", run: () => openGridTimeline() },
       ...(sec && st.sections[sec] ? [{ id: "timeline-section", glyph: "◷", label: `Timeline of ${st.sections[sec].name}`, hint: "scrub just this section", run: () => openSectionTimeline(sec) }] : []),
       { id: "character-studio", glyph: "☺", label: "Open the Character studio", hint: "inspiration → sheet → 3D model or mesh avatar, for the council", run: () => void openCharacterStudio() },
+      { id: "plan-grid", glyph: "▤", label: "Open the Plan grid", hint: "every open card of the plan, to pick, talk into and give feedback on", run: () => void openPlanGrid() },
       ...(sec ? [{ id: "character", glyph: "☺", label: "Add a character to this section", hint: "a card that draws, models and animates an avatar", run: () => void newCharacter(sec) }] : []),
       { id: "note", glyph: "¶", label: "Add a note", run: () => void addNote(sec) },
       { id: "text", glyph: "T", label: "Add text", hint: "one line, set large, for showing", run: () => void addText(sec) },
@@ -204,6 +208,10 @@ export function CommandBar() {
           ]
         : []),
       { id: "table", glyph: "⊞", label: "Add a table", run: () => void createTable(sec) },
+      // logic nodes (lib/logicNodes.ts): one per op, its about as the hint
+      ...(sec && getUi().role !== "viewer" ? NODE_OP_LIST.map((op) => ({ id: `node-${op}`, glyph: NODE_OPS[op].glyph, label: `Add a ${NODE_OPS[op].label.toLowerCase()} node`, hint: NODE_OPS[op].about, run: () => void addNode(sec, op) })) : []),
+      // Vision's tools (lib/formTools.ts): one per tool the server's runner lists, once read
+      ...(sec && getUi().role !== "viewer" ? (formToolsNow()?.tools ?? []).map((t) => ({ id: `tool-${t.id}`, glyph: "⚒", label: `Add ${t.name}`, hint: t.about, run: () => void addToolCard(sec, t) })) : []),
       { id: "vm-docker", glyph: "▣", label: "Add a Docker VM to this section", hint: "light: a container, up in seconds", run: () => void startMachine(sec, {}, "docker") },
       { id: "vm-kiri", glyph: "▣", label: "Add a Kiri VM to this section", hint: "medium: Linux in Kiri's small VM, its own disk", run: () => void startMachine(sec, {}, "kiri") },
       { id: "vm-qemu", glyph: "▣", label: "Add a QEMU VM to this section", hint: "heavy: a whole OS from an ISO, with a desktop", run: () => void startVm(sec) },
@@ -221,6 +229,7 @@ export function CommandBar() {
       { id: "today", glyph: "◌", label: "Today", hint: "the Shiba, your todos, the company's apps", run: () => goToday() },
       { id: "chatform", glyph: "✉", label: "Open ChatForm", hint: "channels, direct messages, threads, agents", run: () => goChat() },
       { id: "settings", glyph: "⚙", label: "Settings", hint: "appearance, agents, avatars, the plan, releases", run: () => goSettings() },
+      { id: "remote-setup", glyph: "▣", label: "Set up this computer to be opened remotely", hint: "Tailscale and screen sharing, for a Tailnet · Remote card", run: () => goSettings("remote") },
       { id: "design", glyph: "◐", label: "Design language", hint: "tokens, type, motion, effects", run: () => goSettings("design") },
       { id: "night", glyph: isNight() ? "☀" : "☾", label: isNight() ? "Day" : "Night", run: () => setNight(!isNight()) },
       { id: "logout", glyph: "⏻", label: "Sign out", run: async () => {

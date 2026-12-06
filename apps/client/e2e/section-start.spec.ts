@@ -144,7 +144,8 @@ test("the side menu's Notes: a gutter, a section's name with its own caret and r
   const { page } = await person(browser, "Admin", "admin@normal.dev");
   await page.setViewportSize({ width: 1400, height: 900 });
   await page.locator(".pane-fold").click();
-  await page.locator(".side-pane .pane-seg-btn", { hasText: "Notes" }).click();
+  await page.locator(".side-pane [data-pane-more]").click();
+  await page.locator('.side-pane [data-pane-pick="notes"]').click();
   await settle(page, 800);
   const pane = page.locator(".side-pane");
   // the company grid's notes sit under their sections, each section a header that folds
@@ -153,7 +154,6 @@ test("the side menu's Notes: a gutter, a section's name with its own caret and r
   const where = company.locator(".grid-note-where-btn").first();
   await expect(where).toBeVisible();
   await expect(where.locator(".grid-caret")).toBeVisible();
-  await expect(where.locator(".grid-note-where-rule")).toBeVisible();
   // a note wears the note's page icon, not a pilcrow
   const row = company.locator(".grid-note-row").first();
   await expect(row.locator(".pane-glyph svg")).toBeVisible();

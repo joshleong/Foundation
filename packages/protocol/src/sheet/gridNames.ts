@@ -27,23 +27,26 @@ export function toCell(v: unknown): CellValue {
 }
 
 /** a path into a value; a named step into a list is taken for every item of it */
-export function walk(v: unknown, path: string[]): unknown {
+export function walk(v: unknown, path: string[], max = Infinity): unknown {
   if (!path.length) return v;
   const step = path[0]!;
   if (Array.isArray(v)) {
-    if (/^\d+$/.test(step)) return walk(v[Number(step)], path.slice(1));
+    if (/^\d+$/.test(step)) return walk(v[Number(step)], path.slice(1), max);
+    // a step into a list, for every item: gathered only until it is past `max` (the caller says that's too many)
     const out: unknown[] = [];
     for (const item of v) {
-      const got = walk(item, path);
-      if (Array.isArray(got)) out.push(...got);
-      else if (got !== undefined) out.push(got);
+      const got = walk(item, path, max);
+      for (const g of Array.isArray(got) ? got : got === undefined ? [] : [got]) {
+        out.push(g);
+        if (out.length > max) return out;
+      }
     }
     return out.length || v.length === 0 ? out : undefined;
   }
   if (v && typeof v === "object") {
     const rec = v as Record<string, unknown>;
     const key = Object.prototype.hasOwnProperty.call(rec, step) ? step : Object.keys(rec).find((k) => normalizeName(k) === normalizeName(step));
-    return key === undefined ? undefined : walk(rec[key], path.slice(1));
+    return key === undefined ? undefined : walk(rec[key], path.slice(1), max);
   }
   return undefined;
 }

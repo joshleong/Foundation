@@ -143,7 +143,7 @@ test("a grid's own note becomes a page from its card's menu: the card stays, sho
   const slot = a.locator(`.obj-slot[data-obj-id="${id}"]`);
   await expect(slot.locator(".note-rendered strong")).toHaveText("Kept");
   await slot.locator(".note-rendered").click({ button: "right" });
-  await a.locator(".context-menu .menu-item", { hasText: "Make it a page" }).click();
+  await a.locator(".context-menu").getByRole("button", { name: /^Make it a page/ }).click();
   await expect.poll(() => a.evaluate((nid) => (window as unknown as { __foundation: { getState(): { notes: Record<string, { ref?: string }> } } }).__foundation.getState().notes[nid]?.ref ?? null, id), { timeout: 8000 }).not.toBeNull();
   const page = await a.evaluate((nid) => (window as unknown as { __foundation: { getState(): { notes: Record<string, { ref?: string }> } } }).__foundation.getState().notes[nid]!.ref!, id);
   expect(await markdownOf(ada, page)).toBe(words);
@@ -168,7 +168,8 @@ test("every grid's notes are in Notes under their grid and section; one opens fu
   await expect(node).toBeVisible({ timeout: 10_000 });
   await expect(node.locator(".grid-note-where", { hasText: "Motors" })).toBeVisible();
   const row = node.locator(`[data-grid-note-row="${id}"]`);
-  await expect(row).toHaveText(`¶Torque ${stamp}`);
+  // its name alone: a note wears the note-page icon, not a pilcrow (2026-12-02)
+  await expect(row).toHaveText(`Torque ${stamp}`);
   // open full size: its path is the grid, then the section
   await row.locator("button").click();
   const full = a.locator(`.note-page.is-grid-note[data-grid-note="${id}"]`);

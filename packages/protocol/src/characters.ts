@@ -186,6 +186,12 @@ export const MOOD_FACES: Record<Mood, { emotion: "happy" | "sad" | "angry" | "su
   waving: { emotion: "happy", expression: "wink" },
 };
 
+/**
+ * What a tool step does to the grid, said by the server from the tool itself (its `write` flag), never read from
+ * words: a figure reading looks different from one changing something (2026-12-04).
+ */
+export type CrewAct = "read" | "write";
+
 /** what the board knows about an agent at one moment (its awareness, reduced to what a mood reads) */
 export interface MoodSignal {
   status: "working" | "done" | "stopped" | "error";
@@ -193,10 +199,11 @@ export interface MoodSignal {
   doing: string;
   /** it is asking its person something (a guide waiting on Go) */
   asking?: boolean;
-  /** it is aiming at something it's about to change */
-  aiming?: boolean;
+  /** the step it is on reads or writes; null or absent between steps and from an older server (then the words say) */
+  act?: CrewAct | null;
 }
 
+/** between tool steps there is no act, only words ("reading the ask", "thinking", "writing its answer") */
 const READS = /^(read|look|search|find|check|list|think|plan|decid|work(ing)? out|study|compar|review|wait|ask)/i;
 
 /** the mood an agent's state holds (never a beat: beats come from changes, in `nextMood`) */
@@ -204,6 +211,7 @@ export function baseMood(s: MoodSignal): Mood {
   if (s.status === "error") return "sad";
   if (s.status !== "working") return "idle";
   if (s.asking) return "talking";
+  if (s.act) return s.act === "read" ? "thinking" : "working";
   if (!s.doing.trim() || READS.test(s.doing.trim())) return "thinking";
   return "working";
 }

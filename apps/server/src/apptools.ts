@@ -38,7 +38,7 @@ import { audit, noteApproval, noteAsked } from "./audit.ts";
 import { filesFromContent, isModel, type AppFile } from "./cadfeed.ts";
 
 /** where a person saves an app today, for the refusal's sentence */
-export const WHERE_APPS_ARE_SAVED = "Foundation's app registry (POST /api/apps, signed in as a person; there is no button for it in the app yet)";
+export const WHERE_APPS_ARE_SAVED = "Foundation's app registry (POST /api/apps, signed in as a person: Save on the app's card)";
 
 /** an MCP address as compared: trailing slashes off, scheme and host in lower case (URL does that), the rest as written */
 export function normalMcp(raw: string | null | undefined): string | null {

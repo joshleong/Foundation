@@ -46,12 +46,13 @@ import { boardPeople, boardRole, canWrite, requireWriter, setBoardRole } from ".
 import { handleUpgrade, issueTicket } from "./sockets.ts";
 import { SERVER_VERSION, minClient, requireCurrentClient } from "./clientversion.ts";
 import { addCouncilLine, councilLines, type CouncilLineInput } from "./council.ts";
+import { councilSession, councilSessions, sessionPlan, settleCouncilSessions, startSession, stopSession, type StartInput } from "./councilsession.ts";
 import { httpToolCtx, runTool, TOOLS } from "./tools.ts";
 import { handleMcp } from "./mcp.ts";
 import { seedCompanyBoard } from "./seed.ts";
 import { huddleArchive, huddleForInvite, huddleRoutes, transcriptText, type NewHuddle } from "./huddles.ts";
 import { boardLink, channelHistory, channelInfo, inviteText, listChannels, postMessage, shareText, SlackError, slackStatus } from "./slack.ts";
-import { appendSection, boardMaps, huddleStateOf } from "@foundation/protocol";
+import { appendSection, boardMaps, huddleStateOf, isCouncilRole } from "@foundation/protocol";
 import { migrateAllBoards } from "./migrate.ts";
 import { assignTodo, companyApps, isSuperAdmin, notesToLink, peopleToAssign, saveCompanyGoal, saveGoal, setProfile, setSuperAdmin, superAdmins, todayFor, todosAssignedBy, type CompanyGoalInput, type GoalInput } from "./today.ts";
 import { hyperformState, link as hyperformLink, readHyperForm, unlinkHyperForm } from "./hyperform.ts";
@@ -65,15 +66,16 @@ import { beginGrant, downloadsStatus, dropSession, fileThumb } from "./flowformf
 import { isPerson, requirePerson } from "./auth.ts";
 import { isSystemGridKey, openSystemGrid } from "./systemgrids.ts";
 import { connectLocal, localStatus, resumeLocal, stopLocal } from "./localdev.ts";
-import { availableAgents, findSeat, postAgent, seatKind, seatModel, unpostAgent } from "./posted.ts";
+import { availableAgents, findSeat, postAgent, seatKind, seatModel, setSeatRole, unpostAgent } from "./posted.ts";
 import { startGridLog } from "./gridlog.ts";
 import { flushTimeline, startTimeline, timelineRoutes } from "./timeline.ts";
 import { answerAsk, startMachineAsks } from "./machineasks.ts";
 import { answerAppToolAsk } from "./apptools.ts";
 import { createPlanCard, movePlanCard, readPlan, syncPlan, type NewCard } from "./plan.ts";
+import { planGridRoutes } from "./plangrid.ts";
 import { startDigest } from "./digest.ts";
 import { boardHasChannel, buildSlackBoard, fromBridge, joinFor, setAgents, setCurator, slackLiveStatus, startSlackLive, syncChannel, type BridgeMessage } from "./slacklive.ts";
-import { avatarRoutes, startAvatars } from "./avatars.ts";
+import { avatarRoutes, onServerAvatars, startAvatars } from "./avatars.ts";
 import { addInspiration, attachMavatar, characterFile, characterTasks, costs as characterCosts, createCharacter, editCharacter, bringInStarter, openStudio, resumeCharacters, roster, setAvatar, startStage, type NewCharacter, setApproval } from "./characters.ts";
 import { CHARACTER_STAGES, type CharacterStageKey } from "@foundation/protocol";
 import { readBody } from "./http.ts";
@@ -90,7 +92,7 @@ import { attachNetwork, isLocalRequest, networkFront, networkRoutes, networkUpgr
 import { serveClient } from "./clientfiles.ts";
 import { whereaboutsFor } from "./whereabouts.ts";
 import { gridOutline } from "./subgrids.ts";
-import { canSeeChatFile, chatRoutes } from "./chat.ts";
+import { canSeeChatFile, chatRoutes, publish as publishChat } from "./chat.ts";
 import { actorScope, audit, callScope, readAudit, verifyAudit, type ScopeActor } from "./audit.ts";
 import { egressState, routeScope, serviceKind, setAllowance } from "./egress.ts";
 import { listServerUsers, requireLocalFeature, serverCapabilities, setServerUserRole, type ServerRole } from "./hosted.ts";
@@ -135,6 +137,8 @@ r.get("/auth/config", (req) => {
   return { google: doors.google, devLogin: doors.devLogin, flowform: doors.flowform ? { url: flowform.flowformUrl() } : undefined, invite: doors.invite, provider: googleSignIn() ? "google" : "flowform", hosted: flowform.hostedServer(), version: SERVER_VERSION, minClient: minClient() || null };
 });
 r.get("/api/me", (req) => ({ user: userFromRequest(req) }));
+// a person's own photo (profile.ts): their own session only, an archived upload on no board; a viewer may (it writes no board: READ_POSTS)
+(await import("./profile.ts")).profileRoutes(r);
 /** what on this computer has a shell now, if anything: dev sign-in waits until it stops (auth.ts devSignInRefusal) */
 function shellRunning(): string | false {
   if (t3HostRunning()) return "T3";
@@ -369,6 +373,8 @@ r.post("/api/plan/sync", async (req) => {
   const u = requirePerson(req, "Syncing the plan with GitHub");
   return syncPlan(u);
 });
+// the Plan grid: feedback on a card, the plan's live changes, and the evidence each slice left (plangrid.ts)
+planGridRoutes(r);
 
 // who may edit a board: an admin, in person (an admin's agent token can't change roles)
 r.post("/api/boards/:id/people", async (req) => {
@@ -488,6 +494,35 @@ r.post("/api/boards/:id/council", async (req) => {
   if (!listBoards().some((b) => b.id === req.params.id)) throw new HttpError(404, "No such grid");
   const body = await readJson<CouncilLineInput>(req);
   return { line: addCouncilLine(req.params.id, u, body) };
+});
+/**
+ * A council in dialog (councilsession.ts): a person's one press starts a bounded session of the council's agents.
+ * Anyone who can see the grid reads; only a person at their browser who may change it starts one (no agent, bearer,
+ * service token or timer), and its body names no runtime or kind (what each seat runs as is the server's).
+ */
+r.get("/api/boards/:id/council/sessions", (req) => {
+  const u = requireUser(req);
+  requireBoard(u, req.params.id);
+  const place = req.query.get("place") ?? "board";
+  return { sessions: councilSessions(req.params.id, place, u), plan: sessionPlan(req.params.id, place) };
+});
+r.get("/api/boards/:id/council/sessions/:session", (req) => {
+  const u = requireUser(req);
+  requireBoard(u, req.params.id);
+  return { session: councilSession(req.params.id, req.params.session, u) };
+});
+r.post("/api/boards/:id/council/sessions", async (req) => {
+  const u = requirePerson(req, "Starting a council session");
+  requireBoard(u, req.params.id);
+  requireWriter(u, req.params.id);
+  if (!listBoards().some((b) => b.id === req.params.id)) throw new HttpError(404, "No such grid");
+  const { place, ask, maxTurns, request_id } = await readJson<StartInput>(req);
+  return { session: startSession(req.params.id, u, { place, ask, maxTurns, request_id }) };
+});
+r.post("/api/boards/:id/council/sessions/:session/stop", (req) => {
+  const u = requireUser(req);
+  requireBoard(u, req.params.id);
+  return { session: stopSession(req.params.id, req.params.session, u) };
 });
 r.get("/api/boards/:id/outline", (req) => {
   const u = requireUser(req);
@@ -972,6 +1007,24 @@ r.post("/api/jobs/:id/run", async (req) => {
   return { job: startJob(job.id, job.board_id ?? "company", u.name, typeof shown === "string" ? shown : "", u.id) };
 });
 
+// ---------- Vision's tools as cards (formtools.ts; docs/form-tools.md) ----------
+
+/** the tools Vision's runner lists, or none and why: only a person at this computer starts the runner to read them; anyone else gets what was kept */
+r.get("/api/tools/catalog", async (req) => {
+  const u = requireUser(req);
+  const { keptCatalog, loadCatalog } = await import("./formtools.ts");
+  return isPerson(req) && isLocalRequest(req) ? loadCatalog({ id: u.id, name: u.name }) : keptCatalog();
+});
+// Run runs Vision's code on this computer: a person's own press, an editor of the grid, at this computer (LOCAL_ONLY)
+r.post("/api/boards/:id/tools/:panel/run", async (req) => {
+  const u = requirePerson(req, "Running one of Vision's tools");
+  requireBoard(u, req.params.id);
+  requireWriter(u, req.params.id);
+  const { request_id } = await readJson<{ request_id?: unknown }>(req);
+  const { runFormTool } = await import("./formtools.ts");
+  return { run: await runFormTool(req.params.id, req.params.panel, u, typeof request_id === "string" && request_id ? request_id.slice(0, 120) : undefined) };
+});
+
 // ---------- machines (Kiri or Docker, through the Engine API) ----------
 
 r.get("/api/machines/engines", async (req) => {
@@ -1267,10 +1320,20 @@ r.post("/api/boards/:id/agents", async (req) => {
   const u = requireUser(req);
   requireBoard(u, req.params.id);
   requireWriter(u, req.params.id);
-  const { place, agent, model } = await readJson<{ place?: string; agent?: string; model?: unknown }>(req);
+  const { place, agent, model, role, alias } = await readJson<{ place?: string; agent?: string; model?: unknown; role?: unknown; alias?: unknown }>(req);
   if (!place || !agent) throw new HttpError(400, "place (a section id, or * for the grid) and agent required");
-  // a seat's own model (claude-api, claude-federated only; postAgent refuses it for the others)
-  return postAgent(req.params.id, place, agent, u, await seatModel(model, agent));
+  if (role !== undefined && !isCouncilRole(role)) throw new HttpError(400, "A seat's role is lead, builder, challenger or reviewer.");
+  // a seat's own model (claude-api, claude-federated only; postAgent refuses it for the others); its role and its own name, when the person chose them
+  return postAgent(req.params.id, place, agent, u, await seatModel(model, agent), { ...(role ? { role } : {}), ...(alias !== undefined && alias !== "" ? { alias: String(alias) } : {}) });
+});
+r.post("/api/boards/:id/agents/role", async (req) => {
+  const u = requireUser(req);
+  requireBoard(u, req.params.id);
+  requireWriter(u, req.params.id);
+  const { place, seat, role } = await readJson<{ place?: string; seat?: string; role?: unknown }>(req);
+  if (!place || !seat) throw new HttpError(400, "place and seat required");
+  if (!isCouncilRole(role)) throw new HttpError(400, "A seat's role is lead, builder, challenger or reviewer.");
+  return { agents: setSeatRole(req.params.id, place, seat, role, u) };
 });
 r.post("/api/boards/:id/agents/remove", async (req) => {
   const u = requireUser(req);
@@ -1290,6 +1353,8 @@ r.post("/api/system-grids/:key", (req) => {
 });
 
 avatarRoutes(r);
+// this server's avatars changed: every open window reads the roster again, whatever grid it has open (its council, its pickers)
+onServerAvatars(() => publishChat({ t: "characters" }, "all"));
 
 /** make the Character studio board (or say where the one there is) */
 r.post("/api/characters/studio", (req) => {
@@ -1680,7 +1745,7 @@ function requestActor(req: Req): ScopeActor | null {
  * and preferences (their goals, profile and settings are theirs, not a board's). The board is the
  * route's :id, or ?board=, else the person's account role decides.
  */
-const READ_POSTS = [/^\/api\/agent$/, /^\/api\/agent\/runs\/[^/]+\/stop$/, /^\/api\/agent\/token$/, /^\/api\/boards\/[^/]+\/tools\//, /^\/api\/boards\/[^/]+\/people$/, /^\/api\/ws-ticket$/, /^\/api\/chat-session$/, /^\/api\/today\//, /^\/api\/hyperform\/(link|unlink|refresh)$/, /^\/api\/prefs$/, /^\/api\/flowform\/(?!rooms\/[^/]+\/pull$|files\/[^/]+\/bring$)/, /^\/api\/chat\//];
+const READ_POSTS = [/^\/api\/agent$/, /^\/api\/agent\/runs\/[^/]+\/stop$/, /^\/api\/agent\/token$/, /^\/api\/boards\/[^/]+\/tools\//, /^\/api\/boards\/[^/]+\/people$/, /^\/api\/ws-ticket$/, /^\/api\/chat-session$/, /^\/api\/today\//, /^\/api\/hyperform\/(link|unlink|refresh)$/, /^\/api\/prefs$/, /^\/api\/me\/photo$/, /^\/api\/flowform\/(?!rooms\/[^/]+\/pull$|files\/[^/]+\/bring$)/, /^\/api\/chat\//];
 function gateWrites(req: Req, path: string) {
   if (req.method === "GET" || req.method === "OPTIONS" || !path.startsWith("/api/")) return;
   if (READ_POSTS.some((p) => p.test(path))) return;
@@ -1763,6 +1828,8 @@ const server = createServer(async (rawReq, res: ServerResponse) => {
     else res.end();
   }
 });
+// a phone's video (gigabytes) over Wi-Fi takes longer than Node's 5 minutes to arrive; headers still have their 60 s
+server.requestTimeout = 60 * 60 * 1000;
 
 const wss = new WebSocketServer({ noServer: true, maxPayload: 64 * 1024 * 1024 });
 // every socket (sync, huddles, a machine's terminal) and how it proves who opens it: sockets.ts
@@ -1793,6 +1860,7 @@ setInterval(() => {
 seedCompanyBoard();
 migrateAllBoards();
 settleOrphanRuns();
+settleCouncilSessions();
 startHermes();
 startDigest();
 resumeCharacters();

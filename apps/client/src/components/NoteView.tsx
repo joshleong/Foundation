@@ -143,10 +143,8 @@ export const NoteView = memo(function NoteView({ note, pos, isActive, getScale }
       onRename={rename}
       bodyClass="note-body"
       cardClass={"note-card" + (note.bare ? " is-bare" : "") + (note.ref ? " is-page" : "")}
-      // its bar rises above it and the words hold still (2026-11-25)
-      barRise
     >
-      <div style={{ ["--h" as string]: `${note.h}px` }} className="note-inner bar-reflow" data-size={note.size ?? "m"}>
+      <div style={{ ["--h" as string]: `${note.h}px` }} className="note-inner card-fill" data-size={note.size ?? "m"}>
         <ChannelNubs id={note.id} />
         {note.createdBy && !source && (
           <AgentPill name={note.createdBy} tip={`Written by ${note.createdBy}, an agent`} />

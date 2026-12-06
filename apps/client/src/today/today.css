@@ -263,7 +263,7 @@
   grid-column: 2;
   grid-row: 1;
   position: relative;
-  padding: var(--space-6) var(--space-6) var(--space-7) var(--space-5);
+  padding: var(--space-5) var(--space-5) var(--space-6) var(--space-4);
   overflow: auto;
   overscroll-behavior: contain;
   scroll-padding-block-start: var(--space-5);
@@ -286,8 +286,8 @@
 }
 .today-panel-title {
   margin: 0;
-  font: 300 var(--text-32) / 1.1 var(--font-display);
-  letter-spacing: -0.02em;
+  font: 600 var(--text-14) / 1.2 var(--font-sans);
+  letter-spacing: 0;
   text-wrap: balance;
 }
 .today-app {
@@ -827,43 +827,63 @@ a.today-chip:not(:disabled):active {
   color: var(--color-over-room);
 }
 
-/* the Today panel: larger and easier to read */
+/* the Today panel (2026-12-04, Josh): a side panel on the right, under the top bar's tools. Since 2026-12-05 its
+   words start on the line the first tool (ChatForm) starts on, it keeps the width you drag its left edge to
+   (Today.tsx sets --today-w), and its parts stand --space-5 in from both edges */
 .today .today-state {
-  gap: var(--space-7);
+  gap: var(--space-4);
+  padding: var(--space-4) var(--space-5) var(--space-6);
 }
 .today {
-  grid-template-columns: minmax(0, 1fr) minmax(360px, 460px);
+  grid-template-columns: minmax(0, 1fr) var(--today-w, 340px);
+}
+/* the edge you drag: no width of its own, at the panel's left side; its handle shows faintly while the pointer is
+   in the panel, and fully on the edge itself (shell.css, .floor-edge) */
+.today-edge {
+  position: absolute;
+  z-index: 2;
+  bottom: 0;
+  width: 0;
+  --color-pulse: var(--color-over-room);
+}
+@media (hover: hover) {
+  .today:has(.today-state:hover) .today-edge .floor-edge-knob {
+    opacity: 0.5;
+  }
+  .today .today-edge .floor-edge:hover .floor-edge-knob {
+    opacity: 1;
+  }
 }
 .today-state .f-eyebrow {
-  font-size: var(--text-12);
+  font-size: var(--text-11);
 }
 .today-state .today-row,
 .today-state .today-goal {
-  padding: var(--space-4) var(--space-3);
+  padding: var(--space-3) var(--space-2);
 }
 .today-state .today-row-title,
 .today-state .today-goal-title {
-  font: 600 var(--text-16) / 1.35 var(--font-sans);
+  font: 600 var(--text-14) / 1.3 var(--font-sans);
 }
 .today-state .today-row-why,
 .today-state .today-goal-detail {
-  font-size: var(--text-13);
+  font-size: var(--text-12);
 }
 .today-state .today-glyph {
-  width: 32px;
-  height: 32px;
-  font-size: var(--text-14);
+  width: 24px;
+  height: 24px;
+  font-size: var(--text-12);
 }
 .today-state .today-row {
-  grid-template-columns: 32px minmax(0, 1fr) auto;
+  grid-template-columns: 24px minmax(0, 1fr) auto;
 }
 .today-state .today-row-board {
-  font-size: var(--text-12);
+  font-size: var(--text-11);
   line-height: 1.83;
 }
 .today-state .today-empty,
 .today-state .today-source {
-  font-size: var(--text-13);
+  font-size: var(--text-12);
 }
 /* Add a todo: white */
 .today .today-add input {
@@ -1156,12 +1176,21 @@ a.today-chip:not(:disabled):active {
   flex-direction: column;
   gap: var(--space-5);
   min-width: 0;
+  /* its own width decides how much the tabs say */
+  container: today-panel / inline-size;
+}
+/* a panel too narrow for five names: the tabs you're not in are their marks (named on hover) */
+@container today-panel (max-width: 440px) {
+  .today-tab:not([aria-selected="true"]) .today-tab-name {
+    display: none;
+  }
 }
 .today-tabs {
   display: flex;
   gap: var(--space-1);
-  margin: 0 calc(var(--space-2) * -1);
-  padding: 0 var(--space-2) var(--space-1);
+  /* the first tab's mark starts on the panel's own left line */
+  margin: 0 calc(var(--space-3) * -1);
+  padding: 0 0 var(--space-1);
   overflow-x: auto;
   overscroll-behavior-x: contain;
   scrollbar-width: none;
@@ -1182,8 +1211,12 @@ a.today-chip:not(:disabled):active {
   border-radius: var(--radius-pill);
   background: transparent;
   color: var(--color-mist);
-  font: 500 var(--text-13) / 1 var(--font-sans);
+  font: 500 var(--text-12) / 1 var(--font-sans);
+  white-space: nowrap;
   cursor: pointer;
+}
+.today-tab > svg {
+  flex: none;
 }
 @media (hover: hover) {
   .today-tab:hover {
@@ -1222,7 +1255,7 @@ a.today-chip:not(:disabled):active {
 .today-tabpanel {
   display: flex;
   flex-direction: column;
-  gap: var(--space-6);
+  gap: var(--space-5);
   animation: today-tab-in var(--dur-quick) var(--ease-out-soft);
 }
 @keyframes today-tab-in {
@@ -1247,7 +1280,8 @@ a.today-chip:not(:disabled):active {
   display: flex;
   align-items: center;
   gap: var(--space-3);
-  margin: 0 calc(var(--space-3) * -1);
+  /* its mark on the panel's left line; the arrow stands in from the panel's right one */
+  margin: 0 0 0 calc(var(--space-3) * -1);
   padding: var(--space-2) var(--space-3);
   border: 0;
   border-radius: var(--radius-card);
@@ -1256,8 +1290,24 @@ a.today-chip:not(:disabled):active {
   text-align: left;
   cursor: pointer;
 }
+.today-card-glyph {
+  flex: none;
+  display: inline-flex;
+  color: var(--color-mist);
+}
+/* Goals & todos: each half under its own name and mark */
+.today-part {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  margin: 0;
+  color: var(--color-mist);
+}
+.today-part ~ .today-part {
+  margin-top: var(--space-3);
+}
 .today-card-head .f-eyebrow {
-  font-size: var(--text-12);
+  font-size: var(--text-11);
 }
 .today-card-more {
   margin-left: auto;
@@ -1285,27 +1335,28 @@ a.today-chip:not(:disabled):active {
   padding: 0 0 var(--space-2);
 }
 .today-state .today-goal[data-compact] {
-  padding: var(--space-3);
+  padding: var(--space-2);
 }
 .today-state .today-goal[data-compact] .today-goal-title {
-  font-size: var(--text-14);
+  font-size: var(--text-13);
 }
 .today-goal[data-todo] {
   align-items: center;
 }
 
-/* an app on the overview: its mark (its status on the corner) over its name */
+/* an app on the overview: its mark (its status on the corner) with its name beside it, two to a row */
 .today-app-tiles {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(76px, 1fr));
-  gap: var(--space-2);
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--space-1) var(--space-2);
+  margin: 0 calc(var(--space-2) * -1);
 }
 .today-app-tile {
   display: flex;
-  flex-direction: column;
   align-items: center;
-  gap: var(--space-2);
-  padding: var(--space-3) var(--space-2);
+  gap: var(--space-3);
+  min-width: 0;
+  padding: var(--space-2);
   border-radius: var(--radius-card);
   color: inherit;
   text-decoration: none;
@@ -1324,11 +1375,11 @@ a.today-chip:not(:disabled):active {
   cursor: help;
 }
 .today-app-tile-name {
-  max-width: 100%;
+  min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-  font: 500 var(--text-12) / 1.3 var(--font-sans);
+  font: 500 var(--text-13) / 1.3 var(--font-sans);
 }
 
 /* a status on a mark: a dot on its top-right corner, ringed so it reads on any mark */

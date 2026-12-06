@@ -12,11 +12,14 @@
  */
 
 import { useMemo, useState } from "react";
+import type { CouncilSession } from "@foundation/protocol";
+import { startCouncilSession, stopCouncilSession, useCouncilSessions, type SessionPlan } from "../lib/councilSessions";
+import { ConveneSheet, SessionThread } from "../characters/CouncilSession";
 import { placeOf, useCouncilLines, useCouncilOpen, useSaid, type CouncilLine, type CouncilReply, type CouncilScope } from "../lib/councilOpen";
 import { useActiveBoard } from "./Presence";
 import { SayBox, sayToCouncil, useCouncilSeats, type CouncilSeat } from "../characters/Council";
 import { ProviderMark } from "../characters/providers";
-import { openSession, setUi } from "../state/ui";
+import { openSession, setUi, toast } from "../state/ui";
 import { selectSeat } from "../lib/councilOpen";
 
 const GRID: CouncilScope = { kind: "board" };
@@ -29,12 +32,13 @@ export function CouncilTalk({ viewer }: { viewer: boolean }) {
   const board = useActiveBoard();
   const place = placeOf(scope);
   const kept = useCouncilLines(board?.boardId ?? null, place);
+  const { sessions, plan } = useCouncilSessions(board?.boardId ?? null, place);
   // what this window said that the server hasn't answered with yet: shown at once, as sent
   const lines = useMemo(() => {
     const recent = said.filter((s) => s.place === place && !kept.lines.some((l) => l.mine && l.text === s.text && Math.abs(l.at - s.at) < 120_000));
     return [...kept.lines, ...recent.map((s): CouncilLine => ({ id: `local-${s.id}`, place, text: s.text, by: "You", mine: true, at: s.at, all: s.all, replies: s.to.map((name) => ({ name, state: "waiting" })) }))];
   }, [kept.lines, said, place]);
-  return <CouncilTalkView title={title} seats={seats} lines={lines} viewer={viewer} onSay={(text, to, all) => sayToCouncil(scope, text, to, all, sectionId ? { id: sectionId, name: title } : null)} onAdd={() => setUi({ agentsTab: "add" })} onAbout={(s) => (selectSeat(s.id, true), setUi({ agentInfo: true }))} onSession={(id, name) => openSession({ id, kind: "agent", title: name })} />;
+  return <CouncilTalkView title={title} seats={seats} lines={lines} viewer={viewer} onSay={(text, to, all) => sayToCouncil(scope, text, to, all, sectionId ? { id: sectionId, name: title } : null)} onAdd={() => setUi({ agentsTab: "add" })} onAbout={(s) => (selectSeat(s.id, true), setUi({ agentInfo: true }))} onSession={(id, name) => openSession({ id, kind: "agent", title: name })} sessions={sessions} plan={plan} onConvene={board ? (ask, n) => startCouncilSession(board.boardId, place, ask, n).then(() => undefined) : undefined} onStop={board ? (id) => void stopCouncilSession(board.boardId, id).catch((e: Error) => toast(e.message, "bad")) : undefined} />;
 }
 
 interface ViewProps {
@@ -47,6 +51,12 @@ interface ViewProps {
   onAbout?: (seat: CouncilSeat) => void;
   /** open an agent's session (only the line's author gets one) */
   onSession?: (session: string, name: string) => void;
+  /** the council's sessions in dialog (councilsession.ts), each shown under the line it was asked as */
+  sessions?: CouncilSession[];
+  /** who would play what, and how many runs a session takes: what the convene sheet says before the press */
+  plan?: SessionPlan | null;
+  onConvene?: (ask: string, maxTurns: number) => Promise<void>;
+  onStop?: (session: string) => void;
 }
 
 /** what a reply says while it has no words of its own */
@@ -57,8 +67,11 @@ function replyState(r: CouncilReply, seat: CouncilSeat | undefined): string {
   return seat?.status === "working" && seat.doing ? seat.doing : "is working on it";
 }
 
-export function CouncilTalkView({ title, seats, lines, viewer, onSay, onAdd, onAbout, onSession }: ViewProps) {
+export function CouncilTalkView({ title, seats, lines, viewer, onSay, onAdd, onAbout, onSession, sessions = [], plan, onConvene, onStop }: ViewProps) {
   const said = lines;
+  const [convening, setConvening] = useState(false);
+  const [starting, setStarting] = useState(false);
+  const running = sessions.some((s) => !["done", "stopped", "failed"].includes(s.state));
   // who the next line goes to; none picked: all of them
   const [picked, setPicked] = useState<string[]>([]);
   const to = useMemo(() => (picked.length ? seats.filter((s) => picked.includes(s.id)) : seats), [picked, seats]);
@@ -98,6 +111,11 @@ export function CouncilTalkView({ title, seats, lines, viewer, onSay, onAdd, onA
               </small>
               {m.text}
             </div>
+            {sessions
+              .filter((s) => s.line === m.id)
+              .map((s) => (
+                <SessionThread key={s.id} session={s} onStop={onStop ? () => onStop(s.id) : undefined} onSession={onSession} />
+              ))}
             {m.replies.map((r, i) => {
               const seat = seats.find((s) => s.name === r.name);
               const words = r.state === "answered" && r.text;
@@ -128,8 +146,29 @@ export function CouncilTalkView({ title, seats, lines, viewer, onSay, onAdd, onA
 
       {!viewer && onSay && (
         <div className="council-talk-foot">
-          <span className="council-talk-to" data-council-talk-to>
-            To {toWords}
+          {convening && plan && onConvene && (
+            <ConveneSheet
+              plan={plan}
+              busy={starting}
+              onClose={() => setConvening(false)}
+              onStart={(ask, n) => {
+                setStarting(true);
+                void onConvene(ask, n)
+                  .then(() => setConvening(false))
+                  .catch((e: Error) => toast(e.message, "bad"))
+                  .finally(() => setStarting(false));
+              }}
+            />
+          )}
+          <span className="council-talk-to-row">
+            <span className="council-talk-to" data-council-talk-to>
+              To {toWords}
+            </span>
+            {onConvene && plan && seats.length > 0 && (
+              <button type="button" className="f-pill council-convene" disabled={running} aria-expanded={convening} onClick={() => setConvening((c) => !c)} data-council-convene data-tip={running ? "A session is running on this council" : "Convene the council: the lead frames it, a challenger attacks it, builders build, a reviewer checks it"}>
+                Convene
+              </button>
+            )}
           </span>
           <SayBox label={`Say something to ${toWords}`} placeholder="Write to the council…" onSay={(t) => onSay(t, to, to.length === seats.length)} />
         </div>

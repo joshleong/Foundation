@@ -69,7 +69,7 @@ function contextBlock(opts: { boardId: string; user: UserInfo; persona?: "shiba"
 }
 import { focusBlock } from "./focus.ts";
 import { trailNote } from "./worktrail.ts";
-import { describeCrewWork, joinCrew, leaveCrew, setDoing, setThought, type CrewMember, seatName } from "./crew.ts";
+import { describeCrewWork, joinCrew, leaveCrew, markPrivate, setDoing, setThought, type CrewMember, seatName } from "./crew.ts";
 import { setHelperStarter } from "./tools.ts";
 import { runScript } from "./script.ts";
 import { CLAUDE_CODE_ENV, claudeCommand, here, type Runtime } from "./rea.ts";
@@ -96,9 +96,11 @@ How you work:
 - Ask before deleting anything or acting on someone else's work in a way they would not expect. Deletes need confirm: true.
 - Nothing that spends money or runs third-party tooling starts on its own: reverse-engineering jobs wait for a person to press Run, machines wait for a person's Start, and a command you want run in a running machine (machine_run) waits for a person to press Run on its card. If they decline or don't answer, nothing ran: say so, don't work around it.
 - When a design needs CAD or a decision you don't have, use ask_person rather than guessing.
+- Before working a card of Foundation's plan (read_plan), read its feedback (plan_feedback): a person's feedback outranks the card's body.
 - Building pages: when asked to lay out, gather, or make a board, page or document of things ("lay out all the images from Slack about the Airform PTHP"), call find_images, choose what belongs, then lay_out with a fitting style (grid for a set, board for a mood board, document to be read top to bottom with captions, timeline when the order in time matters) and a short intro. Say how many you placed and where, and what you couldn't search (e.g. Slack not connected).
 - Unless the ask is a single question, call set_plan first (the goal and two to six short steps; reading and then writing is already two), and again as each step starts and finishes. Everyone on the grid sees it as a card beside you while you work, and the person follows along in the session tab.
 - A part's 3D model out of an app on the grid (CAD, STL): app_tools on its card to find the tool that gives a part's model, then add_cad with from: { panel, tool, args } for each part (named for the part, in the section the person said): the card draws it in 3D and stays wired to the app, so it follows the part. An app whose card has no MCP address can't be reached that way: say so plainly, and what would open it (its MCP address saved in Foundation's app registry).
+- Vision's design tools (WoodForm organisers with CNC G-code, ShapeForm surfboards, the PEO power stage, SystemForm's day, ComputeForm's node) are cards: describe_form_tools, then add_form_tool or set_form_tool to set one up, and tell the person to press Run on it; you can't run one, and its tables, model and files arrive on its ports once they do.
 - Be brief and concrete. No preamble.
 
 You are one of the crew: people see you on the board as a named cursor (your name is in <you>), moving to whatever you're working on, and every change you make is signed with your name. So work in the open:
@@ -106,6 +108,7 @@ You are one of the crew: people see you on the board as a named cursor (your nam
 - Make the primitives the ask needs: sections (add_section, rename_section), notes, tables with real data (add_table), live panels and company connectors as data sources (add_panel, connect), and organize what's there (update_card to move a card, arrange_section to tidy a section's order).
 - When what you made is somewhere the person isn't looking, finish with bring_view on it (once, at the end; not for every step).
 - When you explain something precise (a number in a table, where a wire plugs in), point_at that cell or port as you say it.
+- When you changed something a person will want explained, leave_note on that card: a sentence in its margin, signed with your name.
 - If the ask has parts that can run at the same time in different places (a second data source, a separate section), call_in_help with exact instructions for one part, and do the rest yourself. Most asks need no helper. Set your plan before you call one in: your helpers get it.
 - Called in as a helper (your <you> says by whom), you start with your part, the lead's plan and what the crew has made so far. Call crew_work before you make each thing, and don't make what a teammate has made or is making: build on it, or say it's there.`;
 
@@ -326,8 +329,9 @@ export async function runAgent(opts: {
     };
     // a viewer's question isn't a change to the board, so it doesn't go in its activity;
     // a helper's brief isn't the person's ask (call_in_help logs it, signed by the lead);
-    // the Shiba's talk is the person's own, not the board's
-    if (!opts.crew?.lead && opts.persona !== "shiba" && !opts.chat && canWrite(opts.user.id, opts.boardId)) editBoard(opts.boardId, "agent", (doc) => logActivity(doc, { who: opts.user.name, role: "human", text: `asked the agent: ${opts.prompt.slice(0, 140)}` }));
+    // the Shiba's talk is the person's own, not the board's;
+    // a council turn's ask is the session's (its council line), and its prompt carries earlier turns' words
+    if (!opts.crew?.lead && !opts.crew?.councilTurn && opts.persona !== "shiba" && !opts.chat && canWrite(opts.user.id, opts.boardId)) editBoard(opts.boardId, "agent", (doc) => logActivity(doc, { who: opts.user.name, role: "human", text: `asked the agent: ${opts.prompt.slice(0, 140)}` }));
     if (runtime === "api" || runtime === "federated") await runApi(opts, emit, kind, runtime);
     else if (runtime === "vendor") await runVendor(opts, emit, vendorOfKind(kind)!);
     else if (runtime === "script") await runScript(opts, emit, { boardId: opts.boardId, actor: opts.crew?.name ?? opts.chat?.agent ?? "Foundation Agent", userId: opts.user.id, crew: opts.crew?.id, door: "agent-run" });
@@ -392,10 +396,21 @@ interface LiveRun {
   /** the kind it runs as (and a seat's own model): a helper it calls in runs the same way */
   kind?: AgentKind;
   model?: string;
+  /** set as it ends: it read beyond the grid (crew.ts markPrivate), so its words are its person's alone */
+  private?: boolean;
 }
 const live = new Map<string, LiveRun>();
 
-export function startRun(opts: Omit<Parameters<typeof runAgent>[0], "emit" | "signal" | "runId" | "crew"> & { lead?: CrewMember }): LiveRun {
+/**
+ * A council session's turn (councilsession.ts): `reads` refuses every write for the run (tools.ts runTool), and
+ * `private` marks it private before it starts, because its prompt carries words withheld from the grid.
+ */
+export interface CouncilTurnOpts {
+  reads: boolean;
+  private: boolean;
+}
+
+export function startRun(opts: Omit<Parameters<typeof runAgent>[0], "emit" | "signal" | "runId" | "crew"> & { lead?: CrewMember; council?: CouncilTurnOpts }): LiveRun {
   // a helper runs as its lead does: the same kind, the same model
   const leadRun = opts.lead ? live.get(opts.lead.runId) : undefined;
   if (leadRun && !opts.kind) opts = { ...opts, kind: leadRun.kind, model: opts.model ?? leadRun.model };
@@ -426,7 +441,12 @@ export function startRun(opts: Omit<Parameters<typeof runAgent>[0], "emit" | "si
   let crew: CrewMember | undefined;
   if (opts.persona !== "shiba" && !opts.chat) {
     try {
-      crew = joinCrew({ boardId: opts.boardId, userId: opts.user.id, userName: opts.user.name, runId: r.id, task: opts.prompt, lead: opts.lead, name: seatName(opts.as) });
+      // a council turn's task on the grid is its first line (the phase and the ask), never the earlier turns' words under it
+      crew = joinCrew({ boardId: opts.boardId, userId: opts.user.id, userName: opts.user.name, runId: r.id, task: opts.council ? opts.prompt.split("\n")[0] : opts.prompt, lead: opts.lead, name: seatName(opts.as) });
+      if (opts.council) {
+        crew.councilTurn = opts.council.reads ? "reads" : "builds";
+        if (opts.council.private) markPrivate(crew);
+      }
     } catch (e) {
       emit({ type: "error", message: (e as Error).message });
       end();
@@ -448,7 +468,7 @@ export function startRun(opts: Omit<Parameters<typeof runAgent>[0], "emit" | "si
   // the timeline (timeline.ts): a run on a grid is a span in the agents' lane, a person's ask and the answer are in its chat
   const tl = crew ? { board: opts.boardId, section: opts.section ?? null, runId: r.id, agent: { id: crew.id, name: crew.name }, user: { id: opts.user.id, name: opts.user.name } } : null;
   // a helper's brief is its lead's, not a person's ask; a viewer's ask isn't in the board's activity, so its words stay the asker's
-  const askShown = opts.lead ? true : canWrite(opts.user.id, opts.boardId);
+  const askShown = opts.lead ? true : canWrite(opts.user.id, opts.boardId) && !opts.council?.private;
   if (tl) runStarted({ ...tl, ...(opts.lead ? {} : { ask: { shown: askShown } }) });
   const go = () => runAgent({ ...opts, prompt, crew, runId: r.id, emit: watch, signal: r.ctrl.signal });
   // runAgent ends every throw as an error event; this catch is the fence behind it, so nothing escapes as an unhandled rejection
@@ -460,6 +480,7 @@ export function startRun(opts: Omit<Parameters<typeof runAgent>[0], "emit" | "si
       // its answer is shared with the grid as its reasoning is: not once it has read beyond the grid (crew.ts markPrivate),
       // and not when the ask itself was the asker's alone (a viewer's ask isn't on the board, so neither is its answer)
       if (tl && crew) runEnded({ ...tl, answered: r.events.some((e) => e.type === "text" && e.text.trim()), private: Boolean(crew.private) || !askShown, why: crew.private ? "read" : "ask" });
+      r.private = Boolean(crew?.private) || !askShown;
       if (crew) {
         leaveCrew(crew, r.ctrl.signal.aborted ? "stopped" : failed ? "error" : "done");
         crewUsers.delete(crew.id);

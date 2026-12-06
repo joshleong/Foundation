@@ -26,6 +26,8 @@ import { PROVIDER_NAME, ProviderMark } from "./providers";
 import { RunCard } from "./RunCard";
 import { RunTrace } from "./RunTrace";
 import { chooseAvatar, readyCharacters, useRoster } from "./roster";
+import { RolePicker } from "./CouncilSession";
+import { setSeatRole } from "../lib/councilSessions";
 
 const sectionsOf = () => getState().allSections;
 
@@ -144,6 +146,18 @@ export function AgentInfoBody({ seat, seats, sectionId, viewer, still, lines }: 
           </span>
         </div>
       </div>
+      {seat.seatId && seat.place && (
+        <div className="agent-info-role" data-agent-role={seat.role ?? "builder"}>
+          <RolePicker
+            value={seat.role ?? "builder"}
+            disabled={viewer}
+            onPick={(r) => {
+              const b = board?.boardId;
+              if (b && r !== (seat.role ?? "builder")) void setSeatRole(b, seat.place!, seat.seatId!, r).catch((e: Error) => toast(e.message, "bad"));
+            }}
+          />
+        </div>
+      )}
 
       {seats.length > 1 && (
         <div className="agent-info-others" role="tablist" aria-label="The council's agents">

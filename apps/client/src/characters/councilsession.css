@@ -1,0 +1,322 @@
+/* A council in dialog (CouncilSession.tsx): role chips in neutral ink, the convene sheet, the session's thread. */
+
+.cs-role {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  height: 18px;
+  padding: 0 var(--space-2);
+  border-radius: var(--radius-pill);
+  box-shadow: inset 0 0 0 1px var(--color-line-strong);
+  color: var(--color-mist);
+  font: 500 var(--text-11) / 1 var(--font-sans);
+  white-space: nowrap;
+}
+
+.cs-roles {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+.cs-roles.has-words {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(180px, 1fr));
+}
+.cs-role-pick {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  padding: var(--space-2) var(--space-3);
+  border: 0;
+  border-radius: var(--radius-card);
+  background: transparent;
+  box-shadow: inset 0 0 0 1px var(--color-line);
+  color: var(--color-mist);
+  font: 400 var(--text-12) / 1.4 var(--font-sans);
+  text-align: left;
+  cursor: pointer;
+}
+.cs-roles:not(.has-words) .cs-role-pick {
+  border-radius: var(--radius-pill);
+  padding: var(--space-1) var(--space-3);
+}
+.cs-role-pick b {
+  color: var(--color-frost);
+  font-weight: 600;
+}
+.cs-role-pick.is-on {
+  background: var(--color-raise);
+  box-shadow: inset 0 0 0 1px var(--color-frost);
+}
+.cs-role-pick:disabled {
+  cursor: default;
+  opacity: 0.6;
+}
+
+/* the convene sheet */
+.cs-sheet {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  padding: var(--space-4);
+  border-radius: var(--radius-pane);
+  background: var(--color-panel);
+  box-shadow: inset 0 0 0 1px var(--color-line);
+}
+.cs-sheet-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  color: var(--color-frost);
+  font: 600 var(--text-14) / 1.3 var(--font-sans);
+}
+.cs-x {
+  border: 0;
+  background: transparent;
+  color: var(--color-dim);
+  font-size: var(--text-16);
+  cursor: pointer;
+}
+.cs-field {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  color: var(--color-dim);
+  font: 500 var(--text-11) / 1.3 var(--font-sans);
+}
+.cs-field textarea,
+.cs-field input {
+  padding: var(--space-2) var(--space-3);
+  border: 0;
+  border-radius: var(--radius-card);
+  background: var(--color-void);
+  box-shadow: inset 0 0 0 1px var(--color-line);
+  color: var(--color-frost);
+  font: 400 var(--text-13) / 1.45 var(--font-sans);
+  resize: vertical;
+}
+.cs-turns input {
+  width: 72px;
+}
+.cs-turns small {
+  color: var(--color-mist);
+  font: 400 var(--text-12) / 1.4 var(--font-sans);
+}
+.cs-cast {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.cs-cast li {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  color: var(--color-frost);
+  font: 400 var(--text-13) / 1.3 var(--font-sans);
+}
+.cs-note,
+.cs-warn {
+  margin: 0;
+  color: var(--color-mist);
+  font: 400 var(--text-12) / 1.4 var(--font-sans);
+}
+.cs-warn {
+  color: var(--color-warn);
+}
+
+/* the session's thread, under its ask */
+.council-session {
+  container: council-session / inline-size;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  padding: var(--space-3);
+  border-radius: var(--radius-pane);
+  box-shadow: inset 0 0 0 1px var(--color-line);
+  font: 400 var(--text-12) / 1.45 var(--font-sans);
+  color: var(--color-mist);
+}
+.cs-proof {
+  margin: 0;
+  color: var(--color-frost);
+}
+.cs-proof b,
+.cs-phase h4,
+.cs-disputed b {
+  margin: 0 var(--space-2) 0 0;
+  color: var(--color-dim);
+  font: 600 var(--text-11) / 1.3 var(--font-sans);
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+.cs-phase {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  padding-left: var(--space-3);
+  border-left: 1px solid var(--color-line-strong);
+}
+.cs-phase h4 {
+  margin: 0;
+}
+.cs-turn {
+  display: grid;
+  grid-template-columns: 18px minmax(0, 1fr);
+  gap: var(--space-1) var(--space-2);
+  align-items: start;
+}
+.cs-nomark {
+  width: 18px;
+  height: 18px;
+  border-radius: var(--radius-pill);
+  box-shadow: inset 0 0 0 1px var(--color-line);
+}
+.cs-turn-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+}
+.cs-turn-head b {
+  color: var(--color-frost);
+  font-weight: 600;
+}
+.cs-state {
+  color: var(--color-dim);
+}
+.cs-turn.is-working .cs-state,
+.cs-turn.is-waiting .cs-state {
+  color: var(--color-agent);
+}
+.cs-turn.is-failed .cs-state {
+  color: var(--color-bad);
+}
+.cs-reason,
+.cs-withheld {
+  margin: var(--space-1) 0 0;
+  color: var(--color-dim);
+  font-style: italic;
+}
+.cs-words {
+  margin: var(--space-1) 0 0;
+  color: var(--color-frost);
+  font-size: var(--text-13);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.cs-words p {
+  margin: 0;
+}
+.cs-answer b {
+  margin-right: var(--space-1);
+  font-weight: 600;
+}
+.cs-answer.is-accepted b {
+  color: var(--color-ok);
+}
+.cs-answer.is-rejected b {
+  color: var(--color-warn);
+}
+.cs-verdict {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+  margin-top: var(--space-1);
+}
+.cs-verdict ul,
+.cs-disputed ul {
+  flex-basis: 100%;
+  margin: 0;
+  padding-left: var(--space-4);
+  color: var(--color-mist);
+}
+.cs-pips {
+  display: inline-flex;
+  gap: 3px;
+}
+.cs-pips i {
+  width: 8px;
+  height: 8px;
+  border-radius: var(--radius-pill);
+  box-shadow: inset 0 0 0 1px var(--color-line-strong);
+}
+.cs-pips i.is-on {
+  background: var(--color-mist);
+  box-shadow: none;
+}
+.cs-back {
+  color: var(--color-warn);
+  font-weight: 600;
+}
+.cs-foot {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2) var(--space-3);
+}
+.cs-standing {
+  color: var(--color-frost);
+}
+.cs-disputed {
+  flex-basis: 100%;
+}
+
+/* a seat's role, in its details (AgentInfo.tsx) */
+.agent-info-role {
+  padding: 0 var(--space-4);
+}
+
+/* adding a seat: its name and its role (AddAgent.tsx) */
+.add-name,
+.add-role {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  color: var(--color-dim);
+  font: 500 var(--text-11) / 1.3 var(--font-sans);
+}
+.add-name input {
+  max-width: 240px;
+  padding: var(--space-2) var(--space-3);
+  border: 0;
+  border-radius: var(--radius-card);
+  background: var(--color-void);
+  box-shadow: inset 0 0 0 1px var(--color-line);
+  color: var(--color-frost);
+  font: 400 var(--text-13) / 1.4 var(--font-sans);
+}
+
+/* the council's foot: who the line goes to, and Convene beside it */
+.council-talk-to-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+}
+.council-convene {
+  flex: none;
+}
+
+/* narrow: the thread loses its rule and indent */
+@container council-session (max-width: 300px) {
+  .cs-phase {
+    padding-left: 0;
+    border-left: 0;
+  }
+  .cs-words {
+    font-size: var(--text-12);
+  }
+}
+@container council-session (min-width: 520px) {
+  .cs-phase {
+    padding-left: var(--space-4);
+  }
+  .cs-turn {
+    grid-template-columns: 18px minmax(0, 1fr);
+    gap: var(--space-1) var(--space-3);
+  }
+}

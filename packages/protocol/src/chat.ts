@@ -300,7 +300,9 @@ export type ChatEvent =
   | { t: "presence"; rev: number; online: string[] }
   /** who is on each grid this person can see, whenever that changes (whereabouts.ts) */
   | { t: "where"; rev: number; boards: Record<string, WhereBoard> }
-  | { t: "bridge"; rev: number; bridge: ChatBridgeStatus };
+  | { t: "bridge"; rev: number; bridge: ChatBridgeStatus }
+  /** this server's avatars changed (one put on it or taken off, a picture changed): read `GET /api/characters` again */
+  | { t: "characters"; rev: number };
 
 /** Client → server on the chat socket. Everything that changes anything goes over HTTP; the socket only says what's passing. */
 export type ChatSay =

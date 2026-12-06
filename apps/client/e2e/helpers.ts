@@ -8,10 +8,13 @@ export const CLIENT = `http://localhost:${process.env.E2E_CLIENT_PORT ?? 1450}`;
  */
 export const FRAME = `http://127.0.0.1:${process.env.E2E_SLACK_PORT ?? 4440}/e2e/frame.html`;
 
+/** the example app that speaks the bridge (examples/stock-count/serve.mjs), on its own origin */
+export const STOCK = `http://127.0.0.1:${process.env.E2E_APP_PORT ?? 4452}/`;
+
 /** a signed-in person in their own browser context (cookies apart) */
-export async function person(browser: Browser, name: string, email: string, board = "company"): Promise<{ context: BrowserContext; page: Page }> {
-  const context = await browser.newContext({ viewport: { width: 1440, height: 900 }, colorScheme: "dark" });
-  const res = await context.request.post(`${CLIENT}/auth/dev`, { data: { name, email } });
+export async function person(browser: Browser, name: string, email: string, board = "company", options: NonNullable<Parameters<Browser["newContext"]>[0]> = {}): Promise<{ context: BrowserContext; page: Page }> {
+  const context = await browser.newContext({ viewport: { width: 1440, height: 900 }, colorScheme: "dark", ...options });
+  const res = await context.request.post(`${CLIENT}/auth/dev`, { headers: { origin: CLIENT }, data: { name, email } });
   if (!res.ok()) throw new Error(`dev login for ${email}: ${res.status()} ${await res.text()}`);
   // a clean floor: no side pane, no tabs, no search (what's remembered is per context anyway)
   await context.addInitScript(() => localStorage.setItem("foundation-floor", JSON.stringify({ pane: false, tabs: [], tab: null, search: false })));

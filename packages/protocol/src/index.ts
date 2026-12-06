@@ -14,6 +14,9 @@ import type { CollectionState } from "./collections.ts";
 import type { UploaderState } from "./avatars.ts";
 import type { LocalProject, LocalWatch } from "./localdev.ts";
 import type { FlowState, TableFeed } from "./flows.ts";
+import type { CouncilRole } from "./council.ts";
+import type { NodeDoc } from "./nodes.ts";
+import type { ToolDoc, ToolRunState } from "./formtools.ts";
 export * from "./characters.ts";
 export * from "./collections.ts";
 export * from "./chat.ts";
@@ -22,7 +25,11 @@ export * from "./timeline.ts";
 export * from "./avatars.ts";
 export * from "./localdev.ts";
 export * from "./flows.ts";
+export * from "./nodes.ts";
 export * from "./outlets.ts";
+export * from "./council.ts";
+export * from "./plan.ts";
+export * from "./formtools.ts";
 // the spreadsheet engine (2026-12-04: one for the browser and the server, so an agent reads what a person sees)
 export * from "./sheet/formula.ts";
 export * from "./sheet/workbook.ts";
@@ -52,6 +59,7 @@ export const BOARD = {
   flows: "flows", // fed card id → FlowState (what the server did with what's wired into it: working, ok, error; kept by the server alone, flows.ts)
   desktopLeave: "desktopLeave", // machine panel id → DesktopLeave (a person's leave for agents to use its desktop, and an agent's ask for it; kept by the server alone, off the card)
   workers: "workers", // party id → WorkerDoc (who has worked on this grid, a person or an agent, and when last; kept by the server alone)
+  toolRuns: "toolRuns", // tool card id → ToolRunState (a Vision tool's last run: its state, summary and archived files; kept by the server alone, formtools.ts)
 } as const;
 
 /** the place that means "the whole grid" in the board's `agents` map */
@@ -83,6 +91,8 @@ export interface PostedAgent {
   id?: string;
   /** the seat's own name ("Zephyr"), worn over its head, on its cursor while it works, and the name its character is chosen by; absent on older ones (they go by `name`) */
   alias?: string;
+  /** what it plays when the council works in dialog (council.ts): lead, builder, challenger or reviewer; absent builds */
+  role?: CouncilRole;
 }
 
 /** what an agent is, as the server knows it (docs/agent-harness.md §1) */
@@ -104,8 +114,8 @@ export function postedAgentsOf(doc: Y.Doc, place: string): PostedAgent[] {
 }
 
 export interface GridTracks {
-  cols: number[];
-  rows: number[];
+  cols: number[]; // track widths, world px
+  rows: number[]; // track heights
 }
 
 export interface SectionDoc {
@@ -238,7 +248,14 @@ export interface NoteDoc extends ObjectBaseDoc {
   paper?: boolean;
   /** a Text's animation or particles (unset: none) */
   fx?: TextFx;
+  /**
+   * A margin note (2026-12-05): the card it is about. It is drawn as a tab on that card's edge rather than in the
+   * flow, while that card is on the grid; cleared, it is an ordinary note again. An agent leaves one with leave_note.
+   */
+  about?: string;
 }
+/** the most a margin note says */
+export const MARGIN_NOTE_CHARS = 280;
 /** a Text's size when it's made, and the most and least it can be set */
 export const TEXT_PX = 48;
 export const TEXT_PX_MIN = 12;
@@ -304,6 +321,7 @@ export type PanelKind =
   | "crew" // the agents of the section it sits in: who is at work there, what each is doing, and a place to ask one
   | "grid" // a grid inside this one (2026-11-15): the section that holds it stands for a child grid and opens it
   | "kanban" // a kanban board: columns of cards moved between them (the plan is one)
+  | "plancard" // one card of Foundation's plan, drawn live from the server's file (`source`: the plan card's id, or PLAN_SUMMARY); feedback on it is the server's (plan.ts)
   | "design" // a chapter of the design language, live on its tokens
   | "uploader" // Foundation's avatars: the characters wired into it are avatars on every Foundation; it uploads them to main's starter set, pressed or on a timer (avatars.ts)
   | "collection" // a collector: gathers what the cards wired into it make (pictures, characters) and can lay it out in a section; tiles drag out as copies
@@ -311,6 +329,8 @@ export type PanelKind =
   | "character" // a character in the making: inspiration, its sheet, its 3D model or mesh avatar, and the presses that pay for each stage
   | "local" // one of this computer's projects (localdev.ts; `source`: the project key, `node`: preview, progress or changes), kept by the server
   | "replay" // a recorded huddle session's clock (ChatForm R1): scrub it and the section it sits in is drawn as it was then (`sessionId`: the huddle session)
+  | "node" // a logic node on the wires (nodes.ts): `logic` says which op and how it's set; the server runs it
+  | "tool" // one of Vision's design tools (formtools.ts): `tool` says which and its values; a person presses Run, the server runs it on its computer
   | "chat"; // a ChatForm conversation on the grid (2026-11-25): `channel` is its id and `chatServer` the chat server it lives on. A reference only: who may read it, its name when it's private, and every word said stay the chat server's
 
 export interface Port {
@@ -339,10 +359,14 @@ export interface PanelDoc extends ObjectBaseDoc {
   ports: Port[];
   /** the child grid a "grid" card stands for (a board id); kept by the server when a grid is put inside another */
   board?: string;
-  /** what a "kanban" card shows ("plan": Foundation's own plan) or which chapter a "design" card draws */
+  /** what a "kanban" card shows ("plan": Foundation's own plan), which chapter a "design" card draws, or which plan card a "plancard" draws */
   source?: string;
   /** which node of the Character studio's flow a "pipeline" card is (characters.ts PIPELINE_NODES); absent on the one-card flow of 2026-11-16 */
   node?: string;
+  /** a "node" card's op and params (nodes.ts): the server runs it and puts its result on its out ports */
+  logic?: NodeDoc;
+  /** a "tool" card's tool and the values set on it (formtools.ts); its runs are in the board's `toolRuns` map */
+  tool?: ToolDoc;
   /** connector id for panel === "connector" */
   connector?: string;
   /** Slack channel id — a "slack" card's channel, or the channel a huddle was opened for; a "chat" card's ChatForm channel id */
@@ -1007,6 +1031,7 @@ export function boardMaps(doc: Y.Doc) {
     local: doc.getMap<LocalProject>(BOARD.local),
     localWatch: doc.getMap<LocalWatch>(BOARD.localWatch),
     workers: doc.getMap<WorkerDoc>(BOARD.workers),
+    toolRuns: doc.getMap<ToolRunState>(BOARD.toolRuns),
   };
 }
 
@@ -1313,6 +1338,8 @@ export interface UserInfo {
   color: string;
   /** account-wide; a board can set its own (viewer: may read, not change) */
   role: "admin" | "member" | "viewer";
+  /** their own photo (2026-12-04), a server path under `/files/`; none: their initials on their colour */
+  photo?: string;
 }
 export * from "./apps.ts";
 export * from "./design.ts";

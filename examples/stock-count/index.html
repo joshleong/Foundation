@@ -1,0 +1,107 @@
+<!doctype html>
+<html lang="en">
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <meta name="description" content="Count what is in each bin. Every count goes out as rows." />
+  <title>Stock count</title>
+  <style>
+    :root { color-scheme: light dark; --ink: #1c2330; --soft: #5b6677; --paper: #f6f4ee; --line: #d9d5ca; --low: #b4541a; }
+    @media (prefers-color-scheme: dark) { :root { --ink: #e8ecf3; --soft: #94a2b9; --paper: #121a2a; --line: #26324a; --low: #f0a35e; } }
+    html, body { margin: 0; height: 100%; background: var(--paper); color: var(--ink); font: 15px/1.4 system-ui, sans-serif; }
+    main { padding: 16px 18px; }
+    h1 { font-size: 15px; font-weight: 600; margin: 0 0 2px; }
+    p { margin: 0 0 12px; color: var(--soft); font-size: 13px; }
+    table { border-collapse: collapse; width: 100%; }
+    th { text-align: left; font-weight: 500; color: var(--soft); font-size: 12px; padding: 4px 8px 4px 0; }
+    td { padding: 6px 8px 6px 0; border-top: 1px solid var(--line); font-variant-numeric: tabular-nums; }
+    td.n { width: 132px; white-space: nowrap; }
+    button { font: inherit; width: 30px; height: 30px; border: 1px solid var(--line); border-radius: 6px; background: transparent; color: inherit; cursor: pointer; }
+    button:focus-visible { outline: 2px solid var(--ink); outline-offset: 1px; }
+    .count { display: inline-block; min-width: 44px; text-align: center; }
+    tr.low td { color: var(--low); }
+    .low-word { font-size: 12px; margin-left: 6px; }
+  </style>
+  <main>
+    <h1>Stock count</h1>
+    <p id="say">Reading the counts…</p>
+    <table>
+      <thead><tr><th>Part</th><th>Bin</th><th>Count</th></tr></thead>
+      <tbody id="rows"></tbody>
+    </table>
+  </main>
+  <script>
+    // Foundation's bridge (SPEC §2.1). This page works on its own; inside a card on a grid it also:
+    //   says which ports it has        { type: "foundation:ports", ports }
+    //   sends its counts when they change   { type: "foundation:output", port: "counts", value: rows }
+    //   takes a number from the grid   { type: "foundation:input", port: "reorder at", value }
+    // The counts here are examples and not private, so they are sent to whichever page frames this one ("*").
+    // An app with private data should wait for foundation:hello and send only to the origin it came from.
+    const grid = window.parent !== window ? window.parent : null;
+    const post = (m) => grid && grid.postMessage(m, "*");
+    const rowsEl = document.getElementById("rows");
+    const say = document.getElementById("say");
+    let counts = [];
+    let reorderAt = null;
+
+    const out = () => counts.map((r) => ({ part: r.part, bin: r.bin, count: r.count, ...(reorderAt === null ? {} : { reorder: r.count <= reorderAt ? "yes" : "" }) }));
+
+    function draw() {
+      rowsEl.replaceChildren(
+        ...counts.map((r, i) => {
+          const tr = document.createElement("tr");
+          const low = reorderAt !== null && r.count <= reorderAt;
+          if (low) tr.className = "low";
+          const cell = (text) => Object.assign(document.createElement("td"), { textContent: text });
+          const n = document.createElement("td");
+          n.className = "n";
+          const step = (label, by, name) => {
+            const b = Object.assign(document.createElement("button"), { type: "button", textContent: label });
+            b.setAttribute("aria-label", `${name} for ${r.part}`);
+            b.dataset.step = `${i}:${by}`;
+            b.onclick = () => change(i, by);
+            return b;
+          };
+          const c = Object.assign(document.createElement("span"), { className: "count", textContent: String(r.count) });
+          n.append(step("−", -1, "One fewer"), c, step("+", 1, "One more"));
+          if (low) n.append(Object.assign(document.createElement("span"), { className: "low-word", textContent: "low" }));
+          tr.append(cell(r.part), cell(r.bin), n);
+          return tr;
+        }),
+      );
+      say.textContent = reorderAt === null ? "Press − or + as you count each bin." : `The grid says to reorder at ${reorderAt} or fewer.`;
+    }
+
+    const send = () => post({ type: "foundation:output", port: "counts", value: out() });
+
+    async function change(i, by) {
+      counts = counts.map((r, j) => (j === i ? { ...r, count: Math.max(0, r.count + by) } : r));
+      draw();
+      send();
+      // kept by this app's own server, so every frame showing it shows the same numbers
+      await fetch("/api/counts", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(counts) }).catch(() => {});
+    }
+
+    addEventListener("message", (e) => {
+      if (e.source !== grid) return;
+      const d = e.data;
+      if (d && d.type === "foundation:input" && d.port === "reorder at") {
+        const n = Number(typeof d.value === "object" && d.value !== null ? d.value.value : d.value);
+        const next = Number.isFinite(n) ? n : null;
+        if (next === reorderAt) return;
+        reorderAt = next;
+        draw();
+        send();
+      }
+    });
+
+    post({ type: "foundation:ports", ports: [{ name: "counts", dir: "out", type: "json" }, { name: "reorder at", dir: "in", type: "number" }] });
+    fetch("/api/counts")
+      .then((r) => r.json())
+      .then((rows) => {
+        counts = rows;
+        draw();
+        send();
+      })
+      .catch(() => (say.textContent = "This app's server isn't answering."));
+  </script>
+</html>

@@ -2,17 +2,22 @@
  * A CAD file's card shows the part, not a glyph. It renders once into a
  * still (so a board of CAD cards holds no WebGL contexts), and turns when
  * dragged — one live viewer at a time; letting go leaves the new view as the
- * still. The size and triangle count sit underneath.
+ * still. It is drawn in its `look` (cad/look.ts; CAD, with its edges, unless
+ * the card was set otherwise). The size and triangle count sit underneath, or,
+ * on a grid card, go to its tray (`onFacts`) and nothing sits underneath.
  */
 
 import { useEffect, useRef, useState } from "react";
 import { isNight } from "@foundation/ui";
 import { loadModel, stage, type Model } from "./model";
+import { sizeText, type CadFacts, type CadLook } from "./look";
 import { fetchFile } from "../lib/api";
 
 let liveOwner: (() => void) | null = null; // the one card turning right now
 
-export function CadPreview({ url, name }: { url: string; name: string }) {
+export function CadPreview({ url, name, look = "cad", onFacts }: { url: string; name: string; look?: CadLook; onFacts?(f: CadFacts): void }) {
+  const lookRef = useRef(look);
+  lookRef.current = look;
   const box = useRef<HTMLDivElement>(null);
   const model = useRef<Model | null>(null);
   const [still, setStill] = useState<string | null>(null);
@@ -33,11 +38,17 @@ export function CadPreview({ url, name }: { url: string; name: string }) {
     const m = model.current;
     if (!m || viewer.current) return;
     const { w, h } = boxSize();
-    const v = stage(m, w, h, isNight());
+    const v = stage(m, w, h, isNight(), lookRef.current);
     setStill(v.still());
     v.dispose();
     drawn.current = { w, h };
   };
+
+  // another look: the same view, drawn again
+  useEffect(() => {
+    if (model.current) render();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [look]);
 
   // the card grew or shrank a good deal (a resize, the card filling its section): draw the still again at its size
   useEffect(() => {
@@ -69,9 +80,9 @@ export function CadPreview({ url, name }: { url: string; name: string }) {
         if (!alive) return;
         model.current = m;
         render();
-        const s = m.size;
-        const u = m.units === "mm" ? " mm" : "";
-        setInfo(`${Math.round(s.x)} × ${Math.round(s.y)} × ${Math.round(s.z)}${u} · ${m.triangles.toLocaleString()} triangles`);
+        const facts: CadFacts = { size: { x: m.size.x, y: m.size.y, z: m.size.z }, units: m.units, triangles: m.triangles };
+        if (onFacts) onFacts(facts);
+        else setInfo(`${sizeText(facts)} · ${m.triangles.toLocaleString()} triangles`);
       } catch (e) {
         if (alive) setErr((e as Error).message);
       }
@@ -97,7 +108,7 @@ export function CadPreview({ url, name }: { url: string; name: string }) {
     liveOwner = stop;
     if (!viewer.current) {
       const { w, h } = boxSize();
-      viewer.current = stage(model.current, w, h, isNight());
+      viewer.current = stage(model.current, w, h, isNight(), lookRef.current);
       viewer.current.canvas.className = "cad-live";
       box.current.appendChild(viewer.current.canvas);
       setLive(true);

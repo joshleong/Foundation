@@ -6,9 +6,11 @@
 
 import { ErrorCard } from "../components/ErrorCard";
 import { CouncilTalkView } from "../shell/CouncilTalk";
+import { CouncilDialogSpecimen } from "./CouncilDialogSpecimen";
 import { VmSetupView, VmStatusView } from "../panels/LocalVm";
 import { RemotePickerView, RemoteStatusView, type Tailnet } from "../panels/RemoteDesktop";
 import { RemoteSignIn } from "../panels/MachineViewDesktop";
+import { RemoteSetupView } from "../settings/RemoteSetupTab";
 import { ProgressiveImageDemo } from "./ProgressiveImageDemo";
 import { PeopleSectionView, type ServerRole, type ServerUser } from "../settings/PeopleSection";
 import { CouncilView, type CouncilSeat } from "../characters/Council";
@@ -31,7 +33,7 @@ import { JobWhat } from "../panels/JobWhat";
 import { Mark } from "../brand/Mark";
 import { UpdateCard } from "../update/UpdateCard";
 import { ServerSwitchView, type ServerSwitchViewProps } from "../server/ServerSwitch";
-import { FOLDER_DEFAULT } from "../server/model";
+import { COMPANY_SERVERS_DEFAULT, FOLDER_DEFAULT } from "../server/model";
 import { ServerNoteView, type NetworkSectionProps } from "../server/ServerAbout";
 import type { NetworkSession, ServerInfo } from "../server/info";
 import type { UpdatePhase } from "../update/updater";
@@ -52,6 +54,7 @@ import { TOOLS } from "../shell/Tools";
 import { ChannelSpecimen, SheetSpecimen } from "./SheetSpecimen";
 import { pipeCrossings, polyline, route, routeSides, sideToward, type Side } from "../shell/wireGeometry";
 import { tunnelGeometry } from "../shell/wireGeometry";
+import { SENDING_MS } from "../shell/deliveries";
 import { AppChip, AppRow, FocusRow, GoalRow, HyperFormLine, ShibaRoom } from "../today/Today";
 import type { HyperFormState } from "../today/hyperformLogic";
 import type { CompanyApp, CompanyGoal, FocusItem, Goal, Mood } from "../today/model";
@@ -226,7 +229,8 @@ import { CardMenuDemo, ReleaseHistoryDemo, ReleasePageDemo, ThemesDemo } from ".
 import { HISTORY, POSTS, PlanBoard, ReleasesTab, type NewCardInput, type SyncState } from "../settings/SettingsPage";
 import type { ReleasePost } from "../settings/releases";
 import { syncSentence } from "../settings/plan";
-import type { Plan } from "../settings/plan";
+import type { Plan } from "@foundation/protocol";
+import { PlanCardDemo } from "../plan/PlanCardDesign";
 import { SectionEmpty } from "../panels/SectionEmpty";
 import { SlackMarkView } from "../components/SlackMark";
 import { SectionCrewView, type CrewFace } from "../components/SectionCrew";
@@ -240,6 +244,8 @@ import { KeysLine, MachineAskList, MachinePickerView, StartLine } from "../panel
 import { MachineTools } from "../panels/MachineTools";
 import { MachineHeadSpecimens } from "./MachineSpecimens";
 import { FlowSpecimens } from "./FlowSpecimens";
+import { NodeSpecimens } from "./NodeSpecimens";
+import { ToolSpecimens } from "./ToolSpecimens";
 import { NeuronDemo } from "./NeuronDemo";
 import { TwinSpecimens } from "./TwinSpecimens";
 import { AgentsMayLine, AgentUseLine, DesktopWell, ViewSwitch } from "../panels/MachineViewDesktop";
@@ -259,10 +265,12 @@ import type { UploadItem } from "../lib/uploads";
 import { snippetHtml } from "../lib/snippet";
 import { RuneDesign } from "../rune/RendererTab";
 import { CardChromeDemo } from "./CardChromeDemo";
+import { CadLooksDemo } from "./CadLooksDemo";
 import { SubGridDemo } from "./SubGridDemo";
 import { PointerDemo } from "./PointerDemo";
 import { CharacterStudioDemo } from "./CharacterStudioDemo";
 import { CollectionDemo } from "./CollectionDemo";
+import { TrailMarksDemo } from "./TrailMarksDemo";
 import { LocalDemo } from "./LocalDemo";
 import { ChatFormDemo } from "../chat/ChatDesign";
 import { UploaderDemo } from "./UploaderDemo";
@@ -299,7 +307,7 @@ export const CHAPTER_SECTIONS: Record<DesignChapter, string[]> = {
   chat: ["ChatForm"],
   machines: ["Machines"],
   agents: ["Running a job", "The crew", "Agents in a section", "Agents in the section"],
-  council: ["The council", "Behind the grid", "Collections", "Foundation's avatars"],
+  council: ["The council", "Behind the grid", "Trail on the grid", "Collections", "Foundation's avatars"],
   today: ["Today and the Shiba", "Today's row, what the Shiba says, adding an agent"],
   own: ["Settings, and grids inside grids", "People on a hosted server", "What agents may send outside", "Plan board", "Release notes", "Release page", "Rune renderer", "This computer"],
 };
@@ -760,6 +768,14 @@ function DesignSections() {
         <FlowSpecimens />
       </Section>
 
+      <Section title="Logic nodes" note="A small card on the wires that computes: split, watch, filter, gate, timer, collect, merge, count, pick, template. The server runs it; the card draws what the server says. Its glyph and op, its params set in place (a clause as text, an interval as a choice), how many times it fired in tabular figures, and one line that is always the server's why: what changed when it fires, what it waits for when it holds, the reason when it fails. Its edge carries the state's tone: ok, held in the wire's blue, error, paused in amber. It lights once when its out value changes, never at rest.">
+        <NodeSpecimens />
+      </Section>
+
+      <Section title="Vision tools" note="One of Vision's design tools as a card a person runs: WoodForm's organiser with its CNC G-code, ShapeForm's surfboard, the PEO power stage, SystemForm's day, ComputeForm's node. A logic node's language a size up: the tool and what it does, its values as a compact form (a number with its unit, a choice, words; a field the params wire sets shows the wire's value, marked), one accent Run (only a person presses it, at the server's computer), the server's line (running with its seconds, then who ran it and how long it took, or the tool's own reason it failed), the tool's one sentence with its numbers, its figures in tabular type, and its files: a .nc or .dxf opens as text in the card, an .svg as a picture, a model goes on a CAD card. Changed values after a run say the results are for other values until the next. Open in Vision is a plain link. An agent that set one up is named in violet. Here: WoodForm idle, ShapeForm ok with its files, the PEO stage failed, SystemForm stale with a field from the wire, at 360, 260 and 560; then Vision missing, and a viewer's.">
+        <ToolSpecimens />
+      </Section>
+
       <Section title="Sheet and channels" note="A table full size is a sheet over its grid (from the side menu's Tables, or its card's sheet button), with the path back. The bar names the cell and holds what was typed; while a formula is typed, the functions that begin with it are offered (Tab takes the first), then how the one being filled in is called, and a press on a cell or a drag over several writes the reference. What the active cell reads is outlined in the formula tone, dashed; a formula's cell wears a corner of that tone. Beside it: what the cell reads, what the table reads and feeds across the grid (a formula green, a map's rows blue, a wire in its tone), and the names a formula can use, each a press. The grid's tables are tabs along the foot, by section. Channels: every wire, map binding and formula reference is one road system that rests under the sections, at 45 %, seen through their paper and in the gaps between them; the pointer on an input or output (a port's pill, or the nub where a channel meets a table, a map or a note) lifts the layer over the cards, lights that side's channels with their flow, and steps the rest back to 10 %.">
         <ChannelSpecimen />
         <SheetSpecimen />
@@ -790,6 +806,10 @@ function DesignSections() {
           <div className="effect-card effect-wire">
             <WireDemo />
             <div className="effect-label">Wires · 45° roads, lanes, and a tunnel where one passes under</div>
+          </div>
+          <div className="effect-card effect-wire">
+            <WireStatesDemo />
+            <div className="effect-label">A wire says what it carries · empty, holding a value (lit, still), and a value arriving (packets for 2.4 s, then still)</div>
           </div>
           <div className="effect-card effect-wire">
             <AppSectionsDemo />
@@ -920,12 +940,17 @@ function DesignSections() {
             </section>
             <footer className="pane-foot">
               <NightOrb onToggle={() => setNight(!isNight())} />
-              <span className="me-avatar" style={{ background: "var(--color-crew-2)" }}>
-                JL
-              </span>
-              <span className="pane-me">
-                <b>Josh Leong</b>
-                <span className="pane-signout">Sign out</span>
+              {/* you: one button; pressed, your profile opens above it (shell/Profile.tsx) */}
+              <span className="pane-me-wrap">
+                <span className="pane-me-button">
+                  <span className="me-avatar" style={{ background: "var(--color-crew-2)" }}>
+                    JL
+                  </span>
+                  <span className="pane-me">
+                    <b>Josh Leong</b>
+                    <span className="pane-me-email">josh@formindustries.co</span>
+                  </span>
+                </span>
               </span>
             </footer>
           </aside>
@@ -1018,6 +1043,45 @@ function DesignSections() {
           </div>
         </div>
         <div className="floor-demo-caption">The bottom bar · search opens over its pill (the pin moves it to the right) · Ask is a line to every agent on the grid (a tap of Space puts the caret in it); beside it, the council and the panel with all the agents · when the grid's council stands at the bottom right, the bar steps to the bottom left</div>
+      </Section>
+
+      <Section title="Your profile" note="2026-12-04, Josh: “I can't click on my sign in account at the bottom and go to my profile to see if I have the right account, or upload a photo.” You, at the side menu's foot, are one button: your photo (or initials on your colour), your name and your email under it in dim. Pressed, the profile rises above it on the spring, raised paper on the pane radius: your photo large (press it to add or change one: PNG, JPEG, WebP or GIF; a veil says Change), your name, your email in full, and your role and the server you are on in dim. Remove photo and Sign out are plain pills. Esc or a press elsewhere closes it. A photo is yours alone to set, and everyone on the server sees it where they see your name.">
+        <div style={{ display: "flex", gap: 24, alignItems: "flex-end", flexWrap: "wrap" }}>
+          {[false, true].map((photo) => (
+            <div key={String(photo)} style={{ width: 260 }}>
+              <div className="profile-card f-paper is-static">
+                <span className="profile-photo">
+                  <span className="me-avatar is-large" style={{ background: "var(--color-crew-2)", width: 72, height: 72 }}>
+                    JL
+                  </span>
+                  {photo && <span className="profile-photo-hint" style={{ opacity: 1 }}>Change</span>}
+                </span>
+                <div className="profile-who">
+                  <b>Josh Leong</b>
+                  <span className="profile-email">josh@formindustries.co</span>
+                  <span className="profile-meta">Admin · on localhost:4410</span>
+                </div>
+                <div className="profile-actions">
+                  {photo && <span className="f-pill">Remove photo</span>}
+                  <span className="f-pill">Sign out</span>
+                </div>
+              </div>
+              <div className="pane-foot" style={{ marginTop: 8 }}>
+                <span className="pane-me-wrap">
+                  <span className={`pane-me-button${photo ? " is-open" : ""}`}>
+                    <span className="me-avatar" style={{ background: "var(--color-crew-2)" }}>
+                      JL
+                    </span>
+                    <span className="pane-me">
+                      <b>Josh Leong</b>
+                      <span className="pane-me-email">josh@formindustries.co</span>
+                    </span>
+                  </span>
+                </span>
+              </div>
+            </div>
+          ))}
+        </div>
       </Section>
 
       <Section title="Chrome on call" note="The grid runs edge to edge. Everything else waits to be called: search is a small pill at the bottom, a card's bar drops in on hover, and an image's icons slide out from behind it.">
@@ -1270,6 +1334,13 @@ function DesignSections() {
             </div>
             <div className="effect-label">At rest: the pointer on it shows how to use it; the wheel still pans</div>
           </div>
+          <div className="oncall-cell" data-design-save-app>
+            <div style={{ display: "flex", gap: 12, alignItems: "center", height: 30 }}>
+              <button type="button" className="icon-btn panel-chip is-save">Save</button>
+              <button type="button" className="icon-btn panel-chip is-save is-asked">Trust 127.0.0.1:4460?</button>
+            </div>
+            <div className="effect-label">An app nobody saved: Save on its bar, then the question it asks. The second press is trust: the app keeps its own sign-in, and the grid sends it what its wires bring. Nothing shows once saved, or to a viewer</div>
+          </div>
           <div className="oncall-cell">
             <div className="frame-card live-specimen" style={{ width: 360, height: 220, position: "relative" }}>
               <div className="live-frame is-engaged">
@@ -1295,6 +1366,7 @@ function DesignSections() {
           </div>
         </div>
         <CardChromeDemo />
+        <CadLooksDemo />
         <PointerDemo />
       </Section>
 
@@ -1537,6 +1609,14 @@ function DesignSections() {
           its own screen opens in the section, relayed by Foundation. The screen asks for its own sign-in (a Mac's user and password), which goes straight into
           the handshake and is never kept. Only at the server's computer, for a person who can edit
         </div>
+        <div className="adapt-row">
+          <div className="frame-card live-specimen" style={{ width: 640, padding: 24 }}><RemoteSetupView os="mac" here="mac" /></div>
+          <div className="frame-card live-specimen" style={{ width: 480, padding: 24 }}><RemoteSetupView os="windows" here="mac" /></div>
+        </div>
+        <div className="effect-label">
+          Settings → <b>Remote</b>, read on the computer to be opened: the steps for the OS its browser says it is (others a press away), from joining the
+          tailnet to the sign-in the card will ask for. It reads and changes nothing on the computer
+        </div>
         <MachineHeadSpecimens />
         <div className="adapt-row">
           <div className="frame-card live-specimen" style={{ width: 400, height: 220 }}>
@@ -1680,12 +1760,15 @@ function DesignSections() {
       <Section title="A run, step by step" note="2026-12-02, Josh: “a little more space between steps and paragraphs will make it easier to read.” The agent's pane shows its last run as a thread of steps (Thinking, under the seat): each thought and answer in the paragraphs it wrote (a blank line starts one; 8 px between them, at 1.6 line height), each step 16 px from the next on the thread. The chain behind the grid takes the same paragraphs, its capsules 12 px apart.">
         <TraceSpecimen />
       </Section>
+      <Section title="Trail on the grid" note="2026-12-05, Josh: “I don't see them visualize that they worked on something, even if it is visual that fades with time, or leave notes.” Every card an agent read, changed or made carries its mark: a 2 px trace along the card's left edge and, in the margin, a 24 px chip in that agent's crew colour with an eye (read, dashed ring), a pen (changed) or a spark (made, filled), told apart by shape. Marks fade in steps by age, set on a one-minute clock and never animated: under 5 min full, under an hour 70 %, under a day 40 %, under a week 15 %, then gone. Three agents on a card, then +n. Rolled over: who, what, when; your own run offers See the run. Pressed: that one run's steps, numbered in the order it took them along a dotted line in its colour, no arrows. A margin note (leave_note) is a tab on the card's right edge with the agent's initial and its first words; pressed, it opens in place. Far out only the trace shows; Agents' marks in the grid's ⓘ pane turns them off. On tokens only.">
+        <TrailMarksDemo />
+      </Section>
 
       <Section title="Collections" note="A collection gathers what the cards wired into it make: from the Character studio's flow, a stage's wire brings the pictures drawn there (sheets, expression sheets, portraits) and Output's brings the finished characters; another collection brings what it holds. ❖ in a section's right-click menu, and Character pipeline lays the whole flow into a section with one after Output. Folded (360 × 420) it is a stack of the five newest, fanned 9 px and 2.2° apart and opening wider on roll-over on the spring; Expand opens it to 920 × 700, a grid of tiles at least 140 wide, each on raised paper with a hairline (a character's tinted violet, as an agent's work is). A tile is pressed and pulled out as a copy, lifted as a carried card is; the tile stays, at 45 %, while its copy is out. Lay out in pipes it into a section, where each thing becomes a docked card the section arranges; its output dragged onto a section does the same. On tokens only.">
         <CollectionDemo />
       </Section>
 
-      <Section title="Foundation's avatars" note="On the Character studio's left, in a section of its own, the uploader: what's wired into it is Foundation's set of avatars, on every Foundation. A character card's output wires in one character; a section wires in every character card in it (each set's Characters is wired when the studio gets it), the wire leaving by the section's edge facing the uploader, in the character violet (viz-8). Wire in draws a wire backwards out of its input: let go on a character card, or over a section. The head says where it uploads (owner/repo · main); Upload now is the one blue action, beside a Timer (Off, every hour, 6 hours, day, week) and when it next runs. The last upload sits on raised paper, its hairline ok green when it pushed and bad red when it failed, with its commit. The characters are tiles at least 132 wide on raised paper with a violet hairline, grouped under what brought them, each with a chip saying where it stands: In main (ok), Added at the next upload (violet), Waiting (warn: unfinished, or for a person's Approve), Leaves at the next upload (bad, the still greyed). A server that can't upload says why in the note and greys its presses. On tokens only.">
+      <Section title="Foundation's avatars" note="2026-12-05, Josh: “be clear that we are exporting it to a server database that is updating them for foundation.” On the Character studio's left, in a section of its own, the uploader, in three parts divided by a strong hairline. On this server: the count and this server's address (mono), the sentence that they are kept in this server's database and worn now by every Foundation connected to it, and who changed the set last; no publishing press, because a finished, approved character wired in is on this server. New avatar (a name, mesh or 3D, its set; nothing is spent) and Wire in sit above the tiles. The tiles are at least 132 wide (104 under 560) on raised paper with a violet hairline, grouped under what brought them: a chip On this server (ok) or Waiting: finish its stages / approve it (warn, the still faded, with Approve), and a line Shipped with the app or Not shipped with the app yet. Ship with the app: what a ship does in a sentence (copies this server's avatars into the app's starter set on main; a release), Ship now as a plain pill beside the Timer, the last ship on raised paper (ok green pushed, bad red failed, its commit), and the tiles Leaving (bad, greyed). History: the newest twenty changes, when and who (an agent's name in violet) and what. A server that can't ship says why and greys its presses. At 560 and 400 wide; on tokens only.">
         <UploaderDemo />
       </Section>
 
@@ -1736,6 +1819,10 @@ function DesignSections() {
 
       <Section title="Plan board" note="Settings → Plan: Foundation's own kanban, the local copy of the issues on GitHub. Columns sit on the panel well; cards are raised paper with the title in 13/600 and a meta line in dim 11: a kind dot (red bug, blue plan, amber when it waits on a person), the milestone, the area in code type and the issue number, which links to the issue (a card made here says new in amber until it's synced). Needs you reads amber, Done green. An admin drags a card to another column (the column rings blue) or picks Move to… on the opened card; a moved card keeps an amber hairline and says who moved it until it's synced. Beside the title, + New card opens a form on the panel well, and Sync with GitHub turns while it works, then says what it sent in ok green. Every column's hint takes two lines so the cards start level. Cards travel on the camera spring. Under 720 px the columns stack.">
         <PlanBoardDemo />
+      </Section>
+
+      <Section title="Plan card" note="2026-12-05: one card of the plan on the Plan grid, drawn live from the server's file (it holds only which card it is). A line of quiet facts in 11: the kind and the area as hairline chips (a bug's hairline red, one that waits on a person amber), the milestone, moved in an amber tint until the next sync, and the issue in code type on the right (no issue yet, dim, until a sync makes one). The title in 14/600, then three lines of the body in soft ink that open in place on a press. The evidence its slice left (pictures, and a video as ▶) as a strip of thumbnails; a press opens one full over a paper veil, ← → through the rest, Esc back. Feedback is a pill: dim when there is none, amber while a person's waits on an answer (colour means state). Open, a person's row is in ink on a grey rule, an agent's in soft ink on a violet rule with its violet mark; ✓ marks one dealt with and keeps it. At the foot, a line to tell it something, the microphone (Record: it opens only on that press; red while it records, its dot breathing only then) and Send. A pick rings it in the selection colour; Shift adds more, and then one glass line rises at the foot of the window: Tell these 3 cards. A move a person can't make puts the card back with a red ring and says why. Shown at 260, 400 and 560.">
+        <PlanCardDemo />
       </Section>
 
       <Section title="Out of search, into the hand" note={`A search result is something you pick up. Pull it past 5 px and it comes out of the list as a card: a picture as the picture, anything else as a slip of paper with its mark and name. It follows on the drag spring, lifted 2.5 % on the lift shadow and leaning at most 2.5° about the point it was pressed; its row stays behind, dimmed and dashed. It's a little faint until it's over somewhere it can land; the section under it rings. Let go over the grid and it settles flat as the card arrives under it; anywhere else (or Esc) it flies back into its row. A file that has to be fetched first (from Flowform, from an approved folder) waits where it was put, flat, with a bar moving along its foot. ＋ on a result (or ${keys("mod+click")}) keeps it on the clipboard at the foot of the pane: small cards a little askew on a paper well. Pull one off to carry it; pull the stack's handle to carry them all, fanned, each card under the top one on a looser spring so the stack trails the hand, and they're dealt out one step apart. What lands leaves the clipboard. Try it here: clip a few, pull the stack.`}>
@@ -1795,6 +1882,10 @@ function DesignSections() {
 
       <Section title="This computer" note="The projects being built on the computer the server runs on, as a grid of their own (Settings → Places → Connect this computer; an admin, in person). A section per git repository, its worktrees folded in, each holding three cards the server keeps: Preview (the newest screenshot a session saw, and the dev server the project declares, its port in the code face with a dot: ok when something answers, ↗ to open it), Progress (the lead session: its title 14/600, where it runs, its plan as a 4 px ok bar with n/m and its steps, done struck, the one under way 600 with a breathing agent-violet box, then its last wrap-up behind a strong hairline; the others as 24 px rows), and Changes (the branch in the code face, ↑↓ against upstream, the changed files with their status letter in warn, ok or bad, the last five commits). Every card wears the local pill: a computer, On this computer, and the watch's dot (ok while it looks, warn when it stopped). The same mark sits beside a section's council chip (Local, or n working here), on the grid's council button, on the grid's tab and its row in the side menu, with the dot at the row's right. Never violet but for a session at work: the computer isn't an agent.">
         <LocalDemo />
+      </Section>
+
+      <Section title="Council in dialog" note="A person's one press convenes a council on one ask: the lead frames it and names one proof someone else could run, a challenger (ideally another lab's model) attacks it, the lead answers each objection accepted or rejected, builders build at once, a reviewer runs the proof and may send it back once, the lead consolidates. Role chips are neutral ink with a glyph; violet stays the agents' marks and a turn at work. The bound is said before the press. Rejected objections stay at the end as Still disputed.">
+        <CouncilDialogSpecimen />
       </Section>
 
       <Section title="Panels that adapt" note="Design for the narrowest width first; container queries, never the window. Check 260, 400 and 560 px.">
@@ -2237,7 +2328,7 @@ function NoteDemo() {
           </div>
         </div>
         <div className="frame-body note-body">
-          <div className="note-inner bar-reflow" style={{ ["--h" as string]: "300px" }} data-size={size}>
+          <div className="note-inner card-fill" style={{ ["--h" as string]: "300px" }} data-size={size}>
             {body}
           </div>
         </div>
@@ -2897,6 +2988,12 @@ function CouncilDemo() {
       <div data-design-council-main style={{ display: "flow-root" }}>
         <CouncilView title="Supply" kind="section" seats={seats} ghost={others[3]} canAsk onSay={() => {}} onAdd={() => {}} onAbout={() => {}} onPanel={() => {}} onClose={() => {}} inline />
       </div>
+      {/* the step's act, from the tool: an eye and a thinking figure for a read, a pen and a working one for a write (2026-12-04) */}
+      <div className="f-eyebrow update-demo-label">A step that reads (an eye; the figure thinks) and a step that writes (a pen; it works): the server says which, from the tool. Between steps, the dots</div>
+      <div data-design-council-acts style={{ display: "flex", gap: "var(--space-6)", flexWrap: "wrap" }}>
+        <CouncilView title="Supply" kind="section" seats={[{ ...seats[0]!, id: "read", doing: "reading “Parts”", act: "read", mood: "thinking" }]} canAsk onSay={() => {}} onAbout={() => {}} onPanel={() => {}} inline />
+        <CouncilView title="Supply" kind="section" seats={[{ ...seats[0]!, id: "write", doing: "changing “Parts”", act: "write", mood: "working" }]} canAsk onSay={() => {}} onAbout={() => {}} onPanel={() => {}} inline />
+      </div>
       {/* pressed: the bar stays as it is and the line to that agent is a pill of its own under it (2026-11-26) */}
       <div className="f-eyebrow update-demo-label">Pressed: its pill opens into the line to it, from its top-left corner (at work, the line comes in under the bar)</div>
       <div data-design-council-say style={{ display: "flow-root" }}>
@@ -3052,6 +3149,52 @@ function WireDemo() {
         <path className="pipe-pulse" d={polyline(back)} />
       </g>
     </svg>
+  );
+}
+
+/** A wire's three states. Send puts a value on the third, as an app's output would: its packets run for SENDING_MS. */
+function WireStatesDemo() {
+  const [sentAt, setSentAt] = useState(0);
+  const [sending, setSending] = useState(false);
+  useEffect(() => {
+    if (!sentAt) return;
+    setSending(true);
+    const t = setTimeout(() => setSending(false), SENDING_MS);
+    return () => clearTimeout(t);
+  }, [sentAt]);
+  const rows: { y: number; cls: string; label: string }[] = [
+    { y: 30, cls: "", label: "Nothing on it" },
+    { y: 78, cls: " is-live", label: "Holds a value" },
+    { y: 126, cls: ` is-live${sending ? " is-sending" : ""}`, label: sending ? "A value arrives" : "Holds a value · press Send" },
+  ];
+  return (
+    <div className="wire-states" data-wire-states>
+      <svg viewBox="0 0 340 200" width="100%" height="200" className="wire-demo">
+        {rows.map((r) => {
+          const d = polyline([
+            { x: 62, y: r.y },
+            { x: 278, y: r.y },
+          ]);
+          return (
+            <g key={r.y}>
+              <rect x={14} y={r.y - 16} width={48} height={32} rx={6} className="wire-demo-card" />
+              <rect x={278} y={r.y - 16} width={48} height={32} rx={6} className="wire-demo-card" />
+              <g className={`pipe${r.cls}`} style={{ ["--wire-tone" as string]: "var(--viz-2)", ["--pipe-opacity" as string]: 1 }}>
+                <path className="pipe-lane" d={d} />
+                <path className="pipe-wire" d={d} />
+                <path className="pipe-pulse" d={d} />
+              </g>
+              <text x={170} y={r.y - 10} textAnchor="middle" className="wire-states-label">
+                {r.label}
+              </text>
+            </g>
+          );
+        })}
+      </svg>
+      <button type="button" className="f-pill wire-states-send" data-wire-send onClick={() => setSentAt(Date.now())}>
+        Send
+      </button>
+    </div>
   );
 }
 
@@ -3249,9 +3392,12 @@ const SWITCH_BASE: ServerSwitchViewProps = {
   runningFolder: FOLDER_DEFAULT,
   folder: FOLDER_DEFAULT,
   remote: "https://server.formresearch.ai",
+  companies: COMPANY_SERVERS_DEFAULT,
+  companyReach: { office: "up", cloud: "down" },
 };
 const SWITCH_STATES: Array<{ label: string; props: Partial<ServerSwitchViewProps> }> = [
   { label: "Closed · connected", props: { open: false } },
+  { label: "On the Office server (the company's servers: one press each; Cloud not reached)", props: { current: "https://foundation-office.tailb45fad.ts.net", local: "stopped", localListening: false, localOurs: false, companyReach: { office: "up", cloud: "down" } } },
   { label: "Closed · not running", props: { open: false, reach: "down", local: "stopped", localListening: false, localOurs: false } },
   { label: "This computer, started from a checkout", props: {} },
   { label: "This computer, the built-in server", props: { kind: "builtIn", runningKind: "builtIn", runningFolder: "C:\\Users\\you\\AppData\\Roaming\\co.normallab.foundation" } },

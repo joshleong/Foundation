@@ -18,9 +18,9 @@
  *     row, reachable by the pointer from the card; the note doesn't move by a
  *     pixel on hover, while it's written in (its toolbar, 40 tall, hangs under
  *     the card, whole, and the words keep their padding and scroll) or as its
- *     markdown. Every other card's bar still makes room: a live app's content
- *     moves down 38 px, its document neither reloaded nor resized, and a
- *     chapter card gets shorter from the top.
+ *     markdown. Every other card holds still too (2026-12-05, DESIGN §5 Card
+ *     chrome): a live app keeps its document, neither reloaded nor resized, and
+ *     a chapter card keeps its height; their bars slide out above them.
  *     A terminal (a machine's card) holds still as a note does (2026-11-27): its bar rises over the card.
  *  2b. A chat card's bar rises the same way, and its paper comes off and back
  *     (`bare`, the note's button) with every layer of it.
@@ -42,19 +42,19 @@ import { CLIENT, FRAME, person, settle, waitLive } from "./helpers";
 
 const SHOTS = "../../docs/evidence/2026-11-16_card-chrome";
 const RISE_SHOTS = "../../docs/evidence/2026-11-25_menus-rise";
-/** how far a card that makes room for its bar moves its content */
-const PUSH = 38;
+const TRAY_SHOTS = "../../docs/evidence/2026-12-05_card-chrome";
 /** a risen bar's height, and the air between it and the card (App.css .bar-rise) */
 const RISE = { h: 36 };
 
 type Obj = { id: string; name: string; sectionId: string; panel?: string };
-type Store = { getState(): { notes: Record<string, Obj>; panels: Record<string, Obj>; sections: Record<string, { id: string; name: string }> }; setState(p: object): void };
+type Store = { getState(): { notes: Record<string, Obj>; panels: Record<string, Obj>; tables: Record<string, Obj>; links: Record<string, { from: { panel: string; port: string }; to: { panel: string; port: string } }>; sections: Record<string, { id: string; name: string }> }; setState(p: object): void };
 type Board = { boardId: string; doc: { getMap(n: string): { has(k: string): boolean } } };
 
 let ada: Page;
 let ctx: BrowserContext;
 let board = "";
 const ids: Record<string, string> = {};
+const files: Record<"csv" | "stl", string> = { csv: "", stl: "" };
 
 test.describe.configure({ mode: "serial" });
 // headless Chromium hides every scroll bar by default; these checks are about them, so they're drawn
@@ -66,7 +66,7 @@ const tool = (name: string, data: object) => ctx.request.post(`${CLIENT}/api/boa
 const find = (p: Page, name: string) =>
   p.evaluate((n) => {
     const s = (window as unknown as { __foundation: Store }).__foundation.getState();
-    return [...Object.values(s.notes), ...Object.values(s.panels)].find((o) => o.name === n)?.id ?? null;
+    return [...Object.values(s.notes), ...Object.values(s.panels), ...Object.values(s.tables)].find((o) => o.name === n)?.id ?? null;
   }, name);
 /** bring a card to the middle of the screen at a readable size */
 async function frame(p: Page, id: string) {
@@ -112,6 +112,7 @@ const leave = async (p: Page) => {
 test.beforeAll(async ({ browser }) => {
   mkdirSync(SHOTS, { recursive: true });
   mkdirSync(RISE_SHOTS, { recursive: true });
+  mkdirSync(TRAY_SHOTS, { recursive: true });
   const a = await person(browser, "Ada Test", "ada@normal.dev");
   ada = a.page;
   ctx = a.context;
@@ -128,6 +129,23 @@ test.beforeAll(async ({ browser }) => {
   await tool("add_panel", { section: "Machines", panel: "machine", name: "Term", url: "http://127.0.0.1:9/ttyd" });
   await tool("add_section", { name: "Chat" });
   await tool("add_note", { section: "Chat", title: "Beside chat", markdown: "A note, so the chat is a card and not the section's own." });
+  // files: a table file and a model, and a table to wire them into (their trays, 2026-12-05)
+  await tool("add_section", { name: "Files" });
+  await tool("add_note", { section: "Files", title: "Beside the files", markdown: "A note, so the files are cards." });
+  const tableMade = (await (await tool("add_table", { section: "Files", name: "Into", columns: ["", "", ""], rows: [] })).json()) as { result?: string; id?: string };
+  void tableMade;
+  const up = async (name: string, mime: string, body: string) => {
+    const r = await ctx.request.post(`${CLIENT}/api/files?board=${board}&name=${encodeURIComponent(name)}`, { data: body, headers: { "content-type": mime } });
+    expect(r.ok(), await r.text()).toBe(true);
+    return ((await r.json()) as { file: { id: string } }).file.id;
+  };
+  files.csv = await up("Parts.csv", "text/csv", "part,qty,mass_g\nhub,1,212\nrim,1,640\nblade,5,38\n");
+  // a 20 mm cube, eight corners and twelve triangles
+  const v = (x: number, y: number, z: number) => `vertex ${x} ${y} ${z}`;
+  const quad = (a: number[], b: number[], c: number[], d: number[]) => [[a, b, c], [a, c, d]].map((t) => `facet normal 0 0 0\nouter loop\n${t.map((p) => v(p[0], p[1], p[2])).join("\n")}\nendloop\nendfacet`).join("\n");
+  const C = [[0, 0, 0], [20, 0, 0], [20, 20, 0], [0, 20, 0], [0, 0, 20], [20, 0, 20], [20, 20, 20], [0, 20, 20]];
+  const faces = [[0, 3, 2, 1], [4, 5, 6, 7], [0, 1, 5, 4], [1, 2, 6, 5], [2, 3, 7, 6], [3, 0, 4, 7]].map((f) => quad(C[f[0]], C[f[1]], C[f[2]], C[f[3]]));
+  files.stl = await up("Cube.stl", "model/stl", `solid cube\n${faces.join("\n")}\nendsolid cube\n`);
   // a character, on this board: a card in "Characters · Animals"
   const taro = await ctx.request.post(`${CLIENT}/api/boards/${board}/characters`, { data: { name: "Taro", set: "animals", form: "mesh", identity: "A plump red shiba in a soft gouache style.", refs: [], height: 0.6 } });
   expect(taro.ok(), await taro.text()).toBe(true);
@@ -150,7 +168,20 @@ test.beforeAll(async ({ browser }) => {
       },
     });
   });
-  for (const n of ["Long", "Short", "Beside", "Live", "Taro", "Design · cards", "Talk", "Term"]) {
+  // the files as cards, as an upload lays them (filecards.ts)
+  await ada.evaluate((f) => {
+    const fd = (window as unknown as { __foundation: Store }).__foundation;
+    const s = fd.getState();
+    const sec = Object.values(s.sections).find((x) => x.name === "Files")!.id;
+    fd.setState({
+      panels: {
+        ...s.panels,
+        pnl_csv_chrome: { id: "pnl_csv_chrome", sectionId: sec, name: "Parts.csv", panel: "file", fileId: f.csv, mime: "text/csv", x: 0, y: 0, w: 420, h: 300, float: false, bornAt: Date.now(), ports: [] },
+        pnl_stl_chrome: { id: "pnl_stl_chrome", sectionId: sec, name: "Cube.stl", panel: "file", fileId: f.stl, mime: "model/stl", x: 0, y: 0, w: 460, h: 380, float: false, bornAt: Date.now(), ports: [] },
+      },
+    });
+  }, files);
+  for (const n of ["Long", "Short", "Beside", "Live", "Taro", "Design · cards", "Talk", "Term", "Parts.csv", "Cube.stl", "Into"]) {
     await expect.poll(() => find(ada, n), { message: `the card “${n}”` }).not.toBeNull();
     ids[n] = (await find(ada, n))!;
   }
@@ -182,7 +213,7 @@ test("1 · removing a character asks first; removed, it leaves the board, the ro
   await expect(kai.page.locator("body.is-viewer")).toHaveCount(1);
   await frame(kai.page, ids.Taro);
   await hover(kai.page, ids.Taro);
-  await expect(slot(kai.page, ids.Taro).locator(".frame-header")).toHaveCSS("opacity", "1");
+  await expect(slot(kai.page, ids.Taro).locator(".frame-header")).toHaveCSS("visibility", "visible");
   await expect(slot(kai.page, ids.Taro).locator(".frame-header .is-remove")).toBeHidden();
 
   // ✕ asks; the card is still there
@@ -240,7 +271,7 @@ const sel = (id: string, inner: string) => `.obj-slot[data-obj-id="${id}"] ${inn
 const drawnAt = (p: Page, x: number, y: number, id: string, what: string) =>
   p.evaluate(([x, y, id, what]) => !!document.elementFromPoint(x, y)?.closest(`.obj-slot[data-obj-id="${id}"] ${what}`), [x, y, id, what] as const);
 
-test("2 · a note's bar is its box grown up and the note holds still; its toolbar the box grown down; every other card's bar still makes room", async () => {
+test("2 · a note's bar is its box grown up and the note holds still; its toolbar the box grown down; every other card holds still too", async () => {
   await frame(ada, ids.Long);
   const s = slot(ada, ids.Long);
   const k = await scaleOf(ada, ids.Long);
@@ -256,11 +287,11 @@ test("2 · a note's bar is its box grown up and the note holds still; its toolba
   const rest = await read();
   near(rest.inner.y, rest.body.y);
   await expect(s.locator(".frame-anchor")).toHaveClass(/bar-rise/);
-  await expect(s.locator(".frame-header")).toHaveCSS("opacity", "0");
+  await expect(s.locator(".frame-header")).toHaveCSS("visibility", "hidden");
   await ada.screenshot({ path: `${RISE_SHOTS}/01_note-at-rest-night.png` });
 
   await hover(ada, ids.Long);
-  await expect(s.locator(".frame-header")).toHaveCSS("opacity", "1");
+  await expect(s.locator(".frame-header")).toHaveCSS("visibility", "visible");
   // not a pixel of the card moved: its box, its body, its words, its corner, the card beside it, the section
   const on = await read();
   for (const key of Object.keys(rest) as (keyof typeof rest)[]) expect(on[key], key).toEqual(rest[key]);
@@ -278,13 +309,13 @@ test("2 · a note's bar is its box grown up and the note holds still; its toolba
   const title = await rect(ada, sel(ids.Long, ".frame-header .frame-title"));
   await ada.mouse.move(title.x + title.w / 2, title.y + title.h / 2, { steps: 12 });
   await settle(ada, 450);
-  await expect(s.locator(".frame-header")).toHaveCSS("opacity", "1");
+  await expect(s.locator(".frame-header")).toHaveCSS("visibility", "visible");
   expect(await drawnAt(ada, title.x + title.w / 2, title.y + title.h / 2, ids.Long, ".frame-title")).toBe(true);
   // (picked up by its bar, a note moves: e2e/pointer.spec.ts 1b)
 
   // it goes back when the pointer leaves, and the note still hasn't moved
   await leave(ada);
-  await expect(s.locator(".frame-header")).toHaveCSS("opacity", "0");
+  await expect(s.locator(".frame-header")).toHaveCSS("visibility", "hidden");
   const gone = await read();
   for (const key of Object.keys(rest) as (keyof typeof rest)[]) expect(gone[key], key).toEqual(rest[key]);
 
@@ -318,7 +349,7 @@ test("2 · a note's bar is its box grown up and the note holds still; its toolba
   near(tb.w, card.w, 1.5);
   // drawn whole: its top, its middle and its foot are the toolbar's own (not under the next section, not clipped)
   for (const fy of [0.15, 0.5, 0.85]) expect(await drawnAt(ada, tb.x + tb.w / 2, tb.y + tb.h * fy, ids.Short, ".rich-bar"), `the toolbar at ${fy} of its height`).toBe(true);
-  await expect(w.locator(".frame-header")).toHaveCSS("opacity", "1");
+  await expect(w.locator(".frame-header")).toHaveCSS("visibility", "visible");
   await ada.screenshot({ path: `${RISE_SHOTS}/03_note-writing-toolbar-under-night.png` });
   // a press on its buttons keeps the caret in the words (it is part of the box)
   await toolbar.locator('[aria-label="Bold"]').click();
@@ -333,7 +364,7 @@ test("2 · a note's bar is its box grown up and the note holds still; its toolba
   await w.locator(".note-md-btn").click();
   await expect(w.locator(".cm-content")).toBeVisible({ timeout: 10_000 });
   await leave(ada);
-  await expect(w.locator(".frame-header")).toHaveCSS("opacity", "1");
+  await expect(w.locator(".frame-header")).toHaveCSS("visibility", "visible");
   const line = await rect(ada, sel(ids.Short, ".cm-line"));
   const cardNow = await rect(ada, sel(ids.Short, ".frame-card"));
   near(line.y - cardNow.y, (14 + 1) * kw, 2.5); // + the card's 1 px border
@@ -342,14 +373,13 @@ test("2 · a note's bar is its box grown up and the note holds still; its toolba
   await ada.mouse.click(30, 450);
   await settle(ada, 600);
 
-  // every other card still makes room: a chapter of the design language gets shorter from the top, 38 px
+  // every other card holds still too (2026-12-05, DESIGN §5 Card chrome): a chapter of the design language doesn't
+  // move or get shorter; its bar slides out above it
   await frame(ada, ids["Design · cards"]);
-  const kd = await scaleOf(ada, ids["Design · cards"]);
   const d0 = await rect(ada, sel(ids["Design · cards"], ".panel-inner"));
   await hover(ada, ids["Design · cards"]);
-  const d1 = await rect(ada, sel(ids["Design · cards"], ".panel-inner"));
-  near(d1.y - d0.y, PUSH * kd, 1);
-  near(d1.bottom, d0.bottom, 1);
+  await expect(slot(ada, ids["Design · cards"]).locator(".frame-header").first()).toHaveCSS("visibility", "visible");
+  expect(await rect(ada, sel(ids["Design · cards"], ".panel-inner"))).toEqual(d0);
   await leave(ada);
 
   // a terminal (a machine's card) holds still like a note (2026-11-27, plan card-chrome-elsewhere): its bar rises over
@@ -359,7 +389,7 @@ test("2 · a note's bar is its box grown up and the note holds still; its toolba
   await expect(slot(ada, ids.Term).locator(".frame-anchor")).toHaveClass(/bar-rise/);
   const t0 = { inner: await rect(ada, sel(ids.Term, ".panel-inner")), card: await rect(ada, sel(ids.Term, ".frame-card")) };
   await hover(ada, ids.Term);
-  await expect(slot(ada, ids.Term).locator(".frame-header")).toHaveCSS("opacity", "1");
+  await expect(slot(ada, ids.Term).locator(".frame-header")).toHaveCSS("visibility", "visible");
   const t1 = { bar: await settled(ada, sel(ids.Term, ".frame-header")), inner: await rect(ada, sel(ids.Term, ".panel-inner")), card: await rect(ada, sel(ids.Term, ".frame-card")) };
   expect(t1.inner).toEqual(t0.inner);
   expect(t1.card).toEqual(t0.card);
@@ -368,12 +398,11 @@ test("2 · a note's bar is its box grown up and the note holds still; its toolba
   await ada.screenshot({ path: `${RISE_SHOTS}/05_terminal-holds-still-night.png` });
   await leave(ada);
 
-  // a live app: its frame slides down, and its document is neither reloaded nor resized
+  // a live app holds still: its frame doesn't move, and its document is neither reloaded nor resized
   await frame(ada, ids.Live);
   const iframe = slot(ada, ids.Live).locator(".live-frame iframe");
   await expect(iframe).toHaveCount(1, { timeout: 15_000 });
   await settle(ada, 800);
-  const ka = await scaleOf(ada, ids.Live);
   await iframe.evaluate((f) => f.addEventListener("load", () => ((window as unknown as { __loads: number }).__loads = ((window as unknown as { __loads?: number }).__loads ?? 0) + 1)));
   // the page inside is sandboxed (another origin): ask it for its own size through the browser
   const inside = ada.frames().find((f) => f.url().endsWith("/e2e/frame.html"))!;
@@ -382,14 +411,101 @@ test("2 · a note's bar is its box grown up and the note holds still; its toolba
   const before = { doc: await doc(), frame: await rect(ada, sel(ids.Live, ".live-frame")), card: await rect(ada, sel(ids.Live, ".frame-card")) };
   await hover(ada, ids.Live);
   const after = { doc: await doc(), frame: await rect(ada, sel(ids.Live, ".live-frame")), card: await rect(ada, sel(ids.Live, ".frame-card")) };
-  near(after.frame.y - before.frame.y, PUSH * ka, 1);
+  expect(after.frame).toEqual(before.frame);
   expect(after.doc).toEqual(before.doc);
   expect(after.card).toEqual(before.card);
   expect(await ada.evaluate(() => (window as unknown as { __loads?: number }).__loads ?? 0)).toBe(0);
   // the body clips it: nothing of the app hangs out under the card
   const clip = await slot(ada, ids.Live).locator(".frame-body").evaluate((el) => getComputedStyle(el).overflow);
   expect(clip).toBe("hidden");
-  await ada.screenshot({ path: `${SHOTS}/04_app-bar-makes-room-night.png` });
+  await ada.screenshot({ path: `${TRAY_SHOTS}/01_app-holds-still-night.png` });
+  await leave(ada);
+});
+
+test("2c · a file's tray slides out under it: what it is, how a part is drawn, and what can be done with it; wiring it out sends its rows; one ring round it all", async () => {
+  // a table file: nothing in the card moves, the tray is flush on its foot, the card's width, and says what it holds
+  const csv = ids["Parts.csv"];
+  await frame(ada, csv);
+  // the camera's last hundredth of a pixel lands before the card is read
+  await settled(ada, sel(csv, ".frame-card"));
+  const k = await scaleOf(ada, csv);
+  const c0 = { card: await rect(ada, sel(csv, ".frame-card")), inner: await rect(ada, sel(csv, ".panel-inner")), text: await rect(ada, sel(csv, ".file-text")) };
+  const tray = slot(ada, csv).locator(".frame-tray");
+  await expect(tray).toHaveCSS("visibility", "hidden");
+  await hover(ada, csv);
+  await expect(tray).toHaveCSS("visibility", "visible");
+  const t = await settled(ada, sel(csv, ".frame-tray"));
+  expect({ card: await rect(ada, sel(csv, ".frame-card")), inner: await rect(ada, sel(csv, ".panel-inner")), text: await rect(ada, sel(csv, ".file-text")) }).toEqual(c0);
+  near(t.y, c0.card.bottom - 1 * k, 1.5);
+  near(t.w, c0.card.w, 1.5);
+  near(t.h, 104 * k, 1.5);
+  // drawn whole, over whatever is under the card
+  for (const fy of [0.15, 0.5, 0.85]) expect(await drawnAt(ada, t.x + t.w / 2, t.y + t.h * fy, csv, ".frame-tray"), `the tray at ${fy} of its height`).toBe(true);
+  await expect(tray.locator(".tray-detail")).toContainText("3 rows · 3 columns: part, qty, mass_g");
+  await expect(tray.locator("[data-tray-act]")).toHaveText([/Download/, /Wire it out/, /What does it say\?/]);
+  // each action has an icon and a line on what happens
+  await expect(tray.locator(".tray-act .tray-glyph")).toHaveCount(3);
+  await expect(tray.locator(".tray-act span")).toHaveCount(3);
+
+  // one ring: chosen and hovered, the ring runs from the bar's top to the tray's foot
+  await slot(ada, csv).locator(".frame-header .frame-title").click();
+  await expect(slot(ada, csv).locator(".frame-card")).toHaveClass(/ctx-active/);
+  await hover(ada, csv);
+  await settle(ada, 400);
+  const ring = await slot(ada, csv).locator(".frame-card").evaluate((el) => {
+    const s = getComputedStyle(el, "::after");
+    return { top: parseFloat(s.top), bottom: parseFloat(s.bottom), opacity: s.opacity };
+  });
+  expect(ring.opacity).toBe("1");
+  near(ring.top, -1 - 36, 0.75);
+  near(ring.bottom, -1 - 104, 0.75);
+  await ada.screenshot({ path: `${TRAY_SHOTS}/02_csv-tray-and-one-ring-night.png` });
+
+  // wired out onto a table: the wire is made from the tray, and the table fills with the file's rows
+  const into = ids.Into;
+  const wire = tray.locator('[data-tray-act="wire"]');
+  const from = (await wire.boundingBox())!;
+  // the section's first table is pinned under its cards (its slot has no box): the wire is let go on its rows
+  const to = (await slot(ada, into).locator(".sheet").boundingBox())!;
+  await ada.mouse.move(from.x + from.width / 2, from.y + from.height / 2);
+  await ada.mouse.down();
+  await ada.mouse.move(to.x + to.width / 2, to.y + Math.min(to.height / 2, 60), { steps: 16 });
+  await ada.mouse.up();
+  await expect
+    .poll(() => ada.evaluate(([p, t]) => Object.values((window as unknown as { __foundation: Store }).__foundation.getState().links).some((l) => l.from.panel === p && l.to.panel === t), [csv, into] as const))
+    .toBe(true);
+  await expect(slot(ada, into)).toContainText("blade", { timeout: 10_000 });
+  await expect(slot(ada, into)).toContainText("mass_g");
+  await leave(ada);
+
+  // a drag from the tray that lands nowhere leaves no port behind
+  const stl = ids["Cube.stl"];
+  await frame(ada, stl);
+  await hover(ada, stl);
+  const stlTray = slot(ada, stl).locator(".frame-tray");
+  await expect(stlTray).toHaveCSS("visibility", "visible");
+  const portsOf = () => ada.evaluate((p) => (window as unknown as { __foundation: { getState(): { panels: Record<string, { ports: unknown[] }> } } }).__foundation.getState().panels[p].ports.length, stl);
+  expect(await portsOf()).toBe(0);
+  const w2 = (await stlTray.locator('[data-tray-act="wire"]').boundingBox())!;
+  await ada.mouse.move(w2.x + w2.width / 2, w2.y + w2.height / 2);
+  await ada.mouse.down();
+  await ada.mouse.move(6, 460, { steps: 10 });
+  await ada.mouse.up();
+  await expect.poll(portsOf).toBe(0);
+
+  // a model: its size and triangles once it has been read, and how it's drawn, CAD by default
+  await hover(ada, stl);
+  await expect(stlTray.locator(".tray-detail")).toContainText("20 × 20 × 20 · 12 triangles", { timeout: 15_000 });
+  await expect(stlTray.locator('[data-cad-look="cad"]')).toHaveAttribute("aria-checked", "true");
+  await expect(stlTray.locator("[data-tray-act]")).toHaveText([/Download/, /Wire it out/, /Send to Vision/]);
+  const still = () => slot(ada, stl).locator(".cad-stage img").getAttribute("src");
+  const cadStill = await still();
+  await stlTray.locator('[data-cad-look="lines"]').click();
+  await expect(stlTray.locator('[data-cad-look="lines"]')).toHaveAttribute("aria-checked", "true");
+  await expect.poll(still).not.toBe(cadStill);
+  expect(await ada.evaluate((p) => localStorage.getItem(`foundation.cad-look.${p}`), stl)).toBe("lines");
+  await ada.screenshot({ path: `${TRAY_SHOTS}/03_cad-tray-lines-night.png` });
+  await stlTray.locator('[data-cad-look="cad"]').click();
   await leave(ada);
 });
 
@@ -411,7 +527,7 @@ test("2b · a chat card's bar rises the same way, and its paper comes off and ba
     }, { timeout: 10_000 })
     .toBe(true);
   await hover(ada, id);
-  await expect(s.locator(".frame-header")).toHaveCSS("opacity", "1");
+  await expect(s.locator(".frame-header")).toHaveCSS("visibility", "visible");
   expect(await read()).toEqual(rest);
   const bar = await settled(ada, sel(id, ".frame-header"));
   near(bar.h, RISE.h * k, 1);
@@ -739,12 +855,17 @@ test("day and night: the board's cards and #/design", async ({ browser }) => {
     await p.goto("/#/design");
     const demo = p.locator("[data-card-chrome]");
     await demo.scrollIntoViewIfNeeded();
-    // four notes (live, at rest, the bar up, writing), two chat cards (with and without paper), a card that makes room
+    // four notes (live, at rest, the bar up, writing), two chat cards (with and without paper), a removal that asks:
+    // every one's bar slides out above it (2026-12-05)
     await expect(demo.locator(".frame-anchor")).toHaveCount(7);
-    await expect(demo.locator(".frame-anchor.bar-rise")).toHaveCount(6);
-    // the specimens wear the real classes: no note has moved for its bar; the card that makes room has
-    expect(await demo.locator(".note-inner").evaluateAll((els) => els.map((el) => Math.round(el.getBoundingClientRect().y - el.closest(".frame-card")!.getBoundingClientRect().y)))).toEqual([1, 1, 1, 1]);
-    expect(await demo.locator(".frame-anchor:not(.bar-rise) .panel-inner").evaluate((el) => Math.round(el.getBoundingClientRect().y - el.closest(".frame-card")!.getBoundingClientRect().y))).toBe(PUSH + 1);
+    await expect(demo.locator(".frame-anchor.bar-rise")).toHaveCount(7);
+    // the specimens wear the real classes: nothing in any card has moved for its bar
+    expect(await demo.locator(".note-inner, .panel-inner").evaluateAll((els) => els.map((el) => Math.round(el.getBoundingClientRect().y - el.closest(".frame-card")!.getBoundingClientRect().y)))).toEqual([1, 1, 1, 1, 1, 1, 1]);
+    // and a CAD card with its bar and its tray out, and its part in each look
+    const cad = p.locator("[data-cad-looks]");
+    await expect(cad.locator(".frame-tray [data-tray-act]")).toHaveCount(3);
+    await expect(cad.locator(".cad-look-still img")).toHaveCount(4);
+    await cad.screenshot({ path: `${TRAY_SHOTS}/10_design-cad-${tone}.png` });
     // the bar risen above the card, and the toolbar under it
     const held = demo.locator(".frame-anchor.is-hover").first();
     const [hb, hc] = [(await held.locator(".frame-header").boundingBox())!, (await held.locator(".frame-card").boundingBox())!];
@@ -761,7 +882,7 @@ test("day and night: the board's cards and #/design", async ({ browser }) => {
     await live.hover();
     await settle(p, 600);
     expect(await live.locator(".note-inner").evaluate((el) => Math.round(el.getBoundingClientRect().y - el.closest(".frame-card")!.getBoundingClientRect().y))).toBe(1);
-    await expect(live.locator(".frame-header")).toHaveCSS("opacity", "1");
+    await expect(live.locator(".frame-header")).toHaveCSS("visibility", "visible");
     await expect(live.locator(".map-resize")).toHaveCSS("opacity", "1");
     await demo.screenshot({ path: `${SHOTS}/21_design-live-hovered-${tone}.png` });
     // the note on its own chapter: the bar risen with its two buttons, the toolbar under the writing note

@@ -35,8 +35,8 @@ import * as awarenessProtocol from "y-protocols/awareness";
 import * as encoding from "lib0/encoding";
 import * as decoding from "lib0/decoding";
 import { IndexeddbPersistence } from "y-indexeddb";
-import { BOARD_SCHEMA, LOCAL_GRID_ID, boardMaps, workersOf, huddleStateOf, noteTextOf, setNoteText, setTableCells, tableCellMap, tableCellsOf, type HuddleState, type ObjectDoc, type SectionDoc, type UserInfo } from "@foundation/protocol";
-import { ROOT, applyRemote, getState, setSyncHook, type AnyObject, type AppState, type GridTracks, type PanelMeta, type Section } from "../state/store";
+import { BOARD_SCHEMA, type GridTracks, LOCAL_GRID_ID, boardMaps, workersOf, huddleStateOf, noteTextOf, setNoteText, setTableCells, tableCellMap, tableCellsOf, type HuddleState, type ObjectDoc, type SectionDoc, type UserInfo } from "@foundation/protocol";
+import { ROOT, applyRemote, getState, setSyncHook, type AnyObject, type AppState, type PanelMeta, type Section } from "../state/store";
 import { workbook } from "../engine/workbook";
 import { api, openSocket } from "../lib/api";
 import { toast } from "../state/ui";
@@ -92,6 +92,8 @@ export interface CrewPresence {
   /** which agent it is: "claude" (the server's own) or "t3:<id>" (one of this computer's) */
   via?: string;
   doing: string;
+  /** the tool step it is on reads or writes the grid; null between steps, absent from an older server */
+  act?: import("@foundation/protocol").CrewAct | null;
   /** where it's aiming; cell ("B3") or port when it points at something precise (point_at) */
   target: { id: string; kind: "object" | "section"; cell?: string; port?: string } | null;
   /** bring the person `to` (the asker) to `target`; a new nonce is a new ask */

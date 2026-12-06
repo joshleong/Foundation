@@ -169,8 +169,9 @@
 .flow-chip {
   transition: opacity var(--dur-quick) var(--ease-out-soft);
 }
-/* a short hop between two apps keeps its chip for hover */
-.flow-chip.is-short:not(.is-hot) {
+/* a wire shorter than its chip and 16 px shows it only on roll-over of the wire or a port it lands on (DESIGN §5.1):
+   at rest a chip never sits on a card (PortWires measures it) */
+.flow-chip[data-short]:not(.is-hot) {
   visibility: hidden;
 }
 /* a value just arrived: the dot rings once */
@@ -307,6 +308,13 @@
   display: flex;
   align-items: center;
   gap: 7px;
+}
+/* when its rows last came: quiet, at the line's end */
+.table-feed-when {
+  margin-left: auto;
+  flex: none;
+  color: var(--color-dim);
+  font-variant-numeric: tabular-nums;
 }
 .table-feed-dot {
   flex: none;

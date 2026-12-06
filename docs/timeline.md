@@ -61,6 +61,7 @@ A section that hosts a `grid` card **is** that grid: its timeline is the child g
    - **A conversation's words** reach only its members, admins included. To anyone else the event is not there at all (a chat card already shows such a person a lock and nothing more).
    - **An agent's answer** is shown to the person it worked for. To others on the grid it is shown only if the run read nothing beyond the grid (the rule its reasoning already follows); otherwise `withheld` says so.
    - **A script's code and a command's text** follow what the grid already shows of them (a machine's ask is on its card); a script shows its length, not its text.
+   - **An agent's step** (`agent.tool`, `agent.code`) of a run that read beyond the grid is, to anyone but the person it worked for, only "reading" or "changing the grid" in the section it stood in: no tool, no card, no step words (the work trail's rule).
 4. History holds what a grid held, including cards since removed: that is what it is for. Removing a card does not remove it from the past. (An admin's purge of a stretch of history is not built.)
 5. ChatForm on a chat server of its own (the desktop app's default) keeps its messages there. Foundation's server then has no `chat.message` events for it; the client asks that chat server, as the person looking. That server pages by message, not by time, so the client reads back a bounded way (200 messages) and past that offers the conversation itself.
 
@@ -91,3 +92,7 @@ See SPEC §0.21 for what was checked. Not built, each reserved in the model rath
 - **Restoring** from the past (bring a removed card back, or a whole section): the timeline only looks.
 - A **purge** of a stretch of history, and a per-person opt-out of kept pointers.
 - **Transcripts** of voice and video notes, and leaving a note *for* a named person.
+
+## The grid's marks (2026-12-05)
+
+`GET /api/boards/:id/marks` answers anyone who can see the grid (a viewer may read; anyone else gets 404) with what agents did to its cards in the last week: for each card, agent and act (read, write, made), the newest step. Nothing stores a mark: they are worked out from the `agent.tool` events at every read, so no route or tool creates one. Each step keeps, in the server's own keys, what it did (from the tool's own `write` flag), who it worked for and its crew colour; a run's span keeps who asked and whether the run read beyond the grid. Marks are projected for the reader each time: once a run has read beyond the grid, its marks, the earlier ones included, are its asker's alone, in open windows (the timeline's push tells them) and after a restart. A read reaches the timeline at once and later reads in the same stretch count into it (it used to be written after 30 s). The client draws them in `apps/client/src/shell/TrailMarks.tsx`; SPEC §0.47.

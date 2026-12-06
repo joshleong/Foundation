@@ -56,8 +56,10 @@ for (const scheme of ["dark", "light"] as const) {
     // OpenCascade is a ~10 MB WebAssembly module: give the first read time
     await page.waitForFunction((n) => [...document.querySelectorAll<HTMLImageElement>(".cad-stage img")].filter((i) => i.naturalWidth > 0).length >= n, ids.length, { timeout: 60_000 });
     await settle(page, 800);
-    const infos = await page.locator(".cad-info").allTextContents();
-    expect(infos.length).toBe(ids.length);
+    // what the part is (its size, its triangles) is said by the card's tray, under its foot (DESIGN §5 Card chrome)
+    const detail = page.locator(".file-tray[data-file-tray='model'] .tray-detail");
+    await expect.poll(async () => (await detail.allTextContents()).filter((t) => /triangles/.test(t)).length, { timeout: 10_000 }).toBe(ids.length);
+    const infos = await detail.allTextContents();
     for (const i of infos) expect(i).toMatch(/\d+ × \d+ × \d+.* · [\d,]+ triangles/);
     await page.screenshot({ path: `${SHOTS}/cad-${scheme}.png` });
     // drag a part to turn it: the still changes

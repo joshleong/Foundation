@@ -11,7 +11,7 @@
  * a short straight road, and apps further apart by one long diagonal.
  */
 
-import { CHARACTER_TYPE, SECTION_PORT, type LinkDoc } from "@foundation/protocol";
+import { CHARACTER_TYPE, SECTION_COLLECT_PORT, SECTION_PORT, type LinkDoc } from "@foundation/protocol";
 import { SECTION_HEADER, allObjects, getState, objectWorldRect, sectionBodyRect, sectionCardRect, sharedSection, type PanelMeta } from "../state/store";
 import type { P, Rect, Side } from "./wireGeometry";
 import { pipeIntake, pipeMetrics, sideToward } from "./wireGeometry";
@@ -76,7 +76,7 @@ export function sectionEndRect(id: string): Rect | null {
 }
 
 const sectionEnds = new Map<string, PanelMeta>();
-/** a wire's end as a panel: the card, or a section standing in as one with its one output */
+/** a wire's end as a panel: the card, or a section standing in as one: its characters out, and in, what a logic node collects there (nodes.ts) */
 export function endPanel(id: string): PanelMeta | undefined {
   const st = getState();
   const p = st.panels[id];
@@ -85,7 +85,7 @@ export function endPanel(id: string): PanelMeta | undefined {
   if (!sec) return undefined;
   const was = sectionEnds.get(id);
   if (was && was.name === sec.name) return was;
-  const pseudo = { id, kind: "panel", panel: "grid", sectionId: id, name: sec.name, x: 0, y: 0, w: 0, h: 0, float: false, ports: [{ id: SECTION_PORT, name: SECTION_PORT, dir: "out", type: CHARACTER_TYPE }] } as unknown as PanelMeta;
+  const pseudo = { id, kind: "panel", panel: "grid", sectionId: id, name: sec.name, x: 0, y: 0, w: 0, h: 0, float: false, ports: [{ id: SECTION_PORT, name: SECTION_PORT, dir: "out", type: CHARACTER_TYPE }, { id: SECTION_COLLECT_PORT, name: SECTION_COLLECT_PORT, dir: "in", type: "json" }] } as unknown as PanelMeta;
   sectionEnds.set(id, pseudo);
   return pseudo;
 }
@@ -134,17 +134,6 @@ function cardPortPoint(panel: PanelMeta, portId: string, linkId?: string, links?
   const offset = linkId ? (layout.slots.get(linkId) ?? 0) : 0;
   // the pills are drawn inside the card, so they scale with its section's fit
   return { x: layout.dir === "out" ? r.x + r.w : r.x, y: r.y + (layout.y + offset) * r.s };
-}
-
-export function describeValue(v: unknown): string {
-  if (v === undefined) return "no value yet";
-  if (v && typeof v === "object") {
-    const o = v as Record<string, unknown>;
-    if (typeof o.name === "string") return `${o.name}${typeof o.note === "string" ? ` · ${o.note}` : ""}`;
-    if (typeof o.decision === "string") return `${o.decision}`;
-  }
-  const s = typeof v === "string" ? v : JSON.stringify(v);
-  return s.length > 64 ? `${s.slice(0, 61)}…` : s;
 }
 
 /** every card's world rect this frame — what wires route around */

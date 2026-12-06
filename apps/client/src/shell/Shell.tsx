@@ -39,6 +39,7 @@ import { RepoDrawer } from "./RepoDrawer";
 import { HuddlePip } from "./HuddlePip";
 import { UploadTray } from "./UploadTray";
 import { SidePane, isSystemGrid } from "./SidePane";
+import { PlanTellLine } from "../panels/PlanCardView";
 import { Today } from "../today/Today";
 import { SettingsSpace, SETTINGS_GRIDS } from "../settings/SettingsSpace";
 import { ChatForm } from "../chat/ChatForm";
@@ -219,8 +220,8 @@ export function Shell({ user, route, titleActive = true }: { user: UserInfo; rou
       // the caret is in a machine's shell or desktop: every key is the machine's (lib/keysHeld.ts)
       if (holdsKeys(e.target)) return;
       const mod = e.metaKey || e.ctrlKey;
-      // in a text box, ⌘I and ⌘U are italic and underline, as in any word processor
-      const writing = !!(e.target as HTMLElement | null)?.closest?.(".rich-text, .chat-compose");
+      // in a text box, ⌘I and ⌘U are italic and underline, as in any word processor (a note's markdown too: ⌘I wraps *)
+      const writing = !!(e.target as HTMLElement | null)?.closest?.(".rich-text, .chat-compose, .cm-editor");
       // in ChatForm, ⌘K is its quick switcher (chat/ChatForm.tsx); ⌘K there again opens the commands
       const inChat = placeOf(window.location.hash).kind === "chat";
       if (mod && e.key.toLowerCase() === "k" && inChat && !getUi().command) return;
@@ -362,6 +363,7 @@ export function Shell({ user, route, titleActive = true }: { user: UserInfo; rou
       {onGrid && <ImageViewLayer />}
       <ContextMenuView />
       <CommandBar />
+      <PlanTellLine />
       <Present />
       <RepoDrawer />
       <HuddlePip />
