@@ -16,8 +16,8 @@ import { portHover, setPortHover, usePortHover, useCardHover, useLift } from "./
 import { peek, ValueSample } from "./flowPeek";
 import { flowWork, type FlowWork } from "./flowWork";
 import { memo, useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
-import { boardMaps, CHARACTER_TYPE, SECTION_PORT, TABLE_PORT, type LinkDoc } from "@foundation/protocol";
-import { addLink, applyWireClip, getState, gridSize, objectWorldRect, removeLink, sectionAtWorld, subscribe, uid, updatePanel, usePanel, wireBackstage, wireClipRect, type PanelMeta } from "../state/store";
+import { boardMaps, CHARACTER_TYPE, NOTE_PORT, SECTION_COLLECT_MAX, SECTION_COLLECT_PORT, SECTION_PORT, TABLE_PORT, type LinkDoc } from "@foundation/protocol";
+import { addLink, applyWireClip, sourceValueOf, wireSources, getState, gridSize, objectWorldRect, removeLink, sectionAtWorld, subscribe, uid, updatePanel, usePanel, wireBackstage, wireClipRect, type PanelMeta } from "../state/store";
 import { boardTool } from "../lib/collectionDrag";
 import { toast } from "../state/ui";
 import { useActiveBoard } from "./Presence";
@@ -92,11 +92,17 @@ function markSection(id: string | null) {
   if (id) document.querySelector<HTMLElement>(`.section-card[data-section-id="${CSS.escape(id)}"]`)?.classList.add("is-wire-target");
 }
 
+/** is this card a logic node (nodes.ts): its wires also meet notes, tables and sections */
+const isNodeCard = (id: string) => getState().panels[id]?.panel === "node";
+
+/** drawn backwards out of an input, which outputs it may take: a character's own type only; a node's, any that fits */
+const takesBackward = (d: Drag, type: string | undefined) => (isNodeCard(d.from.panel) ? typesCompatible(type, d.type) : type === d.type);
+
 /** light up every input this wire could land on; mark the one it's snapped to */
 function markTargets(on: boolean) {
   document.body.classList.toggle("is-connecting", on);
   document.querySelectorAll<HTMLElement>(drag?.reverse ? ".port.port-out" : ".port.port-in").forEach((el) => {
-    const compatible = on && drag && el.dataset.panel !== drag.from.panel && (drag.reverse ? el.dataset.type === drag.type : typesCompatible(drag.type, el.dataset.type));
+    const compatible = on && drag && el.dataset.panel !== drag.from.panel && (drag.reverse ? takesBackward(drag, el.dataset.type) : typesCompatible(drag.type, el.dataset.type));
     el.classList.toggle("is-target", Boolean(compatible));
     el.classList.toggle("is-snap", Boolean(on && drag?.snap && el.dataset.portId === drag.snap.port));
   });
@@ -118,7 +124,7 @@ function startDrag(e: React.PointerEvent, from: { panel: string; port: string },
     for (const panel of Object.values(st.panels)) {
       if (panel.id === drag.from.panel) continue;
       for (const port of panel.ports) {
-        if (drag.reverse ? port.dir !== "out" || port.type !== drag.type : port.dir !== "in" || !typesCompatible(drag.type, port.type)) continue;
+        if (drag.reverse ? port.dir !== "out" || !takesBackward(drag, port.type) : port.dir !== "in" || !typesCompatible(drag.type, port.type)) continue;
         const pt = portPoint(panel, port.id, undefined, links);
         if (!pt) continue;
         const dist = Math.hypot(pt.x - p.x, pt.y - p.y);
@@ -130,9 +136,11 @@ function startDrag(e: React.PointerEvent, from: { panel: string; port: string },
     }
     const under = document.elementFromPoint(ev.clientX, ev.clientY) as HTMLElement | null;
     const hit = under?.closest<HTMLElement>("[data-panel-id]");
-    // a table takes a wire too (its rows: the server writes what arrives into its cells, flows.ts)
-    const objId = !hit && !drag.reverse ? under?.closest<HTMLElement>("[data-obj-id]")?.dataset.objId : undefined;
-    const tableId = objId && st.tables[objId] ? objId : null;
+    // a table takes a wire too (its rows: the server writes what arrives into its cells, flows.ts); a logic node's
+    // wire also meets a note (its words), either way, and a table drawn backwards gives its rows to the node
+    const node = isNodeCard(drag.from.panel);
+    const objId = !hit && (!drag.reverse || node) ? under?.closest<HTMLElement>("[data-obj-id]")?.dataset.objId : undefined;
+    const tableId = objId && (st.tables[objId] || (node && st.notes[objId])) ? objId : null;
     markTable(best ? null : tableId);
     const over = hit?.dataset.panelId && hit.dataset.panelId !== drag.from.panel ? hit.dataset.panelId : tableId;
     const changed = best?.port !== drag.snap?.port;
@@ -153,6 +161,19 @@ function startDrag(e: React.PointerEvent, from: { panel: string; port: string },
     notifyDrag();
     if (!d) return;
     const st = getState();
+    const wired = (l: Pick<LinkDoc, "from" | "to">) => Object.values(st.links).some((x) => x.from.panel === l.from.panel && x.from.port === l.from.port && x.to.panel === l.to.panel && x.to.port === l.to.port);
+    // a logic node's wire let go over a note or a table: forward, the node writes the note (a table takes it as
+    // any wire, below); backward, the note's words or the table's rows feed the node's input
+    const obj = !d.snap && d.overPanel && isNodeCard(d.from.panel) ? (st.notes[d.overPanel] ?? (d.reverse ? st.tables[d.overPanel] : undefined)) : undefined;
+    if (obj) {
+      const end = { panel: obj.id, port: st.notes[obj.id] ? NOTE_PORT : TABLE_PORT };
+      const l = d.reverse ? { from: end, to: d.from } : { from: d.from, to: end };
+      if (!wired(l)) {
+        addLink({ ...l, label: d.reverse ? obj.name.slice(0, 80) : st.panels[d.from.panel]?.ports.find((p) => p.id === d.from.port)?.name });
+        toast(d.reverse ? `${obj.name} is wired in` : `Wired into ${obj.name}: what arrives is written there`, "ok");
+      }
+      return;
+    }
     // let go over a table: the wire lands on its rows
     if (!d.reverse && !d.snap && d.overPanel && st.tables[d.overPanel]) {
       const t = st.tables[d.overPanel];
@@ -166,8 +187,8 @@ function startDrag(e: React.PointerEvent, from: { panel: string; port: string },
     if (d.reverse) {
       // out of an input: a card's output it snapped to or was let go over, else the section under the pointer
       const over = d.overPanel ? st.panels[d.overPanel] : undefined;
-      const outPort = over?.ports.find((p) => p.dir === "out" && p.type === d.type);
-      const sec = !d.snap && !outPort ? sectionAtWorld(d.x, d.y) : null;
+      const outPort = over?.ports.find((p) => p.dir === "out" && takesBackward(d, p.type));
+      const sec = !d.snap && !outPort && d.type === CHARACTER_TYPE ? sectionAtWorld(d.x, d.y) : null;
       const from = d.snap ? { panel: d.snap.panel, port: d.snap.port } : over && outPort ? { panel: over.id, port: outPort.id } : sec && sec.id !== st.panels[d.from.panel]?.sectionId ? { panel: sec.id, port: SECTION_PORT } : null;
       if (!from) return;
       if (Object.values(st.links).some((l) => l.from.panel === from.panel && l.from.port === from.port && l.to.port === d.from.port)) return;
@@ -188,8 +209,18 @@ function startDrag(e: React.PointerEvent, from: { panel: string; port: string },
       }
     }
     if (!to) {
-      // a collection's output let go over a section (not on a card): it lays its items out there
       const src = st.panels[d.from.panel];
+      // a logic node's output let go over another section (not on a card): each change becomes a note card there
+      const into = src?.panel === "node" && !d.overPanel ? sectionAtWorld(d.x, d.y) : null;
+      if (src && into) {
+        if (into.id === src.sectionId) toast("Let go over another section to collect into it");
+        else if (!wired({ from: d.from, to: { panel: into.id, port: SECTION_COLLECT_PORT } })) {
+          addLink({ from: d.from, to: { panel: into.id, port: SECTION_COLLECT_PORT }, label: into.name.slice(0, 80) });
+          toast(`${into.name} collects what ${src.name} passes on: each change a card, up to ${SECTION_COLLECT_MAX}`, "ok");
+        }
+        return;
+      }
+      // a collection's output let go over a section (not on a card): it lays its items out there
       const sec = src?.panel === "collection" && !d.overPanel ? sectionAtWorld(d.x, d.y) : null;
       if (src && sec) {
         void boardTool<{ into: string | null; laid: number }>("collection_lay_out", { collection: src.id, section: sec.id })
@@ -354,7 +385,7 @@ export const PortWires = memo(function PortWires() {
   // a wire's packets run when a value arrives, not while one is merely there (shell/deliveries.ts)
   useEffect(() => {
     if (!board) return;
-    const look = () => noteOutputs(board.boardId, getState().panels, Date.now(), board.status !== "connecting");
+    const look = () => noteOutputs(board.boardId, wireSources(), Date.now(), board.status !== "connecting");
     look();
     return subscribe(look);
   }, [board]);
@@ -452,7 +483,8 @@ export const PortWires = memo(function PortWires() {
         if (chip) {
           chip.dataset.x = String(at.x);
           chip.dataset.y = String(at.y);
-          chip.classList.toggle("is-short", length < 160);
+          // the straight run it sits on: a chip wider than that would lie on the cards at its ends
+          chip.dataset.run = String(Math.max(0, at.len));
         }
       }
       // the chips ride their wires at a constant size on screen
@@ -460,9 +492,15 @@ export const PortWires = memo(function PortWires() {
       for (const [id, chip] of chips.current) {
         const g = groups.current.get(id);
         const hidden = !g || g.style.display === "none" || chip.dataset.x === undefined;
-        const key = `${chip.dataset.x},${chip.dataset.y},${k.toFixed(3)},${hidden}`;
+        const key = `${chip.dataset.x},${chip.dataset.y},${k.toFixed(3)},${hidden},${chip.dataset.run},${chip.textContent}`;
         if (chip.dataset.key === key) continue;
         chip.dataset.key = key;
+        // a wire shorter than its chip and 16 px shows its chip only when it or a port it lands on is pointed at
+        // (DESIGN §5.1): at rest a chip never sits on a card. Its width on the paper is its screen width over the zoom
+        // (a data attribute, not a class: React owns the chip's class and would take it off at its next render)
+        const w = (chip.firstElementChild as HTMLElement | null)?.offsetWidth ?? 0;
+        if (!hidden && Number(chip.dataset.run ?? 0) < (w + 16) * k) chip.dataset.short = "";
+        else delete chip.dataset.short;
         chip.style.display = hidden ? "none" : "";
         chip.style.transform = `translate3d(${chip.dataset.x}px, ${chip.dataset.y}px, 0) scale(${k})`;
       }
@@ -546,7 +584,7 @@ export const PortWires = memo(function PortWires() {
           const type = portType(l.from.panel, l.from.port);
           // it holds a value (a character wire always carries its characters): lit, at rest. Its packets are
           // is-sending, set per frame while a value has just arrived
-          const live = state.panels[l.from.panel]?.outputs?.[l.from.port] !== undefined || type === CHARACTER_TYPE;
+          const live = sourceValueOf(l.from) !== undefined || type === CHARACTER_TYPE;
           const backstage = wireBackstage(state, state.panels[l.from.panel]?.sectionId, state.panels[l.to.panel]?.sectionId);
           return (
             <g
@@ -696,7 +734,7 @@ function PipeTip({ link, x, y }: { link: LinkDoc; x: number; y: number }) {
         {fromPort ? ` (${fromPort.name})` : ""} → into <b>{to?.name}</b>
         {toPort ? ` (${toPort.name})` : ""}
       </span>
-      <ValueSample value={from?.outputs?.[link.from.port]} />
+      <ValueSample value={sourceValueOf(link.from)} />
       <Arrived panel={link.from.panel} port={link.from.port} />
       <span className="pipe-tip-hint">press it for its bar: Disconnect, or ⌫</span>
     </div>
@@ -712,14 +750,9 @@ export function usePortLayout(panel: PanelMeta) {
 
 // ---------- what a wire carries, on the wire ----------
 
-/** the value at a wire's source end, as the client can see it (an app's or connector's output; a table's rows are the server's to read) */
-function wireValue(l: LinkDoc): unknown {
-  return getState().panels[l.from.panel]?.outputs?.[l.from.port];
-}
-
 /** a wire shows its chip (and not its plain label) when something is on it or it feeds a table the server fills */
 function chipShows(state: ReturnType<typeof getState>, l: LinkDoc): boolean {
-  return state.panels[l.from.panel]?.outputs?.[l.from.port] !== undefined || !!state.tables[l.to.panel];
+  return sourceValueOf(l.from) !== undefined || !!state.tables[l.to.panel];
 }
 
 /**
@@ -728,8 +761,10 @@ function chipShows(state: ReturnType<typeof getState>, l: LinkDoc): boolean {
  * data, or why it failed. It rings once when a new value arrives. Placed per frame by PortWires' loop.
  */
 function FlowChip({ link, hot, ref }: { link: LinkDoc; hot: boolean; ref: (el: HTMLDivElement | null) => void }) {
-  const from = usePanel(link.from.panel);
-  const value = from?.outputs?.[link.from.port];
+  // what is on its source end now (store.sourceValueOf: a card's output, a note's words, a table's rows)
+  // as its JSON: a table's rows are a new array at each read, the same words are the same string
+  const sig = useSyncExternalStore(subscribe, () => JSON.stringify(sourceValueOf(link.from)) ?? "");
+  const value = useMemo(() => (sig ? (JSON.parse(sig) as unknown) : undefined), [sig]);
   const tick = useFlowTick(link.to.panel);
   const work: FlowWork = flowWork(link, value, tick);
   const [fresh, setFresh] = useState(false);
@@ -791,7 +826,7 @@ function WireBar({ link, x, y, onDone }: { link: LinkDoc; x: number; y: number; 
   const toName = to?.name ?? st.tables[link.to.panel]?.name ?? st.notes[link.to.panel]?.name ?? "a card that's gone";
   const fromName = from?.name ?? st.tables[link.from.panel]?.name ?? st.notes[link.from.panel]?.name ?? "?";
   const fromPort = from?.ports.find((p) => p.id === link.from.port);
-  const value = wireValue(link);
+  const value = sourceValueOf(link.from);
   return (
     <div
       className="wire-bar"

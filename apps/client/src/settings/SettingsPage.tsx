@@ -34,7 +34,8 @@ import { longDate, releasesFrom, type ReleasePost } from "./releases";
 import { RendererTab } from "../rune/RendererTab";
 import { hyperformLine, type HyperFormState } from "../today/hyperformLogic";
 import { connectHyperForm, disconnectHyperForm } from "../today/hyperformConnect";
-import { ago, boardColumns, counts, issueUrl, PLAN, syncSentence, waitingWords, type CardKind, type Plan, type PlanCard, type PlanFilter } from "./plan";
+import { ago, boardColumns, counts, issueUrl, PLAN, syncSentence, waitingWords, type PlanFilter } from "./plan";
+import type { Plan, PlanCard, PlanCardKind } from "@foundation/protocol";
 
 type Tab = "plan" | "services" | "places" | "renderer" | "releases";
 const TABS: Array<{ id: Tab; label: string }> = [
@@ -113,7 +114,7 @@ export async function addCard(card: NewCardInput): Promise<PlanCard> {
 
 export interface NewCardInput {
   title: string;
-  kind: CardKind;
+  kind: PlanCardKind;
   milestone: string;
   area: string;
   body?: string;
@@ -188,7 +189,7 @@ export interface SyncState {
   said?: string;
 }
 
-const KIND_LABEL: Record<CardKind, string> = { bug: "Bug", plan: "Plan", hookup: "Needs a person" };
+const KIND_LABEL: Record<PlanCardKind, string> = { bug: "Bug", plan: "Plan", hookup: "Needs a person" };
 
 export function PlanBoard({
   plan,
@@ -288,7 +289,7 @@ export function PlanBoard({
           <FilterChip on={!filter.kind} onClick={() => setFilter((f) => ({ ...f, kind: undefined }))}>
             All
           </FilterChip>
-          {(["bug", "plan", "hookup"] as CardKind[]).map((k) => (
+          {(["bug", "plan", "hookup"] as PlanCardKind[]).map((k) => (
             <FilterChip key={k} on={filter.kind === k} onClick={() => setFilter((f) => ({ ...f, kind: f.kind === k ? undefined : k }))}>
               <span className={`kb-kind is-${k}`} />
               {KIND_LABEL[k]}
@@ -491,7 +492,7 @@ function PlanCardView({
 
 function NewCardForm({ plan, onCreate, onDone }: { plan: Plan; onCreate(input: NewCardInput): Promise<PlanCard>; onDone(): void }) {
   const [title, setTitle] = useState("");
-  const [kind, setKind] = useState<CardKind>("bug");
+  const [kind, setKind] = useState<PlanCardKind>("bug");
   const [milestone, setMilestone] = useState(plan.milestones[plan.milestones.length - 1]?.id ?? "");
   const [area, setArea] = useState("");
   const [body, setBody] = useState("");
@@ -532,7 +533,7 @@ function NewCardForm({ plan, onCreate, onDone }: { plan: Plan; onCreate(input: N
       />
       <div className="kb-new-row">
         <div className="kb-new-kinds" role="group" aria-label="Kind">
-          {(["bug", "plan", "hookup"] as CardKind[]).map((k) => (
+          {(["bug", "plan", "hookup"] as PlanCardKind[]).map((k) => (
             <FilterChip key={k} on={kind === k} onClick={() => setKind(k)}>
               <span className={`kb-kind is-${k}`} />
               {KIND_LABEL[k]}

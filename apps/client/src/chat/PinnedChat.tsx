@@ -21,6 +21,8 @@ import { channelMark } from "./Sidebar";
 import { fuzzyScore } from "./logic";
 import { goChat } from "../lib/place";
 import { ChatCardNotice, ChatConversation } from "../panels/ChatCardView";
+import { ToolClose, ToolHead } from "../shell/ToolHead";
+import { ChatMark } from "./Icons";
 import "./chat.css";
 import "../panels/chat-card.css";
 
@@ -67,6 +69,7 @@ export function PinnedChat({ shown }: { shown: boolean }) {
             <button type="button" className="chat-head-btn" onClick={unpinRight} aria-label="Unpin" data-tip="Take the pin off" data-chat-unpin>
               <UnpinGlyph />
             </button>
+            <ToolClose className="chat-head-btn" />
           </>
         }
       />
@@ -82,6 +85,8 @@ export function PinnedChat({ shown }: { shown: boolean }) {
       onFocusCapture={() => setFocus(true)}
       onBlurCapture={(e) => !e.currentTarget.contains(e.relatedTarget as Node | null) && setFocus(false)}
     >
+      {/* a notice has no row of its own to carry the pane's name and its fold */}
+      {(s.status === "signin" || s.status === "unavailable" || (!picking && !!pin.channel && here && !channel)) && <ToolHead glyph={<ChatMark size={16} />} name="ChatForm" />}
       {body}
     </div>
   );
@@ -108,6 +113,7 @@ function PinPicker({ s, current, onPick, onCancel }: { s: ChatState; current: st
             Back
           </button>
         )}
+        <ToolClose />
       </div>
       <input className="chat-card-filter" value={q} autoFocus onChange={(e) => setQ(e.target.value)} onKeyDown={(e) => (e.stopPropagation(), e.key === "Escape" && onCancel?.())} placeholder="Find a channel or a person" aria-label="Find a conversation" />
       <div className="chat-card-rows wheel-own">

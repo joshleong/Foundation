@@ -109,6 +109,14 @@ export async function runScript(opts: { prompt: string; signal: AbortSignal; per
     return;
   }
 
+  // a council session's turn (councilsession.ts; protocol council.ts turnHeader): a fixed answer per phase
+  const turn = /^Council session · (\w+) · the ask: “([^\n]*)”/.exec(opts.prompt);
+  if (turn) {
+    await councilTurn(turn[1], turn[2], opts.prompt, step, emit, opts.signal);
+    emit({ type: "done", runtime: "script" });
+    return;
+  }
+
   // keeping a Slack section (slacklive.ts's brief): read the channel, rewrite the summary, name a picture, put things in order
   const slack = /^Keep the section “#([^”]+)” \(section id (\S+)\) on this board current with its Slack channel \(channel id (\S+)\)/.exec(opts.prompt);
   if (slack) {
@@ -140,6 +148,20 @@ export async function runScript(opts: { prompt: string; signal: AbortSignal; per
     } catch (e) {
       emit({ type: "text", text: `I couldn't use ${desk}'s desktop: ${(e as Error).message}` });
     }
+    emit({ type: "done", runtime: "script" });
+    return;
+  }
+
+  // the grid's marks (browser checks): "[trail] read <card> change <card> in <section>" reads one card, changes another,
+  // makes a third and leaves a note in the changed one's margin, in that order
+  const trail = /\[trail\] read (\S+) change (\S+) in (\S+)/.exec(opts.prompt);
+  if (trail) {
+    const [, readId, changeId, sectionId] = trail;
+    await step("read_card", { id: readId });
+    await step("update_card", { id: changeId, markdown: "Checked against the brief: the dates hold." });
+    await step("add_note", { section: sectionId, title: "Follow-ups", markdown: "- Confirm the second supplier" });
+    await step("leave_note", { card: changeId, text: "I rewrote this from the brief; the dates are unchanged.", request_id: `trail-${changeId}` });
+    emit({ type: "text", text: "Read the brief, checked the plan against it, and wrote the follow-ups." });
     emit({ type: "done", runtime: "script" });
     return;
   }
@@ -224,4 +246,53 @@ export async function runScript(opts: { prompt: string; signal: AbortSignal; per
   await step("bring_view", { target: section, note: "the parts table is ready" });
   emit({ type: "text", text: `Made “${section}” with a parts table${/factory|hook/i.test(opts.prompt) ? " and FactoryForm hooked up" : ""}, and brought you there.` });
   emit({ type: "done", runtime: "script" });
+}
+
+/**
+ * A council session's turn, scripted. Words in the ask steer it: "[fail]" fails the lead's framing, "[private]" has
+ * the challenger read the asker's channels (beyond the grid), "[writes]" has the challenger try to write (its turn only
+ * reads), "[pass]" passes the first review, "slowly" takes a second over each turn (so a Stop lands mid-session).
+ */
+async function councilTurn(phase: string, ask: string, prompt: string, step: (name: string, input: Record<string, unknown>) => Promise<unknown>, emit: (e: AgentEvent) => void, signal: AbortSignal) {
+  const me = /^You are (.+?), the /m.exec(prompt)?.[1] ?? "I";
+  if (/\bslowly\b/i.test(ask)) {
+    for (let i = 0; i < 10; i++) {
+      if (signal.aborted) throw new Error("stopped");
+      await new Promise((r) => setTimeout(r, 100));
+    }
+  }
+  const say = (text: string) => emit({ type: "text", text });
+  const proof = "read_board lists a note named after each builder in “Council work”";
+  if (phase === "frame") {
+    if (/\[fail\]/.test(ask)) throw new Error("the scripted runtime was asked to fail");
+    await step("read_board", {});
+    say(`Goal: ${ask}.\nA professional would also write down what each part is for. Methods: read the grid, one note per builder, a check by read_board.\nProof: ${proof}\nRewritten ask: ${ask}, with one note per builder in “Council work”.\nWork: each builder writes its note; gate: the note is on the grid.`);
+  } else if (phase === "challenge") {
+    if (/\[private\]/.test(ask)) await step("chat_channels", { limit: 5 });
+    if (/\[writes\]/.test(ask)) {
+      try {
+        await step("add_note", { section: "Council work", title: "The challenger's note", markdown: "should never land" });
+      } catch (e) {
+        say(`(I tried to write a note and was refused: ${(e as Error).message}) `);
+      }
+    }
+    await step("read_board", {});
+    say("1. The plan assumes one note each is enough; the grid shows no section for it yet.\n2. It assumes builders won't collide; two can write at once.\nA simpler shape: one section, one note per builder.");
+  } else if (phase === "revise") {
+    say(`Accepted: 1. no section yet — the builders make “Council work”.\nRejected: 2. builders colliding — each writes a note named for itself.\nFinal plan: one note per builder in “Council work”.\nProof: ${proof}`);
+  } else if (phase === "build" || phase === "rework") {
+    await step("concurrent_work", {});
+    await step("add_note", { section: "Council work", title: phase === "build" ? `${me}'s part` : `${me}'s fix`, markdown: `Written by ${me} in a council session.` });
+    await step("read_board", {});
+    say(`${phase === "build" ? "Wrote my part" : "Fixed what the review named"}. Ran read_board: the note is there. Not done: nothing else.`);
+  } else if (phase === "review") {
+    await step("read_board", {});
+    const pass = /\[pass\]/.test(ask) || /· rework ·/.test(prompt);
+    const verdict = pass
+      ? { score: 4, sendBack: false, reasons: ["Each builder's note is on the grid"], proofRun: true, proofResult: "read_board lists every builder's note", proofPassed: true }
+      : { score: 2, sendBack: true, reasons: ["The notes say nothing about what each part is for"], proofRun: true, proofResult: "the notes are there, but empty of purpose", proofPassed: false };
+    say(`${pass ? "It meets the proof." : "It misses the plan."}\n\`\`\`json\n${JSON.stringify(verdict)}\n\`\`\``);
+  } else {
+    say(`True on the grid: a note per builder in “Council work”.\nChecked: the reviewer ran read_board (proof: ${proof}).\nOpen: nothing.\nStill disputed: builders colliding.`);
+  }
 }

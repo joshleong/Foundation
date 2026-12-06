@@ -15,7 +15,7 @@
  * those, never taken from the request.
  */
 
-import { GRID_PLACE, boardMaps, logActivity, postedAgentsOf, type AgentKind, type PostedAgent, type UserInfo } from "@foundation/protocol";
+import { GRID_PLACE, ROLES, boardMaps, logActivity, postedAgentsOf, type AgentKind, type CouncilRole, type PostedAgent, type UserInfo } from "@foundation/protocol";
 import { randomBytes } from "node:crypto";
 import { runtimes } from "./agent.ts";
 import { CLAUDE_KEYS, claudeModels, federationState, kindOfKey, runsSentence } from "./agentkinds.ts";
@@ -199,8 +199,9 @@ export function freeAlias(taken: Iterable<string>, seed: string): string {
  * my first agent … let me spawn another claude session"): every seat is its own, with its own id and its own name from
  * the crew's names, so the same agent can sit twice (each its own sessions, its own character); up to MAX_SEATS.
  */
-export function postAgent(boardId: string, place: string, key: string, user: UserInfo, model?: string): { agents: PostedAgent[]; seat: PostedAgent } {
+export function postAgent(boardId: string, place: string, key: string, user: UserInfo, model?: string, as: { role?: CouncilRole; alias?: string } = {}): { agents: PostedAgent[]; seat: PostedAgent } {
   const where = placeName(boardId, place);
+  const alias = as.alias === undefined ? undefined : seatAlias(as.alias);
   const found = availableAgents().agents.find((a) => a.key === key);
   if (!found) throw new HttpError(404, key.startsWith("t3:") ? "That agent isn't on this computer right now. Start this computer's agents in Settings → Agents." : "No such agent");
   const onApi = found.kind === "claude-api" || found.kind === "claude-federated" || vendorOfKind(found.kind) !== null;
@@ -218,7 +219,9 @@ export function postAgent(boardId: string, place: string, key: string, user: Use
       // …unless the person adding it chose one for this seat (seatModel checked it)
       if (model) what.model = model;
     }
-    const seat: PostedAgent = { ...what, by: user.id, byName: user.name, at: Date.now(), id: `seat_${randomBytes(6).toString("hex")}`, alias: freeAlias(taken, `${boardId}:${place}:${key}:${now.length}`) };
+    // a name the person chose ("Astra" for ChatGPT) is the seat's if no seat on this grid goes by it yet
+    if (alias && taken.some((n) => n.toLowerCase() === alias.toLowerCase())) throw new HttpError(409, `A seat on this grid already goes by ${alias}: pick another name.`);
+    const seat: PostedAgent = { ...what, by: user.id, byName: user.name, at: Date.now(), id: `seat_${randomBytes(6).toString("hex")}`, alias: alias ?? freeAlias(taken, `${boardId}:${place}:${key}:${now.length}`), ...(as.role ? { role: as.role } : {}) };
     const next = [...now, seat];
     m.agents.set(place, next);
     logActivity(doc, { who: user.name, role: "human", text: `put ${seat.alias} (${found.name}) on the council of ${where}`, objectId: place === GRID_PLACE ? undefined : place });
@@ -257,6 +260,29 @@ export async function seatModel(raw: unknown, agentKey?: string): Promise<string
   const list = await claudeModels();
   if (list.source === "live" && !list.models.some((m) => m.id === model)) throw new HttpError(400, `${model} isn't one of the models this server's Claude can use.`);
   return model;
+}
+
+/** a seat's own name as a person typed it: letters, digits, spaces and dashes, at most 40 */
+function seatAlias(raw: unknown): string {
+  const name = typeof raw === "string" ? raw.replace(/\s+/g, " ").trim() : "";
+  if (!/^[\p{L}\p{N}][\p{L}\p{N} '-]{0,39}$/u.test(name)) throw new HttpError(400, "A seat's name is 1 to 40 letters, digits, spaces or dashes.");
+  return name;
+}
+
+/** what a seat plays when its council works in dialog (council.ts): an editor's change, like seating it */
+export function setSeatRole(boardId: string, place: string, seatId: string, role: CouncilRole, user: UserInfo): PostedAgent[] {
+  const where = placeName(boardId, place);
+  return editBoard(boardId, "posted", (doc) => {
+    const m = boardMaps(doc);
+    const now = postedAgentsOf(doc, place);
+    const seat = now.find((p) => p.id === seatId);
+    if (!seat) throw new HttpError(404, "No such seat on this council: it may have been taken off.");
+    if (seat.role === role) return now;
+    const next = now.map((p) => (p === seat ? { ...p, role } : p));
+    m.agents.set(place, next);
+    logActivity(doc, { who: user.name, role: "human", text: `made ${seat.alias ?? seat.name} the ${ROLES[role].label.toLowerCase()} of the council of ${where}`, objectId: place === GRID_PLACE ? undefined : place });
+    return next;
+  });
 }
 
 /** take a seat off a council: by its id, or (an older seat, with none) by its agent's key */

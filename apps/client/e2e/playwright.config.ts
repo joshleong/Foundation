@@ -8,12 +8,15 @@
  */
 
 import { defineConfig } from "@playwright/test";
-import { mkdtempSync } from "node:fs";
+import { copyFileSync, mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { fileURLToPath } from "node:url";
 import { standinLauncher } from "../../server/test/t3-standin.ts";
 
 const data = mkdtempSync(join(tmpdir(), "foundation-e2e-"));
+// the plan the checks move cards on is a copy (plan-grid.spec.ts): docs/plan.json is never written by a check
+copyFileSync(new URL("../../../docs/plan.json", import.meta.url), join(data, "plan.json"));
 // Ports can move: Windows (Hyper-V/WSL) reserves blocks of the dynamic range at
 // boot, and on some machines that range starts at 1024 (SPEC §7).
 const SERVER_PORT = process.env.E2E_SERVER_PORT ?? "4430";
@@ -91,6 +94,9 @@ export default defineConfig({
         // super admins set the company's goals and assign todos (today.ts)
         FOUNDATION_SUPER_ADMIN_EMAILS: "gale@normal.dev,admin@normal.dev,kai@normal.dev",
         FOUNDATION_DEV_LOGIN: "1",
+        // the plan is the data folder's copy, and no gh is reachable: a check never writes docs/plan.json or reaches GitHub
+        FOUNDATION_PLAN_FILE: join(data, "plan.json"),
+        FOUNDATION_GH: join(data, "no-gh"),
         // the Browser tool opens on an empty tab here: a check never opens the real HyperForm
         FOUNDATION_BROWSER_HOME: "about:blank",
         // DeployForm here is a stand-in page (slack-standin.mjs): a check never opens the real one (pages.spec.ts)
@@ -126,6 +132,8 @@ export default defineConfig({
         FOUNDATION_T3_CLI: standinLauncher(data, { T3_STANDIN_DIR: data, T3_STANDIN_FINISH_MS: "6000", T3_STANDIN_USE_TOOLS: "1", T3_STANDIN_WORK: "1", T3_STANDIN_WORK_MS: "350" }),
         FOUNDATION_T3_PORT: process.env.E2E_T3_PORT ?? "15790",
         ANTHROPIC_API_KEY: "",
+        // Vision's tools (form-tools.spec.ts): a stand-in runner, unless E2E_VISION=1 runs Vision's own (FOUNDATION_SIBLINGS names where it is)
+        FOUNDATION_FORM_TOOL_RUNNER: process.env.E2E_VISION ? "" : fileURLToPath(new URL("../../server/test/formtool-standin.mjs", import.meta.url)),
         // Anthropic here is the stand-in: a key checked or a model list read never leaves this computer
         ANTHROPIC_BASE_URL: `http://127.0.0.1:${ANTHROPIC_PORT}`,
       },

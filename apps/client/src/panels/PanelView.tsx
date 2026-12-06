@@ -15,9 +15,12 @@ import { JobWhat, type JobShown } from "./JobWhat";
 import { PipelineBody } from "./PipelineView";
 import { CollectionBody } from "./CollectionView";
 import { LocalBody } from "./LocalView";
+import { NodeBody } from "./NodeView";
+import { ToolBody } from "./ToolView";
 import { UploaderBody } from "./UploaderView";
 import { PortLabel, portHoverProps } from "../shell/portHover";
 import { DesignBody, GridLinkBody, KanbanBody } from "./SystemCards";
+import { PlanCardBody } from "./PlanCardView";
 import { CadPreview } from "../cad/CadPreview";
 import { CadFeedStrip } from "../cad/CadFeedStrip";
 import { MODEL_EXT } from "../cad/model";
@@ -82,6 +85,7 @@ const GLYPH: Record<PanelMeta["panel"], string> = {
   character: "☺",
   grid: "▦",
   kanban: "▥",
+  plancard: "▤",
   design: "◐",
   pipeline: "⇢",
   collection: "❖",
@@ -89,6 +93,8 @@ const GLYPH: Record<PanelMeta["panel"], string> = {
   uploader: "⇪",
   local: "⌂",
   chat: "#",
+  node: "⌁",
+  tool: "⚒",
 };
 
 export const PanelView = memo(function PanelView({ panel, pos, isActive, getScale, hosted }: Props) {
@@ -110,10 +116,11 @@ export const PanelView = memo(function PanelView({ panel, pos, isActive, getScal
             data-port-id={p.id}
             data-type={p.type ?? "json"}
             style={{ top: l.y, height: l.height, ["--wire-tone" as string]: toneOf(p.type) }}
-            onPointerDown={(e) => (p.dir === "out" ? beginConnect(e, panel.id, p.id) : connected ? beginDetach(e, panel.id, p.id) : undefined)}
+            // a node's open input draws a wire backwards: let go over a note, a table or a card's output (AgentLayer)
+            onPointerDown={(e) => (p.dir === "out" ? beginConnect(e, panel.id, p.id) : connected ? beginDetach(e, panel.id, p.id) : panel.panel === "node" ? beginGather(e, panel.id, p.id) : undefined)}
             {...portHoverProps(panel.id, p.id)}
           >
-            <PortLabel panel={panel} port={p} hint={p.dir === "out" ? "drag to connect it to another card" : connected ? "drag to re-route" : "drop a wire here"} />
+            <PortLabel panel={panel} port={p} hint={p.dir === "out" ? "drag to connect it to another card" : connected ? "drag to re-route" : panel.panel === "node" ? "drop a wire here, or drag to a note or a table" : "drop a wire here"} />
           </div>
         );
       })}
@@ -156,6 +163,8 @@ export const PanelView = memo(function PanelView({ panel, pos, isActive, getScal
       <GridLinkBody panel={panel} />
     ) : panel.panel === "kanban" ? (
       <KanbanBody panel={panel} />
+    ) : panel.panel === "plancard" ? (
+      <PlanCardBody panel={panel} />
     ) : panel.panel === "design" ? (
       <DesignBody panel={panel} />
     ) : panel.panel === "pipeline" ? (
@@ -170,6 +179,10 @@ export const PanelView = memo(function PanelView({ panel, pos, isActive, getScal
       <UploaderBody panel={panel} />
     ) : panel.panel === "chat" ? (
       <ChatCardBody panel={panel} />
+    ) : panel.panel === "node" ? (
+      <NodeBody panel={panel} />
+    ) : panel.panel === "tool" ? (
+      <ToolBody panel={panel} />
     ) : panel.panel === "crew" ? (
       <CrewCardBody sectionId={panel.sectionId} />
     ) : (

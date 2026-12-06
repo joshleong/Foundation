@@ -16,13 +16,15 @@
  *   - Each fed table's state is in the board's `flows` map (working while its source is read, waiting before
  *     anything arrived, ok with how many rows passed the lens, error with why). Written by the server alone;
  *     its writes carry ORIGIN, never a person's, so nobody's undo takes them back and they don't wake it.
+ *   - Logic nodes (nodes.ts) run first in each pass, in wire order; the tables they feed are filled after them.
  */
 
 import type * as Y from "yjs";
-import { appendSection, applyLens, boardMaps, putNote, recordList, recordLists, recordsToRows, setTableCells, TABLE_PORT, uid, type FlowState, type LinkDoc, type MapDoc, type NoteDoc, type PanelDoc, type TableDoc } from "@foundation/protocol";
+import { appendSection, applyLens, boardMaps, NODE_H, NODE_W, nodeParams, nodePorts, NOTE_PORT, putNote, recordList, recordLists, recordsToRows, setTableCells, TABLE_PORT, uid, type FlowState, type LinkDoc, type MapDoc, type NodeDoc, type NoteDoc, type PanelDoc, type TableDoc } from "@foundation/protocol";
 import { editBoard, getBoard, onBoardOpen, type Board } from "./boards.ts";
 import { connectorEvents, readConnector, type ConnectorState } from "./connectors.ts";
 import { deliver, sourceValue } from "./machineio.ts";
+import { forgetNode, isNode, runNodes } from "./nodes.ts";
 
 const ORIGIN = "flows";
 /** how often a wired connector is read again */
@@ -90,55 +92,80 @@ export function fill(boardId: string): number {
   let wrote = 0;
   editBoard(boardId, ORIGIN, (doc) => {
     const m = boardMaps(doc);
-    const busy = reading.get(boardId) ?? new Set<string>();
-    // a table fed by a table follows it in the same pass: go round until nothing changes (at most a few times)
-    for (let pass = 0; pass < 4; pass++) {
-      let changed = 0;
-      const links = [...m.links.values()];
-      for (const o of [...m.objects.values()]) {
-        if (o.kind !== "table") continue;
-        const t = o as TableDoc;
-        const key = `${boardId}:${t.id}`;
-        const feed = feedsOf(links, t.id)[0];
-        if (!feed) {
-          const was = m.flows.get(t.id);
-          if (was && was.status !== "unfed") m.flows.set(t.id, { ...was, status: "unfed", error: undefined, at: Date.now() });
-          filled.delete(key);
-          continue;
-        }
-        const from = nameOf(doc, feed.from.panel);
-        const down = offline.get(boardId)?.get(feed.from.panel);
-        if (down) {
-          // its system is offline: say so, and keep the rows it last had
-          setFlow(doc, t.id, { status: "error", from, error: down, at: Date.now() });
-          filled.delete(key);
-          continue;
-        }
-        const value = sourceValue(doc, feed.from);
-        if (value === undefined) {
-          // its source is being read (a connector): working; else nothing has arrived yet
-          if (busy.has(feed.from.panel)) setFlow(doc, t.id, { status: "working", from, at: Date.now() });
-          else setFlow(doc, t.id, { status: "waiting", from, at: Date.now() });
-          filled.delete(key);
-          continue;
-        }
-        const sig = JSON.stringify([feed.id, value, t.feed ?? null]);
-        if (filled.get(key) === sig && m.flows.get(t.id)?.status === "ok") continue;
-        const lens = applyLens(value, t.feed);
-        if (lens.error) {
-          setFlow(doc, t.id, { status: "error", from, error: lens.error, total: lens.total, at: Date.now() });
-          filled.set(key, sig);
-          continue;
-        }
-        deliver(doc, { panel: t.id, port: TABLE_PORT }, lens.records.length ? recordsToRows(lens.records) : [["(no rows pass this lens)"]]);
-        m.flows.set(t.id, { status: "ok", from, rows: lens.records.length, total: lens.total, at: Date.now() });
-        filled.set(key, sig);
-        changed++;
-      }
-      wrote += changed;
-      if (!changed) break;
+    // the logic nodes first, in wire order (nodes.ts); the tables they feed after them, below
+    const nodes = runNodes(doc, boardId, nodeClock());
+    wrote += nodes.wrote;
+    wakeAt(boardId, nodes.wake);
+    const tables = fillTables(doc, boardId);
+    wrote += tables;
+    // a node that reads a table filled just now reads it in this pass too, once
+    if (tables && [...m.links.values()].some((l) => m.objects.get(l.from.panel)?.kind === "table" && isNode(m.objects.get(l.to.panel)))) {
+      const again = runNodes(doc, boardId, nodeClock());
+      wakeAt(boardId, again.wake);
+      if (again.wrote) wrote += again.wrote + fillTables(doc, boardId);
     }
   });
+  return wrote;
+}
+
+/** the clock nodes are evaluated by (a test's stand-in) */
+let nodeClock: () => number = Date.now;
+export function setNodeClock(fn: (() => number) | null) {
+  nodeClock = fn ?? Date.now;
+}
+
+/** bring every fed table up to date (inside fill's transaction); how many were written */
+function fillTables(doc: Y.Doc, boardId: string): number {
+  let wrote = 0;
+  const m = boardMaps(doc);
+  const busy = reading.get(boardId) ?? new Set<string>();
+  // a table fed by a table follows it in the same pass: go round until nothing changes (at most a few times)
+  for (let pass = 0; pass < 4; pass++) {
+    let changed = 0;
+    const links = [...m.links.values()];
+    for (const o of [...m.objects.values()]) {
+      if (o.kind !== "table") continue;
+      const t = o as TableDoc;
+      const key = `${boardId}:${t.id}`;
+      const feed = feedsOf(links, t.id)[0];
+      if (!feed) {
+        const was = m.flows.get(t.id);
+        if (was && was.status !== "unfed") m.flows.set(t.id, { ...was, status: "unfed", error: undefined, at: Date.now() });
+        filled.delete(key);
+        continue;
+      }
+      const from = nameOf(doc, feed.from.panel);
+      const down = offline.get(boardId)?.get(feed.from.panel);
+      if (down) {
+        // its system is offline: say so, and keep the rows it last had
+        setFlow(doc, t.id, { status: "error", from, error: down, at: Date.now() });
+        filled.delete(key);
+        continue;
+      }
+      const value = sourceValue(doc, feed.from);
+      if (value === undefined) {
+        // its source is being read (a connector): working; else nothing has arrived yet
+        if (busy.has(feed.from.panel)) setFlow(doc, t.id, { status: "working", from, at: Date.now() });
+        else setFlow(doc, t.id, { status: "waiting", from, at: Date.now() });
+        filled.delete(key);
+        continue;
+      }
+      const sig = JSON.stringify([feed.id, value, t.feed ?? null]);
+      if (filled.get(key) === sig && m.flows.get(t.id)?.status === "ok") continue;
+      const lens = applyLens(value, t.feed);
+      if (lens.error) {
+        setFlow(doc, t.id, { status: "error", from, error: lens.error, total: lens.total, at: Date.now() });
+        filled.set(key, sig);
+        continue;
+      }
+      deliver(doc, { panel: t.id, port: TABLE_PORT }, lens.records.length ? recordsToRows(lens.records) : [["(no rows pass this lens)"]]);
+      m.flows.set(t.id, { status: "ok", from, rows: lens.records.length, total: lens.total, at: Date.now() });
+      filled.set(key, sig);
+      changed++;
+    }
+    wrote += changed;
+    if (!changed) break;
+  }
   return wrote;
 }
 
@@ -219,8 +246,8 @@ function soon(boardId: string, connectors: boolean) {
   );
 }
 
-/** does a board have anything flowing: a wire into a table, or out of a connector */
-function flowing(board: Board): { tables: boolean; connectors: boolean } {
+/** does a board have anything flowing: a wire into a table, out of a connector, or a logic node */
+function flowing(board: Board): { tables: boolean; connectors: boolean; nodes: boolean } {
   const m = boardMaps(board.doc);
   let tables = false;
   let connectors = false;
@@ -229,7 +256,55 @@ function flowing(board: Board): { tables: boolean; connectors: boolean } {
     if (readFor(m.objects, l)) connectors = true;
     if (tables && connectors) break;
   }
-  return { tables, connectors };
+  let nodes = false;
+  for (const o of m.objects.values())
+    if (isNode(o)) {
+      nodes = true;
+      break;
+    }
+  return { tables, connectors, nodes };
+}
+
+// ---------- when a node asked to be looked at again (a timer's tick, a watch settling) ----------
+
+/** by board: the soonest time a node on it asked for */
+const wakes = new Map<string, number>();
+let wakeTimer: ReturnType<typeof setTimeout> | null = null;
+
+/** one scheduler for every board: a single timer, set to the soonest wake; unref'd, so it never keeps the server up */
+function wakeAt(boardId: string, at: number | undefined) {
+  if (at === undefined) wakes.delete(boardId);
+  else wakes.set(boardId, at);
+  arm();
+}
+function arm() {
+  if (wakeTimer) clearTimeout(wakeTimer);
+  wakeTimer = null;
+  if (!wakes.size) return;
+  const soonest = Math.min(...wakes.values());
+  wakeTimer = setTimeout(
+    () => {
+      wakeTimer = null;
+      runWakes();
+    },
+    Math.min(2 ** 31 - 1, Math.max(0, soonest - nodeClock())),
+  );
+  wakeTimer.unref?.();
+}
+
+/** the boards whose nodes asked for now: evaluated soon. Only a board open on the server is (a closed one's timers wait for it). Returns which were */
+export function runWakes(): string[] {
+  const now = nodeClock();
+  const ran: string[] = [];
+  for (const [b, at] of [...wakes]) {
+    if (at > now) continue;
+    wakes.delete(b);
+    if (!followed.has(b)) continue;
+    soon(b, false);
+    ran.push(b);
+  }
+  arm();
+  return ran;
 }
 
 function follow(board: Board) {
@@ -248,19 +323,33 @@ function follow(board: Board) {
     if (flowing(board).connectors) soon(board.id, true);
     soon(board.id, false);
   });
-  // a card changed: a table's lens, an app's output, a card removed
-  m.objects.observe((_e, tr) => {
+  // a card changed: a table's lens, an app's output, a node's params, a card removed
+  m.objects.observe((e, tr) => {
+    // a node card taken off forgets its memory, whoever took it off (nodes.ts)
+    for (const [id, ch] of e.changes.keys)
+      if (ch.action === "delete" && isNode(ch.oldValue)) {
+        forgetNode(board.id, id);
+        if (m.flows.has(id)) editBoard(board.id, ORIGIN, (d) => boardMaps(d).flows.delete(id));
+      }
     if (tr.origin === ORIGIN) return;
-    if (flowing(board).tables || m.flows.size) soon(board.id, false);
+    const f = flowing(board);
+    if (f.tables || f.nodes || m.flows.size) soon(board.id, false);
   });
-  // a cell typed in a table that feeds a table
+  // a cell typed in a table that feeds a table or a node
   m.cells.observeDeep((_e, tr) => {
     if (tr.origin === ORIGIN) return;
-    if (flowing(board).tables) soon(board.id, false);
+    const f = flowing(board);
+    if (f.tables || f.nodes) soon(board.id, false);
+  });
+  // a note typed in: what it feeds reads its words (a node watching it, a table)
+  m.noteText.observeDeep((_e, tr) => {
+    if (tr.origin === ORIGIN) return;
+    const f = flowing(board);
+    if (f.tables || f.nodes) soon(board.id, false);
   });
   const f = flowing(board);
   if (f.connectors) soon(board.id, true);
-  else if (f.tables) soon(board.id, false);
+  else if (f.tables || f.nodes) soon(board.id, false);
   if (!timer) {
     timer = setInterval(() => {
       for (const b of followed.values()) if (flowing(b).connectors) soon(b.id, true);
@@ -289,7 +378,13 @@ export function stopFlows() {
   pending.clear();
   if (timer) clearInterval(timer);
   timer = null;
+  if (wakeTimer) clearTimeout(wakeTimer);
+  wakeTimer = null;
+  wakes.clear();
 }
+
+/** the boards with a node's wake pending, and when (tests) */
+export const pendingWakes = () => new Map(wakes);
 
 // ---------- the examples (2026-11-24, Josh: "setup a few examples of it in the Form Industries grid") ----------
 
@@ -378,6 +473,36 @@ export function layFlowExamples(boardId: string, actor: string): { section: stri
     m.objects.set(map.id, map);
     cards.push(map.id);
 
+    // logic nodes on the wires (nodes.ts): a note watched and filtered into a table; a timer counted into a note
+    const node = (name: string, op: NodeDoc["op"], params: Record<string, string | number> = {}): PanelDoc => {
+      const p = { ...base(name), id: uid("pnl"), kind: "panel", panel: "node", w: NODE_W, h: NODE_H, ports: nodePorts(op), logic: { op, params: nodeParams(op, params) } } as PanelDoc;
+      m.objects.set(p.id, p);
+      cards.push(p.id);
+      return p;
+    };
+    const join = (from: string, fromPort: string, to: string, toPort: string) => {
+      const l: LinkDoc = { id: uid("lnk"), from: { panel: from, port: fromPort }, to: { panel: to, port: toPort }, createdBy: actor };
+      m.links.set(l.id, l);
+      links.push(l.id);
+    };
+    const shift: NoteDoc & { text: string } = { ...base("Shift notes · type here"), id: uid("note"), kind: "note", w: 360, h: 220, text: "Line 2 running normally.\nURGENT: chamber 3 door seal is leaking." };
+    putNote(doc, shift);
+    cards.push(shift.id);
+    // laid left to right in the order it flows: the note, its lines, the urgent ones, the table
+    const lines = node("Its lines", "split");
+    const urgent = node("Only the urgent ones", "filter", { where: "line ~ urgent" });
+    const flagged = table("Urgent · from the shift notes", { columns: "n, line" });
+    join(shift.id, NOTE_PORT, lines.id, "in");
+    join(lines.id, "out", urgent.id, "in");
+    join(urgent.id, "out", flagged.id, TABLE_PORT);
+    const every = node("Every minute", "timer", { every: 60 });
+    const ticks = node("Ticks so far", "count", { of: "arrivals" });
+    const said: NoteDoc & { text: string } = { ...base("How many ticks · written by the count"), id: uid("note"), kind: "note", w: 300, h: 160, text: "" };
+    putNote(doc, said);
+    cards.push(said.id);
+    join(every.id, "tick", ticks.id, "in");
+    join(ticks.id, "out", said.id, NOTE_PORT);
+
     const how: NoteDoc & { text: string } = {
       ...base("How these flow"),
       id: uid("note"),
@@ -390,6 +515,8 @@ export function layFlowExamples(boardId: string, actor: string): { section: stri
         "- **BomForm → Open cert programs**: the table's lens keeps programs with items open (`itemsOpen > 0`) and four columns. Change the lens on the table and it refills.",
         "- **FactoryForm → Stations**: its stations as they are now (five columns; `provenance` says which are demo), read again every minute while wired.",
         "- **Places → map**: every row with a Lat and a Lng is a pin. Type your own places over the example rows.",
+        "- **Shift notes → Split → Filter → Urgent**: type in the shift notes. The split makes each line a row; the filter keeps the lines that say urgent, and the table shows only those. Each node's line says why it passed or held.",
+        "- **Every minute → Ticks so far → a note**: a timer ticks while it's wired; the count writes how many ticks into the note.",
         "",
         "Take a wire off (press it, then Disconnect, or ⌫) and the table stops following: it keeps its last rows and says it's no longer fed. ⌘Z puts the wire back and it fills again.",
       ].join("\n"),

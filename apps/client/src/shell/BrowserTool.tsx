@@ -16,6 +16,8 @@
 
 import { ErrorCard } from "../components/ErrorCard";
 import "./browser-tool.css";
+import { BrowserGlyph } from "./glyphs";
+import { ToolClose, ToolHead, ToolName } from "./ToolHead";
 import { useEffect, useRef, useState } from "react";
 import { useCapabilities } from "../lib/capabilities";
 import { HOLDS_KEYS } from "../lib/keysHeld";
@@ -49,6 +51,7 @@ function HostBrowser() {
   if (state === "idle" || state === "opening")
     return (
       <div className="tool-browser btool">
+        <ToolHead glyph={<BrowserGlyph />} name="Browser" />
         <div className="tool-empty">
           <b>A browser on the server's computer</b>
           <p>A real browser (Edge or Chrome), run on the computer Foundation's server is on and shown here, so any site works, and what you sign in to stays signed in. It opens on HyperForm, where our apps are. It starts when you open this pane and ends when you close it.</p>
@@ -62,6 +65,8 @@ function HostBrowser() {
 
   return (
     <div className="tool-browser btool" data-browser-state={state}>
+      <div className="btool-top">
+      <ToolName glyph={<BrowserGlyph />} name="Browser" />
       <div className="btool-tabs" role="tablist" aria-label="Browser tabs" data-browser-tabs>
         <span className={`f-dot ${state === "open" ? "is-ok" : "is-warn"}`} data-tip={state === "open" ? `${name}, on the server's computer` : "The browser has closed"} />
         {tabs.map((t) => {
@@ -113,6 +118,8 @@ function HostBrowser() {
             Start again
           </button>
         )}
+      </div>
+      <ToolClose />
       </div>
       <form
         className="tool-addr"
@@ -305,6 +312,7 @@ function FramedBrowser({ hosted = false }: { hosted?: boolean }) {
           go(text);
         }}
       >
+        <ToolName glyph={<BrowserGlyph />} name="Browser" />
         <button type="button" className="top-btn" disabled={stack.at <= 0} onClick={() => step(-1)} aria-label="Go back" data-tip="Back">
           ←
         </button>
@@ -321,6 +329,7 @@ function FramedBrowser({ hosted = false }: { hosted?: boolean }) {
         <button type="button" className="f-pill" disabled={!url} onClick={() => void openUrlAsPanel(url, "app").then(() => toast("On the grid, in the section in use", "ok"))} data-tip="A live card on the grid, in the section in use">
           On the grid
         </button>
+        <ToolClose />
       </form>
       {url && !decision?.ok ? (
         <div className="tool-empty" data-frame-refused>

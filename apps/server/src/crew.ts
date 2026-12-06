@@ -116,6 +116,8 @@ export interface CrewMember {
   thoughtTimer?: ReturnType<typeof setTimeout> | null;
   /** it has read beyond the board (PRIVATE_READS): no thought, and no free text of its own, on its presence */
   private?: boolean;
+  /** a turn of a council session (councilsession.ts): "reads" refuses every write, and either refuses call_in_help (a helper would be a run outside the session's count) */
+  councilTurn?: "reads" | "builds";
   /** sections this agent made, and cards it wrote (with createdBy, the board's word for it) */
   sections: string[];
   made: Set<string>;
@@ -324,10 +326,17 @@ function takeStep(m: CrewMember, doing: string): string {
   return doing;
 }
 
+/** told once when a run goes private (timeline.ts keeps it as the run's own fact, so its marks leave the grid) */
+const privateListeners = new Set<(m: CrewMember) => void>();
+export function onRunPrivate(fn: (m: CrewMember) => void) {
+  privateListeners.add(fn);
+}
+
 /** from now on this run's presence shows none of its reasoning (PRIVATE_READS) */
 export function markPrivate(m: CrewMember) {
   if (m.private) return;
   m.private = true;
+  for (const fn of privateListeners) fn(m);
   m.state.crew.thought = null;
   if (m.state.crew.guide) m.state.crew.guide = { ...m.state.crew.guide, note: undefined };
 }

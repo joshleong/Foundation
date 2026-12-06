@@ -2,7 +2,8 @@
  * The characters the council can wear: every one whose card still stands on
  * the Character studio (or any) board, and which agent name wears which.
  * One fetch, shared by every seat; refreshed when a character on the open
- * board changes and when someone picks an avatar.
+ * board changes, when this server says its avatars changed (the chat socket's
+ * `characters` event, whatever grid is open), and when someone picks an avatar.
  */
 
 import { useSyncExternalStore } from "react";
@@ -63,14 +64,19 @@ function watch() {
   unwatch = () => map.unobserve(on);
 }
 
+/** this server's avatars changed (chat/model.ts raises it from the chat socket): read them again */
+const onServerChange = () => void refreshRoster();
+
 function subscribe(fn: () => void) {
   subs.add(fn);
   if (!roster.loaded) void refreshRoster();
   watch();
   const off = onBoardChange(watch);
+  if (subs.size === 1) window.addEventListener("foundation:characters", onServerChange);
   return () => {
     subs.delete(fn);
     off();
+    if (!subs.size) window.removeEventListener("foundation:characters", onServerChange);
   };
 }
 

@@ -11,6 +11,8 @@
  */
 
 import { useSyncExternalStore } from "react";
+import { cellRef, NODE_H, NODE_W } from "@foundation/protocol";
+import { TOOL_H, TOOL_W } from "@foundation/protocol";
 import { isHostable, TEXT_PX, TEXT_PX_MAX, TEXT_PX_MIN, type GridTracks, type HuddleState, type LinkDoc, type MediaDoc, type NoteSize, type PanelDoc, type TableFeed, type TextFx } from "@foundation/protocol";
 import { workbook } from "../engine/workbook";
 import { sectionStartDefault, type SectionStart } from "../lib/sectionStart";
@@ -76,6 +78,8 @@ export interface NoteMeta extends ObjectBase {
   paper?: boolean;
   /** a Text's animation or particles (protocol NoteDoc.fx) */
   fx?: TextFx;
+  /** a margin note: drawn on this card's edge, not in the flow, while that card is here (protocol NoteDoc.about) */
+  about?: string;
 }
 
 export interface MediaMeta extends ObjectBase {
@@ -247,7 +251,8 @@ export function objectsInSection(sectionId: string): AnyObject[] {
     ...Object.values(st.media),
     ...Object.values(st.panels),
   ];
-  return all.filter((o) => o.sectionId === sectionId);
+  // a margin note is drawn on its card's edge (shell/TrailMarks.tsx), not in the flow, while that card is here
+  return all.filter((o) => o.sectionId === sectionId && !(("about" in o && o.about && getObject(o.about))));
 }
 
 export function allObjects(): AnyObject[] {
@@ -2000,6 +2005,8 @@ export function moveObjectToSection(id: string, sectionId: string, at?: { wx: nu
     [found.key]: { ...(state[found.key] as Record<string, AnyObject>), [id]: { ...found.obj, sectionId, ...pos } },
     ...(inView ? { activeSectionId: sectionId, activeObjectId: id } : {}),
   } as Partial<AppState>);
+  // a card carried into another section is news to whoever reads that as a move (the Plan grid: plan/planLive.ts)
+  if (typeof window !== "undefined") window.dispatchEvent(new CustomEvent("foundation:carried", { detail: { id, from: found.obj.sectionId, to: sectionId } }));
 }
 
 /** a fresh, empty section in an uncovered cell, without moving the camera (a card is about to land in it) */
@@ -2169,6 +2176,14 @@ export function setNoteBare(id: string, bare: boolean) {
   if (!n || !!n.bare === bare) return;
   const { bare: _was, ...rest } = n;
   set({ notes: { ...state.notes, [id]: bare ? { ...rest, bare: true } : rest } });
+}
+
+/** a margin note taken off its card (null): an ordinary note in its section's flow again (protocol NoteDoc.about) */
+export function setNoteAbout(id: string, about: string | null) {
+  const n = state.notes[id];
+  if (!n || (n.about ?? null) === about) return;
+  const { about: _was, ...rest } = n;
+  set({ notes: { ...state.notes, [id]: about ? { ...rest, about } : rest } });
 }
 
 /** a note's name, changed on its card's bar (a double-click on it); the side menu's lists read it from the board */
@@ -2577,6 +2592,7 @@ const PANEL_SIZE: Record<PanelMeta["panel"], [number, number]> = {
   character: [460, 720],
   grid: [720, 520],
   kanban: [1480, 980],
+  plancard: [400, 330],
   design: [1180, 900],
   pipeline: [1480, 330],
   collection: [360, 420],
@@ -2584,6 +2600,8 @@ const PANEL_SIZE: Record<PanelMeta["panel"], [number, number]> = {
   local: [480, 420],
   uploader: [960, 1100],
   chat: [400, 560],
+  node: [NODE_W, NODE_H],
+  tool: [TOOL_W, TOOL_H],
 };
 
 export function addPanel(
@@ -2692,12 +2710,46 @@ export function removeLink(id: string) {
   set({ links: rest });
 }
 
+/**
+ * The value on a wire's source end, read as the server's `sourceValue` reads it (apps/server/src/machineio.ts): a
+ * card's output, a note's words, a table's rows as a person sees them (a formula as what it comes to) or one cell.
+ * The one answer for the client: a wire's sample and chip, its packets, an input's value.
+ */
+export function sourceValueOf(end: { panel: string; port: string }): unknown {
+  const p = state.panels[end.panel];
+  if (p) return p.outputs?.[end.port];
+  const n = state.notes[end.panel];
+  if (n) return n.text;
+  if (!state.tables[end.panel]) return undefined;
+  const t = workbook.getTable(end.panel);
+  if (!t) return undefined;
+  const shown = (c: { raw: string; value: unknown; ast: unknown } | undefined) => (!c ? "" : c.ast ? String(c.value ?? "") : c.raw);
+  const ref = cellRef(end.port);
+  if (ref) return shown(t.cells.get(`${ref.c},${ref.r}`));
+  let maxC = -1;
+  let maxR = -1;
+  for (const [k, c] of t.cells) {
+    if (!shown(c)) continue;
+    const [col, row] = k.split(",").map(Number);
+    maxC = Math.max(maxC, col);
+    maxR = Math.max(maxR, row);
+  }
+  const rows: string[][] = [];
+  for (let r = 0; r <= maxR; r++) rows.push(Array.from({ length: maxC + 1 }, (_, c) => shown(t.cells.get(`${c},${r}`))));
+  return rows;
+}
+
+/** every wired source end and what is on it now, by card and port: what a wire's packets watch (shell/deliveries.ts) */
+export function wireSources(): Record<string, { outputs: Record<string, unknown> }> {
+  const out: Record<string, { outputs: Record<string, unknown> }> = {};
+  for (const l of Object.values(state.links)) (out[l.from.panel] ??= { outputs: {} }).outputs[l.from.port] = sourceValueOf(l.from);
+  return out;
+}
+
 /** the value arriving at an input port, following the wire back to its source */
 export function inputValue(panelId: string, portId: string): unknown {
   for (const l of Object.values(state.links)) {
-    if (l.to.panel === panelId && l.to.port === portId) {
-      return state.panels[l.from.panel]?.outputs?.[l.from.port];
-    }
+    if (l.to.panel === panelId && l.to.port === portId) return sourceValueOf(l.from);
   }
   return undefined;
 }

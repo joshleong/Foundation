@@ -12,6 +12,7 @@ import { api } from "./api";
 import { getState, subscribe } from "../state/store";
 import { activeBoard, onBoardChange } from "../sync/board";
 import { toast } from "../state/ui";
+import { openPlace } from "./openPlace";
 
 export async function openCharacterStudio() {
   try {
@@ -21,6 +22,26 @@ export async function openCharacterStudio() {
     if (r.made) toast("Made the Character studio: drop inspiration in, then add a character", "ok");
   } catch (e) {
     toast((e as Error).message, "bad");
+  }
+}
+
+/**
+ * New avatar (2026-12-05): a person names one and picks 3D or a mesh avatar. Its card is made in its set's
+ * Characters section on the Character studio, which is wired into Foundation's avatars, so the uploader shows it
+ * at once, waiting for its stages; the grid goes to the card. Nothing is spent: each stage on the card is its own
+ * press, priced on its button. Returns the card's id.
+ */
+export async function startAvatar(o: { name: string; form: CharacterForm; set: string }): Promise<string | null> {
+  try {
+    const studio = await api<{ id: string; made: boolean }>("/api/characters/studio", { method: "POST" });
+    const made = await api<{ character: { panelId: string } }>(`/api/boards/${encodeURIComponent(studio.id)}/characters`, { method: "POST", json: { name: o.name.trim() || "New character", form: o.form, set: o.set } });
+    if (studio.made) window.dispatchEvent(new Event("foundation:boards"));
+    openPlace({ board: studio.id, object: made.character.panelId });
+    toast(`${o.name.trim() || "New character"} is on the Character studio and wired into Foundation's avatars. Each stage on its card is its own press, priced on its button.`, "ok");
+    return made.character.panelId;
+  } catch (e) {
+    toast((e as Error).message, "bad");
+    return null;
   }
 }
 

@@ -40,6 +40,7 @@ import {
   type LinkDoc,
   type NoteDoc,
   NOTE_SIZES,
+  MARGIN_NOTE_CHARS,
   TEXT_FX,
   TEXT_PX,
   TEXT_PX_MAX,
@@ -54,6 +55,7 @@ import {
   type Port,
 } from "@foundation/protocol";
 import { cadLinked, type CadFeed } from "@foundation/protocol";
+import { NODE_H, NODE_W, SECTION_COLLECT_PORT, TOOL_H, TOOL_W } from "@foundation/protocol";
 import { editBoard, getBoard, listBoards } from "./boards.ts";
 import { canSeeBoard } from "./members.ts";
 import type { MediaDoc, UserInfo } from "@foundation/protocol";
@@ -95,6 +97,9 @@ import { layFlowExamples } from "./flows.ts";
 import { ensureTwinApp, layFactoryTwin } from "./factorytwin.ts";
 import { addCharacterPipeline, collectionOf, copyOut, layOut as layOutCollection, putIn, takeOut } from "./collections.ts";
 import { CHAT_TOOLS } from "./chattools.ts";
+import { PLAN_TOOLS } from "./plantools.ts";
+import { nodeTools } from "./nodetools.ts";
+import { formToolTools } from "./formtooltools.ts";
 import { addReplayCard, placeFile, timelineText, userById } from "./replay.ts";
 import { canSeeChannel, getChannel } from "./chat.ts";
 import { codeHash, codeTools, NO_REPLAY } from "./codemode.ts";
@@ -231,6 +236,7 @@ const PANEL_SIZES: Record<PanelKind, [number, number]> = {
   uploader: [960, 1100],
   grid: [720, 520],
   kanban: [1480, 980],
+  plancard: [400, 330],
   design: [1180, 900],
   pipeline: [1480, 330],
   collection: [360, 420],
@@ -248,6 +254,8 @@ const PANEL_SIZES: Record<PanelKind, [number, number]> = {
   replay: [360, 120],
   local: [480, 420],
   chat: [400, 560],
+  node: [NODE_W, NODE_H],
+  tool: [TOOL_W, TOOL_H],
 };
 
 function sectionOrCreate(doc: Y.Doc, section?: string) {
@@ -337,7 +345,7 @@ function touch(ctx: ToolCtx, objectId: string | undefined, text: string) {
 
 export function addPanel(
   ctx: ToolCtx,
-  p: { section?: string; panel: PanelKind; name: string; channel?: string; url?: string; repo?: string; mcp?: string; text?: string; ports?: Array<Omit<Port, "id">>; connector?: string; fileId?: string; mime?: string; assignee?: string; status?: PanelDoc["status"]; w?: number; h?: number },
+  p: { section?: string; panel: PanelKind; name: string; channel?: string; url?: string; repo?: string; mcp?: string; text?: string; ports?: Array<Omit<Port, "id"> & { id?: string }>; connector?: string; fileId?: string; mime?: string; assignee?: string; status?: PanelDoc["status"]; w?: number; h?: number; logic?: PanelDoc["logic"]; tool?: PanelDoc["tool"] },
 ): PanelDoc {
   return editBoard(ctx.boardId, "agent", (doc) => {
     const sec = sectionOrCreate(doc, p.section);
@@ -358,7 +366,9 @@ export function addPanel(
       repo: p.repo ? (parseRepo(p.repo) ?? p.repo) : undefined,
       mcp: p.mcp,
       text: p.text,
-      ports: (p.ports ?? []).map((pt) => ({ ...pt, id: uid("port") })),
+      ports: (p.ports ?? []).map((pt) => ({ ...pt, id: pt.id ?? uid("port") })),
+      logic: p.logic,
+      tool: p.tool,
       connector: p.connector,
       channel: p.channel,
       fileId: p.fileId,
@@ -580,6 +590,26 @@ export const TOOLS: BoardTool[] = [
       });
       touch(ctx, note.id, `wrote “${title}”`);
       return { id: note.id };
+    },
+  }),
+  def({
+    name: "leave_note",
+    description: `Leave a short note in a card's margin: a few words a person will read beside it, such as why you changed it or what is still open (at most ${MARGIN_NOTE_CHARS} characters). It shows as a tab on the card's edge with your name, and is a real note people can open, edit, take off the card or remove. Leave one when you changed something a person will want explained; not for every step.`,
+    schema: z.object({ card: z.string(), text: z.string().trim().min(1).max(MARGIN_NOTE_CHARS), request_id: z.string() }),
+    write: true,
+    run: (ctx, { card, text }) => {
+      // who left it is the run's seat (or the agent's session), never a name in the request
+      const by = crewMember(ctx.crew)?.name ?? (ctx.person ? undefined : scopeActorOf(ctx).name);
+      const note = editBoard(ctx.boardId, "agent", (doc) => {
+        const o = boardMaps(doc).objects.get(card);
+        if (!o) throw new HttpError(404, `No card “${card}” on this grid: read_board gives the cards' ids`);
+        const words = oneLine(text);
+        const n: NoteDoc & { text: string } = { id: uid("note"), kind: "note", sectionId: o.sectionId, name: words.length > 40 ? `${words.slice(0, 39)}…` : words, x: 0, y: 0, float: false, bornAt: Date.now(), w: 280, h: 160, text, about: o.id, ...(by ? { createdBy: by } : {}) };
+        putNote(doc, n);
+        return n;
+      });
+      touch(ctx, card, `left a note on a card`);
+      return { id: note.id, about: card };
     },
   }),
   def({
@@ -869,7 +899,7 @@ export const TOOLS: BoardTool[] = [
   def({
     name: "connect",
     description:
-      "Wire an app's output port to another app's input port. Values the source emits flow to the target (delivered to the running app via the Foundation bridge). A machine card has two ports: `in` (what arrives is written to /foundation/in inside the machine) and `out` (whatever the machine writes to /foundation/out). A table takes a wire from any output into its rows (port `rows`): the server writes what arrives into its cells through the table's lens (set_table_lens), and a connector card (BomForm, FactoryForm …) puts its system's main list on its `out` port while it's wired. To or from a machine, the other end may also be a note (its text; port `text`) or a table (its rows, port `rows`, or one cell, e.g. port `B2`): pass the note's or table's id as the panel.",
+      "Wire an app's output port to another app's input port. Values the source emits flow to the target (delivered to the running app via the Foundation bridge). A machine card has two ports: `in` (what arrives is written to /foundation/in inside the machine) and `out` (whatever the machine writes to /foundation/out). A table takes a wire from any output into its rows (port `rows`): the server writes what arrives into its cells through the table's lens (set_table_lens), and a connector card (BomForm, FactoryForm …) puts its system's main list on its `out` port while it's wired. To or from a machine, the other end may also be a note (its text; port `text`) or a table (its rows, port `rows`, or one cell, e.g. port `B2`): pass the note's or table's id as the panel. A logic node (add_node, describe_nodes) is wired by its ports' names: a note, a table or any output into its inputs, and its outputs into anything that takes a wire, a note (its words are written) or a section (to_panel: the section, to_port: collect; each change becomes a note card there).",
     schema: z.object({ from_panel: z.string(), from_port: z.string(), to_panel: z.string(), to_port: z.string(), label: z.string().optional() }),
     write: true,
     run: (ctx, i) => {
@@ -888,18 +918,31 @@ export const TOOLS: BoardTool[] = [
           }
           return port.id;
         };
+        const isNode = (o: typeof a) => o?.kind === "panel" && o.panel === "node";
+        // a Vision tool card's ports are its tool's, as a node's are its op's (formtools.ts)
+        const isTool = (o: typeof a) => o?.kind === "panel" && o.panel === "tool";
+        // a section a node's output goes to: each change becomes a note card there (nodes.ts)
+        const toSection = !b && isNode(a) ? findSection(doc, i.to_panel) : undefined;
         // a note or a table has no ports: its end names what it carries (its text, its rows, or one cell)
         const end = (o: typeof a, id: string, port: string, dir: "in" | "out", other: typeof a) => {
+          if (o?.kind === "panel" && (o.panel === "node" || o.panel === "tool")) {
+            // a node's ports are its op's: one it doesn't have is refused, never made
+            const p = o.ports.find((x) => (x.name === port || x.id === port) && x.dir === dir);
+            if (!p) throw new HttpError(400, `“${o.name}” has no ${dir} port “${port}”: its ${dir} ports are ${o.ports.filter((x) => x.dir === dir).map((x) => x.name).join(", ") || "none"}`);
+            return p.id;
+          }
           if (o?.kind === "panel") return ensurePort(objects.get(id) as PanelDoc, port, dir);
+          if (toSection && dir === "in") return SECTION_COLLECT_PORT;
           if (o?.kind !== "note" && o?.kind !== "table") throw new Error(`no panel ${id}`);
           // a table takes a wire from anything into its rows: the server fills it through its lens (flows.ts)
           if (o.kind === "table" && dir === "in" && !cellRef(port) && !isMachine(other)) return TABLE_PORT;
-          if (!isMachine(other)) throw new Error(`“${o.name}” is a ${o.kind}: it can be wired to a machine's in or out, not to an app`);
+          // a note's text or a table's rows meet a machine or a logic node, either way
+          if (!isMachine(other) && !isNode(other) && !isTool(other)) throw new Error(`“${o.name}” is a ${o.kind}: it can be wired to a machine's in or out, or to a logic node, not to an app`);
           return o.kind === "note" ? NOTE_PORT : cellRef(port) ? port.toUpperCase() : TABLE_PORT;
         };
         const fp = end(a, i.from_panel, i.from_port, "out", b);
         const tp = end(b, i.to_panel, i.to_port, "in", a);
-        const l: LinkDoc = { id: uid("lnk"), from: { panel: i.from_panel, port: fp }, to: { panel: i.to_panel, port: tp }, label: i.label, createdBy: ctx.actor };
+        const l: LinkDoc = { id: uid("lnk"), from: { panel: i.from_panel, port: fp }, to: { panel: toSection?.id ?? i.to_panel, port: tp }, label: i.label, createdBy: ctx.actor };
         boardMaps(doc).links.set(l.id, l);
         return l;
       });
@@ -2065,6 +2108,7 @@ export const TOOLS: BoardTool[] = [
     run: (ctx, { task, section }) => {
       const member = crewMember(ctx.crew);
       if (!member) return "help can only be called in by one of Foundation's own agents";
+      if (member.councilTurn) throw new Error("can't call in help in a council session's turn: a helper would be a run outside the number of runs the person's press allowed. Do your part yourself, or say what's left.");
       const why = canCallHelp(member);
       if (why) throw new Error(`can't call in help: ${why}`);
       if (!helperStarter) throw new Error("no agent runtime to start a helper");
@@ -2076,6 +2120,10 @@ export const TOOLS: BoardTool[] = [
   }),
   // ChatForm (chattools.ts): channels, read, search, post, react — the person's own access, no board
   ...CHAT_TOOLS,
+  // Foundation's plan (plantools.ts): read it and the feedback on its cards, and answer that feedback; no board
+  ...PLAN_TOOLS,
+  ...nodeTools({ addPanel, touch }),
+  ...formToolTools({ addPanel, touch }),
   // code mode (codemode.ts): find tools by what they do, and run a script that calls them through runTool
   ...codeTools({ tools: () => TOOLS, run: (ctx, name, input) => runTool(ctx, name, input) }),
 ];
@@ -2172,6 +2220,11 @@ export async function runTool(ctx: ToolCtx, name: string, rawInput: unknown): Pr
     rec({ decision: "refused", reason: "view only" });
     throw new HttpError(403, `View only: this person can read the board “${ctx.boardId}” but not change it, so ${name} can't run. Say what you would change instead.`);
   }
+  // a council session's reading turn (frame, challenge, revise, review, consolidate) reads as a viewer does, inner run_code calls included
+  if ((tool.write || !READ_TOOLS.has(name)) && crewMember(ctx.crew)?.councilTurn === "reads") {
+    rec({ decision: "refused", reason: "council turn reads only" });
+    throw new HttpError(403, `This turn only reads: ${name} can't run in it. Only a build or rework turn of the council changes the grid; say what should change instead.`);
+  }
   const rid = (parsed.data as { request_id?: string }).request_id;
   // the same request_id replays only the same tool (and, for run_code, the same script)
   const key = rid ? `${ctx.boardId}:${ctx.userId}:${name}${name === "run_code" ? `:${codeHash(String((parsed.data as { code?: string }).code ?? ""))}` : ""}:${rid}` : null;
@@ -2229,7 +2282,9 @@ export async function runTool(ctx: ToolCtx, name: string, rawInput: unknown): Pr
     if (ctx.person) return; // a person's own call is their edits, in Changes
     // the card it acted on: what it named, or else what it made (a result's id, checked against the board in timeline.ts)
     const made = result && typeof result === "object" && typeof (result as { id?: unknown }).id === "string" ? (result as { id: string }).id : null;
-    recordToolCall({ board: ctx.boardId, tool: name, ok, actor, read: READ_TOOLS.has(name), target: target(), made, requestKey: key, ...(name === "run_code" ? { codeLines: String((parsed.data as { code?: string }).code ?? "").split("\n").length } : {}) });
+    // the grid's marks read from this line: whether it wrote (the tool's own flag), its colour, and whether its run had read beyond the grid
+    const crew = member && member.boardId === ctx.boardId ? { hue: member.hue, private: Boolean(member.private) } : {};
+    recordToolCall({ board: ctx.boardId, tool: name, ok, actor, read: READ_TOOLS.has(name), writes: Boolean(tool.write), target: target(), made, requestKey: key, ...crew, ...(name === "run_code" ? { codeLines: String((parsed.data as { code?: string }).code ?? "").split("\n").length } : {}) });
   };
   let out: unknown;
   try {

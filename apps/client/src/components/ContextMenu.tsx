@@ -1,14 +1,14 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { AnimatePresence, motion } from "motion/react";
-import { NAV_KEYS, layoutMenu, nextLine, nextSpot, type Counts, type LineSpot, type MenuItem, type NavKey, type Spot, type Zone } from "./menuLayout";
+import { COLS, NAV_KEYS, layoutMenu, nextLine, nextSpot, type Counts, type LineSpot, type MenuCol, type MenuItem, type NavKey, type Spot, type Zone } from "./menuLayout";
 
 /**
  * App-wide right-click menu. Anyone can call openContextMenu(x, y, items);
  * a single ContextMenuView at the app root renders it.
  *
  * A plain list of items is a list. Items that name a `group` make the
- * section's menu (menuLayout.ts): rows across the top, **Add** and **Live** as
- * two columns side by side, and the grid's own actions as a row of icon
+ * section's menu (menuLayout.ts): rows across the top, **Add**, **Live** and **Logic** as
+ * columns side by side, and the grid's own actions as a row of icon
  * buttons across the bottom, each naming itself on roll-over (`data-tip`).
  *
  * Keys: the arrows move through it (within a column, across to the other,
@@ -121,7 +121,7 @@ export function MenuBody({ items, onRun }: { items: MenuItem[]; onRun?: () => vo
   };
   const cls = (item: MenuItem, base: string) => base + (item.danger ? " danger" : "") + (item.agent ? " is-agent" : "") + (item.disabled ? " disabled" : "") + (item.on ? " is-on" : "");
   const row = (item: MenuItem, i: number, zone: Zone, line?: number) => (
-    <button key={i} className={cls(item, "menu-item")} data-zone={zone} data-line={line} data-at={0} disabled={item.disabled} onClick={run(item)}>
+    <button key={i} className={cls(item, "menu-item")} data-zone={zone} data-line={line} data-at={0} data-tip={item.hint} disabled={item.disabled} onClick={run(item)}>
       <span className="menu-icon">
         <Glyph icon={item.icon} />
       </span>
@@ -184,9 +184,9 @@ export function MenuBody({ items, onRun }: { items: MenuItem[]; onRun?: () => vo
         ) : (
           <>
             {lay.top.map((item, i) => row(item, i, "top"))}
-            {(lay.add.length > 0 || lay.live.length > 0) && (
+            {COLS.some((g) => lay[g].length > 0) && (
               <div className="menu-cols">
-                {(["add", "live"] as const).map((g) =>
+                {COLS.map((g) =>
                   lay[g].length ? (
                     <div key={g} className="menu-col" data-menu-col={g} role="group" aria-label={lay.captions[g]}>
                       <div className="menu-heading">{lay.captions[g]}</div>
@@ -223,7 +223,7 @@ export function ContextMenuView() {
   const [menu, setMenu] = useState<MenuState | null>(current);
   const el = useRef<HTMLDivElement>(null);
   /** the column the keyboard was last in: coming back up from the icon row returns to it */
-  const lastCol = useRef<"add" | "live">("add");
+  const lastCol = useRef<MenuCol>("add");
 
   useEffect(() => {
     const fn = () => setMenu(current);
@@ -261,14 +261,14 @@ export function ContextMenuView() {
         if (to) lines[to.r]?.[to.c]?.focus({ preventScroll: false });
         return;
       }
-      const zones: Record<Zone, HTMLButtonElement[]> = { top: targets("top"), add: targets("add"), live: targets("live"), grid: targets("grid") };
-      const counts: Counts = { top: zones.top.length, add: zones.add.length, live: zones.live.length, grid: zones.grid.length };
+      const zones: Record<Zone, HTMLButtonElement[]> = { top: targets("top"), add: targets("add"), live: targets("live"), logic: targets("logic"), tools: targets("tools"), grid: targets("grid") };
+      const counts: Counts = { top: zones.top.length, add: zones.add.length, live: zones.live.length, logic: zones.logic.length, tools: zones.tools.length, grid: zones.grid.length };
       const focused = document.activeElement as HTMLButtonElement | null;
       const zone = focused && el.current?.contains(focused) ? (focused.dataset.zone as Zone | undefined) : undefined;
       const at: Spot | null = zone ? { zone, i: zones[zone].indexOf(focused!) } : null;
       const to = nextSpot(counts, at && at.i >= 0 ? at : null, e.key as NavKey, lastCol.current);
       if (!to) return;
-      if (to.zone === "add" || to.zone === "live") lastCol.current = to.zone;
+      if ((COLS as readonly string[]).includes(to.zone)) lastCol.current = to.zone as MenuCol;
       zones[to.zone][to.i]?.focus({ preventScroll: false });
     };
     window.addEventListener("wheel", close, { passive: true });

@@ -674,7 +674,7 @@ test("3. Hosted local-feature boundaries: capabilities API, 403 route guards eve
   expect(autoTermPosts, "TerminalTool must not auto-fire POST /api/host-terminal when caps.local.terminal is false").toEqual([]);
 
   await ada.screenshot({ path: join(EVIDENCE_DIR, "07_hosted-tools-boundary.png") });
-  await ada.locator(".tool-close").click();
+  await ada.locator(".tool-body:not([hidden]) .tool-close").click();
 });
 
 test("4. Admin People management in Settings -> General: Ada sees Ada & Kai, promotes Kai to admin, and verifies persistence", async () => {

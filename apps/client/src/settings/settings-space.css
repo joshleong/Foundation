@@ -49,6 +49,15 @@
   text-decoration: none;
   white-space: nowrap;
 }
+.settings-strip-link + .settings-strip-link {
+  margin-left: var(--space-4);
+}
+button.settings-strip-link {
+  padding: 0;
+  border: 0;
+  background: none;
+  cursor: pointer;
+}
 .settings-strip-link:hover {
   color: var(--color-pulse);
 }

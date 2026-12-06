@@ -48,6 +48,7 @@ import { PeerCursors } from "../shell/Presence";
 import { CrewCursors, CrewFollow, CrewGuide } from "../shell/Crew";
 import { LevelBar } from "../shell/LevelBar";
 import { PortWires } from "../shell/AgentLayer";
+import { TrailLayer } from "../shell/TrailMarks";
 import { onContextMenuOpen, openContextMenu } from "./ContextMenu";
 
 /** e.buttons' bit for each e.button: left 1, middle 4, right 2 */
@@ -1066,6 +1067,8 @@ export function GridViewport({ boardName }: { boardName?: string } = {}) {
         <WireLayer />
         {/* the meta layer: app port wires (shown with the agent layer) */}
         <PortWires />
+        {/* what agents did: this window follows the grid's marks (the cards draw them), and one run's path */}
+        <TrailLayer />
         <PeerCursors />
         <CrewCursors />
       </div>

@@ -13,15 +13,20 @@
  * - A character card's own output dragged onto the uploader wires that one character in.
  * - The studio and the card by day and night, and #/design.
  *
+ * And (2026-12-05, Josh: "be clear that we are exporting it to a server database that is updating them for
+ * foundation"): the card's three parts and their words; a character approved on its tile is on this server
+ * and a second browser counts it, on the studio and in Settings' picker on another grid, with no reload; New
+ * avatar makes a wired card and sends Meshy nothing; the history names the person.
+ *
  * With E2E_STARTER pointing at apps/server/starter/characters the studio holds the real starter set (the
  * evidence was taken that way); without it, the check makes three characters of its own.
  */
 
-import { mkdirSync } from "node:fs";
+import { mkdirSync, readdirSync, renameSync, rmSync } from "node:fs";
 import { test, expect, type Page, type BrowserContext } from "@playwright/test";
 import { CLIENT, person, sectionBox, settle, waitLive } from "./helpers";
 
-const SHOTS = "../../docs/evidence/2026-11-17_avatars-uploader";
+const SHOTS = "../../docs/evidence/2026-12-05_avatar-registry";
 let ada: Page;
 let ctx: BrowserContext;
 let studio = "";
@@ -95,7 +100,7 @@ test("the studio has Foundation avatars on its left: the uploader fills it, wire
   );
   expect(ends.length).toBe(3);
   expect(ends.every((d) => d.length > 10)).toBe(true);
-  await ada.screenshot({ path: `${SHOTS}/01_studio-wired-night.png` });
+  await ada.screenshot({ path: `${SHOTS}/01_studio-wired-night.jpg`, type: "jpeg", quality: 82 });
 });
 
 test("its tiles are the characters wired in, each saying where it stands; a server that can't upload says why", async () => {
@@ -107,7 +112,7 @@ test("its tiles are the characters wired in, each saying where it stands; a serv
   await expect(uploader(ada).locator("[data-up-group]")).not.toHaveCount(0);
   await expect(uploader(ada).locator("[data-up-upload]")).toBeDisabled();
   await expect(uploader(ada).locator(".up-note")).toContainText(/turned off|checkout/);
-  await ada.screenshot({ path: `${SHOTS}/02_uploader-night.png` });
+  await ada.screenshot({ path: `${SHOTS}/02_uploader-night.jpg`, type: "jpeg", quality: 82 });
 });
 
 test("a wire deleted breaks the connection: that set's characters are archived and leave; Wire in over the section brings them back", async () => {
@@ -143,7 +148,7 @@ test("a wire deleted breaks the connection: that set's characters are archived a
   await snap(ada, { kind: "section", id: (await sectionBox(ada, "Foundation avatars")).id });
   await settle(ada, 1400);
   for (const c of anime) await expect(uploader(ada).locator(`[data-up-entry="${c.name}"][data-up-state="avatar"]`)).toHaveCount(0);
-  await ada.screenshot({ path: `${SHOTS}/03_wire-taken-off-night.png` });
+  await ada.screenshot({ path: `${SHOTS}/03_wire-taken-off-night.jpg`, type: "jpeg", quality: 82 });
 
   // Wire in: drawn backwards out of the uploader's input, let go over the section
   await snap(ada, { kind: "all" });
@@ -155,7 +160,7 @@ test("a wire deleted breaks the connection: that set's characters are archived a
   // on the section's own paper, below its cards (over a card, the wire takes that one card)
   await ada.mouse.move(target.x + target.width / 2, target.y + target.height - 12, { steps: 12 });
   await expect(ada.locator(`.section-card[data-section-id="${target.id}"]`)).toHaveClass(/is-wire-target/);
-  await ada.screenshot({ path: `${SHOTS}/04_wire-in-dragging-night.png` });
+  await ada.screenshot({ path: `${SHOTS}/04_wire-in-dragging-night.jpg`, type: "jpeg", quality: 82 });
   await ada.mouse.up();
   await expect.poll(() => wiresIn(ada)).toEqual(["Characters · Abstract", "Characters · Animals", "Characters · Anime"]);
   await expect.poll(async () => (await characters()).filter((c) => anime.some((a) => a.id === c.id)).every((c) => c.approval === "approved"), { timeout: 10_000 }).toBe(true);
@@ -182,6 +187,123 @@ test("a character card's own output, dragged onto the uploader, wires that one c
   await expect(uploader(ada).locator('[data-up-entry="Momo"]')).toHaveAttribute("data-up-state", "waiting");
 });
 
+// ---------- this server's avatars (2026-12-05) ----------
+
+const MESHY = `http://127.0.0.1:${process.env.E2E_MESHY_PORT ?? "4445"}`;
+const meshySent = async () => ((await (await ctx.request.get(`${MESHY}/_sent`)).json()) as { sent: unknown[] }).sent.length;
+const part = (p: Page, which: "server" | "ship" | "history") => uploader(p).locator(`[data-up-${which}]`);
+const count = async (p: Page) => Number(await uploader(p).locator("[data-up-count]").textContent());
+
+test("the card's three parts: on this server (kept in its database, worn now), ship with the app (a release), and the history", async () => {
+  await snap(ada, { kind: "section", id: (await sectionBox(ada, "Foundation avatars")).id });
+  await settle(ada, 1400);
+  await expect(part(ada, "server")).toContainText("On this server");
+  await expect(part(ada, "server")).toContainText("Kept in this server's database. Every Foundation connected to it wears them now.");
+  await expect(part(ada, "server")).toContainText("Wire a character in and it is on this server once it is finished and approved.");
+  await expect(uploader(ada).locator("[data-up-where]")).toHaveText(/localhost:\d+|127\.0\.0\.1:\d+/);
+  const offered = (await characters()).filter((c) => c.ready && (c.approval ?? "approved") === "approved");
+  expect(await count(ada)).toBe(offered.length);
+  await expect(part(ada, "ship")).toContainText("Ship with the app");
+  await expect(part(ada, "ship")).toContainText("Copies this server's avatars into the app's own starter set on main, so a new install begins with them. This publishes a release.");
+  await expect(part(ada, "ship").locator("[data-up-upload]")).toHaveText("Ship now");
+  await expect(part(ada, "server").locator("[data-up-upload]")).toHaveCount(0);
+  await expect(part(ada, "history")).toContainText("History");
+  await ada.screenshot({ path: `${SHOTS}/08_uploader-three-parts-night.jpg`, type: "jpeg", quality: 82 });
+});
+
+test("approved on its tile, a character is on this server: a second browser counts it and its Settings picker on another grid offers it, with no reload; the history names the person", async ({ browser }) => {
+  // a finished character in a wired section, waiting for a person's Approve
+  const res = await ctx.request.post(`${CLIENT}/api/boards/${studio}/characters`, { data: { name: "Sora", set: "anime", form: "mesh", identity: "Sora, a pilot.", section: "Characters · Anime" } });
+  const sora = ((await res.json()) as { character: { panelId: string } }).character.panelId;
+  made.push(sora);
+  expect((await ctx.request.post(`${CLIENT}/api/boards/${studio}/characters/${sora}/mavatar`, { headers: { "content-type": "application/zip" }, data: MAVATAR })).ok()).toBe(true);
+  await expect(uploader(ada).locator('[data-up-entry="Sora"]')).toHaveAttribute("data-up-state", "waiting");
+  await expect(uploader(ada).locator('[data-up-entry="Sora"] .up-chip')).toHaveText("Waiting: approve it");
+
+  // Bea, in a browser of her own: the studio in one window, Settings → Avatars on the company grid in another
+  const bea = await person(browser, "Bea Test", "bea@normal.dev", studio);
+  await snap(bea.page, { kind: "section", id: (await sectionBox(bea.page, "Foundation avatars")).id });
+  await settle(bea.page, 1200);
+  const before = await count(bea.page);
+  const settings = await bea.context.newPage();
+  await settings.goto(`/?board=company#/settings/avatars`);
+  const pick = settings.locator('[data-avatar-agent="Claude"] select');
+  await expect(pick).toBeVisible({ timeout: 20_000 });
+  await expect(pick.locator("option", { hasText: "Sora" })).toHaveCount(0);
+  await settings.evaluate(() => ((window as unknown as { __stillHere: boolean }).__stillHere = true));
+  await bea.page.evaluate(() => ((window as unknown as { __stillHere: boolean }).__stillHere = true));
+
+  await uploader(ada).locator('[data-up-entry="Sora"] .up-approve').click();
+  await expect(uploader(ada).locator('[data-up-entry="Sora"]')).toHaveAttribute("data-up-state", "avatar");
+  await expect.poll(() => count(bea.page), { timeout: 10_000 }).toBe(before + 1);
+  await expect(pick.locator("option", { hasText: "Sora" })).toHaveCount(1, { timeout: 10_000 });
+  expect(await settings.evaluate(() => (window as unknown as { __stillHere?: boolean }).__stillHere)).toBe(true);
+  expect(await bea.page.evaluate(() => (window as unknown as { __stillHere?: boolean }).__stillHere)).toBe(true);
+  // the history, in both windows: who put it on this server
+  await expect(part(bea.page, "history").locator("li").first()).toContainText("Ada Test put Sora on this server");
+  await expect(uploader(bea.page).locator("[data-up-changed]")).toContainText("by Ada Test: put Sora on this server");
+  await bea.page.screenshot({ path: `${SHOTS}/09_second-browser-counts-it-night.jpg`, type: "jpeg", quality: 82 });
+  await settings.screenshot({ path: `${SHOTS}/10_second-browser-picker-offers-it-night.jpg`, type: "jpeg", quality: 82 });
+  await bea.context.close();
+});
+
+test("New avatar: one press, a name and mesh; its card is made wired in, waiting for its stages, and Meshy hears nothing", async () => {
+  const sentBefore = await meshySent();
+  await snap(ada, { kind: "section", id: (await sectionBox(ada, "Foundation avatars")).id });
+  await settle(ada, 1200);
+  await uploader(ada).locator("[data-new-avatar]").click();
+  const form = uploader(ada).locator("[data-new-avatar-form]");
+  await form.locator("input").fill("Nami");
+  await form.locator('[data-new-avatar-form-kind="mesh"]').click();
+  await ada.screenshot({ path: `${SHOTS}/11_new-avatar-open-night.jpg`, type: "jpeg", quality: 82 });
+  await form.locator("[data-new-avatar-start]").click();
+  await expect.poll(async () => Object.values((await state(ada)).panels).some((o) => o.panel === "character" && o.name === "Nami")).toBe(true);
+  const id = Object.values((await state(ada)).panels).find((o) => o.panel === "character" && o.name === "Nami")!.id;
+  made.push(id);
+  const st = await state(ada);
+  expect(Object.values(st.sections).find((s) => s.id === st.panels[id].sectionId)?.name).toBe("Characters · Anime");
+  await snap(ada, { kind: "section", id: (await sectionBox(ada, "Foundation avatars")).id });
+  await settle(ada, 1200);
+  await expect(uploader(ada).locator('[data-up-entry="Nami"]')).toHaveAttribute("data-up-state", "waiting");
+  await expect(uploader(ada).locator('[data-up-entry="Nami"] .up-chip')).toHaveText("Waiting: finish its stages");
+  expect(await meshySent()).toBe(sentBefore);
+  await ada.screenshot({ path: `${SHOTS}/12_new-avatar-wired-waiting-night.jpg`, type: "jpeg", quality: 82 });
+});
+
+test("a short film: the card's three parts, New avatar started, and its tile waiting", async ({ browser }) => {
+  const dir = `${SHOTS}/video-tmp`;
+  rmSync(dir, { recursive: true, force: true });
+  const film = await person(browser, "Ada Test", "ada@normal.dev", studio, { recordVideo: { dir, size: { width: 960, height: 600 } }, viewport: { width: 1280, height: 800 } });
+  const p = film.page;
+  await snap(p, { kind: "section", id: (await sectionBox(p, "Foundation avatars")).id });
+  await settle(p, 1800);
+  const body = uploader(p);
+  await body.evaluate((el) => el.scrollTo({ top: 0 }));
+  await settle(p, 800);
+  await part(p, "ship").scrollIntoViewIfNeeded();
+  await settle(p, 1400);
+  await part(p, "history").scrollIntoViewIfNeeded();
+  await settle(p, 1400);
+  await body.evaluate((el) => el.scrollTo({ top: 0, behavior: "smooth" }));
+  await settle(p, 1000);
+  await body.locator("[data-new-avatar]").click();
+  await body.locator("[data-new-avatar-form] input").pressSequentially("Rin", { delay: 90 });
+  await settle(p, 500);
+  await body.locator("[data-new-avatar-start]").click();
+  await settle(p, 2200);
+  const id = Object.values((await state(p)).panels).find((o) => o.panel === "character" && o.name === "Rin")?.id;
+  if (id) made.push(id);
+  await snap(p, { kind: "section", id: (await sectionBox(p, "Foundation avatars")).id });
+  await settle(p, 1500);
+  await body.locator('[data-up-entry="Rin"]').scrollIntoViewIfNeeded();
+  await settle(p, 1800);
+  await film.context.close();
+  const webm = readdirSync(dir).find((f) => f.endsWith(".webm"));
+  expect(webm).toBeTruthy();
+  renameSync(`${dir}/${webm}`, `${SHOTS}/avatar-registry.webm`);
+  rmSync(dir, { recursive: true, force: true });
+});
+
 test("the studio and the uploader by day, and #/design, day and night", async ({ browser }) => {
   for (const scheme of ["light", "dark"] as const) {
     const when = scheme === "light" ? "day" : "night";
@@ -194,22 +316,24 @@ test("the studio and the uploader by day, and #/design, day and night", async ({
       await waitLive(p);
       await snap(p, { kind: "all" });
       await settle(p, 2000);
-      await p.screenshot({ path: `${SHOTS}/05_studio-wired-day.png` });
+      await p.screenshot({ path: `${SHOTS}/05_studio-wired-day.jpg`, type: "jpeg", quality: 82 });
       await snap(p, { kind: "section", id: (await sectionBox(p, "Foundation avatars")).id });
       await settle(p, 1800);
-      await p.screenshot({ path: `${SHOTS}/06_uploader-day.png` });
+      await p.screenshot({ path: `${SHOTS}/06_uploader-day.jpg`, type: "jpeg", quality: 82 });
     }
+    await p.setViewportSize({ width: 1440, height: 1400 });
     await p.goto("/#/design");
     const demo = p.locator("[data-design-uploader]");
     await demo.scrollIntoViewIfNeeded();
-    await expect(demo.locator("[data-uploader]")).toHaveCount(3);
-    await expect(demo.locator('[data-up-state="removed"]')).toHaveCount(1);
-    await expect(demo.locator("[data-up-upload]").nth(2)).toBeDisabled();
-    for (const [i, name] of ["empty", "wired", "cannot"].entries()) {
+    await expect(demo.locator("[data-uploader]")).toHaveCount(4);
+    await expect(demo.locator('[data-up-state="removed"]')).toHaveCount(2);
+    await expect(demo.locator("[data-up-upload]").nth(3)).toBeDisabled();
+    await expect(demo.locator("[data-new-avatar-form]")).toHaveCount(1);
+    for (const [i, name] of ["560", "400-new-avatar", "400-empty", "400-cannot"].entries()) {
       const f = demo.locator(".frame-card").nth(i);
       await f.scrollIntoViewIfNeeded();
       await settle(p, 500);
-      await f.screenshot({ path: `${SHOTS}/07_design-${name}-${when}.png` });
+      await f.screenshot({ path: `${SHOTS}/07_design-${name}-${when}.jpg`, type: "jpeg", quality: 82 });
     }
     await c.close();
   }

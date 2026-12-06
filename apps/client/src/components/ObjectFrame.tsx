@@ -8,6 +8,7 @@ import { Spring2D, presets } from "../physics/spring";
 import { countRender } from "../state/renders";
 import { LIFT, MAX_LEAN, startCarry, type Carry } from "../lib/carry";
 import { FullscreenBar, FullscreenButton, useFullscreenCard } from "./Fullscreen";
+import { CardTrail } from "../shell/TrailMarks";
 
 /**
  * Shared card frame for the lightweight primitives (notes, images, videos,
@@ -405,7 +406,7 @@ export function ObjectFrame({
             : undefined
         }
       >
-        {fullscreen && <FullscreenBar id={id} title={title} url={openUrl} />}
+        {fullscreen ? <FullscreenBar id={id} title={title} url={openUrl} /> : <CardTrail id={id} />}
         {chrome === "bar" && (
           <div
             className="frame-header"

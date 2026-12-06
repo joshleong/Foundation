@@ -2773,7 +2773,7 @@ body.is-viewer .chrome-icons .frame-card {
   overscroll-behavior: contain;
   scroll-padding-block-start: var(--space-4);
 }
-/* while writing, the card's bar is showing and has moved the editor down (.bar-reflow): no room of its own */
+/* while writing, the card's bar is out above it (DESIGN §5 Card chrome): the editor keeps its own padding */
 .note-cm .cm-editor .cm-content {
   padding: 14px 0 14px;
   caret-color: var(--ink);
@@ -3983,7 +3983,6 @@ body.is-viewer .chrome-icons .frame-card {
    mounted and is not drawn. */
 .frame-anchor.is-folded .frame-card {
   height: 40px;
-  --bar-push: 0px;
 }
 .frame-anchor.is-folded .frame-header {
   opacity: 1;
