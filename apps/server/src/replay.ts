@@ -409,7 +409,7 @@ function shots(doc: Y.Doc): Map<string, Shot> {
   const out = new Map<string, Shot>();
   for (const o of m.objects.values() as Iterable<ObjectDoc>) {
     const kind = o.kind === "panel" ? o.panel : o.kind === "media" ? o.media : o.kind;
-    const size = "w" in o ? { w: o.w, h: o.h } : { w: 0, h: 0 };
+    const size = "w" in o ? { w: o.w ?? 0, h: o.h ?? 0 } : { w: 0, h: 0 };
     out.set(o.id, {
       name: o.name,
       kind,

@@ -3059,7 +3059,7 @@
       "kind": "plan",
       "milestone": "polish",
       "area": "tables",
-      "status": "next",
+      "status": "doing",
       "body": "Josh, 2026-12-05: \"Tables should also have this enhanced treatment of additional functions … insert images inside table cells, and formulas as well, perhaps this comes as a more deliberate ribbon like menu in the full view of the tables, which might be good to apply to the notes full view as well … Tables are not-resizable on the grid.\" (Ando's internal tools did this; look there for the ribbon.) To build: a table card resizes by its edges like every card; a cell holds an image (an archived upload) and a formula (=SUM, =AVG, references, recalculated where the board is computed); full view gets a ribbon (Home: clipboard, type, alignment, borders; Insert: image, formula, link; Data: sort, filter, wire in/out), and a note's full view a ribbon of the same make. Tokens only; #/design first. Check: sheet tests, e2e tables spec, day and night."
     },
     {

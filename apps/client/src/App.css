@@ -4264,3 +4264,35 @@ input.frame-title.frame-rename {
 .section-body:has(> .section-content.is-docking) {
   background-image: radial-gradient(circle, color-mix(in srgb, var(--color-frost) 34%, transparent) 1.3px, transparent 1.6px);
 }
+
+/* ---------- a table pulled to a size by its corner (2026-12-06, plan card table-ribbon): its cells scroll inside ---------- */
+@media (hover: hover) {
+  .table-anchor:hover .table-resize {
+    opacity: 1;
+    transition-delay: 0s;
+  }
+}
+.table-anchor.is-sized .table-card {
+  display: flex;
+  flex-direction: column;
+}
+.table-anchor.is-sized .sheet {
+  flex: 1 1 0;
+  min-height: 0;
+  overflow: auto;
+  overscroll-behavior: contain;
+}
+/* the column letters and row numbers stay in view while the cells scroll under them */
+.table-anchor.is-sized .sheet :is(.colhead, .corner) {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+}
+.table-anchor.is-sized .sheet :is(.rownum, .corner) {
+  position: sticky;
+  left: 0;
+  z-index: 2;
+}
+.table-anchor.is-sized .sheet .corner {
+  z-index: 3;
+}
