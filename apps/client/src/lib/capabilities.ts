@@ -17,6 +17,7 @@ export type LocalFeature =
   | "browser"
   | "machines"
   | "vms"
+  | "remotes"
   | "t3"
   | "vision"
   | "places"
@@ -44,6 +45,7 @@ export const DEFAULT_CAPABILITIES: ServerCapabilities = {
     browser: true,
     machines: true,
     vms: true,
+    remotes: true,
     t3: true,
     vision: true,
     places: true,

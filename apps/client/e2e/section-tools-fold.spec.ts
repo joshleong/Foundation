@@ -83,7 +83,7 @@ test("a section's tools fold into More as it narrows, and More opens a sheet of 
   // one tile per folded tool, but the VM as its three kinds
   const kinds = await sheet.locator(".tool-tile").evaluateAll((els) => els.map((el) => (el as HTMLElement).dataset.tool));
   expect(new Set(kinds).size).toBe(n);
-  if (kinds.includes("vm")) expect(await sheet.locator('.tool-tile[data-tool="vm"]').evaluateAll((els) => els.map((el) => (el as HTMLElement).dataset.vm))).toEqual(["docker", "kiri", "qemu"]);
+  if (kinds.includes("vm")) expect(await sheet.locator('.tool-tile[data-tool="vm"]').evaluateAll((els) => els.map((el) => (el as HTMLElement).dataset.vm))).toEqual(["docker", "kiri", "qemu", "tailnet"]);
   const box = (await sheet.boundingBox())!;
   expect(box.x).toBeGreaterThanOrEqual(0);
   expect(box.x + box.width).toBeLessThanOrEqual(1400);
@@ -146,9 +146,10 @@ test("one VM button: Docker, Kiri or QEMU, light to heavy", async ({ browser }) 
   const menu = page.locator(".vm-menu");
   await expect(menu).toBeVisible();
   await expect(vm).toHaveAttribute("aria-expanded", "true");
-  await expect(menu.locator(".vm-choice")).toHaveCount(3);
-  expect(await menu.locator(".vm-choice").evaluateAll((els) => els.map((el) => (el as HTMLElement).dataset.vm))).toEqual(["docker", "kiri", "qemu"]);
-  expect(await menu.locator(".vm-weight-word").allInnerTexts()).toEqual(["Light", "Medium", "Heavy"]);
+  // and, since 2026-12-05, a computer on the tailnet (tailnet-remote.spec.ts)
+  await expect(menu.locator(".vm-choice")).toHaveCount(4);
+  expect(await menu.locator(".vm-choice").evaluateAll((els) => els.map((el) => (el as HTMLElement).dataset.vm))).toEqual(["docker", "kiri", "qemu", "tailnet"]);
+  expect(await menu.locator(".vm-weight-word").allInnerTexts()).toEqual(["Light", "Medium", "Heavy", "Remote"]);
   // the weight: one, two, three of three bars in the accent
   for (const [i, w] of [1, 2, 3].entries()) await expect(menu.locator(`.vm-choice >> nth=${i}`).locator(".vm-weight")).toHaveClass(new RegExp(`is-${w}`));
   await expect(menu.locator(".vm-choice").first()).toBeFocused();
@@ -187,6 +188,8 @@ test("one VM button: Docker, Kiri or QEMU, light to heavy", async ({ browser }) 
   await vm.click();
   await expect(menu.locator(".vm-choice").first()).toBeFocused();
   await page.keyboard.press("End");
+  await expect(menu.locator('.vm-choice[data-vm="tailnet"]')).toBeFocused();
+  await page.keyboard.press("ArrowUp");
   await expect(menu.locator('.vm-choice[data-vm="qemu"]')).toBeFocused();
   await page.keyboard.press("Enter");
   await expect(menu).toHaveCount(0);

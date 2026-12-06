@@ -247,7 +247,7 @@ export function DesktopWell({ state, detail, name, viewer, busy, onAdd, onStop, 
  * screen stays whole. `alone`: in a window of its own (machineWindow.tsx), where the desktop has the keys from
  * the start and there is no grid to zoom, card to use or ring to draw.
  */
-export function DesktopScreen({ panelId, name, viewer, onKeys, alone, board, onFull, children, nativeVm }: { panelId: string; name: string; viewer: boolean; onKeys: (on: boolean) => void; alone?: boolean; board?: string; onFull?: () => void; children?: ReactNode; nativeVm?: boolean }) {
+export function DesktopScreen({ panelId, name, viewer, onKeys, alone, board, onFull, children, nativeVm, remote }: { panelId: string; name: string; viewer: boolean; onKeys: (on: boolean) => void; alone?: boolean; board?: string; onFull?: () => void; children?: ReactNode; nativeVm?: boolean; remote?: boolean }) {
   const bid = board ?? boardId();
   const wrap = useRef<HTMLDivElement>(null);
   const frame = useRef<HTMLIFrameElement>(null);
@@ -268,8 +268,10 @@ export function DesktopScreen({ panelId, name, viewer, onKeys, alone, board, onF
   const [attempt, setAttempt] = useState(0);
   // the machine's screen as it came (1280×800): the ring goes round the picture, not the letterbox
   const [shape, setShape] = useState<{ w: number; h: number } | null>(null);
+  // a tailnet computer's screen asks for its own sign-in: which fields ("username", "password"), while it waits
+  const [ask, setAsk] = useState<string[] | null>(null);
   useRingWidth(wrap, hasKeys && !viewer && !alone);
-  const src = `${import.meta.env.BASE_URL}desktop.html#board=${encodeURIComponent(bid)}&panel=${encodeURIComponent(panelId)}${viewer ? "&view=1" : ""}${nativeVm ? "&vm=1" : ""}`;
+  const src = `${import.meta.env.BASE_URL}desktop.html#board=${encodeURIComponent(bid)}&panel=${encodeURIComponent(panelId)}${viewer ? "&view=1" : ""}${nativeVm ? "&vm=1" : ""}${remote ? "&remote=1" : ""}`;
   const tell = (cmd: string, more: object = {}) => frame.current?.contentWindow?.postMessage({ type: "foundation:desktop", cmd, ...more }, window.location.origin);
   // the frame's ground is the card's, in day and night (a frame can't read our tokens)
   const paint = () => wrap.current && tell("paint", { background: getComputedStyle(wrap.current).backgroundColor });
@@ -277,14 +279,19 @@ export function DesktopScreen({ panelId, name, viewer, onKeys, alone, board, onF
   useEffect(() => {
     const onMsg = (e: MessageEvent) => {
       if (e.source !== frame.current?.contentWindow || e.origin !== window.location.origin) return;
-      const d = e.data as { type?: string; event?: string; on?: boolean; reason?: string; final?: boolean; w?: number; h?: number; text?: string; copied?: boolean; dx?: number; dy?: number; mode?: number; x?: number; y?: number };
+      const d = e.data as { type?: string; event?: string; types?: string[]; on?: boolean; reason?: string; final?: boolean; w?: number; h?: number; text?: string; copied?: boolean; dx?: number; dy?: number; mode?: number; x?: number; y?: number };
       if (d?.type !== "foundation:desktop") return;
-      if (d.event === "connected") {
+      if (d.event === "credentials") {
+        setAsk(Array.isArray(d.types) ? d.types.filter((t) => t === "username" || t === "password") : ["password"]);
+        setNote(null);
+      } else if (d.event === "connected") {
+        setAsk(null);
         setNote(null);
         setFinal(false);
         setShape(d.w && d.h ? { w: d.w, h: d.h } : null);
         paint();
       } else if (d.event === "closed") {
+        setAsk(null);
         setNote(d.reason ?? "The desktop closed.");
         setFinal(Boolean(d.final));
       } else if (d.event === "keys") {
@@ -361,6 +368,17 @@ export function DesktopScreen({ panelId, name, viewer, onKeys, alone, board, onF
         </button>
       )}
       {viewer && <div className="machine-watching">View only: you're watching</div>}
+      {ask && !viewer && (
+        <RemoteSignIn
+          name={name}
+          types={ask}
+          onSend={(username, password) => {
+            tell("credentials", { username, password });
+            setAsk(null);
+            setNote("Signing in…");
+          }}
+        />
+      )}
       {note && (
         <div className={`machine-closed${final ? " is-final" : ""}`}>
           <span>{note}</span>
@@ -380,10 +398,47 @@ export function DesktopScreen({ panelId, name, viewer, onKeys, alone, board, onF
         </div>
       )}
     </div>
-    <MachineTools view="desktop" canType={!viewer} canCopy={Boolean(clip)} flash={flash} onCopy={() => void copy()} onPaste={() => void paste()} onFull={onFull} onPopOut={alone || nativeVm ? undefined : () => void openMachineWindow(bid, panelId, "desktop", name, viewer)}>
+    <MachineTools view="desktop" canType={!viewer} canCopy={Boolean(clip)} flash={flash} onCopy={() => void copy()} onPaste={() => void paste()} onFull={onFull} onPopOut={alone || nativeVm || remote ? undefined : () => void openMachineWindow(bid, panelId, "desktop", name, viewer)}>
       {children}
     </MachineTools>
     </>
+  );
+}
+
+/**
+ * The sign-in a tailnet computer's screen asks for (a Mac's Screen Sharing: that Mac's user and password). It goes
+ * to the frame, which hands it to noVNC's handshake; nothing here keeps it once it's sent.
+ */
+export function RemoteSignIn({ name, types, onSend }: { name: string; types: string[]; onSend: (username: string, password: string) => void }) {
+  const [user, setUser] = useState("");
+  const [pass, setPass] = useState("");
+  const wantsUser = types.includes("username");
+  return (
+    <form
+      className="remote-signin"
+      onPointerDown={(e) => e.stopPropagation()}
+      onSubmit={(e) => {
+        e.preventDefault();
+        onSend(user, pass);
+        setPass("");
+      }}
+    >
+      <div className="f-eyebrow">Sign in to</div>
+      <h3>{name}</h3>
+      <p>{wantsUser ? "Its own user account, as you'd sign in at its screen." : "The password its screen sharing was set up with."}</p>
+      {wantsUser && (
+        <label>
+          User
+          <input aria-label="Remote user" autoComplete="username" value={user} onChange={(e) => setUser(e.target.value)} autoFocus required />
+        </label>
+      )}
+      <label>
+        Password
+        <input aria-label="Remote password" type="password" autoComplete="current-password" value={pass} onChange={(e) => setPass(e.target.value)} autoFocus={!wantsUser} />
+      </label>
+      <button type="submit" className="f-pill is-accent">Sign in</button>
+      <small>Sent straight into the screen's own handshake. Foundation doesn't keep it.</small>
+    </form>
   );
 }
 

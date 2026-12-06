@@ -19,7 +19,7 @@ import { PanelActions } from "../panels/PanelView";
 import { MicGlyph } from "../shell/glyphs";
 import { SectionClock } from "../timeline/SectionTimeline";
 import { setUi, useUi } from "../state/ui";
-import { addNote, addText, createMap, createTable, setActiveSection, setSectionHost, startMachine, startVm, type PanelMeta, type Section } from "../state/store";
+import { addNote, addText, createMap, createTable, setActiveSection, setSectionHost, startMachine, startRemote, startVm, type PanelMeta, type Section } from "../state/store";
 import { FullscreenButton } from "./Fullscreen";
 import "./section-tools.css";
 
@@ -27,21 +27,25 @@ type Group = "add" | "machines" | "see";
 export type ToolArtKind = "empty" | "app" | "fill" | "table" | "map" | "note" | "text" | "voice" | "upload" | "machine" | "os" | "card" | "neuron";
 
 /** what a VM is made of, lightest first: the section's one VM button offers these (2026-12-02, Josh) */
-export type VmKind = "docker" | "kiri" | "qemu";
+export type VmKind = "docker" | "kiri" | "qemu" | "tailnet";
 export interface VmChoice {
   kind: VmKind;
   name: string;
-  weight: 1 | 2 | 3;
-  weightWord: "Light" | "Medium" | "Heavy";
+  /** 0: nothing runs here, it's another computer's screen (the tailnet) */
+  weight: 0 | 1 | 2 | 3;
+  weightWord: "Light" | "Medium" | "Heavy" | "Remote";
   desc: string;
 }
 export const VM_CHOICES: VmChoice[] = [
   { kind: "docker", name: "Docker", weight: 1, weightWord: "Light", desc: "A container on this computer's Docker. Up in seconds, sharing its kernel." },
   { kind: "kiri", name: "Kiri", weight: 2, weightWord: "Medium", desc: "Linux in Kiri's small VM, with a disk of its own and a shared terminal." },
   { kind: "qemu", name: "QEMU", weight: 3, weightWord: "Heavy", desc: "A whole operating system from an ISO: a desktop, windows and a mouse." },
+  // 2026-12-05, Josh: "remote connect to our tailnet … so that a remote desktop can be viewed in a Foundation Section and logged into"
+  { kind: "tailnet", name: "Tailnet", weight: 0, weightWord: "Remote", desc: "A computer on the company tailnet: its own screen here, signed in as its user." },
 ];
 export function startVmKind(sectionId: string, kind: VmKind) {
   if (kind === "qemu") startVm(sectionId);
+  else if (kind === "tailnet") startRemote(sectionId);
   else startMachine(sectionId, {}, kind);
 }
 
@@ -107,7 +111,7 @@ export function sectionTools(section: Section, { host, hostable, viewer, upload 
       group: "machines",
       keep: 2,
       title: "VM",
-      tip: "Add a VM here: Docker, Kiri or QEMU",
+      tip: "Add a VM here: Docker, Kiri, QEMU, or a tailnet computer",
       desc: "A machine in the section. Nothing starts until you press Start.",
       glyph: <VmGlyph />,
       art: "machine",
@@ -433,7 +437,7 @@ export function VmMenuBody({ choices, onPick }: { choices: VmChoice[]; onPick(c:
     <>
       <div className="tool-sheet-head">
         <span className="tool-sheet-eyebrow">Add a VM</span>
-        <span className="tool-sheet-note">Nothing runs until Start</span>
+        <span className="tool-sheet-note">Nothing runs or connects until you press</span>
       </div>
       <div className="vm-choices">
         {choices.map((c) => (
@@ -456,7 +460,16 @@ export function VmMenuBody({ choices, onPick }: { choices: VmChoice[]; onPick(c:
 }
 
 /** light, medium, heavy: one, two or all three bars filled, in the tile's accent */
-export function WeightMark({ weight, size = 18 }: { weight: 1 | 2 | 3; size?: number }) {
+export function WeightMark({ weight, size = 18 }: { weight: 0 | 1 | 2 | 3; size?: number }) {
+  // remote: nothing runs here, so no bars; two screens joined by the tailnet
+  if (weight === 0)
+    return (
+      <svg className="vm-weight is-remote" width={size} height={size} viewBox="0 0 18 18" fill="none" strokeWidth="1.4" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+        <rect x="1.5" y="3" width="6" height="5" rx="1" stroke="var(--line)" />
+        <rect x="10.5" y="10" width="6" height="5" rx="1" stroke="color-mix(in srgb, var(--tool-accent) 65%, var(--ink))" />
+        <path d="M4.5 8v4.5h6" stroke="color-mix(in srgb, var(--tool-accent) 65%, var(--ink))" strokeDasharray="1.6 1.8" />
+      </svg>
+    );
   return (
     <svg className={`vm-weight is-${weight}`} width={size} height={size} viewBox="0 0 18 18" aria-hidden>
       {[0, 1, 2].map((i) => (
@@ -495,11 +508,11 @@ export function ToolSheetBody({ title, tools, onPick }: { title: string; tools: 
                 t.choices.map((c) => (
                   <button key={`${t.id}-${c.kind}`} type="button" role="menuitem" className={"tool-tile is-" + t.group} data-tool={t.id} data-vm={c.kind} onClick={() => onPick(t, c.kind)}>
                     <span className="tool-art" aria-hidden>
-                      <ToolArt kind={c.kind === "qemu" ? "os" : "machine"} />
+                      <ToolArt kind={c.kind === "qemu" || c.kind === "tailnet" ? "os" : "machine"} />
                     </span>
                     <span className="tool-tile-words">
                       <span className="tool-tile-title">
-                        {c.name} VM
+                        {c.kind === "tailnet" ? "Tailnet computer" : `${c.name} VM`}
                         <span className="vm-weight-tag">
                           <WeightMark weight={c.weight} size={14} />
                           {c.weightWord}
