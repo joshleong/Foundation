@@ -10,6 +10,7 @@ import { CouncilDialogSpecimen } from "./CouncilDialogSpecimen";
 import { VmSetupView, VmStatusView } from "../panels/LocalVm";
 import { RemotePickerView, RemoteStatusView, type Tailnet } from "../panels/RemoteDesktop";
 import { RemoteSignIn } from "../panels/MachineViewDesktop";
+import { RemoteSetupView } from "../settings/RemoteSetupTab";
 import { ProgressiveImageDemo } from "./ProgressiveImageDemo";
 import { PeopleSectionView, type ServerRole, type ServerUser } from "../settings/PeopleSection";
 import { CouncilView, type CouncilSeat } from "../characters/Council";
@@ -1607,6 +1608,14 @@ function DesignSections() {
           The VM menu's fourth choice, <b>Tailnet · Remote</b>: Tailscale on the server's computer lists the company tailnet, online first; a person picks one and
           its own screen opens in the section, relayed by Foundation. The screen asks for its own sign-in (a Mac's user and password), which goes straight into
           the handshake and is never kept. Only at the server's computer, for a person who can edit
+        </div>
+        <div className="adapt-row">
+          <div className="frame-card live-specimen" style={{ width: 640, padding: 24 }}><RemoteSetupView os="mac" here="mac" /></div>
+          <div className="frame-card live-specimen" style={{ width: 480, padding: 24 }}><RemoteSetupView os="windows" here="mac" /></div>
+        </div>
+        <div className="effect-label">
+          Settings → <b>Remote</b>, read on the computer to be opened: the steps for the OS its browser says it is (others a press away), from joining the
+          tailnet to the sign-in the card will ask for. It reads and changes nothing on the computer
         </div>
         <MachineHeadSpecimens />
         <div className="adapt-row">

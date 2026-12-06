@@ -229,6 +229,7 @@ export function CommandBar() {
       { id: "today", glyph: "◌", label: "Today", hint: "the Shiba, your todos, the company's apps", run: () => goToday() },
       { id: "chatform", glyph: "✉", label: "Open ChatForm", hint: "channels, direct messages, threads, agents", run: () => goChat() },
       { id: "settings", glyph: "⚙", label: "Settings", hint: "appearance, agents, avatars, the plan, releases", run: () => goSettings() },
+      { id: "remote-setup", glyph: "▣", label: "Set up this computer to be opened remotely", hint: "Tailscale and screen sharing, for a Tailnet · Remote card", run: () => goSettings("remote") },
       { id: "design", glyph: "◐", label: "Design language", hint: "tokens, type, motion, effects", run: () => goSettings("design") },
       { id: "night", glyph: isNight() ? "☀" : "☾", label: isNight() ? "Day" : "Night", run: () => setNight(!isNight()) },
       { id: "logout", glyph: "⏻", label: "Sign out", run: async () => {

@@ -9,7 +9,7 @@
  *   #/chat[/<tab>/<rest>] ChatForm: Chat, Agents, Inbox or Huddles; on Chat, rest is a channel (and a thread or a message in it)
  */
 
-export const SETTINGS_TABS = ["general", "agents", "avatars", "plan", "design", "services", "places", "renderer", "releases"] as const;
+export const SETTINGS_TABS = ["general", "agents", "avatars", "plan", "design", "services", "places", "remote", "renderer", "releases"] as const;
 export type SettingsTab = (typeof SETTINGS_TABS)[number];
 
 /** ChatForm's tabs (`#/chat/<tab>/<rest>`; chat/ChatForm.tsx) */

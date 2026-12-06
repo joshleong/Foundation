@@ -11,6 +11,7 @@
  *    kanban card filling one section; the design language a section per chapter). On those tabs only
  *    the strip is drawn here; the grid underneath is the shell's canvas.
  *  - **Services**, **Places**, **Renderer**, **Releases** — as before.
+ *  - **Remote** — how to set up the computer you're on so a Tailnet · Remote card can show its screen (RemoteSetupTab).
  */
 
 import { setWheelMode, wheelMode } from "../lib/wheel";
@@ -25,6 +26,7 @@ import { PeopleSection } from "./PeopleSection";
 import { ChatServerSetting } from "./ChatServerSetting";
 import { SoundSetting, TellSetting } from "../chat/TellSetting";
 import { PlacesTab } from "./PlacesTab";
+import { RemoteSetupTab } from "./RemoteSetupTab";
 import { POSTS, ReleasesTab, ServicesTab } from "./SettingsPage";
 import { RendererTab } from "../rune/RendererTab";
 import { UpdatesSection } from "../update/UpdateCard";
@@ -44,7 +46,7 @@ import { openCharacterStudio } from "../lib/characterStudio";
 import { openPlanGrid } from "../plan/planLive";
 import "./settings-space.css";
 
-const LABEL: Record<SettingsTab, string> = { general: "General", agents: "Agents", avatars: "Avatars", plan: "Plan", design: "Design language", services: "Services", places: "Places", renderer: "Renderer", releases: "Releases" };
+const LABEL: Record<SettingsTab, string> = { general: "General", agents: "Agents", avatars: "Avatars", plan: "Plan", design: "Design language", services: "Services", places: "Places", remote: "Remote", renderer: "Renderer", releases: "Releases" };
 
 /** the tabs that are grids of Foundation's own (the shell opens the grid; see systemgrids.ts on the server) */
 export const SETTINGS_GRIDS: Partial<Record<SettingsTab, "plan" | "design">> = { plan: "plan", design: "design" };
@@ -92,6 +94,8 @@ export function SettingsSpace({ place, user }: { place: Extract<Place, { kind: "
             <ReleasesTab posts={POSTS} route={`#/settings/releases${place.rest ? `/${place.rest}` : ""}`} />
           ) : place.tab === "places" ? (
             <PlacesTab />
+          ) : place.tab === "remote" ? (
+            <RemoteSetupTab />
           ) : place.tab === "renderer" ? (
             <RendererTab />
           ) : (

@@ -20,6 +20,7 @@ import { ErrorCard } from "../components/ErrorCard";
 import { DesktopGlyph } from "../shell/glyphs";
 import { DesktopScreen } from "./MachineViewDesktop";
 import { useOnScreen } from "./PanelView";
+import { SETUP_POINTER } from "../settings/remoteSetup";
 import "./local-vm.css";
 import "./remote-desktop.css";
 
@@ -34,7 +35,7 @@ const atServer = () => /^(localhost|127\.0\.0\.1|\[::1\])$/i.test(window.locatio
 /** how to let a computer's screen be shared, by its OS */
 export function shareHelp(os: string): string {
   const o = os.toLowerCase();
-  if (o.includes("mac")) return "On the Mac: System Settings → General → Sharing → Screen Sharing on. Sign in here with that Mac's user and password.";
+  if (o.includes("mac")) return "On the Mac: System Settings → General → Sharing → Screen Sharing on. Sign in here with that Mac's own user (its short name) and login password.";
   if (o.includes("windows")) return "Windows shares its screen over RDP, not VNC: install a VNC server on it (TightVNC or UltraVNC) and set its password.";
   return "Start a VNC server on it (x11vnc, wayvnc or TigerVNC) on port 5900.";
 }
@@ -87,6 +88,7 @@ export function RemotePickerView({ net, busy, error, viewer, away, onPick, onLoo
               ))}
             </div>
             {peer && <div className="vm-note">{shareHelp(peer.os)}</div>}
+            <div className="vm-note">{SETUP_POINTER}</div>
             <div className="remote-row">
               <label className="remote-port">Screen port<input aria-label="VNC port" type="number" min={5900} max={5999} value={port} onChange={(e) => setPort(Number(e.target.value))} /></label>
               <button type="button" className="f-pill" onClick={onLook}>Look again</button>
@@ -204,7 +206,7 @@ function ConfiguredRemote({ panel }: { panel: PanelMeta }) {
         <div className="vm-rest">
           <DesktopGlyph size={32} />
           <h3>{viewer ? "A tailnet computer on this board" : away ? "Open it at the server's computer" : remote.state === "online" ? `${remote.name} is ready` : `${remote.name} is ${remote.state}`}</h3>
-          <p>{viewer ? "An editor at the server's computer opens its screen. You see that it's here." : away ? "A tailnet computer's screen opens only at the computer this Foundation server runs on." : remote.state === "online" ? "Connect opens its screen here. It asks for its own sign-in; Foundation doesn't keep it." : shareHelp(remote.os)}</p>
+          <p>{viewer ? "An editor at the server's computer opens its screen. You see that it's here." : away ? "A tailnet computer's screen opens only at the computer this Foundation server runs on." : remote.state === "online" ? "Connect opens its screen here. It asks for its own sign-in; Foundation doesn't keep it." : `${shareHelp(remote.os)} ${SETUP_POINTER}`}</p>
         </div>
       )}
     </div>
