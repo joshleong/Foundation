@@ -2945,6 +2945,51 @@
       "area": "grid",
       "status": "review",
       "body": "Josh, 2026-12-04: \"after you cancel out of a context menu click it grabs the grid for panning\", \"The formatting right context menu for notes is too long … clean up what happens after you dismiss it without action\", \"another visual indicator below the cursor that you are opening another type of context menu … please do that in other places of the interface as well\". Built (SPEC §0.42): the grid ends a press whose button is up or that became a menu (the Mac opens the menu on the press and its backdrop took the release); every right-click menu has a tab under the pointer naming its kind and which one, rings what it's for while open and blooms a ring under the pointer; a note's menu is four lines of buttons named on roll-over (marks, blocks, clipboard and size, the card's own), walked by the arrows; closed with nothing chosen the note is as it was (written in with its selection, or not with nothing selected). Checked: e2e pointer.spec 3, 3b, 3c and day/night, timeline-live, note-pages; test/menu.test.ts; a pan A/B in the browser pane. Review: right-click around the grid in the Mac app, and dismiss."
+    },
+    {
+      "id": "card-chrome-standard",
+      "title": "Card chrome is one standard: the bar slides out above, a tray or the formatting below, nothing moves, one ring; a CAD card draws as CAD and exports from its tray",
+      "kind": "plan",
+      "milestone": "polish",
+      "area": "cad",
+      "status": "review",
+      "body": "Josh, 2026-12-05: \"The CAD primitive … should have multiple rendering style options, opting for the more CAD like rendering style. It should not push down the cad, when rolling over, and the functionality of export or download should be brought into the roll-over menu … animating from the bottom of the cad … a tool bar with the details of the cad and also functionality to drag a connector out of the cad to export it's data, and having icons and descriptions\"; \"This drop down animation is an issue with the CSV file as well\"; \"I don't like the highlight animation with the note, the blue line animates in inconsistently … I prefer for the top bar to animate quickly from the top above the note, and the formatting to animate below under the note. let's set this as a standard\". Built (SPEC §0.46, DESIGN §5 Card chrome and CAD card): every card's bar slides up out of its top edge and nothing in any card moves (the 38 px push and .bar-reflow/.bar-slide are gone); a file's tray slides down out of its foot (kind, size, rows or triangles; Download, Wire it out, Send to Vision / What does it say?, each with an icon and a line); a note's formatting slides down the same way; no fades; one selection ring round card and chrome on the chrome's clock. A CAD card has four looks (CAD default: grey, ink edges and outline, long lens; Shaded; Lines; X-ray), kept per device. Wire it out makes the out port as the drag starts and sends a table file's rows or a model's record; it goes again if the drag lands nowhere. Checked: e2e/card-chrome.spec.ts (2, 2c new), #/design Using a card day and night. Review: hover a CAD and a CSV card in the app; pick a look; wire a CSV into a table."
+    },
+    {
+      "id": "note-format-menu",
+      "title": "A note's formatting: block styles with icons, more of them, images and emoji in the words; its right-click menu narrow and about the words",
+      "kind": "plan",
+      "milestone": "polish",
+      "area": "notes",
+      "status": "next",
+      "body": "Josh, 2026-12-05: \"the body, heading drop down is not rendered thoughtful with icons … there needs to be more formatting options and the insert of images in line and emojis as well\"; \"The right click context menu is too wide inside the notes and doesn't have features for adding emojis or inserting images inline. It also has features that are more relevant to the top bar, like framing or neuron view.\" To build: the style picker as a menu of icons with each style drawn as itself (body, H1–H3, quote, code, checklist, list); more marks (highlight, colour from tokens, inline code, alignment, divider); an image put in at the caret (pasted, dropped or picked; an archived upload, never a URL fetched by the note) and an emoji picker in the toolbar and the menu; the right-click menu narrow, the words' own (marks, insert emoji/image, clipboard), with framing and the neuron view moved to the bar (DESIGN §5 Card chrome rule 9). Check: e2e note spec, #/design, day and night."
+    },
+    {
+      "id": "card-ports-toggle",
+      "title": "A card's ports on the grid, by a toggle on its bar; a note's data out with a watch (\"whenever this changes, update that\"); the neuron view centres its card",
+      "kind": "plan",
+      "milestone": "polish",
+      "area": "wires",
+      "status": "next",
+      "body": "Josh, 2026-12-05: \"Neuron view should be something that for primitives is a toggle that shows the inputs and outputs on the grid … you simply see the input nodes and output nodes that you can pull and connect or disconnect to things on the card itself. also the neuron view in full view of the note doesn't do a good job of showing the primitive in the center\"; \"I'd like for the note also to have a data output feature on the bottom right that allows it to export it's data with a ai harness or filter to another node, i.e. 'whenever this changes please update this file' … perhaps that exists as another filter or check primitive that can be built by AI agents or added as a primitive by users.\" To build: a ports toggle on every card's bar (shows its in and out ports on its edges, pull to connect, pull off to disconnect, and opens the full neuron view); the full view puts the card in the centre; a note's out port at its bottom right (DESIGN Card chrome rule 8); a filter/watch primitive between two cards (a rule a person or an agent writes: when the source changes, what to send and where), run by the server and never spending money or running third-party code without a person (CLAUDE.md invariants). Check: server tests for the watch, e2e wires, #/design."
+    },
+    {
+      "id": "table-ribbon",
+      "title": "Tables: images and formulas in cells, a ribbon in full view (notes too), resizable on the grid",
+      "kind": "plan",
+      "milestone": "polish",
+      "area": "tables",
+      "status": "next",
+      "body": "Josh, 2026-12-05: \"Tables should also have this enhanced treatment of additional functions … insert images inside table cells, and formulas as well, perhaps this comes as a more deliberate ribbon like menu in the full view of the tables, which might be good to apply to the notes full view as well … Tables are not-resizable on the grid.\" (Ando's internal tools did this; look there for the ribbon.) To build: a table card resizes by its edges like every card; a cell holds an image (an archived upload) and a formula (=SUM, =AVG, references, recalculated where the board is computed); full view gets a ribbon (Home: clipboard, type, alignment, borders; Insert: image, formula, link; Data: sort, filter, wire in/out), and a note's full view a ribbon of the same make. Tokens only; #/design first. Check: sheet tests, e2e tables spec, day and night."
+    },
+    {
+      "id": "live-design-rules",
+      "title": "Design changes and small fixes without a full update: the rules loaded live, and the web layer swapped in place",
+      "kind": "plan",
+      "milestone": "ship",
+      "area": "desktop",
+      "status": "backlog",
+      "body": "Josh, 2026-12-05: \"Perhaps we should be able to keep some of these rules and changes in the design language built in if we need changes such that we don't have to trigger a full update to Foundation everytime we want to change them. I think the auto-update feature of foundation should be more integrated into foundation, and perhaps there are some changes that don't need to close the app fully and open it again.\" To decide and build: which design values can change at run time (tokens and the Card chrome numbers as data the server serves and the client applies, versioned, with #/design showing the live set) and which must ship as code; an update that is only the web layer (client bundle) applied in place with a reload of the window, not a restart of the app, while a native change still restarts; the update offered in Foundation's own chrome. Nothing runs third-party code; a person presses to apply. Check: desktop update e2e, a token change seen without restarting."
     }
   ]
 }

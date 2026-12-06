@@ -21,6 +21,9 @@ import { DesignBody, GridLinkBody, KanbanBody } from "./SystemCards";
 import { CadPreview } from "../cad/CadPreview";
 import { CadFeedStrip } from "../cad/CadFeedStrip";
 import { MODEL_EXT } from "../cad/model";
+import { setCadFacts, useCadLook } from "../cad/look";
+import { CAD, TABULAR, TEXTY, csvShape, fileOf, setCsvShape } from "./fileCard";
+import { FileTray } from "./FileTray";
 import { memo, useEffect, useMemo, useRef, useState } from "react";
 import { drawnScale, isHosted, emitPort, getState, subscribe, inputValue, movePanel, removePanel, requestSnap, resizePanel, sectionBodyRect, updatePanel, usePanel, type PanelMeta } from "../state/store";
 import { drawnScaleOf } from "./scaledMouse";
@@ -87,10 +90,6 @@ const GLYPH: Record<PanelMeta["panel"], string> = {
   local: "⌂",
   chat: "#",
 };
-
-/** cards whose content only slides when the hover bar makes room (a page, a terminal or desktop, a model or PDF:
- *  nothing that should resize a document for a hover); every other kind gets shorter from the top instead */
-const SLIDES = new Set<PanelMeta["panel"]>(["app", "link", "machine", "file"]);
 
 export const PanelView = memo(function PanelView({ panel, pos, isActive, getScale, hosted }: Props) {
   countRender("PanelView");
@@ -253,16 +252,13 @@ export const PanelView = memo(function PanelView({ panel, pos, isActive, getScal
       headerExtras={extras}
       bodyClass={`panel-body panel-${panel.panel}`}
       cardClass={`panel-card kind-${panel.panel}${panel.status ? ` status-${panel.status}` : ""}${chat && panel.bare ? " is-bare" : ""}`}
-      // a chat card's bar rises above it and the conversation holds still, as a note's does (2026-11-25)
-      // a terminal or a desktop keeps still too (2026-11-27, plan card-chrome-elsewhere): its bar rises over the
-      // card, so its last line (where you type) never slides under the card's edge while it's hovered
-      barRise={chat || panel.panel === "machine"}
+      // a file's details and what can be done with it slide out under it (FileTray.tsx); nothing in the card moves
+      tray={panel.panel === "file" && panel.status !== "running" ? <FileTray panel={panel} /> : undefined}
       data={{ "panel-id": panel.id }}
       openUrl={panel.url}
       overlay={panel.ports.length ? <div className="port-rail">{ports}</div> : null}
     >
-      {/* the bar makes room: most cards get shorter from the top; one that holds a document, a terminal or a model slides (ObjectFrame) */}
-      <div style={SLIDES.has(panel.panel) ? { height: panel.h } : { ["--h" as string]: `${panel.h}px` }} className={`panel-inner ${SLIDES.has(panel.panel) ? "bar-slide" : "bar-reflow"}`}>
+      <div style={{ height: panel.h }} className="panel-inner">
         {body}
       </div>
     </ObjectFrame>
@@ -710,17 +706,10 @@ function MachineHold({ page, from, viewer }: { page: Exclude<MachinePage, { kind
 
 // ---------- files ----------
 
-const CAD = /\.(step|stp|iges|igs|stl|obj|3mf|glb|gltf|f3d|sldprt|sldasm|x_t|dxf|dwg)$/i;
-/** a model's type as the server keeps it (cadfeed.ts), as the extension the viewer loads by */
-const MODEL_MIME_EXT: Record<string, string> = { "model/stl": ".stl", "application/sla": ".stl", "model/obj": ".obj", "model/gltf-binary": ".glb", "model/step": ".step", "model/iges": ".iges", "model/3mf": ".3mf" };
-const TEXTY = /\.(txt|md|markdown|csv|tsv|json|ya?ml|toml|xml|log|js|ts|tsx|py|rs|go)$/i;
-
+/** the file itself: what it can be done with is in its tray (FileTray.tsx), under the card, not in it */
 function FilePreview({ panel }: { panel: PanelMeta }) {
-  // the file's own path (`/files/…`): fetched with this device's session, wherever the server is (lib/fileSrc.ts)
-  const url = panel.fileId ? `/files/${panel.fileId}` : panel.url;
-  const mime = panel.mime ?? "";
-  // a card named for its part ("Fan hub", from add_cad) is still its model: the type gives the viewer its loader
-  const name = !CAD.test(panel.name) && MODEL_MIME_EXT[mime.toLowerCase()] ? `${panel.name}${MODEL_MIME_EXT[mime.toLowerCase()]}` : panel.name;
+  const { url, name, mime } = fileOf(panel);
+  const look = useCadLook(panel.id);
   const [text, setText] = useState<string | null>(null);
   const host = useRef<HTMLDivElement>(null);
   const live = useOnScreen(host, 0.2);
@@ -741,12 +730,17 @@ function FilePreview({ panel }: { panel: PanelMeta }) {
           .catch(() => setText(""));
       } else {
         fetchFile(url, { headers: { range: "bytes=0-8191" } })
-          .then((r) => r.text())
-          .then(setText)
+          .then(async (r) => {
+            const t = await r.text();
+            // a table file's shape goes to its tray (only its start was read when the range came back full: a server
+            // answers 206 for a file shorter than the range too)
+            if (TABULAR.test(name)) setCsvShape(panel.id, csvShape(t, /\.tsv$/i.test(name), r.status === 206 && new TextEncoder().encode(t).length >= 8192));
+            setText(t);
+          })
           .catch(() => setText(""));
       }
     }
-  }, [live, url, name, mime, text, panel.fileId]);
+  }, [live, url, name, mime, text, panel.fileId, panel.id]);
 
   // the observed element stays the same through the upload, so the preview starts when it lands
   return (
@@ -771,7 +765,7 @@ function FilePreview({ panel }: { panel: PanelMeta }) {
           {panel.feed && <CadFeedStrip panel={panel as PanelMeta & { feed: NonNullable<PanelMeta["feed"]> }} />}
           {MODEL_EXT.test(name) && url && (live || seenLive) ? (
             // the part itself (OpenCascade for STEP/IGES, as Vision reads it)
-            <CadPreview url={url} name={name} />
+            <CadPreview url={url} name={name} look={look} onFacts={(f) => setCadFacts(panel.id, f)} />
           ) : (
             <>
               <div className="cad-glyph">
@@ -781,14 +775,6 @@ function FilePreview({ panel }: { panel: PanelMeta }) {
               {text && <div className="cad-header">{text.slice(0, 220)}</div>}
             </>
           )}
-          <div className="cad-actions">
-            <a className="f-pill" {...fileLink(url ?? "", name)} download={name}>
-              Download
-            </a>
-            <button className="f-pill is-agent" onClick={() => askAgent(`Brief Vision on “${name}”: review this CAD, simulate what matters, and ask the right people to review.`)}>
-              Send to Vision
-            </button>
-          </div>
         </div>
       ) : text !== null ? (
         <pre className="file-text">{text.slice(0, 6000)}</pre>

@@ -8,6 +8,7 @@
 
 import * as THREE from "three";
 import wasmUrl from "occt-import-js/dist/occt-import-js.wasm?url";
+import type { CadLook } from "./look";
 
 type OcctMesh = {
   name?: string;
@@ -35,9 +36,13 @@ function loadOcct(): Promise<Occt> {
 
 export const MODEL_EXT = /\.(step|stp|iges|igs|stl|obj|glb|3mf)$/i;
 
-const material = (color?: [number, number, number]) =>
+/** a part with no colour of its own is this grey */
+const partGrey = () => new THREE.Color("#c9cdd3");
+
+/** a part's material: its own colour, or the grey (also #/design's part, design/CadLooksDemo.tsx) */
+export const material = (color?: [number, number, number]) =>
   new THREE.MeshStandardMaterial({
-    color: color ? new THREE.Color(color[0], color[1], color[2]) : new THREE.Color("#c9cdd3"),
+    color: color ? new THREE.Color(color[0], color[1], color[2]) : partGrey(),
     metalness: 0.15,
     roughness: 0.55,
     side: THREE.DoubleSide,
@@ -46,11 +51,91 @@ const material = (color?: [number, number, number]) =>
     polygonOffsetUnits: 1,
   });
 
+/** past this many triangles a card draws no edges (finding them would hold the page up) */
+const EDGE_LIMIT = 1_500_000;
+/** a crease sharper than this between two faces is an edge worth drawing (a tessellated curve's facets are not) */
+const CREASE_DEG = 28;
+
+type Look = CadLook;
+
+/**
+ * An outline round the part's silhouette (where a curved side turns away, which no crease marks): its back
+ * faces, pushed out along their normals by `width` and drawn in ink behind the part, so only a rim shows.
+ */
+function hullMaterial(width: number) {
+  const m = new THREE.MeshBasicMaterial({ side: THREE.BackSide });
+  m.onBeforeCompile = (s) => {
+    s.uniforms.hullWidth = { value: width };
+    s.vertexShader = s.vertexShader.replace("#include <common>", "#include <common>\nuniform float hullWidth;").replace("#include <begin_vertex>", "vec3 transformed = vec3( position ) + normalize( normal ) * hullWidth;");
+  };
+  return m;
+}
+
+/**
+ * Dress the part for a look (cad/look.ts): its materials, its feature edges and its outline, each made once per
+ * mesh and kept. The part's own materials stay in `userData.base`, so every look starts from them.
+ */
+function dress(model: Model, look: Look, dark: boolean) {
+  const edges = look !== "shaded" && model.triangles <= EDGE_LIMIT;
+  const outline = (look === "cad" || look === "lines") && model.triangles <= EDGE_LIMIT;
+  const ink = new THREE.Color(look === "lines" && dark ? 0xeeeeee : 0x1b1a17);
+  // about a pixel and a half on a card, whatever the part's size (the stage frames its whole radius)
+  const width = (model.size.length() / 2) * 0.006;
+  const meshes: THREE.Mesh[] = [];
+  model.object.traverse((o) => {
+    if ((o as THREE.Mesh).isMesh && !o.userData.isHull) meshes.push(o as THREE.Mesh);
+  });
+  for (const mesh of meshes) {
+    const base = (mesh.userData.base ??= mesh.material) as THREE.Material | THREE.Material[];
+    const dressed = (mesh.userData.looks ??= {}) as Record<string, THREE.Material | THREE.Material[]>;
+    const make = (m: THREE.Material): THREE.Material => {
+      const color = (m as THREE.MeshStandardMaterial).color ?? partGrey();
+      const common = { side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 1 };
+      if (look === "cad") return new THREE.MeshStandardMaterial({ ...common, color, metalness: 0.05, roughness: 0.72 });
+      if (look === "lines") return new THREE.MeshBasicMaterial({ ...common, color: dark ? 0x26262a : 0xfbfaf7 });
+      if (look === "xray") return new THREE.MeshStandardMaterial({ ...common, color, metalness: 0, roughness: 0.6, transparent: true, opacity: 0.16, depthWrite: false });
+      return m;
+    };
+    if (look === "shaded") mesh.material = base;
+    else mesh.material = dressed[look + (dark ? ":night" : "")] ??= Array.isArray(base) ? base.map(make) : make(base);
+
+    let lines = mesh.userData.edges as THREE.LineSegments | undefined;
+    if (edges && !lines) {
+      lines = new THREE.LineSegments(new THREE.EdgesGeometry(mesh.geometry, CREASE_DEG), new THREE.LineBasicMaterial({ transparent: true }));
+      mesh.userData.edges = lines;
+      mesh.add(lines);
+    }
+    if (lines) {
+      lines.visible = edges;
+      const lm = lines.material as THREE.LineBasicMaterial;
+      lm.color = ink;
+      lm.opacity = look === "xray" ? 0.55 : 1;
+      // X-ray: every edge, the hidden ones too
+      lm.depthTest = look !== "xray";
+      lm.needsUpdate = true;
+    }
+
+    let hull = mesh.userData.hull as THREE.Mesh | undefined;
+    if (outline && !hull) {
+      hull = new THREE.Mesh(mesh.geometry, hullMaterial(width));
+      hull.userData.isHull = true;
+      mesh.userData.hull = hull;
+      mesh.add(hull);
+    }
+    if (hull) {
+      hull.visible = outline;
+      (hull.material as THREE.MeshBasicMaterial).color = ink;
+    }
+  }
+}
+
 export interface Model {
   object: THREE.Object3D;
   triangles: number;
   size: THREE.Vector3;
   units: "mm" | "as exported";
+  /** where it was last turned to (stage) */
+  view?: { yaw: number; pitch: number };
 }
 
 function measure(object: THREE.Object3D, units: Model["units"]): Model {
@@ -115,9 +200,11 @@ export async function loadModel(name: string, bytes: Uint8Array): Promise<Model>
 
 /**
  * A stage for one model: camera framed on it, soft studio light, CAD's Z-up
- * stood upright. `yaw`/`pitch` turn it.
+ * stood upright, dressed for its look. `yaw`/`pitch` turn it, and the part keeps
+ * where it was turned to, so a new look or a new size draws the same view.
  */
-export function stage(model: Model, w: number, h: number, dark: boolean) {
+export function stage(model: Model, w: number, h: number, dark: boolean, look: Look = "cad") {
+  dress(model, look, dark);
   const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true, preserveDrawingBuffer: true });
   renderer.setPixelRatio(Math.min(2, window.devicePixelRatio || 1));
   renderer.setSize(w, h, false);
@@ -137,21 +224,21 @@ export function stage(model: Model, w: number, h: number, dark: boolean) {
   const centre = box.getCenter(new THREE.Vector3());
   holder.position.sub(centre);
   const radius = box.getSize(new THREE.Vector3()).length() / 2 || 1;
-  const camera = new THREE.PerspectiveCamera(32, w / h, radius / 100, radius * 100);
+  // a long lens, near orthographic, as an engineering view is drawn (parallel edges stay nearly parallel)
+  const camera = new THREE.PerspectiveCamera(20, w / h, radius / 100, radius * 100);
   const dist = radius / Math.sin((camera.fov * Math.PI) / 360) * 1.05;
   camera.position.set(0, 0, dist);
-  let yaw = -0.7;
-  let pitch = 0.45;
+  const view = (model.view ??= { yaw: -0.7, pitch: 0.45 });
   const draw = () => {
-    pivot.rotation.set(pitch, yaw, 0);
+    pivot.rotation.set(view.pitch, view.yaw, 0);
     renderer.render(scene, camera);
   };
   draw();
   return {
     canvas: renderer.domElement,
     turn(dy: number, dp: number) {
-      yaw += dy;
-      pitch = Math.max(-1.4, Math.min(1.4, pitch + dp));
+      view.yaw += dy;
+      view.pitch = Math.max(-1.4, Math.min(1.4, view.pitch + dp));
       draw();
     },
     still: () => renderer.domElement.toDataURL("image/png"),

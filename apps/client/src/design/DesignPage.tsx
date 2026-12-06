@@ -258,6 +258,7 @@ import type { UploadItem } from "../lib/uploads";
 import { snippetHtml } from "../lib/snippet";
 import { RuneDesign } from "../rune/RendererTab";
 import { CardChromeDemo } from "./CardChromeDemo";
+import { CadLooksDemo } from "./CadLooksDemo";
 import { SubGridDemo } from "./SubGridDemo";
 import { PointerDemo } from "./PointerDemo";
 import { CharacterStudioDemo } from "./CharacterStudioDemo";
@@ -1349,6 +1350,7 @@ function DesignSections() {
           </div>
         </div>
         <CardChromeDemo />
+        <CadLooksDemo />
         <PointerDemo />
       </Section>
 
@@ -2275,7 +2277,7 @@ function NoteDemo() {
           </div>
         </div>
         <div className="frame-body note-body">
-          <div className="note-inner bar-reflow" style={{ ["--h" as string]: "300px" }} data-size={size}>
+          <div className="note-inner card-fill" style={{ ["--h" as string]: "300px" }} data-size={size}>
             {body}
           </div>
         </div>

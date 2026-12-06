@@ -694,6 +694,13 @@ export function RichNote({ note, words, page }: { note: NoteMeta; /** a card sho
     };
   }, [slack, card]);
   const barShown = focused && canWrite && (!slack || over);
+  // the card knows its formatting is out from the moment it is asked for until it is put away, so its one ring and
+  // its square corners move on the slide's own clock (App.css .is-writing-bar), not when the slide has finished
+  useLayoutEffect(() => {
+    if (!card || !barShown) return;
+    card.classList.add("is-writing-bar");
+    return () => card.classList.remove("is-writing-bar");
+  }, [card, barShown]);
   /** where the caret was in the text, for a toolbar control that takes the focus (the style picker, the link field) */
   const range = useRef<Range | null>(null);
   const restore = () => {
@@ -989,12 +996,13 @@ export function RichNote({ note, words, page }: { note: NoteMeta; /** a card sho
             <motion.div
               key="bar"
               className={`rich-bar-slot${card ? " is-under" : ""}`}
-              // the box grows down to hold it: it unfolds from the card's foot, and folds back the same way (DESIGN §6:
-              // --dur-pane in, --dur-quick out, ease-out-soft). Full screen it floats inside instead (App.css).
-              initial={card ? { opacity: 0, clipPath: "inset(0px -6px 100% -6px)" } : { opacity: 0, y: 6 }}
-              // once unfolded, the clip opens below so the More menu can hang under the bar
-              animate={card ? { opacity: 1, clipPath: "inset(0px -6px -6px -6px)", transitionEnd: { clipPath: "inset(0px -6px -400px -6px)" }, transition: { duration: 0.28, ease: [0.22, 1, 0.36, 1] } } : { opacity: 1, y: 0, transition: { duration: 0.28, ease: [0.22, 1, 0.36, 1] } }}
-              exit={card ? { opacity: 0, clipPath: "inset(0px -6px 100% -6px)", transition: { duration: 0.16, ease: [0.22, 1, 0.36, 1] } } : { opacity: 0, y: 6, transition: { duration: 0.16, ease: [0.22, 1, 0.36, 1] } }}
+              // the box grows down to hold it: it slides down out from behind the card's foot, no fade, and back the
+              // same way (DESIGN §5 Card chrome: --dur-quick, ease-out-soft). Full screen it floats inside (App.css).
+              initial={card ? { y: "-100%", clipPath: "inset(100% -6px -6px -6px)" } : { opacity: 0, y: 6 }}
+              // once out, the clip opens below so the More menu can hang under the bar
+              animate={card ? { y: 0, clipPath: "inset(0% -6px -6px -6px)", transitionEnd: { clipPath: "inset(0% -6px -400px -6px)" }, transition: { duration: 0.16, ease: [0.22, 1, 0.36, 1] } } : { opacity: 1, y: 0, transition: { duration: 0.16, ease: [0.22, 1, 0.36, 1] } }}
+              // it goes after the chrome's 140 ms linger, as the bar does, so the ring and it go back together
+              exit={card ? { y: "-100%", clipPath: "inset(100% -6px -6px -6px)", transition: { duration: 0.16, delay: 0.14, ease: [0.22, 1, 0.36, 1] } } : { opacity: 0, y: 6, transition: { duration: 0.16, ease: [0.22, 1, 0.36, 1] } }}
               onBlur={(e) => {
                 // leaving the toolbar for anywhere but the text puts it away
                 const to = e.relatedTarget as HTMLElement | null;

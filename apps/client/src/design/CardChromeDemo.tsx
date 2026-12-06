@@ -9,12 +9,12 @@ import { BareGlyph, MarkdownGlyph } from "../components/NoteView";
 import { RichToolbar } from "../components/RichText";
 
 /**
- * A card's chrome, on `#/design` ("Using a card"): the hover bar of a note and
- * a chat card rising above the card while what's in it holds still (2026-11-25),
- * the note's toolbar hanging under its foot while it's written in, the chat
- * card with its paper taken away, the bar of every other card making room
- * instead of covering what's under it, the 2 px scroll line, the resize gleam,
- * and a removal that asks first. The same classes the grid's cards wear
+ * A card's chrome, on `#/design` ("Using a card"; DESIGN §5 Card chrome): the
+ * bar of every card sliding up out of its top edge while what's in it holds
+ * still, the note's formatting sliding down out of its foot while it's written
+ * in, one ring round all of it, the chat card with its paper taken away, the
+ * 2 px scroll line, the resize gleam, and a removal that asks first. A file's
+ * tray is CadLooksDemo's. The same classes the grid's cards wear
  * (components/ObjectFrame.tsx), so what is drawn here is what ships. The first
  * card is live: put the pointer on it. The others hold a state still.
  */
@@ -30,11 +30,11 @@ const LINES = [
   "Review with Ada on Thursday.",
 ];
 
-function Card({ state, name, glyph, rise = false, cardClass = "", extras, children, after, style }: { state?: string; name: string; glyph?: string; rise?: boolean; cardClass?: string; extras?: ReactNode; children: ReactNode; after?: ReactNode; style?: CSSProperties }) {
+function Card({ state, name, glyph, cardClass = "", extras, children, after, style }: { state?: string; name: string; glyph?: string; cardClass?: string; extras?: ReactNode; children: ReactNode; after?: ReactNode; style?: CSSProperties }) {
   return (
-    <div className={`frame-anchor chrome-bar chrome-demo oncall-static${rise ? " bar-rise" : ""}${state ? ` ${state}` : ""}`} style={{ width: 300, ...style }}>
+    <div className={`frame-anchor chrome-bar chrome-demo oncall-static bar-rise${state ? ` ${state}` : ""}`} style={{ width: 300, ...style }}>
       <div className={`frame-card${cardClass ? ` ${cardClass}` : ""}`}>
-        <div className="frame-header" style={rise ? undefined : { height: 30 }}>
+        <div className="frame-header">
           <div className="grip mini">
             <span />
             <span />
@@ -71,7 +71,7 @@ function Card({ state, name, glyph, rise = false, cardClass = "", extras, childr
 
 const Note = ({ scrolling = false, writing = false }: { scrolling?: boolean; writing?: boolean }) => (
   <div className="frame-body note-body">
-    <div className="note-inner bar-reflow" style={{ ["--h" as string]: "190px" }}>
+    <div className="note-inner card-fill" style={{ ["--h" as string]: "190px" }}>
       <div className={`note-rendered rich-text${scrolling ? " is-scrolling" : ""}${writing ? " is-writing" : ""}`}>
         {LINES.map((l, i) => (i === 0 ? <h3 key={i}>{l}</h3> : <p key={i}>{l}</p>))}
       </div>
@@ -102,7 +102,6 @@ function ChatCard({ bare }: { bare: boolean }) {
     <Card
       name={shroud.name ?? "fan-shroud"}
       glyph="#"
-      rise
       state="is-hover"
       cardClass={`panel-card kind-chat${bare ? " is-bare" : ""}`}
       style={{ width: 360 }}
@@ -113,7 +112,7 @@ function ChatCard({ bare }: { bare: boolean }) {
       }
     >
       <div className="frame-body panel-body panel-chat">
-        <div className="panel-inner bar-reflow" style={{ ["--h" as string]: "400px" }}>
+        <div className="panel-inner card-fill" style={{ ["--h" as string]: "400px" }}>
           <div className={`chat-card is-open${bare ? " is-bare" : ""}`} data-chat-card-demo-bare={bare ? "1" : "0"}>
             <ChatCardFrame
               head={<ChatCardHead channel={shroud} meId={ME.id} online={[]} who={{ faces: [], agents: [] }} unread={2} onOpen={() => {}} />}
@@ -132,29 +131,28 @@ export function CardChromeDemo() {
   return (
     <div className="adapt-row" data-card-chrome>
       <div className="oncall-cell">
-        <Card name="Rim drive" state="is-live-demo" rise cardClass="note-card" extras={noteButtons}>
+        <Card name="Rim drive" state="is-live-demo" cardClass="note-card" extras={noteButtons}>
           <Note />
         </Card>
-        <div className="effect-label">Live: put the pointer on it. The bar rises into place above the note, a fifth larger; the note doesn't move</div>
+        <div className="effect-label">Live: put the pointer on it. The bar slides up out of the note's top edge, quickly and without a fade; the note doesn't move</div>
       </div>
       <div className="oncall-cell">
-        <Card name="Rim drive" rise cardClass="note-card" extras={noteButtons}>
+        <Card name="Rim drive" cardClass="note-card" extras={noteButtons}>
           <Note />
         </Card>
         <div className="effect-label">At rest: no bar, no scroll line, no corner</div>
       </div>
       <div className="oncall-cell">
-        <Card name="Rim drive" state="is-hover" rise cardClass="note-card" extras={noteButtons}>
+        <Card name="Rim drive" state="is-hover" cardClass="note-card" extras={noteButtons}>
           <Note scrolling />
         </Card>
-        <div className="effect-label">Pointer on it: the bar above the card (36 tall, 4 px clear of it), a 2 px line by the edge says there is more, a gleam on the corner resizes</div>
+        <div className="effect-label">Pointer on it: the bar on the card's top edge (36 tall, the box grown up), a 2 px line by the edge says there is more, a gleam on the corner resizes</div>
       </div>
       <div className="oncall-cell is-writing-demo">
         <Card
           name="Rim drive"
           state="is-hover"
-          rise
-          cardClass="note-card"
+          cardClass="note-card is-writing-bar ctx-active"
           extras={noteButtons}
           after={
             <div className="rich-bar-slot is-under">
@@ -164,11 +162,11 @@ export function CardChromeDemo() {
         >
           <Note writing />
         </Card>
-        <div className="effect-label">Writing: the bar above, the toolbar (40 tall) under the foot; the words keep their place and every line shows</div>
+        <div className="effect-label">Writing: the bar above, the formatting (40 tall) slid down out of the foot, one ring round all three; the words keep their place</div>
       </div>
       <div className="oncall-cell is-chat-demo">
         <ChatCard bare={false} />
-        <div className="effect-label">A chat card, pointer on it: its bar rises the same way; the conversation holds still</div>
+        <div className="effect-label">A chat card, pointer on it: its bar slides out the same way; the conversation holds still</div>
       </div>
       <div className="oncall-cell is-chat-demo">
         <ChatCard bare />
@@ -186,12 +184,12 @@ export function CardChromeDemo() {
             </span>
           </div>
           <div className="frame-body panel-body">
-            <div className="panel-inner bar-reflow" style={{ ["--h" as string]: "190px" }}>
+            <div className="panel-inner card-fill" style={{ ["--h" as string]: "190px" }}>
               <p style={{ margin: 0, padding: "var(--space-5)", color: "var(--color-dim)", font: "400 var(--text-12) / 1.4 var(--font-sans)" }}>A character is asked about before its card goes: it leaves every council with it.</p>
             </div>
           </div>
         </Card>
-        <div className="effect-label">Every other card makes room: its bar (30 tall) drops in at the top edge and the content moves down 38 px. Removing a card that would lose something asks first, on the card</div>
+        <div className="effect-label">Removing a card that would lose something asks first, on the card</div>
       </div>
     </div>
   );

@@ -97,7 +97,11 @@ function suite(browserName: "chromium" | "webkit") {
       const words = ada.locator(`[data-rich-note="${id}"]`);
       await words.click();
       await expect(words).toHaveClass(/is-writing/);
-      const bar = await rect(ada, `.obj-slot[data-obj-id="${id}"] .rich-bar-slot.is-under .rich-bar`);
+      // the toolbar slides down out of the card's foot (DESIGN §5 Card chrome): read it once it has landed
+      const barSel = `.obj-slot[data-obj-id="${id}"] .rich-bar-slot.is-under .rich-bar`;
+      const cardSel = `.obj-slot[data-obj-id="${id}"] .frame-card`;
+      await expect.poll(async () => (await rect(ada, barSel)).y - ((await rect(ada, cardSel)).y + (await rect(ada, cardSel)).h), { timeout: 4000 }).toBeGreaterThan(-2);
+      const bar = await rect(ada, barSel);
       const corner = await rect(ada, `.obj-slot[data-obj-id="${id}"] .map-resize`);
       const bottom = await rect(ada, `.obj-slot[data-obj-id="${id}"] .frame-edge.is-s`);
       expect(corner.display).not.toBe("none");
@@ -146,6 +150,10 @@ function suite(browserName: "chromium" | "webkit") {
       // the markdown: ⌘B wraps in **, ⌘I in *, and the grid's info (⌘I elsewhere) stays shut
       await ada.keyboard.press("Escape");
       await slot(ada, id).locator(".frame-card").first().hover();
+      // the bar slides out above the card: pressed once it has landed (a press mid-slide puts the pointer where the
+      // bar isn't yet, off the card, and the bar goes away again)
+      await expect(slot(ada, id).locator(".frame-header")).toHaveCSS("visibility", "visible");
+      await ada.waitForTimeout(400);
       await slot(ada, id).locator("button[aria-label='Markdown']").click();
       const cm = slot(ada, id).locator(".cm-content");
       await expect(cm).toBeVisible();
@@ -170,7 +178,9 @@ function suite(browserName: "chromium" | "webkit") {
       // from its bar: the click leaves the keys with the shell's <main>
       await slot(ada, id).locator(".frame-card").first().hover();
       const header = slot(ada, id).locator(".frame-header");
-      await expect(header).toHaveCSS("opacity", "1");
+      // the bar slides out above the card (DESIGN §5 Card chrome): shown, and landed, before it is pressed
+      await expect(header).toHaveCSS("visibility", "visible");
+      await ada.waitForTimeout(400);
       const hb = (await header.boundingBox())!;
       await ada.mouse.click(hb.x + hb.width * 0.35, hb.y + hb.height / 2);
       await expect.poll(() => ada.evaluate(() => (window as unknown as { __foundation: Store }).__foundation.getState().activeObjectId)).toBe(id);
