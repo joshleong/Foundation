@@ -98,6 +98,17 @@ How the server runs them (`apps/server/src/nodes.ts`, called by `flows.ts` `fill
 
 Measured on this machine (`nodes.test.ts`): a flow pass over 50 wired, idle nodes takes under 1 ms (0.76 to 0.93 ms over three runs) and writes nothing (the board's state vector is unchanged); a board with no node writes nothing either. The client draws a node from what the server says and runs no animation at rest: the card lights once (520 ms, off under reduced motion) when its fired count goes up.
 
+## A wire's route, and a number on a card (2026-12-06)
+
+Josh: "bringing in the latest designs from creation especially on the flow and input of data." Two of Creation's Board designs (its `docs/BOARD.md` Wires, `docs/DESIGN-LANGUAGE.md` Stepped numbers, at Creation `5f1fe48`) are here, on Foundation's tokens.
+
+- **The dash is the route** (`apps/client/src/shell/wireWay.ts` `wayOf`, DESIGN §5.1 rule 7a). Read from the card a wire leaves: made on this grid, solid; a timer node, long dashes; a connector, machine, app, link, agent, Slack channel or local project, dots. It is the client's reading of the board (the card's kind and a node's op): nothing is stored, the server is not asked, and a card that is gone reads as the grid's own.
+- **A number is stepped** (`apps/client/src/components/Stepper.tsx`, DESIGN §5 Stepper). A tool card's number values and a logic node's number params are entered through it. What it writes is what the plain field wrote: the same `updatePanel` of `tool.params` or `logic.params`, a number, or nothing for a tool's own default. The server's bounds (`nodeParams`, the tool runner's) still decide.
+
+Not brought over: Creation's run phases on every card (queued, running, waiting, held, failed, done) and a wire's charged / flowing / delivered states, which belong to a graph that runs on a press, where Foundation's wires carry values as they change; its broadcast route; ports as dots with a ring when empty (Foundation's pill intakes already fill when they hold a value); the slider with a unit; media nodes at two depths.
+
+Tested: `apps/client/test/stepper.test.ts` (6), `test/wire-way.test.ts` (4), `apps/client/e2e/number-route.spec.ts` (3, a real browser: the specimen stepped, typed, cleared and bounded in day and night; the three dashes with no animation; a note, a timer and an app wired on a real grid, each wire with its dash and the timer's tooltip saying *comes on a timer*). Evidence in `docs/evidence/2026-12-06_number-and-route/`.
+
 ## Invariants this keeps
 
 - Reading a connector is reading company data the server already reads for the connector card. Nothing new leaves Foundation, nothing spends money, nothing third-party runs.

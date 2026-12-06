@@ -1,0 +1,121 @@
+/* The stepper (components/Stepper.tsx): one pill for a number, less · value unit · more. Tokens only.
+   From Creation's src/ui/stepper.css, itself from Vision's packages/ui/src/stepper.css (ADR-165); here on
+   Foundation's tokens, 24 tall so it sits in a card's form row, the value in the code face as a card's values are. */
+
+.f-stepper {
+  box-sizing: border-box;
+  flex: 1 1 96px;
+  display: inline-grid;
+  grid-template-columns: 24px minmax(0, 1fr) 24px;
+  align-items: stretch;
+  min-width: 84px;
+  height: 24px;
+  border: 1px solid var(--color-line);
+  border-radius: var(--radius-pill);
+  background: var(--color-abyss);
+  color: var(--color-frost);
+  overflow: hidden;
+}
+.f-stepper.is-off:not(:has(.f-stepper-btn)) {
+  grid-template-columns: minmax(0, 1fr);
+}
+.f-stepper:hover:not(.is-off) {
+  border-color: var(--color-line-strong);
+}
+/* the value takes the keys, so the ring is the pill's */
+.f-stepper:has(.f-stepper-value:focus-visible) {
+  border-color: var(--color-pulse);
+  outline: 2px solid color-mix(in srgb, var(--color-pulse) 28%, transparent);
+  outline-offset: 1px;
+}
+.f-stepper[aria-disabled="true"] {
+  opacity: 0.45;
+  pointer-events: none;
+}
+
+.f-stepper .f-stepper-btn {
+  display: grid;
+  place-items: center;
+  min-width: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: none;
+  color: var(--color-mist);
+  font: 500 var(--text-14) / 1 var(--font-sans);
+  cursor: pointer;
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+}
+.f-stepper .f-stepper-btn:first-child {
+  border-right: 1px solid var(--color-line);
+}
+.f-stepper .f-stepper-btn:last-child {
+  border-left: 1px solid var(--color-line);
+}
+.f-stepper .f-stepper-btn:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--color-frost) 6%, transparent);
+  color: var(--color-frost);
+}
+.f-stepper .f-stepper-btn:active:not(:disabled) {
+  background: color-mix(in srgb, var(--color-frost) 12%, transparent);
+}
+.f-stepper .f-stepper-btn:disabled {
+  color: color-mix(in srgb, var(--color-dim) 50%, transparent);
+  cursor: default;
+}
+
+.f-stepper-read {
+  display: flex;
+  align-items: baseline;
+  justify-content: center;
+  gap: 3px;
+  min-width: 0;
+  padding: 0 var(--space-2);
+  line-height: 22px;
+}
+/* the class is doubled so a card's own rule for its inputs (.ftool-field input, .node-param input) can't give
+   the value a second border, padding and ground inside the pill */
+.f-stepper .f-stepper-value.f-stepper-value {
+  flex: 0 1 auto;
+  width: 100%;
+  min-width: 0;
+  height: 22px;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  outline: 0;
+  background: none;
+  box-shadow: none;
+  color: inherit;
+  font-family: var(--font-code);
+  font-size: var(--text-12);
+  line-height: 22px;
+  font-variant-numeric: tabular-nums;
+  text-align: center;
+}
+.f-stepper .f-stepper-value::placeholder {
+  color: var(--color-dim);
+  opacity: 1;
+}
+.f-stepper:has(.f-stepper-unit) .f-stepper-value {
+  text-align: right;
+}
+.f-stepper-unit {
+  flex: none;
+  color: var(--color-dim);
+  font-size: var(--text-11);
+  white-space: nowrap;
+}
+/* where the engine sizes a field to its text, the value and its unit sit together in the middle */
+@supports (field-sizing: content) {
+  .f-stepper:has(.f-stepper-unit) .f-stepper-value.f-stepper-value {
+    field-sizing: content;
+    width: auto;
+    min-width: 2ch;
+    max-width: 100%;
+    text-align: center;
+  }
+}

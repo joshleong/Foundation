@@ -3070,6 +3070,15 @@
       "area": "desktop",
       "status": "backlog",
       "body": "Josh, 2026-12-05: \"Perhaps we should be able to keep some of these rules and changes in the design language built in if we need changes such that we don't have to trigger a full update to Foundation everytime we want to change them. I think the auto-update feature of foundation should be more integrated into foundation, and perhaps there are some changes that don't need to close the app fully and open it again.\" To decide and build: which design values can change at run time (tokens and the Card chrome numbers as data the server serves and the client applies, versioned, with #/design showing the live set) and which must ship as code; an update that is only the web layer (client bundle) applied in place with a reload of the window, not a restart of the app, while a native change still restarts; the update offered in Foundation's own chrome. Nothing runs third-party code; a person presses to apply. Check: desktop update e2e, a token change seen without restarting."
+    },
+    {
+      "id": "creation-stepper-wire-route",
+      "title": "From Creation: a number on a card is stepped, and a wire's dash is its route",
+      "kind": "plan",
+      "milestone": "ship",
+      "area": "wires",
+      "status": "review",
+      "body": "Josh, 2026-12-06: \"bringing in the latest designs from creation especially on the flow and input of data.\" Built (SPEC §0.49): Creation's Stepper on Foundation's tokens for a tool card's number values and a logic node's number params; a wire's dash says how its data gets there (made on the grid, on a timer, read from outside). Check: test/stepper.test.ts, test/wire-way.test.ts, e2e/number-route.spec.ts, evidence in docs/evidence/2026-12-06_number-and-route. Left: the council's Runs, a VM's memory and a remote desktop's port as steppers; Creation's slider with a unit, readouts and name-and-value rows; a look under Rune, the desktop window and WebKit."
     }
   ]
 }

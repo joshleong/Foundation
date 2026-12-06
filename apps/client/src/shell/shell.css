@@ -2245,6 +2245,26 @@ body.is-presenting .empty-cell {
 .pipe.is-live .pipe-wire {
   stroke: var(--wire-tone);
 }
+/* a wire is a route (shell/wireWay.ts; DESIGN §5.1 rule 7a): how the data gets onto it is the line's dash. Made on
+   the grid, solid; on a timer, long dashes; read from outside the grid, dots. The road under it stays whole, so a
+   dashed wire still reads as one line, and the dash is still: only an arrival moves (the pulse above it) */
+.pipe[data-way="timed"] .pipe-wire {
+  stroke-dasharray: 12 6;
+}
+.pipe[data-way="away"] .pipe-wire {
+  stroke-dasharray: 0.1 6.4;
+}
+.pipe-wire.is-key {
+  opacity: 1;
+  stroke: var(--wire-tone);
+}
+.wire-way {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  color: var(--color-mist);
+  font-size: var(--text-11);
+}
 .pipe.is-sending .pipe-pulse {
   opacity: var(--pipe-opacity);
   stroke: color-mix(in srgb, var(--wire-tone) 30%, var(--color-frost));
