@@ -138,3 +138,12 @@ test("a picture loads on sight only from a file's exact address: anything that c
   // an absolute address is still offered behind a press, with its host shown
   assert.match(renderMarkdown("![p](http://localhost:1430/files/f_0123456789abcdef)"), /Image from <b>localhost:1430<\/b>/);
 });
+
+test("a highlight is ==words==, never an equality or an empty pair (2026-12-06, plan note-format-menu)", () => {
+  assert.match(renderMarkdown("the ==rev C== drawing"), /the <mark>rev C<\/mark> drawing/);
+  assert.match(renderMarkdown("==**bold** and plain=="), /<mark><strong>bold<\/strong> and plain<\/mark>/);
+  // what isn't one: a comparison, a pair with spaces at its ends, an empty pair, code
+  for (const s of ["if a == b and c == d", "== spaced ==", "====", "`x ==y== z`"]) assert.doesNotMatch(renderMarkdown(s), /<mark>/, s);
+  // markup inside it is still escaped
+  assert.match(renderMarkdown("==<script>x</script>=="), /<mark>&lt;script&gt;x&lt;\/script&gt;<\/mark>/);
+});

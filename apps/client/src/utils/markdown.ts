@@ -97,15 +97,24 @@ function inline(s: string): string {
   return restore(marks(marked));
 }
 
+/** code spans are taken as they are written; the marks apply only between them (2026-12-06: `a ==b==` stays code) */
 function marks(s: string): string {
   return s
-    .replace(/`([^`]+)`/g, "<code>$1</code>")
+    .split(/(`[^`]+`)/)
+    .map((part, i) => (i % 2 ? `<code>${part.slice(1, -1)}</code>` : wordMarks(part)))
+    .join("");
+}
+
+function wordMarks(s: string): string {
+  return s
     .replace(/\*\*([^*]+)\*\*/g, "<strong>$1</strong>")
     .replace(/\*([^*]+)\*/g, "<em>$1</em>")
     // what a text box adds. _italic_ only at a word's edges, so snake_case stays as typed;
     // <u> is the one tag let back in after escaping, with nothing on it
     .replace(/&lt;u&gt;(.+?)&lt;\/u&gt;/g, "<u>$1</u>")
     .replace(/~~([^~]+)~~/g, "<s>$1</s>")
+    // a highlight (2026-12-06, plan note-format-menu): ==words==, as Obsidian and others write it; never `a == b`
+    .replace(/==(?=\S)([^=\n]*?\S)==/g, "<mark>$1</mark>")
     .replace(/(^|[\s(>*~])_([^_\n]+)_(?=$|[\s).,;:!?<*~])/g, "$1<em>$2</em>");
 }
 

@@ -61,9 +61,9 @@ test.beforeAll(async ({ browser }) => {
 test("a section at rest wears its council's mark and says it opens as a grid; the menu leads with the council", async () => {
   const sections = await ada.locator(".section-card[data-section-id]").count();
   expect(sections).toBeGreaterThan(0);
-  await expect(ada.locator(".section-card[data-section-id] .sec-agents-chip")).toHaveCount(sections);
+  await expect(ada.locator(".section-card[data-section-id] .sec-agents-chip:not(.sec-neuron-chip)")).toHaveCount(sections);
   await expect(ada.locator(".section-card[data-section-id] .sec-rest-open")).toHaveCount(sections);
-  await expect(ada.locator(`.section-card[data-section-id="${section.id}"] .sec-agents-chip`)).toHaveText(/Council/);
+  await expect(ada.locator(`.section-card[data-section-id="${section.id}"] .sec-agents-chip:not(.sec-neuron-chip)`)).toHaveText(/Council/);
   // no card wears an agent button of its own: agents are the section's
   await expect(ada.locator(".frame-header .icon-btn.is-agent")).toHaveCount(0);
 
@@ -73,7 +73,7 @@ test("a section at rest wears its council's mark and says it opens as a grid; th
   await expect(menu).toBeVisible();
   const labels = (await menu.locator(".menu-item").allInnerTexts()).map((t) => t.replace(/^\S+\s+/, "").trim());
   expect(labels[0]).toBe("Council: ask this section's agents…");
-  for (const want of ["Note", "Table", "Map", "App or web page…", "Agents card", "Huddle", "Machine"]) expect(labels).toContain(want);
+  for (const want of ["Note", "Table", "Map", "App or web page…", "Agents card", "Huddle", "Docker VM · light", "Tailnet computer · remote"]) expect(labels).toContain(want);
   // the grid's own actions are a row of icons now (2026-11-17), each named on roll-over
   await expect(menu.locator('.menu-iconrow button[aria-label="Open as its own grid"]')).toHaveAttribute("data-tip", "Open as its own grid");
   await expect(menu.locator(".menu-item.is-agent")).toHaveCount(2);
@@ -92,7 +92,9 @@ test("a note is written as formatted text and kept as markdown; two people write
   await expect(text).toBeFocused();
   await expect(ada.locator(".rich-bar")).toBeVisible();
   await ada.keyboard.type("Launch plan");
-  await ada.locator(".rich-style").selectOption("h1");
+  // the style picker (plan note-format-menu): a menu of marks, each style written as itself
+  await ada.locator(".rich-kind-btn").click();
+  await ada.locator('.rich-kinds [data-kind="h1"]').click();
   await expect(text.locator("h1")).toHaveText("Launch plan");
   await expect(text).toBeFocused();
   await ada.keyboard.press("Control+End");
@@ -114,7 +116,8 @@ test("a note is written as formatted text and kept as markdown; two people write
   await ada.keyboard.type(" soon");
   await ada.keyboard.press("Control+i");
   await expect.poll(() => richText(ada)).toBe("# Launch plan\n\nShip the **desktop app** this week\n\n- Sign the build\n- <u>Tell everyone</u> _soon_");
-  await expect(ada.locator('.rich-btn[aria-label="Bulleted list"]')).toHaveAttribute("aria-pressed", "true");
+  // the style picker names the caret's block (plan note-format-menu); the list button may have gone under More for it
+  await expect(ada.locator(".rich-kind-btn")).toHaveAttribute("data-kind", "ul");
   await settle(ada, 600);
   await ada.screenshot({ path: `${SHOTS}/01_text-box-writing.png` });
 
@@ -281,7 +284,7 @@ test("one note: its text size, its background and its markdown, for both people;
 });
 
 test("the chip brings the section's council up on its top edge; a line to all from there brings an agent in, for everyone", async () => {
-  const chip = (p: Page) => p.locator(`.section-card[data-section-id="${section.id}"] .sec-agents-chip`);
+  const chip = (p: Page) => p.locator(`.section-card[data-section-id="${section.id}"] .sec-agents-chip:not(.sec-neuron-chip)`);
   // the tools take the corner under the pointer, so the mark at rest is pressed from elsewhere
   await ada.mouse.move(700, 880);
   await settle(ada, 400);
