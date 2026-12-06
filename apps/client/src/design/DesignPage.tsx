@@ -235,7 +235,7 @@ import { SectionEmpty } from "../panels/SectionEmpty";
 import { SlackMarkView } from "../components/SlackMark";
 import { SectionCrewView, type CrewFace } from "../components/SectionCrew";
 import { SectionAgentsChipView, SectionAgentsView } from "../components/SectionAgents";
-import { RichToolbar } from "../components/RichText";
+import { BlockKindRows, RichToolbar } from "../components/RichText";
 import { BareGlyph, MarkdownGlyph, PageGlyph } from "../components/NoteView";
 import { rankBlocks, renderNote } from "../notes/blocks";
 import "../notes/blocks.css";
@@ -2300,6 +2300,9 @@ function ElsewhereDemo() {
  * taken away (the bar's Background button on). Its emoji (2026-12-04) are the characters themselves, at the size of
  * the line they're in; the bar's Emoji button picks one, and `:name:` types one.
  */
+/** the marks a note gained with the style picker, as the specimen shows them */
+const NOTE_MARKS_MD = "A ==highlight==, `inline code` and a checklist:\n\n- [ ] print the shroud\n- [x] order filament";
+
 function NoteDemo() {
   const md = "# Launch plan 🚀\n\nShip the **desktop app** this week 🎉, _signed_ and <u>notarised</u>.\n\n- Sign the build ✅\n- ~~Email the list~~ post in #launch\n- Tokyo 🇯🇵 signs off\n\n> Nothing ships on a Friday.";
   const html = renderMarkdown(md);
@@ -2311,7 +2314,7 @@ function NoteDemo() {
       </div>
       {writing && (
         <div className="rich-bar-slot is-under">
-          <RichToolbar marks={{ bold: true, italic: false, underline: false, strike: false, ul: false, ol: false, quote: false, style: "p" }} size="m" onEmoji={() => {}} />
+          <RichToolbar marks={{ bold: true, italic: false, underline: false, strike: false, ul: false, ol: false, quote: false, style: "p" }} size="m" onEmoji={() => {}} onImage={() => {}} />
         </div>
       )}
     </div>
@@ -2355,6 +2358,18 @@ function NoteDemo() {
       <div className="oncall-cell">
         {box(true)}
         <div className="effect-label">Writing: the caret is in bold text; the two As set the note's text size</div>
+      </div>
+      <div className="oncall-cell">
+        <div className="rich-kinds is-specimen" role="menu" aria-label="Text style">
+          <BlockKindRows current="h2" at={6} />
+        </div>
+        <div className="note-rendered rich-text" style={{ marginTop: "var(--space-4)", width: 232 }} dangerouslySetInnerHTML={{ __html: renderNote(NOTE_MARKS_MD) }} />
+        <div className="effect-label">
+          The style picker (2026-12-06, plan note-format-menu): every block a note keeps, each beside its mark and written in its own look, with
+          a line on what it's for. The caret is in a heading; the pointer is on Checklist. It hangs on the page, under the bar or over it when the
+          floor's tools are in the way. Highlight is <code>==words==</code>, inline code <code>`words`</code>, a picture an archived upload kept
+          as <code>![name](/files/…)</code>
+        </div>
       </div>
       <div className="oncall-cell">
         {barred("markdown", <div className="note-cm"><div className="note-cm-waiting">{md}</div></div>)}

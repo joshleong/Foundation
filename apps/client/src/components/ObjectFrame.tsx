@@ -1,7 +1,9 @@
 import { ReactNode, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { AnimatePresence, motion } from "motion/react";
 import { getUi } from "../state/ui";
-import { MINI_HEADER, effectivePos, getObject, liveObjPos, setActiveObject, setObjectFloat, setObjectFolded, setObjectSide } from "../state/store";
+import { MINI_HEADER, effectivePos, getObject, liveObjPos, requestSnap, setActiveObject, setObjectFloat, setObjectFolded, setObjectSide } from "../state/store";
+import { openNeuron } from "../neuron/open";
+import { NeuronGlyph } from "../neuron/NeuronGlyph";
 import { dockClear, dockDrop, dockHover } from "../lib/dockGuide";
 import { CARD_REMOVE } from "./cardMenu";
 import { Spring2D, presets } from "../physics/spring";
@@ -462,6 +464,21 @@ export function ObjectFrame({
             )}
             <div className="header-actions">
               {!folded && headerExtras}
+              {!folded && (
+                // what's about the card itself, on its bar (DESIGN §5 Card chrome rule 9; until 2026-12-06 in the
+                // right-click in a note's words, plan note-format-menu): the camera on it, and what flows in and out
+                <>
+                  <button type="button" className="icon-btn frame-it-btn" data-tip="Frame it" aria-label="Frame it" onClick={() => requestSnap({ kind: "object", id })}>
+                    <svg width="14" height="14" viewBox="0 0 14 14" aria-hidden fill="none" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round">
+                      <path d="M1.8 4.6V2.4c0-.3.3-.6.6-.6h2.2M9.4 1.8h2.2c.3 0 .6.3.6.6v2.2M12.2 9.4v2.2c0 .3-.3.6-.6.6H9.4M4.6 12.2H2.4c-.3 0-.6-.3-.6-.6V9.4" />
+                      <circle cx="7" cy="7" r="1.6" />
+                    </svg>
+                  </button>
+                  <button type="button" className="icon-btn neuron-btn" data-tip="Neuron view: what flows in and out" aria-label="Neuron view" onClick={() => openNeuron({ kind: "card", id })}>
+                    <NeuronGlyph size={14} />
+                  </button>
+                </>
+              )}
               {folded ? (
                 <button type="button" className="icon-btn" data-tip="Restore" aria-label="Restore" onClick={() => setObjectFolded(id, false)} data-card-restore>
                   ▢
