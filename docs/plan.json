@@ -1417,6 +1417,15 @@
       "issue": 77
     },
     {
+      "id": "creation-flows",
+      "title": "Creation's flows on the grid: its connector lists them, then a flow opens as cards",
+      "kind": "plan",
+      "milestone": "apps",
+      "area": "connectors",
+      "status": "backlog",
+      "body": "Josh, 2026-12-06: Foundation should start taking in the flow work done in Creation (its Board is now the one flow engine for Creation and Vision). The proposal is docs/creation-flows.md, not yet approved: Creation's Hub lists the Boards of projects that are not private; Foundation's Creation connector reads that list and offers it as outlets a table can take; later a flow opens in a section as read-only cards and wires. Foundation never runs a Creation node and never reads a private project. Step 1 is a change in Creation's repository. Checked when built: a server test against a stand-in Hub, the offline sentence, and #/design for the flow's cards."
+    },
+    {
       "id": "installers",
       "title": "Run and sign the desktop installers; rebuild macOS",
       "kind": "plan",

@@ -15,6 +15,7 @@ Files next to this one:
 - `playbooks/feature.md`: new or changed behaviour.
 - `playbooks/cleanup.md`: the same behaviour in less, simpler code.
 - `principles.md`: the principles the playbooks cite, by name.
+- `design.md`: the design pass, for anything a person sees.
 - `writing.md`: how replies, docs, commit messages and PR bodies are written.
 
 ## Start
@@ -64,6 +65,8 @@ Run the ones the change touches, in this order, and fix before moving on:
 - Interface: tokens only (`packages/ui/src/tokens.css`). A new or changed component is shown on
   `#/design` first. Run `npm run dev`, open http://localhost:1430 (`?rafshim` in a hidden pane),
   and look at it in day and in night. Screenshots go in `docs/evidence/<date>_<slice>/`.
+  Then run the design pass in `design.md`: its look-and-fix loop ends when a screenshot shows
+  nothing to fix.
 - Behaviour across people, layouts or frames: the matching spec in `apps/client/e2e`
   (`npm run e2e -w @foundation/client -- <spec>`). A surface that animates: `PERF_GPU=1 … -- frames`.
 - Docs: SPEC §3 status and §7 say what is now true, in the same change. A new route, tool or
