@@ -20,6 +20,9 @@
  *   card → frame   { type: "foundation:desktop", cmd }
  *       "focus" | "blur" | "paint" { background } | "type" { text }
  *
+ *       "credentials" { types }: the screen asks for its sign-in (a tailnet computer; &remote=1)
+ *   (card → frame) "credentials" { username, password }: the person's answer, handed to noVNC and not kept
+ *
  * Esc twice asks to leave (lib/keysHeld.ts); a single Esc is the machine's.
  *
  * Copy and paste (2026-11-17, Josh: "I'm unable to click in and copy the text that I need"): what the
@@ -38,6 +41,8 @@ const board = q.get("board") ?? "";
 const panel = q.get("panel") ?? "";
 const viewOnly = q.get("view") === "1";
 const nativeVm = q.get("vm") === "1";
+// a computer on the company tailnet (tailnet.ts): its screen asks for its own sign-in, which the card collects
+const remote = q.get("remote") === "1";
 const screen = document.getElementById("screen")!;
 
 const say = (event: string, more: Record<string, unknown> = {}) => window.parent.postMessage({ type: "foundation:desktop", panel, event, ...more }, window.location.origin);
@@ -52,7 +57,7 @@ async function connect() {
   let password: string | undefined;
   try {
     if (nativeVm) ({ password } = await api<{ password: string }>(`/api/boards/${encodeURIComponent(board)}/vms/${encodeURIComponent(panel)}/console`, { method: "POST", json: {} }));
-    ws = await openSocket(`/${nativeVm ? "vms" : "machines"}/${encodeURIComponent(board)}/${encodeURIComponent(panel)}/vnc`);
+    ws = await openSocket(`/${remote ? "remotes" : nativeVm ? "vms" : "machines"}/${encodeURIComponent(board)}/${encodeURIComponent(panel)}/vnc`);
   } catch {
     return again("Foundation's server isn't answering.");
   }
@@ -74,6 +79,14 @@ async function connect() {
     everOpen = true;
     const c = screen.querySelector("canvas");
     say("connected", { w: c?.width ?? 0, h: c?.height ?? 0 });
+  });
+  // the screen's own sign-in (a Mac's user and password, or a VNC password): the card asks the person, and the
+  // answer goes straight into the handshake, never to Foundation's server in the clear and never kept
+  r.addEventListener("credentialsrequired", (e) => say("credentials", { types: (e as CustomEvent<{ types: string[] }>).detail?.types ?? ["password"] }));
+  r.addEventListener("securityfailure", (e) => {
+    over = true;
+    const why = (e as CustomEvent<{ reason?: string }>).detail?.reason;
+    say("closed", { reason: `The computer refused the sign-in${why ? `: ${why}` : ""}.`, final: true });
   });
   r.addEventListener("clipboard", (e) => void fromMachine((e as CustomEvent<{ text: string }>).detail.text));
   r.addEventListener("disconnect", () => {
@@ -187,12 +200,13 @@ window.addEventListener(
 
 window.addEventListener("message", (e) => {
   if (e.source !== window.parent || e.origin !== window.location.origin) return;
-  const d = e.data as { type?: string; cmd?: string; background?: string; text?: string };
+  const d = e.data as { type?: string; cmd?: string; background?: string; text?: string; username?: string; password?: string };
   if (d?.type !== "foundation:desktop") return;
   if (d.cmd === "focus") {
     window.focus();
     rfb?.focus();
   } else if (d.cmd === "blur") rfb?.blur();
+  else if (d.cmd === "credentials" && rfb) rfb.sendCredentials({ username: d.username ?? "", password: d.password ?? "", target: "" });
   else if (d.cmd === "paint" && d.background) document.body.style.background = d.background;
   else if (d.cmd === "type" && d.text) {
     lastFromMachine = d.text;

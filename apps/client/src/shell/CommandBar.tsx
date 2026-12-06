@@ -20,7 +20,7 @@ import { addToolCard, formToolsNow } from "../lib/formTools";
 import { isNight, setNight } from "@foundation/ui";
 import { api, logout, search } from "../lib/api";
 import { IMAGE, imageSize } from "../lib/hits";
-import { addMedia, addNote, addPanel, addText, addYouTube, appendSectionLocal, createTable, getState, requestSnap, setYouTube, startMachine, startVm, updatePanel } from "../state/store";
+import { addMedia, addNote, addPanel, addText, addYouTube, appendSectionLocal, createTable, getState, requestSnap, setYouTube, startMachine, startRemote, startVm, updatePanel } from "../state/store";
 import { parseYouTube, watchUrl, youTubeSize, youTubeTitle } from "../lib/youtube";
 import { askAgent, getUi, setUi, toast, useUi } from "../state/ui";
 import { refreshSavedApps } from "../lib/frames";
@@ -215,6 +215,7 @@ export function CommandBar() {
       { id: "vm-docker", glyph: "▣", label: "Add a Docker VM to this section", hint: "light: a container, up in seconds", run: () => void startMachine(sec, {}, "docker") },
       { id: "vm-kiri", glyph: "▣", label: "Add a Kiri VM to this section", hint: "medium: Linux in Kiri's small VM, its own disk", run: () => void startMachine(sec, {}, "kiri") },
       { id: "vm-qemu", glyph: "▣", label: "Add a QEMU VM to this section", hint: "heavy: a whole OS from an ISO, with a desktop", run: () => void startVm(sec) },
+      { id: "vm-tailnet", glyph: "▣", label: "Show a tailnet computer in this section", hint: "remote: another computer's screen, signed in as its user", run: () => void startRemote(sec) },
       { id: "section", glyph: "▥", label: "New section", run: () => void appendSectionLocal(term && !looksLikeUrl(term) ? term : "New section") },
       { id: "upload", glyph: "⇪", label: "Upload files…", hint: "designs, CAD, PDFs, video", run: () => void window.dispatchEvent(new CustomEvent("foundation:upload")) },
       { id: "cad", glyph: "✉", label: "Ask someone for the latest CAD…", hint: "Hermes keeps following up", run: () => askAgent("Ask ") },

@@ -5,6 +5,7 @@ import { hostedFeatureReason, localFeatureAllowed, requireLocalFeature } from ".
 import { canSeeBoard } from "./members.ts";
 import { requireWriter } from "./roles.ts";
 import { uploadVmIso, listFiles } from "./files.ts";
+import { readTailnet, configureRemote, remoteStatus, forgetRemote } from "./tailnet.ts";
 import { configureVm, vmHost, vmStatus, vmAction, vmConsole, runVmCommand, vmCommandResult } from "./localvms.ts";
 
 /** Exported for HTTP tests: the production router installs exactly these handlers. */
@@ -34,4 +35,21 @@ export function registerVmRoutes(r: Router) {
   r.post("/api/boards/:id/vms/:panel/commands", async (req) => { const u = person(req); const b = await readJson(req); return runVmCommand(req.params.id, req.params.panel, b.command, b.request_id, u); });
   r.get("/api/boards/:id/vms/:panel/commands/:command", async (req) => { member(req); return vmCommandResult(req.params.id, req.params.panel, req.params.command); });
   for (const action of ["start", "shutdown", "poweroff", "boot", "resources", "archive", "restore"]) r.post(`/api/boards/:id/vms/:panel/${action}`, async (req) => { const u = person(req); return { vm: await vmAction(req.params.id, req.params.panel, action, await readJson(req), u) }; });
+
+  // ---- remote desktops on the tailnet (tailnet.ts). network.ts keeps every one of these to the server's computer ----
+  const remotePerson = (req: Req, what: string) => {
+    const u = requirePerson(req, what);
+    requireLocalFeature("remotes");
+    member(req);
+    requireWriter(u, req.params.id);
+    return u;
+  };
+  r.get("/api/tailnet/peers", async (req) => {
+    requirePerson(req, "Listing the tailnet's computers");
+    if (!localFeatureAllowed("remotes")) return { available: false, hosted: true, note: hostedFeatureReason("remotes"), peers: [] };
+    return readTailnet();
+  });
+  r.post("/api/boards/:id/remotes/:panel/configure", async (req) => { const u = remotePerson(req, "Showing a tailnet computer"); return { remote: await configureRemote(req.params.id, req.params.panel, await readJson(req), u) }; });
+  r.get("/api/boards/:id/remotes/:panel", async (req) => { remotePerson(req, "Reading a tailnet computer"); return { remote: await remoteStatus(req.params.id, req.params.panel) }; });
+  r.post("/api/boards/:id/remotes/:panel/forget", async (req) => { const u = remotePerson(req, "Forgetting a tailnet computer"); return forgetRemote(req.params.id, req.params.panel, await readJson(req), u); });
 }

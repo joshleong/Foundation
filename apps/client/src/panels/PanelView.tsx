@@ -138,7 +138,7 @@ export const PanelView = memo(function PanelView({ panel, pos, isActive, getScal
   );
 
   const body =
-    panel.panel === "machine" && (panel.machine || panel.vm) ? (
+    panel.panel === "machine" && (panel.machine || panel.vm || panel.remote) ? (
       <MachineBody panel={panel} />
     ) : pageInBrowser(panel) ? (
       <BrowserPage panel={panel} />

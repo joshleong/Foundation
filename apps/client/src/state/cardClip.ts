@@ -61,7 +61,7 @@ export function clipOf(obj: AnyObject, cells: Record<string, string> = {}): { cl
   if ("panel" in obj) {
     const why = KEPT[obj.panel];
     if (why) return { refuse: why };
-    if (obj.panel === "machine" && (obj.machine || obj.vm))
+    if (obj.panel === "machine" && (obj.machine || obj.vm || obj.remote))
       return { refuse: "A machine runs on the server: a copy would be a second card for one machine. Add a new machine instead." };
     if (obj.status === "running" && obj.panel === "file") return { refuse: `${obj.name || "That file"} is still uploading: copy it once it lands.` };
     const p = base as PanelMeta & Record<string, unknown>;
