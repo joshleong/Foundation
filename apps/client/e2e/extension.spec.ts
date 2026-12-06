@@ -15,7 +15,7 @@ import { mkdirSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
-import { CLIENT, todayTab } from "./helpers";
+import { CLIENT } from "./helpers";
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), "../../..");
 const ext = join(root, "apps/extension/dist/unpacked");
@@ -76,9 +76,9 @@ test("Foundation for Chrome: a new tab is Today, and the popup reads it with the
     await expect(page.locator(".today-row", { hasText: "Upload the latest stator STEP" })).toBeVisible();
     // the company's goals open the page, and the one Ada carries is in her focus
     await expect(page.getByRole("region", { name: "Company goals" }).locator(".today-goal", { hasText: "Fly the PTHP demonstrator" })).toBeVisible();
-    await todayTab(page, "todos");
+    await page.locator('[data-today-tab-btn="todos"]').click();
     await expect(page.locator(".today-row[data-kind=goal]", { hasText: "Fly the PTHP demonstrator" })).toBeVisible();
-    await todayTab(page, "today");
+    await page.locator('[data-today-tab-btn="today"]').click();
     const id = seen.map((u) => /^chrome-extension:\/\/([a-p]{32})\/newtab\.html/.exec(u)?.[1]).find(Boolean);
     expect(id, `the new tab went through the extension (saw ${seen.join(" → ")})`).toBeTruthy();
     await page.waitForTimeout(1500); // the Shiba's room fades in

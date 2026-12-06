@@ -132,13 +132,3 @@ export async function frame(page: Page, kind: "all" | "section", id?: string) {
   }, [kind, id] as const);
   await settle(page, 1200);
 }
-
-/** Today's panel (2026-12-04): Overview, Todos and Notifications are in its strip; Company, My goals and Apps are behind
- * More, in a sheet over the strip. Opens the part as a person would: More first, or the sheet put away first */
-export async function todayTab(page: Page, id: "today" | "company" | "todos" | "goals" | "notices" | "apps") {
-  const sheet = page.locator("[data-today-more-sheet]");
-  const behindMore = id === "company" || id === "goals" || id === "apps";
-  if (behindMore && !(await sheet.count())) await page.locator("[data-today-more]").click();
-  if (!behindMore && (await sheet.count())) await sheet.locator(".today-more-close").click();
-  await page.locator(`[data-today-tab-btn="${id}"]`).click();
-}

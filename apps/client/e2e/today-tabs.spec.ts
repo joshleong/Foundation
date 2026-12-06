@@ -3,16 +3,14 @@
  * A super admin (FOUNDATION_SUPER_ADMIN_EMAILS, playwright.config.ts) sets a company goal and gives someone a todo;
  * that person has it on their Todos tab with who gave it, can't set the company's goals or assign, adds a goal of
  * their own and links it to a note on a grid. Fields wear no outline at rest. Day and night, as evidence.
- * 2026-12-04: the panel is narrower, its strip on the bar's line (Overview, Todos, Notifications as marks); Company,
- * My goals and Apps open in More, a sheet over half the room (shot as the whole window).
  */
 import { mkdirSync } from "node:fs";
 import { expect, test, type Page } from "@playwright/test";
-import { CLIENT, settle, todayTab } from "./helpers";
+import { CLIENT, settle } from "./helpers";
 
-const SHOTS = "../../docs/evidence/2026-12-04_today-more";
+const SHOTS = "../../docs/evidence/2026-12-03_today-tabs";
 
-const tab = (p: Page, id: Parameters<typeof todayTab>[1]) => todayTab(p, id);
+const tab = (p: Page, id: string) => p.locator(`[data-today-tab-btn="${id}"]`).click();
 
 test("Today's tabs: a super admin sets the company's goals and assigns a todo; a person links a goal to a note", async ({ browser }) => {
   test.setTimeout(120_000);
@@ -31,16 +29,6 @@ test("Today's tabs: a super admin sets the company's goals and assigns a todo; a
   const g = await gale.newPage();
   await g.goto("/?rafshim#/today");
   await expect(g.locator('[data-today-tab-btn="today"]')).toHaveAttribute("aria-selected", "true");
-  const [bar, strip, panel] = await Promise.all([".top-bar", ".today-tabs", ".today-state"].map((s) => g.locator(s).first().boundingBox()));
-  expect(Math.abs(strip!.y - (bar!.y + bar!.height))).toBeLessThanOrEqual(1);
-  expect(panel!.width).toBeLessThanOrEqual(330);
-  // Company, My goals and Apps wait behind More; Esc puts the sheet away
-  await expect(g.locator('[data-today-tab-btn="company"]')).toHaveCount(0);
-  await g.locator("[data-today-more]").click();
-  await expect(g.locator("[data-today-more-sheet]")).toBeVisible();
-  await g.keyboard.press("Escape");
-  await expect(g.locator("[data-today-more-sheet]")).toHaveCount(0);
-  await expect(g.locator("[data-today-more]")).toBeFocused();
 
   // Company: a goal with who carries it, and the list of super admins (the configured ones can't be removed here)
   await tab(g, "company");
@@ -59,7 +47,7 @@ test("Today's tabs: a super admin sets the company's goals and assigns a todo; a
   await expect.poll(() => field.evaluate((el) => getComputedStyle(el).borderTopColor)).not.toMatch(/rgba\(.*, 0\)|transparent/);
   await g.mouse.move(10, 10);
   await settle(g, 500);
-  await g.screenshot({ path: `${SHOTS}/02_company-super-admin-night.png` });
+  await g.locator(".today-state").screenshot({ path: `${SHOTS}/02_company-super-admin-night.png` });
 
   // Todos: Gale gives Remy one
   await tab(g, "todos");
@@ -97,7 +85,7 @@ test("Today's tabs: a super admin sets the company's goals and assigns a todo; a
   await expect(link).toContainText(`Rotor loads ${stamp}`);
   expect(await link.getAttribute("href")).toMatch(/^\/\?board=company&focus=/);
   await settle(r, 500);
-  await r.screenshot({ path: `${SHOTS}/04_my-goals-linked-note-night.png` });
+  await r.locator(".today-state").screenshot({ path: `${SHOTS}/04_my-goals-linked-note-night.png` });
 
   // Apps: the status on the mark's corner; ⤢ inside the card, shown on hover
   await tab(r, "apps");
@@ -109,14 +97,14 @@ test("Today's tabs: a super admin sets the company's goals and assigns a todo; a
   const [card, btn] = [await pair.boundingBox(), await open.boundingBox()];
   expect(btn!.x + btn!.width).toBeLessThanOrEqual(card!.x + card!.width);
   await settle(r, 300);
-  await r.screenshot({ path: `${SHOTS}/05_apps-hover-night.png` });
+  await r.locator(".today-state").screenshot({ path: `${SHOTS}/05_apps-hover-night.png` });
 
   // day
   for (const [p, name, t] of [[r, "06_overview-day", "today"], [g, "07_company-day", "company"], [r, "08_my-goals-day", "todos"]] as const) {
     await p.emulateMedia({ colorScheme: "light" });
     await tab(p, t);
     await settle(p, 600);
-    await (t === "today" ? p.locator(".today-state") : p).screenshot({ path: `${SHOTS}/${name}.png` });
+    await p.locator(".today-state").screenshot({ path: `${SHOTS}/${name}.png` });
   }
   await r.screenshot({ path: `${SHOTS}/09_whole-day.png` });
   for (const c of [remy, gale]) await c.close();
