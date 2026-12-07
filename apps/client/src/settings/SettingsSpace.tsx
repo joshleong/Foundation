@@ -46,11 +46,18 @@ import { ProviderMark, providerOf, type Provider } from "../characters/providers
 import { openCharacterStudio } from "../lib/characterStudio";
 import { openPlanGrid } from "../plan/planLive";
 import "./settings-space.css";
+import { ToBeImplemented } from "../backend/ToBeImplemented";
+import { settingsSurface } from "../backend/surfaces";
+import { FLOWFORM } from "../backend/line";
 
 const LABEL: Record<SettingsTab, string> = { general: "General", agents: "Agents", avatars: "Avatars", plan: "Plan", design: "Design language", services: "Services", places: "Places", remote: "Remote", renderer: "Renderer", releases: "Releases" };
 
-/** the tabs that are grids of Foundation's own (the shell opens the grid; see systemgrids.ts on the server) */
-export const SETTINGS_GRIDS: Partial<Record<SettingsTab, "plan" | "design">> = { plan: "plan", design: "design" };
+/**
+ * the tabs that are grids of Foundation's own (the shell opens the grid; see systemgrids.ts on the server).
+ * The Beta line (backend/line.ts), M1: none, while flowform-server has no such grids; Plan and Design
+ * language show "To be implemented" (src/backend/surfaces.ts).
+ */
+export const SETTINGS_GRIDS: Partial<Record<SettingsTab, "plan" | "design">> = FLOWFORM ? {} : { plan: "plan", design: "design" };
 
 export function SettingsSpace({ place, user }: { place: Extract<Place, { kind: "settings" }>; user: UserInfo }) {
   const ui = useUi();
@@ -85,7 +92,9 @@ export function SettingsSpace({ place, user }: { place: Extract<Place, { kind: "
       </header>
       {!grid && (
         <div className="settings-body">
-          {place.tab === "general" ? (
+          {settingsSurface(place.tab) ? (
+            <ToBeImplemented surface={settingsSurface(place.tab)!} inline />
+          ) : place.tab === "general" ? (
             <GeneralTab user={user} />
           ) : place.tab === "agents" ? (
             <AgentsTab user={user} />

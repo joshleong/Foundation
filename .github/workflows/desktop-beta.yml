@@ -1,0 +1,106 @@
+# Foundation Beta: the desktop builds of the flowform-server line (apps/beta; Normal-AI-Vibe-Code/Foundation, 2026-12-04).
+# Foundation itself, on its own server, is built and published by desktop-release.yml.
+#
+# Foundation Beta (co.normallab.foundation.beta) installs next to the Electron "Foundation"
+# (co.normallab.flowform.desktop). Its updater is off (apps/client/src/update/updater.ts UPDATES_ON), so a build makes
+# no updater artifacts and needs no TAURI_SIGNING_* key; Josh's feed and key are never used.
+#
+# Run by hand only (Actions → Desktop beta → Run workflow). Nothing here publishes:
+#   - windows: the NSIS installer and the MSI, unsigned (as the Electron Windows installer is today)
+#   - macos:   the unsigned Foundation Beta.app (Apple silicon), zipped with ditto. It is signed with the
+#              Developer ID, notarized and stapled by Normal-Flowform/flowform-desktop's
+#              "Sign Foundation Beta (macOS)" workflow, which downloads this artifact by run id.
+# A person attaches the signed files to the GitHub release v<version> on this repo.
+
+name: Desktop beta
+
+on:
+  workflow_dispatch:
+
+concurrency:
+  group: desktop-beta
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: windows-latest
+            name: windows
+            tests: true # the tests and typecheck run once, here
+            bundles: nsis,msi
+          - os: macos-latest # Apple silicon
+            name: macos
+            tests: false
+            bundles: app
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 75
+    # flowform-protocol (apps/beta/src-tauri) comes from the Form Industries Cargo registry
+    # (.cargo/config.toml names it); Cargo sends this token to it and to nothing else
+    env:
+      CARGO_REGISTRIES_FORM_INDUSTRIES_TOKEN: ${{ secrets.HYPERFORM_CARGO_TOKEN }}
+      CARGO_REGISTRY_GLOBAL_CREDENTIAL_PROVIDERS: cargo:token
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: actions/setup-node@v5
+        with:
+          node-version: "22" # 22.16+ for node:sqlite's FTS5
+          cache: npm
+
+      - uses: dtolnay/rust-toolchain@stable
+
+      - uses: taiki-e/install-action@v2
+        with:
+          tool: wasm-bindgen@0.2.129
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: |
+            apps/beta/src-tauri -> target
+            apps/rune -> target
+
+      - run: npm ci --no-audit --no-fund
+
+      - name: Tests
+        if: matrix.tests
+        timeout-minutes: 15
+        run: npm test -w @foundation/client
+
+      - name: Typecheck
+        if: matrix.tests
+        run: npm run typecheck
+
+      - name: Build (unsigned, no updater artifacts)
+        run: npm run tauri:beta -- build --config src-tauri/tauri.release.conf.json --bundles ${{ matrix.bundles }}
+
+      - name: Collect (windows)
+        if: matrix.name == 'windows'
+        shell: bash
+        run: |
+          mkdir -p out
+          cp apps/beta/src-tauri/target/release/bundle/nsis/*-setup.exe out/
+          cp apps/beta/src-tauri/target/release/bundle/msi/*.msi out/
+          ls -l out
+
+      - name: Collect (macos)
+        if: matrix.name == 'macos'
+        run: |
+          mkdir -p out
+          APP="apps/beta/src-tauri/target/release/bundle/macos/Foundation Beta.app"
+          test -d "$APP"
+          /usr/libexec/PlistBuddy -c "Print :CFBundleIdentifier" "$APP/Contents/Info.plist"
+          ditto -c -k --sequesterRsrc --keepParent "$APP" "out/Foundation Beta-unsigned-mac-arm64.zip"
+          ls -l out
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: foundation-beta-${{ matrix.name }}
+          path: out/
+          if-no-files-found: error
+          retention-days: 14

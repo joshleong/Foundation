@@ -36,6 +36,7 @@ import { hyperformLine, type HyperFormState } from "../today/hyperformLogic";
 import { connectHyperForm, disconnectHyperForm } from "../today/hyperformConnect";
 import { ago, boardColumns, counts, issueUrl, PLAN, syncSentence, waitingWords, type PlanFilter } from "./plan";
 import type { Plan, PlanCard, PlanCardKind } from "@foundation/protocol";
+import { FLOWFORM } from "../backend/line";
 
 type Tab = "plan" | "services" | "places" | "renderer" | "releases";
 const TABS: Array<{ id: Tab; label: string }> = [
@@ -46,8 +47,15 @@ const TABS: Array<{ id: Tab; label: string }> = [
   { id: "releases", label: "Releases" },
 ];
 
-/** the release notes, bundled: every docs/blog/<version>.md, read as text at build time */
-export const POSTS = releasesFrom(import.meta.glob("../../../../docs/blog/*.md", { query: "?raw", import: "default", eager: true }) as Record<string, string>);
+/**
+ * the release notes, bundled: every docs/blog/<version>.md, read as text at build time. The Beta line
+ * (backend/line.ts) has its own, docs/blog/beta/<version>.md: its versions aren't Foundation's
+ */
+export const POSTS = releasesFrom(
+  (FLOWFORM
+    ? import.meta.glob("../../../../docs/blog/beta/*.md", { query: "?raw", import: "default", eager: true })
+    : import.meta.glob("../../../../docs/blog/*.md", { query: "?raw", import: "default", eager: true })) as Record<string, string>,
+);
 
 /** every release Foundation has had, bundled: docs/releases.json (settings/history.ts) */
 export const HISTORY: HistoryRelease[] = (Object.values(import.meta.glob("../../../../docs/releases.json", { import: "default", eager: true }))[0] as { releases?: HistoryRelease[] } | undefined)?.releases ?? [];

@@ -16,6 +16,7 @@
  * opened from the grid's tab.
  */
 
+import { CREATE_LIVE, tbiAction } from "../backend/surfaces";
 import { SunGlyph, PlusGlyph } from "./glyphs";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { AnimatePresence, motion } from "motion/react";
@@ -33,7 +34,7 @@ import { goSettings, type Place } from "../lib/place";
 import { ProfileFoot } from "./Profile";
 import { initials } from "./Presence";
 import { FloorEdge } from "./FloorEdge";
-import { ServerSwitch } from "../server/ServerSwitch";
+import { ServerSwitch } from "../backend/switch";
 import { NightOrb } from "./NightOrb";
 import { SpaceGlyph } from "./SpaceGlyph";
 import { LOCAL_GRID_ID } from "@foundation/protocol";
@@ -328,7 +329,7 @@ export function SidePane({ user, boards, current, place, onSwitch, onNew, onRena
           </button>
           )}
           {tree && mine && renaming !== b.id && (note || !isPageKind(kind)) && (
-            <button type="button" className="space-move" onClick={() => onNew(note ? "note" : "grid", b.id)} aria-label={`Create new ${note ? "note" : "grid"} inside ${b.name}`} data-tip={note ? "New note inside" : "New grid inside"}>
+            <button type="button" className="space-move" onClick={CREATE_LIVE ? () => onNew(note ? "note" : "grid", b.id) : undefined} aria-label={`Create new ${note ? "note" : "grid"} inside ${b.name}`} {...tbiAction(CREATE_LIVE, note ? "New note inside" : "New grid inside")}>
               ＋
             </button>
           )}
@@ -420,7 +421,7 @@ export function SidePane({ user, boards, current, place, onSwitch, onNew, onRena
               </div>
             </div>
             {!viewer && (
-              <button type="button" className="pane-new" onClick={() => onNew(ui.spacesView === "notes" ? "note" : "grid")} aria-label={ui.spacesView === "notes" ? "Create new note" : "Create new grid"} data-tip={ui.spacesView === "notes" ? "New note" : "New grid"} data-pane-new={ui.spacesView === "notes" ? "note" : "grid"}>
+              <button type="button" className="pane-new" onClick={CREATE_LIVE ? () => onNew(ui.spacesView === "notes" ? "note" : "grid") : undefined} aria-label={ui.spacesView === "notes" ? "Create new note" : "Create new grid"} {...tbiAction(CREATE_LIVE, ui.spacesView === "notes" ? "New note" : "New grid")} data-pane-new={ui.spacesView === "notes" ? "note" : "grid"}>
                 <PlusGlyph />
               </button>
             )}
@@ -443,7 +444,7 @@ export function SidePane({ user, boards, current, place, onSwitch, onNew, onRena
                   <div className="pane-empty is-create">
                     <span>No pages yet. A page opens here full size, and can go on any grid.</span>
                     {!viewer && (
-                      <button className="f-pill is-accent" onClick={() => onNew("note")}>
+                      <button className="f-pill is-accent" onClick={CREATE_LIVE ? () => onNew("note") : undefined} {...tbiAction(CREATE_LIVE, "New note")}>
                         New note
                       </button>
                     )}
@@ -463,7 +464,7 @@ export function SidePane({ user, boards, current, place, onSwitch, onNew, onRena
                 <div className="pane-empty is-create">
                   <span>No grids yet.</span>
                   {!viewer && (
-                    <button className="f-pill is-accent" onClick={() => onNew("grid")}>
+                    <button className="f-pill is-accent" onClick={CREATE_LIVE ? () => onNew("grid") : undefined} {...tbiAction(CREATE_LIVE, "New grid")}>
                       New grid
                     </button>
                   )}

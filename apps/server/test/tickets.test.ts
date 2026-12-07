@@ -320,6 +320,8 @@ test("client code puts the bearer only in an Authorization header, never in a UR
         assert.match(line, /authorization: `Bearer \$\{|const t = bearerToken\(\)/i, `${f}:${i + 1} uses the bearer outside an Authorization header`);
       });
   }
+  // Foundation on its own server keeps a bearer on the page (lib/api.ts); the Beta line holds none (the session is
+  // in Rust and the OS keychain, apps/beta/src-tauri/src/flowform/keychain.rs). Any use there is must be a header
   assert.ok(uses >= 1, "the client reads its bearer somewhere");
   // and nothing builds a URL with a session or token parameter
   for (const f of files) assert.doesNotMatch(readFileSync(f, "utf8"), /[?&](session|token|access_token|bearer)=\$\{/, `${f} puts a credential in a URL`);

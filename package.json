@@ -17,6 +17,7 @@
     "check:security": "node scripts/check-security.mjs",
     "check": "npm run typecheck && npm test && npm run check:security -- --diff origin/main --tree-if-no-ref",
     "tauri": "npm run tauri -w @foundation/client --",
+    "tauri:beta": "cd apps/beta && tauri",
     "services": "node scripts/sibling.mjs all",
     "slack": "node scripts/slack.mjs",
     "chat:import": "node scripts/chat-import.mjs",

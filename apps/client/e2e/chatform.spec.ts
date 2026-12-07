@@ -57,7 +57,7 @@ test("ChatForm on #/design: the chapter, day and night, and narrow", async ({ br
     const c = await browser.newContext({ viewport: { width, height: 1000 }, colorScheme: scheme });
     const p = await c.newPage();
     await p.goto("/#/design");
-    const section = p.locator(".design-section", { has: p.locator("h2", { hasText: /^ChatForm$/ }) });
+    const section = p.locator("#design-chatform");
     await section.scrollIntoViewIfNeeded();
     await expect(section.locator(".chat-msg").first()).toBeVisible();
     await settle(p, 900);

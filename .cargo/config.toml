@@ -1,0 +1,6 @@
+# The Form Industries Cargo registry: flowform-protocol (apps/beta/src-tauri, Foundation Beta) comes from here.
+# Foundation's own shell (apps/client/src-tauri) uses nothing from it and builds without a token.
+# No token in the repo: locally Cargo's own credentials answer for it; CI sets
+# CARGO_REGISTRIES_FORM_INDUSTRIES_TOKEN (.github/workflows/desktop-beta.yml).
+[registries.form-industries]
+index = "sparse+https://dock.apps.normallab.co/registry/form-industries/cargo/index/"

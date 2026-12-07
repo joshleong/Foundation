@@ -1,0 +1,47 @@
+[package]
+name = "tauri-app"
+version = "0.4.0"
+description = "A Tauri App"
+authors = ["you"]
+edition = "2021"
+
+# See more keys and their definitions at https://doc.rust-lang.org/cargo/reference/manifest.html
+
+[lib]
+# The `_lib` suffix may seem redundant but it is necessary
+# to make the lib name unique and wouldn't conflict with the bin name.
+# This seems to be only an issue on Windows, see https://github.com/rust-lang/cargo/issues/8519
+name = "tauri_app_lib"
+crate-type = ["staticlib", "cdylib", "rlib"]
+
+[build-dependencies]
+tauri-build = { version = "2", features = [] }
+
+[dependencies]
+tauri = { version = "2", features = [] }
+tauri-plugin-opener = "2"
+tauri-plugin-single-instance = "2"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+# Updates are off until after the flowform-server migration (TODO in src/lib.rs): no
+# tauri-plugin-updater / tauri-plugin-process until they point at our own feed.
+
+# flowform-server transport (src/flowform). The protocol crate comes from the Form Industries
+# registry (.cargo/config.toml at the repo root names it; no token in the repo).
+flowform-protocol = { version = "0.1.0", registry = "form-industries" }
+# Must match the server: yrs 0.28 with `small-client` (32-bit Yjs client ids).
+yrs = { version = "0.28", features = ["small-client"] }
+# Same TLS shape as tauri-plugin-updater: reqwest without a provider, ring installed at runtime.
+reqwest = { version = "0.13", default-features = false, features = ["json", "rustls-no-provider", "system-proxy"] }
+rustls = { version = "0.23", default-features = false, features = ["ring", "std"] }
+url = "2"
+uuid = { version = "1", features = ["v4"] }
+thiserror = "2"
+tokio = { version = "1", features = ["rt-multi-thread", "macros", "net", "time", "sync", "io-util"] }
+# `__rustls-tls`: wss:// through the same rustls + ring as reqwest, verified by the OS (rustls-platform-verifier)
+tokio-tungstenite = { version = "0.30", features = ["__rustls-tls"] }
+rustls-platform-verifier = "0.7"
+# the session token lives in the OS keychain (Keychain, Credential Manager, Secret Service)
+keyring = { version = "3", features = ["apple-native", "windows-native", "sync-secret-service", "crypto-rust"] }
+futures-util = { version = "0.3", default-features = false, features = ["sink", "std"] }
+

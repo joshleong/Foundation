@@ -13,6 +13,12 @@
   },
   {
     "rule": "secret-file",
+    "file": "apps/client/.env.beta",
+    "match": "apps/client/.env.beta",
+    "why": "Vite's beta-mode settings (Foundation Beta): which line the build is and the default flowform-server URL, no secret. Read by vite build --mode beta."
+  },
+  {
+    "rule": "secret-file",
     "file": "apps/slack-agent/.env.sample",
     "match": "apps/slack-agent/.env.sample",
     "why": "The Slack agent's template with every value empty, kept under the name its upstream sample uses."

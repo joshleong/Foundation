@@ -1,4 +1,5 @@
 import { memo, useEffect, useMemo, useRef, useState } from "react";
+import type { Placeholder } from "@foundation/protocol";
 import { AgentPill } from "../characters/AgentPill";
 import { ChannelNubs } from "./ChannelNubs";
 import {
@@ -127,6 +128,7 @@ export const NoteView = memo(function NoteView({ note, pos, isActive, getScale }
     </>
   );
 
+  const placeholder = (note as { placeholder?: Placeholder }).placeholder;
   return (
     <ObjectFrame
       id={note.id}
@@ -142,9 +144,11 @@ export const NoteView = memo(function NoteView({ note, pos, isActive, getScale }
       headerExtras={bar}
       onRename={rename}
       bodyClass="note-body"
-      cardClass={"note-card" + (note.bare ? " is-bare" : "") + (note.ref ? " is-page" : "")}
+      // schema 7: a card the migration kept but no client draws yet (floor plan, camera feed, board jump, …) is a
+      // grayed-out note that says "To be implemented"; its original data stays on the card (protocol schema7.ts)
+      cardClass={"note-card" + (note.bare ? " is-bare" : "") + (note.ref ? " is-page" : "") + (placeholder ? " is-tbi" : "")}
     >
-      <div style={{ ["--h" as string]: `${note.h}px` }} className="note-inner card-fill" data-size={note.size ?? "m"}>
+      <div style={{ ["--h" as string]: `${note.h}px` }} className="note-inner card-fill" data-size={note.size ?? "m"} data-tbi-kind={placeholder?.kind}>
         <ChannelNubs id={note.id} />
         {note.createdBy && !source && (
           <AgentPill name={note.createdBy} tip={`Written by ${note.createdBy}, an agent`} />

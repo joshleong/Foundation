@@ -17,14 +17,24 @@
  *    can't carry a header, so each one first trades the bearer for a
  *    one-time, 30-second ticket for that socket's path (`openSocket`).
  *    The session never goes in a URL.
+ *
+ * **Two lines, one door.** This is Foundation on its own server. A build of the Beta line
+ * (`VITE_BACKEND=flowform`, backend/line.ts) talks only to flowform-server, from Rust: there each
+ * name below hands over to backend/apiFlowform.ts, where what flowform-server doesn't answer yet is
+ * "To be implemented". The page then holds no session at all.
  */
 
 import type { AgentEvent, SearchHit, UserInfo } from "@foundation/protocol";
 import { CLIENT_VERSION } from "./version";
+import { FLOWFORM } from "../backend/line";
+import * as beta from "../backend/apiFlowform";
+import { ApiError } from "../backend/errors";
+
+export { ApiError } from "../backend/errors";
 
 const SERVER_KEY = "foundation-server";
 /** the server this build was made for (empty: the page's own origin) */
-export const BUILT_SERVER = (import.meta.env.VITE_FOUNDATION_SERVER as string | undefined)?.replace(/\/$/, "") ?? "";
+export const BUILT_SERVER = FLOWFORM ? beta.BUILT_SERVER : ((import.meta.env.VITE_FOUNDATION_SERVER as string | undefined)?.replace(/\/$/, "") ?? "");
 
 function chosenServer(): string | null {
   try {
@@ -34,10 +44,11 @@ function chosenServer(): string | null {
   }
 }
 
-export const SERVER = (chosenServer() ?? BUILT_SERVER).replace(/\/$/, "");
+export const SERVER = FLOWFORM ? beta.SERVER : (chosenServer() ?? BUILT_SERVER).replace(/\/$/, "");
 
 /** point this device at another server (empty: the one it was built for); the page reloads */
 export function chooseServer(url: string) {
+  if (FLOWFORM) return beta.chooseServer(url);
   const u = url.trim().replace(/\/$/, "");
   try {
     if (!u || u === BUILT_SERVER) localStorage.removeItem(SERVER_KEY);
@@ -55,12 +66,14 @@ const serverOrigin = (() => {
 })();
 
 /** the server is another origin: sign in for a bearer and send it as a header (above) */
-export const BEARER = typeof window !== "undefined" && serverOrigin !== window.location.origin;
+export const BEARER = FLOWFORM || (typeof window !== "undefined" && serverOrigin !== window.location.origin);
 
 const BEARER_KEY = `foundation-bearer:${serverOrigin}`;
 
 /** this device's session with this server, when it holds a bearer (never in a URL) */
 export function bearerToken(): string | null {
+  // the Beta line: the page never holds a session (it lives in Rust and the OS keychain)
+  if (FLOWFORM) return null;
   try {
     return localStorage.getItem(BEARER_KEY);
   } catch {
@@ -82,10 +95,12 @@ export function authHeaders(): Record<string, string> {
 }
 
 export function serverUrl(path: string) {
+  if (FLOWFORM) return beta.serverUrl(path);
   return `${SERVER}${path}`;
 }
 
 export function wsUrl(path: string) {
+  if (FLOWFORM) return beta.wsUrl(path);
   const base = SERVER || window.location.origin;
   return base.replace(/^http/, "ws") + path;
 }
@@ -97,6 +112,7 @@ export function wsUrl(path: string) {
  * could be had (offline, signed out): callers treat it like a dropped socket.
  */
 export async function openSocket(path: string, query = ""): Promise<WebSocket> {
+  if (FLOWFORM) return beta.openSocket(path, query);
   // every socket says which client opens it: a server may refuse one older than it still works with (4426, or 426 for the ticket)
   const q = `?${query ? `${query}&` : ""}client=${encodeURIComponent(CLIENT_VERSION)}`;
   if (!authHeaders().authorization) return new WebSocket(wsUrl(path + q));
@@ -104,17 +120,8 @@ export async function openSocket(path: string, query = ""): Promise<WebSocket> {
   return new WebSocket(wsUrl(`${path}${q ? `${q}&` : "?"}ticket=${encodeURIComponent(ticket)}`));
 }
 
-export class ApiError extends Error {
-  constructor(
-    public status: number,
-    message: string,
-  ) {
-    super(message);
-  }
-}
-
 /** where the server is, as a person would say it */
-export const SERVER_NAME = serverOrigin.replace(/^https?:\/\//, "");
+export const SERVER_NAME = FLOWFORM ? beta.SERVER_NAME : serverOrigin.replace(/^https?:\/\//, "");
 
 /**
  * fetch, but a server that can't be reached says so. The browser's own error
@@ -123,6 +130,7 @@ export const SERVER_NAME = serverOrigin.replace(/^https?:\/\//, "");
  * and that's what the person needs to read. Status 0, as an upload's does.
  */
 export async function reach(input: string, init?: RequestInit): Promise<Response> {
+  if (FLOWFORM) return beta.reach(input, init);
   try {
     return await fetch(input, init);
   } catch (e) {
@@ -132,6 +140,7 @@ export async function reach(input: string, init?: RequestInit): Promise<Response
 }
 
 export async function api<T = unknown>(path: string, init: RequestInit & { json?: unknown } = {}): Promise<T> {
+  if (FLOWFORM) return beta.api<T>(path, init);
   const { json, ...rest } = init;
   const res = await reach(serverUrl(path), {
     credentials: "include",
@@ -154,13 +163,16 @@ export async function api<T = unknown>(path: string, init: RequestInit & { json?
 }
 
 export const me = () => api<{ user: UserInfo | null }>("/api/me");
-export const authConfig = () => api<{ google: boolean; devLogin: boolean; flowform?: { url: string }; invite?: boolean; version?: string; minClient?: string | null }>("/auth/config");
+type AuthConfig = { google: boolean; devLogin: boolean; flowform?: { url: string }; invite?: boolean; version?: string; minClient?: string | null };
+export const authConfig = (): Promise<AuthConfig> => (FLOWFORM ? beta.authConfig() : api<AuthConfig>("/auth/config"));
 /**
  * desktop: Google through flowform in the system browser; the window polls with a secret only it holds, and
  * shows `code`, which the browser shows back before the person presses "This is me"
  */
-export const flowformBegin = () => api<{ url: string; poll: string; code: string; expiresIn: number }>("/auth/flowform/begin", { method: "POST" });
-export async function flowformPoll(poll: string) {
+type SignInBegun = { url: string; poll: string; code: string; expiresIn: number };
+export const flowformBegin = (): Promise<SignInBegun> => (FLOWFORM ? beta.flowformBegin() : api<SignInBegun>("/auth/flowform/begin", { method: "POST" }));
+export async function flowformPoll(poll: string): Promise<{ status: "pending" | "ok" | "error"; user?: UserInfo; error?: string; session?: string }> {
+  if (FLOWFORM) return beta.flowformPoll(poll);
   // the poll secret is this request's Authorization (it replaces any bearer); with a bearer transport, ask for the session in the body
   const r = await api<{ status: "pending" | "ok" | "error"; user?: UserInfo; error?: string; session?: string }>(`/auth/flowform/poll${BEARER ? "?bearer=1" : ""}`, {
     method: "POST",
@@ -170,6 +182,7 @@ export async function flowformPoll(poll: string) {
   return r;
 }
 export async function devLogin(email: string, name: string) {
+  if (FLOWFORM) return beta.devLogin(email, name);
   const r = await api<{ user: UserInfo; session?: string }>("/auth/dev", { method: "POST", json: BEARER ? { email, name, bearer: true } : { email, name } });
   if (r.session) keepBearer(r.session);
   return { user: r.user };
@@ -179,6 +192,7 @@ export async function devLogin(email: string, name: string) {
  * (apps/server/src/network.ts): the link's code, or the email and the short code. Exchanged by POST, never kept
  */
 export async function inviteSignIn(body: { code: string } | { email: string; short: string }) {
+  if (FLOWFORM) return beta.inviteSignIn(body);
   const r = await api<{ user: UserInfo; session?: string }>("/auth/invite", { method: "POST", json: BEARER ? { ...body, bearer: true } : body });
   if (r.session) keepBearer(r.session);
   return { user: r.user };
@@ -228,7 +242,8 @@ export async function whoAmI(): Promise<{ user: UserInfo | null; offline: boolea
     return { user, offline: false };
   } catch (e) {
     // status 0 is a server that couldn't be reached (`reach`): that's offline, not signed out
-    if (e instanceof ApiError && e.status > 0 && e.status < 500) return { user: null, offline: false };
+    // the Beta line: an update-required refusal (426) is a gate the shell draws (backend/gates.ts), not a sign-out
+    if (e instanceof ApiError && e.status > 0 && e.status < 500 && !(FLOWFORM && e.status === 426)) return { user: null, offline: false };
     try {
       const kept = localStorage.getItem(ME_KEY);
       return { user: kept ? (JSON.parse(kept) as UserInfo) : null, offline: true };
@@ -255,6 +270,7 @@ export interface UploadedFile {
 
 /** Upload with progress (XHR — fetch can't report upload progress). */
 export function uploadFile(file: File, board: string, onProgress?: (f: number) => void): Promise<UploadedFile> {
+  if (FLOWFORM) return beta.uploadFile<UploadedFile>(file, board, onProgress);
   return new Promise((resolve, reject) => {
     const xhr = new XMLHttpRequest();
     xhr.open("POST", serverUrl(`/api/files?board=${encodeURIComponent(board)}&name=${encodeURIComponent(file.name)}`));
@@ -292,6 +308,7 @@ export function streamAgent(
   onEvent: (e: AgentEvent) => void,
   signal: AbortSignal,
 ) {
+  if (FLOWFORM) return beta.streamAgent(body, onEvent, signal);
   return readEvents(
     reach(serverUrl("/api/agent"), {
       method: "POST",
@@ -306,11 +323,13 @@ export function streamAgent(
 
 /** Follow a run that's already going (a reloaded tab): everything so far, then live. */
 export function followRun(id: string, onEvent: (e: AgentEvent) => void, signal: AbortSignal) {
+  if (FLOWFORM) return beta.followRun(id, onEvent, signal);
   return readEvents(reach(serverUrl(`/api/agent/runs/${encodeURIComponent(id)}/events`), { credentials: "include", headers: authHeaders(), signal }), onEvent);
 }
 
 /** fetch a file of this server's (`/files/…`) with this device's session, wherever the server is */
 export function fetchFile(path: string, init: RequestInit = {}) {
+  if (FLOWFORM) return beta.fetchFile(path, init);
   return fetch(path.startsWith("/") ? serverUrl(path) : path, { credentials: "include", ...init, headers: { ...authHeaders(), ...(init.headers ?? {}) } });
 }
 
@@ -320,6 +339,7 @@ export function fetchFile(path: string, init: RequestInit = {}) {
  * stopped; returns the stop function.
  */
 export function eventStream(path: string, onData: (data: string) => void): () => void {
+  if (FLOWFORM) return beta.eventStream(path, onData);
   let stopped = false;
   let ctrl: AbortController | null = null;
   let tries = 0;

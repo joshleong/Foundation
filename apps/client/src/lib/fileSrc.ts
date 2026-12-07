@@ -31,6 +31,8 @@ import {
   type ImageTier,
 } from "./imageCache";
 import { isLodDisabled, isSkippableImage, loadImageTier } from "./imageLod";
+// a flowform-server board's media: presigned addresses, asked from Rust (flowform/media.ts)
+import { isFlowformSrc, useFlowformSrc } from "../flowform/media";
 
 if (typeof window !== "undefined") {
   setImageCacheOrigin(() => SERVER || window.location.origin);
@@ -75,6 +77,8 @@ export function keepLocalCopy(src: string, url: string) {
 }
 
 export function useFileSrc(src: string | null | undefined, enabled = true, opts?: FileSrcOptions): string | undefined {
+  const flowform = useFlowformSrc(src, enabled);
+  if (isFlowformSrc(src)) src = null;
   const local = src ? localCopies.get(src) : undefined;
   const width = opts?.width;
   const priority = opts?.priority ?? 1;
@@ -205,6 +209,7 @@ export function useFileSrc(src: string | null | undefined, enabled = true, opts?
     };
   }, [src, enabled, targetTier, tiered, viaBearer, priority, reqKey, minWidth, local]);
 
+  if (flowform) return flowform;
   if (!src) return undefined;
   if (local) return local;
   if (!server) return src;

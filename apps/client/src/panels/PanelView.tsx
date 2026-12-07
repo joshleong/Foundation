@@ -10,6 +10,7 @@
  * once engaged (click), so panning the grid over them stays smooth.
  */
 
+import { assetSrc, useFlowformSrc } from "../flowform/media";
 import { openNeuron } from "../neuron/open";
 import { JobWhat, type JobShown } from "./JobWhat";
 import { PipelineBody } from "./PipelineView";
@@ -721,7 +722,12 @@ function MachineHold({ page, from, viewer }: { page: Exclude<MachinePage, { kind
 
 /** the file itself: what it can be done with is in its tray (FileTray.tsx), under the card, not in it */
 function FilePreview({ panel }: { panel: PanelMeta }) {
-  const { url, name, mime } = fileOf(panel);
+  const file = fileOf(panel);
+  const { name, mime } = file;
+  // flowform-server (the Beta line): the room's file, presigned (flowform/media.ts); else the file's own address
+  const room = activeBoard()?.roomState() ? activeBoard()!.boardId : null;
+  const presigned = useFlowformSrc(room && panel.fileId ? assetSrc(room, panel.fileId) : null);
+  const url = room && panel.fileId ? presigned : file.url;
   const look = useCadLook(panel.id);
   const [text, setText] = useState<string | null>(null);
   const host = useRef<HTMLDivElement>(null);
