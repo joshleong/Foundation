@@ -174,6 +174,40 @@ body.resizing-v .section-card,
 .section-card.section-dragging .section-header {
   cursor: grabbing;
 }
+/* The section's head is its carrier (2026-12-06, Josh: "for their meta-level UI to animate when you roll over a
+   section or a card"; DESIGN §5 Card chrome): under the pointer it takes the carrier's tone, which slides down out
+   of the section's top edge on the cards' clock (--dur-quick, --ease-out-soft, back after a 140 ms linger; a clip,
+   no fade). Its name, pills and tools stay where they are. */
+.section-header::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  border-radius: calc(var(--radius-pane) - 1px) calc(var(--radius-pane) - 1px) 0 0;
+  background: var(--carrier);
+  pointer-events: none;
+  clip-path: inset(0 0 100% 0);
+  transition: clip-path var(--dur-quick) var(--ease-out-soft) 140ms;
+}
+@media (hover: hover) {
+  .section-card:not(.is-mini, .section-dragging):hover > .section-header::before {
+    clip-path: inset(0);
+    transition-delay: 0s;
+  }
+}
+.section-card:not(.is-mini).is-hover > .section-header::before,
+.section-card:not(.is-mini).confirming > .section-header::before,
+.section-card:not(.is-mini) > .section-header:focus-within::before {
+  clip-path: inset(0);
+  transition-delay: 0s;
+}
+/* one carrier forward at a time, the innermost under the pointer: while a card in it has its chrome out, the
+   section's head steps back to its paper, so the card's bar never runs into the section's head */
+.section-card:has(> .section-body > .section-content > .obj-slot > .frame-anchor.bar-rise:not(.is-folded):is(:hover, .is-hover, :focus-within, .dragging, .is-confirming)) > .section-header:not(:focus-within)::before,
+body.is-connecting .section-header::before {
+  clip-path: inset(0 0 100% 0);
+  transition-delay: 0s;
+}
 
 .section-name {
   font-family: var(--font);
@@ -1684,12 +1718,13 @@ body.rewiring {
    32 px buttons, the picker and the link field 32, letters 16, words 14, glyphs a fifth larger. */
 /* and the formatting is the box, grown down (2026-11-26, Josh: "the formatting should be in the box at the
    bottom"): flush on the card's foot, the card's paper and edge, a hairline over it; the words keep their place */
+/* (2026-12-06) on the carrier: the carrier's width and tone, under the face's foot, like a file's tray */
 .frame-card > .rich-bar-slot.is-under {
   z-index: 5;
-  top: 100%;
+  top: calc(100% + 1px);
   bottom: auto;
-  left: -1px;
-  right: -1px;
+  left: -5px;
+  right: -5px;
   justify-content: stretch;
 }
 .frame-card > .rich-bar-slot.is-under .rich-bar {
@@ -1697,20 +1732,17 @@ body.rewiring {
   max-width: none;
   /* one line: a narrow note's last buttons wait under More (RichText.tsx, useToolbarFit) */
   height: 40px;
-  padding: 0 var(--space-2);
+  padding: 0 calc(var(--space-2) + 4px);
   overflow: visible;
-  border: 1px solid var(--line-strong);
-  border-top-color: var(--line);
-  border-radius: 0 0 var(--radius-card) var(--radius-card);
-  background: var(--paper-raised);
+  border: 0;
+  border-radius: 0 0 calc(var(--radius-card) + 4px) calc(var(--radius-card) + 4px);
+  background: var(--carrier);
   box-shadow: none;
 }
-/* while it is out, the card's corners square off and the one ring goes round it too (on the slide's clock: the
-   card carries .is-writing-bar from the moment the toolbar is asked for until it is put away, RichText.tsx) */
+/* while it is out, the one ring and the carrier go round it too (on the slide's clock: the card carries
+   .is-writing-bar from the moment the toolbar is asked for until it is put away, RichText.tsx) */
 .frame-card.is-writing-bar {
   --ring-bottom: 40px;
-  border-bottom-left-radius: 0;
-  border-bottom-right-radius: 0;
 }
 /* writing in it: the card's ring is the one outline (the words draw none of their own) */
 .frame-card .rich-text:focus-visible,
@@ -1740,8 +1772,10 @@ body.rewiring {
 }
 .frame-card:fullscreen > .rich-bar-slot.is-under .rich-bar {
   flex: 0 1 auto;
+  padding: 0 var(--space-2);
+  border: 1px solid var(--line-strong);
   border-radius: var(--radius-card);
-  border-top-color: var(--line-strong);
+  background: var(--paper-raised);
   box-shadow: var(--shadow-sheet);
   clip-path: none;
 }
@@ -2184,20 +2218,28 @@ body.is-viewer .sec-rest-open.is-make {
   gap: var(--space-3);
   padding: 0 var(--space-2) 0 var(--space-3);
 }
+/* The carrier (2026-12-06, Josh: "I'd like to apply this background light grey card to foundation cards as well for
+   their meta-level UI to animate when you roll over a section or a card"): while a card's chrome is out, its bar,
+   its tray or its formatting and a 4 px rim round it are one light grey carrier (--carrier) the white face sits on.
+   The face keeps its paper, hairline, corners and place by the pixel. The bar and the tray are the carrier's width
+   (the card's and the rim either side), flush on the face's edge, no border of their own, their outer corners at
+   the card radius + 4, concentric with the face's. The rim is .frame-card::before (below). They grow out from behind
+   the face on the chrome's clock: the bar's clip opens up and outward as the rim's spread grows, so they meet at
+   every frame. --ring-x is the rim (4 px while the bar is out), read by the ring and the rim alike. */
 .frame-anchor.bar-rise:not(.is-folded) > .frame-card > .frame-header {
   top: auto;
-  bottom: 100%;
-  left: -1px;
-  right: -1px;
-  border: 1px solid var(--line-strong);
-  border-bottom-color: var(--line);
-  border-radius: var(--radius-card) var(--radius-card) 0 0;
-  background: var(--paper-raised);
+  bottom: calc(100% + 1px);
+  left: -5px;
+  right: -5px;
+  padding: 0 calc(var(--space-2) + 4px) 0 calc(var(--space-3) + 4px);
+  border: 0;
+  border-radius: calc(var(--radius-card) + 4px) calc(var(--radius-card) + 4px) 0 0;
+  background: var(--carrier);
   box-shadow: none;
   opacity: 1;
   visibility: hidden;
   translate: 0 100%;
-  clip-path: inset(-4px -4px 100% -4px);
+  clip-path: inset(-4px 4px 100% 4px);
   transition:
     translate var(--dur-quick) var(--ease-out-soft) 140ms,
     clip-path var(--dur-quick) var(--ease-out-soft) 140ms,
@@ -2206,28 +2248,47 @@ body.is-viewer .sec-rest-open.is-make {
 .frame-anchor.bar-rise:not(.is-folded):is(.is-hover, .dragging, .is-confirming, :focus-within) > .frame-card > .frame-header {
   visibility: visible;
   translate: 0 0;
-  clip-path: inset(-4px -4px 0 -4px);
+  clip-path: inset(-4px 0 0 0);
   transition-delay: 0s;
 }
 @media (hover: hover) {
   .frame-anchor.bar-rise:not(.is-folded):hover > .frame-card > .frame-header {
     visibility: visible;
     translate: 0 0;
-    clip-path: inset(-4px -4px 0 -4px);
+    clip-path: inset(-4px 0 0 0);
     transition-delay: 0s;
   }
   .frame-anchor.bar-rise:not(.is-folded):hover > .frame-card {
     --ring-top: 36px;
-    border-top-left-radius: 0;
-    border-top-right-radius: 0;
+    --ring-x: 4px;
   }
 }
 .frame-anchor.bar-rise:not(.is-folded):is(.is-hover, .dragging, .is-confirming, :focus-within) > .frame-card {
   --ring-top: 36px;
+  --ring-x: 4px;
 }
-.frame-anchor.bar-rise:not(.is-folded):is(.is-hover, .dragging, .is-confirming, :focus-within, .bar-linger) > .frame-card {
-  border-top-left-radius: 0;
-  border-top-right-radius: 0;
+/* the rim: the carrier round the face's sides and foot, drawn under the face as a spread that grows from nothing
+   (no fade). Two more spreads, shifted by the radius + 4 towards the bar and towards the tray or the formatting,
+   square the rim's corners where they meet those, and fill the face's own round corners there with carrier. */
+.frame-anchor.bar-rise > .frame-card::before {
+  content: "";
+  position: absolute;
+  z-index: -1;
+  inset: -1px;
+  border-radius: var(--radius-card);
+  pointer-events: none;
+  box-shadow:
+    0 0 0 var(--ring-x, 0px) var(--carrier),
+    0 calc(-1 * min(var(--ring-top, 0px), var(--radius-card) + 4px)) 0 var(--ring-x, 0px) var(--carrier),
+    0 min(var(--ring-bottom, 0px), var(--radius-card) + 4px) 0 var(--ring-x, 0px) var(--carrier);
+  transition: box-shadow var(--dur-quick) var(--ease-out-soft) 140ms;
+}
+.frame-anchor:is(:hover, .is-hover, .dragging, .is-confirming, :focus-within) > .frame-card::before,
+.frame-card.is-writing-bar::before {
+  transition-delay: 0s;
+}
+.frame-card:fullscreen::before {
+  display: none;
 }
 /* while a wire is being dragged, the chrome stays out of the way of the ports */
 body.is-connecting .frame-anchor.bar-rise > .frame-card > :is(.frame-header, .frame-tray) {
@@ -2236,6 +2297,7 @@ body.is-connecting .frame-anchor.bar-rise > .frame-card > :is(.frame-header, .fr
 body.is-connecting .frame-card {
   --ring-top: 0px !important;
   --ring-bottom: 0px !important;
+  --ring-x: 0px !important;
 }
 /* minimized, it is the card (40 tall: a pixel all round inside its edge) */
 .frame-anchor.bar-rise.is-folded .frame-header {
@@ -2271,17 +2333,16 @@ body.is-connecting .frame-card {
 .frame-tray {
   position: absolute;
   z-index: 4;
-  top: 100%;
-  left: -1px;
-  right: -1px;
+  top: calc(100% + 1px);
+  left: -5px;
+  right: -5px;
   height: var(--tray-h);
-  border: 1px solid var(--line-strong);
-  border-top-color: var(--line);
-  border-radius: 0 0 var(--radius-card) var(--radius-card);
-  background: var(--paper-raised);
+  padding: 0 4px;
+  border-radius: 0 0 calc(var(--radius-card) + 4px) calc(var(--radius-card) + 4px);
+  background: var(--carrier);
   visibility: hidden;
   translate: 0 -100%;
-  clip-path: inset(100% -4px -4px -4px);
+  clip-path: inset(100% 4px -4px 4px);
   transition:
     translate var(--dur-quick) var(--ease-out-soft) 140ms,
     clip-path var(--dur-quick) var(--ease-out-soft) 140ms,
@@ -2290,7 +2351,7 @@ body.is-connecting .frame-card {
 .frame-anchor.has-tray:is(.is-hover, .is-confirming, :focus-within):not(.dragging) > .frame-card > .frame-tray {
   visibility: visible;
   translate: 0 0;
-  clip-path: inset(0 -4px -4px -4px);
+  clip-path: inset(0 0 -4px 0);
   transition-delay: 0s;
 }
 .frame-anchor.has-tray:is(.is-hover, .is-confirming, :focus-within):not(.dragging) > .frame-card {
@@ -2300,18 +2361,12 @@ body.is-connecting .frame-card {
   .frame-anchor.has-tray:hover:not(.dragging) > .frame-card > .frame-tray {
     visibility: visible;
     translate: 0 0;
-    clip-path: inset(0 -4px -4px -4px);
+    clip-path: inset(0 0 -4px 0);
     transition-delay: 0s;
   }
   .frame-anchor.has-tray:hover:not(.dragging) > .frame-card {
     --ring-bottom: var(--tray-h);
-    border-bottom-left-radius: 0;
-    border-bottom-right-radius: 0;
   }
-}
-.frame-anchor.has-tray:is(.is-hover, .is-confirming, :focus-within, .bar-linger):not(.dragging) > .frame-card {
-  border-bottom-left-radius: 0;
-  border-bottom-right-radius: 0;
 }
 
 /* One selection ring (2026-12-05, Josh: "the blue line animates in inconsistently around the note"): drawn once,
@@ -2322,16 +2377,20 @@ body.is-connecting .frame-card {
   position: absolute;
   z-index: 6;
   top: calc(-1px - var(--ring-top, 0px));
-  bottom: calc(-1px - var(--ring-bottom, 0px));
-  left: -1px;
-  right: -1px;
-  border-radius: var(--radius-card);
+  /* round the carrier: its rim at the foot when nothing hangs under the card */
+  bottom: calc(-1px - max(var(--ring-bottom, 0px), var(--ring-x, 0px)));
+  left: calc(-1px - var(--ring-x, 0px));
+  right: calc(-1px - var(--ring-x, 0px));
+  border-radius: calc(var(--radius-card) + var(--ring-x, 0px));
   box-shadow: 0 0 0 2.5px var(--select);
   opacity: 0;
   pointer-events: none;
   transition:
     top var(--dur-quick) var(--ease-out-soft) 140ms,
-    bottom var(--dur-quick) var(--ease-out-soft) 140ms;
+    bottom var(--dur-quick) var(--ease-out-soft) 140ms,
+    left var(--dur-quick) var(--ease-out-soft) 140ms,
+    right var(--dur-quick) var(--ease-out-soft) 140ms,
+    border-radius var(--dur-quick) var(--ease-out-soft) 140ms;
 }
 .frame-card.ctx-active::after {
   opacity: 1;
@@ -2395,6 +2454,14 @@ body.is-connecting .frame-card {
 }
 [data-card-chrome] .oncall-cell.is-chat-demo {
   width: auto;
+}
+/* a section's head at rest and forward (CardChromeDemo SectionHead) */
+.carrier-demo-section {
+  position: relative;
+  height: 120px;
+}
+.carrier-demo-section > .section-card {
+  inset: 0;
 }
 /* a CAD card with its chrome out, and its part in each look (design/CadLooksDemo.tsx) */
 [data-cad-looks] {
@@ -4201,6 +4268,50 @@ input.frame-title.frame-rename {
   background: transparent;
   border: 1px dashed var(--line-strong);
   border-bottom-color: transparent;
+  /* no carrier under a note without paper (2026-12-06): its bar keeps the card's width, and its corners square off */
+  bottom: 100%;
+  left: -1px;
+  right: -1px;
+  padding: 0 var(--space-2) 0 var(--space-3);
+  border-radius: var(--radius-card) var(--radius-card) 0 0;
+  clip-path: inset(-4px -4px 100% -4px);
+}
+.frame-anchor.bar-rise:not(.is-folded):is(.is-hover, .dragging, .is-confirming, :focus-within) > .frame-card.note-card.is-bare > .frame-header {
+  clip-path: inset(-4px -4px 0 -4px);
+}
+.frame-anchor.bar-rise:not(.is-folded):is(.is-hover, .dragging, .is-confirming, :focus-within, .bar-linger) > .frame-card.note-card.is-bare {
+  --ring-x: 0px;
+  border-top-left-radius: 0;
+  border-top-right-radius: 0;
+}
+@media (hover: hover) {
+  .frame-anchor.bar-rise:not(.is-folded):hover > .frame-card.note-card.is-bare > .frame-header {
+    clip-path: inset(-4px -4px 0 -4px);
+  }
+  .frame-anchor.bar-rise:not(.is-folded):hover > .frame-card.note-card.is-bare {
+    --ring-x: 0px;
+    border-top-left-radius: 0;
+    border-top-right-radius: 0;
+  }
+}
+.frame-card.note-card.is-bare::before {
+  display: none;
+}
+.frame-card.note-card.is-bare > .rich-bar-slot.is-under {
+  top: 100%;
+  left: -1px;
+  right: -1px;
+}
+.frame-card.note-card.is-bare.is-writing-bar {
+  border-bottom-left-radius: 0;
+  border-bottom-right-radius: 0;
+}
+.frame-card.note-card.is-bare:not(:fullscreen) > .rich-bar-slot.is-under .rich-bar {
+  padding: 0 var(--space-2);
+  border: 1px solid var(--line-strong);
+  border-top-color: var(--line);
+  border-radius: 0 0 var(--radius-card) var(--radius-card);
+  background: var(--paper-raised);
 }
 .frame-card.note-card.is-bare > .frame-header :is(.icon-btn, .frame-title, .grip) {
   border-radius: var(--radius-paper);
