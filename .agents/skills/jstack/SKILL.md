@@ -15,7 +15,8 @@ Files next to this one:
 - `playbooks/feature.md`: new or changed behaviour.
 - `playbooks/cleanup.md`: the same behaviour in less, simpler code.
 - `playbooks/design.md`: how something looks, reads or handles. The taste it applies is in
-  `design/`: `taste.md`, `cards.md`, `flow.md`, `floor.md`, `play.md`, `panels.md`, `critique.md`, and
+  `design/`: `taste.md`, `cards.md`, `flow.md`, `floor.md`, `play.md`, `panels.md`, `guides.md`,
+  `critique.md`, and
   `project.md` for this repository's tokens and gates.
 - `principles.md`: the principles the playbooks cite, by name.
 - `writing.md`: how replies, docs, commit messages and PR bodies are written.
@@ -31,7 +32,7 @@ Files next to this one:
    A question with no change is not jstack: answer it.
 3. Copy the playbook's steps into the task list verbatim before the first edit, and keep one
    step in progress.
-4. Read `AGENTS.md` (the invariants), `SPEC.md` §3 and §7 for the area, `DESIGN.md` for anything
+4. Read `CLAUDE.md` (the invariants), `SPEC.md` §3 and §7 for the area, `DESIGN.md` for anything
    drawn, and the area's doc in `docs/` (`timeline.md`, `chatform.md`, `server.md`, …). Those
    rules outrank this skill. Where jstack and a rule disagree, the rule wins.
 5. If the work is a plan-board card, move it to Doing in `docs/plan.json` before the first edit.
