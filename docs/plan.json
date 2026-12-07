@@ -578,6 +578,15 @@
       "issue": 230
     },
     {
+      "id": "mac-session-checks",
+      "title": "For Josh's personal account, on the MacBook: the checks only a Mac can run (WebKit frames, the Mac app's notes, a remote desktop from the Mac)",
+      "kind": "plan",
+      "milestone": "polish",
+      "area": "perf",
+      "status": "next",
+      "body": "Josh, 2026-12-07: \"Let's leave a card for my personal account to work on.\" For the Claude session on Josh's MacBook Pro, signed in with his personal account (the Office PC's sessions can't run these: Playwright's WebKit on Windows draws the whole page in software, and there is no Mac app here). Work from a fresh clone of main; push to main as the other sessions do, staging only this card's files. 1. WebKit frames (takes over the Mac run of *webkit-frames*, #244): `PERF_GPU=1 npm run e2e -w @foundation/client -- webkit-frames`, headed at 2×. On 2026-12-01 zoom out and in was 41–48 fps and pan with the board fitted 49–50; the wire layer was the cost (docs/evidence/2026-11-24_mac-studio-perf/: hiding .port-layer gave 45 fps). Do the far-zoom work there (the wires drawn into one canvas when far, or cards' DOM culled off screen), measured on the Mac before and after; evidence in docs/evidence/<date>_webkit-frames/. 2. A note's formatting in the Mac app's WebKit (SPEC §0.50, checked only in Chromium): `npm run e2e -w @foundation/client -- note-format` with WebKit, and by hand in the installed Mac app's window: the style picker, highlight and code, a screenshot pasted into the words, the words' right-click, Frame it and Neuron view on a card's bar. 3. `e2e/note-keys.spec.ts` 3 in WebKit (pasting a copied note on the grid) fails on Windows with and without §0.50: see whether it fails on the Mac too, and fix it if it's Foundation's (SPEC §7). 4. Tailnet · Remote from the other side (SPEC §3, docs in Settings → Remote): turn on Screen Sharing on the MacBook (System Settings → General → Sharing), then from the Office PC open it in a section and sign in with the Mac's own user; note whether the tailnet should move from the personal one (tail80f1da) to formindustries.co. Done when each is checked or fixed with evidence, SPEC §3 and §7 say so, and this card moves to Review."
+    },
+    {
       "id": "webkit-frames",
       "title": "Hold the Mac's engine to 60 fps in the harness: a WebKit frames spec on a studio board",
       "kind": "plan",
@@ -3086,6 +3095,15 @@
       "status": "review",
       "body": "Josh, 2026-12-06: \"bringing in the latest designs from creation especially on the flow and input of data.\" Built (SPEC §0.49): Creation's Stepper on Foundation's tokens for a tool card's number values and a logic node's number params; a wire's dash says how its data gets there (made on the grid, on a timer, read from outside). Check: test/stepper.test.ts, test/wire-way.test.ts, e2e/number-route.spec.ts, evidence in docs/evidence/2026-12-06_number-and-route. Left: the council's Runs, a VM's memory and a remote desktop's port as steppers; Creation's slider with a unit, readouts and name-and-value rows; a look under Rune, the desktop window and WebKit.",
       "issue": 304
+    },
+    {
+      "id": "creation-inputs-remaining",
+      "title": "From Creation, the rest: the last bare number fields, name-and-value rows, readouts, and a route on short wires",
+      "kind": "plan",
+      "milestone": "ship",
+      "area": "wires",
+      "status": "next",
+      "body": "Josh, 2026-12-06: \"bringing in the latest designs from creation especially on the flow and input of data.\" 2026-12-07: \"leave a card for my personal account to work on.\" This card is the rest of that work, written to be picked up cold. Done already (SPEC §0.49, commit 0cd5711, card creation-stepper-wire-route): the Stepper (apps/client/src/components/Stepper.tsx) on tool cards and logic nodes, and a wire's dash as its route (apps/client/src/shell/wireWay.ts). Read first: C:\\Dev\\Creation docs/DESIGN-LANGUAGE.md (Components; Media nodes and editors), docs/BOARD.md (Wires; A run on the Board), src/ui/{RangeSlider,Readouts,Stepper}.tsx, src/ui/media/PropRows.tsx, src/board/traffic.ts; here, docs/flows.md (A wire's route, and a number on a card) and DESIGN §5 Stepper and §5.1 rule 7a. Creation's own agent was never reached (a message to its session expired unread), so ask Josh or that session whether anything newer than Creation 5f1fe48 changes these designs before building. To do, each on tokens, on #/design first, day and night, with a unit test and a real-browser check: (1) The three bare number fields left: the council's Runs (characters/CouncilSession.tsx, data-convene-turns; e2e/council-dialog.spec.ts fills it), a VM's memory (panels/LocalVm.tsx) and a remote desktop's port (panels/RemoteDesktop.tsx), each through the Stepper; then a test like Creation's src/ui/no-raw-controls.test.ts that lists files with a raw number or range input and may only shrink. (2) Name-and-value rows (Creation's PropGroups): the name left in mono dim, the value right in tabular mono with its unit, a derived value marked ƒ; use them for a tool card's metrics and a port's card where it shows fields. (3) Readouts: a tool's figures as one ruled grid of tiles on the panel's ground, in place of the tool card's metric blocks, if (2) does not already cover it; pick one, do not build both. (4) The slider with a unit (Creation's RangeSlider, itself Vision's ADR-203): only where a card has a bounded value a person sweeps; name the card first, and skip it if none does. (5) A dash on a short wire: two cards side by side have a wire a few pixels long, so its route shows only in the tooltip; decide whether the port pill should carry the route too. (6) Decide, with Josh, whether Creation's run phases on a card (queued, running, waiting, held, failed, done) and its broadcast route belong here at all: Foundation's wires carry values as they change, they are not a graph run on a press. Keep: a number's write stays the same updatePanel of tool.params or logic.params; nothing new is stored for a route; viewers can't write. Check: npm test and typecheck in apps/client, e2e number-route, nodes, form-tools and council-dialog; evidence under docs/evidence/<date>_creation-inputs; then a look under Rune, the desktop window and WebKit, which the first slice never had."
     }
   ]
 }
