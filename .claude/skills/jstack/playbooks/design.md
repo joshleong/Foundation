@@ -18,7 +18,8 @@ digital twins and things that behave like objects.
 2. **Read the taste.** `design/taste.md` whole, then the chapter for the surface: `design/cards.md`,
    `design/flow.md` (ports, wires, tags, carriers), `design/floor.md` (the isometric floor),
    `design/play.md` (weight, places, delight), `design/panels.md` (panels, studios, drawers and
-   lists). Then `design/project.md`: this project's tokens,
+   lists), `design/guides.md` (a line that shows while something is resized, snapped, aligned or
+   dropped). Then `design/project.md`: this project's tokens,
    documents and gates. The project's design document outranks this skill.
 3. **Look at what is there.** Open the real surface and take a screenshot at 100 % and at the zoom
    people use it at, in each theme, at each width it can have (a panel: 260, 400 and 560 px). Write down what is wrong in the words of `design/critique.md`
@@ -45,6 +46,9 @@ digital twins and things that behave like objects.
    design that only works at rest is not finished.
 10. **Record it.** Before and after pictures (synthetic content) in the project's evidence folder,
     the decisions from step 4 in the project's design document, and the change in its log.
+    Where the owner's review gave a rule, write it into the design document in his words and its
+    general form into the matching chapter of `design/` (`design/project.md` says how), so the next
+    surface starts from it.
 
 **Reply:** what the surface looks like now and why, in the owner's words where they gave them; the
 decisions; the gates and what they printed; the pictures; what is not done.

@@ -879,7 +879,8 @@ body.is-connecting .sec-layout,
 
 .gutter {
   position: absolute;
-  z-index: 4;
+  /* over the lit line (.gutter-trace, 6), so the knob sits on it */
+  z-index: 7;
   display: flex;
   align-items: center;
   justify-content: center;
@@ -966,7 +967,6 @@ body.is-connecting .sec-layout,
 .gutter-line {
   border-radius: var(--radius-pill);
   background: color-mix(in srgb, var(--color-frost) 10%, transparent);
-  transition: transform 0.25s var(--ease-spring);
 }
 
 .gutter-col .gutter-line {
@@ -979,39 +979,42 @@ body.is-connecting .sec-layout,
   width: 100%;
 }
 
-.gutter:hover .gutter-line,
-.gutter:active .gutter-line,
-.gutter.is-lit .gutter-line {
-  background: color-mix(in srgb, var(--color-pulse) 55%, transparent);
-  transform: scale(1.6);
-}
-
-/* The whole line a resize moves (2026-12-04, Josh: "highlighting the whole section line that gets affected"):
-   every stretch of the boundary, through the corners between sections, while it is under the pointer or being
-   dragged; lines picked to move together stay lit in the selection colour (components/GridGutters.tsx) */
+/* The line a resize moves (2026-12-04, Josh: "highlighting the whole section line that gets affected";
+   2026-12-07: "a thinner blue line … very light and possibly dashed when showing over a section that is
+   inbetween it, and it should be contiguous"). One hairline from the boundary's first track to its last,
+   1.5 px on the screen at any zoom, over the sections and their cards: solid in the road between sections,
+   lighter and dashed across a section that spans it. It is the only thing that lights (the stretch's own
+   line stays at rest under it); lines picked to move together are the same hairline in the selection colour,
+   with a soft edge (components/GridGutters.tsx) */
 .gutter-trace {
   position: absolute;
-  z-index: 3;
+  z-index: 6;
   pointer-events: none;
-  border-radius: var(--radius-pill);
-  background: color-mix(in srgb, var(--color-pulse) 70%, transparent);
-  box-shadow: 0 0 0 var(--w) color-mix(in srgb, var(--color-pulse) 16%, transparent);
+  background: var(--adjust-line);
   animation: gutter-trace-in var(--dur-quick) var(--ease-out-soft);
 }
 .gutter-trace-col {
   width: var(--w);
   margin-left: calc(var(--w) / -2);
+  --along: to bottom;
 }
 .gutter-trace-row {
   height: var(--w);
   margin-top: calc(var(--w) / -2);
+  --along: to right;
+}
+.gutter-trace.is-through {
+  --dash-ink: var(--adjust-line-through);
+  background: repeating-linear-gradient(var(--along), var(--dash-ink) 0 var(--dash), transparent var(--dash) calc(var(--dash) * 2));
 }
 .gutter-trace.is-picked {
   background: var(--select);
   box-shadow: 0 0 0 var(--w) var(--select-soft);
 }
-.gutter-trace.is-picked.is-hot {
-  box-shadow: 0 0 0 calc(var(--w) * 1.7) var(--select-soft);
+.gutter-trace.is-picked.is-through {
+  --dash-ink: color-mix(in srgb, var(--select) 45%, transparent);
+  background: repeating-linear-gradient(var(--along), var(--dash-ink) 0 var(--dash), transparent var(--dash) calc(var(--dash) * 2));
+  box-shadow: none;
 }
 @keyframes gutter-trace-in {
   from {

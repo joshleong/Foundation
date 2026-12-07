@@ -286,6 +286,7 @@ import { CadFeedDemo } from "./CadFeedDemo";
 import { MediaNotesDemo } from "./MediaNotesDemo";
 import { TimelineDemo } from "../timeline/TimelineDesign";
 import { TextDemo } from "./TextDemo";
+import { SectionLinesDemo } from "./SectionLinesDemo";
 
 const SURFACES = ["void", "abyss", "panel", "raise"];
 const INKS = ["frost", "mist", "dim"];
@@ -1901,6 +1902,10 @@ function DesignSections() {
 
       <Section title="Release history" note="The Changes panel's Releases face (2026-11-27): this app first, then every release Foundation has had (docs/releases.json, from the v* tags; each CI build writes itself on top). The head is raised paper: the mark in pulse, an eyebrow (THIS APP, or THIS APP · FROM THE CHECKOUT), the version in display 300/40 tabular (a checkout adds +n in dim 20), released date and commit in mist 12; then What's new (or a checkout's Not released yet, then what its release changed) as rows of 13/1.4 with each change's kind glyph in dim. The faces' bar carries the version again as a code-face pill at its right, on every face. History: the tally (releases · changes · days since the first) in mist with frost numbers; the rhythm, one bar per day in pulse (a line-coloured stub on days without one); then each day's eyebrow and its releases as rows: a code pill with the version (pulse with on-fill text on the running one), the title 13/500, changes and time in dim 11, NOTES in moss where a person wrote a post. A row opens to its changes, its commit, and the post. The Code face marks the commit each release was cut from with the same pill.">
         <ReleaseHistoryDemo releases={HISTORY} posts={POSTS} />
+      </Section>
+
+      <Section title="Section lines" note="2026-12-07, Josh: “a thinner blue line … very light and possibly dashed when showing over a section that is inbetween it, and it should be contiguous”. The line a resize moves is a guide, not an object: one hairline, 1.5 px on the screen at any zoom, from the boundary's first track to its last, over the sections and their cards and under its knob. Solid in the road between sections (--adjust-line, the focus colour at 60 %); across a section that spans it, dashed 4 on 4 off and lighter (--adjust-line-through, 30 %). No ring, no glow, no scaling, and nothing else lights with it. Picked to move with others it is the same hairline in --select with a soft 1.5 px edge. Night: the same line in the room's white.">
+        <SectionLinesDemo />
       </Section>
 
       <Section title="A card's menu, pinned and minimized" note="Right-click any card: its name, then Frame it, Full screen and Minimize; Pin to the section or Unpin (a table), Let it fill the section or Show as a card (an app), Float or Dock; Inputs and outputs… (the right pane: every port with its type, what is on it now in full, and each card it is wired to); Open as a tab (an app); Copy a link; Remove in the bad colour, last. A viewer gets the ones that change nothing. A table's cells keep their own menu. Pinned, a table leaves the flow and spans its section on the section's own paper: no card under it, its rules only, at the section's exact width; the flow's cards lie over it. A section a person adds starts with one. Minimized, a card is its bar alone (40 tall), always showing, with ▢ to restore.">
