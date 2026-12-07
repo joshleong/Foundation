@@ -47,6 +47,9 @@ interface ObjectBase {
 export interface TableMeta extends ObjectBase {
   cols: number;
   rows: number;
+  /** the card's drawn size, when its corner was pulled (protocol TableDoc.w/h); its cells scroll inside */
+  w?: number;
+  h?: number;
   /** the lens on what's wired into it (protocol TableDoc.feed; the server fills the table through it, flows.ts) */
   feed?: TableFeed;
 }
@@ -199,11 +202,38 @@ export const SECTION_HEADER = 42;
 export const SECTION_INSET = 20;
 export const CONTENT_PAD = 28;
 
-export function tablePixelSize(t: { cols: number; rows: number }) {
+/** a table's cells, whole */
+export function tableCellsSize(t: { cols: number; rows: number }) {
   return {
     w: ROWNUM_W + t.cols * CELL_W,
     h: HEADER_H + COLHEAD_H + t.rows * CELL_H,
   };
+}
+
+/** a table card's size on the grid: the size its corner was pulled to, else its cells whole */
+export function tablePixelSize(t: { cols: number; rows: number; w?: number; h?: number }) {
+  const cells = tableCellsSize(t);
+  return { w: t.w ?? cells.w, h: t.h ?? cells.h };
+}
+
+/** the smallest a table card is pulled to: a row number, a column and a row under its header */
+export const TABLE_MIN = { w: ROWNUM_W + CELL_W, h: HEADER_H + COLHEAD_H + CELL_H * 2 };
+
+/**
+ * A table card pulled by its corner (2026-12-06). It keeps the size, its cells scrolling inside; pulled back out
+ * to its cells' own size (within 12 px) it goes back to following them.
+ */
+export function sizeTable(id: string, w: number, h: number) {
+  const t = state.tables[id];
+  if (!t) return;
+  const cells = tableCellsSize(t);
+  const nw = Math.round(Math.max(TABLE_MIN.w, Math.min(2400, w)));
+  const nh = Math.round(Math.max(TABLE_MIN.h, Math.min(1800, h)));
+  const next = { ...t, w: Math.abs(nw - cells.w) < 12 ? undefined : nw, h: Math.abs(nh - cells.h) < 12 ? undefined : nh };
+  if (next.w === t.w && next.h === t.h) return;
+  if (next.w === undefined) delete next.w;
+  if (next.h === undefined) delete next.h;
+  set({ tables: { ...state.tables, [id]: next } });
 }
 
 /** height of a card's hover bar (it overlays the card; it adds nothing to the size) */

@@ -195,6 +195,12 @@ export interface TableDoc extends ObjectBaseDoc {
   kind: "table";
   cols: number;
   rows: number;
+  /**
+   * the card's drawn size on the grid when a person pulled its corner (2026-12-06, Josh: "Tables are not-resizable
+   * on the grid"); its cells scroll inside. Unset: as large as its cells.
+   */
+  w?: number;
+  h?: number;
   /** the lens on what's wired into it (port `rows`), when a person set one (flows.ts) */
   feed?: TableFeed;
 }
