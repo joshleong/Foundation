@@ -34,7 +34,8 @@ interface is a **twin** of the thing, not a form about it. So:
 - **Colour is information.** A hue means a kind of data, a state or the one route in question.
   A typical screen is under 5 % coloured pixels. One accent, for the action in hand.
 - **Lines are thin.** 1 px hairlines for structure, 1.5 to 2 px for a wire, never more for a
-  border. State and selection are never a thick outline (see Tells).
+  border. State and selection are never a thick outline (see Tells). A line that shows only while
+  a hand adjusts something is a guide: thinner and lighter still (`guides.md`).
 - **Type does the hierarchy.** Figures are large, tabular and dark; their labels small and muted;
   units smaller and muted beside the figure. Identifiers are mono. Two weights on a card (regular
   and semibold) and at most three sizes.
@@ -59,6 +60,8 @@ interface is a **twin** of the thing, not a form about it. So:
 | An icon in a tinted circle on every row | The icon alone, in ink or muted, at text size |
 | Shadows stacked for depth | One tone step and a hairline; one shadow on what is lifted |
 | Gradients, glows, glass on work surfaces | Solid tokens |
+| A thick, ringed bar for the line being dragged; a guide that stops at a card or hides behind one | One hairline, whole, dashed and lighter where it crosses a surface (`guides.md`) |
+| A line made bolder with `scale()` | A width: a scaled line grows past its ends |
 | Paddings of 6, 10, 14 mixed | The 4 px grid, equal insets |
 | Everything a pill | The corner scale: control, card face, carrier |
 | Motion at rest (pulsing, shimmer) | Motion only when work moves or a hand acts |

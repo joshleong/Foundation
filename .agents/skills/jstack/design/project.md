@@ -16,13 +16,25 @@
 - **Where the flow is drawn:** `components/CardWiring.tsx`, `components/WireLayer.tsx`,
   `shell/wireGeometry.ts` (the routing rules `design/flow.md` builds on), sections in
   `components/SectionView.tsx`.
+- **Where guides are drawn:** the line a resize moves is `.gutter-trace` (App.css, placed by
+  `components/GridGutters.tsx` from `lib/gridLines.ts` → `gutterRuns`; a run that is `interior` is a
+  section the line passes through, so it is the dashed kind). Tokens `--adjust-line`,
+  `--adjust-line-through`; picked lines use `--select`, `--select-soft`. The contract is DESIGN.md
+  "Section seams", shown on `#/design` → Section lines, measured by
+  `apps/client/e2e/section-lines.spec.ts`.
 - **Rules that bind a design here:** blue is focus and the one forward action by day; at night the
   room is greys and white with orange or yellow only for indicators; violet always means an agent;
   one `backdrop-filter` per composited region; a slide, never a fade, for card chrome; one
-  selection ring.
+  selection ring; a guide is a 1.5 px hairline, whole, dashed where it crosses a section
+  (`guides.md`).
 - **Gates:** `npm test`, `npm run typecheck`; the component on `#/design` first; `npm run dev` and
   a look at http://localhost:1430 in day and night; the matching spec in `apps/client/e2e`; for
   anything that animates, the frames run.
+- **A rule the owner gives in review** goes into `DESIGN.md` in the row for that surface, dated,
+  with his words quoted, and with the numbers that were built. Its general form (what it says about
+  every surface of that kind) goes into the matching chapter here, or a new chapter when none
+  fits, in the same change. The skill grows from what he says, never from a guess at what he
+  might.
 - **Evidence:** `docs/evidence/<date>_<slice>/`. SPEC §3 and §7 and the plan board say what is now true.
 - **Taking something from outside.** The repository is public. Before a pattern, a motion, a font,
   an icon or a snippet from another site or library goes in, read its terms and write the exact
