@@ -22,6 +22,7 @@ import { config } from "./config.ts";
 import { callMcpTool } from "./mcpclient.ts";
 import { one } from "./db.ts";
 import { t3Url } from "./t3paths.ts";
+import { CREATION_MAX_ANSWER, readCreationFlows, type CreationFlows } from "./creationflows.ts";
 import { dropStreamedState, readFactoryTwin, runWords, takeStreamedState, TWIN_CONNECTOR, twinConnectorState, type FactoryTwin } from "./factorytwin.ts";
 
 export interface ConnectorState {
@@ -442,9 +443,26 @@ function foundation(): ConnectorState {
   };
 }
 
+/** what the Hub said of its flows: the lists, or why there are none */
+type HubFlows = { ok: true; lists: CreationFlows } | { ok: false; why: string };
+
+/** Creation's flows, from its Hub (docs/creation-flows.md). An older Hub has no such list and says 404 */
+async function creationFlows(hubUrl: string): Promise<HubFlows> {
+  try {
+    const res = await timed(fetch(`${hubUrl}/v1/boards`), 2500);
+    if (res.status === 404) return { ok: false, why: "this Hub doesn't list them yet" };
+    if (!res.ok) return { ok: false, why: `the Hub answered ${res.status}` };
+    const body = await timed(res.text(), 2500);
+    if (body.length > CREATION_MAX_ANSWER) return { ok: false, why: "the Hub's list is too long to read" };
+    return { ok: true, lists: readCreationFlows(JSON.parse(body)) };
+  } catch (e) {
+    return { ok: false, why: e instanceof SyntaxError ? "the Hub's list isn't JSON" : offlineReason(e, hubUrl) };
+  }
+}
+
 async function creation(): Promise<ConnectorState> {
   const app = process.env.CREATION_URL || "http://127.0.0.1:5173";
-  const hubUrl = process.env.CREATION_HUB_URL || "http://127.0.0.1:4317";
+  const hubUrl = (process.env.CREATION_HUB_URL || "http://127.0.0.1:4317").replace(/\/$/, "");
   const [appUp, hub] = await Promise.all([
     timed(fetch(app), 1500).then((r) => r.ok).catch(() => false),
     timed(fetch(`${hubUrl}/v1/health`), 1500)
@@ -452,16 +470,29 @@ async function creation(): Promise<ConnectorState> {
       .catch(() => null),
   ]);
   if (!appUp && !hub) throw new Error("not running — `npm run services` starts it beside Foundation");
+  const read: HubFlows = hub ? await creationFlows(hubUrl) : { ok: false, why: "the Hub is down" };
+  const flows = read.ok ? read.lists.flows : [];
   return {
     id: "creation",
     name: "Creation",
     ok: true,
     url: app,
-    summary: [appUp ? `studio at ${app.replace(/^https?:\/\//, "")}` : null, hub ? `Hub v${hub.version ?? "?"} (agents + key vault)` : null].filter(Boolean).join(" · "),
+    summary: [
+      appUp ? `studio at ${app.replace(/^https?:\/\//, "")}` : null,
+      hub ? `Hub v${hub.version ?? "?"} (agents + key vault)` : null,
+      read.ok ? plural(flows.length, "flow") : null,
+    ]
+      .filter(Boolean)
+      .join(" · "),
     metrics: [
       { label: "Studio", value: appUp ? "up" : "down", tone: appUp ? "ok" : "warn" },
       { label: "Creation Hub", value: hub ? "up" : "down", tone: hub ? "ok" : "warn" },
+      // unknown says unknown, and why: a count is shown only when the Hub gave one
+      { label: "Flows", value: read.ok ? flows.length : `unknown: ${read.why}` },
+      ...(read.ok && read.lists.left.length ? [{ label: "Flows left out", value: read.lists.left.join(", "), tone: "warn" as const }] : []),
     ],
+    // record lists in `detail` are the card's outlets (outlets.ts): the first is what its plain out port carries
+    ...(read.ok ? { detail: { flows, latestResults: read.lists.latestResults } } : {}),
     checkedAt: Date.now(),
   };
 }

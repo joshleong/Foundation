@@ -77,6 +77,20 @@ Archive. Foundation does not run Creation's nodes, and does not copy its engine.
 5. **The same players.** Creation's picture, film, sound and model players are what a media card
    should show. That is the `shared-ui` card, not this one.
 
+## Where it stands (2026-12-07)
+
+Step 2 is built on the branch `feat/creation-flows-connector`, not merged to `main`.
+
+- Built: `apps/server/src/creationflows.ts` reads the Hub's answer into the two lists, and `creation()` in
+  `connectors.ts` asks the Hub at `GET /v1/boards` and puts them in the connector's `detail`.
+- The answer it reads: `{ boards: [{ project, nodes, wires, lastRun: { at, state }, results: [{ id, name, kind, at }] }] }`.
+  Step 1 has to answer in that shape, or this reader changes with it.
+- Checked: `apps/server/test/creationflows.test.ts`, 5 of 5, against a stand-in Hub; the server's typecheck.
+- Not run: the whole `npm test`, the client's typecheck, `npm run check`, and the card in the running app.
+- Left to do: step 1 in Creation (no Hub answers `/v1/boards` yet, so today the card says
+  "Flows: unknown: this Hub doesn't list them yet"); SPEC §3 and §7; the full gates; then the merge to `main`,
+  which is a desktop release.
+
 ## Not decided
 
 - Whether step 3 is worth building before step 4. If Creation opens in a second, a link may be

@@ -1423,8 +1423,8 @@
       "kind": "plan",
       "milestone": "apps",
       "area": "connectors",
-      "status": "backlog",
-      "body": "Josh, 2026-12-06: Foundation should start taking in the flow work done in Creation (its Board is now the one flow engine for Creation and Vision). The proposal is docs/creation-flows.md, not yet approved: Creation's Hub lists the Boards of projects that are not private; Foundation's Creation connector reads that list and offers it as outlets a table can take; later a flow opens in a section as read-only cards and wires. Foundation never runs a Creation node and never reads a private project. Step 1 is a change in Creation's repository. Checked when built: a server test against a stand-in Hub, the offline sentence, and #/design for the flow's cards."
+      "status": "next",
+      "body": "Josh, 2026-12-06: Foundation should start taking in the flow work done in Creation (its Board is now the one flow engine for Creation and Vision). The proposal is docs/creation-flows.md, not yet approved: Creation's Hub lists the Boards of projects that are not private; Foundation's Creation connector reads that list and offers it as outlets a table can take; later a flow opens in a section as read-only cards and wires. Foundation never runs a Creation node and never reads a private project. Step 1 is a change in Creation's repository. Checked when built: a server test against a stand-in Hub, the offline sentence, and #/design for the flow's cards. 2026-12-07: step 2 is built on the branch feat/creation-flows-connector (apps/server/src/creationflows.ts, connectors.ts creation(), apps/server/test/creationflows.test.ts 5 of 5 against a stand-in Hub; the server's typecheck). Left for whoever picks this up: step 1 in Creation's Hub (GET /v1/boards in the shape docs/creation-flows.md gives), the whole npm test and npm run check, SPEC §3 and §7, then the merge to main."
     },
     {
       "id": "installers",
