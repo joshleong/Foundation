@@ -1864,6 +1864,123 @@ body.rewiring {
   }
 }
 
+/* the style picker (2026-12-06, plan note-format-menu): the caret's block as its mark and name, and a menu of every
+   block a note keeps, each beside its mark and written in its own look */
+.rich-kind {
+  position: relative;
+  flex-shrink: 0;
+  display: inline-flex;
+}
+.rich-btn.rich-kind-btn {
+  gap: 5px;
+  padding: 0 6px 0 5px;
+  background: var(--color-panel);
+  color: var(--color-frost);
+}
+.rich-kind-name {
+  font: 500 var(--text-12) / 1 var(--font-sans);
+}
+.rich-kind-btn svg:last-child {
+  color: var(--color-mist);
+}
+.rich-kind-short {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 14px;
+  font: 700 var(--text-11) / 1 var(--font-sans);
+  letter-spacing: -0.02em;
+}
+.rich-kind-short.is-p {
+  font-weight: 500;
+}
+.rich-kinds {
+  position: fixed;
+  z-index: 70; /* over the card and the floor, as the emoji picker and the context menu are */
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  width: 232px;
+  padding: var(--space-1);
+  border-radius: var(--radius-card);
+  border: 1px solid var(--line-strong);
+  background: var(--paper-raised);
+  box-shadow: var(--shadow-sheet);
+  animation: rich-more-in var(--dur-quick) var(--ease-out-soft);
+}
+/* on #/design: the menu as it hangs, in the page's flow */
+.rich-kinds.is-specimen {
+  position: static;
+  animation: none;
+}
+.rich-kind-row {
+  display: grid;
+  grid-template-columns: 28px 1fr;
+  align-items: center;
+  gap: var(--space-2);
+  min-height: 34px;
+  padding: 3px var(--space-2) 3px 3px;
+  border: 0;
+  border-radius: var(--radius-paper);
+  background: transparent;
+  color: var(--color-frost);
+  text-align: left;
+  cursor: pointer;
+}
+.rich-kind-row.is-at {
+  background: color-mix(in srgb, var(--color-frost) 7%, transparent);
+}
+.rich-kind-row.is-on .rich-kind-mark {
+  color: var(--color-pulse);
+  background: color-mix(in srgb, var(--color-pulse) 12%, transparent);
+}
+.rich-kind-mark {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  border-radius: var(--radius-paper);
+  background: var(--color-panel);
+  color: var(--color-mist);
+}
+.rich-kind-words {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+.rich-kind-label {
+  font: 500 var(--text-13) / 1.1 var(--font-sans);
+  white-space: nowrap;
+}
+.rich-kind-label.is-h1 {
+  font-size: var(--text-16);
+  font-weight: 700;
+}
+.rich-kind-label.is-h2 {
+  font-size: var(--text-14);
+  font-weight: 650;
+}
+.rich-kind-label.is-h3 {
+  font-weight: 650;
+}
+.rich-kind-label.is-quote {
+  padding-left: 7px;
+  border-left: 2px solid var(--line-strong);
+  color: var(--ink-soft);
+}
+.rich-kind-label.is-pre {
+  font: 500 var(--text-12) / 1.1 var(--mono);
+}
+.rich-kind-hint {
+  font: 400 var(--text-11) / 1.2 var(--font-sans);
+  color: var(--color-mist);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
 /* the text size: a small A and a large A, a step down and a step up */
 .rich-sizes {
   flex-shrink: 0;
@@ -2711,6 +2828,10 @@ body.is-viewer .chrome-icons .frame-card {
   overscroll-behavior-x: contain;
 }
 .note-rendered pre code { background: none; padding: 0; }
+/* a code block written in a note (formatBlock pre) holds its words directly: mono, as a fenced block reads */
+.note-rendered pre { font-family: var(--mono); font-size: calc(12px * var(--note-scale, 1)); white-space: pre-wrap; }
+/* a highlight, ==words== (2026-12-06, plan note-format-menu): the warn tone, soft, day and night */
+.note-rendered mark { background: color-mix(in srgb, var(--color-warn) 30%, transparent); color: inherit; border-radius: 2px; padding: 0 1px; }
 .note-rendered blockquote {
   border-left: 3px solid var(--line-strong);
   padding-left: 12px;

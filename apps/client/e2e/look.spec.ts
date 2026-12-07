@@ -241,8 +241,11 @@ test("right-click a card: minimize and restore it, unpin and pin a table, see wh
   const noteId = Object.keys(st0.notes)[0];
   const tableId = Object.keys(st0.tables)[0];
 
-  // the note: its menu, then Minimize
-  const items = await menu(`[data-obj-id="${noteId}"] .frame-card`);
+  // the note: its menu (from its bar: a right-click in its words is the words' own, plan note-format-menu), then Minimize
+  await admin.evaluate((i) => (window as any).__foundation.setState({ snapRequest: { kind: "object", id: i, nonce: Math.random() } }), noteId);
+  await settle(admin, 1500);
+  await admin.locator(`[data-obj-id="${noteId}"] .frame-card`).first().hover({ force: true });
+  const items = await menu(`[data-obj-id="${noteId}"] .frame-header`);
   for (const want of ["Frame it", "Full screen", "Minimize", "Float freely", "Copy a link to it", "Remove this note"]) expect(items.some((i) => i.includes(want)), want).toBe(true);
   await admin.screenshot({ path: `${SHOTS}/07-card-menu.png` });
   await pick("Minimize");

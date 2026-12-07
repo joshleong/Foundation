@@ -136,4 +136,5 @@ Measured on this machine (`nodes.test.ts`): a flow pass over 50 wired, idle node
 
 - **A prompt as a lens.** "Pull out what matters from BomForm" in words would be a model call, and a model call spends money. So it has to run when a person presses it, never on every change, and its answer is written like the filter's. The filter lens is the deterministic half.
 - **Prompt → 3D character.** A note or text output wired into a character card's identity, with each paid stage still pressed by a person (`requirePerson` on the stage route). The chip already shows a character's stage generating with its progress.
+- **Creation's flows.** Creation's connector card puts nothing on its port. `docs/creation-flows.md` is the proposal for reading its Board's flows as lists, and later as cards (plan: *creation-flows*, Backlog).
 - **Apps' inputs are still client-delivered.** A frame gets `foundation:input` only while someone has the board open. That's unchanged.

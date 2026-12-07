@@ -24,7 +24,11 @@ Use this on screenshots, never on the code. Make each pass alone.
 11. **Zoomed out.** At half size: do cards still read as kind, title and state? Do bays still
     line up?
 12. **Night.** The same passes in the dark theme. Tone steps must survive; shadows usually do not.
-13. **Cover the name.** Could this be any product's screen? Then the object is missing; add more
+13. **Ours, and real.** Every control is one of the product's own (no raw range input, native
+    select or `title` tooltip). No label above a heading that says what the heading says, and no
+    heading over two lines. Every chart, number and name has data behind it; unknown says unknown.
+    Nothing moves unless a person moved it or something arrived.
+14. **Cover the name.** Could this be any product's screen? Then the object is missing; add more
     of the thing, not more style.
 
 Rank findings: **broken** (unreadable, unreachable, misleading), **loud** (a tell from `taste.md`),

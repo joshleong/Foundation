@@ -12,7 +12,7 @@
  */
 
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
-import { htmlToMarkdown, RichToolbar } from "../components/RichText";
+import { htmlToMarkdown, richCommand, RichToolbar } from "../components/RichText";
 import { renderMarkdown } from "../utils/markdown";
 
 type Marks = Parameters<typeof RichToolbar>[0]["marks"];
@@ -121,8 +121,7 @@ export function CharacterWords({ value, readOnly = false, placeholder, label, on
   const command = (cmd: string, v?: string) => {
     if (!el.current) return;
     restore();
-    if (cmd === "quote") document.execCommand("formatBlock", false, readMarks().quote ? "p" : "blockquote");
-    else document.execCommand(cmd, false, v);
+    richCommand(cmd, v);
     touched();
     setMarks(readMarks());
   };

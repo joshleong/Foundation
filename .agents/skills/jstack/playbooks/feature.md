@@ -14,6 +14,8 @@ You own the design. Plan it, have it built, review it, prove it.
    the one where each piece of state has one owner, each task has one way to do it, and callers
    need to know least. Prefer extending an existing shape (a card kind, a board section, a tool)
    to adding a parallel one.
+   For anything drawn, do `playbooks/design.md` steps 1 to 5 here: the inventory, the one idea,
+   the taste, what is there, and the component it extends.
 4. **Subtract first.** Remove what the feature makes dead or redundant before adding to it.
 5. **Plan the throughput,** as four task-list items. Write `n/a: <reason>` rather than dropping one.
    - Blocking first steps: the shape and anything every slice needs.
@@ -25,7 +27,7 @@ You own the design. Plan it, have it built, review it, prove it.
    keep the design and the review in the lead.
 7. **Prove it on the matching surface.** Server tests for the shape and the invariants, `#/design`
    and the running app in day and night for the interface, the e2e spec for anything two people or
-   two layouts see. Save the evidence. A wrong surface or an "inconclusive" result is not a pass:
+   two layouts see. Anything drawn goes through the `design` playbook's look (steps 7 and 8). Save the evidence. A wrong surface or an "inconclusive" result is not a pass:
    say so.
 8. **Document it.** SPEC §3 and §7, the area's doc, and the card's column in `docs/plan.json`.
 9. **Stress a contested design.** If two shapes were close, try to break the chosen one with a run
