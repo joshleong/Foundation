@@ -8,6 +8,8 @@ Use this on screenshots, never on the code. Make each pass alone.
    faces, one dark element each. Many similar masses means everything is medium.
 3. **Outlines.** Count the borders thicker than 1 px and the things framed in ink or accent. Each
    needs a reason; state and selection are not reasons.
+   Then, with something held (a line dragged, a card carried): is the guide a hairline, whole
+   from end to end, lighter where it crosses a surface, and the only thing lit (`guides.md`)?
 4. **Edges.** Follow the left edge of text down a card, then across cards. Two or three x
    positions, reused. Then check each container's insets: equal, on the 4 px grid.
 5. **Type.** Cover the labels: are the figures still readable as the content? Cover the figures:

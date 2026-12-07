@@ -262,6 +262,10 @@ html[data-theme="room"] .window-controls:not(.f-day, .is-demo) {
   --accent: var(--color-frost);
   --select: var(--color-pulse);
   --select-soft: var(--color-pulse-dim);
+  /* a line being adjusted (a section line under the pointer or dragged): a hairline in the focus colour, lighter
+     still where it runs across a surface. Both follow --color-pulse, so night needs no value of its own */
+  --adjust-line: color-mix(in srgb, var(--color-pulse) 60%, transparent);
+  --adjust-line-through: color-mix(in srgb, var(--color-pulse) 30%, transparent);
   --pulse: color-mix(in srgb, var(--color-ok) 35%, transparent);
   --danger: var(--color-bad);
   --shadow-card: var(--shadow-sheet);

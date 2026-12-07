@@ -6,7 +6,8 @@
  * selecting a selection line to make it easier to resize everything."
  *
  *   - A line's grab area is still one section's edge (`gutterSegments`), but under the pointer and while it's
- *     dragged **the whole line lights**: every stretch of that boundary, since all of it moves.
+ *     dragged **the whole line lights**: every stretch of that boundary, since all of it moves. It is one thin
+ *     line from the first track to the last, dashed and lighter across a section that spans it (2026-12-07).
  *   - A click on a line picks it (it stays lit in the selection colour); Shift-click adds or drops one;
  *     ⌃/⌘-click (with Space held, or without) picks every line of that axis.
  *   - Dragging a picked line moves them all: each picked track grows by the same amount, so the grid grows
@@ -26,6 +27,9 @@ import { getState, MIN_COL_W, MIN_ROW_H, resizeTracks, type Section } from "../s
 type Axis = "col" | "row";
 const NUDGE = 10;
 const NUDGE_BIG = 50;
+/** the lit line's width and its dash across a section, in screen px (DESIGN.md "Section seams") */
+const TRACE_PX = 1.5;
+const TRACE_DASH_PX = 4;
 
 export function GridGutters({
   grid,
@@ -174,20 +178,21 @@ export function GridGutters({
 
   return (
     <>
-      {/* the whole of each lit line, as far as it divides sections */}
+      {/* the whole of each lit line, first track to last: solid in the road between sections, dashed and
+          lighter across a section that spans it (2026-12-07, Josh: "it should be contiguous") */}
       {gutterRuns(grid, sections)
-        .filter((g) => !g.interior && (isHot(g.axis, g.index) || picked(g.axis, g.index)))
+        .filter((g) => isHot(g.axis, g.index) || picked(g.axis, g.index))
         .map((g) => {
           const col = g.axis === "col";
-          // 3 px on the screen at any zoom (read when it lights; it doesn't follow a zoom while lit)
-          const w = { "--w": `${Math.max(3, 3 / zoom.value)}px` } as CSSProperties;
+          // a hairline on the screen at any zoom, its dashes too (read when it lights; it doesn't follow a zoom while lit)
+          const w = { "--w": `${TRACE_PX / zoom.value}px`, "--dash": `${TRACE_DASH_PX / zoom.value}px` } as CSSProperties;
           const style: CSSProperties = col
             ? { ...w, left: xo[g.index + 1], top: yo[g.from], height: yo[g.to + 1] - yo[g.from] }
             : { ...w, top: yo[g.index + 1], left: xo[g.from], width: xo[g.to + 1] - xo[g.from] };
           return (
             <div
               key={`t${g.axis}${g.index}:${g.from}`}
-              className={`gutter-trace gutter-trace-${g.axis}${picked(g.axis, g.index) ? " is-picked" : ""}${isHot(g.axis, g.index) ? " is-hot" : ""}`}
+              className={`gutter-trace gutter-trace-${g.axis}${g.interior ? " is-through" : ""}${picked(g.axis, g.index) ? " is-picked" : ""}`}
               style={style}
             />
           );
@@ -200,11 +205,10 @@ export function GridGutters({
         .map((g) => {
           const key = `${g.axis}${g.index}:${g.from}`;
           const col = g.axis === "col";
-          const lit = isHot(g.axis, g.index) || picked(g.axis, g.index);
           return (
             <div
               key={key}
-              className={`gutter gutter-${g.axis}${lit ? " is-lit" : ""}`}
+              className={`gutter gutter-${g.axis}`}
               style={
                 col
                   ? { left: xo[g.index + 1] - 7, top: yo[g.from] + inset, height: yo[g.to + 1] - yo[g.from] - inset * 2 }
