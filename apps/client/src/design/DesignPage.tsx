@@ -246,6 +246,9 @@ import { KeysLine, MachineAskList, MachinePickerView, StartLine } from "../panel
 import { MachineTools } from "../panels/MachineTools";
 import { MachineHeadSpecimens } from "./MachineSpecimens";
 import { FlowSpecimens } from "./FlowSpecimens";
+import { Stepper } from "../components/Stepper";
+import { WAY_WORDS, wayOf } from "../shell/wireWay";
+import "../panels/tool.css";
 import { NodeSpecimens } from "./NodeSpecimens";
 import { ToolSpecimens } from "./ToolSpecimens";
 import { NeuronDemo } from "./NeuronDemo";
@@ -770,6 +773,10 @@ function DesignSections() {
         <FlowSpecimens />
       </Section>
 
+      <Section title="Entering a number" note="2026-12-06, from Creation's Stepper (itself Vision's): a number on a card is one pill that reads less, the value with its unit, more. 24 tall on the well's ground with a hairline, the value in the code face in tabular figures, the unit dim beside it. − and + walk the step the value is written in (120 by 1, 0.4 by 0.1) and repeat while held; ↑ ↓ step, Shift or PageUp / PageDown ten steps, Home and End go to an end the range has. Typed in place and kept on Enter or on leaving, as typed, inside its bounds. A value with none of its own (End mill) shows the tool's in dim, and emptying the field goes back to it. A viewer sees the value without the buttons (Depth). The ring is the pill's, in the focus colour. Shown at 260 and 400.">
+        <StepperDemo />
+      </Section>
+
       <Section title="Logic nodes" note="A small card on the wires that computes: split, watch, filter, gate, timer, collect, merge, count, pick, template. The server runs it; the card draws what the server says. Its glyph and op, its params set in place (a clause as text, an interval as a choice), how many times it fired in tabular figures, and one line that is always the server's why: what changed when it fires, what it waits for when it holds, the reason when it fails. Its edge carries the state's tone: ok, held in the wire's blue, error, paused in amber. It lights once when its out value changes, never at rest.">
         <NodeSpecimens />
       </Section>
@@ -808,6 +815,10 @@ function DesignSections() {
           <div className="effect-card effect-wire">
             <WireDemo />
             <div className="effect-label">Wires · 45° roads, lanes, and a tunnel where one passes under</div>
+          </div>
+          <div className="effect-card effect-wire">
+            <WireWaysDemo />
+            <div className="effect-label">A wire is a route · its dash says how the data gets onto it: made on this grid (solid), on a timer (long dashes), read from outside the grid (dots). The colour is still the kind of data, and nothing here moves</div>
           </div>
           <div className="effect-card effect-wire">
             <WireStatesDemo />
@@ -3179,6 +3190,73 @@ function WireDemo() {
         <path className="pipe-pulse" d={polyline(back)} />
       </g>
     </svg>
+  );
+}
+
+/** A wire's three routes (shell/wireWay.ts), each holding a value: the card a wire leaves decides its dash. */
+function WireWaysDemo() {
+  const rows: { y: number; from: { panel?: string; logic?: { op: string } }; label: string }[] = [
+    { y: 30, from: {}, label: "A note, a table, a node · " + WAY_WORDS.grid },
+    { y: 78, from: { panel: "node", logic: { op: "timer" } }, label: "A timer · " + WAY_WORDS.timed },
+    { y: 126, from: { panel: "connector" }, label: "A connector, a machine, an app, an agent · " + WAY_WORDS.away },
+  ];
+  return (
+    <div className="wire-states" data-wire-ways>
+      <svg viewBox="0 0 340 160" width="100%" height="160" className="wire-demo">
+        {rows.map((r) => {
+          const d = polyline([
+            { x: 62, y: r.y },
+            { x: 278, y: r.y },
+          ]);
+          return (
+            <g key={r.y}>
+              <rect x={14} y={r.y - 16} width={48} height={32} rx={6} className="wire-demo-card" />
+              <rect x={278} y={r.y - 16} width={48} height={32} rx={6} className="wire-demo-card" />
+              <g className="pipe is-live" data-way={wayOf(r.from)} style={{ ["--wire-tone" as string]: "var(--viz-2)", ["--pipe-opacity" as string]: 1 }}>
+                <path className="pipe-lane" d={d} />
+                <path className="pipe-wire" d={d} />
+              </g>
+              <text x={170} y={r.y - 10} textAnchor="middle" className="wire-states-label">
+                {r.label}
+              </text>
+            </g>
+          );
+        })}
+      </svg>
+    </div>
+  );
+}
+
+/** A number is stepped (components/Stepper.tsx): with a unit, with bounds, unset (the tool's own, dim), and read-only. */
+function StepperDemo() {
+  const [wall, setWall] = useState<number | undefined>(3.2);
+  const [runs, setRuns] = useState<number | undefined>(6);
+  const [cutter, setCutter] = useState<number | undefined>(undefined);
+  return (
+    <div data-design-stepper style={{ display: "flex", flexWrap: "wrap", gap: "var(--space-5)" }}>
+      {[260, 400].map((w) => (
+        <div key={w} style={{ width: w, background: "var(--color-raise)", borderRadius: "var(--radius-card)", boxShadow: "var(--shadow-sheet)", padding: "var(--space-3)", boxSizing: "border-box" }}>
+          <div className="ftool-params">
+            <label className="ftool-field">
+              <span className="ftool-field-label">Wall</span>
+              <Stepper label="Wall" value={wall} unset={3} min={0.4} max={12} step={0.1} unit="mm" onChange={setWall} onClear={() => setWall(undefined)} field={{ "data-demo-stepper": `wall-${w}` }} />
+            </label>
+            <label className="ftool-field">
+              <span className="ftool-field-label">Runs</span>
+              <Stepper label="Runs" value={runs} min={1} max={12} onChange={setRuns} field={{ "data-demo-stepper": `runs-${w}` }} />
+            </label>
+            <label className="ftool-field">
+              <span className="ftool-field-label">End mill</span>
+              <Stepper label="End mill" value={cutter} unset={6.35} step={0.01} unit="mm" onChange={setCutter} onClear={() => setCutter(undefined)} field={{ "data-demo-stepper": `cutter-${w}` }} />
+            </label>
+            <label className="ftool-field">
+              <span className="ftool-field-label">Depth</span>
+              <Stepper label="Depth" value={420} unit="mm" readOnly onChange={() => {}} />
+            </label>
+          </div>
+        </div>
+      ))}
+    </div>
   );
 }
 

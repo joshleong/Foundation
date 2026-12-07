@@ -29,6 +29,7 @@ import { countRender } from "../state/renders";
 import { parsePairs, portWiresSlice, useStoreSlice } from "../state/slices";
 import type { BoardSync } from "../sync/board";
 import { arrivedAt, arrivedWords, isSending, noteOutputs } from "./deliveries";
+import { WAY_WORDS, wayOf } from "./wireWay";
 
 const SNAP_RADIUS = 32;
 /** a table's or note's wires meet it level with its header (52 px) */
@@ -590,6 +591,8 @@ export const PortWires = memo(function PortWires() {
             <g
               key={l.id}
               className={`pipe${live ? " is-live" : ""}${selected === l.id ? " is-selected" : ""}${isHot(l) ? " is-hover" : ""}${backstage ? " is-backstage" : ""}`}
+              // how the data gets onto it, as the line's dash (shell/wireWay.ts): solid, long dashes, dots
+              data-way={wayOf(state.panels[l.from.panel])}
               style={{ ["--wire-tone" as string]: toneOf(type) }}
               ref={(el) => {
                 if (el) groups.current.set(l.id, el);
@@ -735,6 +738,12 @@ function PipeTip({ link, x, y }: { link: LinkDoc; x: number; y: number }) {
         {toPort ? ` (${toPort.name})` : ""}
       </span>
       <ValueSample value={sourceValueOf(link.from)} />
+      <span className="wire-way" data-wire-way={wayOf(from)}>
+        <svg width="28" height="6" aria-hidden className="pipe" data-way={wayOf(from)} style={{ ["--wire-tone" as string]: toneOf(type) }}>
+          <path className="pipe-wire is-key" d="M2 3H26" />
+        </svg>
+        {WAY_WORDS[wayOf(from)]}
+      </span>
       <Arrived panel={link.from.panel} port={link.from.port} />
       <span className="pipe-tip-hint">press it for its bar: Disconnect, or ⌫</span>
     </div>

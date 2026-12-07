@@ -68,3 +68,50 @@ export function useSectionStartDefault(): SectionStart {
 export function sectionStartKind(id: SectionStart): SectionStartKind {
   return SECTION_STARTS.find((k) => k.id === id) ?? SECTION_STARTS[0];
 }
+
+/**
+ * Where the "Bring work here" card shows (2026-12-04, Josh: "the new section interface should just show up on
+ * the first one on the top left, other new sections don't need the middle interface. Although make it a setting
+ * that is togglable in settings"). "first": only in the top-left section of a grid, when it is empty (the
+ * default); "every": in every empty section, as before. This person's, on this computer (Settings → Board).
+ */
+export type EmptyCardWhere = "first" | "every";
+
+const EMPTY_KEY = "foundation-empty-card";
+const emptyListeners = new Set<() => void>();
+
+let emptyWhere: EmptyCardWhere = (() => {
+  try {
+    return localStorage.getItem(EMPTY_KEY) === "every" ? "every" : "first";
+  } catch {
+    return "first";
+  }
+})();
+
+export function setEmptyCardWhere(where: EmptyCardWhere) {
+  if (where === emptyWhere) return;
+  emptyWhere = where;
+  try {
+    localStorage.setItem(EMPTY_KEY, where);
+  } catch {
+    /* kept for this session only */
+  }
+  for (const l of emptyListeners) l();
+}
+
+export function useEmptyCardWhere(): EmptyCardWhere {
+  return useSyncExternalStore(
+    (l) => {
+      emptyListeners.add(l);
+      return () => emptyListeners.delete(l);
+    },
+    () => emptyWhere,
+  );
+}
+
+/** whether `id` is the top-left of its siblings: the lowest row, then the leftmost column */
+export function isFirstSection<S extends { id: string; r0: number; c0: number }>(id: string, siblings: S[]): boolean {
+  let first: S | null = null;
+  for (const s of siblings) if (!first || s.r0 < first.r0 || (s.r0 === first.r0 && s.c0 < first.c0)) first = s;
+  return !first || first.id === id;
+}

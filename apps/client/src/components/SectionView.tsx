@@ -62,7 +62,7 @@ import { getObject, isPanel } from "../state/store";
 import { ingest, ingestDrop } from "../lib/ingest";
 import { SectionEmpty } from "../panels/SectionEmpty";
 import { SectionStartPicker, addSectionAs, startAt, type AddSide } from "./SectionStartPicker";
-import { sectionStartKind, useSectionStartDefault, type SectionStart } from "../lib/sectionStart";
+import { isFirstSection, sectionStartKind, useEmptyCardWhere, useSectionStartDefault, type SectionStart } from "../lib/sectionStart";
 import { addChatPicker } from "../chat/gridChatPlace";
 import { SectionRewind } from "../panels/ReplayView";
 import { TimelinePast } from "../timeline/TimelinePast";
@@ -110,6 +110,12 @@ export const SectionView = memo(function SectionView({
   const grids = useSyncExternalStore(subscribe, gridsOf);
   const kids = useMemo(() => (section.virtual ? [] : Object.values(allSections).filter((s) => s.parent === section.id)), [allSections, section.id, section.virtual]);
   const isGrid = kids.length > 0;
+  // the "Bring work here" card: only in the grid's top-left section unless the person asked for it everywhere (Settings → Board)
+  const emptyWhere = useEmptyCardWhere();
+  const isFirst = useMemo(
+    () => section.virtual || isFirstSection(section.id, Object.values(allSections).filter((s) => !s.virtual && (s.parent ?? null) === (section.parent ?? null))),
+    [allSections, section.id, section.parent, section.virtual],
+  );
   // the one section an opened section's cards show as: it fills its grid, and closing is going back up
   const isOpen = !!section.virtual;
   const cardRef = useRef<HTMLDivElement>(null);
@@ -753,7 +759,7 @@ export const SectionView = memo(function SectionView({
           })}
         </div>
 
-        {objects.length === 0 && !host && !pinned && !isGrid && !mini && (
+        {objects.length === 0 && !host && !pinned && !isGrid && !mini && (emptyWhere === "every" || isFirst) && (
           <SectionEmpty
             name={section.name}
             onUpload={() => fileRef.current?.click()}

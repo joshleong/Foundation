@@ -16,6 +16,8 @@ import { fetchFile } from "../lib/api";
 import { fileLink } from "../lib/fileSrc";
 import { atServerComputer, runToolCard, useFormTools } from "../lib/formTools";
 import { AgentPill } from "../characters/AgentPill";
+import { Stepper } from "../components/Stepper";
+import { stepFor } from "../components/stepperMath";
 import "./tool.css";
 
 /** the server's word on a tool card (the board's `toolRuns` map), kept up to date */
@@ -285,12 +287,30 @@ function Field({ spec, value, wired, readOnly, onSet }: { spec: ToolParamSpec; v
       </label>
     );
   }
+  // a number is stepped (components/Stepper.tsx): − and + walk the step its default is written in, a typed value is
+  // kept as typed inside the tool's bounds, and emptied it goes back to the tool's own
+  if (spec.kind === "number")
+    return (
+      <label className="ftool-field" data-tool-field={spec.name}>
+        {label}
+        <Stepper
+          label={spec.label}
+          value={typeof value === "number" ? value : value === undefined || !Number.isFinite(Number(value)) ? undefined : Number(value)}
+          unset={Number.isFinite(Number(spec.default)) ? Number(spec.default) : undefined}
+          min={spec.min}
+          max={spec.max}
+          step={stepFor(spec.default)}
+          unit={spec.unit}
+          readOnly={readOnly}
+          onChange={onSet}
+          onClear={() => onSet(undefined)}
+          field={{ "data-tool-param": spec.name }}
+        />
+      </label>
+    );
   const commit = () => {
     if (draft === shown) return;
-    if (spec.kind !== "number" || draft.trim() === "") return onSet(draft.trim() || undefined);
-    const n = Number(draft.trim());
-    if (Number.isFinite(n)) onSet(n);
-    else setDraft(shown);
+    onSet(draft.trim() || undefined);
   };
   return (
     <label className="ftool-field" data-tool-field={spec.name}>
@@ -300,7 +320,6 @@ function Field({ spec, value, wired, readOnly, onSet }: { spec: ToolParamSpec; v
           data-tool-param={spec.name}
           value={draft}
           placeholder={String(spec.default)}
-          inputMode={spec.kind === "number" ? "decimal" : undefined}
           spellCheck={false}
           readOnly={readOnly}
           onChange={(e) => setDraft(e.target.value)}

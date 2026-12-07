@@ -10,6 +10,8 @@ import { boardMaps, NODE_OPS, nodeParams, type NodeDoc, type NodeParamSpec, type
 import { updatePanel, type PanelMeta } from "../state/store";
 import { useActiveBoard } from "../shell/Presence";
 import { useUi } from "../state/ui";
+import { Stepper } from "../components/Stepper";
+import { stepFor } from "../components/stepperMath";
 import "./node.css";
 
 /** a duration's choices, in seconds: what a person picks from (an agent may set any value in bounds) */
@@ -128,7 +130,14 @@ function Param({ spec, value, readOnly, onSet }: { spec: NodeParamSpec; value: s
       </label>
     );
   }
-  const commit = () => draft !== String(value) && onSet(spec.kind === "number" ? Number(draft) : draft);
+  if (spec.kind === "number")
+    return (
+      <label className="node-param">
+        {label}
+        <Stepper label={spec.label} value={Number(value)} min={spec.min} max={spec.max} step={stepFor(spec.default)} readOnly={readOnly} onChange={onSet} field={{ "data-node-param": spec.name }} />
+      </label>
+    );
+  const commit = () => draft !== String(value) && onSet(draft);
   return (
     <label className="node-param">
       {label}
