@@ -578,6 +578,16 @@
       "issue": 230
     },
     {
+      "id": "mac-session-checks",
+      "title": "For Josh's personal account, on the MacBook: the checks only a Mac can run (WebKit frames, the Mac app's notes, a remote desktop from the Mac)",
+      "kind": "plan",
+      "milestone": "polish",
+      "area": "perf",
+      "status": "next",
+      "issue": 305,
+      "body": "Josh, 2026-12-07: \"Let's leave a card for my personal account to work on.\" For the Claude session on Josh's MacBook Pro, signed in with his personal account (the Office PC's sessions can't run these: Playwright's WebKit on Windows draws the whole page in software, and there is no Mac app here). Work from a fresh clone of main; push to main as the other sessions do, staging only this card's files. 1. WebKit frames (takes over the Mac run of *webkit-frames*, #244): `PERF_GPU=1 npm run e2e -w @foundation/client -- webkit-frames`, headed at 2×. On 2026-12-01 zoom out and in was 41–48 fps and pan with the board fitted 49–50; the wire layer was the cost (docs/evidence/2026-11-24_mac-studio-perf/: hiding .port-layer gave 45 fps). Do the far-zoom work there (the wires drawn into one canvas when far, or cards' DOM culled off screen), measured on the Mac before and after; evidence in docs/evidence/<date>_webkit-frames/. 2. A note's formatting in the Mac app's WebKit (SPEC §0.50, checked only in Chromium): `npm run e2e -w @foundation/client -- note-format` with WebKit, and by hand in the installed Mac app's window: the style picker, highlight and code, a screenshot pasted into the words, the words' right-click, Frame it and Neuron view on a card's bar. 3. `e2e/note-keys.spec.ts` 3 in WebKit (pasting a copied note on the grid) fails on Windows with and without §0.50: see whether it fails on the Mac too, and fix it if it's Foundation's (SPEC §7). 4. Tailnet · Remote from the other side (SPEC §3, docs in Settings → Remote): turn on Screen Sharing on the MacBook (System Settings → General → Sharing), then from the Office PC open it in a section and sign in with the Mac's own user; note whether the tailnet should move from the personal one (tail80f1da) to formindustries.co. Done when each is checked or fixed with evidence, SPEC §3 and §7 say so, and this card moves to Review."
+    },
+    {
       "id": "webkit-frames",
       "title": "Hold the Mac's engine to 60 fps in the harness: a WebKit frames spec on a studio board",
       "kind": "plan",
