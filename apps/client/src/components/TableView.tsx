@@ -38,6 +38,9 @@ import {
   setObjectFloat,
   setObjectFolded,
   setObjectPinned,
+  sizeTable,
+  tableCellsSize,
+  tablePixelSize,
 } from "../state/store";
 import {
   insertTableCols,
@@ -119,6 +122,35 @@ export const TableView = memo(function TableView({ table, framePos, isActive, ge
   }, [framePos.x, framePos.y, pos]);
 
   const dragRef = useRef({ active: false, moved: false, startX: 0, startY: 0, origX: 0, origY: 0, carry: null as Carry | null });
+
+  // ----- its corner, pulled: the card's size on the grid, its cells scrolling inside (2026-12-06) -----
+  const sizing = useRef({ active: false, startX: 0, startY: 0, origW: 0, origH: 0 });
+  const onSizeDown = useCallback(
+    (e: React.PointerEvent) => {
+      if (e.button !== 0) return;
+      e.stopPropagation();
+      const now = tablePixelSize(table);
+      sizing.current = { active: true, startX: e.clientX, startY: e.clientY, origW: now.w, origH: now.h };
+      try {
+        (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
+      } catch { /* synthetic */ }
+    },
+    [table],
+  );
+  const onSizeMove = useCallback(
+    (e: React.PointerEvent) => {
+      const d = sizing.current;
+      if (!d.active) return;
+      const k = getScale();
+      sizeTable(table.id, d.origW + (e.clientX - d.startX) / k, d.origH + (e.clientY - d.startY) / k);
+    },
+    [table.id, getScale],
+  );
+  const onSizeUp = useCallback(() => {
+    sizing.current.active = false;
+  }, []);
+  const sized = !table.pinned && (table.w !== undefined || table.h !== undefined);
+  const box = tablePixelSize(table);
 
   const onHeaderPointerDown = useCallback(
     (e: React.PointerEvent) => {
@@ -552,11 +584,12 @@ export const TableView = memo(function TableView({ table, framePos, isActive, ge
   return (
     <div
       ref={rootRef}
-      className={"table-anchor" + (table.pinned ? " is-pinned" : "") + (table.folded ? " is-folded" : "")}
-      style={{ width: ROWNUM_W + table.cols * CELL_W }}
+      className={"table-anchor" + (table.pinned ? " is-pinned" : "") + (table.folded ? " is-folded" : "") + (sized ? " is-sized" : "")}
+      style={{ width: table.pinned ? ROWNUM_W + table.cols * CELL_W : box.w }}
     >
       <motion.div
         className={"table-card" + (isActive ? " ctx-active" : "")}
+        style={sized && !table.folded ? { height: box.h } : undefined}
         // pinned, it is part of the section's paper: it doesn't arrive like a card
         initial={table.pinned ? false : { scale: 0.55, opacity: 0, y: 60, rotate: -1.5 }}
         animate={{ scale: 1, opacity: 1, y: 0, rotate: 0 }}
@@ -666,6 +699,23 @@ export const TableView = memo(function TableView({ table, framePos, isActive, ge
         </div>
 
         {/* add row / add column controls (a pinned table's width is its section's: its cells' menu adds to it) */}
+        {/* its corner: pull to size the card on the grid (its cells scroll inside) */}
+        {!table.pinned && !table.folded && (
+          <div
+            className="map-resize table-resize"
+            role="separator"
+            aria-label={`Resize ${table.name}`}
+            data-tip="Pull to size the table; its cells scroll inside. Double-click: as large as its cells"
+            onPointerDown={onSizeDown}
+            onPointerMove={onSizeMove}
+            onPointerUp={onSizeUp}
+            onPointerCancel={onSizeUp}
+            onDoubleClick={() => {
+              const cells = tableCellsSize(table);
+              sizeTable(table.id, cells.w, cells.h);
+            }}
+          />
+        )}
         {!table.pinned && !table.folded && (<>
         <motion.button
           className="add-btn add-col"
