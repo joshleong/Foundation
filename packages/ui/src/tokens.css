@@ -54,6 +54,9 @@
   --color-abyss: color-mix(in srgb, #171718 calc(var(--night) * 100%), #fcfbf7);
   --color-panel: color-mix(in srgb, #131314 calc(var(--night) * 100%), #efece3);
   --color-raise: color-mix(in srgb, #1f1f21 calc(var(--night) * 100%), #ffffff);
+  /* a card's carrier (DESIGN §5 Card chrome): the light grey its chrome and a 4 px rim make round the white face
+     while the chrome is out, and a section's head under the pointer; a step under the face by day, over it by night */
+  --color-carrier: color-mix(in srgb, #2b2b2e calc(var(--night) * 100%), #ebe8e1);
 
   /* ink, lines and accents flip hard at the midpoint so contrast holds */
   --color-line: color-mix(in srgb, rgb(255 255 255 / 0.12) calc(var(--night-hard) * 100%), rgb(32 30 25 / 0.14));
@@ -250,6 +253,7 @@ html[data-theme="room"] :is(.top-bar, .floor-pane),
 html[data-theme="room"] .window-controls:not(.f-day, .is-demo) {
   --paper: var(--color-void);
   --paper-raised: var(--color-raise);
+  --carrier: var(--color-carrier);
   --ink: var(--color-frost);
   --ink-soft: var(--color-mist);
   --ink-faint: var(--color-dim);

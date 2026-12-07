@@ -1361,11 +1361,12 @@ export function RichNote({ note, words, page }: { note: NoteMeta; /** a card sho
               className={`rich-bar-slot${card ? " is-under" : ""}`}
               // the box grows down to hold it: it slides down out from behind the card's foot, no fade, and back the
               // same way (DESIGN §5 Card chrome: --dur-quick, ease-out-soft). Full screen it floats inside (App.css).
-              initial={card ? { y: "-100%", clipPath: "inset(100% -6px -6px -6px)" } : { opacity: 0, y: 6 }}
+              // Its clip opens outward as it goes, as the carrier's rim grows beside it (2026-12-06).
+              initial={card ? { y: "-100%", clipPath: "inset(100% 4px -6px 4px)" } : { opacity: 0, y: 6 }}
               // once out, the clip opens below so the More menu can hang under the bar
-              animate={card ? { y: 0, clipPath: "inset(0% -6px -6px -6px)", transitionEnd: { clipPath: "inset(0% -6px -400px -6px)" }, transition: { duration: 0.16, ease: [0.22, 1, 0.36, 1] } } : { opacity: 1, y: 0, transition: { duration: 0.16, ease: [0.22, 1, 0.36, 1] } }}
+              animate={card ? { y: 0, clipPath: "inset(0% 0px -6px 0px)", transitionEnd: { clipPath: "inset(0% -6px -400px -6px)" }, transition: { duration: 0.16, ease: [0.22, 1, 0.36, 1] } } : { opacity: 1, y: 0, transition: { duration: 0.16, ease: [0.22, 1, 0.36, 1] } }}
               // it goes after the chrome's 140 ms linger, as the bar does, so the ring and it go back together
-              exit={card ? { y: "-100%", clipPath: "inset(100% -6px -6px -6px)", transition: { duration: 0.16, delay: 0.14, ease: [0.22, 1, 0.36, 1] } } : { opacity: 0, y: 6, transition: { duration: 0.16, ease: [0.22, 1, 0.36, 1] } }}
+              exit={card ? { y: "-100%", clipPath: "inset(100% 4px -6px 4px)", transition: { duration: 0.16, delay: 0.14, ease: [0.22, 1, 0.36, 1] } } : { opacity: 0, y: 6, transition: { duration: 0.16, ease: [0.22, 1, 0.36, 1] } }}
               onBlur={(e) => {
                 // leaving the toolbar for anywhere but the text puts it away
                 const to = e.relatedTarget as HTMLElement | null;
