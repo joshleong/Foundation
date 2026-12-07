@@ -29,3 +29,7 @@
 .remote-signin input:focus-visible { outline: 2px solid var(--color-pulse); outline-offset: 2px; }
 .remote-signin .f-pill { align-self: flex-start; }
 @container (max-width: 360px) { .remote-peer { grid-template-columns: auto auto 1fr auto; } .remote-peer .remote-os { display: none; } }
+
+/* which tailnet computers can be opened now (Settings → Remote, remoteScreens.ts) */
+.remote-screen-mark { display: inline-flex; align-items: center; gap: var(--space-2); font-size: var(--text-12); color: var(--color-mist); white-space: nowrap; font-variant-numeric: tabular-nums; }
+.remote-screen-mark[data-screen="ready"] { color: var(--color-frost); }

@@ -21,3 +21,20 @@ test("every computer starts on the tailnet and says what the card will ask", () 
   }
   assert.match(SETUP.mac.map((s) => s.detail).join(" "), /short account name/);
 });
+
+test("which computers ask to be set up, and Not now waits a week", async () => {
+  const store = new Map<string, string>();
+  (globalThis as { localStorage?: unknown }).localStorage = { getItem: (k: string) => store.get(k) ?? null, setItem: (k: string, v: string) => void store.set(k, v) };
+  const { needsSetup, snooze, snoozed, SCREEN_LABEL, SCREEN_DOT } = await import("../src/settings/remoteScreens.ts");
+  assert.equal(needsSetup({ state: "off", note: "" }), true);
+  assert.equal(needsSetup({ state: "rdp", note: "" }), true, "a PC with only Remote Desktop on still needs VNC");
+  for (const state of ["ready", "offline", "phone"] as const) assert.equal(needsSetup({ state, note: "" }), false, state);
+  assert.equal(needsSetup(undefined), false, "no answer asks nothing");
+  for (const state of ["ready", "off", "rdp", "offline", "phone"] as const) assert.ok(SCREEN_LABEL[state] && state in SCREEN_DOT, state);
+  const now = 1_000_000;
+  assert.equal(snoozed(now), false);
+  snooze(7, now);
+  assert.equal(snoozed(now + 6 * 86_400_000), true);
+  assert.equal(snoozed(now + 8 * 86_400_000), false);
+  delete (globalThis as { localStorage?: unknown }).localStorage;
+});

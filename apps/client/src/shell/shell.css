@@ -6488,3 +6488,51 @@ html[data-theme="room"] .tool-frame.is-themed {
   line-height: 1.45;
   text-wrap: pretty;
 }
+
+/* ---------- asking to set this computer up for a Tailnet · Remote card (RemoteSetupNudge.tsx) ---------- */
+.remote-nudge-slot {
+  position: fixed;
+  z-index: 119;
+  right: var(--space-5);
+  bottom: 28px;
+}
+/* a narrow window: clear of the ask bar across its foot */
+@media (max-width: 1100px) {
+  .remote-nudge-slot {
+    bottom: 96px;
+  }
+}
+body.has-timeline-band .remote-nudge-slot {
+  bottom: calc(var(--tl-foot, 0px) + 76px);
+}
+.remote-nudge {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  max-width: min(520px, calc(100vw - 2 * var(--space-5)));
+  padding: var(--space-3) var(--space-3) var(--space-3) var(--space-4);
+  border-radius: var(--radius-card);
+  color: var(--color-frost);
+  font: 500 var(--text-13) / 1.35 var(--font-sans);
+}
+.remote-nudge .f-dot {
+  flex: none;
+}
+.remote-nudge-words {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+.remote-nudge-words b {
+  font-weight: 600;
+  text-wrap: balance;
+}
+.remote-nudge-words span {
+  color: var(--color-mist);
+  font-size: var(--text-12);
+  text-wrap: pretty;
+}
+.remote-nudge .f-pill {
+  flex: none;
+}

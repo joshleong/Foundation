@@ -22,7 +22,7 @@ const { setBoardRole } = await import("../src/roles.ts");
 const { Router, HttpError } = await import("../src/http.ts");
 const { registerVmRoutes } = await import("../src/vmroutes.ts");
 const { localOnlyRefusal } = await import("../src/network.ts");
-const { tailnetIo, isTailnetAddress, readTailnet, attachRemoteScreen, closeWith } = await import("../src/tailnet.ts");
+const { tailnetIo, isTailnetAddress, readTailnet, attachRemoteScreen, closeWith, knock } = await import("../src/tailnet.ts");
 const { one } = await import("../src/db.ts");
 
 const boss = auth.upsertUser("boss@example.test", "Boss");
@@ -194,6 +194,60 @@ test("forget needs confirm and puts the card back to picking", async () => {
   assert.equal(card("r2").remote, undefined);
   assert.equal(card("r2").machine?.wantRemote, true);
   assert.equal((await call("GET", "/api/boards/tn/remotes/r2")).status, 404);
+});
+
+test("which computers can be opened: a knock on the screen port, read by its greeting, only on tailnet addresses, only by a person here", async () => {
+  const keep = status;
+  const keepConnect = tailnetIo.connect;
+  status = JSON.stringify({
+    BackendState: "Running",
+    Self: { ID: "self", HostName: "OFFICE", DNSName: "office.tail0.ts.net.", TailscaleIPs: ["100.87.0.1"] },
+    Peer: {
+      a: { ID: "nStudio", HostName: "Studio", DNSName: "studio.tail0.ts.net.", OS: "macOS", Online: true, TailscaleIPs: ["100.119.0.3"] },
+      b: { ID: "nPc", HostName: "PC", DNSName: "pc.tail0.ts.net.", OS: "windows", Online: true, TailscaleIPs: ["100.70.0.2"] },
+      c: { ID: "nLaptop", HostName: "Laptop", DNSName: "laptop.tail0.ts.net.", OS: "macOS", Online: false, TailscaleIPs: ["100.105.0.4"] },
+      d: { ID: "nPhone", HostName: "localhost", DNSName: "ada-iphone.tail0.ts.net.", OS: "iOS", Online: true, TailscaleIPs: ["100.123.0.5"] },
+      e: { ID: "nEvil", HostName: "printer", DNSName: "printer.tail0.ts.net.", OS: "linux", Online: true, TailscaleIPs: ["192.168.1.10"] },
+    },
+  });
+  const dialled: string[] = [];
+  // the Studio greets as VNC; the PC answers on Remote Desktop's port only; this computer refuses
+  tailnetIo.connect = ((host: string, port: number) => {
+    dialled.push(`${host}:${port}`);
+    const p = new FakePeer();
+    setImmediate(() => {
+      if (host === "100.119.0.3" && port === 5900) { p.emit("connect"); p.emit("data", Buffer.from("RFB 003.889\n")); }
+      else if (host === "100.70.0.2" && port === 3389) p.emit("connect");
+      else p.emit("error", Object.assign(new Error("refused"), { code: "ECONNREFUSED" }));
+    });
+    return p;
+  }) as never;
+  try {
+    const r = await call("GET", "/api/tailnet/screens");
+    assert.equal(r.status, 200);
+    assert.equal(r.body.available, true);
+    const state = (id: string) => r.body.peers[id].state;
+    assert.equal(state("nStudio"), "ready");
+    assert.equal(state("nPc"), "rdp");
+    assert.match(r.body.peers.nPc.note, /TightVNC/);
+    assert.equal(state("nLaptop"), "offline");
+    assert.equal(state("nPhone"), "phone");
+    assert.ok((await readTailnet()).peers.some((p) => p.id === "nPhone" && p.name === "ada-iphone"), "a phone that calls itself localhost is named by its tailnet name");
+    assert.equal(state("nEvil"), "off");
+    assert.equal(r.body.self.state, "off");
+    // nothing but tailnet addresses was knocked on, and an offline computer or a phone not at all
+    assert.ok(dialled.every((d) => isTailnetAddress(d.slice(0, d.lastIndexOf(":")))), dialled.join(" "));
+    assert.ok(!dialled.some((d) => d.startsWith("100.105.0.4") || d.startsWith("100.123.0.5")));
+    assert.equal(await knock("127.0.0.1", 5900), "closed");
+    assert.ok(!dialled.includes("127.0.0.1:5900"));
+    // agents, viewers' agents and other computers get nothing
+    assert.equal((await call("GET", "/api/tailnet/screens", { authorization: `Bearer ${agent}` })).status, 403);
+    const away = { method: "GET", headers: { host: "192.168.1.5:4410" }, socket: { remoteAddress: "192.168.1.9" } } as unknown as IncomingMessage;
+    assert.match(localOnlyRefusal(away, "/api/tailnet/screens") ?? "", /tailnet/);
+  } finally {
+    status = keep;
+    tailnetIo.connect = keepConnect;
+  }
 });
 
 after(() => closeBoards());

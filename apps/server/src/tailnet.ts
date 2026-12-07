@@ -53,7 +53,7 @@ export interface Tailnet {
   /** why not, or what to do next */
   note: string;
   tailnet?: string;
-  self?: { name: string; dns: string };
+  self?: { name: string; dns: string; ips: string[] };
   peers: TailnetPeer[];
 }
 
@@ -95,6 +95,8 @@ export const tailnetIo = {
 const clean = (s: unknown, max = 120) => String(s ?? "").replace(/[\u0000-\u001f]/g, "").slice(0, max);
 const dnsName = (s: unknown) => clean(s, 253).replace(/\.$/, "");
 
+const tailnetIps = (ips: unknown): string[] => (Array.isArray(ips) ? ips : []).map(String).filter(isTailnetAddress);
+
 /** what Tailscale on this computer says: this computer and its peers (the peer list, never this computer itself) */
 export async function readTailnet(): Promise<Tailnet> {
   let raw: string | null;
@@ -117,18 +119,19 @@ export async function readTailnet(): Promise<Tailnet> {
     .filter((p) => p && typeof p.ID === "string")
     .map((p) => ({
       id: clean(p.ID, 64),
-      name: clean(p.HostName) || dnsName(p.DNSName).split(".")[0] || "Unnamed",
+      // a phone calls itself "localhost": its tailnet name says which one it is
+      name: (/^localhost$/i.test(clean(p.HostName)) ? "" : clean(p.HostName)) || dnsName(p.DNSName).split(".")[0] || "Unnamed",
       dns: dnsName(p.DNSName),
       os: clean(p.OS, 24) || "unknown",
       online: p.Online === true,
-      ips: (Array.isArray(p.TailscaleIPs) ? p.TailscaleIPs : []).map(String).filter(isTailnetAddress),
+      ips: tailnetIps(p.TailscaleIPs),
     }))
     .sort((a, b) => Number(b.online) - Number(a.online) || a.name.localeCompare(b.name));
   return {
     available: true,
     note: peers.length ? `${peers.filter((p) => p.online).length} of ${peers.length} on the tailnet now` : "No other computers on the tailnet yet.",
     tailnet: clean(j.CurrentTailnet?.MagicDNSSuffix ?? j.MagicDNSSuffix, 253) || undefined,
-    self: j.Self ? { name: clean(j.Self.HostName), dns: dnsName(j.Self.DNSName) } : undefined,
+    self: j.Self ? { name: clean(j.Self.HostName), dns: dnsName(j.Self.DNSName), ips: tailnetIps(j.Self.TailscaleIPs) } : undefined,
     peers,
   };
 }
@@ -329,4 +332,64 @@ export function screenHelp(os: string): string {
   if (o.includes("mac")) return "Turn on Screen Sharing in its Sharing settings.";
   if (o.includes("windows")) return "Windows needs a VNC server (TightVNC).";
   return "Start a VNC server on it.";
+}
+
+/**
+ * Whether a computer can be opened yet (2026-12-06, Josh: "see if we can connect to remote desktop on all of my
+ * machines, or at least prompt them to set it up"). A knock on its screen port: a VNC server greets first with
+ * "RFB ", so a greeting says sharing is on, without signing in or sending anything. A Windows computer that answers
+ * only on Remote Desktop's port is told apart, since that is the usual half-way state. Only a tailnet address is
+ * knocked on (the same rule as the relay), and only at the server's computer (network.ts: /api/tailnet/).
+ */
+export type ScreenState = "ready" | "off" | "rdp" | "offline" | "phone";
+export interface ScreenCheck { state: ScreenState; note: string }
+export interface ScreenChecks { available: boolean; note: string; self?: ScreenCheck; peers: Record<string, ScreenCheck> }
+
+export const SCREEN_PORT = 5900;
+const RDP_PORT = 3389;
+
+/** "vnc" when the port greets as VNC, "open" when it answers otherwise, "closed" when nothing answers */
+export function knock(ip: string, port: number, ms = 2500): Promise<"vnc" | "open" | "closed"> {
+  if (!isTailnetAddress(ip)) return Promise.resolve("closed");
+  return new Promise((resolve) => {
+    let opened = false;
+    let done = false;
+    const socket = tailnetIo.connect(ip, port);
+    const end = (r: "vnc" | "open" | "closed") => {
+      if (done) return;
+      done = true;
+      clearTimeout(timer);
+      socket.destroy();
+      resolve(r);
+    };
+    const timer = setTimeout(() => end(opened ? "open" : "closed"), ms);
+    socket.once("connect", () => { opened = true; });
+    socket.once("data", (b: Buffer) => end(b.subarray(0, 4).toString("latin1") === "RFB " ? "vnc" : "open"));
+    socket.once("error", () => end("closed"));
+    socket.once("close", () => end(opened ? "open" : "closed"));
+  });
+}
+
+export async function checkScreen(c: { name: string; os: string; online: boolean; ips: string[] }): Promise<ScreenCheck> {
+  const o = c.os.toLowerCase();
+  if (o.includes("ios") || o.includes("android")) return { state: "phone", note: "A phone or tablet can't share its screen to Foundation." };
+  if (!c.online) return { state: "offline", note: `${c.name} is offline on the tailnet. Wake it to check.` };
+  const ip = c.ips.find(isIPv4) ?? c.ips[0];
+  if (!ip) return { state: "off", note: "Tailscale gave no tailnet address for it." };
+  if ((await knock(ip, SCREEN_PORT)) === "vnc") return { state: "ready", note: "Screen sharing is on: a Tailnet · Remote card can open it." };
+  if (o.includes("windows") && (await knock(ip, RDP_PORT, 1500)) !== "closed") {
+    return { state: "rdp", note: "Windows Remote Desktop is on, but Foundation opens screens over VNC: install TightVNC on it too." };
+  }
+  return { state: "off", note: `Screen sharing is off. ${screenHelp(c.os)}` };
+}
+
+/** every computer on the tailnet, and this one, as ready to be opened or not (knocked on side by side) */
+export async function checkScreens(): Promise<ScreenChecks> {
+  const net = await readTailnet();
+  if (!net.available) return { available: false, note: net.note, peers: {} };
+  const [self, ...peers] = await Promise.all([
+    net.self ? checkScreen({ name: net.self.name, os: process.platform === "darwin" ? "macOS" : process.platform === "win32" ? "windows" : "linux", online: true, ips: net.self.ips }) : undefined,
+    ...net.peers.map((p) => checkScreen(p)),
+  ]);
+  return { available: true, note: net.note, self, peers: Object.fromEntries(net.peers.map((p, i) => [p.id, peers[i]!])) };
 }

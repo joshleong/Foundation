@@ -21,6 +21,7 @@ import { DesktopGlyph } from "../shell/glyphs";
 import { DesktopScreen } from "./MachineViewDesktop";
 import { useOnScreen } from "./PanelView";
 import { SETUP_POINTER } from "../settings/remoteSetup";
+import { atServer, readScreens, SCREEN_DOT, SCREEN_LABEL, type ScreenChecks } from "../settings/remoteScreens";
 import "./local-vm.css";
 import "./remote-desktop.css";
 
@@ -29,8 +30,6 @@ export interface Tailnet { available: boolean; note: string; tailnet?: string; s
 
 const board = () => encodeURIComponent(activeBoard()?.boardId ?? "company");
 const path = (id: string) => `/api/boards/${board()}/remotes/${encodeURIComponent(id)}`;
-/** the remote doors answer only at the server's computer (network.ts) */
-const atServer = () => /^(localhost|127\.0\.0\.1|\[::1\])$/i.test(window.location.hostname);
 
 /** how to let a computer's screen be shared, by its OS */
 export function shareHelp(os: string): string {
@@ -46,10 +45,11 @@ function OsMark({ os }: { os: string }) {
 }
 
 /** the list of tailnet computers to pick from: shared with its specimen on #/design */
-export function RemotePickerView({ net, busy, error, viewer, away, onPick, onLook }: { net?: Tailnet; busy?: boolean; error?: string; viewer?: boolean; away?: boolean; onPick?: (peer: TailnetPeer, port: number) => void; onLook?: () => void }) {
+export function RemotePickerView({ net, screens, busy, error, viewer, away, onPick, onLook }: { net?: Tailnet; screens?: ScreenChecks; busy?: boolean; error?: string; viewer?: boolean; away?: boolean; onPick?: (peer: TailnetPeer, port: number) => void; onLook?: () => void }) {
   const [port, setPort] = useState(5900);
   const [chosen, setChosen] = useState<string>();
   const peer = net?.peers.find((p) => p.id === chosen);
+  const check = (id: string) => screens?.peers[id];
   return (
     <form className="vm-setup remote-pick" onPointerDown={(e) => e.stopPropagation()} onSubmit={(e) => { e.preventDefault(); if (peer) onPick?.(peer, port); }}>
       <div className="vm-intro">
@@ -75,19 +75,19 @@ export function RemotePickerView({ net, busy, error, viewer, away, onPick, onLoo
             <div className="remote-peers" role="radiogroup" aria-label="Tailnet computers">
               {!net && <div className="vm-note">Asking Tailscale…</div>}
               {net?.peers.map((p) => (
-                <label key={p.id} className={`remote-peer${chosen === p.id ? " is-chosen" : ""}${p.online ? "" : " is-offline"}`}>
+                <label key={p.id} data-screen={check(p.id)?.state} className={`remote-peer${chosen === p.id ? " is-chosen" : ""}${p.online ? "" : " is-offline"}`}>
                   <input type="radio" name="peer" value={p.id} checked={chosen === p.id} onChange={() => setChosen(p.id)} aria-label={p.name} />
-                  <span className={`f-dot ${p.online ? "is-ok" : ""}`} />
+                  <span className={`f-dot ${check(p.id) ? SCREEN_DOT[check(p.id)!.state] : p.online ? "is-ok" : ""}`} />
                   <span className="remote-peer-words">
                     <span className="remote-peer-name">{p.name}</span>
                     <span className="remote-peer-dns">{p.dns}</span>
                   </span>
                   <OsMark os={p.os} />
-                  <span className="remote-peer-state">{p.online ? "Online" : "Offline"}</span>
+                  <span className="remote-peer-state">{check(p.id) ? SCREEN_LABEL[check(p.id)!.state] : p.online ? (screens ? "Online" : "Checking…") : "Offline"}</span>
                 </label>
               ))}
             </div>
-            {peer && <div className="vm-note">{shareHelp(peer.os)}</div>}
+            {peer && <div className="vm-note">{check(peer.id)?.state === "ready" ? `${check(peer.id)!.note} It asks for its own sign-in.` : check(peer.id) ? `${check(peer.id)!.note} ${shareHelp(peer.os)}` : shareHelp(peer.os)}</div>}
             <div className="vm-note">{SETUP_POINTER}</div>
             <div className="remote-row">
               <label className="remote-port">Screen port<input aria-label="VNC port" type="number" min={5900} max={5999} value={port} onChange={(e) => setPort(Number(e.target.value))} /></label>
@@ -107,13 +107,17 @@ function RemotePicker({ panel }: { panel: PanelMeta }) {
   const viewer = useUi().role === "viewer";
   const requestId = useRef(crypto.randomUUID());
   const [net, setNet] = useState<Tailnet>();
+  const [screens, setScreens] = useState<ScreenChecks>();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string>();
   const away = !atServer();
   const look = () => {
     if (away || viewer) return;
     setError(undefined);
+    setScreens(undefined);
     api<Tailnet>("/api/tailnet/peers").then(setNet, (e: Error) => setError(e.message));
+    // which ones can be opened yet: a knock on each one's screen port, a moment later than the list
+    readScreens().then(setScreens, () => undefined);
   };
   useEffect(look, []); // eslint-disable-line react-hooks/exhaustive-deps
   const pick = async (peer: TailnetPeer, port: number) => {
@@ -127,7 +131,7 @@ function RemotePicker({ panel }: { panel: PanelMeta }) {
       setBusy(false);
     }
   };
-  return <RemotePickerView net={net} busy={busy} error={error} viewer={viewer} away={away} onLook={look} onPick={(p, port) => void pick(p, port)} />;
+  return <RemotePickerView net={net} screens={screens} busy={busy} error={error} viewer={viewer} away={away} onLook={look} onPick={(p, port) => void pick(p, port)} />;
 }
 
 /** the card's head: which computer, and what Tailscale says about it. Shared with #/design */
