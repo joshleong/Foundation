@@ -79,9 +79,10 @@ test("a thread starts with projects.mutate and orchestration.launchThread, super
   assert.match(launch.commandId, /^[0-9a-f-]{36}$/);
   // the shell stream's `thread.updated` is read into the same row, with the folder it works in
   await until("the thread at work", () => work(threadId)?.state === "working");
-  const { updatedAt, ...row } = work(threadId)!;
+  const { updatedAt, createdAt, ...row } = work(threadId)!;
   assert.deepEqual(row, { id: threadId, title: "Parts list", project: "Foundation · parts", agent: "claudeAgent", model: "claude-opus-5-5", state: "working", folder });
   assert.ok(!Number.isNaN(Date.parse(updatedAt)), "its last activity is a time");
+  assert.ok(createdAt === undefined || !Number.isNaN(Date.parse(createdAt)), "when it was made, when T3 says, is a time");
   // a second thread in the same folder reuses the project
   await startT3Thread({ agent: "claudeAgent", title: "Again", text: "And the bolts", folder, projectTitle: "Foundation · parts" });
   assert.deepEqual(sent().slice(2).map((c) => c.rpc), ["orchestration.launchThread"]);
@@ -133,7 +134,7 @@ test("a turn T3 refuses says so in T3's words; nothing goes over the old HTTP ro
 });
 
 test("adding and turning on agents writes 0.1's settings: instances only, the built-in agent's entry kept, the key T3's alone", async () => {
-  const agents = await addT3Agent({ preset: "kimi", where: "cloud", apiKey: "sk-test-kimi-0123456789" });
+  const agents = await addT3Agent({ preset: "kimi", where: "cloud", apiKey: "sk-secret-kimi" });
   assert.ok(agents.some((a) => a.id === "kimi-cloud"));
   const kept = json("settings.json");
   assert.deepEqual(Object.keys(kept), ["kimi-cloud"]);
