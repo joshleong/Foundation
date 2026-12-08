@@ -1,4 +1,4 @@
-import { fullscreenCard, inUse, releaseCard } from "../lib/cardUse";
+import { cardOf, fullscreenCard, inUse, putInUse, releaseCard } from "../lib/cardUse";
 import { cardWheel } from "../lib/cardScroll";
 import { installScrollHint, noteAltScroll } from "../lib/scrollHint";
 import { keys } from "../lib/keys";
@@ -25,6 +25,7 @@ import {
   sectionCardRect,
   setActiveObject,
   setActiveSection,
+  subscribe,
   setFocusGrid,
   trackOffsets,
   isGridSection,
@@ -50,6 +51,8 @@ import { LevelBar } from "../shell/LevelBar";
 import { PortWires } from "../shell/AgentLayer";
 import { TrailLayer } from "../shell/TrailMarks";
 import { onContextMenuOpen, openContextMenu } from "./ContextMenu";
+import { installTouchGrid } from "../lib/touch";
+import { activeBoard } from "../sync/board";
 
 /** e.buttons' bit for each e.button: left 1, middle 4, right 2 */
 const BUTTON_BIT = [1, 4, 2, 8, 16];
@@ -70,6 +73,25 @@ const GUTTER_INSET = SECTION_INSET;
 const MIN_SCALE = 0.12;
 const MAX_SCALE = 1.6;
 const FIT_MARGIN = 0.92;
+/** a phone: the least zoom a grid opens at (13 px words are 11 on screen), and the gap it keeps from the screen's edge */
+const PHONE_READS = 0.85;
+const PHONE_EDGE = 8;
+const SECTION_KEPT = "foundation-section";
+/** the section last in use on this grid, on this device */
+function lastSection(board: string | undefined): string | null {
+  try {
+    return board ? ((JSON.parse(localStorage.getItem(SECTION_KEPT) ?? "{}") as Record<string, string>)[board] ?? null) : null;
+  } catch {
+    return null;
+  }
+}
+function keepSection(board: string | undefined, section: string) {
+  if (!board || !section || lastSection(board) === section) return;
+  try {
+    const all = JSON.parse(localStorage.getItem(SECTION_KEPT) ?? "{}") as Record<string, string>;
+    localStorage.setItem(SECTION_KEPT, JSON.stringify({ ...all, [board]: section }));
+  } catch { /* private window */ }
+}
 /** chrome the framing keeps clear of: the search pill below, the side pane when it's open */
 /** breathing room inside the floor's edges, and above the search pill */
 const SAFE_GAP = 20;
@@ -277,6 +299,9 @@ export function GridViewport({ boardName }: { boardName?: string } = {}) {
     [viewportRect],
   );
 
+  /** a phone opened this grid (its id) on a section before any card had arrived; null once framed with cards, or moved by hand */
+  const openedBare = useRef<string | null>(null);
+
   /** every framing the viewport is allowed to rest on */
   const candidates = useCallback((): Candidate[] => {
     const st = getState();
@@ -372,6 +397,27 @@ export function GridViewport({ boardName }: { boardName?: string } = {}) {
         camera.to(target.x, target.y);
         return true;
       }
+      if (target.kind === "all" && !target.whole && getUi().size === "compact") {
+        // a phone (2026-12-07): a whole grid on a phone's screen is too small to read, so opening one frames a section
+        // at a size its words can be read at, from its top left under the top bar; the rest is a pan away, and
+        // "Fit the whole grid" (the top bar's More) is the whole of it. The section: the one last in use on this
+        // device; else the first with something in it (a new grid's first section is often still empty); else the first
+        const vp = viewportRect();
+        const kept = lastSection(activeBoard()?.boardId);
+        const held = new Set(allObjects().map((o) => o.sectionId));
+        const all = Object.values(st.sections);
+        const s = (kept && st.sections[kept]) || all.find((x) => held.has(x.id)) || st.sections[st.activeSectionId] || all[0];
+        if (!vp || !s) return false;
+        // (a grid still arriving has no cards yet: once they are here it is framed again, unless a finger has moved it)
+        openedBare.current = held.size ? null : (activeBoard()?.boardId ?? "");
+        const r = sectionFocusRect(st.grid, s);
+        const f = floorInsets(getUi());
+        const scale = Math.max(MIN_SCALE, Math.min(1.05, Math.max(PHONE_READS, (vp.w - 2 * PHONE_EDGE) / r.w)));
+        zoom.to(scale);
+        // as wide as the screen or narrower: centred; wider: from its left edge
+        camera.to(r.w * scale <= vp.w - 2 * PHONE_EDGE ? vp.w / 2 - (r.x + r.w / 2) * scale : PHONE_EDGE - r.x * scale, f.top + PHONE_EDGE - r.y * scale);
+        return true;
+      }
       if (target.kind === "all") {
         const size = gridSize(st.grid);
         rect = { x: 0, y: 0, w: size.w, h: size.h };
@@ -395,6 +441,17 @@ export function GridViewport({ boardName }: { boardName?: string } = {}) {
       return true;
     },
     [camera, zoom, frameOf],
+  );
+
+  // a phone framed a grid before its cards had arrived (snapTo): framed again, once, when they have
+  useEffect(
+    () =>
+      subscribe(() => {
+        if (openedBare.current === null || openedBare.current !== (activeBoard()?.boardId ?? "") || !allObjects().length) return;
+        openedBare.current = null;
+        requestSnap({ kind: "all" });
+      }),
+    [],
   );
 
   // snap requests from the store (new table/map/section, shield engage, …)
@@ -721,6 +778,56 @@ export function GridViewport({ boardName }: { boardName?: string } = {}) {
     },
     [camera, zoom, pendingWheel, flushWheel],
   );
+
+  // a finger (lib/touch.ts): one moves the paper from anywhere on it, two zoom it about their middle, and a tap is
+  // the press it would have been. Each move gathers into the frame's one camera move, as a trackpad's does
+  useEffect(() => {
+    const el = containerRef.current;
+    if (!el) return;
+    return installTouchGrid(el, {
+      own: inUse,
+      // a tap on a card puts it in use, as ⌘-click does (lib/cardUse.ts); its bar and its buttons are just pressed
+      tap: (t) => {
+        const id = cardOf(t);
+        if (id && !t.closest(".frame-header, .map-header, button, a")) putInUse(id);
+        // a tap off every card lets go of the one in use (Shell.tsx), and of its field: the keyboard goes with it
+        const f = document.activeElement as HTMLElement | null;
+        if (!id && f && f !== document.body && el.contains(f) && !t.closest("button, a, input, textarea, select")) f.blur();
+        // a phone remembers the section a finger last chose on each grid, and opens the grid on it next time (snapTo)
+        const sec = t.closest<HTMLElement>(".section-card[data-section-id]")?.dataset.sectionId;
+        if (sec && getUi().size === "compact") keepSection(activeBoard()?.boardId, sec);
+      },
+      begin: () => {
+        openedBare.current = null;
+        releaseCard();
+        el.classList.add("panning");
+      },
+      pan: (dx, dy) => {
+        const p = pendingWheel();
+        p.x += dx;
+        p.y += dy;
+      },
+      pinch: (cx, cy, ratio, dx, dy) => {
+        const r = el.getBoundingClientRect();
+        const p = pendingWheel();
+        const s = Math.max(MIN_SCALE, Math.min(MAX_SCALE, p.s * ratio));
+        const k = s / p.s;
+        const x = cx - r.left;
+        const y = cy - r.top;
+        p.s = s;
+        p.x = x - (x - p.x) * k + dx;
+        p.y = y - (y - p.y) * k + dy;
+      },
+      end: (vx, vy) => {
+        flushWheel();
+        el.classList.remove("panning");
+        if (!vx && !vy) return;
+        camera.to(camera.x.value + vx / 8, camera.y.value + vy / 8);
+        camera.x.nudgeVelocity(vx * 0.35);
+        camera.y.nudgeVelocity(vy * 0.35);
+      },
+    });
+  }, [camera, pendingWheel, flushWheel]);
 
   // a right-drag is a pan, not a menu; and the middle button never starts the browser's auto-scroll
   useEffect(() => {

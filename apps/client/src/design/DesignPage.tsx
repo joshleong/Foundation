@@ -1955,6 +1955,30 @@ function DesignSections() {
           ))}
         </div>
       </Section>
+
+      <Section title="On a phone" note="2026-12-07, Josh: “usable, with appropriate size buttons, interactions and visibility … avoid any overlapping”. The same shell at three sizes of floor (state/ui.ts floorSize): compact under 600 px, medium 600 to 899 under a finger, wide otherwise. Off wide, a pane is a sheet over the paper, one at a time, and the top bar is Today, the bell, the menu, the tabs and More. Under a finger every press is --touch-min (44 px) on each side with --touch-gap (8 px) between presses in a bar; the drawing keeps its size. Rules: shell/phone.css.">
+        <div data-design-phone style={{ display: "flex", flexWrap: "wrap", alignItems: "flex-end", gap: "var(--space-6)" }}>
+          <div>
+            <div style={{ display: "flex", gap: "var(--touch-gap)" }}>
+              {[0, 1, 2].map((k) => (
+                <span key={k} style={{ width: "var(--touch-min)", height: "var(--touch-min)", display: "grid", placeItems: "center", outline: "1px dashed var(--color-line-strong)", borderRadius: "var(--radius-paper)" }}>
+                  <span className={`top-btn${k === 1 ? " is-on" : ""}`} style={{ minWidth: 0, minHeight: 0, width: 30, height: 30 }} aria-hidden>
+                    <InfoGlyph />
+                  </span>
+                </span>
+              ))}
+            </div>
+            <p style={{ marginTop: "var(--space-3)", color: "var(--color-mist)", font: "400 var(--text-12) / 1.4 var(--font-sans)" }}>--touch-min 44 · --touch-gap 8: the press (dashed) around a 30 px drawing</p>
+          </div>
+          <div>
+            <div style={{ position: "relative", width: 240, height: 120, background: "var(--color-void)", boxShadow: "0 0 0 1px var(--color-line)", borderRadius: "var(--radius-card)", overflow: "hidden" }}>
+              <span style={{ position: "absolute", inset: 0, background: "var(--scrim)" }} />
+              <span style={{ position: "absolute", top: 0, bottom: 0, left: 0, width: 150, background: "var(--color-void)", boxShadow: "var(--shadow-pane)", borderRight: "1px solid var(--color-line)" }} />
+            </div>
+            <p style={{ marginTop: "var(--space-3)", color: "var(--color-mist)", font: "400 var(--text-12) / 1.4 var(--font-sans)" }}>--scrim behind a sheet (medium); compact, the sheet is the whole width</p>
+          </div>
+        </div>
+      </Section>
     </>
   );
 }

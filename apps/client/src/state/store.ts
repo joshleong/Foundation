@@ -140,7 +140,8 @@ export interface Section {
 export type BoardEdge = "left" | "right" | "top" | "bottom";
 
 export type SnapTarget =
-  | { kind: "all" }
+  /** the grid, framed for this screen: all of it; on a phone, one section at a readable size unless `whole` asks for all of it */
+  | { kind: "all"; whole?: boolean }
   | { kind: "section"; id: string }
   | { kind: "object"; id: string }
   /** an exact camera (Back, after an agent brought you somewhere) */

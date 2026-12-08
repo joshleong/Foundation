@@ -29,7 +29,7 @@ import { GridTablesTree, useOpenGridTables } from "../sheets/GridTablesTree";
 import { useGridNotes } from "../notes/gridNotes";
 import { useGridTables } from "../sheets/gridTables";
 import { GridContents } from "./GridContents";
-import { goSettings, type Place } from "../lib/place";
+import { goChat, goSettings, type Place } from "../lib/place";
 import { ProfileFoot } from "./Profile";
 import { initials } from "./Presence";
 import { FloorEdge } from "./FloorEdge";
@@ -404,6 +404,8 @@ export function SidePane({ user, boards, current, place, onSwitch, onNew, onRena
                         className={`pane-more-item${ui.spacesView === v ? " is-on" : ""}`}
                         onClick={() => {
                           setMore(false);
+                          // from a grid, Chats is ChatForm itself (2026-12-07); entering it folds this menu to its rail (Shell.tsx)
+                          if (v === "chats" && !ui.inChat) return goChat("chat");
                           setUi({ spacesView: v });
                         }}
                         data-pane-pick={v}
@@ -412,7 +414,7 @@ export function SidePane({ user, boards, current, place, onSwitch, onNew, onRena
                           {viewGlyph(v)}
                         </span>
                         <span className="pane-more-name">{VIEW_NAME[v]}</span>
-                        <span className="pane-more-hint">{MORE_HINT[v]}</span>
+                        <span className="pane-more-hint">{v === "chats" && !ui.inChat ? "Opens ChatForm" : MORE_HINT[v]}</span>
                       </button>
                     ))}
                   </div>

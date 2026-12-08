@@ -26,7 +26,8 @@ import { NotificationBell } from "../chat/Bell";
 import { useEffect, useRef, useState, type CSSProperties } from "react";
 import { keys } from "../lib/keys";
 import { motion, AnimatePresence } from "motion/react";
-import { isRail, setUi, togglePane, useUi } from "../state/ui";
+import { isRail, isSheets, setUi, togglePane, useUi } from "../state/ui";
+import { TopMore } from "./TopMore";
 import { PresenceStack, useBoardTick } from "./Presence";
 import { SpaceGlyph } from "./SpaceGlyph";
 import { KIND_GLYPH, KIND_NAME, type BoardRow, type SpaceKind } from "../lib/grids";
@@ -135,9 +136,13 @@ export function TopBar({ boards, current, place, onSwitch, onNew, onClose, onRen
 
   // in ChatForm the side menu is a rail of icons until it's un-collapsed: the fold button goes between the two
   const rail = isRail(ui);
+  // a phone: the menu is a sheet under the bar, and what the bar can't hold at a finger's size is in More (TopMore.tsx)
+  const sheets = isSheets(ui);
   const spacesOpen = ui.pane && !rail && (ui.inChat || ui.paneView === "spaces");
   const infoOpen = ui.pane && ui.paneView === "info";
   const timelineOpen = !!useTimeline(GRID);
+  /** the open grid's tab, on a grid */
+  const openTab = place.kind === "grid" ? (tabs.find((b) => b.id === current) ?? null) : null;
 
   return (
     <header className="top-bar">
@@ -145,7 +150,7 @@ export function TopBar({ boards, current, place, onSwitch, onNew, onClose, onRen
           edge) and a line down to the menu's own edge between it and the tabs. The tabs start where the menu ends */}
       {/* over the open menu the group ends on the menu's edge: its width is the menu's less the bar's own inset,
           which a Mac widens for its lights (spaces.css, --bar-inset), so the line lands on the menu's edge there too */}
-      <div className={`top-left${ui.pane && !rail ? " is-over-pane" : ""}`} style={ui.pane && !rail ? ({ "--pane-w": `${ui.paneW}px` } as CSSProperties) : undefined}>
+      <div className={`top-left${ui.pane && !rail && !sheets ? " is-over-pane" : ""}`} style={ui.pane && !rail && !sheets ? ({ "--pane-w": `${ui.paneW}px` } as CSSProperties) : undefined}>
         {/* Today and the bell, one pair in the window's top-left corner (2026-11-26, Josh: the bell was "a bit
             floating"): over the open menu they keep the corner together and the fold keeps the menu's edge */}
         <span className="top-today-pair" data-top-today-pair>
@@ -249,7 +254,7 @@ export function TopBar({ boards, current, place, onSwitch, onNew, onClose, onRen
                     )}
                   </button>
                 )}
-                {on && (
+                {on && !sheets && (
                   <button
                     type="button"
                     className={`tab-info${infoOpen ? " is-on" : ""}`}
@@ -263,7 +268,7 @@ export function TopBar({ boards, current, place, onSwitch, onNew, onClose, onRen
                   </button>
                 )}
                 {/* the grid's timeline (2026-11-25): beside ⓘ, the same size; H */}
-                {on && place.kind === "grid" && (kind === "grid" || kind === "deck") && (
+                {on && !sheets && place.kind === "grid" && (kind === "grid" || kind === "deck") && (
                   <button
                     type="button"
                     className={`tab-info tab-time${timelineOpen ? " is-on" : ""}`}
@@ -277,7 +282,7 @@ export function TopBar({ boards, current, place, onSwitch, onNew, onClose, onRen
                     <TimeGlyph size={14} />
                   </button>
                 )}
-                {tabs.length > 1 && (
+                {tabs.length > 1 && !sheets && (
                   <button type="button" className="tab-close" onClick={() => onClose(b.id)} aria-label={`Close ${b.name}`} data-tip="Close tab" data-kbd={on ? keys("mod+W") : undefined}>
                     ✕
                   </button>
@@ -287,7 +292,7 @@ export function TopBar({ boards, current, place, onSwitch, onNew, onClose, onRen
           })}
         </AnimatePresence>
       </nav>
-      {hiddenTabs.length > 0 && (
+      {hiddenTabs.length > 0 && !sheets && (
         <div className="tab-more-wrap" ref={moreRef}>
           <button
             className={`top-btn tab-more${more ? " is-on" : ""}`}
@@ -330,7 +335,7 @@ export function TopBar({ boards, current, place, onSwitch, onNew, onClose, onRen
           )}
         </div>
       )}
-      {!viewer && (
+      {!viewer && !sheets && (
         <div className="tab-new-wrap" ref={menuRef}>
           <button type="button" className="top-btn tab-new" onClick={() => onNew("grid")} aria-label="Create new grid" data-tip="New grid">
             ＋
@@ -372,11 +377,27 @@ export function TopBar({ boards, current, place, onSwitch, onNew, onClose, onRen
         </div>
       )}
 
+      {sheets ? (
+        <TopMore
+          grid={openTab ? { name: openTab.name, kind: openTab.kind ?? "grid" } : null}
+          canClose={tabs.length > 1}
+          viewer={viewer}
+          infoOpen={infoOpen}
+          timelineOpen={timelineOpen}
+          onInfo={() => setUi(infoOpen ? { pane: false } : { pane: true, paneView: "info" })}
+          onTimeline={toggleGridTimeline}
+          onClose={() => openTab && onClose(openTab.id)}
+          onNew={onNew}
+          onRename={!viewer && openTab ? () => setRenaming(openTab.id) : undefined}
+          infoGlyph={<InfoGlyph />}
+        />
+      ) : (
       <div className="top-tools">
         {place.kind === "grid" && <PresenceStack />}
         {/* the built-in tools (2026-11-17): a terminal, a browser, the files, what changed, and this computer's agents (T3) */}
         <ToolButtons />
       </div>
+      )}
     </header>
   );
 }

@@ -32,7 +32,8 @@ const SUGGESTIONS = [
 export function SessionView() {
   const ui = useUi();
   const tab = ui.sessions.find((t) => t.id === ui.session);
-  if (!tab || ui.presenting) return null;
+  // in ChatForm the width is ChatForm's: the column waits, and is back on leaving (state/ui.ts floorInsets)
+  if (!tab || ui.presenting || ui.inChat) return null;
   return (
     <section className="session floor-pane" style={{ left: paneWidth(ui), width: ui.sessionW }} aria-label={tab.title}>
       {tab.kind === "agent" ? <AgentSession key={tab.id} tab={tab} /> : <T3Session key={tab.id} tab={tab} />}

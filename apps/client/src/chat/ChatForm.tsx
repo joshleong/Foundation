@@ -19,7 +19,7 @@
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { AnimatePresence } from "motion/react";
 import { chatHandle, chatTitle, type UserInfo } from "@foundation/protocol";
-import { TOP_BAR, floorInsets, getUi, setUi, toast, useUi } from "../state/ui";
+import { TOP_BAR, floorInsets, getUi, isCoarse, setUi, toast, useUi } from "../state/ui";
 import { CHAT_TABS, goChat, type ChatTab, type Place } from "../lib/place";
 import {
   archiveChannel,
@@ -54,7 +54,8 @@ import {
   type ChatHit,
   type ChatState,
 } from "./model";
-import { chatApi, CHAT_SERVER_NAME } from "./server";
+import { chatApi, CHAT_SERVER, CHAT_SERVER_NAME } from "./server";
+import { pinRight } from "./pinRight";
 import { openPlace } from "../lib/openPlace";
 import { openNotice, refreshNotices, seeAllNotices, useNotices, useTell } from "./notify";
 import { asksToTell, unseenCount } from "./notifyLogic";
@@ -68,7 +69,7 @@ import { Composer, type ComposerHandle } from "./Composer";
 import { ThreadPane } from "./Thread";
 import { NewChannelDialog, NewDirectDialog, QuickSwitcher } from "./Dialogs";
 import { BrowseView, ChannelIntro, MentionsView, SearchView, ThreadsView, type ThreadRow } from "./Views";
-import { ChatMark, IconClose, IconSearch } from "./Icons";
+import { ChatMark, IconClose, IconSearch, IconSideList } from "./Icons";
 import type { MessageActions } from "./Message";
 import { SlackNudge } from "./tabs/SlackGuide";
 import { ServerNote } from "../server/ServerAbout";
@@ -428,7 +429,12 @@ function ChatTabView({ user: foundationUser, s, route }: { user: UserInfo; s: Ch
 
   const pinned = useMemo(() => (tl?.messages ?? []).filter((m) => m.pinned && !m.deletedAt), [tl]);
   // opened from the side menu: the conversation takes the whole area and the channel list folds away (chat/pins.ts)
-  const folded = usePins().listFolded && !!channel && !route.view;
+  // on a phone ChatForm is one column at a time (state/ui.ts, compact): the list, or what was opened from it (the
+  // same fold, so the head's own control is the way back), and a thread over that
+  const compact = useUi().size === "compact";
+  const listFolded = usePins().listFolded;
+  const folded = compact ? listFolded : listFolded && !!channel && !route.view;
+  const listOnly = compact && !folded;
   const fail = (x: Error) => toast(x.message, "bad");
 
   // a chat server nobody is signed in to on this device: the whole tab is its sign-in
@@ -505,6 +511,8 @@ function ChatTabView({ user: foundationUser, s, route }: { user: UserInfo; s: Ch
           onArchive={can("archive") ? () => void archiveChannel(channel.id).then(() => toast(`#${channel.name} is archived`), fail) : undefined}
           onJoin={!viewer ? () => void joinChannel(channel.id).catch(fail) : undefined}
           onUnfold={folded ? () => setListFolded(false) : undefined}
+          compact={compact}
+          onPinRight={compact && !s.remote ? () => pinRight(channel.id, CHAT_SERVER) : undefined}
         />
         {s.status === "offline" && (
           <div className="chat-offline" role="status">
@@ -558,7 +566,8 @@ function ChatTabView({ user: foundationUser, s, route }: { user: UserInfo; s: Ch
             noFiles={noFiles}
             noAttachFrom={s.remote}
             audience={channel}
-            autoFocus
+            // under a finger the keyboard comes when the field is pressed, not with the conversation
+            autoFocus={!isCoarse()}
             onSend={(text, files, place) => send(channel.id, text, files, null, place)}
             onTyping={() => sayTyping(channel.id, null)}
             onEditLast={editLast(null)}
@@ -572,11 +581,17 @@ function ChatTabView({ user: foundationUser, s, route }: { user: UserInfo; s: Ch
   }
 
   return (
-    <div className={`chat-tab-chat${route.thread && channel ? " has-thread" : ""}${folded ? " is-list-folded" : ""}`}>
-      {!folded && <Sidebar channels={channels} meId={meId} online={s.online} current={channelId} view={route.view} onOpen={(id) => go({ channel: id })} onView={(v) => go({ view: v })} onNew={setDialog} typing={typingIn} carry={!s.remote} noThreads={!can("threads-list")} mentions={hasMentions ? { unseen } : undefined} />}
-      {main}
+    <div className={`chat-tab-chat${route.thread && channel && !listOnly ? " has-thread" : ""}${folded ? " is-list-folded" : ""}${listOnly ? " is-list-only" : ""}`}>
+      {!folded && <Sidebar channels={channels} meId={meId} online={s.online} current={listOnly ? null : channelId} view={listOnly ? undefined : route.view} onOpen={(id) => (compact && setListFolded(true), go({ channel: id }))} onView={(v) => (compact && setListFolded(true), go({ view: v }))} onNew={setDialog} typing={typingIn} carry={!s.remote} noThreads={!can("threads-list")} mentions={hasMentions ? { unseen } : undefined} />}
+      {/* a view or a notice has no head of its own to hold the way back to the list */}
+      {compact && folded && !(channel && s.status !== "unavailable" && !route.view) && (
+        <button type="button" className="chat-unfold chat-view-back" onClick={() => setListFolded(false)} aria-label="Show the conversations" data-chat-unfold>
+          <IconSideList />
+        </button>
+      )}
+      {!listOnly && main}
       <AnimatePresence>
-        {route.thread && channel && (
+        {route.thread && channel && !listOnly && (
           <ThreadPane
             key={route.thread}
             where={channel.kind === "open" || channel.kind === "private" ? `#${title}` : title}
@@ -605,7 +620,7 @@ function ChatTabView({ user: foundationUser, s, route }: { user: UserInfo; s: Ch
                 noAttachFrom={s.remote}
                 audience={channel}
                 compact
-                autoFocus
+                autoFocus={!isCoarse()}
                 onSend={(text, files, place) => send(channel.id, text, files, route.thread, place)}
                 onTyping={() => sayTyping(channel.id, route.thread)}
                 onEditLast={editLast(route.thread)}

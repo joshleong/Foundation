@@ -21,6 +21,8 @@ import { test, expect, type Browser, type Page } from "@playwright/test";
 import { CLIENT, settle, waitLive } from "./helpers";
 
 const SHOTS = fileURLToPath(new URL("../../../docs/evidence/2026-11-20_chatform-sidemenu/", import.meta.url));
+/** 2026-12-07: the side menu's Chats opens ChatForm itself */
+const SHOTS_OPENS = fileURLToPath(new URL("../../../docs/evidence/2026-12-07_chats-t3-phone/", import.meta.url));
 
 type Store = { loaded: boolean; status: string; channels: Record<string, { id: string; name: string; kind: string; unread: number }> };
 const store = (p: Page) => p.evaluate(() => (window as unknown as { __chatform: () => Store }).__chatform());
@@ -60,7 +62,7 @@ const centre = async (p: Page, sel: string) => {
 async function inDay(browser: Browser, name: string, email: string, hash: string, floor: Record<string, unknown> = {}) {
   const context = await browser.newContext({ viewport: { width: 1440, height: 900 }, colorScheme: "light" });
   await context.request.post(`${CLIENT}/auth/dev`, { data: { name, email }, headers: { origin: CLIENT } });
-  await context.addInitScript((f) => localStorage.setItem("foundation-floor", JSON.stringify({ pane: true, spacesView: "chats", ...f })), floor);
+  await context.addInitScript((f) => localStorage.setItem("foundation-floor", JSON.stringify({ pane: true, chatRail: false, spacesView: "chats", ...f })), floor);
   const page = await context.newPage();
   await page.goto(`/${hash}`);
   await chatLoaded(page);
@@ -85,6 +87,69 @@ async function person(browser: Browser, name: string, email: string) {
 }
 
 test.describe.configure({ mode: "serial" });
+
+test("from a grid, the side menu's Chats opens ChatForm itself: the menu on its rail, the session column away, ChatForm from 52 px", async ({ browser }) => {
+  mkdirSync(SHOTS_OPENS, { recursive: true });
+  for (const scheme of ["dark", "light"] as const) {
+    const context = await browser.newContext({ viewport: { width: 1440, height: 900 }, colorScheme: scheme });
+    await context.request.post(`${CLIENT}/auth/dev`, { data: { name: "Mei Tanaka", email: "mei-chats@normal.dev" }, headers: { origin: CLIENT } });
+    await context.addInitScript(() => {
+      if (sessionStorage.getItem("e2e-seeded")) return;
+      sessionStorage.setItem("e2e-seeded", "1");
+      localStorage.setItem("foundation-floor", JSON.stringify({ pane: true, tabs: [], tab: null, search: false }));
+    });
+    const page = await context.newPage();
+    await page.goto("/?board=company");
+    await waitLive(page);
+    // a session column open beside the grid (⌘J), and the menu itself, not its rail
+    await page.keyboard.press("Control+J");
+    await expect(page.locator(".session")).toBeVisible();
+    await expect(page.locator("[data-side-rail]")).toHaveCount(0);
+    const menu = page.locator(".side-pane:not(.side-rail)");
+    await expect(menu).toBeVisible();
+
+    // More → Chats says where it goes, and goes there
+    await page.locator("[data-pane-more]").click();
+    await expect(page.locator('[data-pane-pick="chats"] .pane-more-hint')).toHaveText("Opens ChatForm");
+    await page.locator('[data-pane-pick="chats"]').click();
+    // (ChatForm then moves the address on to the channel it opens)
+    await expect.poll(() => page.evaluate(() => window.location.hash)).toMatch(/^#\/chat\/chat(\/|$)/);
+    await chatLoaded(page);
+    await expect(page.locator("[data-side-rail]")).toBeVisible();
+    await expect(menu).toHaveCount(0);
+    // the session column takes nothing from ChatForm: it starts at the rail's edge
+    await expect(page.locator(".session")).toHaveCount(0);
+    expect((await page.locator(".chatform").boundingBox())!.x).toBe(52);
+    await settle(page, 900);
+    await page.screenshot({ path: `${SHOTS_OPENS}01_chats-opens-chatform-${scheme === "dark" ? "night" : "day"}.png` });
+
+    // inside ChatForm nothing is lost: the rail's Chats icon opens the menu on the kept chats, and so does its own pick
+    await page.locator('[data-rail-view="chats"]').click();
+    await expect(page.locator('[data-pane-seg="chats"]')).toHaveClass(/is-on/);
+    await expect(page.locator(".side-pane [data-side-chats]")).toBeVisible();
+    await page.locator('[data-pane-seg="all"]').click();
+    await page.locator("[data-pane-more]").click();
+    await expect(page.locator('[data-pane-pick="chats"] .pane-more-hint')).toHaveText("Conversations kept here");
+    await page.locator('[data-pane-pick="chats"]').click();
+    await expect(page.locator(".side-pane [data-side-chats]")).toBeVisible();
+    await expect(page.locator(".chatform")).toBeVisible();
+    // opened by hand, the menu stays across a reload (a reload is not an entry)
+    await page.reload();
+    await chatLoaded(page);
+    await expect(menu).toBeVisible();
+    await expect(page.locator("[data-side-rail]")).toHaveCount(0);
+
+    // back on the grid the session column is where it was; the top bar's way in folds the menu to its rail again
+    await page.evaluate(() => (window.location.hash = "#/board"));
+    await expect(page.locator(".session")).toBeVisible();
+    await expect(menu).toBeVisible();
+    await page.evaluate(() => (window.location.hash = "#/chat/chat"));
+    await expect(page.locator("[data-side-rail]")).toBeVisible();
+    await expect(menu).toHaveCount(0);
+    expect((await page.locator(".chatform").boundingBox())!.x).toBe(52);
+    await context.close();
+  }
+});
 
 test("a conversation pulled into the side menu, kept on the server, opened full width, live, reordered and let go; an agent on its baseline", async ({ browser }) => {
   test.setTimeout(300_000);
@@ -164,13 +229,18 @@ test("a conversation pulled into the side menu, kept on the server, opened full 
   await expect(ada.page.locator(".chat-tab-chat")).toHaveClass(/is-list-folded/);
   await expect(ada.page.locator(".chat-sidebar")).toHaveCount(0);
   await expect(ada.page.locator("[data-chat-unfold]")).toBeVisible();
-  await expect(pins(ada.page).first()).toHaveClass(/is-current/);
-  // the conversation takes the area right of the side menu
+  // entering ChatForm folds the menu to its rail (2026-12-07): the conversation takes the area right of it
+  await expect(ada.page.locator("[data-side-rail]")).toBeVisible();
+  await expect(ada.page.locator(".side-pane:not(.side-rail)")).toHaveCount(0);
   const area = (await ada.page.locator(".chat-main").boundingBox())!;
   const menu = (await ada.page.locator(".side-pane").boundingBox())!;
+  expect(menu.width).toBe(52);
   expect(Math.abs(area.x - (menu.x + menu.width))).toBeLessThan(3);
   await settle(ada.page, 600);
   await ada.page.screenshot({ path: `${SHOTS}04_opened-full-width-night.png` });
+  // the rail's Chats icon opens the menu on the kept chats: its row is the current one
+  await ada.page.locator('[data-rail-view="chats"]').click();
+  await expect(pins(ada.page).first()).toHaveClass(/is-current/);
   // unfold brings the list back
   await ada.page.locator("[data-chat-unfold]").click();
   await expect(ada.page.locator(".chat-sidebar")).toBeVisible();
