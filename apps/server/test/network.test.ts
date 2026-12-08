@@ -370,6 +370,7 @@ test("this computer only: every LOCAL_ONLY door refuses a signed-in admin over t
     ["POST", "/api/t3host/agents"],
     ["GET", "/api/t3host/local"],
     ["POST", "/api/t3host/open"],
+    ["POST", "/api/t3host/threads/t1/archive"],
     ["POST", "/api/boards/company/machines/m1/start"],
     ["POST", "/api/boards/company/machines/load"],
     ["POST", "/api/boards/company/clusters"],

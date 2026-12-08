@@ -123,6 +123,29 @@ export interface T3Work {
   branch?: string;
   /** its own worktree, when it has one instead of the project's folder (T3 0.1 and later) */
   worktree?: string;
+  /** when it was made (ISO), when T3 says */
+  createdAt?: string;
+  /** the thread it came from (T3 0.1 lineage): a fork of it, or a subagent its run started. The list nests it there */
+  parent?: { id: string; as: "fork" | "subagent" };
+  /** the pull request its work is on, the one T3 linked last, as T3 last read it (T3 0.1 and later) */
+  pr?: T3PullRequest;
+  /** a person pinned it to the top in T3 */
+  pinned?: boolean;
+  /** T3 counts it settled (done with, kept): the list folds it among the older ones */
+  settled?: boolean;
+}
+
+/** a pull request a thread is linked to, in T3's words: what the list's merge mark shows */
+export interface T3PullRequest {
+  number: number;
+  url: string;
+  /** open · merged · closed (without merging); unknown until T3 has read it */
+  state?: "open" | "merged" | "closed";
+  draft?: boolean;
+  /** its checks: passing · failing · pending */
+  checks?: "passing" | "failing" | "pending";
+  /** whether it merges cleanly into its base */
+  mergeable?: "mergeable" | "conflicting" | "unknown";
 }
 
 export interface T3HostStatus {
@@ -301,6 +324,26 @@ export function agentOf(v: unknown): T3Agent | null {
 
 /** a run's statuses (T3 0.1) that mean it is under way; the rest (completed, interrupted, cancelled, rolled_back, idle) are at rest */
 const RUN_UNDER_WAY = new Set(["queued", "preparing", "starting", "running", "waiting"]);
+const oneOf = <T extends string>(v: unknown, of: readonly T[]): T | undefined => (of.includes(v as T) ? (v as T) : undefined);
+
+/**
+ * The pull request a thread's work is on (T3 0.1): of its links, the latest one that isn't a dismissed stack
+ * suggestion, with what T3 last read of it; else the one it names for its branch, unread. Malformed: none.
+ */
+export function prOf(t: Record<string, unknown>): T3PullRequest | undefined {
+  const links = (Array.isArray(t.pullRequests) ? t.pullRequests : []).map(obj).filter((l): l is Record<string, unknown> => !!l && typeof l.number === "number" && !!str(l.url) && l.source !== "stack-dismissed");
+  const link = links.sort((a, b) => ((str(a.linkedAt) ?? "") < (str(b.linkedAt) ?? "") ? 1 : -1))[0];
+  if (link) {
+    const snap = obj(link.snapshot);
+    const state = oneOf(snap?.state, ["open", "merged", "closed"] as const);
+    const checks = oneOf(snap?.checksState, ["passing", "failing", "pending"] as const);
+    const mergeable = oneOf(snap?.mergeability, ["mergeable", "conflicting", "unknown"] as const);
+    return { number: link.number as number, url: str(link.url)!, ...(state ? { state } : {}), ...(snap?.isDraft === true ? { draft: true } : {}), ...(checks ? { checks } : {}), ...(mergeable ? { mergeable } : {}) };
+  }
+  const named = obj(t.linkedPullRequest) ?? obj(t.branchPullRequest);
+  return named && typeof named.number === "number" && str(named.url) ? { number: named.number, url: str(named.url)! } : undefined;
+}
+
 /** a time as T3 sends it: ISO text, or epoch milliseconds */
 const when = (v: unknown): string | undefined => str(v) ?? (typeof v === "number" && Number.isFinite(v) ? new Date(v).toISOString() : undefined);
 
@@ -318,6 +361,9 @@ export function workOf(
   const t = obj(v);
   const id = str(t?.id);
   if (!t || !id || t.archivedAt || t.deletedAt) return null;
+  // 0.1: a side chat lives inside its parent's view and a workflow's step inside its run's, never in a list
+  const lineage = obj(t.lineage);
+  if (lineage?.sideChat === true || lineage?.workflowStep === true) return null;
   const session = obj(t.session);
   const turn = obj(t.latestTurn);
   const sel = obj(t.modelSelection);
@@ -357,6 +403,22 @@ export function workOf(
     ...(folder ? { folder } : {}),
     ...(branch ? { branch } : {}),
     ...(worktree ? { worktree } : {}),
+    ...extrasOf(t, lineage, id),
+  };
+}
+
+/** what the list draws beside a thread's state (T3 0.1): when it was made, where it nests, its pull request, pinned, settled */
+function extrasOf(t: Record<string, unknown>, lineage: Record<string, unknown> | undefined, id: string): Partial<T3Work> {
+  const createdAt = when(t.createdAt);
+  const parentId = str(lineage?.parentThreadId);
+  const as = oneOf(lineage?.relationshipToParent, ["fork", "subagent"] as const) ?? (parentId ? "fork" : undefined);
+  const pr = prOf(t);
+  return {
+    ...(createdAt ? { createdAt } : {}),
+    ...(parentId && parentId !== id && as ? { parent: { id: parentId, as } } : {}),
+    ...(pr ? { pr } : {}),
+    ...(t.pinnedAt ? { pinned: true } : {}),
+    ...(t.settledOverride === "settled" || (t.settledAt && t.settledOverride !== "active") ? { settled: true } : {}),
   };
 }
 
@@ -744,6 +806,10 @@ const ask = {
     }
     return dispatch({ type: "thread.turn.start", commandId: randomUUID(), threadId: o.threadId, message: { messageId: randomUUID(), role: "user", text: o.text, attachments: [] }, modelSelection: o.modelSelection, ...SUPERVISED, createdAt: new Date().toISOString() });
   },
+  /** it leaves the list for T3's archive (kept there, whole), or comes back from it. Spends nothing */
+  archive(threadId: string, back = false) {
+    return dispatch({ type: back ? "thread.unarchive" : "thread.archive", commandId: randomUUID(), threadId });
+  },
   /** its agent stops; the thread is kept */
   stop(threadId: string) {
     return dispatch(protocol >= 2 ? { type: "thread.stop", commandId: randomUUID(), threadId } : { type: "thread.turn.interrupt", commandId: randomUUID(), threadId, createdAt: new Date().toISOString() });
@@ -795,6 +861,19 @@ export async function continueT3Thread(threadId: string, text: string): Promise<
   if (!model) throw new Error(`${agent.name} has no model to run.`);
   await ask.next({ threadId, text, modelSelection: { instanceId: agent.id, model }, busy: w.state === "working" || w.state === "waiting" });
   return { threadId, agent, model };
+}
+
+/**
+ * Archive a thread (or bring one back): T3 keeps it whole in its archive, and Foundation's list leaves it out.
+ * Nothing runs and nothing is deleted; a person's press only (index.ts), as for everything that changes T3.
+ */
+export async function archiveT3Thread(threadId: string, back = false) {
+  if (!back && !threads.has(threadId)) throw new Error("This T3 doesn't have that thread (it may already be archived).");
+  await ask.archive(threadId, back);
+  if (!back) {
+    threads.delete(threadId);
+    tellWork(threadId, null);
+  }
 }
 
 /** stop a thread's turn (its agent stops; the thread is kept) */
