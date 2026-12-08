@@ -17,6 +17,12 @@ PERF_GPU=1 npm run e2e -w @foundation/client -- webkit-frames
 | pan after the zoom | 60 · 18 · 0.3 % · 34 | 60 · 18 · 0.3 % · 32 | 60 · 18 · 0.3 % · 29 | 60 · 18 · 0.3 % · 27 |
 | **pan, board fitted** | **50 · 60 · 10.6 % · 112** | 59 · 18 · 2 % · 60 | 60 · 18 · 2 % · 58 | 59 · 18 · 2.3 % · 65 |
 
+**On origin's `main` of the evening of 2026-12-07** (91 commits on, the phone layout and T3 0.1.14; this work rebased
+onto it): without the change it fails as before (`origin-base/`: zoom p95 38 ms, pan board-fitted 46 ms, 10.3 %
+long); with it, pan board-fitted p95 18–19 ms and zoom 22–24 ms (`rebased/`), five passes in eight runs. The three
+failures were each one stalled window, not slow painting: single frames of 2.9 s and 13 s with the median still
+17 ms, while another project's Rust build held this Mac's load average at 15–40. Not yet run on a quiet machine.
+
 ## What it was
 
 Not the wires and not the cards, the two remedies the card named. Measured with `scripts/probe.spec.ts` (the same
