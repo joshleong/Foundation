@@ -1,0 +1,47 @@
+{
+  "viewport": "393x852, touch, deviceScaleFactor 2",
+  "renderer": "headless Chromium, software WebGL",
+  "note": "a desktop browser drawing a phone's viewport, not a phone",
+  "results": [
+    {
+      "label": "the side menu's sheet opens and closes, three times",
+      "frames": 192,
+      "p50": 16.7,
+      "p95": 16.8,
+      "max": 50.1,
+      "overPct": 0.5,
+      "loaf": 1,
+      "loafMax": 60
+    },
+    {
+      "label": "the agents' sheet opens and closes, three times",
+      "frames": 188,
+      "p50": 16.7,
+      "p95": 16.8,
+      "max": 16.8,
+      "overPct": 0,
+      "loaf": 0,
+      "loafMax": 0
+    },
+    {
+      "label": "one finger pulls the paper",
+      "frames": 490,
+      "p50": 16.7,
+      "p95": 16.8,
+      "max": 16.8,
+      "overPct": 0,
+      "loaf": 0,
+      "loafMax": 0
+    },
+    {
+      "label": "two fingers zoom the paper",
+      "frames": 499,
+      "p50": 16.7,
+      "p95": 16.7,
+      "max": 16.8,
+      "overPct": 0,
+      "loaf": 0,
+      "loafMax": 0
+    }
+  ]
+}
