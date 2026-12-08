@@ -1,7 +1,7 @@
 {
   "about": "Foundation's plan as a kanban. GitHub issues are where the team moves cards; this file is the local copy the app shows in Settings → Plan. `npm run plan:push` writes it to GitHub, `npm run plan:pull` reads the issues back. Columns: needs-you (waits on a person: a key, an install, a decision), backlog, next, doing, review (built, waiting to merge or to be checked by a person), done.",
   "repo": "joshleong/Foundation",
-  "syncedAt": "2026-12-07T19:34:26.451Z",
+  "syncedAt": "2026-12-08T03:10:28.328Z",
   "columns": [
     {
       "id": "needs-you",
@@ -94,62 +94,83 @@
       "id": "primitives",
       "name": "Primitives that compute",
       "about": "Logic nodes, tools as nodes, agents that build and leave a trail, councils in dialog"
+    },
+    {
+      "id": "phone",
+      "name": "Foundation on the phone, T3 0.1",
+      "about": "Chats opening ChatForm, Foundation's own T3 at 0.1.14, a phone layout and the iPhone shell (SPEC §0.52): what is left to check and build"
     }
   ],
   "cards": [
     {
+      "id": "phone-t3-handover",
+      "title": "Start here: pick up Foundation on the phone and T3 0.1 (hand-over from 2026-12-07)",
+      "kind": "plan",
+      "milestone": "phone",
+      "area": "docs",
+      "status": "next",
+      "body": "A hand-over for whoever picks this up. The session that built it was cut short by two hard resets of the office computer, so some of what is on main was written and typechecked but never run in a browser.\n\n**Read first:** SPEC §0.52 (what was asked, built and checked) and the §7 paragraph \"The phone, T3 0.1 and the iPhone shell\"; evidence in docs/evidence/2026-12-07_chats-t3-phone/. Commits on main: efd6d59 (own T3 0.1.14 + resume), c8eb388 (threads' lineage, merge state, archive), 091f6f2 (Chats opens ChatForm + phone layout), 1d804b3 (apps/mobile), 0bf5d1b and 7127541 (docs).\n\n**The cards, in the order to take them:**\n1. *phone-layout-rework* (next): run apps/client/e2e/phone.spec.ts one test at a time and fix the second pass that never ran; then the four unexplained failures in pointer.spec and bottom-bar.spec.\n2. *warm-tools-after-paint* (next): the client half of \"start T3 progressively after Foundation has loaded\"; nothing is built.\n3. *iphone-shell-on-a-mac* (next): cargo check and the simulator on Windows, then the iOS build on a Mac and a real iPhone.\n4. *t3-own-0-1* and *chats-opens-chatform* (review): what a reviewer should look at is in each card.\n5. *phone-drives-t3* (needs you): Josh's decision; until it is made the phone cannot drive T3 and nothing remote is shown.\nBeside these: *t3-threads-list* and *vision-code-0-1* belong to the session that took the T3 threads list and the Vision port.\n\n**Rules that cost time when ignored:** this computer resets under parallel load (Kernel-Power 41, no bugcheck; cause not found). Run one builder at a time, one e2e spec with --workers=1, never tests, e2e and cargo together, and commit an accepted slice before starting the next. The checkout is shared: stage only your own files and push main from a clean worktree. A push to main is a desktop release and CI gates it on npm test and typecheck.\n\n**Done when:** phone.spec.ts passes whole at 393x852 and 720x840, the desktop specs are green or their failures explained, the iPhone shell has run on a real iPhone, tools warm after first paint with the perf trace to show it, and SPEC §3 and §7 say so.",
+      "issue": 310
+    },
+    {
       "id": "chats-opens-chatform",
       "title": "Chats on the side menu opens ChatForm, on the rail, with the session column out of the way",
       "kind": "plan",
-      "milestone": "polish",
+      "milestone": "phone",
       "area": "chatform",
       "status": "review",
-      "body": "Built 2026-12-07 (SPEC §0.52). From a grid, More → Chats goes to ChatForm; entering ChatForm folds the side menu to its 52 px rail; the session column is not drawn there. Checked: e2e chatform-sidemenu 3 and panel-dock 7 before the phone layout went in on top; floor.test.ts. To review: a kept chat pressed from a grid lands on the rail, so its row is not seen until the menu is opened; asking an agent from the command bar while in ChatForm opens a session that shows only back on the grid. docs/chatform.md §3 still describes Chats as only the kept list."
+      "body": "Built 2026-12-07 (SPEC §0.52). From a grid, More → Chats goes to ChatForm; entering ChatForm folds the side menu to its 52 px rail; the session column is not drawn there. Checked: e2e chatform-sidemenu 3 and panel-dock 7 before the phone layout went in on top; floor.test.ts. To review: a kept chat pressed from a grid lands on the rail, so its row is not seen until the menu is opened; asking an agent from the command bar while in ChatForm opens a session that shows only back on the grid. docs/chatform.md §3 still describes Chats as only the kept list.",
+      "issue": 311
     },
     {
       "id": "t3-own-0-1",
       "title": "Foundation's own T3 at 0.1.14, coming back when a person left it on",
       "kind": "plan",
-      "milestone": "crew",
+      "milestone": "phone",
       "area": "agent",
       "status": "review",
-      "body": "Built 2026-12-07 (SPEC §0.52): npm run t3:fetch installs upstream T3 0.1.14 into .tools/t3 by checksum; t3host.ts speaks 0.0.44 and 0.1.x; a thread carries what it waits for, its error, folder, branch and worktree; resumeT3IfLeftOn brings T3 back after the server restarts until a person presses Stop; loopback only. Checked with the T3 server tests, each file alone, t3resume against the real 0.1.14. To review: the desktop app's built-in server has no .tools/t3 (it looks under the data folder's t3 install, which nothing fills yet), so the installed app still falls back to Vision Code's 0.0.44; a real thread or turn on 0.1.14 has not been run (a person's press)."
+      "body": "Built 2026-12-07 (SPEC §0.52): npm run t3:fetch installs upstream T3 0.1.14 into .tools/t3 by checksum; t3host.ts speaks 0.0.44 and 0.1.x; a thread carries what it waits for, its error, folder, branch and worktree; resumeT3IfLeftOn brings T3 back after the server restarts until a person presses Stop; loopback only. Checked with the T3 server tests, each file alone, t3resume against the real 0.1.14. To review: the desktop app's built-in server has no .tools/t3 (it looks under the data folder's t3 install, which nothing fills yet), so the installed app still falls back to Vision Code's 0.0.44; a real thread or turn on 0.1.14 has not been run (a person's press).",
+      "issue": 312
     },
     {
       "id": "phone-layout-rework",
       "title": "The phone layout, finished: a grid opens on one section, sheets leave as they arrive, a card in use under a finger",
       "kind": "plan",
-      "milestone": "polish",
+      "milestone": "phone",
       "area": "shell",
       "status": "next",
-      "body": "Josh, 2026-12-07: \"make sure foundation on iOS and the iPhone DUO is usable, with appropriate size buttons, interactions and visibility, performance and visual cohesion, try your best to avoid any overlapping or visual issues in the transition.\" The first pass is in and was checked in Chromium's touch emulation (phone.spec.ts 10 of 10 at 393x852 and 720x840). The second pass was written but never run in a browser (this computer crashed): (1) on a phone a grid opens framed on one section, not all of it at 12% (store.ts SnapTarget all.whole, GridViewport.tsx); (2) a sheet on the right and the session column leave by a still that slides out (shell/sheetExit.ts); (3) a tap puts a card in use so a note can be typed in and scrolled (lib/touch.ts); (4) ChatForm on a phone: Star and Pin in the head's More menu (ChannelHead.tsx compact), the Slack card off the newest messages, search as an icon. Run e2e/phone.spec.ts one test at a time with one worker and fix what fails; then pointer.spec and bottom-bar.spec, which had four failures of unknown cause on this branch. Still open after that: a real iPhone and Safari (keyboard, safe areas), WebKit, 320 px, the exact screen of Josh's phone, composer formatting buttons and a tab's rename under 600 px. Evidence and what was checked: SPEC §0.52 and docs/evidence/2026-12-07_chats-t3-phone/."
+      "body": "Josh, 2026-12-07: \"make sure foundation on iOS and the iPhone DUO is usable, with appropriate size buttons, interactions and visibility, performance and visual cohesion, try your best to avoid any overlapping or visual issues in the transition.\" The first pass is in and was checked in Chromium's touch emulation (phone.spec.ts 10 of 10 at 393x852 and 720x840). The second pass was written but never run in a browser (this computer crashed): (1) on a phone a grid opens framed on one section, not all of it at 12% (store.ts SnapTarget all.whole, GridViewport.tsx); (2) a sheet on the right and the session column leave by a still that slides out (shell/sheetExit.ts); (3) a tap puts a card in use so a note can be typed in and scrolled (lib/touch.ts); (4) ChatForm on a phone: Star and Pin in the head's More menu (ChannelHead.tsx compact), the Slack card off the newest messages, search as an icon. Run e2e/phone.spec.ts one test at a time with one worker and fix what fails; then pointer.spec and bottom-bar.spec, which had four failures of unknown cause on this branch. Still open after that: a real iPhone and Safari (keyboard, safe areas), WebKit, 320 px, the exact screen of Josh's phone, composer formatting buttons and a tab's rename under 600 px. Evidence and what was checked: SPEC §0.52 and docs/evidence/2026-12-07_chats-t3-phone/.",
+      "issue": 313
     },
     {
       "id": "iphone-shell-on-a-mac",
       "title": "Foundation on the iPhone: build apps/mobile on a Mac and put it on a phone",
       "kind": "plan",
-      "milestone": "polish",
+      "milestone": "phone",
       "area": "desktop",
       "status": "next",
-      "body": "apps/mobile is a Tauri 2 shell (Connect to a server on your own network, sign in by the server's one-time invitation, the server's page in the webview, which gets no Tauri command). Its 14 unit tests and typecheck pass on Windows; the builder was cut off by a crash before its report, so first: read apps/mobile/README.md, run cargo check in apps/mobile/src-tauri, run the simulator (npm run sim -w @foundation/mobile, port 15470) and look at Connect by day and night. Then on a Mac: tauri ios init, tauri ios build, the simulator, then a real iPhone with Josh's Apple team (never committed). Run the manual workflow .github/workflows/mobile.yml once. Check the invitation from a second device on the tailnet, and that the session never appears in a URL. Evidence and what was checked: SPEC §0.52 and docs/evidence/2026-12-07_chats-t3-phone/."
+      "body": "apps/mobile is a Tauri 2 shell (Connect to a server on your own network, sign in by the server's one-time invitation, the server's page in the webview, which gets no Tauri command). Its 14 unit tests and typecheck pass on Windows; the builder was cut off by a crash before its report, so first: read apps/mobile/README.md, run cargo check in apps/mobile/src-tauri, run the simulator (npm run sim -w @foundation/mobile, port 15470) and look at Connect by day and night. Then on a Mac: tauri ios init, tauri ios build, the simulator, then a real iPhone with Josh's Apple team (never committed). Run the manual workflow .github/workflows/mobile.yml once. Check the invitation from a second device on the tailnet, and that the session never appears in a URL. Evidence and what was checked: SPEC §0.52 and docs/evidence/2026-12-07_chats-t3-phone/.",
+      "issue": 314
     },
     {
       "id": "phone-drives-t3",
       "title": "Decide: may a paired phone drive T3's code sessions on the office computer?",
       "kind": "hookup",
-      "milestone": "crew",
+      "milestone": "phone",
       "area": "security",
       "status": "needs-you",
-      "body": "Josh, 2026-12-07: the iPhone app should \"drive the T3 code sessions that we can use to continuously improve things.\" CLAUDE.md's network invariant says T3's own agents answer only a request from the server's computer (apps/server/test/network.test.ts pins it), so the phone's Code tab only says so. Two ways, both Josh's call because they change who can run code on that computer: (a) a new invariant for a phone paired by an admin's press at the computer, tailnet only, with a scoped session that can read threads, answer approvals and send a follow-up, each audited; (b) T3 0.1's own pairing (t3 pair, scoped tokens such as orchestration:read) on the tailnet, which Foundation turns off today. Until then nothing remote exists, so the threads list shows every thread on this computer."
+      "body": "Josh, 2026-12-07: the iPhone app should \"drive the T3 code sessions that we can use to continuously improve things.\" CLAUDE.md's network invariant says T3's own agents answer only a request from the server's computer (apps/server/test/network.test.ts pins it), so the phone's Code tab only says so. Two ways, both Josh's call because they change who can run code on that computer: (a) a new invariant for a phone paired by an admin's press at the computer, tailnet only, with a scoped session that can read threads, answer approvals and send a follow-up, each audited; (b) T3 0.1's own pairing (t3 pair, scoped tokens such as orchestration:read) on the tailnet, which Foundation turns off today. Until then nothing remote exists, so the threads list shows every thread on this computer.",
+      "issue": 315
     },
     {
       "id": "warm-tools-after-paint",
       "title": "Tools, Vision's links and T3's page warm up after Foundation has painted",
       "kind": "plan",
-      "milestone": "polish",
+      "milestone": "phone",
       "area": "perf",
       "status": "next",
-      "body": "Josh, 2026-12-07: \"start T3 progressively after Foundation has loaded, also in vision and other tools.\" Done on the server: a T3 a person left on comes back 4 s after listen (t3host.ts resumeT3IfLeftOn). Not built in the client: Shell mounts every pane at once and the tools load on first open. Build: lazy() the panes and tools that are not on screen, and preload their chunks, the agents list and T3's status in idle time after first paint (requestIdleCallback, as lib/calm.ts does), in an order (ChatForm, agents, T3, Terminal, Browser, Files). Nothing third-party starts from this: only what a person left on. Check with the e2e perf trace that first paint is no later and that a tool's first open is faster. Run one e2e spec at a time with one worker: this computer crashed under parallel runs. Evidence and what was checked: SPEC §0.52 and docs/evidence/2026-12-07_chats-t3-phone/."
+      "body": "Josh, 2026-12-07: \"start T3 progressively after Foundation has loaded, also in vision and other tools.\" Done on the server: a T3 a person left on comes back 4 s after listen (t3host.ts resumeT3IfLeftOn). Not built in the client: Shell mounts every pane at once and the tools load on first open. Build: lazy() the panes and tools that are not on screen, and preload their chunks, the agents list and T3's status in idle time after first paint (requestIdleCallback, as lib/calm.ts does), in an order (ChatForm, agents, T3, Terminal, Browser, Files). Nothing third-party starts from this: only what a person left on. Check with the e2e perf trace that first paint is no later and that a tool's first open is faster. Run one e2e spec at a time with one worker: this computer crashed under parallel runs. Evidence and what was checked: SPEC §0.52 and docs/evidence/2026-12-07_chats-t3-phone/.",
+      "issue": 316
     },
     {
       "id": "logic-nodes",
@@ -1488,7 +1509,8 @@
       "milestone": "apps",
       "area": "connectors",
       "status": "backlog",
-      "body": "Josh, 2026-12-06: Foundation should start taking in the flow work done in Creation (its Board is now the one flow engine for Creation and Vision). The proposal is docs/creation-flows.md, not yet approved: Creation's Hub lists the Boards of projects that are not private; Foundation's Creation connector reads that list and offers it as outlets a table can take; later a flow opens in a section as read-only cards and wires. Foundation never runs a Creation node and never reads a private project. Step 1 is a change in Creation's repository. Checked when built: a server test against a stand-in Hub, the offline sentence, and #/design for the flow's cards."
+      "body": "Josh, 2026-12-06: Foundation should start taking in the flow work done in Creation (its Board is now the one flow engine for Creation and Vision). The proposal is docs/creation-flows.md, not yet approved: Creation's Hub lists the Boards of projects that are not private; Foundation's Creation connector reads that list and offers it as outlets a table can take; later a flow opens in a section as read-only cards and wires. Foundation never runs a Creation node and never reads a private project. Step 1 is a change in Creation's repository. Checked when built: a server test against a stand-in Hub, the offline sentence, and #/design for the flow's cards.",
+      "issue": 307
     },
     {
       "id": "installers",
@@ -3177,7 +3199,8 @@
       "milestone": "crew",
       "area": "agent",
       "status": "doing",
-      "body": "Josh, 2026-12-07: \"adapt T3 to start with foundation, progressively loading, it should follow the today panel color coding if opened on the today panel, but should have a custom interface similar to here in Vision when opened fully that is the same styling as the Grids … the collapsing of older session in the threads interface, the context menu to archive older threads or start new ones, the nesting of threads, and the overall information density, whether it's a remote, cloud session, the status and the git merge status icon.\" Split with the session on progressive loading (it has the server's own T3 at 0.1.14, its resume after a restart, and the warm-up). This card: the server reads each thread's lineage (fork or subagent of which), its linked pull request (state, draft, checks, mergeability), pinned and settled (t3host.ts workOf), and archives or brings back a thread on a person's press (POST /api/t3host/threads/:id/archive). The client lists them in `t3/T3Threads.tsx` over `t3/threads.ts`: one line a thread; forks and subagents nested; older ones (settled, or at rest a day) folded under Older; a right-click to open, open outside, open its pull request, start a new thread (T3's page; nothing runs until a person sends) or archive it or every older one; Today's tones over the Today panel, a card on the paper when T3 is opened full, with T3's page beside it at the open thread. Checked by t3host.test.ts, person-gate.test.ts (the archive route needs a person), test/t3-threads.test.ts, #/design → T3 threads, and the running app in day and night. Vision's side is its own card (vision-code-0-1)."
+      "body": "Josh, 2026-12-07: \"adapt T3 to start with foundation, progressively loading, it should follow the today panel color coding if opened on the today panel, but should have a custom interface similar to here in Vision when opened fully that is the same styling as the Grids … the collapsing of older session in the threads interface, the context menu to archive older threads or start new ones, the nesting of threads, and the overall information density, whether it's a remote, cloud session, the status and the git merge status icon.\" Split with the session on progressive loading (it has the server's own T3 at 0.1.14, its resume after a restart, and the warm-up). This card: the server reads each thread's lineage (fork or subagent of which), its linked pull request (state, draft, checks, mergeability), pinned and settled (t3host.ts workOf), and archives or brings back a thread on a person's press (POST /api/t3host/threads/:id/archive). The client lists them in `t3/T3Threads.tsx` over `t3/threads.ts`: one line a thread; forks and subagents nested; older ones (settled, or at rest a day) folded under Older; a right-click to open, open outside, open its pull request, start a new thread (T3's page; nothing runs until a person sends) or archive it or every older one; Today's tones over the Today panel, a card on the paper when T3 is opened full, with T3's page beside it at the open thread. Checked by t3host.test.ts, person-gate.test.ts (the archive route needs a person), test/t3-threads.test.ts, #/design → T3 threads, and the running app in day and night. Vision's side is its own card (vision-code-0-1).",
+      "issue": 317
     },
     {
       "id": "vision-code-0-1",
@@ -3186,7 +3209,18 @@
       "milestone": "vision",
       "area": "agent",
       "status": "backlog",
-      "body": "Josh, 2026-12-07: \"please take those changes to Foundation and to Vision as well.\" Vision Code is a fork of T3's web client (branch `vision` in ../t3code, 20 commits, patches in Vision's tools/vision-code/fork/) on T3 0.0.44, hosted with the official 0.0.44 server (Vision's tools/vision-code/pins.json). Upstream is 12,296 commits on at 0.1.14 and its own sidebar already folds settled threads into a shelf, nests forks and subagents, archives from a right-click and shows pull requests and environments. The port: 1. a branch `vision-0.1` from v0.1.14; the fork's own files (apps/web/src/vision/*: accounts, sign-in, voice, the by-project list) carried over, its 61 edits to upstream files re-made by hand on the new sidebar. 2. Vision's app speaks contract 2 (apps/vision/src/code/rpc.ts orchestrationProtocol, sessions-live.ts thread.updated, handoff.ts projects.mutate / orchestration.launchThread), as Foundation's t3host.ts already does for both. 3. pins.json to 0.1.14, then handshake-smoke, parity and Vision's e2e. Vision's board holds the work; this card tracks it from Foundation."
+      "body": "Josh, 2026-12-07: \"please take those changes to Foundation and to Vision as well.\" Vision Code is a fork of T3's web client (branch `vision` in ../t3code, 20 commits, patches in Vision's tools/vision-code/fork/) on T3 0.0.44, hosted with the official 0.0.44 server (Vision's tools/vision-code/pins.json). Upstream is 12,296 commits on at 0.1.14 and its own sidebar already folds settled threads into a shelf, nests forks and subagents, archives from a right-click and shows pull requests and environments. The port: 1. a branch `vision-0.1` from v0.1.14; the fork's own files (apps/web/src/vision/*: accounts, sign-in, voice, the by-project list) carried over, its 61 edits to upstream files re-made by hand on the new sidebar. 2. Vision's app speaks contract 2 (apps/vision/src/code/rpc.ts orchestrationProtocol, sessions-live.ts thread.updated, handoff.ts projects.mutate / orchestration.launchThread), as Foundation's t3host.ts already does for both. 3. pins.json to 0.1.14, then handshake-smoke, parity and Vision's e2e. Vision's board holds the work; this card tracks it from Foundation.",
+      "issue": 318
+    },
+    {
+      "id": "own-screen-server",
+      "title": "Foundation's own screen server: a computer shares its screen without a third-party VNC server",
+      "kind": "plan",
+      "milestone": "ship",
+      "area": "machines",
+      "status": "backlog",
+      "body": "Josh, 2026-12-07: \"Perhaps we should tag the VNC system as something to build into foundation or control in the future for a secure re-write.\" Today a Tailnet · Remote card (*tailnet-remote-desktop*, server tailnet.ts) relays to whatever VNC server the other computer runs: a Mac's own Screen Sharing, and on Windows a third-party one (TigerVNC's WinVNC on the Office PC, TightVNC in Settings → Remote's steps). What is weak there: classic VNC sign-in is one shared password of at most 8 characters behind a DES challenge, the picture and keys travel unencrypted (only the tailnet's WireGuard protects them), the server is someone else's old C++ running as SYSTEM, and nothing in it knows who a Foundation person is. Decide first, with Josh: whether this lives in Foundation's desktop app or in Control. Sketch: 1. capture and input in the app's Rust side (Windows Graphics Capture or Desktop Duplication, ScreenCaptureKit on a Mac; SendInput and CGEvent), memory-safe and ours. 2. It listens only on the computer's tailnet address, and only after a person's own press at that computer (the network's invariant), shown as on while it is. 3. Who may look is the session's and Tailscale's to say (whois on the caller's tailnet address, then a Foundation person who may open that computer), not a shared password; every open is audited by name. 4. Keep RFB on the wire first so the card's noVNC and the relay stay as they are, then a video codec if the picture needs it. 5. The hard part, to scope before building: the sign-in screen and UAC's secure desktop need a small service running as SYSTEM; say whether unattended access is in the first slice. Keep: only tailnet addresses are dialled, read from Tailscale and never from a card; a screen opens by a person's press; no password is stored or logged. Done when a Windows and a Mac computer each open in a Tailnet · Remote card with no third-party server installed, the tests in apps/server/test/tailnet.test.ts cover who may open one, and Settings → Remote's steps no longer name TightVNC.",
+      "issue": 308
     }
   ]
 }
