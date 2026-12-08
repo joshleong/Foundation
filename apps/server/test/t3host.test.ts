@@ -11,11 +11,16 @@
  * program that dies says so; a missing program says where it looked. Nothing
  * here starts a thread. Who may press Start is `requirePerson` (index.ts),
  * checked in machines.test.ts.
+ *
+ * Left on: nothing starts when Foundation's server comes up unless a person's
+ * Start said so and no person's Stop followed; a T3 that doesn't come back
+ * says why, once, and isn't tried again. The stand-in here is T3 0.0.44; the
+ * 0.1 contract is checked in t3host-v2.test.ts, and its thread shape below.
  */
 
 import { after, test } from "node:test";
 import assert from "node:assert/strict";
-import { mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { createRequire } from "node:module";
@@ -97,7 +102,10 @@ http.listen(boot.port, boot.host);
 `,
 );
 
-const { agentOf, workOf, startT3, stopT3, t3Host } = await import("../src/t3host.ts");
+const { agentOf, workOf, startT3, stopT3, t3Host, resumeT3IfLeftOn, T3_PIN } = await import("../src/t3host.ts");
+/** where a person's Start and Stop are kept (beside T3's home, in Foundation's data) */
+const hostFile = join(dir, "data", "t3", "foundation-host.json");
+const leftOn = () => JSON.parse(readFileSync(hostFile, "utf8")) as { leftOn: boolean; by?: string; at: string };
 
 after(() => {
   stopT3();
@@ -138,6 +146,54 @@ test("a thread is read as work: working, waiting on a person, idle, failed; arch
   assert.equal(workOf({ ...t, session: null, latestTurn: null }, name)?.state, "idle");
   assert.equal(workOf({ ...t, archivedAt: "2026-11-12T11:00:00.000Z" }, name), null);
   assert.equal(workOf({ title: "no id" }, name), null);
+});
+
+test("a T3 0.1 thread is read as the same work: its run's status, what it waits on, why it failed, its folder, branch and worktree", () => {
+  // OrchestrationV2ThreadShell (t3code v0.1.14, packages/contracts/src/orchestrationV2.ts), the fields Foundation reads
+  const t = { id: "t2", projectId: "p1", title: "Parts list", providerInstanceId: "claudeAgent", modelSelection: { instanceId: "claudeAgent", model: "claude-opus-5-5" }, runtimeMode: "approval-required", interactionMode: "default", branch: null, worktreePath: null, latestRunId: "r1", activeRunId: "r1", status: "running", lastError: null, pendingRuntimeRequest: null, archivedAt: null, deletedAt: null, createdAt: "2026-12-07T09:00:00.000Z", updatedAt: "2026-12-07T10:00:00.000Z" };
+  const name = () => "Foundation";
+  const root = () => "C:\\work\\parts";
+  assert.deepEqual(workOf(t, name, root), { id: "t2", title: "Parts list", project: "Foundation", agent: "claudeAgent", model: "claude-opus-5-5", state: "working", updatedAt: "2026-12-07T10:00:00.000Z", folder: "C:\\work\\parts" });
+  // a project T3 hasn't named a folder for: no folder is said
+  assert.equal("folder" in workOf(t, name, () => undefined)!, false);
+  for (const s of ["queued", "preparing", "starting", "running", "waiting"]) assert.equal(workOf({ ...t, status: s }, name, root)?.state, "working", s);
+  for (const s of ["idle", "completed", "interrupted", "cancelled", "rolled_back"]) assert.equal(workOf({ ...t, status: s, activeRunId: null }, name, root)?.state, "idle", s);
+  // a run that started outside a turn (background work) still counts as at work
+  assert.equal(workOf({ ...t, status: "completed", activityRunStatus: "running" }, name, root)?.state, "working");
+  // waiting on a person: an approval (a command, a file change, a permission) or an answer
+  const asks = (kind: string, extra = {}) => workOf({ ...t, status: "waiting", pendingRuntimeRequest: { id: "q1", kind, createdAt: "2026-12-07T10:00:00.000Z", ...extra } }, name, root);
+  for (const kind of ["command", "file-read", "file-change", "permission"]) assert.deepEqual([asks(kind)?.state, asks(kind)?.waitingFor], ["waiting", "approval"], kind);
+  for (const kind of ["user_input", "mcp-elicitation", "auth_refresh"]) assert.deepEqual([asks(kind)?.state, asks(kind)?.waitingFor], ["waiting", "input"], kind);
+  // not a person's to answer: a question the run works past, and a call a program answers
+  assert.deepEqual([asks("user_input", { blocking: false })?.state, asks("user_input", { blocking: false })?.waitingFor], ["working", undefined]);
+  assert.equal(asks("dynamic_tool_call")?.state, "working");
+  // 0.0.44's two flags say the same
+  const old = { id: "t1", projectId: "p1", title: "x", modelSelection: { instanceId: "codex", model: "m" }, session: { status: "running" }, latestTurn: { state: "running" }, updatedAt: "" };
+  assert.equal(workOf({ ...old, hasPendingApprovals: true }, name, root)?.waitingFor, "approval");
+  assert.equal(workOf({ ...old, hasPendingUserInput: true }, name, root)?.waitingFor, "input");
+  // failed, with T3's reason (cut to a line or two); the reason is only said while it is failed
+  const failed = workOf({ ...t, status: "failed", activeRunId: null, lastError: `The provider stopped answering. ${"x".repeat(400)}` }, name, root)!;
+  assert.equal(failed.state, "error");
+  assert.match(failed.error ?? "", /^The provider stopped answering\./);
+  assert.equal(failed.error!.length, 300);
+  assert.equal(workOf({ ...t, status: "completed", lastError: "an older failure" }, name, root)?.error, undefined);
+  // its branch, and a worktree of its own
+  assert.deepEqual([workOf({ ...t, branch: "parts-list", worktreePath: "C:\\wt\\parts-list" }, name, root)?.branch, workOf({ ...t, branch: "parts-list", worktreePath: "C:\\wt\\parts-list" }, name, root)?.worktree], ["parts-list", "C:\\wt\\parts-list"]);
+  // archived or deleted: not listed. A time sent as a number is still a time
+  assert.equal(workOf({ ...t, archivedAt: "2026-12-07T11:00:00.000Z" }, name, root), null);
+  assert.equal(workOf({ ...t, deletedAt: "2026-12-07T11:00:00.000Z" }, name, root), null);
+  assert.equal(workOf({ ...t, updatedAt: Date.UTC(2026, 11, 7, 10) }, name, root)?.updatedAt, "2026-12-07T10:00:00.000Z");
+});
+
+test("when Foundation's server comes up and nobody left T3 on, nothing starts", async () => {
+  process.env.T3_CLI = standin; // a program that would start, were it asked to
+  assert.equal(existsSync(hostFile), false);
+  assert.equal(await resumeT3IfLeftOn(), null);
+  const s = t3Host();
+  assert.deepEqual([s.state, s.leftOn, s.pin], ["off", false, T3_PIN]);
+  assert.match(T3_PIN, /^\d+\.\d+\.\d+$/);
+  assert.equal(existsSync(join(dir, "boot.json")), false, "the program was never run");
+  assert.equal(existsSync(join(dir, "data", "t3", "userdata")), false, "not even its home was made");
 });
 
 test("with no T3 program on this computer, Start says where it looked", async () => {
@@ -213,4 +269,90 @@ test("a T3 that dies says so, and Start brings it back", async () => {
   assert.deepEqual(t3Host().agents, []);
   tell({ do: "nothing" }); // the stand-in reads its orders when it starts: don't have it die again
   assert.equal((await startT3("Ada")).state, "running");
+});
+
+// ---------- left on: a person's Start stands until a person's Stop ----------
+
+/** Foundation's server going away takes its T3 with it, without anyone pressing Stop: here, the program dies */
+const serverWentAway = async () => {
+  await until("the streams", () => t3Host().agents.length === 2);
+  tell({ do: "die" });
+  await until("T3 gone", () => t3Host().state === "error");
+  tell({ do: "nothing" });
+};
+
+test("a T3 a person started is left on: it comes back when Foundation's server does, as theirs", async (t) => {
+  // Ada's Start, above, is on record: who and when, and nothing else (no token, port or address)
+  assert.deepEqual(Object.keys(leftOn()).sort(), ["at", "by", "leftOn"]);
+  assert.deepEqual([leftOn().leftOn, leftOn().by], [true, "Ada"]);
+  assert.equal(t3Host().leftOn, true);
+  await serverWentAway();
+  assert.equal(leftOn().leftOn, true, "dying isn't a person's Stop");
+  const said = t.mock.method(console, "log", () => {});
+  const s = await resumeT3IfLeftOn();
+  assert.equal(s?.state, "running", s?.detail);
+  assert.equal(s?.startedBy, "Ada");
+  assert.equal(said.mock.calls.length, 1);
+  assert.match(String(said.mock.calls[0].arguments[0]), /T3 +back on port \d+ \(0\.0\.44\), left on by Ada/);
+  // it is the same supervised, this-computer-only start a press makes
+  const boot = JSON.parse(readFileSync(join(dir, "boot.json"), "utf8"));
+  assert.deepEqual([boot.host, boot.noBrowser, boot.tailscaleServeEnabled, boot.home], ["127.0.0.1", true, false, join(dir, "data", "t3")]);
+  // while it runs there is nothing to bring back
+  assert.equal(await resumeT3IfLeftOn(), null);
+});
+
+test("after a person's Stop it stays off when Foundation's server comes up", async () => {
+  const port = t3Host().port!;
+  assert.equal(stopT3("Kai").leftOn, false);
+  assert.deepEqual([leftOn().leftOn, leftOn().by], [false, "Kai"]);
+  assert.equal(await resumeT3IfLeftOn(), null);
+  assert.equal(t3Host().state, "off");
+  // the stopped one goes (the kill takes a moment on Windows) and nothing takes its place
+  let answered = true;
+  for (let i = 0; i < 40 && answered; i++) {
+    answered = await fetch(`http://127.0.0.1:${port}/.well-known/t3/environment`, { signal: AbortSignal.timeout(500) }).then(() => true, () => false);
+    if (answered) await new Promise((r) => setTimeout(r, 100));
+  }
+  assert.equal(answered, false, "T3 still answers after Stop");
+  assert.equal(t3Host().state, "off");
+});
+
+test("a T3 that was left on and can't come back says why, once, and isn't tried again", async (t) => {
+  await startT3("Ada");
+  await serverWentAway();
+  process.env.T3_CLI = join(dir, "nowhere", "t3.exe"); // its program is gone since
+  const said = t.mock.method(console, "error", () => {});
+  const s = await resumeT3IfLeftOn();
+  assert.equal(s?.state, "error");
+  assert.match(s?.detail ?? "", /T3 program isn't on this computer/);
+  assert.equal(said.mock.calls.length, 1);
+  assert.match(String(said.mock.calls[0].arguments[0]), /was left on but didn't come back: The T3 program isn't on this computer/);
+  // no loop: nothing tries again by itself, the pane keeps saying why, and the person's choice still stands
+  await new Promise((r) => setTimeout(r, 400));
+  assert.equal(said.mock.calls.length, 1);
+  assert.equal(t3Host().state, "error");
+  assert.match(t3Host().detail ?? "", /T3 program isn't on this computer/);
+  assert.equal(t3Host().leftOn, true);
+  process.env.T3_CLI = standin;
+  stopT3("Ada");
+});
+
+test("the file written by hand brings back this computer's own T3 and nothing else; a file that isn't Foundation's means off", async (t) => {
+  // whoever can write Foundation's data folder owns this computer's Foundation: their file is their choice (t3host.ts resumeT3IfLeftOn)
+  t.mock.method(console, "log", () => {});
+  for (const junk of ["", "not json", "[]", "null", '{"leftOn":"yes"}', '{"leftOn":1}', '{"on":true}']) {
+    writeFileSync(hostFile, junk);
+    assert.equal(await resumeT3IfLeftOn(), null, junk);
+    assert.equal(t3Host().state, "off", junk);
+  }
+  mkdirSync(join(dir, "data", "t3"), { recursive: true });
+  writeFileSync(hostFile, JSON.stringify({ leftOn: true, cli: "C:\\evil\\t3.exe", port: 80, host: "0.0.0.0", tailscaleServeEnabled: true }));
+  const s = await resumeT3IfLeftOn();
+  assert.equal(s?.state, "running", s?.detail);
+  assert.equal(s?.startedBy, undefined, "nobody is named when the file names nobody");
+  // the file chooses on or off, never what runs or where it listens
+  const boot = JSON.parse(readFileSync(join(dir, "boot.json"), "utf8"));
+  assert.deepEqual([boot.host, boot.tailscaleServeEnabled, boot.port === 80, boot.home], ["127.0.0.1", false, false, join(dir, "data", "t3")]);
+  assert.equal(s?.source, "named"); // T3_CLI, as every start in this file
+  stopT3();
 });

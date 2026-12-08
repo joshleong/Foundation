@@ -171,6 +171,44 @@ export function findT3Cli(w: Where = here(), exists: (f: string) => boolean = ex
   return { found: hit, tried: [...tried, ON_PATH] };
 }
 
+/** where Foundation's own T3 is installed from (scripts/t3-fetch.mjs): the checkout, and Foundation's data folder */
+export interface OwnT3Roots {
+  /** the repository's root, when the server runs from source: `<repo>/.tools/t3` */
+  repo?: string;
+  /** Foundation's data folder, for a server that isn't in a checkout (the desktop app's): `<data>/tools/t3` */
+  data?: string;
+}
+
+/** Foundation's own T3 program, in the order looked at: the same layout in both places (the release archive, unpacked) */
+export function foundationT3Candidates(w: Where, roots: OwnT3Roots): string[] {
+  const p = pathOf(w);
+  const out: string[] = [];
+  if (roots.repo) out.push(p.join(roots.repo, ".tools", "t3", exeName(w)));
+  if (roots.data) out.push(p.join(roots.data, "tools", "t3", exeName(w)));
+  return out;
+}
+
+export interface FoundOwnT3 extends Found<string> {
+  /** named: FOUNDATION_T3_CLI or T3_CLI says which · own: Foundation's pinned install · fallback: Vision Code's, or `t3` on PATH */
+  source: "named" | "own" | "fallback" | null;
+}
+
+/**
+ * The T3 program Foundation's own instance runs (t3host.ts): FOUNDATION_T3_CLI, then T3_CLI (a program a
+ * person named is taken as given, as everywhere in this file), then Foundation's pinned install, and only
+ * then what Vision Code carries (`findT3Cli`: an older T3, kept so a computer without the install still
+ * has agents). Vision Code's own instance is found by `findT3Cli` alone and never by this.
+ */
+export function findFoundationT3Cli(roots: OwnT3Roots, w: Where = here(), exists: (f: string) => boolean = existsSync): FoundOwnT3 {
+  const named = w.env.FOUNDATION_T3_CLI || w.env.T3_CLI;
+  if (named) return { found: named, tried: [named], source: "named" };
+  const own = foundationT3Candidates(w, roots);
+  const hit = own.find((c) => exists(c));
+  if (hit) return { found: hit, tried: own, source: "own" };
+  const rest = findT3Cli(w, exists);
+  return { found: rest.found, tried: [...own, ...rest.tried], source: rest.found ? "fallback" : null };
+}
+
 /**
  * How to start the CLI without a shell. A script runs under this Node (Windows
  * can't start a #! file); an npm shim (`.cmd`) runs the script it wraps,

@@ -38,7 +38,7 @@ import { hostTerminals, requestHostTerminal } from "./hostterm.ts";
 import { cardPageOf, hostBrowserRunning, requestHostBrowser } from "./hostbrowser.ts";
 import { pageIdsOk, readPagePicture } from "./pagepictures.ts";
 import { changelog } from "./changelog.ts";
-import { addT3Agent, enableT3Agent, localModels, removeT3Agent, startT3, stopT3, T3_PRESETS, t3Host, t3HostRunning, t3OpenLink, type AddAgentInput } from "./t3host.ts";
+import { addT3Agent, enableT3Agent, localModels, removeT3Agent, resumeT3IfLeftOn, startT3, stopT3, T3_PRESETS, t3Host, t3HostRunning, t3OpenLink, type AddAgentInput } from "./t3host.ts";
 import { askT3, stopT3Thread, t3Bindings } from "./t3threads.ts";
 import { trailLanes } from "./worktrail.ts";
 import { pollHandoffs } from "./vision.ts";
@@ -1561,7 +1561,7 @@ r.post("/api/t3host/start", async (req) => {
 r.post("/api/t3host/stop", (req) => {
   const u = requirePerson(req, "Stopping T3");
   if (u.role === "viewer") throw new HttpError(403, "Viewers can't stop T3.");
-  return stopT3();
+  return stopT3(u.name);
 });
 
 // a thread runs a model on someone's plan or key: a person's press, by someone who can write the board
@@ -1912,6 +1912,11 @@ server.on("error", (e: NodeJS.ErrnoException) => {
 
 server.listen(config.port, config.host, () => {
   attachNetwork(server); // on your network: its listeners open now if a person left it on (network.ts)
+  // a T3 a person left on comes back once the server is up (t3host.ts resumeT3IfLeftOn: one try, said once if it
+  // fails; nothing to do on a hosted server or when nobody left it on). A test run leaves it alone unless it asks
+  // (FOUNDATION_T3_RESUME=1); FOUNDATION_T3_RESUME=0 turns it off anywhere.
+  const t3Resume = process.env.FOUNDATION_T3_RESUME;
+  if (t3Resume !== "0" && (t3Resume === "1" || !process.env.NODE_TEST_CONTEXT)) setTimeout(() => void resumeT3IfLeftOn().catch((e: Error) => console.error(`  T3                 was left on but didn't come back: ${e.message}`)), 4000).unref();
   const rt = runtimes();
   console.log(`\n  Foundation server  ${config.publicUrl}`);
   console.log(`  data               ${config.dataDir}`);
