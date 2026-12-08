@@ -22,13 +22,15 @@ import { useRoster, type RosterCharacter } from "../characters/roster";
 import { allowPagesLive } from "../panels/HostPage";
 import { mcpCommand, mintAgentToken } from "../lib/claudeAgents";
 import { flowWork } from "../shell/flowWork";
-import { addLink, addSectionAdjacent, createTable, getState, putLink, removeLink, renameTable, requestSnap, setActiveObject, subscribe, type AnyObject } from "../state/store";
+import { addLink, addNote, addSectionAdjacent, createMap, createTable, getState, setActiveSection, putLink, removeLink, renameTable, requestSnap, setActiveObject, subscribe, type AnyObject } from "../state/store";
 import { useCapabilities } from "../lib/capabilities";
 import { toneOf } from "../shell/ports";
 import { floorInsets, setUi, toast, toggleTool, useUi } from "../state/ui";
 import { activeBoard } from "../sync/board";
 import { revertTo, wireHistory, type WireEntry, type WireStep } from "./history";
-import { buildNeuron, mcpAddress, sectionTree, subjectKey, type NeuronLane, type NeuronObject, type NeuronSnapshot, type NeuronSubject } from "./model";
+import { blankTemplates, buildNeuron, mcpAddress, sectionTree, subjectKey, type NeuronLane, type NeuronObject, type NeuronSnapshot, type NeuronSubject, type NeuronTemplate } from "./model";
+import { ingest } from "../lib/ingest";
+import { openUrlAsPanel } from "../shell/CommandBar";
 import { NeuronFrame, type ConsoleLine, type NeuronCrumb, type NeuronTap, type OutletsState, type SourceState, type SourceView } from "./NeuronFrame";
 import { NeuronTerminal } from "./NeuronTerminal";
 import { sheetChannelLinks } from "../shell/channels";
@@ -145,6 +147,48 @@ function NeuronLive({ subject, from, leaving }: { subject: NeuronSubject; from: 
   // eslint-disable-next-line react-hooks/exhaustive-deps
   const ghost = useMemo(() => ghostsFor(roster, seats, 8).find((c): c is RosterCharacter => !!c), [roster, ghostKey]);
   const sec = sectionId ? { id: sectionId.id, name: snap.sections[sectionId.id]?.name ?? "" } : null;
+
+  // ---- a blank side's templates, and a blank section's start (model.ts blankTemplates)
+  const templates = useMemo(() => (canWrite && !activeBoard()?.isReadOnly ? blankTemplates(model) : []), [model, canWrite]);
+  const blankSection = subject.kind === "section" && model.cards.length === 0 && templates.length > 0;
+  const [apps, setApps] = useState<Array<{ id: string; name: string; url: string | null; repo: string | null; mcp: string | null; description: string | null }>>([]);
+  useEffect(() => {
+    if (!blankSection) return;
+    let live = true;
+    api<{ apps: typeof apps }>("/api/apps")
+      .then((r) => live && setApps(r.apps.filter((a) => a.url)))
+      .catch(() => undefined);
+    return () => {
+      live = false;
+    };
+  }, [blankSection]);
+  const filePick = useRef<HTMLInputElement>(null);
+  const onTemplate = useCallback(
+    (t: NeuronTemplate) => {
+      if (subject.kind !== "section") return;
+      const id = subject.id;
+      if (t.make === "table") createTable(id);
+      else if (t.make === "map") createMap(id);
+      else if (t.make === "note") addNote(id);
+      else if (t.make === "file") filePick.current?.click();
+      else {
+        // an app, a link or a company system is chosen by its address or name: the grid's own way of opening one
+        setActiveSection(id);
+        closeNeuron();
+        setUi({ command: true });
+      }
+    },
+    [subject],
+  );
+  const onApp = useCallback(
+    (appId: string) => {
+      const a = apps.find((x) => x.id === appId);
+      if (!a?.url || subject.kind !== "section") return;
+      setActiveSection(subject.id);
+      void openUrlAsPanel(a.url, "app", a);
+    },
+    [apps, subject],
+  );
 
   // ---- what its cards could give
   const [outlets, setOutlets] = useState<Record<string, OutletsState>>({});
@@ -431,8 +475,23 @@ function NeuronLive({ subject, from, leaving }: { subject: NeuronSubject; from: 
   const origin = SERVER || (typeof window !== "undefined" ? window.location.origin : "");
   return (
     <div ref={root} style={{ display: "contents" }}>
+      <input
+        ref={filePick}
+        type="file"
+        multiple
+        hidden
+        onChange={(e) => {
+          if (e.target.files?.length && subject.kind === "section") void ingest(subject.id, e.target.files);
+          e.target.value = "";
+        }}
+      />
       <NeuronFrame
         style={{ left: f.left, right: f.right }}
+        templates={templates}
+        onTemplate={onTemplate}
+        apps={blankSection ? apps.map((a) => ({ id: a.id, name: a.name, says: a.description ?? undefined })) : undefined}
+        onApp={onApp}
+        onAskBuild={blankSection && sec ? (text) => void sayToCouncil(scope, text, [], false, sec) : undefined}
         model={model}
         crumbs={crumbs}
         council={
