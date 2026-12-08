@@ -3931,10 +3931,10 @@ const DEMO_FOLDED = sectionTools({ id: "demo", name: "Notes" } as Section, { hos
 const DEMO_SCREENS: ScreenChecks = {
   available: true,
   note: "2 of 3 on the tailnet now",
-  self: { state: "off", note: "Screen sharing is off. Windows needs a VNC server (TightVNC)." },
+  self: { state: "off", note: "Screen sharing is off. Windows needs a VNC server (TigerVNC)." },
   peers: {
     a: { state: "ready", note: "Screen sharing is on: a Tailnet · Remote card can open it." },
-    b: { state: "rdp", note: "Windows Remote Desktop is on, but Foundation opens screens over VNC: install TightVNC on it too." },
+    b: { state: "rdp", note: "Windows Remote Desktop is on, but Foundation opens screens over VNC: install TigerVNC's server on it too." },
     c: { state: "offline", note: "Josh’s MacBook Pro is offline on the tailnet. Wake it to check." },
   },
 };

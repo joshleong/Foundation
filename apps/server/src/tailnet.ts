@@ -330,7 +330,7 @@ export async function attachRemoteScreen(board: string, panel: string, ws: WebSo
 export function screenHelp(os: string): string {
   const o = os.toLowerCase();
   if (o.includes("mac")) return "Turn on Screen Sharing in its Sharing settings.";
-  if (o.includes("windows")) return "Windows needs a VNC server (TightVNC).";
+  if (o.includes("windows")) return "Windows needs a VNC server (TigerVNC).";
   return "Start a VNC server on it.";
 }
 
@@ -378,7 +378,7 @@ export async function checkScreen(c: { name: string; os: string; online: boolean
   if (!ip) return { state: "off", note: "Tailscale gave no tailnet address for it." };
   if ((await knock(ip, SCREEN_PORT)) === "vnc") return { state: "ready", note: "Screen sharing is on: a Tailnet · Remote card can open it." };
   if (o.includes("windows") && (await knock(ip, RDP_PORT, 1500)) !== "closed") {
-    return { state: "rdp", note: "Windows Remote Desktop is on, but Foundation opens screens over VNC: install TightVNC on it too." };
+    return { state: "rdp", note: "Windows Remote Desktop is on, but Foundation opens screens over VNC: install TigerVNC's server on it too." };
   }
   return { state: "off", note: `Screen sharing is off. ${screenHelp(c.os)}` };
 }

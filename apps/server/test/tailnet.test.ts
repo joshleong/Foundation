@@ -229,7 +229,7 @@ test("which computers can be opened: a knock on the screen port, read by its gre
     const state = (id: string) => r.body.peers[id].state;
     assert.equal(state("nStudio"), "ready");
     assert.equal(state("nPc"), "rdp");
-    assert.match(r.body.peers.nPc.note, /TightVNC/);
+    assert.match(r.body.peers.nPc.note, /TigerVNC/);
     assert.equal(state("nLaptop"), "offline");
     assert.equal(state("nPhone"), "phone");
     assert.ok((await readTailnet()).peers.some((p) => p.id === "nPhone" && p.name === "ada-iphone"), "a phone that calls itself localhost is named by its tailnet name");

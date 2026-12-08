@@ -35,7 +35,7 @@ const path = (id: string) => `/api/boards/${board()}/remotes/${encodeURIComponen
 export function shareHelp(os: string): string {
   const o = os.toLowerCase();
   if (o.includes("mac")) return "On the Mac: System Settings → General → Sharing → Screen Sharing on. Sign in here with that Mac's own user (its short name) and login password.";
-  if (o.includes("windows")) return "Windows shares its screen over RDP, not VNC: install a VNC server on it (TightVNC or UltraVNC) and set its password.";
+  if (o.includes("windows")) return "Windows shares its screen over RDP, not VNC: install a VNC server on it (TigerVNC's server) and set its password.";
   return "Start a VNC server on it (x11vnc, wayvnc or TigerVNC) on port 5900.";
 }
 
