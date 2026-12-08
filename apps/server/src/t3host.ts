@@ -1,17 +1,27 @@
 /**
  * Foundation's own T3 instance: the agent harness behind the agents pane.
  *
- * T3 Code's server (the same prebuilt `t3` Vision Code runs, unmodified) can
+ * T3 Code's server (upstream pingdotgg/t3code, unmodified) can
  * drive several coding agents from one place: Claude, Codex (OpenAI), Cursor,
  * Grok, OpenCode, Antigravity (Gemini), and more instances of any of them
  * with their own sign-in or endpoint. Foundation runs one of its own, apart
- * from Vision Code's: its own home (`<data>/t3`), its own port, its own
- * threads. The agents pane reads from it which agents this computer has and
- * what each is working on.
+ * from Vision Code's: its own program at a pinned version (t3pin.json,
+ * installed by `npm run t3:fetch`; never downloaded when the server starts),
+ * its own home (`<data>/t3`), its own port, its own threads. The agents pane
+ * reads from it which agents this computer has and what each is working on.
+ * A computer without the install falls back to the older T3 Vision Code
+ * carries (t3paths.ts: findFoundationT3Cli), and both are spoken to below.
  *
  * Starting it runs a third-party program, so only a person starts or stops
- * it, from their browser (index.ts: requirePerson). Nothing here starts a
- * thread: listing agents and threads spends nothing.
+ * it, from their browser (index.ts: requirePerson). A T3 a person left on
+ * comes back after Foundation's server restarts (resumeT3IfLeftOn): the same
+ * program, by the same person's standing choice, until a person presses Stop.
+ * Nothing here starts a thread: listing agents and threads spends nothing.
+ *
+ * It answers on this computer only. Its start line binds 127.0.0.1 and keeps
+ * Tailscale Serve off; `--lan`, `t3 serve/up/pair/connect` and T3 Connect are
+ * never used; its usage telemetry and its preview tunnel (raw TCP to this
+ * computer's ports for a signed-in client) are turned off.
  *
  * The start is Vision's (apps/vision/src-tauri/src/code_host.rs): the program
  * is given one line of JSON on stdin (`--bootstrap-fd 0`) with a port, a home
@@ -22,8 +32,30 @@
  * `orchestration.subscribeShell` (the threads). The bearer lives in this
  * process's memory only.
  *
- * T3's messages are its own contract (packages/contracts in t3code, 0.0.44),
- * read defensively: an unknown shape is skipped, never a crash.
+ * T3's messages are its own contract (packages/contracts in t3code), read
+ * defensively: an unknown shape is skipped, never a crash. Two versions of it
+ * are spoken, told apart by `orchestrationProtocolVersion` in the environment
+ * descriptor (absent: 1):
+ *
+ *   1 (0.0.44)  the socket wants `orchestrationProtocol=1`; commands go to
+ *               `POST /api/orchestration/dispatch` (`project.create`,
+ *               `thread.turn.start`, `thread.turn.interrupt`); the shell
+ *               stream says `project-upserted`, `thread-upserted`, …; a
+ *               thread carries a session, a latest turn and two pending
+ *               flags; the built-in agents' settings are `settings.providers`.
+ *   2 (0.1.x)   the socket wants `orchestrationProtocol=2` (anything else is
+ *               HTTP 426) and that HTTP route is gone: a project is made with
+ *               `projects.mutate`, a thread with `orchestration.launchThread`,
+ *               and a follow-up or a stop with `orchestration.dispatchCommand`
+ *               (`message.dispatch`, `thread.stop`), all on the socket; the
+ *               shell stream says `project.updated`, `thread.updated`, …; a
+ *               thread carries its run's `status`, the request it waits on,
+ *               its branch and worktree; every agent's settings are
+ *               `settings.providerInstances`, the built-in ones under their
+ *               driver's name.
+ *
+ * The sign-in (bootstrap line, token exchange, socket ticket, one-time link)
+ * and the provider list are the same in both.
  */
 
 import { childOptions, execFileChild, spawnChild, type ChildProcess, type ExecFileOptions, type SpawnOptions } from "./child.ts";
@@ -35,7 +67,11 @@ import { join } from "node:path";
 import WebSocket from "ws";
 import { config } from "./config.ts";
 import { hostedFeatureReason, localFeatureAllowed, requireLocalFeature } from "./hosted.ts";
-import { findT3Cli, ON_PATH, t3Command } from "./t3paths.ts";
+import { findFoundationT3Cli, ON_PATH, t3Command, type FoundOwnT3 } from "./t3paths.ts";
+import pin from "./t3pin.json" with { type: "json" };
+
+/** the T3 version Foundation pins for its own instance (t3pin.json; `npm run t3:fetch` installs it) */
+export const T3_PIN: string = pin.version;
 
 /** an agent T3 can run: one configured instance of a provider */
 export interface T3Agent {
@@ -73,8 +109,20 @@ export interface T3Work {
   /** the agent instance it runs on */
   agent: string;
   model: string;
+  /** working: a run is under way · waiting: it needs a person (see waitingFor) · error: its last run failed · idle: at rest */
   state: "working" | "waiting" | "idle" | "error";
+  /** when T3 last changed it (ISO): its last activity */
   updatedAt: string;
+  /** state "waiting": approval of something it would do (a command, a file change, a permission), or an answer to a question it asked */
+  waitingFor?: "approval" | "input";
+  /** state "error": why, in T3's words, when it says (T3 0.1 and later) */
+  error?: string;
+  /** the folder its project works in */
+  folder?: string;
+  /** the branch it works on, when T3 knows (T3 0.1 and later) */
+  branch?: string;
+  /** its own worktree, when it has one instead of the project's folder (T3 0.1 and later) */
+  worktree?: string;
 }
 
 export interface T3HostStatus {
@@ -87,6 +135,14 @@ export interface T3HostStatus {
   since: number;
   agents: T3Agent[];
   work: T3Work[];
+  /** the version Foundation pins for its own T3 (t3pin.json). `version` differing from it means another program was found */
+  pin: string;
+  /** which program is (or was last) started: own (the pinned install) · named (FOUNDATION_T3_CLI or T3_CLI) · fallback (Vision Code's older T3, or `t3` on PATH) */
+  source?: "own" | "named" | "fallback";
+  /** a person started it and hasn't stopped it: it comes back by itself after Foundation's server restarts */
+  leftOn: boolean;
+  /** this computer's name as T3 has it: every thread listed here runs on this computer */
+  computer?: string;
 }
 
 const HOME = () => join(config.dataDir, "t3");
@@ -98,7 +154,7 @@ const FIRST_PORT = () => {
 };
 const READY_MS = () => Number(process.env.FOUNDATION_T3_READY_MS ?? "60000") || 60_000;
 
-let status: T3HostStatus = { state: "off", since: Date.now(), agents: [], work: [] };
+let status: T3HostStatus = { state: "off", since: Date.now(), agents: [], work: [], pin: T3_PIN, leftOn: false };
 let child: ChildProcess | null = null;
 let ws: WebSocket | null = null;
 let bearer: string | null = null;
@@ -107,6 +163,33 @@ const projects = new Map<string, { title: string; root?: string }>();
 const threads = new Map<string, T3Work>();
 let baseUrl: string | null = null;
 let envId: string | null = null;
+/** which contract the running T3 speaks (the header says what differs): 1 until its environment descriptor says otherwise */
+let protocol = 1;
+
+// ---------- left on: a person's standing choice, kept beside T3's home ----------
+
+/**
+ * `<data>/t3/foundation-host.json`: `{ leftOn, by, at }`. Written only by a person's Start (true) and a
+ * person's Stop (false), both behind `requirePerson` (index.ts). Read once when Foundation's server has
+ * started (resumeT3IfLeftOn). No token, key or address is in it.
+ */
+const HOST_FILE = () => join(HOME(), "foundation-host.json");
+function readLeftOn(): { leftOn: boolean; by?: string } {
+  try {
+    const j = obj(JSON.parse(readFileSync(HOST_FILE(), "utf8")));
+    return { leftOn: j?.leftOn === true, by: str(j?.by) };
+  } catch {
+    return { leftOn: false }; // no file, or not one Foundation wrote: nothing was left on
+  }
+}
+let leftOnNow: boolean | null = null;
+function writeLeftOn(leftOn: boolean, by?: string) {
+  leftOnNow = leftOn;
+  try {
+    mkdirSync(HOME(), { recursive: true });
+    writeFileSync(HOST_FILE(), `${JSON.stringify({ leftOn, by, at: new Date().toISOString() }, null, 2)}\n`);
+  } catch { /* a home that can't be written: T3 still starts or stops, it just won't come back by itself */ }
+}
 
 /** agents added from Foundation: where each runs and what it talks to. No keys: those are T3's */
 const added = new Map<string, { preset: string; where: "cloud" | "local"; baseUrl: string; model: string }>();
@@ -160,9 +243,12 @@ export function t3Host(): T3HostStatus {
       since: status.since,
       agents: [],
       work: [],
+      pin: T3_PIN,
+      leftOn: false,
     };
   }
-  return { ...status, agents: status.agents, work: [...threads.values()].sort((a, b) => (a.updatedAt < b.updatedAt ? 1 : -1)) };
+  leftOnNow ??= readLeftOn().leftOn;
+  return { ...status, agents: status.agents, work: [...threads.values()].sort((a, b) => (a.updatedAt < b.updatedAt ? 1 : -1)), leftOn: leftOnNow };
 }
 
 function set(patch: Partial<T3HostStatus>) {
@@ -213,29 +299,64 @@ export function agentOf(v: unknown): T3Agent | null {
   };
 }
 
-/** T3's OrchestrationThreadShell → a piece of work (null: archived, or not a thread) */
-export function workOf(v: unknown, projectName: (id: string) => string | undefined = (id) => projects.get(id)?.title): T3Work | null {
+/** a run's statuses (T3 0.1) that mean it is under way; the rest (completed, interrupted, cancelled, rolled_back, idle) are at rest */
+const RUN_UNDER_WAY = new Set(["queued", "preparing", "starting", "running", "waiting"]);
+/** a time as T3 sends it: ISO text, or epoch milliseconds */
+const when = (v: unknown): string | undefined => str(v) ?? (typeof v === "number" && Number.isFinite(v) ? new Date(v).toISOString() : undefined);
+
+/**
+ * T3's thread shell → a piece of work (null: archived, deleted, or not a thread). Both contracts' shells
+ * are read here: 0.0.44's (a session, a latest turn, `hasPendingApprovals` / `hasPendingUserInput`) and
+ * 0.1's (the run's `status`, `pendingRuntimeRequest`, `lastError`, `branch`, `worktreePath`). A field
+ * a version doesn't send is left out, never guessed.
+ */
+export function workOf(
+  v: unknown,
+  projectName: (id: string) => string | undefined = (id) => projects.get(id)?.title,
+  projectRoot: (id: string) => string | undefined = (id) => projects.get(id)?.root,
+): T3Work | null {
   const t = obj(v);
   const id = str(t?.id);
-  if (!t || !id || t.archivedAt) return null;
+  if (!t || !id || t.archivedAt || t.deletedAt) return null;
   const session = obj(t.session);
   const turn = obj(t.latestTurn);
   const sel = obj(t.modelSelection);
-  const state: T3Work["state"] = t.hasPendingApprovals === true || t.hasPendingUserInput === true
-    ? "waiting"
-    : session?.status === "error" || turn?.state === "error"
-      ? "error"
-      : session?.status === "running" || session?.status === "starting" || turn?.state === "running" || t.backgroundLiveness === "working"
-        ? "working"
-        : "idle";
+  const run = str(t.status);
+  // 0.1: the request its run waits on. One the run works past (blocking: false) or that a program answers
+  // (dynamic_tool_call) isn't a person's to answer
+  const ask = obj(t.pendingRuntimeRequest);
+  const askKind = ask && ask.blocking !== false && ask.kind !== "dynamic_tool_call" ? (str(ask.kind) ?? "approval") : undefined;
+  const waitingFor: T3Work["waitingFor"] = askKind
+    ? askKind === "user_input" || askKind === "mcp-elicitation" || askKind === "auth_refresh"
+      ? "input"
+      : "approval"
+    : t.hasPendingApprovals === true
+      ? "approval"
+      : t.hasPendingUserInput === true
+        ? "input"
+        : undefined;
+  const failed = run === "failed" || session?.status === "error" || turn?.state === "error";
+  const underWay =
+    (run !== undefined && RUN_UNDER_WAY.has(run)) || str(t.activityRunStatus) !== undefined || session?.status === "running" || session?.status === "starting" || turn?.state === "running" || t.backgroundLiveness === "working";
+  const state: T3Work["state"] = waitingFor ? "waiting" : failed ? "error" : underWay ? "working" : "idle";
+  const projectId = str(t.projectId) ?? "";
+  const error = state === "error" ? str(t.lastError) : undefined;
+  const folder = projectRoot(projectId);
+  const branch = str(t.branch);
+  const worktree = str(t.worktreePath);
   return {
     id,
     title: str(t.title) ?? "Untitled",
-    project: projectName(str(t.projectId) ?? "") ?? "",
-    agent: str(session?.providerInstanceId) ?? str(sel?.instanceId) ?? str(sel?.provider) ?? "",
+    project: projectName(projectId) ?? "",
+    agent: str(session?.providerInstanceId) ?? str(t.providerInstanceId) ?? str(sel?.instanceId) ?? str(sel?.provider) ?? "",
     model: str(sel?.model) ?? "",
     state,
-    updatedAt: str(t.updatedAt) ?? "",
+    updatedAt: when(t.updatedAt) ?? "",
+    ...(waitingFor ? { waitingFor } : {}),
+    ...(error ? { error: error.slice(0, 300) } : {}),
+    ...(folder ? { folder } : {}),
+    ...(branch ? { branch } : {}),
+    ...(worktree ? { worktree } : {}),
   };
 }
 
@@ -269,20 +390,26 @@ export function onShellItem(item: unknown) {
     else threads.delete(id);
     tellWork(id, w);
   };
+  const gone = (threadId: unknown) => {
+    const id = str(threadId) ?? "";
+    threads.delete(id);
+    tellWork(id, null);
+  };
+  // the same five things under each contract's names (0.0.44: project-upserted …; 0.1: project.updated …)
   if (e.kind === "snapshot") {
     const s = obj(e.snapshot);
     projects.clear();
     threads.clear();
     if (Array.isArray(s?.projects)) s.projects.forEach(project);
-    if (Array.isArray(s?.threads)) s.threads.forEach(thread);
-  } else if (e.kind === "project-upserted") project(e.project);
-  else if (e.kind === "project-removed") projects.delete(str(e.projectId) ?? "");
+    if (Array.isArray(s?.threads)) s.threads.forEach(thread); // 0.1 lists archived ones apart (archivedThreads): left out, as before
+  } else if (e.kind === "project-upserted" || e.kind === "project.updated") project(e.project);
+  else if (e.kind === "project-removed" || e.kind === "project.removed") projects.delete(str(e.projectId) ?? "");
   else if (e.kind === "thread-upserted") thread(e.thread);
-  else if (e.kind === "thread-removed") {
-    const id = str(e.threadId) ?? "";
-    threads.delete(id);
-    tellWork(id, null);
-  }
+  // 0.1 says where a changed thread now lives: one that moved to the archive is gone from the pane
+  else if (e.kind === "thread.updated" && e.location === "archive") gone(obj(e.thread)?.id);
+  else if (e.kind === "thread.updated") thread(e.thread);
+  else if (e.kind === "thread-removed") gone(e.threadId);
+  else if (e.kind === "thread.removed" && e.location !== "archive") gone(e.threadId);
 }
 
 // ---------- starting and stopping ----------
@@ -319,8 +446,11 @@ async function waitReady(base: string, gen: number): Promise<string | undefined>
     try {
       const r = await fetch(`${base}/.well-known/t3/environment`, { signal: AbortSignal.timeout(1500) });
       if (r.ok) {
-        const j = (await r.json()) as { serverVersion?: string; environmentId?: string };
+        const j = (await r.json()) as { serverVersion?: string; environmentId?: string; label?: string; orchestrationProtocolVersion?: number };
         envId = str(j.environmentId) ?? null;
+        // which contract it speaks (0.0.44 doesn't say: 1)
+        protocol = Number.isInteger(j.orchestrationProtocolVersion) ? (j.orchestrationProtocolVersion as number) : 1;
+        set({ computer: str(j.label) });
         return str(j.serverVersion);
       }
     } catch { /* not up yet */ }
@@ -349,7 +479,8 @@ async function connect(base: string, gen: number) {
   const r = await fetch(`${base}/api/auth/websocket-ticket`, { method: "POST", headers: { authorization: `Bearer ${bearer}` }, signal: AbortSignal.timeout(5000) });
   const ticket = ((await r.json().catch(() => ({}))) as { ticket?: string }).ticket;
   if (!ticket) throw new Error(`T3 refused a socket ticket (HTTP ${r.status})`);
-  const sock = new WebSocket(`${base.replace(/^http/, "ws")}/ws?wsTicket=${encodeURIComponent(ticket)}&orchestrationProtocol=1&clientSurface=desktop`);
+  // the socket is refused (HTTP 426) unless it names the contract the server speaks
+  const sock = new WebSocket(`${base.replace(/^http/, "ws")}/ws?wsTicket=${encodeURIComponent(ticket)}&orchestrationProtocol=${protocol}&clientSurface=desktop`);
   ws = sock;
   const streams = new Map<string, (item: unknown) => void>([
     ["1", onConfigItem],
@@ -391,26 +522,63 @@ function killTree(c: ChildProcess) {
   else c.kill();
 }
 
-/** a person pressed Start. Resolves once T3 is running (or says why it isn't); a second press while it starts joins the first */
+/**
+ * A person pressed Start. Resolves once T3 is running (or says why it isn't); a second press while it starts
+ * joins the first. The press is also a standing choice: T3 is left on until a person presses Stop, so it
+ * comes back after Foundation's server restarts (resumeT3IfLeftOn).
+ */
 let starting: Promise<T3HostStatus> | null = null;
 export async function startT3(by: string): Promise<T3HostStatus> {
   requireLocalFeature("t3", "Local T3 agents");
+  writeLeftOn(true, by);
   if (status.state === "running") return t3Host();
   starting ??= run(by).finally(() => (starting = null));
   return starting;
 }
 
-async function run(by: string): Promise<T3HostStatus> {
+/**
+ * Once, shortly after Foundation's server has started (index.ts): a T3 that a person left on comes back.
+ * It starts only if `<data>/t3/foundation-host.json` says a person left it on, and the only code that writes
+ * that is a person's Start and Stop (above and below, behind `requirePerson`), so no agent, tool, route or
+ * timer can ask for it: the person's press stands until a person's Stop. What it starts is the same program
+ * a press would (findFoundationT3Cli), on this computer only, and never a thread.
+ *
+ * The file can be edited by hand. Whoever can write Foundation's data folder already owns this computer's
+ * Foundation (its database, its sessions, its sealed keys' file), so that is the file-system owner's own
+ * choice, as with the watch `resumeLocal` carries on (localdev.ts): it brings back this computer's own T3
+ * and nothing else.
+ *
+ * One try. A T3 that doesn't come back is said once in the server's log and in the pane (`detail`), and is
+ * not tried again until a person presses Start. Null when there was nothing to bring back.
+ */
+export async function resumeT3IfLeftOn(): Promise<T3HostStatus | null> {
+  if (!localFeatureAllowed("t3")) return null;
+  const left = readLeftOn();
+  leftOnNow = left.leftOn;
+  if (!left.leftOn || t3HostRunning()) return null;
+  starting ??= run(left.by).finally(() => (starting = null));
+  const s = await starting;
+  if (s.state === "running") console.log(`  T3                 back on port ${s.port} (${s.version ?? "version unknown"}), left on by ${left.by ?? "someone"}`);
+  else console.error(`  T3                 was left on but didn't come back: ${s.detail ?? "no reason given"}`);
+  return s;
+}
+
+/** where Foundation's own T3 program is looked for (t3paths.ts): the checkout's `.tools/t3`, then `<data>/tools/t3` */
+const findCli = (): FoundOwnT3 => findFoundationT3Cli({ repo: config.root, data: config.dataDir });
+const HOW_TO_GET = "Run `npm run t3:fetch` in Foundation's folder to install its own T3, install Vision Code, or set FOUNDATION_T3_CLI (or T3_CLI) to a t3 program (t3.exe on Windows) where Foundation's server starts.";
+
+async function run(by: string | undefined): Promise<T3HostStatus> {
   const gen = ++generation;
   projects.clear();
   threads.clear();
-  set({ state: "starting", detail: "Finding the T3 program", startedBy: by, agents: [], port: undefined, version: undefined });
+  protocol = 1;
+  set({ state: "starting", detail: "Finding the T3 program", startedBy: by, agents: [], port: undefined, version: undefined, source: undefined, computer: undefined });
   try {
-    // FOUNDATION_T3_CLI names Foundation's own T3 program apart from Vision Code's (T3_CLI), which hand-offs use
-    const own = process.env.FOUNDATION_T3_CLI;
-    const cli = own ? { found: own, tried: [own] } : findT3Cli();
-    if (!cli.found) throw new Error(`The T3 program isn't on this computer. Looked in: ${cli.tried.join("; ")}. Install Vision Code, or set T3_CLI to a t3 program (t3.exe on Windows) where Foundation's server starts.`);
-    if (cli.found !== ON_PATH && !existsSync(cli.found)) throw new Error(`The T3 program isn't on this computer at ${cli.found}. Install Vision Code, or set T3_CLI to a t3 program (t3.exe on Windows) where Foundation's server starts.`);
+    // Foundation's own T3 program, apart from Vision Code's (which hand-offs use): named, installed at the pin, or the fallback
+    const cli = findCli();
+    if (!cli.found) throw new Error(`The T3 program isn't on this computer. Looked in: ${cli.tried.join("; ")}. ${HOW_TO_GET}`);
+    if (cli.found !== ON_PATH && !existsSync(cli.found)) throw new Error(`The T3 program isn't on this computer at ${cli.found}. ${HOW_TO_GET}`);
+    set({ source: cli.source ?? undefined });
     const { cmd, pre } = t3Command(cli.found);
     const home = HOME();
     seedHome(home);
@@ -424,7 +592,8 @@ async function run(by: string): Promise<T3HostStatus> {
     // the agents it starts need to find their own sign-ins when a person moved them: Claude Code's
     // (CLAUDE_CODE_ENV, and Git Bash on Windows) and Codex's (CODEX_HOME). Its home, and its working folder,
     // are still under data/ (`<data>/t3`: T3's database, the added agents' homes and foundation-agents.json).
-    const c = spawnChild(cmd, [...pre, "--bootstrap-fd", "0"], childOptions<SpawnOptions>({ extras: T3_ENV, set: { T3CODE_HOME: home } }, { cwd: home, stdio: ["pipe", "ignore", "pipe"], windowsHide: true }));
+    // T3CODE_TELEMETRY_ENABLED=false: T3 sends usage analytics to its makers unless told not to (both versions).
+    const c = spawnChild(cmd, [...pre, "--bootstrap-fd", "0"], childOptions<SpawnOptions>({ extras: T3_ENV, set: { T3CODE_HOME: home, T3CODE_TELEMETRY_ENABLED: "false" } }, { cwd: home, stdio: ["pipe", "ignore", "pipe"], windowsHide: true }));
     child = c;
     let err = "";
     c.stderr?.on("data", (b: Buffer) => (err = (err + b).slice(-600)));
@@ -442,6 +611,14 @@ async function run(by: string): Promise<T3HostStatus> {
       for (const id of [...threads.keys()]) tellWork(id, null);
       threads.clear();
     });
+    // The start line (DesktopBackendBootstrap, the same fields in 0.0.44 and 0.1). What keeps it on this computer:
+    //   mode "desktop" + host "127.0.0.1"  one listener, on loopback. (0.1 listens on every interface only in mode
+    //                                      "web" with --lan / T3CODE_LAN or as an installed service: never here, and
+    //                                      none of the server's T3CODE_* reach it, above.)
+    //   tailscaleServeEnabled false        it never runs `tailscale serve` to publish itself on the tailnet
+    //   noBrowser true                     it opens no window
+    // Left out on purpose (0.1's optional fields): desktopAppUpdate (nothing here installs an update for it),
+    // otlp*Url (no traces, metrics or logs are exported), desktopBootstrapSecret (one token, for one start).
     c.stdin?.end(`${JSON.stringify({ mode: "desktop", noBrowser: true, port, t3Home: home, host: "127.0.0.1", desktopBootstrapToken: token, tailscaleServeEnabled: false, tailscaleServePort: 443 })}\n`);
     const base = `http://127.0.0.1:${port}`;
     baseUrl = base;
@@ -466,9 +643,10 @@ async function run(by: string): Promise<T3HostStatus> {
   }
 }
 
-/** a person pressed Stop: T3 and the agents it runs end; its threads are kept in its home */
-export function stopT3(): T3HostStatus {
+/** a person pressed Stop: T3 and the agents it runs end; its threads are kept in its home. It is no longer left on */
+export function stopT3(by?: string): T3HostStatus {
   requireLocalFeature("t3", "Local T3 agents");
+  writeLeftOn(false, by);
   generation++;
   ws?.close();
   ws = null;
@@ -481,7 +659,7 @@ export function stopT3(): T3HostStatus {
   projects.clear();
   for (const id of [...threads.keys()]) tellWork(id, null);
   threads.clear();
-  set({ state: "off", detail: undefined, agents: [], port: undefined, version: undefined, startedBy: undefined });
+  set({ state: "off", detail: undefined, agents: [], port: undefined, version: undefined, startedBy: undefined, source: undefined, computer: undefined });
   return t3Host();
 }
 
@@ -515,12 +693,62 @@ function rpc(tag: string, payload: unknown, ms = 15_000): Promise<unknown> {
   });
 }
 
-/** an orchestration command, over T3's HTTP (the same commands its own client sends) */
+/**
+ * An orchestration command, the same ones T3's own client sends. 0.0.44 takes them over HTTP; 0.1 has no such
+ * route and takes them on the socket (`orchestration.dispatchCommand`).
+ */
 async function dispatch(command: Record<string, unknown>) {
+  if (protocol >= 2) return void (await rpc("orchestration.dispatchCommand", command));
   if (status.state !== "running" || !bearer || !baseUrl) throw new Error("T3 isn't running. Start it from the agents pane.");
   const r = await fetch(`${baseUrl}/api/orchestration/dispatch`, { method: "POST", headers: { authorization: `Bearer ${bearer}`, "content-type": "application/json" }, body: JSON.stringify(command), signal: AbortSignal.timeout(15_000) });
   if (!r.ok) throw new Error(`T3 refused ${String(command.type)} (HTTP ${r.status}): ${describeExit(await r.json().catch(() => ({})))}`);
 }
+
+/**
+ * What Foundation asks of T3 about a thread, in each contract's words. Every thread is supervised
+ * (`approval-required`), works in its project's own folder (no worktree, no branch) and keeps the title
+ * Foundation gave it. On 0.1 the person asking is the author (`createdBy: "user"`), and Foundation is the
+ * client they ask through (`creationSource: "web"`).
+ */
+const SUPERVISED = { runtimeMode: "approval-required", interactionMode: "default" } as const;
+const ask = {
+  project(projectId: string, title: string, folder: string, at: string) {
+    const create = { type: "project.create", commandId: randomUUID(), projectId, title, workspaceRoot: folder, createWorkspaceRootIfMissing: true };
+    return protocol >= 2 ? rpc("projects.mutate", create) : dispatch({ ...create, createdAt: at });
+  },
+  /** a new thread and its first turn, as one command (0.1: nobody sees the thread idle before its run exists) */
+  start(o: { threadId: string; projectId: string; title: string; text: string; modelSelection: { instanceId: string; model: string }; at: string }) {
+    if (protocol >= 2) {
+      return rpc(
+        "orchestration.launchThread",
+        { commandId: randomUUID(), creationSource: "web", threadId: o.threadId, projectId: o.projectId, title: o.title, generateTitle: false, modelSelection: o.modelSelection, ...SUPERVISED, workspaceStrategy: { type: "root" }, initialMessage: { messageId: randomUUID(), text: o.text, attachments: [] } },
+        30_000,
+      );
+    }
+    return dispatch({
+      type: "thread.turn.start",
+      commandId: randomUUID(),
+      threadId: o.threadId,
+      message: { messageId: randomUUID(), role: "user", text: o.text, attachments: [] },
+      modelSelection: o.modelSelection,
+      titleSeed: o.title,
+      ...SUPERVISED,
+      bootstrap: { createThread: { projectId: o.projectId, title: o.title, modelSelection: o.modelSelection, ...SUPERVISED, branch: null, worktreePath: null, createdAt: o.at } },
+      createdAt: o.at,
+    });
+  },
+  /** the next turn on a thread T3 has. 0.1: it runs now when the thread is at rest, and after the run under way otherwise (never steering it) */
+  next(o: { threadId: string; text: string; modelSelection: { instanceId: string; model: string }; busy: boolean }) {
+    if (protocol >= 2) {
+      return dispatch({ type: "message.dispatch", commandId: randomUUID(), createdBy: "user", creationSource: "web", threadId: o.threadId, messageId: randomUUID(), text: o.text, attachments: [], modelSelection: o.modelSelection, dispatchMode: { type: o.busy ? "queue_after_active" : "start_immediately" } });
+    }
+    return dispatch({ type: "thread.turn.start", commandId: randomUUID(), threadId: o.threadId, message: { messageId: randomUUID(), role: "user", text: o.text, attachments: [] }, modelSelection: o.modelSelection, ...SUPERVISED, createdAt: new Date().toISOString() });
+  },
+  /** its agent stops; the thread is kept */
+  stop(threadId: string) {
+    return dispatch(protocol >= 2 ? { type: "thread.stop", commandId: randomUUID(), threadId } : { type: "thread.turn.interrupt", commandId: randomUUID(), threadId, createdAt: new Date().toISOString() });
+  },
+};
 
 // ---------- threads: a piece of work for one agent ----------
 
@@ -543,31 +771,19 @@ export async function startT3Thread(opts: { agent: string; model?: string; title
   const at = new Date().toISOString();
   if (!projectId) {
     projectId = randomUUID();
-    await dispatch({ type: "project.create", commandId: randomUUID(), projectId, title: opts.projectTitle, workspaceRoot: opts.folder, createWorkspaceRootIfMissing: true, createdAt: at });
+    await ask.project(projectId, opts.projectTitle, opts.folder, at);
     projects.set(projectId, { title: opts.projectTitle, root: opts.folder });
   }
   const threadId = randomUUID();
-  const modelSelection = { instanceId: agent.id, model };
   const title = opts.title.trim().slice(0, 80) || "Untitled";
-  await dispatch({
-    type: "thread.turn.start",
-    commandId: randomUUID(),
-    threadId,
-    message: { messageId: randomUUID(), role: "user", text: opts.text, attachments: [] },
-    modelSelection,
-    titleSeed: title,
-    runtimeMode: "approval-required",
-    interactionMode: "default",
-    bootstrap: { createThread: { projectId, title, modelSelection, runtimeMode: "approval-required", interactionMode: "default", branch: null, worktreePath: null, createdAt: at } },
-    createdAt: at,
-  });
+  await ask.start({ threadId, projectId, title, text: opts.text, modelSelection: { instanceId: agent.id, model }, at });
   return { threadId, agent, model };
 }
 
 /**
- * The next turn on a thread T3 already has: the same `thread.turn.start` its own client sends for a
- * follow-up message, without the bootstrap that makes a thread. Same agent and model as the thread,
- * supervised. Like starting one, it runs a model on someone's plan or key: a person's press only.
+ * The next turn on a thread T3 already has: the same command its own client sends for a follow-up
+ * message (`ask.next`). Same agent and model as the thread, supervised as the thread was made.
+ * Like starting one, it runs a model on someone's plan or key: a person's press only.
  */
 export async function continueT3Thread(threadId: string, text: string): Promise<{ threadId: string; agent: T3Agent; model: string }> {
   const w = threads.get(threadId);
@@ -577,22 +793,13 @@ export async function continueT3Thread(threadId: string, text: string): Promise<
   if (agent.state !== "ready") throw new Error(`${agent.name} can't take work: ${t3AgentWhy(agent)}.`);
   const model = w.model || agent.model || agent.modelList[0]?.slug;
   if (!model) throw new Error(`${agent.name} has no model to run.`);
-  await dispatch({
-    type: "thread.turn.start",
-    commandId: randomUUID(),
-    threadId,
-    message: { messageId: randomUUID(), role: "user", text, attachments: [] },
-    modelSelection: { instanceId: agent.id, model },
-    runtimeMode: "approval-required",
-    interactionMode: "default",
-    createdAt: new Date().toISOString(),
-  });
+  await ask.next({ threadId, text, modelSelection: { instanceId: agent.id, model }, busy: w.state === "working" || w.state === "waiting" });
   return { threadId, agent, model };
 }
 
 /** stop a thread's turn (its agent stops; the thread is kept) */
 export async function interruptT3Thread(threadId: string) {
-  await dispatch({ type: "thread.turn.interrupt", commandId: randomUUID(), threadId, createdAt: new Date().toISOString() });
+  await ask.stop(threadId);
 }
 
 /**
@@ -709,13 +916,14 @@ export async function enableT3Agent(id: string): Promise<T3Agent[]> {
   const a = status.agents.find((x) => x.id === id);
   if (!a) throw new Error(`T3 has no agent called ${id}.`);
   const settings = obj(await rpc("server.getSettings", {}));
-  const providers = { ...(obj(settings?.providers) ?? {}) };
   const instances = obj(settings?.providerInstances) ?? {};
-  if (instances[id]) {
-    await rpc("server.updateSettings", { patch: { providerInstances: { ...instances, [id]: { ...(obj(instances[id]) ?? {}), enabled: true } } } });
+  const builtIns = obj(settings?.providers);
+  if (instances[id] || !builtIns) {
+    // an instance of its own, or (0.1) a built-in agent, whose settings are the instance named after its driver
+    await rpc("server.updateSettings", { patch: { providerInstances: { ...instances, [id]: { driver: a.driver, ...(obj(instances[id]) ?? {}), enabled: true } } } });
   } else {
-    providers[id] = { ...(obj(providers[id]) ?? {}), enabled: true };
-    await rpc("server.updateSettings", { patch: { providers } });
+    // 0.0.44 keeps the built-in agents' settings apart
+    await rpc("server.updateSettings", { patch: { providers: { ...builtIns, [id]: { ...(obj(builtIns[id]) ?? {}), enabled: true } } } });
   }
   await rpc("server.refreshProviders", { instanceId: id }).catch(() => {});
   set({ agents: status.agents.map((x) => (x.id === id ? { ...x, enabled: true, state: x.installed ? x.state : "missing" } : x)) });
@@ -794,15 +1002,22 @@ const withTools = new Set<string>();
  */
 async function ensureBoardTools() {
   const settings = obj(await rpc("server.getSettings", {}, 5000));
+  // T3 0.1's preview tunnel (`/api/preview/tunnel`: raw TCP from a signed-in client to any port on this
+  // computer) is on unless told otherwise. Nothing of Foundation's uses it, so Foundation's T3 keeps it off.
+  if (settings?.enablePreviewTunnel === true) await rpc("server.updateSettings", { patch: { enablePreviewTunnel: false } }).catch(() => {});
   withTools.clear();
-  const builtIn = obj(obj(settings?.providers)?.claudeAgent);
-  const args = str(builtIn?.launchArgs) ?? "";
-  if (!args) await rpc("server.updateSettings", { patch: { providers: { claudeAgent: { launchArgs: BOARD_TOOL_ARGS } } } });
-  if (!args || args === BOARD_TOOL_ARGS) withTools.add("claudeAgent");
   const instances = { ...(obj(settings?.providerInstances) ?? {}) } as Record<string, Record<string, unknown>>;
+  // the built-in Claude agent's settings: 0.0.44 keeps them apart (`providers.claudeAgent`); in 0.1 they are the
+  // instance named after its driver, which isn't there until something is set on it
+  const apart = obj(settings?.providers);
+  if (apart) {
+    const args = str(obj(apart.claudeAgent)?.launchArgs) ?? "";
+    if (!args) await rpc("server.updateSettings", { patch: { providers: { claudeAgent: { launchArgs: BOARD_TOOL_ARGS } } } });
+    if (!args || args === BOARD_TOOL_ARGS) withTools.add("claudeAgent");
+  } else instances.claudeAgent ??= { driver: "claudeAgent" };
   let changed = false;
   for (const [id, inst] of Object.entries(instances)) {
-    if (!added.has(id) || inst?.driver !== "claudeAgent") continue;
+    if (inst?.driver !== "claudeAgent" || !(added.has(id) || (!apart && id === "claudeAgent"))) continue;
     const cfg = obj(inst.config) ?? {};
     const has = str(cfg.launchArgs) ?? "";
     if (!has) {

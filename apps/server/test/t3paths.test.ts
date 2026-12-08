@@ -11,7 +11,7 @@ import assert from "node:assert/strict";
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { findT3Cli, findT3Home, notFoundMessage, runtimeOrigin, t3Address, t3CliCandidates, t3Command, t3HomeCandidates, t3Url, DEFAULT_T3_URL, ON_PATH, type Where } from "../src/t3paths.ts";
+import { findFoundationT3Cli, findT3Cli, findT3Home, foundationT3Candidates, notFoundMessage, runtimeOrigin, t3Address, t3CliCandidates, t3Command, t3HomeCandidates, t3Url, DEFAULT_T3_URL, ON_PATH, type Where } from "../src/t3paths.ts";
 
 const mac: Where = { platform: "darwin", arch: "arm64", env: {}, home: "/Users/ada" };
 const win: Where = {
@@ -83,6 +83,39 @@ test("T3_CLI, T3CODE_HOME and T3_URL win, and are taken as given", () => {
   assert.equal(findT3Cli(set, nothing).found, "D:\\tools\\t3.exe");
   assert.equal(findT3Home(set, nothing).found, "D:\\t3home");
   assert.equal(t3Url({ ...win, env: { T3_URL: "http://127.0.0.1:4999/" } }), "http://127.0.0.1:4999");
+});
+
+test("Foundation's own T3: a named program, then its pinned install (the checkout, then the data folder), then Vision Code's", () => {
+  const roots = { repo: "C:\\Dev\\Foundation", data: "C:\\Users\\Ada\\AppData\\Roaming\\Foundation\\data" };
+  const inRepo = "C:\\Dev\\Foundation\\.tools\\t3\\t3.exe";
+  const inData = "C:\\Users\\Ada\\AppData\\Roaming\\Foundation\\data\\tools\\t3\\t3.exe";
+  const visions = "C:\\Dev\\Vision\\.tools\\code-server\\t3.exe";
+  assert.deepEqual(foundationT3Candidates(win, roots), [inRepo, inData]);
+  assert.deepEqual(foundationT3Candidates(linux, { repo: "/srv/foundation", data: "/var/lib/foundation" }), ["/srv/foundation/.tools/t3/t3", "/var/lib/foundation/tools/t3/t3"]);
+  assert.deepEqual(foundationT3Candidates(mac, {}), [], "a server that is in neither has no install of its own to look for");
+  const everything = () => true;
+  // everything is there: the install in the checkout wins over the data folder's and over Vision Code's
+  assert.deepEqual(findFoundationT3Cli(roots, win, everything), { found: inRepo, tried: [inRepo, inData], source: "own" });
+  assert.equal(findFoundationT3Cli(roots, win, (f) => f !== inRepo).found, inData);
+  assert.equal(findFoundationT3Cli(roots, win, (f) => f !== inRepo).source, "own");
+  // no install: Vision Code's older T3 stands in, and is said to be the fallback
+  const fell = findFoundationT3Cli(roots, win, (f) => f === visions);
+  assert.equal(fell.found, visions);
+  assert.equal(fell.source, "fallback");
+  assert.deepEqual(fell.tried.slice(0, 2), [inRepo, inData], "its own places were looked in first");
+  assert.equal(findFoundationT3Cli(roots, win, (f) => f === "C:\\npm\\t3.cmd").source, "fallback", "t3 on PATH is the last resort");
+  // nothing anywhere: every place is named, its own first
+  const none = findFoundationT3Cli(roots, win, nothing);
+  assert.deepEqual([none.found, none.source], [null, null]);
+  assert.deepEqual(none.tried, [inRepo, inData, ...t3CliCandidates(win), ON_PATH]);
+  // a program a person named is taken as given, even where everything else exists: FOUNDATION_T3_CLI first, then T3_CLI
+  const both: Where = { ...win, env: { ...win.env, FOUNDATION_T3_CLI: "D:\\own\\t3.exe", T3_CLI: "D:\\tools\\t3.exe" } };
+  assert.deepEqual(findFoundationT3Cli(roots, both, everything), { found: "D:\\own\\t3.exe", tried: ["D:\\own\\t3.exe"], source: "named" });
+  const t3Only: Where = { ...win, env: { ...win.env, T3_CLI: "D:\\tools\\t3.exe" } };
+  assert.deepEqual(findFoundationT3Cli(roots, t3Only, everything), { found: "D:\\tools\\t3.exe", tried: ["D:\\tools\\t3.exe"], source: "named" });
+  assert.equal(findFoundationT3Cli(roots, t3Only, nothing).found, "D:\\tools\\t3.exe", "named and missing is still what's used (and what fails, loudly)");
+  // Vision Code's own instance is found as before: FOUNDATION_T3_CLI and Foundation's install are nothing to it
+  assert.equal(findT3Cli({ ...win, env: { ...win.env, FOUNDATION_T3_CLI: "D:\\own\\t3.exe" } }, (f) => f === visions || f === inRepo).found, visions);
 });
 
 test("the CLI starts without a shell: scripts under Node, npm's .cmd through the script it wraps", () => {

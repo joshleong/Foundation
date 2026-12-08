@@ -27,6 +27,8 @@ dist-ssr
 /data/
 # folders of their own for the programs the server starts (Claude Code, REA): beside data/, never in it
 /work/
+# programs fetched at a pinned version, never checked in (Foundation's own T3: npm run t3:fetch)
+/.tools/
 .env
 apps/server/.env
 deploy/tailnet.env

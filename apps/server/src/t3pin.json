@@ -1,0 +1,12 @@
+{
+  "comment": "The T3 Code server Foundation runs as its own (t3host.ts): upstream pingdotgg/t3code, unmodified. scripts/t3-fetch.mjs installs exactly this (npm run t3:fetch); the server reads the version to say when what it found is something else. To move: change version, and sha256 from that release's SHA256SUMS; then npm run t3:fetch and the T3 tests.",
+  "version": "0.1.14",
+  "release": "https://github.com/pingdotgg/t3code/releases/download",
+  "sha256": {
+    "darwin-arm64": "3c81a83ff430ab595097d573b78adeb4b2106b981bba0ea1f8d138af7c7260ab",
+    "linux-arm64": "33044030a98677fd09fc47eb2ad01eea166c53416be25fe46269c97fe27c82af",
+    "linux-x64": "fa7dac81fc43fe23a0fca9aff1dfbbd3aee1c34de8081a5c3055246153ced0d2",
+    "win32-arm64": "e2fe866a98ed8bf2465978ab0cc0f59b8c8d384cda3641faf8db3deeea735380",
+    "win32-x64": "75b0a2e92c6b999c4daa55fc18e9d9291a6aff66d43dcedf99d3c0dab9ffc923"
+  }
+}
