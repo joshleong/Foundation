@@ -1,0 +1,31 @@
+{
+  "name": "@foundation/mobile",
+  "private": true,
+  "version": "0.3.0",
+  "type": "module",
+  "description": "Foundation for the iPhone: a Tauri 2 shell that connects to a Foundation server on your own network and opens its page.",
+  "scripts": {
+    "dev": "vite",
+    "sim": "vite --mode sim",
+    "build": "tsc --noEmit && vite build",
+    "typecheck": "tsc --noEmit",
+    "test": "node --test --import tsx test/*.test.ts",
+    "tauri": "tauri"
+  },
+  "dependencies": {
+    "@foundation/ui": "*",
+    "@tauri-apps/api": "^2",
+    "react": "^19.1.0",
+    "react-dom": "^19.1.0"
+  },
+  "devDependencies": {
+    "@tauri-apps/cli": "^2",
+    "@types/node": "^22.10.0",
+    "@types/react": "^19.1.8",
+    "@types/react-dom": "^19.1.6",
+    "@vitejs/plugin-react": "^4.6.0",
+    "tsx": "^4.19.0",
+    "typescript": "~5.8.3",
+    "vite": "^7.0.4"
+  }
+}

@@ -1,0 +1,42 @@
+name: build Foundation for the iPhone
+
+# The phone app (apps/mobile). An iOS build needs macOS, so it comes from here. Manual only: a push to main is a
+# desktop release in this repository, and this workflow must never ride one. The build is unsigned, for the iOS
+# simulator: it proves the app compiles and bundles for iOS. Nothing is signed, uploaded to Apple or published.
+# What a person supplies to put it on an iPhone is in apps/mobile/README.md.
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  ios-simulator:
+    runs-on: macos-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: npm }
+      - uses: dtolnay/rust-toolchain@stable
+        with: { targets: "aarch64-apple-ios,aarch64-apple-ios-sim" }
+      - uses: swatinem/rust-cache@v2
+        with: { workspaces: apps/mobile/src-tauri }
+      - run: npm ci
+      - name: the shell's checks (the address rule, the invitation call, the server's answer)
+        run: |
+          npm run typecheck -w @foundation/mobile
+          npm test -w @foundation/mobile
+      - name: the native side's checks (the same address table, the invitation's shape)
+        run: cargo test --manifest-path apps/mobile/src-tauri/Cargo.toml --lib
+      - name: init the Xcode project and build for the iOS simulator
+        working-directory: apps/mobile
+        run: |
+          npx tauri ios init --ci
+          npx tauri ios build --debug --target aarch64-sim
+      - uses: actions/upload-artifact@v4
+        with:
+          name: foundation-ios-simulator
+          path: apps/mobile/src-tauri/gen/apple/build/**/*.app
+          if-no-files-found: error
