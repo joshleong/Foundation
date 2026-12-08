@@ -28,9 +28,10 @@ const ada = auth.upsertUser("ada@formindustries.com", "Ada");
 assert.equal(boss.role, "admin");
 
 let server: Server;
+let wss: WebSocketServer;
 let base = "";
 before(async () => {
-  const wss = new WebSocketServer({ noServer: true });
+  wss = new WebSocketServer({ noServer: true });
   server = createServer((_req, res) => res.writeHead(404).end());
   server.on("upgrade", (req, socket, head) => handleUpgrade(wss, req, socket, head));
   await new Promise<void>((done) => server.listen(0, "127.0.0.1", done));
@@ -40,6 +41,9 @@ after(() => {
   stopHostTerminals();
   server?.close();
   server?.closeAllConnections(); // a socket a failed test left open must not keep the run alive
+  // nor one that was upgraded: closeAllConnections doesn't reach it, and a close still shaking hands when the last
+  // check ended held this file's process open for good (seen on a Mac under the whole suite, 2026-12-07)
+  for (const ws of wss?.clients ?? []) ws.terminate();
 });
 
 type FakeReq = Parameters<typeof requestHostTerminal>[0];
@@ -95,11 +99,12 @@ test("the key opens its socket once; nothing else opens it", async () => {
   const fresh = requestHostTerminal(cookieOf(boss.id));
   const { ws } = await open(`/host/terminal/${fresh.id}?key=${encodeURIComponent(fresh.key)}`);
   assert.ok(ws, "the key opens the socket");
-  assert.equal((await open(`/host/terminal/${fresh.id}?key=${encodeURIComponent(fresh.key)}`)).status, 401, "and only once");
-
-  // a real shell: a line goes in, its output and a prompt with the folder come back
+  // a real shell: a line goes in, its output and a prompt with the folder come back. Heard from the moment the
+  // socket opens: a quick shell's first prompt came while the second open below was still out, and was never heard
   const got: Array<{ t: string; data?: string; cwd?: string }> = [];
   ws.on("message", (raw) => got.push(JSON.parse(String(raw))));
+  assert.equal((await open(`/host/terminal/${fresh.id}?key=${encodeURIComponent(fresh.key)}`)).status, 401, "and only once");
+
   const until = async (ok: () => boolean, ms = 60_000) => {
     const t0 = Date.now();
     while (!ok()) {
