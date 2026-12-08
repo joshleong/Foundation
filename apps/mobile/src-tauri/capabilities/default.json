@@ -1,0 +1,7 @@
+{
+  "$schema": "../gen/schemas/mobile-schema.json",
+  "identifier": "default",
+  "description": "The app's one window, on the app's own page only. It asks for no plugin or core permission: the shell calls its three commands (check_server, open_foundation, take_return) and nothing else. There is no `remote` entry, so a server's page, once this webview has gone to it, can call no command at all.",
+  "windows": ["main"],
+  "permissions": []
+}

@@ -1,0 +1,293 @@
+/*
+ * The phone's shell, on tokens only (packages/ui/src/tokens.css; contract: DESIGN.md).
+ *
+ * One column on the paper. Left edges: 16 (the page) and 32 (inside a face). Three sizes: 20 for a screen's
+ * title, 16 for what is read and typed (iOS zooms a field under 16), 13 for labels and facts. Two weights.
+ * The one filled control per screen is the forward action. Every target is 44 px or taller.
+ */
+
+:root {
+  /* a phone's smallest target; the tokens stop at --h-bar (48) and --h-control (32), which are a pointer's */
+  --touch: calc(var(--space-7) + var(--space-4));
+  --page: var(--space-5);
+}
+
+html,
+body,
+#root {
+  height: 100%;
+  margin: 0;
+}
+html {
+  background: var(--paper);
+  /* no rubber-band: the page never scrolls, only a screen's own column does */
+  overscroll-behavior: none;
+  -webkit-text-size-adjust: 100%;
+}
+body {
+  position: fixed;
+  inset: 0;
+  overflow: hidden;
+  font: 400 var(--text-16) / 1.5 var(--font-sans);
+  color: var(--ink);
+  -webkit-tap-highlight-color: transparent;
+}
+#root {
+  position: absolute;
+  inset: 0;
+}
+
+.shell {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  background: var(--paper);
+  /* the simulator sets --safe-*; a phone gives env() */
+  padding: var(--safe-top, env(safe-area-inset-top, 0px)) env(safe-area-inset-right, 0px) 0 env(safe-area-inset-left, 0px);
+}
+/* the keyboard is up: the page ends at it, and the tabs give their room to the field */
+.shell[data-keyboard] {
+  padding-bottom: var(--keyboard);
+}
+.shell[data-keyboard] .tabs {
+  display: none;
+}
+
+.stage {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+}
+.screen {
+  flex: 1;
+  min-width: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-6);
+  margin: 0;
+  padding: var(--space-6) var(--page);
+}
+
+/* ---------- words ---------- */
+
+.title {
+  margin: 0;
+  font: 600 var(--text-20) / 1.2 var(--font-sans);
+  text-wrap: balance;
+}
+.lead {
+  margin: var(--space-3) 0 0;
+  color: var(--ink-soft);
+  text-wrap: pretty;
+}
+.label {
+  display: block;
+  margin: 0 0 var(--space-3);
+  font: 400 var(--text-13) / 1.2 var(--font-sans);
+  color: var(--ink-faint);
+}
+.label.is-next {
+  margin-top: var(--space-4);
+}
+.says,
+.hint,
+.empty {
+  margin: var(--space-3) 0 0;
+  font: 400 var(--text-13) / 1.4 var(--font-sans);
+  text-wrap: pretty;
+}
+.says {
+  color: var(--color-bad);
+}
+/* above the action it answers, not under a field */
+.says.is-before {
+  margin: 0 0 var(--space-4);
+}
+.hint,
+.empty {
+  color: var(--ink-faint);
+}
+.empty {
+  margin-top: 0;
+}
+
+/* ---------- controls ---------- */
+
+.group {
+  display: flex;
+  flex-direction: column;
+}
+.group > .action + .action {
+  margin-top: var(--space-3);
+}
+
+.input {
+  box-sizing: border-box;
+  width: 100%;
+  height: var(--touch);
+  padding: 0 var(--space-4);
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius-card);
+  background: var(--paper-raised);
+  color: var(--ink);
+  font: 400 var(--text-16) / 1 var(--font-sans);
+  appearance: none;
+}
+.input.is-code {
+  font-family: var(--font-code);
+}
+.input::placeholder {
+  color: var(--ink-faint);
+  opacity: 0.7;
+}
+.input:focus-visible {
+  outline: 2px solid var(--select);
+  outline-offset: -1px;
+}
+
+.action {
+  box-sizing: border-box;
+  width: 100%;
+  height: var(--touch);
+  padding: 0 var(--space-5);
+  border: 1px solid var(--select);
+  border-radius: var(--radius-card);
+  background: var(--select);
+  color: var(--color-on-fill);
+  font: 600 var(--text-16) / 1 var(--font-sans);
+  cursor: pointer;
+  /* never a transition on colour: the night engine moves every token itself */
+  transition: transform var(--dur-press) var(--ease-out-soft);
+}
+.action.is-quiet {
+  border-color: var(--line-strong);
+  background: var(--paper-raised);
+  color: var(--ink);
+  font-weight: 400;
+}
+.action:not(:disabled):active {
+  transform: scale(0.98);
+}
+.action:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+
+.text-button {
+  flex: none;
+  min-width: var(--touch);
+  height: var(--touch);
+  padding: 0 var(--space-3);
+  border: 0;
+  background: none;
+  color: var(--ink-soft);
+  font: 600 var(--text-13) / 1 var(--font-sans);
+  cursor: pointer;
+}
+
+/* ---------- the server: a white face on the paper, with a hairline ---------- */
+
+.face {
+  /* the hairline is part of the inset: the face's words start 16 px inside its outer edge */
+  padding: calc(var(--space-5) - 1px);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-pane);
+  background: var(--paper-raised);
+}
+.face-head {
+  display: flex;
+  align-items: baseline;
+  gap: var(--space-3);
+}
+.face-name {
+  font: 600 var(--text-16) / 1.25 var(--font-sans);
+}
+.face-version {
+  flex: 1;
+  font: 400 var(--text-13) / 1.25 var(--font-code);
+  color: var(--ink-faint);
+}
+/* Change sits in the face's corner: its 44 px target reaches into the inset, its word ends on the face's edge */
+.face-head .text-button {
+  margin: calc(var(--space-5) * -1) calc(var(--space-3) * -1) calc(var(--space-5) * -1) 0;
+  align-self: center;
+}
+.face-address {
+  margin-top: var(--space-2);
+  font: 400 var(--text-13) / 1.4 var(--font-code);
+  color: var(--ink-soft);
+  overflow-wrap: anywhere;
+}
+.facts {
+  display: grid;
+  grid-template-columns: 96px 1fr;
+  gap: var(--space-3) var(--space-4);
+  margin: var(--space-5) 0 0;
+  padding-top: var(--space-5);
+  border-top: 1px solid var(--line);
+  font: 400 var(--text-13) / 1.4 var(--font-sans);
+}
+.facts dt {
+  color: var(--ink-faint);
+}
+.facts dd {
+  margin: 0;
+}
+
+/* ---------- servers used on this phone: rows between hairlines ---------- */
+
+.used {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  border-top: 1px solid var(--line);
+}
+.used li {
+  display: flex;
+  align-items: center;
+  min-height: var(--touch);
+  border-bottom: 1px solid var(--line);
+}
+.used-address {
+  flex: 1;
+  min-width: 0;
+  height: var(--touch);
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--ink);
+  font: 400 var(--text-16) / 1 var(--font-code);
+  text-align: left;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  cursor: pointer;
+}
+.used .text-button {
+  margin-right: calc(var(--space-3) * -1);
+}
+
+/* ---------- tabs: the foot of the frame ---------- */
+
+.tabs {
+  flex: none;
+  display: flex;
+  border-top: 1px solid var(--line);
+  padding-bottom: var(--safe-bottom, env(safe-area-inset-bottom, 0px));
+}
+.tab {
+  flex: 1;
+  height: var(--h-bar);
+  border: 0;
+  background: none;
+  color: var(--ink-faint);
+  font: 400 var(--text-13) / 1 var(--font-sans);
+  cursor: pointer;
+}
+.tab[aria-selected="true"] {
+  color: var(--ink);
+  font-weight: 600;
+}

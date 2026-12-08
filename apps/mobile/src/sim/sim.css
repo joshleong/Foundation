@@ -1,0 +1,63 @@
+/* The simulator's own chrome (PhoneFrame.tsx). On tokens; never part of the phone build's screens. */
+.sim {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-4);
+  background: var(--color-panel);
+  overflow: auto;
+}
+.sim-screen {
+  position: relative;
+  flex: none;
+  overflow: hidden;
+  background: var(--paper);
+  /* a phone's corner and bezel, when the window is larger than the phone */
+  border-radius: 48px;
+  box-shadow: 0 0 0 var(--space-3) var(--color-frost);
+}
+.sim-island {
+  position: absolute;
+  top: 11px;
+  left: 50%;
+  width: 124px;
+  height: 36px;
+  margin-left: -62px;
+  border-radius: var(--radius-pill);
+  background: var(--color-room-shade);
+  /* at night the island is the colour of the room: a hairline keeps its shape */
+  box-shadow: 0 0 0 1px var(--line);
+}
+.sim-home {
+  position: absolute;
+  bottom: var(--space-3);
+  left: 50%;
+  width: 136px;
+  height: 5px;
+  margin-left: -68px;
+  border-radius: var(--radius-pill);
+  background: var(--ink);
+  opacity: 0.9;
+}
+.sim-note {
+  margin: 0;
+  font: 400 var(--text-12) / 1.4 var(--font-sans);
+  color: var(--ink-faint);
+}
+/* the window is the phone (a 393 x 852 viewport): no bezel, no note, the screen edge to edge */
+@media (max-width: 420px), (max-height: 880px) {
+  .sim {
+    display: block;
+    overflow: hidden;
+  }
+  .sim-screen {
+    border-radius: 0;
+    box-shadow: none;
+  }
+  .sim-note {
+    display: none;
+  }
+}
