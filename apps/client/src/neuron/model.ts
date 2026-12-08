@@ -248,3 +248,44 @@ export const subjectKey = (s: NeuronSubject) => (s.kind === "grid" ? "grid" : `$
 export function mcpAddress(server: string, board: string, mode: "all" | "code" = "all"): string {
   return `${server.replace(/\/$/, "")}/mcp?board=${encodeURIComponent(board)}${mode === "code" ? "&mode=code" : ""}`;
 }
+
+/**
+ * A blank template (2026-12-08, Josh: "neuron view doesn't have the inputs and outputs visible when the section is
+ * blank, but it should show the blank templates, and allow you to select a neuron or primitive in neuron view, or
+ * have the agent help you build one"). A side of a section with nothing on it is not left empty: it offers what
+ * could stand there, each a primitive the grid already has. Picked, it is made in the section and from then on is
+ * an ordinary card (the template is gone, its node is the card's).
+ *
+ *   in:  what could feed the section: an app or link, a file's rows or model, a company system (a connector);
+ *   out: what it could give: a table of rows, a map of what has a place, a note of words.
+ *
+ * `make` names the primitive, never how it is made: the view holds the grid's own ways of adding one.
+ */
+export type NeuronMake = "app" | "file" | "connector" | "table" | "map" | "note";
+export interface NeuronTemplate {
+  id: string;
+  side: "in" | "out";
+  make: NeuronMake;
+  name: string;
+  /** the type its road and tag wear (DESIGN §5.1.7) */
+  type: string;
+  says: string;
+}
+const TEMPLATES: NeuronTemplate[] = [
+  { id: "blank:in:app", side: "in", make: "app", name: "An app or link", type: "json", says: "A live page or app. Its repo, MCP and ports are found from its address." },
+  { id: "blank:in:file", side: "in", make: "file", name: "A file", type: "data", says: "A CSV's rows, a CAD model, a PDF or a video, dropped in from this computer." },
+  { id: "blank:in:connector", side: "in", make: "connector", name: "A company system", type: "bom", says: "FactoryForm, BomForm, Vision: read where it lives, with the lists it can give." },
+  { id: "blank:out:table", side: "out", make: "table", name: "A table", type: "data", says: "Rows other cards can read by a wire, or leave as CSV." },
+  { id: "blank:out:map", side: "out", make: "map", name: "A map", type: "geo", says: "What has a place, drawn from a table's rows." },
+  { id: "blank:out:note", side: "out", make: "note", name: "A note", type: "text", says: "Words: a brief, a decision, a summary an agent keeps." },
+];
+/**
+ * The templates a subject's empty sides offer: a section's only (a card is one primitive already, and a grid adds by
+ * its sections). A side with anything on it (a wire, an open port, a system reached) offers none.
+ */
+export function blankTemplates(m: NeuronModel): NeuronTemplate[] {
+  if (m.subject.kind !== "section" || m.missing) return [];
+  const inEmpty = m.inputs.length + m.openIn.length + m.systems.length === 0;
+  const outEmpty = m.outputs.length + m.openOut.length === 0 && !m.systems.some((s) => s.outlets) && !m.cards.some((c) => c.kind === "table");
+  return TEMPLATES.filter((t) => (t.side === "in" ? inEmpty : outEmpty));
+}

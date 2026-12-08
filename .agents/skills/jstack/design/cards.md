@@ -27,6 +27,16 @@ A card is two things: a **carrier** and a **face**.
 - The inset between carrier and face is one value on all four sides.
 - Where a surface keeps chrome hidden at rest (Foundation's cards), the carrier is that chrome: it
   slides out from behind the face on hover and the face does not move.
+- The face's own stroke is the faintest line that still reads on the ground (about 10 % of ink).
+  The carrier does the framing; the stroke only keeps a white face off white paper.
+- A resize is said by the carrier, not by a mark of its own: the part of the rim that would move
+  (a corner, or a whole side) takes a darker step of the carrier's tone under the pointer. Nothing
+  at rest, and no gleam, dot or handle drawn on the face.
+- Every container is a carrier and a face: a table (its bar is the carrier), a section (its head,
+  and a rim round it), a composer (its formatting row). One carrier is forward at a time, the
+  innermost under the pointer; the ones outside it step back.
+- With the interface hidden (presenting), the carrier stays the same form in a fainter tone, about
+  half way back to the face.
 
 ## The face
 

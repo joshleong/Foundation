@@ -28,7 +28,7 @@ import type { Outlet } from "@foundation/protocol";
 import { toneOf } from "../shell/ports";
 import { peek, ValueSample } from "../shell/flowPeek";
 import { Spring, type SpringConfig } from "../physics/spring";
-import type { NeuronEnd, NeuronLane, NeuronModel, NeuronSubject, NeuronSystem } from "./model";
+import type { NeuronEnd, NeuronLane, NeuronMake, NeuronModel, NeuronSubject, NeuronSystem, NeuronTemplate } from "./model";
 import type { WireEntry } from "./history";
 import { clampTo, fieldBottom, floatNodes, portYs, roadPoints, roundedPath, type P } from "./roads";
 import { vehicleOf, VEHICLE_SHAPES } from "./vehicles";
@@ -137,6 +137,14 @@ export interface NeuronFrameProps {
   /** make a key and put the command that adds this grid to Claude Code on the clipboard (code mode: one scripting tool) */
   onConnect?: (codeMode: boolean) => void;
   onTerminal?: () => void;
+  /** blank templates for a section's empty sides (model.ts blankTemplates); picked, the view makes that primitive in it */
+  templates?: NeuronTemplate[];
+  onTemplate?: (t: NeuronTemplate) => void;
+  /** the company's apps, a blank section's neurons to choose from (the registry's, as on an empty section's shelf) */
+  apps?: Array<{ id: string; name: string; says?: string }>;
+  onApp?: (id: string) => void;
+  /** ask an agent to build the section: the words go to its council, as from the grid */
+  onAskBuild?: (text: string) => void;
   /** where the code of each app in it lives: GitHub, Gitea, or a folder on this computer */
   sources?: SourceState[];
   /** the wires touching it, made and taken off, with what putting each back would take */
@@ -192,6 +200,7 @@ const HOW: Record<NeuronSystem["how"], string> = {
   machine: "a machine",
   file: "a CSV file on the grid",
 };
+const MAKE_GLYPH: Record<NeuronMake, string> = { app: "◳", file: "⇪", connector: "◉", table: "⊞", map: "◍", note: "¶" };
 const SUBJECT_WORD: Record<NeuronSubject["kind"], string> = { grid: "Grid", section: "Section", card: "Card" };
 
 const time = (at: number) => new Date(at).toLocaleTimeString(undefined, { hour: "2-digit", minute: "2-digit", second: "2-digit", hourCycle: "h23" });
@@ -284,6 +293,86 @@ function Head({ end, onGo, sub }: { end: NeuronEnd; onGo?: (id: string) => void;
     <button type="button" className="neuron-end is-press" data-neuron-end={end.id} data-tip={`Go to ${end.name} on the grid`} onClick={() => onGo(end.id)}>
       {body}
     </button>
+  );
+}
+
+/**
+ * A blank section's start (2026-12-08, Josh: "allow you to select a neuron or primitive in neuron view, or have the
+ * agent help you build one"): in the subject's own card, where its cards would be listed. A primitive, one of the
+ * company's apps (a neuron: something with its own ins and outs), or a line to an agent, violet because an agent acts.
+ */
+function NeuronStart({ title, templates, apps, onTemplate, onApp, onAskBuild }: { title: string; templates: NeuronTemplate[]; apps: Array<{ id: string; name: string; says?: string }>; onTemplate?: (t: NeuronTemplate) => void; onApp?: (id: string) => void; onAskBuild?: (text: string) => void }) {
+  const [ask, setAsk] = useState("");
+  const send = () => {
+    const text = ask.trim();
+    if (!text || !onAskBuild) return;
+    onAskBuild(text);
+    setAsk("");
+  };
+  if (!templates.length && !apps.length && !onAskBuild) return <p className="neuron-note">Nothing in it yet.</p>;
+  return (
+    <div className="neuron-start" data-neuron-start>
+      <p className="neuron-note">Nothing in it yet. Start it here.</p>
+      {onAskBuild && (
+        <form
+          className="neuron-start-ask"
+          onSubmit={(e) => {
+            e.preventDefault();
+            send();
+          }}
+        >
+          <span className="neuron-start-mark" aria-hidden>
+            ✦
+          </span>
+          <input
+            className="neuron-start-field"
+            value={ask}
+            onChange={(e) => setAsk(e.target.value)}
+            onKeyDown={(e) => e.stopPropagation()}
+            placeholder="Ask an agent to build it"
+            aria-label={`Ask an agent to build ${title}`}
+            data-neuron-start-ask
+          />
+          <button type="submit" className="f-pill neuron-start-send" disabled={!ask.trim()} data-tip="It works in this section under its own name, where you can watch">
+            Ask
+          </button>
+        </form>
+      )}
+      {templates.length > 0 && onTemplate && (
+        <div className="neuron-start-row">
+          <span className="f-eyebrow">A primitive</span>
+          <ul className="neuron-cards">
+            {templates.map((t) => (
+              <li key={t.id}>
+                <button type="button" className="neuron-card-chip" onClick={() => onTemplate(t)} data-tip={t.says} data-neuron-start-make={t.make}>
+                  <i className="neuron-glyph" aria-hidden>
+                    {MAKE_GLYPH[t.make]}
+                  </i>
+                  <span>{t.name.replace(/^An? /, "").replace(/^./, (c) => c.toUpperCase())}</span>
+                </button>
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
+      {apps.length > 0 && onApp && (
+        <div className="neuron-start-row">
+          <span className="f-eyebrow">A company app</span>
+          <ul className="neuron-cards">
+            {apps.slice(0, 8).map((a) => (
+              <li key={a.id}>
+                <button type="button" className="neuron-card-chip" onClick={() => onApp(a.id)} data-tip={a.says ?? `Open ${a.name} in ${title}`} data-neuron-start-app={a.id}>
+                  <i className="neuron-glyph" aria-hidden>
+                    ◳
+                  </i>
+                  <span>{a.name}</span>
+                </button>
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
+    </div>
   );
 }
 
@@ -387,6 +476,38 @@ function nodesOf(p: NeuronFrameProps, opened: string[], onClose: (id: string) =>
     ),
   });
 
+  const blank = (t: NeuronTemplate): NodeSpec => ({
+    id: t.id,
+    side: t.side,
+    cls: "is-template",
+    tone: toneOf(t.type),
+    road: "maybe",
+    label: { type: t.type, title: t.name, says: "a blank template" },
+    attrs: { "data-neuron-template": t.make },
+    body: (
+      <>
+        <span className="neuron-end">
+          <i className="neuron-glyph" aria-hidden>
+            {MAKE_GLYPH[t.make]}
+          </i>
+          <span className="neuron-end-name">{t.name}</span>
+        </span>
+        <Tags>
+          <Tag tone>{t.type}</Tag>
+          <Tag>a blank template</Tag>
+        </Tags>
+        <p className="neuron-note">{t.says}</p>
+        {p.onTemplate && p.canWrite && (
+          <span className="neuron-presses">
+            <button type="button" className="f-pill" onClick={() => p.onTemplate!(t)} data-neuron-make={t.make} data-tip={`Make ${t.name.toLowerCase()} in ${m.title}`}>
+              {t.make === "file" ? "Choose a file" : t.make === "app" ? "Open one here" : t.make === "connector" ? "Choose one" : "Add it"}
+            </button>
+          </span>
+        )}
+      </>
+    ),
+  });
+
   // ---- what feeds it
   for (const l of m.inputs) out.push(lane(l));
   for (const s of m.systems)
@@ -414,9 +535,11 @@ function nodesOf(p: NeuronFrameProps, opened: string[], onClose: (id: string) =>
       ),
     });
   for (const { card, port } of m.openIn) out.push(open(card, port, "in"));
+  for (const t of p.templates ?? []) if (t.side === "in") out.push(blank(t));
 
   // ---- what it feeds (what it could give sits on its right edge as taps: tapsOf)
   for (const l of m.outputs) out.push(lane(l));
+  for (const t of p.templates ?? []) if (t.side === "out") out.push(blank(t));
   // a tap pulled out as a node of its own: a table's rows as a file, or the address for other programs
   for (const id of opened) {
     const close = (
@@ -1119,6 +1242,7 @@ export function NeuronFrame(p: NeuronFrameProps) {
     else map.current.delete(id);
   };
 
+  const blanks = (side: "in" | "out") => (p.templates ?? []).filter((t) => t.side === side).length;
   const field = (side: "in" | "out", list: NodeSpec[]) => (
     <div
       className={`neuron-field is-${side}`}
@@ -1131,7 +1255,7 @@ export function NeuronFrame(p: NeuronFrameProps) {
         <span className="f-eyebrow">{side === "in" ? "In" : "Out"}</span>
         <span className="neuron-field-count">
           {side === "in"
-            ? `${m.inputs.length} wired${m.systems.length ? ` · ${m.systems.length} from outside` : ""}${m.openIn.length ? ` · ${m.openIn.length} open` : ""}`
+            ? `${m.inputs.length} wired${m.systems.length ? ` · ${m.systems.length} from outside` : ""}${m.openIn.length ? ` · ${m.openIn.length} open` : ""}${blanks("in") ? ` · ${blanks("in")} it could take` : ""}`
             : `${m.outputs.length} wired${list.length - m.outputs.length > 0 ? ` · ${list.length - m.outputs.length} it could give` : ""}`}
         </span>
       </div>
@@ -1316,7 +1440,9 @@ export function NeuronFrame(p: NeuronFrameProps) {
                         {m.cards.length > 24 && <li className="neuron-more">and {m.cards.length - 24} more</li>}
                       </ul>
                     )}
-                    {m.subject.kind !== "card" && m.cards.length === 0 && <p className="neuron-note">Nothing in it yet.</p>}
+                    {m.subject.kind !== "card" && m.cards.length === 0 && (
+                      <NeuronStart title={m.title} templates={p.canWrite ? (p.templates ?? []) : []} apps={p.canWrite ? (p.apps ?? []) : []} onTemplate={p.onTemplate} onApp={p.onApp} onAskBuild={p.canWrite ? p.onAskBuild : undefined} />
+                    )}
                     {m.subject.kind === "card" && p.onGo && (
                       <span className="neuron-presses">
                         <button type="button" className="f-pill" onClick={() => p.onGo!(m.cards[0]?.id ?? "")} data-neuron-go>

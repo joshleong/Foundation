@@ -95,6 +95,7 @@ import { canSetCompanyGoals, saveCompanyGoal, saveGoal, setProfile, todayFor } f
 import { dissolveGrid, extractSection } from "./subgrids.ts";
 import { layFlowExamples } from "./flows.ts";
 import { ensureTwinApp, layFactoryTwin } from "./factorytwin.ts";
+import { COMPANY_BOARD, remakeCompanyGrid } from "./companygrid.ts";
 import { addCharacterPipeline, collectionOf, copyOut, layOut as layOutCollection, putIn, takeOut } from "./collections.ts";
 import { CHAT_TOOLS } from "./chattools.ts";
 import { PLAN_TOOLS } from "./plantools.ts";
@@ -1023,6 +1024,22 @@ export const TOOLS: BoardTool[] = [
         app: app ?? { saved: false, already: false, url: out.base },
         ...(app ? {} : { note: "The twin pages run in their frames once FactoryForm's address is a saved app: a person laying this (⌘K → Add FactoryForm's digital twin) saves it. Until then they show blank." }),
       };
+    },
+  }),
+  def({
+    name: "remake_company_grid",
+    description:
+      "Remake the Form Industries grid (only on that grid): PartForm as its own page with its parts list wired out, BomForm, Vision, Creation and the Data Room as the systems they are, and FactoryForm's twin under PartForm. The grid as it stands is kept whole first, as a new grid named “Form Industries, before <date>”, with the grids inside it; uploaded files stay archived. Only an admin, by their own press: an agent's call is refused. Requires confirm: true.",
+    schema: z.object({ confirm: z.boolean(), request_id: z.string().optional() }),
+    write: true,
+    run: (ctx, { confirm }) => {
+      if (ctx.boardId !== COMPANY_BOARD) throw new HttpError(400, "Only the Form Industries grid is remade this way");
+      if (!ctx.person) throw new HttpError(403, "Remaking the Form Industries grid needs a person's own press: an agent can ask them to (ask_person)");
+      if (userById(ctx.userId)?.role !== "admin") throw new HttpError(403, "Only an admin can remake the Form Industries grid");
+      if (!confirm) return "not remade: pass confirm: true after the person has said yes";
+      const out = remakeCompanyGrid(ctx.actor);
+      touch(ctx, undefined, `remade this grid; the grid as it was is kept as “${out.kept.name}”`);
+      return out;
     },
   }),
   def({

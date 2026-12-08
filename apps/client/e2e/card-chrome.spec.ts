@@ -776,44 +776,56 @@ test("4 · scroll bars are a 2 px light line, 1 px in from the edge: clear at re
   expect(alpha((await thumb()).color)).toBe(0);
 });
 
-test("5 · the resize corner: nothing at rest, a gleam on the corner while the pointer is on the card, and as easy to grab as before", async () => {
+test("5 · resizing reads on the carrier: nothing at rest or with the pointer on the card, the rim's corner darker under the pointer, and as easy to grab as before", async () => {
+  // 2026-12-08, Josh: "we can use the dark grey background to also be the resize visualization instead of the corner"
   await frame(ada, ids.Short);
   const s = slot(ada, ids.Short);
   const corner = s.locator(".map-resize");
   const k = await scaleOf(ada, ids.Short);
-  await expect(corner).toHaveCSS("opacity", "0");
   const arc = () =>
     corner.evaluate((el) => {
       const a = getComputedStyle(el, "::after");
-      return { w: a.width, h: a.height, right: a.borderRightWidth, bottom: a.borderBottomWidth, top: a.borderTopWidth, left: a.borderLeftWidth, radius: a.borderBottomRightRadius, color: a.borderRightColor };
+      return { opacity: a.opacity, w: a.width, h: a.height, right: a.borderRightWidth, bottom: a.borderBottomWidth, top: a.borderTopWidth, left: a.borderLeftWidth, color: a.borderRightColor, off: a.right };
     });
-  expect(await arc()).toMatchObject({ w: "10px", h: "10px", right: "1px", bottom: "1px", top: "0px", left: "0px", radius: "5px" });
+  // the rim's own corner: 4 px of it, its outer edge 4 px outside the card's border (the corner square starts 2 px out, and the border is 1)
+  expect(await arc()).toMatchObject({ opacity: "0", w: "20px", h: "20px", right: "4px", bottom: "4px", top: "0px", left: "0px", off: "-3px" });
 
+  // the pointer on the card: the carrier is out, and the corner says nothing yet
   await hover(ada, ids.Short, { fy: 0.4 });
-  await expect(corner).toHaveCSS("opacity", "1");
-  const idle = (await arc()).color;
+  expect((await arc()).opacity).toBe("0");
   // the same generous square to grab, reaching just past the card's corner
   const [cb, card] = [(await corner.boundingBox())!, (await s.locator(".frame-card").first().boundingBox())!];
   near(cb.width, 22 * k, 1);
   near(cb.height, 22 * k, 1);
   expect(cb.x + cb.width).toBeGreaterThan(card.x + card.width);
   expect(cb.y + cb.height).toBeGreaterThan(card.y + card.height);
-  await ada.screenshot({ path: `${SHOTS}/08_resize-gleam-night.png`, clip: { x: card.x + card.width - 90, y: card.y + card.height - 70, width: 120, height: 100 } });
 
-  // under the pointer it turns blue; grabbed 8 px in from the corner, it resizes the card
+  // under the pointer the rim's corner is the darker carrier; grabbed 8 px in from the corner, it resizes the card
   await ada.mouse.move(card.x + card.width - 8 * k, card.y + card.height - 8 * k, { steps: 4 });
   await settle(ada, 200);
-  const held = (await arc()).color;
-  expect(held).not.toBe(idle);
-  const pulse = await ada.evaluate(() => {
-    const probe = document.createElement("i");
-    probe.style.color = "var(--color-pulse)";
-    document.body.append(probe);
-    const c = getComputedStyle(probe).color;
-    probe.remove();
-    return c;
+  const held = await arc();
+  expect(held.opacity).toBe("1");
+  const tones = await ada.evaluate(() => {
+    const tone = (v: string) => {
+      const probe = document.createElement("i");
+      probe.style.color = v;
+      document.body.append(probe);
+      const c = getComputedStyle(probe).color;
+      probe.remove();
+      return c;
+    };
+    return { grab: tone("var(--carrier-grab)"), carrier: tone("var(--carrier)") };
   });
-  expect(held).toBe(pulse);
+  expect(held.color).toBe(tones.grab);
+  expect(tones.grab).not.toBe(tones.carrier);
+  await ada.screenshot({ path: `${SHOTS}/08_resize-carrier-night.png`, clip: { x: card.x + card.width - 90, y: card.y + card.height - 70, width: 120, height: 100 } });
+  // a side says the same along its whole length
+  const east = s.locator(".frame-edge.is-e");
+  await ada.mouse.move(card.x + card.width, card.y + card.height / 2, { steps: 4 });
+  await settle(ada, 200);
+  expect(await east.evaluate((el) => { const a = getComputedStyle(el, "::after"); return [a.opacity, a.width, a.backgroundColor]; })).toEqual(["1", "4px", tones.grab]);
+  await ada.mouse.move(card.x + card.width - 8 * k, card.y + card.height - 8 * k, { steps: 4 });
+  await settle(ada, 200);
   const w0 = card.width;
   await ada.mouse.down();
   await ada.mouse.move(card.x + card.width + 60, card.y + card.height + 40, { steps: 6 });
@@ -821,7 +833,7 @@ test("5 · the resize corner: nothing at rest, a gleam on the corner while the p
   await settle(ada, 500);
   expect((await s.locator(".frame-card").first().boundingBox())!.width).toBeGreaterThan(w0 + 30);
   await leave(ada);
-  await expect(corner).toHaveCSS("opacity", "0");
+  expect((await arc()).opacity).toBe("0");
 });
 
 test("day and night: the board's cards and #/design", async ({ browser }) => {
@@ -903,12 +915,13 @@ test("day and night: the board's cards and #/design", async ({ browser }) => {
     await p.goto("/#/design");
     const demo = p.locator("[data-card-chrome]");
     await demo.scrollIntoViewIfNeeded();
-    // four notes (live, at rest, the bar up, writing), two chat cards (with and without paper), a removal that asks:
+    // four notes (live, at rest, the bar up, writing), two that say a resize on the carrier (a side, the corner; 2026-12-08),
+    // two chat cards (with and without paper), a removal that asks:
     // every one's bar slides out above it (2026-12-05)
-    await expect(demo.locator(".frame-anchor")).toHaveCount(8);
-    await expect(demo.locator(".frame-anchor.bar-rise")).toHaveCount(8);
+    await expect(demo.locator(".frame-anchor")).toHaveCount(10);
+    await expect(demo.locator(".frame-anchor.bar-rise")).toHaveCount(10);
     // the specimens wear the real classes: nothing in any card has moved for its bar
-    expect(await demo.locator(".note-inner, .panel-inner").evaluateAll((els) => els.map((el) => Math.round(el.getBoundingClientRect().y - el.closest(".frame-card")!.getBoundingClientRect().y)))).toEqual([1, 1, 1, 1, 1, 1, 1, 1]);
+    expect(await demo.locator(".note-inner, .panel-inner").evaluateAll((els) => els.map((el) => Math.round(el.getBoundingClientRect().y - el.closest(".frame-card")!.getBoundingClientRect().y)))).toEqual([1, 1, 1, 1, 1, 1, 1, 1, 1, 1]);
     // and a CAD card with its bar and its tray out, and its part in each look
     const cad = p.locator("[data-cad-looks]");
     await expect(cad.locator(".frame-tray [data-tray-act]")).toHaveCount(3);
@@ -936,7 +949,6 @@ test("day and night: the board's cards and #/design", async ({ browser }) => {
     await settle(p, 600);
     expect(await live.locator(".note-inner").evaluate((el) => Math.round(el.getBoundingClientRect().y - el.closest(".frame-card")!.getBoundingClientRect().y))).toBe(1);
     await expect(live.locator(".frame-header")).toHaveCSS("visibility", "visible");
-    await expect(live.locator(".map-resize")).toHaveCSS("opacity", "1");
     await demo.screenshot({ path: `${SHOTS}/21_design-live-hovered-${tone}.png` });
     // the note on its own chapter: the bar risen with its two buttons, the toolbar under the writing note
     const notes = p.locator(".adapt-row.note-demo");
