@@ -30,7 +30,7 @@ const LINES = [
   "Review with Ada on Thursday.",
 ];
 
-function Card({ state, name, glyph, cardClass = "", extras, children, after, style }: { state?: string; name: string; glyph?: string; cardClass?: string; extras?: ReactNode; children: ReactNode; after?: ReactNode; style?: CSSProperties }) {
+function Card({ state, name, glyph, cardClass = "", extras, children, after, style, grab }: { state?: string; name: string; glyph?: string; cardClass?: string; extras?: ReactNode; children: ReactNode; after?: ReactNode; grab?: "e" | "se"; style?: CSSProperties }) {
   return (
     <div className={`frame-anchor chrome-bar chrome-demo oncall-static bar-rise${state ? ` ${state}` : ""}`} style={{ width: 300, ...style }}>
       <div className={`frame-card${cardClass ? ` ${cardClass}` : ""}`}>
@@ -58,12 +58,56 @@ function Card({ state, name, glyph, cardClass = "", extras, children, after, sty
         </div>
         {children}
         {after}
-        {/* its edges resize it too: right, bottom and (floating) left, each gleaming like the corner under the pointer */}
-        <div className="frame-edge is-e" aria-hidden />
+        {/* its edges resize it too: right, bottom and (floating) left; under the pointer the carrier's rim there takes the grab tone */}
+        <div className={`frame-edge is-e${grab === "e" ? " is-grab-demo" : ""}`} aria-hidden />
         <div className="frame-edge is-s" aria-hidden />
         <div className="frame-edge is-w" aria-hidden />
         <div className="frame-edge is-sw" aria-hidden />
-        <div className="map-resize" data-tip="Resize" />
+        <div className={`map-resize${grab === "se" ? " is-grab-demo" : ""}`} data-tip="Resize" />
+      </div>
+    </div>
+  );
+}
+
+/** a table as it is on the grid (TableView's classes): its head is its carrier, forward or at rest */
+function TableCard({ forward }: { forward: boolean }) {
+  const rows = [
+    ["Rim", "2", "14.20"],
+    ["Hub", "1", "8.10"],
+    ["Bearing", "4", "2.35"],
+  ];
+  return (
+    <div className={`table-anchor carrier-demo-table${forward ? " is-hover" : ""}`} style={{ width: 300 }}>
+      <div className="table-card">
+        <div className="table-header" style={{ height: 44 }}>
+          <div className="grip">
+            <span />
+            <span />
+            <span />
+          </div>
+          <span className="table-name">Parts</span>
+        </div>
+        <div className="sheet" style={{ gridTemplateColumns: "44px repeat(3, 1fr)", gridTemplateRows: "28px repeat(3, 34px)" }}>
+          <div className="corner" style={{ gridColumn: 1, gridRow: 1 }} />
+          {["A", "B", "C"].map((c, i) => (
+            <div key={c} className="colhead" style={{ gridColumn: i + 2, gridRow: 1 }}>
+              {c}
+            </div>
+          ))}
+          {rows.map((_, r) => (
+            <div key={r} className="rownum" style={{ gridColumn: 1, gridRow: r + 2 }}>
+              {r + 1}
+            </div>
+          ))}
+          {rows.flatMap((row, r) =>
+            row.map((v, c) => (
+              <div key={`${r}:${c}`} className="cell" style={{ gridColumn: c + 2, gridRow: r + 2 }}>
+                <span className="cell-text">{v}</span>
+              </div>
+            )),
+          )}
+        </div>
+        <div className={`map-resize table-resize${forward ? " is-grab-demo" : ""}`} />
       </div>
     </div>
   );
@@ -171,13 +215,34 @@ export function CardChromeDemo() {
       </div>
       <div className="oncall-cell" data-carrier-section="forward">
         <SectionHead forward />
-        <div className="effect-label">Pointer on the section: its head is its carrier, the same tone sliding down out of its top edge on the cards' clock</div>
+        <div className="effect-label">Pointer on the section: its head is its carrier, the same tone sliding down out of its top edge on the cards' clock, and 4 px of it round the section</div>
       </div>
       <div className="oncall-cell">
         <Card name="Rim drive" state="is-hover" cardClass="note-card" extras={noteButtons}>
           <Note scrolling />
         </Card>
-        <div className="effect-label">Pointer on it: the bar on the face's top edge (36 tall, the carrier's head), a 2 px line by the edge says there is more, a gleam on the corner resizes</div>
+        <div className="effect-label">Pointer on it: the bar on the face's top edge (36 tall, the carrier's head), a 2 px line by the edge says there is more</div>
+      </div>
+      {/* resizing reads on the carrier (2026-12-08): the rim's side or corner under the pointer takes --carrier-grab */}
+      <div className="oncall-cell" data-carrier-grab="side">
+        <Card name="Rim drive" state="is-hover" cardClass="note-card" extras={noteButtons} grab="e">
+          <Note />
+        </Card>
+        <div className="effect-label">Pointer on its right edge: that side of the rim is --carrier-grab, 4 px on the face's edge; pull it to size the card</div>
+      </div>
+      <div className="oncall-cell" data-carrier-grab="corner">
+        <Card name="Rim drive" state="is-hover" cardClass="note-card" extras={noteButtons} grab="se">
+          <Note />
+        </Card>
+        <div className="effect-label">Pointer on its corner: the rim's corner, concentric with the face's. No gleam, nothing blue, nothing at rest</div>
+      </div>
+      <div className="oncall-cell" data-carrier-table="rest">
+        <TableCard forward={false} />
+        <div className="effect-label">A table at rest: its name on its own paper, the face's hairline, no bar</div>
+      </div>
+      <div className="oncall-cell" data-carrier-table="forward">
+        <TableCard forward />
+        <div className="effect-label">Pointer on the table: its head is its carrier, rising out of the cells' top edge, with the same 4 px rim; its corner is the rim's</div>
       </div>
       <div className="oncall-cell is-writing-demo">
         <Card
