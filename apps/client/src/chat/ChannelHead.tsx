@@ -40,6 +40,9 @@ export interface ChannelHeadProps {
   noPins?: boolean;
   /** the channel list is folded away (opened from the side menu): a small control at the far left brings it back */
   onUnfold?(): void;
+  /** a phone's head has no room for Star and the right panel's pin: they are rows in its More menu instead */
+  compact?: boolean;
+  onPinRight?(): void;
 }
 
 export function ChannelHead(p: ChannelHeadProps) {
@@ -226,6 +229,23 @@ export function ChannelHead(p: ChannelHeadProps) {
         <AnimatePresence>
           {pop === "more" && (
             <Pop className="chat-more-pop" onClose={() => (setPop(null), setArchiving(false))} label="Channel settings">
+              {p.compact && ((c.me && p.onStar) || p.onPinRight) && (
+                <>
+                  {c.me && p.onStar && (
+                    <button type="button" className="chat-menu-item" onClick={() => (setPop(null), p.onStar!(!c.me!.starred))} aria-pressed={c.me.starred} data-head-menu="star">
+                      <IconStar on={c.me.starred} />
+                      {c.me.starred ? "Unstar" : "Star: keep it at the top"}
+                    </button>
+                  )}
+                  {p.onPinRight && (
+                    <button type="button" className="chat-menu-item" onClick={() => (setPop(null), p.onPinRight!())} data-head-menu="pin-right">
+                      <IconPin />
+                      Pin in the right panel
+                    </button>
+                  )}
+                  <div className="chat-pop-rule" />
+                </>
+              )}
               {c.me && p.onNotify && (
                 <>
                   <div className="chat-pop-head">Tell me about</div>

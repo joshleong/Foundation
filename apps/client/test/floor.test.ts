@@ -41,6 +41,19 @@ test("on a wide window nothing narrows", () => {
   assert.equal(getUi().paneW, 272);
 });
 
+test("in ChatForm the session column takes no width: the floor's left is the rail, and the column's own on leaving", () => {
+  win.innerWidth = 1920;
+  setUi({ pane: true, paneW: 272, session: "s1", sessions: [{ id: "s1", kind: "agent", title: "x" }], sessionW: 460, search: false, inChat: false });
+  assert.equal(floorInsets().left, 272 + 460);
+  setUi({ inChat: true, chatRail: true });
+  assert.equal(floorInsets().left, 52);
+  assert.equal(getUi().session, "s1", "the session is kept");
+  setUi({ chatRail: false });
+  assert.equal(floorInsets().left, 272, "the menu opened by hand in ChatForm");
+  setUi({ inChat: false });
+  assert.equal(floorInsets().left, 272 + 460);
+});
+
 // ----- the top bar's tabs are spaces; a session is not one -----
 
 const { noteSpaceOpen, closeSpaceTab, newSession, toggleSession } = await import("../src/state/ui");
@@ -72,4 +85,47 @@ test("a session never makes a tab; the bottom bar's button puts it away and brin
   newSession();
   assert.equal(getUi().sessions.length, 2);
   assert.deepEqual(getUi().spaces, ["b"]);
+});
+
+// ----- a phone (2026-12-07): panes are sheets over the paper, one at a time, and take no width -----
+
+const { isRail, isSheets, sheetOpen, closeSheets, togglePane, paneWidth } = await import("../src/state/ui");
+
+test("on a phone's width every pane is a sheet: no side inset, one open at a time, and the paper whole again when it closes", () => {
+  win.innerWidth = 393;
+  setUi({ size: "wide", inChat: false, pane: true, paneW: 272, session: null, search: false, agents: false, tool: null });
+  setUi({ size: "compact" });
+  assert.equal(isSheets(), true);
+  assert.equal(sheetOpen(), false, "arriving on a phone's width, nothing is up");
+  setUi({ pane: true });
+  assert.deepEqual([floorInsets().left, floorInsets().right], [0, 0]);
+  assert.equal(getUi().paneW, 272, "the menu's own width is kept for the desk");
+  setUi({ agents: true });
+  assert.deepEqual([getUi().pane, getUi().agents], [false, true], "the one just asked for shows");
+  setUi({ tool: "terminal" });
+  assert.deepEqual([getUi().agents, getUi().tool], [false, "terminal"]);
+  setUi({ session: "s1", sessions: [{ id: "s1", kind: "agent", title: "x" }] });
+  assert.deepEqual([getUi().tool, getUi().session], [null, "s1"]);
+  setUi({ pane: true });
+  assert.deepEqual([getUi().session, getUi().pane], [null, true]);
+  assert.equal(sheetOpen(), true);
+  closeSheets();
+  assert.equal(sheetOpen(), false);
+  assert.deepEqual([floorInsets().left, floorInsets().right], [0, 0]);
+});
+
+test("a phone's ChatForm has no rail: the menu is a sheet behind the top bar's button, and the desk's rail is back when the screen is wide", () => {
+  setUi({ size: "medium", inChat: true, chatRail: true, pane: false });
+  assert.equal(isRail(), false);
+  assert.equal(paneWidth(), 0);
+  setUi(togglePane());
+  assert.equal(getUi().pane, true);
+  assert.equal(floorInsets().left, 0);
+  setUi(togglePane());
+  assert.equal(getUi().pane, false);
+  win.innerWidth = 1920;
+  setUi({ size: "wide" });
+  assert.equal(isRail(), true);
+  assert.equal(floorInsets().left, 52);
+  setUi({ inChat: false });
 });

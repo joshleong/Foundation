@@ -57,7 +57,9 @@ import { api } from "../lib/api";
 import { ingest } from "../lib/ingest";
 import { holdsKeys } from "../lib/keysHeld";
 import { getState, requestSnap } from "../state/store";
-import { closeSpaceTab, getUi, noteSpaceOpen, setUi, toast, togglePane, toggleSearch, toggleSession, useUi } from "../state/ui";
+import { closeSheets, closeSpaceTab, getUi, noteSpaceOpen, setUi, sheetOpen, toast, togglePane, toggleSearch, toggleSession, useUi } from "../state/ui";
+import { installLongPress } from "../lib/touch";
+import { installSheetExit } from "./sheetExit";
 import { ToolPane } from "./Tools";
 import { TimelineLayer } from "../timeline/TimelineBar";
 import { toggleGridTimeline } from "../timeline/model";
@@ -90,6 +92,10 @@ export function Shell({ user, route, titleActive = true }: { user: UserInfo; rou
   const systemGrid = place.kind === "settings" ? (SETTINGS_GRIDS[place.tab] ?? null) : null;
   // cards take input only when asked: ⌘/Ctrl-click, ⌘↵ / Ctrl+Enter full screen (lib/cardUse.ts)
   useEffect(() => installCardUse(), []);
+  // a held finger is the right click (lib/touch.ts)
+  useEffect(() => installLongPress(), []);
+  // a phone's sheet leaves the way it arrived (shell/sheetExit.ts)
+  useEffect(() => installSheetExit(), []);
   const board = useSyncExternalStore(onBoardChange, activeBoard);
   // every grid (lib/grids.ts): kept on the device too, so names (and roles) show offline
   const boards = useGrids();
@@ -240,7 +246,7 @@ export function Shell({ user, route, titleActive = true }: { user: UserInfo; rou
       if (mod && e.key.toLowerCase() === "k") {
         e.preventDefault();
         setUi({ command: !getUi().command });
-      } else if (mod && e.key.toLowerCase() === "j") {
+      } else if (mod && e.key.toLowerCase() === "j" && !inChat) {
         e.preventDefault();
         toggleSession();
       } else if (mod && e.key.toLowerCase() === "i" && !e.shiftKey && !writing) {
@@ -306,8 +312,12 @@ export function Shell({ user, route, titleActive = true }: { user: UserInfo; rou
   // ChatForm keeps the side menu as a rail of icons (state/ui.ts isRail): the floor is told before it paints
   const inChat = place.kind === "chat";
   useLayoutEffect(() => {
-    if (getUi().inChat !== inChat) setUi({ inChat });
+    // entering ChatForm from anywhere folds the menu to its rail (2026-12-07); opened there by hand, it stays until the person leaves
+    if (getUi().inChat !== inChat) setUi(inChat ? { inChat, chatRail: true } : { inChat });
   }, [inChat]);
+
+  // a phone: a pane is a sheet over the place, so going somewhere puts it away
+  useEffect(() => closeSheets(), [place.kind, board?.boardId]);
 
   // the interface wears the theme of what is in focus (DESIGN.md §2.1): Today is the room; a grid may pin day or
   // night for itself; everything else (Settings, an app's tab, a page) is paper, which follows the orb
@@ -368,6 +378,7 @@ export function Shell({ user, route, titleActive = true }: { user: UserInfo; rou
       {PANES_LIVE ? <AgentsPane /> : <ToBeImplementedPane surface="agents" open={ui.agents && !ui.presenting} onClose={() => setUi({ agents: false })} />}
       {PANES_LIVE ? <ToolPane /> : <ToBeImplementedPane surface="tools" open={!!ui.tool && !ui.presenting} onClose={() => setUi({ tool: null })} />}
       <AgentInfoPane />
+      <SheetScrim />
       {onGrid && !ui.presenting && <TrailGrid name={space?.name} />}
       <DetailPane />
       <CouncilPreload />
@@ -403,6 +414,12 @@ export function Shell({ user, route, titleActive = true }: { user: UserInfo; rou
       />
     </div>
   );
+}
+
+/** behind an open sheet (a phone; state/ui.ts sheetOpen): the place dimmed, and a press on it puts the sheet away */
+function SheetScrim() {
+  const open = sheetOpen(useUi());
+  return <AnimatePresence>{open && <motion.div key="scrim" className="sheet-scrim" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} transition={{ duration: 0.28, ease: [0.22, 1, 0.36, 1] }} onClick={closeSheets} aria-hidden data-sheet-scrim />}</AnimatePresence>;
 }
 
 function Toast() {

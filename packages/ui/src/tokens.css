@@ -147,6 +147,11 @@
   --h-pill: 28px;
   --h-control: 32px;
   --h-bar: 48px;
+  /* under a finger (pointer: coarse): the least a press measures on each side, and the least between two presses */
+  --touch-min: 44px;
+  --touch-gap: 8px;
+  /* what lies behind a sheet or a dialog, dimmed: ink at a tenth, so it follows day and night */
+  --scrim: color-mix(in srgb, var(--color-frost) 10%, transparent);
 
   /* shadows */
   --shadow-sheet: 0 4px 12px -6px rgb(15 18 22 / 0.12), 0 1px 0 0 rgb(15 18 22 / 0.05);

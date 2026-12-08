@@ -14,6 +14,7 @@
  */
 
 import { useSyncExternalStore } from "react";
+import { placeOf } from "../lib/place";
 
 /**
  * A conversation with the agent (or a Vision Code thread), shown in the session
@@ -38,7 +39,7 @@ export interface UiState {
   paneW: number;
   /** ChatForm is the place on screen (Shell.tsx says): there the side menu can stand as a rail of icons */
   inChat: boolean;
-  /** in ChatForm the side menu is folded to a rail of icons (2026-12-04), kept on this device; un-collapsed from the rail */
+  /** in ChatForm the side menu is folded to a rail of icons (2026-12-04), kept on this device; un-collapsed from the rail, and folded again each time ChatForm is entered (2026-12-07) */
   chatRail: boolean;
   /** "spaces": every space, by recent or by project folder · "info": the open space's own people and activity */
   paneView: "spaces" | "info";
@@ -91,6 +92,35 @@ export interface UiState {
   touched: string[];
   /** my role on the board that's showing: a viewer reads, and edits snap back */
   role: "admin" | "member" | "viewer";
+  /** how much floor this screen has (`floorSize`): on anything but "wide" a pane is a sheet over the paper */
+  size: FloorSize;
+}
+
+/**
+ * How much floor there is (2026-12-07, a phone and a wider two-pane or folding phone). This is the one place
+ * that says where each ends; everything else reads `ui.size`, `isSheets()` or, in CSS, `html[data-floor]`.
+ *
+ *  - "compact": under 600 px wide. A pane is a full-width sheet.
+ *  - "medium": 600 to 899 px wide under a finger. A pane is a sheet over part of the paper, with a scrim.
+ *  - "wide": everything else (a desk, however narrow its window above 600): panes stand beside the paper.
+ */
+export type FloorSize = "wide" | "medium" | "compact";
+export const COMPACT_BELOW = 600;
+export const MEDIUM_BELOW = 900;
+const media = (q: string) => typeof window !== "undefined" && typeof window.matchMedia === "function" && window.matchMedia(q).matches;
+/** a finger, not a mouse: presses are 44 px, and nothing waits on a hover */
+export const isCoarse = () => media("(pointer: coarse)");
+export function floorSize(): FloorSize {
+  return media(`(max-width: ${COMPACT_BELOW - 1}px)`) ? "compact" : media(`(max-width: ${MEDIUM_BELOW - 1}px)`) && isCoarse() ? "medium" : "wide";
+}
+/** panes are sheets over the paper, one at a time, and take no width from it */
+export const isSheets = (u: UiState = ui) => u.size !== "wide";
+/** a sheet is over the paper now */
+export const sheetOpen = (u: UiState = ui) => isSheets(u) && !u.presenting && (u.pane || (!!u.session && !u.inChat) || u.search || u.agents || u.agentInfo || u.detail || !!u.tool);
+/** every pane put away (a press on the scrim; arriving on a phone's width) */
+const SHUT: Partial<UiState> = { pane: false, session: null, search: false, agents: false, agentInfo: false, detail: false, tool: null };
+export function closeSheets() {
+  if (sheetOpen()) setUi(SHUT);
 }
 
 /** the built-in tools, at the top bar's right end (shell/Tools.tsx) */
@@ -134,7 +164,8 @@ let ui: UiState = {
   // the side menu is open the first time (2026-11-15): it is how you get to a grid
   pane: s0.pane ?? true,
   paneW: clampW(s0.paneW, WIDTHS.pane),
-  inChat: false,
+  // read from the address, so a reload inside ChatForm is not an entry (Shell.tsx folds the menu to its rail on entry)
+  inChat: typeof window !== "undefined" && !!window.location && placeOf(window.location.hash).kind === "chat",
   chatRail: s0.chatRail !== false,
   paneView: s0.paneView === "info" ? "info" : "spaces",
   spacesView: s0.spacesView === "recent" ? "recent" : s0.spacesView === "chats" ? "chats" : s0.spacesView === "notes" ? "notes" : s0.spacesView === "tables" ? "tables" : "all",
@@ -163,10 +194,19 @@ let ui: UiState = {
   detail: false,
   touched: [],
   role: "member",
+  size: floorSize(),
 };
 if (s0.session && ui.sessions.some((t) => t.id === s0.session)) ui.session = s0.session;
+// a phone opens on its place, whole: no sheet is up until one is asked for
+if (ui.size !== "wide") ui = { ...ui, ...SHUT };
 
 const listeners = new Set<() => void>();
+/** told of a change before the page is: what was, and what is now (shell/sheetExit.ts keeps a closing sheet's still) */
+const watchers = new Set<(before: UiState, now: UiState) => void>();
+export function onUiChange(fn: (before: UiState, now: UiState) => void): () => void {
+  watchers.add(fn);
+  return () => void watchers.delete(fn);
+}
 
 export function getUi() {
   return ui;
@@ -184,18 +224,26 @@ export function setUi(patch: Partial<UiState>) {
   else if (ui.agents && !before.agents) ((ui.search = false), (ui.agentInfo = false), (ui.detail = false), (ui.tool = null));
   else if (ui.search && !before.search) ((ui.agents = ui.agentInfo = ui.detail = false), (ui.tool = null));
   else if (ui.tool && ui.tool !== before.tool) ui.search = ui.agents = ui.agentInfo = ui.detail = false;
+  // sheets (a phone): one at a time, and the one just asked for is the one that shows
+  if (ui.size !== "wide") {
+    const right = (u: UiState) => u.search || u.agents || u.agentInfo || u.detail || !!u.tool;
+    if (before.size === "wide") Object.assign(ui, SHUT);
+    else if (right(ui) && (!right(before) || ui.tool !== before.tool)) ((ui.pane = false), (ui.session = null));
+    else if (ui.session && ui.session !== before.session) ((ui.pane = ui.search = ui.agents = ui.agentInfo = ui.detail = false), (ui.tool = null));
+    else if (ui.pane && !before.pane) ((ui.session = null), (ui.search = ui.agents = ui.agentInfo = ui.detail = false), (ui.tool = null));
+  }
   // search is in one place at a time: over the bar, or pinned on the right
   if (ui.search) ui.searchPop = false;
   if (!ui.agents) ui.agentsAt = null;
   // opening a session or search (or widening one) on a narrow screen: the side pane gives way
   const opened = (ui.session && !before.session) || (ui.search && !before.search) || (ui.agents && !before.agents) || (ui.agentInfo && !before.agentInfo) || (ui.tool && !before.tool) || ui.sessionW > before.sessionW || ui.searchW > before.searchW || ui.agentsW > before.agentsW || ui.toolW > before.toolW;
-  if (opened && ui.pane && patch.pane === undefined && typeof window !== "undefined") {
+  if (opened && ui.pane && patch.pane === undefined && typeof window !== "undefined" && ui.size === "wide") {
     const f = floorInsets(ui);
     if (window.innerWidth - f.left - f.right < MIN_PAPER) ui.pane = false;
   }
   // the side pane opened by hand beside a session: it stays (it was asked for); the session narrows to make room,
   // then search closes, then the pane itself narrows, so the grid keeps its paper instead of a sliver
-  if (patch.pane === true && !before.pane && typeof window !== "undefined") {
+  if (patch.pane === true && !before.pane && typeof window !== "undefined" && ui.size === "wide") {
     const short = () => MIN_PAPER - (window.innerWidth - floorInsets(ui).left - floorInsets(ui).right);
     if (short() > 0 && ui.session) ui.sessionW = Math.max(WIDTHS.session.min, ui.sessionW - short());
     if (short() > 0 && ui.search) ui.search = false;
@@ -208,6 +256,7 @@ export function setUi(patch: Partial<UiState>) {
       localStorage.setItem(KEY, JSON.stringify(keep));
     } catch { /* private window */ }
   }
+  for (const fn of watchers) fn(before, ui);
   for (const fn of listeners) fn();
 }
 export function useUi(): UiState {
@@ -226,7 +275,8 @@ export function useUi(): UiState {
  * side pane folds first, then search closes. Runs at start and on resize.
  */
 export function fitFloor() {
-  if (typeof window === "undefined") return;
+  // sheets take no width: there is nothing to fit
+  if (typeof window === "undefined" || isSheets()) return;
   const room = () => window.innerWidth - floorInsets(ui).left - floorInsets(ui).right;
   const patch: Partial<UiState> = {};
   if (room() < MIN_PAPER && ui.pane) patch.pane = false;
@@ -238,24 +288,43 @@ export function fitFloor() {
 if (typeof window !== "undefined") {
   window.addEventListener("resize", () => fitFloor());
   queueMicrotask(fitFloor);
+  // the floor's size, kept current (a phone turned, a fold opened, a window pulled narrow), and told to the CSS
+  const mark = () => {
+    if (typeof document === "undefined") return;
+    if (ui.size === "wide") delete document.documentElement.dataset.floor;
+    else document.documentElement.dataset.floor = ui.size;
+  };
+  const sync = () => {
+    const size = floorSize();
+    if (size !== ui.size) setUi({ size });
+    mark();
+    fitFloor();
+  };
+  mark();
+  if (typeof window.matchMedia === "function")
+    for (const q of [`(max-width: ${COMPACT_BELOW - 1}px)`, `(max-width: ${MEDIUM_BELOW - 1}px)`, "(pointer: coarse)"]) window.matchMedia(q).addEventListener?.("change", sync);
 }
 
 /** the side menu as a rail of icons: how wide it stands */
 export const RAIL_W = 52;
 /** in ChatForm the side menu is a rail: when it's folded to one there, or folded away everywhere else (ChatForm always keeps the rail) */
-export const isRail = (u: UiState = ui) => u.inChat && !u.presenting && (u.chatRail || !u.pane);
-/** how wide the side menu stands now: the rail, the menu, or nothing */
-export const paneWidth = (u: UiState = ui) => (isRail(u) ? RAIL_W : u.pane ? u.paneW : 0);
+export const isRail = (u: UiState = ui) => u.inChat && !u.presenting && u.size === "wide" && (u.chatRail || !u.pane);
+/** how wide the side menu stands now: the rail, the menu, or nothing (as a sheet it stands over the paper and takes none) */
+export const paneWidth = (u: UiState = ui) => (u.size !== "wide" ? 0 : isRail(u) ? RAIL_W : u.pane ? u.paneW : 0);
 /** the top bar's fold button and ⌘\: open or fold the side menu; in ChatForm, between the menu and its rail of icons */
 export function togglePane(u: UiState = ui): Partial<UiState> {
-  if (u.inChat) return isRail(u) ? { chatRail: false, pane: true, paneView: "spaces" } : { chatRail: true };
+  // (a sheet has no rail: on a phone the button opens the menu and puts it away, in ChatForm as anywhere)
+  if (u.inChat && u.size === "wide") return isRail(u) ? { chatRail: false, pane: true, paneView: "spaces" } : { chatRail: true };
   return u.pane && u.paneView === "spaces" ? { pane: false } : { pane: true, paneView: "spaces" };
 }
 
 /** how much of the screen the floor chrome takes on each side (px) */
 export function floorInsets(u: UiState = ui) {
   if (u.presenting) return { left: 0, top: 0, right: 0, bottom: 0 };
-  const session = u.session ? u.sessionW : 0;
+  // a session belongs to its grid: in ChatForm the column is not drawn (SessionView.tsx) and takes no width
+  const session = u.session && !u.inChat ? u.sessionW : 0;
+  // a sheet stands over the paper: it takes nothing from either side
+  if (u.size !== "wide") return { left: 0, top: TOP_BAR + u.strip + u.councilH, right: 0, bottom: u.timelineH };
   return { left: paneWidth(u) + session, top: TOP_BAR + u.strip + u.councilH, right: u.search ? u.searchW : u.tool ? u.toolW : u.agents || u.agentInfo || u.detail ? u.agentsW : 0, bottom: u.timelineH };
 }
 

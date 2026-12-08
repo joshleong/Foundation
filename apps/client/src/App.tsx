@@ -24,9 +24,14 @@ import "./shell/spaces.css";
 import { initScrollbars } from "./lib/scrollbars";
 import { ME_EVENT } from "./shell/Profile";
 import "./settings/settings.css";
+// a phone's rules come last, over every surface's own (shell/phone.css)
+import "./shell/phone.css";
+import { installKeyboardFit } from "./lib/touch";
 
 initNight();
 initScrollbars();
+// while a phone's keyboard is up, the app is as tall as what is still in view
+installKeyboardFit();
 // the desktop app asks its signed feed for a new version a few seconds after it opens (inert in a browser)
 startUpdates();
 

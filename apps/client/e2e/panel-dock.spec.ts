@@ -263,4 +263,11 @@ test("in ChatForm the side menu is a rail of icons, and un-collapses", async () 
   await waitLive(ada);
   await expect(ada.locator("[data-side-rail]")).toHaveCount(0);
   await expect(ada.locator('.side-pane [data-pane-seg="all"]')).toBeVisible();
+  // from the grid, More → Chats is ChatForm itself, the menu back on its rail (2026-12-07)
+  await ada.locator("[data-pane-more]").click();
+  await ada.locator('[data-pane-pick="chats"]').click();
+  await expect.poll(() => ada.evaluate(() => window.location.hash)).toMatch(/^#\/chat\/chat(\/|$)/);
+  await expect(ada.locator("[data-side-rail]")).toBeVisible();
+  await expect(ada.locator(".side-pane:not(.side-rail)")).toHaveCount(0);
+  expect((await ada.locator(".chatform").boundingBox())!.x).toBe(52);
 });

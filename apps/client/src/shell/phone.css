@@ -1,0 +1,502 @@
+/* ============ Foundation on a phone, and on a wider two-pane or folding phone (2026-12-07, Josh) ============
+   "make sure foundation on iOS and the iPhone DUO is usable, with appropriate size buttons, interactions and
+   visibility, performance and visual cohesion, try your best to avoid any overlapping or visual issues in the
+   transition."
+
+   The same shell, not a second one. Every rule here answers to one of three conditions, so the desk's pixels
+   stay where they are:
+
+     html[data-floor="compact"]   320 to 599 px wide: a pane is a full-width sheet over the paper
+     html[data-floor="medium"]    600 to 899 px wide under a finger: a pane is a sheet over part of it
+     @media (pointer: coarse)     a finger: every press is 44 by 44 or more
+
+   `data-floor` is written by state/ui.ts (floorSize), the one place that says where compact and medium end.
+   The first block is the frame: it holds for every screen, and is nothing on one with no safe area. */
+
+/* ---------- 1 · the frame ---------- */
+
+html {
+  /* the part of the screen in view, as the browser's bars come and go */
+  height: 100dvh;
+  /* the page itself never pulls or bounces: what scrolls is a list inside it */
+  overscroll-behavior: none;
+  -webkit-text-size-adjust: 100%;
+}
+body {
+  overscroll-behavior: none;
+  -webkit-tap-highlight-color: transparent;
+  /* the frame stands inside the screen's safe area (a notch, a home bar, a rounded corner): the ground shows
+     under them, and nothing pressable can lie there */
+  padding: env(safe-area-inset-top, 0px) env(safe-area-inset-right, 0px) env(safe-area-inset-bottom, 0px) env(safe-area-inset-left, 0px);
+}
+/* a keyboard is up (lib/touch.ts): the app is as tall as what is still in view, so the composer and the bottom
+   bar stand on the keyboard's edge */
+html[data-keyboard] {
+  height: var(--keyboard-fit, 100dvh);
+}
+html[data-keyboard] body {
+  padding-bottom: 0;
+}
+
+/* ---------- 2 · a pane is a sheet ---------- */
+
+/* over the paper, on the paper's own ground, one at a time (state/ui.ts); it takes no width from the place */
+html[data-floor] .floor-pane {
+  z-index: 42;
+  max-width: calc(100% - var(--touch-min) - var(--space-4));
+  background: var(--color-void);
+  box-shadow: var(--shadow-pane);
+}
+html[data-floor="compact"] .floor-pane {
+  min-width: 100%;
+  max-width: 100%;
+  border-left: 0;
+  border-right: 0;
+  box-shadow: none;
+}
+/* a sheet is not resized: its width is the screen's */
+html[data-floor] .floor-pane .floor-edge {
+  display: none;
+}
+/* what is behind an open sheet: dimmed, and a press on it puts the sheet away (Shell.tsx, SheetScrim) */
+.sheet-scrim {
+  position: absolute;
+  z-index: 41;
+  inset: 44px 0 0 0;
+  background: var(--scrim);
+  touch-action: none;
+}
+/* the panes on the right arrive as the side menu does, mirrored: a short slide of their own region, and nothing
+   else moves (transform and opacity only) */
+html[data-floor] .floor-pane:is(.search-pane, .agents-pane, .tool-pane) {
+  animation: sheet-in-right var(--dur-pane) var(--ease-out-soft) both;
+}
+html[data-floor] .floor-pane.session {
+  animation: sheet-in-left var(--dur-pane) var(--ease-out-soft) both;
+}
+@keyframes sheet-in-right {
+  from {
+    opacity: 0;
+    transform: translateX(16px);
+  }
+}
+@keyframes sheet-in-left {
+  from {
+    opacity: 0;
+    transform: translateX(-16px);
+  }
+}
+/* …and leave the same way: the still a closing sheet leaves behind (shell/sheetExit.ts), by the same curve and time */
+html[data-floor] .floor-pane.sheet-ghost {
+  pointer-events: none;
+  animation: sheet-out-right var(--dur-pane) var(--ease-out-soft) both;
+  will-change: transform, opacity;
+}
+html[data-floor] .floor-pane.session.sheet-ghost {
+  animation-name: sheet-out-left;
+}
+@keyframes sheet-out-right {
+  to {
+    opacity: 0;
+    transform: translateX(16px);
+  }
+}
+@keyframes sheet-out-left {
+  to {
+    opacity: 0;
+    transform: translateX(-16px);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  html[data-floor] .floor-pane {
+    animation: none !important;
+  }
+}
+
+/* ---------- 3 · the top bar: Today, the bell, the menu, the tabs, More ---------- */
+
+html[data-floor] .top-bar {
+  --bar-inset: var(--space-2);
+  gap: var(--touch-gap);
+  padding-right: var(--space-2);
+  /* over a sheet the bar is the one strip of the place still showing: it stands on the paper's own tone, whatever
+     is under it */
+  background: var(--color-void);
+}
+html[data-floor] .top-left {
+  gap: var(--touch-gap);
+  padding-right: 0;
+}
+html[data-floor] .top-left .top-today-pair {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--touch-gap);
+}
+/* its line lands on the first tab's own edge, as it does at a desk */
+html[data-floor] .top-left::after {
+  right: calc(-1 * var(--touch-gap));
+}
+/* Today keeps its Shiba; the word is still the button's name */
+html[data-floor="compact"] .top-left .top-today .top-word {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+html[data-floor="compact"] .top-left .top-today {
+  padding: 0 var(--space-3);
+}
+html[data-floor] .tabs {
+  gap: var(--touch-gap);
+  /* a finger pulls the strip sideways, and only sideways */
+  touch-action: pan-x;
+}
+html[data-floor] .top-more-menu {
+  width: min(296px, calc(100vw - 2 * var(--space-3)));
+  max-height: calc(100dvh - 44px - 2 * var(--space-3));
+}
+.top-more-label {
+  display: block;
+  padding: var(--space-3) var(--space-3) var(--space-2);
+  color: var(--color-dim);
+  font: 500 var(--text-11) / 1 var(--font-sans);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.top-more-menu .tab-new-item.is-current {
+  color: var(--color-pulse);
+}
+
+/* ---------- 4 · ChatForm, one column at a time (chat/ChatForm.tsx) ---------- */
+
+html[data-floor="compact"] .chat-tab-chat,
+html[data-floor="compact"] .chat-tab-chat.has-thread {
+  grid-template-columns: minmax(0, 1fr);
+}
+html[data-floor="compact"] .chat-tab-chat .chat-sidebar {
+  border-right: 0;
+}
+/* a thread is the whole column, over its conversation; its close is the way back */
+html[data-floor="compact"] .chat-tab-chat .chat-thread {
+  position: absolute;
+  inset: 0;
+  z-index: 12;
+  width: 100%;
+  border-left: 0;
+  box-shadow: none;
+}
+/* the strip: the mark, the tabs (they slide sideways), search */
+html[data-floor="compact"] .chat-strip {
+  gap: var(--space-3);
+  padding: 0 var(--space-3);
+}
+html[data-floor="compact"] .chat-strip h1 {
+  font-size: 0;
+  gap: 0;
+}
+html[data-floor="compact"] .chat-strip .chat-tabs {
+  flex: none;
+}
+html[data-floor="compact"] .chat-strip .chat-head-gap {
+  display: block;
+}
+/* search is its mark, at the strip's end; pressed, it is the strip's whole width (a field cut mid-word says nothing) */
+html[data-floor="compact"] .chat-strip {
+  position: relative;
+}
+html[data-floor="compact"] .chat-strip-search {
+  flex: none;
+  min-width: 0;
+  width: var(--touch-min);
+  height: var(--touch-min);
+  justify-content: center;
+  gap: 0;
+  border-bottom-color: transparent;
+  color: var(--color-mist);
+}
+html[data-floor="compact"] .chat-strip-search input {
+  flex: 0 0 0;
+  width: 0;
+  padding: 0;
+  opacity: 0;
+}
+html[data-floor="compact"] .chat-strip-search:is(:focus-within, :has(input:not(:placeholder-shown))) {
+  position: absolute;
+  z-index: 3;
+  inset: 0 var(--space-3);
+  width: auto;
+  height: auto;
+  justify-content: flex-start;
+  gap: var(--space-3);
+  outline: 0;
+  background: var(--color-void);
+  border-bottom: 0;
+}
+html[data-floor="compact"] .chat-strip-search:is(:focus-within, :has(input:not(:placeholder-shown))) input {
+  flex: 1 1 auto;
+  width: auto;
+  opacity: 1;
+}
+/* a first visit's card (Slack, notifications) is a row under the strip, over nothing: the newest messages and the
+   composer stay clear */
+html[data-floor="compact"] .chatform > .fx-nudge {
+  position: static;
+  order: 1;
+  flex: none;
+  max-width: none;
+  padding: var(--space-3) var(--space-4);
+  border: 0;
+  border-bottom: 1px solid var(--color-line);
+  border-radius: 0;
+  background: var(--color-panel);
+  box-shadow: none;
+  animation: none;
+}
+html[data-floor="compact"] .chatform > .chat-body {
+  order: 2;
+}
+html[data-floor="compact"] .chat-head {
+  padding: 0 var(--space-2) 0 var(--space-3);
+}
+html[data-floor="compact"] .chat-main-foot {
+  padding: var(--space-1) var(--space-3) 0;
+}
+/* the way back, where a view has no head of its own */
+.chat-view-back {
+  position: absolute;
+  z-index: 2;
+  top: var(--space-3);
+  left: var(--space-3);
+}
+html[data-floor="compact"] .chat-view-head {
+  padding: calc(var(--touch-min) + var(--space-4)) var(--space-4) var(--space-4);
+}
+
+/* ---------- 5 · a finger: 44 by 44, and what a pointer finds by hovering is there to press ---------- */
+
+@media (pointer: coarse) {
+  /* iOS zooms the page to a field set smaller than 16 px: fields are 16 under a finger */
+  html:root :is(input:not([type="checkbox"], [type="radio"], [type="range"], [type="file"]), textarea, select) {
+    font-size: var(--text-16);
+  }
+  /* on the grid a finger is the grid's to read (lib/touch.ts): a card that scrolls is a scroll container of its own,
+     and the browser would otherwise take the finger for it, in use or not */
+  .grid-viewport .world * {
+    touch-action: none;
+  }
+  /* a held finger opens our menu (lib/touch.ts), not the system's callout */
+  .app {
+    -webkit-touch-callout: none;
+  }
+
+  /* the top bar */
+  .top-btn,
+  .top-bar :is(.top-today, .tab-main, .tab-pill) {
+    min-width: var(--touch-min);
+    min-height: var(--touch-min);
+    justify-content: center;
+  }
+  /* a menu's rows and its tools */
+  .context-menu button {
+    min-height: var(--touch-min);
+    min-width: var(--touch-min);
+  }
+  .top-bar .tab,
+  .top-bar .tab.is-space {
+    height: var(--touch-min);
+  }
+  .tab-new-item {
+    height: var(--touch-min);
+  }
+
+  /* the bottom bar: each pill a finger high, each icon on it a finger wide */
+  .hud {
+    gap: var(--touch-gap);
+  }
+  .hud :is(.hud-search, .hud-zoom, .hud-talk, .hud-icons, .hud-ask-pill) {
+    height: var(--touch-min);
+    min-width: var(--touch-min);
+    justify-content: center;
+  }
+  .hud .hud-icons {
+    gap: 0;
+    padding: 0;
+  }
+  .hud :is(.hud-icon, .hud-ask-send) {
+    width: var(--touch-min);
+    height: var(--touch-min);
+  }
+  .hud .hud-ask-pill {
+    padding-right: 0;
+  }
+
+  /* a control drawn smaller than a finger keeps its drawing and takes the press from a clear box around it */
+  :is(.settings-tab, .pane-seg-btn, .server-switch-pill, .is-pane .server-switch-pill, .chat-reaction, .chat-link-btn, .agents-tab, .floor-pane .f-pill, .floor-pane .search-chip, .fx-nudge .f-pill, .chat-modal .f-pill) {
+    position: relative;
+    min-width: var(--touch-min);
+    justify-content: center;
+  }
+  /* (a line that cuts its own overflow can't hold a box outside itself: it takes the room as padding, and gives it back as margin) */
+  .server-note {
+    min-width: var(--touch-min);
+    padding-block: 15px;
+    margin-block: -15px;
+  }
+  :is(.settings-tab, .pane-seg-btn, .server-switch-pill, .chat-reaction, .chat-link-btn, .agents-tab, .floor-pane .f-pill, .floor-pane .search-chip, .fx-nudge .f-pill, .chat-modal .f-pill)::after {
+    content: "";
+    position: absolute;
+    left: 0;
+    right: 0;
+    top: 50%;
+    height: var(--touch-min);
+    transform: translateY(-50%);
+  }
+
+  /* the side menu: rows a finger high, the fold beside a row a finger wide */
+  .side-pane .pane-row,
+  .side-pane .grid-note-where-btn {
+    height: var(--touch-min);
+    min-height: var(--touch-min);
+  }
+  /* the fold is a finger wide, so the row's mark starts after it */
+  .side-pane .space-row > .grid-caret {
+    left: calc(var(--depth, 0) * 16px + var(--space-2));
+    width: var(--touch-min);
+    height: var(--touch-min);
+  }
+  .side-pane .space-row:has(> :where(.grid-caret)) .space-open {
+    padding-left: calc(var(--touch-min) + var(--space-2) + var(--depth, 0) * 16px);
+  }
+  .side-pane .pane-pick {
+    gap: var(--touch-gap);
+    padding-top: var(--space-4);
+    padding-bottom: var(--space-4);
+  }
+  .side-pane .pane-new {
+    width: var(--touch-min);
+    height: var(--touch-min);
+  }
+  .side-pane .pane-foot {
+    align-items: center;
+    min-height: calc(var(--touch-min) + var(--space-5));
+  }
+  .side-pane .pane-me-button {
+    min-height: var(--touch-min);
+  }
+  /* the orb is drawn at its 30 px: the rest of its box is a clear border, its line an inset one */
+  .side-pane .night-orb {
+    width: var(--touch-min);
+    height: var(--touch-min);
+    border: 7px solid transparent;
+    background-clip: padding-box;
+    box-shadow: inset 0 0 0 1px var(--color-line);
+  }
+  .side-pane .pane-foot {
+    padding-right: calc(var(--space-5) - 7px);
+  }
+
+  /* ChatForm: its strip, its list, a conversation's head, the composer, a message's own presses */
+  .chat-strip-search {
+    height: var(--touch-min);
+  }
+  .chat-strip-search input {
+    align-self: stretch;
+  }
+  .chat-strip-clear {
+    width: var(--touch-min);
+    height: var(--touch-min);
+  }
+  .chat-side-head,
+  .chat-side-row,
+  .chat-side-fold {
+    height: var(--touch-min);
+  }
+  .chat-side-add,
+  .chat-side-iconize,
+  .chat-unfold,
+  .chat-head-btn,
+  .chat-tool,
+  .chat-hoverbar > button {
+    min-width: var(--touch-min);
+    width: auto;
+    height: var(--touch-min);
+  }
+  /* send is drawn at its 36 by 30: the rest of its box is a clear border */
+  .chat-send {
+    width: var(--touch-min);
+    height: var(--touch-min);
+    margin-left: 0;
+    border: solid transparent;
+    border-width: 7px 4px;
+    background-clip: padding-box;
+  }
+  .chat-side-top {
+    height: var(--touch-min);
+  }
+  .chat-head {
+    gap: var(--space-1);
+  }
+  .chat-thread-summary,
+  .chat-menu-item,
+  .chat-seg-btn {
+    height: var(--touch-min);
+  }
+  .chat-reactions {
+    row-gap: calc(var(--touch-min) - 24px);
+    margin-top: calc(var(--space-2) + (var(--touch-min) - 24px) / 2);
+    margin-bottom: calc((var(--touch-min) - 24px) / 2);
+  }
+  .chat-compose-foot {
+    gap: 0;
+    padding: 0 var(--space-2) var(--space-2);
+  }
+  .chat-compose-tools {
+    gap: 0;
+  }
+  /* a composer too narrow for every tool at a finger's size keeps attach, emoji and send: the marks still format */
+  @container (max-width: 560px) {
+    .chat-compose-tools {
+      display: none;
+    }
+  }
+}
+/* a phone's conversation head: the name, a huddle, the people, the pins and More. Star and the right panel's pin
+   are a desk's (the right panel is a sheet here) */
+html[data-floor="compact"] .chat-head > .chat-head-btn:is([data-chat-pin-right], [aria-label="Star"]) {
+  display: none;
+}
+html[data-floor="compact"] .chat-strip .server-note,
+html[data-floor="compact"] .chat-side-top {
+  display: none;
+}
+/* on a phone the bar is the screen's width, and Ask's line takes what the icons leave */
+html[data-floor="compact"] .hud {
+  left: var(--space-3);
+  right: var(--space-3);
+  width: auto;
+  margin: 0;
+  justify-content: center;
+}
+html[data-floor="compact"] .hud .hud-ask-pill {
+  flex: 1 1 0;
+  min-width: 0;
+}
+/* Ask's mark lies inside its field's own inset, so the whole pill up to send is the field under a finger */
+html[data-floor="compact"] .hud .hud-ask-pill {
+  position: relative;
+  gap: 0;
+  padding-left: 0;
+}
+html[data-floor="compact"] .hud .hud-ask-pill .hud-glyph {
+  position: absolute;
+  left: var(--space-4);
+  pointer-events: none;
+}
+html[data-floor="compact"] .hud .hud-ask-text {
+  flex: 1 1 0;
+  width: 0;
+  padding-left: calc(var(--space-4) + var(--space-6));
+}
