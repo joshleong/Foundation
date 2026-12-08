@@ -1,0 +1,269 @@
+/* T3's threads (T3Threads.tsx): one dense line a thread. Tokens only (packages/ui/src/tokens.css).
+   data-look="today": Today's colour coding (today.css .today-row[data-tone]): the mark is a tinted square.
+   data-look="grid": a card on the paper, as the grids' are: the carrier head, the paper face, hairlines. */
+
+.t3t {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  color: var(--ink);
+  font: 400 var(--text-12) / 1.4 var(--font-sans);
+}
+.t3t-head {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-height: var(--h-bar);
+  padding: 0 var(--space-3);
+  font: 600 var(--text-12) / 1 var(--font-sans);
+}
+.t3t-head-end {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  margin-left: auto;
+}
+.t3t-count {
+  color: var(--ink-faint);
+  font: 500 var(--text-11) / 1 var(--font-sans);
+  font-variant-numeric: tabular-nums;
+}
+.t3t-new {
+  font: 500 var(--text-16) / 1 var(--font-sans);
+}
+.t3t-list {
+  flex: 1;
+  min-height: 0;
+  margin: 0;
+  padding: var(--space-1) var(--space-2) var(--space-3);
+  overflow: auto;
+  list-style: none;
+  scrollbar-width: thin;
+}
+.t3t-kids {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.t3t-group {
+  padding: var(--space-3) var(--space-2) var(--space-1);
+  color: var(--ink-faint);
+  font: 600 var(--text-11) / 1 var(--font-sans);
+  letter-spacing: var(--track-eyebrow);
+  text-transform: uppercase;
+}
+.t3t-empty {
+  margin: 0;
+  padding: var(--space-3) var(--space-4);
+  color: var(--ink-soft);
+}
+
+/* a thread: [fold] [mark] title … [signs], and a second line only when it needs a person or failed */
+.t3t-row {
+  display: grid;
+  grid-template-columns: 12px 22px minmax(0, 1fr) auto;
+  align-items: center;
+  column-gap: var(--space-1);
+  min-height: 28px;
+  padding: 2px var(--space-2) 2px calc(var(--space-1) + var(--depth, 0) * 14px);
+  border-radius: var(--radius-card);
+  cursor: pointer;
+  outline: none;
+}
+@media (hover: hover) {
+  .t3t-row:hover {
+    background: var(--color-raise);
+  }
+}
+.t3t-row:focus-visible {
+  box-shadow: inset 0 0 0 1.5px var(--select);
+}
+.t3t-row.is-open {
+  background: var(--select-soft);
+}
+.t3t-fold {
+  display: grid;
+  place-items: center;
+  width: 12px;
+  height: 20px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--ink-faint);
+  cursor: pointer;
+}
+.t3t-chev {
+  transition: transform var(--dur-quick) var(--ease-out-soft);
+}
+.t3t-chev.is-open {
+  transform: rotate(90deg);
+}
+.t3t-mark {
+  display: grid;
+  place-items: center;
+  width: 22px;
+  height: 22px;
+}
+.t3t-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--ink-faint);
+}
+.t3t-row[data-tone="agent"] .t3t-dot {
+  background: var(--color-agent);
+  animation: t3t-pulse 1.6s var(--ease-out-soft) infinite;
+}
+.t3t-row[data-tone="warn"] .t3t-dot {
+  background: var(--color-warn);
+}
+.t3t-row[data-tone="bad"] .t3t-dot {
+  background: var(--color-bad);
+}
+@keyframes t3t-pulse {
+  50% {
+    box-shadow: 0 0 0 3px var(--color-agent-dim);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .t3t-row[data-tone="agent"] .t3t-dot {
+    animation: none;
+  }
+}
+.t3t-title {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-weight: 500;
+}
+.t3t-row[data-state="idle"] .t3t-title {
+  color: var(--ink-soft);
+  font-weight: 400;
+}
+.t3t-kind {
+  margin-right: var(--space-1);
+  padding: 0 4px;
+  border-radius: var(--radius-pill);
+  background: var(--color-agent-dim);
+  color: var(--color-agent);
+  font: 600 var(--text-11) / 1.45 var(--font-sans);
+}
+.t3t-signs {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  color: var(--ink-faint);
+}
+.t3t-where {
+  display: inline-grid;
+  place-items: center;
+}
+.t3t-age {
+  min-width: 2.4em;
+  text-align: right;
+  font: 500 var(--text-11) / 1 var(--font-sans);
+  font-variant-numeric: tabular-nums;
+}
+.t3t-why {
+  grid-column: 3 / -1;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--color-warn);
+  font-size: var(--text-11);
+}
+.t3t-row[data-tone="bad"] .t3t-why {
+  color: var(--color-bad);
+}
+
+/* the merge mark: open green, a draft faint and dashed, merged ink, closed bad; a sign for what stands in its way */
+.t3t-pr {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  color: var(--color-ok);
+  font: 500 var(--text-11) / 1 var(--font-sans);
+  font-variant-numeric: tabular-nums;
+  text-decoration: none;
+}
+.t3t-pr[data-pr="draft"],
+.t3t-pr[data-pr="linked"] {
+  color: var(--ink-faint);
+}
+.t3t-pr[data-pr="merged"] {
+  color: var(--ink-soft);
+}
+.t3t-pr[data-pr="closed"] {
+  color: var(--color-bad);
+}
+.t3t-pr:hover {
+  text-decoration: underline;
+}
+.t3t-pr-issue {
+  width: 5px;
+  height: 5px;
+  margin-left: 1px;
+  border-radius: 50%;
+  background: var(--color-warn);
+}
+.t3t-pr[data-issue="failing"] .t3t-pr-issue {
+  background: var(--color-bad);
+}
+.t3t-pr[data-issue="pending"] .t3t-pr-issue {
+  background: var(--ink-faint);
+}
+
+.t3t-older {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  width: 100%;
+  min-height: 28px;
+  margin-top: var(--space-2);
+  padding: 0 var(--space-2);
+  border: 0;
+  border-top: 1px solid var(--line);
+  background: none;
+  color: var(--ink-soft);
+  font: 600 var(--text-11) / 1 var(--font-sans);
+  letter-spacing: var(--track-eyebrow);
+  text-transform: uppercase;
+  cursor: pointer;
+}
+
+/* ---- the Today look: Today's rows' tinted squares carry the state ---- */
+.t3t[data-look="today"] .t3t-mark {
+  border-radius: var(--radius-card);
+  background: var(--color-panel);
+  color: var(--color-mist);
+}
+.t3t[data-look="today"] .t3t-row[data-tone="warn"] .t3t-mark {
+  background: color-mix(in srgb, var(--color-warn) 14%, transparent);
+  color: var(--color-warn);
+}
+.t3t[data-look="today"] .t3t-row[data-tone="bad"] .t3t-mark {
+  background: color-mix(in srgb, var(--color-bad) 14%, transparent);
+  color: var(--color-bad);
+}
+.t3t[data-look="today"] .t3t-row[data-tone="agent"] .t3t-mark {
+  background: var(--color-agent-dim);
+  color: var(--color-agent);
+}
+.t3t[data-look="today"] .t3t-mark .provider-mark {
+  background: none;
+  color: inherit;
+}
+
+/* ---- the Grid look: a card on the paper, its head the carrier ---- */
+.t3t[data-look="grid"] {
+  border: 1px solid var(--line);
+  border-radius: var(--radius-paper);
+  background: var(--paper);
+  box-shadow: var(--shadow-card);
+  overflow: hidden;
+}
+.t3t[data-look="grid"] .t3t-head {
+  border-bottom: 1px solid var(--line);
+  background: var(--color-panel);
+}

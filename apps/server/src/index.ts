@@ -38,7 +38,7 @@ import { hostTerminals, requestHostTerminal } from "./hostterm.ts";
 import { cardPageOf, hostBrowserRunning, requestHostBrowser } from "./hostbrowser.ts";
 import { pageIdsOk, readPagePicture } from "./pagepictures.ts";
 import { changelog } from "./changelog.ts";
-import { addT3Agent, enableT3Agent, localModels, removeT3Agent, resumeT3IfLeftOn, startT3, stopT3, T3_PRESETS, t3Host, t3HostRunning, t3OpenLink, type AddAgentInput } from "./t3host.ts";
+import { addT3Agent, archiveT3Thread, enableT3Agent, localModels, removeT3Agent, resumeT3IfLeftOn, startT3, stopT3, T3_PRESETS, t3Host, t3HostRunning, t3OpenLink, type AddAgentInput } from "./t3host.ts";
 import { askT3, stopT3Thread, t3Bindings } from "./t3threads.ts";
 import { trailLanes } from "./worktrail.ts";
 import { pollHandoffs } from "./vision.ts";
@@ -1576,6 +1576,14 @@ r.post("/api/t3host/threads/:id/stop", (req) => {
   const u = requirePerson(req, "Stopping an agent");
   if (u.role === "viewer") throw new HttpError(403, "Viewers can't stop agents.");
   return stopT3Thread(u, req.params.id);
+});
+// a thread leaves the list for T3's archive, or comes back: nothing runs or is deleted, but it changes T3, so a person's press, not a viewer's
+r.post("/api/t3host/threads/:id/archive", async (req) => {
+  const u = requirePerson(req, "Archiving a thread");
+  if (u.role === "viewer") throw new HttpError(403, "Viewers can't archive threads.");
+  const { back } = await readJson<{ back?: boolean }>(req);
+  await archiveT3Thread(req.params.id, back === true).catch((e) => { throw new HttpError(409, (e as Error).message); });
+  return t3Host();
 });
 // the agents' work trail (worktrail.ts): who is at work on a grid, where, on what. Reads only, for anyone who can see the grid;
 // a step's arguments, answers and reasoning reach only the person who asked

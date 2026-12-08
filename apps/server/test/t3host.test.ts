@@ -153,7 +153,7 @@ test("a T3 0.1 thread is read as the same work: its run's status, what it waits 
   const t = { id: "t2", projectId: "p1", title: "Parts list", providerInstanceId: "claudeAgent", modelSelection: { instanceId: "claudeAgent", model: "claude-opus-5-5" }, runtimeMode: "approval-required", interactionMode: "default", branch: null, worktreePath: null, latestRunId: "r1", activeRunId: "r1", status: "running", lastError: null, pendingRuntimeRequest: null, archivedAt: null, deletedAt: null, createdAt: "2026-12-07T09:00:00.000Z", updatedAt: "2026-12-07T10:00:00.000Z" };
   const name = () => "Foundation";
   const root = () => "C:\\work\\parts";
-  assert.deepEqual(workOf(t, name, root), { id: "t2", title: "Parts list", project: "Foundation", agent: "claudeAgent", model: "claude-opus-5-5", state: "working", updatedAt: "2026-12-07T10:00:00.000Z", folder: "C:\\work\\parts" });
+  assert.deepEqual(workOf(t, name, root), { id: "t2", title: "Parts list", project: "Foundation", agent: "claudeAgent", model: "claude-opus-5-5", state: "working", updatedAt: "2026-12-07T10:00:00.000Z", folder: "C:\\work\\parts", createdAt: "2026-12-07T09:00:00.000Z" });
   // a project T3 hasn't named a folder for: no folder is said
   assert.equal("folder" in workOf(t, name, () => undefined)!, false);
   for (const s of ["queued", "preparing", "starting", "running", "waiting"]) assert.equal(workOf({ ...t, status: s }, name, root)?.state, "working", s);
@@ -183,6 +183,33 @@ test("a T3 0.1 thread is read as the same work: its run's status, what it waits 
   assert.equal(workOf({ ...t, archivedAt: "2026-12-07T11:00:00.000Z" }, name, root), null);
   assert.equal(workOf({ ...t, deletedAt: "2026-12-07T11:00:00.000Z" }, name, root), null);
   assert.equal(workOf({ ...t, updatedAt: Date.UTC(2026, 11, 7, 10) }, name, root)?.updatedAt, "2026-12-07T10:00:00.000Z");
+});
+
+test("a T3 0.1 thread says where it nests, its pull request and its merge state, pinned and settled; side chats and workflow steps aren't listed", () => {
+  const t = { id: "t3", projectId: "p1", title: "Fork", providerInstanceId: "claudeAgent", modelSelection: { instanceId: "claudeAgent", model: "m" }, status: "completed", pendingRuntimeRequest: null, archivedAt: null, lineage: { parentThreadId: null, relationshipToParent: null, rootThreadId: "t3" }, updatedAt: "2026-12-07T10:00:00.000Z" };
+  const name = () => "Foundation";
+  const w = (extra: Record<string, unknown>) => workOf({ ...t, ...extra }, name, () => undefined);
+  // a root: no parent, no pull request, nothing pinned or settled
+  for (const k of ["parent", "pr", "pinned", "settled"]) assert.equal(k in w({})!, false, k);
+  assert.deepEqual(w({ lineage: { parentThreadId: "t1", relationshipToParent: "fork", rootThreadId: "t1" } })?.parent, { id: "t1", as: "fork" });
+  assert.deepEqual(w({ lineage: { parentThreadId: "t1", relationshipToParent: "subagent", rootThreadId: "t1" } })?.parent, { id: "t1", as: "subagent" });
+  // its own id as its parent is no parent
+  assert.equal(w({ lineage: { parentThreadId: "t3", relationshipToParent: "fork", rootThreadId: "t3" } })?.parent, undefined);
+  assert.equal(w({ lineage: { parentThreadId: "t1", relationshipToParent: null, rootThreadId: "t1", sideChat: true } }), null);
+  assert.equal(w({ lineage: { parentThreadId: "t1", relationshipToParent: "subagent", rootThreadId: "t1", workflowStep: true } }), null);
+  // the latest link that isn't a dismissed suggestion, with what T3 last read of it
+  const link = (number: number, linkedAt: string, extra: Record<string, unknown> = {}) => ({ host: "github.com", repository: "form/foundation", number, url: `https://github.com/form/foundation/pull/${number}`, source: "created", linkedAt, snapshot: null, stack: null, ...extra });
+  const snap = { state: "open", title: "x", headBranch: "a", baseBranch: "main", isDraft: true, syncedAt: "2026-12-07T10:00:00.000Z", checksState: "failing", mergeability: "conflicting" };
+  assert.deepEqual(w({ pullRequests: [link(4, "2026-12-01T00:00:00Z"), link(7, "2026-12-05T00:00:00Z", { snapshot: snap }), link(9, "2026-12-06T00:00:00Z", { source: "stack-dismissed" })] })?.pr, { number: 7, url: "https://github.com/form/foundation/pull/7", state: "open", draft: true, checks: "failing", mergeable: "conflicting" });
+  assert.deepEqual(w({ pullRequests: [link(5, "2026-12-01T00:00:00Z", { snapshot: { ...snap, state: "merged", isDraft: false, checksState: "weird", mergeability: undefined } })] })?.pr, { number: 5, url: "https://github.com/form/foundation/pull/5", state: "merged" });
+  // none linked yet: the one T3 names for its branch, unread
+  assert.deepEqual(w({ branchPullRequest: { projectId: "p1", repository: "form/foundation", number: 3, url: "https://github.com/form/foundation/pull/3" } })?.pr, { number: 3, url: "https://github.com/form/foundation/pull/3" });
+  // malformed links are skipped, never a crash
+  assert.equal(w({ pullRequests: [null, 3, { number: "x" }, { number: 2 }] })?.pr, undefined);
+  assert.equal(w({ pinnedAt: "2026-12-07T10:00:00.000Z" })?.pinned, true);
+  assert.equal(w({ settledAt: "2026-12-07T10:00:00.000Z", settledOverride: null })?.settled, true);
+  assert.equal(w({ settledAt: "2026-12-07T10:00:00.000Z", settledOverride: "active" })?.settled, undefined);
+  assert.equal(w({ settledAt: null, settledOverride: "settled" })?.settled, true);
 });
 
 test("when Foundation's server comes up and nobody left T3 on, nothing starts", async () => {

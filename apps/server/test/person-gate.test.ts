@@ -227,6 +227,14 @@ const ROUTES: Array<{ name: string; method: string; path: string; body: () => un
       assert.equal(r.json.app.name, "Gate check");
     },
   },
+  {
+    name: "archiving a T3 thread",
+    method: "POST",
+    path: "/api/t3host/threads/t_none/archive",
+    body: () => ({}),
+    // past the person gate, T3's own answer: it isn't running here, so there is no such thread
+    person: (r) => assert.equal(r.status, 409, r.text),
+  },
 ];
 
 for (const route of ROUTES) {
