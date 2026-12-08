@@ -26,7 +26,7 @@
     { "typed": "ftp://192.168.1.20", "why": "scheme" },
     { "typed": "file:///etc/hosts", "why": "scheme" },
     { "typed": "javascript://192.168.1.20/%0aalert(1)", "why": "scheme" },
-    { "typed": "http://someone:secret@192.168.1.20:4410", "why": "credentials" },
+    { "typed": "http://someone@192.168.1.20:4410", "why": "credentials" },
     { "typed": "http://localhost:4410", "why": "loopback" },
     { "typed": "http://app.localhost:4410", "why": "loopback" },
     { "typed": "http://127.0.0.1:4410", "why": "loopback" },
