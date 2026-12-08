@@ -5,7 +5,9 @@
  * - a key is checked against the vendor's model list, stored sealed, and never in a response, the audit or the output;
  * - forgetting it needs confirm;
  * - a vendor seat runs on that vendor only, with the board tools through the same gates, and says so when no key is set;
- * - a seat's own model is one of that vendor's.
+ * - a seat's own model is one of that vendor's;
+ * - Amazon's key is checked against Bedrock's inference profiles (its runtime endpoint has no /models), and its seat
+ *   asks Ergo by profile id with room to reason.
  */
 
 import { after, before, test } from "node:test";
@@ -21,6 +23,7 @@ import { DatabaseSync } from "node:sqlite";
 const serverDir = resolve(import.meta.dirname, "..");
 const SERVICE = "s".repeat(40);
 const GOOD = `sk-proj-${"v".repeat(36)}KEYG`;
+const BEDROCK = `ABSK${"b".repeat(60)}KEYB`;
 
 const freePort = () =>
   new Promise<number>((ok, fail) => {
@@ -49,6 +52,22 @@ const vendor = createHttp(async (req, res) => {
     res.writeHead(status, { "content-type": "application/json" });
     res.end(JSON.stringify(json));
   };
+  // Bedrock: its own list of inference profiles on one address, Chat Completions under /openai/v1 on another (no /models there)
+  if (req.url?.startsWith("/bedrock/") || req.url?.startsWith("/runtime/")) {
+    if (auth !== `Bearer ${BEDROCK}`) return send(403, { message: "Invalid API Key format" });
+    if (req.url === "/bedrock/inference-profiles?maxResults=1000")
+      return send(200, {
+        inferenceProfileSummaries: [
+          { inferenceProfileId: "us.amazon.nova-test-v1:0", status: "ACTIVE" },
+          { inferenceProfileId: "us.amazon.ergo-1.0", status: "ACTIVE" },
+          { inferenceProfileId: "global.amazon.ergo-1.0", status: "ACTIVE" },
+          { inferenceProfileId: "us.cohere.embed-v4:0", status: "ACTIVE" },
+          { inferenceProfileId: "us.amazon.retired-v1:0", status: "LEGACY" },
+        ],
+      });
+    if (req.url === "/runtime/openai/v1/chat/completions") return send(200, { choices: [{ finish_reason: "stop", message: { content: "Ergo here.", reasoning_content: "thought about it" } }], usage: { prompt_tokens: 5, completion_tokens: 2 } });
+    return send(404, { message: "no such route" });
+  }
   if (auth !== `Bearer ${GOOD}`) return send(401, { error: { message: "Incorrect API key provided" } });
   if (req.url === "/v1/models") return send(200, { data: [{ id: "gpt-test-1" }, { id: "gpt-test-2" }, { id: "text-embedding-3-small" }] });
   if (req.url === "/v1/chat/completions") {
@@ -59,7 +78,8 @@ const vendor = createHttp(async (req, res) => {
   send(404, { error: { message: "no such route" } });
 });
 await new Promise<void>((ok) => vendor.listen(0, "127.0.0.1", ok));
-const vendorBase = `http://127.0.0.1:${(vendor.address() as AddressInfo).port}/v1`;
+const vendorOrigin = `http://127.0.0.1:${(vendor.address() as AddressInfo).port}`;
+const vendorBase = `${vendorOrigin}/v1`;
 
 let child: ChildProcess;
 let base = "";
@@ -82,6 +102,8 @@ before(async () => {
     FOUNDATION_SERVICE_TOKEN: SERVICE,
     FOUNDATION_CLAUDE_CLI: join(home, "no-claude"),
     FOUNDATION_VENDOR_BASE_OPENAI: vendorBase,
+    FOUNDATION_VENDOR_BASE_AMAZON: `${vendorOrigin}/runtime/openai/v1`,
+    FOUNDATION_VENDOR_CATALOG_AMAZON: `${vendorOrigin}/bedrock`,
     ANTHROPIC_BASE_URL: "http://127.0.0.1:9",
     T3_CLI: join(home, "no-t3"),
     T3_URL: "http://127.0.0.1:9",
@@ -225,4 +247,37 @@ test("a ChatGPT seat runs on OpenAI's API with the board tools, on its own model
   assert.equal((await call("DELETE", "/api/agents/vendors/openai/key", { cookie: boss, body: { confirm: true } })).json.vendor.configured, false);
   const after = await call("POST", "/api/agent", { cookie: ada, body: { board: "company", prompt: "again", seat: seated.json.seat.id } });
   assert.match(after.text, /no key is set/);
+});
+
+test("Amazon: the key is checked against Bedrock's inference profiles, Ergo is the model it picks, and its seat asks the runtime endpoint with room to reason", async () => {
+  const boss = await signIn("boss@example.test");
+  const ada = await signIn("ada@example.test");
+  const wrong = await call("PUT", "/api/agents/vendors/amazon/key", { cookie: boss, body: { key: `ABSK${"w".repeat(64)}`, region: "us-east-2" } });
+  assert.equal(wrong.status, 400, wrong.text);
+  assert.match(wrong.json.error, /didn't accept that key/);
+  const before = seen.length;
+  const put = await call("PUT", "/api/agents/vendors/amazon/key", { cookie: boss, body: { key: BEDROCK, region: "us-east-2" } });
+  assert.equal(put.status, 200, put.text);
+  assert.equal(put.json.vendor.region, "us-east-2");
+  assert.equal(put.json.vendor.last4, "KEYB");
+  assert.equal(put.json.vendor.model, "global.amazon.ergo-1.0", "Ergo, by its global profile");
+  assert.deepEqual(seen.slice(before).map((s) => `${s.method} ${s.path}`), ["GET /bedrock/inference-profiles?maxResults=1000"], "the list is Bedrock's own; /models is never asked");
+  const models = await call("GET", "/api/agents/vendors/amazon/models", { cookie: ada });
+  assert.deepEqual(models.json, { models: ["us.amazon.nova-test-v1:0", "us.amazon.ergo-1.0", "global.amazon.ergo-1.0"], source: "live" }, "live chat profiles only");
+  const seated = await call("POST", "/api/boards/company/agents", { cookie: ada, body: { place: "*", agent: "api:amazon", model: "us.amazon.ergo-1.0" } });
+  assert.equal(seated.status, 200, seated.text);
+  assert.equal(seated.json.seat.kind, "amazon-api");
+  const asked = seen.length;
+  const r = await call("POST", "/api/agent", { cookie: ada, body: { board: "company", prompt: "who are you?", seat: seated.json.seat.id } });
+  assert.match(r.text, /Ergo here/);
+  assert.match(r.text, /"type":"thinking","text":"thought about it"/);
+  const asks = seen.slice(asked);
+  assert.deepEqual(asks.map((s) => s.path), ["/runtime/openai/v1/chat/completions"]);
+  assert.equal(asks[0].body.model, "us.amazon.ergo-1.0", "the seat's own profile");
+  assert.ok(asks[0].body.max_completion_tokens >= 8192, "room to reason and answer");
+  assert.ok(!("reasoning_effort" in asks[0].body), "never reasoning none");
+  assert.equal(asks[0].auth, `Bearer ${BEDROCK}`);
+  assert.ok(!said.out.includes(BEDROCK.slice(8, 40)), "never in the server's output");
+  await call("POST", "/api/boards/company/agents/remove", { cookie: ada, body: { place: "*", agent: seated.json.seat.id } });
+  assert.equal((await call("DELETE", "/api/agents/vendors/amazon/key", { cookie: boss, body: { confirm: true } })).json.vendor.configured, false);
 });

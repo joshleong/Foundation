@@ -14,7 +14,7 @@ What a seat is comes from the server's own knowledge of it, never from a request
 | `openai-api` | `api:openai` | Foundation's own loop on OpenAI's Chat Completions API (ChatGPT's models) | the OpenAI key an admin stored | the tool surface directly |
 | `gemini-api` | `api:gemini` | the same loop, on Google's Gemini API (its OpenAI-compatible endpoint) | the Gemini key an admin stored | the tool surface directly |
 | `kimi-api` | `api:kimi` | the same loop, on Moonshot's Kimi API | the Moonshot key an admin stored | the tool surface directly |
-| `amazon-api` | `api:amazon` | the same loop, on Amazon Bedrock's OpenAI-compatible endpoint in the region an admin picks (its open-weight models) | the Bedrock API key an admin stored | the tool surface directly |
+| `amazon-api` | `api:amazon` | the same loop, on Amazon Bedrock's runtime endpoint (`bedrock-runtime`, `/openai/v1`) in the region an admin picks: Ergo, Amazon's open-weight model, by its inference profile (`global.amazon.ergo-1.0`, `us.amazon.ergo-1.0`) | the Bedrock API key an admin stored | the tool surface directly |
 | `t3` | `t3:<id>` | a separate harness: a T3 Code session Foundation's T3 host starts (Claude Code, Codex, Antigravity, Kimi, DeepSeek, local models) | whatever that T3 agent is signed in to or keyed with | Foundation's MCP, for Claude-driven agents only |
 
 A Claude Code session a person runs themselves (a terminal, the desktop app) is none of these: it is an **MCP client**. It connects with a token the person mints (§4) and acts as that person's agent.
@@ -35,7 +35,7 @@ A Claude Code session a person runs themselves (a terminal, the desktop app) is 
 ChatGPT, Gemini, Kimi and Amazon run as kinds of their own (above), on the vendor's API, through `runVendor` in `agent.ts`: the same system prompt, board context, tools (`apiTools` as Chat Completions functions, each call through `runTool` with the run's own context) and silence watchdog as Claude on the API; not streamed. A vendor seat reaches only its vendor, on the key the server holds, and never falls back to another vendor or to Claude. Keys follow Anthropic's: sealed, never returned (last four at most), never logged (the audit names `api:<vendor>`), never in a URL or a child's environment.
 
 - `GET /api/agents/vendors` → `{ vendors: [{ vendor, label, company, configured, last4?, model, region?, keyPage, keyHint }] }`.
-- `PUT /api/agents/vendors/:vendor/key` `{ key, region? }` (admin) → checked against the vendor's `/models` first; on success the default model becomes the best one the key can use. `DELETE … { confirm: true }` forgets it.
+- `PUT /api/agents/vendors/:vendor/key` `{ key, region? }` (admin) → checked against the vendor's `/models` first (Amazon's: Bedrock's ListInferenceProfiles, with the same key); on success the default model becomes the best one the key can use. `DELETE … { confirm: true }` forgets it.
 - `GET /api/agents/vendors/:vendor/models` → `{ models: string[], source: "live" | "builtin" }` (chat models only). `PUT …/model` `{ model }` (admin) sets the default; a seat may carry its own (`POST /api/boards/:id/agents` `{ model }`, one of that vendor's).
 - `FOUNDATION_VENDOR_BASE_<VENDOR>` (loopback only) points a vendor at a stand-in (tests).
 

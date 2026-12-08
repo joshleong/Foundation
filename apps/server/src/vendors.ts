@@ -10,14 +10,19 @@
  * | openai-api  | `api:openai` | OpenAI (ChatGPT's models), api.openai.com/v1                          |
  * | gemini-api  | `api:gemini` | Google's Gemini API, its OpenAI-compatible endpoint                   |
  * | kimi-api    | `api:kimi`   | Moonshot's Kimi, api.moonshot.ai/v1                                   |
- * | amazon-api  | `api:amazon` | Amazon Bedrock's OpenAI-compatible endpoint, in the region an admin picks (its open-weight models) |
+ * | amazon-api  | `api:amazon` | Amazon Bedrock's runtime endpoint (`bedrock-runtime`, `/openai/v1`), in the region an admin picks: Ergo, Amazon's open-weight model, by its inference profiles |
  *
  * The same rules as Anthropic's key: sealed at rest, held unsealed in memory only, never returned (its last four
  * characters at most), never logged (the audit names the vendor, never the value), never in a child's environment
  * or a URL; set and cleared by an admin in person, checked against the vendor's model list before it is kept.
  * A vendor seat never falls through to another vendor or to Claude.
  *
- * Tests point a vendor at a stand-in with FOUNDATION_VENDOR_BASE_<VENDOR> (loopback only).
+ * Amazon serves Ergo on `bedrock-runtime` only, which has no OpenAI `/models`: its list is Bedrock's own
+ * ListInferenceProfiles (`bedrock.<region>.amazonaws.com`), asked with the same key, and a model is named by its
+ * inference profile (`global.amazon.ergo-1.0`, `us.amazon.ergo-1.0`), never the base id.
+ *
+ * Tests point a vendor at a stand-in with FOUNDATION_VENDOR_BASE_<VENDOR>, and its model list with
+ * FOUNDATION_VENDOR_CATALOG_<VENDOR> (loopback only).
  */
 
 import type { AgentKind, UserInfo } from "@foundation/protocol";
@@ -51,7 +56,25 @@ export interface VendorInfo {
   chatModel: RegExp;
   /** it needs a region (Amazon) */
   region?: boolean;
+  /** its model list, when it isn't the OpenAI-compatible `/models` on the same address */
+  catalog?: { path: string; ids: (json: unknown) => string[] };
+  /** what every chat request to it also carries */
+  ask?: Record<string, unknown>;
 }
+
+/** the OpenAI-compatible list: `{ data: [{ id }] }` */
+const OPENAI_MODELS: NonNullable<VendorInfo["catalog"]> = {
+  path: "/models",
+  ids: (json) => ((json as { data?: Array<{ id?: unknown }> }).data ?? []).map((m) => (typeof m.id === "string" ? m.id.replace(/^models\//, "") : "")),
+};
+/** Bedrock's ListInferenceProfiles: the profiles that are live for this key */
+const BEDROCK_PROFILES: NonNullable<VendorInfo["catalog"]> = {
+  path: "/inference-profiles?maxResults=1000",
+  ids: (json) =>
+    ((json as { inferenceProfileSummaries?: Array<{ inferenceProfileId?: unknown; status?: unknown }> }).inferenceProfileSummaries ?? []).map((p) =>
+      typeof p.inferenceProfileId === "string" && (p.status === undefined || p.status === "ACTIVE") ? p.inferenceProfileId : "",
+    ),
+};
 
 export const VENDORS: Record<Vendor, VendorInfo> = {
   openai: {
@@ -100,12 +123,15 @@ export const VENDORS: Record<Vendor, VendorInfo> = {
     label: "Amazon",
     provider: "amazon",
     company: "Amazon Bedrock",
-    keyPage: "https://console.aws.amazon.com/bedrock/home#/api-keys",
+    keyPage: "https://console.aws.amazon.com/bedrock/home#/api-keys/long-term/create",
     keyHint: "a Bedrock API key",
     keyShape: /^[A-Za-z0-9+/=_.-]{20,2000}$/,
-    builtin: [],
-    chatModel: /./,
+    builtin: ["global.amazon.ergo-1.0", "us.amazon.ergo-1.0"],
+    chatModel: /^(?!.*(embed|rerank|image|canvas|reel|sonic|video|stability|twelvelabs))/i,
     region: true,
+    catalog: BEDROCK_PROFILES,
+    // Ergo always reasons, and its reasoning comes out of the output limit (Amazon asks for 8,192 at least)
+    ask: { max_completion_tokens: 32768 },
   },
 };
 
@@ -123,10 +149,16 @@ export function vendorRegion(v: Vendor): string {
   return stored(`${v}_region`) || DEFAULT_REGION;
 }
 
+/** a stand-in's address from the environment: loopback only, else nothing */
+function standIn(name: string): string {
+  const env = (process.env[name] ?? "").trim().replace(/\/+$/, "");
+  return env && /^http:\/\/(127\.0\.0\.1|localhost)(:\d+)?(\/|$)/.test(env) ? env : "";
+}
+
 /** where a vendor's OpenAI-compatible API is (a stand-in on loopback in tests) */
 export function vendorBase(v: Vendor): string {
-  const env = (process.env[`FOUNDATION_VENDOR_BASE_${v.toUpperCase()}`] ?? "").trim().replace(/\/+$/, "");
-  if (env && /^http:\/\/(127\.0\.0\.1|localhost)(:\d+)?(\/|$)/.test(env)) return env;
+  const env = standIn(`FOUNDATION_VENDOR_BASE_${v.toUpperCase()}`);
+  if (env) return env;
   switch (v) {
     case "openai":
       return "https://api.openai.com/v1";
@@ -135,8 +167,14 @@ export function vendorBase(v: Vendor): string {
     case "kimi":
       return "https://api.moonshot.ai/v1";
     case "amazon":
-      return `https://bedrock-mantle.${vendorRegion(v)}.api.aws/v1`;
+      return `https://bedrock-runtime.${vendorRegion(v)}.amazonaws.com/openai/v1`;
   }
+}
+
+/** where a vendor's model list is asked: its API, except Amazon's (Bedrock's own address, in the same region) */
+function vendorCatalogBase(v: Vendor): string {
+  if (v !== "amazon") return vendorBase(v);
+  return standIn("FOUNDATION_VENDOR_CATALOG_AMAZON") || `https://bedrock.${vendorRegion(v)}.amazonaws.com`;
 }
 
 /** the key, from the server's own store (never from a request after it was set) */
@@ -180,8 +218,8 @@ export function vendorStates(): VendorState[] {
   return VENDOR_LIST.map(vendorState);
 }
 
-/** a request to a vendor: the key as a bearer, never in the URL; the base from vendorBase only */
-export async function vendorFetch(v: Vendor, path: string, init: { method?: string; body?: unknown; key?: string; signal?: AbortSignal; timeoutMs?: number } = {}): Promise<Response> {
+/** a request to a vendor: the key as a bearer, never in the URL; the base from vendorBase (or its model list's) only */
+export async function vendorFetch(v: Vendor, path: string, init: { method?: string; body?: unknown; key?: string; signal?: AbortSignal; timeoutMs?: number; catalog?: boolean } = {}): Promise<Response> {
   const key = init.key ?? vendorKey(v);
   if (!key) throw new HttpError(409, `${VENDORS[v].label} has no API key here: an admin adds one in Settings → Agents.`);
   const ctrl = new AbortController();
@@ -189,7 +227,7 @@ export async function vendorFetch(v: Vendor, path: string, init: { method?: stri
   init.signal?.addEventListener("abort", stop, { once: true });
   const t = init.timeoutMs ? setTimeout(stop, init.timeoutMs) : null;
   try {
-    return await fetch(`${vendorBase(v)}${path}`, {
+    return await fetch(`${init.catalog ? vendorCatalogBase(v) : vendorBase(v)}${path}`, {
       method: init.method ?? (init.body ? "POST" : "GET"),
       headers: { authorization: `Bearer ${key}`, "content-type": "application/json", accept: "application/json" },
       body: init.body ? JSON.stringify(init.body) : undefined,
@@ -216,14 +254,14 @@ export async function vendorFailure(v: Vendor, res: Response): Promise<string> {
 const modelsCache = new Map<Vendor, { at: number; models: string[] }>();
 
 async function listModels(v: Vendor, key?: string): Promise<string[]> {
-  const res = await vendorFetch(v, "/models", { key, timeoutMs: 15_000 });
+  const catalog = VENDORS[v].catalog ?? OPENAI_MODELS;
+  const res = await vendorFetch(v, catalog.path, { key, timeoutMs: 15_000, catalog: true });
   if (!res.ok) {
     const e = new HttpError(res.status === 401 || res.status === 403 ? 400 : 502, await vendorFailure(v, res));
     (e as { auth?: boolean }).auth = res.status === 401 || res.status === 403;
     throw e;
   }
-  const json = (await res.json().catch(() => ({}))) as { data?: Array<{ id?: unknown }> };
-  const ids = (json.data ?? []).map((m) => (typeof m.id === "string" ? m.id.replace(/^models\//, "") : "")).filter(Boolean);
+  const ids = catalog.ids(await res.json().catch(() => ({}))).filter(Boolean);
   return ids.filter((id) => VENDORS[v].chatModel.test(id)).slice(0, 200);
 }
 

@@ -787,7 +787,7 @@ async function runVendor(opts: Parameters<typeof runAgent>[0], emit: (e: AgentEv
     emit({ type: "status", status: step === 0 ? "thinking" : "working" });
     let res: Response;
     try {
-      res = await vendorFetch(v, "/chat/completions", { body: { model, messages: [{ role: "system", content: system }, ...history], tools, tool_choice: "auto" }, signal: opts.signal, timeoutMs: quiet });
+      res = await vendorFetch(v, "/chat/completions", { body: { model, messages: [{ role: "system", content: system }, ...history], tools, tool_choice: "auto", ...VENDORS[v].ask }, signal: opts.signal, timeoutMs: quiet });
     } catch (e) {
       if (opts.signal.aborted) throw new Error("stopped");
       if ((e as Error)?.name === "AbortError") throw new Error(`${who}'s API sent nothing for ${Math.round(quiet / 1000)} s, so the run was stopped. Try again in a moment.`);
