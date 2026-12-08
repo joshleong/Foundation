@@ -67,7 +67,7 @@ for (const scheme of ["dark", "light"] as const) {
     await a.locator(".chat-emoji-search").fill("rocket");
     await a.locator(".chat-emoji-cell").first().click();
     await expect(field).toHaveValue(/^Launch day \p{Extended_Pictographic}/u);
-    await field.press("End");
+    await field.press(process.platform === "darwin" ? "Meta+ArrowRight" : "End"); // a Mac's End does not move the caret
     await a.keyboard.type(" Q1");
     await a.keyboard.press("Enter");
     await expect(a.locator(".text-card .text-field")).toHaveCount(0);

@@ -38,7 +38,7 @@ test("Settings is a place in the shell: the side menu stays, the settings come f
   await expect(space).toHaveAttribute("data-settings-tab", "general");
   await expect(ada.locator(".side-pane")).toBeVisible();
   await expect(ada.locator(".top-bar [data-place-tab=settings]")).toBeVisible();
-  await expect(space.locator(".settings-tab")).toHaveText(["General", "Agents", "Avatars", "Plan", "Design language", "Services", "Places", "Renderer", "Releases"]);
+  await expect(space.locator(".settings-tab")).toHaveText(["General", "Agents", "Avatars", "Plan", "Design language", "Services", "Places", "Remote", "Renderer", "Releases"]);
   await expect(space.locator(".settings-tab.is-current")).toHaveText("General");
   // the server this app uses is in the side menu, above Settings (2026-11-17)
   await expect(ada.locator(".side-pane [data-server-where=pane] .server-switch-pill")).toBeVisible();

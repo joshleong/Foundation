@@ -37,6 +37,8 @@ export const CLIENT = `http://localhost:${CLIENT_PORT}`;
 
 export default defineConfig({
   testDir: ".",
+  // the flowform checks need real flowform-servers and the Rust harness: they run under their own config
+  testIgnore: "flowform/**",
   outputDir: "../../../docs/evidence/e2e-results",
   timeout: 90_000,
   workers: 1, // one board, one server: tests take turns
