@@ -150,6 +150,8 @@ test("hold Space: the sheet rises and listens; a pan stands it down; a tap types
 
 test("asked aloud, an agent goes to work in the open: Kai sees its cursor reach the section before each card lands", async () => {
   await startLog(kai);
+  // (the pan in the check before this one may still be gliding to rest: where Ada was is read once it has)
+  await settle(ada, 800);
   const adaBefore = await worldTransform(ada);
   await willSay(ada, ["make a section called", "make a section called “Supply” with the parts, hook up FactoryForm, and get help"]);
   await ada.keyboard.down("Space");

@@ -338,7 +338,8 @@ test("#/design shows the question, the card with its preview, both moved states 
     await expect(demo.locator(".grid-preview")).toHaveCount(3);
     await expect(demo.locator(".grid-preview").first().locator(".gp-sec")).toHaveCount(4);
     await expect(demo.locator("[data-grid-where]")).toHaveCount(2);
-    await expect(demo.locator(".confirm-pop.grid-ask")).toContainText("Make Stator its own grid?");
+    // (the second ask on the page is the way back: Put it back)
+    await expect(demo.locator(".confirm-pop.grid-ask").first()).toContainText("Make Stator its own grid?");
     await expect(demo.locator(".level-bar")).toHaveCount(2);
     // every miniature section sits inside its preview
     const spill = await demo.locator(".grid-preview").evaluateAll((els) =>

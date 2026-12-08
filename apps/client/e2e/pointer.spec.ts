@@ -482,7 +482,8 @@ test("2b · the mark on a card that scrolls: there on rest, says what to do, goe
   const m = (await hint.locator(".scroll-hint-mark").boundingBox())!;
   expect(Math.abs(m.width - 20), "a 20 px round").toBeLessThan(0.6);
   expect(Math.abs(m.height - 20)).toBeLessThan(0.6);
-  await expect(hint.locator(".scroll-hint-key")).toHaveText("Alt");
+  // the key as this computer names it: ⌥ on a Mac, Alt elsewhere (lib/scrollHint.ts)
+  await expect(hint.locator(".scroll-hint-key")).toHaveText(process.platform === "darwin" ? "⌥" : "Alt");
   const cb = (await card(p, ids.Long).boundingBox())!;
   expect(cb.x + cb.width - (m.x + m.width), "at the card's right edge, by the scroll line").toBeLessThan(16);
   expect(await hint.evaluate((el) => getComputedStyle(el).backdropFilter + getComputedStyle(el.querySelector(".scroll-hint-mark")!).backdropFilter), "no blur inside the world").toBe("nonenone");
@@ -490,7 +491,7 @@ test("2b · the mark on a card that scrolls: there on rest, says what to do, goe
   await p.screenshot({ path: `${SHOTS}/03_scroll-hint-night.png` });
   // its roll-over label
   await p.mouse.move(m.x + m.width / 2, m.y + m.height / 2, { steps: 4 });
-  await expect(p.locator(".f-tip.is-on")).toHaveText("Alt + scroll to scroll through this card");
+  await expect(p.locator(".f-tip.is-on")).toHaveText(`${process.platform === "darwin" ? "Option" : "Alt"} + scroll to scroll through this card`);
   await expect(hint.locator(".scroll-hint-x")).toHaveCSS("opacity", "1");
   await p.screenshot({ path: `${SHOTS}/04_scroll-hint-label-night.png`, clip: { x: cb.x + cb.width - 330, y: m.y - 70, width: 420, height: 170 } });
   // not on a card with nothing to scroll; and it goes with the pointer

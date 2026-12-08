@@ -58,9 +58,8 @@ pipeline nodes sit within 0.37 px of where they are painted in full, and a press
 - **Words wrap a little differently in WebKit below 45 %**: about one line in ten more (compare the note at the
   top left of `base/studio-far-night.png` and `run3/studio-far-night.png`). Chromium wraps the same at every step.
   Nothing saves a measured height, so the board is as it was when zoomed back in.
-- **Checks that fail on this Mac without the change too** (each run on the untouched code, the same way):
-  `frames.spec.ts` "framing glides" in Chrome (p95 33 ms, 8–10 % over); `crew.spec.ts`, asked aloud (Back lands 6 px off);
-  `pointer.spec.ts`, the scroll mark (expects the key "Alt", a Mac shows "⌥"); `section-crew.spec.ts`, this computer's agents ("writes the board",
-  the app says "writes the grid"); `look.spec.ts`, Today wears the room; `sub-grid.spec.ts`, the #/design check. `panel-dock.spec.ts`, docking to a side, and
-  `pointer.spec.ts`, Ctrl-wheel always zooms, failed once in a long run and passed alone and in their files.
+- **`frames.spec.ts` framing glides fail in Chrome on this Mac, with or without the change** (0, ⇧1, F: p95 33 ms,
+  8–10 % of frames over). Five other checks that failed here either way were stale and are put right (SPEC §7):
+  `pointer`, `section-crew`, `sub-grid`, `crew` and `look`. `panel-dock.spec.ts`, docking to a side, and
+  `pointer.spec.ts`, Ctrl-wheel always zooms, each failed once in a long run and passed alone and in their files.
 - Not run in the installed Mac app (WKWebView, the production build); day was not looked at (the spec runs night).

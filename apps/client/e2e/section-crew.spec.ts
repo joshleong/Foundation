@@ -223,7 +223,7 @@ test("this computer's agents: a person starts T3, asks an agent in a section, an
   const claude = cloud.locator('[data-t3-agent="claudeAgent"]');
   await claude.locator(".crew-row-btn", { hasText: "Ask" }).click();
   await expect(claude.locator(".t3-ask-text")).toHaveAttribute("placeholder", "What should Claude do in Depot?");
-  await expect(claude.locator(".t3-ask-note").last()).toContainText("writes the board");
+  await expect(claude.locator(".t3-ask-note").last()).toContainText("writes the grid");
   await claude.locator(".t3-ask-text").fill("Check the unit prices against the supplier list");
   await claude.locator(".t3-ask-model").selectOption("claude-haiku-4-5");
   await kai.screenshot({ path: `${SHOTS}/06_kai-asks-claude.png` });

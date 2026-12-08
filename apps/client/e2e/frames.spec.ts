@@ -37,8 +37,9 @@ const FRAME = 1000 / 60;
 test.skip(!GPU, "PERF_GPU=1 runs this headed, on the machine's GPU");
 test.use({
   headless: false,
-  // Edge by default: the desktop app runs in WebView2, which is Edge's engine (PERF_CHANNEL=chrome for Chrome)
-  channel: process.env.PERF_CHANNEL ?? "msedge",
+  // Edge by default: the desktop app runs in WebView2, which is Edge's engine (PERF_CHANNEL=chrome for Chrome).
+  // On a Mac it's Chrome: the Mac app is WebKit (webkit-frames.spec.ts), and a Mac seldom has Edge
+  channel: process.env.PERF_CHANNEL ?? (process.platform === "darwin" ? "chrome" : "msedge"),
   launchOptions: {
     args: [
       "--ignore-gpu-blocklist",

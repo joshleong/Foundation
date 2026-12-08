@@ -60,7 +60,9 @@ test("Today wears the room: the Changes pane is a release page drawn in white; b
   await settle(admin, 1200);
   expect((await root(admin)).theme).toBe("room");
   await admin.locator('[data-tool-open="changes"]').click();
-  const card = admin.locator(".tool-pane .release-card").first();
+  // the pane opens on the release history (2026-11-27): a release that has notes opens into its page
+  await admin.locator(".tool-pane .history-row:has(.history-has-post) .history-row-head").first().click();
+  const card = admin.locator(".tool-pane .history-row .release-card").first();
   await expect(card).toBeVisible();
   // a cover, a title, the description, the bar, and a tile per part of the post
   await expect(card.locator(".release-cover .release-version")).toBeVisible();
@@ -234,9 +236,13 @@ test("right-click a card: minimize and restore it, unpin and pin a table, see wh
   const menu = async (sel: string) => {
     await admin.locator(sel).first().click({ button: "right", position: { x: 24, y: 12 } });
     await expect(admin.locator(".context-menu")).toBeVisible();
-    return admin.locator(".context-menu .menu-item").allInnerTexts();
+    // a menu's choices are rows of words or, in a line of buttons, icons that name themselves (2026-12-04)
+    return admin.locator(".context-menu").evaluate((m) => [...m.querySelectorAll<HTMLElement>(".menu-item, .menu-iconbtn")].map((b) => b.getAttribute("aria-label") ?? b.innerText));
   };
-  const pick = (label: string) => admin.locator(".context-menu .menu-item", { hasText: label }).click();
+  const pick = async (label: string) => {
+    const icon = admin.locator(`.context-menu .menu-iconbtn[aria-label*="${label}"]`);
+    await ((await icon.count()) ? icon.first() : admin.locator(".context-menu .menu-item", { hasText: label })).click();
+  };
   const st0 = await state(admin);
   const noteId = Object.keys(st0.notes)[0];
   const tableId = Object.keys(st0.tables)[0];
@@ -325,7 +331,7 @@ test("a grid can pin its own look: Always night for this grid, paper again on th
   await admin.goto(`/?board=${id}#/board`);
   await waitLive(admin);
   expect(await root(admin)).toEqual({ theme: "paper", night: false });
-  await admin.locator(".tab.is-current .tab-info").click();
+  await admin.locator(".tab.is-current .tab-info:not(.tab-time)").click();
   await admin.locator("[data-grid-theme]").selectOption("night");
   await expect.poll(async () => (await root(admin)).theme).toBe("night");
   expect((await root(admin)).night).toBe(true);
