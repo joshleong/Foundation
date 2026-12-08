@@ -350,7 +350,11 @@ const RDP_PORT = 3389;
 
 /** "vnc" when the port greets as VNC, "open" when it answers otherwise, "closed" when nothing answers */
 export function knock(ip: string, port: number, ms = 2500): Promise<"vnc" | "open" | "closed"> {
-  if (!isTailnetAddress(ip)) return Promise.resolve("closed");
+  return isTailnetAddress(ip) ? greeting(ip, port, ms) : Promise.resolve("closed");
+}
+
+/** the knock itself, on any address: for peers use `knock`; screenshare.ts asks this computer's own loopback */
+export function greeting(ip: string, port: number, ms = 2500): Promise<"vnc" | "open" | "closed"> {
   return new Promise((resolve) => {
     let opened = false;
     let done = false;

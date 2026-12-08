@@ -10,7 +10,7 @@ import { CouncilDialogSpecimen } from "./CouncilDialogSpecimen";
 import { VmSetupView, VmStatusView } from "../panels/LocalVm";
 import { RemotePickerView, RemoteStatusView, type Tailnet } from "../panels/RemoteDesktop";
 import { RemoteSignIn } from "../panels/MachineViewDesktop";
-import { RemoteSetupView, RemoteTailnetView } from "../settings/RemoteSetupTab";
+import { RemoteSetupView, RemoteShareView, RemoteTailnetView } from "../settings/RemoteSetupTab";
 import type { ScreenChecks } from "../settings/remoteScreens";
 import { RemoteSetupNudgeView } from "../shell/RemoteSetupNudge";
 import { ProgressiveImageDemo } from "./ProgressiveImageDemo";
@@ -1635,6 +1635,16 @@ function DesignSections() {
           <b> Ready</b>, <b>Sharing off</b>, <b>Needs VNC</b> (a PC with only Windows Remote Desktop on), <b>Offline</b> or <b>Can't share</b> (a phone). In
           Settings → Remote at the server's computer, and on the card's list. A computer that can't be opened yet asks the person at it, once, in the corner
           (Not now asks again in a week); it never turns anything on
+        </div>
+        <div className="adapt-row">
+          <div className="frame-card live-specimen" style={{ width: 640, padding: 24 }}><RemoteShareView share={{ state: "missing", note: "No screen server is installed. Set up installs TigerVNC's server and lets only the tailnet in.", name: "office", setup: { state: "idle" } }} onStep={() => {}} /></div>
+          <div className="frame-card live-specimen" style={{ width: 640, padding: 24 }}><RemoteShareView share={{ state: "stopped", note: "TigerVNC's server is installed but isn't answering on the tailnet. Set up starts it.", name: "office", setup: { state: "asking", detail: "Windows is asking for an admin's OK." } }} onStep={() => {}} /></div>
+          <div className="frame-card live-specimen" style={{ width: 640, padding: 24 }}><RemoteShareView share={{ state: "ready", note: "Ready: the screen answers tailnet computers only.", name: "office", setup: { state: "done", password: "missing", detail: "TigerVNC's window is open: on Authentication, press Configure and type the password a card will ask for." } }} onStep={() => {}} /></div>
+        </div>
+        <div className="effect-label">
+          <b>Share this computer</b> (a Windows computer, at the server's computer): its own state (<b>Not installed</b>, <b>Stopped</b>, <b>Open too wide</b>,
+          <b> Firewall closed</b>, <b>Ready</b>) and the one press that sets it up. Windows asks for an admin's OK before anything changes, and the password
+          is typed into TigerVNC's own window
         </div>
         <div className="adapt-row">
           <div className="frame-card live-specimen" style={{ width: 640, padding: 24 }}><RemoteSetupView os="mac" here="mac" /></div>
