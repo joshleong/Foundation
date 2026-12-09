@@ -87,7 +87,7 @@ const lit = (p: Page) =>
       const g = el.parentElement!.getBoundingClientRect();
       return { inside: r.left >= g.left - 0.5 && r.right <= g.right + 0.5, color: getComputedStyle(el).backgroundColor };
     });
-    return { pieces, rest, world: { x: world.left, right: world.right }, solid: tone("var(--adjust-line)"), faint: tone("var(--adjust-line-through)"), restTone: tone("color-mix(in srgb, var(--color-frost) 10%, transparent)") };
+    return { pieces, rest, world: { x: world.left, right: world.right }, solid: tone("var(--adjust-line)"), faint: tone("var(--adjust-line-through)"), restTone: tone("var(--face-line)") };
   });
 
 for (const scheme of ["light", "dark"] as const) {

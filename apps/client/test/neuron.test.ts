@@ -4,7 +4,7 @@
  */
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { buildNeuron, mcpAddress, sectionTree, subjectKey, type NeuronSnapshot } from "../src/neuron/model.ts";
+import { blankTemplates, buildNeuron, mcpAddress, sectionTree, subjectKey, type NeuronSnapshot } from "../src/neuron/model.ts";
 
 const port = (id: string, name: string, dir: "in" | "out", type?: string) => ({ id, name, dir, ...(type ? { type } : {}) });
 const snap: NeuronSnapshot = {
@@ -96,4 +96,21 @@ test("a subject that's gone says so; nested sections; keys and the address for o
   assert.deepEqual([subjectKey({ kind: "grid" }), subjectKey({ kind: "card", id: "x" })], ["grid", "card:x"]);
   assert.equal(mcpAddress("http://localhost:4410/", "a b"), "http://localhost:4410/mcp?board=a%20b");
   assert.equal(mcpAddress("http://localhost:4410", "company", "code"), "http://localhost:4410/mcp?board=company&mode=code");
+});
+
+test("a blank section offers templates on both sides; a side with something on it offers none; a card and the grid never do", () => {
+  const blank: NeuronSnapshot = { board: "company", sections: { empty: { id: "empty", name: "Empty" }, notes: { id: "notes", name: "Notes" } }, objects: [{ id: "n", sectionId: "notes", name: "Brief", kind: "note" }], links: [] };
+  const t = blankTemplates(buildNeuron(blank, { kind: "section", id: "empty" }));
+  assert.deepEqual(t.filter((x) => x.side === "in").map((x) => x.make), ["app", "file", "connector"]);
+  assert.deepEqual(t.filter((x) => x.side === "out").map((x) => x.make), ["table", "map", "note"]);
+  assert.equal(new Set(t.map((x) => x.id)).size, t.length, "each has its own id");
+  // a section with a note and no wires is still blank on both sides
+  assert.equal(blankTemplates(buildNeuron(blank, { kind: "section", id: "notes" })).length, 6);
+  // Supply reaches a system and has wires both ways: nothing is offered
+  assert.deepEqual(blankTemplates(buildNeuron(snap, { kind: "section", id: "supply" })), []);
+  // Design feeds others but nothing is wired in from outside... it reaches systems, so its in side isn't blank
+  assert.deepEqual(blankTemplates(buildNeuron(snap, { kind: "section", id: "design" })).filter((x) => x.side === "in"), []);
+  assert.deepEqual(blankTemplates(buildNeuron(snap, { kind: "card", id: "brief" })), []);
+  assert.deepEqual(blankTemplates(buildNeuron(snap, { kind: "grid" })), []);
+  assert.deepEqual(blankTemplates(buildNeuron(blank, { kind: "section", id: "gone" })), []);
 });

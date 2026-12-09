@@ -2126,6 +2126,12 @@ body.is-carrying * {
 
 /* ---------- presenting hides the chrome ---------- */
 
+/* with the interface hidden, a card's and a section's carrier is the faded one (2026-12-08, Josh: "have a more faded
+   out version when we hide the interface"): the same form, half way back to the face */
+body.is-presenting {
+  --carrier: var(--color-carrier-faint);
+}
+
 body.is-presenting .side-pane,
 body.is-presenting .hud,
 body.is-presenting .track-label,

@@ -288,7 +288,7 @@ import { TimelineDemo } from "../timeline/TimelineDesign";
 import { TextDemo } from "./TextDemo";
 import { SectionLinesDemo } from "./SectionLinesDemo";
 
-const SURFACES = ["void", "abyss", "panel", "raise"];
+const SURFACES = ["void", "abyss", "panel", "raise", "carrier", "carrier-faint", "carrier-grab", "face-line"];
 const INKS = ["frost", "mist", "dim"];
 const ACCENTS = ["pulse", "volt", "moss", "agent", "ok", "warn", "bad", "on-fill", "highlight"];
 // every combo the app prints, and the longest one (Ctrl+Shift+Z) to prove a chip never wraps

@@ -96,10 +96,12 @@ body.resizing-v {
 .section-card {
   position: absolute;
   background: color-mix(in srgb, var(--color-raise) 72%, transparent);
-  border: 1px solid var(--line-strong);
+  /* a section's line is the face's hairline (2026-12-08, Josh: "make the section lines a little more subtle and
+     clean"), and its one soft shadow. --sec-rim is its carrier's rim (below, with its head) */
+  border: 1px solid var(--face-line);
   border-radius: var(--radius-pane);
   box-shadow:
-    0 1px 2px color-mix(in srgb, var(--color-frost) 4%, transparent),
+    0 0 0 var(--sec-rim, 0px) var(--carrier),
     0 10px 30px color-mix(in srgb, var(--color-frost) 5%, transparent);
   /* geometry settles; border and shadow change at once — a 0.3 s box-shadow
      transition repainted the whole (huge, translucent) section every frame and
@@ -149,9 +151,9 @@ body.resizing-v .section-card,
 }
 
 .section-card.active {
-  border-color: var(--ink-faint);
+  border-color: var(--line);
   box-shadow:
-    0 1px 2px color-mix(in srgb, var(--color-frost) 6%, transparent),
+    0 0 0 var(--sec-rim, 0px) var(--carrier),
     0 14px 44px color-mix(in srgb, var(--color-frost) 9%, transparent);
 }
 
@@ -181,9 +183,10 @@ body.resizing-v .section-card,
 .section-header::before {
   content: "";
   position: absolute;
-  inset: 0;
+  /* over the section's own hairline at the top and sides, so the head and the rim are one carrier */
+  inset: -1px -1px 0 -1px;
   z-index: -1;
-  border-radius: calc(var(--radius-pane) - 1px) calc(var(--radius-pane) - 1px) 0 0;
+  border-radius: var(--radius-pane) var(--radius-pane) 0 0;
   background: var(--carrier);
   pointer-events: none;
   clip-path: inset(0 0 100% 0);
@@ -194,6 +197,15 @@ body.resizing-v .section-card,
     clip-path: inset(0);
     transition-delay: 0s;
   }
+  .section-card:not(.is-mini, .section-dragging, .expanded):hover {
+    --sec-rim: 4px;
+  }
+}
+/* the rim (2026-12-08, Josh: "sections can use this"): with its head forward, 4 px of carrier round the section,
+   as round a card; it is there at once (a section is large: its shadow is never transitioned) */
+.section-card:not(.is-mini, .expanded):is(.is-hover, .confirming),
+.section-card:not(.is-mini, .expanded):has(> .section-header:focus-within) {
+  --sec-rim: 4px;
 }
 .section-card:not(.is-mini).is-hover > .section-header::before,
 .section-card:not(.is-mini).confirming > .section-header::before,
@@ -203,10 +215,14 @@ body.resizing-v .section-card,
 }
 /* one carrier forward at a time, the innermost under the pointer: while a card in it has its chrome out, the
    section's head steps back to its paper, so the card's bar never runs into the section's head */
-.section-card:has(> .section-body > .section-content > .obj-slot > .frame-anchor.bar-rise:not(.is-folded):is(:hover, .is-hover, :focus-within, .dragging, .is-confirming)) > .section-header:not(:focus-within)::before,
+.section-card:has(> .section-body > .section-content > .obj-slot > :is(.frame-anchor.bar-rise:not(.is-folded), .table-anchor:not(.is-pinned), .map-anchor):is(:hover, .is-hover, :focus-within, .dragging, .is-confirming)) > .section-header:not(:focus-within)::before,
 body.is-connecting .section-header::before {
   clip-path: inset(0 0 100% 0);
   transition-delay: 0s;
+}
+.section-card:has(> .section-body > .section-content > .obj-slot > :is(.frame-anchor.bar-rise:not(.is-folded), .table-anchor:not(.is-pinned), .map-anchor):is(:hover, .is-hover, :focus-within, .dragging, .is-confirming)):not(:has(> .section-header:focus-within)),
+body.is-connecting .section-card {
+  --sec-rim: 0px !important;
 }
 
 .section-name {
@@ -965,17 +981,16 @@ body.is-connecting .sec-layout,
 }
 
 .gutter-line {
-  border-radius: var(--radius-pill);
-  background: color-mix(in srgb, var(--color-frost) 10%, transparent);
+  background: var(--face-line);
 }
 
 .gutter-col .gutter-line {
-  width: 2px;
+  width: 1px;
   height: 100%;
 }
 
 .gutter-row .gutter-line {
-  height: 2px;
+  height: 1px;
   width: 100%;
 }
 
@@ -2243,7 +2258,7 @@ body.is-viewer .sec-rest-open.is-make {
 .frame-card {
   position: relative;
   background: var(--paper-raised);
-  border: 1px solid var(--line-strong);
+  border: 1px solid var(--face-line);
   border-radius: var(--radius-card);
   box-shadow: var(--shadow-card);
   transform-origin: center;
@@ -3118,7 +3133,7 @@ body.is-viewer .chrome-icons .frame-card {
 .table-card {
   position: relative;
   background: var(--paper-raised);
-  border: 1px solid var(--line-strong);
+  border: 1px solid var(--face-line);
   border-radius: var(--radius-card);
   box-shadow: var(--shadow-card);
   transform-origin: center;
@@ -3140,7 +3155,65 @@ body.is-viewer .chrome-icons .frame-card {
   cursor: grab;
   user-select: none;
   border-radius: var(--radius-card) var(--radius-card) 0 0;
-  background: linear-gradient(180deg, var(--color-abyss), var(--color-void));
+  position: relative;
+  isolation: isolate;
+}
+/* A table's and a map's head is their carrier (2026-12-08, Josh: "apply this design paradigm to all of the cards and
+   primitives in the Grid … Tables can use this"; DESIGN §5 Card chrome 12). Their name stays on the face at rest, on
+   its paper. Under the pointer the head takes --carrier, rising out of the cells' top edge on the cards' clock (a
+   clip, no fade), and a 4 px rim grows round the card (::before, as a card's), so the head and the rim are one
+   carrier and the cells are the face. Nothing in the table moves. A table pinned to its section has none. */
+.table-header::before {
+  content: "";
+  position: absolute;
+  z-index: -1;
+  inset: -1px -1px 0 -1px;
+  border-radius: var(--radius-card) var(--radius-card) 0 0;
+  background: var(--carrier);
+  pointer-events: none;
+  clip-path: inset(100% 0 0 0);
+  transition: clip-path var(--dur-quick) var(--ease-out-soft) 140ms;
+}
+:is(.table-anchor:not(.is-pinned) > .table-card, .map-anchor > .map-card)::before {
+  content: "";
+  position: absolute;
+  z-index: -1;
+  inset: -1px;
+  border-radius: var(--radius-card);
+  pointer-events: none;
+  box-shadow: 0 0 0 var(--ring-x, 0px) var(--carrier);
+  transition: box-shadow var(--dur-quick) var(--ease-out-soft) 140ms;
+}
+@media (hover: hover) {
+  :is(.table-anchor:not(.is-pinned), .map-anchor):hover .table-header::before {
+    clip-path: inset(0);
+    transition-delay: 0s;
+  }
+  :is(.table-anchor:not(.is-pinned), .map-anchor):hover > :is(.table-card, .map-card) {
+    --ring-x: 4px;
+  }
+  :is(.table-anchor:not(.is-pinned), .map-anchor):hover > :is(.table-card, .map-card)::before {
+    transition-delay: 0s;
+  }
+}
+:is(.table-anchor:not(.is-pinned), .map-anchor):is(.is-hover, .dragging, :focus-within) .table-header::before {
+  clip-path: inset(0);
+  transition-delay: 0s;
+}
+:is(.table-anchor:not(.is-pinned), .map-anchor):is(.is-hover, .dragging, :focus-within) > :is(.table-card, .map-card) {
+  --ring-x: 4px;
+}
+:is(.table-anchor:not(.is-pinned), .map-anchor):is(.is-hover, .dragging, :focus-within) > :is(.table-card, .map-card)::before {
+  transition-delay: 0s;
+}
+:is(.table-card, .map-card):fullscreen::before {
+  display: none;
+}
+body.is-connecting :is(.table-card, .map-card) {
+  --ring-x: 0px !important;
+}
+body.is-connecting .table-header::before {
+  clip-path: inset(100% 0 0 0);
 }
 
 .table-anchor.dragging .table-header {
@@ -3561,7 +3634,7 @@ body.is-viewer .chrome-icons .frame-card {
 .map-card {
   position: relative;
   background: var(--paper-raised);
-  border: 1px solid var(--line-strong);
+  border: 1px solid var(--face-line);
   border-radius: var(--radius-card);
   box-shadow: var(--shadow-card);
   transform-origin: center;
@@ -3693,10 +3766,13 @@ body.is-viewer .chrome-icons .frame-card {
     transform 0.35s var(--ease-spring);
 }
 
-/* The resize corner (2026-11-16, Josh: "really just a gleam on the card corner, and don't show it until
-   hovering over"). Nothing at rest. While the pointer is on the card, a 1 px arc lies on the card's own
-   bottom-right corner, 10 px each way and fading out at both ends; under the pointer it turns blue. The grab
-   area is the same 22 px square it always was, reaching 2 px past the card's edge. */
+/* Resizing reads on the carrier (2026-12-08, Josh: "we can use the dark grey background to also be the resize
+   visualization instead of the corner that we have right now"; it was a 1 px gleam on the corner, 2026-11-16, and on
+   the edges, 2026-11-26). The rim a card's chrome grows round its face is what you pull: under the pointer, the rim's
+   side or its corner takes --carrier-grab, a step past the carrier, 4 px wide on the face's own edge and concentric
+   with its corner, and keeps it while it is pulled. Nothing shows at rest, nothing is blue, and it is there at once
+   (a tone step, not a fade). The grab areas are what they were: the 22 px corner square, and a 10 px band on the
+   right and bottom edges (and, floating, the left one and the bottom-left corner; the top is the card's bar). */
 .map-resize {
   position: absolute;
   right: -2px;
@@ -3706,56 +3782,24 @@ body.is-viewer .chrome-icons .frame-card {
   cursor: nwse-resize;
   user-select: none;
   z-index: 6;
-  opacity: 0;
-  /* fades on opacity (never a transitioned colour), and waits a beat on the way out like the rest of a card's chrome */
-  transition: opacity var(--dur-quick) var(--ease-out-soft) 120ms;
 }
-.map-resize::after {
+.map-resize::after,
+.frame-edge::after {
   content: "";
   position: absolute;
-  /* the square's corner is 1 px outside the card's border edge: this lands the arc on the border itself */
-  right: 1px;
-  bottom: 1px;
-  width: 10px;
-  height: 10px;
-  /* the card's edge is already --color-line-strong: the same tone on top of it can't be seen, so the gleam
-     is the edge lifted toward ink */
-  border: solid color-mix(in srgb, var(--color-frost) 60%, var(--color-line-strong));
-  border-width: 0 1px 1px 0;
-  border-bottom-right-radius: var(--radius-card);
-  /* a mask reads only alpha: clear at the two ends, solid round the corner */
-  mask-image: linear-gradient(to bottom right, transparent 50%, black 78%);
+  opacity: 0;
+  pointer-events: none;
 }
-@media (hover: hover) {
-  .frame-anchor:hover .map-resize,
-  .map-anchor:hover .map-resize {
-    opacity: 1;
-    transition-delay: 0s;
-  }
-  .map-resize:hover::after {
-    border-color: var(--color-pulse);
-  }
+.map-resize::after {
+  /* its outer edge is the rim's: 4 px outside the card's border */
+  right: -3px;
+  bottom: -3px;
+  width: 20px;
+  height: 20px;
+  border: solid var(--carrier-grab);
+  border-width: 0 4px 4px 0;
+  border-bottom-right-radius: calc(var(--radius-card) + 4px);
 }
-.frame-anchor.is-hover .map-resize,
-.map-resize:active {
-  opacity: 1;
-  transition-delay: 0s;
-}
-.map-resize:active::after {
-  border-color: var(--color-pulse);
-}
-/* no pointer to hover with: the corner shows */
-@media (hover: none) {
-  .map-resize {
-    opacity: 1;
-  }
-}
-
-/* A card's edges resize it too (2026-11-26, Josh: "Most of the edges of notes and other panels should be
-   re-sizable, using the highlight animation on the bottom right corner"): an 8 px band straddling the right and
-   bottom edges (and, floating, the left one and the bottom-left corner; the top is the card's bar). Resting, the
-   band is clear; under the pointer the edge gleams like the corner — the border lifted toward ink, fading out at
-   both ends, and --color-pulse while it's pulled. Opacity only, never a transitioned colour. */
 .frame-edge {
   position: absolute;
   z-index: 5;
@@ -3765,22 +3809,23 @@ body.is-viewer .chrome-icons .frame-card {
 .frame-edge.is-e {
   top: 14px;
   bottom: 18px;
-  right: -4px;
-  width: 8px;
+  right: -5px;
+  width: 10px;
   cursor: ew-resize;
 }
 .frame-edge.is-w {
   top: 14px;
   bottom: 18px;
-  left: -4px;
-  width: 8px;
+  left: -5px;
+  width: 10px;
   cursor: ew-resize;
 }
 .frame-edge.is-s {
   left: 18px;
   right: 18px;
-  bottom: -4px;
-  height: 8px;
+  bottom: -5px;
+  /* 4 px onto the face, as it was: a note's toolbar foot stays its own */
+  height: 9px;
   cursor: ns-resize;
 }
 .frame-edge.is-sw {
@@ -3791,55 +3836,56 @@ body.is-viewer .chrome-icons .frame-card {
   z-index: 6;
   cursor: nesw-resize;
 }
-.frame-edge::after {
-  content: "";
-  position: absolute;
-  opacity: 0;
-  border: solid color-mix(in srgb, var(--color-frost) 60%, var(--color-line-strong));
-  border-width: 0;
-  transition: opacity var(--dur-quick) var(--ease-out-soft) 120ms;
+/* a side: the rim along the whole of that side of the face, stopping where the rim's corner turns */
+.frame-edge:is(.is-e, .is-w)::after {
+  top: -14px;
+  bottom: calc(var(--radius-card) - 18px);
+  width: 4px;
+  background: var(--carrier-grab);
 }
-/* the gleam sits on the card's border line itself (the band is centred on it) */
-.frame-edge.is-e::after,
+.frame-edge.is-e::after {
+  right: 0;
+}
 .frame-edge.is-w::after {
-  top: 0;
-  bottom: 0;
-  left: 3px;
-  width: 0;
-  border-left-width: 1px;
-  mask-image: linear-gradient(to bottom, transparent, black 30%, black 70%, transparent);
+  left: 0;
 }
 .frame-edge.is-s::after {
-  left: 0;
-  right: 0;
-  top: 3px;
-  height: 0;
-  border-top-width: 1px;
-  mask-image: linear-gradient(to right, transparent, black 30%, black 70%, transparent);
+  left: calc(var(--radius-card) - 18px);
+  right: calc(var(--radius-card) - 18px);
+  bottom: 0;
+  height: 4px;
+  background: var(--carrier-grab);
 }
 .frame-edge.is-sw::after {
-  left: 1px;
-  bottom: 1px;
-  width: 10px;
-  height: 10px;
-  border-width: 0 0 1px 1px;
-  border-bottom-left-radius: var(--radius-card);
-  mask-image: linear-gradient(to bottom left, transparent 50%, black 78%);
+  left: -3px;
+  bottom: -3px;
+  width: 20px;
+  height: 20px;
+  border: solid var(--carrier-grab);
+  border-width: 0 0 4px 4px;
+  border-bottom-left-radius: calc(var(--radius-card) + 4px);
 }
 @media (hover: hover) {
-  .frame-edge:hover::after {
+  :is(.map-resize, .frame-edge):hover::after {
     opacity: 1;
-    transition-delay: 0s;
-  }
-  .frame-edge:hover::after {
-    border-color: var(--color-pulse);
   }
 }
-.frame-edge:active::after,
-.frame-anchor.is-resizing .frame-edge:active::after {
+:is(.map-resize, .frame-edge):active::after {
   opacity: 1;
-  transition-delay: 0s;
-  border-color: var(--color-pulse);
+}
+/* no pointer to hover with: the corner shows */
+@media (hover: none) {
+  .map-resize::after {
+    opacity: 1;
+  }
+}
+/* #/design: the grab tone held for the specimen */
+:is(.map-resize, .frame-edge).is-grab-demo::after {
+  opacity: 1;
+}
+.carrier-demo-table {
+  position: relative;
+  margin: var(--space-2);
 }
 /* while a note is written in, its toolbar hangs under it and the box is that much taller: the bottom edge, the
    corners and the sides' bands go with the box's foot, under the toolbar, instead of hiding (2026-12-04, Josh:
@@ -3852,7 +3898,7 @@ body.is-viewer .chrome-icons .frame-card {
   z-index: 7;
 }
 .frame-card:has(> .rich-bar-slot.is-under) > .frame-edge.is-s {
-  bottom: calc(-4px - var(--rich-bar-h));
+  bottom: calc(-5px - var(--rich-bar-h));
 }
 .frame-card:has(> .rich-bar-slot.is-under) > :is(.frame-edge.is-sw, .map-resize) {
   bottom: calc(-2px - var(--rich-bar-h));
@@ -4501,12 +4547,6 @@ input.frame-title.frame-rename {
 }
 
 /* ---------- a table pulled to a size by its corner (2026-12-06, plan card table-ribbon): its cells scroll inside ---------- */
-@media (hover: hover) {
-  .table-anchor:hover .table-resize {
-    opacity: 1;
-    transition-delay: 0s;
-  }
-}
 .table-anchor.is-sized .table-card {
   display: flex;
   flex-direction: column;
