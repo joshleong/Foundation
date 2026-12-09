@@ -253,6 +253,15 @@
       "issue": 293
     },
     {
+      "id": "council-pane-add-agent",
+      "title": "The council's buttons take the press; an agent's pane is a profile, a conversation and a composer; adding an agent goes step by step",
+      "kind": "plan",
+      "milestone": "crew",
+      "area": "crew",
+      "status": "review",
+      "body": "Josh, 2026-12-09: the buttons over a section could not be pressed (\"the section mover is triggering\"), the agent's pane clipped its portrait and hid its facts, the add panel was one long sheet, and a Gemini key copied from AI Studio was refused. Built (SPEC 0.54): the council's place on its section is an attribute a render cannot drop, and its buttons are a vertical pill under the council's mark; the pane is a profile (portrait whole, tags, facts), the conversation as turns with thinking in a card and every tool step opening to what it was given and got back, formulas set, and a composer with a microphone and dropped or pasted pictures that reach a model API as pictures; Add is a two-column grid, then a kind's steps on an index with other ways and guide cards; the agents panel has three tabs (Council, Activity, Add); a Google key is tidied, takes its newer shape, and a refusal says which kind it was.\n\n**How it is checked:** `apps/server/test/vendors.test.ts` (a Google-style 400, a key with dots, a paste with quotes and a line break, a project without the API, a picture in an ask), `apps/client/test/agent-turns.test.ts`, `key-guides.test.ts`, and `e2e/agent-pane.spec.ts` (each button is what is on top at its own middle after the section's classes are rewritten; the pane; the grid and the index), day and night. Evidence: docs/evidence/2026-12-09_council-agent-pane/.\n\n**Open:** no real Gemini, Claude API or T3 seat has run through it: the agents were the script runtime, and Josh's own key was not seen. A Claude on this computer's sign-in and a T3 session are given a picture's address, not the picture. The math setter is small (no matrices, no aligned equations). Not looked at in the desktop window or under Rune."
+    },
+    {
       "id": "wire-deliveries",
       "title": "A wire moves when data moves: packets on a delivery, and when it arrived on the wire and the fed table",
       "kind": "plan",

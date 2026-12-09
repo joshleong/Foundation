@@ -476,3 +476,42 @@ export function TimeGlyph({ size = 16 }: { size?: number }) {
     </svg>
   );
 }
+
+/** a picture to attach (the agent's composer, 2026-12-09): a frame, a sun and a hill */
+export function ImageGlyph({ size = 16 }: { size?: number }) {
+  return (
+    <svg width={size} height={size} viewBox="0 0 16 16" aria-hidden {...S}>
+      <rect x="2.2" y="3" width="11.6" height="10" rx="2" />
+      <circle cx="5.9" cy="6.5" r="1.1" />
+      <path d="M2.6 11.4l3.3-3 2.4 2.1 2-1.8 3.3 3" />
+    </svg>
+  );
+}
+
+/** thinking: a four-point spark */
+export function SparkGlyph({ size = 16 }: { size?: number }) {
+  return (
+    <svg width={size} height={size} viewBox="0 0 16 16" aria-hidden {...S}>
+      <path d="M8 2.2c.5 3 1.8 4.8 5.8 5.8-4 1-5.3 2.800-5.800 5.800-.5-3-1.800-4.800-5.800-5.800 4-1 5.300-2.800 5.800-5.800z" />
+    </svg>
+  );
+}
+
+/** a script an agent ran: braces round a dot */
+export function ScriptGlyph({ size = 16 }: { size?: number }) {
+  return (
+    <svg width={size} height={size} viewBox="0 0 16 16" aria-hidden {...S}>
+      <path d="M5.6 2.8c-1.500 0-2 .7-2 1.900v1.500c0 .9-.5 1.500-1.400 1.800.9.300 1.400.9 1.400 1.800v1.500c0 1.200.5 1.900 2 1.900M10.400 2.800c1.500 0 2 .7 2 1.900v1.500c0 .9.5 1.500 1.400 1.800-.9.300-1.400.9-1.400 1.800v1.500c0 1.200-.5 1.900-2 1.900" />
+      <circle cx="8" cy="8" r="0.6" fill="currentColor" stroke="none" />
+    </svg>
+  );
+}
+
+/** done: a tick */
+export function TickGlyph({ size = 16 }: { size?: number }) {
+  return (
+    <svg width={size} height={size} viewBox="0 0 16 16" aria-hidden {...S}>
+      <path d="M3.4 8.4l3 3 6.200-6.600" />
+    </svg>
+  );
+}

@@ -76,7 +76,8 @@ export const VENDORS: Record<Vendor, VendorInfo> = {
     company: "Google",
     keyPage: "https://aistudio.google.com/apikey",
     keyHint: "AIza…",
-    keyShape: /^[A-Za-z0-9_-]{30,200}$/,
+    // AI Studio's keys are AIza… (39), and its newer ones carry dots (AQ.…): the shape only refuses what no key is
+    keyShape: /^[A-Za-z0-9_.-]{20,400}$/,
     builtin: ["gemini-2.5-pro", "gemini-2.5-flash"],
     chatModel: /gemini-(?!.*(embedding|image|tts|audio|live))/i,
   },
@@ -215,11 +216,42 @@ export async function vendorFailure(v: Vendor, res: Response): Promise<string> {
 
 const modelsCache = new Map<Vendor, { at: number; models: string[] }>();
 
+/**
+ * Why a vendor turned a key down, from its status and its own words. Google answers a key it doesn't know with 400
+ * ("API key not valid"), not 401, and a key whose project hasn't the API on with 403 (SERVICE_DISABLED): each is a
+ * different thing for a person to do, so each has its own name.
+ */
+export type KeyRefusal = "key-refused" | "key-no-api" | "key-restricted" | "key-no-billing";
+export function keyRefusal(status: number, body: string): KeyRefusal | null {
+  const b = body.toLowerCase();
+  if (status === 401) return "key-refused";
+  if (status === 400 && /api[ _]key|api_key_invalid|invalid.*key/.test(b)) return "key-refused";
+  if (status === 403 || status === 400) {
+    if (/service_disabled|has not been used in project|is disabled|not enabled/.test(b)) return "key-no-api";
+    if (/api_key_(http_referrer|ip_address|android_app|ios_app|service)_blocked|are blocked|referer|restrict/.test(b)) return "key-restricted";
+    if (/billing|quota|insufficient/.test(b)) return "key-no-billing";
+  }
+  return status === 403 ? "key-refused" : null;
+}
+
+/** a pasted key as the vendor issued it: no quotes, spaces, line breaks or the invisible characters a copy can carry */
+export function tidyKey(raw: unknown): string {
+  if (typeof raw !== "string") return "";
+  return raw
+    .replace(/[​-‍⁠﻿ ]/g, "")
+    .trim()
+    .replace(/^(?:export\s+)?[A-Z][A-Z0-9_]*\s*=\s*/, "")
+    .replace(/^["'`]+|["'`;,]+$/g, "")
+    .replace(/\s+/g, "");
+}
+
 async function listModels(v: Vendor, key?: string): Promise<string[]> {
   const res = await vendorFetch(v, "/models", { key, timeoutMs: 15_000 });
   if (!res.ok) {
-    const e = new HttpError(res.status === 401 || res.status === 403 ? 400 : 502, await vendorFailure(v, res));
-    (e as { auth?: boolean }).auth = res.status === 401 || res.status === 403;
+    const text = scrub((await res.clone().text().catch(() => "")).slice(0, 2000));
+    const why = keyRefusal(res.status, text);
+    const e = new HttpError(why ? 400 : 502, await vendorFailure(v, res));
+    (e as { why?: KeyRefusal | null }).why = why;
     throw e;
   }
   const json = (await res.json().catch(() => ({}))) as { data?: Array<{ id?: unknown }> };
@@ -250,8 +282,8 @@ export function parseVendor(raw: unknown): Vendor {
 /** an admin, in person, stores a vendor's key (and Amazon's region): checked against the vendor's model list first, then sealed */
 export async function setVendorKey(user: Pick<UserInfo, "id" | "name">, v: Vendor, raw: unknown, rawRegion?: unknown): Promise<VendorState> {
   const i = VENDORS[v];
-  const key = typeof raw === "string" ? raw.trim() : "";
-  if (!i.keyShape.test(key)) throw new HttpError(400, `That doesn't look like ${i.company === "Amazon Bedrock" ? "a Bedrock API key" : `an ${i.company} API key`} (${i.keyHint}, one line).`);
+  const key = tidyKey(raw);
+  if (!i.keyShape.test(key)) throw new HttpError(400, `That doesn't look like ${i.company === "Amazon Bedrock" ? "a Bedrock API key" : `${/^[AEIOU]/.test(i.company) ? "an" : "a"} ${i.company} API key`} (${i.keyHint}, one line).`, "key-shape");
   let region: string | null = null;
   if (i.region && rawRegion !== undefined && rawRegion !== null && rawRegion !== "") {
     region = typeof rawRegion === "string" ? rawRegion.trim().toLowerCase() : "";
@@ -264,8 +296,13 @@ export async function setVendorKey(user: Pick<UserInfo, "id" | "name">, v: Vendo
     models = await listModels(v, key);
   } catch (e) {
     if (region) store(user, `${v}_region`, before === DEFAULT_REGION ? "" : (before ?? ""));
-    if ((e as { auth?: boolean }).auth) throw new HttpError(400, `${i.company} didn't accept that key. Check it at ${i.keyPage}.`);
-    throw new HttpError(502, `Couldn't reach ${i.company} to check the key, so it wasn't saved: ${scrub((e as Error).message).slice(0, 200)}`);
+    const why = (e as { why?: KeyRefusal | null }).why;
+    if (why === "key-refused") throw new HttpError(400, `${i.company} didn't accept that key: it doesn't know it. Copy it again from ${new URL(i.keyPage).host} (the whole key, with its copy button) and paste it here.`, why);
+    if (why === "key-no-api") throw new HttpError(400, v === "gemini" ? `The key is real, but its Google Cloud project hasn't turned the Gemini API on. Make the key in AI Studio (it turns the API on), or enable the Generative Language API for that project.` : `The key is real, but ${i.company} hasn't turned this API on for its account or project. Turn it on at ${new URL(i.keyPage).host}, then try again.`, why);
+    if (why === "key-restricted") throw new HttpError(400, `The key is real, but it is restricted (to a website, an app, an address or other APIs), so this server can't use it. Make an unrestricted key for Foundation, or allow the ${i.label} API and this computer on it.`, why);
+    if (why === "key-no-billing") throw new HttpError(400, `${i.company} knows the key, but its account can't be charged or is over its quota. Check billing on ${i.company}'s site, then try again.`, why);
+    if (e instanceof HttpError) throw new HttpError(502, `${scrub(e.message).slice(0, 300)} The key wasn't saved.`, "vendor-answer");
+    throw new HttpError(502, `Couldn't reach ${i.company} to check the key, so it wasn't saved. Is this computer online? (${scrub((e as Error).message).slice(0, 160)})`, "vendor-unreachable");
   }
   store(user, `${v}_key`, key, { secret: true });
   modelsCache.delete(v);

@@ -60,6 +60,45 @@ function filePath(sha: string) {
   return join(config.dataDir, "files", sha);
 }
 
+// ---------- pictures an ask names (the agent pane's composer, 2026-12-09) ----------
+//
+// A person drops a picture into the box they write to an agent in: it is uploaded to the grid first (an archived
+// upload, like any other) and the ask names it by its own address, /files/f_…. A run on a model API then sees those
+// pictures as pictures. The request never says which files: the server reads the addresses out of the ask and keeps
+// only the ones that are this grid's own, still there, a picture a model can read, and small enough to send.
+
+const ASK_PICTURE = /\/files\/(f_[0-9a-f]{16})(?![0-9a-f])/g;
+const ASK_PICTURE_MIMES = new Set(["image/png", "image/jpeg", "image/webp", "image/gif"]);
+export const ASK_PICTURES_MAX = 6;
+export const ASK_PICTURE_BYTES = 5 * 1024 * 1024;
+
+export interface AskPicture {
+  id: string;
+  name: string;
+  mime: "image/png" | "image/jpeg" | "image/webp" | "image/gif";
+  base64: string;
+}
+
+/** the grid's own pictures a prompt names, as a model can be given them (never another grid's, never an archived one) */
+export function askPictures(boardId: string, prompt: string): AskPicture[] {
+  const out: AskPicture[] = [];
+  const seen = new Set<string>();
+  for (const m of prompt.matchAll(ASK_PICTURE)) {
+    if (out.length >= ASK_PICTURES_MAX) break;
+    const id = m[1];
+    if (seen.has(id)) continue;
+    seen.add(id);
+    const row = one<FileRow>("select * from files where id = ? and board_id = ? and archived_at is null", id, boardId);
+    if (!row || !ASK_PICTURE_MIMES.has(row.mime) || row.size > ASK_PICTURE_BYTES) continue;
+    try {
+      out.push({ id: row.id, name: row.name, mime: row.mime as AskPicture["mime"], base64: readFileSync(filePath(row.sha256)).toString("base64") });
+    } catch {
+      // the bytes are gone from this disk: the ask still names the file, and read_file says what it can
+    }
+  }
+  return out;
+}
+
 // ---------- what a file may be served as ----------
 //
 // Files are served from the app's own origin, so a file that a browser would run (a page, a script, an SVG or

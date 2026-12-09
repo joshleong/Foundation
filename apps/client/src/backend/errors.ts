@@ -15,6 +15,8 @@ export class ApiError extends Error {
   constructor(
     public status: number,
     message: string,
+    /** the server's short name for why, when it gave one (a guide card is picked by it) */
+    public code?: string,
   ) {
     super(message);
   }

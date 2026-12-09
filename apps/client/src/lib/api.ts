@@ -158,7 +158,7 @@ export async function api<T = unknown>(path: string, init: RequestInit & { json?
   }
   // 426: this client is older than the server still works with. The update card takes it from here (update/updater.ts)
   if (res.status === 426 && typeof window !== "undefined") window.dispatchEvent(new CustomEvent("foundation:client-too-old", { detail: body.error }));
-  if (!res.ok) throw new ApiError(res.status, body.error ?? res.statusText);
+  if (!res.ok) throw new ApiError(res.status, body.error ?? res.statusText, (body as { code?: unknown }).code === undefined ? undefined : String((body as { code?: unknown }).code));
   return body as T;
 }
 

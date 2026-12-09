@@ -21,6 +21,10 @@ import { DatabaseSync } from "node:sqlite";
 const serverDir = resolve(import.meta.dirname, "..");
 const SERVICE = "s".repeat(40);
 const GOOD = `sk-proj-${"v".repeat(36)}KEYG`;
+// a Google key in its newer shape (dots in it); the stand-in answers Google's way: 400, never 401, for a key it doesn't know
+// a real key whose project has not the API on (made of one letter: no secret scanner should take it for one)
+const GOOGLE_NO_API = `AIza${"n".repeat(35)}`;
+const GOOGLE_GOOD = `AQ.${"g".repeat(30)}.Ab_cd-KEYQ`;
 
 const freePort = () =>
   new Promise<number>((ok, fail) => {
@@ -49,6 +53,12 @@ const vendor = createHttp(async (req, res) => {
     res.writeHead(status, { "content-type": "application/json" });
     res.end(JSON.stringify(json));
   };
+  if (req.url?.startsWith("/google/")) {
+    if (auth === `Bearer ${GOOGLE_NO_API}`) return send(403, { error: { code: 403, message: "Generative Language API has not been used in project 1 before or it is disabled.", status: "PERMISSION_DENIED", details: [{ reason: "SERVICE_DISABLED" }] } });
+    if (auth !== `Bearer ${GOOGLE_GOOD}`) return send(400, { error: { code: 400, message: "API key not valid. Please pass a valid API key.", status: "INVALID_ARGUMENT", details: [{ reason: "API_KEY_INVALID" }] } });
+    if (req.url === "/google/models") return send(200, { data: [{ id: "models/gemini-2.5-pro" }, { id: "models/gemini-2.5-flash" }, { id: "models/gemini-embedding-001" }] });
+    return send(404, { error: { message: "no such route" } });
+  }
   if (auth !== `Bearer ${GOOD}`) return send(401, { error: { message: "Incorrect API key provided" } });
   if (req.url === "/v1/models") return send(200, { data: [{ id: "gpt-test-1" }, { id: "gpt-test-2" }, { id: "text-embedding-3-small" }] });
   if (req.url === "/v1/chat/completions") {
@@ -82,6 +92,7 @@ before(async () => {
     FOUNDATION_SERVICE_TOKEN: SERVICE,
     FOUNDATION_CLAUDE_CLI: join(home, "no-claude"),
     FOUNDATION_VENDOR_BASE_OPENAI: vendorBase,
+    FOUNDATION_VENDOR_BASE_GEMINI: `${vendorBase.slice(0, -"/v1".length)}/google`,
     ANTHROPIC_BASE_URL: "http://127.0.0.1:9",
     T3_CLI: join(home, "no-t3"),
     T3_URL: "http://127.0.0.1:9",
@@ -219,10 +230,44 @@ test("a ChatGPT seat runs on OpenAI's API with the board tools, on its own model
   const tool = (asks[1].body.messages as Array<{ role: string; tool_call_id?: string; content: string }>).find((m) => m.role === "tool");
   assert.equal(tool?.tool_call_id, "call_1");
   assert.ok(tool!.content.length > 10, "the board went back to the model");
+  // a picture the ask names goes to the model as a picture, only if it is this grid's own file (files.ts askPictures)
+  const png = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==", "base64");
+  const up = await fetch(`${base}/api/files?board=company&name=dot.png`, { method: "POST", headers: { cookie: ada, origin: "http://localhost:1430", "content-type": "image/png" }, body: png });
+  assert.equal(up.status, 200);
+  const { file } = (await up.json()) as { file: { id: string; url: string } };
+  const mark = seen.length;
+  const shown = await call("POST", "/api/agent", { cookie: ada, body: { board: "company", prompt: `what is this? ![dot](${file.url}) and ![gone](/files/f_0000000000000000)`, seat: seated.json.seat.id } });
+  assert.match(shown.text, /"type":"done","runtime":"vendor"/);
+  const first = seen.slice(mark).find((s) => s.path === "/v1/chat/completions")!;
+  const mine = (first.body.messages as Array<{ role: string; content: unknown }>).filter((m) => m.role === "user").at(-1)!;
+  assert.ok(Array.isArray(mine.content), "words and pictures");
+  const parts = mine.content as Array<{ type: string; image_url?: { url: string } }>;
+  assert.equal(parts.filter((x) => x.type === "image_url").length, 1, "the grid's own picture, and not a file that isn't there");
+  assert.ok(parts.find((x) => x.type === "image_url")!.image_url!.url.startsWith("data:image/png;base64,iVBOR"));
   // forgetting the key needs confirm, then the seat stops
   const boss = await signIn("boss@example.test");
   assert.equal((await call("DELETE", "/api/agents/vendors/openai/key", { cookie: boss, body: {} })).status, 400);
   assert.equal((await call("DELETE", "/api/agents/vendors/openai/key", { cookie: boss, body: { confirm: true } })).json.vendor.configured, false);
   const after = await call("POST", "/api/agent", { cookie: ada, body: { board: "company", prompt: "again", seat: seated.json.seat.id } });
   assert.match(after.text, /no key is set/);
+});
+
+test("a Google key: a newer key with dots in it is taken, and a refusal says which kind it was (Google answers 400, not 401)", async () => {
+  const boss = await signIn("boss@example.test");
+  // a pasted key with a line break, quotes and a zero-width space is the same key
+  const put = await call("PUT", "/api/agents/vendors/gemini/key", { cookie: boss, body: { key: ` "${GOOGLE_GOOD}"​
+` } });
+  assert.equal(put.status, 200, put.text);
+  assert.equal(put.json.vendor.last4, "KEYQ");
+  assert.equal(put.json.vendor.model, "gemini-2.5-pro");
+  assert.equal((await call("DELETE", "/api/agents/vendors/gemini/key", { cookie: boss, body: { confirm: true } })).status, 200);
+  const unknown = await call("PUT", "/api/agents/vendors/gemini/key", { cookie: boss, body: { key: `AIza${"x".repeat(35)}` } });
+  assert.equal(unknown.status, 400, unknown.text);
+  assert.equal(unknown.json.code, "key-refused");
+  assert.match(unknown.json.error, /Google didn't accept that key/);
+  const off = await call("PUT", "/api/agents/vendors/gemini/key", { cookie: boss, body: { key: GOOGLE_NO_API } });
+  assert.equal(off.status, 400, off.text);
+  assert.equal(off.json.code, "key-no-api");
+  assert.equal((await call("PUT", "/api/agents/vendors/gemini/key", { cookie: boss, body: { key: "short" } })).json.code, "key-shape");
+  assert.equal((await call("GET", "/api/agents/vendors", { cookie: boss })).json.vendors.find((v: { vendor: string }) => v.vendor === "gemini").configured, false, "a refused key is not kept");
 });

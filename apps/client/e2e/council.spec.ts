@@ -438,36 +438,47 @@ test("the grid's council stands on the window's bottom edge, no panel; with nobo
   await council.locator("[data-council-add]").first().click();
   const add = ada.locator("[data-add-agent]");
   await expect(add.locator('[data-add-kind="claude"]')).toContainText("ready");
-  await expect(add.locator('[data-add-step="2"]')).toHaveAttribute("data-add-state", "wait");
+  // 2026-12-09: the kinds are a grid, and a kind's steps show only once it is picked
+  await expect(add.locator("[data-add-step]")).toHaveCount(0);
   // 2026-12-02: ChatGPT, Gemini, Kimi and Amazon are kinds of their own, by API, beside Claude; T3 is its own harness, last
   await expect(add.locator("[data-add-kind]")).toHaveCount(6);
   expect(await add.locator("[data-add-kind]").evaluateAll((els) => els.map((e) => e.getAttribute("data-add-kind")))).toEqual(["claude", "openai", "gemini", "kimi", "amazon", "t3"]);
   // (this server runs the scripted stand-in, which answers for every kind: ready, with no key)
   await expect(add.locator('[data-add-kind="gemini"]')).toContainText("ready");
   await add.locator('[data-add-kind="gemini"]').click();
-  // its steps: the key's page, the key (stored here by an admin), then the seat's model once there's a key
-  await expect(add.locator('[data-add-vendor="gemini"] [data-way-step]')).toHaveCount(3);
+  // its own page: a step index (Connect, Model, Character, Name) open on Connect, where the key is (stored here by an admin)
+  expect(await add.locator("[data-add-step]").evaluateAll((els) => els.map((e) => e.getAttribute("data-add-step")))).toEqual(["connect", "model", "character", "name"]);
+  await expect(add.locator('[data-add-step="connect"]')).toHaveAttribute("data-add-state", "open");
   await expect(add.locator('[data-add-vendor="gemini"] [data-setup-key]')).toBeVisible();
+  // other ways, under the main path: where a key is made, and a way that isn't built says so
+  await expect(add.locator("[data-add-others] [data-add-key-page]")).toBeVisible();
+  await expect(add.locator('[data-add-other="gcp"]')).toContainText("Not built");
   await settle(ada, 300);
   await ada.screenshot({ path: `${PILL}/04_add-gemini-by-api-day.png` });
-  await add.locator('[data-add-step="1"] .add-link').click();
+  await add.locator("[data-add-change]").click();
   await add.locator('[data-add-kind="claude"]').click();
   // Claude has three ways to be connected (2026-11-24: account, API key, federated; T3 is a kind of its own); the one that already is, is the one open
   await expect(add.locator("[data-add-way]")).toHaveCount(3);
   await expect(add.locator('[data-add-way="account"]')).toHaveAttribute("data-add-way-ready", "yes");
   await expect(add.locator('[data-add-way="account"]')).toHaveClass(/is-on/);
-  // one line says how the way stands (2026-11-24): ready, and what it runs on
+  // Next opens Connect, where one line says how the way stands (2026-11-24): ready, and what it runs on
+  await add.locator("[data-add-next]").click();
   await expect(add.locator('[data-add-connect="ready"] [data-setup-ready="account"]')).toContainText("Ready ·");
-  // another way lays out its steps: the key's page, the key, the model (or, on a server older than the app, says so)
+  // another way has its own Connect step: the key (or, on a server older than the app, a card that says so)
+  await add.locator('[data-add-step="way"] button').click();
   await add.locator('[data-add-way="api"] .add-way-head').click();
-  await expect(add.locator('[data-add-way="api"] [data-way-step], [data-add-way="api"] [data-add-older]').first()).toBeVisible();
+  await add.locator("[data-add-next]").click();
+  await expect(add.locator("[data-add-connect] [data-setup-key], [data-add-connect] [data-add-older]").first()).toBeVisible();
   await settle(ada, 300);
   await ada.screenshot({ path: `${SHOTS}/12c_ways-to-connect.png` });
+  await add.locator('[data-add-step="way"] button').click();
   await add.locator('[data-add-way="account"] .add-way-head').click();
-  // an avatar is chosen already (the approved character), so skipping the step still gives it a face
+  // a character is chosen already (the approved one), so skipping the step still gives it a face
+  await add.locator('[data-add-step="character"] button').click();
   await expect(add.locator(".add-avatar.is-on")).toHaveAttribute("data-add-avatar", "Mochi");
   await settle(ada, 300);
   await ada.screenshot({ path: `${SHOTS}/12a_adding-an-agent.png` });
+  await add.locator('[data-add-step="name"] button').click();
   await add.locator("[data-add-submit]").click();
   await expect(ada.locator("[data-add-agent]")).toHaveCount(0);
   const seat = council.locator('[data-council-agent="claude"]');

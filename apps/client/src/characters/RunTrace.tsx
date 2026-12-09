@@ -151,16 +151,15 @@ function useSeatRuns(board: string | undefined, name: string, status: CouncilSea
 
 const fromTurn = (t: Turn, session: string): TraceRun => ({ id: t.runId, session, prompt: t.prompt, status: t.status, at: t.at, events: t.events });
 
-export function RunTrace({ seat }: { seat: CouncilSeat }) {
+/** this person's runs of a seat, newest first: the one this window is streaming (the freshest record of it) and the server's list for the rest */
+export function useSeatTurns(seat: CouncilSeat): TraceRun[] {
   const board = useActiveBoard();
   const name = seat.alias ?? seat.name;
   const fetched = useSeatRuns(board?.boardId, name, seat.status);
   const liveId = seat.session ?? (seat.crewId ? crewAsk(seat.crewId)?.session : undefined);
   const live = useSession(liveId ?? null);
   const liveTurn = live.turns.at(-1);
-  const [shown, setShown] = useState(0);
-  // the run this window streams is the freshest record of it; the server's list fills in the rest
-  const runs = useMemo(() => {
+  return useMemo(() => {
     const list = [...fetched];
     if (liveTurn && liveId) {
       const mine = fromTurn(liveTurn, liveId);
@@ -170,6 +169,12 @@ export function RunTrace({ seat }: { seat: CouncilSeat }) {
     }
     return list.sort((a, b) => b.at - a.at);
   }, [fetched, liveTurn, liveId]);
+}
+
+export function RunTrace({ seat }: { seat: CouncilSeat }) {
+  const name = seat.alias ?? seat.name;
+  const [shown, setShown] = useState(0);
+  const runs = useSeatTurns(seat);
   const run = runs[Math.min(shown, runs.length - 1)];
   return (
     <div className="thinking-module" data-thinking-module={name}>

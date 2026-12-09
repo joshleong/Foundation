@@ -1835,7 +1835,7 @@ const server = createServer(async (rawReq, res: ServerResponse) => {
   } catch (e) {
     const status = e instanceof HttpError ? e.status : 500;
     if (status === 500) console.error(e);
-    if (!res.headersSent) json(res, { error: (e as Error).message }, status);
+    if (!res.headersSent) json(res, { error: (e as Error).message, ...(e instanceof HttpError && e.code ? { code: e.code } : {}) }, status);
     else res.end();
   }
 });

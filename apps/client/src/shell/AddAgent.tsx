@@ -1,33 +1,33 @@
 /**
- * Adding an agent to a council, in the agents panel on the right. Four steps on one sheet, each open
- * only when the one before is settled.
+ * Adding an agent to a council, in the agents panel on the right.
  *
- * 2026-11-24 (Josh: "I tried to add one via the API key, but it seemed like it was going through T3 …
- * There really should only be three types of Claude agents"): re-cut by **kind** (docs/agent-harness.md §1).
+ * 2026-12-09 (Josh: "The agent api options themselves should be presented as a two column grid with very minimal
+ * descriptions added"; "in each individual adding of agents I think we should have a index panel that goes to the
+ * next step … design this as thoughtful other options and always guide the user to the right way of doing things,
+ * show errors and warnings and next steps as cards"): re-cut as a guided sequence.
  *
- *  1. **Kind.** *Claude*, run by Foundation itself, or *A T3 session*, where T3 Code runs the agent.
- *     Each says in one sentence where it runs and who pays (the server's `runs` when it sends one).
- *  2. **Connect.** Claude has exactly three ways, each with its live readiness from
- *     `GET /api/agents/claude`: *Claude account on this computer* (`claude-account`: the server starts
- *     Claude Code here on this computer's sign-in; not a connection to any Claude Code window you have
- *     open), *API key* (`claude-api`: straight to Anthropic, on the key's credits; the key stored by an
- *     admin, the model chosen from Anthropic's list) and *Federated identity* (`claude-federated`: the
- *     organization's sign-in; the server's `why` when it isn't set up). *A T3 session* first asks which
- *     agent (Claude, ChatGPT, Gemini, Kimi, DeepSeek, a local model), then that agent's ways as before:
- *     signed in through T3, a key T3 keeps, or a local model. Nothing under Claude says T3.
- *     A Claude Code you run yourself is none of these: "Using Claude Code yourself?" opens the MCP block.
- *  3. **Avatar.** The approved characters; one is chosen already (an abstract one nobody wears).
- *  4. **Add.** To the section or the grid the council is for (kept while the panel is open, even after
- *     the council itself is put away). One of T3's agents also gets its own session in that section.
+ *  - **The kind grid.** Two columns of tiles: the mark, the name, one muted line, and how it stands as a quiet chip.
+ *  - **The kind's own page.** A head (mark, name, where it runs and who pays, Change) and a step index. One step's
+ *    body shows at a time, with Back and Next at the foot in the same place on every step. The steps are a typed
+ *    list per kind (`kindSteps`): Claude is Way → Connect → Model (API key and federated only) → Character → Name;
+ *    ChatGPT, Gemini, Kimi and Amazon are Connect → Model → Character → Name; a T3 session is Way → Connect →
+ *    Character → Name. A step opens only when every step before it is met.
+ *  - **Other ways.** Under a Connect step's main path: where a key is made, Claude's other ways, the same agent as a
+ *    T3 session, a Claude Code you run yourself. A way that isn't built is shown with the reason, not hidden.
+ *  - **Guide cards** (GuideCard.tsx) say what went wrong, what to watch for and what to do next.
  *
- * An older server (404 on the Claude routes) gets today's flow: its one Claude agent on the account way,
- * and a line saying the server is older than the app on the other two.
+ * What a kind is has not changed (2026-11-24, docs/agent-harness.md §1; 2026-12-02 for the other labs): *Claude* is
+ * run by Foundation itself in exactly three ways, each with its live readiness from `GET /api/agents/claude`
+ * (`claude-account`: this computer's Claude sign-in, not a connection to a Claude Code window you have open;
+ * `claude-api`: straight to Anthropic on a key an admin stores; `claude-federated`: the organization's sign-in).
+ * *ChatGPT*, *Gemini*, *Kimi* and *Amazon* run on the vendor's API on a key an admin stores (VendorSetup.tsx).
+ * *A T3 session* is a program on this computer that T3 Code runs: one way an agent is represented on a council,
+ * not the council's harness (Josh, 2026-12-09). Adding to the section or the grid the council is for is kept while
+ * the panel is open, even after the council itself is put away. Nothing here starts a program or stores a key
+ * without a person's press.
  *
- * 2026-12-02 (Josh: "we should have T3 as a separate agent harness, and also add back Gemini, ChatGPT, Kimi, and …
- * [Amazon's] open-weight model … which I believe currently only can be operated by API"): step 1 offers *ChatGPT*,
- * *Gemini*, *Kimi* and *Amazon* as kinds of their own beside Claude, each run by Foundation on the vendor's API on a
- * key an admin stores (VendorSetup.tsx, server vendors.ts), and *T3* last, as the separate harness it is (the
- * programs T3 runs on this computer: Codex, Antigravity, Claude Code, a local model).
+ * An older server (404 on the Claude routes) gets its one Claude agent on the account way, and a card saying the
+ * server is older than the app on the other two.
  */
 
 import { useEffect, useMemo, useState } from "react";
@@ -46,8 +46,9 @@ import { startAvatar } from "../lib/characterStudio";
 import { ProviderMark, providerOf, type Provider } from "../characters/providers";
 import { chooseAvatar, readyCharacters, useRoster, type RosterCharacter } from "../characters/roster";
 import { T3AddForm, type T3Agent, type T3Local, type T3Preset } from "./AgentsPane";
-import { ClaudeKey, ClaudeModelPicker, Federation, McpConnect, OLDER_WORDS, Readiness, wayState, type ClaudeWayId } from "./AgentSetup";
-import { VendorConnect } from "./VendorSetup";
+import { ClaudeKey, ClaudeModelPicker, Federation, McpConnect, OlderCard, Readiness, wayState, type ClaudeWayId } from "./AgentSetup";
+import { VendorConnect, VendorModelPicker } from "./VendorSetup";
+import { GuideCard } from "./GuideCard";
 import { refreshVendors, useVendors, type VendorId } from "../lib/vendorAgents";
 import type { CouncilRole } from "@foundation/protocol";
 import { RolePicker } from "../characters/CouncilSession";
@@ -66,14 +67,17 @@ export interface Way {
   what: string;
 }
 
-/** the kinds, each in one sentence: where it runs and who pays; each with the mark it wears */
-export const KINDS: Array<{ id: KindId; label: string; what: string; provider?: Provider }> = [
-  { id: "claude", label: "Claude", provider: "claude", what: "Run by Foundation itself, in one of three ways: this computer's Claude sign-in, an API key, or your organization's sign-in." },
-  { id: "openai", label: "ChatGPT", provider: "chatgpt", what: "OpenAI's models, run by Foundation on OpenAI's API. A key an admin stores here pays." },
-  { id: "gemini", label: "Gemini", provider: "gemini", what: "Google's Gemini, run by Foundation on the Gemini API. A key an admin stores here pays." },
-  { id: "kimi", label: "Kimi", provider: "kimi", what: "Moonshot's Kimi, run by Foundation on Moonshot's API. A key an admin stores here pays." },
-  { id: "amazon", label: "Amazon", provider: "amazon", what: "Amazon's open-weight models, run by Foundation on Amazon Bedrock's API. A Bedrock key an admin stores here pays." },
-  { id: "t3", label: "T3", what: "A separate harness: T3 Code runs an agent program on this computer (Claude Code, Codex, Antigravity or a local model) in a session Foundation starts, paid by whatever that program is signed in to or keyed with." },
+/**
+ * The kinds, each with the mark it wears: `line` is the tile's one muted line, `what` the sentence at the head of
+ * the kind's own page (where it runs and who pays).
+ */
+export const KINDS: Array<{ id: KindId; label: string; line: string; what: string; provider?: Provider }> = [
+  { id: "claude", label: "Claude", provider: "claude", line: "Account, API key or federation", what: "Run by Foundation itself, in one of three ways: this computer's Claude sign-in, an API key, or your organization's sign-in." },
+  { id: "openai", label: "ChatGPT", provider: "chatgpt", line: "OpenAI's API", what: "OpenAI's models, run by Foundation on OpenAI's API. A key an admin stores here pays." },
+  { id: "gemini", label: "Gemini", provider: "gemini", line: "Google's Gemini API", what: "Google's Gemini, run by Foundation on the Gemini API. A key an admin stores here pays." },
+  { id: "kimi", label: "Kimi", provider: "kimi", line: "Moonshot's API", what: "Moonshot's Kimi, run by Foundation on Moonshot's API. A key an admin stores here pays." },
+  { id: "amazon", label: "Amazon", provider: "amazon", line: "Bedrock's open models", what: "Amazon's open-weight models, run by Foundation on Amazon Bedrock's API. A Bedrock key an admin stores here pays." },
+  { id: "t3", label: "A T3 session", line: "A program on this computer", what: "A program on this computer (Claude Code, Codex, Antigravity or a local model), run by T3 Code in a session Foundation starts. Whatever that program is signed in to or keyed with pays." },
 ];
 
 /** a name and a role suggested when a kind is picked (Josh calls the ChatGPT seat Astra, his challenger, and the Gemini one Neon); both editable */
@@ -83,12 +87,22 @@ const SUGGESTED: Partial<Record<KindId, { alias: string; role: CouncilRole }>> =
 const VENDOR_KINDS: VendorId[] = ["openai", "gemini", "kimi", "amazon"];
 export const vendorOfKindId = (k: KindId | null): VendorId | null => (k && (VENDOR_KINDS as string[]).includes(k) ? (k as VendorId) : null);
 
+/** the agent T3 runs for a kind, where it has one (T3 runs no Amazon model) */
+const T3_FOR_KIND: Partial<Record<KindId, Provider>> = { claude: "claude", openai: "chatgpt", gemini: "gemini", kimi: "kimi" };
+
 /** Claude's three ways (docs/agent-harness.md §1), with the server's agent key for each */
 export const CLAUDE_WAYS: Array<Way & { id: ClaudeWayId; key: string }> = [
   { id: "account", key: "claude", title: "Claude account on this computer", what: "Foundation's server starts Claude Code here, on the Claude sign-in this computer already has. Your Claude plan pays; no key." },
   { id: "api", key: "claude-api", title: "API key", what: "Foundation talks to Anthropic directly, on a key an admin stores here. The key's credits pay." },
   { id: "federated", key: "claude-fed", title: "Federated identity", what: "Your organization's sign-in, exchanged for a short-lived token. Your organization's Anthropic workspace pays." },
 ];
+
+/** a Claude way as one of the "Other ways" on another way's Connect step */
+const CLAUDE_OTHER: Record<ClaudeWayId, { name: string; line: string }> = {
+  account: { name: "Use this computer's Claude sign-in", line: "Claude Code here, on your Claude plan. No key." },
+  api: { name: "Use an API key", line: "Straight to Anthropic, on a key an admin stores." },
+  federated: { name: "Use your organization's sign-in (federated identity)", line: "A short-lived token from your identity provider." },
+};
 
 /** an agent T3 runs, and its ways of being connected */
 export interface T3Kind {
@@ -142,6 +156,93 @@ export function defaultAvatar(ready: RosterCharacter[], worn: Record<string, str
   return ready.find((c) => c.set.toLowerCase() === "abstract" && !taken.has(c.id)) ?? ready.find((c) => !taken.has(c.id)) ?? ready.find((c) => c.set.toLowerCase() === "abstract") ?? ready[0];
 }
 
+// ---------- the steps of a kind ----------
+
+export type StepId = "way" | "connect" | "model" | "character" | "name";
+
+/** one step of a kind's page: `met` lets the next one open; unmet, `why` is the one line beside Next */
+export interface StepDef {
+  id: StepId;
+  label: string;
+  met: boolean;
+  why?: string;
+}
+
+/** what the steps are computed from: the same state the panel already has */
+export interface StepFacts {
+  /** a T3 session: which agent T3 runs is chosen (Claude always has a way chosen) */
+  wayPicked: boolean;
+  /** the agent this way connects can take work */
+  connected: boolean;
+  /** unconnected: what is missing, in one line */
+  connectWhy: string;
+  /** Claude: the way runs on the API (a key or federated identity), so the seat has a model to choose */
+  onApi: boolean;
+}
+
+/** a kind's steps, in order */
+export function kindSteps(kind: KindId, f: StepFacts): StepDef[] {
+  const way: StepDef = { id: "way", label: "Way", met: kind === "t3" ? f.wayPicked : true, why: "Choose which agent T3 runs" };
+  const connect: StepDef = { id: "connect", label: "Connect", met: f.connected, why: f.connectWhy };
+  // each has a choice made already (the default model, a character nobody wears, a name chosen for it)
+  const model: StepDef = { id: "model", label: "Model", met: true };
+  const character: StepDef = { id: "character", label: "Character", met: true };
+  const name: StepDef = { id: "name", label: "Name", met: true };
+  if (kind === "claude") return [way, connect, ...(f.onApi ? [model] : []), character, name];
+  if (kind === "t3") return [way, connect, character, name];
+  return [connect, model, character, name];
+}
+
+export type StepState = "open" | "done" | "wait";
+
+/**
+ * Where the person is among the steps. `pick` is the step they asked for and `far` the furthest they have been;
+ * the open step is never past the first unmet one (`limit`), so a key forgotten elsewhere brings them back to it.
+ */
+export function stepStates(steps: StepDef[], pick: StepId | null, far: number): { current: number; limit: number; states: StepState[] } {
+  const unmet = steps.findIndex((s) => !s.met);
+  const limit = unmet < 0 ? Math.max(0, steps.length - 1) : unmet;
+  const current = Math.min(Math.max(0, steps.findIndex((s) => s.id === pick)), limit);
+  const states = steps.map((s, i): StepState => (i === current ? "open" : i <= limit && s.met && (i < current || i <= far) ? "done" : "wait"));
+  return { current, limit, states };
+}
+
+// ---------- glyphs: the top bar's stroke (shell/glyphs.tsx), at the size of the text beside them ----------
+
+const S = { fill: "none", stroke: "currentColor", strokeWidth: 1.3, strokeLinecap: "round" as const, strokeLinejoin: "round" as const };
+const glyph = (d: React.ReactNode, size = 14) => (
+  <svg width={size} height={size} viewBox="0 0 16 16" aria-hidden {...S}>
+    {d}
+  </svg>
+);
+export const KeyGlyph = () =>
+  glyph(
+    <>
+      <circle cx="4.8" cy="8" r="2.6" />
+      <path d="M7.4 8h6.2M11 8v2.2M13.2 8v1.6" />
+    </>,
+  );
+const ComputerGlyph = () => glyph(<path d="M2.8 3.6h10.4v6.6H2.8zM6 12.8h4M8 10.2v2.6" />);
+const OrgGlyph = () => glyph(<path d="M3.5 13.5v-10h6v10M9.5 7h3v6.5M2.5 13.5h11M5.6 6h1.8M5.6 8.5h1.8M5.6 11h1.8" />);
+export const CloudGlyph = () => glyph(<path d="M4.6 12.2a2.8 2.8 0 0 1-.3-5.6 3.8 3.8 0 0 1 7.3.9 2.4 2.4 0 0 1-.2 4.7z" />);
+export const SessionGlyph = () =>
+  glyph(
+    <>
+      <rect x="2" y="3" width="12" height="10" rx="2" />
+      <path d="M4.8 6.6l2 1.6-2 1.6M8.4 10h2.8" />
+    </>,
+  );
+const PlugGlyph = () => glyph(<path d="M6 2.5v3M10 2.5v3M4.5 5.5h7v2.2a3.5 3.5 0 0 1-7 0zM8 11.2v2.3" />);
+const ChevronGlyph = () => glyph(<path d="M6 3.5l4.5 4.5L6 12.5" />, 12);
+const OutGlyph = () => glyph(<path d="M5 11l6.5-6.5M6.5 4.5h5v5" />, 12);
+const TickGlyph = () => (
+  <svg width="12" height="12" viewBox="0 0 12 12" aria-hidden {...S} strokeWidth={1.5}>
+    <path d="M2.5 6.4l2.4 2.4 4.6-5.2" />
+  </svg>
+);
+
+// ---------- the pieces (also drawn on #/design) ----------
+
 /** a command to run in a terminal, with a press to copy it */
 function Cmd({ text }: { text: string }) {
   return (
@@ -165,7 +266,29 @@ function WayStep({ n, done, wait, title, children }: { n: number; done: boolean;
   );
 }
 
-/** the two kinds, each with its sentence and how it stands (also drawn on #/design) */
+/** how a thing stands, quietly: a 6 px dot and a word or two. The state's colour is on the dot only. */
+export function StateChip({ ok, words }: { ok: boolean; words: string }) {
+  if (!words) return null;
+  return (
+    <span className="add-chip" data-ok={ok ? "yes" : "no"}>
+      <i className={`add-chip-dot${ok ? " is-ok" : ""}`} aria-hidden />
+      <span>{words}</span>
+    </span>
+  );
+}
+
+/** a kind's mark: the provider's, or T3 on the panel well (never a crew colour: no agent is at work) */
+function KindMark({ provider }: { provider?: Provider }) {
+  return provider ? (
+    <ProviderMark provider={provider} size={28} />
+  ) : (
+    <span className="add-kind-t3" aria-hidden>
+      T3
+    </span>
+  );
+}
+
+/** the kinds, as a two-column grid of tiles: the mark, the name, one muted line, how it stands */
 export function KindList({ kind, words, onPick }: { kind: KindId | null; words: (id: KindId) => { ok: boolean; words: string }; onPick?: (id: KindId) => void }) {
   return (
     <div className="add-kinds">
@@ -173,12 +296,12 @@ export function KindList({ kind, words, onPick }: { kind: KindId | null; words: 
         const s = words(x.id);
         return (
           <button key={x.id} type="button" className={`add-kind${kind === x.id ? " is-on" : ""}`} data-add-kind={x.id} aria-pressed={kind === x.id} onClick={() => onPick?.(x.id)}>
-            {x.provider ? <ProviderMark provider={x.provider} size={28} /> : <span className="add-kind-t3" aria-hidden>T3</span>}
+            <KindMark provider={x.provider} />
             <span className="add-kind-text">
               <b>{x.label}</b>
-              <span>{x.what}</span>
+              <span>{x.line}</span>
             </span>
-            <span className={`add-kind-state${s.ok ? " is-ok" : ""}`}>{s.words}</span>
+            <StateChip ok={s.ok} words={s.words} />
           </button>
         );
       })}
@@ -186,20 +309,112 @@ export function KindList({ kind, words, onPick }: { kind: KindId | null; words: 
   );
 }
 
-/** one way of connecting: a radio card, its sentence, how it stands, and (open) its body (also drawn on #/design) */
+/** the head of a kind's own page: its mark, its name, where it runs and who pays, and the way back to the grid */
+export function KindHead({ kind, what, onChange }: { kind: KindId; what?: string; onChange?: () => void }) {
+  const k = KINDS.find((x) => x.id === kind)!;
+  return (
+    <header className="add-head" data-add-head={kind}>
+      <KindMark provider={k.provider} />
+      <div className="add-head-text">
+        <b>{k.label}</b>
+        <p>{what ?? k.what}</p>
+      </div>
+      <button type="button" className="add-link" onClick={onChange} data-add-change>
+        Change
+      </button>
+    </header>
+  );
+}
+
+/** the step index: numbered dots joined by a hairline, the open one marked, done ones ticked; a press goes back to a step, never past an unmet one */
+export function StepIndex({ steps, pick, far, onGo }: { steps: StepDef[]; pick: StepId | null; far: number; onGo?: (id: StepId) => void }) {
+  const { current, limit, states } = stepStates(steps, pick, far);
+  return (
+    <ol className="add-index" aria-label="Steps" data-add-index>
+      {steps.map((s, i) => {
+        const can = i <= limit && i !== current;
+        return (
+          <li key={s.id} className={`add-index-item is-${states[i]}`} data-add-step={s.id} data-add-state={states[i]}>
+            <button type="button" disabled={!can} aria-current={i === current ? "step" : undefined} onClick={() => onGo?.(s.id)} data-tip={i > limit ? steps[limit].why : undefined}>
+              <span className="add-index-dot">{states[i] === "done" ? <TickGlyph /> : i + 1}</span>
+              <span className="add-index-label">{s.label}</span>
+            </button>
+          </li>
+        );
+      })}
+    </ol>
+  );
+}
+
+/** one way of connecting: a radio card, its sentence, how it stands, and (open, when it's given one) its body */
 export function WayCard({ id, title, what, ok, state, on, onPick, children }: { id: string; title: string; what: string; ok: boolean; state: string; on: boolean; onPick?: () => void; children?: React.ReactNode }) {
   return (
     <div className={`add-way${on ? " is-on" : ""}${ok ? " is-ready" : ""}`} data-add-way={id} data-add-way-ready={ok ? "yes" : "no"}>
-      <button type="button" className="add-way-head" aria-expanded={on} onClick={onPick}>
+      <button type="button" className="add-way-head" aria-pressed={on} onClick={onPick}>
         <span className="add-way-radio" aria-hidden />
         <span className="add-way-text">
           <b>{title}</b>
           <span className="setup-runs">{what}</span>
         </span>
-        <span className={`add-kind-state${ok ? " is-ok" : ""}`}>{state}</span>
+        <StateChip ok={ok} words={state} />
       </button>
-      {on && <div className="add-way-body">{children}</div>}
+      {on && children && <div className="add-way-body">{children}</div>}
     </div>
+  );
+}
+
+/** one of the other ways: where it leads, in a line. `off` is a way that can't be taken here, and `line` says why. */
+export interface OtherWay {
+  id: string;
+  glyph: React.ReactNode;
+  name: string;
+  line: string;
+  onPress?: () => void;
+  off?: boolean;
+  /** it opens a page in the browser */
+  out?: boolean;
+  /** a test hook the row carries */
+  attr?: string;
+}
+
+/** "Other ways": a quiet group of rows under a step's main path */
+export function OtherWays({ ways }: { ways: OtherWay[] }) {
+  if (!ways.length) return null;
+  return (
+    <section className="add-others" aria-label="Other ways" data-add-others>
+      <span className="add-label">Other ways</span>
+      <div className="add-others-list">
+        {ways.map((w) => (
+          <button key={w.id} type="button" className="add-other" disabled={w.off} onClick={w.onPress} data-add-other={w.id} {...(w.attr ? { [w.attr]: "" } : {})}>
+            <span className="add-other-glyph">{w.glyph}</span>
+            <span className="add-other-text">
+              <b>{w.name}</b>
+              <span>{w.line}</span>
+            </span>
+            {!w.off && <span className="add-other-go">{w.out ? <OutGlyph /> : <ChevronGlyph />}</span>}
+          </button>
+        ))}
+      </div>
+    </section>
+  );
+}
+
+/** the foot of every step, in one place: Back at the left, the reason Next is held (one line), and Next or the last step's own button */
+export function StepFoot({ why, onBack, onNext, children }: { why?: string; onBack?: () => void; onNext?: () => void; children?: React.ReactNode }) {
+  return (
+    <footer className="add-foot">
+      <p className="add-foot-why" data-add-why title={why}>
+        {why ?? ""}
+      </p>
+      <button type="button" className="crew-row-btn" onClick={onBack} data-add-back>
+        Back
+      </button>
+      {children || (
+        <button type="button" className="f-pill is-accent" disabled={!!why} onClick={onNext} data-add-next>
+          Next
+        </button>
+      )}
+    </footer>
   );
 }
 
@@ -231,10 +446,15 @@ export function AddAgent({ onDone }: { onDone(): void }) {
   const admin = ui.role === "admin";
 
   const [kind, setKind] = useState<KindId | null>(null);
+  // the step asked for, and the furthest one reached (the index ticks what is behind)
+  const [stepPick, setStepPick] = useState<StepId | null>(null);
+  const [far, setFar] = useState(0);
   const [claudeWayPick, setClaudeWay] = useState<ClaudeWayId | null>(null);
   const [t3Pick, setT3Pick] = useState<Provider | null>(null);
   const [t3WayPick, setT3Way] = useState<T3WayId | null>(null);
   const [mcpOpen, setMcpOpen] = useState(false);
+  // Gemini on a Google Cloud project: the card that says it isn't built
+  const [gcpOpen, setGcpOpen] = useState(false);
   const [avatar, setAvatar] = useState<string | null>(null);
   const [session, setSession] = useState(true);
   const [busy, setBusy] = useState<string | null>(null);
@@ -271,6 +491,7 @@ export function AddAgent({ onDone }: { onDone(): void }) {
   const t3Way: T3WayId | null = tk ? (t3WayPick && tk.ways.some((w) => w.id === t3WayPick) ? t3WayPick : (tk.ways.find((w) => t3AgentFor(tk, w.id, agents)?.ready)?.id ?? tk.ways[0].id)) : null;
 
   const vendorId = vendorOfKindId(kind);
+  const vendor = vendorId ? vendors.list.find((v) => v.vendor === vendorId) : undefined;
   const found: AvailableAgent | undefined = useMemo(() => {
     if (kind === "claude") return claudeAgentFor(claudeWay, agents, older);
     if (vendorId) return agents.find((a) => a.key === `api:${vendorId}`);
@@ -296,6 +517,11 @@ export function AddAgent({ onDone }: { onDone(): void }) {
       .then(setLocal)
       .catch(() => setLocal(null));
   }, [needsForm, t3Way, tk?.preset]);
+  // a key or an identity stored or forgotten changes which agents can take work: ask at once, not on the next tick
+  const setUp = `${vendor?.configured ?? ""}:${status?.api.configured ?? ""}:${status?.federated.configured ?? ""}`;
+  useEffect(() => {
+    void refreshAvailable();
+  }, [setUp]);
 
   const said = (e: unknown) => toast((e as Error).message, "bad");
   const again = () => {
@@ -353,16 +579,51 @@ export function AddAgent({ onDone }: { onDone(): void }) {
         <McpConnect viewer />
       </div>
     );
-  const step = (n: number, title: string, state: "open" | "done" | "wait", summary: React.ReactNode, body: React.ReactNode) => (
-    <section className={`add-step is-${state}`} data-add-step={n} data-add-state={state}>
-      <header className="add-step-head">
-        <span className="add-step-n">{state === "done" ? "✓" : n}</span>
-        <b>{title}</b>
-        {state !== "open" && <span className="add-step-sum">{summary}</span>}
-      </header>
-      {state !== "wait" && body}
-    </section>
-  );
+
+  /** a kind is picked (or, with null, put back): the steps start again, with the name and role suggested for it */
+  const pickKind = (id: KindId | null) => {
+    setKind(id);
+    setStepPick(null);
+    setFar(0);
+    setFormError(null);
+    setSeatModel(null);
+    setGcpOpen(false);
+    if (!id) return;
+    const s = SUGGESTED[id];
+    setRole(s?.role ?? "builder");
+    setAlias(s && !takenNames.has(s.alias.toLowerCase()) ? s.alias : "");
+  };
+
+  // ---------- the steps ----------
+
+  const claudeSt = wayState(claudeWay, claudeAgentFor(claudeWay, agents, older), status, older);
+  const claudeTitle = CLAUDE_WAYS.find((w) => w.id === claudeWay)!.title;
+  const connectWhy =
+    kind === "claude"
+      ? claudeSt.short
+        ? `${claudeTitle}: ${claudeSt.short}`
+        : "Asking the server…"
+      : vendorId
+        ? !vendors.loaded
+          ? "Asking the server…"
+          : !vendor
+            ? "The server is older than this app"
+            : vendor.configured
+              ? (found?.why ?? `Checking the ${vendor.company} key…`)
+              : `Store a ${vendor.company} key first`
+        : !t3On
+          ? "Start T3 first"
+          : `${found?.name ?? tk?.label ?? "It"} isn't connected yet`;
+  const steps = kind ? kindSteps(kind, { wayPicked: !!tk, connected, connectWhy, onApi: claudeWay !== "account" }) : [];
+  const { current, limit } = stepStates(steps, stepPick, far);
+  const step: StepDef | undefined = steps[current];
+  const go = (id: StepId) => {
+    const i = steps.findIndex((s) => s.id === id);
+    if (i < 0) return;
+    setStepPick(id);
+    if (i <= limit) setFar((f) => Math.max(f, i));
+  };
+
   const mcpLink = (
     <button type="button" className="setup-link" onClick={() => setMcpOpen(true)} data-add-mcp-link>
       Using Claude Code yourself?
@@ -376,21 +637,31 @@ export function AddAgent({ onDone }: { onDone(): void }) {
 
   // ---------- Claude's three ways ----------
 
-  const claudeBody = (way: ClaudeWayId) => {
-    const agent = claudeAgentFor(way, agents, older);
+  const claudeWays = (
+    <>
+      <p className="add-note">Three ways to run Claude. Pick one; each says how it stands right now.</p>
+      {older && <OlderCard body="Only its own Claude is offered. Restart the server for the API key and federated ways." />}
+      {CLAUDE_WAYS.map((w) => {
+        const s = wayState(w.id, claudeAgentFor(w.id, agents, older), status, older);
+        return <WayCard key={w.id} id={w.id} title={w.title} what={runsOf(w.key) ?? w.what} ok={s.ok} state={s.short} on={claudeWay === w.id} onPick={() => (setClaudeWay(w.id), setSeatModel(null))} />;
+      })}
+    </>
+  );
+
+  const claudeConnect = () => {
     // one line, one state: ready and on what, or what's missing, in the server's words
-    const line = <Readiness {...wayState(way, agent, status, older)} attr={way} />;
-    const ready = !!agent?.ready;
-    const modelPicker = <ClaudeModelPicker status={status} admin={admin} seat={{ value: seatModelPick, onPick: setSeatModel }} />;
-    if (way === "account") {
+    const line = <Readiness {...claudeSt} attr={claudeWay} />;
+    const head = <span className="add-label">{claudeTitle}</span>;
+    if (claudeWay === "account") {
       // a ready agent on this way settles both steps (a test server's scripted stand-in has no Claude Code at all)
-      const installed = ready || (!older && !!status?.account.installed);
-      const signedIn = ready || (!older && status?.account.signedIn === true);
+      const installed = connected || (!older && !!status?.account.installed);
+      const signedIn = connected || (!older && status?.account.signedIn === true);
       return (
         <>
+          {head}
           {line}
           <p className="add-note" data-add-account-note>
-            It is the same sign-in Claude Code uses on this computer. It is <b>not</b> a connection to a Claude Code window you have open: Foundation starts its own Claude Code for each ask. {mcpLink}
+            It is the same sign-in Claude Code uses on this computer. It is <b>not</b> a connection to a Claude Code window you have open: Foundation starts its own Claude Code for each ask.
           </p>
           <ol className="way-steps">
             <WayStep n={1} done={installed} title="Install Claude Code on this computer">
@@ -410,72 +681,48 @@ export function AddAgent({ onDone }: { onDone(): void }) {
     }
     if (older)
       return (
-        <p className="setup-older" data-add-older>
-          {OLDER_WORDS}
-        </p>
-      );
-    if (way === "api") {
-      const stored = !!status?.api.configured;
-      return (
         <>
-          {line}
-          <ol className="way-steps">
-            <WayStep n={1} done={stored} title="Make a key on Anthropic's console">
-              <p>It opens in your browser. Sign in there, make a key, and copy it.</p>
-              <button type="button" className="f-pill" onClick={() => void openExternal("https://console.anthropic.com/settings/keys")} data-add-key-page>
-                Open console.anthropic.com ↗
-              </button>
-            </WayStep>
-            <WayStep n={2} done={false} title={stored ? "The key" : "Store it here"}>
-              <ClaudeKey api={status?.api ?? null} admin={admin} />
-            </WayStep>
-            <WayStep n={3} done={false} wait={!stored && !ready} title="This seat's model">
-              {modelPicker}
-            </WayStep>
-          </ol>
+          {head}
+          <OlderCard />
         </>
       );
-    }
-    const fedSet = !!status?.federated.configured;
+    if (claudeWay === "api")
+      return (
+        <>
+          {head}
+          {line}
+          <div className="add-field">
+            <span className="add-label">{status?.api.configured ? "The Anthropic key" : "Paste an Anthropic key"}</span>
+            <ClaudeKey api={status?.api ?? null} admin={admin} onNext={() => go("model")} />
+          </div>
+        </>
+      );
     return (
       <>
+        {head}
         {line}
-        <ol className="way-steps">
-          <WayStep n={1} done={false} title="Your organization's identity">
-            <p>A federation rule in the Claude Console lets this server trade its identity provider's token for a short-lived Anthropic one. Tell Foundation which rule, and where the token is.</p>
-            <Federation admin={admin} configured={fedSet} />
-          </WayStep>
-          <WayStep n={2} done={false} wait={!fedSet && !ready} title="This seat's model">
-            {modelPicker}
-          </WayStep>
-        </ol>
+        <p className="add-note">A federation rule in the Claude Console lets this server trade its identity provider's token for a short-lived Anthropic one. Tell Foundation which rule, and where the token is.</p>
+        <Federation admin={admin} configured={!!status?.federated.configured} />
       </>
     );
   };
 
-  const claudeWays = (
-    <>
-      {CLAUDE_WAYS.map((w) => {
-        const st = wayState(w.id, claudeAgentFor(w.id, agents, older), status, older);
-        return (
-          <WayCard key={w.id} id={w.id} title={w.title} what={runsOf(w.key) ?? w.what} ok={st.ok} state={st.short} on={claudeWay === w.id} onPick={() => (setClaudeWay(w.id), setSeatModel(null))}>
-            {claudeBody(w.id)}
-          </WayCard>
-        );
-      })}
-    </>
-  );
-
   // ---------- a T3 session ----------
 
+  const starting = busy === "t3" || t3 === "starting";
   const startStep = (n: number) => (
     <WayStep n={n} done={t3On} title={t3On ? "T3 is running" : "Start T3"}>
-      <p>
-        T3 is a program on this computer that runs these agents and keeps their sign-ins and keys. Foundation starts and stops it{t3 === "error" ? `; it failed: ${host?.detail ?? "no reason given"}` : ""}.
-      </p>
-      <button type="button" className="f-pill is-accent" disabled={busy === "t3" || t3 === "starting"} onClick={startT3} data-add-start-t3>
-        {busy === "t3" || t3 === "starting" ? "Starting…" : "Start T3"}
-      </button>
+      {/* the next thing to do, as a card: the press is a person's (nothing here starts T3 by itself) */}
+      <GuideCard
+        guide={{
+          tone: t3 === "error" ? "error" : "next",
+          code: t3 === "error" ? "t3-stopped" : "t3-off",
+          title: t3 === "error" ? "T3 stopped" : "T3 isn't running yet",
+          body: `T3 is a program on this computer that runs these agents and keeps their sign-ins and keys. Foundation starts and stops it.${t3 === "error" ? ` It failed: ${host?.detail ?? "no reason given"}.` : ""}`,
+          action: { label: starting ? "Starting…" : "Start T3", onPress: startT3 },
+        }}
+        actionProps={{ disabled: starting, "data-add-start-t3": "" }}
+      />
     </WayStep>
   );
   const form = (where: "cloud" | "local") =>
@@ -586,8 +833,9 @@ export function AddAgent({ onDone }: { onDone(): void }) {
     );
   };
 
-  const t3Body = (
+  const t3Ways = (
     <>
+      <p className="add-note">A T3 session is one way an agent sits on a council: the seat is the session. Which agent should T3 run? Each is signed in, keyed or local in T3, not in Foundation.</p>
       <div className="setup-t3-agents" role="radiogroup" aria-label="Which agent T3 runs">
         {T3_KINDS.map((x) => (
           <button key={x.id} type="button" role="radio" aria-checked={t3Pick === x.id} className={`setup-t3-agent${t3Pick === x.id ? " is-on" : ""}`} onClick={() => (setT3Pick(x.id), setT3Way(null), setFormError(null))} data-add-t3-agent={x.id} data-tip={x.what}>
@@ -596,104 +844,93 @@ export function AddAgent({ onDone }: { onDone(): void }) {
           </button>
         ))}
       </div>
-      {!t3Pick && <p className="add-note">Which agent should T3 run? Each is signed in, keyed or local in T3, not in Foundation.</p>}
-      {tk && tk.ways.length > 1 && <p className="add-note">There are {tk.ways.length} ways to connect {tk.label} in T3. Pick one; the steps under it tick off as you go.</p>}
+      {tk && tk.ways.length > 1 && <p className="add-note">There are {tk.ways.length} ways to connect {tk.label} in T3. Pick one; its steps are next.</p>}
       {tk?.ways.map((w) => {
         const a = t3AgentFor(tk, w.id, agents);
-        const on = t3Way === w.id;
-        return (
-          <WayCard key={w.id} id={`t3-${w.id}`} title={w.title} what={(a as OfferedAgent | undefined)?.runs ?? w.what} ok={!!a?.ready} state={a?.ready ? "connected" : a ? "not yet" : ""} on={on} onPick={() => (setT3Way(w.id), setFormError(null))}>
-            {t3Steps()}
-          </WayCard>
-        );
+        return <WayCard key={w.id} id={`t3-${w.id}`} title={w.title} what={(a as OfferedAgent | undefined)?.runs ?? w.what} ok={!!a?.ready} state={a?.ready ? "connected" : a ? "not yet" : ""} on={t3Way === w.id} onPick={() => (setT3Way(w.id), setFormError(null))} />;
       })}
     </>
   );
 
-  // how each kind stands, for its row in step 1
-  const claudeReady = CLAUDE_WAYS.map((w) => claudeAgentFor(w.id, agents, older)).find((a) => a?.ready);
-  const t3Ready = agents.filter((a) => a.key.startsWith("t3:") && a.ready);
-  const kindWords = (id: KindId): { ok: boolean; words: string } => {
-    const v = vendorOfKindId(id);
-    if (v) {
-      const a = agents.find((x) => x.key === `api:${v}`);
-      if (a?.ready) return { ok: true, words: here.has(a.key) ? "ready · one here already" : "ready" };
-      return { ok: false, words: !vendors.loaded ? "asking…" : vendors.older || !a ? "needs a newer server" : "needs a key" };
+  // ---------- other ways: under a Connect step's main path ----------
+
+  const otherWays = (): OtherWay[] => {
+    const rows: OtherWay[] = [];
+    const keyRow = (url: string): OtherWay => ({ id: "key-page", glyph: <KeyGlyph />, name: "Get a key", line: `Opens ${new URL(url).host}. Make one there and copy it.`, out: true, attr: "data-add-key-page", onPress: () => void openExternal(url) });
+    const t3Row = (): OtherWay => {
+      const p = kind ? T3_FOR_KIND[kind] : undefined;
+      const k = T3_KINDS.find((x) => x.id === p);
+      if (!p || !k) return { id: "t3", glyph: <SessionGlyph />, name: "Run it as a T3 session instead", line: "T3 runs no Amazon model.", off: true };
+      return {
+        id: "t3",
+        glyph: <SessionGlyph />,
+        name: "Run it as a T3 session instead",
+        line: k.program ? `${k.program} on this computer, on its own sign-in.` : `${k.label} in T3, on a key T3 keeps or a local model.`,
+        onPress: () => (pickKind("t3"), setT3Pick(p), setT3Way(null)),
+      };
+    };
+    if (kind === "claude") {
+      if (claudeWay === "api" && !older) rows.push(keyRow("https://console.anthropic.com/settings/keys"));
+      for (const w of CLAUDE_WAYS) {
+        if (w.id === claudeWay) continue;
+        const o = CLAUDE_OTHER[w.id];
+        const tooOld = older && w.id !== "account";
+        rows.push({ id: `claude-${w.id}`, glyph: w.id === "account" ? <ComputerGlyph /> : w.id === "api" ? <KeyGlyph /> : <OrgGlyph />, name: o.name, line: tooOld ? "The server is older than this app: restart it first." : o.line, off: tooOld, onPress: () => (setClaudeWay(w.id), setSeatModel(null), setStepPick("connect")) });
+      }
+      // no T3 row here: nothing under Claude says T3 (Josh, 2026-11-24). A Claude in a T3 session is the T3 kind's own page
+      rows.push({ id: "mcp", glyph: <PlugGlyph />, name: "Using Claude Code yourself?", line: "It connects as an MCP client and acts as you.", attr: "data-add-mcp-link", onPress: () => setMcpOpen(true) });
+    } else if (vendorId) {
+      if (vendor) rows.push(keyRow(vendor.keyPage));
+      if (vendorId === "gemini") rows.push({ id: "gcp", glyph: <CloudGlyph />, name: "Use a Google Cloud project instead", line: "Vertex AI or workload identity. Not built in Foundation yet.", onPress: () => setGcpOpen(true) });
+      rows.push(t3Row());
     }
-    return id === "claude"
-      ? claudeReady
-        ? { ok: true, words: here.has(claudeReady.key) ? "ready · one here already" : "ready" }
-        : { ok: false, words: !claude.loaded ? "asking…" : "3 ways to connect" }
-      : t3On
-        ? t3Ready.length
-          ? { ok: true, words: `${t3Ready.length} ready in T3` }
-          : { ok: false, words: "T3 is running" }
-        : { ok: false, words: t3 === "starting" ? "T3 is starting" : "T3 is off" };
+    return rows;
   };
 
-  const kindLabel = KINDS.find((x) => x.id === kind)?.label;
-  return (
-    <div className="add-agent" data-add-agent data-add-place={place}>
-      <p className="add-lede">
-        An agent for the council of <b>{placeName}</b>. Adding it starts nothing by itself: it sits there until it's spoken to. {!mcpOpen && mcpLink}
-      </p>
-      {mcpOpen && <McpConnect onClose={() => setMcpOpen(false)} />}
+  // ---------- one step's body ----------
 
-      {step(
-        1,
-        "Kind",
-        kind ? "done" : "open",
-        <button type="button" className="add-link" onClick={() => setKind(null)}>
-          {kindLabel} · change
-        </button>,
-        <KindList
-          kind={kind}
-          words={kindWords}
-          onPick={(id) => {
-            setKind(id);
-            setFormError(null);
-            setSeatModel(null);
-            const s = SUGGESTED[id];
-            setRole(s?.role ?? "builder");
-            setAlias(s && !takenNames.has(s.alias.toLowerCase()) ? s.alias : "");
-          }}
-        />,
-      )}
-
-      {step(
-        2,
-        "Connect",
-        !kind ? "wait" : "open",
-        "after choosing the kind",
+  const body = (id: StepId) => {
+    if (id === "way") return <div className="add-ways">{kind === "claude" ? claudeWays : t3Ways}</div>;
+    if (id === "connect")
+      return (
         <div className="add-connect" data-add-connect={connected ? "ready" : kind === "claude" ? claudeWay : vendorId ? `vendor-${vendorId}` : (t3Way ?? "none")}>
-          {vendorId && (
-            <VendorConnect id={vendorId} vendor={vendors.list.find((v) => v.vendor === vendorId)} ready={connected} admin={admin} seatModel={seatModelPick} onSeatModel={setSeatModel} />
+          {/* the main path: this way's own steps, and nothing of another kind */}
+          <div className="add-main" data-add-main>
+            {vendorId && <VendorConnect id={vendorId} vendor={vendor} ready={connected} admin={admin} seatModel={seatModelPick} onNext={() => go("model")} />}
+            {kind === "claude" && claudeConnect()}
+            {kind === "t3" && t3Steps()}
+            {connected && kind === "t3" && (
+              <p className="add-note is-ok">
+                <span className="f-dot is-ok" /> {found!.name} is connected: {found!.where === "local" ? "on this computer, nothing you ask leaves it" : `in the cloud, ${found!.service}`}.
+              </p>
+            )}
+          </div>
+          <OtherWays ways={otherWays()} />
+          {gcpOpen && vendor && (
+            <GuideCard
+              data-add-gcp
+              guide={{
+                tone: "warn",
+                code: "gemini-cloud-not-built",
+                title: "Gemini on a Google Cloud project is not built yet",
+                body: "Foundation can't run Gemini through Vertex AI or workload identity today. A key from AI Studio is the way that works.",
+                action: { label: `Open ${new URL(vendor.keyPage).host}`, onPress: () => void openExternal(vendor.keyPage) },
+              }}
+              onDismiss={() => setGcpOpen(false)}
+            />
           )}
-          {kind === "claude" && (
-            <>
-              <p className="add-note">Three ways to run Claude. Pick one; each says how it stands right now.</p>
-              {older && (
-                <p className="setup-older" data-add-older>
-                  The Foundation server is older than this app: only its own Claude is offered. Restart the server for the API key and federated ways.
-                </p>
-              )}
-              {claudeWays}
-            </>
-          )}
-          {kind === "t3" && t3Body}
-          {connected && kind === "t3" && (
-            <p className="add-note is-ok">
-              <span className="f-dot is-ok" /> {found!.name} is connected: {found!.where === "local" ? "on this computer, nothing you ask leaves it" : `in the cloud, ${found!.service}`}.
-            </p>
-          )}
-        </div>,
-      )}
-
-      {step(
-        3,
-        "Avatar",
-        !connected ? "wait" : "open",
-        "after it's connected",
+          {mcpOpen && <McpConnect onClose={() => setMcpOpen(false)} />}
+        </div>
+      );
+    if (id === "model")
+      return (
+        <div className="add-model" data-add-model>
+          <p className="add-note">The model this seat runs. One is chosen already; press another to change it.</p>
+          {kind === "claude" ? <ClaudeModelPicker status={status} admin={admin} seat={{ value: seatModelPick, onPick: setSeatModel }} /> : vendor ? <VendorModelPicker vendor={vendor} value={seatModelPick} onPick={setSeatModel} /> : null}
+        </div>
+      );
+    if (id === "character")
+      return (
         <div className="add-avatars">
           {ready.length === 0 && <p className="add-note">No characters are approved yet. It gets the agent's spark until one is; the Character studio makes them.</p>}
           {ready.map((c) => (
@@ -709,41 +946,86 @@ export function AddAgent({ onDone }: { onDone(): void }) {
           )}
           {/* the studio opens on its new card; this sheet closes, and its agent can wear it once it is on this server */}
           <NewAvatar label="Make a new one in the studio" onStart={async (n) => (await startAvatar(n)) && (onDone(), true)} />
-        </div>,
-      )}
-
-      {step(
-        4,
-        "Add",
-        !connected ? "wait" : "open",
-        "",
-        <div className="add-final">
-          {found && here.has(found.key) && (
-            <p className="add-note" data-add-again-note>
-              {found.name} already sits on this council. Adding it again seats another one, with a name, a character and sessions of its own.
-            </p>
-          )}
-          {found?.key.startsWith("t3:") && (
-            <label className="add-check">
-              <input type="checkbox" checked={session} onChange={(e) => setSession(e.target.checked)} />
-              <span>
-                Open its own session in {sectionId ? placeName : "the first section"} (it reads the grid once, on {found.where === "local" ? "this computer" : "its plan"})
-              </span>
-            </label>
-          )}
-          <label className="add-name">
-            <span>Its name on the council</span>
-            <input type="text" maxLength={40} value={alias} placeholder="One is chosen for it" onChange={(e) => setAlias(e.target.value)} data-add-alias />
+        </div>
+      );
+    return (
+      <div className="add-final">
+        <p className="add-note">
+          It joins the council of <b>{placeName}</b>. Adding it starts nothing by itself: it sits there until it's spoken to.
+        </p>
+        {found && here.has(found.key) && (
+          <p className="add-note" data-add-again-note>
+            {found.name} already sits on this council. Adding it again seats another one, with a name, a character and sessions of its own.
+          </p>
+        )}
+        <label className="add-name">
+          <span>Its name on the council</span>
+          <input type="text" maxLength={40} value={alias} placeholder="One is chosen for it" onChange={(e) => setAlias(e.target.value)} data-add-alias />
+        </label>
+        <div className="add-role" data-add-role>
+          <span>Its role when the council works in dialog</span>
+          <RolePicker value={role} onPick={setRole} words />
+        </div>
+        {found?.key.startsWith("t3:") && (
+          <label className="add-check">
+            <input type="checkbox" checked={session} onChange={(e) => setSession(e.target.checked)} />
+            <span>
+              Open its own session in {sectionId ? placeName : "the first section"} (it reads the grid once, on {found.where === "local" ? "this computer" : "its plan"})
+            </span>
           </label>
-          <div className="add-role" data-add-role>
-            <span>Its role when the council works in dialog</span>
-            <RolePicker value={role} onPick={setRole} words />
-          </div>
+        )}
+      </div>
+    );
+  };
+
+  // how each kind stands, for its tile
+  const claudeReady = CLAUDE_WAYS.map((w) => claudeAgentFor(w.id, agents, older)).find((a) => a?.ready);
+  const t3Ready = agents.filter((a) => a.key.startsWith("t3:") && a.ready);
+  const kindWords = (id: KindId): { ok: boolean; words: string } => {
+    const v = vendorOfKindId(id);
+    if (v) {
+      const a = agents.find((x) => x.key === `api:${v}`);
+      if (a?.ready) return { ok: true, words: here.has(a.key) ? "ready · one here" : "ready" };
+      return { ok: false, words: !vendors.loaded ? "asking…" : vendors.older || !a ? "server too old" : "needs a key" };
+    }
+    return id === "claude"
+      ? claudeReady
+        ? { ok: true, words: here.has(claudeReady.key) ? "ready · one here" : "ready" }
+        : { ok: false, words: !claude.loaded ? "asking…" : "3 ways" }
+      : t3On
+        ? t3Ready.length
+          ? { ok: true, words: `${t3Ready.length} ready` }
+          : { ok: false, words: "T3 is running" }
+        : { ok: false, words: t3 === "starting" ? "T3 is starting" : "T3 is off" };
+  };
+
+  if (!kind || !step)
+    return (
+      <div className="add-agent" data-add-agent data-add-place={place}>
+        <p className="add-lede">
+          An agent for the council of <b>{placeName}</b>. Adding it starts nothing by itself: it sits there until it's spoken to. {!mcpOpen && mcpLink}
+        </p>
+        {mcpOpen && <McpConnect onClose={() => setMcpOpen(false)} />}
+        <KindList kind={kind} words={kindWords} onPick={pickKind} />
+      </div>
+    );
+
+  const last = current === steps.length - 1;
+  const serverRuns = kind === "claude" || kind === "t3" ? undefined : runsOf(`api:${kind}`);
+  return (
+    <div className="add-agent" data-add-agent data-add-place={place} data-add-on={step.id}>
+      <KindHead kind={kind} what={serverRuns} onChange={() => pickKind(null)} />
+      <StepIndex steps={steps} pick={stepPick} far={far} onGo={go} />
+      <div className="add-body" data-add-body={step.id}>
+        {body(step.id)}
+      </div>
+      <StepFoot why={last ? (found ? undefined : "Nothing to add yet") : step.met ? undefined : (step.why ?? "This step isn't done yet")} onBack={() => (current === 0 ? pickKind(null) : go(steps[current - 1].id))} onNext={() => go(steps[current + 1].id)}>
+        {last && (
           <button type="button" className="f-pill is-accent" disabled={!found || busy === "add"} onClick={() => void add()} data-add-submit>
-            {busy === "add" ? "Adding…" : `${found && here.has(found.key) ? "Add another" : "Add"} ${found?.name ?? "it"} to ${placeName}`}
+            {busy === "add" ? "Adding…" : `${found && here.has(found.key) ? "Add another" : "Add"} ${found?.name ?? "it"}`}
           </button>
-        </div>,
-      )}
+        )}
+      </StepFoot>
     </div>
   );
 }

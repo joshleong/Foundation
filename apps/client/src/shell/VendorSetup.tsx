@@ -1,36 +1,42 @@
 /**
  * Connecting a model from another lab (2026-12-02): ChatGPT, Gemini, Kimi or Amazon, run by Foundation itself on the
- * vendor's API, on a key an admin stores here (apps/server/src/vendors.ts). Three steps, each ticking itself off:
- * make a key on the vendor's site, store it here (checked with the vendor first, kept encrypted, shown again only as
- * its last four), and the model this seat runs. Nothing here goes through T3.
+ * vendor's API, on a key an admin stores here (apps/server/src/vendors.ts): the key (checked with the vendor first,
+ * kept encrypted, shown again only as its last four) and the model this seat runs. Nothing here goes through T3.
+ *
+ * 2026-12-09 (Josh: "I added a real-gemini key to the gemini agent and it rejected it, the error should have a card
+ * first of all that is dismissible"): a refused key is a guide card picked by the server's code (lib/keyGuides.ts),
+ * with what to do next; a stored key is a card that points at the model. Where a key is made and the other ways of
+ * running the vendor are the add panel's "Other ways" (AddAgent.tsx).
  */
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { toast } from "../state/ui";
 import { openExternal } from "../utils/media";
 import { forgetVendorKey, refreshVendors, storeVendorKey, vendorModels, type VendorId, type VendorState } from "../lib/vendorAgents";
-import { Readiness } from "./AgentSetup";
+import { errorGuide, guideForKeyError, type KeyError } from "../lib/keyGuides";
+import { OlderCard, Readiness } from "./AgentSetup";
+import { GuideCard } from "./GuideCard";
 
-function Step({ n, done, wait, title, children }: { n: number; done: boolean; wait?: boolean; title: string; children: React.ReactNode }) {
-  return (
-    <li className={`way-step${done ? " is-done" : wait ? " is-wait" : " is-now"}`} data-way-step={n} data-way-state={done ? "done" : wait ? "wait" : "now"}>
-      <span className="way-step-n">{done ? "✓" : n}</span>
-      <div className="way-step-body">
-        <b>{title}</b>
-        {!done && !wait && children}
-      </div>
-    </li>
-  );
-}
+/** what the server said of a key, kept as its words, its code and its status: never the key */
+const keyError = (e: unknown): KeyError => {
+  const x = (e ?? {}) as { message?: unknown; code?: unknown; status?: unknown };
+  return { message: typeof x.message === "string" ? x.message : String(e), ...(typeof x.code === "string" ? { code: x.code } : {}), ...(typeof x.status === "number" ? { status: x.status } : {}) };
+};
 
-/** the key: stored (••••last4, Replace, Forget…) or a password field (and Amazon's region) to store one */
-export function VendorKey({ vendor, admin }: { vendor: VendorState; admin: boolean }) {
+/**
+ * The key: stored (••••last4, Replace, Forget…) or a password field (and Amazon's region) to store one.
+ * `onNext` (the add flow) is where a just-stored key points: the step that picks the model.
+ */
+export function VendorKey({ vendor, admin, onNext }: { vendor: VendorState; admin: boolean; onNext?: () => void }) {
   const [key, setKey] = useState("");
   const [region, setRegion] = useState(vendor.region ?? "");
   const [busy, setBusy] = useState<"store" | "forget" | null>(null);
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useState<(KeyError & { forgetting?: boolean }) | null>(null);
   const [replacing, setReplacing] = useState(false);
   const [asking, setAsking] = useState(false);
+  // stored in this sitting: the card that says so, until it is put away
+  const [fresh, setFresh] = useState(false);
+  const field = useRef<HTMLInputElement>(null);
   if (!admin)
     return (
       <div className="setup-key" data-setup-key={vendor.configured ? "stored" : "none"}>
@@ -49,12 +55,14 @@ export function VendorKey({ vendor, admin }: { vendor: VendorState; admin: boole
     setKey("");
     setBusy("store");
     setError(null);
+    setFresh(false);
     try {
       await storeVendorKey(vendor.vendor, k, vendor.region !== undefined ? region.trim() || undefined : undefined);
       toast(`The ${vendor.company} key is stored`, "ok");
       setReplacing(false);
+      setFresh(true);
     } catch (e) {
-      setError((e as Error).message);
+      setError(keyError(e));
     } finally {
       setBusy(null);
     }
@@ -93,9 +101,10 @@ export function VendorKey({ vendor, admin }: { vendor: VendorState; admin: boole
                   onClick={() => {
                     setAsking(false);
                     setBusy("forget");
+                    setFresh(false);
                     void forgetVendorKey(vendor.vendor)
                       .then(() => toast("The key is forgotten", "ok"))
-                      .catch((e: Error) => setError(e.message))
+                      .catch((e: unknown) => setError({ ...keyError(e), forgetting: true }))
                       .finally(() => setBusy(null));
                   }}
                   data-setup-forget-yes
@@ -117,7 +126,7 @@ export function VendorKey({ vendor, admin }: { vendor: VendorState; admin: boole
         >
           <label className="t3-field">
             <span>API key</span>
-            <input type="password" autoComplete="off" spellCheck={false} value={key} onChange={(e) => setKey(e.target.value)} placeholder={vendor.keyHint} aria-label={`${vendor.company} API key`} data-setup-key-input />
+            <input ref={field} type="password" autoComplete="off" spellCheck={false} value={key} onChange={(e) => setKey(e.target.value)} placeholder={vendor.keyHint} aria-label={`${vendor.company} API key`} data-setup-key-input />
           </label>
           {vendor.region !== undefined && (
             <label className="t3-field">
@@ -139,9 +148,25 @@ export function VendorKey({ vendor, admin }: { vendor: VendorState; admin: boole
         </form>
       )}
       {error && (
-        <p className="t3-words is-bad" role="alert" data-setup-key-error>
-          {error}
-        </p>
+        // the card's own root is the alert and carries the hook; what was typed is not in it (the field was emptied before the answer)
+        <GuideCard
+          data-setup-key-error
+          guide={error.forgetting ? errorGuide("The key wasn't forgotten", error.message, error.code) : guideForKeyError(vendor, error, { open: (url) => void openExternal(url), retry: () => (setError(null), field.current?.focus()) })}
+          onDismiss={() => setError(null)}
+        />
+      )}
+      {fresh && !error && vendor.configured && !replacing && (
+        <GuideCard
+          data-setup-key-stored
+          guide={{
+            tone: "ok",
+            code: "key-stored",
+            title: `The ${vendor.company} key is stored`,
+            body: onNext ? `Every ${vendor.label} seat on this server runs on it. Next: pick the model this seat runs.` : `Every ${vendor.label} seat on this server runs on it.`,
+            ...(onNext ? { action: { label: "Pick the model", onPress: onNext } } : {}),
+          }}
+          onDismiss={() => setFresh(false)}
+        />
       )}
     </div>
   );
@@ -182,30 +207,19 @@ export function VendorModelPicker({ vendor, value, onPick }: { vendor: VendorSta
   );
 }
 
-/** the whole connect step for one vendor */
-export function VendorConnect({ id, vendor, ready, admin, seatModel, onSeatModel }: { id: VendorId; vendor: VendorState | undefined; ready: boolean; admin: boolean; seatModel: string | null; onSeatModel(m: string): void }) {
+/** the connect step's main path for one vendor: how it stands, and its key (the model is the step after) */
+export function VendorConnect({ id, vendor, ready, admin, seatModel, onNext }: { id: VendorId; vendor: VendorState | undefined; ready: boolean; admin: boolean; seatModel: string | null; onNext?: () => void }) {
   useEffect(() => {
     void refreshVendors();
   }, [id]);
-  if (!vendor) return <p className="setup-older" data-add-older>The Foundation server is older than this app and runs no models from other labs yet. Restart the server (or update the app) to add one.</p>;
-  const stored = vendor.configured;
+  if (!vendor) return <OlderCard body="It runs no models from other labs yet. Restart the server, or update the app, to add one." />;
   return (
     <div className="add-vendor" data-add-vendor={id}>
       <Readiness ok={ready} warn={false} words={ready ? `Ready: ${vendor.company}'s API, on Foundation's key (${seatModel ?? vendor.model})` : `No ${vendor.company} key yet`} attr={`vendor-${id}`} />
-      <ol className="way-steps">
-        <Step n={1} done={stored} title={`Make a key on ${vendor.company}'s site`}>
-          <p>It opens in your browser. Sign in there, make a key, and copy it.</p>
-          <button type="button" className="f-pill" onClick={() => void openExternal(vendor.keyPage)} data-add-key-page>
-            Open {new URL(vendor.keyPage).host} ↗
-          </button>
-        </Step>
-        <Step n={2} done={false} title={stored ? "The key" : "Store it here"}>
-          <VendorKey vendor={vendor} admin={admin} />
-        </Step>
-        <Step n={3} done={false} wait={!stored} title="This seat's model">
-          <VendorModelPicker vendor={vendor} value={seatModel} onPick={onSeatModel} />
-        </Step>
-      </ol>
+      <div className="add-field">
+        <span className="add-label">{vendor.configured ? `The ${vendor.company} key` : `Paste a ${vendor.company} key`}</span>
+        <VendorKey vendor={vendor} admin={admin} onNext={onNext} />
+      </div>
     </div>
   );
 }

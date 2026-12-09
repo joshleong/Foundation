@@ -21,10 +21,11 @@ import { crewAsk, stopSession } from "../state/sessions";
 import { getState, subscribe } from "../state/store";
 import { WIDTHS, floorInsets, setUi, toast, useUi } from "../state/ui";
 import { Avatar } from "./Avatar";
-import { SEAT_STATUS, holdPeek, peekAt, tellSeat, useCouncilSeats, usePeek, type CouncilSeat } from "./Council";
+import { SEAT_STATUS, holdPeek, peekAt, useCouncilSeats, usePeek, type CouncilSeat } from "./Council";
 import { PROVIDER_NAME, ProviderMark } from "./providers";
 import { RunCard } from "./RunCard";
-import { RunTrace } from "./RunTrace";
+import { Conversation, Composer } from "./AgentConversation";
+import { CloudGlyph, ComputerGlyph, EyeGlyph, PenGlyph, PinGlyph, TimeGlyph } from "../shell/glyphs";
 import { chooseAvatar, readyCharacters, useRoster } from "./roster";
 import { RolePicker } from "./CouncilSession";
 import { setSeatRole } from "../lib/councilSessions";
@@ -85,8 +86,7 @@ export function AgentInfoPane() {
     >
       {!sheet && <FloorEdge side="left" value={ui.agentsW} {...WIDTHS.agents} onChange={(w) => setUi({ agentsW: w })} label="The agent's pane" />}
       <header className="agents-head">
-        {seat ? seat.name : "Nobody here"}
-        <span className="agents-head-n">{seat ? SEAT_STATUS[seat.status] : ""}</span>
+        {seat ? "Agent" : "Nobody here"}
         {sheet ? (
           <button
             type="button"
@@ -116,8 +116,7 @@ export function AgentInfoBody({ seat, seats, sectionId, viewer, still, lines }: 
   const sections = useSyncExternalStore(subscribe, sectionsOf);
   const roster = useRoster();
   const following = useFollowing();
-  const [text, setText] = useState("");
-  const did = useDid(useMemo(() => [seat.name, ...(seat.agentName ? [seat.agentName] : [])], [seat.name, seat.agentName]));
+    const did = useDid(useMemo(() => [seat.name, ...(seat.agentName ? [seat.agentName] : [])], [seat.name, seat.agentName]));
   const section = sectionId ? sections[sectionId] : seat.place && seat.place !== GRID_PLACE ? sections[seat.place] : undefined;
   const sec = section ? { id: section.id, name: section.name } : null;
   // a seat with a name of its own wears what was chosen for that name (2026-11-17: two Claudes, two characters)
@@ -128,215 +127,187 @@ export function AgentInfoBody({ seat, seats, sectionId, viewer, still, lines }: 
   const place = seat.place && seat.place !== GRID_PLACE ? seat.place : (sectionId ?? "board");
   const kept = useCouncilLines(still ? null : (board?.boardId ?? null), place);
   const talk = useMemo(() => (lines ?? kept.lines).filter((l) => l.replies.some((r) => r.name === seat.name)).slice(-4), [lines, kept.lines, seat.name]);
+  const assigned = seat.place ? `${seat.place === GRID_PLACE ? "To the whole grid" : `To ${sections[seat.place]?.name ?? "a section"}`}${seat.postedBy ? `, by ${seat.postedBy}` : ""}` : "Not assigned: it's here for one ask";
+  const others = talk.filter((l) => !l.mine);
   return (
-    <div className="agents-scroll agent-info-body">
-      {/* its profile, small at the top (2026-11-25): the room below is its last run's */}
-      <div className="agent-info-who" style={{ ["--crew" as string]: `var(--color-crew-${seat.hue % 6})` }} data-agent-who>
-        <div className="agent-info-figure is-small">
-          <Avatar character={seat.character} mood={seat.mood} framing="bust" still={still ?? true} />
-        </div>
-        <div className="agent-info-who-text">
-          <b>
-            <ProviderMark provider={seat.provider} where={seat.where} size={16} /> {seat.agentName ?? seat.name}
-          </b>
-          <span>
-            {PROVIDER_NAME[seat.provider]}
-            {seat.model ? ` · ${seat.model}` : ""}
-            {seat.where ? ` · ${seat.where === "local" ? "on this computer" : "in the cloud"}` : ""}
-          </span>
-        </div>
-      </div>
-      {seat.seatId && seat.place && (
-        <div className="agent-info-role" data-agent-role={seat.role ?? "builder"}>
-          <RolePicker
-            value={seat.role ?? "builder"}
-            disabled={viewer}
-            onPick={(r) => {
-              const b = board?.boardId;
-              if (b && r !== (seat.role ?? "builder")) void setSeatRole(b, seat.place!, seat.seatId!, r).catch((e: Error) => toast(e.message, "bad"));
-            }}
-          />
-        </div>
-      )}
-
-      {seats.length > 1 && (
-        <div className="agent-info-others" role="tablist" aria-label="The council's agents">
-          {seats.map((s) => (
-            <button key={s.id} type="button" role="tab" aria-selected={s.id === seat.id} className={`agent-info-other${s.id === seat.id ? " is-on" : ""}`} style={{ ["--crew" as string]: `var(--color-crew-${s.hue % 6})` }} onClick={() => s.id !== seat.id && selectSeat(s.id, true)}>
-              <span className="council-dot" aria-hidden="true" />
-              {s.name}
-            </button>
-          ))}
-        </div>
-      )}
-
-      {seat.status === "working" && (seat.plan || seat.thought) && (
-        <RunCard run={{ status: "working", doing: seat.doing, plan: seat.plan, thought: seat.thought, started: seat.started, hue: seat.hue }} variant="full" />
-      )}
-      {!viewer && <RunTrace seat={seat} />}
-
-      <details className="agent-info-about">
-        <summary>About {seat.name}</summary>
-      <dl className="agent-info-facts">
-        <dt>Agent</dt>
-        <dd>
-          {seat.agentName ?? seat.name}
-          {seat.alias ? `, seated here as ${seat.alias}` : seat.agentName && seat.agentName !== seat.name ? `, at work as ${seat.name}` : ""}
-        </dd>
-        <dt>Model by</dt>
-        <dd>{PROVIDER_NAME[seat.provider]}</dd>
-        {seat.where && (
-          <>
-            <dt>Runs</dt>
-            <dd data-agent-where={seat.where}>{seat.where === "local" ? "On this computer: nothing you ask leaves it" : "In the cloud: what you ask goes to its service"}</dd>
-          </>
-        )}
-        {seat.service && (
-          <>
-            <dt>Service</dt>
-            <dd>{seat.service}</dd>
-          </>
-        )}
-        {seat.model && (
-          <>
-            <dt>Model</dt>
-            <dd className="agent-info-code">{seat.model}</dd>
-          </>
-        )}
-        {seat.tools !== undefined && (
-          <>
-            <dt>On the grid</dt>
-            <dd>{seat.tools ? "Reads and writes it with the grid's tools, under its own cursor" : "Works in a folder of its own; it can't change the grid"}</dd>
-          </>
-        )}
-        <dt>Assigned</dt>
-        <dd>{seat.place ? `${seat.place === GRID_PLACE ? "To the whole grid" : `To ${sections[seat.place]?.name ?? "a section"}`}${seat.postedBy ? `, by ${seat.postedBy}` : ""}` : "Not assigned: it's here for one ask"}</dd>
-        {seat.character && (
-          <>
-            <dt>Appears as</dt>
-            <dd>
-              <select className="agent-info-pick" aria-label={`The character ${wearName} wears`} disabled={viewer} value={roster.avatars[wearName] ?? ""} onChange={(e) => void chooseAvatar(wearName, e.target.value || null).catch((err: Error) => toast(err.message, "bad"))}>
-                <option value="">{roster.avatars[wearName] ? "Chosen by its name" : `${seat.character.name} (by its name)`}</option>
-                {ready.map((c) => (
-                  <option key={c.id} value={c.id}>
-                    {c.name} · {c.set}
-                  </option>
-                ))}
-              </select>
-            </dd>
-          </>
-        )}
-      </dl>
-      </details>
-
-      {(seat.task || seat.doing) && (
-        <section className="agent-info-now">
-          {seat.task && <p className="council-task">“{seat.task}”</p>}
-          {/* the run card in full (2026-11-24): every step and the reasoning; an older server's run is its doing line */}
-          {!(seat.status === "working" && (seat.plan || seat.thought)) && seat.doing && <p className="council-doing">{seat.doing}</p>}
-          {(seat.askerName || seat.leadName) && (
-            <p className="council-for">
-              {seat.leadName ? `called in by ${seat.leadName}` : ""}
-              {seat.leadName && seat.askerName ? " · " : ""}
-              {seat.askerName ? `for ${seat.askerName}` : ""}
-            </p>
-          )}
-        </section>
-      )}
-
-      <div className="council-acts">
-        {seat.status === "working" && seat.crewId && (
-          <button type="button" className={`f-pill${following === seat.crewId ? " is-primary" : ""}`} onClick={() => followCrew(following === seat.crewId ? null : seat.crewId!)}>
-            {following === seat.crewId ? "Following" : "Follow"}
-          </button>
-        )}
-        {seat.status === "working" && seat.mine && seat.crewId && (
-          <button
-            type="button"
-            className="f-pill"
-            onClick={() => {
-              const ask = crewAsk(seat.crewId!);
-              if (ask) stopSession(ask.session);
-            }}
-          >
-            Stop
-          </button>
-        )}
-        {!viewer && seat.place && seat.agentKey && (
-          <button type="button" className="f-pill agent-info-off" onClick={() => void unpostAgent(seat.place!, seat.seatId ?? seat.agentKey!).catch((e: Error) => toast(e.message, "bad"))}>
-            Take off this council
-          </button>
-        )}
-      </div>
-
-      {talk.length > 0 && (
-        <section className="agent-info-talk" data-agent-talk>
-          <h3>Said to it here</h3>
-          {talk.map((l) => {
-            const r = l.replies.find((x) => x.name === seat.name)!;
-            return (
-              <div key={l.id} className="agent-info-talk-line">
-                <p className="agent-info-talk-said">
-                  <span>{l.mine ? "You" : l.by}: {l.text}</span>
-                  <time>{ago(l.at)}</time>
-                </p>
-                <p className={`agent-info-talk-back${r.withheld ? " is-withheld" : r.state !== "answered" ? " is-state" : ""}`}>
-                  {r.state === "answered" ? (r.text ?? r.withheld) : r.state === "working" ? "working on it" : r.state === "waiting" ? "takes it up next" : r.state === "elsewhere" ? "answered in its own thread" : "finished without a word back"}
-                </p>
-              </div>
-            );
-          })}
-        </section>
-      )}
-
-      {did.length > 0 && (
-        <section className="agent-info-did">
-          <h3>Lately, here</h3>
-          {did.map((e, i) => (
-            <p key={`${e.at}${i}`}>
-              <span>{e.text}</span>
-              <time>{ago(e.at)}</time>
-            </p>
-          ))}
-        </section>
-      )}
-
-      {!viewer && (
-        <form
-          className="agent-info-say"
-          onSubmit={(e) => {
-            e.preventDefault();
-            const t = text.trim();
-            if (!t) return;
-            setText("");
-            void tellSeat(seat, t, sec).then(
-              () => toast(`Sent to ${seat.name}`, "agent"),
-              (err: Error) => toast(`${seat.name} couldn't take it: ${err.message}`, "bad"),
-            );
-          }}
-        >
-          <textarea
-            value={text}
-            rows={3}
-            onChange={(e) => setText(e.target.value)}
-            placeholder={`Write to ${seat.name}${sec ? `, in ${sec.name}` : ""}…`}
-            aria-label={`Write to ${seat.name}`}
-            onKeyDown={(e) => {
-              e.stopPropagation();
-              if (e.key === "Enter" && !e.shiftKey) {
-                e.preventDefault();
-                e.currentTarget.form?.requestSubmit();
-              }
-            }}
-          />
-          <div className="agent-info-say-foot">
-            <span>{seat.where === "local" ? "stays on this computer" : `goes to ${PROVIDER_NAME[seat.provider]}`}</span>
-            <button type="submit" className="f-pill is-agent" disabled={!text.trim()}>
-              Send
-            </button>
+    <div className="agent-pane-col">
+      <div className="agents-scroll agent-info-body">
+        {seats.length > 1 && (
+          <div className="agent-info-others" role="tablist" aria-label="The council's agents">
+            {seats.map((s) => (
+              <button key={s.id} type="button" role="tab" aria-selected={s.id === seat.id} className={`agent-info-other${s.id === seat.id ? " is-on" : ""}`} style={{ ["--crew" as string]: `var(--color-crew-${s.hue % 6})` }} onClick={() => s.id !== seat.id && selectSeat(s.id, true)}>
+                <span className="council-dot" aria-hidden="true" />
+                {s.name}
+              </button>
+            ))}
           </div>
-        </form>
-      )}
+        )}
+
+        {/* her profile (2026-12-09, Josh: "the profile image is clipped off, the pill tags … rendered larger with more
+            thoughtful icons … her about information should be in her profile"): the portrait whole, who she is, what she
+            is as tags with a mark each, and the facts under them, none of it behind a fold */}
+        <section className="agent-profile" style={{ ["--crew" as string]: `var(--color-crew-${seat.hue % 6})` }} data-agent-who>
+          <div className="agent-profile-top">
+            <div className="agent-profile-figure">
+              <Avatar character={seat.character} mood={seat.mood} framing="bust" still={still ?? true} />
+            </div>
+            <div className="agent-profile-name">
+              <b>{seat.name}</b>
+              <span>
+                {seat.agentName && seat.agentName !== seat.name ? seat.agentName : PROVIDER_NAME[seat.provider]}
+                {seat.alias ? `, seated here as ${seat.alias}` : ""}
+              </span>
+              <span className={`agent-profile-status is-${seat.status}`}>
+                <span className="council-dot" aria-hidden /> {SEAT_STATUS[seat.status]}
+                {seat.doing && seat.status === "working" ? `: ${seat.doing}` : ""}
+              </span>
+            </div>
+          </div>
+          <ul className="agent-tags" aria-label={`What ${seat.name} is`}>
+            <li className="agent-tag">
+              <ProviderMark provider={seat.provider} where={seat.where} size={16} />
+              <span>
+                {PROVIDER_NAME[seat.provider]}
+                {seat.model ? <code className="agent-info-code">{seat.model}</code> : null}
+              </span>
+            </li>
+            {seat.where && (
+              <li className="agent-tag" data-agent-where={seat.where} data-tip={seat.where === "local" ? "Nothing you ask leaves this computer" : "What you ask goes to its service"}>
+                {seat.where === "local" ? <ComputerGlyph size={16} /> : <CloudGlyph size={16} />}
+                <span>{seat.where === "local" ? "On this computer" : "In the cloud"}</span>
+              </li>
+            )}
+            {seat.tools !== undefined && (
+              <li className="agent-tag" data-tip={seat.tools ? "It reads and writes the grid with the grid's tools, under its own cursor" : "It works in a folder of its own; it can't change the grid"}>
+                {seat.tools ? <PenGlyph size={16} /> : <EyeGlyph size={16} />}
+                <span>{seat.tools ? "Reads and writes the grid" : "Can't change the grid"}</span>
+              </li>
+            )}
+            <li className="agent-tag" data-tip={assigned}>
+              <PinGlyph size={16} />
+              <span>{seat.place ? (seat.place === GRID_PLACE ? "The whole grid" : (sections[seat.place]?.name ?? "A section")) : "Here for one ask"}</span>
+            </li>
+          </ul>
+          <dl className="agent-info-facts">
+            {seat.seatId && seat.place && (
+              <>
+                <dt className="is-role">Role</dt>
+                <dd className="agent-info-role" data-agent-role={seat.role ?? "builder"}>
+                  <RolePicker
+                    value={seat.role ?? "builder"}
+                    disabled={viewer}
+                    onPick={(r) => {
+                      const b = board?.boardId;
+                      if (b && r !== (seat.role ?? "builder")) void setSeatRole(b, seat.place!, seat.seatId!, r).catch((e: Error) => toast(e.message, "bad"));
+                    }}
+                  />
+                </dd>
+              </>
+            )}
+            {seat.service && (
+              <>
+                <dt>Service</dt>
+                <dd>{seat.service}</dd>
+              </>
+            )}
+            <dt>Assigned</dt>
+            <dd>{assigned}</dd>
+            {(seat.askerName || seat.leadName) && (
+              <>
+                <dt>Working</dt>
+                <dd>
+                  {seat.leadName ? `called in by ${seat.leadName}` : ""}
+                  {seat.leadName && seat.askerName ? " · " : ""}
+                  {seat.askerName ? `for ${seat.askerName}` : ""}
+                </dd>
+              </>
+            )}
+            {seat.character && (
+              <>
+                <dt>Appears as</dt>
+                <dd>
+                  <select className="agent-info-pick" aria-label={`The character ${wearName} wears`} disabled={viewer} value={roster.avatars[wearName] ?? ""} onChange={(e) => void chooseAvatar(wearName, e.target.value || null).catch((err: Error) => toast(err.message, "bad"))}>
+                    <option value="">{roster.avatars[wearName] ? "Chosen by its name" : `${seat.character.name} (by its name)`}</option>
+                    {ready.map((c) => (
+                      <option key={c.id} value={c.id}>
+                        {c.name} · {c.set}
+                      </option>
+                    ))}
+                  </select>
+                </dd>
+              </>
+            )}
+          </dl>
+          <div className="council-acts">
+            {seat.status === "working" && seat.crewId && (
+              <button type="button" className={`f-pill${following === seat.crewId ? " is-primary" : ""}`} onClick={() => followCrew(following === seat.crewId ? null : seat.crewId!)}>
+                {following === seat.crewId ? "Following" : "Follow"}
+              </button>
+            )}
+            {seat.status === "working" && seat.mine && seat.crewId && (
+              <button
+                type="button"
+                className="f-pill"
+                onClick={() => {
+                  const ask = crewAsk(seat.crewId!);
+                  if (ask) stopSession(ask.session);
+                }}
+              >
+                Stop
+              </button>
+            )}
+            {!viewer && seat.place && seat.agentKey && (
+              <button type="button" className="f-pill agent-info-off" onClick={() => void unpostAgent(seat.place!, seat.seatId ?? seat.agentKey!).catch((e: Error) => toast(e.message, "bad"))}>
+                Take off this council
+              </button>
+            )}
+          </div>
+        </section>
+
+        {seat.status === "working" && (seat.plan || seat.thought) && <RunCard run={{ status: "working", doing: seat.doing, plan: seat.plan, thought: seat.thought, started: seat.started, hue: seat.hue }} variant="full" />}
+
+        {/* what it did to this grid, and what others asked it here: its history, beside the conversation */}
+        {(did.length > 0 || others.length > 0) && (
+          <details className="agent-history">
+            <summary>
+              <TimeGlyph size={14} /> History on this grid <i>{did.length + others.length}</i>
+            </summary>
+            {did.length > 0 && (
+              <section className="agent-info-did">
+                {did.map((e, i) => (
+                  <p key={`${e.at}${i}`}>
+                    <span>{e.text}</span>
+                    <time>{ago(e.at)}</time>
+                  </p>
+                ))}
+              </section>
+            )}
+            {others.length > 0 && (
+              <section className="agent-info-talk" data-agent-talk>
+                {others.map((l) => {
+                  const r = l.replies.find((x) => x.name === seat.name)!;
+                  return (
+                    <div key={l.id} className="agent-info-talk-line">
+                      <p className="agent-info-talk-said">
+                        <span>
+                          {l.by}: {l.text}
+                        </span>
+                        <time>{ago(l.at)}</time>
+                      </p>
+                      <p className={`agent-info-talk-back${r.withheld ? " is-withheld" : r.state !== "answered" ? " is-state" : ""}`}>
+                        {r.state === "answered" ? (r.text ?? r.withheld) : r.state === "working" ? "working on it" : r.state === "waiting" ? "takes it up next" : r.state === "elsewhere" ? "answered in its own thread" : "finished without a word back"}
+                      </p>
+                    </div>
+                  );
+                })}
+              </section>
+            )}
+          </details>
+        )}
+
+        {viewer ? seat.task && <p className="council-task">“{seat.task}”</p> : <Conversation seat={seat} />}
+      </div>
+      {!viewer && <Composer seat={seat} sec={sec} />}
     </div>
   );
 }

@@ -23,12 +23,19 @@ import { toast } from "../state/ui";
 import { activeBoard } from "../sync/board";
 import { useAvailable } from "../lib/agentsAvailable";
 import { claudeFederation, claudeModels, forgetClaudeKey, forgetFederation, mcpCommand, mintAgentToken, saveFederation, setClaudeModel, storeClaudeKey, type ClaudeModels, type ClaudeStatus, type FederationInput, type FederationState } from "../lib/claudeAgents";
+import { errorGuide } from "../lib/keyGuides";
+import { GuideCard } from "./GuideCard";
 import "./agentSetup.css";
 
 export type ClaudeWayId = "account" | "api" | "federated";
 
 /** a server older than this app: the one line every Claude way shows then */
 export const OLDER_WORDS = "The Foundation server is older than this app and can't do this yet. Restart it (the server pill at the foot of the side menu, or stop and start it where it runs), then try again.";
+
+/** the same, as a guide card in the add flow: what the server can't do yet, and the way out */
+export function OlderCard({ body = "It can't do this yet. Restart it (the server pill at the foot of the side menu, or stop and start it where it runs), then try again." }: { body?: string }) {
+  return <GuideCard data-add-older guide={{ tone: "warn", code: "server-older", title: "The Foundation server is older than this app", body }} />;
+}
 
 /** how one way of running Claude stands: one state, said once (ready / needs something / not set up), never two that disagree */
 export interface WayState {
@@ -180,32 +187,33 @@ export function ClaudeKeyView({ api, admin, busy, error, askingForget = false, o
           <p className="way-fine">The server checks it with Anthropic before keeping it, encrypted. It is never shown again, only its last four.</p>
         </form>
       )}
-      {error && (
-        <p className="t3-words is-bad" role="alert" data-setup-key-error>
-          {error}
-        </p>
-      )}
+      {error && <GuideCard data-setup-key-error guide={errorGuide("The key wasn't changed", error)} onDismiss={onReset} />}
     </div>
   );
 }
 
-/** the key, live: store and forget through the server, its refusal in its own words */
-export function ClaudeKey({ api, admin }: { api: ClaudeStatus["api"] | null; admin: boolean }) {
+/** the key, live: store and forget through the server, its refusal in its own words. `onNext` (the add flow) is where a just-stored key points. */
+export function ClaudeKey({ api, admin, onNext }: { api: ClaudeStatus["api"] | null; admin: boolean; onNext?: () => void }) {
   const [busy, setBusy] = useState<"store" | "forget" | null>(null);
   const [error, setError] = useState<string | null>(null);
+  // stored in this sitting: the card that says so, until it is put away
+  const [fresh, setFresh] = useState(false);
   return (
+    <>
     <ClaudeKeyView
       api={api}
       admin={admin}
       busy={busy}
       error={error}
-      onReset={() => setError(null)}
+      onReset={() => (setError(null), setFresh(false))}
       onStore={async (key) => {
         setBusy("store");
         setError(null);
+        setFresh(false);
         try {
           await storeClaudeKey(key);
           toast("The key is stored", "ok");
+          setFresh(true);
           return true;
         } catch (e) {
           setError((e as Error).message);
@@ -217,12 +225,27 @@ export function ClaudeKey({ api, admin }: { api: ClaudeStatus["api"] | null; adm
       onForget={() => {
         setBusy("forget");
         setError(null);
+        setFresh(false);
         void forgetClaudeKey()
           .then(() => toast("The key is forgotten", "ok"))
           .catch((e: Error) => setError(e.message))
           .finally(() => setBusy(null));
       }}
     />
+      {fresh && !error && api?.configured && (
+        <GuideCard
+          data-setup-key-stored
+          guide={{
+            tone: "ok",
+            code: "key-stored",
+            title: "The Anthropic key is stored",
+            body: onNext ? "Every Claude seat on the API key runs on it. Next: pick the model this seat runs." : "Every Claude seat on the API key runs on it.",
+            ...(onNext ? { action: { label: "Pick the model", onPress: onNext } } : {}),
+          }}
+          onDismiss={() => setFresh(false)}
+        />
+      )}
+    </>
   );
 }
 
@@ -415,11 +438,7 @@ export function FederationView({ fed, admin, busy, error, start, onSave, onForge
           </span>
         </form>
       )}
-      {error && (
-        <p className="t3-words is-bad" role="alert" data-setup-fed-error>
-          {error}
-        </p>
-      )}
+      {error && <GuideCard data-setup-fed-error guide={errorGuide("Federated identity wasn't changed", error)} onDismiss={onReset} />}
     </div>
   );
 }

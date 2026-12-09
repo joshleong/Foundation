@@ -49,6 +49,21 @@ const status = async (c: BrowserContext) => (await (await c.request.get(`${CLIEN
 
 const add = (p: Page = page) => p.locator("[data-add-agent]");
 const way = (id: string, p: Page = page) => add(p).locator(`[data-add-way="${id}"]`);
+/** the open step's Connect body, and the Model step's */
+const connect = (p: Page = page) => add(p).locator("[data-add-connect]");
+const model = (p: Page = page) => add(p).locator("[data-add-model]");
+/** a step of the kind's index, pressed (the open one is where the panel already is) */
+async function goStep(id: string, p: Page = page) {
+  if ((await add(p).getAttribute("data-add-on")) !== id) await add(p).locator(`[data-add-step="${id}"] button`).click();
+  await expect(add(p)).toHaveAttribute("data-add-on", id);
+}
+/** one of Claude's ways, chosen on the Way step, then its Connect step */
+async function openWay(id: string, p: Page = page) {
+  await goStep("way", p);
+  await way(id, p).locator(".add-way-head").click();
+  await expect(way(id, p)).toHaveClass(/is-on/);
+  await goStep("connect", p);
+}
 const boardOf = (p: Page) => p.evaluate(() => (window as unknown as { __foundationBoard: () => { boardId: string } }).__foundationBoard().boardId);
 
 async function openAdd(p: Page = page) {
@@ -78,50 +93,68 @@ test.afterAll(async () => {
 
 test("the first choice is the kind; Claude has exactly three ways, none of them T3, each saying how it stands in one line", async () => {
   await openAdd();
-  await expect(add().locator("[data-add-kind]")).toHaveCount(2);
-  await expect(add().locator('[data-add-kind="claude"]')).toContainText("Run by Foundation itself");
-  await expect(add().locator('[data-add-kind="t3"]')).toContainText("T3 Code runs the agent");
+  // 2026-12-09: the kinds are a two-column grid of tiles, each with one short line
+  await expect(add().locator("[data-add-kind]")).toHaveCount(6);
+  await expect(add().locator('[data-add-kind="claude"]')).toContainText("Account, API key or federation");
+  await expect(add().locator('[data-add-kind="t3"]')).toContainText("A T3 session");
+  await expect(add().locator('[data-add-kind="t3"]')).toContainText("A program on this computer");
+  const tiles = await add().locator("[data-add-kind]").evaluateAll((els) => els.map((e) => Math.round(e.getBoundingClientRect().left)));
+  expect(new Set(tiles).size).toBe(2);
   await add().locator('[data-add-kind="claude"]').click();
+  // the kind's own page: its head says where it runs and who pays, and its index opens on the first step
+  await expect(add().locator("[data-add-head]")).toContainText("Run by Foundation itself");
+  await expect(add().locator('[data-add-step="way"]')).toHaveAttribute("data-add-state", "open");
   await expect(add().locator("[data-add-way]")).toHaveCount(3);
   expect(await add().locator("[data-add-way]").evaluateAll((ws) => ws.map((w) => (w as HTMLElement).dataset.addWay))).toEqual(["account", "api", "federated"]);
   await expect(way("account")).toContainText("Claude account on this computer");
   await expect(way("api")).toContainText("API key");
   await expect(way("federated")).toContainText("Federated identity");
   for (const id of ["account", "api", "federated"]) {
-    await way(id).locator(".add-way-head").click();
-    await expect(way(id).locator(".add-way-body")).toBeVisible();
-    // nothing under Claude says T3, and nothing says stub
-    const words = await add().locator("[data-add-connect]").innerText();
+    await goStep("way");
+    const ok = await way(id).getAttribute("data-add-way-ready");
+    await openWay(id);
+    // nothing in the way's own steps says T3, and nothing says stub (a T3 session is offered apart, under Other ways)
+    const words = await connect().locator("[data-add-main]").innerText();
     expect(words).not.toMatch(/\bT3\b/);
     expect(words).not.toMatch(/stub/i);
-    // one line for how it stands, and it agrees with the way's head
-    await expect(way(id).locator("[data-setup-ready]")).toHaveCount(1);
-    const ok = await way(id).getAttribute("data-add-way-ready");
-    await expect(way(id).locator("[data-setup-ready]")).toHaveAttribute("data-ok", ok!);
-    if (ok === "yes") await expect(way(id).locator("[data-setup-ready]")).toContainText("Ready ·");
+    // and no way round to T3 from here either (2026-11-24: nothing under Claude says T3)
+    await expect(connect().locator('[data-add-others] [data-add-other="t3"]')).toHaveCount(0);
+    // one line for how it stands, and it agrees with the way's card
+    await expect(connect().locator("[data-setup-ready]")).toHaveCount(1);
+    await expect(connect().locator("[data-setup-ready]")).toHaveAttribute("data-ok", ok!);
+    if (ok === "yes") await expect(connect().locator("[data-setup-ready]")).toContainText("Ready ·");
   }
   // the account way says plainly it is this computer's sign-in, not a Claude Code window you have open
-  await way("account").locator(".add-way-head").click();
+  await openWay("account");
   await expect(add().locator("[data-add-account-note]")).toContainText("Claude Code window you have open");
   await settle(page, 300);
   await page.screenshot({ path: `${SHOTS}/setup-01_claude-three-ways.png` });
 });
 
 test("the API key: refused in the server's own words, then stored and never seen again; Forget… asks in place", async () => {
-  await way("api").locator(".add-way-head").click();
-  const field = way("api").locator("[data-setup-key-input]");
+  await openWay("api");
+  const field = connect().locator("[data-setup-key-input]");
   await expect(field).toHaveAttribute("type", "password");
-  // a key (stand-in) Anthropic won't take: the server's own words, the field emptied
+  // a key (stand-in) Anthropic won't take: the server's own words on a card, the field emptied
   await field.fill(BAD_KEY);
-  await way("api").locator("[data-setup-key-store]").click();
-  await expect(way("api").locator("[data-setup-key-error]")).toContainText("didn't accept that key", { timeout: 15_000 });
+  await connect().locator("[data-setup-key-store]").click();
+  const refused = connect().locator("[data-setup-key-error]");
+  await expect(refused).toContainText("didn't accept that key", { timeout: 15_000 });
+  await expect(refused).toHaveAttribute("data-guide", "error");
+  await expect(refused).toHaveAttribute("role", "alert");
   await expect(field).toHaveValue("");
+  // the card can be put away, and comes back with the next refusal
+  await refused.locator("[data-guide-dismiss]").click();
+  await expect(refused).toHaveCount(0);
+  await field.fill(BAD_KEY);
+  await connect().locator("[data-setup-key-store]").click();
+  await expect(refused).toContainText("didn't accept that key", { timeout: 15_000 });
   // the good one: checked, kept, shown as its last four
   await field.fill(GOOD_KEY);
-  await way("api").locator("[data-setup-key-store]").click();
-  await expect(way("api").locator("[data-setup-last4]")).toHaveText(`••••${GOOD_KEY.slice(-4)}`, { timeout: 15_000 });
-  await expect(way("api").locator("[data-setup-key-input]")).toHaveCount(0);
-  await expect(way("api").locator("[data-setup-key-error]")).toHaveCount(0);
+  await connect().locator("[data-setup-key-store]").click();
+  await expect(connect().locator("[data-setup-last4]")).toHaveText(`••••${GOOD_KEY.slice(-4)}`, { timeout: 15_000 });
+  await expect(connect().locator("[data-setup-key-input]")).toHaveCount(0);
+  await expect(connect().locator("[data-setup-key-error]")).toHaveCount(0);
   // …and nowhere now: not in the page, not in a field, not in any address the page asked for
   for (const k of [GOOD_KEY, BAD_KEY]) {
     expect(await page.content()).not.toContain(k);
@@ -129,29 +162,35 @@ test("the API key: refused in the server's own words, then stored and never seen
     expect(asked.filter((u) => u.includes(k) || u.includes(encodeURIComponent(k)))).toEqual([]);
   }
   expect((await status(ctx)).api).toMatchObject({ configured: true, source: "stored", last4: GOOD_KEY.slice(-4) });
+  // a card says it is stored and what is next; its action opens the Model step
+  const stored = connect().locator("[data-setup-key-stored]");
+  await expect(stored).toHaveAttribute("data-guide", "ok");
+  await stored.locator("[data-guide-action]").click();
+  await expect(add()).toHaveAttribute("data-add-on", "model");
   // the model list: live from Anthropic, newest first, the newest marked Latest; never a typed model
-  await expect(way("api").locator('[data-setup-models="live"]')).toBeVisible({ timeout: 10_000 });
-  await expect(way("api").locator("[data-setup-models-source]")).toContainText("Live from Anthropic");
-  expect(await way("api").locator("[data-setup-model]").evaluateAll((ms) => ms.map((m) => (m as HTMLElement).dataset.setupModel))).toEqual(["claude-opus-5-5", "claude-sonnet-5-5", "claude-haiku-5-5"]);
-  await expect(way("api").locator("[data-setup-model]").first()).toContainText("Latest");
-  await expect(way("api").locator(".setup-latest")).toHaveCount(1);
-  await expect(way("api").locator('input[type="text"]')).toHaveCount(0);
+  await expect(model().locator('[data-setup-models="live"]')).toBeVisible({ timeout: 10_000 });
+  await expect(model().locator("[data-setup-models-source]")).toContainText("Live from Anthropic");
+  expect(await model().locator("[data-setup-model]").evaluateAll((ms) => ms.map((m) => (m as HTMLElement).dataset.setupModel))).toEqual(["claude-opus-5-5", "claude-sonnet-5-5", "claude-haiku-5-5"]);
+  await expect(model().locator("[data-setup-model]").first()).toContainText("Latest");
+  await expect(model().locator(".setup-latest")).toHaveCount(1);
+  await expect(model().locator('input[type="text"]')).toHaveCount(0);
   await settle(page, 300);
   await page.screenshot({ path: `${SHOTS}/setup-02_api-key-stored-night.png` });
-  // Forget… asks in place, and the server is sent confirm
-  await way("api").locator("[data-setup-forget]").click();
-  await expect(way("api").locator("[data-setup-confirm]")).toContainText("Forget the stored key?");
+  // back on Connect: Forget… asks in place, and the server is sent confirm
+  await goStep("connect");
+  await connect().locator("[data-setup-forget]").click();
+  await expect(connect().locator("[data-setup-confirm]")).toContainText("Forget the stored key?");
   await page.screenshot({ path: `${SHOTS}/setup-03_forget-asks.png` });
   const forgot = page.waitForRequest((r) => r.url().endsWith("/api/agents/claude/key") && r.method() === "DELETE");
-  await way("api").locator("[data-setup-forget-yes]").click();
+  await connect().locator("[data-setup-forget-yes]").click();
   expect(JSON.parse((await forgot).postData()!)).toEqual({ confirm: true });
-  await expect(way("api").locator("[data-setup-key-input]")).toBeVisible();
+  await expect(connect().locator("[data-setup-key-input]")).toBeVisible();
   expect((await status(ctx)).api.configured).toBe(false);
 });
 
 test("federated identity: an admin's form, the server's refusal in its own words, saved and shown, removed after asking; a non-admin gets no form", async ({ browser }) => {
-  await way("federated").locator(".add-way-head").click();
-  const fed = way("federated");
+  await openWay("federated");
+  const fed = connect();
   // not set up: the line is the server's own why, nothing else
   const why = (await status(ctx)).federated.why!;
   expect(why).toMatch(/Federated identity isn't set up/);
@@ -186,10 +225,10 @@ test("federated identity: an admin's form, the server's refusal in its own words
   expect(JSON.stringify(await status(k.context))).not.toContain(TOKEN_FILE);
   await openAdd(k.page);
   await add(k.page).locator('[data-add-kind="claude"]').click();
-  await way("federated", k.page).locator(".add-way-head").click();
-  await expect(way("federated", k.page).locator("[data-setup-fed-admin]")).toContainText("An admin sets up federated identity");
-  await expect(way("federated", k.page).locator("[data-setup-fed-input]")).toHaveCount(0);
-  await expect(way("federated", k.page).locator("[data-setup-ready]")).toHaveCount(1);
+  await openWay("federated", k.page);
+  await expect(connect(k.page).locator("[data-setup-fed-admin]")).toContainText("An admin sets up federated identity");
+  await expect(connect(k.page).locator("[data-setup-fed-input]")).toHaveCount(0);
+  await expect(connect(k.page).locator("[data-setup-ready]")).toHaveCount(1);
   await k.page.screenshot({ path: `${SHOTS}/setup-06_federation-not-admin.png` });
   await k.context.close();
 
@@ -204,8 +243,13 @@ test("federated identity: an admin's form, the server's refusal in its own words
 });
 
 test("a T3 session is a kind of its own, with the agents it runs", async () => {
-  await add().locator('[data-add-step="1"] .add-link').click();
+  await add().locator("[data-add-change]").click();
   await add().locator('[data-add-kind="t3"]').click();
+  // its steps: which agent and how, then connecting it; Connect waits for the agent to be chosen
+  expect(await add().locator("[data-add-step]").evaluateAll((els) => els.map((e) => e.getAttribute("data-add-step")))).toEqual(["way", "connect", "character", "name"]);
+  await expect(add().locator('[data-add-step="connect"]')).toHaveAttribute("data-add-state", "wait");
+  await expect(add().locator("[data-add-next]")).toBeDisabled();
+  await expect(add().locator("[data-add-why]")).toContainText("Choose which agent T3 runs");
   await expect(add().locator("[data-add-t3-agent]")).toHaveCount(6);
   await add().locator('[data-add-t3-agent="chatgpt"]').click();
   await expect(way("t3-t3")).toContainText("Sign in with your ChatGPT account");
@@ -219,6 +263,8 @@ test("Claude Code you run yourself: both commands, with a token, only after Crea
   // the server says it takes code mode
   const avail = (await (await ctx.request.get(`${CLIENT}/api/agents/available`)).json()) as { codeMode?: boolean };
   expect(avail.codeMode).toBe(true);
+  // from the kind grid (it is also one of Claude's other ways)
+  await add().locator("[data-add-change]").click();
   await add().locator("[data-add-mcp-link]").first().click();
   const mcp = page.locator("[data-setup-mcp]");
   await expect(mcp).toBeVisible();
@@ -269,6 +315,12 @@ test("adding from a section's council seats on that section, even once the counc
   await add().locator('[data-add-kind="claude"]').click();
   await way("account").locator(".add-way-head").click();
   await expect(way("account")).toHaveAttribute("data-add-way-ready", "yes");
+  // Next, step by step, to the last one: Connect, Character, Name
+  for (const id of ["connect", "character", "name"]) {
+    await add().locator("[data-add-next]").click();
+    await expect(add()).toHaveAttribute("data-add-on", id);
+  }
+  await expect(add().locator("[data-add-next]")).toHaveCount(0);
   const board = await boardOf(page);
   const seated = page.waitForResponse((r) => r.url().includes(`/api/boards/${board}/agents`) && r.request().method() === "POST");
   await add().locator("[data-add-submit]").click();
@@ -284,9 +336,13 @@ test("a server older than the app: today's flow, and a line that says so", async
   await openAdd();
   await add().locator('[data-add-kind="claude"]').click();
   await expect(add().locator("[data-add-older]").first()).toContainText("older than this app", { timeout: 10_000 });
+  await expect(add().locator("[data-add-older]").first()).toHaveAttribute("data-guide", "warn");
   await expect(way("account")).toHaveAttribute("data-add-way-ready", "yes");
-  await way("api").locator(".add-way-head").click();
-  await expect(way("api").locator("[data-add-older]")).toContainText("older than this app");
+  await openWay("api");
+  await expect(connect().locator("[data-add-older]")).toContainText("older than this app");
+  // the step after it stays shut, and the foot says why
+  await expect(add().locator("[data-add-next]")).toBeDisabled();
+  await expect(add().locator("[data-add-why]")).toContainText("server too old");
   await page.screenshot({ path: `${SHOTS}/setup-09_older-server.png` });
   await page.unroute(/\/api\/agents\/claude(\/[a-z]+)?(\?.*)?$/);
 });
@@ -306,8 +362,11 @@ test("day and night, at 260, 400 and 560 px; Settings → Agents; #/design", asy
     await add(p).locator('[data-add-kind="claude"]').click();
     const day = scheme === "light" ? "day" : "night";
     for (const open of ["api", "federated"] as const) {
-      await way(open, p).locator(".add-way-head").click();
-      await expect(way(open, p).locator('[data-setup-models="live"]')).toBeVisible({ timeout: 10_000 });
+      // the way's Model step has Anthropic's own list; its Connect step is what is measured at each width
+      await openWay(open, p);
+      await goStep("model", p);
+      await expect(model(p).locator('[data-setup-models="live"]')).toBeVisible({ timeout: 10_000 });
+      await goStep("connect", p);
       for (const w of [260, 400, 560]) {
         await p.evaluate((px) => {
           const pane = document.querySelector<HTMLElement>(".agents-pane");
@@ -320,7 +379,7 @@ test("day and night, at 260, 400 and 560 px; Settings → Agents; #/design", asy
           return scroll.scrollWidth - scroll.clientWidth;
         });
         expect(spill, `${w}px spills`).toBeLessThanOrEqual(1);
-        await way(open, p).scrollIntoViewIfNeeded();
+        await add(p).locator("[data-add-body]").scrollIntoViewIfNeeded();
         await p.locator(".agents-pane").screenshot({ path: `${SHOTS}/setup-1${open === "api" ? 0 : 1}_${open}-${w}-${day}.png` });
       }
     }
@@ -341,6 +400,11 @@ test("day and night, at 260, 400 and 560 px; Settings → Agents; #/design", asy
     const demo = p.locator('[data-design-section="Agent setup"]');
     await demo.scrollIntoViewIfNeeded();
     await expect(demo.locator("[data-add-way]")).toHaveCount(9);
+    // 2026-12-09: the kind grid, the step index in two states, and a guide card of each tone
+    await expect(demo.locator("[data-add-index]")).toHaveCount(2);
+    await expect(demo.locator('[data-design-guided="gemini"] [data-add-step="connect"]')).toHaveAttribute("data-add-state", "open");
+    await expect(demo.locator('[data-design-guided="claude"] [data-add-step="connect"]')).toHaveAttribute("data-add-state", "done");
+    for (const tone of ["error", "warn", "next", "ok"]) await expect(demo.locator(`[data-design-guides] [data-guide="${tone}"]`)).toHaveCount(1);
     const rows = demo.locator(".adapt-row");
     for (let i = 0; i < (await rows.count()); i++) {
       await rows.nth(i).scrollIntoViewIfNeeded();
@@ -382,8 +446,8 @@ test("the real routes, end to end: status, a key checked with (stand-in) Anthrop
   const pane = add(p);
   await expect(pane).toHaveAttribute("data-add-place", "*");
   await pane.locator('[data-add-kind="claude"]').click();
-  const apiWay = way("api", p);
-  await apiWay.locator(".add-way-head").click();
+  await openWay("api", p);
+  let apiWay = connect(p);
   await apiWay.locator("[data-setup-key-input]").fill(GOOD_KEY);
   await apiWay.locator("[data-setup-key-store]").click();
   // checked with Anthropic (the stand-in), kept, and shown only as its last four
@@ -398,7 +462,9 @@ test("the real routes, end to end: status, a key checked with (stand-in) Anthrop
   const askedA = (await (await c.request.get(`${ANTHROPIC}/_seen`)).json()) as Array<{ method: string; path: string; withKey: boolean; keyInPath: boolean }>;
   expect(askedA.some((a) => a.path === "/v1/models" && a.withKey)).toBe(true);
   expect(askedA.filter((a) => a.keyInPath)).toEqual([]);
-  // the list is Anthropic's own now, newest first, the newest marked Latest
+  // the list (the Model step) is Anthropic's own now, newest first, the newest marked Latest
+  await goStep("model", p);
+  apiWay = model(p);
   await expect(apiWay.locator('[data-setup-models="live"]')).toBeVisible({ timeout: 10_000 });
   expect(await apiWay.locator("[data-setup-model]").evaluateAll((ms) => ms.map((m) => (m as HTMLElement).dataset.setupModel))).toEqual(["claude-opus-5-5", "claude-sonnet-5-5", "claude-haiku-5-5"]);
   // choosing one gives this seat its own model; the server's default is left as it was
@@ -406,9 +472,12 @@ test("the real routes, end to end: status, a key checked with (stand-in) Anthrop
   await apiWay.locator('[data-setup-model="claude-haiku-5-5"]').click();
   await expect(apiWay.locator('[data-setup-model="claude-haiku-5-5"]')).toHaveAttribute("aria-checked", "true");
   await expect(apiWay.locator("[data-setup-seat-model]")).toContainText("This seat runs the one chosen here");
-  await expect(apiWay).toHaveAttribute("data-add-way-ready", "yes");
   await settle(p, 300);
   await p.screenshot({ path: `${SHOTS}/setup-12_real-routes-seat-model.png` });
+  // the way's card says it is ready; then the last step, where the Add button is
+  await goStep("way", p);
+  await expect(way("api", p)).toHaveAttribute("data-add-way-ready", "yes");
+  await goStep("name", p);
 
   // seated on the grid's council, with its kind and its own model
   const seated = p.waitForResponse((r) => /\/api\/boards\/[^/]+\/agents$/.test(new URL(r.url()).pathname) && r.request().method() === "POST");

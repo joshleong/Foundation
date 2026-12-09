@@ -32,6 +32,9 @@ async function seat(kind: "openai" | "claude", role: string, alias?: string) {
   await openTab("add");
   await expect(add()).toBeVisible();
   await add().locator(`[data-add-kind="${kind}"]`).click();
+  // the kind's own page (2026-12-09): it is connected already, so its last step, Name, can be gone to at once
+  await add().locator('[data-add-step="name"] button').click();
+  await expect(add()).toHaveAttribute("data-add-on", "name");
   if (kind === "openai") {
     // Josh's name for the ChatGPT seat and its role, suggested and editable
     await expect(add().locator("[data-add-alias]")).toHaveValue("Astra");

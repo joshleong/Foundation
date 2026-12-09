@@ -27,6 +27,7 @@ import { VENDORS, vendorFailure, vendorFetch, vendorKey, vendorModel, vendorOfKi
 import { childOptions, execFileChild, execFileSyncChild, execFileText, spawnChild, type ChildOptions, type ChildProcess, type ExecFileOptions, type ExecFileSyncOptions, type SpawnOptions } from "./child.ts";
 import { randomBytes } from "node:crypto";
 import { writeFileSync, rmSync } from "node:fs";
+import { askPictures } from "./files.ts";
 import { join } from "node:path";
 import { zodToJsonSchema } from "zod-to-json-schema";
 import type { AgentEvent, AgentRuntime, UserInfo } from "@foundation/protocol";
@@ -645,9 +646,12 @@ async function runApi(opts: Parameters<typeof runAgent>[0], emit: (e: AgentEvent
   const model = opts.model || defaultModel();
   const key = convKey(opts);
   const history = histories.get(key) ?? [];
+  // pictures the ask names (this grid's own: files.ts askPictures) go to the model as pictures, before the words
+  const pictures = askPictures(opts.boardId, opts.prompt);
+  const said = `${opts.prompt}${youTag(opts.crew)}\n\n${contextBlock(opts)}`;
   history.push({
     role: "user",
-    content: `${opts.prompt}${youTag(opts.crew)}\n\n${contextBlock(opts)}`,
+    content: pictures.length ? [...pictures.map((p) => ({ type: "image" as const, source: { type: "base64" as const, media_type: p.mime, data: p.base64 } })), { type: "text" as const, text: said }] : said,
   });
   const ctx: ToolCtx = { boardId: opts.boardId, actor: opts.crew?.name ?? opts.chat?.agent ?? "Foundation Agent", userId: opts.user.id, crew: opts.crew?.id, door: "agent-run" };
   const toolsMode = agentToolsMode();
@@ -752,7 +756,9 @@ function apiFailure(e: unknown, kind: AgentKind): string {
 // ---------- vendor runtime: models from other labs on their OpenAI-compatible APIs (vendors.ts) ----------
 
 type ChatMessage =
-  | { role: "system" | "user"; content: string }
+  | { role: "system"; content: string }
+  /** a person's turn: words, or words with the pictures the ask named (files.ts askPictures) */
+  | { role: "user"; content: string | Array<{ type: "text"; text: string } | { type: "image_url"; image_url: { url: string } }> }
   | { role: "assistant"; content: string | null; tool_calls?: Array<{ id: string; type: "function"; function: { name: string; arguments: string } }> }
   | { role: "tool"; tool_call_id: string; content: string };
 
@@ -773,7 +779,9 @@ async function runVendor(opts: Parameters<typeof runAgent>[0], emit: (e: AgentEv
   if (!model) throw new Error(`No ${VENDORS[v].label} model is chosen yet: an admin picks one in Settings → Agents.`);
   const key = `${v}:${convKey(opts)}`;
   const history = vendorHistories.get(key) ?? [];
-  history.push({ role: "user", content: `${opts.prompt}${youTag(opts.crew)}\n\n${contextBlock(opts)}` });
+  const pictures = askPictures(opts.boardId, opts.prompt);
+  const said = `${opts.prompt}${youTag(opts.crew)}\n\n${contextBlock(opts)}`;
+  history.push({ role: "user", content: pictures.length ? [{ type: "text", text: said }, ...pictures.map((p) => ({ type: "image_url" as const, image_url: { url: `data:${p.mime};base64,${p.base64}` } }))] : said });
   const ctx: ToolCtx = { boardId: opts.boardId, actor: opts.crew?.name ?? opts.chat?.agent ?? "Foundation Agent", userId: opts.user.id, crew: opts.crew?.id, door: "agent-run" };
   const toolsMode = agentToolsMode();
   const tools = vendorTools(toolsMode);

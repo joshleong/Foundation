@@ -12,6 +12,8 @@ import { api, followRun, streamAgent } from "../lib/api";
 import { activeBoard } from "../sync/board";
 import { getState } from "./store";
 import { getUi, newSession, newSessionId, renameSession, toast } from "./ui";
+import { READ_ONLY, TOOL_WORDS } from "./toolWords";
+export { READ_ONLY, TOOL_WORDS };
 
 export interface Turn {
   /** the server's run, once it has said (reattach and stop by it) */
@@ -261,8 +263,6 @@ export function planOf(turns: Turn[]): Plan | null {
   return null;
 }
 
-/** tools that only look: what they mention isn't something the session touched */
-export const READ_ONLY = new Set(["read_board", "search", "find_images", "company", "read_file", "read_repo", "find_repo", "app_tools", "pipeline_status", "set_plan", "huddle_transcript", "slack_read", "point_at"]);
 
 /** cards and sections a session's tools named — ringed on the grid while it shows */
 export function touchedBy(turns: Turn[]): string[] {
@@ -314,43 +314,6 @@ export function objectIn(text: string): string | null {
   return null;
 }
 
-export const TOOL_WORDS: Record<string, string> = {
-  read_board: "Read the board",
-  concurrent_work: "Saw who else is at work",
-  search: "Searched",
-  set_plan: "Updated the plan",
-  find_images: "Found images",
-  lay_out: "Laid out a page",
-  add_section: "Added a section",
-  add_note: "Wrote a note",
-  add_panel: "Opened a panel",
-  update_card: "Updated a card",
-  delete_card: "Removed a card",
-  copy_card: "Copied a card",
-  table_from_csv: "Connected a CSV to a table",
-  pull_outlet: "Pulled a list into a table",
-  card_outlets: "Looked at what a card gives",
-  connect: "Wired apps",
-  send_to_port: "Sent a value",
-  find_repo: "Found the repo",
-  read_repo: "Read the repo",
-  app_tools: "Listed app tools",
-  call_app_tool: "Called an app",
-  company: "Read company systems",
-  read_file: "Read a file",
-  ask_person: "Asked a teammate (Hermes)",
-  vision_brief: "Briefed Vision",
-  reverse_engineer: "Queued reverse-engineering",
-  focus: "Pointed at a card",
-  start_design_pipeline: "Started a design pipeline",
-  pipeline_status: "Read the pipeline",
-  stage_attach: "Attached to a stage",
-  stage_choose: "Chose what goes forward",
-  stage_check: "Ticked the checklist",
-  stage_settings: "Set up the stage",
-  stage_request: "Handed off the stage",
-  complete_stage: "Completed a stage",
-};
 
 // ---------- the side pane's lists ----------
 

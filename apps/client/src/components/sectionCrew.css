@@ -837,6 +837,9 @@ body.is-connecting .sec-crew,
   margin-left: auto;
 }
 .agents-tab {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
   height: 26px;
   padding: 0 var(--space-4);
   border: 0;
@@ -864,11 +867,11 @@ body.is-connecting .sec-crew,
   display: none;
 }
 
-/* adding an agent: four steps on one sheet */
+/* adding an agent: the kind grid, then the kind's own page (a head, a step index, one step's body, a foot) */
 .add-agent {
   display: flex;
   flex-direction: column;
-  gap: var(--space-4);
+  gap: var(--space-5);
   padding-bottom: var(--space-6);
 }
 .add-lede,
@@ -955,64 +958,323 @@ body.is-connecting .sec-crew,
   color: var(--color-dim);
   font: 400 var(--text-11) / 1 var(--font-sans);
 }
+/* the kind grid (2026-12-09): two columns of tiles. A tile is a flat face with a hairline: the mark, the name,
+   one muted line, and how it stands as a quiet chip at its foot. A tone step under the pointer; the picked one
+   is marked once, by its ring. */
 .add-kinds {
-  display: flex;
-  flex-direction: column;
-  gap: 1px;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--space-3);
 }
 .add-kind {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--space-3);
+  min-width: 0;
+  padding: var(--space-4);
+  border: 0;
+  border-radius: var(--radius-card);
+  background: var(--color-abyss);
+  box-shadow: inset 0 0 0 1px var(--color-line);
+  color: var(--color-frost);
+  text-align: left;
+  cursor: pointer;}
+.add-kind:hover {
+  background: var(--color-panel);
+}
+.add-kind:focus-visible,
+.add-avatar:focus-visible,
+.add-way-head:focus-visible,
+.add-other:focus-visible,
+.add-index-item button:focus-visible {
+  outline: 2px solid var(--color-pulse);
+  outline-offset: 2px;
+}
+.add-kind.is-on {
+  background: var(--color-raise);
+  box-shadow: inset 0 0 0 1px var(--color-pulse);
+}
+.add-kind-text {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  min-width: 0;
+  color: var(--color-mist);
+  font: 400 var(--text-11) / 16px var(--font-sans);
+  text-wrap: balance;
+}
+.add-kind-text b {
+  color: var(--color-frost);
+  font: 600 var(--text-13) / 20px var(--font-sans);
+}
+.add-kind > .add-chip {
+  margin-top: auto;
+  max-width: 100%;
+}
+
+/* how a thing stands, quietly: a 6 px dot and a word. The state's colour is on the dot only. */
+.add-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-width: 0;
+  color: var(--color-dim);
+  font: 400 var(--text-11) / 16px var(--font-sans);
+}
+.add-chip > span {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.add-chip-dot {
+  flex: none;
+  width: 6px;
+  height: 6px;
+  border-radius: var(--radius-pill);
+  box-shadow: inset 0 0 0 1px var(--color-line-strong);
+}
+.add-chip-dot.is-ok {
+  background: var(--color-ok);
+  box-shadow: none;
+}
+
+/* a kind's own page: the head (mark, name, where it runs and who pays, Change) */
+.add-head {
   display: grid;
   grid-template-columns: 28px minmax(0, 1fr) auto;
-  align-items: center;
+  align-items: start;
   gap: var(--space-4);
+}
+.add-head-text {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  min-width: 0;
+}
+.add-head-text b {
+  font: 600 var(--text-14) / 20px var(--font-sans);
+  color: var(--color-frost);
+}
+.add-head-text p {
+  margin: 0;
+  max-width: 65ch;
+  color: var(--color-mist);
+  font: 400 var(--text-12) / 1.5 var(--font-sans);
+  text-wrap: pretty;
+}
+.add-head .add-link {
+  font: 400 var(--text-12) / 20px var(--font-sans);
+}
+
+/* the step index: numbered dots joined by a hairline, each with its label. The open one is filled, done ones are
+   ticked, and a step that can be gone back to takes a tone step under the pointer. */
+.add-index {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+}
+.add-index-item {
+  position: relative;
+  flex: 1 1 0;
+  min-width: 0;
+  display: flex;
+  justify-content: center;
+}
+/* the hairline from the dot before to this one: its ends stop 4 px short of each dot */
+.add-index-item + .add-index-item::before {
+  content: "";
+  position: absolute;
+  top: calc(var(--space-2) + 10px);
+  left: calc(-50% + 14px);
+  right: calc(50% + 14px);
+  height: 1px;
+  background: var(--color-line);
+}
+.add-index-item.is-done + .add-index-item::before {
+  background: var(--color-line-strong);
+}
+.add-index-item button {
+  max-width: 100%;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--space-2);
+  padding: var(--space-2);
+  border: 0;
+  border-radius: var(--radius-card);
+  background: transparent;
+  color: var(--color-dim);
+  font: 400 var(--text-11) / 16px var(--font-sans);
+  cursor: pointer;}
+.add-index-item button:disabled {
+  cursor: default;
+}
+.add-index-item button:not(:disabled):hover {
+  background: var(--color-panel);
+}
+.add-index-dot {
+  width: 20px;
+  height: 20px;
+  display: grid;
+  place-items: center;
+  border-radius: var(--radius-pill);
+  box-shadow: inset 0 0 0 1px var(--color-line-strong);
+  color: var(--color-mist);
+  font: 600 var(--text-11) / 1 var(--font-sans);
+  font-variant-numeric: tabular-nums;
+}
+.add-index-item.is-open .add-index-dot {
+  background: var(--color-pulse);
+  box-shadow: none;
+  color: var(--color-on-fill);
+}
+.add-index-item.is-done .add-index-dot {
+  background: color-mix(in srgb, var(--color-ok) 16%, transparent);
+  box-shadow: none;
+  color: var(--color-ok);
+}
+.add-index-label {
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.add-index-item.is-open .add-index-label {
+  color: var(--color-frost);
+  font-weight: 600;
+}
+.add-index-item.is-done .add-index-label {
+  color: var(--color-mist);
+}
+
+/* one step's body, and what it holds */
+.add-body,
+.add-ways,
+.add-model,
+.add-vendor,
+.add-field {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+}
+.add-field {
+  gap: var(--space-2);
+}
+.add-label {
+  color: var(--color-dim);
+  font: 400 var(--text-11) / 16px var(--font-sans);
+}
+.add-connect {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-5);
+}
+.add-main,
+.add-final {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--space-3);
+}
+.add-main > .add-vendor,
+.add-main > .add-field,
+.add-main > .way-steps,
+.add-main > .setup-fed {
+  align-self: stretch;
+}
+
+/* other ways: a quiet group of rows under the main path, parted from it by a hairline */
+.add-others {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  padding-top: var(--space-4);
+  border-top: 1px solid var(--color-line);
+}
+.add-others-list {
+  display: flex;
+  flex-direction: column;
+}
+.add-other {
+  display: grid;
+  grid-template-columns: 16px minmax(0, 1fr) 12px;
+  align-items: start;
+  gap: var(--space-3);
+  /* the row's words keep the column's edge; the tone step under the pointer reaches past it */
+  margin: 0 calc(var(--space-3) * -1);
   padding: var(--space-3);
   border: 0;
   border-radius: var(--radius-card);
   background: transparent;
   color: var(--color-frost);
   text-align: left;
-  cursor: pointer;
+  cursor: pointer;}
+.add-other:hover:not(:disabled) {
+  background: var(--color-panel);
 }
-.add-kind:hover {
-  background: var(--color-pulse-dim);
+.add-other:disabled {
+  cursor: default;
 }
-.add-kind:focus-visible,
-.add-avatar:focus-visible,
-.add-way-head:focus-visible {
-  outline: 2px solid var(--color-pulse);
-  outline-offset: 2px;
+.add-other-glyph,
+.add-other-go {
+  height: 20px;
+  display: grid;
+  place-items: center;
+  color: var(--color-mist);
 }
-.add-kind.is-on {
-  background: var(--color-raise);
-  box-shadow: 0 0 0 1px var(--color-pulse);
+.add-other-go {
+  color: var(--color-dim);
 }
-.add-kind-text {
+.add-other-text {
   display: flex;
   flex-direction: column;
-  gap: 2px;
   min-width: 0;
   color: var(--color-mist);
-  font: 400 var(--text-11) / 1.3 var(--font-sans);
+  font: 400 var(--text-11) / 16px var(--font-sans);
+  text-wrap: pretty;
 }
-.add-kind-text b {
+.add-other-text b {
   color: var(--color-frost);
-  font: 600 var(--text-13) / 1.2 var(--font-sans);
+  font: 400 var(--text-13) / 20px var(--font-sans);
 }
-.add-kind-state {
-  max-width: 120px;
+.add-other:disabled .add-other-text b,
+.add-other:disabled .add-other-glyph {
   color: var(--color-dim);
-  font: 500 var(--text-11) / 1.25 var(--font-sans);
+}
+
+/* the foot, in one place on every step: the reason Next is held, then Back at the left and Next at the right */
+.add-foot {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: center;
+  gap: var(--space-2) var(--space-3);
+  padding-top: var(--space-4);
+  border-top: 1px solid var(--color-line);
+}
+.add-foot-why {
+  grid-column: 1 / -1;
+  margin: 0;
+  min-height: 16px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--color-dim);
+  font: 400 var(--text-11) / 16px var(--font-sans);
   text-align: right;
 }
-.add-kind-state.is-ok {
-  color: var(--color-ok);
-}
-.add-connect,
-.add-final {
-  display: flex;
-  flex-direction: column;
-  align-items: flex-start;
-  gap: var(--space-3);
+.add-foot > .f-pill {
+  justify-self: end;
+  max-width: 100%;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 .add-avatars {
   display: grid;
@@ -1155,6 +1417,10 @@ body.is-connecting .sec-crew,
     inset 0 0 0 1.5px var(--color-pulse),
     inset 0 0 0 4px var(--color-raise),
     inset 0 0 0 8px var(--color-pulse);
+}
+.add-way-head > .add-chip {
+  max-width: 120px;
+  margin-top: 2px;
 }
 .add-way-text {
   display: flex;

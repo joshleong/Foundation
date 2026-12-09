@@ -38,7 +38,8 @@ import { crewIsIn, sectionOfCrew } from "../lib/sectionCrew";
 import { GRID_PLACE, usePosted, type PostedAgent } from "../lib/posted";
 import { useAvailable } from "../lib/agentsAvailable";
 import { listen, type Listening } from "../lib/voice";
-import { AllGlyph, CloseGlyph, CloudGlyph, ComputerGlyph, EyeGlyph, MicGlyph, OfflineGlyph, PanelGlyph, PenGlyph, PlusGlyph, SendGlyph } from "../shell/glyphs";
+import { AllGlyph, CloseGlyph, CloudGlyph, ComputerGlyph, EyeGlyph, MicGlyph, OfflineGlyph, PenGlyph, PlusGlyph, SendGlyph } from "../shell/glyphs";
+import { CouncilGlyph } from "./CouncilGlyph";
 import { api } from "../lib/api";
 import { activeBoard } from "../sync/board";
 import { useActiveBoard } from "../shell/Presence";
@@ -941,17 +942,23 @@ export function CouncilView({ title, kind, seats, ghost, canAsk, onSay, onAdd, o
         </div>
 
         <div className="council-tools" data-council-tools>
+          {/* the council's own mark heads the pill and opens its conversation in the agents panel */}
+          {onPanel && (
+            <button type="button" className={`council-tool is-head${panelOpen ? " is-on" : ""}`} aria-pressed={panelOpen} aria-label={panelOpen ? "Close agents panel" : "Open agents panel"} data-tip={`The council of ${title}: its conversation, in the agents panel`} data-council-panel onClick={onPanel}>
+              <CouncilGlyph size={18} />
+              {seats.length > 1 && (
+                <span className="council-tool-n" aria-hidden>
+                  {seats.length}
+                </span>
+              )}
+            </button>
+          )}
           {canAsk && onSay && (
             <button type="button" className={`council-tool${all ? " is-on" : ""}`} aria-pressed={all} aria-label={seats.length ? `Speak to all ${seats.length} at once` : "Ask an agent"} data-tip={seats.length > 1 ? `Speak to all ${seats.length} at once` : seats.length ? `Speak to ${seats[0].name}` : `Ask an agent ${where}`} data-council-all onClick={() => {
                 setAll((a) => !a);
                 setSaying(null);
               }}>
               <AllGlyph />
-            </button>
-          )}
-          {onPanel && (
-            <button type="button" className={`council-tool${panelOpen ? " is-on" : ""}`} aria-pressed={panelOpen} aria-label={panelOpen ? "Close agents panel" : "Open agents panel"} data-tip="Open the agents panel: the conversation with all of them" data-council-panel onClick={onPanel}>
-              <PanelGlyph />
             </button>
           )}
           {onClose && (
@@ -1133,7 +1140,9 @@ function CouncilLive({ scope }: { scope: CouncilScope }) {
     if (scope.kind !== "section") return setCard(null);
     const node = document.querySelector<HTMLElement>(`.section-card[data-section-id="${CSS.escape(scope.id)}"]`);
     setCard(node);
-    node?.classList.add("has-council");
+    // an attribute, not a class: the section's own render rewrites its class list (active, picked, confirming …) and a
+    // class added here went with it, which left the row line's grab strip over the council's buttons
+    node?.setAttribute("data-council", "");
     // they stand above the section: if that's off the top of the paper, the grid moves down to show them
     if (node) {
       const cam = camera;
@@ -1141,7 +1150,7 @@ function CouncilLive({ scope }: { scope: CouncilScope }) {
       const top = node.getBoundingClientRect().top;
       if (top < need) requestSnap({ kind: "view", x: cam.x, y: cam.y + (need - top), scale: cam.scale });
     }
-    return () => node?.classList.remove("has-council");
+    return () => node?.removeAttribute("data-council");
   }, [scope, section?.id]);
 
   // a section wider than the window: its buttons keep to the part of its top edge you can see

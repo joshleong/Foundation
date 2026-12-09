@@ -5,8 +5,10 @@
  * run yourself (default and code mode). At 260, 400 and 560 px (DESIGN principle 7).
  */
 
-import { CLAUDE_WAYS, KindList, WayCard } from "../shell/AddAgent";
-import { ClaudeKeyView, ClaudeModelPickerView, FederationView, McpConnectView, OLDER_WORDS, Readiness, wayState } from "../shell/AgentSetup";
+import { CLAUDE_WAYS, CloudGlyph, KeyGlyph, KindHead, KindList, OtherWays, SessionGlyph, StepFoot, StepIndex, WayCard, kindSteps, type KindId } from "../shell/AddAgent";
+import { ClaudeKeyView, ClaudeModelPickerView, FederationView, McpConnectView, OLDER_WORDS, OlderCard, Readiness, wayState } from "../shell/AgentSetup";
+import { GuideCard } from "../shell/GuideCard";
+import { guideForKeyError } from "../lib/keyGuides";
 import type { ClaudeModels, ClaudeStatus, FederationState } from "../lib/claudeAgents";
 
 const FED_WHY = "Federated identity isn't set up. An admin gives Foundation the organization's id, the federation rule (fdrl_…) made for this server in the Claude Console (Settings → Workload identity), optionally its service account and workspace, and the file this server's identity provider keeps its token in.";
@@ -32,7 +34,72 @@ const FED_SET: FederationState = { configured: true, source: "stored", organizat
 const URL_ = "http://localhost:4410/mcp?board=company";
 const TOKEN = "fnd_9c1e…d07a";
 const COMMANDS = { plain: `claude mcp add foundation --transport http "${URL_}" --header "Authorization: Bearer ${TOKEN}"`, code: `claude mcp add foundation --transport http "${URL_}&mode=code" --header "Authorization: Bearer ${TOKEN}"` };
-const kindWords = (id: string) => (id === "claude" ? { ok: true, words: "ready" } : id === "openai" ? { ok: true, words: "ready" } : id === "t3" ? { ok: false, words: "T3 is off" } : { ok: false, words: "needs a key" });
+const kindWords = (id: string) => (id === "claude" ? { ok: true, words: "ready" } : id === "openai" ? { ok: true, words: "ready · one here" } : id === "t3" ? { ok: false, words: "T3 is off" } : { ok: false, words: "needs a key" });
+
+// 2026-12-09: the guided sequence. The kind grid; a kind's page (head, step index, foot) in two states; other ways; a guide card of each tone.
+const GEMINI = { label: "Gemini", company: "Google", keyPage: "https://aistudio.google.com/apikey" };
+const GEMINI_STEPS = kindSteps("gemini", { wayPicked: false, connected: false, connectWhy: "Store a Google key first", onApi: false });
+const CLAUDE_STEPS = kindSteps("claude", { wayPicked: true, connected: true, connectWhy: "", onApi: true });
+const noop = () => {};
+const OTHERS = [
+  { id: "key-page", glyph: <KeyGlyph />, name: "Get a key", line: "Opens aistudio.google.com. Make one there and copy it.", out: true },
+  { id: "gcp", glyph: <CloudGlyph />, name: "Use a Google Cloud project instead", line: "Vertex AI or workload identity. Not built in Foundation yet." },
+  { id: "t3", glyph: <SessionGlyph />, name: "Run it as a T3 session instead", line: "T3 runs no Amazon model.", off: true },
+];
+
+function Guided({ kind, width }: { kind: KindId; width: number }) {
+  const gemini = kind === "gemini";
+  const steps = gemini ? GEMINI_STEPS : CLAUDE_STEPS;
+  return (
+    <div className="agents-pane-specimen is-tall" style={{ width }}>
+      <div className="agents-scroll">
+        <div className="add-agent" data-design-guided={kind}>
+          <KindHead kind={kind} />
+          <StepIndex steps={steps} pick={gemini ? "connect" : "character"} far={gemini ? 0 : 3} />
+          {gemini ? (
+            <div className="add-connect">
+              <div className="add-main">
+                <Readiness ok={false} warn={false} words="No Google key yet" />
+                <GuideCard guide={guideForKeyError(GEMINI, { message: "Google doesn't know that key. Copy it again from aistudio.google.com (the whole key, with the copy button) and paste it here.", code: "key-refused", status: 400 }, { open: noop })} onDismiss={noop} />
+              </div>
+              <OtherWays ways={OTHERS} />
+            </div>
+          ) : (
+            <p className="add-note">One step's body shows here: the characters, on this step.</p>
+          )}
+          <StepFoot why={gemini ? "Store a Google key first" : undefined} />
+        </div>
+      </div>
+    </div>
+  );
+}
+
+function GuideTones() {
+  return (
+    <div className="agents-pane-specimen is-tall" style={{ width: 400 }}>
+      <div className="agents-scroll add-agent" data-design-guides>
+        <GuideCard guide={guideForKeyError(GEMINI, { message: "The key is real, but its Google Cloud project hasn't turned the Gemini API on. Make the key in AI Studio (it turns the API on), or enable the Generative Language API for that project.", code: "key-no-api", status: 400 }, { open: noop })} onDismiss={noop} />
+        <OlderCard />
+        <GuideCard guide={{ tone: "next", code: "t3-off", title: "T3 isn't running yet", body: "T3 is a program on this computer that runs these agents and keeps their sign-ins and keys. Foundation starts and stops it.", action: { label: "Start T3", onPress: noop } }} />
+        <GuideCard guide={{ tone: "ok", code: "key-stored", title: "The Google key is stored", body: "Every Gemini seat on this server runs on it. Next: pick the model this seat runs.", action: { label: "Pick the model", onPress: noop } }} onDismiss={noop} />
+      </div>
+    </div>
+  );
+}
+
+function GuideArts() {
+  const err = (code: string, message: string) => <GuideCard key={code} guide={guideForKeyError(GEMINI, { message, code }, { open: noop, retry: noop })} onDismiss={noop} />;
+  return (
+    <div className="agents-pane-specimen is-tall" style={{ width: 400 }}>
+      <div className="agents-scroll add-agent" data-design-guide-arts>
+        {err("key-restricted", "The key is real, but it is restricted (to a website, an app, an address or other APIs), so this server can't use it.")}
+        {err("key-no-billing", "Google knows the key, but its account can't be charged or is over its quota. Check billing on Google's site, then try again.")}
+        {err("vendor-unreachable", "Couldn't reach Google to check the key, so it wasn't saved. Is this computer online?")}
+        <GuideCard guide={{ tone: "next", art: "key-in", title: "Paste the key", body: "The server checks it with Google before keeping it, encrypted." }} />
+      </div>
+    </div>
+  );
+}
 
 function Flow({ open }: { open: "api" | "federated" }) {
   return (
@@ -57,6 +124,23 @@ function Flow({ open }: { open: "api" | "federated" }) {
 export function AgentSetupDemo() {
   return (
     <div className="sec-crew-demo">
+      <div className="adapt-row" data-design-guided-row>
+        {[260, 400].map((w) => (
+          <div key={w} className="agents-pane-specimen is-tall" style={{ width: w }}>
+            <div className="agents-scroll">
+              <div className="add-agent">
+                <KindList kind={null} words={kindWords} />
+              </div>
+            </div>
+          </div>
+        ))}
+        <Guided kind="gemini" width={400} />
+        <Guided kind="claude" width={260} />
+      </div>
+      <div className="adapt-row" data-design-guide-row>
+        <GuideTones />
+        <GuideArts />
+      </div>
       <div className="adapt-row">
         {[260, 400, 560].map((w) => (
           <div key={w} className="agents-pane-specimen is-tall" style={{ width: w }}>

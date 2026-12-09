@@ -31,7 +31,10 @@ import { openTrail } from "../trail/state";
 import { ErrorCard } from "../components/ErrorCard";
 import { CouncilTalk } from "./CouncilTalk";
 import { AddAgent } from "./AddAgent";
+import { GuideCard } from "./GuideCard";
+import { errorGuide } from "../lib/keyGuides";
 import { BackgroundTasks } from "./BackgroundTasks";
+import { CouncilGlyph } from "../characters/CouncilGlyph";
 import { useEffect, useState, useSyncExternalStore } from "react";
 import { api } from "../lib/api";
 import { crewTeams, togetherWords, type CrewTeam } from "../lib/sectionCrew";
@@ -67,12 +70,6 @@ export interface AgentsPlace {
 
 const allSectionsOf = () => getState().allSections;
 const activeBoardId = () => activeBoard()?.boardId ?? null;
-/** where an ask from the pane goes: the section it was opened from, else the one in use */
-const activeSectionOf = () => getState().activeSectionId;
-function askSection(at: string | null, sections: Record<string, { id: string; name: string }>, active: string): { id: string; name: string } | null {
-  const s = (at && sections[at]) || sections[active];
-  return s ? { id: s.id, name: s.name } : null;
-}
 
 export const rowOf = (p: CrewPeer, me: string | undefined): AgentRowData => ({
   id: p.crew.id,
@@ -114,8 +111,6 @@ export function AgentsPane() {
   const board = useActiveBoard();
   const crew = useCrew();
   const sections = useSyncExternalStore(subscribe, allSectionsOf);
-  // an ask from the pane goes to the section in use: the pane follows it
-  const active = useSyncExternalStore(subscribe, activeSectionOf);
   if (!ui.agents || ui.presenting) return null;
   const me = board?.user.id;
   const places = agentPlaces(
@@ -123,11 +118,17 @@ export function AgentsPane() {
     (id) => sections[id]?.name,
     ui.agentsAt,
   );
+  // "tasks" was the Background tab: what it listed is in Activity now
+  const tab = ui.agentsTab === "tasks" ? "agents" : ui.agentsTab;
   const tabs = (
     <nav className="agents-tabs" role="tablist" aria-label="The agents panel">
-      {(["council", "agents", "add", "tasks"] as const).map((t) => (
-        <button key={t} type="button" role="tab" aria-selected={ui.agentsTab === t} className={`agents-tab${ui.agentsTab === t ? " is-on" : ""}`} data-agents-tab={t} onClick={() => setUi({ agentsTab: t })}>
-          {t === "council" ? "Council" : t === "agents" ? "At work" : t === "add" ? "＋ Add" : "Background"}
+      {/* three tabs (2026-12-09, Josh: "I'm not sure what the difference between background and At work is, perhaps we
+          can consolidate"): the council's conversation under its own mark, everything that is running (Activity: the
+          agents at work on this grid and the T3 sessions that stand for an agent), and adding one */}
+      {(["council", "agents", "add"] as const).map((t) => (
+        <button key={t} type="button" role="tab" aria-selected={tab === t} className={`agents-tab${tab === t ? " is-on" : ""}`} data-agents-tab={t} onClick={() => setUi({ agentsTab: t })}>
+          {t === "council" && <CouncilGlyph size={14} />}
+          {t === "council" ? "Council" : t === "agents" ? "Activity" : "＋ Add"}
         </button>
       ))}
       <button type="button" className="top-btn" onClick={() => setUi({ agents: false })} aria-label="Close agents panel" data-tip="Close">
@@ -135,19 +136,25 @@ export function AgentsPane() {
       </button>
     </nav>
   );
-  if (ui.agentsTab !== "agents")
+  if (tab !== "agents")
     return (
-      <aside className="agents-pane floor-pane" style={{ width: ui.agentsW }} aria-label="Agents" data-agents-pane={ui.agentsTab}>
+      <aside className="agents-pane floor-pane" style={{ width: ui.agentsW }} aria-label="Agents" data-agents-pane={tab}>
         <FloorEdge side="left" value={ui.agentsW} {...WIDTHS.agents} onChange={(w) => setUi({ agentsW: w })} label="Agents" />
         {tabs}
-        {ui.agentsTab === "council" ? <CouncilTalk viewer={ui.role === "viewer"} /> : <div className="agents-scroll">{ui.agentsTab === "add" ? <AddAgent onDone={() => setUi({ agentsTab: "council" })} /> : <BackgroundTasks />}</div>}
+        {tab === "council" ? (
+          <CouncilTalk viewer={ui.role === "viewer"} />
+        ) : (
+          <div className="agents-scroll">
+            <AddAgent onDone={() => setUi({ agentsTab: "council" })} />
+          </div>
+        )}
       </aside>
     );
   return (
     <aside className="agents-pane floor-pane" style={{ width: ui.agentsW }} aria-label="Agents" data-agents-pane="agents">
       <FloorEdge side="left" value={ui.agentsW} {...WIDTHS.agents} onChange={(w) => setUi({ agentsW: w })} label="Agents" />
       {tabs}
-      <AgentsPaneBody places={places} count={crew.length} onClose={() => setUi({ agents: false })} onGo={(id) => requestSnap({ kind: "section", id })} live foot={<T3Block viewer={ui.role === "viewer"} admin={ui.role === "admin"} section={askSection(ui.agentsAt, sections, active)} />} />
+      <AgentsPaneBody places={places} count={crew.length} onClose={() => setUi({ agents: false })} onGo={(id) => requestSnap({ kind: "section", id })} live foot={<BackgroundTasks />} />
     </aside>
   );
 }
@@ -501,7 +508,7 @@ export function T3AddForm({ presets, local, start, only, models, busy, error, on
         </p>
       )}
       {where === "cloud" && <p className="t3-add-note">{listed ? "The models are Anthropic's, newest first; the address is the vendor's as last published." : "The model id and address are the vendor's as last published: change them if yours differ."}</p>}
-      {error && <ErrorCard message={error} />}
+      {error && <GuideCard data-t3-add-error guide={errorGuide("T3 didn't add it", error)} />}
       <div className="t3-add-foot">
         <button type="button" className="crew-row-btn" onClick={onCancel}>
           Cancel
