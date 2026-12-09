@@ -17,6 +17,7 @@ import type { FlowState, TableFeed } from "./flows.ts";
 import type { CouncilRole } from "./council.ts";
 import type { NodeDoc } from "./nodes.ts";
 import type { ToolDoc, ToolRunState } from "./formtools.ts";
+import type { ReviewDoc, ReviewEvent } from "./reviews.ts";
 export * from "./characters.ts";
 export * from "./collections.ts";
 export * from "./chat.ts";
@@ -30,6 +31,7 @@ export * from "./outlets.ts";
 export * from "./council.ts";
 export * from "./plan.ts";
 export * from "./formtools.ts";
+export * from "./reviews.ts";
 // the spreadsheet engine (2026-12-04: one for the browser and the server, so an agent reads what a person sees)
 export * from "./sheet/formula.ts";
 export * from "./sheet/workbook.ts";
@@ -64,6 +66,7 @@ export const BOARD = {
   toolRuns: "toolRuns", // tool card id → ToolRunState (a Vision tool's last run: its state, summary and archived files; kept by the server alone, formtools.ts)
   arrows: "arrows", // id → ArrowDoc (schema 7: Flowform connectors and dataflow wires, kept apart from links so flows never run over them)
   legacy: "legacy", // old root name → its entries, whole (schema 7: Flowform roots Foundation has no place for; never dropped)
+  reviews: "reviews", // review card id → ReviewEvent[] (its timed notes and their statuses, merged by event id; kept by the server alone, reviews.ts)
 } as const;
 
 /** the place that means "the whole grid" in the board's `agents` map */
@@ -344,6 +347,7 @@ export type PanelKind =
   | "replay" // a recorded huddle session's clock (ChatForm R1): scrub it and the section it sits in is drawn as it was then (`sessionId`: the huddle session)
   | "node" // a logic node on the wires (nodes.ts): `logic` says which op and how it's set; the server runs it
   | "tool" // one of Vision's design tools (formtools.ts): `tool` says which and its values; a person presses Run, the server runs it on its computer
+  | "review" // a review film from Creation (2026-12-06, reviews.ts): `review` says which film; its timed notes are the board's `reviews` map, the server's alone
   | "chat"; // a ChatForm conversation on the grid (2026-11-25): `channel` is its id and `chatServer` the chat server it lives on. A reference only: who may read it, its name when it's private, and every word said stay the chat server's
 
 export interface Port {
@@ -380,6 +384,8 @@ export interface PanelDoc extends ObjectBaseDoc, PanelV7Fields {
   logic?: NodeDoc;
   /** a "tool" card's tool and the values set on it (formtools.ts); its runs are in the board's `toolRuns` map */
   tool?: ToolDoc;
+  /** a "review" card's film (reviews.ts); its notes are in the board's `reviews` map */
+  review?: ReviewDoc;
   /** connector id for panel === "connector" */
   connector?: string;
   /** Slack channel id — a "slack" card's channel, or the channel a huddle was opened for; a "chat" card's ChatForm channel id */
@@ -1047,6 +1053,7 @@ export function boardMaps(doc: Y.Doc) {
     toolRuns: doc.getMap<ToolRunState>(BOARD.toolRuns),
     arrows: doc.getMap<ArrowDoc>(BOARD.arrows),
     legacy: doc.getMap<Legacy>(BOARD.legacy),
+    reviews: doc.getMap<ReviewEvent[]>(BOARD.reviews),
   };
 }
 

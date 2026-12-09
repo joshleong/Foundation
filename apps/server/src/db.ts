@@ -343,6 +343,10 @@ for (const sql of [
   "alter table files add column width integer",
   "alter table files add column height integer",
   "create index if not exists files_sha on files(sha256)",
+  // review cards (2026-12-06, reviews.ts): Creation's review id → its card on a grid, so a push finds the card it made
+  `create table if not exists reviews (
+     board_id text not null, review_id text not null, card_id text not null, created_at integer not null,
+     primary key (board_id, review_id))`,
   `create table if not exists file_text (
      sha256 text primary key, v integer not null, status text not null,
      text text not null default '', error text, at integer not null

@@ -18,6 +18,7 @@ import { CollectionBody } from "./CollectionView";
 import { LocalBody } from "./LocalView";
 import { NodeBody } from "./NodeView";
 import { ToolBody } from "./ToolView";
+import { ReviewBody } from "./ReviewView";
 import { UploaderBody } from "./UploaderView";
 import { PortLabel, portHoverProps } from "../shell/portHover";
 import { DesignBody, GridLinkBody, KanbanBody } from "./SystemCards";
@@ -96,6 +97,7 @@ const GLYPH: Record<PanelMeta["panel"], string> = {
   chat: "#",
   node: "⌁",
   tool: "⚒",
+  review: "▶",
 };
 
 export const PanelView = memo(function PanelView({ panel, pos, isActive, getScale, hosted }: Props) {
@@ -184,6 +186,8 @@ export const PanelView = memo(function PanelView({ panel, pos, isActive, getScal
       <NodeBody panel={panel} />
     ) : panel.panel === "tool" ? (
       <ToolBody panel={panel} />
+    ) : panel.panel === "review" ? (
+      <ReviewBody panel={panel} />
     ) : panel.panel === "crew" ? (
       <CrewCardBody sectionId={panel.sectionId} />
     ) : (

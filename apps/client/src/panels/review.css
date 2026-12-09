@@ -1,0 +1,329 @@
+/* A review card (ReviewView.tsx): a film from Creation and its timed notes. Tokens only. Status tones: open is the
+   plain ink, to fix is warn, resolved is ok; each tone is on the note's edge, its tick on the strip and its pressed
+   control, never a fill behind words. Nothing moves at rest. Container queries at 420. */
+
+.review-card {
+  container-type: inline-size;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  height: 100%;
+  padding: var(--space-3) var(--space-4);
+  font-family: var(--font-sans);
+  font-size: var(--text-12);
+  color: var(--color-frost);
+  border-radius: var(--radius-paper);
+  box-sizing: border-box;
+  min-width: 0;
+  overflow: hidden;
+}
+.review-card [data-status="open"],
+.review-note[data-status="open"] {
+  --review-tone: var(--color-dim);
+}
+.review-card [data-status="to_fix"] {
+  --review-tone: var(--color-warn);
+}
+.review-card [data-status="resolved"] {
+  --review-tone: var(--color-ok);
+}
+
+.review-head {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-width: 0;
+}
+.review-glyph {
+  flex: none;
+  width: 16px;
+  text-align: center;
+  font-size: var(--text-12);
+  color: var(--color-mist);
+}
+.review-title {
+  flex: 1;
+  min-width: 0;
+  font-weight: 600;
+  font-size: var(--text-13);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.review-round {
+  flex: none;
+  font-size: var(--text-11);
+  color: var(--color-frost);
+  padding: 0 var(--space-2);
+  line-height: 18px;
+  border: 1px solid var(--color-line-strong);
+  border-radius: var(--radius-pill);
+  font-variant-numeric: tabular-nums;
+}
+.review-from {
+  flex: none;
+  font-size: var(--text-11);
+  color: var(--color-dim);
+}
+
+.review-film {
+  flex: none;
+  aspect-ratio: 16 / 9;
+  border-radius: var(--radius-card);
+  overflow: hidden;
+  background: var(--color-abyss);
+  border: 1px solid var(--color-line);
+}
+.review-film video {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  background: var(--color-abyss);
+}
+.review-film-none {
+  display: grid;
+  place-items: center;
+  height: 100%;
+  color: var(--color-mist);
+  font-size: var(--text-12);
+}
+
+/* the film's length: its shots as segments, each note a tick in its status tone, the playhead */
+.review-strip {
+  position: relative;
+  flex: none;
+  height: 10px;
+}
+.review-shot {
+  position: absolute;
+  top: 3px;
+  height: 4px;
+  box-sizing: border-box;
+  border-right: 2px solid transparent;
+  background-clip: padding-box;
+  background-color: var(--color-line);
+}
+.review-tick {
+  position: absolute;
+  top: 0;
+  width: 2px;
+  height: 10px;
+  margin-left: -1px;
+  border-radius: 1px;
+  background: var(--review-tone);
+}
+.review-playhead {
+  position: absolute;
+  top: -2px;
+  width: 0;
+  height: 14px;
+  margin-left: -1px;
+  border-left: 2px solid var(--color-frost);
+}
+
+.review-counts {
+  display: flex;
+  align-items: baseline;
+  gap: var(--space-4);
+  font-size: var(--text-11);
+  color: var(--color-mist);
+}
+.review-count b {
+  font-weight: 600;
+  font-size: var(--text-13);
+  color: var(--review-tone);
+  font-variant-numeric: tabular-nums;
+}
+.review-count[data-status="open"] b {
+  color: var(--color-frost);
+}
+.review-meta {
+  margin-left: auto;
+  color: var(--color-dim);
+  font-variant-numeric: tabular-nums;
+}
+
+.review-notes {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+}
+.review-empty {
+  color: var(--color-mist);
+  padding: var(--space-3) 0;
+}
+.review-note {
+  display: grid;
+  grid-template-columns: auto 1fr auto;
+  align-items: start;
+  gap: var(--space-3);
+  padding: var(--space-2) var(--space-2) var(--space-2) var(--space-3);
+  border-left: 2px solid var(--review-tone);
+  border-radius: 0 var(--radius-card) var(--radius-card) 0;
+}
+.review-note[aria-current="true"] {
+  background: var(--select-soft);
+}
+.review-time {
+  font: inherit;
+  font-family: var(--font-code);
+  font-size: var(--text-12);
+  font-variant-numeric: tabular-nums;
+  color: var(--color-frost);
+  background: none;
+  border: 1px solid var(--color-line);
+  border-radius: var(--radius-pill);
+  padding: 0 var(--space-2);
+  line-height: 20px;
+  cursor: pointer;
+}
+.review-time:hover {
+  border-color: var(--color-line-strong);
+}
+.review-note-body {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.review-note-shot {
+  font-size: var(--text-11);
+  color: var(--color-dim);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.review-note-text {
+  font-size: var(--text-13);
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+}
+.review-note[data-status="resolved"] .review-note-text {
+  color: var(--color-mist);
+}
+.review-note-by {
+  font-size: var(--text-11);
+  color: var(--color-mist);
+}
+.review-note-set {
+  color: var(--review-tone);
+}
+
+.review-status {
+  display: inline-flex;
+  flex: none;
+  border: 1px solid var(--color-line);
+  border-radius: var(--radius-pill);
+  overflow: hidden;
+}
+.review-status-opt {
+  font: inherit;
+  font-size: var(--text-11);
+  color: var(--color-mist);
+  background: none;
+  border: 0;
+  padding: 0 var(--space-2);
+  line-height: 22px;
+  cursor: pointer;
+  white-space: nowrap;
+}
+.review-status-opt + .review-status-opt {
+  border-left: 1px solid var(--color-line);
+}
+.review-status-opt:hover {
+  color: var(--color-frost);
+}
+.review-status-opt[aria-pressed="true"] {
+  color: var(--color-frost);
+  box-shadow: inset 0 -2px 0 var(--review-tone);
+  cursor: default;
+}
+.review-status-word {
+  flex: none;
+  font-size: var(--text-11);
+  color: var(--review-tone);
+  line-height: 22px;
+}
+.review-status-word[data-status="open"] {
+  color: var(--color-mist);
+}
+
+.review-add {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-width: 0;
+  padding-top: var(--space-2);
+  border-top: 1px solid var(--color-line);
+}
+.review-add-at {
+  flex: none;
+  font-family: var(--font-code);
+  font-variant-numeric: tabular-nums;
+  color: var(--color-frost);
+}
+.review-add-shot {
+  flex: none;
+  max-width: 30%;
+  font-size: var(--text-11);
+  color: var(--color-dim);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.review-add input {
+  flex: 1;
+  min-width: 0;
+  font: inherit;
+  color: var(--color-frost);
+  background: none;
+  border: 1px solid var(--color-line);
+  border-radius: var(--radius-pill);
+  padding: 0 var(--space-3);
+  height: var(--h-control);
+  box-sizing: border-box;
+}
+.review-add input:focus {
+  outline: none;
+  border-color: var(--color-line-strong);
+}
+.review-add-go {
+  flex: none;
+  font: inherit;
+  font-size: var(--text-12);
+  color: var(--color-on-fill);
+  background: var(--accent);
+  border: 0;
+  border-radius: var(--radius-pill);
+  padding: 0 var(--space-3);
+  height: var(--h-control);
+  cursor: pointer;
+}
+.review-add-go:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+
+@container (max-width: 420px) {
+  .review-from,
+  .review-meta,
+  .review-add-shot {
+    display: none;
+  }
+  .review-note {
+    grid-template-columns: auto 1fr;
+  }
+  .review-status,
+  .review-status-word {
+    grid-column: 2;
+    justify-self: start;
+  }
+}

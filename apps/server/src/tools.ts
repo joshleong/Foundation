@@ -55,7 +55,7 @@ import {
   type Port,
 } from "@foundation/protocol";
 import { cadLinked, type CadFeed } from "@foundation/protocol";
-import { NODE_H, NODE_W, SECTION_COLLECT_PORT, TOOL_H, TOOL_W } from "@foundation/protocol";
+import { NODE_H, NODE_W, REVIEW_H, REVIEW_W, SECTION_COLLECT_PORT, TOOL_H, TOOL_W } from "@foundation/protocol";
 import { editBoard, getBoard, listBoards } from "./boards.ts";
 import { canSeeBoard } from "./members.ts";
 import type { MediaDoc, UserInfo } from "@foundation/protocol";
@@ -100,6 +100,7 @@ import { CHAT_TOOLS } from "./chattools.ts";
 import { PLAN_TOOLS } from "./plantools.ts";
 import { nodeTools } from "./nodetools.ts";
 import { formToolTools } from "./formtooltools.ts";
+import { reviewTools } from "./reviews.ts";
 import { addReplayCard, placeFile, timelineText, userById } from "./replay.ts";
 import { canSeeChannel, getChannel } from "./chat.ts";
 import { codeHash, codeTools, NO_REPLAY } from "./codemode.ts";
@@ -256,6 +257,7 @@ const PANEL_SIZES: Record<PanelKind, [number, number]> = {
   chat: [400, 560],
   node: [NODE_W, NODE_H],
   tool: [TOOL_W, TOOL_H],
+  review: [REVIEW_W, REVIEW_H],
 };
 
 function sectionOrCreate(doc: Y.Doc, section?: string) {
@@ -345,7 +347,7 @@ function touch(ctx: ToolCtx, objectId: string | undefined, text: string) {
 
 export function addPanel(
   ctx: ToolCtx,
-  p: { section?: string; panel: PanelKind; name: string; channel?: string; url?: string; repo?: string; mcp?: string; text?: string; ports?: Array<Omit<Port, "id"> & { id?: string }>; connector?: string; fileId?: string; mime?: string; assignee?: string; status?: PanelDoc["status"]; w?: number; h?: number; logic?: PanelDoc["logic"]; tool?: PanelDoc["tool"] },
+  p: { section?: string; panel: PanelKind; name: string; channel?: string; url?: string; repo?: string; mcp?: string; text?: string; ports?: Array<Omit<Port, "id"> & { id?: string }>; connector?: string; fileId?: string; mime?: string; assignee?: string; status?: PanelDoc["status"]; w?: number; h?: number; logic?: PanelDoc["logic"]; tool?: PanelDoc["tool"]; review?: PanelDoc["review"] },
 ): PanelDoc {
   return editBoard(ctx.boardId, "agent", (doc) => {
     const sec = sectionOrCreate(doc, p.section);
@@ -369,6 +371,7 @@ export function addPanel(
       ports: (p.ports ?? []).map((pt) => ({ ...pt, id: pt.id ?? uid("port") })),
       logic: p.logic,
       tool: p.tool,
+      review: p.review,
       connector: p.connector,
       channel: p.channel,
       fileId: p.fileId,
@@ -2124,6 +2127,8 @@ export const TOOLS: BoardTool[] = [
   ...PLAN_TOOLS,
   ...nodeTools({ addPanel, touch }),
   ...formToolTools({ addPanel, touch }),
+  // review films from Creation (reviews.ts): the card, its timed notes and their statuses
+  ...reviewTools({ addPanel, touch }),
   // code mode (codemode.ts): find tools by what they do, and run a script that calls them through runTool
   ...codeTools({ tools: () => TOOLS, run: (ctx, name, input) => runTool(ctx, name, input) }),
 ];
