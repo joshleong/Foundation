@@ -27,7 +27,11 @@ test("the VM menu's Tailnet choice shows a tailnet computer's screen and asks fo
   const card = page.locator(".section-card").first();
   await card.hover({ position: { x: 200, y: 120 } });
   await settle(page, 400);
-  const vm = card.locator('.section-tools [data-tool="vm"]').first();
+  // (since 2026-12-09 the VM is on the section's foot bar, which comes out under the pointer on its paper)
+  const cb = (await card.boundingBox())!;
+  await page.mouse.move(cb.x + cb.width - 40, Math.min(cb.y + cb.height - 60, 840), { steps: 4 });
+  await settle(page, 500);
+  const vm = card.locator('.section-foot [data-tool="vm"]').first();
   if (await vm.isVisible()) {
     await vm.click();
   } else {

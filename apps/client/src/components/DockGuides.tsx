@@ -1,16 +1,15 @@
 /**
- * The places a carried card can dock in this section, drawn in the section's own content (so they are the size
- * the card would be there): its left side, its right side, and its place in the flow. The one under the pointer
- * is lit. lib/dockGuide.ts keeps which.
+ * The side a carried card would dock to, drawn in the section's own content (so it is the size the card would be
+ * there). Only the side whose edge the card is at, and only while it is there (lib/dockGuide.ts).
  */
 
 import { CONTENT_PAD } from "../state/store";
 import type { DockGuide, DockZone } from "../lib/dockGuide";
 
-const NAME: Record<DockZone, string> = { left: "Dock left", right: "Dock right", flow: "Into the flow" };
+const NAME: Record<DockZone, string> = { left: "Dock left", right: "Dock right" };
 
 export function DockGuides({ guide }: { guide: DockGuide }) {
-  const zones: DockZone[] = guide.flow ? ["left", "right", "flow"] : ["left", "right"];
+  const zones: DockZone[] = guide.over ? [guide.over] : [];
   return (
     <div className="dock-guides" aria-hidden data-dock-guides={guide.over ?? ""}>
       {zones.map((z) => {

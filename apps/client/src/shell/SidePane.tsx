@@ -41,7 +41,8 @@ import { LOCAL_GRID_ID } from "@foundation/protocol";
 import { LocalRowDot } from "../panels/LocalView";
 import { isNight, setNight } from "@foundation/ui";
 import { SideChats } from "../chat/SideChats";
-import { usePins } from "../chat/pins";
+import { openChatsBeside, usePins } from "../chat/pins";
+import { FLOWFORM } from "../backend/line";
 import { HereStack } from "./HereStack";
 import { PaneRename } from "./PaneRename";
 
@@ -70,7 +71,7 @@ const VIEW_NAME: Record<UiState["spacesView"], string> = { all: "All Grids", rec
 const SEG_VIEWS = ["all", "recent"] as const;
 const MORE_VIEWS = ["notes", "tables", "chats"] as const;
 type MoreView = (typeof MORE_VIEWS)[number];
-const MORE_HINT: Record<MoreView, string> = { notes: "Pages, and the notes on each grid", tables: "Every sheet, grid by grid", chats: "Conversations kept here" };
+const MORE_HINT: Record<MoreView, string> = { notes: "Pages, and the notes on each grid", tables: "Every sheet, grid by grid", chats: "Your channels and direct messages" };
 const isMore = (v: UiState["spacesView"]): v is MoreView => (MORE_VIEWS as readonly string[]).includes(v);
 
 /** All Grids, as a mark: four cells */
@@ -405,8 +406,9 @@ export function SidePane({ user, boards, current, place, onSwitch, onNew, onRena
                         className={`pane-more-item${ui.spacesView === v ? " is-on" : ""}`}
                         onClick={() => {
                           setMore(false);
-                          // from a grid, Chats is ChatForm itself (2026-12-07); entering it folds this menu to its rail (Shell.tsx)
-                          if (v === "chats" && !ui.inChat) return goChat("chat");
+                          // from a grid, Chats lists the person's rooms here and opens ChatForm's tab on the right (2026-12-09);
+                          // where there is no right tab (the Beta line) it is ChatForm itself, the menu on its rail
+                          if (v === "chats" && !ui.inChat) return void (openChatsBeside() || goChat("chat"));
                           setUi({ spacesView: v });
                         }}
                         data-pane-pick={v}
@@ -415,7 +417,7 @@ export function SidePane({ user, boards, current, place, onSwitch, onNew, onRena
                           {viewGlyph(v)}
                         </span>
                         <span className="pane-more-name">{VIEW_NAME[v]}</span>
-                        <span className="pane-more-hint">{v === "chats" && !ui.inChat ? "Opens ChatForm" : MORE_HINT[v]}</span>
+                        <span className="pane-more-hint">{v === "chats" && !ui.inChat && FLOWFORM ? "Opens ChatForm" : MORE_HINT[v]}</span>
                       </button>
                     ))}
                   </div>

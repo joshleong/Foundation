@@ -214,10 +214,13 @@ test("a card docks to a side of its section: from the menu, and carried there wi
   await ada.mouse.move(grip.x + grip.width / 2, grip.y + grip.height / 2);
   await ada.mouse.down();
   await ada.mouse.move(grip.x + 40, grip.y + 60, { steps: 6 });
-  await expect(ada.locator(".dock-guide.is-left")).toBeVisible();
-  await expect(ada.locator(".dock-guide.is-right")).toBeVisible();
-  await ada.mouse.move(body.x + 30, body.y + body.height / 2, { steps: 12 });
+  // picked up, nothing shows (2026-12-09): a guide is only at the section's edge, and only that side's
+  await expect(ada.locator(".dock-guide")).toHaveCount(0);
+  await ada.mouse.move(body.x + body.width * 0.3, body.y + body.height / 2, { steps: 8 });
+  await expect(ada.locator(".dock-guide")).toHaveCount(0);
+  await ada.mouse.move(body.x + 12, body.y + body.height / 2, { steps: 12 });
   await expect(ada.locator(".dock-guide.is-left")).toHaveClass(/is-over/);
+  await expect(ada.locator(".dock-guide.is-right")).toHaveCount(0);
   await ada.screenshot({ path: `${SHOTS}/09_carrying-to-the-left-guides-night.png` });
   await ada.mouse.up();
   await settle(ada, 900);
@@ -266,6 +269,13 @@ test("in ChatForm the side menu is a rail of icons, and un-collapses", async () 
   // from the grid, More → Chats is ChatForm itself, the menu back on its rail (2026-12-07)
   await ada.locator("[data-pane-more]").click();
   await ada.locator('[data-pane-pick="chats"]').click();
+  // (2026-12-09) her rooms in the menu, ChatForm's tab on the right, still on the grid
+  await expect(ada.locator(".side-pane [data-side-chats]")).toBeVisible();
+  await expect(ada.locator('.tool-pane[data-tool="chat"]')).toBeVisible();
+  await expect(ada.locator(".chatform")).toHaveCount(0);
+  await expect(ada.locator("[data-side-rail]")).toHaveCount(0);
+  // and ChatForm itself, by its own way in, puts the menu back on its rail
+  await ada.evaluate(() => (window.location.hash = "#/chat/chat"));
   await expect.poll(() => ada.evaluate(() => window.location.hash)).toMatch(/^#\/chat\/chat(\/|$)/);
   await expect(ada.locator("[data-side-rail]")).toBeVisible();
   await expect(ada.locator(".side-pane:not(.side-rail)")).toHaveCount(0);

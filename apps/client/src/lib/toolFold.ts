@@ -2,13 +2,13 @@
  * Which of a toolbar's tools stay on the bar when it runs out of room, and which
  * fold into its "More" sheet (components/SectionTools.tsx). Pure, so the rule is
  * tested without a browser: the bar is groups of 26 px buttons, 1 px apart, each
- * group padded 2 px a side and ruled off from the one before by a 1 px hairline.
+ * group padded 2 px a side and set 8 px apart from the one before.
  */
 
 export const TOOL_W = 26;
 export const TOOL_GAP = 1;
 export const GROUP_PAD = 4;
-export const GROUP_RULE = 1;
+export const GROUP_RULE = 8;
 
 /** the width of a group holding `n` buttons (an empty group isn't drawn) */
 export function groupWidth(n: number): number {

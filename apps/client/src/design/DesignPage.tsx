@@ -272,6 +272,7 @@ import { snippetHtml } from "../lib/snippet";
 import { RuneDesign } from "../rune/RendererTab";
 import { CardChromeDemo } from "./CardChromeDemo";
 import { CadLooksDemo } from "./CadLooksDemo";
+import { MediaStackDemo } from "./MediaStackDemo";
 import { SubGridDemo } from "./SubGridDemo";
 import { PointerDemo } from "./PointerDemo";
 import { CharacterStudioDemo } from "./CharacterStudioDemo";
@@ -1382,6 +1383,7 @@ function DesignSections() {
         </div>
         <CardChromeDemo />
         <CadLooksDemo />
+        <MediaStackDemo />
         <PointerDemo />
       </Section>
 

@@ -176,10 +176,11 @@ body.resizing-v .section-card,
 .section-card.section-dragging .section-header {
   cursor: grabbing;
 }
-/* The section's head is its carrier (2026-12-06, Josh: "for their meta-level UI to animate when you roll over a
-   section or a card"; DESIGN §5 Card chrome): under the pointer it takes the carrier's tone, which slides down out
-   of the section's top edge on the cards' clock (--dur-quick, --ease-out-soft, back after a 140 ms linger; a clip,
-   no fade). Its name, pills and tools stay where they are. */
+/* The section's head is its carrier, and it is always out (2026-12-09, Josh: "should not animate from the top, it
+   should already be there … it's always good to have the header out there so you can see and edit the name of the
+   section and see the other features"; DESIGN §5 Section header). At rest it is the faint carrier; under the pointer,
+   with the keyboard in it or while it asks, the carrier itself, at once (a section is large: nothing of it is
+   transitioned). Its name, marks and tools stand on it and never move. */
 .section-header::before {
   content: "";
   position: absolute;
@@ -187,15 +188,15 @@ body.resizing-v .section-card,
   inset: -1px -1px 0 -1px;
   z-index: -1;
   border-radius: var(--radius-pane) var(--radius-pane) 0 0;
-  background: var(--carrier);
+  background: var(--color-carrier-faint);
   pointer-events: none;
-  clip-path: inset(0 0 100% 0);
-  transition: clip-path var(--dur-quick) var(--ease-out-soft) 140ms;
+}
+.section-card.is-mini > .section-header::before {
+  display: none;
 }
 @media (hover: hover) {
   .section-card:not(.is-mini, .section-dragging):hover > .section-header::before {
-    clip-path: inset(0);
-    transition-delay: 0s;
+    background: var(--carrier);
   }
   .section-card:not(.is-mini, .section-dragging, .expanded):hover {
     --sec-rim: 4px;
@@ -210,15 +211,13 @@ body.resizing-v .section-card,
 .section-card:not(.is-mini).is-hover > .section-header::before,
 .section-card:not(.is-mini).confirming > .section-header::before,
 .section-card:not(.is-mini) > .section-header:focus-within::before {
-  clip-path: inset(0);
-  transition-delay: 0s;
+  background: var(--carrier);
 }
 /* one carrier forward at a time, the innermost under the pointer: while a card in it has its chrome out, the
    section's head steps back to its paper, so the card's bar never runs into the section's head */
 .section-card:has(> .section-body > .section-content > .obj-slot > :is(.frame-anchor.bar-rise:not(.is-folded), .table-anchor:not(.is-pinned), .map-anchor):is(:hover, .is-hover, :focus-within, .dragging, .is-confirming)) > .section-header:not(:focus-within)::before,
 body.is-connecting .section-header::before {
-  clip-path: inset(0 0 100% 0);
-  transition-delay: 0s;
+  background: var(--color-carrier-faint);
 }
 .section-card:has(> .section-body > .section-content > .obj-slot > :is(.frame-anchor.bar-rise:not(.is-folded), .table-anchor:not(.is-pinned), .map-anchor):is(:hover, .is-hover, :focus-within, .dragging, .is-confirming)):not(:has(> .section-header:focus-within)),
 body.is-connecting .section-card {
@@ -245,17 +244,23 @@ body.is-connecting .section-card {
   }
 }
 
+/* the name being edited is the name where it stands: the same type and inset, on the face, ringed (2026-12-09) */
 .section-name-input {
   font-family: var(--font);
-  font-size: 13px;
-  font-weight: 700;
+  font-size: 14px;
+  font-weight: 600;
+  letter-spacing: -0.005em;
   color: var(--ink);
   background: var(--color-raise);
-  border: 1.5px solid var(--select);
+  border: none;
+  box-shadow: 0 0 0 1.5px var(--select);
   border-radius: var(--radius-card);
-  padding: 2px 6px;
+  padding: 3px 6px;
   outline: 2px solid transparent;
-  width: 160px;
+  min-width: 96px;
+  max-width: 320px;
+  cursor: text;
+  user-select: text;
 }
 .section-name-input:focus-visible {
   box-shadow: 0 0 0 2px var(--color-pulse-dim);
@@ -400,41 +405,38 @@ body.is-connecting .section-card {
   }
 }
 
-/* Section tools: a ghost bar in the top-right corner, only while the pointer is
-   on the section (or a tool has focus). Solid paper, no blur — one
-   backdrop-filter per region. Hiding waits a beat so a pointer that slips off
-   for a moment doesn't strobe it. */
+/* Section tools (2026-12-09): they stand on the head's carrier, always there, with no paper, line or shadow of their
+   own. Two things, set apart: the primitives bar (what you add; .sec-add, a quiet well of the face's white) and the
+   section's own marks (its council, its neuron view, its clock, remove), bare on the grey. At rest they are a step
+   quieter; under the pointer they are at full ink. What runs in the section is on its foot (.section-foot). */
 .section-tools {
   margin-left: auto;
   display: flex;
   align-items: center;
+  gap: var(--space-3);
   height: 30px;
-  padding: 0 2px;
-  border-radius: var(--radius-card);
-  border: 1px solid var(--line);
-  background: color-mix(in srgb, var(--color-raise) 92%, transparent);
-  box-shadow: var(--shadow-sheet);
-  opacity: 0;
-  translate: 0 -3px;
-  pointer-events: none;
-  transition:
-    opacity var(--dur-quick) var(--ease-out-soft) 180ms,
-    translate var(--dur-pane) var(--ease-out-soft) 180ms;
+  opacity: 0.62;
 }
 @media (hover: hover) {
   .section-card:hover .section-tools {
     opacity: 1;
-    translate: 0 0;
-    pointer-events: auto;
-    transition-delay: 0s;
   }
 }
 .section-card.confirming .section-tools,
-.section-tools:focus-within {
+.section-tools:focus-within,
+.section-tools.is-sheet {
   opacity: 1;
-  translate: 0 0;
-  pointer-events: auto;
-  transition-delay: 0s;
+}
+.section-tools .sec-group.sec-add:not(:empty) {
+  height: 28px;
+  padding: 0 2px;
+  border-radius: var(--radius-card);
+  background: color-mix(in srgb, var(--color-raise) 70%, transparent);
+  box-shadow: inset 0 0 0 1px var(--face-line);
+}
+/* the bar and its More are one well */
+.section-tools .sec-group.sec-add + .sec-group.sec-add {
+  margin-left: calc(var(--space-3) * -1 + 2px);
 }
 body.is-connecting .section-tools,
 .section-card.section-dragging .section-tools {
@@ -446,30 +448,33 @@ body.is-connecting .section-tools,
    section splitting, fitting of the panel should be on the left side of the
    header, and collapsible into a single button if the section gets too small").
    The same ghost paper and timing as the tools on the right. */
+/* 2026-12-09, Josh: "the fitting and meta section features at the top left should be rendered directly on the grey
+   background": no paper, line or shadow of their own; always there, a step quieter at rest. */
 .sec-layout {
   position: relative;
   display: flex;
   align-items: center;
   height: 30px;
-  padding: 0 2px;
-  border-radius: var(--radius-card);
-  border: 1px solid var(--line);
-  background: color-mix(in srgb, var(--color-raise) 92%, transparent);
-  box-shadow: var(--shadow-sheet);
-  opacity: 0;
-  translate: 0 -3px;
-  pointer-events: none;
-  transition:
-    opacity var(--dur-quick) var(--ease-out-soft) 180ms,
-    translate var(--dur-pane) var(--ease-out-soft) 180ms;
+  opacity: 0.62;
 }
 .section-card:hover .sec-layout,
 .section-card.confirming .sec-layout,
 .sec-layout:focus-within {
   opacity: 1;
-  translate: 0 0;
-  pointer-events: auto;
-  transition-delay: 0s;
+}
+/* how the cards lie: two choices, the one in force pressed (an organized grid, or free-floating) */
+.sec-lay {
+  display: inline-flex;
+  align-items: center;
+  gap: 1px;
+  margin-left: var(--space-2);
+  padding-left: var(--space-2);
+  border-left: 1px solid var(--line);
+}
+.sec-tool.sec-lay-opt.is-on {
+  color: var(--ink);
+  background: color-mix(in srgb, var(--color-raise) 80%, transparent);
+  box-shadow: inset 0 0 0 1px var(--face-line);
 }
 body.is-connecting .sec-layout,
 .section-card.section-dragging .sec-layout {
@@ -1428,23 +1433,101 @@ body.rewiring {
    columns side by side, and the grid's own actions as a row of icon buttons along the bottom, under a
    hairline. On a window too narrow for two columns they stack, and the row wraps. */
 .context-menu.is-grouped {
-  /* as wide as its two columns want, wherever it was opened (a fixed box would otherwise shrink to the room
-     between the click and the window's edge, and stack its columns there) */
-  width: max-content;
+  /* one page wide, wherever it was opened */
+  width: 264px;
   max-width: calc(100% - 24px);
 }
-.menu-cols {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: flex-start;
-  gap: 0 var(--space-3);
+/* One page of the columns at a time (2026-12-09, Josh: "too large and long, it should be shortened, and have a page
+   index below to swipe between more features"; menuLayout.ts menuPages): its caption with the two arrows, seven
+   rows at most (the box keeps seven rows' height, so turning a page never moves the dots), the index of dots. */
+.menu-pages {
   margin-top: var(--space-2);
   padding-top: var(--space-1);
   border-top: 1px solid var(--line);
+  overflow: hidden;
+  touch-action: pan-y;
+}
+.menu-page-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+.menu-page-part {
+  letter-spacing: 0;
+  text-transform: none;
+  font-weight: 500;
+}
+.menu-page-turn {
+  display: flex;
+  gap: 2px;
+  padding-right: 2px;
+}
+.menu-page-arrow {
+  width: 24px;
+  height: 24px;
+  border: 0;
+  border-radius: var(--radius-paper);
+  background: transparent;
+  color: var(--color-mist);
+  font: 500 var(--text-14) / 1 var(--font-sans);
+  cursor: pointer;
+}
+.menu-page-arrow:disabled {
+  color: color-mix(in srgb, var(--color-dim) 40%, transparent);
+  cursor: default;
+}
+@media (hover: hover) {
+  .menu-page-arrow:not(:disabled):hover {
+    background: color-mix(in srgb, var(--color-frost) 8%, transparent);
+    color: var(--color-frost);
+  }
+}
+.menu-page {
+  /* seven rows (a row is 30 px) */
+  min-height: 210px;
 }
 .menu-col {
-  flex: 1 1 196px;
   min-width: 196px;
+}
+.menu-dots {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  gap: 2px;
+  padding: var(--space-1) 0 2px;
+}
+/* a dot is 6 px in a 24 px press; the page shown is the accent's pill; a new group of pages starts a little apart */
+.menu-dot {
+  position: relative;
+  width: 16px;
+  height: 24px;
+  border: 0;
+  background: transparent;
+  cursor: pointer;
+}
+.menu-dot::before {
+  content: "";
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 6px;
+  height: 6px;
+  translate: -50% -50%;
+  border-radius: var(--radius-pill);
+  background: color-mix(in srgb, var(--color-dim) 45%, transparent);
+  transition: width var(--dur-quick) var(--ease-out-soft);
+}
+.menu-dot.is-first {
+  margin-left: var(--space-2);
+}
+.menu-dot.is-on::before {
+  width: 14px;
+  background: var(--color-pulse);
+}
+@media (hover: hover) {
+  .menu-dot:not(.is-on):hover::before {
+    background: var(--color-mist);
+  }
 }
 .menu-iconrow {
   display: flex;
@@ -1623,29 +1706,11 @@ body.rewiring {
 
 /* ---------- a section at rest: its agents chip, and the way into its own grid ---------- */
 
+/* the section's own marks (its council, its neuron view): in the tools' last group, always there (2026-12-09) */
 .section-rest {
-  position: absolute;
-  right: 8px;
-  top: 50%;
-  translate: 0 -50%;
-  display: flex;
+  display: inline-flex;
   align-items: center;
   gap: 2px;
-  transition: opacity var(--dur-quick) var(--ease-out-soft) 180ms;
-}
-/* the tools take this corner while the pointer is on the section; they carry the same two */
-@media (hover: hover) {
-  .section-card:hover .section-rest {
-    opacity: 0;
-    pointer-events: none;
-    transition-delay: 0ms;
-  }
-}
-.section-card.confirming .section-rest,
-.section-header:focus-within .section-tools ~ .section-rest {
-  opacity: 0;
-  pointer-events: none;
-  transition-delay: 0ms;
 }
 .sec-agents-chip,
 .sec-rest-open {
@@ -4574,4 +4639,39 @@ input.frame-title.frame-rename {
 }
 .table-anchor.is-sized .sheet .corner {
   z-index: 3;
+}
+
+/* A file in the air over the window (lib/fileDrag.ts): every frame stands down from the pointer, so a section that
+   hosts a page (PartForm on the Form Industries grid) takes the drop like any other section. */
+body.is-file-drag :is(iframe, webview, embed, object) {
+  pointer-events: none;
+}
+
+/* A narrow section (2026-12-09): the section's marks keep their place and lose their words (the council's mark, the
+   neuron view's mark; each still says itself on roll-over), so the head never runs past the section. */
+@container sechead (max-width: 760px) {
+  .section-rest .sec-agents-chip {
+    gap: 0;
+    padding: 0 5px;
+    font-size: 0;
+  }
+  .section-rest .sec-agents-chip .f-dot {
+    margin: 0 2px;
+  }
+}
+/* narrower still, the neuron view's mark goes (it is in the bar's menu): the council, the clock and remove stay */
+@container sechead (max-width: 440px) {
+  .section-rest .sec-neuron-chip {
+    display: none;
+  }
+}
+
+/* What floats lies over what flows (2026-12-09): a floating card is a step above the cards in the flow, an unlocked
+   one (it overlaps them by choice: store.setObjectFree, a free-floating section) a step above that; the card under
+   the pointer or in the hand is still above them all (z-index 3 and up, Card chrome). */
+.obj-slot[data-float] > :is(.frame-anchor, .table-anchor, .map-anchor) {
+  z-index: 1;
+}
+.obj-slot[data-free] > :is(.frame-anchor, .table-anchor, .map-anchor) {
+  z-index: 2;
 }

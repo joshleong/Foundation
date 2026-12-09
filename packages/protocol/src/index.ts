@@ -35,6 +35,7 @@ export * from "./sheet/formula.ts";
 export * from "./sheet/workbook.ts";
 export * from "./sheet/gridNames.ts";
 export * from "./schema7.ts";
+export * from "./placed.ts";
 import type { MediaV7Fields, NoteV7Fields, ObjectV7Fields, PanelV7Fields, SectionV7Fields, TableV7Fields, ArrowDoc, Legacy } from "./schema7.ts";
 
 // ---------- board document layout ----------
@@ -145,6 +146,11 @@ export interface SectionDoc extends SectionV7Fields {
   parent?: string;
   /** this section's own grid's tracks, once it has one */
   grid?: GridTracks;
+  /**
+   * Free-floating (2026-12-09): its cards stand where they are put and may overlap; none makes room for another.
+   * Unset, the section is an organized grid: cards flow, and a floating card is flowed around.
+   */
+  free?: boolean;
 }
 
 /**
@@ -196,6 +202,11 @@ interface ObjectBaseDoc extends ObjectV7Fields {
   side?: "left" | "right";
   /** Minimized: drawn as its title bar alone, wherever it sits; its content is kept and comes back when restored */
   folded?: boolean;
+  /**
+   * Unlocked (2026-12-09): a floating card that lies over the others, which do not make room for it. Only while
+   * `float` is true; docked again, it is dropped.
+   */
+  free?: boolean;
 }
 
 export interface TableDoc extends ObjectBaseDoc, TableV7Fields {
@@ -314,6 +325,31 @@ export interface MediaDoc extends ObjectBaseDoc, MediaV7Fields {
    * YouTube's own controls show and take the pointer while it plays; `loop`: it plays again at the end.
    */
   embed?: { site: "youtube"; id: string; short?: boolean; start?: number; controls?: boolean; loop?: boolean };
+  /**
+   * A stack (2026-12-09, images only): the card's own picture (its `src`, `name`, `fit`, `crop`, `invert`) is the
+   * first, and these are the ones stacked on it, in order. A picture card dragged onto another joins its stack and
+   * its card goes (the uploaded file stays, archived as ever); taken out, a picture is a card again. The card's
+   * frame (`w`, `h`) is the stack's; each picture keeps its own fit and crop inside it.
+   */
+  stack?: MediaStackItem[];
+  /** which picture of the stack shows: 0 is the card's own, 1 the first in `stack` (unset: 0) */
+  stackAt?: number;
+}
+
+/** one picture held in a media card's stack: what draws it, and what makes it a card again when it is taken out */
+export interface MediaStackItem {
+  /** its file (`/files/<id>`, never a blob: URL) */
+  src: string;
+  name: string;
+  /** its card's size when it was stacked: the size it gets back when it is taken out */
+  w: number;
+  h: number;
+  fit?: "contain" | "cover";
+  /** 0..1 of the picture */
+  crop?: { x: number; y: number; w: number; h: number };
+  invert?: boolean;
+  /** the crew agent that made its card, kept for when it is a card again */
+  createdBy?: string;
 }
 
 /**

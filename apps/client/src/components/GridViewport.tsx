@@ -51,6 +51,7 @@ import { LevelBar } from "../shell/LevelBar";
 import { PortWires } from "../shell/AgentLayer";
 import { TrailLayer } from "../shell/TrailMarks";
 import { onContextMenuOpen, openContextMenu } from "./ContextMenu";
+import { PickedSections } from "./PickedSections";
 import { installTouchGrid } from "../lib/touch";
 import { activeBoard } from "../sync/board";
 
@@ -1196,6 +1197,8 @@ export function GridViewport({ boardName }: { boardName?: string } = {}) {
           icons as the room narrows (2026-11-17, Josh: "the bottom bar should collapse as the panel on the right is
           coming in"): shell.css, @container hud */}
       <div className="hud-room" style={{ left: insets.left, right: insets.right + (councilBoard ? ui.councilW : 0), bottom: insets.bottom }}>
+      {/* sections picked together with Shift: merge or split them (PickedSections.tsx) */}
+      <PickedSections />
       <motion.div
         className={`hud${councilBoard ? " is-aside" : ""}`}
         layout="position"

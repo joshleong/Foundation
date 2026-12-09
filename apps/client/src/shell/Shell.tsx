@@ -313,7 +313,8 @@ export function Shell({ user, route, titleActive = true }: { user: UserInfo; rou
   const inChat = place.kind === "chat";
   useLayoutEffect(() => {
     // entering ChatForm from anywhere folds the menu to its rail (2026-12-07); opened there by hand, it stays until the person leaves
-    if (getUi().inChat !== inChat) setUi(inChat ? { inChat, chatRail: true } : { inChat });
+    // in ChatForm itself the right panel's ChatForm tab steps away: the place is the conversation (2026-12-09)
+    if (getUi().inChat !== inChat) setUi(inChat ? { inChat, chatRail: true, ...(getUi().tool === "chat" ? { tool: null } : {}) } : { inChat });
   }, [inChat]);
 
   // a phone: a pane is a sheet over the place, so going somewhere puts it away

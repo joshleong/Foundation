@@ -36,6 +36,11 @@ import {
   setActiveSection,
   setSectionHost,
   splitSection,
+  splitSections,
+  mergePlan,
+  mergeSections,
+  pickSection,
+  setSectionFree,
   type PanelMeta,
   type Section,
 } from "../state/store";
@@ -66,10 +71,12 @@ export interface SectionMenuContext {
   canRemove: boolean;
   /** open the file dialog for this section */
   upload(): void;
+  /** with the section's own actions as a row of icons along the bottom (Rune's board, which has no bar to right-click) */
+  withGrid?: boolean;
 }
 
 /** `pt`: where it was right-clicked, in the grid's world (live things land there, not in the flow) */
-export function sectionMenuItems(section: Section, pt: { x: number; y: number } | null, { host, hostable, isOpen, isGrid, canRemove, upload, screen }: SectionMenuContext): MenuItem[] {
+export function sectionMenuItems(section: Section, pt: { x: number; y: number } | null, { host, hostable, isOpen, isGrid, canRemove, upload, screen, withGrid }: SectionMenuContext): MenuItem[] {
   // live things land where you clicked, not in the flow
   const at = (w: number, h: number) => {
     const st = getState();
@@ -142,7 +149,8 @@ export function sectionMenuItems(section: Section, pt: { x: number; y: number } 
     ...(getUi().role === "viewer" ? [] : logicMenuItems(section.id, at)),
     // Vision's tools as cards (lib/formTools.ts); never a viewer's
     ...(getUi().role === "viewer" ? [] : toolMenuItems(section.id, at)),
-    ...tag("grid", [
+    // the section's own actions are its bar's menu (sectionBarMenuItems); over its paper the menu is what goes on it
+    ...(!withGrid ? [] : tag("grid", [
     ...(host
       ? [
           { icon: "⤢", label: "Fill the screen with it", action: () => requestSnap({ kind: "section" as const, id: section.id }) },
@@ -178,7 +186,78 @@ export function sectionMenuItems(section: Section, pt: { x: number; y: number } 
       disabled: !canRemove,
       action: () => requestRemoveSection(section.id),
     },
-    ]),
+    ])),
+  ];
+}
+
+/**
+ * The menu over a section's bar (2026-12-09, Josh: "context menu when over the bar should show more of the features
+ * of the section"): the section itself, in words. Its name, how it is framed and opened, how its cards lie, what
+ * flows through it and who works in it, the sections around it, and removing it.
+ */
+export function sectionBarMenuItems(section: Section, { host, hostable, isOpen, isGrid, canRemove, rename }: Pick<SectionMenuContext, "host" | "hostable" | "isOpen" | "isGrid" | "canRemove"> & { rename(): void }): MenuItem[] {
+  const id = section.id;
+  const viewer = getUi().role === "viewer";
+  const grid = host ? gridOfSection(host) : null;
+  return [
+    ...(viewer ? [] : [{ icon: "✎", label: "Rename…", action: rename }]),
+    { icon: "⤢", label: "Fit it to the screen", action: () => requestSnap({ kind: "section" as const, id }) },
+    ...(isOpen
+      ? [{ icon: "⤡", label: "Back up a level", action: () => levelUp() }]
+      : grid
+        ? [
+            { icon: "▦", label: "Open the grid", action: () => openGrid(grid) },
+            { icon: "⤓", label: "Put the grid back into this section…", action: () => askGrid(id, "back") },
+          ]
+        : [{ icon: "▦", label: isGrid ? "Open its grid" : "Open as its own grid", action: () => (isGrid ? openLevel(id) : host ? askGrid(id) : openAsGrid(id, host)) }]),
+    ...(host || isGrid || viewer
+      ? []
+      : [
+          { divider: true as const },
+          { heading: "How its cards lie" },
+          { icon: "▦", label: "Organized grid", on: !section.free, hint: "Cards make room for each other", row: "lay", short: "Organized", action: () => setSectionFree(id, false) },
+          { icon: "❏", label: "Free-floating", on: !!section.free, hint: "Cards stand where you put them and may overlap", row: "lay", short: "Free-floating", action: () => setSectionFree(id, true) },
+        ]),
+    { divider: true as const },
+    { icon: "⚇", label: "Council: this section's agents…", agent: true, action: () => openCouncil({ kind: "section", id }) },
+    { icon: "⌬", label: "Neuron view: what flows in and out", action: () => openNeuron({ kind: "section", id }) },
+    { icon: "◨", label: "All agents on this grid", action: () => openAgentsPane(id) },
+    ...(host
+      ? [{ icon: "◱", label: `Show ${host.name} as a card`, action: () => setSectionHost(id, null) }]
+      : hostable
+        ? [{ icon: "◳", label: `Let ${hostable.name} fill the section`, action: () => setSectionHost(id, hostable.id) }]
+        : []),
+    ...(viewer
+      ? []
+      : [
+          { divider: true as const },
+          { heading: "Split and insert" },
+          { icon: "◫", label: "Split into two columns", row: "shape", action: () => splitSection(id, "h") },
+          { icon: "⬓", label: "Split into two rows", row: "shape", action: () => splitSection(id, "v") },
+          { icon: "←", label: "Insert a section left", row: "shape", gap: true, action: () => addSectionAs(id, "left", sectionStartDefault()) },
+          { icon: "→", label: "Insert a section right", row: "shape", action: () => addSectionAs(id, "right", sectionStartDefault()) },
+          { icon: "↑", label: "Insert a section above", row: "shape", action: () => addSectionAs(id, "above", sectionStartDefault()) },
+          { icon: "↓", label: "Insert a section below", row: "shape", action: () => addSectionAs(id, "below", sectionStartDefault()) },
+          { divider: true as const },
+          { icon: "☐", label: "Pick it, to merge or split with others  Shift+click", action: () => pickSection(id) },
+          { icon: "🗑", label: "Remove section…", danger: true, disabled: !canRemove, action: () => requestRemoveSection(id) },
+        ]),
+  ];
+}
+
+/**
+ * The menu of several sections picked together with Shift (2026-12-09, Josh: "a right click context menu that allows
+ * me to merge or split them"). Merge is offered only when they make a rectangle between them; why not is said.
+ */
+export function pickedSectionsMenu(ids: string[]): MenuItem[] {
+  const plan = mergePlan(ids);
+  const n = ids.length;
+  return [
+    { icon: "▭", label: "why" in plan ? `Merge into one: ${plan.why.toLowerCase()}` : `Merge ${n} sections into one`, disabled: "why" in plan, action: () => void mergeSections(ids) },
+    { icon: "◫", label: `Split each into two columns`, action: () => splitSections(ids, "h") },
+    { icon: "⬓", label: `Split each into two rows`, action: () => splitSections(ids, "v") },
+    { divider: true },
+    { icon: "✕", label: "Let them go", action: () => pickSection(null, "clear") },
   ];
 }
 

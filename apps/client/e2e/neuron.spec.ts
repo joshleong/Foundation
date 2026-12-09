@@ -276,7 +276,7 @@ test("2 · a section's header opens it: council, a wire as a lane, open ports, C
   const header = ada.locator(`.section-card[data-section-id="${SEC}"] .section-header`);
   await expect(header.locator("[data-sec-neuron]")).toBeVisible();
   await header.hover();
-  await header.locator(".sec-neuron").click();
+  await header.locator("[data-sec-neuron]").click();
   const view = ada.locator(".neuron:not(.is-inline)");
   await expect(view).toBeVisible();
   await expect(view).toHaveAttribute("data-neuron", "section");
@@ -504,7 +504,7 @@ test("4 · an app behind a sign-in: a first press on its card, Go live from the 
 
   // now the view offers the table on its page, named by the heading over it
   await ada.locator(`.section-card[data-section-id="${card.sectionId}"] .section-header`).hover();
-  await ada.locator(`.section-card[data-section-id="${card.sectionId}"] .sec-neuron`).click();
+  await ada.locator(`.section-card[data-section-id="${card.sectionId}"] [data-sec-neuron]`).click();
   const outlet = view.locator("[data-neuron-tap][data-neuron-outlet]");
   await expect(outlet).toHaveCount(1, { timeout: 20_000 });
   await expect(outlet).toContainText("Customers");

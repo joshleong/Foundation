@@ -20,6 +20,11 @@
 import { useSyncExternalStore } from "react";
 import { api } from "../lib/api";
 import { MAX_PINS, pinAdd, pinMove, pinRemove } from "./sideMenuLogic";
+import { FLOWFORM } from "../backend/line";
+import { getUi, setUi } from "../state/ui";
+import { getChatPin, pinRight } from "./pinRight";
+import { CHAT_SERVER } from "./server";
+import { getChat } from "./model";
 
 const KEY = "chat.pinned";
 
@@ -106,8 +111,43 @@ export function setHeld(held: PinsState["held"]) {
   set({ held });
 }
 
-/** open a kept conversation from the side menu: the whole area is its, ChatForm's list folded */
+/** the right panel's ChatForm tab is drawn on this line (the Beta line's right panes are not built: Shell.tsx PANES_LIVE) */
+const RIGHT_TAB = !FLOWFORM;
+
+/**
+ * Open a conversation from the side menu (2026-12-09, Josh: "it should immediately open chatform as a tab on the
+ * right"). From a grid it opens in the right panel's ChatForm tab, beside the work; inside ChatForm it is the whole
+ * area. Either way ChatForm's own list folds: the side menu is the list.
+ */
 export function openFromSideMenu(id: string) {
   setListFolded(true);
+  if (RIGHT_TAB && !getUi().inChat) {
+    pinRight(id, CHAT_SERVER);
+    // the list that was pressed stays: where the window is short of room the session column narrows instead (ui.ts)
+    return setUi({ pane: true });
+  }
   window.location.hash = `#/chat/chat/${encodeURIComponent(id)}`;
+}
+
+/**
+ * The side menu's Chats, picked from a grid: the list in the menu and ChatForm's tab on the right at once, on the
+ * conversation it last held, else the person's most recent one. False where there is no right tab (the caller goes
+ * to ChatForm itself).
+ */
+export function openChatsBeside(): boolean {
+  if (!RIGHT_TAB) return false;
+  setListFolded(true);
+  const pin = getChatPin();
+  const s = getChat();
+  if (!(pin.channel && pin.server === CHAT_SERVER && s.channels[pin.channel])) {
+    const mine = Object.values(s.channels)
+      .filter((c) => c.me && !c.archivedAt)
+      .sort((a, b) => b.lastPostAt - a.lastPostAt)[0];
+    if (mine) pinRight(mine.id, CHAT_SERVER);
+  }
+  setUi({ spacesView: "chats", tool: "chat" });
+  // the menu is the list of rooms: it stays out beside the tab (a right pane opening would otherwise fold it away
+  // where the window is short of room; the session column narrows instead, ui.ts)
+  setUi({ pane: true, paneView: "spaces" });
+  return true;
 }

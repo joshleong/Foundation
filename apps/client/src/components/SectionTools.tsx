@@ -1,5 +1,9 @@
 /**
- * A section's tools on the right of its header (DESIGN.md "Section header").
+ * A section's tools (DESIGN.md "Section header"). Since 2026-12-09 (Josh: "separate the primitives bar from the
+ * neuron, agent council icons, and also separate the vm and the open app … into a bottom bar for the section") they
+ * stand in three places: the primitives bar on the header (what you add: a table, a map, a note, text, a voice note,
+ * a file), the section's own marks to its right (its council, its neuron view, its clock, remove; SectionView hands
+ * the chips in as `marks`), and the foot bar along the section's bottom edge (`SectionFoot`: a VM, an app or page).
  * When the section is too narrow for all of them, the ones it can spare fold into
  * one More button (lib/toolFold.ts decides which), and More opens a sheet drawn on
  * the screen, not scaled with the grid: each folded tool as a tile with a picture
@@ -9,11 +13,7 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { keys } from "../lib/keys";
-import { foldTools } from "../lib/toolFold";
-import { CouncilGlyph } from "../characters/CouncilGlyph";
-import { toggleCouncil } from "../lib/councilOpen";
-import { NeuronGlyph } from "../neuron/NeuronGlyph";
-import { openNeuron } from "../neuron/open";
+import { GROUP_RULE, foldTools } from "../lib/toolFold";
 import { openNoteRecorder } from "../notes/open";
 import { PanelActions } from "../panels/PanelView";
 import { MicGlyph } from "../shell/glyphs";
@@ -23,7 +23,9 @@ import { addNote, addText, createMap, createTable, setActiveSection, setSectionH
 import { FullscreenButton } from "./Fullscreen";
 import "./section-tools.css";
 
-type Group = "add" | "machines" | "see";
+type Group = "add" | "machines";
+/** the tools that stand on the section's foot bar, not its header */
+const FOOT_TOOLS = new Set(["app", "fill", "vm"]);
 export type ToolArtKind = "empty" | "app" | "fill" | "table" | "map" | "note" | "text" | "voice" | "upload" | "machine" | "os" | "card" | "neuron";
 
 /** what a VM is made of, lightest first: the section's one VM button offers these (2026-12-02, Josh) */
@@ -72,7 +74,7 @@ export interface SecTool {
   pick?(kind: VmKind): void;
 }
 
-const GROUP_NAME: Record<Group, string> = { add: "Add", machines: "Machines and how it shows", see: "See" };
+const GROUP_NAME: Record<Group, string> = { add: "Add", machines: "Machines and how it shows" };
 
 export function sectionTools(section: Section, { host, hostable, viewer, upload }: { host: PanelMeta | null; hostable: PanelMeta | null; viewer: boolean; upload(): void }): SecTool[] {
   const id = section.id;
@@ -123,7 +125,6 @@ export function sectionTools(section: Section, { host, hostable, viewer, upload 
   );
   if (host)
     out.push({ id: "card", group: "machines", keep: 5, title: `${host.name} as a card`, tip: `Show ${host.name} as a card`, desc: `${host.name} steps back into a card, so the section can hold other things beside it.`, glyph: "◱", art: "card", run: () => setSectionHost(id, null) });
-  out.push({ id: "neuron", group: "see", keep: 3, title: "Neuron view", tip: "Neuron view: what flows in and out of it, and what it could give", desc: "What flows into this section and out of it, and what it could give to the rest of the grid.", glyph: <NeuronGlyph size={14} />, art: "neuron", cls: "sec-neuron", run: () => openNeuron({ kind: "section", id }) });
   return out;
 }
 
@@ -135,6 +136,7 @@ export function SectionTools({
   canRemove,
   upload,
   onRemove,
+  marks,
 }: {
   section: Section;
   host: PanelMeta | null;
@@ -143,9 +145,12 @@ export function SectionTools({
   canRemove: boolean;
   upload(): void;
   onRemove(): void;
+  /** the section's own marks (its council, its neuron view), drawn after the primitives bar */
+  marks?: ReactNode;
 }) {
   const viewer = useUi().role === "viewer";
-  const tools = sectionTools(section, { host, hostable, viewer, upload });
+  // a section an app fills has no foot (the app is its foot): its VM stays on the bar
+  const tools = sectionTools(section, { host, hostable, viewer, upload }).filter((t) => !!host || !FOOT_TOOLS.has(t.id));
   const barRef = useRef<HTMLDivElement>(null);
   const moreRef = useRef<HTMLButtonElement>(null);
   const room = useToolRoom(barRef);
@@ -194,11 +199,10 @@ export function SectionTools({
           <PanelActions panel={host} ask={false} />
         </div>
       )}
-      <div className="sec-group">{group("add")}</div>
+      <div className="sec-group sec-add" role="group" aria-label="Add to the section">{group("add")}</div>
       <div className="sec-group">{group("machines")}</div>
-      <div className="sec-group">{group("see")}</div>
       {folded.length > 0 && (
-        <div className="sec-group">
+        <div className="sec-group sec-add">
           <button
             ref={moreRef}
             type="button"
@@ -218,13 +222,11 @@ export function SectionTools({
           </button>
         </div>
       )}
-      {/* how the app shows full screen, the clock, the council and remove never fold */}
+      {/* the section's own marks, how the app shows full screen, the clock and remove never fold */}
       <div className="sec-group sec-meta sec-fixed">
+        {marks}
         {host && <FullscreenButton id={host.id} />}
         <SectionClock sectionId={section.id} variant="tool" />
-        <button className="sec-tool sec-agent sec-council" data-tip="Council: this section's agents. Talk to them, add more" aria-label="Council: this section's agents. Talk to them, add more" onClick={() => toggleCouncil({ kind: "section", id: section.id })}>
-          <CouncilGlyph size={14} />
-        </button>
         {canRemove && !isOpen && (
           <button className="sec-tool sec-remove" data-tip="Remove this section…" aria-label="Remove this section…" onClick={onRemove}>
             ✕
@@ -243,6 +245,56 @@ export function SectionTools({
           {(close) => <VmMenuBody choices={menuTool.choices!} onPick={(c) => {
             close();
             menuTool.pick?.(c.kind);
+          }} />}
+        </Popover>
+      )}
+    </div>
+  );
+}
+
+/**
+ * The section's foot bar (2026-12-09): what runs in the section rather than sits in it. A VM (Docker, Kiri, QEMU, a
+ * tailnet computer; nothing starts until a person presses Start on its card) and an app or web page; a lone app
+ * card is offered the whole section. It slides up out of the section's bottom edge on the carrier while the pointer
+ * is on the section (App.css ".section-foot"), as a card's tray does. A section that an app fills has none.
+ */
+export function SectionFoot({ section, host, hostable }: { section: Section; host: PanelMeta | null; hostable: PanelMeta | null }) {
+  const viewer = useUi().role === "viewer";
+  const tools = sectionTools(section, { host, hostable, viewer, upload: () => {} }).filter((t) => FOOT_TOOLS.has(t.id));
+  const [menu, setMenu] = useState(false);
+  const vmRef = useRef<HTMLButtonElement | null>(null);
+  const vm = tools.find((t) => t.choices);
+  if (viewer || host || !tools.length) return null;
+  return (
+    <div className={"section-foot" + (menu ? " is-out" : "")} role="toolbar" aria-label={`Run in ${section.name}`} data-section-foot onPointerDown={(e) => e.stopPropagation()}>
+      {tools.map((t) => (
+        <button
+          key={t.id}
+          ref={t.choices ? vmRef : undefined}
+          type="button"
+          className={"sec-foot-tool " + (t.cls ?? "") + (t.choices && menu ? " is-on" : "")}
+          data-tip={t.choices && menu ? undefined : t.tip}
+          data-kbd={t.kbd}
+          aria-label={t.tip}
+          aria-haspopup={t.choices ? "menu" : undefined}
+          aria-expanded={t.choices ? menu : undefined}
+          data-tool={t.id}
+          onClick={t.choices ? () => setMenu((m) => !m) : t.run}
+        >
+          <span className="sec-foot-glyph" aria-hidden>
+            {t.glyph}
+          </span>
+          {t.id === "vm" ? "VM" : t.id === "app" ? "Open an app" : t.title}
+        </button>
+      ))}
+      {menu && vm && (
+        <Popover anchor={vmRef} className="tool-sheet vm-menu" label={`${vm.title} for ${section.name}`} focus=".vm-choice" cols={() => 1} onClose={(refocus) => {
+          setMenu(false);
+          if (refocus) vmRef.current?.focus();
+        }}>
+          {(close) => <VmMenuBody choices={vm.choices!} onPick={(c) => {
+            close();
+            vm.pick?.(c.kind);
           }} />}
         </Popover>
       )}
@@ -276,7 +328,7 @@ function useToolRoom(barRef: React.RefObject<HTMLDivElement | null>): number {
     used += (parseFloat(hs.columnGap) || 0) * flow;
     const bs = getComputedStyle(bar);
     used += parseFloat(bs.paddingLeft) + parseFloat(bs.paddingRight) + parseFloat(bs.borderLeftWidth) + parseFloat(bs.borderRightWidth);
-    for (const el of Array.from(bar.querySelectorAll<HTMLElement>(":scope > .sec-fixed"))) if (el.offsetWidth) used += el.offsetWidth + 1;
+    for (const el of Array.from(bar.querySelectorAll<HTMLElement>(":scope > .sec-fixed"))) if (el.offsetWidth) used += el.offsetWidth + GROUP_RULE;
     const next = Math.floor(head.clientWidth - used - 2);
     setRoom((r) => (r === next ? r : next));
   }, [barRef]);

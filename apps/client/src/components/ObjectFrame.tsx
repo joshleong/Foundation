@@ -79,10 +79,22 @@ interface Props {
   openUrl?: string;
   /** removing it loses something a person paid for or made: ✕ asks first, saying this (deletes need confirm) */
   confirmRemove?: { name: string; note: string };
-  /** `bar` chrome: what slides out under the card's foot on hover (a file's details and actions, see above) */
+  /** what slides out under the card's foot on hover (a file's details and actions, a picture's fit, crop and stack; see above) */
   tray?: ReactNode;
+  /** dropped onto another card's face, it goes into that card (a picture onto a picture: a stack; MediaView.tsx) */
+  dropOnto?: DropOnto;
   /** its name can be changed on its bar: a double-click on the name turns it into a field (Enter keeps, Esc drops) */
   onRename?(name: string): void;
+}
+
+/**
+ * A card that can be let go onto another card's face (a picture onto a picture). While it is held, `hover` says
+ * whether the pointer is over a card that takes it (and lights that card); `drop` puts it in, true when it went.
+ */
+export interface DropOnto {
+  hover(clientX: number, clientY: number, self: HTMLElement): boolean;
+  drop(): boolean;
+  clear(): void;
 }
 
 /** how long a risen bar's lift outlasts the pointer: its 140 ms linger and its fade (App.css) */
@@ -111,6 +123,7 @@ export function ObjectFrame({
   openUrl,
   confirmRemove,
   tray,
+  dropOnto,
   onRename,
 }: Props) {
   const [renaming, setRenaming] = useState(false);
@@ -120,6 +133,10 @@ export function ObjectFrame({
   const fullscreen = useFullscreenCard() === id;
   const rootRef = useRef<HTMLDivElement>(null);
   const rise = chrome === "bar";
+  // a picture has no bar, but its tray slides out all the same: it lifts and lingers as a bar does
+  const lifts = rise || !!tray;
+  const dropRef = useRef(dropOnto);
+  dropRef.current = dropOnto;
 
   // its chrome slides back a moment after the pointer leaves: the card stays lifted (over its neighbours, its
   // section's header) until it has gone, so it doesn't drop under them mid-slide
@@ -127,7 +144,7 @@ export function ObjectFrame({
   useEffect(() => () => window.clearTimeout(lingerRef.current), []);
   const linger = (on: boolean) => {
     const el = rootRef.current;
-    if (!rise || !el) return;
+    if (!lifts || !el) return;
     window.clearTimeout(lingerRef.current);
     if (on) el.classList.add("bar-linger");
     else lingerRef.current = window.setTimeout(() => el.classList.remove("bar-linger"), RISE_LINGER);
@@ -256,9 +273,14 @@ export function ObjectFrame({
         // out of its section, it lifts out and can land in another (lib/carry.ts)
         if (anchor && card) d.carry = startCarry(id, anchor, card, e.clientX, e.clientY);
       }
-      if (d.carry?.move(e.clientX, e.clientY)) return dockClear();
+      if (d.carry?.move(e.clientX, e.clientY)) {
+        dropRef.current?.clear();
+        return dockClear();
+      }
+      // over the face of a card that takes it (a picture onto a picture), it goes into that card, not to a dock
+      if (rootRef.current && dropRef.current?.hover(e.clientX, e.clientY, rootRef.current)) dockClear();
       // where it can dock in its section, lit as the pointer nears one (lib/dockGuide.ts)
-      dockHover(id, e.clientX, e.clientY, rootRef.current, !d.fromFlow);
+      else dockHover(id, e.clientX, e.clientY, rootRef.current);
       const s = getScale();
       spring.to(
         Math.max(0, d.origX + (e.clientX - d.startX) / s),
@@ -282,6 +304,13 @@ export function ObjectFrame({
     setLean(0, false);
     const carry = d.carry;
     d.carry = null;
+    // let go over a card that takes it: it went into that card, and its own goes (MediaView: a stack)
+    if (d.moved && e.type !== "pointercancel" && dropRef.current?.drop()) {
+      dockClear();
+      carry?.cancel();
+      return;
+    }
+    dropRef.current?.clear();
     const zone = e.type === "pointercancel" ? (dockClear(), null) : dockDrop();
     if (carry && (e.type === "pointercancel" ? (carry.cancel(), false) : carry.end(e.clientX, e.clientY))) {
       // it went somewhere else (or flew back): it rests where it was picked up
@@ -291,7 +320,7 @@ export function ObjectFrame({
     if (d.moved && zone) {
       // let go over a place to dock: a side of the section, or the flow
       d.dragged = true;
-      setObjectSide(id, zone === "flow" ? null : zone);
+      setObjectSide(id, zone);
       // it settles into the place it was given: its slot's corner at a side, its place in the flow otherwise
       const now = getObject(id);
       const rest = now && !(now.side && !now.float) ? effectivePos(now) : { x: 0, y: 0 };
@@ -381,9 +410,9 @@ export function ObjectFrame({
         if (el.offsetWidth) el.style.setProperty("--view-scale", (el.getBoundingClientRect().width / el.offsetWidth).toFixed(3));
         linger(true);
       }}
-      onPointerLeave={rise ? () => linger(false) : undefined}
-      onFocus={rise ? () => linger(true) : undefined}
-      onBlur={rise ? () => linger(false) : undefined}
+      onPointerLeave={lifts ? () => linger(false) : undefined}
+      onFocus={lifts ? () => linger(true) : undefined}
+      onBlur={lifts ? () => linger(false) : undefined}
       {...Object.fromEntries(Object.entries(data ?? {}).map(([k, v]) => [`data-${k}`, v]))}
     >
       <motion.div

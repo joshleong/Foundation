@@ -189,6 +189,38 @@
   white-space: pre-wrap;
 }
 
+/* a person's note (lib/placedBy.ts says who): the people's colour, not an agent's violet, and their initials */
+.trail-note[data-by="person"] {
+  --trail-tone: var(--color-pulse);
+}
+.trail-note-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--space-3);
+}
+.trail-note-when,
+.trail-note-hint {
+  font: 500 var(--text-11) / 1.3 var(--font-sans);
+  color: var(--color-mist);
+}
+/* a person writing one, on the card's edge (the card menu's Leave a note on this…) */
+.trail-note-input {
+  box-sizing: border-box;
+  width: 100%;
+  resize: none;
+  padding: var(--space-2) var(--space-3);
+  border: 1px solid var(--color-line);
+  border-radius: var(--radius-card);
+  background: var(--color-abyss);
+  color: var(--color-frost);
+  font: 500 var(--text-13) / 1.45 var(--font-sans);
+}
+.trail-note-input:focus-visible {
+  outline: none;
+  border-color: var(--trail-tone);
+}
+
 /* one run's steps, in order: a dotted line in its colour and a number at each stop, no arrows */
 .trail-path {
   pointer-events: none;

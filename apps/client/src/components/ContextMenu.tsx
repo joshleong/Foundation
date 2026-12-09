@@ -1,6 +1,6 @@
-import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { AnimatePresence, motion } from "motion/react";
-import { COLS, NAV_KEYS, layoutMenu, nextLine, nextSpot, type Counts, type LineSpot, type MenuCol, type MenuItem, type NavKey, type Spot, type Zone } from "./menuLayout";
+import { COLS, NAV_KEYS, layoutMenu, menuPages, nextLine, nextSpot, type Counts, type LineSpot, type MenuCol, type MenuItem, type NavKey, type Spot, type Zone } from "./menuLayout";
 
 /**
  * App-wide right-click menu. Anyone can call openContextMenu(x, y, items);
@@ -114,6 +114,46 @@ function Glyph({ icon }: { icon?: string }) {
 /** what's inside the menu: the list, or the zones of a grouped one. `onRun` is called before an item acts (the menu closes). */
 export function MenuBody({ items, onRun }: { items: MenuItem[]; onRun?: () => void }) {
   const lay = layoutMenu(items);
+  // a grouped menu shows one page of its columns at a time (menuLayout.ts menuPages), with an index of dots under it
+  const pages = menuPages(lay);
+  const [pageAt, setPageAt] = useState(0);
+  const dir = useRef(1);
+  const pagesEl = useRef<HTMLDivElement>(null);
+  const page = pages[Math.min(pageAt, pages.length - 1)];
+  const turn = useCallback(
+    (by: number, focus = false) => {
+      setPageAt((p) => {
+        const to = Math.max(0, Math.min(pages.length - 1, p + by));
+        if (to !== p) dir.current = by;
+        return to;
+      });
+      // the keyboard goes with the page: its first row
+      if (focus) requestAnimationFrame(() => pagesEl.current?.querySelector<HTMLButtonElement>(".menu-page button:not(:disabled)")?.focus());
+    },
+    [pages.length],
+  );
+  // the wheel or a two-finger swipe over the pages turns them (one page a gesture); a finger dragged across does too
+  const wheelAt = useRef(0);
+  useEffect(() => {
+    const el = pagesEl.current;
+    if (!el || pages.length < 2) return;
+    const wheel = (e: WheelEvent) => {
+      e.preventDefault();
+      e.stopPropagation();
+      const d = Math.abs(e.deltaX) > Math.abs(e.deltaY) ? e.deltaX : e.deltaY;
+      if (Math.abs(d) < 8 || performance.now() - wheelAt.current < 260) return;
+      wheelAt.current = performance.now();
+      turn(d > 0 ? 1 : -1);
+    };
+    const key = (e: Event) => turn((e as CustomEvent<number>).detail, true);
+    el.addEventListener("wheel", wheel, { passive: false });
+    el.addEventListener("menu-turn", key);
+    return () => {
+      el.removeEventListener("wheel", wheel);
+      el.removeEventListener("menu-turn", key);
+    };
+  }, [pages.length, turn]);
+  const swipe = useRef<{ x: number; id: number } | null>(null);
   const run = (item: MenuItem) => () => {
     acted = true;
     onRun?.();
@@ -184,15 +224,44 @@ export function MenuBody({ items, onRun }: { items: MenuItem[]; onRun?: () => vo
         ) : (
           <>
             {lay.top.map((item, i) => row(item, i, "top"))}
-            {COLS.some((g) => lay[g].length > 0) && (
-              <div className="menu-cols">
-                {COLS.map((g) =>
-                  lay[g].length ? (
-                    <div key={g} className="menu-col" data-menu-col={g} role="group" aria-label={lay.captions[g]}>
-                      <div className="menu-heading">{lay.captions[g]}</div>
-                      {lay[g].map((item, i) => row(item, i, g))}
+            {page && (
+              <div
+                ref={pagesEl}
+                className="menu-pages"
+                data-menu-pages={pages.length}
+                data-menu-page={pageAt}
+                onPointerDown={(e) => e.pointerType !== "mouse" && (swipe.current = { x: e.clientX, id: e.pointerId })}
+                onPointerUp={(e) => {
+                  const s = swipe.current;
+                  swipe.current = null;
+                  if (s && s.id === e.pointerId && Math.abs(e.clientX - s.x) > 40) turn(e.clientX < s.x ? 1 : -1);
+                }}
+              >
+                <div className="menu-page-head">
+                  <div className="menu-heading">
+                    {page.caption}
+                    {page.parts > 1 && <span className="menu-page-part">{` ${page.part} of ${page.parts}`}</span>}
+                  </div>
+                  {pages.length > 1 && (
+                    <div className="menu-page-turn">
+                      <button type="button" className="menu-page-arrow" aria-label="The page before" disabled={pageAt === 0} onClick={() => turn(-1)} tabIndex={-1}>
+                        ‹
+                      </button>
+                      <button type="button" className="menu-page-arrow" aria-label="The next page" disabled={pageAt >= pages.length - 1} onClick={() => turn(1)} tabIndex={-1}>
+                        ›
+                      </button>
                     </div>
-                  ) : null,
+                  )}
+                </div>
+                <motion.div key={pageAt} className="menu-page menu-col" data-menu-col={page.col} role="group" aria-label={page.caption} initial={{ x: dir.current * 24, opacity: 0 }} animate={{ x: 0, opacity: 1 }} transition={{ type: "spring", stiffness: 520, damping: 38 }}>
+                  {page.items.map((item, i) => row(item, i, page.col))}
+                </motion.div>
+                {pages.length > 1 && (
+                  <div className="menu-dots" role="tablist" aria-label="Pages">
+                    {pages.map((p, i) => (
+                      <button key={i} type="button" role="tab" tabIndex={-1} aria-selected={i === pageAt} aria-label={`${p.caption}${p.parts > 1 ? ` ${p.part} of ${p.parts}` : ""}`} data-tip={p.caption} className={"menu-dot" + (i === pageAt ? " is-on" : "") + (p.part === 1 && i > 0 ? " is-first" : "")} data-menu-dot={i} onClick={() => turn(i - pageAt)} />
+                    ))}
+                  </div>
                 )}
               </div>
             )}
@@ -266,16 +335,25 @@ export function ContextMenuView() {
       const focused = document.activeElement as HTMLButtonElement | null;
       const zone = focused && el.current?.contains(focused) ? (focused.dataset.zone as Zone | undefined) : undefined;
       const at: Spot | null = zone ? { zone, i: zones[zone].indexOf(focused!) } : null;
+      // left and right on a page of the columns turn the page (one column is drawn at a time)
+      if (zone && (COLS as readonly string[]).includes(zone) && (e.key === "ArrowLeft" || e.key === "ArrowRight")) {
+        el.current?.querySelector(".menu-pages")?.dispatchEvent(new CustomEvent("menu-turn", { detail: e.key === "ArrowRight" ? 1 : -1 }));
+        return;
+      }
       const to = nextSpot(counts, at && at.i >= 0 ? at : null, e.key as NavKey, lastCol.current);
       if (!to) return;
       if ((COLS as readonly string[]).includes(to.zone)) lastCol.current = to.zone as MenuCol;
       zones[to.zone][to.i]?.focus({ preventScroll: false });
     };
-    window.addEventListener("wheel", close, { passive: true });
+    // the wheel outside the menu closes it (the grid would move under it); over its pages it turns them (MenuBody)
+    const wheelClose = (e: WheelEvent) => {
+      if (!(e.target instanceof Element && e.target.closest(".menu-pages"))) close();
+    };
+    window.addEventListener("wheel", wheelClose, { passive: true });
     window.addEventListener("keydown", key, { capture: true });
     window.addEventListener("blur", close);
     return () => {
-      window.removeEventListener("wheel", close);
+      window.removeEventListener("wheel", wheelClose);
       window.removeEventListener("keydown", key, { capture: true });
       window.removeEventListener("blur", close);
     };

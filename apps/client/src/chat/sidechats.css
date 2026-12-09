@@ -253,3 +253,17 @@ body.is-carrying-chat * {
   background: var(--color-void);
   box-shadow: inset 0 0 0 1px var(--color-line);
 }
+
+/* Every room the person is in (2026-12-09): a quiet head over each group, in the side menu's caption type */
+.chat-pins-head {
+  padding: var(--space-3) var(--space-3) var(--space-1);
+  font-size: var(--text-11);
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--color-dim);
+}
+.chat-pins-group {
+  display: flex;
+  flex-direction: column;
+}

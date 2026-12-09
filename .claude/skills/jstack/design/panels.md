@@ -60,6 +60,68 @@ typography design", "bad physicality, card design", "bad animation", "bad generi
   bordered cards and not a cloud of pills of different widths. Many options: a list with a
   filter, the chosen one marked once.
 
+## Lists in the side menu
+
+The owner, 2026-12-09: "Chats in the left panel should show the chatrooms, should pull from chatform
+to create a lists of the DMs and channels that the user is part of, it should immediately open
+chatform as a tab on the right. It should collapse the chat channels in the chatform app."
+
+- **A list in the side menu is the whole list.** It shows every item the person belongs to, pulled
+  from the app that owns them, not only the ones they pinned. Order: what they kept, in their own
+  order; then each kind under its own eyebrow (rooms by name, people by most recent). An empty group
+  has no eyebrow.
+- **A press opens beside the work.** An item pressed in the side menu opens in the app's tab of the
+  right panel, next to what the person was doing, not in place of it.
+- **A list is the list: never two.** When the side menu lists an app's items, the app's own list of
+  the same items folds while it is open. Two lists of the same things side by side make the person
+  wonder which one is real. The folded list keeps a control to bring it back.
+
+## Menus
+
+The owner, 2026-12-09: "The context menu over the section or grid itself to add more primitives is to
+large and long, it should be shortened, and have a page index below to swipe between more features."
+And: "Context menu when over the bar should show more of the features of the section."
+
+- **A menu is about where it was opened.** Over a thing's bar or head: that thing's own features, in
+  words. Over a surface's paper: what can be put there. The two never repeat each other's rows, and
+  what is under the pointer comes first.
+- **One page at a time.** A grouped menu shows one page of about seven rows under its caption, with an
+  index of dots under it; the wheel, a swipe, the arrows beside the caption or the left and right keys
+  turn it, one page a gesture. It is never longer than its top rows, one page and its icon row, and
+  never scrolls inside itself.
+- **Contextual rows earn the first page.** What only makes sense here (leave a note on this card, who
+  put it here, unlock it) comes before the general list.
+- An action that cannot be done here is shown with the reason in one muted line, not hidden, when a
+  person would look for it.
+
+## A pane about someone, and a guided setup
+
+The owner, 2026-12-09, of an agent's pane: "the profile image is clipped off, the pill tags I think could be rendered
+larger with more thoughtful icons … her about information should be in her profile. The rest should be a thoughtfully
+and typographically constructed conversation, with the text box built into the foundation UI." And of adding one: "a
+two column grid with very minimal descriptions … an index panel that goes to the next step … always guide the user to
+the right way of doing things, show errors and warnings and next steps as cards with illustrations and animations."
+
+- **A portrait is whole.** A picture of a person or a character is fitted inside its frame and stands on its foot. A
+  circle that cuts the head or the ears is a fault; so is a frame so small the face cannot be read.
+- **What someone is goes in the profile, in the open.** Facts about them are tags with a mark each and a short fact
+  list, not a fold named About. The name is printed once on the screen.
+- **A conversation is typeset.** Turns, the last one open; the ask, the work and the answer are three different
+  things and look it. Reasoning is a card of its own and is shown whole where it is the thing being read. A step that
+  touched an object names the object. Nothing that was computed is clipped without a way to open it.
+- **The box you write in belongs to the pane.** It is the pane's foot, in the system's own controls, and takes what a
+  person has: words, a voice, a picture dropped on it.
+- **Many options are a grid of small tiles** with a mark, a name and one line of about five words. The sentence that
+  explains an option is on the option's own page.
+- **A setup is an index of steps,** one step on screen at a time, Back and Next in one place, the next step never
+  open before the one it needs. Other ways to the same end sit under the main path as rows; one that is not built yet
+  is shown with the reason.
+- **An error is a card, and it can be put away.** It says what happened in a title, why in a sentence, what to do in
+  at most three steps, and carries the one action that does it. A drawing may act the step out: it moves a few beats
+  and rests.
+- **A control over the work must take the press.** Anything that floats over a surface is checked for what is on top
+  at its own middle, in every state of the thing it floats over.
+
 ## Motion
 
 - A drawer or panel opens as a slide of its own region on the shared clock, with its content
@@ -77,3 +139,5 @@ typography design", "bad physicality, card design", "bad animation", "bad generi
 - Read only the 15 px titles and the buttons: is the path through the screen clear?
 - Point at anything decorative and ask the owner's question: "what is this?"
 - Is anything floating? Give it an edge to belong to.
+- Is the same list on screen twice? Fold one.
+- Open every menu: is any taller than one page?

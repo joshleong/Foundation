@@ -32,6 +32,13 @@ inbetween it, and it should be contiguous."
    begins, gone when it ends. Nothing about it moves at rest.
 9. **Night.** The same line in the night's focus tone (in Foundation, the room's white). Check the
    dashed part over the darkest surface it can cross: it must still be seen, and still be faint.
+10. **Only where and when it can act.** The owner (2026-12-09, on docking a card to a section's
+    side): "I'd prefer for it to be something that is really at the edges of a section when dragging
+    items, and only reveals itself when you drag a primitive the edge of the section." A drop guide
+    is not a map of every place a drop could go, shown on pickup. Picking a thing up shows nothing;
+    a guide appears only when the held thing enters the thin band where that drop would happen, only
+    for that place (one side, not both), and goes the moment it leaves. The place a drop lands
+    anyway (back in the flow) needs no guide.
 
 ## Measuring one
 
@@ -39,4 +46,6 @@ In a real browser, at two zooms and in both themes: every piece is 1.5 px across
 each piece starts where the last one ended; the first and last reach the ends of what moves; the
 pieces over a surface are the dashed kind and the others are not; nothing else on the line changed
 colour or size when it lit. Then look at the picture where the line leaves the ground and crosses
-a card with real content (a live app, a dark one).
+a card with real content (a live app, a dark one). For a drop guide, pick the thing up and hold it
+in the middle of its surface: nothing should show. Then carry it into each edge band in turn: only
+that edge's guide shows.

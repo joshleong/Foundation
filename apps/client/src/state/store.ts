@@ -16,6 +16,7 @@ import { TOOL_H, TOOL_W } from "@foundation/protocol";
 import { isHostable, TEXT_PX, TEXT_PX_MAX, TEXT_PX_MIN, type GridTracks, type HuddleState, type LinkDoc, type MediaDoc, type NoteSize, type PanelDoc, type TableFeed, type TextFx } from "@foundation/protocol";
 import { workbook } from "../engine/workbook";
 import { sectionStartDefault, type SectionStart } from "../lib/sectionStart";
+import { addToStack, applyPatch, canStack, setView, showPicture, stepStack, takeOut, type PictureView } from "../lib/mediaStack";
 
 let idCounter = 0;
 export function uid(prefix: string): string {
@@ -42,6 +43,8 @@ interface ObjectBase {
   side?: "left" | "right";
   /** minimized to its title bar (protocol ObjectBaseDoc.folded) */
   folded?: boolean;
+  /** unlocked: floating over the other cards, which don't make room for it (protocol ObjectBaseDoc.free) */
+  free?: boolean;
 }
 
 export interface TableMeta extends ObjectBase {
@@ -99,6 +102,13 @@ export interface MediaMeta extends ObjectBase {
   note?: MediaDoc["note"];
   /** a YouTube video (protocol MediaDoc.embed; components/YouTubeCard.tsx) */
   embed?: MediaDoc["embed"];
+  /** image only: how the picture sits in its frame, "cover" when unset (protocol MediaDoc.fit; lib/mediaStack.ts) */
+  fit?: MediaDoc["fit"];
+  /** image only: the part of the picture that fills the frame, 0..1 of it (protocol MediaDoc.crop) */
+  crop?: MediaDoc["crop"];
+  /** image only: the pictures stacked on this one, and which shows (protocol MediaDoc.stack, .stackAt) */
+  stack?: MediaDoc["stack"];
+  stackAt?: number;
 }
 
 /** apps, links, files, machines, agents, connectors and asks — see @foundation/protocol */
@@ -134,6 +144,8 @@ export interface Section {
    * It has the opened section's id; adding or splitting beside it makes it real.
    */
   virtual?: boolean;
+  /** a free-floating section: cards stand where they are put and may overlap (protocol SectionDoc.free) */
+  free?: boolean;
 }
 
 /** a side of the whole board — dropping a section there appends a track for it */
@@ -177,6 +189,8 @@ export interface AppState {
   sectionDragTarget: { sectionId: string; c: number; r: number; edge?: BoardEdge; /** what letting go there does, when it isn't the section moving (a carried card makes a section) */ label?: string } | null;
   /** section awaiting the remove-confirmation popover (e.g. via context menu) */
   pendingRemoval: string | null;
+  /** the sections picked together with Shift (this window's own; never synced), in the order they were picked */
+  pickedSections: string[];
   /** the section opened as its own grid (local to this window, never shared) */
   expandedSection: string | null;
   /** bumped when a section's held fit is let go, so flows recompute */
@@ -489,8 +503,10 @@ function flowAt(
     else limit = Math.max(x0 + 120, availW - colW - FLOW_GAP);
   }
   const docked = all.filter((o) => !o.float && !o.side).sort((a, b) => a.bornAt - b.bornAt);
+  // what the flow makes room for: floating cards that are locked into the grid. An unlocked card, and every card
+  // of a free-floating section, lies over the others instead
   const floaters = all
-    .filter((o) => o.float)
+    .filter((o) => o.float && !o.free && !sec.free)
     .map((o) => {
       const s = objectPixelSize(o);
       return { x: o.x, y: o.y, w: s.w, h: s.h };
@@ -868,6 +884,7 @@ let state: AppState = {
   snapRequest: { kind: "all", nonce: Math.random() },
   sectionDragTarget: null,
   pendingRemoval: null,
+  pickedSections: [],
   expandedSection: null,
   layoutEpoch: 0,
 };
@@ -945,6 +962,8 @@ export interface SectionSnap {
   activeObjectId: string | null;
   sectionFocus: boolean;
   pendingRemoval: boolean;
+  /** picked with Shift, together with others (store pickSection) */
+  picked: boolean;
   /** how the section presents its cards (see SectionFlow) — numbers, so an unchanged flow doesn't re-render */
   fit: number;
   clipped: boolean;
@@ -983,6 +1002,7 @@ export function sectionSnap(sectionId: string): SectionSnap {
     activeObjectId: a && (a === host?.id || a === pinned?.id || objects.some((o) => o.id === a)) ? a : null,
     sectionFocus: state.focusLevel === "section",
     pendingRemoval: state.pendingRemoval === sectionId,
+    picked: state.pickedSections.includes(sectionId),
     ...flowFields(sectionId),
     expanded: state.expandedSection === sectionId,
   };
@@ -997,6 +1017,7 @@ export function sectionSnap(sectionId: string): SectionSnap {
     prev.activeObjectId === next.activeObjectId &&
     prev.sectionFocus === next.sectionFocus &&
     prev.pendingRemoval === next.pendingRemoval &&
+    prev.picked === next.picked &&
     prev.fit === next.fit &&
     prev.clipped === next.clipped &&
     prev.availW === next.availW &&
@@ -1784,6 +1805,129 @@ function startingSheet(sectionId: string): TableMeta | null {
   return only && "cols" in only && only.pinned && tableIsBlank(only.id) ? only : null;
 }
 
+// ---------- sections picked together ----------
+
+/**
+ * Pick sections together (2026-12-09, Josh: "shift select multiple sections whether they are blank or filled").
+ * `toggle` adds or drops one (the section in use joins first, so Shift-click on a second one picks both);
+ * `clear` lets them all go. Only sections of the grid in view.
+ */
+export function pickSection(id: string | null, how: "toggle" | "clear" = "toggle") {
+  if (how === "clear" || !id) {
+    if (state.pickedSections.length) set({ pickedSections: [] });
+    return;
+  }
+  if (!state.sections[id] || state.sections[id].virtual) return;
+  let picked = state.pickedSections.filter((x) => state.sections[x]);
+  if (!picked.length && state.activeSectionId !== id && state.sections[state.activeSectionId] && state.focusLevel !== "grid") picked = [state.activeSectionId];
+  picked = picked.includes(id) ? picked.filter((x) => x !== id) : [...picked, id];
+  set({ pickedSections: picked, activeSectionId: id, focusLevel: "section", activeObjectId: null });
+}
+
+/**
+ * Whether these sections can become one, and which keeps its name: they must fill a rectangle of the grid between
+ * them, and none may be a grid of its own. The keeper is the top-left one.
+ */
+export function mergePlan(ids: string[], sections: Record<string, Section> = state.sections, isGrid: (id: string) => boolean = isGridSection): { keep: string; box: Pick<Section, "c0" | "r0" | "c1" | "r1"> } | { why: string } {
+  const picked = [...new Set(ids)].map((id) => sections[id]).filter((s): s is Section => !!s && !s.virtual);
+  if (picked.length < 2) return { why: "Pick two or more sections" };
+  if (picked.some((s) => isGrid(s.id))) return { why: "A section that is a grid of its own can't be merged" };
+  const box = { c0: Math.min(...picked.map((s) => s.c0)), r0: Math.min(...picked.map((s) => s.r0)), c1: Math.max(...picked.map((s) => s.c1)), r1: Math.max(...picked.map((s) => s.r1)) };
+  const area = picked.reduce((n, s) => n + (s.c1 - s.c0 + 1) * (s.r1 - s.r0 + 1), 0);
+  if (area !== (box.c1 - box.c0 + 1) * (box.r1 - box.r0 + 1)) return { why: "Pick sections that make a rectangle together" };
+  const keep = [...picked].sort((a, b) => a.r0 - b.r0 || a.c0 - b.c0)[0];
+  return { keep: keep.id, box };
+}
+
+/**
+ * Merge picked sections into one: the top-left one grows over the rectangle they made and takes every card of
+ * the others into its flow. Nothing is removed but the emptied sections; an app one of them hosted becomes a card
+ * (the keeper keeps hosting its own only when nothing else came in).
+ */
+export function mergeSections(ids: string[]): string | null {
+  const plan = mergePlan(ids);
+  if ("why" in plan) return null;
+  const gone = new Set(ids.filter((id) => id !== plan.keep && state.sections[id]));
+  const keeper = state.sections[plan.keep];
+  const sections: Record<string, Section> = { ...state.sections };
+  let moved = 0;
+  const carry = <T extends AnyObject>(rec: Record<string, T>): Record<string, T> => {
+    let out = rec;
+    for (const o of Object.values(rec)) {
+      if (!gone.has(o.sectionId)) continue;
+      if (out === rec) out = { ...rec };
+      const { side: _side, ...rest } = o;
+      out[o.id] = { ...rest, sectionId: plan.keep, float: false, pinned: false } as T;
+      moved++;
+    }
+    return out;
+  };
+  const tables = carry(state.tables);
+  const maps = carry(state.maps);
+  const notes = carry(state.notes);
+  const media = carry(state.media);
+  const panels = carry(state.panels);
+  for (const id of gone) delete sections[id];
+  sections[plan.keep] = { ...keeper, ...plan.box, host: moved ? undefined : keeper.host };
+  set({ sections, tables, maps, notes, media, panels, pickedSections: [], activeSectionId: plan.keep, focusLevel: "section", activeObjectId: null });
+  return plan.keep;
+}
+
+/** split each picked section the same way (the grid stays framed as it is) */
+export function splitSections(ids: string[], dir: "h" | "v") {
+  const was = state.snapRequest;
+  for (const id of ids) if (state.sections[id]) splitSection(id, dir);
+  set({ pickedSections: [], snapRequest: was });
+}
+
+/**
+ * A section's cards laid as an organized grid (the flow: each makes room for the others) or free-floating (each
+ * stands where it is put, and they may overlap). Going free, every card keeps the place it has now; going back,
+ * they all rejoin the flow.
+ */
+export function setSectionFree(id: string, free: boolean) {
+  const s = state.sections[id];
+  if (!s || !!s.free === free) return;
+  const fix = <T extends AnyObject>(rec: Record<string, T>): Record<string, T> => {
+    let out = rec;
+    for (const o of Object.values(rec)) {
+      if (o.sectionId !== id || o.id === s.host || o.pinned) continue;
+      if (out === rec) out = { ...rec };
+      if (free) {
+        const p = effectivePos(o);
+        const { side: _side, ...rest } = o;
+        out[o.id] = { ...rest, float: true, x: p.x, y: p.y } as T;
+      } else {
+        const { free: _free, ...rest } = o;
+        out[o.id] = { ...rest, float: false } as T;
+      }
+    }
+    return out;
+  };
+  const { free: _was, ...rest } = s;
+  set({
+    tables: fix(state.tables),
+    maps: fix(state.maps),
+    notes: fix(state.notes),
+    media: fix(state.media),
+    panels: fix(state.panels),
+    sections: { ...state.sections, [id]: free ? { ...rest, free: true } : rest },
+  });
+}
+
+/**
+ * Unlock a card (2026-12-09, Josh: "unlock an object to be free floating so that it can overlap other objects and
+ * not push them out"): it floats where it stands and the flow closes under it. Locked again, it still floats, and
+ * the others make room for it.
+ */
+export function setObjectFree(id: string, free: boolean) {
+  const found = findObject(id);
+  if (!found || !!found.obj.free === free || found.obj.pinned || isHosted(found.obj)) return;
+  const p = effectivePos(found.obj);
+  const { side: _side, free: _free, ...rest } = found.obj;
+  set({ [found.key]: { ...(state[found.key] as Record<string, AnyObject>), [id]: { ...rest, float: true, x: p.x, y: p.y, ...(free ? { free: true } : {}) } } } as Partial<AppState>);
+}
+
 export function renameSection(id: string, name: string) {
   const s = state.sections[id];
   if (!s || !name.trim()) return;
@@ -2217,6 +2361,16 @@ export function setNoteAbout(id: string, about: string | null) {
   set({ notes: { ...state.notes, [id]: about ? { ...rest, about } : rest } });
 }
 
+/** a person's margin note on a card (protocol NoteDoc.about), in that card's section; who left it is the server's to say (protocol placed.ts) */
+export function addNoteAbout(cardId: string, text: string): NoteMeta | null {
+  const card = getObject(cardId);
+  if (!card || !text) return null;
+  noteCount++;
+  const meta: NoteMeta = { id: uid("note"), sectionId: card.sectionId, name: `Note ${noteCount}`, x: 0, y: 0, w: NOTE_W, h: NOTE_H, text, float: false, bornAt: Date.now(), about: cardId };
+  set({ notes: { ...state.notes, [meta.id]: meta } });
+  return meta;
+}
+
 /** a note's name, changed on its card's bar (a double-click on it); the side menu's lists read it from the board */
 export function renameNote(id: string, name: string) {
   const n = state.notes[id];
@@ -2413,6 +2567,72 @@ export function setMediaFlag(id: string, patch: Partial<Pick<MediaMeta, "autopla
   const m = state.media[id];
   if (!m) return;
   set({ media: { ...state.media, [id]: { ...m, ...patch } } });
+}
+
+// ---------- a picture card's stack, fit and crop (lib/mediaStack.ts) ----------
+
+/**
+ * Picture card `sourceId` dropped onto picture card `targetId` in the same section: its pictures join the
+ * target's stack and its card goes. Only the card record goes: the uploaded file stays on the server, archived,
+ * and the picture is drawn from it in the stack (so its blob: preview is not revoked; a card still uploading
+ * can't be stacked). False when the two can't be stacked.
+ */
+export function stackMedia(targetId: string, sourceId: string): boolean {
+  const target = state.media[targetId];
+  const source = state.media[sourceId];
+  if (!target || !source || targetId === sourceId || target.sectionId !== source.sectionId || !canStack(source, target)) return false;
+  const { [sourceId]: _gone, ...rest } = state.media;
+  set({
+    media: { ...rest, [targetId]: applyPatch(target, addToStack(target, source)) },
+    // the stack it went into is what is held now (its arrow keys turn the pictures)
+    activeObjectId: targetId,
+    activeSectionId: target.sectionId,
+    focusLevel: "object",
+  });
+  return true;
+}
+
+/** change how picture `index` of a card sits in its frame: its fit, its crop, its inversion on dark */
+export function setMediaView(id: string, index: number, view: PictureView) {
+  const m = state.media[id];
+  if (!m) return;
+  set({ media: { ...state.media, [id]: applyPatch(m, setView(m, index, view)) } });
+}
+
+/** show another picture of a stack: `step` the next (+1) or the one before (-1), or `to` one by its place */
+export function showMediaPicture(id: string, how: { step: number } | { to: number }) {
+  const m = state.media[id];
+  if (!m) return;
+  set({ media: { ...state.media, [id]: applyPatch(m, "step" in how ? stepStack(m, how.step) : showPicture(m, how.to)) } });
+}
+
+/** take picture `index` out of a stack: it is a card again, beside the stack, at the size its card had */
+export function takeFromStack(id: string, index: number): MediaMeta | null {
+  const m = state.media[id];
+  const took = m && takeOut(m, index);
+  if (!m || !took) return null;
+  const { out } = took;
+  const card: MediaMeta = {
+    id: uid("media"),
+    sectionId: m.sectionId,
+    name: out.name,
+    x: m.x + m.w + 24,
+    y: m.y,
+    w: out.w,
+    h: out.h,
+    src: out.src,
+    media: "image",
+    autoplay: false,
+    muted: true,
+    float: m.float,
+    bornAt: Date.now(),
+    ...(out.fit ? { fit: out.fit } : {}),
+    ...(out.crop ? { crop: out.crop } : {}),
+    ...(out.invert ? { invert: true } : {}),
+    ...(out.createdBy ? { createdBy: out.createdBy } : {}),
+  };
+  set({ media: { ...state.media, [id]: applyPatch(m, took.patch), [card.id]: card } });
+  return card;
 }
 
 // ---------- table actions ----------
