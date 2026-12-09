@@ -57,10 +57,19 @@
   /* a card's carrier (DESIGN §5 Card chrome): the light grey its chrome and a 4 px rim make round the white face
      while the chrome is out, and a section's head under the pointer; a step under the face by day, over it by night */
   --color-carrier: color-mix(in srgb, #2b2b2e calc(var(--night) * 100%), #ebe8e1);
+  /* the carrier where a hand can pull the card to a size (2026-12-08, Josh: "use the dark grey background to also be
+     the resize visualization instead of the corner"): the rim's side or corner under the pointer, a step past the carrier */
+  --color-carrier-grab: color-mix(in srgb, #4a4a4f calc(var(--night) * 100%), #cfcbc1);
+  /* the carrier while the interface is hidden (presenting): half way back to the face ("a more faded out version") */
+  --color-carrier-faint: color-mix(in srgb, var(--color-carrier) 45%, var(--color-raise));
 
   /* ink, lines and accents flip hard at the midpoint so contrast holds */
   --color-line: color-mix(in srgb, rgb(255 255 255 / 0.12) calc(var(--night-hard) * 100%), rgb(32 30 25 / 0.14));
   --color-line-strong: color-mix(in srgb, rgb(255 255 255 / 0.26) calc(var(--night-hard) * 100%), rgb(32 30 25 / 0.26));
+  /* the hairline round a card's white face and round a section (2026-12-08, Josh: "the stroke on the white card can be
+     even more subtle … the section lines a little more subtle and clean"): under --color-line; the tone step and the
+     card's one shadow carry the edge */
+  --color-face-line: color-mix(in srgb, rgb(255 255 255 / 0.1) calc(var(--night-hard) * 100%), rgb(32 30 25 / 0.1));
   --color-frost: color-mix(in srgb, #ededed calc(var(--night-hard) * 100%), #201e19);
   --color-mist: color-mix(in srgb, #a3a3a3 calc(var(--night-hard) * 100%), #5f5b51);
   --color-dim: color-mix(in srgb, #868686 calc(var(--night-hard) * 100%), #6f6a5d);
@@ -259,6 +268,8 @@ html[data-theme="room"] .window-controls:not(.f-day, .is-demo) {
   --paper: var(--color-void);
   --paper-raised: var(--color-raise);
   --carrier: var(--color-carrier);
+  --carrier-grab: var(--color-carrier-grab);
+  --face-line: var(--color-face-line);
   --ink: var(--color-frost);
   --ink-soft: var(--color-mist);
   --ink-faint: var(--color-dim);

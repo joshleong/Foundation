@@ -1,0 +1,110 @@
+/**
+ * The carrier everywhere (2026-12-08, Josh: "the stroke on the white card can be even more subtle … use the dark
+ * grey background to also be the resize visualization … apply this design paradigm to all of the cards and
+ * primitives in the Grid, and have a more faded out version when we hide the interface … Tables can use this,
+ * sections can use this … section lines a little more subtle and clean"), and a blank section's neuron view
+ * ("it should show the blank templates, and allow you to select a neuron or primitive … or have the agent help you
+ * build one"):
+ *
+ *  1. a card's, a table's and a section's face wear one faint line; a table's bar comes out as the carrier with
+ *     its 4 px rim under the pointer; a section's rim is out on its own paper and steps back for a card in it;
+ *     presenting, the carrier is the fainter one
+ *  2. a blank section's neuron view offers what it could take and give, and a start card; a template makes the
+ *     primitive in that section
+ *
+ *   npm run e2e -w @foundation/client -- carrier
+ */
+import { test, expect, type Page } from "@playwright/test";
+import { mkdirSync } from "node:fs";
+import { CLIENT, person, settle } from "./helpers";
+
+const SHOTS = "../../docs/evidence/2026-12-08_carrier-everywhere";
+type Obj = { id: string; name: string; sectionId: string };
+type Store = { getState(): { tables: Record<string, Obj>; notes: Record<string, Obj>; sections: Record<string, { id: string; name: string }> }; setState(p: object): void };
+const state = (p: Page) => p.evaluate(() => (window as unknown as { __foundation: Store }).__foundation.getState());
+const snap = (p: Page, kind: string, id: string) => p.evaluate(([k, i]) => (window as unknown as { __foundation: Store }).__foundation.setState({ snapRequest: { kind: k, id: i, nonce: Math.random() } }), [kind, id]);
+const tone = (p: Page, v: string) =>
+  p.evaluate((v) => {
+    const probe = document.createElement("i");
+    probe.style.color = v;
+    document.body.append(probe);
+    const c = getComputedStyle(probe).color;
+    probe.remove();
+    return c;
+  }, v);
+
+for (const scheme of ["light", "dark"] as const) {
+  const when = scheme === "light" ? "day" : "night";
+  test(`the carrier on cards, tables and sections, and a blank section's neuron view (${when})`, async ({ browser }) => {
+    mkdirSync(SHOTS, { recursive: true });
+    const { page: ada, context } = await person(browser, "Ada Test", "ada@normal.dev", "company", { colorScheme: scheme });
+    const made = await context.request.post(`${CLIENT}/api/boards`, { data: { name: `Carrier ${Date.now().toString(36)}` } });
+    const board = ((await made.json()) as { id: string }).id;
+    const tool = (name: string, data: object) => context.request.post(`${CLIENT}/api/boards/${board}/tools/${name}`, { data });
+    await tool("add_section", { name: "Stock" });
+    await tool("add_table", { section: "Stock", name: "On hand", columns: ["Part", "Count"], rows: [["Rim", "4"], ["Hub", "2"]] });
+    await tool("add_note", { section: "Stock", title: "Rim drive", markdown: "A note." });
+    await tool("add_section", { name: "Blank" });
+    await ada.goto(`/?board=${board}`);
+    await expect.poll(async () => Object.keys((await state(ada)).tables).length, { timeout: 30_000 }).toBe(1);
+    const st = await state(ada);
+    const table = Object.values(st.tables)[0];
+    const stock = Object.values(st.sections).find((s) => s.name === "Stock")!;
+    const blank = Object.values(st.sections).find((s) => s.name === "Blank")!;
+    const [face, carrier, faint] = [await tone(ada, "var(--face-line)"), await tone(ada, "var(--carrier)"), await tone(ada, "var(--color-carrier-faint)")];
+
+    // ---- 1 · one faint line on every face; the carrier under the pointer ----
+    await ada.mouse.move(4, 450);
+    await snap(ada, "section", stock.id);
+    await settle(ada, 1500);
+    const sec = ada.locator(`.section-card[data-section-id="${stock.id}"]`);
+    const tcard = ada.locator(".table-anchor .table-card").first();
+    const ncard = ada.locator(".frame-anchor .frame-card.note-card").first();
+    for (const el of [tcard, ncard]) await expect(el).toHaveCSS("border-top-color", face);
+    const rim = () => sec.evaluate((el) => getComputedStyle(el).getPropertyValue("--sec-rim").trim());
+    const bar = () => tcard.locator(".table-header").evaluate((el) => getComputedStyle(el, "::before").clipPath);
+    const ring = () => tcard.evaluate((el) => getComputedStyle(el).getPropertyValue("--ring-x").trim());
+    expect(await bar()).toBe("inset(100% 0px 0px)");
+    await ada.screenshot({ path: `${SHOTS}/e2e_01_section-rest-${when}.png` });
+
+    // the section's own paper: its rim is out
+    const sb = (await sec.boundingBox())!;
+    await ada.mouse.move(Math.min(sb.x + sb.width, 1440) - 200, Math.min(sb.y + sb.height - 60, 700), { steps: 3 });
+    await settle(ada, 400);
+    expect(await rim()).toBe("4px");
+    await ada.screenshot({ path: `${SHOTS}/e2e_02_section-carrier-${when}.png` });
+
+    // the table in it: the section steps back, the table's bar and rim come out in the carrier's tone
+    await tcard.hover();
+    await settle(ada, 500);
+    expect(await rim()).toBe("0px");
+    expect(await bar()).toBe("inset(0px)");
+    expect(await ring()).toBe("4px");
+    expect(await tcard.locator(".table-header").evaluate((el) => getComputedStyle(el, "::before").backgroundColor)).toBe(carrier);
+    await ada.screenshot({ path: `${SHOTS}/e2e_03_table-carrier-${when}.png` });
+
+    // with the interface hidden the carrier is the fainter one
+    expect(faint).not.toBe(carrier);
+    await ada.evaluate(() => document.body.classList.add("is-presenting"));
+    expect(await tcard.locator(".table-header").evaluate((el) => getComputedStyle(el, "::before").backgroundColor)).toBe(faint);
+    await ada.evaluate(() => document.body.classList.remove("is-presenting"));
+
+    // ---- 2 · a blank section's neuron view: what it could take and give, and a start ----
+    await ada.mouse.move(4, 450);
+    await snap(ada, "section", blank.id);
+    await settle(ada, 1500);
+    await ada.locator(`.section-card[data-section-id="${blank.id}"] .sec-neuron-chip`).first().evaluate((el) => (el as HTMLElement).click());
+    const view = ada.locator(".neuron").first();
+    await expect(view.locator('[data-neuron-side="in"] [data-neuron-template]')).toHaveCount(3);
+    await expect(view.locator('[data-neuron-side="out"] [data-neuron-template]')).toHaveCount(3);
+    await expect(view.locator("[data-neuron-start-ask]")).toBeVisible();
+    await expect(view.locator("[data-neuron-start-make]")).toHaveCount(6);
+    await settle(ada, 800);
+    await ada.screenshot({ path: `${SHOTS}/e2e_04_neuron-blank-${when}.png` });
+    // a template makes its primitive in this section, and the view then shows what the section gives
+    await view.locator('[data-neuron-make="table"]').first().evaluate((el) => (el as HTMLElement).click());
+    await expect.poll(async () => Object.values((await state(ada)).tables).filter((t) => t.sectionId === blank.id).length).toBe(1);
+    expect(Object.values((await state(ada)).tables).find((t) => t.id === table.id)?.sectionId).toBe(stock.id);
+    await context.close();
+  });
+}

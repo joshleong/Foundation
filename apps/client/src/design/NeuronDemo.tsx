@@ -7,7 +7,7 @@
  */
 import type { Outlet, TimelineEvent } from "@foundation/protocol";
 import { CouncilView, type CouncilSeat } from "../characters/Council";
-import { buildNeuron, type NeuronSnapshot } from "../neuron/model";
+import { blankTemplates, buildNeuron, type NeuronSnapshot } from "../neuron/model";
 import { wireHistory } from "../neuron/history";
 import { NeuronTerminal } from "../neuron/NeuronTerminal";
 import { NeuronFrame, type ConsoleLine, type OutletsState, type SourceState, type WireHistoryState } from "../neuron/NeuronFrame";
@@ -126,6 +126,8 @@ const HISTORY: WireHistoryState = {
 const MCP = { all: "http://localhost:4410/mcp?board=company", code: "http://localhost:4410/mcp?board=company&mode=code" };
 const none = () => {};
 
+const BLANK = buildNeuron({ board: "company", sections: { blank: { id: "blank", name: "Intake" } }, objects: [], links: [] }, { kind: "section", id: "blank" });
+
 export function NeuronDemo() {
   const section = buildNeuron(SNAP, { kind: "section", id: "supply" });
   const card = buildNeuron(SNAP, { kind: "card", id: "crit" });
@@ -166,6 +168,31 @@ export function NeuronDemo() {
           onRedoWire={none}
           onTap={none}
           terminal={<NeuronTerminal node="Supply" seats={[{ id: "garnet", name: "Garnet" }]} canAsk canShell={false} onSay={async () => ({ name: "Garnet" })} />}
+        />
+      </div>
+      <div className="design-note">A blank section (2026-12-08): each empty side offers its templates as carrier-toned nodes on dotted roads, and the section's own card offers a primitive, one of the company's apps, or a line to an agent</div>
+      <div data-design-neuron="blank">
+        <NeuronFrame
+          inline
+          model={BLANK}
+          crumbs={[
+            { label: "Grid", subject: { kind: "grid" } },
+            { label: BLANK.title, subject: { kind: "section", id: "blank" } },
+          ]}
+          templates={blankTemplates(BLANK)}
+          onTemplate={none}
+          apps={[
+            { id: "partform", name: "PartForm", says: "Registered parts and their revisions" },
+            { id: "factoryform", name: "FactoryForm", says: "Inventory, stations, work orders" },
+            { id: "vision", name: "Vision", says: "Design, simulation and CAD" },
+          ]}
+          onApp={none}
+          onAskBuild={none}
+          console={{ state: "ok", lines: [] }}
+          mcp={MCP}
+          onConnect={none}
+          canWrite
+          onCopy={none}
         />
       </div>
       <div className="adapt-row">

@@ -20,6 +20,31 @@ export const SCREEN_DOT: Record<ScreenState, string> = { ready: "is-ok", off: "i
 /** loaded when asked, so the words and the timing above load anywhere (tests included) */
 export const readScreens = async () => (await import("../lib/api")).api<ScreenChecks>("/api/tailnet/screens");
 
+/**
+ * This computer's own sharing (GET /api/tailnet/share, server screenshare.ts): on Windows, Foundation sets it up
+ * on an admin's press (POST /api/tailnet/share/setup), and Windows asks that person again before anything changes.
+ */
+export type ShareState = "unsupported" | "no-tailnet" | "missing" | "stopped" | "exposed" | "blocked" | "ready";
+export interface ShareSetup { state: "idle" | "fetching" | "asking" | "done" | "cancelled" | "failed"; detail?: string; password?: "set" | "missing"; at?: number }
+export interface ScreenShare { state: ShareState; note: string; name?: string; setup: ShareSetup }
+
+export const SHARE_LABEL: Record<ShareState, string> = {
+  unsupported: "By hand",
+  "no-tailnet": "No tailnet",
+  missing: "Not installed",
+  stopped: "Stopped",
+  exposed: "Open too wide",
+  blocked: "Firewall closed",
+  ready: "Ready",
+};
+export const SHARE_DOT: Record<ShareState, string> = { unsupported: "", "no-tailnet": "is-warn", missing: "is-warn", stopped: "is-warn", exposed: "is-warn", blocked: "is-warn", ready: "is-ok" };
+/** Windows is being asked, or the installer fetched: nothing else starts meanwhile */
+export const shareBusy = (s?: ScreenShare) => s?.setup.state === "fetching" || s?.setup.state === "asking";
+
+export const readShare = async () => (await import("../lib/api")).api<ScreenShare>("/api/tailnet/share");
+export const setUpShare = async (step: "setup" | "password") =>
+  (await import("../lib/api")).api<ScreenShare>("/api/tailnet/share/setup", { method: "POST", json: { request_id: crypto.randomUUID(), step } });
+
 /** this computer could be opened, once its screen is shared */
 export const needsSetup = (c?: ScreenCheck) => c?.state === "off" || c?.state === "rdp";
 

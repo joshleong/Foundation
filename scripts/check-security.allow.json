@@ -70,5 +70,11 @@
     "match": "import { parentPort, workerData } from \"node:worker_threads\";",
     "line": "import { parentPort, workerData } from \"node:worker_threads\";",
     "why": "The worker side of code mode (codemode.ts): it runs one script in a QuickJS WebAssembly isolate and posts its tool calls back to the server thread; it starts nothing."
+  },
+  {
+    "rule": "secret",
+    "file": "apps/server/src/screenshare.ts",
+    "match": "sha256:495ca0faebce",
+    "why": "A registry path (TigerVNC's settings key under HKLM), not a secret: the scan reads the long backslashed path as a high-entropy value."
   }
 ]

@@ -1815,3 +1815,77 @@ a.neuron-commit-sha:hover {
   aspect-ratio: auto;
   padding: var(--space-4);
 }
+
+/* ---- a blank template (2026-12-08): what an empty side of a section could hold. The node is the carrier alone,
+   with no face yet: --carrier, a dashed hairline, no shadow. Under the pointer it takes its face (raised paper, a
+   solid hairline), as a card does when it is made. Its road is the dotted kind (is-maybe). ---- */
+.neuron-node.is-template .neuron-node-body {
+  background: var(--carrier);
+  border-style: dashed;
+  border-color: var(--color-line-strong);
+  box-shadow: none;
+}
+.neuron-node.is-template:is(.is-hot, :focus-within) .neuron-node-body {
+  background: var(--color-raise);
+  border-style: solid;
+  border-color: var(--color-line);
+  box-shadow: var(--shadow-sheet);
+}
+.neuron-node.is-template .neuron-end {
+  background: transparent;
+  border-color: transparent;
+  padding: 0;
+  min-height: 0;
+  font-weight: 600;
+  font-size: var(--text-13);
+}
+
+/* ---- a blank section's start, in the subject's card: a primitive, a neuron, or an agent ---- */
+.neuron-start {
+  display: grid;
+  gap: var(--space-4);
+  min-width: 0;
+}
+.neuron-start-row {
+  display: grid;
+  gap: var(--space-2);
+  min-width: 0;
+}
+.neuron-start-ask {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-width: 0;
+  min-height: 36px;
+  padding: 0 var(--space-1) 0 var(--space-3);
+  border: 1px solid color-mix(in srgb, var(--color-agent) 40%, var(--color-line));
+  border-radius: var(--radius-card);
+  background: var(--color-raise);
+}
+.neuron-start-ask:focus-within {
+  border-color: var(--color-agent);
+}
+.neuron-start-mark {
+  color: var(--color-agent);
+  font-size: var(--text-13);
+}
+.neuron-start-field {
+  flex: 1;
+  min-width: 0;
+  height: 28px;
+  border: 0;
+  background: transparent;
+  color: var(--color-frost);
+  font: 400 var(--text-13) / 1.2 var(--font-sans);
+}
+.neuron-start-field:focus-visible {
+  outline: 2px solid transparent;
+}
+.neuron-start-field::placeholder {
+  color: var(--color-dim);
+}
+.neuron-start-send:not(:disabled) {
+  background: var(--color-agent);
+  border-color: var(--color-agent);
+  color: var(--color-raise);
+}
