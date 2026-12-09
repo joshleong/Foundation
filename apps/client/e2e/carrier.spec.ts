@@ -6,7 +6,7 @@
  * ("it should show the blank templates, and allow you to select a neuron or primitive … or have the agent help you
  * build one"):
  *
- *  1. a card's, a table's and a section's face wear one faint line; a table's bar comes out as the carrier with
+ *  1. a card's and a section's face wear one faint line, a table a firmer one with rounder corners; a table's bar comes out as the carrier with
  *     its 4 px rim under the pointer; a section's rim is out on its own paper and steps back for a card in it;
  *     presenting, the carrier is the fainter one
  *  2. a blank section's neuron view offers what it could take and give, and a start card; a template makes the
@@ -60,7 +60,12 @@ for (const scheme of ["light", "dark"] as const) {
     const sec = ada.locator(`.section-card[data-section-id="${stock.id}"]`);
     const tcard = ada.locator(".table-anchor .table-card").first();
     const ncard = ada.locator(".frame-anchor .frame-card.note-card").first();
-    for (const el of [tcard, ncard]) await expect(el).toHaveCSS("border-top-color", face);
+    await expect(ncard).toHaveCSS("border-top-color", face);
+    // a table is all lines: its own edge is a step firmer and its corners rounder (2026-12-08, Josh: "The table needs a
+    // little more definition around the table, possibly some rounded corners")
+    await expect(tcard).toHaveCSS("border-top-color", await tone(ada, "var(--line-strong)"));
+    await expect(tcard).toHaveCSS("border-top-left-radius", "8px");
+    await expect(ncard).toHaveCSS("border-top-left-radius", "5px");
     const rim = () => sec.evaluate((el) => getComputedStyle(el).getPropertyValue("--sec-rim").trim());
     const bar = () => tcard.locator(".table-header").evaluate((el) => getComputedStyle(el, "::before").clipPath);
     const ring = () => tcard.evaluate((el) => getComputedStyle(el).getPropertyValue("--ring-x").trim());

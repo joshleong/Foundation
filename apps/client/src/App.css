@@ -3133,7 +3133,11 @@ body.is-viewer .chrome-icons .frame-card {
 .table-card {
   position: relative;
   background: var(--paper-raised);
-  border: 1px solid var(--face-line);
+  /* a table is all lines, so its own edge is a step firmer than a card's and its corners rounder, or it reads as
+     loose cells on the paper (2026-12-08, Josh: "The table needs a little more definition around the table,
+     possibly some rounded corners"): its bar, its sheet and its rim follow the radius */
+  --radius-card: var(--radius-pane);
+  border: 1px solid var(--line-strong);
   border-radius: var(--radius-card);
   box-shadow: var(--shadow-card);
   transform-origin: center;

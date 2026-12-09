@@ -1190,7 +1190,7 @@ Josh: "It should not push down the cad, when rolling over, and the functionality
 - **Three tokens** (`packages/ui/src/tokens.css`, on `#/design` Surfaces): `--face-line` (ink at 10 % by day, white at 10 % at night), `--carrier-grab` (`#cfcbc1` by day, `#4a4a4f` at night) and `--color-carrier-faint` (the carrier 45 % of the way from the face).
 - **The face's stroke** on a card, a table, a map and a section is `--face-line`. A resting section line is 1 px of it (it was 2 px).
 - **A resize is said by the rim** (App.css "Resizing reads on the carrier"). Under the pointer the rim's own corner, or the whole rim along a side, turns `--carrier-grab`. Nothing at rest, nothing while the pointer is only on the card. The grab areas keep their size.
-- **A table and a map** take the carrier on their bar and a 4 px rim under the pointer, while dragged or with focus inside. A pinned table has none.
+- **A table and a map** take the carrier on their bar and a 4 px rim under the pointer, while dragged or with focus inside. A pinned table has none. A table's own edge is `--line-strong` with 8 px corners (later the same day, Josh: "The table needs a little more definition around the table, possibly some rounded corners"); `e2e/carrier.spec.ts` holds both.
 - **A section** has a 4 px rim with its head. Head and rim step back while a card in it has its own carrier out, or while a wire is dragged.
 - **A chat card's composer foot** slides up out of the card's foot on the carrier, on the pointer or when the composer has focus (`panels/chat-card.css`). Under a finger it stays out.
 - **Presenting** uses the faint carrier (`shell/shell.css`).

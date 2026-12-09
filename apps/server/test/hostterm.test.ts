@@ -125,7 +125,8 @@ test("the change log reads this checkout's commits, newest first", async () => {
   const log = await changelog(3);
   assert.equal(log.available, true);
   assert.equal(log.commits.length, 3);
-  assert.ok(log.commits[0].at >= log.commits[2].at);
+  // as instants: each time carries its committer's own zone, so the strings alone do not sort
+  assert.ok(Date.parse(log.commits[0].at) >= Date.parse(log.commits[2].at));
   const none = await changelog(3, tmpdir());
   assert.equal(none.available, false);
 });
