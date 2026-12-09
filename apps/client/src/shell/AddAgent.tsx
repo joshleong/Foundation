@@ -72,7 +72,7 @@ export const KINDS: Array<{ id: KindId; label: string; what: string; provider?: 
   { id: "openai", label: "ChatGPT", provider: "chatgpt", what: "OpenAI's models, run by Foundation on OpenAI's API. A key an admin stores here pays." },
   { id: "gemini", label: "Gemini", provider: "gemini", what: "Google's Gemini, run by Foundation on the Gemini API. A key an admin stores here pays." },
   { id: "kimi", label: "Kimi", provider: "kimi", what: "Moonshot's Kimi, run by Foundation on Moonshot's API. A key an admin stores here pays." },
-  { id: "amazon", label: "Amazon", provider: "amazon", what: "Amazon's open-weight models, run by Foundation on Amazon Bedrock's API. A Bedrock key an admin stores here pays." },
+  { id: "amazon", label: "Amazon", provider: "amazon", what: "Ergo, Amazon's open-weight model, run by Foundation on Amazon Bedrock's API. A Bedrock key an admin stores here pays." },
   { id: "t3", label: "T3", what: "A separate harness: T3 Code runs an agent program on this computer (Claude Code, Codex, Antigravity or a local model) in a session Foundation starts, paid by whatever that program is signed in to or keyed with." },
 ];
 

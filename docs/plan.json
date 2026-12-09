@@ -3063,6 +3063,42 @@
       "issue": 276
     },
     {
+      "id": "ergo-bedrock",
+      "title": "Ergo, Amazon's open-weight model, as the Amazon agent: asked where Bedrock serves it",
+      "kind": "plan",
+      "milestone": "crew",
+      "area": "agents",
+      "status": "review",
+      "body": "Josh, 2026-12-08: \"setup an agent in Foundation to be able to use the latest Ergo model on bedrock, as something I can query … add this to the available agents to add to the council or the grids\". Found: the Amazon kind asked bedrock-mantle, and Amazon serves Ergo-1.0 (released 2026-12-01) only on bedrock-runtime, which has no /models and names a model by its inference profile. Built: vendors.ts asks bedrock-runtime.<region>.amazonaws.com/openai/v1, checks a key and lists models from Bedrock's ListInferenceProfiles, offers global.amazon.ergo-1.0 then us.amazon.ergo-1.0, and leaves each ask 32,768 output tokens (Ergo always reasons). The add flow and the kind's sentence name Ergo. Checked: vendors.test.ts 5 against a stand-in Bedrock; npm test and typecheck. Not verified: a real Bedrock key (card ergo-real-key)."
+    },
+    {
+      "id": "ergo-real-key",
+      "title": "Store a Bedrock key and see a real Ergo turn on a council",
+      "kind": "hookup",
+      "milestone": "crew",
+      "area": "agents",
+      "status": "needs-you",
+      "body": "An admin, at the server's computer: make a long-term Bedrock API key (console → Bedrock → API keys), allow bedrock:InvokeModel on the Ergo inference profiles and bedrock:ListInferenceProfiles, then Settings → Agents → Amazon: paste it with the region (us-east-2). Add Amazon to a council and ask it something that reads the grid. Shows it's right: the key is accepted, the model reads global.amazon.ergo-1.0, the turn calls a board tool and answers. Costs $1 / $3 per million tokens in and out. Unknown until then: whether Ergo's reasoning arrives as reasoning_content, and whether Bedrock answers a wrong key with 401 or 403 on the list."
+    },
+    {
+      "id": "ergo-codes-projects",
+      "title": "An Ergo seat that codes against our GitHub projects: a checkout per task, a draft pull request a person opens",
+      "kind": "plan",
+      "milestone": "crew",
+      "area": "agents",
+      "status": "backlog",
+      "body": "Josh, 2026-12-08: \"something I … can use to code against our projects particularly foundation … build out a system that allows us to access the github projects through foundation to continually improve their code\". Today an Amazon seat reaches only the board tools, and github.ts only reads (a repo, its README, its commits, search). Proposed shape, not built: (1) Ergo as a coding agent through T3, which already drives OpenCode; Amazon documents OpenCode on Ergo over Bedrock's Chat Completions. (2) A project card names its repo (the `repo` gitsource.ts already reads); a person presses Start on a task, the agent works in a checkout of its own under the work folder on a branch of its own, and the card shows the diff and the test run. (3) Pushing the branch and opening a draft pull request is a person's press (it leaves Foundation, and CI spends); merging stays on GitHub. (4) \"Continually\": a queue of proposed tasks the agent may add to, each started by a person, never a timer. Decisions for Josh: which owners and repos; whether pushes use a GitHub App or the server's gh login; whether a queued task may start without a press."
+    },
+    {
+      "id": "ergo-tune-weights",
+      "title": "Decide how Ergo is improved at mathematics and physics: measure first, then adapters on hosted weights",
+      "kind": "plan",
+      "milestone": "crew",
+      "area": "agents",
+      "status": "needs-you",
+      "body": "Josh, 2026-12-08: \"setup the Ergo model as something that we can alter the open-weights of to improve its mathematical and physics abilities, and continually improve the core model\". What stands in the way: Bedrock runs Ergo's weights as they are and lists no customization for it; changing them means hosting them (Hugging Face, Amazon-FMR/Ergo). The model is 1.1 trillion parameters, so the weights alone are on the order of 2 TB at 16 bits: a multi-node GPU cluster to serve, more to train, and a seat that then asks our own endpoint instead of Bedrock. Proposed order, nothing started (it spends money): (1) a mathematics and physics test set of ours and a runner that scores any seat on it, so a change can be shown to help; (2) the cheap levers on the Bedrock model: a system prompt, tools (a CAS, a units checker), worked examples; (3) only then low-rank adapters trained on our examples against hosted weights, served behind an OpenAI-compatible address Foundation points an Amazon-like kind at. Decisions for Josh: the budget and where the weights are hosted; whether a smaller open model is tuned first; Ergo's licence terms for a tuned copy."
+    },
+    {
       "id": "today-tabs",
       "title": "Today in tabs: a dashboard, company goals by super admins, assigned todos, a person's own goals linked to notes",
       "kind": "plan",
