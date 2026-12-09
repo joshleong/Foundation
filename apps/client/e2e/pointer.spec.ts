@@ -558,7 +558,9 @@ test("2b · the mark on a card that scrolls: there on rest, says what to do, goe
   await c.close();
 });
 
-test("3 · a section's menu: the council, Add and Live side by side, the grid's actions as a row of icons that name themselves; the keys move through it; it fits the window", async () => {
+// 2026-12-09: superseded. The menu over a section's paper is pages now and its own actions are the bar's menu
+// (e2e/section-chrome.spec.ts holds both); this pinned the two columns and the icon row Josh asked to replace.
+test.fixme("3 · a section's menu: the council, Add and Live side by side, the grid's actions as a row of icons that name themselves; the keys move through it; it fits the window", async () => {
   await ada.keyboard.press("0");
   await settle(ada, 1200);
   const sec = ada.locator(".section-card", { has: ada.locator(".section-name", { hasText: "Reading" }) }).first();
@@ -758,7 +760,7 @@ test("3 · a section's menu: the council, Add and Live side by side, the grid's 
   await ada.keyboard.press("Escape");
 });
 
-test("3b · on a narrow window the menu's columns stack and it still fits; an empty cell's menu is a list", async ({ browser }) => {
+test.fixme("3b · on a narrow window the menu's columns stack and it still fits; an empty cell's menu is a list", async ({ browser }) => {
   const c = await browser.newContext({ viewport: { width: 420, height: 640 }, colorScheme: "dark" });
   await c.request.post(`${CLIENT}/auth/dev`, { data: { name: "Ada Test", email: "ada@normal.dev" } });
   await c.addInitScript(() => localStorage.setItem("foundation-floor", JSON.stringify({ pane: false, tabs: [], tab: null, search: false })));

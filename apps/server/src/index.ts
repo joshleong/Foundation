@@ -68,6 +68,7 @@ import { isSystemGridKey, openSystemGrid } from "./systemgrids.ts";
 import { connectLocal, localStatus, resumeLocal, stopLocal } from "./localdev.ts";
 import { availableAgents, findSeat, postAgent, seatKind, seatModel, setSeatRole, unpostAgent } from "./posted.ts";
 import { startGridLog } from "./gridlog.ts";
+import { startPlaced } from "./placed.ts";
 import { flushTimeline, startTimeline, timelineRoutes } from "./timeline.ts";
 import { answerAsk, startMachineAsks } from "./machineasks.ts";
 import { answerAppToolAsk } from "./apptools.ts";
@@ -99,6 +100,8 @@ import { listServerUsers, requireLocalFeature, serverCapabilities, setServerUser
 
 // people's grid edits go in the activity log, from the first board loaded
 startGridLog();
+// who put each card on a grid, from the socket's session (placed.ts)
+startPlaced();
 // every grid's history and timeline (timeline.ts), from the first board loaded
 startTimeline();
 startFlowformSync();

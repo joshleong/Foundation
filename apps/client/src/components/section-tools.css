@@ -2,19 +2,137 @@
    the spare ones fold into More, and More opens a sheet of tiles, each a picture
    of what the tool makes and a sentence on it. DESIGN.md "Section header". */
 
-/* a hairline only between groups that hold something */
+/* the groups are set apart by room, not ruled off (App.css .section-tools) */
 .section-tools .sec-group + .sec-group {
   border-left: none;
 }
-.section-tools .sec-group:not(:empty) ~ .sec-group:not(:empty) {
-  border-left: 1px solid var(--line);
+
+/* The section's foot bar (SectionTools.tsx SectionFoot; 2026-12-09, Josh: "separate the vm and the open app … into a
+   bottom bar for the section"): what runs in the section. It is the section's carrier at its bottom edge, and it
+   slides up out of that edge while the pointer is on the section or the keyboard is in it, on the cards' clock
+   (a clip, no fade; back after the cards' 140 ms linger), as a card's tray slides out of its foot. */
+.section-foot {
+  position: absolute;
+  left: -1px;
+  right: -1px;
+  bottom: -1px;
+  z-index: 3;
+  display: flex;
+  align-items: center;
+  gap: var(--space-1);
+  height: 36px;
+  padding: 0 var(--space-3);
+  border-radius: 0 0 var(--radius-pane) var(--radius-pane);
+  background: var(--carrier);
+  clip-path: inset(100% 0 0 0);
+  pointer-events: none;
+  transition: clip-path var(--dur-quick) var(--ease-out-soft) 140ms;
 }
-/* while its sheet is open the bar stays, though the pointer is on the sheet */
-.section-tools.is-sheet {
-  opacity: 1;
-  translate: 0 0;
+@media (hover: hover) {
+  .section-card:not(.is-mini, .section-dragging):hover > .section-foot {
+    clip-path: inset(0);
+    pointer-events: auto;
+    transition-delay: 0s;
+  }
+}
+.section-card > .section-foot:is(:focus-within, .is-out),
+.section-card.is-hover > .section-foot {
+  clip-path: inset(0);
   pointer-events: auto;
   transition-delay: 0s;
+}
+/* under a finger there is no pointer to bring it out: it stays out */
+@media (pointer: coarse) {
+  .section-card:not(.is-mini) > .section-foot {
+    clip-path: inset(0);
+    pointer-events: auto;
+  }
+}
+/* one carrier forward at a time: a card's chrome out, a wire dragged or the section carried, and the foot is away */
+.section-card:has(> .section-body > .section-content > .obj-slot > :is(.frame-anchor.bar-rise:not(.is-folded), .table-anchor:not(.is-pinned), .map-anchor):is(:hover, .is-hover, :focus-within, .dragging, .is-confirming)) > .section-foot:not(:focus-within, .is-out),
+body.is-connecting .section-foot,
+.section-card.section-dragging > .section-foot {
+  clip-path: inset(100% 0 0 0);
+  pointer-events: none;
+  transition-delay: 0s;
+}
+@media (prefers-reduced-motion: reduce) {
+  .section-foot {
+    transition: none;
+  }
+}
+.sec-foot-tool {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 28px;
+  padding: 0 var(--space-3) 0 var(--space-2);
+  border: 0;
+  border-radius: var(--radius-card);
+  background: transparent;
+  color: var(--ink-soft);
+  font: 600 var(--text-12) / 1 var(--font-sans);
+  white-space: nowrap;
+  cursor: pointer;
+  transition: transform var(--dur-press) var(--ease-out-soft);
+}
+.sec-foot-glyph {
+  display: inline-grid;
+  place-items: center;
+  width: 16px;
+  font-size: var(--text-13);
+}
+@media (hover: hover) {
+  .sec-foot-tool:hover {
+    background: color-mix(in srgb, var(--color-frost) 8%, transparent);
+    color: var(--ink);
+  }
+}
+.sec-foot-tool.is-on {
+  background: color-mix(in srgb, var(--color-frost) 8%, transparent);
+  color: var(--ink);
+}
+.sec-foot-tool:active {
+  transform: scale(0.97);
+}
+.sec-foot-tool:focus-visible {
+  outline: 2px solid var(--color-pulse);
+  outline-offset: 1px;
+}
+
+/* Sections picked together (store pickSection): each wears the selection ring (.ctx-active), and a tint of the accent
+   over its head says it is one of several. The bar that acts on them floats over the grid (PickedSections.tsx). */
+.section-card.is-picked > .section-header::before {
+  background: color-mix(in srgb, var(--color-pulse) 16%, var(--carrier));
+}
+.picked-bar {
+  position: absolute;
+  left: 50%;
+  bottom: 72px;
+  translate: -50% 0;
+  z-index: 30;
+  display: flex;
+  align-items: center;
+  gap: var(--space-1);
+  height: 40px;
+  padding: 0 var(--space-2) 0 var(--space-4);
+  border-radius: var(--radius-pill);
+  color: var(--ink);
+  font: 600 var(--text-13) / 1 var(--font-sans);
+  white-space: nowrap;
+}
+.picked-bar-n {
+  margin-right: var(--space-2);
+  font-variant-numeric: tabular-nums;
+}
+.picked-bar .f-pill[disabled] {
+  opacity: 0.5;
+  cursor: default;
+}
+.picked-bar-why {
+  color: var(--color-dim);
+  font-weight: 500;
+  margin-right: var(--space-2);
 }
 
 .sec-tool.sec-more {
@@ -432,4 +550,8 @@
 }
 .tool-sheet.vm-menu.is-static {
   max-width: 340px;
+}
+
+.picked-bar {
+  pointer-events: auto;
 }

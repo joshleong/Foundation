@@ -864,7 +864,8 @@ test("day and night: the board's cards and #/design", async ({ browser }) => {
     // its empty paper, on screen, under its cards
     await p.mouse.move(Math.min(sb.x + sb.width - 24, 1400), Math.min(sb.y + sb.height - 24, 760), { steps: 4 });
     await settle(p, 400);
-    expect(await sec.locator("> .section-header").evaluate((el) => getComputedStyle(el, "::before").clipPath)).toBe("inset(0px)");
+    // (2026-12-09) the head is always out: no clip, at rest or under the pointer
+    expect(await sec.locator("> .section-header").evaluate((el) => getComputedStyle(el, "::before").clipPath)).toBe("none");
     await p.screenshot({ path: `${CARRIER_SHOTS}/04_section-head-forward-${tone}.png` });
     await leave(p);
     await frame(p, ids.Long);

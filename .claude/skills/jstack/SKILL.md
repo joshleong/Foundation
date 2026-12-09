@@ -15,8 +15,8 @@ Files next to this one:
 - `playbooks/feature.md`: new or changed behaviour.
 - `playbooks/cleanup.md`: the same behaviour in less, simpler code.
 - `playbooks/design.md`: how something looks, reads or handles. The taste it applies is in
-  `design/`: `taste.md`, `cards.md`, `flow.md`, `floor.md`, `play.md`, `panels.md`, `guides.md`,
-  `critique.md`, and
+  `design/`: `taste.md`, `cards.md`, `sections.md`, `flow.md`, `floor.md`, `play.md`, `panels.md`,
+  `guides.md`, `critique.md`, and
   `project.md` for this repository's tokens and gates.
 - `principles.md`: the principles the playbooks cite, by name.
 - `writing.md`: how replies, docs, commit messages and PR bodies are written.

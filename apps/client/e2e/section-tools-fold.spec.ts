@@ -108,14 +108,19 @@ test("a section's tools fold into More as it narrows, and More opens a sheet of 
   await page.mouse.click(1300, 860);
   await expect(sheet).toHaveCount(0);
 
-  // a tile does what the button does: the neuron view (folded at this width) opens
+  // a tile does what the button does (2026-12-09: the neuron view is the section's own mark now, never folded;
+  // what folds is what you add): a folded note is made
   await card.hover({ position: { x: 60, y: 120 } });
   await card.locator("[data-sec-more]").click();
-  const neuron = sheet.locator('.tool-tile[data-tool="neuron"]');
-  await expect(neuron).toBeVisible();
-  await neuron.click();
+  const tile = sheet.locator(".tool-tile").first();
+  const kind = await tile.getAttribute("data-tool");
+  const made = () => page.evaluate(() => { const s = (window as any).__foundation.getState(); return Object.keys(s.notes).length + Object.keys(s.tables).length + Object.keys(s.maps).length; });
+  const had = await made();
+  await tile.click();
   await expect(sheet).toHaveCount(0);
-  await expect(page.locator(".neuron-column").first()).toBeVisible({ timeout: 8000 });
+  if (kind === "note" || kind === "table" || kind === "map" || kind === "text") await expect.poll(made).toBe(had + 1);
+  // and the section's marks are still on its head at this width, inside it
+  await expect(card.locator(".section-tools .sec-council")).toBeVisible();
 });
 
 /**
@@ -135,9 +140,14 @@ test("one VM button: Docker, Kiri or QEMU, light to heavy", async ({ browser }) 
   await settle(page, 400);
 
   // one button for all of it, none of the old two
-  const vm = card.locator('.section-tools .sec-tool[data-tool="vm"]');
+  // (since 2026-12-09 it stands on the section's foot bar, with Open an app)
+  const vm = card.locator('.section-foot [data-tool="vm"], .section-tools [data-tool="vm"]');
   await expect(vm).toHaveCount(1);
-  await expect(card.locator('.section-tools [aria-label*="WildOS"]')).toHaveCount(0);
+  // the foot bar comes out under the pointer on the section's paper (not on a card, whose own chrome comes first)
+  const cb = (await card.boundingBox())!;
+  await page.mouse.move(cb.x + cb.width - 40, Math.min(cb.y + cb.height - 60, 840), { steps: 4 });
+  await settle(page, 500);
+  await expect(card.locator('.section-tools [aria-label*="WildOS"], .section-foot [aria-label*="WildOS"]')).toHaveCount(0);
 
   const panels = () => page.evaluate(() => Object.values((window as any).__foundation.getState().panels).filter((p: any) => p.panel === "machine").map((p: any) => ({ id: p.id, engine: p.machine?.engine ?? null, wantVm: Boolean(p.machine?.wantVm) })));
   const before = (await panels()).map((p) => p.id);
@@ -171,7 +181,8 @@ test("one VM button: Docker, Kiri or QEMU, light to heavy", async ({ browser }) 
   await expect(vm).toBeFocused();
 
   // Docker: a machine card set to Docker, nothing started
-  await card.hover({ position: { x: 200, y: 120 } });
+  await page.mouse.move(cb.x + cb.width - 40, Math.min(cb.y + cb.height - 60, 840), { steps: 4 });
+  await settle(page, 500);
   await vm.click();
   await menu.locator('.vm-choice[data-vm="docker"]').click();
   await expect(menu).toHaveCount(0);
@@ -183,7 +194,8 @@ test("one VM button: Docker, Kiri or QEMU, light to heavy", async ({ browser }) 
   await page.reload();
   await waitLive(page);
   await widen(page, 1600);
-  await card.hover({ position: { x: 200, y: 120 } });
+  await page.mouse.move(cb.x + cb.width - 40, Math.min(cb.y + cb.height - 60, 840), { steps: 4 });
+  await settle(page, 500);
   await settle(page, 400);
   await vm.click();
   await expect(menu.locator(".vm-choice").first()).toBeFocused();

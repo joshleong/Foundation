@@ -21,11 +21,13 @@ import { openDetail } from "../lib/detail";
 import { openAppTab, openGrid } from "../lib/grids";
 import { makeNotePage } from "../notes/noteSync";
 import { IS_MAC, keys } from "../lib/keys";
-import { canPin, getObject, getState, hostOf, isPanel, objectsInSection, removeObject, requestSnap, setObjectFloat, setObjectFolded, setObjectPinned, setObjectSide, setSectionHost, updatePanel, type AnyObject } from "../state/store";
+import { canPin, getObject, getState, hostOf, isPanel, objectsInSection, removeObject, requestSnap, setObjectFloat, setObjectFree, setObjectFolded, setObjectPinned, setObjectSide, setSectionHost, updatePanel, type AnyObject } from "../state/store";
 import { getUi, toast } from "../state/ui";
 import { activeBoard } from "../sync/board";
 import type { MenuItem } from "./menuLayout";
 import { pingAboutCard } from "../chat/ping";
+import { placedBy, placedWords } from "../lib/placedBy";
+import { writeMarginNote } from "../shell/TrailMarks";
 
 /**
  * Copy, cut and paste of cards, for the menus (lib/cardClipboard.ts fills these in when it binds the keys; it reads
@@ -74,6 +76,11 @@ export function cardMenuItems(id: string, at?: { x: number; y: number }): MenuIt
   const hosted = hostOf(o.sectionId)?.id === o.id;
   const word = kindWord(o);
   const items: MenuItem[] = [{ heading: o.name || word }];
+  // who put it here: the server's word (protocol placed.ts), a quiet line that does nothing
+  const put = placedBy(id);
+  if (put) items.push({ label: placedWords(put), disabled: true });
+  // a note on this card, in its margin, from this person (shell/TrailMarks.tsx)
+  if (!viewer) items.push({ icon: "✎", label: "Leave a note on this…", action: () => writeMarginNote(id) });
 
   // someone, in ChatForm, about this card (chat/ping.ts): whom I pinged lately, who made it, who's here, who worked here
   items.push({ icon: "@", label: "Ping someone about this…", action: () => pingAboutCard(id, at?.x ?? window.innerWidth / 2 - 150, at?.y ?? 120) });
@@ -97,6 +104,10 @@ export function cardMenuItems(id: string, at?: { x: number; y: number }): MenuIt
       if (side !== "left") place.push({ icon: "◧", label: "Dock to the section's left side", action: () => setObjectSide(id, "left") });
       if (side !== "right") place.push({ icon: "◨", label: "Dock to the section's right side", action: () => setObjectSide(id, "right") });
       if (!o.float) place.push({ icon: "✥", label: "Float freely", action: () => setObjectFloat(id, true) });
+      // unlocked, it lies over the other cards and they don't make room for it (store.setObjectFree); a free-floating
+      // section's cards all do
+      if (!sec?.free)
+        place.push(o.free && o.float ? { icon: "▣", label: "Lock: the other cards make room for it", action: () => setObjectFree(id, false) } : { icon: "❐", label: "Unlock: float over the other cards", action: () => setObjectFree(id, true) });
     }
     if (place.length) items.push({ divider: true }, ...place);
   }

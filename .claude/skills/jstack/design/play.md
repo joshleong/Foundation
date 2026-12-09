@@ -9,7 +9,11 @@ that, and build it properly when you do.
 - Things follow the hand with a little lag and lean into their motion; they settle with one small
   overshoot. Springs, not durations, for anything held. One shared set of spring presets.
 - Pressing presses (a small scale down), lifting lifts (one shadow step, a small scale up).
-- A stack looks like a stack: edges of what is behind show at the bottom and right.
+- A stack looks like a stack: edges of what is behind show at the bottom and right. A thing dropped
+  on a thing of its kind joins it as a stack; dropped beside it, it stays its own (`cards.md`).
+- Overlap is chosen, never an accident of layout. Things make room for each other unless the person
+  set their container free-floating or unlocked the one thing; then it lies over the rest and they
+  do not move for it (`sections.md`).
 - Sound, where the product has it, is quiet, short and off by default on shared screens.
 
 ## Places

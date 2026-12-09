@@ -16,7 +16,7 @@ import * as awarenessProtocol from "y-protocols/awareness";
 import * as encoding from "lib0/encoding";
 import * as decoding from "lib0/decoding";
 import type { WebSocket } from "ws";
-import { appendSection, boardMaps, describeBoard, logActivity, noteTextOf, tableCellsOf, uid, type ObjectDoc, type PanelDoc } from "@foundation/protocol";
+import { appendSection, boardMaps, describeBoard, logActivity, noteTextOf, PLACED_MAP, tableCellsOf, uid, type ObjectDoc, type PanelDoc } from "@foundation/protocol";
 import { tableValues } from "./sheetvalues.ts";
 import { all, db, indexDoc, one, run, unindexDoc } from "./db.ts";
 import { actorScope } from "./audit.ts";
@@ -360,7 +360,7 @@ export function attachConnection(boardId: string, ws: WebSocket, readOnly = fals
  * everyone, the sender included, gets the correction. Without this, someone with edit rights could
  * make a fake ask appear on a machine card or rewrite who is in a huddle.
  */
-export const SERVER_MAPS = ["huddles", "machineAsks", "slack", "characters", "agents", "collections", "desktopLeave", "uploaders", "local", "localWatch", "flows", "workers", "toolRuns", "reviews"] as const;
+export const SERVER_MAPS = ["huddles", "machineAsks", "slack", "characters", "agents", "collections", "desktopLeave", "uploaders", "local", "localWatch", "flows", "workers", "toolRuns", "reviews", PLACED_MAP] as const;
 function guardServerMaps(board: Board) {
   for (const name of SERVER_MAPS) {
     const map = board.doc.getMap<unknown>(name);

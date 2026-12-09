@@ -60,6 +60,7 @@ import { SectionCrew } from "./SectionCrew";
 import { isHostable } from "@foundation/protocol";
 import { getObject, isPanel } from "../state/store";
 import { ingest, ingestDrop } from "../lib/ingest";
+import "../lib/fileDrag";
 import { SectionEmpty } from "../panels/SectionEmpty";
 import { SectionStartPicker, addSectionAs, startAt, type AddSide } from "./SectionStartPicker";
 import { isFirstSection, sectionStartKind, useEmptyCardWhere, useSectionStartDefault, type SectionStart } from "../lib/sectionStart";
@@ -72,11 +73,12 @@ import { toast } from "../state/ui";
 import { activeBoard } from "../sync/board";
 import { NOTE_PAGE_MIME, placeNote } from "../notes/noteSync";
 import { openContextMenu } from "./ContextMenu";
-import { sectionMenuItems } from "./sectionMenu";
-import { SectionTools } from "./SectionTools";
+import { pickedSectionsMenu, sectionBarMenuItems, sectionMenuItems } from "./sectionMenu";
+import { SectionFoot, SectionTools } from "./SectionTools";
+import { pickSection, setSectionFree } from "../state/store";
 import { cap, cardMenuItems, kindWord } from "./cardMenu";
 import { countRender } from "../state/renders";
-import { askGrid, gridOfSection, makeSectionAGrid, openAsGrid, putGridBack, staysBehind, useGridAsk } from "../lib/subgrid";
+import { askGrid, gridOfSection, makeSectionAGrid, putGridBack, staysBehind, useGridAsk } from "../lib/subgrid";
 import { openGrid } from "../lib/grids";
 
 interface Props {
@@ -122,6 +124,13 @@ export const SectionView = memo(function SectionView({
   const contentRef = useRef<HTMLDivElement>(null);
   const fileRef = useRef<HTMLInputElement>(null);
   const [renaming, setRenaming] = useState(false);
+  // Esc leaves the name as it was: the field's blur (it is unmounted with the caret in it) must not keep the words
+  const renameDropped = useRef(false);
+  const endRename = (value: string | null) => {
+    if (value !== null && !renameDropped.current) renameSection(section.id, value);
+    renameDropped.current = value === null;
+    setRenaming(false);
+  };
   const [confirming, setConfirming] = useState(false);
   const [dropping, setDropping] = useState(false);
   // the layout tools folded into one button on a narrow section: whether that button has them out
@@ -160,9 +169,8 @@ export const SectionView = memo(function SectionView({
     d.startX = e.clientX;
     d.startY = e.clientY;
     d.target = null;
-    try {
-      (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
-    } catch { /* synthetic */ }
+    // the header takes the pointer only once this is a drag (onSectionHeaderMove): captured on the press, the click
+    // that follows went to the header, not the name, and the name never opened to be edited
   }, [section.id, section.virtual, mini]);
 
   const onSectionHeaderMove = useCallback(
@@ -174,6 +182,9 @@ export const SectionView = memo(function SectionView({
       if (!d.dragging) {
         if (Math.hypot(dx, dy) < 7) return; // preserve click / double-click
         d.dragging = true;
+        try {
+          (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
+        } catch { /* synthetic */ }
         cardRef.current?.classList.add("section-dragging");
       }
       const s = getScale();
@@ -347,14 +358,21 @@ export const SectionView = memo(function SectionView({
       if ((e.target as HTMLElement).closest(".obj-slot")) return;
       e.preventDefault();
       e.stopPropagation();
+      const el = ((e.currentTarget as HTMLElement).closest(".section-card") ?? e.currentTarget) as HTMLElement;
+      // several picked together: the menu is about them all (merge, split)
+      const picked = getState().pickedSections;
+      if (view.picked && picked.length > 1) return openContextMenu(e.clientX, e.clientY, pickedSectionsMenu(picked), { kind: "Sections", name: `${picked.length} picked`, el });
       setActiveSection(section.id);
+      // over its bar the menu is the section's own features; over its paper, what can be put there
+      if ((e.target as HTMLElement).closest(".section-header, .section-foot"))
+        return openContextMenu(e.clientX, e.clientY, sectionBarMenuItems(section, { host, hostable, isOpen, isGrid, canRemove, rename: () => setRenaming(true) }), { kind: isGrid ? "Section grid" : "Section", name: `${sectionPlace(section)} · ${section.name}`, el });
       openContextMenu(e.clientX, e.clientY, sectionMenuItems(section, worldPoint(e.clientX, e.clientY), { host, hostable, isOpen, isGrid, canRemove, upload: () => fileRef.current?.click(), screen: { x: e.clientX, y: e.clientY } }), {
         kind: isGrid ? "Section grid" : "Section",
         name: `${sectionPlace(section)} · ${section.name}`,
         el: (e.currentTarget as HTMLElement).closest(".section-card") ?? e.currentTarget,
       });
     },
-    [section.id, canRemove, host, hostable, worldPoint, section, isOpen, isGrid],
+    [section.id, canRemove, host, hostable, worldPoint, section, isOpen, isGrid, view.picked],
   );
 
   // ----- right-click on a card: the card's own menu (components/cardMenu.ts) -----
@@ -402,7 +420,9 @@ export const SectionView = memo(function SectionView({
       className={
         "section-card" +
         (active ? " active" : "") +
-        (sectionCtx ? " ctx-active" : "") +
+        (sectionCtx || view.picked ? " ctx-active" : "") +
+        (view.picked ? " is-picked" : "") +
+        (section.free ? " is-free" : "") +
         (dropping ? " dropping" : "") +
         (expanded ? " expanded" : "") +
         (isGrid ? " is-grid" : "") +
@@ -419,8 +439,18 @@ export const SectionView = memo(function SectionView({
       onPointerDown={(e) => {
         // clicks on primitives set the object context themselves
         if ((e.target as HTMLElement).closest(".obj-slot")) return;
+        // Shift picks sections together, blank or filled (store pickSection); a plain press lets the others go
+        if (e.button === 0 && e.shiftKey && !mini && !isOpen && !(e.target as HTMLElement).closest("input, textarea, [contenteditable]")) {
+          e.preventDefault();
+          return pickSection(section.id);
+        }
+        if (e.button === 0) pickSection(null, "clear");
+        // a right press on one of several picked keeps them picked: the menu is theirs
+        if (e.button === 2 && view.picked) return;
         setActiveSection(section.id);
       }}
+      onPointerMove={mini ? undefined : markNearEdge}
+      onPointerLeave={mini ? undefined : clearNearEdge}
       onContextMenu={mini ? undefined : onSectionContextMenu}
       onDoubleClick={
         mini
@@ -464,20 +494,23 @@ export const SectionView = memo(function SectionView({
             defaultValue={section.name}
             autoFocus
             spellCheck={false}
+            aria-label="Section name"
+            size={Math.max(8, section.name.length + 2)}
+            onFocus={(e) => {
+              renameDropped.current = false;
+              e.target.select();
+            }}
+            onPointerDown={(e) => e.stopPropagation()}
+            onDoubleClick={(e) => e.stopPropagation()}
             onKeyDown={(e) => {
               e.stopPropagation();
-              if (e.key === "Enter") {
-                renameSection(section.id, (e.target as HTMLInputElement).value);
-                setRenaming(false);
-              } else if (e.key === "Escape") setRenaming(false);
+              if (e.key === "Enter") endRename((e.target as HTMLInputElement).value);
+              else if (e.key === "Escape") endRename(null);
             }}
-            onBlur={(e) => {
-              renameSection(section.id, e.target.value);
-              setRenaming(false);
-            }}
+            onBlur={(e) => endRename(e.target.value)}
           />
         ) : (
-          <button className="section-name" onClick={() => !moveDrag.current.justDragged && setRenaming(true)} data-tip="Rename · drag to move">
+          <button className="section-name" onClick={(e) => !moveDrag.current.justDragged && !e.shiftKey && setRenaming(true)} data-tip="Rename · drag to move" data-section-name>
             {host && <span className="section-app-glyph">{PANEL_GLYPH[host.panel]}</span>}
             {section.name}
           </button>
@@ -500,29 +533,6 @@ export const SectionView = memo(function SectionView({
         {/* the section's timeline: its clock beside its name, quiet, always there (the right end of a section wider
             than the window is off screen; this end is where the name is read) */}
         {!mini && <SectionClock sectionId={section.id} variant="rest" />}
-
-        {/* at rest, what a section is: somewhere agents build with you, and a grid of its own to open */}
-        {!mini && (
-          <span className="section-rest">
-            {localKey && <LocalSectionChip projectKey={localKey} />}
-            <SectionCouncilChip sectionId={section.id} sectionName={section.name} />
-            <button type="button" className="sec-agents-chip sec-neuron-chip" data-tip={`Neuron view: what flows into and out of ${section.name}, and what it could give`} aria-label={`Neuron view of ${section.name}`} data-sec-neuron onClick={() => openNeuron({ kind: "section", id: section.id })}>
-              <NeuronGlyph size={13} />
-              In · out
-            </button>
-            {(!host || childGrid) && (
-              <button
-                type="button"
-                className={"sec-rest-open" + (isOpen || isGrid || childGrid ? "" : " is-make")}
-                data-tip={isOpen ? "Back up a level" : childGrid ? "Open the grid" : isGrid ? "Open its grid" : "Open as its own grid: it becomes a grid inside this one"}
-                aria-label={isOpen ? "Back up a level" : childGrid ? "Open the grid" : isGrid ? "Open its grid" : "Open as its own grid"}
-                onClick={() => (isOpen ? levelUp() : isGrid ? openLevel(section.id) : openAsGrid(section.id, host))}
-              >
-                {isOpen ? "⤡" : "▦"}
-              </button>
-            )}
-          </span>
-        )}
 
         {/* the section's shape, on the left after its name: split it, fit it to the screen, open it as a grid.
             On a narrow section they fold into one button (a container query, App.css) */}
@@ -550,6 +560,17 @@ export const SectionView = memo(function SectionView({
                     ? tool("Open its grid", "▦", () => openLevel(section.id))
                     : tool(host ? `Open as its own grid: ${host.name} goes into a grid inside this one` : "Open as its own grid", "▦", () => askGrid(section.id))}
               {childGrid && !isOpen && tool("Put the grid back into this section", "⤓", () => askGrid(section.id, "back"))}
+              {/* how its cards lie: an organized grid (each makes room for the others) or free-floating (they may overlap) */}
+              {!host && !isGrid && (
+                <span className="sec-lay" role="group" aria-label="How the cards lie">
+                  <button type="button" className={"sec-tool sec-lay-opt" + (section.free ? "" : " is-on")} data-tip="Organized grid: cards make room for each other" aria-label="Organized grid" aria-pressed={!section.free} data-sec-lay="grid" onClick={() => setSectionFree(section.id, false)}>
+                    <LayGlyph />
+                  </button>
+                  <button type="button" className={"sec-tool sec-lay-opt" + (section.free ? " is-on" : "")} data-tip="Free-floating: cards stand where you put them and may overlap" aria-label="Free-floating" aria-pressed={!!section.free} data-sec-lay="free" onClick={() => setSectionFree(section.id, true)}>
+                    <LayGlyph free />
+                  </button>
+                </span>
+              )}
             </div>
           </div>
         )}
@@ -565,6 +586,16 @@ export const SectionView = memo(function SectionView({
             canRemove={canRemove}
             upload={() => fileRef.current?.click()}
             onRemove={() => setConfirming(true)}
+            marks={
+              <span className="section-rest">
+                {localKey && <LocalSectionChip projectKey={localKey} />}
+                <SectionCouncilChip sectionId={section.id} sectionName={section.name} />
+                <button type="button" className="sec-agents-chip sec-neuron-chip" data-tip={`Neuron view: what flows into and out of ${section.name}, and what it could give`} aria-label={`Neuron view of ${section.name}`} data-sec-neuron onClick={() => openNeuron({ kind: "section", id: section.id })}>
+                  <NeuronGlyph size={13} />
+                  In · out
+                </button>
+              </span>
+            }
           />
         )}
       </div>
@@ -723,6 +754,8 @@ export const SectionView = memo(function SectionView({
                 className={k ? "obj-slot side-slot" : "obj-slot"}
                 data-obj-id={o.id}
                 data-side={k ? o.side : undefined}
+                data-float={o.float ? "" : undefined}
+                data-free={o.float && (o.free || section.free) ? "" : undefined}
                 style={k ? { left: CONTENT_PAD + at.x, top: CONTENT_PAD + at.y, transform: `scale(${k})` } : { left: CONTENT_PAD, top: CONTENT_PAD }}
                 onContextMenu={mini ? undefined : (e) => onCardContextMenu(e, o.id)}
               >
@@ -793,6 +826,9 @@ export const SectionView = memo(function SectionView({
         />
       )}
 
+      {/* the foot bar: a VM, an app or page, sliding up out of the bottom edge under the pointer (SectionTools.tsx) */}
+      {!mini && !isGrid && <SectionFoot section={section} host={host} hostable={hostable} />}
+
       {/* the section's own timeline, unfolding from under its header (timeline/SectionTimeline.tsx) */}
       {!mini && <SectionTimeline sectionId={section.id} />}
 
@@ -852,6 +888,30 @@ function MiniGrid({
 
 /** a pinned card sits at its section body's own corner */
 const PIN_POS = { x: 0, y: 0 };
+
+/** how close (screen px, inside or out) the pointer comes to an edge before that edge's + shows */
+const NEAR_EDGE_PX = 40;
+/** the edge the pointer is near, written straight to the section's dataset (no render per move) */
+function markNearEdge(e: React.PointerEvent<HTMLElement>) {
+  const el = e.currentTarget;
+  if (e.buttons) return; // a drag or a press in progress keeps what it had
+  const r = el.getBoundingClientRect();
+  const d: Array<[AddSide, number]> = [
+    ["right", Math.abs(r.right - e.clientX)],
+    ["below", Math.abs(r.bottom - e.clientY)],
+    ["left", Math.abs(e.clientX - r.left)],
+    ["above", Math.abs(e.clientY - r.top)],
+  ];
+  let near: AddSide | null = null;
+  let best = NEAR_EDGE_PX;
+  for (const [side, dist] of d) if (dist <= best) [near, best] = [side, dist];
+  if (near) {
+    if (el.dataset.nearEdge !== near) el.dataset.nearEdge = near;
+  } else if (el.dataset.nearEdge) delete el.dataset.nearEdge;
+}
+function clearNearEdge(e: React.PointerEvent<HTMLElement>) {
+  delete e.currentTarget.dataset.nearEdge;
+}
 
 const ADD_EDGES: Array<{ side: AddSide; label: string }> = [
   { side: "right", label: "Add a section to the right" },
@@ -1018,6 +1078,27 @@ export function FitGlyph() {
 }
 
 /** the layout tools folded into one: a section split in two, with a caret */
+/** how a section's cards lie: an organized grid (even tiles), or free-floating (tiles overlapping) */
+export function LayGlyph({ free }: { free?: boolean }) {
+  return (
+    <svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.4" strokeLinejoin="round" aria-hidden>
+      {free ? (
+        <>
+          <rect x="2" y="2.5" width="7.5" height="6" rx="1" />
+          <rect x="6.5" y="7" width="7.5" height="6.5" rx="1" />
+        </>
+      ) : (
+        <>
+          <rect x="2" y="2" width="5" height="5" rx="1" />
+          <rect x="9" y="2" width="5" height="5" rx="1" />
+          <rect x="2" y="9" width="5" height="5" rx="1" />
+          <rect x="9" y="9" width="5" height="5" rx="1" />
+        </>
+      )}
+    </svg>
+  );
+}
+
 export function LayoutGlyph() {
   return (
     <svg {...glyph}>

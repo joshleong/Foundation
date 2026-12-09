@@ -38,6 +38,48 @@ A card is two things: a **carrier** and a **face**.
 - With the interface hidden (presenting), the carrier stays the same form in a fainter tone, about
   half way back to the face.
 
+## Chrome in use: the note's interaction for every primitive
+
+The owner, 2026-12-09: "the slack primitive and all primitives should follow this UI pattern to add
+features and formatting to them."
+
+- **One pattern for every primitive.** At rest a card is its content. In use, its bar slides out
+  above (what you do to the card) and its tray slides out below (what you do with what it holds: a
+  note's formatting, a chat's composer options, a file's actions, a picture's fit and crop). Both are
+  the carrier; the face does not move.
+- **A primitive's own features go in its tray.** Not in a row inside the face, not in a panel of
+  their own, not in a second bar. A new primitive with features starts by listing what goes above
+  and what goes below.
+- **A container is the exception.** A surface whose name a person reads and edits while working
+  inside it (a section) keeps its head out at rest (`sections.md`).
+
+## Who put it here
+
+The owner, 2026-12-09: "many of the primitive objects should assign the person that uploads them as
+the people who put them there including notes images and etc."
+
+- **Every card knows who put it there.** The server records it from the session, never from what the
+  request says. It is shown quietly: a line in the card's menu ("Put here by Name"), never a badge on
+  the face at rest.
+- **A note can be left on a single card.** The owner: "putting a note down on an individual object
+  that gets attached to that object and indicates me as the user who put that note there." The note
+  belongs to that card: it sits on the card's edge, moves and goes with it, and says who left it.
+  It is not a card of its own beside it.
+
+## Stacks
+
+The owner, 2026-12-09: "With images I would like to create a stack / gallery by dragging them on top
+of each other, but also have the ability to have them overlap a little bit, and control their crop
+and their fit inside the image frame."
+
+- **Dropping a thing on a thing of its kind stacks it.** A picture dropped on a picture makes one card
+  that holds both (a gallery): the edges of what is behind show at the foot and right (`play.md`),
+  there is one selection ring, and the tray walks the stack.
+- **Beside is not on.** Dropped next to it, it stays its own card; it overlaps only where the
+  container lets cards overlap or the card is unlocked (`sections.md`).
+- **Fit and crop are the frame's, not the file's.** Fill or fit whole, and the crop, are set from the
+  tray and kept on the card; the uploaded file is never changed.
+
 ## The face
 
 - White (the paper token), a hairline or the tone step alone, the card-face corner.

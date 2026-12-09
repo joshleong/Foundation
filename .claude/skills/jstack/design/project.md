@@ -12,7 +12,19 @@
 - **How the carrier applies here:** a card shows no bar at rest. Its carrier is its chrome: the
   bar that slides up out of the top edge and the tray that slides down out of the foot
   (`components/ObjectFrame.tsx`, App.css "Card chrome"). The carrier is the light grey step, the
-  card's face stays the paper, nothing in the face moves, and a section's own head is its carrier.
+  card's face stays the paper, nothing in the face moves, and a section's own head is its carrier,
+  always out: `--color-carrier-faint` at rest, `--carrier` under the pointer (DESIGN.md Card chrome
+  11 and 13 to 15, 2026-12-09). Bars are 36 px on a card; the section head keeps its height.
+- **Where sections, menus and lists are drawn (2026-12-09 review):** the section head's three groups
+  (shape and layout on the carrier's grey, the primitives bar, the marks) and its foot bar (VM, Open
+  an app) in `components/SectionView.tsx`, `components/SectionTools.tsx`, `section-tools.css`;
+  organized or free-floating is `SectionDoc.free`, a card unlocked is its `free` with `float`
+  (`components/cardMenu.ts`); a grouped menu's pages are `menuPages` and `PAGE_ROWS = 7` in
+  `components/menuLayout.ts`, drawn by `components/ContextMenu.tsx`; dock guides are
+  `components/DockGuides.tsx`; the side menu's Chats is `chat/SideChats.tsx`, and ChatForm's list
+  folding is `chat/pins.ts`. The contract rows are DESIGN.md §5 Section header, Sections picked
+  together, How a section's cards lie, Right-click menu, Media card, Card · docking to a side, and
+  ChatForm · Chats in the side menu.
 - **Where the flow is drawn:** `components/CardWiring.tsx`, `components/WireLayer.tsx`,
   `shell/wireGeometry.ts` (the routing rules `design/flow.md` builds on), sections in
   `components/SectionView.tsx`.
@@ -32,8 +44,10 @@
   anything that animates, the frames run.
 - **A rule the owner gives in review** goes into `DESIGN.md` in the row for that surface, dated,
   with his words quoted, and with the numbers that were built. Its general form (what it says about
-  every surface of that kind) goes into the matching chapter here, or a new chapter when none
-  fits, in the same change. The skill grows from what he says, never from a guess at what he
+  every surface of that kind) goes into the matching chapter here (`taste.md`, `cards.md`,
+  `sections.md`, `flow.md`, `floor.md`, `play.md`, `panels.md`, `guides.md`), or a new chapter when
+  none fits, listed in `SKILL.md` and `playbooks/design.md` step 2, in the same change. A finding the
+  rule implies goes into `critique.md` as something a look should catch. The skill grows from what he says, never from a guess at what he
   might.
 - **Evidence:** `docs/evidence/<date>_<slice>/`. SPEC §3 and §7 and the plan board say what is now true.
 - **Taking something from outside.** The repository is public. Before a pattern, a motion, a font,

@@ -10,7 +10,7 @@
 import { keepUnknown, type GridTracks, type SectionDoc } from "@foundation/protocol";
 
 /** the section fields the client writes from its own model */
-const OWNED = ["id", "name", "c0", "r0", "c1", "r1", "host", "parent", "grid", "virtual"] as const;
+const OWNED = ["id", "name", "c0", "r0", "c1", "r1", "host", "parent", "grid", "virtual", "free"] as const;
 
 export interface SectionLike {
   id: string;
@@ -22,6 +22,7 @@ export interface SectionLike {
   host?: string;
   parent?: string;
   virtual?: boolean;
+  free?: boolean;
 }
 
 export function toSectionDoc(s: SectionLike, grid?: GridTracks): SectionDoc {
@@ -29,5 +30,6 @@ export function toSectionDoc(s: SectionLike, grid?: GridTracks): SectionDoc {
   if (s.host) doc.host = s.host;
   if (s.parent) doc.parent = s.parent;
   if (grid) doc.grid = grid;
+  if (s.free) doc.free = true;
   return keepUnknown(doc, s, OWNED);
 }

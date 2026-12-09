@@ -19,7 +19,7 @@ export function SectionCouncilChip({ sectionId, sectionName }: { sectionId: stri
   const n = posted.length + crew.filter((p) => !keys.has(p.crew.via ?? "claude")).length;
   const tip = working ? `${working} of ${sectionName}'s agents at work · press for its council` : n ? `${n} agent${n === 1 ? "" : "s"} on ${sectionName}'s council · press to talk to them` : `Council of ${sectionName}: add agents and talk to them`;
   return (
-    <button type="button" className={`sec-agents-chip${working ? " is-working" : ""}${on ? " is-on" : ""}`} data-tip={tip} aria-label={tip} aria-pressed={on} data-sec-agents={working} data-sec-council={n} onClick={() => toggleCouncil({ kind: "section", id: sectionId })}>
+    <button type="button" className={`sec-agents-chip sec-council${working ? " is-working" : ""}${on ? " is-on" : ""}`} data-tip={tip} aria-label={tip} aria-pressed={on} data-sec-agents={working} data-sec-council={n} onClick={() => toggleCouncil({ kind: "section", id: sectionId })}>
       {working ? <span className="f-dot is-agent is-live" /> : <CouncilGlyph size={13} />}
       {working ? `${working} at work` : n ? `${n} ${n === 1 ? "agent" : "agents"}` : "Council"}
     </button>

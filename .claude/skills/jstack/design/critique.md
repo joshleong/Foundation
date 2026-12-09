@@ -32,6 +32,28 @@ Use this on screenshots, never on the code. Make each pass alone.
     Nothing moves unless a person moved it or something arrived.
 14. **Cover the name.** Could this be any product's screen? Then the object is missing; add more
     of the thing, not more style.
+15. **At rest, then in use.** Take the pointer away, then bring it back. Findings to catch
+    (`sections.md`, `cards.md`):
+    - chrome that slides in over a surface whose name a person needs at rest (a container's head
+      that appears only under the pointer, or slides down from the top);
+    - a primitive whose features sit in a row inside its face, or in a bar of their own, instead of
+      sliding out below as its tray;
+    - tools of different kinds in one undivided bar (what you add beside who works here beside what
+      runs here);
+    - a box, pill or shadow round tools that are about the surface they sit on.
+16. **Hold it.** Pick a thing up and carry it slowly across its surface. Finding to catch: a guide
+    shown where it cannot act, or before the hand is there (every drop place drawn on pickup, both
+    sides lit when one is near) (`guides.md` 10).
+17. **Open every menu and every list.** Findings to catch (`panels.md`):
+    - a menu taller than one page, or one that scrolls inside itself;
+    - a menu over a thing's bar that lists what can be added, or a menu over the paper that lists
+      the thing's own settings;
+    - two lists of the same things side by side;
+    - a list in the side menu that shows only some of what the person belongs to, with no word on
+      where the rest are;
+    - an action missing with no word on why, where a person would look for it (merge on a pick that
+      is not a rectangle);
+    - a card with no way to tell who put it there, or a note about one card left as a card beside it.
 
 Rank findings: **broken** (unreadable, unreachable, misleading), **loud** (a tell from `taste.md`),
 **loose** (off-grid, unaligned, inconsistent), **minor**. Fix in that order. Write the critique as

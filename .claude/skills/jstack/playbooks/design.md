@@ -16,9 +16,10 @@ digital twins and things that behave like objects.
    on it; and its **one idea**: what it shows first and why. A design made without the inventory is
    the average card; if two things compete for first, the design is not done.
 2. **Read the taste.** `design/taste.md` whole, then the chapter for the surface: `design/cards.md`,
-   `design/flow.md` (ports, wires, tags, carriers), `design/floor.md` (the isometric floor),
-   `design/play.md` (weight, places, delight), `design/panels.md` (panels, studios, drawers and
-   lists), `design/guides.md` (a line that shows while something is resized, snapped, aligned or
+   `design/sections.md` (containers that hold cards: their head, tools, picking several, how cards
+   lie), `design/flow.md` (ports, wires, tags, carriers), `design/floor.md` (the isometric floor),
+   `design/play.md` (weight, places, delight), `design/panels.md` (panels, studios, drawers, side-menu
+   lists and menus), `design/guides.md` (a line that shows while something is resized, snapped, aligned or
    dropped). Then `design/project.md`: this project's tokens,
    documents and gates. The project's design document outranks this skill.
 3. **Look at what is there.** Open the real surface and take a screenshot at 100 % and at the zoom
