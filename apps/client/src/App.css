@@ -2141,8 +2141,12 @@ body.rewiring {
   margin-left: -13px;
 }
 
+/* only the + of the edge the pointer is near shows (SectionView sets data-near-edge within NEAR_EDGE_PX of it) */
 @media (hover: hover) {
-  .section-card:hover > .add-btn {
+  .section-card[data-near-edge="right"] > .add-section-right,
+  .section-card[data-near-edge="below"] > .add-section-below,
+  .section-card[data-near-edge="left"] > .add-section-left,
+  .section-card[data-near-edge="above"] > .add-section-above {
     opacity: 1;
     transition-delay: 0s;
   }

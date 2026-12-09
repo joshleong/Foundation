@@ -421,6 +421,8 @@ export const SectionView = memo(function SectionView({
         if ((e.target as HTMLElement).closest(".obj-slot")) return;
         setActiveSection(section.id);
       }}
+      onPointerMove={mini ? undefined : markNearEdge}
+      onPointerLeave={mini ? undefined : clearNearEdge}
       onContextMenu={mini ? undefined : onSectionContextMenu}
       onDoubleClick={
         mini
@@ -852,6 +854,30 @@ function MiniGrid({
 
 /** a pinned card sits at its section body's own corner */
 const PIN_POS = { x: 0, y: 0 };
+
+/** how close (screen px, inside or out) the pointer comes to an edge before that edge's + shows */
+const NEAR_EDGE_PX = 40;
+/** the edge the pointer is near, written straight to the section's dataset (no render per move) */
+function markNearEdge(e: React.PointerEvent<HTMLElement>) {
+  const el = e.currentTarget;
+  if (e.buttons) return; // a drag or a press in progress keeps what it had
+  const r = el.getBoundingClientRect();
+  const d: Array<[AddSide, number]> = [
+    ["right", Math.abs(r.right - e.clientX)],
+    ["below", Math.abs(r.bottom - e.clientY)],
+    ["left", Math.abs(e.clientX - r.left)],
+    ["above", Math.abs(e.clientY - r.top)],
+  ];
+  let near: AddSide | null = null;
+  let best = NEAR_EDGE_PX;
+  for (const [side, dist] of d) if (dist <= best) [near, best] = [side, dist];
+  if (near) {
+    if (el.dataset.nearEdge !== near) el.dataset.nearEdge = near;
+  } else if (el.dataset.nearEdge) delete el.dataset.nearEdge;
+}
+function clearNearEdge(e: React.PointerEvent<HTMLElement>) {
+  delete e.currentTarget.dataset.nearEdge;
+}
 
 const ADD_EDGES: Array<{ side: AddSide; label: string }> = [
   { side: "right", label: "Add a section to the right" },
