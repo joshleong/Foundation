@@ -2,13 +2,14 @@
  * Settings → Remote: how to set up the computer you're on so a Tailnet · Remote card can show its screen. The
  * steps are in remoteSetup.ts; this draws them for the OS this browser says it runs on, with the others a press
  * away. Above them, at the server's computer, "Your tailnet" says which computers can be opened now (the server
- * knocks on each one's screen port: remoteScreens.ts). Nothing here changes a computer.
+ * knocks on each one's screen port: remoteScreens.ts). On a Windows computer "Share this computer" sets sharing up
+ * on an admin's press (server screenshare.ts); nothing else here changes a computer.
  */
 import { useEffect, useState } from "react";
 import { openUrl } from "@tauri-apps/plugin-opener";
 import { Group, Row, Seg } from "./SettingsSpace";
 import { REMOTE_OSES, SETUP, thisOs, type RemoteOs, type SetupStep } from "./remoteSetup";
-import { atServer, readScreens, SCREEN_DOT, SCREEN_LABEL, type ScreenCheck, type ScreenChecks } from "./remoteScreens";
+import { atServer, readScreens, readShare, SCREEN_DOT, SCREEN_LABEL, setUpShare, SHARE_DOT, SHARE_LABEL, shareBusy, type ScreenCheck, type ScreenChecks, type ScreenShare } from "./remoteScreens";
 import { api } from "../lib/api";
 import { useCapabilities } from "../lib/capabilities";
 import type { Tailnet } from "../panels/RemoteDesktop";
@@ -88,6 +89,53 @@ export function RemoteTailnetView({ net, screens, error, onLook }: { net?: Tailn
   );
 }
 
+/** this computer's own sharing, and the press that sets it up: shared with its specimen on #/design */
+export function RemoteShareView({ share, error, onStep }: { share?: ScreenShare; error?: string; onStep?: (step: "setup" | "password") => void }) {
+  if (share?.state === "unsupported") return null;
+  const busy = shareBusy(share);
+  const can = !!share && !!onStep && !busy && share.state !== "no-tailnet";
+  const ready = share?.state === "ready";
+  return (
+    <Group
+      title="Share this computer"
+      note={ready ? `At home, in Foundation there: a section's VM button → Tailnet · Remote → ${share?.name ?? "this computer"} → Connect, then the password set here.` : "So a Foundation on another tailnet computer, at home for one, can open this screen in a Tailnet · Remote card."}
+    >
+      <Row name={`Screen sharing${share?.name ? ` · ${share.name}` : ""}`} detail={error ?? share?.note ?? "Looking at this computer…"}>
+        <span className="remote-screen-mark" data-screen={share?.state ?? "checking"}>
+          <span className={`f-dot ${share ? SHARE_DOT[share.state] : ""}`} />
+          {share ? SHARE_LABEL[share.state] : "Checking…"}
+        </span>
+      </Row>
+      <Row
+        name="Set it up"
+        detail={share && share.setup.state !== "idle" ? share.setup.detail : "Installs TigerVNC's server if it's missing, lets only tailnet computers in, and starts it with Windows. Windows asks for an admin's OK first."}
+      >
+        <button type="button" className="f-pill" data-share-setup onClick={() => onStep?.("setup")} disabled={!can}>
+          {busy ? "Waiting for Windows…" : ready ? "Set up again" : "Set up"}
+        </button>
+      </Row>
+      <Row name="Password" detail="What a card asks for before it shows this screen (its first 8 characters count). You type it into TigerVNC's own window; Foundation never sees it.">
+        <button type="button" className="f-pill" data-share-password onClick={() => onStep?.("password")} disabled={!can || share?.state === "missing"}>Set password</button>
+      </Row>
+    </Group>
+  );
+}
+
+function RemoteShare() {
+  const [share, setShare] = useState<ScreenShare>();
+  const [error, setError] = useState<string>();
+  const look = () => readShare().then((s) => { setError(undefined); setShare(s); }, (e: Error) => setError(e.message));
+  useEffect(() => { void look(); }, []);
+  // while Windows is asked and the script runs, read its progress
+  const busy = shareBusy(share);
+  useEffect(() => {
+    if (!busy) return;
+    const t = setInterval(look, 1500);
+    return () => clearInterval(t);
+  }, [busy]);
+  return <RemoteShareView share={share} error={error} onStep={(step) => setUpShare(step).then(setShare, (e: Error) => setError(e.message))} />;
+}
+
 function RemoteTailnet() {
   const [net, setNet] = useState<Tailnet>();
   const [screens, setScreens] = useState<ScreenChecks>();
@@ -108,6 +156,7 @@ export function RemoteSetupTab() {
   const caps = useCapabilities();
   return (
     <div className="set-page" data-remote-setup>
+      {caps.local.remotes && atServer() && <RemoteShare />}
       {caps.local.remotes && atServer() && <RemoteTailnet />}
       <RemoteSetupView os={os} here={here} onOs={setOs} />
     </div>

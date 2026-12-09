@@ -10,7 +10,7 @@ import { CouncilDialogSpecimen } from "./CouncilDialogSpecimen";
 import { VmSetupView, VmStatusView } from "../panels/LocalVm";
 import { RemotePickerView, RemoteStatusView, type Tailnet } from "../panels/RemoteDesktop";
 import { RemoteSignIn } from "../panels/MachineViewDesktop";
-import { RemoteSetupView, RemoteTailnetView } from "../settings/RemoteSetupTab";
+import { RemoteSetupView, RemoteShareView, RemoteTailnetView } from "../settings/RemoteSetupTab";
 import type { ScreenChecks } from "../settings/remoteScreens";
 import { RemoteSetupNudgeView } from "../shell/RemoteSetupNudge";
 import { ProgressiveImageDemo } from "./ProgressiveImageDemo";
@@ -1636,6 +1636,16 @@ function DesignSections() {
           <b> Ready</b>, <b>Sharing off</b>, <b>Needs VNC</b> (a PC with only Windows Remote Desktop on), <b>Offline</b> or <b>Can't share</b> (a phone). In
           Settings → Remote at the server's computer, and on the card's list. A computer that can't be opened yet asks the person at it, once, in the corner
           (Not now asks again in a week); it never turns anything on
+        </div>
+        <div className="adapt-row">
+          <div className="frame-card live-specimen" style={{ width: 640, padding: 24 }}><RemoteShareView share={{ state: "missing", note: "No screen server is installed. Set up installs TigerVNC's server and lets only the tailnet in.", name: "office", setup: { state: "idle" } }} onStep={() => {}} /></div>
+          <div className="frame-card live-specimen" style={{ width: 640, padding: 24 }}><RemoteShareView share={{ state: "stopped", note: "TigerVNC's server is installed but isn't answering on the tailnet. Set up starts it.", name: "office", setup: { state: "asking", detail: "Windows is asking for an admin's OK." } }} onStep={() => {}} /></div>
+          <div className="frame-card live-specimen" style={{ width: 640, padding: 24 }}><RemoteShareView share={{ state: "ready", note: "Ready: the screen answers tailnet computers only.", name: "office", setup: { state: "done", password: "missing", detail: "TigerVNC's window is open: on Authentication, press Configure and type the password a card will ask for." } }} onStep={() => {}} /></div>
+        </div>
+        <div className="effect-label">
+          <b>Share this computer</b> (a Windows computer, at the server's computer): its own state (<b>Not installed</b>, <b>Stopped</b>, <b>Open too wide</b>,
+          <b> Firewall closed</b>, <b>Ready</b>) and the one press that sets it up. Windows asks for an admin's OK before anything changes, and the password
+          is typed into TigerVNC's own window
         </div>
         <div className="adapt-row">
           <div className="frame-card live-specimen" style={{ width: 640, padding: 24 }}><RemoteSetupView os="mac" here="mac" /></div>
@@ -3960,10 +3970,10 @@ const DEMO_FOLDED = sectionTools({ id: "demo", name: "Notes" } as Section, { hos
 const DEMO_SCREENS: ScreenChecks = {
   available: true,
   note: "2 of 3 on the tailnet now",
-  self: { state: "off", note: "Screen sharing is off. Windows needs a VNC server (TightVNC)." },
+  self: { state: "off", note: "Screen sharing is off. Windows needs a VNC server (TigerVNC)." },
   peers: {
     a: { state: "ready", note: "Screen sharing is on: a Tailnet · Remote card can open it." },
-    b: { state: "rdp", note: "Windows Remote Desktop is on, but Foundation opens screens over VNC: install TightVNC on it too." },
+    b: { state: "rdp", note: "Windows Remote Desktop is on, but Foundation opens screens over VNC: install TigerVNC's server on it too." },
     c: { state: "offline", note: "Josh’s MacBook Pro is offline on the tailnet. Wake it to check." },
   },
 };
