@@ -1324,7 +1324,9 @@
   border-radius: var(--radius-pane);
 }
 
-/* a section wider than the window: its council's buttons keep to the part of the top edge in view (Council.tsx sets the shift) */
+/* a section wider than the window: its council keeps to the part of the top edge in view, the agents with their
+   buttons (2026-12-09: the buttons alone came into view and the agents stayed off the right edge). Council.tsx sets the shift */
+.council-place.is-section .council-row,
 .council-place.is-section .council-tools,
 .council-place.is-section .council-tools-say {
   translate: calc(-1 * var(--council-shift, 0px)) 0;
