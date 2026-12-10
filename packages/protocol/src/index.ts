@@ -39,6 +39,7 @@ export * from "./sheet/gridNames.ts";
 export * from "./schema7.ts";
 export * from "./placed.ts";
 export * from "./tablecells.ts";
+export * from "./kept.ts";
 import type { CellMark, CellTest, ColumnType, MapPlace } from "./tablecells.ts";
 import type { MediaV7Fields, NoteV7Fields, ObjectV7Fields, PanelV7Fields, SectionV7Fields, TableV7Fields, ArrowDoc, Legacy } from "./schema7.ts";
 

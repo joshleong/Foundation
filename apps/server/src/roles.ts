@@ -25,6 +25,7 @@ export type BoardRole = "admin" | "member" | "viewer";
 export const READ_TOOLS = new Set([
   "read_board",
   "read_card",
+  "keep_grid", // the grid as a kept-grid file (keptgrids.ts); reads only
   "describe_nodes", // the logic nodes' op table; reads only
   "describe_form_tools", // Vision's tools' catalogue; reads only (formtooltools.ts)
   "read_review", // a review card's film and notes (reviews.ts); reads only

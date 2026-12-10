@@ -105,6 +105,7 @@ import { reviewTools } from "./reviews.ts";
 import { addReplayCard, placeFile, timelineText, userById } from "./replay.ts";
 import { canSeeChannel, getChannel } from "./chat.ts";
 import { codeHash, codeTools, NO_REPLAY } from "./codemode.ts";
+import { keepBoard } from "./keptgrids.ts";
 
 /** a Text's words: one line (a line break is a space) */
 function oneLine(s: string): string {
@@ -143,6 +144,22 @@ export interface ToolCtx {
   role?: "human" | "agent";
   /** the door the call came through, for the audit log (audit.ts) */
   door?: Door;
+  /**
+   * The name an agent bearer goes by (MCP `?as=`, the HTTP door's `?as=`): a label, never who it is. The cards it
+   * makes carry it as their `createdBy` (a swarm's agents each say theirs); the timeline keeps it as a claim beside the
+   * session's own name, and a person's own call never has one.
+   */
+  as?: string;
+}
+
+/** an agent's own name from a request (`?as=`): printable, at most 40 characters; nothing when it says none */
+export function asName(v: string | null | undefined): string | undefined {
+  return v?.replace(/[\u0000-\u001f\u007f<>]/g, "").trim().slice(0, 40) || undefined;
+}
+
+/** an agent bearer's call going by its own name (`?as=`); a person's own call, or a crew run's, keeps the name it has */
+export function goingBy(ctx: ToolCtx, as: string | undefined): ToolCtx {
+  return as && !ctx.person && !ctx.crew ? { ...ctx, actor: as, as } : ctx;
 }
 
 /**
@@ -215,8 +232,8 @@ function userName(id: string) {
   return one<{ name: string }>("select name from users where id = ?", id)?.name;
 }
 
-/** the crew agent making a card, when one is (people's cards leave createdBy unset) */
-const madeBy = (ctx: ToolCtx) => (ctx.crew && crewMember(ctx.crew) ? ctx.actor : undefined);
+/** the crew agent making a card, or the name an agent bearer goes by, when one is (people's cards leave createdBy unset) */
+const madeBy = (ctx: ToolCtx) => (ctx.crew && crewMember(ctx.crew) ? ctx.actor : !ctx.person && ctx.as ? ctx.as : undefined);
 
 const seenRequests = new Map<string, unknown>();
 /** Vision briefs land in the pipeline's fourth column, level with the stage that wrote them */
@@ -408,6 +425,13 @@ export const TOOLS: BoardTool[] = [
       // a voice or video note reads as what it is: who, when, how long, its file (medianotes.ts)
       return withMediaNotes(describeBoard(doc), boardMaps(doc).objects.values(), (card) => noteLeftBy(ctx.boardId, card));
     },
+  }),
+  def({
+    name: "keep_grid",
+    description:
+      "Keep this grid as a file: its tracks, sections, cards (a note's words, a table's cells) and wires, who built it as names, and the ids of the files it shows (no bytes), as JSON (format foundation.kept-grid). Writes nothing. Chats, machines, agents' seats and other live cards are counted in `left`, not kept. POST /api/grids brings one back as a new grid.",
+    schema: z.object({}),
+    run: (ctx) => keepBoard(ctx.boardId),
   }),
   def({
     name: "read_card",
@@ -2159,7 +2183,7 @@ export function toolByName(name: string) {
  * browser's cookie or their app's sign-in (`person`, set by httpToolCtx from isPerson); everything else
  * is an agent acting for its person (a crew run, an agent bearer), or the service token.
  */
-function actorOf(ctx: ToolCtx): Pick<AuditInput, "actor_kind" | "actor_id" | "actor_name" | "for_person"> {
+export function actorOf(ctx: ToolCtx): Pick<AuditInput, "actor_kind" | "actor_id" | "actor_name" | "for_person"> {
   if (ctx.person) return { actor_kind: "person", actor_id: ctx.userId, actor_name: ctx.actor };
   const member = crewMember(ctx.crew);
   if (!member && ctx.userId === "agent") return { actor_kind: "service", actor_id: "agent", actor_name: ctx.actor };
@@ -2167,7 +2191,7 @@ function actorOf(ctx: ToolCtx): Pick<AuditInput, "actor_kind" | "actor_id" | "ac
 }
 
 /** the same, as the timeline names it (timeline.ts, audit.ts actorScope): an agent by its crew id and name, with whom it works for */
-function scopeActorOf(ctx: ToolCtx): ScopeActor {
+export function scopeActorOf(ctx: ToolCtx): ScopeActor {
   // the name is the session's: a person's account, a crew member's server-given name, or "<person>'s agent". The
   // label a caller gave itself (mcp.ts ?as=, a route's own word) is kept only as a claim beside it
   if (ctx.person) return { kind: "person", id: ctx.userId, name: userName(ctx.userId) ?? ctx.actor };

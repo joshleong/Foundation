@@ -47,7 +47,8 @@ import { handleUpgrade, issueTicket } from "./sockets.ts";
 import { SERVER_VERSION, minClient, requireCurrentClient } from "./clientversion.ts";
 import { addCouncilLine, councilLines, type CouncilLineInput } from "./council.ts";
 import { councilSession, councilSessions, sessionPlan, settleCouncilSessions, startSession, stopSession, type StartInput } from "./councilsession.ts";
-import { httpToolCtx, runTool, TOOLS } from "./tools.ts";
+import { asName, goingBy, httpToolCtx, runTool, TOOLS } from "./tools.ts";
+import { keptGridRoute, openGridRoute } from "./keptgrids.ts";
 import { handleMcp } from "./mcp.ts";
 import { seedCompanyBoard } from "./seed.ts";
 import { huddleArchive, huddleForInvite, huddleRoutes, transcriptText, type NewHuddle } from "./huddles.ts";
@@ -573,9 +574,14 @@ r.post("/api/boards/:id/tools/:name", async (req) => {
   const u = requireUser(req);
   requireBoard(u, req.params.id);
   const input = await readJson(req);
-  // a person's browser acts as them; a bearer token is an agent acting for them (the activity log says which)
-  return { result: await runTool(httpToolCtx(req.params.id, u, isPerson(req)), req.params.name, input) };
+  // a person's browser acts as them; a bearer token is an agent acting for them (the activity log says which), and may
+  // go by a name of its own (`?as=`, as at /mcp): a label its cards carry, never who it is
+  return { result: await runTool(goingBy(httpToolCtx(req.params.id, u, isPerson(req)), asName(req.query.get("as"))), req.params.name, input) };
 });
+/** the grid as a kept-grid file (keptgrids.ts; docs/grids/README.md): anyone who can see it, a viewer too; writes nothing */
+r.get("/api/boards/:id/kept", (req) => keptGridRoute(req, req.params.id));
+/** a kept grid brought back as a NEW grid (never over one there is): `{ grid, name?, request_id }`; not for a view-only account */
+r.post("/api/grids", (req) => openGridRoute(req, () => readJson(req)));
 
 // ---------- files ----------
 
