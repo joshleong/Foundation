@@ -172,12 +172,12 @@ test("pictures dropped on another make a pile, each at its own tilt; its tray wa
   await pill.locator('[data-media-act="more"]').click();
   const menu = page.locator(".context-menu");
   await expect(menu.getByRole("button", { name: /Take this picture out/ })).toBeVisible();
-  await expect(menu.getByRole("button", { name: /Crop this picture/ })).toBeVisible();
+  await expect(menu.getByRole("button", { name: /Crop…/ })).toBeVisible();
   await expect(menu.getByRole("button", { name: /Copy the pile/ })).toBeVisible();
   await expect(menu.locator("button").last()).toContainText(/Delete the pile/);
   await page.screenshot({ path: `${SHOTS}/05_pile-more-night.png` });
   // crop from it: pull the bottom-right grip in, and keep it (Done is on the pill while a crop is drawn)
-  await menu.getByRole("button", { name: /Crop this picture/ }).click();
+  await menu.getByRole("button", { name: /Crop…/ }).click();
   const grip = page.locator(`[data-media-id="${a.id}"] [data-crop-grip="se"]`);
   await expect(grip).toBeVisible();
   const g = (await grip.boundingBox())!;

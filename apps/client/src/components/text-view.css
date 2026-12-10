@@ -15,7 +15,7 @@
   border-color: var(--line-strong);
 }
 .frame-card.text-card.ctx-active {
-  box-shadow: 0 0 0 2.5px var(--select);
+  box-shadow: 0 0 0 var(--ring-w) var(--ring-ink);
 }
 .frame-card.text-card.has-paper {
   background: var(--paper-raised);

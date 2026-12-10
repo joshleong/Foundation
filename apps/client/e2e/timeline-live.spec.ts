@@ -152,7 +152,7 @@ test("a note being written is one box: its bar on its top edge, its toolbar on i
     await words.locator("p").click({ button: "right", position: { x: 30, y: 8 } });
     const menu = p.locator("[role=menu]").last();
     await expect(menu.locator(".menu-scope")).toContainText("Selected text");
-    await expect(menu.getByRole("button", { name: /^Remove this note/ })).toBeVisible();
+    await expect(menu.getByRole("button", { name: /Remove/ })).toBeVisible();
     await p.screenshot({ path: `${SHOTS}/03_note-right-click-${scheme === "dark" ? "night" : "day"}.png` });
     await menu.getByRole("button", { name: /^Italic/ }).click();
     await expect.poll(async () => p.evaluate((id) => (window as unknown as { __foundation: { getState(): { notes: Record<string, { text: string }> } } }).__foundation.getState().notes[id].text, note)).toContain(`_${sel.trim()}_`);

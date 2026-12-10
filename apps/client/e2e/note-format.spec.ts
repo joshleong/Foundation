@@ -189,6 +189,6 @@ test("4 · the right-click in the words is theirs; framing and the neuron view a
   await page.mouse.click(head.x + 10, head.y + head.height / 2, { button: "right" });
   await expect(menu).toBeVisible();
   await expect(menu).toContainText("Frame it");
-  await expect(menu).toContainText("Remove this note");
+  await expect(menu).toContainText("Remove");
   await page.keyboard.press("Escape");
 });

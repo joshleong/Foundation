@@ -325,9 +325,8 @@ test("1b · what a left drag does pick up: the paper pans, a card's bar moves it
   await ada.mouse.move(pm.x, pm.y, { steps: 4 });
   await settle(ada, 500);
   await expect(pic.locator(".frame-header")).toHaveCSS("visibility", "visible");
-  const fs = (await pic.locator(".frame-header .fs-open").boundingBox())!;
+  await expect(pic.locator('.frame-header [data-media-act="more"]')).toBeVisible();
   const cb = (await pic.locator(".frame-card").boundingBox())!;
-  expect(fs.y + fs.height, "full screen is on the bar, above the picture").toBeLessThanOrEqual(cb.y + 2);
   await ada.screenshot({ path: `${SHOTS}/02_image-corner-night.png`, clip: { x: cb.x - 30, y: cb.y - 30, width: cb.width + 60, height: cb.height + 60 } });
   const p0 = { o: (await obj(ada, ids.Picture))!, w: await world(ada) };
   await drag(ada, pm, { x: 70, y: 44 });

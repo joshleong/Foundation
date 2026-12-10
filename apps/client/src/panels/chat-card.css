@@ -44,7 +44,7 @@
   border-color: var(--line-strong);
 }
 .frame-card.panel-card.kind-chat.is-bare.ctx-active {
-  box-shadow: 0 0 0 2.5px var(--select);
+  box-shadow: 0 0 0 var(--ring-w) var(--ring-ink);
 }
 .panel-card.kind-chat.is-bare :is(.frame-body, .panel-inner),
 .chat-card.is-bare {

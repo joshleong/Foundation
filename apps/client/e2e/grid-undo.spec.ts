@@ -113,8 +113,9 @@ test("1 · an image is picked up anywhere on it; its bar rises over it, with ful
   await settle(ada, 500);
   await expect(s.locator(".frame-header")).toHaveCSS("visibility", "visible");
   await expect(s.locator(".frame-card")).toHaveCSS("cursor", "grab");
-  const fs = (await s.locator(".frame-header .fs-open").boundingBox())!;
-  expect(fs.y + fs.height, "full screen is on the bar, above the picture").toBeLessThanOrEqual(c.b.y + 2);
+  // (later the same day) a picture's chrome is a small pill: its handle and More, which holds full screen
+  await expect(s.locator('.frame-header [data-media-act="more"]')).toBeVisible();
+  await expect(s.locator(".frame-tray")).toHaveCount(0);
   await ada.screenshot({ path: `${SHOTS}/01_image-hover-night.png`, clip: { x: c.b.x - 40, y: c.b.y - 40, width: c.b.width + 80, height: c.b.height + 80 } });
 
   // picked up by the picture itself
@@ -129,10 +130,10 @@ test("1 · an image is picked up anywhere on it; its bar rises over it, with ful
   const c2 = await mid(ada, `.obj-slot[data-obj-id="${PIC}"] .frame-card`);
   await ada.mouse.move(c2.x, c2.y, { steps: 4 });
   await settle(ada, 500);
-  const btn = await mid(ada, `.obj-slot[data-obj-id="${PIC}"] .frame-header .fs-open`);
+  await s.locator('.frame-header [data-media-act="more"]').click();
   // a picture zooms in out of its card and fills the window (components/ImageView.tsx); Back returns the grid as it was
   const camBefore = await ada.locator(".world").evaluate((e) => (e as HTMLElement).style.transform);
-  await click(ada, btn.x, btn.y);
+  await ada.locator(".context-menu").getByRole("button", { name: /Full screen/ }).click();
   await expect(ada.locator(`.image-view[data-image-view="${PIC}"]`)).toBeVisible();
   await settle(ada, 600);
   const pic = (await ada.locator(".image-view-pic").boundingBox())!;
@@ -189,7 +190,7 @@ test("2 · Delete and the menu remove it; ⌘Z brings it back, ⇧⌘Z and Ctrl+
   await settle(ada, 1400);
   const v = await mid(ada, `.obj-slot[data-obj-id="${CLIP}"] .frame-card`);
   await click(ada, v.x, v.y, "right");
-  const item = ada.locator(".context-menu .menu-item", { hasText: "Remove this video" });
+  const item = ada.locator(".context-menu .menu-item", { hasText: /^.?\s*Remove/ });
   await expect(item).toBeVisible();
   await settle(ada, 300);
   await ada.screenshot({ path: `${SHOTS}/05_video-menu-night.png` });
@@ -236,6 +237,8 @@ test("4 · in a note, ⌘Z and Backspace are the note's", async () => {
   const pic = (await media(ada, PIC))!;
   // the note as its markdown (CodeMirror, through its bar's Markdown button), with the caret in it
   await ada.locator(`.obj-slot[data-obj-id="${NOTE}"] .note-rendered`).hover();
+  // (2026-12-09) a note's bar comes with its selection, not with the pointer: pick the note first
+  await ada.locator(`.obj-slot[data-obj-id="${NOTE}"] .frame-card`).click();
   await ada.locator(`.obj-slot[data-obj-id="${NOTE}"] .note-md-btn`).click();
   await ada.locator(`.obj-slot[data-obj-id="${NOTE}"] .cm-content`).waitFor();
   await ada.waitForFunction((i) => document.activeElement?.closest(`[data-obj-id="${i}"]`) != null, NOTE);

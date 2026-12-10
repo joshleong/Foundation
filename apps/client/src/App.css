@@ -125,8 +125,7 @@ body.resizing-v .section-card,
   position: absolute;
   inset: -1px;
   border-radius: inherit;
-  border: 1px solid var(--select);
-  box-shadow: 0 0 0 2px color-mix(in srgb, var(--color-pulse) 35%, transparent);
+  border: var(--ring-w) solid var(--ring-ink);
   opacity: 0;
   pointer-events: none;
   z-index: 5;
@@ -1357,7 +1356,7 @@ body.rewiring {
 .table-card.ctx-active,
 .map-card.ctx-active {
   box-shadow:
-    0 0 0 2.5px var(--select),
+    0 0 0 var(--ring-w) var(--ring-ink),
     0 2px 4px color-mix(in srgb, var(--color-frost) 8%, transparent),
     0 16px 32px color-mix(in srgb, var(--color-pulse) 14%, transparent);
 }
@@ -2662,7 +2661,7 @@ body.is-connecting .frame-card {
   left: calc(-1px - var(--ring-x, 0px));
   right: calc(-1px - var(--ring-x, 0px));
   border-radius: calc(var(--radius-card) + var(--ring-x, 0px));
-  box-shadow: 0 0 0 2.5px var(--select);
+  box-shadow: 0 0 0 var(--ring-w) var(--ring-ink);
   opacity: 0;
   pointer-events: none;
   transition:
@@ -3089,7 +3088,7 @@ body.is-viewer .chrome-icons .frame-card {
   border-color: var(--line-strong);
 }
 .frame-card.note-card.is-bare.ctx-active {
-  box-shadow: 0 0 0 2.5px var(--select);
+  box-shadow: 0 0 0 var(--ring-w) var(--ring-ink);
 }
 /* the note's two buttons in its bar (Background, Markdown): on, they are the pulse on its tint, like a mark in the toolbar */
 .frame-header .icon-btn:is(.note-md-btn, .note-bare-btn).is-on {
@@ -3253,7 +3252,7 @@ body.is-viewer .chrome-icons .frame-card {
   box-shadow: var(--shadow-card-lift);
 }
 .frame-card.media-card.ctx-active {
-  box-shadow: 0 0 0 2.5px var(--select);
+  box-shadow: 0 0 0 var(--ring-w) var(--ring-ink);
 }
 /* a dark drawing on a clear ground, turned light where the room is dark
    (--night-hard is 0 by day, so by day it shows as it is) */
@@ -5267,4 +5266,28 @@ body.is-file-drag :is(iframe, webview, embed, object) {
 }
 .menu-dot:not(.is-mark) {
   width: 10px;
+}
+
+/* A note's chrome comes with its selection, not with the pointer (2026-12-09, Josh: "With notes, don't show the
+   additional context menus on roll over, only on selection"): rolled over, a note is only itself; picked (pressed,
+   or with the caret in it), its bar is out above it with the rim, and its formatting below while it is written in.
+   Held or asked about, the bar is out as for any card. */
+.frame-anchor.bar-rise:not(.is-folded, .dragging, .is-confirming) > .frame-card.note-card:not(.ctx-active, :focus-within) > .frame-header {
+  visibility: hidden !important;
+  translate: 0 100% !important;
+  clip-path: inset(-4px 4px 100% 4px) !important;
+}
+.frame-anchor.bar-rise:not(.is-folded, .dragging, .is-confirming) > .frame-card.note-card:not(.ctx-active, :focus-within) {
+  --ring-top: 0px !important;
+  --ring-x: 0px !important;
+}
+.frame-anchor.bar-rise:not(.is-folded) > .frame-card.note-card.ctx-active > .frame-header {
+  visibility: visible;
+  translate: 0 0;
+  clip-path: inset(-4px 0 0 0);
+  transition-delay: 0s;
+}
+.frame-anchor.bar-rise:not(.is-folded) > .frame-card.note-card.ctx-active {
+  --ring-top: 36px;
+  --ring-x: 4px;
 }

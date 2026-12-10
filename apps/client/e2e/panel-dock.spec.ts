@@ -180,8 +180,8 @@ test("⌘C in a note with nothing selected copies its card, ⌘V pastes it; the 
   // the card's menu
   await ada.locator(`.obj-slot[data-obj-id="${ids.plan}"] .frame-anchor`).hover();
   await ada.locator(`.obj-slot[data-obj-id="${ids.plan}"] .frame-header .grip`).click({ button: "right" });
-  await expect(ada.getByRole("button", { name: /Copy this note/ })).toBeVisible();
-  await expect(ada.getByRole("button", { name: /Cut this note/ })).toBeVisible();
+  await expect(ada.getByRole("button", { name: /Copy/ })).toBeVisible();
+  await expect(ada.getByRole("button", { name: /Cut/ })).toBeVisible();
   await expect(ada.getByRole("button", { name: /Paste/ })).toBeVisible();
   await expect(ada.getByRole("button", { name: /Dock left/ })).toBeVisible();
   await ada.screenshot({ path: `${SHOTS}/07_card-menu-night.png` });

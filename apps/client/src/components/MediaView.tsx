@@ -37,6 +37,8 @@ import {
 } from "../lib/mediaStack";
 import "./media-card.css";
 import { clipActs, removeCard } from "./cardMenu";
+import { openNeuron } from "../neuron/open";
+import { requestSnap } from "../state/store";
 import { openContextMenu } from "./ContextMenu";
 import { toggleFullscreen } from "../lib/cardUse";
 import { useFileSrc } from "../lib/fileSrc";
@@ -103,11 +105,9 @@ const PictureView = memo(function PictureView({ item, pos, isActive, getScale }:
   const pic = all[at];
   const many = image && all.length > 1;
   const turn = (delta: number) => (viewer ? setPeek((((at + delta) % all.length) + all.length) % all.length) : showMediaPicture(item.id, { step: delta }));
-  const showAt = (i: number) => (viewer ? setPeek(i) : showMediaPicture(item.id, { to: i }));
   // cropping: the crop being drawn, until Done (or Enter) keeps it and Esc drops it
   const [cropDraft, setCropDraft] = useState<Crop | null>(null);
   const cropping = cropDraft !== null;
-  const [spread, setSpread] = useState(false);
   const natural = useNatural(image ? pic.src : null);
   // a picture is drawn from the smallest server/cached tier that's sharp at its drawn size,
   // reveals from a w=64 micro-preview on cold loads, and sheds VRAM after leaving the viewport
@@ -335,10 +335,13 @@ const PictureView = memo(function PictureView({ item, pos, isActive, getScale }:
     );
   }, [all.length, at, many]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  // More, on a pile's pill: the rest of what can be done with it, Delete last
-  const stackMore = (e: React.MouseEvent<HTMLElement>) => {
+  // More, on a picture's or a pile's pill: what can be done with it, Remove last (2026-12-09, Josh: "there are too
+  // many options when selecting images … the grab handle which should be simpler should also have a ... option for
+  // actual features of the image, render the image more simply without the animated grey context menu")
+  const more = (e: React.MouseEvent<HTMLElement>) => {
     const r = e.currentTarget.getBoundingClientRect();
     const fit = pic.fit ?? "cover";
+    const canInvert = clear && (night || !!pic.invert);
     openContextMenu(
       r.left,
       r.bottom + 6,
@@ -346,16 +349,20 @@ const PictureView = memo(function PictureView({ item, pos, isActive, getScale }:
         ...(viewer
           ? []
           : [
-              { icon: "⇱", label: "Take this picture out", action: () => void takeFromStack(item.id, at) },
-              { icon: "◱", label: fit === "cover" ? "Fit the whole picture" : "Fill the frame", action: () => setMediaView(item.id, at, { fit: fit === "cover" ? "contain" : "cover" }) },
-              { icon: "⌗", label: "Crop this picture…", action: startCrop },
-              ...(pic.crop ? [{ icon: "↺", label: "Uncrop this picture", action: () => setMediaView(item.id, at, { crop: null }) }] : []),
+              ...(many ? [{ icon: "⇱", label: "Take this picture out", action: () => void takeFromStack(item.id, at) }] : []),
+              { icon: "◱", label: fit === "cover" ? "Fit whole" : "Fill the frame", action: () => setMediaView(item.id, at, { fit: fit === "cover" ? "contain" : "cover" }) },
+              { icon: "⌗", label: "Crop…", action: startCrop },
+              ...(pic.crop ? [{ icon: "↺", label: "Uncrop", action: () => setMediaView(item.id, at, { crop: null }) }] : []),
+              ...(canInvert ? [{ icon: "◐", label: pic.invert ? "Show as it is" : "Invert on dark", action: () => setMediaView(item.id, at, { invert: !pic.invert }) }] : []),
+              { divider: true as const },
             ]),
-        { icon: "⧉", label: "Copy the pile", action: () => clipActs.copy?.(item.id, false) },
+        { icon: "⧉", label: many ? "Copy the pile" : "Copy", action: () => clipActs.copy?.(item.id, false) },
+        { icon: "◎", label: "Frame it", action: () => requestSnap({ kind: "object", id: item.id }) },
+        ...(many ? [] : [{ icon: "⌬", label: "Neuron view", action: () => openNeuron({ kind: "card", id: item.id }) }]),
         { icon: "⤢", label: "Full screen", action: () => void toggleFullscreen(item.id) },
-        ...(viewer ? [] : [{ divider: true as const }, { icon: "🗑", label: "Delete the pile…", danger: true, action: () => void removeCard(item.id) }]),
+        ...(viewer ? [] : [{ divider: true as const }, { icon: "🗑", label: many ? "Delete the pile…" : "Remove", danger: true, action: () => void removeCard(item.id) }]),
       ],
-      { kind: "Pile", name: `${all.length} pictures`, el: hostRef.current?.closest(".frame-card") ?? null },
+      { kind: many ? "Pile" : "Image", name: many ? `${all.length} pictures` : pic.name, el: hostRef.current?.closest(".frame-card") ?? null },
     );
   };
 
@@ -414,7 +421,7 @@ const PictureView = memo(function PictureView({ item, pos, isActive, getScale }:
           <>
             {/* a pile's bar is a small menu beside it (media-card.css): flip to the next picture. The rest of what can be
                 done with a pile is its right-click (cardMenu.ts) */}
-            {many && cropping && (
+            {cropping && (
               <span className="media-crop-acts">
                 <button type="button" className="rich-btn is-word is-on" onClick={keepCrop} data-media-act="crop-done" data-tip="Keep this crop (Enter)">
                   Done
@@ -434,19 +441,23 @@ const PictureView = memo(function PictureView({ item, pos, isActive, getScale }:
                     <DataOutGlyph />
                   </button>
                 )}
-                <button type="button" className="icon-btn media-more" aria-label="More for this pile" aria-haspopup="menu" data-tip="More" data-media-act="more" onClick={stackMore}>
+                <button type="button" className="icon-btn media-more" aria-label="More for this pile" aria-haspopup="menu" data-tip="More" data-media-act="more" onClick={more}>
                   <MoreDots />
                 </button>
               </>
             )}
-            {icons}
+            {!many && !cropping && (
+              <button type="button" className="icon-btn media-more" aria-label="More for this image" aria-haspopup="menu" data-tip="More" data-media-act="more" onClick={more}>
+                <MoreDots />
+              </button>
+            )}
           </>
         ) : undefined
       }
       icons={image ? undefined : icons}
       onTap={item.media === "video" ? () => setMediaFlag(item.id, { autoplay: !item.autoplay }) : undefined}
       bodyClass="media-body"
-      cardClass={"media-card" + (clear ? " is-clear" : "") + (many ? " is-stack" : "") + (cropping ? " is-cropping" : "") + (many && spread ? " is-spread" : "")}
+      cardClass={"media-card" + (clear ? " is-clear" : "") + (image ? " has-pill" : "") + (many ? " is-stack" : "") + (cropping ? " is-cropping" : "")}
       data={image ? { "media-id": item.id } : undefined}
       dropOnto={stackable ? dropOnto : undefined}
       overlay={
@@ -455,30 +466,6 @@ const PictureView = memo(function PictureView({ item, pos, isActive, getScale }:
             <StackPile under={pileUnder(all.length, at)} thumb={(i) => <PileFace src={all[i].src} />} />
             {peel && createPortal(<div className="media-peel" style={{ left: peel.x, top: peel.y, width: peel.w, height: peel.h, rotate: `${stackTilt(at)}deg` }} aria-hidden><PileFace src={pic.src} /></div>, document.body)}
           </>
-        ) : undefined
-      }
-      tray={
-        image && !many && !viewer ? (
-          <MediaTray
-            name={pic.name}
-            count={all.length}
-            at={at}
-            fit={pic.fit}
-            cropped={!!pic.crop}
-            cropping={cropping}
-            viewer={viewer}
-            spread={spread}
-            thumb={(i) => <Thumb src={all[i].src} />}
-            onFit={(fit) => setMediaView(item.id, at, { fit })}
-            onCrop={startCrop}
-            onCropDone={keepCrop}
-            onCropCancel={() => setCropDraft(null)}
-            onCropReset={() => (cropping ? setCropDraft(WHOLE) : setMediaView(item.id, at, { crop: null }))}
-            onStep={turn}
-            onShow={showAt}
-            onSpread={() => setSpread((s) => !s)}
-            onTakeOut={() => takeFromStack(item.id, at)}
-          />
         ) : undefined
       }
     >
@@ -688,12 +675,6 @@ export function StackEdges({ count }: { count: number }) {
       {count > 2 && <i />}
     </span>
   );
-}
-
-/** a stacked picture's thumbnail in the tray's strip, at the server's smallest size that's sharp there */
-function Thumb({ src }: { src: string }) {
-  const url = useFileSrc(src, true, { width: 64 });
-  return url ? <img src={url} alt="" draggable={false} decoding="async" /> : null;
 }
 
 export interface MediaTrayProps {

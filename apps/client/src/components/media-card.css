@@ -437,12 +437,12 @@ body.is-viewer .media-pile > i {
    More (the rest, Delete last). It is there while the pointer is on the pile or the pill, while the pile is the
    card that's held, and while a crop is drawn; it comes up on the spring. An unseen margin joins it to the pile so
    the pointer can cross to it. The pile itself is picked up anywhere on it. */
-.frame-anchor.bar-rise > .frame-card.media-card.is-stack {
+.frame-anchor.bar-rise > .frame-card.media-card.has-pill {
   --ring-x: 0px !important;
   --ring-top: 0px !important;
   --ring-bottom: 0px !important;
 }
-.frame-anchor.bar-rise > .frame-card.media-card.is-stack > .frame-header {
+.frame-anchor.bar-rise > .frame-card.media-card.has-pill > .frame-header {
   top: calc(100% + 10px);
   bottom: auto;
   left: auto;
@@ -468,15 +468,15 @@ body.is-viewer .media-pile > i {
     opacity var(--dur-quick) var(--ease-out-soft) 140ms,
     visibility 0s linear calc(140ms + var(--dur-pane));
 }
-.frame-anchor.bar-rise:is(.is-hover, .dragging, .is-confirming, :focus-within, .bar-linger) > .frame-card.media-card.is-stack > .frame-header,
-.frame-anchor.bar-rise > .frame-card.media-card.is-stack:is(.ctx-active, .is-cropping) > .frame-header {
+.frame-anchor.bar-rise:is(.is-hover, .dragging, .is-confirming, :focus-within, .bar-linger) > .frame-card.media-card.has-pill > .frame-header,
+.frame-anchor.bar-rise > .frame-card.media-card.has-pill:is(.ctx-active, .is-cropping) > .frame-header {
   translate: 0 0 !important;
   opacity: 1;
   visibility: visible;
   transition-delay: 0s;
 }
 @media (hover: hover) {
-  .frame-anchor.bar-rise:hover > .frame-card.media-card.is-stack > .frame-header {
+  .frame-anchor.bar-rise:hover > .frame-card.media-card.has-pill > .frame-header {
     translate: 0 0 !important;
     opacity: 1;
     visibility: visible;
@@ -484,12 +484,12 @@ body.is-viewer .media-pile > i {
   }
 }
 @media (prefers-reduced-motion: reduce) {
-  .frame-anchor.bar-rise > .frame-card.media-card.is-stack > .frame-header {
+  .frame-anchor.bar-rise > .frame-card.media-card.has-pill > .frame-header {
     transition: none;
   }
 }
 /* the bridge back to the pile, over the gap and the pile's showing edges */
-.frame-anchor.bar-rise > .frame-card.media-card.is-stack > .frame-header::before {
+.frame-anchor.bar-rise > .frame-card.media-card.has-pill > .frame-header::before {
   content: "";
   position: absolute;
   /* just the gap to the pile, never over the picture (a crop's grip at its corner stays the crop's) */
@@ -497,33 +497,33 @@ body.is-viewer .media-pile > i {
   z-index: -1;
 }
 /* the pile that's held stays over its neighbours, its pill with it */
-.frame-anchor.bar-rise:has(> .frame-card.media-card.is-stack.ctx-active) {
+.frame-anchor.bar-rise:has(> .frame-card.media-card.has-pill.ctx-active) {
   z-index: 3;
 }
 /* on it: flip, data out, neuron view, More. Nothing of the bar every card wears but its neuron view */
-.frame-card.media-card.is-stack > .frame-header > :is(.frame-title, .grip),
-.frame-card.media-card.is-stack > .frame-header :is(.frame-it-btn, .float-btn, .fs-open, .is-remove) {
+.frame-card.media-card.has-pill > .frame-header > :is(.frame-title, .grip),
+.frame-card.media-card.has-pill > .frame-header :is(.frame-it-btn, .float-btn, .fs-open, .is-remove) {
   display: none;
 }
-.frame-card.media-card.is-stack > .frame-header > .header-actions {
+.frame-card.media-card.has-pill > .frame-header > .header-actions {
   margin-left: 0;
   align-items: center;
   gap: 2px;
 }
-.frame-card.media-card.is-stack > .frame-header .icon-btn {
+.frame-card.media-card.has-pill > .frame-header .icon-btn {
   width: 30px;
   height: 28px;
   border-radius: var(--radius-pill);
   color: var(--color-mist);
 }
-.frame-card.media-card.is-stack > .frame-header .media-more {
+.frame-card.media-card.has-pill > .frame-header .media-more {
   order: 9;
 }
-.frame-card.media-card.is-stack > .frame-header .media-crop-acts {
+.frame-card.media-card.has-pill > .frame-header .media-crop-acts {
   display: inline-flex;
   gap: 2px;
 }
-.frame-card.media-card.is-stack > .frame-header .media-crop-acts .rich-btn {
+.frame-card.media-card.has-pill > .frame-header .media-crop-acts .rich-btn {
   height: 28px;
   border-radius: var(--radius-pill);
 }
@@ -562,6 +562,6 @@ body.is-viewer .media-pile > i {
   outline: 2px solid var(--color-pulse);
   outline-offset: 1px;
 }
-.frame-anchor.bar-rise > .frame-card.media-card.is-stack.is-cropping > .frame-header::before {
+.frame-anchor.bar-rise > .frame-card.media-card.has-pill.is-cropping > .frame-header::before {
   display: none;
 }
