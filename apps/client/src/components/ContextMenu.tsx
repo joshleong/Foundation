@@ -111,6 +111,39 @@ function Glyph({ icon }: { icon?: string }) {
   return <>{icon ?? ""}</>;
 }
 
+/** a panel's mark on the menu's index: what you add, what is live, logic on the wires, the form tools */
+function PageMark({ col }: { col: MenuCol }) {
+  const p = { width: 14, height: 14, viewBox: "0 0 16 16", fill: "none", stroke: "currentColor", strokeWidth: 1.5, strokeLinecap: "round" as const, strokeLinejoin: "round" as const, "aria-hidden": true };
+  if (col === "add")
+    return (
+      <svg {...p}>
+        <rect x="2.5" y="2.5" width="11" height="11" rx="2" />
+        <path d="M8 5.5v5M5.5 8h5" />
+      </svg>
+    );
+  if (col === "live")
+    return (
+      <svg {...p}>
+        <circle cx="8" cy="8" r="2" fill="currentColor" stroke="none" />
+        <path d="M4.2 11.8a5.4 5.4 0 0 1 0-7.6M11.8 4.2a5.4 5.4 0 0 1 0 7.6" />
+      </svg>
+    );
+  if (col === "logic")
+    return (
+      <svg {...p}>
+        <circle cx="3.5" cy="4" r="1.5" />
+        <circle cx="3.5" cy="12" r="1.5" />
+        <circle cx="12.5" cy="8" r="1.5" />
+        <path d="M5 4h2.5c1.5 0 1.5 4 3.5 4M5 12h2.5c1.5 0 1.5-4 3.5-4" />
+      </svg>
+    );
+  return (
+    <svg {...p}>
+      <path d="M9.5 2.5a3.5 3.5 0 0 0-3.3 4.7L2.5 11v2.5H5l3.8-3.7a3.5 3.5 0 0 0 4.6-4.2l-2 2-1.8-.4-.4-1.8 2-2a3.5 3.5 0 0 0-1.7-.9z" />
+    </svg>
+  );
+}
+
 /** what's inside the menu: the list, or the zones of a grouped one. `onRun` is called before an item acts (the menu closes). */
 export function MenuBody({ items, onRun }: { items: MenuItem[]; onRun?: () => void }) {
   const lay = layoutMenu(items);
@@ -257,9 +290,14 @@ export function MenuBody({ items, onRun }: { items: MenuItem[]; onRun?: () => vo
                   {page.items.map((item, i) => row(item, i, page.col))}
                 </motion.div>
                 {pages.length > 1 && (
-                  <div className="menu-dots" role="tablist" aria-label="Pages">
+                  // the index of the menu's panels (2026-12-09, Josh: "a small index of the other panels as well, with
+                  // icons describing each"): one mark for each panel, named on roll-over; a panel that runs over
+                  // several pages shows a dot for each page beside its mark
+                  <div className="menu-dots" role="tablist" aria-label="Panels">
                     {pages.map((p, i) => (
-                      <button key={i} type="button" role="tab" tabIndex={-1} aria-selected={i === pageAt} aria-label={`${p.caption}${p.parts > 1 ? ` ${p.part} of ${p.parts}` : ""}`} data-tip={p.caption} className={"menu-dot" + (i === pageAt ? " is-on" : "") + (p.part === 1 && i > 0 ? " is-first" : "")} data-menu-dot={i} onClick={() => turn(i - pageAt)} />
+                      <button key={i} type="button" role="tab" tabIndex={-1} aria-selected={i === pageAt} aria-label={`${p.caption}${p.parts > 1 ? ` ${p.part} of ${p.parts}` : ""}`} data-tip={p.caption} className={"menu-dot" + (p.part === 1 ? " is-mark" : "") + (i === pageAt ? " is-on" : "") + (p.part === 1 && i > 0 ? " is-first" : "")} data-menu-dot={i} onClick={() => turn(i - pageAt)}>
+                        {p.part === 1 && <PageMark col={p.col} />}
+                      </button>
                     ))}
                   </div>
                 )}
@@ -385,25 +423,28 @@ export function ContextMenuView() {
   const items = menu && scope?.name && menu.items[0]?.heading === scope.name ? menu.items.slice(menu.items[1]?.divider ? 2 : 1) : menu?.items;
 
   return (
+    <>
+      {/* outside the presence below: gone the moment the menu closes, not when its fade ends, so the press that
+          follows a choice is never taken by a menu that has already gone. A press outside closes it and does nothing
+          else: it does not take the focus from where it was, and it does not reach the grid (no pan, no click) */}
+      {menu && (
+        <div
+          className="menu-backdrop"
+          onMouseDown={(e) => e.preventDefault()}
+          onPointerDown={(e) => {
+            e.preventDefault();
+            e.stopPropagation();
+            closeContextMenu();
+          }}
+          onContextMenu={(e) => {
+            e.preventDefault();
+            closeContextMenu();
+          }}
+        />
+      )}
     <AnimatePresence>
       {menu && lay && (
         <>
-          {/* a press outside closes it and does nothing else: it doesn't take the focus from where it was (the words
-              being written stay written in) and it doesn't reach the grid (no pan, no click) */}
-          <div
-            key="backdrop"
-            className="menu-backdrop"
-            onMouseDown={(e) => e.preventDefault()}
-            onPointerDown={(e) => {
-              e.preventDefault();
-              e.stopPropagation();
-              closeContextMenu();
-            }}
-            onContextMenu={(e) => {
-              e.preventDefault();
-              closeContextMenu();
-            }}
-          />
           {/* under the pointer, as it opens: a ring blooms, so a menu is seen to come from this spot */}
           <motion.div
             key={`bloom${menu.n}`}
@@ -432,5 +473,6 @@ export function ContextMenuView() {
         </>
       )}
     </AnimatePresence>
+    </>
   );
 }

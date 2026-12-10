@@ -5,7 +5,15 @@ the things that run in it. It is a carrier and a face like a card (`cards.md`), 
 person reads and edits its name while working on what is inside. The owner's review of 2026-12-09 set
 the rules below; his words are quoted where a rule is his.
 
-## The head is always out
+## Its tools stay behind it until asked
+
+The owner, later on 2026-12-09, revising the rule below: "Perhaps the section header should push in the section as the icons push out behind from the section panel on both the top and the bottom … when you click the menu option the menu pushes out from the back and makes the section slightly smaller to accommodate … make the section header and footer a bit larger and more legible."
+
+- **At rest a container shows its name and a menu, nothing else.** Pressed, its head and its foot push out from behind it inside its own bounds, and its panel moves in to make room, so no neighbour moves and nothing on it is covered. One container's tools are out at a time.
+- **Archive before delete.** Taking a container away keeps what it holds, and it can be brought back; delete is the second, worded, asking button.
+- **What pushes out is larger than what rests.** Tools a person reads and aims at get 28 px presses and 14 px words; the rest state stays quiet.
+
+## The head is always out (superseded the same day by the section above; kept for the reasoning)
 
 - **A container whose name a person needs at rest shows its head at rest.** "In the case of the
   section I think it's always good to have the header out there so you can see and edit the name of

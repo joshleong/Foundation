@@ -77,6 +77,8 @@ interface Props {
   icons?: ReactNode;
   /** a `bar` card that is also picked up anywhere on its body, as an `icons` card is (a picture: MediaView.tsx) */
   grabBody?: boolean;
+  /** parts of the card that pick the whole card up, by selector (a pile's showing edges: MediaView.tsx) */
+  grabAt?: string;
   /** for `icons` chrome: a click on the card's body (a video plays or pauses) */
   onTap?(): void;
   /** full screen: an address to open in a tab from its bar */
@@ -124,6 +126,7 @@ export function ObjectFrame({
   chrome = "bar",
   icons,
   grabBody,
+  grabAt,
   onTap,
   openUrl,
   confirmRemove,
@@ -429,11 +432,11 @@ export function ObjectFrame({
           setActiveObject(id);
           // an image or a video is picked up anywhere on it (the corner's buttons and the resize corner excepted);
           // a picture with a bar too, by its face (its bar holds its own press)
-          if (chrome === "icons" || (grabBody && !offBody(e))) onHeaderDown(e);
+          if (chrome === "icons" || (grabBody && !offBody(e)) || (grabAt && (e.target as Element).closest?.(grabAt))) onHeaderDown(e);
         }}
         {...(chrome === "icons"
           ? { onPointerMove: onHeaderMove, onPointerUp: onHeaderUp, onPointerCancel: onHeaderUp }
-          : grabBody
+          : grabBody || grabAt
             ? { onPointerMove: (e: React.PointerEvent) => offBody(e) || onHeaderMove(e), onPointerUp: (e: React.PointerEvent) => offBody(e) || onHeaderUp(e), onPointerCancel: (e: React.PointerEvent) => offBody(e) || onHeaderUp(e) }
             : {})}
         // a tap (a press let go where it was) on a video plays or pauses it; a click is on the card, which holds the press

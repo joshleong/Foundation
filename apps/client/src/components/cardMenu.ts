@@ -80,44 +80,44 @@ export function cardMenuItems(id: string, at?: { x: number; y: number }): MenuIt
   const put = placedBy(id);
   if (put) items.push({ label: placedWords(put), disabled: true });
   // a note on this card, in its margin, from this person (shell/TrailMarks.tsx)
-  if (!viewer) items.push({ icon: "✎", label: "Leave a note on this…", action: () => writeMarginNote(id) });
+  if (!viewer) items.push({ icon: "✎", label: "Add a note…", action: () => writeMarginNote(id) });
 
   // someone, in ChatForm, about this card (chat/ping.ts): whom I pinged lately, who made it, who's here, who worked here
-  items.push({ icon: "@", label: "Ping someone about this…", action: () => pingAboutCard(id, at?.x ?? window.innerWidth / 2 - 150, at?.y ?? 120) });
+  items.push({ icon: "@", label: "Ping…", hint: "A person or an agent, in ChatForm, about this", action: () => pingAboutCard(id, at?.x ?? window.innerWidth / 2 - 150, at?.y ?? 120) });
   items.push({ icon: "◎", label: "Frame it", action: () => requestSnap({ kind: "object", id }) });
-  items.push({ icon: "⌬", label: "Neuron view: what flows in and out", action: () => openNeuron({ kind: "card", id }) });
+  items.push({ icon: "⌬", label: "Neuron view", hint: "What flows in and out", action: () => openNeuron({ kind: "card", id }) });
   items.push({ icon: "⤢", label: `Full screen  ${keys("mod+enter")}`, action: () => void toggleFullscreen(id) });
   if (!viewer && !hosted && !o.pinned && !("media" in o))
     items.push(o.folded ? { icon: "▢", label: "Restore", action: () => setObjectFolded(id, false) } : { icon: "▁", label: "Minimize", action: () => setObjectFolded(id, true) });
 
   if (!viewer) {
     const place: MenuItem[] = [];
-    if (canPin(o)) place.push(o.pinned ? { icon: "◱", label: "Unpin: back to a card", action: () => setObjectPinned(id, false) } : { icon: "⊟", label: "Pin to the section: span it", action: () => setObjectPinned(id, true) });
+    if (canPin(o)) place.push(o.pinned ? { icon: "◱", label: "Unpin", action: () => setObjectPinned(id, false) } : { icon: "⊟", label: "Pin to section", action: () => setObjectPinned(id, true) });
     if (isPanel(o) && isHostable(o.panel) && sec) {
       if (hosted) place.push({ icon: "◱", label: "Show as a card", action: () => setSectionHost(o.sectionId, null) });
-      else if (objectsInSection(o.sectionId).length === 1) place.push({ icon: "◳", label: "Let it fill the section", action: () => setSectionHost(o.sectionId, id) });
+      else if (objectsInSection(o.sectionId).length === 1) place.push({ icon: "◳", label: "Fill the section", action: () => setSectionHost(o.sectionId, id) });
     }
     if (!hosted && !o.pinned) {
       const side = o.float ? undefined : o.side;
       // docked: in the flow, or at a side of the section, the section's height (store.setObjectSide)
       if (o.float || side) place.push({ icon: "⌗", label: side ? "Dock into the flow" : "Dock into the section", action: () => setObjectSide(id, null) });
-      if (side !== "left") place.push({ icon: "◧", label: "Dock to the section's left side", action: () => setObjectSide(id, "left") });
-      if (side !== "right") place.push({ icon: "◨", label: "Dock to the section's right side", action: () => setObjectSide(id, "right") });
+      if (side !== "left") place.push({ icon: "◧", label: "Dock left", action: () => setObjectSide(id, "left") });
+      if (side !== "right") place.push({ icon: "◨", label: "Dock right", action: () => setObjectSide(id, "right") });
       if (!o.float) place.push({ icon: "✥", label: "Float freely", action: () => setObjectFloat(id, true) });
       // unlocked, it lies over the other cards and they don't make room for it (store.setObjectFree); a free-floating
       // section's cards all do
       if (!sec?.free)
-        place.push(o.free && o.float ? { icon: "▣", label: "Lock: the other cards make room for it", action: () => setObjectFree(id, false) } : { icon: "❐", label: "Unlock: float over the other cards", action: () => setObjectFree(id, true) });
+        place.push(o.free && o.float ? { icon: "▣", label: "Lock", hint: "The other cards make room for it", action: () => setObjectFree(id, false) } : { icon: "❐", label: "Unlock", hint: "Float over the other cards", action: () => setObjectFree(id, true) });
     }
     if (place.length) items.push({ divider: true }, ...place);
   }
 
   // copy, cut and paste: the keys' own (lib/cardClipboard.ts); a viewer copies
   if (clipActs.copy) {
-    const clip: MenuItem[] = [{ icon: "⧉", label: `Copy this ${word}  ${keys("mod+C")}`, action: () => clipActs.copy?.(id, false) }];
+    const clip: MenuItem[] = [{ icon: "⧉", label: `Copy  ${keys("mod+C")}`, action: () => clipActs.copy?.(id, false) }];
     if (!viewer) {
-      clip.push({ icon: "✂", label: `Cut this ${word}  ${keys("mod+X")}`, action: () => clipActs.copy?.(id, true) });
-      clip.push({ icon: "⎘", label: `Paste a copied card here  ${keys("mod+V")}`, disabled: !clipActs.canPaste?.(), action: () => clipActs.paste?.(at) });
+      clip.push({ icon: "✂", label: `Cut  ${keys("mod+X")}`, action: () => clipActs.copy?.(id, true) });
+      clip.push({ icon: "⎘", label: `Paste  ${keys("mod+V")}`, disabled: !clipActs.canPaste?.(), action: () => clipActs.paste?.(at) });
     }
     items.push({ divider: true }, ...clip);
   }
@@ -130,7 +130,7 @@ export function cardMenuItems(id: string, at?: { x: number; y: number }): MenuIt
     else if (!viewer)
       more.push({
         icon: "▤",
-        label: "Make it a page (in Notes)",
+        label: "Make it a page",
         action: () => {
           const board = activeBoard()?.boardId;
           if (!board) return;
@@ -150,11 +150,11 @@ export function cardMenuItems(id: string, at?: { x: number; y: number }): MenuIt
     more.push(
       pageInBrowser(o)
         ? { icon: "▭", label: "Show it in a frame", action: () => updatePanel(id, { via: "frame" }) }
-        : { icon: "◉", label: "Show it in the real browser", action: () => updatePanel(id, { via: "browser", panel: "app" }) },
+        : { icon: "◉", label: "Show in the browser", action: () => updatePanel(id, { via: "browser", panel: "app" }) },
     );
   more.push({
     icon: "⌁",
-    label: "Copy a link to it",
+    label: "Copy link",
     action: () => {
       const url = new URL(window.location.href);
       url.hash = "";
@@ -169,6 +169,6 @@ export function cardMenuItems(id: string, at?: { x: number; y: number }): MenuIt
   });
   items.push({ divider: true }, ...more);
 
-  if (!viewer) items.push({ divider: true }, { icon: "🗑", label: `Remove this ${word}  ${keys(IS_MAC ? "⌫" : "Del")}`, danger: true, action: () => void removeCard(id) });
+  if (!viewer) items.push({ divider: true }, { icon: "🗑", label: `Remove  ${keys(IS_MAC ? "⌫" : "Del")}`, danger: true, action: () => void removeCard(id) });
   return items;
 }

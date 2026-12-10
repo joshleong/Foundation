@@ -5,7 +5,6 @@
  */
 
 import { openNeuron } from "../neuron/open";
-import { openCouncil } from "../lib/councilOpen";
 import { newCharacter } from "../lib/characterStudio";
 import { addCollection, addCharacterPipeline } from "../lib/collections";
 import { api } from "../lib/api";
@@ -41,6 +40,8 @@ import {
   mergeSections,
   pickSection,
   setSectionFree,
+  archivePlan,
+  archiveSection,
   type PanelMeta,
   type Section,
 } from "../state/store";
@@ -103,23 +104,23 @@ export function sectionMenuItems(section: Section, pt: { x: number; y: number } 
   // row of icon buttons along the bottom, each named on roll-over
   const tag = (group: MenuGroup, items: MenuItem[]): MenuItem[] => items.map((it) => ({ ...it, group }));
   return [
-    // an agent first: the section is somewhere agents build with you
-    { icon: "⚇", label: "Council: ask this section's agents…", agent: true, action: () => openCouncil({ kind: "section", id: section.id }) },
+    // (2026-12-09, Josh: "the ping feature should be able to ping humans and agents so no need to have the council
+    // feature in the context menu": Ping reaches a person or an agent, chat/ping.ts)
     // someone, in ChatForm, about this section (chat/ping.ts)
-    { icon: "@", label: "Ping someone about this section…", action: () => pingAboutSection(section.id, screen?.x ?? window.innerWidth / 2 - 150, screen?.y ?? 120) },
+    { icon: "@", label: "Ping…", hint: "A person or an agent, in ChatForm, about this section", action: () => pingAboutSection(section.id, screen?.x ?? window.innerWidth / 2 - 150, screen?.y ?? 120) },
     // a card copied off a grid (lib/cardClipboard.ts) goes down where the section was right-clicked
-    ...(clipActs.canPaste?.() ? [{ icon: "⎘", label: `Paste the copied card here  ${keys("mod+V")}`, action: () => clipActs.paste?.(screen ?? undefined) }] : []),
+    ...(clipActs.canPaste?.() ? [{ icon: "⎘", label: `Paste  ${keys("mod+V")}`, action: () => clipActs.paste?.(screen ?? undefined) }] : []),
     ...tag("add", [
     { heading: "Add" },
     { icon: "¶", label: "Note", action: () => addNote(section.id, undefined, at(NOTE_W, NOTE_H)) },
     // a voice or video note opens the recorder (notes/); never a viewer's
-    ...(getUi().role === "viewer" ? [] : [{ icon: "◉", label: "Voice or video note…", action: () => openNoteRecorder(section.id) }]),
+    ...(getUi().role === "viewer" ? [] : [{ icon: "◉", label: "Record note", action: () => openNoteRecorder(section.id) }]),
     { icon: "⊞", label: "Table", action: () => createTable(section.id) },
     { icon: "◍", label: "Map", action: () => createMap(section.id) },
-    { icon: "⇪", label: "Image, video or file…", action: () => upload() },
+    { icon: "⇪", label: "Media", action: () => upload() },
     {
       icon: "◳",
-      label: "App or web page…",
+      label: "App or page",
       action: () => {
         setActiveSection(section.id);
         setUi({ command: true });
@@ -133,17 +134,17 @@ export function sectionMenuItems(section: Section, pt: { x: number; y: number } 
     { icon: "#", label: "ChatForm channel", action: () => void addChatPicker(section.id, at(CHAT_CARD.w, CHAT_CARD.h)) },
     { icon: "#", label: "Slack channel", action: () => addPanel(section.id, { panel: "slack", name: "Slack", ...at(420, 520) }) },
     // one VM, three weights (2026-12-02, Josh): the section bar holds them in one button
-    { icon: "▣", label: "Docker VM · light", action: () => startMachine(section.id, at(760, 520), "docker") },
-    { icon: "▣", label: "Kiri VM · medium", action: () => startMachine(section.id, at(760, 520), "kiri") },
-    { icon: "▣", label: "QEMU VM · heavy", action: () => startVm(section.id, at(800, 700)) },
-    { icon: "▣", label: "Tailnet computer · remote", action: () => startRemote(section.id, at(960, 680)) },
+    { icon: "▣", label: "Docker VM", action: () => startMachine(section.id, at(760, 520), "docker") },
+    { icon: "▣", label: "Kiri VM", action: () => startMachine(section.id, at(760, 520), "kiri") },
+    { icon: "▣", label: "QEMU VM", action: () => startVm(section.id, at(800, 700)) },
+    { icon: "▣", label: "Tailnet computer", action: () => startRemote(section.id, at(960, 680)) },
     { icon: "⎈", label: "Kubernetes cluster", action: () => void layCluster(section.id) },
     ...tellSlack,
     { icon: "☺", label: "Character: 3D", action: () => void newCharacter(section.id, "model") },
-    { icon: "☺", label: "Character: mesh avatar", action: () => void newCharacter(section.id, "mesh") },
+    { icon: "☺", label: "Character: mesh", action: () => void newCharacter(section.id, "mesh") },
     { icon: "❖", label: "Collection", action: () => addCollection(section.id, at(360, 420)) },
     { icon: "⇢", label: "Character pipeline", action: () => void addCharacterPipeline(section) },
-    { icon: "◨", label: "All agents on this grid", action: () => openAgentsPane(section.id) },
+    { icon: "◨", label: "Agents", action: () => openAgentsPane(section.id) },
     ]),
     // logic nodes on the wires (lib/logicNodes.ts); never a viewer's
     ...(getUi().role === "viewer" ? [] : logicMenuItems(section.id, at)),
@@ -201,13 +202,13 @@ export function sectionBarMenuItems(section: Section, { host, hostable, isOpen, 
   const grid = host ? gridOfSection(host) : null;
   return [
     ...(viewer ? [] : [{ icon: "✎", label: "Rename…", action: rename }]),
-    { icon: "⤢", label: "Fit it to the screen", action: () => requestSnap({ kind: "section" as const, id }) },
+    { icon: "⤢", label: "Fit", action: () => requestSnap({ kind: "section" as const, id }) },
     ...(isOpen
       ? [{ icon: "⤡", label: "Back up a level", action: () => levelUp() }]
       : grid
         ? [
             { icon: "▦", label: "Open the grid", action: () => openGrid(grid) },
-            { icon: "⤓", label: "Put the grid back into this section…", action: () => askGrid(id, "back") },
+            { icon: "⤓", label: "Put the grid back…", action: () => askGrid(id, "back") },
           ]
         : [{ icon: "▦", label: isGrid ? "Open its grid" : "Open as its own grid", action: () => (isGrid ? openLevel(id) : host ? askGrid(id) : openAsGrid(id, host)) }]),
     ...(host || isGrid || viewer
@@ -219,13 +220,12 @@ export function sectionBarMenuItems(section: Section, { host, hostable, isOpen, 
           { icon: "❏", label: "Free-floating", on: !!section.free, hint: "Cards stand where you put them and may overlap", row: "lay", short: "Free-floating", action: () => setSectionFree(id, true) },
         ]),
     { divider: true as const },
-    { icon: "⚇", label: "Council: this section's agents…", agent: true, action: () => openCouncil({ kind: "section", id }) },
-    { icon: "⌬", label: "Neuron view: what flows in and out", action: () => openNeuron({ kind: "section", id }) },
-    { icon: "◨", label: "All agents on this grid", action: () => openAgentsPane(id) },
+    { icon: "⌬", label: "Neuron view", hint: "What flows in and out", action: () => openNeuron({ kind: "section", id }) },
+    { icon: "◨", label: "Agents", action: () => openAgentsPane(id) },
     ...(host
-      ? [{ icon: "◱", label: `Show ${host.name} as a card`, action: () => setSectionHost(id, null) }]
+      ? [{ icon: "◱", label: "Show as a card", action: () => setSectionHost(id, null) }]
       : hostable
-        ? [{ icon: "◳", label: `Let ${hostable.name} fill the section`, action: () => setSectionHost(id, hostable.id) }]
+        ? [{ icon: "◳", label: "Fill the section", action: () => setSectionHost(id, hostable.id) }]
         : []),
     ...(viewer
       ? []
@@ -239,10 +239,21 @@ export function sectionBarMenuItems(section: Section, { host, hostable, isOpen, 
           { icon: "↑", label: "Insert a section above", row: "shape", action: () => addSectionAs(id, "above", sectionStartDefault()) },
           { icon: "↓", label: "Insert a section below", row: "shape", action: () => addSectionAs(id, "below", sectionStartDefault()) },
           { divider: true as const },
-          { icon: "☐", label: "Pick it, to merge or split with others  Shift+click", action: () => pickSection(id) },
-          { icon: "🗑", label: "Remove section…", danger: true, disabled: !canRemove, action: () => requestRemoveSection(id) },
+          { icon: "☐", label: "Pick  Shift+click", hint: "Pick it with others, to merge or split them", action: () => pickSection(id) },
+          // off the grid with every card kept, restored from the grid's ⓘ; not an opened section's (2026-12-09)
+          ...(isOpen ? [] : [archiveItem(id)]),
+          { icon: "🗑", label: "Delete…", danger: true, disabled: !canRemove, action: () => requestRemoveSection(id) },
         ]),
   ];
+}
+
+/** Archive, on a menu: off the grid with every card kept; when it can't be, the row says why and is not pressed */
+function archiveItem(id: string): MenuItem {
+  const plan = archivePlan(id);
+  const name = getState().sections[id]?.name ?? "section";
+  return "why" in plan
+    ? { icon: "⊟", label: `Archive: ${plan.why.toLowerCase()}`, disabled: true, action: () => {} }
+    : { icon: "⊟", label: "Archive", hint: "Off the grid, every card kept", action: () => archiveSection(id) && toast(`${name} is archived, every card kept. Restore it from the grid's ⓘ`, "ok") };
 }
 
 /**
@@ -253,11 +264,11 @@ export function pickedSectionsMenu(ids: string[]): MenuItem[] {
   const plan = mergePlan(ids);
   const n = ids.length;
   return [
-    { icon: "▭", label: "why" in plan ? `Merge into one: ${plan.why.toLowerCase()}` : `Merge ${n} sections into one`, disabled: "why" in plan, action: () => void mergeSections(ids) },
-    { icon: "◫", label: `Split each into two columns`, action: () => splitSections(ids, "h") },
-    { icon: "⬓", label: `Split each into two rows`, action: () => splitSections(ids, "v") },
+    { icon: "▭", label: "why" in plan ? `Merge into one: ${plan.why.toLowerCase()}` : `Merge ${n}`, disabled: "why" in plan, action: () => void mergeSections(ids) },
+    { icon: "◫", label: "Split columns", action: () => splitSections(ids, "h") },
+    { icon: "⬓", label: "Split rows", action: () => splitSections(ids, "v") },
     { divider: true },
-    { icon: "✕", label: "Let them go", action: () => pickSection(null, "clear") },
+    { icon: "✕", label: "Clear", action: () => pickSection(null, "clear") },
   ];
 }
 

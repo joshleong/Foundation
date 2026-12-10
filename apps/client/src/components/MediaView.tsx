@@ -14,6 +14,7 @@ import {
   stackMedia,
   subscribe,
   takeFromStack,
+  stackToTable,
   CONTENT_PAD,
 } from "../state/store";
 import { getUi, useUi } from "../state/ui";
@@ -35,6 +36,9 @@ import {
   type Fit,
 } from "../lib/mediaStack";
 import "./media-card.css";
+import { clipActs, removeCard } from "./cardMenu";
+import { openContextMenu } from "./ContextMenu";
+import { toggleFullscreen } from "../lib/cardUse";
 import { useFileSrc } from "../lib/fileSrc";
 import { useCardUpload, type CardUpload } from "../lib/uploads";
 import { fetchFile } from "../lib/api";
@@ -253,12 +257,13 @@ const PictureView = memo(function PictureView({ item, pos, isActive, getScale }:
   const [peel, setPeel] = useState<{ x: number; y: number; w: number; h: number } | null>(null);
   const peelRef = useRef<{ id: number; x0: number; y0: number; dx: number; dy: number; on: boolean } | null>(null);
   const peelHandlers = {
-    onPointerDown: (e: React.PointerEvent<HTMLDivElement>) => {
-      if (e.button !== 0 || (e.target as Element).closest("button")) return;
-      const r = e.currentTarget.getBoundingClientRect();
+    onPointerDown: (e: React.PointerEvent<HTMLElement>) => {
+      if (e.button !== 0 || !hostRef.current) return;
+      e.stopPropagation();
+      const r = hostRef.current.getBoundingClientRect();
       peelRef.current = { id: e.pointerId, x0: e.clientX, y0: e.clientY, dx: e.clientX - r.left, dy: e.clientY - r.top, on: false };
     },
-    onPointerMove: (e: React.PointerEvent<HTMLDivElement>) => {
+    onPointerMove: (e: React.PointerEvent<HTMLElement>) => {
       const p = peelRef.current;
       if (!p || p.id !== e.pointerId) return;
       if (!p.on) {
@@ -270,15 +275,16 @@ const PictureView = memo(function PictureView({ item, pos, isActive, getScale }:
           /* synthetic */
         }
       }
-      const r = e.currentTarget.getBoundingClientRect();
-      setPeel({ x: e.clientX - p.dx, y: e.clientY - p.dy, w: r.width, h: r.height });
+      const r = hostRef.current?.getBoundingClientRect();
+      if (r) setPeel({ x: e.clientX - p.dx, y: e.clientY - p.dy, w: r.width, h: r.height });
     },
-    onPointerUp: (e: React.PointerEvent<HTMLDivElement>) => {
+    onPointerUp: (e: React.PointerEvent<HTMLElement>) => {
       const p = peelRef.current;
       peelRef.current = null;
       if (!p || !p.on) return;
       setPeel(null);
-      const host = e.currentTarget;
+      const host = hostRef.current;
+      if (!host) return;
       const r = host.getBoundingClientRect();
       // back on the pile (the pointer still on its face): nothing changes
       if (e.clientX >= r.left && e.clientX <= r.right && e.clientY >= r.top && e.clientY <= r.bottom) return;
@@ -303,29 +309,55 @@ const PictureView = memo(function PictureView({ item, pos, isActive, getScale }:
     return () => window.removeEventListener("keydown", key, true);
   }, [!!peel]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  // a pile's tools, on its floating menu (a lone picture's are the line under its foot: the same MediaTray)
-  const stackTools = many ? (
-    <MediaTray
-      name={pic.name}
-      count={all.length}
-      at={at}
-      fit={pic.fit}
-      cropped={!!pic.crop}
-      cropping={cropping}
-      viewer={viewer}
-      spread={spread}
-      thumb={(i) => <Thumb src={all[i].src} />}
-      onFit={(fit) => setMediaView(item.id, at, { fit })}
-      onCrop={startCrop}
-      onCropDone={keepCrop}
-      onCropCancel={() => setCropDraft(null)}
-      onCropReset={() => (cropping ? setCropDraft(WHOLE) : setMediaView(item.id, at, { crop: null }))}
-      onStep={turn}
-      onShow={showAt}
-      onSpread={() => setSpread((s) => !s)}
-      onTakeOut={() => takeFromStack(item.id, at)}
-    />
-  ) : null;
+  // A picture that comes onto the pile lands on it (2026-12-09, Josh: "it should go to the top of the stack and
+  // settle down … a little springier"): the top picture drops from a little above and larger, turned as it was
+  // carried, and settles square on a spring. Turning to another picture is the same, smaller. Not with reduced motion.
+  const pileWas = useRef({ n: all.length, at });
+  useEffect(() => {
+    const was = pileWas.current;
+    pileWas.current = { n: all.length, at };
+    const el = hostRef.current;
+    if (!el || !many || (was.n === all.length && was.at === at) || typeof el.animate !== "function") return;
+    if (window.matchMedia?.("(prefers-reduced-motion: reduce)").matches) return;
+    const dropped = all.length > was.n;
+    const spring = getComputedStyle(document.documentElement).getPropertyValue("--ease-spring").trim() || "ease-out";
+    el.animate(
+      dropped
+        ? [
+            { translate: "0 -26px", scale: "1.07", rotate: `${stackTilt(at)}deg`, offset: 0 },
+            { translate: "0 0", scale: "1", rotate: "0deg", offset: 1 },
+          ]
+        : [
+            { translate: "0 -10px", scale: "1.025", rotate: `${stackTilt(at) / 2}deg`, offset: 0 },
+            { translate: "0 0", scale: "1", rotate: "0deg", offset: 1 },
+          ],
+      { duration: dropped ? 520 : 340, easing: spring },
+    );
+  }, [all.length, at, many]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // More, on a pile's pill: the rest of what can be done with it, Delete last
+  const stackMore = (e: React.MouseEvent<HTMLElement>) => {
+    const r = e.currentTarget.getBoundingClientRect();
+    const fit = pic.fit ?? "cover";
+    openContextMenu(
+      r.left,
+      r.bottom + 6,
+      [
+        ...(viewer
+          ? []
+          : [
+              { icon: "⇱", label: "Take this picture out", action: () => void takeFromStack(item.id, at) },
+              { icon: "◱", label: fit === "cover" ? "Fit the whole picture" : "Fill the frame", action: () => setMediaView(item.id, at, { fit: fit === "cover" ? "contain" : "cover" }) },
+              { icon: "⌗", label: "Crop this picture…", action: startCrop },
+              ...(pic.crop ? [{ icon: "↺", label: "Uncrop this picture", action: () => setMediaView(item.id, at, { crop: null }) }] : []),
+            ]),
+        { icon: "⧉", label: "Copy the pile", action: () => clipActs.copy?.(item.id, false) },
+        { icon: "⤢", label: "Full screen", action: () => void toggleFullscreen(item.id) },
+        ...(viewer ? [] : [{ divider: true as const }, { icon: "🗑", label: "Delete the pile…", danger: true, action: () => void removeCard(item.id) }]),
+      ],
+      { kind: "Pile", name: `${all.length} pictures`, el: hostRef.current?.closest(".frame-card") ?? null },
+    );
+  };
 
   // dropped onto another picture's face in its section, a picture joins that picture's stack (ObjectFrame dropOnto)
   const dropOnto = useMemo(() => stackDropFor(item.id), [item.id]);
@@ -372,15 +404,41 @@ const PictureView = memo(function PictureView({ item, pos, isActive, getScale }:
       // a picture wears the bar every card wears (its name, the stack's place, frame it, full screen, remove) and is
       // still picked up anywhere on it; a video keeps its corner icons (a tap on it plays)
       chrome={image ? "bar" : "icons"}
-      // a pile's face is not its handle: a drag there lifts the top picture off (peelHandlers); its bar moves it whole
-      grabBody={image && !many}
+      // a picture, and a pile, is picked up anywhere on it (2026-12-09, Josh: "grabbing the stack anywhere should move
+      // the stack"); a pile's top picture is taken out by its own handle (TakeHandle, peelHandlers)
+      grabBody={image}
+      // a pile is picked up whole by the edges of the pictures showing under its top one, as by its menu's handle
+      grabAt={many && !viewer ? ".media-pile" : undefined}
       headerExtras={
         image ? (
           <>
-            {/* a pile's bar is a menu that floats under it and goes where it goes (media-card.css): its handle, which
-                picture of how many, and everything that can be done with the pile */}
-            {many && <StackStep at={at} count={all.length} onStep={turn} />}
-            {many && stackTools}
+            {/* a pile's bar is a small menu beside it (media-card.css): flip to the next picture. The rest of what can be
+                done with a pile is its right-click (cardMenu.ts) */}
+            {many && cropping && (
+              <span className="media-crop-acts">
+                <button type="button" className="rich-btn is-word is-on" onClick={keepCrop} data-media-act="crop-done" data-tip="Keep this crop (Enter)">
+                  Done
+                </button>
+                <button type="button" className="rich-btn is-word" onClick={() => setCropDraft(null)} data-media-act="crop-cancel" data-tip="Leave it as it was (Esc)">
+                  Cancel
+                </button>
+              </span>
+            )}
+            {many && !cropping && (
+              <>
+                <button type="button" className="icon-btn media-flip" aria-label="Flip to the next picture" data-tip="Flip to the next picture (→)" data-media-act="flip" onClick={() => turn(1)}>
+                  <FlipGlyph />
+                </button>
+                {!viewer && (
+                  <button type="button" className="icon-btn" aria-label="Data out: a table of its pictures" data-tip="Data out: a table of what the pile holds, beside it" data-media-act="data-out" onClick={() => stackToTable(item.id)}>
+                    <DataOutGlyph />
+                  </button>
+                )}
+                <button type="button" className="icon-btn media-more" aria-label="More for this pile" aria-haspopup="menu" data-tip="More" data-media-act="more" onClick={stackMore}>
+                  <MoreDots />
+                </button>
+              </>
+            )}
             {icons}
           </>
         ) : undefined
@@ -428,7 +486,6 @@ const PictureView = memo(function PictureView({ item, pos, isActive, getScale }:
         ref={hostRef}
         className={"media-host" + (image && pic.fit === "contain" && !cropping ? " is-contain" : "") + (peel ? " is-peeled" : "")}
         style={{ width: item.w, height: item.h }}
-        {...(many && !viewer && !cropping ? peelHandlers : {})}
       >
         {item.media === "image" ? (
           shown && (
@@ -481,6 +538,12 @@ const PictureView = memo(function PictureView({ item, pos, isActive, getScale }:
             getScale={getScale}
             onChange={setCropDraft}
           />
+        )}
+        {many && !viewer && !cropping && (
+          // the top picture's own handle: drag it and that picture alone comes off the pile
+          <button type="button" className="media-take" aria-label="Take this picture out: drag it off the pile" data-tip="Drag to take this picture out" data-media-take {...peelHandlers}>
+            <TakeOutGlyph />
+          </button>
         )}
         {many && !cropping && (
           <span className="media-stack-count" data-media-count={all.length} aria-label={`${at + 1} of ${all.length} pictures`}>
@@ -1153,6 +1216,25 @@ const TakeOutGlyph = () => (
   <svg width="14" height="14" viewBox="0 0 16 16" aria-hidden>
     <rect x="1.5" y="4.5" width="8" height="8" rx="1.25" {...stroke} />
     <path d="M8 2.5h4.5a1 1 0 0 1 1 1V8M11 6l3.5-3.5" {...stroke} />
+  </svg>
+);
+const FlipGlyph = () => (
+  <svg width="14" height="14" viewBox="0 0 16 16" aria-hidden>
+    <rect x="2" y="5" width="8.5" height="8.5" rx="1.25" {...stroke} />
+    <path d="M5.5 2.5h6.5a1.5 1.5 0 0 1 1.5 1.5v6.5M11.25 8.5l2.25 2.25 2-2.25" {...stroke} />
+  </svg>
+);
+const MoreDots = () => (
+  <svg width="14" height="14" viewBox="0 0 16 16" aria-hidden>
+    <circle cx="3.5" cy="8" r="1.25" fill="currentColor" />
+    <circle cx="8" cy="8" r="1.25" fill="currentColor" />
+    <circle cx="12.5" cy="8" r="1.25" fill="currentColor" />
+  </svg>
+);
+const DataOutGlyph = () => (
+  <svg width="14" height="14" viewBox="0 0 16 16" aria-hidden>
+    <rect x="1.5" y="3" width="8" height="10" rx="1.25" {...stroke} />
+    <path d="M1.5 6.5h8M1.5 9.5h8M5.5 3v10M11.5 8h3M12.75 6l2 2-2 2" {...stroke} />
   </svg>
 );
 const FillGlyph = () => (

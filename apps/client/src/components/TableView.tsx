@@ -11,14 +11,16 @@ import { TableFeed } from "./TableFeed";
 import { ChannelNubs } from "./ChannelNubs";
 import { CardTrail } from "../shell/TrailMarks";
 import { SheetGlyph } from "../sheets/GridTablesTree";
-import { setUi } from "../state/ui";
+import { getUi, setUi } from "../state/ui";
+import { COLUMN_TYPES, columnTypeOf, isTicked, parsePlaceRaw, placeRaw, type ColumnType } from "@foundation/protocol";
+import { lookUpAddress } from "./geocode";
 import { activeBoard } from "../sync/board";
 import { AgentPill } from "../characters/AgentPill";
 import { createPortal } from "react-dom";
 import { AnimatePresence, motion } from "motion/react";
 import { workbook, parseImageRaw, parseFileRaw, isLinkRaw, IMG_PREFIX } from "../engine/workbook";
 import { useFileSrc } from "../lib/fileSrc";
-import { serverUrl } from "../lib/api";
+import { serverUrl, uploadFile } from "../lib/api";
 import { imageFileToDataURL, linkLabel, openExternal } from "../utils/media";
 import { colToName } from "../engine/formula";
 import {
@@ -38,6 +40,7 @@ import {
   setObjectFloat,
   setObjectFolded,
   setObjectPinned,
+  setColumnType,
   sizeTable,
   tableCellsSize,
   tablePixelSize,
@@ -85,6 +88,13 @@ export const TableView = memo(function TableView({ table, framePos, isActive, ge
   const [lightbox, setLightbox] = useState<{ src: string; name: string } | null>(null);
   const inputRef = useRef<HTMLInputElement>(null);
   const pulses = useRef(new Map<string, number>()); // coord -> expiry ts
+  /** a picture picked for a cell of a picture column: which cell it goes to */
+  const pickRef = useRef<HTMLInputElement>(null);
+  const pickFor = useRef<Sel | null>(null);
+  /** cells of a place column whose words found nothing (coord -> why), said on the cell */
+  const placeMiss = useRef(new Map<string, string>());
+  const canWrite = getUi().role !== "viewer";
+  const typeOf = (c: number): ColumnType => columnTypeOf(table.colTypes, c);
 
   // ----- workbook subscription: re-render + pulse changed cells -----
   useEffect(() => {
@@ -210,7 +220,31 @@ export const TableView = memo(function TableView({ table, framePos, isActive, ge
   const commitEdit = useCallback(
     (move: "down" | "right" | "stay" | "none") => {
       if (!editing) return;
-      workbook.setCell(table.id, editing.col, editing.row, editText);
+      const { col, row } = editing;
+      const words = editText.trim();
+      const before = workbook.getCell(table.id, col, row)?.raw ?? "";
+      const asBefore = parsePlaceRaw(before);
+      // a place column: the words are looked up and the cell keeps the place (tablecells.ts); unchanged words keep it
+      if (typeOf(col) === "place" && words && !words.startsWith("=") && !words.startsWith("place::") && !(asBefore && (words === asBefore.address || words === asBefore.name))) {
+        workbook.setCell(table.id, col, row, words);
+        placeMiss.current.delete(`${col},${row}`);
+        void lookUpAddress(words).then(
+          ({ hits }) => {
+            if ((workbook.getCell(table.id, col, row)?.raw ?? "") !== words) return; // written over meanwhile
+            if (hits[0]) workbook.setCell(table.id, col, row, placeRaw(hits[0]));
+            else {
+              placeMiss.current.set(`${col},${row}`, `Nothing found for “${words}”`);
+              force((n) => n + 1);
+            }
+          },
+          (e: Error) => {
+            placeMiss.current.set(`${col},${row}`, e.message);
+            force((n) => n + 1);
+          },
+        );
+      } else if (!(asBefore && (words === asBefore.address || words === asBefore.name))) {
+        workbook.setCell(table.id, col, row, editText);
+      }
       setEditing(null);
       if (move === "down" && editing.row < table.rows - 1) {
         setSel({ col: editing.col, row: editing.row + 1 });
@@ -221,7 +255,8 @@ export const TableView = memo(function TableView({ table, framePos, isActive, ge
       }
       sheetRef.current?.focus();
     },
-    [editing, editText, table.id, table.rows, table.cols],
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [editing, editText, table.id, table.rows, table.cols, table.colTypes],
   );
 
   /** true when the edit began by typing a character (caret goes after it; nothing selected) */
@@ -230,12 +265,16 @@ export const TableView = memo(function TableView({ table, framePos, isActive, ge
   const beginEdit = useCallback(
     (col: number, row: number, seed?: string) => {
       const cell = workbook.getCell(table.id, col, row);
+      const type = columnTypeOf(table.colTypes, col);
+      if (type === "date") seed = undefined; // a date is picked, not typed over
       seededEdit.current = seed !== undefined;
       setSel({ col, row });
       setEditing({ col, row });
-      setEditText(seed !== undefined ? seed : (cell?.raw ?? ""));
+      // a place is edited as its words (the address it was found at), not its encoding
+      const place = cell ? parsePlaceRaw(cell.raw) : null;
+      setEditText(seed !== undefined ? seed : place ? place.address || place.name : (cell?.raw ?? ""));
     },
-    [table.id],
+    [table.id, table.colTypes],
   );
 
   // editing session for click-to-insert-reference
@@ -268,8 +307,12 @@ export const TableView = memo(function TableView({ table, framePos, isActive, ge
     const input = inputRef.current;
     if (!input) return;
     input.focus();
-    if (seededEdit.current) input.setSelectionRange(input.value.length, input.value.length);
-    else input.select();
+    try {
+      if (seededEdit.current) input.setSelectionRange(input.value.length, input.value.length);
+      else input.select();
+    } catch {
+      /* a date field has no text selection */
+    }
   }, [editing]);
 
   // ----- keyboard on the table root -----
@@ -307,6 +350,13 @@ export const TableView = memo(function TableView({ table, framePos, isActive, ge
           workbook.setCell(table.id, sel.col, sel.row, "");
           return;
         default:
+          // a checkbox column: Space ticks it
+          if (e.key === " " && columnTypeOf(table.colTypes, sel.col) === "checkbox") {
+            e.preventDefault();
+            const raw = workbook.getCell(table.id, sel.col, sel.row)?.raw;
+            workbook.setCell(table.id, sel.col, sel.row, isTicked(raw) ? "FALSE" : "TRUE");
+            return;
+          }
           // start typing to replace content
           if (e.key.length === 1 && !e.ctrlKey && !e.metaKey && !e.altKey) {
             e.preventDefault();
@@ -314,7 +364,7 @@ export const TableView = memo(function TableView({ table, framePos, isActive, ge
           }
       }
     },
-    [sel, editing, renaming, table.cols, table.rows, table.id, beginEdit],
+    [sel, editing, renaming, table.cols, table.rows, table.id, table.colTypes, beginEdit],
   );
 
   const onCellMouseDown = useCallback(
@@ -343,7 +393,9 @@ export const TableView = memo(function TableView({ table, framePos, isActive, ge
       setSel({ col, row });
       sheetRef.current?.focus();
       const colLabel = colToName(col);
+      const picture = parseImageRaw(workbook.getCell(table.id, col, row)?.raw ?? "");
       openContextMenu(e.clientX, e.clientY, [
+        ...(picture ? [{ icon: "⤢", label: "See the picture", action: () => setLightbox(picture) }, { divider: true as const }] : []),
         { icon: "↑", label: "Insert row above", action: () => insertTableRows(table.id, row) },
         { icon: "↓", label: "Insert row below", action: () => insertTableRows(table.id, row + 1) },
         { icon: "←", label: "Insert column left", action: () => insertTableCols(table.id, col) },
@@ -379,6 +431,41 @@ export const TableView = memo(function TableView({ table, framePos, isActive, ge
     [table.id, table.rows, table.cols, editing, commitEdit],
   );
 
+  /** the picture closes back to the grid as it was: the cell still picked, the keyboard on the sheet */
+  const closeLightbox = useCallback(() => {
+    setLightbox(null);
+    sheetRef.current?.focus({ preventScroll: true });
+  }, []);
+
+  // ----- a column's menu: what it holds (tablecells.ts), and the column itself -----
+  const openColumnMenu = (e: React.MouseEvent, col: number) => {
+    e.preventDefault();
+    e.stopPropagation();
+    if (editing) commitEdit("none");
+    const current = columnTypeOf(table.colTypes, col);
+    const name = colToName(col);
+    const header = workbook.getCell(table.id, col, 0)?.raw;
+    openContextMenu(
+      e.clientX,
+      e.clientY,
+      [
+        { heading: `Column ${name} holds` },
+        ...COLUMN_TYPES.map((t) => ({
+          icon: t === current ? "✓" : TYPE_LABEL[t].glyph,
+          label: TYPE_LABEL[t].label,
+          hint: TYPE_LABEL[t].tip,
+          disabled: !canWrite,
+          action: () => setColumnType(table.id, col, t),
+        })),
+        { divider: true },
+        { icon: "←", label: "Insert column left", disabled: !canWrite, action: () => insertTableCols(table.id, col) },
+        { icon: "→", label: "Insert column right", disabled: !canWrite, action: () => insertTableCols(table.id, col + 1) },
+        { icon: "✕", label: `Delete column ${name}`, disabled: !canWrite || table.cols <= 1, action: () => deleteTableCols(table.id, col) },
+      ],
+      { kind: "Column", name: header && !header.includes("::") ? `${name} · ${header}` : name, el: (e.currentTarget as HTMLElement).closest(".colhead") ?? (e.currentTarget as HTMLElement) },
+    );
+  };
+
   const editorKeyDown = useCallback(
     (e: React.KeyboardEvent) => {
       e.stopPropagation();
@@ -402,8 +489,7 @@ export const TableView = memo(function TableView({ table, framePos, isActive, ge
     async (dt: DataTransfer, col: number, row: number) => {
       const file = [...dt.files].find((f) => f.type.startsWith("image/"));
       if (file) {
-        const src = await imageFileToDataURL(file);
-        workbook.setCell(table.id, col, row, `${IMG_PREFIX}${file.name}::${src}`);
+        await pictureIntoCell(table.id, col, row, file);
         return true;
       }
       const uri = (dt.getData("text/uri-list") || dt.getData("text/plain")).trim();
@@ -435,11 +521,7 @@ export const TableView = memo(function TableView({ table, framePos, isActive, ge
       if (item) {
         e.preventDefault();
         const file = item.getAsFile();
-        if (file) {
-          void imageFileToDataURL(file).then((src) =>
-            workbook.setCell(table.id, sel.col, sel.row, `${IMG_PREFIX}pasted image::${src}`),
-          );
-        }
+        if (file) void pictureIntoCell(table.id, sel.col, sel.row, file, "pasted image");
         return;
       }
       const text = e.clipboardData.getData("text/plain").trim();
@@ -468,7 +550,10 @@ export const TableView = memo(function TableView({ table, framePos, isActive, ge
       const file = cell && !image ? parseFileRaw(cell.raw) : null;
       const isLink = cell ? !image && !file && isLinkRaw(cell.raw) : false;
       const display = cell ? (cell.error ? cell.error : formatValue(cell.value)) : "";
-      const isNum = cell && typeof cell.value === "number" && !cell.error;
+      const type = typeOf(c);
+      const place = cell && !image ? parsePlaceRaw(cell.raw) : null;
+      const isNum = (cell && typeof cell.value === "number" && !cell.error) || (type === "number" && !!cell && !cell.error);
+      const miss = type === "place" && cell && !place ? placeMiss.current.get(coord) : undefined;
 
       let content;
       if (isEditing) {
@@ -476,7 +561,9 @@ export const TableView = memo(function TableView({ table, framePos, isActive, ge
           <input
             ref={inputRef}
             className="cell-editor"
+            type={type === "date" ? "date" : "text"}
             value={editText}
+            placeholder={type === "place" ? "An address or a place" : undefined}
             onChange={(e) => setEditText(e.target.value)}
             onKeyDown={editorKeyDown}
             onBlur={() => commitEdit("none")}
@@ -484,7 +571,77 @@ export const TableView = memo(function TableView({ table, framePos, isActive, ge
           />
         );
       } else if (image) {
-        content = <CellPicture src={image.src} name={image.name} />;
+        content = (
+          <>
+            <span className="cell-img-hit" onDoubleClick={(e) => (e.stopPropagation(), setLightbox(image))}>
+              <CellPicture src={image.src} name={image.name} />
+            </span>
+            {/* the picture, full: a deliberate press (a click on the cell only selects it) */}
+            <button
+              type="button"
+              className="cell-img-open"
+              aria-label={`See ${image.name}`}
+              data-tip="See the picture"
+              data-cell-preview-open
+              onMouseDown={(e) => e.stopPropagation()}
+              onClick={(e) => {
+                e.stopPropagation();
+                setSel({ col: c, row: r });
+                setLightbox(image);
+              }}
+            >
+              <ExpandGlyph />
+            </button>
+          </>
+        );
+      } else if (type === "checkbox" && (!cell || !cell.raw.startsWith("="))) {
+        const on = isTicked(cell?.raw);
+        content = (
+          <button
+            type="button"
+            role="checkbox"
+            aria-checked={on}
+            aria-label={`${colToName(c)}${r + 1}`}
+            className={"cell-check" + (on ? " is-on" : "")}
+            disabled={!canWrite}
+            data-cell-check
+            onMouseDown={(e) => e.stopPropagation()}
+            onClick={(e) => {
+              e.stopPropagation();
+              setSel({ col: c, row: r });
+              workbook.setCell(table.id, c, r, on ? "FALSE" : "TRUE");
+              sheetRef.current?.focus();
+            }}
+          >
+            {on && <CheckGlyph />}
+          </button>
+        );
+      } else if (place) {
+        content = (
+          <span className="cell-place" title={place.address || place.name} data-cell-place>
+            <PlaceGlyph />
+            <span className="cell-text">{place.name}</span>
+          </span>
+        );
+      } else if (type === "image" && !cell) {
+        content = canWrite ? (
+          <button
+            type="button"
+            className="cell-add-img"
+            data-cell-add-picture
+            onMouseDown={(e) => e.stopPropagation()}
+            onClick={(e) => {
+              e.stopPropagation();
+              setSel({ col: c, row: r });
+              pickFor.current = { col: c, row: r };
+              pickRef.current?.click();
+            }}
+          >
+            + Picture
+          </button>
+        ) : null;
+      } else if (type === "date" && cell && !cell.error) {
+        content = <span className="cell-text">{dateLabel(cell.raw)}</span>;
       } else if (file) {
         content = (
           <motion.button
@@ -539,14 +696,18 @@ export const TableView = memo(function TableView({ table, framePos, isActive, ge
             (cell?.error ? " err" : "") +
             (isNum ? " num" : "") +
             (image ? " has-img" : "") +
+            (miss ? " is-unfound" : "") +
             (isDrop ? " droppable" : "")
           }
           style={{ gridColumn: c + 2, gridRow: r + 2 }}
+          data-col-type={type === "text" ? undefined : type}
+          title={miss}
           onMouseDown={(e) => onCellMouseDown(e, c, r)}
           onContextMenu={(e) => onCellContextMenu(e, c, r)}
           onDoubleClick={() => {
-            if (image) setLightbox(image);
-            else beginEdit(c, r);
+            // a picture opens full only from the picture itself or its button; the rest of the cell edits
+            if (image || (type === "checkbox" && !cell?.raw.startsWith("="))) return;
+            beginEdit(c, r);
           }}
           onDragOver={(e) => {
             e.preventDefault();
@@ -566,9 +727,35 @@ export const TableView = memo(function TableView({ table, framePos, isActive, ge
 
   const colHeads = [];
   for (let c = 0; c < table.cols; c++) {
+    const type = typeOf(c);
     colHeads.push(
-      <div key={c} className={"colhead" + (sel?.col === c ? " hl" : "")} style={{ gridColumn: c + 2, gridRow: 1 }}>
-        {colToName(c)}
+      <div
+        key={c}
+        className={"colhead" + (sel?.col === c ? " hl" : "")}
+        style={{ gridColumn: c + 2, gridRow: 1 }}
+        data-col={colToName(c)}
+        data-col-type={type}
+        onContextMenu={(e) => openColumnMenu(e, c)}
+      >
+        {type !== "text" && (
+          <span className="colhead-type" aria-label={TYPE_LABEL[type].label} data-tip={TYPE_LABEL[type].label}>
+            {TYPE_LABEL[type].glyph}
+          </span>
+        )}
+        <span>{colToName(c)}</span>
+        {canWrite && (
+          <button
+            type="button"
+            className="colhead-menu"
+            aria-label={`Column ${colToName(c)}: what it holds`}
+            data-tip="What this column holds"
+            data-col-menu
+            onMouseDown={(e) => e.stopPropagation()}
+            onClick={(e) => openColumnMenu(e, c)}
+          >
+            ▾
+          </button>
+        )}
       </div>,
     );
   }
@@ -697,6 +884,20 @@ export const TableView = memo(function TableView({ table, framePos, isActive, ge
           {rowNums}
           {cells}
         </div>
+        {/* a picture column's "+ Picture": the file it picks is archived and goes to that cell */}
+        <input
+          ref={pickRef}
+          type="file"
+          accept="image/*"
+          hidden
+          onChange={(e) => {
+            const f = e.target.files?.[0];
+            const at = pickFor.current;
+            e.target.value = "";
+            if (f && at) void pictureIntoCell(table.id, at.col, at.row, f);
+            sheetRef.current?.focus();
+          }}
+        />
 
         {/* add row / add column controls (a pinned table's width is its section's: its cells' menu adds to it) */}
         {/* its corner: pull to size the card on the grid (its cells scroll inside) */}
@@ -740,17 +941,11 @@ export const TableView = memo(function TableView({ table, framePos, isActive, ge
         </>)}
       </motion.div>
 
-      {/* image lightbox — springs out of the cell into an overlay */}
+      {/* a cell's picture, full: springs out of the cell; Back to the grid, Esc or a press on the scrim closes it */}
       {createPortal(
         <AnimatePresence>
           {lightbox && (
-            <motion.div
-              className="lightbox"
-              initial={{ opacity: 0 }}
-              animate={{ opacity: 1 }}
-              exit={{ opacity: 0 }}
-              onClick={() => setLightbox(null)}
-            >
+            <CellPreview key="preview" name={lightbox.name} onClose={closeLightbox}>
               <ServerPicture
                 src={lightbox.src}
                 alt={lightbox.name}
@@ -769,7 +964,7 @@ export const TableView = memo(function TableView({ table, framePos, isActive, ge
               >
                 {lightbox.name}
               </motion.div>
-            </motion.div>
+            </CellPreview>
           )}
         </AnimatePresence>,
         document.body,
@@ -778,10 +973,115 @@ export const TableView = memo(function TableView({ table, framePos, isActive, ge
   );
 });
 
+/**
+ * A picture into a cell, dropped, pasted or picked: archived as an upload to this grid (`POST /api/files`, never
+ * deleted) and written as `img::<name>::/files/<id>`. Only when the upload can't be made (offline, no grid open) is it
+ * kept in the cell itself, as before.
+ */
+async function pictureIntoCell(tableId: string, col: number, row: number, file: File, name = file.name) {
+  const board = activeBoard()?.boardId;
+  let src: string;
+  try {
+    if (!board) throw new Error("no grid");
+    src = (await uploadFile(file, board)).url;
+  } catch {
+    src = await imageFileToDataURL(file);
+  }
+  workbook.setCell(tableId, col, row, `${IMG_PREFIX}${name.replace(/::/g, ":") || "picture"}::${src}`);
+}
+
+const TYPE_LABEL: Record<ColumnType, { label: string; glyph: string; tip: string }> = {
+  text: { label: "Text", glyph: "Aa", tip: "Words, numbers or formulas, as typed" },
+  number: { label: "Number", glyph: "#", tip: "Right-aligned, in even figures" },
+  checkbox: { label: "Checkbox", glyph: "☑", tip: "Ticked or not; Space ticks it" },
+  date: { label: "Date", glyph: "▦", tip: "A day, picked from a calendar" },
+  link: { label: "Link", glyph: "⌁", tip: "An address that opens" },
+  image: { label: "Picture", glyph: "▣", tip: "A picture, kept as an upload to this grid" },
+  place: { label: "Place", glyph: "⌖", tip: "An address, looked up with OpenStreetMap; a map can pin these" },
+};
+
+/** a date cell as a person reads it (the cell keeps the ISO day) */
+function dateLabel(raw: string): string {
+  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(raw.trim());
+  if (!m) return raw;
+  const d = new Date(Date.UTC(+m[1], +m[2] - 1, +m[3]));
+  return isNaN(d.getTime()) ? raw : d.toLocaleDateString(undefined, { day: "numeric", month: "short", year: "numeric", timeZone: "UTC" });
+}
+
 /** open this grid's table full size, over the grid it is on */
 function openSheetHere(table: string) {
   const board = activeBoard()?.boardId;
   if (board) setUi({ tableOpen: { board, table }, noteOpen: null });
+}
+
+/**
+ * A cell's picture, full (2026-12-09, Josh: "it was very difficult to get back to the grid, the preview took over the
+ * screen"). It says what it is, takes the keyboard to its Back pill (ImageView's look and words), and closes on Esc
+ * (taken first, so nothing under it also hears it), on Back, or on a press on the scrim. The grid's camera never moves.
+ */
+function CellPreview({ name, onClose, children }: { name: string; onClose(): void; children: React.ReactNode }) {
+  const back = useRef<HTMLButtonElement>(null);
+  useEffect(() => {
+    back.current?.focus({ preventScroll: true });
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== "Escape") return;
+      e.preventDefault();
+      e.stopImmediatePropagation();
+      onClose();
+    };
+    addEventListener("keydown", onKey, true);
+    return () => removeEventListener("keydown", onKey, true);
+  }, [onClose]);
+  return (
+    <motion.div
+      className="lightbox"
+      role="dialog"
+      aria-modal
+      aria-label={`${name || "Picture"}, full`}
+      data-cell-preview
+      initial={{ opacity: 0 }}
+      animate={{ opacity: 1 }}
+      exit={{ opacity: 0 }}
+      onPointerDown={(e) => e.stopPropagation()}
+      onWheel={(e) => e.stopPropagation()}
+      onClick={(e) => {
+        if (e.target === e.currentTarget) onClose();
+      }}
+    >
+      <div className="lightbox-bar">
+        <button ref={back} type="button" className="f-pill image-view-back" onClick={onClose} data-image-back data-cell-preview-back data-tip="Back to the grid, as you left it" data-kbd="Esc">
+          <span aria-hidden>←</span> Back to the grid
+        </button>
+      </div>
+      {children}
+    </motion.div>
+  );
+}
+
+function ExpandGlyph() {
+  return (
+    <svg width="12" height="12" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+      <path d="M9.5 2.5h4v4M6.5 13.5h-4v-4M13.5 2.5L9 7M2.5 13.5L7 9" />
+    </svg>
+  );
+}
+
+function CheckGlyph() {
+  return (
+    <svg width="12" height="12" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+      <path d="M3.5 8.5l3 3 6-7" />
+    </svg>
+  );
+}
+
+/** a place: a pin, at the text's size */
+export function PlaceGlyph() {
+  return (
+    <svg width="12" height="12" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+      <path d="M8 14.5s4.5-4.2 4.5-8a4.5 4.5 0 10-9 0c0 3.8 4.5 8 4.5 8z" />
+      <circle cx="8" cy="6.5" r="1.6" />
+    </svg>
+  );
 }
 
 /** a pin: the card is held to its section */

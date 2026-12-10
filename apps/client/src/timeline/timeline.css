@@ -9,7 +9,8 @@
   initial-value: 0px;
 }
 .grid-viewport > .world-mask {
-  clip-path: inset(var(--floor-t) var(--floor-r) var(--floor-b) var(--floor-l));
+  /* (2026-12-09) not cut at the left: the side menu is glass over the grid (shell.css "The left panes are glass") */
+  clip-path: inset(var(--floor-t) var(--floor-r) var(--floor-b) 0);
   transition:
     --floor-l 0.42s var(--ease-move),
     --floor-t 0.42s var(--ease-move),

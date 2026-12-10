@@ -4,10 +4,17 @@ import { ChannelNubs } from "./ChannelNubs";
 import maplibregl from "maplibre-gl";
 import "maplibre-gl/dist/maplibre-gl.css";
 import { workbook } from "../engine/workbook";
+import { parsePlaceRaw, readPlaces, type MapPlace, type VizSlot } from "@foundation/protocol";
+import { getUi } from "../state/ui";
+import { LOOKUP_SOURCE, LOOKUP_UNAVAILABLE, lookUpAddress, lookupAvailable } from "./geocode";
+import { PlaceGlyph } from "./TableView";
 import {
   HEADER_H,
   MapMeta,
+  addMapPlace,
   bindMap,
+  removeMapPlace,
+  updateMapPlace,
   liveObjPos,
   moveMap,
   removeMap,
@@ -59,10 +66,19 @@ const MAP_STYLE: maplibregl.StyleSpecification = {
   ],
 };
 
-/** Pull {lat, lng, label} rows out of a table: row 0 is the header row. */
+/**
+ * Pull pins out of a table a person connected: its place cells (a place column, tablecells.ts) when it has any,
+ * else rows with Lat and Lng columns (row 0 is the header row).
+ */
 function extractPoints(tableId: string): Pt[] {
   const t = workbook.getTable(tableId);
   if (!t) return [];
+  const placed: Pt[] = [];
+  for (const cell of t.cells.values()) {
+    const p = parsePlaceRaw(cell.raw);
+    if (p) placed.push({ lat: p.lat, lng: p.lng, label: p.name });
+  }
+  if (placed.length) return placed;
   const val = (c: number, r: number) => {
     const cell = t.cells.get(`${c},${r}`);
     return cell && !cell.error ? cell.value : null;
@@ -108,6 +124,22 @@ function makePinElement(label: string): HTMLElement {
   el.innerHTML =
     '<div class="pin-pulse"></div><div class="pin-dot"></div>' +
     (label ? `<div class="pin-label">${escapeHtml(label)}</div>` : "");
+  return el;
+}
+
+/** one of the map's own places: a press on it (while the map is in use) opens it in the drawer */
+function makePlacePin(p: MapPlace, picked: boolean, onPick: () => void): HTMLElement {
+  const el = document.createElement("button");
+  el.type = "button";
+  el.className = "map-place-pin" + (picked ? " is-picked" : "");
+  el.setAttribute("aria-label", p.name);
+  el.dataset.mapPlace = p.id;
+  el.style.setProperty("--pin", `var(--viz-${p.color ?? 6})`);
+  el.innerHTML = `<span class="pin-dot"></span><span class="pin-label">${escapeHtml(p.name)}</span>`;
+  el.addEventListener("click", (e) => {
+    e.stopPropagation();
+    onPick();
+  });
   return el;
 }
 
@@ -272,11 +304,40 @@ export const MapView = memo(function MapView({ map: meta, framePos, isActive, ge
     m.easeTo({ pitch: meta.pitched ? 50 : 0, duration: 900, easing: easeSpringy });
   }, [meta.pitched]);
 
-  // ----- markers from the bound table -----
+  // ----- its own places (protocol MapPlace), and the drawer that lists them -----
+  const places = useMemo(() => readPlaces(meta.places), [meta.places]);
+  const [picked, setPicked] = useState<string | null>(null);
+  const [drawer, setDrawer] = useState(false);
+  const focusNext = useRef<string | null>(null);
+  const placeMarkers = useRef<maplibregl.Marker[]>([]);
+  const canWrite = getUi().role !== "viewer";
+  const pick = useCallback((id: string | null) => {
+    setPicked(id);
+    if (id) setDrawer(true);
+  }, []);
+
+  /** frame every pin on it: its own places and the connected table's */
+  const frame = useCallback(
+    (pts: Array<{ lat: number; lng: number }>) => {
+      const m = mapRef.current;
+      if (!m || !pts.length) return;
+      if (pts.length === 1) m.easeTo({ center: [pts[0].lng, pts[0].lat], zoom: 13, duration: 1100, easing: easeSpringy });
+      else {
+        const b = new maplibregl.LngLatBounds();
+        for (const p of pts) b.extend([p.lng, p.lat]);
+        m.fitBounds(b, { padding: 70, maxZoom: 13, duration: 1200, easing: easeSpringy });
+      }
+    },
+    [],
+  );
+
+  // ----- markers from the connected table -----
+  const tablePts = useRef<Pt[]>([]);
   const refreshMarkers = useCallback(() => {
     const m = mapRef.current;
     if (!m) return;
     const pts = meta.sourceTableId ? extractPoints(meta.sourceTableId) : [];
+    tablePts.current = pts;
     setPointCount(pts.length);
     markersRef.current.forEach((mk) => mk.remove());
     markersRef.current = pts.map((p) =>
@@ -284,21 +345,6 @@ export const MapView = memo(function MapView({ map: meta, framePos, isActive, ge
         .setLngLat([p.lng, p.lat])
         .addTo(m),
     );
-    // auto-fit when the constellation of points changes
-    const key =
-      (meta.sourceTableId ?? "none") +
-      "|" +
-      pts.map((p) => `${p.lat.toFixed(3)},${p.lng.toFixed(3)}`).sort().join(";");
-    if (pts.length > 0 && key !== lastFitKey.current) {
-      lastFitKey.current = key;
-      if (pts.length === 1) {
-        m.easeTo({ center: [pts[0].lng, pts[0].lat], zoom: 9, duration: 1100, easing: easeSpringy });
-      } else {
-        const b = new maplibregl.LngLatBounds();
-        for (const p of pts) b.extend([p.lng, p.lat]);
-        m.fitBounds(b, { padding: 70, maxZoom: 11, duration: 1200, easing: easeSpringy });
-      }
-    }
   }, [meta.sourceTableId]);
 
   useEffect(() => {
@@ -306,6 +352,71 @@ export const MapView = memo(function MapView({ map: meta, framePos, isActive, ge
     if (!meta.sourceTableId) return;
     return workbook.subscribe(meta.sourceTableId, () => refreshMarkers());
   }, [meta.sourceTableId, refreshMarkers]);
+
+  // ----- markers for its own places -----
+  useEffect(() => {
+    const m = mapRef.current;
+    if (!m) return;
+    placeMarkers.current.forEach((mk) => mk.remove());
+    placeMarkers.current = places.map((p) =>
+      new maplibregl.Marker({ element: makePlacePin(p, p.id === picked, () => pick(p.id)), anchor: "bottom" }).setLngLat([p.lng, p.lat]).addTo(m),
+    );
+    return () => {
+      placeMarkers.current.forEach((mk) => mk.remove());
+      placeMarkers.current = [];
+    };
+  }, [places, picked, pick]);
+
+  // ----- framing: a place just found is flown to; otherwise the map frames all when the set of pins changes -----
+  useEffect(() => {
+    const m = mapRef.current;
+    if (!m) return;
+    const all = [...places, ...tablePts.current];
+    const key = (meta.sourceTableId ?? "none") + "|" + all.map((p) => `${p.lat.toFixed(3)},${p.lng.toFixed(3)}`).sort().join(";");
+    const next = focusNext.current && places.find((p) => p.id === focusNext.current);
+    if (next) {
+      focusNext.current = null;
+      lastFitKey.current = key;
+      m.easeTo({ center: [next.lng, next.lat], zoom: Math.max(m.getZoom(), 14), duration: 1100, easing: easeSpringy });
+      return;
+    }
+    if (all.length > 0 && key !== lastFitKey.current) {
+      lastFitKey.current = key;
+      frame(all);
+    }
+  }, [places, pointCount, meta.sourceTableId, frame]);
+
+  // ----- the search line: words → the server's lookup → a place, framed and opened -----
+  const [query, setQuery] = useState("");
+  const [looking, setLooking] = useState(false);
+  const [said, setSaid] = useState<string | null>(null);
+  const search = useCallback(async () => {
+    const q = query.trim();
+    if (!q || looking) return;
+    if (!lookupAvailable) return setSaid(LOOKUP_UNAVAILABLE);
+    setLooking(true);
+    setSaid(null);
+    try {
+      const { hits, source } = await lookUpAddress(q);
+      const hit = hits[0];
+      if (!hit) return setSaid(`Nothing found for “${q}” (looked up with ${source})`);
+      const made = addMapPlace(meta.id, { name: hit.name, query: q, address: hit.address, lat: hit.lat, lng: hit.lng });
+      if (made) {
+        focusNext.current = made.id;
+        pick(made.id);
+      }
+      setQuery("");
+      setSaid(`Looked up with ${source}`);
+    } catch (e) {
+      setSaid((e as Error).message);
+    } finally {
+      setLooking(false);
+    }
+  }, [query, looking, meta.id, pick]);
+
+  const flyTo = useCallback((p: MapPlace) => {
+    mapRef.current?.easeTo({ center: [p.lng, p.lat], zoom: Math.max(mapRef.current.getZoom(), 13), duration: 900, easing: easeSpringy });
+  }, []);
 
   // ----- in use: only when asked (⌘/Ctrl-click, or full screen), never by zooming close (lib/cardUse.ts) -----
   const ui = useUi();
@@ -355,9 +466,11 @@ export const MapView = memo(function MapView({ map: meta, framePos, isActive, ge
             value={meta.sourceTableId ?? ""}
             onChange={(e) => bindMap(meta.id, e.target.value || null)}
             onPointerDown={(e) => e.stopPropagation()}
-            title="Table that drives the markers (needs lat / lng columns)"
+            title="Connect a table: its place column, or its Lat and Lng columns, become pins"
+            aria-label="Connect a table"
+            data-map-source
           >
-            <option value="">— no table —</option>
+            <option value="">No table</option>
             {tables.map((t) => (
               <option key={t.id} value={t.id}>
                 {t.name}
@@ -368,7 +481,7 @@ export const MapView = memo(function MapView({ map: meta, framePos, isActive, ge
             {meta.sourceTableId
               ? pointCount > 0
                 ? `${pointCount} pin${pointCount === 1 ? "" : "s"}`
-                : "no lat/lng"
+                : "no places in it"
               : ""}
           </span>
           <div className="header-actions">
@@ -406,6 +519,23 @@ export const MapView = memo(function MapView({ map: meta, framePos, isActive, ge
 
         <div className="map-body-wrap" style={{ height: meta.h }}>
           <div ref={bodyRef} className="map-body" />
+          {drawer && (
+            <PlacesDrawer
+              mapId={meta.id}
+              places={places}
+              picked={picked}
+              canWrite={canWrite}
+              onPick={(p) => {
+                pick(p.id);
+                flyTo(p);
+              }}
+              onClose={() => {
+                setDrawer(false);
+                setPicked(null);
+              }}
+              onRemoved={() => setPicked(null)}
+            />
+          )}
           {!engaged && (
             <button
               type="button"
@@ -427,6 +557,64 @@ export const MapView = memo(function MapView({ map: meta, framePos, isActive, ge
           )}
         </div>
 
+        {/* its tray (Card chrome 13): what you do with what it holds, sliding out below while in use */}
+        <div className={"map-tray" + (drawer || query || said ? " is-out" : "")} onPointerDown={(e) => e.stopPropagation()} data-map-tray>
+          <PlaceGlyph />
+          <input
+            className="map-search"
+            type="search"
+            value={query}
+            disabled={!canWrite || !lookupAvailable || looking}
+            placeholder={!lookupAvailable ? "Address search isn't on this line yet" : !canWrite ? "View only" : `Find a place · looked up with ${LOOKUP_SOURCE}`}
+            aria-label="Find a place or an address to put on the map"
+            data-tip={lookupAvailable ? `What you type is sent to ${LOOKUP_SOURCE} to find the place` : LOOKUP_UNAVAILABLE}
+            data-map-search
+            onChange={(e) => {
+              setQuery(e.target.value);
+              if (said) setSaid(null);
+            }}
+            onKeyDown={(e) => {
+              e.stopPropagation();
+              if (e.key === "Enter") {
+                e.preventDefault();
+                void search();
+              } else if (e.key === "Escape") {
+                setQuery("");
+                setSaid(null);
+                (e.target as HTMLInputElement).blur();
+              }
+            }}
+          />
+          {said && (
+            <span className="map-said" role="status" data-map-said>
+              {said}
+            </span>
+          )}
+          <span className="map-tray-sep" aria-hidden />
+          <button
+            type="button"
+            className="icon-btn"
+            aria-label="Frame every place"
+            data-tip="Frame every place"
+            data-map-frame
+            disabled={!places.length && !pointCount}
+            onClick={() => frame([...places, ...tablePts.current])}
+          >
+            <FrameGlyph />
+          </button>
+          <button
+            type="button"
+            className={"icon-btn map-places-btn" + (drawer ? " on" : "")}
+            aria-pressed={drawer}
+            aria-label={`Places on this map: ${places.length}`}
+            data-tip="The places on this map"
+            data-map-places
+            onClick={() => (drawer ? (setDrawer(false), setPicked(null)) : setDrawer(true))}
+          >
+            <ListGlyph /> <span className="map-places-n">{places.length}</span>
+          </button>
+        </div>
+
         <div
           className="map-resize"
           onPointerDown={onResizeDown}
@@ -439,6 +627,151 @@ export const MapView = memo(function MapView({ map: meta, framePos, isActive, ge
     </div>
   );
 });
+
+const SLOTS: VizSlot[] = [6, 1, 2, 3, 4, 5, 7, 8];
+
+/**
+ * The map's places, in a drawer over the map's left edge (Google Maps' list, without directions): each a dot in its
+ * colour, its name and its address; the picked one open with its note, its colour and Remove (which asks first).
+ * A member edits; a viewer reads.
+ */
+function PlacesDrawer({
+  mapId,
+  places,
+  picked,
+  canWrite,
+  onPick,
+  onClose,
+  onRemoved,
+}: {
+  mapId: string;
+  places: MapPlace[];
+  picked: string | null;
+  canWrite: boolean;
+  onPick(p: MapPlace): void;
+  onClose(): void;
+  onRemoved(): void;
+}) {
+  const [asking, setAsking] = useState<string | null>(null);
+  return (
+    <div className="map-drawer" role="region" aria-label="Places on this map" data-map-drawer onPointerDown={(e) => e.stopPropagation()} onWheel={(e) => e.stopPropagation()}>
+      <div className="map-drawer-head">
+        <span className="map-drawer-title">Places</span>
+        <span className="map-drawer-n">{places.length}</span>
+        <button type="button" className="icon-btn" aria-label="Close the list" data-tip="Close the list" onClick={onClose}>
+          ✕
+        </button>
+      </div>
+      {places.length === 0 && <p className="map-drawer-empty">Type an address or a place in the line under the map to put it here.</p>}
+      <ul className="map-drawer-list">
+        {places.map((p) => {
+          const open = p.id === picked;
+          return (
+            <li key={p.id} className={"map-place" + (open ? " is-open" : "")} style={{ ["--pin" as string]: `var(--viz-${p.color ?? 6})` }} data-map-place-row={p.id}>
+              <button type="button" className="map-place-head" aria-expanded={open} onClick={() => onPick(p)}>
+                <span className="map-place-dot" aria-hidden />
+                <span className="map-place-name">{p.name}</span>
+              </button>
+              {p.address && <span className="map-place-address">{p.address}</span>}
+              {open && (
+                <div className="map-place-card" data-map-place-card={p.id}>
+                  {canWrite ? (
+                    <>
+                      <input
+                        className="map-place-field"
+                        key={`n:${p.name}`}
+                        defaultValue={p.name}
+                        aria-label="Name"
+                        data-map-place-name
+                        onKeyDown={(e) => {
+                          e.stopPropagation();
+                          if (e.key === "Enter") (e.target as HTMLInputElement).blur();
+                        }}
+                        onBlur={(e) => updateMapPlace(mapId, p.id, { name: e.target.value })}
+                      />
+                      <textarea
+                        className="map-place-field map-place-note"
+                        key={`t:${p.note ?? ""}`}
+                        defaultValue={p.note ?? ""}
+                        placeholder="A note about this place"
+                        aria-label="Note"
+                        rows={3}
+                        data-map-place-note
+                        onKeyDown={(e) => e.stopPropagation()}
+                        onBlur={(e) => updateMapPlace(mapId, p.id, { note: e.target.value })}
+                      />
+                      <div className="map-place-colors" role="radiogroup" aria-label="Colour">
+                        {SLOTS.map((s) => (
+                          <button
+                            key={s}
+                            type="button"
+                            role="radio"
+                            aria-checked={(p.color ?? 6) === s}
+                            aria-label={`Colour ${s}`}
+                            className="map-place-color"
+                            style={{ ["--pin" as string]: `var(--viz-${s})` }}
+                            onClick={() => updateMapPlace(mapId, p.id, { color: s })}
+                          />
+                        ))}
+                      </div>
+                      {asking === p.id ? (
+                        <div className="map-place-ask" role="alertdialog" aria-label={`Remove ${p.name}?`}>
+                          <span>
+                            Remove <b>{p.name}</b> from the map?
+                          </span>
+                          <button
+                            type="button"
+                            className="confirm-btn danger"
+                            data-map-place-remove-confirm
+                            onClick={() => {
+                              setAsking(null);
+                              removeMapPlace(mapId, p.id);
+                              onRemoved();
+                            }}
+                          >
+                            Remove
+                          </button>
+                          <button type="button" className="confirm-btn" onClick={() => setAsking(null)}>
+                            Keep
+                          </button>
+                        </div>
+                      ) : (
+                        <button type="button" className="map-place-remove" data-map-place-remove onClick={() => setAsking(p.id)}>
+                          Remove…
+                        </button>
+                      )}
+                    </>
+                  ) : (
+                    p.note && <p className="map-place-note-read">{p.note}</p>
+                  )}
+                </div>
+              )}
+            </li>
+          );
+        })}
+      </ul>
+    </div>
+  );
+}
+
+function FrameGlyph() {
+  return (
+    <svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+      <path d="M2.5 6V2.5H6M10 2.5h3.5V6M13.5 10v3.5H10M6 13.5H2.5V10" />
+    </svg>
+  );
+}
+
+function ListGlyph() {
+  return (
+    <svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" aria-hidden>
+      <path d="M6 4h7.5M6 8h7.5M6 12h7.5" />
+      <circle cx="3" cy="4" r=".8" fill="currentColor" />
+      <circle cx="3" cy="8" r=".8" fill="currentColor" />
+      <circle cx="3" cy="12" r=".8" fill="currentColor" />
+    </svg>
+  );
+}
 
 /** overshooting ease that reads as springy inside maplibre's easing hook */
 function easeSpringy(t: number): number {

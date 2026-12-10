@@ -10,7 +10,7 @@
 import { keepUnknown, type GridTracks, type SectionDoc } from "@foundation/protocol";
 
 /** the section fields the client writes from its own model */
-const OWNED = ["id", "name", "c0", "r0", "c1", "r1", "host", "parent", "grid", "virtual", "free"] as const;
+const OWNED = ["id", "name", "c0", "r0", "c1", "r1", "host", "parent", "grid", "virtual", "free", "archived", "archivedAt"] as const;
 
 export interface SectionLike {
   id: string;
@@ -23,6 +23,9 @@ export interface SectionLike {
   parent?: string;
   virtual?: boolean;
   free?: boolean;
+  /** off the grid with every card kept (protocol SectionDoc.archived); restored, both go */
+  archived?: true;
+  archivedAt?: number;
 }
 
 export function toSectionDoc(s: SectionLike, grid?: GridTracks): SectionDoc {
@@ -31,5 +34,9 @@ export function toSectionDoc(s: SectionLike, grid?: GridTracks): SectionDoc {
   if (s.parent) doc.parent = s.parent;
   if (grid) doc.grid = grid;
   if (s.free) doc.free = true;
+  if (s.archived) {
+    doc.archived = true;
+    if (s.archivedAt) doc.archivedAt = s.archivedAt;
+  }
   return keepUnknown(doc, s, OWNED);
 }

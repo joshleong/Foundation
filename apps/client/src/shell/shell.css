@@ -6568,3 +6568,17 @@ body.has-timeline-band .remote-nudge-slot {
 .remote-nudge .f-pill {
   flex: none;
 }
+
+/* The left panes are glass over the grid (2026-12-09, Josh: "the left panel completely covers the grid view, where as
+   it should be slightly transparent to allow you to see some semblence of grid contents below it"): the cards are no
+   longer cut at the side menu's edge; they pass under it, and the menu (and a session column beside it) is a wash of
+   the grid's paper over a blur, so what is under reads as shapes and the menu's words keep their contrast. Not in
+   the room (Today), where the panes are clear over the picture. The top bar and the right panes still cut the cards. */
+.world-mask {
+  clip-path: inset(var(--floor-t) var(--floor-r) 0 0);
+}
+:root:not([data-theme="room"]) .floor-pane:is(.side-pane, .session) {
+  background: color-mix(in srgb, var(--color-void) 72%, transparent);
+  -webkit-backdrop-filter: var(--glass-blur);
+  backdrop-filter: var(--glass-blur);
+}

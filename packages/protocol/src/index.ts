@@ -38,6 +38,8 @@ export * from "./sheet/workbook.ts";
 export * from "./sheet/gridNames.ts";
 export * from "./schema7.ts";
 export * from "./placed.ts";
+export * from "./tablecells.ts";
+import type { ColumnType, MapPlace } from "./tablecells.ts";
 import type { MediaV7Fields, NoteV7Fields, ObjectV7Fields, PanelV7Fields, SectionV7Fields, TableV7Fields, ArrowDoc, Legacy } from "./schema7.ts";
 
 // ---------- board document layout ----------
@@ -154,6 +156,15 @@ export interface SectionDoc extends SectionV7Fields {
    * Unset, the section is an organized grid: cards flow, and a floating card is flowed around.
    */
   free?: boolean;
+  /**
+   * Archived (2026-12-09, Josh: "archive … instead of delete"): the section is off its grid, as a removed one is, but
+   * every card, cell, wire and file in it is kept, and it can be brought back. Its spans (and `parent`) are where it
+   * was when it was archived and say nothing about the grid now; a client draws none of it until it is restored.
+   * Who archived it is not written here: the board document can't say it honestly (the timeline can).
+   */
+  archived?: true;
+  /** when it was archived (ms since the epoch) */
+  archivedAt?: number;
 }
 
 /**
@@ -224,13 +235,25 @@ export interface TableDoc extends ObjectBaseDoc, TableV7Fields {
   h?: number;
   /** the lens on what's wired into it (port `rows`), when a person set one (flows.ts) */
   feed?: TableFeed;
+  /**
+   * What each column holds, by index (2026-12-09; tablecells.ts): how its cells are drawn and edited. Unset, or null
+   * or anything unknown at an index, is text. Cells stay strings whatever the type.
+   */
+  colTypes?: (ColumnType | null)[];
 }
 export interface MapDoc extends ObjectBaseDoc {
   kind: "map";
   w: number;
   h: number;
+  /**
+   * The table whose rows it pins, when a person connected one (the picker on its bar, or a wire); null on a new map
+   * (2026-12-09, Josh: "The map object shouldn't automatically connect to a table"). Always present: it is how a
+   * card is told to be a map.
+   */
   sourceTableId: string | null;
   pitched: boolean;
+  /** its own places, put there by a person through its search line (tablecells.ts MapPlace) */
+  places?: MapPlace[];
 }
 export interface NoteDoc extends ObjectBaseDoc, NoteV7Fields {
   kind: "note";
@@ -1273,12 +1296,13 @@ export function sectionPath(doc: Y.Doc, sec: SectionDoc): string {
   return names.join(" › ");
 }
 
+/** a section on its grid, by id or name: an archived one is off the grid, so a tool never writes into it (or finds it by name and adds to it unseen) */
 export function findSection(doc: Y.Doc, nameOrId: string): SectionDoc | undefined {
   const m = boardMaps(doc);
   const direct = m.sections.get(nameOrId);
-  if (direct) return direct;
+  if (direct) return direct.archived ? undefined : direct;
   const needle = nameOrId.trim().toLowerCase();
-  return [...m.sections.values()].find((s) => s.name.trim().toLowerCase() === needle);
+  return [...m.sections.values()].find((s) => !s.archived && s.name.trim().toLowerCase() === needle);
 }
 
 export function logActivity(doc: Y.Doc, entry: Omit<ActivityEntry, "at">) {

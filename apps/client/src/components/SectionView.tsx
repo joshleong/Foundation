@@ -69,13 +69,13 @@ import { SectionRewind } from "../panels/ReplayView";
 import { TimelinePast } from "../timeline/TimelinePast";
 import { SectionClock, SectionTimeline } from "../timeline/SectionTimeline";
 import { NoteRecorderHost } from "../notes/NoteRecorder";
-import { toast } from "../state/ui";
+import { toast, useUi } from "../state/ui";
 import { activeBoard } from "../sync/board";
 import { NOTE_PAGE_MIME, placeNote } from "../notes/noteSync";
 import { openContextMenu } from "./ContextMenu";
 import { pickedSectionsMenu, sectionBarMenuItems, sectionMenuItems } from "./sectionMenu";
-import { SectionFoot, SectionTools } from "./SectionTools";
-import { pickSection, setSectionFree } from "../state/store";
+import { ArchiveGlyph, SectionFoot, SectionTools, SectionToolsGlyph, hasSectionFoot } from "./SectionTools";
+import { archivePlan, archiveSection, pickSection, setSectionChrome, setSectionFree } from "../state/store";
 import { cap, cardMenuItems, kindWord } from "./cardMenu";
 import { countRender } from "../state/renders";
 import { askGrid, gridOfSection, makeSectionAGrid, putGridBack, staysBehind, useGridAsk } from "../lib/subgrid";
@@ -364,7 +364,7 @@ export const SectionView = memo(function SectionView({
       if (view.picked && picked.length > 1) return openContextMenu(e.clientX, e.clientY, pickedSectionsMenu(picked), { kind: "Sections", name: `${picked.length} picked`, el });
       setActiveSection(section.id);
       // over its bar the menu is the section's own features; over its paper, what can be put there
-      if ((e.target as HTMLElement).closest(".section-header, .section-foot"))
+      if ((e.target as HTMLElement).closest(".section-header, .section-head, .section-foot"))
         return openContextMenu(e.clientX, e.clientY, sectionBarMenuItems(section, { host, hostable, isOpen, isGrid, canRemove, rename: () => setRenaming(true) }), { kind: isGrid ? "Section grid" : "Section", name: `${sectionPlace(section)} · ${section.name}`, el });
       openContextMenu(e.clientX, e.clientY, sectionMenuItems(section, worldPoint(e.clientX, e.clientY), { host, hostable, isOpen, isGrid, canRemove, upload: () => fileRef.current?.click(), screen: { x: e.clientX, y: e.clientY } }), {
         kind: isGrid ? "Section grid" : "Section",
@@ -414,6 +414,26 @@ export const SectionView = memo(function SectionView({
 
   const sectionCtx = active && view.sectionFocus;
 
+  // ----- the section's head and foot (2026-12-09, Josh: "when you click the menu option the menu pushes out from the
+  // back and makes the section slightly smaller to accommodate"): out only while its menu is pressed, one section at a
+  // time in this window. At rest the section is its panel: name, place, count, and top right the menu and Archive -----
+  const viewer = useUi().role === "viewer";
+  const chromeOpen = view.chromeOpen && !mini;
+  const footOut = chromeOpen && !isGrid && hasSectionFoot({ host, viewer });
+  const menuRef = useRef<HTMLButtonElement>(null);
+  const plan = mini ? null : archivePlan(section.id);
+  const archiveWhy = plan && "why" in plan ? plan.why : null;
+  const canArchive = !mini && !viewer && !isOpen;
+  const archive = () => {
+    if (archiveSection(section.id)) toast(`${section.name} is archived, every card kept. Restore it from the grid's ⓘ`, "ok");
+  };
+  const closeChrome = (e: React.KeyboardEvent) => {
+    if (e.key !== "Escape" || !chromeOpen) return;
+    e.stopPropagation();
+    setSectionChrome(null);
+    menuRef.current?.focus();
+  };
+
   return (
     <motion.div
       ref={cardRef}
@@ -428,10 +448,13 @@ export const SectionView = memo(function SectionView({
         (isGrid ? " is-grid" : "") +
         (isOpen ? " is-open" : "") +
         (mini ? " is-mini" : "") +
+        (chromeOpen ? " is-chrome-open" : "") +
+        (footOut ? " has-foot-out" : "") +
         (confirmingActive || gridAsk ? " confirming" : "")
       }
       data-section-id={mini ? undefined : section.id}
       data-mini-section-id={mini ? section.id : undefined}
+      data-chrome={mini ? undefined : chromeOpen ? "open" : "rest"}
       style={{ left: rect.x, top: rect.y, width: rect.w, height: rect.h }}
       initial={{ opacity: 0, scale: 0.92 }}
       animate={{ opacity: 1, scale: 1 }}
@@ -475,7 +498,8 @@ export const SectionView = memo(function SectionView({
       {/* the agents at work in here, right above the section: up while the pointer is on it, or pinned */}
       {!mini && <SectionCrew sectionId={section.id} sectionName={section.name} />}
 
-      {/* header — drag it to move the section to another grid cell */}
+      {/* the face's top edge: its name, place and count, and top right the menu and Archive. Drag it to move the
+          section to another grid cell; while the head is out it moves in by the head's height (App.css) */}
       <div
         className="section-header"
         style={{ height: SECTION_HEADER }}
@@ -483,6 +507,7 @@ export const SectionView = memo(function SectionView({
         onPointerMove={onSectionHeaderMove}
         onPointerUp={onSectionHeaderUp}
         onPointerCancel={onSectionHeaderUp}
+        onKeyDown={closeChrome}
         onDoubleClick={(e) => {
           if (mini || (e.target as HTMLElement).closest("button, input")) return;
           requestSnap({ kind: "section", id: section.id });
@@ -534,9 +559,49 @@ export const SectionView = memo(function SectionView({
             than the window is off screen; this end is where the name is read) */}
         {!mini && <SectionClock sectionId={section.id} variant="rest" />}
 
-        {/* the section's shape, on the left after its name: split it, fit it to the screen, open it as a grid.
-            On a narrow section they fold into one button (a container query, App.css) */}
+        {/* top right of the face (2026-12-09, Josh: "this menu option should be at the top right of the section in
+            addition to archive … instead of delete"): the menu that puts the head and foot out, and Archive (on the
+            head while it is out, beside Delete) */}
         {!mini && (
+          <div className="sec-face-tools">
+            {canArchive && !chromeOpen && (
+              <button type="button" className="sec-face-btn sec-face-archive" data-tip={archiveWhy ?? "Archive: off the grid, every card kept"} aria-label={`Archive ${section.name}`} disabled={!!archiveWhy} data-sec-archive-rest onClick={archive}>
+                <ArchiveGlyph />
+              </button>
+            )}
+            <button
+              ref={menuRef}
+              type="button"
+              className={"sec-face-btn sec-menu" + (chromeOpen ? " is-on" : "")}
+              data-tip={chromeOpen ? "Put the section's tools away  Esc" : "Section tools"}
+              aria-label="Section tools"
+              aria-expanded={chromeOpen}
+              aria-controls={`sec-head-${section.id}`}
+              data-sec-menu
+              onClick={() => setSectionChrome(chromeOpen ? null : section.id)}
+            >
+              <SectionToolsGlyph />
+            </button>
+          </div>
+        )}
+      </div>
+
+      {/* the head: grey, out from behind the panel's top while the menu is pressed, with the section's shape, what you
+          add, its marks, and Archive and Delete. Its own pointer handlers move the section as the name row does */}
+      {!mini && (
+        <div
+          id={`sec-head-${section.id}`}
+          className="section-head"
+          inert={!chromeOpen}
+          data-section-head
+          onPointerDown={onSectionHeaderDown}
+          onPointerMove={onSectionHeaderMove}
+          onPointerUp={onSectionHeaderUp}
+          onPointerCancel={onSectionHeaderUp}
+          onKeyDown={closeChrome}
+        >
+          {/* the section's shape, first on the head: split it, fit it to the screen, open it as a grid, how its cards
+              lie. On a narrow section they fold into one button (a container query, App.css) */}
           <div className={"sec-layout" + (layoutOut ? " is-out" : "")} role="toolbar" aria-label={`${section.name} layout`}>
             <button
               type="button"
@@ -573,32 +638,32 @@ export const SectionView = memo(function SectionView({
               )}
             </div>
           </div>
-        )}
 
-        {/* the rest wait in the top-right corner until the pointer is on the section */}
-        {/* on a narrow section the ones it can spare fold into More (SectionTools.tsx) */}
-        {!mini && (
+          {/* what you add, the section's marks, then Archive and Delete; on a narrow section the ones it can spare fold
+              into More (SectionTools.tsx) */}
           <SectionTools
             section={section}
             host={host}
             hostable={hostable}
             isOpen={isOpen}
             canRemove={canRemove}
+            archiveWhy={archiveWhy}
             upload={() => fileRef.current?.click()}
             onRemove={() => setConfirming(true)}
+            onArchive={archive}
             marks={
               <span className="section-rest">
                 {localKey && <LocalSectionChip projectKey={localKey} />}
                 <SectionCouncilChip sectionId={section.id} sectionName={section.name} />
                 <button type="button" className="sec-agents-chip sec-neuron-chip" data-tip={`Neuron view: what flows into and out of ${section.name}, and what it could give`} aria-label={`Neuron view of ${section.name}`} data-sec-neuron onClick={() => openNeuron({ kind: "section", id: section.id })}>
-                  <NeuronGlyph size={13} />
+                  <NeuronGlyph size={16} />
                   In · out
                 </button>
               </span>
             }
           />
-        )}
-      </div>
+        </div>
+      )}
 
       {/* remove confirmation */}
       <AnimatePresence>
@@ -826,8 +891,8 @@ export const SectionView = memo(function SectionView({
         />
       )}
 
-      {/* the foot bar: a VM, an app or page, sliding up out of the bottom edge under the pointer (SectionTools.tsx) */}
-      {!mini && !isGrid && <SectionFoot section={section} host={host} hostable={hostable} />}
+      {/* the foot bar: a VM, an app or page, out from behind the bottom edge with the head (SectionTools.tsx) */}
+      {!mini && !isGrid && <SectionFoot section={section} host={host} hostable={hostable} open={footOut} />}
 
       {/* the section's own timeline, unfolding from under its header (timeline/SectionTimeline.tsx) */}
       {!mini && <SectionTimeline sectionId={section.id} />}

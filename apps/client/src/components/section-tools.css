@@ -8,9 +8,9 @@
 }
 
 /* The section's foot bar (SectionTools.tsx SectionFoot; 2026-12-09, Josh: "separate the vm and the open app … into a
-   bottom bar for the section"): what runs in the section. It is the section's carrier at its bottom edge, and it
-   slides up out of that edge while the pointer is on the section or the keyboard is in it, on the cards' clock
-   (a clip, no fade; back after the cards' 140 ms linger), as a card's tray slides out of its foot. */
+   bottom bar for the section"): what runs in the section. It is the section's carrier at its bottom edge, the head's
+   height and type ("make the section header and footer a bit larger and more legible"), and it pushes up out from
+   behind that edge with the head while the section's menu is pressed (a clip on the foot alone, no fade). */
 .section-foot {
   position: absolute;
   left: -1px;
@@ -19,59 +19,48 @@
   z-index: 3;
   display: flex;
   align-items: center;
-  gap: var(--space-1);
-  height: 36px;
+  gap: var(--space-2);
+  height: calc(var(--sec-foot, 48px) + 1px);
   padding: 0 var(--space-3);
   border-radius: 0 0 var(--radius-pane) var(--radius-pane);
   background: var(--carrier);
   clip-path: inset(100% 0 0 0);
-  pointer-events: none;
-  transition: clip-path var(--dur-quick) var(--ease-out-soft) 140ms;
+  visibility: hidden;
+  transition:
+    clip-path var(--dur-quick) var(--ease-out-soft),
+    visibility 0s linear var(--dur-quick);
 }
-@media (hover: hover) {
-  .section-card:not(.is-mini, .section-dragging):hover > .section-foot {
-    clip-path: inset(0);
-    pointer-events: auto;
-    transition-delay: 0s;
-  }
-}
-.section-card > .section-foot:is(:focus-within, .is-out),
-.section-card.is-hover > .section-foot {
+.section-card > .section-foot.is-out {
   clip-path: inset(0);
-  pointer-events: auto;
-  transition-delay: 0s;
+  visibility: visible;
+  transition:
+    clip-path var(--dur-quick) var(--ease-out-soft),
+    visibility 0s;
 }
-/* under a finger there is no pointer to bring it out: it stays out */
-@media (pointer: coarse) {
-  .section-card:not(.is-mini) > .section-foot {
-    clip-path: inset(0);
-    pointer-events: auto;
-  }
-}
-/* one carrier forward at a time: a card's chrome out, a wire dragged or the section carried, and the foot is away */
-.section-card:has(> .section-body > .section-content > .obj-slot > :is(.frame-anchor.bar-rise:not(.is-folded), .table-anchor:not(.is-pinned), .map-anchor):is(:hover, .is-hover, :focus-within, .dragging, .is-confirming)) > .section-foot:not(:focus-within, .is-out),
+/* a wire dragged or the section carried: the foot is away */
 body.is-connecting .section-foot,
 .section-card.section-dragging > .section-foot {
   clip-path: inset(100% 0 0 0);
-  pointer-events: none;
-  transition-delay: 0s;
+  visibility: hidden;
 }
 @media (prefers-reduced-motion: reduce) {
-  .section-foot {
+  .section-card > .section-foot,
+  .section-card > .section-foot.is-out {
     transition: none;
   }
 }
-.sec-foot-tool {
+.sec-foot-tool,
+.sec-word {
   display: inline-flex;
   align-items: center;
-  gap: 6px;
-  height: 28px;
-  padding: 0 var(--space-3) 0 var(--space-2);
+  gap: var(--space-3);
+  height: 32px;
+  padding: 0 var(--space-4) 0 var(--space-3);
   border: 0;
   border-radius: var(--radius-card);
   background: transparent;
   color: var(--ink-soft);
-  font: 600 var(--text-12) / 1 var(--font-sans);
+  font: 600 var(--text-14) / 20px var(--font-sans);
   white-space: nowrap;
   cursor: pointer;
   transition: transform var(--dur-press) var(--ease-out-soft);
@@ -80,7 +69,48 @@ body.is-connecting .section-foot,
   display: inline-grid;
   place-items: center;
   width: 16px;
-  font-size: var(--text-13);
+  font-size: var(--text-16);
+}
+.sec-foot-glyph svg,
+.section-head .sec-tool > svg,
+.section-head .sec-face-btn > svg {
+  width: 16px;
+  height: 16px;
+}
+/* Archive and Delete, last on the head, in words: Delete in the bad colour, and it asks first */
+.section-tools .sec-group.sec-ends {
+  gap: var(--space-1);
+}
+.sec-word.sec-delete {
+  color: var(--color-bad);
+}
+@media (hover: hover) {
+  .sec-word:not(:disabled):hover {
+    background: color-mix(in srgb, var(--color-frost) 8%, transparent);
+    color: var(--ink);
+  }
+  .sec-word.sec-delete:not(:disabled):hover {
+    background: color-mix(in srgb, var(--color-bad) 12%, transparent);
+    color: var(--color-bad);
+  }
+}
+.sec-word:not(:disabled):active {
+  transform: scale(0.97);
+}
+.sec-word:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+.sec-word:focus-visible {
+  outline: 2px solid var(--color-pulse);
+  outline-offset: 1px;
+}
+/* the marks on the head read at the head's measure: 28 px, 14 px words, at the soft ink (AA on the carrier) */
+.section-head .sec-agents-chip {
+  height: 28px;
+  padding: 0 var(--space-4) 0 var(--space-3);
+  color: var(--ink-soft);
+  font: 600 var(--text-14) / 1 var(--font-sans);
 }
 @media (hover: hover) {
   .sec-foot-tool:hover {
@@ -100,11 +130,8 @@ body.is-connecting .section-foot,
   outline-offset: 1px;
 }
 
-/* Sections picked together (store pickSection): each wears the selection ring (.ctx-active), and a tint of the accent
-   over its head says it is one of several. The bar that acts on them floats over the grid (PickedSections.tsx). */
-.section-card.is-picked > .section-header::before {
-  background: color-mix(in srgb, var(--color-pulse) 16%, var(--carrier));
-}
+/* Sections picked together (store pickSection): each wears the selection ring (.ctx-active) and nothing else
+   (design/sections.md). The bar that acts on them floats over the grid (PickedSections.tsx). */
 .picked-bar {
   position: absolute;
   left: 50%;
@@ -332,8 +359,8 @@ body.is-connecting .section-foot,
   text-overflow: ellipsis;
 }
 .section-header > .section-coords,
-.section-header > .sec-layout,
-.section-header > .section-tools {
+.section-head > .sec-layout,
+.section-head > .section-tools {
   flex: none;
 }
 

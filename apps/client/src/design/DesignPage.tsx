@@ -49,10 +49,9 @@ import { TrailSpecimen } from "../trail/TrailGrid";
 import { TraceView, type TraceRun } from "../characters/RunTrace";
 import type { TrailLane } from "../trail/model";
 import { FitGlyph, LayoutGlyph } from "../components/SectionView";
-import { MoreGlyph, ToolSheetBody, VM_CHOICES, VmGlyph, VmMenuBody, sectionTools } from "../components/SectionTools";
+import { ArchiveGlyph, MoreGlyph, SectionToolsGlyph, ToolSheetBody, TrashGlyph, VM_CHOICES, VmGlyph, VmMenuBody, sectionTools } from "../components/SectionTools";
 import { SectionStartBody } from "../components/SectionStartPicker";
 import type { Section } from "../state/store";
-import { ExpandGlyph } from "../components/Fullscreen";
 import { TOOLS } from "../shell/Tools";
 import { ChannelSpecimen, SheetSpecimen } from "./SheetSpecimen";
 import { pipeCrossings, polyline, route, routeSides, sideToward, type Side } from "../shell/wireGeometry";
@@ -1168,13 +1167,31 @@ function DesignSections() {
             <div className="effect-label">Video, hovered: mute and full screen in its top-right corner; the rest of it is the handle</div>
           </div>
           <div className="oncall-cell">
-            <div className="section-card oncall-static oncall-section is-hover" style={{ width: 800, height: 120 }}>
+            <div className="section-card oncall-static oncall-section" style={{ width: 800, height: 120 }} data-chrome="rest">
               <div className="section-header" style={{ height: 42 }}>
                 <span className="section-name">Design</span>
                 <span className="section-coords">B1</span>
                 <span className="section-count">3</span>
+                <div className="sec-face-tools">
+                  <span className="sec-face-btn"><ArchiveGlyph /></span>
+                  <span className="sec-face-btn sec-menu"><SectionToolsGlyph /></span>
+                </div>
+              </div>
+            </div>
+            <div className="effect-label">Section at rest: its panel. The name (press to rename), its place and count; top right, Archive and the section's menu. No grey, no tools</div>
+          </div>
+          <div className="oncall-cell">
+            <div className="section-card oncall-static oncall-section is-chrome-open has-foot-out" style={{ width: 960, height: 240 }} data-chrome="open">
+              <div className="section-header" style={{ height: 42 }}>
+                <span className="section-name">Design</span>
+                <span className="section-coords">B1</span>
+                <span className="section-count">3</span>
+                <div className="sec-face-tools">
+                  <span className="sec-face-btn sec-menu is-on"><SectionToolsGlyph /></span>
+                </div>
+              </div>
+              <div className="section-head">
                 <div className="sec-layout">
-                  <span className="sec-tool sec-layout-more"><LayoutGlyph /></span>
                   <div className="sec-layout-items">
                     <span className="sec-tool">◫</span>
                     <span className="sec-tool">⬓</span>
@@ -1183,26 +1200,28 @@ function DesignSections() {
                   </div>
                 </div>
                 <div className="section-tools">
-                  <div className="sec-group">
-                    <span className="sec-tool">◳</span>
+                  <div className="sec-group sec-add">
                     <span className="sec-tool">⊞</span>
                     <span className="sec-tool">◍</span>
                     <span className="sec-tool">¶</span>
+                    <span className="sec-tool">T</span>
                     <span className="sec-tool">⇪</span>
                   </div>
-                  <div className="sec-group">
-                    <span className="sec-tool sec-has-menu"><VmGlyph /></span>
-                    <span className="sec-tool">◱</span>
-                    <span className="sec-tool"><ExpandGlyph /></span>
+                  <div className="sec-group sec-meta">
+                    <span className="sec-tool sec-agent"><CouncilGlyph size={16} /></span>
                   </div>
-                  <div className="sec-group">
-                    <span className="sec-tool sec-agent"><CouncilGlyph size={14} /></span>
-                    <span className="sec-tool">✕</span>
+                  <div className="sec-group sec-ends">
+                    <span className="sec-word sec-archive"><ArchiveGlyph />Archive</span>
+                    <span className="sec-word sec-delete"><TrashGlyph />Delete</span>
                   </div>
                 </div>
               </div>
+              <div className="section-foot is-out">
+                <span className="sec-foot-tool"><span className="sec-foot-glyph"><VmGlyph /></span>VM</span>
+                <span className="sec-foot-tool"><span className="sec-foot-glyph">◳</span>Open an app</span>
+              </div>
             </div>
-            <div className="effect-label">Section, hovered: no bar. Its shape on the left (◫ ⬓ split, fit to the screen, ▦ open as its own grid); on the right, add · machines and how its app shows (as a card, full screen last) · council · remove. Each names itself on roll-over</div>
+            <div className="effect-label">Its menu pressed: the grey head pushes out from behind the panel's top and the foot from behind its bottom, inside the section's own rectangle (no neighbour moves), and the panel's edge moves in by the head's 48 px. On the head: its shape · what you add · its marks · Archive and Delete (Delete asks first). On the foot: what runs in it. 28 px presses, 14 px words</div>
           </div>
           <div className="oncall-cell">
             <div className="section-card oncall-static oncall-section is-hover" style={{ width: 420, height: 170 }}>

@@ -78,6 +78,18 @@ loopback name, with no proxy's forwarding headers; `X-Forwarded-For` is never tr
 
 Teammates get ChatForm, grids, files, huddles' signalling, search and agents as usual.
 
+### Looking an address up for a map
+
+A map's search line and a table's place column ask `POST /api/geocode?board=` with `{ q }` (the words in the
+body, in no address; `apps/server/src/geocode.ts`), and the server asks
+OpenStreetMap's Nominatim (`https://nominatim.openstreetmap.org`), so the typed words leave Foundation; the search
+line says so. Only a person's own session that can change that grid is answered (an agent's bearer, the service
+token and a viewer are refused). Nothing in the request names a host; redirects are refused; one request a second
+from this server (a short queue, then refused), a generic User-Agent, answers cached ten minutes, an 8 s timeout,
+and each answer cut to name, address, lat and lng. `FOUNDATION_GEOCODER=off` turns it off;
+`FOUNDATION_GEOCODER=https://geo.example.com/` points it at another Nominatim-compatible host an admin runs
+(`/search` is put on that address). The Beta line (flowform-server) has no such route: its search line says so.
+
 ## The rack (later)
 
 1. Install Node 22.16+ and a Foundation checkout (or the desktop build's bundled server) on the rack machine.

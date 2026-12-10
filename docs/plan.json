@@ -109,7 +109,25 @@
       "milestone": "primitives",
       "area": "design",
       "status": "next",
-      "body": "Josh, 2026-12-09: \"selecting an image does work in a table, the ones pulled from partform, but it was very difficult to get back to the grid, the preview took over the screen, please test for this in the future and add it to the plan to fix more ui here.\"\n\nFound: selecting a cell that holds a picture opened a full-window preview at once (`TableView.tsx` `lightbox`), and the only way out was a press on the preview itself: no Esc, no Back, nothing said.\n\nTo do: (1) the preview opens by a deliberate act, has a visible Back to the grid with Esc, closes on its scrim, and gives the focus back to the cell; (2) a browser check, `e2e/table-preview.spec.ts`: open from a PartForm-fed cell, leave by Esc and by Back, the camera and the selected cell as they were; (3) then use a table fed from PartForm end to end (scroll, select, edit, resize, open a picture, a drawing, a link) and list what else gets in the way, each as a line here before it is fixed; (4) every overlay that covers the grid is checked for a way back by key and by pointer (the picture view, the neuron view, full screen, the table's sheet view, this preview): one spec that opens each and leaves it both ways.\n\nRule to keep (to be written into DESIGN and jstack `design/critique.md` when done): anything that takes over the screen says how to leave it, leaves on Esc, and puts the person back exactly where they were."
+      "body": "Josh, 2026-12-09: \"selecting an image does work in a table, the ones pulled from partform, but it was very difficult to get back to the grid, the preview took over the screen, please test for this in the future and add it to the plan to fix more ui here.\"\n\nFound: selecting a cell that holds a picture opened a full-window preview at once (`TableView.tsx` `lightbox`), and the only way out was a press on the preview itself: no Esc, no Back, nothing said.\n\nTo do: (1) the preview opens by a deliberate act, has a visible Back to the grid with Esc, closes on its scrim, and gives the focus back to the cell; (2) a browser check, `e2e/table-preview.spec.ts`: open from a PartForm-fed cell, leave by Esc and by Back, the camera and the selected cell as they were; (3) then use a table fed from PartForm end to end (scroll, select, edit, resize, open a picture, a drawing, a link) and list what else gets in the way, each as a line here before it is fixed; (4) every overlay that covers the grid is checked for a way back by key and by pointer (the picture view, the neuron view, full screen, the table's sheet view, this preview): one spec that opens each and leaves it both ways.\n\nRule to keep (to be written into DESIGN and jstack `design/critique.md` when done): anything that takes over the screen says how to leave it, leaves on Esc, and puts the person back exactly where they were.\n\nDone 2026-12-09 (SPEC §0.56): (1) and the first half of (2), as `e2e/table-map.spec.ts` (opened from an uploaded picture, not yet a PartForm-fed one). Open: (2) from a PartForm-fed table, (3), (4)."
+    },
+    {
+      "id": "section-menu-specs",
+      "title": "The older browser checks open a section's menu before they press its tools",
+      "kind": "plan",
+      "milestone": "polish",
+      "area": "design",
+      "status": "next",
+      "body": "Since 2026-12-09 (SPEC §0.56) a section's tools are behind its menu, its VM on its foot, and cards pass under the side menu. These specs still press the tools as they were and were not rerun: `sections`, `section-tools-fold`, `carrier`, `card-chrome` (last test), `neuron`, `tailnet-remote`, `agent-pane`, `section-agents`, `section-start`, `sub-grid`, `timeline`, `look`, `media-notes`, `together`, `text`, `bottom-bar`.\n\nTo do: a shared `openSectionTools(page, id)` in `e2e/helpers.ts` (as `section-chrome.spec.ts` has), each spec updated and run, and what they turn up fixed or listed in SPEC §7."
+    },
+    {
+      "id": "stack-any-primitive",
+      "title": "A stack holds any primitive: notes, films and cards as well as pictures, with its neuron view and its data out as a wire",
+      "kind": "plan",
+      "milestone": "primitives",
+      "area": "design",
+      "status": "next",
+      "body": "Josh, 2026-12-09: \"A stack is a primitive as well in the sense that it also has a neuron view and acts as a data structure that can hold not only images, but notes, movies and other primitives.\"\n\nToday a pile is one picture card holding more pictures (`MediaDoc.stack`). To do: name the shape first (a stack card that holds cards of any kind in order, each still itself when taken out; who put each there kept); dropping any card on any card of a stack joins it; the pile draws each kind as itself under the top one; its ports (what it holds, as rows) so its data out is a live wire into a table, not the copy `stackToTable` makes now; its neuron view shows what flows in and out. Keep: the menu beside it, the lift-off by hand, the landing on the spring."
     },
     {
       "id": "phone-t3-handover",

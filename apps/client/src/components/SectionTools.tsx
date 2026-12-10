@@ -2,8 +2,10 @@
  * A section's tools (DESIGN.md "Section header"). Since 2026-12-09 (Josh: "separate the primitives bar from the
  * neuron, agent council icons, and also separate the vm and the open app … into a bottom bar for the section") they
  * stand in three places: the primitives bar on the header (what you add: a table, a map, a note, text, a voice note,
- * a file), the section's own marks to its right (its council, its neuron view, its clock, remove; SectionView hands
- * the chips in as `marks`), and the foot bar along the section's bottom edge (`SectionFoot`: a VM, an app or page).
+ * a file), the section's own marks to its right (its council, its neuron view, its clock; SectionView hands the chips
+ * in as `marks`), then Archive and Delete, and the foot bar along the section's bottom edge (`SectionFoot`: a VM, an
+ * app or page). Since the later review that day the head and the foot are out only while the section's menu is
+ * pressed (SectionView "Section tools"): they push out from behind the panel and the panel moves in to make room.
  * When the section is too narrow for all of them, the ones it can spare fold into
  * one More button (lib/toolFold.ts decides which), and More opens a sheet drawn on
  * the screen, not scaled with the grid: each folded tool as a tile with a picture
@@ -134,8 +136,10 @@ export function SectionTools({
   hostable,
   isOpen,
   canRemove,
+  archiveWhy,
   upload,
   onRemove,
+  onArchive,
   marks,
 }: {
   section: Section;
@@ -143,8 +147,12 @@ export function SectionTools({
   hostable: PanelMeta | null;
   isOpen: boolean;
   canRemove: boolean;
+  /** why it can't be archived (null: it can) */
+  archiveWhy: string | null;
   upload(): void;
+  /** Delete: asks first (the section's confirm pop) */
   onRemove(): void;
+  onArchive(): void;
   /** the section's own marks (its council, its neuron view), drawn after the primitives bar */
   marks?: ReactNode;
 }) {
@@ -222,17 +230,42 @@ export function SectionTools({
           </button>
         </div>
       )}
-      {/* the section's own marks, how the app shows full screen, the clock and remove never fold */}
+      {/* the section's own marks, how the app shows full screen and the clock never fold */}
       <div className="sec-group sec-meta sec-fixed">
         {marks}
         {host && <FullscreenButton id={host.id} />}
         <SectionClock sectionId={section.id} variant="tool" />
-        {canRemove && !isOpen && (
-          <button className="sec-tool sec-remove" data-tip="Remove this section…" aria-label="Remove this section…" onClick={onRemove}>
-            ✕
-          </button>
-        )}
       </div>
+      {/* Archive and Delete, last on the head, in words (2026-12-09, Josh: "two new buttons, archive and delete at this
+          point in the grey header"); never a viewer's, never an opened section's, and Delete asks first */}
+      {!viewer && !isOpen && (
+        <div className="sec-group sec-ends sec-fixed" role="group" aria-label={`Archive or delete ${section.name}`}>
+          <button
+            type="button"
+            className="sec-word sec-archive"
+            data-tip={archiveWhy ?? "Take it off the grid, keeping every card. Restore it from the grid's ⓘ"}
+            aria-label={`Archive ${section.name}`}
+            disabled={!!archiveWhy}
+            data-sec-archive
+            onClick={onArchive}
+          >
+            <ArchiveGlyph />
+            Archive
+          </button>
+          <button
+            type="button"
+            className="sec-word sec-delete"
+            data-tip={canRemove ? "Delete it and everything in it (asks first)" : "A grid keeps at least one section"}
+            aria-label={`Delete ${section.name}…`}
+            disabled={!canRemove}
+            data-sec-delete
+            onClick={onRemove}
+          >
+            <TrashGlyph />
+            Delete
+          </button>
+        </div>
+      )}
       {sheet && <ToolSheet anchor={moreRef} title={section.name} tools={folded} onClose={(refocus) => {
         setSheet(false);
         if (refocus) moreRef.current?.focus();
@@ -255,18 +288,53 @@ export function SectionTools({
 /**
  * The section's foot bar (2026-12-09): what runs in the section rather than sits in it. A VM (Docker, Kiri, QEMU, a
  * tailnet computer; nothing starts until a person presses Start on its card) and an app or web page; a lone app
- * card is offered the whole section. It slides up out of the section's bottom edge on the carrier while the pointer
- * is on the section (App.css ".section-foot"), as a card's tray does. A section that an app fills has none.
+ * card is offered the whole section. It pushes up out from behind the section's bottom edge on the carrier while the
+ * section's menu is pressed, with the head (App.css ".section-head", section-tools.css ".section-foot"). A section that
+ * an app fills has none (the app is its foot), and neither has a viewer's.
  */
-export function SectionFoot({ section, host, hostable }: { section: Section; host: PanelMeta | null; hostable: PanelMeta | null }) {
+export function hasSectionFoot({ host, viewer }: { host: PanelMeta | null; viewer: boolean }): boolean {
+  return !viewer && !host;
+}
+
+/** the section's menu: a panel with its head and foot out */
+export function SectionToolsGlyph() {
+  return (
+    <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" aria-hidden>
+      <path d="M2.5 4h11M2.5 8h11M2.5 12h11" />
+    </svg>
+  );
+}
+
+/** archive: a box with its lid */
+export function ArchiveGlyph() {
+  return (
+    <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+      <rect x="1.75" y="2.5" width="12.5" height="3.5" rx="1" />
+      <path d="M3 6v6.5a1 1 0 001 1h8a1 1 0 001-1V6M6.5 8.75h3" />
+    </svg>
+  );
+}
+
+/** delete: a bin */
+export function TrashGlyph() {
+  return (
+    <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+      <path d="M2.5 4h11M6 4V2.5h4V4M4 4l.7 9a1 1 0 001 .9h4.6a1 1 0 001-.9L12 4M6.75 6.75v4.5M9.25 6.75v4.5" />
+    </svg>
+  );
+}
+export function SectionFoot({ section, host, hostable, open }: { section: Section; host: PanelMeta | null; hostable: PanelMeta | null; open: boolean }) {
   const viewer = useUi().role === "viewer";
   const tools = sectionTools(section, { host, hostable, viewer, upload: () => {} }).filter((t) => FOOT_TOOLS.has(t.id));
   const [menu, setMenu] = useState(false);
   const vmRef = useRef<HTMLButtonElement | null>(null);
   const vm = tools.find((t) => t.choices);
-  if (viewer || host || !tools.length) return null;
+  useEffect(() => {
+    if (!open) setMenu(false);
+  }, [open]);
+  if (!hasSectionFoot({ host, viewer })) return null;
   return (
-    <div className={"section-foot" + (menu ? " is-out" : "")} role="toolbar" aria-label={`Run in ${section.name}`} data-section-foot onPointerDown={(e) => e.stopPropagation()}>
+    <div className={"section-foot" + (open ? " is-out" : "")} role="toolbar" aria-label={`Run in ${section.name}`} data-section-foot inert={!open} onPointerDown={(e) => e.stopPropagation()}>
       {tools.map((t) => (
         <button
           key={t.id}

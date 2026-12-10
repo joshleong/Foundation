@@ -176,52 +176,152 @@ body.resizing-v .section-card,
 .section-card.section-dragging .section-header {
   cursor: grabbing;
 }
-/* The section's head is its carrier, and it is always out (2026-12-09, Josh: "should not animate from the top, it
-   should already be there … it's always good to have the header out there so you can see and edit the name of the
-   section and see the other features"; DESIGN §5 Section header). At rest it is the faint carrier; under the pointer,
-   with the keyboard in it or while it asks, the carrier itself, at once (a section is large: nothing of it is
-   transitioned). Its name, marks and tools stand on it and never move. */
-.section-header::before {
-  content: "";
+/* A section at rest is its panel (2026-12-09, later the same day, Josh: "when you click the menu option the menu
+   pushes out from the back and makes the section slightly smaller to accommodate … make the section header and footer
+   a bit larger and more legible"; DESIGN §5 Section header). No grey at rest: the name row is the face's top edge.
+   Its menu pressed (.is-chrome-open), the grey head (.section-head) and foot (.section-foot) push out from behind the
+   panel's top and bottom inside the section's own rectangle, so no neighbour moves, and the face's top edge moves in
+   by the head's height. What moves: the name row's translate (the compositor) and a clip on the head and the foot,
+   each 48 px tall; nothing that repaints the whole section, and its shadow is never transitioned. The cards keep
+   their places (wires, the flow and the fit are unchanged): the head and foot cover a little of the paper. */
+.section-card {
+  --sec-head: 48px;
+  --sec-foot: 48px;
+}
+.section-header {
+  transition: translate var(--dur-quick) var(--ease-out-soft);
+}
+.section-card.is-chrome-open > .section-header {
+  translate: 0 var(--sec-head);
+  z-index: 4;
+  /* the face's own paper under its moved edge: the cards it passes over stay under it */
+  background: var(--color-raise);
+}
+.section-head {
   position: absolute;
   /* over the section's own hairline at the top and sides, so the head and the rim are one carrier */
-  inset: -1px -1px 0 -1px;
-  z-index: -1;
+  top: -1px;
+  left: -1px;
+  right: -1px;
+  z-index: 3;
+  display: flex;
+  align-items: center;
+  gap: var(--space-4);
+  height: calc(var(--sec-head) + 1px);
+  padding: 0 var(--space-3) 0 var(--space-3);
   border-radius: var(--radius-pane) var(--radius-pane) 0 0;
-  background: var(--color-carrier-faint);
-  pointer-events: none;
+  background: var(--carrier);
+  cursor: grab;
+  user-select: none;
+  /* the layout tools fold into one button on a narrow section (.sec-layout) */
+  container: sechead / inline-size;
+  /* away: clipped to nothing at the panel's top edge, out of the tab order (inert). The push is a clip run as an
+     animation, so the head ends unclipped (a narrow section's folded shape tools drop below it) */
+  clip-path: inset(0 0 100% 0);
+  visibility: hidden;
+  animation: sec-head-away var(--dur-quick) var(--ease-out-soft);
+  transition: visibility 0s linear var(--dur-quick);
 }
-.section-card.is-mini > .section-header::before {
-  display: none;
+.section-card.is-chrome-open > .section-head {
+  clip-path: none;
+  visibility: visible;
+  animation: sec-head-out var(--dur-quick) var(--ease-out-soft);
+  transition: visibility 0s;
 }
-@media (hover: hover) {
-  .section-card:not(.is-mini, .section-dragging):hover > .section-header::before {
-    background: var(--carrier);
+@keyframes sec-head-out {
+  from {
+    clip-path: inset(0 0 100% 0);
   }
-  .section-card:not(.is-mini, .section-dragging, .expanded):hover {
-    --sec-rim: 4px;
+  to {
+    clip-path: inset(0);
   }
 }
-/* the rim (2026-12-08, Josh: "sections can use this"): with its head forward, 4 px of carrier round the section,
-   as round a card; it is there at once (a section is large: its shadow is never transitioned) */
-.section-card:not(.is-mini, .expanded):is(.is-hover, .confirming),
-.section-card:not(.is-mini, .expanded):has(> .section-header:focus-within) {
+@keyframes sec-head-away {
+  from {
+    clip-path: inset(0);
+  }
+  to {
+    clip-path: inset(0 0 100% 0);
+  }
+}
+/* the rim (2026-12-08, Josh: "sections can use this"): with its head out, 4 px of carrier round the panel, so head,
+   rim and foot are one carrier; it is there at once (a section is large: its shadow is never transitioned) */
+.section-card.is-chrome-open:not(.is-mini, .expanded, .section-dragging),
+.section-card.confirming:not(.is-mini, .expanded) {
   --sec-rim: 4px;
 }
-.section-card:not(.is-mini).is-hover > .section-header::before,
-.section-card:not(.is-mini).confirming > .section-header::before,
-.section-card:not(.is-mini) > .section-header:focus-within::before {
-  background: var(--carrier);
+/* a confirmation under the head while it is out */
+.section-card.is-chrome-open > .confirm-pop {
+  top: calc(48px + var(--sec-head));
 }
-/* one carrier forward at a time, the innermost under the pointer: while a card in it has its chrome out, the
-   section's head steps back to its paper, so the card's bar never runs into the section's head */
-.section-card:has(> .section-body > .section-content > .obj-slot > :is(.frame-anchor.bar-rise:not(.is-folded), .table-anchor:not(.is-pinned), .map-anchor):is(:hover, .is-hover, :focus-within, .dragging, .is-confirming)) > .section-header:not(:focus-within)::before,
-body.is-connecting .section-header::before {
-  background: var(--color-carrier-faint);
+/* a wire being drawn or the section carried: the head steps away and the face's edge comes back */
+body.is-connecting .section-card > .section-head,
+.section-card.section-dragging > .section-head {
+  clip-path: inset(0 0 100% 0);
+  visibility: hidden;
 }
-.section-card:has(> .section-body > .section-content > .obj-slot > :is(.frame-anchor.bar-rise:not(.is-folded), .table-anchor:not(.is-pinned), .map-anchor):is(:hover, .is-hover, :focus-within, .dragging, .is-confirming)):not(:has(> .section-header:focus-within)),
+body.is-connecting .section-card > .section-header,
+.section-card.section-dragging > .section-header {
+  translate: none;
+}
 body.is-connecting .section-card {
   --sec-rim: 0px !important;
+}
+@media (prefers-reduced-motion: reduce) {
+  .section-header,
+  .section-card > .section-head,
+  .section-card.is-chrome-open > .section-head {
+    transition: none;
+    animation: none;
+  }
+}
+/* top right of the face: the menu and Archive (28 px presses on a 42 px edge) */
+.sec-face-tools {
+  margin-left: auto;
+  display: flex;
+  align-items: center;
+  gap: var(--space-1);
+  flex: none;
+}
+.sec-face-btn {
+  width: 28px;
+  height: 28px;
+  display: inline-grid;
+  place-items: center;
+  border: 0;
+  border-radius: var(--radius-card);
+  background: transparent;
+  color: var(--ink-soft);
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+  transition: transform var(--dur-press) var(--ease-out-soft);
+}
+@media (hover: hover) {
+  .sec-face-btn:not(:disabled):hover {
+    background: color-mix(in srgb, var(--color-frost) 8%, transparent);
+    color: var(--ink);
+  }
+}
+.sec-face-btn:not(:disabled):active {
+  transform: scale(0.9);
+}
+.sec-face-btn:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+.sec-face-btn:focus-visible {
+  outline: 2px solid var(--color-pulse);
+  outline-offset: 1px;
+}
+/* pressed: the menu is on the carrier it opened */
+.sec-face-btn.sec-menu.is-on {
+  background: var(--carrier);
+  color: var(--ink);
+}
+body.is-connecting .sec-face-tools,
+.section-card.section-dragging .sec-face-tools {
+  opacity: 0;
+  pointer-events: none;
 }
 
 .section-name {
@@ -409,26 +509,17 @@ body.is-connecting .section-card {
    own. Two things, set apart: the primitives bar (what you add; .sec-add, a quiet well of the face's white) and the
    section's own marks (its council, its neuron view, its clock, remove), bare on the grey. At rest they are a step
    quieter; under the pointer they are at full ink. What runs in the section is on its foot (.section-foot). */
+/* (since the later review of 2026-12-09 they stand on the head, out only while the section's menu is pressed: at full
+   ink, 28 px presses on the 48 px head) */
 .section-tools {
   margin-left: auto;
   display: flex;
   align-items: center;
-  gap: var(--space-3);
-  height: 30px;
-  opacity: 0.62;
-}
-@media (hover: hover) {
-  .section-card:hover .section-tools {
-    opacity: 1;
-  }
-}
-.section-card.confirming .section-tools,
-.section-tools:focus-within,
-.section-tools.is-sheet {
-  opacity: 1;
+  gap: var(--space-4);
+  height: 32px;
 }
 .section-tools .sec-group.sec-add:not(:empty) {
-  height: 28px;
+  height: 32px;
   padding: 0 2px;
   border-radius: var(--radius-card);
   background: color-mix(in srgb, var(--color-raise) 70%, transparent);
@@ -437,11 +528,6 @@ body.is-connecting .section-card {
 /* the bar and its More are one well */
 .section-tools .sec-group.sec-add + .sec-group.sec-add {
   margin-left: calc(var(--space-3) * -1 + 2px);
-}
-body.is-connecting .section-tools,
-.section-card.section-dragging .section-tools {
-  opacity: 0;
-  pointer-events: none;
 }
 
 /* The section's shape, on the left after its name (2026-11-24, Josh: "most of the
@@ -454,13 +540,8 @@ body.is-connecting .section-tools,
   position: relative;
   display: flex;
   align-items: center;
-  height: 30px;
-  opacity: 0.62;
-}
-.section-card:hover .sec-layout,
-.section-card.confirming .sec-layout,
-.sec-layout:focus-within {
-  opacity: 1;
+  height: 32px;
+  flex: none;
 }
 /* how the cards lie: two choices, the one in force pressed (an organized grid, or free-floating) */
 .sec-lay {
@@ -475,11 +556,6 @@ body.is-connecting .section-tools,
   color: var(--ink);
   background: color-mix(in srgb, var(--color-raise) 80%, transparent);
   box-shadow: inset 0 0 0 1px var(--face-line);
-}
-body.is-connecting .sec-layout,
-.section-card.section-dragging .sec-layout {
-  opacity: 0;
-  pointer-events: none;
 }
 .sec-layout-items {
   display: flex;
@@ -530,13 +606,13 @@ body.is-connecting .sec-layout,
 
 .sec-tool,
 .section-tools .icon-btn {
-  width: 26px;
-  height: 24px;
+  width: 28px;
+  height: 28px;
   border: none;
   border-radius: var(--radius-paper);
   background: transparent;
   color: var(--ink-soft);
-  font-size: 13px;
+  font-size: 16px;
   cursor: pointer;
   display: inline-flex;
   align-items: center;
@@ -3231,12 +3307,13 @@ body.is-viewer .chrome-icons .frame-card {
   position: relative;
   isolation: isolate;
 }
-/* A table's and a map's head is their carrier (2026-12-08, Josh: "apply this design paradigm to all of the cards and
-   primitives in the Grid … Tables can use this"; DESIGN §5 Card chrome 12). Their name stays on the face at rest, on
-   its paper. Under the pointer the head takes --carrier, rising out of the cells' top edge on the cards' clock (a
-   clip, no fade), and a 4 px rim grows round the card (::before, as a card's), so the head and the rim are one
-   carrier and the cells are the face. Nothing in the table moves. A table pinned to its section has none. */
-.table-header::before {
+/* A table's and a map's head is their carrier, out at rest too (2026-12-09, Josh: "The table design should have the
+   grey background bar with the name of the table and the icons on it"): the grey bar with the name and the icons
+   on it, always there, as a section's head is, so the white headers under it stand clear of it. Under the pointer,
+   dragged or with focus inside, the 4 px rim grows round the card (::before, as a card's, on the cards' clock), so
+   the bar and the rim are one carrier and the cells are the face. Nothing in the table moves. A table pinned to its
+   section has no bar (its own rules, below). */
+:is(.table-anchor:not(.is-pinned), .map-anchor) .table-header::before {
   content: "";
   position: absolute;
   z-index: -1;
@@ -3244,8 +3321,10 @@ body.is-viewer .chrome-icons .frame-card {
   border-radius: var(--radius-card) var(--radius-card) 0 0;
   background: var(--carrier);
   pointer-events: none;
-  clip-path: inset(100% 0 0 0);
-  transition: clip-path var(--dur-quick) var(--ease-out-soft) 140ms;
+}
+/* type on the carrier: the name in ink, quiet words in --ink-soft (--ink-faint is under 4.5:1 on the carrier) */
+:is(.table-anchor:not(.is-pinned), .map-anchor) .table-header :is(.icon-btn:not(:hover, .is-on, .on), .map-count) {
+  color: var(--ink-soft);
 }
 :is(.table-anchor:not(.is-pinned) > .table-card, .map-anchor > .map-card)::before {
   content: "";
@@ -3258,20 +3337,12 @@ body.is-viewer .chrome-icons .frame-card {
   transition: box-shadow var(--dur-quick) var(--ease-out-soft) 140ms;
 }
 @media (hover: hover) {
-  :is(.table-anchor:not(.is-pinned), .map-anchor):hover .table-header::before {
-    clip-path: inset(0);
-    transition-delay: 0s;
-  }
   :is(.table-anchor:not(.is-pinned), .map-anchor):hover > :is(.table-card, .map-card) {
     --ring-x: 4px;
   }
   :is(.table-anchor:not(.is-pinned), .map-anchor):hover > :is(.table-card, .map-card)::before {
     transition-delay: 0s;
   }
-}
-:is(.table-anchor:not(.is-pinned), .map-anchor):is(.is-hover, .dragging, :focus-within) .table-header::before {
-  clip-path: inset(0);
-  transition-delay: 0s;
 }
 :is(.table-anchor:not(.is-pinned), .map-anchor):is(.is-hover, .dragging, :focus-within) > :is(.table-card, .map-card) {
   --ring-x: 4px;
@@ -3284,9 +3355,6 @@ body.is-viewer .chrome-icons .frame-card {
 }
 body.is-connecting :is(.table-card, .map-card) {
   --ring-x: 0px !important;
-}
-body.is-connecting .table-header::before {
-  clip-path: inset(100% 0 0 0);
 }
 
 .table-anchor.dragging .table-header {
@@ -3391,9 +3459,13 @@ body.is-connecting .table-header::before {
   outline-offset: -2px;
 }
 
+/* The row numbers and column letters are white, the face (2026-12-09, Josh: "The row and column headers should be
+   white to make the contrast more distinct"): they stand clear of the grey bar above by the tone step, and of the
+   cells (also the face, --paper-raised) by a --line-strong hairline on their inner edge and their 11 px semibold
+   --ink-soft (AA on white by day and on #1f1f21 by night). */
 .corner {
-  background: var(--color-panel);
-  border-right: 1px solid var(--line);
+  background: var(--color-raise);
+  border-right: 1px solid var(--line-strong);
   border-bottom: 1px solid var(--line-strong);
   user-select: none;
 }
@@ -3406,8 +3478,8 @@ body.is-connecting .table-header::before {
   font-size: var(--text-11);
   font-weight: 600;
   letter-spacing: 0.08em;
-  color: var(--ink-faint);
-  background: var(--color-panel);
+  color: var(--ink-soft);
+  background: var(--color-raise);
   user-select: none;
 }
 
@@ -3422,9 +3494,11 @@ body.is-connecting .table-header::before {
   font-variant-numeric: tabular-nums;
 }
 
+/* the row and column of the picked cell: the select tint, ink letters (never the bar's grey) */
 .colhead.hl,
 .rownum.hl {
-  background: var(--color-panel);
+  /* solid, so cells scrolling under a held header don't show through */
+  background: color-mix(in srgb, var(--select) 10%, var(--color-raise));
   color: var(--ink);
 }
 
@@ -3588,6 +3662,158 @@ body.is-connecting .table-header::before {
 .cell.has-img {
   padding: 3px 6px;
 }
+/* the picture's own hit area (a double-click on it opens it full), and a small button that opens it from the
+   keyboard or a press: shown on the picked cell or under the pointer; a click on the cell only picks it */
+.cell-img-hit {
+  display: contents;
+}
+.cell-img-open {
+  position: absolute;
+  top: var(--space-2);
+  right: var(--space-2);
+  width: 24px;
+  height: 24px;
+  display: inline-grid;
+  place-items: center;
+  border: 0;
+  border-radius: var(--radius-paper);
+  background: var(--color-raise);
+  color: var(--ink-soft);
+  box-shadow: var(--shadow-sheet);
+  cursor: pointer;
+  opacity: 0;
+  transition: opacity var(--dur-quick) var(--ease-out-soft);
+}
+.cell.sel .cell-img-open,
+.cell-img-open:focus-visible {
+  opacity: 1;
+}
+@media (hover: hover) {
+  .cell:hover .cell-img-open {
+    opacity: 1;
+  }
+  .cell-img-open:hover {
+    color: var(--ink);
+  }
+}
+@media (hover: none) {
+  .cell-img-open {
+    opacity: 1;
+  }
+}
+
+/* a column's type (tablecells.ts): its glyph before the letter, and the menu that sets it under the pointer */
+.colhead {
+  position: relative;
+  gap: var(--space-2);
+}
+.colhead-type {
+  font: 600 var(--text-11) / 1 var(--font-sans);
+  letter-spacing: 0;
+  color: var(--ink-soft);
+}
+.colhead-menu {
+  position: absolute;
+  right: var(--space-2);
+  top: 50%;
+  translate: 0 -50%;
+  width: 24px;
+  height: 24px;
+  border: 0;
+  border-radius: var(--radius-paper);
+  background: transparent;
+  color: var(--ink-soft);
+  font-size: var(--text-11);
+  cursor: pointer;
+  opacity: 0;
+  transition: opacity var(--dur-quick) var(--ease-out-soft);
+}
+.colhead-menu:focus-visible,
+.colhead.hl .colhead-menu {
+  opacity: 1;
+}
+@media (hover: hover) {
+  .colhead:hover .colhead-menu {
+    opacity: 1;
+  }
+  .colhead-menu:hover {
+    background: color-mix(in srgb, var(--color-frost) 8%, transparent);
+    color: var(--ink);
+  }
+}
+@media (hover: none) {
+  .colhead-menu {
+    opacity: 1;
+  }
+}
+
+/* a checkbox cell: a 16 px box on the cell's centre line, ink when ticked */
+.cell[data-col-type="checkbox"] {
+  justify-content: center;
+}
+.cell-check {
+  width: 16px;
+  height: 16px;
+  padding: 0;
+  display: inline-grid;
+  place-items: center;
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius-paper);
+  background: var(--color-raise);
+  color: var(--color-raise);
+  cursor: pointer;
+}
+.cell-check.is-on {
+  background: var(--ink);
+  border-color: var(--ink);
+}
+.cell-check:disabled {
+  cursor: default;
+}
+/* a place cell: a small pin in the data colour, then its name */
+.cell-place {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-width: 0;
+}
+.cell-place svg {
+  flex-shrink: 0;
+  color: var(--viz-6);
+}
+/* words a place column couldn't find: said on the cell (its title), and the words go muted */
+.cell.is-unfound .cell-text {
+  color: var(--ink-faint);
+  text-decoration: underline dotted var(--color-bad);
+  text-underline-offset: 3px;
+}
+/* an empty cell of a picture column: what a press does */
+.cell-add-img {
+  height: 24px;
+  padding: 0 var(--space-3);
+  border: 1px dashed var(--line-strong);
+  border-radius: var(--radius-paper);
+  background: transparent;
+  color: var(--ink-soft);
+  font: 500 var(--text-12) / 1 var(--font-sans);
+  cursor: pointer;
+  opacity: 0;
+  transition: opacity var(--dur-quick) var(--ease-out-soft);
+}
+.cell.sel .cell-add-img,
+.cell-add-img:focus-visible {
+  opacity: 1;
+}
+@media (hover: hover) {
+  .cell:hover .cell-add-img {
+    opacity: 1;
+  }
+}
+@media (hover: none) {
+  .cell-add-img {
+    opacity: 1;
+  }
+}
 
 .cell-img {
   height: 100%;
@@ -3597,7 +3823,8 @@ body.is-connecting .table-header::before {
   outline: 1px solid var(--color-media-outline, color-mix(in srgb, var(--color-frost) 10%, transparent));
   outline-offset: -1px;
   box-shadow: 0 1px 4px color-mix(in srgb, var(--color-frost) 25%, transparent);
-  cursor: zoom-in;
+  /* a click picks the cell; the picture opens full on a double-click or its button */
+  cursor: cell;
 }
 
 .link-chip {
@@ -3673,6 +3900,20 @@ body.is-connecting .table-header::before {
   background: color-mix(in srgb, var(--color-frost) 55%, transparent);
   backdrop-filter: blur(10px);
   cursor: zoom-out;
+}
+/* its way back, where ImageView keeps it: the top-left pill, Back to the grid (Esc) */
+.lightbox-bar {
+  position: absolute;
+  inset: 0 0 auto 0;
+  height: 56px;
+  display: flex;
+  align-items: center;
+  padding: 0 var(--space-5);
+  cursor: default;
+  pointer-events: none;
+}
+.lightbox-bar > * {
+  pointer-events: auto;
 }
 
 .lightbox img {
@@ -3765,6 +4006,297 @@ body.is-connecting .table-header::before {
 .map-3d.on {
   background: var(--ink);
   color: var(--paper-raised);
+}
+
+/* A map's tray (DESIGN §5 Card chrome 13; 2026-12-09, Josh: "the maps object should also be able to put in an address
+   and have google maps like features"): one 40 px line on the carrier under the face, the carrier's width (the card
+   and its 4 px rim), sliding down out of the foot while the map is in use (pointer, focus, or something said or
+   open in it). It holds the search line, what the lookup said, Frame every place and the list of places. */
+.map-tray {
+  position: absolute;
+  top: 100%;
+  left: -5px;
+  right: -5px;
+  z-index: 6;
+  height: 40px;
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  padding: 0 var(--space-3) 0 var(--space-4);
+  background: var(--carrier);
+  border-radius: 0 0 calc(var(--radius-card) + 4px) calc(var(--radius-card) + 4px);
+  color: var(--ink-soft);
+  transform: translateY(-100%);
+  clip-path: inset(100% 0 0 0);
+  pointer-events: none;
+  transition:
+    transform var(--dur-quick) var(--ease-out-soft) 140ms,
+    clip-path var(--dur-quick) var(--ease-out-soft) 140ms;
+}
+@media (hover: hover) {
+  .map-anchor:hover .map-tray {
+    transform: none;
+    clip-path: inset(0);
+    pointer-events: auto;
+    transition-delay: 0s;
+  }
+}
+.map-anchor:focus-within .map-tray,
+.map-tray.is-out {
+  transform: none;
+  clip-path: inset(0);
+  pointer-events: auto;
+  transition-delay: 0s;
+}
+.map-anchor:is(:focus-within, :has(.map-tray.is-out)) > .map-card {
+  --ring-x: 4px;
+}
+@media (hover: none) {
+  .map-tray {
+    transform: none;
+    clip-path: inset(0);
+    pointer-events: auto;
+  }
+}
+.map-tray > svg {
+  flex-shrink: 0;
+  color: var(--ink-soft);
+}
+.map-search {
+  flex: 1 1 auto;
+  min-width: 0;
+  height: 28px;
+  padding: 0 var(--space-3);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-card);
+  background: var(--color-raise);
+  color: var(--ink);
+  font: 400 var(--text-12) / 1 var(--font-sans);
+  outline: 2px solid transparent;
+}
+.map-search::placeholder {
+  color: var(--ink-soft);
+}
+.map-search:focus-visible {
+  border-color: var(--select);
+  box-shadow: 0 0 0 2px var(--color-pulse-dim);
+}
+.map-search:disabled {
+  cursor: not-allowed;
+}
+.map-said {
+  flex: 0 1 auto;
+  max-width: 45%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font: 400 var(--text-11) / 1 var(--font-sans);
+  color: var(--ink-soft);
+}
+.map-tray-sep {
+  width: 1px;
+  height: 16px;
+  background: var(--line);
+  flex-shrink: 0;
+}
+.map-tray .icon-btn {
+  color: var(--ink-soft);
+}
+.map-tray .icon-btn:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+.map-places-btn {
+  width: auto;
+  gap: var(--space-2);
+  padding: 0 var(--space-2);
+}
+.map-places-btn.on {
+  background: var(--ink);
+  color: var(--paper-raised);
+}
+.map-places-n {
+  font: 600 var(--text-11) / 1 var(--font-sans);
+  font-variant-numeric: tabular-nums;
+}
+
+/* the places, in a drawer over the map's left edge: the face's paper on the map, above the shield, so it is read
+   and used without putting the map in use */
+.map-drawer {
+  position: absolute;
+  z-index: 7;
+  top: var(--space-3);
+  left: var(--space-3);
+  bottom: var(--space-3);
+  width: min(260px, calc(100% - 2 * var(--space-3)));
+  display: flex;
+  flex-direction: column;
+  background: var(--paper-raised);
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius-card);
+  box-shadow: var(--shadow-sheet);
+  overflow: hidden;
+  font: 400 var(--text-12) / 1.4 var(--font-sans);
+  color: var(--ink);
+}
+.map-drawer-head {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  height: 40px;
+  padding: 0 var(--space-2) 0 var(--space-4);
+  border-bottom: 1px solid var(--line);
+  flex-shrink: 0;
+}
+.map-drawer-title {
+  font: 600 var(--text-13) / 1 var(--font-sans);
+}
+.map-drawer-n {
+  font: 500 var(--text-11) / 1 var(--font-sans);
+  font-variant-numeric: tabular-nums;
+  color: var(--ink-soft);
+  margin-right: auto;
+}
+.map-drawer-empty {
+  margin: 0;
+  padding: var(--space-4);
+  color: var(--ink-soft);
+}
+.map-drawer-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+.map-place {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  padding: var(--space-3) var(--space-4);
+  border-bottom: 1px solid var(--line);
+}
+.map-place.is-open {
+  background: color-mix(in srgb, var(--select) 6%, var(--paper-raised));
+}
+.map-place-head {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  min-height: 24px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--ink);
+  font: 600 var(--text-12) / 1.3 var(--font-sans);
+  text-align: left;
+  cursor: pointer;
+}
+.map-place-dot {
+  width: 10px;
+  height: 10px;
+  flex-shrink: 0;
+  border-radius: 50%;
+  background: var(--pin);
+}
+.map-place-name {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.map-place-address {
+  padding-left: 18px;
+  color: var(--ink-soft);
+  font-size: var(--text-11);
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+.map-place-card {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  padding: var(--space-3) 0 0 18px;
+}
+.map-place-field {
+  width: 100%;
+  padding: var(--space-2) var(--space-3);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-paper);
+  background: var(--color-raise);
+  color: var(--ink);
+  font: 400 var(--text-12) / 1.4 var(--font-sans);
+  outline: 2px solid transparent;
+  resize: vertical;
+}
+.map-place-field:focus-visible {
+  border-color: var(--select);
+}
+.map-place-note-read {
+  margin: 0;
+  white-space: pre-wrap;
+  color: var(--ink);
+}
+.map-place-colors {
+  display: flex;
+  gap: var(--space-2);
+}
+.map-place-color {
+  width: 20px;
+  height: 20px;
+  padding: 0;
+  border: 2px solid var(--paper-raised);
+  border-radius: 50%;
+  background: var(--pin);
+  box-shadow: 0 0 0 1px var(--line);
+  cursor: pointer;
+}
+.map-place-color[aria-checked="true"] {
+  box-shadow: 0 0 0 1.5px var(--ink);
+}
+.map-place-remove {
+  align-self: flex-start;
+  height: 24px;
+  padding: 0 var(--space-3);
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius-card);
+  background: transparent;
+  color: var(--danger);
+  font: 500 var(--text-12) / 1 var(--font-sans);
+  cursor: pointer;
+}
+.map-place-ask {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-3);
+}
+.map-place-ask > span {
+  flex-basis: 100%;
+}
+
+/* one of the map's own places: a pin in its colour, its name above it; still at rest (no pulse) */
+.map-place-pin {
+  position: relative;
+  width: 18px;
+  height: 18px;
+  padding: 0;
+  border: 0;
+  background: none;
+  cursor: pointer;
+  --pin: var(--viz-6);
+}
+.map-place-pin .pin-dot {
+  background: var(--pin);
+}
+.map-place-pin .pin-label {
+  pointer-events: none;
+}
+.map-place-pin.is-picked .pin-dot {
+  inset: 0;
+  box-shadow: 0 0 0 2px var(--ink);
 }
 
 .map-3d.on:hover {
@@ -4307,6 +4839,10 @@ body.is-connecting .table-header::before {
   border-bottom: 0;
   border-radius: var(--radius-card);
 }
+.table-anchor.is-folded .table-header::before {
+  inset: -1px;
+  border-radius: var(--radius-card);
+}
 .table-anchor.is-folded .sheet[hidden] {
   display: none;
 }
@@ -4678,4 +5214,57 @@ body.is-file-drag :is(iframe, webview, embed, object) {
 }
 .obj-slot[data-free] > :is(.frame-anchor, .table-anchor, .map-anchor) {
   z-index: 2;
+}
+
+/* a narrow section's folded shape tools drop out of the head over the name row under it: while they are out the head
+   is the layer in front (the name row is 4), so a press on them is theirs */
+.section-head:has(.sec-layout.is-out) {
+  z-index: 6;
+}
+
+/* The panel moves in with its name row (2026-12-09, Josh: "makes the section slightly smaller to accommodate"): while
+   the head and foot are out, the section's paper and everything on it start below the name row where it now stands
+   and stop above the foot, so nothing on it is covered. A translate and a clip on the body, on the head's clock;
+   the cards keep their places on the paper (wires are drawn where the cards rest, a head's height off while it is
+   out). A section an app fills keeps its app where it is. */
+.section-body {
+  transition:
+    translate var(--dur-quick) var(--ease-out-soft),
+    clip-path var(--dur-quick) var(--ease-out-soft);
+}
+.section-card.is-chrome-open:not(.is-mini, .expanded) > .section-body:not(:has(.hosted-app)) {
+  translate: 0 var(--sec-head, 48px);
+  clip-path: inset(0 0 calc(var(--sec-head, 48px) + 48px) 0);
+}
+@media (prefers-reduced-motion: reduce) {
+  .section-body {
+    transition: none;
+  }
+}
+
+/* The menu's index is its panels' marks (2026-12-09, Josh: "a small index of the other panels as well, with icons
+   describing each"): a 24 px mark for each panel (what you add, what is live, logic, the form tools), the one shown
+   in ink on a wash, the others quiet; a panel's further pages are the small dots after its mark. */
+.menu-dot.is-mark {
+  width: 26px;
+  height: 24px;
+  display: inline-grid;
+  place-items: center;
+  border-radius: var(--radius-paper);
+  color: var(--color-dim);
+}
+.menu-dot.is-mark::before {
+  display: none;
+}
+.menu-dot.is-mark.is-on {
+  color: var(--color-frost);
+  background: color-mix(in srgb, var(--color-frost) 9%, transparent);
+}
+@media (hover: hover) {
+  .menu-dot.is-mark:not(.is-on):hover {
+    color: var(--color-mist);
+  }
+}
+.menu-dot:not(.is-mark) {
+  width: 10px;
 }

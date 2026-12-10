@@ -69,13 +69,18 @@ function Card({ state, name, glyph, cardClass = "", extras, children, after, sty
   );
 }
 
-/** a table as it is on the grid (TableView's classes): its head is its carrier, forward or at rest */
+/**
+ * a table as it is on the grid (TableView's classes): its head is its carrier, the grey bar with its name and icons
+ * at rest too, the rim joining it forward; its row and column headers white (2026-12-09); column B a number column,
+ * C a checkbox column (tablecells.ts)
+ */
 function TableCard({ forward }: { forward: boolean }) {
   const rows = [
-    ["Rim", "2", "14.20"],
-    ["Hub", "1", "8.10"],
-    ["Bearing", "4", "2.35"],
+    ["Rim", "2", "TRUE"],
+    ["Hub", "1", "FALSE"],
+    ["Bearing", "4", "TRUE"],
   ];
+  const types = ["text", "number", "checkbox"];
   return (
     <div className={`table-anchor carrier-demo-table${forward ? " is-hover" : ""}`} style={{ width: 300 }}>
       <div className="table-card">
@@ -86,12 +91,25 @@ function TableCard({ forward }: { forward: boolean }) {
             <span />
           </div>
           <span className="table-name">Parts</span>
+          <div className="header-actions">
+            <button className="icon-btn" aria-label="Open as a sheet" data-tip="Open as a sheet">
+              ▤
+            </button>
+            <button className="icon-btn float-btn" aria-label="Float freely" data-tip="Float freely">
+              ⌗
+            </button>
+            <button className="icon-btn is-remove" aria-label="Delete table" data-tip="Delete table">
+              ✕
+            </button>
+          </div>
         </div>
         <div className="sheet" style={{ gridTemplateColumns: "44px repeat(3, 1fr)", gridTemplateRows: "28px repeat(3, 34px)" }}>
           <div className="corner" style={{ gridColumn: 1, gridRow: 1 }} />
           {["A", "B", "C"].map((c, i) => (
-            <div key={c} className="colhead" style={{ gridColumn: i + 2, gridRow: 1 }}>
-              {c}
+            <div key={c} className="colhead" style={{ gridColumn: i + 2, gridRow: 1 }} data-col-type={types[i]}>
+              {types[i] === "number" && <span className="colhead-type">#</span>}
+              {types[i] === "checkbox" && <span className="colhead-type">☑</span>}
+              <span>{c}</span>
             </div>
           ))}
           {rows.map((_, r) => (
@@ -101,8 +119,14 @@ function TableCard({ forward }: { forward: boolean }) {
           ))}
           {rows.flatMap((row, r) =>
             row.map((v, c) => (
-              <div key={`${r}:${c}`} className="cell" style={{ gridColumn: c + 2, gridRow: r + 2 }}>
-                <span className="cell-text">{v}</span>
+              <div key={`${r}:${c}`} className={"cell" + (types[c] === "number" ? " num" : "")} style={{ gridColumn: c + 2, gridRow: r + 2 }} data-col-type={types[c] === "text" ? undefined : types[c]}>
+                {types[c] === "checkbox" ? (
+                  <span className={"cell-check" + (v === "TRUE" ? " is-on" : "")} role="checkbox" aria-checked={v === "TRUE"} aria-label={`C${r + 1}`}>
+                    {v === "TRUE" && "✓"}
+                  </span>
+                ) : (
+                  <span className="cell-text">{v}</span>
+                )}
               </div>
             )),
           )}

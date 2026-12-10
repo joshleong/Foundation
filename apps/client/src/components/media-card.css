@@ -388,57 +388,96 @@ body.is-viewer .frame-card.media-card {
   }
 }
 
-/* ---------- a pile's menu floats under it and goes where it goes (2026-12-09, Josh: "too large of a stroke around the
-   whole element … there should be a possible a new floating menu near the stack that follows the stack with the
-   things you can do with the stack") ----------
-   A pile has no bar over it, no line under it and no rim: it stays a pile. Its bar (ObjectFrame's own, so its grip
-   still moves the whole pile) is drawn as one glass menu under the pile, centred, 24 px below it: the handle, which
-   picture of how many, fit, crop, spread, take one out, full screen, remove. It is there while the pointer is on
-   the pile or the menu, while the pile is the card that's held, and while a crop is drawn; it rises 6 px into
-   place. The buttons are a note's (.rich-btn, .icon-btn), in their colour. */
+/* ---------- a pile, more of a thing (2026-12-09, Josh: "there should be a shadow over the edges to distinguish the
+   stack a bit more, I think there doesn't have to be a white stroke around the card interface of the images …
+   grabbing the edges or the grab handle should allow you to move the whole stack") ---------- */
+
+/* no selection stroke on a picture, alone or in a pile: what is held is said by its chrome (its bar and line, or a
+   pile's menu) being out */
+.frame-anchor.bar-rise > .frame-card.media-card.ctx-active::after {
+  opacity: 0;
+}
+/* each card of the pile drops its shade on the one under it, and the top picture on them all (--shadow-pile) */
+.frame-card.media-card.is-stack > .frame-body > .media-host {
+  box-shadow: var(--shadow-pile);
+  border-radius: var(--radius-card);
+}
+.frame-card.media-card.is-stack > .frame-body {
+  overflow: visible;
+}
+.media-pile > i {
+  box-shadow:
+    0 0 0 1px var(--face-line),
+    var(--shadow-pile);
+}
+/* the edges that show are the pile's to be picked up by (ObjectFrame grabAt): the top picture is still lifted off
+   by a drag on its face */
+.media-pile > i {
+  pointer-events: auto;
+  cursor: grab;
+}
+.frame-anchor.dragging .media-pile > i {
+  cursor: grabbing;
+}
+body.is-viewer .media-pile > i {
+  pointer-events: none;
+}
+/* the pile's own motions settle on the spring */
+.media-pile > i {
+  transition:
+    rotate var(--dur-pane) var(--ease-spring),
+    translate var(--dur-pane) var(--ease-spring);
+}
+
+/* ---------- a pile's menu: a small pill at its bottom right (2026-12-09, Josh: "the stack context menu can be pill
+   shaped and floating at the bottom right, and have a ... menu for more features as well, let's keep it to 3 or 4 at
+   most, with the delete stack inside the ... menu") ----------
+   A pile has no bar over it, no line under it, no rim and no stroke. Its bar (ObjectFrame's own) is drawn as one
+   glass pill 10 px under its bottom edge, at its right: flip to the next picture, its data out, its neuron view, and
+   More (the rest, Delete last). It is there while the pointer is on the pile or the pill, while the pile is the
+   card that's held, and while a crop is drawn; it comes up on the spring. An unseen margin joins it to the pile so
+   the pointer can cross to it. The pile itself is picked up anywhere on it. */
 .frame-anchor.bar-rise > .frame-card.media-card.is-stack {
   --ring-x: 0px !important;
   --ring-top: 0px !important;
   --ring-bottom: 0px !important;
 }
 .frame-anchor.bar-rise > .frame-card.media-card.is-stack > .frame-header {
-  top: calc(100% + 24px);
+  top: calc(100% + 10px);
   bottom: auto;
-  left: 50%;
-  right: auto;
+  left: auto;
+  right: 0;
   width: max-content;
   max-width: none;
-  height: auto;
-  min-height: 40px;
-  flex-wrap: wrap;
+  height: 36px;
   gap: 2px;
-  padding: 0 var(--space-2);
+  padding: 0 var(--space-1);
   border: 1px solid var(--glass-edge);
-  border-radius: var(--radius-pane);
+  border-radius: var(--radius-pill);
   background: var(--glass-fill-strong);
   -webkit-backdrop-filter: var(--glass-blur);
   backdrop-filter: var(--glass-blur);
   box-shadow: var(--shadow-glass);
   clip-path: none !important;
-  translate: -50% -6px !important;
+  translate: 0 -8px !important;
   opacity: 0;
   visibility: hidden;
-  cursor: grab;
+  cursor: default;
   transition:
-    translate var(--dur-quick) var(--ease-out-soft) 140ms,
+    translate var(--dur-pane) var(--ease-spring) 140ms,
     opacity var(--dur-quick) var(--ease-out-soft) 140ms,
-    visibility 0s linear calc(140ms + var(--dur-quick));
+    visibility 0s linear calc(140ms + var(--dur-pane));
 }
 .frame-anchor.bar-rise:is(.is-hover, .dragging, .is-confirming, :focus-within, .bar-linger) > .frame-card.media-card.is-stack > .frame-header,
 .frame-anchor.bar-rise > .frame-card.media-card.is-stack:is(.ctx-active, .is-cropping) > .frame-header {
-  translate: -50% 0 !important;
+  translate: 0 0 !important;
   opacity: 1;
   visibility: visible;
   transition-delay: 0s;
 }
 @media (hover: hover) {
   .frame-anchor.bar-rise:hover > .frame-card.media-card.is-stack > .frame-header {
-    translate: -50% 0 !important;
+    translate: 0 0 !important;
     opacity: 1;
     visibility: visible;
     transition-delay: 0s;
@@ -449,54 +488,80 @@ body.is-viewer .frame-card.media-card {
     transition: none;
   }
 }
-/* the pile that's held stays over its neighbours, its menu with it */
+/* the bridge back to the pile, over the gap and the pile's showing edges */
+.frame-anchor.bar-rise > .frame-card.media-card.is-stack > .frame-header::before {
+  content: "";
+  position: absolute;
+  /* just the gap to the pile, never over the picture (a crop's grip at its corner stays the crop's) */
+  inset: -11px -12px -10px -12px;
+  z-index: -1;
+}
+/* the pile that's held stays over its neighbours, its pill with it */
 .frame-anchor.bar-rise:has(> .frame-card.media-card.is-stack.ctx-active) {
   z-index: 3;
 }
-/* what is on it: the handle, then the pile's own tools; the card's name and the buttons about the grid stay off it */
-.frame-card.media-card.is-stack > .frame-header > .frame-title,
-.frame-card.media-card.is-stack > .frame-header :is(.frame-it-btn, .neuron-btn, .float-btn) {
+/* on it: flip, data out, neuron view, More. Nothing of the bar every card wears but its neuron view */
+.frame-card.media-card.is-stack > .frame-header > :is(.frame-title, .grip),
+.frame-card.media-card.is-stack > .frame-header :is(.frame-it-btn, .float-btn, .fs-open, .is-remove) {
   display: none;
-}
-.frame-card.media-card.is-stack > .frame-header > .grip {
-  width: 24px;
-  height: 32px;
-  cursor: grab;
 }
 .frame-card.media-card.is-stack > .frame-header > .header-actions {
   margin-left: 0;
-  flex-wrap: wrap;
   align-items: center;
-  gap: 1px;
-}
-.frame-card.media-card.is-stack > .frame-header .media-bar {
-  height: 38px;
-  padding: 0;
-  overflow: visible;
+  gap: 2px;
 }
 .frame-card.media-card.is-stack > .frame-header .icon-btn {
-  width: 32px;
-  height: 32px;
+  width: 30px;
+  height: 28px;
+  border-radius: var(--radius-pill);
   color: var(--color-mist);
 }
-.frame-card.media-card.is-stack > .frame-header .media-step {
-  margin-right: var(--space-2);
-  padding-right: var(--space-2);
-  border-right: 1px solid var(--line);
-}
-/* spread: the strip of every picture is the menu's second line */
-.frame-card.media-card.is-stack > .frame-header .media-tray-strip {
-  flex: 1 0 100%;
+.frame-card.media-card.is-stack > .frame-header .media-more {
   order: 9;
-  max-width: 420px;
-  padding: 0 0 var(--space-2);
 }
-.frame-card.media-card.is-stack > .frame-header > .grip {
-  align-self: center;
+.frame-card.media-card.is-stack > .frame-header .media-crop-acts {
   display: inline-flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  gap: 3px;
-  margin: 0;
+  gap: 2px;
+}
+.frame-card.media-card.is-stack > .frame-header .media-crop-acts .rich-btn {
+  height: 28px;
+  border-radius: var(--radius-pill);
+}
+
+/* the top picture's own handle (MediaView .media-take): at its top right under the pointer; a drag on it takes that
+   picture alone off the pile */
+.media-take {
+  position: absolute;
+  z-index: 3;
+  top: var(--space-2);
+  right: var(--space-2);
+  display: inline-grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  border: 1px solid var(--glass-edge);
+  border-radius: var(--radius-pill);
+  background: var(--glass-fill-strong);
+  color: var(--color-frost);
+  box-shadow: var(--shadow-sheet);
+  cursor: grab;
+  touch-action: none;
+  opacity: 0;
+  transition: opacity var(--dur-quick) var(--ease-out-soft);
+}
+.frame-anchor:is(:hover, .is-hover, :focus-within) > .frame-card.media-card.is-stack .media-take,
+.frame-card.media-card.is-stack.ctx-active .media-take,
+.media-take:focus-visible {
+  opacity: 1;
+}
+.media-take:active {
+  cursor: grabbing;
+}
+.media-take:focus-visible {
+  outline: 2px solid var(--color-pulse);
+  outline-offset: 1px;
+}
+.frame-anchor.bar-rise > .frame-card.media-card.is-stack.is-cropping > .frame-header::before {
+  display: none;
 }

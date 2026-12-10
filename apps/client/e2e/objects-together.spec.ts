@@ -84,7 +84,7 @@ test("two pictures put on the grid say who put them there, on the server's word"
   // the card's menu says it
   await page.locator(`[data-media-id="${ms[0].id}"]`).click({ button: "right" });
   await expect(page.locator(".context-menu .menu-item.disabled", { hasText: "Put here by" })).toContainText(/you|Ada Test/);
-  await expect(page.locator(".context-menu").getByRole("button", { name: /Leave a note on this/ })).toBeVisible();
+  await expect(page.locator(".context-menu").getByRole("button", { name: /Add a note/ })).toBeVisible();
   await page.screenshot({ path: `${SHOTS}/01_put-here-by-night.png` });
   await page.keyboard.press("Escape");
   await expect(page.locator(".context-menu")).toHaveCount(0);
@@ -135,79 +135,100 @@ test("pictures dropped on another make a pile, each at its own tilt; its tray wa
   await page.screenshot({ path: `${SHOTS}/03b_pile-close-up-night.png` });
   await frame(page, "all");
 
-  // a pile has no bar, no line and no rim: its menu floats under it (2026-12-09), there under the pointer
+  // a pile has no bar, no line, no rim and no stroke: a small pill floats at its bottom right (2026-12-09), with
+  // at most four things on it and the rest, Delete last, under More
   await expect(page.locator(`[data-media-id="${a.id}"] .frame-tray`)).toHaveCount(0);
-  const tray = page.locator(`[data-media-id="${a.id}"] .frame-header`);
+  const pill = page.locator(`[data-media-id="${a.id}"] .frame-header`);
   await A.hover();
-  await expect(tray).toHaveCSS("visibility", "visible");
-  await expect(tray.locator('[data-media-tray="stack"]')).toBeVisible();
-  const [mb, pb] = [(await tray.boundingBox())!, (await A.boundingBox())!];
-  expect(mb.y, "under the pile, clear of it").toBeGreaterThan(pb.y + pb.height + 8);
-  expect(Math.abs(mb.x + mb.width / 2 - (pb.x + pb.width / 2)), "centred on it").toBeLessThan(4);
-  expect(await page.locator(`[data-media-id="${a.id}"] .frame-card`).evaluate((el) => getComputedStyle(el, "::before").boxShadow), "no rim round a pile").not.toMatch(/ 4px /);
-  await settle(page, 500);
+  await expect(pill).toHaveCSS("visibility", "visible");
+  const [mb, pb] = [(await pill.boundingBox())!, (await A.boundingBox())!];
+  expect(mb.y, "under the pile's bottom edge, close").toBeGreaterThan(pb.y + pb.height);
+  expect(mb.y - (pb.y + pb.height)).toBeLessThan(24);
+  expect(Math.abs(mb.x + mb.width - (pb.x + pb.width)), "at its right").toBeLessThan(6);
+  expect(mb.height).toBeLessThan(44);
+  const shown = await pill.locator("button").evaluateAll((els) => els.filter((el) => getComputedStyle(el).display !== "none").map((el) => el.getAttribute("data-media-act") ?? el.className));
+  expect(shown.length, `three or four at most: ${shown}`).toBeLessThanOrEqual(4);
+  expect(shown).toEqual(expect.arrayContaining(["flip", "data-out", "more"]));
+  await expect(pill.locator("[data-media-at]"), "no index yet").toHaveCount(0);
+  // it can be reached: the pointer goes from the pile down to the pill, slowly, and it is still there to press
+  await page.mouse.move(pb.x + pb.width - 40, pb.y + pb.height - 20);
+  await page.mouse.move(mb.x + mb.width / 2, mb.y + mb.height / 2, { steps: 30 });
+  await settle(page, 700);
+  await expect(pill).toHaveCSS("visibility", "visible");
+  await settle(page, 300);
   await page.screenshot({ path: `${SHOTS}/04_stack-tray-night.png` });
-  // close up, as it is worked on: the bar above with the stack's place, one line of small buttons below
   await page.evaluate((id) => (window as unknown as { __foundation: { setState(p: object): void } }).__foundation.setState({ snapRequest: { kind: "object", id, nonce: Math.random() } }), a.id);
   await settle(page, 1400);
   await A.hover();
   await settle(page, 600);
   await page.screenshot({ path: `${SHOTS}/04b_stack-chrome-close-up-night.png` });
   await frame(page, "all");
+  // flip: the next picture comes to the top
   await A.hover();
-  await settle(page, 500);
-  // one line, a note's line's height; which picture shows is on it too
-  expect((await tray.boundingBox())!.height).toBeLessThan(48);
-  const bar = tray;
-  await expect(bar.locator("[data-media-at]")).toHaveText(/of 3/);
   const at0 = (await media())[0].stackAt ?? 0;
-  await bar.locator('[data-media-act="next"]').click();
+  await pill.locator('[data-media-act="flip"]').click();
   await expect.poll(async () => (await media())[0].stackAt ?? 0).not.toBe(at0);
-  await tray.locator('[data-media-fit="contain"]').click();
-  // crop: pull the bottom-right grip in, and keep it
-  await tray.locator('[data-media-act="crop"]').click();
+  // More holds the rest: take one out, fit, crop, copy, full screen, and Delete last
+  await pill.locator('[data-media-act="more"]').click();
+  const menu = page.locator(".context-menu");
+  await expect(menu.getByRole("button", { name: /Take this picture out/ })).toBeVisible();
+  await expect(menu.getByRole("button", { name: /Crop this picture/ })).toBeVisible();
+  await expect(menu.getByRole("button", { name: /Copy the pile/ })).toBeVisible();
+  await expect(menu.locator("button").last()).toContainText(/Delete the pile/);
+  await page.screenshot({ path: `${SHOTS}/05_pile-more-night.png` });
+  // crop from it: pull the bottom-right grip in, and keep it (Done is on the pill while a crop is drawn)
+  await menu.getByRole("button", { name: /Crop this picture/ }).click();
   const grip = page.locator(`[data-media-id="${a.id}"] [data-crop-grip="se"]`);
   await expect(grip).toBeVisible();
   const g = (await grip.boundingBox())!;
   await page.mouse.move(g.x + g.width / 2, g.y + g.height / 2);
   await page.mouse.down();
   await page.mouse.move(g.x - 60, g.y - 40, { steps: 8 });
-  await page.screenshot({ path: `${SHOTS}/05_cropping-night.png` });
   await page.mouse.up();
-  await page.locator(`[data-media-id="${a.id}"] [data-media-act="crop-done"]`).click();
+  await pill.locator('[data-media-act="crop-done"]').click();
   await settle(page, 400);
   m = (await media())[0];
-  const shown = (m.stackAt ?? 0) === 0 ? m : (m.stack as Array<{ fit?: string; crop?: { w: number; h: number } }>)[(m.stackAt ?? 0) - 1];
-  expect(shown.crop && shown.crop.w < 1 && shown.crop.h < 1).toBeTruthy();
+  const top = (m.stackAt ?? 0) === 0 ? m : (m.stack as Array<{ crop?: { w: number; h: number } }>)[(m.stackAt ?? 0) - 1];
+  expect(top.crop && top.crop.w < 1 && top.crop.h < 1).toBeTruthy();
   await page.screenshot({ path: `${SHOTS}/06_cropped-night.png` });
-  // the bar is the pile's handle: it moves all of it
-  await A.hover();
-  await settle(page, 400);
 
-  const hb = (await bar.locator(".grip").boundingBox())!;
-  const was = (await media())[0];
-  await page.mouse.move(hb.x + 4, hb.y + hb.height / 2);
-  await page.mouse.down();
-  await page.mouse.move(hb.x + 64, hb.y + 40, { steps: 8 });
-  await page.mouse.up();
-  // it stays with the pile it was moved with, and while the pile is the card that's held
+  // grabbed anywhere, the pile moves whole: by its face, and by an edge showing under it
+  for (const from of [(b: { x: number; y: number; width: number; height: number }) => ({ x: b.x + b.width / 2, y: b.y + b.height / 2 }), (b: { x: number; y: number; width: number; height: number }) => ({ x: b.x + b.width / 2, y: b.y + b.height + 5 })]) {
+    const fb = (await A.boundingBox())!;
+    const was = (await media())[0];
+    const p0 = from(fb);
+    await page.mouse.move(p0.x, p0.y);
+    await page.mouse.down();
+    await page.mouse.move(p0.x + 50, p0.y + 36, { steps: 8 });
+    await page.mouse.up();
+    await settle(page, 600);
+    expect((await media()).length, "still one pile").toBe(1);
+    expect((await media())[0].stack?.length, "all three went with it").toBe(2);
+    expect(Math.hypot((await media())[0].x - was.x, (await media())[0].y - was.y), "and it moved").toBeGreaterThan(20);
+  }
+  // the pill went with it, and stays while the pile is the card that's held
   await page.mouse.move(2, 500);
   await settle(page, 700);
-  await expect(tray).toHaveCSS("visibility", "visible");
-  const [mb2, pb2] = [(await tray.boundingBox())!, (await A.boundingBox())!];
-  expect(Math.abs(mb2.x + mb2.width / 2 - (pb2.x + pb2.width / 2)), "it followed the pile").toBeLessThan(4);
+  await expect(pill).toHaveCSS("visibility", "visible");
+  const [mb2, pb2] = [(await pill.boundingBox())!, (await A.boundingBox())!];
+  expect(Math.abs(mb2.x + mb2.width - (pb2.x + pb2.width)), "it followed the pile").toBeLessThan(6);
   await page.screenshot({ path: `${SHOTS}/06a_menu-follows-the-pile-night.png` });
-  await settle(page, 600);
-  m = (await media())[0];
-  expect((await media()).length, "still one card").toBe(1);
-  expect(m.stack?.length, "all three went with it").toBe(2);
-  expect(Math.hypot(m.x - was.x, m.y - was.y), "and it moved").toBeGreaterThan(20);
-  // a drag on its face lifts the top picture off: it follows the pointer, the pile showing where it lay
+  // no stroke round a picture that is held; each card of the pile drops a shade on the one under it
+  const look = await page.locator(`[data-media-id="${a.id}"] .frame-card`).evaluate((el) => ({ ring: getComputedStyle(el, "::after").opacity, top: getComputedStyle(el.querySelector(".media-host")!).boxShadow, under: getComputedStyle(el.querySelector(".media-pile > i")!).boxShadow }));
+  expect(look.ring).toBe("0");
+  expect(look.top).not.toBe("none");
+  expect(look.under).not.toBe("none");
+
+  // the top picture's own handle takes that one picture out: it follows the pointer, the pile showing where it lay
+  await A.hover();
+  const take = page.locator(`[data-media-id="${a.id}"] [data-media-take]`);
+  await expect(take).toBeVisible();
+  const tb = (await take.boundingBox())!;
   const face = (await A.boundingBox())!;
-  await page.mouse.move(face.x + face.width / 2, face.y + face.height / 2);
+  await page.mouse.move(tb.x + tb.width / 2, tb.y + tb.height / 2);
   await page.mouse.down();
-  await page.mouse.move(face.x + face.width / 2 + 20, face.y + face.height / 2 + 20, { steps: 4 });
-  await page.mouse.move(face.x + face.width + 160, face.y + face.height / 2 + 60, { steps: 12 });
+  await page.mouse.move(tb.x + tb.width / 2 + 20, tb.y + tb.height / 2 + 20, { steps: 4 });
+  await page.mouse.move(face.x + face.width + 260, face.y + face.height / 2 + 60, { steps: 12 });
   await expect(page.locator(".media-peel")).toBeVisible();
   await expect(page.locator(`[data-media-id="${a.id}"] .media-host`)).toHaveClass(/is-peeled/);
   await page.screenshot({ path: `${SHOTS}/06b_pulling-one-off-night.png` });
@@ -217,28 +238,32 @@ test("pictures dropped on another make a pile, each at its own tilt; its tray wa
   const [pileNow, off] = [(await media()).find((x) => x.id === a.id)!, (await media()).find((x) => x.id !== a.id)!];
   expect(pileNow.stack?.length).toBe(1);
   expect((off as unknown as { float: boolean }).float, "put down where it was let go").toBe(true);
-  expect(off.x).toBeGreaterThan(pileNow.x + 40);
   await page.mouse.move(2, 500);
   await settle(page, 600);
   await page.screenshot({ path: `${SHOTS}/06c_one-off-the-pile-night.png` });
-  // let go back on the pile, nothing changes
-  const f2 = (await A.boundingBox())!;
-  await page.mouse.move(f2.x + f2.width / 2, f2.y + f2.height / 2);
-  await page.mouse.down();
-  await page.mouse.move(f2.x + f2.width / 2 + 30, f2.y + f2.height / 2 + 10, { steps: 6 });
-  await page.mouse.up();
-  expect((await media()).length).toBe(2);
-  // and from the tray: the last one out, three cards again
+
+  // its data, out: a table beside it with a row for each picture it holds now
+  const tables = () => page.evaluate(() => Object.keys((window as unknown as { __foundation: { getState(): { tables: object } } }).__foundation.getState().tables).length);
+  const tablesBefore = await tables();
   await A.hover();
-  await tray.locator('[data-media-act="take-out"]').click();
+  await pill.locator('[data-media-act="data-out"]').click();
+  await expect.poll(tables).toBe(tablesBefore + 1);
+  await settle(page, 900);
+  await frame(page, "all");
+  await page.screenshot({ path: `${SHOTS}/06d_pile-data-out-night.png` });
+  // and from More: the last one out, three cards again
+  await A.hover();
+  await pill.locator('[data-media-act="more"]').click();
+  await menu.getByRole("button", { name: /Take this picture out/ }).click();
   await expect.poll(async () => (await media()).length).toBe(3);
   expect((await media()).every((x) => !x.stack?.length)).toBeTruthy();
+  await frame(page, "all");
 });
 
 test("a note left on a card stays on that card and says who left it", async () => {
   const [a] = await media();
   await page.locator(`[data-media-id="${a.id}"]`).click({ button: "right" });
-  await page.locator(".context-menu").getByRole("button", { name: /Leave a note on this/ }).click();
+  await page.locator(".context-menu").getByRole("button", { name: /Add a note/ }).click();
   const box = page.locator(`[data-margin-draft="${a.id}"] [data-margin-input]`);
   await expect(box).toBeFocused();
   await box.fill("Use this one for the cover");

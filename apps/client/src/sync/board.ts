@@ -521,7 +521,7 @@ class BoardSync {
     if (!this.ready) return;
     if (this.readOnly) {
       // only what everyone shares snaps back; camera, focus and scroll stay local
-      const shared = next.grids !== prev.grids || next.allSections !== prev.allSections || next.links !== prev.links || Object.values(SLICE).some((k) => next[k] !== prev[k]);
+      const shared = next.grids !== prev.grids || next.allSections !== prev.allSections || next.archivedSections !== prev.archivedSections || next.links !== prev.links || Object.values(SLICE).some((k) => next[k] !== prev[k]);
       if (shared) this.revert();
       return;
     }
@@ -529,13 +529,16 @@ class BoardSync {
     this.doc.transact(() => {
       // every section at every depth, and every grid's tracks (the board's in "grid", a section's on it)
       if (next.grids[ROOT] && next.grids[ROOT] !== prev.grids[ROOT]) m.grid.set("tracks", next.grids[ROOT]);
-      if (next.allSections !== prev.allSections || next.grids !== prev.grids) {
+      if (next.allSections !== prev.allSections || next.grids !== prev.grids || next.archivedSections !== prev.archivedSections) {
         for (const [id, s] of Object.entries(next.allSections)) {
           const p = prev.allSections[id];
-          if (!p || p.name !== s.name || p.c0 !== s.c0 || p.c1 !== s.c1 || p.r0 !== s.r0 || p.r1 !== s.r1 || p.host !== s.host || p.parent !== s.parent || next.grids[id] !== prev.grids[id])
+          if (!p || p.name !== s.name || p.c0 !== s.c0 || p.c1 !== s.c1 || p.r0 !== s.r0 || p.r1 !== s.r1 || p.host !== s.host || p.parent !== s.parent || p.free !== s.free || next.grids[id] !== prev.grids[id])
             m.sections.set(id, toSectionDoc(s, next.grids[id]));
         }
-        for (const id of Object.keys(prev.allSections)) if (!next.allSections[id]) m.sections.delete(id);
+        // an archived section stays in the document (SectionDoc.archived), its cards with it; only a removed one goes
+        for (const [id, s] of Object.entries(next.archivedSections)) if (prev.archivedSections[id] !== s) m.sections.set(id, toSectionDoc(s));
+        for (const id of Object.keys(prev.allSections)) if (!next.allSections[id] && !next.archivedSections[id]) m.sections.delete(id);
+        for (const id of Object.keys(prev.archivedSections)) if (!next.archivedSections[id] && !next.allSections[id]) m.sections.delete(id);
       }
       for (const slice of Object.values(SLICE)) {
         const a = next[slice] as Record<string, AnyObject>;
@@ -594,13 +597,19 @@ class BoardSync {
   private pullSections() {
     const st = getState();
     const allSections: Record<string, Section> = {};
+    const archivedSections: Record<string, Section> = {};
     const grids: Record<string, GridTracks> = st.grids[ROOT] ? { [ROOT]: st.grids[ROOT] } : {};
     for (const s of boardMaps(this.doc).sections.values()) {
       const { grid, ...rest } = s;
+      // an archived section is off every grid: kept aside (with its cards) until someone restores it
+      if (s.archived) {
+        archivedSections[s.id] = { ...rest };
+        continue;
+      }
       allSections[s.id] = { ...rest };
       if (grid) grids[s.id] = grid;
     }
-    applyRemote({ allSections, grids });
+    applyRemote({ allSections, grids, archivedSections });
   }
 
   private pullObjects(keys: string[] | null) {

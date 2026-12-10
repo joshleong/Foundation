@@ -182,8 +182,8 @@ test("⌘C in a note with nothing selected copies its card, ⌘V pastes it; the 
   await ada.locator(`.obj-slot[data-obj-id="${ids.plan}"] .frame-header .grip`).click({ button: "right" });
   await expect(ada.getByRole("button", { name: /Copy this note/ })).toBeVisible();
   await expect(ada.getByRole("button", { name: /Cut this note/ })).toBeVisible();
-  await expect(ada.getByRole("button", { name: /Paste a copied card here/ })).toBeVisible();
-  await expect(ada.getByRole("button", { name: /Dock to the section's left side/ })).toBeVisible();
+  await expect(ada.getByRole("button", { name: /Paste/ })).toBeVisible();
+  await expect(ada.getByRole("button", { name: /Dock left/ })).toBeVisible();
   await ada.screenshot({ path: `${SHOTS}/07_card-menu-night.png` });
   // take the copy away again
   await ada.keyboard.press("Escape");
@@ -193,7 +193,7 @@ test("a card docks to a side of its section: from the menu, and carried there wi
   // from the menu: the section's right side
   await ada.locator(`.obj-slot[data-obj-id="${ids.plan}"] .frame-anchor`).hover();
   await ada.locator(`.obj-slot[data-obj-id="${ids.plan}"] .frame-header .grip`).click({ button: "right" });
-  await ada.getByRole("button", { name: /Dock to the section's right side/ }).click();
+  await ada.getByRole("button", { name: /Dock right/ }).click();
   await settle(ada, 900);
   const body = (await ada.locator(`.section-card[data-section-id="${section}"] .section-body`).boundingBox())!;
   const slot = ada.locator(`.obj-slot[data-obj-id="${ids.plan}"]`);

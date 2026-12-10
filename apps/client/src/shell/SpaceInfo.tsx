@@ -12,7 +12,7 @@ import { ErrorCard } from "../components/ErrorCard";
 import { useEffect, useState } from "react";
 import { AnimatePresence, motion } from "motion/react";
 import type { UserInfo } from "@foundation/protocol";
-import { requestSnap, useAppState } from "../state/store";
+import { requestSnap, restoreSection, useAppState } from "../state/store";
 import { WIDTHS, setUi, useUi } from "../state/ui";
 import { api } from "../lib/api";
 import { initials, useBoardTick, usePeers } from "./Presence";
@@ -113,6 +113,7 @@ export function SpaceInfo({ user, space, boards, onUpdate }: Props) {
               </dl>
             </section>
 
+            {!isPageKind(kind) && <ArchivedSections canEdit={canEdit} />}
             <Here me={user} />
             {user.role === "admin" && <People board={space.id} me={user.id} />}
             <Egress board={space.id} />
@@ -136,6 +137,40 @@ function Counts() {
         {Object.keys(st.sections).length} sections · {cards} cards
       </dd>
     </>
+  );
+}
+
+/**
+ * The sections archived off this grid (2026-12-09: "archive … instead of delete"), newest first: each one's name, the
+ * cards it kept, and Restore, which brings it back at the right edge of the grid in view with all of them. A viewer
+ * reads the list and can't restore. Nothing shows while there are none.
+ */
+function ArchivedSections({ canEdit }: { canEdit: boolean }) {
+  const st = useAppState();
+  const list = Object.values(st.archivedSections).sort((a, b) => (b.archivedAt ?? 0) - (a.archivedAt ?? 0));
+  if (!list.length) return null;
+  const kept = (id: string) => [st.panels, st.notes, st.tables, st.maps, st.media].reduce((n, r) => n + Object.values(r).filter((o) => o.sectionId === id).length, 0);
+  return (
+    <section className="pane-group" data-archived-sections>
+      <div className="pane-eyebrow">Archived sections</div>
+      {list.map((s) => {
+        const n = kept(s.id);
+        return (
+          <div key={s.id} className="pane-row is-still archived-row" data-archived-section={s.id}>
+            <span className="pane-label">{s.name}</span>
+            <span className="person-role">
+              {n} card{n === 1 ? "" : "s"}
+              {s.archivedAt ? ` · ${ago(s.archivedAt)}` : ""}
+            </span>
+            {canEdit && (
+              <button type="button" className="f-pill archived-restore" aria-label={`Restore ${s.name}`} data-restore-section={s.id} onClick={() => restoreSection(s.id)}>
+                Restore
+              </button>
+            )}
+          </div>
+        );
+      })}
+    </section>
   );
 }
 

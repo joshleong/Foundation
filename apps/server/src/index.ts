@@ -58,6 +58,7 @@ import { assignTodo, companyApps, isSuperAdmin, notesToLink, peopleToAssign, sav
 import { hyperformState, link as hyperformLink, readHyperForm, unlinkHyperForm } from "./hyperform.ts";
 import * as flowform from "./flowform.ts";
 import { approvePlace, bringFromPlace, listPlace, listPlaces, removePlace } from "./places.ts";
+import { geocodeRoute } from "./geocode.ts";
 import { beginLink, finishLink, flowformCall, flowformTools, landingPage, linkStatus, unlink } from "./flowformlink.ts";
 import { boardRole as memberRole, canSeeBoard, hiddenBoards, requireBoard } from "./members.ts";
 import { boardIdFor } from "./flowform-import.ts";
@@ -631,6 +632,10 @@ chatRoutes(r);
 r.get("/api/local", (req) => localStatus(requireUser(req), isPerson(req)));
 r.post("/api/local/connect", async (req) => connectLocal(requireUser(req), isPerson(req)));
 r.post("/api/local/stop", (req) => stopLocal(requireUser(req), isPerson(req)));
+
+// ---------- an address looked up for a map, by a person who can change the grid (geocode.ts) ----------
+
+r.post("/api/geocode", (req) => geocodeRoute(req, () => readJson(req)));
 
 // ---------- places: folders on this computer a person approved (places.ts) ----------
 

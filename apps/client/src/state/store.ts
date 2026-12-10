@@ -13,10 +13,11 @@
 import { useSyncExternalStore } from "react";
 import { cellRef, NODE_H, NODE_W } from "@foundation/protocol";
 import { REVIEW_H, REVIEW_W, TOOL_H, TOOL_W } from "@foundation/protocol";
+import type { ColumnType, MapPlace } from "@foundation/protocol";
 import { isHostable, TEXT_PX, TEXT_PX_MAX, TEXT_PX_MIN, type GridTracks, type HuddleState, type LinkDoc, type MediaDoc, type NoteSize, type PanelDoc, type TableFeed, type TextFx } from "@foundation/protocol";
 import { workbook } from "../engine/workbook";
 import { sectionStartDefault, type SectionStart } from "../lib/sectionStart";
-import { addToStack, applyPatch, canStack, setView, showPicture, stepStack, takeOut, type PictureView } from "../lib/mediaStack";
+import { addToStack, applyPatch, canStack, pictures, setView, showPicture, stepStack, takeOut, type PictureView } from "../lib/mediaStack";
 
 let idCounter = 0;
 export function uid(prefix: string): string {
@@ -55,13 +56,18 @@ export interface TableMeta extends ObjectBase {
   h?: number;
   /** the lens on what's wired into it (protocol TableDoc.feed; the server fills the table through it, flows.ts) */
   feed?: TableFeed;
+  /** what each column holds, by index (protocol TableDoc.colTypes; unset or null: text) */
+  colTypes?: (ColumnType | null)[];
 }
 
 export interface MapMeta extends ObjectBase {
   w: number;
   h: number;
+  /** the table it pins, by a person's choice; null on a new map (protocol MapDoc.sourceTableId) */
   sourceTableId: string | null;
   pitched: boolean;
+  /** its own places (protocol MapDoc.places; read them with readPlaces) */
+  places?: MapPlace[];
 }
 
 export interface NoteMeta extends ObjectBase {
@@ -146,6 +152,9 @@ export interface Section {
   virtual?: boolean;
   /** a free-floating section: cards stand where they are put and may overlap (protocol SectionDoc.free) */
   free?: boolean;
+  /** off the grid, every card kept (protocol SectionDoc.archived): only in `archivedSections`, never in a grid */
+  archived?: true;
+  archivedAt?: number;
 }
 
 /** a side of the whole board — dropping a section there appends a track for it */
@@ -191,6 +200,13 @@ export interface AppState {
   pendingRemoval: string | null;
   /** the sections picked together with Shift (this window's own; never synced), in the order they were picked */
   pickedSections: string[];
+  /**
+   * Sections archived off the board's grids (2026-12-09): out of `sections` and `allSections`, so nothing draws,
+   * flows, frames or wires them; their cards keep their `sectionId` and are kept whole. Synced as SectionDoc.archived
+   */
+  archivedSections: Record<string, Section>;
+  /** the one section whose head and foot are out (its menu pressed): this window's own, never synced */
+  chromeSection: string | null;
   /** the section opened as its own grid (local to this window, never shared) */
   expandedSection: string | null;
   /** bumped when a section's held fit is let go, so flows recompute */
@@ -885,6 +901,8 @@ let state: AppState = {
   sectionDragTarget: null,
   pendingRemoval: null,
   pickedSections: [],
+  archivedSections: {},
+  chromeSection: null,
   expandedSection: null,
   layoutEpoch: 0,
 };
@@ -974,6 +992,8 @@ export interface SectionSnap {
   sides: string;
   /** opened as its own grid in this window */
   expanded: boolean;
+  /** its head and foot are out (its menu pressed, in this window) */
+  chromeOpen: boolean;
 }
 
 function flowFields(sectionId: string) {
@@ -1005,6 +1025,7 @@ export function sectionSnap(sectionId: string): SectionSnap {
     picked: state.pickedSections.includes(sectionId),
     ...flowFields(sectionId),
     expanded: state.expandedSection === sectionId,
+    chromeOpen: state.chromeSection === sectionId,
   };
   const prev = cached?.snap;
   // the same cards keep the same array, so the section's layout (and its cards' props) hold
@@ -1024,7 +1045,8 @@ export function sectionSnap(sectionId: string): SectionSnap {
     prev.extentW === next.extentW &&
     prev.extentH === next.extentH &&
     prev.sides === next.sides &&
-    prev.expanded === next.expanded;
+    prev.expanded === next.expanded &&
+    prev.chromeOpen === next.chromeOpen;
   const snap = same ? prev : next;
   sectionSnaps.set(sectionId, { st: state, snap });
   return snap;
@@ -1239,7 +1261,7 @@ function withoutParent(s: Section): Section {
 }
 
 function sameSection(a: Section | undefined, b: Section): boolean {
-  return !!a && a.name === b.name && a.c0 === b.c0 && a.c1 === b.c1 && a.r0 === b.r0 && a.r1 === b.r1 && a.host === b.host && a.parent === b.parent && a.virtual === b.virtual;
+  return !!a && a.name === b.name && a.c0 === b.c0 && a.c1 === b.c1 && a.r0 === b.r0 && a.r1 === b.r1 && a.host === b.host && a.parent === b.parent && a.virtual === b.virtual && a.free === b.free;
 }
 
 function sameGrid(a: GridTracks, b: GridTracks): boolean {
@@ -1515,26 +1537,8 @@ export function removeSection(id: string) {
 
   const sections: Record<string, Section> = { ...state.sections };
   delete sections[id];
-
   const grid: GridTracks = { cols: [...state.grid.cols], rows: [...state.grid.rows] };
-  // the grid goes back to how it was before the section was added: its rows (or columns) come out, and a
-  // section that spans across them shrinks back (2026-12-02, Josh: "When I deleted the table it merged the top and
-  // bottom, it should have returned to its previous state"). Only when its tracks are shared does a neighbour
-  // grow into the hole instead
-  if (!removeBand(grid, sections, doomed, "rows") && !removeBand(grid, sections, doomed, "cols")) {
-    const others = Object.values(sections);
-    const above = others.find((o) => o.c0 === doomed.c0 && o.c1 === doomed.c1 && o.r1 === doomed.r0 - 1);
-    const below = others.find((o) => o.c0 === doomed.c0 && o.c1 === doomed.c1 && o.r0 === doomed.r1 + 1);
-    const left = others.find((o) => o.r0 === doomed.r0 && o.r1 === doomed.r1 && o.c1 === doomed.c0 - 1);
-    const right = others.find((o) => o.r0 === doomed.r0 && o.r1 === doomed.r1 && o.c0 === doomed.c1 + 1);
-    if (above) sections[above.id] = { ...above, r1: doomed.r1 };
-    else if (below) sections[below.id] = { ...below, r0: doomed.r0 };
-    else if (left) sections[left.id] = { ...left, c1: doomed.c1 };
-    else if (right) sections[right.id] = { ...right, c0: doomed.c0 };
-  }
-
-  // prune tracks nothing spans anymore
-  pruneEmptyTracks(grid, sections);
+  closeSectionHole(grid, sections, doomed);
 
   const nextActive =
     state.activeSectionId === id ? Object.keys(sections)[0] : state.activeSectionId;
@@ -1551,7 +1555,106 @@ export function removeSection(id: string) {
     ...(objGone ? { activeObjectId: null, focusLevel: "grid" as const } : {}),
     snapRequest: { kind: "all", nonce: Math.random() },
     pendingRemoval: null,
+    pickedSections: state.pickedSections.filter((x) => x !== id),
+    chromeSection: state.chromeSection === id ? null : state.chromeSection,
   });
+}
+
+/**
+ * The grid without a section that has left it (removed or archived). It goes back to how it was before the section
+ * was added: its rows (or columns) come out, and a section that spans across them shrinks back (2026-12-02, Josh:
+ * "When I deleted the table it merged the top and bottom, it should have returned to its previous state"). Only when
+ * its tracks are shared does a neighbour grow into the hole instead. Then tracks nothing spans are pruned. Mutates.
+ */
+function closeSectionHole(grid: GridTracks, sections: Record<string, Section>, doomed: Section) {
+  if (!removeBand(grid, sections, doomed, "rows") && !removeBand(grid, sections, doomed, "cols")) {
+    const others = Object.values(sections);
+    const above = others.find((o) => o.c0 === doomed.c0 && o.c1 === doomed.c1 && o.r1 === doomed.r0 - 1);
+    const below = others.find((o) => o.c0 === doomed.c0 && o.c1 === doomed.c1 && o.r0 === doomed.r1 + 1);
+    const left = others.find((o) => o.r0 === doomed.r0 && o.r1 === doomed.r1 && o.c1 === doomed.c0 - 1);
+    const right = others.find((o) => o.r0 === doomed.r0 && o.r1 === doomed.r1 && o.c0 === doomed.c1 + 1);
+    if (above) sections[above.id] = { ...above, r1: doomed.r1 };
+    else if (below) sections[below.id] = { ...below, r0: doomed.r0 };
+    else if (left) sections[left.id] = { ...left, c1: doomed.c1 };
+    else if (right) sections[right.id] = { ...right, c0: doomed.c0 };
+  }
+  pruneEmptyTracks(grid, sections);
+}
+
+// ---------- archived sections ----------
+
+/**
+ * Whether a section in view can be archived, and why not: never the grid's last section (as with remove), an opened
+ * section filling its grid, or a section that is a grid of sections (its inner sections would have no grid to sit in).
+ */
+export function archivePlan(id: string): { ok: true } | { why: string } {
+  const s = state.sections[id];
+  if (!s) return { why: "That section isn't on this grid" };
+  if (s.virtual) return { why: "Go back up a level to archive this section" };
+  if (Object.values(state.sections).filter((x) => !x.virtual).length <= 1) return { why: "A grid keeps at least one section" };
+  if (isGridSection(id)) return { why: "A section that is a grid of its own can't be archived yet" };
+  return { ok: true };
+}
+
+/**
+ * Archive a section (2026-12-09, Josh: "archive … instead of delete"): it leaves the grid as a removed one does (its
+ * band comes out, or a neighbour takes the room), but nothing in it is removed: every card keeps its `sectionId`,
+ * every table its cells, every wire its ends, every file its upload. It waits in `archivedSections` until restored.
+ */
+export function archiveSection(id: string): boolean {
+  if (!("ok" in archivePlan(id))) return false;
+  const doomed = state.sections[id];
+  const sections: Record<string, Section> = { ...state.sections };
+  delete sections[id];
+  const grid: GridTracks = { cols: [...state.grid.cols], rows: [...state.grid.rows] };
+  closeSectionHole(grid, sections, doomed);
+  const inIt = (oid: string | null) => !!oid && findObject(oid)?.obj.sectionId === id;
+  set({
+    grid,
+    sections,
+    archivedSections: { ...state.archivedSections, [id]: { ...doomed, archived: true, archivedAt: Date.now() } },
+    activeSectionId: state.activeSectionId === id ? Object.keys(sections)[0] : state.activeSectionId,
+    ...(inIt(state.activeObjectId) ? { activeObjectId: null, focusLevel: "grid" as const } : {}),
+    pendingRemoval: state.pendingRemoval === id ? null : state.pendingRemoval,
+    pickedSections: state.pickedSections.filter((x) => x !== id),
+    chromeSection: state.chromeSection === id ? null : state.chromeSection,
+  });
+  return true;
+}
+
+/**
+ * Bring an archived section back, with everything it kept: it returns at the right edge of the grid in view as a new
+ * column across all its rows (a normal column's width), and the camera goes to it. Back in an opened section of cards,
+ * the store makes that one a section of its own beside it (settleLevels), as adding beside it does.
+ */
+export function restoreSection(id: string): string | null {
+  const a = state.archivedSections[id];
+  if (!a || state.allSections[id] || state.sections[id]) return null;
+  const { archived: _a, archivedAt: _at, parent: _p, virtual: _v, ...rest } = a;
+  const grid: GridTracks = { cols: [...state.grid.cols, DEFAULT_COL_W], rows: [...state.grid.rows] };
+  const c = grid.cols.length - 1;
+  const archivedSections = { ...state.archivedSections };
+  delete archivedSections[id];
+  set({
+    grid,
+    sections: { ...state.sections, [id]: { ...rest, c0: c, c1: c, r0: 0, r1: grid.rows.length - 1 } },
+    archivedSections,
+    activeSectionId: id,
+    focusLevel: "section",
+    activeObjectId: null,
+    snapRequest: { kind: "section", id, nonce: Math.random() },
+  });
+  return id;
+}
+
+/** the cards an archived section keeps (every one, whatever its kind) */
+export function archivedCardCount(id: string): number {
+  return allObjects().filter((o) => o.sectionId === id).length;
+}
+
+/** put a section's head and foot out (its menu pressed), or back with null; one section at a time, in this window */
+export function setSectionChrome(id: string | null) {
+  if (state.chromeSection !== id) set({ chromeSection: id });
 }
 
 /**
@@ -2636,6 +2739,30 @@ export function takeFromStack(id: string, index: number, at?: { x: number; y: nu
   return card;
 }
 
+/**
+ * A pile's data, out (2026-12-09, Josh: "creating the data output of the stack … a stack … acts as a data
+ * structure"): a table beside it with a row for each picture, in the pile's order: the picture itself (a picture
+ * column), its name and its file's address. A copy of what the pile holds now, made by a person's press; the pile is
+ * not changed.
+ */
+export function stackToTable(id: string): TableMeta | null {
+  const m = state.media[id];
+  if (!m || !m.stack?.length) return null;
+  const all = pictures(m);
+  const p = effectivePos(m);
+  const t = createTable(m.sectionId, p.x + m.w + 48, p.y, { quiet: true });
+  resizeTable(t.id, 3, Math.max(all.length + 1, 2));
+  ["Picture", "Name", "File"].forEach((h, c) => workbook.setCell(t.id, c, 0, h));
+  all.forEach((pic, i) => {
+    workbook.setCell(t.id, 0, i + 1, `img::${pic.name}::${pic.src}`);
+    workbook.setCell(t.id, 1, i + 1, pic.name);
+    workbook.setCell(t.id, 2, i + 1, pic.src);
+  });
+  setColumnType(t.id, 0, "image");
+  renameTable(t.id, `${m.name.replace(/\.[a-z0-9]+$/i, "")} pile`);
+  return state.tables[t.id] ?? null;
+}
+
 // ---------- table actions ----------
 
 const DEFAULT_COLS = 4;
@@ -2747,14 +2874,27 @@ export function insertTableCols(id: string, at: number, count = 1) {
   const t = state.tables[id];
   if (!t || t.cols + count > 26) return;
   workbook.insertCols(id, at, count);
-  set({ tables: { ...state.tables, [id]: { ...t, cols: t.cols + count } } });
+  // a column's type moves with its column (a new one is text)
+  const colTypes = t.colTypes && t.colTypes.length > at ? [...t.colTypes.slice(0, at), ...Array<null>(count).fill(null), ...t.colTypes.slice(at)] : t.colTypes;
+  set({ tables: { ...state.tables, [id]: { ...t, cols: t.cols + count, ...(colTypes ? { colTypes } : {}) } } });
 }
 
 export function deleteTableCols(id: string, at: number, count = 1) {
   const t = state.tables[id];
   if (!t || t.cols - count < 1) return;
   workbook.deleteCols(id, at, count);
-  set({ tables: { ...state.tables, [id]: { ...t, cols: t.cols - count } } });
+  const colTypes = t.colTypes && t.colTypes.length > at ? [...t.colTypes.slice(0, at), ...t.colTypes.slice(at + count)] : t.colTypes;
+  set({ tables: { ...state.tables, [id]: { ...t, cols: t.cols - count, ...(colTypes ? { colTypes } : {}) } } });
+}
+
+/** what a column holds (tablecells.ts): how its cells are drawn and edited; the cells themselves are not changed */
+export function setColumnType(id: string, col: number, type: ColumnType) {
+  const t = state.tables[id];
+  if (!t || col < 0 || col >= t.cols) return;
+  const colTypes = Array.from({ length: t.cols }, (_, i) => (i === col ? (type === "text" ? null : type) : (t.colTypes?.[i] ?? null)));
+  while (colTypes.length && colTypes[colTypes.length - 1] === null) colTypes.pop();
+  const { colTypes: _was, ...rest } = t;
+  set({ tables: { ...state.tables, [id]: colTypes.length ? { ...rest, colTypes } : rest } });
 }
 
 // ---------- map actions ----------
@@ -2767,9 +2907,8 @@ export function createMap(sectionId: string, atX?: number, atY?: number): MapMet
   sectionId = leafSection(sectionId); // a section that is a grid of sections: its first one
   const id = uid("map");
   mapCount++;
-  // default binding: the most recently created table anywhere
-  const allTables = Object.values(state.tables);
-  const source = allTables.length ? allTables[allTables.length - 1] : null;
+  // a new map stands alone: it shows its own places, and a table is connected only by a person's choice
+  // (2026-12-09, Josh: "The map object shouldn't automatically connect to a table")
   const meta: MapMeta = {
     id,
     sectionId,
@@ -2778,7 +2917,8 @@ export function createMap(sectionId: string, atX?: number, atY?: number): MapMet
     y: atY ?? 0,
     w: MAP_W,
     h: MAP_H,
-    sourceTableId: source?.id ?? null,
+    sourceTableId: null,
+    places: [],
     pitched: true,
     float: false,
     bornAt: Date.now(),
@@ -2825,6 +2965,36 @@ export function toggleMapPitch(id: string) {
   const m = state.maps[id];
   if (!m) return;
   set({ maps: { ...state.maps, [id]: { ...m, pitched: !m.pitched } } });
+}
+
+// a map's own places (protocol MapPlace): they ride the map's card, so they sync and undo with it
+
+export function addMapPlace(id: string, place: Omit<MapPlace, "id" | "at">): MapPlace | null {
+  const m = state.maps[id];
+  if (!m) return null;
+  const made: MapPlace = { ...place, id: uid("place"), at: Date.now() };
+  set({ maps: { ...state.maps, [id]: { ...m, places: [...(m.places ?? []), made] } } });
+  return made;
+}
+
+export function updateMapPlace(id: string, placeId: string, patch: Partial<Pick<MapPlace, "name" | "note" | "color">>) {
+  const m = state.maps[id];
+  if (!m?.places?.some((p) => p.id === placeId)) return;
+  const places = m.places.map((p) => {
+    if (p.id !== placeId) return p;
+    const next: MapPlace = { ...p, ...patch };
+    if (patch.name !== undefined) next.name = patch.name.trim() || p.name;
+    if (patch.note !== undefined && !patch.note.trim()) delete next.note;
+    if ("color" in patch && !patch.color) delete next.color;
+    return next;
+  });
+  set({ maps: { ...state.maps, [id]: { ...m, places } } });
+}
+
+export function removeMapPlace(id: string, placeId: string) {
+  const m = state.maps[id];
+  if (!m?.places?.some((p) => p.id === placeId)) return;
+  set({ maps: { ...state.maps, [id]: { ...m, places: m.places.filter((p) => p.id !== placeId) } } });
 }
 
 // ---------- panels (apps, links, files, machines, agents, connectors, asks) ----------
