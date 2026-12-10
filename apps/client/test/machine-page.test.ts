@@ -85,3 +85,16 @@ test("running without that port published: not the old page either", () => {
   assert.equal(p.word, "Running");
   assert.equal(p.canStart, false);
 });
+
+test("a hosted app's page: not started, then starting until the app answers, then live", () => {
+  const hosted = (state: "ready" | "starting" | "serving" | "error", detail?: string) => ({ app: "creation", title: "Creation", port: 80, state, ...(detail ? { detail } : {}) });
+  const laid = machinePage(from, card({ state: "absent", containerId: undefined, ports: undefined, hosted: hosted("ready") }), false);
+  assert.equal(laid.kind, "stopped");
+  if (laid.kind !== "live") assert.equal(laid.title, "Creation isn't started");
+  // the machine runs but the app doesn't answer yet: the page waits for the app, not the machine
+  const waiting = machinePage(from, card({ hosted: hosted("starting", "Starting Creation…") }), false);
+  assert.equal(waiting.kind, "starting");
+  if (waiting.kind !== "live") assert.equal(waiting.reason, "Starting Creation…");
+  assert.equal(machinePage(from, card({ hosted: hosted("error", "its start line didn't start") }), false).kind, "error");
+  assert.deepEqual(machinePage(from, card({ hosted: hosted("serving") }), false), { kind: "live", url: "http://127.0.0.1:49731" });
+});

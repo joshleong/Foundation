@@ -256,6 +256,25 @@ import { NeuronDemo } from "./NeuronDemo";
 import { TwinSpecimens } from "./TwinSpecimens";
 import { AgentsMayLine, AgentUseLine, DesktopWell, ViewSwitch } from "../panels/MachineViewDesktop";
 import { IoLines } from "../panels/MachineViewIo";
+import { HostedLines, HostedStart, type HostedMenuApp } from "../panels/MachineHosted";
+
+/** the recipes the #/design specimens show (the real ones come from GET /api/hosted) */
+const HOSTED_SPECIMEN: HostedMenuApp[] = [
+  {
+    name: "creation",
+    title: "Creation",
+    about: "The creative studio's dev server: its flow templates and model catalogue as tables, names and notes written back.",
+    sibling: "Creation",
+    image: "node:22-bookworm",
+    port: 1420,
+    out: [
+      { name: "recipes", file: "recipes.csv", about: "one row per flow template" },
+      { name: "models", file: "models.csv", about: "one row per model in the catalogue" },
+    ],
+    in: [{ name: "recipes", file: "recipes.csv", about: "template names and descriptions, by id" }],
+  },
+  { name: "example", title: "Stock example", about: "A tiny stand-in app: a stock list it serves, gives as a table and takes back.", sibling: null, image: "node:22-bookworm", port: 8080, out: [{ name: "items", file: "items.csv" }], in: [{ name: "items", file: "items.csv" }] },
+];
 import type { MachineAsk, SlackSectionState } from "@foundation/protocol";
 import { COMMANDS_GLYPH, IS_MAC, keys } from "../lib/keys";
 import * as Y from "yjs";
@@ -1323,7 +1342,7 @@ function DesignSections() {
               </div>
             </div>
             <div className="tool-sheet vm-menu is-static" role="menu" aria-label="VM for Lab">
-              <VmMenuBody choices={VM_CHOICES} onPick={() => {}} />
+              <VmMenuBody choices={VM_CHOICES} onPick={() => {}} apps={HOSTED_SPECIMEN} />
             </div>
             <div className="effect-label">
               One <b>VM</b> button (a notch in its corner says it opens a menu), pressed: Docker, Kiri or QEMU, lightest first. Each carries its weight as
@@ -2109,6 +2128,28 @@ function MachineUseDemo() {
               <div className="machine-watching">View only: you're watching</div>
             </div>
             <IoLines ins={[]} outs={[]} now={now} viewer />
+          </div>
+        </div>
+      </div>
+      {/* a hosted app's machine (hosted/<name>, MachineHosted.tsx): before Start, and serving with a list out and one in */}
+      <div className="adapt-row">
+        <div className="frame-card live-specimen" style={{ width: 400, height: 360 }}>
+          <div className="machine-body is-absent">
+            <HostedStart m={{ image: "node:22-bookworm" }} h={{ app: "creation", title: "Creation", port: 1420, state: "ready" }} engine="Kiri" viewer={false} />
+          </div>
+        </div>
+        <div className="frame-card live-specimen" style={{ width: 640, height: 360 }}>
+          <div className="machine-body is-running">
+            {head("terminal")}
+            <HostedLines
+              h={{ app: "creation", title: "Creation", port: 1420, state: "serving", sent: { list: "recipes", rows: 3, at: now - 40_000, ok: true, said: "1 recipe values" } }}
+              lists={{ out: HOSTED_SPECIMEN[0].out, in: HOSTED_SPECIMEN[0].in }}
+              now={now}
+              viewer={false}
+              pulled={(n) => (n === "recipes" ? [{ link: "l1", name: "Recipes · from Creation" }] : [])}
+              wiredIn={(n) => (n === "recipes" ? [{ link: "l2", name: "Recipes · from Creation" }] : [])}
+              tables={[{ id: "t1", name: "Recipes · from Creation" }]}
+            />
           </div>
         </div>
       </div>

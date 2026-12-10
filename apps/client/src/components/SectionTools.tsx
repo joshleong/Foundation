@@ -23,6 +23,7 @@ import { SectionClock } from "../timeline/SectionTimeline";
 import { setUi, useUi } from "../state/ui";
 import { addNote, addText, createMap, createTable, setActiveSection, setSectionHost, startMachine, startRemote, startVm, type PanelMeta, type Section } from "../state/store";
 import { FullscreenButton } from "./Fullscreen";
+import { hostApp, useHostedApps, type HostedMenuApp } from "../panels/MachineHosted";
 import "./section-tools.css";
 
 type Group = "add" | "machines";
@@ -329,6 +330,7 @@ export function SectionFoot({ section, host, hostable, open }: { section: Sectio
   const [menu, setMenu] = useState(false);
   const vmRef = useRef<HTMLButtonElement | null>(null);
   const vm = tools.find((t) => t.choices);
+  const hosted = useHostedApps(menu);
   useEffect(() => {
     if (!open) setMenu(false);
   }, [open]);
@@ -363,6 +365,9 @@ export function SectionFoot({ section, host, hostable, open }: { section: Sectio
           {(close) => <VmMenuBody choices={vm.choices!} onPick={(c) => {
             close();
             vm.pick?.(c.kind);
+          }} apps={hosted.apps} onHost={(a) => {
+            close();
+            void hostApp(section.id, a.name);
           }} />}
         </Popover>
       )}
@@ -552,7 +557,7 @@ function Popover({
 }
 
 /** the VM menu: Docker, Kiri, QEMU, lightest first, each with its weight. Shared with its specimen on #/design */
-export function VmMenuBody({ choices, onPick }: { choices: VmChoice[]; onPick(c: VmChoice): void }) {
+export function VmMenuBody({ choices, onPick, apps, onHost }: { choices: VmChoice[]; onPick(c: VmChoice): void; apps?: HostedMenuApp[] | null; onHost?(app: HostedMenuApp): void }) {
   return (
     <>
       <div className="tool-sheet-head">
@@ -575,7 +580,49 @@ export function VmMenuBody({ choices, onPick }: { choices: VmChoice[]; onPick(c:
           </button>
         ))}
       </div>
+      {/* one of the company's own apps in a machine, from its recipe (hosted/<name>, docs/hosted-apps.md) */}
+      {apps !== undefined && (
+        <section className="tool-sheet-group vm-hosted" aria-label="Host an app">
+          <div className="tool-sheet-head">
+            <span className="tool-sheet-eyebrow">Host an app</span>
+            <span className="tool-sheet-note">In a machine, its page beside it</span>
+          </div>
+          {apps === null ? (
+            <div className="vm-hosted-none">Reading the recipes…</div>
+          ) : apps.length === 0 ? (
+            <div className="vm-hosted-none">No recipes on this server (hosted/ in Foundation's folder).</div>
+          ) : (
+            <div className="vm-choices">
+              {apps.map((a) => (
+                <button key={a.name} type="button" role="menuitem" className="vm-choice" data-hosted={a.name} onClick={() => onHost?.(a)}>
+                  <span className="vm-choice-mark" aria-hidden>
+                    <ToolArtMini />
+                  </span>
+                  <span className="vm-choice-words">
+                    <span className="vm-choice-title">
+                      {a.title}
+                      <span className="vm-weight-word">:{a.port}</span>
+                    </span>
+                    <span className="vm-choice-desc">{a.about ?? `${a.out.length} lists out, ${a.in.length} in`}</span>
+                  </span>
+                </button>
+              ))}
+            </div>
+          )}
+        </section>
+      )}
     </>
+  );
+}
+
+/** a hosted app's mark: a page in a frame, on the menu's accent */
+function ToolArtMini() {
+  return (
+    <svg width="18" height="18" viewBox="0 0 18 18" fill="none" strokeWidth="1.4" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+      <rect x="2" y="3" width="14" height="12" rx="2" stroke="var(--line)" />
+      <path d="M2 6.5h14" stroke="var(--line)" />
+      <path d="M5 9.5h5M5 12h3" stroke="color-mix(in srgb, var(--tool-accent) 65%, var(--ink))" />
+    </svg>
   );
 }
 

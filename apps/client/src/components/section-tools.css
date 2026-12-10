@@ -575,6 +575,12 @@ body.is-connecting .section-foot,
   font-weight: 500;
   color: var(--ink-faint);
 }
+/* Host an app: the company's own apps from their recipes, under the VMs (hostedapps.ts) */
+.vm-hosted-none {
+  padding: 6px 8px 8px;
+  font-size: var(--text-12);
+  color: var(--ink-faint);
+}
 .tool-sheet.vm-menu.is-static {
   max-width: 340px;
 }

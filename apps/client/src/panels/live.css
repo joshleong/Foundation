@@ -1400,6 +1400,24 @@
   color: var(--color-dim);
   font: 400 var(--text-11) / 1 var(--font-code);
 }
+/* a hosted app's strip (MachineHosted.tsx): the same rows, with the list's name and its table */
+.machine-hosted {
+  margin: 0 var(--space-3) var(--space-2);
+}
+.machine-hosted .machine-io-ends {
+  max-width: 60%;
+}
+.machine-hosted .machine-chip {
+  height: 20px;
+}
+.machine-hosted-list {
+  flex-shrink: 0;
+  color: var(--color-frost);
+  font: 500 var(--text-11) / 1 var(--font-code);
+}
+.machine-io-value.is-bad {
+  color: var(--color-bad);
+}
 .machine-io-hint {
   color: var(--color-dim);
   font: 400 var(--text-11) / 1.4 var(--font-sans);
