@@ -14,13 +14,16 @@
  *     evenly and the line under the pointer stays under it (lib/gridLines.ts → `dragLines`).
  *   - With lines picked: ← → (columns) or ↑ ↓ (rows) resize them 10 px a press (Shift 50);
  *     ⌃/⌘ with the arrow adds the next line that way; Esc or a press on anything else lets them go.
+ *   - The grid's outer edges are lines too (2026-12-09, Josh: "we should be able to expand the sections at the
+ *     outer edges of the grid"): the far edge resizes the last track like any line and can be picked; the near
+ *     edge (left, top) grows the first track outward, and the camera moves with it so the rest stays put.
  *
  * Its own component so hovering a line re-renders the lines, not the grid.
  */
 
 import { useCallback, useEffect, useRef, useState, type CSSProperties } from "react";
 import type { Spring } from "../physics/spring";
-import { clickPick, dragLines, extendPick, grabbableLines, gutterRuns, gutterSegments, type LinePick } from "../lib/gridLines";
+import { clickPick, dragLines, dragNearEdge, edgeSegments, extendPick, grabbableLines, gutterRuns, gutterSegments, type LinePick } from "../lib/gridLines";
 import type { GridTracks } from "@foundation/protocol";
 import { getState, MIN_COL_W, MIN_ROW_H, resizeTracks, type Section } from "../state/store";
 
@@ -38,6 +41,7 @@ export function GridGutters({
   yo,
   inset,
   zoom,
+  onPan,
 }: {
   grid: GridTracks;
   sections: Section[];
@@ -45,13 +49,15 @@ export function GridGutters({
   yo: number[];
   inset: number;
   zoom: Spring;
+  /** moves the camera by screen px: a drag of the near edge keeps what's past the first track where it was */
+  onPan?: (dx: number, dy: number) => void;
 }) {
   const [hot, setHot] = useState<{ axis: Axis; index: number } | null>(null);
   const [pick, setPick] = useState<LinePick | null>(null);
   const pickRef = useRef(pick);
   pickRef.current = pick;
 
-  const drag = useRef({ active: false, moved: false, axis: "col" as Axis, index: 0, start: 0, orig: [] as number[], key: "", mods: { all: false, add: false } });
+  const drag = useRef({ active: false, moved: false, axis: "col" as Axis, index: 0, start: 0, orig: [] as number[], first: 0, key: "", mods: { all: false, add: false } });
 
   const linesOf = useCallback((axis: Axis) => {
     const st = getState();
@@ -72,6 +78,7 @@ export function GridGutters({
     d.key = key;
     d.start = axis === "col" ? e.clientX : e.clientY;
     d.orig = [...(axis === "col" ? st.grid.cols : st.grid.rows)];
+    d.first = d.orig[0];
     d.mods = { all: e.ctrlKey || e.metaKey, add: e.shiftKey };
     setHot({ axis, index });
     try {
@@ -92,12 +99,22 @@ export function GridGutters({
         const p = pickRef.current;
         if (p && (p.axis !== d.axis || !p.lines.includes(d.index))) setPick(null);
       }
+      const [min, max] = d.axis === "col" ? [MIN_COL_W, 2600] : [MIN_ROW_H, 2400];
+      if (d.index < 0) {
+        // the near edge: the first track grows outward, and everything after it would slide the other way,
+        // so the camera takes back what the track grew this frame
+        resizeTracks(d.axis, dragNearEdge(d.orig, px / zoom.value, min, max));
+        const now = (d.axis === "col" ? getState().grid.cols : getState().grid.rows)[0];
+        const grew = (now - d.first) * zoom.value;
+        d.first = now;
+        if (grew) onPan?.(d.axis === "col" ? -grew : 0, d.axis === "row" ? -grew : 0);
+        return;
+      }
       const p = pickRef.current;
       const together = p && p.axis === d.axis && p.lines.includes(d.index) ? p.lines : null;
-      const [min, max] = d.axis === "col" ? [MIN_COL_W, 2600] : [MIN_ROW_H, 2400];
       resizeTracks(d.axis, dragLines(d.orig, d.index, px / zoom.value, together, min, max));
     },
-    [zoom],
+    [zoom, onPan],
   );
 
   const onUp = useCallback(
@@ -106,7 +123,7 @@ export function GridGutters({
       if (!d.active) return;
       d.active = false;
       document.body.classList.remove("resizing-h", "resizing-v");
-      if (!d.moved) setPick((p) => clickPick(p, d.axis, d.index, d.mods, linesOf(d.axis)));
+      if (!d.moved && d.index >= 0) setPick((p) => clickPick(p, d.axis, d.index, d.mods, linesOf(d.axis)));
       // still over the line it let go of: it stays lit as the pointer's
       const over = (e.target as Element | null)?.closest?.(".gutter");
       if (!over || e.type === "pointercancel") setHot(null);
@@ -180,7 +197,7 @@ export function GridGutters({
     <>
       {/* the whole of each lit line, first track to last: solid in the road between sections, dashed and
           lighter across a section that spans it (2026-12-07, Josh: "it should be contiguous") */}
-      {gutterRuns(grid, sections)
+      {[...gutterRuns(grid, sections), ...edgeLines(grid)]
         .filter((g) => isHot(g.axis, g.index) || picked(g.axis, g.index))
         .map((g) => {
           const col = g.axis === "col";
@@ -200,8 +217,7 @@ export function GridGutters({
       {/* the grab areas, one per stretch of boundary between two sections (or empty cells).
           A boundary running inside a merged section has none: the grid is resized from the lines
           between sections only (2026-11-24, Josh) */}
-      {gutterSegments(grid, sections)
-        .filter((g) => !g.interior)
+      {[...gutterSegments(grid, sections).filter((g) => !g.interior), ...edgeSegments(grid, sections)]
         .map((g) => {
           const key = `${g.axis}${g.index}:${g.from}`;
           const col = g.axis === "col";
@@ -233,7 +249,11 @@ export function GridGutters({
                   else knobRefs.current.delete(key);
                 }}
                 title={
-                  col
+                  g.index < 0
+                    ? col
+                      ? "Drag to widen the first column outward"
+                      : "Drag to heighten the first row outward"
+                    : col
                     ? "Drag to resize the column · click to pick the line · ⌃/⌘-click picks every column line"
                     : "Drag to resize the row · click to pick the line · ⌃/⌘-click picks every row line"
                 }
@@ -247,4 +267,15 @@ export function GridGutters({
         })}
     </>
   );
+}
+
+/** each outer edge as one whole line, first track to last: what lights while one of its stretches is used */
+function edgeLines(grid: GridTracks) {
+  const out: Array<{ axis: Axis; index: number; from: number; to: number; interior: boolean }> = [];
+  for (const axis of ["col", "row"] as const) {
+    const n = (axis === "col" ? grid.cols : grid.rows).length;
+    const along = (axis === "col" ? grid.rows : grid.cols).length;
+    if (n && along) for (const index of [-1, n - 1]) out.push({ axis, index, from: 0, to: along - 1, interior: false });
+  }
+  return out;
 }

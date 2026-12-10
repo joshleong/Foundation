@@ -211,6 +211,8 @@ export function GridViewport({ boardName }: { boardName?: string } = {}) {
   // ----- camera springs -----
   const camera = useMemo(() => new Spring2D(0, 0, presets.camera), []);
   const zoom = useMemo(() => new Spring(0.5, presets.camera), []);
+  /** an instant camera move by screen px (a drag of the grid's near edge rides it: GridGutters) */
+  const panBy = useCallback((dx: number, dy: number) => camera.set(camera.x.value + dx, camera.y.value + dy), [camera]);
 
   /** while a frame's worth of wheel events is applied at once, the springs' own echoes are held (one write, below) */
   const holdCamera = useRef(false);
@@ -1165,7 +1167,7 @@ export function GridViewport({ boardName }: { boardName?: string } = {}) {
         ))}
 
         {/* the section lines: grab areas, the whole line lit while it's used, lines picked to move together */}
-        <GridGutters grid={state.grid} sections={sections} xo={xo} yo={yo} inset={GUTTER_INSET} zoom={zoom} />
+        <GridGutters grid={state.grid} sections={sections} xo={xo} yo={yo} inset={GUTTER_INSET} zoom={zoom} onPan={panBy} />
 
         </>)}
         {/* the cards that are web content (apps, pages, machines, maps, video, the table in hand) stay the web's, over Rune's canvas */}

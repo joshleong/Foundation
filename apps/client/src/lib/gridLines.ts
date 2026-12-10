@@ -87,9 +87,51 @@ export interface LinePick {
   lines: number[];
 }
 
-/** the lines of an axis that can be grabbed: those that divide sections somewhere along their length */
+/**
+ * The grid's outer edges as grab areas (2026-12-09, Josh: "we should be able to expand the sections at the outer
+ * edges of the grid or sections as well"). Line −1 is the near edge (left of the first column, top of the first
+ * row); line n−1 is the far edge of the last track. Each edge is cut once per section (or empty cell) along it,
+ * like `gutterSegments`, so what lights and what the knob rides is that section's own outer side.
+ */
+export function edgeSegments(grid: { cols: number[]; rows: number[] }, sections: Array<{ c0: number; c1: number; r0: number; r1: number }>): GutterRun[] {
+  const at = (c: number, r: number) => sections.findIndex((s) => s.c0 <= c && c <= s.c1 && s.r0 <= r && r <= s.r1);
+  const out: GutterRun[] = [];
+  for (const axis of ["col", "row"] as const) {
+    const n = (axis === "col" ? grid.cols : grid.rows).length;
+    const along = (axis === "col" ? grid.rows : grid.cols).length;
+    if (!n || !along) continue;
+    for (const index of [-1, n - 1]) {
+      const track = index < 0 ? 0 : n - 1;
+      let seg: GutterRun | null = null;
+      let was = -2;
+      for (let k = 0; k < along; k++) {
+        const who = axis === "col" ? at(track, k) : at(k, track);
+        // a section is one stretch however many tracks it runs along; an empty cell is its own
+        if (seg && who === was && who !== -1) seg.to = k;
+        else {
+          seg = { axis, index, from: k, to: k, interior: false };
+          out.push(seg);
+          was = who;
+        }
+      }
+    }
+  }
+  return out;
+}
+
+/** a drag of the near edge (line −1) by `delta` world px: the first track grows as the edge moves out */
+export function dragNearEdge(orig: number[], delta: number, min: number, max = Infinity): Map<number, number> {
+  return new Map([[0, Math.max(min, Math.min(max, Math.round(orig[0] - delta)))]]);
+}
+
+/**
+ * The lines of an axis that can be grabbed and picked: those that divide sections somewhere along their length,
+ * and the far edge of the last track (the near edge is dragged alone: it moves the grid's origin).
+ */
 export function grabbableLines(grid: { cols: number[]; rows: number[] }, sections: Array<{ c0: number; c1: number; r0: number; r1: number }>, axis: "col" | "row"): number[] {
   const out = new Set<number>();
+  const n = (axis === "col" ? grid.cols : grid.rows).length;
+  if (n) out.add(n - 1);
   for (const r of gutterRuns(grid, sections)) if (r.axis === axis && !r.interior) out.add(r.index);
   return [...out].sort((a, b) => a - b);
 }
