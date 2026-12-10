@@ -57,6 +57,7 @@ import { setMember } from "./members.ts";
 import { storeFile } from "./files.ts";
 import { childOptions, execFileText, type ExecFileOptions } from "./child.ts";
 import { t3Threads } from "./t3.ts";
+import { t3Host, type T3Work } from "./t3host.ts";
 
 db.exec(`
   create table if not exists local_watch (
@@ -70,7 +71,7 @@ const DAYS = () => env("FOUNDATION_LOCAL_DAYS", 7);
 /** Claude Code's home: CLAUDE_CONFIG_DIR, or ~/.claude */
 const CLAUDE_HOME = () => process.env.FOUNDATION_CLAUDE_HOME || process.env.CLAUDE_CONFIG_DIR || join(homedir(), ".claude");
 export const MAX_PROJECTS = 12;
-const MAX_SESSIONS = 6;
+const MAX_SESSIONS = 8;
 const WORKING_MS = 120_000;
 /** a screenshot smaller than this (base64 characters) is an icon or a crop, not a picture of the work */
 const MIN_IMAGE = 24_000;
@@ -368,11 +369,42 @@ export function parseLog(out: string): LocalCommit[] {
     .map(([sha, subject, at]) => ({ sha, subject: short(subject, 90), at: Number(at) * 1000 || 0 }));
 }
 
+/**
+ * A remote's address as a page a person can open (2026-12-09: the project "knows its github repo"): an https
+ * address with no name, password or token in it, or null. `git@host:owner/repo.git` and `ssh://git@host/owner/repo`
+ * become `https://host/owner/repo`; anything else (a path, a file:// remote, an odd scheme) is not shown.
+ */
+export function webRemote(url: string): string | null {
+  const u = url.trim();
+  let host: string;
+  let path: string;
+  const scp = u.match(/^[\w.-]+@([\w.-]+):(?!\/)(.+)$/);
+  if (scp) [host, path] = [scp[1], scp[2]];
+  else {
+    let parsed: URL;
+    try {
+      parsed = new URL(u);
+    } catch {
+      return null;
+    }
+    if (!["https:", "http:", "ssh:", "git:"].includes(parsed.protocol)) return null;
+    [host, path] = [parsed.hostname, parsed.pathname];
+  }
+  path = path.replace(/^\/+/, "").replace(/\.git$/, "").replace(/\/+$/, "");
+  if (!/^[\w.-]+$/.test(host) || !/^[\w.-]+(\/[\w.-]+)+$/.test(path)) return null;
+  return `https://${host.toLowerCase()}/${path}`;
+}
+
 async function gitOf(root: string): Promise<LocalProject["git"]> {
   if (!existsSync(join(root, ".git"))) return undefined;
   try {
-    const [st, log] = await Promise.all([git(["status", "--porcelain=v1", "-b", "--untracked-files=normal"], root), git(["log", "-5", "--format=%h%x1f%s%x1f%ct"], root).catch(() => "")]);
-    return { ...parseStatus(st), commits: parseLog(log) };
+    const [st, log, origin] = await Promise.all([
+      git(["status", "--porcelain=v1", "-b", "--untracked-files=normal"], root),
+      git(["log", "-5", "--format=%h%x1f%s%x1f%ct"], root).catch(() => ""),
+      git(["remote", "get-url", "origin"], root).catch(() => ""),
+    ]);
+    const remote = webRemote(origin);
+    return { ...parseStatus(st), commits: parseLog(log), ...(remote ? { remote } : {}) };
   } catch {
     return undefined;
   }
@@ -466,6 +498,24 @@ function sessionOf(a: SessionAcc, worktree: string | undefined, now: number): Lo
   };
 }
 
+/** one of Foundation's own T3 threads as a session of the project its folder is in */
+export function ownT3Session(t: T3Work, agentName: string | undefined, now: number): LocalSession {
+  return {
+    id: t.id,
+    title: short(t.title || "Untitled thread", 90),
+    source: "t3",
+    state: t.state,
+    at: Date.parse(t.updatedAt) || now,
+    edits: 0,
+    agent: agentName ?? t.agent,
+    ...(t.branch ? { branch: t.branch } : {}),
+    ...(t.worktree ? { worktree: basename(t.worktree) } : {}),
+    ...(t.pr ? { pr: { number: t.pr.number, url: t.pr.url } } : {}),
+    ...(t.state === "waiting" ? { recap: t.waitingFor === "approval" ? "Waiting for a person to approve what it would do." : "Waiting for a person's answer." } : t.state === "error" && t.error ? { recap: t.error } : {}),
+    own: true,
+  };
+}
+
 /** look once: read what's new, gather it by project, and write what changed into the grid */
 export async function scanOnce(now = Date.now()): Promise<{ projects: LocalProject[]; note?: string }> {
   const w = row();
@@ -517,15 +567,31 @@ export async function scanOnce(now = Date.now()): Promise<{ projects: LocalProje
   }
   if (!claude) note = `No Claude Code sessions in the last ${DAYS()} days under ${join(CLAUDE_HOME(), "projects")}.`;
 
+  // Foundation's own T3 threads, by the folder each works in (2026-12-09, Josh: "all of the agents that are working
+  // together in different sessions on the same project"): read from the host's memory, never T3's transcripts
+  const own = new Map<string, LocalSession[]>();
+  const host = t3Host();
+  for (const t of host.work) {
+    if (!t.folder || ignoredFolder(t.folder)) continue;
+    const p = await projectOf(t.worktree ?? t.folder);
+    if (ignoredFolder(p.root) || localKey(p.root) === localKey(homedir())) continue;
+    const key = localKey(p.root);
+    if (!groups.has(key)) groups.set(key, { root: p.root, list: [] });
+    const list = own.get(key) ?? [];
+    list.push(ownT3Session(t, host.agents.find((a) => a.id === t.agent)?.name, now));
+    own.set(key, list);
+  }
+  if (own.size) t3 = true;
+
   const projects: LocalProject[] = [];
   const ranked = [...groups.entries()]
-    .map(([key, g]) => ({ key, g, at: Math.max(...g.list.map((x) => x.a.mtime)) }))
+    .map(([key, g]) => ({ key, g, at: Math.max(0, ...g.list.map((x) => x.a.mtime), ...(own.get(key) ?? []).map((s) => s.at)) }))
     .sort((x, y) => y.at - x.at)
     .slice(0, MAX_PROJECTS);
   let gitOk = false;
   for (const { key, g, at } of ranked) {
     const name = basename(g.root) || g.root;
-    const sessions = [...g.list.map((x) => sessionOf(x.a, x.worktree, now)), ...(t3ByName.get(name.toLowerCase()) ?? [])].sort((x, y) => y.at - x.at).slice(0, MAX_SESSIONS);
+    const sessions = [...g.list.map((x) => sessionOf(x.a, x.worktree, now)), ...(own.get(key) ?? []), ...(t3ByName.get(name.toLowerCase()) ?? [])].sort((x, y) => y.at - x.at).slice(0, MAX_SESSIONS);
     const cached = gitCache.get(key);
     let gitNow = cached?.git;
     let server = cached?.server;
@@ -680,6 +746,19 @@ export function localStatus(user: UserInfo, person: boolean) {
   const w = row();
   const state = w ? boardMaps(getBoard(LOCAL_GRID_ID).doc).localWatch.get("state") ?? null : null;
   return { grid: LOCAL_GRID_ID, connected: !!w, on: w?.on_flag === 1, by: w?.by_name ?? null, watch: state, canConnect: user.role === "admin" && person };
+}
+
+/**
+ * The sessions on this computer by project, for the side menu's Sessions (2026-12-09): what the grid already holds,
+ * to whoever can see that grid (it is members-only: the admin who connected it, and admins), and to no one else.
+ * Reads the grid; never looks again, never writes.
+ */
+export function localSessions(user: UserInfo, canSee: (u: UserInfo, board: string) => boolean) {
+  if (!localFeatureAllowed("localDev") || !row()) return { connected: false, projects: [] as LocalProject[] };
+  if (!canSee(user, LOCAL_GRID_ID)) throw new HttpError(404, "no such board");
+  const m = boardMaps(getBoard(LOCAL_GRID_ID).doc);
+  const projects = [...m.local.values()].filter((p) => !p.gone).sort((a, b) => b.at - a.at);
+  return { connected: true, watch: m.localWatch.get("state") ?? null, projects };
 }
 
 /** an admin, in person, connects this computer: the grid is made (members-only, theirs) and the watch starts */

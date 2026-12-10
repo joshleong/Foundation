@@ -47,6 +47,8 @@ export interface LocalSession {
   edits: number;
   /** the T3 agent it runs on, or the model */
   agent?: string;
+  /** a thread of Foundation's own T3 (not Vision Code's): it opens in Foundation's T3 tool, at the thread */
+  own?: true;
 }
 
 export interface LocalFile {
@@ -68,7 +70,7 @@ export interface LocalProject {
   /** the folder as the computer writes it */
   path: string;
   /** git: the checkout's branch, how far it is from its upstream, what's changed and the last commits */
-  git?: { branch: string; ahead: number; behind: number; dirty: number; files: LocalFile[]; commits: LocalCommit[] };
+  git?: { branch: string; ahead: number; behind: number; dirty: number; files: LocalFile[]; commits: LocalCommit[]; /** origin as a page (https, no credentials): its GitHub */ remote?: string };
   /** a dev server the project declares (`.claude/launch.json`) and whether it answers now */
   server?: { name: string; port: number; url: string; live: boolean };
   /** the newest picture a session saw of the work (a screenshot), kept in the archive */

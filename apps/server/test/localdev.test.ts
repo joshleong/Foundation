@@ -52,6 +52,10 @@ writeFileSync(join(proj, "readme.md"), "# Gizmo\n");
 writeFileSync(join(proj, ".claude", "launch.json"), JSON.stringify({ configurations: [{ name: "web", port: 1 }] }));
 git("add", ".");
 git("commit", "-q", "-m", "First light");
+// its origin carries a token in its address, as a clone with a pasted token does: never shown (built from pieces, so
+// the repository's secret scan doesn't take the stand-in for a real one)
+const TOKEN = ["ghp", "stand", "in"].join("_");
+git("remote", "add", "origin", ["https://kai", `${TOKEN}@github.com/example/gizmo.git`].join(":"));
 writeFileSync(join(proj, "readme.md"), "# Gizmo\nnow with wheels\n");
 const before = statSync(join(proj, "readme.md")).mtimeMs;
 
@@ -125,6 +129,8 @@ test("a project's sessions, plan, screenshot and changes are read, worktrees fol
   assert.equal(p.git?.branch, "main");
   assert.equal(p.git?.dirty, 1);
   assert.equal(p.git?.commits[0]?.subject, "First light");
+  assert.equal(p.git?.remote, "https://github.com/example/gizmo");
+  assert.ok(!JSON.stringify(p).includes(TOKEN));
   assert.equal(p.server?.port, 1);
   assert.equal(p.server?.live, false);
   // the screenshot is in the archive, for this grid
@@ -175,4 +181,40 @@ test("plan steps: a whole list, advance, done and start", () => {
   assert.deepEqual(s.map((x) => x.state), ["done", "done", "doing"]);
   assert.deepEqual(local.parseStatus("## main...origin/main [ahead 2, behind 1]\n M a.ts\n?? b.ts\n"), { branch: "main", ahead: 2, behind: 1, dirty: 2, files: [{ status: "M", path: "a.ts" }, { status: "??", path: "b.ts" }] });
   assert.deepEqual(local.worktreeOf("C:\\Dev\\Vision\\.claude\\worktrees\\motor-lab"), { root: "C:\\Dev\\Vision", worktree: "motor-lab" });
+});
+
+test("the side menu's Sessions: the grid's projects, to someone who can see the grid, and no one else", () => {
+  const seen = local.localSessions(admin, canSeeBoard);
+  assert.equal(seen.connected, true);
+  assert.deepEqual(
+    seen.projects.map((p) => p.name),
+    ["Gizmo"],
+  );
+  assert.throws(() => local.localSessions(member, canSeeBoard), /no such board/);
+});
+
+test("a remote is shown as a page with no name, password or token in it, or not at all", () => {
+  assert.equal(local.webRemote("git@github.com:example/gizmo.git"), "https://github.com/example/gizmo");
+  assert.equal(local.webRemote(["https://kai", `${TOKEN}@github.com/example/gizmo.git\n`].join(":")), "https://github.com/example/gizmo");
+  assert.equal(local.webRemote("ssh://git@gitlab.example.com/team/sub/repo"), "https://gitlab.example.com/team/sub/repo");
+  assert.equal(local.webRemote(["https://x-access-token", "abc@GitHub.com/example/gizmo/"].join(":")), "https://github.com/example/gizmo");
+  assert.equal(local.webRemote("C:/Dev/Gizmo"), null);
+  assert.equal(local.webRemote("file:///srv/git/gizmo.git"), null);
+  assert.equal(local.webRemote("javascript:alert(1)//x/y"), null);
+  assert.equal(local.webRemote(""), null);
+});
+
+test("a thread of Foundation's own T3 is a session of the project it works in, marked as its own", () => {
+  const s = local.ownT3Session(
+    { id: "th1", title: "Spokes", project: "Gizmo", agent: "claude-1", model: "opus", state: "waiting", waitingFor: "approval", updatedAt: new Date(5000).toISOString(), folder: proj, branch: "t3/spokes", worktree: join(proj, ".t3", "spokes"), pr: { number: 9, url: "https://github.com/example/gizmo/pull/9" } },
+    "Garnet",
+    0,
+  );
+  assert.equal(s.source, "t3");
+  assert.equal(s.own, true);
+  assert.equal(s.agent, "Garnet");
+  assert.equal(s.at, 5000);
+  assert.equal(s.worktree, "spokes");
+  assert.deepEqual(s.pr, { number: 9, url: "https://github.com/example/gizmo/pull/9" });
+  assert.match(s.recap ?? "", /approve/);
 });

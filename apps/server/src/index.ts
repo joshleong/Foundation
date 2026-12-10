@@ -66,7 +66,7 @@ import { bringFlowformFile, listRooms as listFlowformRooms, liveRooms, pullRoom,
 import { beginGrant, downloadsStatus, dropSession, fileThumb } from "./flowformfiles.ts";
 import { isPerson, requirePerson } from "./auth.ts";
 import { isSystemGridKey, openSystemGrid } from "./systemgrids.ts";
-import { connectLocal, localStatus, resumeLocal, stopLocal } from "./localdev.ts";
+import { connectLocal, localSessions, localStatus, resumeLocal, stopLocal } from "./localdev.ts";
 import { availableAgents, findSeat, postAgent, seatKind, seatModel, setSeatRole, unpostAgent } from "./posted.ts";
 import { startGridLog } from "./gridlog.ts";
 import { startPlaced } from "./placed.ts";
@@ -632,6 +632,8 @@ chatRoutes(r);
 r.get("/api/local", (req) => localStatus(requireUser(req), isPerson(req)));
 r.post("/api/local/connect", async (req) => connectLocal(requireUser(req), isPerson(req)));
 r.post("/api/local/stop", (req) => stopLocal(requireUser(req), isPerson(req)));
+// the side menu's Sessions: the grid's sessions by project, to someone who can see that grid
+r.get("/api/local/sessions", (req) => localSessions(requireUser(req), canSeeBoard));
 
 // ---------- an address looked up for a map, by a person who can change the grid (geocode.ts) ----------
 

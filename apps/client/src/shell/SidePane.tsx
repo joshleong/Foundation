@@ -44,6 +44,8 @@ import { SideChats } from "../chat/SideChats";
 import { openChatsBeside, usePins } from "../chat/pins";
 import { FLOWFORM } from "../backend/line";
 import { HereStack } from "./HereStack";
+import { SideSessions } from "./SideSessions";
+import { T3Glyph } from "./glyphs";
 import { PaneRename } from "./PaneRename";
 
 interface Props {
@@ -64,14 +66,14 @@ export const isSystemGrid = (id: string) => id.startsWith("foundation-");
 const DRAG = "application/x-foundation-grid";
 
 /** the menu's five lists, in the order they stand: All Grids first (2026-12-04) */
-const VIEWS = ["all", "recent", "notes", "tables", "chats"] as const;
-const VIEW_NAME: Record<UiState["spacesView"], string> = { all: "All Grids", recent: "Recent", notes: "Notes", tables: "Tables", chats: "Chats" };
+const VIEWS = ["all", "recent", "notes", "tables", "sessions", "chats"] as const;
+const VIEW_NAME: Record<UiState["spacesView"], string> = { all: "All Grids", recent: "Recent", notes: "Notes", tables: "Tables", chats: "Chats", sessions: "Sessions" };
 /** the pill holds the two ways grids are listed; the other three lists open from its last segment (2026-12-05,
     Josh: "too crowded, let's collapse notes, tables and chats into a drop down") */
 const SEG_VIEWS = ["all", "recent"] as const;
-const MORE_VIEWS = ["notes", "tables", "chats"] as const;
+const MORE_VIEWS = ["notes", "tables", "sessions", "chats"] as const;
 type MoreView = (typeof MORE_VIEWS)[number];
-const MORE_HINT: Record<MoreView, string> = { notes: "Pages, and the notes on each grid", tables: "Every sheet, grid by grid", chats: "Your channels and direct messages" };
+const MORE_HINT: Record<MoreView, string> = { notes: "Pages, and the notes on each grid", tables: "Every sheet, grid by grid", sessions: "T3 threads and Claude Code, by project", chats: "Your channels and direct messages" };
 const isMore = (v: UiState["spacesView"]): v is MoreView => (MORE_VIEWS as readonly string[]).includes(v);
 
 /** All Grids, as a mark: four cells */
@@ -129,7 +131,7 @@ function MoreChevron() {
     </svg>
   );
 }
-const viewGlyph = (v: UiState["spacesView"]) => (v === "all" ? <GridsGlyph /> : v === "recent" ? <TimeGlyph /> : v === "notes" ? <NotesGlyph /> : v === "tables" ? <TablesGlyph /> : <ChatsGlyph />);
+const viewGlyph = (v: UiState["spacesView"]) => (v === "all" ? <GridsGlyph /> : v === "recent" ? <TimeGlyph /> : v === "notes" ? <NotesGlyph /> : v === "tables" ? <TablesGlyph /> : v === "sessions" ? <T3Glyph size={16} /> : <ChatsGlyph />);
 
 export function SidePane({ user, boards, current, place, onSwitch, onNew, onRename }: Props) {
   const ui = useUi();
@@ -384,7 +386,7 @@ export function SidePane({ user, boards, current, place, onSwitch, onNew, onRena
                   aria-selected={isMore(ui.spacesView)}
                   aria-haspopup="menu"
                   aria-expanded={more}
-                  aria-label={isMore(ui.spacesView) ? `${VIEW_NAME[ui.spacesView]}: choose another list` : "More lists: Notes, Tables, Chats"}
+                  aria-label={isMore(ui.spacesView) ? `${VIEW_NAME[ui.spacesView]}: choose another list` : "More lists: Notes, Tables, Sessions, Chats"}
                   className={`pane-seg-btn pane-seg-more${isMore(ui.spacesView) ? " is-on" : ""}${more ? " is-open" : ""}${(over === "top" && poolOf(drag) === notes) || held ? " is-over" : ""}`}
                   onClick={() => setMore((m) => !m)}
                   data-pane-seg={isMore(ui.spacesView) ? ui.spacesView : "more"}
@@ -435,6 +437,10 @@ export function SidePane({ user, boards, current, place, onSwitch, onNew, onRena
             {ui.spacesView === "chats" ? (
               <section className="pane-group">
                 <SideChats place={place} />
+              </section>
+            ) : ui.spacesView === "sessions" ? (
+              <section className="pane-group is-sessions" aria-label="Sessions">
+                <SideSessions live={ui.pane && !rail} onOpenGrid={onSwitch} canWrite={!viewer} />
               </section>
             ) : ui.spacesView === "tables" ? (
               <section className="pane-group is-notes is-tables" aria-label="Tables">

@@ -30,7 +30,8 @@
 
 import { ErrorCard } from "../components/ErrorCard";
 import "@xterm/xterm/css/xterm.css";
-import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { lookName, readLook, type T3Look } from "../t3/look";
 import { Terminal as XTerm } from "@xterm/xterm";
 import { FitAddon } from "@xterm/addon-fit";
 import { onLook } from "@foundation/ui";
@@ -579,6 +580,51 @@ export function T3Tool({ shown, full = false }: { shown: boolean; full?: boolean
   const [page, setPage] = useState<string | null>(null);
   const [failed, setFailed] = useState<string | null>(null);
   const viewer = ui.role === "viewer";
+  // Foundation's look for T3's page (t3/look.ts): read where the frame sits when its page is minted, handed again on a change of theme
+  const box = useRef<HTMLDivElement>(null);
+  const frame = useRef<HTMLIFrameElement>(null);
+  const [look, setLook] = useState<T3Look | null>(null);
+  const fold = useRef<T3Look["side"]>(undefined);
+  useLayoutEffect(() => {
+    if (page && box.current) setLook(readLook(box.current, fold.current));
+  }, [page]);
+  useEffect(() => {
+    if (!page) return;
+    let last = "";
+    const send = () => {
+      if (!box.current) return;
+      const next = readLook(box.current);
+      const key = JSON.stringify(next);
+      if (key === last) return;
+      last = key;
+      const to = t3Origin(page);
+      if (to) frame.current?.contentWindow?.postMessage({ type: "foundation-t3-look", look: next }, to);
+      // the frame says where it is now too (its name is read only when T3's page loads, so changing it reloads nothing)
+      setLook((l) => (l ? { ...next, ...(l.side ? { side: l.side } : {}) } : l));
+    };
+    // day to night is a fade of the tokens (--night runs 0 → 1), so they are read again as it settles
+    const later: number[] = [];
+    const watch = new MutationObserver(() => {
+      requestAnimationFrame(send);
+      for (const ms of [450, 1300]) later.push(window.setTimeout(send, ms));
+    });
+    watch.observe(document.documentElement, { attributes: true, attributeFilter: ["data-theme", "class", "style"] });
+    return () => {
+      watch.disconnect();
+      later.forEach(clearTimeout);
+    };
+  }, [page]);
+  // opened at a thread (the side menu's Sessions): a link minted for that thread, T3's own thread list folded
+  const at = ui.t3At;
+  useEffect(() => {
+    if (!at || !caps.local.t3 || t3 !== "running" || viewer) return;
+    fold.current = at.fold ? "folded" : undefined;
+    void api<{ url: string }>("/api/t3host/open", { method: "POST", json: at.thread ? { thread: at.thread } : {} })
+      .then((r) => setPage(t3PageUrl(r.url)))
+      .catch((e: Error) => setFailed(e.message));
+    // a new press (n) or T3 coming up; the rest are read as they are then
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [at?.n, t3]);
   const frameCtx = useFrameContext();
   const t3Frame = page ? frameFor(page, { ...frameCtx, t3: t3Origin(page) }) : null;
   useEffect(() => {
@@ -599,7 +645,7 @@ export function T3Tool({ shown, full = false }: { shown: boolean; full?: boolean
   }, [t3]);
   if (!caps.local.t3)
     return (
-      <div className={`tool-t3${full ? " is-full" : ""}`} data-hosted-t3>
+      <div ref={box} className={`tool-t3${full ? " is-full" : ""}`} data-hosted-t3>
         {!full && <ToolHead glyph={<T3Glyph />} name="T3" />}
         <div className="tool-empty">
           <b>This computer's agents</b>
@@ -618,7 +664,7 @@ export function T3Tool({ shown, full = false }: { shown: boolean; full?: boolean
   const agents = host?.agents ?? [];
   const ready = agents.filter((a) => a.state === "ready");
   return (
-    <div className={`tool-t3${full ? " is-full" : ""}`}>
+    <div ref={box} className={`tool-t3${full ? " is-full" : ""}`}>
       <div className="tool-term-head">
         {!full && <ToolName glyph={<T3Glyph />} name="T3" />}
         <span className={`f-dot ${t3 === "running" ? "is-ok" : t3 === "error" ? "is-bad" : t3 === "starting" ? "is-live" : ""}`} />
@@ -627,7 +673,7 @@ export function T3Tool({ shown, full = false }: { shown: boolean; full?: boolean
         </span>
         {!viewer && t3 === "running" && (
           <>
-            <button className="top-btn" onClick={() => setPage(null)} aria-label="Reload T3's page" data-tip="Reload T3's page">
+            <button className="top-btn" onClick={() => ((fold.current = undefined), setPage(null))} aria-label="Reload T3's page" data-tip="Reload T3's page">
               ↻
             </button>
             <button className="top-btn" onClick={() => void api<{ url: string }>("/api/t3host/open", { method: "POST", json: {} }).then((r) => openExternal(r.url), (e: Error) => toast(e.message, "bad"))} aria-label="Open T3 outside" data-tip="Open T3 in your browser">
@@ -656,9 +702,10 @@ export function T3Tool({ shown, full = false }: { shown: boolean; full?: boolean
         )}
         {!full && <ToolClose />}
       </div>
-      {t3 === "running" && page && t3Frame?.ok ? (
-        // T3's own address (from the server, not typed) keeps its origin; still sandboxed, and never Foundation (frameSandbox.ts)
-        <iframe key={page} className="tool-frame is-themed" src={t3Frame.url} title="T3" allow={frameAllow(t3Frame)} sandbox={t3Frame.sandbox} data-t3-frame />
+      {t3 === "running" && page && look && t3Frame?.ok ? (
+        // T3's own address (from the server, not typed) keeps its origin; still sandboxed, and never Foundation (frameSandbox.ts).
+        // Its name carries the look (t3/look.ts), read by Foundation's script in T3's page before T3 draws (server t3look.ts)
+        <iframe ref={frame} key={page} name={lookName(look)} className="tool-frame is-themed" src={t3Frame.url} title="T3" allow={frameAllow(t3Frame)} sandbox={t3Frame.sandbox} data-t3-frame data-t3-place={look.place} />
       ) : t3 === "running" && page && t3Frame && !t3Frame.ok ? (
         <div className="tool-empty" data-frame-refused>
           <b>T3</b>

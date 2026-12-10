@@ -20,6 +20,9 @@ import type { PanelMeta } from "../state/store";
 import { ComputerGlyph, T3Glyph } from "../shell/glyphs";
 import { api } from "../lib/api";
 import { loadGrids } from "../lib/grids";
+import { useFrameContext } from "../lib/frames";
+import { frameAllow, frameFor } from "./frameSandbox";
+import { openT3At } from "../t3/open";
 import "./local.css";
 
 /** is the open grid This computer */
@@ -150,6 +153,15 @@ function Steps({ s }: { s: LocalSession }) {
   );
 }
 
+/** one of Foundation's own T3 threads opens in T3's tool, at the thread, with T3's own thread list folded */
+function OpenInT3({ s }: { s: LocalSession }) {
+  return (
+    <button type="button" className="local-open" onPointerDown={(e) => e.stopPropagation()} onClick={() => openT3At(s.id)} data-tip={`Open ${s.title} in T3`} data-local-open-t3>
+      Open
+    </button>
+  );
+}
+
 function Empty({ children }: { children: ReactNode }) {
   return <p className="local-empty">{children}</p>;
 }
@@ -157,16 +169,28 @@ function Empty({ children }: { children: ReactNode }) {
 function PreviewCard({ p }: { p: LocalProject }) {
   // a stand-in on #/design is a data: picture; on the grid it's the archive's file
   const src = useFileSrc(p.preview ? (p.preview.fileId.startsWith("data:") ? p.preview.fileId : `/files/${p.preview.fileId}`) : null);
+  // the app itself while its dev server answers (2026-12-09: "the vibe coded app running and building"): a frame of
+  // the address the project declares, on this computer and so opaque (frameSandbox.ts); the picture is a press away
+  const frameCtx = useFrameContext();
+  const [still, setStill] = useState(false);
+  const live = p.server?.live && !still && frameCtx.ready ? frameFor(p.server.url, frameCtx) : null;
   return (
     <div className="local-preview">
       <div className="local-shot">
-        {p.preview ? src ? <img src={src} alt={`The newest screenshot of ${p.name}`} draggable={false} /> : <span className="local-shot-wait" /> : <Empty>No screenshot yet. A session that looks at its work in a browser leaves one here.</Empty>}
+        {live?.ok ? (
+          <iframe className="local-live" src={live.url} title={`${p.name}, running`} sandbox={live.sandbox} allow={frameAllow(live)} loading="lazy" data-local-live />
+        ) : p.preview ? src ? <img src={src} alt={`The newest screenshot of ${p.name}`} draggable={false} /> : <span className="local-shot-wait" /> : <Empty>No screenshot yet. A session that looks at its work in a browser leaves one here.</Empty>}
       </div>
       <div className="local-foot">
         {p.preview && (
           <span className="local-caption" data-tip={p.preview.session}>
             {p.preview.session} · {ago(p.preview.at)}
           </span>
+        )}
+        {p.server?.live && (p.preview || still) && (
+          <button type="button" className="local-flip" onClick={() => setStill((s) => !s)} data-tip={still ? "Show the app, running" : "Show the newest screenshot"}>
+            {still ? "Live" : "Picture"}
+          </button>
         )}
         {p.server && (
           <a className={`local-server${p.server.live ? " is-live" : ""}`} href={p.server.url} target="_blank" rel="noreferrer" data-tip={p.server.live ? `Something answers on :${p.server.port} (${p.server.name}) · open it` : `${p.server.name} on :${p.server.port} isn't answering`}>
@@ -188,10 +212,11 @@ function ProgressCard({ p }: { p: LocalProject }) {
         <div className="local-session-head">
           <SourceMark s={lead.source} />
           <span className="local-title">{lead.title}</span>
+          {lead.own && <OpenInT3 s={lead} />}
         </div>
         <div className="local-meta">
           <StateWord s={lead} />
-          <span>{SOURCE[lead.source]}</span>
+          <span>{SOURCE[lead.source]}{lead.agent ? ` · ${lead.agent}` : ""}</span>
           {lead.worktree && <span className="local-code" data-tip="Runs in a worktree">⑂ {lead.worktree}</span>}
           {lead.pr && (
             <a href={lead.pr.url} target="_blank" rel="noreferrer">
@@ -216,6 +241,7 @@ function ProgressCard({ p }: { p: LocalProject }) {
                   </span>
                 ) : null}
                 <StateWord s={s} />
+                {s.own && <OpenInT3 s={s} />}
               </li>
             );
           })}
@@ -235,6 +261,11 @@ function ChangesCard({ p }: { p: LocalProject }) {
         {g.ahead > 0 && <span className="local-n" data-tip="Commits not pushed">↑{g.ahead}</span>}
         {g.behind > 0 && <span className="local-n" data-tip="Commits not pulled">↓{g.behind}</span>}
         <span className="local-dirty">{g.dirty ? `${g.dirty} changed` : "clean"}</span>
+        {g.remote && (
+          <a className="local-remote" href={g.remote} target="_blank" rel="noreferrer noopener" data-tip={`${g.remote} · open it`} data-local-remote>
+            {g.remote.replace(/^https:\/\/(www\.)?/, "").replace(/^github\.com\//, "")} ↗
+          </a>
+        )}
       </div>
       {g.files.length > 0 && (
         <ul className="local-files">
