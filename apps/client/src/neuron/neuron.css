@@ -2161,3 +2161,138 @@ a.neuron-commit-sha:hover {
 .neuron-stage.is-narrow .neuron-io-side.is-out {
   text-align: left;
 }
+
+/* ==== the centre given room, 2026-12-09 (Josh: "the stack preview should be much larger and take up more of the view
+   of the center … The console can be collapsed as well as the agent council during neuron view if there is nothing
+   happening, also the preview center can take a larger portion of the screen if there are not inputs and outputs
+   defined") ==== */
+/* nothing wired in or out: the node takes most of the stage (a width a person set by its edges still holds) */
+.neuron-stage.is-alone:not(.is-narrow) {
+  grid-template-columns: minmax(0, 1fr) var(--col-w, clamp(420px, 72%, 1240px)) minmax(0, 1fr);
+}
+/* nothing to pull out: no room kept at its right for taps, nor at its left to match */
+.neuron-stage.no-taps .neuron-column {
+  --tap-w: var(--space-6);
+}
+/* a picture or a pile: large, the node's middle; its words under it */
+/* as large as the room the node has now: the pane open or folded, the council a line or its heads */
+.neuron-centre[data-neuron-centre="media"] {
+  --pile-h: clamp(220px, 44vh, 560px);
+}
+/* (folded under 1040 px the column grows with what is in it, so it has no height of its own to measure) */
+.neuron-stage:not(.is-narrow) .neuron-subject {
+  container-type: size;
+}
+.neuron-stage:not(.is-narrow) .neuron-centre[data-neuron-centre="media"] {
+  --pile-h: clamp(200px, 52cqh, 640px);
+}
+.neuron-centre[data-neuron-centre="media"] .neuron-prim.is-picture {
+  padding: var(--space-4);
+}
+.neuron-centre[data-neuron-centre="media"] .neuron-prim-pile {
+  height: var(--pile-h);
+  padding: var(--space-4);
+}
+.neuron-centre[data-neuron-centre="media"] :is(.neuron-prim-sheet, .neuron-prim-sheet img) {
+  max-height: calc(var(--pile-h) - 2 * var(--space-5));
+}
+.neuron-centre[data-neuron-centre="media"] .neuron-prim-sheet[data-depth="1"] {
+  translate: -14px 4px;
+}
+.neuron-centre[data-neuron-centre="media"] .neuron-prim-sheet[data-depth="2"] {
+  translate: 14px 6px;
+}
+.neuron-centre[data-neuron-centre="media"] .neuron-prim-blank {
+  width: min(360px, 60%);
+  height: calc(var(--pile-h) * 0.6);
+}
+.neuron-centre > .neuron-core-words {
+  padding-inline: var(--space-2);
+}
+
+/* folded while nothing is happening: the council is one line, the pane its tabs */
+.neuron-council {
+  position: relative;
+}
+.neuron-council-line {
+  flex: none;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-3);
+  height: 40px;
+  padding: 0 var(--space-4);
+  border: 0;
+  border-bottom: 1px solid var(--color-line-strong);
+  background: transparent;
+  color: var(--color-mist);
+  font: 500 var(--text-12) / 1 var(--font-sans);
+  cursor: pointer;
+}
+.neuron-council-line:hover,
+.neuron-council-line:focus-visible {
+  color: var(--color-frost);
+  background: color-mix(in srgb, var(--color-frost) 4%, transparent);
+  outline: none;
+}
+.neuron-fold {
+  display: inline-grid;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-pill);
+  background: transparent;
+  color: var(--color-dim);
+  cursor: pointer;
+}
+.neuron-fold:hover,
+.neuron-fold:focus-visible {
+  color: var(--color-frost);
+  background: color-mix(in srgb, var(--color-frost) 7%, transparent);
+  outline: none;
+}
+.neuron-fold.is-council {
+  position: absolute;
+  top: var(--space-3);
+  right: var(--space-3);
+  z-index: 2;
+}
+.neuron-fold.is-pane {
+  margin-left: auto;
+}
+.neuron-fold.is-pane + .neuron-pane-more {
+  margin-left: var(--space-2);
+}
+.neuron-pane.is-folded {
+  height: auto;
+  min-height: 0;
+  grid-template-rows: auto;
+}
+.neuron-pane.is-folded :is(.neuron-pane-body, .neuron-pane-grip) {
+  display: none;
+}
+.neuron-pane.is-folded .neuron-pane-tabs {
+  padding-bottom: var(--space-1);
+  border-bottom: 0;
+}
+.neuron-pane.is-folded .neuron-pane-tab[aria-selected="true"] {
+  color: var(--color-dim);
+}
+.neuron-pane.is-folded .neuron-pane-tab[aria-selected="true"]:hover {
+  color: var(--color-frost);
+}
+/* the top one over the ones under it: a tilted sheet is painted as a layer of its own, so each is given its place */
+.neuron-prim-sheet {
+  position: relative;
+}
+.neuron-prim-sheet[data-depth="0"] {
+  z-index: 3;
+}
+.neuron-prim-sheet[data-depth="1"] {
+  z-index: 2;
+}
+.neuron-prim-sheet[data-depth="2"] {
+  z-index: 1;
+}

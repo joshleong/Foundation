@@ -22,7 +22,7 @@ import { useRoster, type RosterCharacter } from "../characters/roster";
 import { allowPagesLive } from "../panels/HostPage";
 import { mcpCommand, mintAgentToken } from "../lib/claudeAgents";
 import { flowWork } from "../shell/flowWork";
-import { addLink, addNote, addSectionAdjacent, createMap, createTable, getState, setActiveSection, putLink, removeLink, renameTable, requestSnap, setActiveObject, subscribe, type AnyObject } from "../state/store";
+import { addLink, addNote, addSectionAdjacent, createMap, createTable, getState, setActiveSection, putLink, removeLink, renameTable, requestSnap, setActiveObject, stackToTable, subscribe, type AnyObject } from "../state/store";
 import { useCapabilities } from "../lib/capabilities";
 import { toneOf } from "../shell/ports";
 import { floorInsets, setUi, toast, toggleTool, useUi } from "../state/ui";
@@ -301,6 +301,14 @@ function NeuronLive({ subject, from, leaving }: { subject: NeuronSubject; from: 
     // pulled before: its table is there already, and pulling it again goes to it
     if (t.kind === "outlet" && t.card && t.outlet?.port) return void pull(t.card, t.outlet);
     if (t.kind === "outlet" || t.kind === "port") setPlacing(t);
+    // a pile's pictures: a table of them beside it, at once (store.stackToTable)
+    if (t.kind === "pictures" && t.card) {
+      const table = stackToTable(t.card);
+      if (table) {
+        toast(`${table.name}: a table of its pictures, beside it`, "ok");
+        reread();
+      }
+    }
   };
   const place = async (where: PlaceWhere) => {
     const t = placing;
@@ -506,6 +514,9 @@ function NeuronLive({ subject, from, leaving }: { subject: NeuronSubject; from: 
         onAskBuild={blankSection && sec ? (text) => void sayToCouncil(scope, text, [], false, sec) : undefined}
         model={model}
         crumbs={crumbs}
+        // the council folds to a line while none of its agents is at work (it opens again by itself when one is)
+        councilIdle={!seats.some((x) => x.status === "working")}
+        councilWord={seats.length ? `${seats.length} agent${seats.length === 1 ? "" : "s"}, resting` : "No agents here yet"}
         council={
           <CouncilView
             inline

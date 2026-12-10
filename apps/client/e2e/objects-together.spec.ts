@@ -148,7 +148,8 @@ test("pictures dropped on another make a pile, each at its own tilt; its tray wa
   expect(mb.height).toBeLessThan(44);
   const shown = await pill.locator("button").evaluateAll((els) => els.filter((el) => getComputedStyle(el).display !== "none").map((el) => el.getAttribute("data-media-act") ?? el.className));
   expect(shown.length, `three or four at most: ${shown}`).toBeLessThanOrEqual(4);
-  expect(shown).toEqual(expect.arrayContaining(["flip", "data-out", "more"]));
+  expect(shown).toEqual(expect.arrayContaining(["flip", "more"]));
+  expect(shown, "its data out is the neuron view's, not the bar's").not.toContain("data-out");
   await expect(pill.locator("[data-media-at]"), "no index yet").toHaveCount(0);
   // it can be reached: the pointer goes from the pile down to the pill, slowly, and it is still there to press
   await page.mouse.move(pb.x + pb.width - 40, pb.y + pb.height - 20);
@@ -225,6 +226,10 @@ test("pictures dropped on another make a pile, each at its own tilt; its tray wa
   await expect(take).toBeVisible();
   const tb = (await take.boundingBox())!;
   const face = (await A.boundingBox())!;
+  // a small tab in the picture's top right corner, not a big circle
+  expect(tb.width).toBeLessThanOrEqual(28);
+  expect(Math.abs(tb.x + tb.width - (face.x + face.width)), "at its right edge").toBeLessThan(4);
+  expect(Math.abs(tb.y - face.y), "at its top edge").toBeLessThan(4);
   await page.mouse.move(tb.x + tb.width / 2, tb.y + tb.height / 2);
   await page.mouse.down();
   await page.mouse.move(tb.x + tb.width / 2 + 20, tb.y + tb.height / 2 + 20, { steps: 4 });
@@ -245,12 +250,17 @@ test("pictures dropped on another make a pile, each at its own tilt; its tray wa
   // its data, out: a table beside it with a row for each picture it holds now
   const tables = () => page.evaluate(() => Object.keys((window as unknown as { __foundation: { getState(): { tables: object } } }).__foundation.getState().tables).length);
   const tablesBefore = await tables();
-  await A.hover();
-  await pill.locator('[data-media-act="data-out"]').click();
+  // (2026-12-09: from its neuron view, where what it gives is pulled out: Its pictures)
+  await A.click({ button: "right" });
+  await page.locator(".context-menu").getByRole("button", { name: /^⌬? ?Neuron view$/ }).click();
+  const pictures = page.locator(`[data-neuron-tap="pictures:${a.id}"]`);
+  await expect(pictures).toBeVisible({ timeout: 10_000 });
+  await page.screenshot({ path: `${SHOTS}/06d_pile-neuron-view-night.png` });
+  await pictures.click();
   await expect.poll(tables).toBe(tablesBefore + 1);
+  await page.getByRole("button", { name: "Close the neuron view" }).click();
   await settle(page, 900);
   await frame(page, "all");
-  await page.screenshot({ path: `${SHOTS}/06d_pile-data-out-night.png` });
   // and from More: the last one out, three cards again
   await A.hover();
   await pill.locator('[data-media-act="more"]').click();

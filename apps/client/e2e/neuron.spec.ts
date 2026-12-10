@@ -191,6 +191,10 @@ test("1 · #/design: lanes by type, packets only where something flows, a connec
     await expect(view.locator('[data-neuron-tap="mcp"]')).toBeVisible();
     // its pane: a terminal, its connections over time, where its code lives, what happened
     await expect(view.locator('[data-neuron-tab="terminal"]')).toHaveAttribute("aria-selected", "true");
+    // folded while nothing has happened there lately (2026-12-09): its tabs only; a press on one opens it
+    await expect(view.locator("[data-neuron-console]")).toHaveAttribute("data-neuron-pane-open", "false");
+    await view.locator('[data-neuron-tab="terminal"]').click();
+    await expect(view.locator("[data-neuron-console]")).toHaveAttribute("data-neuron-pane-open", "true");
     await expect(view.locator("[data-neuron-terminal] .xterm")).toBeVisible();
     await view.locator('[data-neuron-tab="source"]').click();
     await expect(view.locator('[data-neuron-source] [data-neuron-repo-kind="github"]')).toContainText("joshleong/PartForm");
@@ -300,7 +304,9 @@ test("2 · a section's header opens it: council, a wire as a lane, open ports, C
   const consoleBox = (await view.locator("[data-neuron-console]").boundingBox())!;
   expect(consoleBox.x >= colBox.x - 1 && consoleBox.x + consoleBox.width <= colBox.x + colBox.width + 1).toBe(true);
   expect(await view.locator(".neuron-column").evaluate((e) => getComputedStyle(e).borderLeftWidth)).toBe("1px");
-  // its council stands over it, in the view's flow
+  // its council stands over it, in the view's flow: folded to a line while none of its agents is at work, opened by a press
+  const folded = view.locator('[data-neuron-council="folded"]');
+  if (await folded.count()) await folded.click();
   await expect(view.locator("[data-neuron-council] .council.is-inline")).toBeVisible();
   // the fed table's rows, as CSV (a cell with a comma is quoted): its tap, pressed, is a node with the presses
   await view.locator(`[data-neuron-tap="csv:${TABLE}"]`).click();

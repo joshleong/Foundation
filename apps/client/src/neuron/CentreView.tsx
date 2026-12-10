@@ -1,5 +1,6 @@
 /**
- * The centre of a card's neuron view, drawn (centre.ts is its model): the card itself in small, then what comes in on
+ * The centre of a card's neuron view, drawn (centre.ts is its model): the card itself (a picture or a pile large, its
+ * words under it), then what comes in on
  * its left and what leaves on its right, each named with its type, the shape of what is on it now and a sample.
  *
  * Josh, 2026-12-09: "the neuron view should always show the primitive at the center of the neuron view, to get an
@@ -202,10 +203,11 @@ function Side({ dir, list, none }: { dir: "in" | "out"; list: NeuronGive[]; none
 }
 
 /** the card itself, and its ins and outs, typed */
-export function CentreView({ centre, glyph, kindWord }: { centre: NeuronCentre; glyph: string; kindWord: string }) {
+export function CentreView({ centre, glyph, kindWord, meta }: { centre: NeuronCentre; glyph: string; kindWord: string; /** words about it, under the primitive (a picture or a pile: under its preview) */ meta?: React.ReactNode }) {
   return (
     <div className="neuron-centre" data-neuron-centre={centre.primitive.kind}>
       <Primitive p={centre.primitive} glyph={glyph} kindWord={kindWord} />
+      {meta}
       <div className="neuron-io">
         <Side dir="in" list={centre.takes} none={centre.takesNone} />
         <Side dir="out" list={centre.gives} none={centre.givesNone} />

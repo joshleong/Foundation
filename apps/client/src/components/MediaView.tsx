@@ -14,7 +14,6 @@ import {
   stackMedia,
   subscribe,
   takeFromStack,
-  stackToTable,
   CONTENT_PAD,
 } from "../state/store";
 import { getUi, useUi } from "../state/ui";
@@ -268,6 +267,12 @@ const PictureView = memo(function PictureView({ item, pos, isActive, getScale }:
       e.stopPropagation();
       const r = hostRef.current.getBoundingClientRect();
       peelRef.current = { id: e.pointerId, x0: e.clientX, y0: e.clientY, dx: e.clientX - r.left, dy: e.clientY - r.top, on: false };
+      // held from the press: the corner's tab is small, and the pointer leaves it before a drag is told from a press
+      try {
+        e.currentTarget.setPointerCapture(e.pointerId);
+      } catch {
+        /* synthetic */
+      }
     },
     onPointerMove: (e: React.PointerEvent<HTMLElement>) => {
       const p = peelRef.current;
@@ -275,11 +280,6 @@ const PictureView = memo(function PictureView({ item, pos, isActive, getScale }:
       if (!p.on) {
         if (Math.hypot(e.clientX - p.x0, e.clientY - p.y0) < 6) return;
         p.on = true;
-        try {
-          e.currentTarget.setPointerCapture(e.pointerId);
-        } catch {
-          /* synthetic */
-        }
       }
       const r = hostRef.current?.getBoundingClientRect();
       if (r) setPeel({ x: e.clientX - p.dx, y: e.clientY - p.dy, w: r.width, h: r.height });
@@ -444,11 +444,6 @@ const PictureView = memo(function PictureView({ item, pos, isActive, getScale }:
                 <button type="button" className="icon-btn media-flip" aria-label="Flip to the next picture" data-tip="Flip to the next picture (→)" data-media-act="flip" onClick={() => turn(1)}>
                   <FlipGlyph />
                 </button>
-                {!viewer && (
-                  <button type="button" className="icon-btn" aria-label="Data out: a table of its pictures" data-tip="Data out: a table of what the pile holds, beside it" data-media-act="data-out" onClick={() => stackToTable(item.id)}>
-                    <DataOutGlyph />
-                  </button>
-                )}
                 <button type="button" className="icon-btn media-more" aria-label="More for this pile" aria-haspopup="menu" data-tip="More" data-media-act="more" onClick={more}>
                   <MoreDots />
                 </button>
@@ -535,9 +530,11 @@ const PictureView = memo(function PictureView({ item, pos, isActive, getScale }:
           />
         )}
         {many && !viewer && !cropping && (
-          // the top picture's own handle: drag it and that picture alone comes off the pile
+          // the top picture's own handle, a quiet tab in its corner (2026-12-09, Josh: "simpler and more transparent …
+          // doesn't have to be a big circle but should be grabbable in the corner of the image"): drag it and that
+          // picture alone comes off the pile
           <button type="button" className="media-take" aria-label="Take this picture out: drag it off the pile" data-tip="Drag to take this picture out" data-media-take {...peelHandlers}>
-            <TakeOutGlyph />
+            <CornerGripGlyph />
           </button>
         )}
         {many && !cropping && (
@@ -1207,6 +1204,12 @@ const TakeOutGlyph = () => (
     <path d="M8 2.5h4.5a1 1 0 0 1 1 1V8M11 6l3.5-3.5" {...stroke} />
   </svg>
 );
+/** a corner's grip: two short strokes along the corner, as a page's dog-ear is picked up */
+const CornerGripGlyph = () => (
+  <svg width="10" height="10" viewBox="0 0 10 10" aria-hidden>
+    <path d="M3.5 1.5h5v5M6 1.5l2.5 2.5" fill="none" stroke="currentColor" strokeWidth={1.4} strokeLinecap="round" strokeLinejoin="round" />
+  </svg>
+);
 const FlipGlyph = () => (
   <svg width="14" height="14" viewBox="0 0 16 16" aria-hidden>
     <rect x="2" y="5" width="8.5" height="8.5" rx="1.25" {...stroke} />
@@ -1218,12 +1221,6 @@ const MoreDots = () => (
     <circle cx="3.5" cy="8" r="1.25" fill="currentColor" />
     <circle cx="8" cy="8" r="1.25" fill="currentColor" />
     <circle cx="12.5" cy="8" r="1.25" fill="currentColor" />
-  </svg>
-);
-const DataOutGlyph = () => (
-  <svg width="14" height="14" viewBox="0 0 16 16" aria-hidden>
-    <rect x="1.5" y="3" width="8" height="10" rx="1.25" {...stroke} />
-    <path d="M1.5 6.5h8M1.5 9.5h8M5.5 3v10M11.5 8h3M12.75 6l2 2-2 2" {...stroke} />
   </svg>
 );
 const FillGlyph = () => (

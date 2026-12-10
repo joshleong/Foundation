@@ -528,27 +528,32 @@ body.is-viewer .media-pile > i {
   border-radius: var(--radius-pill);
 }
 
-/* the top picture's own handle (MediaView .media-take): at its top right under the pointer; a drag on it takes that
-   picture alone off the pile */
+/* the top picture's own handle (MediaView .media-take): a quiet tab in its top right corner, the card's own corner on
+   the outside and a soft one inside, see-through over the picture; a drag on it takes that picture alone off the pile
+   (2026-12-09, Josh: "simpler and more transparent … grabbable in the corner of the image") */
 .media-take {
   position: absolute;
   z-index: 3;
-  top: var(--space-2);
-  right: var(--space-2);
+  top: 0;
+  right: 0;
   display: inline-grid;
   place-items: center;
-  width: 28px;
-  height: 28px;
-  padding: 0;
-  border: 1px solid var(--glass-edge);
-  border-radius: var(--radius-pill);
-  background: var(--glass-fill-strong);
+  width: 26px;
+  height: 26px;
+  padding: 0 0 2px 2px;
+  border: 0;
+  border-radius: 0 var(--radius-card) 0 var(--radius-card);
+  background: color-mix(in srgb, var(--color-abyss) 30%, transparent);
+  -webkit-backdrop-filter: blur(6px);
+  backdrop-filter: blur(6px);
   color: var(--color-frost);
-  box-shadow: var(--shadow-sheet);
   cursor: grab;
   touch-action: none;
   opacity: 0;
   transition: opacity var(--dur-quick) var(--ease-out-soft);
+}
+.media-take:hover {
+  background: color-mix(in srgb, var(--color-abyss) 55%, transparent);
 }
 .frame-anchor:is(:hover, .is-hover, :focus-within) > .frame-card.media-card.is-stack .media-take,
 .frame-card.media-card.is-stack.ctx-active .media-take,

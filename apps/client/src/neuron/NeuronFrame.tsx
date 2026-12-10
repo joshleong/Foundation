@@ -86,8 +86,9 @@ export interface WireHistoryState {
 export interface NeuronTap {
   id: string;
   /** outlet: a list a card could give (a table, wired); port: an open out port (a table wired from it); csv: a
-   *  table's rows as a file; mcp: the grid's address for other programs; look/why: still looking, or nothing now */
-  kind: "outlet" | "port" | "csv" | "mcp" | "look" | "why" | "golive" | "refresh";
+   *  table's rows as a file; mcp: the grid's address for other programs; look/why: still looking, or nothing now;
+   *  pictures: a pile's pictures, as a table beside it (its data out, 2026-12-09: here, not on the pile's bar) */
+  kind: "outlet" | "port" | "csv" | "mcp" | "look" | "why" | "golive" | "refresh" | "pictures";
   name: string;
   type: string;
   says: string;
@@ -111,6 +112,10 @@ export interface NeuronFrameProps {
   crumbs?: NeuronCrumb[];
   /** the council over the subject (CouncilView, inline) */
   council?: React.ReactNode;
+  /** nothing is happening on the council (no agent at work): it folds to a line, opened by a press */
+  councilIdle?: boolean;
+  /** the folded council's words ("2 agents") */
+  councilWord?: string;
   /** the subject's own picture, when it has one (a page's kept picture) */
   portrait?: React.ReactNode;
   /** what each system card could give, by card id */
@@ -666,10 +671,21 @@ export function tapsOf(p: NeuronFrameProps): NeuronTap[] {
   }
   for (const { card, port } of m.openOut)
     taps.push({ id: `pout:${card.id}:${port.id}`, kind: "port", name: `${card.name} · ${port.name}`, type: port.type ?? "json", says: `out of ${card.name} · nothing wired yet`, card: card.id, port, ...(p.canWrite ? {} : { held: "Only someone who can change this grid wires it" }) });
+  // a pile of pictures: what it holds, as a table beside it
+  const prim = m.centre?.primitive;
+  if (m.subject.kind === "card" && prim?.kind === "media" && prim.pictures.length > 1)
+    taps.push({ id: `pictures:${m.subject.id}`, kind: "pictures", name: "Its pictures", type: "data", says: `${prim.pictures.length} pictures, a row each, as a table beside it`, card: m.subject.id, ...(p.canWrite ? {} : { held: "Only someone who can change this grid makes the table" }) });
   if (p.onTableCsv) for (const t of m.cards.filter((c) => c.kind === "table").slice(0, 6)) taps.push({ id: `csv:${t.id}`, kind: "csv", name: t.name, type: "csv", says: "its rows, as a file", card: t.id });
   if (p.mcp) taps.push({ id: "mcp", kind: "mcp", name: "Other programs", type: "mcp", says: "this grid's tools, over MCP" });
   return taps;
 }
+
+/** a chevron: down folds away (or opens what is above), up opens */
+const FoldGlyph = ({ up = false }: { up?: boolean }) => (
+  <svg width="12" height="12" viewBox="0 0 12 12" aria-hidden style={up ? { rotate: "180deg" } : undefined}>
+    <path d="M3 4.5 6 7.5l3-3" fill="none" stroke="currentColor" strokeWidth={1.5} strokeLinecap="round" strokeLinejoin="round" />
+  </svg>
+);
 
 const SOURCE_WORD: Record<SourceView["kind"], string> = { github: "GitHub", gitea: "Gitea", local: "This computer" };
 const ago = (at: number) => {
@@ -820,6 +836,8 @@ const openedBy = new Map<string, string[]>();
 /** the column's width, as a person left it (it stays centred: both its edges move) */
 const COL_KEY = "foundation-neuron-col-w";
 const PANE_KEY = "foundation-neuron-pane-h";
+/** something happened in the pane this recently: it opens by itself */
+const PANE_RECENT = 5 * 60_000;
 const readNum = (k: string) => {
   try {
     const v = Number(localStorage.getItem(k));
@@ -860,6 +878,23 @@ export function NeuronFrame(p: NeuronFrameProps) {
   const shownTab = tab && tabs.some((t) => t.id === tab) ? tab : (tabs[0]?.id ?? null);
   const [colW, setColW] = useState<number | null>(() => readNum(COL_KEY));
   const [paneH, setPaneH] = useState<number>(() => readNum(PANE_KEY) ?? 232);
+  // the council and the pane fold away while nothing is happening in them (2026-12-09, Josh: "The console can be
+  // collapsed as well as the agent council during neuron view if there is nothing happening"); a press opens either,
+  // and a person's own press holds until they press again
+  const [councilOpen, setCouncilOpen] = useState<boolean | null>(null);
+  const councilShown = councilOpen ?? !p.councilIdle;
+  const paneBusy = !!p.console?.lines.some((l) => Date.now() - l.at < PANE_RECENT);
+  const [paneOpen, setPaneOpen] = useState<boolean | null>(null);
+  const paneShown = paneOpen ?? paneBusy;
+  const words = (
+    <div className="neuron-core-words">
+      <span className="f-eyebrow neuron-kind">{SUBJECT_WORD[m.subject.kind]}</span>
+      <p className="neuron-what">
+        {m.what}
+        {m.inside > 0 && ` · ${m.inside} wire${m.inside === 1 ? "" : "s"} inside it`}
+      </p>
+    </div>
+  );
   const linkEls = useRef(new Map<string, SVGPathElement>());
 
   const stage = useRef<HTMLDivElement>(null);
@@ -1320,7 +1355,7 @@ export function NeuronFrame(p: NeuronFrameProps) {
         <div className="neuron-scroll" onScroll={onScroll}>
           <div
             ref={stage}
-            className={`neuron-stage${narrow ? " is-narrow" : ""}${hot ? " has-hot" : ""}${held ? " has-held" : ""}${p.placing ? " is-placing" : ""}`}
+            className={`neuron-stage${narrow ? " is-narrow" : ""}${nodes.length === 0 ? " is-alone" : ""}${taps.length === 0 ? " no-taps" : ""}${hot ? " has-hot" : ""}${held ? " has-held" : ""}${p.placing ? " is-placing" : ""}`}
             style={colW ? ({ "--col-w": `${colW}px` } as React.CSSProperties) : undefined}
             data-neuron-stage={narrow ? "folded" : "open"}
           >
@@ -1409,9 +1444,23 @@ export function NeuronFrame(p: NeuronFrameProps) {
                 </>
               )}
               <div className="neuron-column-in">
-                <div ref={councilEl} className="neuron-council" data-neuron-council>
-                  {p.council}
-                </div>
+                {p.council &&
+                  (councilShown ? (
+                    <div ref={councilEl} className="neuron-council" data-neuron-council>
+                      {p.council}
+                      {p.councilIdle && (
+                        <button type="button" className="neuron-fold is-council" onClick={() => setCouncilOpen(false)} aria-label="Fold the council away" data-tip="Fold the council away" data-neuron-fold="council">
+                          <FoldGlyph up />
+                        </button>
+                      )}
+                    </div>
+                  ) : (
+                    <button ref={councilEl as unknown as React.Ref<HTMLButtonElement>} type="button" className="neuron-council-line" onClick={() => setCouncilOpen(true)} aria-expanded={false} data-neuron-council="folded">
+                      <span className="f-eyebrow">Council</span>
+                      <span className="neuron-council-word">{p.councilWord ?? "resting"}</span>
+                      <FoldGlyph />
+                    </button>
+                  ))}
                 <div className="neuron-subject">
                   {/* its name, drawn on the ground above it: the card keeps its room for its picture */}
                   <h2 className="neuron-title neuron-backname" data-neuron-title>
@@ -1419,15 +1468,11 @@ export function NeuronFrame(p: NeuronFrameProps) {
                   </h2>
                   <div ref={core} className={`neuron-core-card${p.portrait ? " has-portrait" : ""}`}>
                     {p.portrait && <div className="neuron-portrait">{p.portrait}</div>}
-                    <div className="neuron-core-words">
-                      <span className="f-eyebrow neuron-kind">{SUBJECT_WORD[m.subject.kind]}</span>
-                      <p className="neuron-what">
-                        {m.what}
-                        {m.inside > 0 && ` · ${m.inside} wire${m.inside === 1 ? "" : "s"} inside it`}
-                      </p>
-                    </div>
-                    {/* a card: itself in small, and what comes in and leaves it, typed (centre.ts) */}
-                    {m.centre && <CentreView centre={m.centre} glyph={glyph(m.cards[0]?.kind ?? "app")} kindWord={m.cards[0]?.kind ?? "card"} />}
+                    {/* a picture, a pile or any media: the media first and large, its words under it (2026-12-09, Josh:
+                        "the meta data should be below the Stack preview") */}
+                    {m.centre?.primitive.kind !== "media" && words}
+                    {/* a card: itself, and what comes in and leaves it, typed (centre.ts) */}
+                    {m.centre && <CentreView centre={m.centre} glyph={glyph(m.cards[0]?.kind ?? "app")} kindWord={m.cards[0]?.kind ?? "card"} meta={m.centre.primitive.kind === "media" ? words : undefined} />}
                     {m.subject.kind !== "card" && m.cards.length > 0 && (
                       <ul className="neuron-cards" aria-label="What's in it">
                         {m.cards.slice(0, 24).map((c) => (
@@ -1496,15 +1541,21 @@ export function NeuronFrame(p: NeuronFrameProps) {
                 )}
                 {/* its pane: a terminal, its connections over time, where its code lives, what happened */}
                 {tabs.length > 0 && (
-                  <div ref={consoleEl} className="neuron-pane neuron-console" style={{ height: paneH }} data-neuron-console data-neuron-pane={shownTab ?? ""}>
+                  <div ref={consoleEl} className={`neuron-pane neuron-console${paneShown ? "" : " is-folded"}`} style={paneShown ? { height: paneH } : undefined} data-neuron-console data-neuron-pane={shownTab ?? ""} data-neuron-pane-open={paneShown}>
                     <div className="neuron-pane-grip" role="separator" aria-orientation="horizontal" aria-label="Make the pane taller" onPointerDown={onPaneDown} onPointerMove={onPaneMove} onPointerUp={onPaneUp} onPointerCancel={onPaneUp} />
                     <div className="neuron-pane-tabs" role="tablist" aria-label="The node's pane">
                       {tabs.map((t) => (
-                        <button key={t.id} type="button" role="tab" aria-selected={shownTab === t.id} className="neuron-pane-tab" onClick={() => setTab(t.id)} data-neuron-tab={t.id}>
+                        <button key={t.id} type="button" role="tab" aria-selected={shownTab === t.id} className="neuron-pane-tab" onClick={() => {
+                          setTab(t.id);
+                          if (!paneShown) setPaneOpen(true);
+                        }} data-neuron-tab={t.id}>
                           {t.name}
                           {t.id === "connections" && p.history?.entries.length ? <span className="neuron-pane-count">{p.history.entries.length}</span> : null}
                         </button>
                       ))}
+                      <button type="button" className="neuron-fold is-pane" onClick={() => setPaneOpen(!paneShown)} aria-expanded={paneShown} aria-label={paneShown ? "Fold the pane away" : "Open the pane"} data-tip={paneShown ? "Fold the pane away" : "Open the pane"} data-neuron-fold="pane">
+                        <FoldGlyph up={!paneShown} />
+                      </button>
                       {p.onTerminal && (
                         <button type="button" className="f-pill neuron-pane-more" onClick={p.onTerminal} data-tip="The server computer's own terminal, in the tools pane">
                           Server terminal
