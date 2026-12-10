@@ -714,7 +714,7 @@ function DesignSections() {
 
       <Section
         title="A table, picked and marked"
-        note="2026-12-09, Josh: “the selection is off center of the cell”; “sort functions, filter, conditional formatting”. One ring round what is picked, laid on the grid lines (a pixel up and left, 2 px, the same on every side); whole rows or columns take in their numbers or letters and round a step more. A mark tints a cell in a data colour (--viz-*), its words a shade darker; the colours read the same by day and by night. A column with a filter shows a funnel by its letter, one with marks a dot."
+        note="2026-12-09, Josh: “the selection is off center of the cell”; “sort functions, filter, conditional formatting”. One ring round what is picked, laid on the grid lines (a pixel up and left, 2 px, the same on every side), square; whole rows or columns take in their numbers or letters, and a pick lights only its own axis. A mark tints a cell in a data colour (--viz-*), its words a shade darker; the colours read the same by day and by night. A column with a filter shows a funnel by its letter, one with marks a dot."
       >
         <div className="controls-row" data-design-table-marks style={{ gap: 0 }}>
           {(["good", "warn", "bad", "info", "violet"] as const).map((tone) => (

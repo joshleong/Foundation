@@ -3477,7 +3477,7 @@ body.is-connecting :is(.table-card, .map-card) {
   border-radius: 0 0 var(--radius-card) var(--radius-card);
   overflow: hidden;
 }
-.sheet:focus-visible {
+.sheet:focus-visible:not(:has(.sel-ring)) {
   outline: 2px solid var(--color-pulse);
   outline-offset: -2px;
 }
@@ -3534,10 +3534,10 @@ body.is-connecting :is(.table-card, .map-card) {
 }
 
 /* the row and column of the picked cell: the select tint, ink letters (never the bar's grey) */
+/* a picked cell's letter and number: their words in ink, no box of their own (a tinted header drew a second outline
+   beside the ring) */
 .colhead.hl,
 .rownum.hl {
-  /* solid, so cells scrolling under a held header don't show through */
-  background: color-mix(in srgb, var(--select) 10%, var(--color-raise));
   color: var(--ink);
 }
 /* whole rows or columns picked: their letters or numbers in the accent, a step stronger */
@@ -3603,12 +3603,21 @@ body.is-connecting :is(.table-card, .map-card) {
   z-index: 1;
   margin: -1px 0 0 -1px;
   border: 2px solid var(--select);
-  border-radius: var(--radius-paper);
   pointer-events: none;
   animation: sel-pop 0.28s var(--ease-spring);
 }
+/* at the sheet's own edge there is no line to lie on, and the sheet would clip a pixel: flush there */
+.sel-ring[data-sel-ring="rows"] {
+  margin-left: 0;
+}
+.sel-ring[data-sel-ring="cols"] {
+  margin-top: 0;
+}
+/* square on every pick (2026-12-09, Josh: "the selection of a row shouldn't be rounded"): a rounded ring lying on
+   the grid lines let the lines' ends show at its corners */
+.sel-ring,
 .sel-ring.is-whole {
-  border-radius: var(--radius-card);
+  border-radius: 0;
 }
 .sel-ring:not(.is-one) {
   animation: none;

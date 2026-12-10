@@ -98,6 +98,8 @@ test("whole columns and rows are picked by their letters and numbers; Shift take
   await t().locator('.colhead[data-col="B"]').click({ position: { x: 20, y: 14 } });
   await t().locator('.colhead[data-col="C"]').click({ position: { x: 20, y: 14 }, modifiers: ["Shift"] });
   await expect(t().locator(".colhead.is-whole")).toHaveCount(2);
+  await expect(t().locator(".rownum.hl"), "columns picked light no row numbers").toHaveCount(0);
+  expect(await t().locator(".sel-ring").evaluate((el) => getComputedStyle(el).borderTopLeftRadius), "square").toBe("0px");
   const ring = (await t().locator(".sel-ring").boundingBox())!;
   const head = (await t().locator('.colhead[data-col="B"]').boundingBox())!;
   expect(ring.y, "the ring takes in the letters").toBeLessThanOrEqual(head.y + 1);
@@ -107,6 +109,8 @@ test("whole columns and rows are picked by their letters and numbers; Shift take
   await t().locator('.rownum[data-row="2"]').click();
   await t().locator('.rownum[data-row="3"]').click({ modifiers: ["Shift"] });
   await expect(t().locator(".rownum.is-whole")).toHaveCount(2);
+  await expect(t().locator(".colhead.hl"), "rows picked light no column letters").toHaveCount(0);
+  await expect(t().locator(".cell.sel"), "no cell set apart in whole rows").toHaveCount(0);
   await t().locator('.rownum[data-row="2"]').click({ button: "right" });
   const menu = page.locator(".context-menu");
   await expect(menu.getByRole("button", { name: "Move rows 2–3 down" })).toBeVisible();

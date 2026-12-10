@@ -789,7 +789,8 @@ export const TableView = memo(function TableView({ table, framePos, isActive, ge
     for (let c = 0; c < table.cols; c++) {
       const coord = `${c},${r}`;
       const cell = workbook.getCell(table.id, c, r);
-      const selected = sel?.col === c && sel?.row === r;
+      // whole rows or columns are one even tint: no cell in them is set apart
+      const selected = picked?.kind === "cells" && sel?.col === c && sel?.row === r;
       const inPick = !!range && !isOne(range) && inRange(range, c, r);
       const mark = markOf(c, r);
       const isEditing = editing?.col === c && editing?.row === r;
@@ -984,7 +985,8 @@ export const TableView = memo(function TableView({ table, framePos, isActive, ge
   const colHeads = [];
   for (let c = 0; c < table.cols; c++) {
     const type = typeOf(c);
-    const lit = !!range && c >= range.c0 && c <= range.c1;
+    // a column's letter lights for its own column or a block of cells in it; picked rows leave the letters alone
+    const lit = !!range && picked?.kind !== "rows" && c >= range.c0 && c <= range.c1;
     const filtered = !!table.filters?.[c];
     colHeads.push(
       <div
@@ -1032,7 +1034,7 @@ export const TableView = memo(function TableView({ table, framePos, isActive, ge
   }
   const rowNums = [];
   for (const r of vis) {
-    const lit = !!range && r >= range.r0 && r <= range.r1;
+    const lit = !!range && picked?.kind !== "cols" && r >= range.r0 && r <= range.r1;
     rowNums.push(
       <div
         key={r}
