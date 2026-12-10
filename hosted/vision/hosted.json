@@ -1,24 +1,15 @@
 {
   "name": "vision",
   "title": "Vision · WoodForm",
+  "about": "Vision's browser edition from its committed tree, holding one WoodForm project (a drawer organiser cut from sheet): its parameters, cut list, sheets and checks as tables; parameters written back through WoodForm's own schema.",
   "sibling": "Vision",
   "image": "node:22-bookworm",
-  "source": {
-    "archive": [
-      "package.json", "package-lock.json", "turbo.json", "tsconfig.base.json",
-      "apps/vision", "packages", "crates",
-      "tools/foundation-tool", "tools/foundation-tool.ts", "tools/check-workspace-links.mjs", "tools/vision-desktop", "tools/vision-code/pins.json",
-      "docs/CHANGELOG.md", "docs/kanban/BOARD.md", "docs/workbench/SPEC.md", "docs/workbench/TRACKER.md", "docs/floorplan/FLOORPLAN.json",
-      "apps/web/package.json", "apps/vision-mobile/package.json", "supabase/package.json"
-    ],
-    "into": "/vision",
-    "recipe": "/foundation/hosted"
-  },
+  "exclude": ["docs/evidence", "docs/inbox", "certs", "src-tauri", "apps/vision/src-tauri", ".claude", ".agents", ".codex", ".manti", ".github", ".husky"],
   "setup": [
-    "cd /vision && npm ci --workspace @pacific/vision --ignore-scripts --no-audit --no-fund",
-    "mkdir -p /work /foundation/out && [ -f /work/project.woodform.json ] || node /foundation/hosted/import.mjs --new workshop"
+    "npm ci --workspace @pacific/vision --ignore-scripts --no-audit --no-fund --loglevel=error",
+    "mkdir -p /work && { [ -f /work/project.woodform.json ] || node \"$FOUNDATION_HOSTED/import.mjs\" --new workshop; }"
   ],
-  "start": "cd /vision/apps/vision && exec npx vite --host 0.0.0.0 --port 1420 --strictPort",
+  "start": "cd apps/vision && exec npx vite --host 0.0.0.0 --port 1420 --strictPort --cors",
   "port": 1420,
   "health": "/",
   "out": [
@@ -31,11 +22,5 @@
     { "name": "parameters", "file": "parameters.csv", "about": "rows of name and value (the exported parameters list, edited): written into the WoodForm project, which keeps its old file under history/" }
   ],
   "exporter": "export.mjs",
-  "importer": "import.mjs",
-  "env": {
-    "VISION_ROOT": "/vision",
-    "VISION_PROJECT": "/work/project.woodform.json",
-    "FOUNDATION_OUT": "/foundation/out",
-    "FOUNDATION_IN": "/foundation/in"
-  }
+  "importer": "import.mjs"
 }

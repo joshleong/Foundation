@@ -16,18 +16,18 @@
  * is written whole (a temp file, then a rename), and a step goes on the design's own trail (`trail`, what was set and
  * by what), as WoodForm records an agent's change. The same file applied twice changes it once.
  *
- * If $FOUNDATION_IN is a file rather than a folder (the machine's `in` port as Foundation writes it today,
- * apps/server/src/machineio.ts), its content is the list: CSV text, or a table's rows as one line of JSON
- * ([[header…], [row…]]).
+ * Foundation's loader writes the wired table as $FOUNDATION_IN/parameters.csv, runs this, then runs export.mjs
+ * (docs/hosted-apps.md).
  *
- * Environment: VISION_ROOT=/vision, VISION_PROJECT=/work/project.woodform.json, FOUNDATION_IN=/foundation/in.
+ * Environment (the loader's): FOUNDATION_APP (Vision's committed tree, its workspace installed by setup),
+ * FOUNDATION_IN. VISION_PROJECT (default /work/project.woodform.json) is where the project is kept in the machine.
  * Needs Node >= 22.18. Exit 0 and one JSON line on stdout.
  */
 import { existsSync, mkdirSync, readFileSync, renameSync, statSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { pathToFileURL } from "node:url";
 
-const ROOT = process.env.VISION_ROOT || "/vision";
+const ROOT = process.env.FOUNDATION_APP || "/foundation/app";
 const PROJECT = process.env.VISION_PROJECT || "/work/project.woodform.json";
 const IN = process.env.FOUNDATION_IN || "/foundation/in";
 
@@ -81,20 +81,10 @@ function parseCsv(text) {
   return rows.filter((r) => r.some((v) => v.trim() !== ""));
 }
 function readList() {
-  if (!existsSync(IN)) return null;
-  const file = statSync(IN).isDirectory() ? join(IN, "parameters.csv") : IN;
-  if (!existsSync(file)) return null;
+  const file = join(IN, "parameters.csv");
+  if (!existsSync(file) || !statSync(file).isFile()) return null;
   const text = readFileSync(file, "utf8").trim();
-  if (!text) return null;
-  if (text.startsWith("[")) {
-    try {
-      const rows = JSON.parse(text);
-      if (Array.isArray(rows) && rows.every(Array.isArray)) return rows.map((r) => r.map((v) => (v == null ? "" : String(v))));
-    } catch {
-      // not JSON: read as CSV
-    }
-  }
-  return parseCsv(text);
+  return text ? parseCsv(text) : null;
 }
 const rows = readList();
 if (!rows) {

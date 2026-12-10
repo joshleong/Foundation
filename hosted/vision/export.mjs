@@ -17,8 +17,9 @@
  * Each file is written whole (a temp file, then a rename), with a header row, CRLF-free, values quoted only when
  * they hold a comma, a quote or a newline. The same project gives byte-identical files.
  *
- * Environment (defaults are the machine's paths): VISION_ROOT=/vision (the read-only copy of Vision with its
- * workspace installed), VISION_PROJECT=/work/project.woodform.json, FOUNDATION_OUT=/foundation/out.
+ * Environment (the loader's, docs/hosted-apps.md): FOUNDATION_APP (Vision's committed tree, its workspace installed
+ * by setup), FOUNDATION_OUT. VISION_PROJECT (default /work/project.woodform.json) is where the project is kept in the
+ * machine (setup makes it from WoodForm's "workshop" starting design).
  * Needs Node >= 22.18 (Vision's hooks use module.registerHooks and Node's own type stripping).
  * Exit 0 and one JSON line on stdout; exit 2 and `{ "error" }` when the project is missing or does not read.
  */
@@ -26,7 +27,7 @@ import { existsSync, mkdirSync, readFileSync, renameSync, statSync, writeFileSyn
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
 
-const ROOT = process.env.VISION_ROOT || "/vision";
+const ROOT = process.env.FOUNDATION_APP || "/foundation/app";
 const PROJECT = process.env.VISION_PROJECT || "/work/project.woodform.json";
 const OUT = process.env.FOUNDATION_OUT || "/foundation/out";
 
