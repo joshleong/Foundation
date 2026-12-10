@@ -315,22 +315,19 @@ test("1b · what a left drag does pick up: the paper pans, a card's bar moves it
     expect(await obj(ada, ids.Words), "a press in the gap between two of the bar's buttons moves nothing").toEqual(at);
   }
 
-  // an image (2026-11-24): the picture itself is the handle; its buttons wait in its top-right corner
+  // an image (2026-11-24): the picture itself is the handle. Since 2026-12-09 it wears the bar every card wears
+  // (Josh: "try to keep the UI unified"): nothing at rest, the bar above it under the pointer, full screen on the bar
   await show(ada, ids.Picture, 0.8);
   const pic = slot(ada, ids.Picture);
   const pm = await mid(pic.locator(".frame-card"));
-  await expect(pic.locator(".frame-corner")).toHaveCSS("opacity", "0"); // nothing at rest
-  await expect(pic.locator(".frame-grip, .frame-icons, .is-remove")).toHaveCount(0); // no grip, no ✕
+  await expect(pic.locator(".frame-corner")).toHaveCount(0);
+  await expect(pic.locator(".frame-header")).toHaveCSS("visibility", "hidden"); // nothing at rest
   await ada.mouse.move(pm.x, pm.y, { steps: 4 });
   await settle(ada, 500);
-  const corner = pic.locator(".frame-corner");
-  await expect(corner).toHaveCSS("opacity", "1");
-  const fs = (await corner.locator(".fs-open").boundingBox())!;
+  await expect(pic.locator(".frame-header")).toHaveCSS("visibility", "visible");
+  const fs = (await pic.locator(".frame-header .fs-open").boundingBox())!;
   const cb = (await pic.locator(".frame-card").boundingBox())!;
-  // full screen, top right, 8 px in, 28 px round
-  expect(Math.abs(cb.x + cb.width - (fs.x + fs.width) - 8 * 0.8)).toBeLessThan(2.5);
-  expect(Math.abs(fs.y - cb.y - 8 * 0.8)).toBeLessThan(2.5);
-  expect(Math.abs(fs.width - 28 * 0.8)).toBeLessThan(1.5);
+  expect(fs.y + fs.height, "full screen is on the bar, above the picture").toBeLessThanOrEqual(cb.y + 2);
   await ada.screenshot({ path: `${SHOTS}/02_image-corner-night.png`, clip: { x: cb.x - 30, y: cb.y - 30, width: cb.width + 60, height: cb.height + 60 } });
   const p0 = { o: (await obj(ada, ids.Picture))!, w: await world(ada) };
   await drag(ada, pm, { x: 70, y: 44 });
@@ -918,7 +915,7 @@ test("day and night: the board and #/design", async ({ browser }) => {
     const pm = await mid(card(p, ids.Picture));
     await p.mouse.move(pm.x, pm.y, { steps: 4 });
     await settle(p, 700);
-    await expect(slot(p, ids.Picture).locator(".frame-corner")).toHaveCSS("opacity", "1");
+    await expect(slot(p, ids.Picture).locator(".frame-header")).toHaveCSS("visibility", "visible");
     await p.screenshot({ path: `${SHOTS}/12_image-corner-${tone}.png`, clip: { x: pm.left - 40, y: pm.top - 40, width: pm.w + 130, height: pm.h + 80 } });
 
     // a section's menu

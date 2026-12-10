@@ -48,6 +48,8 @@ import { CardTrail } from "../shell/TrailMarks";
  */
 /** which edge or corner is pulled: east, south, west, and the two bottom corners */
 type ResizeDir = "e" | "s" | "w" | "sw" | "se";
+/** a press that is the bar's, the tray's or a resize edge's own, not the card's face (a `grabBody` card) */
+const offBody = (e: React.PointerEvent) => !!(e.target as Element).closest?.(".frame-header, .frame-tray, .frame-edge, .map-resize");
 
 interface Props {
   id: string;
@@ -73,6 +75,8 @@ interface Props {
   chrome?: "bar" | "icons";
   /** for `icons` chrome: the buttons in its top-right corner (full screen is added last) */
   icons?: ReactNode;
+  /** a `bar` card that is also picked up anywhere on its body, as an `icons` card is (a picture: MediaView.tsx) */
+  grabBody?: boolean;
   /** for `icons` chrome: a click on the card's body (a video plays or pauses) */
   onTap?(): void;
   /** full screen: an address to open in a tab from its bar */
@@ -119,6 +123,7 @@ export function ObjectFrame({
   overlay,
   chrome = "bar",
   icons,
+  grabBody,
   onTap,
   openUrl,
   confirmRemove,
@@ -422,10 +427,15 @@ export function ObjectFrame({
         transition={{ type: "spring", stiffness: 380, damping: 30 }}
         onPointerDown={(e) => {
           setActiveObject(id);
-          // an image or a video is picked up anywhere on it (the corner's buttons and the resize corner excepted)
-          if (chrome === "icons") onHeaderDown(e);
+          // an image or a video is picked up anywhere on it (the corner's buttons and the resize corner excepted);
+          // a picture with a bar too, by its face (its bar holds its own press)
+          if (chrome === "icons" || (grabBody && !offBody(e))) onHeaderDown(e);
         }}
-        {...(chrome === "icons" ? { onPointerMove: onHeaderMove, onPointerUp: onHeaderUp, onPointerCancel: onHeaderUp } : {})}
+        {...(chrome === "icons"
+          ? { onPointerMove: onHeaderMove, onPointerUp: onHeaderUp, onPointerCancel: onHeaderUp }
+          : grabBody
+            ? { onPointerMove: (e: React.PointerEvent) => offBody(e) || onHeaderMove(e), onPointerUp: (e: React.PointerEvent) => offBody(e) || onHeaderUp(e), onPointerCancel: (e: React.PointerEvent) => offBody(e) || onHeaderUp(e) }
+            : {})}
         // a tap (a press let go where it was) on a video plays or pauses it; a click is on the card, which holds the press
         onClick={
           chrome === "icons" && onTap

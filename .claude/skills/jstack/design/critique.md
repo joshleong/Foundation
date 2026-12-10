@@ -34,7 +34,7 @@ Use this on screenshots, never on the code. Make each pass alone.
     of the thing, not more style.
 15. **At rest, then in use.** Take the pointer away, then bring it back. Findings to catch
     (`sections.md`, `cards.md`):
-    - chrome that slides in over a surface whose name a person needs at rest (a container's head
+    - a primitive whose chrome is taller, roomier or another colour than the reference card's (put two side by side with their chrome out and compare heights, button sizes and icon colour), chrome that slides in over a surface whose name a person needs at rest (a container's head
       that appears only under the pointer, or slides down from the top);
     - a primitive whose features sit in a row inside its face, or in a bar of their own, instead of
       sliding out below as its tray;

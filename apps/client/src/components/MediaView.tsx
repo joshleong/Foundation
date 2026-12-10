@@ -252,7 +252,7 @@ const PictureView = memo(function PictureView({ item, pos, isActive, getScale }:
     item.media === "image" ? (
       clear && (night || invert) && !viewer ? (
         <button
-          className={"frame-icon" + (invert ? " is-on" : "")}
+          className={"icon-btn" + (invert ? " is-on" : "")}
           data-tip={invert ? "Show as it is on dark" : "Invert on dark"}
           aria-label={invert ? "Show as it is on dark" : "Invert on dark"}
           aria-pressed={invert}
@@ -284,8 +284,19 @@ const PictureView = memo(function PictureView({ item, pos, isActive, getScale }:
       onMove={(x, y) => moveMedia(item.id, x, y)}
       onResize={(dw, dh) => resizeMedia(item.id, item.w + dw, item.h + dh)}
       onRemove={() => removeMedia(item.id)}
-      chrome="icons"
-      icons={icons}
+      // a picture wears the bar every card wears (its name, the stack's place, frame it, full screen, remove) and is
+      // still picked up anywhere on it; a video keeps its corner icons (a tap on it plays)
+      chrome={image ? "bar" : "icons"}
+      grabBody={image}
+      headerExtras={
+        image ? (
+          <>
+            {many && <StackStep at={at} count={all.length} onStep={turn} />}
+            {icons}
+          </>
+        ) : undefined
+      }
+      icons={image ? undefined : icons}
       onTap={item.media === "video" ? () => setMediaFlag(item.id, { autoplay: !item.autoplay }) : undefined}
       bodyClass="media-body"
       cardClass={"media-card" + (clear ? " is-clear" : "") + (many ? " is-stack" : "") + (cropping ? " is-cropping" : "") + (many && spread ? " is-spread" : "")}
@@ -520,76 +531,62 @@ export interface MediaTrayProps {
 }
 
 /**
- * A picture's tray (ObjectFrame `tray`, DESIGN §5 Card chrome 3 and 7): what slides out under its foot. Its head
- * says what it is and, for a stack, which picture of how many, with the previous and the next; then how the
- * picture fits its frame. Under it, what can be done, each an icon, a name and a line: crop, and for a stack
- * spread it out (a strip of every picture to jump between) and take this one out. Drawing a crop, the tray is
- * the crop's: Done, Reset, Cancel. A viewer can turn through a stack on their own screen and nothing else.
+ * A picture's tray (ObjectFrame `tray`, DESIGN §5 Card chrome 3 and 16): one line of small buttons under its foot,
+ * the measure and the buttons of a note's formatting (2026-12-09, Josh: "too large, keep it in the same tightness as
+ * notes … the icons are the wrong color as well, try to keep the UI unified"). How the picture fits its frame, crop,
+ * and for a stack spread it out (a strip of every picture, under the line) and take this one out; each says what it
+ * does on roll-over. Which picture of how many, with the one before and the next, is on the card's bar (StackStep).
+ * Drawing a crop, the line is the crop's: Done, Reset, Cancel. A viewer can spread a stack on their own screen.
  */
 export function MediaTray(p: MediaTrayProps) {
   const many = p.count > 1;
   const stop = (e: React.PointerEvent) => e.stopPropagation();
+  const btn = (act: string, tip: string, glyph: ReactNode, onClick: () => void, more: { on?: boolean; word?: string } = {}) => (
+    <button type="button" className={"rich-btn" + (more.word ? " is-word" : "") + (more.on ? " is-on" : "")} aria-label={more.word ? undefined : tip} aria-pressed={more.on === undefined ? undefined : more.on} data-tip={tip} onClick={onClick} data-media-act={act}>
+      {glyph}
+      {more.word}
+    </button>
+  );
   if (p.cropping) {
     return (
-      <div className="file-tray media-tray" data-media-tray="crop" onPointerDown={stop}>
-        <div className="tray-head">
-          <span className="tray-kind">CROP</span>
-          <span className="tray-detail">Drag the frame or its handles · Enter keeps, Esc drops</span>
-        </div>
-        <div className="tray-acts">
-          <button type="button" className="tray-act" onClick={p.onCropDone} data-media-act="crop-done" data-tip="Keep this crop">
-            <TrayAct glyph={<CheckGlyph />} name="Done" line="Keep this crop" />
-          </button>
-          <button type="button" className="tray-act" onClick={p.onCropReset} data-media-act="crop-reset" data-tip="Back to the whole picture">
-            <TrayAct glyph={<ResetGlyph />} name="Reset" line="Back to the whole picture" />
-          </button>
-          <button type="button" className="tray-act" onClick={p.onCropCancel} data-media-act="crop-cancel" data-tip="Leave it as it was">
-            <TrayAct glyph={<CloseGlyph />} name="Cancel" line="Leave it as it was" />
-          </button>
-        </div>
+      <div className="media-bar" role="toolbar" aria-label="Crop" data-media-tray="crop" onPointerDown={stop}>
+        <span className="media-bar-word">Crop</span>
+        <span className="rich-sep" />
+        {btn("crop-done", "Keep this crop (Enter)", <CheckGlyph />, p.onCropDone, { word: "Done" })}
+        {btn("crop-reset", "Back to the whole picture", <ResetGlyph />, p.onCropReset, { word: "Reset" })}
+        {btn("crop-cancel", "Leave it as it was (Esc)", <CloseGlyph />, p.onCropCancel, { word: "Cancel" })}
       </div>
     );
   }
   return (
-    <div className="file-tray media-tray" data-media-tray={many ? "stack" : "image"} onPointerDown={stop}>
-      <div className="tray-head">
-        <span className="tray-kind">{many ? "STACK" : "IMAGE"}</span>
-        <span className="tray-detail" title={p.name}>
-          {p.name}
-        </span>
-        {many && (
-          <span className="media-tray-step" role="group" aria-label="Pictures in the stack">
-            <button type="button" className="media-tray-arrow" onClick={() => p.onStep(-1)} aria-label="The picture before" data-tip="The picture before (←)" data-media-act="prev">
-              <ArrowGlyph left />
-            </button>
-            <span className="media-tray-at" data-media-at={p.at + 1}>
-              {p.at + 1} of {p.count}
-            </span>
-            <button type="button" className="media-tray-arrow" onClick={() => p.onStep(1)} aria-label="The next picture" data-tip="The next picture (→)" data-media-act="next">
-              <ArrowGlyph />
-            </button>
-          </span>
-        )}
+    <>
+      <div className="media-bar" role="toolbar" aria-label={many ? "The stack" : "The picture"} data-media-tray={many ? "stack" : "image"} onPointerDown={stop}>
         {!p.viewer && (
-          <span className="tray-looks" role="radiogroup" aria-label="How the picture fits its frame">
+          <span className="media-bar-group" role="radiogroup" aria-label="How the picture fits its frame">
             {(
               [
-                ["cover", "Fill", "Fill the frame: the edges may be cut"],
-                ["contain", "Fit whole", "The whole picture in the frame"],
+                ["cover", "Fill the frame: the edges may be cut", <FillGlyph key="g" />],
+                ["contain", "Fit the whole picture in the frame", <FitWholeGlyph key="g" />],
               ] as const
-            ).map(([f, label, tip]) => {
+            ).map(([f, tip, glyph]) => {
               const on = (p.fit ?? "cover") === f;
               return (
-                <button key={f} type="button" role="radio" aria-checked={on} className={`tray-look${on ? " is-on" : ""}`} data-tip={tip} onClick={() => p.onFit(f)} data-media-fit={f}>
-                  {label}
+                <button key={f} type="button" role="radio" aria-checked={on} aria-label={tip} className={"rich-btn" + (on ? " is-on" : "")} data-tip={tip} onClick={() => p.onFit(f)} data-media-fit={f}>
+                  {glyph}
                 </button>
               );
             })}
           </span>
         )}
+        {!p.viewer && <span className="rich-sep" />}
+        {!p.viewer && btn("crop", "Crop: drag a frame over the picture, and what's in it fills the card", <CropGlyph />, p.onCrop)}
+        {!p.viewer && p.cropped && btn("uncrop", "Uncrop: back to the whole picture", <ResetGlyph />, p.onCropReset)}
+        {many && !p.viewer && <span className="rich-sep" />}
+        {many && btn("spread", p.spread ? "Gather the strip" : "Spread: every picture in a strip, to jump to one", <SpreadGlyph />, p.onSpread, { on: p.spread })}
+        {many && !p.viewer && btn("take-out", "Take this one out: its own card, beside the stack", <TakeOutGlyph />, p.onTakeOut)}
       </div>
       {many && p.spread && (
-        <div className="media-tray-strip" role="listbox" aria-label="Every picture in the stack">
+        <div className="media-tray-strip" role="listbox" aria-label="Every picture in the stack" onPointerDown={stop}>
           {Array.from({ length: p.count }, (_, i) => (
             <button
               key={i}
@@ -606,44 +603,29 @@ export function MediaTray(p: MediaTrayProps) {
           ))}
         </div>
       )}
-      <div className="tray-acts">
-        {!p.viewer && (
-          <button type="button" className="tray-act" onClick={p.onCrop} data-media-act="crop" data-tip="Drag a frame over the picture: what's in it fills the card">
-            <TrayAct glyph={<CropGlyph />} name="Crop" line="Drag a frame over the picture: what's in it fills the card" />
-          </button>
-        )}
-        {!p.viewer && p.cropped && (
-          <button type="button" className="tray-act" onClick={p.onCropReset} data-media-act="uncrop" data-tip="Back to the whole picture">
-            <TrayAct glyph={<ResetGlyph />} name="Uncrop" line="Back to the whole picture" />
-          </button>
-        )}
-        {many && (
-          <button type="button" className={"tray-act" + (p.spread ? " is-on" : "")} aria-pressed={p.spread} onClick={p.onSpread} data-media-act="spread" data-tip="Every picture in a strip, to jump to one">
-            <TrayAct glyph={<SpreadGlyph />} name={p.spread ? "Gather" : "Spread"} line="Every picture in a strip, to jump to one" />
-          </button>
-        )}
-        {many && !p.viewer && (
-          <button type="button" className="tray-act" onClick={p.onTakeOut} data-media-act="take-out" data-tip="This picture as its own card, beside the stack">
-            <TrayAct glyph={<TakeOutGlyph />} name="Take this one out" line="This picture as its own card, beside the stack" />
-          </button>
-        )}
-        {!many && !p.viewer && (
-          <span className="tray-act media-tray-hint" data-tip="Drag another picture onto this one to stack them">
-            <TrayAct glyph={<StackGlyph />} name="Stack" line="Drag another picture onto this one" />
-          </span>
-        )}
-      </div>
-    </div>
+    </>
   );
 }
 
-const TrayAct = ({ glyph, name, line }: { glyph: ReactNode; name: string; line: string }) => (
-  <>
-    {glyph}
-    <b>{name}</b>
-    <span>{line}</span>
-  </>
-);
+/**
+ * Which picture of a stack shows, on the card's bar beside its name (2026-12-09, Josh: "some of that functionality
+ * should be at the top of the image"): the one before, n of N, the next. The bar's own small buttons.
+ */
+export function StackStep({ at, count, onStep }: { at: number; count: number; onStep(delta: number): void }) {
+  return (
+    <span className="media-step" role="group" aria-label="Pictures in the stack">
+      <button type="button" className="icon-btn" onClick={() => onStep(-1)} aria-label="The picture before" data-tip="The picture before (←)" data-media-act="prev">
+        <ArrowGlyph left />
+      </button>
+      <span className="media-step-at" data-media-at={at + 1}>
+        {at + 1} of {count}
+      </span>
+      <button type="button" className="icon-btn" onClick={() => onStep(1)} aria-label="The next picture" data-tip="The next picture (→)" data-media-act="next">
+        <ArrowGlyph />
+      </button>
+    </span>
+  );
+}
 
 /**
  * While a picture is held, the picture under the pointer that would take it: another picture card in the same
@@ -1017,42 +999,48 @@ function InvertGlyph() {
 
 const stroke = { fill: "none", stroke: "currentColor", strokeWidth: 1.5, strokeLinecap: "round", strokeLinejoin: "round" } as const;
 const CropGlyph = () => (
-  <svg className="tray-glyph" viewBox="0 0 16 16" aria-hidden>
+  <svg width="14" height="14" viewBox="0 0 16 16" aria-hidden>
     <path d="M4.5 1.5v10h10M1.5 4.5h10v10" {...stroke} />
   </svg>
 );
 const ResetGlyph = () => (
-  <svg className="tray-glyph" viewBox="0 0 16 16" aria-hidden>
+  <svg width="14" height="14" viewBox="0 0 16 16" aria-hidden>
     <path d="M3 8a5 5 0 1 0 1.6-3.7M3 2.5v2.5h2.5" {...stroke} />
   </svg>
 );
 const CheckGlyph = () => (
-  <svg className="tray-glyph" viewBox="0 0 16 16" aria-hidden>
+  <svg width="14" height="14" viewBox="0 0 16 16" aria-hidden>
     <path d="M3 8.5 6.5 12 13 4.5" {...stroke} />
   </svg>
 );
 const CloseGlyph = () => (
-  <svg className="tray-glyph" viewBox="0 0 16 16" aria-hidden>
+  <svg width="14" height="14" viewBox="0 0 16 16" aria-hidden>
     <path d="M4 4l8 8M12 4l-8 8" {...stroke} />
   </svg>
 );
 const SpreadGlyph = () => (
-  <svg className="tray-glyph" viewBox="0 0 16 16" aria-hidden>
+  <svg width="14" height="14" viewBox="0 0 16 16" aria-hidden>
     <rect x="1.5" y="4.5" width="3.5" height="7" rx="1" {...stroke} />
     <rect x="6.25" y="4.5" width="3.5" height="7" rx="1" {...stroke} />
     <rect x="11" y="4.5" width="3.5" height="7" rx="1" {...stroke} />
   </svg>
 );
 const TakeOutGlyph = () => (
-  <svg className="tray-glyph" viewBox="0 0 16 16" aria-hidden>
+  <svg width="14" height="14" viewBox="0 0 16 16" aria-hidden>
     <rect x="1.5" y="4.5" width="8" height="8" rx="1.25" {...stroke} />
     <path d="M8 2.5h4.5a1 1 0 0 1 1 1V8M11 6l3.5-3.5" {...stroke} />
   </svg>
 );
-const StackGlyph = () => (
-  <svg className="tray-glyph" viewBox="0 0 16 16" aria-hidden>
-    <rect x="1.5" y="5.5" width="9" height="9" rx="1.25" {...stroke} />
-    <path d="M4.5 3h8.5a1 1 0 0 1 1 1v8.5" {...stroke} />
+const FillGlyph = () => (
+  <svg width="14" height="14" viewBox="0 0 16 16" aria-hidden>
+    <rect x="2" y="3.5" width="12" height="9" rx="1.25" {...stroke} />
+    <path d="M2 10.5 5.5 7.5l3 2.5 2-1.5 3.5 2.5" {...stroke} />
+  </svg>
+);
+const FitWholeGlyph = () => (
+  <svg width="14" height="14" viewBox="0 0 16 16" aria-hidden>
+    <rect x="1.5" y="2.5" width="13" height="11" rx="1.25" {...stroke} />
+    <rect x="5" y="5" width="6" height="6" rx="0.75" {...stroke} />
   </svg>
 );
 const ArrowGlyph = ({ left }: { left?: boolean }) => (

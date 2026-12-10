@@ -100,21 +100,21 @@ test.beforeAll(async ({ browser }) => {
   await expect.poll(() => media(bo, CLIP)).not.toBeNull();
 });
 
-test("1 · an image is picked up anywhere on it; full screen is top right; no ✕", async () => {
+// 2026-12-09: a picture wears the bar every card wears (Josh: "some of that functionality should be at the top of the
+// image … try to keep the UI unified"): nothing at rest, the bar above it under the pointer, full screen on the bar
+test("1 · an image is picked up anywhere on it; its bar rises over it, with full screen on it", async () => {
   await frame(ada, PIC);
   await settle(ada, 1400);
   const s = slot(ada, PIC);
-  await expect(s.locator(".frame-corner")).toHaveCSS("opacity", "0");
-  await expect(s.locator(".is-remove, .frame-grip")).toHaveCount(0);
+  await expect(s.locator(".frame-corner")).toHaveCount(0);
+  await expect(s.locator(".frame-header")).toHaveCSS("visibility", "hidden");
   const c = await mid(ada, `.obj-slot[data-obj-id="${PIC}"] .frame-card`);
   await ada.mouse.move(c.x, c.y, { steps: 5 });
   await settle(ada, 500);
-  await expect(s.locator(".frame-corner")).toHaveCSS("opacity", "1");
+  await expect(s.locator(".frame-header")).toHaveCSS("visibility", "visible");
   await expect(s.locator(".frame-card")).toHaveCSS("cursor", "grab");
-  const fs = (await s.locator(".frame-corner .fs-open").boundingBox())!;
-  const scale = c.b.width / 320;
-  expect(Math.abs(c.b.x + c.b.width - (fs.x + fs.width) - 8 * scale), "full screen sits 8 px in from the right").toBeLessThan(2.5);
-  expect(Math.abs(fs.y - c.b.y - 8 * scale), "and 8 px down from the top").toBeLessThan(2.5);
+  const fs = (await s.locator(".frame-header .fs-open").boundingBox())!;
+  expect(fs.y + fs.height, "full screen is on the bar, above the picture").toBeLessThanOrEqual(c.b.y + 2);
   await ada.screenshot({ path: `${SHOTS}/01_image-hover-night.png`, clip: { x: c.b.x - 40, y: c.b.y - 40, width: c.b.width + 80, height: c.b.height + 80 } });
 
   // picked up by the picture itself
@@ -129,7 +129,7 @@ test("1 · an image is picked up anywhere on it; full screen is top right; no �
   const c2 = await mid(ada, `.obj-slot[data-obj-id="${PIC}"] .frame-card`);
   await ada.mouse.move(c2.x, c2.y, { steps: 4 });
   await settle(ada, 500);
-  const btn = await mid(ada, `.obj-slot[data-obj-id="${PIC}"] .frame-corner .fs-open`);
+  const btn = await mid(ada, `.obj-slot[data-obj-id="${PIC}"] .frame-header .fs-open`);
   // a picture zooms in out of its card and fills the window (components/ImageView.tsx); Back returns the grid as it was
   const camBefore = await ada.locator(".world").evaluate((e) => (e as HTMLElement).style.transform);
   await click(ada, btn.x, btn.y);

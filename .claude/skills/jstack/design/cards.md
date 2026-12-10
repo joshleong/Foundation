@@ -52,6 +52,15 @@ features and formatting to them."
   and what goes below.
 - **A container is the exception.** A surface whose name a person reads and edits while working
   inside it (a section) keeps its head out at rest (`sections.md`).
+- **Every primitive's chrome is the same size and the same parts.** The owner, 2026-12-09, of a
+  picture's first tray: "too large, keep it in the same tightness as notes, and some of that
+  functionality should be at the top of the image, the icons are the wrong color as well, try to keep
+  the UI unified." A new primitive does not get a chrome of its own: it takes the bar every card
+  wears and one line of tools below at the height of the reference card's (the note's), drawn with
+  that card's buttons, in its icon colour, with its separators. What chooses or names the thing
+  (which one of several, its name, its view) goes on the bar; what changes its content goes on the
+  line. Words under an icon, a second row or a taller tray need a reason the reference card would
+  share.
 
 ## Who put it here
 

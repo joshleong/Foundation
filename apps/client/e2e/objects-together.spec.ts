@@ -118,8 +118,22 @@ test("a picture dropped on another makes a stack; its tray walks it, sets fit an
   await expect(tray.locator('[data-media-tray="stack"]')).toBeVisible();
   await settle(page, 500);
   await page.screenshot({ path: `${SHOTS}/04_stack-tray-night.png` });
+  // close up, as it is worked on: the bar above with the stack's place, one line of small buttons below
+  await page.evaluate((id) => (window as unknown as { __foundation: { setState(p: object): void } }).__foundation.setState({ snapRequest: { kind: "object", id, nonce: Math.random() } }), a.id);
+  await settle(page, 1400);
+  await A.hover();
+  await settle(page, 600);
+  await page.screenshot({ path: `${SHOTS}/04b_stack-chrome-close-up-night.png` });
+  await frame(page, "all");
+  await A.hover();
+  await settle(page, 500);
+  // the line is a note's formatting line's height, not a panel of tiles; which picture shows is on the card's bar
+  expect((await tray.boundingBox())!.height).toBeLessThan(48);
+  const bar = page.locator(`[data-media-id="${a.id}"] .frame-header`);
+  await expect(bar).toHaveCSS("visibility", "visible");
+  await expect(bar.locator("[data-media-at]")).toHaveText(/of 2/);
   const at0 = (await media())[0].stackAt ?? 0;
-  await tray.locator('[data-media-act="next"]').click();
+  await bar.locator('[data-media-act="next"]').click();
   await expect.poll(async () => (await media())[0].stackAt ?? 0).not.toBe(at0);
   await tray.locator('[data-media-fit="contain"]').click();
   // crop: pull the bottom-right grip in, and keep it

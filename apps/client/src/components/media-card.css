@@ -91,18 +91,18 @@
   pointer-events: none;
 }
 
-/* ---------- the tray (MediaView MediaTray) ---------- */
+/* ---------- the tray (MediaView MediaTray) and the bar's stack step ---------- */
 
-/* a picture's tray is a step taller than a file's, so its controls keep a 24 px press; spread, it holds the strip */
+/* A picture's chrome is a note's (2026-12-09, Josh: "too large, keep it in the same tightness as notes … the icons
+   are the wrong color as well, try to keep the UI unified"): the card's own bar above (ObjectFrame, 36 px), and under
+   its foot one line the height of a note's formatting (40 px) with a note's own buttons (.rich-btn at 32 px,
+   --color-mist, the accent's tint when on) and its hairline separators. Spread, the strip of pictures is a second
+   line under it. */
 .frame-anchor.has-tray:has(> .frame-card.media-card) {
-  --tray-h: 112px;
+  --tray-h: 40px;
 }
 .frame-anchor.has-tray:has(> .frame-card.media-card.is-spread) {
-  --tray-h: 172px;
-}
-/* lifted over its neighbours while it is out, and through its slide back (ObjectFrame .bar-linger) */
-.frame-anchor.chrome-icons.has-tray:is(:hover, .is-hover, :focus-within, .bar-linger) {
-  z-index: 3;
+  --tray-h: 104px;
 }
 /* while a crop is drawn, the tray stays out: Done is in it */
 .frame-anchor.has-tray > .frame-card.is-cropping > .frame-tray {
@@ -111,117 +111,86 @@
   clip-path: inset(0 0 -4px 0);
   transition-delay: 0s;
 }
-/* the carrier's rim round the face while the tray is out (a picture has no bar, so App.css's rim isn't drawn) */
-.frame-anchor.chrome-icons.has-tray > .frame-card.media-card::before {
-  content: "";
-  position: absolute;
-  z-index: -1;
-  inset: -1px;
-  border-radius: var(--radius-card);
-  pointer-events: none;
-  box-shadow:
-    0 0 0 var(--ring-x, 0px) var(--carrier),
-    0 min(var(--ring-bottom, 0px), var(--radius-card) + 4px) 0 var(--ring-x, 0px) var(--carrier);
-  transition: box-shadow var(--dur-quick) var(--ease-out-soft) 140ms;
-}
-.frame-anchor.chrome-icons.has-tray:is(.is-hover, .is-confirming, :focus-within):not(.dragging) > .frame-card.media-card,
-.frame-anchor.chrome-icons.has-tray > .frame-card.media-card.is-cropping {
+.frame-anchor.has-tray > .frame-card.media-card.is-cropping {
   --ring-x: 4px;
   --ring-bottom: var(--tray-h);
 }
-@media (hover: hover) {
-  .frame-anchor.chrome-icons.has-tray:hover:not(.dragging) > .frame-card.media-card {
-    --ring-x: 4px;
-  }
+.media-bar {
+  display: flex;
+  align-items: center;
+  gap: 1px;
+  height: 40px;
+  padding: 0 var(--space-2);
+  overflow: hidden;
 }
-/* one ring: the picture's hairline (and its selection) goes round the carrier while the tray is out, on its clock */
-.frame-anchor.chrome-icons.has-tray > .frame-card.media-card::after {
-  left: calc(-1px - var(--ring-x, 0px));
-  right: calc(-1px - var(--ring-x, 0px));
-  bottom: calc(-1px - var(--ring-bottom, 0px));
-  border-radius: calc(var(--radius-card) + var(--ring-x, 0px));
-  transition:
-    opacity var(--dur-quick) var(--ease-out-soft) 120ms,
-    left var(--dur-quick) var(--ease-out-soft) 140ms,
-    right var(--dur-quick) var(--ease-out-soft) 140ms,
-    bottom var(--dur-quick) var(--ease-out-soft) 140ms,
-    border-radius var(--dur-quick) var(--ease-out-soft) 140ms;
-}
-.frame-anchor.chrome-icons.has-tray:is(:hover, .is-hover, :focus-within) > .frame-card.media-card::before,
-.frame-anchor.chrome-icons.has-tray:is(:hover, .is-hover, :focus-within) > .frame-card.media-card::after {
-  transition-delay: 0s;
-}
-.frame-anchor.chrome-icons.has-tray:is(.is-hover, :focus-within):not(.dragging) > .frame-card.media-card.ctx-active {
-  box-shadow: none;
-}
-@media (hover: hover) {
-  .frame-anchor.chrome-icons.has-tray:hover:not(.dragging) > .frame-card.media-card.ctx-active {
-    box-shadow: none;
-  }
-}
-/* a picture in a section's bottom row shows its whole tray: the section's body opens below while it is out */
-.section-body:has(> .section-content > .obj-slot > .frame-anchor.chrome-icons.has-tray:is(:hover, .is-hover, :focus-within, .bar-linger)) {
-  overflow: visible;
-  clip-path: inset(-42px 0 -190px 0 round 0 0 var(--radius-pane) var(--radius-pane));
-  z-index: 4;
-}
-
-.media-tray .tray-head {
-  gap: var(--space-2);
-}
-.media-tray .tray-look {
-  height: 24px;
-}
-/* which picture of how many, between the one before and the next */
-.media-tray-step {
-  flex: none;
+.media-bar-group {
   display: inline-flex;
   align-items: center;
-  gap: 2px;
+  gap: 1px;
 }
-.media-tray-arrow {
-  width: 24px;
-  height: 24px;
-  display: inline-grid;
-  place-items: center;
-  padding: 0;
-  border: 0;
-  border-radius: var(--radius-pill);
-  background: none;
+.media-bar .rich-btn {
+  min-width: 32px;
+  height: 32px;
+}
+.media-bar .rich-btn.is-word {
+  gap: 6px;
+  padding: 0 var(--space-3);
+  font-size: var(--text-13);
+}
+.media-bar .rich-btn > svg {
+  scale: 1.15;
+}
+.media-bar .rich-sep {
+  height: 20px;
+}
+.media-bar-word {
+  padding: 0 var(--space-2);
   color: var(--color-dim);
-  cursor: pointer;
-}
-.media-tray-arrow:hover,
-.media-tray-arrow:focus-visible {
-  background: var(--color-raise);
-  color: var(--color-frost);
-  outline: none;
-}
-.media-tray-at {
-  min-width: 44px;
-  color: var(--color-frost);
   font: 600 var(--text-11) / 1 var(--font-sans);
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+.media-bar .rich-btn:focus-visible,
+.media-tray-thumb:focus-visible {
+  outline: 2px solid var(--color-pulse);
+  outline-offset: -2px;
+}
+
+/* which picture of the stack, on the card's bar: the bar's own small buttons round "n of N" */
+.media-step {
+  display: inline-flex;
+  align-items: center;
+  gap: 1px;
+  margin-right: var(--space-1);
+}
+.media-step-at {
+  min-width: 44px;
+  color: var(--color-mist);
+  font: 600 var(--text-12) / 1 var(--font-sans);
   font-variant-numeric: tabular-nums;
   text-align: center;
   white-space: nowrap;
 }
-/* spread: every picture in a strip, the one that shows ringed */
+
+/* spread: every picture of the stack in a strip under the line, the one that shows ringed */
 .media-tray-strip {
-  flex: none;
   display: flex;
-  gap: var(--space-1);
-  padding: 2px;
+  align-items: center;
+  gap: var(--space-2);
+  height: 64px;
+  padding: 0 var(--space-3) var(--space-2);
   overflow-x: auto;
-  scrollbar-width: thin;
+  scrollbar-width: none;
 }
 .media-tray-thumb {
   flex: none;
-  width: 48px;
+  width: 64px;
   height: 48px;
   padding: 0;
-  border: 1px solid var(--face-line);
-  border-radius: var(--radius-card);
+  border: 0;
+  border-radius: var(--radius-paper);
   background: var(--color-panel);
+  box-shadow: 0 0 0 1px var(--face-line);
   overflow: hidden;
   cursor: pointer;
 }
@@ -233,27 +202,7 @@
   object-fit: cover;
 }
 .media-tray-thumb.is-on {
-  box-shadow: 0 0 0 2px var(--select);
-}
-.media-tray .tray-act.is-on {
-  background: var(--color-raise);
-  border-color: var(--line);
-}
-/* how to stack, said where the actions are: not a button */
-.media-tray .media-tray-hint {
-  cursor: default;
-}
-.media-tray .media-tray-hint:hover {
-  background: none;
-  border-color: transparent;
-}
-.media-tray .media-tray-hint .tray-glyph {
-  color: var(--color-dim);
-}
-@container (max-width: 300px) {
-  .media-tray .tray-kind {
-    display: none;
-  }
+  box-shadow: 0 0 0 2px var(--color-pulse);
 }
 
 /* ---------- drawing a crop (MediaView CropEditor) ---------- */
@@ -325,4 +274,17 @@
 }
 .media-demo-pic {
   display: block;
+}
+
+/* ---------- a picture is picked up anywhere on it (ObjectFrame grabBody), bar or no bar ---------- */
+
+.frame-card.media-card:not(.is-cropping, :fullscreen) {
+  touch-action: none;
+  cursor: grab;
+}
+.frame-anchor.dragging > .frame-card.media-card {
+  cursor: grabbing;
+}
+body.is-viewer .frame-card.media-card {
+  cursor: default;
 }
