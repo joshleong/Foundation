@@ -292,10 +292,16 @@ button.tab,
     color: var(--color-frost);
   }
 }
+/* The tab of the grid you are on is a window, not a plate (2026-12-09, Josh: "The selected tab shouldn't have a solid
+   background behind the tab, it should render a view into the grid background and blur things underneath it to
+   maintain contrast"): a thin wash of the grid's own paper over a blur of whatever passes under it, with the glass's
+   hairline. One backdrop-filter in the bar: only this tab has it. */
 .tab.is-current {
-  background: var(--color-raise);
+  background: color-mix(in srgb, var(--color-void) 34%, transparent);
+  -webkit-backdrop-filter: var(--glass-blur);
+  backdrop-filter: var(--glass-blur);
   color: var(--color-frost);
-  box-shadow: 0 0 0 1px var(--color-line);
+  box-shadow: 0 0 0 1px var(--glass-edge);
 }
 .tab-title {
   min-width: 0;

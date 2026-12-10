@@ -135,10 +135,16 @@ test("pictures dropped on another make a pile, each at its own tilt; its tray wa
   await page.screenshot({ path: `${SHOTS}/03b_pile-close-up-night.png` });
   await frame(page, "all");
 
-  // the tray, under the card's foot
+  // a pile has no bar, no line and no rim: its menu floats under it (2026-12-09), there under the pointer
+  await expect(page.locator(`[data-media-id="${a.id}"] .frame-tray`)).toHaveCount(0);
+  const tray = page.locator(`[data-media-id="${a.id}"] .frame-header`);
   await A.hover();
-  const tray = page.locator(`[data-media-id="${a.id}"] .frame-tray`);
+  await expect(tray).toHaveCSS("visibility", "visible");
   await expect(tray.locator('[data-media-tray="stack"]')).toBeVisible();
+  const [mb, pb] = [(await tray.boundingBox())!, (await A.boundingBox())!];
+  expect(mb.y, "under the pile, clear of it").toBeGreaterThan(pb.y + pb.height + 8);
+  expect(Math.abs(mb.x + mb.width / 2 - (pb.x + pb.width / 2)), "centred on it").toBeLessThan(4);
+  expect(await page.locator(`[data-media-id="${a.id}"] .frame-card`).evaluate((el) => getComputedStyle(el, "::before").boxShadow), "no rim round a pile").not.toMatch(/ 4px /);
   await settle(page, 500);
   await page.screenshot({ path: `${SHOTS}/04_stack-tray-night.png` });
   // close up, as it is worked on: the bar above with the stack's place, one line of small buttons below
@@ -150,10 +156,9 @@ test("pictures dropped on another make a pile, each at its own tilt; its tray wa
   await frame(page, "all");
   await A.hover();
   await settle(page, 500);
-  // the line is a note's formatting line's height, not a panel of tiles; which picture shows is on the card's bar
+  // one line, a note's line's height; which picture shows is on it too
   expect((await tray.boundingBox())!.height).toBeLessThan(48);
-  const bar = page.locator(`[data-media-id="${a.id}"] .frame-header`);
-  await expect(bar).toHaveCSS("visibility", "visible");
+  const bar = tray;
   await expect(bar.locator("[data-media-at]")).toHaveText(/of 3/);
   const at0 = (await media())[0].stackAt ?? 0;
   await bar.locator('[data-media-act="next"]').click();
@@ -179,12 +184,19 @@ test("pictures dropped on another make a pile, each at its own tilt; its tray wa
   await A.hover();
   await settle(page, 400);
 
-  const hb = (await bar.locator(".frame-title").boundingBox())!;
+  const hb = (await bar.locator(".grip").boundingBox())!;
   const was = (await media())[0];
   await page.mouse.move(hb.x + 4, hb.y + hb.height / 2);
   await page.mouse.down();
   await page.mouse.move(hb.x + 64, hb.y + 40, { steps: 8 });
   await page.mouse.up();
+  // it stays with the pile it was moved with, and while the pile is the card that's held
+  await page.mouse.move(2, 500);
+  await settle(page, 700);
+  await expect(tray).toHaveCSS("visibility", "visible");
+  const [mb2, pb2] = [(await tray.boundingBox())!, (await A.boundingBox())!];
+  expect(Math.abs(mb2.x + mb2.width / 2 - (pb2.x + pb2.width / 2)), "it followed the pile").toBeLessThan(4);
+  await page.screenshot({ path: `${SHOTS}/06a_menu-follows-the-pile-night.png` });
   await settle(page, 600);
   m = (await media())[0];
   expect((await media()).length, "still one card").toBe(1);

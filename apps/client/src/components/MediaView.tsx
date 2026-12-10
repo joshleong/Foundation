@@ -303,6 +303,30 @@ const PictureView = memo(function PictureView({ item, pos, isActive, getScale }:
     return () => window.removeEventListener("keydown", key, true);
   }, [!!peel]); // eslint-disable-line react-hooks/exhaustive-deps
 
+  // a pile's tools, on its floating menu (a lone picture's are the line under its foot: the same MediaTray)
+  const stackTools = many ? (
+    <MediaTray
+      name={pic.name}
+      count={all.length}
+      at={at}
+      fit={pic.fit}
+      cropped={!!pic.crop}
+      cropping={cropping}
+      viewer={viewer}
+      spread={spread}
+      thumb={(i) => <Thumb src={all[i].src} />}
+      onFit={(fit) => setMediaView(item.id, at, { fit })}
+      onCrop={startCrop}
+      onCropDone={keepCrop}
+      onCropCancel={() => setCropDraft(null)}
+      onCropReset={() => (cropping ? setCropDraft(WHOLE) : setMediaView(item.id, at, { crop: null }))}
+      onStep={turn}
+      onShow={showAt}
+      onSpread={() => setSpread((s) => !s)}
+      onTakeOut={() => takeFromStack(item.id, at)}
+    />
+  ) : null;
+
   // dropped onto another picture's face in its section, a picture joins that picture's stack (ObjectFrame dropOnto)
   const dropOnto = useMemo(() => stackDropFor(item.id), [item.id]);
   const stackable = isStackable(item) && !viewer;
@@ -353,7 +377,10 @@ const PictureView = memo(function PictureView({ item, pos, isActive, getScale }:
       headerExtras={
         image ? (
           <>
+            {/* a pile's bar is a menu that floats under it and goes where it goes (media-card.css): its handle, which
+                picture of how many, and everything that can be done with the pile */}
             {many && <StackStep at={at} count={all.length} onStep={turn} />}
+            {many && stackTools}
             {icons}
           </>
         ) : undefined
@@ -373,7 +400,7 @@ const PictureView = memo(function PictureView({ item, pos, isActive, getScale }:
         ) : undefined
       }
       tray={
-        image && (!viewer || many) ? (
+        image && !many && !viewer ? (
           <MediaTray
             name={pic.name}
             count={all.length}

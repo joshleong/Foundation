@@ -305,7 +305,7 @@ body.is-viewer .frame-card.media-card {
   right: calc(-1px - var(--ring-x, 0px));
   border: 0;
   border-radius: calc(var(--radius-card) + var(--ring-x, 0px));
-  box-shadow: 0 0 0 1.5px var(--select);
+  box-shadow: 0 0 0 1px color-mix(in srgb, var(--select) 55%, transparent);
   opacity: 0;
   transition:
     top var(--dur-quick) var(--ease-out-soft) 140ms,
@@ -347,13 +347,13 @@ body.is-viewer .frame-card.media-card {
 }
 /* and not quite square on one another: each a few px off the one above, as cards put down by hand lie */
 .media-pile > i:nth-last-child(1) {
-  translate: 4px 5px;
+  translate: 7px 8px;
 }
 .media-pile > i:nth-last-child(2) {
-  translate: -5px 8px;
+  translate: -9px 13px;
 }
 .media-pile > i:nth-last-child(3) {
-  translate: 7px 11px;
+  translate: 12px 19px;
 }
 .media-pile > i > img,
 .media-peel > img {
@@ -363,16 +363,9 @@ body.is-viewer .frame-card.media-card {
   object-fit: cover;
 }
 /* in use (its chrome out, a crop drawn) the pile squares up under the face, so the bar and the line sit on a true edge */
-.frame-anchor:is(.is-hover, :focus-within, .dragging) > .frame-card.media-card:not(:has(.media-host.is-peeled)) > .media-pile > i,
 .frame-card.media-card.is-cropping > .media-pile > i {
   rotate: 0deg;
   translate: 0 0;
-}
-@media (hover: hover) {
-  .frame-anchor:hover > .frame-card.media-card:not(:has(.media-host.is-peeled)) > .media-pile > i {
-    rotate: 0deg;
-    translate: 0 0;
-  }
 }
 /* the top picture lifted off: its place is clear, the pile under it shows, tilted as it lies */
 .media-host.is-peeled {
@@ -393,4 +386,117 @@ body.is-viewer .frame-card.media-card {
   .media-pile > i {
     transition: none;
   }
+}
+
+/* ---------- a pile's menu floats under it and goes where it goes (2026-12-09, Josh: "too large of a stroke around the
+   whole element … there should be a possible a new floating menu near the stack that follows the stack with the
+   things you can do with the stack") ----------
+   A pile has no bar over it, no line under it and no rim: it stays a pile. Its bar (ObjectFrame's own, so its grip
+   still moves the whole pile) is drawn as one glass menu under the pile, centred, 24 px below it: the handle, which
+   picture of how many, fit, crop, spread, take one out, full screen, remove. It is there while the pointer is on
+   the pile or the menu, while the pile is the card that's held, and while a crop is drawn; it rises 6 px into
+   place. The buttons are a note's (.rich-btn, .icon-btn), in their colour. */
+.frame-anchor.bar-rise > .frame-card.media-card.is-stack {
+  --ring-x: 0px !important;
+  --ring-top: 0px !important;
+  --ring-bottom: 0px !important;
+}
+.frame-anchor.bar-rise > .frame-card.media-card.is-stack > .frame-header {
+  top: calc(100% + 24px);
+  bottom: auto;
+  left: 50%;
+  right: auto;
+  width: max-content;
+  max-width: none;
+  height: auto;
+  min-height: 40px;
+  flex-wrap: wrap;
+  gap: 2px;
+  padding: 0 var(--space-2);
+  border: 1px solid var(--glass-edge);
+  border-radius: var(--radius-pane);
+  background: var(--glass-fill-strong);
+  -webkit-backdrop-filter: var(--glass-blur);
+  backdrop-filter: var(--glass-blur);
+  box-shadow: var(--shadow-glass);
+  clip-path: none !important;
+  translate: -50% -6px !important;
+  opacity: 0;
+  visibility: hidden;
+  cursor: grab;
+  transition:
+    translate var(--dur-quick) var(--ease-out-soft) 140ms,
+    opacity var(--dur-quick) var(--ease-out-soft) 140ms,
+    visibility 0s linear calc(140ms + var(--dur-quick));
+}
+.frame-anchor.bar-rise:is(.is-hover, .dragging, .is-confirming, :focus-within, .bar-linger) > .frame-card.media-card.is-stack > .frame-header,
+.frame-anchor.bar-rise > .frame-card.media-card.is-stack:is(.ctx-active, .is-cropping) > .frame-header {
+  translate: -50% 0 !important;
+  opacity: 1;
+  visibility: visible;
+  transition-delay: 0s;
+}
+@media (hover: hover) {
+  .frame-anchor.bar-rise:hover > .frame-card.media-card.is-stack > .frame-header {
+    translate: -50% 0 !important;
+    opacity: 1;
+    visibility: visible;
+    transition-delay: 0s;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .frame-anchor.bar-rise > .frame-card.media-card.is-stack > .frame-header {
+    transition: none;
+  }
+}
+/* the pile that's held stays over its neighbours, its menu with it */
+.frame-anchor.bar-rise:has(> .frame-card.media-card.is-stack.ctx-active) {
+  z-index: 3;
+}
+/* what is on it: the handle, then the pile's own tools; the card's name and the buttons about the grid stay off it */
+.frame-card.media-card.is-stack > .frame-header > .frame-title,
+.frame-card.media-card.is-stack > .frame-header :is(.frame-it-btn, .neuron-btn, .float-btn) {
+  display: none;
+}
+.frame-card.media-card.is-stack > .frame-header > .grip {
+  width: 24px;
+  height: 32px;
+  cursor: grab;
+}
+.frame-card.media-card.is-stack > .frame-header > .header-actions {
+  margin-left: 0;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 1px;
+}
+.frame-card.media-card.is-stack > .frame-header .media-bar {
+  height: 38px;
+  padding: 0;
+  overflow: visible;
+}
+.frame-card.media-card.is-stack > .frame-header .icon-btn {
+  width: 32px;
+  height: 32px;
+  color: var(--color-mist);
+}
+.frame-card.media-card.is-stack > .frame-header .media-step {
+  margin-right: var(--space-2);
+  padding-right: var(--space-2);
+  border-right: 1px solid var(--line);
+}
+/* spread: the strip of every picture is the menu's second line */
+.frame-card.media-card.is-stack > .frame-header .media-tray-strip {
+  flex: 1 0 100%;
+  order: 9;
+  max-width: 420px;
+  padding: 0 0 var(--space-2);
+}
+.frame-card.media-card.is-stack > .frame-header > .grip {
+  align-self: center;
+  display: inline-flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 3px;
+  margin: 0;
 }
