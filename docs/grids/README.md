@@ -58,3 +58,13 @@ Playwright installs (or `FFMPEG`).
 | Grid | Built by | Film |
 |---|---|---|
 | `first-swarm.grid.json` | Ada, Babbage, Curie (`scripts/swarm-example.mjs`, no model) | `docs/evidence/2026-12-09_kept-grids/` |
+| `product-bom.grid.json` | Ada, Babbage, Curie, Darwin, Euler (five model agents led by a sixth): a shelter's bill of materials, suppliers, cost roll-up and risks; 6 sections, 38 cards, 11 wires | `docs/evidence/2026-12-09_swarm-product-bom/` |
+| `factory-line.grid.json` | the same five names: a 400-a-day line, its stations, takt, bottleneck and the path to 500; 6 sections, 50 cards, 17 wires | `docs/evidence/2026-12-09_swarm-factory-line/` |
+| `launch-plan.grid.json` | the same five names: a twelve-week launch, tasks, budget, launch day and risks; 5 sections, 52 cards, 14 wires | `docs/evidence/2026-12-09_swarm-launch-plan/` |
+| `foundation-test-plan.grid.json` | the same five names: cases for Foundation's own primitives and a tally that follows them; 6 sections, 71 cards, 18 wires | `docs/evidence/2026-12-09_swarm-foundation-test-plan/` |
+| `support-week.grid.json` | the same five names: a week of tickets, tallies, root causes and replies; 5 sections, 54 cards, 17 wires | `docs/evidence/2026-12-09_swarm-support-week/` |
+
+All names and figures in these grids are made up. Each film plays at four times the speed it was recorded at (about
+three minutes for twelve), fitted to the whole grid, so it shows the grid growing and not the words on a card. What the
+five runs of 2026-12-09 found wrong (a logic node's value not reaching a wired note, wire labels lying over each other,
+no tool for an agent to change a table's cells or remove a section) is on the plan board.

@@ -67,6 +67,25 @@ scripted agent runtime, no model key, its data outside the repo.
 6. **Keep the film small** (under 8 MB, `.webm`) in the evidence folder beside the two pictures,
    and stop the stage.
 
+What the first five swarms taught (2026-12-09: five leads, five agents each, twelve minutes a grid):
+
+- **A scratch folder for each lead.** Leads that shared one overwrote each other's helper
+  scripts, and one lead's test cards landed on another's stage. Every brief names its own
+  (`<the stage's data folder>/scratch`), with its own ports and data.
+- **Tokens never go in a prompt.** An agent calls the tools through a small helper that reads its
+  token from `stage.json` by its name.
+- **The film ends after the last round, not before.** Write `stop` only when no agent will write
+  again; a repair round after it is not on film and the stills do not show it.
+- **Encode one film at a time, and speed it up.** Five encodes at once took fifteen minutes and
+  ended over the limit. Four times speed (`-itsscale 0.25`, 15 frames a second, VP9 at 240 kbit/s,
+  with the ffmpeg Playwright installs) makes twelve minutes into three and about 7 MB.
+- **A swarm finds the product's faults.** Three swarms out of three reported the same thing (a
+  logic node's value not reaching its note), which is how to tell a fault from an agent's slip.
+  What a swarm could not do with the tools becomes a card through `playbooks/board.md`.
+- **What they could not do, they worked round in the open:** a table rebuilt beside the first and
+  marked superseded, a value typed by hand with a note saying so. Ask for that in the brief:
+  leave the trace, never hide it.
+
 ## What a swarm never does
 
 Start a machine, a council session or anything that spends: those are a person's press. Write to

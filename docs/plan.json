@@ -126,6 +126,51 @@
       "body": "Josh, 2026-12-09: \"selecting an image does work in a table, the ones pulled from partform, but it was very difficult to get back to the grid, the preview took over the screen, please test for this in the future and add it to the plan to fix more ui here.\"\n\nFound: selecting a cell that holds a picture opened a full-window preview at once (`TableView.tsx` `lightbox`), and the only way out was a press on the preview itself: no Esc, no Back, nothing said.\n\nTo do: (1) the preview opens by a deliberate act, has a visible Back to the grid with Esc, closes on its scrim, and gives the focus back to the cell; (2) a browser check, `e2e/table-preview.spec.ts`: open from a PartForm-fed cell, leave by Esc and by Back, the camera and the selected cell as they were; (3) then use a table fed from PartForm end to end (scroll, select, edit, resize, open a picture, a drawing, a link) and list what else gets in the way, each as a line here before it is fixed; (4) every overlay that covers the grid is checked for a way back by key and by pointer (the picture view, the neuron view, full screen, the table's sheet view, this preview): one spec that opens each and leaves it both ways.\n\nRule to keep (to be written into DESIGN and jstack `design/critique.md` when done): anything that takes over the screen says how to leave it, leaves on Esc, and puts the person back exactly where they were.\n\nDone 2026-12-09 (SPEC §0.56): (1) and the first half of (2), as `e2e/table-map.spec.ts` (opened from an uploaded picture, not yet a PartForm-fed one). Done 2026-12-09, later (SPEC §0.58): (4), as `e2e/way-back.spec.ts` (the picture view, the neuron view, a table as a sheet, a note full size: each left by Esc and by pointer, the camera and the keyboard where they were), with one hook (`lib/wayBack.ts`) and one Back to the grid pill (`components/BackToGrid.tsx`) on all five; leaving a note or a sheet opened from the side menu no longer reframes the grid; the rule is in DESIGN §5 Way back and jstack panels.md and critique.md. Open: (2) from a PartForm-fed table, (3)."
     },
     {
+      "id": "node-value-reaches-note",
+      "title": "A logic node's value reaches the note wired to it",
+      "kind": "bug",
+      "milestone": "primitives",
+      "area": "wires",
+      "status": "next",
+      "body": "Found by the five swarms of 2026-12-09 (`docs/grids/README.md`; each grid's film and stills are in `docs/evidence/2026-12-09_swarm-*/`).\n\nOn all five stages a count, pick or template node held its value (`describe_nodes` showed 12, 17, 2…) while the note wired from it stayed blank or read \"waiting\"; disconnecting and connecting again, and resetting the node, did not fill it. One note in one grid did fill. The stages ran with `scripts/swarm-stage.mjs` (the scripted runtime, no browser with write access open, cards made by agent bearers through the HTTP tools).\n\nReproduce first on a stage with three tool calls (`add_table`, `add_node` count, `add_note`, two `connect`s) and read the note back. Suspect the way of looking before the product: does delivery need a window with the grid open, a person's session, or a note made in a particular way? Fix it where it first goes wrong; if delivery is meant to need an open window, the server should carry it instead (see `formulas-on-the-server`).\n\nCheck: a server test that makes the chain through the tools and reads the note's words; open `docs/grids/factory-line.grid.json` on a stage and see its four blank notes fill."
+    },
+    {
+      "id": "agent-edits-cells-removes-section",
+      "title": "An agent can change a table's cells and remove a section it emptied",
+      "kind": "plan",
+      "milestone": "crew",
+      "area": "agents",
+      "status": "next",
+      "body": "Found by the five swarms of 2026-12-09 (`docs/grids/README.md`; each grid's film and stills are in `docs/evidence/2026-12-09_swarm-*/`).\n\nNo tool changes cells in a table that exists, so the agents corrected a table by building a second one beside it and marking the first \"superseded\"; every kept grid carries those leftovers. No tool removes a section, so a section made by mistake stays.\n\n`set_cells` (a block of cells by address, as typed, formulas included; `request_id`; refused for a viewer; never into an archived section) and `remove_section` (only when it holds no cards, or with `confirm`, when its cards go to the trash a person can bring them back from; archiving stays the default a person is offered). Who changed a cell is the session's to say.\n\nCheck: server tests for each rule; a stage run where the challenger corrects a number in place."
+    },
+    {
+      "id": "sumproduct-comparisons",
+      "title": "SUMPRODUCT works with comparisons inside it",
+      "kind": "bug",
+      "milestone": "primitives",
+      "area": "tables",
+      "status": "next",
+      "body": "Found by the five swarms of 2026-12-09 (`docs/grids/README.md`; each grid's film and stills are in `docs/evidence/2026-12-09_swarm-*/`).\n\n`=SUMPRODUCT((A2:A21=\"Open\")*(C2:C21))` gives #VALUE (`packages/protocol/src/sheet/evaluate.ts`); the agents used COUNTIFS and SUMIFS instead. A person coming from a spreadsheet will type this.\n\nA comparison over a range gives an array of true and false, and arithmetic on arrays goes element by element. Check against formula.js's own cases. The server and the client give the same value (`test/table-sheet.test.ts`)."
+    },
+    {
+      "id": "wire-labels-never-overlap",
+      "title": "Wire labels never lie over each other or over a section's name",
+      "kind": "bug",
+      "milestone": "polish",
+      "area": "wires",
+      "status": "next",
+      "body": "Found by the five swarms of 2026-12-09 (`docs/grids/README.md`; each grid's film and stills are in `docs/evidence/2026-12-09_swarm-*/`).\n\nAt a fitted view the pills that say what a wire carries (\"19 rows × 6 columns\") stack on top of each other along a section's edge and cover section headings (see `factory-line` and `product-bom` stills).\n\nRun `playbooks/design.md` with `design/flow.md`: a label has a place it owns, moves along its lane to clear a neighbour, and below a zoom where it cannot be read it is a mark, not words. Check: a browser spec that opens `docs/grids/factory-line.grid.json` and asserts no two labels' boxes intersect at fit, at 50 % and at 100 %."
+    },
+    {
+      "id": "swarm-film-follows-the-work",
+      "title": "A swarm's film follows the work: it moves to the section being built, then pulls back to show the whole",
+      "kind": "plan",
+      "milestone": "swarms",
+      "area": "grid",
+      "status": "next",
+      "body": "Found by the five swarms of 2026-12-09 (`docs/grids/README.md`; each grid's film and stills are in `docs/evidence/2026-12-09_swarm-*/`).\n\n`scripts/swarm-film.mjs` fits the whole grid every three seconds, so at five sections the view is 13 to 15 % and no word can be read; the first minutes show empty sections; a round sent after `stop` is not on film and the stills predate it; five films encoding at once took fifteen minutes and three ended over 8 MB (they were sped up four times by hand).\n\nFollow the trail (`GET /api/boards/:id/trail`): hold on the section that last changed at a zoom where a table's header can be read, and pull back to the whole grid every half minute and at the end. Start recording at the first card. Take the stills when asked (a `still` file), not only at the end. Encode once, at four times speed, to a size given by `--mb`. Each lead gets a scratch folder of its own (`<data>/scratch`).\n\nCheck: film `scripts/swarm-example.mjs` and read three frames: a table's header is legible in one, the whole grid is in another."
+    },
+    {
       "id": "section-menu-specs",
       "title": "The older browser checks open a section's menu before they press its tools",
       "kind": "plan",
