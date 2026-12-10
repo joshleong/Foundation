@@ -1,4 +1,5 @@
 import { memo, useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from "react";
+import { createPortal } from "react-dom";
 import { isNight, onNight } from "@foundation/ui";
 import {
   drawnScale,
@@ -13,6 +14,7 @@ import {
   stackMedia,
   subscribe,
   takeFromStack,
+  CONTENT_PAD,
 } from "../state/store";
 import { getUi, useUi } from "../state/ui";
 import { ObjectFrame, type DropOnto } from "./ObjectFrame";
@@ -22,6 +24,8 @@ import {
   dragCrop,
   isStackable,
   pictures,
+  pileUnder,
+  stackTilt,
   placePicture,
   stackIndex,
   WHOLE,
@@ -242,6 +246,63 @@ const PictureView = memo(function PictureView({ item, pos, isActive, getScale }:
     };
   });
 
+  // A pile is taken apart by hand (2026-12-09, Josh: "being able to be moved as a group with a handle, but also
+  // being able to remove one image at a time"): the bar moves the whole pile; a drag on its face lifts the top
+  // picture off (it follows the pointer, the pile showing under where it lay) and puts it down where it is let go,
+  // as a card of its own. Let go back on the pile, or Esc, and it is back on top.
+  const [peel, setPeel] = useState<{ x: number; y: number; w: number; h: number } | null>(null);
+  const peelRef = useRef<{ id: number; x0: number; y0: number; dx: number; dy: number; on: boolean } | null>(null);
+  const peelHandlers = {
+    onPointerDown: (e: React.PointerEvent<HTMLDivElement>) => {
+      if (e.button !== 0 || (e.target as Element).closest("button")) return;
+      const r = e.currentTarget.getBoundingClientRect();
+      peelRef.current = { id: e.pointerId, x0: e.clientX, y0: e.clientY, dx: e.clientX - r.left, dy: e.clientY - r.top, on: false };
+    },
+    onPointerMove: (e: React.PointerEvent<HTMLDivElement>) => {
+      const p = peelRef.current;
+      if (!p || p.id !== e.pointerId) return;
+      if (!p.on) {
+        if (Math.hypot(e.clientX - p.x0, e.clientY - p.y0) < 6) return;
+        p.on = true;
+        try {
+          e.currentTarget.setPointerCapture(e.pointerId);
+        } catch {
+          /* synthetic */
+        }
+      }
+      const r = e.currentTarget.getBoundingClientRect();
+      setPeel({ x: e.clientX - p.dx, y: e.clientY - p.dy, w: r.width, h: r.height });
+    },
+    onPointerUp: (e: React.PointerEvent<HTMLDivElement>) => {
+      const p = peelRef.current;
+      peelRef.current = null;
+      if (!p || !p.on) return;
+      setPeel(null);
+      const host = e.currentTarget;
+      const r = host.getBoundingClientRect();
+      // back on the pile (the pointer still on its face): nothing changes
+      if (e.clientX >= r.left && e.clientX <= r.right && e.clientY >= r.top && e.clientY <= r.bottom) return;
+      const content = host.closest<HTMLElement>(".section-content")?.getBoundingClientRect();
+      const s = getScale() || 1;
+      takeFromStack(item.id, at, content ? { x: (e.clientX - p.dx - content.left) / s - CONTENT_PAD, y: (e.clientY - p.dy - content.top) / s - CONTENT_PAD } : undefined);
+    },
+    onPointerCancel: () => {
+      peelRef.current = null;
+      setPeel(null);
+    },
+  };
+  useEffect(() => {
+    if (!peel) return;
+    const key = (e: KeyboardEvent) => {
+      if (e.key !== "Escape") return;
+      e.stopPropagation();
+      peelRef.current = null;
+      setPeel(null);
+    };
+    window.addEventListener("keydown", key, true);
+    return () => window.removeEventListener("keydown", key, true);
+  }, [!!peel]); // eslint-disable-line react-hooks/exhaustive-deps
+
   // dropped onto another picture's face in its section, a picture joins that picture's stack (ObjectFrame dropOnto)
   const dropOnto = useMemo(() => stackDropFor(item.id), [item.id]);
   const stackable = isStackable(item) && !viewer;
@@ -287,7 +348,8 @@ const PictureView = memo(function PictureView({ item, pos, isActive, getScale }:
       // a picture wears the bar every card wears (its name, the stack's place, frame it, full screen, remove) and is
       // still picked up anywhere on it; a video keeps its corner icons (a tap on it plays)
       chrome={image ? "bar" : "icons"}
-      grabBody={image}
+      // a pile's face is not its handle: a drag there lifts the top picture off (peelHandlers); its bar moves it whole
+      grabBody={image && !many}
       headerExtras={
         image ? (
           <>
@@ -302,7 +364,14 @@ const PictureView = memo(function PictureView({ item, pos, isActive, getScale }:
       cardClass={"media-card" + (clear ? " is-clear" : "") + (many ? " is-stack" : "") + (cropping ? " is-cropping" : "") + (many && spread ? " is-spread" : "")}
       data={image ? { "media-id": item.id } : undefined}
       dropOnto={stackable ? dropOnto : undefined}
-      overlay={many ? <StackEdges count={all.length} /> : undefined}
+      overlay={
+        many ? (
+          <>
+            <StackPile under={pileUnder(all.length, at)} thumb={(i) => <PileFace src={all[i].src} />} />
+            {peel && createPortal(<div className="media-peel" style={{ left: peel.x, top: peel.y, width: peel.w, height: peel.h, rotate: `${stackTilt(at)}deg` }} aria-hidden><PileFace src={pic.src} /></div>, document.body)}
+          </>
+        ) : undefined
+      }
       tray={
         image && (!viewer || many) ? (
           <MediaTray
@@ -328,7 +397,12 @@ const PictureView = memo(function PictureView({ item, pos, isActive, getScale }:
         ) : undefined
       }
     >
-      <div ref={hostRef} className={"media-host" + (image && pic.fit === "contain" && !cropping ? " is-contain" : "")} style={{ width: item.w, height: item.h }}>
+      <div
+        ref={hostRef}
+        className={"media-host" + (image && pic.fit === "contain" && !cropping ? " is-contain" : "") + (peel ? " is-peeled" : "")}
+        style={{ width: item.w, height: item.h }}
+        {...(many && !viewer && !cropping ? peelHandlers : {})}
+      >
         {item.media === "image" ? (
           shown && (
             <Picture
@@ -491,6 +565,29 @@ export function CropEditor({ box, crop, getScale, onChange }: { box: Box; crop: 
       </div>
     </div>
   );
+}
+
+/**
+ * A pile at rest (2026-12-09, Josh: "physically stack on top of each other like a card stack, slightly varying the
+ * rotation"): the pictures under the one that shows, each drawn as itself at its own small tilt (lib/mediaStack.ts
+ * stackTilt), the nearest on top, so their corners show round the top one. Three at most.
+ */
+export function StackPile({ under, thumb }: { under: number[]; thumb(i: number): ReactNode }) {
+  return (
+    <span className="media-pile" data-depth={under.length} aria-hidden>
+      {[...under].reverse().map((i) => (
+        <i key={i} style={{ "--tilt": `${stackTilt(i)}deg` } as CSSProperties} data-pile={i}>
+          {thumb(i)}
+        </i>
+      ))}
+    </span>
+  );
+}
+
+/** a picture of the pile under the top one, or in the hand: small enough to be quick, large enough to read as itself */
+function PileFace({ src }: { src: string }) {
+  const url = useFileSrc(src, true, { width: 480 });
+  return url ? <img src={url} alt="" draggable={false} decoding="async" /> : null;
 }
 
 /** a stack at rest: the edges of the pictures under the one that shows (two at most) */

@@ -14,7 +14,7 @@ let board = "";
 
 test.describe.configure({ mode: "serial" });
 
-type Media = { id: string; src: string; name: string; w: number; h: number; stack?: unknown[]; stackAt?: number; fit?: string; crop?: { x: number; y: number; w: number; h: number } };
+type Media = { id: string; src: string; name: string; x: number; y: number; w: number; h: number; stack?: unknown[]; stackAt?: number; fit?: string; crop?: { x: number; y: number; w: number; h: number } };
 const media = () => page.evaluate(() => Object.values((window as unknown as { __foundation: { getState(): { media: Record<string, unknown> } } }).__foundation.getState().media)) as Promise<Media[]>;
 const placed = () => page.evaluate(() => (window as unknown as { __foundationBoard: () => { doc: { getMap(n: string): { toJSON(): Record<string, { by: string; name: string; at: number }> } } } }).__foundationBoard().doc.getMap("placed").toJSON());
 
@@ -90,27 +90,50 @@ test("two pictures put on the grid say who put them there, on the server's word"
   await expect(page.locator(".context-menu")).toHaveCount(0);
 });
 
-test("a picture dropped on another makes a stack; its tray walks it, sets fit and crop, and takes one out", async () => {
-  const [a, b] = await media();
+test("pictures dropped on another make a pile, each at its own tilt; its tray walks it, sets fit and crop; one is pulled off by hand, one taken out", async () => {
+  // a third picture, so the pile has two under its top
+  await page.locator('input[type="file"]').first().setInputFiles({ name: "amber.png", mimeType: "image/png", buffer: await png("#995c02", 440, 300) });
+  await expect.poll(async () => (await media()).filter((x) => x.src.startsWith("/files/")).length, { timeout: 20_000 }).toBe(3);
+  await frame(page, "all");
+  const [a, b, c] = await media();
   const A = page.locator(`[data-media-id="${a.id}"] .frame-body`);
-  const B = page.locator(`[data-media-id="${b.id}"] .frame-body`);
-  const from = (await B.boundingBox())!;
-  const to = (await A.boundingBox())!;
-  await page.mouse.move(from.x + from.width / 2, from.y + from.height / 2);
-  await page.mouse.down();
-  await page.mouse.move(from.x + from.width / 2 + 12, from.y + from.height / 2 + 12, { steps: 4 });
-  await page.mouse.move(to.x + to.width / 2, to.y + to.height / 2, { steps: 14 });
-  await expect(page.locator(`[data-media-id="${a.id}"].is-stack-target`)).toBeVisible();
-  await page.screenshot({ path: `${SHOTS}/02_dropping-on-a-picture-night.png` });
-  await page.mouse.up();
+  const dropOn = async (id: string, shot?: string) => {
+    const from = (await page.locator(`[data-media-id="${id}"] .frame-body`).boundingBox())!;
+    const to = (await A.boundingBox())!;
+    await page.mouse.move(from.x + from.width / 2, from.y + from.height / 2);
+    await page.mouse.down();
+    await page.mouse.move(from.x + from.width / 2 + 12, from.y + from.height / 2 + 12, { steps: 4 });
+    await page.mouse.move(to.x + to.width / 2, to.y + to.height / 2, { steps: 14 });
+    await expect(page.locator(`[data-media-id="${a.id}"].is-stack-target`)).toBeVisible();
+    if (shot) await page.screenshot({ path: `${SHOTS}/${shot}.png` });
+    await page.mouse.up();
+  };
+  await dropOn(b.id, "02_dropping-on-a-picture-night");
+  await expect.poll(async () => (await media()).length).toBe(2);
+  await page.mouse.move(2, 500);
+  await settle(page, 500);
+  await dropOn(c.id);
   await expect.poll(async () => (await media()).length).toBe(1);
   let m = (await media())[0];
   expect(m.id).toBe(a.id);
-  expect(m.stack?.length).toBe(1);
+  expect(m.stack?.length).toBe(2);
   await expect(page.locator(`[data-media-id="${a.id}"] .media-stack-count`)).toBeVisible();
   await page.mouse.move(2, 500);
-  await settle(page, 600);
+  await settle(page, 900);
+  // at rest it is a pile: the two pictures under the top one, each itself, each turned a little its own way
+  const pile = page.locator(`[data-media-id="${a.id}"] .media-pile > i`);
+  await expect(pile).toHaveCount(2);
+  const tilts = await pile.evaluateAll((els) => els.map((el) => getComputedStyle(el).rotate));
+  expect(tilts.every((t) => t !== "none" && t !== "0deg"), `tilted: ${tilts}`).toBe(true);
+  expect(new Set(tilts).size, "no two alike").toBe(2);
+  await expect(pile.first().locator("img")).toBeVisible();
   await page.screenshot({ path: `${SHOTS}/03_stack-at-rest-night.png` });
+  await page.evaluate((id) => (window as unknown as { __foundation: { setState(p: object): void } }).__foundation.setState({ snapRequest: { kind: "object", id, nonce: Math.random() } }), a.id);
+  await settle(page, 1400);
+  await page.mouse.move(2, 500);
+  await settle(page, 700);
+  await page.screenshot({ path: `${SHOTS}/03b_pile-close-up-night.png` });
+  await frame(page, "all");
 
   // the tray, under the card's foot
   await A.hover();
@@ -131,7 +154,7 @@ test("a picture dropped on another makes a stack; its tray walks it, sets fit an
   expect((await tray.boundingBox())!.height).toBeLessThan(48);
   const bar = page.locator(`[data-media-id="${a.id}"] .frame-header`);
   await expect(bar).toHaveCSS("visibility", "visible");
-  await expect(bar.locator("[data-media-at]")).toHaveText(/of 2/);
+  await expect(bar.locator("[data-media-at]")).toHaveText(/of 3/);
   const at0 = (await media())[0].stackAt ?? 0;
   await bar.locator('[data-media-act="next"]').click();
   await expect.poll(async () => (await media())[0].stackAt ?? 0).not.toBe(at0);
@@ -152,10 +175,51 @@ test("a picture dropped on another makes a stack; its tray walks it, sets fit an
   const shown = (m.stackAt ?? 0) === 0 ? m : (m.stack as Array<{ fit?: string; crop?: { w: number; h: number } }>)[(m.stackAt ?? 0) - 1];
   expect(shown.crop && shown.crop.w < 1 && shown.crop.h < 1).toBeTruthy();
   await page.screenshot({ path: `${SHOTS}/06_cropped-night.png` });
-  // out again: two cards
+  // the bar is the pile's handle: it moves all of it
+  await A.hover();
+  await settle(page, 400);
+
+  const hb = (await bar.locator(".frame-title").boundingBox())!;
+  const was = (await media())[0];
+  await page.mouse.move(hb.x + 4, hb.y + hb.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(hb.x + 64, hb.y + 40, { steps: 8 });
+  await page.mouse.up();
+  await settle(page, 600);
+  m = (await media())[0];
+  expect((await media()).length, "still one card").toBe(1);
+  expect(m.stack?.length, "all three went with it").toBe(2);
+  expect(Math.hypot(m.x - was.x, m.y - was.y), "and it moved").toBeGreaterThan(20);
+  // a drag on its face lifts the top picture off: it follows the pointer, the pile showing where it lay
+  const face = (await A.boundingBox())!;
+  await page.mouse.move(face.x + face.width / 2, face.y + face.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(face.x + face.width / 2 + 20, face.y + face.height / 2 + 20, { steps: 4 });
+  await page.mouse.move(face.x + face.width + 160, face.y + face.height / 2 + 60, { steps: 12 });
+  await expect(page.locator(".media-peel")).toBeVisible();
+  await expect(page.locator(`[data-media-id="${a.id}"] .media-host`)).toHaveClass(/is-peeled/);
+  await page.screenshot({ path: `${SHOTS}/06b_pulling-one-off-night.png` });
+  await page.mouse.up();
+  await expect(page.locator(".media-peel")).toHaveCount(0);
+  await expect.poll(async () => (await media()).length).toBe(2);
+  const [pileNow, off] = [(await media()).find((x) => x.id === a.id)!, (await media()).find((x) => x.id !== a.id)!];
+  expect(pileNow.stack?.length).toBe(1);
+  expect((off as unknown as { float: boolean }).float, "put down where it was let go").toBe(true);
+  expect(off.x).toBeGreaterThan(pileNow.x + 40);
+  await page.mouse.move(2, 500);
+  await settle(page, 600);
+  await page.screenshot({ path: `${SHOTS}/06c_one-off-the-pile-night.png` });
+  // let go back on the pile, nothing changes
+  const f2 = (await A.boundingBox())!;
+  await page.mouse.move(f2.x + f2.width / 2, f2.y + f2.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(f2.x + f2.width / 2 + 30, f2.y + f2.height / 2 + 10, { steps: 6 });
+  await page.mouse.up();
+  expect((await media()).length).toBe(2);
+  // and from the tray: the last one out, three cards again
   await A.hover();
   await tray.locator('[data-media-act="take-out"]').click();
-  await expect.poll(async () => (await media()).length).toBe(2);
+  await expect.poll(async () => (await media()).length).toBe(3);
   expect((await media()).every((x) => !x.stack?.length)).toBeTruthy();
 });
 

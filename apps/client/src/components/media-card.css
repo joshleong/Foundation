@@ -317,3 +317,80 @@ body.is-viewer .frame-card.media-card {
 .frame-anchor.bar-rise > .frame-card.media-card.ctx-active::after {
   opacity: 1;
 }
+
+/* ---------- a pile: the pictures under the top one, each itself, each at its own small tilt (MediaView StackPile) ----
+   2026-12-09, Josh: "I would like the stack to more physical as opposed to page, they should physically stack on top
+   of each other like a card stack, slightly varying the rotation and being able to be moved as a group with a handle,
+   but also being able to remove one image at a time." Each lies the frame's size behind the face, turned about its
+   middle by its own tilt (lib/mediaStack.ts stackTilt, under 4 degrees), so its corners show round the top picture;
+   a hairline and the sheet's shadow part one from the next. The bar moves the pile whole; a drag on its face lifts
+   the top picture off (.media-peel follows the pointer, the face clear under it so the pile shows). */
+.media-pile {
+  position: absolute;
+  z-index: -1;
+  inset: 0;
+  pointer-events: none;
+}
+.media-pile > i {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  border-radius: var(--radius-card);
+  background: var(--color-panel);
+  box-shadow:
+    0 0 0 1px var(--face-line),
+    var(--shadow-sheet);
+  rotate: var(--tilt, 0deg);
+  transition:
+    rotate var(--dur-pane) var(--ease-settle),
+    translate var(--dur-pane) var(--ease-settle);
+}
+/* and not quite square on one another: each a few px off the one above, as cards put down by hand lie */
+.media-pile > i:nth-last-child(1) {
+  translate: 4px 5px;
+}
+.media-pile > i:nth-last-child(2) {
+  translate: -5px 8px;
+}
+.media-pile > i:nth-last-child(3) {
+  translate: 7px 11px;
+}
+.media-pile > i > img,
+.media-peel > img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+/* in use (its chrome out, a crop drawn) the pile squares up under the face, so the bar and the line sit on a true edge */
+.frame-anchor:is(.is-hover, :focus-within, .dragging) > .frame-card.media-card:not(:has(.media-host.is-peeled)) > .media-pile > i,
+.frame-card.media-card.is-cropping > .media-pile > i {
+  rotate: 0deg;
+  translate: 0 0;
+}
+@media (hover: hover) {
+  .frame-anchor:hover > .frame-card.media-card:not(:has(.media-host.is-peeled)) > .media-pile > i {
+    rotate: 0deg;
+    translate: 0 0;
+  }
+}
+/* the top picture lifted off: its place is clear, the pile under it shows, tilted as it lies */
+.media-host.is-peeled {
+  visibility: hidden;
+}
+.media-peel {
+  position: fixed;
+  z-index: 80;
+  overflow: hidden;
+  border-radius: var(--radius-card);
+  background: var(--color-panel);
+  box-shadow: var(--shadow-card-lift);
+  scale: 1.025;
+  pointer-events: none;
+  cursor: grabbing;
+}
+@media (prefers-reduced-motion: reduce) {
+  .media-pile > i {
+    transition: none;
+  }
+}

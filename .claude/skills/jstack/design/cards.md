@@ -82,8 +82,14 @@ of each other, but also have the ability to have them overlap a little bit, and 
 and their fit inside the image frame."
 
 - **Dropping a thing on a thing of its kind stacks it.** A picture dropped on a picture makes one card
-  that holds both (a gallery): the edges of what is behind show at the foot and right (`play.md`),
-  there is one selection ring, and the tray walks the stack.
+  that holds both: there is one selection ring, and the bar walks the stack.
+- **A stack is a pile, not pages.** The owner, 2026-12-09: "more physical as opposed to page, they
+  should physically stack on top of each other like a card stack, slightly varying the rotation and
+  being able to be moved as a group with a handle, but also being able to remove one image at a
+  time." What is under the top one is drawn as itself (not as blank edges), each at a small tilt of
+  its own that it keeps, a few px off its neighbour; it squares up while the stack is in use. The
+  card's handle moves the whole pile; a drag on the top thing lifts that one off and puts it down
+  where it is let go. A counter and arrows alone make a stack read as a pager.
 - **Beside is not on.** Dropped next to it, it stays its own card; it overlaps only where the
   container lets cards overlap or the card is unlocked (`sections.md`).
 - **Fit and crop are the frame's, not the file's.** Fill or fit whole, and the crop, are set from the

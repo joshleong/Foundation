@@ -2607,7 +2607,7 @@ export function showMediaPicture(id: string, how: { step: number } | { to: numbe
 }
 
 /** take picture `index` out of a stack: it is a card again, beside the stack, at the size its card had */
-export function takeFromStack(id: string, index: number): MediaMeta | null {
+export function takeFromStack(id: string, index: number, at?: { x: number; y: number }): MediaMeta | null {
   const m = state.media[id];
   const took = m && takeOut(m, index);
   if (!m || !took) return null;
@@ -2616,15 +2616,16 @@ export function takeFromStack(id: string, index: number): MediaMeta | null {
     id: uid("media"),
     sectionId: m.sectionId,
     name: out.name,
-    x: m.x + m.w + 24,
-    y: m.y,
+    // pulled off the pile and put down (`at`, the section's content px): it floats there; from the tray, beside it
+    x: at ? Math.max(0, Math.round(at.x)) : m.x + m.w + 24,
+    y: at ? Math.max(0, Math.round(at.y)) : m.y,
     w: out.w,
     h: out.h,
     src: out.src,
     media: "image",
     autoplay: false,
     muted: true,
-    float: m.float,
+    float: at ? true : m.float,
     bornAt: Date.now(),
     ...(out.fit ? { fit: out.fit } : {}),
     ...(out.crop ? { crop: out.crop } : {}),

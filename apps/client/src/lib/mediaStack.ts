@@ -146,6 +146,20 @@ export function takeOut(card: StackCard, index: number): { patch: StackPatch; ou
   return { patch, out };
 }
 
+/**
+ * A pile is physical (2026-12-09, Josh: "they should physically stack on top of each other like a card stack,
+ * slightly varying the rotation"): each picture lies at a tilt of its own, by its place in the stack, so a picture
+ * keeps its tilt as the pile is turned through. Degrees, never more than 4 either way, never two neighbours alike.
+ */
+export const STACK_TILTS = [-3.2, 2.6, -1.4, 3.6, -2.4, 1.8] as const;
+export const stackTilt = (index: number): number => STACK_TILTS[((index % STACK_TILTS.length) + STACK_TILTS.length) % STACK_TILTS.length];
+/** the pictures lying under the one that shows, nearest the top first (the next ones round the stack), `max` at most */
+export function pileUnder(count: number, at: number, max = 3): number[] {
+  const out: number[] = [];
+  for (let k = 1; k < count && out.length < max; k++) out.push((at + k) % count);
+  return out;
+}
+
 /** the next (+1) or the one before (-1), round the stack */
 export function stepStack(card: StackCard, delta: number): StackPatch {
   const n = pictures(card).length;

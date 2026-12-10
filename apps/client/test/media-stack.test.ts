@@ -144,3 +144,15 @@ test("a crop fills the frame (cover) or shows whole in it (contain), in the pict
   const plain = placePicture({ w: 300, h: 200 }, null, undefined, undefined);
   assert.deepEqual(plain.clip, { left: 0, top: 0, width: 300, height: 200 });
 });
+
+test("a pile is physical: each picture has a small tilt of its own, and the ones under the top are the next round the stack", async () => {
+  const { STACK_TILTS, stackTilt, pileUnder } = await import("../src/lib/mediaStack");
+  for (let i = 0; i < 12; i++) {
+    assert.ok(Math.abs(stackTilt(i)) <= 4 && Math.abs(stackTilt(i)) >= 1, `picture ${i} lies at a small tilt`);
+    assert.notEqual(stackTilt(i), stackTilt(i + 1), "two neighbours never lie alike");
+    assert.equal(stackTilt(i), stackTilt(i + STACK_TILTS.length), "a picture keeps its tilt");
+  }
+  assert.deepEqual(pileUnder(2, 0), [1]);
+  assert.deepEqual(pileUnder(5, 3), [4, 0, 1], "three at most, the nearest first, round the stack");
+  assert.deepEqual(pileUnder(1, 0), []);
+});
