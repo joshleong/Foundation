@@ -288,3 +288,32 @@
 body.is-viewer .frame-card.media-card {
   cursor: default;
 }
+
+/* ---------- a picture's ring and rim (2026-12-09, Josh: "slightly more grey edge on the sides, and not so much of the
+   white stroke on the image") ----------
+   The selection ring was drawn on the picture's own edge, 2.5 px, over the carrier's 4 px rim: little grey showed
+   and the stroke sat on the image. It goes round the carrier now, as every card's one ring does (App.css "One
+   selection ring"), and is 1.5 px for a picture, so the whole rim shows beside the image and nothing is drawn on it. */
+.frame-anchor.bar-rise > .frame-card.media-card.ctx-active {
+  box-shadow: none;
+}
+.frame-anchor.bar-rise > .frame-card.media-card::after {
+  inset: auto;
+  top: calc(-1px - var(--ring-top, 0px));
+  bottom: calc(-1px - max(var(--ring-bottom, 0px), var(--ring-x, 0px)));
+  left: calc(-1px - var(--ring-x, 0px));
+  right: calc(-1px - var(--ring-x, 0px));
+  border: 0;
+  border-radius: calc(var(--radius-card) + var(--ring-x, 0px));
+  box-shadow: 0 0 0 1.5px var(--select);
+  opacity: 0;
+  transition:
+    top var(--dur-quick) var(--ease-out-soft) 140ms,
+    bottom var(--dur-quick) var(--ease-out-soft) 140ms,
+    left var(--dur-quick) var(--ease-out-soft) 140ms,
+    right var(--dur-quick) var(--ease-out-soft) 140ms,
+    border-radius var(--dur-quick) var(--ease-out-soft) 140ms;
+}
+.frame-anchor.bar-rise > .frame-card.media-card.ctx-active::after {
+  opacity: 1;
+}
