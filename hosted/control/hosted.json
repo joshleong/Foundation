@@ -1,0 +1,32 @@
+{
+  "name": "control",
+  "title": "Control",
+  "sibling": "Control",
+  "image": "ubuntu:24.04",
+  "source": { "sibling": "Control", "git": "HEAD", "to": "/src/control" },
+  "files": "/foundation/recipe",
+  "egress": "setup only (apt, rustup, crates.io, the Rune git repo); controld serves with none",
+  "setup_minutes": 5,
+  "setup": [
+    "export DEBIAN_FRONTEND=noninteractive && apt-get update && apt-get install -y --no-install-recommends build-essential pkg-config libssl-dev ca-certificates curl nodejs",
+    "curl -sSf https://sh.rustup.rs | sh -s -- -y --profile minimal --default-toolchain none",
+    ". /root/.cargo/env && cd /src/control && rustup toolchain install",
+    ". /root/.cargo/env && cd /src/control && cargo build -p controld --locked",
+    "install -m 755 /src/control/target/debug/control /usr/local/bin/control && mkdir -p /var/lib/control /foundation/in /foundation/out"
+  ],
+  "start": "cd /src/control && export CONTROL_HOME=/var/lib/control && (control serve --port 7716 > /var/log/controld.log 2>&1 &) && exec node /foundation/recipe/forward.mjs 7717 7716",
+  "port": 7717,
+  "health": "/api/health",
+  "env": { "CONTROL_HOME": "/var/lib/control", "CONTROL_URL": "http://127.0.0.1:7716" },
+  "out": [
+    { "name": "projects", "file": "projects.csv", "about": "one row per project in Control's registry (control.toml): kind, whether its checkout is present, branch, head, dirty files, ahead/behind, commits this week, open issues and pull requests, CI" },
+    { "name": "services", "file": "services.csv", "about": "one row per local service Control watches (Foundation on :4410 among them): its address and whether it answered" },
+    { "name": "tools", "file": "tools.csv", "about": "one row per harness, model runtime, machine or build tool Control looks for: found or not, version, how it signs in, the next step when missing" },
+    { "name": "todos", "file": "todos.csv", "about": "one row per to-do in Control (open, done or dismissed), with the key it is named by" }
+  ],
+  "in": [
+    { "name": "todos", "file": "todos.csv", "about": "key,title,detail,area,status: each row adds or rewords the to-do named by key and sets it open or done; words only, never a runnable action; nothing is deleted" }
+  ],
+  "exporter": "export.mjs",
+  "importer": "import.mjs"
+}
