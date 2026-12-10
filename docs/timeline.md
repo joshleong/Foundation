@@ -48,6 +48,7 @@ A section that hosts a `grid` card **is** that grid: its timeline is the child g
 | Changes | `card.*`, `section.*`, `wire.*` | the document itself: what each burst added, removed, moved to another section, dragged or resized inside one (`card.place`), renamed or edited (words, cells, settings), per actor |
 | Chat | `chat.ask`, `chat.answer`, `chat.message`, `huddle` | an ask to an agent and its answer; a ChatForm message in a conversation that has a card on the grid, or sent with a place link; a huddle on the grid |
 | Voice and video | `note.audio`, `note.video` | a media card with `note` arrives in the document |
+| Changes (builds) | `build.commit` | the This computer watch sees a commit in a project's checkout (`localdev.ts` `recordCommits`): on that project's section, at the commit's time, the system's, once per commit (`requestKey`) |
 
 **One order, the same for every reader.** An event that comes from the document is stamped with the time of the burst that keeps its change, never earlier: the board rebuilt at an event's moment always holds that event's change (tested by replaying a person's session step by step). Events at one moment keep the order the server recorded them in (the row's place), so every read and every reader sees the same sequence. A stretch of typing in one card is one `card.edit` per person until they pause a minute (`FOUNDATION_TIMELINE_EDIT_QUIET_MS`); dragging and resizing one card is one `card.place` until they leave it 20 s; every keystroke and every step of a drag is still in the history, and plays.
 

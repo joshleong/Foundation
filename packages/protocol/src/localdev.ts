@@ -3,9 +3,10 @@
  * different sections of changes and progress … indicate that these are being generated locally").
  *
  * One grid, `LOCAL_GRID_ID`, that the server keeps for the computer it runs on: a section per project someone is
- * building here (a git repository, its worktrees folded into it), and in each three `local` cards: the latest
- * picture of the work (`node: "preview"`), where the sessions on it stand (`"progress"`), and what changed in the
- * checkout (`"changes"`). The server reads Claude Code's transcripts, T3's threads and git, and writes what it
+ * building here (a git repository, its worktrees folded into it), and in each `local` cards: the app running, or the
+ * latest picture of the work (`node: "preview"`), what changed in the checkout (`"changes"`), and one card per session
+ * on it (`"session"`, 2026-12-10), wired into the Preview: who is building what. A project's commits are on its
+ * section's timeline (`build.commit`, recorded by the watch, never by a route). The server reads Claude Code's transcripts, T3's threads and git, and writes what it
  * found into two maps that only it writes (like `collections`): `local` (project key → LocalProject) and
  * `localWatch` ("state" → LocalWatch). Nothing here is ever written back to a project.
  */
@@ -14,9 +15,27 @@
 export const LOCAL_GRID_ID = "this-computer";
 export const LOCAL_GRID_NAME = "This computer";
 
-/** what each of a project's three cards shows */
-export const LOCAL_NODES = ["preview", "progress", "changes"] as const;
-export type LocalNode = (typeof LOCAL_NODES)[number];
+/** the cards laid once for each project: the running app (or its newest picture) and what changed in git */
+export const LOCAL_NODES = ["preview", "changes"] as const;
+/**
+ * A session on the project as a card of its own (2026-12-10, Josh: "sessions can be live much like chatform chats in
+ * the grid as well as a primitive"): `node: "session"`, `source` the project's key, `sessionId` the session's id
+ * (a transcript's, or a T3 thread's). The server lays one for each session the project lists and takes it away when
+ * the project no longer lists it; its face reads the session from the `local` map, so the card holds no copy.
+ * (It took the place of the one Progress card that listed them all.)
+ */
+export const LOCAL_SESSION = "session";
+export type LocalNode = (typeof LOCAL_NODES)[number] | typeof LOCAL_SESSION;
+/**
+ * The wire from a session to the app it builds: the session card's out port and the Preview card's in port, found by
+ * name (their ids are the board's usual random ones). The server lays the wire with the card; cut, it stays cut.
+ */
+export const LOCAL_PORT = { builds: "builds", app: "app" } as const;
+
+/** the session a session card stands for, in its project as the open grid has it */
+export function localSessionOf(p: LocalProject | undefined, id: string | undefined): LocalSession | undefined {
+  return id ? p?.sessions.find((s) => s.id === id) : undefined;
+}
 
 /** where a session runs: the Claude desktop app's Code tab, the Claude Code CLI (or SDK), or a T3 / Vision Code thread */
 export type LocalSource = "claude-desktop" | "claude-cli" | "t3";

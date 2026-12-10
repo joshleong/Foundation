@@ -50,6 +50,7 @@ export const TIMELINE_KINDS = {
   "section.move": { lane: "changes", span: false },
   "wire.add": { lane: "changes", span: false },
   "wire.remove": { lane: "changes", span: false },
+  "build.commit": { lane: "changes", span: false }, // a commit in a This computer project's checkout, seen by the watch (localdev.ts)
   // what was said
   "chat.message": { lane: "chat", span: false }, // in a conversation on this place (a chat card), or sent with a link to it
   "chat.ask": { lane: "chat", span: false }, // a person's ask to an agent here

@@ -3512,7 +3512,7 @@
       "kind": "plan",
       "milestone": "crew",
       "area": "agent",
-      "status": "backlog",
+      "status": "review",
       "body": "Josh, 2026-12-09: \"a Grid that is showing all of the agents that are working together in different sessions on the same project … sessions can be live much like chatform chats in the grid as well as a primitive, you can see the sessions connected to a section that has the vibe coded app running and building, that knows it's github repo, and the neuron view is fully hooked up. the timeline is showing the builds in the past, and we can review the project live while multiple agents are working on it.\" Done so far (§0.61): This computer gathers Claude Code, Vision Code's and Foundation's T3 sessions by repository, knows its GitHub, frames the running app and opens a T3 thread from its card. Next: a session as its own card (a primitive like a chat card: its live steps and last words; a T3 thread continuable from it), wired to the project's app card; commits and CI runs on the project section's timeline; the neuron view showing a session's inputs (the repository, the brief) and outputs (the branch, the PR, the preview). Then Vision's T3 fork's changes (card vision-code-0-1)."
     },
     {
