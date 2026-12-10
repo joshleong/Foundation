@@ -16,23 +16,15 @@
  */
 
 import { pageInBrowser, type LinkDoc, type Port } from "@foundation/protocol";
+import { portAt } from "./carries";
+import { centreOf, type CentreObject, type NeuronCentre } from "./centre";
 
 export type NeuronSubject = { kind: "grid" } | { kind: "section"; id: string } | { kind: "card"; id: string };
 
-/** a card as the model needs it (any object on the board) */
-export interface NeuronObject {
-  id: string;
+/** a card as the model needs it (any object on the board): what it is, its ports, and what it holds (centre.ts) */
+export interface NeuronObject extends CentreObject {
   sectionId: string;
-  name: string;
-  kind: "table" | "map" | "note" | "media" | "panel";
-  /** a panel's own kind: app, connector, machine … */
-  panel?: string;
-  connector?: string;
-  url?: string;
   via?: string;
-  mcp?: string;
-  ports?: Port[];
-  outputs?: Record<string, unknown>;
   fromMachine?: unknown;
 }
 export interface NeuronSection {
@@ -46,6 +38,8 @@ export interface NeuronSnapshot {
   sections: Record<string, NeuronSection>;
   objects: NeuronObject[];
   links: LinkDoc[];
+  /** a table's rows as they would leave it (centre.ts tableRowsOf, from the workbook); absent: not known here */
+  rowsOf?: (tableId: string) => string[][];
 }
 
 /** one end of a lane: a card (or a section standing as a wire's end), and where it sits */
@@ -102,6 +96,8 @@ export interface NeuronModel {
   openOut: NeuronOpenPort[];
   systems: NeuronSystem[];
   inside: number;
+  /** a card: itself in small, and what it sends and takes, typed (centre.ts) */
+  centre?: NeuronCentre;
   /** the subject isn't on the board (removed meanwhile) */
   missing?: boolean;
 }
@@ -133,14 +129,8 @@ export function sectionTree(sections: Record<string, NeuronSection>, id: string)
 
 const kindOf = (o: NeuronObject) => (o.kind === "panel" ? (o.panel ?? "app") : o.kind);
 
-/** a port's name on a card that has no port list (a table's rows or cell, a note's text) */
-function portName(o: NeuronObject | undefined, port: string): { name: string; type?: string } {
-  const p = o?.ports?.find((x) => x.id === port);
-  if (p) return { name: p.name, type: p.type };
-  if (o?.kind === "table") return { name: port === "rows" ? "rows" : port, type: "data" };
-  if (o?.kind === "note") return { name: "text", type: "text" };
-  return { name: port };
-}
+/** a wire's end, named and typed by carries.ts: a panel's port, a table's rows or cell, a note's text, a section's */
+const portName = (o: NeuronObject | undefined, isSection: boolean, port: string, dir: "in" | "out") => portAt(o?.kind ?? (isSection ? "section" : undefined), port, dir, o?.ports);
 
 export function buildNeuron(snap: NeuronSnapshot, subject: NeuronSubject): NeuronModel {
   const byId = new Map(snap.objects.map((o) => [o.id, o]));
@@ -192,8 +182,8 @@ export function buildNeuron(snap: NeuronSnapshot, subject: NeuronSubject): Neuro
     }
     const from = byId.get(l.from.panel);
     const to = byId.get(l.to.panel);
-    const src = portName(from, l.from.port);
-    const dst = portName(to, l.to.port);
+    const src = portName(from, !!snap.sections[l.from.panel], l.from.port, "out");
+    const dst = portName(to, !!snap.sections[l.to.panel], l.to.port, "in");
     const lane: NeuronLane = {
       id: l.id,
       dir: a ? "out" : "in",
@@ -235,7 +225,9 @@ export function buildNeuron(snap: NeuronSnapshot, subject: NeuronSubject): Neuro
           ? `${/^[aeiou]/i.test(kindOf(insideCards[0])) ? "An" : "A"} ${kindOf(insideCards[0])} card${secName(insideCards[0].sectionId) ? ` in ${secName(insideCards[0].sectionId)}` : ""}`
           : "";
 
-  return { subject, board: snap.board, title, what, cards: insideCards.map((o) => end(o.id)), inputs, outputs, openIn, openOut, systems, inside: within, ...(missing ? { missing } : {}) };
+  const centre = subject.kind === "card" && insideCards[0] ? centreOf(insideCards[0], { byId, links: snap.links, rowsOf: snap.rowsOf }) : undefined;
+
+  return { subject, board: snap.board, title, what, cards: insideCards.map((o) => end(o.id)), inputs, outputs, openIn, openOut, systems, inside: within, ...(centre ? { centre } : {}), ...(missing ? { missing } : {}) };
 }
 
 /** a subject as a short key (the view's identity, and its place in session storage) */

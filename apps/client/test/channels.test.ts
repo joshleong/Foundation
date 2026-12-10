@@ -44,7 +44,8 @@ test("the neuron view counts a formula across a section's edge as a flow in and 
     links: [{ id: "w1", from: { panel: "feed", port: "orders" }, to: { panel: "parts", port: "rows" }, label: "orders" }, ...sheetChannelLinks(channels)],
   };
   const report = buildNeuron(snap, { kind: "section", id: "rep" });
-  assert.deepEqual(report.inputs.map((l) => `${l.outer.name}>${l.inner.name}:${l.type}:${l.label}`).sort(), ["Feed>Summary:data:formula", "Inventory>Summary:data:formula", "Parts>Summary:data:formula", "Target>Summary:text:formula"]);
+  // (2026-12-09) a formula reads a section as its counts (cards, tables, notes: gridNames.ts), which are numbers, not rows
+  assert.deepEqual(report.inputs.map((l) => `${l.outer.name}>${l.inner.name}:${l.type}:${l.label}`).sort(), ["Feed>Summary:data:formula", "Inventory>Summary:number:formula", "Parts>Summary:data:formula", "Target>Summary:text:formula"]);
   assert.equal(report.outputs.length, 0);
   const inventory = buildNeuron(snap, { kind: "section", id: "inv" });
   assert.equal(inventory.outputs.length, 4, "what Summary reads leaves Inventory");

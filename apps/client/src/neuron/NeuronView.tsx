@@ -28,6 +28,7 @@ import { toneOf } from "../shell/ports";
 import { floorInsets, setUi, toast, toggleTool, useUi } from "../state/ui";
 import { activeBoard } from "../sync/board";
 import { revertTo, wireHistory, type WireEntry, type WireStep } from "./history";
+import { tableRowsOf } from "./centre";
 import { blankTemplates, buildNeuron, mcpAddress, sectionTree, subjectKey, type NeuronLane, type NeuronObject, type NeuronSnapshot, type NeuronSubject, type NeuronTemplate } from "./model";
 import { ingest } from "../lib/ingest";
 import { openUrlAsPanel } from "../shell/CommandBar";
@@ -55,7 +56,17 @@ function snapshot(): NeuronSnapshot {
     objects: [...Object.values(st.tables).map(as("table")), ...Object.values(st.maps).map(as("map")), ...Object.values(st.notes).map(as("note")), ...Object.values(st.media).map(as("media")), ...Object.values(st.panels).map(as("panel"))],
     // wires, and the channels that aren't wires (a formula's, a map's rows): one list of what flows (shell/channels.ts)
     links: [...Object.values(st.links), ...sheetChannelLinks()],
+    // a table's rows as they would leave it, read from the workbook only when asked (the centre of a table's view)
+    rowsOf: (id) => tableRowsOf(workbook, id),
   };
+}
+
+/** changes when the subject's own cells do, if it is a table (cells live in the workbook, not the store) */
+function useCellsTick(subject: NeuronSubject): number {
+  const [n, setN] = useState(0);
+  const table = subject.kind === "card" && getState().tables[subject.id] ? subject.id : null;
+  useEffect(() => (table ? workbook.subscribe(table, () => setN((x) => x + 1)) : undefined), [table]);
+  return n;
 }
 
 /** changes when the board's sections, cards or wires do (the store keeps each map's identity until it changes) */
@@ -103,8 +114,9 @@ function NeuronLive({ subject, from, leaving }: { subject: NeuronSubject; from: 
   const ui = useUi();
   const tick = useBoardTick();
   const channels = useChannelsTick();
+  const cells = useCellsTick(subject);
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  const snap = useMemo(snapshot, [tick, channels]);
+  const snap = useMemo(snapshot, [tick, channels, cells]);
   const model = useMemo(() => buildNeuron(snap, subject), [snap, subject]);
   const board = snap.board;
   const canWrite = ui.role !== "viewer";

@@ -42,10 +42,11 @@ test("a section: wires across its edge are lanes, typed by the port they leave; 
     ["l1", "cad", "in", "Vision", "BomForm", "Design"],
     ["l2", "text", "in", "Brief", "BomForm", "Design"],
   ]);
-  // out of a table by its rows, and out of the section itself (a section standing as a wire's end)
+  // out of a table by its rows, and out of the section itself (a section standing as a wire's end); into one cell
+  // of a table, which carries one value as text (server machineio.ts; neuron/carries.ts cellPort)
   assert.deepEqual(m.outputs.map((l) => [l.id, l.type, l.port, l.outer.name, l.feeds]), [
     ["l4", "data", "rows", "Plan", "plan"],
-    ["l5", "data", "section", "Plan", "plan"],
+    ["l5", "text", "section", "Plan", "plan"],
   ]);
   assert.equal(m.inside, 1, "BomForm → Cert programs runs inside it");
   // nothing on a note's wire is known here; a panel's output is

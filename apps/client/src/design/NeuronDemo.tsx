@@ -25,9 +25,9 @@ const SNAP: NeuronSnapshot = {
   objects: [
     { id: "bom", sectionId: "supply", name: "BomForm", kind: "panel", panel: "connector", connector: "bomform", ports: [port("b_in", "in", "in", "json"), port("b_out", "out", "out", "json"), port("b_crit", "Critical · undocumented", "out", "data", "critical.undocumented")], outputs: { b_crit: { rows: [{ partNumber: "05506-10254" }, { partNumber: "05506-10311" }] } } },
     { id: "part", sectionId: "supply", name: "Airform BOM", kind: "panel", panel: "app", url: "https://partform.apps.normallab.co/", ports: [] },
-    { id: "crit", sectionId: "supply", name: "Critical · undocumented · from BomForm", kind: "table" },
+    { id: "crit", sectionId: "supply", name: "Critical · undocumented · from BomForm", kind: "table", colTypes: [null, null, null, null, "number"] },
     { id: "vision", sectionId: "design", name: "Vision", kind: "panel", panel: "connector", connector: "vision", ports: [port("v_out", "out", "out", "cad")], outputs: { v_out: { name: "fan-hub-rev-c.step", url: "/files/f1" } } },
-    { id: "brief", sectionId: "design", name: "Fan hub brief", kind: "note" },
+    { id: "brief", sectionId: "design", name: "Fan hub brief", kind: "note", text: "Fan hub, rev C.\nKeep the shroud under 2 kg and the hub at 6 bolts.\n\nBOM lines to BomForm by Friday; FactoryForm builds the first ten." },
     { id: "stations", sectionId: "floor", name: "Stations", kind: "table" },
     { id: "ff", sectionId: "floor", name: "FactoryForm", kind: "panel", panel: "connector", connector: "factoryform", ports: [port("f_in", "in", "in", "bom")] },
   ],
@@ -38,6 +38,15 @@ const SNAP: NeuronSnapshot = {
     { id: "l4", from: { panel: "crit", port: "rows" }, to: { panel: "stations", port: "rows" }, label: "parts to chase" },
     { id: "l5", from: { panel: "bom", port: "b_out" }, to: { panel: "ff", port: "f_in" }, label: "BOMs & critical parts" },
   ],
+  // the table's rows as they would leave it (neuron/centre.ts tableRowsOf reads the workbook in the app)
+  rowsOf: (id) =>
+    id === "crit"
+      ? [
+          ["partNumber", "name", "vendor", "docStatus", "qty"],
+          ["05506-10254", "R32 compressor", "Mitsubishi", "missing", "1"],
+          ["05506-10311", "Digital expansion valve", "", "requested", "2"],
+        ]
+      : [],
 };
 
 const outlet = (id: string, name: string, from: string, columns: string[], rows: number, sample: Outlet["sample"], port?: string): Outlet => ({ id, name, from, columns, rows, sample, ...(port ? { port } : {}) });
@@ -197,7 +206,7 @@ export function NeuronDemo() {
       </div>
       <div className="adapt-row">
         <div style={{ width: 520 }}>
-          <div className="design-note">A card (a fed table), 520 px: the subject first, then in and out · a viewer: nothing to pull, no address</div>
+          <div className="design-note">A card (a fed table), 520 px: the table itself at the centre (its header, column types, first rows), what it takes and sends with each type, then in and out · a viewer: nothing to pull, no address</div>
           <div data-design-neuron="card">
             <NeuronFrame
               inline
@@ -217,6 +226,10 @@ export function NeuronDemo() {
           </div>
         </div>
         <div style={{ width: 400 }}>
+          <div className="design-note">A note, 400 px: its words as written, its one way out (text · its length, its first words) and its one way in</div>
+          <div data-design-neuron="note">
+            <NeuronFrame inline model={buildNeuron(SNAP, { kind: "card", id: "brief" })} crumbs={[{ label: "Grid", subject: { kind: "grid" } }]} console={{ state: "ok", lines: [] }} mcp={null} canWrite={false} />
+          </div>
           <div className="design-note">The grid, 400 px · its console can't be read</div>
           <div data-design-neuron="grid">
             <NeuronFrame inline model={buildNeuron(SNAP, { kind: "grid" })} crumbs={[{ label: "Grid", subject: { kind: "grid" } }]} outlets={{ bom: { state: "loading", outlets: [] }, part: OUTLETS.part }} console={{ state: "error", lines: [], why: "Can't reach the Foundation server" }} mcp={MCP} onConnect={none} canWrite onCopy={none} onGoLive={none} />

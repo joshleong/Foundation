@@ -32,6 +32,7 @@ import type { NeuronEnd, NeuronLane, NeuronMake, NeuronModel, NeuronSubject, Neu
 import type { WireEntry } from "./history";
 import { clampTo, fieldBottom, floatNodes, portYs, roadPoints, roundedPath, type P } from "./roads";
 import { vehicleOf, VEHICLE_SHAPES } from "./vehicles";
+import { CentreView } from "./CentreView";
 
 export interface OutletsState {
   state: "loading" | "ok";
@@ -1425,6 +1426,8 @@ export function NeuronFrame(p: NeuronFrameProps) {
                         {m.inside > 0 && ` · ${m.inside} wire${m.inside === 1 ? "" : "s"} inside it`}
                       </p>
                     </div>
+                    {/* a card: itself in small, and what comes in and leaves it, typed (centre.ts) */}
+                    {m.centre && <CentreView centre={m.centre} glyph={glyph(m.cards[0]?.kind ?? "app")} kindWord={m.cards[0]?.kind ?? "card"} />}
                     {m.subject.kind !== "card" && m.cards.length > 0 && (
                       <ul className="neuron-cards" aria-label="What's in it">
                         {m.cards.slice(0, 24).map((c) => (

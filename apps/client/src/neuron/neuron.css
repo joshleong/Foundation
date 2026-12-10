@@ -1889,3 +1889,275 @@ a.neuron-commit-sha:hover {
   border-color: var(--color-agent);
   color: var(--color-raise);
 }
+
+/* ==== the centre of a card's view, 2026-12-09 (Josh: "the neuron view should always show the primitive at the center
+   of the neuron view, to get an idea of what the data is actually going to export and the type"): the card itself in
+   small, then what comes in on the left and what leaves on the right, each with its type, its shape and a sample ==== */
+.neuron-centre {
+  display: grid;
+  gap: var(--space-3);
+  min-width: 0;
+}
+/* the primitive: the card's own content, small, on the face's paper */
+.neuron-prim {
+  display: grid;
+  gap: var(--space-2);
+  min-width: 0;
+  padding: var(--space-3);
+  border: 1px solid var(--color-line);
+  border-radius: var(--radius-card);
+  background: var(--color-abyss);
+  color: var(--color-frost);
+  font: 400 var(--text-12) / 1.45 var(--font-sans);
+}
+.neuron-prim-words {
+  margin: 0;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  display: -webkit-box;
+  -webkit-line-clamp: 6;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+.neuron-prim-empty {
+  margin: 0;
+  color: var(--color-dim);
+}
+.neuron-prim-more {
+  color: var(--color-dim);
+  font-size: var(--text-11);
+}
+.neuron-prim-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.neuron-prim.is-table {
+  overflow-x: auto;
+}
+.neuron-prim table {
+  width: 100%;
+  border-collapse: collapse;
+  table-layout: fixed;
+}
+.neuron-prim th,
+.neuron-prim td {
+  padding: 3px var(--space-2);
+  border-bottom: 1px solid var(--color-line);
+  text-align: left;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.neuron-prim th {
+  font-weight: 600;
+  vertical-align: bottom;
+}
+.neuron-prim th > span {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+/* a column's type, under its name */
+.neuron-prim th > i {
+  display: block;
+  color: var(--color-dim);
+  font: 500 var(--text-11) / 1.3 var(--font-code);
+  font-style: normal;
+}
+.neuron-prim tr:last-child td {
+  border-bottom: 0;
+}
+.neuron-prim.is-map ul {
+  display: grid;
+  gap: var(--space-1);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.neuron-prim.is-map li {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  column-gap: var(--space-2);
+}
+.neuron-prim.is-map li > i {
+  font-style: normal;
+  color: var(--color-dim);
+}
+.neuron-prim.is-map small {
+  grid-column: 2;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--color-dim);
+  font-size: var(--text-11);
+}
+.neuron-prim-facts {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+  min-width: 0;
+}
+.neuron-prim-facts .neuron-prim-chip {
+  padding: 0 var(--space-2);
+  border: 1px solid var(--color-line);
+  border-radius: var(--radius-card);
+  color: var(--color-mist);
+  font-size: var(--text-11);
+}
+/* a picture, or a pile: the top one as itself, the ones under it lying tilted */
+.neuron-prim-pile {
+  position: relative;
+  display: grid;
+  place-items: center;
+  height: 160px;
+  padding: var(--space-3);
+}
+.neuron-prim-sheet {
+  grid-area: 1 / 1;
+  display: block;
+  max-width: 100%;
+  max-height: 136px;
+  border-radius: var(--radius-card);
+  overflow: hidden;
+  background: var(--color-panel);
+  box-shadow: var(--shadow-sheet);
+  outline: 1px solid var(--color-media-outline);
+  outline-offset: -1px;
+}
+.neuron-prim-sheet[data-depth="1"] {
+  rotate: -4deg;
+  translate: -6px 2px;
+}
+.neuron-prim-sheet[data-depth="2"] {
+  rotate: 5deg;
+  translate: 6px 3px;
+}
+.neuron-prim-sheet img {
+  display: block;
+  max-width: 100%;
+  max-height: 136px;
+  object-fit: contain;
+}
+.neuron-prim-blank {
+  display: block;
+  width: 120px;
+  height: 90px;
+}
+/* in on the left, out on the right: the centre's own sides */
+.neuron-io {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--space-3);
+}
+.neuron-io-side {
+  display: grid;
+  align-content: start;
+  gap: var(--space-2);
+  min-width: 0;
+}
+.neuron-io-side.is-out {
+  text-align: right;
+}
+.neuron-io-cap {
+  color: var(--color-dim);
+  font: 500 var(--text-11) / 1.4 var(--font-sans);
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+.neuron-io-side ul {
+  display: grid;
+  gap: var(--space-2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.neuron-io-none {
+  margin: 0;
+  color: var(--color-mist);
+  font-size: var(--text-11);
+  text-wrap: pretty;
+}
+.neuron-give {
+  position: relative;
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+  padding: var(--space-2) var(--space-3);
+  border: 1px solid var(--color-line);
+  border-radius: var(--radius-card);
+  background: var(--color-raise);
+}
+/* only a formula reads it, or nothing reads it now: flatter, dashed, apart from what does leave */
+.neuron-give:not(.is-read) {
+  border-style: dashed;
+}
+.neuron-give.is-formula {
+  background: transparent;
+}
+.neuron-give-head {
+  display: flex;
+  align-items: baseline;
+  gap: var(--space-2);
+  min-width: 0;
+}
+.neuron-io-side.is-out .neuron-give-head {
+  flex-direction: row-reverse;
+}
+.neuron-give-head b {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font: 600 var(--text-12) / 1.3 var(--font-sans);
+}
+.neuron-give-who {
+  margin-inline-start: auto;
+  color: var(--color-dim);
+  font-size: var(--text-11);
+  white-space: nowrap;
+}
+.neuron-io-side.is-out .neuron-give-who {
+  margin-inline: 0 auto;
+}
+/* the plug, in its type's tone, on the side it meets the wire */
+.neuron-give-plug {
+  position: absolute;
+  top: var(--space-2);
+  bottom: var(--space-2);
+  width: 3px;
+  border-radius: 2px;
+  background: var(--tone);
+}
+.neuron-io-side.is-in .neuron-give-plug {
+  left: -2px;
+}
+.neuron-io-side.is-out .neuron-give-plug {
+  right: -2px;
+}
+.neuron-give:not(.is-read) .neuron-give-plug {
+  opacity: 0.45;
+}
+.neuron-give-shape {
+  color: var(--color-frost);
+  font: 600 var(--text-11) / 1.35 var(--font-code);
+  overflow-wrap: anywhere;
+}
+.neuron-give-sample {
+  color: var(--color-mist);
+  font-size: var(--text-11);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.neuron-stage.is-narrow .neuron-io {
+  grid-template-columns: minmax(0, 1fr);
+}
+.neuron-stage.is-narrow .neuron-io-side.is-out {
+  text-align: left;
+}
