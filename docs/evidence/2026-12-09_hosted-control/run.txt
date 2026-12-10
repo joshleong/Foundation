@@ -1,0 +1,91 @@
+-- the first run: Start prepared Control's image through the loader (unfilmed) --
+00:35:09 board hosted-control-mxhf7r1g
+00:35:15 laid: machine pnl_mxhf7wtyjgutj (control-511d), page pnl_mxhf7wtyhtdto; state absent, hosted ready, in ports todos
+00:35:19 Start pressed (“Start Control on Kiri”)
+00:35:20 pulling · ready · 
+00:35:23 starting · building · Preparing Control: setup 1 of 5 (apt-get update -qq && apt-get install -y -qq --no-install-re)…
+00:36:11 starting · building · Preparing Control: setup 2 of 5 (curl -sSf https://sh.rustup.rs | sh -s -- -y -q --profile mi)…
+00:36:14 starting · building · Preparing Control: setup 3 of 5 (. /root/.cargo/env && rustup toolchain install)…
+00:36:50 starting · building · Preparing Control: setup 4 of 5 (. /root/.cargo/env && cargo build -q -p controld --locked)…
+00:40:12 starting · building · Preparing Control: setup 5 of 5 (install -m 755 target/debug/control /usr/local/bin/control &)…
+00:40:15 starting · building · Preparing Control: keeping the prepared image…
+00:40:42 starting · starting · Starting Control…
+00:41:06 running · starting · Starting Control…
+00:41:09 running · serving · 
+00:41:09 serving after 350 s; image foundation-hosted-control:7d7f106f7190; ports [{"port":7717,"host":40584}]
+00:41:23 pulled todos into table tbl_mxhffslu9xxrl “Todos · from Control · machine”: 0 rows under its header
+00:41:25 pulled tools into table tbl_mxhfftyfav1v3 “Tools · from Control · machine”: 11 rows under its header
+00:41:27 pulled services into table tbl_mxhffveeup2tm “Services · from Control · machine”: 5 rows under its header
+00:41:32 wired table tbl_mxhffslu9xxrl into todos
+00:41:34 todos table before: 0 rows; header (no rows pass this lens)
+00:41:34 added a row in the table: foundation:hosted-loader-1, open
+00:41:36 sent: {"list":"todos","rows":1,"at":1796899295958,"ok":true,"said":"0 rows, 0 refused"}
+00:42:36 FAILED: timed out: to-do read back
+-- that run's to-do never reached Control: Control starts with no to-dos, so the pulled table was empty (no header) and the row typed into it was sent under a placeholder header ("0 rows"); its machine removed by a person's Remove (confirm). The run again, filmed, from the prepared image, with the header typed in first --
+00:43:18 board hosted-control-mxhfi8tn
+00:43:25 laid: machine pnl_mxhfiel3jqxyl (control-32f0), page pnl_mxhfiel3w60jw; state absent, hosted ready, in ports todos
+00:43:29 Start pressed (“Start Control on Kiri”)
+00:43:29 pulling · ready · 
+00:43:32 running · serving · 
+00:43:32 serving after 3 s; image foundation-hosted-control:7d7f106f7190; ports [{"port":7717,"host":42312}]
+00:43:47 pulled todos into table tbl_mxhfiv7ltwxxl “Todos · from Control · machine”: 0 rows under its header
+00:43:49 pulled tools into table tbl_mxhfiwn8nw7qk “Tools · from Control · machine”: 11 rows under its header
+00:43:50 pulled services into table tbl_mxhfiy333cjdf “Services · from Control · machine”: 5 rows under its header
+00:43:56 wired table tbl_mxhfiv7ltwxxl into todos
+00:44:16 no send on wiring (nothing under the header)
+00:44:21 todos table before: [["(no rows pass this lens)"]]
+00:44:21 typed the header key,title,detail,area,status into the empty table
+00:44:21 added a row in the table: foundation:hosted-loader-1, open
+00:44:22 sent: {"list":"todos","rows":1,"at":1796899462719,"ok":true,"said":"line 2  foundation:hosted-loader-1  applied  open 1 rows, 0 refused"}
+00:44:24 read back out of Control: {"key":"foundation:hosted-loader-1","title":"Check Control through Foundation's loader","detail":"Written in a Foundation table","area":"foundation","status":"open","created_by":"foundation","created_at":"2026-12-10T10:44:22Z","completed_at":"","id":"1"}
+00:44:27 todos table now: [["key","title","detail","area","status","created_by","created_at","completed_at","id"],["foundation:hosted-loader-1","Check Control through Foundation's loader","Written in a Foundation table","foundation","open","foundation","2026-12-10T10:44:22Z","1"]]
+00:44:27 set its status to done in the table (row 2)
+00:44:29 sent: {"list":"todos","rows":1,"at":1796899468723,"ok":true,"said":"line 2  foundation:hosted-loader-1  applied  done 1 rows, 0 refused"}
+00:44:29 read back out of Control: {"key":"foundation:hosted-loader-1","title":"Check Control through Foundation's loader","detail":"Written in a Foundation table","area":"foundation","status":"done","created_by":"foundation","created_at":"2026-12-10T10:44:22Z","completed_at":"2026-12-10T10:44:28Z","id":"1"}
+00:44:40 film control-raw.webm: 23.1 MB
+00:44:40 done in 83 s; board hosted-control-mxhfi8tn machine pnl_mxhfiel3jqxyl
+00:45:05 projects pulled after the film (pull_outlet, the same route as the strip's chip): table tbl_mxhfk58z7gql6, 14 rows (not filmed or pictured: Control's registry names private projects)
+-- from this computer, through the machine's published port (127.0.0.1:42312) --
+$ curl -s http://127.0.0.1:42312/api/health
+{"name":"control","ok":true,"version":"0.1.0"}
+$ curl -s -o /dev/null -w "%{http_code}" http://127.0.0.1:42312/api/snapshot      # unsigned
+401
+$ curl -s -o /dev/null -w "%{http_code}" http://127.0.0.1:42312/                  # no web/dist in Control's git
+404
+-- after: both machines removed by a person's Remove (confirm), the prepared images foundation-hosted-control:7d7f106f7190 and foundation-hosted-vision:777f67a2f35a deleted from Kiri, the scratch server (5830) and client (5850) stopped --
+-- that run's pictures and film were withdrawn before commit: its services table showed a service from Control's registry that isn't public. The run again, filmed with only todos and tools on screen (services and projects pulled after the film); the prepared image had been deleted, so Start prepares it again --
+00:54:43 board hosted-control-mxhfwwwm
+00:54:49 laid: machine pnl_mxhfx2qvcrccg (control-a752), page pnl_mxhfx2qvss514; state absent, hosted ready, in ports todos
+00:54:53 Start pressed (“Start Control on Kiri”)
+00:54:54 pulling · ready · 
+00:54:57 starting · building · Preparing Control: setup 1 of 5 (apt-get update -qq && apt-get install -y -qq --no-install-re)…
+00:55:48 starting · building · Preparing Control: setup 3 of 5 (. /root/.cargo/env && rustup toolchain install)…
+00:56:09 starting · building · Preparing Control: setup 4 of 5 (. /root/.cargo/env && cargo build -q -p controld --locked)…
+00:59:12 starting · building · Preparing Control: keeping the prepared image…
+00:59:27 starting · starting · Starting Control…
+00:59:54 running · serving · 
+00:59:54 serving after 301 s; image foundation-hosted-control:c97cc68cea93; ports [{"port":7717,"host":41800}]
+01:00:09 pulled todos into table tbl_mxhg3wt1lb4ee “Todos · from Control · machine”: 0 rows under its header
+01:00:10 pulled tools into table tbl_mxhg3y8khkqwf “Tools · from Control · machine”: 11 rows under its header
+01:00:16 wired table tbl_mxhg3wt1lb4ee into todos
+01:00:36 no send on wiring (nothing under the header)
+01:00:41 todos table before: [["(no rows pass this lens)"]]
+01:00:41 typed the header key,title,detail,area,status into the empty table
+01:00:41 added a row in the table: foundation:hosted-loader-1, open
+01:00:43 sent: {"list":"todos","rows":1,"at":1796900443059,"ok":true,"said":"line 2  foundation:hosted-loader-1  applied  open 1 rows, 0 refused"}
+01:00:45 read back out of Control: {"key":"foundation:hosted-loader-1","title":"Check Control through Foundation's loader","detail":"Written in a Foundation table","area":"foundation","status":"open","created_by":"foundation","created_at":"2026-12-10T11:00:43Z","completed_at":"","id":"1"}
+01:00:48 todos table now: [["key","title","detail","area","status","created_by","created_at","completed_at","id"],["foundation:hosted-loader-1","Check Control through Foundation's loader","Written in a Foundation table","foundation","open","foundation","2026-12-10T11:00:43Z","1"]]
+01:00:48 set its status to done in the table (row 2)
+01:00:50 sent: {"list":"todos","rows":1,"at":1796900449085,"ok":true,"said":"line 2  foundation:hosted-loader-1  applied  done 1 rows, 0 refused"}
+01:00:50 read back out of Control: {"key":"foundation:hosted-loader-1","title":"Check Control through Foundation's loader","detail":"Written in a Foundation table","area":"foundation","status":"done","created_by":"foundation","created_at":"2026-12-10T11:00:43Z","completed_at":"2026-12-10T11:00:49Z","id":"1"}
+01:01:00 film control-raw.webm: 100.2 MB
+01:01:00 done in 380 s; board hosted-control-mxhfwwwm machine pnl_mxhfx2qvcrccg
+01:01:40 after the film and the pictures: services pulled (5 rows) and projects pulled (14 rows) with pull_outlet, the strip's own route; neither is in a picture or the film (Control's registry names services and projects that aren't public)
+-- from this computer, through the machine's published port (127.0.0.1:41800) --
+$ curl -s http://127.0.0.1:41800/api/health
+{"name":"control","ok":true,"version":"0.1.0"}
+$ curl -s -o /dev/null -w "%{http_code}" http://127.0.0.1:41800/api/snapshot      # unsigned
+401
+$ curl -s -o /dev/null -w "%{http_code}" http://127.0.0.1:41800/                  # no web/dist in Control's git
+404
+-- after: the machine removed by a person's Remove (confirm), the prepared image foundation-hosted-control:c97cc68cea93 deleted from Kiri, the scratch server (5830) and client (5850) stopped --
