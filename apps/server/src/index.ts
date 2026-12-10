@@ -47,7 +47,8 @@ import { handleUpgrade, issueTicket } from "./sockets.ts";
 import { SERVER_VERSION, minClient, requireCurrentClient } from "./clientversion.ts";
 import { addCouncilLine, councilLines, type CouncilLineInput } from "./council.ts";
 import { councilSession, councilSessions, sessionPlan, settleCouncilSessions, startSession, stopSession, type StartInput } from "./councilsession.ts";
-import { httpToolCtx, runTool, TOOLS } from "./tools.ts";
+import { asName, goingBy, httpToolCtx, runTool, TOOLS } from "./tools.ts";
+import { keptGridRoute, openGridRoute } from "./keptgrids.ts";
 import { handleMcp } from "./mcp.ts";
 import { seedCompanyBoard } from "./seed.ts";
 import { huddleArchive, huddleForInvite, huddleRoutes, transcriptText, type NewHuddle } from "./huddles.ts";
@@ -88,6 +89,7 @@ import { addWorker, clusterStatus, deletePod, kubeconfig, layCluster, openPodCar
 import { addMachineStep, functionWiring, installExamples, readFunctions, runFunction } from "./machinefunctions.ts";
 import { addDesktop, setAgentsMay, stopDesktopInstall } from "./machinedesktop.ts";
 import { startMachineIo, tryOut } from "./machineio.ts";
+import { hostedMenu, prepareHosted, startHostedIo } from "./hostedapps.ts";
 import { listPrefsOf, prefsOf, setPref } from "./prefs.ts";
 import { cookieOriginRefusal, desktopBearerAllowed, hostRefusal, originAllowed, originAllowedFor } from "./origins.ts";
 import { attachNetwork, isLocalRequest, networkFront, networkRoutes, networkUpgradeRefusal, signInDoors } from "./network.ts";
@@ -108,6 +110,7 @@ startTimeline();
 startFlowformSync();
 startMachineAsks();
 startMachineIo();
+startHostedIo();
 // the Slack board: read in turn while the Slack app is quiet; its agents are ordinary crew runs
 startSlackLive();
 setCurator((o) => startRun(o));
@@ -573,9 +576,14 @@ r.post("/api/boards/:id/tools/:name", async (req) => {
   const u = requireUser(req);
   requireBoard(u, req.params.id);
   const input = await readJson(req);
-  // a person's browser acts as them; a bearer token is an agent acting for them (the activity log says which)
-  return { result: await runTool(httpToolCtx(req.params.id, u, isPerson(req)), req.params.name, input) };
+  // a person's browser acts as them; a bearer token is an agent acting for them (the activity log says which), and may
+  // go by a name of its own (`?as=`, as at /mcp): a label its cards carry, never who it is
+  return { result: await runTool(goingBy(httpToolCtx(req.params.id, u, isPerson(req)), asName(req.query.get("as"))), req.params.name, input) };
 });
+/** the grid as a kept-grid file (keptgrids.ts; docs/grids/README.md): anyone who can see it, a viewer too; writes nothing */
+r.get("/api/boards/:id/kept", (req) => keptGridRoute(req, req.params.id));
+/** a kept grid brought back as a NEW grid (never over one there is): `{ grid, name?, request_id }`; not for a view-only account */
+r.post("/api/grids", (req) => openGridRoute(req, () => readJson(req)));
 
 // ---------- files ----------
 
@@ -1065,6 +1073,27 @@ r.post("/api/boards/:id/machines/:panel/share", async (req) => {
   }
   if (!Number.isInteger(b.port)) throw new HttpError(400, "which port?");
   return { share: await openPublicLink(req.params.id, req.params.panel, b.port!, u.name) };
+});
+// the company's apps a section can host (hosted/<name>/hosted.json, hostedapps.ts), and the recipes refused with why
+r.get("/api/hosted", async (req) => {
+  requireUser(req);
+  return hostedMenu();
+});
+// a person lays one in a section: its machine (not started) and the page that follows its port. Only from this
+// computer (network.ts: POST …/machines/…), by a person who can write the grid; a repeated request_id lays nothing new
+const hostedLaid = new Map<string, { at: number; out: { machine: string; page: string } }>();
+r.post("/api/boards/:id/machines/hosted", async (req) => {
+  const u = requirePerson(req, "Hosting an app in a machine");
+  requireWriter(u, req.params.id);
+  const b = await readJson<{ section?: unknown; app?: unknown; request_id?: unknown }>(req);
+  if (typeof b.section !== "string" || typeof b.app !== "string") throw new HttpError(400, "which section, and which app?");
+  const rid = typeof b.request_id === "string" && b.request_id ? `${u.id}:${req.params.id}:${b.request_id.slice(0, 120)}` : null;
+  for (const [key, v] of hostedLaid) if (Date.now() - v.at > 10 * 60_000) hostedLaid.delete(key);
+  const was = rid ? hostedLaid.get(rid) : undefined;
+  if (was) return { ...was.out, already: true };
+  const out = prepareHosted(req.params.id, b.section, b.app, u.name);
+  if (rid) hostedLaid.set(rid, { at: Date.now(), out });
+  return out;
 });
 // a card on screen asks: the server reads the engine and writes what's true to the board
 r.get("/api/boards/:id/machines/:panel", async (req) => {

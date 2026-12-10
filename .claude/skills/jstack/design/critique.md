@@ -54,6 +54,18 @@ Use this on screenshots, never on the code. Make each pass alone.
     - an action missing with no word on why, where a person would look for it (merge on a pick that
       is not a rectangle);
     - a card with no way to tell who put it there, or a note about one card left as a card beside it.
+18. **Leave every overlay.** Open each thing that covers the surface, then leave it by Esc and by pointer. Findings
+    to catch (`panels.md`, Anything that takes over the screen): no words on how to leave, or a lone ✕ far from the eye;
+    Esc that does nothing, or closes the overlay under the one on top; the camera, the selection or the keyboard
+    somewhere else afterwards.
+19. **Pick every kind of thing, close up.** On anything made of cells or rows, pick one, a block, a whole row, a whole
+    column and all of it, and look at each at 2× (`tables.md`). Findings to catch: a ring a pixel off its lines; a
+    rounded ring on square cells; a pick that lights something other than itself (every column letter for one row); a
+    second outline or a darker block inside the pick; a ring thinner or doubled at the surface's edge; "the one you
+    are on" drawn as a plate over the surface instead of as picked.
+20. **Do the whole job on it.** Use the surface for the work a person brings to it (a table: enter a list, sort it,
+    filter it, total it, point one cell at another table). Every step that needed a feature the surface lacks is a
+    finding, ranked broken if a person would expect it from the kind of thing it is.
 
 Rank findings: **broken** (unreadable, unreachable, misleading), **loud** (a tell from `taste.md`),
 **loose** (off-grid, unaligned, inconsistent), **minor**. Fix in that order. Write the critique as

@@ -20,6 +20,8 @@ import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, use
 import { getState, subscribe, type MediaMeta } from "../state/store";
 import { useFileSrc } from "../lib/fileSrc";
 import { ProgressiveImage } from "./ProgressiveImage";
+import { useWayBack } from "../lib/wayBack";
+import { BackToGrid } from "./BackToGrid";
 import "./image-view.css";
 
 // ---- which picture is open, for this window
@@ -173,13 +175,17 @@ function ImageView({ first }: { first: string }) {
     [list, at],
   );
 
-  // keys: arrows go through the section, Esc goes back. Ahead of the grid's own keys, which stand down while it shows
+  // Esc, Back, the paper around it: the way back every overlay has (lib/wayBack.ts), the keyboard returned
+  const backBtn = useRef<HTMLButtonElement>(null);
+  useWayBack(close, backBtn);
+
+  // keys: arrows go through the section, Backspace goes back too. Ahead of the grid's own keys, which stand down while it shows
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       const t = e.target as HTMLElement | null;
       if (t && (t.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName))) return;
       const k = e.key;
-      if (k === "Escape" || k === "Backspace") close();
+      if (k === "Backspace") close();
       else if (k === "ArrowRight" || k === "ArrowDown") step(1);
       else if (k === "ArrowLeft" || k === "ArrowUp") step(-1);
       else if (!(k === "Enter" && (e.metaKey || e.ctrlKey))) return;
@@ -213,9 +219,7 @@ function ImageView({ first }: { first: string }) {
       onWheel={(e) => e.stopPropagation()}
     >
       <div className="image-view-bar">
-        <button type="button" className="f-pill image-view-back" onClick={close} data-image-back data-tip="Back to the grid, as you left it" data-kbd="Esc">
-          <span aria-hidden>←</span> Back to the grid
-        </button>
+        <BackToGrid ref={backBtn} onClick={close} data-image-back />
         <span className="image-view-name">{media.name || "Picture"}</span>
         {list.length > 1 && (
           <span className="image-view-count" data-image-count>

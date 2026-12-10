@@ -1,0 +1,4 @@
+id,name,kind,present,repo,branch,head,dirty,ahead,behind,commits_7d,open_issues,open_prs,ci,summary
+control,Control,app,false,,,,,,,,,,,"This app: one place to watch and direct every project, agent, person and facility."
+foundation,Foundation,app,false,joshleong/Foundation,,,,,,,,,,The company board: connects the other apps over MCP and draws agents as a crew. Rune lives in apps/rune.
+rune,Rune,vendor,false,anomalyco/rune,,,,,,,,,,The GPU UI engine Control draws with. Pinned by rev in the root Cargo.toml.

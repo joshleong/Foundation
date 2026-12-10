@@ -122,6 +122,19 @@ the right way of doing things, show errors and warnings and next steps as cards 
 - **A control over the work must take the press.** Anything that floats over a surface is checked for what is on top
   at its own middle, in every state of the thing it floats over.
 
+## Anything that takes over the screen
+
+(The owner, 2026-12-09, of a picture opened from a table cell: "it was very difficult to get back to the grid, the
+preview took over the screen, please test for this in the future.")
+
+- It says how to leave it, in words, in the same place and the same form on every overlay of the product (here a
+  pill: an arrow and *Back to the grid*, its key on its tip), not a lone ✕ in a far corner.
+- It leaves on Esc. Esc leaves the topmost overlay only; a line being typed is let go of first; a region that reads
+  Esc for itself first (a spreadsheet: the edit, then the range) is left to.
+- It puts the person back exactly where they were: the camera, the selection and the keyboard. Opening it does not
+  move what is under it (re-opening the place it already shows reframes it: do not).
+- Opened by a deliberate act, never by selecting (a click selects; a second, named control opens).
+- Held by one browser check that opens every overlay and leaves each by the key and by the pointer.
 ## Motion
 
 - A drawer or panel opens as a slide of its own region on the shared clock, with its content

@@ -10,6 +10,10 @@ You own the design. Plan it, have it built, review it, prove it.
    board write, a delete, a person's press, a viewer, a private conversation, a LAN request, a
    sealed key, an agent's run). Each one becomes a constraint in the design and a test, not a
    later fix.
+   When the feature is "make this as good as the real thing" (a table as a spreadsheet), list what
+   the real thing does and build the list, not a sample of it. A known open-source library may
+   supply the tedious part (formula.js for functions): read its licence, name it in the commit and
+   beside the code (`design/project.md`, Taking something from outside).
 3. **Sketch two shapes, pick one.** Types, signatures and module boundaries, before any logic. Pick
    the one where each piece of state has one owner, each task has one way to do it, and callers
    need to know least. Prefer extending an existing shape (a card kind, a board section, a tool)
@@ -28,12 +32,14 @@ You own the design. Plan it, have it built, review it, prove it.
 7. **Prove it on the matching surface.** Server tests for the shape and the invariants, `#/design`
    and the running app in day and night for the interface, the e2e spec for anything two people or
    two layouts see. Anything drawn goes through the `design` playbook's look (steps 7 and 8). Save the evidence. A wrong surface or an "inconclusive" result is not a pass:
-   say so.
+   say so. What the client computes and the server computes (a formula, a count) is checked to be
+   the same value from both. Then use it as a person would, the whole job, and take 2× close-ups
+   of every state it can be in.
 8. **Document it.** SPEC §3 and §7, the area's doc, and the card's column in `docs/plan.json`.
 9. **Stress a contested design.** If two shapes were close, try to break the chosen one with a run
    (a failing test, a repro) before calling it done. Only findings proven by a run count.
 10. **Order the commits** small and green, and stop. `plan:push`, a push or a PR waits for the
-    person.
+    person's word; once given, merge by fast-forward, push, and say what was not checked.
 
 **Reply:** what was built, what was chosen and why, the throughput plan, the gates and their
 output, the evidence folder, open decisions.

@@ -1,0 +1,5 @@
+/* the way back to the grid (BackToGrid.tsx): a pill with an arrow and its words, never squeezed out of its bar */
+.way-back {
+  flex-shrink: 0;
+  gap: var(--space-2);
+}

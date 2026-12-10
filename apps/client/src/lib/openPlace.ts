@@ -16,9 +16,17 @@ export interface GridPlace {
 
 let waiting: ReturnType<typeof setInterval> | null = null;
 
-export function openPlace(p: GridPlace) {
+/**
+ * Be on a grid: opened if it isn't the one in this window; if it is, left as it is, the camera where the person put
+ * it (opening a grid frames all of it, so a note or a table opened over the grid you are on must not reopen it).
+ */
+export function toGrid(board: string) {
   goGrid();
-  if (activeBoard()?.boardId !== p.board) window.dispatchEvent(new CustomEvent("foundation:board", { detail: p.board }));
+  if (activeBoard()?.boardId !== board) window.dispatchEvent(new CustomEvent("foundation:board", { detail: board }));
+}
+
+export function openPlace(p: GridPlace) {
+  toGrid(p.board);
   const frame = () => {
     if (activeBoard()?.boardId !== p.board) return false;
     if (p.object && getObject(p.object)) return requestSnap({ kind: "object", id: p.object }), true;

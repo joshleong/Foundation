@@ -1,0 +1,29 @@
+{
+  "name": "control",
+  "title": "Control",
+  "about": "Control's daemon (controld), built from Control's committed tree: its projects, services, tools and to-dos as tables; to-dos written in a table go back in through Control's own API.",
+  "sibling": "Control",
+  "image": "ubuntu:24.04",
+  "exclude": ["docs/evidence", ".claude", ".agents", ".github"],
+  "setup": [
+    "apt-get update -qq && apt-get install -y -qq --no-install-recommends build-essential pkg-config libssl-dev ca-certificates curl nodejs >/dev/null",
+    "curl -sSf https://sh.rustup.rs | sh -s -- -y -q --profile minimal --default-toolchain none",
+    ". /root/.cargo/env && rustup toolchain install",
+    ". /root/.cargo/env && cargo build -q -p controld --locked",
+    "install -m 755 target/debug/control /usr/local/bin/control && mkdir -p /var/lib/control && rm -rf target /root/.cargo/registry /root/.cargo/git"
+  ],
+  "start": "export CONTROL_HOME=/var/lib/control && (control serve --port 7716 >\"$FOUNDATION_HOSTED/controld.log\" 2>&1 &) && exec node \"$FOUNDATION_HOSTED/forward.mjs\" 7717 7716",
+  "port": 7717,
+  "health": "/api/health",
+  "out": [
+    { "name": "projects", "file": "projects.csv", "about": "one row per project in Control's registry (control.toml): kind, whether its checkout is present, branch, head, dirty files, ahead/behind, commits this week, open issues and pull requests, CI" },
+    { "name": "services", "file": "services.csv", "about": "one row per local service Control watches: its address and whether it answered" },
+    { "name": "tools", "file": "tools.csv", "about": "one row per harness, model runtime, machine or build tool Control looks for: found or not, version, how it signs in, the next step when missing" },
+    { "name": "todos", "file": "todos.csv", "about": "one row per to-do in Control (open, done or dismissed), with the key it is named by" }
+  ],
+  "in": [
+    { "name": "todos", "file": "todos.csv", "about": "key,title,detail,area,status: each row adds or rewords the to-do named by key and sets it open or done; words only, never a runnable action; nothing is deleted" }
+  ],
+  "exporter": "export.mjs",
+  "importer": "import.mjs"
+}

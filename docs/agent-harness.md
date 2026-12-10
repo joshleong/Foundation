@@ -106,3 +106,13 @@ claude mcp add foundation --transport http "<server>/mcp?board=<grid>&mode=code"
 ```
 
 The token is shown once, is stored hashed and never travels in a URL.
+
+An agent bearer may go by a name of its own: `?as=<name>` on `/mcp` or on `POST /api/boards/:id/tools/:name`. It is a label: the cards it makes carry it as `createdBy`, its activity lines and the grid's workers use it, and the timeline keeps it as a claim beside the session's own name ("<person>'s agent"). A person's own call, and a crew run, ignore it (`goingBy` in `tools.ts`).
+
+## 6. Kept grids and swarms (2026-12-09, `keptgrids.ts`; protocol `kept.ts`)
+
+A grid can be kept as a file (`docs/grids/<name>.grid.json`) and opened again as a new grid; docs/grids/README.md has the shape and the commands.
+
+- `keep_grid` (a read tool, in `READ_TOOLS`) and `GET /api/boards/:id/kept` give the grid as a `KeptGrid`: tracks, sections, cards with their words and cells, wires, `builtBy` (names), `files` (ids). Nothing else of the board document, and nothing outside it.
+- `POST /api/grids` `{ grid, name?, request_id }` opens one as a new grid. It needs `request_id`, refuses a view-only account, rebuilds every card from the fields a kept grid has (a malformed one is dropped and counted), and stamps `placed` only from a person's own session (an agent's opening stamps no one).
+- A swarm runs on a stage (`scripts/swarm-stage.mjs`): its own no-spend server and client on chosen ports, data outside the repository, one grid, and one agent token per agent, each calling the HTTP tools with its own `?as=` name. `scripts/swarm-film.mjs` films the grid as a viewer; `scripts/swarm-example.mjs` is a three-agent build with no model. Tests: `apps/server/test/kept-grids.test.ts`.

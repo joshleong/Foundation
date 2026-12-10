@@ -26,6 +26,8 @@
     "plan:sync": "node scripts/plan.mjs sync",
     "plan:project": "node scripts/plan.mjs project",
     "plan:check": "node scripts/plan.mjs check",
+    "grid:keep": "node scripts/grid.mjs keep",
+    "grid:open": "node scripts/grid.mjs open",
     "kiri": "node scripts/kiri.mjs",
     "kiri:install": "node scripts/kiri.mjs install",
     "t3:fetch": "node scripts/t3-fetch.mjs",

@@ -212,8 +212,11 @@ test("tabs go to the grid's other tables, the card has the same door, and anothe
   await expect.poll(() => kai.locator(`.obj-slot[data-obj-id="${ids.parts}"] .sheet`).innerText()).toMatch(/Bracket\s+14/);
   await expect.poll(() => kai.locator(`.obj-slot[data-obj-id="${ids.summary}"] .sheet`).innerText()).toMatch(/On hand\s+26/);
   // Close goes back to the grid; the card's own button opens the sheet again
-  await ada.locator(".sheet-page .f-pill.is-quiet").click();
+  await ada.locator(".sheet-page [data-way-back]").click();
   await expect(ada.locator(".sheet-page")).toHaveCount(0);
+  // the grid is as it was left (no reframing on the way back, lib/wayBack.ts): bring the card into view first
+  await ada.evaluate((id) => (window as unknown as { __foundation: { setState(p: object): void } }).__foundation.setState({ snapRequest: { kind: "object", id, nonce: Math.random() } }), ids.summary);
+  await ada.waitForTimeout(1200);
   await ada.locator(`.obj-slot[data-obj-id="${ids.summary}"] [data-table-sheet]`).click({ force: true });
   await expect(ada.locator(`.sheet-page[data-sheet="${ids.summary}"]`)).toBeVisible();
   await expect(cell(ada, "B2")).toHaveText("26");

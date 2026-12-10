@@ -8,7 +8,7 @@
 
 import { useEffect, useSyncExternalStore } from "react";
 import { api } from "../lib/api";
-import { openGrid } from "../lib/grids";
+import { toGrid } from "../lib/openPlace";
 import { setUi } from "../state/ui";
 
 export interface GridTable {
@@ -74,7 +74,8 @@ export function useGridTables(live: boolean): Record<string, GridTable[]> {
 
 /** open a table full size, as a sheet, over its grid */
 export function openSheet(board: string, table: string) {
-  openGrid(board);
+  // over the grid it is on, as the person left it: closed, the grid is where it was
+  toGrid(board);
   setUi({ tableOpen: { board, table }, noteOpen: null });
 }
 

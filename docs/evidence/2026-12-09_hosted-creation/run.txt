@@ -1,0 +1,25 @@
+10:07:29 board hosted-creation-8
+10:07:35 laid: machine pnl_mxhe8bml2faub (creation-7b1a), page pnl_mxhe8bmlmoil9
+10:07:40 Start pressed
+10:07:40 pulling · ready · Pulling node:22-bookworm…
+10:07:42 starting · building · Preparing Creation: setup 1 of 1 (npm ci --no-audit --no-fund --loglevel=error)…
+10:08:06 starting · building · Preparing Creation: keeping the prepared image…
+10:08:30 starting · starting · Starting Creation…
+10:08:52 running · serving · 
+10:08:52 serving after 72 s
+10:08:52 ports [{"port":1420,"host":41180}]
+10:09:14 pulled into table tbl_mxheafrmktecb “Recipes · from Creation · machine”
+10:09:25 table before: [["id","name"],["color-proof","Colour proof"],["reference-resize","Prepare a reference"],["local-text-image","Local image study"]]
+10:09:25 set B2 to “Colour proof · named in Foundation”
+10:09:26 sent: {"list":"recipes","rows":3,"at":1796897365307,"ok":true,"said":"1 recipe values"}
+10:09:26 read back out of the machine: color-proof → “Colour proof · named in Foundation”
+10:09:37 done
+-- the run before this one (09:58, machine creation-4963, the same recipe without --cors), checked inside the machine after its round trip --
+$ grep -n 'named in Foundation' /foundation/app/recipes/catalog.json
+4:    "name": "Colour proof · named in Foundation",
+$ head -2 /foundation/in/recipes.csv
+id,name,description,version,parameters
+color-proof,Colour proof · named in Foundation,A deterministic colour tile through the real ComfyUI engine. No checkpoint required.,1,3
+$ curl -s 'http://127.0.0.1:1420/recipes/catalog.json?import' | grep -o 'named in Foundation'
+named in Foundation
+-- after: the machine removed by a person's Remove (confirm), the scratch server and client stopped, the prepared images deleted --

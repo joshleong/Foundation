@@ -1,6 +1,6 @@
 ---
 name: jstack
-description: Foundation's engineering mode for cleaning up code and building features, adapted from pstack, with a designer playbook (cards, wires and ports, isometric floors, physical interaction). Use when asked to design, redesign, restyle or polish a card, section, wire, panel or motion in Foundation, to clean up, tidy, simplify, refactor or de-slop code in Foundation, or to build, add, implement or execute a feature, a plan-board card (docs/plan.json) or a SPEC §7 issue. Also for /jstack or "work in jstack mode".
+description: Foundation's engineering mode for cleaning up code and building features, adapted from pstack, with a designer playbook (cards, tables and what is picked, wires and ports, isometric floors, physical interaction) and playbooks for putting work on the plan board, hosting a company app in a machine, and leading many agents. Use when asked to design, redesign, restyle or polish a card, table, section, wire, panel or motion in Foundation, to clean up, tidy, simplify, refactor or de-slop code in Foundation, to build, add, implement or execute a feature, a plan-board card (docs/plan.json) or a SPEC §7 issue, to add work or cards to the board for other agents, to run Creation, Control, Vision or the Data Room inside a VM or machine in a section and pull its data into primitives, or to use many agents or a swarm to build things or grids, keep the grids and film the work. Also for /jstack or "work in jstack mode".
 ---
 
 # jstack
@@ -15,9 +15,12 @@ Files next to this one:
 - `playbooks/feature.md`: new or changed behaviour.
 - `playbooks/cleanup.md`: the same behaviour in less, simpler code.
 - `playbooks/design.md`: how something looks, reads or handles. The taste it applies is in
-  `design/`: `taste.md`, `cards.md`, `sections.md`, `flow.md`, `floor.md`, `play.md`, `panels.md`,
-  `guides.md`, `critique.md`, and
-  `project.md` for this repository's tokens and gates.
+  `design/`: `taste.md`, `cards.md`, `tables.md`, `sections.md`, `flow.md`, `floor.md`, `play.md`,
+  `panels.md`, `guides.md`, `critique.md`, and `project.md` for this repository's tokens and gates.
+- `playbooks/board.md`: putting work on the plan board as cards another agent can pick up.
+- `playbooks/host.md`: one of the company's apps in a machine in a section, its data out and in.
+- `playbooks/swarm.md`: leading many agents, and a swarm that builds grids on a stage, filmed
+  and kept.
 - `principles.md`: the principles the playbooks cite, by name.
 - `writing.md`: how replies, docs, commit messages and PR bodies are written.
 
@@ -29,6 +32,8 @@ Files next to this one:
    How a surface looks, reads or handles is the work (a card, a port, a wire, a panel, a motion):
    `design`; a feature that draws something new runs `design` for the part that is drawn. A
    cleanup that turns up a bug or a missing feature splits it out and lands the cleanup first.
+   Work for others to pick up: `board`. A company app run inside a section: `host`. Many agents
+   asked for by the owner: `swarm`, with each builder on `feature`, `design` or `host`.
    A question with no change is not jstack: answer it.
 3. Copy the playbook's steps into the task list verbatim before the first edit, and keep one
    step in progress.
@@ -36,6 +41,10 @@ Files next to this one:
    drawn, and the area's doc in `docs/` (`timeline.md`, `chatform.md`, `server.md`, …). Those
    rules outrank this skill. Where jstack and a rule disagree, the rule wins.
 5. If the work is a plan-board card, move it to Doing in `docs/plan.json` before the first edit.
+6. The checkout at `C:\Dev\Foundation` is shared with other sessions. Work in a worktree of your
+   own (`git worktree add ../Foundation-<slice> -b <card-id> main`), leave another session's
+   unsaved edits alone, and run browser checks on moved ports (`E2E_SERVER_PORT`,
+   `E2E_CLIENT_PORT`, `E2E_SLACK_PORT`, `E2E_MESHY_PORT`, `E2E_APP_PORT`, `E2E_T3_PORT`).
 
 ## Non-negotiables
 
@@ -55,9 +64,21 @@ Files next to this one:
   keeps its `request_id`, its `confirm`, its viewer check and its person-only gate, and the test
   in `apps/server/test` that pins each one passes unchanged. A test that pins an invariant is
   never edited to make a change pass.
+- **Use it before you say it is done.** Do the job a person brings to the surface, from start to
+  finish, with the pointer and the keyboard, and leave it the way a person would. What gets in the
+  way is the work ("please test for this in the future"). A feature a person expects from the kind
+  of thing it is (a spreadsheet's sort, a way back from a preview) is built, or named as missing.
+- **Look close before the owner does.** A correction of his that a 2× close-up would have caught
+  is a look that was skipped. After a correction, find every other place the same fault shows, fix
+  them together, and add the check that holds it.
 - **Ask only for what cannot be undone.** Reversible choices are made, then reported with the
   reason. Pushing (a push to `main` is a desktop release), merging, `npm run plan:push` (it writes
-  public issues), deleting data or messaging anyone waits for the person.
+  public issues), deleting data or messaging anyone waits for the person's word. When he has said
+  it ("push", "merge into main"), do it without asking again, and say in one line what was not
+  checked (the packaged app). His word covers the work of that request, not the next one.
+- **A person's press stays a person's.** Starting a machine, a council session, a paid call or
+  anything that leaves Foundation is never done by an agent, a token or a timer, in the product or
+  in a builder's hands. Checks use the scripted runtime and stand-ins and spend nothing.
 
 ## Gates
 
@@ -87,7 +108,8 @@ files, the data shape, the behaviour to hold, the invariants it crosses and the 
 it. Give each brief the goal first and a pointer to this file. Independent slices (disjoint files)
 run in parallel; slices that write the same file run one after another. A worktree starts from
 `origin/main`: tell the builder to fast-forward to local `main` first. Read every subagent's diff
-before accepting it, and write the summary yourself. A retry goes to a fresh subagent with the
+before accepting it, and write the summary yourself. When the owner asks for many agents,
+`playbooks/swarm.md` is the run. A retry goes to a fresh subagent with the
 original brief and the last report, not to the one that failed.
 
 ## Commits

@@ -1706,6 +1706,26 @@ body.rewiring {
 .menu-strip .menu-iconbtn {
   font-size: var(--text-13);
 }
+/* a block of tiles, two to a line (menuLayout.ts `tiles`): a column's types, what a cell can take */
+.menu-tiles {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 2px;
+}
+.menu-tile {
+  min-width: 0;
+  padding: 0 var(--space-2);
+  gap: var(--space-2);
+  white-space: nowrap;
+}
+.menu-tile.is-on {
+  background: color-mix(in srgb, var(--select) 12%, transparent);
+  color: var(--ink);
+}
+.menu-tile.is-on .menu-icon {
+  color: var(--select);
+  opacity: 1;
+}
 .menu-iconbtn.is-word {
   width: auto;
   padding: 0 var(--space-3);
@@ -3350,8 +3370,12 @@ body.is-viewer .chrome-icons .frame-card {
   pointer-events: none;
 }
 /* type on the carrier: the name in ink, quiet words in --ink-soft (--ink-faint is under 4.5:1 on the carrier) */
-:is(.table-anchor:not(.is-pinned), .map-anchor) .table-header :is(.icon-btn:not(:hover, .is-on, .on), .map-count) {
+:is(.table-anchor:not(.is-pinned), .map-anchor) .table-header .map-count {
   color: var(--ink-soft);
+}
+/* its tools in ink (2026-12-09, Josh: "some of the icons can be a bit darker"): they read at a glance on the grey */
+:is(.table-anchor:not(.is-pinned), .map-anchor) .table-header .icon-btn:not(:hover, .is-on, .on) {
+  color: var(--ink);
 }
 :is(.table-anchor:not(.is-pinned) > .table-card, .map-anchor > .map-card)::before {
   content: "";
@@ -3481,7 +3505,7 @@ body.is-connecting :is(.table-card, .map-card) {
   border-radius: 0 0 var(--radius-card) var(--radius-card);
   overflow: hidden;
 }
-.sheet:focus-visible {
+.sheet:focus-visible:not(:has(.sel-ring)) {
   outline: 2px solid var(--color-pulse);
   outline-offset: -2px;
 }
@@ -3495,6 +3519,13 @@ body.is-connecting :is(.table-card, .map-card) {
   border-right: 1px solid var(--line-strong);
   border-bottom: 1px solid var(--line-strong);
   user-select: none;
+  cursor: pointer;
+}
+/* the header row's top edge, a 2 px rule (2026-12-09, Josh: "a thicker stroke on top to distinguish between the
+   header"): the grey bar ends and the sheet begins on a line, not only a tone step. Drawn inside, so no size moves. */
+.corner,
+.colhead {
+  box-shadow: inset 0 2px 0 var(--line-strong);
 }
 
 .colhead,
@@ -3513,19 +3544,37 @@ body.is-connecting :is(.table-card, .map-card) {
 .colhead {
   border-bottom: 1px solid var(--line-strong);
   border-right: 1px solid var(--line);
+  cursor: pointer;
 }
 
 .rownum {
   border-right: 1px solid var(--line-strong);
   border-bottom: 1px solid var(--line);
   font-variant-numeric: tabular-nums;
+  cursor: pointer;
+}
+@media (hover: hover) {
+  .colhead:not(.hl):hover,
+  .rownum:not(.hl):hover {
+    background: color-mix(in srgb, var(--color-frost) 5%, var(--color-raise));
+    color: var(--ink);
+  }
 }
 
 /* the row and column of the picked cell: the select tint, ink letters (never the bar's grey) */
+/* a picked cell's letter and number: their words in ink, no box of their own (a tinted header drew a second outline
+   beside the ring) */
 .colhead.hl,
 .rownum.hl {
-  /* solid, so cells scrolling under a held header don't show through */
-  background: color-mix(in srgb, var(--select) 10%, var(--color-raise));
+  color: var(--ink);
+}
+/* whole rows or columns picked: their letters or numbers in the accent, a step stronger */
+.colhead.is-whole,
+.rownum.is-whole {
+  background: color-mix(in srgb, var(--select) 20%, var(--color-raise));
+  color: var(--select);
+}
+.colhead.is-filtered {
   color: var(--ink);
 }
 
@@ -3558,18 +3607,82 @@ body.is-connecting :is(.table-card, .map-card) {
   letter-spacing: 0.03em;
 }
 
-.cell.sel {
+.cell.sel,
+.cell.in-pick {
   background: var(--select-soft);
 }
+/* in a picked block, the cell the keyboard writes in is the plain face (as every spreadsheet shows it) */
+.cell.sel.in-pick {
+  background: var(--paper-raised);
+}
+/* row 1 read as the header (store.ts hasHeaderRow): its words in semibold ink */
+.cell.is-head {
+  font-weight: 600;
+  color: var(--ink);
+}
 
-.cell.sel::after {
-  content: "";
-  position: absolute;
-  inset: 0;
+/* The ring round what is picked (2026-12-09, Josh: "the selection is off center of the cell"; "align the highlight on
+   the column line"). One element over the grid, not a cell's own edge: a cell draws its right and bottom lines and
+   its neighbours draw the others, so a ring inside a cell sat a pixel off them. Pulled out a pixel up and left, its
+   2 px lie over the grid line on every side and one pixel in, the same on all four. Whole rows or columns take in
+   their numbers or letters, a little rounder. */
+.sel-ring {
+  position: relative;
+  z-index: 1;
+  margin: -1px 0 0 -1px;
   border: 2px solid var(--select);
-  border-radius: 2px;
   pointer-events: none;
   animation: sel-pop 0.28s var(--ease-spring);
+}
+/* at the sheet's own edge there is no line to lie on, and the sheet would clip a pixel: flush there */
+.sel-ring[data-sel-ring="rows"] {
+  margin-left: 0;
+}
+.sel-ring[data-sel-ring="cols"] {
+  margin-top: 0;
+}
+/* square on every pick (2026-12-09, Josh: "the selection of a row shouldn't be rounded"): a rounded ring lying on
+   the grid lines let the lines' ends show at its corners */
+.sel-ring,
+.sel-ring.is-whole {
+  border-radius: 0;
+}
+.sel-ring:not(.is-one) {
+  animation: none;
+}
+
+/* a column's marks (tablecells.ts CellMark): the cell's face tinted in a data colour, its words a shade darker */
+.cell[data-mark] {
+  --mark: var(--viz-3);
+  background: color-mix(in srgb, var(--mark) 16%, var(--paper-raised));
+  color: color-mix(in srgb, var(--mark) 55%, var(--ink));
+  font-weight: 500;
+}
+:is(.cell, .table-rules-tone, .table-rules-swatch, .colhead-mark)[data-tone="warn"],
+.cell[data-mark="warn"] {
+  --mark: var(--viz-2);
+}
+:is(.cell, .table-rules-tone, .table-rules-swatch, .colhead-mark)[data-tone="bad"],
+.cell[data-mark="bad"] {
+  --mark: var(--viz-6);
+}
+:is(.cell, .table-rules-tone, .table-rules-swatch, .colhead-mark)[data-tone="info"],
+.cell[data-mark="info"] {
+  --mark: var(--viz-1);
+}
+:is(.cell, .table-rules-tone, .table-rules-swatch, .colhead-mark)[data-tone="violet"],
+.cell[data-mark="violet"] {
+  --mark: var(--viz-4);
+}
+.cell[data-mark].sel,
+.cell[data-mark].in-pick {
+  background: color-mix(in srgb, var(--mark) 24%, var(--paper-raised));
+}
+
+/* a card carried over a cell: the cell that will take it */
+.cell.is-carry-target {
+  background: var(--select-soft);
+  box-shadow: inset 0 0 0 2px var(--select);
 }
 
 @keyframes sel-pop {

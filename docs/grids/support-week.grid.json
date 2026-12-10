@@ -1,0 +1,1745 @@
+{
+  "format": "foundation.kept-grid",
+  "version": 1,
+  "schema": 0,
+  "name": "support-week",
+  "keptAt": "2026-12-10T09:51:28.494Z",
+  "builtBy": [
+    "Ada",
+    "Babbage",
+    "Curie",
+    "Darwin",
+    "Euler"
+  ],
+  "tracks": {
+    "cols": [
+      1560,
+      1560,
+      1560,
+      1560,
+      1560
+    ],
+    "rows": [
+      1160
+    ]
+  },
+  "sections": [
+    {
+      "id": "sec_mxhd0fc6ehao6",
+      "name": "Brief & triage rules",
+      "c0": 0,
+      "r0": 0,
+      "c1": 0,
+      "r1": 0
+    },
+    {
+      "id": "sec_mxhd117u3d76m",
+      "name": "Tickets",
+      "c0": 1,
+      "r0": 0,
+      "c1": 1,
+      "r1": 0
+    },
+    {
+      "id": "sec_mxhd11jqpexwq",
+      "name": "Tally",
+      "c0": 2,
+      "r0": 0,
+      "c1": 2,
+      "r1": 0
+    },
+    {
+      "id": "sec_mxhd6amb7pjts",
+      "name": "Root causes",
+      "c0": 3,
+      "r0": 0,
+      "c1": 3,
+      "r1": 0
+    },
+    {
+      "id": "sec_mxhd6cqep4sup",
+      "name": "Replies",
+      "c0": 4,
+      "r0": 0,
+      "c1": 4,
+      "r1": 0
+    }
+  ],
+  "cards": [
+    {
+      "id": "note_mxhd77t3pbybd",
+      "sectionId": "sec_mxhd0fc6ehao6",
+      "name": "About this section",
+      "x": 0,
+      "y": 0,
+      "float": false,
+      "bornAt": 1796895550025,
+      "createdBy": "Ada",
+      "kind": "note",
+      "w": 420,
+      "h": 300,
+      "text": "This section frames the week for Larkfield Devices (support, Mon 30 Nov to Sun 6 Dec 2026): the headline, the triage rules and a short shape of the week. It reads from Tickets once that table exists and checks each ticket's severity against its rules. Everyone else should treat the rules here as the definition of S1 to S4."
+    },
+    {
+      "id": "note_mxhd7avnlne5k",
+      "sectionId": "sec_mxhd117u3d76m",
+      "name": "About this section",
+      "x": 0,
+      "y": 0,
+      "float": false,
+      "bornAt": 1796895546947,
+      "createdBy": "Ada",
+      "kind": "note",
+      "w": 420,
+      "h": 300,
+      "text": "The table Week tickets holds every ticket that came in this week: 20 rows, ids SW-1001 upward. Its columns are exactly Ticket, Day, Customer, Product, Kind, Severity, State and Hours to first reply, because Tally, Root causes and Replies read it by header. Severity should follow the triage rules in the first section."
+    },
+    {
+      "id": "note_mxhd7fshyobjl",
+      "sectionId": "sec_mxhd11jqpexwq",
+      "name": "About this section",
+      "x": 0,
+      "y": 0,
+      "float": false,
+      "bornAt": 1796895779286,
+      "createdBy": "Ada",
+      "kind": "note",
+      "w": 420,
+      "h": 300,
+      "text": "The tally counts the week by product and by kind of problem, with formulas over Week tickets (COUNTIF or SUMPRODUCT on its headers). It needs the Week tickets table to exist with the exact column names. Its totals should add up to 20, and Root causes and Replies lean on them."
+    },
+    {
+      "id": "note_mxhd7jcq4x3y5",
+      "sectionId": "sec_mxhd117u3d76m",
+      "name": "How to read the tickets",
+      "x": 0,
+      "y": 0,
+      "float": false,
+      "bornAt": 1796895527891,
+      "createdBy": "Babbage",
+      "kind": "note",
+      "w": 420,
+      "h": 300,
+      "text": "Each row is one customer ticket: Ticket is the id, Day the day it came in, Product and Kind say what it is about, Severity runs S1 (unsafe or whole home offline) to S4 (a question), State is where it stands now, and Hours to first reply is how long the customer waited for a first answer. The story is Hub H1: firmware 4.2 went out on Tue 1 Dec and the Hub H1 Firmware update and Pairing tickets follow it, two of them S1. Sensor S3 has a steady run of Battery tickets, and Kettle K2 has one S1 Hardware fault (it keeps heating after boil) beside its returns and billing questions."
+    },
+    {
+      "id": "note_mxhd7jkc4nn3m",
+      "sectionId": "sec_mxhd6amb7pjts",
+      "name": "About this section",
+      "x": 0,
+      "y": 0,
+      "float": false,
+      "bornAt": 1796895878518,
+      "createdBy": "Ada",
+      "kind": "note",
+      "w": 420,
+      "h": 300,
+      "text": "Three root causes found behind the week's tickets, each with what engineering should change. It needs the Tally to show which products and kinds are biggest, and it should cite ticket ids from Week tickets. The Hub H1 firmware 4.2 rollout on Tue 1 Dec is expected to be one of them."
+    },
+    {
+      "id": "note_mxhd7ouat0844",
+      "sectionId": "sec_mxhd6cqep4sup",
+      "name": "About this section",
+      "x": 0,
+      "y": 0,
+      "float": false,
+      "bornAt": 1796895653039,
+      "createdBy": "Ada",
+      "kind": "note",
+      "w": 420,
+      "h": 300,
+      "text": "Drafted replies for the commonest questions of the week. It needs the commonest Kinds from the Tally to choose which replies to write, and the root causes so the wording matches what engineering knows. Replies are drafts for a person to send, never sent automatically."
+    },
+    {
+      "id": "note_mxhd7wh1b0eq8",
+      "sectionId": "sec_mxhd6amb7pjts",
+      "name": "Cause 1 – Hub H1 firmware 4.2 drops paired devices",
+      "x": 0,
+      "y": 0,
+      "float": false,
+      "bornAt": 1796895636612,
+      "createdBy": "Darwin",
+      "kind": "note",
+      "w": 420,
+      "h": 300,
+      "text": "Six Hub H1 tickets (SW-1004, 1005, 1006, 1010, 1011, 1014) are pairing or update problems, and two of them are S1 with a whole home offline. The pattern is that each customer updated to 4.2 and then lost their Zigbee devices, which points to the update resetting the Zigbee channel. Engineering should preserve the channel and the paired-device list across updates, add a self-check after the update and a rollback to 4.1. We will know it worked when Hub pairing and firmware tickets fall to one or two a week after the fix ships."
+    },
+    {
+      "id": "note_mxhd7zo7cfmqs",
+      "sectionId": "sec_mxhd6amb7pjts",
+      "name": "Cause 2 – Sensor S3 batteries drain too fast",
+      "x": 0,
+      "y": 0,
+      "float": false,
+      "bornAt": 1796895658594,
+      "createdBy": "Darwin",
+      "kind": "note",
+      "w": 420,
+      "h": 300,
+      "text": "Four Sensor S3 tickets (SW-1002, 1008, 1012, 1015) report a coin cell going flat within weeks. Customers who swapped the cell saw it happen again, which suggests a leaky coin-cell holder on one batch plus a radio poll interval that is set too short. Engineering should fix the holder contact, lengthen the poll interval in a firmware patch and warn earlier when the battery is low. It worked if new S3 battery tickets stop and the average cell life reported by sensors passes six months."
+    },
+    {
+      "id": "note_mxhd843jfpheh",
+      "sectionId": "sec_mxhd6amb7pjts",
+      "name": "Cause 3 – Kettle K2 relay can weld closed",
+      "x": 0,
+      "y": 0,
+      "float": false,
+      "bornAt": 1796895677094,
+      "createdBy": "Darwin",
+      "kind": "note",
+      "w": 420,
+      "h": 300,
+      "text": "SW-1007 is an S1 safety report: a Kettle K2 kept heating after it was switched off. One report is enough to act on, and a heater relay that welds closed explains it. Engineering should add an independent second thermal cutoff, test the suspect heater relay lot and send owners of that lot a stop-use notice with a free return. We will know it worked when bench tests of the new cutoff pass on every unit and no further heating-after-off reports arrive."
+    },
+    {
+      "id": "note_mxhd8qvkqtukd",
+      "sectionId": "sec_mxhd0fc6ehao6",
+      "name": "Week at a glance",
+      "x": 0,
+      "y": 0,
+      "float": false,
+      "bornAt": 1796895588876,
+      "createdBy": "Ada",
+      "kind": "note",
+      "w": 420,
+      "h": 300,
+      "text": "Twenty tickets came in between Mon 30 Nov and Sun 6 Dec: 7 for Hub H1, 5 for Sensor S3, 4 each for Thermostat T5 and Kettle K2. The Hub H1 firmware 4.2 rollout on Tue 1 Dec caused a spike: 6 hub Pairing or Firmware update tickets from Tue to Fri, two of them S1 whole-home-offline cases (SW-1006, SW-1010). The third S1 was a Kettle K2 that kept heating (SW-1007). Four Sensor S3 battery tickets and the commonest kind, How-to (5), made up most of the rest. By Sunday 8 were solved, 5 open, 4 escalated and 3 waiting on the customer."
+    },
+    {
+      "id": "note_mxhd8xlfhvkjx",
+      "sectionId": "sec_mxhd6cqep4sup",
+      "name": "Reply – Re-pairing devices after the Hub 4.2 update",
+      "x": 0,
+      "y": 0,
+      "float": false,
+      "bornAt": 1796895577021,
+      "createdBy": "Darwin",
+      "kind": "note",
+      "w": 420,
+      "h": 300,
+      "text": "Hi, I am sorry your devices dropped off after the update, and I know that is frustrating. Open the Larkfield app, go to Hub H1, Settings, Zigbee and choose Restore channel, then wait two minutes. If devices are still missing, tap Add device and hold each device button for five seconds to pair it again; your rooms and schedules are kept. If the hub shows no lights at all, tell us and we will escalate it straight away, as we are fixing the update itself."
+    },
+    {
+      "id": "note_mxhd935tfm1xa",
+      "sectionId": "sec_mxhd6cqep4sup",
+      "name": "Reply – Hub firmware update stuck or failed",
+      "x": 0,
+      "y": 0,
+      "float": false,
+      "bornAt": 1796895603987,
+      "createdBy": "Darwin",
+      "kind": "note",
+      "w": 420,
+      "h": 300,
+      "text": "Thanks for letting us know, and sorry about the trouble. Leave the hub plugged in and wait ten minutes, as the light blinks blue while it installs. If it is still blinking, unplug it for 30 seconds, plug it back in and start the update again from the app. If it fails a second time, send us the hub serial number and we will roll it back to 4.1 for you."
+    },
+    {
+      "id": "note_mxhd985lgh5l5",
+      "sectionId": "sec_mxhd11jqpexwq",
+      "name": "S1 tickets this week",
+      "x": 0,
+      "y": 0,
+      "float": false,
+      "bornAt": 1796895614473,
+      "createdBy": "Euler",
+      "kind": "note",
+      "w": 420,
+      "h": 300,
+      "text": "3 S1 tickets this week (SW-1006, SW-1007, SW-1010), read from the S1 count node; the wire into this note did not deliver on the stage."
+    },
+    {
+      "id": "note_mxhd986sw11i9",
+      "sectionId": "sec_mxhd6cqep4sup",
+      "name": "Reply – Sensor S3 battery runs flat",
+      "x": 0,
+      "y": 0,
+      "float": false,
+      "bornAt": 1796895611201,
+      "createdBy": "Darwin",
+      "kind": "note",
+      "w": 420,
+      "h": 300,
+      "text": "Thanks for the report, and sorry, a coin cell should last well over a year. Open the back cover, replace the cell with a fresh CR2032 and check the metal holder is clean and dry. If the cell goes flat again within a few weeks, your sensor is probably from the affected batch: send us the serial number on the back and we will post a free replacement sensor. A firmware patch to reduce battery use is also on its way."
+    },
+    {
+      "id": "note_mxhd9exkycn33",
+      "sectionId": "sec_mxhd117u3d76m",
+      "name": "Open list (live)",
+      "x": 0,
+      "y": 0,
+      "float": false,
+      "bornAt": 1796895626456,
+      "createdBy": "Euler",
+      "kind": "note",
+      "w": 420,
+      "h": 300,
+      "text": "Open now (5), read from the Open line node; the wire into this note did not deliver on the stage: SW-1004 Hub H1 Firmware update (S2); SW-1011 Hub H1 Firmware update (S2); SW-1014 Hub H1 Pairing (S2); SW-1015 Sensor S3 Battery (S3); SW-1020 Kettle K2 Returns & billing (S4)."
+    },
+    {
+      "id": "note_mxhd9gkerxg14",
+      "sectionId": "sec_mxhd6cqep4sup",
+      "name": "Reply – Kettle K2 kept heating",
+      "x": 0,
+      "y": 0,
+      "float": false,
+      "bornAt": 1796895617716,
+      "createdBy": "Darwin",
+      "kind": "note",
+      "w": 420,
+      "h": 300,
+      "text": "Please stop using your Kettle K2 now, unplug it from the wall and keep it away from children, as this could be unsafe. We are very sorry. Reply with your order number and we will send a prepaid return label and a full refund or a replacement as soon as the kettle is back with us. We are investigating the cause, and a safety member of our team will contact you today."
+    },
+    {
+      "id": "note_mxhd9mrois5t4",
+      "sectionId": "sec_mxhd6amb7pjts",
+      "name": "Hub H1 evidence (live)",
+      "x": 0,
+      "y": 0,
+      "float": false,
+      "bornAt": 1796895555877,
+      "createdBy": "Euler",
+      "kind": "note",
+      "w": 420,
+      "h": 300,
+      "text": "7 Hub H1 tickets this week (read from the Hub H1 count node; the wire into this note did not deliver on the stage). 6 of the 7 are Pairing or Firmware update."
+    },
+    {
+      "id": "note_mxhd9mzozemhx",
+      "sectionId": "sec_mxhd6cqep4sup",
+      "name": "Reply – Setting a Thermostat T5 schedule",
+      "x": 0,
+      "y": 0,
+      "float": false,
+      "bornAt": 1796895636900,
+      "createdBy": "Darwin",
+      "kind": "note",
+      "w": 420,
+      "h": 300,
+      "text": "Happy to help. In the Larkfield app open Thermostat T5, tap Schedule, then Add and choose the days, a start time and the temperature you want. Add a second block for the evening or for when you are away, and tap Save. The thermostat follows the schedule from then on, and you can override it any time by turning the dial, which returns to the schedule at the next block."
+    },
+    {
+      "id": "note_mxhd9w747wibl",
+      "sectionId": "sec_mxhd117u3d76m",
+      "name": "Ada: every severity matches the Triage …",
+      "x": 0,
+      "y": 0,
+      "float": false,
+      "bornAt": 1796895648832,
+      "createdBy": "Stage's agent",
+      "kind": "note",
+      "w": 280,
+      "h": 160,
+      "text": "Ada: every severity matches the Triage rules. Four first replies ran past their window: SW-1007 (1.2h vs 1h), SW-1010 (1.5h vs 1h), SW-1009 (26h vs 24h), SW-1016 (30h vs 24h).",
+      "about": "tbl_mxhd6xkzpnw3i"
+    },
+    {
+      "id": "note_mxhd9zfz7qras",
+      "sectionId": "sec_mxhd6cqep4sup",
+      "name": "Reply – Returning a Kettle K2 and refunds",
+      "x": 0,
+      "y": 0,
+      "float": false,
+      "bornAt": 1796895628574,
+      "createdBy": "Darwin",
+      "kind": "note",
+      "w": 420,
+      "h": 300,
+      "text": "Thanks for getting in touch, and I am happy to sort this out. You can return a Kettle K2 within 30 days of delivery: reply with your order number and we will email a prepaid return label. Once the kettle reaches us, the refund goes back to your original payment method within five working days. If you were charged twice or the amount looks wrong, send a screenshot of the statement line and we will correct it."
+    },
+    {
+      "id": "note_mxhda3qar79iy",
+      "sectionId": "sec_mxhd6amb7pjts",
+      "name": "Ada: Week tickets has 7 Hub H1 tickets,…",
+      "x": 0,
+      "y": 0,
+      "float": false,
+      "bornAt": 1796895886963,
+      "createdBy": "Stage's agent",
+      "kind": "note",
+      "w": 280,
+      "h": 160,
+      "text": "Ada: Week tickets has 7 Hub H1 tickets, not 8 (SW-1003 is a How-to); 6 of 7 are Pairing or Firmware update. Please correct the evidence in cause 1.",
+      "about": "tbl_mxhd7oc4ckezs"
+    },
+    {
+      "id": "note_mxhdamq30iyrt",
+      "sectionId": "sec_mxhd6amb7pjts",
+      "name": "Darwin: cause 1 evidence said 6 of 8 Hu…",
+      "x": 0,
+      "y": 0,
+      "float": false,
+      "bornAt": 1796895739502,
+      "createdBy": "Stage's agent",
+      "kind": "note",
+      "w": 280,
+      "h": 160,
+      "text": "Darwin: cause 1 evidence said 6 of 8 Hub H1 tickets; it is 6 of 7 (Ada, thanks). Use the table \"Root causes (corrected)\" beside it; this one is superseded.",
+      "about": "tbl_mxhd7oc4ckezs"
+    },
+    {
+      "id": "note_mxhdbnh4uhb16",
+      "sectionId": "sec_mxhd6amb7pjts",
+      "name": "Cause 1 Evidence says \"6 of 8 Hub H1 ti…",
+      "x": 0,
+      "y": 0,
+      "float": false,
+      "bornAt": 1796895896133,
+      "createdBy": "Stage's agent",
+      "kind": "note",
+      "w": 280,
+      "h": 160,
+      "text": "Cause 1 Evidence says \"6 of 8 Hub H1 tickets\" but Week tickets has 7 Hub H1 (SW-1003,1004,1005,1006,1010,1011,1014; 1003 is How-to). Correct: 6 of 7. Hub H1 count node reads 7, as does Tally.",
+      "about": "tbl_mxhd7oc4ckezs"
+    },
+    {
+      "id": "note_mxhdbu5qbldsd",
+      "sectionId": "sec_mxhd6amb7pjts",
+      "name": "Cause 3 says \"Thermostat relay\" welds c…",
+      "x": 0,
+      "y": 0,
+      "float": false,
+      "bornAt": 1796896029677,
+      "createdBy": "Stage's agent",
+      "kind": "note",
+      "w": 280,
+      "h": 160,
+      "text": "Cause 3 says \"Thermostat relay\" welds closed in the Kettle K2; Thermostat T5 is a different product. Say \"kettle thermostat/relay\" or \"heater relay\" to avoid blaming T5.",
+      "about": "tbl_mxhd7oc4ckezs"
+    },
+    {
+      "id": "note_mxhdc709ctn9k",
+      "sectionId": "sec_mxhd11jqpexwq",
+      "name": "What the tally says",
+      "x": 0,
+      "y": 0,
+      "float": false,
+      "bornAt": 1796895930862,
+      "createdBy": "Curie",
+      "kind": "note",
+      "w": 420,
+      "h": 300,
+      "text": "Hub H1 leads the week with 7 of 20 tickets, and it is also where the worst trouble sits: 2 S1 and 4 S2 tickets, with 6 of its 7 still open or escalated. Sensor S3 follows with 5 tickets, Thermostat T5 and Kettle K2 have 4 each. By kind, How-to is the largest at 5 tickets (25%), then Pairing and Battery at 4 each (20%), with Firmware update and Returns & billing at 3 each (15%). The slowest first replies are on Thermostat T5 (24.5 hours on average), all How-to questions, while Hub H1 answers in 5.3 hours."
+    },
+    {
+      "id": "note_mxhdcouuewf2h",
+      "sectionId": "sec_mxhd11jqpexwq",
+      "name": "Ticket count (live)",
+      "x": 0,
+      "y": 0,
+      "float": false,
+      "bornAt": 1796895767093,
+      "createdBy": "Curie",
+      "kind": "note",
+      "w": 420,
+      "h": 300,
+      "text": "waiting"
+    },
+    {
+      "id": "note_mxhdf70lp2sks",
+      "sectionId": "sec_mxhd6amb7pjts",
+      "name": "Battery tickets evidence (live)",
+      "x": 0,
+      "y": 0,
+      "float": false,
+      "bornAt": 1796895629736,
+      "createdBy": "Euler",
+      "kind": "note",
+      "w": 420,
+      "h": 300,
+      "text": "4 Battery tickets this week, all Sensor S3 (read from the Battery count node; the wire into this note did not deliver on the stage)."
+    },
+    {
+      "id": "note_mxhdfxtauvww1",
+      "sectionId": "sec_mxhd11jqpexwq",
+      "name": "Escalated this week (live)",
+      "x": 0,
+      "y": 0,
+      "float": false,
+      "bornAt": 1796895722498,
+      "createdBy": "Euler",
+      "kind": "note",
+      "w": 420,
+      "h": 300,
+      "text": "4 escalated tickets this week: SW-1005, 1006, 1007, 1010 (read from the Escalated count node; the wire into this note did not deliver on the stage)."
+    },
+    {
+      "id": "note_mxhdi225zoeiw",
+      "sectionId": "sec_mxhd6amb7pjts",
+      "name": "Cause 3 still reads \"Thermostat relay c…",
+      "x": 0,
+      "y": 0,
+      "float": false,
+      "bornAt": 1796896110390,
+      "createdBy": "Stage's agent",
+      "kind": "note",
+      "w": 280,
+      "h": 160,
+      "text": "Cause 3 still reads \"Thermostat relay can weld closed so the kettle keeps heating\". Thermostat T5 is a separate product with 0 faults this week (all 4 How-to). Reword to \"Kettle K2 heater relay\". Rows 1-2 now match Week tickets (6 of 7, 4 of 5).",
+      "about": "tbl_mxhdai063iup5"
+    },
+    {
+      "id": "note_mxhdi3qr42u40",
+      "sectionId": "sec_mxhd117u3d76m",
+      "name": "Table lists 9 tickets = 5 Open + 4 Esca…",
+      "x": 0,
+      "y": 0,
+      "float": false,
+      "bornAt": 1796896031859,
+      "createdBy": "Stage's agent",
+      "kind": "note",
+      "w": 280,
+      "h": 160,
+      "text": "Table lists 9 tickets = 5 Open + 4 Escalated, matching Week tickets and Tally E6 (9). Heads-up: the live Open list note (State = Open only) shows 5 lines; Escalated (1005,1006,1007,1010) are the other 4 here.",
+      "about": "tbl_mxhd7pkzxht42"
+    },
+    {
+      "id": "note_mxhdi4j3zwvyv",
+      "sectionId": "sec_mxhd11jqpexwq",
+      "name": "Checked against Week tickets: Pairing 4…",
+      "x": 0,
+      "y": 0,
+      "float": false,
+      "bornAt": 1796896032879,
+      "createdBy": "Stage's agent",
+      "kind": "note",
+      "w": 280,
+      "h": 160,
+      "text": "Checked against Week tickets: Pairing 4, Firmware 3, Battery 4, Hardware 1, Returns 3, How-to 5 = 20; shares 20/15/20/5/15/25 = 100. Worst severity column is typed text and matches (S1,S1,S3,S1,S3,S4).",
+      "about": "tbl_mxhdbh1ev2833"
+    },
+    {
+      "id": "note_mxhdjzm880cpz",
+      "sectionId": "sec_mxhd6amb7pjts",
+      "name": "Darwin: superseded by \"Root causes (fin…",
+      "x": 0,
+      "y": 0,
+      "float": false,
+      "bornAt": 1796896119824,
+      "createdBy": "Stage's agent",
+      "kind": "note",
+      "w": 280,
+      "h": 160,
+      "text": "Darwin: superseded by \"Root causes (final)\": cause 3 now says Kettle K2 heater relay, not a thermostat relay.",
+      "about": "tbl_mxhdai063iup5"
+    },
+    {
+      "id": "note_mxhdlwagiiqol",
+      "sectionId": "sec_mxhd11jqpexwq",
+      "name": "Ticket count (live) still reads waiting…",
+      "x": 0,
+      "y": 0,
+      "float": false,
+      "bornAt": 1796896208824,
+      "createdBy": "Stage's agent",
+      "kind": "note",
+      "w": 280,
+      "h": 160,
+      "text": "Ticket count (live) still reads waiting: the Tickets counted node outputs 20, but the wire into this note did not deliver on the stage (reset and re-set tried).",
+      "about": "note_mxhdcouuewf2h"
+    },
+    {
+      "id": "pnl_mxhd92tnjbemi",
+      "sectionId": "sec_mxhd11jqpexwq",
+      "name": "S1 only",
+      "x": 0,
+      "y": 0,
+      "float": false,
+      "bornAt": 1796895534257,
+      "createdBy": "Euler",
+      "kind": "panel",
+      "panel": "node",
+      "w": 220,
+      "h": 112,
+      "ports": [
+        {
+          "id": "in",
+          "name": "in",
+          "dir": "in",
+          "type": "json"
+        },
+        {
+          "id": "out",
+          "name": "out",
+          "dir": "out",
+          "type": "json"
+        }
+      ],
+      "logic": {
+        "op": "filter",
+        "params": {
+          "where": "Severity = S1"
+        }
+      }
+    },
+    {
+      "id": "pnl_mxhd95oppwmob",
+      "sectionId": "sec_mxhd11jqpexwq",
+      "name": "S1 count",
+      "x": 0,
+      "y": 0,
+      "float": false,
+      "bornAt": 1796895610763,
+      "createdBy": "Euler",
+      "kind": "panel",
+      "panel": "node",
+      "w": 220,
+      "h": 112,
+      "ports": [
+        {
+          "id": "in",
+          "name": "in",
+          "dir": "in",
+          "type": "json"
+        },
+        {
+          "id": "out",
+          "name": "out",
+          "dir": "out",
+          "type": "number"
+        }
+      ],
+      "logic": {
+        "op": "count",
+        "params": {
+          "of": "rows"
+        },
+        "reset": 1796896114772
+      }
+    },
+    {
+      "id": "pnl_mxhd9a8hot0tz",
+      "sectionId": "sec_mxhd117u3d76m",
+      "name": "Still open",
+      "x": 0,
+      "y": 0,
+      "float": false,
+      "bornAt": 1796895620369,
+      "createdBy": "Euler",
+      "kind": "panel",
+      "panel": "node",
+      "w": 220,
+      "h": 112,
+      "ports": [
+        {
+          "id": "in",
+          "name": "in",
+          "dir": "in",
+          "type": "json"
+        },
+        {
+          "id": "out",
+          "name": "out",
+          "dir": "out",
+          "type": "json"
+        }
+      ],
+      "logic": {
+        "op": "filter",
+        "params": {
+          "where": "State = Open"
+        }
+      }
+    },
+    {
+      "id": "pnl_mxhd9ct218o7d",
+      "sectionId": "sec_mxhd117u3d76m",
+      "name": "Open line",
+      "x": 0,
+      "y": 0,
+      "float": false,
+      "bornAt": 1796895623702,
+      "createdBy": "Euler",
+      "kind": "panel",
+      "panel": "node",
+      "w": 220,
+      "h": 112,
+      "ports": [
+        {
+          "id": "in",
+          "name": "in",
+          "dir": "in",
+          "type": "json"
+        },
+        {
+          "id": "out",
+          "name": "out",
+          "dir": "out",
+          "type": "text"
+        }
+      ],
+      "logic": {
+        "op": "template",
+        "params": {
+          "text": "{Ticket} {Product} {Kind} ({Severity})"
+        },
+        "reset": 1796896118490
+      }
+    },
+    {
+      "id": "pnl_mxhd9hgolzs3a",
+      "sectionId": "sec_mxhd6amb7pjts",
+      "name": "Hub H1 firmware",
+      "x": 0,
+      "y": 0,
+      "float": false,
+      "bornAt": 1796895539148,
+      "createdBy": "Euler",
+      "kind": "panel",
+      "panel": "node",
+      "w": 220,
+      "h": 112,
+      "ports": [
+        {
+          "id": "in",
+          "name": "in",
+          "dir": "in",
+          "type": "json"
+        },
+        {
+          "id": "out",
+          "name": "out",
+          "dir": "out",
+          "type": "json"
+        }
+      ],
+      "logic": {
+        "op": "filter",
+        "params": {
+          "where": "Product = Hub H1"
+        }
+      }
+    },
+    {
+      "id": "pnl_mxhd9ktxn79ab",
+      "sectionId": "sec_mxhd6amb7pjts",
+      "name": "Hub H1 count",
+      "x": 0,
+      "y": 0,
+      "float": false,
+      "bornAt": 1796895545332,
+      "createdBy": "Euler",
+      "kind": "panel",
+      "panel": "node",
+      "w": 220,
+      "h": 112,
+      "ports": [
+        {
+          "id": "in",
+          "name": "in",
+          "dir": "in",
+          "type": "json"
+        },
+        {
+          "id": "out",
+          "name": "out",
+          "dir": "out",
+          "type": "number"
+        }
+      ],
+      "logic": {
+        "op": "count",
+        "params": {
+          "of": "rows"
+        },
+        "reset": 1796896123585
+      }
+    },
+    {
+      "id": "pnl_mxhdcfg5rtll0",
+      "sectionId": "sec_mxhd11jqpexwq",
+      "name": "Tickets counted",
+      "x": 0,
+      "y": 0,
+      "float": false,
+      "bornAt": 1796895756153,
+      "createdBy": "Curie",
+      "kind": "panel",
+      "panel": "node",
+      "w": 220,
+      "h": 112,
+      "ports": [
+        {
+          "id": "in",
+          "name": "in",
+          "dir": "in",
+          "type": "json"
+        },
+        {
+          "id": "out",
+          "name": "out",
+          "dir": "out",
+          "type": "number"
+        }
+      ],
+      "logic": {
+        "op": "count",
+        "params": {
+          "of": "rows"
+        }
+      }
+    },
+    {
+      "id": "pnl_mxhdetfaof2r7",
+      "sectionId": "sec_mxhd6amb7pjts",
+      "name": "Sensor S3 Battery",
+      "x": 0,
+      "y": 0,
+      "float": false,
+      "bornAt": 1796895560024,
+      "createdBy": "Euler",
+      "kind": "panel",
+      "panel": "node",
+      "w": 220,
+      "h": 112,
+      "ports": [
+        {
+          "id": "in",
+          "name": "in",
+          "dir": "in",
+          "type": "json"
+        },
+        {
+          "id": "out",
+          "name": "out",
+          "dir": "out",
+          "type": "json"
+        }
+      ],
+      "logic": {
+        "op": "filter",
+        "params": {
+          "where": "Kind = Battery"
+        }
+      }
+    },
+    {
+      "id": "pnl_mxhdezxvup4sq",
+      "sectionId": "sec_mxhd6amb7pjts",
+      "name": "Battery count",
+      "x": 0,
+      "y": 0,
+      "float": false,
+      "bornAt": 1796895565759,
+      "createdBy": "Euler",
+      "kind": "panel",
+      "panel": "node",
+      "w": 220,
+      "h": 112,
+      "ports": [
+        {
+          "id": "in",
+          "name": "in",
+          "dir": "in",
+          "type": "json"
+        },
+        {
+          "id": "out",
+          "name": "out",
+          "dir": "out",
+          "type": "number"
+        }
+      ],
+      "logic": {
+        "op": "count",
+        "params": {
+          "of": "rows"
+        },
+        "reset": 1796896129621
+      }
+    },
+    {
+      "id": "pnl_mxhdfcvm1y8cx",
+      "sectionId": "sec_mxhd11jqpexwq",
+      "name": "Escalated",
+      "x": 0,
+      "y": 0,
+      "float": false,
+      "bornAt": 1796895617673,
+      "createdBy": "Euler",
+      "kind": "panel",
+      "panel": "node",
+      "w": 220,
+      "h": 112,
+      "ports": [
+        {
+          "id": "in",
+          "name": "in",
+          "dir": "in",
+          "type": "json"
+        },
+        {
+          "id": "out",
+          "name": "out",
+          "dir": "out",
+          "type": "json"
+        }
+      ],
+      "logic": {
+        "op": "filter",
+        "params": {
+          "where": "State = Escalated"
+        }
+      }
+    },
+    {
+      "id": "pnl_mxhdfmpde40ok",
+      "sectionId": "sec_mxhd11jqpexwq",
+      "name": "Escalated count",
+      "x": 0,
+      "y": 0,
+      "float": false,
+      "bornAt": 1796895643454,
+      "createdBy": "Euler",
+      "kind": "panel",
+      "panel": "node",
+      "w": 220,
+      "h": 112,
+      "ports": [
+        {
+          "id": "in",
+          "name": "in",
+          "dir": "in",
+          "type": "json"
+        },
+        {
+          "id": "out",
+          "name": "out",
+          "dir": "out",
+          "type": "number"
+        }
+      ],
+      "logic": {
+        "op": "count",
+        "params": {
+          "of": "rows"
+        },
+        "reset": 1796896133425
+      }
+    },
+    {
+      "id": "tbl_mxhd6xkzpnw3i",
+      "sectionId": "sec_mxhd117u3d76m",
+      "name": "Week tickets",
+      "x": 0,
+      "y": 0,
+      "float": false,
+      "bornAt": 1796895510659,
+      "createdBy": "Babbage",
+      "kind": "table",
+      "cols": 8,
+      "rows": 21,
+      "cells": {
+        "0,0": "Ticket",
+        "1,0": "Day",
+        "2,0": "Customer",
+        "3,0": "Product",
+        "4,0": "Kind",
+        "5,0": "Severity",
+        "6,0": "State",
+        "7,0": "Hours to first reply",
+        "0,1": "SW-1001",
+        "1,1": "Mon 30 Nov",
+        "2,1": "Dana R.",
+        "3,1": "Thermostat T5",
+        "4,1": "How-to",
+        "5,1": "S4",
+        "6,1": "Solved",
+        "7,1": "18",
+        "0,2": "SW-1002",
+        "1,2": "Mon 30 Nov",
+        "2,2": "Marcus T.",
+        "3,2": "Sensor S3",
+        "4,2": "Battery",
+        "5,2": "S3",
+        "6,2": "Solved",
+        "7,2": "6",
+        "0,3": "SW-1003",
+        "1,3": "Mon 30 Nov",
+        "2,3": "Elena V.",
+        "3,3": "Hub H1",
+        "4,3": "How-to",
+        "5,3": "S4",
+        "6,3": "Solved",
+        "7,3": "22",
+        "0,4": "SW-1004",
+        "1,4": "Tue 1 Dec",
+        "2,4": "Priya N.",
+        "3,4": "Hub H1",
+        "4,4": "Firmware update",
+        "5,4": "S2",
+        "6,4": "Open",
+        "7,4": "3.5",
+        "0,5": "SW-1005",
+        "1,5": "Tue 1 Dec",
+        "2,5": "Tom W.",
+        "3,5": "Hub H1",
+        "4,5": "Pairing",
+        "5,5": "S2",
+        "6,5": "Escalated",
+        "7,5": "2.5",
+        "0,6": "SW-1006",
+        "1,6": "Wed 2 Dec",
+        "2,6": "Aisha K.",
+        "3,6": "Hub H1",
+        "4,6": "Firmware update",
+        "5,6": "S1",
+        "6,6": "Escalated",
+        "7,6": "0.8",
+        "0,7": "SW-1007",
+        "1,7": "Wed 2 Dec",
+        "2,7": "Leo B.",
+        "3,7": "Kettle K2",
+        "4,7": "Hardware fault",
+        "5,7": "S1",
+        "6,7": "Escalated",
+        "7,7": "1.2",
+        "0,8": "SW-1008",
+        "1,8": "Wed 2 Dec",
+        "2,8": "Sofia M.",
+        "3,8": "Sensor S3",
+        "4,8": "Battery",
+        "5,8": "S3",
+        "6,8": "Waiting on customer",
+        "7,8": "5",
+        "0,9": "SW-1009",
+        "1,9": "Wed 2 Dec",
+        "2,9": "Ben H.",
+        "3,9": "Thermostat T5",
+        "4,9": "How-to",
+        "5,9": "S4",
+        "6,9": "Solved",
+        "7,9": "26",
+        "0,10": "SW-1010",
+        "1,10": "Thu 3 Dec",
+        "2,10": "Chloe D.",
+        "3,10": "Hub H1",
+        "4,10": "Pairing",
+        "5,10": "S1",
+        "6,10": "Escalated",
+        "7,10": "1.5",
+        "0,11": "SW-1011",
+        "1,11": "Thu 3 Dec",
+        "2,11": "Raj P.",
+        "3,11": "Hub H1",
+        "4,11": "Firmware update",
+        "5,11": "S2",
+        "6,11": "Open",
+        "7,11": "4",
+        "0,12": "SW-1012",
+        "1,12": "Thu 3 Dec",
+        "2,12": "Hannah L.",
+        "3,12": "Sensor S3",
+        "4,12": "Battery",
+        "5,12": "S3",
+        "6,12": "Solved",
+        "7,12": "7.5",
+        "0,13": "SW-1013",
+        "1,13": "Thu 3 Dec",
+        "2,13": "Omar S.",
+        "3,13": "Kettle K2",
+        "4,13": "Returns & billing",
+        "5,13": "S3",
+        "6,13": "Solved",
+        "7,13": "9",
+        "0,14": "SW-1014",
+        "1,14": "Fri 4 Dec",
+        "2,14": "Nina F.",
+        "3,14": "Hub H1",
+        "4,14": "Pairing",
+        "5,14": "S2",
+        "6,14": "Open",
+        "7,14": "3",
+        "0,15": "SW-1015",
+        "1,15": "Fri 4 Dec",
+        "2,15": "Jack C.",
+        "3,15": "Sensor S3",
+        "4,15": "Battery",
+        "5,15": "S3",
+        "6,15": "Open",
+        "7,15": "8",
+        "0,16": "SW-1016",
+        "1,16": "Fri 4 Dec",
+        "2,16": "Mei T.",
+        "3,16": "Thermostat T5",
+        "4,16": "How-to",
+        "5,16": "S4",
+        "6,16": "Solved",
+        "7,16": "30",
+        "0,17": "SW-1017",
+        "1,17": "Sat 5 Dec",
+        "2,17": "Carlos G.",
+        "3,17": "Kettle K2",
+        "4,17": "Returns & billing",
+        "5,17": "S3",
+        "6,17": "Waiting on customer",
+        "7,17": "12",
+        "0,18": "SW-1018",
+        "1,18": "Sat 5 Dec",
+        "2,18": "Ivy Q.",
+        "3,18": "Sensor S3",
+        "4,18": "Pairing",
+        "5,18": "S3",
+        "6,18": "Solved",
+        "7,18": "10",
+        "0,19": "SW-1019",
+        "1,19": "Sun 6 Dec",
+        "2,19": "Sam O.",
+        "3,19": "Thermostat T5",
+        "4,19": "How-to",
+        "5,19": "S4",
+        "6,19": "Waiting on customer",
+        "7,19": "24",
+        "0,20": "SW-1020",
+        "1,20": "Sun 6 Dec",
+        "2,20": "Lena Z.",
+        "3,20": "Kettle K2",
+        "4,20": "Returns & billing",
+        "5,20": "S4",
+        "6,20": "Open",
+        "7,20": "19"
+      }
+    },
+    {
+      "id": "tbl_mxhd7oc4ckezs",
+      "sectionId": "sec_mxhd6amb7pjts",
+      "name": "Root causes",
+      "x": 0,
+      "y": 0,
+      "float": false,
+      "bornAt": 1796895730840,
+      "createdBy": "Darwin",
+      "kind": "table",
+      "cols": 7,
+      "rows": 6,
+      "cells": {
+        "0,0": "Cause",
+        "1,0": "Product",
+        "2,0": "Tickets (ids)",
+        "3,0": "Evidence",
+        "4,0": "What engineering should change",
+        "5,0": "Owner",
+        "6,0": "By when",
+        "0,1": "1. Firmware 4.2 resets the Zigbee channel on update",
+        "1,1": "Hub H1",
+        "2,1": "SW-1004, SW-1005, SW-1006, SW-1010, SW-1011, SW-1014",
+        "3,1": "6 of 8 Hub H1 tickets are Pairing or Firmware update, two are S1 (whole home offline), and all started after the 4.2 rollout",
+        "4,1": "Keep the paired-device table and Zigbee channel across the update; add a post-update self-check and rollback to 4.1",
+        "5,1": "Maya Okafor (Hub firmware)",
+        "6,1": "Mon 14 Dec 2026",
+        "0,2": "2. Leaky coin-cell holder and a radio poll interval set too short drain the battery",
+        "1,2": "Sensor S3",
+        "2,2": "SW-1002, SW-1008, SW-1012, SW-1015",
+        "3,2": "4 of 5 S3 tickets are Battery, all S3 severity, batteries flat in weeks not months",
+        "4,2": "Fix the holder contact on the affected batch; lengthen the poll interval in a firmware patch; add a low-battery warning earlier",
+        "5,2": "Jonas Berg (Sensor hardware and firmware)",
+        "6,2": "Fri 18 Dec 2026",
+        "0,3": "3. Thermostat relay can weld closed so the kettle keeps heating",
+        "1,3": "Kettle K2",
+        "2,3": "SW-1007",
+        "3,3": "One S1 Hardware fault: kettle kept heating after switching off; escalated at once",
+        "4,3": "Add a second, independent thermal cutoff; recall and test the suspect relay lot; stop-use notice to owners",
+        "5,3": "Priya Raman (Kettle safety)",
+        "6,3": "Fri 11 Dec 2026"
+      }
+    },
+    {
+      "id": "tbl_mxhd7pkzxht42",
+      "sectionId": "sec_mxhd117u3d76m",
+      "name": "Open and escalated",
+      "x": 0,
+      "y": 0,
+      "float": false,
+      "bornAt": 1796895538875,
+      "createdBy": "Babbage",
+      "kind": "table",
+      "cols": 5,
+      "rows": 10,
+      "cells": {
+        "0,0": "Ticket",
+        "1,0": "Product",
+        "2,0": "Severity",
+        "3,0": "Owner",
+        "4,0": "Next step",
+        "0,1": "SW-1004",
+        "1,1": "Hub H1",
+        "2,1": "S2",
+        "3,1": "Tier 2 – Mo K.",
+        "4,1": "Ask for hub log; check against firmware 4.2 rollback",
+        "0,2": "SW-1005",
+        "1,2": "Hub H1",
+        "2,2": "S2",
+        "3,2": "Tier 2 – Mo K.",
+        "4,2": "Re-pair test on 4.2 with customer",
+        "0,3": "SW-1006",
+        "1,3": "Hub H1",
+        "2,3": "S1",
+        "3,3": "Tier 3 – Ines A.",
+        "4,3": "Engineering: restore whole-home connection after 4.2",
+        "0,4": "SW-1007",
+        "1,4": "Kettle K2",
+        "2,4": "S1",
+        "3,4": "Tier 3 – Ravi D.",
+        "4,4": "Safety: stop use, arrange replacement, send unit for analysis",
+        "0,5": "SW-1010",
+        "1,5": "Hub H1",
+        "2,5": "S1",
+        "3,5": "Tier 3 – Ines A.",
+        "4,5": "Engineering: pairing loss after 4.2, hotfix status",
+        "0,6": "SW-1011",
+        "1,6": "Hub H1",
+        "2,6": "S2",
+        "3,6": "Tier 2 – Mo K.",
+        "4,6": "Offer manual 4.1 reinstall steps",
+        "0,7": "SW-1014",
+        "1,7": "Hub H1",
+        "2,7": "S2",
+        "3,7": "Tier 1 – Jo L.",
+        "4,7": "Send pairing reset guide, follow up Mon",
+        "0,8": "SW-1015",
+        "1,8": "Sensor S3",
+        "2,8": "S3",
+        "3,8": "Tier 1 – Jo L.",
+        "4,8": "Ask for battery batch code on the box",
+        "0,9": "SW-1020",
+        "1,9": "Kettle K2",
+        "2,9": "S4",
+        "3,9": "Tier 1 – Jo L.",
+        "4,9": "Explain returns window, send return label"
+      }
+    },
+    {
+      "id": "tbl_mxhd8csdawl7b",
+      "sectionId": "sec_mxhd6cqep4sup",
+      "name": "Commonest questions",
+      "x": 0,
+      "y": 0,
+      "float": false,
+      "bornAt": 1796895545986,
+      "createdBy": "Darwin",
+      "kind": "table",
+      "cols": 4,
+      "rows": 7,
+      "cells": {
+        "0,0": "Question",
+        "1,0": "Kind",
+        "2,0": "Tickets this week",
+        "3,0": "Reply note",
+        "0,1": "My hub lost all its devices after the update. How do I re-pair them?",
+        "1,1": "Pairing",
+        "2,1": "=COUNTIF('Week tickets'!Kind,\"Pairing\")",
+        "3,1": "Reply – Re-pairing devices after the Hub 4.2 update",
+        "0,2": "The hub update is stuck or failed. What do I do?",
+        "1,2": "Firmware update",
+        "2,2": "=COUNTIF('Week tickets'!Kind,\"Firmware update\")",
+        "3,2": "Reply – Hub firmware update stuck or failed",
+        "0,3": "My Sensor S3 battery runs flat in a few weeks. Is that normal?",
+        "1,3": "Battery",
+        "2,3": "=COUNTIF('Week tickets'!Kind,\"Battery\")",
+        "3,3": "Reply – Sensor S3 battery runs flat",
+        "0,4": "My kettle kept heating after I switched it off. Is it safe?",
+        "1,4": "Hardware fault",
+        "2,4": "=COUNTIF('Week tickets'!Kind,\"Hardware fault\")",
+        "3,4": "Reply – Kettle K2 kept heating",
+        "0,5": "How do I return my kettle and get a refund?",
+        "1,5": "Returns & billing",
+        "2,5": "=COUNTIF('Week tickets'!Kind,\"Returns & billing\")",
+        "3,5": "Reply – Returning a Kettle K2 and refunds",
+        "0,6": "How do I set a weekly schedule on my Thermostat T5?",
+        "1,6": "How-to",
+        "2,6": "=COUNTIF('Week tickets'!Kind,\"How-to\")",
+        "3,6": "Reply – Setting a Thermostat T5 schedule"
+      }
+    },
+    {
+      "id": "tbl_mxhd8lxo5lad4",
+      "sectionId": "sec_mxhd0fc6ehao6",
+      "name": "Triage rules",
+      "x": 0,
+      "y": 0,
+      "float": false,
+      "bornAt": 1796895595280,
+      "createdBy": "Ada",
+      "kind": "table",
+      "cols": 5,
+      "rows": 10,
+      "cells": {
+        "0,0": "Rule",
+        "1,0": "When",
+        "2,0": "Severity",
+        "3,0": "First reply within (h)",
+        "4,0": "Route to",
+        "0,1": "Whole home offline",
+        "1,1": "A hub drops every paired device offline",
+        "2,1": "S1",
+        "3,1": "1",
+        "4,1": "Tier 2 + on-call firmware",
+        "0,2": "Unsafe device",
+        "1,2": "A kettle keeps heating, smells of burning or leaks",
+        "2,2": "S1",
+        "3,2": "1",
+        "4,2": "Safety",
+        "0,3": "Hub cannot pair or update",
+        "1,3": "Hub H1 fails to pair a device or an update, no workaround",
+        "2,3": "S2",
+        "3,3": "4",
+        "4,3": "Tier 2",
+        "0,4": "Hardware fault, safe",
+        "1,4": "Device dead or a feature broken, no workaround, nothing unsafe",
+        "2,4": "S2",
+        "3,4": "4",
+        "4,4": "Tier 2",
+        "0,5": "Single device problem",
+        "1,5": "One sensor or thermostat fails to pair, a workaround exists",
+        "2,5": "S3",
+        "3,5": "12",
+        "4,5": "Tier 1",
+        "0,6": "Battery drain",
+        "1,6": "Sensor S3 coin battery flat early; replacement fixes it",
+        "2,6": "S3",
+        "3,6": "12",
+        "4,6": "Tier 1",
+        "0,7": "Returns and billing problem",
+        "1,7": "A refund, return or charge that is wrong",
+        "2,7": "S3",
+        "3,7": "12",
+        "4,7": "Billing",
+        "0,8": "Returns or billing enquiry",
+        "1,8": "Status question about a return or invoice, nothing wrong",
+        "2,8": "S4",
+        "3,8": "24",
+        "4,8": "Billing",
+        "0,9": "How-to",
+        "1,9": "Customer asks how to use or set up a feature",
+        "2,9": "S4",
+        "3,9": "24",
+        "4,9": "Tier 1"
+      }
+    },
+    {
+      "id": "tbl_mxhd9s1qdp87l",
+      "sectionId": "sec_mxhd11jqpexwq",
+      "name": "Tally by product",
+      "x": 0,
+      "y": 0,
+      "float": false,
+      "bornAt": 1796895903730,
+      "createdBy": "Curie",
+      "kind": "table",
+      "cols": 6,
+      "rows": 6,
+      "cells": {
+        "0,0": "Product",
+        "1,0": "Tickets",
+        "2,0": "S1",
+        "3,0": "S2",
+        "4,0": "Open or escalated",
+        "5,0": "Avg hours to first reply",
+        "0,1": "Hub H1",
+        "1,1": "=COUNTIF('Week tickets'!Product,A2)",
+        "2,1": "=COUNTIFS('Week tickets'!Product,A2,'Week tickets'!Severity,\"S1\")",
+        "3,1": "=COUNTIFS('Week tickets'!Product,A2,'Week tickets'!Severity,\"S2\")",
+        "4,1": "=COUNTIFS('Week tickets'!Product,A2,'Week tickets'!State,\"Open\")+COUNTIFS('Week tickets'!Product,A2,'Week tickets'!State,\"Escalated\")",
+        "5,1": "=ROUND(SUMIF('Week tickets'!Product,A2,'Week tickets'![Hours to first reply])/B2,1)",
+        "0,2": "Thermostat T5",
+        "1,2": "=COUNTIF('Week tickets'!Product,A3)",
+        "2,2": "=COUNTIFS('Week tickets'!Product,A3,'Week tickets'!Severity,\"S1\")",
+        "3,2": "=COUNTIFS('Week tickets'!Product,A3,'Week tickets'!Severity,\"S2\")",
+        "4,2": "=COUNTIFS('Week tickets'!Product,A3,'Week tickets'!State,\"Open\")+COUNTIFS('Week tickets'!Product,A3,'Week tickets'!State,\"Escalated\")",
+        "5,2": "=ROUND(SUMIF('Week tickets'!Product,A3,'Week tickets'![Hours to first reply])/B3,1)",
+        "0,3": "Sensor S3",
+        "1,3": "=COUNTIF('Week tickets'!Product,A4)",
+        "2,3": "=COUNTIFS('Week tickets'!Product,A4,'Week tickets'!Severity,\"S1\")",
+        "3,3": "=COUNTIFS('Week tickets'!Product,A4,'Week tickets'!Severity,\"S2\")",
+        "4,3": "=COUNTIFS('Week tickets'!Product,A4,'Week tickets'!State,\"Open\")+COUNTIFS('Week tickets'!Product,A4,'Week tickets'!State,\"Escalated\")",
+        "5,3": "=ROUND(SUMIF('Week tickets'!Product,A4,'Week tickets'![Hours to first reply])/B4,1)",
+        "0,4": "Kettle K2",
+        "1,4": "=COUNTIF('Week tickets'!Product,A5)",
+        "2,4": "=COUNTIFS('Week tickets'!Product,A5,'Week tickets'!Severity,\"S1\")",
+        "3,4": "=COUNTIFS('Week tickets'!Product,A5,'Week tickets'!Severity,\"S2\")",
+        "4,4": "=COUNTIFS('Week tickets'!Product,A5,'Week tickets'!State,\"Open\")+COUNTIFS('Week tickets'!Product,A5,'Week tickets'!State,\"Escalated\")",
+        "5,4": "=ROUND(SUMIF('Week tickets'!Product,A5,'Week tickets'![Hours to first reply])/B5,1)",
+        "0,5": "Total",
+        "1,5": "=SUM(B2:B5)",
+        "2,5": "=SUM(C2:C5)",
+        "3,5": "=SUM(D2:D5)",
+        "4,5": "=SUM(E2:E5)",
+        "5,5": "=ROUND(SUM('Week tickets'![Hours to first reply])/B6,1)"
+      }
+    },
+    {
+      "id": "tbl_mxhdai063iup5",
+      "sectionId": "sec_mxhd6amb7pjts",
+      "name": "Root causes (corrected)",
+      "x": 0,
+      "y": 0,
+      "float": false,
+      "bornAt": 1796895683211,
+      "createdBy": "Darwin",
+      "kind": "table",
+      "cols": 7,
+      "rows": 6,
+      "cells": {
+        "0,0": "Cause",
+        "1,0": "Product",
+        "2,0": "Tickets (ids)",
+        "3,0": "Evidence",
+        "4,0": "What engineering should change",
+        "5,0": "Owner",
+        "6,0": "By when",
+        "0,1": "1. Firmware 4.2 resets the Zigbee channel on update",
+        "1,1": "Hub H1",
+        "2,1": "SW-1004, SW-1005, SW-1006, SW-1010, SW-1011, SW-1014",
+        "3,1": "6 of 7 Hub H1 tickets are Pairing or Firmware update (the 7th is a How-to), two are S1 (whole home offline), and all started after the 4.2 rollout",
+        "4,1": "Keep the paired-device table and Zigbee channel across the update; add a post-update self-check and rollback to 4.1",
+        "5,1": "Maya Okafor (Hub firmware)",
+        "6,1": "Mon 14 Dec 2026",
+        "0,2": "2. Leaky coin-cell holder and a radio poll interval set too short drain the battery",
+        "1,2": "Sensor S3",
+        "2,2": "SW-1002, SW-1008, SW-1012, SW-1015",
+        "3,2": "4 of 5 S3 tickets are Battery, all S3 severity, batteries flat in weeks not months",
+        "4,2": "Fix the holder contact on the affected batch; lengthen the poll interval in a firmware patch; add a low-battery warning earlier",
+        "5,2": "Jonas Berg (Sensor hardware and firmware)",
+        "6,2": "Fri 18 Dec 2026",
+        "0,3": "3. Thermostat relay can weld closed so the kettle keeps heating",
+        "1,3": "Kettle K2",
+        "2,3": "SW-1007",
+        "3,3": "One S1 Hardware fault: kettle kept heating after switching off; escalated at once",
+        "4,3": "Add a second, independent thermal cutoff; recall and test the suspect relay lot; stop-use notice to owners",
+        "5,3": "Priya Raman (Kettle safety)",
+        "6,3": "Fri 11 Dec 2026"
+      }
+    },
+    {
+      "id": "tbl_mxhdbh1ev2833",
+      "sectionId": "sec_mxhd11jqpexwq",
+      "name": "Tally by kind",
+      "x": 0,
+      "y": 0,
+      "float": false,
+      "bornAt": 1796895916465,
+      "createdBy": "Curie",
+      "kind": "table",
+      "cols": 4,
+      "rows": 8,
+      "cells": {
+        "0,0": "Kind",
+        "1,0": "Tickets",
+        "2,0": "Share of week (%)",
+        "3,0": "Worst severity seen",
+        "0,1": "Pairing",
+        "1,1": "=COUNTIF('Week tickets'!Kind,A2)",
+        "2,1": "=ROUND(B2/B8*100,0)",
+        "3,1": "S1",
+        "0,2": "Firmware update",
+        "1,2": "=COUNTIF('Week tickets'!Kind,A3)",
+        "2,2": "=ROUND(B3/B8*100,0)",
+        "3,2": "S1",
+        "0,3": "Battery",
+        "1,3": "=COUNTIF('Week tickets'!Kind,A4)",
+        "2,3": "=ROUND(B4/B8*100,0)",
+        "3,3": "S3",
+        "0,4": "Hardware fault",
+        "1,4": "=COUNTIF('Week tickets'!Kind,A5)",
+        "2,4": "=ROUND(B5/B8*100,0)",
+        "3,4": "S1",
+        "0,5": "Returns & billing",
+        "1,5": "=COUNTIF('Week tickets'!Kind,A6)",
+        "2,5": "=ROUND(B6/B8*100,0)",
+        "3,5": "S3",
+        "0,6": "How-to",
+        "1,6": "=COUNTIF('Week tickets'!Kind,A7)",
+        "2,6": "=ROUND(B7/B8*100,0)",
+        "3,6": "S4",
+        "0,7": "Total",
+        "1,7": "=SUM(B2:B7)",
+        "2,7": "=SUM(C2:C7)",
+        "3,7": "S1"
+      }
+    },
+    {
+      "id": "tbl_mxhdjsc69px0t",
+      "sectionId": "sec_mxhd6amb7pjts",
+      "name": "Root causes (final)",
+      "x": 0,
+      "y": 0,
+      "float": false,
+      "bornAt": 1796895634101,
+      "createdBy": "Darwin",
+      "kind": "table",
+      "cols": 7,
+      "rows": 6,
+      "cells": {
+        "0,0": "Cause",
+        "1,0": "Product",
+        "2,0": "Tickets (ids)",
+        "3,0": "Evidence",
+        "4,0": "What engineering should change",
+        "5,0": "Owner",
+        "6,0": "By when",
+        "0,1": "1. Firmware 4.2 resets the Zigbee channel on update",
+        "1,1": "Hub H1",
+        "2,1": "SW-1004, SW-1005, SW-1006, SW-1010, SW-1011, SW-1014",
+        "3,1": "6 of 7 Hub H1 tickets are Pairing or Firmware update (the 7th is a How-to), two are S1 (whole home offline), and all started after the 4.2 rollout",
+        "4,1": "Keep the paired-device table and Zigbee channel across the update; add a post-update self-check and rollback to 4.1",
+        "5,1": "Maya Okafor (Hub firmware)",
+        "6,1": "Mon 14 Dec 2026",
+        "0,2": "2. Leaky coin-cell holder and a radio poll interval set too short drain the battery",
+        "1,2": "Sensor S3",
+        "2,2": "SW-1002, SW-1008, SW-1012, SW-1015",
+        "3,2": "4 of 5 S3 tickets are Battery, all S3 severity, batteries flat in weeks not months",
+        "4,2": "Fix the holder contact on the affected batch; lengthen the poll interval in a firmware patch; add a low-battery warning earlier",
+        "5,2": "Jonas Berg (Sensor hardware and firmware)",
+        "6,2": "Fri 18 Dec 2026",
+        "0,3": "3. Kettle K2 heater relay can weld closed so the kettle keeps heating",
+        "1,3": "Kettle K2",
+        "2,3": "SW-1007",
+        "3,3": "One S1 Hardware fault: kettle kept heating after switching off; escalated at once",
+        "4,3": "Add a second, independent thermal cutoff; recall and test the suspect relay lot; stop-use notice to owners",
+        "5,3": "Priya Raman (Kettle safety)",
+        "6,3": "Fri 11 Dec 2026"
+      }
+    },
+    {
+      "id": "text_mxhd7ryhfzhd9",
+      "sectionId": "sec_mxhd0fc6ehao6",
+      "name": "Larkfield Devices · support week 30 Nov ",
+      "x": 0,
+      "y": 0,
+      "float": false,
+      "bornAt": 1796895523911,
+      "createdBy": "Ada",
+      "kind": "note",
+      "w": 1185,
+      "h": 48,
+      "text": "Larkfield Devices · support week 30 Nov – 6 Dec 2026",
+      "line": true,
+      "px": 40
+    }
+  ],
+  "wires": [
+    {
+      "id": "lnk_mxhd9yxtkaaaf",
+      "from": {
+        "panel": "tbl_mxhd6xkzpnw3i",
+        "port": "rows"
+      },
+      "to": {
+        "panel": "pnl_mxhd92tnjbemi",
+        "port": "in"
+      },
+      "label": "all tickets",
+      "createdBy": "Euler"
+    },
+    {
+      "id": "lnk_mxhda0mwddai4",
+      "from": {
+        "panel": "pnl_mxhd92tnjbemi",
+        "port": "out"
+      },
+      "to": {
+        "panel": "pnl_mxhd95oppwmob",
+        "port": "in"
+      },
+      "label": "S1 rows",
+      "createdBy": "Euler"
+    },
+    {
+      "id": "lnk_mxhda3jh778um",
+      "from": {
+        "panel": "pnl_mxhd95oppwmob",
+        "port": "out"
+      },
+      "to": {
+        "panel": "note_mxhd985lgh5l5",
+        "port": "text"
+      },
+      "label": "S1 count",
+      "createdBy": "Euler"
+    },
+    {
+      "id": "lnk_mxhda51d7qks5",
+      "from": {
+        "panel": "tbl_mxhd6xkzpnw3i",
+        "port": "rows"
+      },
+      "to": {
+        "panel": "pnl_mxhd9a8hot0tz",
+        "port": "in"
+      },
+      "label": "all tickets",
+      "createdBy": "Euler"
+    },
+    {
+      "id": "lnk_mxhda7t2lfb1q",
+      "from": {
+        "panel": "pnl_mxhd9a8hot0tz",
+        "port": "out"
+      },
+      "to": {
+        "panel": "pnl_mxhd9ct218o7d",
+        "port": "in"
+      },
+      "label": "open rows",
+      "createdBy": "Euler"
+    },
+    {
+      "id": "lnk_mxhda9yqtlhaq",
+      "from": {
+        "panel": "pnl_mxhd9ct218o7d",
+        "port": "out"
+      },
+      "to": {
+        "panel": "note_mxhd9exkycn33",
+        "port": "text"
+      },
+      "label": "open ticket lines",
+      "createdBy": "Euler"
+    },
+    {
+      "id": "lnk_mxhdabt740pql",
+      "from": {
+        "panel": "tbl_mxhd6xkzpnw3i",
+        "port": "rows"
+      },
+      "to": {
+        "panel": "pnl_mxhd9hgolzs3a",
+        "port": "in"
+      },
+      "label": "all tickets",
+      "createdBy": "Euler"
+    },
+    {
+      "id": "lnk_mxhdaehycuwyr",
+      "from": {
+        "panel": "pnl_mxhd9hgolzs3a",
+        "port": "out"
+      },
+      "to": {
+        "panel": "pnl_mxhd9ktxn79ab",
+        "port": "in"
+      },
+      "label": "Hub H1 rows",
+      "createdBy": "Euler"
+    },
+    {
+      "id": "lnk_mxhdagqj75mwa",
+      "from": {
+        "panel": "pnl_mxhd9ktxn79ab",
+        "port": "out"
+      },
+      "to": {
+        "panel": "note_mxhd9mrois5t4",
+        "port": "text"
+      },
+      "label": "Hub H1 ticket count",
+      "createdBy": "Euler"
+    },
+    {
+      "id": "lnk_mxhddbvpa69yd",
+      "from": {
+        "panel": "tbl_mxhd6xkzpnw3i",
+        "port": "rows"
+      },
+      "to": {
+        "panel": "pnl_mxhdcfg5rtll0",
+        "port": "in"
+      },
+      "label": "all tickets",
+      "createdBy": "Curie"
+    },
+    {
+      "id": "lnk_mxhddiqnr6swb",
+      "from": {
+        "panel": "pnl_mxhdcfg5rtll0",
+        "port": "out"
+      },
+      "to": {
+        "panel": "note_mxhdcouuewf2h",
+        "port": "text"
+      },
+      "label": "ticket count",
+      "createdBy": "Curie"
+    },
+    {
+      "id": "lnk_mxhdg2u9zhunq",
+      "from": {
+        "panel": "tbl_mxhd6xkzpnw3i",
+        "port": "rows"
+      },
+      "to": {
+        "panel": "pnl_mxhdetfaof2r7",
+        "port": "in"
+      },
+      "label": "all tickets",
+      "createdBy": "Euler"
+    },
+    {
+      "id": "lnk_mxhdg508w2umt",
+      "from": {
+        "panel": "pnl_mxhdetfaof2r7",
+        "port": "out"
+      },
+      "to": {
+        "panel": "pnl_mxhdezxvup4sq",
+        "port": "in"
+      },
+      "label": "Battery rows",
+      "createdBy": "Euler"
+    },
+    {
+      "id": "lnk_mxhdg7o9rbu29",
+      "from": {
+        "panel": "pnl_mxhdezxvup4sq",
+        "port": "out"
+      },
+      "to": {
+        "panel": "note_mxhdf70lp2sks",
+        "port": "text"
+      },
+      "label": "Battery ticket count",
+      "createdBy": "Euler"
+    },
+    {
+      "id": "lnk_mxhdg9wcfipw6",
+      "from": {
+        "panel": "tbl_mxhd6xkzpnw3i",
+        "port": "rows"
+      },
+      "to": {
+        "panel": "pnl_mxhdfcvm1y8cx",
+        "port": "in"
+      },
+      "label": "all tickets",
+      "createdBy": "Euler"
+    },
+    {
+      "id": "lnk_mxhdgd1fstjnk",
+      "from": {
+        "panel": "pnl_mxhdfcvm1y8cx",
+        "port": "out"
+      },
+      "to": {
+        "panel": "pnl_mxhdfmpde40ok",
+        "port": "in"
+      },
+      "label": "escalated rows",
+      "createdBy": "Euler"
+    },
+    {
+      "id": "lnk_mxhdgiic0bzkn",
+      "from": {
+        "panel": "pnl_mxhdfmpde40ok",
+        "port": "out"
+      },
+      "to": {
+        "panel": "note_mxhdfxtauvww1",
+        "port": "text"
+      },
+      "label": "escalated count",
+      "createdBy": "Euler"
+    }
+  ],
+  "files": [],
+  "left": {}
+}

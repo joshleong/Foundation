@@ -295,13 +295,17 @@ button.tab,
 /* The tab of the grid you are on is a window, not a plate (2026-12-09, Josh: "The selected tab shouldn't have a solid
    background behind the tab, it should render a view into the grid background and blur things underneath it to
    maintain contrast"): a thin wash of the grid's own paper over a blur of whatever passes under it, with the glass's
-   hairline. One backdrop-filter in the bar: only this tab has it. */
+   hairline. One backdrop-filter in the bar: only this tab has it.
+   Then (2026-12-09, Josh: "show the full background behind it, but simply blur items as to maintain contrast in the
+   title. make it look like it's selecting and part of the grid"): no paper wash, so the grid shows through whole; only
+   the blur keeps the title legible; and it is drawn as a selection on the grid is: the selection's faint tint and the
+   1 px ring every selected primitive wears (--ring-w, --ring-ink). */
 .tab.is-current {
-  background: color-mix(in srgb, var(--color-void) 34%, transparent);
-  -webkit-backdrop-filter: var(--glass-blur);
-  backdrop-filter: var(--glass-blur);
+  background: var(--select-soft);
+  -webkit-backdrop-filter: var(--glass-blur-thin);
+  backdrop-filter: var(--glass-blur-thin);
   color: var(--color-frost);
-  box-shadow: 0 0 0 1px var(--glass-edge);
+  box-shadow: inset 0 0 0 var(--ring-w) var(--ring-ink);
 }
 .tab-title {
   min-width: 0;

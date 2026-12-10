@@ -13,7 +13,9 @@
 import { useSyncExternalStore } from "react";
 import { cellRef, NODE_H, NODE_W } from "@foundation/protocol";
 import { REVIEW_H, REVIEW_W, TOOL_H, TOOL_W } from "@foundation/protocol";
-import type { ColumnType, MapPlace } from "@foundation/protocol";
+import type { CellMark, CellTest, ColumnType, MapPlace } from "@foundation/protocol";
+import { compareForSort, looksLikeHeader, passesTest, readMarks } from "@foundation/protocol";
+import { shiftRaw } from "../sheets/sheetOps";
 import { isHostable, TEXT_PX, TEXT_PX_MAX, TEXT_PX_MIN, type GridTracks, type HuddleState, type LinkDoc, type MediaDoc, type NoteSize, type PanelDoc, type TableFeed, type TextFx } from "@foundation/protocol";
 import { workbook } from "../engine/workbook";
 import { sectionStartDefault, type SectionStart } from "../lib/sectionStart";
@@ -58,6 +60,12 @@ export interface TableMeta extends ObjectBase {
   feed?: TableFeed;
   /** what each column holds, by index (protocol TableDoc.colTypes; unset or null: text) */
   colTypes?: (ColumnType | null)[];
+  /** each column's filter, by index (protocol TableDoc.filters): rows that fail it are hidden, never removed */
+  filters?: (CellTest | null)[];
+  /** conditional marks (protocol TableDoc.marks) */
+  marks?: CellMark[];
+  /** whether row 1 is the header; unset, read from what it holds (protocol TableDoc.headerRow) */
+  headerRow?: boolean;
 }
 
 export interface MapMeta extends ObjectBase {
@@ -2874,17 +2882,161 @@ export function insertTableCols(id: string, at: number, count = 1) {
   const t = state.tables[id];
   if (!t || t.cols + count > 26) return;
   workbook.insertCols(id, at, count);
-  // a column's type moves with its column (a new one is text)
-  const colTypes = t.colTypes && t.colTypes.length > at ? [...t.colTypes.slice(0, at), ...Array<null>(count).fill(null), ...t.colTypes.slice(at)] : t.colTypes;
-  set({ tables: { ...state.tables, [id]: { ...t, cols: t.cols + count, ...(colTypes ? { colTypes } : {}) } } });
+  set({ tables: { ...state.tables, [id]: remapCols({ ...t, cols: t.cols + count }, (c) => (c < at ? c : c + count)) } });
 }
 
 export function deleteTableCols(id: string, at: number, count = 1) {
   const t = state.tables[id];
   if (!t || t.cols - count < 1) return;
   workbook.deleteCols(id, at, count);
-  const colTypes = t.colTypes && t.colTypes.length > at ? [...t.colTypes.slice(0, at), ...t.colTypes.slice(at + count)] : t.colTypes;
-  set({ tables: { ...state.tables, [id]: { ...t, cols: t.cols - count, ...(colTypes ? { colTypes } : {}) } } });
+  set({ tables: { ...state.tables, [id]: remapCols({ ...t, cols: t.cols - count }, (c) => (c < at ? c : c < at + count ? null : c - count)) } });
+}
+
+/**
+ * What a table keeps by column (its types, filters and marks) moved with its columns: `to(c)` says where column `c`
+ * went, null when it went away. A new column holds text, unfiltered and unmarked.
+ */
+function remapCols(t: TableMeta, to: (c: number) => number | null): TableMeta {
+  const byCol = <T,>(xs: (T | null | undefined)[] | undefined): (T | null)[] | undefined => {
+    if (!xs) return undefined;
+    const out: (T | null)[] = Array.from({ length: t.cols }, () => null);
+    xs.forEach((x, c) => {
+      const n = to(c);
+      if (n !== null && n < t.cols) out[n] = x ?? null;
+    });
+    while (out.length && out[out.length - 1] === null) out.pop();
+    return out.length ? out : undefined;
+  };
+  const { colTypes: _t, filters: _f, marks: _m, ...rest } = t;
+  const colTypes = byCol(t.colTypes);
+  const filters = byCol(t.filters);
+  const marks = readMarks(t.marks).flatMap((m) => {
+    const col = to(m.col);
+    return col === null || col >= t.cols ? [] : [{ ...m, col }];
+  });
+  return { ...rest, ...(colTypes ? { colTypes } : {}), ...(filters ? { filters } : {}), ...(marks.length ? { marks } : {}) };
+}
+
+/** whether row 1 is the table's header: as a person said, else as it reads (words, no numbers) */
+export function hasHeaderRow(t: Pick<TableMeta, "id" | "cols" | "rows" | "headerRow">): boolean {
+  if (t.rows < 2) return false;
+  if (t.headerRow !== undefined) return t.headerRow;
+  return looksLikeHeader(Array.from({ length: t.cols }, (_, c) => cellShown(t.id, c, 0)));
+}
+
+/** the first row a sort or a filter touches: the one under the header, if there is one */
+export const firstBodyRow = (t: Pick<TableMeta, "id" | "cols" | "rows" | "headerRow">) => (hasHeaderRow(t) ? 1 : 0);
+
+/** what a cell shows, as a filter, a mark and a sort read it: a formula's value, else what was typed */
+export function cellShown(id: string, c: number, r: number): unknown {
+  const cell = workbook.getCell(id, c, r);
+  if (!cell) return "";
+  if (cell.error) return cell.error;
+  return cell.value ?? cell.raw;
+}
+
+/** the rows a table shows: all of them but those a column's filter hides (the header always shows) */
+export function visibleRows(t: Pick<TableMeta, "id" | "cols" | "rows" | "filters" | "headerRow">): number[] {
+  const rows = Array.from({ length: t.rows }, (_, r) => r);
+  const tests: Array<{ c: number; f: CellTest }> = [];
+  (t.filters ?? []).forEach((f, c) => f && tests.push({ c, f }));
+  if (!tests.length) return rows;
+  const from = firstBodyRow(t);
+  return rows.filter((r) => r < from || tests.every(({ c, f }) => passesTest(f, cellShown(t.id, c, r))));
+}
+
+/**
+ * Rows put in a new order: `order[i]` is the row that goes to place `from + i`. Each cell's words move with their
+ * row; a formula moving with them keeps pointing at the same neighbours, as a spreadsheet's sort does. References
+ * from elsewhere keep their place.
+ */
+function reorderRows(id: string, from: number, order: number[]) {
+  const t = state.tables[id];
+  if (!t) return;
+  const raws = order.map((r) => Array.from({ length: t.cols }, (_, c) => workbook.getCell(id, c, r)?.raw ?? ""));
+  order.forEach((was, i) => {
+    const to = from + i;
+    if (was === to) return;
+    for (let c = 0; c < t.cols; c++) {
+      const raw = raws[i][c];
+      const next = raw.startsWith("=") ? shiftRaw(raw, 0, to - was) : raw;
+      if ((workbook.getCell(id, c, to)?.raw ?? "") !== next) workbook.setCell(id, c, to, next);
+    }
+  });
+}
+
+/** sort the table's rows by a column (the header stays at the top; empty cells go last either way) */
+export function sortTableRows(id: string, col: number, dir: "asc" | "desc") {
+  const t = state.tables[id];
+  if (!t || col < 0 || col >= t.cols) return;
+  const from = firstBodyRow(t);
+  const rows = Array.from({ length: t.rows - from }, (_, i) => from + i);
+  const key = new Map(rows.map((r) => [r, cellShown(id, col, r)]));
+  const blank = (v: unknown) => v === "" || v === null || v === undefined;
+  const sorted = [...rows].sort((a, b) => {
+    const ka = key.get(a);
+    const kb = key.get(b);
+    if (blank(ka) || blank(kb)) return blank(ka) === blank(kb) ? a - b : blank(ka) ? 1 : -1;
+    const c = compareForSort(ka, kb);
+    return (dir === "asc" ? c : -c) || a - b;
+  });
+  reorderRows(id, from, sorted);
+}
+
+/** move `count` rows starting at `at` so they start at `to` (counted once they are taken out) */
+export function moveTableRows(id: string, at: number, count: number, to: number) {
+  const t = state.tables[id];
+  if (!t || at < 0 || count < 1 || at + count > t.rows) return;
+  to = Math.max(0, Math.min(t.rows - count, to));
+  if (to === at) return;
+  const all = Array.from({ length: t.rows }, (_, r) => r);
+  all.splice(to, 0, ...all.splice(at, count));
+  reorderRows(id, 0, all);
+}
+
+/** move `count` columns starting at `at` so they start at `to`; their types, filters and marks go with them */
+export function moveTableCols(id: string, at: number, count: number, to: number) {
+  const t = state.tables[id];
+  if (!t || at < 0 || count < 1 || at + count > t.cols) return;
+  to = Math.max(0, Math.min(t.cols - count, to));
+  if (to === at) return;
+  const all = Array.from({ length: t.cols }, (_, c) => c);
+  all.splice(to, 0, ...all.splice(at, count));
+  const raws = all.map((c) => Array.from({ length: t.rows }, (_, r) => workbook.getCell(id, c, r)?.raw ?? ""));
+  all.forEach((was, i) => {
+    if (was === i) return;
+    for (let r = 0; r < t.rows; r++) {
+      const raw = raws[i][r];
+      const next = raw.startsWith("=") ? shiftRaw(raw, i - was, 0) : raw;
+      if ((workbook.getCell(id, i, r)?.raw ?? "") !== next) workbook.setCell(id, i, r, next);
+    }
+  });
+  const where = new Map(all.map((was, i) => [was, i]));
+  set({ tables: { ...state.tables, [id]: remapCols(t, (c) => where.get(c) ?? c) } });
+}
+
+/** a column's filter (null: none) */
+export function setColumnFilter(id: string, col: number, test: CellTest | null) {
+  const t = state.tables[id];
+  if (!t || col < 0 || col >= t.cols) return;
+  const filters = Array.from({ length: t.cols }, (_, i) => (i === col ? test : (t.filters?.[i] ?? null)));
+  set({ tables: { ...state.tables, [id]: remapCols({ ...t, filters }, (c) => c) } });
+}
+
+/** a column's marks, all at once (an empty list takes them off) */
+export function setColumnMarks(id: string, col: number, marks: Omit<CellMark, "col">[]) {
+  const t = state.tables[id];
+  if (!t || col < 0 || col >= t.cols) return;
+  const next = [...readMarks(t.marks).filter((m) => m.col !== col), ...marks.map((m) => ({ ...m, col }))];
+  const { marks: _m, ...rest } = t;
+  set({ tables: { ...state.tables, [id]: next.length ? { ...rest, marks: next } : rest } });
+}
+
+/** whether row 1 is the header, as a person says it (a sort and a filter leave the header where it is) */
+export function setTableHeaderRow(id: string, header: boolean) {
+  const t = state.tables[id];
+  if (!t || t.headerRow === header) return;
+  set({ tables: { ...state.tables, [id]: { ...t, headerRow: header } } });
 }
 
 /** what a column holds (tablecells.ts): how its cells are drawn and edited; the cells themselves are not changed */

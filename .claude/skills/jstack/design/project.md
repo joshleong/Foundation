@@ -34,6 +34,11 @@
   `--adjust-line-through`; picked lines use `--select`, `--select-soft`. The contract is DESIGN.md
   "Section seams", shown on `#/design` → Section lines, measured by
   `apps/client/e2e/section-lines.spec.ts`.
+- **Where tables, the open tab and the way back are drawn (2026-12-09 review):** a table and its
+  picks in `components/TableView.tsx`, the sheet in `sheets/SheetPage.tsx`, held by
+  `apps/client/e2e/table-sheet.spec.ts` and `apps/client/test/table-sheet.test.ts`; the open tab in
+  `shell/spaces.css` (`--glass-blur-thin`); the way back in `lib/wayBack.ts` and
+  `components/BackToGrid.tsx`, held by `e2e/way-back.spec.ts`.
 - **Rules that bind a design here:** blue is focus and the one forward action by day; at night the
   room is greys and white with orange or yellow only for indicators; violet always means an agent;
   one `backdrop-filter` per composited region; a slide, never a fade, for card chrome; one
@@ -45,7 +50,7 @@
 - **A rule the owner gives in review** goes into `DESIGN.md` in the row for that surface, dated,
   with his words quoted, and with the numbers that were built. Its general form (what it says about
   every surface of that kind) goes into the matching chapter here (`taste.md`, `cards.md`,
-  `sections.md`, `flow.md`, `floor.md`, `play.md`, `panels.md`, `guides.md`), or a new chapter when
+  `sections.md`, `flow.md`, `floor.md`, `play.md`, `panels.md`, `guides.md`, `tables.md`), or a new chapter when
   none fits, listed in `SKILL.md` and `playbooks/design.md` step 2, in the same change. A finding the
   rule implies goes into `critique.md` as something a look should catch. The skill grows from what he says, never from a guess at what he
   might.

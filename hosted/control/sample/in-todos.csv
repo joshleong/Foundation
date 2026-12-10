@@ -1,0 +1,3 @@
+key,title,detail,area,status
+foundation:hosted-control-1,Check Control's hosted recipe in a section,"Written from a Foundation table, read back from Control",foundation,open
+foundation:hosted-control-2,Wire Control's services list to a section,Sample row,foundation,done

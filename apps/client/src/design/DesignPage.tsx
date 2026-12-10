@@ -256,6 +256,25 @@ import { NeuronDemo } from "./NeuronDemo";
 import { TwinSpecimens } from "./TwinSpecimens";
 import { AgentsMayLine, AgentUseLine, DesktopWell, ViewSwitch } from "../panels/MachineViewDesktop";
 import { IoLines } from "../panels/MachineViewIo";
+import { HostedLines, HostedStart, type HostedMenuApp } from "../panels/MachineHosted";
+
+/** the recipes the #/design specimens show (the real ones come from GET /api/hosted) */
+const HOSTED_SPECIMEN: HostedMenuApp[] = [
+  {
+    name: "creation",
+    title: "Creation",
+    about: "The creative studio's dev server: its flow templates and model catalogue as tables, names and notes written back.",
+    sibling: "Creation",
+    image: "node:22-bookworm",
+    port: 1420,
+    out: [
+      { name: "recipes", file: "recipes.csv", about: "one row per flow template" },
+      { name: "models", file: "models.csv", about: "one row per model in the catalogue" },
+    ],
+    in: [{ name: "recipes", file: "recipes.csv", about: "template names and descriptions, by id" }],
+  },
+  { name: "example", title: "Stock example", about: "A tiny stand-in app: a stock list it serves, gives as a table and takes back.", sibling: null, image: "node:22-bookworm", port: 8080, out: [{ name: "items", file: "items.csv" }], in: [{ name: "items", file: "items.csv" }] },
+];
 import type { MachineAsk, SlackSectionState } from "@foundation/protocol";
 import { COMMANDS_GLYPH, IS_MAC, keys } from "../lib/keys";
 import * as Y from "yjs";
@@ -288,6 +307,7 @@ import { MediaNotesDemo } from "./MediaNotesDemo";
 import { TimelineDemo } from "../timeline/TimelineDesign";
 import { TextDemo } from "./TextDemo";
 import { SectionLinesDemo } from "./SectionLinesDemo";
+import { BackToGrid } from "../components/BackToGrid";
 
 const SURFACES = ["void", "abyss", "panel", "raise", "carrier", "carrier-faint", "carrier-grab", "face-line"];
 const INKS = ["frost", "mist", "dim"];
@@ -697,6 +717,32 @@ function DesignSections() {
           <div className="f-glass glass-demo-pane">
             <div className="f-eyebrow">Glass</div>
             <p>One backdrop-filter per region: blur 18 · saturate 1.4 · fill 72% · edge 14%.</p>
+          </div>
+        </div>
+      </Section>
+
+      <Section
+        title="The way back"
+        note="2026-12-09, Josh: “it was very difficult to get back to the grid, the preview took over the screen.” Anything that takes over the screen (a picture full, a cell's picture, the neuron view, a table as a sheet, a note full size) says how to leave in words, the same pill on each: an arrow, Back to the grid, Esc on its tip. Opened, the keyboard is on it; Esc leaves (a line being typed is let go of first, and an overlay opened inside another leaves first); closed, the camera and the keyboard are where they were."
+      >
+        <div className="controls-row" data-design-way-back>
+          <BackToGrid onClick={() => {}} />
+          <span className="f-kbd">Esc</span>
+        </div>
+      </Section>
+
+      <Section
+        title="A table, picked and marked"
+        note="2026-12-09, Josh: “the selection is off center of the cell”; “sort functions, filter, conditional formatting”. One ring round what is picked, laid on the grid lines (a pixel up and left, 2 px, the same on every side), square; whole rows or columns take in their numbers or letters, and a pick lights only its own axis. A mark tints a cell in a data colour (--viz-*), its words a shade darker; the colours read the same by day and by night. A column with a filter shows a funnel by its letter, one with marks a dot."
+      >
+        <div className="controls-row" data-design-table-marks style={{ gap: 0 }}>
+          {(["good", "warn", "bad", "info", "violet"] as const).map((tone) => (
+            <div key={tone} className="cell" data-mark={tone} style={{ width: 92, height: 36, borderTop: "1px solid var(--line)" }}>
+              {tone === "good" ? "Green" : tone === "warn" ? "Amber" : tone === "bad" ? "Red" : tone === "info" ? "Blue" : "Violet"}
+            </div>
+          ))}
+          <div className="cell sel" style={{ width: 92, height: 36, borderTop: "1px solid var(--line)", boxShadow: "inset 0 0 0 2px var(--select)" }}>
+            Picked
           </div>
         </div>
       </Section>
@@ -1296,7 +1342,7 @@ function DesignSections() {
               </div>
             </div>
             <div className="tool-sheet vm-menu is-static" role="menu" aria-label="VM for Lab">
-              <VmMenuBody choices={VM_CHOICES} onPick={() => {}} />
+              <VmMenuBody choices={VM_CHOICES} onPick={() => {}} apps={HOSTED_SPECIMEN} />
             </div>
             <div className="effect-label">
               One <b>VM</b> button (a notch in its corner says it opens a menu), pressed: Docker, Kiri or QEMU, lightest first. Each carries its weight as
@@ -2082,6 +2128,28 @@ function MachineUseDemo() {
               <div className="machine-watching">View only: you're watching</div>
             </div>
             <IoLines ins={[]} outs={[]} now={now} viewer />
+          </div>
+        </div>
+      </div>
+      {/* a hosted app's machine (hosted/<name>, MachineHosted.tsx): before Start, and serving with a list out and one in */}
+      <div className="adapt-row">
+        <div className="frame-card live-specimen" style={{ width: 400, height: 360 }}>
+          <div className="machine-body is-absent">
+            <HostedStart m={{ image: "node:22-bookworm" }} h={{ app: "creation", title: "Creation", port: 1420, state: "ready" }} engine="Kiri" viewer={false} />
+          </div>
+        </div>
+        <div className="frame-card live-specimen" style={{ width: 640, height: 360 }}>
+          <div className="machine-body is-running">
+            {head("terminal")}
+            <HostedLines
+              h={{ app: "creation", title: "Creation", port: 1420, state: "serving", sent: { list: "recipes", rows: 3, at: now - 40_000, ok: true, said: "1 recipe values" } }}
+              lists={{ out: HOSTED_SPECIMEN[0].out, in: HOSTED_SPECIMEN[0].in }}
+              now={now}
+              viewer={false}
+              pulled={(n) => (n === "recipes" ? [{ link: "l1", name: "Recipes · from Creation" }] : [])}
+              wiredIn={(n) => (n === "recipes" ? [{ link: "l2", name: "Recipes · from Creation" }] : [])}
+              tables={[{ id: "t1", name: "Recipes · from Creation" }]}
+            />
           </div>
         </div>
       </div>

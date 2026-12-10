@@ -1,0 +1,10 @@
+count,part,length_mm,width_mm,thickness_mm,stock,note
+1,Floor,596,436,12,Birch ply,35 screw holes
+2,Front and back wall,596,96,12,Birch ply,2 rabbets · 1 mortise · 4 screw holes
+1,Left wall,424,96,12,Birch ply,
+1,Right wall,424,96,12,Birch ply,2 mortises
+1,Divider 1,462,96,12,Birch ply,2 tabs · 2 wedge holes
+1,Divider 2,231,96,12,Birch ply,1 tab · 1 wedge hole
+1,Divider 3,231,96,12,Birch ply,1 tab · 1 wedge hole
+1,Driver rack,352,408,19,Bamboo ply,6 pockets
+4,Wedges,60,11,12,Birch ply,

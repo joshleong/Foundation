@@ -20,7 +20,7 @@ digital twins and things that behave like objects.
    lie), `design/flow.md` (ports, wires, tags, carriers), `design/floor.md` (the isometric floor),
    `design/play.md` (weight, places, delight), `design/panels.md` (panels, studios, drawers, side-menu
    lists and menus), `design/guides.md` (a line that shows while something is resized, snapped, aligned or
-   dropped). Then `design/project.md`: this project's tokens,
+   dropped), `design/tables.md` (tables and sheets, and how anything picked is drawn). Then `design/project.md`: this project's tokens,
    documents and gates. The project's design document outranks this skill.
 3. **Look at what is there.** Open the real surface and take a screenshot at 100 % and at the zoom
    people use it at, in each theme, at each width it can have (a panel: 260, 400 and 560 px). Write down what is wrong in the words of `design/critique.md`

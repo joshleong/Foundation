@@ -18,6 +18,7 @@ import type { CouncilRole } from "./council.ts";
 import type { NodeDoc } from "./nodes.ts";
 import type { ToolDoc, ToolRunState } from "./formtools.ts";
 import type { ReviewDoc, ReviewEvent } from "./reviews.ts";
+import type { MachineHosted } from "./hosted.ts";
 export * from "./characters.ts";
 export * from "./collections.ts";
 export * from "./chat.ts";
@@ -28,6 +29,7 @@ export * from "./localdev.ts";
 export * from "./flows.ts";
 export * from "./nodes.ts";
 export * from "./outlets.ts";
+export * from "./hosted.ts";
 export * from "./council.ts";
 export * from "./plan.ts";
 export * from "./formtools.ts";
@@ -39,7 +41,8 @@ export * from "./sheet/gridNames.ts";
 export * from "./schema7.ts";
 export * from "./placed.ts";
 export * from "./tablecells.ts";
-import type { ColumnType, MapPlace } from "./tablecells.ts";
+export * from "./kept.ts";
+import type { CellMark, CellTest, ColumnType, MapPlace } from "./tablecells.ts";
 import type { MediaV7Fields, NoteV7Fields, ObjectV7Fields, PanelV7Fields, SectionV7Fields, TableV7Fields, ArrowDoc, Legacy } from "./schema7.ts";
 
 // ---------- board document layout ----------
@@ -240,6 +243,18 @@ export interface TableDoc extends ObjectBaseDoc, TableV7Fields {
    * or anything unknown at an index, is text. Cells stay strings whatever the type.
    */
   colTypes?: (ColumnType | null)[];
+  /**
+   * Each column's filter, by index (2026-12-09; tablecells.ts CellTest): a row whose cell fails it is hidden on the
+   * card and the sheet, never removed; its cells, formulas and wires read it as before. Null or unset: no filter.
+   */
+  filters?: (CellTest | null)[];
+  /** conditional marks (tablecells.ts CellMark): a cell that passes its column's test is tinted in the mark's tone */
+  marks?: CellMark[];
+  /**
+   * Whether row 1 is the header (2026-12-09): a sort and a filter leave a header where it is, and it is drawn as one.
+   * Unset, it is read from what row 1 holds (tablecells.ts looksLikeHeader): words, and no numbers.
+   */
+  headerRow?: boolean;
 }
 export interface MapDoc extends ObjectBaseDoc {
   kind: "map";
@@ -417,6 +432,8 @@ export interface Port {
   type?: string;
   /** an out port made for one of its card's lists (outlets.ts): the list's id. The server fills it; absent on an ordinary port */
   outlet?: string;
+  /** an in port made for one of a hosted app's `in` lists (hostedapps.ts): the list's name. The server fills it */
+  inlet?: string;
 }
 
 export interface PanelDoc extends ObjectBaseDoc, PanelV7Fields {
@@ -652,6 +669,8 @@ export interface MachineState {
   wantFunctions?: boolean;
   /** the example functions going in, or why they didn't */
   fnSetup?: { state: "installing" | "error"; by: string; at: number; detail?: string };
+  /** one of the company's apps it hosts, from a recipe (hosted.ts, docs/hosted-apps.md): its Start prepares and serves it */
+  hosted?: MachineHosted;
 }
 
 export interface MachineShare {

@@ -1,0 +1,44 @@
+00:36:02 board hosted-woodform-mxhf8vw0
+00:36:08 laid: machine pnl_mxhf91p72fm49 (vision-1680), page pnl_mxhf91p7artc3; state absent, hosted ready, in ports parameters
+00:36:12 Start pressed (“Start Vision · WoodForm on Kiri”)
+00:36:13 pulling · ready · 
+00:36:16 starting · building · Preparing Vision · WoodForm: copying it in…
+00:36:22 starting · building · Preparing Vision · WoodForm: setup 1 of 2 (npm ci --workspace @pacific/vision --ignore-scripts --no-aud)…
+00:36:49 starting · building · Preparing Vision · WoodForm: setup 2 of 2 (mkdir -p /work && { [ -f /work/project.woodform.json ] || no)…
+00:36:52 starting · building · Preparing Vision · WoodForm: keeping the prepared image…
+00:37:07 starting · starting · Starting Vision · WoodForm…
+00:37:13 running · starting · Starting Vision · WoodForm…
+00:37:16 running · serving · 
+00:37:16 serving after 63 s; image foundation-hosted-vision:777f67a2f35a; ports [{"port":1420,"host":41798}]
+00:37:42 pulled parameters into table tbl_mxhfb1tdnrp2y “Parameters · from Vision · WoodForm · machine”: 12 rows under its header
+00:37:45 pulled cutlist into table tbl_mxhfb41jiiscb “Cutlist · from Vision · WoodForm · machine”: 9 rows under its header
+00:37:48 pulled sheets into table tbl_mxhfb68419h61 “Sheets · from Vision · WoodForm · machine”: 2 rows under its header
+00:37:51 pulled checks into table tbl_mxhfb8gme675x “Checks · from Vision · WoodForm · machine”: 10 rows under its header
+00:37:57 wired table tbl_mxhfb1tdnrp2y into parameters
+00:37:58 table before: height row 4, value 130; cutlist: {"count":"2","part":"Front and back wall","length_mm":"596","width_mm":"96","thickness_mm":"12","stock":"Birch ply","note":"2 rabbets · 1 mortise · 4 screw holes"}
+00:37:58 set height to 160 in the table (cell C5)
+00:39:58 FAILED: timed out: sent
+-- that machine removed (a person's Remove, with confirm); the run again, filmed: the edit now waits for the wire's first send (see SPEC §7) --
+00:40:47 board hosted-woodform-mxhff0da
+00:40:54 laid: machine pnl_mxhff66t5ciqv (vision-271c), page pnl_mxhff66t0uyr6; state absent, hosted ready, in ports parameters
+00:40:58 Start pressed (“Start Vision · WoodForm on Kiri”)
+00:40:58 pulling · ready · 
+00:41:04 starting · starting · Starting Vision · WoodForm…
+00:41:07 running · serving · 
+00:41:07 serving after 9 s; image foundation-hosted-vision:777f67a2f35a; ports [{"port":1420,"host":41556}]
+00:41:34 pulled parameters into table tbl_mxhfg0h6l4pty “Parameters · from Vision · WoodForm · machine”: 12 rows under its header
+00:41:37 pulled cutlist into table tbl_mxhfg2nwwn32i “Cutlist · from Vision · WoodForm · machine”: 9 rows under its header
+00:41:40 pulled sheets into table tbl_mxhfg4vqapu9i “Sheets · from Vision · WoodForm · machine”: 2 rows under its header
+00:41:42 pulled checks into table tbl_mxhfg6von9lo6 “Checks · from Vision · WoodForm · machine”: 10 rows under its header
+00:41:47 wired table tbl_mxhfg0h6l4pty into parameters
+00:41:48 first send on wiring: {"list":"parameters","rows":12,"at":1796899308359,"ok":true,"said":"{\"project\":\"/work/project.woodform.json\",\"in\":\"/foundation/in\",\"changed\":[]}"}
+00:41:53 table before: height row 4, value 130; cutlist: {"count":"2","part":"Front and back wall","length_mm":"596","width_mm":"96","thickness_mm":"12","stock":"Birch ply","note":"2 rabbets · 1 mortise · 4 screw holes"}
+00:41:53 set height to 160 in the table (cell C5)
+00:41:54 sent: {"list":"parameters","rows":12,"at":1796899314228,"ok":true,"said":"{\"project\":\"/work/project.woodform.json\",\"in\":\"/foundation/in\",\"changed\":[{\"name\":\"height\",\"from\":130,\"to\":160}],\"fail\":0,\"warn\":0}"}
+00:41:56 read back out of the machine: parameters height → 160
+00:41:56 cutlist after: {"count":"2","part":"Front and back wall","length_mm":"596","width_mm":"126","thickness_mm":"12","stock":"Birch ply","note":"2 rabbets · 1 mortise · 4 screw holes"}
+00:41:56 checks after: {"level":"ok","check":"The space","detail":"The organiser is 596 × 436 × 138 mm outside, 22 mm clear all round; 572 × 412 × 126 mm usable inside","ref":""}
+00:42:07 film vision-through-loader.webm: 23.4 MB
+00:42:07 done in 81 s; board hosted-woodform-mxhff0da machine pnl_mxhff66t5ciqv
+-- the page: in the page card's frame it stayed blank; in a tab at http://127.0.0.1:41556/ the first load was still blank after 20 s (Vite's first transform), the next drew Vision's Lab (10-app-in-a-tab.png) --
+-- after: both machines removed by a person's Remove (confirm), the prepared images foundation-hosted-vision:777f67a2f35a and foundation-hosted-control:7d7f106f7190 deleted from Kiri, the scratch server (5830) and client (5850) stopped --
