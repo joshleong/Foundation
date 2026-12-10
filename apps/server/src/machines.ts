@@ -328,14 +328,14 @@ export const LABEL_BOARD = "dev.foundation.board";
 export const LABEL_PANEL = "dev.foundation.panel";
 export const LABEL_KIRI = "dev.kiri.machine";
 
-const LIMITS = {
+export const LIMITS = {
   memoryMb: Number(process.env.FOUNDATION_MACHINE_MEMORY_MB ?? 2048),
   cpus: Number(process.env.FOUNDATION_MACHINE_CPUS ?? 2),
   pids: 1024,
 };
 
 /** the long-lived loop Kiri's machines run when their image is a distro */
-const KEEP_ALIVE = ["/bin/sh", "-c", "trap 'exit 0' TERM INT; while :; do sleep 3600 & wait $!; done"];
+export const KEEP_ALIVE = ["/bin/sh", "-c", "trap 'exit 0' TERM INT; while :; do sleep 3600 & wait $!; done"];
 
 export function machinePanel(boardId: string, panelId: string): PanelDoc {
   const o = boardMaps(getBoard(boardId).doc).objects.get(panelId);
@@ -611,10 +611,11 @@ async function doStart(boardId: string, panelId: string, person: string, input: 
   };
   for (const shape of machineHooks.creating) await shape(prev, body as Record<string, unknown>, engine).catch(fail);
   const name = await freeName(engine, prev.name);
-  const created = await engineJson<{ Id: string }>(engine, "POST", `/containers/create?name=${encodeURIComponent(`machine-${name}`)}`, body).catch(fail);
+  // a large image takes Kiri longer than the usual 15 s to lay out (a hosted app's prepared one, 2026-12-09: ~20 s)
+  const created = await engineJson<{ Id: string }>(engine, "POST", `/containers/create?name=${encodeURIComponent(`machine-${name}`)}`, body, 180_000).catch(fail);
   if (name !== prev.name) writeMachine(boardId, panelId, { name });
   writeMachine(boardId, panelId, { containerId: created.Id });
-  await engineJson(engine, "POST", `/containers/${created.Id}/start`).catch(fail);
+  await engineJson(engine, "POST", `/containers/${created.Id}/start`, undefined, 120_000).catch(fail);
   await reconcileAfter(boardId, panelId, engine);
   writeMachine(boardId, panelId, { detail: undefined }, { who: person, role: "human", text: `started the machine ${name} (${image}) on ${engine.name}` });
   return machinePanel(boardId, panelId).machine!;
@@ -974,7 +975,15 @@ export async function execRaw(
   const panel = machinePanel(boardId, panelId);
   const found = await findContainer(boardId, panelId, panel.machine?.engine);
   if (!found || found.c.State !== "running") throw new HttpError(409, `${panel.machine?.name ?? panel.name} isn't running`);
-  const { engine, c } = found;
+  return execInContainer(found.engine, found.c.Id, argv, opts);
+}
+
+/**
+ * execRaw on a container named by its id, card or not: a hosted app's image is prepared in a container of its own
+ * that no card shows (hostedapps.ts). The same plumbing-only rule: never an agent's command.
+ */
+export async function execInContainer(engine: Engine, containerId: string, argv: string[], opts: Parameters<typeof execRaw>[3] = {}): Promise<RawResult> {
+  const c = { Id: containerId };
   const secs = Math.max(1, Math.min(1800, Math.round(opts.timeoutS ?? 20)));
   const max = opts.maxBytes ?? 4 * 1024 * 1024;
   const exec = await engineJson<{ Id: string }>(engine, "POST", `/containers/${c.Id}/exec`, {

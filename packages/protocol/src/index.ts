@@ -18,6 +18,7 @@ import type { CouncilRole } from "./council.ts";
 import type { NodeDoc } from "./nodes.ts";
 import type { ToolDoc, ToolRunState } from "./formtools.ts";
 import type { ReviewDoc, ReviewEvent } from "./reviews.ts";
+import type { MachineHosted } from "./hosted.ts";
 export * from "./characters.ts";
 export * from "./collections.ts";
 export * from "./chat.ts";
@@ -28,6 +29,7 @@ export * from "./localdev.ts";
 export * from "./flows.ts";
 export * from "./nodes.ts";
 export * from "./outlets.ts";
+export * from "./hosted.ts";
 export * from "./council.ts";
 export * from "./plan.ts";
 export * from "./formtools.ts";
@@ -430,6 +432,8 @@ export interface Port {
   type?: string;
   /** an out port made for one of its card's lists (outlets.ts): the list's id. The server fills it; absent on an ordinary port */
   outlet?: string;
+  /** an in port made for one of a hosted app's `in` lists (hostedapps.ts): the list's name. The server fills it */
+  inlet?: string;
 }
 
 export interface PanelDoc extends ObjectBaseDoc, PanelV7Fields {
@@ -665,6 +669,8 @@ export interface MachineState {
   wantFunctions?: boolean;
   /** the example functions going in, or why they didn't */
   fnSetup?: { state: "installing" | "error"; by: string; at: number; detail?: string };
+  /** one of the company's apps it hosts, from a recipe (hosted.ts, docs/hosted-apps.md): its Start prepares and serves it */
+  hosted?: MachineHosted;
 }
 
 export interface MachineShare {

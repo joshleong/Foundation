@@ -1,0 +1,4 @@
+id,name,description,version,parameters
+color-proof,Colour proof,A deterministic colour tile through the real ComfyUI engine. No checkpoint required.,1,3
+reference-resize,Prepare a reference,Resize an Archive image for a print study. Original stays intact; output retains reference lineage.,1,2
+local-text-image,Local image study,Generate an image with an installed SD 1.x/SDXL-compatible safetensors checkpoint. No token API or network calls.,1,7

@@ -1,0 +1,14 @@
+{
+  "name": "example",
+  "title": "Stock example",
+  "about": "A tiny stand-in app: a stock list it serves as a page, gives as a table and takes back. The check for the hosting itself.",
+  "image": "node:22-bookworm",
+  "setup": ["cp \"$FOUNDATION_HOSTED/items.json\" \"$FOUNDATION_APP/items.json\""],
+  "start": "node \"$FOUNDATION_HOSTED/app.mjs\"",
+  "port": 8080,
+  "health": "/health",
+  "out": [{ "name": "items", "file": "items.csv", "about": "one row per stock item: its id, name and count" }],
+  "in": [{ "name": "items", "file": "items.csv", "about": "names and counts written back by id" }],
+  "exporter": "export.mjs",
+  "importer": "import.mjs"
+}

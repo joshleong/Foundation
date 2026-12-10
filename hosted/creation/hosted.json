@@ -1,0 +1,23 @@
+{
+  "name": "creation",
+  "title": "Creation",
+  "about": "The creative studio's dev server, from Creation's committed tree: its flow templates, their parameters and its model catalogue as tables; template and model names and notes written back.",
+  "sibling": "Creation",
+  "image": "node:22-bookworm",
+  "exclude": ["docs/evidence", ".claude", ".agents", "src-tauri", "tests", "vendor"],
+  "setup": ["npm ci --no-audit --no-fund --loglevel=error"],
+  "start": "npx vite --host 0.0.0.0 --port 1420 --strictPort --cors",
+  "port": 1420,
+  "health": "/",
+  "out": [
+    { "name": "recipes", "file": "recipes.csv", "about": "one row per flow template (recipes/catalog.json): its id, name, description, version and how many parameters it takes" },
+    { "name": "parameters", "file": "parameters.csv", "about": "one row per template parameter: the template, the parameter, its type and its default" },
+    { "name": "models", "file": "models.csv", "about": "one row per model in the catalogue (src/model-catalog.json): id, label, source, output, licence and note" }
+  ],
+  "in": [
+    { "name": "recipes", "file": "recipes.csv", "about": "template names and descriptions, by id" },
+    { "name": "models", "file": "models.csv", "about": "model labels and notes, by id" }
+  ],
+  "exporter": "export.mjs",
+  "importer": "import.mjs"
+}

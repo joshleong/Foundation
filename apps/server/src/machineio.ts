@@ -249,7 +249,8 @@ async function tick(k: string): Promise<void> {
     const board = getBoard(w.boardId);
     const m = boardMaps(board.doc);
     const panel = m.objects.get(w.panelId);
-    if (!panel || panel.kind !== "panel" || panel.panel !== "machine" || panel.machine?.state !== "running") return stop(w);
+    // a hosted app's machine has its lists' ports instead (hostedapps.ts): /foundation/in and out are folders there
+    if (!panel || panel.kind !== "panel" || panel.panel !== "machine" || panel.machine?.state !== "running" || panel.machine.hosted) return stop(w);
     const ports = ensureMachinePorts(w.boardId, w.panelId);
     if (!ports) return stop(w);
     const links = [...m.links.values()];
@@ -319,6 +320,8 @@ async function tick(k: string): Promise<void> {
 
 // a card on screen: its pipes are watched, and it has its ports
 machineHooks.seen.push((boardId, panelId) => {
+  const o = boardMaps(getBoard(boardId).doc).objects.get(panelId);
+  if (o?.kind === "panel" && o.machine?.hosted) return;
   ensureMachinePorts(boardId, panelId);
   watchMachine(boardId, panelId);
 });
@@ -348,7 +351,7 @@ export function startMachineIo() {
     queueMicrotask(() => {
       const m = boardMaps(b.doc);
       const wired = new Set([...m.links.values()].flatMap((l) => [l.from.panel, l.to.panel]));
-      for (const o of m.objects.values()) if (o.kind === "panel" && o.panel === "machine" && o.machine?.state === "running" && wired.has(o.id)) watchMachine(b.id, o.id);
+      for (const o of m.objects.values()) if (o.kind === "panel" && o.panel === "machine" && o.machine?.state === "running" && !o.machine.hosted && wired.has(o.id)) watchMachine(b.id, o.id);
     }),
   );
 }

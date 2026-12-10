@@ -22,7 +22,8 @@
  */
 
 import type * as Y from "yjs";
-import { appendSection, boardMaps, OUTLET_MAX_ROWS, outletOf, outletWords, pageInBrowser, pageOutletId, recordLists, setTableCells, TABLE_PORT, uid, type FlowRecord, type LinkDoc, type Outlet, type PanelDoc, type Port, type SectionDoc, type TableDoc } from "@foundation/protocol";
+import { hostedLists } from "./hostedapps.ts";
+import { appendSection, boardMaps, hostedOutlet, OUTLET_MAX_ROWS, outletOf, outletWords, pageInBrowser, pageOutletId, recordLists, setTableCells, TABLE_PORT, uid, type FlowRecord, type LinkDoc, type Outlet, type PanelDoc, type Port, type SectionDoc, type TableDoc } from "@foundation/protocol";
 import { editBoard, getBoard } from "./boards.ts";
 import { feedConnectors, fill, readConnectorForFlows } from "./flows.ts";
 import { readCardTables, type PageTable } from "./hostbrowser.ts";
@@ -38,7 +39,7 @@ export interface OutletAsker {
 
 interface Read {
   card: PanelDoc;
-  kind: "connector" | "page" | "file" | "other";
+  kind: "connector" | "page" | "file" | "machine" | "other";
   /** each outlet with all of its rows */
   lists: Array<{ outlet: Outlet; rows: FlowRecord[] }>;
   /** when there are none: why, and what would change that */
@@ -121,6 +122,17 @@ async function read(boardId: string, panelId: string, who: OutletAsker): Promise
     });
     return { card, kind: "page", lists, page: { url: page.url, grab: page.grab }, ...(lists.length ? {} : { why: `No table on the page ${card.name} is showing now, and it hasn't exported a CSV. Open the page in it that lists what you want (a table with a header row), or press its Export CSV, then look again.` }) };
   }
+  if (card.panel === "machine" && card.machine?.hosted) {
+    // a hosted app's lists: its exporter run in the machine, its CSVs read back (hostedapps.ts)
+    const got = await hostedLists(boardId, card.id);
+    const lists = got.lists.flatMap((l) => {
+      const { columns, rows } = pageRecords({ title: l.name, columns: l.columns, rows: l.rows });
+      const id = hostedOutlet(l.name);
+      const port = portFor(id, false);
+      return [{ outlet: { ...outletOf(id, outletWords(l.name), `${card.machine!.hosted!.title} in ${card.machine!.name} (${l.file}${l.cut ? `, the first ${rows.length} rows` : ""})`, rows), columns, ...(port ? { port } : {}) }, rows }];
+    });
+    return { card, kind: "machine", lists, ...(got.why ? { why: got.why } : {}) };
+  }
   if (card.panel === "file" && card.fileId && isCsvName(card.name, card.mime)) {
     const got = fileBytesSync(card.fileId);
     if (!got) return { card, kind: "file", lists: [], why: `${card.name}'s file couldn't be read from the archive.` };
@@ -176,7 +188,8 @@ export async function pullOutlet(boardId: string, panelId: string, outletId: str
   if (!found) throw new Error(r.why ?? `${r.card.name} has no list “${outletId}” now. It has: ${r.lists.map((l) => l.outlet.id).join(", ")}.`);
   const { outlet } = found;
   // its pictures archived, its files as files: in the table they're drawn, not their addresses
-  const rows = r.kind === "connector" ? found.rows : await richen(boardId, r, found.rows, who.userId);
+  // a hosted app's rows are its own data, written as it wrote them: nothing to fetch or archive
+  const rows = r.kind === "connector" || r.kind === "machine" ? found.rows : await richen(boardId, r, found.rows, who.userId);
   const made = editBoard(boardId, by.origin, (doc): Pulled => {
     const m = boardMaps(doc);
     const card = m.objects.get(panelId) as PanelDoc | undefined;
@@ -194,7 +207,7 @@ export async function pullOutlet(boardId: string, panelId: string, outletId: str
       next = { ...next, ports: [...next.ports, port] };
     }
     // a page's rows go on its port now (nothing else reads a page); a connector's are read by the flow
-    if (r.kind === "page" || r.kind === "file") next = { ...next, outputs: { ...(next.outputs ?? {}), [port.id]: pageValue(card, outlet, rows) } };
+    if (r.kind === "page" || r.kind === "file" || r.kind === "machine") next ={ ...next, outputs: { ...(next.outputs ?? {}), [port.id]: pageValue(card, outlet, rows) } };
     if (next !== card) m.objects.set(card.id, next);
 
     const own = m.sections.get(card.sectionId);
@@ -248,7 +261,7 @@ export async function refreshOutlets(boardId: string, panelId: string, who: Outl
   const rich = new Map<string, FlowRecord[]>();
   for (const p of ports) {
     const l = r.lists.find((x) => x.outlet.id === p.outlet);
-    if (l) rich.set(l.outlet.id, await richen(boardId, r, l.rows, who.userId));
+    if (l) rich.set(l.outlet.id, r.kind === "machine" ? l.rows : await richen(boardId, r, l.rows, who.userId));
   }
   editBoard(boardId, "flows", (doc) => {
     const m = boardMaps(doc);

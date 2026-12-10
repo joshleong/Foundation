@@ -1,0 +1,13 @@
+recipe,parameter,type,default
+color-proof,width,number,1024
+color-proof,height,number,1024
+color-proof,color,number,14068402
+reference-resize,width,number,1024
+reference-resize,height,number,1024
+local-text-image,checkpoint,text,model.safetensors
+local-text-image,prompt,textarea,"woodblock botanical illustration, two ink colours, cream paper, flat print artwork"
+local-text-image,negative,textarea,"blurry, watermark"
+local-text-image,width,number,1024
+local-text-image,height,number,1024
+local-text-image,seed,number,42
+local-text-image,steps,number,20

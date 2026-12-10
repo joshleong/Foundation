@@ -89,6 +89,7 @@ import { addWorker, clusterStatus, deletePod, kubeconfig, layCluster, openPodCar
 import { addMachineStep, functionWiring, installExamples, readFunctions, runFunction } from "./machinefunctions.ts";
 import { addDesktop, setAgentsMay, stopDesktopInstall } from "./machinedesktop.ts";
 import { startMachineIo, tryOut } from "./machineio.ts";
+import { hostedMenu, prepareHosted, startHostedIo } from "./hostedapps.ts";
 import { listPrefsOf, prefsOf, setPref } from "./prefs.ts";
 import { cookieOriginRefusal, desktopBearerAllowed, hostRefusal, originAllowed, originAllowedFor } from "./origins.ts";
 import { attachNetwork, isLocalRequest, networkFront, networkRoutes, networkUpgradeRefusal, signInDoors } from "./network.ts";
@@ -109,6 +110,7 @@ startTimeline();
 startFlowformSync();
 startMachineAsks();
 startMachineIo();
+startHostedIo();
 // the Slack board: read in turn while the Slack app is quiet; its agents are ordinary crew runs
 startSlackLive();
 setCurator((o) => startRun(o));
@@ -1069,6 +1071,27 @@ r.post("/api/boards/:id/machines/:panel/share", async (req) => {
   }
   if (!Number.isInteger(b.port)) throw new HttpError(400, "which port?");
   return { share: await openPublicLink(req.params.id, req.params.panel, b.port!, u.name) };
+});
+// the company's apps a section can host (hosted/<name>/hosted.json, hostedapps.ts), and the recipes refused with why
+r.get("/api/hosted", async (req) => {
+  requireUser(req);
+  return hostedMenu();
+});
+// a person lays one in a section: its machine (not started) and the page that follows its port. Only from this
+// computer (network.ts: POST …/machines/…), by a person who can write the grid; a repeated request_id lays nothing new
+const hostedLaid = new Map<string, { at: number; out: { machine: string; page: string } }>();
+r.post("/api/boards/:id/machines/hosted", async (req) => {
+  const u = requirePerson(req, "Hosting an app in a machine");
+  requireWriter(u, req.params.id);
+  const b = await readJson<{ section?: unknown; app?: unknown; request_id?: unknown }>(req);
+  if (typeof b.section !== "string" || typeof b.app !== "string") throw new HttpError(400, "which section, and which app?");
+  const rid = typeof b.request_id === "string" && b.request_id ? `${u.id}:${req.params.id}:${b.request_id.slice(0, 120)}` : null;
+  for (const [key, v] of hostedLaid) if (Date.now() - v.at > 10 * 60_000) hostedLaid.delete(key);
+  const was = rid ? hostedLaid.get(rid) : undefined;
+  if (was) return { ...was.out, already: true };
+  const out = prepareHosted(req.params.id, b.section, b.app, u.name);
+  if (rid) hostedLaid.set(rid, { at: Date.now(), out });
+  return out;
 });
 // a card on screen asks: the server reads the engine and writes what's true to the board
 r.get("/api/boards/:id/machines/:panel", async (req) => {
