@@ -1409,6 +1409,8 @@ An app can also publish `/.well-known/foundation.json` (`{name, description, mcp
 
 ## 3. Feature status
 
+Kept grids and filmed swarms (2026-12-09, docs/grids/README.md): **implemented / Review**. A grid is kept as a file (`keep_grid`, `GET /api/boards/:id/kept`, `npm run grid:keep`) and opened as a new grid (`POST /api/grids`, `npm run grid:open`); a stage (`scripts/swarm-stage.mjs`) gives a swarm its own no-spend server, grid and one token per agent, and `scripts/swarm-film.mjs` films it. Checked by `apps/server/test/kept-grids.test.ts` and one real run: three agents built `docs/grids/first-swarm.grid.json` (3 sections, 9 cards, 3 wires) on ports 5630/5650 while filmed (`docs/evidence/2026-12-09_kept-grids/`), and it opened on a second stage with the same counts.
+
 A way back from everything that covers the grid (2026-12-09, §0.58): **implemented / Review**. Esc, one *Back to the grid* pill and the keyboard returned on the picture view, a cell's picture, the neuron view (and its place picker), a table as a sheet and a note full size; the grid stays where it was. Checked by `way-back` (night, and day for two of them) and the specs beside it.
 
 A section's tools behind its menu, archive and restore, table column types and the cell picture's way back, maps with places and an address lookup, the pile of pictures with its menu, the glass tab and left panes (2026-12-09, §0.56): **implemented / Review**. Checked in a real browser by `section-chrome`, `table-map` and `objects-together`; the older section specs are not yet updated (§7).
@@ -1790,6 +1792,8 @@ Every integration is off until its key exists; the server always starts. Copy `.
 ---
 
 ## 7. Known issues
+
+**Kept grids and swarms (2026-12-09).** A kept grid carries notes, tables, maps, pictures and sound, and page, app, file and logic-node panels; every other kind (chats, machines, huddles, agents, connectors, Vision tools, reviews, sub-grids, kanbans), note pages shown from their own board, archived sections and Flowform's `arrows` and `legacy` are counted in `left` and not kept. Files travel by id only: a grid opened on another server shows its pictures only if that server has the same files. Opening has no button in the app (a route and a script only), and a `request_id` is remembered only while the server runs. The stage's agents are scripted (`scripts/swarm-example.mjs`): no model-driven swarm has been run on a stage. The film frames the whole grid, so a grid of many sections is filmed small (25 % for three); it is checked in headless Chromium only. The stage's data folder defaults to `C:\Dev\foundation-swarm-data` on Windows.
 
 **A table as a spreadsheet (2026-12-09, §0.59).** The full-size sheet (`SheetPage.tsx`) neither hides a filter's rows nor shows marks yet, and has no row or column menus of its own; a filtered table keeps the height of all its rows in its section's flow (blank paper under it). A sort and a move rewrite the cells they move: a reference from another cell or table keeps pointing at the place, not the value that left it. Undo takes a sort back cell by cell, as one step only when they land together. A filter is the table's, not the person's: everyone on the grid sees the same rows. The agents' tools and a wire out of the table read every row, filtered or not. A card dragged onto a cell is checked with a note only; a picture whose upload is not yet archived goes in by its name. Checked in Chromium by night and day, not in WebKit, Rune or the desktop window.
 
