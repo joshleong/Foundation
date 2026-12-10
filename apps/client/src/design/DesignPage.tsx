@@ -713,6 +713,22 @@ function DesignSections() {
       </Section>
 
       <Section
+        title="A table, picked and marked"
+        note="2026-12-09, Josh: “the selection is off center of the cell”; “sort functions, filter, conditional formatting”. One ring round what is picked, laid on the grid lines (a pixel up and left, 2 px, the same on every side); whole rows or columns take in their numbers or letters and round a step more. A mark tints a cell in a data colour (--viz-*), its words a shade darker; the colours read the same by day and by night. A column with a filter shows a funnel by its letter, one with marks a dot."
+      >
+        <div className="controls-row" data-design-table-marks style={{ gap: 0 }}>
+          {(["good", "warn", "bad", "info", "violet"] as const).map((tone) => (
+            <div key={tone} className="cell" data-mark={tone} style={{ width: 92, height: 36, borderTop: "1px solid var(--line)" }}>
+              {tone === "good" ? "Green" : tone === "warn" ? "Amber" : tone === "bad" ? "Red" : tone === "info" ? "Blue" : "Violet"}
+            </div>
+          ))}
+          <div className="cell sel" style={{ width: 92, height: 36, borderTop: "1px solid var(--line)", boxShadow: "inset 0 0 0 2px var(--select)" }}>
+            Picked
+          </div>
+        </div>
+      </Section>
+
+      <Section
         title="Key labels"
         note="Shortcuts print for the machine they're on: ⌘ on a Mac, Ctrl on Windows and Linux (lib/keys.ts — the handlers take either). A chip is one line and never shrinks; where a panel is too tight for it, the panel drops the chip, not the words around it."
       >

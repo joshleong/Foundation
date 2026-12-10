@@ -103,6 +103,15 @@
   ],
   "cards": [
     {
+      "id": "table-spreadsheet",
+      "title": "A table works as a spreadsheet: picked blocks, row and column menus, sort, filter, marks, what a cell can take, cards dropped onto cells, more functions",
+      "kind": "plan",
+      "milestone": "primitives",
+      "area": "design",
+      "status": "review",
+      "body": "Josh, 2026-12-09: \"The Table needs more love in terms of design … sort functions, filter, conditional formatting, also the row on the left needs these features, and its own context menu to insert and move rows, select multiple rows, select multiple columns and fully flesh out the features of a spreadsheet in here. Selection of individual cells is also visually incorrect … allow for the dragging of objects in there … reference other tables and other cells … there's an open source project that you can look at for the functions.\"\n\nDone 2026-12-09 (SPEC §0.59): the ring on the grid lines; darker icons and a header rule; whole rows and columns picked, blocks by drag, Shift and arrows, copy, paste, fill; a column's menu with types two to a line, sort, filter, marks, move; a row's menu with insert, move and the header; a cell's menu of what it can take; a card dragged onto a cell; 134 functions after formula.js. Held by e2e/table-sheet.spec.ts and test/table-sheet.test.ts.\n\nOpen (SPEC §7): the full-size sheet with filters, marks and the row and column menus; a filtered table's height in its flow; references from elsewhere following a sort."
+    },
+    {
       "id": "table-cell-preview-way-back",
       "title": "A picture opened from a table cell is easy to leave, and the table's other rough edges are found by using it",
       "kind": "plan",

@@ -53,6 +53,12 @@ export interface MenuItem {
   glyph?: ReactNode;
   /** in a row: set a little apart from the one before it (the next kind of thing on the line) */
   gap?: boolean;
+  /**
+   * A plain menu's tiles (2026-12-09, Josh: "the types can be laid out into two columns in the context menu"): items
+   * with the same name, one after another, draw as a block two to a line, each with its icon and its words. Left and
+   * right move along a line of two; up and down between lines.
+   */
+  tiles?: string;
 }
 
 /**
@@ -67,9 +73,11 @@ export function menuLines(items: readonly MenuItem[]): MenuItem[][] {
       last = undefined;
       continue;
     }
-    if (it.row && it.row === last) lines[lines.length - 1].push(it);
+    const key = it.row ?? (it.tiles ? `tiles:${it.tiles}` : undefined);
+    const prev = lines[lines.length - 1];
+    if (key && key === last && !(it.tiles && prev.length >= 2)) prev.push(it);
     else lines.push([it]);
-    last = it.row;
+    last = key;
   }
   return lines;
 }

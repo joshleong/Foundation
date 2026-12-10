@@ -127,3 +127,124 @@ export interface GeocodeAnswer {
   /** who answered, to say on the search line ("OpenStreetMap", or the host an admin set) */
   source: string;
 }
+
+// ---------- a column's filter and its marks (2026-12-09) ----------
+
+/**
+ * A test on a cell's value, shared by a column's filter (`TableDoc.filters`: rows that fail it are hidden, not
+ * removed) and its marks (`TableDoc.marks`: cells that pass it are tinted). It reads the value a cell shows (a
+ * formula's result), never writes one.
+ */
+export const CELL_TESTS = ["filled", "empty", "contains", "is", "isNot", "gt", "lt", "gte", "lte", "ticked", "unticked"] as const;
+export type CellTestOp = (typeof CELL_TESTS)[number];
+export interface CellTest {
+  op: CellTestOp;
+  /** what it compares with (unused by filled, empty, ticked, unticked) */
+  value?: string;
+}
+/** the tones a mark can take, each a token pair (fill and ink) in the app */
+export const MARK_TONES = ["good", "warn", "bad", "info", "violet"] as const;
+export type MarkTone = (typeof MARK_TONES)[number];
+export interface CellMark {
+  col: number;
+  test: CellTest;
+  tone: MarkTone;
+}
+
+/** the words for each test, as a menu says them */
+export const CELL_TEST_WORDS: Record<CellTestOp, { label: string; needs: boolean }> = {
+  filled: { label: "Isn't empty", needs: false },
+  empty: { label: "Is empty", needs: false },
+  contains: { label: "Contains", needs: true },
+  is: { label: "Is exactly", needs: true },
+  isNot: { label: "Isn't", needs: true },
+  gt: { label: "Greater than", needs: true },
+  lt: { label: "Less than", needs: true },
+  gte: { label: "At least", needs: true },
+  lte: { label: "At most", needs: true },
+  ticked: { label: "Is ticked", needs: false },
+  unticked: { label: "Isn't ticked", needs: false },
+};
+
+const asNumber = (v: unknown): number | null => {
+  if (typeof v === "number") return Number.isFinite(v) ? v : null;
+  if (typeof v !== "string" || !v.trim()) return null;
+  const n = Number(v.replace(/,/g, "").replace(/%$/, ""));
+  return Number.isFinite(n) ? n : null;
+};
+const asText = (v: unknown) => (v === null || v === undefined ? "" : typeof v === "boolean" ? (v ? "TRUE" : "FALSE") : String(v));
+
+/** whether a cell's value passes a test: numbers compare as numbers, text without regard to case */
+export function passesTest(test: CellTest, value: unknown): boolean {
+  const text = asText(value).trim();
+  const want = (test.value ?? "").trim();
+  switch (test.op) {
+    case "filled":
+      return text !== "";
+    case "empty":
+      return text === "";
+    case "ticked":
+      return value === true || isTicked(text);
+    case "unticked":
+      return !(value === true || isTicked(text));
+    case "contains":
+      return text.toLowerCase().includes(want.toLowerCase());
+    case "is":
+    case "isNot": {
+      const a = asNumber(value);
+      const b = asNumber(want);
+      const same = a !== null && b !== null ? a === b : text.localeCompare(want, undefined, { sensitivity: "accent" }) === 0;
+      return test.op === "is" ? same : !same;
+    }
+    default: {
+      const a = asNumber(value);
+      const b = asNumber(want);
+      if (a !== null && b !== null) return test.op === "gt" ? a > b : test.op === "lt" ? a < b : test.op === "gte" ? a >= b : a <= b;
+      if (!text || !want) return false;
+      const c = text.localeCompare(want, undefined, { sensitivity: "accent", numeric: true });
+      return test.op === "gt" ? c > 0 : test.op === "lt" ? c < 0 : test.op === "gte" ? c >= 0 : c <= 0;
+    }
+  }
+}
+
+/** a test as a peer or an older build wrote it, or null */
+export function readCellTest(v: unknown): CellTest | null {
+  if (!v || typeof v !== "object") return null;
+  const o = v as Record<string, unknown>;
+  if (typeof o.op !== "string" || !(CELL_TESTS as readonly string[]).includes(o.op)) return null;
+  return { op: o.op as CellTestOp, ...(typeof o.value === "string" ? { value: o.value.slice(0, 200) } : {}) };
+}
+
+/** a table's marks as a peer or an older build wrote them: only well-formed ones are drawn */
+export function readMarks(v: unknown): CellMark[] {
+  if (!Array.isArray(v)) return [];
+  const out: CellMark[] = [];
+  for (const m of v) {
+    if (!m || typeof m !== "object") continue;
+    const o = m as Record<string, unknown>;
+    const test = readCellTest(o.test);
+    const col = Number(o.col);
+    if (!test || !Number.isInteger(col) || col < 0 || !(MARK_TONES as readonly string[]).includes(o.tone as string)) continue;
+    out.push({ col, test, tone: o.tone as MarkTone });
+  }
+  return out;
+}
+
+/** whether a first row reads as a header: something in it, all of it words (no numbers, no formulas' numbers) */
+export function looksLikeHeader(values: readonly unknown[]): boolean {
+  const filled = values.map((v) => asText(v).trim()).filter(Boolean);
+  return filled.length > 0 && filled.every((t) => asNumber(t) === null && !/^(true|false)$/i.test(t));
+}
+
+/** two values in a sort: empty last, numbers before text and in order, text by its letters (numbers in it by value) */
+export function compareForSort(a: unknown, b: unknown): number {
+  const ta = asText(a).trim();
+  const tb = asText(b).trim();
+  if (!ta || !tb) return ta ? -1 : tb ? 1 : 0;
+  const na = asNumber(a);
+  const nb = asNumber(b);
+  if (na !== null && nb !== null) return na - nb;
+  if (na !== null) return -1;
+  if (nb !== null) return 1;
+  return ta.localeCompare(tb, undefined, { sensitivity: "base", numeric: true });
+}

@@ -146,6 +146,9 @@ function tokenize(src: string): Token[] {
     if (/[A-Za-z_]/.test(c)) {
       let j = i;
       while (j < n && /[A-Za-z0-9_]/.test(src[j])) j++;
+      // a function's dotted name (STDEV.S, PERCENTILE.INC): the dots belong to it only when a ( follows
+      const dotted = /^(?:\.[A-Za-z0-9_]+)+(?=\s*\()/.exec(src.slice(j));
+      if (dotted) j += dotted[0].length;
       tokens.push({ t: "ident", v: src.slice(i, j) });
       i = j;
       continue;

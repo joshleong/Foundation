@@ -39,7 +39,7 @@ export * from "./sheet/gridNames.ts";
 export * from "./schema7.ts";
 export * from "./placed.ts";
 export * from "./tablecells.ts";
-import type { ColumnType, MapPlace } from "./tablecells.ts";
+import type { CellMark, CellTest, ColumnType, MapPlace } from "./tablecells.ts";
 import type { MediaV7Fields, NoteV7Fields, ObjectV7Fields, PanelV7Fields, SectionV7Fields, TableV7Fields, ArrowDoc, Legacy } from "./schema7.ts";
 
 // ---------- board document layout ----------
@@ -240,6 +240,18 @@ export interface TableDoc extends ObjectBaseDoc, TableV7Fields {
    * or anything unknown at an index, is text. Cells stay strings whatever the type.
    */
   colTypes?: (ColumnType | null)[];
+  /**
+   * Each column's filter, by index (2026-12-09; tablecells.ts CellTest): a row whose cell fails it is hidden on the
+   * card and the sheet, never removed; its cells, formulas and wires read it as before. Null or unset: no filter.
+   */
+  filters?: (CellTest | null)[];
+  /** conditional marks (tablecells.ts CellMark): a cell that passes its column's test is tinted in the mark's tone */
+  marks?: CellMark[];
+  /**
+   * Whether row 1 is the header (2026-12-09): a sort and a filter leave a header where it is, and it is drawn as one.
+   * Unset, it is read from what row 1 holds (tablecells.ts looksLikeHeader): words, and no numbers.
+   */
+  headerRow?: boolean;
 }
 export interface MapDoc extends ObjectBaseDoc {
   kind: "map";

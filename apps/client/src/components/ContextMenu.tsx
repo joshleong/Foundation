@@ -245,6 +245,23 @@ export function MenuBody({ items, onRun }: { items: MenuItem[]; onRun?: () => vo
             {strip.map((it, k) => iconBtn(it, start + k, "top", l, k))}
           </div>,
         );
+      } else if (item.tiles) {
+        const start = i;
+        const block: MenuItem[] = [];
+        while (i < items.length && items[i].tiles === item.tiles && !items[i].divider && !items[i].heading) block.push(items[i++]);
+        i--;
+        const first = line + 1;
+        line += Math.ceil(block.length / 2);
+        out.push(
+          <div key={start} className="menu-tiles" role="group">
+            {block.map((it, k) => (
+              <button key={k} className={cls(it, "menu-item menu-tile")} data-zone="top" data-line={first + (k >> 1)} data-at={k & 1} data-tip={it.hint} disabled={it.disabled} aria-pressed={it.on === undefined ? undefined : it.on} onClick={run(it)}>
+                <span className="menu-icon">{it.glyph ?? <Glyph icon={it.icon} />}</span>
+                {it.label}
+              </button>
+            ))}
+          </div>,
+        );
       } else out.push(row(item, i, "top", ++line));
     }
     return out;
