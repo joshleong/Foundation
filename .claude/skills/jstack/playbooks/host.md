@@ -44,3 +44,20 @@ and being to input them back in for projects."
 
 **Reply:** the lists out and in, what ran for real with the lines that show it, the walls, what was
 cleaned up, and what a person presses to see it.
+
+What the first three hosted apps taught (2026-12-09: Creation, Control, a Vision WoodForm project):
+
+- **Write to the loader's contract, not to the machine you built by hand.** Scripts run in
+  `/foundation/app` and read `$FOUNDATION_APP`, `$FOUNDATION_OUT`, `$FOUNDATION_IN`,
+  `$FOUNDATION_HOSTED`, `$HOST`, `$PORT`; `name` is the folder's name; only plain files directly in
+  the recipe folder are copied; lists are CSV with a header row. A recipe proven by hand is
+  proven again through the VM menu before it is called done.
+- **Fetch everything in `setup`.** On this computer a running Kiri machine reaches nothing
+  outside it; setup runs in a builder that does.
+- **Leave out what the app does not need** (`exclude`): a sibling's committed tree can be
+  gigabytes of evidence and build folders.
+- **Evidence is public.** An app's own registry names private projects, people and services. Film
+  and log only lists that hold nothing private, read the log before committing it, and run
+  `npm run check:security` on it.
+- **The page in the section is the hard part.** Data out and in worked for all three; the app's
+  own page in a frame did not fully work for any. Say which of the two was proven.
