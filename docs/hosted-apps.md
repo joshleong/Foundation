@@ -97,8 +97,9 @@ isn't committed in the sibling is not in the machine. Nothing is written in the 
 this computer that isn't a saved app is framed without an origin of its own (`panels/frameSandbox.ts`), so the app
 gets no storage there and its own scripts reach it only if its server answers an opaque origin with CORS. A Vite
 dev server needs `--cors` in the start line (Creation's has it); Creation then draws, and says IndexedDB is denied
-in that frame, so its projects can't be kept from it. For full use, open the port's address in a tab (the address
-bar on the machine card).
+in that frame, so its projects can't be kept from it. Vision's page stayed blank in the frame (not looked into) and
+draws in a tab; Control has no page in its git (`web/dist` is built, not committed), so its frame is blank and its
+tables are the way in. For full use, open the port's address in a tab (the address bar on the machine card).
 
 What the card says is the server's (`MachineHosted`: ready, building, starting, serving, error, and what was last
 sent in). What runs comes from the recipe on disk, never from the card: a card names a recipe, the server looks it
@@ -122,12 +123,27 @@ card says how many rows were sent, when, and what the importer printed.
 A table pulled from an `out` list and wired back into the `in` list of the same name is the round trip: change a
 cell, the app has it, the list read back has it, and the table agrees with it.
 
+Two things a person meets (SPEC §7): wiring sends the table as it is at once, and the lists read again after it rewrite
+the pulled table, so a cell changed in the second or two before that read comes back is lost (change it again); and a
+list with a header and no rows (Control's to-dos, at first) pulls into an empty table with no header, so the header
+is typed in by hand before a row can be sent.
+
 ## The recipes here
 
 | Recipe | App | Out | In |
 |---|---|---|---|
 | `example` | A stand-in stock list (a tiny node app), the check for the mechanism (`apps/server/test/hosted-apps.test.ts`, `apps/client/e2e/hosted-app.spec.ts`) | `items` | `items` (names and counts by id) |
 | `creation` | Creation's dev server (Vite, port 1420), from its committed tree | `recipes` (flow templates, `recipes/catalog.json`), `parameters` (each template's parameters), `models` (`src/model-catalog.json`) | `recipes` (name, description by id), `models` (label, note by id) |
+| `control` | Control's daemon (`controld`, port 7717 through `forward.mjs`), built from its committed tree in setup (about 6 minutes the first time) | `projects`, `services`, `tools`, `todos` | `todos` (key, title, detail, area, status; through Control's own API) |
+| `vision` | Vision's browser edition (Vite, port 1420) holding one WoodForm project | `parameters`, `cutlist`, `sheets`, `checks` (all computed by Vision's own `packages/woodform`) | `parameters` (name, value; through WoodForm's schema, the old file kept) |
+
+All four ran through this loader on Kiri 0.2.1, laid from the menu, started by a press, pulled and sent back: Creation
+on 2026-12-09, Control and Vision on 2026-12-10 (each recipe's README and `docs/evidence/2026-12-09_hosted-*`). Neither
+Control nor Vision needed anything the contract above doesn't have.
+
+**Where the siblings are.** A sibling is found beside Foundation's own folder. A server run from a git worktree
+(`.claude/worktrees/…`) finds none there: set `FOUNDATION_SIBLINGS` to the folder that holds them (`C:\Dev`), or Start
+says the app "isn't checked out".
 
 Creation's project data (its projects and Archive items) lives in a browser's IndexedDB or the desktop app's vault,
 not in its repository, so a copy of its tree has none. The lists chosen are the data it keeps on disk and its dev
