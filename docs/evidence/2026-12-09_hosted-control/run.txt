@@ -37,11 +37,11 @@
 00:44:21 typed the header key,title,detail,area,status into the empty table
 00:44:21 added a row in the table: foundation:hosted-loader-1, open
 00:44:22 sent: {"list":"todos","rows":1,"at":1796899462719,"ok":true,"said":"line 2  foundation:hosted-loader-1  applied  open 1 rows, 0 refused"}
-00:44:24 read back out of Control: {"key":"foundation:hosted-loader-1","title":"Check Control through Foundation's loader","detail":"Written in a Foundation table","area":"foundation","status":"open","created_by":"foundation","created_at":"2026-12-10T10:44:22Z","completed_at":"","id":"1"}
+00:44:24 read back out of Control: {"key" (the to-do's name): "foundation:hosted-loader-1","title":"Check Control through Foundation's loader","detail":"Written in a Foundation table","area":"foundation","status":"open","created_by":"foundation","created_at":"2026-12-10T10:44:22Z","completed_at":"","id":"1"}
 00:44:27 todos table now: [["key","title","detail","area","status","created_by","created_at","completed_at","id"],["foundation:hosted-loader-1","Check Control through Foundation's loader","Written in a Foundation table","foundation","open","foundation","2026-12-10T10:44:22Z","1"]]
 00:44:27 set its status to done in the table (row 2)
 00:44:29 sent: {"list":"todos","rows":1,"at":1796899468723,"ok":true,"said":"line 2  foundation:hosted-loader-1  applied  done 1 rows, 0 refused"}
-00:44:29 read back out of Control: {"key":"foundation:hosted-loader-1","title":"Check Control through Foundation's loader","detail":"Written in a Foundation table","area":"foundation","status":"done","created_by":"foundation","created_at":"2026-12-10T10:44:22Z","completed_at":"2026-12-10T10:44:28Z","id":"1"}
+00:44:29 read back out of Control: {"key" (the to-do's name): "foundation:hosted-loader-1","title":"Check Control through Foundation's loader","detail":"Written in a Foundation table","area":"foundation","status":"done","created_by":"foundation","created_at":"2026-12-10T10:44:22Z","completed_at":"2026-12-10T10:44:28Z","id":"1"}
 00:44:40 film control-raw.webm: 23.1 MB
 00:44:40 done in 83 s; board hosted-control-mxhfi8tn machine pnl_mxhfiel3jqxyl
 00:45:05 projects pulled after the film (pull_outlet, the same route as the strip's chip): table tbl_mxhfk58z7gql6, 14 rows (not filmed or pictured: Control's registry names private projects)
@@ -73,11 +73,11 @@ $ curl -s -o /dev/null -w "%{http_code}" http://127.0.0.1:42312/                
 01:00:41 typed the header key,title,detail,area,status into the empty table
 01:00:41 added a row in the table: foundation:hosted-loader-1, open
 01:00:43 sent: {"list":"todos","rows":1,"at":1796900443059,"ok":true,"said":"line 2  foundation:hosted-loader-1  applied  open 1 rows, 0 refused"}
-01:00:45 read back out of Control: {"key":"foundation:hosted-loader-1","title":"Check Control through Foundation's loader","detail":"Written in a Foundation table","area":"foundation","status":"open","created_by":"foundation","created_at":"2026-12-10T11:00:43Z","completed_at":"","id":"1"}
+01:00:45 read back out of Control: {"key" (the to-do's name): "foundation:hosted-loader-1","title":"Check Control through Foundation's loader","detail":"Written in a Foundation table","area":"foundation","status":"open","created_by":"foundation","created_at":"2026-12-10T11:00:43Z","completed_at":"","id":"1"}
 01:00:48 todos table now: [["key","title","detail","area","status","created_by","created_at","completed_at","id"],["foundation:hosted-loader-1","Check Control through Foundation's loader","Written in a Foundation table","foundation","open","foundation","2026-12-10T11:00:43Z","1"]]
 01:00:48 set its status to done in the table (row 2)
 01:00:50 sent: {"list":"todos","rows":1,"at":1796900449085,"ok":true,"said":"line 2  foundation:hosted-loader-1  applied  done 1 rows, 0 refused"}
-01:00:50 read back out of Control: {"key":"foundation:hosted-loader-1","title":"Check Control through Foundation's loader","detail":"Written in a Foundation table","area":"foundation","status":"done","created_by":"foundation","created_at":"2026-12-10T11:00:43Z","completed_at":"2026-12-10T11:00:49Z","id":"1"}
+01:00:50 read back out of Control: {"key" (the to-do's name): "foundation:hosted-loader-1","title":"Check Control through Foundation's loader","detail":"Written in a Foundation table","area":"foundation","status":"done","created_by":"foundation","created_at":"2026-12-10T11:00:43Z","completed_at":"2026-12-10T11:00:49Z","id":"1"}
 01:01:00 film control-raw.webm: 100.2 MB
 01:01:00 done in 380 s; board hosted-control-mxhfwwwm machine pnl_mxhfx2qvcrccg
 01:01:40 after the film and the pictures: services pulled (5 rows) and projects pulled (14 rows) with pull_outlet, the strip's own route; neither is in a picture or the film (Control's registry names services and projects that aren't public)
