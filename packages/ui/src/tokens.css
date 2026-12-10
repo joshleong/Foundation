@@ -173,6 +173,8 @@
   --glass-fill-strong: color-mix(in srgb, var(--color-abyss) 86%, transparent);
   --glass-edge: color-mix(in srgb, var(--color-frost) 14%, transparent);
   --glass-blur: blur(18px) saturate(1.4);
+  /* a window onto the grid (the open tab): soft enough that the dots still read through, enough to hush what passes */
+  --glass-blur-thin: blur(1.5px);
 
   /* motion — CSS easings; springs live in motion.ts */
   --ease-out-soft: cubic-bezier(0.22, 1, 0.36, 1);
