@@ -54,6 +54,10 @@ Use this on screenshots, never on the code. Make each pass alone.
     - an action missing with no word on why, where a person would look for it (merge on a pick that
       is not a rectangle);
     - a card with no way to tell who put it there, or a note about one card left as a card beside it.
+18. **Leave every overlay.** Open each thing that covers the surface, then leave it by Esc and by pointer. Findings
+    to catch (`panels.md`, Anything that takes over the screen): no words on how to leave, or a lone ✕ far from the eye;
+    Esc that does nothing, or closes the overlay under the one on top; the camera, the selection or the keyboard
+    somewhere else afterwards.
 
 Rank findings: **broken** (unreadable, unreachable, misleading), **loud** (a tell from `taste.md`),
 **loose** (off-grid, unaligned, inconsistent), **minor**. Fix in that order. Write the critique as

@@ -40,6 +40,7 @@ import { Place, type PlaceWhere } from "./Place";
 import { NodePreview, previewCard } from "./NodePreview";
 import { closeNeuron, finishClose, openNeuron, useNeuronState } from "./open";
 import { useNeuronZoom } from "./zoom";
+import { useWayBack } from "../lib/wayBack";
 
 const CONSOLE_MS = 6_000;
 const CONSOLE_BACK_MS = 24 * 3600_000;
@@ -107,7 +108,18 @@ export function NeuronLayer() {
   const open = useNeuronState();
   const ui = useUi();
   if (!open || ui.presenting) return null;
-  return <NeuronLive key={subjectKey(open.subject)} subject={open.subject} from={open.from} leaving={open.leaving} />;
+  return (
+    <>
+      <NeuronWayBack />
+      <NeuronLive key={subjectKey(open.subject)} subject={open.subject} from={open.from} leaving={open.leaving} />
+    </>
+  );
+}
+
+/** Esc goes back to the grid (lib/wayBack.ts), the keyboard where it was: kept while the view moves between places */
+function NeuronWayBack() {
+  useWayBack(closeNeuron);
+  return null;
 }
 
 function NeuronLive({ subject, from, leaving }: { subject: NeuronSubject; from: "grid" | "view"; leaving: boolean }) {
@@ -124,19 +136,6 @@ function NeuronLive({ subject, from, leaving }: { subject: NeuronSubject; from: 
 
   // the grid's own council steps aside: this view shows the place's council itself
   useEffect(() => closeCouncil(), []);
-
-  // Esc closes it (a line being typed clears first, as everywhere)
-  useEffect(() => {
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key !== "Escape") return;
-      const t = e.target as HTMLElement | null;
-      if (t?.closest(".council-say")) return;
-      e.stopPropagation();
-      closeNeuron();
-    };
-    window.addEventListener("keydown", onKey, true);
-    return () => window.removeEventListener("keydown", onKey, true);
-  }, []);
 
   // ---- where it is: the grid, its section, the card
   const crumbs = useMemo<NeuronCrumb[]>(() => {

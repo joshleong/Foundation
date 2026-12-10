@@ -11,6 +11,8 @@ import { TableFeed } from "./TableFeed";
 import { ChannelNubs } from "./ChannelNubs";
 import { CardTrail } from "../shell/TrailMarks";
 import { SheetGlyph } from "../sheets/GridTablesTree";
+import { useWayBack } from "../lib/wayBack";
+import { BackToGrid } from "./BackToGrid";
 import { getUi, setUi } from "../state/ui";
 import { COLUMN_TYPES, columnTypeOf, isTicked, parsePlaceRaw, placeRaw, type ColumnType } from "@foundation/protocol";
 import { lookUpAddress } from "./geocode";
@@ -1016,22 +1018,12 @@ function openSheetHere(table: string) {
 
 /**
  * A cell's picture, full (2026-12-09, Josh: "it was very difficult to get back to the grid, the preview took over the
- * screen"). It says what it is, takes the keyboard to its Back pill (ImageView's look and words), and closes on Esc
- * (taken first, so nothing under it also hears it), on Back, or on a press on the scrim. The grid's camera never moves.
+ * screen"). It says what it is and leaves the way every overlay does (lib/wayBack.ts): on Esc, on its Back pill
+ * (ImageView's look and words) or on a press on the scrim, the keyboard back on the sheet. The camera never moves.
  */
 function CellPreview({ name, onClose, children }: { name: string; onClose(): void; children: React.ReactNode }) {
   const back = useRef<HTMLButtonElement>(null);
-  useEffect(() => {
-    back.current?.focus({ preventScroll: true });
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key !== "Escape") return;
-      e.preventDefault();
-      e.stopImmediatePropagation();
-      onClose();
-    };
-    addEventListener("keydown", onKey, true);
-    return () => removeEventListener("keydown", onKey, true);
-  }, [onClose]);
+  useWayBack(onClose, back);
   return (
     <motion.div
       className="lightbox"
@@ -1049,9 +1041,7 @@ function CellPreview({ name, onClose, children }: { name: string; onClose(): voi
       }}
     >
       <div className="lightbox-bar">
-        <button ref={back} type="button" className="f-pill image-view-back" onClick={onClose} data-image-back data-cell-preview-back data-tip="Back to the grid, as you left it" data-kbd="Esc">
-          <span aria-hidden>←</span> Back to the grid
-        </button>
+        <BackToGrid ref={back} onClick={onClose} data-image-back data-cell-preview-back />
       </div>
       {children}
     </motion.div>

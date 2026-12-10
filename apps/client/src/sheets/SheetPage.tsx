@@ -34,6 +34,8 @@ import { channelsOf } from "../components/ChannelNubs";
 import { TableFeed } from "../components/TableFeed";
 import { CellPicture } from "../components/TableView";
 import { a1, bracketName, ERROR_WORDS, fillCells, fromTsv, inRange, isOne, pasteCells, quoteName, rangeA1, rangeOf, statsOf, toTsv, typingAt, type Pos, type Range } from "./sheetOps";
+import { BackToGrid } from "../components/BackToGrid";
+import { useWayBack } from "../lib/wayBack";
 import "../notes/notepage.css";
 import "./sheet.css";
 
@@ -50,6 +52,8 @@ export function SheetPage({ board, tableId, gridName }: { board: string; tableId
   const insets = floorInsets(ui);
   const table = st.tables[tableId];
   const close = () => setUi({ tableOpen: null });
+  // Esc or Back: the grid as it was (lib/wayBack.ts); inside the sheet itself, Esc first lets go of what is being written or picked
+  useWayBack(close);
   const section = table ? st.sections[table.sectionId] : undefined;
   const path: { id: string; name: string }[] = [];
   for (let s = section, n = 0; s && n < 16; s = s.parent ? st.sections[s.parent] : undefined, n++) path.unshift({ id: s.id, name: s.name });
@@ -72,9 +76,7 @@ export function SheetPage({ board, tableId, gridName }: { board: string; tableId
               Show it on the grid
             </button>
           )}
-          <button type="button" className="f-pill is-quiet" onClick={close} aria-label="Close">
-            Close
-          </button>
+          <BackToGrid onClick={close} />
         </div>
       </header>
       {table ? <Sheet key={tableId} board={board} table={table} st={st} close={close} /> : <div className="note-page-wait sheet-wait">{Object.keys(st.sections).length ? "This table isn't on the grid any more." : "Opening the table…"}</div>}
@@ -596,7 +598,8 @@ function Sheet({ board, table, st, close }: { board: string; table: TableMeta; s
   const bar = editing ? text : (active?.raw ?? "");
   return (
     <div className="sheet-body">
-      <div className="sheet-main">
+      {/* the sheet reads Esc itself: a cell being written is let go of, then a range shrinks, then the sheet closes */}
+      <div className="sheet-main" data-own-esc>
         <div className="sheet-title-row">
           <input
             className="note-page-title sheet-title"

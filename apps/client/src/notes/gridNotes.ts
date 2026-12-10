@@ -9,6 +9,7 @@
 import { useEffect, useSyncExternalStore } from "react";
 import { api } from "../lib/api";
 import { openGrid } from "../lib/grids";
+import { toGrid } from "../lib/openPlace";
 import { setUi } from "../state/ui";
 
 export interface GridNote {
@@ -78,6 +79,7 @@ export function gridsShowing(page: string, all: Record<string, GridNote[]>): str
 /** open a grid's note: a page's card opens the page; a grid's own note opens full size over its grid */
 export function openGridNote(board: string, note: GridNote) {
   if (note.ref) return openGrid(note.ref);
-  openGrid(board);
+  // over the grid it is on, as the person left it: closed, the grid is where it was
+  toGrid(board);
   setUi({ noteOpen: { board, note: note.id } });
 }

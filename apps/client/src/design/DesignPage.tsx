@@ -288,6 +288,7 @@ import { MediaNotesDemo } from "./MediaNotesDemo";
 import { TimelineDemo } from "../timeline/TimelineDesign";
 import { TextDemo } from "./TextDemo";
 import { SectionLinesDemo } from "./SectionLinesDemo";
+import { BackToGrid } from "../components/BackToGrid";
 
 const SURFACES = ["void", "abyss", "panel", "raise", "carrier", "carrier-faint", "carrier-grab", "face-line"];
 const INKS = ["frost", "mist", "dim"];
@@ -698,6 +699,16 @@ function DesignSections() {
             <div className="f-eyebrow">Glass</div>
             <p>One backdrop-filter per region: blur 18 · saturate 1.4 · fill 72% · edge 14%.</p>
           </div>
+        </div>
+      </Section>
+
+      <Section
+        title="The way back"
+        note="2026-12-09, Josh: “it was very difficult to get back to the grid, the preview took over the screen.” Anything that takes over the screen (a picture full, a cell's picture, the neuron view, a table as a sheet, a note full size) says how to leave in words, the same pill on each: an arrow, Back to the grid, Esc on its tip. Opened, the keyboard is on it; Esc leaves (a line being typed is let go of first, and an overlay opened inside another leaves first); closed, the camera and the keyboard are where they were."
+      >
+        <div className="controls-row" data-design-way-back>
+          <BackToGrid onClick={() => {}} />
+          <span className="f-kbd">Esc</span>
         </div>
       </Section>
 

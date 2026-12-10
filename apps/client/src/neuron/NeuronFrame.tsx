@@ -33,6 +33,7 @@ import type { WireEntry } from "./history";
 import { clampTo, fieldBottom, floatNodes, portYs, roadPoints, roundedPath, type P } from "./roads";
 import { vehicleOf, VEHICLE_SHAPES } from "./vehicles";
 import { CentreView } from "./CentreView";
+import { BackToGrid } from "../components/BackToGrid";
 
 export interface OutletsState {
   state: "loading" | "ok";
@@ -1307,11 +1308,8 @@ export function NeuronFrame(p: NeuronFrameProps) {
           ))}
         </nav>
         <span className="neuron-head-what">{m.what}</span>
-        {p.onClose && (
-          <button type="button" className="top-btn neuron-close" onClick={p.onClose} aria-label="Close the neuron view" data-tip="Back to the grid" data-kbd="Esc">
-            ✕
-          </button>
-        )}
+        {/* the way back said in words, as on every overlay (it was a lone ✕ in the corner) */}
+        {p.onClose && <BackToGrid onClick={p.onClose} data-neuron-close />}
       </header>
 
       {m.missing ? (
