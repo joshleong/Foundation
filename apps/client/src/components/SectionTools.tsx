@@ -489,14 +489,21 @@ function Popover({
     const a = anchor.current?.getBoundingClientRect();
     const el = ref.current;
     if (!a || !el) return;
-    const w = el.offsetWidth;
-    const h = el.offsetHeight;
-    const vw = window.innerWidth;
-    const vh = window.innerHeight;
-    const left = Math.max(12, Math.min(a.right - w, vw - w - 12));
-    const below = a.bottom + 8;
-    const up = below + h > vh - 12 && a.top - 8 - h > 12;
-    setAt({ left, top: up ? a.top - 8 - h : Math.max(12, Math.min(below, vh - h - 12)), up });
+    const place = () => {
+      const w = el.offsetWidth;
+      const h = el.offsetHeight;
+      const vw = window.innerWidth;
+      const vh = window.innerHeight;
+      const left = Math.max(12, Math.min(a.right - w, vw - w - 12));
+      const below = a.bottom + 8;
+      const up = below + h > vh - 12 && a.top - 8 - h > 12;
+      setAt({ left, top: up ? a.top - 8 - h : Math.max(12, Math.min(below, vh - h - 12)), up });
+    };
+    place();
+    // what it lists can arrive after it opens (the VM menu's hosted apps): placed again as it grows, so it stays on screen
+    const grow = new ResizeObserver(place);
+    grow.observe(el);
+    return () => grow.disconnect();
   }, [anchor]);
   // the first item takes the focus once it's placed (hidden, it can't)
   const placed = at !== null;
