@@ -32,6 +32,8 @@ import {
   LOCAL_GRID_ID,
   LOCAL_GRID_NAME,
   LOCAL_NODES,
+  LOCAL_PORT,
+  LOCAL_SESSION,
   boardMaps,
   localKey,
   logActivity,
@@ -43,6 +45,7 @@ import {
   type LocalSession,
   type LocalStep,
   type LocalWatch,
+  type LinkDoc,
   type PanelDoc,
   type SectionDoc,
   type UserInfo,
@@ -58,6 +61,7 @@ import { storeFile } from "./files.ts";
 import { childOptions, execFileText, type ExecFileOptions } from "./child.ts";
 import { t3Threads } from "./t3.ts";
 import { t3Host, type T3Work } from "./t3host.ts";
+import { recordEvent } from "./timeline.ts";
 
 db.exec(`
   create table if not exists local_watch (
@@ -637,45 +641,170 @@ export async function scanOnce(now = Date.now()): Promise<{ projects: LocalProje
 
 // ---------- the grid ----------
 
-/** a project's section: one cell of a two-column grid, each holding the three cards */
+/** a project's section: one cell of a two-column grid, the Preview and Changes on top and its sessions under them */
 export const LOCAL_COL_W = 1760;
-export const LOCAL_ROW_H = 640;
+export const LOCAL_ROW_H = 960;
 const CARD: Record<LocalNode, { w: number; h: number; name: string }> = {
-  preview: { w: 760, h: 500, name: "Preview" },
-  progress: { w: 440, h: 500, name: "Progress" },
-  changes: { w: 440, h: 500, name: "Changes" },
+  preview: { w: 1080, h: 500, name: "Preview" },
+  changes: { w: 520, h: 500, name: "Changes" },
+  session: { w: 400, h: 320, name: "Session" },
 };
+/** who lays the cards (their `createdBy`): the server, never a person (the `placed` map stamps none of them) */
+const LAID_BY = "This computer";
 
-/** lay a section and its three cards for each project that has none yet; true when something was laid */
+const isLocal = (o: unknown): o is PanelDoc => !!o && (o as PanelDoc).kind === "panel" && (o as PanelDoc).panel === "local";
+const portOf = (card: PanelDoc, name: string, dir: "in" | "out") => card.ports?.find((p) => p.name === name && p.dir === dir);
+
+/**
+ * Lay the grid to what the projects say; true when anything changed.
+ *  - a project with no section yet gets one, with its Preview and Changes;
+ *  - each session the project lists has a card in that section (`node: "session"`), wired from its `builds` port into
+ *    the Preview's `app` port when it is laid; a session the project no longer lists loses its card and its wires;
+ *  - a card's name follows its session's title;
+ *  - the one Progress card of before 2026-12-10, which listed the sessions, is taken away: each session is a card now.
+ * The cards are the server's (`createdBy` This computer); the session itself stays in the `local` map, so a card
+ * holds an id and nothing a person could edit into the project.
+ */
 export function layOut(doc: Parameters<typeof boardMaps>[0], projects: LocalProject[]): boolean {
   const m = boardMaps(doc);
-  const have = new Set<string>();
-  for (const o of m.objects.values()) if (o.kind === "panel" && o.panel === "local" && o.source) have.add(o.source);
-  const fresh = projects.filter((p) => !have.has(p.key));
-  if (!fresh.length) return false;
-  const taken = new Set([...m.sections.values()].filter((s) => !s.parent).map((s) => `${s.c0},${s.r0}`));
+  let moved = false;
+  const now = Date.now();
   const tracks = m.grid.get("tracks") ?? { cols: [] as number[], rows: [] as number[] };
   const cols = tracks.cols.length ? [...tracks.cols] : [LOCAL_COL_W, LOCAL_COL_W];
   const rows = [...tracks.rows];
-  const names = new Set([...m.sections.values()].map((s) => s.name));
-  let n = 0;
-  for (const p of fresh) {
-    while (taken.has(`${n % cols.length},${Math.floor(n / cols.length)}`)) n++;
-    const c = n % cols.length;
-    const r = Math.floor(n / cols.length);
-    taken.add(`${c},${r}`);
-    while (rows.length <= r) rows.push(LOCAL_ROW_H);
-    const name = names.has(p.name) ? `${p.name} · ${basename(dirname(p.path)) || p.path}` : p.name;
-    names.add(name);
-    const sec: SectionDoc = { id: uid("sec"), name, c0: c, r0: r, c1: c, r1: r };
-    m.sections.set(sec.id, sec);
-    for (const node of LOCAL_NODES) {
-      const card: PanelDoc = { id: uid("pnl"), kind: "panel", panel: "local", node, source: p.key, sectionId: sec.id, name: CARD[node].name, x: 0, y: 0, float: false, bornAt: Date.now(), w: CARD[node].w, h: CARD[node].h, ports: [], createdBy: "This computer" };
-      m.objects.set(card.id, card);
+
+  // sections for projects that have none
+  const sectionOf = new Map<string, string>();
+  for (const o of m.objects.values()) if (isLocal(o) && o.source && o.node !== LOCAL_SESSION && o.sectionId) sectionOf.set(o.source, o.sectionId);
+  const fresh = projects.filter((p) => !sectionOf.has(p.key));
+  if (fresh.length) {
+    const taken = new Set([...m.sections.values()].filter((s) => !s.parent).map((s) => `${s.c0},${s.r0}`));
+    const names = new Set([...m.sections.values()].map((s) => s.name));
+    let n = 0;
+    for (const p of fresh) {
+      while (taken.has(`${n % cols.length},${Math.floor(n / cols.length)}`)) n++;
+      const c = n % cols.length;
+      const r = Math.floor(n / cols.length);
+      taken.add(`${c},${r}`);
+      while (rows.length <= r) rows.push(LOCAL_ROW_H);
+      const name = names.has(p.name) ? `${p.name} · ${basename(dirname(p.path)) || p.path}` : p.name;
+      names.add(name);
+      const sec: SectionDoc = { id: uid("sec"), name, c0: c, r0: r, c1: c, r1: r };
+      m.sections.set(sec.id, sec);
+      sectionOf.set(p.key, sec.id);
+      LOCAL_NODES.forEach((node, i) => {
+        const ports = node === "preview" ? [{ id: uid("port"), name: LOCAL_PORT.app, dir: "in" as const, type: "app" }] : [];
+        const card: PanelDoc = { id: uid("pnl"), kind: "panel", panel: "local", node, source: p.key, sectionId: sec.id, name: CARD[node].name, x: 0, y: 0, float: false, bornAt: now + i, w: CARD[node].w, h: CARD[node].h, ports, createdBy: LAID_BY };
+        m.objects.set(card.id, card);
+      });
+    }
+    moved = true;
+  }
+
+  const unlink = (cardId: string) => {
+    for (const [id, l] of m.links) if (l.from?.panel === cardId || l.to?.panel === cardId) m.links.delete(id);
+  };
+  const byKey = new Map(projects.map((p) => [p.key, p]));
+  const cards = [...m.objects.values()].filter(isLocal);
+  for (const o of cards) {
+    if (o.node === "progress") {
+      unlink(o.id);
+      m.objects.delete(o.id);
+      moved = true;
     }
   }
-  m.grid.set("tracks", { cols, rows });
-  return true;
+
+  for (const p of projects) {
+    const sectionId = sectionOf.get(p.key)!;
+    const mine = cards.filter((o) => o.source === p.key && m.objects.has(o.id));
+    let preview = mine.find((o) => o.node === "preview");
+    // a Preview laid before it took wires gets its in port
+    if (preview && !portOf(preview, LOCAL_PORT.app, "in")) {
+      preview = { ...preview, ports: [...(preview.ports ?? []), { id: uid("port"), name: LOCAL_PORT.app, dir: "in", type: "app" }] };
+      m.objects.set(preview.id, preview);
+      moved = true;
+    }
+    const want = new Map(p.sessions.map((s) => [s.id, s]));
+    const have = new Map<string, PanelDoc>();
+    for (const o of mine) {
+      if (o.node !== LOCAL_SESSION) continue;
+      const s = o.sessionId ? want.get(o.sessionId) : undefined;
+      if (!s || have.has(s.id)) {
+        unlink(o.id);
+        m.objects.delete(o.id);
+        moved = true;
+      } else {
+        have.set(s.id, o);
+        if (o.name !== s.title) {
+          m.objects.set(o.id, { ...o, name: s.title });
+          moved = true;
+        }
+      }
+    }
+    // newest first, as the project lists them; a new one goes after those already there
+    p.sessions.forEach((s, i) => {
+      if (have.has(s.id)) return;
+      const out = { id: uid("port"), name: LOCAL_PORT.builds, dir: "out" as const, type: "app" };
+      const card: PanelDoc = { id: uid("pnl"), kind: "panel", panel: "local", node: LOCAL_SESSION, source: p.key, sessionId: s.id, sectionId, name: s.title, x: 0, y: 0, float: false, bornAt: now + 10 + i, w: CARD.session.w, h: CARD.session.h, ports: [out], createdBy: LAID_BY };
+      m.objects.set(card.id, card);
+      const into = preview && portOf(preview, LOCAL_PORT.app, "in");
+      if (preview && into) {
+        const link: LinkDoc = { id: uid("lnk"), from: { panel: card.id, port: out.id }, to: { panel: preview.id, port: into.id }, label: LOCAL_PORT.builds, createdBy: LAID_BY };
+        m.links.set(link.id, link);
+      }
+      moved = true;
+    });
+    // the section's row is tall enough for its sessions under the Preview
+    const sec = m.sections.get(sectionId);
+    if (sec && !sec.parent && sec.r0 === sec.r1 && rows[sec.r0] !== undefined && rows[sec.r0] < LOCAL_ROW_H) {
+      rows[sec.r0] = LOCAL_ROW_H;
+      moved = true;
+    }
+  }
+  if (moved) m.grid.set("tracks", { cols, rows });
+  return moved;
+}
+
+/** a project's section on the grid, if it has one */
+export function sectionOfProject(doc: Parameters<typeof boardMaps>[0], key: string): string | undefined {
+  for (const o of boardMaps(doc).objects.values()) if (isLocal(o) && o.source === key && o.node !== LOCAL_SESSION && o.sectionId) return o.sectionId;
+  return undefined;
+}
+
+// ---------- a project's commits on its section's timeline ----------
+
+const recorded = new Set<string>();
+/**
+ * Each commit the watch sees in a project's checkout is one `build.commit` on its section's timeline, at the
+ * commit's own time (2026-12-10: "the timeline is showing the builds in the past"). Recorded here, by the watch,
+ * as the system (a subsystem's write on a timer is the system's, never a person's); no route makes one. Once per
+ * project and commit (`requestKey`, so a restart doesn't repeat it). The words are the commit's subject, which
+ * anyone who can see the grid already reads on the Changes card; no author, no diff.
+ */
+export function recordCommits(doc: Parameters<typeof boardMaps>[0], projects: LocalProject[]): number {
+  let n = 0;
+  for (const p of projects) {
+    const section = p.git?.commits.length ? sectionOfProject(doc, p.key) : undefined;
+    if (!section) continue;
+    for (const c of p.git!.commits) {
+      const key = `commit:${p.key}:${c.sha}`;
+      if (recorded.has(key)) continue;
+      recorded.add(key);
+      const url = p.git!.remote && /^https:\/\/github\.com\//.test(p.git!.remote) ? `${p.git!.remote}/commit/${c.sha}` : undefined;
+      recordEvent({
+        board: LOCAL_GRID_ID,
+        section,
+        at: c.at || Date.now(),
+        kind: "build.commit",
+        actor: { kind: "system", name: "git" },
+        text: `${c.sha} ${c.subject}`,
+        data: { sha: c.sha, project: p.name, ...(p.git!.branch ? { branch: p.git!.branch } : {}), ...(url ? { url } : {}) },
+        requestKey: key,
+      });
+      n++;
+    }
+  }
+  return n;
 }
 
 /** a project without the moving parts, to tell whether it changed */
@@ -687,6 +816,7 @@ function write(projects: LocalProject[], sources: LocalWatch["sources"], now: nu
   const board = getBoard(LOCAL_GRID_ID);
   const m = boardMaps(board.doc);
   const changed = projects.filter((p) => !sameProject(m.local.get(p.key), p));
+  recordCommits(board.doc, projects);
   const before = m.localWatch.get("state");
   const watch: LocalWatch = {
     by: w.by_id,
@@ -810,6 +940,7 @@ export function resetLocal() {
   gitCache.clear();
   stored.clear();
   roots.clear();
+  recorded.clear();
   lastBeat = 0;
   if (timer) clearTimeout(timer);
   timer = null;
