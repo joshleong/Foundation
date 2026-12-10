@@ -4,8 +4,10 @@
  * detail"). One menu for every kind of card, built from what the card is: a plain list (ContextMenu.tsx).
  *
  *   the card's name
- *   Frame it · Full screen · Minimize / Restore
- *   Pin to the section / Unpin (a table) · Let it fill the section / Show as a card (an app) · Float / Dock
+ *   [undo redo | copy cut paste]   one line of icons
+ *   its notes · Add a note…
+ *   Ping · Frame it · Neuron view · Full screen · Minimize / Restore
+ *   [pin / fill · flow left right float | lock]   one line of icons, where it is shown pressed
  *   Inputs and outputs… (anything wired, or with ports: opens them in the right pane)
  *   Open as a tab (an app or a page) · Copy a link to it
  *   Remove
@@ -79,6 +81,25 @@ export function cardMenuItems(id: string, at?: { x: number; y: number }): MenuIt
   // who put it here: the server's word (protocol placed.ts), a quiet line that does nothing
   const put = placedBy(id);
   if (put) items.push({ label: placedWords(put), disabled: true });
+
+  // near the top, one line of icons (2026-12-09, Josh: "cut paste and undo and redo can also be another list of icons
+  // near the top"): undo and redo the grid's own steps (sync/board.ts, the keys' lib/gridUndo.ts), then copy, cut and
+  // paste, the keys' own (lib/cardClipboard.ts). A viewer copies.
+  const board = activeBoard();
+  const edit: MenuItem[] = [];
+  if (!viewer && board) {
+    edit.push({ row: "edit", icon: "↶", label: `Undo  ${keys("mod+Z")}`, disabled: !board.canUndo, action: () => void board.undo() });
+    edit.push({ row: "edit", icon: "↷", label: `Redo  ${keys("mod+shift+Z")}`, disabled: !board.canRedo, action: () => void board.redo() });
+  }
+  if (clipActs.copy) {
+    edit.push({ row: "edit", icon: "⧉", label: `Copy  ${keys("mod+C")}`, gap: edit.length > 0, action: () => clipActs.copy?.(id, false) });
+    if (!viewer) {
+      edit.push({ row: "edit", icon: "✂", label: `Cut  ${keys("mod+X")}`, action: () => clipActs.copy?.(id, true) });
+      edit.push({ row: "edit", icon: "⎘", label: `Paste  ${keys("mod+V")}`, disabled: !clipActs.canPaste?.(), action: () => clipActs.paste?.(at) });
+    }
+  }
+  if (edit.length) items.push(...edit, { divider: true });
+
   // the notes on this card, and a line to add one (shell/CardNotes.tsx)
   const notes = noteMenuItems(id, viewer);
   if (notes.length) items.push(...notes, { divider: true });
@@ -91,36 +112,30 @@ export function cardMenuItems(id: string, at?: { x: number; y: number }): MenuIt
   if (!viewer && !hosted && !o.pinned && !("media" in o))
     items.push(o.folded ? { icon: "▢", label: "Restore", action: () => setObjectFolded(id, false) } : { icon: "▁", label: "Minimize", action: () => setObjectFolded(id, true) });
 
+  // where it sits, as one line of icons that name themselves on roll-over (2026-12-09, Josh: "the docking functionality
+  // in the context menu can just be a horizontal list of icons instead of pushing down the whole context menu")
   if (!viewer) {
     const place: MenuItem[] = [];
-    if (canPin(o)) place.push(o.pinned ? { icon: "◱", label: "Unpin", action: () => setObjectPinned(id, false) } : { icon: "⊟", label: "Pin to section", action: () => setObjectPinned(id, true) });
+    const add = (it: Omit<MenuItem, "row">) => place.push({ ...it, row: "place" });
+    if (canPin(o)) add(o.pinned ? { icon: "◱", label: "Unpin", action: () => setObjectPinned(id, false) } : { icon: "⊟", label: "Pin to section", action: () => setObjectPinned(id, true) });
     if (isPanel(o) && isHostable(o.panel) && sec) {
-      if (hosted) place.push({ icon: "◱", label: "Show as a card", action: () => setSectionHost(o.sectionId, null) });
-      else if (objectsInSection(o.sectionId).length === 1) place.push({ icon: "◳", label: "Fill the section", action: () => setSectionHost(o.sectionId, id) });
+      if (hosted) add({ icon: "◱", label: "Show as a card", action: () => setSectionHost(o.sectionId, null) });
+      else if (objectsInSection(o.sectionId).length === 1) add({ icon: "◳", label: "Fill the section", action: () => setSectionHost(o.sectionId, id) });
     }
     if (!hosted && !o.pinned) {
       const side = o.float ? undefined : o.side;
-      // docked: in the flow, or at a side of the section, the section's height (store.setObjectSide)
-      if (o.float || side) place.push({ icon: "⌗", label: side ? "Dock into the flow" : "Dock into the section", action: () => setObjectSide(id, null) });
-      if (side !== "left") place.push({ icon: "◧", label: "Dock left", action: () => setObjectSide(id, "left") });
-      if (side !== "right") place.push({ icon: "◨", label: "Dock right", action: () => setObjectSide(id, "right") });
-      if (!o.float) place.push({ icon: "✥", label: "Float freely", action: () => setObjectFloat(id, true) });
+      // docked: in the flow, or at a side of the section, the section's height (store.setObjectSide); the one it is
+      // shows pressed, so the line keeps its place and says where the card is
+      add({ icon: "⌗", label: o.float ? "Dock into the section" : "Dock into the flow", on: !o.float && !side, action: () => setObjectSide(id, null) });
+      add({ icon: "◧", label: "Dock left", on: side === "left", action: () => setObjectSide(id, "left") });
+      add({ icon: "◨", label: "Dock right", on: side === "right", action: () => setObjectSide(id, "right") });
+      add({ icon: "✥", label: "Float freely", on: !!o.float, action: () => setObjectFloat(id, true) });
       // unlocked, it lies over the other cards and they don't make room for it (store.setObjectFree); a free-floating
       // section's cards all do
       if (!sec?.free)
-        place.push(o.free && o.float ? { icon: "▣", label: "Lock", hint: "The other cards make room for it", action: () => setObjectFree(id, false) } : { icon: "❐", label: "Unlock", hint: "Float over the other cards", action: () => setObjectFree(id, true) });
+        add(o.free && o.float ? { icon: "▣", label: "Lock: the other cards make room for it", gap: true, action: () => setObjectFree(id, false) } : { icon: "❐", label: "Unlock: float over the other cards", gap: true, action: () => setObjectFree(id, true) });
     }
     if (place.length) items.push({ divider: true }, ...place);
-  }
-
-  // copy, cut and paste: the keys' own (lib/cardClipboard.ts); a viewer copies
-  if (clipActs.copy) {
-    const clip: MenuItem[] = [{ icon: "⧉", label: `Copy  ${keys("mod+C")}`, action: () => clipActs.copy?.(id, false) }];
-    if (!viewer) {
-      clip.push({ icon: "✂", label: `Cut  ${keys("mod+X")}`, action: () => clipActs.copy?.(id, true) });
-      clip.push({ icon: "⎘", label: `Paste  ${keys("mod+V")}`, disabled: !clipActs.canPaste?.(), action: () => clipActs.paste?.(at) });
-    }
-    items.push({ divider: true }, ...clip);
   }
 
   const more: MenuItem[] = [];
