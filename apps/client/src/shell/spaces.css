@@ -1185,16 +1185,31 @@
   width: 1px;
   background: var(--color-line);
 }
-/* the open tab is a selection on the grid (2026-12-09, Josh: "show the full background behind it, but simply blur items
-   as to maintain contrast in the title. make it look like it's selecting and part of the grid that is being
-   selected"): no plate, the grid shows through, blurred under the title, with the selection's faint tint and the 1 px
-   ring every selected primitive wears, closed on all four sides like a selected cell. */
+/* the open tab opens into the grid (2026-12-10, Josh: "it shouldn't be a blue overlay to see what is selected, the
+   bottom stroke should open up into the grid, just the header area needs to blur the content underneath to maintain
+   contrast on the tab header"): no tint and no ring. The bar's hairline steps up its two sides and stops under it,
+   so the tab and the grid are one opening; the grid shows through it, only softly blurred under the title.
+   (Before, 2026-12-09: a selection's tint and ring, closed on four sides.) */
 .top-bar .tab.is-space.is-current {
-  background: var(--select-soft);
+  border-left-color: var(--color-line);
+  border-right-color: var(--color-line);
+  background: transparent;
   -webkit-backdrop-filter: var(--glass-blur-thin);
   backdrop-filter: var(--glass-blur-thin);
-  box-shadow: inset 0 0 0 var(--ring-w) var(--ring-ink);
+  box-shadow: none;
   color: var(--color-frost);
+}
+/* its foot: the bar's hairline stops under it. Cards stop under the bar, so what lies on that line is the grid's own
+   paper: a line of it, the tab's width, covers the hairline (the strip reaches 1 px down over it for this) */
+.top-bar .tab.is-space.is-current::after {
+  content: "";
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 1px;
+  background: var(--color-void);
+  pointer-events: none;
 }
 .top-bar .tab.is-space.is-current .tab-title {
   font-weight: 700;
