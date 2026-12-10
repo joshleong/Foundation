@@ -1,0 +1,289 @@
+# hosted/vision on Kiri 0.2.1, 2026-12-09 (HST). Three parts: why the machine has no network, the install where there is one, the run.
+
+## 1. Kiri's machines have no way out on this computer (read-only checks, in the first probe machine)
+$ docker exec hosted-vision-probe getent ahostsv4 registry.npmjs.org   -> 104.16.5.34 (DNS answers)
+$ docker exec hosted-vision-probe curl -4 -m 8 http://1.1.1.1/          -> curl: (28) Connection timed out after 8024 milliseconds
+$ docker exec hosted-vision-probe cat /proc/net/route                  -> default via 172.20.0.1 (kiri0)
+$ wsl -d kiri -u root -- cat /proc/sys/net/ipv4/ip_forward            -> 1
+$ wsl -d Ubuntu-24.04 -u root -- iptables -t nat -S                    -> MASQUERADE for 172.17.0.0/16 and 172.19.0.0/16 (Docker Desktop's), none for 172.20.0.0/16 (kiri0)
+(.wslconfig has networkingMode=mirrored. Nothing was changed: a NAT rule is a change to this computer's network settings, for a person to decide.)
+
+## 2. setup[0] where there is a network: the Ubuntu-24.04 WSL distro, in its own scratch folder ~/hosted-vision-scratch
+$ curl -sSfO https://nodejs.org/dist/v22.24.0/node-v22.24.0-linux-x64.tar.xz && curl -sSfO https://nodejs.org/dist/v22.24.0/SHASUMS256.txt
+$ grep " node-v22.24.0-linux-x64.tar.xz$" SHASUMS256.txt | sha256sum -c -
+node-v22.24.0-linux-x64.tar.xz: OK
+$ tar -xf /mnt/c/Dev/foundation-swarm-data/hosted-vision/vision-cb316f88.tar && cd vision
+$ npm ci --workspace @pacific/vision --ignore-scripts --no-audit --no-fund
+$ tar -cf /mnt/c/Dev/foundation-swarm-data/hosted-vision/node_modules.tar $(find . -name node_modules -prune -printf '%P\n')
+node v22.24.0, npm 10.9.9
+npm warn deprecated mp4-muxer@5.2.2: This library is superseded by Mediabunny. Please migrate to it.
+npm warn deprecated uuid@9.0.1: uuid@10 and below is no longer supported.  For ESM codebases, update to uuid@latest.  For CommonJS codebases, use uuid@11 (but be aware this version will likely be deprecated in 2028).
+
+added 226 packages in 10s
+npm ci exit 0 in 9 s
+441M	node_modules
+
+## 3. The run (everything else, inside the Kiri machine; driven from the host with the docker CLI on the Kiri pipe)
+
+[09:31:19 +0s] Recipe: C:/Dev/Foundation/.claude/worktrees/agent-acbeb3a2bdccd8af6/hosted/vision/hosted.json
+{
+  "name": "vision",
+  "title": "Vision · WoodForm",
+  "sibling": "Vision",
+  "image": "node:22-bookworm",
+  "source": {
+    "archive": [
+      "package.json", "package-lock.json", "turbo.json", "tsconfig.base.json",
+      "apps/vision", "packages", "crates",
+      "tools/foundation-tool", "tools/foundation-tool.ts", "tools/check-workspace-links.mjs", "tools/vision-desktop", "tools/vision-code/pins.json",
+      "docs/CHANGELOG.md", "docs/kanban/BOARD.md", "docs/workbench/SPEC.md", "docs/workbench/TRACKER.md", "docs/floorplan/FLOORPLAN.json",
+      "apps/web/package.json", "apps/vision-mobile/package.json", "supabase/package.json"
+    ],
+    "into": "/vision",
+    "recipe": "/foundation/hosted"
+  },
+  "setup": [
+    "cd /vision && npm ci --workspace @pacific/vision --ignore-scripts --no-audit --no-fund",
+    "mkdir -p /work /foundation/out && [ -f /work/project.woodform.json ] || node /foundation/hosted/import.mjs --new workshop"
+  ],
+  "start": "cd /vision/apps/vision && exec npx vite --host 0.0.0.0 --port 1420 --strictPort",
+  "port": 1420,
+  "health": "/",
+  "out": [
+    { "name": "parameters", "file": "parameters.csv", "about": "one row per value a person may set: the name, the space, the clearance, the cutter, each stock's thickness and sheet size" },
+    { "name": "cutlist", "file": "cutlist.csv", "about": "one row per kind of part to cut: how many, length, width and thickness in mm, its stock, what is cut into it" },
+    { "name": "sheets", "file": "sheets.csv", "about": "one row per sheet the parts are nested on: its stock, how full it is, its draft G-code programs and their cutting minutes" },
+    { "name": "checks", "file": "checks.csv", "about": "one row per check WoodForm makes of the design: ok, warn or fail, and why in words" }
+  ],
+  "in": [
+    { "name": "parameters", "file": "parameters.csv", "about": "rows of name and value (the exported parameters list, edited): written into the WoodForm project, which keeps its old file under history/" }
+  ],
+  "exporter": "export.mjs",
+  "importer": "import.mjs",
+  "env": {
+    "VISION_ROOT": "/vision",
+    "VISION_PROJECT": "/work/project.woodform.json",
+    "FOUNDATION_OUT": "/foundation/out",
+    "FOUNDATION_IN": "/foundation/in"
+  }
+}
+
+[09:31:20 +1s] Vision is at cb316f88 (read-only: git archive of the listed paths only)
+
+[09:31:20 +1s] $ git -C C:/Dev/Vision archive --format=tar -o C:/Dev/foundation-swarm-data/hosted-vision/vision-cb316f88.tar --prefix=vision/ cb316f88 package.json package-lock.json turbo.json tsconfig.base.json apps/vision packages crates tools/foundation-tool tools/foundation-tool.ts tools/check-workspace-links.mjs tools/vision-desktop tools/vision-code/pins.json docs/CHANGELOG.md docs/kanban/BOARD.md docs/workbench/SPEC.md docs/workbench/TRACKER.md docs/floorplan/FLOORPLAN.json apps/web/package.json apps/vision-mobile/package.json supabase/package.json
+-rw-r--r-- 1 - - 64952320 Dec  9 23:31 C:/Dev/foundation-swarm-data/hosted-vision/vision-cb316f88.tar
+
+[09:31:21 +2s] $ docker version --format engine: {{.Server.Os}}/{{.Server.Arch}} API {{.Server.APIVersion}}
+engine: linux/amd64 API 1.47
+
+[09:31:22 +3s] $ docker run -d --name hosted-vision-run --label dev.foundation.probe=hosted-vision -m 2g --cpus 2 --pids-limit 1024 -p 127.0.0.1::1420 node:22-bookworm /bin/sh -c trap 'exit 0' TERM INT; while :; do sleep 3600 & wait $!; done
+b082158719aa5c6a7932fa98209cc439880a64943949e6b8ebfee6c0327129c7
+
+[09:31:22 +3s] machine$ curl -4 -m 8 -sS -o /dev/null -w 'registry: HTTP %{http_code}\n' https://registry.npmjs.org/zod
+curl: (28) Connection timed out after 8000 milliseconds
+registry: HTTP 000
+(exit 28)
+
+[09:31:30 +11s] WALL: this Kiri machine has no way out (Kiri's bridge 172.20.0.0/16 has no NAT on this computer): setup's npm ci cannot fetch here
+
+[09:31:30 +12s] $ docker port hosted-vision-run 1420
+127.0.0.1:42068
+
+[09:31:31 +12s] $ docker cp C:/Dev/foundation-swarm-data/hosted-vision/vision-cb316f88.tar hosted-vision-run:/tmp/vision.tar
+
+[09:31:32 +13s] machine$ tar -xf /tmp/vision.tar -C / && rm /tmp/vision.tar && [ "/vision" = /vision ] && du -sh /vision && node -v && npm -v
+68M	/vision
+v22.24.0
+10.9.9
+
+[09:31:32 +13s] machine$ mkdir -p /foundation/hosted
+
+[09:31:32 +13s] $ docker cp C:/Dev/Foundation/.claude/worktrees/agent-acbeb3a2bdccd8af6/hosted/vision/hosted.json hosted-vision-run:/foundation/hosted/hosted.json
+
+[09:31:33 +14s] $ docker cp C:/Dev/Foundation/.claude/worktrees/agent-acbeb3a2bdccd8af6/hosted/vision/export.mjs hosted-vision-run:/foundation/hosted/export.mjs
+
+[09:31:34 +15s] $ docker cp C:/Dev/Foundation/.claude/worktrees/agent-acbeb3a2bdccd8af6/hosted/vision/import.mjs hosted-vision-run:/foundation/hosted/import.mjs
+
+[09:31:34 +15s] FALLBACK for setup[0] (npm ci): it ran in the Ubuntu-24.04 WSL distro's scratch folder (~/hosted-vision-scratch: Node 22.24.0 linux-x64, the same archive and lockfile); its node_modules are copied in
+
+[09:31:34 +15s] $ docker cp C:/Dev/foundation-swarm-data/hosted-vision/node_modules.tar hosted-vision-run:/tmp/node_modules.tar
+
+[09:31:36 +17s] machine$ tar -xf /tmp/node_modules.tar -C /vision && rm /tmp/node_modules.tar && du -sh /vision/node_modules && ls /vision/node_modules/@pacific | wc -l
+441M	/vision/node_modules
+34
+
+[09:31:37 +18s] machine$ mkdir -p /work /foundation/out && [ -f /work/project.woodform.json ] || node /foundation/hosted/import.mjs --new workshop
+{"project":"/work/project.woodform.json","made":"workshop","name":"Workshop drawer"}
+
+[09:31:38 +19s] that step took 1 s
+
+[09:31:38 +19s] start (detached): cd /vision/apps/vision && exec npx vite --host 0.0.0.0 --port 1420 --strictPort
+
+[09:31:41 +22s] health: http://127.0.0.1:42068/ after 2 s
+
+[09:31:41 +22s] $ curl -sS -o /dev/null -w HTTP %{http_code}, %{size_download} bytes, %{time_total} s\n http://127.0.0.1:42068/
+HTTP 200, 647 bytes, 1.983972 s
+<title>Vision · Pacific Futures Studio</title>
+
+[09:31:44 +25s] machine$ head -12 /tmp/start.log
+
+  VITE v7.3.6  ready in 185 ms
+
+  ➜  Local:   http://localhost:1420/
+  ➜  Network: http://172.20.0.2:1420/
+
+[09:31:44 +25s] ---- the round trip ----
+
+[09:31:45 +26s] machine$ cd /foundation/hosted && node export.mjs
+{"project":"/work/project.woodform.json","name":"Workshop drawer","space":{"w":640,"d":480,"h":130},"out":"/foundation/out","rows":{"parameters":12,"cutlist":9,"sheets":2,"checks":10},"sheets":2,"fail":0,"warn":0}
+(node:77) ExperimentalWarning: stripTypeScriptTypes is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+
+[09:31:47 +28s] machine$ cd /foundation/out && wc -l *.csv && for f in *.csv; do echo "== $f"; cat $f; done
+  11 checks.csv
+  10 cutlist.csv
+  13 parameters.csv
+   3 sheets.csv
+  37 total
+== checks.csv
+level,check,detail,ref
+ok,The space,"The organiser is 596 × 436 × 108 mm outside, 22 mm clear all round; 572 × 412 × 96 mm usable inside",
+ok,Dividers,3 dividers make 4 compartments,
+ok,Driver rack,"352 × 408 × 19 mm Bamboo ply, 6 pockets",
+ok,Screwdriver 1,Screwdriver 1 fits with 2 mm round it and stands 26 mm above the face,p1
+ok,Screwdriver 2,Screwdriver 2 fits with 2 mm round it and stands 26 mm above the face,p2
+ok,Screwdriver 3,Screwdriver 3 fits with 2 mm round it and stands 26 mm above the face,p3
+ok,Screwdriver 4,Screwdriver 4 fits with 2 mm round it and stands 26 mm above the face,p4
+ok,Screwdriver 5,Screwdriver 5 fits with 2 mm round it and stands 26 mm above the face,p5
+ok,Screwdriver 6,Screwdriver 6 fits with 2 mm round it and stands 26 mm above the face,p6
+ok,Sheets,13 parts on 1 sheet of Birch ply and 1 sheet of Bamboo ply,
+== cutlist.csv
+count,part,length_mm,width_mm,thickness_mm,stock,note
+1,Floor,596,436,12,Birch ply,35 screw holes
+2,Front and back wall,596,96,12,Birch ply,2 rabbets · 1 mortise · 4 screw holes
+1,Left wall,424,96,12,Birch ply,
+1,Right wall,424,96,12,Birch ply,2 mortises
+1,Divider 1,462,96,12,Birch ply,2 tabs · 2 wedge holes
+1,Divider 2,231,96,12,Birch ply,1 tab · 1 wedge hole
+1,Divider 3,231,96,12,Birch ply,1 tab · 1 wedge hole
+1,Driver rack,352,408,19,Bamboo ply,6 pockets
+4,Wedges,60,11,12,Birch ply,
+== parameters.csv
+name,label,value,unit
+name,Name,Workshop drawer,
+width,Space width,640,mm
+depth,Space depth,480,mm
+height,Space height,130,mm
+clearance,Clearance all round,22,mm
+cutter,End mill diameter,6.35,mm
+stock.birch-ply-12.thickness,Birch ply birch-ply-12: measured thickness,12,mm
+stock.birch-ply-12.sheet_length,Birch ply birch-ply-12: sheet length,2440,mm
+stock.birch-ply-12.sheet_width,Birch ply birch-ply-12: sheet width,1220,mm
+stock.bamboo-ply-19.thickness,Bamboo ply bamboo-ply-19: measured thickness,19,mm
+stock.bamboo-ply-19.sheet_length,Bamboo ply bamboo-ply-19: sheet length,2440,mm
+stock.bamboo-ply-19.sheet_width,Bamboo ply bamboo-ply-19: sheet width,1220,mm
+== sheets.csv
+stock,thickness_mm,sheet,parts,used_pct,sheet_length_mm,sheet_width_mm,programs,cut_minutes
+Birch ply,12,1,12,18,2440,1220,1,27.1
+Bamboo ply,19,1,1,5,2440,1220,2,44.7
+
+[09:31:47 +28s] machine$ mkdir -p /foundation/in && cp /foundation/out/parameters.csv /tmp/before-parameters.csv && cp /foundation/out/cutlist.csv /tmp/before-cutlist.csv && cp /foundation/out/sheets.csv /tmp/before-sheets.csv && cp /foundation/out/checks.csv /tmp/before-checks.csv && md5sum /work/project.woodform.json
+4c5fbecc6971193924a87f7401657309  /work/project.woodform.json
+
+[09:31:47 +28s] A person edits two cells of the parameters table in Foundation; the loader writes it to /foundation/in/parameters.csv:
+
+[09:31:47 +28s] machine$ printf 'name,value\nheight,160\nstock.birch-ply-12.thickness,11.6\n' > /foundation/in/parameters.csv && cat /foundation/in/parameters.csv
+name,value
+height,160
+stock.birch-ply-12.thickness,11.6
+
+[09:31:47 +29s] machine$ cd /foundation/hosted && node import.mjs
+{"project":"/work/project.woodform.json","in":"/foundation/in","changed":[{"name":"height","from":130,"to":160},{"name":"stock.birch-ply-12.thickness","from":12,"to":11.6}],"fail":0,"warn":0}
+(node:98) ExperimentalWarning: stripTypeScriptTypes is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+
+[09:31:49 +30s] machine$ md5sum /work/project.woodform.json; ls /work/history; node -e 'const d=require("/work/project.woodform.json");console.log(JSON.stringify({space:d.space,birch:d.stocks.find(s=>s.id==="birch-ply-12").t,trail:d.trail.at(-1)}))'
+df8f7ea38d3a7de7eac9d0c79b79478b  /work/project.woodform.json
+2026-12-10T09-31-49-216Z.woodform.json
+{"space":{"w":640,"d":480,"h":160},"birch":11.6,"trail":{"by":"Foundation","title":"Values set from a Foundation table","detail":"height 130 → 160; stock.birch-ply-12.thickness 12 → 11.6","atMs":1796895109216,"kind":"set"}}
+
+[09:31:50 +31s] machine$ cd /foundation/hosted && node export.mjs
+{"project":"/work/project.woodform.json","name":"Workshop drawer","space":{"w":640,"d":480,"h":160},"out":"/foundation/out","rows":{"parameters":12,"cutlist":9,"sheets":2,"checks":10},"sheets":2,"fail":0,"warn":0}
+(node:114) ExperimentalWarning: stripTypeScriptTypes is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+
+[09:31:51 +32s] machine$ cd /foundation/out && for f in parameters cutlist sheets checks; do echo "== $f.csv (before → after)"; diff /tmp/before-$f.csv $f.csv; done; true
+== parameters.csv (before → after)
+5c5
+< height,Space height,130,mm
+---
+> height,Space height,160,mm
+8c8
+< stock.birch-ply-12.thickness,Birch ply birch-ply-12: measured thickness,12,mm
+---
+> stock.birch-ply-12.thickness,Birch ply birch-ply-12: measured thickness,11.6,mm
+== cutlist.csv (before → after)
+2,8c2,8
+< 1,Floor,596,436,12,Birch ply,35 screw holes
+< 2,Front and back wall,596,96,12,Birch ply,2 rabbets · 1 mortise · 4 screw holes
+< 1,Left wall,424,96,12,Birch ply,
+< 1,Right wall,424,96,12,Birch ply,2 mortises
+< 1,Divider 1,462,96,12,Birch ply,2 tabs · 2 wedge holes
+< 1,Divider 2,231,96,12,Birch ply,1 tab · 1 wedge hole
+< 1,Divider 3,231,96,12,Birch ply,1 tab · 1 wedge hole
+---
+> 1,Floor,596,436,11.6,Birch ply,35 screw holes
+> 1,Front wall,596,126.4,11.6,Birch ply,2 rabbets · 1 mortise · 4 screw holes
+> 1,Back wall,596,126.4,11.6,Birch ply,2 rabbets · 4 screw holes
+> 2,Left and right wall,424.8,126.4,11.6,Birch ply,
+> 1,Divider 1,436.6,96,11.6,Birch ply,1 tab · 1 wedge hole
+> 1,Divider 2,206.2,96,11.6,Birch ply,
+> 1,Divider 3,206.2,96,11.6,Birch ply,
+10c10
+< 4,Wedges,60,11,12,Birch ply,
+---
+> 1,Wedge 1,60,11,11.6,Birch ply,
+== sheets.csv (before → after)
+2c2
+< Birch ply,12,1,12,18,2440,1220,1,27.1
+---
+> Birch ply,11.6,1,9,20,2440,1220,1,23.7
+== checks.csv (before → after)
+2,3c2,3
+< ok,The space,"The organiser is 596 × 436 × 108 mm outside, 22 mm clear all round; 572 × 412 × 96 mm usable inside",
+< ok,Dividers,3 dividers make 4 compartments,
+---
+> ok,The space,"The organiser is 596 × 436 × 138 mm outside, 22 mm clear all round; 572.8 × 412.8 × 126.4 mm usable inside",
+> ok,Dividers,3 dividers make 1 compartment,
+11c11
+< ok,Sheets,13 parts on 1 sheet of Birch ply and 1 sheet of Bamboo ply,
+---
+> ok,Sheets,10 parts on 1 sheet of Birch ply and 1 sheet of Bamboo ply,
+
+[09:31:51 +32s] The same file again changes nothing:
+
+[09:31:51 +32s] machine$ cd /foundation/hosted && node import.mjs && ls /work/history | wc -l
+{"project":"/work/project.woodform.json","in":"/foundation/in","changed":[]}
+1
+
+[09:31:52 +33s] A value WoodForm refuses is refused whole, the project untouched:
+
+[09:31:52 +33s] machine$ printf 'name,value\nheight,-5\n' > /foundation/in/parameters.csv && cd /foundation/hosted && node import.mjs; md5sum /work/project.woodform.json
+{"error":"WoodForm would not take those values: space.h: Too small: expected number to be >0. The project is as it was."}
+df8f7ea38d3a7de7eac9d0c79b79478b  /work/project.woodform.json
+
+[09:31:52 +33s] machine$ printf 'name,value\ncolour,red\n' > /foundation/in/parameters.csv && cd /foundation/hosted && node import.mjs; md5sum /work/project.woodform.json
+{"error":"This project has no value called colour. It has: name, width, depth, height, clearance, cutter, stock.birch-ply-12.thickness, stock.birch-ply-12.sheet_length, stock.birch-ply-12.sheet_width, stock.bamboo-ply-19.thickness, stock.bamboo-ply-19.sheet_length, stock.bamboo-ply-19.sheet_width."}
+df8f7ea38d3a7de7eac9d0c79b79478b  /work/project.woodform.json
+
+[09:31:53 +34s] Today's machineio writes 'in' as one file: a table's rows as one line of JSON. Same importer:
+
+[09:31:53 +34s] machine$ rm -rf /foundation/in && printf '[["name","label","value","unit"],["clearance","Clearance all round",18,"mm"]]\n' > /foundation/in && cd /foundation/hosted && node import.mjs && node export.mjs
+{"project":"/work/project.woodform.json","in":"/foundation/in","changed":[{"name":"clearance","from":22,"to":18}],"fail":0,"warn":0}
+(node:154) ExperimentalWarning: stripTypeScriptTypes is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+{"project":"/work/project.woodform.json","name":"Workshop drawer","space":{"w":640,"d":480,"h":160},"out":"/foundation/out","rows":{"parameters":12,"cutlist":9,"sheets":2,"checks":10},"sheets":2,"fail":0,"warn":0}
+(node:152) ExperimentalWarning: stripTypeScriptTypes is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+
+[09:31:54 +36s] done in 35 s; the machine hosted-vision-run is left running for the screenshot
