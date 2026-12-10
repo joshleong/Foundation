@@ -27,7 +27,7 @@ import { activeBoard } from "../sync/board";
 import type { MenuItem } from "./menuLayout";
 import { pingAboutCard } from "../chat/ping";
 import { placedBy, placedWords } from "../lib/placedBy";
-import { writeMarginNote } from "../shell/TrailMarks";
+import { noteMenuItems } from "../shell/CardNotes";
 
 /**
  * Copy, cut and paste of cards, for the menus (lib/cardClipboard.ts fills these in when it binds the keys; it reads
@@ -79,8 +79,9 @@ export function cardMenuItems(id: string, at?: { x: number; y: number }): MenuIt
   // who put it here: the server's word (protocol placed.ts), a quiet line that does nothing
   const put = placedBy(id);
   if (put) items.push({ label: placedWords(put), disabled: true });
-  // a note on this card, in its margin, from this person (shell/TrailMarks.tsx)
-  if (!viewer) items.push({ icon: "✎", label: "Add a note…", action: () => writeMarginNote(id) });
+  // the notes on this card, and a line to add one (shell/CardNotes.tsx)
+  const notes = noteMenuItems(id, viewer);
+  if (notes.length) items.push(...notes, { divider: true });
 
   // someone, in ChatForm, about this card (chat/ping.ts): whom I pinged lately, who made it, who's here, who worked here
   items.push({ icon: "@", label: "Ping…", hint: "A person or an agent, in ChatForm, about this", action: () => pingAboutCard(id, at?.x ?? window.innerWidth / 2 - 150, at?.y ?? 120) });

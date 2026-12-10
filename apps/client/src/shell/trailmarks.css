@@ -95,7 +95,6 @@
   padding: var(--space-3) var(--space-4);
   border-radius: var(--radius-pane);
   border: 1px solid var(--color-line);
-  border-left: 3px solid var(--trail-tone);
   background: var(--color-raise);
   box-shadow: var(--shadow-pane);
   font: 500 var(--text-12) / 1.35 var(--font-sans);
@@ -118,107 +117,9 @@
   display: flex;
 }
 
-/* a margin note: a tab hung from the card's bottom edge at its right, its first words, in the gap below (clear of
-   this card's words and of its resize edge, which stays the card's) */
-.trail-margin {
-  position: absolute;
-  right: var(--space-4);
-  top: calc(100% + var(--space-1));
-  display: flex;
-  gap: var(--space-2);
-  pointer-events: auto;
-}
-.trail-note {
-  position: relative;
-  display: flex;
-}
-.trail-note-tab {
-  display: flex;
-  align-items: center;
-  gap: var(--space-2);
-  max-width: 160px;
-  padding: var(--space-1) var(--space-3) var(--space-1) var(--space-2);
-  border: 1px solid var(--trail-tone);
-  border-top-width: 3px;
-  border-radius: 0 0 var(--radius-card) var(--radius-card);
-  background: var(--color-raise);
-  box-shadow: var(--shadow-card);
-  color: var(--color-frost);
-  font: 500 var(--text-11) / 1.3 var(--font-sans);
-  cursor: pointer;
-}
-.trail-note-who {
-  display: grid;
-  place-items: center;
-  flex: none;
-  width: var(--space-5);
-  height: var(--space-5);
-  border-radius: var(--radius-pill);
-  background: var(--trail-tone);
-  color: var(--color-on-fill);
-  font: 700 var(--text-11) / 1 var(--font-sans);
-}
-.trail-note-first {
-  overflow: hidden;
-  white-space: nowrap;
-  text-overflow: ellipsis;
-}
-.trail-note-open {
-  position: absolute;
-  right: 0;
-  top: calc(100% + var(--space-2));
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-3);
-  width: 260px;
-  padding: var(--space-4);
-  border-radius: var(--radius-pane);
-  border: 1px solid var(--color-line);
-  border-left: 3px solid var(--trail-tone);
-  background: var(--color-raise);
-  box-shadow: var(--shadow-pane);
-  font: 500 var(--text-13) / 1.45 var(--font-sans);
-  color: var(--color-frost);
+/* a tip or an open thread of notes is drawn over the neighbouring cards, as a risen bar is (App.css) */
+:is(.frame-anchor, .table-anchor):has(.trail-chip-wrap:hover, .trail-chip-wrap:focus-within, .cn.is-open) {
   z-index: 3;
-}
-/* a tip or an open note is drawn over the neighbouring cards, as a risen bar is (App.css) */
-:is(.frame-anchor, .table-anchor):has(.trail-chip-wrap:hover, .trail-chip-wrap:focus-within, .trail-note.is-open) {
-  z-index: 3;
-}
-.trail-note-words {
-  white-space: pre-wrap;
-}
-
-/* a person's note (lib/placedBy.ts says who): the people's colour, not an agent's violet, and their initials */
-.trail-note[data-by="person"] {
-  --trail-tone: var(--color-pulse);
-}
-.trail-note-head {
-  display: flex;
-  align-items: baseline;
-  justify-content: space-between;
-  gap: var(--space-3);
-}
-.trail-note-when,
-.trail-note-hint {
-  font: 500 var(--text-11) / 1.3 var(--font-sans);
-  color: var(--color-mist);
-}
-/* a person writing one, on the card's edge (the card menu's Leave a note on this…) */
-.trail-note-input {
-  box-sizing: border-box;
-  width: 100%;
-  resize: none;
-  padding: var(--space-2) var(--space-3);
-  border: 1px solid var(--color-line);
-  border-radius: var(--radius-card);
-  background: var(--color-abyss);
-  color: var(--color-frost);
-  font: 500 var(--text-13) / 1.45 var(--font-sans);
-}
-.trail-note-input:focus-visible {
-  outline: none;
-  border-color: var(--trail-tone);
 }
 
 /* one run's steps, in order: a dotted line in its colour and a number at each stop, no arrows */

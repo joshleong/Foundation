@@ -37,6 +37,9 @@ import {
 } from "../lib/mediaStack";
 import "./media-card.css";
 import { clipActs, removeCard } from "./cardMenu";
+import { noteMenuItems } from "../shell/CardNotes";
+import type { MenuItem } from "./menuLayout";
+
 import { openNeuron } from "../neuron/open";
 import { requestSnap } from "../state/store";
 import { openContextMenu } from "./ContextMenu";
@@ -79,6 +82,9 @@ interface Props {
   isActive: boolean;
   getScale(): number;
 }
+
+/** a group of a menu, with the line under it when it has anything */
+const withDivider = (items: MenuItem[]): MenuItem[] => (items.length ? [...items, { divider: true }] : []);
 
 /**
  * A media card: a picture, a video, or (2026-11-25) a voice or video note and a sound, which are players
@@ -346,6 +352,8 @@ const PictureView = memo(function PictureView({ item, pos, isActive, getScale }:
       r.left,
       r.bottom + 6,
       [
+        // its notes first, and a line to add one (shell/CardNotes.tsx)
+        ...withDivider(noteMenuItems(item.id, viewer)),
         ...(viewer
           ? []
           : [

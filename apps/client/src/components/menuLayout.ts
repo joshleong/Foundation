@@ -51,6 +51,10 @@ export interface MenuItem {
   on?: boolean;
   /** in a row: a drawn glyph, instead of the icon */
   glyph?: ReactNode;
+  /** in a list: a face drawn where the icon goes (a note's author, shell/CardNotes.tsx) */
+  face?: ReactNode;
+  /** in a list: a quiet second line under the label (who and when) */
+  sub?: string;
   /** in a row: set a little apart from the one before it (the next kind of thing on the line) */
   gap?: boolean;
 }

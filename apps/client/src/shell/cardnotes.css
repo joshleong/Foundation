@@ -1,0 +1,321 @@
+/* Notes on a card (CardNotes.tsx): a glass pill of faces and a glass thread. Who left a note is their face: nothing
+   here wears a coloured edge or a tinted card (2026-12-09, Josh: "never ever use those cards with the slight color
+   accent to the left"). Tokens only; motion is a transform on the spring, never a colour. */
+
+/* where it sits: hung under a card's bottom edge at its right … */
+.cn {
+  position: absolute;
+  right: var(--space-4);
+  top: calc(100% + var(--space-2));
+  pointer-events: auto;
+}
+/* … and on a picture, a pile, a video, a voice or video note, a sound or an embed: inside, at its bottom right, over
+   the media (the marks' layer lifted over the card's body for it) */
+.media-card > .trail-marks {
+  z-index: 4;
+}
+.media-card .cn {
+  top: auto;
+  right: var(--space-2);
+  bottom: var(--space-2);
+}
+
+/* the pill */
+.cn-pill {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  height: 28px;
+  box-sizing: border-box;
+  padding: 0 var(--space-3) 0 var(--space-1);
+  border: 1px solid var(--glass-edge);
+  border-radius: var(--radius-pill);
+  background: var(--glass-fill-strong);
+  -webkit-backdrop-filter: var(--glass-blur);
+  backdrop-filter: var(--glass-blur);
+  box-shadow: var(--shadow-sheet);
+  color: var(--color-frost);
+  font: 600 var(--text-11) / 1 var(--font-sans);
+  font-variant-numeric: tabular-nums;
+  cursor: pointer;
+  transition: transform var(--dur-quick) var(--ease-spring);
+}
+.cn-pill:hover {
+  transform: translateY(-1px) scale(1.04);
+}
+.cn-pill:active {
+  transform: scale(0.97);
+  transition-duration: var(--dur-press);
+}
+.cn-pill:focus-visible {
+  outline: 2px solid var(--color-pulse);
+  outline-offset: 2px;
+}
+.cn.is-open .cn-pill {
+  background: var(--color-raise);
+}
+.cn-faces {
+  display: inline-flex;
+  align-items: center;
+}
+.cn-faces > .cn-face + .cn-face {
+  margin-left: -6px;
+}
+.cn-faces > .cn-face:not(.is-agent) {
+  box-shadow: 0 0 0 1.5px var(--color-abyss);
+}
+.cn-count {
+  min-width: 6px;
+}
+/* a note from someone else not opened yet, on this computer */
+.cn-new {
+  position: absolute;
+  top: -2px;
+  right: -2px;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--color-pulse);
+  box-shadow: 0 0 0 2px var(--color-abyss);
+}
+
+/* a face: a person's photo or initials on their colour, round; an agent keeps its own figure (chat/AgentFigure.tsx) */
+.cn-face {
+  display: inline-grid;
+  place-items: center;
+  flex: none;
+  box-sizing: border-box;
+  border-radius: 50%;
+  overflow: hidden;
+  color: var(--color-on-fill);
+  font: 700 9px / 1 var(--font-sans);
+  letter-spacing: 0.02em;
+}
+.cn-face img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+.cn-face.is-agent {
+  border-radius: 0;
+  overflow: visible;
+}
+.cn-face.is-blank {
+  width: 24px;
+  height: 24px;
+  background: var(--color-line);
+}
+
+/* the thread: glass, under the card */
+.cn-thread {
+  position: absolute;
+  right: 0;
+  top: calc(100% + var(--space-2));
+  z-index: 3;
+  display: flex;
+  flex-direction: column;
+  width: 300px;
+  padding: var(--space-2);
+  box-sizing: border-box;
+  border: 1px solid var(--glass-edge);
+  border-radius: var(--radius-pane);
+  background: var(--glass-fill-strong);
+  -webkit-backdrop-filter: var(--glass-blur);
+  backdrop-filter: var(--glass-blur);
+  box-shadow: var(--shadow-pane);
+  color: var(--color-frost);
+  transform-origin: top right;
+  animation: cn-rise var(--dur-pane) var(--ease-settle);
+}
+/* on media the pill is inside the card at its bottom right: the thread comes out beside the card from there, its foot
+   on the pill's line, clear of the picture and of the handle pill under it */
+.media-card .cn-thread {
+  top: auto;
+  right: auto;
+  bottom: 0;
+  left: calc(100% + var(--space-2) + var(--space-3));
+  transform-origin: bottom left;
+}
+@keyframes cn-beside {
+  from {
+    opacity: 0;
+    transform: translateX(-6px) scale(0.98);
+  }
+}
+.media-card .cn-thread {
+  animation-name: cn-beside;
+}
+@keyframes cn-rise {
+  from {
+    opacity: 0;
+    transform: translateY(-4px) scale(0.98);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .cn-thread {
+    animation: none;
+  }
+  .cn-pill {
+    transition: none;
+  }
+}
+.cn-thread-head {
+  display: flex;
+  align-items: baseline;
+  gap: var(--space-2);
+  padding: var(--space-1) var(--space-3) var(--space-2);
+  font: 600 var(--text-12) / 1.3 var(--font-sans);
+}
+.cn-thread-head span {
+  color: var(--color-mist);
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+}
+.cn-list {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  max-height: 280px;
+  margin: 0;
+  padding: 0;
+  overflow-y: auto;
+  list-style: none;
+  overscroll-behavior: contain;
+}
+.cn-note {
+  display: grid;
+  grid-template-columns: 24px minmax(0, 1fr);
+  gap: var(--space-3);
+  padding: var(--space-2) var(--space-3);
+  border-radius: var(--radius-card);
+}
+.cn-note:hover,
+.cn-note:focus-within {
+  background: color-mix(in srgb, var(--color-frost) 5%, transparent);
+}
+.cn-note-body {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+.cn-note-head {
+  display: flex;
+  align-items: baseline;
+  gap: var(--space-2);
+  min-height: 18px;
+  font: 600 var(--text-12) / 1.4 var(--font-sans);
+}
+.cn-when {
+  font: 500 var(--text-11) / 1.4 var(--font-sans);
+  color: var(--color-mist);
+}
+.cn-words {
+  font: 400 var(--text-13) / 1.45 var(--font-sans);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+/* what can be done with one: quiet words that come with the pointer, in the head's own line (nothing moves) */
+.cn-acts {
+  display: inline-flex;
+  gap: var(--space-3);
+  margin-left: auto;
+  opacity: 0;
+  transition: opacity var(--dur-quick) var(--ease-out-soft);
+}
+.cn-note:hover .cn-acts,
+.cn-note:focus-within .cn-acts {
+  opacity: 1;
+}
+.cn-act {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--color-mist);
+  font: 500 var(--text-11) / 1.4 var(--font-sans);
+  cursor: pointer;
+}
+.cn-act:hover,
+.cn-act:focus-visible {
+  color: var(--color-frost);
+  outline: none;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
+/* the next note: your face and a line that grows with its words */
+.cn-compose {
+  display: grid;
+  grid-template-columns: 24px minmax(0, 1fr) auto;
+  align-items: start;
+  gap: var(--space-3);
+  margin-top: var(--space-1);
+  padding: var(--space-2) var(--space-3) var(--space-1);
+  border-top: 1px solid var(--glass-edge);
+}
+.cn-compose.is-first {
+  margin-top: 0;
+  border-top: 0;
+}
+.cn-compose .cn-face,
+.cn-note .cn-face {
+  font-size: 10px;
+}
+.cn-input {
+  box-sizing: border-box;
+  width: 100%;
+  min-height: 24px;
+  padding: 2px 0;
+  border: 0;
+  outline: none;
+  resize: none;
+  background: transparent;
+  color: var(--color-frost);
+  font: 400 var(--text-13) / 20px var(--font-sans);
+}
+.cn-input::placeholder {
+  color: var(--color-mist);
+}
+.cn-send {
+  display: grid;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: var(--color-pulse);
+  color: var(--color-on-fill);
+  cursor: pointer;
+  transition: transform var(--dur-quick) var(--ease-spring);
+}
+.cn-send:hover {
+  transform: scale(1.08);
+}
+.cn-send:focus-visible {
+  outline: 2px solid var(--color-pulse);
+  outline-offset: 2px;
+}
+.cn-left {
+  align-self: center;
+  font: 500 var(--text-11) / 1 var(--font-sans);
+  color: var(--color-mist);
+  font-variant-numeric: tabular-nums;
+}
+
+/* #/design: notes on media (design/TrailMarksDemo.tsx) */
+.cn-demo-media {
+  position: relative;
+  overflow: visible;
+}
+.cn-demo-picture {
+  width: 100%;
+  height: 100%;
+  border-radius: inherit;
+  background:
+    radial-gradient(120% 90% at 20% 15%, color-mix(in srgb, var(--color-pulse) 55%, transparent), transparent 60%),
+    radial-gradient(90% 80% at 85% 90%, color-mix(in srgb, var(--color-crew-3) 60%, transparent), transparent 65%),
+    var(--color-panel);
+}

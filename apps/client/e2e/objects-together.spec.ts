@@ -84,7 +84,7 @@ test("two pictures put on the grid say who put them there, on the server's word"
   // the card's menu says it
   await page.locator(`[data-media-id="${ms[0].id}"]`).click({ button: "right" });
   await expect(page.locator(".context-menu .menu-item.disabled", { hasText: "Put here by" })).toContainText(/you|Ada Test/);
-  await expect(page.locator(".context-menu").getByRole("button", { name: /Add a note/ })).toBeVisible();
+  await expect(page.locator(".context-menu").getByRole("button", { name: /Leave a note/ })).toBeVisible();
   await page.screenshot({ path: `${SHOTS}/01_put-here-by-night.png` });
   await page.keyboard.press("Escape");
   await expect(page.locator(".context-menu")).toHaveCount(0);
@@ -263,21 +263,31 @@ test("pictures dropped on another make a pile, each at its own tilt; its tray wa
 test("a note left on a card stays on that card and says who left it", async () => {
   const [a] = await media();
   await page.locator(`[data-media-id="${a.id}"]`).click({ button: "right" });
-  await page.locator(".context-menu").getByRole("button", { name: /Add a note/ }).click();
+  await page.locator(".context-menu").getByRole("button", { name: /Leave a note|Add a note/ }).click();
   const box = page.locator(`[data-margin-draft="${a.id}"] [data-margin-input]`);
   await expect(box).toBeFocused();
   await box.fill("Use this one for the cover");
   await page.screenshot({ path: `${SHOTS}/07_writing-a-note-on-a-card-night.png` });
   await box.press("Enter");
-  const tab = page.locator('[data-margin-note][data-by="person"]');
-  await expect(tab).toHaveCount(1);
-  await expect(tab.locator(".trail-note-who")).toHaveText(/AT/i);
-  const noteId = (await tab.getAttribute("data-margin-note"))!;
+  // the thread stays open for another; the note is in it, said to be yours
+  const row = page.locator('[data-margin-note][data-by="person"]');
+  await expect(row).toHaveCount(1);
+  await expect(row.locator("[data-margin-who]")).toHaveText(/You/);
+  const noteId = (await row.getAttribute("data-margin-note"))!;
   await expect.poll(async () => (await placed())[noteId]?.name).toBe("Ada Test");
+  await page.keyboard.press("Escape");
+  // closed: a pill inside the picture at its bottom right, with a face and a count
+  const pill = page.locator(`[data-obj-id="${a.id}"] [data-card-notes] .cn-pill`);
+  await expect(pill).toHaveAttribute("data-notes-pill", "1");
+  await expect(pill.locator(".cn-face")).toHaveCount(1);
+  // and the picture's menu lists it
+  await page.locator(`[data-media-id="${a.id}"]`).click({ button: "right" });
+  await expect(page.locator(".context-menu")).toContainText("Use this one for the cover");
+  await page.keyboard.press("Escape");
   await page.mouse.move(2, 500);
   await settle(page, 500);
-  await tab.click();
-  await expect(page.locator("[data-margin-who]")).toContainText(/You|Ada Test/);
+  await pill.click();
+  await expect(page.locator("[data-margin-who]")).toContainText(/You/);
   await settle(page, 400);
   await page.screenshot({ path: `${SHOTS}/08_note-on-a-card-night.png` });
 });

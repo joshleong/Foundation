@@ -1447,6 +1447,34 @@ body.rewiring {
   opacity: 0.75;
   flex-shrink: 0;
 }
+/* a list line with a face (a note's author, shell/CardNotes.tsx) and a quiet second line */
+.menu-item.has-face .menu-icon {
+  display: inline-grid;
+  place-items: center;
+  width: 18px;
+  opacity: 1;
+}
+.menu-two {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  line-height: 1.25;
+  text-align: left;
+}
+.menu-two-label {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.menu-two-sub {
+  font-size: var(--text-11);
+  color: var(--color-mist);
+}
+.menu-item:hover .menu-two-sub,
+.menu-item:focus-visible .menu-two-sub {
+  color: inherit;
+  opacity: 0.75;
+}
 
 .menu-divider {
   height: 1px;
