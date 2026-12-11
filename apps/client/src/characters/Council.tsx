@@ -52,6 +52,7 @@ import { Avatar, StageContext, Still, stillRole } from "./Avatar";
 import { AvatarStage } from "./actor";
 import { useMoods } from "./mood";
 import { ProviderMark, providerOf, type Provider } from "./providers";
+import { AgentIcon } from "./AgentIcon";
 import { characterBytes, readyCharacters, seats as seatCharacters, useRoster, type Roster, type RosterCharacter } from "./roster";
 import { RUN_DONE_MS } from "./RunCard";
 import { ThoughtChain } from "./ThoughtChain";
@@ -645,6 +646,7 @@ export function SeatBar({ seat, onAbout, say, onLeave }: { seat: BarSeat; onAbou
         <div ref={barRef} className={`council-bar f-paper${working ? " is-working" : ""}${seat.pending ? " is-pending" : ""}`} data-council-bar>
           <button type="button" className="council-bar-who" onClick={onAbout} aria-label={`${seat.name}: ${state}. Open its details`}>
             <ProviderMark provider={seat.provider} size={22} />
+            <AgentIcon name={seat.name} size={20} className="council-bar-icon" />
             <b className="council-mark-name" data-council-name data-tip={working && seat.doing ? `${seat.name} · ${seat.doing}` : seat.name}>
               {seat.name}
             </b>
