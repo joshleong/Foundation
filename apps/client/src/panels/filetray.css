@@ -1,0 +1,373 @@
+/* A file card's tray (panels/FileTray.tsx, cad/CadTools.tsx): two lines on the carrier under the face. What the file is,
+   as pills, then what can be done with it, in the bar's button colour (DESIGN §5 File tray). Its height never changes:
+   the cut's and the pen's controls stand on the first line, in the pills' place. */
+
+.frame-anchor.has-tray:has(> .frame-card > .frame-tray > .file-tray) {
+  --tray-h: 76px;
+}
+.file-tray {
+  height: 100%;
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: var(--space-2);
+  padding: var(--space-2) var(--space-2) var(--space-3);
+  container: tray / inline-size;
+  user-select: none;
+}
+.tray-line {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  height: 28px;
+  min-width: 0;
+}
+/* a pill that doesn't fit goes to a line nobody sees: a fact is whole or absent, never cut */
+.tray-facts {
+  flex-wrap: wrap;
+  overflow: hidden;
+  row-gap: var(--space-5);
+  align-content: flex-start;
+}
+
+/* ---------- a fact ---------- */
+
+.tray-pill {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  height: 24px;
+  margin: 2px 0;
+  padding: 0 var(--space-3);
+  border-radius: var(--radius-pill);
+  background: var(--color-raise);
+  box-shadow: inset 0 0 0 1px var(--color-face-line);
+  color: var(--color-frost);
+  font: 500 var(--text-12) / 1 var(--font-sans);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.tray-pill .tray-glyph {
+  width: 14px;
+  height: 14px;
+  margin-left: -2px;
+  color: var(--color-dim);
+}
+.tray-pill .f-dot {
+  width: 7px;
+  height: 7px;
+}
+/* each length is underlined in its axis's colour: the gizmo's, so which is which is seen */
+.tray-pill.is-size {
+  color: var(--color-dim);
+}
+.tray-pill.is-size i {
+  padding-bottom: 1px;
+  border-bottom: 1.5px solid var(--axis);
+  color: var(--color-frost);
+  font-style: normal;
+}
+.tray-pill.is-size em {
+  color: var(--color-mist);
+  font-style: normal;
+}
+.file-tray .is-x {
+  --axis: var(--axis-x);
+}
+.file-tray .is-y {
+  --axis: var(--axis-y);
+}
+.file-tray .is-z {
+  --axis: var(--axis-z);
+}
+
+/* ---------- a tool ---------- */
+
+.tray-gap {
+  flex: 1;
+}
+.tray-sep {
+  flex: none;
+  width: 1px;
+  height: 16px;
+  margin: 0 2px;
+  background: var(--color-line);
+}
+.tray-glyph {
+  flex: none;
+  width: 16px;
+  height: 16px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.3;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  overflow: visible;
+}
+.tray-glyph .is-shade {
+  fill: currentColor;
+  stroke: none;
+}
+.tray-tool,
+.tray-seg button {
+  box-sizing: border-box;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-2);
+  min-width: 28px;
+  height: 28px;
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-paper);
+  background: none;
+  color: var(--color-mist);
+  font: 500 var(--text-12) / 1 var(--font-sans);
+  white-space: nowrap;
+  text-decoration: none;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+  transition: transform var(--dur-press) var(--ease-out-soft);
+}
+.tray-tool {
+  flex: none;
+}
+.tray-tool b {
+  font-weight: 500;
+}
+@media (hover: hover) {
+  .tray-tool:hover,
+  .tray-seg button:hover {
+    background: color-mix(in srgb, var(--color-frost) 8%, transparent);
+    color: var(--color-frost);
+  }
+}
+.tray-tool:active,
+.tray-seg button:active,
+.tray-inks button:active {
+  transform: scale(0.94);
+}
+:is(.tray-tool, .tray-seg button, .tray-inks button):focus-visible {
+  outline: 2px solid var(--color-pulse);
+  outline-offset: -2px;
+}
+/* pressed in: a piece of the face, as everything chosen on the carrier is */
+.tray-tool[aria-pressed="true"],
+.tray-seg button[aria-checked="true"] {
+  background: var(--color-raise);
+  box-shadow: inset 0 0 0 1px var(--color-face-line);
+  color: var(--color-frost);
+}
+/* a wire is pulled out of it: it is a handle */
+.tray-tool.is-wire {
+  cursor: grab;
+  touch-action: none;
+}
+.tray-tool.is-agent .tray-glyph {
+  color: var(--color-agent);
+}
+.tray-count {
+  min-width: 16px;
+  height: 16px;
+  box-sizing: border-box;
+  padding: 0 var(--space-2);
+  border-radius: var(--radius-pill);
+  background: color-mix(in srgb, var(--color-frost) 12%, transparent);
+  color: var(--color-frost);
+  font: 600 var(--text-11) / 16px var(--font-sans);
+  font-variant-numeric: tabular-nums;
+  text-align: center;
+}
+.tray-seg {
+  flex: none;
+  display: inline-flex;
+  gap: 2px;
+}
+.tray-seg button {
+  width: 28px;
+}
+/* every look at once, or on a narrow card the one worn, pressed for the next */
+.tray-tool.is-look-next {
+  display: none;
+}
+
+/* ---------- the cut's line ---------- */
+
+.tray-axes button {
+  font-weight: 700;
+}
+.tray-axes button[aria-checked="true"] {
+  background: var(--axis);
+  box-shadow: none;
+  color: var(--color-over-room);
+}
+/* the groove is the part from its low side to its high: what is kept is drawn solid, what is taken away is the faint
+   end, and the bead is the cut */
+.tray-slide {
+  appearance: none;
+  flex: 1;
+  min-width: 48px;
+  height: 28px;
+  margin: 0 var(--space-2);
+  background: none;
+  cursor: ew-resize;
+  touch-action: none;
+}
+.tray-slide:focus-visible {
+  outline: none;
+}
+.tray-slide::-webkit-slider-runnable-track {
+  height: 6px;
+  border-radius: var(--radius-pill);
+  background: linear-gradient(to right, var(--low) var(--at), var(--high) var(--at));
+}
+.tray-slide::-moz-range-track {
+  height: 6px;
+  border-radius: var(--radius-pill);
+  background: linear-gradient(to right, var(--low) var(--at), var(--high) var(--at));
+}
+.tray-slide {
+  --low: color-mix(in srgb, var(--color-frost) 42%, transparent);
+  --high: color-mix(in srgb, var(--color-frost) 13%, transparent);
+}
+.tray-slide.is-flipped {
+  --low: color-mix(in srgb, var(--color-frost) 13%, transparent);
+  --high: color-mix(in srgb, var(--color-frost) 42%, transparent);
+}
+.tray-slide::-webkit-slider-thumb {
+  appearance: none;
+  width: 10px;
+  height: 20px;
+  margin-top: -7px;
+  border: 2px solid var(--color-raise);
+  border-radius: var(--radius-pill);
+  background: var(--axis);
+  box-shadow: var(--shadow-sheet);
+}
+.tray-slide::-moz-range-thumb {
+  box-sizing: border-box;
+  width: 10px;
+  height: 20px;
+  border: 2px solid var(--color-raise);
+  border-radius: var(--radius-pill);
+  background: var(--axis);
+  box-shadow: var(--shadow-sheet);
+}
+.tray-slide:focus-visible::-webkit-slider-thumb {
+  outline: 2px solid var(--color-pulse);
+  outline-offset: 1px;
+}
+.tray-read {
+  flex: none;
+  min-width: 52px;
+  color: var(--color-frost);
+  font: 500 var(--text-12) / 1 var(--font-sans);
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+}
+
+/* ---------- the pen's line ---------- */
+
+.tray-inks {
+  flex: none;
+  display: inline-flex;
+  margin: 0 var(--space-2);
+}
+.tray-inks button {
+  width: 24px;
+  height: 28px;
+  display: grid;
+  place-items: center;
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-paper);
+  background: none;
+  cursor: pointer;
+  transition: transform var(--dur-press) var(--ease-out-soft);
+}
+.tray-inks button::before {
+  content: "";
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  background: var(--cad-ink);
+}
+.tray-inks button[aria-checked="true"]::before {
+  box-shadow:
+    0 0 0 2px var(--carrier),
+    0 0 0 3.5px var(--color-frost);
+}
+.tray-hint {
+  color: var(--color-mist);
+  font: 400 var(--text-11) / 1 var(--font-sans);
+  white-space: nowrap;
+}
+
+/* ---------- narrower ---------- */
+
+/* the names go first (the cut and the pen keep theirs longest), then every look but the one worn */
+@container tray (max-width: 580px) {
+  .tray-tool:is(a, .is-wire, .is-agent) b {
+    display: none;
+  }
+  .tray-hint {
+    display: none;
+  }
+}
+@container tray (min-width: 360.1px) {
+  .tray-tool:has(> b) {
+    padding: 0 var(--space-3) 0 var(--space-2);
+  }
+}
+@container tray (min-width: 360.1px) and (max-width: 580px) {
+  .tray-tool:is(a, .is-wire, .is-agent) {
+    padding: 0;
+  }
+}
+@container tray (max-width: 360px) {
+  .tray-tool b,
+  .tray-tool.is-wide,
+  .tray-read {
+    display: none;
+  }
+  .tray-looks {
+    display: none;
+  }
+  .tray-tool.is-look-next {
+    display: inline-flex;
+  }
+  .tray-tool:has(> .tray-count) {
+    padding: 0 var(--space-2);
+  }
+  /* the pen's line: the inks closer together (the dots keep their size) */
+  .tray-inks {
+    margin: 0;
+  }
+  .tray-inks button {
+    width: 19px;
+  }
+}
+/* a plain file has one or two things to do with it: they keep their names */
+.file-tray:not([data-file-tray="model"]) .tray-tool {
+  padding: 0 var(--space-3) 0 var(--space-2);
+}
+.file-tray:not([data-file-tray="model"]) .tray-tool b {
+  display: inline;
+}
+.tray-tool.is-busy .tray-glyph {
+  animation: tray-round 0.9s linear infinite;
+}
+@keyframes tray-round {
+  to {
+    rotate: 360deg;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .tray-tool.is-busy .tray-glyph {
+    animation: none;
+    opacity: 0.5;
+  }
+}

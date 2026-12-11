@@ -35,6 +35,9 @@ import {
   findSection,
   logActivity,
   noteTextOf,
+  cadNotesOf,
+  dropCadNotes,
+  setCadNote,
   readTracks,
   setNoteText,
   setTableCells,
@@ -152,6 +155,7 @@ export function extractSection(boardId: string, sectionRef: string, by: ExtractB
       card: next as ObjectDoc,
       text: card.kind === "note" ? noteTextOf(from, card) : undefined,
       cells: card.kind === "table" ? tableCellsOf(from, card.id) : undefined,
+      drawn: cadNotesOf(from, card.id),
       // a character's row goes first, so the new grid finds it when its card arrives
       character: card.kind === "panel" && card.panel === "character" ? (moveCharacter(boardId, child, card.id) ?? src.characters.get(card.id)) : undefined,
     };
@@ -186,8 +190,9 @@ export function extractSection(boardId: string, sectionRef: string, by: ExtractB
     m.meta.set("schema", BOARD_SCHEMA);
     m.grid.set("tracks", tracks);
     for (const s of childSections) m.sections.set(s.id, s);
-    for (const { card, text, cells, character } of landed) {
+    for (const { card, text, cells, drawn, character } of landed) {
       m.objects.set(card.id, card);
+      for (const n of drawn) setCadNote(doc, card.id, n);
       if (text !== undefined) setNoteText(doc, card.id, text);
       if (cells) {
         tableCellMap(doc, card.id);
@@ -217,6 +222,7 @@ export function extractSection(boardId: string, sectionRef: string, by: ExtractB
       m.objects.delete(id);
       m.noteText.delete(id);
       m.cells.delete(id);
+      dropCadNotes(doc, id);
       m.characters.delete(id);
     }
     for (const l of [...wiresIn, ...wiresCut]) m.links.delete(l.id);
@@ -339,6 +345,7 @@ export function dissolveGrid(boardId: string, ref: string, by: ExtractBy & { can
       card: next as ObjectDoc,
       text: o.kind === "note" ? noteTextOf(from, o) : undefined,
       cells: o.kind === "table" ? tableCellsOf(from, o.id) : undefined,
+      drawn: cadNotesOf(from, o.id),
       character: o.kind === "panel" && o.panel === "character" ? (moveCharacter(childId, boardId, o.id) ?? cm.characters.get(o.id)) : undefined,
     };
   });
@@ -353,8 +360,9 @@ export function dissolveGrid(boardId: string, ref: string, by: ExtractBy & { can
   editBoard(boardId, "system", (doc) => {
     const m = boardMaps(doc);
     for (const s of back) m.sections.set(s.id, s);
-    for (const { card: c, text, cells, character } of landed) {
+    for (const { card: c, text, cells, drawn, character } of landed) {
       m.objects.set(c.id, c);
+      for (const n of drawn) setCadNote(doc, c.id, n);
       if (text !== undefined) setNoteText(doc, c.id, text);
       if (cells) {
         tableCellMap(doc, c.id);

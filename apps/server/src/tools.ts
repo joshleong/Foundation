@@ -32,6 +32,9 @@ import {
   logActivity,
   MACHINE_DISTROS,
   noteTextOf,
+  cadNotesOf,
+  dropCadNotes,
+  setCadNote,
   pilePictures,
   sectionsInOrder,
   NOTE_PORT,
@@ -456,7 +459,9 @@ export const TOOLS: BoardTool[] = [
         return { id, kind: "table", name: o.name ?? "", section: o.sectionId, cells: tableCellsOf(doc, id), ...(Object.keys(values).length ? { values } : {}) };
       }
       if (o.kind === "media") return readMediaCard(o as unknown as MediaDoc, noteLeftBy(ctx.boardId, id));
-      return { ...o };
+      // what people drew on a CAD card's model: the words, and how many strokes there are (their points say nothing to a reader)
+      const drawn = cadNotesOf(doc, id);
+      return { ...o, ...(drawn.length ? { drawnOnIt: { words: drawn.filter((n) => n.kind === "text").map((n) => ({ text: n.text, by: n.by, at: n.points })), strokes: drawn.filter((n) => n.kind === "ink").length } } : {}) };
     },
   }),
   def({
@@ -780,6 +785,7 @@ export const TOOLS: BoardTool[] = [
         m.objects.delete(id);
         m.noteText.delete(id);
         m.huddles.delete(id);
+        dropCadNotes(doc, id);
         for (const [lid, l] of m.links.entries()) if (l.from.panel === id || l.to.panel === id) m.links.delete(lid);
       });
       touch(ctx, undefined, `removed a card`);
@@ -834,6 +840,7 @@ export const TOOLS: BoardTool[] = [
           if (copy.kind === "table") delete (copy as { feed?: unknown }).feed;
           m.objects.set(nid, copy);
           if (o.kind === "note") setNoteText(doc, nid, noteTextOf(doc, o));
+          for (const n of cadNotesOf(doc, o.id)) setCadNote(doc, nid, n);
           if (o.kind === "table") setTableCells(doc, nid, tableCellsOf(doc, o.id));
           ids.push(nid);
         }
@@ -925,6 +932,7 @@ export const TOOLS: BoardTool[] = [
       const fromName = listBoards().find((b) => b.id === ctx.boardId)?.name ?? ctx.boardId;
       const text = card.kind === "note" ? noteTextOf(from, card) : undefined;
       const cells = card.kind === "table" ? tableCellsOf(from, id) : undefined;
+      const drawn = cadNotesOf(from, id);
       // its file goes with it: the other board gets its own record of the same bytes
       const moved = { ...card } as typeof card & { src?: string; fileId?: string; sourceTableId?: string | null };
       if (card.kind === "media") {
@@ -945,6 +953,7 @@ export const TOOLS: BoardTool[] = [
         const m = boardMaps(doc);
         m.objects.set(id, next);
         if (text !== undefined) setNoteText(doc, id, text);
+        for (const n of drawn) setCadNote(doc, id, n);
         if (cells) {
           tableCellMap(doc, id);
           setTableCells(doc, id, cells);
@@ -957,6 +966,7 @@ export const TOOLS: BoardTool[] = [
         m.objects.delete(id);
         m.noteText.delete(id);
         m.cells.delete(id);
+        dropCadNotes(doc, id);
         for (const [lid, l] of m.links.entries()) if (l.from.panel === id || l.to.panel === id) m.links.delete(lid);
         for (const s of m.sections.values()) if (s.host === id) m.sections.set(s.id, { ...s, host: undefined });
         for (const o of m.objects.values()) if (o.kind === "map" && o.sourceTableId === id) m.objects.set(o.id, { ...o, sourceTableId: null });

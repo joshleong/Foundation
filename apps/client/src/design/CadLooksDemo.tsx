@@ -1,122 +1,179 @@
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import * as THREE from "three";
-import { isNight } from "@foundation/ui";
-import { material, stage, type Model } from "../cad/model";
-import { CAD_LOOKS, setCadFacts, useCadLook, type CadLook } from "../cad/look";
+import { cadNoteFrom, type CadNote } from "@foundation/protocol";
+import { material, measure, type Model } from "../cad/model";
+import { CadPreview } from "../cad/CadPreview";
+import { CAD_LOOKS, setCadFacts, setCadLook, useCadLook, type CadLook } from "../cad/look";
+import { HOME, ISO, type Cam } from "../cad/camera";
+import { setCadHand, setCadView, type CadHand } from "../cad/view";
+import { holdCadNotes } from "../cad/notes";
+import type { Cut } from "../cad/section";
 import { FileTray } from "../panels/FileTray";
 import type { PanelMeta } from "../state/store";
 
 /**
- * A CAD card on `#/design` ("Using a card"): the part drawn in each of its looks (cad/look.ts), and the card
- * with its chrome out, the bar above it and its tray under it (panels/FileTray.tsx), the same classes and the
- * same tray the grid's cards wear. The part is made here (a flanged hub), so the page needs no file.
+ * A CAD card on `#/design` ("Using a card"): the card in use at each width, cut open, and drawn on, with the same
+ * classes, stage and tray the grid's cards wear, so each one turns, cuts and draws here; then the part in each of its
+ * looks. The part is made here (a hub on a flange, with a bore down its middle), so the page needs no file.
  */
 
-/** a hub on a flange with four bolt bosses and three ribs, in millimetres */
-function hub(): Model {
+/** a hub on a flange with a bore, four bolt holes' bosses and three ribs, in millimetres, standing on Z */
+export function hub(): Model {
   const g = new THREE.Group();
   const mat = material();
-  const add = (geo: THREE.BufferGeometry, x = 0, y = 0, z = 0, rx = 0) => {
+  const add = (geo: THREE.BufferGeometry, x = 0, y = 0, z = 0, turn = 0) => {
     const m = new THREE.Mesh(geo, mat);
     m.position.set(x, y, z);
-    m.rotation.x = rx;
+    m.rotation.z = turn;
     g.add(m);
   };
-  add(new THREE.CylinderGeometry(42, 42, 8, 64), 0, 4, 0);
-  add(new THREE.CylinderGeometry(18, 20, 34, 48), 0, 25, 0);
-  add(new THREE.TorusGeometry(12, 2.2, 12, 48), 0, 42, 0, Math.PI / 2);
+  /** a solid of revolution about Z, from its outline in (radius, height), closed */
+  const turnedSolid = (outline: Array<[number, number]>, sides: number) => {
+    const geo = new THREE.LatheGeometry([...outline, outline[0]].map(([r, h]) => new THREE.Vector2(r, h)), sides).toNonIndexed();
+    geo.computeVertexNormals();
+    return geo.rotateX(Math.PI / 2);
+  };
+  add(
+    turnedSolid(
+      [
+        [9, 0],
+        [42, 0],
+        [42, 8],
+        [20, 8],
+        [18, 42],
+        [12, 42],
+        [12, 30],
+        [9, 30],
+      ],
+      72,
+    ),
+  );
   for (let i = 0; i < 4; i++) {
     const a = (i / 4) * Math.PI * 2 + Math.PI / 4;
-    add(new THREE.CylinderGeometry(5.5, 5.5, 12, 24), Math.cos(a) * 32, 6, Math.sin(a) * 32);
+    add(new THREE.CylinderGeometry(5.5, 5.5, 6, 28).rotateX(Math.PI / 2), Math.cos(a) * 32, Math.sin(a) * 32, 10);
   }
   for (let i = 0; i < 3; i++) {
-    const rib = new THREE.Mesh(new THREE.BoxGeometry(22, 18, 3), mat);
     const a = (i / 3) * Math.PI * 2;
-    rib.position.set(Math.cos(a) * 26, 15, Math.sin(a) * 26);
-    rib.rotation.y = -a;
-    g.add(rib);
+    add(new THREE.BoxGeometry(22, 3, 18), Math.cos(a) * 28, Math.sin(a) * 28, 15, a);
   }
-  let triangles = 0;
-  g.traverse((o) => {
-    const m = o as THREE.Mesh;
-    if (m.isMesh) triangles += (m.geometry.index?.count ?? 0) / 3;
-  });
-  // CAD is Z-up: the stage stands a millimetre model upright, so lay it on its back here
-  g.rotation.x = Math.PI / 2;
-  const holder = new THREE.Group();
-  holder.add(g);
-  return { object: holder, triangles: Math.round(triangles), size: new THREE.Box3().setFromObject(holder).getSize(new THREE.Vector3()), units: "mm" };
+  return measure(g, "mm");
 }
 
-const DEMO_ID = "design-cad-hub";
-const DEMO_PANEL = { id: DEMO_ID, name: "Rim hub.step", panel: "file", url: "/foundation.svg", mime: "model/step", ports: [], sectionId: "", x: 0, y: 0, w: 420, h: 300, float: false } as unknown as PanelMeta;
+const note = (n: Partial<CadNote> & Pick<CadNote, "id" | "points">): CadNote => cadNoteFrom({ kind: "ink", on: "surface", ink: "rose", from: [0.5, -0.6, 0.6], by: "Ada", at: 1, ...n })!;
+/** a ring drawn round a boss, and two notes at points */
+const ring = (x: number, y: number, r: number) => Array.from({ length: 25 }, (_, i) => [x + Math.cos(i / 3.9) * r * (1 + i * 0.004), y + Math.sin(i / 3.9) * r, 8.4]).flat();
+const NOTES: CadNote[] = [
+  note({ id: "a", points: ring(22.6, -22.6, 10) }),
+  note({ id: "b", kind: "text", points: [32, -22, 8.4], text: "M5 here, not M4" }),
+  note({ id: "c", kind: "text", ink: "blue", points: [-12, -8, 42.3], text: "Press fit for the bearing", by: "Bo", at: 2 }),
+];
 
-function useStills(w: number, h: number): Partial<Record<CadLook, string>> {
-  const [stills, setStills] = useState<Partial<Record<CadLook, string>>>({});
+/** drawn once it comes near the screen: the design page is long, and a part is a WebGL still to make */
+function useNear<T extends Element>(): [React.RefObject<T | null>, boolean] {
+  const ref = useRef<T>(null);
+  const [near, setNear] = useState(false);
   useEffect(() => {
-    const m = hub();
-    setCadFacts(DEMO_ID, { size: { x: m.size.x, y: m.size.y, z: m.size.z }, units: m.units, triangles: m.triangles });
-    const out: Partial<Record<CadLook, string>> = {};
-    for (const l of CAD_LOOKS) {
-      const v = stage(m, w, h, isNight(), l.id);
-      out[l.id] = v.still();
-      v.dispose();
-    }
-    setStills(out);
-  }, [w, h]);
-  return stills;
+    const el = ref.current;
+    if (!el || near) return;
+    if (typeof IntersectionObserver !== "function") return setNear(true);
+    const io = new IntersectionObserver((es) => es.some((e) => e.isIntersecting) && setNear(true), { rootMargin: "400px" });
+    io.observe(el);
+    return () => io.disconnect();
+  }, [near]);
+  return [ref, near];
 }
 
-export function CadLooksDemo() {
-  const stills = useStills(420, 300);
-  const look = useCadLook(DEMO_ID);
+interface Shown {
+  id: string;
+  w: number;
+  h: number;
+  label: string;
+  look?: CadLook;
+  cam?: Partial<Cam>;
+  cut?: Cut;
+  notes?: CadNote[];
+  hand?: Partial<CadHand>;
+  name?: string;
+}
+const CARDS: Shown[] = [
+  { id: "design-cad-560", w: 560, h: 340, label: "In use at 560 px. The tray: what it is, as pills (each length underlined in its axis's colour), then what can be done with it. The axes stand in the corner: press an end to look from that side, drag to turn" },
+  { id: "design-cad-cut", w: 400, h: 300, label: "Cut across X at 400 px. The cut's line takes the pills' place: the axis, where, the other side, solid or open, whole again. The face is hatched, as a drawing hatches it", cut: { axis: "x", at: 0.5, flip: false, fill: true }, cam: { yaw: -0.95, pitch: 0.4 }, hand: { open: "cut" } },
+  { id: "design-cad-note", w: 400, h: 300, label: "Drawn on. The pen's line: draw, write at a point, rub out, turn; four inks. A stroke lies on the part and goes behind it as it turns; everyone on the grid sees it", notes: NOTES, cam: { ...ISO }, hand: { open: "note" } },
+  { id: "design-cad-260", w: 260, h: 220, label: "260 px: icons alone, names in their tips. A fact that doesn't fit is absent, never cut", notes: NOTES, cam: { ...ISO } },
+  { id: "design-cad-260-cut", w: 260, h: 220, label: "260 px, cut across Z, in parallel: the turn and tilt steps wait for full screen, the rest of the gizmo stays", cut: { axis: "z", at: 0.62, flip: false, fill: true }, cam: { yaw: -0.6, pitch: 0.7, lens: 0 }, hand: { open: "cut" } },
+];
+
+function Card({ s, model }: { s: Shown; model: Model }) {
+  const panel = useMemo(() => ({ id: s.id, name: "Rim hub.step", panel: "file", url: "/foundation.svg", mime: "model/step", ports: [], sectionId: "", x: 0, y: 0, w: s.w, h: s.h, float: false }) as unknown as PanelMeta, [s]);
+  // the specimen is always the specimen: what was done to it last time isn't kept
+  useMemo(() => {
+    setCadView(s.id, { cam: { ...HOME, ...s.cam }, up: null, cut: s.cut ?? null, notesOff: false });
+    setCadHand(s.id, { open: null, ...s.hand });
+    setCadLook(s.id, s.look ?? "cad");
+    holdCadNotes(s.id, s.notes ?? []);
+  }, [s]);
+  const look = useCadLook(s.id);
+  const [ref, near] = useNear<HTMLDivElement>();
   return (
-    <div className="adapt-row" data-cad-looks>
-      <div className="oncall-cell is-file-demo">
-        <div className="frame-anchor chrome-bar chrome-demo oncall-static bar-rise has-tray is-hover" style={{ width: 420 }}>
-          <div className="frame-card panel-card kind-file ctx-active">
-            <div className="frame-header">
-              <div className="grip mini">
-                <span />
-                <span />
-              </div>
-              <span className="frame-title">▣  Rim hub</span>
-              <div className="header-actions">
-                <button className="icon-btn" aria-label="Full screen" data-tip="Full screen">
-                  ⤢
-                </button>
-                <button className="icon-btn float-btn" aria-label="Float freely" data-tip="Float freely">
-                  ⌗
-                </button>
-                <button className="icon-btn is-remove" aria-label="Remove" data-tip="Remove">
-                  ✕
-                </button>
-              </div>
+    <div ref={ref} className="oncall-cell is-file-demo" style={{ width: s.w }} data-cad-demo={s.id}>
+      <div className="frame-anchor chrome-bar chrome-demo oncall-static bar-rise has-tray is-hover" style={{ width: s.w }}>
+        <div className="frame-card panel-card kind-file ctx-active">
+          <div className="frame-header">
+            <div className="grip mini">
+              <span />
+              <span />
             </div>
-            <div className="frame-body panel-body panel-file">
-              <div className="panel-inner" style={{ height: 300 }}>
-                <div className="file-preview">
-                  <div className="cad-card is-model">
-                    <div className="cad-view">
-                      <div className="cad-stage">{stills[look] && <img src={stills[look]} alt="Rim hub in 3D" draggable={false} />}</div>
-                    </div>
-                  </div>
+            <span className="frame-title">▣  Rim hub</span>
+            <div className="header-actions">
+              <button className="icon-btn" aria-label="Full screen" data-tip="Full screen">
+                ⤢
+              </button>
+              <button className="icon-btn is-remove" aria-label="Remove" data-tip="Remove">
+                ✕
+              </button>
+            </div>
+          </div>
+          <div className="frame-body panel-body panel-file">
+            <div className="panel-inner" style={{ height: s.h }}>
+              <div className="file-preview">
+                <div className="cad-card is-model">
+                  {near && <CadPreview url="" name="Rim hub.step" card={s.id} look={look} model={model} onFacts={(f) => setCadFacts(s.id, f)} />}
                 </div>
               </div>
             </div>
-            <div className="frame-tray">
-              <FileTray panel={DEMO_PANEL} />
-            </div>
+          </div>
+          <div className="frame-tray">
+            <FileTray panel={panel} />
           </div>
         </div>
-        <div className="effect-label">Pointer on a CAD card: the bar slides up out of its top edge, the tray down out of its foot, and nothing in the card moves. The tray says what the part is, switches how it is drawn, and holds what can be done with it, each with its icon and a line on what happens. One ring goes round all three</div>
       </div>
-      {CAD_LOOKS.map((l) => (
+      <div className="effect-label">{s.label}</div>
+    </div>
+  );
+}
+
+function LookStill({ look, label, model }: { look: CadLook; label: string; model: Model }) {
+  const [ref, near] = useNear<HTMLDivElement>();
+  return (
+    <div ref={ref} className="cad-look-still">
+      {near && <CadPreview url="" name={`Rim hub, ${label}`} look={look} model={model} onFacts={() => {}} />}
+    </div>
+  );
+}
+
+export function CadLooksDemo() {
+  // a part is in one scene at a time: each specimen has its own
+  const parts = useMemo(() => CARDS.map(() => hub()), []);
+  const looks = useMemo(() => CAD_LOOKS.map(() => hub()), []);
+  return (
+    <div className="adapt-row" data-cad-looks>
+      {CARDS.map((s, i) => (
+        <Card key={s.id} s={s} model={parts[i]} />
+      ))}
+      {CAD_LOOKS.map((l, i) => (
         <div key={l.id} className="oncall-cell is-look-demo">
-          <div className="cad-stage cad-look-still">{stills[l.id] && <img src={stills[l.id]} alt={`Rim hub, ${l.label}`} draggable={false} />}</div>
-          <div className="effect-label">
-            <b>{l.label}</b>: {l.tip}
-          </div>
+          <LookStill look={l.id} label={l.label} model={looks[i]} />
+          <div className="effect-label">{l.tip}</div>
         </div>
       ))}
     </div>

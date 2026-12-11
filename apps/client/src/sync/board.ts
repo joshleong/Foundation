@@ -44,7 +44,7 @@ import * as awarenessProtocol from "y-protocols/awareness";
 import * as encoding from "lib0/encoding";
 import * as decoding from "lib0/decoding";
 import { IndexeddbPersistence } from "y-indexeddb";
-import { BOARD_SCHEMA, type GridTracks, LOCAL_GRID_ID, boardMaps, workersOf, huddleStateOf, noteTextOf, setNoteText, setTableCells, tableCellMap, tableCellsOf, type HuddleState, type ObjectDoc, type UserInfo } from "@foundation/protocol";
+import { BOARD_SCHEMA, type CadNote, type GridTracks, LOCAL_GRID_ID, boardMaps, cadNotesByCard, dropCadNote, dropCadNotes, setCadNote, workersOf, huddleStateOf, noteTextOf, setNoteText, setTableCells, tableCellMap, tableCellsOf, type HuddleState, type ObjectDoc, type UserInfo } from "@foundation/protocol";
 import { ROOT, applyRemote, getState, setSyncHook, type AnyObject, type AppState, type PanelMeta, type Section } from "../state/store";
 import { workbook } from "../engine/workbook";
 // schema 7: a section's fields this client doesn't draw (legacy, frame, …) survive its rewrites
@@ -67,6 +67,7 @@ export function setFlowformRoomsForTests(open: OpenRoom | null) {
 /** boards are flowform-server rooms, read through the Rust side (the Beta line's desktop app, M2) */
 const flowformBoards = () => !!flowformOverride || (FLOWFORM && inDesktopApp());
 
+const NONE_DRAWN: CadNote[] = [];
 const LOCAL = Symbol("local");
 /** this device's own housekeeping (a legacy note given its shared text): local, but not a step anyone can undo */
 const QUIET = Symbol("quiet");
@@ -226,6 +227,10 @@ class BoardSync {
     m.huddles.observe((e) => this.pullHuddles([...e.keysChanged]));
     m.activity.observe(() => this.notify());
     m.workers.observe(() => this.notify());
+    m.cadNotes.observe(() => {
+      this.drawn = null;
+      for (const fn of this.drawnListeners) fn();
+    });
     void this.start();
   }
 
@@ -452,7 +457,7 @@ class BoardSync {
     }
     setSyncHook((next, prev) => this.push(next, prev));
     // from here on, what this device changes on the grid can be taken back (and put again): see undo()
-    this.gridUndo = new Y.UndoManager([m.grid, m.sections, m.objects, m.links, m.cells, m.noteText], {
+    this.gridUndo = new Y.UndoManager([m.grid, m.sections, m.objects, m.links, m.cells, m.noteText, m.cadNotes], {
       trackedOrigins: new Set([LOCAL]),
       captureTimeout: 800,
     });
@@ -563,6 +568,7 @@ class BoardSync {
           if (a[id]) continue;
           m.objects.delete(id);
           if (slice === "notes") m.noteText.delete(id);
+          if (slice === "panels") dropCadNotes(this.doc, id);
         }
       }
       if (next.links !== prev.links) {
@@ -821,6 +827,44 @@ class BoardSync {
     u = new Y.UndoManager(t, { trackedOrigins: new Set([LOCAL]), captureTimeout: 500 });
     this.undoers.set(id, u);
     return u;
+  }
+
+  // ---------- what is drawn on a CAD card's model (protocol cadnotes.ts) ----------
+
+  private drawn: Map<string, CadNote[]> | null = null;
+  private drawnListeners = new Set<() => void>();
+
+  /** the notes on a card, oldest first: the same list until one of them changes */
+  cadNotes(card: string): CadNote[] {
+    return (this.drawn ??= cadNotesByCard(this.doc)).get(card) ?? NONE_DRAWN;
+  }
+  onCadNotes(fn: () => void) {
+    this.drawnListeners.add(fn);
+    return () => void this.drawnListeners.delete(fn);
+  }
+  /** put a note on a card's model, a step of its own for ⌘Z; false when this device can't write the board */
+  putCadNote(card: string, note: Omit<CadNote, "by" | "at">): boolean {
+    if (this.readOnly) {
+      viewOnlyNotice(!!this.flowform);
+      return false;
+    }
+    this.gridStep();
+    this.doc.transact(() => setCadNote(this.doc, card, { ...note, by: this.user.name, at: Date.now() }), LOCAL);
+    return true;
+  }
+  dropCadNote(card: string, id: string): boolean {
+    if (this.readOnly) {
+      viewOnlyNotice(!!this.flowform);
+      return false;
+    }
+    this.gridStep();
+    this.doc.transact(() => dropCadNote(this.doc, card, id), LOCAL);
+    return true;
+  }
+  /** what was drawn on a copied card comes with the copy, as it was written */
+  bringCadNotes(card: string, notes: readonly CadNote[]) {
+    if (this.readOnly || !notes.length) return;
+    this.doc.transact(() => notes.forEach((n) => setCadNote(this.doc, card, n)), LOCAL);
   }
 
   // ---------- carets in notes ----------

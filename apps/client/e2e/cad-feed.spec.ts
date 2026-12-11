@@ -136,11 +136,13 @@ test("an app's part becomes a 3D card beside it, wired to it, once a person allo
   await settle(page, 1500);
   const c = card(hub);
   await expect(c).toBeVisible({ timeout: 15_000 });
-  await expect(c.locator(".cad-feed-source")).toContainText("Airform BOM");
-  await expect(c.locator(".cad-feed-refresh")).toBeVisible();
-  // the model fills the card: a picture of it or the live viewer
+  // the model fills the card: a picture of it or the live viewer; linked and up to date, nothing stands over it
   await expect(c.locator(".cad-card.is-model")).toBeVisible();
+  await expect(c.locator(".cad-feed")).toHaveCount(0);
   await c.hover();
+  // its tray says which app feeds it, and refreshes it
+  await expect(c.locator('[data-tray-fact="feed"]')).toHaveText("Airform BOM");
+  await expect(c.locator(".cad-feed-refresh")).toBeVisible();
   await expect(c.locator(".cad-card canvas, .cad-card img").first()).toBeVisible({ timeout: 20_000 });
   // and a wire runs from the app's card to it
   const wired = await page.evaluate((id) => {
@@ -161,6 +163,7 @@ test("an app's part becomes a 3D card beside it, wired to it, once a person allo
 test("the app's part changes: Refresh takes the new model; cut the wire and it keeps it, unlinked", async () => {
   const before = await page.evaluate((id) => ((window as unknown as { __foundationBoard: () => { doc: import("yjs").Doc } }).__foundationBoard().doc.getMap("objects").get(id) as { fileId: string }).fileId, hub);
   models.hub = box(40, 40, 30);
+  await card(hub).hover();
   await card(hub).locator(".cad-feed-refresh").click();
   await expect
     .poll(() => page.evaluate((id) => ((window as unknown as { __foundationBoard: () => { doc: import("yjs").Doc } }).__foundationBoard().doc.getMap("objects").get(id) as { fileId: string }).fileId, hub), { timeout: 15_000 })
