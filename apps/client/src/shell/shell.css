@@ -6576,3 +6576,14 @@ body.has-timeline-band .remote-nudge-slot {
   -webkit-backdrop-filter: var(--glass-blur);
   backdrop-filter: var(--glass-blur);
 }
+/* The top bar is glass over the grid too (2026-12-11, Josh: "the top bar is actually glass blurring just the grid
+   background, but it should be glass blurring the content of the grid, instead of creating a mask there"): the cards
+   no longer stop at the bar's hairline; they pass under it (GridViewport's mask starts at the bar's top unless a strip
+   or the council sits under it), and the whole bar is one blur of them, so its words keep their contrast. No wash of the
+   paper (a wash hid the cards, the mask again by another name): the grid shows through whole, only blurred, as the open
+   tab did (2026-12-09). One backdrop-filter for the bar: the open tab no longer has its own (a filter on the bar makes
+   it the tab's backdrop root, so the tab's would see only the bar). A phone's bar stays on the paper (phone.css). */
+:root:not([data-theme="room"]):not([data-floor]) .top-bar {
+  -webkit-backdrop-filter: var(--glass-blur);
+  backdrop-filter: var(--glass-blur);
+}

@@ -1194,13 +1194,14 @@
   border-left-color: var(--color-line);
   border-right-color: var(--color-line);
   background: transparent;
-  -webkit-backdrop-filter: var(--glass-blur-thin);
-  backdrop-filter: var(--glass-blur-thin);
+  /* (2026-12-11) no blur of its own: the whole bar is the glass (shell.css "The top bar is glass") */
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
   box-shadow: none;
   color: var(--color-frost);
 }
-/* its foot: the bar's hairline stops under it. Cards stop under the bar, so what lies on that line is the grid's own
-   paper: a line of it, the tab's width, covers the hairline (the strip reaches 1 px down over it for this) */
+/* its foot: the bar's hairline stops under it. A line of the grid's paper, the tab's width, covers the hairline (the
+   strip reaches 1 px down over it for this) */
 .top-bar .tab.is-space.is-current::after {
   content: "";
   position: absolute;

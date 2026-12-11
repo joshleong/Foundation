@@ -439,7 +439,8 @@ test("the grid's council stands on the window's bottom edge, no panel; with nobo
   expect(Math.abs(bar.x - paper.left)).toBeLessThan(2);
   expect(Math.abs(bar.x + bar.width - paper.right)).toBeLessThan(2);
   const insetTop = await ada.evaluate(() => Number(getComputedStyle(document.querySelector(".world-mask")!).getPropertyValue("--floor-t").replace("px", "")));
-  expect(insetTop).toBe(44);
+  // nothing taken from the top: the cards pass under the bar, which is glass over them (2026-12-11)
+  expect(insetTop).toBe(0);
 
   // a silhouette opens the agents panel on Add an agent: who (already listed: nothing to look for), connect, avatar, add
   await council.locator("[data-council-add]").first().click();
