@@ -1,7 +1,7 @@
 {
   "about": "Foundation's plan as a kanban. GitHub issues are where the team moves cards; this file is the local copy the app shows in Settings → Plan. `npm run plan:push` writes it to GitHub, `npm run plan:pull` reads the issues back. Columns: needs-you (waits on a person: a key, an install, a decision), backlog, next, doing, review (built, waiting to merge or to be checked by a person), done.",
   "repo": "joshleong/Foundation",
-  "syncedAt": "2026-12-10T19:45:43.957Z",
+  "syncedAt": "2026-12-11T04:15:09.881Z",
   "columns": [
     {
       "id": "needs-you",
@@ -284,7 +284,8 @@
       "milestone": "crew",
       "area": "crew",
       "status": "review",
-      "body": "Josh, 2026-12-10: \"The agent right now is not reading the context of the board I'm in, and not aware of the stack of images, I asked it to copy the images over into the next section. Please build out the agent harness and awareness to be able to do this. Let's create other scenarios to test the agent's ability to build things in the grid, copy them, make them, organize sections and connect data together, you can use the one I have open now to do so.\"\n\nDone 2026-12-10 (SPEC §0.63): the run is told where the person is (their section, the next and the one before in grid order, the card they hold; ⌘J and the talk button send it, POST /api/agent takes picked); the outline is in grid order, keeps archived sections apart, carries ids for repeated names and lists a pile's pictures; read_card gives a pile's pictures; copy_card unstack; swap_sections; add_section beside/side; nothing goes into an archived section; a node's value reaches a note wired after it.\n\nChecked: apps/server/test/agent-grid.test.ts (6 scenarios: what the run is told, copy the stack into the next section, build, copy, organize, connect); server suite 954 passing. The real agent on a copy of Josh's Form Industries grid did the stack ask in one copy_card call into the right section, and four more asks (docs/evidence/2026-12-10_agent-grid/).\n\nOpen (SPEC §7): a queued line keeps its first section; council seats send no pick; \"next\" is reading order; search still lists archived sections' cards; Josh's app needs the update."
+      "body": "Josh, 2026-12-10: \"The agent right now is not reading the context of the board I'm in, and not aware of the stack of images, I asked it to copy the images over into the next section. Please build out the agent harness and awareness to be able to do this. Let's create other scenarios to test the agent's ability to build things in the grid, copy them, make them, organize sections and connect data together, you can use the one I have open now to do so.\"\n\nDone 2026-12-10 (SPEC §0.63): the run is told where the person is (their section, the next and the one before in grid order, the card they hold; ⌘J and the talk button send it, POST /api/agent takes picked); the outline is in grid order, keeps archived sections apart, carries ids for repeated names and lists a pile's pictures; read_card gives a pile's pictures; copy_card unstack; swap_sections; add_section beside/side; nothing goes into an archived section; a node's value reaches a note wired after it.\n\nChecked: apps/server/test/agent-grid.test.ts (6 scenarios: what the run is told, copy the stack into the next section, build, copy, organize, connect); server suite 954 passing. The real agent on a copy of Josh's Form Industries grid did the stack ask in one copy_card call into the right section, and four more asks (docs/evidence/2026-12-10_agent-grid/).\n\nOpen (SPEC §7): a queued line keeps its first section; council seats send no pick; \"next\" is reading order; search still lists archived sections' cards; Josh's app needs the update.",
+      "issue": 357
     },
     {
       "id": "agent-trail-on-grid",
@@ -823,7 +824,8 @@
       "milestone": "apps",
       "area": "connectors",
       "status": "next",
-      "body": "Found 2026-12-10 (SPEC §0.64, §7): the agent pulled PartForm's Registered parts with Critical only ticked and got the 22 rows the page had drawn of 56. READ_TABLES reads the DOM, and a virtualised list draws only what is on screen.\n\nNext: when a table says more rows than it shows (aria-rowcount, a count on the page, or a scroller that is taller than its view), scroll its own scroller in the page's isolated world, a screen at a time, reading as it goes and keying rows by their first cells, then scroll back. It presses nothing and only happens on a read (card_outlets, pull, refresh), with the same leave. Then: a pulled page table read again when its page changes while live, not only on a press."
+      "body": "Found 2026-12-10 (SPEC §0.64, §7): the agent pulled PartForm's Registered parts with Critical only ticked and got the 22 rows the page had drawn of 56. READ_TABLES reads the DOM, and a virtualised list draws only what is on screen.\n\nNext: when a table says more rows than it shows (aria-rowcount, a count on the page, or a scroller that is taller than its view), scroll its own scroller in the page's isolated world, a screen at a time, reading as it goes and keying rows by their first cells, then scroll back. It presses nothing and only happens on a read (card_outlets, pull, refresh), with the same leave. Then: a pulled page table read again when its page changes while live, not only on a press.",
+      "issue": 358
     },
     {
       "id": "partform-cert-rules",
@@ -832,7 +834,8 @@
       "milestone": "apps",
       "area": "agents",
       "status": "review",
-      "body": "Josh, 2026-12-10: \"pull out the certification information and rules out of partform in another section, let's attempt to do that with the agents and make sure we update the agent harness to know how to do a function like that.\"\n\nDone on a copy of Josh's data with the real agent (SPEC §0.64; docs/evidence/2026-12-10_partform-live/live-run.md): six tables in \"Certification & rules · from Airform BOM\" beside PartForm, two wired (Submissions as cards, critical parts as a table), four copied with their source pages (critical parts by project, the per-part compliance record, 9 rules, the naming vocabulary). The harness knows the recipe (system prompt; docs/agent-harness.md §7).\n\nFor Josh: look at the section on your own grid once the app has this code (it was made on a copy, not on your data), and say whether those are the rules you meant. Open: only 22 of 56 critical parts (page-virtual-tables); Submissions mixes certification samples with supplier hand-offs."
+      "body": "Josh, 2026-12-10: \"pull out the certification information and rules out of partform in another section, let's attempt to do that with the agents and make sure we update the agent harness to know how to do a function like that.\"\n\nDone on a copy of Josh's data with the real agent (SPEC §0.64; docs/evidence/2026-12-10_partform-live/live-run.md): six tables in \"Certification & rules · from Airform BOM\" beside PartForm, two wired (Submissions as cards, critical parts as a table), four copied with their source pages (critical parts by project, the per-part compliance record, 9 rules, the naming vocabulary). The harness knows the recipe (system prompt; docs/agent-harness.md §7).\n\nFor Josh: look at the section on your own grid once the app has this code (it was made on a copy, not on your data), and say whether those are the rules you meant. Open: only 22 of 56 critical parts (page-virtual-tables); Submissions mixes certification samples with supplier hand-offs.",
+      "issue": 359
     },
     {
       "id": "page-live-on-click",
@@ -841,7 +844,8 @@
       "milestone": "apps",
       "area": "client",
       "status": "review",
-      "body": "Josh, 2026-12-10: \"The vibe coded app preview can still be better, it should load the last version periodically, go live should happen when you click on it, and there should be a thoughtful loading icon in the bottom right if it takes time to go live.\"\n\nBuilt (SPEC §0.64): a click on the picture makes that card live (remembered for that card on this visit, no other card goes live by coming near); a live page left alone for 10 minutes loads again (FOUNDATION_PAGE_RELOAD_MS), and a card not live asks every 30 s for a newer picture (x-seen-at); the opening mark, a ring of three steps in the card's bottom right. Checked: pages.spec.ts (6, Chromium), #/design day and night, and on a copy of Josh's grid (PartForm stayed a picture until clicked). Not seen in the desktop window."
+      "body": "Josh, 2026-12-10: \"The vibe coded app preview can still be better, it should load the last version periodically, go live should happen when you click on it, and there should be a thoughtful loading icon in the bottom right if it takes time to go live.\"\n\nBuilt (SPEC §0.64): a click on the picture makes that card live (remembered for that card on this visit, no other card goes live by coming near); a live page left alone for 10 minutes loads again (FOUNDATION_PAGE_RELOAD_MS), and a card not live asks every 30 s for a newer picture (x-seen-at); the opening mark, a ring of three steps in the card's bottom right. Checked: pages.spec.ts (6, Chromium), #/design day and night, and on a copy of Josh's grid (PartForm stayed a picture until clicked). Not seen in the desktop window.",
+      "issue": 360
     },
     {
       "id": "browser-remember-signin",
@@ -850,7 +854,8 @@
       "milestone": "apps",
       "area": "server",
       "status": "review",
-      "body": "Josh, 2026-12-10: \"in the case of partform it needs a onshape login, please implement a remember login feature to the app, and please automatically log me in to onshape when it detects it.\"\n\nBuilt (SPEC §0.64; browsersignins.ts): after a sign-in on a page the person is asked Remember this sign-in? (name only), and only their yes keeps it, sealed; a page of that site asking again is filled and sent, and \"Sign in with OnShape\" is pressed; never an OAuth consent; three tries in ten minutes at most. Sessions that last until the browser closes are kept sealed across its restarts. Checked in real Chrome against stand-in sites (browser-signins.test.ts). Not checked against OnShape's real sign-in: that is Josh's, below."
+      "body": "Josh, 2026-12-10: \"in the case of partform it needs a onshape login, please implement a remember login feature to the app, and please automatically log me in to onshape when it detects it.\"\n\nBuilt (SPEC §0.64; browsersignins.ts): after a sign-in on a page the person is asked Remember this sign-in? (name only), and only their yes keeps it, sealed; a page of that site asking again is filled and sent, and \"Sign in with OnShape\" is pressed; never an OAuth consent; three tries in ten minutes at most. Sessions that last until the browser closes are kept sealed across its restarts. Checked in real Chrome against stand-in sites (browser-signins.test.ts). Not checked against OnShape's real sign-in: that is Josh's, below.",
+      "issue": 361
     },
     {
       "id": "onshape-remember-once",
@@ -859,7 +864,8 @@
       "milestone": "apps",
       "area": "server",
       "status": "needs-you",
-      "body": "Once the desktop app has the 2026-12-10 code (SPEC §0.64): when PartForm's card shows OnShape's sign-in, sign in yourself (Ctrl-click the card, type it), then press Remember on the sheet that asks. From then on the browser fills it in and presses \"Sign in with OnShape\" itself. Say if OnShape's page is one it doesn't fill (a two-step page, a captcha or a second factor stops it: those stay yours)."
+      "body": "Once the desktop app has the 2026-12-10 code (SPEC §0.64): when PartForm's card shows OnShape's sign-in, sign in yourself (Ctrl-click the card, type it), then press Remember on the sheet that asks. From then on the browser fills it in and presses \"Sign in with OnShape\" itself. Say if OnShape's page is one it doesn't fill (a two-step page, a captcha or a second factor stops it: those stay yours).",
+      "issue": 362
     },
     {
       "id": "hyperform-machine-cert",
@@ -3558,7 +3564,8 @@
       "milestone": "crew",
       "area": "agent",
       "status": "review",
-      "body": "Josh, 2026-12-09: \"T3 really needs to be styled to foundation depending on whether it is showing up on the Today page or during the Grid view … T3 Sessions should also be replicated in the left panel … start collapsed in T3 if the left panel … opened up the T3 Client … The T3 client seems to be able to see all of my threads from claude, we should show that here as well.\" Built (§0.61): the server's door in front of T3 (t3frame.ts: T3 0.1 refused every frame, so its pane had been blank since 12-07), Foundation's tokens as T3's own theme where the frame sits, live across day and night (t3look.ts, t3/look.ts), the side menu's Sessions (SideSessions.tsx, /api/local/sessions), and This computer joining Foundation's T3 threads to their projects with GitHub and a live app frame. Checked in Chromium against the real T3 0.1.14 up to its welcome page; not in the desktop window, and no T3 thread or diff seen in the look yet."
+      "body": "Josh, 2026-12-09: \"T3 really needs to be styled to foundation depending on whether it is showing up on the Today page or during the Grid view … T3 Sessions should also be replicated in the left panel … start collapsed in T3 if the left panel … opened up the T3 Client … The T3 client seems to be able to see all of my threads from claude, we should show that here as well.\" Built (§0.61): the server's door in front of T3 (t3frame.ts: T3 0.1 refused every frame, so its pane had been blank since 12-07), Foundation's tokens as T3's own theme where the frame sits, live across day and night (t3look.ts, t3/look.ts), the side menu's Sessions (SideSessions.tsx, /api/local/sessions), and This computer joining Foundation's T3 threads to their projects with GitHub and a live app frame. Checked in Chromium against the real T3 0.1.14 up to its welcome page; not in the desktop window, and no T3 thread or diff seen in the look yet.",
+      "issue": 363
     },
     {
       "id": "project-sessions-grid",
@@ -3567,7 +3574,8 @@
       "milestone": "crew",
       "area": "agent",
       "status": "review",
-      "body": "Josh, 2026-12-09: \"a Grid that is showing all of the agents that are working together in different sessions on the same project … sessions can be live much like chatform chats in the grid as well as a primitive, you can see the sessions connected to a section that has the vibe coded app running and building, that knows it's github repo, and the neuron view is fully hooked up. the timeline is showing the builds in the past, and we can review the project live while multiple agents are working on it.\" Done so far (§0.61): This computer gathers Claude Code, Vision Code's and Foundation's T3 sessions by repository, knows its GitHub, frames the running app and opens a T3 thread from its card. Next: a session as its own card (a primitive like a chat card: its live steps and last words; a T3 thread continuable from it), wired to the project's app card; commits and CI runs on the project section's timeline; the neuron view showing a session's inputs (the repository, the brief) and outputs (the branch, the PR, the preview). Then Vision's T3 fork's changes (card vision-code-0-1)."
+      "body": "Josh, 2026-12-09: \"a Grid that is showing all of the agents that are working together in different sessions on the same project … sessions can be live much like chatform chats in the grid as well as a primitive, you can see the sessions connected to a section that has the vibe coded app running and building, that knows it's github repo, and the neuron view is fully hooked up. the timeline is showing the builds in the past, and we can review the project live while multiple agents are working on it.\" Done so far (§0.61): This computer gathers Claude Code, Vision Code's and Foundation's T3 sessions by repository, knows its GitHub, frames the running app and opens a T3 thread from its card. Next: a session as its own card (a primitive like a chat card: its live steps and last words; a T3 thread continuable from it), wired to the project's app card; commits and CI runs on the project section's timeline; the neuron view showing a session's inputs (the repository, the brief) and outputs (the branch, the PR, the preview). Then Vision's T3 fork's changes (card vision-code-0-1).",
+      "issue": 364
     },
     {
       "id": "vision-code-0-1",
