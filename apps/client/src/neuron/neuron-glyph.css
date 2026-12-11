@@ -1,0 +1,54 @@
+/* The neuron mark at work (NeuronGlyph.tsx; 2026-12-10, Josh: "neuron view icon can be made a little better as well,
+   or animated when you roll over it"): on a button under the pointer, a dash runs in along the left lanes and out
+   along the right ones, and the body breathes with its ring. */
+.neuron-mark :is(.neuron-in, .neuron-out) {
+  stroke-dasharray: 3 2.2;
+  stroke-dashoffset: 0;
+}
+.neuron-mark :is(.neuron-ring, .neuron-body) {
+  transform-box: fill-box;
+  transform-origin: 50% 50%;
+}
+:is(button, a, [role="button"], [role="menuitem"]):is(:hover, :focus-visible) > .neuron-mark .neuron-in {
+  animation: neuron-flow-in 0.9s linear infinite;
+}
+:is(button, a, [role="button"], [role="menuitem"]):is(:hover, :focus-visible) > .neuron-mark .neuron-out {
+  animation: neuron-flow-out 0.9s linear infinite;
+}
+:is(button, a, [role="button"], [role="menuitem"]):is(:hover, :focus-visible) > .neuron-mark .neuron-body {
+  animation: neuron-breathe 1.8s var(--ease-out-soft) infinite;
+}
+:is(button, a, [role="button"], [role="menuitem"]):is(:hover, :focus-visible) > .neuron-mark .neuron-ring {
+  animation: neuron-ring 1.8s var(--ease-out-soft) infinite;
+}
+/* the path runs from the edge to the body on both sides, so in counts down and out counts up */
+@keyframes neuron-flow-in {
+  to {
+    stroke-dashoffset: -5.2;
+  }
+}
+@keyframes neuron-flow-out {
+  to {
+    stroke-dashoffset: 5.2;
+  }
+}
+@keyframes neuron-breathe {
+  50% {
+    transform: scale(1.18);
+  }
+}
+@keyframes neuron-ring {
+  0% {
+    transform: scale(0.85);
+    opacity: 0.55;
+  }
+  100% {
+    transform: scale(1.3);
+    opacity: 0;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .neuron-mark * {
+    animation: none !important;
+  }
+}

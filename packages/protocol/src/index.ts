@@ -18,6 +18,7 @@ import type { CouncilRole } from "./council.ts";
 import type { NodeDoc } from "./nodes.ts";
 import type { ToolDoc, ToolRunState } from "./formtools.ts";
 import type { ReviewDoc, ReviewEvent } from "./reviews.ts";
+import type { CheckItem, ChecklistDoc } from "./checklists.ts";
 import type { MachineHosted } from "./hosted.ts";
 export * from "./characters.ts";
 export * from "./collections.ts";
@@ -34,6 +35,7 @@ export * from "./council.ts";
 export * from "./plan.ts";
 export * from "./formtools.ts";
 export * from "./reviews.ts";
+export * from "./checklists.ts";
 // the spreadsheet engine (2026-12-04: one for the browser and the server, so an agent reads what a person sees)
 export * from "./sheet/formula.ts";
 export * from "./sheet/workbook.ts";
@@ -73,6 +75,7 @@ export const BOARD = {
   arrows: "arrows", // id → ArrowDoc (schema 7: Flowform connectors and dataflow wires, kept apart from links so flows never run over them)
   legacy: "legacy", // old root name → its entries, whole (schema 7: Flowform roots Foundation has no place for; never dropped)
   reviews: "reviews", // review card id → ReviewEvent[] (its timed notes and their statuses, merged by event id; kept by the server alone, reviews.ts)
+  checklists: "checklists", // checklist card id → CheckItem[] (its rules and checks, who checked each and when; kept by the server alone, checklists.ts)
 } as const;
 
 /** the place that means "the whole grid" in the board's `agents` map */
@@ -226,6 +229,16 @@ interface ObjectBaseDoc extends ObjectV7Fields {
   free?: boolean;
 }
 
+export interface TableCopiedFrom {
+  label: string;
+  url?: string;
+  /** the card on this grid it was read from */
+  card?: string;
+  /** who copied it, by name (the session's) */
+  by?: string;
+  at: number;
+}
+
 export interface TableDoc extends ObjectBaseDoc, TableV7Fields {
   kind: "table";
   cols: number;
@@ -250,6 +263,19 @@ export interface TableDoc extends ObjectBaseDoc, TableV7Fields {
   filters?: (CellTest | null)[];
   /** conditional marks (tablecells.ts CellMark): a cell that passes its column's test is tinted in the mark's tone */
   marks?: CellMark[];
+  /**
+   * Widths of its columns and heights of its rows, by index, in grid px (2026-12-10, Josh: "I can't resize the columns
+   * and rows to see more information"): a column's edge in its letters, or a row's edge in its numbers, is pulled.
+   * Unset, or null at an index: the standard size. A row taller than standard wraps its words.
+   */
+  colWidths?: (number | null)[];
+  rowHeights?: (number | null)[];
+  /**
+   * Where its rows were copied from, when they were copied rather than wired (2026-12-10): a page an agent read, a
+   * card on the grid. Who copied them is the session's (tools.ts add_table). A wired table says its source from its
+   * wire and the board's `flows` map instead, live.
+   */
+  copiedFrom?: TableCopiedFrom;
   /**
    * Whether row 1 is the header (2026-12-09): a sort and a filter leave a header where it is, and it is drawn as one.
    * Unset, it is read from what row 1 holds (tablecells.ts looksLikeHeader): words, and no numbers.
@@ -422,6 +448,7 @@ export type PanelKind =
   | "node" // a logic node on the wires (nodes.ts): `logic` says which op and how it's set; the server runs it
   | "tool" // one of Vision's design tools (formtools.ts): `tool` says which and its values; a person presses Run, the server runs it on its computer
   | "review" // a review film from Creation (2026-12-06, reviews.ts): `review` says which film; its timed notes are the board's `reviews` map, the server's alone
+  | "checklist" // rules and checks as a stack of cards (2026-12-10, checklists.ts): each open, passing, failing or not applicable, with who checked it; its items are the board's `checklists` map, the server's alone
   | "chat"; // a ChatForm conversation on the grid (2026-11-25): `channel` is its id and `chatServer` the chat server it lives on. A reference only: who may read it, its name when it's private, and every word said stay the chat server's
 
 export interface Port {
@@ -460,6 +487,8 @@ export interface PanelDoc extends ObjectBaseDoc, PanelV7Fields {
   logic?: NodeDoc;
   /** a "tool" card's tool and the values set on it (formtools.ts); its runs are in the board's `toolRuns` map */
   tool?: ToolDoc;
+  /** a "checklist" card's source (checklists.ts); its items are in the board's `checklists` map */
+  checks?: ChecklistDoc;
   /** a "review" card's film (reviews.ts); its notes are in the board's `reviews` map */
   review?: ReviewDoc;
   /** connector id for panel === "connector" */
@@ -1132,6 +1161,7 @@ export function boardMaps(doc: Y.Doc) {
     arrows: doc.getMap<ArrowDoc>(BOARD.arrows),
     legacy: doc.getMap<Legacy>(BOARD.legacy),
     reviews: doc.getMap<ReviewEvent[]>(BOARD.reviews),
+    checklists: doc.getMap<CheckItem[]>(BOARD.checklists),
   };
 }
 

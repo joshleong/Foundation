@@ -1,5 +1,9 @@
 # Flow: bays, lanes, tags and carriers
 
+Read this before drawing or changing a node flow: ports on a card's edges, the wires between
+cards, the words on a wire, and what travels along it while work runs. The canvas they sit on is
+`canvas.md`; the same flow as an isometric floor is `floor.md`.
+
 A flow is a factory floor seen from above. Cards are stations. Ports are bays. Wires are lanes.
 What runs along them is the work.
 
@@ -40,16 +44,19 @@ and outputs."
   - on a timetable or a stream: the tab's mark is a ring that ticks when it fires;
   - held for the owner: the tab is closed (a flat edge) until accepted.
 - Shape also says type where the project has type shapes; colour is never the only signal.
-- The target is at least 24 px even when the mark is 8. Pointed at, a bay opens a little (the tab
+- The target is at least 24 px on screen, at every zoom the canvas shows bays, even when the mark
+  is 8 (`canvas.md`, What keeps its size). Pointed at, a bay opens a little (the tab
   grows 2 px); while a wire is carried, bays that can take it open and the rest close flat.
 
 ## Lanes (wires)
 
-The project's routing rules stand (`wireGeometry`: horizontal, vertical and 45° only; a straight
+The project's routing rules stand (its routing module, which `project.md` names: horizontal,
+vertical and 45° only; a straight
 lead out of and into every bay; long rounded turns; never through a card; parallel lanes where
 wires share a bay; the under wire is cut at a crossing). This chapter adds how a lane is drawn.
 
-- 1.5 to 2 px, in its kind's colour at rest strength; full strength when it holds something.
+- 1.5 to 2 px on screen at every zoom (the line-weight steps, `language.md`), in its kind's colour
+  at rest strength; full strength when it holds something.
 - It leaves and enters a bay **on the bay's axis**, so the tab and the first run of the wire are
   one continuous form.
 - An arrowhead only where direction is not obvious from the bays (a lane going back, a tee).
@@ -63,6 +70,8 @@ wires share a bay; the under wire is cut at a crossing). This chapter adds how a
   crosses, the line tunnels. The bed ends under the bay's tab, so tab, bed and line are one form.
   The owner: "the light grey routes below the data lines are important ... highway, road like city
   like routes between the cards". Check a board of 20 or more lanes: the beds must not go muddy.
+- Wires and their beds sit on their own layer, under containers and cards at rest (`language.md`,
+  rule 2); a picked lane may come up to show its whole path.
 
 ## Tags (conditions and filters on a lane)
 
@@ -90,6 +99,8 @@ When a station runs, its inputs arrive as small carriers travelling the lanes in
 - While a lane flows, a quiet dash moves along its bed the way the work goes, besides the
   carriers; it stops when the lane stops.
 - With reduced motion, there is no travel and no moving dash: the bay fills and the lane brightens.
+  A dash that is the only sign a lane is running becomes a still, brighter bed, never a loop left
+  cycling (`language.md`, rule 8).
 
 ## Rules between sections and cards
 

@@ -27,9 +27,14 @@ import { useFileSrc } from "../lib/fileSrc";
 import { serverUrl, uploadFile } from "../lib/api";
 import { imageFileToDataURL, linkLabel, openExternal } from "../utils/media";
 import { colToName } from "../engine/formula";
+import "./table-sizes.css";
 import {
   CELL_H,
-  CELL_W,
+  colLeft,
+  colWidthOf,
+  rowHeightOf,
+  setColWidth,
+  setRowHeight,
   COLHEAD_H,
   HEADER_H,
   ROWNUM_W,
@@ -951,7 +956,8 @@ export const TableView = memo(function TableView({ table, framePos, isActive, ge
             (miss ? " is-unfound" : "") +
             (isDrop ? " droppable" : "") +
             (inPick ? " in-pick" : "") +
-            (header && r === 0 ? " is-head" : "")
+            (header && r === 0 ? " is-head" : "") +
+            (rowHeightOf(table, r) > CELL_H ? " is-tall" : "")
           }
           style={{ gridColumn: c + 2, gridRow: lineOf.get(r) }}
           data-col-type={type === "text" ? undefined : type}
@@ -982,6 +988,50 @@ export const TableView = memo(function TableView({ table, framePos, isActive, ge
     }
   }
 
+  // a column's edge (in its letters) or a row's (in its numbers), pulled: its width or height; a double press: back
+  // to standard. In grid px, whatever the zoom
+  const edgeDrag = (kind: "col" | "row", at: number) => (e: React.PointerEvent<HTMLElement>) => {
+    if (e.button !== 0) return;
+    e.stopPropagation();
+    e.preventDefault();
+    const el = e.currentTarget;
+    const start = kind === "col" ? e.clientX : e.clientY;
+    const was = kind === "col" ? colWidthOf(table, at) : rowHeightOf(table, at);
+    const k = getScale() || 1;
+    el.setPointerCapture(e.pointerId);
+    el.classList.add("is-pulling");
+    const move = (ev: PointerEvent) => {
+      const d = ((kind === "col" ? ev.clientX : ev.clientY) - start) / k;
+      (kind === "col" ? setColWidth : setRowHeight)(table.id, at, was + d);
+    };
+    const up = () => {
+      el.classList.remove("is-pulling");
+      el.removeEventListener("pointermove", move);
+      el.removeEventListener("pointerup", up);
+      el.removeEventListener("pointercancel", up);
+    };
+    el.addEventListener("pointermove", move);
+    el.addEventListener("pointerup", up);
+    el.addEventListener("pointercancel", up);
+  };
+  const edge = (kind: "col" | "row", at: number) =>
+    canWrite ? (
+      <span
+        className={`table-edge is-${kind}`}
+        role="separator"
+        aria-orientation={kind === "col" ? "vertical" : "horizontal"}
+        aria-label={kind === "col" ? `Width of column ${colToName(at)}` : `Height of row ${at + 1}`}
+        data-tip={kind === "col" ? "Pull to widen · double-click: standard" : "Pull to make taller · double-click: standard"}
+        data-table-edge={`${kind}:${at}`}
+        onPointerDown={edgeDrag(kind, at)}
+        onMouseDown={(e) => e.stopPropagation()}
+        onClick={(e) => e.stopPropagation()}
+        onDoubleClick={(e) => {
+          e.stopPropagation();
+          (kind === "col" ? setColWidth : setRowHeight)(table.id, at, null);
+        }}
+      />
+    ) : null;
   const colHeads = [];
   for (let c = 0; c < table.cols; c++) {
     const type = typeOf(c);
@@ -1029,6 +1079,7 @@ export const TableView = memo(function TableView({ table, framePos, isActive, ge
             ▾
           </button>
         )}
+        {edge("col", c)}
       </div>,
     );
   }
@@ -1051,6 +1102,7 @@ export const TableView = memo(function TableView({ table, framePos, isActive, ge
         onContextMenu={(e) => openRowMenu(e, r)}
       >
         {r + 1}
+        {edge("row", r)}
       </div>,
     );
   }
@@ -1076,7 +1128,7 @@ export const TableView = memo(function TableView({ table, framePos, isActive, ge
     <div
       ref={rootRef}
       className={"table-anchor" + (table.pinned ? " is-pinned" : "") + (table.folded ? " is-folded" : "") + (sized ? " is-sized" : "")}
-      style={{ width: table.pinned ? ROWNUM_W + table.cols * CELL_W : box.w }}
+      style={{ width: table.pinned ? ROWNUM_W + colLeft(table, table.cols) : box.w }}
     >
       <motion.div
         className={"table-card" + (isActive ? " ctx-active" : "")}
@@ -1190,8 +1242,8 @@ export const TableView = memo(function TableView({ table, framePos, isActive, ge
           onKeyDown={onKeyDown}
           onPaste={onSheetPaste}
           style={{
-            gridTemplateColumns: `${ROWNUM_W}px repeat(${table.cols}, ${CELL_W}px)`,
-            gridTemplateRows: `${COLHEAD_H}px repeat(${vis.length}, ${CELL_H}px)`,
+            gridTemplateColumns: `${ROWNUM_W}px ${Array.from({ length: table.cols }, (_, c) => `${colWidthOf(table, c)}px`).join(" ")}`,
+            gridTemplateRows: `${COLHEAD_H}px ${vis.map((r) => `${rowHeightOf(table, r)}px`).join(" ")}`,
           }}
           onCopy={(e) => onSheetCopy(e, false)}
           onCut={(e) => onSheetCopy(e, true)}

@@ -1,5 +1,11 @@
 # Cards
 
+Read this before drawing or changing a card: anything on a canvas or in a list that stands for one
+object you could pick up (a note, a picture, a table, a run, a machine, a station in a flow). It
+covers the card's two tones, its chrome in use, who put it there, stacks, the face, state and
+selection, and its sizes. A container that holds cards is `sections.md`; the ring for what is
+picked is `tables.md`, What is picked; the ports on a card's edges are `flow.md`.
+
 A card is two things: a **carrier** and a **face**.
 
 ```
@@ -20,13 +26,15 @@ A card is two things: a **carrier** and a **face**.
 - A light grey step off the ground (ink mixed into paper, about 6 %), with no border. Its corner
   is the face's corner plus the inset, so the two curves are concentric.
 - It holds everything *about* the card: kind tile, title, a meta line, the state mark, the bays
-  on its edges, the status and the one action. This is the meta level; it is what you grab, and the whole
-  carrier outside its buttons is the drag handle.
+  on its edges, the status and the one action. This is the meta level; it is what you grab. Where a
+  card has a bar, the bar is its one drag handle and a press on its body never picks it up
+  (`canvas.md`, What a press grabs); where it has none, the whole carrier outside its buttons is
+  the handle.
 - The head: a kind tile, the title in semibold, and under it a meta line in small muted type that
-  says where and when ("this computer · 12:45", "Apr – Sep 2025"). Two lines, not one tall bar.
+  says where and when ("this computer · 12:45", "Apr to Sep 2025"). Two lines, not one tall bar.
 - The inset between carrier and face is one value on all four sides.
-- Where a surface keeps chrome hidden at rest (Foundation's cards), the carrier is that chrome: it
-  slides out from behind the face on hover and the face does not move.
+- Where a surface keeps chrome hidden at rest, the carrier is that chrome: it slides out from behind
+  the face when a hand is on the card, and the face does not move.
 - The face's own stroke is the faintest line that still reads on the ground (about 10 % of ink).
   The carrier does the framing; the stroke only keeps a white face off white paper.
 - A resize is said by the carrier, not by a mark of its own: the part of the rim that would move
@@ -38,29 +46,47 @@ A card is two things: a **carrier** and a **face**.
 - With the interface hidden (presenting), the carrier stays the same form in a fainter tone, about
   half way back to the face.
 
-## Chrome in use: the note's interaction for every primitive
+## Chrome in use: one pattern for every primitive
 
-The owner, 2026-12-09: "the slack primitive and all primitives should follow this UI pattern to add
-features and formatting to them."
+The owner, 2026-12-09: "the [chat] primitive and all primitives should follow this UI pattern to
+add features and formatting to them."
 
 - **One pattern for every primitive.** At rest a card is its content. In use, its bar slides out
   above (what you do to the card) and its tray slides out below (what you do with what it holds: a
   note's formatting, a chat's composer options, a file's actions, a picture's fit and crop). Both are
-  the carrier; the face does not move.
+  the carrier; the face does not move, and nothing in the card moves for its chrome.
+- **Above is the card, below is what it holds.** What chooses or names the thing (which one of
+  several, its name, its view, open, dock, close) goes on the bar; what changes its content goes on
+  the tray. A tray action is an icon, a name where it needs one, and a line between groups.
 - **A primitive's own features go in its tray.** Not in a row inside the face, not in a panel of
   their own, not in a second bar. A new primitive with features starts by listing what goes above
   and what goes below.
 - **A container is the exception.** A surface whose name a person reads and edits while working
-  inside it (a section) keeps its head out at rest (`sections.md`).
+  inside it (a section) has a head and a foot of its own; what they hold is `sections.md`.
 - **Every primitive's chrome is the same size and the same parts.** The owner, 2026-12-09, of a
   picture's first tray: "too large, keep it in the same tightness as notes, and some of that
   functionality should be at the top of the image, the icons are the wrong color as well, try to keep
   the UI unified." A new primitive does not get a chrome of its own: it takes the bar every card
-  wears and one line of tools below at the height of the reference card's (the note's), drawn with
-  that card's buttons, in its icon colour, with its separators. What chooses or names the thing
-  (which one of several, its name, its view) goes on the bar; what changes its content goes on the
-  line. Words under an icon, a second row or a taller tray need a reason the reference card would
-  share.
+  wears and one line of tools below at the height of the reference card's (the project names it in
+  `project.md`; for example a note), drawn with that card's buttons, in its icon colour, with its
+  separators. Words under an icon, a second row or a taller tray need a reason the reference card
+  would share.
+- **The chrome is a component, and the sameness is a test.** The bar, the tray line and the icon
+  button are shared components with tokens for their measures (bar height, tray line height, button
+  size, the linger), and every kind of card renders its chrome through them. A browser check puts
+  one of each kind on a surface, brings each one's chrome out, and asserts the measures and icon
+  colour equal the reference card's (`language.md`, rule 4).
+- **A slide, not a fade.** The owner, 2026-12-05: "I don't like the fade in of the options." Chrome
+  slides from the edge it belongs to, on the project's quick duration and its soft ease-out, and
+  leaves the same way. It never fades, and it never comes in from the top over a name a person is
+  reading.
+- **Reachable.** The chrome meets the face with no gap, or the gap is bridged, so the pointer can
+  cross from the card to its chrome without the chrome leaving. It lingers a beat (a token) after
+  the pointer leaves.
+- **On call for the one in hand.** Only the card under the pointer, or the one picked, shows its
+  chrome. Pointing at one card never brings out its neighbours' tools.
+- **Hover is gated.** Chrome and any other hover-only visual sits behind a hover-capable media query;
+  on touch the same tools come out on a tap or a pick.
 
 ## Who put it here
 
@@ -105,11 +131,12 @@ and their fit inside the image frame."
   right edge.
 - **Figure tiles:** label above in small muted type; the figure large, semibold, tabular; its unit
   after it, small and muted; a change chip beside it only when the change has a meaning (good or
-  bad, in the state colours, with its sign).
+  bad, in the state colours, with its sign). A live figure says its source and its age, quietly,
+  in the meta line or on hover; an estimate says estimate.
 - **The visualization is the signal.** Drawn from the data the card holds: a curve, a waveform, a
   frustum, a floor. Recessive grid, round ticks, labels at line ends, one hue on the series in
   question and greys for the rest. A forecast or anything not yet real is dashed or hatched, never
-  just paler.
+  just paler (`craft/data.md`).
 - **Rows:** name left in muted, value right in ink, tabular; at most four before the card opens
   into its editor.
 - Empty: the face keeps its frame and says what to wire or do, in one line.
@@ -120,24 +147,28 @@ and their fit inside the image frame."
 |---|---|---|
 | At rest | carrier tone | nothing |
 | Pointed at | one step darker | action buttons appear |
-| Selected | one step darker again, a 1 px ring in ink at about 55 %, lifted one shadow step | nothing |
-| Queued / running | carrier tone | a spinner or progress ring in the head; the status line counts |
+| Picked | one step darker again, the one selection ring (`tables.md`, What is picked), lifted one shadow step | nothing |
+| Queued / running | carrier tone, the layout unchanged | the project's working mark (`project.md`: a spinner, a progress ring or a sheen); the status line counts |
 | Waiting for the owner | a pale tint of the waiting colour | the waiting mark and word |
 | Failed | a pale tint of the danger colour | the danger mark; the status line says why |
 | Done | carrier tone | a small check, then it fades to nothing on the next edit |
 
 Never a border thicker than 1.5 px, never the accent or pure ink as a frame, never a stripe.
-Focus from the keyboard is the system's focus ring, drawn once round the carrier.
+Focus from the keyboard is the system's focus ring, drawn once round the carrier, and never beside
+the selection ring on the same card (`language.md`, rule 3). A card that is working keeps its
+layout and keeps answering: what it already shows stays readable and pressable, and only the part
+that waits says so.
 
 ## Sizes
 
-Named by role; the project's values are in `project.md`.
+Named by role, on the default scale (`language.md`); the project's tokens are in `project.md`.
 
 - Carrier inset: 4. Head padding: 8 top, 12 sides. Face padding: 12. Gaps: 12 between groups, 8
   between a label and its control, 4 between a label and its figure.
 - Title: the 13 px role, semibold. Meta and labels: the 11 px role. Rows and controls: 12.
-  Figures: 18 to 22, semibold, tabular.
-- Kind tile: 20 px with a 12 to 14 px icon. Head buttons: 24 px. The one action: the button height.
+  Figures: the 20 px role, semibold, tabular; one hero figure may take 24.
+- Kind tile: 20 px with a 14 px icon. Head buttons: the 24 px control height, with a hit pad where
+  the canvas zooms out (`canvas.md`). The one action: the 32 px control height.
 - Widths come from a short scale (for example 240, 300, 360, 480), not from each card's content.
 
 ## Check
@@ -146,3 +177,7 @@ Named by role; the project's values are in `project.md`.
   picture).
 - The grab test: can you tell where to hold it without reading?
 - Cover the title: can you still tell what kind of thing it is from its face?
+- Put it beside the reference card with both chromes out: same bar, same tray height, same buttons,
+  same icon colour?
+- Pick it, then pick a table cell and a section: is it the same ring?
+- Take a 2× close-up of every state in the table above, in every theme.

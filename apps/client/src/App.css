@@ -2816,14 +2816,6 @@ body.is-connecting .frame-card {
 [data-card-chrome] .oncall-cell.is-chat-demo {
   width: auto;
 }
-/* a section's head at rest and forward (CardChromeDemo SectionHead) */
-.carrier-demo-section {
-  position: relative;
-  height: 120px;
-}
-.carrier-demo-section > .section-card {
-  inset: 0;
-}
 /* a CAD card with its chrome out, and its part in each look (design/CadLooksDemo.tsx) */
 [data-cad-looks] {
   margin-top: var(--space-5);

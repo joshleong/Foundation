@@ -12,7 +12,8 @@
 
 import { useSyncExternalStore } from "react";
 import { cellRef, NODE_H, NODE_W } from "@foundation/protocol";
-import { REVIEW_H, REVIEW_W, TOOL_H, TOOL_W } from "@foundation/protocol";
+import type { TableCopiedFrom } from "@foundation/protocol";
+import { CHECKLIST_H, CHECKLIST_W, REVIEW_H, REVIEW_W, TOOL_H, TOOL_W } from "@foundation/protocol";
 import type { CellMark, CellTest, ColumnType, MapPlace } from "@foundation/protocol";
 import { compareForSort, looksLikeHeader, passesTest, readMarks } from "@foundation/protocol";
 import { shiftRaw } from "../sheets/sheetOps";
@@ -64,6 +65,11 @@ export interface TableMeta extends ObjectBase {
   filters?: (CellTest | null)[];
   /** conditional marks (protocol TableDoc.marks) */
   marks?: CellMark[];
+  /** its columns' widths and rows' heights where a person pulled them (protocol TableDoc.colWidths, rowHeights) */
+  colWidths?: (number | null)[];
+  rowHeights?: (number | null)[];
+  /** where its rows were copied from, when not wired (protocol TableDoc.copiedFrom) */
+  copiedFrom?: TableCopiedFrom;
   /** whether row 1 is the header; unset, read from what it holds (protocol TableDoc.headerRow) */
   headerRow?: boolean;
 }
@@ -241,11 +247,27 @@ export const SECTION_HEADER = 42;
 export const SECTION_INSET = 20;
 export const CONTENT_PAD = 28;
 
+/** a column's width and a row's height, as pulled or standard */
+export const COL_MIN = 56;
+export const COL_MAX = 960;
+export const ROW_MIN = 28;
+export const ROW_MAX = 480;
+export const colWidthOf = (t: { colWidths?: (number | null)[] }, c: number) => t.colWidths?.[c] ?? CELL_W;
+export const rowHeightOf = (t: { rowHeights?: (number | null)[] }, r: number) => t.rowHeights?.[r] ?? CELL_H;
+/** where column `c` starts, from the cells' left edge (after the row numbers) */
+export function colLeft(t: { colWidths?: (number | null)[] }, c: number): number {
+  let x = 0;
+  for (let i = 0; i < c; i++) x += colWidthOf(t, i);
+  return x;
+}
+
 /** a table's cells, whole */
-export function tableCellsSize(t: { cols: number; rows: number }) {
+export function tableCellsSize(t: { cols: number; rows: number; colWidths?: (number | null)[]; rowHeights?: (number | null)[] }) {
+  let h = 0;
+  for (let r = 0; r < t.rows; r++) h += rowHeightOf(t, r);
   return {
-    w: ROWNUM_W + t.cols * CELL_W,
-    h: HEADER_H + COLHEAD_H + t.rows * CELL_H,
+    w: ROWNUM_W + colLeft(t, t.cols),
+    h: HEADER_H + COLHEAD_H + h,
   };
 }
 
@@ -2874,6 +2896,22 @@ export function setTableFeed(id: string, feed: TableFeed) {
   set({ tables: { ...state.tables, [id]: { ...t, feed: next } } });
 }
 
+/** a person pulled a column's edge (or a row's): its width (height) from now on; null back to standard */
+function setSize(id: string, key: "colWidths" | "rowHeights", at: number, px: number | null, lo: number, hi: number, std: number) {
+  const t = state.tables[id];
+  if (!t || at < 0) return;
+  const v = px === null ? null : Math.round(Math.max(lo, Math.min(hi, px)));
+  const xs: (number | null)[] = [...(t[key] ?? [])];
+  while (xs.length <= at) xs.push(null);
+  xs[at] = v === std ? null : v;
+  while (xs.length && xs[xs.length - 1] === null) xs.pop();
+  if (JSON.stringify(xs) === JSON.stringify(t[key] ?? [])) return;
+  const { [key]: _was, ...rest } = t;
+  set({ tables: { ...state.tables, [id]: xs.length ? { ...rest, [key]: xs } : (rest as TableMeta) } });
+}
+export const setColWidth = (id: string, c: number, px: number | null) => setSize(id, "colWidths", c, px, COL_MIN, COL_MAX, CELL_W);
+export const setRowHeight = (id: string, r: number, px: number | null) => setSize(id, "rowHeights", r, px, ROW_MIN, ROW_MAX, CELL_H);
+
 export function resizeTable(id: string, cols: number, rows: number) {
   const t = state.tables[id];
   if (!t) return;
@@ -2928,14 +2966,15 @@ function remapCols(t: TableMeta, to: (c: number) => number | null): TableMeta {
     while (out.length && out[out.length - 1] === null) out.pop();
     return out.length ? out : undefined;
   };
-  const { colTypes: _t, filters: _f, marks: _m, ...rest } = t;
+  const { colTypes: _t, filters: _f, marks: _m, colWidths: _w, ...rest } = t;
   const colTypes = byCol(t.colTypes);
   const filters = byCol(t.filters);
+  const colWidths = byCol(t.colWidths);
   const marks = readMarks(t.marks).flatMap((m) => {
     const col = to(m.col);
     return col === null || col >= t.cols ? [] : [{ ...m, col }];
   });
-  return { ...rest, ...(colTypes ? { colTypes } : {}), ...(filters ? { filters } : {}), ...(marks.length ? { marks } : {}) };
+  return { ...rest, ...(colTypes ? { colTypes } : {}), ...(filters ? { filters } : {}), ...(colWidths ? { colWidths } : {}), ...(marks.length ? { marks } : {}) };
 }
 
 /** whether row 1 is the table's header: as a person said, else as it reads (words, no numbers) */
@@ -3198,6 +3237,7 @@ const PANEL_SIZE: Record<PanelMeta["panel"], [number, number]> = {
   node: [NODE_W, NODE_H],
   tool: [TOOL_W, TOOL_H],
   review: [REVIEW_W, REVIEW_H],
+  checklist: [CHECKLIST_W, CHECKLIST_H],
 };
 
 export function addPanel(

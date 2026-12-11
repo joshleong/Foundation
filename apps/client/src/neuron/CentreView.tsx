@@ -10,6 +10,7 @@
  * (useFileSrc), nothing else is fetched.
  */
 
+import { useTableSource } from "../components/TableFeed";
 import { useState } from "react";
 import { isTicked, parsePlaceRaw, type ColumnType } from "@foundation/protocol";
 import { useFileSrc } from "../lib/fileSrc";
@@ -202,6 +203,9 @@ function Side({ dir, list: all, none }: { dir: "in" | "out"; list: NeuronGive[];
   );
 }
 
+/** longer than this, a fact is words, not a figure: it takes its own row in the ledger */
+const FIGURE = 14;
+
 /** a picture's or a pile's facts, as figures with their names under them */
 function factsOf(p: NeuronPrimitive, size: string | null): Array<[string, string]> {
   if (p.kind !== "media" || p.media !== "image") return [];
@@ -218,9 +222,11 @@ function factsOf(p: NeuronPrimitive, size: string | null): Array<[string, string
  * in two columns (2026-12-10, Josh: "the meta data text can be better organized at the bottom … better fonts and
  * padding and spacing"). One reading order, left to right and top to bottom, hairlines between the parts.
  */
-export function CentreView({ centre, glyph, kindWord }: { centre: NeuronCentre; glyph: string; kindWord: string }) {
+export function CentreView({ centre, glyph, kindWord, cardId }: { centre: NeuronCentre; glyph: string; kindWord: string; cardId?: string }) {
   const [size, setSize] = useState<string | null>(null);
-  const facts = factsOf(centre.primitive, size);
+  // a table says where its rows come from, live or copied, as the table's own strip does (TableFeed.tsx)
+  const source = useTableSource(centre.primitive.kind === "table" ? cardId : undefined);
+  const facts = [...factsOf(centre.primitive, size), ...source];
   return (
     <div className="neuron-centre" data-neuron-centre={centre.primitive.kind}>
       <Primitive p={centre.primitive} glyph={glyph} kindWord={kindWord} onSize={setSize} />
@@ -228,7 +234,8 @@ export function CentreView({ centre, glyph, kindWord }: { centre: NeuronCentre; 
         {facts.length > 0 && (
           <dl className="neuron-facts" data-neuron-facts>
             {facts.map(([k, v]) => (
-              <div key={k}>
+              // a figure (5, 1 of 5, 1400 × 788) sits in a cell; words (where a table's rows come from) take the row
+              <div key={k} className={v.length > FIGURE ? "is-words" : undefined}>
                 <dt>{k}</dt>
                 <dd>{v}</dd>
               </div>
