@@ -22,6 +22,7 @@ import { useEffect, useRef, useState } from "react";
 import { useCapabilities } from "../lib/capabilities";
 import { HOLDS_KEYS } from "../lib/keysHeld";
 import { hostOf, useHostBrowser } from "./hostBrowser";
+import { SignInOfferSheet, SignInsPill } from "./SignInOffer";
 import { toast, useUi } from "../state/ui";
 import { openExternal } from "../utils/media";
 import { openUrlAsPanel } from "./CommandBar";
@@ -182,6 +183,7 @@ function HostBrowser() {
           <i className={`f-dot${agents ? " is-agent" : ""}`} aria-hidden />
           <span className="btool-agents-word">Agents</span>
         </button>
+        <SignInsPill list={b.signIns} onForget={b.forgetSignIn} />
       </form>
       <div className={`btool-load${state === "open" && tab?.loading ? " is-on" : ""}`} aria-hidden />
       <div
@@ -219,6 +221,7 @@ function HostBrowser() {
             </span>
           </div>
         )}
+        <SignInOfferSheet offer={b.offer} onAnswer={b.remember} />
         {dialog && (
           <div className="btool-veil">
             <form

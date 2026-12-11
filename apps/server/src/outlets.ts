@@ -86,6 +86,14 @@ export function pageRecords(t: PageTable): { columns: string[]; rows: FlowRecord
   return { columns, rows: t.rows.map((r) => Object.fromEntries(columns.map((c, i) => [c, r[i] ?? ""]))) };
 }
 
+const pathOf = (url: string) => {
+  try {
+    return new URL(url).pathname;
+  } catch {
+    return "";
+  }
+};
+
 function cardOf(boardId: string, panelId: string): PanelDoc {
   const o = boardMaps(getBoard(boardId).doc).objects.get(panelId);
   if (!o || o.kind !== "panel") throw new Error(`There's no app or connector card ${panelId} on this grid. read_board lists its cards.`);
@@ -110,17 +118,20 @@ async function read(boardId: string, panelId: string, who: OutletAsker): Promise
     const used = new Set<string>();
     const lists = page.tables.flatMap((t, i) => {
       const { columns, rows } = pageRecords(t);
-      let id = pageOutletId(columns);
+      // A table is known by its columns. What isn't a table (fields, a list of cards, headed text) is known by what it
+      // is, its heading and the page's path too, so a certification page's sections aren't taken for a parts page's.
+      let id = t.kind ? pageOutletId([t.kind, t.title, pathOf(page.url), ...columns]) : pageOutletId(columns);
       if (used.has(id)) id = `${id}~${i + 1}`;
       used.add(id);
       const port = portFor(id, false);
-      const name = t.title || `Table ${i + 1}`;
+      const name = t.kind === "fields" || t.kind === "sections" ? `${t.kind === "fields" ? "Fields" : "Headed text"}${page.title ? ` on “${page.title.slice(0, 60)}”` : ""}` : t.title || `Table ${i + 1}`;
+      const what = t.kind === "fields" ? "the label/value fields on " : t.kind === "sections" ? "each heading and its text on " : t.kind ? `the ${t.kind === "list" ? "list items" : "cards"} under “${name}” on ` : "";
       const from = t.csv
         ? `the CSV “${name}” from ${card.name}${t.total && t.total > rows.length ? ` (the first ${rows.length} of ${t.total} rows)` : ""}`
-        : `${card.name}'s page${page.title ? ` “${page.title.slice(0, 80)}”` : ""}${t.total && t.total > rows.length ? ` (it shows ${rows.length} of ${t.total} rows)` : ""}`;
+        : `${what}${card.name}'s page${page.title ? ` “${page.title.slice(0, 80)}”` : ""}${t.total && t.total > rows.length ? ` (it shows ${rows.length} of ${t.total} rows)` : ""}`;
       return [{ outlet: sampled({ ...outletOf(id, name, from, rows), columns, ...(port ? { port } : {}) }), rows }];
     });
-    return { card, kind: "page", lists, page: { url: page.url, grab: page.grab }, ...(lists.length ? {} : { why: `No table on the page ${card.name} is showing now, and it hasn't exported a CSV. Open the page in it that lists what you want (a table with a header row), or press its Export CSV, then look again.` }) };
+    return { card, kind: "page", lists, page: { url: page.url, grab: page.grab }, ...(lists.length ? {} : { why: `Nothing on the page ${card.name} is showing now reads as a list (no table, fields, list of cards or headed text), and it hasn't exported a CSV. Open the page in it that shows what you want, or press its Export CSV, then look again.` }) };
   }
   if (card.panel === "machine" && card.machine?.hosted) {
     // a hosted app's lists: its exporter run in the machine, its CSVs read back (hostedapps.ts)

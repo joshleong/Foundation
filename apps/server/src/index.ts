@@ -1576,7 +1576,8 @@ r.get("/api/boards/:id/pages/:panel/picture", (req, res) => {
   requireBoard(requireUser(req), req.params.id);
   const pic = pageIdsOk(req.params.id, req.params.panel) ? readPagePicture({ board: req.params.id, card: req.params.panel }) : null;
   if (!pic) throw new HttpError(404, "no picture of this page yet");
-  res.writeHead(200, { "content-type": "image/jpeg", "content-length": pic.jpeg.length, "cache-control": "private, no-cache", "x-content-type-options": "nosniff" });
+  // x-seen-at: when it was kept, so a card far off can ask (HEAD) whether there is a newer one than it shows
+  res.writeHead(200, { "content-type": "image/jpeg", "content-length": pic.jpeg.length, "cache-control": "private, no-cache", "x-content-type-options": "nosniff", "x-seen-at": String(pic.at) });
   res.end(req.method === "HEAD" ? undefined : pic.jpeg);
 });
 // what changed in Foundation's own code (changelog.ts): read-only, for anyone signed in

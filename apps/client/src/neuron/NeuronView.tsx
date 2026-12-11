@@ -550,7 +550,7 @@ function NeuronLive({ subject, from, leaving }: { subject: NeuronSubject; from: 
         onCsv={csv}
         onRefresh={refresh}
         onGoLive={(id) => {
-          allowPagesLive();
+          allowPagesLive(id);
           go(id);
         }}
         onTableCsv={tableCsv}

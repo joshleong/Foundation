@@ -41,8 +41,8 @@ export function openAppOnGrid(app: OpenableApp) {
   if (!activeBoard()) return void toast("Open a grid first: the app becomes a section of it.", "warn");
   const ui = getUi();
   const st = getState();
-  // a person's press: the browser may run the pages they come near, for this visit (an admin's)
-  if (app.signIn === "hyperform" && ui.role === "admin") allowPagesLive();
+  // a person's press: this app's card goes live (an admin's), and comes back live on this visit
+  if (app.signIn === "hyperform" && ui.role === "admin") allowPagesLive(app.url);
   const has = appCardOn(st.panels, app.url);
   if (has) {
     goGrid();
