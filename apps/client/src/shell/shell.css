@@ -1955,7 +1955,6 @@ body.is-carrying * {
   background: transparent;
   color: var(--color-mist);
   cursor: pointer;
-  transition: background-color var(--dur-quick) var(--ease-out-soft), color var(--dur-quick) var(--ease-out-soft);
 }
 .tool-glyph {
   font: 500 var(--text-16, 16px) / 1 var(--font-sans);
