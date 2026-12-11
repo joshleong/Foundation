@@ -2,8 +2,6 @@ import type { ReactNode } from "react";
 import { MenuBody, MenuScopeTab } from "../components/ContextMenu";
 import type { MenuGroup, MenuItem } from "../components/menuLayout";
 import { hintLabel, hintMarkup } from "../lib/scrollHint";
-import { FullscreenButton } from "../components/Fullscreen";
-import { keys } from "../lib/keys";
 
 /**
  * What the pointer does, on `#/design` ("Using a card"), 2026-11-17:
@@ -55,26 +53,6 @@ const LINES = [
   "Next: the 5-blade ring, then the duct with the longer lip.",
   "Open: salt fog on the magnet coating, and the cable gland.",
 ];
-
-/** an image card, as ObjectFrame draws one (chrome "icons") */
-function Picture({ state }: { state?: string }) {
-  return (
-    <div className={`frame-anchor chrome-icons chrome-demo oncall-static${state ? ` ${state}` : ""}`} style={{ width: 240 }}>
-      <div className="frame-card media-card">
-        <div className="frame-body media-body">
-          <div className="oncall-media" style={{ width: 240, height: 150 }} />
-        </div>
-        <div className="frame-corner">
-          <button className="frame-icon" aria-label="Invert on dark" data-tip="Invert on dark">
-            ◐
-          </button>
-          <FullscreenButton id="design-picture" round />
-        </div>
-        <div className="map-resize" data-tip="Resize" />
-      </div>
-    </div>
-  );
-}
 
 /** a note with more in it than fits, wearing the mark */
 function Scrolling({ x, children }: { x?: boolean; children?: ReactNode }) {
@@ -139,14 +117,6 @@ export function PointerDemo() {
   return (
     <div data-pointer-demo>
       <div className="adapt-row">
-        <div className="oncall-cell">
-          <Picture state="is-live-demo" />
-          <div className="effect-label">Live: put the pointer on it. Its buttons come in at the top right, full screen last; press anywhere else on it to pick it up</div>
-        </div>
-        <div className="oncall-cell">
-          <Picture state="is-hover" />
-          <div className="effect-label">An image or a video has no bar and no ✕: the picture is the handle; it goes from its right-click menu or with Delete, and {keys("mod+Z")} brings it back</div>
-        </div>
         <div className="oncall-cell">
           <Scrolling />
           <div className="effect-label">More in it than fits, pointer at rest: a 20 px mark by the scroll line, and the key. Its label: “{hintLabel()}”</div>

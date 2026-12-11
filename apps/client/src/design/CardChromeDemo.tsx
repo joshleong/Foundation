@@ -5,7 +5,7 @@ import { Timeline } from "../chat/Timeline";
 import { Composer } from "../chat/Composer";
 import type { MessageActions } from "../chat/Message";
 import { ChatCardFrame, ChatCardHead } from "../panels/ChatCardView";
-import { BareGlyph, MarkdownGlyph } from "../components/NoteView";
+import { BareGlyph } from "../components/NoteView";
 import { RichToolbar } from "../components/RichText";
 
 /**
@@ -44,13 +44,20 @@ function Card({ state, name, glyph, cardClass = "", extras, children, after, sty
             {name}
           </span>
           <div className="header-actions">
-            {extras}
+            {extras !== NOTE_BAR && extras}
             <button className="icon-btn" aria-label="Full screen" data-tip="Full screen">
               ⤢
             </button>
-            <button className="icon-btn float-btn" aria-label="Float freely" data-tip="Float freely">
-              ⌗
-            </button>
+            {/* a note's bar is its name, full screen, ⋯ and ✕ (2026-12-10): the rest is in the ⋯ menu */}
+            {extras === NOTE_BAR ? (
+              <button className="icon-btn frame-more" aria-label="More" data-tip="More: markdown, the background, frame it, neuron view, float">
+                ⋯
+              </button>
+            ) : (
+              <button className="icon-btn float-btn" aria-label="Float freely" data-tip="Float freely">
+                ⌗
+              </button>
+            )}
             <button className="icon-btn is-remove" aria-label="Remove" data-tip="Remove">
               ✕
             </button>
@@ -148,16 +155,9 @@ const Note = ({ scrolling = false, writing = false }: { scrolling?: boolean; wri
 );
 
 /** the note's own two buttons in its bar */
-const noteButtons = (
-  <>
-    <button className="icon-btn note-bare-btn" aria-label="No background" data-tip="Hide the background">
-      <BareGlyph off={false} />
-    </button>
-    <button className="icon-btn note-md-btn" aria-label="Markdown" data-tip="Write it as markdown">
-      <MarkdownGlyph />
-    </button>
-  </>
-);
+/** a note's bar: only the essentials, its own items in the ⋯ menu (NoteView barMenu) */
+const NOTE_BAR = <></>;
+const noteButtons = NOTE_BAR;
 
 const NOOP: MessageActions = { react: () => {}, reply: () => {}, pin: () => {}, copyLink: () => {}, markUnread: () => {}, edit: () => {}, saveEdit: () => {}, cancelEdit: () => {}, remove: () => {} };
 const ME = { id: "u_josh", name: "Josh Leong", handle: "josh.leong", color: "var(--viz-2)" };
@@ -195,36 +195,14 @@ function ChatCard({ bare }: { bare: boolean }) {
   );
 }
 
-/** a section, its head at rest or forward (the pointer on it): the same classes as SectionView's */
-function SectionHead({ forward }: { forward: boolean }) {
-  return (
-    <div className="carrier-demo-section">
-      <div className={`section-card${forward ? " is-hover" : ""}`}>
-        <div className="section-header" style={{ height: 42 }}>
-          <button type="button" className="section-name">Propulsion</button>
-          <span className="section-coords">B2</span>
-          <span className="section-count">3</span>
-        </div>
-        <div className="section-body" />
-      </div>
-    </div>
-  );
-}
-
 export function CardChromeDemo() {
   return (
     <div className="adapt-row" data-card-chrome>
       <div className="oncall-cell">
-        <Card name="Rim drive" state="is-live-demo" cardClass="note-card" extras={noteButtons}>
-          <Note />
-        </Card>
-        <div className="effect-label">Live: put the pointer on it. The bar and a 4 px rim grow out from behind the note as one light grey carrier, quickly and without a fade; the note doesn't move</div>
-      </div>
-      <div className="oncall-cell">
         <Card name="Rim drive" cardClass="note-card" extras={noteButtons}>
           <Note />
         </Card>
-        <div className="effect-label">At rest: the face alone (its paper, hairline and corners); no bar, no scroll line, no corner</div>
+        <div className="effect-label">At rest, and rolled over: the face alone (its paper, hairline and corners); no bar, no scroll line, no corner. A note's chrome comes with its selection, not the pointer (2026-12-09)</div>
       </div>
       {/* the carrier (2026-12-06): the chrome and a 4 px rim are one light grey carrier the white face sits on */}
       <div className="oncall-cell" data-carrier-demo>
@@ -233,19 +211,11 @@ export function CardChromeDemo() {
         </Card>
         <div className="effect-label">The carrier, chosen: the bar and the rim are one --carrier, its corners the card's + 4, concentric with the face's; the face keeps its place by the pixel; one ring round the carrier</div>
       </div>
-      <div className="oncall-cell" data-carrier-section="rest">
-        <SectionHead forward={false} />
-        <div className="effect-label">A section at rest: its name and pills on its own paper</div>
-      </div>
-      <div className="oncall-cell" data-carrier-section="forward">
-        <SectionHead forward />
-        <div className="effect-label">Pointer on the section: its head is its carrier, the same tone sliding down out of its top edge on the cards' clock, and 4 px of it round the section</div>
-      </div>
       <div className="oncall-cell">
-        <Card name="Rim drive" state="is-hover" cardClass="note-card" extras={noteButtons}>
+        <Card name="Rim drive" state="is-hover" cardClass="note-card ctx-active" extras={noteButtons}>
           <Note scrolling />
         </Card>
-        <div className="effect-label">Pointer on it: the bar on the face's top edge (36 tall, the carrier's head), a 2 px line by the edge says there is more</div>
+        <div className="effect-label">Picked, with more in it than fits: the bar on the face's top edge (36 tall, the carrier's head), a 2 px line by the edge says there is more</div>
       </div>
       {/* resizing reads on the carrier (2026-12-08): the rim's side or corner under the pointer takes --carrier-grab */}
       <div className="oncall-cell" data-carrier-grab="side">
