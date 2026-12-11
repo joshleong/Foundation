@@ -922,7 +922,8 @@
       "milestone": "apps",
       "area": "connectors",
       "status": "next",
-      "body": "Found 2026-12-10 (SPEC §0.64, §7): the agent pulled PartForm's Registered parts with Critical only ticked and got the 22 rows the page had drawn of 56. READ_TABLES reads the DOM, and a virtualised list draws only what is on screen.\n\nNext: when a table says more rows than it shows (aria-rowcount, a count on the page, or a scroller that is taller than its view), scroll its own scroller in the page's isolated world, a screen at a time, reading as it goes and keying rows by their first cells, then scroll back. It presses nothing and only happens on a read (card_outlets, pull, refresh), with the same leave. Then: a pulled page table read again when its page changes while live, not only on a press."
+      "body": "Found 2026-12-10 (SPEC §0.64, §7): the agent pulled PartForm's Registered parts with Critical only ticked and got the 22 rows the page had drawn of 56. READ_TABLES reads the DOM, and a virtualised list draws only what is on screen.\n\nNext: when a table says more rows than it shows (aria-rowcount, a count on the page, or a scroller that is taller than its view), scroll its own scroller in the page's isolated world, a screen at a time, reading as it goes and keying rows by their first cells, then scroll back. It presses nothing and only happens on a read (card_outlets, pull, refresh), with the same leave. Then: a pulled page table read again when its page changes while live, not only on a press.",
+      "issue": 358
     },
     {
       "id": "partform-cert-rules",
@@ -931,7 +932,8 @@
       "milestone": "apps",
       "area": "agents",
       "status": "review",
-      "body": "Josh, 2026-12-10: \"pull out the certification information and rules out of partform in another section, let's attempt to do that with the agents and make sure we update the agent harness to know how to do a function like that.\"\n\nDone on a copy of Josh's data with the real agent (SPEC §0.64; docs/evidence/2026-12-10_partform-live/live-run.md): six tables in \"Certification & rules · from Airform BOM\" beside PartForm, two wired (Submissions as cards, critical parts as a table), four copied with their source pages (critical parts by project, the per-part compliance record, 9 rules, the naming vocabulary). The harness knows the recipe (system prompt; docs/agent-harness.md §7).\n\nFor Josh: look at the section on your own grid once the app has this code (it was made on a copy, not on your data), and say whether those are the rules you meant. Open: only 22 of 56 critical parts (page-virtual-tables); Submissions mixes certification samples with supplier hand-offs."
+      "body": "Josh, 2026-12-10: \"pull out the certification information and rules out of partform in another section, let's attempt to do that with the agents and make sure we update the agent harness to know how to do a function like that.\"\n\nDone on a copy of Josh's data with the real agent (SPEC §0.64; docs/evidence/2026-12-10_partform-live/live-run.md): six tables in \"Certification & rules · from Airform BOM\" beside PartForm, two wired (Submissions as cards, critical parts as a table), four copied with their source pages (critical parts by project, the per-part compliance record, 9 rules, the naming vocabulary). The harness knows the recipe (system prompt; docs/agent-harness.md §7).\n\nFor Josh: look at the section on your own grid once the app has this code (it was made on a copy, not on your data), and say whether those are the rules you meant. Open: only 22 of 56 critical parts (page-virtual-tables); Submissions mixes certification samples with supplier hand-offs.",
+      "issue": 359
     },
     {
       "id": "page-live-on-click",
@@ -940,7 +942,8 @@
       "milestone": "apps",
       "area": "client",
       "status": "review",
-      "body": "Josh, 2026-12-10: \"The vibe coded app preview can still be better, it should load the last version periodically, go live should happen when you click on it, and there should be a thoughtful loading icon in the bottom right if it takes time to go live.\"\n\nBuilt (SPEC §0.64): a click on the picture makes that card live (remembered for that card on this visit, no other card goes live by coming near); a live page left alone for 10 minutes loads again (FOUNDATION_PAGE_RELOAD_MS), and a card not live asks every 30 s for a newer picture (x-seen-at); the opening mark, a ring of three steps in the card's bottom right. Checked: pages.spec.ts (6, Chromium), #/design day and night, and on a copy of Josh's grid (PartForm stayed a picture until clicked). Not seen in the desktop window."
+      "body": "Josh, 2026-12-10: \"The vibe coded app preview can still be better, it should load the last version periodically, go live should happen when you click on it, and there should be a thoughtful loading icon in the bottom right if it takes time to go live.\"\n\nBuilt (SPEC §0.64): a click on the picture makes that card live (remembered for that card on this visit, no other card goes live by coming near); a live page left alone for 10 minutes loads again (FOUNDATION_PAGE_RELOAD_MS), and a card not live asks every 30 s for a newer picture (x-seen-at); the opening mark, a ring of three steps in the card's bottom right. Checked: pages.spec.ts (6, Chromium), #/design day and night, and on a copy of Josh's grid (PartForm stayed a picture until clicked). Not seen in the desktop window.",
+      "issue": 360
     },
     {
       "id": "browser-remember-signin",
@@ -949,7 +952,8 @@
       "milestone": "apps",
       "area": "server",
       "status": "review",
-      "body": "Josh, 2026-12-10: \"in the case of partform it needs a onshape login, please implement a remember login feature to the app, and please automatically log me in to onshape when it detects it.\"\n\nBuilt (SPEC §0.64; browsersignins.ts): after a sign-in on a page the person is asked Remember this sign-in? (name only), and only their yes keeps it, sealed; a page of that site asking again is filled and sent, and \"Sign in with OnShape\" is pressed; never an OAuth consent; three tries in ten minutes at most. Sessions that last until the browser closes are kept sealed across its restarts. Checked in real Chrome against stand-in sites (browser-signins.test.ts). Not checked against OnShape's real sign-in: that is Josh's, below."
+      "body": "Josh, 2026-12-10: \"in the case of partform it needs a onshape login, please implement a remember login feature to the app, and please automatically log me in to onshape when it detects it.\"\n\nBuilt (SPEC §0.64; browsersignins.ts): after a sign-in on a page the person is asked Remember this sign-in? (name only), and only their yes keeps it, sealed; a page of that site asking again is filled and sent, and \"Sign in with OnShape\" is pressed; never an OAuth consent; three tries in ten minutes at most. Sessions that last until the browser closes are kept sealed across its restarts. Checked in real Chrome against stand-in sites (browser-signins.test.ts). Not checked against OnShape's real sign-in: that is Josh's, below.",
+      "issue": 361
     },
     {
       "id": "onshape-remember-once",
@@ -958,7 +962,8 @@
       "milestone": "apps",
       "area": "server",
       "status": "needs-you",
-      "body": "Once the desktop app has the 2026-12-10 code (SPEC §0.64): when PartForm's card shows OnShape's sign-in, sign in yourself (Ctrl-click the card, type it), then press Remember on the sheet that asks. From then on the browser fills it in and presses \"Sign in with OnShape\" itself. Say if OnShape's page is one it doesn't fill (a two-step page, a captcha or a second factor stops it: those stay yours)."
+      "body": "Once the desktop app has the 2026-12-10 code (SPEC §0.64): when PartForm's card shows OnShape's sign-in, sign in yourself (Ctrl-click the card, type it), then press Remember on the sheet that asks. From then on the browser fills it in and presses \"Sign in with OnShape\" itself. Say if OnShape's page is one it doesn't fill (a two-step page, a captcha or a second factor stops it: those stay yours).",
+      "issue": 362
     },
     {
       "id": "hyperform-machine-cert",
