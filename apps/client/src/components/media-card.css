@@ -547,14 +547,18 @@ body.is-viewer .media-pile > i {
   width: 40px;
   height: 9px;
   border-radius: var(--radius-pill);
-  /* a little see-through, with a grip on it (2026-12-10, Josh: "make it slightly transparent … add some texture to the
-     handle"): fine ridges across its middle, as on a knurled tab, over the glass */
+  /* see-through glass with one slit along its middle for the grip (2026-12-10, Josh: "make it slightly transparent";
+     then "the dots I think can be a bar or slit instead, make that more blurry and glass morphism like"): a dark
+     line with a light one under it, cut into the glass, over a stronger blur */
   background:
-    repeating-linear-gradient(90deg, color-mix(in srgb, var(--color-room-shade) 22%, transparent) 0 1px, transparent 1px 3px)
-      center / 60% 3px no-repeat,
-    color-mix(in srgb, var(--color-over-room) 42%, transparent);
-  -webkit-backdrop-filter: blur(8px) saturate(1.6) brightness(1.15);
-  backdrop-filter: blur(8px) saturate(1.6) brightness(1.15);
+    linear-gradient(
+        color-mix(in srgb, var(--color-room-shade) 30%, transparent) 0 1px,
+        color-mix(in srgb, var(--color-over-room) 55%, transparent) 1px 2px
+      )
+      center / 55% 2px no-repeat,
+    color-mix(in srgb, var(--color-over-room) 30%, transparent);
+  -webkit-backdrop-filter: blur(14px) saturate(1.7) brightness(1.15);
+  backdrop-filter: blur(14px) saturate(1.7) brightness(1.15);
   /* still glass, with more contrast (2026-12-10, Josh: "too light, perhaps we add a little more contrast"): a thin dark
      rim and a faint shade under it, so it reads on a pale picture as on a dark one */
   /* a hairline rim and barely any shade under it (2026-12-10, Josh: "don't give it such a deep dropshadow") */
@@ -575,14 +579,16 @@ body.is-viewer .media-pile > i {
   bottom: calc(100% + 2px);
   display: inline-flex;
   align-items: center;
-  padding: 3px var(--space-2);
+  /* a little larger, on clearer glass (2026-12-10, Josh: "a slightly larger pill but with a more transparent glass
+     morphism back") */
+  padding: var(--space-1) var(--space-3);
   border-radius: var(--radius-pill);
-  background: var(--glass-fill-strong);
+  background: color-mix(in srgb, var(--color-abyss) 42%, transparent);
   -webkit-backdrop-filter: var(--glass-blur);
   backdrop-filter: var(--glass-blur);
   box-shadow: var(--shadow-pill);
   color: var(--color-frost);
-  font: 500 var(--text-11) / 1.2 var(--font-sans);
+  font: 500 var(--text-12) / 1.2 var(--font-sans);
   white-space: nowrap;
   translate: -50% 4px;
   opacity: 0;
@@ -651,8 +657,9 @@ body.is-viewer .media-pile > i {
   width: 42px;
   translate: 0 -1px;
 }
-.frame-anchor:is(:hover, .is-hover, :focus-within) > .frame-card.media-card.is-stack .media-take,
-.frame-card.media-card.is-stack.ctx-active .media-take,
+/* only while the pointer is on the pile (2026-12-10, Josh: "the handle for the top image should fade away after your
+   mouse leaves the stack"): a pile picked, or focus left in it, doesn't keep it */
+.frame-anchor:is(:hover, .is-hover) > .frame-card.media-card.is-stack .media-take,
 .media-take:focus-visible {
   opacity: 1;
 }
