@@ -248,7 +248,8 @@ export function MenuBody({ items, onRun }: { items: MenuItem[]; onRun?: () => vo
       if (item.divider) out.push(<div key={i} className="menu-divider" />);
       else if (item.heading)
         out.push(
-          <div key={i} className="menu-heading">
+          // a long name never widens the menu: it ends in … and the whole of it is on roll-over
+          <div key={i} className="menu-heading" data-tip={item.heading.length > 28 ? item.heading : undefined}>
             {item.heading}
           </div>,
         );
@@ -355,7 +356,7 @@ export function MenuBody({ items, onRun }: { items: MenuItem[]; onRun?: () => vo
 /** the tab across a menu's top: what it's for, and which one */
 export function MenuScopeTab({ kind, name }: { kind: string; name?: string }) {
   return (
-    <div className="menu-scope" aria-label={`${kind}${name ? `: ${name}` : ""}`}>
+    <div className="menu-scope" aria-label={`${kind}${name ? `: ${name}` : ""}`} data-tip={name && name.length > 28 ? name : undefined}>
       <span className="menu-scope-kind">{kind}</span>
       {name && <span className="menu-scope-name">{name}</span>}
     </div>

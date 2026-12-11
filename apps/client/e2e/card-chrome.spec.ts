@@ -38,7 +38,7 @@
 
 import { test, expect, type BrowserContext, type Page } from "@playwright/test";
 import { mkdirSync } from "node:fs";
-import { CLIENT, FRAME, person, settle, waitLive } from "./helpers";
+import { CLIENT, FRAME, person, settle, waitLive, noteMenuPick } from "./helpers";
 
 const SHOTS = "../../docs/evidence/2026-11-16_card-chrome";
 const RISE_SHOTS = "../../docs/evidence/2026-11-25_menus-rise";
@@ -386,8 +386,7 @@ test("2 · a note's bar is its box grown up and the note holds still; its toolba
   expect(await words()).toEqual(still);
 
   // the note as its markdown: the editor isn't pushed either: its first line sits 14 below the card's top
-  await w.locator(".note-rendered").hover();
-  await w.locator(".note-md-btn").click();
+  await noteMenuPick(ada, w, /markdown/i);
   await expect(w.locator(".cm-content")).toBeVisible({ timeout: 10_000 });
   await leave(ada);
   await expect(w.locator(".frame-header")).toHaveCSS("visibility", "visible");

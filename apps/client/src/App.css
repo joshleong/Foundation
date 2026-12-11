@@ -1489,7 +1489,15 @@ body.rewiring {
   overscroll-behavior: contain;
   scroll-padding-block: var(--space-2);
 }
+/* a card's or a section's name heads its menu but never sets its width (2026-12-10, Josh: "The image name or note
+   name pushes out the context menu so far, there should be a limit to the name before it ellipses and then you can
+   roll over to see the full name"): its own width doesn't count (inline-size containment), it takes the menu's, and
+   ends in … (ContextMenu.tsx puts the whole name on roll-over) */
 .menu-heading {
+  contain: inline-size;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
   height: 24px;
   padding: 6px 10px 0;
   color: var(--color-dim);
@@ -1776,6 +1784,7 @@ body.rewiring {
    you are opening another type of context menu"). A tab across the menu's top, just under the pointer: the kind
    of thing, small and dim ("TEXT", "SECTION", "EMPTY CELL"), and which one, in ink. */
 .menu-scope {
+  contain: inline-size;
   display: flex;
   align-items: baseline;
   gap: var(--space-3);

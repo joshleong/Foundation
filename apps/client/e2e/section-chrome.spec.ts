@@ -407,13 +407,13 @@ test("a section is an organized grid or free-floating, and a card is unlocked fr
   await anchor.hover();
   await settle(page, 500);
   await anchor.locator(".frame-header .grip").click({ button: "right" });
-  await page.locator(".context-menu").getByRole("button", { name: /Unlock/ }).click();
+  await page.locator(".context-menu").getByRole("button", { name: /Free float/ }).click();
   await expect(page.locator(".context-menu")).toHaveCount(0);
   expect(await state<{ float: boolean; free?: boolean }>(`(s) => ({ float: s.notes[${JSON.stringify(noteId)}].float, free: s.notes[${JSON.stringify(noteId)}].free })`)).toEqual({ float: true, free: true });
   await anchor.hover();
   await settle(page, 500);
   await anchor.locator(".frame-header .grip").click({ button: "right" });
-  await expect(page.locator(".context-menu").getByRole("button", { name: /Lock$/ })).toBeVisible();
+  await expect(page.locator(".context-menu").getByRole("button", { name: /^Grid/ })).toBeVisible();
   // it lies over the card the flow closed up under it
   expect(await page.locator(`.obj-slot[data-obj-id="${noteId}"]`).getAttribute("data-free")).toBe("");
   await page.screenshot({ path: `${SHOTS}/15_card-menu-lock-night.png` });

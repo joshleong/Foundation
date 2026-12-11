@@ -246,7 +246,7 @@ test("right-click a card: minimize and restore it, unpin and pin a table, see wh
   await settle(admin, 1500);
   await admin.locator(`[data-obj-id="${noteId}"] .frame-card`).first().hover({ force: true });
   const items = await menu(`[data-obj-id="${noteId}"] .frame-header`);
-  for (const want of ["Frame it", "Full screen", "Minimize", "Float freely", "Copy a link to it", "Remove this note"]) expect(items.some((i) => i.includes(want)), want).toBe(true);
+  for (const want of ["Grid", "Free float", "Full screen", "Minimize", "Copy a link to it", "Remove this note"]) expect(items.some((i) => i.includes(want)), want).toBe(true);
   await admin.screenshot({ path: `${SHOTS}/07-card-menu.png` });
   await pick("Minimize");
   await settle(admin, 900);
