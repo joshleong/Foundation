@@ -57,7 +57,7 @@ export function addToolCard(sectionId: string, spec: ToolSpec, at: Partial<Pick<
 
 /** the section menu's Vision tools column: each tool, its about on roll-over; why there are none, when there are none */
 export function toolMenuItems(sectionId: string, at: (w: number, h: number) => Partial<Pick<PanelMeta, "float" | "x" | "y">>): MenuItem[] {
-  const head: MenuItem = { heading: "Vision tools, run by you", group: "tools" };
+  const head: MenuItem = { heading: "Vision tools", group: "tools" };
   if (!catalog) {
     void loadFormTools().catch(() => {});
     return [head, { icon: "⚒", label: "Reading Vision's tools…", group: "tools", disabled: true }];

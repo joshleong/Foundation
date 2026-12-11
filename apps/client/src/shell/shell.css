@@ -3674,6 +3674,17 @@ body.is-connecting .port-in.is-snap {
 .present-title h2 span {
   display: inline-block;
 }
+/* on a card, the card is the slide: its name is said small, clear of it */
+.present-title.is-card {
+  max-width: 260px;
+}
+.present-title.is-card h2 {
+  font-size: var(--text-20);
+}
+.present-enter {
+  margin-top: var(--space-3);
+  pointer-events: auto;
+}
 .present-meta {
   margin-top: var(--space-2);
   color: var(--color-dim);
@@ -3721,7 +3732,7 @@ body.is-connecting .port-in.is-snap {
   will-change: transform, opacity;
 }
 .present-slide.is-current {
-  border-color: var(--color-pulse);
+  border-color: var(--color-line-strong);
   box-shadow: var(--shadow-glass);
 }
 .present-slide-num {

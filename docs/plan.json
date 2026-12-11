@@ -3786,6 +3786,15 @@
       "status": "backlog",
       "body": "Josh, 2026-12-09: \"create a lot of swarm agents to build grids and keep them stored, and also keep videos of them working and building things together.\"\n\nA film today is a browser recording made while the swarm works. The timeline (`docs/timeline.md`) already keeps every change and cursor for fourteen days; restoring is not built, and a kept grid carries no history.\n\nLet a kept grid carry an optional, bounded history (its updates in order, agents' names as labels), and let the full-size view play it back at speed, read-only. Reading a history never writes a board; a conversation's words are not in it. Behind `swarm-grids-library`.",
       "issue": 356
+    },
+    {
+      "id": "primitives-lift",
+      "title": "What is picked lifts instead of wearing a blue line; a note's see-through eye; a pile as a gallery; a section's menu a table menu's size; presenting card by card",
+      "kind": "plan",
+      "milestone": "primitives",
+      "area": "design",
+      "status": "review",
+      "body": "Josh, 2026-12-11: \"remove blue stroke selection from primitive outlines. Need to lift primitives a bit when selected, provide some nuanced shadow, and potentially darken grey a bit … Improve the design of all primitives in this way.\"\n\nDone 2026-12-11 (SPEC §0.66, DESIGN §5 What is picked). Held by e2e/primitives-lift.spec.ts and test/present-steps.test.ts.\n\nOpen: a person's look at it in the packaged app."
     }
   ]
 }

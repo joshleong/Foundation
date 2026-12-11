@@ -156,14 +156,19 @@ export function layoutMenu(items: readonly MenuItem[]): MenuLayout {
 
 // ---------- pages ----------
 
-/** how many rows a page of a grouped menu holds (2026-12-09, Josh: "too large and long, it should be shortened") */
-export const PAGE_ROWS = 7;
-/** and how many columns of them (2026-12-10, Josh: "two columns of items per panel if we are going to keep it wide") */
+/**
+ * how many rows a page of a grouped menu holds (2026-12-09, Josh: "too large and long, it should be shortened";
+ * 2026-12-11: "too large, try to keep it to the size of the context menu on table": four, as a cell's tiles)
+ */
+export const PAGE_ROWS = 4;
+/** and how many columns of them (2026-12-10, Josh: "two columns of items per panel") */
 export const PAGE_COLS = 2;
 
 export interface MenuPage {
   col: MenuCol;
   caption: string;
+  /** its rows are one to a line: a panel with a name too long for a tile (Vision's tools) */
+  cols: 1 | 2;
   items: MenuItem[];
   /** which page of its column this is, and of how many (1 of 1 when the column fits one page) */
   part: number;
@@ -174,12 +179,14 @@ export interface MenuPage {
  * A grouped menu's columns as pages, one shown at a time with an index of dots under it: each column in order, a
  * long one over as many pages as it needs. A menu is then never longer than its top rows, one page and its icon row.
  */
-export function menuPages(lay: MenuLayout, per = PAGE_ROWS * PAGE_COLS): MenuPage[] {
+export function menuPages(lay: MenuLayout): MenuPage[] {
   const pages: MenuPage[] = [];
   for (const col of COLS) {
     const items = lay[col];
+    const cols = col === "tools" ? 1 : PAGE_COLS;
+    const per = PAGE_ROWS * cols;
     const parts = Math.ceil(items.length / per);
-    for (let p = 0; p < parts; p++) pages.push({ col, caption: lay.captions[col] ?? col, items: items.slice(p * per, (p + 1) * per), part: p + 1, parts });
+    for (let p = 0; p < parts; p++) pages.push({ col, cols, caption: lay.captions[col] ?? col, items: items.slice(p * per, (p + 1) * per), part: p + 1, parts });
   }
   return pages;
 }

@@ -32,7 +32,7 @@ import { AnimatePresence } from "motion/react";
 import { chatHandle, chatTitle, type ChatChannelView } from "@foundation/protocol";
 import { updatePanel, type PanelMeta } from "../state/store";
 import { getUi, toast, useUi } from "../state/ui";
-import { BareGlyph } from "../components/NoteView";
+import { BareButton } from "../components/NoteView";
 import { putInUse } from "../lib/cardUse";
 import { goChat } from "../lib/place";
 import { useWhereabouts } from "../lib/whereabouts";
@@ -90,19 +90,7 @@ const FACES = 5;
  */
 export function ChatBareButton({ panel }: { panel: PanelMeta }) {
   if (getUi().role === "viewer") return null;
-  return (
-    <button
-      type="button"
-      className={"icon-btn note-bare-btn" + (panel.bare ? " is-on" : "")}
-      aria-pressed={!!panel.bare}
-      aria-label="No background"
-      data-tip={panel.bare ? "Show the background" : "Hide the background"}
-      data-chat-card-bare
-      onClick={() => updatePanel(panel.id, { bare: !panel.bare })}
-    >
-      <BareGlyph off={!!panel.bare} />
-    </button>
-  );
+  return <BareButton bare={!!panel.bare} onClick={() => updatePanel(panel.id, { bare: !panel.bare })} data-chat-card-bare />;
 }
 
 // ---------------------------------------------------------------- the card on a grid

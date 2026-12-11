@@ -110,7 +110,10 @@ test("Character pipeline, from a section's menu: the nine nodes and a collection
   const at = await bareSpot(ada, anime);
   expect(at, "a bare spot in Anime").not.toBeNull();
   await ada.mouse.click(at!.x, at!.y, { button: "right" });
-  await ada.locator(".context-menu button.menu-item", { hasText: "Character pipeline" }).click();
+  // (2026-12-11: a section's menu is a table menu's size; the pipeline is on the characters' page, named Pipeline)
+  const pages = ada.locator(".context-menu .menu-pages");
+  for (let i = 0; i < 8 && !(await ada.locator(".context-menu .menu-page button.menu-item", { hasText: /^.?s*Pipeline$/ }).count()); i++) await pages.dispatchEvent("menu-turn", { detail: 1 });
+  await ada.locator(".context-menu .menu-page button.menu-item", { hasText: /^.?s*Pipeline$/ }).click();
   await expect.poll(() => sectionId(ada, "Pipeline · Anime")).toBe(anime);
   await snap(ada, { kind: "section", id: anime });
   await settle(ada, 1400);

@@ -1352,26 +1352,34 @@ body.rewiring {
 
 /* ============ interaction context ============ */
 
-/* object level: the addressed card gets an accent ring */
-.table-card.ctx-active,
-.map-card.ctx-active {
-  box-shadow:
-    0 0 0 var(--ring-w) var(--ring-ink),
-    0 2px 4px color-mix(in srgb, var(--color-frost) 8%, transparent),
-    0 16px 32px color-mix(in srgb, var(--color-pulse) 14%, transparent);
+/* object level: the picked card, and a card whose menu is open, comes up off the paper (tokens.css --lift-picked,
+   --shadow-picked) and its carrier goes a step darker, its 4 px rim out for as long as it is picked. No line is drawn
+   round it (2026-12-11, Josh: "remove blue stroke selection from primitive outlines"). */
+:is(.table-card, .map-card, .frame-card):is(.ctx-active, [data-menu-for]) {
+  --carrier: var(--color-carrier-picked);
+  translate: 0 var(--lift-picked);
+  box-shadow: var(--shadow-picked);
 }
-/* a framed card's ring is its ::after (one ring round the card and its chrome, Card chrome below) */
-.frame-card.ctx-active {
-  box-shadow:
-    0 2px 4px color-mix(in srgb, var(--color-frost) 8%, transparent),
-    0 16px 32px color-mix(in srgb, var(--color-pulse) 14%, transparent);
+:is(.table-card, .map-card, .frame-card):fullscreen {
+  translate: none;
+}
+@media (prefers-reduced-motion: reduce) {
+  :is(.table-card, .map-card, .frame-card) {
+    transition: none;
+  }
+}
+:is(.table-anchor:not(.is-pinned) > .table-card, .map-anchor > .map-card, .frame-anchor.bar-rise:not(.is-folded) > .frame-card):is(.ctx-active, [data-menu-for]) {
+  --ring-x: 4px;
+}
+.table-anchor:not(.is-pinned) > .table-card:is(.ctx-active, [data-menu-for]) {
+  border-color: var(--carrier);
 }
 
 /* section level: the addressed section gets the ring instead */
 /* (the ring itself is .section-card::after, faded on the compositor) */
 
 .section-card.ctx-active > .section-header .section-coords {
-  color: var(--select);
+  color: var(--ink);
 }
 
 /* grid level: corner brackets frame the viewport */
@@ -1544,8 +1552,9 @@ body.rewiring {
    columns side by side, and the grid's own actions as a row of icon buttons along the bottom, under a
    hairline. On a window too narrow for two columns they stack, and the row wraps. */
 .context-menu.is-grouped {
-  /* one page wide, wherever it was opened: two columns of rows (2026-12-10) */
-  width: 420px;
+  /* as wide as a table's menu (2026-12-11, Josh: "Section context menu is too large, try to keep it to the size of the
+     context menu on table"): the same tiles two to a line, and a long name ends in … with the whole of it on its tip */
+  width: 236px;
   max-width: calc(100% - 24px);
 }
 /* One page of the columns at a time (2026-12-09, Josh: "too large and long, it should be shortened, and have a page
@@ -1575,11 +1584,9 @@ body.rewiring {
 }
 .menu-page-turn {
   display: flex;
-  gap: 2px;
-  padding-right: 2px;
 }
 .menu-page-arrow {
-  width: 24px;
+  width: 20px;
   height: 24px;
   border: 0;
   border-radius: var(--radius-paper);
@@ -1599,9 +1606,8 @@ body.rewiring {
   }
 }
 .menu-page {
-  /* seven rows (a row is 30 px) of two, read across like a line of text (2026-12-10, Josh: "two columns of items per
-     panel if we are going to keep it wide") */
-  min-height: 210px;
+  /* four rows (a row is 30 px) of two, read across like a line of text; the box keeps their height as pages turn */
+  min-height: 120px;
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
   grid-auto-rows: 30px;
@@ -1609,27 +1615,32 @@ body.rewiring {
   column-gap: 2px;
 }
 .menu-page > .menu-item {
+  display: flex;
+  min-width: 0;
+  gap: 6px;
+  padding: 0 6px;
+}
+.menu-page > .menu-item > .menu-label {
   min-width: 0;
   overflow: hidden;
   white-space: nowrap;
   text-overflow: ellipsis;
+}
+/* a page of one column (Vision's tools: their names are sentences) */
+.menu-page.is-one {
+  grid-template-columns: minmax(0, 1fr);
 }
 /* the index, and at its right the arrows: the bottom right of the menu, where the eye ends (2026-12-10, Josh: "the
    advancer should be on the bottom right near the index") */
 .menu-page-foot {
   display: flex;
   align-items: center;
-  justify-content: flex-end;
-  gap: var(--space-2);
-}
-.menu-col {
-  min-width: 196px;
+  justify-content: space-between;
 }
 .menu-dots {
   display: flex;
   justify-content: center;
   align-items: center;
-  gap: 2px;
   padding: var(--space-1) 0 2px;
 }
 /* a dot is 6 px in a 24 px press; the page shown is the accent's pill; a new group of pages starts a little apart */
@@ -1652,9 +1663,6 @@ body.rewiring {
   border-radius: var(--radius-pill);
   background: color-mix(in srgb, var(--color-dim) 45%, transparent);
   transition: width var(--dur-quick) var(--ease-out-soft);
-}
-.menu-dot.is-first {
-  margin-left: var(--space-2);
 }
 .menu-dot.is-on::before {
   width: 14px;
@@ -1802,7 +1810,7 @@ body.rewiring {
   width: 6px;
   height: 6px;
   border-radius: var(--radius-pill);
-  background: var(--select);
+  background: var(--ink-faint);
 }
 .menu-scope-kind {
   flex-shrink: 0;
@@ -1830,14 +1838,16 @@ body.rewiring {
   width: 34px;
   height: 34px;
   margin: -17px 0 0 -17px;
-  border: 1.5px solid var(--select);
+  border: 1.5px solid var(--ring-ink);
   border-radius: var(--radius-pill);
   pointer-events: none;
 }
 
-/* the thing a menu is for, while it's open: a ring closes in on it */
-[data-menu-for] {
-  outline: 1.5px solid var(--select);
+/* the thing a menu is for, while it's open: a ring in ink closes in on it. Not on what already says it is picked: a
+   card lifts, a section has its line, and a cell, a row or a column has the table's own ring (2026-12-11, Josh:
+   "strange selector artifact on context menu opening": the cell drew this one too, clipped by its neighbours) */
+[data-menu-for]:not(.frame-card, .table-card, .map-card, .section-card, .sheet, .sheet *) {
+  outline: 1.5px solid var(--ring-ink);
   outline-offset: 3px;
   animation: menu-scope-in var(--dur-lift) var(--ease-out-soft);
 }
@@ -1989,19 +1999,12 @@ body.rewiring {
 .frame-card .rich-text.is-writing {
   box-shadow: none;
 }
-/* the words' own menu is open (ContextMenu.tsx MenuScope): the words wear the ring, inside the card, so it reads
-   as the text's menu and not the card's */
-.rich-text[data-menu-for] {
-  outline: 1.5px solid var(--select);
-  outline-offset: -3px;
-  border-radius: var(--radius-paper);
-  animation-name: menu-scope-words;
-}
-@keyframes menu-scope-words {
-  from {
-    outline-color: transparent;
-    outline-offset: 10px;
-  }
+/* the words' own menu is open (ContextMenu.tsx MenuScope): the words' ground takes a faint wash, so it reads as the
+   text's menu and not the card's */
+.rich-text[data-menu-for]:not(.sheet *) {
+  outline: none;
+  background: color-mix(in srgb, var(--color-frost) 3%, transparent);
+  animation: none;
 }
 .frame-card:fullscreen > .rich-bar-slot.is-under {
   top: auto;
@@ -2491,7 +2494,8 @@ body.is-viewer .sec-rest-open.is-make {
   transition:
     box-shadow 0.3s ease,
     rotate var(--dur-lift) var(--ease-settle),
-    scale var(--dur-lift) var(--ease-settle);
+    scale var(--dur-lift) var(--ease-settle),
+    translate var(--dur-pane) var(--ease-spring);
   /* no layer of its own at rest (2026-11-25): its anchor is already one, and a second per card doubled a
      board's layers (a studio: 432). It is lifted while it is carried, below, and while its lean eases.
      Still its own stacking context, as the layer made it */
@@ -2728,40 +2732,6 @@ body.is-connecting .frame-card {
   .frame-anchor.has-tray:hover:not(.dragging) > .frame-card {
     --ring-bottom: var(--tray-h);
   }
-}
-
-/* One selection ring (2026-12-05, Josh: "the blue line animates in inconsistently around the note"): drawn once,
-   round the card and whatever chrome is out, growing and shrinking with that chrome on the chrome's own clock,
-   instead of a piece on the card, one on the bar and one on the formatting, each on a clock of its own. */
-.frame-card::after {
-  content: "";
-  position: absolute;
-  z-index: 6;
-  top: calc(-1px - var(--ring-top, 0px));
-  /* round the carrier: its rim at the foot when nothing hangs under the card */
-  bottom: calc(-1px - max(var(--ring-bottom, 0px), var(--ring-x, 0px)));
-  left: calc(-1px - var(--ring-x, 0px));
-  right: calc(-1px - var(--ring-x, 0px));
-  border-radius: calc(var(--radius-card) + var(--ring-x, 0px));
-  box-shadow: 0 0 0 var(--ring-w) var(--ring-ink);
-  opacity: 0;
-  pointer-events: none;
-  transition:
-    top var(--dur-quick) var(--ease-out-soft) 140ms,
-    bottom var(--dur-quick) var(--ease-out-soft) 140ms,
-    left var(--dur-quick) var(--ease-out-soft) 140ms,
-    right var(--dur-quick) var(--ease-out-soft) 140ms,
-    border-radius var(--dur-quick) var(--ease-out-soft) 140ms;
-}
-.frame-card.ctx-active::after {
-  opacity: 1;
-}
-.frame-anchor:is(:hover, .is-hover, .dragging, .is-confirming, :focus-within) > .frame-card::after,
-.frame-card.is-writing-bar::after {
-  transition-delay: 0s;
-}
-.frame-card:fullscreen::after {
-  display: none;
 }
 
 /* Drawn over its section's header and the section below: while a card's chrome shows, its section's body is
@@ -3150,8 +3120,9 @@ body.is-viewer .chrome-icons .frame-card {
 
 /* A note without its paper (NoteDoc.bare; the sheet button in its bar): no fill, no edge, no shadow, so its
    words stand on the section itself. Under the pointer, while it's written in and while it's carried, a dashed
-   hairline shows where it is (the edge is always there, clear, so nothing moves when it shows). Chosen, it
-   wears the ring alone. Turned to its markdown it has the editor's own ground, like any note. */
+   hairline shows where it is (the edge is always there, clear, so nothing moves when it shows). Picked, the same
+   dashes go to ink, and that is all (2026-12-11, Josh: "should just highlight dashed lines in invisible background
+   mode"): no paper, so no lift and no shade. Turned to its markdown it has the editor's own ground, like any note. */
 .frame-card.note-card.is-bare {
   background: transparent;
   border-style: dashed;
@@ -3161,13 +3132,16 @@ body.is-viewer .chrome-icons .frame-card {
 .frame-anchor:is(:hover, .is-hover, .dragging, :focus-within) .frame-card.note-card.is-bare {
   border-color: var(--line-strong);
 }
-.frame-card.note-card.is-bare.ctx-active {
-  box-shadow: 0 0 0 var(--ring-w) var(--ring-ink);
+.frame-anchor .frame-card.note-card.is-bare:is(.ctx-active, [data-menu-for]) {
+  --dash: color-mix(in srgb, var(--ink) 62%, transparent);
+  border-color: var(--dash);
+  box-shadow: none;
+  translate: none;
 }
 /* the note's two buttons in its bar (Background, Markdown): on, they are the pulse on its tint, like a mark in the toolbar */
 .frame-header .icon-btn:is(.note-md-btn, .note-bare-btn).is-on {
-  color: var(--color-pulse);
-  background: color-mix(in srgb, var(--color-pulse) 12%, transparent);
+  color: var(--ink);
+  background: color-mix(in srgb, var(--color-frost) 9%, transparent);
 }
 
 /* the note as its markdown: CodeMirror on the note's shared text (components/noteEditor.ts) */
@@ -3300,33 +3274,11 @@ body.is-viewer .chrome-icons .frame-card {
   border-color: transparent;
   box-shadow: none;
 }
-.frame-card.media-card::after {
-  content: "";
-  position: absolute;
-  inset: -1px;
-  border: 1px solid var(--line-strong);
-  border-radius: inherit;
-  opacity: 0;
-  pointer-events: none;
-  transition: opacity var(--dur-quick) var(--ease-out-soft) 120ms;
-}
-@media (hover: hover) {
-  .frame-anchor:hover .frame-card.media-card::after {
-    opacity: 1;
-    transition-delay: 0s;
-  }
-}
-.frame-anchor.is-hover .frame-card.media-card::after,
-.frame-anchor.dragging .frame-card.media-card::after,
-.frame-anchor:focus-within .frame-card.media-card::after {
-  opacity: 1;
-  transition-delay: 0s;
-}
 .frame-anchor.dragging .frame-card.media-card:not(.is-clear) {
   box-shadow: var(--shadow-card-lift);
 }
-.frame-card.media-card.ctx-active {
-  box-shadow: 0 0 0 var(--ring-w) var(--ring-ink);
+.frame-card.media-card.is-clear:is(.ctx-active, [data-menu-for]) {
+  box-shadow: none;
 }
 /* a dark drawing on a clear ground, turned light where the room is dark
    (--night-hard is 0 by day, so by day it shows as it is) */
@@ -3362,6 +3314,7 @@ body.is-viewer .chrome-icons .frame-card {
   transition:
     box-shadow 0.3s ease,
     scale 0.3s var(--ease-spring),
+    translate var(--dur-pane) var(--ease-spring),
     border-color var(--dur-quick) var(--ease-out-soft) 140ms;
   /* no layer of its own at rest (2026-11-25): its anchor is already one, and a second per card doubled a
      board's layers (a studio: 432). It is lifted while it is carried, below, and while its lean eases.
@@ -3562,16 +3515,11 @@ body.is-connecting :is(.table-card, .map-card) {
   user-select: none;
   cursor: pointer;
 }
-/* the header row's top edge, one rule (2026-12-09, Josh: "a thicker stroke on top to distinguish between the header";
-   2026-12-10: "The top stroke is now double and it should be single on the table between the table name and the
-   column header"): the grey bar ends and the sheet begins on one --line-strong line, drawn inside so no size moves;
-   the bar's own bottom line is clear over a table (below) */
-.corner,
-.colhead {
-  box-shadow: inset 0 1px 0 var(--line-strong);
-}
-.table-anchor .table-header {
-  border-bottom-color: transparent;
+/* one line between the grey bar and the letters (2026-12-11, Josh: "Table still has unclean lines at top of columns"):
+   it is the bar's own bottom edge, drawn once right across. The letters draw none: their right-hand lines used to
+   break it into four, and a pixel of white paper showed over it, so it read as two. */
+.table-anchor:not(.is-pinned) .table-header {
+  border-bottom-color: var(--line-strong);
 }
 
 .colhead,
@@ -3670,17 +3618,14 @@ body.is-connecting :is(.table-card, .map-card) {
 /* What is picked is told on the grid lines themselves (2026-12-09, Josh: "the selection is off center of the cell";
    2026-12-10: "it should just highlight on the actual lines that make up the cell or column, it can fill that line in
    an animation quickly but I'd rather it be snappy and accurate"). One element over the grid, not a cell's own edge:
-   a cell draws its right and bottom lines and its neighbours draw the others. Pulled out a pixel up and left, its
-   1 px border is those lines exactly, on all four sides, and a half pixel of the same blue either side of it makes
-   them 2 px, centred on the line. No pop and no box landing on it: the lines draw in from the left, quickly. */
+   a cell draws its right and bottom lines and its neighbours draw the others. Its 2 px border stands half a pixel
+   either side of those lines, on all four sides, as one band (it was a border and two spreads, which showed a pale
+   seam between them at some zooms: 2026-12-11). No pop and no box landing on it: the lines draw in from the left, quickly. */
 .sel-ring {
   position: relative;
   z-index: 1;
-  margin: -1px 0 0 -1px;
-  border: 1px solid var(--select);
-  box-shadow:
-    0 0 0 0.5px var(--select),
-    inset 0 0 0 0.5px var(--select);
+  margin: -1.5px -0.5px -0.5px -1.5px;
+  border: 2px solid var(--select);
   pointer-events: none;
   animation: sel-draw 110ms var(--ease-out-soft);
 }
@@ -4991,8 +4936,9 @@ body.is-connecting :is(.table-card, .map-card) {
 .table-anchor.is-pinned .cell:hover {
   background: color-mix(in srgb, var(--color-panel) 70%, transparent);
 }
-/* the selection ring and the active-card ring keep to the sheet: the section already has an edge */
-.table-anchor.is-pinned .table-card.ctx-active {
+/* it is the section's own paper: nothing to lift */
+.table-anchor.is-pinned .table-card:is(.ctx-active, [data-menu-for]) {
+  translate: none;
   box-shadow: none;
 }
 .pin-btn.is-on {
@@ -5235,7 +5181,7 @@ input.frame-title.frame-rename {
    button) gets its own ground only under the pointer or the keyboard's focus. */
 .frame-anchor.bar-rise:not(.is-folded) > .frame-card.note-card.is-bare > .frame-header {
   background: transparent;
-  border: 1px dashed var(--line-strong);
+  border: 1px dashed var(--dash, var(--line-strong));
   border-bottom-color: transparent;
   /* no carrier under a note without paper (2026-12-06): its bar keeps the card's width, and its corners square off */
   bottom: 100%;
@@ -5277,10 +5223,15 @@ input.frame-title.frame-rename {
 }
 .frame-card.note-card.is-bare:not(:fullscreen) > .rich-bar-slot.is-under .rich-bar {
   padding: 0 var(--space-2);
-  border: 1px solid var(--line-strong);
-  border-top-color: var(--line);
+  /* no paper under its formatting either (2026-12-11, Josh: "should also remove background from editing context menu
+     below"): the dashes carried down round it */
+  border: 1px dashed var(--dash, var(--line-strong));
+  border-top-color: transparent;
   border-radius: 0 0 var(--radius-card) var(--radius-card);
-  background: var(--paper-raised);
+  background: transparent;
+}
+.frame-card.note-card.is-bare:not(:fullscreen) > .rich-bar-slot.is-under .rich-kind-btn:not(:hover, :focus-visible) {
+  background: transparent;
 }
 .frame-card.note-card.is-bare > .frame-header :is(.icon-btn, .frame-title, .grip) {
   border-radius: var(--radius-paper);
@@ -5294,7 +5245,7 @@ input.frame-title.frame-rename {
   box-shadow: 0 0 0 1px var(--line-strong);
   color: var(--ink);
 }
-/* a button that is on (Background, here) says so in the pulse alone: its tint comes with the pointer */
+/* a button that is on (the eye, here) says so in ink alone: its tint comes with the pointer */
 .frame-card.note-card.is-bare > .frame-header .icon-btn.is-on:not(:hover, :focus-visible) {
   background: transparent;
 }
@@ -5436,7 +5387,7 @@ body.is-file-drag :is(iframe, webview, embed, object) {
    describing each"): a 24 px mark for each panel (what you add, what is live, logic, the form tools), the one shown
    in ink on a wash, the others quiet; a panel's further pages are the small dots after its mark. */
 .menu-dot.is-mark {
-  width: 26px;
+  width: 25px;
   height: 24px;
   display: inline-grid;
   place-items: center;
@@ -5456,7 +5407,7 @@ body.is-file-drag :is(iframe, webview, embed, object) {
   }
 }
 .menu-dot:not(.is-mark) {
-  width: 10px;
+  width: 8px;
 }
 
 /* A note's chrome comes with its selection, not with the pointer (2026-12-09, Josh: "With notes, don't show the

@@ -2,7 +2,13 @@
  * Presentation mode (P). The real grid, chrome gone, the camera gliding from
  * section to section — and an infinite filmstrip at the foot: drag or wheel it
  * with inertia, it loops forever, settles on the nearest slide on a spring and
- * the grid follows. Arrows / Space / click to advance, Esc to leave.
+ * the grid follows. Esc to leave.
+ *
+ * Going on (→, Space) goes through what is in a section before the next one
+ * (lib/presentSteps.ts): the section, then each card in it, in reading order.
+ * A pile is one stop; Enter (or its button) goes into it, the gallery of its
+ * pictures, and past the last one comes back to it. PageDown and PageUp, the
+ * strip and its slides, go from section to section.
  *
  * Motion (DESIGN.md → Motion → Presentation): the strip is a critically-damped
  * spring (k 120, c 24) on a continuous offset; slides take scale 1 → 0.86 and
@@ -12,7 +18,10 @@
 
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { AnimatePresence, motion } from "motion/react";
-import { getState, objectsInSection, requestSnap, subscribe, type Section } from "../state/store";
+import { getState, objectsInSection, objectWorldRect, requestSnap, subscribe, type AnyObject, type Section } from "../state/store";
+import { imageOpen, openImage } from "../components/ImageView";
+import { pictures } from "../lib/mediaStack";
+import { nextStop, readingOrder, type Stop } from "../lib/presentSteps";
 import { useStoreSlice } from "../state/slices";
 import { setUi, useUi } from "../state/ui";
 import { countRender } from "../state/renders";
@@ -26,8 +35,24 @@ function orderSections(sections: Record<string, Section>) {
   return Object.values(sections).sort((a, b) => a.r0 - b.r0 || a.c0 - b.c0);
 }
 
+/** what a section stops at: the cards lying in it, as read. An app that fills its section is the section itself */
+function stopsIn(section: Section | undefined): AnyObject[] {
+  if (!section) return [];
+  const placed = objectsInSection(section.id).flatMap((o) => {
+    const r = o.id === section.host ? null : objectWorldRect(o);
+    return r ? [{ ...r, id: o.id, o }] : [];
+  });
+  return readingOrder(placed).map((p) => p.o);
+}
+
+/** how many pictures a card holds, when it is a pile */
+const pileOf = (o: AnyObject | undefined) => (o && "media" in o && o.media === "image" ? pictures(o).length : 1);
+
 const noCounts = () => "";
-const presentCounts = () => Object.keys(getState().sections).map((id) => objectsInSection(id).length).join(",");
+const presentCounts = () =>
+  Object.values(getState().sections)
+    .map((s) => stopsIn(s).map((o) => `${o.id}:${o.name}:${pileOf(o)}`).join(" "))
+    .join(",");
 
 export function Present() {
   countRender("Present");
@@ -41,12 +66,32 @@ export function Present() {
   const strip = useRef<HTMLDivElement>(null);
   const sim = useRef({ x: 0, v: 0, target: 0, dragging: false, lastX: 0, lastT: 0 });
 
-  const go = (i: number) => {
+  // which card of the section it is on (-1: the section itself)
+  const [card, setCard] = useState(-1);
+  const at = useRef<Stop>({ s: 0, c: -1 });
+
+  /** to a section (the strip's own count, which runs on past the ends), and a card in it */
+  const go = (i: number, c = -1) => {
     if (!n) return;
     sim.current.target = i;
     const wrapped = ((Math.round(i) % n) + n) % n;
+    const on = stopsIn(slides[wrapped])[c];
+    at.current = { s: wrapped, c: on ? c : -1 };
     setIndex(wrapped);
-    requestSnap({ kind: "section", id: slides[wrapped].id });
+    setCard(at.current.c);
+    requestSnap(on ? { kind: "object", id: on.id } : { kind: "section", id: slides[wrapped].id });
+  };
+  /** on, or back, one stop */
+  const step = (by: 1 | -1) => {
+    const next = nextStop(at.current, by, slides.map((s) => stopsIn(s).length));
+    // it leaves the section going on past its last card, or back from the section itself
+    const leaves = by > 0 ? next.c < 0 : at.current.c < 0;
+    go(Math.round(sim.current.target) + (leaves ? by : 0), next.c);
+  };
+  /** into the pile it is on */
+  const enter = () => {
+    const on = stopsIn(slides[at.current.s])[at.current.c];
+    if (pileOf(on) > 1) openImage(on!.id, true);
   };
 
   // enter: frame the first slide
@@ -103,20 +148,27 @@ export function Present() {
   useEffect(() => {
     if (!ui.presenting) return;
     const onKey = (e: KeyboardEvent) => {
+      // a pile's pictures have the keys while they are open
+      if (imageOpen()) return;
       if (e.key === "Escape" || e.key.toLowerCase() === "p") {
         e.preventDefault();
         setUi({ presenting: false });
-      } else if (e.key === "ArrowRight" || e.key === " " || e.key === "PageDown") {
+      } else if (e.key === "ArrowRight" || e.key === " " || e.key === "ArrowLeft") {
         e.preventDefault();
-        go(Math.round(sim.current.target) + 1);
-      } else if (e.key === "ArrowLeft" || e.key === "PageUp") {
+        step(e.key === "ArrowLeft" ? -1 : 1);
+      } else if (e.key === "PageDown" || e.key === "PageUp") {
         e.preventDefault();
-        go(Math.round(sim.current.target) - 1);
+        go(Math.round(sim.current.target) + (e.key === "PageDown" ? 1 : -1));
+      } else if (e.key === "Enter" || e.key === "ArrowDown") {
+        // a button in focus keeps its Enter
+        if (e.key === "Enter" && e.target instanceof Element && e.target.closest("button")) return;
+        e.preventDefault();
+        enter();
       }
     };
     window.addEventListener("keydown", onKey, true);
     return () => window.removeEventListener("keydown", onKey, true);
-  }, [ui.presenting, n]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [ui.presenting, slides]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const onDown = (e: React.PointerEvent) => {
     const s = sim.current;
@@ -151,18 +203,22 @@ export function Present() {
   };
 
   const current = slides[index];
-  const count = current ? objectsInSection(current.id).length : 0;
+  const stops = ui.presenting ? stopsIn(current) : [];
+  const count = stops.length;
+  const on = stops[card];
+  const pile = pileOf(on);
 
   return (
     <AnimatePresence>
       {ui.presenting && n > 0 && (
         <motion.div className="present" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} transition={{ duration: 0.28 }}>
-          <div className="present-title" key={current?.id}>
+          <div className={"present-title" + (on ? " is-card" : "")} key={on?.id ?? current?.id} data-present-stop={on?.id ?? current?.id}>
             <div className="f-eyebrow">
               {String(index + 1).padStart(2, "0")} / {String(n).padStart(2, "0")}
+              {on && ` · ${current?.name}`}
             </div>
             <h2>
-              {(current?.name ?? "").split(" ").map((w, i) => (
+              {(on?.name || current?.name || "").split(" ").map((w, i) => (
                 <motion.span
                   key={i}
                   initial={{ y: 14, opacity: 0 }}
@@ -174,8 +230,13 @@ export function Present() {
               ))}
             </h2>
             <div className="present-meta">
-              {count} card{count === 1 ? "" : "s"}
+              {on ? `${card + 1} of ${count}` : `${count} card${count === 1 ? "" : "s"}`}
             </div>
+            {pile > 1 && (
+              <button type="button" className="f-pill present-enter" onClick={enter} data-present-enter>
+                See its {pile} pictures <span className="f-kbd">↵</span>
+              </button>
+            )}
           </div>
           <div className="present-strip" onPointerDown={onDown} onPointerMove={onMove} onPointerUp={onUp} onPointerCancel={onUp} onWheel={onWheel}>
             <div className="present-track" ref={strip}>
@@ -183,7 +244,7 @@ export function Present() {
                 <button key={s.id} className={`present-slide${i === index ? " is-current" : ""}`} onClick={() => go(Math.round(sim.current.target) + shortest(i - index, n))}>
                   <span className="present-slide-num">{String(i + 1).padStart(2, "0")}</span>
                   <span className="present-slide-name">{s.name}</span>
-                  <span className="present-slide-count">{objectsInSection(s.id).length}</span>
+                  <span className="present-slide-count">{i === index && on ? `${card + 1}/${count}` : stopsIn(s).length}</span>
                 </button>
               ))}
             </div>

@@ -66,8 +66,9 @@ function warmNoteEditor() {
  *   only your own typing. Which side shows is this window's, not the board's:
  *   one person can read the markdown while another writes the formatted text.
  *   Esc, ⌘↵ or the button again goes back. A viewer can look, not write.
- * - **Background** takes the paper from behind the note, or gives it back
- *   (`bare`, kept on the card): the words stand on the section itself.
+ * - **Background**, an eye beside full screen, takes the paper from behind the
+ *   note, or gives it back (`bare`, kept on the card): the words stand on the
+ *   section itself.
  *
  * How large its text is set (`size`) is in the toolbar, with the other
  * formatting.
@@ -99,7 +100,8 @@ export const NoteView = memo(function NoteView({ note, pos, isActive, getScale }
         : undefined;
 
   // a note's bar is its name, full screen, ⋯ and ✕ (2026-12-10, Josh: "let's keep the header as simple and essential on
-  // notes as possible"): its background, its markdown and its page are in the ⋯ menu, with Neuron view, and Grid or Free float
+  // notes as possible"): its markdown and its page are in the ⋯ menu, with Neuron view, and Grid or Free float. Its
+  // background is on the bar, an eye beside full screen (2026-12-11, Josh: "should be top level by full-screen")
   const barMenu = (): MenuItem[] => [
     ...(note.ref && pageRow ? [{ icon: "▤", label: `Open ${pageRow.name}`, action: () => openGrid(note.ref!) }] : []),
     ...(!note.ref
@@ -114,7 +116,6 @@ export const NoteView = memo(function NoteView({ note, pos, isActive, getScale }
           },
         ]
       : []),
-    ...(canWrite ? [{ icon: "▭", label: note.bare ? "Show the background" : "Hide the background", action: () => setNoteBare(note.id, !note.bare) }] : []),
   ];
 
   const placeholder = (note as { placeholder?: Placeholder }).placeholder;
@@ -131,6 +132,7 @@ export const NoteView = memo(function NoteView({ note, pos, isActive, getScale }
       onResize={(dw, dh) => resizeNote(note.id, note.w + dw, note.h + dh)}
       onRemove={() => removeNote(note.id)}
       barMenu={barMenu}
+      headerExtras={canWrite ? <BareButton bare={!!note.bare} onClick={() => setNoteBare(note.id, !note.bare)} /> : undefined}
       onRename={rename}
       bodyClass="note-body"
       // schema 7: a card the migration kept but no client draws yet (floor plan, camera feed, board jump, …) is a
@@ -194,13 +196,25 @@ export function MarkdownGlyph() {
   );
 }
 
-/** a card's paper: a sheet, dashed where the paper has been taken away */
+/**
+ * Seeing through a card to the section (2026-12-11, Josh: "should have a eye icon with dashed lines"): an eye, its lids
+ * in the dashes a card without paper is drawn in; its pupil fills while the paper is away.
+ */
 export function BareGlyph({ off }: { off: boolean }) {
   return (
-    <svg width="14" height="14" viewBox="0 0 14 14" aria-hidden {...stroke}>
-      <rect x="1.75" y="1.75" width="10.5" height="10.5" rx="2" strokeDasharray={off ? "2 2.2" : undefined} />
-      <path d="M4.4 5.2h5.2M4.4 7h5.2M4.4 8.8h3.2" />
+    <svg width="16" height="14" viewBox="0 0 16 14" aria-hidden {...stroke}>
+      <path d="M1.2 7C2.9 4.1 5.2 2.6 8 2.6S13.1 4.1 14.8 7C13.1 9.9 10.8 11.4 8 11.4S2.9 9.9 1.2 7Z" strokeDasharray="2.1 1.75" />
+      <circle cx="8" cy="7" r="1.9" fill={off ? "currentColor" : "none"} />
     </svg>
+  );
+}
+
+/** a card's background, hidden and shown: the same eye on a note's bar and a chat card's */
+export function BareButton({ bare, onClick, ...data }: { bare: boolean; onClick(): void } & { [k: `data-${string}`]: string | boolean | undefined }) {
+  return (
+    <button type="button" className={"icon-btn note-bare-btn" + (bare ? " is-on" : "")} aria-pressed={bare} aria-label="No background" data-tip={bare ? "Show the background" : "Hide the background"} data-card-bare onClick={onClick} {...data}>
+      <BareGlyph off={bare} />
+    </button>
   );
 }
 

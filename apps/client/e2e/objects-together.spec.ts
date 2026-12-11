@@ -214,8 +214,8 @@ test("pictures dropped on another make a pile, each at its own tilt; its tray wa
   const [mb2, pb2] = [(await pill.boundingBox())!, (await A.boundingBox())!];
   expect(Math.abs(mb2.x + mb2.width - (pb2.x + pb2.width)), "it followed the pile").toBeLessThan(6);
   await page.screenshot({ path: `${SHOTS}/06a_menu-follows-the-pile-night.png` });
-  // no stroke round a picture that is held; each card of the pile drops a shade on the one under it
-  const look = await page.locator(`[data-media-id="${a.id}"] .frame-card`).evaluate((el) => ({ ring: getComputedStyle(el, "::after").opacity, top: getComputedStyle(el.querySelector(".media-host")!).boxShadow, under: getComputedStyle(el.querySelector(".media-pile > i")!).boxShadow }));
+  // no stroke round a picture that is held (2026-12-11: nothing draws one, it lifts); each card of the pile drops a shade on the one under it
+  const look = await page.locator(`[data-media-id="${a.id}"] .frame-card`).evaluate((el) => ({ ring: getComputedStyle(el, "::after").content === "none" ? "0" : getComputedStyle(el, "::after").opacity, top: getComputedStyle(el.querySelector(".media-host")!).boxShadow, under: getComputedStyle(el.querySelector(".media-pile > i")!).boxShadow }));
   expect(look.ring).toBe("0");
   expect(look.top).not.toBe("none");
   expect(look.under).not.toBe("none");

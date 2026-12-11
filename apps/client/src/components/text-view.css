@@ -14,13 +14,21 @@
 .frame-card.text-card.is-editing:not(.has-paper) {
   border-color: var(--line-strong);
 }
-.frame-card.text-card.ctx-active {
-  box-shadow: 0 0 0 var(--ring-w) var(--ring-ink);
+/* picked: the dashes in ink, nothing else; given paper, it lifts as any card does */
+.frame-anchor .frame-card.text-card:not(.has-paper):is(.ctx-active, [data-menu-for]) {
+  border-color: color-mix(in srgb, var(--ink) 62%, transparent);
+  box-shadow: none;
+  translate: none;
 }
 .frame-card.text-card.has-paper {
   background: var(--paper-raised);
   border: 1px solid var(--color-line);
+}
+.frame-card.text-card.has-paper:not(.ctx-active, [data-menu-for]) {
   box-shadow: var(--shadow-sheet);
+}
+.frame-card.text-card.has-paper:is(.ctx-active, [data-menu-for]) {
+  box-shadow: var(--shadow-picked);
 }
 .frame-card.text-card > .frame-corner {
   top: -40px;

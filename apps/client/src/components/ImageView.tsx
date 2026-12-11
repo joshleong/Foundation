@@ -10,6 +10,10 @@
  *     that comes up behind it. The grid's camera never moves, so the way back is the view you left.
  *   - ← → (and ↑ ↓) go through the other pictures and videos in its section, in the order they sit (by row, then
  *     across); the next one slides in from the side you went. Its place and how many there are are said at the top.
+ *   - A pile is a gallery (2026-12-11, Josh: "full-screen icon to see photo, or view stack gallery"): it opens on the
+ *     picture that shows, ← → go through its pictures and then on through the section, and they all lie along the foot,
+ *     a press on one to see it. Which picture the pile shows on the grid is not changed by looking. Presenting
+ *     (shell/Present.tsx) opens one pile alone: past its last picture, the view goes back to the slide.
  *   - Back, Esc, or a press on the paper around it: it zooms back into the card it shows now (if that card is in
  *     view; otherwise it fades), and the grid is as it was.
  *
@@ -20,16 +24,20 @@ import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, use
 import { getState, subscribe, type MediaMeta } from "../state/store";
 import { useFileSrc } from "../lib/fileSrc";
 import { ProgressiveImage } from "./ProgressiveImage";
+import { pictures, stackIndex } from "../lib/mediaStack";
 import { useWayBack } from "../lib/wayBack";
 import { BackToGrid } from "./BackToGrid";
 import "./image-view.css";
 
 // ---- which picture is open, for this window
 let openId: string | null = null;
+/** this card's pictures only, not the rest of its section's (presenting a pile) */
+let alone = false;
 const subs = new Set<() => void>();
 const tell = () => subs.forEach((f) => f());
-export function openImage(id: string) {
+export function openImage(id: string, only = false) {
   openId = id;
+  alone = only;
   tell();
 }
 export function closeImage() {
@@ -60,6 +68,20 @@ function sectionMedia(sectionId: string): MediaMeta[] {
     .sort((a, b) => (Math.abs(a.y - b.y) > Math.min(a.h, b.h) / 2 ? a.y - b.y : a.x - b.x));
 }
 
+/** one picture to see: which card it is in, and which of its pictures (0 for a card of one) */
+interface Frame {
+  card: MediaMeta;
+  i: number;
+  of: number;
+  src: string;
+  name: string;
+  invert?: boolean;
+}
+const framesOf = (card: MediaMeta): Frame[] => {
+  const all = card.media === "image" ? pictures(card) : [card];
+  return all.map((p, i) => ({ card, i, of: all.length, src: p.src, name: p.name || card.name, invert: p.invert }));
+};
+
 type R = { x: number; y: number; w: number; h: number };
 const reduced = () => typeof matchMedia !== "undefined" && matchMedia("(prefers-reduced-motion: reduce)").matches;
 const EASE = "cubic-bezier(0.2, 0.8, 0.2, 1)";
@@ -67,6 +89,8 @@ const IN_MS = 420;
 const OUT_MS = 340;
 const PAD = 24;
 const BAR = 56;
+/** the pile's pictures along the foot */
+const STRIP = 84;
 
 /** where a card's picture is on screen now, if it is in view */
 function onGrid(id: string): R | null {
@@ -78,10 +102,10 @@ function onGrid(id: string): R | null {
   return { x: r.left, y: r.top, w: r.width, h: r.height };
 }
 
-/** the window, filled: the picture as large as fits under the bar, its own shape kept */
-function filled(aspect: number): R {
+/** the window, filled: the picture as large as fits under the bar (and over a pile's strip), its own shape kept */
+function filled(aspect: number, foot: number): R {
   const W = innerWidth - PAD * 2;
-  const H = innerHeight - BAR - PAD * 2;
+  const H = innerHeight - BAR - foot - PAD * 2;
   const w = Math.min(W, H * aspect);
   const h = w / aspect;
   return { x: (innerWidth - w) / 2, y: BAR + PAD + (H - h) / 2, w, h };
@@ -96,23 +120,39 @@ export function ImageViewLayer() {
 
 function ImageView({ first }: { first: string }) {
   const tick = useSyncExternalStore(subscribe, getState);
-  const [id, setId] = useState(first);
+  const [show, setShow] = useState<{ id: string; i: number }>(() => {
+    const m = getState().media[first];
+    return { id: first, i: m ? stackIndex(m) : 0 };
+  });
+  const id = show.id;
+  const only = useRef(alone).current;
   const [dir, setDir] = useState<"next" | "prev" | null>(null);
   const [leaving, setLeaving] = useState(false);
   const media: MediaMeta | undefined = getState().media[id];
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  const list = useMemo(() => (media ? sectionMedia(media.sectionId) : []), [media?.sectionId, tick]);
-  const at = list.findIndex((m) => m.id === id);
+  const list = useMemo(() => (!media ? [] : only ? [media] : sectionMedia(media.sectionId)).flatMap(framesOf), [media, tick, only]);
+  const found = list.findIndex((f) => f.card.id === id && f.i === show.i);
+  // the pile lost a picture while it was looked through: its first
+  const at = found < 0 ? list.findIndex((f) => f.card.id === id) : found;
+  const seen: Frame | undefined = list[at];
+  const pile = useMemo(() => list.filter((f) => f.card.id === id), [list, id]);
   const root = useRef<HTMLDivElement>(null);
   const pic = useRef<HTMLDivElement>(null);
-  const aspect = media ? Math.max(0.1, media.w / Math.max(1, media.h)) : 1;
-  const [box, setBox] = useState<R>(() => filled(aspect));
+  // the picture's own shape, once it is read (a pile's pictures, and a cropped one, are not the card's shape)
+  const [natural, setNatural] = useState<Record<string, number>>({});
+  const aspect = media ? Math.max(0.1, (seen && natural[seen.src]) || media.w / Math.max(1, media.h)) : 1;
+  const read = (src: string) => {
+    const img = pic.current?.querySelector("img");
+    if (img?.naturalWidth && img.naturalHeight) setNatural((n) => (n[src] ? n : { ...n, [src]: img.naturalWidth / img.naturalHeight }));
+  };
+  const foot = pile.length > 1 ? STRIP : 0;
+  const [box, setBox] = useState<R>(() => filled(aspect, foot));
   useEffect(() => {
-    const fit = () => setBox(filled(aspect));
+    const fit = () => setBox(filled(aspect, foot));
     fit();
     addEventListener("resize", fit);
     return () => removeEventListener("resize", fit);
-  }, [aspect]);
+  }, [aspect, foot]);
 
   // ---- in: out of its card, to fill the window
   useLayoutEffect(() => {
@@ -120,7 +160,7 @@ function ImageView({ first }: { first: string }) {
     const back = root.current;
     if (!el || !back || reduced() || typeof el.animate !== "function") return;
     const r0 = onGrid(first);
-    const r1 = filled(aspect);
+    const r1 = filled(aspect, foot);
     const anims = [back.animate([{ backgroundColor: "transparent" }, {}], { duration: IN_MS, easing: EASE, fill: "backwards" })];
     const bar = back.querySelector(".image-view-bar");
     if (bar) anims.push(bar.animate([{ opacity: 0, transform: "translateY(-8px)" }, { opacity: 1, transform: "none" }], { duration: 260, delay: IN_MS * 0.5, easing: EASE, fill: "backwards" }));
@@ -136,7 +176,7 @@ function ImageView({ first }: { first: string }) {
     const dx = dir === "next" ? 48 : -48;
     const a = el.animate([{ transform: `translateX(${dx}px)`, opacity: 0 }, { transform: "none", opacity: 1 }], { duration: 240, easing: EASE });
     return () => a.cancel();
-  }, [id, dir]);
+  }, [id, show.i, dir]);
 
   // ---- out: back into the card it shows now, and the grid as it was
   const close = useCallback(() => {
@@ -167,12 +207,15 @@ function ImageView({ first }: { first: string }) {
 
   const step = useCallback(
     (by: 1 | -1) => {
-      if (list.length < 2 || at < 0) return;
+      if (at < 0) return;
+      // one pile alone ends where its pictures do: back to the slide
+      if (only && !list[at + by]) return close();
+      if (list.length < 2) return;
       const next = list[(at + by + list.length) % list.length];
       setDir(by > 0 ? "next" : "prev");
-      setId(next.id);
+      setShow({ id: next.card.id, i: next.i });
     },
-    [list, at],
+    [list, at, only, close],
   );
 
   // Esc, Back, the paper around it: the way back every overlay has (lib/wayBack.ts), the keyboard returned
@@ -201,7 +244,8 @@ function ImageView({ first }: { first: string }) {
   useEffect(() => {
     if (!media) closeImage();
   }, [media]);
-  if (!media) return null;
+  if (!media || !seen) return null;
+  const cards = new Set(list.map((f) => f.card.id)).size;
 
   return (
     <div
@@ -209,7 +253,7 @@ function ImageView({ first }: { first: string }) {
       className="image-view"
       role="dialog"
       aria-modal
-      aria-label={`${media.name || "Picture"}, full`}
+      aria-label={`${seen.name || "Picture"}, full`}
       data-image-view={id}
       onPointerDown={(e) => {
         e.stopPropagation();
@@ -220,10 +264,10 @@ function ImageView({ first }: { first: string }) {
     >
       <div className="image-view-bar">
         <BackToGrid ref={backBtn} onClick={close} data-image-back />
-        <span className="image-view-name">{media.name || "Picture"}</span>
+        <span className="image-view-name">{seen.name || "Picture"}</span>
         {list.length > 1 && (
           <span className="image-view-count" data-image-count>
-            {at + 1} of {list.length} in this section
+            {pile.length > 1 ? `${seen.i + 1} of ${pile.length} in this pile` : `${[...new Set(list.map((f) => f.card.id))].indexOf(id) + 1} of ${cards} in this section`}
           </span>
         )}
         {list.length > 1 && (
@@ -238,8 +282,27 @@ function ImageView({ first }: { first: string }) {
         )}
       </div>
       <div ref={pic} className="image-view-pic" style={{ left: box.x, top: box.y, width: box.w, height: box.h }} onPointerDown={(e) => e.stopPropagation()}>
-        {media.media === "video" ? <Video src={media.src} muted={media.muted} /> : <ProgressiveImage key={id} src={media.src} alt={media.name || "Picture"} targetWidth={2048} fit="contain" priority={0} draggable={false} className={media.invert ? "is-invert" : undefined} />}
+        {media.media === "video" ? <Video src={media.src} muted={media.muted} /> : <ProgressiveImage key={seen.src} src={seen.src} alt={seen.name || "Picture"} targetWidth={2048} fit="contain" priority={0} draggable={false} className={seen.invert ? "is-invert" : undefined} onLoad={() => read(seen.src)} />}
       </div>
+      {pile.length > 1 && (
+        <div className="image-view-pile" role="group" aria-label="The pictures in this pile" data-image-pile onPointerDown={(e) => e.stopPropagation()}>
+          {pile.map((f) => (
+            <button
+              key={f.i}
+              type="button"
+              className={"image-view-thumb" + (f.i === seen.i ? " is-on" : "")}
+              aria-label={`${f.name || "Picture"}, ${f.i + 1} of ${f.of}`}
+              aria-current={f.i === seen.i}
+              onClick={() => {
+                setDir(f.i >= seen.i ? "next" : "prev");
+                setShow({ id, i: f.i });
+              }}
+            >
+              <ProgressiveImage src={f.src} alt="" targetWidth={256} fit="cover" draggable={false} className={f.invert ? "is-invert" : undefined} />
+            </button>
+          ))}
+        </div>
+      )}
     </div>
   );
 }

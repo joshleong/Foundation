@@ -389,8 +389,8 @@ const PictureView = memo(function PictureView({ item, pos, isActive, getScale }:
               { divider: true as const },
             ]),
         { icon: "⧉", label: many ? "Copy the pile" : "Copy", action: () => clipActs.copy?.(item.id, false) },
-        ...(many ? [] : [{ icon: "⌬", label: "Neuron view", action: () => openNeuron({ kind: "card", id: item.id }) }]),
-        { icon: "⤢", label: "Full screen", action: () => void toggleFullscreen(item.id) },
+        { icon: "⌬", label: "Neuron view", hint: "What flows in and out", action: () => openNeuron({ kind: "card", id: item.id }) },
+        { icon: "⤢", label: many ? "See them all" : "Full screen", action: () => void toggleFullscreen(item.id) },
         // where it lies (store.setObjectPlace): in the grid's flow, or free over the other cards
         ...(viewer || item.pinned
           ? []
@@ -453,13 +453,14 @@ const PictureView = memo(function PictureView({ item, pos, isActive, getScale }:
       // a picture, and a pile, is picked up anywhere on it (2026-12-09, Josh: "grabbing the stack anywhere should move
       // the stack"); a pile's top picture is taken out by its own handle (TakeHandle, peelHandlers)
       grabBody={image}
+      fullLabel={image ? (many ? "See them all" : "See the picture") : undefined}
       // a pile is picked up whole by the edges of the pictures showing under its top one, as by its menu's handle
       grabAt={many && !viewer ? ".media-pile" : undefined}
       headerExtras={
         image ? (
           <>
-            {/* a pile's bar is a small menu beside it (media-card.css): flip to the next picture. The rest of what can be
-                done with a pile is its right-click (cardMenu.ts) */}
+            {/* a pile's bar is a small menu beside it (media-card.css): flip to the next picture, see them all full
+                screen (ObjectFrame's own button), and More */}
             {cropping && (
               <span className="media-crop-acts">
                 <button type="button" className="rich-btn is-word is-on" onClick={keepCrop} data-media-act="crop-done" data-tip="Keep this crop (Enter)">

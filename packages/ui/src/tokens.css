@@ -60,6 +60,8 @@
   /* the carrier where a hand can pull the card to a size (2026-12-08, Josh: "use the dark grey background to also be
      the resize visualization instead of the corner"): the rim's side or corner under the pointer, a step past the carrier */
   --color-carrier-grab: color-mix(in srgb, #4a4a4f calc(var(--night) * 100%), #cfcbc1);
+  /* the carrier of the card that is picked (2026-12-11, Josh: "potentially darken grey a bit"): half way to the grab */
+  --color-carrier-picked: color-mix(in srgb, #36363a calc(var(--night) * 100%), #e0dcd3);
   /* the carrier while the interface is hidden (presenting): half way back to the face ("a more faded out version") */
   --color-carrier-faint: color-mix(in srgb, var(--color-carrier) 45%, var(--color-raise));
 
@@ -184,11 +186,15 @@
   --ease-move: cubic-bezier(0.2, 0.8, 0.2, 1);
   --ease-spring: cubic-bezier(0.22, 1.4, 0.36, 1);
   --ease-settle: cubic-bezier(0.22, 1.3, 0.36, 1);
-  /* What is selected on the canvas (2026-12-09, Josh: "I don't like the thick stroke around selecting things, I think it
-     should be much more nuanced and light for notes and for many objects around the canvas, all primitives"): one
-     hairline in the accent at half strength, round a card, a table, a map, a section. Never a band. */
+  /* What is selected on the canvas (2026-12-11, Josh: "remove blue stroke selection from primitive outlines. Need to
+     lift primitives a bit when selected, provide some nuanced shadow, and potentially darken grey a bit"): a picked
+     card comes up off the paper by --lift-picked on --shadow-picked (a contact shade, a near one and a wide soft one)
+     and its carrier takes --color-carrier-picked. Nothing is drawn round it. A section, a tab and a plan card lie in
+     the paper and can't come up off it: theirs is one hairline in ink (--ring-ink), never the accent. */
+  --lift-picked: -2px;
+  --shadow-picked: 0 1px 2px color-mix(in srgb, var(--color-room-shade) 10%, transparent), 0 8px 16px -6px color-mix(in srgb, var(--color-room-shade) calc(14% + 22% * var(--night)), transparent), 0 26px 44px -18px color-mix(in srgb, var(--color-room-shade) calc(24% + 36% * var(--night)), transparent);
   --ring-w: 1px;
-  --ring-ink: color-mix(in srgb, var(--color-pulse) 50%, transparent);
+  --ring-ink: color-mix(in srgb, var(--color-frost) 42%, transparent);
   /* one card lying on another (a pile of pictures): the shade the upper one drops on the one under it, close and
      soft, the same by day and at night (a shadow is dark in any room) */
   /* a small floating pill (a pile's menu): its glass edge, a contact shade under it and a soft one round it */

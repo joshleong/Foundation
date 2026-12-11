@@ -5,14 +5,14 @@ import { Timeline } from "../chat/Timeline";
 import { Composer } from "../chat/Composer";
 import type { MessageActions } from "../chat/Message";
 import { ChatCardFrame, ChatCardHead } from "../panels/ChatCardView";
-import { BareGlyph } from "../components/NoteView";
+import { BareButton } from "../components/NoteView";
 import { RichToolbar } from "../components/RichText";
 
 /**
  * A card's chrome, on `#/design` ("Using a card"; DESIGN §5 Card chrome): the
  * bar of every card sliding up out of its top edge while what's in it holds
  * still, the note's formatting sliding down out of its foot while it's written
- * in, one ring round all of it, the chat card with its paper taken away, the
+ * in, picked and lifted as one, the chat card with its paper taken away, the
  * 2 px scroll line, the resize gleam, and a removal that asks first. A file's
  * tray is CadLooksDemo's. The same classes the grid's cards wear
  * (components/ObjectFrame.tsx), so what is drawn here is what ships. The first
@@ -44,13 +44,13 @@ function Card({ state, name, glyph, cardClass = "", extras, children, after, sty
             {name}
           </span>
           <div className="header-actions">
-            {extras !== NOTE_BAR && extras}
+            {extras === NOTE_BAR ? <BareButton bare={cardClass.includes("is-bare")} onClick={() => {}} /> : extras}
             <button className="icon-btn" aria-label="Full screen" data-tip="Full screen">
               ⤢
             </button>
-            {/* a note's bar is its name, full screen, ⋯ and ✕ (2026-12-10): the rest is in the ⋯ menu */}
+            {/* a note's bar is its name, its background's eye, full screen, ⋯ and ✕ (2026-12-11): the rest is in the ⋯ menu */}
             {extras === NOTE_BAR ? (
-              <button className="icon-btn frame-more" aria-label="More" data-tip="More: markdown, the background, frame it, neuron view, float">
+              <button className="icon-btn frame-more" aria-label="More" data-tip="More: markdown, neuron view, float">
                 ⋯
               </button>
             ) : (
@@ -174,9 +174,7 @@ function ChatCard({ bare }: { bare: boolean }) {
       cardClass={`panel-card kind-chat${bare ? " is-bare" : ""}`}
       style={{ width: 360 }}
       extras={
-        <button className={`icon-btn note-bare-btn${bare ? " is-on" : ""}`} aria-pressed={bare} aria-label="No background" data-tip={bare ? "Show the background" : "Hide the background"}>
-          <BareGlyph off={bare} />
-        </button>
+        <BareButton bare={bare} onClick={() => {}} />
       }
     >
       <div className="frame-body panel-body panel-chat">
@@ -209,7 +207,13 @@ export function CardChromeDemo() {
         <Card name="Rim drive" state="is-hover" cardClass="note-card ctx-active" extras={noteButtons}>
           <Note />
         </Card>
-        <div className="effect-label">The carrier, chosen: the bar and the rim are one --carrier, its corners the card's + 4, concentric with the face's; the face keeps its place by the pixel; one ring round the carrier</div>
+        <div className="effect-label">Picked (2026-12-11): it comes up off the paper by --lift-picked on --shadow-picked, and its bar and rim go a step darker (--color-carrier-picked). No line is drawn round it. The corners are the card's + 4, concentric with the face's</div>
+      </div>
+      <div className="oncall-cell" data-picked-bare>
+        <Card name="Rim drive" state="is-hover" cardClass="note-card is-bare ctx-active" extras={noteButtons}>
+          <Note />
+        </Card>
+        <div className="effect-label">Picked, with its background away: the same dashes, in ink. Nothing to lift, so no lift and no shade; the eye says it is see-through</div>
       </div>
       <div className="oncall-cell">
         <Card name="Rim drive" state="is-hover" cardClass="note-card ctx-active" extras={noteButtons}>
@@ -252,7 +256,7 @@ export function CardChromeDemo() {
         >
           <Note writing />
         </Card>
-        <div className="effect-label">Writing: the bar above, the formatting (40 tall) slid down out of the foot, one ring round all three; the words keep their place</div>
+        <div className="effect-label">Writing: the bar above, the formatting (40 tall) slid down out of the foot, all one carrier and lifted together; the words keep their place in it</div>
       </div>
       <div className="oncall-cell is-chat-demo">
         <ChatCard bare={false} />
