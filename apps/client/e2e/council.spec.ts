@@ -144,10 +144,15 @@ async function oneBar(seat: Locator) {
     const bar = bars[0]?.getBoundingClientRect();
     const crop = el.querySelector(".council-crop")!.getBoundingClientRect();
     const say = el.querySelector("[data-council-say]")?.getBoundingClientRect();
+    // 2026-12-10 (Josh: "move his tag to the top right of his head"): the tag's left edge 56 % across the figure (a helper
+    // facing its lead: its right edge 56 % in from the figure's right), its foot 30 px (at the council's scale) into the
+    // window the figure shows through
+    const mirrored = el.classList.contains("is-facing-left");
+    const tagAt = mirrored ? crop.right - crop.width * 0.56 : crop.left + crop.width * 0.56;
+    const foot = crop.top + (crop.height / 148) * 30;
     return {
       bars: bars.length,
-      // 2026-12-02 (Josh: "closer to the top left of the agent"): the bar stands on the figure's top-left corner
-      off: bar ? Math.abs(bar.left - crop.left) : 99,
+      off: bar ? Math.abs((mirrored ? bar.right : bar.left) - tagAt) : 99,
       says: el.querySelectorAll("[data-council-say]").length,
       saysInBar: el.querySelectorAll(".council-bar [data-council-say]").length,
       // at work, the line is a pill of its own right under the bar (2026-11-26), with no box around the two
@@ -156,16 +161,16 @@ async function oneBar(seat: Locator) {
       })(),
       // at rest, the pill itself became the line (2026-12-02): the bar is gone, the line stands where it stood
       morph: !!el.querySelector('[data-council-say-box="morph"]'),
-      // on the head's top edge, from the figure's left (or stepped left, to stay clear of a pane on the right)
-      sayOnHead: !!say && say.left <= crop.left + 2 && say.bottom <= crop.top + 6 && say.bottom >= crop.top - 12,
+      // where the tag stood, on the head's top right (or stepped left, to stay clear of a pane on the right)
+      sayOnHead: !!say && say.left <= tagAt + 2 && Math.abs(say.bottom - foot) <= 4,
       boxed: (() => {
         const wrap = el.querySelector(".council-bar-wrap");
         if (!wrap) return true;
         const cs = getComputedStyle(wrap);
         return cs.boxShadow !== "none" || cs.backgroundColor !== "rgba(0, 0, 0, 0)";
       })(),
-      // on the figure's top edge, tucked a little over it
-      barAboveHead: bar ? bar.bottom <= crop.top + 6 : false,
+      // worn on the head's top right: its foot inside the window, over the crown
+      barAboveHead: bar ? Math.abs(bar.bottom - foot) <= 2 : false,
       tuck: bar ? Math.round(bar.bottom - crop.top) : null,
       figTop: (() => {
         const f = el.querySelector(".council-figure")?.getBoundingClientRect();
@@ -175,22 +180,24 @@ async function oneBar(seat: Locator) {
   });
 }
 
-/** the run card's bottom against the window's (and its last line against its own bottom: nothing cut inside it) */
+/** its thoughts against the window: their top under the window's top, their foot over the tag, at most three bubbles */
 async function cardInWindow(seat: Locator) {
   return seat.evaluate((el) => {
-    const card = el.querySelector(".run-card")!.getBoundingClientRect();
-    const last = el.querySelector(".run-card > :last-child")!.getBoundingClientRect();
-    return { bottom: card.bottom, window: innerHeight, lastInside: last.bottom <= card.bottom + 1 };
+    const chain = el.querySelector("[data-thought-chain]")!.getBoundingClientRect();
+    const bar = el.querySelector(".council-bar")!.getBoundingClientRect();
+    return { top: chain.top, bottom: chain.bottom, window: innerHeight, overTag: chain.bottom <= bar.top + 1, bubbles: el.querySelectorAll("[data-thought]").length };
   });
 }
 
-/** the run card inside the window (its bottom above the window's) and clear of the bottom bar, its last line inside it */
+/** the thoughts inside the window, over the tag and clear of the bottom bar, two or three at a time */
 async function expectCardInWindow(p: Page, seat: Locator, size: string) {
   const card = await cardInWindow(seat);
+  expect(card.top, `${size}: ${JSON.stringify(card)}`).toBeGreaterThanOrEqual(0);
   expect(card.bottom, `${size}: ${JSON.stringify(card)}`).toBeLessThan(card.window);
-  expect(card.lastInside, `${size}: its last line is inside it`).toBe(true);
+  expect(card.overTag, `${size}: they come out over the tag`).toBe(true);
+  expect(card.bubbles, `${size}: two or three out at a time`).toBeLessThanOrEqual(3);
   const hud = (await p.locator("[data-hud]").boundingBox())!;
-  const c = (await seat.locator(".run-card").boundingBox())!;
+  const c = (await seat.locator("[data-thought-chain]").boundingBox())!;
   const overHud = c.x < hud.x + hud.width && hud.x < c.x + c.width && c.y < hud.y + hud.height && hud.y < c.y + c.height;
   expect(overHud, `${size}: the card stays clear of the bottom bar`).toBe(false);
 }
@@ -527,8 +534,8 @@ test("the grid's council stands on the window's bottom edge, no panel; with nobo
   await expect(seat.locator('[data-council-say] .council-say-lead .provider-mark[data-provider="claude"]')).toBeVisible();
   const line = (await seat.locator("[data-council-say]").boundingBox())!;
   const crop = (await seat.locator(".council-crop").boundingBox())!;
-  // on the head's top edge, tucked over it as the pill was (2026-12-02), never down over the figure
-  expect(line.y + line.height).toBeLessThanOrEqual(crop.y + 6);
+  // where the tag was worn, on the head's top right (2026-12-10): its foot 30 px (at the council's scale) into the window, no lower
+  expect(line.y + line.height).toBeLessThanOrEqual(crop.y + (crop.height / 148) * 30 + 2);
   // focused and empty, then typing, then held: opaque and on top of the stage and every figure, each time
   await look(ada, false);
   await seat.locator("[data-council-say] input").focus();
@@ -650,7 +657,7 @@ test("an agent at work stands in the council on its cursor's colour, wearing a c
   expect(kaiBar.off, JSON.stringify(kaiBar)).toBeLessThanOrEqual(2);
   // the plan, if the server carries it on the crew's awareness (docs/agent-harness.md §2); an older one sends none
   const planned = await kaiSeat
-    .locator(".run-card.has-plan")
+    .locator(".thought-chain.has-plan")
     .waitFor({ timeout: 4000 })
     .then(() => true)
     .catch(() => false);
@@ -695,7 +702,8 @@ test("an agent at work stands in the council on its cursor's colour, wearing a c
   await expect(seat.locator("[data-council-follow]")).toBeVisible();
   await expect(seat.locator("[data-council-open-run]")).toBeVisible();
   await expect(seat.locator("[data-council-stop]")).toBeVisible();
-  expect(await seat.locator(".council-bar-live > i").first().evaluate((el) => getComputedStyle(el).animationName)).toBe("council-beat");
+  // the kind of work moves the way the work does: an eye that looks about, a pen that writes, dots between steps
+  expect(await seat.locator("[data-council-doing] .thought-icon > *").first().evaluate((el) => getComputedStyle(el).animationName)).toMatch(/thought-look|thought-write|none/);
   // …and not in the strip over the bottom bar: it has a head to hang it on
   await expect(ada.locator(`.talk-sheet [data-crew-row="${name}"]`)).toHaveCount(0);
   await expect(ada.locator(".talk-sheet.is-roster")).toHaveCount(0);
@@ -715,7 +723,7 @@ test("an agent at work stands in the council on its cursor's colour, wearing a c
   // and no other line to type into anywhere on the council (the line to all of them is put away)
   await expect(council.locator("[data-council-say]")).toHaveCount(1);
   expect(workingPressed.off).toBeLessThanOrEqual(2);
-  if ((await seat.getAttribute("class"))?.includes("is-working")) await expect(seat.locator("[data-council-bar] [data-council-doing]")).toBeVisible();
+  if ((await seat.getAttribute("class"))?.includes("is-working")) await expect(seat.locator("[data-thought-chain] [data-council-doing]")).toBeVisible();
   await settle(ada, 250);
   await ada.screenshot({ path: `${NEW}/04b_grid-working-pressed-day.png` });
   await ada.keyboard.press("Escape");
@@ -924,8 +932,8 @@ test("#/design shows the council and the agent's pane, day and night", async ({ 
     const main = demo.locator(".council").first();
     await expect(main.locator(".council-seat:not(.council-ghost)")).toHaveCount(4);
     // a working seat with a plan and a thought, a pending one, an idle one, an offline one
-    await expect(main.locator('[data-run-card="working"].has-plan')).toHaveCount(1);
-    await expect(main.locator(".run-thought")).toHaveCount(1);
+    await expect(main.locator('[data-run-card="working"].has-plan [data-thought="goal"]')).toHaveCount(1);
+    await expect(main.locator(".thought.is-think")).toHaveCount(1);
     await expect(main.locator('[data-run-card="pending"]')).toHaveCount(1);
     await expect(main.locator("[data-council-doing]")).toHaveCount(1);
     await expect(main.locator("[data-council-offline]")).toHaveCount(1);
@@ -948,11 +956,11 @@ test("#/design shows the council and the agent's pane, day and night", async ({ 
     for (const act of ["read", "write"]) {
       const bar = acts.locator(`[data-council-doing][data-act="${act}"]`);
       await expect(bar.locator(`[data-act-glyph="${act}"] svg`), `an eye for a read, a pen for a write: ${act}`).toBeVisible();
-      await expect(bar.locator(".council-bar-live"), "the glyph stands in for the dots").toHaveCount(0);
+      await expect(bar.locator(".thought-dots"), "the glyph stands in for the dots").toHaveCount(0);
     }
     // between steps there is no act: the dots, as before
     await expect(main.locator("[data-council-doing] [data-act-glyph]")).toHaveCount(0);
-    await expect(main.locator("[data-council-doing] .council-bar-live")).toHaveCount(1);
+    await expect(main.locator("[data-council-doing] .thought-dots")).toHaveCount(1);
     await expect(acts.locator('[data-council-doing][data-act="read"]')).toContainText("reading “Parts”");
     await settle(p, 600);
     await acts.screenshot({ path: `../../docs/evidence/2026-12-04_council-read-write/01_design-read-and-write-${scheme === "light" ? "day" : "night"}.png` });
