@@ -1059,6 +1059,8 @@ export const TableView = memo(function TableView({ table, framePos, isActive, ge
   const ring =
     range && shownIn.length ? (
       <div
+        // a new pick draws its lines in again; a sweep that grows it from the same corner doesn't
+        key={`${picked?.kind}:${range.c0}:${range.r0}`}
         className={"sel-ring" + (picked?.kind === "cells" ? "" : " is-whole") + (isOne(range) ? " is-one" : "")}
         aria-hidden
         data-sel-ring={picked?.kind}
