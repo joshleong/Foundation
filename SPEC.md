@@ -1409,6 +1409,15 @@ Josh: "It should not push down the cad, when rolling over, and the functionality
 
 **Not built, or not verified.** OnShape's real sign-in was never filled: the copied profile was still signed in, and only Josh signs in. A sign-in behind a captcha, a second factor or a page whose fields aren't a plain form isn't filled. The critical-parts table is virtualised: 22 of 56 rows came through (plan: *page-virtual-tables*). The agent ticked *Critical only* on Registered parts in the copy's browser and left it. Submissions mixes certification samples with supplier hand-offs. The section was made on the copy, not on Josh's grid. Nothing here was seen in the desktop window, and it reaches Josh's app only by a push to main and the update.
 
+### 0.65 The neuron view: what it could give as ghosted nodes on its right, its words as a ledger under the card (Josh, 2026-12-10)
+
+**The ask.** "Still can improve the neuron view, the meta data text can be better organized at the bottom, don't use the color accents, let's put the potential outputs as ghosted templates on the right side as well, let's use better fonts and padding and spacing, let's use the node visual language that we developed in the flow system of creation, to help create the outputs be clean and treat it with strong physicality."
+
+**What was built** (`apps/client/src/neuron/NeuronFrame.tsx` `ghostOf`, `CentreView.tsx`, `neuron.css`; `#/design` → Neuron view, a pile of pictures added; DESIGN.md §5 rule 12; evidence `docs/evidence/2026-12-10_neuron-ghosts/`).
+- *What it could give* left the node's right edge: each is a ghosted output node in the Out field on a could-be road, in Creation's node language (a carrier with a bay where its road comes in, a head with a 26 px tile, a face set in that is only a dashed edge, a glimpse of what would come out). Under the pointer it takes form and lifts; a press makes it, as a press on the tap did (a table beside it, a live table, the page live, a node of its own). No colour: the kind is said in words. Past three, each is its head, a line and its press. The drag-off-the-edge ghost and the edge strip are gone.
+- *The ledger*: under the card, a pile's facts as figures (pictures, on top, size, format) over their names, then *Takes in* and *Sends out* in two columns; one face for words, figures in the display face, no code face, no colour, hairlines between the parts. What it is is said once, in the head.
+- Checked: `npm test` (client, server, protocol), `e2e/neuron.spec.ts` test 1 and `e2e/neuron-centre.spec.ts` on moved ports, day and night on `#/design`. Open: `e2e/neuron.spec.ts` test 2 stops at the section header's neuron chip (`[data-sec-neuron]` not visible), which came with the section tools moving behind its menu (d442feb5), not with this.
+
 ## 1. What Foundation is
 
 | | |
