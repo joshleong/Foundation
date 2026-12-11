@@ -38,6 +38,8 @@
  *   {t:"paste", text} · {t:"copy"}           (copy answers {t:"copied", text}: the page's selection)
  *   {t:"dialog", accept, text?}              answer the page's alert / confirm / prompt
  *   {t:"agents", allow}                      give or take back agents' leave
+ *   {t:"signin.remember", id, accept}        the answer to a signin.offer (browsersignins.ts)
+ *   {t:"signin.forget", site}                forget a remembered sign-in
  *   mods: Alt 1 · Ctrl 2 · Meta 4 · Shift 8 (CDP's own bits)
  * Server → client (JSON text, and the page as binary):
  *   {t:"hello", browser, agents}             once the browser is up
@@ -50,14 +52,18 @@
  *   {t:"copied", text} · {t:"note", text, bad?} · {t:"closed", why}
  *   {t:"seen", at}                           a page card's picture was kept just now
  *   {t:"focus", editing}                     after a press is let go: whether the caret is now in a field
+ *   {t:"signin.offer", id, site, user}       a sign-in was just sent on the tab this socket looks at: remember it? (no password)
+ *   {t:"signins", list:[{site, user}]}       the sign-ins remembered (names only), on hello and on every change
  */
 
 import { childOptions, spawnChild, type ChildProcess, type SpawnOptions } from "./child.ts";
 import { workFolder } from "./childenv.ts";
 import { isCsvName, parseCsv } from "./csvdata.ts";
 import { MAX_PICTURE_BYTES, type Grabbed } from "./richcells.ts";
+import { alreadyRemembered, forgetSignIn, rememberedSignIns, rememberSignIn, signInFor, siteOfUrl, siteWord } from "./browsersignins.ts";
+import { seal, unseal } from "./flowformlink.ts";
 import { randomBytes } from "node:crypto";
-import { existsSync, mkdirSync, rmSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
 import type { Readable, Writable } from "node:stream";
@@ -83,6 +89,12 @@ const MAX_TABS = 24;
 const PICTURE_EVERY_MS = 4000;
 /** a page card's tab nobody has looked at for this long is closed (the browser goes on for the others) */
 const CARD_TAB_IDLE_MS = 180_000;
+/**
+ * A page card's own page, left alone this long (no pointer or key from anyone, no agent, no question, at its own
+ * site), loads again, so what it shows (and the picture kept of it) is the app's latest version (2026-12-10, Josh:
+ * "it should load the last version periodically"). A person using it is never reloaded under them.
+ */
+export const CARD_RELOAD_MS = Number(process.env.FOUNDATION_PAGE_RELOAD_MS) || 600_000;
 
 // ---------------------------------------------------------------- the address
 
@@ -368,6 +380,17 @@ interface Tab {
   pictureAt?: number;
   pictureTimer?: NodeJS.Timeout;
   idleTimer?: NodeJS.Timeout;
+  /** the last pointer or key anyone sent it, and when it last loaded (by a reload here, or since it was opened) */
+  inputAt?: number;
+  loadedAt?: number;
+  /** a two-step sign-in's first step (the name), waiting for its password */
+  signInName?: { site: string; user: string; at: number };
+  /** when the browser filled a remembered sign-in here (its own send is not offered back), and each try's time */
+  filledAt?: number;
+  signInTries?: Array<{ site: string; at: number }>;
+  signInStuck?: boolean;
+  /** a fill is being tried now (the watch ticks faster than a page answers) */
+  filling?: boolean;
 }
 interface Sock {
   ws: WebSocket;
@@ -417,6 +440,41 @@ const say = (s: Sock, m: unknown) => {
 const sayAll = (r: Run, m: unknown) => {
   for (const s of r.socks) say(s, m);
 };
+
+/** a sign-in sent on a page, waiting for its person's yes (browsersignins.ts): in memory, for five minutes */
+let offer: { id: string; site: string; user: string; password: string; tab: string; at: number } | null = null;
+const OFFER_MS = 5 * 60_000;
+
+// ---- sessions kept across runs: the cookies that last "until the browser closes", sealed in its work folder
+const sessionsFile = () => join(profileDir(), "foundation-sessions.sealed");
+/** a kept session older than this isn't put back */
+const SESSIONS_MAX_AGE_MS = 7 * 86_400_000;
+type KeptCookie = { name: string; value: string; domain: string; path: string; secure?: boolean; httpOnly?: boolean; sameSite?: string; priority?: string; sourceScheme?: string; sourcePort?: number; session?: boolean; partitionKey?: unknown };
+
+async function keepSessions(r: Run) {
+  if (r.over || r.cdp.closed) return;
+  const got = await r.cdp.send<{ cookies: KeptCookie[] }>("Storage.getCookies").catch(() => null);
+  if (!got) return;
+  const kept = got.cookies
+    .filter((c) => c.session && !c.partitionKey && c.value.length < 8000)
+    .slice(0, 3000)
+    .map(({ name, value, domain, path, secure, httpOnly, sameSite, priority, sourceScheme, sourcePort }) => ({ name, value, domain, path, secure, httpOnly, sameSite, priority, sourceScheme, sourcePort }));
+  try {
+    writeFileSync(sessionsFile(), seal(JSON.stringify({ at: Date.now(), cookies: kept })));
+  } catch {
+    /* the folder went: nothing kept, the next run signs in again */
+  }
+}
+async function bringSessionsBack(r: Run) {
+  let kept: { at: number; cookies: KeptCookie[] };
+  try {
+    kept = JSON.parse(unseal(readFileSync(sessionsFile(), "utf8")));
+  } catch {
+    return; // none, or sealed with another key
+  }
+  if (!Array.isArray(kept.cookies) || Date.now() - kept.at > SESSIONS_MAX_AGE_MS) return;
+  await r.cdp.send("Storage.setCookies", { cookies: kept.cookies.filter((c) => c && typeof c.name === "string" && typeof c.domain === "string") }).catch(() => {});
+}
 
 function launch(found: FoundBrowser): Run {
   const dir = profileDir();
@@ -482,6 +540,8 @@ function launch(found: FoundBrowser): Run {
   proc.on("exit", () => gone("The browser ended."));
   proc.on("error", (e) => gone(`The browser didn't start: ${e.message}`));
   r.ready = (async () => {
+    // the sessions it had when it last stopped, before any page loads
+    await bringSessionsBack(r);
     await r.cdp.send("Target.setDiscoverTargets", { discover: true });
     // nothing a page offers is written to this computer's disk
     await r.cdp.send("Browser.setDownloadBehavior", { behavior: "deny", eventsEnabled: true }).catch(() => {});
@@ -493,8 +553,17 @@ function launch(found: FoundBrowser): Run {
     if (r.tabs.size === 0) await newTab(r, "about:blank");
   })();
   // a page may rename itself at any time (an inbox's unread count): look now and then while someone is looking
+  let ticks = 0;
   r.watch = setInterval(() => {
-    for (const t of r.tabs.values()) if (t.casting) void refreshHistory(r, t);
+    const now = Date.now();
+    const remembered = rememberedSignIns().length > 0;
+    for (const t of r.tabs.values()) {
+      if (t.casting) void refreshHistory(r, t);
+      if (t.card && t.home) reloadIfIdle(r, t, now);
+      if (remembered && (t.casting || t.card)) void signInIfAsked(r, t, now);
+    }
+    // the sessions, now and then too, so a browser that ends badly still keeps them
+    if (++ticks % 40 === 0) void keepSessions(r);
   }, 1500);
   r.watch.unref();
   r.ready.catch((e: Error) => {
@@ -519,7 +588,7 @@ function stop(r: Run): Promise<void> {
       ok();
     });
     if (r.cdp.closed) kill(r);
-    else r.cdp.send("Browser.close").catch(() => kill(r));
+    else void keepSessions(r).finally(() => r.cdp.send("Browser.close").catch(() => kill(r)));
   });
   leaving = leaving.then(() => done);
   return done;
@@ -561,6 +630,9 @@ function adopt(r: Run, info: { targetId: string; type: string; url: string; titl
     await r.cdp.send("Runtime.enable", {}, sessionId).catch(() => {});
     await r.cdp.send("Runtime.addBinding", { name: EXPORT_BINDING }, sessionId).catch(() => {});
     r.cdp.fire("Page.addScriptToEvaluateOnNewDocument", { source: WATCH_EXPORTS }, sessionId);
+    // a sign-in sent on the page is told to the server from a world of its own, which the page's scripts can't reach
+    await r.cdp.send("Runtime.addBinding", { name: SIGNIN_BINDING, executionContextName: SIGNIN_WORLD }, sessionId).catch(() => {});
+    r.cdp.fire("Page.addScriptToEvaluateOnNewDocument", { source: WATCH_SIGNINS, worldName: SIGNIN_WORLD }, sessionId);
     r.cdp.fire("Runtime.evaluate", { expression: WATCH_EXPORTS }, sessionId);
     const tree = await r.cdp.send<{ frameTree: { frame: { id: string } } }>("Page.getFrameTree", {}, sessionId).catch(() => null);
     if (tree) tab.frame = tree.frameTree.frame.id;
@@ -650,6 +722,18 @@ function keepPicture(r: Run, tab: Tab) {
     if (at) for (const s of r.socks) if (s.tab === tab.id) say(s, { t: "seen", at });
   }, Math.max(wait, 600));
   tab.pictureTimer.unref();
+}
+
+/** a card's own page nobody has touched for CARD_RELOAD_MS loads again: the app's latest version, and a fresh picture */
+export function reloadDue(t: { loading: boolean; dialog?: unknown; url: string; card?: { url: string }; inputAt?: number; loadedAt?: number }, now: number, agentBusy: boolean, every = CARD_RELOAD_MS): boolean {
+  if (!t.card || t.loading || t.dialog || agentBusy || !sameSite(t.url, t.card.url)) return false;
+  return now - Math.max(t.inputAt ?? 0, t.loadedAt ?? now) >= every;
+}
+function reloadIfIdle(r: Run, tab: Tab, now: number) {
+  tab.loadedAt ??= now;
+  if (!reloadDue(tab, now, r.agentBusy > 0)) return;
+  tab.loadedAt = now;
+  r.cdp.fire("Page.reload", {}, tab.session);
 }
 
 /** the same site: the same scheme, host and port */
@@ -779,6 +863,7 @@ function sharpenSoon(r: Run, tab: Tab) {
  * Input also puts the sharp picture off: someone is using the page.
  */
 function input(r: Run, tab: Tab, method: string, params: Record<string, unknown>): Promise<void> {
+  tab.inputAt = Date.now();
   if (tab.sharpTimer && !tab.sharpening) sharpenSoon(r, tab);
   if (!tab.sharpening && !tab.held?.length) return r.cdp.send(method, params, tab.session).then(() => {});
   return new Promise<void>((ok, no) => {
@@ -872,6 +957,10 @@ function onEvent(r: Run, method: string, p: any, session: string | undefined) {
   if (!tab) return;
   switch (method) {
     case "Runtime.bindingCalled": {
+      if (p.name === SIGNIN_BINDING) {
+        heardSignIn(r, tab, String(p.payload ?? ""));
+        break;
+      }
       if (p.name !== EXPORT_BINDING) break;
       // the page says it is exporting a file: a CSV of its own is kept as its data instead (never written to disk)
       let said: { name?: unknown; url?: unknown } = {};
@@ -1154,6 +1243,23 @@ export function attachHostBrowser(_id: string, ws: WebSocket, user: UserInfo, pa
         if (tab) answerDialog(run, tab, m.accept === true, typeof m.text === "string" ? m.text : undefined);
         break;
       }
+      case "signin.remember": {
+        const o = offer;
+        if (!o || m.id !== o.id || Date.now() - o.at > OFFER_MS) break;
+        offer = null;
+        if (m.accept === true) {
+          rememberSignIn(user, o.site, o.user, o.password);
+          console.log(`  browser            ${user.name} kept a sign-in for ${o.site}`);
+          sayAll(run, { t: "signins", list: rememberedSignIns().map((x) => ({ site: x.site, user: x.username })) });
+        }
+        break;
+      }
+      case "signin.forget": {
+        if (typeof m.site !== "string") break;
+        forgetSignIn(user, m.site);
+        sayAll(run, { t: "signins", list: rememberedSignIns().map((x) => ({ site: x.site, user: x.username })) });
+        break;
+      }
       case "agents": {
         if (m.allow === true) {
           if (computerUseDefault(user.id) === "never") return fail(new Error("You've set agents' computer use to Never (Settings), so this stays off. Change that first if you mean to let them."));
@@ -1198,6 +1304,7 @@ export function attachHostBrowser(_id: string, ws: WebSocket, user: UserInfo, pa
     }
     if (closed || mine.over) return;
     say(s, { t: "hello", browser: mine.name, agents: Boolean(mine.agentsMay), ...(mine.agentsMay ? { by: mine.agentsMay.by } : {}) });
+    say(s, { t: "signins", list: rememberedSignIns().map((x) => ({ site: x.site, user: x.username })) });
     // heard from here on: a card's tab is still being made below, and the size its page sends meanwhile must not be lost
     ws.on("message", onMessage);
     if (s.page) {
@@ -1582,6 +1689,8 @@ export interface PageTable {
   total?: number;
   /** a CSV the page exported or links to, not a table drawn on it */
   csv?: boolean;
+  /** not a table: label/value fields, a list of like things (cards or list items), or headed text (READ_TABLES) */
+  kind?: "fields" | "cards" | "list" | "sections";
 }
 
 /**
@@ -1672,6 +1781,135 @@ const READ_TABLES = String.raw`(function (max) {
     seen.push(el);
     out.push({ title: titleOf(el), columns: columns, rows: rows, total: total > 0 ? total - (head ? 1 : 0) : undefined });
   }
+  // What isn't a table (2026-12-10, Josh: "pull out the certification information and rules"): a page's rules,
+  // requirements and certificates are mostly headed text, label/value fields and lists of cards. Each comes back as
+  // a list too (kind says which), so card_outlets offers it and pull_outlet puts it in a table like any other.
+  function skip(el) {
+    for (var q = 0; q < seen.length; q++) if (seen[q].contains(el)) return true;
+    return Boolean(el.closest("nav,header,footer,[role=navigation],[role=banner],[role=dialog],script,style,noscript,svg"));
+  }
+  var HEADS = "h1,h2,h3,h4,h5,[role=heading]";
+  function level(h) {
+    var m = /^H(\d)$/.exec(h.tagName);
+    return m ? Number(m[1]) : Number(h.getAttribute("aria-level")) || 3;
+  }
+  function headingOf(el) {
+    var hs = document.querySelectorAll(HEADS);
+    var best = "";
+    for (var i = 0; i < hs.length; i++) {
+      if (hs[i].contains(el)) continue;
+      if (hs[i].compareDocumentPosition(el) & Node.DOCUMENT_POSITION_FOLLOWING) { if (shown(hs[i]) && text(hs[i])) best = text(hs[i]).slice(0, 120); }
+      else break;
+    }
+    return best;
+  }
+  var LABEL = /^([A-Za-z][\w &/().#%-]{0,40}?)\s*[:：]\s+(\S.{0,300})$/;
+  // label/value fields: <dl>, and "Label: value" lines
+  var fields = [];
+  var dls = document.querySelectorAll("dl");
+  for (var d = 0; d < dls.length && fields.length < max; d++) {
+    if (!shown(dls[d]) || skip(dls[d])) continue;
+    var at = headingOf(dls[d]);
+    var term = "";
+    for (var n = dls[d].firstElementChild; n; n = n.nextElementSibling) {
+      var inner = n.tagName === "DIV" ? n.children : [n];
+      for (var x = 0; x < inner.length; x++) {
+        if (inner[x].tagName === "DT") term = text(inner[x]);
+        else if (inner[x].tagName === "DD" && term) fields.push([at, term, cellOf(inner[x])]);
+      }
+    }
+  }
+  var lines = document.querySelectorAll("li,p,div,span");
+  for (var l = 0; l < lines.length && fields.length < max; l++) {
+    var ln = lines[l];
+    if (ln.children.length > 3 || ln.closest("dl") || !shown(ln) || skip(ln)) continue;
+    var lt = text(ln);
+    var m = lt.length < 340 && LABEL.exec(lt);
+    if (!m || /^https?$/i.test(m[1])) continue;
+    // the innermost element saying it, once
+    var dup = false;
+    for (var y = 0; y < ln.children.length; y++) if (LABEL.test(text(ln.children[y]))) dup = true;
+    if (!dup) fields.push([headingOf(ln), m[1].trim(), m[2].trim()]);
+  }
+  if (fields.length >= 2) out.push({ kind: "fields", title: "Fields on the page", columns: ["Section", "Field", "Value"], rows: fields.slice(0, max) });
+  // lists of like things: three or more siblings of one shape (cards, list items, rows of divs), each saying something
+  var lists = 0;
+  var groups = document.querySelectorAll("ul,ol,section,div,main,article");
+  for (var g = 0; g < groups.length && lists < 6; g++) {
+    var gp = groups[g];
+    if (!shown(gp) || skip(gp) || gp.closest("li") || gp.querySelector("table,[role=table],[role=grid]")) continue;
+    var kids = [];
+    var shape = {};
+    for (var c2 = gp.firstElementChild; c2; c2 = c2.nextElementSibling) {
+      if (!shown(c2) || c2.matches(HEADS)) continue;
+      var sig = c2.tagName + "." + String(c2.className && c2.className.baseVal === undefined ? c2.className : "").split(/\s+/).sort().join(".");
+      shape[sig] = (shape[sig] || 0) + 1;
+      kids.push([sig, c2]);
+    }
+    var top = "", most = 0;
+    for (var s2 in shape) if (shape[s2] > most) { most = shape[s2]; top = s2; }
+    if (most < 3 || most < kids.length * 0.6) continue;
+    var items = [];
+    var labels = {};
+    for (var k2 = 0; k2 < kids.length && items.length < max; k2++) {
+      if (kids[k2][0] !== top) continue;
+      var it = kids[k2][1];
+      var all = text(it);
+      if (all.length < 3) continue;
+      var th = it.querySelector(HEADS + ",strong,b,[class*=title],[class*=name]");
+      var title = th ? text(th) : "";
+      var got = { Title: title };
+      var leaves = it.querySelectorAll("dt,li,p,span,div,small");
+      for (var f = 0; f < leaves.length; f++) {
+        if (leaves[f].children.length > 2) continue;
+        var fm = LABEL.exec(text(leaves[f]));
+        if (fm && !got[fm[1].trim()]) { got[fm[1].trim()] = fm[2].trim(); labels[fm[1].trim()] = (labels[fm[1].trim()] || 0) + 1; }
+      }
+      var rest = (title && all.indexOf(title) === 0 ? all.slice(title.length) : all).trim();
+      got.Text = rest.slice(0, 400);
+      if (!title && rest) got.Title = rest.split(/[.·|]\s/)[0].slice(0, 120);
+      var img = it.querySelector("img");
+      var src = img && (img.currentSrc || img.src);
+      if (src && img.naturalWidth > 1) got.Picture = "img::" + String(img.alt || title || "picture").replace(/::/g, ":").slice(0, 80) + "::" + src;
+      items.push(got);
+    }
+    if (items.length < 3) continue;
+    // the fields most of them carry become columns; the rest stay in Text
+    var cols = ["Title"];
+    for (var lb in labels) if (labels[lb] >= Math.max(2, items.length / 3) && cols.length < 10) cols.push(lb);
+    var pic = items.some(function (o) { return o.Picture; });
+    if (pic) cols.push("Picture");
+    cols.push("Text");
+    var rows2 = items.map(function (o) { return cols.map(function (c) { return o[c] || ""; }); });
+    seen.push(gp);
+    lists++;
+    out.push({ kind: gp.tagName === "UL" || gp.tagName === "OL" ? "list" : "cards", title: headingOf(gp) || (gp.getAttribute("aria-label") || "").slice(0, 120) || "A list on the page", columns: cols, rows: rows2 });
+  }
+  // headed text: each heading and what is written under it until the next heading
+  var secs = [];
+  var trail = [];
+  var hs2 = document.querySelectorAll(HEADS);
+  for (var h = 0; h < hs2.length && secs.length < max; h++) {
+    var hd = hs2[h];
+    if (!shown(hd) || hd.closest("nav,header,footer,[role=navigation],[role=dialog]")) continue;
+    var lv = level(hd);
+    while (trail.length && trail[trail.length - 1][0] >= lv) trail.pop();
+    var parent = trail.map(function (t) { return t[1]; }).join(" › ");
+    trail.push([lv, text(hd).slice(0, 120)]);
+    var said = [];
+    var node = hd;
+    // climb while the heading is alone in a wrapper (a card's head), then read the siblings after it
+    while (node.parentElement && !node.nextElementSibling && node.parentElement !== document.body) node = node.parentElement;
+    for (var sib = node.nextElementSibling; sib && said.join(" ").length < 1200; sib = sib.nextElementSibling) {
+      if (sib.matches(HEADS) || sib.querySelector(HEADS)) break;
+      if (!shown(sib) || sib.matches("table,[role=table],[role=grid],nav,script,style")) continue;
+      var st = text(sib);
+      if (st) said.push(st);
+    }
+    var body = said.join(" · ").slice(0, 1200);
+    if (body) secs.push([parent, text(hd).slice(0, 120), String(lv), body]);
+  }
+  if (secs.length >= 2) out.push({ kind: "sections", title: "Headed text on the page", columns: ["Under", "Heading", "Level", "Text"], rows: secs });
   // the CSVs the page links to (an "Export CSV" that is a link): this page's own site only
   var links = [];
   var as = document.querySelectorAll("a[href]");
@@ -1833,6 +2071,171 @@ const WATCH_EXPORTS = `(function () {
   HTMLAnchorElement.prototype.click = function () { if (!this.isConnected) tell(this); return click.apply(this, arguments); };
 })()`;
 const TABLE_MAX_ROWS = 2000;
+
+// ---------------------------------------------------------------- sign-ins, remembered and filled in (browsersignins.ts)
+
+const SIGNIN_BINDING = "__foundationSignIn";
+const SIGNIN_WORLD = "foundation-signin";
+/** a remembered sign-in is tried at most this often on a tab, and this many times in SIGNIN_WINDOW_MS */
+const SIGNIN_GAP_MS = 20_000;
+const SIGNIN_TRIES = 3;
+const SIGNIN_WINDOW_MS = 10 * 60_000;
+
+/** a sign-in was sent on a tab (its world told us): offer to remember it to whoever is looking at that tab */
+function heardSignIn(r: Run, tab: Tab, payload: string) {
+  const site = siteOfUrl(tab.url);
+  if (!site) return;
+  let said: { user?: unknown; password?: unknown } = {};
+  try {
+    said = JSON.parse(payload);
+  } catch {
+    return;
+  }
+  const now = Date.now();
+  const name = typeof said.user === "string" ? said.user.trim().slice(0, 320) : "";
+  const password = typeof said.password === "string" ? said.password.slice(0, 1000) : "";
+  if (!password) {
+    // a two-step sign-in's first step: its name, for the password that comes next
+    if (name) tab.signInName = { site, user: name, at: now };
+    return;
+  }
+  // the browser's own fill, sent: nothing to ask
+  if (tab.filledAt && now - tab.filledAt < 15_000) return;
+  const before = tab.signInName && tab.signInName.site === site && now - tab.signInName.at < OFFER_MS ? tab.signInName.user : "";
+  const user = name || before;
+  if (alreadyRemembered(site, user, password)) return;
+  const watching = [...r.socks].filter((s) => s.tab === tab.id);
+  if (!watching.length) return;
+  offer = { id: randomBytes(8).toString("hex"), site, user, password, tab: tab.id, at: now };
+  for (const s of watching) say(s, { t: "signin.offer", id: offer.id, site, user });
+}
+
+/** a page asks for a remembered sign-in (or offers "Sign in with" a site that has one): fill it, or press it */
+async function signInIfAsked(r: Run, tab: Tab, now: number) {
+  if (r.over || tab.loading || tab.dialog || tab.filling || !/^https?:/.test(tab.url)) return;
+  const site = siteOfUrl(tab.url);
+  // counted by site: pressing "Sign in with" on the app is not a try at the sign-in it leads to
+  tab.signInTries = (tab.signInTries ?? []).filter((t) => now - t.at < SIGNIN_WINDOW_MS);
+  const tries = tab.signInTries.filter((t) => t.site === site).map((t) => t.at);
+  if (tries.length && now - tries[tries.length - 1] < SIGNIN_GAP_MS) return;
+  const mine = signInFor(site);
+  const words = rememberedSignIns()
+    .map((x) => siteWord(x.site))
+    .filter((w) => w && w !== siteWord(site));
+  if (!mine && !words.length) return;
+  if (tries.length >= SIGNIN_TRIES) {
+    if (!tab.signInStuck) {
+      tab.signInStuck = true;
+      for (const s of r.socks) if (s.tab === tab.id) say(s, { t: "note", text: `The remembered sign-in for ${site} was tried ${SIGNIN_TRIES} times and the page still asks. Sign in yourself (it offers to remember the new one).`, bad: true });
+    }
+    return;
+  }
+  tab.filling = true;
+  try {
+    const world = await r.cdp.send<{ executionContextId: number }>("Page.createIsolatedWorld", { frameId: tab.frame, worldName: "foundation-fill" }, tab.session).catch(() => null);
+    if (!world || r.over) return;
+    const v = await r.cdp
+      .send<{ result: { value?: string } }>(
+        "Runtime.evaluate",
+        { expression: `(${FILL_SIGNIN})(${JSON.stringify(mine?.username ?? null)}, ${JSON.stringify(mine?.password ?? null)}, ${JSON.stringify(words)})`, contextId: world.executionContextId, returnByValue: true },
+        tab.session,
+      )
+      .catch(() => null);
+    const did = v?.result?.value ?? "";
+    if (!did) return;
+    tab.signInTries = [...(tab.signInTries ?? []), { site, at: now }];
+    if (did === "filled" || did === "named") tab.filledAt = Date.now();
+    if (did === "filled") for (const s of r.socks) if (s.tab === tab.id) say(s, { t: "note", text: `Signed in to ${site}${mine?.username ? ` as ${mine.username}` : ""} (remembered)` });
+  } finally {
+    tab.filling = false;
+  }
+}
+
+/**
+ * In a world of the page's own (the page's scripts can't call it): a form sent with a password in it, by a press,
+ * Enter or the form's own submit, is told to the server with the name beside it. A first step with only a name
+ * (two-step sign-ins) is told too, without a password.
+ */
+const WATCH_SIGNINS = String.raw`(function () {
+  if (window.__foundationSignInWatch) return;
+  window.__foundationSignInWatch = true;
+  var last = 0;
+  var NAME = 'input[type=email],input[autocomplete~=username],input[autocomplete~=email],input[name*=email i],input[name*=user i],input[name*=login i],input[id*=email i],input[id*=user i],input[id*=login i]';
+  function shown(el) { var r = el.getClientRects(); return r.length > 0 && getComputedStyle(el).visibility !== "hidden"; }
+  function first(root, sel) { var l = (root || document).querySelectorAll(sel); for (var i = 0; i < l.length; i++) if (shown(l[i]) && l[i].value) return l[i]; return null; }
+  function tell(root) {
+    try {
+      if (typeof window.__foundationSignIn !== "function") return;
+      var pw = first(root, "input[type=password]");
+      var nm = first(root, NAME);
+      if (!pw && !nm) return;
+      if (Date.now() - last < 800) return;
+      last = Date.now();
+      window.__foundationSignIn(JSON.stringify({ user: nm ? String(nm.value) : "", password: pw ? String(pw.value) : "" }));
+    } catch (e) {}
+  }
+  document.addEventListener("submit", function (e) { tell(e.target); }, true);
+  document.addEventListener("click", function (e) {
+    var b = e.target && e.target.closest ? e.target.closest("button,input[type=submit],[role=button]") : null;
+    if (!b) return;
+    var f = b.closest("form");
+    if ((f || document).querySelector("input[type=password]") || (f && f.querySelector(NAME))) tell(f);
+  }, true);
+  document.addEventListener("keydown", function (e) { if (e.key === "Enter" && e.target && e.target.tagName === "INPUT") tell(e.target.form); }, true);
+})()`;
+
+/**
+ * In a world of its own, on a page: fill a remembered sign-in and send it, in the page's own form. Only a page that
+ * asks for one: a single password field, or the name field of a page that reads as a sign-in (a two-step one's
+ * first step). Else a press of "Sign in with <a site that has one>". Never an OAuth consent: nothing here presses
+ * "Authorize" or "Allow". Answers what it did ("filled", "named", "pressed") or "".
+ */
+const FILL_SIGNIN = String.raw`function (user, pass, words) {
+  function shown(el) { var r = el.getClientRects(); return r.length > 0 && getComputedStyle(el).visibility !== "hidden" && !el.disabled; }
+  function all(sel) { return Array.prototype.filter.call(document.querySelectorAll(sel), shown); }
+  function put(el, v) {
+    el.focus();
+    var d = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value");
+    d.set.call(el, v);
+    el.dispatchEvent(new Event("input", { bubbles: true }));
+    el.dispatchEvent(new Event("change", { bubbles: true }));
+  }
+  function send(form) {
+    var root = form || document;
+    var b = root.querySelector("button[type=submit],input[type=submit]");
+    if (!b || !shown(b)) b = Array.prototype.find.call(root.querySelectorAll("button,[role=button],input[type=button]"), function (x) { return shown(x) && /^(sign ?in|log ?in|next|continue|submit)\b/i.test(String(x.innerText || x.value || "").trim()); });
+    if (b) b.click();
+    else if (form && form.requestSubmit) form.requestSubmit();
+  }
+  var NAME = 'input[type=email],input[autocomplete~=username],input[autocomplete~=email],input[name*=email i],input[name*=user i],input[name*=login i],input[id*=email i],input[id*=user i],input[id*=login i]';
+  if (pass !== null) {
+    var pws = all("input[type=password]");
+    var names = all(NAME);
+    var looks = /sign|log|auth|account/i.test(location.pathname + " " + document.title);
+    if (pws.length === 1 && !pws[0].value) {
+      var form = pws[0].form;
+      var nm = names.filter(function (n) { return !form || n.form === form; })[0];
+      if (nm && !nm.value && user) put(nm, user);
+      put(pws[0], pass);
+      send(form);
+      return "filled";
+    }
+    if (!pws.length && looks && names.length === 1 && !names[0].value && user && document.querySelectorAll("input:not([type=hidden])").length <= 3) {
+      put(names[0], user);
+      send(names[0].form);
+      return "named";
+    }
+  }
+  for (var i = 0; i < words.length; i++) {
+    var w = String(words[i]).replace(/[^a-z0-9]/gi, "");
+    if (!w) continue;
+    var re = new RegExp("(sign|log)\\s?in with\\s+" + w + "\\b", "i");
+    var p = Array.prototype.find.call(document.querySelectorAll("a,button,[role=button]"), function (x) { return shown(x) && re.test(String(x.innerText || x.getAttribute("aria-label") || "").replace(/\s+/g, " ")); });
+    if (p) { p.click(); return "pressed"; }
+  }
+  return "";
+}`;
+
 
 // ---------------------------------------------------------------- for the tests, and a server stopping
 

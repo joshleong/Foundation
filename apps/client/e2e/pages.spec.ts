@@ -219,6 +219,35 @@ test("far away the page is its picture, not a running page; near again it is liv
   await expect(page).toHaveAttribute("data-host-page-state", "live", { timeout: 30_000 });
 });
 
+test("a page goes live on a click on its picture, not by coming near; while it opens, a mark in its bottom right says how far it has got", async () => {
+  test.skip(!hasBrowser, "no Edge, Chrome or Chromium on this computer for the server to drive");
+  test.setTimeout(120_000);
+  const card = Object.values((await state(admin)).panels).find((p) => p.url === STANDIN)!;
+  // a later visit: nothing pressed yet, and the browser stopped (nobody looking)
+  await admin.evaluate(() => sessionStorage.removeItem("foundation-pages-live"));
+  await admin.reload();
+  await waitLive(admin);
+  await admin.evaluate((id) => (window as unknown as { __foundation: { setState(p: object): void } }).__foundation.setState({ snapRequest: { kind: "section", id, nonce: Math.random() } }), card.sectionId);
+  const page = admin.locator(`[data-host-page="${card.id}"]`);
+  await settle(admin, 2500);
+  // near, and not live: its picture, waiting for a click
+  await expect(page).toHaveAttribute("data-host-page-state", "picture");
+  await expect(page.locator(".host-page-still.can-go-live")).toHaveCount(1);
+  // the picture keeps up: it says when it was kept, so a card far off can ask for a newer one
+  const head = await ctx.request.head(`/api/boards/company/pages/${card.id}/picture`);
+  expect(Number(head.headers()["x-seen-at"])).toBeGreaterThan(0);
+  // a plain click on the picture (not on its presses): it opens, and its mark shows in the bottom right
+  const box = (await page.boundingBox())!;
+  await admin.mouse.click(box.x + box.width * 0.2, box.y + box.height * 0.2);
+  const mark = page.locator("[data-host-page-opening]");
+  await expect(mark).toBeVisible({ timeout: 10_000 });
+  const mb = (await mark.boundingBox())!;
+  expect(box.x + box.width - (mb.x + mb.width), "at the right").toBeLessThan(box.width * 0.08);
+  expect(box.y + box.height - (mb.y + mb.height), "at the foot").toBeLessThan(box.height * 0.1);
+  await expect(page).toHaveAttribute("data-host-page-state", "live", { timeout: 60_000 });
+  await expect(mark).toHaveCount(0);
+});
+
 test("someone who isn't an admin sees the picture and a way out, and no live page; night", async () => {
   test.skip(!hasBrowser, "no Edge, Chrome or Chromium on this computer for the server to drive");
   {

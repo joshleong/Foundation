@@ -114,8 +114,9 @@ before(async () => {
   server = createServer((_req, res) => res.writeHead(404).end());
   server.on("upgrade", (req, socket, head) => handleUpgrade(wss, req, socket, head));
   base = `ws://127.0.0.1:${await listen(server)}`;
-  site = createServer((_req, res) => {
+  site = createServer((req, res) => {
     res.writeHead(200, { "content-type": "text/html; charset=utf-8" });
+    if (req.url?.startsWith("/cert")) return void res.end(CERT_PAGE);
     res.end(
       `<!doctype html><title>Registered parts</title><h1>Airform BOM</h1><h2>Registered parts</h2>
        <table><thead><tr><th>Part number</th><th>Name</th><th>Unit cost</th><th>Inventory</th></tr></thead><tbody>
@@ -239,6 +240,24 @@ test("a page card whose live page isn't open offers nothing, says what to do, an
   reads = 0;
 });
 
+/** a stand-in for a certification page: no table, only fields, a list of programmes as cards, rules as a list, headed text */
+const CERT_PAGE = `<!doctype html><title>Certification</title><nav><a href="/">Parts</a><a href="/cert">Certification</a></nav>
+<h1>Certification</h1>
+<dl><dt>Product</dt><dd>Airform PTHP</dd><dt>Lead</dt><dd>Kai</dd></dl>
+<h2>Programmes</h2>
+<div class="grid">
+  <div class="cert-card"><h3>UL 60335-2-40</h3><p>Agency: UL</p><p>Stage: testing</p><p>Items: 14/20</p></div>
+  <div class="cert-card"><h3>CSA C22.2</h3><p>Agency: CSA</p><p>Stage: submitted</p><p>Items: 9/9</p></div>
+  <div class="cert-card"><h3>AHRI 210/240</h3><p>Agency: AHRI</p><p>Stage: planning</p><p>Items: 0/12</p></div>
+</div>
+<h2>Rules</h2>
+<ul>
+  <li>Every critical part has a datasheet before submission.</li>
+  <li>Refrigerant charge is stated on the nameplate.</li>
+  <li>A change to a listed part reopens its programme.</li>
+</ul>
+<h2>Notes</h2><p>Programmes are tracked from first test to listing.</p>`;
+
 const found = hb.findBrowser();
 type FakeReq = Parameters<typeof hb.requestHostBrowser>[0];
 const cookieOf = (userId: string) => ({ headers: { cookie: `foundation_session=${auth.createSession(userId)}` }, url: "/api/host-browser", query: new URLSearchParams(), params: {} }) as unknown as FakeReq;
@@ -306,6 +325,33 @@ test("the real browser: the tables on a card's live page, for the admin who has 
     assert.equal(withLeave.outlets[0]?.rows, 4);
     const notTheirs = (await runTool({ boardId: board, actor: "Ada's agent", userId: ada.id }, "card_outlets", { card: page.id })) as { outlets: Outlet[]; why?: string };
     assert.deepEqual(notTheirs.outlets, []);
+
+    // a certification page has no table: its fields, its programmes (cards), its rules (a list) and its headed text are lists all the same
+    ws.send(JSON.stringify({ t: "nav", url: `${siteUrl}/cert` }));
+    await until(() => tabs()?.tabs.some((t: { title: string; loading: boolean }) => t.title === "Certification" && !t.loading), "the certification page");
+    const cert = (await runTool(bossCtx, "card_outlets", { card: page.id })) as { outlets: Outlet[] };
+    const byName = (n: string) => cert.outlets.find((x) => x.name === n);
+    const fields = byName("Fields on “Certification”");
+    assert.ok(fields, cert.outlets.map((x) => x.name).join(", "));
+    assert.deepEqual(fields.columns, ["Section", "Field", "Value"]);
+    assert.ok(fields.sample.some((r) => r.Field === "Product" && r.Value === "Airform PTHP"));
+    const programmes = byName("Programmes");
+    assert.ok(programmes);
+    assert.deepEqual(programmes.columns, ["Title", "Agency", "Stage", "Items", "Text"]);
+    assert.deepEqual(programmes.sample.map((r) => [r.Title, r.Agency, r.Stage]), [["UL 60335-2-40", "UL", "testing"], ["CSA C22.2", "CSA", "submitted"], ["AHRI 210/240", "AHRI", "planning"]]);
+    const rules = byName("Rules");
+    assert.ok(rules);
+    assert.equal(rules.rows, 3);
+    assert.match(rules.from, /list items under “Rules”/);
+    const headed = byName("Headed text on “Certification”");
+    assert.ok(headed);
+    assert.ok(headed.sample.some((r) => r.Heading === "Rules" && /datasheet before submission/.test(String(r.Text))));
+    // the parts page's ports stay its own; the rules go into a section of their own
+    const pulledRules = (await runTool(bossCtx, "pull_outlet", { card: page.id, outlet: rules.id, section: "Certification" })) as { table: string };
+    assert.deepEqual(rowsOf(pulledRules.table).slice(1).map((r) => r[0]), ["Every critical part has a datasheet before submission.", "Refrigerant charge is stated on the nameplate.", "A change to a listed part reopens its programme."]);
+    const sec = [...m().sections.values()].find((x) => x.name === "Certification");
+    assert.ok(sec);
+    assert.equal((m().objects.get(pulledRules.table) as { sectionId?: string }).sectionId, sec.id);
   } finally {
     ws.close();
     const t0 = Date.now();
