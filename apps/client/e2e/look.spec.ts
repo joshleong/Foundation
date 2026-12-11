@@ -34,7 +34,13 @@ const rgb = (p: Page, color: string) =>
     return [...g.getImageData(0, 0, 1, 1).data].slice(0, 3);
   }, color);
 const luma = (c: number[]) => (0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2]) / 255;
-const zoom = (p: Page) => p.locator(".hud-zoom span").innerText();
+/** the camera's zoom, in per cent, read off the world's transform (the bar's readout went into its ⋯ menu, 2026-12-10) */
+const zoom = (p: Page) =>
+  p.locator(".world").evaluate((el) => {
+    const t = (el as HTMLElement).style.transform;
+    const m = /scale\(([\d.]+)/.exec(t) ?? /matrix\(([\d.]+)/.exec(t);
+    return `${Math.round(Number(m?.[1] ?? 1) * 100)}%`;
+  });
 
 test.beforeAll(async ({ browser }) => {
   const a = await person(browser, "Admin", "admin@normal.dev");

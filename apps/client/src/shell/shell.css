@@ -1830,192 +1830,171 @@ body.is-carrying * {
   box-shadow: inset 0 0 0 1px var(--color-pulse);
 }
 
-/* ---------- HUD: a small search pill and the zoom, bottom centre ---------- */
-
-.hud {
-  position: absolute;
-  z-index: 30;
-  left: 0;
-  right: 0;
-  bottom: 16px;
-  margin: 0 auto;
-  width: max-content;
-  display: flex;
-  align-items: center;
-  gap: var(--space-3);
-}
-.hud-search,
-.hud-zoom {
-  height: 36px;
-  display: inline-flex;
-  align-items: center;
-  gap: var(--space-3);
-  border-radius: var(--radius-pill);
-  color: var(--color-mist);
-  font: 500 var(--text-13) / 1 var(--font-sans);
-  cursor: pointer;
-}
-.hud-search {
-  padding: 0 6px 0 var(--space-5);
-  min-width: 200px;
-}
-.hud-search .f-kbd {
-  margin-left: auto;
-}
-.hud-search:hover,
-.hud-zoom:hover {
-  color: var(--color-frost);
-}
-.hud-glyph {
-  font-size: var(--text-14);
-}
-.hud-zoom {
-  padding: 0 var(--space-4);
-  font-variant-numeric: tabular-nums;
-  font-size: var(--text-12);
-}
-/* the grid's council is at the bottom right: the bar keeps to the bottom left, at its usual distance from the edges */
-/* the bar's room (GridViewport.tsx): the open paper less the grid's council; it folds the bar as it narrows */
+/* ---------- The bottom bar, in three places (2026-12-10, Josh; shell/GridToolbar.tsx) ----------
+   Bottom left: search, an icon. The middle: the tool pill, three runs split by a hairline: the tools for where you are
+   (they change with the zoom and what is picked, the new set rising in), the bar of what you add (this person's, a
+   default to start), and their favourites. Bottom right: talk, ⋯ (present, commands, the zoom, all agents, the bar's
+   settings) and the council. Glass, as before: it floats over the paper in both themes. One height for the round
+   buttons and the pill's tools' row (40 px), the tools 36 px inside a 44 px pill, on the 4 px grid. */
 .hud-room {
   position: absolute;
   z-index: 30;
   bottom: 0;
-  height: 68px;
+  height: 72px;
   pointer-events: none;
   container: hud / inline-size;
 }
-.hud-room > .hud {
+.hud {
+  position: absolute;
+  left: var(--space-5);
+  right: var(--space-5);
+  bottom: var(--space-5);
+  display: grid;
+  grid-template-columns: 1fr auto 1fr;
+  align-items: center;
+  gap: var(--space-3);
+  pointer-events: none;
+}
+.hud > * {
   pointer-events: auto;
 }
-.hud.is-aside {
-  margin: 0 auto 0 var(--space-5);
-}
-/* narrower than the whole bar: the words go, the icons stay (search, talk and Ask keep their glyphs and their tips) */
-@container hud (max-width: 910px) {
-  .hud .hud-label,
-  .hud .hud-search .f-kbd,
-  .hud .hud-talk .f-kbd {
-    display: none;
-  }
-  .hud .hud-search {
-    min-width: 0;
-    padding: 0 var(--space-4);
-  }
-  .hud .hud-ask-text {
-    width: 124px;
-  }
-}
-/* narrower still: the zoom and the renderer's mark go too (the keys still zoom), and Ask's line is a short one */
-@container hud (max-width: 620px) {
-  .hud .hud-zoom,
-  .hud .rune-mark {
-    display: none;
-  }
-  .hud .hud-ask-text {
-    width: 64px;
-  }
-}
-/* and at the last: present and commands (P and the command key still work); the agents' two icons stay */
-@container hud (max-width: 424px) {
-  .hud .hud-icons:not(.hud-agents) {
-    display: none;
-  }
-}
-/* present and commands: two icons on one pill */
-.hud-icons {
-  height: 36px;
-  display: inline-flex;
+.hud-left,
+.hud-right {
+  display: flex;
   align-items: center;
-  gap: 2px;
-  padding: 0 4px;
-  border-radius: var(--radius-pill);
+  gap: var(--space-2);
 }
-.hud-icon {
-  width: 28px;
-  height: 28px;
+.hud-left {
+  justify-self: start;
+}
+.hud-right {
+  justify-self: end;
+}
+.hud-round {
+  position: relative;
+  width: 40px;
+  height: 40px;
   display: inline-grid;
   place-items: center;
-  border: 0;
+  padding: 0;
   border-radius: var(--radius-pill);
-  background: transparent;
   color: var(--color-mist);
   cursor: pointer;
 }
 @media (hover: hover) {
-  .hud-icon:hover {
-    background: color-mix(in srgb, var(--color-frost) 7%, transparent);
+  .hud-round:hover {
     color: var(--color-frost);
   }
 }
-.hud-icon-text {
-  font: 500 var(--text-14) / 1 var(--font-sans);
-}
-/* Ask (2026-11-26, Josh): a pill to type into, and the line goes to every agent on this grid (shell/Talk.tsx HudAsk) */
-.hud-ask-pill {
-  height: 36px;
-  display: inline-flex;
-  align-items: center;
-  gap: var(--space-3);
-  padding: 0 4px 0 var(--space-4);
-  border-radius: var(--radius-pill);
-  color: var(--color-agent);
-  cursor: text;
-}
-.hud-ask-pill:focus-within {
-  box-shadow:
-    0 0 0 1.5px var(--color-agent),
-    0 0 0 6px var(--color-agent-dim);
-}
-.hud-ask-text {
-  width: 210px;
-  min-width: 0;
-  height: 100%;
-  padding: 0;
-  border: 0;
-  outline: 0;
-  background: transparent;
-  color: var(--color-frost);
-  font: 500 var(--text-13) / 1 var(--font-sans);
-}
-.hud-ask-text::placeholder {
-  color: var(--color-mist);
-}
-.hud-ask-send {
-  flex: none;
-  width: 28px;
-  height: 28px;
-  display: inline-grid;
-  place-items: center;
-  border: 0;
-  border-radius: var(--radius-pill);
-  background: transparent;
-  color: var(--color-agent);
-  cursor: pointer;
-}
-.hud-ask-send:disabled {
-  color: var(--color-dim);
-  opacity: 0.6;
-  cursor: default;
-}
-@media (hover: hover) {
-  .hud-ask-send:hover:not(:disabled) {
-    background: var(--color-agent-dim);
-  }
-}
-/* beside Ask, two icons on one pill: the council (the agents as characters) and the panel with all of them */
-.hud-agents .hud-icon {
-  position: relative;
-}
-.hud-agents .hud-council {
-  color: var(--color-agent);
-}
-.hud-agents .hud-icon.is-on {
-  background: var(--color-agent-dim);
-  color: var(--color-agent);
-}
-.hud-search.is-on {
+.hud-round.is-on {
   color: var(--color-frost);
   box-shadow: 0 0 0 1px var(--color-line-strong);
+}
+/* the council: violet, an agent's colour; how many sit on it in a small figure at its corner */
+.hud-council {
+  color: var(--color-agent);
+}
+.hud-council.is-on {
+  background: var(--color-agent-dim);
+  color: var(--color-agent);
+  box-shadow: none;
+}
+.hud-council-n {
+  position: absolute;
+  right: -2px;
+  bottom: -2px;
+  min-width: 16px;
+  height: 16px;
+  display: grid;
+  place-items: center;
+  padding: 0 var(--space-1);
+  border-radius: var(--radius-pill);
+  background: var(--color-agent);
+  color: var(--color-void);
+  font: 600 var(--text-10, 10px) / 1 var(--font-sans);
+  font-variant-numeric: tabular-nums;
+}
+/* the tool pill */
+.tool-pill {
+  height: 44px;
+  display: flex;
+  align-items: center;
+  gap: var(--space-1);
+  padding: 0 var(--space-1);
+  border-radius: var(--radius-pill);
+}
+.tool-run,
+.tool-run-in {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+}
+/* the tools for where you are lie in a faint tray of their own, so they read as a set that comes and goes */
+.tool-run.is-place {
+  overflow: hidden;
+  padding: 2px;
+  border-radius: var(--radius-pill);
+  background: color-mix(in srgb, var(--color-frost) 6%, transparent);
+}
+.tool-sep {
+  flex: none;
+  width: 1px;
+  height: 20px;
+  margin: 0 var(--space-1);
+  background: color-mix(in srgb, var(--color-frost) 16%, transparent);
+}
+.tool-btn {
+  flex: none;
+  width: 36px;
+  height: 36px;
+  display: inline-grid;
+  place-items: center;
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-pill);
+  background: transparent;
+  color: var(--color-mist);
+  cursor: pointer;
+  transition: background-color var(--dur-quick) var(--ease-out-soft), color var(--dur-quick) var(--ease-out-soft);
+}
+.tool-glyph {
+  font: 500 var(--text-16, 16px) / 1 var(--font-sans);
+}
+@media (hover: hover) {
+  .tool-btn:hover {
+    background: color-mix(in srgb, var(--color-frost) 8%, transparent);
+    color: var(--color-frost);
+  }
+}
+.tool-btn:active {
+  background: color-mix(in srgb, var(--color-frost) 14%, transparent);
+}
+.tool-btn:focus-visible {
+  outline: 2px solid var(--color-pulse);
+  outline-offset: -2px;
+}
+/* the tools for where you are read a step brighter: they are about what's in hand */
+.tool-run.is-place .tool-btn {
+  color: var(--color-frost);
+}
+.tool-btn.is-empty {
+  color: var(--color-dim);
+}
+/* the room narrows (a council at the right, a small window): the favourites go first, then the zoom-out mark */
+@container hud (max-width: 760px) {
+  .hud .tool-run.is-favs,
+  .hud .tool-run.is-favs + .tool-sep,
+  .hud .tool-sep:has(+ .tool-run.is-favs) {
+    display: none;
+  }
+}
+@container hud (max-width: 600px) {
+  .hud .rune-mark {
+    display: none;
+  }
+  .hud .tool-btn {
+    width: 32px;
+  }
 }
 /* search as a window right above the bar's search pill (SearchPane.tsx, mode "pop"); the pin moves it to the right */
 .hud-search-slot {
@@ -4446,6 +4425,18 @@ body.is-connecting .port-in.is-snap {
   border: 1px solid var(--color-line);
 }
 /* a specimen's caption sits under it, in the flow: never over the specimen, never under it, and never wider than it */
+/* a caption straight in a design section (under a row of specimens, not in a cell) is in the flow too: absolute, it
+   escaped to the page and floated over every section below (2026-12-10) */
+.design-section > .effect-label {
+  position: static;
+  max-width: 72ch;
+  margin: var(--space-2) 0 var(--space-5);
+  padding: 0;
+  border-radius: 0;
+  background: none;
+  font-size: var(--text-12);
+  line-height: 1.45;
+}
 .oncall-cell > .effect-label {
   position: static;
   width: 0;

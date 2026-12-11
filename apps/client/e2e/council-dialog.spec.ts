@@ -11,7 +11,7 @@
 
 import { test, expect, type Page, type BrowserContext } from "@playwright/test";
 import { renameSync, mkdirSync, rmSync } from "node:fs";
-import { CLIENT, person, settle } from "./helpers";
+import { CLIENT, person, settle, toggleAgentsPanel } from "./helpers";
 
 const SHOTS = "../../docs/evidence/2026-12-05_council-dialog";
 mkdirSync(SHOTS, { recursive: true });
@@ -24,7 +24,7 @@ const pane = (p: Page = page) => p.locator(".agents-pane");
 const add = (p: Page = page) => p.locator("[data-add-agent]");
 
 async function openTab(tab: "add" | "council", p: Page = page) {
-  if ((await p.locator(`[data-agents-tab="${tab}"]`).count()) === 0) await p.locator("[data-hud-agents]").click();
+  if ((await p.locator(`[data-agents-tab="${tab}"]`).count()) === 0) await toggleAgentsPanel(p);
   await p.locator(`[data-agents-tab="${tab}"]`).click();
 }
 

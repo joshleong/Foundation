@@ -55,6 +55,33 @@ export function toggleCouncil(scope: CouncilScope) {
 
 export const councilOpen = () => open;
 
+/**
+ * Open the grid's council with its line to all of them out and the caret in it (2026-12-10: the bar's Ask line folded
+ * into the council; a tap of Space, shell/Talk.tsx, brings the line back). Council.tsx answers the request once.
+ */
+let sayAll = 0;
+let sayAllTaken = 0;
+export function askAllOnCouncil(scope: CouncilScope) {
+  if (!open || open.kind !== scope.kind) openCouncil(scope);
+  sayAll++;
+  emit();
+}
+/** the council takes the request once, whether it was up already or comes up for it */
+export function takeSayAll(): boolean {
+  if (sayAllTaken === sayAll) return false;
+  sayAllTaken = sayAll;
+  return true;
+}
+export function useSayAllRequest(): number {
+  return useSyncExternalStore(
+    (fn) => {
+      subs.add(fn);
+      return () => subs.delete(fn);
+    },
+    () => sayAll,
+  );
+}
+
 export function useCouncilOpen(): CouncilScope | null {
   return useSyncExternalStore(
     (fn) => {

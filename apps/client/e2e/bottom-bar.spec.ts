@@ -44,49 +44,100 @@ test.afterAll(async () => {
   await ctx?.close();
 });
 
-test("the top bar's right end is the tools; search, talk, the zoom, present, commands, the council and Ask (with the agents' settings) are the bottom bar", async () => {
+test("the top bar's right end is the tools; the bottom bar is search at the left, the tool pill in the middle, and talk, ⋯ and the council at the right", async () => {
   const top = admin.locator(".top-bar");
   for (const id of ["terminal", "browser", "files", "changes", "t3"]) await expect(top.locator(`[data-tool-open="${id}"]`)).toBeVisible();
   await expect(top.locator("[data-council-open]")).toHaveCount(0);
   await expect(top.locator(".night-orb")).toHaveCount(0);
   await expect(top.locator(".server-switch-place")).toHaveCount(0);
+  // 2026-12-10 (Josh): "the search function can be in the bottom left as an icon, and the main bar or pill in the
+  // middle should be the primitives that you can add … the agent council button can be in the bottom right"
   const hud = admin.locator("[data-hud]");
-  await expect(hud.locator(".hud-search")).toBeVisible();
-  await expect(hud.locator(".hud-talk")).toBeVisible();
-  await expect(hud.locator(".hud-zoom")).toBeVisible();
-  await expect(hud.locator('.hud-icon[aria-label="Present"]')).toBeVisible();
-  await expect(hud.locator('.hud-icon[aria-label="Commands"]')).toBeVisible();
-  await expect(hud.locator("[data-council-open]")).toBeVisible();
-  // Ask is a pill to type into (2026-11-26); beside it, on one pill, the council and the button for the panel of all the agents
-  const order = await hud.evaluate((el) => [...el.querySelectorAll<HTMLElement>(".hud-search, .hud-talk, .hud-zoom, .hud-icons:not(.hud-agents), .hud-ask-pill, [data-council-open], [data-hud-agents]")].map((x) => [x.matches("[data-council-open]") ? "council" : x.matches("[data-hud-agents]") ? "panel" : x.className.split(" ")[0], Math.round(x.getBoundingClientRect().left)] as const));
-  const xs = order.map(([, x]) => x);
-  expect(xs).toEqual([...xs].sort((a, b) => a - b));
-  expect(order.map(([c]) => c)).toEqual(["hud-search", "hud-talk", "hud-zoom", "hud-icons", "hud-ask-pill", "council", "panel"]);
-  await expect(hud.locator("[data-hud-ask-text]")).toBeVisible();
-  // nothing is up over the bar by default: no box to type into but the pill, and a tap of Space puts the caret in it
-  await expect(admin.locator(".talk-sheet")).toHaveCount(0);
+  const search = await box(admin, "[data-hud] .hud-search");
+  const pill = await box(admin, "[data-tool-pill]");
+  const council = await box(admin, "[data-hud] [data-council-open]");
+  const more = await box(admin, "[data-hud] [data-hud-more]");
+  const talk = await box(admin, "[data-hud] .hud-talk");
+  const paper = await box(admin, ".hud-room");
+  expect(search.x - paper.x).toBeLessThan(24);
+  expect(paper.x + paper.width - (council.x + council.width)).toBeLessThan(24);
+  expect(Math.abs(pill.x + pill.width / 2 - (paper.x + paper.width / 2))).toBeLessThan(4);
+  expect(talk.x).toBeLessThan(more.x);
+  expect(more.x).toBeLessThan(council.x);
+  // one baseline: their middles on one line
+  for (const b of [pill, council, more]) expect(Math.abs(b.y + b.height / 2 - (search.y + search.height / 2))).toBeLessThan(2);
+  // no Ask line, no zoom readout, no present or commands icons on the bar: they're in the council and in ⋯
+  await expect(hud.locator("input")).toHaveCount(0);
+  await expect(hud.locator(".hud-zoom")).toHaveCount(0);
+  // the pill: the tools for where you are, the bar (the default), and the favourites (none yet: a ☆ to pick them)
+  const ids = (where: string) => hud.locator(`[data-tool-where="${where}"]`).evaluateAll((els) => els.map((e) => e.getAttribute("data-tool-id")));
+  expect(await ids("bar")).toEqual(["note", "text", "table", "media", "map", "app", "slack"]);
+  expect(await ids("fav")).toEqual([]);
+  await expect(hud.locator('[data-tool-run="favs"] .tool-btn.is-empty')).toBeVisible();
+  await settle(admin, 400);
+  await admin.screenshot({ path: `${SHOTS}/01_bars.png` });
+  // a tool on the bar adds into the section in use
+  const notes = () => admin.evaluate(() => Object.keys((window as any).__foundation.getState().notes).length);
+  const had = await notes();
+  await hud.locator('[data-tool-where="bar"][data-tool-id="note"]').click();
+  await expect.poll(notes).toBe(had + 1);
+  await admin.keyboard.press("Escape");
+  await admin.mouse.click(20, 400);
+  // right-click a tool: a favourite (it shows at the pill's right) or off the bar
+  await hud.locator('[data-tool-where="bar"][data-tool-id="table"]').click({ button: "right" });
+  await admin.locator(".context-menu").getByRole("button", { name: /Add to favourites/ }).click();
+  expect(await ids("fav")).toEqual(["table"]);
+  await hud.locator('[data-tool-where="bar"][data-tool-id="slack"]').click({ button: "right" });
+  await admin.locator(".context-menu").getByRole("button", { name: /Take off the bar/ }).click();
+  expect(await ids("bar")).not.toContain("slack");
+  // kept on this computer: a reload keeps it; ⋯ → Customise → Back to the default bar puts it back
+  await admin.reload();
+  await expect(admin.locator("[data-tool-pill]")).toBeVisible({ timeout: 15_000 });
+  expect(await ids("fav")).toEqual(["table"]);
+  await admin.locator("[data-hud-more]").click();
+  await admin.locator(".context-menu").getByRole("button", { name: /Customise the tool bar/ }).click();
+  await expect(admin.locator(".context-menu .menu-tile")).not.toHaveCount(0);
+  await settle(admin, 300);
+  await admin.screenshot({ path: `${SHOTS}/01b_customise.png` });
+  await admin.locator(".context-menu").getByRole("button", { name: /Back to the default bar/ }).click();
+  expect(await ids("bar")).toEqual(["note", "text", "table", "media", "map", "app", "slack"]);
+  expect(await ids("fav")).toEqual([]);
+  // the tools for where you are change with it: the grid far out, a section in use, a card picked
+  const place = () => hud.locator("[data-place-tool]").evaluateAll((els) => els.map((e) => e.getAttribute("data-place-tool")));
+  await admin.keyboard.press("0");
+  await settle(admin, 900);
+  expect(await place()).toEqual(["section", "all", "present"]);
+  const note = await admin.evaluate(() => Object.values((window as any).__foundation.getState().notes as Record<string, { id: string }>)[0].id);
+  await admin.evaluate((id) => (window as any).__foundation.setState({ focusLevel: "object", activeObjectId: id }), note);
+  await admin.keyboard.press("1");
+  await settle(admin, 900);
+  expect(await place()).toEqual(["float", "neuron", "full"]);
+  await admin.evaluate(() => (window as any).__foundation.setState({ focusLevel: "section", activeObjectId: null }));
+  await settle(admin, 300);
+  expect(await place()).toEqual(["tools", "neuron", "frame"]);
+  // a tap of Space: the grid's council, its line to all of them out with the caret in it (the bar's Ask line was here)
   await admin.mouse.click(20, 400);
   await admin.keyboard.press("Space");
-  await expect(hud.locator("[data-hud-ask-text]")).toBeFocused();
+  await expect(admin.locator(".council-tools-say input")).toBeFocused();
   await expect(admin.locator(".talk-sheet")).toHaveCount(0);
   await admin.keyboard.press("Escape");
-  await expect(hud.locator("[data-hud-ask-text]")).not.toBeFocused();
-  // the button beside the council opens the agents panel
-  await hud.locator("[data-hud-agents]").click();
+  await admin.keyboard.press("Escape");
+  await expect(admin.locator(".council")).toHaveCount(0);
+  // ⋯ opens the agents panel, and the panel draws the grid's hairline between its tabs and what scrolls under them
+  await admin.locator("[data-hud-more]").click();
+  await admin.locator(".context-menu").getByRole("button", { name: /All agents/ }).click();
   await expect(admin.locator(".agents-pane")).toBeVisible();
-  // and the agents panel draws a line, the grid's hairline, between its tabs and what scrolls under them
   expect(await css(admin, ".agents-tabs", "border-bottom-width")).toBe("1px");
   expect(await css(admin, ".agents-tabs", "border-bottom-color")).toBe(await token(admin, "--color-line"));
   const tabs = await box(admin, ".agents-tabs");
   const pane = await box(admin, ".agents-pane");
   expect(Math.abs(tabs.width - (pane.width - 1))).toBeLessThan(3);
-  await settle(admin, 400);
-  await admin.screenshot({ path: `${SHOTS}/01_bars.png` });
-  await hud.locator("[data-hud-agents]").click();
+  await admin.locator("[data-hud-more]").click();
+  await admin.locator(".context-menu").getByRole("button", { name: /Close the agents panel/ }).click();
   await expect(admin.locator(".agents-pane")).toHaveCount(0);
 });
 
-test("search pops up right above its pill; the pin moves it to the right and back; the line under it is the grid's hairline, typing or not", async () => {
+test("search pops up right above its button; the pin moves it to the right and back; the line under it is the grid's hairline, typing or not", async () => {
   await admin.locator(".hud-search").click();
   const pop = admin.locator('[data-search-mode="pop"]');
   await expect(pop).toBeVisible();
@@ -124,7 +175,7 @@ test("search pops up right above its pill; the pin moves it to the right and bac
   await expect(admin.locator('[data-search-mode="pop"]')).toHaveCount(0);
 });
 
-test("the grid's council stands at the right; the bar steps to the bottom left; its buttons keep the bar's distance from the bottom and right edges", async () => {
+test("the grid's council stands at the right; the bar keeps to the room it leaves; its buttons keep the bar's distance from the bottom and right edges", async () => {
   await admin.locator("[data-council-open]").click();
   const council = admin.locator(".council.is-board");
   await expect(council).toBeVisible();
@@ -133,19 +184,17 @@ test("the grid's council stands at the right; the bar steps to the bottom left; 
   await expect(council.locator(".council-ghost-small")).toHaveCount(0);
   await expect(council.locator("[data-council-add]")).toHaveCount(1);
   await settle(admin, 900);
-  const hud = await box(admin, "[data-hud]");
   const tools = await box(admin, ".council.is-board .council-tools");
   const H = 900;
   const W = 1440;
-  // the bar: bottom left, 16 px in from the left of the open paper and up from the bottom
-  expect(Math.abs(hud.x - 16)).toBeLessThan(2);
-  expect(Math.abs(H - (hud.y + hud.height) - 16)).toBeLessThan(2);
+  // the bar keeps to the room the council leaves: its right end (the council's own button) short of the council
+  const right = await box(admin, "[data-hud] [data-hud-right]");
   // the council's buttons: 16 px from the right and from the bottom, like the bar
   expect(Math.abs(W - (tools.x + tools.width) - 16)).toBeLessThan(2);
   expect(Math.abs(H - (tools.y + tools.height) - 16)).toBeLessThan(2);
   // the silhouettes are at the right, beside the buttons, past the bar
   const ghosts = await box(admin, ".council.is-board .council-ghosts");
-  expect(ghosts.x).toBeGreaterThan(hud.x + hud.width);
+  expect(ghosts.x).toBeGreaterThan(right.x + right.width);
   expect(tools.x - (ghosts.x + ghosts.width)).toBeLessThan(16);
   expect(tools.x - (ghosts.x + ghosts.width)).toBeGreaterThanOrEqual(-1);
   // the + is on the silhouette, not beside it
@@ -157,9 +206,9 @@ test("the grid's council stands at the right; the bar steps to the bottom left; 
   await admin.keyboard.press("Escape");
   await expect(admin.locator(".council")).toHaveCount(0);
   await settle(admin, 700);
-  // the bar is back in the middle
-  const back = await box(admin, "[data-hud]");
-  expect(Math.abs(back.x + back.width / 2 - W / 2)).toBeLessThan(4);
+  // the tool pill is back in the middle of the paper
+  const pill = await box(admin, "[data-tool-pill]");
+  expect(Math.abs(pill.x + pill.width / 2 - W / 2)).toBeLessThan(150);
 });
 
 test("a section's council: one silhouette at the section's right, by its Council button, and it breathes", async () => {
@@ -336,23 +385,24 @@ test("the tools: a terminal that runs a line for an admin, the change log, the f
 test("the bar folds as a pane comes in from the right, and as the grid's council stands beside it: never under either", async () => {
   await admin.setViewportSize({ width: 1000, height: 800 });
   await settle(admin, 500);
-  const label = admin.locator("[data-hud] .hud-search .hud-label");
-  await expect(label).toBeVisible();
-  // the agents pane comes in: the room left is narrower than the whole bar, so the words go and the icons stay
-  await admin.locator("[data-hud-agents]").click();
+  // the agents pane comes in: the bar keeps to the room left of it, the favourites go first
+  await admin.locator("[data-hud-more]").click();
+  await admin.locator(".context-menu").getByRole("button", { name: /All agents/ }).click();
   await expect(admin.locator(".agents-pane")).toBeVisible();
   await settle(admin, 600);
-  await expect(label).toBeHidden();
-  const hud = await box(admin, "[data-hud]");
+  const hud = await box(admin, "[data-hud] [data-hud-right]");
   const pane = await box(admin, ".agents-pane");
   expect(hud.x + hud.width).toBeLessThanOrEqual(pane.x);
+  const pill = await box(admin, "[data-tool-pill]");
+  expect(pill.x + pill.width).toBeLessThanOrEqual(hud.x);
   await admin.screenshot({ path: `${SHOTS}/16_bar-folded-for-a-pane.png` });
-  await admin.locator("[data-hud-agents]").click();
+  await admin.locator("[data-hud-more]").click();
+  await admin.locator(".context-menu").getByRole("button", { name: /Close the agents panel/ }).click();
   await expect(admin.locator(".agents-pane")).toHaveCount(0);
   // the grid's council at the bottom right: the bar keeps to the room it leaves
   await admin.locator("[data-council-open]").click();
   await settle(admin, 900);
-  const bar = await box(admin, "[data-hud]");
+  const bar = await box(admin, "[data-hud] [data-hud-right]");
   const row = await box(admin, ".council.is-board .council-row");
   expect(bar.x + bar.width).toBeLessThanOrEqual(row.x + 2);
   await admin.screenshot({ path: `${SHOTS}/17_bar-beside-the-council.png` });

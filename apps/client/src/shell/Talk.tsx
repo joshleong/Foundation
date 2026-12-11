@@ -17,17 +17,16 @@
  * Stop, and Open (its session).
  */
 
-import { useEffect, useRef, useState, useSyncExternalStore } from "react";
+import { useEffect, useRef, useSyncExternalStore } from "react";
 import { AnimatePresence, motion } from "motion/react";
 import { listen, voiceAvailable, type Listening } from "../lib/voice";
 import { crewAsk, sayToAgent, stopSession, titleOf, useRecentCrewAsks, useSession } from "../state/sessions";
-import { getUi, openSession, toast, useUi } from "../state/ui";
+import { getUi, openSession, toast } from "../state/ui";
 import { crewPeers, followCrew, followingCrew, type CrewPeer } from "./Crew";
 import { stopAllOnBoard } from "./CommandBar";
 import { useBoardTick } from "./Presence";
-import { sayToCouncil, useCouncilSeats, useCrewOnCouncil, type CouncilSeat } from "../characters/Council";
-import type { CouncilScope } from "../lib/councilOpen";
-import { SendGlyph } from "./glyphs";
+import { sayToCouncil, useCrewOnCouncil, type CouncilSeat } from "../characters/Council";
+import { askAllOnCouncil, type CouncilScope } from "../lib/councilOpen";
 
 type Mode = "idle" | "listening";
 let mode: Mode = "idle";
@@ -82,9 +81,9 @@ function send(text: string) {
   else askGrid(t);
 }
 
-/** put the caret in the bar's Ask pill (a tap of Space; no recogniser to talk to) */
+/** a tap of Space with no recogniser to talk to: the grid's council, its line to all of them out with the caret in it */
 function focusAsk() {
-  document.querySelector<HTMLInputElement>("[data-hud-ask-text]")?.focus();
+  askAllOnCouncil({ kind: "board" });
 }
 
 /** start listening, or (when already listening) finish and send */
@@ -393,56 +392,11 @@ function TalkInput({ words }: { words: string }) {
 }
 
 /**
- * The bar's Ask pill (2026-11-26, Josh): a line to type into, and Enter sends it to every agent on this grid at
- * once. With no agent on the grid the server's own takes it. A viewer has no line: a viewer can't write a board.
+ * The seats what Talk hears goes to: this grid's agents (2026-12-10: the Ask line folded into the council at the bottom
+ * right, whose "speak to all" is the line now; GridToolbar.tsx keeps this in step with the council's seats).
  */
-export function HudAsk() {
-  const ui = useUi();
-  const { seats } = useCouncilSeats(GRID);
-  const [text, setText] = useState("");
-  useEffect(() => {
-    gridSeats = seats;
-  }, [seats]);
-  if (ui.role === "viewer") return null;
-  const { to, none } = askTargets(seats);
-  const whom = none ? "this grid's agents" : to.length > 1 ? `all ${to.length} agents` : to.length ? to[0].name : "an agent";
-  const tip = none ? "None of this grid's agents is connected" : to.length > 1 ? `Ask all ${to.length} agents on this grid at once` : to.length ? `Ask ${to[0].name}, this grid's agent` : "Ask an agent to work on this grid";
-  return (
-    <form
-      className="hud-ask-pill f-glass"
-      data-hud-ask={to.length}
-      data-tip={tip}
-      data-kbd="Space"
-      onSubmit={(e) => {
-        e.preventDefault();
-        if (askGrid(text, seats)) setText("");
-      }}
-    >
-      <span className="hud-glyph" aria-hidden>
-        ✦
-      </span>
-      <input
-        className="hud-ask-text"
-        data-hud-ask-text
-        value={text}
-        onChange={(e) => setText(e.target.value)}
-        placeholder={`Ask ${whom}…`}
-        aria-label={tip}
-        autoComplete="off"
-        onKeyDown={(e) => {
-          // Esc clears the line first, then gives the keys back to the grid
-          if (e.key !== "Escape") return;
-          e.preventDefault();
-          e.stopPropagation();
-          if (text) setText("");
-          else e.currentTarget.blur();
-        }}
-      />
-      <button type="submit" className="hud-ask-send" disabled={!text.trim()} aria-label={`Send to ${whom}`}>
-        <SendGlyph size={14} />
-      </button>
-    </form>
-  );
+export function syncGridSeats(seats: CouncilSeat[]) {
+  gridSeats = seats;
 }
 
 function RosterRow({ peer, mine }: { peer: CrewPeer; mine: boolean }) {

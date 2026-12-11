@@ -19,7 +19,7 @@
  */
 
 import { test, expect, type Page, type BrowserContext, type Locator } from "@playwright/test";
-import { CLIENT, person, settle, waitLive } from "./helpers";
+import { CLIENT, person, settle, waitLive, ASK_ALL } from "./helpers";
 
 const SHOTS = "../../docs/evidence/2026-11-15_one-interface/council";
 /** 2026-11-24: one bar over each head, the run card, the one silhouette, seats as wide as their figures */
@@ -775,7 +775,7 @@ test("a person's own ask from the bar's Ask pill opens the grid's council by its
   await look(ada, true);
   // a tap of Space puts the caret in the bar's Ask pill (no sheet rises): the line goes to the grid's agents
   await ada.locator("body").press("Space");
-  const field = ada.locator("[data-hud-ask-text]");
+  const field = ada.locator(ASK_ALL);
   await expect(field).toBeFocused();
   await expect(ada.locator(".talk-sheet")).toHaveCount(0);
   await field.fill("make a section called “Yard” with the parts");

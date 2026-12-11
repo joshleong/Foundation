@@ -316,21 +316,18 @@ html[data-floor="compact"] .chat-view-head {
   .hud {
     gap: var(--touch-gap);
   }
-  .hud :is(.hud-search, .hud-zoom, .hud-talk, .hud-icons, .hud-ask-pill) {
+  .hud :is(.hud-round, .hud-talk) {
+    width: var(--touch-min);
     height: var(--touch-min);
     min-width: var(--touch-min);
     justify-content: center;
   }
-  .hud .hud-icons {
-    gap: 0;
-    padding: 0;
-  }
-  .hud :is(.hud-icon, .hud-ask-send) {
+  .hud .tool-btn {
     width: var(--touch-min);
     height: var(--touch-min);
   }
-  .hud .hud-ask-pill {
-    padding-right: 0;
+  .hud .tool-pill {
+    height: calc(var(--touch-min) + var(--space-2));
   }
 
   /* a control drawn smaller than a finger keeps its drawing and takes the press from a clear box around it */
@@ -472,31 +469,18 @@ html[data-floor="compact"] .chat-strip .server-note,
 html[data-floor="compact"] .chat-side-top {
   display: none;
 }
-/* on a phone the bar is the screen's width, and Ask's line takes what the icons leave */
+/* on a phone the bar is the screen's width: the pill keeps the tools for where you are and the bar, and scrolls
+   sideways when they are more than fit; the favourites wait for a wider screen */
 html[data-floor="compact"] .hud {
   left: var(--space-3);
   right: var(--space-3);
-  width: auto;
-  margin: 0;
-  justify-content: center;
+  gap: var(--space-2);
 }
-html[data-floor="compact"] .hud .hud-ask-pill {
-  flex: 1 1 0;
+html[data-floor="compact"] .hud .tool-pill {
   min-width: 0;
+  overflow-x: auto;
+  scrollbar-width: none;
 }
-/* Ask's mark lies inside its field's own inset, so the whole pill up to send is the field under a finger */
-html[data-floor="compact"] .hud .hud-ask-pill {
-  position: relative;
-  gap: 0;
-  padding-left: 0;
-}
-html[data-floor="compact"] .hud .hud-ask-pill .hud-glyph {
-  position: absolute;
-  left: var(--space-4);
-  pointer-events: none;
-}
-html[data-floor="compact"] .hud .hud-ask-text {
-  flex: 1 1 0;
-  width: 0;
-  padding-left: calc(var(--space-4) + var(--space-6));
+html[data-floor="compact"] .hud :is(.tool-run.is-favs, .tool-sep:has(+ .tool-run.is-favs)) {
+  display: none;
 }
