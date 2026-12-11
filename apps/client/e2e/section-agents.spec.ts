@@ -22,7 +22,7 @@
  */
 
 import { test, expect, type Page } from "@playwright/test";
-import { CLIENT, person, settle, noteMenuPick } from "./helpers";
+import { CLIENT, person, settle } from "./helpers";
 
 const SHOTS = "../../docs/evidence/2026-11-15_one-interface/section-agents";
 /** the one note (2026-11-24): its text size, its background, its markdown */
@@ -182,8 +182,11 @@ test("one note: its text size, its background and its markdown, for both people;
   await ada.keyboard.press("Escape");
 
   // ---- background: the sheet button in the card's bar takes the paper away, for Kai too
-  // (in the bar's ⋯ menu since 2026-12-10)
-  await noteMenuPick(ada, ada.locator(".obj-slot:has(.note-card)").first(), /Hide the background/);
+  await card.hover();
+  const bare = ada.locator(".note-card .note-bare-btn");
+  await expect(bare).toHaveAttribute("aria-pressed", "false");
+  await bare.click();
+  await expect(bare).toHaveAttribute("aria-pressed", "true");
   await expect.poll(() => card0(kai).then((c) => c.bare)).toBe(true);
   await away(kai);
   await expect(kai.locator(".note-card")).toHaveCSS("background-color", "rgba(0, 0, 0, 0)");
@@ -195,9 +198,12 @@ test("one note: its text size, its background and its markdown, for both people;
   expect(await richText(ada), "nor does the background touch the words").toBe(WRITTEN);
 
   // ---- markdown: the Markdown button turns the card to its markdown, the same shared text
-  await noteMenuPick(ada, ada.locator(".obj-slot:has(.note-card)").first(), /markdown/i);
+  await card.hover();
+  const md = ada.locator(".note-card .note-md-btn");
+  await md.click();
   const cm = ada.locator(".note-card .cm-content");
   await expect(cm).toBeVisible({ timeout: 10_000 });
+  await expect(md).toHaveAttribute("aria-pressed", "true");
   await expect(text).toHaveCount(0);
   await expect(cm).toContainText("# Launch plan for 0.4");
   await expect(cm).toContainText("<u>Tell everyone</u> _sooner_");
@@ -216,9 +222,11 @@ test("one note: its text size, its background and its markdown, for both people;
   await ada.keyboard.press("Escape");
   await expect(cm).toHaveCount(0);
   await expect(text.locator("li")).toHaveCount(3);
+  await expect(md).toHaveAttribute("aria-pressed", "false");
 
   // ---- paper back, the usual size: nothing is left on the card
-  await noteMenuPick(ada, ada.locator(".obj-slot:has(.note-card)").first(), /Show the background/);
+  await card.hover();
+  await bare.click();
   await text.locator("h1").click();
   await smaller.click();
   await smaller.click();

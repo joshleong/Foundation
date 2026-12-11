@@ -6,9 +6,8 @@
  *   the card's name
  *   [undo redo | copy cut paste]   one line of icons
  *   its notes · Add a note…
- *   Ping · Neuron view · Full screen · Minimize / Restore
- *   [Grid | Free float]   where it lies: in the flow, or over the other cards (store.setObjectPlace)
- *   [pin / fill · dock left right]   one line of icons, where it is shown pressed
+ *   Ping · Frame it · Neuron view · Full screen · Minimize / Restore
+ *   [pin / fill · flow left right float | lock]   one line of icons, where it is shown pressed
  *   Inputs and outputs… (anything wired, or with ports: opens them in the right pane)
  *   Open as a tab (an app or a page) · Copy a link to it
  *   Remove
@@ -24,7 +23,7 @@ import { openDetail } from "../lib/detail";
 import { openAppTab, openGrid } from "../lib/grids";
 import { makeNotePage } from "../notes/noteSync";
 import { IS_MAC, keys } from "../lib/keys";
-import { canPin, cardPlace, getObject, getState, hostOf, isPanel, objectsInSection, removeObject, setObjectFolded, setObjectPinned, setObjectPlace, setObjectSide, setSectionHost, updatePanel, type AnyObject } from "../state/store";
+import { canPin, getObject, getState, hostOf, isPanel, objectsInSection, removeObject, requestSnap, setObjectFloat, setObjectFree, setObjectFolded, setObjectPinned, setObjectSide, setSectionHost, updatePanel, type AnyObject } from "../state/store";
 import { getUi, toast } from "../state/ui";
 import { activeBoard } from "../sync/board";
 import type { MenuItem } from "./menuLayout";
@@ -107,6 +106,7 @@ export function cardMenuItems(id: string, at?: { x: number; y: number }): MenuIt
 
   // someone, in ChatForm, about this card (chat/ping.ts): whom I pinged lately, who made it, who's here, who worked here
   items.push({ icon: "@", label: "Ping…", hint: "A person or an agent, in ChatForm, about this", action: () => pingAboutCard(id, at?.x ?? window.innerWidth / 2 - 150, at?.y ?? 120) });
+  items.push({ icon: "◎", label: "Frame it", action: () => requestSnap({ kind: "object", id }) });
   items.push({ icon: "⌬", label: "Neuron view", hint: "What flows in and out", action: () => openNeuron({ kind: "card", id }) });
   items.push({ icon: "⤢", label: `Full screen  ${keys("mod+enter")}`, action: () => void toggleFullscreen(id) });
   if (!viewer && !hosted && !o.pinned && !("media" in o))
@@ -124,19 +124,17 @@ export function cardMenuItems(id: string, at?: { x: number; y: number }): MenuIt
     }
     if (!hosted && !o.pinned) {
       const side = o.float ? undefined : o.side;
-      // or at a side of the section, the section's height (store.setObjectSide); the one it is shows pressed
+      // docked: in the flow, or at a side of the section, the section's height (store.setObjectSide); the one it is
+      // shows pressed, so the line keeps its place and says where the card is
+      add({ icon: "⌗", label: o.float ? "Dock into the section" : "Dock into the flow", on: !o.float && !side, action: () => setObjectSide(id, null) });
       add({ icon: "◧", label: "Dock left", on: side === "left", action: () => setObjectSide(id, "left") });
       add({ icon: "◨", label: "Dock right", on: side === "right", action: () => setObjectSide(id, "right") });
+      add({ icon: "✥", label: "Float freely", on: !!o.float, action: () => setObjectFloat(id, true) });
+      // unlocked, it lies over the other cards and they don't make room for it (store.setObjectFree); a free-floating
+      // section's cards all do
+      if (!sec?.free)
+        add(o.free && o.float ? { icon: "▣", label: "Lock: the other cards make room for it", gap: true, action: () => setObjectFree(id, false) } : { icon: "❐", label: "Unlock: float over the other cards", gap: true, action: () => setObjectFree(id, true) });
     }
-    // where it lies, said in two words, the one it is pressed: in the grid's flow, or free over the other cards with
-    // nothing moving for it (a free-floating section's cards all float, so it has no choice to offer)
-    const lies = !hosted && !o.pinned && !sec?.free ? cardPlace(o) : undefined;
-    if (lies !== undefined)
-      items.push(
-        { divider: true },
-        { row: "lies", icon: "⌗", label: "Grid", short: "Grid", hint: "In the section's flow: the others make room for it", on: lies === "grid", action: () => setObjectPlace(id, "grid") },
-        { row: "lies", icon: "✥", label: "Free float", short: "Free float", hint: "Over the other cards, where you put it: nothing moves for it", on: lies === "float", action: () => setObjectPlace(id, "float") },
-      );
     if (place.length) items.push({ divider: true }, ...place);
   }
 

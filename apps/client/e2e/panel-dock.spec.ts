@@ -130,7 +130,7 @@ test("a note without its paper has a clear, outlined bar; what's on it lights un
   expect(look.bg).toBe("rgba(0, 0, 0, 0)");
   expect(look.border).toBe("dashed");
   await ada.screenshot({ path: `${SHOTS}/03_bare-note-bar-night.png` });
-  const btn = header.locator("[data-card-more]");
+  const btn = header.locator(".note-md-btn");
   expect(await btn.evaluate((el) => getComputedStyle(el).backgroundColor)).toBe("rgba(0, 0, 0, 0)");
   await btn.hover();
   expect(await btn.evaluate((el) => getComputedStyle(el).backgroundColor)).not.toBe("rgba(0, 0, 0, 0)");
@@ -236,7 +236,7 @@ test("a card docks to a side of its section: from the menu, and carried there wi
   // back into the flow from its menu
   await ada.locator(`.obj-slot[data-obj-id="${ids.scratch}"] .frame-anchor`).hover();
   await ada.locator(`.obj-slot[data-obj-id="${ids.scratch}"] .frame-header .grip`).click({ button: "right" });
-  await ada.getByRole("button", { name: /^Grid/ }).click();
+  await ada.getByRole("button", { name: /Dock into the flow/ }).click();
   await expect.poll(async () => (await notes(ada)).find((n) => n.id === ids.scratch)!.side).toBeNull();
 });
 

@@ -9,7 +9,7 @@
 
 import { test, expect } from "@playwright/test";
 import { mkdirSync, writeFileSync } from "node:fs";
-import { CLIENT, FRAME, person, settle, noteMenuPick } from "./helpers";
+import { CLIENT, FRAME, person, settle } from "./helpers";
 
 const OUT = process.env.RENDERS_OUT ?? "../../docs/evidence/e2e-results";
 
@@ -93,7 +93,8 @@ test("renders per gesture: the whole-board layers stay still while one card chan
   });
   const typed = await idOf("Notes A 3");
   await frame(typed);
-  await noteMenuPick(page, page.locator(`[data-obj-id="${typed}"]`), /markdown/i);
+  await page.locator(`[data-obj-id="${typed}"] .note-rendered`).hover();
+  await page.locator(`[data-obj-id="${typed}"] .note-md-btn`).click();
   // the note as its markdown is CodeMirror (feat/codemirror-notes): wait for it to mount and take the caret
   await page.locator(`[data-obj-id="${typed}"] .cm-editor .cm-content`).waitFor();
   await page.waitForFunction((i) => document.activeElement?.closest(`[data-obj-id="${i}"]`) !== null, typed);

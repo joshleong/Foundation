@@ -2205,27 +2205,6 @@ export function setObjectFloat(id: string, float: boolean) {
 }
 
 /**
- * Where a card lies, in two words (2026-12-10, Josh: "I don't understand frame it in terms of the context menu action,
- * I think it should be grid or free float so that the note can be placed above images and not create a reflow of the
- * organization"): `grid`, in its section's flow with the others, which make room for it; `float`, free over the other
- * cards where it was, and nothing moves for it. One write either way.
- */
-export type CardPlace = "grid" | "float";
-export function cardPlace(o: Pick<AnyObject, "float" | "free" | "side">): CardPlace | null {
-  if (o.float && o.free) return "float";
-  if (!o.float && !o.side) return "grid";
-  return null;
-}
-export function setObjectPlace(id: string, place: CardPlace) {
-  const found = findObject(id);
-  if (!found || found.obj.pinned || isHosted(found.obj) || cardPlace(found.obj) === place) return;
-  const { side: _side, free: _free, ...rest } = found.obj;
-  const p = effectivePos(found.obj);
-  const next = place === "float" ? { ...rest, float: true, free: true, x: p.x, y: p.y } : { ...rest, float: false };
-  set({ [found.key]: { ...(state[found.key] as Record<string, AnyObject>), [id]: next } } as Partial<AppState>);
-}
-
-/**
  * Dock a card to its section's left or right side (2026-12-04, Josh: "dock it to the right side and left side of the
  * section and it scales with the section"): out of the flow, the section's height, the flow beside it. Not a pinned
  * card nor a hosted app (each already fills its section). `null` puts it back into the flow.

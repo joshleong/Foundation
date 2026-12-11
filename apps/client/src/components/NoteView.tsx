@@ -1,5 +1,4 @@
 import { memo, useEffect, useMemo, useRef, useState } from "react";
-import type { MenuItem } from "./menuLayout";
 import type { Placeholder } from "@foundation/protocol";
 import { AgentPill } from "../characters/AgentPill";
 import { ChannelNubs } from "./ChannelNubs";
@@ -98,24 +97,36 @@ export const NoteView = memo(function NoteView({ note, pos, isActive, getScale }
             )
         : undefined;
 
-  // a note's bar is its name, full screen, ⋯ and ✕ (2026-12-10, Josh: "let's keep the header as simple and essential on
-  // notes as possible"): its background, its markdown and its page are in the ⋯ menu, with Neuron view, and Grid or Free float
-  const barMenu = (): MenuItem[] => [
-    ...(note.ref && pageRow ? [{ icon: "▤", label: `Open ${pageRow.name}`, action: () => openGrid(note.ref!) }] : []),
-    ...(!note.ref
-      ? [
-          {
-            icon: "M↓",
-            label: source ? "Back to the formatted text" : canWrite ? "Write it as markdown" : "See its markdown",
-            action: () => {
-              void loadNoteEditor().catch(() => {});
-              setSource((x) => !x);
-            },
-          },
-        ]
-      : []),
-    ...(canWrite ? [{ icon: "▭", label: note.bare ? "Show the background" : "Hide the background", action: () => setNoteBare(note.id, !note.bare) }] : []),
-  ];
+  const bar = (
+    <>
+      {canWrite && (
+        <button
+          className={"icon-btn note-bare-btn" + (note.bare ? " is-on" : "")}
+          aria-pressed={!!note.bare}
+          aria-label="No background"
+          data-tip={note.bare ? "Show the background" : "Hide the background"}
+          onClick={() => setNoteBare(note.id, !note.bare)}
+        >
+          <BareGlyph off={!!note.bare} />
+        </button>
+      )}
+      {note.ref && pageRow && (
+        <button className="icon-btn note-open-btn" aria-label={`Open ${pageRow.name}`} data-tip="Open the page" onClick={() => openGrid(note.ref!)}>
+          <PageGlyph />
+        </button>
+      )}
+      {!note.ref && <button
+        className={"icon-btn note-md-btn" + (source ? " is-on" : "")}
+        aria-pressed={source}
+        aria-label="Markdown"
+        data-tip={source ? "Back to the formatted text" : canWrite ? "Write it as markdown" : "See its markdown"}
+        onPointerEnter={() => void loadNoteEditor().catch(() => {})}
+        onClick={() => setSource((s) => !s)}
+      >
+        <MarkdownGlyph />
+      </button>}
+    </>
+  );
 
   const placeholder = (note as { placeholder?: Placeholder }).placeholder;
   return (
@@ -130,7 +141,7 @@ export const NoteView = memo(function NoteView({ note, pos, isActive, getScale }
       onMove={(x, y) => moveNote(note.id, x, y)}
       onResize={(dw, dh) => resizeNote(note.id, note.w + dw, note.h + dh)}
       onRemove={() => removeNote(note.id)}
-      barMenu={barMenu}
+      headerExtras={bar}
       onRename={rename}
       bodyClass="note-body"
       // schema 7: a card the migration kept but no client draws yet (floor plan, camera feed, board jump, …) is a

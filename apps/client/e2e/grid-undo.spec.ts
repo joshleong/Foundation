@@ -16,7 +16,7 @@
 
 import { test, expect, type BrowserContext, type Page } from "@playwright/test";
 import { mkdirSync } from "node:fs";
-import { CLIENT, person, settle, waitLive, noteMenuPick } from "./helpers";
+import { CLIENT, person, settle, waitLive } from "./helpers";
 
 const SHOTS = "../../docs/evidence/2026-11-24_media-undo";
 const PICTURE = `data:image/svg+xml;utf8,${encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="320" height="200"><rect width="320" height="200" fill="#6f8f6a"/><circle cx="160" cy="100" r="60" fill="#d9c8a0"/></svg>')}`;
@@ -239,7 +239,7 @@ test("4 · in a note, ⌘Z and Backspace are the note's", async () => {
   await ada.locator(`.obj-slot[data-obj-id="${NOTE}"] .note-rendered`).hover();
   // (2026-12-09) a note's bar comes with its selection, not with the pointer: pick the note first
   await ada.locator(`.obj-slot[data-obj-id="${NOTE}"] .frame-card`).click();
-  await noteMenuPick(ada, ada.locator(`.obj-slot[data-obj-id="${NOTE}"]`), /markdown/i);
+  await ada.locator(`.obj-slot[data-obj-id="${NOTE}"] .note-md-btn`).click();
   await ada.locator(`.obj-slot[data-obj-id="${NOTE}"] .cm-content`).waitFor();
   await ada.waitForFunction((i) => document.activeElement?.closest(`[data-obj-id="${i}"]`) != null, NOTE);
   await ada.keyboard.press(`${MOD}+End`);

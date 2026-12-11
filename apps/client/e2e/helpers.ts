@@ -143,7 +143,7 @@ export async function frame(page: Page, kind: "all" | "section", id?: string) {
 
 /**
  * A note's own items are in its bar's ⋯ menu (2026-12-10: its bar is its name, full screen, ⋯ and ✕; markdown, the
- * background, its page, Neuron view and Grid or Free float are in the menu). Picks the note (its bar comes with its
+ * background, its page, Frame it, Neuron view and Float are in the menu). Picks the note (its bar comes with its
  * selection), opens ⋯ and chooses the item whose name matches.
  */
 export async function noteMenuPick(page: Page, slot: Locator, label: RegExp) {

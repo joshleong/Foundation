@@ -1489,15 +1489,7 @@ body.rewiring {
   overscroll-behavior: contain;
   scroll-padding-block: var(--space-2);
 }
-/* a card's or a section's name heads its menu but never sets its width (2026-12-10, Josh: "The image name or note
-   name pushes out the context menu so far, there should be a limit to the name before it ellipses and then you can
-   roll over to see the full name"): its own width doesn't count (inline-size containment), it takes the menu's, and
-   ends in … (ContextMenu.tsx puts the whole name on roll-over) */
 .menu-heading {
-  contain: inline-size;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
   height: 24px;
   padding: 6px 10px 0;
   color: var(--color-dim);
@@ -1563,11 +1555,6 @@ body.rewiring {
   align-items: center;
   justify-content: space-between;
 }
-/* the caption takes the head's width (a heading that ends in … has none of its own) */
-.menu-page-head > .menu-heading {
-  flex: 1;
-  min-width: 0;
-}
 .menu-page-part {
   letter-spacing: 0;
   text-transform: none;
@@ -1576,6 +1563,11 @@ body.rewiring {
 .menu-page-turn {
   display: flex;
   gap: 2px;
+/* the caption takes the head's width (a heading that ends in … has none of its own) */
+.menu-page-head > .menu-heading {
+  flex: 1;
+  min-width: 0;
+}
   padding-right: 2px;
 }
 .menu-page-arrow {
@@ -1602,6 +1594,14 @@ body.rewiring {
   /* seven rows (a row is 30 px) of two, read across like a line of text (2026-12-10, Josh: "two columns of items per
      panel if we are going to keep it wide") */
   min-height: 210px;
+}
+.menu-col {
+  min-width: 196px;
+}
+.menu-dots {
+  display: flex;
+  justify-content: center;
+  align-items: center;
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
   grid-auto-rows: 30px;
@@ -1621,14 +1621,6 @@ body.rewiring {
   align-items: center;
   justify-content: flex-end;
   gap: var(--space-2);
-}
-.menu-col {
-  min-width: 196px;
-}
-.menu-dots {
-  display: flex;
-  justify-content: center;
-  align-items: center;
   gap: 2px;
   padding: var(--space-1) 0 2px;
 }
@@ -1784,7 +1776,6 @@ body.rewiring {
    you are opening another type of context menu"). A tab across the menu's top, just under the pointer: the kind
    of thing, small and dim ("TEXT", "SECTION", "EMPTY CELL"), and which one, in ink. */
 .menu-scope {
-  contain: inline-size;
   display: flex;
   align-items: baseline;
   gap: var(--space-3);

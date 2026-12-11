@@ -9,7 +9,7 @@
  */
 
 import { test, expect, type Locator, type Page } from "@playwright/test";
-import { CLIENT, person, settle, noteMenuPick } from "./helpers";
+import { CLIENT, person, settle } from "./helpers";
 
 const SHOTS = "../../docs/evidence/2026-11-08_codemirror-notes";
 let ada: Page;
@@ -50,8 +50,8 @@ async function openShared(p: Page, at: "goals" | "end" | number) {
   await p.evaluate((i) => (window as unknown as { __foundation: { setState(x: object): void } }).__foundation.setState({ snapRequest: { kind: "object", id: i, nonce: Math.random() } }), id);
   await settle(p, 1200);
   // the Markdown button in the note's bar turns it to its markdown
-  // (already as its markdown from an earlier step: leave it so)
-  if (!(await p.locator(`[data-obj-id="${id}"] .cm-editor`).count())) await noteMenuPick(p, p.locator(`[data-obj-id="${id}"]`), /markdown/i);
+  await p.locator(`[data-obj-id="${id}"] .note-rendered`).hover();
+  await p.locator(`[data-obj-id="${id}"] .note-md-btn`).click();
   // CodeMirror, loaded on first use, bound to the note's shared text
   const ed = p.locator(`[data-obj-id="${id}"] .cm-editor`);
   await ed.waitFor();

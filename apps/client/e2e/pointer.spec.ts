@@ -937,7 +937,8 @@ test("day and night: the board and #/design", async ({ browser }) => {
     await p.goto("/#/design");
     const demo = p.locator("[data-pointer-demo]");
     await demo.scrollIntoViewIfNeeded();
-    // (a picture's corner icons left the page 2026-12-10: a picture wears its pill, a video its corner, in Chrome on call)
+    await expect(demo.locator(".frame-corner")).toHaveCount(2);
+    await expect(demo.locator(".frame-anchor.is-hover .frame-corner")).toHaveCSS("opacity", "1");
     await expect(demo.locator(".scroll-hint.is-on")).toHaveCount(2);
     await expect(demo.locator(".scroll-hint.is-shown-x .scroll-hint-x")).toHaveCSS("opacity", "1");
     const spec = demo.locator('[data-menu-specimen="section"]');
