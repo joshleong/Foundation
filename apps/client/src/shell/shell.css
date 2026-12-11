@@ -2183,12 +2183,15 @@ body.is-presenting .empty-cell {
   pointer-events: none;
 }
 
-/* Wires, after Vision's data pipes: a translucent road, an ink wire on it,
-   short packets of the port type's tone moving when data flows. 45° bends,
-   drawn round. A wire that passes under another is cut there, with portal
-   marks either side and a faint trace through. */
+/* Wires are highways (2026-12-11, Josh: "visualize them more distinctly as a highway, reduce the view of them if we
+   aren't selecting the objects, but make them more apparent and animate the live data going through them, don't use
+   the dotted lines, use solid light lines that have solid lines flowing through them"): a light solid road, a light
+   solid line on it, and solid segments running along the line where data flows. 45° bends, drawn round. At rest they
+   step back (30 %) and nothing moves; a wire under the pointer, picked, or out of or into the picked card comes
+   forward and, while it holds a value, its segments run. A wire that passes under another is cut there, with portal
+   marks either side and a faint trace through. DESIGN §5.1 rule 7 */
 .pipe {
-  --pipe-opacity: 0.45;
+  --pipe-opacity: 0.3;
 }
 /* both ends stepped back for an expanded section: the wire steps back with them.
    An animation, not a transition: the router rewrites the group every frame,
@@ -2204,7 +2207,8 @@ body.is-presenting .empty-cell {
   }
 }
 .pipe.is-hover,
-.pipe.is-selected {
+.pipe.is-selected,
+.pipe.is-picked {
   --pipe-opacity: 1;
 }
 .pipe-lane,
@@ -2218,20 +2222,21 @@ body.is-presenting .empty-cell {
   stroke-linejoin: round;
 }
 .pipe-lane {
-  stroke: color-mix(in srgb, var(--color-frost) 8%, transparent);
-  stroke-width: 9;
+  stroke: color-mix(in srgb, var(--color-frost) 9%, transparent);
+  stroke-width: 11;
   opacity: var(--pipe-opacity);
 }
 .pipe-wire {
-  stroke: color-mix(in srgb, var(--wire-tone) 55%, var(--color-frost) 15%);
-  stroke-width: 2.6;
+  stroke: color-mix(in srgb, var(--wire-tone) 40%, color-mix(in srgb, var(--color-frost) 40%, transparent));
+  stroke-width: 2;
   opacity: var(--pipe-opacity);
   transition: stroke-width var(--dur-quick) var(--ease-out-soft);
 }
+/* the data, as solid segments along the line (never dots) */
 .pipe-pulse {
-  stroke: color-mix(in srgb, var(--wire-tone) 85%, transparent);
-  stroke-width: 2.6;
-  stroke-dasharray: 10 150;
+  stroke: var(--wire-tone);
+  stroke-width: 3;
+  stroke-dasharray: 16 64;
   opacity: 0;
 }
 /* a wire that holds a value is lit and still; its packets run only while a value has just arrived
@@ -2239,15 +2244,8 @@ body.is-presenting .empty-cell {
 .pipe.is-live .pipe-wire {
   stroke: var(--wire-tone);
 }
-/* a wire is a route (shell/wireWay.ts; DESIGN §5.1 rule 7a): how the data gets onto it is the line's dash. Made on
-   the grid, solid; on a timer, long dashes; read from outside the grid, dots. The road under it stays whole, so a
-   dashed wire still reads as one line, and the dash is still: only an arrival moves (the pulse above it) */
-.pipe[data-way="timed"] .pipe-wire {
-  stroke-dasharray: 12 6;
-}
-.pipe[data-way="away"] .pipe-wire {
-  stroke-dasharray: 0.1 6.4;
-}
+/* a wire is a route (shell/wireWay.ts; DESIGN §5.1 rule 7a): how the data gets onto it is said in its tooltip, in
+   words. Every line is solid (2026-12-11: no dots, no dashes) */
 .pipe-wire.is-key {
   opacity: 1;
   stroke: var(--wire-tone);
@@ -2261,15 +2259,14 @@ body.is-presenting .empty-cell {
 }
 .pipe.is-sending .pipe-pulse {
   opacity: var(--pipe-opacity);
-  stroke: color-mix(in srgb, var(--wire-tone) 30%, var(--color-frost));
-  stroke-width: 3.6;
   animation: pipe-flow 1.2s linear infinite;
 }
-/* a sheet's channel under the pointer shows its flow: a table always holds its rows */
-.wire-layer .pipe.is-hover .pipe-pulse {
+/* a wire that holds a value, brought forward (under the pointer, picked, or its card picked): its data runs */
+.pipe.is-live:is(.is-hover, .is-selected, .is-picked) .pipe-pulse {
   opacity: 1;
-  animation: pipe-flow 2.4s linear infinite;
+  animation: pipe-flow 1.6s linear infinite;
 }
+/* a sheet's channel is always live (a table always holds its rows): WireLayer marks it is-live */
 /* the pulse is a repaint a frame: it rests while the board is drawn small (a few pixels there) and while the camera
    moves, so a Mac's WebKit isn't repainting every wire under its mask as you pan and zoom (GridViewport markCamera) */
 .port-layer[data-far] .pipe.is-sending .pipe-pulse,
@@ -2334,8 +2331,13 @@ body.is-presenting .empty-cell {
 .port-layer.is-dragging .pipe-hit {
   pointer-events: none;
 }
-.pipe.is-hover .pipe-wire {
-  stroke-width: 3.4;
+.pipe:is(.is-hover, .is-picked) .pipe-wire {
+  stroke-width: 2.6;
+  stroke: color-mix(in srgb, var(--wire-tone) 45%, color-mix(in srgb, var(--color-frost) 55%, transparent));
+}
+.pipe:is(.is-hover, .is-picked) .pipe-lane {
+  stroke: color-mix(in srgb, var(--color-frost) 13%, transparent);
+  stroke-width: 13;
 }
 .pipe.is-selected .pipe-wire {
   stroke-width: 3.6;

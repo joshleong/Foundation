@@ -1,0 +1,401 @@
+/* A checklist drawn as a flow (ChecklistFlow.tsx; DESIGN §5 "Rules and tests"): the rows that came in as a terminal,
+   a trunk that splits at a junction for every rule, each rule card splitting again into its test cards. Tokens only.
+   A lane is a highway: a light solid road, a light solid line on it, and, while the card is under the pointer or
+   picked, solid segments running along it where rows flow. Never dots. At rest nothing moves. */
+
+.checklist-views {
+  margin-bottom: var(--space-1);
+}
+.checklist-stack.is-flow {
+  padding: var(--space-4) var(--space-4) var(--space-5);
+}
+
+.ckflow {
+  position: relative;
+  min-width: 0;
+}
+.ckflow-body {
+  position: relative;
+  padding-left: 30px;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+}
+
+/* ---- the lanes ---- */
+.ckflow-lanes {
+  position: absolute;
+  left: 0;
+  top: 0;
+  z-index: 0;
+  overflow: visible;
+  pointer-events: none;
+}
+.ckflow-road,
+.ckflow-line,
+.ckflow-flow,
+.ckflow-hit {
+  fill: none;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.ckflow-road {
+  stroke: color-mix(in srgb, var(--color-frost) 6%, transparent);
+  stroke-width: calc(var(--lane-w) + 7px);
+}
+.ckflow-line {
+  stroke: color-mix(in srgb, var(--color-frost) 30%, transparent);
+  stroke-width: var(--lane-w);
+}
+.ckflow-lane.is-dry .ckflow-line {
+  stroke: color-mix(in srgb, var(--color-frost) 14%, transparent);
+}
+/* the rows, as solid segments running along the line: shown and running only while the card is under the pointer or
+   picked, or the lane is rolled over */
+.ckflow-flow {
+  stroke: var(--color-pulse);
+  stroke-width: var(--lane-w);
+  stroke-dasharray: 16 48;
+  opacity: 0;
+  animation: ckflow-run 1.6s linear infinite paused;
+}
+.checklist:hover .ckflow-flow,
+.ctx-active .ckflow-flow,
+.ckflow-lane.is-hot .ckflow-flow {
+  opacity: 0.85;
+  animation-play-state: running;
+}
+@keyframes ckflow-run {
+  to {
+    stroke-dashoffset: -64;
+  }
+}
+.ckflow-hit {
+  stroke: transparent;
+  stroke-width: 14px;
+  pointer-events: stroke;
+  cursor: help;
+}
+/* one lane rolled over (or a card): it comes forward, the rest step back */
+.ckflow-lane {
+  transition: opacity var(--dur-quick) var(--ease-out-soft);
+}
+.ckflow-lanes.is-lit .ckflow-lane:not(.is-hot) {
+  opacity: 0.28;
+}
+.ckflow-lane.is-hot .ckflow-line {
+  stroke: color-mix(in srgb, var(--color-frost) 70%, transparent);
+}
+.ckflow-lane.is-hot .ckflow-road {
+  stroke: color-mix(in srgb, var(--color-frost) 12%, transparent);
+}
+/* where a lane splits: a junction, hollow for a turn, whole for three ways or more */
+.ckflow-junction rect {
+  fill: var(--color-abyss);
+  stroke: color-mix(in srgb, var(--color-frost) 55%, transparent);
+  stroke-width: 1.3;
+}
+.ckflow-junction.is-wide rect {
+  fill: color-mix(in srgb, var(--color-frost) 70%, transparent);
+}
+
+/* ---- terminals: where a lane meets a card, a capsule straddling its edge ---- */
+.ckflow-terminal {
+  position: absolute;
+  width: 6px;
+  height: 14px;
+  border-radius: var(--radius-pill);
+  background: var(--color-abyss);
+  box-shadow: inset 0 0 0 1.3px color-mix(in srgb, var(--color-frost) 55%, transparent);
+  z-index: 2;
+}
+.ckflow-terminal.is-in {
+  left: -4px;
+}
+.ckflow-terminal.is-out {
+  right: -4px;
+}
+.ckflow-card .ckflow-terminal {
+  top: 15px;
+}
+.ckflow-card.is-hot .ckflow-terminal,
+.ckflow-source .ckflow-terminal {
+  background: color-mix(in srgb, var(--color-frost) 70%, transparent);
+}
+
+/* ---- the source: the rows that came in ---- */
+.ckflow-source {
+  position: relative;
+  z-index: 1;
+  align-self: flex-start;
+  margin-left: -30px;
+  display: flex;
+  align-items: baseline;
+  gap: var(--space-3);
+  min-height: 28px;
+  padding: 0 var(--space-4) 0 var(--space-5);
+  border-radius: var(--radius-pill);
+  background: var(--color-raise);
+  box-shadow: inset 0 0 0 1px var(--color-line-strong);
+  line-height: 28px;
+}
+.ckflow-source .ckflow-terminal {
+  top: 7px;
+}
+.ckflow-source .ckflow-terminal.is-out {
+  right: auto;
+  left: 6px;
+}
+.ckflow-source-name {
+  font: 600 var(--text-13) / 28px var(--font-sans);
+  color: var(--color-frost);
+}
+.ckflow-source-rows {
+  font-variant-numeric: tabular-nums;
+  color: var(--color-frost);
+}
+.ckflow-source-how {
+  color: var(--color-dim);
+}
+.ckflow-dry {
+  margin: 0 0 0 -30px;
+  color: var(--color-dim);
+}
+
+/* ---- groups and rows: a rule on the left, its tests on the right ---- */
+.ckflow-group {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+}
+.ckflow-group-name {
+  margin: var(--space-2) 0 0;
+  font: 600 var(--text-11) / 1.2 var(--font-sans);
+  color: var(--color-mist);
+  letter-spacing: 0.02em;
+}
+.ckflow-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.2fr);
+  column-gap: 48px;
+  align-items: start;
+}
+.ckflow-row.is-loose {
+  grid-template-columns: minmax(0, 1fr);
+}
+.ckflow-tests {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  min-width: 0;
+}
+
+/* ---- the cards ---- */
+.ckflow-card {
+  position: relative;
+  z-index: 1;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  min-width: 0;
+  padding: var(--space-3) var(--space-4) var(--space-3) var(--space-4);
+  border-radius: var(--radius-card);
+  background: var(--color-raise);
+  box-shadow:
+    inset 0 0 0 1px var(--color-line),
+    inset 2px 0 0 var(--check-tone);
+}
+.ckflow-card.is-rule {
+  background: color-mix(in srgb, var(--color-raise) 70%, var(--color-carrier));
+}
+.ckflow-card.is-hot {
+  box-shadow:
+    inset 0 0 0 1px var(--color-line-strong),
+    inset 2px 0 0 var(--check-tone);
+}
+.ckflow-card-top {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+}
+.ckflow-kind {
+  font: 600 var(--text-11) / 1 var(--font-sans);
+  color: var(--color-mist);
+}
+.ckflow-card.is-rule .ckflow-kind {
+  color: var(--color-frost);
+}
+.ckflow-live {
+  padding: 2px 6px;
+  border-radius: var(--radius-pill);
+  box-shadow: inset 0 0 0 1px var(--color-line);
+  font: 500 10px / 1 var(--font-sans);
+  color: var(--color-dim);
+}
+.ckflow-state {
+  margin-left: auto;
+  font: 600 var(--text-11) / 1 var(--font-sans);
+  color: var(--check-tone);
+}
+.ckflow-card[data-state="open"] .ckflow-state {
+  color: var(--color-dim);
+}
+.ckflow-title {
+  margin: 0;
+  font: 500 var(--text-13) / 1.4 var(--font-sans);
+  color: var(--color-frost);
+  overflow-wrap: anywhere;
+}
+.ckflow-card.is-rule .ckflow-title {
+  font-weight: 600;
+}
+.ckflow-says {
+  margin: 0;
+  color: var(--color-mist);
+  font-size: var(--text-12);
+}
+.ckflow-says b {
+  font-weight: 600;
+  color: var(--color-frost);
+  font-variant-numeric: tabular-nums;
+}
+.ckflow-none {
+  margin: 0;
+  color: var(--color-dim);
+  font-size: var(--text-11);
+}
+.ckflow-meter {
+  display: flex;
+  height: 3px;
+  margin-top: var(--space-1);
+  border-radius: var(--radius-pill);
+  overflow: hidden;
+  background: var(--color-line);
+}
+.ckflow-meter i {
+  display: block;
+  height: 100%;
+  transition: width var(--dur-pane) var(--ease-out-soft);
+}
+.ckflow-meter .is-pass {
+  background: var(--color-ok);
+}
+.ckflow-meter .is-fail {
+  background: var(--color-bad);
+}
+.ckflow-count {
+  margin: 0;
+  color: var(--color-mist);
+  font-variant-numeric: tabular-nums;
+}
+.ckflow-count b {
+  color: var(--color-frost);
+}
+.ckflow-count em {
+  font-style: normal;
+  color: var(--color-bad);
+}
+.ckflow-failing {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.ckflow-failing li {
+  padding: 2px 6px;
+  border-radius: var(--radius-paper);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--color-bad) 45%, transparent);
+  color: var(--color-mist);
+  font-size: var(--text-11);
+}
+.ckflow-failing li.is-more {
+  box-shadow: none;
+  color: var(--color-dim);
+}
+.ckflow-presses {
+  align-self: flex-end;
+}
+
+/* ---- what flows through a lane, over it while it is rolled over ---- */
+.ckflow-tip {
+  position: absolute;
+  left: 0;
+  top: 0;
+  z-index: 3;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  width: max-content;
+  max-width: 280px;
+  padding: var(--space-3) var(--space-4);
+  border-radius: var(--radius-card);
+  background: color-mix(in srgb, var(--color-raise) 94%, transparent);
+  backdrop-filter: blur(12px);
+  border: 1px solid var(--color-line-strong);
+  box-shadow: var(--shadow-glass);
+  color: var(--color-mist);
+  font-size: var(--text-12);
+  pointer-events: none;
+}
+.ckflow-tip b {
+  color: var(--color-frost);
+  font: 600 var(--text-13) / 1.3 var(--font-sans);
+  font-variant-numeric: tabular-nums;
+}
+.ckflow-tip-route {
+  color: var(--color-dim);
+  font-size: var(--text-11);
+}
+.ckflow-tip-count em,
+.ckflow-tip-fail {
+  font-style: normal;
+  color: var(--color-bad);
+}
+.ckflow-tip-rows {
+  margin: var(--space-1) 0 0;
+  padding: var(--space-2) 0 0;
+  list-style: none;
+  border-top: 1px solid var(--color-line);
+  color: var(--color-frost);
+}
+.ckflow-tip-rows li {
+  line-height: 1.5;
+}
+.ckflow-tip-leg {
+  display: flex;
+  gap: var(--space-4);
+  justify-content: space-between;
+}
+.ckflow-tip-leg span {
+  max-width: 220px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.ckflow-tip-leg b {
+  font: 600 var(--text-12) / 1.5 var(--font-sans);
+}
+.ckflow-tip-rows li.is-more {
+  color: var(--color-dim);
+}
+
+@container (max-width: 560px) {
+  .ckflow-row {
+    grid-template-columns: minmax(0, 1fr);
+    row-gap: var(--space-3);
+  }
+  .ckflow-tests {
+    padding-left: var(--space-6);
+  }
+  .ckflow-card.is-rule .ckflow-terminal.is-out {
+    display: none;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ckflow-flow {
+    animation: none;
+  }
+}

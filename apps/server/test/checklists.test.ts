@@ -4,7 +4,8 @@
  *  - who added an item and who set its state is the session's, never the request's (a person by id, an agent by name);
  *  - a viewer reads, and is refused every write;
  *  - the same request_id makes nothing twice; taking an item off needs confirm;
- *  - a socket can't write the `checklists` map.
+ *  - a socket can't write the `checklists` map;
+ *  - rules and tests on live rows: a rule's scope, a test that verifies it, a table wired into `parts`, and the run.
  */
 
 import { after, test } from "node:test";
@@ -23,7 +24,7 @@ const { setBoardRole } = await import("../src/roles.ts");
 const { runTool } = await import("../src/tools.ts");
 const { tableRows } = await import("../src/machineio.ts");
 const { stopFlows } = await import("../src/flows.ts");
-const { appendSection, boardMaps, CHECKLIST_PORT, TABLE_PORT } = await import("@foundation/protocol");
+const { appendSection, boardMaps, CHECKLIST_IN, CHECKLIST_PORT, TABLE_PORT, checkRowsFrom, runChecklist, testWords, scopeWords } = await import("@foundation/protocol");
 import type { CheckItem, TableDoc } from "@foundation/protocol";
 
 after(() => {
@@ -59,7 +60,7 @@ test("add_checklist makes the card, its items and a rows port; a wire from it fi
   const m = boardMaps(getBoard(b).doc);
   const card = m.objects.get(made.card) as { panel: string; ports: Array<{ id: string; dir: string }>; checks?: { from?: { label: string } } };
   assert.equal(card.panel, "checklist");
-  assert.deepEqual(card.ports.map((p) => [p.id, p.dir]), [[CHECKLIST_PORT, "out"]]);
+  assert.deepEqual(card.ports.map((p) => [p.id, p.dir]), [[CHECKLIST_IN, "in"], [CHECKLIST_PORT, "out"]]);
   assert.equal(card.checks?.from?.label, "PartForm · Standards");
   assert.equal(m.checklists.get(made.card)!.length, 3);
   assert.deepEqual(made.items[0].addedBy, { name: "Ada Lovelace's agent", id: null, kind: "agent" }, "the session's name, not the request's");
@@ -126,4 +127,62 @@ test("a socket can't write a checklist's items", async () => {
   board.doc.transact(() => maps.checklists.set(made.card, forged), ws);
   assert.ok(maps.checklists.get(made.card)!.every((i) => i.state === "open"));
   board.conns.delete(ws);
+});
+
+const PARTS = [
+  ["Part", "Name", "Critical", "File no.", "Flame"],
+  ["P-100", "Fan motor", "Yes", "E123456", "V-0"],
+  ["P-101", "Terminal block", "Yes", "", "V-2"],
+  ["P-102", "Grille", "No", "", "HB"],
+  ["P-103", "Control board", "yes", "E654321", "V-1"],
+];
+
+test("rules and tests on live rows: a rule's scope, a test that verifies it, the parts wired in", async () => {
+  const b = grid("Live rows");
+  const t = (await runTool(person(b), "add_table", { name: "Parts", section: "Certification", columns: PARTS[0], rows: PARTS.slice(1) })) as { id: string };
+  const made = (await runTool(agent(b), "add_checklist", {
+    name: "UL certification",
+    section: "Certification",
+    rows_from: t.id,
+    items: [
+      { kind: "rule", key: "crit", group: "UL 60335-2-40", title: "Critical components are UL recognised.", scope: { column: "Critical", is: ["Yes"] } },
+      { kind: "check", verifies: "crit", title: "Each critical part has a UL file number.", test: { column: "File no.", op: "present" } },
+      { kind: "check", verifies: "crit", title: "Critical plastics are V-1 or better.", test: { column: "Flame", op: "one_of", value: "V-0, V-1" } },
+      { kind: "check", title: "Not tied to a rule", test: { column: "Name", op: "present" } },
+    ],
+  })) as Answer;
+  const [rule, t1, t2, loose] = made.items;
+  assert.deepEqual(rule.scope, { column: "Critical", is: ["Yes"] });
+  assert.equal(t1.verifies, rule.id, "a key in the call names the rule");
+  assert.equal(t2.verifies, rule.id);
+  assert.equal(loose.verifies, undefined);
+  assert.deepEqual(t2.test, { column: "Flame", op: "one_of", value: "V-0, V-1" });
+  // the table is wired into the card's parts port
+  const m = boardMaps(getBoard(b).doc);
+  const wires = [...m.links.values()].filter((l) => l.to.panel === made.card);
+  assert.deepEqual(wires.map((l) => [l.from.panel, l.from.port, l.to.port]), [[t.id, TABLE_PORT, CHECKLIST_IN]]);
+  // a test added later names its rule by title; a name that is no rule is refused
+  const more = (await runTool(person(b), "add_checklist_items", { card: made.card, items: [{ kind: "check", verifies: "Critical components are UL recognised.", title: "Named", test: { column: "Part", op: "matches", value: "^P-" } }] })) as Answer;
+  assert.equal(more.items[4].verifies, rule.id);
+  await assert.rejects(() => runTool(person(b), "add_checklist_items", { card: made.card, items: [{ kind: "check", verifies: "no such rule", title: "x" }] }), /no rule/);
+  // connect takes a table into a checklist too
+  await runTool(person(b), "connect", { from_panel: t.id, from_port: "rows", to_panel: made.card, to_port: CHECKLIST_IN });
+  assert.equal([...boardMaps(getBoard(b).doc).links.values()].filter((l) => l.to.panel === made.card).length, 2);
+
+  // the run, as the card makes it from the table's rows
+  const run = runChecklist(more.items, checkRowsFrom(tableRows(getBoard(b).doc, m.objects.get(t.id) as TableDoc)));
+  assert.equal(run.total, 4);
+  assert.equal(run.rules.get(rule.id)!.length, 3, "Yes and yes: case is ignored");
+  assert.deepEqual({ ...run.tests.get(t1.id)!, failing: run.tests.get(t1.id)!.failing.map((f) => f.label) }, { checked: 3, pass: 2, fail: 1, failing: ["P-101 · Terminal block"] });
+  assert.equal(run.tests.get(t2.id)!.pass, 2);
+  assert.equal(run.tests.get(loose.id)!.checked, 4, "a test with no rule runs on every row");
+  assert.equal(run.state.get(t1.id), "fail");
+  assert.equal(run.state.get(rule.id), "fail", "a rule takes its tests' state");
+  assert.ok(run.live.has(rule.id));
+  // nothing wired: states are as pressed
+  assert.equal(runChecklist(more.items, null).state.get(rule.id), "open");
+  assert.equal(testWords(t2.test!), "Flame is one of V-0, V-1");
+  assert.equal(scopeWords({ column: "Project", is: ["A7", "S1"] }), "Project is A7 or S1");
+  // a connector's records arrive the same way
+  assert.deepEqual(checkRowsFrom({ rows: [{ a: 1, b: null }] }), { columns: ["a", "b"], rows: [{ a: "1", b: "" }] });
 });

@@ -1005,6 +1005,8 @@ export const TOOLS: BoardTool[] = [
           if (o?.kind !== "note" && o?.kind !== "table") throw new Error(`no panel ${id}`);
           // a table takes a wire from anything into its rows: the server fills it through its lens (flows.ts)
           if (o.kind === "table" && dir === "in" && !cellRef(port) && !isMachine(other)) return TABLE_PORT;
+          // a table's rows go into a checklist, whose rules and tests read them row by row (checklists.ts)
+          if (o.kind === "table" && dir === "out" && other?.kind === "panel" && other.panel === "checklist") return TABLE_PORT;
           // a note's text or a table's rows meet a machine or a logic node, either way
           if (!isMachine(other) && !isNode(other) && !isTool(other)) throw new Error(`“${o.name}” is a ${o.kind}: it can be wired to a machine's in or out, or to a logic node, not to an app`);
           return o.kind === "note" ? NOTE_PORT : cellRef(port) ? port.toUpperCase() : TABLE_PORT;

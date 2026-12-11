@@ -112,7 +112,7 @@ test("1 · #/design: a number is stepped, typed and cleared; day and night", asy
   }
 });
 
-test("2 · #/design: three routes, three dashes, nothing moving", async () => {
+test("2 · #/design: three routes, one solid line each, the line itself still", async () => {
   for (const when of ["day", "night"] as const) {
     await ada.goto(`/?board=${board}`);
     await waitLive(ada);
@@ -129,15 +129,16 @@ test("2 · #/design: three routes, three dashes, nothing moving", async () => {
     );
     expect(wires.map((w) => w.way)).toEqual(["grid", "timed", "away"]);
     expect(wires[0].dash).toBe("none");
-    expect(wires[1].dash).toBe("12px, 6px");
-    expect(wires[2].dash).toBe("0.1px, 6.4px");
+    // 2026-12-11: no dots, no dashes (DESIGN §5.1 rule 7a); the data runs on the pulse over the line, not the line
+    expect(wires[1].dash).toBe("none");
+    expect(wires[2].dash).toBe("none");
     for (const w of wires) expect(w.anim).toBe("none");
     await settle(ada, 200);
     await ada.screenshot({ path: `${SHOTS}/02_design-routes-${when}.png` });
   }
 });
 
-test("3 · on a grid: a note's wire is solid, a timer's dashed, an app's dotted, and the tooltip says which", async () => {
+test("3 · on a grid: every route is a solid line, and the tooltip says which", async () => {
   await tool("add_section", { name: "Routes" });
   const note = (await tool<{ id: string }>("add_note", { section: "Routes", title: "Shift notes", markdown: "Line 2 running normally.\nUrgent: coolant low." })).id;
   const split = (await tool<{ id: string }>("add_node", { section: "Routes", op: "split" })).id;
@@ -166,8 +167,9 @@ test("3 · on a grid: a note's wire is solid, a timer's dashed, an app's dotted,
   await expect.poll(async () => (await ways()).length).toBe(3);
   const got = await ways();
   expect(got.find((w) => w.from === note)).toMatchObject({ way: "grid", dash: "none" });
-  expect(got.find((w) => w.from === timer)).toMatchObject({ way: "timed", dash: "12px, 6px" });
-  expect(got.find((w) => w.from === app)).toMatchObject({ way: "away", dash: "0.1px, 6.4px" });
+  // 2026-12-11: every line is solid (no dots, no dashes): the route is said in the tooltip, in words
+  expect(got.find((w) => w.from === timer)).toMatchObject({ way: "timed", dash: "none" });
+  expect(got.find((w) => w.from === app)).toMatchObject({ way: "away", dash: "none" });
   await ada.screenshot({ path: `${SHOTS}/03_grid-three-routes-night.png` });
 
   // the tooltip of the timer's wire says its route in words

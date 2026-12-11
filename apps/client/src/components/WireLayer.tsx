@@ -1,7 +1,7 @@
 import { memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { workbook } from "../engine/workbook";
 import { applyWireClip, bindMap, getState, gridSize, objectWorldRect, wireBackstage, wireClipRect } from "../state/store";
-import { sheetWiresSlice, useStoreSlice } from "../state/slices";
+import { pickedCardOf, sheetWiresSlice, useStoreSlice } from "../state/slices";
 import { polyline, route, routeAvoiding, tunnelGeometry, type P } from "../shell/wireGeometry";
 import { cardRects, obstaclesFor, sectionEndRect } from "../shell/ports";
 import { useCardHover, useLift } from "../shell/portHover";
@@ -50,6 +50,7 @@ export const WireLayer = memo(function WireLayer() {
   const [formulaEdges, setFormulaEdges] = useState(formulaDeps);
   // lit: the pointer is on the wire's own end, or on the nub of a card it leaves or enters
   const onCard = useCardHover();
+  const pickedCard = useStoreSlice(pickedCardOf, Object.is);
   const [hotKey, setHotKey] = useState<string | null>(null);
   const [moving, setMoving] = useState(false);
   const groupRefs = useRef(new Map<string, SVGGElement>());
@@ -297,7 +298,8 @@ export const WireLayer = memo(function WireLayer() {
 
   const size = gridSize(slice.grid);
   const isHot = (e: Edge) => hotKey === e.key || Boolean(onCard && (onCard.dir === "out" ? e.from === onCard.id : e.to === onCard.id));
-  const lifted = useLift(moving || edges.some(isHot));
+  const isPicked = (e: Edge) => pickedCard !== null && (e.from === pickedCard || e.to === pickedCard);
+  const lifted = useLift(moving || edges.some(isHot) || edges.some(isPicked));
   if (edges.length === 0) return null;
   const state = getState();
   const sectionOf = (id: string) => (state.tables[id] ?? state.maps[id] ?? state.notes[id] ?? state.panels[id] ?? state.media[id])?.sectionId ?? (state.sections[id] ? id : undefined);
@@ -315,7 +317,7 @@ export const WireLayer = memo(function WireLayer() {
       {edges.map((e) => (
         <g
           key={e.key}
-          className={`pipe wire-group ${e.kind}${isHot(e) ? " is-hover" : ""}${wireBackstage(state, sectionOf(e.from), sectionOf(e.to)) ? " is-backstage" : ""}`}
+          className={`pipe wire-group is-live ${e.kind}${isHot(e) ? " is-hover" : ""}${isPicked(e) ? " is-picked" : ""}${wireBackstage(state, sectionOf(e.from), sectionOf(e.to)) ? " is-backstage" : ""}`}
           data-from={e.from}
           data-to={e.to}
           onPointerEnter={() => setHotKey(e.key)}

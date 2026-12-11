@@ -254,7 +254,7 @@ import "../panels/tool.css";
 import { NodeSpecimens } from "./NodeSpecimens";
 import { ToolSpecimens } from "./ToolSpecimens";
 import { PageOpeningDemo } from "./PageOpeningDemo";
-import { ChecklistDemo } from "./ChecklistDemo";
+import { ChecklistDemo, ChecklistFlowDemo } from "./ChecklistDemo";
 import { ReviewSpecimens } from "./ReviewSpecimens";
 import { NeuronGlyph } from "../neuron/NeuronGlyph";
 import { NeuronDemo } from "./NeuronDemo";
@@ -875,7 +875,7 @@ function DesignSections() {
           </div>
           <div className="effect-card effect-wire">
             <WireWaysDemo />
-            <div className="effect-label">A wire is a route · its dash says how the data gets onto it: made on this grid (solid), on a timer (long dashes), read from outside the grid (dots). The colour is still the kind of data, and nothing here moves</div>
+            <div className="effect-label">A wire is a highway · since 2026-12-11 every route is one solid light line, its data running along it as solid segments while it is brought forward (pointed at, picked, or its card picked): made on this grid, on a timer, read from outside the grid are said in its tooltip, not by a dash. The colour is still the kind of data</div>
           </div>
           <div className="effect-card effect-wire">
             <WireStatesDemo />
@@ -1653,6 +1653,10 @@ function DesignSections() {
 
       <Section title="Checklist" note="2026-12-10. Rules and checks as a stack of cards, for what is more a checklist than a table (certification, compliance, a release's checks). Each item is a small raised card: RULE (must stay true) or CHECK (to verify) in small caps, what it applies to in mist, its state's word at the right; the sentence whole, never cut, and its detail under it; then who set the state and when (or its source page) and three presses, ✓ Passes, ✕ Fails, – Doesn't apply, a pressed one opening it again. The state is the card's left edge, its word and its pressed control (open the line, passes ok, fails bad, doesn't apply dim), never a fill behind words. Items sit under their group (a standard, a programme). The head: how many are done, rules and checks counted, failures in bad, a 3 px meter, where the list came from, and All · Open · Fails · Rules · Checks. At the foot, Rule/Check and a line to add one. Who set a state is the server's to say. A viewer sees it without presses. Here at 440, 320 and a viewer's.">
         <ChecklistDemo />
+      </Section>
+
+      <Section title="Rules and tests" note="2026-12-11. A checklist with a table wired into its parts port, drawn as rules splitting into their tests (Rules → tests; List keeps the stack). The rows that came in stand as a terminal at the top (the card's name, how many rows, how they come); a trunk runs down the left and splits at a junction for every rule. A rule card says which rows it covers (Critical is Yes · 6 rows) and splits again into its test cards; a test card says what it checks on each row (UL file is filled in), a 3 px meter, how many pass and fail, and the first that fail. A test with a check on the rows is live: its state is the run's, never a press; a rule with live tests takes theirs. A lane is a highway: a light solid road and a light solid line, as wide as its share of the rows; under the pointer or picked, solid segments run along every lane that carries rows. Never dots. A terminal is a capsule straddling the card's edge; a junction a diamond, hollow for a turn, whole where a lane splits three ways or more. Rolled over, a lane brightens, the rest step back to 28 %, and a glass card says what flows through it: how many rows of how many, by which scope or test, the first four, and the first that fails. Here at 900 on an invented parts table, and a viewer's at 420, where the tests stack under their rule.">
+        <ChecklistFlowDemo />
       </Section>
 
       <Section title="A page going live, and a sign-in remembered" note="2026-12-10. A page card (PartForm, DeployForm) goes live on a click on its picture, not by being near. While it opens, a glass mark in its bottom right, sized by the card: a ring of three steps (the browser starting, the page loading, its first picture) filled in pulse, a short arc turning over the rest, and the step in words; it shows only once opening takes longer than a moment, counts seconds from four, and past fifteen says why it may be slow (a HyperForm app waking up). Just after a person signs in on a page, a glass sheet in its top right asks Remember this sign-in? with the site and the name (never the password): Not now, and Remember in the accent pill. The key pill in the page's bar lists what is remembered, each with Forget.">
@@ -3201,7 +3205,8 @@ function WireDemo() {
   );
 }
 
-/** A wire's three routes (shell/wireWay.ts), each holding a value: the card a wire leaves decides its dash. */
+/** A wire's three routes (shell/wireWay.ts), each holding a value and brought forward: one solid highway each, its data
+ *  running (2026-12-11: no dots, no dashes; the route is said in the tooltip). */
 function WireWaysDemo() {
   const rows: { y: number; from: { panel?: string; logic?: { op: string } }; label: string }[] = [
     { y: 30, from: {}, label: "A note, a table, a node · " + WAY_WORDS.grid },
@@ -3220,9 +3225,10 @@ function WireWaysDemo() {
             <g key={r.y}>
               <rect x={14} y={r.y - 16} width={48} height={32} rx={6} className="wire-demo-card" />
               <rect x={278} y={r.y - 16} width={48} height={32} rx={6} className="wire-demo-card" />
-              <g className="pipe is-live" data-way={wayOf(r.from)} style={{ ["--wire-tone" as string]: "var(--viz-2)", ["--pipe-opacity" as string]: 1 }}>
+              <g className="pipe is-live is-picked" data-way={wayOf(r.from)} style={{ ["--wire-tone" as string]: "var(--viz-2)", ["--pipe-opacity" as string]: 1 }}>
                 <path className="pipe-lane" d={d} />
                 <path className="pipe-wire" d={d} />
+                <path className="pipe-pulse" d={d} />
               </g>
               <text x={170} y={r.y - 10} textAnchor="middle" className="wire-states-label">
                 {r.label}

@@ -18,8 +18,13 @@ import {
   CHECK_STATE_WORD,
   CHECK_STATES,
   CHECKLIST_MAX_ITEMS,
+  CHECKLIST_FLOW_H,
+  CHECKLIST_FLOW_W,
+  CHECKLIST_IN,
   CHECKLIST_PORT,
   checklistCounts,
+  TABLE_PORT,
+  TEST_OPS,
   checklistRecords,
   uid,
   type CheckItem,
@@ -46,11 +51,42 @@ const itemSchema = z.object({
   group: Str(120).optional(),
   source: z.object({ label: Str(200).min(1), url: httpUrl.optional() }).optional(),
   state: z.enum(CHECK_STATES).optional(),
+  /** a name for this item within the call, so a test in the same call can say which rule it verifies */
+  key: Str(80).optional(),
+  /** a test: the rule it verifies (its key in this call, its id on the card, or its title) */
+  verifies: Str(400).optional(),
+  /** a rule: which of the wired rows it covers */
+  scope: z.object({ column: Str(120).min(1), is: z.array(Str(200)).min(1).max(40) }).optional(),
+  /** a test: what is checked on each row in its rule's scope */
+  test: z.object({ column: Str(120).min(1), op: z.enum(TEST_OPS), value: Str(400).optional() }).optional(),
 });
 type ItemIn = z.infer<typeof itemSchema>;
 
+/** a test's rule, named by a key in this call, an id on the card or a rule's title */
+function ruleFor(ref: string, keys: Map<string, string>, items: readonly CheckItem[]): string {
+  const k = keys.get(ref);
+  if (k) return k;
+  const rules = items.filter((x) => x.kind === "rule");
+  const hit = rules.find((x) => x.id === ref) ?? rules.find((x) => x.title.trim().toLowerCase() === ref.trim().toLowerCase());
+  if (!hit) throw new HttpError(400, `no rule “${ref.slice(0, 80)}” for a test to verify: name a rule's key in this call, its id or its title`);
+  return hit.id;
+}
+
+/** the items of one call, made in order: a rule's key is known to the tests after it */
+function makeAll(list: ItemIn[], had: readonly CheckItem[], who: CheckWho, now: number): CheckItem[] {
+  const keys = new Map<string, string>();
+  const out: CheckItem[] = [];
+  for (const x of list) {
+    const item = made(x, who, now);
+    if (x.key) keys.set(x.key, item.id);
+    if (item.kind === "check" && x.verifies) item.verifies = ruleFor(x.verifies, keys, [...had, ...out]);
+    out.push(item);
+  }
+  return out;
+}
+
 interface Helpers {
-  addPanel(ctx: ToolCtx, p: { section?: string; panel: PanelKind; name: string; ports?: Array<Omit<Port, "id"> & { id?: string }>; checks?: ChecklistDoc }): PanelDoc;
+  addPanel(ctx: ToolCtx, p: { section?: string; panel: PanelKind; name: string; ports?: Array<Omit<Port, "id"> & { id?: string }>; checks?: ChecklistDoc; w?: number; h?: number }): PanelDoc;
   touch(ctx: ToolCtx, objectId: string | undefined, text: string): void;
 }
 
@@ -78,6 +114,8 @@ function made(i: ItemIn, who: CheckWho, now: number): CheckItem {
     appliesTo: i.applies_to || undefined,
     group: i.group || undefined,
     source: i.source,
+    ...(i.kind === "rule" && i.scope ? { scope: { column: i.scope.column, is: i.scope.is } } : {}),
+    ...(i.kind === "check" && i.test ? { test: { column: i.test.column, op: i.test.op, ...(i.test.value ? { value: i.test.value } : {}) } } : {}),
     state: i.state ?? "open",
     addedBy: who,
     addedAt: now,
@@ -100,6 +138,18 @@ function write(boardId: string, cardId: string, items: CheckItem[]) {
   fill(boardId);
 }
 
+/** wire a table's rows into a checklist's `parts` port (one wire: a second replaces the first) */
+function wireRows(ctx: ToolCtx, tableId: string, cardId: string) {
+  editBoard(ctx.boardId, "agent", (doc) => {
+    const m = boardMaps(doc);
+    const o = m.objects.get(cardId) as PanelDoc | undefined;
+    if (o && !o.ports.some((p) => p.id === CHECKLIST_IN)) m.objects.set(cardId, { ...o, ports: [{ id: CHECKLIST_IN, name: "parts", dir: "in", type: "rows" }, ...o.ports] });
+    for (const [id, l] of m.links.entries()) if (l.to.panel === cardId && l.to.port === CHECKLIST_IN) m.links.delete(id);
+    const id = uid("lnk");
+    m.links.set(id, { id, from: { panel: tableId, port: TABLE_PORT }, to: { panel: cardId, port: CHECKLIST_IN }, label: "rows", createdBy: ctx.actor });
+  });
+}
+
 function answer(c: PanelDoc, items: CheckItem[]) {
   return { card: c.id, name: c.name, from: c.checks?.from, items, counts: checklistCounts(items) };
 }
@@ -109,25 +159,36 @@ export function checklistTools({ addPanel, touch }: Helpers): BoardTool[] {
     {
       name: "add_checklist",
       description:
-        "Make a checklist card: rules and checks as a stack of cards, each open, passing, failing or not applicable, with who checked it. Use it for what must stay true or be verified (certification requirements, compliance rules, naming rules, a release's checks), not a table. Each item: kind (\"rule\" a thing that must stay true, \"check\" a thing to verify), title (one sentence), detail, applies_to (what it covers), group (a heading: a standard, a programme), source ({label, url}: the page it was read from). `from` says where the list came from (an app's card on this grid, a page). Its `rows` port carries the items as records, so it can still be wired into a table.",
+        "Make a checklist card: rules and checks as a stack of cards, each open, passing, failing or not applicable, with who checked it. Use it for what must stay true or be verified (certification requirements, compliance rules, naming rules, a release's checks), not a table. Each item: kind (\"rule\" a thing that must stay true, \"check\" a thing to verify), title (one sentence), detail, applies_to (what it covers), group (a heading: a standard, a programme), source ({label, url}: the page it was read from). `from` says where the list came from (an app's card on this grid, a page). Its `rows` port carries the items as records, so it can still be wired into a table. Rules and tests on live rows: pass rows_from (a table's id, e.g. the parts table) to wire its rows into the card's `parts` port; give a rule a scope ({column, is: [values]}: the rows it covers) and a check (shown as a test) a test ({column, op: present | is | one_of | matches | at_least | at_most, value}) and verifies (the rule's key in this call, its id or its title). Each test is then run on every row its rule covers wherever the card is drawn: the card shows each rule splitting into its tests, with how many rows pass and fail, live as the table changes.",
       schema: z.object({
         name: Str(200).min(1),
         section: z.string().max(120).optional(),
         items: z.array(itemSchema).max(CHECKLIST_MAX_ITEMS).default([]),
         from: z.object({ label: Str(200).min(1), card: z.string().max(120).optional(), url: httpUrl.optional() }).optional(),
+        rows_from: z.string().max(120).optional().describe("a table (its id) whose rows the rules and tests read: wired into the card's parts port"),
         request_id: z.string().optional(),
       }),
       write: true,
-      run: async (ctx: ToolCtx, i: { name: string; section?: string; items: ItemIn[]; from?: ChecklistDoc["from"] }) => {
+      run: async (ctx: ToolCtx, i: { name: string; section?: string; items: ItemIn[]; from?: ChecklistDoc["from"]; rows_from?: string }) => {
+        if (i.rows_from) {
+          const src = boardMaps(getBoard(ctx.boardId).doc).objects.get(i.rows_from);
+          if (src?.kind !== "table") throw new HttpError(404, `no table ${i.rows_from} on this grid for rows_from`);
+        }
         if (i.from?.card) {
           const src = boardMaps(getBoard(ctx.boardId).doc).objects.get(i.from.card);
           if (!src) throw new HttpError(404, `no card ${i.from.card} on this grid for \`from\``);
         }
-        const c = addPanel(ctx, { section: i.section, panel: "checklist", name: i.name, ports: [{ id: CHECKLIST_PORT, name: "rows", dir: "out", type: "rows" }], ...(i.from ? { checks: { from: i.from } } : {}) });
+        // rules splitting into their tests are drawn side by side: a wider, taller card
+        const flows = Boolean(i.rows_from) || i.items.some((x) => x.verifies || x.scope || x.test);
+        const c = addPanel(ctx, { section: i.section, panel: "checklist", name: i.name, ...(flows ? { w: CHECKLIST_FLOW_W, h: CHECKLIST_FLOW_H } : {}), ports: [
+            { id: CHECKLIST_IN, name: "parts", dir: "in", type: "rows" },
+            { id: CHECKLIST_PORT, name: "rows", dir: "out", type: "rows" },
+          ], ...(i.from ? { checks: { from: i.from } } : {}) });
         const who = acting(ctx);
         const now = Date.now();
-        const items = i.items.map((x) => made(x, who, now));
+        const items = makeAll(i.items, [], who, now);
         write(ctx.boardId, c.id, items);
+        if (i.rows_from) wireRows(ctx, i.rows_from, c.id);
         touch(ctx, c.id, `made the checklist “${i.name}” (${items.length} item${items.length === 1 ? "" : "s"})`);
         return answer(c, items);
       },
@@ -150,7 +211,7 @@ export function checklistTools({ addPanel, touch }: Helpers): BoardTool[] {
         const { card: c, items: had } = card(ctx.boardId, i.card);
         const who = acting(ctx);
         const now = Date.now();
-        const items = [...had, ...i.items.map((x) => made(x, who, now))];
+        const items = [...had, ...makeAll(i.items, had, who, now)];
         write(ctx.boardId, c.id, items);
         touch(ctx, c.id, `added ${i.items.length} item${i.items.length === 1 ? "" : "s"} to “${c.name}”`);
         return answer(c, items);

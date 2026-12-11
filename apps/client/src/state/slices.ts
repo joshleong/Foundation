@@ -61,6 +61,11 @@ const openSection = (st: AppState) => st.level ?? (st.expandedSection && st.sect
  * sit in. A signature, so moving or typing in a card leaves it equal; the
  * per-frame geometry reads the store itself.
  */
+/** the card picked on the grid (a card's own focus), or null: its wires come forward */
+export function pickedCardOf(st: AppState): string | null {
+  return st.focusLevel === "object" ? st.activeObjectId : null;
+}
+
 export function sheetWiresSlice(st: AppState) {
   let tables = "";
   for (const t of Object.values(st.tables)) tables += `${t.id}@${t.sectionId},`;

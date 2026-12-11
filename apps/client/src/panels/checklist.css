@@ -91,7 +91,8 @@
   color: var(--color-pulse);
   text-decoration: underline;
 }
-.checklist-filters {
+.checklist-filters,
+.checklist-views {
   display: flex;
   flex-wrap: wrap;
   gap: var(--space-1);

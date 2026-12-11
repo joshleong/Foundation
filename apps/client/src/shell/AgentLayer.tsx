@@ -23,10 +23,10 @@ import { toast } from "../state/ui";
 import { useActiveBoard } from "./Presence";
 import { toWorld, camera, FAR_ZOOM } from "../state/camera";
 import { polyline, route, routeSides, tunnelGeometry, typesCompatible, type P } from "./wireGeometry";
-import { allCrossings, publishRoutes, routesVersion, unpublishRoutes } from "./routeRegistry";
+import { allCrossings, publishRoutes, routeNear, routesVersion, unpublishRoutes } from "./routeRegistry";
 import { cardRects, endPanel, endRect, obstaclesFor, portLayout, portPoint, portSide, sectionEndRect, toneOf } from "./ports";
 import { countRender } from "../state/renders";
-import { parsePairs, portWiresSlice, useStoreSlice } from "../state/slices";
+import { parsePairs, pickedCardOf, portWiresSlice, useStoreSlice } from "../state/slices";
 import type { BoardSync } from "../sync/board";
 import { arrivedAt, arrivedWords, isSending, noteOutputs } from "./deliveries";
 import { WAY_WORDS, wayOf } from "./wireWay";
@@ -381,6 +381,8 @@ export const PortWires = memo(function PortWires() {
   const onPort = usePortHover();
   // …or the input or output of a card without ports (a table's rows, a note's text)
   const onCard = useCardHover();
+  // the card picked on the grid: its wires come forward and show their flow (DESIGN §5.1 rule 7)
+  const pickedCard = useStoreSlice(pickedCardOf, Object.is);
   const board = useActiveBoard();
   const peerFocus = usePeerFocus(board);
   // a wire's packets run when a value arrives, not while one is merely there (shell/deliveries.ts)
@@ -400,6 +402,40 @@ export const PortWires = memo(function PortWires() {
   const setSelected = (id: string | null) => setPicked(id ? { id, x: picked?.x ?? 0, y: picked?.y ?? 0 } : null);
   const chips = useRef(new Map<string, HTMLDivElement>());
   const [hover, setHover] = useState<{ id: string; x: number; y: number } | null>(null);
+  // a wire lies under the sections at rest (DESIGN §5.1.13), so through a section's paper the pointer can't reach its
+  // hit area: found here by its route instead (2026-12-11, Josh: "when rolling over the lines have context menus …
+  // to indicate the data that is flowing through them"). Over a card, a port or a control, the card answers.
+  const foundHover = useRef<string | null>(null);
+  useEffect(() => {
+    let raf = 0;
+    let last: PointerEvent | null = null;
+    const look = () => {
+      raf = 0;
+      const e = last;
+      if (!e || e.buttons) return;
+      const t = e.target as Element | null;
+      const onPaper = !!t && (t.classList.contains("section-body") || t.classList.contains("section-cards"));
+      const w = toWorld(e.clientX - camera.left, e.clientY - camera.top);
+      const near = onPaper ? routeNear(w, 7 / Math.max(0.05, camera.scale), "ports") : null;
+      if (near) {
+        foundHover.current = near;
+        setHover((h) => (h?.id === near ? h : { id: near, x: w.x, y: w.y }));
+      } else if (foundHover.current && !(t instanceof SVGElement && t.classList.contains("pipe-hit"))) {
+        // it was found through the paper and the pointer has moved off it (not onto its own hit area, lifted now)
+        foundHover.current = null;
+        setHover(null);
+      }
+    };
+    const move = (e: PointerEvent) => {
+      last = e;
+      if (!raf) raf = requestAnimationFrame(look);
+    };
+    window.addEventListener("pointermove", move, { passive: true });
+    return () => {
+      window.removeEventListener("pointermove", move);
+      if (raf) cancelAnimationFrame(raf);
+    };
+  }, []);
 
   const links: LinkDoc[] = useMemo(() => Object.values(slice.links), [slice.links]);
   const agentFocus = useMemo(() => {
@@ -563,8 +599,9 @@ export const PortWires = memo(function PortWires() {
     hover?.id === l.id ||
     Boolean(onPort && ((l.from.panel === onPort.panel && l.from.port === onPort.port) || (l.to.panel === onPort.panel && l.to.port === onPort.port))) ||
     Boolean(onCard && (onCard.dir === "out" ? l.from.panel === onCard.id : l.to.panel === onCard.id));
+  const isPicked = (l: LinkDoc) => pickedCard !== null && (l.from.panel === pickedCard || l.to.panel === pickedCard);
   // the channels run under the sections; the layer comes over them while one is lit, picked or being drawn
-  const lifted = useLift(Boolean(selected) || d !== null || links.some(isHot));
+  const lifted = useLift(Boolean(selected) || d !== null || links.some(isHot) || links.some(isPicked));
   if (links.length === 0 && !d && agentFocus.size === 0) return null;
   const state = getState();
   const hovered = hover ? state.links[hover.id] : undefined;
@@ -590,8 +627,8 @@ export const PortWires = memo(function PortWires() {
           return (
             <g
               key={l.id}
-              className={`pipe${live ? " is-live" : ""}${selected === l.id ? " is-selected" : ""}${isHot(l) ? " is-hover" : ""}${backstage ? " is-backstage" : ""}`}
-              // how the data gets onto it, as the line's dash (shell/wireWay.ts): solid, long dashes, dots
+              className={`pipe${live ? " is-live" : ""}${selected === l.id ? " is-selected" : ""}${isHot(l) ? " is-hover" : ""}${isPicked(l) ? " is-picked" : ""}${backstage ? " is-backstage" : ""}`}
+              // how the data gets onto it (shell/wireWay.ts): said in its tooltip; every line is solid
               data-way={wayOf(state.panels[l.from.panel])}
               style={{ ["--wire-tone" as string]: toneOf(type) }}
               ref={(el) => {
@@ -726,14 +763,17 @@ function PipeTip({ link, x, y }: { link: LinkDoc; x: number; y: number }) {
   const to = usePanel(link.to.panel);
   const fromPort = from?.ports.find((p) => p.id === link.from.port);
   const toPort = to?.ports.find((p) => p.id === link.to.port);
-  const type = fromPort?.type;
+  // a table or a note has no ports: its end is its rows or its words
+  const st = getState();
+  const fromName = from?.name ?? st.tables[link.from.panel]?.name ?? st.notes[link.from.panel]?.name;
+  const type = fromPort?.type ?? (st.tables[link.from.panel] ? "rows" : st.notes[link.from.panel] ? "text" : undefined);
   return (
     <div className="pipe-tip" style={{ transform: `translate3d(${x}px, ${y}px, 0) scale(${1 / camera.scale})` }}>
       <b>
         {link.label ?? "data"} <i style={{ color: toneOf(type) }}>{type ?? "json"}</i>
       </b>
       <span>
-        out of <b>{from?.name}</b>
+        out of <b>{fromName}</b>
         {fromPort ? ` (${fromPort.name})` : ""} → into <b>{to?.name}</b>
         {toPort ? ` (${toPort.name})` : ""}
       </span>
