@@ -110,13 +110,13 @@ const stopped = new Set<string>();
 
 /** `as`: a council seat's own name, which its cursor wears while it works; `section`: the section it was asked in;
  * `focus`: the node it was asked from (a node's terminal in the neuron view: the server tells the agent about it) */
-export async function sendToSession(id: string, prompt: string, runtime?: string, as?: string, section?: string, focus?: string) {
+export async function sendToSession(id: string, prompt: string, runtime?: string, as?: string, section?: string, focus?: string, picked?: string[]) {
   const text = prompt.trim();
   const r = runs.get(id) ?? EMPTY;
   if (!text || r.busy) return;
   if (r.turns.length === 0) renameSession(id, titleOf(text));
   patch(id, (x) => ({ ...x, loaded: true, turns: [...x.turns, { prompt: text, events: [], status: "running", at: Date.now() }] }));
-  await follow(id, (ctrl, on) => streamAgent({ board: activeBoard()?.boardId ?? "company", prompt: text, runtime, session: id, as, ...(section ? { section } : {}), ...(focus ? { focus } : {}) }, on, ctrl.signal));
+  await follow(id, (ctrl, on) => streamAgent({ board: activeBoard()?.boardId ?? "company", prompt: text, runtime, session: id, as, ...(section ? { section } : {}), ...(focus ? { focus } : {}), ...(picked?.length ? { picked } : {}) }, on, ctrl.signal));
   // a line said to it while it worked goes on in the same conversation, now that it's free (sendOrWait)
   const next = waiting.get(id)?.shift();
   if (!waiting.get(id)?.length) waiting.delete(id);
@@ -149,7 +149,21 @@ export function sayToAgent(text: string) {
   const showing = ui.sessions.find((t) => t.id === ui.session && t.kind === "agent");
   const id = showing && !runs.get(showing.id)?.busy ? showing.id : newSession().id;
   const pref = localStorage.getItem("foundation-runtime");
-  void sendToSession(id, text, pref && pref !== "auto" ? pref : undefined);
+  const w = whereNow();
+  void sendToSession(id, text, pref && pref !== "auto" ? pref : undefined, undefined, w.section, undefined, w.picked);
+}
+
+/**
+ * Where the person is on the grid as they ask (2026-12-10: the agent didn't know which section, or that the card they
+ * held was a pile): the section they are in and what they picked, as ids. The server checks each is on the grid and
+ * says what it is (focus.ts whereBlock); zoomed out to the whole grid, they are in no section.
+ */
+export function whereNow(): { section?: string; picked?: string[] } {
+  const s = getState();
+  const section = s.focusLevel !== "grid" && s.sections[s.activeSectionId] ? s.activeSectionId : undefined;
+  const card = s.focusLevel === "object" ? s.activeObjectId : null;
+  const picked = [...(card ? [card] : []), ...s.pickedSections.filter((id) => id !== section && s.sections[id])];
+  return { ...(section ? { section } : {}), ...(picked.length ? { picked } : {}) };
 }
 
 // ---------- the crew: asks from the voice sheet run without a tab ----------

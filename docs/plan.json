@@ -278,6 +278,15 @@
       "issue": 286
     },
     {
+      "id": "agent-grid-awareness",
+      "title": "The agent sees the grid you are in: your section, the section order and a pile's pictures; it copies, reorders and adds sections beside",
+      "kind": "plan",
+      "milestone": "crew",
+      "area": "crew",
+      "status": "review",
+      "body": "Josh, 2026-12-10: \"The agent right now is not reading the context of the board I'm in, and not aware of the stack of images, I asked it to copy the images over into the next section. Please build out the agent harness and awareness to be able to do this. Let's create other scenarios to test the agent's ability to build things in the grid, copy them, make them, organize sections and connect data together, you can use the one I have open now to do so.\"\n\nDone 2026-12-10 (SPEC §0.63): the run is told where the person is (their section, the next and the one before in grid order, the card they hold; ⌘J and the talk button send it, POST /api/agent takes picked); the outline is in grid order, keeps archived sections apart, carries ids for repeated names and lists a pile's pictures; read_card gives a pile's pictures; copy_card unstack; swap_sections; add_section beside/side; nothing goes into an archived section; a node's value reaches a note wired after it.\n\nChecked: apps/server/test/agent-grid.test.ts (6 scenarios: what the run is told, copy the stack into the next section, build, copy, organize, connect); server suite 954 passing. The real agent on a copy of Josh's Form Industries grid did the stack ask in one copy_card call into the right section, and four more asks (docs/evidence/2026-12-10_agent-grid/).\n\nOpen (SPEC §7): a queued line keeps its first section; council seats send no pick; \"next\" is reading order; search still lists archived sections' cards; Josh's app needs the update."
+    },
+    {
       "id": "agent-trail-on-grid",
       "title": "What agents did, on the grid itself: a mark on every card they touched that fades with time, their path, and notes they leave",
       "kind": "plan",

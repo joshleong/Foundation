@@ -87,6 +87,9 @@ function save(board: string, card: string, kept: Kept, now: number) {
   );
 }
 
+/** the wires out of a node into a note that have been written once (board|link): a new one is written at once */
+const written = new Set<string>();
+
 /** a node card left the board: its memory goes with it */
 export function forgetNode(board: string, card: string) {
   cache.delete(keyOf(board, card));
@@ -356,6 +359,18 @@ export function runNodes(doc: Y.Doc, boardId: string, now: number): { wrote: num
           putNote(doc, n);
         }
       }
+    }
+    // a note wired to an output that already holds a value is written now (2026-12-10: wired after the node had
+    // passed its value on, it stayed empty until the value next changed); once per wire, so a pass with nothing new
+    // writes nothing
+    for (const l of outWires) {
+      const key = `${boardId}|${l.id}`;
+      if (written.has(key)) continue;
+      const value = outputs[l.from.port];
+      const to = m.objects.get(l.to.panel);
+      if (value === undefined || to?.kind !== "note") continue;
+      written.add(key);
+      if (!changed.includes(l.from.port)) deliver(doc, l.to, typeof value === "number" || typeof value === "boolean" ? String(value) : value);
     }
     const full = fullOf();
     if (full) {

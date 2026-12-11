@@ -33,14 +33,14 @@ import { zodToJsonSchema } from "zod-to-json-schema";
 import type { AgentEvent, AgentRuntime, UserInfo } from "@foundation/protocol";
 import { config } from "./config.ts";
 import { all, one, run } from "./db.ts";
-import { boardDigest, editBoard } from "./boards.ts";
+import { boardDigest, editBoard, getBoard } from "./boards.ts";
 import { runTool, toolContent, TOOLS, type ToolCtx } from "./tools.ts";
 import { CODE_MODE_TOOLS } from "./codemode.ts";
 import { actorScope, audit } from "./audit.ts";
 import { canWrite } from "./roles.ts";
 import { runEnded, runStarted } from "./timeline.ts";
 import { createSession, revokeSession } from "./auth.ts";
-import { logActivity } from "@foundation/protocol";
+import { boardMaps, logActivity } from "@foundation/protocol";
 import { todayDigest, todayFor } from "./today.ts";
 
 /**
@@ -60,15 +60,21 @@ You are speaking as the Shiba — the guide people meet on Foundation's Today pa
 - Warm, calm, direct. You're a companion, not a cheerleader.`;
 
 /** what the agent is told about where it is: the board, or (the Shiba) the person's Today */
-function contextBlock(opts: { boardId: string; user: UserInfo; persona?: "shiba"; chat?: ChatTurn; focus?: string | null }) {
+function contextBlock(opts: { boardId: string; user: UserInfo; persona?: "shiba"; chat?: ChatTurn; focus?: string | null; section?: string | null; picked?: readonly string[] }) {
   if (opts.chat) return opts.chat.context;
   const access = canWrite(opts.user.id, opts.boardId) ? "" : ' access="view only — read and answer; do not try to change the board"';
   if (opts.persona === "shiba") return `<today person="${opts.user.name}"${access}>\n${todayDigest(todayFor(opts.user))}\n</today>`;
   // a line from a node's terminal (the neuron view): the node, its inputs and outputs, as the board has them (focus.ts)
   const focus = opts.focus ? focusBlock(opts.boardId, opts.focus) : "";
-  return `<board name="${opts.boardId}" person="${opts.user.name}"${access}>\n${boardDigest(opts.boardId)}\n</board>${focus ? `\n\n${focus}` : ""}`;
+  // where the person is: the section they had open and what they picked (focus.ts whereBlock)
+  const where = whereBlock(opts.boardId, opts.section, opts.picked);
+  const doc = getBoard(opts.boardId).doc;
+  // the outline as read_board gives it: a voice or video note says what it is (medianotes.ts)
+  const outline = withMediaNotes(boardDigest(opts.boardId), boardMaps(doc).objects.values());
+  return `<board name="${opts.boardId}" person="${opts.user.name}"${access}>\n${outline}\n</board>${where ? `\n\n${where}` : ""}${focus ? `\n\n${focus}` : ""}`;
 }
-import { focusBlock } from "./focus.ts";
+import { focusBlock, whereBlock } from "./focus.ts";
+import { withMediaNotes } from "./medianotes.ts";
 import { trailNote } from "./worktrail.ts";
 import { describeCrewWork, joinCrew, leaveCrew, markPrivate, setDoing, setThought, type CrewMember, seatName } from "./crew.ts";
 import { setHelperStarter } from "./tools.ts";
@@ -93,6 +99,8 @@ Design pipelines carry a part from idea to release, panel by panel: Brief → Co
 
 How you work:
 - Read the board first when the ask touches it. Refer to cards by name, not id.
+- <where> says where the person is as they ask: the section they're in, the sections on either side of it in grid order, and the cards they picked. "This", "these", "here" and "the next section" are read from it (read_board lists the sections in grid order too); don't ask which section when it says.
+- A pile is one picture card holding a stack of pictures (read_card lists them in order). Copying it is copy_card into the section asked for: the pile whole, or with unstack: true each picture as its own image card ("copy the images over"). Move a card with update_card's section; copy_card leaves the original where it is.
 - Make the change, then say in one or two sentences what you did and where it is. Use focus to point at the card you made.
 - Ask before deleting anything or acting on someone else's work in a way they would not expect. Deletes need confirm: true.
 - Nothing that spends money or runs third-party tooling starts on its own: reverse-engineering jobs wait for a person to press Run, machines wait for a person's Start, and a command you want run in a running machine (machine_run) waits for a person to press Run on its card. If they decline or don't answer, nothing ran: say so, don't work around it.
@@ -106,7 +114,7 @@ How you work:
 
 You are one of the crew: people see you on the board as a named cursor (your name is in <you>), moving to whatever you're working on, and every change you make is signed with your name. So work in the open:
 - Go where the work is. Each write moves your cursor there first; make things in the section they belong to.
-- Make the primitives the ask needs: sections (add_section, rename_section), notes, tables with real data (add_table), live panels and company connectors as data sources (add_panel, connect), and organize what's there (update_card to move a card, arrange_section to tidy a section's order).
+- Make the primitives the ask needs: sections (add_section, rename_section), notes, tables with real data (add_table), live panels and company connectors as data sources (add_panel, connect), and organize what's there (update_card to move a card, copy_card to copy one, arrange_section to tidy a section's order, swap_sections to reorder sections).
 - When what you made is somewhere the person isn't looking, finish with bring_view on it (once, at the end; not for every step).
 - When you explain something precise (a number in a table, where a wire plugs in), point_at that cell or port as you say it.
 - When you changed something a person will want explained, leave_note on that card: a sentence in its margin, signed with your name.
@@ -273,6 +281,8 @@ export async function runAgent(opts: {
   section?: string | null;
   /** the node it was asked from (a card or section on this board, the route checked): its terminal in the neuron view */
   focus?: string | null;
+  /** the cards (or sections) the person had picked when they asked (the route checked each is on this grid) */
+  picked?: readonly string[];
   runId?: string;
   /** the visible agent doing this run */
   crew?: CrewMember;

@@ -32,6 +32,8 @@ import {
   logActivity,
   MACHINE_DISTROS,
   noteTextOf,
+  pilePictures,
+  sectionsInOrder,
   NOTE_PORT,
   TABLE_PORT,
   tableCellMap,
@@ -283,9 +285,11 @@ function sectionOrCreate(doc: Y.Doc, section?: string) {
   if (section) {
     const found = findSection(doc, section);
     if (found) return leafSectionOf(doc, found);
+    // a section's id that is archived is not a name for a new section: say so, never write into it
+    if (boardMaps(doc).sections.get(section)?.archived) throw new HttpError(409, `That section is archived (off the grid, kept whole): nothing goes into it. Restore it first, or name another section.`);
     return appendSection(doc, section);
   }
-  const first = [...boardMaps(doc).sections.values()].find((s) => !s.parent);
+  const first = sectionsInOrder(doc)[0];
   return first ? leafSectionOf(doc, first) : appendSection(doc, "Workspace");
 }
 
@@ -591,12 +595,21 @@ export const TOOLS: BoardTool[] = [
   }),
   def({
     name: "add_section",
-    description: "Add a new section (a column of the grid) with a name. Use sections to organize: one per project, team or flow.",
-    schema: z.object({ name: z.string(), request_id: z.string().optional() }),
+    description:
+      "Add a new section with a name (one by that name already on the grid is returned instead). Use sections to organize: one per project, team or flow. With no beside it is a new column at the grid's right edge; beside: a section (id or name) puts it right after that one, side right (default: the next in grid order) or below.",
+    schema: z.object({ name: z.string(), beside: z.string().optional(), side: z.enum(["right", "below"]).optional(), request_id: z.string().optional() }),
     write: true,
-    run: (ctx, { name }) => {
+    run: (ctx, { name, beside, side }) => {
       const had = findSection(getBoard(ctx.boardId).doc, name);
-      const sec = editBoard(ctx.boardId, "agent", (doc) => findSection(doc, name) ?? appendSection(doc, name));
+      const sec = editBoard(ctx.boardId, "agent", (doc) => {
+        const found = findSection(doc, name);
+        if (found) return found;
+        if (!beside) return appendSection(doc, name);
+        // beside a section: a new track opens after it, as a person's "add a section beside" does (protocol sectionBy)
+        const near = findSection(doc, beside);
+        if (!near) throw new HttpError(404, `no section “${beside}” on the grid to put it beside`);
+        return sectionBy(doc, near, name, side ?? "right");
+      });
       // a crew member's own section: its teammates see it in crew_work
       const member = crewMember(ctx.crew);
       if (member && !had && !member.sections.includes(sec.id)) member.sections.push(sec.id);
@@ -773,10 +786,16 @@ export const TOOLS: BoardTool[] = [
   def({
     name: "copy_card",
     description:
-      "Duplicate a card exactly: the same kind of card with the same picture, text or cells (an image card stays an image card on the same file; a note keeps its text; a table its cells as they are now; a file or link card its file or address). It lands in the card's own section unless you name another. Use it for 'duplicate', 'copy', 'make another of'. Live cards (machines, huddles, chats, connectors, agents) can't be copied.",
-    schema: z.object({ id: z.string().describe("the card's id"), section: z.string().optional(), times: z.number().int().min(1).max(12).optional().describe("how many copies, 1 if omitted"), request_id: z.string().optional() }),
+      "Duplicate a card exactly: the same kind of card with the same picture, text or cells (an image card stays an image card on the same file; a pile (a stack of pictures on one card) stays a pile with every picture; a note keeps its text; a table its cells as they are now; a file or link card its file or address). It lands in the card's own section unless you name another (by id or name: read_board lists the sections in grid order, so 'the next section' is the one after). unstack: true, for a pile: each of its pictures lands as its own image card, in the pile's order. Use it for 'duplicate', 'copy', 'make another of', 'copy these images over'. Live cards (machines, huddles, chats, connectors, agents) can't be copied.",
+    schema: z.object({
+      id: z.string().describe("the card's id"),
+      section: z.string().optional(),
+      times: z.number().int().min(1).max(12).optional().describe("how many copies, 1 if omitted"),
+      unstack: z.boolean().optional().describe("a pile's pictures as separate image cards"),
+      request_id: z.string().optional(),
+    }),
     write: true,
-    run: (ctx, { id, section, times = 1 }) => {
+    run: (ctx, { id, section, times = 1, unstack }) => {
       const made = editBoard(ctx.boardId, "agent", (doc) => {
         const m = boardMaps(doc);
         const o = m.objects.get(id);
@@ -785,11 +804,29 @@ export const TOOLS: BoardTool[] = [
         if (o.kind !== "media" && o.kind !== "note" && o.kind !== "table" && o.kind !== "panel") throw new Error(`a ${o.kind} card can't be copied`);
         const sec = section ? cardSection(doc, section) : m.sections.get(o.sectionId);
         if (!sec) throw new Error("its section is gone");
+        // a card left in an archived section copies out of it only to a section that is on the grid
+        if (sec.archived) throw new HttpError(409, `“${o.name}” is in an archived section: name a section on the grid to copy it into`);
+        // into another section, a copy joins its flow (a card that floated stood where it did in its own section)
+        const placeAt = sec.id === o.sectionId ? {} : { x: 0, y: 0, float: false };
+        const by = madeBy(ctx);
         const ids: string[] = [];
+        if (unstack) {
+          const pics = o.kind === "media" ? pilePictures(o) : [];
+          if (pics.length < 2) throw new HttpError(400, `“${o.name}” isn't a pile of pictures: copy it without unstack`);
+          for (let k = 0; k < times; k++)
+            pics.forEach((p, i) => {
+              const nid = uid("media");
+              const card: MediaDoc = { id: nid, kind: "media", sectionId: sec.id, name: p.name, x: 0, y: 0, float: false, bornAt: Date.now() + k * pics.length + i, w: p.w, h: p.h, src: p.src, media: "image", autoplay: false, muted: true, ...(p.fit ? { fit: p.fit } : {}), ...(p.crop ? { crop: p.crop } : {}), ...(p.invert ? { invert: true } : {}), ...(by ? { createdBy: by } : {}) };
+              m.objects.set(nid, card);
+              ids.push(nid);
+            });
+          return { ids, name: o.name, kind: "image card", from: `the pile's ${pics.length} pictures`, section: sec };
+        }
         for (let k = 0; k < times; k++) {
           const nid = uid(o.kind === "panel" ? "pnl" : o.kind === "media" ? "media" : o.kind === "note" ? "note" : "tbl");
-          const { pinned: _pinned, ...rest } = o as typeof o & { pinned?: boolean };
-          const copy = { ...rest, id: nid, sectionId: sec.id, bornAt: Date.now() + k, ...(madeBy(ctx) ? { createdBy: madeBy(ctx) } : {}) } as typeof o;
+          const { pinned: _pinned, createdBy: _was, ...rest } = o as typeof o & { pinned?: boolean; createdBy?: string };
+          // the copy is made by whoever copies it (an agent's name, or no one's: a person's copy is theirs by `placed`, never by a name here)
+          const copy = { ...rest, ...placeAt, id: nid, sectionId: sec.id, bornAt: Date.now() + k, ...(by ? { createdBy: by } : {}) } as typeof o;
           if (copy.kind === "panel") Object.assign(copy, { ports: [], outputs: undefined });
           if (copy.kind === "table") delete (copy as { feed?: unknown }).feed;
           m.objects.set(nid, copy);
@@ -797,10 +834,11 @@ export const TOOLS: BoardTool[] = [
           if (o.kind === "table") setTableCells(doc, nid, tableCellsOf(doc, o.id));
           ids.push(nid);
         }
-        return { ids, name: o.name, kind: o.kind === "media" ? `${o.media} card` : o.kind === "panel" ? `${o.panel} card` : o.kind };
+        const pile = o.kind === "media" && pilePictures(o).length > 1;
+        return { ids, name: o.name, kind: pile ? "pile" : o.kind === "media" ? `${o.media} card` : o.kind === "panel" ? `${o.panel} card` : o.kind, from: "", section: sec };
       });
-      touch(ctx, made.ids[0], `copied “${made.name}”${made.ids.length > 1 ? ` ×${made.ids.length}` : ""}`);
-      return { copies: made.ids, kind: made.kind };
+      touch(ctx, made.ids[0], made.from ? `laid out ${made.from} from “${made.name}” in “${made.section.name}”` : `copied “${made.name}”${made.ids.length > 1 ? ` ×${made.ids.length}` : ""}`);
+      return { copies: made.ids, kind: made.kind, section: { id: made.section.id, name: made.section.name } };
     },
   }),
   def({
@@ -2007,6 +2045,32 @@ export const TOOLS: BoardTool[] = [
       const member = crewMember(ctx.crew);
       if (member) aim(member, { id: sec.id, kind: "section" });
       return { id: sec.id, name };
+    },
+  }),
+  def({
+    name: "swap_sections",
+    description:
+      "Reorder sections: two sections of the same grid trade places (what a person does dragging one section onto another). Each keeps its cards, its name and its wires; only where it sits changes, so read_board's grid order changes with it. To put a section last, add_section makes a new one at the end.",
+    schema: z.object({ section: z.string().describe("a section's name or id"), with: z.string().describe("the section it trades places with"), request_id: z.string().optional() }),
+    write: true,
+    run: (ctx, { section, with: other }) => {
+      const out = editBoard(ctx.boardId, "agent", (doc) => {
+        const a = findSection(doc, section);
+        const b = findSection(doc, other);
+        if (!a) throw new HttpError(404, `no section “${section}” on the grid`);
+        if (!b) throw new HttpError(404, `no section “${other}” on the grid`);
+        if (a.id === b.id) return { a, b, moved: false };
+        // only siblings trade places: a section inside another sits in that section's own grid
+        if ((a.parent ?? "") !== (b.parent ?? "")) throw new HttpError(400, `“${a.name}” and “${b.name}” are on different grids: only sections of the same grid trade places`);
+        const m = boardMaps(doc);
+        m.sections.set(a.id, { ...a, c0: b.c0, c1: b.c1, r0: b.r0, r1: b.r1 });
+        m.sections.set(b.id, { ...b, c0: a.c0, c1: a.c1, r0: a.r0, r1: a.r1 });
+        return { a, b, moved: true };
+      });
+      if (out.moved) touch(ctx, undefined, `swapped “${out.a.name}” and “${out.b.name}”`);
+      const member = crewMember(ctx.crew);
+      if (member) aim(member, { id: out.a.id, kind: "section" });
+      return { order: sectionsInOrder(getBoard(ctx.boardId).doc).map((s) => s.name) };
     },
   }),
   def({

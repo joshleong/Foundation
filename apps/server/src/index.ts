@@ -1676,7 +1676,7 @@ r.get("/api/t3host/presets", (req) => {
 // in-process (agent.ts startRun), not through this route. Still in READ_POSTS: a viewer who is a person may ask
 r.post("/api/agent", async (req, res) => {
   const user = requirePerson(req, "Asking the agent");
-  const body = await readJson<{ board?: string; prompt?: string; session?: string; persona?: string; as?: string; seat?: string; section?: string; focus?: string }>(req);
+  const body = await readJson<{ board?: string; prompt?: string; session?: string; persona?: string; as?: string; seat?: string; section?: string; focus?: string; picked?: unknown }>(req);
   if (!body.prompt?.trim()) throw new HttpError(400, "say something");
   requireBoard(user, body.board || "company");
   // the section it was asked in (the timeline places the run there): one of this grid's, or none
@@ -1691,6 +1691,13 @@ r.post("/api/agent", async (req, res) => {
     if (typeof body.focus !== "string" || !isFocus(body.board || "company", body.focus)) throw new HttpError(400, "No such card or section on this grid");
     focus = body.focus;
   }
+  // what they had picked (cards or sections on this grid, at most 24): ids only; what each is, the server reads off the board
+  let picked: string[] = [];
+  if (body.picked !== undefined && body.picked !== null) {
+    if (!Array.isArray(body.picked) || body.picked.length > 24 || !body.picked.every((id) => typeof id === "string")) throw new HttpError(400, "picked: a list of at most 24 card or section ids");
+    // one that isn't on the grid (a card still uploading, one just removed) is left out, not a failed ask
+    picked = [...new Set(body.picked as string[])].filter((id) => isFocus(body.board || "company", id));
+  }
   // which seat it's for (its id, or the name it goes by): how it runs is that seat's kind as this server knows it,
   // never a runtime the request names (a `runtime` in the body is not read). No seat: the server's own default
   const seat = findSeat(body.board || "company", { seat: body.seat, as: body.as });
@@ -1701,7 +1708,7 @@ r.post("/api/agent", async (req, res) => {
   const send = sse(res);
   const session = body.session && /^ses_[a-z0-9]{6,24}$/.test(body.session) ? body.session : undefined;
   // the run lives on the server: closing this stream detaches, it doesn't stop it
-  const r = startRun({ boardId: body.board || "company", user, prompt: body.prompt, kind, model: seat?.model, session, persona: body.persona === "shiba" ? "shiba" : undefined, as: body.as, section, focus });
+  const r = startRun({ boardId: body.board || "company", user, prompt: body.prompt, kind, model: seat?.model, session, persona: body.persona === "shiba" ? "shiba" : undefined, as: body.as, section, focus, picked });
   await new Promise<void>((done) => {
     const detach = followRun(r.id, user.id, send, done);
     res.on("close", () => (detach?.(), done()));
