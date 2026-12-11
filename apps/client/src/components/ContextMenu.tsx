@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { AnimatePresence, motion } from "motion/react";
-import { COLS, NAV_KEYS, layoutMenu, menuPages, nextLine, nextSpot, type Counts, type LineSpot, type MenuCol, type MenuItem, type NavKey, type Spot, type Zone } from "./menuLayout";
+import { COLS, NAV_KEYS, PAGE_COLS, layoutMenu, menuPages, nextLine, nextSpot, type Counts, type LineSpot, type MenuCol, type MenuItem, type NavKey, type Spot, type Zone } from "./menuLayout";
 
 /**
  * App-wide right-click menu. Anyone can call openContextMenu(x, y, items);
@@ -128,6 +128,20 @@ function PageMark({ col }: { col: MenuCol }) {
         <path d="M4.2 11.8a5.4 5.4 0 0 1 0-7.6M11.8 4.2a5.4 5.4 0 0 1 0 7.6" />
       </svg>
     );
+  if (col === "machines")
+    return (
+      <svg {...p}>
+        <rect x="2" y="3" width="12" height="8" rx="1.5" />
+        <path d="M6 13.5h4M8 11v2.5" />
+      </svg>
+    );
+  if (col === "make")
+    return (
+      <svg {...p}>
+        <circle cx="8" cy="5" r="2.5" />
+        <path d="M3.5 13.5c.6-2.6 2.3-4 4.5-4s3.9 1.4 4.5 4" />
+      </svg>
+    );
   if (col === "logic")
     return (
       <svg {...p}>
@@ -234,7 +248,8 @@ export function MenuBody({ items, onRun }: { items: MenuItem[]; onRun?: () => vo
       if (item.divider) out.push(<div key={i} className="menu-divider" />);
       else if (item.heading)
         out.push(
-          <div key={i} className="menu-heading">
+          // a long name never widens the menu: it ends in … and the whole of it is on roll-over
+          <div key={i} className="menu-heading" data-tip={item.heading.length > 28 ? item.heading : undefined}>
             {item.heading}
           </div>,
         );
@@ -297,30 +312,32 @@ export function MenuBody({ items, onRun }: { items: MenuItem[]; onRun?: () => vo
                     {page.caption}
                     {page.parts > 1 && <span className="menu-page-part">{` ${page.part} of ${page.parts}`}</span>}
                   </div>
-                  {pages.length > 1 && (
-                    <div className="menu-page-turn">
-                      <button type="button" className="menu-page-arrow" aria-label="The page before" disabled={pageAt === 0} onClick={() => turn(-1)} tabIndex={-1}>
-                        ‹
-                      </button>
-                      <button type="button" className="menu-page-arrow" aria-label="The next page" disabled={pageAt >= pages.length - 1} onClick={() => turn(1)} tabIndex={-1}>
-                        ›
-                      </button>
-                    </div>
-                  )}
                 </div>
+                {/* rows of two, read across (menuLayout.ts PAGE_ROWS × PAGE_COLS) */}
                 <motion.div key={pageAt} className="menu-page menu-col" data-menu-col={page.col} role="group" aria-label={page.caption} initial={{ x: dir.current * 24, opacity: 0 }} animate={{ x: 0, opacity: 1 }} transition={{ type: "spring", stiffness: 520, damping: 38 }}>
                   {page.items.map((item, i) => row(item, i, page.col))}
                 </motion.div>
                 {pages.length > 1 && (
                   // the index of the menu's panels (2026-12-09, Josh: "a small index of the other panels as well, with
                   // icons describing each"): one mark for each panel, named on roll-over; a panel that runs over
-                  // several pages shows a dot for each page beside its mark
-                  <div className="menu-dots" role="tablist" aria-label="Panels">
-                    {pages.map((p, i) => (
-                      <button key={i} type="button" role="tab" tabIndex={-1} aria-selected={i === pageAt} aria-label={`${p.caption}${p.parts > 1 ? ` ${p.part} of ${p.parts}` : ""}`} data-tip={p.caption} className={"menu-dot" + (p.part === 1 ? " is-mark" : "") + (i === pageAt ? " is-on" : "") + (p.part === 1 && i > 0 ? " is-first" : "")} data-menu-dot={i} onClick={() => turn(i - pageAt)}>
-                        {p.part === 1 && <PageMark col={p.col} />}
+                  // several pages shows a dot for each page beside its mark. The arrows sit at its right, bottom right
+                  // of the menu, and [ and ] (or Page Up and Page Down) turn the page from the keyboard (2026-12-10)
+                  <div className="menu-page-foot">
+                    <div className="menu-dots" role="tablist" aria-label="Panels">
+                      {pages.map((p, i) => (
+                        <button key={i} type="button" role="tab" tabIndex={-1} aria-selected={i === pageAt} aria-label={`${p.caption}${p.parts > 1 ? ` ${p.part} of ${p.parts}` : ""}`} data-tip={p.caption} className={"menu-dot" + (p.part === 1 ? " is-mark" : "") + (i === pageAt ? " is-on" : "") + (p.part === 1 && i > 0 ? " is-first" : "")} data-menu-dot={i} onClick={() => turn(i - pageAt)}>
+                          {p.part === 1 && <PageMark col={p.col} />}
+                        </button>
+                      ))}
+                    </div>
+                    <div className="menu-page-turn">
+                      <button type="button" className="menu-page-arrow" aria-label="The page before" data-tip="The page before  [" disabled={pageAt === 0} onClick={() => turn(-1)} tabIndex={-1}>
+                        ‹
                       </button>
-                    ))}
+                      <button type="button" className="menu-page-arrow" aria-label="The next page" data-tip="The next page  ]" disabled={pageAt >= pages.length - 1} onClick={() => turn(1)} tabIndex={-1}>
+                        ›
+                      </button>
+                    </div>
                   </div>
                 )}
               </div>
@@ -339,7 +356,7 @@ export function MenuBody({ items, onRun }: { items: MenuItem[]; onRun?: () => vo
 /** the tab across a menu's top: what it's for, and which one */
 export function MenuScopeTab({ kind, name }: { kind: string; name?: string }) {
   return (
-    <div className="menu-scope" aria-label={`${kind}${name ? `: ${name}` : ""}`}>
+    <div className="menu-scope" aria-label={`${kind}${name ? `: ${name}` : ""}`} data-tip={name && name.length > 28 ? name : undefined}>
       <span className="menu-scope-kind">{kind}</span>
       {name && <span className="menu-scope-name">{name}</span>}
     </div>
@@ -373,6 +390,14 @@ export function ContextMenuView() {
         closeContextMenu();
         return;
       }
+      // [ and ] (or Page Up and Page Down) turn a grouped menu's page, wherever the keyboard is in it
+      const turnBy = e.key === "]" || e.key === "PageDown" ? 1 : e.key === "[" || e.key === "PageUp" ? -1 : 0;
+      if (turnBy && !e.ctrlKey && !e.metaKey && !e.altKey && el.current?.querySelector(".menu-pages")) {
+        e.preventDefault();
+        e.stopPropagation();
+        el.current.querySelector(".menu-pages")!.dispatchEvent(new CustomEvent("menu-turn", { detail: turnBy }));
+        return;
+      }
       if (!NAV_KEYS.includes(e.key) || e.ctrlKey || e.metaKey || e.altKey) return;
       // the menu has the arrows while it's open (the grid would pan with them)
       e.preventDefault();
@@ -390,15 +415,26 @@ export function ContextMenuView() {
         if (to) lines[to.r]?.[to.c]?.focus({ preventScroll: false });
         return;
       }
-      const zones: Record<Zone, HTMLButtonElement[]> = { top: targets("top"), add: targets("add"), live: targets("live"), logic: targets("logic"), tools: targets("tools"), grid: targets("grid") };
-      const counts: Counts = { top: zones.top.length, add: zones.add.length, live: zones.live.length, logic: zones.logic.length, tools: zones.tools.length, grid: zones.grid.length };
+      const zones = Object.fromEntries((["top", ...COLS, "grid"] as Zone[]).map((z) => [z, targets(z)])) as Record<Zone, HTMLButtonElement[]>;
+      const counts = Object.fromEntries(Object.entries(zones).map(([z, b]) => [z, b.length])) as Counts;
       const focused = document.activeElement as HTMLButtonElement | null;
       const zone = focused && el.current?.contains(focused) ? (focused.dataset.zone as Zone | undefined) : undefined;
       const at: Spot | null = zone ? { zone, i: zones[zone].indexOf(focused!) } : null;
-      // left and right on a page of the columns turn the page (one column is drawn at a time)
-      if (zone && (COLS as readonly string[]).includes(zone) && (e.key === "ArrowLeft" || e.key === "ArrowRight")) {
-        el.current?.querySelector(".menu-pages")?.dispatchEvent(new CustomEvent("menu-turn", { detail: e.key === "ArrowRight" ? 1 : -1 }));
+      // on a page's rows of two: left and right walk along (past the edge they turn the page), up and down move a row
+      // (past the top or the bottom they go on to what's above or below)
+      const pageRows = zone && at && (COLS as readonly string[]).includes(zone) ? [...(el.current?.querySelectorAll<HTMLButtonElement>(".menu-page .menu-item") ?? [])] : [];
+      const k = pageRows.indexOf(focused!);
+      if (k >= 0 && (e.key === "ArrowLeft" || e.key === "ArrowRight")) {
+        const to = pageRows[k + (e.key === "ArrowRight" ? 1 : -1)];
+        if (to && !to.disabled) to.focus({ preventScroll: false });
+        else el.current?.querySelector(".menu-pages")?.dispatchEvent(new CustomEvent("menu-turn", { detail: e.key === "ArrowRight" ? 1 : -1 }));
         return;
+      }
+      if (k >= 0 && (e.key === "ArrowUp" || e.key === "ArrowDown")) {
+        const to = pageRows[k + (e.key === "ArrowDown" ? PAGE_COLS : -PAGE_COLS)];
+        if (to && !to.disabled) return void to.focus({ preventScroll: false });
+        // off the page: as if from its last row going down, or its first going up
+        at!.i = e.key === "ArrowDown" ? zones[zone!].length - 1 : 0;
       }
       const to = nextSpot(counts, at && at.i >= 0 ? at : null, e.key as NavKey, lastCol.current);
       if (!to) return;

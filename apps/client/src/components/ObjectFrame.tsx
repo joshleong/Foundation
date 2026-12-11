@@ -1,11 +1,13 @@
 import { ReactNode, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { AnimatePresence, motion } from "motion/react";
 import { getUi } from "../state/ui";
-import { MINI_HEADER, effectivePos, getObject, liveObjPos, requestSnap, setActiveObject, setObjectFloat, setObjectFolded, setObjectSide } from "../state/store";
+import { MINI_HEADER, cardPlace, effectivePos, getObject, liveObjPos, requestSnap, setActiveObject, setObjectFloat, setObjectFolded, setObjectPlace, setObjectSide } from "../state/store";
 import { openNeuron } from "../neuron/open";
 import { NeuronGlyph } from "../neuron/NeuronGlyph";
 import { dockClear, dockDrop, dockHover } from "../lib/dockGuide";
 import { CARD_REMOVE } from "./cardMenu";
+import { openContextMenu } from "./ContextMenu";
+import type { MenuItem } from "./menuLayout";
 import { Spring2D, presets } from "../physics/spring";
 import { countRender } from "../state/renders";
 import { LIFT, MAX_LEAN, startCarry, type Carry } from "../lib/carry";
@@ -63,6 +65,12 @@ interface Props {
   onResize?(dw: number, dh: number): void;
   onRemove(): void;
   headerExtras?: ReactNode;
+  /**
+   * The card's own items for a ⋯ on its bar (2026-12-10, Josh: "frame it and neuron view and markdown I think can be
+   * put into a dropdown menu, as well as doc, let's keep the header as simple and essential on notes as possible").
+   * Given, the bar is its name, full screen, ⋯ and ✕: the ⋯ menu holds these, then Neuron view, and Grid or Free float.
+   */
+  barMenu?: () => MenuItem[];
   children: ReactNode;
   bodyClass?: string;
   /** extra class on the card (e.g. panel kind) */
@@ -118,6 +126,7 @@ export function ObjectFrame({
   onResize,
   onRemove,
   headerExtras,
+  barMenu,
   children,
   bodyClass,
   cardClass,
@@ -506,7 +515,7 @@ export function ObjectFrame({
             )}
             <div className="header-actions">
               {!folded && headerExtras}
-              {!folded && (
+              {!folded && !barMenu && (
                 // what's about the card itself, on its bar (DESIGN §5 Card chrome rule 9; until 2026-12-06 in the
                 // right-click in a note's words, plan note-format-menu): the camera on it, and what flows in and out
                 <>
@@ -528,7 +537,41 @@ export function ObjectFrame({
               ) : (
                 <FullscreenButton id={id} />
               )}
-              <button
+              {!folded && barMenu && (
+                <button
+                  type="button"
+                  className="icon-btn frame-more"
+                  aria-label="More"
+                  aria-haspopup="menu"
+                  data-tip="More"
+                  data-card-more
+                  onClick={(e) => {
+                    const r = e.currentTarget.getBoundingClientRect();
+                    const o = getObject(id);
+                    const lies = o ? cardPlace(o) : null;
+                    openContextMenu(r.left, r.bottom + 6, [
+                      ...barMenu(),
+                      { divider: true },
+                      { icon: "⌬", label: "Neuron view", action: () => openNeuron({ kind: "card", id }) },
+                      // where it lies (store.setObjectPlace): in the grid's flow, or free over the other cards
+                      ...(o && !o.pinned
+                        ? [
+                            { divider: true as const },
+                            { row: "lies", icon: "⌗", label: "Grid", short: "Grid", hint: "In the section's flow: the others make room for it", on: lies === "grid", action: () => setObjectPlace(id, "grid") },
+                            { row: "lies", icon: "✥", label: "Free float", short: "Free float", hint: "Over the other cards, where you put it: nothing moves for it", on: lies === "float", action: () => setObjectPlace(id, "float") },
+                          ]
+                        : []),
+                    ]);
+                  }}
+                >
+                  <svg width="14" height="14" viewBox="0 0 16 16" aria-hidden fill="currentColor">
+                    <circle cx="3.5" cy="8" r="1.3" />
+                    <circle cx="8" cy="8" r="1.3" />
+                    <circle cx="12.5" cy="8" r="1.3" />
+                  </svg>
+                </button>
+              )}
+              {!barMenu && <button
                 type="button"
                 className={"icon-btn float-btn" + (float ? " floating" : "")}
                 data-tip={float ? "Dock into the section" : "Float freely"}
@@ -536,7 +579,7 @@ export function ObjectFrame({
                 onClick={() => setObjectFloat(id, !float)}
               >
                 {float ? "✥" : "⌗"}
-              </button>
+              </button>}
               <button type="button" className="icon-btn is-remove" data-tip={confirmRemove ? "Remove…" : "Remove"} aria-label="Remove" onClick={askRemove}>
                 ✕
               </button>

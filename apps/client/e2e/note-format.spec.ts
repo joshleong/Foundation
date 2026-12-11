@@ -178,17 +178,46 @@ test("4 · the right-click in the words is theirs; framing and the neuron view a
   await page.keyboard.press("Escape");
   await expect(menu).toHaveCount(0);
 
-  // the card's bar: Frame it and Neuron view, and its right-click is the card's own menu
+  // the card's bar (picked: a note's bar comes with its selection) is its name, full screen, ⋯ and ✕; Neuron view and
+  // Grid or Free float are in the ⋯ menu (2026-12-10), and its right-click is the card's own menu
   const slot = page.locator(`.obj-slot[data-obj-id="${id}"]`);
-  await slot.locator(".frame-card").hover();
-  await expect(slot.locator(".frame-header .frame-it-btn")).toBeVisible();
-  await expect(slot.locator(".frame-header .neuron-btn")).toBeVisible();
+  await slot.locator(".frame-card").click({ position: { x: 24, y: 24 } });
+  await expect(slot.locator(".frame-header [data-card-more]")).toBeVisible();
+  await expect(slot.locator(".frame-header .frame-it-btn")).toHaveCount(0);
+  await slot.locator("[data-card-more]").click();
+  await expect(page.locator(".context-menu").getByRole("button", { name: /Free float/ })).toBeVisible();
+  await expect(page.locator(".context-menu").getByRole("button", { name: /Neuron view/ })).toBeVisible();
+  // where it lies, in two words (2026-12-10, Josh: "it should be grid or free float so that the note can be placed above
+  // images and not create a reflow"): Free float lifts it over the others, Grid puts it back in the flow
+  const lies = () => page.evaluate((id) => { const n = (window as any).__foundation.getState().notes[id]; return { float: !!n.float, free: !!n.free }; }, id);
+  const was = (await slot.locator(".frame-card").first().boundingBox())!;
+  await page.locator(".context-menu").getByRole("button", { name: /Free float/ }).click();
+  await expect.poll(lies).toEqual({ float: true, free: true });
+  await settle(page, 600);
+  const now = (await slot.locator(".frame-card").first().boundingBox())!;
+  // it stays where it was: nothing moves for it, itself included
+  expect(Math.abs(now.y - was.y), `moved ${was.y} → ${now.y}`).toBeLessThan(2);
+  expect(Math.abs(now.x - was.x)).toBeLessThan(2);
+  await page.screenshot({ path: `${SHOTS}/05b_free-float-night.png` });
+  await settle(page, 600);
+  const more = async () => {
+    // its bar takes the pointer once the card has it (a pointer reaches ⋯ over the card)
+    await slot.locator(".frame-card").first().hover({ position: { x: 24, y: 60 } });
+    if (!(await slot.locator("[data-card-more]").isVisible())) await slot.locator(".frame-card").first().click({ position: { x: 24, y: 24 } });
+    await slot.locator("[data-card-more]").click();
+  };
+  await more();
+  await expect(page.locator(".context-menu").getByRole("button", { name: /Free float/ })).toHaveAttribute("aria-pressed", "true");
+  await page.locator(".context-menu").getByRole("button", { name: /^Grid/ }).click();
+  await expect.poll(lies).toEqual({ float: false, free: false });
+  await more();
+  await page.keyboard.press("Escape");
   await settle(page, 300);
   await page.screenshot({ path: `${SHOTS}/05_card-bar-frame-neuron-night.png` });
   const head = (await slot.locator(".frame-header .frame-title").boundingBox())!;
   await page.mouse.click(head.x + 10, head.y + head.height / 2, { button: "right" });
   await expect(menu).toBeVisible();
-  await expect(menu).toContainText("Frame it");
+  await expect(menu).toContainText("Free float");
   await expect(menu).toContainText("Remove");
   await page.keyboard.press("Escape");
 });

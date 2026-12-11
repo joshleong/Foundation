@@ -293,7 +293,7 @@ test("over the bar the menu is the section's own; over the paper it is pages of 
   const n = Number(await pages.getAttribute("data-menu-pages"));
   expect(n).toBeGreaterThan(2);
   await expect(menu.locator(".menu-dot")).toHaveCount(n);
-  expect(await menu.locator(".menu-page .menu-item").count()).toBeLessThanOrEqual(7);
+  expect(await menu.locator(".menu-page .menu-item").count()).toBeLessThanOrEqual(14);
   await expect(menu.locator(".menu-page-head .menu-heading")).toContainText("Add");
   const tall = (await menu.boundingBox())!.height;
   expect(tall).toBeLessThan(430);
@@ -312,6 +312,15 @@ test("over the bar the menu is the section's own; over the paper it is pages of 
   await menu.locator(".menu-page .menu-item").first().focus();
   await page.keyboard.press("ArrowLeft");
   await expect(pages).toHaveAttribute("data-menu-page", "1");
+  // [ and ] turn it too, and the arrows sit at the bottom right, beside the index
+  await page.keyboard.press("]");
+  await expect(pages).toHaveAttribute("data-menu-page", "2");
+  await page.keyboard.press("[");
+  await expect(pages).toHaveAttribute("data-menu-page", "1");
+  const foot = (await menu.locator(".menu-page-foot").boundingBox())!;
+  const next = (await menu.getByRole("button", { name: "The next page" }).boundingBox())!;
+  expect(next.x + next.width).toBeGreaterThan(foot.x + foot.width - 12);
+  expect(next.y).toBeGreaterThan((await menu.locator(".menu-page").boundingBox())!.y);
   // the section's own actions are no longer a row along its bottom
   await expect(menu.locator(".menu-iconrow")).toHaveCount(0);
   // the keys walk it: Home is the council, down goes into the page, Enter does the row (a note is made there)
@@ -398,13 +407,13 @@ test("a section is an organized grid or free-floating, and a card is unlocked fr
   await anchor.hover();
   await settle(page, 500);
   await anchor.locator(".frame-header .grip").click({ button: "right" });
-  await page.locator(".context-menu").getByRole("button", { name: /Unlock/ }).click();
+  await page.locator(".context-menu").getByRole("button", { name: /Free float/ }).click();
   await expect(page.locator(".context-menu")).toHaveCount(0);
   expect(await state<{ float: boolean; free?: boolean }>(`(s) => ({ float: s.notes[${JSON.stringify(noteId)}].float, free: s.notes[${JSON.stringify(noteId)}].free })`)).toEqual({ float: true, free: true });
   await anchor.hover();
   await settle(page, 500);
   await anchor.locator(".frame-header .grip").click({ button: "right" });
-  await expect(page.locator(".context-menu").getByRole("button", { name: /Lock$/ })).toBeVisible();
+  await expect(page.locator(".context-menu").getByRole("button", { name: /^Grid/ })).toBeVisible();
   // it lies over the card the flow closed up under it
   expect(await page.locator(`.obj-slot[data-obj-id="${noteId}"]`).getAttribute("data-free")).toBe("");
   await page.screenshot({ path: `${SHOTS}/15_card-menu-lock-night.png` });
