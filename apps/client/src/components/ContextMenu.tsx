@@ -312,8 +312,8 @@ export function MenuBody({ items, onRun }: { items: MenuItem[]; onRun?: () => vo
                     {page.parts > 1 && <span className="menu-page-part">{` ${page.part} of ${page.parts}`}</span>}
                   </div>
                 </div>
-                <motion.div key={pageAt} className="menu-page menu-col" data-menu-col={page.col} role="group" aria-label={page.caption} initial={{ x: dir.current * 24, opacity: 0 }} animate={{ x: 0, opacity: 1 }} transition={{ type: "spring", stiffness: 520, damping: 38 }}>
                 {/* rows of two, read across (menuLayout.ts PAGE_ROWS × PAGE_COLS) */}
+                <motion.div key={pageAt} className="menu-page menu-col" data-menu-col={page.col} role="group" aria-label={page.caption} initial={{ x: dir.current * 24, opacity: 0 }} animate={{ x: 0, opacity: 1 }} transition={{ type: "spring", stiffness: 520, damping: 38 }}>
                   {page.items.map((item, i) => row(item, i, page.col))}
                 </motion.div>
                 {pages.length > 1 && (
@@ -389,7 +389,6 @@ export function ContextMenuView() {
         closeContextMenu();
         return;
       }
-      if (!NAV_KEYS.includes(e.key) || e.ctrlKey || e.metaKey || e.altKey) return;
       // [ and ] (or Page Up and Page Down) turn a grouped menu's page, wherever the keyboard is in it
       const turnBy = e.key === "]" || e.key === "PageDown" ? 1 : e.key === "[" || e.key === "PageUp" ? -1 : 0;
       if (turnBy && !e.ctrlKey && !e.metaKey && !e.altKey && el.current?.querySelector(".menu-pages")) {
@@ -398,6 +397,7 @@ export function ContextMenuView() {
         el.current.querySelector(".menu-pages")!.dispatchEvent(new CustomEvent("menu-turn", { detail: turnBy }));
         return;
       }
+      if (!NAV_KEYS.includes(e.key) || e.ctrlKey || e.metaKey || e.altKey) return;
       // the menu has the arrows while it's open (the grid would pan with them)
       e.preventDefault();
       e.stopPropagation();
@@ -429,13 +429,13 @@ export function ContextMenuView() {
         else el.current?.querySelector(".menu-pages")?.dispatchEvent(new CustomEvent("menu-turn", { detail: e.key === "ArrowRight" ? 1 : -1 }));
         return;
       }
-      const to = nextSpot(counts, at && at.i >= 0 ? at : null, e.key as NavKey, lastCol.current);
       if (k >= 0 && (e.key === "ArrowUp" || e.key === "ArrowDown")) {
         const to = pageRows[k + (e.key === "ArrowDown" ? PAGE_COLS : -PAGE_COLS)];
         if (to && !to.disabled) return void to.focus({ preventScroll: false });
         // off the page: as if from its last row going down, or its first going up
         at!.i = e.key === "ArrowDown" ? zones[zone!].length - 1 : 0;
       }
+      const to = nextSpot(counts, at && at.i >= 0 ? at : null, e.key as NavKey, lastCol.current);
       if (!to) return;
       if ((COLS as readonly string[]).includes(to.zone)) lastCol.current = to.zone as MenuCol;
       zones[to.zone][to.i]?.focus({ preventScroll: false });

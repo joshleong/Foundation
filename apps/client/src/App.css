@@ -1555,6 +1555,11 @@ body.rewiring {
   align-items: center;
   justify-content: space-between;
 }
+/* the caption takes the head's width (a heading that ends in … has none of its own) */
+.menu-page-head > .menu-heading {
+  flex: 1;
+  min-width: 0;
+}
 .menu-page-part {
   letter-spacing: 0;
   text-transform: none;
@@ -1563,11 +1568,6 @@ body.rewiring {
 .menu-page-turn {
   display: flex;
   gap: 2px;
-/* the caption takes the head's width (a heading that ends in … has none of its own) */
-.menu-page-head > .menu-heading {
-  flex: 1;
-  min-width: 0;
-}
   padding-right: 2px;
 }
 .menu-page-arrow {
@@ -1594,14 +1594,6 @@ body.rewiring {
   /* seven rows (a row is 30 px) of two, read across like a line of text (2026-12-10, Josh: "two columns of items per
      panel if we are going to keep it wide") */
   min-height: 210px;
-}
-.menu-col {
-  min-width: 196px;
-}
-.menu-dots {
-  display: flex;
-  justify-content: center;
-  align-items: center;
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
   grid-auto-rows: 30px;
@@ -1621,6 +1613,14 @@ body.rewiring {
   align-items: center;
   justify-content: flex-end;
   gap: var(--space-2);
+}
+.menu-col {
+  min-width: 196px;
+}
+.menu-dots {
+  display: flex;
+  justify-content: center;
+  align-items: center;
   gap: 2px;
   padding: var(--space-1) 0 2px;
 }
