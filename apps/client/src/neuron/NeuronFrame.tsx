@@ -1422,7 +1422,7 @@ export function NeuronFrame(p: NeuronFrameProps) {
                         "the meta data should be below the Stack preview"); what it is is said once, in the head */}
                     {m.centre?.primitive.kind !== "media" && words}
                     {/* a card: itself, and what comes in and leaves it, typed (centre.ts) */}
-                    {m.centre && <CentreView centre={m.centre} glyph={glyph(m.cards[0]?.kind ?? "app")} kindWord={m.cards[0]?.kind ?? "card"} />}
+                    {m.centre && <CentreView centre={m.centre} glyph={glyph(m.cards[0]?.kind ?? "app")} kindWord={m.cards[0]?.kind ?? "card"} cardId={m.subject.kind === "card" ? m.subject.id : undefined} />}
                     {m.subject.kind !== "card" && m.cards.length > 0 && (
                       <ul className="neuron-cards" aria-label="What's in it">
                         {m.cards.slice(0, 24).map((c) => (

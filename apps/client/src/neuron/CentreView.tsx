@@ -10,6 +10,7 @@
  * (useFileSrc), nothing else is fetched.
  */
 
+import { useTableSource } from "../components/TableFeed";
 import { useState } from "react";
 import { isTicked, parsePlaceRaw, type ColumnType } from "@foundation/protocol";
 import { useFileSrc } from "../lib/fileSrc";
@@ -218,9 +219,11 @@ function factsOf(p: NeuronPrimitive, size: string | null): Array<[string, string
  * in two columns (2026-12-10, Josh: "the meta data text can be better organized at the bottom … better fonts and
  * padding and spacing"). One reading order, left to right and top to bottom, hairlines between the parts.
  */
-export function CentreView({ centre, glyph, kindWord }: { centre: NeuronCentre; glyph: string; kindWord: string }) {
+export function CentreView({ centre, glyph, kindWord, cardId }: { centre: NeuronCentre; glyph: string; kindWord: string; cardId?: string }) {
   const [size, setSize] = useState<string | null>(null);
-  const facts = factsOf(centre.primitive, size);
+  // a table says where its rows come from, live or copied, as the table's own strip does (TableFeed.tsx)
+  const source = useTableSource(centre.primitive.kind === "table" ? cardId : undefined);
+  const facts = [...factsOf(centre.primitive, size), ...source];
   return (
     <div className="neuron-centre" data-neuron-centre={centre.primitive.kind}>
       <Primitive p={centre.primitive} glyph={glyph} kindWord={kindWord} onSize={setSize} />

@@ -23,7 +23,7 @@ import { AnimatePresence, motion } from "motion/react";
 import { presets, Spring, Spring2D, type SpringConfig } from "../physics/spring";
 import { camera, onCamera, toWorld } from "../state/camera";
 import { floorInsets } from "../state/ui";
-import { CELL_H, CELL_W, COLHEAD_H, getState, HEADER_H, objectsInSection, objectWorldRect, requestSnap, ROWNUM_W, sectionBodyRect, subscribe } from "../state/store";
+import { CELL_H, colLeft, colWidthOf, COLHEAD_H, getState, HEADER_H, objectsInSection, objectWorldRect, requestSnap, ROWNUM_W, sectionBodyRect, subscribe } from "../state/store";
 import { portPoint } from "./ports";
 import type { CrewPresence, PeerState } from "../sync/board";
 import { useBoardTick } from "./Presence";
@@ -105,7 +105,7 @@ function pointSpot(target: NonNullable<CrewPresence["target"]>) {
     const r = objectWorldRect(t);
     if (!at || !r || at.c >= t.cols || at.r >= t.rows) return null;
     const s = r.s ?? 1;
-    return { x: r.x + (ROWNUM_W + at.c * CELL_W + CELL_W * 0.35) * s, y: r.y + (HEADER_H + COLHEAD_H + at.r * CELL_H + CELL_H * 0.55) * s };
+    return { x: r.x + (ROWNUM_W + colLeft(t, at.c) + colWidthOf(t, at.c) * 0.35) * s, y: r.y + (HEADER_H + COLHEAD_H + at.r * CELL_H + CELL_H * 0.55) * s };
   }
   if (target.port && st.panels[target.id]) {
     const p = st.panels[target.id];

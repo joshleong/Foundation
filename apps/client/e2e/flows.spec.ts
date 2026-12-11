@@ -109,7 +109,7 @@ test("2 · a wire let go on a table lands on its rows; the app's rows fill it th
   await expect.poll(async () => (await store(ada)).links.filter((l) => l.to.panel === TABLE).length).toBe(1);
   await expect.poll(() => sheetText(ada, TABLE)).toContain("motor 48V");
   const feed = ada.locator(`[data-table-feed="${TABLE}"]`);
-  await expect(feed).toContainText("3 of 3 rows from Parts feed pass");
+  await expect(feed).toContainText("Live from Parts feed"); await expect(feed.locator("[data-feed-count]")).toHaveText("3 of 3 rows");
   const chip = ada.locator(".flow-chip[data-flow='ok']").first();
   await expect(chip).toContainText("3 of 3 rows → Parts");
 
@@ -117,7 +117,7 @@ test("2 · a wire let go on a table lands on its rows; the app's rows fill it th
   await feed.locator("[data-feed-filter]").fill("qty > 5");
   await feed.locator("[data-feed-columns]").fill("part, qty");
   await feed.locator("[data-feed-columns]").press("Enter");
-  await expect(feed).toContainText("2 of 3 rows from Parts feed pass");
+  await expect(feed).toContainText("2 of 3 rows");
   await expect.poll(() => sheetText(ada, TABLE)).not.toContain("bracket");
   expect(await sheetText(ada, TABLE)).not.toContain("Fastco");
   await settle(ada, 600);
@@ -149,7 +149,7 @@ test("3 · Disconnect stops the flow; what's emitted after doesn't arrive; ⌘Z 
   await ada.keyboard.press(`${MOD}+z`);
   await expect.poll(async () => (await store(ada)).links.filter((l) => l.to.panel === TABLE).length).toBe(1);
   await expect.poll(() => sheetText(ada, TABLE)).toContain("gearbox");
-  await expect(feed).toContainText("1 of 1 rows from Parts feed pass");
+  await expect(feed).toContainText("1 of 1 rows");
   // and redo takes it off again
   await ada.keyboard.press(`${MOD}+Shift+z`);
   await expect.poll(async () => (await store(ada)).links.filter((l) => l.to.panel === TABLE).length).toBe(0);

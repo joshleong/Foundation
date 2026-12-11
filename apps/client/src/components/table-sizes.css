@@ -1,0 +1,59 @@
+/* A table's column and row edges (TableView.tsx edge, 2026-12-10): the right edge of a column's letter and the
+   bottom edge of a row's number take a pull. Unseen at rest; under the pointer a 2 px line in the pulse colour, and
+   the resize cursor. A row taller than standard wraps its words, top-aligned. Tokens only. */
+.colhead,
+.rownum {
+  position: relative;
+}
+.table-edge {
+  position: absolute;
+  z-index: 2;
+  touch-action: none;
+}
+.table-edge.is-col {
+  top: 0;
+  right: 0;
+  width: 8px;
+  height: 100%;
+  cursor: col-resize;
+}
+.table-edge.is-row {
+  left: 0;
+  bottom: 0;
+  width: 100%;
+  height: 8px;
+  cursor: row-resize;
+}
+.table-edge::after {
+  content: "";
+  position: absolute;
+  background: var(--color-pulse);
+  opacity: 0;
+  transition: opacity var(--dur-quick) var(--ease-out-soft);
+}
+.table-edge.is-col::after {
+  top: 2px;
+  bottom: 2px;
+  left: 4px;
+  width: 2px;
+}
+.table-edge.is-row::after {
+  left: 2px;
+  right: 2px;
+  top: 4px;
+  height: 2px;
+}
+.table-edge:hover::after,
+.table-edge.is-pulling::after {
+  opacity: 1;
+}
+.cell.is-tall {
+  align-items: flex-start;
+}
+.cell.is-tall .cell-text {
+  white-space: normal;
+  overflow-wrap: anywhere;
+  text-overflow: clip;
+  padding-top: var(--space-2);
+  line-height: 1.4;
+}

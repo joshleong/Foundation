@@ -29,6 +29,7 @@ export const READ_TOOLS = new Set([
   "describe_nodes", // the logic nodes' op table; reads only
   "describe_form_tools", // Vision's tools' catalogue; reads only (formtooltools.ts)
   "read_review", // a review card's film and notes (reviews.ts); reads only
+  "read_checklist", // a checklist card's rules and checks (checklists.ts); reads only
   "read_collection",
   "machines",
   "search",

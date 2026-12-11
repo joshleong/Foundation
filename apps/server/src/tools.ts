@@ -57,7 +57,7 @@ import {
   type Port,
 } from "@foundation/protocol";
 import { cadLinked, type CadFeed } from "@foundation/protocol";
-import { NODE_H, NODE_W, REVIEW_H, REVIEW_W, SECTION_COLLECT_PORT, TOOL_H, TOOL_W } from "@foundation/protocol";
+import { CHECKLIST_H, CHECKLIST_W, NODE_H, NODE_W, REVIEW_H, REVIEW_W, SECTION_COLLECT_PORT, TOOL_H, TOOL_W } from "@foundation/protocol";
 import { editBoard, getBoard, listBoards } from "./boards.ts";
 import { canSeeBoard } from "./members.ts";
 import type { MediaDoc, UserInfo } from "@foundation/protocol";
@@ -104,6 +104,7 @@ import { PLAN_TOOLS } from "./plantools.ts";
 import { nodeTools } from "./nodetools.ts";
 import { formToolTools } from "./formtooltools.ts";
 import { reviewTools } from "./reviews.ts";
+import { checklistTools } from "./checklists.ts";
 import { addReplayCard, placeFile, timelineText, userById } from "./replay.ts";
 import { canSeeChannel, getChannel } from "./chat.ts";
 import { codeHash, codeTools, NO_REPLAY } from "./codemode.ts";
@@ -278,6 +279,7 @@ const PANEL_SIZES: Record<PanelKind, [number, number]> = {
   node: [NODE_W, NODE_H],
   tool: [TOOL_W, TOOL_H],
   review: [REVIEW_W, REVIEW_H],
+  checklist: [CHECKLIST_W, CHECKLIST_H],
 };
 
 function sectionOrCreate(doc: Y.Doc, section?: string) {
@@ -369,7 +371,7 @@ function touch(ctx: ToolCtx, objectId: string | undefined, text: string) {
 
 export function addPanel(
   ctx: ToolCtx,
-  p: { section?: string; panel: PanelKind; name: string; channel?: string; url?: string; repo?: string; mcp?: string; text?: string; ports?: Array<Omit<Port, "id"> & { id?: string }>; connector?: string; fileId?: string; mime?: string; assignee?: string; status?: PanelDoc["status"]; w?: number; h?: number; logic?: PanelDoc["logic"]; tool?: PanelDoc["tool"]; review?: PanelDoc["review"] },
+  p: { section?: string; panel: PanelKind; name: string; channel?: string; url?: string; repo?: string; mcp?: string; text?: string; ports?: Array<Omit<Port, "id"> & { id?: string }>; connector?: string; fileId?: string; mime?: string; assignee?: string; status?: PanelDoc["status"]; w?: number; h?: number; logic?: PanelDoc["logic"]; tool?: PanelDoc["tool"]; review?: PanelDoc["review"]; checks?: PanelDoc["checks"] },
 ): PanelDoc {
   return editBoard(ctx.boardId, "agent", (doc) => {
     const sec = sectionOrCreate(doc, p.section);
@@ -394,6 +396,7 @@ export function addPanel(
       logic: p.logic,
       tool: p.tool,
       review: p.review,
+      checks: p.checks,
       connector: p.connector,
       channel: p.channel,
       fileId: p.fileId,
@@ -2009,14 +2012,20 @@ export const TOOLS: BoardTool[] = [
       name: z.string(),
       columns: z.array(z.string()).min(1).max(26),
       rows: z.array(z.array(z.union([z.string(), z.number(), z.null()]))).max(500).optional(),
+      source: z
+        .object({ label: z.string().trim().min(1).max(200), url: z.string().url().max(2000).refine((u) => /^https?:\/\//i.test(u), "an http(s) address").optional(), card: z.string().max(120).optional() })
+        .optional()
+        .describe("where the rows were copied from, when they were read (a page, a card on this grid) rather than wired: the table says so, with who copied it and when"),
       request_id: z.string().optional(),
     }),
     write: true,
-    run: (ctx, { section, name, columns, rows = [] }) => {
+    run: (ctx, { section, name, columns, rows = [], source }) => {
       const table = editBoard(ctx.boardId, "agent", (doc) => {
         const sec = cardSection(doc, section);
         const cols = Math.max(columns.length, ...rows.map((r) => r.length), 3);
-        const t: TableDoc = { id: uid("tbl"), kind: "table", sectionId: sec.id, name, x: 0, y: 0, float: false, bornAt: Date.now(), cols, rows: Math.max(rows.length + 1, 6), ...(madeBy(ctx) ? { createdBy: madeBy(ctx) } : {}) };
+        const by = madeBy(ctx) ?? (ctx.person ? ctx.actor : undefined);
+        const copiedFrom = source ? { label: source.label, ...(source.url ? { url: source.url } : {}), ...(source.card ? { card: source.card } : {}), ...(by ? { by } : {}), at: Date.now() } : undefined;
+        const t: TableDoc = { id: uid("tbl"), kind: "table", sectionId: sec.id, name, x: 0, y: 0, float: false, bornAt: Date.now(), cols, rows: Math.max(rows.length + 1, 6), ...(madeBy(ctx) ? { createdBy: madeBy(ctx) } : {}), ...(copiedFrom ? { copiedFrom } : {}) };
         const raw: Record<string, string> = {};
         columns.forEach((c, i) => c && (raw[`${i},0`] = c));
         rows.forEach((r, ri) => r.forEach((v, ci) => v !== null && v !== "" && (raw[`${ci},${ri + 1}`] = String(v))));
@@ -2234,6 +2243,8 @@ export const TOOLS: BoardTool[] = [
   ...formToolTools({ addPanel, touch }),
   // review films from Creation (reviews.ts): the card, its timed notes and their statuses
   ...reviewTools({ addPanel, touch }),
+  // checklists (checklists.ts): rules and checks as a stack of cards, who checked each and when
+  ...checklistTools({ addPanel, touch }),
   // code mode (codemode.ts): find tools by what they do, and run a script that calls them through runTool
   ...codeTools({ tools: () => TOOLS, run: (ctx, name, input) => runTool(ctx, name, input) }),
 ];

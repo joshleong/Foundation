@@ -1,0 +1,210 @@
+/**
+ * Checklist cards (2026-12-10; the shape is packages/protocol/src/checklists.ts): rules and checks as a stack of
+ * cards, each open, passing, failing or not applicable. Josh: certification "more like checklists and rules than
+ * tables". Plan card *primitive-checklist*.
+ *
+ * - The card is a "checklist" panel with one out port, `rows`, that carries its items as records.
+ * - The items are the board's `checklists` map (card id → items), written here alone (boards.ts SERVER_MAPS): a
+ *   socket can't forge an item, a state or who set it.
+ * - Who added an item and who set its state is the session's (audit.ts actorScope), never the request's.
+ * - Every tool goes through runTool (tools.ts): request_id replay, the viewer refusal and the audit row apply.
+ *   Removing an item needs confirm and is a tool of its own.
+ */
+
+import { z } from "zod";
+import {
+  boardMaps,
+  CHECK_KINDS,
+  CHECK_STATE_WORD,
+  CHECK_STATES,
+  CHECKLIST_MAX_ITEMS,
+  CHECKLIST_PORT,
+  checklistCounts,
+  checklistRecords,
+  uid,
+  type CheckItem,
+  type ChecklistDoc,
+  type CheckState,
+  type CheckWho,
+  type PanelDoc,
+  type PanelKind,
+  type Port,
+} from "@foundation/protocol";
+import { editBoard, getBoard } from "./boards.ts";
+import { actorScope } from "./audit.ts";
+import { fill } from "./flows.ts";
+import { HttpError } from "./http.ts";
+import type { BoardTool, ToolCtx } from "./tools.ts";
+
+const Str = (n: number) => z.string().trim().max(n);
+const httpUrl = z.string().url().max(2000).refine((u) => /^https?:\/\//i.test(u), "an http(s) address");
+const itemSchema = z.object({
+  kind: z.enum(CHECK_KINDS).default("rule"),
+  title: Str(400).min(1),
+  detail: Str(4000).optional(),
+  applies_to: Str(200).optional(),
+  group: Str(120).optional(),
+  source: z.object({ label: Str(200).min(1), url: httpUrl.optional() }).optional(),
+  state: z.enum(CHECK_STATES).optional(),
+});
+type ItemIn = z.infer<typeof itemSchema>;
+
+interface Helpers {
+  addPanel(ctx: ToolCtx, p: { section?: string; panel: PanelKind; name: string; ports?: Array<Omit<Port, "id"> & { id?: string }>; checks?: ChecklistDoc }): PanelDoc;
+  touch(ctx: ToolCtx, objectId: string | undefined, text: string): void;
+}
+
+/** who is acting, as the session says (never the request) */
+function acting(ctx: ToolCtx): CheckWho {
+  const a = actorScope.getStore();
+  if (a?.kind === "person") return { name: a.name, id: a.id ?? ctx.userId, kind: "person" };
+  if (a) return { name: a.name, id: null, kind: "agent" };
+  return { name: ctx.actor, id: null, kind: ctx.person ? "person" : "agent" };
+}
+
+function card(boardId: string, cardId: string): { card: PanelDoc; items: CheckItem[] } {
+  const m = boardMaps(getBoard(boardId).doc);
+  const o = m.objects.get(cardId);
+  if (o?.kind !== "panel" || o.panel !== "checklist") throw new HttpError(404, `no checklist card ${cardId} on this board`);
+  return { card: o, items: m.checklists.get(cardId) ?? [] };
+}
+
+function made(i: ItemIn, who: CheckWho, now: number): CheckItem {
+  const item: CheckItem = {
+    id: uid("chk"),
+    kind: i.kind,
+    title: i.title,
+    detail: i.detail || undefined,
+    appliesTo: i.applies_to || undefined,
+    group: i.group || undefined,
+    source: i.source,
+    state: i.state ?? "open",
+    addedBy: who,
+    addedAt: now,
+    ...(i.state && i.state !== "open" ? { by: who, at: now } : {}),
+  };
+  for (const k of Object.keys(item) as Array<keyof CheckItem>) if (item[k] === undefined) delete item[k];
+  return item;
+}
+
+/** write a card's items (the server's own write) and put them on its `rows` port, then let wired tables follow */
+function write(boardId: string, cardId: string, items: CheckItem[]) {
+  if (items.length > CHECKLIST_MAX_ITEMS) throw new HttpError(413, `a checklist keeps at most ${CHECKLIST_MAX_ITEMS} items`);
+  editBoard(boardId, "agent", (doc) => {
+    const m = boardMaps(doc);
+    m.checklists.set(cardId, items);
+    const o = m.objects.get(cardId) as PanelDoc | undefined;
+    const port = o?.ports.find((p) => p.dir === "out" && p.id === CHECKLIST_PORT);
+    if (o && port) m.objects.set(cardId, { ...o, outputs: { ...(o.outputs ?? {}), [port.id]: { from: o.name, at: Date.now(), rows: checklistRecords(items) } } });
+  });
+  fill(boardId);
+}
+
+function answer(c: PanelDoc, items: CheckItem[]) {
+  return { card: c.id, name: c.name, from: c.checks?.from, items, counts: checklistCounts(items) };
+}
+
+export function checklistTools({ addPanel, touch }: Helpers): BoardTool[] {
+  return [
+    {
+      name: "add_checklist",
+      description:
+        "Make a checklist card: rules and checks as a stack of cards, each open, passing, failing or not applicable, with who checked it. Use it for what must stay true or be verified (certification requirements, compliance rules, naming rules, a release's checks), not a table. Each item: kind (\"rule\" a thing that must stay true, \"check\" a thing to verify), title (one sentence), detail, applies_to (what it covers), group (a heading: a standard, a programme), source ({label, url}: the page it was read from). `from` says where the list came from (an app's card on this grid, a page). Its `rows` port carries the items as records, so it can still be wired into a table.",
+      schema: z.object({
+        name: Str(200).min(1),
+        section: z.string().max(120).optional(),
+        items: z.array(itemSchema).max(CHECKLIST_MAX_ITEMS).default([]),
+        from: z.object({ label: Str(200).min(1), card: z.string().max(120).optional(), url: httpUrl.optional() }).optional(),
+        request_id: z.string().optional(),
+      }),
+      write: true,
+      run: async (ctx: ToolCtx, i: { name: string; section?: string; items: ItemIn[]; from?: ChecklistDoc["from"] }) => {
+        if (i.from?.card) {
+          const src = boardMaps(getBoard(ctx.boardId).doc).objects.get(i.from.card);
+          if (!src) throw new HttpError(404, `no card ${i.from.card} on this grid for \`from\``);
+        }
+        const c = addPanel(ctx, { section: i.section, panel: "checklist", name: i.name, ports: [{ id: CHECKLIST_PORT, name: "rows", dir: "out", type: "rows" }], ...(i.from ? { checks: { from: i.from } } : {}) });
+        const who = acting(ctx);
+        const now = Date.now();
+        const items = i.items.map((x) => made(x, who, now));
+        write(ctx.boardId, c.id, items);
+        touch(ctx, c.id, `made the checklist “${i.name}” (${items.length} item${items.length === 1 ? "" : "s"})`);
+        return answer(c, items);
+      },
+    },
+    {
+      name: "read_checklist",
+      description: "Read a checklist card: every rule and check, its state, who set it and when, and the counts.",
+      schema: z.object({ card: z.string().max(120) }),
+      run: async (ctx: ToolCtx, i: { card: string }) => {
+        const { card: c, items } = card(ctx.boardId, i.card);
+        return answer(c, items);
+      },
+    },
+    {
+      name: "add_checklist_items",
+      description: "Add rules or checks to a checklist card, at its end (the same item shape as add_checklist).",
+      schema: z.object({ card: z.string().max(120), items: z.array(itemSchema).min(1).max(CHECKLIST_MAX_ITEMS), request_id: z.string().optional() }),
+      write: true,
+      run: async (ctx: ToolCtx, i: { card: string; items: ItemIn[] }) => {
+        const { card: c, items: had } = card(ctx.boardId, i.card);
+        const who = acting(ctx);
+        const now = Date.now();
+        const items = [...had, ...i.items.map((x) => made(x, who, now))];
+        write(ctx.boardId, c.id, items);
+        touch(ctx, c.id, `added ${i.items.length} item${i.items.length === 1 ? "" : "s"} to “${c.name}”`);
+        return answer(c, items);
+      },
+    },
+    {
+      name: "set_checklist_item",
+      description: "Set a rule or check on a checklist card: open, pass, fail or na (doesn't apply), with an optional note; or change its words. Who set it, and when, is recorded as whoever is signed in.",
+      schema: z.object({
+        card: z.string().max(120),
+        item: z.string().max(120),
+        state: z.enum(CHECK_STATES).optional(),
+        note: Str(400).optional(),
+        title: Str(400).min(1).optional(),
+        detail: Str(4000).optional(),
+        request_id: z.string().optional(),
+      }),
+      write: true,
+      run: async (ctx: ToolCtx, i: { card: string; item: string; state?: CheckState; note?: string; title?: string; detail?: string }) => {
+        const { card: c, items: had } = card(ctx.boardId, i.card);
+        const at = had.findIndex((x) => x.id === i.item);
+        if (at < 0) throw new HttpError(404, `no item ${i.item} on “${c.name}”`);
+        const was = had[at];
+        const next: CheckItem = { ...was };
+        if (i.title !== undefined) next.title = i.title;
+        if (i.detail !== undefined) next.detail = i.detail || undefined;
+        if (i.state !== undefined || i.note !== undefined) {
+          next.state = i.state ?? was.state;
+          next.note = i.note || undefined;
+          next.by = acting(ctx);
+          next.at = Date.now();
+        }
+        for (const k of Object.keys(next) as Array<keyof CheckItem>) if (next[k] === undefined) delete next[k];
+        const items = had.map((x, n) => (n === at ? next : x));
+        write(ctx.boardId, c.id, items);
+        touch(ctx, c.id, i.state ? `marked “${was.title.slice(0, 60)}” ${CHECK_STATE_WORD[i.state].toLowerCase()}` : `changed “${was.title.slice(0, 60)}”`);
+        return { ...answer(c, items), item: next };
+      },
+    },
+    {
+      name: "remove_checklist_item",
+      description: "Take a rule or check off a checklist card. Requires confirm: true.",
+      schema: z.object({ card: z.string().max(120), item: z.string().max(120), confirm: z.boolean().optional(), request_id: z.string().optional() }),
+      write: true,
+      run: async (ctx: ToolCtx, i: { card: string; item: string; confirm?: boolean }) => {
+        if (i.confirm !== true) throw new HttpError(400, "Taking an item off a checklist needs confirm: true.");
+        const { card: c, items: had } = card(ctx.boardId, i.card);
+        const was = had.find((x) => x.id === i.item);
+        if (!was) throw new HttpError(404, `no item ${i.item} on “${c.name}”`);
+        const items = had.filter((x) => x.id !== i.item);
+        write(ctx.boardId, c.id, items);
+        touch(ctx, c.id, `took “${was.title.slice(0, 60)}” off “${c.name}”`);
+        return answer(c, items);
+      },
+    },
+  ] as unknown as BoardTool[];
+}
