@@ -58,3 +58,19 @@ One per surface, and it has to pass all of these:
   list beside it has Restore, Delete for good and "Empty" with a confirmation.
 - Undo restores at once. The keyboard path is Delete to send, and the trash panel is a list with
   Restore and Delete for good.
+
+## A character's thoughts (the reference build: the council, 2026-12-10)
+
+- What a character wears (its name tag) sits on it, on the head's top corner, never floating over
+  it; what it thinks rises from what it wears, newest nearest, like a message thread.
+- Two or three thoughts out at a time, weighed by size (a picture counts two); the rest fold into
+  one history button with a count that opens the whole account. A thread that grows forever is a
+  log, not a thought.
+- Each kind of thought shows what it is before it is read: a goal as a ring that fills, a kind of
+  work as an icon that moves the way the work does, a look at the thing being worked on.
+- They are objects with weight: they spring in from where they come out of and lean as they land,
+  the others are pushed up on the same spring, the history swallows what goes past the top, and at
+  work they bob out of step. With reduced motion they are simply there.
+- Characters working together face each other and their thoughts become one conversation between
+  them, each on its own side, each keeping its newest. Characters standing in a row keep room for
+  each other's tags and thoughts: nothing they wear covers a neighbour.

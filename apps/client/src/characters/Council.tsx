@@ -38,7 +38,7 @@ import { crewIsIn, sectionOfCrew } from "../lib/sectionCrew";
 import { GRID_PLACE, usePosted, type PostedAgent } from "../lib/posted";
 import { useAvailable } from "../lib/agentsAvailable";
 import { listen, type Listening } from "../lib/voice";
-import { AllGlyph, CloseGlyph, CloudGlyph, ComputerGlyph, EyeGlyph, MicGlyph, OfflineGlyph, PenGlyph, PlusGlyph, SendGlyph } from "../shell/glyphs";
+import { AllGlyph, CloseGlyph, CloudGlyph, ComputerGlyph, MicGlyph, OfflineGlyph, PlusGlyph, PopOutGlyph, SendGlyph, StopGlyph } from "../shell/glyphs";
 import { CouncilGlyph } from "./CouncilGlyph";
 import { api } from "../lib/api";
 import { activeBoard } from "../sync/board";
@@ -53,7 +53,9 @@ import { AvatarStage } from "./actor";
 import { useMoods } from "./mood";
 import { ProviderMark, providerOf, type Provider } from "./providers";
 import { characterBytes, readyCharacters, seats as seatCharacters, useRoster, type Roster, type RosterCharacter } from "./roster";
-import { RunCard } from "./RunCard";
+import { RUN_DONE_MS } from "./RunCard";
+import { ThoughtChain } from "./ThoughtChain";
+import { chainOf, emptyLog, noteRun, pairsOf, talkOf, type RunSnap, type Thought, type ThoughtLog } from "./thoughts";
 import "./council.css";
 
 export interface CouncilSeat {
@@ -99,6 +101,8 @@ export interface CouncilSeat {
   plan?: CrewPlan | null;
   thought?: string;
   started?: number;
+  /** the card it points at while it works (its cursor's target), for the look at it over its head */
+  on?: string;
   /** a person here just sent it something and its agent hasn't joined yet (this window's, optimistic) */
   pending?: boolean;
   /** the session its run is in, when this window knows it (Open and Stop are the asker's) */
@@ -134,7 +138,7 @@ export function buildSeats(scope: CouncilScope, posted: Record<string, PostedAge
   const taken = new Set<string>();
   const places = [scope.kind === "section" ? scope.id : GRID_PLACE];
   const out: CouncilSeat[] = [];
-  const fromPeer = (p: CrewPeer): Partial<CouncilSeat> => ({ name: p.user.name, hue: p.crew.hue, status: p.crew.status, doing: p.crew.doing, act: p.crew.act, task: p.crew.task, askerName: p.crew.askerName, leadName: p.crew.leadName, mine: p.crew.asker === me, crewId: p.crew.id, mood: moods[p.crew.id] ?? "idle", plan: p.crew.plan ?? null, thought: p.crew.thought, started: p.crew.started });
+  const fromPeer = (p: CrewPeer): Partial<CouncilSeat> => ({ name: p.user.name, hue: p.crew.hue, status: p.crew.status, doing: p.crew.doing, act: p.crew.act, task: p.crew.task, askerName: p.crew.askerName, leadName: p.crew.leadName, mine: p.crew.asker === me, crewId: p.crew.id, mood: moods[p.crew.id] ?? "idle", plan: p.crew.plan ?? null, thought: p.crew.thought, started: p.crew.started, on: p.crew.target?.kind === "object" ? p.crew.target.id : undefined });
 
   for (const place of places) {
     for (const a of posted[place] ?? []) {
@@ -563,7 +567,7 @@ const FIG_H = 190;
 /** the silhouette's size beside agents, as a share of a figure's (council.css .council-ghosts.is-peek) */
 const GHOST_PEEK = 0.5;
 
-type BarSeat = Pick<CouncilSeat, "name" | "provider" | "where" | "offline" | "why" | "status" | "doing" | "act" | "crewId" | "mine" | "session" | "pending">;
+type BarSeat = Pick<CouncilSeat, "name" | "provider" | "where" | "offline" | "why" | "status" | "doing" | "crewId" | "mine" | "session" | "pending">;
 
 /**
  * Over each head, one bar (2026-11-24, Josh: "one unified bar above the agent's head"): its model's mark, its name in full,
@@ -571,7 +575,7 @@ type BarSeat = Pick<CouncilSeat, "name" | "provider" | "where" | "offline" | "wh
  * Stop for the one who asked. Opaque paper, never glass. Pressed, the line to it is a pill under the bar, with no box
  * around the two (2026-11-26).
  */
-export function SeatBar({ seat, onAbout, say, onLeave, answer, onAnswer }: { seat: BarSeat; onAbout?: () => void; say?: React.ReactNode; onLeave?: () => void; answer?: SeatAnswer; onAnswer?: () => void }) {
+export function SeatBar({ seat, onAbout, say, onLeave }: { seat: BarSeat; onAbout?: () => void; say?: React.ReactNode; onLeave?: () => void }) {
   const following = useFollowing();
   const ask = seat.crewId ? crewAsk(seat.crewId) : undefined;
   const session = seat.session ?? ask?.session;
@@ -659,20 +663,6 @@ export function SeatBar({ seat, onAbout, say, onLeave, answer, onAnswer }: { sea
           </button>
           {working && (
             <>
-              <span className="council-bar-doing" data-council-doing data-act={seat.act ?? undefined} data-tip={seat.act === "read" ? "Reading: nothing on the grid changes" : seat.act === "write" ? "Changing the grid" : undefined}>
-                {seat.act ? (
-                  <span className="council-bar-act" data-act-glyph={seat.act} aria-hidden>
-                    {seat.act === "read" ? <EyeGlyph size={14} /> : <PenGlyph size={14} />}
-                  </span>
-                ) : (
-                  <span className="council-bar-live" aria-hidden>
-                    <i />
-                    <i />
-                    <i />
-                  </span>
-                )}
-                <span className="council-bar-doing-text">{seat.doing || "working"}</span>
-              </span>
               <span className="council-bar-acts">
                 {seat.crewId && (
                   <button type="button" className={`council-bar-btn${following === seat.crewId ? " is-on" : ""}`} onClick={() => followCrew(following === seat.crewId ? null : seat.crewId!)} data-tip={following === seat.crewId ? "Stop following" : `Follow ${seat.name}: your view rides along until you move`} data-council-follow>
@@ -680,13 +670,13 @@ export function SeatBar({ seat, onAbout, say, onLeave, answer, onAnswer }: { sea
                   </button>
                 )}
                 {seat.mine && session && (
-                  <button type="button" className="council-bar-btn" onClick={() => openSession({ id: session, kind: "agent", title: titleOf(ask?.prompt ?? seat.name) })} data-tip="Open its session: what it did, step by step" data-council-open-run>
-                    Open
+                  <button type="button" className="council-bar-btn is-icon" onClick={() => openSession({ id: session, kind: "agent", title: titleOf(ask?.prompt ?? seat.name) })} aria-label="Open its session" data-tip="Open its session: what it did, step by step" data-council-open-run>
+                    <PopOutGlyph size={13} />
                   </button>
                 )}
                 {seat.mine && session && live && (
-                  <button type="button" className="council-bar-btn is-stop" onClick={() => stopSession(session)} data-tip={`Stop ${seat.name}`} data-council-stop>
-                    Stop
+                  <button type="button" className="council-bar-btn is-icon is-stop" onClick={() => stopSession(session)} aria-label={`Stop ${seat.name}`} data-tip={`Stop ${seat.name}`} data-council-stop>
+                    <StopGlyph size={13} />
                   </button>
                 )}
               </span>
@@ -699,12 +689,6 @@ export function SeatBar({ seat, onAbout, say, onLeave, answer, onAnswer }: { sea
         <div ref={boxRef} className={`council-bar-say f-paper${morph ? " is-morph" : ""}`} data-council-say-box={morph ? "morph" : "under"}>
           {say}
         </div>
-      )}
-      {/* what it said back to the last line, while it rests (2026-11-27, plan council-conversation): pressed, the whole conversation */}
-      {!say && !working && answer && (
-        <button type="button" className={`council-bar-answer f-paper${answer.withheld ? " is-withheld" : ""}`} onClick={onAnswer} data-council-answer={seat.name} data-tip="The whole conversation, in the agents panel">
-          {answer.withheld ?? answer.text}
-        </button>
       )}
     </div>
   );
@@ -738,33 +722,50 @@ interface ViewProps {
   answers?: Map<string, SeatAnswer>;
 }
 
-/** the run a seat's card shows */
-const runOf = (s: CouncilSeat) => ({ status: s.offline ? ("idle" as const) : s.pending && s.status !== "working" ? ("pending" as const) : s.status, doing: s.doing, plan: s.plan, thought: s.thought, started: s.started, hue: s.hue });
-/** a seat's card takes room beside its figure: a chip or a card, by what there is to show */
-const cardRoom = (s: CouncilSeat) => {
-  const r = runOf(s);
-  if (r.status === "idle") return 0;
-  if (r.status === "working" && (r.plan || r.thought)) return 150;
-  return 78;
-};
-/** what of a seat's width doesn't shrink with the council (its card, a bar wider than its figure) and what does (its figure) */
-function seatParts(s: CouncilSeat): { fig: number; bar: number; card: number } {
-  const card = cardRoom(s);
-  return { fig: FIG_H * figureAr(s.character, s.offline), bar: s.status === "working" ? 176 : 58 + s.name.length * 6.6, card: card ? card - 14 : 0 };
+/** what a seat's run is doing, for its thoughts */
+const statusOf = (s: CouncilSeat): RunSnap["status"] => (s.offline ? "idle" : s.pending && s.status !== "working" ? "pending" : s.status);
+
+/**
+ * 2026-12-10 (Josh: "move his tag to the top right of his head"): the tag stands on the head's top right, its left edge
+ * this far across the figure (a helper facing its lead: mirrored, on the top left). The tag and the thoughts over it
+ * are laid over the seat, never in its flow: a seat is as wide as its figure, and keeps room to its right (seatRooms)
+ * so its tag and its thoughts never cover the next one's.
+ */
+const TAG_AT = 0.56;
+/** the widest a bubble is */
+const CHAIN_W = 248;
+/** how wide a bubble stands: a short one as its words, a long one the widest */
+const thoughtW = (t: Thought) => (t.kind === "end" ? 132 : t.kind === "work" ? Math.min(CHAIN_W, 64 + t.text.length * 6.6) : CHAIN_W);
+/** two agents working together: the conversation between them is this wide */
+const TALK_W = 320;
+/** air between one seat's tag or thoughts and the next one's tag */
+const SEAT_AIR = 10;
+/** how wide a seat's tag stands: its mark, its name and its marks; at work, Follow, and Open and Stop for the asker */
+const tagW = (s: CouncilSeat) => 72 + s.name.length * 7 + (s.where ? 22 : 0) + (s.status === "working" && !s.offline ? 64 + (s.mine ? 60 : 0) : 0);
+const figW = (s: CouncilSeat, scale: number) => FIG_H * figureAr(s.character, s.offline) * scale;
+
+/** the room each seat keeps to its right, at this scale: its tag's or its thoughts' reach past its figure, less what the next one's head leaves free */
+export function seatRooms(order: CouncilSeat[], face: Map<string, { side: "right" | "left"; with: string }>, chains: Map<string, number>, scale: number): number[] {
+  return order.map((s, i) => {
+    const fw = figW(s, scale);
+    const next = order[i + 1];
+    const f = face.get(s.id);
+    // a pair: their conversation between them, from the lead's tag to the helper's
+    // (never narrower than the two tags side by side, facing each other)
+    if (f?.side === "right" && next?.id === f.with) return Math.max(0, Math.max(TALK_W, tagW(s) + tagW(next) + 2 * SEAT_AIR) - (1 - TAG_AT) * fw - (1 - TAG_AT) * figW(next, scale));
+    // a helper's tag and thoughts are on its left, in the conversation's room
+    if (f?.side === "left") return 0;
+    const reach = Math.max(tagW(s), chains.get(s.id) ?? 0) - (1 - TAG_AT) * fw;
+    return Math.max(0, reach + SEAT_AIR - (next ? TAG_AT * figW(next, scale) : 0));
+  });
 }
-/** the one scale that fits every seat to the room: figures shrink, cards and bars keep their size (never below 60 %) */
-export function fitScale(seats: CouncilSeat[], room: number, extra: { fig: number; fixed: number }): number {
-  const parts = seats.map(seatParts);
+
+/** the one scale that fits every seat to the room: figures shrink, tags and thoughts keep their size (never below 60 %) */
+export function fitScale(order: CouncilSeat[], face: Map<string, { side: "right" | "left"; with: string }>, chains: Map<string, number>, room: number, extra: { fig: number; fixed: number }): number {
+  const fig = extra.fig + order.reduce((n, s) => n + figW(s, 1), 0);
   let scale = 1;
-  for (let k = 0; k < 3; k++) {
-    let fixed = extra.fixed;
-    let fig = extra.fig;
-    for (const p of parts) {
-      fixed += p.card;
-      // a bar wider than its shrunken figure holds the seat at the bar's width
-      if (p.bar > p.fig * scale) fixed += p.bar;
-      else fig += p.fig;
-    }
+  for (let k = 0; k < 4; k++) {
+    const fixed = extra.fixed + seatRooms(order, face, chains, scale).reduce((a, b) => a + b, 0);
     scale = fig > 0 ? Math.max(0.6, Math.min(1, (room - fixed) / fig)) : 1;
   }
   return scale;
@@ -834,11 +835,27 @@ export function CouncilView({ title, kind, seats, ghost, canAsk, onSay, onAdd, o
   }, []);
   const ghostSeen = ghost ? ghostEyes.get(ghost.id) : undefined;
   const ghostAr = ghost && ghostSeen ? figureAr(ghost, true) : PLAIN_AR;
+
+  // what each has been thinking, as this window saw it (thoughts.ts): read on every render, a new log only when it changed
+  const logs = useRef(new Map<string, ThoughtLog>());
+  const logOf = (s: CouncilSeat) => {
+    const was = logs.current.get(s.id) ?? emptyLog();
+    const next = noteRun(was, { status: statusOf(s), started: s.started, plan: s.plan, thought: s.thought, doing: s.doing, act: s.act, on: s.on, answer: answers?.get(s.name) });
+    if (next !== was) logs.current.set(s.id, next);
+    return next;
+  };
+  const seatLogs = new Map(seats.map((s) => [s.id, logOf(s)]));
+  // agents working together stand side by side and face each other (2026-12-10, Josh)
+  const { order, face } = pairsOf(seats);
+  // how wide each one's thoughts stand
+  const chains = new Map(seats.map((s) => [s.id, chainOf(seatLogs.get(s.id)!).shown.reduce((w, t) => Math.max(w, thoughtW(t)), 0)]));
+
   // the grid's leaves the bottom bar its room beside it; the buttons and the council's padding never shrink
   const room = Math.max(0, avail - (kind === "board" && !inline ? 380 : 0));
-  const scale = avail ? fitScale(seats, room, { fig: canAsk && onAdd ? FIG_H * ghostAr * (seats.length ? GHOST_PEEK * 0.6 : 1) : 0, fixed: 120 + 32 + 8 }) : 1;
+  const scale = avail ? fitScale(order, face, chains, room, { fig: canAsk && onAdd ? FIG_H * ghostAr * (seats.length ? GHOST_PEEK * 0.6 : 1) : 0, fixed: 120 + 32 + 8 }) : 1;
+  const rooms = seatRooms(order, face, chains, scale);
 
-  const mid = (seats.length - 1) / 2;
+  const mid = (order.length - 1) / 2;
   const where = title === "this grid" ? "on this grid" : `in ${title}`;
 
   return (
@@ -846,32 +863,43 @@ export function CouncilView({ title, kind, seats, ghost, canAsk, onSay, onAdd, o
       <canvas ref={canvas} className="council-stage" aria-hidden="true" />
       <StageContext.Provider value={stage}>
         <div className="council-row" role="list">
-          {seats.map((s, i) => {
+          {order.map((s, i) => {
             const say = saying === s.id && canAsk && !!onSay;
-            const run = runOf(s);
+            const f = face.get(s.id);
+            const partner = f ? order.find((o) => o.id === f.with) : undefined;
+            // a lead's conversation with its helper; a helper's thoughts are in it; anyone else's are its own
+            const chain = f?.side === "right" && partner ? { ...talkOf(seatLogs.get(s.id)!, seatLogs.get(partner.id)!), side: "talk" as const } : f?.side === "left" ? null : { ...chainOf(seatLogs.get(s.id)!), side: "right" as const };
+            const talkW = f?.side === "right" && partner ? (1 - TAG_AT) * figW(s, scale) + rooms[i] + (1 - TAG_AT) * figW(partner, scale) : 0;
             return (
               <div
                 key={s.id}
                 role="listitem"
-                className={`council-seat is-${s.status}${s.offline ? " is-offline" : ""}${s.pending ? " is-pending" : ""}${say ? " is-saying" : ""}`}
-                style={{ ["--crew" as string]: `var(--color-crew-${s.hue % 6})`, ["--i" as string]: i, ["--fig-ar" as string]: figureAr(s.character, s.offline).toFixed(4) } as CSSProperties}
+                className={`council-seat is-${s.status}${s.offline ? " is-offline" : ""}${s.pending ? " is-pending" : ""}${say ? " is-saying" : ""}${f ? ` is-facing-${f.side}` : ""}`}
+                style={{ ["--crew" as string]: `var(--color-crew-${s.hue % 6})`, ["--i" as string]: i, ["--fig-ar" as string]: figureAr(s.character, s.offline).toFixed(4), ["--seat-room" as string]: `${Math.round(rooms[i])}px`, ...(talkW ? { ["--talk-w" as string]: `${Math.round(talkW)}px` } : {}) } as CSSProperties}
                 data-council-seat={s.name}
                 data-council-agent={s.agentKey}
                 data-mood={s.offline ? "sad" : s.mood}
+                data-facing={f ? f.with : undefined}
                 onPointerEnter={(e) => e.pointerType !== "touch" && onHover?.(s, true)}
                 onPointerLeave={(e) => e.pointerType !== "touch" && onHover?.(s, false)}
               >
-                {run.status !== "idle" && (
-                  <div className="council-card-slot">
-                    <RunCard run={run} variant="seat" onOpen={onAbout ? () => onAbout(s) : undefined} label={`${s.name}'s run: open its details`} />
-                  </div>
-                )}
                 <div className="council-col">
                   <div className="council-head" style={say && headBox ? { minWidth: headBox.w, minHeight: headBox.h } : undefined}>
+                    {/* at rest the pressed pill becomes the line, and what it said back steps aside; at work its thoughts stay over it */}
+                    {chain && (!say || s.status === "working") && (
+                      <ThoughtChain
+                        shown={chain.shown}
+                        folded={chain.folded}
+                        side={chain.side}
+                        status={statusOf(s)}
+                        label={partner ? `${s.name} and ${partner.name}, working together` : `What ${s.name} is thinking`}
+                        onHistory={onAbout ? () => onAbout(s) : undefined}
+                        onAnswer={onPanel}
+                        endsAfter={RUN_DONE_MS}
+                      />
+                    )}
                     <SeatBar
                       seat={s}
-                      answer={answers?.get(s.name)}
-                      onAnswer={onPanel}
                       onAbout={onAbout ? () => onAbout(s) : undefined}
                       onLeave={() => setSaying(null)}
                       say={
@@ -907,7 +935,7 @@ export function CouncilView({ title, kind, seats, ghost, canAsk, onSay, onAdd, o
                         setSaying(s.id);
                       }}
                     >
-                      <Avatar character={s.character} mood={s.offline ? "sad" : s.mood} framing="bust" turn={(mid - i) * 0.1} still={s.offline} />
+                      <Avatar character={s.character} mood={s.offline ? "sad" : s.mood} framing="bust" turn={f ? (f.side === "right" ? 0.42 : -0.42) : (mid - i) * 0.1} still={s.offline} />
                     </button>
                   </div>
                 </div>
