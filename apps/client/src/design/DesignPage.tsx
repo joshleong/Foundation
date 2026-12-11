@@ -251,6 +251,7 @@ import { WAY_WORDS, wayOf } from "../shell/wireWay";
 import "../panels/tool.css";
 import { NodeSpecimens } from "./NodeSpecimens";
 import { ToolSpecimens } from "./ToolSpecimens";
+import { PageOpeningDemo } from "./PageOpeningDemo";
 import { ReviewSpecimens } from "./ReviewSpecimens";
 import { NeuronDemo } from "./NeuronDemo";
 import { TwinSpecimens } from "./TwinSpecimens";
@@ -1825,6 +1826,10 @@ function DesignSections() {
           <HeldPageDemo width={260} word="Not started" tone="idle" kind="removed" title="Machine gone — web-box was removed" reason="Removed by Ada, with its disk. Start makes a fresh one." show />
           <HeldPageDemo width={260} word="Gone" tone="idle" kind="gone" title="Machine gone — web-box isn't on the board any more" reason="This page was port 80 of it. There's nothing left to load." />
         </div>
+      </Section>
+
+      <Section title="A page going live, and a sign-in remembered" note="2026-12-10. A page card (PartForm, DeployForm) goes live on a click on its picture, not by being near. While it opens, a glass mark in its bottom right, sized by the card: a ring of three steps (the browser starting, the page loading, its first picture) filled in pulse, a short arc turning over the rest, and the step in words; it shows only once opening takes longer than a moment, counts seconds from four, and past fifteen says why it may be slow (a HyperForm app waking up). Just after a person signs in on a page, a glass sheet in its top right asks Remember this sign-in? with the site and the name (never the password): Not now, and Remember in the accent pill. The key pill in the page's bar lists what is remembered, each with Forget.">
+        <PageOpeningDemo />
       </Section>
 
       <Section title="CAD from an app" note="An agent pulls a part's model out of an app card (Airform BOM) into a CAD card to its right, wired from the app's cad port to the card's model port. The model fills the card; a strip on top says where it comes from, when it last changed and was checked, and Refresh (people who can write). Waiting is amber with what it waits on, an error says why in the bad colour, and a card whose wire was cut (or that was pasted) says it is unlinked and keeps its last model. Shown at 260, 400 and 560 px.">
