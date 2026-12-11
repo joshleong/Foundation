@@ -23,6 +23,7 @@
  */
 
 import "./neuron.css";
+import { useFileSrc } from "../lib/fileSrc";
 import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState } from "react";
 import type { Outlet } from "@foundation/protocol";
 import { toneOf } from "../shell/ports";
@@ -396,34 +397,6 @@ function cellWords(v: unknown): React.ReactNode {
     <span className={`neuron-sample-${m[1]}`}>
       <i aria-hidden>{m[1] === "img" ? "▣" : "⎘"}</i> {m[2]}
     </span>
-  );
-}
-
-function Sample({ outlet }: { outlet: Outlet }) {
-  const cols = outlet.columns.slice(0, 6);
-  return (
-    <div className="neuron-sample" tabIndex={0} role="group" aria-label={`The first rows of ${outlet.name}`}>
-      <table>
-        <thead>
-          <tr>
-            {cols.map((c) => (
-              <th key={c}>{c}</th>
-            ))}
-            {outlet.columns.length > cols.length && <th>+{outlet.columns.length - cols.length}</th>}
-          </tr>
-        </thead>
-        <tbody>
-          {outlet.sample.slice(0, 3).map((r, i) => (
-            <tr key={i}>
-              {cols.map((c) => (
-                <td key={c}>{cellWords(r[c])}</td>
-              ))}
-              {outlet.columns.length > cols.length && <td>…</td>}
-            </tr>
-          ))}
-        </tbody>
-      </table>
-    </div>
   );
 }
 
@@ -864,8 +837,19 @@ export function NeuronFrame(p: NeuronFrameProps) {
   useEffect(() => {
     openedBy.set(viewKey, opened);
   }, [viewKey, opened]);
-  const nodes = nodesOf(p, opened, (id) => setOpened((o) => o.filter((x) => x !== id)));
   const taps = tapsOf(p).filter((t) => !opened.includes(t.id));
+  // ---- what it could give, pressed: it becomes its output (a node of its own, a live table, the page live)
+  const pullTap = (t: NeuronTap) => {
+    if (t.held || t.kind === "look" || t.kind === "why" || t.busy) return;
+    if (t.kind === "csv" || t.kind === "mcp") setOpened((o) => (o.includes(t.id) ? o : [...o, t.id]));
+    else if (t.kind === "golive" && t.card) p.onGoLive?.(t.card);
+    else if (t.kind === "refresh" && t.card) p.onRefresh?.(t.card);
+    else p.onTap?.(t);
+  };
+  // what it gives and could give, on its right: the wired outputs first, then each tap as a ghosted output node on a
+  // could-be road (2026-12-10, Josh: "put the potential outputs as ghosted templates on the right side")
+  const pile = m.centre?.primitive.kind === "media" && m.centre.primitive.media === "image" ? m.centre.primitive.pictures : undefined;
+  const nodes = [...nodesOf(p, opened, (id) => setOpened((o) => o.filter((x) => x !== id))), ...taps.map((t) => ghostOf(t, pullTap, taps.length <= GLIMPSES, pile))];
   const ins = nodes.filter((n) => n.side === "in");
   const outs = nodes.filter((n) => n.side === "out");
   const ids = nodes.map((n) => n.id).join("|");
@@ -1149,7 +1133,7 @@ export function NeuronFrame(p: NeuronFrameProps) {
   const drag = useRef<{ id: string; px: number; py: number; x0: number; y0: number; moved: boolean; last: { t: number; x: number; y: number }; v: P } | null>(null);
   const onDown = (id: string) => (e: React.PointerEvent<HTMLDivElement>) => {
     if (narrow || e.button !== 0) return;
-    if ((e.target as HTMLElement).closest("button, a, input, code, .neuron-sample, .flow-sample")) return;
+    if ((e.target as HTMLElement).closest("button, a, input, code, .flow-sample")) return;
     const s = sims.current.get(id);
     if (!s) return;
     e.currentTarget.setPointerCapture(e.pointerId);
@@ -1189,41 +1173,6 @@ export function NeuronFrame(p: NeuronFrameProps) {
     s.sx.to(rest.x);
     s.sy.to(rest.y);
     placed.set(`${viewKey}/${d.id}`, rest);
-  };
-
-  // ---- a tap pulled out of the node: dragged off its edge into the field, or pressed, it becomes its output
-  const [ghost, setGhost] = useState<{ tap: NeuronTap; x: number; y: number; out: boolean } | null>(null);
-  const tapDrag = useRef<{ tap: NeuronTap; x0: number; y0: number; moved: boolean } | null>(null);
-  const pullTap = (t: NeuronTap) => {
-    if (t.held || t.kind === "look" || t.kind === "why" || t.busy) return;
-    if (t.kind === "csv" || t.kind === "mcp") setOpened((o) => (o.includes(t.id) ? o : [...o, t.id]));
-    else if (t.kind === "golive" && t.card) p.onGoLive?.(t.card);
-    else if (t.kind === "refresh" && t.card) p.onRefresh?.(t.card);
-    else p.onTap?.(t);
-  };
-  const pastEdge = (x: number) => {
-    const r = column.current?.getBoundingClientRect();
-    return !!r && x > r.right - 24;
-  };
-  const onTapDown = (t: NeuronTap) => (e: React.PointerEvent<HTMLButtonElement>) => {
-    if (e.button !== 0) return;
-    e.currentTarget.setPointerCapture(e.pointerId);
-    tapDrag.current = { tap: t, x0: e.clientX, y0: e.clientY, moved: false };
-  };
-  const onTapMove = (e: React.PointerEvent<HTMLButtonElement>) => {
-    const d = tapDrag.current;
-    if (!d) return;
-    if (!d.moved && Math.hypot(e.clientX - d.x0, e.clientY - d.y0) < 6) return;
-    d.moved = true;
-    setGhost({ tap: d.tap, x: e.clientX, y: e.clientY, out: pastEdge(e.clientX) });
-  };
-  const onTapUp = (e: React.PointerEvent<HTMLButtonElement>) => {
-    const d = tapDrag.current;
-    tapDrag.current = null;
-    setGhost(null);
-    if (!d) return;
-    // a press pulls it; a drag pulls it only when it's let go out past the node's edge
-    if (!d.moved || pastEdge(e.clientX)) pullTap(d.tap);
   };
 
   // ---- the column's edges: either one widens it, both move, so the node stays in the middle
@@ -1353,7 +1302,7 @@ export function NeuronFrame(p: NeuronFrameProps) {
         <div className="neuron-scroll" onScroll={onScroll}>
           <div
             ref={stage}
-            className={`neuron-stage${narrow ? " is-narrow" : ""}${nodes.length === 0 ? " is-alone" : ""}${taps.length === 0 ? " no-taps" : ""}${hot ? " has-hot" : ""}${held ? " has-held" : ""}${p.placing ? " is-placing" : ""}`}
+            className={`neuron-stage${narrow ? " is-narrow" : ""}${nodes.length === 0 ? " is-alone" : ""}${hot ? " has-hot" : ""}${held ? " has-held" : ""}${p.placing ? " is-placing" : ""}`}
             style={colW ? ({ "--col-w": `${colW}px` } as React.CSSProperties) : undefined}
             data-neuron-stage={narrow ? "folded" : "open"}
           >
@@ -1411,7 +1360,7 @@ export function NeuronFrame(p: NeuronFrameProps) {
                       </g>
                       <rect className="neuron-road-port" width={5} height={16} rx={2.5} />
                       <circle className="neuron-road-end" r={3.5} />
-                      {isHot && (
+                      {isHot && !r.id.startsWith("tap:") && (
                         <g className="neuron-parked">
                           <g className="neuron-parked-car">
                             <use href={`#${uid}-v-${r.vehicle}`} />
@@ -1464,13 +1413,16 @@ export function NeuronFrame(p: NeuronFrameProps) {
                   <h2 className="neuron-title neuron-backname" data-neuron-title>
                     {m.title}
                   </h2>
-                  <div ref={core} className={`neuron-core-card${p.portrait ? " has-portrait" : ""}`}>
+                  {/* a picture or a pile lies on the ground itself, no card round it, its words drawn on the ground under it
+                      (2026-12-10, Josh: "the stack shouldn't be in a card in the center, all of that meta data should
+                      drawn on the background") */}
+                  <div ref={core} className={`neuron-core-card${p.portrait ? " has-portrait" : ""}${m.centre?.primitive.kind === "media" ? " is-bare" : ""}`}>
                     {p.portrait && <div className="neuron-portrait">{p.portrait}</div>}
-                    {/* a picture, a pile or any media: the media first and large, its words under it (2026-12-09, Josh:
-                        "the meta data should be below the Stack preview") */}
+                    {/* a picture, a pile or any media: the media first and large, its ledger under it (2026-12-09, Josh:
+                        "the meta data should be below the Stack preview"); what it is is said once, in the head */}
                     {m.centre?.primitive.kind !== "media" && words}
                     {/* a card: itself, and what comes in and leaves it, typed (centre.ts) */}
-                    {m.centre && <CentreView centre={m.centre} glyph={glyph(m.cards[0]?.kind ?? "app")} kindWord={m.cards[0]?.kind ?? "card"} meta={m.centre.primitive.kind === "media" ? words : undefined} />}
+                    {m.centre && <CentreView centre={m.centre} glyph={glyph(m.cards[0]?.kind ?? "app")} kindWord={m.cards[0]?.kind ?? "card"} />}
                     {m.subject.kind !== "card" && m.cards.length > 0 && (
                       <ul className="neuron-cards" aria-label="What's in it">
                         {m.cards.slice(0, 24).map((c) => (
@@ -1498,45 +1450,6 @@ export function NeuronFrame(p: NeuronFrameProps) {
                     )}
                   </div>
                 </div>
-                {/* what it could give: taps on its right edge, each pulled out into a live output */}
-                {taps.length > 0 && (
-                  <div className="neuron-taps" role="list" aria-label="What it could give: pull one out" data-neuron-taps>
-                    <span className="neuron-taps-cap">Pull out</span>
-                    {taps.map((t) => (
-                      <button
-                        key={t.id}
-                        type="button"
-                        role="listitem"
-                        className={`neuron-tap is-${t.kind}${t.held ? " is-held" : ""}${t.busy ? " is-busy" : ""}`}
-                        style={{ "--tone": t.kind === "why" ? "var(--color-warn)" : t.kind === "mcp" ? "var(--color-agent)" : toneOf(t.type) } as React.CSSProperties}
-                        aria-disabled={!!t.held || t.kind === "look" || t.kind === "why" || undefined}
-                        data-tip={t.held ?? (t.kind === "golive" || t.kind === "refresh" ? t.says : `${t.says}. Drag it out, or press, to ${t.kind === "outlet" ? (t.outlet?.port ? "show its table" : "pull it into a live table") : t.kind === "port" ? "wire a live table from it" : t.kind === "csv" ? "take its rows as a file" : "connect another program"}`)}
-                        data-neuron-tap={t.id}
-                        data-neuron-tap-kind={t.kind}
-                        {...(t.kind === "golive" ? { "data-neuron-golive": "" } : t.kind === "refresh" ? { "data-neuron-refresh": "" } : t.kind === "why" ? { "data-neuron-why": "", "data-neuron-system": t.card } : {})}
-                        {...(t.outlet ? { "data-neuron-outlet": t.outlet.id, "data-neuron-system": t.card } : {})}
-                        onPointerDown={onTapDown(t)}
-                        onPointerMove={onTapMove}
-                        onPointerUp={onTapUp}
-                        onPointerCancel={() => {
-                          tapDrag.current = null;
-                          setGhost(null);
-                        }}
-                        onKeyDown={(e) => {
-                          if (e.key === "Enter" || e.key === " ") {
-                            e.preventDefault();
-                            pullTap(t);
-                          }
-                        }}
-                      >
-                        <span className="neuron-tap-type">{t.busy ? <i className="f-dot is-live" aria-hidden /> : t.type}</span>
-                        <span className="neuron-tap-name">{t.name}</span>
-                        <span className="neuron-tap-says">{t.held && t.kind === "why" ? t.held : t.says}</span>
-                        <i className="neuron-tap-plug" aria-hidden />
-                      </button>
-                    ))}
-                  </div>
-                )}
                 {/* its pane: a terminal, its connections over time, where its code lives, what happened */}
                 {tabs.length > 0 && (
                   <div ref={consoleEl} className={`neuron-pane neuron-console${paneShown ? "" : " is-folded"}`} style={paneShown ? { height: paneH } : undefined} data-neuron-console data-neuron-pane={shownTab ?? ""} data-neuron-pane-open={paneShown}>
@@ -1599,7 +1512,8 @@ export function NeuronFrame(p: NeuronFrameProps) {
             {field("out", outs)}
 
             {/* under the pointer: what the vehicle pulled off its road carries, in full */}
-            {!narrow && hotRoad && (
+            {/* (a could-give node says all of it itself: its road has no callout) */}
+            {!narrow && hotRoad && !hotRoad.id.startsWith("tap:") && (
               <div ref={callout} className={`neuron-callout is-${hotRoad.side}${hotRoad.label.bad ? " is-bad" : ""}`} style={{ "--tone": hotRoad.tone } as React.CSSProperties} data-neuron-callout={hotRoad.id} role="status">
                 <span className="neuron-callout-top">
                   <span className="neuron-callout-type">{hotRoad.label.type ?? "—"}</span>
@@ -1618,14 +1532,194 @@ export function NeuronFrame(p: NeuronFrameProps) {
         </div>
       )}
       {/* a tap being pulled out: it follows the pointer, and says what letting go will make */}
-      {ghost && (
-        <div className={`neuron-tapghost${ghost.out ? " is-out" : ""}`} style={{ left: ghost.x, top: ghost.y, "--tone": ghost.tap.kind === "mcp" ? "var(--color-agent)" : toneOf(ghost.tap.type) } as React.CSSProperties} aria-hidden data-neuron-tapghost>
-          <span className="neuron-tap-type">{ghost.tap.type}</span>
-          <b>{ghost.tap.name}</b>
-          <span>{ghost.out ? "let go: it's made live" : "out past the node's edge"}</span>
-          {ghost.tap.outlet && <Sample outlet={ghost.tap.outlet} />}
-        </div>
-      )}
     </div>
+  );
+}
+
+/** what a tap gives, drawn in its orb: rows for a table, a sheet for a file, a socket for other programs, a pulse for a
+ * page going live, the turn for reading again, a mark for what can't be given now, an eye while it is looked at */
+function TapMark({ kind }: { kind: NeuronTap["kind"] }) {
+  const common = { width: 16, height: 16, viewBox: "0 0 16 16", fill: "none", stroke: "currentColor", strokeWidth: 1.4, strokeLinecap: "round" as const, strokeLinejoin: "round" as const };
+  switch (kind) {
+    case "pictures":
+      return (
+        <svg {...common}>
+          <rect x="2.5" y="3" width="11" height="10" rx="1.8" />
+          <path d="M2.5 6.4h11M2.5 9.7h11M6.2 3v10" opacity="0.7" />
+        </svg>
+      );
+    case "outlet":
+    case "port":
+      return (
+        <svg {...common}>
+          <rect x="2.5" y="3" width="11" height="10" rx="1.8" />
+          <path d="M2.5 6.4h11M2.5 9.7h11" opacity="0.7" />
+          <circle cx="13.5" cy="8" r="1.6" fill="currentColor" stroke="none" />
+        </svg>
+      );
+    case "csv":
+      return (
+        <svg {...common}>
+          <path d="M4 2h5.5L12.5 5v9H4z" />
+          <path d="M9.5 2v3h3M6 8.5h4.5M6 11h4.5" opacity="0.7" />
+        </svg>
+      );
+    case "mcp":
+      return (
+        <svg {...common}>
+          <path d="M6 2.5v3M10 2.5v3" />
+          <path d="M4 5.5h8v2.5a4 4 0 0 1-8 0z" />
+          <path d="M8 12v2" />
+        </svg>
+      );
+    case "golive":
+      return (
+        <svg {...common}>
+          <circle cx="8" cy="8" r="2" fill="currentColor" stroke="none" />
+          <path d="M4.5 4.5a5 5 0 0 0 0 7M11.5 4.5a5 5 0 0 1 0 7" />
+        </svg>
+      );
+    case "refresh":
+      return (
+        <svg {...common}>
+          <path d="M12.5 7.5a4.5 4.5 0 1 1-1.4-3.3M12.6 2.5v2.4h-2.4" />
+        </svg>
+      );
+    case "why":
+      return (
+        <svg {...common}>
+          <path d="M8 4.5v4.2" />
+          <circle cx="8" cy="11.4" r="0.9" fill="currentColor" stroke="none" />
+        </svg>
+      );
+    default:
+      return (
+        <svg {...common}>
+          <path d="M1.8 8s2.3-4 6.2-4 6.2 4 6.2 4-2.3 4-6.2 4-6.2-4-6.2-4z" />
+          <circle cx="8" cy="8" r="1.7" />
+        </svg>
+      );
+  }
+}
+
+/** up to this many things it could give, each shows a glimpse of what would come out; past it they are their head,
+ *  a line and a press, so six of them still fit the stage */
+const GLIMPSES = 3;
+
+/** what pressing a tap makes, as the node's kind word (the carrier's small caps line) */
+const BECOMES: Record<NeuronTap["kind"], string> = {
+  pictures: "Table",
+  outlet: "Live table",
+  port: "Live table",
+  csv: "CSV file",
+  mcp: "MCP address",
+  golive: "Live page",
+  refresh: "Live page",
+  look: "Looking",
+  why: "Nothing now",
+};
+/** what the press says, at the node's foot */
+const PRESS: Partial<Record<NeuronTap["kind"], string>> = { golive: "Go live", refresh: "Read again", mcp: "Connect", csv: "Take the file" };
+
+/**
+ * A tap as a ghosted output node in the Out field (2026-12-10, Josh: "put the potential outputs as ghosted templates
+ * on the right side as well … use the node visual language that we developed in the flow system of creation … clean
+ * and treat it with strong physicality"). Creation's node: a grey carrier you hold, a face set into it, a bay on its
+ * left where the road comes in. Ghosted, the carrier is faint and the face is only a dashed outline; under the pointer
+ * the carrier fills, the face turns to paper and the node lifts; a press sinks it and pulls it out. No colour.
+ */
+function ghostOf(t: NeuronTap, pull: (t: NeuronTap) => void, glimpse: boolean, pictures?: Array<{ src: string; name: string }>): NodeSpec {
+  const off = !!t.held || t.kind === "look" || t.kind === "why";
+  const says = t.held && t.kind === "why" ? t.held : t.says;
+  return {
+    id: `tap:${t.id}`,
+    side: "out",
+    cls: `is-ghost${off ? " is-off-ghost" : ""}`,
+    tone: "var(--color-dim)",
+    road: "maybe",
+    label: { type: t.type, title: t.name, says, busy: t.busy },
+    attrs: { "data-neuron-could": t.id },
+    body: (
+      <button
+        type="button"
+        className={`neuron-could is-${t.kind}${t.held ? " is-held" : ""}${t.busy ? " is-busy" : ""}`}
+        aria-disabled={off || undefined}
+        data-tip={t.held ?? (t.kind === "golive" || t.kind === "refresh" ? t.says : `Press to ${t.kind === "outlet" ? (t.outlet?.port ? "show its table" : "pull it into a live table") : t.kind === "port" ? "wire a live table from it" : t.kind === "csv" ? "take its rows as a file" : t.kind === "mcp" ? "connect another program" : "make it beside this"}`)}
+        data-neuron-tap={t.id}
+        data-neuron-tap-kind={t.kind}
+        {...(t.kind === "golive" ? { "data-neuron-golive": "" } : t.kind === "refresh" ? { "data-neuron-refresh": "" } : t.kind === "why" ? { "data-neuron-why": "", "data-neuron-system": t.card ?? "" } : {})}
+        {...(t.outlet ? { "data-neuron-outlet": t.outlet.id, "data-neuron-system": t.card ?? "" } : {})}
+        onClick={() => pull(t)}
+      >
+        {/* the bay its road comes into */}
+        <i className="neuron-could-bay" aria-hidden />
+        <span className="neuron-could-head">
+          <span className="neuron-could-tile" aria-hidden>
+            {t.busy ? <i className="f-dot is-live" /> : <TapMark kind={t.kind} />}
+          </span>
+          <span className="neuron-could-title">
+            <b>{t.name}</b>
+            <small>
+              {BECOMES[t.kind]}
+              {t.type !== "—" && <span className="neuron-could-type">{t.type}</span>}
+            </small>
+          </span>
+        </span>
+        <span className="neuron-could-face">
+          <span className="neuron-could-says">{says}</span>
+          {glimpse && <Glimpse t={t} pictures={t.kind === "pictures" ? pictures : undefined} />}
+        </span>
+        {!off && (
+          <span className="neuron-could-foot" aria-hidden>
+            {t.busy ? "Pulling…" : (PRESS[t.kind] ?? "Pull out")}
+            <svg width="12" height="12" viewBox="0 0 12 12" fill="none" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round" strokeLinejoin="round">
+              <path d="M2.5 6h7M6.5 3l3 3-3 3" />
+            </svg>
+          </span>
+        )}
+      </button>
+    ),
+  };
+}
+
+/** a glimpse of what would come out, ghosted: a pile's pictures as the rows they'd be, a list's rows as its first cells */
+function Glimpse({ t, pictures }: { t: NeuronTap; pictures?: Array<{ src: string; name: string }> }) {
+  if (pictures?.length)
+    return (
+      <span className="neuron-could-rows" data-neuron-glimpse="pictures">
+        {pictures.slice(0, 4).map((x, i) => (
+          <GlimpseRow key={i} src={x.src} name={x.name} />
+        ))}
+        {pictures.length > 4 && <span className="neuron-could-more">and {pictures.length - 4} more</span>}
+      </span>
+    );
+  if (t.kind === "outlet" && t.outlet)
+    return (
+      <span className="neuron-could-rows is-cells" data-neuron-glimpse="rows">
+        <span className="neuron-could-row is-cols">
+          {t.outlet.columns.slice(0, 3).map((c) => (
+            <span key={c}>{c}</span>
+          ))}
+        </span>
+        {t.outlet.sample.slice(0, 2).map((r, i) => (
+          <span key={i} className="neuron-could-row">
+            {t.outlet!.columns.slice(0, 3).map((c) => (
+              <span key={c}>{cellWords(r[c])}</span>
+            ))}
+          </span>
+        ))}
+      </span>
+    );
+  return null;
+}
+
+/** one picture as the row it would be: its thumb and its name */
+function GlimpseRow({ src, name }: { src: string; name: string }) {
+  const url = useFileSrc(src || null, true, { width: 96 });
+  return (
+    <span className="neuron-could-row">
+      <span className="neuron-could-thumb">{url && <img src={url} alt="" draggable={false} decoding="async" />}</span>
+      <span className="neuron-could-name">{name}</span>
+    </span>
   );
 }

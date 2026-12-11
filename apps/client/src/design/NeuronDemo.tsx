@@ -26,6 +26,7 @@ const SNAP: NeuronSnapshot = {
     { id: "bom", sectionId: "supply", name: "BomForm", kind: "panel", panel: "connector", connector: "bomform", ports: [port("b_in", "in", "in", "json"), port("b_out", "out", "out", "json"), port("b_crit", "Critical · undocumented", "out", "data", "critical.undocumented")], outputs: { b_crit: { rows: [{ partNumber: "05506-10254" }, { partNumber: "05506-10311" }] } } },
     { id: "part", sectionId: "supply", name: "Airform BOM", kind: "panel", panel: "app", url: "https://partform.apps.normallab.co/", ports: [] },
     { id: "crit", sectionId: "supply", name: "Critical · undocumented · from BomForm", kind: "table", colTypes: [null, null, null, null, "number"] },
+    { id: "pile", sectionId: "design", name: "Site photos", kind: "media", media: "image", src: "/design-photos/photo-1.jpg", stack: [{ src: "/design-photos/photo-2.jpg", w: 1311, h: 738, name: "Agrivoltaics.jpg" }, { src: "/design-photos/photo-3.jpg", w: 1400, h: 934, name: "Rooftop gardens.jpg" }, { src: "/design-photos/photo-4.jpg", w: 812, h: 994, name: "Airform Max.jpg" }, { src: "/design-photos/photo-5.jpg", w: 1400, h: 788, name: "Airform array.jpg" }] },
     { id: "vision", sectionId: "design", name: "Vision", kind: "panel", panel: "connector", connector: "vision", ports: [port("v_out", "out", "out", "cad")], outputs: { v_out: { name: "fan-hub-rev-c.step", url: "/files/f1" } } },
     { id: "brief", sectionId: "design", name: "Fan hub brief", kind: "note", text: "Fan hub, rev C.\nKeep the shroud under 2 kg and the hub at 6 bolts.\n\nBOM lines to BomForm by Friday; FactoryForm builds the first ten." },
     { id: "stations", sectionId: "floor", name: "Stations", kind: "table" },
@@ -202,6 +203,24 @@ export function NeuronDemo() {
           onConnect={none}
           canWrite
           onCopy={none}
+        />
+      </div>
+      <div className="design-note">A pile of pictures (2026-12-10): the pile on the ground, its words on the ground under it, what it could give as ghosted output nodes on its right</div>
+      <div data-design-neuron="pile">
+        <NeuronFrame
+          inline
+          model={buildNeuron(SNAP, { kind: "card", id: "pile" })}
+          crumbs={[
+            { label: "Grid", subject: { kind: "grid" } },
+            { label: "Design", subject: { kind: "section", id: "design" } },
+            { label: "Site photos", subject: { kind: "card", id: "pile" } },
+          ]}
+          console={{ state: "ok", lines: [] }}
+          mcp={MCP}
+          onConnect={none}
+          canWrite
+          onTap={none}
+          onGo={none}
         />
       </div>
       <div className="adapt-row">

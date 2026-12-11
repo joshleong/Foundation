@@ -180,10 +180,11 @@ test("1 · #/design: lanes by type, packets only where something flows, a connec
     expect(Math.abs(card.x + card.width / 2 - (col.x + col.width / 2)), "the card in the middle of its column").toBeLessThan(3);
     await expect.poll(() => view.locator("path.neuron-link").evaluateAll((ps) => ps.filter((p) => (p.getAttribute("d") ?? "").startsWith("M")).length)).toBe(nodes);
     expect(await view.locator("path.neuron-link").first().evaluate((e) => getComputedStyle(e).strokeDasharray)).toBe("none");
-    // what it could give, as taps on its right edge: the connector's lists (one being pulled, one pulled), a table's
-    // rows as a file, the address for other programs; a page not live offers to go live
-    const taps = view.locator("[data-neuron-taps]");
-    expect(Math.abs((await taps.boundingBox())!.x + (await taps.boundingBox())!.width - (col.x + col.width)), "on the node's right edge").toBeLessThan(2);
+    // what it could give, as ghosted output nodes in the Out field (2026-12-10): the connector's lists (one being
+    // pulled, one pulled), a table's rows as a file, the address for other programs; a page not live offers to go live
+    const could = view.locator("[data-neuron-could]");
+    expect((await could.first().boundingBox())!.x, "right of the node, in the Out field").toBeGreaterThan(col.x + col.width);
+    await expect(view.locator('g.neuron-road[data-road^="tap:"]')).toHaveCount(await could.count());
     await expect(view.locator('[data-neuron-tap][data-neuron-system="bom"][data-neuron-outlet]')).toHaveCount(3);
     await expect(view.locator('[data-neuron-tap][data-neuron-outlet="costs"]')).toHaveClass(/is-busy/);
     await expect(view.locator('[data-neuron-tap][data-neuron-outlet="critical.undocumented"]')).toContainText("pulled");
@@ -255,16 +256,11 @@ test("1 · #/design: lanes by type, packets only where something flows, a connec
     await view.locator('[data-neuron-grip="l"]').dblclick();
     await expect.poll(async () => Math.round((await view.locator(".neuron-column").boundingBox())!.width)).toBe(Math.round(c0.width));
 
-    // a tap pulled out past the node's edge becomes a node of its own (other programs), and goes back on its ✕
-    // the taps lie in the room above the pane and scroll past it (2026-12-10): bring this one into view first
+    // a ghosted output pressed is made: other programs becomes a node of its own, and goes back on its ✕
     await view.locator('[data-neuron-tap="mcp"]').scrollIntoViewIfNeeded();
-    const tap = (await view.locator('[data-neuron-tap="mcp"]').boundingBox())!;
-    await ada.mouse.move(tap.x + 20, tap.y + tap.height / 2);
-    await ada.mouse.down();
-    await ada.mouse.move(tap.x + tap.width + 120, tap.y + tap.height / 2 + 30, { steps: 8 });
-    await expect(ada.locator("[data-neuron-tapghost]")).toHaveClass(/is-out/);
-    if (when === "night") await demo.screenshot({ path: `${SHOTS}/14_design-tap-pulled-out-night.png` });
-    await ada.mouse.up();
+    await view.locator('[data-neuron-tap="mcp"]').hover();
+    if (when === "night") await demo.screenshot({ path: `${SHOTS}/14_design-could-give-hover-night.png` });
+    await view.locator('[data-neuron-tap="mcp"]').click();
     await expect(view.locator('[data-neuron-node="mcp"]')).toBeVisible();
     await expect(view.locator('[data-neuron-tap="mcp"]')).toHaveCount(0);
     await expect(view.locator('g.neuron-road[data-road="mcp"]')).toHaveCount(1);

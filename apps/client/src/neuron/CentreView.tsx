@@ -13,7 +13,6 @@
 import { useState } from "react";
 import { isTicked, parsePlaceRaw, type ColumnType } from "@foundation/protocol";
 import { useFileSrc } from "../lib/fileSrc";
-import { toneOf } from "../shell/ports";
 import type { NeuronCentre, NeuronGive, NeuronPrimitive } from "./centre";
 
 const NOTE_LINES = 6;
@@ -41,8 +40,7 @@ const clock = (ms: number) => {
   return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`;
 };
 
-function Primitive({ p, glyph, kindWord }: { p: NeuronPrimitive; glyph: string; kindWord: string }) {
-  const [size, setSize] = useState<string | null>(null);
+function Primitive({ p, glyph, kindWord, onSize }: { p: NeuronPrimitive; glyph: string; kindWord: string; onSize: (size: string) => void }) {
   if (p.kind === "note") {
     const lines = p.text.split("\n").filter((l, i, all) => l.trim() || (i > 0 && all[i - 1].trim()));
     return (
@@ -123,14 +121,11 @@ function Primitive({ p, glyph, kindWord }: { p: NeuronPrimitive; glyph: string; 
               const depth = order.length - 1 - k;
               return (
                 <span key={i} className="neuron-prim-sheet" data-depth={depth}>
-                  <Thumb src={p.pictures[i].src} name={p.pictures[i].name} onSize={depth === 0 ? (w, h) => setSize(`${w}×${h}`) : undefined} />
+                  <Thumb src={p.pictures[i].src} name={p.pictures[i].name} onSize={depth === 0 ? (w, h) => onSize(`${w} × ${h}`) : undefined} />
                 </span>
               );
             })}
           </div>
-          <span className="neuron-prim-more">
-            {[p.pictures.length > 1 ? `a pile of ${p.pictures.length} pictures, ${p.at + 1} on top` : "a picture", p.format, size].filter(Boolean).join(" · ")}
-          </span>
         </div>
       );
     }
@@ -162,13 +157,14 @@ function Primitive({ p, glyph, kindWord }: { p: NeuronPrimitive; glyph: string; 
   );
 }
 
+/** one way in or out, as a line of the ledger: its name and type, who reads it, its shape and what is on it now. No
+ *  colour: the type is a word (2026-12-10, Josh: "don't use the color accents") */
 function Give({ g }: { g: NeuronGive }) {
   const out = g.dir === "out";
-  const who = g.readers ? (out ? `→ ${g.readers}` : `← ${g.readers}`) : out ? "nothing reads it" : "nothing wired in";
+  const who = g.readers ? (out ? `to ${g.readers}` : `from ${g.readers}`) : out ? "nothing reads it" : "nothing wired in";
   return (
     <li
       className={`neuron-give is-${g.how}${g.readers ? " is-read" : ""}`}
-      style={{ "--tone": toneOf(g.type) } as React.CSSProperties}
       data-neuron-give={g.port}
       data-neuron-give-dir={g.dir}
       data-neuron-give-type={g.type}
@@ -176,21 +172,25 @@ function Give({ g }: { g: NeuronGive }) {
       data-tip={g.meets ? `${out ? "To" : "From"} ${g.meets}` : undefined}
     >
       <span className="neuron-give-head">
-        <i className="neuron-give-plug" aria-hidden />
         <b>{g.name}</b>
-        <span className="neuron-give-who">{g.how === "formula" ? "formula only" : g.how === "map" ? (g.readers ? "bound" : "not bound") : who}</span>
+        <span className="neuron-give-type">{g.type}</span>
       </span>
-      <span className="neuron-give-shape">{g.shape}</span>
+      <span className="neuron-give-shape">
+        {g.shape}
+        {g.how !== "formula" && <span className="neuron-give-who"> · {g.how === "map" ? (g.readers ? "bound" : "not bound") : who}</span>}
+      </span>
       {g.sample && <span className="neuron-give-sample">{g.sample}</span>}
     </li>
   );
 }
 
-function Side({ dir, list, none }: { dir: "in" | "out"; list: NeuronGive[]; none?: string }) {
+function Side({ dir, list: all, none }: { dir: "in" | "out"; list: NeuronGive[]; none?: string }) {
+  // a side with its own sentence (nothing by a wire) says the formula-only lines in it already
+  const list = none ? all.filter((g) => g.how !== "formula") : all;
   return (
     <section className={`neuron-io-side is-${dir}`} aria-label={dir === "in" ? "What comes into it" : "What leaves it"} data-neuron-io={dir}>
       <span className="neuron-io-cap">
-        {dir === "in" ? "Takes in" : "Sends out"} <span className="neuron-field-count">{list.filter((g) => g.how !== "formula").length}</span>
+        {dir === "in" ? "Takes in" : "Sends out"} <span className="neuron-io-count">{list.filter((g) => g.how !== "formula").length}</span>
       </span>
       {list.length > 0 && <ul>{list.map((g) => <Give key={`${g.dir}:${g.port}`} g={g} />)}</ul>}
       {none && (
@@ -202,15 +202,43 @@ function Side({ dir, list, none }: { dir: "in" | "out"; list: NeuronGive[]; none
   );
 }
 
-/** the card itself, and its ins and outs, typed */
-export function CentreView({ centre, glyph, kindWord, meta }: { centre: NeuronCentre; glyph: string; kindWord: string; /** words about it, under the primitive (a picture or a pile: under its preview) */ meta?: React.ReactNode }) {
+/** a picture's or a pile's facts, as figures with their names under them */
+function factsOf(p: NeuronPrimitive, size: string | null): Array<[string, string]> {
+  if (p.kind !== "media" || p.media !== "image") return [];
+  const n = p.pictures.length;
+  return [
+    ...(n > 1 ? ([["Pictures", String(n)], ["On top", `${p.at + 1} of ${n}`]] as Array<[string, string]>) : []),
+    ...(size ? ([["Size", size]] as Array<[string, string]>) : []),
+    ...(p.format ? ([["Format", p.format]] as Array<[string, string]>) : []),
+  ];
+}
+
+/**
+ * The card itself, then its ledger: its facts as figures, and what it takes in and sends out
+ * in two columns (2026-12-10, Josh: "the meta data text can be better organized at the bottom … better fonts and
+ * padding and spacing"). One reading order, left to right and top to bottom, hairlines between the parts.
+ */
+export function CentreView({ centre, glyph, kindWord }: { centre: NeuronCentre; glyph: string; kindWord: string }) {
+  const [size, setSize] = useState<string | null>(null);
+  const facts = factsOf(centre.primitive, size);
   return (
     <div className="neuron-centre" data-neuron-centre={centre.primitive.kind}>
-      <Primitive p={centre.primitive} glyph={glyph} kindWord={kindWord} />
-      {meta}
-      <div className="neuron-io">
-        <Side dir="in" list={centre.takes} none={centre.takesNone} />
-        <Side dir="out" list={centre.gives} none={centre.givesNone} />
+      <Primitive p={centre.primitive} glyph={glyph} kindWord={kindWord} onSize={setSize} />
+      <div className="neuron-ledger" data-neuron-ledger>
+        {facts.length > 0 && (
+          <dl className="neuron-facts" data-neuron-facts>
+            {facts.map(([k, v]) => (
+              <div key={k}>
+                <dt>{k}</dt>
+                <dd>{v}</dd>
+              </div>
+            ))}
+          </dl>
+        )}
+        <div className="neuron-io">
+          <Side dir="in" list={centre.takes} none={centre.takesNone} />
+          <Side dir="out" list={centre.gives} none={centre.givesNone} />
+        </div>
       </div>
     </div>
   );
