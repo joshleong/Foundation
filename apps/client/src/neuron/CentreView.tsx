@@ -203,6 +203,9 @@ function Side({ dir, list: all, none }: { dir: "in" | "out"; list: NeuronGive[];
   );
 }
 
+/** longer than this, a fact is words, not a figure: it takes its own row in the ledger */
+const FIGURE = 14;
+
 /** a picture's or a pile's facts, as figures with their names under them */
 function factsOf(p: NeuronPrimitive, size: string | null): Array<[string, string]> {
   if (p.kind !== "media" || p.media !== "image") return [];
@@ -231,7 +234,8 @@ export function CentreView({ centre, glyph, kindWord, cardId }: { centre: Neuron
         {facts.length > 0 && (
           <dl className="neuron-facts" data-neuron-facts>
             {facts.map(([k, v]) => (
-              <div key={k}>
+              // a figure (5, 1 of 5, 1400 × 788) sits in a cell; words (where a table's rows come from) take the row
+              <div key={k} className={v.length > FIGURE ? "is-words" : undefined}>
                 <dt>{k}</dt>
                 <dd>{v}</dd>
               </div>

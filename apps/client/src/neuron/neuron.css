@@ -2045,6 +2045,8 @@ a.neuron-commit-sha:hover {
 .neuron-facts {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(88px, 1fr));
+  /* figures fill the row first, words below them */
+  grid-auto-flow: row dense;
   gap: var(--space-4) var(--space-5);
   margin: 0;
 }
@@ -2068,6 +2070,17 @@ a.neuron-commit-sha:hover {
   font: 600 var(--text-16) / 1.2 var(--font-display);
   font-variant-numeric: tabular-nums;
   letter-spacing: -0.01em;
+}
+/* words, not a figure (where a table's rows come from, by whom): the whole row, body type, wrapped */
+.neuron-facts > .is-words {
+  grid-column: 1 / -1;
+}
+.neuron-facts > .is-words dd {
+  overflow: visible;
+  white-space: normal;
+  font: 500 var(--text-13) / 1.45 var(--font-sans);
+  letter-spacing: 0;
+  text-wrap: pretty;
 }
 .neuron-io {
   display: grid;
