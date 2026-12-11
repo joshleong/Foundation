@@ -588,3 +588,187 @@ body.is-connecting .section-foot,
 .picked-bar {
   pointer-events: auto;
 }
+
+/* ==== The head as a ribbon (2026-12-10, Josh: "the tools for a section should show up on roll over of that panel, and
+   should collapse when leaving, let's try two rows, with more short titles of the features as well, in a more ribbon
+   like interface"). Out on the pointer (SectionView onSectionEnter/Leave), the head is taller and holds its tools in
+   groups: Shape, Add, Run, Section, Keep. In each, every tool is its glyph and one short word, two to a column, filling
+   down then across; the group's caption is small under it, and a hairline parts one group from the next. No wells, no
+   paper of their own: the carrier is the ribbon. ==== */
+.section-card.section-card:not(.is-mini) {
+  --sec-head: 100px;
+}
+/* more room round the ribbon (2026-12-10, Josh: "the header should be given more padding for the menu") */
+.section-card.section-card > .section-head {
+  align-items: stretch;
+  gap: 0;
+  padding: var(--space-3) var(--space-4) var(--space-2);
+}
+.section-card.section-card > .section-head > .section-tools {
+  height: auto;
+  align-items: stretch;
+  gap: 0;
+}
+/* a group: its tools in two rows, its caption under them */
+.section-card.section-card > .section-head :is(.sec-layout, .section-tools > .sec-group) {
+  position: relative;
+  display: flex;
+  align-items: flex-start;
+  justify-content: center;
+  height: auto;
+  padding: 0 var(--space-4) 22px;
+  border-left: 0;
+  background: none;
+  box-shadow: none;
+  border-radius: 0;
+}
+/* a hairline parts each group from the one before (Shape is always first): a border, not an offset shade, which left
+   a faint line along the groups' top at half-pixel positions */
+.section-card.section-card > .section-head .section-tools > .sec-group {
+  box-shadow: none;
+  border-left: 1px solid var(--line);
+}
+.section-card.section-card > .section-head :is(.sec-layout-items, .section-tools > .sec-group) {
+  display: grid;
+  /* a distinct grid: two rows, and every column the same width ("a more distinct grid for icons") */
+  grid-template-rows: 28px 28px;
+  grid-auto-flow: column;
+  grid-auto-columns: var(--rib-col, 84px);
+  column-gap: var(--space-1);
+  row-gap: var(--space-1);
+  align-items: center;
+}
+.section-card.section-card > .section-head .section-tools > .sec-group:empty {
+  display: none;
+}
+/* what wraps a few tools joins its group's two rows */
+.section-card.section-card > .section-head :is(.sec-lay, .section-rest) {
+  display: contents;
+}
+/* the caption, small and quiet, under its group */
+.section-card.section-card > .section-head [data-cap]::after {
+  content: attr(data-cap);
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 2px;
+  color: var(--color-dim);
+  /* "labels below for each ribbon section, in the middle, smaller and with more padding" */
+  font: 500 9px / 12px var(--font-sans);
+  letter-spacing: 0.1em;
+  text-align: center;
+  text-transform: uppercase;
+  white-space: nowrap;
+  pointer-events: none;
+}
+/* a tool: its glyph and its word */
+.section-card.section-card > .section-head :is(.sec-tool, .sec-word, .sec-agents-chip, .section-tools .icon-btn) {
+  display: inline-flex;
+  align-items: center;
+  justify-content: flex-start;
+  gap: 6px;
+  width: 100%;
+  min-width: 0;
+  height: 28px;
+  padding: 0 var(--space-2) 0 var(--space-1);
+  border: 0;
+  border-radius: var(--radius-paper);
+  background: transparent;
+  box-shadow: none;
+  color: var(--ink-soft);
+  font: 500 var(--text-12) / 1 var(--font-sans);
+  white-space: nowrap;
+}
+.section-card.section-card > .section-head .sec-tool-glyph {
+  display: inline-grid;
+  place-items: center;
+  width: 18px;
+  height: 18px;
+  flex: none;
+  font-size: 15px;
+  line-height: 1;
+}
+.section-card.section-card > .section-head .sec-tool-word {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 4px;
+}
+@media (hover: hover) {
+  .section-card.section-card > .section-head :is(.sec-tool, .sec-word, .sec-agents-chip, .section-tools .icon-btn):not(:disabled):hover {
+    background: color-mix(in srgb, var(--color-frost) 8%, transparent);
+    color: var(--ink);
+  }
+}
+.section-card.section-card > .section-head .sec-tool.sec-lay-opt.is-on {
+  background: color-mix(in srgb, var(--color-frost) 9%, transparent);
+  color: var(--ink);
+  box-shadow: inset 0 0 0 1px var(--face-line);
+}
+.section-card.section-card > .section-head .sec-word.sec-delete:not(:disabled) {
+  color: var(--color-danger, var(--color-warn));
+}
+.section-card.section-card > .section-head .sec-more-n {
+  color: var(--color-dim);
+  font-variant-numeric: tabular-nums;
+}
+/* a narrow section: the words go and the glyphs stay, still two to a column; narrower still, Shape folds to one press */
+@container sechead (max-width: 900px) {
+  .section-card.section-card > .section-head .sec-tool-word,
+  .section-card.section-card > .section-head [data-cap]::after {
+    display: none;
+  }
+  .section-card.section-card > .section-head :is(.sec-layout, .section-tools > .sec-group) {
+    padding-bottom: 0;
+    align-self: center;
+  }
+  /* (the head is the container: its own size can't style it, so the groups take the narrow column) */
+  .section-card.section-card > .section-head :is(.sec-layout-items, .section-tools > .sec-group) {
+    --rib-col: 32px;
+  }
+  .section-card.section-card > .section-head :is(.sec-tool, .sec-word, .sec-agents-chip, .section-tools .icon-btn) {
+    justify-content: center;
+  }
+  .section-card.section-card > .section-head :is(.sec-tool, .sec-word, .sec-agents-chip, .section-tools .icon-btn) {
+    gap: 0;
+    padding: 0 4px;
+    font-size: 0;
+  }
+  .section-card.section-card > .section-head .sec-agents-chip :is(svg, .f-dot) {
+    font-size: var(--text-12);
+  }
+}
+/* Shape's one fold press is for a narrow section only (App.css folds its tools under it below 760 px) */
+.section-card.section-card > .section-head .sec-layout > .sec-layout-more {
+  display: none;
+}
+@container sechead (max-width: 760px) {
+  .section-card.section-card > .section-head .sec-layout > .sec-layout-more {
+    display: inline-flex;
+  }
+  .section-card.section-card > .section-head .sec-layout:not(.is-out) > .sec-layout-items {
+    display: none;
+  }
+}
+
+/* ==== Inside the section, pushed in (2026-12-10, Josh: "I think the new section menu should still be part of the
+   larger section card … actually push back into the section, and zoom out the section contents just a little bit to
+   maintain the same perspective"): the head and foot push in from the panel's edges as before, nothing goes past
+   them, and the paper under the name row zooms out from its top to the room they leave (--sec-fit, SectionView), so
+   everything on it still shows, smaller. Closing, it springs back. ==== */
+.section-card.section-card.is-chrome-open:not(.is-mini, .expanded) > .section-body.section-body:not(:has(.hosted-app)) {
+  translate: 0 var(--sec-head, 100px);
+  scale: var(--sec-fit, 1);
+  transform-origin: 50% 0;
+  clip-path: none;
+}
+.section-card > .section-body {
+  transition:
+    translate var(--dur-pane) var(--ease-spring),
+    scale var(--dur-pane) var(--ease-spring),
+    clip-path var(--dur-quick) var(--ease-out-soft);
+}
+@media (prefers-reduced-motion: reduce) {
+  .section-card > .section-body {
+    transition: none;
+  }
+}

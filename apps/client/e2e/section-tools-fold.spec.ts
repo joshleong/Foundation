@@ -34,9 +34,10 @@ async function widen(page: Page, w: number) {
 const fit = (page: Page, id: string) =>
   page.evaluate((id) => {
     const card = document.querySelector(`.section-card[data-section-id="${id}"]`)!;
-    const head = card.querySelector(".section-header")!.getBoundingClientRect();
+    // the tools stand on the head (its ribbon since 2026-12-10), Shape on its left
+    const head = card.querySelector(".section-head")!.getBoundingClientRect();
     const bar = card.querySelector(".section-tools")!.getBoundingClientRect();
-    const left = [...card.querySelector(".section-header")!.children]
+    const left = [...card.querySelector(".section-head")!.children]
       .filter((el) => !el.classList.contains("section-tools") && getComputedStyle(el).position !== "absolute")
       .reduce((r, el) => Math.max(r, el.getBoundingClientRect().right), head.left);
     const more = card.querySelector("[data-sec-more]");
@@ -72,8 +73,9 @@ test("a section's tools fold into More as it narrows, and More opens a sheet of 
   }
   expect(last).toBeGreaterThan(0);
 
-  // More opens the sheet: one tile per folded tool, the first one focused, on the screen inside the window
-  id = await widen(page, 440);
+  // More opens the sheet: one tile per folded tool, the first one focused, on the screen inside the window (at 360: two
+  // rows of tools hold everything a 440 wide section has, 2026-12-10)
+  id = await widen(page, 360);
   await card.hover({ position: { x: 60, y: 120 } });
   const n = (await fit(page, id)).more;
   await card.locator("[data-sec-more]").click();
@@ -109,8 +111,9 @@ test("a section's tools fold into More as it narrows, and More opens a sheet of 
   await expect(sheet).toHaveCount(0);
 
   // a tile does what the button does (2026-12-09: the neuron view is the section's own mark now, never folded;
-  // what folds is what you add): a folded note is made
+  // what folds is what you add): a folded note is made (the ribbon comes out a beat after the pointer: let it)
   await card.hover({ position: { x: 60, y: 120 } });
+  await settle(page, 400);
   await card.locator("[data-sec-more]").click();
   const tile = sheet.locator(".tool-tile").first();
   const kind = await tile.getAttribute("data-tool");
@@ -157,9 +160,10 @@ test("one VM button: Docker, Kiri or QEMU, light to heavy", async ({ browser }) 
   await expect(menu).toBeVisible();
   await expect(vm).toHaveAttribute("aria-expanded", "true");
   // and, since 2026-12-05, a computer on the tailnet (tailnet-remote.spec.ts)
-  await expect(menu.locator(".vm-choice")).toHaveCount(4);
-  expect(await menu.locator(".vm-choice").evaluateAll((els) => els.map((el) => (el as HTMLElement).dataset.vm))).toEqual(["docker", "kiri", "qemu", "tailnet"]);
-  expect(await menu.locator(".vm-weight-word").allInnerTexts()).toEqual(["Light", "Medium", "Heavy", "Remote"]);
+  // (the apps a machine can host follow as rows of their own, data-hosted)
+  await expect(menu.locator(".vm-choice[data-vm]")).toHaveCount(4);
+  expect(await menu.locator(".vm-choice[data-vm]").evaluateAll((els) => els.map((el) => (el as HTMLElement).dataset.vm))).toEqual(["docker", "kiri", "qemu", "tailnet"]);
+  expect(await menu.locator(".vm-choice[data-vm] .vm-weight-word").allInnerTexts()).toEqual(["Light", "Medium", "Heavy", "Remote"]);
   // the weight: one, two, three of three bars in the accent
   for (const [i, w] of [1, 2, 3].entries()) await expect(menu.locator(`.vm-choice >> nth=${i}`).locator(".vm-weight")).toHaveClass(new RegExp(`is-${w}`));
   await expect(menu.locator(".vm-choice").first()).toBeFocused();

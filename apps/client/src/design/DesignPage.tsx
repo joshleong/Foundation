@@ -18,6 +18,7 @@ import { PeopleSectionView, type ServerRole, type ServerUser } from "../settings
 import { CouncilView, type CouncilSeat } from "../characters/Council";
 import { AgentInfoBody } from "../characters/AgentInfo";
 import { RunCard } from "../characters/RunCard";
+import { ThoughtChain } from "../characters/ThoughtChain";
 import { readyCharacters, useRoster } from "../characters/roster";
 import { ShibaDot } from "../today/notices";
 import { ShibaTalk } from "../today/ShibaTalk";
@@ -48,7 +49,7 @@ import { CouncilGlyph } from "../characters/CouncilGlyph";
 import { TrailSpecimen } from "../trail/TrailGrid";
 import { TraceView, type TraceRun } from "../characters/RunTrace";
 import type { TrailLane } from "../trail/model";
-import { FitGlyph, LayoutGlyph } from "../components/SectionView";
+import { FitGlyph, LayGlyph, LayoutGlyph } from "../components/SectionView";
 import { ArchiveGlyph, MoreGlyph, SectionToolsGlyph, ToolSheetBody, TrashGlyph, VM_CHOICES, VmGlyph, VmMenuBody, sectionTools } from "../components/SectionTools";
 import { SectionStartBody } from "../components/SectionStartPicker";
 import type { Section } from "../state/store";
@@ -252,6 +253,7 @@ import "../panels/tool.css";
 import { NodeSpecimens } from "./NodeSpecimens";
 import { ToolSpecimens } from "./ToolSpecimens";
 import { ReviewSpecimens } from "./ReviewSpecimens";
+import { NeuronGlyph } from "../neuron/NeuronGlyph";
 import { NeuronDemo } from "./NeuronDemo";
 import { TwinSpecimens } from "./TwinSpecimens";
 import { AgentsMayLine, AgentUseLine, DesktopWell, ViewSwitch } from "../panels/MachineViewDesktop";
@@ -681,12 +683,13 @@ function DesignSections() {
         </div>
       </Section>
 
-      <Section title="Shape" note="Paper 3 · card 5 · pane 8 · pill 999 — nothing in between; corners stay quiet. Space 2/4/8/12/16/24/32.">
+      <Section title="Shape" note="Paper 3 · card 5 · pane 8 · pill 999 — nothing in between; corners stay quiet. The one exception is an agent's thought bubble, 18: a pill while it is one line, as round as one once it wraps. Space 2/4/8/12/16/24/32.">
         <div className="shapes">
           {[
             ["paper", "3"],
             ["card", "5"],
             ["pane", "8"],
+            ["bubble", "18"],
             ["pill", "999"],
           ].map(([n, v]) => (
             <div key={n} className="shape" style={{ borderRadius: `var(--radius-${n})` }}>
@@ -1186,21 +1189,6 @@ function DesignSections() {
             <div className="effect-label">Talking: the words as they're heard; the pill sends them when you stop (Esc drops them)</div>
           </div>
           <div className="oncall-cell">
-            <div className="frame-anchor chrome-bar oncall-static is-hover" style={{ width: 240 }}>
-              <div className="frame-card">
-                <div className="frame-header" style={{ height: 30 }}>
-                  <span className="frame-title">▤ Launch notes</span>
-                  <div className="header-actions">
-                    <span className="icon-btn">✥</span>
-                    <span className="icon-btn">✕</span>
-                  </div>
-                </div>
-                <div className="frame-body oncall-body">Card at rest: no bar. Hover: the bar drops in over the top edge.</div>
-              </div>
-            </div>
-            <div className="effect-label">A card, hovered</div>
-          </div>
-          <div className="oncall-cell">
             <div className="frame-anchor chrome-icons oncall-static is-hover" style={{ width: 200 }}>
               <div className="frame-card">
                 <div className="frame-body oncall-media" />
@@ -1226,130 +1214,7 @@ function DesignSections() {
             </div>
             <div className="effect-label">Section at rest: its panel. The name (press to rename), its place and count; top right, Archive and the section's menu. No grey, no tools</div>
           </div>
-          <div className="oncall-cell">
-            <div className="section-card oncall-static oncall-section is-chrome-open has-foot-out" style={{ width: 960, height: 240 }} data-chrome="open">
-              <div className="section-header" style={{ height: 42 }}>
-                <span className="section-name">Design</span>
-                <span className="section-coords">B1</span>
-                <span className="section-count">3</span>
-                <div className="sec-face-tools">
-                  <span className="sec-face-btn sec-menu is-on"><SectionToolsGlyph /></span>
-                </div>
-              </div>
-              <div className="section-head">
-                <div className="sec-layout">
-                  <div className="sec-layout-items">
-                    <span className="sec-tool">◫</span>
-                    <span className="sec-tool">⬓</span>
-                    <span className="sec-tool"><FitGlyph /></span>
-                    <span className="sec-tool">▦</span>
-                  </div>
-                </div>
-                <div className="section-tools">
-                  <div className="sec-group sec-add">
-                    <span className="sec-tool">⊞</span>
-                    <span className="sec-tool">◍</span>
-                    <span className="sec-tool">¶</span>
-                    <span className="sec-tool">T</span>
-                    <span className="sec-tool">⇪</span>
-                  </div>
-                  <div className="sec-group sec-meta">
-                    <span className="sec-tool sec-agent"><CouncilGlyph size={16} /></span>
-                  </div>
-                  <div className="sec-group sec-ends">
-                    <span className="sec-word sec-archive"><ArchiveGlyph />Archive</span>
-                    <span className="sec-word sec-delete"><TrashGlyph />Delete</span>
-                  </div>
-                </div>
-              </div>
-              <div className="section-foot is-out">
-                <span className="sec-foot-tool"><span className="sec-foot-glyph"><VmGlyph /></span>VM</span>
-                <span className="sec-foot-tool"><span className="sec-foot-glyph">◳</span>Open an app</span>
-              </div>
-            </div>
-            <div className="effect-label">Its menu pressed: the grey head pushes out from behind the panel's top and the foot from behind its bottom, inside the section's own rectangle (no neighbour moves), and the panel's edge moves in by the head's 48 px. On the head: its shape · what you add · its marks · Archive and Delete (Delete asks first). On the foot: what runs in it. 28 px presses, 14 px words</div>
-          </div>
-          <div className="oncall-cell">
-            <div className="section-card oncall-static oncall-section is-hover" style={{ width: 420, height: 170 }}>
-              <div className="section-header" style={{ height: 42 }}>
-                <span className="section-name">Notes</span>
-                <span className="section-coords">C1</span>
-                <div className="sec-layout is-out">
-                  <span className="sec-tool sec-layout-more"><LayoutGlyph /></span>
-                  <div className="sec-layout-items">
-                    <span className="sec-tool">◫</span>
-                    <span className="sec-tool">⬓</span>
-                    <span className="sec-tool"><FitGlyph /></span>
-                    <span className="sec-tool">▦</span>
-                  </div>
-                </div>
-              </div>
-            </div>
-            <div className="effect-label">A narrow section (under 760 wide): its shape folds into one button, pressed here</div>
-          </div>
-          <div className="oncall-cell">
-            <div className="section-card oncall-static oncall-section is-hover" style={{ width: 460, height: 64 }}>
-              <div className="section-header" style={{ height: 42 }}>
-                <span className="section-name">Notes</span>
-                <span className="section-coords">C1</span>
-                <div className="sec-layout">
-                  <span className="sec-tool sec-layout-more"><LayoutGlyph /></span>
-                </div>
-                <div className="section-tools is-sheet">
-                  <div className="sec-group">
-                    <span className="sec-tool">◳</span>
-                    <span className="sec-tool">⊞</span>
-                    <span className="sec-tool">¶</span>
-                    <span className="sec-tool">⇪</span>
-                  </div>
-                  <div className="sec-group">
-                    <span className="sec-tool sec-more is-on"><MoreGlyph /><span className="sec-more-n">5</span></span>
-                  </div>
-                  <div className="sec-group">
-                    <span className="sec-tool sec-agent"><CouncilGlyph size={14} /></span>
-                    <span className="sec-tool">✕</span>
-                  </div>
-                </div>
-              </div>
-            </div>
-            <div className="tool-sheet is-static" role="menu" aria-label="More tools for Notes">
-              <ToolSheetBody title="Notes" tools={DEMO_FOLDED} onPick={() => {}} />
-            </div>
-            <div className="effect-label">
-              The tools on the right, too narrow for all of them: the ones it can spare (lowest first: the VM, the neuron view, the map, the voice
-              note) fold into <b>⋯ 4</b>. Pressed, a sheet on the screen (not scaled with the grid) under it: each tool as a tile, a 76 × 58 picture of
-              what it makes on its group's tint (add pulse, machines moss, see volt), its name and a sentence; the VM as its three kinds, each with its
-              weight. Arrows move, Esc closes
-            </div>
-          </div>
-          <div className="oncall-cell">
-            <div className="section-card oncall-static oncall-section is-hover" style={{ width: 460, height: 64 }}>
-              <div className="section-header" style={{ height: 42 }}>
-                <span className="section-name">Lab</span>
-                <span className="section-coords">D1</span>
-                <div className="section-tools is-sheet">
-                  <div className="sec-group">
-                    <span className="sec-tool">⊞</span>
-                    <span className="sec-tool">¶</span>
-                  </div>
-                  <div className="sec-group">
-                    <span className="sec-tool sec-has-menu is-on"><VmGlyph /></span>
-                  </div>
-                  <div className="sec-group">
-                    <span className="sec-tool sec-agent"><CouncilGlyph size={14} /></span>
-                  </div>
-                </div>
-              </div>
-            </div>
-            <div className="tool-sheet vm-menu is-static" role="menu" aria-label="VM for Lab">
-              <VmMenuBody choices={VM_CHOICES} onPick={() => {}} apps={HOSTED_SPECIMEN} />
-            </div>
-            <div className="effect-label">
-              One <b>VM</b> button (a notch in its corner says it opens a menu), pressed: Docker, Kiri or QEMU, lightest first. Each carries its weight as
-              one, two or three bars in the machines' moss, the word beside its name, and a sentence. Docker and Kiri make a machine card set to that
-              engine; QEMU, the full-OS setup. Nothing starts until a person presses Start
-            </div>
-          </div>
+          <SectionRibbonSpecimens />
           <div className="oncall-cell">
             <div className="tool-sheet section-start-sheet is-static" role="menu" aria-label="Start the new section as">
               <SectionStartBody hover="note" onPick={() => {}} />
@@ -1401,7 +1266,7 @@ function DesignSections() {
 
       <Section
         title="Using a card"
-        note={`No card takes the wheel: over a live app, a map, a terminal or a list, the wheel pans the grid and ${IS_MAC ? "⌘" : "Ctrl"}-wheel always zooms it. ${IS_MAC ? "⌥" : "Alt"}-wheel scrolls through a card with more in it than fits (a small mark on the card says so until you dismiss it). ${keys("mod+click")} puts a card in use (a 2 px blue ring; it alone takes the pointer and the wheel until Esc, a click elsewhere, or a pan). Holding ${IS_MAC ? "⌘" : "Ctrl"} rings the card a click would use. ${keys("mod+enter")} or ⤢ opens it full screen: the card itself, not a copy (an app doesn't reload), under a 44 px bar with its name and the way back. A card's bar (30 px, on hover) is given room: what's in the card moves down 38 px for it and nothing else moves. Scroll bars are a 2 px light line, 1 px in from the edge, there while the pointer is on the pane or it scrolls. The resize corner is a 1 px gleam on the card's corner, there only while the pointer is on the card. A card that would lose something (a character) asks before it's removed.`}
+        note={`No card takes the wheel: over a live app, a map, a terminal or a list, the wheel pans the grid and ${IS_MAC ? "⌘" : "Ctrl"}-wheel always zooms it. ${IS_MAC ? "⌥" : "Alt"}-wheel scrolls through a card with more in it than fits (a small mark on the card says so until you dismiss it). ${keys("mod+click")} puts a card in use (a 2 px blue ring; it alone takes the pointer and the wheel until Esc, a click elsewhere, or a pan). Holding ${IS_MAC ? "⌘" : "Ctrl"} rings the card a click would use. ${keys("mod+enter")} or ⤢ opens it full screen: the card itself, not a copy (an app doesn't reload), under a 44 px bar with its name and the way back. A card's bar (30 px, on hover) is given room: what's in the card moves down 38 px for it and nothing else moves. Scroll bars are a 2 px light line, 1 px in from the edge, there while the pointer is on the pane or it scrolls. A resize is said by the carrier: the side or corner of the rim under the pointer takes a darker step of its tone; nothing at rest, no gleam or handle on the face. A card that would lose something (a character) asks before it's removed.`}
       >
         <div className="adapt-row">
           <div className="oncall-cell">
@@ -2506,11 +2371,7 @@ function NoteDemo() {
     <div className="adapt-row note-demo">
       <div className="oncall-cell">
         {box(false)}
-        <div className="effect-label">At rest</div>
-      </div>
-      <div className="oncall-cell">
-        {box(true)}
-        <div className="effect-label">Writing: the caret is in bold text; the two As set the note's text size</div>
+        <div className="effect-label">At rest: the words alone on the note's paper. Writing in it, its bar and its formatting tray come out as one carrier (Using a card)</div>
       </div>
       <div className="oncall-cell">
         <div className="rich-kinds is-specimen" role="menu" aria-label="Text style">
@@ -3167,11 +3028,55 @@ function CouncilDemo() {
       <div data-design-council-main style={{ display: "flow-root" }}>
         <CouncilView title="Supply" kind="section" seats={seats} ghost={others[3]} canAsk onSay={() => {}} onAdd={() => {}} onAbout={() => {}} onPanel={() => {}} onClose={() => {}} inline />
       </div>
+      {/* 2026-12-10 (Josh): two agents working together face each other, their thoughts one conversation between them */}
       {/* the step's act, from the tool: an eye and a thinking figure for a read, a pen and a working one for a write (2026-12-04) */}
-      <div className="f-eyebrow update-demo-label">A step that reads (an eye; the figure thinks) and a step that writes (a pen; it works): the server says which, from the tool. Between steps, the dots</div>
-      <div data-design-council-acts style={{ display: "flex", gap: "var(--space-6)", flexWrap: "wrap" }}>
-        <CouncilView title="Supply" kind="section" seats={[{ ...seats[0]!, id: "read", doing: "reading “Parts”", act: "read", mood: "thinking" }]} canAsk onSay={() => {}} onAbout={() => {}} onPanel={() => {}} inline />
-        <CouncilView title="Supply" kind="section" seats={[{ ...seats[0]!, id: "write", doing: "changing “Parts”", act: "write", mood: "working" }]} canAsk onSay={() => {}} onAbout={() => {}} onPanel={() => {}} inline />
+      <div className="f-eyebrow update-demo-label">Working together: the one called in stands beside its lead, the two turn to face each other, and their thoughts are one conversation between them, each on its own side. A step that reads is an eye that looks about (the figure thinks), one that writes a pen that writes (it works): the server says which, from the tool; between steps, the dots</div>
+      <div data-design-council-pair data-design-council-acts style={{ display: "flow-root" }}>
+        <CouncilView
+          title="Supply"
+          kind="section"
+          seats={[
+            { ...seats[0]!, id: "pair-lead", doing: "reading “Parts”", act: "read", mood: "thinking", plan: null, thought: undefined },
+            { ...seats[2]!, id: "pair-help", name: "Kimi", status: "working", mood: "working", leadName: "Garnet", hue: 3, crewId: "demo-kimi", doing: "changing “Parts”", act: "write", thought: "Three suppliers quote in weeks; I'll put them in days so the column sorts.", started: Date.now() - 30_000, plan: { goal: "Lead times for the parts", steps: [{ text: "Ask FactoryForm", status: "done" }, { text: "Fill the column", status: "active" }] } },
+          ]}
+          canAsk
+          onSay={() => {}}
+          onAbout={() => {}}
+          onPanel={() => {}}
+          inline
+        />
+      </div>
+      {/* the chain itself, at each state: the goal and its ring, the work's icon, a thought, the history folded at the top */}
+      <div className="f-eyebrow update-demo-label">The thoughts over a tag: two or three at a time (the goal, the work under way with an icon that moves the way the work does, a line of reasoning, a look at the card it is on), the newest nearest the tag; the older ones fold into the history at the top, which opens the whole thought process</div>
+      <div className="design-thoughts" data-design-thoughts style={{ ["--crew" as string]: "var(--color-crew-0)" }}>
+        {[
+          {
+            label: "at work",
+            folded: 5,
+            shown: [
+              { kind: "goal" as const, key: "g", at: 0, goal: plan.goal, done: 2, total: 5, step: "Add a table of parts" },
+              { kind: "work" as const, key: "w", at: 1, act: "write" as const, text: "adding a table of parts" },
+              { kind: "think" as const, key: "t", at: 2, text: thought },
+            ],
+          },
+          { label: "reading", folded: 2, shown: [{ kind: "work" as const, key: "w", at: 1, act: "read" as const, text: "reading “Parts”" }, { kind: "think" as const, key: "t", at: 2, text: "Twelve parts have no supplier yet." }] },
+          { label: "starting", folded: 0, shown: [{ kind: "end" as const, key: "e", at: 0, status: "pending" as const }] },
+          { label: "done", folded: 7, shown: [{ kind: "goal" as const, key: "g", at: 0, goal: plan.goal, done: 5, total: 5 }, { kind: "end" as const, key: "e", at: 1, status: "done" as const }] },
+          { label: "what it said back", folded: 0, shown: [{ kind: "answer" as const, key: "a", at: 0, text: "Short of three: the stator laminations, the M4 rotor bolts and the Hall sensor boards." }] },
+        ].map((c) => (
+          <div key={c.label} className="design-thoughts-cell">
+            <div className="council-head design-thoughts-head">
+              <ThoughtChain shown={c.shown} folded={c.folded} status="working" label={c.label} onHistory={() => {}} onAnswer={() => {}} />
+              <span className="council-bar f-paper design-thoughts-tag">
+                <span className="council-bar-who">
+                  <ProviderMark provider="claude" size={22} />
+                  <b className="council-mark-name">Garnet</b>
+                </span>
+              </span>
+            </div>
+            <span className="f-eyebrow">{c.label}</span>
+          </div>
+        ))}
       </div>
       {/* pressed: the bar stays as it is and the line to that agent is a pill of its own under it (2026-11-26) */}
       <div className="f-eyebrow update-demo-label">Pressed: its pill opens into the line to it, from its top-left corner (at work, the line comes in under the bar)</div>
@@ -3195,10 +3100,8 @@ function CouncilDemo() {
           ])}
         />
       </div>
-      <div className="f-eyebrow update-demo-label">The run card: starting, the plan with its reasoning, done</div>
+      <div className="f-eyebrow update-demo-label">The run card, in the agent's pane and the agents panel: the plan with its reasoning, done</div>
       <div className="design-council-run" style={{ ["--crew" as string]: "var(--color-crew-0)" }}>
-        <RunCard run={{ status: "pending" }} variant="seat" />
-        <RunCard run={{ status: "working", doing: "reading the board" }} variant="seat" />
         <RunCard run={{ status: "working", doing: "adding a table of parts", plan, thought, started: Date.now() - 84_000 }} variant="full" />
         <RunCard run={{ status: "done" }} variant="row" />
       </div>
@@ -4083,3 +3986,140 @@ const DEMO_TAILNET: Tailnet = {
     { id: "c", name: "Josh’s MacBook Pro", dns: "joshs-macbook-pro.tail0.ts.net", os: "macOS", online: false },
   ],
 };
+
+/**
+ * A section's head as a ribbon (2026-12-10, Josh: "the tools for a section should show up on roll over of that panel,
+ * and should collapse when leaving, let's try two rows, with more short titles of the features as well, in a more
+ * ribbon like interface"): the same markup SectionView and SectionTools draw, static. Wide, every tool is its glyph and
+ * its word, two to a column, each group captioned; narrow (the head under 900 px), the words go and the glyphs stay;
+ * the foot's VM opens its menu.
+ */
+function SectionRibbonSpecimens() {
+  const t = (glyph: React.ReactNode, word: string, cls = "") => (
+    <span className={"sec-tool " + cls}>
+      <span className="sec-tool-glyph">{glyph}</span>
+      <span className="sec-tool-word">{word}</span>
+    </span>
+  );
+  const head = (more?: boolean) => (
+    <div className="section-head">
+      <div className="sec-layout" data-cap="Shape">
+        <span className="sec-tool sec-layout-more">
+          <span className="sec-tool-glyph">
+            <LayoutGlyph />
+          </span>
+        </span>
+        <div className="sec-layout-items">
+          {t("◫", "Columns")}
+          {t("⬓", "Rows")}
+          {t(<FitGlyph />, "Fit")}
+          {t("▦", "As grid")}
+          <span className="sec-lay">
+            {t(<LayGlyph />, "Tidy", "sec-lay-opt is-on")}
+            {t(<LayGlyph free />, "Free", "sec-lay-opt")}
+          </span>
+        </div>
+      </div>
+      <div className="section-tools">
+        <div className="sec-group sec-add" data-cap="Add">
+          {t("⊞", "Table")}
+          {t("◍", "Map")}
+          {t("¶", "Note")}
+          {t("T", "Text")}
+          {!more && t(<MicGlyph size={14} />, "Voice")}
+          {!more && t("⇪", "Upload")}
+          {more && (
+            <span className="sec-tool sec-more is-on">
+              <span className="sec-tool-glyph">
+                <MoreGlyph />
+              </span>
+              <span className="sec-tool-word">
+                More <span className="sec-more-n">2</span>
+              </span>
+            </span>
+          )}
+        </div>
+        <div className="sec-group sec-meta" data-cap="Section">
+          <span className="section-rest">
+            <span className="sec-agents-chip">
+              <CouncilGlyph size={14} />
+              Council
+            </span>
+            <span className="sec-agents-chip sec-neuron-chip">
+              <NeuronGlyph size={16} />
+              In · out
+            </span>
+          </span>
+        </div>
+        <div className="sec-group sec-ends" data-cap="Keep">
+          <span className="sec-word sec-archive">
+            <ArchiveGlyph />
+            Archive
+          </span>
+          <span className="sec-word sec-delete">
+            <TrashGlyph />
+            Delete
+          </span>
+        </div>
+      </div>
+    </div>
+  );
+  const section = (w: number, h: number, name: string, place: string, more?: boolean) => (
+    <div className="section-card oncall-static oncall-section is-chrome-open has-foot-out" style={{ width: w, height: h }} data-chrome="open">
+      <div className="section-header" style={{ height: 42 }}>
+        <span className="section-name">{name}</span>
+        <span className="section-coords">{place}</span>
+        <span className="section-count">3</span>
+        <div className="sec-face-tools">
+          <span className="sec-face-btn sec-menu is-on">
+            <SectionToolsGlyph />
+          </span>
+        </div>
+      </div>
+      {head(more)}
+      <div className="section-foot is-out">
+        <span className="sec-foot-tool">
+          <span className="sec-foot-glyph">
+            <VmGlyph />
+          </span>
+          VM
+        </span>
+        <span className="sec-foot-tool">
+          <span className="sec-foot-glyph">◳</span>Open an app
+        </span>
+      </div>
+    </div>
+  );
+  return (
+    <>
+      <div className="oncall-cell">
+        {section(980, 300, "Design", "B1")}
+        <div className="effect-label">
+          The pointer on it (a beat after it comes, a beat after it goes, so passing over doesn't flash it): the head pushes in from the panel's
+          top as a ribbon, inside the section, and the foot from its bottom; what's on the section zooms out from its top to the room left, so all
+          of it still shows. Two rows on an even grid (84 px columns): Shape, Add, Section, Keep, each tool its glyph and one short word, the
+          group's label small and centred under it. Pressing ≡ holds it out; Esc puts it away
+        </div>
+      </div>
+      <div className="oncall-cell">
+        {section(620, 280, "Notes", "C1", true)}
+        <div className="tool-sheet is-static" role="menu" aria-label="More tools for Notes">
+          <ToolSheetBody title="Notes" tools={DEMO_FOLDED.slice(0, 2)} onPick={() => {}} />
+        </div>
+        <div className="effect-label">
+          Narrow (the head under 900 px): the words go, the glyphs stay in their two rows; under 760 Shape folds to one press. What still doesn't fit
+          folds into <b>More</b>, a sheet on the screen of tiles with a picture and a sentence each
+        </div>
+      </div>
+      <div className="oncall-cell">
+        <div className="tool-sheet vm-menu is-static" role="menu" aria-label="VM for Lab">
+          <VmMenuBody choices={VM_CHOICES} onPick={() => {}} apps={HOSTED_SPECIMEN} />
+        </div>
+        <div className="effect-label">
+          The foot's <b>VM</b>, pressed: Docker, Kiri or QEMU, lightest first, each with its weight in the machines' moss, or a tailnet computer; and
+          the apps a machine can host. Nothing starts until a person presses Start
+        </div>
+      </div>
+    </>
+  );
+}

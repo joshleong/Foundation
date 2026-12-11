@@ -15,7 +15,7 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { keys } from "../lib/keys";
-import { GROUP_RULE, foldTools } from "../lib/toolFold";
+import { GROUP_RULE, foldTools, type ToolGeometry } from "../lib/toolFold";
 import { openNoteRecorder } from "../notes/open";
 import { PanelActions } from "../panels/PanelView";
 import { MicGlyph } from "../shell/glyphs";
@@ -61,6 +61,8 @@ export interface SecTool {
   keep: number;
   /** its name on the sheet */
   title: string;
+  /** its word on the ribbon, under or beside its glyph: one short word */
+  word: string;
   /** its roll-over on the bar */
   tip: string;
   /** the sheet's sentence */
@@ -78,15 +80,23 @@ export interface SecTool {
 }
 
 const GROUP_NAME: Record<Group, string> = { add: "Add", machines: "Machines and how it shows" };
+/** the ribbon's caption over each group, short */
+const GROUP_CAP: Record<Group, string> = { add: "Add", machines: "Run" };
+/** the head is a ribbon (2026-12-10, Josh: "let's try two rows, with more short titles of the features as well, in a
+ * more ribbon like interface"): each tool its glyph and word, two to a column 84 px wide, a group padded 16 px a side
+ * (section-tools.css); on a head under 900 px the words go and a tool is its glyph */
+const RIBBON: ToolGeometry = { w: 88, rows: 2, pad: 32 };
+const RIBBON_NARROW: ToolGeometry = { w: 36, rows: 2, pad: 32 };
+const RIBBON_WORDS_FROM = 900;
 
 export function sectionTools(section: Section, { host, hostable, viewer, upload }: { host: PanelMeta | null; hostable: PanelMeta | null; viewer: boolean; upload(): void }): SecTool[] {
   const id = section.id;
   const out: SecTool[] = [];
   if (hostable)
-    out.push({ id: "fill", group: "add", keep: 9, title: `Let ${hostable.name} fill it`, tip: `Let ${hostable.name} fill the section`, desc: `The section becomes ${hostable.name}: the app takes the whole of it, edge to edge.`, glyph: "◳", art: "fill", run: () => setSectionHost(id, hostable.id) });
+    out.push({ id: "fill", word: "Fill", group: "add", keep: 9, title: `Let ${hostable.name} fill it`, tip: `Let ${hostable.name} fill the section`, desc: `The section becomes ${hostable.name}: the app takes the whole of it, edge to edge.`, glyph: "◳", art: "fill", run: () => setSectionHost(id, hostable.id) });
   if (!host)
     out.push({
-      id: "app",
+      id: "app", word: "App",
       group: "add",
       keep: 9,
       title: "App or web page",
@@ -101,18 +111,18 @@ export function sectionTools(section: Section, { host, hostable, viewer, upload 
       },
     });
   out.push(
-    { id: "table", group: "add", keep: 7, title: "Table", tip: "Add a table", desc: "Rows and columns you and the agents fill in together. Paste a list and it becomes one.", glyph: "⊞", art: "table", run: () => createTable(id) },
-    { id: "map", group: "add", keep: 4, title: "Map", tip: "Add a map", desc: "A live map with places pinned on it: sites, people, deliveries.", glyph: "◍", art: "map", run: () => createMap(id) },
-    { id: "note", group: "add", keep: 8, title: "Note", tip: "Add a note", desc: "A page of writing: headings, lists, links and pictures, edited by everyone at once.", glyph: "¶", art: "note", run: () => addNote(id) },
-    { id: "text", group: "add", keep: 8, title: "Text", tip: "Add a line of text", desc: "One line, set large, for showing: pull its corner to size it, add emoji, animate it or set particles around it.", glyph: "T", art: "text", run: () => addText(id) },
+    { id: "table", word: "Table", group: "add", keep: 7, title: "Table", tip: "Add a table", desc: "Rows and columns you and the agents fill in together. Paste a list and it becomes one.", glyph: "⊞", art: "table", run: () => createTable(id) },
+    { id: "map", word: "Map", group: "add", keep: 4, title: "Map", tip: "Add a map", desc: "A live map with places pinned on it: sites, people, deliveries.", glyph: "◍", art: "map", run: () => createMap(id) },
+    { id: "note", word: "Note", group: "add", keep: 8, title: "Note", tip: "Add a note", desc: "A page of writing: headings, lists, links and pictures, edited by everyone at once.", glyph: "¶", art: "note", run: () => addNote(id) },
+    { id: "text", word: "Text", group: "add", keep: 8, title: "Text", tip: "Add a line of text", desc: "One line, set large, for showing: pull its corner to size it, add emoji, animate it or set particles around it.", glyph: "T", art: "text", run: () => addText(id) },
   );
   // a voice or video note (notes/): never a viewer's; it opens the recorder, not the microphone
   if (!viewer)
-    out.push({ id: "voice", group: "add", keep: 5, title: "Voice or video note", tip: "Leave a voice or video note", desc: "Record yourself talking. It's kept with its words written out, for whoever comes next.", glyph: <MicGlyph size={14} />, art: "voice", data: "data-note-open", run: () => openNoteRecorder(id) });
+    out.push({ id: "voice", word: "Voice", group: "add", keep: 5, title: "Voice or video note", tip: "Leave a voice or video note", desc: "Record yourself talking. It's kept with its words written out, for whoever comes next.", glyph: <MicGlyph size={14} />, art: "voice", data: "data-note-open", run: () => openNoteRecorder(id) });
   out.push(
-    { id: "upload", group: "add", keep: 6, title: "Image, video or file", tip: "Upload an image or video", desc: "Drop in a picture, a film or any file. Uploads are archived, never deleted.", glyph: "⇪", art: "upload", kbd: keys("mod+U"), run: upload },
+    { id: "upload", word: "Upload", group: "add", keep: 6, title: "Image, video or file", tip: "Upload an image or video", desc: "Drop in a picture, a film or any file. Uploads are archived, never deleted.", glyph: "⇪", art: "upload", kbd: keys("mod+U"), run: upload },
     {
-      id: "vm",
+      id: "vm", word: "VM",
       group: "machines",
       keep: 2,
       title: "VM",
@@ -127,7 +137,7 @@ export function sectionTools(section: Section, { host, hostable, viewer, upload 
     },
   );
   if (host)
-    out.push({ id: "card", group: "machines", keep: 5, title: `${host.name} as a card`, tip: `Show ${host.name} as a card`, desc: `${host.name} steps back into a card, so the section can hold other things beside it.`, glyph: "◱", art: "card", run: () => setSectionHost(id, null) });
+    out.push({ id: "card", word: "Card", group: "machines", keep: 5, title: `${host.name} as a card`, tip: `Show ${host.name} as a card`, desc: `${host.name} steps back into a card, so the section can hold other things beside it.`, glyph: "◱", art: "card", run: () => setSectionHost(id, null) });
   return out;
 }
 
@@ -162,8 +172,8 @@ export function SectionTools({
   const tools = sectionTools(section, { host, hostable, viewer, upload }).filter((t) => !!host || !FOOT_TOOLS.has(t.id));
   const barRef = useRef<HTMLDivElement>(null);
   const moreRef = useRef<HTMLButtonElement>(null);
-  const room = useToolRoom(barRef);
-  const { shown, folded } = foldTools(tools, room);
+  const { room, headW } = useToolRoom(barRef);
+  const { shown, folded } = foldTools(tools, room, headW > RIBBON_WORDS_FROM ? RIBBON : RIBBON_NARROW);
   const [sheet, setSheet] = useState(false);
   const [menu, setMenu] = useState<string | null>(null);
   const menuRef = useRef<HTMLButtonElement | null>(null);
@@ -191,11 +201,13 @@ export function SectionTools({
           setMenu((m) => (m === t.id ? null : t.id));
         }}
       >
-        {t.glyph}
+        <span className="sec-tool-glyph">{t.glyph}</span>
+        <span className="sec-tool-word">{t.word}</span>
       </button>
     ) : (
       <button key={t.id} className={"sec-tool " + (t.cls ?? "")} data-tip={t.tip} data-kbd={t.kbd} aria-label={t.tip} {...(t.data ? { [t.data]: "" } : {})} onClick={t.run}>
-        {t.glyph}
+        <span className="sec-tool-glyph">{t.glyph}</span>
+        <span className="sec-tool-word">{t.word}</span>
       </button>
     );
   const group = (g: Group) => shown.filter((t) => t.group === g).map(button);
@@ -208,8 +220,8 @@ export function SectionTools({
           <PanelActions panel={host} ask={false} />
         </div>
       )}
-      <div className="sec-group sec-add" role="group" aria-label="Add to the section">{group("add")}</div>
-      <div className="sec-group">{group("machines")}</div>
+      <div className="sec-group sec-add" role="group" aria-label="Add to the section" data-cap={GROUP_CAP.add}>{group("add")}</div>
+      <div className="sec-group" data-cap={GROUP_CAP.machines}>{group("machines")}</div>
       {folded.length > 0 && (
         <div className="sec-group sec-add">
           <button
@@ -226,13 +238,17 @@ export function SectionTools({
               setSheet((s) => !s);
             }}
           >
-            <MoreGlyph />
-            <span className="sec-more-n">{folded.length}</span>
+            <span className="sec-tool-glyph">
+              <MoreGlyph />
+            </span>
+            <span className="sec-tool-word">
+              More <span className="sec-more-n">{folded.length}</span>
+            </span>
           </button>
         </div>
       )}
       {/* the section's own marks, how the app shows full screen and the clock never fold */}
-      <div className="sec-group sec-meta sec-fixed">
+      <div className="sec-group sec-meta sec-fixed" data-cap="Section">
         {marks}
         {host && <FullscreenButton id={host.id} />}
         <SectionClock sectionId={section.id} variant="tool" />
@@ -240,7 +256,7 @@ export function SectionTools({
       {/* Archive and Delete, last on the head, in words (2026-12-09, Josh: "two new buttons, archive and delete at this
           point in the grey header"); never a viewer's, never an opened section's, and Delete asks first */}
       {!viewer && !isOpen && (
-        <div className="sec-group sec-ends sec-fixed" role="group" aria-label={`Archive or delete ${section.name}`}>
+        <div className="sec-group sec-ends sec-fixed" role="group" aria-label={`Archive or delete ${section.name}`} data-cap="Keep">
           <button
             type="button"
             className="sec-word sec-archive"
@@ -381,8 +397,9 @@ export function SectionFoot({ section, host, hostable, open }: { section: Sectio
  * parts of this bar that never fold. Widths are layout widths, so the camera's
  * zoom doesn't change what folds.
  */
-function useToolRoom(barRef: React.RefObject<HTMLDivElement | null>): number {
+function useToolRoom(barRef: React.RefObject<HTMLDivElement | null>): { room: number; headW: number } {
   const [room, setRoom] = useState(Infinity);
+  const [headW, setHeadW] = useState(Infinity);
   const measure = useCallback(() => {
     const bar = barRef.current;
     const head = bar?.parentElement;
@@ -404,6 +421,7 @@ function useToolRoom(barRef: React.RefObject<HTMLDivElement | null>): number {
     for (const el of Array.from(bar.querySelectorAll<HTMLElement>(":scope > .sec-fixed"))) if (el.offsetWidth) used += el.offsetWidth + GROUP_RULE;
     const next = Math.floor(head.clientWidth - used - 2);
     setRoom((r) => (r === next ? r : next));
+    setHeadW((w) => (w === head.clientWidth ? w : head.clientWidth));
   }, [barRef]);
 
   useLayoutEffect(() => {
@@ -431,7 +449,7 @@ function useToolRoom(barRef: React.RefObject<HTMLDivElement | null>): number {
       mo.disconnect();
     };
   }, [barRef, measure]);
-  return room;
+  return { room, headW };
 }
 
 /** the sheet of folded tools: on the screen under More, kept inside the window */

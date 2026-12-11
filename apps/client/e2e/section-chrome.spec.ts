@@ -27,9 +27,10 @@ const card = (id: string) => page.locator(`.section-card[data-section-id="${id}"
 const state = <T>(fn: string) => page.evaluate(`(${fn})(window.__foundation.getState())`) as Promise<T>;
 const sectionIds = () => state<string[]>("(s) => Object.keys(s.sections)");
 const park = () => page.mouse.move(2, 400);
-/** press a section's menu: its head and foot out */
+/** press a section's menu: its head and foot held out (out on the pointer alone they only peek: a press holds them) */
 const openTools = async (id: string) => {
-  if ((await card(id).getAttribute("data-chrome")) !== "open") await card(id).locator("[data-sec-menu]").click();
+  const held = (await card(id).getAttribute("class"))?.includes("is-chrome-held");
+  if (!held) await card(id).locator("[data-sec-menu]").click();
   await expect(card(id)).toHaveAttribute("data-chrome", "open");
   await settle(page, 300);
 };
@@ -75,7 +76,8 @@ test("a section at rest is its panel: its name, place and count, and top right i
     };
   });
   expect(at.headVisible).toBe("hidden");
-  expect(at.headClip).toMatch(/inset\(0px 0px 100%/);
+  // away: clipped to nothing behind the panel's edge (above it, where it peeks from)
+  expect(at.headClip).toMatch(/inset\(0px 0px 100%|inset\(100% 0px 0px/);
   expect(at.headInert).toBe(true);
   expect(at.footVisible).toBe("hidden");
   expect(at.nameRowPaper).toBe("rgba(0, 0, 0, 0)");
@@ -113,15 +115,18 @@ test("the menu pushes the head and foot out from behind the panel, inside its ow
   expect(at.headClip).toBe("none");
   expect(at.footClip).toBe("inset(0px)");
   expect(at.expanded).toBe("true");
-  // the head's and foot's height (48 px at the camera's scale), and the face's edge moved in by it
-  expect(Math.abs(at.headH - at.footH)).toBeLessThan(2);
+  // the head is a ribbon of two rows (2026-12-10), taller than the foot; the face's edge moved in by it, and the paper
+  // zoomed out to the room left rather than clipped
+  expect(at.headH).toBeGreaterThan(at.footH * 1.4);
   expect(at.nameTop).toBeGreaterThan(at.headH * 0.8);
   expect(at.add).toBeGreaterThan(2);
   expect(at.marks).toEqual(expect.arrayContaining(["In · out"]));
   expect(at.ends).toEqual(["Archive", "Delete"]);
   expect(at.footTools).toEqual(expect.arrayContaining(["vm", "app"]));
   expect(at.inBar).not.toContain("vm");
-  expect(at.words).toBe("14px");
+  expect(at.words).toBe("12px");
+  // every tool on the ribbon says its word
+  expect(await card(id).locator(".section-head .sec-add .sec-tool .sec-tool-word").first().textContent()).toBeTruthy();
   // the section's rectangle and every neighbour's place are as they were
   const after = (await card(id).boundingBox())!;
   expect(Math.abs(after.height - before.height)).toBeLessThan(1);
@@ -141,6 +146,30 @@ test("the menu pushes the head and foot out from behind the panel, inside its ow
   await page.keyboard.press("Escape");
   await expect(card(id)).toHaveAttribute("data-chrome", "rest");
   await expect(card(id).locator("[data-sec-menu]")).toBeFocused();
+});
+
+test("the pointer on a section pushes its ribbon in, inside the panel, and what's on it zooms out to keep it all in view; leaving puts it away", async () => {
+  await park();
+  await settle(page, 500);
+  const { id } = await sectionBox(page, "Design");
+  await expect(card(id)).toHaveAttribute("data-chrome", "rest");
+  const b = (await card(id).boundingBox())!;
+  await page.mouse.move(b.x + b.width / 2, b.y + b.height / 2, { steps: 6 });
+  await expect(card(id)).toHaveAttribute("data-chrome", "open");
+  await settle(page, 500);
+  const at = await card(id).evaluate((el) => {
+    const r = (sel: string) => el.querySelector(sel)!.getBoundingClientRect();
+    return { card: el.getBoundingClientRect().toJSON(), head: r(".section-head").toJSON(), foot: r(".section-foot").toJSON(), scale: Number(getComputedStyle(el.querySelector(".section-body")!).scale) };
+  });
+  // 2026-12-10 (Josh: "should still be part of the larger section card … push back into the section"): nothing past
+  // the panel's edges, and the paper zoomed out a little to the room left
+  expect(at.head.top).toBeGreaterThanOrEqual(at.card.top - 2);
+  expect(at.foot.bottom).toBeLessThanOrEqual(at.card.bottom + 2);
+  expect(at.scale).toBeLessThan(1);
+  expect(at.scale).toBeGreaterThan(0.6);
+  await page.screenshot({ path: `${SHOTS}/02b_ribbon-pushed-in-night.png` });
+  await park();
+  await expect(card(id)).toHaveAttribute("data-chrome", "rest", { timeout: 3000 });
 });
 
 test("the name is edited in place: a click opens it, Enter keeps, Esc drops", async () => {
@@ -164,17 +193,20 @@ test("the name is edited in place: a click opens it, Enter keeps, Esc drops", as
   await expect(card(id).locator(".section-name")).toHaveText("Design");
 });
 
-test("the foot is out only with the menu, not under the pointer, and holds a VM and an app", async () => {
+test("the foot comes out with the ribbon (under the pointer, or held by the menu) and holds a VM and an app", async () => {
+  await park();
+  await settle(page, 500);
   const box = await sectionBox(page, "Design");
   const foot = card(box.id).locator(".section-foot");
-  await page.mouse.move(box.x + box.width / 2, box.y + box.height - 60);
-  await settle(page, 500);
-  expect(await foot.evaluate((el) => getComputedStyle(el).clipPath)).toMatch(/inset\(100%/);
+  await expect.poll(() => foot.evaluate((el) => getComputedStyle(el).visibility)).toBe("hidden");
+  // 2026-12-10: the pointer on the section brings the foot out with the ribbon
+  await page.mouse.move(box.x + box.width / 2, box.y + box.height - 60, { steps: 4 });
+  await expect.poll(() => foot.evaluate((el) => getComputedStyle(el).clipPath)).toBe("inset(0px)");
   await openTools(box.id);
   await expect.poll(() => foot.evaluate((el) => getComputedStyle(el).clipPath)).toBe("inset(0px)");
   await page.screenshot({ path: `${SHOTS}/04_foot-bar-night.png` });
   await foot.locator('[data-tool="vm"]').click();
-  await expect(page.locator(".vm-menu .vm-choice")).toHaveCount(4);
+  await expect(page.locator(".vm-menu .vm-choice[data-vm]")).toHaveCount(4);
   await page.screenshot({ path: `${SHOTS}/05_foot-vm-menu-night.png` });
   await page.keyboard.press("Escape");
   await expect(page.locator(".vm-menu")).toHaveCount(0);

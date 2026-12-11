@@ -406,9 +406,11 @@ export const SectionView = memo(function SectionView({
   };
 
   // one toolbar button: its label rolls over (shell/Tip.tsx), never a native title
-  const tool = (tip: string, glyph: React.ReactNode, onClick: () => void, cls = "", kbd?: string) => (
+  // a tool on the head's ribbon: its glyph and its one short word (2026-12-10)
+  const tool = (tip: string, glyph: React.ReactNode, onClick: () => void, cls = "", kbd?: string, word?: string) => (
     <button className={"sec-tool " + cls} data-tip={tip} data-kbd={kbd} aria-label={tip} onClick={onClick}>
-      {glyph}
+      <span className="sec-tool-glyph">{glyph}</span>
+      {word && <span className="sec-tool-word">{word}</span>}
     </button>
   );
 
@@ -427,6 +429,65 @@ export const SectionView = memo(function SectionView({
   const archive = () => {
     if (archiveSection(section.id)) toast(`${section.name} is archived, every card kept. Restore it from the grid's ⓘ`, "ok");
   };
+  // Its tools come out with the pointer on the section and go when it leaves (2026-12-10, Josh: "the tools for a
+  // section should show up on roll over of that panel, and should collapse when leaving"): out after a short rest on
+  // it, so passing over doesn't flash them; away a little after leaving, so a slip off its edge doesn't drop them.
+  // Never while a wire is drawn, something is carried or a button is held; they stay while one of its menus is open,
+  // a confirmation asks, or a key is in them. They stay inside the section (2026-12-10, Josh: "should still be part of
+  // the larger section card … actually push back into the section, and zoom out the section contents just a little
+  // bit to maintain the same perspective"): the head and foot push in from its edges and what's on it zooms out to
+  // the room left (--sec-fit, App.css / section-tools.css), so all of it still shows. A press on its menu holds them
+  // out until it is pressed again or Esc.
+  const hoverTimer = useRef(0);
+  const leaveTimer = useRef(0);
+  const [held, setHeld] = useState(false);
+  const heldOut = useRef(false);
+  heldOut.current = held;
+  const onSectionEnter = (e: React.PointerEvent) => {
+    if (mini || e.buttons || e.pointerType === "touch" || document.body.classList.contains("is-connecting")) return;
+    window.clearTimeout(hoverTimer.current);
+    window.clearTimeout(leaveTimer.current);
+    if (chromeOpen) return;
+    hoverTimer.current = window.setTimeout(() => setSectionChrome(section.id), 140);
+  };
+  // Leaving doesn't cancel an opening on its way (the pointer often heads for where the ribbon is about to be): a
+  // moment later, it goes unless the pointer is on the section or on its ribbon or foot (they're inside it)
+  const onSectionLeave = () => {
+    window.clearTimeout(leaveTimer.current);
+    if (heldOut.current) return;
+    leaveTimer.current = window.setTimeout(() => {
+      const card = cardRef.current;
+      if (!card || card.matches(":hover") || heldOut.current) return;
+      window.clearTimeout(hoverTimer.current);
+      if (card.dataset.chrome !== "open") return;
+      // a menu or sheet of its tools is open (drawn on the screen, outside the section), it asks to confirm, or a key is
+      // in the ribbon or the foot themselves (focus elsewhere on the section, its menu button say, doesn't hold them)
+      const keyIn = [...(card?.querySelectorAll(":scope > .section-head, :scope > .section-foot") ?? [])].some((el) => el.contains(document.activeElement));
+      if (card?.querySelector(".section-tools.is-sheet, .sec-layout.is-out") || keyIn || confirmingActive) return;
+      setSectionChrome(null);
+    }, 320);
+  };
+  useEffect(
+    () => () => {
+      window.clearTimeout(hoverTimer.current);
+      window.clearTimeout(leaveTimer.current);
+    },
+    [],
+  );
+  useEffect(() => {
+    if (!chromeOpen) setHeld(false);
+  }, [chromeOpen]);
+  // the zoom that keeps what's on it in view while the head and foot are in: the room they leave over its height
+  useLayoutEffect(() => {
+    const el = cardRef.current;
+    if (!el) return;
+    if (!chromeOpen) return void el.style.removeProperty("--sec-fit");
+    const cs = getComputedStyle(el);
+    const head = parseFloat(cs.getPropertyValue("--sec-head")) || 96;
+    const foot = footOut ? parseFloat(cs.getPropertyValue("--sec-foot")) || 48 : 0;
+    const h = el.offsetHeight;
+    el.style.setProperty("--sec-fit", h > 0 ? Math.max(0.6, Math.min(1, (h - head - foot) / h)).toFixed(4) : "1");
+  }, [chromeOpen, footOut, rect.h]);
   const closeChrome = (e: React.KeyboardEvent) => {
     if (e.key !== "Escape" || !chromeOpen) return;
     e.stopPropagation();
@@ -449,6 +510,7 @@ export const SectionView = memo(function SectionView({
         (isOpen ? " is-open" : "") +
         (mini ? " is-mini" : "") +
         (chromeOpen ? " is-chrome-open" : "") +
+        (chromeOpen && held ? " is-chrome-held" : "") +
         (footOut ? " has-foot-out" : "") +
         (confirmingActive || gridAsk ? " confirming" : "")
       }
@@ -456,6 +518,7 @@ export const SectionView = memo(function SectionView({
       data-mini-section-id={mini ? section.id : undefined}
       data-chrome={mini ? undefined : chromeOpen ? "open" : "rest"}
       style={{ left: rect.x, top: rect.y, width: rect.w, height: rect.h }}
+      onPointerEnter={onSectionEnter}
       initial={{ opacity: 0, scale: 0.92 }}
       animate={{ opacity: 1, scale: 1 }}
       transition={{ type: "spring", stiffness: 240, damping: 22 }}
@@ -473,7 +536,14 @@ export const SectionView = memo(function SectionView({
         setActiveSection(section.id);
       }}
       onPointerMove={mini ? undefined : markNearEdge}
-      onPointerLeave={mini ? undefined : clearNearEdge}
+      onPointerLeave={
+        mini
+          ? undefined
+          : (e) => {
+              clearNearEdge(e);
+              onSectionLeave();
+            }
+      }
       onContextMenu={mini ? undefined : onSectionContextMenu}
       onDoubleClick={
         mini
@@ -578,7 +648,12 @@ export const SectionView = memo(function SectionView({
               aria-expanded={chromeOpen}
               aria-controls={`sec-head-${section.id}`}
               data-sec-menu
-              onClick={() => setSectionChrome(chromeOpen ? null : section.id)}
+              onClick={() => {
+                window.clearTimeout(hoverTimer.current);
+                const hold = !chromeOpen || !held;
+                setHeld(hold);
+                setSectionChrome(hold ? section.id : null);
+              }}
             >
               <SectionToolsGlyph />
             </button>
@@ -602,7 +677,7 @@ export const SectionView = memo(function SectionView({
         >
           {/* the section's shape, first on the head: split it, fit it to the screen, open it as a grid, how its cards
               lie. On a narrow section they fold into one button (a container query, App.css) */}
-          <div className={"sec-layout" + (layoutOut ? " is-out" : "")} role="toolbar" aria-label={`${section.name} layout`}>
+          <div className={"sec-layout" + (layoutOut ? " is-out" : "")} role="toolbar" aria-label={`${section.name} layout`} data-cap="Shape">
             <button
               type="button"
               className="sec-tool sec-layout-more"
@@ -614,25 +689,31 @@ export const SectionView = memo(function SectionView({
               <LayoutGlyph />
             </button>
             <div className="sec-layout-items" onClick={() => setLayoutOut(false)}>
-              {tool("Split into two columns", "◫", () => splitSection(section.id, "h"))}
-              {tool("Split into two rows", "⬓", () => splitSection(section.id, "v"))}
-              {!isOpen && tool("Fit the section to the screen", <FitGlyph />, () => requestSnap({ kind: "section", id: section.id }))}
+              {tool("Split into two columns", "◫", () => splitSection(section.id, "h"), "", undefined, "Columns")}
+              {tool("Split into two rows", "⬓", () => splitSection(section.id, "v"), "", undefined, "Rows")}
+              {!isOpen && tool("Fit the section to the screen", <FitGlyph />, () => requestSnap({ kind: "section", id: section.id }), "", undefined, "Fit")}
               {childGrid && !isOpen
-                ? tool("Open the grid", "▦", () => openGrid(childGrid))
+                ? tool("Open the grid", "▦", () => openGrid(childGrid), "", undefined, "Open")
                 : isOpen
-                  ? tool("Back up a level", "⤡", () => levelUp(), "", "Esc")
+                  ? tool("Back up a level", "⤡", () => levelUp(), "", "Esc", "Back")
                   : isGrid
-                    ? tool("Open its grid", "▦", () => openLevel(section.id))
-                    : tool(host ? `Open as its own grid: ${host.name} goes into a grid inside this one` : "Open as its own grid", "▦", () => askGrid(section.id))}
-              {childGrid && !isOpen && tool("Put the grid back into this section", "⤓", () => askGrid(section.id, "back"))}
+                    ? tool("Open its grid", "▦", () => openLevel(section.id), "", undefined, "Open")
+                    : tool(host ? `Open as its own grid: ${host.name} goes into a grid inside this one` : "Open as its own grid", "▦", () => askGrid(section.id), "", undefined, "As grid")}
+              {childGrid && !isOpen && tool("Put the grid back into this section", "⤓", () => askGrid(section.id, "back"), "", undefined, "Put back")}
               {/* how its cards lie: an organized grid (each makes room for the others) or free-floating (they may overlap) */}
               {!host && !isGrid && (
                 <span className="sec-lay" role="group" aria-label="How the cards lie">
                   <button type="button" className={"sec-tool sec-lay-opt" + (section.free ? "" : " is-on")} data-tip="Organized grid: cards make room for each other" aria-label="Organized grid" aria-pressed={!section.free} data-sec-lay="grid" onClick={() => setSectionFree(section.id, false)}>
-                    <LayGlyph />
+                    <span className="sec-tool-glyph">
+                      <LayGlyph />
+                    </span>
+                    <span className="sec-tool-word">Tidy</span>
                   </button>
                   <button type="button" className={"sec-tool sec-lay-opt" + (section.free ? " is-on" : "")} data-tip="Free-floating: cards stand where you put them and may overlap" aria-label="Free-floating" aria-pressed={!!section.free} data-sec-lay="free" onClick={() => setSectionFree(section.id, true)}>
-                    <LayGlyph free />
+                    <span className="sec-tool-glyph">
+                      <LayGlyph free />
+                    </span>
+                    <span className="sec-tool-word">Free</span>
                   </button>
                 </span>
               )}
