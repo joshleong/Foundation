@@ -25,7 +25,7 @@ import { PortLabel, portHoverProps } from "../shell/portHover";
 import { DesignBody, GridLinkBody, KanbanBody } from "./SystemCards";
 import { PlanCardBody } from "./PlanCardView";
 import { CadPreview } from "../cad/CadPreview";
-import { CadFeedStrip } from "../cad/CadFeedStrip";
+import { CadFeedStrip, isFed } from "../cad/CadFeedStrip";
 import { MODEL_EXT } from "../cad/model";
 import { setCadFacts, useCadLook } from "../cad/look";
 import { CAD, TABULAR, TEXTY, csvShape, fileOf, setCsvShape } from "./fileCard";
@@ -789,10 +789,10 @@ function FilePreview({ panel }: { panel: PanelMeta }) {
       ) : CAD.test(name) ? (
         // a model fills the card (the card is the 3D node); a fed card says where its model comes from on top
         <div className={`cad-card${MODEL_EXT.test(name) ? " is-model" : ""}`}>
-          {panel.feed && <CadFeedStrip panel={panel as PanelMeta & { feed: NonNullable<PanelMeta["feed"]> }} />}
+          {isFed(panel) && <CadFeedStrip panel={panel} />}
           {MODEL_EXT.test(name) && url && (live || seenLive) ? (
             // the part itself (OpenCascade for STEP/IGES, as Vision reads it)
-            <CadPreview url={url} name={name} look={look} onFacts={(f) => setCadFacts(panel.id, f)} />
+            <CadPreview url={url} name={name} look={look} card={panel.id} onFacts={(f) => setCadFacts(panel.id, f)} dock={<FileTray panel={panel} />} />
           ) : (
             <>
               <div className="cad-glyph">

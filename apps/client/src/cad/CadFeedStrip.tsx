@@ -2,6 +2,9 @@
  * A fed CAD card's strip (2026-11-25, docs/cad-feed.md): where its model comes from ("From Airform BOM · Fan hub,
  * rev C"), when it last changed and was last checked, what it waits on or what went wrong, and Refresh for people
  * who can write. Cut the wire from the app and it says it's unlinked: it keeps its last model and isn't refreshed.
+ *
+ * It stands on the card only while there is something to say (2026-12-11): a card that is linked and up to date is
+ * the part alone, and its tray says which app feeds it and refreshes it (CadTools.tsx).
  */
 import { useEffect, useState, useSyncExternalStore } from "react";
 import { cadLinked, type CadFeed } from "@foundation/protocol";
@@ -39,8 +42,11 @@ export function CadFeedStripView({ feed, linked, canRefresh, busy, onRefresh, no
   );
 }
 
-/** the strip on a live card: wired or not, from the board's links; Refresh asks the server */
-export function CadFeedStrip({ panel }: { panel: PanelMeta & { feed: CadFeed } }) {
+export type FedPanel = PanelMeta & { feed: CadFeed };
+export const isFed = (p: PanelMeta): p is FedPanel => !!p.feed;
+
+/** a fed card's link: wired or not, from the board's links; Refresh asks the server (a viewer has none) */
+export function useFeed(panel: FedPanel) {
   const linked = useSyncExternalStore(subscribe, () => cadLinked(Object.values(getState().links), panel));
   const canRefresh = useUi().role !== "viewer";
   const [busy, setBusy] = useState(false);
@@ -63,5 +69,12 @@ export function CadFeedStrip({ panel }: { panel: PanelMeta & { feed: CadFeed } }
       setBusy(false);
     }
   };
-  return <CadFeedStripView feed={panel.feed} linked={linked} canRefresh={canRefresh} busy={busy} onRefresh={() => void refresh()} now={now} />;
+  return { linked, canRefresh, busy, now, refresh: () => void refresh() };
+}
+
+/** the strip on a live card, while its link waits, failed or was cut */
+export function CadFeedStrip({ panel }: { panel: FedPanel }) {
+  const { linked, canRefresh, busy, now, refresh } = useFeed(panel);
+  if (linked && panel.feed.state === "ok") return null;
+  return <CadFeedStripView feed={panel.feed} linked={linked} canRefresh={canRefresh} busy={busy} onRefresh={refresh} now={now} />;
 }

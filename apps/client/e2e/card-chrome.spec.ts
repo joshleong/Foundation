@@ -463,14 +463,18 @@ test("2c · a file's tray slides out under it: what it is, how a part is drawn, 
   expect({ card: await rect(ada, sel(csv, ".frame-card")), inner: await rect(ada, sel(csv, ".panel-inner")), text: await rect(ada, sel(csv, ".file-text")) }).toEqual(c0);
   near(t.y, c0.card.bottom, 1.5);
   near(t.w, c0.card.w + 2 * RISE.rim * k, 1.5);
-  near(t.h, 104 * k, 1.5);
+  // two lines, as tight as a note's tools (2026-12-11)
+  near(t.h, 76 * k, 1.5);
   // drawn whole, over whatever is under the card
   for (const fy of [0.15, 0.5, 0.85]) expect(await drawnAt(ada, t.x + t.w / 2, t.y + t.h * fy, csv, ".frame-tray"), `the tray at ${fy} of its height`).toBe(true);
-  await expect(tray.locator(".tray-detail")).toContainText("3 rows · 3 columns: part, qty, mass_g");
-  await expect(tray.locator("[data-tray-act]")).toHaveText([/Download/, /Wire it out/, /What does it say\?/]);
-  // each action has an icon and a line on what happens
-  await expect(tray.locator(".tray-act .tray-glyph")).toHaveCount(3);
-  await expect(tray.locator(".tray-act span")).toHaveCount(3);
+  // what it holds, as pills (the column names in a tip), then what can be done with it
+  await expect(tray.locator('[data-tray-fact="rows"]')).toHaveText("3 rows");
+  await expect(tray.locator('[data-tray-fact="columns"]')).toHaveText("3 columns");
+  await expect(tray.locator('[data-tray-fact="columns"]')).toHaveAttribute("data-tip", "part, qty, mass_g");
+  await expect(tray.locator("[data-tray-act]")).toHaveText([/Download/, /Wire out/, /Ask/]);
+  // each action has an icon, and a line on what happens in its tip
+  await expect(tray.locator("[data-tray-act] .tray-glyph")).toHaveCount(3);
+  for (const tip of await tray.locator("[data-tray-act]").evaluateAll((els) => els.map((e) => e.getAttribute("data-tip") ?? ""))) expect(tip.length).toBeGreaterThan(8);
 
   // one ring: chosen and hovered, the ring runs from the bar's top to the tray's foot
   await slot(ada, csv).locator(".frame-header .frame-title").click();
@@ -483,7 +487,7 @@ test("2c · a file's tray slides out under it: what it is, how a part is drawn, 
   });
   expect(ring.opacity).toBe("1");
   near(ring.top, -1 - 36, 0.75);
-  near(ring.bottom, -1 - 104, 0.75);
+  near(ring.bottom, -1 - 76, 0.75);
   near(ring.left, -1 - RISE.rim, 0.75);
   await ada.screenshot({ path: `${TRAY_SHOTS}/02_csv-tray-and-one-ring-night.png` });
 
@@ -521,9 +525,11 @@ test("2c · a file's tray slides out under it: what it is, how a part is drawn, 
 
   // a model: its size and triangles once it has been read, and how it's drawn, CAD by default
   await hover(ada, stl);
-  await expect(stlTray.locator(".tray-detail")).toContainText("20 × 20 × 20 · 12 triangles", { timeout: 15_000 });
+  await expect(stlTray.locator('[data-tray-fact="size"]')).toHaveText("20 × 20 × 20", { timeout: 15_000 });
+  await expect(stlTray.locator('[data-tray-fact="triangles"]')).toHaveText("12");
+  await expect(stlTray.locator('[data-tray-fact="triangles"]')).toHaveAttribute("data-tip", "12 triangles");
   await expect(stlTray.locator('[data-cad-look="cad"]')).toHaveAttribute("aria-checked", "true");
-  await expect(stlTray.locator("[data-tray-act]")).toHaveText([/Download/, /Wire it out/, /Send to Vision/]);
+  await expect(stlTray.locator("[data-tray-act]")).toHaveText([/Download/, /Wire out/, /Vision/]);
   const still = () => slot(ada, stl).locator(".cad-stage img").getAttribute("src");
   const cadStill = await still();
   await stlTray.locator('[data-cad-look="lines"]').click();

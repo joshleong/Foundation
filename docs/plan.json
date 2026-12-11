@@ -3418,6 +3418,15 @@
       "issue": 299
     },
     {
+      "id": "cad-object-gizmo-cut-notes",
+      "title": "The CAD object: a tray of pills, Vision's axis gizmo, a cut through the part, and notes drawn on it for everyone on the grid",
+      "kind": "plan",
+      "milestone": "polish",
+      "area": "cad",
+      "status": "review",
+      "body": "Josh, 2026-12-11: \"Cad object footer needs serious design help, convert features into pills shorten descriptions do better diagrams and icons and provide appropriate padding. 3D control of cad object also needs help, please implement the great 3D gizmos we have in vision or etc to be able to position it in different axis's, also implement slicing, and drawing notes from vision\".\n\nBuilt: the tray as two lines of pills and icons at 260, 400 and 560 px; the axis gizmo (look from an axis end, iso, perspective or parallel, turn, tilt, fit, stand it up) on a card pointed at, picked or full screen; the cut across X, Y or Z, slid, flipped, filled with a hatched cap and its outline; strokes and words drawn on the model, kept in the board's `cadNotes` map (protocol cadnotes.ts), seen by everyone on the grid, undone with ⌘Z, carried with their card. Viewers look and do not draw. Full screen has all of it.\n\nChecked: apps/client/test/cad-object.test.ts, apps/server/test/cad-notes.test.ts, e2e/cad-object.spec.ts (day and night), docs/evidence/2026-12-11_cad-object/. Open: SPEC §7 \"The CAD object\"."
+    },
+    {
       "id": "note-format-menu",
       "title": "A note's formatting: block styles with icons, more of them, images and emoji in the words; its right-click menu narrow and about the words",
       "kind": "plan",

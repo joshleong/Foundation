@@ -246,7 +246,7 @@ test("Vision · ShapeForm run, and its board on a CAD card in 3D", async ({ brow
   // the board drawn in 3D (a still), then turned by a drag as a person turns it (a live view while it's held)
   await expect(card(cad.id).locator(".cad-stage img")).toBeVisible({ timeout: 60_000 });
   // what the part is (its size, its triangles) is said by the card's tray, under its foot (DESIGN §5 Card chrome)
-  await expect(card(cad.id).locator(".file-tray .tray-detail")).toContainText("triangles");
+  await expect(card(cad.id).locator(".file-tray [data-tray-fact='triangles']")).toHaveAttribute("data-tip", /triangles/);
   await snap(ada, "object", cad.id);
   await settle(ada, 1500);
   await shot("05_surfboard-on-a-cad-card-night");

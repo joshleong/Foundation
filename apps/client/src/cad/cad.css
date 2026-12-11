@@ -1,0 +1,334 @@
+/* ---------- a CAD file's part (cad/CadPreview.tsx): the stage, the gizmo in its corner, the words pinned to it ---------- */
+
+.cad-view {
+  align-self: stretch;
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+.cad-stage {
+  position: relative;
+  flex: 1;
+  min-height: 140px;
+  border-radius: var(--radius-card);
+  background: radial-gradient(ellipse at 50% 40%, var(--color-raise), var(--color-panel));
+  cursor: grab;
+  overflow: hidden;
+  touch-action: none;
+  user-select: none;
+  container: cad / inline-size;
+}
+.cad-stage.is-turn:active {
+  cursor: grabbing;
+}
+.cad-stage.is-pen,
+.cad-stage.is-erase {
+  cursor: crosshair;
+}
+.cad-stage.is-text {
+  cursor: text;
+}
+.cad-stage img,
+.cad-stage .cad-live {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+}
+/* the still stands under the live view, and shows again when that goes (it is what a carried copy shows) */
+.cad-stage.is-live img {
+  visibility: hidden;
+}
+.cad-loading,
+.cad-error {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: var(--space-4);
+  color: var(--color-dim);
+  font-size: var(--text-12);
+  text-align: center;
+}
+.cad-error {
+  color: var(--color-warn);
+}
+.cad-info {
+  color: var(--color-dim);
+  font: 500 var(--text-11) / 1.2 var(--font-sans);
+  font-variant-numeric: tabular-nums;
+  text-align: center;
+}
+
+/* full screen has no foot for the tray to slide out of: it stands under the part, on the same carrier */
+.cad-dock {
+  flex: none;
+  align-self: center;
+  width: min(680px, 100%);
+  height: 76px;
+  margin: var(--space-3) 0 var(--space-4);
+  border-radius: var(--radius-pane);
+  background: var(--carrier);
+}
+
+/* the inks, as the notes and the pen's line both show them (stage.ts INK_TOKEN draws the strokes in the same) */
+.is-rose {
+  --cad-ink: var(--viz-6);
+}
+.is-amber {
+  --cad-ink: var(--viz-2);
+}
+.is-green {
+  --cad-ink: var(--viz-3);
+}
+.is-blue {
+  --cad-ink: var(--viz-1);
+}
+
+/* ---------- the axis gizmo (cad/CadGizmo.tsx) ---------- */
+
+/* ink with a rim of paper round every mark, and no tile: it reads on a pale ground, a dark one or the part itself.
+   There at once while the card is pointed at, picked or full screen, and not at rest */
+.cad-gizmo {
+  position: absolute;
+  z-index: 2;
+  top: var(--space-2);
+  right: var(--space-2);
+  display: none;
+  justify-items: center;
+  gap: 2px;
+  color: var(--color-frost);
+  /* the gaps between the marks belong to the part: a drag there turns it */
+  pointer-events: none;
+}
+.frame-card.ctx-active .cad-gizmo,
+.frame-anchor:is(.is-hover, :focus-within) .cad-gizmo,
+.cad-view.is-full .cad-gizmo {
+  display: grid;
+}
+@media (hover: hover) {
+  .frame-anchor:hover .cad-gizmo {
+    display: grid;
+  }
+}
+/* carried, or with a wire over it, a card is what it is at rest */
+.frame-anchor.dragging .cad-gizmo,
+body.is-connecting .cad-gizmo {
+  display: none;
+}
+.cad-gizmo-axes {
+  width: 78px;
+  height: 78px;
+  overflow: visible;
+}
+.cad-gizmo .is-x {
+  --axis: var(--axis-x);
+}
+.cad-gizmo .is-y {
+  --axis: var(--axis-y);
+}
+.cad-gizmo .is-z {
+  --axis: var(--axis-z);
+}
+.cad-gizmo-rim {
+  stroke: var(--color-raise);
+  stroke-width: 4.6;
+  stroke-linecap: round;
+}
+.cad-gizmo-arm {
+  stroke: var(--axis);
+  stroke-width: 2;
+  stroke-linecap: round;
+}
+.cad-gizmo-halo {
+  fill: var(--color-raise);
+}
+.cad-gizmo-dot {
+  fill: var(--axis);
+  stroke: var(--axis);
+  stroke-width: 1.4;
+}
+.cad-gizmo-mark.is-minus .cad-gizmo-dot {
+  fill: color-mix(in srgb, var(--axis) 22%, var(--color-raise));
+}
+.cad-gizmo-mark text {
+  fill: var(--color-over-room);
+  font: 700 9px / 1 var(--font-sans);
+}
+.cad-gizmo-hit {
+  fill: transparent;
+  cursor: pointer;
+  pointer-events: all;
+  outline: none;
+}
+@media (hover: hover) {
+  .cad-gizmo-hit:hover {
+    fill: color-mix(in srgb, var(--color-frost) 14%, transparent);
+  }
+}
+.cad-gizmo-hit:focus-visible {
+  stroke: var(--color-pulse);
+  stroke-width: 2;
+}
+.cad-gizmo-tools {
+  display: flex;
+}
+.cad-gizmo-tools button {
+  display: grid;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-paper);
+  background: none;
+  color: inherit;
+  cursor: pointer;
+  pointer-events: auto;
+  transition: transform var(--dur-press) var(--ease-out-soft);
+}
+@media (hover: hover) {
+  .cad-gizmo-tools button:hover {
+    background: color-mix(in srgb, var(--color-raise) 88%, transparent);
+  }
+}
+.cad-gizmo-tools button:active {
+  transform: scale(0.9);
+}
+.cad-gizmo-tools button:focus-visible {
+  outline: 2px solid var(--color-pulse);
+  outline-offset: -2px;
+}
+.cad-gizmo-tools svg {
+  width: 15px;
+  height: 15px;
+  overflow: visible;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.4;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  filter: drop-shadow(0 0 0.6px var(--color-raise)) drop-shadow(0 0 0.8px var(--color-raise)) drop-shadow(0 0 1.2px var(--color-raise));
+}
+/* turning and tilting are a drag, so those four wait for full screen; the rest have no other way */
+@container cad (max-width: 899px) {
+  .cad-gizmo-tools .is-wide {
+    display: none;
+  }
+}
+@container cad (max-width: 280px) {
+  .cad-gizmo-axes {
+    width: 66px;
+    height: 66px;
+  }
+}
+@container cad (min-width: 900px) {
+  .cad-gizmo {
+    top: var(--space-5);
+    right: var(--space-5);
+    gap: var(--space-2);
+  }
+  .cad-gizmo-axes {
+    width: 104px;
+    height: 104px;
+  }
+  .cad-gizmo-tools button {
+    width: 28px;
+    height: 28px;
+  }
+}
+
+/* ---------- words pinned to the part ---------- */
+
+.cad-pins {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  pointer-events: none;
+}
+.cad-pin {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 0;
+  height: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  font: 500 var(--text-12) / 1.3 var(--font-sans);
+  text-align: left;
+  cursor: pointer;
+}
+.cad-pin i {
+  position: absolute;
+  top: -5px;
+  left: -5px;
+  width: 10px;
+  height: 10px;
+  box-sizing: border-box;
+  border: 2px solid var(--color-raise);
+  border-radius: 50%;
+  background: var(--cad-ink);
+  pointer-events: auto;
+}
+.cad-pin span {
+  position: absolute;
+  left: 12px;
+  top: var(--drop, 0px);
+  translate: 0 -50%;
+  width: max-content;
+  max-width: min(var(--room, 180px), 200px);
+  box-sizing: border-box;
+  padding: 3px var(--space-3);
+  border-radius: var(--radius-paper);
+  border-left: 2px solid var(--cad-ink);
+  background: var(--color-raise);
+  box-shadow: var(--shadow-sheet);
+  color: var(--color-frost);
+  overflow-wrap: anywhere;
+  pointer-events: auto;
+}
+.cad-pin.is-left span {
+  left: auto;
+  right: 12px;
+}
+.cad-pin:focus-visible {
+  outline: none;
+}
+.cad-pin:focus-visible span {
+  outline: 2px solid var(--color-pulse);
+}
+/* a small card: the dots alone, the words when one is pointed at (and in its tip) */
+@container cad (max-width: 300px) {
+  .cad-pin:not(:hover, :focus-visible) span {
+    visibility: hidden;
+  }
+}
+.cad-field {
+  position: absolute;
+  z-index: 3;
+  width: min(190px, 46%);
+  height: 28px;
+  box-sizing: border-box;
+  margin: -14px 0 0 10px;
+  padding: 0 var(--space-3);
+  border: 0;
+  border-left: 2px solid var(--cad-ink);
+  border-radius: var(--radius-paper);
+  background: var(--color-raise);
+  box-shadow: var(--shadow-lift);
+  color: var(--color-frost);
+  font: 500 var(--text-12) / 1 var(--font-sans);
+  outline: none;
+}
+.cad-field.is-left {
+  margin-left: 0;
+  translate: calc(-100% - 10px) 0;
+}
+.cad-field::placeholder {
+  color: var(--color-dim);
+}

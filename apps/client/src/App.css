@@ -2791,21 +2791,17 @@ body.is-connecting .frame-card {
   margin-top: var(--space-5);
   align-items: flex-start;
 }
-[data-cad-looks] .is-file-demo {
-  width: 440px;
-}
 [data-cad-looks] .is-file-demo .chrome-demo {
   margin-top: var(--space-6);
-  margin-bottom: calc(104px + var(--space-3));
+  margin-bottom: calc(76px + var(--space-4));
 }
 [data-cad-looks] .is-look-demo {
   width: 210px;
 }
 .cad-look-still {
+  display: flex;
   width: 210px;
   height: 150px;
-  flex: none;
-  cursor: default;
 }
 
 /* #/design, "Using a card": what the pointer does (design/PointerDemo.tsx) */

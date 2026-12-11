@@ -57,10 +57,9 @@ for (const scheme of ["dark", "light"] as const) {
     await page.waitForFunction((n) => [...document.querySelectorAll<HTMLImageElement>(".cad-stage img")].filter((i) => i.naturalWidth > 0).length >= n, ids.length, { timeout: 60_000 });
     await settle(page, 800);
     // what the part is (its size, its triangles) is said by the card's tray, under its foot (DESIGN §5 Card chrome)
-    const detail = page.locator(".file-tray[data-file-tray='model'] .tray-detail");
-    await expect.poll(async () => (await detail.allTextContents()).filter((t) => /triangles/.test(t)).length, { timeout: 10_000 }).toBe(ids.length);
-    const infos = await detail.allTextContents();
-    for (const i of infos) expect(i).toMatch(/\d+ × \d+ × \d+.* · [\d,]+ triangles/);
+    const detail = page.locator(".file-tray[data-file-tray='model'] [data-tray-fact='triangles']");
+    await expect.poll(async () => (await detail.evaluateAll((els) => els.map((e) => e.getAttribute("data-tip") ?? ""))).filter((t) => /[\d,]+ triangles/.test(t)).length, { timeout: 10_000 }).toBe(ids.length);
+    for (const i of await page.locator(".file-tray[data-file-tray='model'] [data-tray-fact='size']").allTextContents()) expect(i).toMatch(/^[\d.,]+ × [\d.,]+ × [\d.,]+(mm)?$/);
     await page.screenshot({ path: `${SHOTS}/cad-${scheme}.png` });
     // drag a part to turn it: the still changes
     const stage = page.locator(".cad-stage").last();

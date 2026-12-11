@@ -115,6 +115,12 @@
   --viz-7: color-mix(in srgb, #8ea0b8 calc(var(--night-hard) * 100%), #64748b);
   --viz-8: color-mix(in srgb, #b39cff calc(var(--night-hard) * 100%), #8b7ae6);
 
+  /* a model's axes (cad/CadGizmo.tsx): red, green and blue as every CAD tool draws them, the same in any room; white
+     letters stand on them */
+  --axis-x: #c8443a;
+  --axis-y: #38864a;
+  --axis-z: #2f6fd8;
+
   /* type */
   --font-display: "Foundation Flags", "Lufga", "Hanken Grotesk Variable", "Hanken Grotesk", system-ui, sans-serif;
   --font-sans: "Foundation Flags", "Hanken Grotesk Variable", "Hanken Grotesk", system-ui, -apple-system, "Segoe UI", sans-serif;

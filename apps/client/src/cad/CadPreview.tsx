@@ -1,142 +1,494 @@
 /**
- * A CAD file's card shows the part, not a glyph. It renders once into a
- * still (so a board of CAD cards holds no WebGL contexts), and turns when
- * dragged — one live viewer at a time; letting go leaves the new view as the
- * still. It is drawn in its `look` (cad/look.ts; CAD, with its edges, unless
- * the card was set otherwise). The size and triangle count sit underneath, or,
- * on a grid card, go to its tray (`onFacts`) and nothing sits underneath.
+ * A CAD file's card shows the part, not a glyph. At rest it is a still (a board of CAD cards holds no WebGL context);
+ * the first thing done to it (a drag, the gizmo, a cut, the pen) wakes the one live view on the page (stage.ts), and
+ * it goes back to a still a moment after the last, so one card at most is ever live.
+ *
+ * A drag turns the part; with Shift, or the middle button, it slides it. In use (⌘/Ctrl-click, or full screen) the wheel
+ * brings it closer. On a grid card (`card`) the axis gizmo stands in its corner while the card is picked or pointed
+ * at, the tray under it (panels/FileTray.tsx, cad/CadTools.tsx) cuts it and draws on it, and what people drew is on
+ * the still too. Where it is shown elsewhere (a message, a replay) it only turns.
+ *
+ * The view is this device's (view.ts); the notes are the board's (notes.ts).
  */
 
-import { useEffect, useRef, useState } from "react";
-import { isNight } from "@foundation/ui";
-import { loadModel, stage, type Model } from "./model";
-import { sizeText, type CadFacts, type CadLook } from "./look";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { isNight, onLook } from "@foundation/ui";
+import type { CadNote } from "@foundation/protocol";
+import { loadModel, type Model } from "./model";
+import { facingShare, stage, type Picked, type Stage, type StageView } from "./stage";
+import { sizeText, usualUp, type CadFacts, type CadLook } from "./look";
+import { eyeOf, frameWidth, lookFrom, project, type AxisEnd, type Vec3 } from "./camera";
+import { cadHand, cadView, glideTo, gliding, moveCam, onCadView, setCadHand, stopGlide, useCadHand, useCadView } from "./view";
+import { cadNotes, dropCadNote, putCadNote, useCadNotes, useCanDraw } from "./notes";
+import { keptStroke, nearLine, rounded } from "./stroke";
+import { CadGizmo } from "./CadGizmo";
 import { fetchFile } from "../lib/api";
+import { setActiveObject, uid } from "../state/store";
+import { inUse } from "../lib/cardUse";
+import { useFullscreenCard } from "../components/Fullscreen";
+import "./cad.css";
 
-let liveOwner: (() => void) | null = null; // the one card turning right now
+/** the one card that is live now: how to put it to rest */
+let liveOwner: (() => void) | null = null;
+/** how long after the last thing done to it a live view goes back to a still */
+const REST_MS = 900;
+const NONE: CadNote[] = [];
+let nth = 0;
 
-export function CadPreview({ url, name, look = "cad", onFacts }: { url: string; name: string; look?: CadLook; onFacts?(f: CadFacts): void }) {
+/** words being written at a point: where on the frame, and where on the part */
+type Field = { x: number; y: number; at: Picked };
+
+export function CadPreview({
+  url,
+  name,
+  look = "cad",
+  onFacts,
+  card,
+  model: given,
+  dock,
+}: {
+  url: string;
+  name: string;
+  look?: CadLook;
+  onFacts?(f: CadFacts): void;
+  /** the grid card it is on: it gets the gizmo, the cut and the pen */
+  card?: string;
+  /** a part made here, in place of a file (#/design) */
+  model?: Model;
+  /** the card's tray, which full screen has no foot to slide out of: it stands under the part */
+  dock?: ReactNode;
+}) {
+  const own = useRef("");
+  const id = card ?? (own.current ||= `loose-${++nth}`);
+  const full = useFullscreenCard() === card && !!card;
+  const fullRef = useRef(full);
+  fullRef.current = full;
   const lookRef = useRef(look);
   lookRef.current = look;
   const box = useRef<HTMLDivElement>(null);
-  const model = useRef<Model | null>(null);
+  const pins = useRef<HTMLDivElement>(null);
+  const [model, setModel] = useState<Model | null>(given ?? null);
+  const modelRef = useRef(model);
+  modelRef.current = model;
   const [still, setStill] = useState<string | null>(null);
-  const [info, setInfo] = useState<string>("");
+  const [info, setInfo] = useState("");
   const [err, setErr] = useState<string | null>(null);
   const [live, setLive] = useState(false);
-  const viewer = useRef<ReturnType<typeof stage> | null>(null);
+  const [field, setField] = useState<Field | null>(null);
+  const view = useRef<Stage | null>(null);
+  const held = useRef(false);
   /** the size the still was drawn at */
   const drawn = useRef({ w: 0, h: 0 });
+
+  const chosenUp = useCadView(id, "up");
+  const notesOff = useCadView(id, "notesOff");
+  const hand = useCadHand(id);
+  const notes = useCadNotes(id);
+  const canDraw = useCanDraw(id) && !!card;
+  const tool = canDraw && hand.open === "note" ? hand.tool : "turn";
+  const words = useMemo(() => (notesOff ? NONE : notes.filter((n) => n.kind === "text")), [notes, notesOff]);
 
   /** the box's own size, not as drawn: a card on a zoomed-out grid still gets a still sharp enough to zoom in on */
   const boxSize = () => {
     const el = box.current;
     return { w: Math.max(160, el?.offsetWidth ?? 0), h: Math.max(120, el?.offsetHeight ?? 0) };
   };
+  const aspect = () => {
+    const { w, h } = boxSize();
+    return w / h;
+  };
+  const upOf = (m: Model): AxisEnd => cadView(id).up ?? usualUp(m.units);
+  const seen = (m: Model): StageView => {
+    const v = cadView(id);
+    return { look: lookRef.current, dark: isNight(), cam: v.cam, up: upOf(m), cut: v.cut, notes: v.notesOff ? NONE : cadNotes(id) };
+  };
+
+  // ---------- at rest, and awake ----------
+
   /** draw the part once into a still (a WebGL context for a moment, then none) */
   const render = () => {
-    const m = model.current;
-    if (!m || viewer.current) return;
+    const m = modelRef.current;
+    if (!m || view.current) return;
     const { w, h } = boxSize();
-    const v = stage(m, w, h, isNight(), lookRef.current);
+    const v = stage(m, w, h, seen(m));
     setStill(v.still());
     v.dispose();
     drawn.current = { w, h };
   };
 
-  // another look: the same view, drawn again
-  useEffect(() => {
-    if (model.current) render();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [look]);
+  const timer = useRef(0);
+  const restSoon = () => {
+    window.clearTimeout(timer.current);
+    timer.current = window.setTimeout(() => {
+      if (held.current || fullRef.current || gliding(id) || box.current?.matches(":hover")) restSoon();
+      else rest();
+    }, REST_MS);
+  };
+  const rest = () => {
+    const v = view.current;
+    if (!v) return;
+    window.clearTimeout(timer.current);
+    view.current = null;
+    if (liveOwner === rest) liveOwner = null;
+    const src = v.still();
+    drawn.current = boxSize();
+    setStill(src);
+    // the context goes now; its canvas keeps no picture, so the still shows first
+    setLive(false);
+    v.dispose();
+    v.canvas.remove();
+  };
+  const wake = (): Stage | null => {
+    const m = modelRef.current;
+    if (!m || !box.current) return null;
+    if (!view.current) {
+      liveOwner?.();
+      liveOwner = rest;
+      const { w, h } = boxSize();
+      const v = stage(m, w, h, seen(m));
+      v.canvas.className = "cad-live";
+      box.current.prepend(v.canvas);
+      view.current = v;
+      setLive(true);
+    }
+    restSoon();
+    return view.current;
+  };
 
-  // the card grew or shrank a good deal (a resize, the card filling its section): draw the still again at its size
+  /** draw what there is now: the live view if there is one, else a still */
+  const redraw = () => {
+    const m = modelRef.current;
+    if (view.current && m) view.current.show(seen(m));
+    else render();
+    placePins();
+  };
+
+  // the view changed (a drag, the gizmo, the cut): one frame drawn for however many changes
+  useEffect(() => {
+    let raf = 0;
+    const off = onCadView(id, () => {
+      raf ||= requestAnimationFrame(() => {
+        raf = 0;
+        const m = modelRef.current;
+        if (!m) return;
+        wake()?.show(seen(m));
+        placePins();
+      });
+    });
+    return () => {
+      off();
+      cancelAnimationFrame(raf);
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [id]);
+
+  // another look, another note, day or night: the same view, drawn again
+  useEffect(() => {
+    if (model) redraw();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [look, notes, model]);
+  useEffect(() => {
+    let t = 0;
+    const off = onLook(() => {
+      window.clearTimeout(t);
+      t = window.setTimeout(redraw, 60);
+    });
+    return () => {
+      off();
+      window.clearTimeout(t);
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  // the card grew or shrank: a live view at once, a still once it rests (a resize, the card filling its section)
   useEffect(() => {
     const el = box.current;
     if (!el || typeof ResizeObserver === "undefined") return;
-    let t: ReturnType<typeof setTimeout> | null = null;
+    let t = 0;
     const ro = new ResizeObserver(() => {
-      if (t) clearTimeout(t);
-      t = setTimeout(() => {
-        const { w, h } = boxSize();
+      const { w, h } = boxSize();
+      view.current?.resize(w, h);
+      placePins();
+      window.clearTimeout(t);
+      t = window.setTimeout(() => {
         const d = drawn.current;
-        if (d.w && (Math.abs(w - d.w) / d.w > 0.2 || Math.abs(h - d.h) / d.h > 0.2)) render();
+        if (d.w && (Math.abs(w - d.w) / d.w > 0.05 || Math.abs(h - d.h) / d.h > 0.05)) render();
       }, 300);
     });
     ro.observe(el);
     return () => {
       ro.disconnect();
-      if (t) clearTimeout(t);
+      window.clearTimeout(t);
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
+  /** let the live view go, its picture with it (the part is another one now, or the card is gone) */
+  const drop = () => {
+    window.clearTimeout(timer.current);
+    const v = view.current;
+    if (!v) return;
+    view.current = null;
+    liveOwner = null;
+    v.dispose();
+    v.canvas.remove();
+    setLive(false);
+  };
+  const dropRef = useRef(drop);
+  dropRef.current = drop;
+  useEffect(() => () => dropRef.current(), []);
+
   useEffect(() => {
     let alive = true;
-    (async () => {
-      try {
-        const bytes = new Uint8Array(await (await fetchFile(url)).arrayBuffer());
-        const m = await loadModel(name, bytes);
-        if (!alive) return;
-        model.current = m;
-        render();
-        const facts: CadFacts = { size: { x: m.size.x, y: m.size.y, z: m.size.z }, units: m.units, triangles: m.triangles };
-        if (onFacts) onFacts(facts);
-        else setInfo(`${sizeText(facts)} · ${m.triangles.toLocaleString()} triangles`);
-      } catch (e) {
-        if (alive) setErr((e as Error).message);
-      }
-    })();
+    const take = (m: Model) => {
+      dropRef.current();
+      setErr(null);
+      setModel(m);
+      const facts: CadFacts = { size: { x: m.size.x, y: m.size.y, z: m.size.z }, units: m.units, triangles: m.triangles };
+      if (onFacts) onFacts(facts);
+      else setInfo(`${sizeText(facts)} · ${m.triangles.toLocaleString()} triangles`);
+    };
+    if (given) take(given);
+    else
+      void (async () => {
+        try {
+          const bytes = new Uint8Array(await (await fetchFile(url)).arrayBuffer());
+          const m = await loadModel(name, bytes);
+          if (alive) take(m);
+        } catch (e) {
+          if (alive) setErr((e as Error).message);
+        }
+      })();
     return () => {
       alive = false;
     };
-  }, [url, name]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [url, name, given]);
 
-  const stop = () => {
-    const v = viewer.current;
-    if (!v) return;
-    setStill(v.still());
-    v.dispose();
-    viewer.current = null;
-    setLive(false);
+  // ---------- words pinned to the part ----------
+
+  /** each label where its point is on the frame now, pushed down off the one above it */
+  const placePins = () => {
+    const el = pins.current;
+    const m = modelRef.current;
+    if (!el || !m) return;
+    const { w, h } = boxSize();
+    const { cam } = cadView(id);
+    const up = upOf(m);
+    const eye = eyeOf(cam, up);
+    const byId = new Map(cadNotes(id).map((n) => [n.id, n]));
+    const at = ([...el.children] as HTMLElement[]).flatMap((pin) => {
+      const n = byId.get(pin.dataset.cadPin ?? "");
+      if (!n) return [];
+      const p = project(cam, up, m.ball, w / h, n.points as Vec3);
+      const front = n.from[0] * eye[0] + n.from[1] * eye[1] + n.from[2] * eye[2];
+      const share = n.on === "view" ? facingShare(n.from, eye) : front < -0.05 ? 0.35 : 1;
+      const gone = p.x < 0 || p.x > 1 || p.y < 0 || p.y > 1 || share < 0.05;
+      pin.style.visibility = gone ? "hidden" : "";
+      pin.style.opacity = String(share);
+      return gone ? [] : [{ pin, x: p.x * w, y: p.y * h }];
+    });
+    at.sort((a, b) => a.y - b.y);
+    const floor = { left: -Infinity, right: -Infinity };
+    // the gizmo's corner, while it shows: a label that would run under it goes below it
+    const g = box.current?.querySelector<HTMLElement>(".cad-gizmo");
+    const corner = g && g.offsetWidth ? { left: g.offsetLeft - 6, bottom: g.offsetTop + g.offsetHeight + 4 } : null;
+    for (const { pin, x, y } of at) {
+      const side = x > w * 0.58 ? "left" : "right";
+      pin.classList.toggle("is-left", side === "left");
+      pin.style.setProperty("--room", `${Math.max(60, (side === "left" ? x : w - x) - 26).toFixed(0)}px`);
+      const tall = (pin.lastElementChild as HTMLElement).offsetHeight || 22;
+      const wide = (pin.lastElementChild as HTMLElement).offsetWidth || 120;
+      const reach = side === "left" ? x - 12 : x + 12 + wide;
+      let top = Math.max(4, y - tall / 2, floor[side] + 4);
+      if (corner && top < corner.bottom && reach > corner.left) top = corner.bottom;
+      top = Math.min(h - tall - 4, top);
+      floor[side] = top + tall;
+      pin.style.transform = `translate(${x.toFixed(1)}px, ${y.toFixed(1)}px)`;
+      pin.style.setProperty("--drop", `${(top + tall / 2 - y).toFixed(1)}px`);
+    }
+  };
+  useLayoutEffect(() => {
+    placePins();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [words, model, chosenUp]);
+
+  // ---------- the pointer ----------
+
+  const frameAt = (e: { clientX: number; clientY: number }) => {
+    const r = box.current!.getBoundingClientRect();
+    return { x: (e.clientX - r.left) / r.width, y: (e.clientY - r.top) / r.height };
+  };
+
+  /** take off the note nearest the eraser, if one is under it */
+  const eraseAt = (p: { x: number; y: number }) => {
+    const m = modelRef.current;
+    if (!m) return;
+    const { w, h } = boxSize();
+    const { cam } = cadView(id);
+    const up = upOf(m);
+    const eye = eyeOf(cam, up);
+    let best: { n: CadNote; d: number } | null = null;
+    for (const n of cadNotes(id)) {
+      if (n.on === "view" && facingShare(n.from, eye) < 0.1) continue;
+      const line: Array<{ x: number; y: number }> = [];
+      for (let i = 0; i < n.points.length; i += 3) {
+        const q = project(cam, up, m.ball, w / h, [n.points[i], n.points[i + 1], n.points[i + 2]]);
+        line.push({ x: q.x * w, y: q.y * h });
+      }
+      const d = nearLine(p.x * w, p.y * h, line);
+      if (d < 9 && (!best || d < best.d)) best = { n, d };
+    }
+    if (best) dropCadNote(id, best.n.id);
   };
 
   const onDown = (e: React.PointerEvent) => {
-    if (!model.current || !box.current) return;
+    if ((e.target as Element).closest(".cad-over")) return;
+    const m = modelRef.current;
+    if (!m || (e.button !== 0 && e.button !== 1)) return;
     e.stopPropagation(); // turning the part, not dragging the card
-    if (liveOwner && liveOwner !== stop) liveOwner();
-    liveOwner = stop;
-    if (!viewer.current) {
-      const { w, h } = boxSize();
-      viewer.current = stage(model.current, w, h, isNight(), lookRef.current);
-      viewer.current.canvas.className = "cad-live";
-      box.current.appendChild(viewer.current.canvas);
-      setLive(true);
+    if (card) setActiveObject(card);
+    // words being written are kept by the press that leaves them
+    if (field) return;
+    const doing = e.button === 1 || e.shiftKey ? "slide" : tool;
+    stopGlide(id);
+    const s = wake();
+    if (!s) return;
+    const start = frameAt(e);
+    if (doing === "text") {
+      e.preventDefault(); // the field takes the focus, and keeps it
+      setField({ ...start, at: s.pick(start.x, start.y) });
+      return;
     }
-    let x = e.clientX;
-    let y = e.clientY;
+    held.current = true;
+    let last = { x: e.clientX, y: e.clientY };
+    const first = doing === "pen" ? s.pick(start.x, start.y) : null;
+    const line: number[] = first ? [...first.at] : [];
+    let depth = first?.depth ?? 0;
+    if (doing === "erase") eraseAt(start);
+
     const move = (ev: PointerEvent) => {
-      viewer.current?.turn((ev.clientX - x) * 0.01, (ev.clientY - y) * 0.01);
-      x = ev.clientX;
-      y = ev.clientY;
+      const dx = ev.clientX - last.x;
+      const dy = ev.clientY - last.y;
+      last = { x: ev.clientX, y: ev.clientY };
+      if (doing === "erase") return eraseAt(frameAt(ev));
+      if (first) {
+        const each = ev.getCoalescedEvents?.() ?? [];
+        for (const c of each.length ? each : [ev]) {
+          const p = frameAt(c);
+          const at = s.pick(p.x, p.y, depth, first.on === "view");
+          if (first.on === "surface") depth = at.depth;
+          line.push(...at.at);
+        }
+        s.wet(line, cadHand(id).ink, first.on);
+        return;
+      }
+      const { cam } = cadView(id);
+      if (doing === "slide") {
+        const r = box.current!.getBoundingClientRect();
+        const per = frameWidth(cam, r.width / r.height) / r.width;
+        return moveCam(id, { panX: cam.panX - dx * per, panY: cam.panY + dy * per });
+      }
+      moveCam(id, { yaw: cam.yaw + dx * 0.01, pitch: cam.pitch + dy * 0.01 });
     };
-    const up = () => {
+    const up = (ev: PointerEvent) => {
       window.removeEventListener("pointermove", move);
       window.removeEventListener("pointerup", up);
-      stop();
+      window.removeEventListener("pointercancel", up);
+      held.current = false;
+      if (first) {
+        s.wet(null);
+        const points = keptStroke(line, m.ball.radius);
+        if (ev.type === "pointerup" && points.length >= 6) putCadNote(id, { id: uid("cn"), kind: "ink", on: first.on, ink: cadHand(id).ink, points, from: eyeOf(cadView(id).cam, upOf(m)) });
+      }
+      // the still under the live view keeps up with it: a carried card, or a copy of the page, shows the part as it is
+      requestAnimationFrame(() => view.current === s && setStill(s.still()));
+      restSoon();
     };
     window.addEventListener("pointermove", move);
     window.addEventListener("pointerup", up);
+    window.addEventListener("pointercancel", up);
+  };
+
+  // in use or full screen, the wheel is the part's: closer, and further (the grid keeps it otherwise, lib/cardUse.ts)
+  useEffect(() => {
+    const el = box.current;
+    if (!el || !card) return;
+    const wheel = (e: WheelEvent) => {
+      if (!fullRef.current && !inUse(e.target)) return;
+      e.preventDefault();
+      stopGlide(id);
+      moveCam(id, { zoom: cadView(id).cam.zoom * Math.exp(-e.deltaY * (e.deltaMode ? 16 : 1) * 0.0015) });
+    };
+    el.addEventListener("wheel", wheel, { passive: false });
+    return () => el.removeEventListener("wheel", wheel);
+  }, [card, id]);
+
+  // Esc puts the pen down
+  useEffect(() => {
+    if (!card || hand.open !== "note") return;
+    const key = (e: KeyboardEvent) => {
+      if (e.key !== "Escape" || (e.target as Element | null)?.closest?.(".cad-field")) return;
+      e.stopPropagation();
+      setCadHand(id, { open: null });
+    };
+    window.addEventListener("keydown", key, true);
+    return () => window.removeEventListener("keydown", key, true);
+  }, [card, id, hand.open]);
+
+  // Enter keeps the words, and the field going away blurs it: kept once
+  const writing = useRef(field);
+  writing.current = field;
+  const keepWords = (text: string) => {
+    const f = writing.current;
+    const m = modelRef.current;
+    writing.current = null;
+    setField(null);
+    if (!f || !m || !text.trim()) return;
+    putCadNote(id, { id: uid("cn"), kind: "text", on: f.at.on, ink: cadHand(id).ink, points: rounded(f.at.at, m.ball.radius), from: eyeOf(cadView(id).cam, upOf(m)), text: text.trim() });
   };
 
   return (
-    <div className="cad-view">
-      <div ref={box} className={`cad-stage${live ? " is-live" : ""}`} onPointerDown={onDown} title="Drag to turn">
-        {still && !live && <img src={still} alt={`${name} in 3D`} draggable={false} />}
+    <div className={`cad-view${full ? " is-full" : ""}`}>
+      <div ref={box} className={`cad-stage is-${tool}${live ? " is-live" : ""}`} onPointerDown={onDown}>
+        {still && <img src={still} alt={`${name} in 3D`} draggable={false} />}
         {!still && !err && <div className="cad-loading">Reading {name}…</div>}
         {err && <div className="cad-error">{err}</div>}
+        <div ref={pins} className="cad-pins">
+          {words.map((n) => (
+            <button
+              key={n.id}
+              type="button"
+              className={`cad-pin cad-over is-${n.ink}`}
+              data-cad-pin={n.id}
+              data-tip={`${n.by || "Someone"}: ${n.text}`}
+              onClick={() => (tool === "erase" ? dropCadNote(id, n.id) : model && glideTo(id, lookFrom(upOf(model), n.from)))}
+            >
+              <i aria-hidden />
+              <span>{n.text}</span>
+            </button>
+          ))}
+        </div>
+        {field && (
+          <input
+            className={`cad-field cad-over is-${hand.ink}${field.x > 0.58 ? " is-left" : ""}`}
+            style={{ left: `${field.x * 100}%`, top: `${field.y * 100}%` }}
+            autoFocus
+            maxLength={280}
+            placeholder="Write a note"
+            aria-label="Note on the model"
+            onBlur={(e) => keepWords(e.target.value)}
+            onKeyDown={(e) => {
+              e.stopPropagation();
+              if (e.key === "Enter") keepWords(e.currentTarget.value);
+              else if (e.key === "Escape") keepWords("");
+            }}
+          />
+        )}
+        {card && model && <CadGizmo card={id} up={chosenUp ?? usualUp(model.units)} box={model.box} aspect={aspect} />}
       </div>
-      {info && <div className="cad-info">{info}</div>}
+      {full && dock && <div className="cad-dock">{dock}</div>}
+      {info && !card && <div className="cad-info">{info}</div>}
     </div>
   );
 }

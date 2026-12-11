@@ -12,10 +12,10 @@ import { useSyncExternalStore } from "react";
 export type CadLook = "cad" | "shaded" | "lines" | "xray";
 
 export const CAD_LOOKS: Array<{ id: CadLook; label: string; tip: string }> = [
-  { id: "cad", label: "CAD", tip: "Shaded, its edges and outline drawn in ink: as a CAD package shows it" },
-  { id: "shaded", label: "Shaded", tip: "Lit and shaded, no edges: its form" },
-  { id: "lines", label: "Lines", tip: "Its edges and outline alone, hidden lines removed: as a drawing" },
-  { id: "xray", label: "X-ray", tip: "See-through, every edge: what is inside it" },
+  { id: "cad", label: "CAD", tip: "CAD: shaded, with its edges" },
+  { id: "shaded", label: "Shaded", tip: "Shaded: no edges" },
+  { id: "lines", label: "Lines", tip: "Lines: edges only, as a drawing" },
+  { id: "xray", label: "X-ray", tip: "X-ray: see-through, every edge" },
 ];
 
 export interface CadFacts {
@@ -24,6 +24,9 @@ export interface CadFacts {
   units: "mm" | "as exported";
   triangles: number;
 }
+
+/** which way a part stands when nobody has said: CAD's z, or a mesh's y */
+export const usualUp = (units: CadFacts["units"]) => (units === "mm" ? ("+z" as const) : ("+y" as const));
 
 const KEY = "foundation.cad-look.";
 const listeners = new Set<() => void>();
@@ -66,7 +69,9 @@ export function useCadFacts(id: string): CadFacts | undefined {
   return useSyncExternalStore(subscribe, () => facts.get(id));
 }
 
+/** a length as a pill says it: whole when it is large, a decimal or two when it is small */
+export const lengthText = (v: number) => (v >= 20 ? Math.round(v).toLocaleString() : v >= 1 ? v.toFixed(1).replace(/\.0$/, "") : String(Number(v.toPrecision(2))));
 /** "120 × 80 × 42 mm" */
-export function sizeText(f: CadFacts) {
-  return `${Math.round(f.size.x)} × ${Math.round(f.size.y)} × ${Math.round(f.size.z)}${f.units === "mm" ? " mm" : ""}`;
-}
+export const sizeText = (f: CadFacts) => `${lengthText(f.size.x)} × ${lengthText(f.size.y)} × ${lengthText(f.size.z)}${f.units === "mm" ? " mm" : ""}`;
+/** "12", "2,184", "48k", "1.2M": a count short enough for a pill */
+export const countText = (n: number) => (n < 10_000 ? n.toLocaleString() : n < 999_500 ? `${Math.round(n / 1000)}k` : `${(n / 1e6).toFixed(1).replace(/\.0$/, "")}M`);
