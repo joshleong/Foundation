@@ -13,7 +13,7 @@
  */
 
 import { test, expect, type Browser, type Page } from "@playwright/test";
-import { CLIENT, frame, person, settle, waitLive } from "./helpers";
+import { CLIENT, frame, openSectionTools, person, settle, waitLive } from "./helpers";
 
 const SHOTS = "../../docs/evidence/2026-11-25_timeline";
 
@@ -376,7 +376,7 @@ async function signedIn(browser: Browser, scheme: "dark" | "light" = "dark") {
 /** a voice or video note recorded on Chromium's fake microphone and camera (e2e/media-notes.spec.ts) */
 async function recordNote(p: Page, section: string, kind: "Voice" | "Video") {
   await frame(p, "all");
-  await p.locator(`[data-section-id="${section}"] .section-header`).hover();
+  await openSectionTools(p, p.locator(`.section-card[data-section-id="${section}"]`));
   await settle(p, 300);
   await p.locator(`[data-section-id="${section}"] [data-note-open]`).click();
   const rec = p.locator("[data-note-recorder]");
@@ -465,7 +465,7 @@ test("the band beside the councils, a narrow window and a short one; a write whi
 
   // a section's council stands on its top edge: the band at the foot never covers it
   await frame(p, "all");
-  await p.locator(`[data-section-id="${sec1}"] .section-header`).hover();
+  await openSectionTools(p, p.locator(`.section-card[data-section-id="${sec1}"]`));
   await p.locator(`[data-section-id="${sec1}"] .section-tools .sec-council`).click();
   const sc = p.locator(".council-place.is-section");
   await expect(sc).toBeVisible();
@@ -473,7 +473,7 @@ test("the band beside the councils, a narrow window and a short one; a write whi
   expect(sb.y + sb.height).toBeLessThan(await bandTop());
   await settle(p, 600);
   await p.screenshot({ path: `${SHOTS}/14b_band-with-section-council-night.png` });
-  await p.locator(`[data-section-id="${sec1}"] .section-header`).hover();
+  await openSectionTools(p, p.locator(`.section-card[data-section-id="${sec1}"]`));
   await p.locator(`[data-section-id="${sec1}"] .section-tools .sec-council`).click();
   await p.mouse.move(4, 450);
   await settle(p, 400);

@@ -27,10 +27,9 @@ const card = (id: string) => page.locator(`.section-card[data-section-id="${id}"
 const state = <T>(fn: string) => page.evaluate(`(${fn})(window.__foundation.getState())`) as Promise<T>;
 const sectionIds = () => state<string[]>("(s) => Object.keys(s.sections)");
 const park = () => page.mouse.move(2, 400);
-/** press a section's menu: its head and foot held out (out on the pointer alone they only peek: a press holds them) */
+/** press a section's menu: its head and foot out (only the menu puts them out, since 2026-12-10) */
 const openTools = async (id: string) => {
-  const held = (await card(id).getAttribute("class"))?.includes("is-chrome-held");
-  if (!held) await card(id).locator("[data-sec-menu]").click();
+  if ((await card(id).getAttribute("data-chrome")) !== "open") await card(id).locator("[data-sec-menu]").click();
   await expect(card(id)).toHaveAttribute("data-chrome", "open");
   await settle(page, 300);
 };
@@ -55,7 +54,7 @@ const closeTools = async (id: string) => {
   await expect(card(id)).toHaveAttribute("data-chrome", "rest");
 };
 
-test("a section at rest is its panel: its name, place and count, and top right its menu and Archive; no grey, no tools", async () => {
+test("a section at rest is its panel: its name, place and count, and top right its menu alone; no grey, no tools; the pointer on it puts nothing out", async () => {
   await park();
   await settle(page, 400);
   const { id } = await sectionBox(page, "Design");
@@ -70,7 +69,7 @@ test("a section at rest is its panel: its name, place and count, and top right i
       footVisible: cs(".section-foot").visibility,
       nameRowPaper: cs(".section-header").backgroundColor,
       menu: r("[data-sec-menu]"),
-      archive: r("[data-sec-archive-rest]"),
+      archive: el.querySelectorAll("[data-sec-archive-rest]").length,
       card: el.getBoundingClientRect(),
       expanded: el.querySelector("[data-sec-menu]")!.getAttribute("aria-expanded"),
     };
@@ -84,7 +83,14 @@ test("a section at rest is its panel: its name, place and count, and top right i
   expect(at.expanded).toBe("false");
   // top right, at least 24 px to press (at the camera's scale)
   expect(at.menu.right).toBeGreaterThan(at.card.right - 80);
-  expect(at.archive.right).toBeLessThanOrEqual(at.menu.left + 1);
+  // no Archive at rest (2026-12-10, Josh: "remove the archive button from the default top right of the section")
+  expect(at.archive).toBe(0);
+  // and the pointer resting on it puts nothing out (2026-12-10, Josh: "the section menu is triggering randomly")
+  const b = (await card(id).boundingBox())!;
+  await page.mouse.move(b.x + b.width / 2, b.y + b.height / 2, { steps: 4 });
+  await settle(page, 700);
+  await expect(card(id)).toHaveAttribute("data-chrome", "rest");
+  await park();
   await page.screenshot({ path: `${SHOTS}/01_at-rest-night.png` });
 });
 
@@ -145,15 +151,12 @@ test("the menu pushes the head and foot out from behind the panel, inside its ow
   await expect(card(id).locator("[data-sec-menu]")).toBeFocused();
 });
 
-test("the pointer on a section pushes its head in, inside the panel, and what's on it zooms out a little; leaving puts it away", async () => {
+test("its menu pushes its head in, inside the panel, and what's on it zooms out a little; leaving with the pointer keeps it, the menu puts it away", async () => {
   await park();
   await settle(page, 500);
   const { id } = await sectionBox(page, "Design");
   await expect(card(id)).toHaveAttribute("data-chrome", "rest");
-  const b = (await card(id).boundingBox())!;
-  await page.mouse.move(b.x + b.width / 2, b.y + b.height / 2, { steps: 6 });
-  await expect(card(id)).toHaveAttribute("data-chrome", "open");
-  await settle(page, 500);
+  await openTools(id);
   const at = await card(id).evaluate((el) => {
     const r = (sel: string) => el.querySelector(sel)!.getBoundingClientRect();
     return { card: el.getBoundingClientRect().toJSON(), head: r(".section-head").toJSON(), foot: r(".section-foot").toJSON(), scale: Number(getComputedStyle(el.querySelector(".section-body")!).scale) };
@@ -166,7 +169,9 @@ test("the pointer on a section pushes its head in, inside the panel, and what's 
   expect(at.scale).toBeGreaterThanOrEqual(0.98); // a little: never further than 98% (2026-12-10)
   await page.screenshot({ path: `${SHOTS}/02b_head-pushed-in-night.png` });
   await park();
-  await expect(card(id)).toHaveAttribute("data-chrome", "rest", { timeout: 3000 });
+  await settle(page, 700);
+  await expect(card(id)).toHaveAttribute("data-chrome", "open");
+  await closeTools(id);
 });
 
 test("the name is edited in place: a click opens it, Enter keeps, Esc drops", async () => {
@@ -190,15 +195,16 @@ test("the name is edited in place: a click opens it, Enter keeps, Esc drops", as
   await expect(card(id).locator(".section-name")).toHaveText("Design");
 });
 
-test("the foot comes out with the head (under the pointer, or held by the menu) and holds a VM and an app", async () => {
+test("the foot comes out with the head (from the menu) and holds a VM and an app", async () => {
   await park();
   await settle(page, 500);
   const box = await sectionBox(page, "Design");
   const foot = card(box.id).locator(".section-foot");
   await expect.poll(() => foot.evaluate((el) => getComputedStyle(el).visibility)).toBe("hidden");
-  // 2026-12-10: the pointer on the section brings the foot out with the head
+  // the pointer on the section alone brings nothing out (2026-12-10: only its menu does)
   await page.mouse.move(box.x + box.width / 2, box.y + box.height - 60, { steps: 4 });
-  await expect.poll(() => foot.evaluate((el) => getComputedStyle(el).clipPath)).toBe("inset(0px)");
+  await settle(page, 600);
+  expect(await foot.evaluate((el) => getComputedStyle(el).visibility)).toBe("hidden");
   await openTools(box.id);
   await expect.poll(() => foot.evaluate((el) => getComputedStyle(el).clipPath)).toBe("inset(0px)");
   await page.screenshot({ path: `${SHOTS}/04_foot-bar-night.png` });
@@ -222,9 +228,10 @@ test("Archive takes a section off the grid with every card kept; the grid's ⓘ 
   await page.evaluate(`window.__foundation.setState({ activeSectionId: ${JSON.stringify(spare)} })`);
   const cards = () => state<number>("(s) => [s.notes, s.tables, s.maps, s.media, s.panels].reduce((n, r) => n + Object.keys(r).length, 0)");
   const had = await cards();
-  // the face's own Archive, at rest
+  // Archive on the head, beside Delete
   await closeTools(design.id);
-  await card(spare).locator("[data-sec-archive-rest]").click();
+  await openTools(spare);
+  await card(spare).locator(".section-head .sec-ends").getByRole("button", { name: /^Archive/ }).click();
   await expect(card(spare)).toHaveCount(0);
   expect(await state<boolean>(`(s) => !!s.archivedSections[${JSON.stringify(spare)}] && !s.sections[${JSON.stringify(spare)}]`)).toBe(true);
   expect(await cards()).toBe(had);

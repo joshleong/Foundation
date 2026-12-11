@@ -21,7 +21,7 @@
 
 import { expect, test, type Browser, type BrowserContext, type Page } from "@playwright/test";
 import { mkdirSync } from "node:fs";
-import { CLIENT, settle, waitLive } from "./helpers";
+import { CLIENT, openSectionTools, settle, waitLive } from "./helpers";
 
 const SHOTS = "../../docs/evidence/2026-11-17_sub-grids";
 
@@ -117,7 +117,7 @@ test("⤢ asks once in place, then the section is a grid inside this one; the ot
   const card = ada.page.locator(`.section-card[data-section-id="${designSection}"]`);
   const press = async () => {
     await frameSection(ada.page, designSection);
-    await card.locator(".section-header").hover();
+    await openSectionTools(ada.page, card);
     await card.locator('.sec-layout button[aria-label="Open as its own grid"]').click();
   };
   await press();
@@ -195,7 +195,7 @@ test("⤢ asks once in place, then the section is a grid inside this one; the ot
   // on the parent, the section's ⤢ opens the grid it stands for (no question)
   const stood = ada.page.locator(`.section-card[data-section-id="${designSection}"]`);
   await frameSection(ada.page, designSection);
-  await stood.locator(".section-header").hover();
+  await openSectionTools(ada.page, stood);
   await stood.locator('.sec-layout button[aria-label="Open the grid"]').click();
   await expect.poll(() => boardId(ada.page)).toBe(child);
   await waitLive(ada.page);

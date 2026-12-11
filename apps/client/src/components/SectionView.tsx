@@ -74,7 +74,7 @@ import { activeBoard } from "../sync/board";
 import { NOTE_PAGE_MIME, placeNote } from "../notes/noteSync";
 import { openContextMenu } from "./ContextMenu";
 import { pickedSectionsMenu, sectionBarMenuItems, sectionMenuItems } from "./sectionMenu";
-import { ArchiveGlyph, SectionFoot, SectionTools, SectionToolsGlyph, hasSectionFoot } from "./SectionTools";
+import { SectionFoot, SectionTools, SectionToolsGlyph, hasSectionFoot } from "./SectionTools";
 import { archivePlan, archiveSection, pickSection, setSectionChrome, setSectionFree } from "../state/store";
 import { cap, cardMenuItems, kindWord } from "./cardMenu";
 import { countRender } from "../state/renders";
@@ -416,65 +416,22 @@ export const SectionView = memo(function SectionView({
 
   // ----- the section's head and foot (2026-12-09, Josh: "when you click the menu option the menu pushes out from the
   // back and makes the section slightly smaller to accommodate"): out only while its menu is pressed, one section at a
-  // time in this window. At rest the section is its panel: name, place, count, and top right the menu and Archive -----
+  // time in this window. At rest the section is its panel: name, place, count, and top right the menu -----
   const viewer = useUi().role === "viewer";
   const chromeOpen = view.chromeOpen && !mini;
   const footOut = chromeOpen && !isGrid && hasSectionFoot({ host, viewer });
   const menuRef = useRef<HTMLButtonElement>(null);
   const plan = mini ? null : archivePlan(section.id);
   const archiveWhy = plan && "why" in plan ? plan.why : null;
-  const canArchive = !mini && !viewer && !isOpen;
   const archive = () => {
     if (archiveSection(section.id)) toast(`${section.name} is archived, every card kept. Restore it from the grid's ⓘ`, "ok");
   };
-  // Its tools come out with the pointer on the section and go when it leaves (2026-12-10, Josh: "the tools for a
-  // section should show up on roll over of that panel, and should collapse when leaving"): out after a short rest on
-  // it, so passing over doesn't flash them; away a little after leaving, so a slip off its edge doesn't drop them.
-  // Never while a wire is drawn, something is carried or a button is held; they stay while one of its menus is open,
-  // a confirmation asks, or a key is in them. They stay inside the section (2026-12-10, Josh: "should still be part of
-  // the larger section card … actually push back into the section, and zoom out the section contents just a little
-  // bit to maintain the same perspective"): the head and foot push in from its edges and what's on it zooms out to
-  // the room left (--sec-fit, App.css / section-tools.css), so all of it still shows. A press on its menu holds them
-  // out until it is pressed again or Esc.
-  const hoverTimer = useRef(0);
-  const leaveTimer = useRef(0);
-  const [held, setHeld] = useState(false);
-  const heldOut = useRef(false);
-  heldOut.current = held;
-  const onSectionEnter = (e: React.PointerEvent) => {
-    if (mini || e.buttons || e.pointerType === "touch" || document.body.classList.contains("is-connecting")) return;
-    window.clearTimeout(hoverTimer.current);
-    window.clearTimeout(leaveTimer.current);
-    if (chromeOpen) return;
-    hoverTimer.current = window.setTimeout(() => setSectionChrome(section.id), 140);
-  };
-  // Leaving doesn't cancel an opening on its way (the pointer often heads for where the head is about to be): a
-  // moment later, it goes unless the pointer is on the section or on its head or foot (they're inside it)
-  const onSectionLeave = () => {
-    window.clearTimeout(leaveTimer.current);
-    if (heldOut.current) return;
-    leaveTimer.current = window.setTimeout(() => {
-      const card = cardRef.current;
-      if (!card || card.matches(":hover") || heldOut.current) return;
-      window.clearTimeout(hoverTimer.current);
-      if (card.dataset.chrome !== "open") return;
-      // a menu or sheet of its tools is open (drawn on the screen, outside the section), it asks to confirm, or a key is
-      // in the head or the foot themselves (focus elsewhere on the section, its menu button say, doesn't hold them)
-      const keyIn = [...(card?.querySelectorAll(":scope > .section-head, :scope > .section-foot") ?? [])].some((el) => el.contains(document.activeElement));
-      if (card?.querySelector(".section-tools.is-sheet, .sec-layout.is-out") || keyIn || confirmingActive) return;
-      setSectionChrome(null);
-    }, 320);
-  };
-  useEffect(
-    () => () => {
-      window.clearTimeout(hoverTimer.current);
-      window.clearTimeout(leaveTimer.current);
-    },
-    [],
-  );
-  useEffect(() => {
-    if (!chromeOpen) setHeld(false);
-  }, [chromeOpen]);
+  // Its tools come out only from its menu, top right (2026-12-10, Josh: "the section menu is triggering randomly, let's
+  // make it trigger on the drop down icon on the top right side"; it had come out on a rest of the pointer): a press
+  // puts the head and foot out and the next press, or Esc, puts them away. They stay inside the section (2026-12-10,
+  // Josh: "should still be part of the larger section card … actually push back into the section, and zoom out the
+  // section contents just a little bit to maintain the same perspective"): the head and foot push in from its edges
+  // and what's on it zooms out to the room left (--sec-fit, section-tools.css), so all of it still shows.
   // the zoom while the head and foot are in: the room they leave over its height, but only a little: never below 98%
   // (2026-12-10, Josh: "Stop at 95%", then "The zooming is actually too aggressive … keep the slight zoom effect");
   // what still doesn't fit runs under the foot at the bottom, clipped at the panel's edge
@@ -517,7 +474,6 @@ export const SectionView = memo(function SectionView({
         (isOpen ? " is-open" : "") +
         (mini ? " is-mini" : "") +
         (chromeOpen ? " is-chrome-open" : "") +
-        (chromeOpen && held ? " is-chrome-held" : "") +
         (footOut ? " has-foot-out" : "") +
         (confirmingActive || gridAsk ? " confirming" : "")
       }
@@ -525,7 +481,6 @@ export const SectionView = memo(function SectionView({
       data-mini-section-id={mini ? section.id : undefined}
       data-chrome={mini ? undefined : chromeOpen ? "open" : "rest"}
       style={{ left: rect.x, top: rect.y, width: rect.w, height: rect.h }}
-      onPointerEnter={onSectionEnter}
       initial={{ opacity: 0, scale: 0.92 }}
       animate={{ opacity: 1, scale: 1 }}
       transition={{ type: "spring", stiffness: 240, damping: 22 }}
@@ -546,10 +501,7 @@ export const SectionView = memo(function SectionView({
       onPointerLeave={
         mini
           ? undefined
-          : (e) => {
-              clearNearEdge(e);
-              onSectionLeave();
-            }
+          : clearNearEdge
       }
       onContextMenu={mini ? undefined : onSectionContextMenu}
       onDoubleClick={
@@ -575,7 +527,7 @@ export const SectionView = memo(function SectionView({
       {/* the agents at work in here, right above the section: up while the pointer is on it, or pinned */}
       {!mini && <SectionCrew sectionId={section.id} sectionName={section.name} />}
 
-      {/* the face's top edge: its name, place and count, and top right the menu and Archive. Drag it to move the
+      {/* the face's top edge: its name, place and count, and top right the menu. Drag it to move the
           section to another grid cell; while the head is out it moves in by the head's height (App.css) */}
       <div
         className="section-header"
@@ -636,16 +588,10 @@ export const SectionView = memo(function SectionView({
             than the window is off screen; this end is where the name is read) */}
         {!mini && <SectionClock sectionId={section.id} variant="rest" />}
 
-        {/* top right of the face (2026-12-09, Josh: "this menu option should be at the top right of the section in
-            addition to archive … instead of delete"): the menu that puts the head and foot out, and Archive (on the
-            head while it is out, beside Delete) */}
+        {/* top right of the face: the menu that puts the head and foot out. Archive is on the head, beside Delete
+            (2026-12-10, Josh: "remove the archive button from the default top right of the section") */}
         {!mini && (
           <div className="sec-face-tools">
-            {canArchive && !chromeOpen && (
-              <button type="button" className="sec-face-btn sec-face-archive" data-tip={archiveWhy ?? "Archive: off the grid, every card kept"} aria-label={`Archive ${section.name}`} disabled={!!archiveWhy} data-sec-archive-rest onClick={archive}>
-                <ArchiveGlyph />
-              </button>
-            )}
             <button
               ref={menuRef}
               type="button"
@@ -655,12 +601,7 @@ export const SectionView = memo(function SectionView({
               aria-expanded={chromeOpen}
               aria-controls={`sec-head-${section.id}`}
               data-sec-menu
-              onClick={() => {
-                window.clearTimeout(hoverTimer.current);
-                const hold = !chromeOpen || !held;
-                setHeld(hold);
-                setSectionChrome(hold ? section.id : null);
-              }}
+              onClick={() => setSectionChrome(chromeOpen ? null : section.id)}
             >
               <SectionToolsGlyph />
             </button>

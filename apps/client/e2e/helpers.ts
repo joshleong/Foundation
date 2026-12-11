@@ -1,4 +1,5 @@
-import type { Browser, BrowserContext, Page } from "@playwright/test";
+import type { Browser, BrowserContext, Locator, Page } from "@playwright/test";
+import { expect } from "@playwright/test";
 
 /** :1450 by default; E2E_CLIENT_PORT moves it (Windows can reserve 1437–1536 at boot) */
 export const CLIENT = `http://localhost:${process.env.E2E_CLIENT_PORT ?? 1450}`;
@@ -114,6 +115,13 @@ export function holes(page: Page): Promise<number> {
   });
 }
 
+/** put a section's head and foot out from its menu, top right: only the menu does (2026-12-10) */
+export async function openSectionTools(page: Page, card: Locator) {
+  if ((await card.getAttribute("data-chrome")) !== "open") await card.locator("[data-sec-menu]").click();
+  await expect(card).toHaveAttribute("data-chrome", "open");
+  await settle(page, 400);
+}
+
 /** the section's screen rect */
 export async function sectionBox(page: Page, name: string) {
   const id = await page.evaluate((n) => {
@@ -131,4 +139,16 @@ export async function frame(page: Page, kind: "all" | "section", id?: string) {
     (window as unknown as { __foundation: { setState(p: object): void } }).__foundation.setState({ snapRequest: k === "all" ? { kind: "all", nonce: Math.random() } : { kind: "section", id: i, nonce: Math.random() } });
   }, [kind, id] as const);
   await settle(page, 1200);
+}
+
+/**
+ * A note's own items are in its bar's ⋯ menu (2026-12-10: its bar is its name, full screen, ⋯ and ✕; markdown, the
+ * background, its page, Frame it, Neuron view and Float are in the menu). Picks the note (its bar comes with its
+ * selection), opens ⋯ and chooses the item whose name matches.
+ */
+export async function noteMenuPick(page: Page, slot: Locator, label: RegExp) {
+  const more = slot.locator("[data-card-more]");
+  if (!(await more.isVisible())) await slot.locator(".frame-card").first().click({ position: { x: 24, y: 24 } });
+  await more.click();
+  await page.locator(".context-menu").getByRole("button", { name: label }).click();
 }
