@@ -128,6 +128,114 @@
       "issue": 322
     },
     {
+      "id": "chrome-one-component",
+      "title": "One chrome for every primitive: the bar, the tray line, the icon button and the menu are shared parts",
+      "kind": "plan",
+      "milestone": "polish",
+      "area": "design",
+      "status": "next",
+      "body": "Josh, 2026-12-10: \"I'd like to do a comprehensive look at our design language. I think we're not in a bad place with the overall design of foundation, but it's required multiple hand smithing to get it in the right place.\"\n\nFrom the audit of the design language of 2026-12-10 (counts measured by script over `apps/client/src` and `packages/ui/src`; 132 of his corrections read from the commit log and DESIGN.md and sorted into classes).\n\nChrome drawn per primitive is the largest class of hand correction (26 of 132). Today there are 18 button heights for two height tokens and 41 chrome combinations over 59 card rules, and the standard's measures (36, 30, 40, 104 px, 140 ms) are not tokens.\n\nDone when every card renders its bar and tray through the shared parts on tokens for those measures, and a browser check holds each primitive's bar and tray to the note's in day and night."
+    },
+    {
+      "id": "design-geometry-check",
+      "title": "A geometry check finds clipped and covered controls before a person does, and the layer order is tokens",
+      "kind": "plan",
+      "milestone": "polish",
+      "area": "design",
+      "status": "next",
+      "body": "Josh, 2026-12-10: \"I'd like to do a comprehensive look at our design language. I think we're not in a bad place with the overall design of foundation, but it's required multiple hand smithing to get it in the right place.\"\n\nFrom the audit of the design language of 2026-12-10 (counts measured by script over `apps/client/src` and `packages/ui/src`; 132 of his corrections read from the commit log and DESIGN.md and sorted into classes).\n\nClipped or covered things are the second class (19 of 132). There are 54 raw z-index values for a layer order DESIGN.md §8 writes as a sentence, and three unrelated layers share one value.\n\nDone when a browser check over `#/design` and a seeded board proves every visible control lies inside its container and the window and is on top at its centre, at 260, 400 and 560 px and two zooms; z-index is `--z-*` tokens with a count that may only fall."
+    },
+    {
+      "id": "one-pick-ring",
+      "title": "One ring for what is picked and one for focus, drawn by one part each",
+      "kind": "plan",
+      "milestone": "polish",
+      "area": "design",
+      "status": "next",
+      "body": "Josh, 2026-12-10: \"I'd like to do a comprehensive look at our design language. I think we're not in a bad place with the overall design of foundation, but it's required multiple hand smithing to get it in the right place.\"\n\nFrom the audit of the design language of 2026-12-10 (counts measured by script over `apps/client/src` and `packages/ui/src`; 132 of his corrections read from the commit log and DESIGN.md and sorted into classes).\n\nWhat is picked being outlined twice, too heavy or a pixel off is the third class (15 of 132). The ring tokens appear in 10 declarations, against 46 selection treatments in 30 files and 263 rings drawn as box-shadows in 12 widths. The table's ring is 2 px where the skill says 1 px: Josh to say which holds for a sheet.\n\nDone when one part draws the pick ring and one the focus ring, a lint holds selection and focus selectors to them, and a browser check picks every primitive and measures one ring within half a pixel."
+    },
+    {
+      "id": "design-scale-ratchets",
+      "title": "Spacing, type, radius, shadow, duration and easing each get a count that may fall and never rise",
+      "kind": "plan",
+      "milestone": "polish",
+      "area": "design",
+      "status": "next",
+      "body": "Josh, 2026-12-10: \"I'd like to do a comprehensive look at our design language. I think we're not in a bad place with the overall design of foundation, but it's required multiple hand smithing to get it in the right place.\"\n\nFrom the audit of the design language of 2026-12-10 (counts measured by script over `apps/client/src` and `packages/ui/src`; 132 of his corrections read from the commit log and DESIGN.md and sorted into classes).\n\nColour has had a failing test since 2026-11-07 and held (8 raw colours left). The families without one drifted: 450 off-scale spacings, 78 off-scale type sizes, 36 radii, 359 shadows, 151 durations, 51 easings.\n\nNeeds Josh first: whether 6 px (134 uses) and a 15 or 18 px type size become steps of the scale or are ruled out. Done when each family has a ceiling at today's count in `npm test`, and `App.css`, `live.css` and `shell.css` are cleaned first."
+    },
+    {
+      "id": "design-md-language-and-log",
+      "title": "DESIGN.md is the language, each rule once; the dated reviews move to a log",
+      "kind": "plan",
+      "milestone": "polish",
+      "area": "design",
+      "status": "next",
+      "body": "Josh, 2026-12-10: \"I'd like to do a comprehensive look at our design language. I think we're not in a bad place with the overall design of foundation, but it's required multiple hand smithing to get it in the right place.\"\n\nFrom the audit of the design language of 2026-12-10 (counts measured by script over `apps/client/src` and `packages/ui/src`; 132 of his corrections read from the commit log and DESIGN.md and sorted into classes).\n\nDESIGN.md is 269 KB with 148 component rows, most a dated record of one review, one line 15,579 characters long. A rule Josh gives about one surface stays in that surface's row, and the next surface is built without it.\n\nDone when DESIGN.md states each rule once and points at the token or test that holds it, and the dated rows are a design log in which each entry names the rule it became. Nothing he said is lost."
+    },
+    {
+      "id": "reduced-motion-stops-loops",
+      "title": "Reduced motion stops every loop",
+      "kind": "plan",
+      "milestone": "polish",
+      "area": "design",
+      "status": "next",
+      "body": "Josh, 2026-12-10: \"I'd like to do a comprehensive look at our design language. I think we're not in a bad place with the overall design of foundation, but it's required multiple hand smithing to get it in the right place.\"\n\nFrom the audit of the design language of 2026-12-10 (counts measured by script over `apps/client/src` and `packages/ui/src`; 132 of his corrections read from the commit log and DESIGN.md and sorted into classes).\n\nThe global reduced-motion rule shortens animations to 1 ms and sets no iteration count, so 33 of 80 infinite animations would keep cycling (read from the code, not seen in a browser). 65 durations and 51 easings are raw values.\n\nDone when the global rule stops loops, each of the 33 is checked in a browser with reduced motion on, and the linger is a `--dur-*` token."
+    },
+    {
+      "id": "specimens-every-theme",
+      "title": "The design page shows each specimen in day, night and room side by side",
+      "kind": "plan",
+      "milestone": "polish",
+      "area": "design",
+      "status": "next",
+      "body": "Josh, 2026-12-10: \"I'd like to do a comprehensive look at our design language. I think we're not in a bad place with the overall design of foundation, but it's required multiple hand smithing to get it in the right place.\"\n\nFrom the audit of the design language of 2026-12-10 (counts measured by script over `apps/client/src` and `packages/ui/src`; 132 of his corrections read from the commit log and DESIGN.md and sorted into classes).\n\nNight or room missed is a class of its own (7 of 132), and night is checked today by turning the orb. Only 3 of 30 specimen files show more than one theme; the four shadow tokens have no night value; the night surfaces are close to indistinguishable.\n\nDone when every chapter of `#/design` draws its specimen in each theme at once, a test holds the tone step between night surfaces, and the shadows have night values."
+    },
+    {
+      "id": "menus-through-one",
+      "title": "Every menu goes through the one context menu",
+      "kind": "plan",
+      "milestone": "polish",
+      "area": "design",
+      "status": "next",
+      "body": "Josh, 2026-12-10: \"I'd like to do a comprehensive look at our design language. I think we're not in a bad place with the overall design of foundation, but it's required multiple hand smithing to get it in the right place.\"\n\nFrom the audit of the design language of 2026-12-10 (counts measured by script over `apps/client/src` and `packages/ui/src`; 132 of his corrections read from the commit log and DESIGN.md and sorted into classes).\n\nMenus are a class of correction (7 of 132). Eight components declare `role=\"menu\"` outside `ContextMenu`, so the seven-row page rule, tested only for the section menu, does not hold them.\n\nDone when those eight render through `ContextMenu` and `menuPages`, and a test proves a bar's menu and a paper's menu share no row."
+    },
+    {
+      "id": "pointer-hit-size",
+      "title": "Nothing pressable is under 24 px on screen",
+      "kind": "plan",
+      "milestone": "polish",
+      "area": "design",
+      "status": "next",
+      "body": "Josh, 2026-12-10: \"I'd like to do a comprehensive look at our design language. I think we're not in a bad place with the overall design of foundation, but it's required multiple hand smithing to get it in the right place.\"\n\nFrom the audit of the design language of 2026-12-10 (counts measured by script over `apps/client/src` and `packages/ui/src`; 132 of his corrections read from the commit log and DESIGN.md and sorted into classes).\n\nSmall targets are a class of correction (5 of 132). 22 pressable controls are declared under 24 × 24 px, and the only least-size rule is for touch.\n\nDone when `--hit-min` is a token, the 22 have a hit pad, and the geometry check measures hit boxes on screen at the canvas's zooms."
+    },
+    {
+      "id": "token-names-resolve",
+      "title": "Every token name resolves, and the misleading aliases are gone",
+      "kind": "plan",
+      "milestone": "polish",
+      "area": "design",
+      "status": "next",
+      "body": "Josh, 2026-12-10: \"I'd like to do a comprehensive look at our design language. I think we're not in a bad place with the overall design of foundation, but it's required multiple hand smithing to get it in the right place.\"\n\nFrom the audit of the design language of 2026-12-10 (counts measured by script over `apps/client/src` and `packages/ui/src`; 132 of his corrections read from the commit log and DESIGN.md and sorted into classes).\n\n`var(--font-mono)` is not a token, and three uses with no fallback leave their text in the parent's font. 17 alias names are used 576 times; `--accent` is ink and `--pulse` is green.\n\nDone when a test proves every `var()` names a token or a local property, the three fonts are fixed, and the aliases are migrated and removed."
+    },
+    {
+      "id": "design-checklist-lint",
+      "title": "The design checklist's small rules are one lint",
+      "kind": "plan",
+      "milestone": "polish",
+      "area": "design",
+      "status": "next",
+      "body": "Josh, 2026-12-10: \"I'd like to do a comprehensive look at our design language. I think we're not in a bad place with the overall design of foundation, but it's required multiple hand smithing to get it in the right place.\"\n\nFrom the audit of the design language of 2026-12-10 (counts measured by script over `apps/client/src` and `packages/ui/src`; 132 of his corrections read from the commit log and DESIGN.md and sorted into classes).\n\nDESIGN.md §9 states rules nothing checks: `title=` where `data-tip` is the rule, hover not gated on `(hover: hover)`, a native `<select>` in chrome, inline numeric styles.\n\nDone when one lint holds each with a ceiling at today's count."
+    },
+    {
+      "id": "design-e2e-in-ci",
+      "title": "The look checks run on every push, not only by hand",
+      "kind": "plan",
+      "milestone": "polish",
+      "area": "design",
+      "status": "next",
+      "body": "Josh, 2026-12-10: \"I'd like to do a comprehensive look at our design language. I think we're not in a bad place with the overall design of foundation, but it's required multiple hand smithing to get it in the right place.\"\n\nFrom the audit of the design language of 2026-12-10 (counts measured by script over `apps/client/src` and `packages/ui/src`; 132 of his corrections read from the commit log and DESIGN.md and sorted into classes).\n\nForty browser specs read computed styles and twelve hit-test, each written after one of Josh's corrections, and no workflow runs them.\n\nDone when the look specs (chrome, carrier, lines, table, way back, and the geometry and pick checks when they exist) run in a workflow, on their own server and data, spending nothing."
+    },
+    {
       "id": "node-value-reaches-note",
       "title": "A logic node's value reaches the note wired to it",
       "kind": "bug",
