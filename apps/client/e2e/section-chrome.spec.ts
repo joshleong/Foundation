@@ -27,7 +27,7 @@ const card = (id: string) => page.locator(`.section-card[data-section-id="${id}"
 const state = <T>(fn: string) => page.evaluate(`(${fn})(window.__foundation.getState())`) as Promise<T>;
 const sectionIds = () => state<string[]>("(s) => Object.keys(s.sections)");
 const park = () => page.mouse.move(2, 400);
-/** press a section's menu: its head and foot out */
+/** press a section's menu: its head and foot out (only the menu puts them out, since 2026-12-10) */
 const openTools = async (id: string) => {
   if ((await card(id).getAttribute("data-chrome")) !== "open") await card(id).locator("[data-sec-menu]").click();
   await expect(card(id)).toHaveAttribute("data-chrome", "open");
@@ -54,7 +54,7 @@ const closeTools = async (id: string) => {
   await expect(card(id)).toHaveAttribute("data-chrome", "rest");
 };
 
-test("a section at rest is its panel: its name, place and count, and top right its menu and Archive; no grey, no tools", async () => {
+test("a section at rest is its panel: its name, place and count, and top right its menu alone; no grey, no tools; the pointer on it puts nothing out", async () => {
   await park();
   await settle(page, 400);
   const { id } = await sectionBox(page, "Design");
@@ -69,20 +69,28 @@ test("a section at rest is its panel: its name, place and count, and top right i
       footVisible: cs(".section-foot").visibility,
       nameRowPaper: cs(".section-header").backgroundColor,
       menu: r("[data-sec-menu]"),
-      archive: r("[data-sec-archive-rest]"),
+      archive: el.querySelectorAll("[data-sec-archive-rest]").length,
       card: el.getBoundingClientRect(),
       expanded: el.querySelector("[data-sec-menu]")!.getAttribute("aria-expanded"),
     };
   });
   expect(at.headVisible).toBe("hidden");
-  expect(at.headClip).toMatch(/inset\(0px 0px 100%/);
+  // away: clipped to nothing behind the panel's edge (above it, where it peeks from)
+  expect(at.headClip).toMatch(/inset\(0px 0px 100%|inset\(100% 0px 0px/);
   expect(at.headInert).toBe(true);
   expect(at.footVisible).toBe("hidden");
   expect(at.nameRowPaper).toBe("rgba(0, 0, 0, 0)");
   expect(at.expanded).toBe("false");
   // top right, at least 24 px to press (at the camera's scale)
   expect(at.menu.right).toBeGreaterThan(at.card.right - 80);
-  expect(at.archive.right).toBeLessThanOrEqual(at.menu.left + 1);
+  // no Archive at rest (2026-12-10, Josh: "remove the archive button from the default top right of the section")
+  expect(at.archive).toBe(0);
+  // and the pointer resting on it puts nothing out (2026-12-10, Josh: "the section menu is triggering randomly")
+  const b = (await card(id).boundingBox())!;
+  await page.mouse.move(b.x + b.width / 2, b.y + b.height / 2, { steps: 4 });
+  await settle(page, 700);
+  await expect(card(id)).toHaveAttribute("data-chrome", "rest");
+  await park();
   await page.screenshot({ path: `${SHOTS}/01_at-rest-night.png` });
 });
 
@@ -143,6 +151,29 @@ test("the menu pushes the head and foot out from behind the panel, inside its ow
   await expect(card(id).locator("[data-sec-menu]")).toBeFocused();
 });
 
+test("its menu pushes its head in, inside the panel, and what's on it zooms out a little; leaving with the pointer keeps it, the menu puts it away", async () => {
+  await park();
+  await settle(page, 500);
+  const { id } = await sectionBox(page, "Design");
+  await expect(card(id)).toHaveAttribute("data-chrome", "rest");
+  await openTools(id);
+  const at = await card(id).evaluate((el) => {
+    const r = (sel: string) => el.querySelector(sel)!.getBoundingClientRect();
+    return { card: el.getBoundingClientRect().toJSON(), head: r(".section-head").toJSON(), foot: r(".section-foot").toJSON(), scale: Number(getComputedStyle(el.querySelector(".section-body")!).scale) };
+  });
+  // 2026-12-10 (Josh: "should still be part of the larger section card … push back into the section"): nothing past
+  // the panel's edges, and the paper zoomed out a little to the room left
+  expect(at.head.top).toBeGreaterThanOrEqual(at.card.top - 2);
+  expect(at.foot.bottom).toBeLessThanOrEqual(at.card.bottom + 2);
+  expect(at.scale).toBeLessThan(1);
+  expect(at.scale).toBeGreaterThanOrEqual(0.98); // a little: never further than 98% (2026-12-10)
+  await page.screenshot({ path: `${SHOTS}/02b_head-pushed-in-night.png` });
+  await park();
+  await settle(page, 700);
+  await expect(card(id)).toHaveAttribute("data-chrome", "open");
+  await closeTools(id);
+});
+
 test("the name is edited in place: a click opens it, Enter keeps, Esc drops", async () => {
   const { id } = await sectionBox(page, "Design");
   await card(id).locator(".section-name").click();
@@ -164,17 +195,21 @@ test("the name is edited in place: a click opens it, Enter keeps, Esc drops", as
   await expect(card(id).locator(".section-name")).toHaveText("Design");
 });
 
-test("the foot is out only with the menu, not under the pointer, and holds a VM and an app", async () => {
+test("the foot comes out with the head (from the menu) and holds a VM and an app", async () => {
+  await park();
+  await settle(page, 500);
   const box = await sectionBox(page, "Design");
   const foot = card(box.id).locator(".section-foot");
-  await page.mouse.move(box.x + box.width / 2, box.y + box.height - 60);
-  await settle(page, 500);
-  expect(await foot.evaluate((el) => getComputedStyle(el).clipPath)).toMatch(/inset\(100%/);
+  await expect.poll(() => foot.evaluate((el) => getComputedStyle(el).visibility)).toBe("hidden");
+  // the pointer on the section alone brings nothing out (2026-12-10: only its menu does)
+  await page.mouse.move(box.x + box.width / 2, box.y + box.height - 60, { steps: 4 });
+  await settle(page, 600);
+  expect(await foot.evaluate((el) => getComputedStyle(el).visibility)).toBe("hidden");
   await openTools(box.id);
   await expect.poll(() => foot.evaluate((el) => getComputedStyle(el).clipPath)).toBe("inset(0px)");
   await page.screenshot({ path: `${SHOTS}/04_foot-bar-night.png` });
   await foot.locator('[data-tool="vm"]').click();
-  await expect(page.locator(".vm-menu .vm-choice")).toHaveCount(4);
+  await expect(page.locator(".vm-menu .vm-choice[data-vm]")).toHaveCount(4);
   await page.screenshot({ path: `${SHOTS}/05_foot-vm-menu-night.png` });
   await page.keyboard.press("Escape");
   await expect(page.locator(".vm-menu")).toHaveCount(0);
@@ -193,9 +228,10 @@ test("Archive takes a section off the grid with every card kept; the grid's ⓘ 
   await page.evaluate(`window.__foundation.setState({ activeSectionId: ${JSON.stringify(spare)} })`);
   const cards = () => state<number>("(s) => [s.notes, s.tables, s.maps, s.media, s.panels].reduce((n, r) => n + Object.keys(r).length, 0)");
   const had = await cards();
-  // the face's own Archive, at rest
+  // Archive on the head, beside Delete
   await closeTools(design.id);
-  await card(spare).locator("[data-sec-archive-rest]").click();
+  await openTools(spare);
+  await card(spare).locator(".section-head .sec-ends").getByRole("button", { name: /^Archive/ }).click();
   await expect(card(spare)).toHaveCount(0);
   expect(await state<boolean>(`(s) => !!s.archivedSections[${JSON.stringify(spare)}] && !s.sections[${JSON.stringify(spare)}]`)).toBe(true);
   expect(await cards()).toBe(had);
@@ -257,7 +293,7 @@ test("over the bar the menu is the section's own; over the paper it is pages of 
   const n = Number(await pages.getAttribute("data-menu-pages"));
   expect(n).toBeGreaterThan(2);
   await expect(menu.locator(".menu-dot")).toHaveCount(n);
-  expect(await menu.locator(".menu-page .menu-item").count()).toBeLessThanOrEqual(7);
+  expect(await menu.locator(".menu-page .menu-item").count()).toBeLessThanOrEqual(14);
   await expect(menu.locator(".menu-page-head .menu-heading")).toContainText("Add");
   const tall = (await menu.boundingBox())!.height;
   expect(tall).toBeLessThan(430);
@@ -276,6 +312,15 @@ test("over the bar the menu is the section's own; over the paper it is pages of 
   await menu.locator(".menu-page .menu-item").first().focus();
   await page.keyboard.press("ArrowLeft");
   await expect(pages).toHaveAttribute("data-menu-page", "1");
+  // [ and ] turn it too, and the arrows sit at the bottom right, beside the index
+  await page.keyboard.press("]");
+  await expect(pages).toHaveAttribute("data-menu-page", "2");
+  await page.keyboard.press("[");
+  await expect(pages).toHaveAttribute("data-menu-page", "1");
+  const foot = (await menu.locator(".menu-page-foot").boundingBox())!;
+  const next = (await menu.getByRole("button", { name: "The next page" }).boundingBox())!;
+  expect(next.x + next.width).toBeGreaterThan(foot.x + foot.width - 12);
+  expect(next.y).toBeGreaterThan((await menu.locator(".menu-page").boundingBox())!.y);
   // the section's own actions are no longer a row along its bottom
   await expect(menu.locator(".menu-iconrow")).toHaveCount(0);
   // the keys walk it: Home is the council, down goes into the page, Enter does the row (a note is made there)

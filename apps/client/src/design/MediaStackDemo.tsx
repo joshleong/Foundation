@@ -1,149 +1,151 @@
 import { useState, type CSSProperties, type ReactNode } from "react";
-import { CropEditor, MediaTray, Picture, StackEdges } from "../components/MediaView";
-import { addToStack, applyPatch, pictures, placePicture, setView, showPicture, stackIndex, stepStack, takeOut, WHOLE, type Crop, type StackCard } from "../lib/mediaStack";
+import { FlipGlyph, MoreDots, Picture, StackPile } from "../components/MediaView";
+import { NeuronGlyph } from "../neuron/NeuronGlyph";
+import { pileUnder, WHOLE, type Crop, type Fit } from "../lib/mediaStack";
 
 /**
- * A picture's fit, crop and stack, on `#/design` ("Using a card"; components/MediaView.tsx, lib/mediaStack.ts):
- * the same classes and components the grid's picture cards use, drawn on synthetic pictures (gradients of the
- * data tokens, no files). The last specimen is live: its tray turns the stack, fits, crops, spreads and takes a
- * picture out, on this page only.
+ * A picture and a pile, on `#/design` ("Using a card"; components/MediaView.tsx, lib/mediaStack.ts), drawn with the
+ * classes the grid's picture cards wear. 2026-12-10 (Josh: "we have a lot of good photos … we should change the
+ * default photos"): the specimens are the company's own renders, kept on this machine only in
+ * public/design-photos (git-ignored: the repo is public); where they're missing the frame shows a quiet ground.
+ *
+ * At rest a picture is only the picture; under the pointer its pill floats under its bottom right (a pile's: which one
+ * of how many, which is the flip, its neuron view, More). A pile is its pictures, each at its own tilt; its top one
+ * comes off by the glass grab bar at its top edge, and on the bar it lifts off the pile a little.
  */
 
-/** a synthetic picture: a sky of one data hue over a ground of another, a sun, and a horizon (so a crop shows) */
-const SCENES = [
-  { w: 1600, h: 1000, a: "--viz-1", b: "--viz-3" },
-  { w: 1000, h: 1250, a: "--viz-5", b: "--viz-2" },
-  { w: 1200, h: 1200, a: "--viz-7", b: "--viz-4" },
-  { w: 1800, h: 900, a: "--viz-6", b: "--viz-8" },
+const PHOTOS = [
+  { src: "/design-photos/photo-1.jpg", w: 1400, h: 788, name: "Airform among the planting.jpg" },
+  { src: "/design-photos/photo-2.jpg", w: 1311, h: 738, name: "Agrivoltaics.jpg" },
+  { src: "/design-photos/photo-3.jpg", w: 1400, h: 934, name: "Rooftop gardens.jpg" },
+  { src: "/design-photos/photo-4.jpg", w: 812, h: 994, name: "Airform Max.jpg" },
+  { src: "/design-photos/photo-5.jpg", w: 1400, h: 788, name: "Airform array.jpg" },
+  { src: "/design-photos/photo-6.jpg", w: 1400, h: 788, name: "Port infrastructure.jpg" },
 ];
-const sceneStyle = (i: number): CSSProperties => {
-  const s = SCENES[i % SCENES.length];
-  return {
-    background: `radial-gradient(circle at 70% 32%, var(--color-over-room) 0 7%, transparent 7.5%), linear-gradient(to bottom, var(${s.a}) 0 62%, var(${s.b}) 62% 100%)`,
-  };
-};
-const srcOf = (i: number) => `demo:${i}`;
-const sceneOf = (src: string) => Number(src.slice(5)) || 0;
 
-function DemoPicture({ card, w, h, cropping, overlay }: { card: StackCard; w: number; h: number; cropping?: boolean; overlay?: ReactNode }) {
-  const all = pictures(card);
-  const pic = all[stackIndex(card, all.length)];
-  const i = sceneOf(pic.src);
-  const s = SCENES[i % SCENES.length];
-  return (
-    <div className={"media-host" + (pic.fit === "contain" && !cropping ? " is-contain" : "")} style={{ width: w, height: h }}>
-      {/* a gradient has no proportions of its own to fit by, so it is always placed (uncropped: the whole picture) */}
-      <Picture frame={{ w, h }} natural={{ w: s.w, h: s.h }} crop={cropping ? WHOLE : (pic.crop ?? WHOLE)} fit={cropping ? "contain" : pic.fit}>
-        {(size) => <i className="media-demo-pic" style={{ ...size, ...sceneStyle(i) }} />}
-      </Picture>
-      {overlay}
-      {all.length > 1 && !cropping && <span className="media-stack-count">{all.length}</span>}
-    </div>
-  );
+/** a photo of the set, or (missing on this machine) nothing over the frame's quiet ground */
+function Photo({ i, style }: { i: number; style?: CSSProperties }) {
+  const p = PHOTOS[i % PHOTOS.length];
+  return <img className="media-demo-photo" src={p.src} alt={p.name} style={style} draggable={false} decoding="async" onError={(e) => e.currentTarget.classList.add("is-missing")} />;
 }
 
-/** a picture card's face as the grid draws it (ObjectFrame `icons` chrome), at rest or with its tray out */
-function Frame({ card, w, h, tray, state = "", cardClass = "" }: { card: StackCard; w: number; h: number; tray?: React.ReactNode; state?: string; cardClass?: string }) {
-  const n = pictures(card).length;
+interface Spec {
+  w: number;
+  h: number;
+  /** the pictures it holds, by index into PHOTOS; the first is on top */
+  pics: number[];
+  fit?: Fit;
+  crop?: Crop;
+  /** the pointer on it: its pill out, a pile's grab bar showing */
+  hover?: boolean;
+  /** the pointer on the grab bar: the top picture lifted off the pile */
+  lift?: boolean;
+  state?: string;
+  /** which one of the pile is on top, from 0 (its index says it) */
+  at?: number;
+  onFlip?(): void;
+}
+
+function PictureCard({ w, h, pics, fit, crop, hover, lift, state, at = 0, onFlip }: Spec) {
+  const top = PHOTOS[pics[0] % PHOTOS.length];
+  const many = pics.length > 1;
+  const pill: ReactNode = (
+    <div className="frame-header">
+      <div className="header-actions">
+        {many && (
+          <button type="button" className="media-stack-count media-flip" aria-label={`Picture ${at + 1} of ${pics.length}: flip to the next`} onClick={onFlip}>
+            <FlipGlyph key={at} />
+            <b key={`n${at}`}>{at + 1}</b>
+            <i>/</i>
+            {pics.length}
+          </button>
+        )}
+        <button type="button" className="icon-btn neuron-btn" aria-label="Neuron view">
+          <NeuronGlyph size={14} />
+        </button>
+        <button type="button" className="icon-btn media-more" aria-label="More">
+          <MoreDots />
+        </button>
+      </div>
+    </div>
+  );
   return (
-    <div className={`frame-anchor chrome-icons oncall-static${tray ? " has-tray" : ""}${state ? ` ${state}` : ""}`} style={{ width: w }}>
-      <div className={`frame-card media-card${n > 1 ? " is-stack" : ""}${cardClass ? ` ${cardClass}` : ""}`}>
+    <div className={`frame-anchor bar-rise oncall-static${hover ? " is-hover" : ""}${state ? ` ${state}` : ""}`} style={{ width: w }}>
+      <div className={`frame-card media-card has-pill${many ? " is-stack" : ""}`}>
+        {pill}
         <div className="frame-body media-body">
-          <DemoPicture card={card} w={w} h={h} cropping={cardClass.includes("is-cropping")} />
+          <div className={`media-host media-demo-host${fit === "contain" ? " is-contain" : ""}${lift ? " is-lift" : ""}`} style={{ width: w, height: h }}>
+            <Picture frame={{ w, h }} natural={{ w: top.w, h: top.h }} crop={crop ?? WHOLE} fit={fit}>
+              {(size) => <Photo i={pics[0]} style={size} />}
+            </Picture>
+            {many && (
+              <button type="button" className="media-take" aria-label="Take this picture out: drag it off the pile">
+                <i className="media-grabber" />
+                <span className="media-take-arrow" aria-hidden>
+                  <svg width="10" height="12" viewBox="0 0 10 12" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round">
+                    <path d="M5 11V1.5M1.5 5 5 1.5 8.5 5" />
+                  </svg>
+                </span>
+                <span className="media-take-hint" aria-hidden>
+                  Drag off the pile
+                </span>
+              </button>
+            )}
+          </div>
         </div>
-        {tray && <div className="frame-tray">{tray}</div>}
-        {n > 1 && <StackEdges count={n} />}
+        {many && <StackPile under={pileUnder(pics.length, 0).map((k) => k)} thumb={(k) => <Photo i={pics[k]} />} />}
       </div>
     </div>
   );
 }
 
-const pic = (i: number, more: Partial<StackCard> = {}): StackCard => ({ src: srcOf(i), name: `Rig photo ${i + 1}.jpg`, w: 280, h: 200, media: "image", ...more });
-const stackOf = (n: number) => {
-  let s = pic(0);
-  for (let i = 1; i < n; i++) s = applyPatch(s, addToStack(s, pic(i)));
-  return applyPatch(s, showPicture(s, 0));
-};
-
 export function MediaStackDemo() {
-  const [card, setCard] = useState<StackCard>(() => stackOf(4));
-  const [draft, setDraft] = useState<Crop | null>(null);
-  const [spread, setSpread] = useState(false);
-  const all = pictures(card);
-  const at = stackIndex(card, all.length);
-  const shown = all[at];
-  const W = 300;
-  const H = 210;
-  const edit = (patch: Partial<StackCard>) => setCard((c) => applyPatch(c, patch));
-  const natural = SCENES[sceneOf(shown.src) % SCENES.length];
-
+  // the live pile: a press on its index turns to the next, as on the grid
+  const [at, setAt] = useState(0);
+  const pile = [2, 0, 1, 4];
+  const order = [...pile.slice(at), ...pile.slice(0, at)];
+  const flip = () => setAt((a) => (a + 1) % pile.length);
   return (
-    <div className="adapt-row" data-media-demo>
+    <div className="adapt-row media-demo-row" data-media-demo>
       <div className="oncall-cell">
-        <Frame card={pic(0)} w={220} h={220} />
+        <PictureCard w={260} h={170} pics={[0]} />
+        <div className="effect-label">A picture at rest: only the picture, its corners the card's, no bar and no stroke</div>
+      </div>
+      <div className="oncall-cell">
+        <PictureCard w={260} h={170} pics={[0]} hover />
+        <div className="effect-label">The pointer on it: a small glass pill under its bottom right, its neuron view and More; the picture is the handle</div>
+      </div>
+      <div className="oncall-cell">
+        <PictureCard w={200} h={200} pics={[3]} />
         <div className="effect-label">Fill (the default): the picture covers its frame, its edges cut</div>
       </div>
       <div className="oncall-cell">
-        <Frame card={pic(0, { fit: "contain" })} w={220} h={220} />
+        <PictureCard w={200} h={200} pics={[1]} fit="contain" />
         <div className="effect-label">Fit whole: all of it in the frame, the well beside it</div>
       </div>
       <div className="oncall-cell">
-        <Frame card={pic(0, { crop: { x: 0.55, y: 0.12, w: 0.3, h: 0.45 } })} w={220} h={220} />
-        <div className="effect-label">Cropped: the part kept (the sun) fills the frame, in the picture's own proportions</div>
+        <PictureCard w={200} h={200} pics={[2]} crop={{ x: 0.3, y: 0.25, w: 0.4, h: 0.55 }} />
+        <div className="effect-label">Cropped: the part kept fills the frame; the file is never changed</div>
       </div>
       <div className="oncall-cell">
-        <Frame card={stackOf(3)} w={220} h={160} />
-        <div className="effect-label">A stack at rest: the edges of the pictures under it and how many; drag a picture onto another to make one</div>
+        <PictureCard w={280} h={180} pics={[2, 0, 1, 4]} />
+        <div className="effect-label">A pile at rest: the pictures under the top one, each itself at its own small tilt, a few px off its neighbour; one soft shade each</div>
       </div>
       <div className="oncall-cell">
-        <Frame card={pic(2)} w={220} h={160} state="is-stack-target" />
+        <PictureCard w={280} h={180} pics={[2, 0, 1, 4]} hover />
+        <div className="effect-label">The pointer on it: the pill (which one of how many, which is the flip; its neuron view; More) and the glass grab bar at its top edge</div>
+      </div>
+      <div className="oncall-cell">
+        <PictureCard w={280} h={180} pics={[2, 0, 1, 4]} hover lift />
+        <div className="effect-label">On the grab bar: it widens and the top picture lifts off the pile, leaning, its shade deeper; drag it and that one comes off</div>
+      </div>
+      <div className="oncall-cell">
+        <PictureCard w={220} h={150} pics={[5]} state="is-stack-target" />
         <div className="effect-label">A picture held over another's face: the one that would take it lights and says so; letting go stacks</div>
       </div>
-      <div className="oncall-cell is-live-media">
-        <div className={`frame-anchor chrome-icons oncall-static has-tray is-hover`} style={{ width: W }}>
-          <div className={`frame-card media-card ctx-active${all.length > 1 ? " is-stack" : ""}${draft ? " is-cropping" : ""}${spread && all.length > 1 ? " is-spread" : ""}`}>
-            <div className="frame-body media-body">
-              <DemoPicture
-                card={card}
-                w={W}
-                h={H}
-                cropping={!!draft}
-                overlay={draft && <CropEditor box={placePicture({ w: W, h: H }, natural, WHOLE, "contain").clip} crop={draft} getScale={() => 1} onChange={setDraft} />}
-              />
-            </div>
-            <div className="frame-tray">
-              <MediaTray
-                name={shown.name}
-                count={all.length}
-                at={at}
-                fit={shown.fit}
-                cropped={!!shown.crop}
-                cropping={!!draft}
-                viewer={false}
-                spread={spread}
-                thumb={(i) => <i style={sceneStyle(sceneOf(all[i].src))} />}
-                onFit={(fit) => edit(setView(card, at, { fit }))}
-                onCrop={() => setDraft(shown.crop ?? WHOLE)}
-                onCropDone={() => {
-                  if (draft) edit(setView(card, at, { crop: draft }));
-                  setDraft(null);
-                }}
-                onCropCancel={() => setDraft(null)}
-                onCropReset={() => (draft ? setDraft(WHOLE) : edit(setView(card, at, { crop: null })))}
-                onStep={(d) => edit(stepStack(card, d))}
-                onShow={(i) => edit(showPicture(card, i))}
-                onSpread={() => setSpread((s) => !s)}
-                onTakeOut={() => {
-                  const took = takeOut(card, at);
-                  // on the page there's no grid to put it on: the stack is dealt again once it's down to one
-                  setCard(took && pictures(applyPatch(card, took.patch)).length > 1 ? applyPatch(card, took.patch) : stackOf(4));
-                }}
-              />
-            </div>
-            {all.length > 1 && <StackEdges count={all.length} />}
-          </div>
-        </div>
-        <div className="effect-label">Live, with its tray out: the previous and the next, Fill or Fit whole, Crop (drag the frame or a handle, then Done), Spread to jump, Take this one out</div>
+      <div className="oncall-cell">
+        <PictureCard w={300} h={200} pics={order} at={at} hover onFlip={flip} />
+        <div className="effect-label">Live: press its index to flip to the next; the number rolls and the mark's cards trade places</div>
       </div>
     </div>
   );

@@ -22,7 +22,7 @@
 
 import { test, expect, type BrowserContext, type Page } from "@playwright/test";
 import { mkdirSync } from "node:fs";
-import { CLIENT, person, settle, waitLive } from "./helpers";
+import { CLIENT, openSectionTools, person, settle, waitLive } from "./helpers";
 
 const SHOTS = "../../docs/evidence/2026-11-30_neuron-view";
 const STANDIN = `http://127.0.0.1:${process.env.E2E_SLACK_PORT ?? 4440}/e2e/page.html`;
@@ -256,6 +256,8 @@ test("1 · #/design: lanes by type, packets only where something flows, a connec
     await expect.poll(async () => Math.round((await view.locator(".neuron-column").boundingBox())!.width)).toBe(Math.round(c0.width));
 
     // a tap pulled out past the node's edge becomes a node of its own (other programs), and goes back on its ✕
+    // the taps lie in the room above the pane and scroll past it (2026-12-10): bring this one into view first
+    await view.locator('[data-neuron-tap="mcp"]').scrollIntoViewIfNeeded();
     const tap = (await view.locator('[data-neuron-tap="mcp"]').boundingBox())!;
     await ada.mouse.move(tap.x + 20, tap.y + tap.height / 2);
     await ada.mouse.down();
@@ -509,7 +511,7 @@ test("4 · an app behind a sign-in: a first press on its card, Go live from the 
   await expect(first).toHaveCount(0);
 
   // now the view offers the table on its page, named by the heading over it
-  await ada.locator(`.section-card[data-section-id="${card.sectionId}"] .section-header`).hover();
+  await openSectionTools(ada, ada.locator(`.section-card[data-section-id="${card.sectionId}"]`));
   await ada.locator(`.section-card[data-section-id="${card.sectionId}"] [data-sec-neuron]`).click();
   const outlet = view.locator("[data-neuron-tap][data-neuron-outlet]");
   await expect(outlet).toHaveCount(1, { timeout: 20_000 });

@@ -1,7 +1,7 @@
 {
   "about": "Foundation's plan as a kanban. GitHub issues are where the team moves cards; this file is the local copy the app shows in Settings → Plan. `npm run plan:push` writes it to GitHub, `npm run plan:pull` reads the issues back. Columns: needs-you (waits on a person: a key, an install, a decision), backlog, next, doing, review (built, waiting to merge or to be checked by a person), done.",
   "repo": "joshleong/Foundation",
-  "syncedAt": "2026-12-10T19:45:43.957Z",
+  "syncedAt": "2026-12-11T04:15:09.881Z",
   "columns": [
     {
       "id": "needs-you",
@@ -384,6 +384,16 @@
       "status": "review",
       "body": "Josh, 2026-12-05: \"connecting a note to a filter, or a harness that looks for changes in that note, and the propagates it to a table ... In a factorio esque way there should be timers, and outputs, and conditions, and programming level concepts that are visualized that we can share with the agents.\" Built 2026-12-05 (SPEC 0.47): ten ops (watch, split, filter, gate, timer, collect, merge, count, pick, template) as one card kind run by the server, each saying why it fired or held; describe_nodes, add_node, set_node. Checked: nodes.test.ts, e2e/nodes.spec.ts, docs/evidence/2026-12-05_logic-nodes/. Open: the neuron view shows no value on a lane out of a note; not seen under Rune or in the desktop window.",
       "issue": 286
+    },
+    {
+      "id": "agent-grid-awareness",
+      "title": "The agent sees the grid you are in: your section, the section order and a pile's pictures; it copies, reorders and adds sections beside",
+      "kind": "plan",
+      "milestone": "crew",
+      "area": "crew",
+      "status": "review",
+      "body": "Josh, 2026-12-10: \"The agent right now is not reading the context of the board I'm in, and not aware of the stack of images, I asked it to copy the images over into the next section. Please build out the agent harness and awareness to be able to do this. Let's create other scenarios to test the agent's ability to build things in the grid, copy them, make them, organize sections and connect data together, you can use the one I have open now to do so.\"\n\nDone 2026-12-10 (SPEC §0.63): the run is told where the person is (their section, the next and the one before in grid order, the card they hold; ⌘J and the talk button send it, POST /api/agent takes picked); the outline is in grid order, keeps archived sections apart, carries ids for repeated names and lists a pile's pictures; read_card gives a pile's pictures; copy_card unstack; swap_sections; add_section beside/side; nothing goes into an archived section; a node's value reaches a note wired after it.\n\nChecked: apps/server/test/agent-grid.test.ts (6 scenarios: what the run is told, copy the stack into the next section, build, copy, organize, connect); server suite 954 passing. The real agent on a copy of Josh's Form Industries grid did the stack ask in one copy_card call into the right section, and four more asks (docs/evidence/2026-12-10_agent-grid/).\n\nOpen (SPEC §7): a queued line keeps its first section; council seats send no pick; \"next\" is reading order; search still lists archived sections' cards; Josh's app needs the update.",
+      "issue": 357
     },
     {
       "id": "agent-trail-on-grid",
@@ -3662,7 +3672,8 @@
       "milestone": "crew",
       "area": "agent",
       "status": "review",
-      "body": "Josh, 2026-12-09: \"T3 really needs to be styled to foundation depending on whether it is showing up on the Today page or during the Grid view … T3 Sessions should also be replicated in the left panel … start collapsed in T3 if the left panel … opened up the T3 Client … The T3 client seems to be able to see all of my threads from claude, we should show that here as well.\" Built (§0.61): the server's door in front of T3 (t3frame.ts: T3 0.1 refused every frame, so its pane had been blank since 12-07), Foundation's tokens as T3's own theme where the frame sits, live across day and night (t3look.ts, t3/look.ts), the side menu's Sessions (SideSessions.tsx, /api/local/sessions), and This computer joining Foundation's T3 threads to their projects with GitHub and a live app frame. Checked in Chromium against the real T3 0.1.14 up to its welcome page; not in the desktop window, and no T3 thread or diff seen in the look yet."
+      "body": "Josh, 2026-12-09: \"T3 really needs to be styled to foundation depending on whether it is showing up on the Today page or during the Grid view … T3 Sessions should also be replicated in the left panel … start collapsed in T3 if the left panel … opened up the T3 Client … The T3 client seems to be able to see all of my threads from claude, we should show that here as well.\" Built (§0.61): the server's door in front of T3 (t3frame.ts: T3 0.1 refused every frame, so its pane had been blank since 12-07), Foundation's tokens as T3's own theme where the frame sits, live across day and night (t3look.ts, t3/look.ts), the side menu's Sessions (SideSessions.tsx, /api/local/sessions), and This computer joining Foundation's T3 threads to their projects with GitHub and a live app frame. Checked in Chromium against the real T3 0.1.14 up to its welcome page; not in the desktop window, and no T3 thread or diff seen in the look yet.",
+      "issue": 363
     },
     {
       "id": "project-sessions-grid",
@@ -3671,7 +3682,8 @@
       "milestone": "crew",
       "area": "agent",
       "status": "review",
-      "body": "Josh, 2026-12-09: \"a Grid that is showing all of the agents that are working together in different sessions on the same project … sessions can be live much like chatform chats in the grid as well as a primitive, you can see the sessions connected to a section that has the vibe coded app running and building, that knows it's github repo, and the neuron view is fully hooked up. the timeline is showing the builds in the past, and we can review the project live while multiple agents are working on it.\" Done so far (§0.61): This computer gathers Claude Code, Vision Code's and Foundation's T3 sessions by repository, knows its GitHub, frames the running app and opens a T3 thread from its card. Next: a session as its own card (a primitive like a chat card: its live steps and last words; a T3 thread continuable from it), wired to the project's app card; commits and CI runs on the project section's timeline; the neuron view showing a session's inputs (the repository, the brief) and outputs (the branch, the PR, the preview). Then Vision's T3 fork's changes (card vision-code-0-1)."
+      "body": "Josh, 2026-12-09: \"a Grid that is showing all of the agents that are working together in different sessions on the same project … sessions can be live much like chatform chats in the grid as well as a primitive, you can see the sessions connected to a section that has the vibe coded app running and building, that knows it's github repo, and the neuron view is fully hooked up. the timeline is showing the builds in the past, and we can review the project live while multiple agents are working on it.\" Done so far (§0.61): This computer gathers Claude Code, Vision Code's and Foundation's T3 sessions by repository, knows its GitHub, frames the running app and opens a T3 thread from its card. Next: a session as its own card (a primitive like a chat card: its live steps and last words; a T3 thread continuable from it), wired to the project's app card; commits and CI runs on the project section's timeline; the neuron view showing a session's inputs (the repository, the brief) and outputs (the branch, the PR, the preview). Then Vision's T3 fork's changes (card vision-code-0-1).",
+      "issue": 364
     },
     {
       "id": "vision-code-0-1",

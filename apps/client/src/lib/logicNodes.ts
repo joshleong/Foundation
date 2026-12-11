@@ -13,5 +13,5 @@ export function addNode(sectionId: string, op: NodeOp, at: Partial<Pick<PanelMet
 
 /** the section menu's Logic column: each op, its about on roll-over */
 export function logicMenuItems(sectionId: string, at: (w: number, h: number) => Partial<Pick<PanelMeta, "float" | "x" | "y">>): MenuItem[] {
-  return [{ heading: "Logic", group: "logic" }, ...NODE_OP_LIST.map((op): MenuItem => ({ icon: NODE_OPS[op].glyph, label: NODE_OPS[op].label, hint: NODE_OPS[op].about, group: "logic", action: () => addNode(sectionId, op, at(220, 112)) }))];
+  return [{ heading: "Logic: nodes on the wires", group: "logic" }, ...NODE_OP_LIST.map((op): MenuItem => ({ icon: NODE_OPS[op].glyph, label: NODE_OPS[op].label, hint: NODE_OPS[op].about, group: "logic", action: () => addNode(sectionId, op, at(220, 112)) }))];
 }

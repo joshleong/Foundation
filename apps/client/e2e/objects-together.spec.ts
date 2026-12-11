@@ -117,7 +117,7 @@ test("pictures dropped on another make a pile, each at its own tilt; its tray wa
   let m = (await media())[0];
   expect(m.id).toBe(a.id);
   expect(m.stack?.length).toBe(2);
-  await expect(page.locator(`[data-media-id="${a.id}"] .media-stack-count`)).toBeVisible();
+  await expect(page.locator(`[data-media-id="${a.id}"] .frame-header .media-stack-count`)).toHaveText(/^\d+\/\d+$/);
   await page.mouse.move(2, 500);
   await settle(page, 900);
   // at rest it is a pile: the two pictures under the top one, each itself, each turned a little its own way
@@ -226,10 +226,12 @@ test("pictures dropped on another make a pile, each at its own tilt; its tray wa
   await expect(take).toBeVisible();
   const tb = (await take.boundingBox())!;
   const face = (await A.boundingBox())!;
-  // a small tab in the picture's top right corner, not a big circle
-  expect(tb.width).toBeLessThanOrEqual(28);
-  expect(Math.abs(tb.x + tb.width - (face.x + face.width)), "at its right edge").toBeLessThan(4);
-  expect(Math.abs(tb.y - face.y), "at its top edge").toBeLessThan(4);
+  // a grab bar at the middle of the picture's top edge (2026-12-10), and on it the picture lifts off the pile a little
+  expect(tb.width).toBeLessThanOrEqual(80);
+  expect(Math.abs(tb.x + tb.width / 2 - (face.x + face.width / 2)), "at its middle").toBeLessThan(4);
+  expect(Math.abs(tb.y + tb.height / 2 - face.y), "on its top edge").toBeLessThan(14);
+  await page.mouse.move(tb.x + tb.width / 2, tb.y + tb.height / 2);
+  await expect.poll(() => page.locator(`[data-media-id="${a.id}"] .media-host`).evaluate((el) => getComputedStyle(el).translate)).not.toBe("none");
   await page.mouse.move(tb.x + tb.width / 2, tb.y + tb.height / 2);
   await page.mouse.down();
   await page.mouse.move(tb.x + tb.width / 2 + 20, tb.y + tb.height / 2 + 20, { steps: 4 });
@@ -258,7 +260,8 @@ test("pictures dropped on another make a pile, each at its own tilt; its tray wa
   await page.screenshot({ path: `${SHOTS}/06d_pile-neuron-view-night.png` });
   await pictures.click();
   await expect.poll(tables).toBe(tablesBefore + 1);
-  await page.getByRole("button", { name: "Close the neuron view" }).click();
+  // back to the grid: Esc (19d71ce4: everything that covers the grid has the same way back)
+  await page.keyboard.press("Escape");
   await settle(page, 900);
   await frame(page, "all");
   // and from More: the last one out, three cards again

@@ -146,10 +146,13 @@
   --space-6: 24px;
   --space-7: 32px;
 
-  /* radii discipline: paper 3 · card 5 · pane 8 · pill 999 — nothing in between; corners stay quiet */
+  /* radii discipline: paper 3 · card 5 · pane 8 · pill 999 — nothing in between; corners stay quiet. One exception,
+     the agents' thought bubbles (2026-12-10, Josh: "make the thought bubbles more rounded like his agent tag"): a pill
+     while it is one line, and as round as a pill's end once it wraps */
   --radius-paper: 3px;
   --radius-card: 5px;
   --radius-pane: 8px;
+  --radius-bubble: 18px;
   --radius-pill: 999px;
 
   /* heights */
@@ -188,7 +191,9 @@
   --ring-ink: color-mix(in srgb, var(--color-pulse) 50%, transparent);
   /* one card lying on another (a pile of pictures): the shade the upper one drops on the one under it, close and
      soft, the same by day and at night (a shadow is dark in any room) */
-  --shadow-pile: 0 1px 2px color-mix(in srgb, var(--color-room-shade) 30%, transparent), 0 6px 14px -5px color-mix(in srgb, var(--color-room-shade) 55%, transparent);
+  /* a small floating pill (a pile's menu): its glass edge, a contact shade under it and a soft one round it */
+  --shadow-pill: inset 0 1px 0 rgb(255 255 255 / 0.12), 0 1px 1px color-mix(in srgb, var(--color-room-shade) 12%, transparent), 0 10px 26px -12px color-mix(in srgb, var(--color-room-shade) 34%, transparent);
+  --shadow-pile: 0 1px 1px color-mix(in srgb, var(--color-room-shade) 12%, transparent), 0 10px 24px -10px color-mix(in srgb, var(--color-room-shade) 36%, transparent);
   --dur-press: 80ms;
   --dur-quick: 160ms;
   --dur-pane: 280ms;

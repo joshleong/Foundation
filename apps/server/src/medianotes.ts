@@ -4,7 +4,7 @@
  * gives the same facts. Agents can play nothing and record nothing: there is no write tool for notes.
  */
 
-import type { MediaDoc, ObjectDoc } from "@foundation/protocol";
+import { pilePictures, type MediaDoc, type ObjectDoc } from "@foundation/protocol";
 
 /** 0:42 */
 export function clockOf(ms: number): string {
@@ -57,6 +57,9 @@ export function withMediaNotes(outline: string, objects: Iterable<ObjectDoc>, le
 /** read_card's answer for a media card: its fields, and for a note what it is in words */
 export function readMediaCard(o: MediaDoc, leftBy: string | null = null): Record<string, unknown> {
   const said = describeMedia(o, leftBy);
+  // a pile (stack) reads as its pictures, in order, its own first: what copying it or laying it out carries
+  const pics = pilePictures(o);
+  if (pics.length > 1) return { ...o, is: `a pile (stack) of ${pics.length} pictures`, pictures: pics.map((p, at) => ({ at, name: p.name, src: p.src })) };
   if (!said || !o.note || typeof o.note !== "object") return { ...o, ...(said ? { is: said } : {}) };
   const n = o.note;
   return {

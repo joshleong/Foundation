@@ -12,7 +12,7 @@
  */
 
 import { test, expect } from "@playwright/test";
-import { person, settle } from "./helpers";
+import { openSectionTools, person, settle } from "./helpers";
 
 const SHOTS = "../../docs/evidence/2026-12-05_tailnet-remote";
 
@@ -25,12 +25,7 @@ test("the VM menu's Tailnet choice shows a tailnet computer's screen and asks fo
 
   // the section's VM menu: Tailnet is the fourth, its mark two screens, its word Remote
   const card = page.locator(".section-card").first();
-  await card.hover({ position: { x: 200, y: 120 } });
-  await settle(page, 400);
-  // (since 2026-12-09 the VM is on the section's foot bar, which comes out under the pointer on its paper)
-  const cb = (await card.boundingBox())!;
-  await page.mouse.move(cb.x + cb.width - 40, Math.min(cb.y + cb.height - 60, 840), { steps: 4 });
-  await settle(page, 500);
+  await openSectionTools(page, card);
   const vm = card.locator('.section-foot [data-tool="vm"]').first();
   if (await vm.isVisible()) {
     await vm.click();

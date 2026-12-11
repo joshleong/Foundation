@@ -259,14 +259,26 @@ const PictureView = memo(function PictureView({ item, pos, isActive, getScale }:
   // being able to remove one image at a time"): the bar moves the whole pile; a drag on its face lifts the top
   // picture off (it follows the pointer, the pile showing under where it lay) and puts it down where it is let go,
   // as a card of its own. Let go back on the pile, or Esc, and it is back on top.
-  const [peel, setPeel] = useState<{ x: number; y: number; w: number; h: number } | null>(null);
-  const peelRef = useRef<{ id: number; x0: number; y0: number; dx: number; dy: number; on: boolean } | null>(null);
+  // In the hand it leans the way it is carried (its tilt follows the pointer's speed, eased) and, let go back on the
+  // pile or on Esc, it springs back to where it lay before the pile takes it (2026-12-10, Josh: "animate and indicate
+  // that it's going to drag a photo off").
+  const [peel, setPeel] = useState<{ x: number; y: number; w: number; h: number; lean: number; home?: boolean } | null>(null);
+  const peelRef = useRef<{ id: number; x0: number; y0: number; dx: number; dy: number; on: boolean; lx: number; lt: number; lean: number } | null>(null);
+  const homeTimer = useRef(0);
+  const sendHome = () => {
+    const r = hostRef.current?.getBoundingClientRect();
+    if (!r) return setPeel(null);
+    setPeel((p) => (p ? { ...p, x: r.left, y: r.top, lean: 0, home: true } : null));
+    window.clearTimeout(homeTimer.current);
+    homeTimer.current = window.setTimeout(() => setPeel(null), 300);
+  };
   const peelHandlers = {
     onPointerDown: (e: React.PointerEvent<HTMLElement>) => {
       if (e.button !== 0 || !hostRef.current) return;
       e.stopPropagation();
       const r = hostRef.current.getBoundingClientRect();
-      peelRef.current = { id: e.pointerId, x0: e.clientX, y0: e.clientY, dx: e.clientX - r.left, dy: e.clientY - r.top, on: false };
+      peelRef.current = { id: e.pointerId, x0: e.clientX, y0: e.clientY, dx: e.clientX - r.left, dy: e.clientY - r.top, on: false, lx: e.clientX, lt: e.timeStamp, lean: 0 };
+      window.clearTimeout(homeTimer.current);
       // held from the press: the corner's tab is small, and the pointer leaves it before a drag is told from a press
       try {
         e.currentTarget.setPointerCapture(e.pointerId);
@@ -281,26 +293,38 @@ const PictureView = memo(function PictureView({ item, pos, isActive, getScale }:
         if (Math.hypot(e.clientX - p.x0, e.clientY - p.y0) < 6) return;
         p.on = true;
       }
+      // lean into the motion: px per ms across, eased, never past 7 degrees; it rights itself once the hand stops
+      const dt = Math.max(1, e.timeStamp - p.lt);
+      const want = Math.max(-7, Math.min(7, ((e.clientX - p.lx) / dt) * 4));
+      p.lean += (want - p.lean) * 0.35;
+      p.lx = e.clientX;
+      p.lt = e.timeStamp;
       const r = hostRef.current?.getBoundingClientRect();
-      if (r) setPeel({ x: e.clientX - p.dx, y: e.clientY - p.dy, w: r.width, h: r.height });
+      if (r) setPeel({ x: e.clientX - p.dx, y: e.clientY - p.dy, w: r.width, h: r.height, lean: p.lean });
+      window.clearTimeout(homeTimer.current);
+      homeTimer.current = window.setTimeout(() => {
+        if (peelRef.current !== p) return;
+        p.lean = 0;
+        setPeel((q) => (q && !q.home ? { ...q, lean: 0 } : q));
+      }, 90);
     },
     onPointerUp: (e: React.PointerEvent<HTMLElement>) => {
       const p = peelRef.current;
       peelRef.current = null;
       if (!p || !p.on) return;
-      setPeel(null);
       const host = hostRef.current;
-      if (!host) return;
+      if (!host) return setPeel(null);
       const r = host.getBoundingClientRect();
-      // back on the pile (the pointer still on its face): nothing changes
-      if (e.clientX >= r.left && e.clientX <= r.right && e.clientY >= r.top && e.clientY <= r.bottom) return;
+      // back on the pile (the pointer still on its face): it springs home, nothing changes
+      if (e.clientX >= r.left && e.clientX <= r.right && e.clientY >= r.top && e.clientY <= r.bottom) return sendHome();
+      setPeel(null);
       const content = host.closest<HTMLElement>(".section-content")?.getBoundingClientRect();
       const s = getScale() || 1;
       takeFromStack(item.id, at, content ? { x: (e.clientX - p.dx - content.left) / s - CONTENT_PAD, y: (e.clientY - p.dy - content.top) / s - CONTENT_PAD } : undefined);
     },
     onPointerCancel: () => {
       peelRef.current = null;
-      setPeel(null);
+      sendHome();
     },
   };
   useEffect(() => {
@@ -309,7 +333,7 @@ const PictureView = memo(function PictureView({ item, pos, isActive, getScale }:
       if (e.key !== "Escape") return;
       e.stopPropagation();
       peelRef.current = null;
-      setPeel(null);
+      sendHome();
     };
     window.addEventListener("keydown", key, true);
     return () => window.removeEventListener("keydown", key, true);
@@ -441,8 +465,22 @@ const PictureView = memo(function PictureView({ item, pos, isActive, getScale }:
             )}
             {many && !cropping && (
               <>
-                <button type="button" className="icon-btn media-flip" aria-label="Flip to the next picture" data-tip="Flip to the next picture (→)" data-media-act="flip" onClick={() => turn(1)}>
-                  <FlipGlyph />
+                {/* how many, and which shows, is the flip itself (2026-12-10, Josh: "the flip icon is not needed, perhaps that
+                    just happens when you press on the index … or also animates in a small flip icon when you roll over
+                    the index"): a press turns to the next, the number rolls, the cards in the icon trade places */}
+                <button
+                  type="button"
+                  className="media-stack-count media-flip"
+                  data-media-count={all.length}
+                  data-media-act="flip"
+                  aria-label={`Picture ${at + 1} of ${all.length}: flip to the next`}
+                  data-tip="Flip to the next (→)"
+                  onClick={() => turn(1)}
+                >
+                  <FlipGlyph key={`f${at}`} />
+                  <b key={at}>{at + 1}</b>
+                  <i>/</i>
+                  {all.length}
                 </button>
                 <button type="button" className="icon-btn media-more" aria-label="More for this pile" aria-haspopup="menu" data-tip="More" data-media-act="more" onClick={more}>
                   <MoreDots />
@@ -467,7 +505,13 @@ const PictureView = memo(function PictureView({ item, pos, isActive, getScale }:
         many ? (
           <>
             <StackPile under={pileUnder(all.length, at)} thumb={(i) => <PileFace src={all[i].src} />} />
-            {peel && createPortal(<div className="media-peel" style={{ left: peel.x, top: peel.y, width: peel.w, height: peel.h, rotate: `${stackTilt(at)}deg` }} aria-hidden><PileFace src={pic.src} /></div>, document.body)}
+            {peel &&
+              createPortal(
+                <div className={"media-peel" + (peel.home ? " is-home" : "")} style={{ left: peel.x, top: peel.y, width: peel.w, height: peel.h, rotate: `${peel.home ? 0 : stackTilt(at) + peel.lean}deg` }} aria-hidden>
+                  <PileFace src={pic.src} />
+                </div>,
+                document.body,
+              )}
           </>
         ) : undefined
       }
@@ -530,17 +574,22 @@ const PictureView = memo(function PictureView({ item, pos, isActive, getScale }:
           />
         )}
         {many && !viewer && !cropping && (
-          // the top picture's own handle, a quiet tab in its corner (2026-12-09, Josh: "simpler and more transparent …
-          // doesn't have to be a big circle but should be grabbable in the corner of the image"): drag it and that
-          // picture alone comes off the pile
-          <button type="button" className="media-take" aria-label="Take this picture out: drag it off the pile" data-tip="Drag to take this picture out" data-media-take {...peelHandlers}>
-            <CornerGripGlyph />
+          // the top picture's own handle, a grab bar at its top edge (2026-12-10, Josh: "a grab handle at the top of the
+          // photo, and animate and indicate that it's going to drag a photo off"): on it, the picture lifts off the pile
+          // a little; drag it and that picture alone comes off
+          <button type="button" className="media-take" aria-label="Take this picture out: drag it off the pile" data-media-take {...peelHandlers}>
+            <i className="media-grabber" />
+            {/* on it, a word above the picture and an arrow rising from the bar's centre up behind the word, fading as it
+                goes under it (2026-12-10, Josh: "make the arrow animation at the center and go behind the text and up") */}
+            <span className="media-take-arrow" aria-hidden>
+              <svg width="10" height="12" viewBox="0 0 10 12" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round">
+                <path d="M5 11V1.5M1.5 5 5 1.5 8.5 5" />
+              </svg>
+            </span>
+            <span className="media-take-hint" aria-hidden>
+              Drag off the pile
+            </span>
           </button>
-        )}
-        {many && !cropping && (
-          <span className="media-stack-count" data-media-count={all.length} aria-label={`${at + 1} of ${all.length} pictures`}>
-            {all.length}
-          </span>
         )}
         {uploading && <UploadBadge up={uploading} />}
       </div>
@@ -670,134 +719,6 @@ export function StackPile({ under, thumb }: { under: number[]; thumb(i: number):
 function PileFace({ src }: { src: string }) {
   const url = useFileSrc(src, true, { width: 480 });
   return url ? <img src={url} alt="" draggable={false} decoding="async" /> : null;
-}
-
-/** a stack at rest: the edges of the pictures under the one that shows (two at most) */
-export function StackEdges({ count }: { count: number }) {
-  return (
-    <span className="media-stack-edges" data-depth={Math.min(2, count - 1)} aria-hidden>
-      <i />
-      {count > 2 && <i />}
-    </span>
-  );
-}
-
-export interface MediaTrayProps {
-  name: string;
-  count: number;
-  at: number;
-  fit: Fit | undefined;
-  cropped: boolean;
-  cropping: boolean;
-  viewer: boolean;
-  spread: boolean;
-  thumb(i: number): ReactNode;
-  onFit(fit: Fit): void;
-  onCrop(): void;
-  onCropDone(): void;
-  onCropCancel(): void;
-  onCropReset(): void;
-  onStep(delta: number): void;
-  onShow(i: number): void;
-  onSpread(): void;
-  onTakeOut(): void;
-}
-
-/**
- * A picture's tray (ObjectFrame `tray`, DESIGN §5 Card chrome 3 and 16): one line of small buttons under its foot,
- * the measure and the buttons of a note's formatting (2026-12-09, Josh: "too large, keep it in the same tightness as
- * notes … the icons are the wrong color as well, try to keep the UI unified"). How the picture fits its frame, crop,
- * and for a stack spread it out (a strip of every picture, under the line) and take this one out; each says what it
- * does on roll-over. Which picture of how many, with the one before and the next, is on the card's bar (StackStep).
- * Drawing a crop, the line is the crop's: Done, Reset, Cancel. A viewer can spread a stack on their own screen.
- */
-export function MediaTray(p: MediaTrayProps) {
-  const many = p.count > 1;
-  const stop = (e: React.PointerEvent) => e.stopPropagation();
-  const btn = (act: string, tip: string, glyph: ReactNode, onClick: () => void, more: { on?: boolean; word?: string } = {}) => (
-    <button type="button" className={"rich-btn" + (more.word ? " is-word" : "") + (more.on ? " is-on" : "")} aria-label={more.word ? undefined : tip} aria-pressed={more.on === undefined ? undefined : more.on} data-tip={tip} onClick={onClick} data-media-act={act}>
-      {glyph}
-      {more.word}
-    </button>
-  );
-  if (p.cropping) {
-    return (
-      <div className="media-bar" role="toolbar" aria-label="Crop" data-media-tray="crop" onPointerDown={stop}>
-        <span className="media-bar-word">Crop</span>
-        <span className="rich-sep" />
-        {btn("crop-done", "Keep this crop (Enter)", <CheckGlyph />, p.onCropDone, { word: "Done" })}
-        {btn("crop-reset", "Back to the whole picture", <ResetGlyph />, p.onCropReset, { word: "Reset" })}
-        {btn("crop-cancel", "Leave it as it was (Esc)", <CloseGlyph />, p.onCropCancel, { word: "Cancel" })}
-      </div>
-    );
-  }
-  return (
-    <>
-      <div className="media-bar" role="toolbar" aria-label={many ? "The stack" : "The picture"} data-media-tray={many ? "stack" : "image"} onPointerDown={stop}>
-        {!p.viewer && (
-          <span className="media-bar-group" role="radiogroup" aria-label="How the picture fits its frame">
-            {(
-              [
-                ["cover", "Fill the frame: the edges may be cut", <FillGlyph key="g" />],
-                ["contain", "Fit the whole picture in the frame", <FitWholeGlyph key="g" />],
-              ] as const
-            ).map(([f, tip, glyph]) => {
-              const on = (p.fit ?? "cover") === f;
-              return (
-                <button key={f} type="button" role="radio" aria-checked={on} aria-label={tip} className={"rich-btn" + (on ? " is-on" : "")} data-tip={tip} onClick={() => p.onFit(f)} data-media-fit={f}>
-                  {glyph}
-                </button>
-              );
-            })}
-          </span>
-        )}
-        {!p.viewer && <span className="rich-sep" />}
-        {!p.viewer && btn("crop", "Crop: drag a frame over the picture, and what's in it fills the card", <CropGlyph />, p.onCrop)}
-        {!p.viewer && p.cropped && btn("uncrop", "Uncrop: back to the whole picture", <ResetGlyph />, p.onCropReset)}
-        {many && !p.viewer && <span className="rich-sep" />}
-        {many && btn("spread", p.spread ? "Gather the strip" : "Spread: every picture in a strip, to jump to one", <SpreadGlyph />, p.onSpread, { on: p.spread })}
-        {many && !p.viewer && btn("take-out", "Take this one out: its own card, beside the stack", <TakeOutGlyph />, p.onTakeOut)}
-      </div>
-      {many && p.spread && (
-        <div className="media-tray-strip" role="listbox" aria-label="Every picture in the stack" onPointerDown={stop}>
-          {Array.from({ length: p.count }, (_, i) => (
-            <button
-              key={i}
-              type="button"
-              role="option"
-              aria-selected={i === p.at}
-              className={"media-tray-thumb" + (i === p.at ? " is-on" : "")}
-              onClick={() => p.onShow(i)}
-              aria-label={`Picture ${i + 1}`}
-              data-media-thumb={i}
-            >
-              {p.thumb(i)}
-            </button>
-          ))}
-        </div>
-      )}
-    </>
-  );
-}
-
-/**
- * Which picture of a stack shows, on the card's bar beside its name (2026-12-09, Josh: "some of that functionality
- * should be at the top of the image"): the one before, n of N, the next. The bar's own small buttons.
- */
-export function StackStep({ at, count, onStep }: { at: number; count: number; onStep(delta: number): void }) {
-  return (
-    <span className="media-step" role="group" aria-label="Pictures in the stack">
-      <button type="button" className="icon-btn" onClick={() => onStep(-1)} aria-label="The picture before" data-tip="The picture before (←)" data-media-act="prev">
-        <ArrowGlyph left />
-      </button>
-      <span className="media-step-at" data-media-at={at + 1}>
-        {at + 1} of {count}
-      </span>
-      <button type="button" className="icon-btn" onClick={() => onStep(1)} aria-label="The next picture" data-tip="The next picture (→)" data-media-act="next">
-        <ArrowGlyph />
-      </button>
-    </span>
-  );
 }
 
 /**
@@ -1170,74 +1091,19 @@ function InvertGlyph() {
   );
 }
 
-const stroke = { fill: "none", stroke: "currentColor", strokeWidth: 1.5, strokeLinecap: "round", strokeLinejoin: "round" } as const;
-const CropGlyph = () => (
-  <svg width="14" height="14" viewBox="0 0 16 16" aria-hidden>
-    <path d="M4.5 1.5v10h10M1.5 4.5h10v10" {...stroke} />
-  </svg>
-);
-const ResetGlyph = () => (
-  <svg width="14" height="14" viewBox="0 0 16 16" aria-hidden>
-    <path d="M3 8a5 5 0 1 0 1.6-3.7M3 2.5v2.5h2.5" {...stroke} />
-  </svg>
-);
-const CheckGlyph = () => (
-  <svg width="14" height="14" viewBox="0 0 16 16" aria-hidden>
-    <path d="M3 8.5 6.5 12 13 4.5" {...stroke} />
-  </svg>
-);
-const CloseGlyph = () => (
-  <svg width="14" height="14" viewBox="0 0 16 16" aria-hidden>
-    <path d="M4 4l8 8M12 4l-8 8" {...stroke} />
-  </svg>
-);
-const SpreadGlyph = () => (
-  <svg width="14" height="14" viewBox="0 0 16 16" aria-hidden>
-    <rect x="1.5" y="4.5" width="3.5" height="7" rx="1" {...stroke} />
-    <rect x="6.25" y="4.5" width="3.5" height="7" rx="1" {...stroke} />
-    <rect x="11" y="4.5" width="3.5" height="7" rx="1" {...stroke} />
-  </svg>
-);
-const TakeOutGlyph = () => (
-  <svg width="14" height="14" viewBox="0 0 16 16" aria-hidden>
-    <rect x="1.5" y="4.5" width="8" height="8" rx="1.25" {...stroke} />
-    <path d="M8 2.5h4.5a1 1 0 0 1 1 1V8M11 6l3.5-3.5" {...stroke} />
-  </svg>
-);
 /** a corner's grip: two short strokes along the corner, as a page's dog-ear is picked up */
-const CornerGripGlyph = () => (
-  <svg width="10" height="10" viewBox="0 0 10 10" aria-hidden>
-    <path d="M3.5 1.5h5v5M6 1.5l2.5 2.5" fill="none" stroke="currentColor" strokeWidth={1.4} strokeLinecap="round" strokeLinejoin="round" />
+/** two pictures, one on the other: on a flip the front one swings off to the back and the back one comes forward */
+export const FlipGlyph = () => (
+  <svg className="flip-mark" width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.3" strokeLinejoin="round" aria-hidden>
+    <rect className="flip-back" x="5.5" y="2" width="8.5" height="10" rx="1.6" opacity="0.55" />
+    <rect className="flip-front" x="2" y="4" width="8.5" height="10" rx="1.6" fill="var(--glass-fill-strong)" />
   </svg>
 );
-const FlipGlyph = () => (
-  <svg width="14" height="14" viewBox="0 0 16 16" aria-hidden>
-    <rect x="2" y="5" width="8.5" height="8.5" rx="1.25" {...stroke} />
-    <path d="M5.5 2.5h6.5a1.5 1.5 0 0 1 1.5 1.5v6.5M11.25 8.5l2.25 2.25 2-2.25" {...stroke} />
-  </svg>
-);
-const MoreDots = () => (
+export const MoreDots = () => (
   <svg width="14" height="14" viewBox="0 0 16 16" aria-hidden>
     <circle cx="3.5" cy="8" r="1.25" fill="currentColor" />
     <circle cx="8" cy="8" r="1.25" fill="currentColor" />
     <circle cx="12.5" cy="8" r="1.25" fill="currentColor" />
-  </svg>
-);
-const FillGlyph = () => (
-  <svg width="14" height="14" viewBox="0 0 16 16" aria-hidden>
-    <rect x="2" y="3.5" width="12" height="9" rx="1.25" {...stroke} />
-    <path d="M2 10.5 5.5 7.5l3 2.5 2-1.5 3.5 2.5" {...stroke} />
-  </svg>
-);
-const FitWholeGlyph = () => (
-  <svg width="14" height="14" viewBox="0 0 16 16" aria-hidden>
-    <rect x="1.5" y="2.5" width="13" height="11" rx="1.25" {...stroke} />
-    <rect x="5" y="5" width="6" height="6" rx="0.75" {...stroke} />
-  </svg>
-);
-const ArrowGlyph = ({ left }: { left?: boolean }) => (
-  <svg width="12" height="12" viewBox="0 0 16 16" aria-hidden>
-    <path d={left ? "M10 3 5 8l5 5" : "M6 3l5 5-5 5"} {...stroke} strokeWidth={1.75} />
   </svg>
 );
 

@@ -1331,6 +1331,48 @@ export function logActivity(doc: Y.Doc, entry: Omit<ActivityEntry, "at">) {
   if (arr.length > 400) arr.delete(0, arr.length - 400);
 }
 
+/**
+ * The grid's sections as a person reads them (2026-12-10, Josh: the agent couldn't tell "the next section"): the
+ * ones on the grid (never an archived one), left to right along a row and then the row below, each section that
+ * holds sections followed by its own in the same order. Map order is the order they were made, which says nothing.
+ */
+export function sectionsInOrder(doc: Y.Doc): SectionDoc[] {
+  const live = [...boardMaps(doc).sections.values()].filter((s) => !s.archived);
+  const ids = new Set(live.map((s) => s.id));
+  const byPlace = (a: SectionDoc, b: SectionDoc) => a.r0 - b.r0 || a.c0 - b.c0;
+  const out: SectionDoc[] = [];
+  const walk = (parent: string | undefined, depth: number) => {
+    if (depth > 16) return;
+    // a section whose parent is gone (or archived) sits on the grid, as the client draws it
+    for (const s of live.filter((k) => (parent ? k.parent === parent : !k.parent || !ids.has(k.parent))).sort(byPlace)) {
+      out.push(s);
+      walk(s.id, depth + 1);
+    }
+  };
+  walk(undefined, 0);
+  return out;
+}
+
+/** a picture card's pictures, its own first, read off the board as untrusted (only a `/files/` picture counts) */
+export function pilePictures(o: MediaDoc): Array<{ src: string; name: string; w: number; h: number; fit?: "contain" | "cover"; crop?: MediaStackItem["crop"]; invert?: boolean; createdBy?: string }> {
+  if (o.media !== "image") return [];
+  const size = (v: unknown, d: number) => (typeof v === "number" && Number.isFinite(v) && v > 0 ? v : d);
+  const own = { src: o.src, name: o.name, w: o.w, h: o.h, ...(o.fit ? { fit: o.fit } : {}), ...(o.crop ? { crop: o.crop } : {}), ...(o.invert ? { invert: true } : {}), ...(o.createdBy ? { createdBy: o.createdBy } : {}) };
+  const rest = (Array.isArray(o.stack) ? o.stack : [])
+    .filter((p): p is MediaStackItem => !!p && typeof p === "object" && typeof p.src === "string" && p.src.startsWith("/files/"))
+    .map((p) => ({
+      src: p.src,
+      name: typeof p.name === "string" && p.name ? p.name : "picture",
+      w: size(p.w, o.w),
+      h: size(p.h, o.h),
+      ...(p.fit === "contain" || p.fit === "cover" ? { fit: p.fit } : {}),
+      ...(p.crop && typeof p.crop === "object" ? { crop: p.crop } : {}),
+      ...(p.invert ? { invert: true } : {}),
+      ...(typeof p.createdBy === "string" ? { createdBy: p.createdBy } : {}),
+    }));
+  return [own, ...rest];
+}
+
 /** Short plain-text digest of a board — what agents read first. */
 export function describeBoard(doc: Y.Doc): string {
   const m = boardMaps(doc);
@@ -1338,7 +1380,12 @@ export function describeBoard(doc: Y.Doc): string {
   // a note page's board (docs/notes.md): no sections, one note, its words
   const body = m.objects.get(NOTE_BODY);
   if (body?.kind === "note" && !m.sections.size) return `## Note page "${body.name}" (its words are the card "${NOTE_BODY}"; update_card writes them)\n${noteTextOf(doc, body).slice(0, 2000)}`;
-  const all = [...m.sections.values()];
+  const all = sectionsInOrder(doc);
+  // two sections may share a name ("Section 2" twice): those are told apart by id, here and in every write
+  const shared = new Set(all.filter((s, i) => all.findIndex((k) => k.name.trim().toLowerCase() === s.name.trim().toLowerCase()) !== i).map((s) => s.name.trim().toLowerCase()));
+  if (all.length > 1) lines.push(`Sections in grid order (left to right, then the row below; "the next section" is the one after): ${all.map((s, i) => `${i + 1}. "${s.name}"${shared.has(s.name.trim().toLowerCase()) ? ` (${s.id})` : ""}`).join(", ")}${shared.size ? ". Some names repeat: name those sections by id" : ""}`);
+  const archived = [...m.sections.values()].filter((s) => s.archived);
+  if (archived.length) lines.push(`Archived, off the grid (kept whole; nothing is added to them): ${archived.map((s) => `"${s.name}" (${s.id})`).join(", ")}`);
   for (const s of all) {
     const host = s.host ? m.objects.get(s.host) : undefined;
     const kids = all.filter((k) => k.parent === s.id).length;
@@ -1362,6 +1409,12 @@ export function describeBoard(doc: Y.Doc): string {
         const cells = tableCellsOf(doc, o.id);
         const head = [0, 1, 2, 3, 4, 5].map((c) => cells[`${c},0`] ?? "").filter(Boolean);
         lines.push(`- table "${o.name}" (${o.id}) ${o.cols}×${o.rows} headers: ${head.join(" | ")}`);
+      } else if (o.kind === "media" && o.media === "image") {
+        const pics = pilePictures(o);
+        if (pics.length > 1) {
+          const names = pics.slice(0, 12).map((p) => `"${p.name}"`).join(", ");
+          lines.push(`- media "${o.name}" (${o.id}): a pile (stack) of ${pics.length} pictures, ${names}${pics.length > 12 ? ", …" : ""}. copy_card copies the pile whole; with unstack: true each picture lands as its own image card`);
+        } else lines.push(`- media "${o.name}" (${o.id}): an image`);
       } else {
         lines.push(`- ${o.kind} "${o.name}" (${o.id})`);
       }
