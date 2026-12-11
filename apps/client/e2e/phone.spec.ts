@@ -22,7 +22,7 @@
 import { mkdirSync, writeFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { test, expect, devices, type Browser, type BrowserContext, type Page } from "@playwright/test";
-import { CLIENT, settle, waitLive } from "./helpers";
+import { CLIENT, settle, waitLive, toggleAgentsPanel, ASK_ALL } from "./helpers";
 
 const SET = process.env.PHONE_SHOTS ?? "after";
 const SHOTS = fileURLToPath(new URL(`../../../docs/evidence/2026-12-07_chats-t3-phone/phone/${SET}/`, import.meta.url));
@@ -371,7 +371,7 @@ for (const size of CHECKED) {
     leftByDegrees(await closing(page, ".side-pane", () => page.locator(".top-bar .pane-fold").tap()), "the side menu");
     await expect(menu).toHaveCount(0);
     await expect(page.locator("[data-sheet-scrim]")).toHaveCount(0);
-    await page.locator("[data-hud] [data-hud-agents]").tap();
+    await toggleAgentsPanel(page, true);
     const agents = page.locator(".agents-pane");
     await expect(agents).toBeVisible();
     await settle(page, 500);
@@ -395,12 +395,14 @@ for (const size of CHECKED) {
     );
     await expect(page.locator(".floor-pane")).toHaveCount(0);
     // the agents' sheet and the session column leave the same way
-    await page.locator("[data-hud] [data-hud-agents]").tap();
+    await toggleAgentsPanel(page, true);
     await expect(agents).toBeVisible();
     await settle(page, 500);
     leftByDegrees(await closing(page, ".sheet-ghost", () => (size.floor === "medium" ? page.locator("[data-sheet-scrim]").tap({ position: { x: 12, y: 200 } }) : page.locator('.agents-pane [aria-label="Close agents panel"]').first().tap())), "the agents' sheet");
     await expect(page.locator(".floor-pane")).toHaveCount(0);
-    await page.locator("[data-hud] [data-hud-ask-text]").tap();
+    await page.locator("[data-hud] [data-council-open]").tap();
+    await page.locator("[data-council-all]").tap();
+    await page.locator(ASK_ALL).tap();
     await page.keyboard.type("What is on this grid?");
     await page.keyboard.press("Enter");
     const column = page.locator(".floor-pane.session");
@@ -805,7 +807,7 @@ test.describe("frames", () => {
       }),
       await measure("the agents' sheet opens and closes, three times", async () => {
         for (let i = 0; i < 3; i++) {
-          await page.locator("[data-hud] [data-hud-agents]").tap();
+          await toggleAgentsPanel(page, true);
           await page.waitForTimeout(450);
           await page.locator('.agents-pane [aria-label="Close agents panel"]').first().tap();
           await page.waitForTimeout(450);
@@ -893,17 +895,14 @@ test("pictures: every place at every size, day and night", async ({ browser }) =
       await shot(page, "06_command-bar", async () => {
         await page.keyboard.press("Escape");
         await page.mouse.click(4, size.height / 2);
-        // the bottom bar keeps Commands where it has the room; on a phone it is in More
-        if (await page.locator('[data-hud] .hud-icon[aria-label="Commands"]').isVisible()) await tap(page, '[data-hud] .hud-icon[aria-label="Commands"]');
-        else {
-          await tap(page, "[data-top-more]");
-          await tap(page, '[data-top-more-item="commands"]');
-        }
+        // Commands is in the bottom bar's ⋯ (2026-12-10)
+        await tap(page, "[data-hud] [data-hud-more]");
+        await page.locator(".context-menu").getByRole("button", { name: /^Commands/ }).tap();
         await page.locator(".cmd").waitFor({ timeout: 4000 });
       });
       await shot(page, "07_agents-pane", async () => {
         await page.keyboard.press("Escape");
-        await tap(page, "[data-hud] [data-hud-agents]");
+        await toggleAgentsPanel(page, true);
         await page.locator(".agents-pane").waitFor({ timeout: 4000 });
       });
       await shot(page, "08_tool-terminal", async () => {

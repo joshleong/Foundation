@@ -26,7 +26,7 @@ import { test, expect, type Page, type BrowserContext, type Browser } from "@pla
 import { mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { CLIENT, person, settle } from "./helpers";
+import { CLIENT, person, settle, toggleAgentsPanel } from "./helpers";
 import { GOOD_KEY } from "../../server/test/anthropic-standin.ts";
 
 const SHOTS = "../../docs/evidence/2026-11-24_council-harness";
@@ -69,7 +69,7 @@ const boardOf = (p: Page) => p.evaluate(() => (window as unknown as { __foundati
 async function openAdd(p: Page = page) {
   if ((await add(p).count()) === 0) {
     // the gear toggles the pane: press it only while the pane is shut
-    if ((await p.locator('[data-agents-tab="add"]').count()) === 0) await p.locator("[data-hud-agents]").click();
+    if ((await p.locator('[data-agents-tab="add"]').count()) === 0) await toggleAgentsPanel(p);
     await p.locator('[data-agents-tab="add"]').click();
   }
   await expect(add(p)).toBeVisible();

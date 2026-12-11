@@ -16,7 +16,7 @@
  */
 
 import { test, expect, type Page, type BrowserContext } from "@playwright/test";
-import { CLIENT, person, settle } from "./helpers";
+import { CLIENT, person, settle, ASK_ALL } from "./helpers";
 
 const SHOTS = "../../docs/evidence/2026-11-07_crew";
 /** 2026-11-08: helpers that see each other's work, and people's own edits in the log */
@@ -141,11 +141,11 @@ test("hold Space: the sheet rises and listens; a pan stands it down; a tap types
   await expect(ada.locator(".talk-sheet")).toHaveCount(0);
   // a quick tap types instead: in the bar's Ask pill, and no sheet rises
   await ada.keyboard.press("Space");
-  await expect(ada.locator("[data-hud-ask-text]")).toBeFocused();
+  await expect(ada.locator(ASK_ALL)).toBeFocused();
   await expect(ada.locator(".talk-sheet")).toHaveCount(0);
   await ada.screenshot({ path: `${SHOTS}/01_tap-space-types.png` });
   await ada.keyboard.press("Escape");
-  await expect(ada.locator("[data-hud-ask-text]")).not.toBeFocused();
+  await expect(ada.locator(`${ASK_ALL}:focus`)).toHaveCount(0);
 });
 
 test("asked aloud, an agent goes to work in the open: Kai sees its cursor reach the section before each card lands", async () => {

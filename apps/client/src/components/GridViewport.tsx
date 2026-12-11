@@ -1,9 +1,8 @@
 import { cardOf, fullscreenCard, inUse, putInUse, releaseCard } from "../lib/cardUse";
 import { cardWheel } from "../lib/cardScroll";
 import { installScrollHint, noteAltScroll } from "../lib/scrollHint";
-import { keys } from "../lib/keys";
 import { GESTURE_GAP_MS, gestureAction, newGesture, touchGesture, wheelMode } from "../lib/wheel";
-import { type CSSProperties, useCallback, useEffect, useMemo, useRef } from "react";
+import { type CSSProperties, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { motion } from "motion/react";
 import { ShaderBackground } from "../gl/background";
 import { Spring, Spring2D, presets } from "../physics/spring";
@@ -36,15 +35,9 @@ import { WireLayer } from "./WireLayer";
 import { camera, FAR_ZOOM, publishCamera, publishPointer } from "../state/camera";
 import { publishGoal } from "../lib/viewAhead";
 import { isNight, onNight } from "@foundation/ui";
-import { floorInsets, getUi, setUi, toggleSearch, useUi } from "../state/ui";
-import { HudAsk, TalkButton } from "../shell/Talk";
-import { SearchPop } from "../shell/SearchPane";
-import { PanelGlyph, PresentGlyph, SearchGlyph } from "../shell/glyphs";
-import { CouncilGlyph } from "../characters/CouncilGlyph";
-import { useOnLocalGrid } from "../panels/LocalView";
-import { ComputerGlyph } from "../shell/glyphs";
-import { toggleCouncil, useCouncilOpen } from "../lib/councilOpen";
-import { COMMANDS_GLYPH } from "../lib/keys";
+import { floorInsets, getUi, useUi } from "../state/ui";
+import { HudRight, HudSearch, ToolPill } from "../shell/GridToolbar";
+import { useCouncilOpen } from "../lib/councilOpen";
 import { PeerCursors } from "../shell/Presence";
 import { CrewCursors, CrewFollow, CrewGuide } from "../shell/Crew";
 import { LevelBar } from "../shell/LevelBar";
@@ -190,8 +183,6 @@ export function GridViewport({ boardName }: { boardName?: string } = {}) {
   const ui = useUi();
   // the grid's council stands at the bottom right: the bar steps aside to the bottom left
   const councilBoard = useCouncilOpen()?.kind === "board";
-  // the This computer grid: its council wears the computer's mark
-  const onLocal = useOnLocalGrid();
   const insets = floorInsets(ui);
   // Settings → Renderer: Rune draws the sections and cards on its own canvas (rune/); the camera, its
   // gestures and keys, and the layers above stay here for both engines. The handlers read it through a ref
@@ -907,15 +898,9 @@ export function GridViewport({ boardName }: { boardName?: string } = {}) {
 
   const getScale = useCallback(() => zoom.value, [zoom]);
 
-  // live zoom readout, written straight to the DOM (no re-render per frame)
-  const zoomLabel = useRef<HTMLSpanElement>(null);
-  useEffect(
-    () =>
-      zoom.onChange((v: number) => {
-        if (zoomLabel.current) zoomLabel.current.textContent = `${Math.round(v * 100)}%`;
-      }),
-    [zoom],
-  );
+  // far out or not, for the tool pill's tools for the place (shell/gridTools.ts): a render only when it crosses
+  const [far, setFar] = useState(() => zoom.goal < FAR_ZOOM);
+  useEffect(() => zoom.onChange((v: number) => setFar(v < FAR_ZOOM)), [zoom]);
 
   const zoomAroundCenter = useCallback(
     (factor: number) => {
@@ -1191,67 +1176,25 @@ export function GridViewport({ boardName }: { boardName?: string } = {}) {
         <CrewFollow />
       </div>
 
-      {/* the bottom bar (2026-11-17, Josh: the top right's tools moved here): search (a window over its pill, or
-          pinned on the right), talk, the zoom, present and commands, then the council beside Ask, and Ask's own
-          pill with the agents' settings at its end. When the grid's council stands at the bottom right, the bar
-          goes to the bottom left */}
-      {/* the bar's room: the open paper, less the grid's council when it stands at the right. The bar folds into
-          icons as the room narrows (2026-11-17, Josh: "the bottom bar should collapse as the panel on the right is
-          coming in"): shell.css, @container hud */}
+      {/* the bottom bar, in three places (2026-12-10, Josh: "the bottom bar that floats can be contextually relevant to the
+          grid"; shell/GridToolbar.tsx): search bottom left, the tool pill in the middle, talk, the menu of the rest and the
+          council bottom right. Its room is the open paper less the grid's council when it stands at the right */}
       <div className="hud-room" style={{ left: insets.left, right: insets.right + (councilBoard ? ui.councilW : 0), bottom: insets.bottom }}>
       {/* sections picked together with Shift: merge or split them (PickedSections.tsx) */}
       <PickedSections />
       <motion.div
-        className={`hud${councilBoard ? " is-aside" : ""}`}
-        layout="position"
+        className="hud"
         initial={{ y: 40, opacity: 0 }}
         animate={{ y: 0, opacity: 1 }}
-        transition={{ type: "spring", stiffness: 210, damping: 22, delay: 0.05, layout: { type: "spring", stiffness: 320, damping: 32 } }}
+        transition={{ type: "spring", stiffness: 210, damping: 22, delay: 0.05 }}
         data-hud
       >
-        <div className="hud-search-slot" data-hud-search>
-          <button className={`hud-search f-glass${ui.searchPop || ui.search ? " is-on" : ""}`} onClick={toggleSearch} aria-pressed={ui.searchPop || ui.search} data-tip={`Search everything and drag it onto the grid · ${keys("mod+K")} for commands`} data-kbd={keys("mod+F")}>
-            <span className="hud-glyph">
-              <SearchGlyph size={15} />
-            </span>
-            <span className="hud-label">Search</span>
-            <span className="f-kbd">{keys("mod+F")}</span>
-          </button>
-          <SearchPop />
+        <div className="hud-left">
+          <HudSearch />
+          <RuneMark />
         </div>
-        <TalkButton />
-        <RuneMark />
-        <button
-          className="hud-zoom f-glass"
-          data-tip="Zoom: the wheel zooms, drag the paper to move · click for 100% (1) · 0 fits all · F frames the focus"
-          onClick={() => zoomAroundCenter(1 / zoom.goal)}
-        >
-          <span ref={zoomLabel}>50%</span>
-        </button>
-        <div className="hud-icons f-glass" role="group" aria-label="Present and commands">
-          <button className="hud-icon" onClick={() => setUi({ presenting: true })} aria-label="Present" data-tip="Present" data-kbd="P">
-            <PresentGlyph size={15} />
-          </button>
-          <button className="hud-icon" onClick={() => setUi({ command: true })} aria-label="Commands" data-tip="Commands, open an app" data-kbd={keys("mod+K")}>
-            <span className="hud-icon-text">{COMMANDS_GLYPH}</span>
-          </button>
-        </div>
-        {/* 2026-11-26 (Josh): Ask is a line to every agent on this grid; beside it, two icons on one pill: the council
-            (the agents as characters) and the panel on the right with all of them */}
-        <HudAsk />
-        <div className="hud-icons hud-agents f-glass" role="group" aria-label="This grid's agents">
-          <button className={`hud-icon hud-council${councilBoard ? " is-on" : ""}`} onClick={() => toggleCouncil({ kind: "board" })} aria-pressed={councilBoard} aria-label="Council" data-tip={onLocal ? "Council: this grid's agents. The grid is read from this computer, where its sessions run" : "Council: this grid's agents, as characters. Talk to them, add more"} data-council-open>
-            <CouncilGlyph />
-            {onLocal && (
-              <span className="council-local-badge" aria-hidden>
-                <ComputerGlyph size={10} />
-              </span>
-            )}
-          </button>
-          <button className={`hud-icon hud-agents-open${ui.agents ? " is-on" : ""}`} onClick={() => setUi({ agents: !ui.agents })} aria-pressed={ui.agents} aria-label="All agents: the panel on the right" data-tip="All agents: who's on this grid, add one, what runs in the background" data-hud-agents>
-            <PanelGlyph size={15} />
-          </button>
-        </div>
+        <ToolPill far={far} />
+        <HudRight zoomNow={() => zoom.goal} zoomTo100={() => zoomAroundCenter(1 / zoom.goal)} />
       </motion.div>
       </div>
     </div>

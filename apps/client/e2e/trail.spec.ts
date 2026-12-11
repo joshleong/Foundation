@@ -13,7 +13,7 @@
  */
 
 import { test, expect, type Page } from "@playwright/test";
-import { CLIENT, person, settle } from "./helpers";
+import { CLIENT, person, settle, toggleAgentsPanel } from "./helpers";
 
 const SHOTS = "../../docs/evidence/2026-11-26_work-trail";
 let ada: Page;
@@ -76,7 +76,7 @@ test("two of T3's agents in one section: the trail shows each one's way, steps, 
   }
 
   // the trail, from the agents pane's T3 block
-  await ada.locator("[data-hud-agents]").click();
+  await toggleAgentsPanel(ada);
   await ada.locator("[data-t3-trail]").first().click();
   const trail = ada.locator("[data-trail]");
   await expect(trail).toBeVisible();
@@ -135,7 +135,7 @@ test("someone who didn't ask sees where they work, not what their tools were giv
 
 test("at night", async () => {
   await look(ada, true);
-  if (!(await ada.locator("[data-t3-trail]").count())) await ada.locator("[data-hud-agents]").click();
+  if (!(await ada.locator("[data-t3-trail]").count())) await toggleAgentsPanel(ada);
   await ada.locator("[data-t3-trail]").first().click();
   const trail = ada.locator("[data-trail]");
   await expect(trail.locator("[data-trail-run]")).toHaveCount(2, { timeout: 10_000 });

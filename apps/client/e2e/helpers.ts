@@ -122,6 +122,18 @@ export async function openSectionTools(page: Page, card: Locator) {
   await settle(page, 400);
 }
 
+/** the agents panel, from the bottom bar's ⋯ (2026-12-10: its own button folded into that menu) */
+export async function toggleAgentsPanel(page: Page, tap = false) {
+  const more = page.locator("[data-hud] [data-hud-more]");
+  if (tap) await more.tap();
+  else await more.click();
+  const item = page.locator(".context-menu").getByRole("button", { name: /All agents|Close the agents panel/ });
+  if (tap) await item.tap();
+  else await item.click();
+}
+/** the line to all of the grid's agents: a tap of Space opens the grid's council with it (2026-12-10: the bar's Ask line folded into the council) */
+export const ASK_ALL = ".council-tools-say input";
+
 /** the section's screen rect */
 export async function sectionBox(page: Page, name: string) {
   const id = await page.evaluate((n) => {

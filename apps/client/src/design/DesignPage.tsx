@@ -44,7 +44,8 @@ import type { UpdatePhase } from "../update/updater";
 import { NightOrb } from "../shell/NightOrb";
 import { InfoGlyph } from "../shell/TopBar";
 import { WindowControls } from "../shell/WindowControls";
-import { SunGlyph, MicGlyph, PanelGlyph, PresentGlyph, SearchGlyph, SendGlyph } from "../shell/glyphs";
+import { SunGlyph, MicGlyph, SearchGlyph } from "../shell/glyphs";
+import { DEFAULT_BAR, GRID_TOOLS } from "../shell/gridTools";
 import { CouncilGlyph } from "../characters/CouncilGlyph";
 import { TrailSpecimen } from "../trail/TrailGrid";
 import { TraceView, type TraceRun } from "../characters/RunTrace";
@@ -279,7 +280,7 @@ const HOSTED_SPECIMEN: HostedMenuApp[] = [
   { name: "example", title: "Stock example", about: "A tiny stand-in app: a stock list it serves, gives as a table and takes back.", sibling: null, image: "node:22-bookworm", port: 8080, out: [{ name: "items", file: "items.csv" }], in: [{ name: "items", file: "items.csv" }] },
 ];
 import type { MachineAsk, SlackSectionState } from "@foundation/protocol";
-import { COMMANDS_GLYPH, IS_MAC, keys } from "../lib/keys";
+import { IS_MAC, keys } from "../lib/keys";
 import * as Y from "yjs";
 import { loadNoteEditor } from "../components/NoteView";
 import { renderMarkdown } from "../utils/markdown";
@@ -770,10 +771,8 @@ function DesignSections() {
                   {keys(c, p.mac)}
                 </span>
               ))}
-              <button className="hud-search f-glass">
-                <span className="hud-glyph">⌕</span>
-                <span className="hud-label">Search</span>
-                <span className="f-kbd">{keys("mod+F", p.mac)}</span>
+              <button className="hud-round hud-search f-glass" aria-label="Search" data-kbd={keys("mod+F", p.mac)}>
+                <SearchGlyph size={16} />
               </button>
               <div className="f-tip is-on keys-tip">
                 Ask the agent about this section <span className="f-kbd">{keys("mod+J", p.mac)}</span>
@@ -1072,47 +1071,9 @@ function DesignSections() {
           </aside>
         </div>
         <div className="floor-demo-caption">Side pane (its foot: the server, Settings, day and night beside you) · a session (goal, steps; its cards ringed on the grid) · search, dragged from onto the grid · the tools at the top right</div>
-        {/* the bottom bar (2026-11-17): search, talk, the zoom, present and commands, the council beside Ask, Ask's pill with the agents' settings */}
-        <div className="design-hud" data-design-hud>
-          <div className="hud" style={{ position: "relative", inset: "auto", margin: 0 }}>
-            <button className="hud-search f-glass">
-              <span className="hud-glyph">
-                <SearchGlyph size={15} />
-              </span>
-              <span className="hud-label">Search</span>
-              <span className="f-kbd">{keys("mod+F")}</span>
-            </button>
-            <button className="hud-talk f-glass">
-              <MicGlyph size={15} />
-              <span className="f-kbd">Space</span>
-            </button>
-            <button className="hud-zoom f-glass">64%</button>
-            <div className="hud-icons f-glass">
-              <span className="hud-icon">
-                <PresentGlyph size={15} />
-              </span>
-              <span className="hud-icon">
-                <span className="hud-icon-text">{COMMANDS_GLYPH}</span>
-              </span>
-            </div>
-            <div className="hud-ask-pill f-glass" data-design-hud-ask>
-              <span className="hud-glyph">✦</span>
-              <input className="hud-ask-text" placeholder="Ask all 3 agents…" readOnly />
-              <button className="hud-ask-send" disabled aria-label="Send">
-                <SendGlyph size={14} />
-              </button>
-            </div>
-            <div className="hud-icons hud-agents f-glass">
-              <span className="hud-icon hud-council">
-                <CouncilGlyph />
-              </span>
-              <span className="hud-icon">
-                <PanelGlyph size={15} />
-              </span>
-            </div>
-          </div>
-        </div>
-        <div className="floor-demo-caption">The bottom bar · search opens over its pill (the pin moves it to the right) · Ask is a line to every agent on the grid (a tap of Space puts the caret in it); beside it, the council and the panel with all the agents · when the grid's council stands at the bottom right, the bar steps to the bottom left</div>
+        {/* the bottom bar (2026-12-10): search bottom left, the tool pill in the middle, talk, ⋯ and the council bottom right */}
+        <ToolbarSpecimens />
+        <div className="floor-demo-caption">The bottom bar, in three places (2026-12-10, Josh: "the bottom bar that floats can be contextually relevant to the grid"): search an icon at the bottom left (its window opens over it); the tool pill in the middle, its tools for where you are in a faint tray (far out: a new section, the whole grid, present · a section: its tools, its neuron view, fill the screen · a card: Grid or Free float, its neuron view, full screen), then the bar of what you add (a default, each person's own: right-click a tool, or ⋯ → Customise), then their favourites (☆ until they pick some); at the bottom right, talk, ⋯ (present, commands, the zoom, all agents, the bar's settings) and the council, whose "speak to all" is the Ask line now (a tap of Space opens it with the caret in it)</div>
       </Section>
 
       <Section title="Your profile" note="2026-12-04, Josh: “I can't click on my sign in account at the bottom and go to my profile to see if I have the right account, or upload a photo.” You, at the side menu's foot, are one button: your photo (or initials on your colour), your name and your email under it in dim. Pressed, the profile rises above it on the spring, raised paper on the pane radius: your photo large (press it to add or change one: PNG, JPEG, WebP or GIF; a veil says Change), your name, your email in full, and your role and the server you are on in dim. Remove photo and Sign out are plain pills. Esc or a press elsewhere closes it. A photo is yours alone to set, and everyone on the server sees it where they see your name.">
@@ -1158,10 +1119,8 @@ function DesignSections() {
         <div className="oncall-row">
           <div className="oncall-cell">
             <div className="oncall-hud">
-              <button className="hud-search f-glass">
-                <span className="hud-glyph">⌕</span>
-                <span className="hud-label">Search</span>
-                <span className="f-kbd">{keys("mod+F")}</span>
+              <button className="hud-round hud-search f-glass" aria-label="Search">
+                <SearchGlyph size={16} />
               </button>
               <button className="hud-talk f-glass">
                 <svg width="15" height="15" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.4" aria-hidden>
@@ -1170,9 +1129,8 @@ function DesignSections() {
                 </svg>
                 <span className="f-kbd">Space</span>
               </button>
-              <button className="hud-zoom f-glass">64%</button>
             </div>
-            <div className="effect-label">The search pill, talk (hold Space: what you say goes to the grid's agents) and the zoom</div>
+            <div className="effect-label">Search, an icon, and talk (hold Space: what you say goes to the grid's agents)</div>
           </div>
           <div className="oncall-cell">
             <div className="oncall-talking">
@@ -4112,5 +4070,60 @@ function SectionRibbonSpecimens() {
         </div>
       </div>
     </>
+  );
+}
+
+/** the bottom bar's three places, still (shell/GridToolbar.tsx draws the live one): far out, a section in use, a card picked */
+function ToolbarSpecimens() {
+  const places: Array<{ name: string; tools: Array<[string, string]> }> = [
+    { name: "far out", tools: [["⊕", "A new section"], ["▦", "See the whole grid"], ["▷", "Present"]] },
+    { name: "a section", tools: [["≡", "The section's tools"], ["⌬", "Neuron view"], ["⤢", "Fill the screen with it"]] },
+    { name: "a card", tools: [["✥", "Free float"], ["⌬", "Neuron view"], ["⤢", "Full screen"]] },
+  ];
+  const btn = (g: string, label: string) => (
+    <span key={label} className="tool-btn" aria-label={label} data-tip={label}>
+      <span className="tool-glyph" aria-hidden>
+        {g}
+      </span>
+    </span>
+  );
+  return (
+    <div className="design-hud" data-design-hud style={{ display: "grid", gap: 12 }}>
+      {places.map((pl, i) => (
+        <div key={pl.name} className="hud" style={{ position: "relative", inset: "auto", left: 0, right: 0 }} data-design-place={pl.name}>
+          <div className="hud-left">
+            <span className="hud-round hud-search f-glass" aria-label="Search">
+              <SearchGlyph size={16} />
+            </span>
+          </div>
+          <div className="tool-pill f-glass">
+            <div className="tool-run is-place">
+              <div className="tool-run-in">{pl.tools.map(([g, l]) => btn(g, l))}</div>
+            </div>
+            <span className="tool-sep" />
+            <div className="tool-run is-bar">{DEFAULT_BAR.map((id) => btn(GRID_TOOLS[id].glyph, GRID_TOOLS[id].label))}</div>
+            <span className="tool-sep" />
+            <div className="tool-run is-favs">{i === 2 ? [btn(GRID_TOOLS.table.glyph, "Table"), btn(GRID_TOOLS.voice.glyph, "Voice note")] : <span className="tool-btn is-empty"><span className="tool-glyph">☆</span></span>}</div>
+          </div>
+          <div className="hud-right">
+            <span className="hud-talk f-glass">
+              <MicGlyph size={15} />
+              <span className="f-kbd">Space</span>
+            </span>
+            <span className="hud-round f-glass" aria-label="More">
+              <svg width="16" height="16" viewBox="0 0 16 16" aria-hidden fill="currentColor">
+                <circle cx="3.5" cy="8" r="1.3" />
+                <circle cx="8" cy="8" r="1.3" />
+                <circle cx="12.5" cy="8" r="1.3" />
+              </svg>
+            </span>
+            <span className="hud-round hud-council f-glass" aria-label="Council">
+              <CouncilGlyph />
+              <span className="hud-council-n">3</span>
+            </span>
+          </div>
+        </div>
+      ))}
+    </div>
   );
 }

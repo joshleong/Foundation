@@ -1,0 +1,181 @@
+/**
+ * The grid's bottom bar, in three places (2026-12-10, Josh: "the bottom bar that floats can be contextually relevant to
+ * the grid … the search function can be in the bottom left as an icon, and the main bar or pill in the middle should
+ * be the primitives that you can add, and some of the tools that you can use … the agent council button can be in the
+ * bottom right … put some of the present features into a larger menu on the right"):
+ *
+ *   bottom left   search, an icon (its window opens over it)
+ *   the middle    the tool pill: [ what fits the place | the bar: what you add | your favourites ] (gridTools.ts)
+ *   bottom right  talk, the menu of the rest (present, commands, the zoom, all agents, the bar's own settings) and the
+ *                 council, which the Ask line folded into: its "speak to all" is the line now
+ */
+
+import { AnimatePresence, motion } from "motion/react";
+import { useEffect } from "react";
+import { CouncilGlyph } from "../characters/CouncilGlyph";
+import { useCouncilSeats } from "../characters/Council";
+import { openContextMenu } from "../components/ContextMenu";
+import type { MenuItem } from "../components/menuLayout";
+import { toggleCouncil, useCouncilOpen } from "../lib/councilOpen";
+import { COMMANDS_GLYPH, keys } from "../lib/keys";
+import { useOnLocalGrid } from "../panels/LocalView";
+import { useStoreSlice } from "../state/slices";
+import { setUi, toggleSearch, useUi } from "../state/ui";
+import { ComputerGlyph, SearchGlyph } from "./glyphs";
+import { GRID_TOOLS, TOOL_IDS, contextTools, getToolbar, resetToolbar, toggleFav, toggleOnBar, useToolbar, type ToolId, type ToolPlace } from "./gridTools";
+import { SearchPop } from "./SearchPane";
+import { TalkButton, syncGridSeats } from "./Talk";
+import type { CouncilScope } from "../lib/councilOpen";
+
+const GRID: CouncilScope = { kind: "board" };
+
+/** search, bottom left: an icon, its window over it */
+export function HudSearch() {
+  const ui = useUi();
+  const on = ui.searchPop || ui.search;
+  return (
+    <div className="hud-search-slot" data-hud-search>
+      <button className={`hud-round hud-search f-glass${on ? " is-on" : ""}`} onClick={toggleSearch} aria-pressed={on} aria-label="Search" data-tip={`Search everything and drag it onto the grid`} data-kbd={keys("mod+F")}>
+        <SearchGlyph size={16} />
+      </button>
+      <SearchPop />
+    </div>
+  );
+}
+
+/** the bar's own settings: which tools are on it, which are favourites, and back to the default */
+export function customiseItems(): MenuItem[] {
+  const { bar, favs } = getToolbar();
+  return [
+    { heading: "On the bar" },
+    ...TOOL_IDS.map((id): MenuItem => ({ tiles: "bar", icon: GRID_TOOLS[id].glyph, label: GRID_TOOLS[id].label, on: bar.includes(id), action: () => toggleOnBar(id) })),
+    { heading: "Favourites, at its right" },
+    ...TOOL_IDS.map((id): MenuItem => ({ tiles: "favs", icon: GRID_TOOLS[id].glyph, label: GRID_TOOLS[id].label, on: favs.includes(id), action: () => toggleFav(id) })),
+    { divider: true },
+    { icon: "↺", label: "Back to the default bar", action: resetToolbar },
+  ];
+}
+
+const placeOf = (st: { focusLevel: ToolPlace["level"]; activeSectionId: string; activeObjectId: string | null }) => ({ level: st.focusLevel, sectionId: st.activeSectionId, objectId: st.activeObjectId });
+
+/** the tool pill, bottom centre */
+export function ToolPill({ far }: { far: boolean }) {
+  const ui = useUi();
+  const viewer = ui.role === "viewer";
+  const { bar, favs } = useToolbar();
+  const at = useStoreSlice(placeOf);
+  const place: ToolPlace = { ...at, far, viewer };
+  const here = contextTools(place);
+  // the run on the left changes as the place does: a new set slides in, the old one out
+  const placeKey = `${far ? "far" : at.level}:${at.level === "object" ? at.objectId : at.level === "section" ? at.sectionId : ""}`;
+  const add = (id: ToolId) => GRID_TOOLS[id].run(at.sectionId);
+  const toolMenu = (e: React.MouseEvent, id: ToolId) => {
+    e.preventDefault();
+    const { bar: b, favs: f } = getToolbar();
+    openContextMenu(e.clientX, e.clientY, [
+      { heading: GRID_TOOLS[id].label },
+      { icon: "★", label: f.includes(id) ? "Take out of favourites" : "Add to favourites", action: () => toggleFav(id) },
+      ...(b.includes(id) ? [{ icon: "−", label: "Take off the bar", action: () => toggleOnBar(id) }] : []),
+      { divider: true },
+      { icon: "⚙", label: "Customise the bar…", action: () => openContextMenu(e.clientX, e.clientY, customiseItems()) },
+    ]);
+  };
+  const tool = (id: ToolId, where: "bar" | "fav") => (
+    <button key={`${where}-${id}`} type="button" className="tool-btn" aria-label={GRID_TOOLS[id].label} data-tip={GRID_TOOLS[id].tip} data-tool-id={id} data-tool-where={where} onClick={() => add(id)} onContextMenu={(e) => toolMenu(e, id)}>
+      <span className="tool-glyph" aria-hidden>
+        {GRID_TOOLS[id].glyph}
+      </span>
+    </button>
+  );
+  return (
+    <div className="tool-pill f-glass" role="toolbar" aria-label="Tools" data-tool-pill data-place={far ? "far" : at.level}>
+      <div className="tool-run is-place" aria-label="For where you are" data-tool-run="place">
+        <AnimatePresence initial={false} mode="popLayout">
+          <motion.div key={placeKey} className="tool-run-in" initial={{ opacity: 0, y: 6 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -6 }} transition={{ duration: 0.16, ease: [0.2, 0.8, 0.2, 1] }}>
+            {here.map((t) => (
+              <button key={t.id} type="button" className="tool-btn" aria-label={t.label} data-tip={t.label} data-place-tool={t.id} onClick={t.run}>
+                <span className="tool-glyph" aria-hidden>
+                  {t.glyph}
+                </span>
+              </button>
+            ))}
+          </motion.div>
+        </AnimatePresence>
+      </div>
+      {!viewer && (
+        <>
+          <span className="tool-sep" aria-hidden />
+          <div className="tool-run is-bar" data-tool-run="bar">
+            {bar.map((id) => tool(id, "bar"))}
+          </div>
+          <span className="tool-sep" aria-hidden />
+          <div className="tool-run is-favs" data-tool-run="favs" aria-label="Favourites">
+            {favs.length ? (
+              favs.map((id) => tool(id, "fav"))
+            ) : (
+              <button type="button" className="tool-btn is-empty" aria-label="Favourites: pick the tools you use most" data-tip="Your favourite tools go here: pick them" onClick={(e) => {
+                  const r = e.currentTarget.getBoundingClientRect();
+                  openContextMenu(r.left, r.top - 8, customiseItems());
+                }}>
+                <span className="tool-glyph" aria-hidden>
+                  ☆
+                </span>
+              </button>
+            )}
+          </div>
+        </>
+      )}
+    </div>
+  );
+}
+
+/** bottom right: talk, the menu of the rest, and the council */
+export function HudRight({ zoomNow, zoomTo100, onLocalIcon = true }: { zoomNow(): number; zoomTo100(): void; onLocalIcon?: boolean }) {
+  const ui = useUi();
+  const councilBoard = useCouncilOpen()?.kind === "board";
+  const onLocal = useOnLocalGrid() && onLocalIcon;
+  const { seats } = useCouncilSeats(GRID);
+  // what Talk says goes to this grid's agents (Talk.tsx askGrid): the seats it reaches
+  useEffect(() => syncGridSeats(seats), [seats]);
+  const more = (e: React.MouseEvent<HTMLButtonElement>) => {
+    const r = e.currentTarget.getBoundingClientRect();
+    openContextMenu(r.right - 240, r.top - 8, [
+      { icon: "▷", label: "Present", hint: "P", action: () => setUi({ presenting: true }) },
+      { icon: COMMANDS_GLYPH, label: `Commands, open an app  ${keys("mod+K")}`, action: () => setUi({ command: true }) },
+      { divider: true },
+      { icon: "⊙", label: `Zoom to 100%  (now ${Math.round(zoomNow() * 100)}%)`, hint: "1", action: zoomTo100 },
+      { divider: true },
+      { icon: "◨", label: ui.agents ? "Close the agents panel" : "All agents: the panel on the right", action: () => setUi({ agents: !ui.agents }) },
+      { divider: true },
+      { icon: "⚙", label: "Customise the tool bar…", action: () => openContextMenu(r.right - 240, r.top - 8, customiseItems()) },
+    ]);
+  };
+  return (
+    <div className="hud-right" data-hud-right>
+      <TalkButton />
+      <button type="button" className="hud-round f-glass" aria-label="More: present, commands, zoom, agents" aria-haspopup="menu" data-tip="Present, commands, the zoom, all agents, the tool bar" data-hud-more onClick={more}>
+        <svg width="16" height="16" viewBox="0 0 16 16" aria-hidden fill="currentColor">
+          <circle cx="3.5" cy="8" r="1.3" />
+          <circle cx="8" cy="8" r="1.3" />
+          <circle cx="12.5" cy="8" r="1.3" />
+        </svg>
+      </button>
+      {/* open, the council stands in this corner itself, its own button at its foot: this one steps out of its way */}
+      {!councilBoard && (
+        <button type="button" className={`hud-round hud-council f-glass${councilBoard ? " is-on" : ""}`} onClick={() => toggleCouncil({ kind: "board" })} aria-pressed={councilBoard} aria-label="Council" data-tip={onLocal ? "Council: this grid's agents. The grid is read from this computer, where its sessions run" : "Council: this grid's agents. Talk to them, ask all of them at once, add more"} data-council-open>
+          <CouncilGlyph />
+          {seats.length > 0 && (
+            <span className="hud-council-n" aria-hidden>
+              {seats.length}
+            </span>
+          )}
+          {onLocal && (
+            <span className="council-local-badge" aria-hidden>
+              <ComputerGlyph size={10} />
+            </span>
+          )}
+        </button>
+      )}
+    </div>
+  );
+}

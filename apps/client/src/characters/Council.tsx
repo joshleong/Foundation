@@ -32,7 +32,7 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperti
 import { createPortal } from "react-dom";
 import { useSyncExternalStore } from "react";
 import type { CouncilRole, CrewAct, CrewPlan, Mood } from "@foundation/protocol";
-import { closeCouncil, councilOpen, councilSelection, keepLine, logSaid, openCouncil, placeOf, selectSeat, useCouncilLines, useCouncilOpen, answersBySeat, type SeatAnswer, type CouncilScope } from "../lib/councilOpen";
+import { closeCouncil, councilOpen, councilSelection, keepLine, logSaid, openCouncil, placeOf, selectSeat, useCouncilLines, useCouncilOpen, useSayAllRequest, takeSayAll, answersBySeat, type SeatAnswer, type CouncilScope } from "../lib/councilOpen";
 import { useCrew, boardWhere } from "../lib/crewWatch";
 import { crewIsIn, sectionOfCrew } from "../lib/sectionCrew";
 import { GRID_PLACE, usePosted, type PostedAgent } from "../lib/posted";
@@ -776,6 +776,13 @@ export function CouncilView({ title, kind, seats, ghost, canAsk, onSay, onAdd, o
   const root = useRef<HTMLDivElement>(null);
   const [stage, setStage] = useState<AvatarStage | null>(null);
   const [all, setAll] = useState(false);
+  // a tap of Space on the grid (councilOpen.askAllOnCouncil): the line to all of them, out (the bar's Ask line was here)
+  const askAll = useSayAllRequest();
+  useEffect(() => {
+    if (!takeSayAll()) return;
+    setAll(true);
+    setSaying(null);
+  }, [askAll]);
   // 2026-11-24 (Josh): pressing an agent turns the bar over its head into the line to it
   const [saying, setSaying] = useState<string | null>(hot ?? null);
   // the head's size before it was pressed: the bar grows up and out from there, and nothing beside it moves
@@ -1206,10 +1213,11 @@ function CouncilLive({ scope }: { scope: CouncilScope }) {
     const el = standEl.current;
     if (!el) return;
     const measure = () => {
-      const row = el.querySelector(".council-row")?.getBoundingClientRect().width ?? 0;
-      const tools = el.querySelector(".council-tools")?.getBoundingClientRect().width ?? 0;
-      // the figures, the buttons, the gap between them, the council's own right padding, and a gutter before the bar
-      setUi({ councilW: Math.ceil(row + tools + 8 + 16 + 16) });
+      // from the figures' left edge to the stand's right (the buttons, the gap and its padding as drawn), and a gutter
+      // before the bar (2026-12-10: the bar's right end is beside it now, so the sum of parts it was came up short)
+      const row = el.querySelector(".council-row")?.getBoundingClientRect();
+      const stand = el.getBoundingClientRect();
+      setUi({ councilW: row && row.width ? Math.ceil(stand.right - row.left + 16) : 0 });
     };
     measure();
     const ro = new ResizeObserver(measure);

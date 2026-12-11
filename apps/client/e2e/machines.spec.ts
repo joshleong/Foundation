@@ -21,7 +21,7 @@
 
 import { test, expect, type BrowserContext, type Page } from "@playwright/test";
 import { mkdirSync, writeFileSync } from "node:fs";
-import { CLIENT, person, settle, waitLive } from "./helpers";
+import { CLIENT, person, settle, waitLive, ASK_ALL } from "./helpers";
 
 const SHOTS = "../../docs/evidence/2026-11-15_machines-desktop";
 mkdirSync(SHOTS, { recursive: true });
@@ -421,7 +421,7 @@ test("Ctrl+C, pipes, a desktop, and an agent using it with a person's leave", as
     // ---- the crew: a named agent with its cursor on the card ----
     await page.mouse.click(20, 450);
     await page.keyboard.press("Space");
-    await expect(page.locator("[data-hud-ask-text]")).toBeFocused();
+    await expect(page.locator(ASK_ALL)).toBeFocused();
     await page.keyboard.type(`use the desktop of “${name}”`);
     await page.keyboard.press("Enter");
     await expect(page.locator(".crew-cursor").first()).toBeVisible({ timeout: 20_000 });
