@@ -111,7 +111,8 @@ export function sectionMenuItems(section: Section, pt: { x: number; y: number } 
     // a card copied off a grid (lib/cardClipboard.ts) goes down where the section was right-clicked
     ...(clipActs.canPaste?.() ? [{ icon: "⎘", label: `Paste  ${keys("mod+V")}`, action: () => clipActs.paste?.(screen ?? undefined) }] : []),
     ...tag("add", [
-    { heading: "Add" },
+    // each panel's caption says what's in it (2026-12-10, Josh: "the names of the categories should be more detailed")
+    { heading: "Add to this section" },
     { icon: "¶", label: "Note", action: () => addNote(section.id, undefined, at(NOTE_W, NOTE_H)) },
     // a voice or video note opens the recorder (notes/); never a viewer's
     ...(getUi().role === "viewer" ? [] : [{ icon: "◉", label: "Record note", action: () => openNoteRecorder(section.id) }]),
@@ -128,23 +129,29 @@ export function sectionMenuItems(section: Section, pt: { x: number; y: number } 
     },
     ]),
     ...tag("live", [
-    { heading: "Live" },
+    { heading: "Live: people, agents and chat" },
     { icon: "✦", label: "Agents card", agent: true, action: () => keepAgentsCard(section.id, at(380, 440)) },
+    { icon: "◨", label: "Agents", action: () => openAgentsPane(section.id) },
     { icon: "◐", label: "Huddle", action: () => addPanel(section.id, { panel: "huddle", name: "Huddle", ...at(560, 420) }) },
     { icon: "#", label: "ChatForm channel", action: () => void addChatPicker(section.id, at(CHAT_CARD.w, CHAT_CARD.h)) },
     { icon: "#", label: "Slack channel", action: () => addPanel(section.id, { panel: "slack", name: "Slack", ...at(420, 520) }) },
+    ...tellSlack,
+    ]),
+    ...tag("machines", [
+    { heading: "Machines and computers" },
     // one VM, three weights (2026-12-02, Josh): the section bar holds them in one button
     { icon: "▣", label: "Docker VM", action: () => startMachine(section.id, at(760, 520), "docker") },
     { icon: "▣", label: "Kiri VM", action: () => startMachine(section.id, at(760, 520), "kiri") },
     { icon: "▣", label: "QEMU VM", action: () => startVm(section.id, at(800, 700)) },
     { icon: "▣", label: "Tailnet computer", action: () => startRemote(section.id, at(960, 680)) },
     { icon: "⎈", label: "Kubernetes cluster", action: () => void layCluster(section.id) },
-    ...tellSlack,
+    ]),
+    ...tag("make", [
+    { heading: "Characters and collections" },
     { icon: "☺", label: "Character: 3D", action: () => void newCharacter(section.id, "model") },
     { icon: "☺", label: "Character: mesh", action: () => void newCharacter(section.id, "mesh") },
     { icon: "❖", label: "Collection", action: () => addCollection(section.id, at(360, 420)) },
     { icon: "⇢", label: "Character pipeline", action: () => void addCharacterPipeline(section) },
-    { icon: "◨", label: "Agents", action: () => openAgentsPane(section.id) },
     ]),
     // logic nodes on the wires (lib/logicNodes.ts); never a viewer's
     ...(getUi().role === "viewer" ? [] : logicMenuItems(section.id, at)),

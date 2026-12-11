@@ -10,7 +10,7 @@ import assert from "node:assert/strict";
 import { applyRemote, effectivePos, getState, mergePlan, mergeSections, pickSection, setActiveSection, setObjectFree, setSectionFree, splitSections } from "../src/state/store";
 import { toSectionDoc } from "../src/sync/records";
 import { edgeBand, zoneAt } from "../src/lib/dockGuide";
-import { layoutMenu, menuPages, PAGE_ROWS, type MenuItem } from "../src/components/menuLayout";
+import { layoutMenu, menuPages, PAGE_COLS, PAGE_ROWS, type MenuItem } from "../src/components/menuLayout";
 
 const note = (id: string, sectionId: string, more: Record<string, unknown> = {}) => ({ id, sectionId, name: id, x: 0, y: 0, float: false, bornAt: Number(id.replace(/\D/g, "")) || 1, text: "", w: 300, h: 200, ...more });
 
@@ -125,15 +125,15 @@ test("docking is at the section's edges only: a thin band on screen, and nowhere
   assert.equal(zoneAt(g, 1000), null);
 });
 
-test("a grouped menu is pages of seven rows: a long column runs over as many as it needs", () => {
+test("a grouped menu is pages of seven rows in two columns: a long panel runs over as many as it needs", () => {
   const items: MenuItem[] = [
     { label: "Council" },
     ...Array.from({ length: 6 }, (_, i) => ({ label: `add ${i}`, group: "add" as const })),
-    ...Array.from({ length: 16 }, (_, i) => ({ label: `live ${i}`, group: "live" as const })),
+    ...Array.from({ length: 30 }, (_, i) => ({ label: `live ${i}`, group: "live" as const })),
     ...Array.from({ length: 3 }, (_, i) => ({ label: `logic ${i}`, group: "logic" as const })),
   ];
   const pages = menuPages(layoutMenu(items));
-  assert.deepEqual(pages.map((p) => [p.col, p.items.length, p.part, p.parts]), [["add", 6, 1, 1], ["live", 7, 1, 3], ["live", 7, 2, 3], ["live", 2, 3, 3], ["logic", 3, 1, 1]]);
-  assert.ok(pages.every((p) => p.items.length <= PAGE_ROWS));
+  assert.deepEqual(pages.map((p) => [p.col, p.items.length, p.part, p.parts]), [["add", 6, 1, 1], ["live", 14, 1, 3], ["live", 14, 2, 3], ["live", 2, 3, 3], ["logic", 3, 1, 1]]);
+  assert.ok(pages.every((p) => p.items.length <= PAGE_ROWS * PAGE_COLS));
   assert.deepEqual(menuPages(layoutMenu([{ label: "plain" }])), []);
 });

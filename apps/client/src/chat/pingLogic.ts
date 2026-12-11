@@ -7,7 +7,9 @@
  *  - **Recent**: whom I pinged last, on any grid (this device's);
  *  - **On this**: who made the card, or whom it's assigned to;
  *  - **Here now**: people and agents on this grid right now;
- *  - **Worked here**: the grid's workers (protocol `workers`), the most recent first.
+ *  - **Worked here**: the grid's workers (protocol `workers`), the most recent first;
+ *  - **In ChatForm** (2026-12-10, Josh: "the ping feature doesn't seem to work"): everyone else ChatForm knows, the
+ *    people (online first, then by name) and then its agents, so a grid nobody has touched still offers someone.
  * Never me. A person is their user id; an agent is `agent:<name>`, as a chat mention names it.
  */
 
@@ -27,7 +29,7 @@ export interface PingRow extends PingWho {
 }
 
 export interface PingGroup {
-  id: "recent" | "card" | "here" | "worked";
+  id: "recent" | "card" | "here" | "worked" | "chat";
   title: string;
   rows: PingRow[];
 }
@@ -45,6 +47,10 @@ export interface PingInputs {
   workers: WorkerDoc[];
   /** everyone chat knows, to put an id to a name on a card */
   people?: Array<{ id: string; name: string }>;
+  /** the agents ChatForm knows (`/api/chat`'s `agents`) */
+  agents?: Array<{ name: string }>;
+  /** the people online now, by id */
+  online?: string[];
   now?: number;
 }
 
@@ -109,11 +115,20 @@ export function pingGroups(i: PingInputs): PingGroup[] {
       .map((w) => ({ id: w.id, name: w.name, kind: w.kind, detail: `worked here ${agoWords(w.lastAt, now)}${w.kind === "agent" && w.for ? ` · for ${w.for}` : ""}` })),
   );
 
+  const online = new Set(i.online ?? []);
+  const chat = take([
+    ...[...(i.people ?? [])]
+      .sort((a, b) => Number(online.has(b.id)) - Number(online.has(a.id)) || a.name.localeCompare(b.name))
+      .map((p) => ({ id: p.id, name: p.name, kind: "person" as const, detail: online.has(p.id) ? "online" : "in ChatForm" })),
+    ...[...(i.agents ?? [])].sort((a, b) => a.name.localeCompare(b.name)).map((a) => ({ id: agentWorkerId(a.name), name: a.name, kind: "agent" as const, detail: "agent" })),
+  ]);
+
   const groups: PingGroup[] = [
     { id: "recent", title: "Recent", rows: recent },
     { id: "card", title: "On this", rows: card },
     { id: "here", title: "Here now", rows: here },
     { id: "worked", title: "Worked on this grid", rows: worked },
+    { id: "chat", title: "In ChatForm", rows: chat },
   ];
   return groups.filter((g) => g.rows.length);
 }

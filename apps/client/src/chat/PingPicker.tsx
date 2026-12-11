@@ -1,7 +1,7 @@
 /**
  * The ping picker (2026-11-27): opened from a card's or a section's right-click menu, at the press. A field to
- * narrow by name, then the people and agents to ping in four groups (chat/pingLogic.ts): Recent, On this (who made
- * it, whom it's for), Here now, Worked on this grid. Arrows move, Enter pings, Esc puts it away. Picking one sends
+ * narrow by name, then the people and agents to ping in five groups (chat/pingLogic.ts): Recent, On this (who made
+ * it, whom it's for), Here now, Worked on this grid, and everyone else In ChatForm. Arrows move, Enter pings, Esc puts it away. Picking one sends
  * the ping (chat/ping.ts) and says so.
  */
 
@@ -46,9 +46,11 @@ function PingPicker({ ask }: { ask: PingAsk }) {
       here: othersOn(where, ask.place.board, s.me?.id),
       workers: activeBoard()?.boardId === ask.place.board ? (activeBoard()?.workers() ?? []) : [],
       people: s.people.map((p) => ({ id: p.id, name: p.name })),
+      agents: s.agents,
+      online: s.online,
     });
     return filterGroups(all, q);
-  }, [ask, q, s.me?.id, s.people, where]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [ask, q, s.me?.id, s.people, s.agents, s.online, where]); // eslint-disable-line react-hooks/exhaustive-deps
   const rows = useMemo(() => groups.flatMap((g) => g.rows.filter(reachable)), [groups]);
 
   // kept inside the window
@@ -110,7 +112,7 @@ function PingPicker({ ask }: { ask: PingAsk }) {
         <>
           <input className="ping-pick-filter" autoFocus value={q} onChange={(e) => (setQ(e.target.value), setAt(0))} placeholder="Find a person or an agent" aria-label="Find someone to ping" />
           <div className="ping-pick-list wheel-own" role="listbox">
-            {groups.length === 0 && <p className="ping-pick-empty">{q ? "Nobody by that name here." : "Nobody has worked on this grid yet. Ping someone from ChatForm with an @mention."}</p>}
+            {groups.length === 0 && <p className="ping-pick-empty">{q ? "Nobody by that name here." : "ChatForm knows nobody else yet."}</p>}
             {groups.map((g) => (
               <div key={g.id} className="ping-pick-group" data-ping-group={g.id}>
                 <div className="ping-pick-title">{g.title}</div>

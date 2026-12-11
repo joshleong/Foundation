@@ -18,10 +18,16 @@
 
 import type { ReactNode } from "react";
 
-export type MenuGroup = "add" | "live" | "logic" | "tools" | "grid";
-/** the columns, left to right (tools: Vision's tools, lib/formTools.ts) */
-export type MenuCol = "add" | "live" | "logic" | "tools";
-export const COLS: readonly MenuCol[] = ["add", "live", "logic", "tools"];
+export type MenuGroup = MenuCol | "grid";
+/**
+ * the panels, in order (2026-12-10, Josh: "the names of the categories should be more detailed"): what you add, the
+ * people and agents (live), the machines, characters and collections (make), logic on the wires, Vision's tools
+ * (lib/formTools.ts)
+ */
+export type MenuCol = "add" | "live" | "machines" | "make" | "logic" | "tools";
+export const COLS: readonly MenuCol[] = ["add", "live", "machines", "make", "logic", "tools"];
+/** a panel's caption when its heading gives none */
+const CAPTION: Record<MenuCol, string> = { add: "Add", live: "Live", machines: "Machines", make: "Characters", logic: "Logic", tools: "Vision tools" };
 export type Zone = "top" | MenuGroup;
 
 export interface MenuItem {
@@ -118,10 +124,13 @@ export interface MenuLayout {
   top: MenuItem[];
   add: MenuItem[];
   live: MenuItem[];
+  machines: MenuItem[];
+  make: MenuItem[];
   logic: MenuItem[];
   tools: MenuItem[];
   grid: MenuItem[];
-  captions: { add: string; live: string; logic?: string; tools?: string };
+  /** add and live always; the others only when they have anything */
+  captions: { add: string; live: string } & Partial<Record<MenuCol, string>>;
 }
 
 const isRow = (it: MenuItem) => !it.divider && !it.heading;
@@ -135,11 +144,13 @@ export function layoutMenu(items: readonly MenuItem[]): MenuLayout {
     top: grouped ? items.filter((it) => !it.group && isRow(it)) : items.filter(isRow),
     add: of("add"),
     live: of("live"),
+    machines: of("machines"),
+    make: of("make"),
     logic: of("logic"),
     tools: of("tools"),
     // the dangerous one goes last
     grid: [...of("grid").filter((it) => !it.danger), ...of("grid").filter((it) => it.danger)],
-    captions: { add: caption("add", "Add"), live: caption("live", "Live"), ...(of("logic").length ? { logic: caption("logic", "Logic") } : {}), ...(of("tools").length ? { tools: caption("tools", "Vision tools") } : {}) },
+    captions: Object.assign({ add: caption("add", CAPTION.add), live: caption("live", CAPTION.live) }, ...COLS.filter((c) => c !== "add" && c !== "live" && of(c).length).map((c) => ({ [c]: caption(c, CAPTION[c]) }))),
   };
 }
 
@@ -147,6 +158,8 @@ export function layoutMenu(items: readonly MenuItem[]): MenuLayout {
 
 /** how many rows a page of a grouped menu holds (2026-12-09, Josh: "too large and long, it should be shortened") */
 export const PAGE_ROWS = 7;
+/** and how many columns of them (2026-12-10, Josh: "two columns of items per panel if we are going to keep it wide") */
+export const PAGE_COLS = 2;
 
 export interface MenuPage {
   col: MenuCol;
@@ -161,7 +174,7 @@ export interface MenuPage {
  * A grouped menu's columns as pages, one shown at a time with an index of dots under it: each column in order, a
  * long one over as many pages as it needs. A menu is then never longer than its top rows, one page and its icon row.
  */
-export function menuPages(lay: MenuLayout, per = PAGE_ROWS): MenuPage[] {
+export function menuPages(lay: MenuLayout, per = PAGE_ROWS * PAGE_COLS): MenuPage[] {
   const pages: MenuPage[] = [];
   for (const col of COLS) {
     const items = lay[col];
@@ -181,9 +194,9 @@ export type NavKey = "ArrowUp" | "ArrowDown" | "ArrowLeft" | "ArrowRight" | "Hom
 export const NAV_KEYS: readonly string[] = ["ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight", "Home", "End"];
 
 /** how many things can take the keyboard in each zone (disabled ones left out) */
-export type Counts = Record<Exclude<Zone, "logic" | "tools">, number> & { logic?: number; tools?: number };
+export type Counts = Record<"top" | "add" | "live" | "grid", number> & Partial<Record<MenuCol, number>>;
 
-const ORDER: Zone[] = ["top", "add", "live", "logic", "tools", "grid"];
+const ORDER: Zone[] = ["top", ...COLS, "grid"];
 const clamp = (i: number, n: number) => Math.max(0, Math.min(n - 1, i));
 
 /**
@@ -194,7 +207,7 @@ const clamp = (i: number, n: number) => Math.max(0, Math.min(n - 1, i));
  * walk the icon row. Returns null when there's nothing to go to.
  */
 export function nextSpot(counts: Counts, at: Spot | null, key: NavKey, col: MenuCol = "add"): Spot | null {
-  const n: Record<Zone, number> = { ...counts, logic: counts.logic ?? 0, tools: counts.tools ?? 0 };
+  const n = { ...Object.fromEntries(ORDER.map((z) => [z, 0])), ...counts } as Record<Zone, number>;
   const first = ORDER.find((z) => n[z] > 0);
   if (!first) return null;
   const last = [...ORDER].reverse().find((z) => n[z] > 0)!;
