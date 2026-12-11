@@ -45,12 +45,3 @@ test("a group is its buttons, their gaps and its padding", () => {
   assert.equal(groupWidth(1), 30);
   assert.equal(groupWidth(3), 4 + 78 + 2);
 });
-
-test("a ribbon stacks its tools two to a column, so the same room holds about twice as many", () => {
-  const ribbon = { w: 72, rows: 2 };
-  assert.equal(groupWidth(6, ribbon), groupWidth(3, { w: 72, rows: 1 }));
-  const tools = Array.from({ length: 8 }, (_, i) => ({ group: "add", keep: 8 - i }));
-  const room = foldedWidth(tools, 0, ribbon);
-  assert.equal(foldTools(tools, room, ribbon).folded.length, 0);
-  assert.ok(foldTools(tools, room - 1, ribbon).folded.length > 0);
-});

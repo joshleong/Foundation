@@ -406,11 +406,9 @@ export const SectionView = memo(function SectionView({
   };
 
   // one toolbar button: its label rolls over (shell/Tip.tsx), never a native title
-  // a tool on the head's ribbon: its glyph and its one short word (2026-12-10)
-  const tool = (tip: string, glyph: React.ReactNode, onClick: () => void, cls = "", kbd?: string, word?: string) => (
+  const tool = (tip: string, glyph: React.ReactNode, onClick: () => void, cls = "", kbd?: string) => (
     <button className={"sec-tool " + cls} data-tip={tip} data-kbd={kbd} aria-label={tip} onClick={onClick}>
-      <span className="sec-tool-glyph">{glyph}</span>
-      {word && <span className="sec-tool-word">{word}</span>}
+      {glyph}
     </button>
   );
 
@@ -450,8 +448,8 @@ export const SectionView = memo(function SectionView({
     if (chromeOpen) return;
     hoverTimer.current = window.setTimeout(() => setSectionChrome(section.id), 140);
   };
-  // Leaving doesn't cancel an opening on its way (the pointer often heads for where the ribbon is about to be): a
-  // moment later, it goes unless the pointer is on the section or on its ribbon or foot (they're inside it)
+  // Leaving doesn't cancel an opening on its way (the pointer often heads for where the head is about to be): a
+  // moment later, it goes unless the pointer is on the section or on its head or foot (they're inside it)
   const onSectionLeave = () => {
     window.clearTimeout(leaveTimer.current);
     if (heldOut.current) return;
@@ -461,7 +459,7 @@ export const SectionView = memo(function SectionView({
       window.clearTimeout(hoverTimer.current);
       if (card.dataset.chrome !== "open") return;
       // a menu or sheet of its tools is open (drawn on the screen, outside the section), it asks to confirm, or a key is
-      // in the ribbon or the foot themselves (focus elsewhere on the section, its menu button say, doesn't hold them)
+      // in the head or the foot themselves (focus elsewhere on the section, its menu button say, doesn't hold them)
       const keyIn = [...(card?.querySelectorAll(":scope > .section-head, :scope > .section-foot") ?? [])].some((el) => el.contains(document.activeElement));
       if (card?.querySelector(".section-tools.is-sheet, .sec-layout.is-out") || keyIn || confirmingActive) return;
       setSectionChrome(null);
@@ -477,16 +475,25 @@ export const SectionView = memo(function SectionView({
   useEffect(() => {
     if (!chromeOpen) setHeld(false);
   }, [chromeOpen]);
-  // the zoom that keeps what's on it in view while the head and foot are in: the room they leave over its height
+  // the zoom while the head and foot are in: the room they leave over its height, but only a little: never below 98%
+  // (2026-12-10, Josh: "Stop at 95%", then "The zooming is actually too aggressive … keep the slight zoom effect");
+  // what still doesn't fit runs under the foot at the bottom, clipped at the panel's edge
+  // (--sec-clip, in the paper's own px), so the cards near its top stay in view
   useLayoutEffect(() => {
     const el = cardRef.current;
     if (!el) return;
-    if (!chromeOpen) return void el.style.removeProperty("--sec-fit");
+    if (!chromeOpen) {
+      el.style.removeProperty("--sec-fit");
+      el.style.removeProperty("--sec-clip");
+      return;
+    }
     const cs = getComputedStyle(el);
-    const head = parseFloat(cs.getPropertyValue("--sec-head")) || 96;
+    const head = parseFloat(cs.getPropertyValue("--sec-head")) || 48;
     const foot = footOut ? parseFloat(cs.getPropertyValue("--sec-foot")) || 48 : 0;
     const h = el.offsetHeight;
-    el.style.setProperty("--sec-fit", h > 0 ? Math.max(0.6, Math.min(1, (h - head - foot) / h)).toFixed(4) : "1");
+    const fit = h > 0 ? Math.max(0.98, Math.min(1, (h - head - foot) / h)) : 1;
+    el.style.setProperty("--sec-fit", fit.toFixed(4));
+    el.style.setProperty("--sec-clip", `${Math.max(0, h - (h - head) / fit).toFixed(1)}px`);
   }, [chromeOpen, footOut, rect.h]);
   const closeChrome = (e: React.KeyboardEvent) => {
     if (e.key !== "Escape" || !chromeOpen) return;
@@ -677,7 +684,7 @@ export const SectionView = memo(function SectionView({
         >
           {/* the section's shape, first on the head: split it, fit it to the screen, open it as a grid, how its cards
               lie. On a narrow section they fold into one button (a container query, App.css) */}
-          <div className={"sec-layout" + (layoutOut ? " is-out" : "")} role="toolbar" aria-label={`${section.name} layout`} data-cap="Shape">
+          <div className={"sec-layout" + (layoutOut ? " is-out" : "")} role="toolbar" aria-label={`${section.name} layout`}>
             <button
               type="button"
               className="sec-tool sec-layout-more"
@@ -689,31 +696,25 @@ export const SectionView = memo(function SectionView({
               <LayoutGlyph />
             </button>
             <div className="sec-layout-items" onClick={() => setLayoutOut(false)}>
-              {tool("Split into two columns", "◫", () => splitSection(section.id, "h"), "", undefined, "Columns")}
-              {tool("Split into two rows", "⬓", () => splitSection(section.id, "v"), "", undefined, "Rows")}
-              {!isOpen && tool("Fit the section to the screen", <FitGlyph />, () => requestSnap({ kind: "section", id: section.id }), "", undefined, "Fit")}
+              {tool("Split into two columns", "◫", () => splitSection(section.id, "h"))}
+              {tool("Split into two rows", "⬓", () => splitSection(section.id, "v"))}
+              {!isOpen && tool("Fit the section to the screen", <FitGlyph />, () => requestSnap({ kind: "section", id: section.id }))}
               {childGrid && !isOpen
-                ? tool("Open the grid", "▦", () => openGrid(childGrid), "", undefined, "Open")
+                ? tool("Open the grid", "▦", () => openGrid(childGrid))
                 : isOpen
-                  ? tool("Back up a level", "⤡", () => levelUp(), "", "Esc", "Back")
+                  ? tool("Back up a level", "⤡", () => levelUp(), "", "Esc")
                   : isGrid
-                    ? tool("Open its grid", "▦", () => openLevel(section.id), "", undefined, "Open")
-                    : tool(host ? `Open as its own grid: ${host.name} goes into a grid inside this one` : "Open as its own grid", "▦", () => askGrid(section.id), "", undefined, "As grid")}
-              {childGrid && !isOpen && tool("Put the grid back into this section", "⤓", () => askGrid(section.id, "back"), "", undefined, "Put back")}
+                    ? tool("Open its grid", "▦", () => openLevel(section.id))
+                    : tool(host ? `Open as its own grid: ${host.name} goes into a grid inside this one` : "Open as its own grid", "▦", () => askGrid(section.id))}
+              {childGrid && !isOpen && tool("Put the grid back into this section", "⤓", () => askGrid(section.id, "back"))}
               {/* how its cards lie: an organized grid (each makes room for the others) or free-floating (they may overlap) */}
               {!host && !isGrid && (
                 <span className="sec-lay" role="group" aria-label="How the cards lie">
                   <button type="button" className={"sec-tool sec-lay-opt" + (section.free ? "" : " is-on")} data-tip="Organized grid: cards make room for each other" aria-label="Organized grid" aria-pressed={!section.free} data-sec-lay="grid" onClick={() => setSectionFree(section.id, false)}>
-                    <span className="sec-tool-glyph">
-                      <LayGlyph />
-                    </span>
-                    <span className="sec-tool-word">Tidy</span>
+                    <LayGlyph />
                   </button>
                   <button type="button" className={"sec-tool sec-lay-opt" + (section.free ? " is-on" : "")} data-tip="Free-floating: cards stand where you put them and may overlap" aria-label="Free-floating" aria-pressed={!!section.free} data-sec-lay="free" onClick={() => setSectionFree(section.id, true)}>
-                    <span className="sec-tool-glyph">
-                      <LayGlyph free />
-                    </span>
-                    <span className="sec-tool-word">Free</span>
+                    <LayGlyph free />
                   </button>
                 </span>
               )}

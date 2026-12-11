@@ -34,7 +34,7 @@ async function widen(page: Page, w: number) {
 const fit = (page: Page, id: string) =>
   page.evaluate((id) => {
     const card = document.querySelector(`.section-card[data-section-id="${id}"]`)!;
-    // the tools stand on the head (its ribbon since 2026-12-10), Shape on its left
+    // the tools stand on the head, Shape on its left
     const head = card.querySelector(".section-head")!.getBoundingClientRect();
     const bar = card.querySelector(".section-tools")!.getBoundingClientRect();
     const left = [...card.querySelector(".section-head")!.children]
@@ -67,15 +67,14 @@ test("a section's tools fold into More as it narrows, and More opens a sheet of 
     const f = await fit(page, id);
     expect(f.inside, `${w}: inside its header`).toBe(true);
     expect(f.clear, `${w}: clear of the name`).toBe(true);
-    expect(f.more, `${w}: folds at least as many as wider`).toBeGreaterThanOrEqual(last);
+    // (not always more than wider: under 440 the neuron chip and under 400 Archive and Delete give up their room)
     last = f.more;
     if (w === 440) await page.screenshot({ path: `${SHOTS}/01-folded-440.png` });
   }
   expect(last).toBeGreaterThan(0);
 
-  // More opens the sheet: one tile per folded tool, the first one focused, on the screen inside the window (at 360: two
-  // rows of tools hold everything a 440 wide section has, 2026-12-10)
-  id = await widen(page, 360);
+  // More opens the sheet: one tile per folded tool, the first one focused, on the screen inside the window
+  id = await widen(page, 440);
   await card.hover({ position: { x: 60, y: 120 } });
   const n = (await fit(page, id)).more;
   await card.locator("[data-sec-more]").click();
@@ -111,7 +110,7 @@ test("a section's tools fold into More as it narrows, and More opens a sheet of 
   await expect(sheet).toHaveCount(0);
 
   // a tile does what the button does (2026-12-09: the neuron view is the section's own mark now, never folded;
-  // what folds is what you add): a folded note is made (the ribbon comes out a beat after the pointer: let it)
+  // what folds is what you add): a folded note is made (the head comes out a beat after the pointer: let it)
   await card.hover({ position: { x: 60, y: 120 } });
   await settle(page, 400);
   await card.locator("[data-sec-more]").click();

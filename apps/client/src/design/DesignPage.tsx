@@ -3988,58 +3988,46 @@ const DEMO_TAILNET: Tailnet = {
 };
 
 /**
- * A section's head as a ribbon (2026-12-10, Josh: "the tools for a section should show up on roll over of that panel,
- * and should collapse when leaving, let's try two rows, with more short titles of the features as well, in a more
- * ribbon like interface"): the same markup SectionView and SectionTools draw, static. Wide, every tool is its glyph and
- * its word, two to a column, each group captioned; narrow (the head under 900 px), the words go and the glyphs stay;
- * the foot's VM opens its menu.
+ * A section's head and foot (2026-12-10, Josh: "the tools for a section should show up on roll over of that panel,
+ * and should collapse when leaving", then "remove the ribbon element and make it one line again, but keep the slight
+ * zoom effect"): the same markup SectionView and SectionTools draw, static. One line of tools on the head; on a narrow
+ * section what it can spare folds into ⋯; the foot's VM opens its menu.
  */
 function SectionRibbonSpecimens() {
-  const t = (glyph: React.ReactNode, word: string, cls = "") => (
-    <span className={"sec-tool " + cls}>
-      <span className="sec-tool-glyph">{glyph}</span>
-      <span className="sec-tool-word">{word}</span>
-    </span>
-  );
+  const t = (glyph: React.ReactNode, cls = "") => <span className={"sec-tool " + cls}>{glyph}</span>;
   const head = (more?: boolean) => (
     <div className="section-head">
-      <div className="sec-layout" data-cap="Shape">
+      <div className="sec-layout">
         <span className="sec-tool sec-layout-more">
-          <span className="sec-tool-glyph">
-            <LayoutGlyph />
-          </span>
+          <LayoutGlyph />
         </span>
         <div className="sec-layout-items">
-          {t("◫", "Columns")}
-          {t("⬓", "Rows")}
-          {t(<FitGlyph />, "Fit")}
-          {t("▦", "As grid")}
+          {t("◫")}
+          {t("⬓")}
+          {t(<FitGlyph />)}
+          {t("▦")}
           <span className="sec-lay">
-            {t(<LayGlyph />, "Tidy", "sec-lay-opt is-on")}
-            {t(<LayGlyph free />, "Free", "sec-lay-opt")}
+            {t(<LayGlyph />, "sec-lay-opt is-on")}
+            {t(<LayGlyph free />, "sec-lay-opt")}
           </span>
         </div>
       </div>
       <div className="section-tools">
-        <div className="sec-group sec-add" data-cap="Add">
-          {t("⊞", "Table")}
-          {t("◍", "Map")}
-          {t("¶", "Note")}
-          {t("T", "Text")}
-          {!more && t(<MicGlyph size={14} />, "Voice")}
-          {!more && t("⇪", "Upload")}
+        <div className="sec-group sec-add">
+          {t("⊞")}
+          {t("◍")}
+          {t("¶")}
+          {t("T")}
+          {!more && t(<MicGlyph size={14} />)}
+          {!more && t("⇪")}
           {more && (
             <span className="sec-tool sec-more is-on">
-              <span className="sec-tool-glyph">
-                <MoreGlyph />
-              </span>
-              <span className="sec-tool-word">
-                More <span className="sec-more-n">2</span>
-              </span>
+              <MoreGlyph />
+              <span className="sec-more-n">2</span>
             </span>
           )}
         </div>
-        <div className="sec-group sec-meta" data-cap="Section">
+        <div className="sec-group sec-meta">
           <span className="section-rest">
             <span className="sec-agents-chip">
               <CouncilGlyph size={14} />
@@ -4051,7 +4039,7 @@ function SectionRibbonSpecimens() {
             </span>
           </span>
         </div>
-        <div className="sec-group sec-ends" data-cap="Keep">
+        <div className="sec-group sec-ends">
           <span className="sec-word sec-archive">
             <ArchiveGlyph />
             Archive
@@ -4093,22 +4081,22 @@ function SectionRibbonSpecimens() {
   return (
     <>
       <div className="oncall-cell">
-        {section(980, 300, "Design", "B1")}
+        {section(960, 240, "Design", "B1")}
         <div className="effect-label">
           The pointer on it (a beat after it comes, a beat after it goes, so passing over doesn't flash it): the head pushes in from the panel's
-          top as a ribbon, inside the section, and the foot from its bottom; what's on the section zooms out from its top to the room left, so all
-          of it still shows. Two rows on an even grid (84 px columns): Shape, Add, Section, Keep, each tool its glyph and one short word, the
-          group's label small and centred under it. Pressing ≡ holds it out; Esc puts it away
+          top, one line (its shape · what you add · its marks · Archive and Delete), and the foot from its bottom, both inside the section; what's on
+          it zooms out from its top a little, no further than 98% (what's left runs under the foot), easing in and settling, no spring. Pressing ≡
+          holds it out; Esc puts it away
         </div>
       </div>
       <div className="oncall-cell">
-        {section(620, 280, "Notes", "C1", true)}
+        {section(560, 220, "Notes", "C1", true)}
         <div className="tool-sheet is-static" role="menu" aria-label="More tools for Notes">
           <ToolSheetBody title="Notes" tools={DEMO_FOLDED.slice(0, 2)} onPick={() => {}} />
         </div>
         <div className="effect-label">
-          Narrow (the head under 900 px): the words go, the glyphs stay in their two rows; under 760 Shape folds to one press. What still doesn't fit
-          folds into <b>More</b>, a sheet on the screen of tiles with a picture and a sentence each
+          Narrow: under 760 px its shape folds to one press, and what it can spare (lowest first) folds into <b>⋯</b>, a sheet on the screen of
+          tiles with a picture and a sentence each
         </div>
       </div>
       <div className="oncall-cell">

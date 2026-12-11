@@ -115,18 +115,15 @@ test("the menu pushes the head and foot out from behind the panel, inside its ow
   expect(at.headClip).toBe("none");
   expect(at.footClip).toBe("inset(0px)");
   expect(at.expanded).toBe("true");
-  // the head is a ribbon of two rows (2026-12-10), taller than the foot; the face's edge moved in by it, and the paper
-  // zoomed out to the room left rather than clipped
-  expect(at.headH).toBeGreaterThan(at.footH * 1.4);
+  // the head's and foot's height (48 px at the camera's scale), and the face's edge moved in by it
+  expect(Math.abs(at.headH - at.footH)).toBeLessThan(2);
   expect(at.nameTop).toBeGreaterThan(at.headH * 0.8);
   expect(at.add).toBeGreaterThan(2);
   expect(at.marks).toEqual(expect.arrayContaining(["In · out"]));
   expect(at.ends).toEqual(["Archive", "Delete"]);
   expect(at.footTools).toEqual(expect.arrayContaining(["vm", "app"]));
   expect(at.inBar).not.toContain("vm");
-  expect(at.words).toBe("12px");
-  // every tool on the ribbon says its word
-  expect(await card(id).locator(".section-head .sec-add .sec-tool .sec-tool-word").first().textContent()).toBeTruthy();
+  expect(at.words).toBe("14px");
   // the section's rectangle and every neighbour's place are as they were
   const after = (await card(id).boundingBox())!;
   expect(Math.abs(after.height - before.height)).toBeLessThan(1);
@@ -148,7 +145,7 @@ test("the menu pushes the head and foot out from behind the panel, inside its ow
   await expect(card(id).locator("[data-sec-menu]")).toBeFocused();
 });
 
-test("the pointer on a section pushes its ribbon in, inside the panel, and what's on it zooms out to keep it all in view; leaving puts it away", async () => {
+test("the pointer on a section pushes its head in, inside the panel, and what's on it zooms out a little; leaving puts it away", async () => {
   await park();
   await settle(page, 500);
   const { id } = await sectionBox(page, "Design");
@@ -166,8 +163,8 @@ test("the pointer on a section pushes its ribbon in, inside the panel, and what'
   expect(at.head.top).toBeGreaterThanOrEqual(at.card.top - 2);
   expect(at.foot.bottom).toBeLessThanOrEqual(at.card.bottom + 2);
   expect(at.scale).toBeLessThan(1);
-  expect(at.scale).toBeGreaterThan(0.6);
-  await page.screenshot({ path: `${SHOTS}/02b_ribbon-pushed-in-night.png` });
+  expect(at.scale).toBeGreaterThanOrEqual(0.98); // a little: never further than 98% (2026-12-10)
+  await page.screenshot({ path: `${SHOTS}/02b_head-pushed-in-night.png` });
   await park();
   await expect(card(id)).toHaveAttribute("data-chrome", "rest", { timeout: 3000 });
 });
@@ -193,13 +190,13 @@ test("the name is edited in place: a click opens it, Enter keeps, Esc drops", as
   await expect(card(id).locator(".section-name")).toHaveText("Design");
 });
 
-test("the foot comes out with the ribbon (under the pointer, or held by the menu) and holds a VM and an app", async () => {
+test("the foot comes out with the head (under the pointer, or held by the menu) and holds a VM and an app", async () => {
   await park();
   await settle(page, 500);
   const box = await sectionBox(page, "Design");
   const foot = card(box.id).locator(".section-foot");
   await expect.poll(() => foot.evaluate((el) => getComputedStyle(el).visibility)).toBe("hidden");
-  // 2026-12-10: the pointer on the section brings the foot out with the ribbon
+  // 2026-12-10: the pointer on the section brings the foot out with the head
   await page.mouse.move(box.x + box.width / 2, box.y + box.height - 60, { steps: 4 });
   await expect.poll(() => foot.evaluate((el) => getComputedStyle(el).clipPath)).toBe("inset(0px)");
   await openTools(box.id);

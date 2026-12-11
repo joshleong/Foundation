@@ -102,7 +102,7 @@ test("two people writing cells of one table at once both land", async () => {
   await ada.mouse.move(box.x + 40, box.y + 60);
   await card.locator("[data-sec-menu]").click();
   await card.locator('[aria-label="Add a table"]').click();
-  // and put them away again, the panel back to its full height (Esc from the ribbon: the camera is on its way to the
+  // and put them away again, the panel back to its full height (Esc from the head: the camera is on its way to the
   // new table, so nothing on the grid holds still to be pressed)
   await card.locator(".section-head [data-sec-neuron]").focus();
   await ada.keyboard.press("Escape");
