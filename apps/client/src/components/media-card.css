@@ -522,8 +522,9 @@ body.is-viewer .media-pile > i {
 .media-take {
   position: absolute;
   z-index: 3;
-  /* reaches a little above the picture, so the lift never slides it out from under the pointer */
-  top: -11px;
+  /* the bar sits on the picture's top edge, half on it, half off (2026-12-10, Josh: "make the pull tab for the stack
+     image at the edge"); the button reaches above it, so the lift never slides it out from under the pointer */
+  top: -17px;
   left: 50%;
   display: grid;
   place-items: center;
@@ -543,30 +544,37 @@ body.is-viewer .media-pile > i {
    night, since it lies on a picture */
 .media-grabber {
   display: block;
-  width: 36px;
-  height: 7px;
+  width: 40px;
+  height: 9px;
   border-radius: var(--radius-pill);
-  background: color-mix(in srgb, var(--color-over-room) 58%, transparent);
+  /* a little see-through, with a grip on it (2026-12-10, Josh: "make it slightly transparent … add some texture to the
+     handle"): fine ridges across its middle, as on a knurled tab, over the glass */
+  background:
+    repeating-linear-gradient(90deg, color-mix(in srgb, var(--color-room-shade) 22%, transparent) 0 1px, transparent 1px 3px)
+      center / 60% 3px no-repeat,
+    color-mix(in srgb, var(--color-over-room) 42%, transparent);
   -webkit-backdrop-filter: blur(8px) saturate(1.6) brightness(1.15);
   backdrop-filter: blur(8px) saturate(1.6) brightness(1.15);
   /* still glass, with more contrast (2026-12-10, Josh: "too light, perhaps we add a little more contrast"): a thin dark
      rim and a faint shade under it, so it reads on a pale picture as on a dark one */
+  /* a hairline rim and barely any shade under it (2026-12-10, Josh: "don't give it such a deep dropshadow") */
   box-shadow:
-    inset 0 1px 0 color-mix(in srgb, var(--color-over-room) 80%, transparent),
-    0 0 0 1px color-mix(in srgb, var(--color-room-shade) 30%, transparent),
-    0 1px 3px color-mix(in srgb, var(--color-room-shade) 35%, transparent);
+    inset 0 1px 0 color-mix(in srgb, var(--color-over-room) 70%, transparent),
+    0 0 0 0.5px color-mix(in srgb, var(--color-room-shade) 28%, transparent),
+    0 0.5px 1px color-mix(in srgb, var(--color-room-shade) 16%, transparent);
   transition:
     width var(--dur-pane) var(--ease-spring),
     translate var(--dur-pane) var(--ease-spring);
 }
-/* on the bar: a word above the picture, and a small arrow that fades as it drifts up out of it, again and again */
+/* on the bar: a word above the picture, and under it a small arrow rising from the bar's centre, again and again, that
+   fades as it goes up behind the word (the word's glass is over it) */
 .media-take-hint {
   position: absolute;
+  z-index: 1;
   left: 50%;
   bottom: calc(100% + 2px);
   display: inline-flex;
   align-items: center;
-  gap: var(--space-1);
   padding: 3px var(--space-2);
   border-radius: var(--radius-pill);
   background: var(--glass-fill-strong);
@@ -584,9 +592,17 @@ body.is-viewer .media-pile > i {
     translate var(--dur-pane) var(--ease-spring);
 }
 .media-take-arrow {
-  display: inline-grid;
+  position: absolute;
+  z-index: 0;
+  left: 50%;
+  /* from just over the bar (its top is 4.5px over the button's middle) */
+  bottom: calc(50% + 6px);
+  display: grid;
   place-items: center;
-  color: var(--color-mist);
+  color: var(--color-frost);
+  translate: -50% 0;
+  opacity: 0;
+  pointer-events: none;
 }
 .media-take:is(:hover, :focus-visible) .media-take-hint,
 .media-host.is-lift .media-take-hint {
@@ -603,14 +619,17 @@ body.is-viewer .media-pile > i {
 }
 @keyframes media-take-drift {
   0% {
-    translate: 0 4px;
+    translate: -50% 2px;
     opacity: 0;
   }
-  35% {
-    opacity: 1;
+  25% {
+    opacity: 0.9;
+  }
+  55% {
+    opacity: 0.55;
   }
   100% {
-    translate: 0 -5px;
+    translate: -50% -18px;
     opacity: 0;
   }
 }
@@ -626,11 +645,10 @@ body.is-viewer .media-pile > i {
 .media-take:hover .media-grabber,
 .media-take:focus-visible .media-grabber,
 .media-host.is-lift .media-grabber {
-  width: 46px;
-  background: color-mix(in srgb, var(--color-over-room) 52%, transparent);
+  width: 50px;
 }
 .media-take:active .media-grabber {
-  width: 38px;
+  width: 42px;
   translate: 0 -1px;
 }
 .frame-anchor:is(:hover, .is-hover, :focus-within) > .frame-card.media-card.is-stack .media-take,

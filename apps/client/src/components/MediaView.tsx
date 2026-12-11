@@ -579,14 +579,14 @@ const PictureView = memo(function PictureView({ item, pos, isActive, getScale }:
           // a little; drag it and that picture alone comes off
           <button type="button" className="media-take" aria-label="Take this picture out: drag it off the pile" data-media-take {...peelHandlers}>
             <i className="media-grabber" />
-            {/* on it, a word above the picture and an arrow drifting up out of it (2026-12-10, Josh: "have text above the
-                card to indicate it's going to be pulled off with a nuanced faded small arrow animation") */}
+            {/* on it, a word above the picture and an arrow rising from the bar's centre up behind the word, fading as it
+                goes under it (2026-12-10, Josh: "make the arrow animation at the center and go behind the text and up") */}
+            <span className="media-take-arrow" aria-hidden>
+              <svg width="10" height="12" viewBox="0 0 10 12" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round">
+                <path d="M5 11V1.5M1.5 5 5 1.5 8.5 5" />
+              </svg>
+            </span>
             <span className="media-take-hint" aria-hidden>
-              <span className="media-take-arrow">
-                <svg width="10" height="12" viewBox="0 0 10 12" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round">
-                  <path d="M5 11V1.5M1.5 5 5 1.5 8.5 5" />
-                </svg>
-              </span>
               Drag off the pile
             </span>
           </button>
