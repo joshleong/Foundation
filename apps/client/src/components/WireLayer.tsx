@@ -299,7 +299,8 @@ export const WireLayer = memo(function WireLayer() {
   const size = gridSize(slice.grid);
   const isHot = (e: Edge) => hotKey === e.key || Boolean(onCard && (onCard.dir === "out" ? e.from === onCard.id : e.to === onCard.id));
   const isPicked = (e: Edge) => pickedCard !== null && (e.from === pickedCard || e.to === pickedCard);
-  const lifted = useLift(moving || edges.some(isHot) || edges.some(isPicked));
+  // a picked card's channels brighten where they are, under the sections (they don't come over them)
+  const lifted = useLift(moving || edges.some(isHot));
   if (edges.length === 0) return null;
   const state = getState();
   const sectionOf = (id: string) => (state.tables[id] ?? state.maps[id] ?? state.notes[id] ?? state.panels[id] ?? state.media[id])?.sectionId ?? (state.sections[id] ? id : undefined);
@@ -342,7 +343,7 @@ export const WireLayer = memo(function WireLayer() {
           <g mask={`url(#sheet-tun-${e.key.replace(/[^\w-]/g, "_")})`}>
             <path className="pipe-lane" data-route />
             <path className="pipe-wire" data-route />
-            <path className="pipe-pulse" data-route />
+            <path className="pipe-pulse" pathLength={100} data-route />
           </g>
           <path className="pipe-terminal" />
           <circle className="pipe-end" r={4} />

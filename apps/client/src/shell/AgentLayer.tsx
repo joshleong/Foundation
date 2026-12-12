@@ -401,7 +401,10 @@ export const PortWires = memo(function PortWires() {
   const selected = picked && slice.links[picked.id] ? picked.id : null;
   const setSelected = (id: string | null) => setPicked(id ? { id, x: picked?.x ?? 0, y: picked?.y ?? 0 } : null);
   const chips = useRef(new Map<string, HTMLDivElement>());
-  const [hover, setHover] = useState<{ id: string; x: number; y: number } | null>(null);
+  // paper: found through a section's paper by its route, so it brightens where it is, under the sections, and its
+  // card shows; it doesn't come over the section (2026-12-11, Josh: "when showing data lines on the section have them
+  // be more faint and in the background")
+  const [hover, setHover] = useState<{ id: string; x: number; y: number; paper?: boolean } | null>(null);
   // a wire lies under the sections at rest (DESIGN §5.1.13), so through a section's paper the pointer can't reach its
   // hit area: found here by its route instead (2026-12-11, Josh: "when rolling over the lines have context menus …
   // to indicate the data that is flowing through them"). Over a card, a port or a control, the card answers.
@@ -419,9 +422,9 @@ export const PortWires = memo(function PortWires() {
       const near = onPaper ? routeNear(w, 7 / Math.max(0.05, camera.scale), "ports") : null;
       if (near) {
         foundHover.current = near;
-        setHover((h) => (h?.id === near ? h : { id: near, x: w.x, y: w.y }));
-      } else if (foundHover.current && !(t instanceof SVGElement && t.classList.contains("pipe-hit"))) {
-        // it was found through the paper and the pointer has moved off it (not onto its own hit area, lifted now)
+        setHover((h) => (h?.id === near ? h : { id: near, x: w.x, y: w.y, paper: true }));
+      } else if (foundHover.current) {
+        // it was found through the paper and the pointer has moved off it
         foundHover.current = null;
         setHover(null);
       }
@@ -601,7 +604,10 @@ export const PortWires = memo(function PortWires() {
     Boolean(onCard && (onCard.dir === "out" ? l.from.panel === onCard.id : l.to.panel === onCard.id));
   const isPicked = (l: LinkDoc) => pickedCard !== null && (l.from.panel === pickedCard || l.to.panel === pickedCard);
   // the channels run under the sections; the layer comes over them while one is lit, picked or being drawn
-  const lifted = useLift(Boolean(selected) || d !== null || links.some(isHot) || links.some(isPicked));
+  // a wire under the pointer in a gap, at a port or a nub comes over the sections; one found through a section's paper
+  // and the wires of a picked card brighten where they are, under the sections
+  const lifts = (l: LinkDoc) => isHot(l) && !(hover?.paper && hover.id === l.id);
+  const lifted = useLift(Boolean(selected) || d !== null || links.some(lifts));
   if (links.length === 0 && !d && agentFocus.size === 0) return null;
   const state = getState();
   const hovered = hover ? state.links[hover.id] : undefined;
@@ -651,7 +657,7 @@ export const PortWires = memo(function PortWires() {
               <g className="pipe-body" data-mask={`url(#tun-${l.id})`}>
                 <path className="pipe-lane" data-route />
                 <path className="pipe-wire" data-route />
-                <path className="pipe-pulse" data-route />
+                <path className="pipe-pulse" pathLength={100} data-route />
               </g>
               <path className="pipe-terminal" />
               <circle r={3.5} className="pipe-end" />

@@ -2232,11 +2232,16 @@ body.is-presenting .empty-cell {
   opacity: var(--pipe-opacity);
   transition: stroke-width var(--dur-quick) var(--ease-out-soft);
 }
-/* the data, as solid segments along the line (never dots) */
+/* the data, as one long line (2026-12-11, Josh: "instead of dashed lines, just send one long line that ends up
+   terminating at the last point"): it grows out of the source, runs the wire's length and drains into the terminal at
+   its far end, then comes again. Every pulse path has pathLength 100, so the line is 36 % of its wire whatever the
+   wire's length, and one pass takes the same time on any wire */
 .pipe-pulse {
   stroke: var(--wire-tone);
   stroke-width: 3;
-  stroke-dasharray: 16 64;
+  stroke-linecap: butt;
+  stroke-dasharray: 36 200;
+  stroke-dashoffset: 36;
   opacity: 0;
 }
 /* a wire that holds a value is lit and still; its packets run only while a value has just arrived
@@ -2281,8 +2286,11 @@ body.is-presenting .empty-cell {
   mask: none;
 }
 @keyframes pipe-flow {
+  from {
+    stroke-dashoffset: 36;
+  }
   to {
-    stroke-dashoffset: -160;
+    stroke-dashoffset: -100;
   }
 }
 .pipe-trace {

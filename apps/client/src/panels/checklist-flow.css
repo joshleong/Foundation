@@ -40,34 +40,39 @@
   stroke-linejoin: round;
 }
 .ckflow-road {
-  stroke: color-mix(in srgb, var(--color-frost) 6%, transparent);
+  stroke: color-mix(in srgb, var(--color-frost) 4%, transparent);
   stroke-width: calc(var(--lane-w) + 7px);
 }
 .ckflow-line {
-  stroke: color-mix(in srgb, var(--color-frost) 30%, transparent);
+  stroke: color-mix(in srgb, var(--color-frost) 18%, transparent);
   stroke-width: var(--lane-w);
 }
 .ckflow-lane.is-dry .ckflow-line {
-  stroke: color-mix(in srgb, var(--color-frost) 14%, transparent);
+  stroke: color-mix(in srgb, var(--color-frost) 9%, transparent);
 }
 /* the rows, as solid segments running along the line: shown and running only while the card is under the pointer or
    picked, or the lane is rolled over */
+/* one long line per lane, out of the source and into the card's terminal, then again (pathLength 100) */
 .ckflow-flow {
   stroke: var(--color-pulse);
   stroke-width: var(--lane-w);
-  stroke-dasharray: 16 48;
+  stroke-dasharray: 40 200;
+  stroke-dashoffset: 40;
   opacity: 0;
   animation: ckflow-run 1.6s linear infinite paused;
 }
 .checklist:hover .ckflow-flow,
 .ctx-active .ckflow-flow,
 .ckflow-lane.is-hot .ckflow-flow {
-  opacity: 0.85;
+  opacity: 0.55;
   animation-play-state: running;
 }
 @keyframes ckflow-run {
+  from {
+    stroke-dashoffset: 40;
+  }
   to {
-    stroke-dashoffset: -64;
+    stroke-dashoffset: -100;
   }
 }
 .ckflow-hit {
@@ -84,10 +89,13 @@
   opacity: 0.28;
 }
 .ckflow-lane.is-hot .ckflow-line {
-  stroke: color-mix(in srgb, var(--color-frost) 70%, transparent);
+  stroke: color-mix(in srgb, var(--color-frost) 45%, transparent);
 }
 .ckflow-lane.is-hot .ckflow-road {
-  stroke: color-mix(in srgb, var(--color-frost) 12%, transparent);
+  stroke: color-mix(in srgb, var(--color-frost) 8%, transparent);
+}
+.ckflow-lane.is-hot .ckflow-flow {
+  opacity: 0.8;
 }
 /* where a lane splits: a junction, hollow for a turn, whole for three ways or more */
 .ckflow-junction rect {
@@ -398,4 +406,9 @@
   .ckflow-flow {
     animation: none;
   }
+}
+
+/* the line that travels ends square at the terminal, not in a round blob past it */
+.ckflow-lanes .ckflow-flow {
+  stroke-linecap: butt;
 }

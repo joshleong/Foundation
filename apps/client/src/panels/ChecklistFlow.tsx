@@ -207,7 +207,7 @@ export function ChecklistFlow({
                 <g key={l.id} className={`ckflow-lane is-${l.kind}${l.rows ? " is-flowing" : " is-dry"}${lit(l) ? " is-hot" : ""}`} style={{ ["--lane-w" as string]: `${w}px` }}>
                   <path className="ckflow-road" d={l.d} />
                   <path className="ckflow-line" d={l.d} />
-                  {l.rows > 0 && <path className="ckflow-flow" d={l.d} />}
+                  {l.rows > 0 && <path className="ckflow-flow" pathLength={100} d={l.d} />}
                 </g>
               );
             })}

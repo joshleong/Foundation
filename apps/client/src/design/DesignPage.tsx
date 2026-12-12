@@ -3192,14 +3192,14 @@ function WireDemo() {
         <g mask="url(#demo-tun)">
           <path className="pipe-lane" d={polyline(forward)} />
           <path className="pipe-wire" d={polyline(forward)} />
-          <path className="pipe-pulse" d={polyline(forward)} />
+          <path className="pipe-pulse" pathLength={100} d={polyline(forward)} />
         </g>
         <path className="pipe-terminal" d={t.terminals} />
       </g>
       <g className="pipe is-live" style={{ ["--wire-tone" as string]: "var(--color-pulse)", ["--pipe-opacity" as string]: 1 }}>
         <path className="pipe-lane" d={polyline(back)} />
         <path className="pipe-wire" d={polyline(back)} />
-        <path className="pipe-pulse" d={polyline(back)} />
+        <path className="pipe-pulse" pathLength={100} d={polyline(back)} />
       </g>
     </svg>
   );
@@ -3228,7 +3228,7 @@ function WireWaysDemo() {
               <g className="pipe is-live is-picked" data-way={wayOf(r.from)} style={{ ["--wire-tone" as string]: "var(--viz-2)", ["--pipe-opacity" as string]: 1 }}>
                 <path className="pipe-lane" d={d} />
                 <path className="pipe-wire" d={d} />
-                <path className="pipe-pulse" d={d} />
+                <path className="pipe-pulse" pathLength={100} d={d} />
               </g>
               <text x={170} y={r.y - 10} textAnchor="middle" className="wire-states-label">
                 {r.label}
@@ -3304,7 +3304,7 @@ function WireStatesDemo() {
               <g className={`pipe${r.cls}`} style={{ ["--wire-tone" as string]: "var(--viz-2)", ["--pipe-opacity" as string]: 1 }}>
                 <path className="pipe-lane" d={d} />
                 <path className="pipe-wire" d={d} />
-                <path className="pipe-pulse" d={d} />
+                <path className="pipe-pulse" pathLength={100} d={d} />
               </g>
               <text x={170} y={r.y - 10} textAnchor="middle" className="wire-states-label">
                 {r.label}
@@ -3345,7 +3345,7 @@ function AppSectionsDemo() {
         <g key={i} className="pipe is-live" style={{ ["--wire-tone" as string]: i ? "var(--viz-3)" : "var(--color-pulse)", ["--pipe-opacity" as string]: 1 }}>
           <path className="pipe-lane" d={polyline(pts)} />
           <path className="pipe-wire" d={polyline(pts)} />
-          <path className="pipe-pulse" d={polyline(pts)} />
+          <path className="pipe-pulse" pathLength={100} d={polyline(pts)} />
         </g>
       ))}
     </svg>

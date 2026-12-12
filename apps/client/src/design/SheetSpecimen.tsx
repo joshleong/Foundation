@@ -157,7 +157,7 @@ export function ChannelSpecimen() {
         <g className={`pipe is-live${lit ? " is-hover" : ""}`} style={{ ["--wire-tone" as string]: "var(--color-wire-formula)", ...(lit ? { ["--pipe-opacity" as string]: 1 } : {}) }}>
           <path className="pipe-lane" d={d} />
           <path className="pipe-wire" d={d} />
-          <path className="pipe-pulse" d={d} />
+          <path className="pipe-pulse" pathLength={100} d={d} />
         </g>
       </svg>
     );
