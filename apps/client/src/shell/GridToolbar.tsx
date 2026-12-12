@@ -20,6 +20,7 @@ import { toggleCouncil, useCouncilOpen } from "../lib/councilOpen";
 import { COMMANDS_GLYPH, keys } from "../lib/keys";
 import { useOnLocalGrid } from "../panels/LocalView";
 import { useStoreSlice } from "../state/slices";
+import { leafSection, type AppState } from "../state/store";
 import { setUi, toggleSearch, useUi } from "../state/ui";
 import { ComputerGlyph, SearchGlyph } from "./glyphs";
 import { GRID_TOOLS, TOOL_IDS, contextTools, getToolbar, resetToolbar, toggleFav, toggleOnBar, useToolbar, type ToolId, type ToolPlace } from "./gridTools";
@@ -56,7 +57,10 @@ export function customiseItems(): MenuItem[] {
   ];
 }
 
-const placeOf = (st: { focusLevel: ToolPlace["level"]; activeSectionId: string; activeObjectId: string | null }) => ({ level: st.focusLevel, sectionId: st.activeSectionId, objectId: st.activeObjectId });
+const placeOf = (st: AppState) => {
+  const sec = st.sections[leafSection(st.activeSectionId)];
+  return { level: st.focusLevel, sectionId: st.activeSectionId, objectId: st.activeObjectId, free: !!sec?.free, hosted: !!sec?.host };
+};
 
 /** the tool pill, bottom centre */
 export function ToolPill({ far }: { far: boolean }) {
@@ -93,7 +97,7 @@ export function ToolPill({ far }: { far: boolean }) {
         <AnimatePresence initial={false} mode="popLayout">
           <motion.div key={placeKey} className="tool-run-in" initial={{ opacity: 0, y: 6 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -6 }} transition={{ duration: 0.16, ease: [0.2, 0.8, 0.2, 1] }}>
             {here.map((t) => (
-              <button key={t.id} type="button" className="tool-btn" aria-label={t.label} data-tip={t.label} data-place-tool={t.id} onClick={t.run}>
+              <button key={t.id} type="button" className={"tool-btn" + (t.on ? " is-on" : "")} aria-label={t.label} aria-pressed={t.on} data-tip={t.label} data-place-tool={t.id} onClick={t.run}>
                 <span className="tool-glyph" aria-hidden>
                   {t.glyph}
                 </span>

@@ -47,6 +47,7 @@ import {
 } from "../state/store";
 import { useDockGuide } from "../lib/dockGuide";
 import { DockGuides } from "./DockGuides";
+import { FlowLattice } from "./FlowLattice";
 import { Spring, presets } from "../physics/spring";
 import { TableView } from "./TableView";
 // MapLibre is ~1 MB: load it only when a board has a map
@@ -247,6 +248,9 @@ export const SectionView = memo(function SectionView({
   // the cards docked to a side of the section: the scale each is drawn at there (store flowAt), and a getScale
   // for each that holds still between renders (a card's props don't change when a neighbour moves)
   const sideK = useMemo(() => sectionFlow(section.id).scale, [view.sides, objects, section.id]); // eslint-disable-line react-hooks/exhaustive-deps
+  // how the organized grid lies and where the next card goes (FlowLattice); a free-floating section has none
+  const organized = !section.free && !host && !isGrid && !mini;
+  const lattice = useMemo(() => (organized ? sectionFlow(section.id).lattice : null), [organized, objects, view.availW, view.sides, section.id]); // eslint-disable-line react-hooks/exhaustive-deps
   const sideScales = useRef(new Map<string, { k: number; get: () => number }>());
   // a card made the section's height at its side: the same object between renders while neither it nor the height changes
   const sideCards = useRef(new Map<string, { of: AnyObject; as: AnyObject }>());
@@ -592,6 +596,7 @@ export const SectionView = memo(function SectionView({
             (2026-12-10, Josh: "remove the archive button from the default top right of the section") */}
         {!mini && (
           <div className="sec-face-tools">
+            {!host && !isGrid && <LaySwitch free={!!section.free} onPick={(free) => setSectionFree(section.id, free)} disabled={!!activeBoard()?.isReadOnly} />}
             <button
               ref={menuRef}
               type="button"
@@ -648,17 +653,6 @@ export const SectionView = memo(function SectionView({
                     ? tool("Open its grid", "▦", () => openLevel(section.id))
                     : tool(host ? `Open as its own grid: ${host.name} goes into a grid inside this one` : "Open as its own grid", "▦", () => askGrid(section.id))}
               {childGrid && !isOpen && tool("Put the grid back into this section", "⤓", () => askGrid(section.id, "back"))}
-              {/* how its cards lie: an organized grid (each makes room for the others) or free-floating (they may overlap) */}
-              {!host && !isGrid && (
-                <span className="sec-lay" role="group" aria-label="How the cards lie">
-                  <button type="button" className={"sec-tool sec-lay-opt" + (section.free ? "" : " is-on")} data-tip="Organized grid: cards make room for each other" aria-label="Organized grid" aria-pressed={!section.free} data-sec-lay="grid" onClick={() => setSectionFree(section.id, false)}>
-                    <LayGlyph />
-                  </button>
-                  <button type="button" className={"sec-tool sec-lay-opt" + (section.free ? " is-on" : "")} data-tip="Free-floating: cards stand where you put them and may overlap" aria-label="Free-floating" aria-pressed={!!section.free} data-sec-lay="free" onClick={() => setSectionFree(section.id, true)}>
-                    <LayGlyph free />
-                  </button>
-                </span>
-              )}
             </div>
           </div>
 
@@ -809,6 +803,7 @@ export const SectionView = memo(function SectionView({
           </div>
         )}
         <div ref={contentRef} className={`section-content${dock ? " is-docking" : ""}`}>
+          {lattice && <FlowLattice lattice={lattice} height={(rect.h - SECTION_HEADER) / Math.max(0.01, fit)} />}
           {dock && !mini && <DockGuides guide={dock} />}
           {/* a clock card off "now": this section as it was, for this viewer only (ReplayView.tsx) */}
           {!mini && <SectionRewind sectionId={section.id} />}
@@ -1166,6 +1161,27 @@ export function FitGlyph() {
 }
 
 /** the layout tools folded into one: a section split in two, with a caret */
+/**
+ * How a section's cards lie, on its face beside the menu (2026-12-11, Josh: "they should be modes of layout on the board
+ * that you can switch in between them, let's bring this back as a top level feature"): Grid, where each card makes
+ * room for the others, or Free, where each stands where it is put. The one in force is pressed; rolling over Grid
+ * shows the grid it would lay (FlowLattice, App.css).
+ */
+export function LaySwitch({ free, onPick, disabled }: { free: boolean; onPick: (free: boolean) => void; disabled?: boolean }) {
+  return (
+    <span className="sec-face-lay" role="radiogroup" aria-label="Layout" data-sec-lay-mode={free ? "free" : "grid"}>
+      <button type="button" role="radio" className={"sec-face-lay-opt" + (free ? "" : " is-on")} aria-checked={!free} disabled={disabled} data-tip="Grid: cards make room for each other" data-sec-lay="grid" onClick={() => onPick(false)}>
+        <LayGlyph />
+        <span>Grid</span>
+      </button>
+      <button type="button" role="radio" className={"sec-face-lay-opt" + (free ? " is-on" : "")} aria-checked={free} disabled={disabled} data-tip="Free: cards stand where you put them and may overlap" data-sec-lay="free" onClick={() => onPick(true)}>
+        <LayGlyph free />
+        <span>Free</span>
+      </button>
+    </span>
+  );
+}
+
 /** how a section's cards lie: an organized grid (even tiles), or free-floating (tiles overlapping) */
 export function LayGlyph({ free }: { free?: boolean }) {
   return (

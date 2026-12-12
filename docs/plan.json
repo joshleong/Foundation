@@ -3813,6 +3813,15 @@
       "area": "design",
       "status": "review",
       "body": "Josh, 2026-12-11: \"remove blue stroke selection from primitive outlines. Need to lift primitives a bit when selected, provide some nuanced shadow, and potentially darken grey a bit … Improve the design of all primitives in this way.\"\n\nDone 2026-12-11 (SPEC §0.66, DESIGN §5 What is picked). Held by e2e/primitives-lift.spec.ts and test/present-steps.test.ts.\n\nOpen: a person's look at it in the packaged app."
+    },
+    {
+      "id": "section-layout-modes",
+      "title": "Grid or Free on every section's face and in the tool pill; Grid draws its shelves and where the next card goes",
+      "kind": "plan",
+      "milestone": "primitives",
+      "area": "design",
+      "status": "review",
+      "body": "Josh, 2026-12-11: \"Boards should have a free float version or grid version, the grid board which is sort of already implemented should have some visualization of the grid and how it organizes and will organize, they should be modes of layout on the board that you can switch in between them, let's bring this back as a top level feature near the expand feature on the board as well.\"\n\nDone 2026-12-11 (SPEC §0.69, DESIGN §5 How a section's cards lie). Held by e2e/section-chrome.spec.ts. Evidence in docs/evidence/2026-12-11_layout-modes/.\n\nOpen: Rune draws no lattice; a person's look in the packaged app."
     }
   ]
 }

@@ -39,11 +39,9 @@ const splitCols = async (id: string) => {
   if (!(await btn.isVisible())) await card(id).locator(".section-head .sec-layout-more").click();
   await btn.click();
 };
-/** how its cards lie, from the head (folded under one button on a narrow section) */
+/** how its cards lie: Grid or Free, on the face beside the menu, always there (2026-12-11) */
 const layTool = async (id: string, which: "free" | "grid") => {
-  const btn = card(id).locator(`.section-head [data-sec-lay="${which}"]`);
-  if (!(await btn.isVisible())) await card(id).locator(".section-head .sec-layout-more").click();
-  await btn.click();
+  await card(id).locator(`.sec-face-tools [data-sec-lay="${which}"]`).click();
 };
 const closeTools = async (id: string) => {
   // a card in use in the top row lies over the name row (one carrier forward at a time): let it go first
@@ -387,19 +385,30 @@ test("sections picked with Shift are merged from the bar or the right-click, car
   }
 });
 
-test("a section is an organized grid or free-floating, and a card is unlocked from its menu", async () => {
+test("a section is a grid or free, switched on its face; the grid shows its shelves and the next card's slot; a card is unlocked from its menu", async () => {
   const design = await sectionBox(page, "Design");
   const floats = () => state<boolean[]>(`(s) => Object.values(s.notes).filter((n) => n.sectionId === ${JSON.stringify(design.id)} && !n.about).map((n) => !!n.float)`);
   expect((await floats()).length).toBeGreaterThan(0);
-  await openTools(design.id);
+  // at rest, without opening the tools: the switch is on the face, Grid pressed, and the grid draws its lattice
+  await expect(card(design.id)).toHaveAttribute("data-chrome", "rest");
+  await expect(card(design.id).locator('.sec-face-tools [data-sec-lay="grid"]')).toHaveAttribute("aria-checked", "true");
+  const lattice = card(design.id).locator("[data-flow-lattice]");
+  await expect(lattice).toHaveCount(1);
+  expect(Number(await lattice.getAttribute("data-flow-lattice"))).toBeGreaterThan(0);
+  await expect(lattice.locator("[data-flow-next]")).toHaveCount(1);
   await layTool(design.id, "free");
   await expect(card(design.id)).toHaveClass(/is-free/);
   expect((await floats()).every(Boolean)).toBeTruthy();
-  await expect(card(design.id).locator('[data-sec-lay="free"]')).toHaveAttribute("aria-pressed", "true");
+  await expect(card(design.id).locator('.sec-face-tools [data-sec-lay="free"]')).toHaveAttribute("aria-checked", "true");
+  await expect(lattice).toHaveCount(0);
   await page.screenshot({ path: `${SHOTS}/14_free-floating-night.png` });
   await layTool(design.id, "grid");
   expect((await floats()).some(Boolean)).toBeFalsy();
-  await closeTools(design.id);
+  await expect(lattice).toHaveCount(1);
+  // the pointer leaves the switch and nothing keeps the focus, as after the tools are put away
+  await page.mouse.move(2, 400);
+  await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur?.());
+  await settle(page, 400);
 
   // one card unlocked: it floats over the others, which close up under it
   const noteId = await state<string>(`(s) => Object.values(s.notes).find((n) => n.sectionId === ${JSON.stringify(design.id)} && !n.about).id`);
