@@ -274,6 +274,118 @@ body.is-connecting .section-card {
     animation: none;
   }
 }
+/* how the cards lie, on the face beside the menu: Grid or Free, the one in force pressed (2026-12-11) */
+.sec-face-lay {
+  display: inline-flex;
+  align-items: center;
+  gap: 1px;
+  padding: 1px;
+  margin-right: var(--space-2);
+  border-radius: var(--radius-card);
+  box-shadow: inset 0 0 0 1px var(--line);
+}
+.sec-face-lay-opt {
+  height: 26px;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 0 8px 0 6px;
+  border: 0;
+  border-radius: calc(var(--radius-card) - 1px);
+  background: transparent;
+  color: var(--ink-soft);
+  font: 600 var(--text-12) / 1 var(--font-sans);
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+  transition: transform var(--dur-press) var(--ease-out-soft);
+}
+@media (hover: hover) {
+  .sec-face-lay-opt:not(:disabled, .is-on):hover {
+    background: color-mix(in srgb, var(--color-frost) 8%, transparent);
+    color: var(--ink);
+  }
+}
+.sec-face-lay-opt:not(:disabled):active {
+  transform: scale(0.94);
+}
+.sec-face-lay-opt.is-on {
+  color: var(--ink);
+  background: var(--paper-raised);
+  box-shadow: inset 0 0 0 1px var(--face-line);
+  cursor: default;
+}
+.sec-face-lay-opt:disabled:not(.is-on) {
+  opacity: 0.45;
+  cursor: default;
+}
+.sec-face-lay-opt:focus-visible {
+  outline: 2px solid var(--color-pulse);
+  outline-offset: 1px;
+}
+/* a narrow section keeps the two picks and drops their words */
+@container sechead (max-width: 520px) {
+  .sec-face-lay-opt > span {
+    display: none;
+  }
+  .sec-face-lay-opt {
+    padding: 0 6px;
+  }
+}
+
+/* the organized grid, drawn under the cards (FlowLattice.tsx): its shelves, the edge it wraps at, and the next
+   card's slot. Shown while the section is in use, while a card is carried in it, and while the pointer is on Grid */
+.flow-lattice {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity var(--dur-quick) var(--ease-out-soft);
+}
+.section-card.active .flow-lattice,
+.section-content.is-docking .flow-lattice,
+.section-card:has(.sec-face-lay-opt[data-sec-lay="grid"]:hover) .flow-lattice {
+  opacity: 1;
+}
+.flow-shelf {
+  position: absolute;
+  border-radius: var(--radius-card);
+  background: color-mix(in srgb, var(--color-frost) 4%, transparent);
+  box-shadow: inset 0 0 0 1.5px color-mix(in srgb, var(--color-frost) 7%, transparent);
+}
+.flow-edge {
+  position: absolute;
+  width: 0;
+  border-left: 2px dashed var(--line);
+}
+.flow-next {
+  position: absolute;
+  display: grid;
+  place-items: center;
+  border: 2px dashed var(--line-strong);
+  border-radius: var(--radius-card);
+  color: var(--color-dim);
+}
+.flow-next-name {
+  padding: var(--space-1) var(--space-3);
+  border-radius: var(--radius-pill);
+  background: var(--paper-raised);
+  box-shadow: 0 0 0 1px var(--line);
+  font: 600 var(--text-12) / 1.4 var(--font-sans);
+  white-space: nowrap;
+  opacity: 0.7;
+}
+@media (prefers-reduced-motion: reduce) {
+  .flow-lattice {
+    transition: none;
+  }
+}
+/* #/design: a card standing on the lattice */
+.design-lattice-card {
+  position: absolute;
+  border-radius: var(--radius-card);
+  background: var(--paper-raised);
+  box-shadow: inset 0 0 0 1px var(--face-line);
+}
 /* top right of the face: the menu and Archive (28 px presses on a 42 px edge) */
 .sec-face-tools {
   margin-left: auto;
@@ -541,20 +653,6 @@ body.is-connecting .sec-face-tools,
   align-items: center;
   height: 32px;
   flex: none;
-}
-/* how the cards lie: two choices, the one in force pressed (an organized grid, or free-floating) */
-.sec-lay {
-  display: inline-flex;
-  align-items: center;
-  gap: 1px;
-  margin-left: var(--space-2);
-  padding-left: var(--space-2);
-  border-left: 1px solid var(--line);
-}
-.sec-tool.sec-lay-opt.is-on {
-  color: var(--ink);
-  background: color-mix(in srgb, var(--color-raise) 80%, transparent);
-  box-shadow: inset 0 0 0 1px var(--face-line);
 }
 .sec-layout-items {
   display: flex;

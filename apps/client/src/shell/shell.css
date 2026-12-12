@@ -1976,6 +1976,10 @@ body.is-carrying * {
 .tool-run.is-place .tool-btn {
   color: var(--color-frost);
 }
+/* a pick in force among the tools for where you are (Grid or Free) */
+.tool-run.is-place .tool-btn.is-on {
+  background: color-mix(in srgb, var(--color-frost) 14%, transparent);
+}
 .tool-btn.is-empty {
   color: var(--color-dim);
 }

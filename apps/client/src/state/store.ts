@@ -388,6 +388,20 @@ export interface SectionFlow {
   scale: Map<string, number>;
   /** of those, the ones that stand the section's height by being that tall (a note, a panel, a map): the `h` each has there */
   tall: Map<string, number>;
+  /** how the flow organizes the section, and will: drawn by components/FlowLattice.tsx */
+  lattice: FlowLattice;
+}
+
+/**
+ * The organized grid's own lines, in content px: the room the flow wraps in (from `x0` to `limit`, between the
+ * columns docked to the sides), each shelf it has packed (top and height), and the slot a new card (a new note's
+ * size) would take next.
+ */
+export interface FlowLattice {
+  x0: number;
+  limit: number;
+  shelves: { y: number; h: number }[];
+  next: { x: number; y: number; w: number; h: number };
 }
 
 /** the most of a section's width a side's column of docked cards takes */
@@ -458,7 +472,7 @@ export const liveFit = new Map<string, number>();
 function computeSectionFlow(st: AppState, sectionId: string): SectionFlow {
   // a section at any depth: one in view, or one drawn in miniature inside a section that is a grid
   const sec = st.sections[sectionId] ?? st.allSections[sectionId];
-  if (!sec) return { pos: new Map(), fit: 1, clipped: false, extent: { w: 0, h: 0 }, availW: 0, scale: new Map(), tall: new Map() };
+  if (!sec) return { pos: new Map(), fit: 1, clipped: false, extent: { w: 0, h: 0 }, availW: 0, scale: new Map(), tall: new Map(), lattice: { x0: 0, limit: 0, shelves: [], next: { x: 0, y: 0, w: 0, h: 0 } } };
   const card = sectionBaseRect(sec.virtual ? st.grid : (st.grids[sec.parent ?? ROOT] ?? DEFAULT_GRID), sec);
   if (!Number.isFinite(card.w) || !Number.isFinite(card.h)) {
     // a section whose tracks haven't arrived yet: lay out plainly, at full size
@@ -491,7 +505,7 @@ function computeSectionFlow(st: AppState, sectionId: string): SectionFlow {
   }
   const b = best!;
   const clipped = b.fit < MIN_FIT;
-  return { pos: b.pos, scale: b.scale, tall: b.tall, extent: b.extent, availW: b.availW, fit: expanded ? 1 : Math.max(MIN_FIT, b.fit), clipped: !expanded && clipped };
+  return { pos: b.pos, scale: b.scale, tall: b.tall, lattice: b.lattice, extent: b.extent, availW: b.availW, fit: expanded ? 1 : Math.max(MIN_FIT, b.fit), clipped: !expanded && clipped };
 }
 
 /**
@@ -507,7 +521,7 @@ function flowAt(
   availW: number,
   availH = Infinity,
   as?: { id: string; float: boolean; side?: "left" | "right" },
-): { pos: Map<string, { x: number; y: number }>; scale: Map<string, number>; tall: Map<string, number>; extent: { w: number; h: number } } {
+): { pos: Map<string, { x: number; y: number }>; scale: Map<string, number>; tall: Map<string, number>; extent: { w: number; h: number }; lattice: FlowLattice } {
   const sectionId = sec.id;
   const out = new Map<string, { x: number; y: number }>();
   const scale = new Map<string, number>();
@@ -569,8 +583,9 @@ function flowAt(
   let x = x0;
   let y = 0;
   let shelfH = 0;
-  for (const o of docked) {
-    const { w, h } = objectPixelSize(o);
+  const shelves: { y: number; h: number }[] = [];
+  /** where the next card of this size goes: along the shelf, or onto a new one, round the floaters */
+  const place = (w: number, h: number) => {
     let guard = 0;
     while (guard++ < 80) {
       if (x > x0 && x + w > limit) {
@@ -590,7 +605,18 @@ function flowAt(
         shelfH = 0;
       }
     }
+    return { x, y };
+  };
+  const shelve = (top: number, h: number) => {
+    const last = shelves[shelves.length - 1];
+    if (last && last.y === top) last.h = Math.max(last.h, h);
+    else shelves.push({ y: top, h });
+  };
+  for (const o of docked) {
+    const { w, h } = objectPixelSize(o);
+    place(w, h);
     out.set(o.id, { x, y });
+    shelve(y, h);
     extW = Math.max(extW, x + w);
     extH = Math.max(extH, y + h);
     x += w + FLOW_GAP;
@@ -600,7 +626,10 @@ function flowAt(
     extW = Math.max(extW, f.x + f.w);
     extH = Math.max(extH, f.y + f.h);
   }
-  return { pos: out, scale, tall, extent: { w: extW + CONTENT_PAD * 2, h: extH + CONTENT_PAD * 2 } };
+  const nextW = Math.min(NOTE_W, Math.max(120, limit - x0));
+  const at = place(nextW, NOTE_H);
+  const lattice: FlowLattice = { x0, limit, shelves, next: { ...at, w: nextW, h: NOTE_H } };
+  return { pos: out, scale, tall, lattice, extent: { w: extW + CONTENT_PAD * 2, h: extH + CONTENT_PAD * 2 } };
 }
 
 /** the scale a card docked to a side of its section is drawn at there (1 for any other card) */

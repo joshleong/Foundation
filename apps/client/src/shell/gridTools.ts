@@ -27,12 +27,14 @@ import {
   createMap,
   createTable,
   getObject,
+  isGridSection,
   isPanel,
   leafSection,
   requestSnap,
   setActiveSection,
   setObjectPlace,
   setSectionChrome,
+  setSectionFree,
   type AnyObject,
 } from "../state/store";
 import { setUi } from "../state/ui";
@@ -137,6 +139,9 @@ export interface ToolPlace {
   sectionId: string;
   objectId: string | null;
   viewer: boolean;
+  /** the section in use is free-floating (Section.free), its host app, if it has one, and whether it is a grid of sections */
+  free?: boolean;
+  hosted?: boolean;
 }
 export interface PlaceTool {
   id: string;
@@ -174,9 +179,18 @@ export function contextTools(p: ToolPlace): PlaceTool[] {
   }
   if (p.level === "section" && !p.far) {
     const id = leafSection(p.sectionId);
+    // how its cards lie, beside Fill the screen (2026-12-11, Josh: "modes of layout on the board that you can switch in between")
+    const lay: PlaceTool[] =
+      p.viewer || p.hosted || isGridSection(id)
+        ? []
+        : [
+            { id: "lay-grid", label: "Grid: cards make room for each other", glyph: "⌗", on: !p.free, run: () => setSectionFree(id, false) },
+            { id: "lay-free", label: "Free: cards stand where you put them and may overlap", glyph: "✥", on: !!p.free, run: () => setSectionFree(id, true) },
+          ];
     return [
       ...(p.viewer ? [] : [{ id: "tools", label: "The section's tools", glyph: "≡", run: () => setSectionChrome(id) }]),
       { id: "neuron", label: "Neuron view: what flows in and out of the section", glyph: "⌬", run: () => openNeuron({ kind: "section", id }) },
+      ...lay,
       { id: "frame", label: "Fill the screen with it", glyph: "⤢", run: () => requestSnap({ kind: "section", id }) },
     ];
   }
