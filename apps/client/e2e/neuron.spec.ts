@@ -12,8 +12,8 @@
  *  3. a connector whose system isn't configured says why, in the system's words, and offers nothing to pull
  *  (2026-12-02) vehicles on the live roads, a shape per kind of data; the words ride the road itself; rolled over, a
  *  vehicle pulls off to the side and a callout says what it carries. (2026-12-11, DESIGN.md row 12s) the roads are
- *  hairlines on a sand garden: a live one a bundle of strands, a potential one dotted, each an S-curve; the sand is
- *  drawn under the stage. Under the subject, where its app's code lives and its connections over time:
+ *  hairlines: a live one a bundle of strands, a potential one dotted, each an S-curve. (2026-12-12) white over
+ *  Today's room: each road starts at a source mark and stops at a bar, chevrons say which way a real one flows. Under the subject, where its app's code lives and its connections over time:
  *  a wire taken off from there, the taking off undone and redone, and put back from its entry.
  *  4. an app behind a sign-in (a page of the built-in browser, as PartForm is): not live, the card has a first
  *     press in its middle; the view says the page isn't open and offers Go live; live, the table on its page is
@@ -114,13 +114,21 @@ test("1 · #/design: lanes by type, packets only where something flows, a connec
     const nodes = await view.locator(".neuron-node").count();
     await expect(view.locator("g.neuron-road")).toHaveCount(nodes);
     await expect.poll(() => view.locator("g.neuron-road path.neuron-road-core").evaluateAll((ps) => ps.every((p) => (p.getAttribute("d") ?? "").startsWith("M")))).toBe(true);
-    // the type's tone is on the road's end at the node: cad and text differ
-    const tone = (id: string) => view.locator(`g.neuron-road[data-road="${id}"] .neuron-road-end`).evaluate((e) => getComputedStyle(e).fill);
+    // the type's tone is in the road's threads: cad and text differ
+    const tone = (id: string) => view.locator(`g.neuron-road[data-road="${id}"] .neuron-road-strand`).first().evaluate((e) => getComputedStyle(e).stroke);
     expect(await tone("in:l1")).not.toBe(await tone("in:l2"));
-    // the sand is drawn under the stage, as large as what can be seen of it
-    const sand = (await view.locator("canvas[data-neuron-sand]").boundingBox())!;
-    expect(sand.width).toBeGreaterThan(400);
-    expect(sand.height).toBeGreaterThan(300);
+    // Today's room is under the stage, as large as what can be seen of it, and the words over it are white
+    const room = (await view.locator("[data-neuron-room]").boundingBox())!;
+    expect(room.width).toBeGreaterThan(400);
+    expect(room.height).toBeGreaterThan(300);
+    expect(await view.locator(".neuron-head-what").evaluate((e) => getComputedStyle(e).color)).toMatch(/^(rgba?\(255, 255, 255|color\(srgb 1 1 1)/);
+    // every road starts at a source mark and stops at a bar; a real one says which way it flows, a potential one doesn't
+    const roadsN = await view.locator("g.neuron-road").count();
+    await expect(view.locator("g.neuron-road [data-neuron-start-mark]")).toHaveCount(roadsN);
+    await expect(view.locator("g.neuron-road [data-neuron-stop-mark]")).toHaveCount(roadsN);
+    expect(await view.locator("g.neuron-road:not(.is-maybe) .neuron-road-core").evaluateAll((ps) => ps.every((p) => (p.getAttribute("marker-mid") ?? "").startsWith("url(")))).toBe(true);
+    expect(await view.locator("g.neuron-road.is-maybe .neuron-road-core").evaluateAll((ps) => ps.every((p) => !p.getAttribute("marker-mid")))).toBe(true);
+    expect(await view.locator("g.neuron-road.is-maybe .neuron-road-start-dot").evaluateAll((ds) => ds.every((d) => getComputedStyle(d).fill === "none"))).toBe(true);
     // vehicles ride only a road whose source holds a value (the note's text isn't a panel's output), in its type's shape
     await expect(view.locator('g.neuron-road[data-road="in:l1"] .neuron-vehicle')).toHaveCount(3);
     await expect(view.locator('g.neuron-road[data-road="in:l2"] .neuron-vehicle')).toHaveCount(0);

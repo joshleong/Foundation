@@ -97,7 +97,7 @@ export function DataFigure({ type, real, className }: { type: string | undefined
           <circle {...line} cx={32} cy={34} r={23} />
           <path d="M32 5.5L34.5 10H29.5Z" fill="currentColor" />
           {disc(32, 34, 14)}
-          <path d="M32 24V44M28.5 40.5L32 44L35.5 40.5" fill="none" stroke={real ? "var(--sand-ground)" : "currentColor"} strokeWidth={1.3} strokeLinecap="round" strokeLinejoin="round" />
+          <path d="M32 24V44M28.5 40.5L32 44L35.5 40.5" fill="none" stroke={real ? "var(--color-room-shade)" : "currentColor"} strokeWidth={1.3} strokeLinecap="round" strokeLinejoin="round" />
         </>
       )}
       {kind === "place" && (
