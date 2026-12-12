@@ -1,6 +1,6 @@
 import { useState, type CSSProperties, type ReactNode } from "react";
 import { FlipGlyph, MoreDots, Picture, StackPile } from "../components/MediaView";
-import { NeuronGlyph } from "../neuron/NeuronGlyph";
+import { ExpandGlyph } from "../components/Fullscreen";
 import { pileUnder, WHOLE, type Crop, type Fit } from "../lib/mediaStack";
 
 /**
@@ -60,8 +60,9 @@ function PictureCard({ w, h, pics, fit, crop, hover, lift, state, at = 0, onFlip
             {pics.length}
           </button>
         )}
-        <button type="button" className="icon-btn neuron-btn" aria-label="Neuron view">
-          <NeuronGlyph size={14} />
+        {/* full screen: the picture, or the pile as a gallery; Neuron view is in More (2026-12-11) */}
+        <button type="button" className="icon-btn fs-open" aria-label={many ? "See them all" : "See the picture"} data-tip={many ? "See them all" : "See the picture"}>
+          <ExpandGlyph />
         </button>
         <button type="button" className="icon-btn media-more" aria-label="More">
           <MoreDots />

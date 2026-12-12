@@ -17,6 +17,7 @@
  */
 
 import * as Y from "yjs";
+import { CAD_NOTES_SHOWN, cadNoteFrom, cadNotesByCard, setCadNote, type CadNote } from "./cadnotes.ts";
 import { boardMaps, noteTextOf, readTracks, setNoteText, tableCellMap, tableCellsOf, type GridTracks, type LinkDoc, type MapDoc, type MediaDoc, type NoteDoc, type PanelDoc, type PanelKind, type Port, type SectionDoc, type TableDoc } from "./index.ts";
 
 export const KEPT_GRID_FORMAT = "foundation.kept-grid";
@@ -27,7 +28,9 @@ export const KEPT_PANELS = ["link", "app", "file", "node"] as const satisfies re
 
 export type KeptNote = NoteDoc & { text: string };
 export type KeptTable = TableDoc & { cells: Record<string, string> };
-export type KeptCard = KeptNote | KeptTable | MapDoc | MediaDoc | PanelDoc;
+/** a file card with what was drawn on its model (cadnotes.ts), on the card so the file reads card by card */
+export type KeptPanel = PanelDoc & { drawn?: CadNote[] };
+export type KeptCard = KeptNote | KeptTable | MapDoc | MediaDoc | KeptPanel;
 
 export interface KeptGrid {
   format: typeof KEPT_GRID_FORMAT;
@@ -254,15 +257,17 @@ function portsOf(v: unknown): Port[] | null {
   return out;
 }
 
-function panelFrom(v: Rec): PanelDoc | null {
+function panelFrom(v: Rec): KeptPanel | null {
   const base = baseOf(v);
   const wh = size(v);
   const panel = oneOf(v.panel, KEPT_PANELS);
   const ports = portsOf(v.ports);
   if (!base || !wh || !panel || !ports) return null;
-  return clean<PanelDoc>({
+  const drawn = panel === "file" && Array.isArray(v.drawn) ? v.drawn.slice(0, CAD_NOTES_SHOWN).map(cadNoteFrom).filter((n): n is CadNote => !!n) : [];
+  return clean<KeptPanel>({
     ...base,
     kind: "panel",
+    drawn: drawn.length ? drawn : undefined,
     panel,
     ...wh,
     ports,
@@ -335,13 +340,14 @@ export function keepGrid(doc: Y.Doc, o: { name: string; builtBy: string[]; keptA
   }
   const kept = new Set(sections.map((s) => s.id));
   const cards: KeptCard[] = [];
+  const drawn = cadNotesByCard(doc);
   for (const raw of m.objects.values()) {
     const r = raw as unknown as Rec;
     if (!kept.has(String(r.sectionId))) {
       leave("card in an archived section");
       continue;
     }
-    const withWords = r.kind === "note" && r.ref === undefined ? { ...r, text: noteTextOf(doc, raw as NoteDoc) } : r.kind === "table" ? { ...r, cells: tableCellsOf(doc, String(r.id)) } : r;
+    const withWords = r.kind === "note" && r.ref === undefined ? { ...r, text: noteTextOf(doc, raw as NoteDoc) } : r.kind === "table" ? { ...r, cells: tableCellsOf(doc, String(r.id)) } : r.kind === "panel" ? { ...r, drawn: drawn.get(String(r.id)) } : r;
     const card = keptCardFrom(withWords);
     if (!card) {
       leave(r.kind === "panel" ? String(r.panel) : r.kind === "note" && r.ref !== undefined ? "note page" : String(r.kind));
@@ -478,6 +484,10 @@ export function layKeptGrid(doc: Y.Doc, grid: KeptGrid, fresh: (prefix: string) 
       for (const [k, raw] of Object.entries(cells)) map.set(k, raw);
     } else if (c.kind === "map") {
       m.objects.set(nid, { ...c, id: nid, sectionId, sourceTableId: c.sourceTableId ? (card.get(c.sourceTableId) ?? null) : null });
+    } else if (c.kind === "panel") {
+      const { drawn, ...rest } = c;
+      m.objects.set(nid, { ...rest, id: nid, sectionId });
+      for (const n of drawn ?? []) setCadNote(doc, nid, n);
     } else {
       m.objects.set(nid, { ...c, id: nid, sectionId });
     }

@@ -1,7 +1,7 @@
 {
   "about": "Foundation's plan as a kanban. GitHub issues are where the team moves cards; this file is the local copy the app shows in Settings → Plan. `npm run plan:push` writes it to GitHub, `npm run plan:pull` reads the issues back. Columns: needs-you (waits on a person: a key, an install, a decision), backlog, next, doing, review (built, waiting to merge or to be checked by a person), done.",
   "repo": "joshleong/Foundation",
-  "syncedAt": "2026-12-11T04:15:09.881Z",
+  "syncedAt": "2026-12-11T07:14:32.902Z",
   "columns": [
     {
       "id": "needs-you",
@@ -134,7 +134,8 @@
       "milestone": "polish",
       "area": "design",
       "status": "next",
-      "body": "Josh, 2026-12-10: \"I'd like to do a comprehensive look at our design language. I think we're not in a bad place with the overall design of foundation, but it's required multiple hand smithing to get it in the right place.\"\n\nFrom the audit of the design language of 2026-12-10 (counts measured by script over `apps/client/src` and `packages/ui/src`; 132 of his corrections read from the commit log and DESIGN.md and sorted into classes).\n\nChrome drawn per primitive is the largest class of hand correction (26 of 132). Today there are 18 button heights for two height tokens and 41 chrome combinations over 59 card rules, and the standard's measures (36, 30, 40, 104 px, 140 ms) are not tokens.\n\nDone when every card renders its bar and tray through the shared parts on tokens for those measures, and a browser check holds each primitive's bar and tray to the note's in day and night."
+      "body": "Josh, 2026-12-10: \"I'd like to do a comprehensive look at our design language. I think we're not in a bad place with the overall design of foundation, but it's required multiple hand smithing to get it in the right place.\"\n\nFrom the audit of the design language of 2026-12-10 (counts measured by script over `apps/client/src` and `packages/ui/src`; 132 of his corrections read from the commit log and DESIGN.md and sorted into classes).\n\nChrome drawn per primitive is the largest class of hand correction (26 of 132). Today there are 18 button heights for two height tokens and 41 chrome combinations over 59 card rules, and the standard's measures (36, 30, 40, 104 px, 140 ms) are not tokens.\n\nDone when every card renders its bar and tray through the shared parts on tokens for those measures, and a browser check holds each primitive's bar and tray to the note's in day and night.",
+      "issue": 365
     },
     {
       "id": "design-geometry-check",
@@ -143,7 +144,8 @@
       "milestone": "polish",
       "area": "design",
       "status": "next",
-      "body": "Josh, 2026-12-10: \"I'd like to do a comprehensive look at our design language. I think we're not in a bad place with the overall design of foundation, but it's required multiple hand smithing to get it in the right place.\"\n\nFrom the audit of the design language of 2026-12-10 (counts measured by script over `apps/client/src` and `packages/ui/src`; 132 of his corrections read from the commit log and DESIGN.md and sorted into classes).\n\nClipped or covered things are the second class (19 of 132). There are 54 raw z-index values for a layer order DESIGN.md §8 writes as a sentence, and three unrelated layers share one value.\n\nDone when a browser check over `#/design` and a seeded board proves every visible control lies inside its container and the window and is on top at its centre, at 260, 400 and 560 px and two zooms; z-index is `--z-*` tokens with a count that may only fall."
+      "body": "Josh, 2026-12-10: \"I'd like to do a comprehensive look at our design language. I think we're not in a bad place with the overall design of foundation, but it's required multiple hand smithing to get it in the right place.\"\n\nFrom the audit of the design language of 2026-12-10 (counts measured by script over `apps/client/src` and `packages/ui/src`; 132 of his corrections read from the commit log and DESIGN.md and sorted into classes).\n\nClipped or covered things are the second class (19 of 132). There are 54 raw z-index values for a layer order DESIGN.md §8 writes as a sentence, and three unrelated layers share one value.\n\nDone when a browser check over `#/design` and a seeded board proves every visible control lies inside its container and the window and is on top at its centre, at 260, 400 and 560 px and two zooms; z-index is `--z-*` tokens with a count that may only fall.",
+      "issue": 366
     },
     {
       "id": "one-pick-ring",
@@ -152,7 +154,8 @@
       "milestone": "polish",
       "area": "design",
       "status": "next",
-      "body": "Josh, 2026-12-10: \"I'd like to do a comprehensive look at our design language. I think we're not in a bad place with the overall design of foundation, but it's required multiple hand smithing to get it in the right place.\"\n\nFrom the audit of the design language of 2026-12-10 (counts measured by script over `apps/client/src` and `packages/ui/src`; 132 of his corrections read from the commit log and DESIGN.md and sorted into classes).\n\nWhat is picked being outlined twice, too heavy or a pixel off is the third class (15 of 132). The ring tokens appear in 10 declarations, against 46 selection treatments in 30 files and 263 rings drawn as box-shadows in 12 widths. The table's ring is 2 px where the skill says 1 px: Josh to say which holds for a sheet.\n\nDone when one part draws the pick ring and one the focus ring, a lint holds selection and focus selectors to them, and a browser check picks every primitive and measures one ring within half a pixel."
+      "body": "Josh, 2026-12-10: \"I'd like to do a comprehensive look at our design language. I think we're not in a bad place with the overall design of foundation, but it's required multiple hand smithing to get it in the right place.\"\n\nFrom the audit of the design language of 2026-12-10 (counts measured by script over `apps/client/src` and `packages/ui/src`; 132 of his corrections read from the commit log and DESIGN.md and sorted into classes).\n\nWhat is picked being outlined twice, too heavy or a pixel off is the third class (15 of 132). The ring tokens appear in 10 declarations, against 46 selection treatments in 30 files and 263 rings drawn as box-shadows in 12 widths. The table's ring is 2 px where the skill says 1 px: Josh to say which holds for a sheet.\n\nDone when one part draws the pick ring and one the focus ring, a lint holds selection and focus selectors to them, and a browser check picks every primitive and measures one ring within half a pixel.",
+      "issue": 367
     },
     {
       "id": "design-scale-ratchets",
@@ -161,7 +164,8 @@
       "milestone": "polish",
       "area": "design",
       "status": "next",
-      "body": "Josh, 2026-12-10: \"I'd like to do a comprehensive look at our design language. I think we're not in a bad place with the overall design of foundation, but it's required multiple hand smithing to get it in the right place.\"\n\nFrom the audit of the design language of 2026-12-10 (counts measured by script over `apps/client/src` and `packages/ui/src`; 132 of his corrections read from the commit log and DESIGN.md and sorted into classes).\n\nColour has had a failing test since 2026-11-07 and held (8 raw colours left). The families without one drifted: 450 off-scale spacings, 78 off-scale type sizes, 36 radii, 359 shadows, 151 durations, 51 easings.\n\nNeeds Josh first: whether 6 px (134 uses) and a 15 or 18 px type size become steps of the scale or are ruled out. Done when each family has a ceiling at today's count in `npm test`, and `App.css`, `live.css` and `shell.css` are cleaned first."
+      "body": "Josh, 2026-12-10: \"I'd like to do a comprehensive look at our design language. I think we're not in a bad place with the overall design of foundation, but it's required multiple hand smithing to get it in the right place.\"\n\nFrom the audit of the design language of 2026-12-10 (counts measured by script over `apps/client/src` and `packages/ui/src`; 132 of his corrections read from the commit log and DESIGN.md and sorted into classes).\n\nColour has had a failing test since 2026-11-07 and held (8 raw colours left). The families without one drifted: 450 off-scale spacings, 78 off-scale type sizes, 36 radii, 359 shadows, 151 durations, 51 easings.\n\nNeeds Josh first: whether 6 px (134 uses) and a 15 or 18 px type size become steps of the scale or are ruled out. Done when each family has a ceiling at today's count in `npm test`, and `App.css`, `live.css` and `shell.css` are cleaned first.",
+      "issue": 368
     },
     {
       "id": "design-md-language-and-log",
@@ -170,7 +174,8 @@
       "milestone": "polish",
       "area": "design",
       "status": "next",
-      "body": "Josh, 2026-12-10: \"I'd like to do a comprehensive look at our design language. I think we're not in a bad place with the overall design of foundation, but it's required multiple hand smithing to get it in the right place.\"\n\nFrom the audit of the design language of 2026-12-10 (counts measured by script over `apps/client/src` and `packages/ui/src`; 132 of his corrections read from the commit log and DESIGN.md and sorted into classes).\n\nDESIGN.md is 269 KB with 148 component rows, most a dated record of one review, one line 15,579 characters long. A rule Josh gives about one surface stays in that surface's row, and the next surface is built without it.\n\nDone when DESIGN.md states each rule once and points at the token or test that holds it, and the dated rows are a design log in which each entry names the rule it became. Nothing he said is lost."
+      "body": "Josh, 2026-12-10: \"I'd like to do a comprehensive look at our design language. I think we're not in a bad place with the overall design of foundation, but it's required multiple hand smithing to get it in the right place.\"\n\nFrom the audit of the design language of 2026-12-10 (counts measured by script over `apps/client/src` and `packages/ui/src`; 132 of his corrections read from the commit log and DESIGN.md and sorted into classes).\n\nDESIGN.md is 269 KB with 148 component rows, most a dated record of one review, one line 15,579 characters long. A rule Josh gives about one surface stays in that surface's row, and the next surface is built without it.\n\nDone when DESIGN.md states each rule once and points at the token or test that holds it, and the dated rows are a design log in which each entry names the rule it became. Nothing he said is lost.",
+      "issue": 369
     },
     {
       "id": "reduced-motion-stops-loops",
@@ -179,7 +184,8 @@
       "milestone": "polish",
       "area": "design",
       "status": "next",
-      "body": "Josh, 2026-12-10: \"I'd like to do a comprehensive look at our design language. I think we're not in a bad place with the overall design of foundation, but it's required multiple hand smithing to get it in the right place.\"\n\nFrom the audit of the design language of 2026-12-10 (counts measured by script over `apps/client/src` and `packages/ui/src`; 132 of his corrections read from the commit log and DESIGN.md and sorted into classes).\n\nThe global reduced-motion rule shortens animations to 1 ms and sets no iteration count, so 33 of 80 infinite animations would keep cycling (read from the code, not seen in a browser). 65 durations and 51 easings are raw values.\n\nDone when the global rule stops loops, each of the 33 is checked in a browser with reduced motion on, and the linger is a `--dur-*` token."
+      "body": "Josh, 2026-12-10: \"I'd like to do a comprehensive look at our design language. I think we're not in a bad place with the overall design of foundation, but it's required multiple hand smithing to get it in the right place.\"\n\nFrom the audit of the design language of 2026-12-10 (counts measured by script over `apps/client/src` and `packages/ui/src`; 132 of his corrections read from the commit log and DESIGN.md and sorted into classes).\n\nThe global reduced-motion rule shortens animations to 1 ms and sets no iteration count, so 33 of 80 infinite animations would keep cycling (read from the code, not seen in a browser). 65 durations and 51 easings are raw values.\n\nDone when the global rule stops loops, each of the 33 is checked in a browser with reduced motion on, and the linger is a `--dur-*` token.",
+      "issue": 370
     },
     {
       "id": "specimens-every-theme",
@@ -188,7 +194,8 @@
       "milestone": "polish",
       "area": "design",
       "status": "next",
-      "body": "Josh, 2026-12-10: \"I'd like to do a comprehensive look at our design language. I think we're not in a bad place with the overall design of foundation, but it's required multiple hand smithing to get it in the right place.\"\n\nFrom the audit of the design language of 2026-12-10 (counts measured by script over `apps/client/src` and `packages/ui/src`; 132 of his corrections read from the commit log and DESIGN.md and sorted into classes).\n\nNight or room missed is a class of its own (7 of 132), and night is checked today by turning the orb. Only 3 of 30 specimen files show more than one theme; the four shadow tokens have no night value; the night surfaces are close to indistinguishable.\n\nDone when every chapter of `#/design` draws its specimen in each theme at once, a test holds the tone step between night surfaces, and the shadows have night values."
+      "body": "Josh, 2026-12-10: \"I'd like to do a comprehensive look at our design language. I think we're not in a bad place with the overall design of foundation, but it's required multiple hand smithing to get it in the right place.\"\n\nFrom the audit of the design language of 2026-12-10 (counts measured by script over `apps/client/src` and `packages/ui/src`; 132 of his corrections read from the commit log and DESIGN.md and sorted into classes).\n\nNight or room missed is a class of its own (7 of 132), and night is checked today by turning the orb. Only 3 of 30 specimen files show more than one theme; the four shadow tokens have no night value; the night surfaces are close to indistinguishable.\n\nDone when every chapter of `#/design` draws its specimen in each theme at once, a test holds the tone step between night surfaces, and the shadows have night values.",
+      "issue": 371
     },
     {
       "id": "menus-through-one",
@@ -197,7 +204,8 @@
       "milestone": "polish",
       "area": "design",
       "status": "next",
-      "body": "Josh, 2026-12-10: \"I'd like to do a comprehensive look at our design language. I think we're not in a bad place with the overall design of foundation, but it's required multiple hand smithing to get it in the right place.\"\n\nFrom the audit of the design language of 2026-12-10 (counts measured by script over `apps/client/src` and `packages/ui/src`; 132 of his corrections read from the commit log and DESIGN.md and sorted into classes).\n\nMenus are a class of correction (7 of 132). Eight components declare `role=\"menu\"` outside `ContextMenu`, so the seven-row page rule, tested only for the section menu, does not hold them.\n\nDone when those eight render through `ContextMenu` and `menuPages`, and a test proves a bar's menu and a paper's menu share no row."
+      "body": "Josh, 2026-12-10: \"I'd like to do a comprehensive look at our design language. I think we're not in a bad place with the overall design of foundation, but it's required multiple hand smithing to get it in the right place.\"\n\nFrom the audit of the design language of 2026-12-10 (counts measured by script over `apps/client/src` and `packages/ui/src`; 132 of his corrections read from the commit log and DESIGN.md and sorted into classes).\n\nMenus are a class of correction (7 of 132). Eight components declare `role=\"menu\"` outside `ContextMenu`, so the seven-row page rule, tested only for the section menu, does not hold them.\n\nDone when those eight render through `ContextMenu` and `menuPages`, and a test proves a bar's menu and a paper's menu share no row.",
+      "issue": 372
     },
     {
       "id": "pointer-hit-size",
@@ -206,7 +214,8 @@
       "milestone": "polish",
       "area": "design",
       "status": "next",
-      "body": "Josh, 2026-12-10: \"I'd like to do a comprehensive look at our design language. I think we're not in a bad place with the overall design of foundation, but it's required multiple hand smithing to get it in the right place.\"\n\nFrom the audit of the design language of 2026-12-10 (counts measured by script over `apps/client/src` and `packages/ui/src`; 132 of his corrections read from the commit log and DESIGN.md and sorted into classes).\n\nSmall targets are a class of correction (5 of 132). 22 pressable controls are declared under 24 × 24 px, and the only least-size rule is for touch.\n\nDone when `--hit-min` is a token, the 22 have a hit pad, and the geometry check measures hit boxes on screen at the canvas's zooms."
+      "body": "Josh, 2026-12-10: \"I'd like to do a comprehensive look at our design language. I think we're not in a bad place with the overall design of foundation, but it's required multiple hand smithing to get it in the right place.\"\n\nFrom the audit of the design language of 2026-12-10 (counts measured by script over `apps/client/src` and `packages/ui/src`; 132 of his corrections read from the commit log and DESIGN.md and sorted into classes).\n\nSmall targets are a class of correction (5 of 132). 22 pressable controls are declared under 24 × 24 px, and the only least-size rule is for touch.\n\nDone when `--hit-min` is a token, the 22 have a hit pad, and the geometry check measures hit boxes on screen at the canvas's zooms.",
+      "issue": 373
     },
     {
       "id": "token-names-resolve",
@@ -215,7 +224,8 @@
       "milestone": "polish",
       "area": "design",
       "status": "next",
-      "body": "Josh, 2026-12-10: \"I'd like to do a comprehensive look at our design language. I think we're not in a bad place with the overall design of foundation, but it's required multiple hand smithing to get it in the right place.\"\n\nFrom the audit of the design language of 2026-12-10 (counts measured by script over `apps/client/src` and `packages/ui/src`; 132 of his corrections read from the commit log and DESIGN.md and sorted into classes).\n\n`var(--font-mono)` is not a token, and three uses with no fallback leave their text in the parent's font. 17 alias names are used 576 times; `--accent` is ink and `--pulse` is green.\n\nDone when a test proves every `var()` names a token or a local property, the three fonts are fixed, and the aliases are migrated and removed."
+      "body": "Josh, 2026-12-10: \"I'd like to do a comprehensive look at our design language. I think we're not in a bad place with the overall design of foundation, but it's required multiple hand smithing to get it in the right place.\"\n\nFrom the audit of the design language of 2026-12-10 (counts measured by script over `apps/client/src` and `packages/ui/src`; 132 of his corrections read from the commit log and DESIGN.md and sorted into classes).\n\n`var(--font-mono)` is not a token, and three uses with no fallback leave their text in the parent's font. 17 alias names are used 576 times; `--accent` is ink and `--pulse` is green.\n\nDone when a test proves every `var()` names a token or a local property, the three fonts are fixed, and the aliases are migrated and removed.",
+      "issue": 374
     },
     {
       "id": "design-checklist-lint",
@@ -224,7 +234,8 @@
       "milestone": "polish",
       "area": "design",
       "status": "next",
-      "body": "Josh, 2026-12-10: \"I'd like to do a comprehensive look at our design language. I think we're not in a bad place with the overall design of foundation, but it's required multiple hand smithing to get it in the right place.\"\n\nFrom the audit of the design language of 2026-12-10 (counts measured by script over `apps/client/src` and `packages/ui/src`; 132 of his corrections read from the commit log and DESIGN.md and sorted into classes).\n\nDESIGN.md §9 states rules nothing checks: `title=` where `data-tip` is the rule, hover not gated on `(hover: hover)`, a native `<select>` in chrome, inline numeric styles.\n\nDone when one lint holds each with a ceiling at today's count."
+      "body": "Josh, 2026-12-10: \"I'd like to do a comprehensive look at our design language. I think we're not in a bad place with the overall design of foundation, but it's required multiple hand smithing to get it in the right place.\"\n\nFrom the audit of the design language of 2026-12-10 (counts measured by script over `apps/client/src` and `packages/ui/src`; 132 of his corrections read from the commit log and DESIGN.md and sorted into classes).\n\nDESIGN.md §9 states rules nothing checks: `title=` where `data-tip` is the rule, hover not gated on `(hover: hover)`, a native `<select>` in chrome, inline numeric styles.\n\nDone when one lint holds each with a ceiling at today's count.",
+      "issue": 375
     },
     {
       "id": "design-e2e-in-ci",
@@ -233,7 +244,8 @@
       "milestone": "polish",
       "area": "design",
       "status": "next",
-      "body": "Josh, 2026-12-10: \"I'd like to do a comprehensive look at our design language. I think we're not in a bad place with the overall design of foundation, but it's required multiple hand smithing to get it in the right place.\"\n\nFrom the audit of the design language of 2026-12-10 (counts measured by script over `apps/client/src` and `packages/ui/src`; 132 of his corrections read from the commit log and DESIGN.md and sorted into classes).\n\nForty browser specs read computed styles and twelve hit-test, each written after one of Josh's corrections, and no workflow runs them.\n\nDone when the look specs (chrome, carrier, lines, table, way back, and the geometry and pick checks when they exist) run in a workflow, on their own server and data, spending nothing."
+      "body": "Josh, 2026-12-10: \"I'd like to do a comprehensive look at our design language. I think we're not in a bad place with the overall design of foundation, but it's required multiple hand smithing to get it in the right place.\"\n\nFrom the audit of the design language of 2026-12-10 (counts measured by script over `apps/client/src` and `packages/ui/src`; 132 of his corrections read from the commit log and DESIGN.md and sorted into classes).\n\nForty browser specs read computed styles and twelve hit-test, each written after one of Josh's corrections, and no workflow runs them.\n\nDone when the look specs (chrome, carrier, lines, table, way back, and the geometry and pick checks when they exist) run in a workflow, on their own server and data, spending nothing.",
+      "issue": 376
     },
     {
       "id": "node-value-reaches-note",
@@ -3406,6 +3418,15 @@
       "issue": 299
     },
     {
+      "id": "cad-object-gizmo-cut-notes",
+      "title": "The CAD object: a tray of pills, Vision's axis gizmo, a cut through the part, and notes drawn on it for everyone on the grid",
+      "kind": "plan",
+      "milestone": "polish",
+      "area": "cad",
+      "status": "review",
+      "body": "Josh, 2026-12-11: \"Cad object footer needs serious design help, convert features into pills shorten descriptions do better diagrams and icons and provide appropriate padding. 3D control of cad object also needs help, please implement the great 3D gizmos we have in vision or etc to be able to position it in different axis's, also implement slicing, and drawing notes from vision\".\n\nBuilt: the tray as two lines of pills and icons at 260, 400 and 560 px; the axis gizmo (look from an axis end, iso, perspective or parallel, turn, tilt, fit, stand it up) on a card pointed at, picked or full screen; the cut across X, Y or Z, slid, flipped, filled with a hatched cap and its outline; strokes and words drawn on the model, kept in the board's `cadNotes` map (protocol cadnotes.ts), seen by everyone on the grid, undone with ⌘Z, carried with their card. Viewers look and do not draw. Full screen has all of it.\n\nChecked: apps/client/test/cad-object.test.ts, apps/server/test/cad-notes.test.ts, e2e/cad-object.spec.ts (day and night), docs/evidence/2026-12-11_cad-object/. Open: SPEC §7 \"The CAD object\"."
+    },
+    {
       "id": "note-format-menu",
       "title": "A note's formatting: block styles with icons, more of them, images and emoji in the words; its right-click menu narrow and about the words",
       "kind": "plan",
@@ -3482,8 +3503,17 @@
       "milestone": "primitives",
       "area": "notes",
       "status": "review",
-      "body": "Josh, 2026-12-09: \"add more work to the board for other agents to pick up, particularly in adding more primitives, hooking things up, add more agent harnesses, creating great user experience for primitives, making sure that chatform integrates well tags work well and agents work well in the grid, designing, testing and making sure everything works well, and can interface with other apps, like hosting vision projects, hosting airformdataroom projects.\"\n\nToday a list of things to do is typed in a note, where nothing can read which are done.\n\nName the shape first: a checklist card whose items are rows (text, done, who it is for, a date), so the same data is a table when wired out. Build: the card (tick with a press or Space, add with Enter, reorder by drag, the count done on its bar); an `out` port that carries its rows; tools `add_checklist`, `set_checklist_item`; who ticked a line is the session's to say, never the request's. An agent can tick only through the tool.\n\nCheck: server tests (viewer refused, `request_id`, who ticked); a browser spec with two people ticking the same list; the card on `#/design`, day and night, with the look in `design/critique.md`. Run it with the jstack skill (`.claude/skills/jstack/`).\n\n2026-12-10 (SPEC §0.65): built as rules and checks (Josh: certification is \"more like checklists and rules than tables\"): a checklist panel, its items in the board map `checklists` (the server's), each a rule or a check, open, passing, failing or not applicable, who set it from the session; tools add_checklist, read_checklist, add_checklist_items, set_checklist_item, remove_checklist_item; a rows port. Checked by apps/server/test/checklists.test.ts and in Chromium on #/design and a grid. Not yet: reorder by drag, a two-person browser spec.",
+      "body": "Josh, 2026-12-09: \"add more work to the board for other agents to pick up, particularly in adding more primitives, hooking things up, add more agent harnesses, creating great user experience for primitives, making sure that chatform integrates well tags work well and agents work well in the grid, designing, testing and making sure everything works well, and can interface with other apps, like hosting vision projects, hosting airformdataroom projects.\"\n\nToday a list of things to do is typed in a note, where nothing can read which are done.\n\nName the shape first: a checklist card whose items are rows (text, done, who it is for, a date), so the same data is a table when wired out. Build: the card (tick with a press or Space, add with Enter, reorder by drag, the count done on its bar); an `out` port that carries its rows; tools `add_checklist`, `set_checklist_item`; who ticked a line is the session's to say, never the request's. An agent can tick only through the tool.\n\nCheck: server tests (viewer refused, `request_id`, who ticked); a browser spec with two people ticking the same list; the card on `#/design`, day and night, with the look in `design/critique.md`. Run it with the jstack skill (`.claude/skills/jstack/`).\n\n2026-12-10 (SPEC §0.65): built as rules and checks (Josh: certification is \"more like checklists and rules than tables\"): a checklist panel, its items in the board map `checklists` (the server's), each a rule or a check, open, passing, failing or not applicable, who set it from the session; tools add_checklist, read_checklist, add_checklist_items, set_checklist_item, remove_checklist_item; a rows port. Checked by apps/server/test/checklists.test.ts and in Chromium on #/design and a grid. Not yet: reorder by drag, a two-person browser spec.\n\n2026-12-11: rules and tests on live rows (Josh: \"create new primitives such as rules cards and test cards based on the data structures in the Airform Cert … connected to the PartForm database … easy to understand the UL certification rules, and the tests that we are running to verify them\"). A checklist takes a table into its `parts` port (add_checklist rows_from, or connect); a rule's `scope` picks the rows it covers, a test `verifies` a rule and its `test` (present, is, one_of, matches, at_least, at_most) runs on each of them, live (protocol runChecklist). The card draws it as rules splitting into their tests: a terminal for the rows, a trunk with a junction per rule, each rule forking to its test cards with pass and fail counts and the first failing parts; lanes are highways with a card on roll-over. Checked by checklists.test.ts (live rows) and in Chromium on a stage grid and #/design, day and night (docs/evidence/2026-12-11_cert-highway). Not yet: Josh's own PartForm data run through it (the agent can now, with add_checklist rows_from on the critical parts table).",
       "issue": 332
+    },
+    {
+      "id": "wires-highways",
+      "title": "Wires are highways: dim at rest, brought forward with their data running when you point at or pick them",
+      "kind": "plan",
+      "milestone": "primitives",
+      "area": "wires",
+      "status": "review",
+      "body": "Josh, 2026-12-11: \"improve the visualization of data connections across the Grid, have them go in between the sections, visualize them more distinctly as a highway, reduce the view of them if we aren't selecting the objects, but make them more apparent and animate the live data going through them, don't used the dotted lines, use solid light lines that have solid lines flowing through them … when rolling over the lines have context menus that show up to indicate the data that is flowing through them.\"\n\nBuilt (DESIGN §5.1 rules 7, 7a, 13): a light solid road (11 px) and a light solid line (2 px); at rest 30 %; under the pointer, picked, or into or out of the picked card, whole, with solid segments in the wire's tone running along it while it holds a value. No dots, no dashes: the route (on the grid, on a timer, from outside) is said in the tooltip. A wire under a section's paper is found by its route (routeRegistry routeNear), so rolling over it anywhere off a card lifts it and opens its card (what flows, out of what into what, the rows on it). Checked in Chromium on a stage grid, day and night, with videos (docs/evidence/2026-12-11_cert-highway); number-route.spec updated for solid lines. Not yet: the frames spec on the GPU with every wire of a picked card running.\n\nLater on 2026-12-11, Josh: \"instead of dashed lines, just send one long line that ends up terminating at the last point\" and \"when showing data lines on the section have them be more faint and in the background as well\": the data is one long line (36 % of the wire, pathLength 100) from source to terminal; a picked card's wires and a wire found through a section's paper brighten under the sections instead of coming over them; the checklist's lanes are fainter."
     },
     {
       "id": "primitive-control",
@@ -3774,6 +3804,24 @@
       "status": "backlog",
       "body": "Josh, 2026-12-09: \"create a lot of swarm agents to build grids and keep them stored, and also keep videos of them working and building things together.\"\n\nA film today is a browser recording made while the swarm works. The timeline (`docs/timeline.md`) already keeps every change and cursor for fourteen days; restoring is not built, and a kept grid carries no history.\n\nLet a kept grid carry an optional, bounded history (its updates in order, agents' names as labels), and let the full-size view play it back at speed, read-only. Reading a history never writes a board; a conversation's words are not in it. Behind `swarm-grids-library`.",
       "issue": 356
+    },
+    {
+      "id": "primitives-lift",
+      "title": "What is picked lifts instead of wearing a blue line; a note's see-through eye; a pile as a gallery; a section's menu a table menu's size; presenting card by card",
+      "kind": "plan",
+      "milestone": "primitives",
+      "area": "design",
+      "status": "review",
+      "body": "Josh, 2026-12-11: \"remove blue stroke selection from primitive outlines. Need to lift primitives a bit when selected, provide some nuanced shadow, and potentially darken grey a bit … Improve the design of all primitives in this way.\"\n\nDone 2026-12-11 (SPEC §0.66, DESIGN §5 What is picked). Held by e2e/primitives-lift.spec.ts and test/present-steps.test.ts.\n\nOpen: a person's look at it in the packaged app."
+    },
+    {
+      "id": "section-layout-modes",
+      "title": "Grid or Free on every section's face and in the tool pill; Grid draws its shelves and where the next card goes",
+      "kind": "plan",
+      "milestone": "primitives",
+      "area": "design",
+      "status": "review",
+      "body": "Josh, 2026-12-11: \"Boards should have a free float version or grid version, the grid board which is sort of already implemented should have some visualization of the grid and how it organizes and will organize, they should be modes of layout on the board that you can switch in between them, let's bring this back as a top level feature near the expand feature on the board as well.\"\n\nDone 2026-12-11 (SPEC §0.69, DESIGN §5 How a section's cards lie). Held by e2e/section-chrome.spec.ts. Evidence in docs/evidence/2026-12-11_layout-modes/.\n\nOpen: Rune draws no lattice; a person's look in the packaged app."
     }
   ]
 }

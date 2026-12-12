@@ -241,38 +241,6 @@ body.is-viewer .frame-card.media-card {
   cursor: default;
 }
 
-/* ---------- a picture's ring and rim (2026-12-09, Josh: "slightly more grey edge on the sides, and not so much of the
-   white stroke on the image") ----------
-   The selection ring was drawn on the picture's own edge, 2.5 px, over the carrier's 4 px rim: little grey showed
-   and the stroke sat on the image. It goes round the carrier now, as every card's one ring does (App.css "One
-   selection ring"), and is 1.5 px for a picture, so the whole rim shows beside the image and nothing is drawn on it. */
-.frame-anchor.bar-rise > .frame-card.media-card.ctx-active {
-  box-shadow: none;
-}
-.frame-anchor.bar-rise > .frame-card.media-card::after {
-  inset: auto;
-  top: calc(-1px - var(--ring-top, 0px));
-  bottom: calc(-1px - max(var(--ring-bottom, 0px), var(--ring-x, 0px)));
-  left: calc(-1px - var(--ring-x, 0px));
-  right: calc(-1px - var(--ring-x, 0px));
-  border: 0;
-  border-radius: calc(var(--radius-card) + var(--ring-x, 0px));
-  box-shadow: 0 0 0 1px color-mix(in srgb, var(--select) 55%, transparent);
-  opacity: 0;
-  transition:
-    top var(--dur-quick) var(--ease-out-soft) 140ms,
-    bottom var(--dur-quick) var(--ease-out-soft) 140ms,
-    left var(--dur-quick) var(--ease-out-soft) 140ms,
-    right var(--dur-quick) var(--ease-out-soft) 140ms,
-    border-radius var(--dur-quick) var(--ease-out-soft) 140ms,
-    translate var(--dur-pane) var(--ease-spring),
-    rotate var(--dur-pane) var(--ease-spring),
-    scale var(--dur-pane) var(--ease-spring);
-}
-.frame-anchor.bar-rise > .frame-card.media-card.ctx-active::after {
-  opacity: 1;
-}
-
 /* ---------- a pile: the pictures under the top one, each itself, each at its own small tilt (MediaView StackPile) ----
    2026-12-09, Josh: "I would like the stack to more physical as opposed to page, they should physically stack on top
    of each other like a card stack, slightly varying the rotation and being able to be moved as a group with a handle,
@@ -373,11 +341,6 @@ body.is-viewer .frame-card.media-card {
    stack a bit more, I think there doesn't have to be a white stroke around the card interface of the images …
    grabbing the edges or the grab handle should allow you to move the whole stack") ---------- */
 
-/* no selection stroke on a picture, alone or in a pile: what is held is said by its chrome (its bar and line, or a
-   pile's menu) being out */
-.frame-anchor.bar-rise > .frame-card.media-card.ctx-active::after {
-  opacity: 0;
-}
 /* each card of the pile drops its shade on the one under it, and the top picture on them all (--shadow-pile) */
 .frame-card.media-card.is-stack > .frame-body > .media-host {
   box-shadow: var(--shadow-pile);
@@ -419,8 +382,8 @@ body.is-viewer .media-pile > i {
    shaped and floating at the bottom right, and have a ... menu for more features as well, let's keep it to 3 or 4 at
    most, with the delete stack inside the ... menu") ----------
    A pile has no bar over it, no line under it, no rim and no stroke. Its bar (ObjectFrame's own) is drawn as one
-   glass pill 10 px under its bottom edge, at its right: flip to the next picture, its data out, its neuron view, and
-   More (the rest, Delete last). It is there while the pointer is on the pile or the pill, while the pile is the
+   glass pill 10 px under its bottom edge, at its right: flip to the next picture, full screen, and More (the rest,
+   Delete last). It is there while the pointer is on the pile or the pill, while the pile is the
    card that's held, and while a crop is drawn; it comes up on the spring. An unseen margin joins it to the pile so
    the pointer can cross to it. The pile itself is picked up anywhere on it. */
 .frame-anchor.bar-rise > .frame-card.media-card.has-pill {
@@ -486,9 +449,10 @@ body.is-viewer .media-pile > i {
 .frame-anchor.bar-rise:has(> .frame-card.media-card.has-pill.ctx-active) {
   z-index: 3;
 }
-/* on it: flip, data out, neuron view, More. Nothing of the bar every card wears but its neuron view */
+/* on it: flip, full screen (the picture, or the pile as a gallery), More. Neuron view is in More (2026-12-11, Josh:
+   "Neuron icon should be in the more icons for stack of photos and photo, should be replaced with full-screen icon") */
 .frame-card.media-card.has-pill > .frame-header > :is(.frame-title, .grip),
-.frame-card.media-card.has-pill > .frame-header :is(.frame-it-btn, .float-btn, .fs-open, .is-remove) {
+.frame-card.media-card.has-pill > .frame-header :is(.frame-it-btn, .float-btn, .neuron-btn, .is-remove) {
   display: none;
 }
 .frame-card.media-card.has-pill > .frame-header > .header-actions {
@@ -700,12 +664,6 @@ body.is-viewer .media-pile > i {
 .frame-card.media-card.is-stack > .frame-body > .media-host:is(:has(.media-take:is(:hover, :focus-visible)), .is-lift) {
   box-shadow: var(--shadow-card-lift);
 }
-.frame-anchor.bar-rise > .frame-card.media-card.is-stack::after {
-  translate: 0 var(--lift-y, 0px);
-  rotate: var(--lift-r, 0deg);
-  scale: var(--lift-s, 1);
-  transform-origin: 50% 50%;
-}
 .frame-card.media-card.is-stack:has(.media-take:is(:hover, :focus-visible), .media-host.is-lift) > .media-pile > i:nth-last-child(1) {
   translate: 9px 11px;
 }
@@ -714,7 +672,6 @@ body.is-viewer .media-pile > i {
 }
 @media (prefers-reduced-motion: reduce) {
   .frame-card.media-card.is-stack > .frame-body > .media-host,
-  .frame-anchor.bar-rise > .frame-card.media-card.is-stack::after,
   .media-grabber {
     transition: none;
   }

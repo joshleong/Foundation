@@ -208,15 +208,17 @@ export function MenuBody({ items, onRun }: { items: MenuItem[]; onRun?: () => vo
   };
   const cls = (item: MenuItem, base: string) => base + (item.danger ? " danger" : "") + (item.agent ? " is-agent" : "") + (item.disabled ? " disabled" : "") + (item.on ? " is-on" : "");
   const row = (item: MenuItem, i: number, zone: Zone, line?: number) => (
-    <button key={i} className={cls(item, "menu-item") + (item.face ? " has-face" : "")} data-zone={zone} data-line={line} data-at={0} data-tip={item.hint} disabled={item.disabled} onClick={run(item)}>
+    <button key={i} className={cls(item, "menu-item") + (item.face ? " has-face" : "")} data-zone={zone} data-line={line} data-at={0} data-tip={item.hint ?? (zone !== "top" && (item.label?.length ?? 0) > 12 ? item.label : undefined)} disabled={item.disabled} onClick={run(item)}>
       <span className="menu-icon">{item.face ?? <Glyph icon={item.icon} />}</span>
       {item.sub ? (
         <span className="menu-two">
           <span className="menu-two-label">{item.label}</span>
           <span className="menu-two-sub">{item.sub}</span>
         </span>
-      ) : (
+      ) : zone === "top" ? (
         item.label
+      ) : (
+        <span className="menu-label">{item.label}</span>
       )}
     </button>
   );
@@ -313,8 +315,8 @@ export function MenuBody({ items, onRun }: { items: MenuItem[]; onRun?: () => vo
                     {page.parts > 1 && <span className="menu-page-part">{` ${page.part} of ${page.parts}`}</span>}
                   </div>
                 </div>
-                {/* rows of two, read across (menuLayout.ts PAGE_ROWS × PAGE_COLS) */}
-                <motion.div key={pageAt} className="menu-page menu-col" data-menu-col={page.col} role="group" aria-label={page.caption} initial={{ x: dir.current * 24, opacity: 0 }} animate={{ x: 0, opacity: 1 }} transition={{ type: "spring", stiffness: 520, damping: 38 }}>
+                {/* rows of two, read across, or one to a line (menuLayout.ts MenuPage.cols) */}
+                <motion.div key={pageAt} className={"menu-page menu-col" + (page.cols === 1 ? " is-one" : "")} data-cols={page.cols} data-menu-col={page.col} role="group" aria-label={page.caption} initial={{ x: dir.current * 24, opacity: 0 }} animate={{ x: 0, opacity: 1 }} transition={{ type: "spring", stiffness: 520, damping: 38 }}>
                   {page.items.map((item, i) => row(item, i, page.col))}
                 </motion.div>
                 {pages.length > 1 && (
@@ -431,7 +433,8 @@ export function ContextMenuView() {
         return;
       }
       if (k >= 0 && (e.key === "ArrowUp" || e.key === "ArrowDown")) {
-        const to = pageRows[k + (e.key === "ArrowDown" ? PAGE_COLS : -PAGE_COLS)];
+        const across = Number(el.current?.querySelector<HTMLElement>(".menu-page")?.dataset.cols) || PAGE_COLS;
+        const to = pageRows[k + (e.key === "ArrowDown" ? across : -across)];
         if (to && !to.disabled) return void to.focus({ preventScroll: false });
         // off the page: as if from its last row going down, or its first going up
         at!.i = e.key === "ArrowDown" ? zones[zone!].length - 1 : 0;
@@ -526,7 +529,8 @@ export function ContextMenuView() {
             transition={{ type: "spring", stiffness: 550, damping: 32 }}
           >
             {scope && <MenuScopeTab kind={scope.kind} name={scope.name} />}
-            <MenuBody items={items ?? []} onRun={closeContextMenu} />
+            {/* a menu opened while the last one fades is a new one: it starts on its first page */}
+            <MenuBody key={menu.n} items={items ?? []} onRun={closeContextMenu} />
           </motion.div>
         </>
       )}

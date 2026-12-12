@@ -40,6 +40,63 @@
 .image-view-steps .top-btn {
   font-size: var(--text-16);
 }
+/* a pile's pictures, along the foot: the one that shows stands up out of the row, the others wait */
+.image-view-pile {
+  position: absolute;
+  inset: auto 0 var(--space-5) 0;
+  display: flex;
+  justify-content: safe center;
+  align-items: flex-end;
+  gap: var(--space-2);
+  height: 72px;
+  padding: 0 var(--space-5);
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+.image-view-thumb {
+  flex: none;
+  width: 72px;
+  height: 52px;
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-card);
+  background: var(--color-panel);
+  overflow: hidden;
+  cursor: pointer;
+  opacity: 0.62;
+  transition:
+    translate var(--dur-pane) var(--ease-spring),
+    opacity var(--dur-quick) var(--ease-out-soft);
+}
+.image-view-thumb > * {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+.image-view-thumb img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+.image-view-thumb .is-invert img {
+  filter: invert(1) hue-rotate(180deg);
+}
+.image-view-thumb.is-on {
+  opacity: 1;
+  translate: 0 -8px;
+  box-shadow: var(--shadow-picked);
+}
+@media (hover: hover) {
+  .image-view-thumb:not(.is-on):hover {
+    opacity: 1;
+    translate: 0 -3px;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .image-view-thumb {
+    transition: none;
+  }
+}
 .image-view-pic {
   position: absolute;
   transform-origin: 0 0;

@@ -68,7 +68,8 @@ interface Props {
   /**
    * The card's own items for a ⋯ on its bar (2026-12-10, Josh: "frame it and neuron view and markdown I think can be
    * put into a dropdown menu, as well as doc, let's keep the header as simple and essential on notes as possible").
-   * Given, the bar is its name, full screen, ⋯ and ✕: the ⋯ menu holds these, then Neuron view, and Grid or Free float.
+   * Given, the bar is its name, its `headerExtras`, full screen, ⋯ and ✕: the ⋯ menu holds these, then Neuron view, and
+   * Grid or Free float.
    */
   barMenu?: () => MenuItem[];
   children: ReactNode;
@@ -89,6 +90,8 @@ interface Props {
   grabAt?: string;
   /** for `icons` chrome: a click on the card's body (a video plays or pauses) */
   onTap?(): void;
+  /** what its full screen button says it opens ("See the picture"); Full screen when not given */
+  fullLabel?: string;
   /** full screen: an address to open in a tab from its bar */
   openUrl?: string;
   /** removing it loses something a person paid for or made: ✕ asks first, saying this (deletes need confirm) */
@@ -138,6 +141,7 @@ export function ObjectFrame({
   grabAt,
   onTap,
   openUrl,
+  fullLabel,
   confirmRemove,
   tray,
   dropOnto,
@@ -535,7 +539,7 @@ export function ObjectFrame({
                   ▢
                 </button>
               ) : (
-                <FullscreenButton id={id} />
+                <FullscreenButton id={id} says={fullLabel} />
               )}
               {!folded && barMenu && (
                 <button

@@ -9,6 +9,7 @@
 import * as THREE from "three";
 import wasmUrl from "occt-import-js/dist/occt-import-js.wasm?url";
 import type { CadLook } from "./look";
+import { ballOf, type Ball, type Box } from "./camera";
 
 type OcctMesh = {
   name?: string;
@@ -75,7 +76,7 @@ function hullMaterial(width: number) {
  * Dress the part for a look (cad/look.ts): its materials, its feature edges and its outline, each made once per
  * mesh and kept. The part's own materials stay in `userData.base`, so every look starts from them.
  */
-function dress(model: Model, look: Look, dark: boolean) {
+export function dress(model: Model, look: Look, dark: boolean) {
   const edges = look !== "shaded" && model.triangles <= EDGE_LIMIT;
   const outline = (look === "cad" || look === "lines") && model.triangles <= EDGE_LIMIT;
   const ink = new THREE.Color(look === "lines" && dark ? 0xeeeeee : 0x1b1a17);
@@ -134,11 +135,13 @@ export interface Model {
   triangles: number;
   size: THREE.Vector3;
   units: "mm" | "as exported";
-  /** where it was last turned to (stage) */
-  view?: { yaw: number; pitch: number };
+  /** its box in the file's own coordinates, and the ball round it: what a view and a cut are measured on */
+  box: Box;
+  ball: Ball;
 }
 
-function measure(object: THREE.Object3D, units: Model["units"]): Model {
+/** a loaded part as a card keeps it (call before it is put in a scene: its box is the file's) */
+export function measure(object: THREE.Object3D, units: Model["units"]): Model {
   let triangles = 0;
   object.traverse((o) => {
     const m = o as THREE.Mesh;
@@ -146,7 +149,9 @@ function measure(object: THREE.Object3D, units: Model["units"]): Model {
     const g = m.geometry;
     triangles += g.index ? g.index.count / 3 : (g.getAttribute("position")?.count ?? 0) / 3;
   });
-  return { object, triangles: Math.round(triangles), size: new THREE.Box3().setFromObject(object).getSize(new THREE.Vector3()), units };
+  const b = new THREE.Box3().setFromObject(object);
+  const box: Box = { min: b.min.toArray(), max: b.max.toArray() };
+  return { object, triangles: Math.round(triangles), size: b.getSize(new THREE.Vector3()), units, box, ball: ballOf(box) };
 }
 
 const buf = (b: Uint8Array) => b.buffer.slice(b.byteOffset, b.byteOffset + b.byteLength) as ArrayBuffer;
@@ -198,53 +203,3 @@ export async function loadModel(name: string, bytes: Uint8Array): Promise<Model>
   }
 }
 
-/**
- * A stage for one model: camera framed on it, soft studio light, CAD's Z-up
- * stood upright, dressed for its look. `yaw`/`pitch` turn it, and the part keeps
- * where it was turned to, so a new look or a new size draws the same view.
- */
-export function stage(model: Model, w: number, h: number, dark: boolean, look: Look = "cad") {
-  dress(model, look, dark);
-  const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true, preserveDrawingBuffer: true });
-  renderer.setPixelRatio(Math.min(2, window.devicePixelRatio || 1));
-  renderer.setSize(w, h, false);
-  const scene = new THREE.Scene();
-  scene.add(new THREE.HemisphereLight(dark ? 0xdfe8ff : 0xffffff, dark ? 0x101828 : 0xb9b2a4, 1.6));
-  const key = new THREE.DirectionalLight(0xffffff, 1.4);
-  key.position.set(2, 3, 4);
-  scene.add(key);
-  const pivot = new THREE.Group();
-  const holder = new THREE.Group();
-  if (model.units === "mm") holder.rotation.x = -Math.PI / 2; // CAD is Z-up
-  holder.add(model.object);
-  pivot.add(holder);
-  scene.add(pivot);
-  // centre it
-  const box = new THREE.Box3().setFromObject(pivot);
-  const centre = box.getCenter(new THREE.Vector3());
-  holder.position.sub(centre);
-  const radius = box.getSize(new THREE.Vector3()).length() / 2 || 1;
-  // a long lens, near orthographic, as an engineering view is drawn (parallel edges stay nearly parallel)
-  const camera = new THREE.PerspectiveCamera(20, w / h, radius / 100, radius * 100);
-  const dist = radius / Math.sin((camera.fov * Math.PI) / 360) * 1.05;
-  camera.position.set(0, 0, dist);
-  const view = (model.view ??= { yaw: -0.7, pitch: 0.45 });
-  const draw = () => {
-    pivot.rotation.set(view.pitch, view.yaw, 0);
-    renderer.render(scene, camera);
-  };
-  draw();
-  return {
-    canvas: renderer.domElement,
-    turn(dy: number, dp: number) {
-      view.yaw += dy;
-      view.pitch = Math.max(-1.4, Math.min(1.4, view.pitch + dp));
-      draw();
-    },
-    still: () => renderer.domElement.toDataURL("image/png"),
-    dispose() {
-      renderer.dispose();
-      renderer.forceContextLoss();
-    },
-  };
-}

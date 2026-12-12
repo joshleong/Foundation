@@ -12,8 +12,8 @@ export function useFullscreenCard(): string | null {
   return useSyncExternalStore(onFullscreen, fullscreenCard, () => null);
 }
 
-export function FullscreenButton({ id, round }: { id: string; round?: boolean }) {
-  const label = `Full screen (${keys("mod+enter")})`;
+export function FullscreenButton({ id, round, says = "Full screen" }: { id: string; round?: boolean; says?: string }) {
+  const label = `${says} (${keys("mod+enter")})`;
   return (
     <button className={round ? "frame-icon fs-open" : "icon-btn fs-open"} data-tip={label} aria-label={label} onClick={() => void toggleFullscreen(id)}>
       <ExpandGlyph />

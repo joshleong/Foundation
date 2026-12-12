@@ -1976,6 +1976,10 @@ body.is-carrying * {
 .tool-run.is-place .tool-btn {
   color: var(--color-frost);
 }
+/* a pick in force among the tools for where you are (Grid or Free) */
+.tool-run.is-place .tool-btn.is-on {
+  background: color-mix(in srgb, var(--color-frost) 14%, transparent);
+}
 .tool-btn.is-empty {
   color: var(--color-dim);
 }
@@ -2183,12 +2187,15 @@ body.is-presenting .empty-cell {
   pointer-events: none;
 }
 
-/* Wires, after Vision's data pipes: a translucent road, an ink wire on it,
-   short packets of the port type's tone moving when data flows. 45° bends,
-   drawn round. A wire that passes under another is cut there, with portal
-   marks either side and a faint trace through. */
+/* Wires are highways (2026-12-11, Josh: "visualize them more distinctly as a highway, reduce the view of them if we
+   aren't selecting the objects, but make them more apparent and animate the live data going through them, don't use
+   the dotted lines, use solid light lines that have solid lines flowing through them"): a light solid road, a light
+   solid line on it, and solid segments running along the line where data flows. 45° bends, drawn round. At rest they
+   step back (30 %) and nothing moves; a wire under the pointer, picked, or out of or into the picked card comes
+   forward and, while it holds a value, its segments run. A wire that passes under another is cut there, with portal
+   marks either side and a faint trace through. DESIGN §5.1 rule 7 */
 .pipe {
-  --pipe-opacity: 0.45;
+  --pipe-opacity: 0.3;
 }
 /* both ends stepped back for an expanded section: the wire steps back with them.
    An animation, not a transition: the router rewrites the group every frame,
@@ -2204,7 +2211,8 @@ body.is-presenting .empty-cell {
   }
 }
 .pipe.is-hover,
-.pipe.is-selected {
+.pipe.is-selected,
+.pipe.is-picked {
   --pipe-opacity: 1;
 }
 .pipe-lane,
@@ -2218,20 +2226,26 @@ body.is-presenting .empty-cell {
   stroke-linejoin: round;
 }
 .pipe-lane {
-  stroke: color-mix(in srgb, var(--color-frost) 8%, transparent);
-  stroke-width: 9;
+  stroke: color-mix(in srgb, var(--color-frost) 9%, transparent);
+  stroke-width: 11;
   opacity: var(--pipe-opacity);
 }
 .pipe-wire {
-  stroke: color-mix(in srgb, var(--wire-tone) 55%, var(--color-frost) 15%);
-  stroke-width: 2.6;
+  stroke: color-mix(in srgb, var(--wire-tone) 40%, color-mix(in srgb, var(--color-frost) 40%, transparent));
+  stroke-width: 2;
   opacity: var(--pipe-opacity);
   transition: stroke-width var(--dur-quick) var(--ease-out-soft);
 }
+/* the data, as one long line (2026-12-11, Josh: "instead of dashed lines, just send one long line that ends up
+   terminating at the last point"): it grows out of the source, runs the wire's length and drains into the terminal at
+   its far end, then comes again. Every pulse path has pathLength 100, so the line is 36 % of its wire whatever the
+   wire's length, and one pass takes the same time on any wire */
 .pipe-pulse {
-  stroke: color-mix(in srgb, var(--wire-tone) 85%, transparent);
-  stroke-width: 2.6;
-  stroke-dasharray: 10 150;
+  stroke: var(--wire-tone);
+  stroke-width: 3;
+  stroke-linecap: butt;
+  stroke-dasharray: 36 200;
+  stroke-dashoffset: 36;
   opacity: 0;
 }
 /* a wire that holds a value is lit and still; its packets run only while a value has just arrived
@@ -2239,15 +2253,8 @@ body.is-presenting .empty-cell {
 .pipe.is-live .pipe-wire {
   stroke: var(--wire-tone);
 }
-/* a wire is a route (shell/wireWay.ts; DESIGN §5.1 rule 7a): how the data gets onto it is the line's dash. Made on
-   the grid, solid; on a timer, long dashes; read from outside the grid, dots. The road under it stays whole, so a
-   dashed wire still reads as one line, and the dash is still: only an arrival moves (the pulse above it) */
-.pipe[data-way="timed"] .pipe-wire {
-  stroke-dasharray: 12 6;
-}
-.pipe[data-way="away"] .pipe-wire {
-  stroke-dasharray: 0.1 6.4;
-}
+/* a wire is a route (shell/wireWay.ts; DESIGN §5.1 rule 7a): how the data gets onto it is said in its tooltip, in
+   words. Every line is solid (2026-12-11: no dots, no dashes) */
 .pipe-wire.is-key {
   opacity: 1;
   stroke: var(--wire-tone);
@@ -2261,15 +2268,14 @@ body.is-presenting .empty-cell {
 }
 .pipe.is-sending .pipe-pulse {
   opacity: var(--pipe-opacity);
-  stroke: color-mix(in srgb, var(--wire-tone) 30%, var(--color-frost));
-  stroke-width: 3.6;
   animation: pipe-flow 1.2s linear infinite;
 }
-/* a sheet's channel under the pointer shows its flow: a table always holds its rows */
-.wire-layer .pipe.is-hover .pipe-pulse {
+/* a wire that holds a value, brought forward (under the pointer, picked, or its card picked): its data runs */
+.pipe.is-live:is(.is-hover, .is-selected, .is-picked) .pipe-pulse {
   opacity: 1;
-  animation: pipe-flow 2.4s linear infinite;
+  animation: pipe-flow 1.6s linear infinite;
 }
+/* a sheet's channel is always live (a table always holds its rows): WireLayer marks it is-live */
 /* the pulse is a repaint a frame: it rests while the board is drawn small (a few pixels there) and while the camera
    moves, so a Mac's WebKit isn't repainting every wire under its mask as you pan and zoom (GridViewport markCamera) */
 .port-layer[data-far] .pipe.is-sending .pipe-pulse,
@@ -2284,8 +2290,11 @@ body.is-presenting .empty-cell {
   mask: none;
 }
 @keyframes pipe-flow {
+  from {
+    stroke-dashoffset: 36;
+  }
   to {
-    stroke-dashoffset: -160;
+    stroke-dashoffset: -100;
   }
 }
 .pipe-trace {
@@ -2334,8 +2343,13 @@ body.is-presenting .empty-cell {
 .port-layer.is-dragging .pipe-hit {
   pointer-events: none;
 }
-.pipe.is-hover .pipe-wire {
-  stroke-width: 3.4;
+.pipe:is(.is-hover, .is-picked) .pipe-wire {
+  stroke-width: 2.6;
+  stroke: color-mix(in srgb, var(--wire-tone) 45%, color-mix(in srgb, var(--color-frost) 55%, transparent));
+}
+.pipe:is(.is-hover, .is-picked) .pipe-lane {
+  stroke: color-mix(in srgb, var(--color-frost) 13%, transparent);
+  stroke-width: 13;
 }
 .pipe.is-selected .pipe-wire {
   stroke-width: 3.6;
@@ -2860,148 +2874,6 @@ body.is-connecting .port-in.is-snap {
 }
 .cad-card.is-model .cad-stage {
   min-height: 0;
-}
-
-/* ---------- a file card's tray (panels/FileTray.tsx): what it is, then what can be done with it ---------- */
-
-.file-tray {
-  height: 100%;
-  box-sizing: border-box;
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-2);
-  padding: var(--space-2) var(--space-2) var(--space-2) var(--space-3);
-  container-type: inline-size;
-  user-select: none;
-}
-.tray-head {
-  flex: none;
-  display: flex;
-  align-items: center;
-  gap: var(--space-3);
-  min-height: 24px;
-}
-.tray-kind {
-  flex: none;
-  font: 700 var(--text-11) / 1 var(--font-sans);
-  letter-spacing: var(--track-eyebrow);
-  color: var(--color-moss);
-}
-.tray-detail {
-  flex: 1;
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  color: var(--color-dim);
-  font: 500 var(--text-11) / 1.2 var(--font-sans);
-  font-variant-numeric: tabular-nums;
-}
-/* how the part is drawn: one segmented control, the chosen look raised */
-.tray-looks {
-  flex: none;
-  display: inline-flex;
-  gap: 2px;
-  padding: 2px;
-  border: 1px solid var(--line);
-  border-radius: var(--radius-pill);
-}
-.tray-look {
-  height: 20px;
-  padding: 0 var(--space-2);
-  border: 0;
-  border-radius: var(--radius-pill);
-  background: none;
-  color: var(--color-dim);
-  font: 600 var(--text-11) / 1 var(--font-sans);
-  cursor: pointer;
-}
-.tray-look:hover {
-  color: var(--color-frost);
-}
-.tray-look.is-on {
-  background: var(--color-raise);
-  color: var(--color-frost);
-  box-shadow: inset 0 0 0 1px var(--line-strong);
-}
-.tray-acts {
-  flex: 1;
-  min-height: 0;
-  display: grid;
-  grid-auto-flow: column;
-  grid-auto-columns: minmax(0, 1fr);
-  gap: var(--space-1);
-}
-.tray-act {
-  display: grid;
-  grid-template-columns: auto minmax(0, 1fr);
-  grid-template-rows: auto 1fr;
-  column-gap: var(--space-2);
-  row-gap: 2px;
-  align-content: start;
-  min-width: 0;
-  padding: var(--space-2);
-  border: 1px solid transparent;
-  border-radius: var(--radius-card);
-  background: none;
-  color: var(--color-frost);
-  text-align: left;
-  text-decoration: none;
-  cursor: pointer;
-  transition: border-color var(--dur-quick) var(--ease-out-soft);
-}
-.tray-act:hover,
-.tray-act:focus-visible {
-  background: var(--color-raise);
-  border-color: var(--line);
-  outline: none;
-}
-.tray-act:active {
-  transform: scale(0.98);
-}
-.tray-glyph {
-  grid-row: 1 / span 2;
-  width: 16px;
-  height: 16px;
-  margin-top: 1px;
-  color: var(--color-pulse);
-}
-.tray-act b {
-  font: 600 var(--text-12) / 1.25 var(--font-sans);
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-.tray-act span {
-  display: -webkit-box;
-  -webkit-line-clamp: 2;
-  -webkit-box-orient: vertical;
-  overflow: hidden;
-  max-height: calc(2 * 1.3em);
-  color: var(--color-dim);
-  font: 400 var(--text-11) / 1.3 var(--font-sans);
-}
-/* the wire is pulled out of it: it reads as a handle */
-.tray-act.is-wire {
-  cursor: grab;
-}
-.tray-act.is-wire .tray-glyph {
-  color: var(--color-wire);
-}
-.tray-act.is-agent .tray-glyph {
-  color: var(--color-agent);
-}
-/* a narrow card: the names alone, the lines on what happens in their tips */
-@container (max-width: 360px) {
-  .tray-act span {
-    display: none;
-  }
-  .tray-looks .tray-look {
-    padding: 0 6px;
-  }
-  .tray-detail {
-    display: none;
-  }
 }
 
 /* a fed CAD card's strip: where its model comes from and how the last fetch went (cad/CadFeedStrip.tsx) */
@@ -3674,6 +3546,17 @@ body.is-connecting .port-in.is-snap {
 .present-title h2 span {
   display: inline-block;
 }
+/* on a card, the card is the slide: its name is said small, clear of it */
+.present-title.is-card {
+  max-width: 260px;
+}
+.present-title.is-card h2 {
+  font-size: var(--text-20);
+}
+.present-enter {
+  margin-top: var(--space-3);
+  pointer-events: auto;
+}
 .present-meta {
   margin-top: var(--space-2);
   color: var(--color-dim);
@@ -3721,7 +3604,7 @@ body.is-connecting .port-in.is-snap {
   will-change: transform, opacity;
 }
 .present-slide.is-current {
-  border-color: var(--color-pulse);
+  border-color: var(--color-line-strong);
   box-shadow: var(--shadow-glass);
 }
 .present-slide-num {
@@ -5422,59 +5305,6 @@ body.is-viewer .port {
   position: static;
   translate: none;
   max-width: 280px;
-}
-
-/* ---------- CAD on a card: the part, turned by dragging (cad/CadPreview.tsx) ---------- */
-
-.cad-view {
-  align-self: stretch;
-  flex: 1;
-  min-height: 0;
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-2);
-}
-.cad-stage {
-  position: relative;
-  flex: 1;
-  min-height: 140px;
-  border-radius: var(--radius-card);
-  background: radial-gradient(ellipse at 50% 40%, var(--color-raise), var(--color-panel));
-  cursor: grab;
-  overflow: hidden;
-  touch-action: none;
-}
-.cad-stage.is-live {
-  cursor: grabbing;
-}
-.cad-stage img,
-.cad-stage .cad-live {
-  position: absolute;
-  inset: 0;
-  width: 100%;
-  height: 100%;
-  object-fit: contain;
-}
-.cad-loading,
-.cad-error {
-  position: absolute;
-  inset: 0;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  padding: var(--space-4);
-  color: var(--color-dim);
-  font-size: var(--text-12);
-  text-align: center;
-}
-.cad-error {
-  color: var(--color-warn);
-}
-.cad-info {
-  color: var(--color-dim);
-  font: 500 var(--text-11) / 1.2 var(--font-sans);
-  font-variant-numeric: tabular-nums;
-  text-align: center;
 }
 
 /* a Vision hand-off card while the thread runs: what's happening, and a way there */

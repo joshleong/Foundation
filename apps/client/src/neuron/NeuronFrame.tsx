@@ -31,8 +31,10 @@ import { peek, ValueSample } from "../shell/flowPeek";
 import { Spring, type SpringConfig } from "../physics/spring";
 import type { NeuronEnd, NeuronLane, NeuronMake, NeuronModel, NeuronSubject, NeuronSystem, NeuronTemplate } from "./model";
 import type { WireEntry } from "./history";
-import { clampTo, fieldBottom, floatNodes, portYs, roadPoints, roundedPath, type P } from "./roads";
+import { clampTo, curvePath, fieldBottom, floatNodes, portYs, type P } from "./roads";
 import { vehicleOf, VEHICLE_SHAPES } from "./vehicles";
+import { Sand, type Stone } from "./sand";
+import { DataFigure } from "./DataFigure";
 import { CentreView } from "./CentreView";
 import { BackToGrid } from "../components/BackToGrid";
 
@@ -225,9 +227,13 @@ const FIELD_TOP = 44;
 const NODE_GAP = 18;
 /** where a road leaves a node: level with its title */
 const ATTACH = 21;
-/** the road's width (its bed), and how far a vehicle pulls off it to show what it carries */
-const ROAD_W = 12;
+/** how far a road's words sit off its hairline, and how far a vehicle pulls off it to show what it carries */
+const ROAD_W = 8;
 const PULL = 22;
+/** a connection's threads (row 12s): a live one many, spread down the node's edge and gathered at the port, as a flow
+ *  chart draws its flows; a wired one with nothing on it yet a few; a potential one none (its own dotted line) */
+const THREADS: Record<"live" | "idle" | "maybe", number> = { live: 14, idle: 5, maybe: 0 };
+const threadsOf = (road: string) => Array.from({ length: THREADS[road as keyof typeof THREADS] ?? 0 }, (_, k) => k);
 /** a label rides this far from where the road meets the column */
 const TEXT_IN = 16;
 /** a node glides on after it's let go, on a spring a little loose so it settles rather than stops */
@@ -904,6 +910,23 @@ export function NeuronFrame(p: NeuronFrameProps) {
   const uid = useId().replace(/[^\w-]/g, "");
   const [held, setHeld] = useState<string | null>(null);
   const frame = useRef(0);
+  // ---- the sand garden under it all (sand.ts): every node a stone, a real one parting the flow
+  const scrollEl = useRef<HTMLDivElement>(null);
+  const sandEl = useRef<HTMLCanvasElement>(null);
+  const sand = useRef<Sand | null>(null);
+  /** which nodes are wired (real), by id: only they part the sand */
+  const realOf = useRef(new Map<string, boolean>());
+  realOf.current = new Map(nodes.map((n) => [n.id, n.road !== "maybe"]));
+  useEffect(() => {
+    const el = sandEl.current;
+    if (!el) return;
+    const s = new Sand(el);
+    sand.current = s;
+    return () => {
+      s.destroy();
+      sand.current = null;
+    };
+  }, []);
 
   /** the roads, their ports and their labels, from where the springs are now (one frame's work, no layout read) */
   const draw = useCallback(() => {
@@ -912,6 +935,10 @@ export function NeuronFrame(p: NeuronFrameProps) {
     if (!g) return;
     /** where each road meets the column, by side: the node's own light connectors run from there to its card */
     const met: Record<"in" | "out", Array<{ id: string; y: number }>> = { in: [], out: [] };
+    /** each node is a stone in the sand, in the sand's own space (what can be seen of the stage) */
+    const stones: Stone[] = [];
+    const sc = scrollEl.current;
+    const scroll = { x: sc?.scrollLeft ?? 0, y: sc?.scrollTop ?? 0 };
     for (const side of ["in", "out"] as const) {
       const f = g.fields[side];
       const list = order.current[side].flatMap((id) => {
@@ -922,26 +949,33 @@ export function NeuronFrame(p: NeuronFrameProps) {
       list.forEach(({ id, s, y }, i) => {
         const port = ys[i];
         met[side].push({ id, y: port });
-        const pts =
-          side === "in"
-            ? roadPoints({ x: f.x + s.sx.value + s.w, y }, { x: g.colL, y: port }, { leadOut: 18, leadIn: LEAD })
-            : // an in-road mirrored: its long straight lead (where its words ride) beside the column, travelling out
-              roadPoints({ x: -(f.x + s.sx.value), y }, { x: -g.colR, y: port }, { leadOut: 18, leadIn: LEAD })
-                .map((q) => ({ x: -q.x, y: q.y }))
-                .reverse();
-        const d = roundedPath(pts, 22);
-        // the straight run beside the column, where its words ride
-        const leadRun = side === "in" ? Math.hypot(pts[pts.length - 1].x - pts[pts.length - 2].x, pts[pts.length - 1].y - pts[pts.length - 2].y) : Math.hypot(pts[1].x - pts[0].x, pts[1].y - pts[0].y);
+        // in: node → port, its straight lead (where its words ride) beside the column; out: port → node, the lead first
+        const nodeX = side === "in" ? f.x + s.sx.value + s.w : f.x + s.sx.value;
+        const portX = side === "in" ? g.colL : g.colR;
+        const way = (dy: number, dp = 0) =>
+          side === "in" ? curvePath({ x: nodeX, y: y + dy }, { x: portX, y: port + dp }, { leadOut: 18, leadIn: LEAD }) : curvePath({ x: portX, y: port + dp }, { x: nodeX, y: y + dy }, { leadOut: LEAD, leadIn: 18 });
+        const main = way(0);
+        const leadRun = side === "in" ? main.leadIn : main.leadOut;
         const road = roadEls.current.get(id);
         if (road) {
-          for (const path of road.querySelectorAll("path")) path.setAttribute("d", d);
-          const notch = road.querySelector("rect");
-          notch?.setAttribute("x", String((side === "in" ? g.colL : g.colR) - 3));
-          notch?.setAttribute("y", String(port - 11));
-          const dot = road.querySelector("circle");
-          dot?.setAttribute("cx", String(side === "in" ? f.x + s.sx.value + s.w : f.x + s.sx.value));
-          dot?.setAttribute("cy", String(y));
+          for (const path of road.querySelectorAll<SVGPathElement>(".neuron-road-core, .neuron-road-hit")) path.setAttribute("d", main.d);
+          // a live connection's strands fan out at the node and gather at the port
+          const threads = road.querySelectorAll<SVGPathElement>(".neuron-road-strand");
+          // spread down the node's edge (its middle, 12 px in from top and foot), gathered to 5 px at the port
+          const mid = f.y + s.sy.value + s.h / 2 - y;
+          const spread = Math.max(4, Math.min(s.h / 2 - 12, threads.length * 3));
+          threads.forEach((el, k) => {
+            const t = threads.length > 1 ? k / (threads.length - 1) - 0.5 : 0;
+            el.setAttribute("d", way(mid + t * 2 * spread, t * 5).d);
+          });
+          const notch = road.querySelector(".neuron-road-port");
+          notch?.setAttribute("x", String(portX - 2.5));
+          notch?.setAttribute("y", String(port - 2.5));
+          const dot = road.querySelector(".neuron-road-end");
+          dot?.setAttribute("x", String(nodeX - 2.5));
+          dot?.setAttribute("y", String(y - 2.5));
         }
+        stones.push({ id, x: f.x + s.sx.value + s.w / 2 - scroll.x, y: f.y + s.sy.value + s.h / 2 - scroll.y, rx: s.w / 2, ry: s.h / 2, part: realOf.current.get(id) ? 1 : hotRef.current === id ? 0.45 : 0 });
         // its words ride the road itself, ending where it meets the column (in) or starting there (out)
         const core = road?.querySelector<SVGPathElement>(".neuron-road-core");
         const total = core?.getTotalLength?.() ?? 0;
@@ -951,8 +985,8 @@ export function NeuronFrame(p: NeuronFrameProps) {
           const off = (side === "in" ? Math.max(0, total - TEXT_IN) : TEXT_IN) * unit;
           for (const tp of road.querySelectorAll("textPath")) tp.setAttribute("startOffset", off.toFixed(5));
           // fitted again only when its lead's room changes (in 8 px steps), not on every frame of a drag
-          // (the bend's rounding takes 22 px of the run; under 56 px there's no room for words: the callout says them)
-          const room = Math.floor((leadRun - 22 - TEXT_IN - 6) / 8) * 8;
+          // (under 56 px there's no room for words: the callout says them)
+          const room = Math.floor((leadRun - TEXT_IN - 6) / 8) * 8;
           const spec = wordsOf.current.get(id);
           if (spec && road.dataset.room !== `${room}|${spec.key}`) {
             road.dataset.room = `${room}|${spec.key}`;
@@ -991,10 +1025,12 @@ export function NeuronFrame(p: NeuronFrameProps) {
         const to = side === "in" ? { x: card.l - g.colL, y: at } : { x: g.colR - g.colL, y };
         const run = to.x - from.x;
         if (run < 12) return el.setAttribute("d", "");
-        const lead = Math.max(4, Math.min(14, (run - Math.abs(to.y - from.y)) / 2));
-        el.setAttribute("d", roundedPath(roadPoints(from, to, { leadOut: lead, leadIn: lead }), 6));
+        el.setAttribute("d", curvePath(from, to, { leadOut: 6, leadIn: 6 }).d);
       });
     }
+    // the node in the middle is the largest stone: the sand parts round its card
+    if (card) stones.push({ id: "", x: (card.l + card.r) / 2 - scroll.x, y: (card.t + card.b) / 2 - scroll.y, rx: (card.r - card.l) / 2, ry: (card.b - card.t) / 2, part: 1, clear: 0 });
+    sand.current?.setStones(stones);
   }, []);
   const drawSoon = useCallback(() => {
     if (!frame.current) frame.current = requestAnimationFrame(draw);
@@ -1117,8 +1153,9 @@ export function NeuronFrame(p: NeuronFrameProps) {
     };
   }, [measure, ids, narrow]);
   // the parked vehicle and its callout go where the hot road's lead is now
+  // (and the sand: a could-be node pointed at parts it a little, a glimpse of the garden it would make)
   useLayoutEffect(() => {
-    if (hot) draw();
+    draw();
   }, [hot, draw]);
   useEffect(
     () => () => {
@@ -1262,6 +1299,8 @@ export function NeuronFrame(p: NeuronFrameProps) {
           onPointerLeave={() => setHot((h) => (h === n.id ? null : h))}
         >
           <div className="neuron-node-body">
+            {/* what it carries, drawn: filled where it is real, dotted where it could be (row 12s) */}
+            <DataFigure className="neuron-figure" type={n.label.type} real={n.road !== "maybe"} />
             {n.body}
             {/* folded, there is no road to carry it: the node says it itself */}
             <p className="neuron-node-says">
@@ -1279,6 +1318,8 @@ export function NeuronFrame(p: NeuronFrameProps) {
 
   return (
     <div className={`neuron${p.inline ? " is-inline" : ""}`} role={p.inline ? "group" : "dialog"} aria-modal={p.inline ? undefined : true} aria-label={`Neuron view of ${m.title}`} data-neuron={m.subject.kind} style={p.style} onPointerDown={(e) => e.stopPropagation()} onWheel={(e) => e.stopPropagation()}>
+      {/* the sand garden: under the stage, as large as what can be seen of it */}
+      <canvas ref={sandEl} className="neuron-sand" aria-hidden data-neuron-sand />
       <header className="neuron-head">
         <span className="f-eyebrow">Neuron view</span>
         <nav className="neuron-crumbs" aria-label="Where this is">
@@ -1299,7 +1340,7 @@ export function NeuronFrame(p: NeuronFrameProps) {
       {m.missing ? (
         <p className="neuron-gone">It isn't on this grid any more.</p>
       ) : (
-        <div className="neuron-scroll" onScroll={onScroll}>
+        <div ref={scrollEl} className="neuron-scroll" onScroll={onScroll}>
           <div
             ref={stage}
             className={`neuron-stage${narrow ? " is-narrow" : ""}${nodes.length === 0 ? " is-alone" : ""}${hot ? " has-hot" : ""}${held ? " has-held" : ""}${p.placing ? " is-placing" : ""}`}
@@ -1317,7 +1358,6 @@ export function NeuronFrame(p: NeuronFrameProps) {
                 </defs>
                 {roads.map((r) => {
                   const core = `${uid}-c${r.i}`;
-                  const mask = `${uid}-m${r.i}`;
                   const isHot = hot === r.id;
                   return (
                     <g
@@ -1328,13 +1368,12 @@ export function NeuronFrame(p: NeuronFrameProps) {
                       data-road={r.id}
                       data-vehicle={r.vehicle}
                     >
-                      {/* the road's own width, as a mask: its vehicles show only on it, and vanish into its ends */}
-                      <mask id={mask} maskUnits="userSpaceOnUse" x="-10000" y="-10000" width="40000" height="40000">
-                        <path className="neuron-road-mask" />
-                      </mask>
-                      <path className="neuron-road-bed" pathLength={1} />
+                      {/* a live connection is a bundle: strands fanned at the node, gathered at the port */}
+                      {threadsOf(r.road).map((k) => (
+                        <path key={k} className="neuron-road-strand" pathLength={1} style={{ "--k": k } as React.CSSProperties} />
+                      ))}
                       {r.road === "live" && (
-                        <g className="neuron-road-traffic" mask={`url(#${mask})`}>
+                        <g className="neuron-road-traffic">
                           {[0, 1, 2].map((k) => (
                             <g key={k} className="neuron-vehicle">
                               <use href={`#${uid}-v-${r.vehicle}`} />
@@ -1345,8 +1384,6 @@ export function NeuronFrame(p: NeuronFrameProps) {
                           ))}
                         </g>
                       )}
-                      {/* its deck: a glaze over the traffic, so the vehicles run under the road's surface */}
-                      <path className="neuron-road-deck" />
                       <path id={core} className="neuron-road-core" pathLength={r.road === "maybe" ? undefined : 1} />
                       <path className="neuron-road-hit" onPointerEnter={() => setHot(r.id)} onPointerLeave={() => setHot((h) => (h === r.id ? null : h))} />
                       {/* its words: set and fitted to its lead by draw() (fitWords); the full words are the callout's */}
@@ -1358,8 +1395,9 @@ export function NeuronFrame(p: NeuronFrameProps) {
                           <textPath href={`#${core}`} textAnchor={r.side === "in" ? "end" : "start"} />
                         </text>
                       </g>
-                      <rect className="neuron-road-port" width={5} height={16} rx={2.5} />
-                      <circle className="neuron-road-end" r={3.5} />
+                      {/* its ends: a square where it meets the column, a disc at the node (a potential one: hollow squares both) */}
+                      <rect className="neuron-road-port" width={5} height={5} />
+                      <rect className="neuron-road-end" width={5} height={5} rx={r.road === "maybe" ? 0 : 2.5} />
                       {isHot && !r.id.startsWith("tap:") && (
                         <g className="neuron-parked">
                           <g className="neuron-parked-car">

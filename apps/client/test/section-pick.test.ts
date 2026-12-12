@@ -125,7 +125,7 @@ test("docking is at the section's edges only: a thin band on screen, and nowhere
   assert.equal(zoneAt(g, 1000), null);
 });
 
-test("a grouped menu is pages of seven rows in two columns: a long panel runs over as many as it needs", () => {
+test("a grouped menu is pages of four rows in two columns (a table menu's size): a long panel runs over as many as it needs", () => {
   const items: MenuItem[] = [
     { label: "Council" },
     ...Array.from({ length: 6 }, (_, i) => ({ label: `add ${i}`, group: "add" as const })),
@@ -133,7 +133,7 @@ test("a grouped menu is pages of seven rows in two columns: a long panel runs ov
     ...Array.from({ length: 3 }, (_, i) => ({ label: `logic ${i}`, group: "logic" as const })),
   ];
   const pages = menuPages(layoutMenu(items));
-  assert.deepEqual(pages.map((p) => [p.col, p.items.length, p.part, p.parts]), [["add", 6, 1, 1], ["live", 14, 1, 3], ["live", 14, 2, 3], ["live", 2, 3, 3], ["logic", 3, 1, 1]]);
+  assert.deepEqual(pages.map((p) => [p.col, p.items.length, p.part, p.parts]), [["add", 6, 1, 1], ["live", 8, 1, 4], ["live", 8, 2, 4], ["live", 8, 3, 4], ["live", 6, 4, 4], ["logic", 3, 1, 1]]);
   assert.ok(pages.every((p) => p.items.length <= PAGE_ROWS * PAGE_COLS));
   assert.deepEqual(menuPages(layoutMenu([{ label: "plain" }])), []);
 });

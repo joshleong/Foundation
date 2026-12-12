@@ -11,9 +11,26 @@
  * who did them (the session); the items are the board's `checklists` map.
  */
 
-import { useCallback, useMemo, useState, useSyncExternalStore } from "react";
-import { boardMaps, CHECK_STATE_WORD, checklistCounts, checklistGroups, uid, type CheckItem, type CheckKind, type CheckState, type ChecklistDoc } from "@foundation/protocol";
-import type { PanelMeta } from "../state/store";
+import { useCallback, useEffect, useMemo, useState, useSyncExternalStore } from "react";
+import {
+  boardMaps,
+  CHECK_STATE_WORD,
+  CHECKLIST_IN,
+  checklistCounts,
+  checklistGroups,
+  checkRowsFrom,
+  runChecklist,
+  uid,
+  type CheckItem,
+  type CheckKind,
+  type CheckRow,
+  type CheckState,
+  type ChecklistDoc,
+} from "@foundation/protocol";
+import { getState, sourceValueOf, subscribe, type PanelMeta } from "../state/store";
+import { workbook } from "../engine/workbook";
+import { ChecklistFlow, type FlowSource } from "./ChecklistFlow";
+import "./checklist-flow.css";
 import { useActiveBoard } from "../shell/Presence";
 import { toast, useUi } from "../state/ui";
 import { api } from "../lib/api";
@@ -37,9 +54,35 @@ function useChecklistItems(id: string): CheckItem[] {
   return useSyncExternalStore(sub, () => (board ? (boardMaps(board.doc).checklists.get(id) ?? NONE) : NONE));
 }
 
-/** a checklist card on the grid: the server's items, and the person's presses */
+/** the wire into a checklist's `parts` port, as "panel|port", or "" */
+function partsEnd(id: string): string {
+  for (const l of Object.values(getState().links)) if (l.to.panel === id && l.to.port === CHECKLIST_IN) return `${l.from.panel}|${l.from.port}`;
+  return "";
+}
+
+/** the rows on a checklist's `parts` wire, live: they follow the table's cells or the card's output as they change */
+function useArrived(id: string): { arrived: { columns: string[]; rows: CheckRow[] } | null; source: FlowSource | null } {
+  const end = useSyncExternalStore(subscribe, () => partsEnd(id));
+  const [fromPanel, fromPort] = end.split("|");
+  // a card's output is a value of its own: the same object until it changes
+  const output = useSyncExternalStore(subscribe, () => (fromPanel ? getState().panels[fromPanel]?.outputs?.[fromPort] : undefined));
+  const [tick, setTick] = useState(0);
+  useEffect(() => (fromPanel ? workbook.subscribeAll((t) => (!t || t === fromPanel) && setTick((n) => n + 1)) : undefined), [fromPanel]);
+  return useMemo(() => {
+    if (!fromPanel) return { arrived: null, source: null };
+    const st = getState();
+    const table = st.tables[fromPanel];
+    const name = table?.name ?? st.panels[fromPanel]?.name ?? "the rows";
+    const feeder = table && Object.values(st.links).find((l) => l.to.panel === fromPanel);
+    const how = feeder ? `live from ${st.panels[feeder.from.panel]?.name ?? "a card"}` : table?.copiedFrom ? `copied from ${table.copiedFrom.label}` : table ? "a table on this grid" : "live";
+    return { arrived: checkRowsFrom(sourceValueOf({ panel: fromPanel, port: fromPort })), source: { name, how } };
+  }, [fromPanel, fromPort, output, tick]); // eslint-disable-line react-hooks/exhaustive-deps
+}
+
+/** a checklist card on the grid: the server's items, the rows on its `parts` wire, and the person's presses */
 export function ChecklistBody({ panel }: { panel: PanelMeta }) {
   const items = useChecklistItems(panel.id);
+  const { arrived, source } = useArrived(panel.id);
   const board = useActiveBoard();
   const viewer = useUi().role === "viewer";
   const call = async (tool: string, input: Record<string, unknown>) => {
@@ -53,6 +96,8 @@ export function ChecklistBody({ panel }: { panel: PanelMeta }) {
     <ChecklistFace
       items={items}
       from={panel.checks?.from}
+      arrived={arrived}
+      source={source}
       readOnly={viewer}
       onState={(item, state) => void call("set_checklist_item", { item, state })}
       onAdd={(kind, title) => call("add_checklist_items", { items: [{ kind, title }] })}
@@ -75,9 +120,10 @@ const FILTERS: Array<{ id: Filter; word: string }> = [
   { id: "open", word: "Open" },
   { id: "fail", word: "Fails" },
   { id: "rule", word: "Rules" },
-  { id: "check", word: "Checks" },
+  { id: "check", word: "Tests" },
 ];
 const keep = (f: Filter) => (i: CheckItem) => f === "all" || (f === "open" ? i.state === "open" : f === "fail" ? i.state === "fail" : i.kind === f);
+type View = "flow" | "list";
 
 const PRESSES: Array<{ state: CheckState; mark: string; word: string }> = [
   { state: "pass", mark: "✓", word: "Passes" },
@@ -91,14 +137,23 @@ export interface ChecklistFaceProps {
   readOnly?: boolean;
   onState?: (item: string, state: CheckState) => void;
   onAdd?: (kind: CheckKind, title: string) => Promise<void> | void;
+  /** the rows on its `parts` wire (null: nothing wired), and the card they came from */
+  arrived?: { columns: string[]; rows: CheckRow[] } | null;
+  source?: FlowSource | null;
   /** the design page's clock */
   now?: number;
 }
 
-export function ChecklistFace({ items, from, readOnly, onState, onAdd, now }: ChecklistFaceProps) {
+export function ChecklistFace({ items: stored, from, readOnly, onState, onAdd, now, arrived = null, source = null }: ChecklistFaceProps) {
   const [filter, setFilter] = useState<Filter>("all");
   const [kind, setKind] = useState<CheckKind>("rule");
   const [text, setText] = useState("");
+  const run = useMemo(() => runChecklist(stored, arrived), [stored, arrived]);
+  // each item as it stands now: a test run on the rows says its own state
+  const items = useMemo(() => stored.map((i) => (run.state.get(i.id) === i.state ? i : { ...i, state: run.state.get(i.id)! })), [stored, run]);
+  const flows = Boolean(arrived) || stored.some((i) => i.verifies || i.scope || i.test);
+  const [view, setView] = useState<View | null>(null);
+  const shown: View = view ?? (flows ? "flow" : "list");
   const counts = checklistCounts(items);
   const groups = useMemo(() => checklistGroups(items.filter(keep(filter))), [items, filter]);
   const done = counts.pass + counts.na;
@@ -113,7 +168,7 @@ export function ChecklistFace({ items, from, readOnly, onState, onAdd, now }: Ch
           <span>
             {counts.rules ? `${counts.rules} rule${counts.rules === 1 ? "" : "s"}` : ""}
             {counts.rules && counts.checks ? " · " : ""}
-            {counts.checks ? `${counts.checks} check${counts.checks === 1 ? "" : "s"}` : ""}
+            {counts.checks ? `${counts.checks} test${counts.checks === 1 ? "" : "s"}` : ""}
             {counts.fail ? <em className="checklist-fails"> · {counts.fail} failing</em> : null}
           </span>
         </div>
@@ -134,16 +189,29 @@ export function ChecklistFace({ items, from, readOnly, onState, onAdd, now }: Ch
             )}
           </p>
         )}
-        <div className="checklist-filters" role="tablist" aria-label="Show">
+        <div className="checklist-views" role="tablist" aria-label="Draw it as">
+          {(["flow", "list"] as const).map((v) => (
+            <button key={v} type="button" role="tab" aria-selected={shown === v} className={`checklist-filter${shown === v ? " is-on" : ""}`} onClick={() => setView(v)} data-checklist-view={v}>
+              {v === "flow" ? "Rules → tests" : "List"}
+            </button>
+          ))}
+        </div>
+        {shown === "list" && <div className="checklist-filters" role="tablist" aria-label="Show">
           {FILTERS.map((f) => (
             <button key={f.id} type="button" role="tab" aria-selected={filter === f.id} className={`checklist-filter${filter === f.id ? " is-on" : ""}`} onClick={() => setFilter(f.id)} data-checklist-filter={f.id}>
               {f.word}
             </button>
           ))}
-        </div>
+        </div>}
       </div>
 
-      <div className="checklist-stack" onWheel={(e) => e.currentTarget.scrollHeight > e.currentTarget.clientHeight && e.stopPropagation()}>
+      {shown === "flow" && (
+        <div className="checklist-stack is-flow" onWheel={(e) => e.currentTarget.scrollHeight > e.currentTarget.clientHeight && e.stopPropagation()}>
+          <ChecklistFlow items={stored} run={run} source={source} rows={arrived?.rows ?? []} readOnly={readOnly} onState={onState} />
+        </div>
+      )}
+
+      {shown === "list" && <div className="checklist-stack" onWheel={(e) => e.currentTarget.scrollHeight > e.currentTarget.clientHeight && e.stopPropagation()}>
         {!items.length && <p className="checklist-empty">No rules or checks yet{readOnly ? "." : ": add the first below."}</p>}
         {items.length > 0 && !groups.length && <p className="checklist-empty">Nothing here is {filter === "fail" ? "failing" : filter === "open" ? "open" : `a ${filter}`}.</p>}
         {groups.map((g) => (
@@ -152,7 +220,7 @@ export function ChecklistFace({ items, from, readOnly, onState, onAdd, now }: Ch
             {g.items.map((i) => (
               <article key={i.id} className="checklist-item" data-state={i.state} data-kind={i.kind} data-checklist-item={i.id}>
                 <div className="checklist-item-top">
-                  <span className="checklist-kind">{i.kind === "rule" ? "Rule" : "Check"}</span>
+                  <span className="checklist-kind">{i.kind === "rule" ? "Rule" : "Test"}</span>
                   {i.appliesTo && <span className="checklist-applies">{i.appliesTo}</span>}
                   <span className="checklist-state" data-checklist-state={i.state}>
                     {CHECK_STATE_WORD[i.state]}
@@ -200,7 +268,7 @@ export function ChecklistFace({ items, from, readOnly, onState, onAdd, now }: Ch
             ))}
           </section>
         ))}
-      </div>
+      </div>}
 
       {!readOnly && onAdd && (
         <form
@@ -212,14 +280,14 @@ export function ChecklistFace({ items, from, readOnly, onState, onAdd, now }: Ch
             void Promise.resolve(onAdd(kind, t)).then(() => setText(""));
           }}
         >
-          <button type="button" className="checklist-add-kind" onClick={() => setKind(kind === "rule" ? "check" : "rule")} data-tip="Rule: must stay true · Check: to verify" data-checklist-add-kind>
-            {kind === "rule" ? "Rule" : "Check"}
+          <button type="button" className="checklist-add-kind" onClick={() => setKind(kind === "rule" ? "check" : "rule")} data-tip="Rule: must stay true · Test: to verify it" data-checklist-add-kind>
+            {kind === "rule" ? "Rule" : "Test"}
           </button>
           <input
             value={text}
             onChange={(e) => setText(e.target.value)}
             onKeyDown={(e) => e.stopPropagation()}
-            placeholder={kind === "rule" ? "Add a rule…" : "Add a check…"}
+            placeholder={kind === "rule" ? "Add a rule…" : "Add a test…"}
             aria-label="Add an item"
             data-checklist-add
           />

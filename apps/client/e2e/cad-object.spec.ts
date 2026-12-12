@@ -1,0 +1,346 @@
+/**
+ * The CAD object (2026-12-11, Josh: "Cad object footer needs serious design help … implement the great 3D gizmos we
+ * have in vision … slicing, and drawing notes"): on a STEP and an STL card of a grid, as a person uses it.
+ *
+ *  - its tray: facts as whole pills and tools as icons at 260, 400 and 560 px, nothing cut off, one height
+ *  - the axis gizmo: a press looks from that side, iso, perspective or parallel, fit, and stand it up; a drag turns
+ *  - the cut: across an axis, moved, flipped, off; the part's picture changes with each
+ *  - drawn on: a stroke and words, on the board, seen by someone else there, taken back with undo, rubbed out, and
+ *    gone with the card and back with it; a viewer sees them and cannot draw
+ *  - one live view on the page, stills for the rest
+ *  - the specimens on #/design, day and night
+ */
+import { test, expect, type BrowserContext, type Locator, type Page } from "@playwright/test";
+import { bracketStep } from "./stepFile";
+
+import { CLIENT, person, settle, waitLive } from "./helpers";
+
+const SHOTS = "../../docs/evidence/2026-12-11_cad-object";
+
+
+/** a binary STL: a stepped block with a lug, so every side looks different */
+function stl(): Buffer {
+  const tris: number[][] = [];
+  const box = (x0: number, y0: number, z0: number, x1: number, y1: number, z1: number) => {
+    const p = [[x0, y0, z0], [x1, y0, z0], [x1, y1, z0], [x0, y1, z0], [x0, y0, z1], [x1, y0, z1], [x1, y1, z1], [x0, y1, z1]];
+    for (const [a, b, c, d] of [[0, 3, 2, 1], [4, 5, 6, 7], [0, 1, 5, 4], [2, 3, 7, 6], [1, 2, 6, 5], [3, 0, 4, 7]]) tris.push([...p[a], ...p[b], ...p[c]], [...p[a], ...p[c], ...p[d]]);
+  };
+  box(0, 0, 0, 60, 40, 10);
+  box(10, 5, 10, 40, 35, 30);
+  box(46, 12, 10, 56, 28, 18);
+  const b = Buffer.alloc(84 + tris.length * 50);
+  b.writeUInt32LE(tris.length, 80);
+  tris.forEach((t, i) => t.forEach((v, k) => b.writeFloatLE(v, 84 + i * 50 + 12 + k * 4)));
+  return b;
+}
+
+type Win = { __foundation: { getState(): { panels: Record<string, { id: string; name: string; w: number; h: number }>; }; setState(s: object): void }; __foundationBoard(): { doc: import("yjs").Doc; undo(): boolean; boardId: string } };
+const notesOn = (p: Page, card: string) =>
+  p.evaluate((id) => [...(window as unknown as Win).__foundationBoard().doc.getMap("cadNotes").entries()].filter(([k]) => k.startsWith(`${id}/`)).map(([, v]) => v as { kind: string; on: string; text?: string; by: string; points: number[] }), card);
+const card = (p: Page, id: string) => p.locator(`.obj-slot[data-obj-id="${id}"]`);
+const stillOf = (c: Locator) => c.locator(".cad-stage img").getAttribute("src");
+const viewOf = (p: Page, id: string) => p.evaluate((i) => JSON.parse(localStorage.getItem(`foundation.cad-view.${i}`) ?? "null") as { cam: { yaw: number; pitch: number; zoom: number; lens: number }; up: string | null; cut: { axis: string; at: number; flip: boolean; fill: boolean } | null } | null, id);
+
+async function frameCard(p: Page, id: string) {
+  await p.evaluate((i) => (window as unknown as Win).__foundation.setState({ snapRequest: { kind: "object", id: i, nonce: Math.random() } }), id);
+  await settle(p, 1400);
+}
+async function point(p: Page, id: string) {
+  await card(p, id).locator(".cad-stage").hover({ position: { x: 20, y: 60 } });
+  await expect(card(p, id).locator(".file-tray")).toBeVisible();
+  await settle(p, 350);
+}
+/** every line of the tray holds what it shows: no word or button past its edge */
+const cutOff = (c: Locator) =>
+  c.locator(".file-tray").evaluate((tray) => {
+    const r = tray.getBoundingClientRect();
+    return [...tray.querySelectorAll<HTMLElement>(".tray-pill, .tray-tool, .tray-seg, .tray-slide, .tray-read, .tray-inks")].flatMap((el) => {
+      const b = el.getBoundingClientRect();
+      const line = el.closest(".tray-line")!.getBoundingClientRect();
+      // a fact that wrapped to the hidden second line is absent, which is allowed
+      if (!b.width || b.top >= line.bottom - 1) return [];
+      return b.left < r.left - 0.5 || b.right > r.right + 0.5 || el.scrollWidth > el.clientWidth + 1 ? [el.textContent || el.getAttribute("aria-label") || el.className] : [];
+    });
+  });
+
+/** a card with its bar above and its tray under it, which hang outside its box */
+async function shoot(c: Locator, path: string) {
+  const b = (await c.locator(".frame-card").first().boundingBox())!;
+  const k = await c.locator(".frame-card").first().evaluate((el) => el.getBoundingClientRect().width / (el as HTMLElement).offsetWidth);
+  await c.page().screenshot({ path, clip: { x: Math.max(0, b.x - 16), y: Math.max(0, b.y - 48 * k), width: b.width + 32, height: b.height + (48 + 92) * k } });
+}
+
+let ada: Page;
+let ctx: BrowserContext;
+let board = "";
+let step = "";
+let block = "";
+
+// each check stands on the cards beforeAll lays: a failed one costs only itself (the worker lays them again)
+
+test.beforeAll(async ({ browser }) => {
+  const a = await person(browser, "Ada Test", "ada@normal.dev", "company", { deviceScaleFactor: 2 });
+  ada = a.page;
+  ctx = a.context;
+  const made = await ctx.request.post(`${CLIENT}/api/boards`, { data: { name: `CAD object ${Date.now().toString(36)}` } });
+  board = ((await made.json()) as { id: string }).id;
+  await ada.goto(`/?board=${board}`);
+  await waitLive(ada);
+  const add = async (name: string, bytes: Buffer, mime: string) => {
+    await ada.locator('input[type="file"]').first().setInputFiles({ name, mimeType: mime, buffer: bytes });
+    const idOf = () => ada.evaluate((n) => Object.values((window as unknown as Win).__foundation.getState().panels).find((p) => p.name === n)?.id ?? "", name);
+    await expect.poll(idOf, { timeout: 20_000 }).not.toBe("");
+    return idOf();
+  };
+  step = await add("bracket.step", Buffer.from(bracketStep()), "model/step");
+  block = await add("stepped-block.stl", stl(), "model/stl");
+});
+test.afterAll(async () => {
+  await ctx?.close();
+});
+
+test("cad object · the tray: facts are whole pills, tools are icons, one height at every width", async () => {
+  test.setTimeout(150_000);
+  await frameCard(ada, step);
+  // OpenCascade is a ~10 MB WebAssembly module: give the first read time
+  await expect(card(ada, step).locator(".cad-stage img")).toHaveCount(1, { timeout: 60_000 });
+  for (const w of [560, 400, 260]) {
+    await ada.evaluate(([id, width]) => {
+      const st = (window as unknown as Win).__foundation;
+      const p = st.getState().panels[id as string];
+      st.setState({ panels: { ...st.getState().panels, [id as string]: { ...p, w: width, h: width === 260 ? 220 : 320 } } });
+    }, [step, w] as const);
+    await settle(ada, 600);
+    await frameCard(ada, step);
+    await point(ada, step);
+    const c = card(ada, step);
+    await expect(c.locator('[data-tray-fact="kind"]')).toHaveText("STEP");
+    await expect(c.locator('[data-tray-fact="size"]')).toHaveText(/^[\d.,]+ × [\d.,]+ × [\d.,]+mm$/);
+    expect(await cutOff(c), `cut off at ${w}`).toEqual([]);
+    const scale = await c.locator(".frame-card").evaluate((el) => el.getBoundingClientRect().width / (el as HTMLElement).offsetWidth);
+    expect(Math.abs((await c.locator(".frame-tray").boundingBox())!.height - 76 * scale)).toBeLessThan(1.5);
+    for (const act of ["cut", "note"]) {
+      await c.locator(`.tray-tools [data-cad-act="${act}"]`).click();
+      await settle(ada, 200);
+      expect(await cutOff(c), `${act} cut off at ${w}`).toEqual([]);
+      await shoot(c, `${SHOTS}/tray-${w}-${act}-night.png`);
+      await c.locator(`.tray-tools [data-cad-act="${act}"]`).click();
+    }
+  }
+});
+
+test("cad object · the gizmo looks from a side, from the corner, in parallel, fits, and stands the part up", async () => {
+  await frameCard(ada, block);
+  await expect(card(ada, block).locator(".cad-stage img")).toHaveCount(1, { timeout: 30_000 });
+  const c = card(ada, block);
+  await ada.mouse.move(4, 4);
+  await ada.evaluate(() => (window as unknown as Win).__foundation.setState({ activeObjectId: null, focusLevel: "section" }));
+  await settle(ada, 400);
+  await expect(c.locator(".cad-gizmo")).toBeHidden();
+  await point(ada, block);
+  await expect(c.locator(".cad-gizmo")).toBeVisible();
+
+  const before = await stillOf(c);
+  await c.locator('[data-axis="+z"]').click();
+  await expect.poll(async () => (await viewOf(ada, block))?.cam.yaw ?? 9, { timeout: 5000 }).toBeCloseTo(0, 3);
+  expect((await viewOf(ada, block))!.cam.pitch).toBeCloseTo(0, 3);
+  await c.locator('[data-axis="+x"]').focus();
+  await ada.keyboard.press("Enter");
+  await expect.poll(async () => (await viewOf(ada, block))!.cam.yaw).toBeCloseTo(-Math.PI / 2, 3);
+  await c.locator('[data-cad-view="iso"]').click();
+  await expect.poll(async () => (await viewOf(ada, block))!.cam.pitch).toBeCloseTo(0.6155, 3);
+  await c.locator('[data-cad-view="lens"]').click();
+  await expect(c.locator('[data-cad-view="lens"]')).toHaveAttribute("data-on", "parallel");
+  await expect.poll(async () => (await viewOf(ada, block))!.cam.lens).toBe(0);
+  await c.locator('[data-cad-view="fit"]').click();
+  await expect.poll(async () => (await viewOf(ada, block))!.cam.zoom).toBeGreaterThan(1);
+  await settle(ada, 600);
+  await shoot(c, `${SHOTS}/gizmo-iso-parallel-fit-night.png`);
+
+  // a drag still turns it, and the one live view is this card's
+  const b = (await c.locator(".cad-stage").boundingBox())!;
+  await ada.mouse.move(b.x + b.width * 0.4, b.y + b.height * 0.6);
+  await ada.mouse.down();
+  await ada.mouse.move(b.x + b.width * 0.4 + 90, b.y + b.height * 0.6 + 20, { steps: 8 });
+  await expect(ada.locator("canvas.cad-live")).toHaveCount(1);
+  await ada.mouse.up();
+  await settle(ada, 300);
+  expect(await stillOf(c)).not.toBe(before);
+  await ada.mouse.move(4, 4);
+  await expect(ada.locator("canvas.cad-live")).toHaveCount(0, { timeout: 5000 });
+
+  // an STL comes in standing on y; looked at from +z, that side is made the top
+  await point(ada, block);
+  // from the keyboard: an end seen end-on is behind its partner and takes no pointer, but it takes the key
+  await c.locator('[data-axis="+z"]').focus();
+  await ada.keyboard.press("Enter");
+  await settle(ada, 700);
+  await c.locator('[data-cad-view="stand"]').click();
+  await expect.poll(async () => (await viewOf(ada, block))!.up).toBe("+z");
+  await settle(ada, 600);
+  await shoot(c, `${SHOTS}/gizmo-stood-up-night.png`);
+});
+
+test("cad object · the cut: across an axis, moved, the other side, open or solid, and whole again", async () => {
+  await frameCard(ada, step);
+  await point(ada, step);
+  const c = card(ada, step);
+  const whole = await stillOf(c);
+  await c.locator('.tray-tools [data-cad-act="cut"]').click();
+  const line = c.locator("[data-cad-cut]");
+  await expect(line).toBeVisible();
+  await line.getByRole("radio", { name: "X" }).click();
+  await expect(line).toHaveAttribute("data-cad-cut", "x");
+  const slide = line.locator(".tray-slide");
+  await slide.focus();
+  await ada.keyboard.press("ArrowRight");
+  await ada.keyboard.press("ArrowRight");
+  await expect.poll(async () => (await viewOf(ada, step))?.cut?.at).toBeCloseTo(0.51, 3);
+  const flip = (await viewOf(ada, step))!.cut!.flip;
+  await line.locator('[data-cad-act="flip"]').click();
+  await expect.poll(async () => (await viewOf(ada, step))!.cut!.flip).toBe(!flip);
+  await line.locator('[data-cad-act="flip"]').click();
+  await line.locator('[data-cad-act="fill"]').click();
+  await expect.poll(async () => (await viewOf(ada, step))!.cut!.fill).toBe(false);
+  await line.locator('[data-cad-act="fill"]').click();
+  await ada.mouse.move(4, 4);
+  await settle(ada, 1600);
+  const cut = await stillOf(c);
+  expect(cut).not.toBe(whole);
+  await c.locator(".frame-card").first().screenshot({ path: `${SHOTS}/cut-at-rest-night.png` });
+  await point(ada, step);
+  await c.locator('.tray-tools [data-cad-act="cut"]').click();
+  await expect(line).toHaveCount(0);
+  await expect.poll(async () => (await viewOf(ada, step))!.cut).toBe(null);
+});
+
+test("cad object · drawn on: a stroke and words on the board, seen by others, taken back, rubbed out; a viewer only looks", async ({ browser }) => {
+  test.setTimeout(150_000);
+  await frameCard(ada, block);
+  await point(ada, block);
+  const c = card(ada, block);
+  await c.locator('[data-cad-view="iso"]').click();
+  await settle(ada, 600);
+  await c.locator('.tray-tools [data-cad-act="note"]').click();
+  await expect(c.locator("[data-cad-pen]")).toBeVisible();
+  const b = (await c.locator(".cad-stage").boundingBox())!;
+  const at = (x: number, y: number) => [b.x + b.width * x, b.y + b.height * y] as const;
+  const draw = async (...pts: Array<readonly [number, number]>) => {
+    await ada.mouse.move(...at(...pts[0]));
+    await ada.mouse.down();
+    for (const p of pts.slice(1)) await ada.mouse.move(...at(...p), { steps: 6 });
+    await ada.mouse.up();
+    await settle(ada, 250);
+  };
+  await draw([0.42, 0.52], [0.5, 0.46], [0.56, 0.54], [0.48, 0.6], [0.43, 0.54]);
+  await expect.poll(async () => (await notesOn(ada, block)).length).toBe(1);
+  const [ink] = await notesOn(ada, block);
+  expect(ink).toMatchObject({ kind: "ink", on: "surface", by: "Ada Test" });
+  // on the part, in the file's own coordinates: no point is outside its box (60 × 40 × 30) by more than a hair
+  for (let i = 0; i < ink.points.length; i += 3) for (const [v, max] of [[ink.points[i], 60], [ink.points[i + 1], 40], [ink.points[i + 2], 30]]) expect(v > -1 && v < max + 1).toBe(true);
+
+  // a second, in another ink, taken back by undo and put again
+  await c.locator('[data-cad-ink="blue"]').click();
+  await draw([0.3, 0.66], [0.36, 0.7], [0.42, 0.72]);
+  await expect.poll(async () => (await notesOn(ada, block)).length).toBe(2);
+  await ada.keyboard.press("ControlOrMeta+z");
+  await expect.poll(async () => (await notesOn(ada, block)).length).toBe(1);
+  await ada.keyboard.press("ControlOrMeta+Shift+z");
+  await expect.poll(async () => (await notesOn(ada, block)).length).toBe(2);
+
+  // words at a point
+  await c.locator('[data-cad-tool="text"]').click();
+  await ada.mouse.click(...at(0.6, 0.62));
+  await ada.locator(".cad-field").fill("Break this edge");
+  await ada.locator(".cad-field").press("Enter");
+  await expect(c.locator(".cad-pin")).toHaveText("Break this edge");
+  await settle(ada, 400);
+  await shoot(c, `${SHOTS}/notes-drawn-night.png`);
+
+  // someone else on the grid, as a viewer: the same notes, no pen, a way to put them away
+  const me = await person(browser, "Vic Viewer", "vic.cad@normal.dev");
+  const vicId = ((await (await me.context.request.get(`${CLIENT}/api/me`)).json()) as { user: { id: string } }).user.id;
+  const boss = await person(browser, "Admin", "admin@normal.dev");
+  const set = await boss.context.request.post(`${CLIENT}/api/boards/${board}/people`, { data: { userId: vicId, role: "viewer" } });
+  expect(set.ok(), await set.text()).toBe(true);
+  await boss.context.close();
+  const vic = me.page;
+  await vic.goto(`/?board=${board}`);
+  await waitLive(vic);
+  await frameCard(vic, block);
+  await expect(card(vic, block).locator(".cad-pin")).toHaveText("Break this edge", { timeout: 30_000 });
+  await point(vic, block);
+  await expect(card(vic, block).locator('[data-cad-act="note"]')).toHaveCount(0);
+  await expect(card(vic, block).locator('[data-cad-act="notes-seen"] .tray-count')).toHaveText("3");
+  // a viewer's own client refuses too, whatever asks it to write
+  expect(await vic.evaluate((id) => (window as unknown as { __foundationBoard(): { putCadNote(c: string, n: object): boolean } }).__foundationBoard().putCadNote(id, { id: "x", kind: "ink", on: "view", ink: "rose", points: [0, 0, 0, 1, 1, 1], from: [0, 0, 1] }), block)).toBe(false);
+  await card(vic, block).locator('[data-cad-act="notes-seen"]').click();
+  await expect(card(vic, block).locator(".cad-pin")).toHaveCount(0);
+
+  // rubbed out here, gone there
+  await c.locator('[data-cad-tool="erase"]').click();
+  await ada.mouse.click(...at(0.36, 0.7));
+  await expect.poll(async () => (await notesOn(ada, block)).length).toBe(2);
+  await expect.poll(async () => (await notesOn(vic, block)).length).toBe(2);
+  await me.context.close();
+
+  // Esc puts the pen down; the card removed takes its notes, and undo brings both back
+  await ada.keyboard.press("Escape");
+  await expect(c.locator("[data-cad-pen]")).toHaveCount(0);
+  await c.locator(".frame-header .is-remove").click();
+  await expect.poll(async () => (await notesOn(ada, block)).length).toBe(0);
+  await ada.evaluate(() => (window as unknown as Win).__foundationBoard().undo());
+  await expect.poll(async () => (await notesOn(ada, block)).length).toBe(2);
+  await expect(card(ada, block)).toHaveCount(1);
+});
+
+test("cad object · full screen has the gizmo, the cut and the pen too", async () => {
+  await frameCard(ada, step);
+  await point(ada, step);
+  const c = card(ada, step);
+  await c.locator(".frame-header .fs-open").click();
+  await expect(c.locator(".cad-dock .file-tray")).toBeVisible();
+  await settle(ada, 800);
+  await c.locator('.cad-dock .tray-tools [data-cad-act="cut"]').click();
+  await settle(ada, 700);
+  const was = (await viewOf(ada, step))!.cam.zoom;
+  await c.locator(".cad-stage").hover();
+  await ada.mouse.wheel(0, -240);
+  await expect.poll(async () => (await viewOf(ada, step))!.cam.zoom).toBeGreaterThan(was);
+  await settle(ada, 400);
+  await ada.screenshot({ path: `${SHOTS}/full-screen-cut-night.png` });
+  await c.locator('.cad-dock .tray-tools [data-cad-act="cut"]').click();
+  await ada.evaluate(() => document.exitFullscreen());
+});
+
+for (const scheme of ["light", "dark"] as const) {
+  const tone = scheme === "light" ? "day" : "night";
+  test(`cad object · #/design shows the card in use, cut and drawn on, at each width (${tone})`, async ({ browser }) => {
+    test.setTimeout(150_000);
+    const c = await browser.newContext({ viewport: { width: 1680, height: 1000 }, colorScheme: scheme, deviceScaleFactor: 2 });
+    await c.request.post(`${CLIENT}/auth/dev`, { data: { name: "Ada Test", email: "ada@normal.dev" } });
+    const p = await c.newPage();
+    await p.goto("/#/design");
+    const demo = p.locator("[data-cad-looks]");
+    // each specimen is drawn as it comes near the screen
+    for (const cell of await demo.locator("[data-cad-demo], .is-look-demo").all()) await cell.scrollIntoViewIfNeeded();
+    await expect(demo.locator(".cad-stage img")).toHaveCount(9, { timeout: 60_000 });
+    await settle(p, 1200);
+    for (const cell of await demo.locator("[data-cad-demo]").all()) {
+      await cell.scrollIntoViewIfNeeded();
+      expect(await cutOff(cell)).toEqual([]);
+      await settle(p, 200);
+      // the card with its bar and tray out, and what it says under it
+      const a = (await cell.locator(".frame-anchor").boundingBox())!;
+      const box = (await cell.boundingBox())!;
+      const x = Math.max(0, a.x - 52), y = Math.max(0, a.y - 52);
+      await p.screenshot({ path: `${SHOTS}/${await cell.getAttribute("data-cad-demo")}-${tone}.png`, clip: { x, y, width: a.width + 104, height: Math.min(box.y + box.height + 12 - y, 980) } });
+    }
+    await demo.locator(".is-look-demo").first().scrollIntoViewIfNeeded();
+    await settle(p, 200);
+    const all = await demo.locator(".is-look-demo").evaluateAll((els) => els.map((e) => e.getBoundingClientRect()).map((r) => ({ x: r.x, y: r.y, r: r.right, b: r.bottom })));
+    const [x0, y0] = [Math.min(...all.map((r) => r.x)) - 8, Math.min(...all.map((r) => r.y)) - 8];
+    await p.screenshot({ path: `${SHOTS}/looks-${tone}.png`, clip: { x: x0, y: y0, width: Math.max(...all.map((r) => r.r)) + 8 - x0, height: Math.min(Math.max(...all.map((r) => r.b)) + 8 - y0, 980) } });
+    await c.close();
+  });
+}

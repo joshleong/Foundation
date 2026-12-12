@@ -10,9 +10,10 @@
  *     server's word on the table it fills, its open ports, a table's rows as CSV; a card inside opens as its own
  *     subject; Esc puts it away; ⌘K opens it on the grid, with the address for other programs
  *  3. a connector whose system isn't configured says why, in the system's words, and offers nothing to pull
- *  (2026-12-02) roads a little thinner with vehicles on the live ones, a shape per kind of data, masked to the road
- *  and under its deck; no dotted roads; the words ride the road itself; rolled over, a vehicle pulls off to the side
- *  and a callout says what it carries. Under the subject, where its app's code lives and its connections over time:
+ *  (2026-12-02) vehicles on the live roads, a shape per kind of data; the words ride the road itself; rolled over, a
+ *  vehicle pulls off to the side and a callout says what it carries. (2026-12-11, DESIGN.md row 12s) the roads are
+ *  hairlines on a sand garden: a live one a bundle of strands, a potential one dotted, each an S-curve; the sand is
+ *  drawn under the stage. Under the subject, where its app's code lives and its connections over time:
  *  a wire taken off from there, the taking off undone and redone, and put back from its entry.
  *  4. an app behind a sign-in (a page of the built-in browser, as PartForm is): not live, the card has a first
  *     press in its middle; the view says the page isn't open and offers Go live; live, the table on its page is
@@ -112,42 +113,42 @@ test("1 · #/design: lanes by type, packets only where something flows, a connec
     // every node has a road, and a road's tone is its type's: cad and text differ
     const nodes = await view.locator(".neuron-node").count();
     await expect(view.locator("g.neuron-road")).toHaveCount(nodes);
-    await expect.poll(() => view.locator("g.neuron-road path.neuron-road-bed").evaluateAll((ps) => ps.every((p) => (p.getAttribute("d") ?? "").startsWith("M")))).toBe(true);
-    const stroke = (id: string) => view.locator(`g.neuron-road[data-road="${id}"] .neuron-road-core`).evaluate((e) => getComputedStyle(e).stroke);
-    expect(await stroke("in:l1")).not.toBe(await stroke("in:l2"));
+    await expect.poll(() => view.locator("g.neuron-road path.neuron-road-core").evaluateAll((ps) => ps.every((p) => (p.getAttribute("d") ?? "").startsWith("M")))).toBe(true);
+    // the type's tone is on the road's end at the node: cad and text differ
+    const tone = (id: string) => view.locator(`g.neuron-road[data-road="${id}"] .neuron-road-end`).evaluate((e) => getComputedStyle(e).fill);
+    expect(await tone("in:l1")).not.toBe(await tone("in:l2"));
+    // the sand is drawn under the stage, as large as what can be seen of it
+    const sand = (await view.locator("canvas[data-neuron-sand]").boundingBox())!;
+    expect(sand.width).toBeGreaterThan(400);
+    expect(sand.height).toBeGreaterThan(300);
     // vehicles ride only a road whose source holds a value (the note's text isn't a panel's output), in its type's shape
     await expect(view.locator('g.neuron-road[data-road="in:l1"] .neuron-vehicle')).toHaveCount(3);
     await expect(view.locator('g.neuron-road[data-road="in:l2"] .neuron-vehicle')).toHaveCount(0);
     await expect(view.locator('g.neuron-road[data-road="in:l1"]')).toHaveAttribute("data-vehicle", "disc");
     await expect(view.locator('g.neuron-road[data-road="in:l2"]')).toHaveAttribute("data-vehicle", "capsule");
-    // masked to the road's own width, under its deck; and they move
-    expect(await view.locator('g.neuron-road[data-road="in:l1"] .neuron-road-traffic').getAttribute("mask")).toMatch(/^url\(#/);
+    // a live road is a bundle of threads; a wired one with nothing on it a few; a potential one none (its own dotted line)
+    await expect(view.locator('g.neuron-road[data-road="in:l1"] .neuron-road-strand')).toHaveCount(14);
+    await expect(view.locator('g.neuron-road[data-road="in:l2"] .neuron-road-strand')).toHaveCount(5);
+    await expect(view.locator("g.neuron-road.is-maybe .neuron-road-strand")).toHaveCount(0);
     const at = () => view.locator('g.neuron-road[data-road="in:l1"] .neuron-vehicle').first().evaluate((e) => { const r = e.getBoundingClientRect(); return `${Math.round(r.x)},${Math.round(r.y)}`; });
     const p0 = await at();
     await settle(ada, 400);
     expect(await at(), "a vehicle drives").not.toBe(p0);
-    // a little thinner than before (18), and no dotted road anywhere
-    expect(await view.locator('g.neuron-road[data-road="in:l1"] .neuron-road-bed').evaluate((e) => getComputedStyle(e).strokeWidth)).toBe("12px");
-    expect(await view.locator("g.neuron-road.is-maybe .neuron-road-core").evaluateAll((els) => els.filter((e) => !["none", "1px", "1"].includes(getComputedStyle(e).strokeDasharray)).length)).toBe(0);
-    // roads keep to the grid's rules: every straight run is level, upright or 45°
-    const runs = await view.locator("g.neuron-road path.neuron-road-bed").evaluateAll((ps) =>
-      ps.flatMap((p) => {
-        const nums = (p.getAttribute("d") ?? "").split(/(?=[MLQ])/).map((s) => ({ c: s[0], n: s.slice(1).trim().split(/[ ,]+/).map(Number) }));
-        const out: number[] = [];
-        let at = [0, 0];
-        for (const s of nums) {
-          const to = s.n.slice(-2);
-          if (s.c === "L") {
-            const dx = Math.abs(to[0] - at[0]);
-            const dy = Math.abs(to[1] - at[1]);
-            if (dx + dy > 6) out.push(Math.min(dx, dy, Math.abs(dx - dy)));
-          }
-          at = to;
-        }
-        return out;
+    // a hairline, not a bed; a potential road is dotted, a real one never
+    expect(await view.locator('g.neuron-road[data-road="in:l1"] .neuron-road-core').evaluate((e) => parseFloat(getComputedStyle(e).strokeWidth))).toBeLessThanOrEqual(1.5);
+    await expect(view.locator("g.neuron-road path.neuron-road-bed")).toHaveCount(0);
+    expect(await view.locator("g.neuron-road.is-maybe .neuron-road-core").evaluateAll((els) => els.filter((e) => ["none", "1px", "1"].includes(getComputedStyle(e).strokeDasharray)).length)).toBe(0);
+    expect(await view.locator("g.neuron-road:not(.is-maybe) .neuron-road-core").evaluateAll((els) => els.filter((e) => !["none", "1px", "1"].includes(getComputedStyle(e).strokeDasharray)).length)).toBe(0);
+    // a road is a lead, one S-curve and a lead, level where it leaves and where it arrives
+    const shapes = await view.locator("g.neuron-road path.neuron-road-core").evaluateAll((ps) =>
+      ps.map((p) => {
+        const d = p.getAttribute("d") ?? "";
+        const n = d.replace(/[MLC]/g, " ").trim().split(/[ ,]+/).map(Number);
+        // M a  L lead  C c1 c2 end  L b: c1 is level with the lead, c2 with the curve's end
+        return { form: d.replace(/[^MLC]/g, ""), level: Math.abs(n[5] - n[3]) < 0.2 && Math.abs(n[7] - n[9]) < 0.2 };
       }),
     );
-    expect(Math.max(0, ...runs), "a run that is neither level, upright nor 45°").toBeLessThan(1.5);
+    expect(shapes.every((s) => s.form === "MLCL" && s.level), JSON.stringify(shapes.filter((s) => s.form !== "MLCL" || !s.level))).toBe(true);
     // a road meets the column at its edge, and its words ride the road itself just outside: in on the left, out on the right
     const col = (await view.locator(".neuron-column").boundingBox())!;
     await expect(view.locator("g.neuron-road-text textPath").first()).toBeAttached();
@@ -224,7 +225,7 @@ test("1 · #/design: lanes by type, packets only where something flows, a connec
     await ada.locator('[data-design-neuron="grid"]').screenshot({ path: `${SHOTS}/03_design-grid-400-${when}.png` });
     // picked up, a node moves and its road goes with it; let go, it rests inside its field
     const node = view.locator('.neuron-node[data-neuron-lane="l2"]');
-    const road = view.locator('g.neuron-road[data-road="in:l2"] .neuron-road-bed');
+    const road = view.locator('g.neuron-road[data-road="in:l2"] .neuron-road-core');
     await demo.scrollIntoViewIfNeeded();
     await node.scrollIntoViewIfNeeded();
     const d0 = await road.getAttribute("d");

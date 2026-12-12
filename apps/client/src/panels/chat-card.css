@@ -29,7 +29,7 @@
    2026-11-25, Josh: "the chat window should also have a feature to make the background invisible". Every layer
    of paper goes (the card's fill, edge and shadow, the body's and the inner's ground, the conversation's void):
    the conversation stands on the section itself. As a bare note does, it shows a dashed hairline where it is
-   under the pointer, while it's written in and while it's carried, and wears the ring alone when chosen. What
+   under the pointer, while it's written in and while it's carried, and picked, those dashes go to ink. What
    you read and type keeps its own ground: the composer is raised paper either way, a locked or elsewhere well
    keeps its abyss, the picker's field its well. The faces' cut-out takes the section's paper instead of the
    void, and a thread opened over the timeline is a raised sheet, so the timeline doesn't show through it.
@@ -43,8 +43,10 @@
 .frame-anchor:is(:hover, .is-hover, .dragging, :focus-within) .frame-card.panel-card.kind-chat.is-bare {
   border-color: var(--line-strong);
 }
-.frame-card.panel-card.kind-chat.is-bare.ctx-active {
-  box-shadow: 0 0 0 var(--ring-w) var(--ring-ink);
+.frame-anchor .frame-card.panel-card.kind-chat.is-bare:is(.ctx-active, [data-menu-for]) {
+  border-color: color-mix(in srgb, var(--ink) 62%, transparent);
+  box-shadow: none;
+  translate: none;
 }
 .panel-card.kind-chat.is-bare :is(.frame-body, .panel-inner),
 .chat-card.is-bare {

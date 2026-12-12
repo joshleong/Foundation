@@ -10,6 +10,17 @@
  * where it applies and where it was read from; its state is open, pass, fail or not applicable.
  *
  * Its `rows` port carries the items as records, so the same list can still be wired into a table.
+ *
+ * Rules and tests on live rows (2026-12-11, Josh: "create new primitives such as rules cards and test cards based on
+ * the data structures in the Airform Cert … collections of them that are connected to the PartForm database … easy to
+ * understand the UL certification rules, and the tests that we are running to verify them"). A checklist takes a
+ * wire into its `parts` port (a table's rows, or any list of records). Then:
+ *  - a rule's `scope` says which of those rows it covers (a column and the values that put a row in it);
+ *  - a test (`kind: "check"`, called a test on the card) `verifies` a rule, and its `test` is run on every row in
+ *    the rule's scope: a column and what must be true of it (filled in, is, one of, matches, at least, at most);
+ *  - `runChecklist` runs them, pure: how many rows each rule covers and each test passed and failed, and which.
+ * A test with a `test` on wired rows takes its state from the run, not a press; a rule with tests takes theirs.
+ * Nothing about a run is stored: the rows are the table's, and the run is made wherever the card is drawn.
  */
 
 export const CHECK_KINDS = ["rule", "check"] as const;
@@ -25,6 +36,23 @@ export interface CheckWho {
   kind: "person" | "agent";
 }
 
+/** which of the wired rows a rule covers: rows whose `column` is one of `is` (case and spaces ignored) */
+export interface CheckScope {
+  column: string;
+  is: string[];
+}
+
+export const TEST_OPS = ["present", "is", "one_of", "matches", "at_least", "at_most"] as const;
+export type TestOp = (typeof TEST_OPS)[number];
+
+/** a test run on each row in scope: the column it reads and what must be true of it */
+export interface CheckTest {
+  column: string;
+  op: TestOp;
+  /** what it compares with: a word, a list "V-0, V-1", a pattern, a number */
+  value?: string;
+}
+
 export interface CheckItem {
   id: string;
   kind: CheckKind;
@@ -36,6 +64,12 @@ export interface CheckItem {
   appliesTo?: string;
   /** a heading it is grouped under on the card ("Naming", "UL 60335-2-40") */
   group?: string;
+  /** a rule: which of the wired rows it covers (absent: every row) */
+  scope?: CheckScope;
+  /** a test: the rule it verifies (an item id on the same card) */
+  verifies?: string;
+  /** a test: what it checks on each row in scope */
+  test?: CheckTest;
   /** where it was read from: a page's name and address */
   source?: { label: string; url?: string };
   state: CheckState;
@@ -58,6 +92,11 @@ export const CHECKLIST_W = 440;
 export const CHECKLIST_H = 600;
 /** the out port that carries the items as rows */
 export const CHECKLIST_PORT = "rows";
+/** the in port its rules and tests read, row by row (a table's rows, a connector's list) */
+export const CHECKLIST_IN = "parts";
+/** a checklist drawn as rules splitting into their tests is wider */
+export const CHECKLIST_FLOW_W = 900;
+export const CHECKLIST_FLOW_H = 1040;
 export const CHECKLIST_MAX_ITEMS = 500;
 
 export const CHECK_STATE_WORD: Record<CheckState, string> = { open: "Open", pass: "Passes", fail: "Fails", na: "Doesn't apply" };
@@ -87,7 +126,7 @@ export function checklistGroups(items: readonly CheckItem[]): Array<{ group: str
 /** the items as records, for the `rows` port and for a table */
 export function checklistRecords(items: readonly CheckItem[]): Array<Record<string, string>> {
   return items.map((i) => ({
-    Kind: i.kind === "rule" ? "Rule" : "Check",
+    Kind: i.kind === "rule" ? "Rule" : "Test",
     Group: i.group ?? "",
     Title: i.title,
     "Applies to": i.appliesTo ?? "",
@@ -96,4 +135,195 @@ export function checklistRecords(items: readonly CheckItem[]): Array<Record<stri
     Detail: i.detail ?? "",
     Source: i.source?.label ?? "",
   }));
+}
+
+// ---------- rules and tests on live rows ----------
+
+export type CheckRow = Record<string, string>;
+
+const cellText = (v: unknown): string => (v === null || v === undefined ? "" : typeof v === "object" ? JSON.stringify(v) : String(v));
+
+/**
+ * What arrived on the `parts` port, as columns and rows: a table's rows (a header row, then rows of text), a list of
+ * records, or a connector's `{ rows }`. Anything else is no rows.
+ */
+export function checkRowsFrom(v: unknown): { columns: string[]; rows: CheckRow[] } {
+  const box = v && typeof v === "object" && !Array.isArray(v) && Array.isArray((v as { rows?: unknown }).rows) ? (v as { rows: unknown[] }).rows : v;
+  if (!Array.isArray(box) || !box.length) return { columns: [], rows: [] };
+  if (Array.isArray(box[0])) {
+    const head = (box[0] as unknown[]).map((h, i) => cellText(h).trim() || `Column ${i + 1}`);
+    const rows: CheckRow[] = [];
+    for (const r of box.slice(1)) {
+      if (!Array.isArray(r) || r.every((c) => cellText(c).trim() === "")) continue;
+      const row: CheckRow = {};
+      head.forEach((h, i) => (row[h] = cellText(r[i]).trim()));
+      rows.push(row);
+    }
+    return { columns: head, rows };
+  }
+  const columns: string[] = [];
+  const rows: CheckRow[] = [];
+  for (const r of box) {
+    if (!r || typeof r !== "object") continue;
+    const row: CheckRow = {};
+    for (const [k, val] of Object.entries(r as Record<string, unknown>)) {
+      if (!columns.includes(k)) columns.push(k);
+      row[k] = cellText(val).trim();
+    }
+    rows.push(row);
+  }
+  return { columns, rows };
+}
+
+const norm = (s: string) => s.trim().toLowerCase().replace(/\s+/g, " ");
+const bare = (s: string) => norm(s).replace(/[^a-z0-9]/g, "");
+
+/** the row's cell for a column named loosely ("file no" finds "File No."), or "" */
+export function cellOf(row: CheckRow, column: string): string {
+  if (column in row) return row[column];
+  const want = bare(column);
+  for (const [k, v] of Object.entries(row)) if (bare(k) === want) return v;
+  return "";
+}
+
+const BLANK = new Set(["", "-", "—", "–", "n/a", "na", "none", "tbd", "?"]);
+const num = (s: string) => {
+  const t = s.replace(/[^0-9.eE+-]/g, "");
+  const n = Number(t);
+  return t && Number.isFinite(n) ? n : null;
+};
+const listOf = (s = "") =>
+  s
+    .split(/[,;|]/)
+    .map((x) => x.trim())
+    .filter(Boolean);
+
+/** whether a row is in a rule's scope */
+export function inScope(row: CheckRow, scope: CheckScope | undefined): boolean {
+  if (!scope) return true;
+  const v = norm(cellOf(row, scope.column));
+  return scope.is.some((x) => norm(x) === v);
+}
+
+/** whether a row passes a test */
+export function passes(row: CheckRow, t: CheckTest): boolean {
+  const v = cellOf(row, t.column);
+  switch (t.op) {
+    case "present":
+      return !BLANK.has(norm(v));
+    case "is":
+      return norm(v) === norm(t.value ?? "");
+    case "one_of":
+      return listOf(t.value).map(norm).includes(norm(v));
+    case "matches":
+      try {
+        return new RegExp(t.value ?? "", "i").test(v);
+      } catch {
+        return false;
+      }
+    case "at_least":
+    case "at_most": {
+      const a = num(v);
+      const b = num(t.value ?? "");
+      if (a === null || b === null) return false;
+      return t.op === "at_least" ? a >= b : a <= b;
+    }
+  }
+}
+
+/** a test in words: "File no. is filled in", "Flame rating is one of V-0, V-1" */
+export function testWords(t: CheckTest): string {
+  const c = t.column;
+  switch (t.op) {
+    case "present":
+      return `${c} is filled in`;
+    case "is":
+      return `${c} is ${t.value ?? ""}`;
+    case "one_of":
+      return `${c} is one of ${listOf(t.value).join(", ")}`;
+    case "matches":
+      return `${c} matches ${t.value ?? ""}`;
+    case "at_least":
+      return `${c} is at least ${t.value ?? ""}`;
+    case "at_most":
+      return `${c} is at most ${t.value ?? ""}`;
+  }
+}
+
+/** a scope in words: "Critical is Yes", "Project is A7 or S1" */
+export function scopeWords(s: CheckScope): string {
+  const is = s.is.length > 1 ? `${s.is.slice(0, -1).join(", ")} or ${s.is[s.is.length - 1]}` : (s.is[0] ?? "");
+  return `${s.column} is ${is}`;
+}
+
+/** a row's name for the card and a lane's words: its first two cells that say something */
+export function rowLabel(row: CheckRow, columns: readonly string[]): string {
+  const said = columns.map((c) => row[c] ?? "").filter((v) => v && !BLANK.has(norm(v)));
+  return said.slice(0, 2).join(" · ") || "a row";
+}
+
+export interface TestRun {
+  /** rows the test was run on (its rule's scope) */
+  checked: number;
+  pass: number;
+  fail: number;
+  /** the rows that failed (the first 50), with what they had in the column */
+  failing: Array<{ label: string; value: string }>;
+}
+export interface ChecklistRun {
+  columns: string[];
+  /** the rows that arrived */
+  total: number;
+  /** each rule's rows: the ones its scope covers */
+  rules: Map<string, CheckRow[]>;
+  tests: Map<string, TestRun>;
+  /** each item's state now: a test with a `test` from its run, a rule with such tests from theirs, the rest as pressed */
+  state: Map<string, CheckState>;
+  /** the items whose state came from the rows */
+  live: Set<string>;
+}
+
+/** the tests that verify each rule, in order; and the tests that verify none */
+export function testsByRule(items: readonly CheckItem[]): { byRule: Map<string, CheckItem[]>; loose: CheckItem[] } {
+  const rules = new Set(items.filter((i) => i.kind === "rule").map((i) => i.id));
+  const byRule = new Map<string, CheckItem[]>();
+  const loose: CheckItem[] = [];
+  for (const i of items) {
+    if (i.kind !== "check") continue;
+    if (i.verifies && rules.has(i.verifies)) {
+      if (!byRule.has(i.verifies)) byRule.set(i.verifies, []);
+      byRule.get(i.verifies)!.push(i);
+    } else loose.push(i);
+  }
+  return { byRule, loose };
+}
+
+/** run every rule and test on the rows that arrived (nothing wired: every state is as pressed) */
+export function runChecklist(items: readonly CheckItem[], arrived: { columns: string[]; rows: CheckRow[] } | null): ChecklistRun {
+  const run: ChecklistRun = { columns: arrived?.columns ?? [], total: arrived?.rows.length ?? 0, rules: new Map(), tests: new Map(), state: new Map(), live: new Set() };
+  for (const i of items) run.state.set(i.id, i.state);
+  if (!arrived) return run;
+  for (const r of items) if (r.kind === "rule") run.rules.set(r.id, arrived.rows.filter((row) => inScope(row, r.scope)));
+  for (const t of items) {
+    if (t.kind !== "check" || !t.test) continue;
+    const rows = (t.verifies && run.rules.get(t.verifies)) || arrived.rows;
+    const tr: TestRun = { checked: rows.length, pass: 0, fail: 0, failing: [] };
+    for (const row of rows) {
+      if (passes(row, t.test)) tr.pass++;
+      else {
+        tr.fail++;
+        if (tr.failing.length < 50) tr.failing.push({ label: rowLabel(row, arrived.columns), value: cellOf(row, t.test.column) });
+      }
+    }
+    run.tests.set(t.id, tr);
+    run.state.set(t.id, !tr.checked ? "na" : tr.fail ? "fail" : "pass");
+    run.live.add(t.id);
+  }
+  for (const [ruleId, tests] of testsByRule(items).byRule) {
+    if (!tests.some((t) => run.live.has(t.id))) continue;
+    const states = tests.map((t) => run.state.get(t.id) ?? t.state);
+    run.live.add(ruleId);
+    run.state.set(ruleId, states.includes("fail") ? "fail" : states.includes("open") ? "open" : states.every((s) => s === "na") ? "na" : "pass");
+  }
+  return run;
 }

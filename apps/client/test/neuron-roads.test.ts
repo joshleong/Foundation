@@ -1,47 +1,38 @@
 /**
- * The neuron view's roads and floating nodes (neuron/roads.ts): square out, 45° across, square in; round bends;
+ * The neuron view's roads and floating nodes (neuron/roads.ts): a lead, one S-curve, a lead in;
  * ports in the nodes' own order; nodes scattered, spread, and kept in their field.
  */
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { clampTo, fieldBottom, floatNodes, portYs, roadPoints, roundedPath } from "../src/neuron/roads.ts";
+import { clampTo, curvePath, fieldBottom, floatNodes, portYs } from "../src/neuron/roads.ts";
 
-/** every run between corners is level, upright or 45° */
-const lawful = (pts: Array<{ x: number; y: number }>) =>
-  pts.slice(1).every((p, i) => {
-    const dx = Math.abs(p.x - pts[i].x);
-    const dy = Math.abs(p.y - pts[i].y);
-    return dx < 0.01 || dy < 0.01 || Math.abs(dx - dy) < 0.01;
-  });
+/** the numbers of a path, in order */
+const nums = (d: string) => d.replace(/[MLC]/g, " ").trim().split(/\s+/).map(Number);
 
-test("a road with room climbs on one long diagonal that ends where its straight lead in begins", () => {
-  const pts = roadPoints({ x: 100, y: 100 }, { x: 600, y: 220 }, { leadOut: 18, leadIn: 150 });
-  assert.deepEqual(pts, [{ x: 100, y: 100 }, { x: 330, y: 100 }, { x: 450, y: 220 }, { x: 600, y: 220 }]);
-  assert.ok(lawful(pts));
-  // upward is the same road, mirrored
-  assert.deepEqual(roadPoints({ x: 100, y: 220 }, { x: 600, y: 100 }, { leadOut: 18, leadIn: 150 })[2], { x: 450, y: 100 });
+test("a road is a straight lead, one S-curve level at both ends, and a straight lead in (2026-12-11, row 12s)", () => {
+  const { d, leadIn, leadOut } = curvePath({ x: 100, y: 100 }, { x: 600, y: 220 }, { leadOut: 18, leadIn: 150 });
+  assert.equal(d.replace(/[^MLC]/g, ""), "MLCL");
+  assert.equal(leadIn, 150);
+  assert.equal(leadOut, 18);
+  const n = nums(d);
+  assert.deepEqual(n.slice(0, 4), [100, 100, 118, 100], "out level from the source");
+  assert.equal(n[5], 100, "the curve leaves level");
+  assert.equal(n[7], 220, "and arrives level");
+  assert.deepEqual(n.slice(8), [450, 220, 600, 220], "the lead in, where its words ride");
 });
 
-test("too steep for one diagonal: two share the climb with an upright run between, and the leads stay", () => {
-  const pts = roadPoints({ x: 0, y: 0 }, { x: 300, y: 400 }, { leadOut: 20, leadIn: 150 });
-  assert.equal(pts.length, 6);
-  assert.ok(lawful(pts));
-  assert.deepEqual(pts[1], { x: 20, y: 0 });
-  assert.deepEqual(pts[4], { x: 150, y: 400 });
-  assert.equal(pts[2].x, pts[3].x, "an upright run");
-  // level, or with no room at all: a straight line
-  assert.equal(roadPoints({ x: 0, y: 5 }, { x: 300, y: 5 }).length, 2);
-  assert.equal(roadPoints({ x: 0, y: 0 }, { x: 10, y: 80 }).length, 2);
-  // a short hop keeps its leads in proportion and its rule
-  assert.ok(lawful(roadPoints({ x: 0, y: 0 }, { x: 60, y: 200 }, { leadOut: 18, leadIn: 150 })));
-});
-
-test("bends are drawn round, smaller where a run is too short to hold the arc", () => {
-  const d = roundedPath([{ x: 0, y: 0 }, { x: 100, y: 0 }, { x: 200, y: 100 }, { x: 400, y: 100 }], 20);
-  assert.equal(d, "M0 0 L80 0 Q100 0 114.1 14.1 L185.9 85.9 Q200 100 220 100 L400 100");
-  // a 10 px run holds a 5 px cut either side
-  assert.match(roundedPath([{ x: 0, y: 0 }, { x: 10, y: 0 }, { x: 10, y: 50 }], 20), /^M0 0 L5 0 Q10 0 10 5 L10 50$/);
-  assert.equal(roundedPath([{ x: 1, y: 2 }]), "");
+test("a short or steep run: the leads give way so the curve keeps room to bend", () => {
+  const steep = curvePath({ x: 0, y: 0 }, { x: 200, y: 400 }, { leadOut: 20, leadIn: 150 });
+  assert.ok(steep.leadIn + steep.leadOut < 140, "the leads gave way");
+  assert.ok(steep.leadIn > 90, "the lead in, where the words ride, kept most of its length");
+  const n = nums(steep.d);
+  assert.ok(n[8] - n[2] >= 79.9, "four tenths of the run is curve for a climb this steep");
+  // level: the curve is a straight line, and the leads keep their length
+  const level = curvePath({ x: 0, y: 5 }, { x: 300, y: 5 }, { leadOut: 20, leadIn: 150 });
+  assert.equal(level.leadIn, 150);
+  assert.ok(nums(level.d).filter((_, i) => i % 2 === 1).every((y) => y === 5));
+  // no run at all: nothing breaks
+  assert.equal(curvePath({ x: 10, y: 0 }, { x: 10, y: 80 }).d.replace(/[^MLC]/g, ""), "MLCL");
 });
 
 test("ports sit in the nodes' own order, evenly about the subject, inside the band", () => {

@@ -18,6 +18,7 @@ import type { CouncilRole } from "./council.ts";
 import type { NodeDoc } from "./nodes.ts";
 import type { ToolDoc, ToolRunState } from "./formtools.ts";
 import type { ReviewDoc, ReviewEvent } from "./reviews.ts";
+import type { CadNote } from "./cadnotes.ts";
 import type { CheckItem, ChecklistDoc } from "./checklists.ts";
 import type { MachineHosted } from "./hosted.ts";
 export * from "./characters.ts";
@@ -36,6 +37,7 @@ export * from "./plan.ts";
 export * from "./formtools.ts";
 export * from "./reviews.ts";
 export * from "./checklists.ts";
+export * from "./cadnotes.ts";
 // the spreadsheet engine (2026-12-04: one for the browser and the server, so an agent reads what a person sees)
 export * from "./sheet/formula.ts";
 export * from "./sheet/workbook.ts";
@@ -76,6 +78,7 @@ export const BOARD = {
   legacy: "legacy", // old root name → its entries, whole (schema 7: Flowform roots Foundation has no place for; never dropped)
   reviews: "reviews", // review card id → ReviewEvent[] (its timed notes and their statuses, merged by event id; kept by the server alone, reviews.ts)
   checklists: "checklists", // checklist card id → CheckItem[] (its rules and checks, who checked each and when; kept by the server alone, checklists.ts)
+  cadNotes: "cadNotes", // "<CAD card id>/<note id>" → CadNote (a stroke or words drawn on its model, an entry each so two people drawing both keep theirs, cadnotes.ts)
 } as const;
 
 /** the place that means "the whole grid" in the board's `agents` map */
@@ -1162,6 +1165,7 @@ export function boardMaps(doc: Y.Doc) {
     legacy: doc.getMap<Legacy>(BOARD.legacy),
     reviews: doc.getMap<ReviewEvent[]>(BOARD.reviews),
     checklists: doc.getMap<CheckItem[]>(BOARD.checklists),
+    cadNotes: doc.getMap<CadNote>(BOARD.cadNotes),
   };
 }
 

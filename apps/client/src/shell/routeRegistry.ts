@@ -25,6 +25,31 @@ export function unpublishRoutes(layer: string) {
   if (layers.delete(layer)) version++;
 }
 
+/**
+ * The published wire nearest a point, within `within` (world px), in one layer: how a wire lying under a section's
+ * paper is found by the pointer (AgentLayer), which can't reach it through the section.
+ */
+export function routeNear(p: P, within: number, layer: string): string | null {
+  let best: string | null = null;
+  let bestD = within;
+  for (const [id, pts] of layers.get(layer) ?? []) {
+    for (let i = 1; i < pts.length; i++) {
+      const a = pts[i - 1];
+      const b = pts[i];
+      const dx = b.x - a.x;
+      const dy = b.y - a.y;
+      const len2 = dx * dx + dy * dy;
+      const t = len2 ? Math.max(0, Math.min(1, ((p.x - a.x) * dx + (p.y - a.y) * dy) / len2)) : 0;
+      const d = Math.hypot(p.x - (a.x + t * dx), p.y - (a.y + t * dy));
+      if (d < bestD) {
+        bestD = d;
+        best = id;
+      }
+    }
+  }
+  return best;
+}
+
 export function routesVersion() {
   return version;
 }
