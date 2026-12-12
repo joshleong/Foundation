@@ -14,6 +14,7 @@
 import { z } from "zod";
 import {
   boardMaps,
+  CHECK_HAZARDS,
   CHECK_KINDS,
   CHECK_STATE_WORD,
   CHECK_STATES,
@@ -27,6 +28,7 @@ import {
   TEST_OPS,
   checklistRecords,
   uid,
+  type CheckHazard,
   type CheckItem,
   type ChecklistDoc,
   type CheckState,
@@ -49,6 +51,10 @@ const itemSchema = z.object({
   detail: Str(4000).optional(),
   applies_to: Str(200).optional(),
   group: Str(120).optional(),
+  /** what it guards against: its icon on the card (absent: read off its words) */
+  hazard: z.enum(CHECK_HAZARDS).optional(),
+  /** where in the standard: "UL 94 §8", "UL 60335-2-40 cl. 22.117" */
+  clause: Str(80).optional(),
   source: z.object({ label: Str(200).min(1), url: httpUrl.optional() }).optional(),
   state: z.enum(CHECK_STATES).optional(),
   /** a name for this item within the call, so a test in the same call can say which rule it verifies */
@@ -113,6 +119,8 @@ function made(i: ItemIn, who: CheckWho, now: number): CheckItem {
     detail: i.detail || undefined,
     appliesTo: i.applies_to || undefined,
     group: i.group || undefined,
+    hazard: i.hazard,
+    clause: i.clause || undefined,
     source: i.source,
     ...(i.kind === "rule" && i.scope ? { scope: { column: i.scope.column, is: i.scope.is } } : {}),
     ...(i.kind === "check" && i.test ? { test: { column: i.test.column, op: i.test.op, ...(i.test.value ? { value: i.test.value } : {}) } } : {}),
@@ -159,7 +167,7 @@ export function checklistTools({ addPanel, touch }: Helpers): BoardTool[] {
     {
       name: "add_checklist",
       description:
-        "Make a checklist card: rules and checks as a stack of cards, each open, passing, failing or not applicable, with who checked it. Use it for what must stay true or be verified (certification requirements, compliance rules, naming rules, a release's checks), not a table. Each item: kind (\"rule\" a thing that must stay true, \"check\" a thing to verify), title (one sentence), detail, applies_to (what it covers), group (a heading: a standard, a programme), source ({label, url}: the page it was read from). `from` says where the list came from (an app's card on this grid, a page). Its `rows` port carries the items as records, so it can still be wired into a table. Rules and tests on live rows: pass rows_from (a table's id, e.g. the parts table) to wire its rows into the card's `parts` port; give a rule a scope ({column, is: [values]}: the rows it covers) and a check (shown as a test) a test ({column, op: present | is | one_of | matches | at_least | at_most, value}) and verifies (the rule's key in this call, its id or its title). Each test is then run on every row its rule covers wherever the card is drawn: the card shows each rule splitting into its tests, with how many rows pass and fail, live as the table changes.",
+        "Make a checklist card: rules and checks as a stack of cards, each open, passing, failing or not applicable, with who checked it. Use it for what must stay true or be verified (certification requirements, compliance rules, naming rules, a release's checks), not a table. Each item: kind (\"rule\" a thing that must stay true, \"check\" a thing to verify), title (one sentence), detail, applies_to (what it covers), group (a heading: a standard, a programme), hazard (what it guards against, its icon: fire for flame ratings, shock for electrical, heat, refrigerant, mechanical, enclosure, marking, emc, material, documents), clause (where in the standard: UL 94 §8), source ({label, url}: the page it was read from). `from` says where the list came from (an app's card on this grid, a page). Its `rows` port carries the items as records, so it can still be wired into a table. Rules and tests on live rows: pass rows_from (a table's id, e.g. the parts table) to wire its rows into the card's `parts` port; give a rule a scope ({column, is: [values]}: the rows it covers) and a check (shown as a test) a test ({column, op: present | is | one_of | matches | at_least | at_most, value}) and verifies (the rule's key in this call, its id or its title). Each test is then run on every row its rule covers wherever the card is drawn: the card shows each rule splitting into its tests, with how many rows pass and fail, live as the table changes.",
       schema: z.object({
         name: Str(200).min(1),
         section: z.string().max(120).optional(),
@@ -219,7 +227,7 @@ export function checklistTools({ addPanel, touch }: Helpers): BoardTool[] {
     },
     {
       name: "set_checklist_item",
-      description: "Set a rule or check on a checklist card: open, pass, fail or na (doesn't apply), with an optional note; or change its words. Who set it, and when, is recorded as whoever is signed in.",
+      description: "Set a rule or check on a checklist card: open, pass, fail or na (doesn't apply), with an optional note; or change its words, its hazard or its clause. Who set it, and when, is recorded as whoever is signed in.",
       schema: z.object({
         card: z.string().max(120),
         item: z.string().max(120),
@@ -227,10 +235,12 @@ export function checklistTools({ addPanel, touch }: Helpers): BoardTool[] {
         note: Str(400).optional(),
         title: Str(400).min(1).optional(),
         detail: Str(4000).optional(),
+        hazard: z.enum(CHECK_HAZARDS).optional(),
+        clause: Str(80).optional(),
         request_id: z.string().optional(),
       }),
       write: true,
-      run: async (ctx: ToolCtx, i: { card: string; item: string; state?: CheckState; note?: string; title?: string; detail?: string }) => {
+      run: async (ctx: ToolCtx, i: { card: string; item: string; state?: CheckState; note?: string; title?: string; detail?: string; hazard?: CheckHazard; clause?: string }) => {
         const { card: c, items: had } = card(ctx.boardId, i.card);
         const at = had.findIndex((x) => x.id === i.item);
         if (at < 0) throw new HttpError(404, `no item ${i.item} on “${c.name}”`);
@@ -238,6 +248,8 @@ export function checklistTools({ addPanel, touch }: Helpers): BoardTool[] {
         const next: CheckItem = { ...was };
         if (i.title !== undefined) next.title = i.title;
         if (i.detail !== undefined) next.detail = i.detail || undefined;
+        if (i.hazard !== undefined) next.hazard = i.hazard;
+        if (i.clause !== undefined) next.clause = i.clause || undefined;
         if (i.state !== undefined || i.note !== undefined) {
           next.state = i.state ?? was.state;
           next.note = i.note || undefined;

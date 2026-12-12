@@ -24,7 +24,7 @@ const { setBoardRole } = await import("../src/roles.ts");
 const { runTool } = await import("../src/tools.ts");
 const { tableRows } = await import("../src/machineio.ts");
 const { stopFlows } = await import("../src/flows.ts");
-const { appendSection, boardMaps, CHECKLIST_IN, CHECKLIST_PORT, TABLE_PORT, checkRowsFrom, runChecklist, testWords, scopeWords } = await import("@foundation/protocol");
+const { appendSection, boardMaps, CHECKLIST_IN, CHECKLIST_PORT, TABLE_PORT, checkRowsFrom, runChecklist, testWords, scopeWords, hazardOf } = await import("@foundation/protocol");
 import type { CheckItem, TableDoc } from "@foundation/protocol";
 
 after(() => {
@@ -185,4 +185,32 @@ test("rules and tests on live rows: a rule's scope, a test that verifies it, the
   assert.equal(scopeWords({ column: "Project", is: ["A7", "S1"] }), "Project is A7 or S1");
   // a connector's records arrive the same way
   assert.deepEqual(checkRowsFrom({ rows: [{ a: 1, b: null }] }), { columns: ["a", "b"], rows: [{ a: "1", b: "" }] });
+});
+
+test("a rule's hazard and clause: said, changed, or read off its words; a test wears its rule's", async () => {
+  const b = grid("Hazards");
+  const made = (await runTool(agent(b), "add_checklist", {
+    name: "UL rules",
+    section: "Certification",
+    items: [
+      { kind: "rule", key: "flame", title: "Enclosure plastics are rated UL 94 V-0.", clause: "UL 94 §8" },
+      { kind: "check", verifies: "flame", title: "The UL file number is on record." },
+      { kind: "rule", key: "hipot", title: "Wiring withstands the dielectric test.", hazard: "shock" },
+      { kind: "rule", title: "Nameplate shows the rated voltage and refrigerant.", hazard: "marking" },
+      { kind: "rule", title: "A change to a listed part reopens its programme." },
+    ],
+  })) as Answer;
+  const [flame, fileNo, hipot, plate, plain] = made.items;
+  assert.equal(flame.clause, "UL 94 §8");
+  assert.equal(flame.hazard, undefined, "not said: read off its words where it is drawn, never stored as a guess");
+  assert.equal(hazardOf(flame, made.items), "fire", "UL 94 V-0 is a flame rating before it is a plastic");
+  assert.equal(hazardOf(fileNo, made.items), "fire", "a test wears its rule's hazard");
+  assert.equal(hazardOf(hipot), "shock");
+  assert.equal(hazardOf(plate), "marking", "said beats the words (voltage, refrigerant)");
+  assert.equal(hazardOf(plain), null);
+  const changed = (await runTool(person(b), "set_checklist_item", { card: made.card, item: plain.id, hazard: "documents", clause: "Programme rules §2" })) as Answer;
+  assert.equal(changed.item!.hazard, "documents");
+  assert.equal(changed.item!.clause, "Programme rules §2");
+  assert.equal(changed.item!.by, undefined, "changing its words is not a check");
+  await assert.rejects(() => runTool(agent(b), "set_checklist_item", { card: made.card, item: plain.id, hazard: "lava" }));
 });

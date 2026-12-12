@@ -37,31 +37,36 @@ function Live({ width, readOnly }: { width: number; readOnly?: boolean }) {
 
 /** an invented parts table: what a PartForm list looks like, none of it real */
 export const DEMO_PARTS: string[][] = [
-  ["Part", "Name", "Kind", "Critical", "UL file", "Flame rating", "Datasheet"],
-  ["PF-1001", "Fan motor", "Motor", "Yes", "E100231", "—", "yes"],
-  ["PF-1002", "Terminal block", "Electrical", "Yes", "", "V-0", "yes"],
-  ["PF-1003", "Front grille", "Plastic", "No", "", "HB", ""],
-  ["PF-1004", "Control board", "Electrical", "Yes", "E200417", "V-0", "yes"],
-  ["PF-1005", "Cable gland", "Plastic", "Yes", "E300112", "V-2", "yes"],
-  ["PF-1006", "Base pan", "Sheet metal", "No", "", "—", "yes"],
-  ["PF-1007", "Fuse holder", "Electrical", "Yes", "E100988", "V-0", ""],
-  ["PF-1008", "Coil cover", "Plastic", "No", "", "V-1", "yes"],
-  ["PF1009", "Wire harness", "Electrical", "Yes", "E401551", "V-0", "yes"],
+  ["Part", "Name", "Kind", "Critical", "UL file", "Flame rating", "RTI °C", "Dielectric kV", "Nameplate", "Datasheet"],
+  ["PF-1001", "Fan motor", "Motor", "Yes", "E100231", "—", "130", "1.5", "yes", "yes"],
+  ["PF-1002", "Terminal block", "Electrical", "Yes", "", "V-0", "105", "1.5", "", "yes"],
+  ["PF-1003", "Front grille", "Plastic", "No", "", "HB", "60", "", "", ""],
+  ["PF-1004", "Control board", "Electrical", "Yes", "E200417", "V-0", "130", "1.25", "yes", "yes"],
+  ["PF-1005", "Cable gland", "Plastic", "Yes", "E300112", "V-2", "90", "", "", "yes"],
+  ["PF-1006", "Base pan", "Sheet metal", "No", "", "—", "", "", "", "yes"],
+  ["PF-1007", "Fuse holder", "Electrical", "Yes", "E100988", "V-0", "120", "1.5", "yes", ""],
+  ["PF-1008", "Coil cover", "Plastic", "No", "", "V-1", "105", "", "", "yes"],
+  ["PF1009", "Wire harness", "Electrical", "Yes", "E401551", "V-0", "105", "1.5", "yes", "yes"],
 ];
-const ul = { label: "Standards · UL 60335-2-40", url: "https://partform.example/standards" };
+const ul = { label: "Airform Cert · UL 60335-2-40", url: "https://partform.example/standards" };
+const by = { state: "open" as const, addedBy: tern, addedAt: NOW - 86_400_000 };
 export const DEMO_FLOW: CheckItem[] = [
-  { id: "r1", kind: "rule", group: "UL 60335-2-40 · critical components", title: "Every critical component is UL recognised for how it is used.", scope: { column: "Critical", is: ["Yes"] }, source: ul, state: "open", addedBy: tern, addedAt: NOW - 86_400_000 },
-  { id: "t1", kind: "check", verifies: "r1", title: "It has a UL file number on record.", test: { column: "UL file", op: "present" }, state: "open", addedBy: tern, addedAt: NOW - 86_400_000 },
-  { id: "t2", kind: "check", verifies: "r1", title: "Its datasheet is on file.", test: { column: "Datasheet", op: "present" }, state: "open", addedBy: tern, addedAt: NOW - 86_400_000 },
-  { id: "r2", kind: "rule", group: "UL 94 · flammability", title: "Plastics in the unit are V-1 or better.", scope: { column: "Kind", is: ["Plastic"] }, source: ul, state: "open", addedBy: tern, addedAt: NOW - 86_400_000 },
-  { id: "t3", kind: "check", verifies: "r2", title: "Its flame rating is V-0 or V-1.", test: { column: "Flame rating", op: "one_of", value: "V-0, V-1" }, state: "open", addedBy: tern, addedAt: NOW - 86_400_000 },
-  { id: "t4", kind: "check", verifies: "r2", title: "Burn-test kits go to the lab with the sample list.", detail: "Checked by hand when the kit ships.", state: "pass", by: ada, at: NOW - 3 * 3600_000, addedBy: tern, addedAt: NOW - 86_400_000 },
-  { id: "r3", kind: "rule", group: "Part numbering", title: "Part numbers follow PF- and four digits.", source: ul, state: "open", addedBy: tern, addedAt: NOW - 86_400_000 },
-  { id: "t5", kind: "check", verifies: "r3", title: "Its number matches PF-0000.", test: { column: "Part", op: "matches", value: "^PF-\\d{4}$" }, state: "open", addedBy: tern, addedAt: NOW - 86_400_000 },
-  { id: "r4", kind: "rule", group: "Part numbering", title: "A change to a listed part reopens its programme.", appliesTo: "listed parts", source: ul, state: "open", addedBy: tern, addedAt: NOW - 86_400_000 },
+  { id: "r1", kind: "rule", clause: "UL 94 §8 · 60335-1 cl. 30", title: "Plastics in the unit are rated V-1 or better.", detail: "Enclosure and internal plastics near live parts self-extinguish within 30 s, with no flaming drips.", scope: { column: "Kind", is: ["Plastic"] }, source: ul, ...by },
+  { id: "t1", kind: "check", verifies: "r1", title: "Its flame rating is V-0 or V-1.", test: { column: "Flame rating", op: "one_of", value: "V-0, V-1" }, ...by },
+  { id: "t2", kind: "check", verifies: "r1", title: "Burn-test kits go to the lab with the sample list.", detail: "Checked by hand when the kit ships.", ...by, state: "pass", by: ada, at: NOW - 3 * 3600_000 },
+  { id: "r2", kind: "rule", clause: "UL 60335-1 cl. 16.3", title: "Live parts withstand the dielectric strength test.", detail: "1.25 kV for one minute between live parts and accessible metal, with no breakdown.", scope: { column: "Kind", is: ["Electrical", "Motor"] }, source: ul, ...by },
+  { id: "t3", kind: "check", verifies: "r2", title: "It is rated for at least 1.25 kV.", test: { column: "Dielectric kV", op: "at_least", value: "1.25" }, ...by },
+  { id: "r3", kind: "rule", hazard: "heat", clause: "UL 746B · RTI", title: "Insulating materials are rated for the temperature they reach.", detail: "A critical part's relative thermal index is at or above the 105 °C it reaches in the heating test.", scope: { column: "Critical", is: ["Yes"] }, source: ul, ...by },
+  { id: "t4", kind: "check", verifies: "r3", title: "Its RTI is at least 105 °C.", test: { column: "RTI °C", op: "at_least", value: "105" }, ...by },
+  { id: "r4", kind: "rule", clause: "UL 60335-1 cl. 7.1", title: "Every electrical part carries its rating plate.", scope: { column: "Kind", is: ["Electrical"] }, source: ul, ...by },
+  { id: "t5", kind: "check", verifies: "r4", title: "Its nameplate is on the drawing.", test: { column: "Nameplate", op: "is", value: "yes" }, ...by },
+  { id: "r5", kind: "rule", hazard: "documents", clause: "UL 60335-2-40 cl. 24.1", title: "Every critical component is UL recognised for how it is used.", scope: { column: "Critical", is: ["Yes"] }, source: ul, ...by },
+  { id: "t6", kind: "check", verifies: "r5", title: "It has a UL file number on record.", test: { column: "UL file", op: "present" }, ...by },
+  { id: "t7", kind: "check", verifies: "r5", title: "Its datasheet is on file.", test: { column: "Datasheet", op: "present" }, ...by },
+  { id: "r6", kind: "rule", title: "A change to a listed part reopens its programme.", appliesTo: "listed parts", source: ul, ...by },
 ];
 
-function Flow({ width, height = 980, readOnly }: { width: number; height?: number; readOnly?: boolean }) {
+function Flow({ width, height = 1240, readOnly }: { width: number; height?: number; readOnly?: boolean }) {
   const [items, setItems] = useState(DEMO_FLOW);
   const set = (id: string, state: CheckState) => setItems((xs) => xs.map((x) => (x.id === id ? { ...x, state, by: ada, at: NOW } : x)));
   return (
@@ -84,7 +89,7 @@ export function ChecklistFlowDemo() {
   return (
     <div style={{ display: "flex", flexWrap: "wrap", gap: 20, alignItems: "flex-start" }}>
       <Flow width={900} />
-      <Flow width={420} height={1300} readOnly />
+      <Flow width={420} height={1900} readOnly />
     </div>
   );
 }

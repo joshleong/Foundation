@@ -167,6 +167,9 @@
 }
 .checklist-kind {
   flex: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
   color: var(--color-dim);
   font: 700 var(--text-11) / 1 var(--font-sans);
   letter-spacing: 0.06em;

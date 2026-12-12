@@ -18,7 +18,8 @@
  */
 
 import { useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import { CHECK_STATE_WORD, rowLabel, scopeWords, testsByRule, testWords, type CheckItem, type CheckState, type ChecklistRun } from "@foundation/protocol";
+import { CHECK_HAZARDS, CHECK_STATE_WORD, HAZARD_WORD, hazardOf, rowLabel, scopeWords, testsByRule, testWords, type CheckHazard, type CheckItem, type CheckState, type CheckTest, type ChecklistRun } from "@foundation/protocol";
+import { HazardIcon } from "./HazardIcon";
 
 export interface FlowSource {
   /** the card the rows came from ("Critical components") */
@@ -80,15 +81,38 @@ export function ChecklistFlow({
 }) {
   const { byRule, loose } = useMemo(() => testsByRule(items), [items]);
   const rules = useMemo(() => items.filter((i) => i.kind === "rule"), [items]);
+  const hazards = useMemo(() => new Map(items.map((i) => [i.id, hazardOf(i, items)] as const)), [items]);
+  // grouped by their standard; a list with no standards, by what each rule guards against (flame first)
   const groups = useMemo(() => {
-    const out = new Map<string, CheckItem[]>();
-    for (const r of rules) {
-      const g = r.group?.trim() ?? "";
-      if (!out.has(g)) out.set(g, []);
-      out.get(g)!.push(r);
+    const out = new Map<string, { hazard?: CheckHazard | null; rules: CheckItem[] }>();
+    const byHazard = !rules.some((r) => r.group?.trim());
+    const order = (r: CheckItem) => {
+      const h = hazards.get(r.id) ?? null;
+      return h ? CHECK_HAZARDS.indexOf(h) : CHECK_HAZARDS.length;
+    };
+    for (const r of byHazard ? [...rules].sort((a, b) => order(a) - order(b)) : rules) {
+      const h = hazards.get(r.id) ?? null;
+      const g = byHazard ? (h ? HAZARD_WORD[h] : "Other rules") : (r.group?.trim() ?? "");
+      if (!out.has(g)) out.set(g, { ...(byHazard ? { hazard: h } : {}), rules: [] });
+      out.get(g)!.rules.push(r);
     }
     return [...out.entries()];
-  }, [rules]);
+  }, [rules, hazards]);
+  // what the card guards against, at a glance: each hazard, how many rules, how many pass and fail
+  const tally = useMemo(() => {
+    const out = new Map<CheckHazard | null, { rules: number; pass: number; fail: number; open: number }>();
+    for (const r of rules) {
+      const h = hazards.get(r.id) ?? null;
+      const t = out.get(h) ?? { rules: 0, pass: 0, fail: 0, open: 0 };
+      const s = run.state.get(r.id) ?? r.state;
+      t.rules++;
+      if (s === "pass") t.pass++;
+      else if (s === "fail") t.fail++;
+      else if (s === "open") t.open++;
+      out.set(h, t);
+    }
+    return [...out.entries()].sort(([a], [b]) => (a ? CHECK_HAZARDS.indexOf(a) : 99) - (b ? CHECK_HAZARDS.indexOf(b) : 99));
+  }, [rules, hazards, run]);
 
   const body = useRef<HTMLDivElement>(null);
   const [geo, setGeo] = useState<{ lanes: Lane[]; junctions: Junction[]; w: number; h: number }>({ lanes: [], junctions: [], w: 0, h: 0 });
@@ -243,32 +267,97 @@ export function ChecklistFlow({
         )}
         {!source && <p className="ckflow-dry">No rows wired in: wire a table into its parts port and every rule and test runs on its rows.</p>}
 
-        {groups.map(([group, list]) => (
+        {tally.length > 0 && (
+          <ul className="ckflow-overview" aria-label="What these rules guard against">
+            {tally.map(([h, t]) => (
+              <li key={h ?? "rule"} className="ckflow-hazard" data-fail={t.fail > 0 || undefined}>
+                <HazardIcon hazard={h} />
+                <span className="ckflow-hazard-word">{h ? HAZARD_WORD[h] : "Other"}</span>
+                <span className="ckflow-hazard-n">{plural(t.rules, "rule")}</span>
+                {t.pass > 0 && <span className="ckflow-hazard-pass">{t.pass} pass</span>}
+                {t.fail > 0 && <span className="ckflow-hazard-fail">{t.fail} fail</span>}
+              </li>
+            ))}
+          </ul>
+        )}
+
+        {groups.map(([group, g]) => (
           <section key={group || "-"} className="ckflow-group">
-            {group && <h4 className="ckflow-group-name">{group}</h4>}
-            {list.map((r) => {
+            {group && (
+              <h4 className="ckflow-group-name">
+                {"hazard" in g && <HazardIcon hazard={g.hazard ?? null} size={14} />}
+                {group}
+              </h4>
+            )}
+            {g.rules.map((r) => {
               const tests = byRule.get(r.id) ?? [];
               const covered = run.rules.get(r.id)?.length;
+              const h = hazards.get(r.id) ?? null;
+              const passing = tests.filter((t) => state(t) === "pass").length;
               return (
                 <div key={r.id} className="ckflow-row">
-                  <article className={`ckflow-card is-rule${hotNode === r.id ? " is-hot" : ""}`} data-state={state(r)} {...nodeProps(r.id)}>
+                  <article className={`ckflow-card is-rule${hotNode === r.id ? " is-hot" : ""}`} data-state={state(r)} data-hazard={h ?? "rule"} {...nodeProps(r.id)}>
                     <span className="ckflow-terminal is-in" aria-hidden />
                     {tests.length > 0 && <span className="ckflow-terminal is-out" aria-hidden />}
                     <header className="ckflow-card-top">
-                      <span className="ckflow-kind">Rule</span>
-                      <span className="ckflow-state">{CHECK_STATE_WORD[state(r)]}</span>
+                      <span className="ckflow-badge" data-tip={h ? HAZARD_WORD[h] : "Rule"}>
+                        <HazardIcon hazard={h} />
+                      </span>
+                      <span className="ckflow-heading">
+                        <span className="ckflow-kind">Rule{h && !("hazard" in g) ? ` · ${HAZARD_WORD[h]}` : ""}</span>
+                        {r.clause && <span className="ckflow-clause">{r.clause}</span>}
+                      </span>
+                      <StatePill state={state(r)} />
                     </header>
                     <p className="ckflow-title">{r.title}</p>
-                    <p className="ckflow-says">
-                      {r.scope ? scopeWords(r.scope) : r.appliesTo ? `Applies to ${r.appliesTo}` : "Every row"}
-                      {covered !== undefined && source ? <b> · {plural(covered, "row")}</b> : null}
-                    </p>
-                    {!tests.length && <p className="ckflow-none">No test verifies it yet.</p>}
+                    {r.detail && <p className="ckflow-detail">{r.detail}</p>}
+                    <dl className="ckflow-facts">
+                      <dt>Covers</dt>
+                      <dd>
+                        {r.scope ? scopeWords(r.scope) : r.appliesTo ? r.appliesTo : "every row"}
+                        {covered !== undefined && source ? <b> · {plural(covered, "row")}</b> : null}
+                      </dd>
+                      {r.scope && r.appliesTo && (
+                        <>
+                          <dt>Applies to</dt>
+                          <dd>{r.appliesTo}</dd>
+                        </>
+                      )}
+                      <dt>Verified by</dt>
+                      <dd>
+                        {tests.length ? (
+                          <span className="ckflow-verified">
+                            <span className="ckflow-pips" aria-hidden>
+                              {tests.map((t) => (
+                                <i key={t.id} data-state={state(t)} />
+                              ))}
+                            </span>
+                            {passing} of {plural(tests.length, "test")} pass
+                          </span>
+                        ) : (
+                          <span className="ckflow-none">no test yet</span>
+                        )}
+                      </dd>
+                      {r.source && (
+                        <>
+                          <dt>From</dt>
+                          <dd>
+                            {r.source.url ? (
+                              <a href={r.source.url} target="_blank" rel="noreferrer noopener">
+                                {r.source.label}
+                              </a>
+                            ) : (
+                              r.source.label
+                            )}
+                          </dd>
+                        </>
+                      )}
+                    </dl>
                     {!tests.length && !readOnly && onState && <Presses item={r} state={state(r)} onState={onState} />}
                   </article>
                   <div className="ckflow-tests">
                     {tests.map((t) => (
-                      <TestCard key={t.id} t={t} run={run} state={state(t)} hot={hotNode === t.id} readOnly={readOnly} onState={onState} {...nodeProps(t.id)} />
+                      <TestCard key={t.id} t={t} hazard={h} run={run} state={state(t)} hot={hotNode === t.id} readOnly={readOnly} onState={onState} {...nodeProps(t.id)} />
                     ))}
                   </div>
                 </div>
@@ -282,7 +371,7 @@ export function ChecklistFlow({
             <div className="ckflow-row is-loose">
               <div className="ckflow-tests">
                 {loose.map((t) => (
-                  <TestCard key={t.id} t={t} run={run} state={state(t)} hot={hotNode === t.id} readOnly={readOnly} onState={onState} {...nodeProps(t.id)} />
+                  <TestCard key={t.id} t={t} hazard={hazards.get(t.id) ?? null} run={run} state={state(t)} hot={hotNode === t.id} readOnly={readOnly} onState={onState} {...nodeProps(t.id)} />
                 ))}
               </div>
             </div>
@@ -295,36 +384,70 @@ export function ChecklistFlow({
   );
 }
 
-function TestCard({ t, run, state, hot, readOnly, onState, ...rest }: { t: CheckItem; run: ChecklistRun; state: CheckState; hot: boolean; readOnly?: boolean; onState?: (item: string, state: CheckState) => void } & Record<string, unknown>) {
+const OP_WORD: Record<CheckTest["op"], string> = { present: "filled in", is: "is", one_of: "one of", matches: "matches", at_least: "≥", at_most: "≤" };
+
+/** a test as its parts: the column it reads, how, and against what */
+function TestFormula({ test }: { test: CheckTest }) {
+  return (
+    <p className="ckflow-formula" aria-label={testWords(test)}>
+      <span className="ckflow-formula-col">{test.column}</span>
+      <span className="ckflow-formula-op">{OP_WORD[test.op]}</span>
+      {test.op !== "present" && test.value && <span className="ckflow-formula-val">{test.value}</span>}
+    </p>
+  );
+}
+
+/** a state as a dot and its word */
+function StatePill({ state }: { state: CheckState }) {
+  return (
+    <span className="ckflow-state" data-state={state}>
+      <i aria-hidden />
+      {CHECK_STATE_WORD[state]}
+    </span>
+  );
+}
+
+function TestCard({ t, hazard, run, state, hot, readOnly, onState, ...rest }: { t: CheckItem; hazard: CheckHazard | null; run: ChecklistRun; state: CheckState; hot: boolean; readOnly?: boolean; onState?: (item: string, state: CheckState) => void } & Record<string, unknown>) {
   const r = run.tests.get(t.id);
   return (
-    <article className={`ckflow-card is-test${hot ? " is-hot" : ""}`} data-state={state} {...rest}>
+    <article className={`ckflow-card is-test${hot ? " is-hot" : ""}`} data-state={state} data-hazard={hazard ?? "rule"} {...rest}>
       <span className="ckflow-terminal is-in" aria-hidden />
       <header className="ckflow-card-top">
-        <span className="ckflow-kind">Test</span>
+        <span className="ckflow-badge is-small" data-tip={hazard ? HAZARD_WORD[hazard] : "Test"}>
+          <HazardIcon hazard={hazard} size={14} />
+        </span>
+        <span className="ckflow-heading">
+          <span className="ckflow-kind">Test</span>
+          {t.clause && <span className="ckflow-clause">{t.clause}</span>}
+        </span>
         {run.live.has(t.id) && <span className="ckflow-live">live</span>}
-        <span className="ckflow-state">{CHECK_STATE_WORD[state]}</span>
+        <StatePill state={state} />
       </header>
       <p className="ckflow-title">{t.title}</p>
-      {t.test && <p className="ckflow-says">{testWords(t.test)}</p>}
+      {t.test && <TestFormula test={t.test} />}
+      {t.detail && <p className="ckflow-detail">{t.detail}</p>}
       {r && r.checked > 0 && (
-        <>
+        <div className="ckflow-result">
           <div className="ckflow-meter" aria-label={`${r.pass} of ${r.checked} pass`}>
             <i className="is-pass" style={{ width: `${pct(r.pass, r.checked)}%` }} />
             <i className="is-fail" style={{ width: `${pct(r.fail, r.checked)}%` }} />
           </div>
           <p className="ckflow-count">
-            <b>{r.pass}</b> of {r.checked} pass{r.fail ? <em> · {r.fail} fail</em> : null}
+            <b>{r.pass}</b> of {plural(r.checked, "row")} pass{r.fail ? <em> · {r.fail} fail</em> : null}
+            <span className="ckflow-pct">{pct(r.pass, r.checked)}%</span>
           </p>
           {r.failing.length > 0 && (
             <ul className="ckflow-failing">
               {r.failing.slice(0, 3).map((f, n) => (
-                <li key={n}>{f.label}</li>
+                <li key={n}>
+                  <span>{f.label}</span>
+                  <em>{f.value || "empty"}</em>
+                </li>
               ))}
               {r.fail > 3 && <li className="is-more">+{r.fail - 3} more</li>}
             </ul>
           )}
-        </>
+        </div>
       )}
       {r && r.checked === 0 && <p className="ckflow-none">No rows in its rule's scope.</p>}
       {!run.live.has(t.id) && !readOnly && onState && <Presses item={t} state={state} onState={onState} />}

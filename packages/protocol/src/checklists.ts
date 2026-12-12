@@ -53,9 +53,64 @@ export interface CheckTest {
   value?: string;
 }
 
+/**
+ * What a rule guards against (2026-12-12, Josh: "apply appropriate icons for the UL rules such as flame ratings and
+ * electricity"). Each has its own line icon on the card. An item may say its own; otherwise `hazardOf` reads it off
+ * the rule a test verifies, then off the item's words, so a list made before this has its icons too.
+ */
+export const CHECK_HAZARDS = ["fire", "shock", "heat", "refrigerant", "mechanical", "enclosure", "marking", "emc", "material", "documents"] as const;
+export type CheckHazard = (typeof CHECK_HAZARDS)[number];
+export const HAZARD_WORD: Record<CheckHazard, string> = {
+  fire: "Flame",
+  shock: "Electrical",
+  heat: "Temperature",
+  refrigerant: "Refrigerant",
+  mechanical: "Mechanical",
+  enclosure: "Enclosure",
+  marking: "Marking",
+  emc: "EMC",
+  material: "Material",
+  documents: "Documents",
+};
+
+/** the words that say a hazard, in the order they are tried: "UL 94 V-0 plastics" is flame before it is material */
+const HAZARD_WORDS: Array<[CheckHazard, RegExp]> = [
+  ["fire", /flam|flame|fire|ul ?94|\bv-?[012]\b|\b5va\b|\bhb\b|burn|glow.?wire|ignit|smoke/i],
+  ["refrigerant", /refrigerant|\br-?32\b|\br-?290\b|\br-?454b?\b|\ba2l\b|\ba3\b|charge/i],
+  ["marking", /mark|label|rating plate|nameplate|warning|instruction/i],
+  ["shock", /electr|voltage|dielectric|hi-?pot|insulat|earth|ground|leakage|current|shock|wiring|cord|creepage|clearance|\bamps?\b|\bvolts?\b|\bvac\b/i],
+  ["heat", /temperat|thermal|heat|°c|\brti\b|overheat|cooling/i],
+  ["mechanical", /mechanic|impact|drop|vibrat|strength|sharp|guard|blade|stabilit|tip.?over|load/i],
+  ["enclosure", /enclosure|\bip ?\d|ingress|housing|opening|water|moisture|rain/i],
+  ["emc", /\bemc\b|\bemi\b|interference|\bfcc\b|radio/i],
+  ["material", /material|resin|plastic|polymer|grade|metal|alloy|finish|coating/i],
+  ["documents", /file ?no|certificat|datasheet|document|record|listing|yellow ?card|\bul file\b|report|vendor|supplier/i],
+];
+
+/** the hazard an item guards against: its own, its rule's, or read off its words; null when nothing says one */
+export function hazardOf(item: CheckItem, items: readonly CheckItem[] = []): CheckHazard | null {
+  if (item.hazard) return item.hazard;
+  const rule = item.kind === "check" && item.verifies ? items.find((x) => x.id === item.verifies && x.kind === "rule") : undefined;
+  // a test guards what its rule guards: it wears the rule's icon
+  if (rule) return hazardOf(rule);
+  const words = [item.clause, item.title, item.group, item.scope?.column, item.test?.column, item.test?.value, item.detail].filter(Boolean).join(" ");
+  for (const [h, re] of HAZARD_WORDS) if (re.test(words)) return h;
+  // a rule whose own words say nothing: what its tests read ("UL file", "Flame rating")
+  if (item.kind === "rule") {
+    const tests = items.filter((x) => x.kind === "check" && x.verifies === item.id);
+    const theirs = tests.map((t) => [t.title, t.test?.column, t.test?.value].filter(Boolean).join(" ")).join(" ");
+    for (const [h, re] of HAZARD_WORDS) if (theirs && re.test(theirs)) return h;
+  }
+  return null;
+}
+
 export interface CheckItem {
   id: string;
   kind: CheckKind;
+  /** what it guards against (an icon on the card); absent: read off its words (`hazardOf`) */
+  hazard?: CheckHazard;
+  /** where in the standard it is: "UL 94 §8", "UL 60335-2-40 cl. 22.117" */
+  clause?: string;
   /** the rule or the check, in a sentence */
   title: string;
   /** more words: what it means, how to verify it */

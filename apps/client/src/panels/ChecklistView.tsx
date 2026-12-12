@@ -13,6 +13,7 @@
 
 import { useCallback, useEffect, useMemo, useState, useSyncExternalStore } from "react";
 import {
+  hazardOf,
   boardMaps,
   CHECK_STATE_WORD,
   CHECKLIST_IN,
@@ -30,6 +31,7 @@ import {
 import { getState, sourceValueOf, subscribe, type PanelMeta } from "../state/store";
 import { workbook } from "../engine/workbook";
 import { ChecklistFlow, type FlowSource } from "./ChecklistFlow";
+import { HazardIcon } from "./HazardIcon";
 import "./checklist-flow.css";
 import { useActiveBoard } from "../shell/Presence";
 import { toast, useUi } from "../state/ui";
@@ -220,7 +222,11 @@ export function ChecklistFace({ items: stored, from, readOnly, onState, onAdd, n
             {g.items.map((i) => (
               <article key={i.id} className="checklist-item" data-state={i.state} data-kind={i.kind} data-checklist-item={i.id}>
                 <div className="checklist-item-top">
-                  <span className="checklist-kind">{i.kind === "rule" ? "Rule" : "Test"}</span>
+                  <span className="checklist-kind">
+                    <HazardIcon hazard={hazardOf(i, items)} size={13} />
+                    {i.kind === "rule" ? "Rule" : "Test"}
+                  </span>
+                  {i.clause && <span className="checklist-applies">{i.clause}</span>}
                   {i.appliesTo && <span className="checklist-applies">{i.appliesTo}</span>}
                   <span className="checklist-state" data-checklist-state={i.state}>
                     {CHECK_STATE_WORD[i.state]}
