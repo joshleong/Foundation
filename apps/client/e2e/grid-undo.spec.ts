@@ -86,8 +86,9 @@ test.beforeAll(async ({ browser }) => {
       f.setState({
         media: {
           ...s.media,
-          [pic]: { ...base, id: pic, sectionId: sec.id, name: "Picture", media: "image", src, w: 320, h: 200, autoplay: false, muted: true },
-          [clip]: { ...base, id: clip, sectionId: sec.id, name: "Clip", media: "video", src: "/e2e/none.webm", w: 320, h: 200, autoplay: false, muted: true },
+          // floating, each where it was put: a card in the flow would take a place in it when carried (grid-flow.spec.ts)
+          [pic]: { ...base, float: true, id: pic, sectionId: sec.id, name: "Picture", media: "image", src, w: 320, h: 200, autoplay: false, muted: true },
+          [clip]: { ...base, float: true, x: 380, id: clip, sectionId: sec.id, name: "Clip", media: "video", src: "/e2e/none.webm", w: 320, h: 200, autoplay: false, muted: true },
         },
       });
     },

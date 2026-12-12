@@ -3822,6 +3822,15 @@
       "area": "design",
       "status": "review",
       "body": "Josh, 2026-12-11: \"Boards should have a free float version or grid version, the grid board which is sort of already implemented should have some visualization of the grid and how it organizes and will organize, they should be modes of layout on the board that you can switch in between them, let's bring this back as a top level feature near the expand feature on the board as well.\"\n\nDone 2026-12-11 (SPEC §0.69, DESIGN §5 How a section's cards lie). Held by e2e/section-chrome.spec.ts. Evidence in docs/evidence/2026-12-11_layout-modes/.\n\nOpen: Rune draws no lattice; a person's look in the packaged app."
+    },
+    {
+      "id": "grid-wysiwyg",
+      "title": "The grid is what you see: a carried card lands on its ghost in the flow; a Text hugs its words, grows, and is on the right-click",
+      "kind": "plan",
+      "milestone": "primitives",
+      "area": "design",
+      "status": "review",
+      "body": "Josh, 2026-12-12: \"The text object doesn't outline the actual text well, and doesn't grow when you add text, I don't think it should be a top level item on the bottom bar, but something in the context menu.\" \"The grid layout can be better visualized in terms of the other rows underneath as well, I don't see a ghost of the place where the object will land or the flow system, perhaps we can take a look deeper in the WYSWIG element of the grid, and the layout system.\"\n\nDone 2026-12-12 (SPEC §0.71, DESIGN §5 How a section's cards lie). Held by e2e/grid-flow.spec.ts. Evidence in docs/evidence/2026-12-12_grid-wysiwyg/.\n\nOpen: Rune draws no ghost and floats a carried card; a card carried into another Grid section lands floating; a person's look in the packaged app."
     }
   ]
 }

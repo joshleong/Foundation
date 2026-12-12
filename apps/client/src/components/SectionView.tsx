@@ -243,14 +243,14 @@ export const SectionView = memo(function SectionView({
       return m;
     },
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [objects, view.availW, view.sides, section.id],
+    [objects, view.availW, view.sides, view.carry, section.id],
   );
   // the cards docked to a side of the section: the scale each is drawn at there (store flowAt), and a getScale
   // for each that holds still between renders (a card's props don't change when a neighbour moves)
   const sideK = useMemo(() => sectionFlow(section.id).scale, [view.sides, objects, section.id]); // eslint-disable-line react-hooks/exhaustive-deps
   // how the organized grid lies and where the next card goes (FlowLattice); a free-floating section has none
   const organized = !section.free && !host && !isGrid && !mini;
-  const lattice = useMemo(() => (organized ? sectionFlow(section.id).lattice : null), [organized, objects, view.availW, view.sides, section.id]); // eslint-disable-line react-hooks/exhaustive-deps
+  const lattice = useMemo(() => (organized ? sectionFlow(section.id).lattice : null), [organized, objects, view.availW, view.sides, view.carry, section.id]); // eslint-disable-line react-hooks/exhaustive-deps
   const sideScales = useRef(new Map<string, { k: number; get: () => number }>());
   // a card made the section's height at its side: the same object between renders while neither it nor the height changes
   const sideCards = useRef(new Map<string, { of: AnyObject; as: AnyObject }>());
@@ -802,7 +802,7 @@ export const SectionView = memo(function SectionView({
             <TableView table={pinned} framePos={PIN_POS} isActive={view.activeObjectId === pinned.id} getScale={getPinnedScale} />
           </div>
         )}
-        <div ref={contentRef} className={`section-content${dock ? " is-docking" : ""}`}>
+        <div ref={contentRef} className={`section-content${dock ? " is-docking" : ""}${view.carry ? " is-carrying" : ""}`}>
           {lattice && <FlowLattice lattice={lattice} height={(rect.h - SECTION_HEADER) / Math.max(0.01, fit)} />}
           {dock && !mini && <DockGuides guide={dock} />}
           {/* a clock card off "now": this section as it was, for this viewer only (ReplayView.tsx) */}

@@ -4,6 +4,7 @@
  * what Rune drew (GridViewport). One list, so the two can't drift.
  */
 
+import { TEXT_PX } from "@foundation/protocol";
 import { openNeuron } from "../neuron/open";
 import { newCharacter } from "../lib/characterStudio";
 import { addCollection, addCharacterPipeline } from "../lib/collections";
@@ -17,6 +18,7 @@ import {
   CONTENT_PAD,
   SECTION_HEADER,
   addNote,
+  addText,
   NOTE_H,
   NOTE_W,
   addPanel,
@@ -114,6 +116,8 @@ export function sectionMenuItems(section: Section, pt: { x: number; y: number } 
     // each panel's caption says what's in it (2026-12-10, Josh: "the names of the categories should be more detailed")
     { heading: "Add to this section" },
     { icon: "¶", label: "Note", action: () => addNote(section.id, undefined, at(NOTE_W, NOTE_H)) },
+    // a line of words set large, where you clicked (2026-12-12: here, not on the bottom bar)
+    { icon: "T", label: "Text", action: () => addText(section.id, at(TEXT_PX * 6, TEXT_PX * 1.4)) },
     // a voice or video note opens the recorder (notes/); never a viewer's
     ...(getUi().role === "viewer" ? [] : [{ icon: "◉", label: "Record note", action: () => openNoteRecorder(section.id) }]),
     { icon: "⊞", label: "Table", action: () => createTable(section.id) },

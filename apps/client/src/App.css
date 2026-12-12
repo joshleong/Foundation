@@ -343,6 +343,7 @@ body.is-connecting .section-card {
 }
 .section-card.active .flow-lattice,
 .section-content.is-docking .flow-lattice,
+.section-content.is-carrying .flow-lattice,
 .section-card:has(.sec-face-lay-opt[data-sec-lay="grid"]:hover) .flow-lattice {
   opacity: 1;
 }
@@ -352,10 +353,41 @@ body.is-connecting .section-card {
   background: color-mix(in srgb, var(--color-frost) 4%, transparent);
   box-shadow: inset 0 0 0 1.5px color-mix(in srgb, var(--color-frost) 7%, transparent);
 }
+/* the rows still to come: ruled, not filled */
+.flow-shelf.is-more {
+  background: none;
+  box-shadow: none;
+  outline: 1.5px dashed color-mix(in srgb, var(--color-frost) 7%, transparent);
+  outline-offset: -1.5px;
+}
+/* the thread the flow reads along: seen in the gaps between the cards it runs under */
+.flow-thread {
+  position: absolute;
+  overflow: visible;
+}
+.flow-thread path {
+  fill: none;
+  stroke: var(--line);
+  stroke-width: 1.5;
+  stroke-dasharray: 1.5 7;
+  stroke-linecap: round;
+}
 .flow-edge {
   position: absolute;
   width: 0;
   border-left: 2px dashed var(--line);
+}
+/* where the carried card will land: the others have made room for it */
+.flow-carry {
+  position: absolute;
+  left: 0;
+  top: 0;
+  display: grid;
+  place-items: center;
+  border: 2px dashed color-mix(in srgb, var(--color-pulse) 70%, transparent);
+  border-radius: var(--radius-card);
+  background: color-mix(in srgb, var(--color-pulse) 8%, transparent);
+  transition: transform var(--dur-quick) var(--ease-out-soft);
 }
 .flow-next {
   position: absolute;
@@ -375,7 +407,8 @@ body.is-connecting .section-card {
   opacity: 0.7;
 }
 @media (prefers-reduced-motion: reduce) {
-  .flow-lattice {
+  .flow-lattice,
+  .flow-carry {
     transition: none;
   }
 }
@@ -385,6 +418,10 @@ body.is-connecting .section-card {
   border-radius: var(--radius-card);
   background: var(--paper-raised);
   box-shadow: inset 0 0 0 1px var(--face-line);
+}
+.design-lattice-card.is-held {
+  box-shadow: inset 0 0 0 1px var(--face-line), var(--shadow-picked);
+  rotate: -1.5deg;
 }
 /* top right of the face: the menu and Archive (28 px presses on a 42 px edge) */
 .sec-face-tools {

@@ -78,7 +78,9 @@ export const GRID_TOOLS: Record<ToolId, GridTool> = {
 export const TOOL_IDS = Object.keys(GRID_TOOLS) as ToolId[];
 
 /** what the bar holds until a person changes it */
-export const DEFAULT_BAR: ToolId[] = ["note", "text", "table", "media", "map", "app", "slack"];
+// a Text is not on it (2026-12-12, Josh: "I don't think it should be a top level item on the bottom bar, but something in
+// the context menu"): it is on the section's right-click, and a person can still put it on their bar
+export const DEFAULT_BAR: ToolId[] = ["note", "table", "media", "map", "app", "slack"];
 
 // ---------------------------------------------------------------- this person's bar, kept on this computer
 

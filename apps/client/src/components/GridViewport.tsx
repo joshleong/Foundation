@@ -951,6 +951,8 @@ export function GridViewport({ boardName }: { boardName?: string } = {}) {
       const hit = runeRef.current && t.tagName === "CANVAS" ? runeHit(e.clientX, e.clientY) : null;
       const obj = hit ? (hit.object ? getObject(hit.object) : null) : objEl?.dataset.objId ? getObject(objEl.dataset.objId) : null;
       const hitSection = hit && !hit.object && hit.section ? st.sections[hit.section] : null;
+      // a Text is written in where it stands: framed, one line would fill the screen (TextView's double-click)
+      if (!hit && obj && "line" in obj && obj.line && getUi().role !== "viewer") return;
       if (hitSection) {
         rect = sectionFocusRect(st.grid, hitSection);
         target = { kind: "section", id: hitSection.id };

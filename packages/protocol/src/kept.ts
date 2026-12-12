@@ -142,6 +142,7 @@ function baseOf(v: Rec) {
     side: oneOf(v.side, ["left", "right"] as const),
     folded: bool(v.folded),
     free: bool(v.free),
+    flowAt: num(v.flowAt) ? v.flowAt : undefined,
   });
 }
 const size = (v: Rec) => (num(v.w) && num(v.h) && v.w > 0 && v.h > 0 && v.w < 1e5 && v.h < 1e5 ? { w: v.w, h: v.h } : null);

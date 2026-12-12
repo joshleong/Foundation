@@ -1188,13 +1188,29 @@ function DesignSections() {
               </div>
               <div className="section-body" style={{ position: "relative", height: 258 }}>
                 <div className="section-content" style={{ transform: "scale(0.5)", transformOrigin: "0 0", width: 1600, height: 516 }}>
-                  <FlowLattice lattice={{ x0: 0, limit: 1500, shelves: [{ y: 0, h: 220 }], next: { x: 1012, y: 0, w: 480, h: 320 } }} height={516} />
+                  <FlowLattice lattice={{ x0: 0, limit: 1500, shelves: [{ y: 0, h: 220 }], next: { x: 1012, y: 0, w: 480, h: 320 }, carry: null }} height={516} />
                   <div className="design-lattice-card" style={{ left: 28, top: 28, width: 480, height: 220 }} />
                   <div className="design-lattice-card" style={{ left: 534, top: 28, width: 452, height: 180 }} />
                 </div>
               </div>
             </div>
-            <div className="effect-label">Grid, in use: each shelf the flow has packed is a faint band across the room it wraps in, the dashed line is the edge it wraps at, and the dashed slot is where the next card goes. It shows while the section is in use, while a card is carried in it, and while the pointer is on Grid; never in Free</div>
+            <div className="effect-label">Grid, in use: each shelf the flow has packed is a faint band across the room it wraps in, and the rows still to come are ruled below it down to the section's foot; a dotted thread runs the way the flow reads (along a row, then back to the start of the next); the dashed line is the edge it wraps at, and the dashed slot is where the next card goes. It shows while the section is in use, while a card is carried in it, and while the pointer is on Grid; never in Free</div>
+          </div>
+          <div className="oncall-cell">
+            <div className="section-card oncall-static oncall-section active" style={{ width: 800, height: 300 }} data-chrome="rest">
+              <div className="section-header" style={{ height: 42 }}>
+                <span className="section-name">Design</span>
+                <span className="section-count">3</span>
+              </div>
+              <div className="section-body" style={{ position: "relative", height: 258 }}>
+                <div className="section-content is-carrying" style={{ transform: "scale(0.5)", transformOrigin: "0 0", width: 1600, height: 516 }}>
+                  <FlowLattice lattice={{ x0: 0, limit: 1500, shelves: [{ y: 0, h: 220 }], next: { x: 1012, y: 0, w: 480, h: 320 }, carry: { x: 0, y: 0, w: 480, h: 220 } }} height={516} />
+                  <div className="design-lattice-card" style={{ left: 534, top: 28, width: 452, height: 180 }} />
+                  <div className="design-lattice-card is-held" style={{ left: 760, top: 150, width: 480, height: 220 }} />
+                </div>
+              </div>
+            </div>
+            <div className="effect-label">Grid, a card carried in it: the card stays in the flow. The place under the pointer is a ghost marked Lands here, the other cards make room for it as it moves, and letting go puts the card there for everyone. At a side's edge it docks there instead; out of the section it is carried to another</div>
           </div>
           <SectionRibbonSpecimens />
           <div className="oncall-cell">

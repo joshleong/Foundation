@@ -56,14 +56,14 @@ export function zoneAt(g: Pick<DockGuide, "left" | "right">, x: number, scale = 
   return null;
 }
 
-/** The carried card moved: `anchor` is its own root (inside its section's content). */
-export function dockHover(id: string, clientX: number, _clientY: number, anchor: HTMLElement | null) {
-  if (getUi().role === "viewer") return;
+/** The carried card moved: `anchor` is its own root (inside its section's content). Says which edge it is at (null: none). */
+export function dockHover(id: string, clientX: number, _clientY: number, anchor: HTMLElement | null): DockZone | null {
+  if (getUi().role === "viewer") return null;
   const content = anchor?.closest<HTMLElement>(".section-content");
-  if (!anchor || !content) return dockClear();
+  if (!anchor || !content) return (dockClear(), null);
   if (!guide || guide.id !== id) {
     const p = dockPreview(id);
-    if (!p) return;
+    if (!p) return null;
     guide = { id, sectionId: p.sectionId, left: p.left, right: p.right, over: null };
   }
   // the scale the content is drawn at on screen: the card's root is laid out in content px
@@ -74,6 +74,7 @@ export function dockHover(id: string, clientX: number, _clientY: number, anchor:
     guide = { ...guide, over };
     tell();
   }
+  return over;
 }
 
 /** the card was let go: the place it was over (null: none), and the guide goes */

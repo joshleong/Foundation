@@ -230,6 +230,11 @@ interface ObjectBaseDoc extends ObjectV7Fields {
    * `float` is true; docked again, it is dropped.
    */
   free?: boolean;
+  /**
+   * Its place in its section's flow, where a person carried it (2026-12-12): the flow lays its cards out in this order,
+   * `bornAt` standing in for any card never carried. Only the order matters, never the number itself.
+   */
+  flowAt?: number;
 }
 
 export interface TableCopiedFrom {

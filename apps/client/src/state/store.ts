@@ -49,6 +49,8 @@ interface ObjectBase {
   folded?: boolean;
   /** unlocked: floating over the other cards, which don't make room for it (protocol ObjectBaseDoc.free) */
   free?: boolean;
+  /** its place in its section's flow, where a person put it (protocol ObjectBaseDoc.flowAt); unset, when it was made */
+  flowAt?: number;
 }
 
 export interface TableMeta extends ObjectBase {
@@ -210,6 +212,11 @@ export interface AppState {
   snapRequest: (SnapTarget & { nonce: number }) | null;
   /** cell (or board edge) highlighted while a section is being dragged to a new home */
   sectionDragTarget: { sectionId: string; c: number; r: number; edge?: BoardEdge; /** what letting go there does, when it isn't the section moving (a carried card makes a section) */ label?: string } | null;
+  /**
+   * A card carried inside its organized section (this window's own; never synced): the place in the flow it would
+   * land at, which the others make room for while it is carried (flowAt lays it out there; FlowLattice draws it)
+   */
+  flowCarry: { id: string; sectionId: string; index: number } | null;
   /** section awaiting the remove-confirmation popover (e.g. via context menu) */
   pendingRemoval: string | null;
   /** the sections picked together with Shift (this window's own; never synced), in the order they were picked */
@@ -357,7 +364,7 @@ export function allObjects(): AnyObject[] {
   ];
 }
 
-const FLOW_GAP = 26;
+export const FLOW_GAP = 26;
 
 /**
  * Flow layout for a section's docked primitives: shelves packed
@@ -402,6 +409,8 @@ export interface FlowLattice {
   limit: number;
   shelves: { y: number; h: number }[];
   next: { x: number; y: number; w: number; h: number };
+  /** the place a card carried in the section would land (state.flowCarry), the others having made room for it */
+  carry: { x: number; y: number; w: number; h: number } | null;
 }
 
 /** the most of a section's width a side's column of docked cards takes */
@@ -472,7 +481,7 @@ export const liveFit = new Map<string, number>();
 function computeSectionFlow(st: AppState, sectionId: string): SectionFlow {
   // a section at any depth: one in view, or one drawn in miniature inside a section that is a grid
   const sec = st.sections[sectionId] ?? st.allSections[sectionId];
-  if (!sec) return { pos: new Map(), fit: 1, clipped: false, extent: { w: 0, h: 0 }, availW: 0, scale: new Map(), tall: new Map(), lattice: { x0: 0, limit: 0, shelves: [], next: { x: 0, y: 0, w: 0, h: 0 } } };
+  if (!sec) return { pos: new Map(), fit: 1, clipped: false, extent: { w: 0, h: 0 }, availW: 0, scale: new Map(), tall: new Map(), lattice: { x0: 0, limit: 0, shelves: [], next: { x: 0, y: 0, w: 0, h: 0 }, carry: null } };
   const card = sectionBaseRect(sec.virtual ? st.grid : (st.grids[sec.parent ?? ROOT] ?? DEFAULT_GRID), sec);
   if (!Number.isFinite(card.w) || !Number.isFinite(card.h)) {
     // a section whose tracks haven't arrived yet: lay out plainly, at full size
@@ -562,7 +571,12 @@ function flowAt(
     if (side === "left") x0 = colW + FLOW_GAP;
     else limit = Math.max(x0 + 120, availW - colW - FLOW_GAP);
   }
-  const docked = all.filter((o) => !o.float && !o.side).sort((a, b) => a.bornAt - b.bornAt);
+  const docked = all.filter((o) => !o.float && !o.side).sort((a, b) => flowKey(a) - flowKey(b));
+  // a card carried in the section is laid out at the place it would land, and the others make room for it
+  const carried = !as && state.flowCarry?.sectionId === sectionId ? state.flowCarry : null;
+  const from = carried ? docked.findIndex((o) => o.id === carried.id) : -1;
+  if (carried && from >= 0) docked.splice(Math.max(0, Math.min(carried.index, docked.length - 1)), 0, ...docked.splice(from, 1));
+  let carry: FlowLattice["carry"] = null;
   // what the flow makes room for: floating cards that are locked into the grid. An unlocked card, and every card
   // of a free-floating section, lies over the others instead
   const floaters = all
@@ -616,6 +630,7 @@ function flowAt(
     const { w, h } = objectPixelSize(o);
     place(w, h);
     out.set(o.id, { x, y });
+    if (carried?.id === o.id) carry = { x, y, w, h };
     shelve(y, h);
     extW = Math.max(extW, x + w);
     extH = Math.max(extH, y + h);
@@ -628,8 +643,81 @@ function flowAt(
   }
   const nextW = Math.min(NOTE_W, Math.max(120, limit - x0));
   const at = place(nextW, NOTE_H);
-  const lattice: FlowLattice = { x0, limit, shelves, next: { ...at, w: nextW, h: NOTE_H } };
+  const lattice: FlowLattice = { x0, limit, shelves, next: { ...at, w: nextW, h: NOTE_H }, carry };
   return { pos: out, scale, tall, lattice, extent: { w: extW + CONTENT_PAD * 2, h: extH + CONTENT_PAD * 2 } };
+}
+
+/** a card's place in its section's flow: where a person put it, else when it was made */
+const flowKey = (o: AnyObject) => o.flowAt ?? o.bornAt;
+
+/**
+ * Where in its section's flow a card carried there would land, the pointer at (px, py) in the section's content px:
+ * before the first card the pointer is above, or beside the left half of; after them all, past the last. Over the
+ * place it would land already, it stays (so the cards making room don't make it jump back).
+ */
+export function flowIndexAt(id: string, px: number, py: number): number | null {
+  const o = getObject(id);
+  if (!o || o.float || o.side || o.pinned) return null;
+  const sec = sectionById(o.sectionId);
+  if (!sec || sec.free || sec.host === id) return null;
+  const f = sectionFlow(sec.id);
+  const c = f.lattice.carry;
+  const now = state.flowCarry?.id === id ? state.flowCarry.index : null;
+  if (now !== null && c && px >= c.x && px <= c.x + c.w && py >= c.y && py <= c.y + c.h) return now;
+  const others = objectsInSection(sec.id)
+    .filter((x) => x.id !== id && x.id !== sec.host && !x.pinned && !x.float && !x.side)
+    .sort((a, b) => (f.pos.get(a.id)?.y ?? 0) - (f.pos.get(b.id)?.y ?? 0) || (f.pos.get(a.id)?.x ?? 0) - (f.pos.get(b.id)?.x ?? 0));
+  for (let i = 0; i < others.length; i++) {
+    const p = f.pos.get(others[i].id);
+    if (!p) continue;
+    const s = objectPixelSize(others[i]);
+    if (py < p.y || (py <= p.y + s.h && px < p.x + s.w / 2)) return i;
+  }
+  return others.length;
+}
+
+/** a card is carried in its organized section: the others make room for it at `index` (null: it isn't any more) */
+export function setFlowCarry(id: string, index: number | null) {
+  const o = getObject(id);
+  const next = o && index !== null ? { id, sectionId: o.sectionId, index } : null;
+  const was = state.flowCarry;
+  if (was === next || (was && next && was.id === next.id && was.sectionId === next.sectionId && was.index === next.index)) return;
+  set({ flowCarry: next });
+}
+
+/**
+ * Let go in the flow: the card takes the place it was carried to (`index` among the others, in flow order), between
+ * the two it lands between, so everyone sees it there. Only its own place is written; when two neighbours share one,
+ * the section's flow is numbered afresh.
+ */
+export function dropInFlow(id: string, index: number) {
+  const found = findObject(id);
+  if (!found) return set({ flowCarry: null });
+  const o = found.obj;
+  const others = objectsInSection(o.sectionId)
+    .filter((x) => x.id !== id && !x.pinned && !x.float && !x.side)
+    .sort((a, b) => flowKey(a) - flowKey(b));
+  const i = Math.max(0, Math.min(index, others.length));
+  const before = others[i - 1];
+  const after = others[i];
+  const lo = before ? flowKey(before) : after ? flowKey(after) - 2 : 0;
+  const hi = after ? flowKey(after) : lo + 2;
+  if (hi - lo > 1e-6) {
+    const at = (lo + hi) / 2;
+    set({ flowCarry: null, [found.key]: { ...(state[found.key] as Record<string, AnyObject>), [id]: { ...o, float: false, flowAt: at } } } as Partial<AppState>);
+    return;
+  }
+  // no room between them: the whole flow is numbered again, in its new order
+  const order = [...others.slice(0, i), o, ...others.slice(i)];
+  const base = flowKey(order[0]);
+  const patch: Partial<Record<string, Record<string, AnyObject>>> = {};
+  order.forEach((x, n) => {
+    const f = findObject(x.id);
+    if (!f) return;
+    const bag = (patch[f.key] ??= { ...(state[f.key] as Record<string, AnyObject>) });
+    bag[x.id] = { ...(bag[x.id] ?? x), float: x.id === id ? false : x.float, flowAt: base + n };
+  });
+  set({ flowCarry: null, ...patch } as Partial<AppState>);
 }
 
 /** the scale a card docked to a side of its section is drawn at there (1 for any other card) */
@@ -958,6 +1046,7 @@ let state: AppState = {
   activeObjectId: null,
   snapRequest: { kind: "all", nonce: Math.random() },
   sectionDragTarget: null,
+  flowCarry: null,
   pendingRemoval: null,
   pickedSections: [],
   archivedSections: {},
@@ -1053,6 +1142,8 @@ export interface SectionSnap {
   expanded: boolean;
   /** its head and foot are out (its menu pressed, in this window) */
   chromeOpen: boolean;
+  /** a card carried in it and the place it would land ("id:index"), so the others re-lay to make room; "" for none */
+  carry: string;
 }
 
 function flowFields(sectionId: string) {
@@ -1085,6 +1176,7 @@ export function sectionSnap(sectionId: string): SectionSnap {
     ...flowFields(sectionId),
     expanded: state.expandedSection === sectionId,
     chromeOpen: state.chromeSection === sectionId,
+    carry: state.flowCarry?.sectionId === sectionId ? `${state.flowCarry.id}:${state.flowCarry.index}` : "",
   };
   const prev = cached?.snap;
   // the same cards keep the same array, so the section's layout (and its cards' props) hold
@@ -1105,7 +1197,8 @@ export function sectionSnap(sectionId: string): SectionSnap {
     prev.extentH === next.extentH &&
     prev.sides === next.sides &&
     prev.expanded === next.expanded &&
-    prev.chromeOpen === next.chromeOpen;
+    prev.chromeOpen === next.chromeOpen &&
+    prev.carry === next.carry;
   const snap = same ? prev : next;
   sectionSnaps.set(sectionId, { st: state, snap });
   return snap;

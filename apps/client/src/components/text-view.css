@@ -44,8 +44,19 @@
   letter-spacing: -0.02em;
   color: var(--ink);
   white-space: pre;
-  padding: 0 calc(var(--text-px) * 0.25);
   cursor: grab;
+}
+/* the line, set inside the box so its ink sits the same small air from every edge (TextView measures where) */
+.text-line {
+  position: absolute;
+  white-space: pre;
+}
+/* a mark with no size on the twin's baseline: how deep the baseline lies in the line */
+.text-baseline {
+  display: inline-block;
+  width: 0;
+  height: 0;
+  vertical-align: baseline;
 }
 .frame-card.text-card.is-editing .text-inner {
   cursor: text;
@@ -81,8 +92,7 @@
   color: var(--ink-faint);
 }
 .text-placeholder {
-  font-size: max(13px, calc(var(--text-px) * 0.5));
-  font-weight: 400;
+  font: inherit;
 }
 .text-letter {
   display: inline-block;
