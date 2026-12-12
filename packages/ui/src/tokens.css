@@ -114,6 +114,14 @@
   --viz-6: color-mix(in srgb, #d8628f calc(var(--night-hard) * 100%), #b3476e);
   --viz-7: color-mix(in srgb, #8ea0b8 calc(var(--night-hard) * 100%), #64748b);
   --viz-8: color-mix(in srgb, #b39cff calc(var(--night-hard) * 100%), #8b7ae6);
+  /* the neuron view's sand garden (DESIGN.md, wires row 12s, 2026-12-11): the ground, the deep it shades to across the stage,
+     the raked ridges, and what is drawn over it: hairline connections and the glass of its tiles */
+  --sand-ground: color-mix(in srgb, #080d16 calc(var(--night) * 100%), #d3dddd);
+  --sand-deep: color-mix(in srgb, #173761 calc(var(--night) * 100%), #3d6599);
+  --sand-ridge: color-mix(in srgb, #7d9cc8 calc(var(--night) * 100%), #e6edee);
+  --sand-ink: color-mix(in srgb, #f1f4f8 calc(var(--night-hard) * 100%), #131820);
+  --sand-line: color-mix(in srgb, rgb(241 244 248 / 0.2) calc(var(--night-hard) * 100%), rgb(19 24 32 / 0.16));
+  --sand-glass: color-mix(in srgb, rgb(12 18 30 / 0.5) calc(var(--night) * 100%), rgb(250 252 252 / 0.56));
 
   /* a model's axes (cad/CadGizmo.tsx): red, green and blue as every CAD tool draws them, the same in any room; white
      letters stand on them */
@@ -160,6 +168,8 @@
   --radius-paper: 3px;
   --radius-card: 5px;
   --radius-pane: 8px;
+  /* a diagram tile in the neuron view (row 12s): the round corner of an instrument's face */
+  --radius-tile: 18px;
   --radius-bubble: 18px;
   --radius-pill: 999px;
 

@@ -2,10 +2,8 @@
  * The neuron view's roads and where its nodes float (2026-12-01, Josh: "free floating on the left side, and have
  * the angled thick roads into the node … outlining the grid to distinguish the inputs and outputs").
  *
- * A road runs left to right, from a node's edge to a port on the column's edge (or from a port out to a node), on
- * the grid's own rules (DESIGN §5.1): horizontal, vertical and 45° runs only, every bend round. It leaves square,
- * turns on one long diagonal, and comes in on a straight lead long enough to carry its label. Where there isn't
- * room for the whole climb on one diagonal, two diagonals share it with a vertical run between them.
+ * A road runs left to right, from a node's edge to a port on the column's edge (or from a port out to a node): a straight
+ * lead, one S-curve, a straight lead in that carries its words (DESIGN.md, wires row 12s).
  *
  * Pure: the view measures, this decides, the tests read it without a browser.
  */
@@ -18,57 +16,36 @@ export interface P {
 export interface RoadOpts {
   /** the straight run out of the source */
   leadOut?: number;
-  /** the straight run into the target (the label rides it) */
+  /** the straight run into the target (the words ride it) */
   leadIn?: number;
 }
 
-/** the corners of a road from `a` to `b` (a is left of b): square out, 45° across, square in */
-export function roadPoints(a: P, b: P, opts: RoadOpts = {}): P[] {
-  const dx = b.x - a.x;
-  const dy = b.y - a.y;
-  const ady = Math.abs(dy);
-  if (dx < 24 || ady < 0.5) return [a, b];
-  const s = dy < 0 ? -1 : 1;
-  const leadIn = Math.min(opts.leadIn ?? 48, dx * 0.6);
-  const leadOut = Math.min(opts.leadOut ?? 20, Math.max(0, dx - leadIn) * 0.5);
-  const avail = dx - leadIn - leadOut;
-  // room for the whole climb on one diagonal: it ends where the lead in begins
-  if (ady <= avail) {
-    const x2 = b.x - leadIn;
-    return [a, { x: x2 - ady, y: a.y }, { x: x2, y: b.y }, b];
-  }
-  // too steep: a diagonal either side of a vertical run
-  const d = avail / 2;
-  const xm = a.x + leadOut + d;
-  return [a, { x: a.x + leadOut, y: a.y }, { x: xm, y: a.y + s * d }, { x: xm, y: b.y - s * d }, { x: b.x - leadIn, y: b.y }, b];
-}
-
-const len = (a: P, b: P) => Math.hypot(b.x - a.x, b.y - a.y);
 const n1 = (v: number) => Math.round(v * 10) / 10;
 
-/** an SVG path through the corners, each bend drawn round (on `r`, less where a run is too short to hold it) */
-export function roundedPath(pts: P[], r = 20): string {
-  if (pts.length < 2) return "";
-  let d = `M${n1(pts[0].x)} ${n1(pts[0].y)}`;
-  for (let i = 1; i < pts.length - 1; i++) {
-    const p = pts[i];
-    const a = pts[i - 1];
-    const b = pts[i + 1];
-    const la = len(a, p);
-    const lb = len(p, b);
-    const cut = Math.min(r, la / 2, lb / 2);
-    if (cut < 0.5 || la === 0 || lb === 0) {
-      d += ` L${n1(p.x)} ${n1(p.y)}`;
-      continue;
-    }
-    const inX = p.x - ((p.x - a.x) / la) * cut;
-    const inY = p.y - ((p.y - a.y) / la) * cut;
-    const outX = p.x + ((b.x - p.x) / lb) * cut;
-    const outY = p.y + ((b.y - p.y) / lb) * cut;
-    d += ` L${n1(inX)} ${n1(inY)} Q${n1(p.x)} ${n1(p.y)} ${n1(outX)} ${n1(outY)}`;
+/**
+ * A connection from `a` to `b` (a is left of b), drawn as an infographic draws a flow (2026-12-11, row 12s): a straight
+ * lead out, one S-curve with level tangents at both ends, a straight lead in. The leads give way to the curve when
+ * the run is short. Returns the SVG path and the leads it kept.
+ */
+export function curvePath(a: P, b: P, opts: RoadOpts = {}): { d: string; leadIn: number; leadOut: number } {
+  const dx = Math.max(0, b.x - a.x);
+  let leadIn = Math.min(opts.leadIn ?? 48, dx * 0.6);
+  let leadOut = Math.min(opts.leadOut ?? 20, Math.max(0, dx - leadIn) * 0.5);
+  // the curve keeps at least three tenths of the run (more for a steep climb, up to four tenths): the lead in, where the
+  // words ride, gives way last
+  const keep = Math.min(dx, Math.max(dx * 0.3, Math.min(Math.abs(b.y - a.y) * 0.25, dx * 0.4)));
+  const spare = dx - leadIn - leadOut;
+  if (spare < keep) {
+    const cut = Math.min(leadIn + leadOut, keep - spare);
+    const share = leadIn + leadOut ? leadIn / (leadIn + leadOut) : 0.5;
+    leadIn -= cut * share;
+    leadOut -= cut * (1 - share);
   }
-  const z = pts[pts.length - 1];
-  return `${d} L${n1(z.x)} ${n1(z.y)}`;
+  const x1 = a.x + leadOut;
+  const x2 = b.x - leadIn;
+  const k = (x2 - x1) * 0.5;
+  const d = `M${n1(a.x)} ${n1(a.y)} L${n1(x1)} ${n1(a.y)} C${n1(x1 + k)} ${n1(a.y)} ${n1(x2 - k)} ${n1(b.y)} ${n1(x2)} ${n1(b.y)} L${n1(b.x)} ${n1(b.y)}`;
+  return { d, leadIn, leadOut };
 }
 
 /** how far along x each node sits from its field's outer edge, as a share of the room it has: a scatter, not a column */

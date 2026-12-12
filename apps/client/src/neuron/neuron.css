@@ -181,9 +181,9 @@
   position: relative;
   z-index: 1;
   min-width: 0;
-  border-inline: 1px solid var(--color-line-strong);
-  /* roads stop at its edge: nothing runs under the subject */
-  background: var(--color-void);
+  border-inline: 1px solid var(--sand-line);
+  /* no paper of its own: the column is the largest stone, and the sand rakes round its card (row 12s) */
+  background: none;
 }
 /* its inside holds still while the fields scroll under it: council, subject, console, as tall as what can be seen */
 .neuron-column-in {
@@ -365,24 +365,8 @@
     box-shadow var(--dur-quick) var(--ease-out-soft),
     opacity var(--dur-quick) var(--ease-out-soft);
 }
-/* what it could give, not what it gives: the same paper, lying flatter */
-.neuron-node.is-maybe .neuron-node-body,
-.neuron-node.is-port .neuron-node-body,
-.neuron-node.is-system .neuron-node-body {
-  background: var(--color-panel);
-  box-shadow: var(--shadow-sheet);
-}
-.neuron-node.is-pulled .neuron-node-body {
-  background: var(--color-raise);
-  box-shadow: var(--shadow-lift);
-}
-.neuron-node.is-hot .neuron-node-body {
-  border-color: var(--color-line-strong);
-  box-shadow: var(--shadow-pane);
-}
 .neuron-node.is-held .neuron-node-body {
   scale: 1.025;
-  box-shadow: var(--shadow-pane);
 }
 /* not switched on yet (the MCP card): see-through until a hand comes to it */
 .neuron-node.is-off .neuron-node-body {
@@ -559,7 +543,7 @@
   cursor: text;
 }
 
-/* ---- the roads (2026-12-02: a little thinner, vehicles under a deck, their words on the road itself) ---- */
+/* ---- the connections (2026-12-11, row 12s: hairlines over the sand, as an infographic draws a flow) ---- */
 .neuron-roads {
   position: absolute;
   inset: 0;
@@ -578,50 +562,14 @@
   stroke-linecap: round;
   stroke-linejoin: round;
 }
-/* the bed: the road itself, quiet. It draws itself in from its source */
-.neuron-road-bed {
-  stroke: color-mix(in srgb, var(--color-frost) 9%, transparent);
-  stroke-width: 12;
-  stroke-dasharray: 1;
-  animation: neuron-road-draw 760ms var(--ease-out-soft) both;
-  animation-delay: calc(var(--enter, 0ms) + var(--i, 0) * 55ms + 160ms);
-  transition: stroke-width var(--dur-quick) var(--ease-spring);
-}
-.neuron-road.is-live .neuron-road-bed {
-  stroke: color-mix(in srgb, var(--tone) 20%, color-mix(in srgb, var(--color-frost) 6%, transparent));
-}
-.neuron-road.is-maybe .neuron-road-bed {
-  stroke: color-mix(in srgb, var(--color-frost) 5%, transparent);
-}
-/* the mask the traffic shows through: the bed's width, square at its ends so vehicles go under the node and the column */
-.neuron-road .neuron-road-mask {
-  /* a mask shows what is under white: white in any room */
-  stroke: var(--color-over-room);
-  stroke-width: 12;
-  stroke-linecap: butt;
-}
-/* the vehicles: one shape per kind of data, in its tone */
-.neuron-vehicle use,
-.neuron-parked-car use {
-  fill: var(--tone);
-  stroke: color-mix(in srgb, var(--color-void) 70%, transparent);
-  stroke-width: 0.8;
-}
-.neuron-road-traffic {
-  animation: neuron-fade-in 500ms var(--ease-out-soft) both;
-  animation-delay: calc(var(--enter, 0ms) + var(--i, 0) * 55ms + 860ms);
-}
-/* the deck: a glaze laid over the traffic, so it runs under the road's surface */
-.neuron-road-deck {
-  stroke: color-mix(in srgb, var(--color-frost) 7%, transparent);
-  stroke-width: 12;
-  pointer-events: none;
-}
-/* the wire down its middle, in the type's tone: over the deck, thin */
+/* the hairline itself, in the sand's ink: it draws itself in from its source */
 .neuron-road-core {
-  stroke: var(--tone);
-  stroke-width: 1.5;
-  opacity: 0.4;
+  stroke: var(--sand-ink);
+  stroke-width: 1;
+  opacity: 0.5;
+  transition:
+    opacity var(--dur-quick) var(--ease-out-soft),
+    stroke-width var(--dur-quick) var(--ease-out-soft);
 }
 .neuron-road.is-live .neuron-road-core,
 .neuron-road.is-idle .neuron-road-core {
@@ -630,43 +578,73 @@
   animation-delay: calc(var(--enter, 0ms) + var(--i, 0) * 55ms + 160ms);
 }
 .neuron-road.is-live .neuron-road-core {
-  opacity: 0.75;
+  opacity: 0.9;
 }
-/* not wired yet: a fainter road, solid (no dots) */
+/* its threads: spread down the node's edge, gathered at the port, each a hair in the type's tone over the ink, some
+   brighter than others (as a flow chart's flows are) */
+.neuron-road-strand {
+  stroke: color-mix(in srgb, var(--tone) 55%, var(--sand-ink));
+  stroke-width: 0.7;
+  opacity: calc(0.22 + 0.42 * sin(var(--k, 0) * 2.3rad) * sin(var(--k, 0) * 2.3rad));
+  stroke-dasharray: 1;
+  animation: neuron-road-draw 900ms var(--ease-out-soft) both;
+  animation-delay: calc(var(--enter, 0ms) + var(--i, 0) * 55ms + 240ms);
+}
+/* could be, not is: dotted, still, fainter */
 .neuron-road.is-maybe .neuron-road-core {
-  opacity: 0.28;
+  stroke-width: 1.1;
+  stroke-dasharray: 0.1 4.5;
+  opacity: 0.55;
   animation: neuron-fade-in 600ms var(--ease-out-soft) both;
   animation-delay: calc(var(--enter, 0ms) + var(--i, 0) * 55ms + 420ms);
+}
+/* what rides a live one: the kind's own mark, small, in its tone */
+.neuron-vehicle use,
+.neuron-parked-car use {
+  fill: var(--tone);
+  stroke: var(--sand-ground);
+  stroke-width: 1;
+}
+.neuron-vehicle use {
+  scale: 0.6;
+}
+.neuron-road-traffic {
+  animation: neuron-fade-in 500ms var(--ease-out-soft) both;
+  animation-delay: calc(var(--enter, 0ms) + var(--i, 0) * 55ms + 860ms);
 }
 /* where the pointer finds a road: wider than it looks */
 .neuron-road .neuron-road-hit {
   stroke: transparent;
-  stroke-width: 26;
+  stroke-width: 22;
   pointer-events: stroke;
   cursor: help;
 }
-.neuron-road-port,
+/* its ends: a square at the column, a disc in its tone at the node; a potential one's are hollow squares */
+.neuron-road-port {
+  fill: var(--sand-ink);
+}
 .neuron-road-end {
   fill: var(--tone);
+}
+.neuron-road-port,
+.neuron-road-end {
   animation: neuron-fade-in 400ms var(--ease-out-soft) both;
   animation-delay: calc(var(--enter, 0ms) + var(--i, 0) * 55ms + 700ms);
 }
 .neuron-road.is-maybe .neuron-road-port,
 .neuron-road.is-maybe .neuron-road-end {
-  fill: var(--color-void);
-  stroke: var(--tone);
-  stroke-width: 1.4;
+  fill: var(--sand-ground);
+  stroke: var(--sand-ink);
+  stroke-width: 1;
+  opacity: 0.7;
 }
 .neuron-stage.has-hot .neuron-road:not(.is-hot) {
-  opacity: 0.4;
+  opacity: 0.35;
 }
-.neuron-road.is-hot .neuron-road-bed,
-.neuron-road.is-held .neuron-road-bed {
-  stroke: color-mix(in srgb, var(--tone) 30%, transparent);
-  stroke-width: 15;
-}
-.neuron-road.is-hot .neuron-road-core {
+.neuron-road.is-hot .neuron-road-core,
+.neuron-road.is-held .neuron-road-core {
   opacity: 1;
+  stroke-width: 1.5;
 }
 
 /* its words, riding the road: what it is above, what is on it under */
@@ -677,12 +655,17 @@
 }
 .neuron-road-text text {
   pointer-events: none;
+  /* a halo in the ground's colour, as a map's labels sit on its terrain: the words hold over the ridges */
+  paint-order: stroke;
+  stroke: var(--sand-ground);
+  stroke-width: 3.5px;
+  stroke-linejoin: round;
 }
 .neuron-road-text-top {
-  font: 600 var(--text-11) var(--font-sans);
-  letter-spacing: var(--track-caps);
+  font: 500 var(--text-11) var(--font-grid);
+  letter-spacing: 0.06em;
   text-transform: uppercase;
-  fill: var(--color-frost);
+  fill: var(--sand-ink);
 }
 .neuron-road.is-maybe .neuron-road-text-top {
   fill: var(--color-mist);
@@ -694,8 +677,9 @@
   fill: var(--tone);
 }
 .neuron-road-text-says {
-  font: 400 var(--text-11) var(--font-sans);
-  fill: var(--color-dim);
+  font: 400 var(--text-11) var(--font-grid);
+  fill: var(--sand-ink);
+  opacity: 0.62;
 }
 .neuron-road.is-bad .neuron-road-text-says {
   fill: var(--color-bad);
@@ -1048,7 +1032,7 @@ a.neuron-commit-sha:hover {
 .neuron-stage.is-narrow .neuron-column {
   order: -1;
   border-inline: 0;
-  border-bottom: 1px solid var(--color-line-strong);
+  border-bottom: 1px solid var(--sand-line);
 }
 .neuron-stage.is-narrow .neuron-column-in {
   position: static;
@@ -1085,7 +1069,7 @@ a.neuron-commit-sha:hover {
 @media (prefers-reduced-motion: reduce) {
   .neuron,
   .neuron-node-body,
-  .neuron-road-bed,
+  .neuron-road-strand,
   .neuron-road-core,
   .neuron-road-port,
   .neuron-road-end,
@@ -1099,7 +1083,7 @@ a.neuron-commit-sha:hover {
     display: none;
   }
   .neuron-node-body,
-  .neuron-road-bed {
+  .neuron-road-core {
     transition: none;
   }
 }
@@ -1635,20 +1619,13 @@ a.neuron-commit-sha:hover {
   padding: var(--space-4);
 }
 
-/* ---- a blank template (2026-12-08): what an empty side of a section could hold. The node is the carrier alone,
-   with no face yet: --carrier, a dashed hairline, no shadow. Under the pointer it takes its face (raised paper, a
-   solid hairline), as a card does when it is made. Its road is the dotted kind (is-maybe). ---- */
+/* ---- a blank template (2026-12-08; drawn on the sand 2026-12-11, row 12s): what an empty side of a section could
+   hold. Not made yet, so no glass: a dashed edge on the sand. Under the pointer it takes its glass and a solid
+   hairline, as it would when made. Its road is the dotted kind (is-maybe). ---- */
 .neuron-node.is-template .neuron-node-body {
-  background: var(--carrier);
-  border-style: dashed;
-  border-color: var(--color-line-strong);
+  border: 0;
+  background: none;
   box-shadow: none;
-}
-.neuron-node.is-template:is(.is-hot, :focus-within) .neuron-node-body {
-  background: var(--color-raise);
-  border-style: solid;
-  border-color: var(--color-line);
-  box-shadow: var(--shadow-sheet);
 }
 .neuron-node.is-template .neuron-end {
   background: transparent;
@@ -2434,4 +2411,168 @@ a.neuron-commit-sha:hover {
   .neuron-could:not([aria-disabled]):is(:hover, :focus-visible) {
     translate: none;
   }
+}
+
+/* ==== the sand garden (2026-12-11, Josh: "more ephemeral like the today page, with a background that has a living zen
+   sand flow … connections … with thin lines, contrasting with the background … the cards and data types should use
+   the illustrative diagramatic style"; DESIGN.md, wires row 12s). The ground is the sand (sand.ts, on the GPU); the
+   head, the column, its panes and every node are glass over it, so it shows through everything. A node is a diagram
+   tile: glass, a hairline, a round instrument's corner, its kind drawn in the top right (DataFigure.tsx). A node that
+   could be is no glass at all: a dashed edge on the sand, its drawing dotted. ==== */
+.neuron {
+  background: var(--sand-ground);
+  color: var(--color-frost);
+}
+.neuron.is-inline {
+  border-color: var(--sand-line);
+}
+.neuron-sand {
+  grid-row: 2;
+  grid-column: 1;
+  display: block;
+  width: 100%;
+  height: 100%;
+  min-height: 0;
+  pointer-events: none;
+}
+.neuron-head {
+  grid-row: 1;
+  grid-column: 1;
+  position: relative;
+  z-index: 2;
+  border-bottom-color: var(--sand-line);
+  background: var(--sand-glass);
+  -webkit-backdrop-filter: blur(14px);
+  backdrop-filter: blur(14px);
+}
+.neuron-scroll,
+.neuron-gone {
+  grid-row: 2;
+  grid-column: 1;
+  position: relative;
+  z-index: 1;
+}
+.neuron-core-card:not(.is-bare),
+.neuron-pane,
+.neuron-council-line {
+  background: var(--sand-glass);
+  -webkit-backdrop-filter: blur(14px);
+  backdrop-filter: blur(14px);
+  border-color: var(--sand-line);
+}
+.neuron-backname {
+  color: color-mix(in srgb, var(--sand-ink) 24%, transparent);
+}
+
+/* a node: drawn straight on the sand, no tile behind it (2026-12-11, Josh: "Don't give solid backgrounds to the inputs
+   and outputs, have them directly on the background and maintain contrast"). The sand is left smooth and light under
+   it (sand.ts), so its words hold their contrast; its drawing stands on the side its threads arrive at. */
+.neuron-node-body {
+  grid-template-columns: minmax(0, 1fr) 64px;
+  column-gap: var(--space-4);
+  align-items: start;
+  padding: var(--space-3) 0;
+  border: 0;
+  border-radius: 0;
+  background: none;
+  box-shadow: none;
+  text-shadow: 0 0 8px var(--sand-ground), 0 0 2px var(--sand-ground);
+}
+.neuron-node-body > :not(.neuron-figure) {
+  grid-column: 1;
+}
+.neuron-field.is-out .neuron-node-body {
+  grid-template-columns: 64px minmax(0, 1fr);
+}
+.neuron-field.is-out .neuron-node-body > :not(.neuron-figure) {
+  grid-column: 2;
+}
+.neuron-figure {
+  grid-row: 1 / span 8;
+  color: var(--sand-ink);
+  pointer-events: none;
+  transition: scale var(--dur-quick) var(--ease-spring);
+}
+.neuron-field.is-in .neuron-figure {
+  grid-column: 2;
+}
+.neuron-field.is-out .neuron-figure {
+  grid-column: 1;
+}
+.neuron-node.is-hot .neuron-figure,
+.neuron-node.is-held .neuron-figure {
+  scale: 1.06;
+}
+.neuron-node.is-hot .neuron-node-body,
+.neuron-node.is-held .neuron-node-body {
+  box-shadow: none;
+}
+/* could be, not is: its words a step quieter, its drawing dotted; still nothing behind it */
+.neuron-node:is(.is-maybe, .is-port, .is-system, .is-template) .neuron-node-body > :not(.neuron-figure, .neuron-presses) {
+  opacity: 0.78;
+}
+.neuron-stage.is-narrow .neuron-figure {
+  display: none;
+}
+.neuron-stage.is-narrow .neuron-node-body,
+.neuron-stage.is-narrow .neuron-field.is-out .neuron-node-body {
+  grid-template-columns: minmax(0, 1fr);
+}
+.neuron-stage.is-narrow .neuron-node-body > * {
+  grid-column: 1;
+}
+.neuron-node .neuron-tags {
+  justify-self: stretch;
+  min-width: 0;
+  column-gap: var(--space-4);
+}
+/* the tags read as an instrument's labels: mono, uppercase, no pill */
+.neuron-node .neuron-tag {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: color-mix(in srgb, var(--sand-ink) 68%, transparent);
+  font: 500 var(--text-11) / 1.3 var(--font-grid);
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+.neuron-node .neuron-tag.is-type {
+  color: var(--sand-ink);
+}
+.neuron-node .neuron-tag.is-type::before {
+  content: "";
+  display: inline-block;
+  width: 6px;
+  height: 6px;
+  margin-right: 6px;
+  border-radius: 50%;
+  background: var(--tone);
+  vertical-align: 1px;
+}
+
+/* a ghost (what it could give): the figure stands where its tile was; no carrier, a dashed edge on the sand */
+.neuron-node.is-ghost .neuron-node-body {
+  padding: var(--space-3) 0;
+}
+.neuron-could {
+  border: 0;
+  border-radius: 0;
+  background: none;
+  text-shadow: inherit;
+}
+/* what it would hold, drawn straight on the sand: no second box inside the first */
+.neuron-could-face {
+  margin: 0;
+  padding: var(--space-2) var(--space-4) 0;
+  border: 0;
+}
+.neuron-could-bay,
+.neuron-could-tile {
+  display: none;
+}
+.neuron-could-head {
+  padding: 0 0 var(--space-2);
+}
+.neuron-could-face {
+  padding: 0;
 }
