@@ -1512,7 +1512,7 @@ body.rewiring {
   }
 }
 :is(.table-anchor:not(.is-pinned) > .table-card, .map-anchor > .map-card, .frame-anchor.bar-rise:not(.is-folded) > .frame-card):is(.ctx-active, [data-menu-for]) {
-  --ring-x: 4px;
+  --ring-x: var(--table-rim, 4px);
 }
 .table-anchor:not(.is-pinned) > .table-card:is(.ctx-active, [data-menu-for]) {
   border-color: var(--carrier);
@@ -3396,9 +3396,22 @@ body.is-viewer .chrome-icons .frame-card {
   display: block;
   object-fit: cover;
 }
-.frame-card.media-card:not(.is-clear) .media-body img.is-loaded {
-  outline: 1px solid var(--color-media-outline, color-mix(in srgb, var(--color-frost) 10%, transparent));
-  outline-offset: -1px;
+/* A picture's edge (2026-12-12, Josh: "The images that are white seem to have a partial stroke around them and not
+   complete, it should be complete line (very light) and rely on a light shadow to help provide separation"): one very
+   light line drawn over the whole frame, on all four sides whatever the picture's fit or crop (it was the picture's own
+   outline, which a cover fit or a crop cut off on two sides), and the sheet's light shadow under it. A clear picture
+   has neither: its drawing stands on the paper. */
+.frame-card.media-card:not(.is-clear, .is-stack)::after {
+  content: "";
+  position: absolute;
+  z-index: 2;
+  inset: 0;
+  border: 1px solid var(--color-media-outline, color-mix(in srgb, var(--color-frost) 9%, transparent));
+  border-radius: inherit;
+  pointer-events: none;
+}
+.frame-card.media-card:not(.is-clear, .is-stack, .ctx-active, [data-menu-for]) {
+  box-shadow: var(--shadow-sheet);
 }
 /* the well shows only while an image loads (never through a clear one) */
 .media-body img:not(.is-loaded),
@@ -3412,6 +3425,11 @@ body.is-viewer .chrome-icons .frame-card {
   background: transparent;
   border-color: transparent;
   box-shadow: none;
+}
+/* the picture's corners are its frame's (the edge above is drawn on them) */
+.frame-card.media-card:not(.is-clear, .is-stack) > .frame-body {
+  border-radius: inherit;
+  overflow: hidden;
 }
 .frame-anchor.dragging .frame-card.media-card:not(.is-clear) {
   box-shadow: var(--shadow-card-lift);
@@ -3446,7 +3464,8 @@ body.is-viewer .chrome-icons .frame-card {
      loose cells on the paper (2026-12-08, Josh: "The table needs a little more definition around the table,
      possibly some rounded corners"): its bar, its sheet and its rim follow the radius */
   --radius-card: var(--radius-pane);
-  border: 1px solid var(--line-strong);
+  /* at rest its edge is a step firmer than the cells inside it (2026-12-12, Josh: "a clearer stroke around the table") */
+  border: 1px solid color-mix(in srgb, var(--color-frost) 24%, var(--paper-raised));
   border-radius: var(--radius-card);
   box-shadow: var(--shadow-card);
   transform-origin: center;
@@ -3505,19 +3524,38 @@ body.is-viewer .chrome-icons .frame-card {
   inset: -1px;
   border-radius: var(--radius-card);
   pointer-events: none;
-  box-shadow: 0 0 0 var(--ring-x, 0px) var(--carrier);
+  /* the grey and, a pixel outside it, one faint line round the whole table, so it reads as one thing on any paper
+     (2026-12-12, Josh: "The table needs a clearer stroke around the table itself, possibly a larger grey around the
+     sides") */
+  box-shadow:
+    0 0 0 var(--ring-x, 0px) var(--carrier),
+    0 0 0 calc(var(--ring-x, 0px) + 1px) var(--table-edge, transparent);
   transition: box-shadow var(--dur-quick) var(--ease-out-soft) 140ms;
 }
 @media (hover: hover) {
   :is(.table-anchor:not(.is-pinned), .map-anchor):hover > :is(.table-card, .map-card) {
-    --ring-x: 4px;
+    --ring-x: var(--table-rim);
   }
   :is(.table-anchor:not(.is-pinned), .map-anchor):hover > :is(.table-card, .map-card)::before {
     transition-delay: 0s;
   }
 }
 :is(.table-anchor:not(.is-pinned), .map-anchor):is(.is-hover, .dragging, :focus-within) > :is(.table-card, .map-card) {
-  --ring-x: 4px;
+  --ring-x: var(--table-rim);
+}
+/* a table's and a map's grey is wider than a card's: 7 px at its sides and foot (its bar is its top) */
+:is(.table-anchor:not(.is-pinned) > .table-card, .map-anchor > .map-card) {
+  --table-rim: 7px;
+}
+/* the faint line round the grey, while the grey is out */
+:is(.table-anchor:not(.is-pinned), .map-anchor):is(.is-hover, .dragging, :focus-within) > :is(.table-card, .map-card),
+:is(.table-anchor:not(.is-pinned) > .table-card, .map-anchor > .map-card):is(.ctx-active, [data-menu-for]) {
+  --table-edge: color-mix(in srgb, var(--color-frost) 14%, transparent);
+}
+@media (hover: hover) {
+  :is(.table-anchor:not(.is-pinned), .map-anchor):hover > :is(.table-card, .map-card) {
+    --table-edge: color-mix(in srgb, var(--color-frost) 14%, transparent);
+  }
 }
 /* with the grey rim round it, the table's own outline goes grey into it (2026-12-10, Josh: "I'd prefer for the stroke
    around the table to go away when the grey background shows up"): one carrier, no line inside it */
@@ -4668,6 +4706,10 @@ body.is-connecting :is(.table-card, .map-card) {
   position: absolute;
   opacity: 0;
   pointer-events: none;
+  /* the side to pull fades up, softly (2026-12-12, Josh: "just highlight the area in a faded way to re-size it to make
+     it more elegant and thoughtful"): a step past the carrier at about half strength, on the quick clock */
+  --carrier-grab-soft: color-mix(in srgb, var(--carrier-grab) 55%, var(--carrier));
+  transition: opacity var(--dur-quick) var(--ease-out-soft);
 }
 .map-resize::after {
   /* its outer edge is the rim's: 4 px outside the card's border */
@@ -4675,7 +4717,7 @@ body.is-connecting :is(.table-card, .map-card) {
   bottom: -3px;
   width: 20px;
   height: 20px;
-  border: solid var(--carrier-grab);
+  border: solid var(--carrier-grab-soft);
   border-width: 0 4px 4px 0;
   border-bottom-right-radius: calc(var(--radius-card) + 4px);
 }
@@ -4720,7 +4762,7 @@ body.is-connecting :is(.table-card, .map-card) {
   top: -14px;
   bottom: calc(var(--radius-card) - 18px);
   width: 4px;
-  background: var(--carrier-grab);
+  background: var(--carrier-grab-soft);
 }
 .frame-edge.is-e::after {
   right: 0;
@@ -4733,24 +4775,37 @@ body.is-connecting :is(.table-card, .map-card) {
   right: calc(var(--radius-card) - 18px);
   bottom: 0;
   height: 4px;
-  background: var(--carrier-grab);
+  background: var(--carrier-grab-soft);
 }
 .frame-edge.is-sw::after {
   left: -3px;
   bottom: -3px;
   width: 20px;
   height: 20px;
-  border: solid var(--carrier-grab);
+  border: solid var(--carrier-grab-soft);
   border-width: 0 0 4px 4px;
   border-bottom-left-radius: calc(var(--radius-card) + 4px);
 }
 @media (hover: hover) {
+  /* a picture has no rim at rest: with the pointer on an edge it puts the carrier out round itself, as every card
+     does, so the side being sized is a step in that grey and not a lone bar (2026-12-12, Josh: "If re-size happens it
+     would be nice to see the rest of the grey background like on other cards") */
+  .frame-anchor.bar-rise:has(> .frame-card > :is(.frame-edge, .map-resize):hover) > .frame-card.media-card.has-pill:not(.is-clear) {
+    --ring-x: 4px !important;
+  }
   :is(.map-resize, .frame-edge):hover::after {
     opacity: 1;
   }
 }
 :is(.map-resize, .frame-edge):active::after {
   opacity: 1;
+}
+.frame-anchor.bar-rise.is-resizing > .frame-card.media-card.has-pill:not(.is-clear) {
+  --ring-x: 4px !important;
+}
+/* a picture's rim comes out on the cards' clock, as their bar does */
+.frame-anchor.bar-rise > .frame-card.media-card.has-pill::before {
+  transition-delay: 0s;
 }
 /* no pointer to hover with: the corner shows */
 @media (hover: none) {
