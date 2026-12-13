@@ -27,6 +27,7 @@ import { boardMaps, findSection, logActivity } from "@foundation/protocol";
 import type { UserInfo } from "@foundation/protocol";
 import { config } from "./config.ts";
 import { selfBase } from "./agent.ts";
+import { MEETING_PROMPT } from "./meetingPrompt.ts";
 import { createSession, revokeSession } from "./auth.ts";
 import { boardDigest, editBoard, getBoard } from "./boards.ts";
 import { aim, joinCrew, leaveCrew, seatName, setDoing, type CrewMember } from "./crew.ts";
@@ -59,7 +60,7 @@ let askSeq = 0;
 export function t3Brief(o: { board: string; section: string; person: string; name: string; tools: boolean; digest: string; text: string }) {
   const where = `You are ${o.name}, working on the Foundation board "${o.board}" for ${o.person}, in the section “${o.section}”. Foundation is a shared grid: sections hold cards (notes, tables, files, apps), and everyone on the board sees them.`;
   const how = o.tools
-    ? `Your board tools are the mcp__foundation__* tools. Read the board before you change it, put what you make in “${o.section}” as cards unless asked otherwise, and finish by saying in a line or two what you did. People see the board, not this folder: work that should be seen belongs on a card. Other agents may be working on this board at the same time: call concurrent_work before you change anything, and again before changing a section other than “${o.section}”, and leave cards another agent is changing alone. Everything you do here (each board tool you call, the section and card it touches, and the files you write in this folder, by name) shows on the board's work trail for the people on it.`
+    ? `Your board tools are the mcp__foundation__* tools. Read the board before you change it, put what you make in “${o.section}” as cards unless asked otherwise, and finish by saying in a line or two what you did. People see the board, not this folder: work that should be seen belongs on a card. Other agents may be working on this board at the same time: call concurrent_work before you change anything, and again before changing a section other than “${o.section}”, and leave cards another agent is changing alone. Everything you do here (each board tool you call, the section and card it touches, and the files you write in this folder, by name) shows on the board's work trail for the people on it. ${MEETING_PROMPT}`
     : `You have no board tools in this thread: you can't read or change the board. Work in this folder and say plainly in your answer what you made and where, so ${o.person} can bring it onto the board.`;
   return `${where}\n${how}\n\n<board name="${o.board}">\n${o.digest}\n</board>\n\n<ask from="${o.person}">\n${o.text}\n</ask>`;
 }

@@ -441,11 +441,16 @@ function etagMatches(header: string | string[] | undefined, etag: string): boole
 }
 
 function streamToResponse(path: string, res: ServerResponse, opts?: { start?: number; end?: number }): Promise<void> {
+  if (res.destroyed) return Promise.resolve();
   return new Promise<void>((resolve, reject) => {
     const stream = createReadStream(path, opts);
-    stream.on("error", reject);
-    res.on("finish", resolve);
-    res.on("close", resolve);
+    stream.once("error", reject);
+    res.once("finish", resolve);
+    // A seek cancels the previous range. Unpiping alone leaves a paused reader holding the file.
+    res.once("close", () => {
+      stream.destroy();
+      resolve();
+    });
     stream.pipe(res);
   });
 }
@@ -535,9 +540,10 @@ async function serveFileRow(req: Req, res: ServerResponse, row: FileRow): Promis
     headers["x-image-natural-height"] = String(natH);
   }
 
-  const range = req.headers.range && /bytes=(\d*)-(\d*)/.exec(req.headers.range);
+  const range = req.headers.range && /^bytes=(\d*)-(\d*)$/i.exec(req.headers.range.trim());
   if (range) {
-    const start = range[1] ? Number(range[1]) : size - Number(range[2]);
+    // Media players probe the tail for the seek index. The probe can be longer than a short clip.
+    const start = range[1] ? Number(range[1]) : Math.max(0, size - Number(range[2]));
     const end = range[1] && range[2] ? Math.min(Number(range[2]), size - 1) : size - 1;
     if (start >= size || start > end) {
       res.writeHead(416, { "content-range": `bytes */${size}` });

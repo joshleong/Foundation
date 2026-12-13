@@ -108,6 +108,15 @@
   ],
   "cards": [
     {
+      "id": "grid-meetings",
+      "title": "Schedule a grid meeting with agents and keep its transcript in the section",
+      "kind": "plan",
+      "milestone": "huddles",
+      "area": "huddles",
+      "status": "review",
+      "body": "Prepare a movable video portal, linked notes and a calendar invitation from an agent or the grid. Verify with two people, movement and timeline history, day and night, progressive image and video checks."
+    },
+    {
       "id": "table-spreadsheet",
       "title": "A table works as a spreadsheet: picked blocks, row and column menus, sort, filter, marks, what a cell can take, cards dropped onto cells, more functions",
       "kind": "plan",

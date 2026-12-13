@@ -79,6 +79,7 @@ import { cardForFile, isPictureMime } from "./filecards.ts";
 import { bringForCard, listPlace, listPlaces, readPlaceText } from "./places.ts";
 import { attachToStage, chooseArtifact, completeStage, describePipeline, setChecklist, startPipeline, updateStageSettings } from "./pipeline.ts";
 import { stageDef, noteWorker, agentWorkerId } from "@foundation/protocol";
+import { meetingInput, saveMeeting, meetingLink } from "./meetings.ts";
 import { huddleArchive, transcriptText } from "./huddles.ts";
 import { channelHistory, channelInfo, listChannels } from "./slack.ts";
 import { boardHasChannel } from "./slacklive.ts";
@@ -374,7 +375,7 @@ function touch(ctx: ToolCtx, objectId: string | undefined, text: string) {
 
 export function addPanel(
   ctx: ToolCtx,
-  p: { section?: string; panel: PanelKind; name: string; channel?: string; url?: string; repo?: string; mcp?: string; text?: string; ports?: Array<Omit<Port, "id"> & { id?: string }>; connector?: string; fileId?: string; mime?: string; assignee?: string; status?: PanelDoc["status"]; w?: number; h?: number; logic?: PanelDoc["logic"]; tool?: PanelDoc["tool"]; review?: PanelDoc["review"]; checks?: PanelDoc["checks"] },
+  p: { section?: string; transcriptOf?: string; panel: PanelKind; name: string; channel?: string; url?: string; repo?: string; mcp?: string; text?: string; ports?: Array<Omit<Port, "id"> & { id?: string }>; connector?: string; fileId?: string; mime?: string; assignee?: string; status?: PanelDoc["status"]; w?: number; h?: number; logic?: PanelDoc["logic"]; tool?: PanelDoc["tool"]; review?: PanelDoc["review"]; checks?: PanelDoc["checks"] },
 ): PanelDoc {
   return editBoard(ctx.boardId, "agent", (doc) => {
     const sec = sectionOrCreate(doc, p.section);
@@ -383,6 +384,7 @@ export function addPanel(
       id: uid("pnl"),
       kind: "panel",
       panel: p.panel,
+      transcriptOf: p.transcriptOf,
       sectionId: sec.id,
       name: p.name,
       x: 0,
@@ -1819,6 +1821,28 @@ export const TOOLS: BoardTool[] = [
     },
   }),
   // ---------- huddles and Slack ----------
+  def({
+    name: "schedule_meeting",
+    description: "Prepare a video meeting in a grid section. Creates a movable portal and a live transcript card, or schedules an existing grid huddle by id. Use an ISO start with explicit timezone. Guests need grid access. A person reviews and sends invitations in Schedule. Never claim these were sent.",
+    schema: meetingInput,
+    write: true,
+    run: (ctx, i) => {
+      const result = editBoard(ctx.boardId, "agent", (doc) => {
+        const m = boardMaps(doc);
+        const portal = i.huddle ? getPanel(doc, i.huddle) : addPanel(ctx, { section: i.section, panel: "huddle", name: i.name });
+        if (portal.panel !== "huddle" || portal.home === "chat" || portal.transcriptOf || !findSection(doc, portal.sectionId))
+          throw new HttpError(409, "Choose a huddle in an active grid section.");
+        const existing = [...m.objects.values()].find((o) => o.kind === "panel" && o.panel === "huddle" && o.transcriptOf === portal.id && findSection(doc, o.sectionId));
+        const meeting = saveMeeting(ctx.boardId, portal.id, i);
+        const notes = existing ?? addPanel(ctx, { section: portal.sectionId, panel: "huddle", name: "Transcript · " + i.name, transcriptOf: portal.id, w: 400, h: 420 });
+        if (existing) m.objects.set(existing.id, { ...existing, name: "Transcript · " + i.name });
+        m.objects.set(portal.id, { ...portal, name: i.name, meeting });
+        return { id: portal.id, transcript: notes.id, section: portal.sectionId, link: meetingLink(ctx.boardId, portal.id), invitation: "draft" };
+      });
+      touch(ctx, result.id, "prepared a meeting “" + i.name + "”");
+      return result;
+    },
+  }),
   def({
     name: "open_huddle",
     description:

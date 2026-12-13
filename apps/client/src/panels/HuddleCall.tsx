@@ -18,6 +18,8 @@ import { leaveHuddle, type AgentSeat, type HuddleRoom, type RoomView } from "../
 import { applySpeaker, onSpeaker } from "../lib/media";
 import { DeviceChip } from "./DeviceChip";
 import { api } from "../lib/api";
+import { FLOWFORM } from "../backend/line";
+import { refreshAvailable, useAvailable } from "../lib/agentsAvailable";
 import { goGrid } from "../lib/place";
 import { loadGrids, openGrid, useGrids } from "../lib/grids";
 import { activeBoard } from "../sync/board";
@@ -69,7 +71,7 @@ export function CallStage({ view, me, inThis, listen, live = [], onScreen = true
           ) : (
             <>
               <div className="huddle-empty-title">Nobody's here yet</div>
-              <div className="huddle-empty-note">Join and everyone who looks this way sees you; what's said is transcribed into the archive.</div>
+              <div className="huddle-empty-note">People with access can watch and listen. Your browser may send speech to its transcription service. Notes stay in the archive.</div>
             </>
           )}
         </div>
@@ -82,6 +84,12 @@ export function CallStage({ view, me, inThis, listen, live = [], onScreen = true
       {tiles.map((t) => (
         <div key={t.id} className={`huddle-tile${t.self ? " is-self" : ""}${t.camOff ? " is-cam-off" : ""}`} data-huddle-tile={t.self ? "self" : t.name}>
           {t.stream && !t.camOff ? <CallVideo stream={t.stream} muted={t.self || inThis || !listen} /> : <Portrait name={t.name} color={t.color} size={sharer ? 36 : 64} />}
+          {!t.self && !t.camOff && t.state !== "connected" && (
+            <div className="meeting-connecting" role="status">
+              <Portrait name={t.name} color={t.color} size={sharer ? 36 : 64} />
+              <span>{t.state === "failed" || t.state === "disconnected" ? "Video interrupted" : "Connecting video…"}</span>
+            </div>
+          )}
           <span className="huddle-name">
             {t.muted && <MicOffGlyph />}
             {t.self ? `${t.name} (you)` : t.name}
@@ -194,6 +202,24 @@ export function CallVideo({ stream, muted }: { stream: MediaStream; muted: boole
 
 // ---------- controls ----------
 
+/** A meeting seat uses the server's OpenAI API, separately from a T3 session or a council seat. */
+function CodexInvite({ invite }: { invite: (name: string) => void }) {
+  const { agents, loaded } = useAvailable();
+  useEffect(() => { void refreshAvailable(); }, []);
+  const seat = agents.find((a) => a.key === "api:openai");
+  const note = !loaded ? "Checking OpenAI…"
+    : !seat ? "OpenAI unavailable"
+    : !seat.ready ? "Ask an admin to add an OpenAI key in Settings → Agents."
+    : seat.service.includes("stand-in") ? seat.service
+    : "Shares recent transcript lines with OpenAI using the team’s API key.";
+  return (
+    <div className="huddle-pop-row">
+      <button type="button" className="f-pill is-agent" disabled={!seat?.ready} onClick={() => invite("Codex")}>Codex</button>
+      <span className="huddle-pop-note">{note}</span>
+    </div>
+  );
+}
+
 export function CallControls({ room, view, agentChoices = [], onPlace, extra }: { room: HuddleRoom; view: RoomView; agentChoices?: string[]; onPlace?: () => void; extra?: React.ReactNode }) {
   const [pop, setPop] = useState<"rec" | "agent" | null>(null);
   const [agentName, setAgentName] = useState("");
@@ -254,13 +280,14 @@ export function CallControls({ room, view, agentChoices = [], onPlace, extra }: 
         CC
       </button>
       <div className="huddle-ctl-anchor">
-        <button className={`huddle-ctl${view.agents.length ? " is-agent" : ""}`} data-tip="Invite an agent" aria-label="Invite an agent" onClick={() => toggle("agent")}>
+        <button className={`huddle-ctl${view.agents.length ? " is-agent" : ""}`} data-tip="Invite an agent" aria-label="Invite an agent" aria-expanded={pop === "agent"} onClick={() => toggle("agent")}>
           ✦
         </button>
         <AnimatePresence>
           {pop === "agent" && (
             <motion.div className="huddle-pop f-glass" role="dialog" aria-label="Agents in the huddle" initial={{ opacity: 0, y: 6, scale: 0.97 }} animate={{ opacity: 1, y: 0, scale: 1 }} exit={{ opacity: 0, y: 4, scale: 0.98 }} transition={{ type: "spring", ...springs.pop }}>
-              <p className="huddle-pop-note">An agent sits in with its avatar. Say its name and it answers aloud (alone with you, it answers everything). What it says stays in this huddle.</p>
+              <p className="huddle-pop-note">Say an agent's name to ask it. When you’re alone with one agent, it answers without a mention.</p>
+              {!FLOWFORM && !view.agents.some((a) => a.name.toLowerCase() === "codex") && <CodexInvite invite={invite} />}
               {view.agents.map((a) => (
                 <div key={a.name} className="huddle-pop-row">
                   <span>
@@ -273,7 +300,7 @@ export function CallControls({ room, view, agentChoices = [], onPlace, extra }: 
               ))}
               <div className="huddle-pop-choices">
                 {agentChoices
-                  .filter((n) => !view.agents.some((a) => a.name.toLowerCase() === n.toLowerCase()))
+                  .filter((n) => (FLOWFORM || n.toLowerCase() !== "codex") && !view.agents.some((a) => a.name.toLowerCase() === n.toLowerCase()))
                   .slice(0, 6)
                   .map((n) => (
                     <button key={n} className="f-pill is-agent" onClick={() => invite(n)}>
@@ -285,6 +312,7 @@ export function CallControls({ room, view, agentChoices = [], onPlace, extra }: 
                 className="huddle-say"
                 onSubmit={(e) => {
                   e.preventDefault();
+                  if (!FLOWFORM && agentName.trim().toLowerCase() === "codex") return toast("Use the Codex button to invite the OpenAI agent.");
                   invite(agentName);
                 }}
               >

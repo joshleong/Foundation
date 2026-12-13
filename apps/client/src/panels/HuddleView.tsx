@@ -12,6 +12,9 @@
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { HuddleLine } from "@foundation/protocol";
+import { FLOWFORM } from "../backend/line";
+import { MeetingSchedule, meetingTime } from "./MeetingSchedule";
+import { usePanel } from "../state/store";
 import type { PanelMeta } from "../state/store";
 import { HuddleRoom, joinHuddle, leaveHuddle, roomOfCard, useJoinedRoom, useRoom, type RoomView } from "../lib/huddle";
 import { api, ApiError } from "../lib/api";
@@ -23,9 +26,64 @@ import { useOnScreen } from "./PanelView";
 import { CallControls, CallStage, MicGlyph, MicOffGlyph } from "./HuddleCall";
 import { ReplayHere } from "./ReplayView";
 
-type Tab = "room" | "notes" | "archive";
+type Tab = "room" | "notes" | "archive" | "schedule";
 
 export function HuddleBody({ panel }: { panel: PanelMeta }) {
+  return !FLOWFORM && panel.transcriptOf !== undefined
+    ? <MeetingTranscript key={panel.transcriptOf} portal={panel.transcriptOf} />
+    : <Portal panel={panel} />;
+}
+
+/** Follow the joined room directly. A reader gets text alone without opening a
+ * second WebRTC connection. Refresh only while the call is live and in view. */
+function MeetingTranscript({ portal }: { portal: string }) {
+  const host = useRef<HTMLDivElement>(null);
+  const visible = useOnScreen(host, 0.25);
+  const board = activeBoard()?.boardId;
+  const card = usePanel(portal);
+  const joined = useJoinedRoom();
+  const here = joined && joined.board === board && joined.huddleId === portal ? joined : null;
+  const view = useRoom(here);
+  const [session, setSession] = useState<Pick<Session, "started_at" | "lines"> | null>();
+  const [failed, setFailed] = useState(false);
+  const live = !!card?.huddle?.people?.length;
+  const ended = card?.huddle?.lastEndedAt;
+  const path = "/api/boards/" + encodeURIComponent(board ?? "") + "/meetings/" + encodeURIComponent(portal) + "/transcript";
+  useEffect(() => {
+    if (!board || !portal || !visible || here) return;
+    let active = true;
+    let timer: ReturnType<typeof setTimeout>;
+    const read = async () => {
+      try {
+        const r = await api<{ session: typeof session }>(path);
+        if (!active) return;
+        setSession(r.session);
+        setFailed(false);
+      } catch {
+        if (active) setFailed(true);
+      }
+      if (active && live) timer = setTimeout(read, 3000);
+    };
+    void read();
+    return () => { active = false; clearTimeout(timer); };
+  }, [board, portal, visible, here, live, ended, path]);
+  const lines = here ? view.lines : session?.lines ?? [];
+  return (
+    <div ref={host} className="huddle-body meeting-notes">
+      <div className="huddle-head">
+        <span className={"huddle-status" + (live ? " is-live" : "")}>{live ? "Live transcript" : "Transcript"}</span>
+        <span className="meeting-source">{card?.name ?? "Meeting notes"}</span>
+      </div>
+      {failed && !here ? <p role="alert" className="huddle-empty-note">Transcript unavailable.</p> :
+        here || lines.length ? <Notes lines={lines} canType={!!here} onSay={(t) => here?.say(t)} speech={here ? view.speech : null} /> :
+        <div className="huddle-empty-note">{session === undefined ? "Opening notes…" : session ? "No speech or notes in this session." : "Speech and typed notes will appear here when the meeting begins."}</div>}
+      <div className="huddle-empty-note">{live ? "Everyone on this grid can read these notes." :
+        session ? meetingTime(session.started_at) + " · Earlier sessions are in the portal’s Archive." : "Each session is kept in the portal’s Archive."}</div>
+    </div>
+  );
+}
+
+function Portal({ panel }: { panel: PanelMeta }) {
   const host = useRef<HTMLDivElement>(null);
   const onScreen = useOnScreen(host, 0.25);
   const board = activeBoard();
@@ -123,7 +181,7 @@ export function HuddleBody({ panel }: { panel: PanelMeta }) {
   return (
     <div ref={host} className="huddle-body">
       <div className="huddle-head">
-        {isLive ? (
+        {tab === "schedule" && !isLive ? <span className="huddle-status">Schedule</span> : isLive ? (
           <span className="huddle-status is-live">
             <span className="f-dot is-ok is-live" />
             Live{people.length ? ` · ${people.length}` : ""}
@@ -151,9 +209,18 @@ export function HuddleBody({ panel }: { panel: PanelMeta }) {
             </span>
           )
         )}
+        {!FLOWFORM && !fromChat && tab !== "schedule" && Number.isFinite(panel.meeting?.startsAt) &&
+          <span className="meeting-date">{meetingTime(panel.meeting!.startsAt)} · {Number(panel.meeting!.durationMinutes)} min</span>}
+        {!FLOWFORM && !fromChat && board && !board.isReadOnly && (
+          <button className="f-pill meeting-open" aria-pressed={tab === "schedule"} onClick={() => setTab(tab === "schedule" ? "room" : "schedule")}>
+            {tab === "schedule" ? "Back to room" : "Schedule"}
+          </button>
+        )}
       </div>
 
-      {tab === "room" ? (
+      {tab === "schedule" && !FLOWFORM && !fromChat ? (
+        <MeetingSchedule key={boardId + panel.id} board={boardId} portal={panel.id} name={panel.name} />
+      ) : tab === "room" ? (
         <CallStage view={view} inThis={inThis} me={me} live={people} listen={listen} onScreen={onScreen} />
       ) : tab === "notes" ? (
         <Notes lines={view.lines} canType={Boolean(room) || Boolean(panel.huddle?.lastEndedAt)} onSay={(t) => (room ? room.say(t) : void api(`/api/huddles/${where.huddleId}/lines`, { method: "POST", json: { board: where.board, text: t } }).catch((e) => toast((e as Error).message, "bad")))} speech={inThis ? view.speech : null} />
@@ -161,7 +228,7 @@ export function HuddleBody({ panel }: { panel: PanelMeta }) {
         <Archive panel={panel} boardId={boardId} />
       )}
 
-      {inThis && joined ? (
+      {tab === "schedule" && !inThis ? null : inThis && joined ? (
         <CallControls room={joined} view={view} extra={tabs} />
       ) : (
         <div className="huddle-controls">

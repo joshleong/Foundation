@@ -32,6 +32,7 @@
 
 import { useEffect, useMemo, useState } from "react";
 import { api } from "../lib/api";
+import { FLOWFORM } from "../backend/line";
 import { refreshAvailable, useAvailable, type OfferedAgent } from "../lib/agentsAvailable";
 import { claudeModels, refreshClaude, useClaude, type ClaudeModel, type ClaudeStatus } from "../lib/claudeAgents";
 import { GRID_PLACE, postAgent, usePosted, type AvailableAgent } from "../lib/posted";
@@ -962,6 +963,14 @@ export function AddAgent({ onDone }: { onDone(): void }) {
           <span>Its name on the council</span>
           <input type="text" maxLength={40} value={alias} placeholder="One is chosen for it" onChange={(e) => setAlias(e.target.value)} data-add-alias />
         </label>
+        {!FLOWFORM && found?.key === "api:openai" && !takenNames.has("codex") && (
+          <p className="add-note">
+            <button type="button" className="setup-link" onClick={() => { setAlias("Codex"); setRole("builder"); }}>
+              Use Codex for meetings
+            </button>{" "}
+            This names the OpenAI seat Codex and selects Builder. Ask it to prepare a meeting here, then review the invitation.
+          </p>
+        )}
         <div className="add-role" data-add-role>
           <span>Its role when the council works in dialog</span>
           <RolePicker value={role} onPick={setRole} words />
