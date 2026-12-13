@@ -3831,6 +3831,15 @@
       "area": "design",
       "status": "review",
       "body": "Josh, 2026-12-12: \"The text object doesn't outline the actual text well, and doesn't grow when you add text, I don't think it should be a top level item on the bottom bar, but something in the context menu.\" \"The grid layout can be better visualized in terms of the other rows underneath as well, I don't see a ghost of the place where the object will land or the flow system, perhaps we can take a look deeper in the WYSWIG element of the grid, and the layout system.\"\n\nDone 2026-12-12 (SPEC §0.71, DESIGN §5 How a section's cards lie). Then (Josh: \"I'd like to see the other rows where it can flow into as well\"): the slots the next cards take, numbered, in the rest of the row and the rows below. Held by e2e/grid-flow.spec.ts. Evidence in docs/evidence/2026-12-12_grid-wysiwyg/.\n\nOpen: Rune draws no ghost and floats a carried card; a card carried into another Grid section lands floating; a person's look in the packaged app."
+    },
+    {
+      "id": "people-timeline",
+      "title": "A note says whose it is with their face; people's photos on comments and the grid; the timeline shows who made what and replays it",
+      "kind": "plan",
+      "milestone": "primitives",
+      "area": "design",
+      "status": "review",
+      "body": "Josh, 2026-12-12: people notes with identity and profile picture, agents' comments, and a timeline that replays creation, with faces, small pictures of what was made and roomier controls.\n\nDone 2026-12-12 (SPEC §0.72). Held by e2e/people-notes.spec.ts, e2e/timeline-faces.spec.ts, server profile and trailmarks tests.\n\nOpen: the timeline names an agent acting through a token for its person, not the name its session goes by."
     }
   ]
 }

@@ -22,6 +22,7 @@ import { chatServerName } from "../chat/serverLogic";
 import { count, momentAround, whenWords } from "./logic";
 import { frameEvent } from "./Lanes";
 import { usePlayhead, type Timeline } from "./model";
+import { TlFace } from "./Who";
 
 const KIND_WORD: Record<string, string> = { "chat.ask": "asked", "chat.answer": "answered", "chat.message": "said" };
 
@@ -57,6 +58,7 @@ export function Moment({ tl, seek, compact = false }: { tl: Timeline; seek: (t: 
         {m.said.map((s) => (
           <button key={s.id} type="button" className={`tl-said is-${s.kind.replace(".", "-")}${s.id === m.nearest ? " is-now" : ""}${s.at > t ? " is-later" : ""}`} onClick={() => (seek(s.at), frameEvent(s.event))} data-tl-said={s.kind}>
             <time>{clock(s.at)}</time>
+            <TlFace actor={s.event.actor} size={16} />
             <span className="tl-said-main">
               <b className={s.agent ? "is-agent" : undefined}>{s.who}</b> <span className="tl-said-kind">{KIND_WORD[s.kind] ?? s.text}</span>
               {s.body ? <span className="tl-said-body">{s.body}</span> : s.kind in KIND_WORD && !s.withheld ? <span className="tl-said-body is-plain">{s.text}</span> : null}
@@ -209,6 +211,7 @@ export function NoteMark({ e, onPick }: { e: TimelineEvent; onPick?: () => void 
       </button>
       <button type="button" className="tl-note-main" onClick={onPick}>
         <span className="tl-note-head">
+          <TlFace actor={e.actor} size={16} />
           <b>{e.actor.name}</b> {video ? "left a video note" : "left a voice note"} <time>{clock(e.at)}</time>
         </span>
         {video ? null : <Wave peaks={note?.peaks} />}
