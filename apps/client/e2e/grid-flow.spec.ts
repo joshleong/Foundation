@@ -51,6 +51,9 @@ test("carried in a grid section, a card stays in the flow: a ghost marks where i
   await expect(sectionCard.locator(".flow-lattice")).toHaveCSS("opacity", "1");
   await expect(sectionCard.locator("[data-flow-next]")).toHaveCount(1);
   expect(Number(await sectionCard.locator(".flow-lattice").getAttribute("data-flow-rows"))).toBeGreaterThan(Number(await sectionCard.locator(".flow-lattice").getAttribute("data-flow-lattice")));
+  // the rows it can flow into, numbered in the order they fill (Josh, 2026-12-12: "I'd like to see the other rows where it can flow into as well")
+  expect(await sectionCard.locator("[data-flow-slot]").count()).toBeGreaterThan(0);
+  await expect(sectionCard.locator("[data-flow-slot]").first()).toHaveText("2");
   await expect(sectionCard.locator(".flow-thread path")).toHaveCount(1);
 
   const before = await flow();

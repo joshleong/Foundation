@@ -1177,7 +1177,7 @@ function DesignSections() {
             <div className="effect-label">Section at rest: its panel. The name (press to rename), its place and count; top right, Grid or Free (how its cards lie) and the section's menu. No grey, no tools</div>
           </div>
           <div className="oncall-cell">
-            <div className="section-card oncall-static oncall-section active" style={{ width: 800, height: 300 }} data-chrome="rest">
+            <div className="section-card oncall-static oncall-section active" style={{ width: 800, height: 420 }} data-chrome="rest">
               <div className="section-header" style={{ height: 42 }}>
                 <span className="section-name">Design</span>
                 <span className="section-count">3</span>
@@ -1186,25 +1186,25 @@ function DesignSections() {
                   <span className="sec-face-btn sec-menu"><SectionToolsGlyph /></span>
                 </div>
               </div>
-              <div className="section-body" style={{ position: "relative", height: 258 }}>
-                <div className="section-content" style={{ transform: "scale(0.5)", transformOrigin: "0 0", width: 1600, height: 516 }}>
-                  <FlowLattice lattice={{ x0: 0, limit: 1500, shelves: [{ y: 0, h: 220 }], next: { x: 1012, y: 0, w: 480, h: 320 }, carry: null }} height={516} />
+              <div className="section-body" style={{ position: "relative", height: 378 }}>
+                <div className="section-content" style={{ transform: "scale(0.5)", transformOrigin: "0 0", width: 1600, height: 756 }}>
+                  <FlowLattice lattice={{ x0: 0, limit: 1500, shelves: [{ y: 0, h: 220 }], next: { x: 1012, y: 0, w: 480, h: 320 }, slots: [{ x: 0, y: 346 }, { x: 506, y: 346 }, { x: 1012, y: 346 }], carry: null }} height={756} />
                   <div className="design-lattice-card" style={{ left: 28, top: 28, width: 480, height: 220 }} />
                   <div className="design-lattice-card" style={{ left: 534, top: 28, width: 452, height: 180 }} />
                 </div>
               </div>
             </div>
-            <div className="effect-label">Grid, in use: each shelf the flow has packed is a faint band across the room it wraps in, and the rows still to come are ruled below it down to the section's foot; a dotted thread runs the way the flow reads (along a row, then back to the start of the next); the dashed line is the edge it wraps at, and the dashed slot is where the next card goes. It shows while the section is in use, while a card is carried in it, and while the pointer is on Grid; never in Free</div>
+            <div className="effect-label">Grid, in use: each shelf the flow has packed is a faint band across the room it wraps in, the dashed slot marked Next card is where the next card goes, and the numbered slots after it are where the cards after that go, the rest of the row and then the rows below, down to the section's foot; a dotted thread runs the way the flow reads (along a row, then back to the start of the next); the dashed line is the edge it wraps at. It shows while the section is in use, while a card is carried in it, and while the pointer is on Grid; never in Free</div>
           </div>
           <div className="oncall-cell">
-            <div className="section-card oncall-static oncall-section active" style={{ width: 800, height: 300 }} data-chrome="rest">
+            <div className="section-card oncall-static oncall-section active" style={{ width: 800, height: 420 }} data-chrome="rest">
               <div className="section-header" style={{ height: 42 }}>
                 <span className="section-name">Design</span>
                 <span className="section-count">3</span>
               </div>
-              <div className="section-body" style={{ position: "relative", height: 258 }}>
-                <div className="section-content is-carrying" style={{ transform: "scale(0.5)", transformOrigin: "0 0", width: 1600, height: 516 }}>
-                  <FlowLattice lattice={{ x0: 0, limit: 1500, shelves: [{ y: 0, h: 220 }], next: { x: 1012, y: 0, w: 480, h: 320 }, carry: { x: 0, y: 0, w: 480, h: 220 } }} height={516} />
+              <div className="section-body" style={{ position: "relative", height: 378 }}>
+                <div className="section-content is-carrying" style={{ transform: "scale(0.5)", transformOrigin: "0 0", width: 1600, height: 756 }}>
+                  <FlowLattice lattice={{ x0: 0, limit: 1500, shelves: [{ y: 0, h: 220 }], next: { x: 1012, y: 0, w: 480, h: 320 }, slots: [{ x: 1012, y: 0 }, { x: 0, y: 346 }, { x: 506, y: 346 }, { x: 1012, y: 346 }], carry: { x: 0, y: 0, w: 480, h: 220 } }} height={756} />
                   <div className="design-lattice-card" style={{ left: 534, top: 28, width: 452, height: 180 }} />
                   <div className="design-lattice-card is-held" style={{ left: 760, top: 150, width: 480, height: 220 }} />
                 </div>

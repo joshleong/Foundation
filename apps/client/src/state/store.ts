@@ -365,6 +365,8 @@ export function allObjects(): AnyObject[] {
 }
 
 export const FLOW_GAP = 26;
+/** how many rows of slots below the next card the lattice shows (a tall section doesn't draw a ladder) */
+const FLOW_ROWS = 6;
 
 /**
  * Flow layout for a section's docked primitives: shelves packed
@@ -401,14 +403,17 @@ export interface SectionFlow {
 
 /**
  * The organized grid's own lines, in content px: the room the flow wraps in (from `x0` to `limit`, between the
- * columns docked to the sides), each shelf it has packed (top and height), and the slot a new card (a new note's
- * size) would take next.
+ * columns docked to the sides), each shelf it has packed (top and height), the slot a new card (a new note's
+ * size) would take next, and the slots the cards after it would take, row after row (2026-12-12, Josh: "I'd like to
+ * see the other rows where it can flow into as well").
  */
 export interface FlowLattice {
   x0: number;
   limit: number;
   shelves: { y: number; h: number }[];
   next: { x: number; y: number; w: number; h: number };
+  /** where the cards after the next one would go, in order, each next's size: the rest of its row, then the rows below */
+  slots: { x: number; y: number }[];
   /** the place a card carried in the section would land (state.flowCarry), the others having made room for it */
   carry: { x: number; y: number; w: number; h: number } | null;
 }
@@ -481,7 +486,7 @@ export const liveFit = new Map<string, number>();
 function computeSectionFlow(st: AppState, sectionId: string): SectionFlow {
   // a section at any depth: one in view, or one drawn in miniature inside a section that is a grid
   const sec = st.sections[sectionId] ?? st.allSections[sectionId];
-  if (!sec) return { pos: new Map(), fit: 1, clipped: false, extent: { w: 0, h: 0 }, availW: 0, scale: new Map(), tall: new Map(), lattice: { x0: 0, limit: 0, shelves: [], next: { x: 0, y: 0, w: 0, h: 0 }, carry: null } };
+  if (!sec) return { pos: new Map(), fit: 1, clipped: false, extent: { w: 0, h: 0 }, availW: 0, scale: new Map(), tall: new Map(), lattice: { x0: 0, limit: 0, shelves: [], next: { x: 0, y: 0, w: 0, h: 0 }, slots: [], carry: null } };
   const card = sectionBaseRect(sec.virtual ? st.grid : (st.grids[sec.parent ?? ROOT] ?? DEFAULT_GRID), sec);
   if (!Number.isFinite(card.w) || !Number.isFinite(card.h)) {
     // a section whose tracks haven't arrived yet: lay out plainly, at full size
@@ -643,7 +648,18 @@ function flowAt(
   }
   const nextW = Math.min(NOTE_W, Math.max(120, limit - x0));
   const at = place(nextW, NOTE_H);
-  const lattice: FlowLattice = { x0, limit, shelves, next: { ...at, w: nextW, h: NOTE_H }, carry };
+  // the slots after it, by the same packing: the rest of its row and FLOW_ROWS more (the lattice cuts them at the foot)
+  const slots: { x: number; y: number }[] = [];
+  const until = at.y + FLOW_ROWS * (NOTE_H + FLOW_GAP);
+  shelfH = Math.max(shelfH, NOTE_H);
+  for (let i = 0; i < 64; i++) {
+    x += nextW + FLOW_GAP;
+    const p = place(nextW, NOTE_H);
+    if (p.y > until) break;
+    slots.push({ ...p });
+    shelfH = Math.max(shelfH, NOTE_H);
+  }
+  const lattice: FlowLattice = { x0, limit, shelves, next: { ...at, w: nextW, h: NOTE_H }, slots, carry };
   return { pos: out, scale, tall, lattice, extent: { w: extW + CONTENT_PAD * 2, h: extH + CONTENT_PAD * 2 } };
 }
 
