@@ -1224,16 +1224,42 @@ a.neuron-commit-sha:hover {
   overflow: visible;
   pointer-events: none;
 }
+/* the road carried on to the card (row 12s): the same hairline, ending at the card in its start or stop mark */
 .neuron-link {
   fill: none;
-  stroke: var(--color-line-strong);
-  stroke-width: 1.25;
+  stroke: var(--color-frost);
+  stroke-width: 1;
+  stroke-linecap: round;
   stroke-linejoin: round;
+  opacity: 0.9;
   transition: stroke var(--dur-quick) var(--ease-out-soft), stroke-width var(--dur-quick) var(--ease-out-soft);
 }
 .neuron-link.is-hot {
-  stroke: var(--color-mist);
-  stroke-width: 1.75;
+  stroke-width: 1.5;
+  opacity: 1;
+}
+.neuron-link.is-maybe {
+  stroke-dasharray: 0.1 4.5;
+  opacity: 0.55;
+}
+.neuron-mark :is(.neuron-mark-head, .neuron-mark-dot) {
+  fill: var(--color-frost);
+}
+.neuron-mark .neuron-mark-ring {
+  fill: var(--color-room-shade);
+  stroke: var(--color-frost);
+  stroke-width: 1;
+}
+.neuron-mark .neuron-mark-bar {
+  fill: none;
+  stroke: var(--color-frost);
+  stroke-width: 1.5;
+  stroke-linecap: round;
+}
+/* where its link carries it on to the card, the road has no end at the column: one line, one start, one stop */
+.neuron-road.is-in.has-link .neuron-road-stop,
+.neuron-road.is-out.has-link .neuron-road-start {
+  display: none;
 }
 .neuron-column-in {
   z-index: 1;
@@ -2483,7 +2509,7 @@ a.neuron-commit-sha:hover {
    and outputs, have them directly on the background and maintain contrast"). A dark halo under its white words holds
    their contrast; its icon stands on the side its threads arrive at. */
 .neuron-node-body {
-  grid-template-columns: minmax(0, 1fr) 40px;
+  grid-template-columns: minmax(0, 1fr) 52px;
   column-gap: var(--space-4);
   align-items: start;
   padding: var(--space-3) 0;
@@ -2497,7 +2523,7 @@ a.neuron-commit-sha:hover {
   grid-column: 1;
 }
 .neuron-field.is-out .neuron-node-body {
-  grid-template-columns: 40px minmax(0, 1fr);
+  grid-template-columns: 52px minmax(0, 1fr);
 }
 .neuron-field.is-out .neuron-node-body > :not(.neuron-figure) {
   grid-column: 2;
@@ -2508,11 +2534,14 @@ a.neuron-commit-sha:hover {
   pointer-events: none;
   transition: scale var(--dur-quick) var(--ease-spring);
 }
+/* clear of the road's start or stop mark on the node's edge */
 .neuron-field.is-in .neuron-figure {
   grid-column: 2;
+  margin-right: var(--space-3);
 }
 .neuron-field.is-out .neuron-figure {
   grid-column: 1;
+  margin-left: var(--space-3);
 }
 .neuron-node.is-hot .neuron-figure,
 .neuron-node.is-held .neuron-figure {
@@ -2590,4 +2619,42 @@ a.neuron-commit-sha:hover {
 }
 .neuron-could-face {
   padding: 0;
+}
+
+/* ==== the agents' bubbles, light glass (2026-12-12, Josh: "the agent conversation bubbles, turn them into lighter glass
+   morphism bubbles that are paired well with the interface"; DESIGN.md, wires row 12s). Over the room, an agent's tag,
+   its thought, the line to talk to it and the council's tools are a white veil with a white edge and a lit top, their
+   words white: the same ink as everything else in the view. Only here; the grid keeps its paper bubbles. ==== */
+.neuron :is(.council-bar, .thought-face, .council-say, .council-tools) {
+  --color-frost: var(--color-over-room);
+  --color-mist: color-mix(in srgb, var(--color-over-room) 84%, transparent);
+  --color-dim: color-mix(in srgb, var(--color-over-room) 70%, transparent);
+  --color-line: var(--glass-light-edge);
+  --color-line-strong: var(--glass-light-edge);
+  --color-panel: var(--glass-light-fill);
+  --color-raise: var(--glass-light-fill);
+  --color-void: transparent;
+  --color-abyss: transparent;
+  background: var(--glass-light-fill);
+  -webkit-backdrop-filter: var(--glass-blur);
+  backdrop-filter: var(--glass-blur);
+  box-shadow:
+    var(--shadow-glass-light),
+    inset 0 0 0 1px var(--glass-light-edge);
+  color: var(--color-over-room);
+}
+.neuron .council-bar.is-working {
+  box-shadow:
+    var(--shadow-glass-light),
+    inset 0 0 0 1px var(--glass-light-edge),
+    0 0 0 1.5px var(--crew);
+}
+.neuron .council-bar .provider-mark {
+  background: var(--glass-light-fill);
+  box-shadow: inset 0 0 0 1px var(--glass-light-edge);
+  color: var(--color-over-room);
+}
+.neuron .council-say-text::placeholder {
+  color: var(--color-mist);
+  opacity: 1;
 }
