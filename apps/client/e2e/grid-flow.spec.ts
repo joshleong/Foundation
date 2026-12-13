@@ -48,6 +48,10 @@ test("carried in a grid section, a card stays in the flow: a ghost marks where i
   await settle(page, 1400);
   const sectionCard = page.locator(`.section-card[data-section-id="${sec}"]`);
   // the grid drawn: its shelves, the rows still to come, and the next card's slot
+  // at rest, in use, the places aren't drawn (their bands read as a broken edge round a white card, Josh 2026-12-12);
+  // the pointer on Grid shows them
+  await expect(sectionCard.locator(".flow-lattice")).toHaveCSS("opacity", "0");
+  await sectionCard.locator('[data-sec-lay="grid"]').hover();
   await expect(sectionCard.locator(".flow-lattice")).toHaveCSS("opacity", "1");
   await expect(sectionCard.locator("[data-flow-next]")).toHaveCount(1);
   expect(Number(await sectionCard.locator(".flow-lattice").getAttribute("data-flow-rows"))).toBeGreaterThan(Number(await sectionCard.locator(".flow-lattice").getAttribute("data-flow-lattice")));

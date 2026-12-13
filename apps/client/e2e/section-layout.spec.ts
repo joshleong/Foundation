@@ -112,6 +112,9 @@ test("the layout is set on the section's face, the lattice shows the places it m
   await settle(ada, 1200);
   await ada.mouse.move(4, 450);
   await settle(ada, 400);
+  // in use and at rest, no places are drawn: their bands read as a broken edge round a white card (Josh, 2026-12-12)
+  await expect(card(ada).locator(".flow-lattice")).toHaveCSS("opacity", "0");
+  await shot(ada, "00_in-use-at-rest-no-places-night", card(ada));
   // at rest in Grid, the layout button is there; in Free it isn't (Free has no flow to set)
   const btn = card(ada).locator("[data-sec-layout-btn]");
   await expect(btn).toHaveCount(1);

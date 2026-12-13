@@ -341,7 +341,8 @@ body.is-connecting .section-card {
   opacity: 0;
   transition: opacity var(--dur-quick) var(--ease-out-soft);
 }
-.section-card.active .flow-lattice,
+/* not merely while the section is in use: at rest its bands peeked out round a white card like a broken edge
+   (2026-12-12, Josh: "The images that are white seem to have a partial stroke around them and not complete") */
 .section-content.is-docking .flow-lattice,
 .section-content.is-carrying .flow-lattice,
 .section-card:has(.sec-face-lay-opt[data-sec-lay="grid"]:hover) .flow-lattice {

@@ -16,7 +16,7 @@
 import { CONTENT_PAD, type FlowLattice as Lattice } from "../state/store";
 import "./section-layout.css";
 
-export function FlowLattice({ lattice, height }: { lattice: Lattice; height: number }) {
+export function FlowLattice({ lattice, height, shown }: { lattice: Lattice; height: number; /** drawn whatever the section is doing (#/design) */ shown?: boolean }) {
   const { x0, limit, dir, gap, lines, tracks, slot, next, slots, carry } = lattice;
   const down = dir === "column";
   const wall = down && tracks.length > 0;
@@ -55,7 +55,7 @@ export function FlowLattice({ lattice, height }: { lattice: Lattice; height: num
   const numbered = carry ? open : open.filter((p) => p.n !== 1);
   return (
     <div
-      className={"flow-lattice" + (carry ? " is-carrying" : "")}
+      className={"flow-lattice" + (carry ? " is-carrying" : "") + (shown ? " is-shown" : "")}
       aria-hidden
       data-flow-lattice={lines.length}
       data-flow-dir={dir}

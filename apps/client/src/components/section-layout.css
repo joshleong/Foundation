@@ -18,7 +18,8 @@
 }
 
 /* the lattice shows while the layout is being set, as it does while a card is carried */
-.section-card:has(.sec-lay-pop) .flow-lattice {
+.section-card:has(.sec-lay-pop) .flow-lattice,
+.flow-lattice.is-shown {
   opacity: 1;
 }
 

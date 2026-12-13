@@ -4228,7 +4228,7 @@ function SpecLattice({ boxes, height, layout, carry }: { boxes: Box[]; height: n
   const lattice: Lattice = { x0: 0, limit: 1500, dir: layout?.dir ?? "row", gap: gapOf(layout), lines: p.lines, tracks: p.tracks, slot, next, slots, carry: carry === undefined ? null : { ...p.pos[carry], ...boxes[carry] } };
   return (
     <>
-      <FlowLattice lattice={lattice} height={height} />
+      <FlowLattice lattice={lattice} height={height} shown />
       {boxes.map((b, i) => (i === carry ? null : <div key={i} className="design-lattice-card" style={{ left: 28 + p.pos[i].x, top: 28 + p.pos[i].y, width: b.w, height: b.h }} />))}
     </>
   );
