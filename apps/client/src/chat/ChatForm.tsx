@@ -22,12 +22,19 @@ import { chatHandle, chatTitle, type UserInfo } from "@foundation/protocol";
 import { TOP_BAR, floorInsets, getUi, isCoarse, setUi, toast, useUi } from "../state/ui";
 import { CHAT_TABS, goChat, type ChatTab, type Place } from "../lib/place";
 import {
+  answerProposal,
   archiveChannel,
   changeMembers,
   createChannel,
   discard,
   editMessage,
   exportChannel,
+  findMessage,
+  loadAgentDirectory,
+  loadSaved,
+  openAgent,
+  saveMessage,
+  useAgentDirectory,
   joinChannel,
   leaveChannel,
   loadAround,
@@ -54,6 +61,9 @@ import {
   type ChatHit,
   type ChatState,
 } from "./model";
+import { openShare } from "./Share";
+import { openAgentProfile } from "./AgentProfile";
+import type { ChatParty, ChatSaved } from "@foundation/protocol";
 import { chatApi, CHAT_SERVER, CHAT_SERVER_NAME } from "./server";
 import { pinRight } from "./pinRight";
 import { openPlace } from "../lib/openPlace";
@@ -68,7 +78,7 @@ import { Timeline } from "./Timeline";
 import { Composer, type ComposerHandle } from "./Composer";
 import { ThreadPane } from "./Thread";
 import { NewChannelDialog, NewDirectDialog, QuickSwitcher } from "./Dialogs";
-import { BrowseView, ChannelIntro, MentionsView, SearchView, ThreadsView, type ThreadRow } from "./Views";
+import { BrowseView, ChannelIntro, MentionsView, SavedView, SearchView, ThreadsView, type ThreadRow } from "./Views";
 import { ChatMark, IconClose, IconSearch, IconSideList } from "./Icons";
 import type { MessageActions } from "./Message";
 import { SlackNudge } from "./tabs/SlackGuide";
@@ -208,6 +218,20 @@ export function ChatForm({ user, place }: { user: UserInfo; place: Extract<Place
 
 // ---------------------------------------------------------------- the Chat tab
 
+/**
+ * New message's choice, people and agents (ids `agent:<name>`): people alone are a direct message or a group; one
+ * agent alone is my conversation with it; an agent with people is a conversation with that agent they are in, which
+ * it answers (any other agents chosen are members, answering when @mentioned).
+ */
+async function startWith(ids: string[]) {
+  const agents = ids.filter((id) => id.startsWith("agent:")).map((id) => id.slice(6));
+  const people = ids.filter((id) => !id.startsWith("agent:"));
+  if (!agents.length) return openDirect(people);
+  if (!people.length && agents.length === 1) return openAgent(agents[0]);
+  const lead = (await loadAgentDirectory().catch(() => [])).find((a) => a.name === agents[0]);
+  return createChannel({ kind: "agent", agent: { name: agents[0], ...(lead ? { via: lead.via } : {}) }, members: [...people, ...agents.slice(1).map((a) => `agent:${a}`)] });
+}
+
 function ChatTabView({ user: foundationUser, s, route }: { user: UserInfo; s: ChatState; route: ChatRest }) {
   // on a chat server, who I am (my id, my role) is that server's account, not Foundation's
   const user: UserInfo = useMemo(() => (s.remote && s.account ? { ...foundationUser, ...s.account } : foundationUser), [s.remote, s.account, foundationUser]);
@@ -305,6 +329,12 @@ function ChatTabView({ user: foundationUser, s, route }: { user: UserInfo; s: Ch
     if (channel.me.readSeq < channel.lastSeq || channel.me.mentions > 0) void markRead(channel.id);
   }, [channel, atFoot, focused, tl]);
 
+  // what I kept for later: read once, so every bookmark says whether it is
+  const savedIds = s.saved;
+  useEffect(() => {
+    if (chatCan(s.remote, s.features, "saved") && s.loaded && s.saved === null) void loadSaved().catch(() => undefined);
+  }, [s.remote, s.features, s.loaded, s.saved]);
+
   // editing: one message at a time
   const [editing, setEditing] = useState<string | null>(null);
   useEffect(() => setEditing(null), [channelId]);
@@ -339,8 +369,20 @@ function ChatTabView({ user: foundationUser, s, route }: { user: UserInfo; s: Ch
       reactions: s.remote && s.features?.includes("exact") ? REACTION_GLYPHS : undefined,
       // the grid it's on, and the camera on the card (lib/openPlace.ts)
       openPlace: (m) => m.place && openPlace(m.place),
+      // pass it on (chat/Share.tsx), keep it for later, and what a forward and a proposal open (2026-12-12)
+      share: can("share") && can("write") ? (m) => openShare({ kind: "message", message: m }) : undefined,
+      save: can("saved") ? (m, on) => void saveMessage(m, on).then(() => toast(on ? "Saved for later" : "Taken out of Saved"), (x: Error) => toast(x.message, "bad")) : undefined,
+      isSaved: (m) => !!savedIds?.[m.id],
+      openForwarded: (m) => {
+        const f = m.forwarded;
+        if (!f) return;
+        void findMessage(f.channel, f.message).then((o) => (o ? go(o.root ? { channel: o.channel, thread: o.root, at: o.seq } : { channel: o.channel, at: o.seq }) : toast("Where it was said isn't open to you, or it was removed")));
+      },
+      openForwardedPlace: (m) => m.forwarded?.place && openPlace(m.forwarded.place),
+      answerAccount: can("agents") ? (m, create) => answerProposal(m, create).then((x) => (create && toast(`${m.account?.name} is here: message it, or @mention it anywhere`, "agent"), x)) : undefined,
+      agentProfile: can("agents") ? (name, anchor) => openAgentProfile(name, anchor) : undefined,
     }),
-    [go, can, s.remote, s.features],
+    [go, can, s.remote, s.features, savedIds],
   );
 
   const items = useMemo(
@@ -381,7 +423,8 @@ function ChatTabView({ user: foundationUser, s, route }: { user: UserInfo; s: Ch
   // a dialog that picks people: the list again first, so someone who just signed in is there
   useEffect(() => {
     if (dialog) refreshList();
-  }, [dialog]);
+    if (dialog === "direct" && can("agents")) void loadAgentDirectory(true).catch(() => undefined);
+  }, [dialog, can]);
   const typingIn = useMemo(() => new Set(s.typing.map((t) => t.channel)), [s.typing]);
 
   const editLast = (root: string | null) => () => {
@@ -435,6 +478,25 @@ function ChatTabView({ user: foundationUser, s, route }: { user: UserInfo; s: Ch
     };
   }, [route.view]);
 
+  // Saved: asked again when the view opens
+  const [savedRows, setSavedRows] = useState<ChatSaved[] | null>(null);
+  const [savedWhy, setSavedWhy] = useState("");
+  useEffect(() => {
+    if (route.view !== "saved") return;
+    let live = true;
+    setSavedWhy("");
+    loadSaved()
+      .then((r) => live && setSavedRows(r))
+      .catch((e: Error) => live && setSavedWhy(e.message));
+    return () => {
+      live = false;
+    };
+  }, [route.view]);
+
+  // agents beside people in New message (Foundation's own server only)
+  const directory = useAgentDirectory();
+  const agentParties = useMemo((): ChatParty[] => (can("agents") ? (directory ?? []).filter((a) => a.state !== "off").map((a) => ({ kind: "agent", id: `agent:${a.name}`, name: a.name, via: a.via })) : []), [directory, can]);
+
   // what was said to me (the bell's list, as a view): asked again when the view opens
   const notices = useNotices();
   const hasMentions = can("mentions") && notices.listed;
@@ -469,6 +531,16 @@ function ChatTabView({ user: foundationUser, s, route }: { user: UserInfo; s: Ch
     );
   } else if (route.view === "browse") {
     main = <BrowseView channels={channels} meId={meId} onOpen={(id) => go({ channel: id })} onJoin={writes ? (id) => void joinChannel(id).then(() => go({ channel: id }), fail) : undefined} />;
+  } else if (route.view === "saved") {
+    main = (
+      <SavedView
+        saved={savedRows}
+        busy={!savedRows}
+        why={savedWhy}
+        onOpen={(m) => go(m.root ? { channel: m.channel, thread: m.root, at: m.seq } : { channel: m.channel, at: m.seq })}
+        onUnsave={(m) => void saveMessage(m, false).then(() => setSavedRows((xs) => (xs ? xs.filter((x) => x.message.id !== m.id) : xs)), fail)}
+      />
+    );
   } else if (route.view === "threads") {
     main = <ThreadsView threads={threadRows} busy={!threadRows} why={threadsWhy} onOpen={(m) => go({ channel: m.channel, thread: m.id })} />;
   } else if (route.view === "mentions") {
@@ -531,6 +603,7 @@ function ChatTabView({ user: foundationUser, s, route }: { user: UserInfo; s: Ch
           onMembers={can("members") && channel.me ? (add, remove) => void changeMembers(channel.id, add, remove).catch(fail) : undefined}
           noHuddle={!can("huddles")}
           noPins={!can("pins")}
+          noFiles={!can("files-list")}
           onWantMembers={() => void refreshChannel(channel.id)}
           onJump={(m) => go({ channel: channel.id, at: m.seq })}
           onExport={can("export") ? (f) => void exportChannel(channel.id, f).catch(fail) : undefined}
@@ -609,7 +682,7 @@ function ChatTabView({ user: foundationUser, s, route }: { user: UserInfo; s: Ch
 
   return (
     <div className={`chat-tab-chat${route.thread && channel && !listOnly ? " has-thread" : ""}${folded ? " is-list-folded" : ""}${listOnly ? " is-list-only" : ""}`}>
-      {!folded && <Sidebar channels={channels} meId={meId} online={s.online} current={listOnly ? null : channelId} view={listOnly ? undefined : route.view} onOpen={(id) => (compact && setListFolded(true), go({ channel: id }))} onView={(v) => (compact && setListFolded(true), go({ view: v }))} onNew={writes ? setDialog : undefined} typing={typingIn} carry={!s.remote} noThreads={!can("threads-list")} mentions={hasMentions ? { unseen } : undefined} />}
+      {!folded && <Sidebar channels={channels} meId={meId} online={s.online} current={listOnly ? null : channelId} view={listOnly ? undefined : route.view} onOpen={(id) => (compact && setListFolded(true), go({ channel: id }))} onView={(v) => (compact && setListFolded(true), go({ view: v }))} onNew={writes ? setDialog : undefined} typing={typingIn} carry={!s.remote} noThreads={!can("threads-list")} mentions={hasMentions ? { unseen } : undefined} saved={can("saved")} />}
       {/* a view or a notice has no head of its own to hold the way back to the list */}
       {compact && folded && !(channel && s.status !== "unavailable" && !route.view) && (
         <button type="button" className="chat-unfold chat-view-back" onClick={() => setListFolded(false)} aria-label="Show the conversations" data-chat-unfold>
@@ -673,11 +746,12 @@ function ChatTabView({ user: foundationUser, s, route }: { user: UserInfo; s: Ch
         {dialog === "direct" && (
           <NewDirectDialog
             people={s.people}
+            agents={agentParties}
             online={s.online}
             meId={meId}
             onClose={() => setDialog(null)}
             onStart={async (ids) => {
-              const made = await openDirect(ids);
+              const made = await startWith(ids);
               setDialog(null);
               go({ channel: made.id });
             }}

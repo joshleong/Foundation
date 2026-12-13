@@ -58,6 +58,7 @@ import {
   updateMessage,
 } from "./chat.ts";
 import { chatTranscript } from "./chattools.ts";
+import { accountAbout, accountByRequest, accountCharacter, accountName, archiveAccount, getAccount, insertAccount, liveAccounts, nameTaken, updateAccount } from "./chataccounts.ts";
 import { followRun, sessionTurns, startRun, stopRun, titleOf } from "./agent.ts";
 import { availableAgents } from "./posted.ts";
 import { crewOn } from "./crew.ts";
@@ -86,7 +87,7 @@ export interface ChatAgentInfo {
   name: string;
   /** "claude" · "shiba" · "t3:<id>" · a crew member's own ("claude" or "t3:<id>") */
   via: string;
-  kind: "claude" | "shiba" | "t3" | "crew";
+  kind: "claude" | "shiba" | "t3" | "crew" | "account";
   /** whose model it is, for the monogram (posted.ts providerOfT3) */
   provider: string;
   /** where the model runs */
@@ -103,6 +104,11 @@ export interface ChatAgentInfo {
   t3?: string;
   /** can use Foundation's tools (chat and board) */
   tools: boolean;
+  /** kind account (chataccounts.ts): who it is, given to it on every turn, and who made it */
+  about?: string;
+  createdBy?: string;
+  createdByName?: string;
+  proposedBy?: string;
 }
 
 function avatars(): Record<string, string> {
@@ -142,6 +148,19 @@ export function chatAgents(opts: { faces?: boolean } = {}): ChatAgentInfo[] {
       name, via: a.key, kind: "t3", provider: a.provider, where: a.where === "local" ? "this computer" : "cloud", host: "t3",
       service: `${a.service}, through T3 on this computer`, state, ...(state === "ready" ? {} : { why: t3 !== "running" ? "T3 isn't running on this computer (Settings → Agents starts it)" : a.why }),
       character: faces[name] ?? faces[a.name] ?? null, t3: id, tools: a.tools,
+    });
+  }
+  // agent accounts (chataccounts.ts): each runs on its runtime (via), as ready as that runtime is
+  for (const acc of liveAccounts()) {
+    if (out.some((x) => x.name.toLowerCase() === acc.name.toLowerCase())) continue;
+    const runtime = acc.via === "claude" ? out[0] : out.find((x) => x.kind === "t3" && x.via === acc.via);
+    const state: ChatAgentInfo["state"] = runtime ? runtime.state : "off";
+    out.push({
+      name: acc.name, via: acc.via, kind: "account", provider: runtime?.provider ?? "claude", where: runtime?.where ?? "cloud", host: acc.via.startsWith("t3:") ? "t3" : "foundation",
+      service: runtime ? `an agent account on ${runtime.name}: ${runtime.service}` : `an agent account on ${acc.via}, which isn't on this server now`,
+      state, ...(state === "ready" ? {} : { why: runtime?.why ?? `its runtime (${acc.via}) isn't on this server now` }),
+      character: acc.character ?? faces[acc.name] ?? null, ...(acc.via.startsWith("t3:") ? { t3: acc.via.slice(3) } : {}), tools: runtime?.tools ?? true,
+      about: acc.about, createdBy: acc.createdBy, createdByName: acc.createdByName, ...(acc.proposedBy ? { proposedBy: acc.proposedBy } : {}),
     });
   }
   const taken = new Set(out.map((a) => a.name.toLowerCase()));
@@ -331,13 +350,19 @@ function begin(m: ChatMessage, channel: string, user: UserInfo, agent: ChatAgent
   try {
     react(m.id, party, "👀", true);
   } catch { /* a removed message */ }
-  if (agent.kind === "t3") void runT3(t, agent, m, folded);
+  if (agent.kind === "t3" || (agent.kind === "account" && agent.t3)) void runT3(t, agent, m, folded);
   else runOwn(t, agent, m, folded);
 }
 
 // ---------- Foundation's own agents: startRun with a chat context ----------
 
 const attr = (s: string) => s.replace(/[\r\n]+/g, " ").replace(/"/g, "'").slice(0, 200);
+
+/** an account's own words of who it is, as its turns are told them (from its row, never from the chat) */
+export function accountBrief(agent: Pick<ChatAgentInfo, "name" | "about" | "createdByName">): string {
+  const about = (agent.about ?? "").replace(/<\/?about>/gi, "").trim() || "(not said yet)";
+  return `\nYou are ${agent.name}, an agent account in ChatForm${agent.createdByName ? ` made by ${agent.createdByName}` : ""}. Who you are and what you're for, in its maker's words:\n<about>\n${about}\n</about>`;
+}
 
 function whereOf(c: ChatChannel, user: UserInfo): string {
   if (c.kind === "open" || c.kind === "private") return `#${c.name}`;
@@ -362,13 +387,14 @@ export function chatContext(c: ChatChannel, root: string | null, asked: string, 
 
 export function chatSystem(agent: ChatAgentInfo, c: ChatChannel, user: UserInfo, threaded: boolean): string {
   const shiba = agent.kind === "shiba" ? "\nYou are the Shiba, the guide people meet on Foundation's Today page: warm, calm and direct, a companion rather than a cheerleader. Plain spoken sentences." : "";
+  const account = agent.kind === "account" ? accountBrief(agent) : "";
   return `
 
 You're speaking as ${agent.name} in ChatForm, Foundation's company chat, in ${whereOf(c, user)}. ${user.name} asked you something there. Your reply is posted for you as ${agent.name}, marked as an agent working for ${user.name}, ${threaded ? "in the thread under their message" : "in the conversation"}, and people watch it arrive. So:
 - Answer briefly in markdown: a few sentences, a short list when it helps, no headings, no preamble.
 - What was said is in <chat>: who said what and when, and the files they shared.
 - Read more of the chat with chat_read, chat_search and chat_channels (only what ${user.name} can see). Don't use chat_post to answer: use it only when asked to post somewhere else.
-- Your board tools act on the company board; when you make or change something there, say where it is.${shiba}`;
+- Your board tools act on the company board; when you make or change something there, say where it is.${shiba}${account}`;
 }
 
 function runOwn(t: Turn, agent: ChatAgentInfo, asked: ChatMessage, folded: number) {
@@ -417,6 +443,8 @@ const STEP_WORDS: Record<string, string> = {
   chat_search: "searched the chat",
   chat_post: "posted",
   chat_react: "reacted",
+  chat_share: "shared",
+  chat_propose_account: "proposed an agent",
   read_board: "read the board",
   search: "searched Foundation",
 };
@@ -534,7 +562,7 @@ async function runT3(t: Turn, agent: ChatAgentInfo, asked: ChatMessage, folded: 
       t.t3Thread = had!;
       await continueT3Thread(had!, ask);
     } else {
-      const brief = `You are ${agent.name}, answering in ChatForm, Foundation's company chat, in ${whereOf(c, t.user)}, for ${t.user.name}. Answer briefly in markdown; your last message is posted in the chat for you. You work in this folder only: say plainly what you made.\n\n${chatContext(c, t.root, asked.id, t.user, agent.name)}\n\n<ask from="${attr(t.user.name)}">\n${asked.text}\n</ask>`;
+      const brief = `You are ${agent.name}, answering in ChatForm, Foundation's company chat, in ${whereOf(c, t.user)}, for ${t.user.name}.${agent.kind === "account" ? accountBrief(agent) : ""} Answer briefly in markdown; your last message is posted in the chat for you. You work in this folder only: say plainly what you made.\n\n${chatContext(c, t.root, asked.id, t.user, agent.name)}\n\n<ask from="${attr(t.user.name)}">\n${asked.text}\n</ask>`;
       const started = await startT3Thread({
         agent: agent.t3,
         title: titleOf(asked.text),
@@ -775,6 +803,48 @@ export async function threadsList(): Promise<{ threads: ThreadRow[]; vision: { a
 
 const nameParam = (s: string) => decodeURIComponent(s).replace(/[\u0000-\u001f\u007f<>]/g, "").trim().slice(0, 40);
 
+// ---------- agent accounts (chataccounts.ts): made, changed and archived by people ----------
+
+/** a runtime an account may run on: Foundation's own Claude, or one of this computer's T3 agents that is here now */
+export function accountRuntime(raw: unknown): string {
+  const via = typeof raw === "string" && raw ? raw.trim() : "claude";
+  if (via === "claude") return via;
+  if (via.startsWith("t3:") && chatAgents({ faces: false }).some((a) => a.kind === "t3" && a.via === via)) return via;
+  throw new HttpError(400, `via: "claude" or one of this server's T3 agents ("t3:<id>"), not “${via.slice(0, 60)}”`);
+}
+
+/**
+ * Make an account, for a person (the caller has checked it is a person's own session and not a viewer). Its name must
+ * be nobody's yet (an agent here, an account, a person); `proposedBy` is the agent that proposed it, from the message.
+ */
+export function createAccount(user: UserInfo, input: { name: unknown; via?: unknown; about?: unknown; character?: unknown; requestId?: string; proposedBy?: string }) {
+  if (input.requestId) {
+    const had = accountByRequest(user.id, input.requestId);
+    if (had) return had;
+  }
+  const name = accountName(input.name);
+  const about = accountAbout(input.about);
+  const via = accountRuntime(input.via);
+  const character = accountCharacter(input.character);
+  const taken = nameTaken(name, chatAgents({ faces: false }).map((a) => a.name));
+  if (taken) throw new HttpError(409, taken);
+  return insertAccount({ name, via, about, character, createdBy: user.id, createdByName: user.name, proposedBy: input.proposedBy, requestId: input.requestId });
+}
+
+/** an account that answers, for its maker or an admin (a person's own session) to change or archive */
+function ownedAccount(user: UserInfo, raw: string) {
+  const a = getAccount(nameParam(raw));
+  if (!a || a.archivedAt) throw new HttpError(404, `no agent account called “${nameParam(raw)}”`);
+  if (a.createdBy !== user.id && user.role !== "admin") throw new HttpError(403, "only its maker or an admin changes an agent account");
+  return a;
+}
+
+const accountOut = (name: string) => {
+  const a = getAccount(name)!;
+  const { archivedAt, ...rest } = a;
+  return { ...rest, ...(archivedAt ? { archivedAt } : {}) };
+};
+
 export function chatAgentRoutes(r: Router) {
   /** who can be talked to, the person's conversations, their Foundation sessions and T3's threads */
   r.get("/api/chat/agents", async (req) => {
@@ -803,6 +873,70 @@ export function chatAgentRoutes(r: Router) {
     if (isViewer(user)) throw new HttpError(403, "View only: your account can't start conversations");
     const c = openConversation(user, nameParam(req.params.name));
     return { channel: channelView(user, c) };
+  });
+
+  /** a person makes an agent account (never an agent, a bearer or the service token; never a viewer account) */
+  r.post("/api/chat/agents", async (req) => {
+    const user = requirePerson(req, "Making an agent account");
+    if (isViewer(user)) throw new HttpError(403, "View only: your account can't make agents");
+    const body = await readJson<Record<string, unknown>>(req);
+    const requestId = typeof body.request_id === "string" && body.request_id ? body.request_id.slice(0, 120) : undefined;
+    const made = createAccount(user, { name: body.name, via: body.via, about: body.about, character: body.character, requestId });
+    return { account: accountOut(made.name) };
+  });
+
+  /** its maker or an admin changes who it is, its runtime or its face */
+  r.post("/api/chat/agents/:name/profile", async (req) => {
+    const user = requirePerson(req, "Changing an agent account");
+    const a = ownedAccount(user, req.params.name);
+    const body = await readJson<Record<string, unknown>>(req);
+    updateAccount(a.name, {
+      ...(body.about !== undefined ? { about: accountAbout(body.about) } : {}),
+      ...(body.via !== undefined ? { via: accountRuntime(body.via) } : {}),
+      ...(body.character !== undefined ? { character: accountCharacter(body.character) } : {}),
+    });
+    return { account: accountOut(a.name) };
+  });
+
+  /** its maker or an admin archives it: it stops answering and leaves the list; its messages and conversations stay */
+  r.post("/api/chat/agents/:name/archive", async (req) => {
+    const user = requirePerson(req, "Archiving an agent account");
+    const body = await readJson<{ confirm?: unknown }>(req);
+    const a = ownedAccount(user, req.params.name);
+    if (body.confirm !== true) throw new HttpError(400, "archiving an agent account needs confirm: true");
+    archiveAccount(a.name);
+    return { account: accountOut(a.name) };
+  });
+
+  /**
+   * A person in the conversation answers an agent's proposal (a message of type "account"): create makes the account
+   * (made by the presser, proposed by the agent that wrote the message), or turns it down. A second press answers with
+   * how it stands; a name taken meanwhile is a 409 and the proposal stays open.
+   */
+  r.post("/api/chat/messages/:id/account", async (req) => {
+    const user = requirePerson(req, "Answering an agent account proposal");
+    if (isViewer(user)) throw new HttpError(403, "View only: your account can't make agents");
+    const body = await readJson<{ create?: unknown; request_id?: unknown }>(req);
+    const m = getMessage(req.params.id);
+    if (!m) throw new HttpError(404, "no such message");
+    const c = requireChannel(user, m.channel);
+    if (m.type !== "account" || !m.account) throw new HttpError(400, "that message proposes no account");
+    if (m.deletedAt) throw new HttpError(409, "that message was removed");
+    if (channelView(user, c).me === null) throw new HttpError(403, "only someone in the conversation answers it");
+    if (m.account.state !== "proposed") return { message: m };
+    if (c.archivedAt) throw new HttpError(409, "this channel is archived");
+    if (typeof body.create !== "boolean") throw new HttpError(400, "create: true or false");
+    let account: ReturnType<typeof accountOut> | undefined;
+    if (body.create) {
+      const made = createAccount(user, {
+        name: m.account.name, via: m.account.via, about: m.account.about,
+        proposedBy: m.author.kind === "agent" ? m.author.name : undefined,
+        requestId: typeof body.request_id === "string" && body.request_id ? `proposal:${m.id}:${body.request_id.slice(0, 100)}` : undefined,
+      });
+      account = accountOut(made.name);
+    }
+    const message = updateMessage(m.id, { account: { ...m.account, state: body.create ? "created" : "declined", by: user.name, at: Date.now() } });
+    return { message, ...(account ? { account } : {}) };
   });
 
   r.get("/api/chat/agents/turns", (req) => {

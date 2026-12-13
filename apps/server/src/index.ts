@@ -97,7 +97,7 @@ import { attachNetwork, isLocalRequest, networkFront, networkRoutes, networkUpgr
 import { serveClient } from "./clientfiles.ts";
 import { whereaboutsFor } from "./whereabouts.ts";
 import { gridOutline } from "./subgrids.ts";
-import { canSeeChatFile, chatRoutes, publish as publishChat } from "./chat.ts";
+import { canSeeCardFile, canSeeChatFile, chatRoutes, publish as publishChat } from "./chat.ts";
 import { actorScope, audit, callScope, readAudit, verifyAudit, type ScopeActor } from "./audit.ts";
 import { egressState, routeScope, serviceKind, setAllowance } from "./egress.ts";
 import { listServerUsers, requireLocalFeature, serverCapabilities, setServerUserRole, type ServerRole } from "./hosted.ts";
@@ -615,14 +615,16 @@ r.get("/api/files/:id/cad", async (req) => {
   return s;
 });
 r.get("/files/:id", (req, res) => {
-  requireFileBoard(requireUser(req), req.params.id);
+  requireFileBoard(requireUser(req), req.params.id, { read: true });
   return serveFile(req, res, req.params.id);
 });
 
 /** a file on a members-only board is that board's; a chat upload is its uploader's and its messages' readers' (chat.ts) */
-function requireFileBoard(user: UserInfo, fileId: string) {
+function requireFileBoard(user: UserInfo, fileId: string, opts: { read?: boolean } = {}) {
   const board = one<{ board_id: string | null }>("select board_id from files where id = ?", fileId)?.board_id;
   if (board === "chat" && !canSeeChatFile(user, fileId)) throw new HttpError(404, "no such file");
+  // to open (never to archive): a grid's picture or clip that a card copy carried into a conversation is also its readers' (chat.ts canSeeCardFile)
+  if (opts.read && board && board !== "chat" && !canSeeBoard(user, board) && canSeeCardFile(user, fileId)) return;
   requireBoard(user, board);
 }
 

@@ -6,7 +6,7 @@
  *   the card's name
  *   [undo redo | copy cut paste]   one line of icons
  *   its notes · Add a note…
- *   Ping · Neuron view · Full screen · Minimize / Restore
+ *   Ping · Share to chat… · Neuron view · Full screen · Minimize / Restore
  *   [Grid | Free float]   where it lies: in the flow, or over the other cards (store.setObjectPlace)
  *   [pin / fill · dock left right]   one line of icons, where it is shown pressed
  *   Inputs and outputs… (anything wired, or with ports: opens them in the right pane)
@@ -29,6 +29,9 @@ import { getUi, toast } from "../state/ui";
 import { activeBoard } from "../sync/board";
 import type { MenuItem } from "./menuLayout";
 import { pingAboutCard } from "../chat/ping";
+import { shareCard } from "../chat/Share";
+import { chatCan } from "../chat/serverLogic";
+import { getChat } from "../chat/model";
 import { placedBy, placedWords } from "../lib/placedBy";
 import { noteMenuItems } from "../shell/CardNotes";
 
@@ -136,6 +139,10 @@ export function cardMenuItems(id: string, at?: { x: number; y: number }): MenuIt
 
   // someone, in ChatForm, about this card (chat/ping.ts): whom I pinged lately, who made it, who's here, who worked here
   items.push({ icon: "@", label: "Ping…", hint: "A person or an agent, in ChatForm, about this", action: () => pingAboutCard(id, at?.x ?? window.innerWidth / 2 - 150, at?.y ?? 120) });
+  // pushed to the channels (2026-12-12, Josh: "for it to be shared and pushed to the channels"): a copy of it in one or
+  // more conversations at once, with words of my own (chat/Share.tsx). A viewer shares too: it writes chat, not the grid
+  const chat = getChat();
+  if (chatCan(chat.remote, chat.features, "share")) items.push({ icon: "↗", label: "Share to chat…", hint: "A copy of it in one or more ChatForm conversations", action: () => shareCard(id) });
   items.push({ icon: "⌬", label: "Neuron view", hint: "What flows in and out", action: () => openNeuron({ kind: "card", id }) });
   items.push({ icon: "⤢", label: `Full screen  ${keys("mod+enter")}`, action: () => void toggleFullscreen(id) });
   if (!viewer && !hosted && !o.pinned && !("media" in o))

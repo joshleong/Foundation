@@ -3,12 +3,17 @@
  * agents (and @channel, @here), `#` channels, `:` emoji; files pasted, dropped or picked, uploaded at once
  * into the archive (`board=chat`) and shown as chips with their progress (pictures as thumbnails), each
  * removable before sending. Enter sends, Shift+Enter breaks the line, ↑ in an empty field edits my last
- * message. What's typed is kept per channel (and thread) on this device until it's sent.
+ * message. What's typed is kept per channel (and thread) on this device until it's sent. A card put down on the
+ * conversation waits as a chip drawn as the card in small (chat/CardCopy.tsx), sent by the person's own press.
  */
 
 import { useEffect, useImperativeHandle, useMemo, useRef, useState, type Ref } from "react";
 import { AnimatePresence, motion } from "motion/react";
-import { chatMentionHandles, type ChatAgentRef, type ChatChannelView, type ChatParty } from "@foundation/protocol";
+import { chatMentionHandles, type ChatAgentRef, type ChatCardShare, type ChatChannelView, type ChatParty } from "@foundation/protocol";
+import { getObject } from "../state/store";
+import { activeBoard } from "../sync/board";
+import { CardCopy } from "./CardCopy";
+import { cardCopyOf } from "./cardPreview";
 import type { UploadedFile } from "../lib/api";
 import { chatUpload } from "./chatFiles";
 import { everyoneAsk } from "./notifyLogic";
@@ -62,6 +67,8 @@ export interface ComposerProps {
   /** a fixture's text (the design page) */
   initial?: string;
   initialChips?: Chip[];
+  /** the design page: a card already put down, with the copy to draw for it */
+  initialPlace?: { place: ChatPlace; card?: ChatCardShare };
   autoFocus?: boolean;
   compact?: boolean;
   ref?: Ref<ComposerHandle>;
@@ -93,7 +100,15 @@ export function Composer(p: ComposerProps) {
   const [text, setText] = useState(() => p.initial ?? readDraft(storage(), p.channel, p.root));
   const [chips, setChips] = useState<Chip[]>(p.initialChips ?? []);
   /** a card from the grid, to be sent as a link to it (one at a time) */
-  const [place, setPlace] = useState<ChatPlace | null>(null);
+  const [place, setPlace] = useState<ChatPlace | null>(p.initialPlace?.place ?? null);
+  // what the card is, drawn from the open grid (the copy the message keeps is the server's, taken when it is sent)
+  const preview = useMemo((): ChatCardShare | null => {
+    if (!place?.object) return null;
+    if (p.initialPlace && p.initialPlace.place.object === place.object) return p.initialPlace.card ?? null;
+    const b = activeBoard();
+    const o = b && b.boardId === place.board ? getObject(place.object) : null;
+    return o ? cardCopyOf(o, b!.doc) : null;
+  }, [place, p.initialPlace]);
   const root = useRef<HTMLDivElement>(null);
   const [trigger, setTrigger] = useState<Trigger | null>(null);
   const [pick, setPick] = useState(0);
@@ -346,14 +361,20 @@ export function Composer(p: ComposerProps) {
       )}
       {place && (
         <div className="chat-chips">
-          <div className="chat-chip is-done is-place" data-chip-place={place.object ?? place.board}>
-            <span className="chat-chip-thumb is-file" aria-hidden>
-              <PlaceGlyph />
-            </span>
-            <span className="chat-chip-text">
-              <span className="chat-chip-name" title={place.label}>{place.label}</span>
-              <span className="chat-chip-meta">{place.boardName ? `On ${place.boardName}` : "A card on the grid"}</span>
-            </span>
+          <div className={`chat-chip is-done is-place${preview ? " has-copy" : ""}`} data-chip-place={place.object ?? place.board}>
+            {preview ? (
+              <CardCopy card={preview} place={place} compact />
+            ) : (
+              <>
+                <span className="chat-chip-thumb is-file" aria-hidden>
+                  <PlaceGlyph />
+                </span>
+                <span className="chat-chip-text">
+                  <span className="chat-chip-name" title={place.label}>{place.label}</span>
+                  <span className="chat-chip-meta">{place.boardName ? `On ${place.boardName}` : "A card on the grid"}</span>
+                </span>
+              </>
+            )}
             <button type="button" className="chat-chip-x" onClick={() => setPlace(null)} aria-label={`Remove the link to ${place.label}`} data-tip="Remove">
               ✕
             </button>

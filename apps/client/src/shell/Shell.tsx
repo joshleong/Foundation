@@ -65,6 +65,8 @@ import { TimelineLayer } from "../timeline/TimelineBar";
 import { toggleGridTimeline } from "../timeline/model";
 import { activeBoard, joinBoard, onBoardChange } from "../sync/board";
 import { PingHost } from "../chat/PingPicker";
+import { ShareHost } from "../chat/Share";
+import { AgentProfileHost } from "../chat/AgentProfile";
 // M1: surfaces with no flowform-server backend are grayed out, "To be implemented" (src/backend)
 import { ToBeImplemented, ToBeImplementedPane } from "../backend/ToBeImplemented";
 // M2: a room is drawn from its Foundation board (read-only); RoomState says what the grid can't
@@ -402,6 +404,8 @@ export function Shell({ user, route, titleActive = true }: { user: UserInfo; rou
       <Toast />
       <RemoteSetupNudge />
       <PingHost />
+      <ShareHost me={user} />
+      <AgentProfileHost user={user} />
 
       <input
         ref={fileRef}

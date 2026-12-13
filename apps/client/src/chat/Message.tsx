@@ -9,10 +9,14 @@
  *  - Files and link previews under the words; reactions as pills (who, on roll-over); a thread's summary.
  *  - Hover bar: three quick reactions, react, reply in thread, pin, copy link, and ⋯ (mark unread from
  *    here; edit and remove for my own). Remove asks in place.
- *  - `system`, `huddle`, `link` and `draft` messages are drawn as what they are.
+ *  - `system`, `huddle`, `link` and `draft` messages are drawn as what they are; a link that carries the server's
+ *    copy of a card draws the card in small, a forwarded one where it came from, an agent's account proposal its
+ *    card with Create (chat/CardCopy.tsx).
+ *  - Share… and Save for later on the hover bar (2026-12-12); an agent's name or face opens its profile.
  */
 
-import { CHAT_MESSAGE_MIME, type DraggedMessage } from "./chatDrop";
+import { CHAT_MESSAGE_MIME, draggedOf } from "./chatDrop";
+import { AccountProposalCard, CardCopy, ForwardedBlock } from "./CardCopy";
 import { memo, useEffect, useRef, useState } from "react";
 import { AnimatePresence, motion } from "motion/react";
 import type { ChatFile, ChatHuddleState, ChatMessage } from "@foundation/protocol";
@@ -26,7 +30,7 @@ import { HuddleCard } from "./HuddleCard";
 import { AgentFigure } from "./AgentFigure";
 import { getChat } from "./model";
 import { DraftBar } from "./tabs/DraftBar";
-import { IconEdit, IconLink, IconMore, IconPin, IconReact, IconThread, IconTrash, IconUnread } from "./Icons";
+import { IconBookmark, IconEdit, IconLink, IconMore, IconPin, IconReact, IconShare, IconThread, IconTrash, IconUnread } from "./Icons";
 
 export interface MessageMe {
   id: string;
@@ -50,6 +54,19 @@ export interface MessageActions {
   remove?(m: ChatMessage): void;
   openPlace?(m: ChatMessage): void;
   joinHuddle?(huddleId: string): void;
+  /** pass it on to other conversations (chat/Share.tsx); absent where the server takes no shares */
+  share?(m: ChatMessage): void;
+  /** keep it for later, or let it go; `isSaved` says which it is now */
+  save?(m: ChatMessage, on: boolean): void;
+  isSaved?(m: ChatMessage): boolean;
+  /** a forwarded message: open the original where it was said */
+  openForwarded?(m: ChatMessage): void;
+  /** a forwarded message's card: open it on its grid */
+  openForwardedPlace?(m: ChatMessage): void;
+  /** an agent's account proposal: a person in the conversation creates it, or not now */
+  answerAccount?(m: ChatMessage, create: boolean): Promise<unknown>;
+  /** an agent's name or face was pressed: its profile beside it */
+  agentProfile?(name: string, anchor: Element): void;
 }
 
 export interface MessageProps {
@@ -115,8 +132,7 @@ export const MessageView = memo(function MessageView({ message: m, continued, me
         className="chat-msg-gutter"
         draggable={!removed}
         onDragStart={(e) => {
-          const d: DraggedMessage = { author: m.author.name, text: m.text, at: m.createdAt, channel: m.channel, files: m.files.map((f) => ({ name: f.name, mime: f.mime, src: `/files/${f.id}` })) };
-          e.dataTransfer.setData(CHAT_MESSAGE_MIME, JSON.stringify(d));
+          e.dataTransfer.setData(CHAT_MESSAGE_MIME, JSON.stringify(draggedOf(m)));
           e.dataTransfer.setData("text/plain", `${m.author.name}: ${m.text}`);
           e.dataTransfer.effectAllowed = "copy";
         }}
@@ -127,11 +143,17 @@ export const MessageView = memo(function MessageView({ message: m, continued, me
             {timeOf(m.createdAt)}
           </time>
         ) : (
-          <PartyAvatar party={m.author} size={m.author.kind === "agent" ? 36 : 32} />
+          m.author.kind === "agent" && actions?.agentProfile ? (
+            <button type="button" className="chat-msg-face-btn" onClick={(e) => actions.agentProfile!(m.author.name, e.currentTarget)} aria-label={`${m.author.name}'s profile`} data-agent-face={m.author.name}>
+              <PartyAvatar party={m.author} size={36} />
+            </button>
+          ) : (
+            <PartyAvatar party={m.author} size={m.author.kind === "agent" ? 36 : 32} />
+          )
         )}
       </div>
       <div className="chat-msg-main">
-        {!continued && <Author m={m} />}
+        {!continued && <Author m={m} onAgent={actions?.agentProfile} />}
         {m.pinned && !continued && <span className="chat-pinned-mark">Pinned</span>}
         {removed ? (
           <p className="chat-removed">This message was removed.</p>
@@ -219,6 +241,26 @@ export const MessageView = memo(function MessageView({ message: m, continued, me
       </div>
       {hover && (
         <div className="chat-hoverbar" role="toolbar" aria-label="Message actions">
+          {/* pass it on and keep it first: the bar grows to the left, so the controls after them keep their places */}
+          {actions.share && (m.type === "text" || m.type === "link") && (
+            <button type="button" onClick={() => actions.share!(m)} data-tip="Share to other conversations" aria-label="Share" data-hover-share>
+              <IconShare />
+            </button>
+          )}
+          {actions.save && (
+            <button
+              type="button"
+              className={actions.isSaved?.(m) ? "is-on is-saved" : ""}
+              onClick={() => actions.save!(m, !actions.isSaved?.(m))}
+              data-tip={actions.isSaved?.(m) ? "Saved: press to let it go" : "Save for later"}
+              aria-label={actions.isSaved?.(m) ? "Saved for later" : "Save for later"}
+              aria-pressed={!!actions.isSaved?.(m)}
+              data-hover-save
+            >
+              <IconBookmark on={!!actions.isSaved?.(m)} />
+            </button>
+          )}
+          {(actions.share || actions.save) && actions.react && <span className="chat-hoverbar-rule" />}
           {actions.react && ["👍", "✅", "👀"].map((e) => (
             <button
               key={e}
@@ -293,11 +335,17 @@ function listNames(names: string[], me?: string) {
   return `${shown.slice(0, 3).join(", ")} and ${shown.length - 3} more`;
 }
 
-function Author({ m }: { m: ChatMessage }) {
+function Author({ m, onAgent }: { m: ChatMessage; onAgent?(name: string, anchor: Element): void }) {
   const a = m.author;
   return (
     <div className="chat-msg-head">
-      <span className="chat-msg-name">{a.name}</span>
+      {a.kind === "agent" && onAgent ? (
+        <button type="button" className="chat-msg-name is-button" onClick={(e) => onAgent(a.name, e.currentTarget)} data-agent-name={a.name}>
+          {a.name}
+        </button>
+      ) : (
+        <span className="chat-msg-name">{a.name}</span>
+      )}
       {a.kind === "agent" && (
         <>
           <span className="chat-agent-mark" data-tip={`${a.name} is an agent${a.via ? ` (${a.via})` : ""}`}>
@@ -318,7 +366,9 @@ function Body({ m, me, srcOf, liveHuddle, actions }: { m: ChatMessage; me?: Mess
   return (
     <>
       {m.type === "huddle" && <HuddleCard message={m} live={liveHuddle} onJoin={actions?.joinHuddle} />}
-      {m.type === "link" && m.place && (
+      {m.type === "link" && m.place?.card && m.text && <Words text={m.text} mine={me?.handle} edited={!!m.editedAt} />}
+      {m.type === "link" && m.place?.card && <CardCopy card={m.place.card} place={m.place} onOpen={actions?.openPlace ? () => actions.openPlace!(m) : undefined} srcOf={srcOf ? (s) => srcOf({ id: s, name: "", mime: "image/png", size: 0 }) : undefined} />}
+      {m.type === "link" && m.place && !m.place.card && (
         <button type="button" className="chat-place" onClick={() => actions?.openPlace?.(m)} disabled={!actions?.openPlace}>
           <span className="chat-place-glyph" aria-hidden>
             ▦
@@ -329,7 +379,16 @@ function Body({ m, me, srcOf, liveHuddle, actions }: { m: ChatMessage; me?: Mess
           </span>
         </button>
       )}
-      {m.text && <Words text={m.text} mine={me?.handle} edited={!!m.editedAt} />}
+      {m.type === "account" && m.account && <AccountProposalCard by={m.author.name} account={m.account} onAnswer={actions?.answerAccount ? (create) => actions.answerAccount!(m, create) : undefined} />}
+      {m.text && m.type !== "account" && !(m.type === "link" && m.place?.card) && <Words text={m.text} mine={me?.handle} edited={!!m.editedAt} />}
+      {m.forwarded && (
+        <ForwardedBlock
+          fwd={m.forwarded}
+          onOpen={actions?.openForwarded ? () => actions.openForwarded!(m) : undefined}
+          onOpenPlace={actions?.openForwardedPlace ? () => actions.openForwardedPlace!(m) : undefined}
+          srcOf={srcOf ? (s) => srcOf({ id: s, name: "", mime: "image/png", size: 0 }) : undefined}
+        />
+      )}
       <ChatFiles files={m.files} srcOf={srcOf} />
       <LinkPreviews previews={m.previews} />
       {m.outbound && <DraftBar message={m} live={!!actions} />}

@@ -15,7 +15,10 @@
  * Nothing is sent by the drop: it is a draft in the field, like a pasted file.
  *
  * The other way, a message pulled out of a conversation onto the grid, is chat/Message.tsx (`CHAT_MESSAGE_MIME`) and
- * components/SectionView.tsx: it lands as a note with who said it, and its pictures come with it.
+ * components/SectionView.tsx: it lands as a note with who said it, and its pictures come with it; a card's copy
+ * lands as that card again where it can (`landingOf`).
+ *
+ * A drop only stages. Passing a card on to conversations at once is the card menu's *Share to chat…* (chat/Share.tsx).
  */
 
 import type { ChatMessage } from "@foundation/protocol";
@@ -33,15 +36,6 @@ export type ChatDropItem =
 export const CHAT_DROP = "foundation:chat-drop";
 /** a message dragged out of a conversation (HTML drag and drop): JSON of `DraggedMessage` */
 export const CHAT_MESSAGE_MIME = "application/x-foundation-chat-message";
-
-export interface DraggedMessage {
-  author: string;
-  text: string;
-  at: number;
-  channel: string;
-  /** its pictures and files, by the address this device reads them at */
-  files: Array<{ name: string; src: string; mime: string }>;
-}
 
 /** the conversation under a screen point, if one takes drops there */
 export function chatZoneAt(el: Element | null): HTMLElement | null {
@@ -96,12 +90,4 @@ export function hitDropItems(hit: { title: string; snippet: string; url?: string
   return words ? [{ kind: "text", text: words }] : [];
 }
 
-/** a message, as the note it becomes on a grid */
-export function noteFromMessage(m: Pick<DraggedMessage, "author" | "text" | "at">): { title: string; body: string } {
-  const when = new Date(m.at);
-  const stamp = Number.isFinite(when.getTime()) ? when.toLocaleString(undefined, { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" }) : "";
-  const title = `${m.author}${stamp ? ` · ${stamp}` : ""}`;
-  return { title, body: m.text.trim() };
-}
-
-export { placeWords } from "./logic";
+export { draggedOf, landingOf, noteFromMessage, placeWords, type DraggedMessage, type Landing } from "./logic";

@@ -1,4 +1,4 @@
-import { CHAT_MESSAGE_MIME, noteFromMessage, type DraggedMessage } from "../chat/chatDrop";
+import { CHAT_MESSAGE_MIME, landingOf, type DraggedMessage } from "../chat/chatDrop";
 import { CHAT_REMOTE } from "../chat/server";
 import { fetchFile } from "../lib/api";
 import { SectionCouncilChip } from "../characters/SectionCouncilChip";
@@ -14,6 +14,8 @@ import {
   SECTION_HEADER,
   Section,
   addNote,
+  addMedia,
+  renameNote,
   getState,
   cellAtWorld,
   edgeAtWorld,
@@ -1285,7 +1287,11 @@ function colName(col: number): string {
   return s;
 }
 
-/** a message dragged out of ChatForm, put down in a section: a note, and its files from Foundation's own archive */
+/**
+ * A message dragged out of ChatForm, put down in a section (chat/chatDrop.ts `landingOf`): a card's copy lands as
+ * that card again where it can (a picture card of the same archive file, a note with its words and its name);
+ * anything else is a note with who said it (and where its card is), and its files from Foundation's own archive.
+ */
 async function dropMessage(sectionId: string, raw: string) {
   let m: DraggedMessage;
   try {
@@ -1293,10 +1299,21 @@ async function dropMessage(sectionId: string, raw: string) {
   } catch {
     return;
   }
-  const n = noteFromMessage(m);
+  const land = landingOf(m);
+  if (land.kind === "picture" && !CHAT_REMOTE) {
+    const size = await pictureSize(land.src);
+    addMedia(sectionId, land.src, "image", land.name, size.w, size.h);
+    return;
+  }
+  if (land.kind === "note") {
+    const made = addNote(sectionId, land.text);
+    if (land.name) renameNote(made.id, land.name);
+    return;
+  }
   const others = CHAT_REMOTE ? m.files.map((f) => f.name) : [];
-  const body = [`**${n.title}**`, n.body, others.length ? others.map((x) => `📎 ${x}`).join("\n") : ""].filter(Boolean).join("\n\n");
-  if (n.body || others.length || !m.files.length) addNote(sectionId, body);
+  const words = land.kind === "message" ? land.body : "";
+  const body = [words, others.length ? others.map((x) => `📎 ${x}`).join("\n") : ""].filter(Boolean).join("\n\n");
+  if (m.text.trim() || m.forwarded || m.place || others.length || !m.files.length) addNote(sectionId, body);
   if (CHAT_REMOTE || !m.files.length) return;
   const files = await Promise.all(
     m.files.map(async (f) => {
@@ -1312,4 +1329,18 @@ async function dropMessage(sectionId: string, raw: string) {
   );
   const got = files.filter((f): f is File => !!f);
   if (got.length) void ingest(sectionId, got);
+}
+
+/** a picture's own size, read from the archive (a card holds its shape); 480 × 320 when it can't be read */
+async function pictureSize(src: string): Promise<{ w: number; h: number }> {
+  try {
+    const res = await fetchFile(src);
+    if (!res.ok) throw new Error(String(res.status));
+    const bmp = await createImageBitmap(await res.blob());
+    const size = { w: bmp.width, h: bmp.height };
+    bmp.close();
+    return size;
+  } catch {
+    return { w: 480, h: 320 };
+  }
 }

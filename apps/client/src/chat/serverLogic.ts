@@ -97,8 +97,9 @@ export function rememberedChatServers(known: KnownChatServer[], used: string[], 
  * What ChatForm can do on a server of its own. Such a server says what it has (`/auth/config` → `features`); one
  * that doesn't say is taken to have what the chat store itself asks for. Huddles, agents, the inbox and the Slack
  * import are Foundation's own server's and are never on a separate chat server. Files (uploads, and the pictures
- * and downloads they are read back as) and the list of what was said to me are there only when the server says so:
- * a chat server that doesn't say has neither, and the client never falls back to Foundation's archive for them.
+ * and downloads they are read back as), the list of what was said to me, sharing to several conversations, Saved and
+ * a conversation's Files list are there only when the server says so: a chat server that doesn't say has none of
+ * them, and the client never falls back to Foundation's archive for them.
  */
 export type ChatFeature =
   | "files"
@@ -121,11 +122,16 @@ export type ChatFeature =
   | "typing"
   | "unread-from"
   /** writing at all: sending, reacting, read marks, starting, joining and leaving conversations */
-  | "write";
+  | "write"
+  // the third pass (2026-12-12, docs/chatform.md §7): passing a card or a message on to several conversations, a
+  // person's Saved list, and a conversation's Files list. A chat server has them only when it says so
+  | "share"
+  | "saved"
+  | "files-list";
 
 const FOUNDATION_ONLY: ChatFeature[] = ["huddles", "agents"];
 /** on a chat server: only when it lists them */
-const ONLY_WHEN_SAID: ChatFeature[] = ["files", "mentions"];
+const ONLY_WHEN_SAID: ChatFeature[] = ["files", "mentions", "share", "saved", "files-list"];
 /** a server that lists its features without "exact" has these whether it lists them or not (apps/chatserver does) */
 const NAMED_LATER: ChatFeature[] = ["edit", "delete", "search", "typing", "unread-from", "write"];
 

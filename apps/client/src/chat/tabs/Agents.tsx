@@ -14,6 +14,9 @@
  * budget): thinking while its turn works, talking while its words arrive, idle otherwise; with Stop while a
  * turn runs. Violet is the agent, everywhere.
  *
+ * **New agent** (2026-12-12) makes an agent account: a name, the runtime it runs on and what it is for; it is then
+ * listed under Talk to with who made it, and its maker (or an admin) changes or archives it from its profile.
+ *
  * Address: `#/chat/agents` · `/c/<channel>` · `/s/<session>` · `/t/<thread>`.
  */
 
@@ -32,6 +35,10 @@ import { Avatar } from "../../characters/Avatar";
 import { readyCharacters, seats, useRoster, type RosterCharacter } from "../../characters/roster";
 import { ProviderMark, type Provider } from "../../characters/providers";
 import { useStage } from "../../characters/stageBudget";
+import { NewAgentButton, openAgentProfile } from "../AgentProfile";
+import { answerProposal, loadAgentDirectory } from "../model";
+import { openShare } from "../Share";
+import { openPlace } from "../../lib/openPlace";
 import "./agents.css";
 
 // ---------------------------------------------------------------- what the server says (chatagents.ts)
@@ -39,7 +46,7 @@ import "./agents.css";
 interface AgentInfo {
   name: string;
   via: string;
-  kind: "claude" | "shiba" | "t3" | "crew";
+  kind: "claude" | "shiba" | "t3" | "crew" | "account";
   provider: string;
   where: "cloud" | "this computer";
   host: "foundation" | "t3";
@@ -48,6 +55,8 @@ interface AgentInfo {
   why?: string;
   character: string | null;
   tools: boolean;
+  about?: string;
+  createdByName?: string;
 }
 interface SessionRow {
   id: string;
@@ -160,13 +169,13 @@ export default function AgentsTab({ user, rest }: { user: UserInfo; rest: string
       <aside className="cfa-list" aria-label="Agents and conversations">
         <div className="cfa-list-scroll">
           {why && <p className="cfa-why" role="alert">{why}</p>}
-          <Part title="Talk to" count={list?.agents.length}>
+          <Part title="Talk to" count={list?.agents.length} action={<NewAgentButton onMade={() => (refresh(), void loadAgentDirectory(true))} />}>
             {(list?.agents ?? []).map((a) => (
               <button key={a.name} type="button" className={`cfa-row is-agent${a.state !== "ready" ? " is-off" : ""}`} onClick={() => talk(a)} data-agent-row={a.name} data-tip={a.why ? `${a.service} · ${a.why}` : a.service}>
                 <PartyAvatar party={agentPartyOf(a.name, a.via)} size={28} />
                 <span className="cfa-row-words">
                   <span className="cfa-row-name" title={a.name}>{a.name}</span>
-                  <span className="cfa-row-sub">{a.host === "t3" ? "T3 · " : ""}{a.where === "this computer" ? "on this computer" : "in the cloud"}</span>
+                  <span className="cfa-row-sub" title={a.about || undefined}>{a.kind === "account" ? `by ${a.createdByName ?? "someone"} · ${a.about || "an agent account"}` : `${a.host === "t3" ? "T3 · " : ""}${a.where === "this computer" ? "on this computer" : "in the cloud"}`}</span>
                 </span>
                 <span className="cfa-row-marks">
                   <ProviderMark provider={a.provider as Provider} where={a.where === "this computer" ? "local" : "cloud"} size={20} />
@@ -248,12 +257,13 @@ export default function AgentsTab({ user, rest }: { user: UserInfo; rest: string
   );
 }
 
-function Part({ title, count, children }: { title: string; count?: number; children: React.ReactNode }) {
+function Part({ title, count, children, action }: { title: string; count?: number; children: React.ReactNode; action?: React.ReactNode }) {
   return (
     <section className="cfa-part">
       <h3 className="cfa-part-head">
         {title}
         {count ? <span className="cfa-part-count">{count}</span> : null}
+        {action && <span className="cfa-part-action">{action}</span>}
       </h3>
       {children}
     </section>
@@ -345,6 +355,10 @@ function Conversation({ user, channelId, agent }: { user: UserInfo; channelId: s
       },
       cancelEdit: () => setEditing(null),
       remove: (m) => void removeMessage(m).catch(fail),
+      share: (m) => openShare({ kind: "message", message: m }),
+      openPlace: (m) => m.place && openPlace(m.place),
+      answerAccount: (m, create) => answerProposal(m, create),
+      agentProfile: (name, anchor) => openAgentProfile(name, anchor),
     }),
     [],
   );

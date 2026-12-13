@@ -13,7 +13,8 @@ import { channelMark } from "./Sidebar";
 import { PartyAvatar } from "./Avatar";
 import { Pop, PeoplePicker } from "./Pop";
 import { timeOf } from "./Message";
-import { IconBell, IconSideList, IconDownload, IconMore, IconPeople, IconPin, IconStar } from "./Icons";
+import { IconBell, IconSideList, IconDownload, IconFiles, IconMore, IconPeople, IconPin, IconStar } from "./Icons";
+import { ChannelFilesPanel } from "./ChannelFiles";
 import { isDirect } from "./logic";
 import { ChannelHuddleButton, ChannelHuddleDock } from "./HuddleCard";
 
@@ -38,6 +39,8 @@ export interface ChannelHeadProps {
   /** the server has no huddles or no pins (a chat server of its own): their buttons are left out */
   noHuddle?: boolean;
   noPins?: boolean;
+  /** the server keeps no list of a conversation's files (a chat server that doesn't say `files-list`): no Files button */
+  noFiles?: boolean;
   /** the channel list is folded away (opened from the side menu): a small control at the far left brings it back */
   onUnfold?(): void;
   /** a phone's head has no room for Star and the right panel's pin: they are rows in its More menu instead */
@@ -47,7 +50,7 @@ export interface ChannelHeadProps {
 
 export function ChannelHead(p: ChannelHeadProps) {
   const c = p.channel;
-  const [pop, setPop] = useState<"members" | "pins" | "more" | null>(null);
+  const [pop, setPop] = useState<"members" | "pins" | "files" | "more" | null>(null);
   const [topic, setTopic] = useState<string | null>(null);
   const [adding, setAdding] = useState<string[]>([]);
   const [archiving, setArchiving] = useState(false);
@@ -201,6 +204,30 @@ export function ChannelHead(p: ChannelHeadProps) {
                   ))}
                   {!(p.pinned ?? []).length && <p className="chat-pop-note">Nothing's pinned. A message's pin keeps it here for everyone.</p>}
                 </div>
+              </Pop>
+            )}
+          </AnimatePresence>
+        </div>
+      )}
+      {!p.noFiles && (
+        <div className="chat-head-anchor">
+          <button
+            type="button"
+            className={`chat-head-btn${pop === "files" ? " is-on" : ""}`}
+            data-pop-anchor
+            onClick={() => toggle("files")}
+            data-tip="Files shared here"
+            aria-label="Files"
+            aria-haspopup="dialog"
+            aria-expanded={pop === "files"}
+            data-head-files
+          >
+            <IconFiles />
+          </button>
+          <AnimatePresence>
+            {pop === "files" && (
+              <Pop className="chat-files-pop" onClose={() => setPop(null)} label="Files in this conversation">
+                <ChannelFilesPanel channel={c.id} />
               </Pop>
             )}
           </AnimatePresence>

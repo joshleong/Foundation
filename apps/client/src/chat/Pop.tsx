@@ -14,10 +14,12 @@ export function Pop({ onClose, children, className = "", label }: { onClose(): v
   useEffect(() => {
     const off = (e: PointerEvent) => {
       const t = e.target as HTMLElement;
-      // the button that opened it toggles it itself
-      if (!box.current?.contains(t) && !t.closest?.("[data-pop-anchor]")) onClose();
+      // the button that opened it toggles it itself; a picture opened large from it (the lightbox) is still it
+      if (!box.current?.contains(t) && !t.closest?.("[data-pop-anchor], .chat-lightbox")) onClose();
     };
     const key = (e: KeyboardEvent) => {
+      // Esc puts away what's on top first: a picture opened large from the pop
+      if (e.key === "Escape" && document.querySelector(".chat-lightbox")) return;
       if (e.key === "Escape") {
         e.stopPropagation();
         onClose();
@@ -91,7 +93,7 @@ export function PeoplePicker({
     <div className="chat-people">
       <div className="chat-people-field">
         {chosen.map((id) => (
-          <span key={id} className="chat-people-chip">
+          <span key={id} className={`chat-people-chip${byId.get(id)?.kind === "agent" ? " is-agent" : ""}`}>
             {byId.get(id)?.name ?? id}
             <button type="button" onClick={() => onChange(chosen.filter((x) => x !== id))} aria-label={`Remove ${byId.get(id)?.name ?? id}`}>
               ✕
@@ -139,8 +141,9 @@ export function PeoplePicker({
             onClick={() => add(p.id)}
             data-person={p.name}
           >
-            <PartyAvatar party={p} size={20} online={online.includes(p.id)} />
+            <PartyAvatar party={p} size={20} online={p.kind === "agent" ? undefined : online.includes(p.id)} />
             <span>{p.name}</span>
+            {p.kind === "agent" && <span className="chat-agent-mark">Agent</span>}
           </button>
         ))}
         {!found.length && <p className="chat-people-none">{q ? "Nobody by that name" : "Everyone's in"}</p>}

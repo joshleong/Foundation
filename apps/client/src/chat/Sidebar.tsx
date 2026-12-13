@@ -1,5 +1,5 @@
 /**
- * The sidebar, on the floor: Unreads (when there are any), Threads, Starred, Channels and Direct messages,
+ * The sidebar, on the floor: Threads, Recent mentions and Saved, then Unreads (when there are any), Starred, Channels and Direct messages,
  * each a section that folds (kept on this device). A row is its mark (# or a lock; a face for a direct
  * message, with a presence dot; an agent's in violet), its name, and how much is waiting: unread names
  * are bold; a mention count is an accent pill, other unread a quiet one; a muted channel is dim.
@@ -10,7 +10,7 @@ import { useState } from "react";
 import { chatTitle, type ChatChannelView, type ChatParty } from "@foundation/protocol";
 import { PartyAvatar } from "./Avatar";
 import { isDirect } from "./logic";
-import { IconAt, IconChevron, IconHash, IconLock, IconPlus, IconSideList, IconThread } from "./Icons";
+import { IconAt, IconBookmark, IconChevron, IconHash, IconLock, IconPlus, IconSideList, IconThread } from "./Icons";
 import { carryHandlers } from "./carryChat";
 import { canPlaceChat, putOnOpenGrid } from "./gridChatPlace";
 import { isKept, keepInSideMenu, takeOutOfSideMenu } from "./pins";
@@ -24,9 +24,11 @@ export interface SidebarProps {
   meId?: string;
   online: string[];
   current: string | null;
-  view?: "threads" | "browse" | "search" | "mentions" | null;
+  view?: "threads" | "browse" | "search" | "mentions" | "saved" | null;
   onOpen(id: string): void;
-  onView(v: "threads" | "browse" | "mentions"): void;
+  onView(v: "threads" | "browse" | "mentions" | "saved"): void;
+  /** the server keeps what I saved for later (Foundation's, or a chat server that says `saved`): the Saved row */
+  saved?: boolean;
   /** the server keeps a list of what was said to me: the Recent mentions row, with how many I haven't seen */
   mentions?: { unseen: number };
   /** the server has no list of my threads (a chat server of its own): the row is left out */
@@ -111,6 +113,14 @@ export function Sidebar(p: SidebarProps) {
             </span>
             <span className="chat-side-name">Recent mentions</span>
             {p.mentions.unseen > 0 && <span className="chat-count is-accent">{p.mentions.unseen > 99 ? "99+" : p.mentions.unseen}</span>}
+          </button>
+        )}
+        {p.saved && (
+          <button type="button" className={`chat-side-row is-nav${p.view === "saved" ? " is-current" : ""}`} onClick={() => p.onView("saved")} data-side-saved data-tip={icons ? "Saved for later" : undefined}>
+            <span className="chat-side-mark">
+              <IconBookmark />
+            </span>
+            <span className="chat-side-name">Saved</span>
           </button>
         )}
         {unreads.length > 0 && !icons && (

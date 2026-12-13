@@ -31,6 +31,8 @@ import {
   type ChatChannelKind,
   type ChatChannelView,
   type ChatEvent,
+  type ChatFileEntry,
+  type ChatSaved,
   type ChatMessage,
   type ChatPage,
   type ChatParty,
@@ -90,9 +92,11 @@ export interface ChatState {
   threads: Record<string, ChatThread>;
   pending: PendingMessage[];
   typing: Typist[];
+  /** what I kept for later (message id → when), once the Saved list has been read; null until then */
+  saved: Record<string, number> | null;
 }
 
-const EMPTY: ChatState = { status: "off", why: "", loaded: false, me: null, remote: CHAT_REMOTE, account: null, features: null, channels: {}, people: [], agents: [], online: [], timelines: {}, threads: {}, pending: [], typing: [] };
+const EMPTY: ChatState = { status: "off", why: "", loaded: false, me: null, remote: CHAT_REMOTE, account: null, features: null, channels: {}, people: [], agents: [], online: [], timelines: {}, threads: {}, pending: [], typing: [], saved: null };
 
 let state: ChatState = EMPTY;
 const subs = new Set<() => void>();
@@ -848,6 +852,155 @@ function tellWhere() {
 /** a chat server's picture without me (where I am is this window's to know) and without agents (they are Foundation's) */
 function othersWhere(boards: Record<string, WhereBoard> | undefined): Record<string, WhereBoard> {
   return Object.fromEntries(Object.entries(boards ?? {}).map(([id, w]) => [id, { people: (w?.people ?? []).filter((p) => p.id !== state.me?.id), agents: [] }]));
+}
+
+// ---------------------------------------------------------------- sharing, saved, a conversation's files (docs/chatform.md §7)
+
+/**
+ * Pass a card (`place`) or a message (`message`) on to one or more conversations at once, with words of my own
+ * (`POST /api/chat/share`). Each lands as if I had written there; the socket brings them to the timelines.
+ */
+export async function shareTo(input: { channels: string[]; text?: string; place?: ChatPlaceRef; message?: string }): Promise<ChatMessage[]> {
+  const { messages } = await api<{ messages: ChatMessage[] }>("/api/chat/share", { method: "POST", json: { ...input, request_id: requestId() } });
+  for (const m of messages) land(m);
+  return messages;
+}
+export type ChatPlaceRef = { board: string; boardName?: string; section?: string; object?: string; label: string };
+
+/** keep a message for later, or let it go (drawn at once; the server's answer settles it) */
+export async function saveMessage(m: ChatMessage, on: boolean) {
+  const was = state.saved;
+  set((s) => {
+    const saved = { ...(s.saved ?? {}) };
+    if (on) saved[m.id] = Date.now();
+    else delete saved[m.id];
+    return { saved };
+  });
+  try {
+    const r = await api<{ saved: boolean; savedAt: number | null }>(`/api/chat/messages/${enc(m.id)}/save`, { method: "POST", json: { on } });
+    set((s) => {
+      const saved = { ...(s.saved ?? {}) };
+      if (r.saved && r.savedAt) saved[m.id] = r.savedAt;
+      else delete saved[m.id];
+      return { saved };
+    });
+  } catch (e) {
+    set({ saved: was });
+    throw e;
+  }
+}
+
+/** what I kept, newest kept first (and the store's set of them, for every bookmark's state) */
+export async function loadSaved(): Promise<ChatSaved[]> {
+  const { saved } = await api<{ saved: ChatSaved[] }>("/api/chat/saved");
+  set({ saved: Object.fromEntries(saved.map((x) => [x.message.id, x.savedAt])) });
+  return saved;
+}
+
+/** one message by its id in a conversation I can read (a forward's original): null when it isn't there for me */
+export async function findMessage(channel: string, id: string): Promise<ChatMessage | null> {
+  try {
+    const page = await api<ChatPage>(`/api/chat/channels/${enc(channel)}/messages?root=${enc(id)}&limit=1`);
+    return page.messages.find((m) => m.id === id) ?? null;
+  } catch {
+    return null;
+  }
+}
+
+/** a page of a conversation's files, newest first; `before` is the last page's oldest seq */
+export async function channelFiles(channel: string, before?: number): Promise<{ files: ChatFileEntry[]; more: boolean }> {
+  return api<{ files: ChatFileEntry[]; more: boolean }>(`/api/chat/channels/${enc(channel)}/files?limit=60${before !== undefined ? `&before=${before}` : ""}`);
+}
+
+// ---------------------------------------------------------------- agents you can talk to (GET /api/chat/agents)
+
+/** an agent as the server lists it (chatagents.ts ChatAgentInfo): a runtime, or an account made on one */
+export interface ChatAgentInfo {
+  name: string;
+  via: string;
+  kind: "claude" | "shiba" | "t3" | "crew" | "account";
+  provider: string;
+  where: "cloud" | "this computer";
+  host: "foundation" | "t3";
+  service: string;
+  state: "ready" | "needs sign-in" | "off";
+  why?: string;
+  character: string | null;
+  tools: boolean;
+  t3?: string;
+  about?: string;
+  createdBy?: string;
+  createdByName?: string;
+  proposedBy?: string;
+}
+
+let directory: ChatAgentInfo[] | null = null;
+let directoryAsk: Promise<ChatAgentInfo[]> | null = null;
+const dirSubs = new Set<() => void>();
+
+/** the agents this server has, asked for again when `fresh` (a list a minute old is kept otherwise) */
+export function loadAgentDirectory(fresh = false): Promise<ChatAgentInfo[]> {
+  if (state.remote) return Promise.resolve([]);
+  if (directory && !fresh) return Promise.resolve(directory);
+  directoryAsk ??= api<{ agents: ChatAgentInfo[] }>("/api/chat/agents")
+    .then((r) => {
+      directory = r.agents ?? [];
+      dirSubs.forEach((f) => f());
+      return directory;
+    })
+    .finally(() => (directoryAsk = null));
+  return directoryAsk;
+}
+
+/** the list as a hook (null until it has come once); a component that needs it asks `loadAgentDirectory` */
+export function useAgentDirectory(): ChatAgentInfo[] | null {
+  return useSyncExternalStore(
+    (fn) => {
+      dirSubs.add(fn);
+      return () => void dirSubs.delete(fn);
+    },
+    () => directory,
+  );
+}
+
+/** my conversation with an agent (the one there is, or a new one) */
+export async function openAgent(name: string): Promise<ChatChannelView> {
+  const { channel } = await api<{ channel: ChatChannelView }>(`/api/chat/agents/${enc(name)}/open`, { method: "POST" });
+  const view = took(channel);
+  if (!view.me) void refreshChannel(view.id);
+  return view;
+}
+
+/** a person makes an agent account */
+export async function createAgentAccount(a: { name: string; via: string; about: string }) {
+  const r = await api<{ account: { name: string } }>("/api/chat/agents", { method: "POST", json: { ...a, request_id: requestId() } });
+  await loadAgentDirectory(true);
+  refreshList();
+  return r.account;
+}
+
+/** its maker or an admin changes who it is */
+export async function editAgentAccount(name: string, patch: { about?: string; via?: string }) {
+  await api(`/api/chat/agents/${enc(name)}/profile`, { method: "POST", json: patch });
+  await loadAgentDirectory(true);
+}
+
+/** its maker or an admin archives it (it stops answering; what it said stays) */
+export async function archiveAgentAccount(name: string) {
+  await api(`/api/chat/agents/${enc(name)}/archive`, { method: "POST", json: { confirm: true } });
+  await loadAgentDirectory(true);
+  refreshList();
+}
+
+/** a person in the conversation answers an agent's proposal: create it, or not now */
+export async function answerProposal(m: ChatMessage, create: boolean) {
+  const { message } = await api<{ message: ChatMessage }>(`/api/chat/messages/${enc(m.id)}/account`, { method: "POST", json: { create, request_id: requestId() } });
+  changed(message);
+  if (create) {
+    void loadAgentDirectory(true);
+    refreshList();
+  }
+  return message;
 }
 
 // ---------------------------------------------------------------- search
