@@ -23,12 +23,12 @@ import type { PlacedDoc, UserInfo } from "@foundation/protocol";
 import { MARGIN_NOTE_CHARS } from "@foundation/protocol";
 import { colorOf } from "../backend/mapping";
 import { AgentFigure } from "../chat/AgentFigure";
+import { Face } from "../components/Face";
 import { dayWords, isMe, placedBy, usePlacedBy } from "../lib/placedBy";
 import { addNoteAbout, getState, removeObject, setNoteAbout, subscribe, type NoteMeta } from "../state/store";
 import { getUi } from "../state/ui";
 import { activeBoard } from "../sync/board";
 import type { MenuItem } from "../components/menuLayout";
-import { initials } from "./Presence";
 import { MeAvatar } from "./Profile";
 import { trailState, useTrail } from "./trailStore";
 import "./cardnotes.css";
@@ -118,7 +118,7 @@ function whoOf(note: NoteMeta, found = placedBy(note.id)) {
   return { key: put ? `person:${put.by}` : `note:${note.id}`, name: mine ? "You" : (put?.name ?? "Someone"), mine };
 }
 
-/** a note's face: yours is your photo (or your initials on your colour), another person's their initials on theirs, an agent's its figure */
+/** a note's face: yours is your photo (or your initials on your colour), another person's theirs too (2026-12-12), an agent's its figure */
 export function NoteFace({ note, size = 20 }: { note: NoteMeta; size?: number }) {
   const put = usePut(note.id);
   const who = whoOf(note, put);
@@ -126,9 +126,10 @@ export function NoteFace({ note, size = 20 }: { note: NoteMeta; size?: number })
   if (note.createdBy) return <AgentFigure name={note.createdBy} size={size} className="cn-face is-agent" />;
   const self = who.mine ? me() : null;
   if (self) return <MeAvatar user={self} size={size} className="cn-face" />;
+  if (put) return <Face who={{ kind: "person", id: put.by, name: put.name }} size={size} tip={false} />;
   return (
-    <span className="cn-face" style={{ ...style, background: colorOf(put?.by ?? note.id) }} aria-hidden>
-      {put ? initials(put.name) : "?"}
+    <span className="cn-face" style={{ ...style, background: colorOf(note.id) }} aria-hidden>
+      ?
     </span>
   );
 }

@@ -647,8 +647,9 @@ export const TOOLS: BoardTool[] = [
     schema: z.object({ card: z.string(), text: z.string().trim().min(1).max(MARGIN_NOTE_CHARS), request_id: z.string() }),
     write: true,
     run: (ctx, { card, text }) => {
-      // who left it is the run's seat (or the agent's session), never a name in the request
-      const by = crewMember(ctx.crew)?.name ?? (ctx.person ? undefined : scopeActorOf(ctx).name);
+      // who left it is the run's seat, or the agent's session and the name that session goes by (`?as=`, as add_note's
+      // cards carry it), never a name in the request
+      const by = crewMember(ctx.crew)?.name ?? (ctx.person ? undefined : (ctx.as ?? scopeActorOf(ctx).name));
       const note = editBoard(ctx.boardId, "agent", (doc) => {
         const o = boardMaps(doc).objects.get(card);
         if (!o) throw new HttpError(404, `No card “${card}” on this grid: read_board gives the cards' ids`);

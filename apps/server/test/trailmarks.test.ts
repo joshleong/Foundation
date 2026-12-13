@@ -29,7 +29,7 @@ const { run, all } = await import("../src/db.ts");
 const auth = await import("../src/auth.ts");
 const { Router, HttpError, json } = await import("../src/http.ts");
 const timeline = await import("../src/timeline.ts");
-const { runTool, toolByName } = await import("../src/tools.ts");
+const { runTool, toolByName, goingBy } = await import("../src/tools.ts");
 const { joinCrew, _resetCrew } = await import("../src/crew.ts");
 const { setMember } = await import("../src/members.ts");
 const { attachConnection, closeBoards, createBoardRow, editBoard, getBoard, onBoardUpdate } = await import("../src/boards.ts");
@@ -285,6 +285,13 @@ test("leave_note: a margin note on the card, its author the run's seat whatever 
   const notes = [...boardMaps(getBoard(g.id).doc).objects.values()].filter((o) => o.kind === "note" && (o as NoteDoc).about === g.plan) as NoteDoc[];
   assert.equal(notes.length, 1);
   assert.equal(notes[0].createdBy, m.name, "the run's seat, never a name in the request");
+  // an agent's own session that goes by a name (`?as=`) signs with it, as its cards do; a run's seat still wins over it
+  const gw = grid("Margin as");
+  const runW = runOn(gw.id, ada, "run_note_as");
+  const asWren = (await runTool(goingBy({ boardId: gw.id, actor: "Ada's agent", userId: ada.id }, "Wren"), "leave_note", { card: gw.plan, text: "Signed.", request_id: "n9" })) as { id: string };
+  assert.equal((boardMaps(getBoard(gw.id).doc).objects.get(asWren.id) as NoteDoc).createdBy, "Wren");
+  const seat = (await runTool(goingBy(runW.ctx, "Wren"), "leave_note", { card: gw.plan, text: "Seat.", request_id: "n10" })) as { id: string };
+  assert.equal((boardMaps(getBoard(gw.id).doc).objects.get(seat.id) as NoteDoc).createdBy, runW.m.name);
   assert.equal(notes[0].sectionId, g.section);
   // the same request_id on another grid is another call
   const g2 = grid("Margin two");
