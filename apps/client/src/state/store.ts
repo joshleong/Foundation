@@ -11,7 +11,8 @@
  */
 
 import { useSyncExternalStore } from "react";
-import { cellRef, NODE_H, NODE_W } from "@foundation/protocol";
+import { cellRef, NODE_H, NODE_W, sameLayout, sectionLayoutFrom, type SectionLayout } from "@foundation/protocol";
+import { cellOf, flowIndexAtPoint, flowSlots, gapOf, packFlow } from "../lib/flowLayout";
 import type { TableCopiedFrom } from "@foundation/protocol";
 import { CHECKLIST_H, CHECKLIST_W, REVIEW_H, REVIEW_W, TOOL_H, TOOL_W } from "@foundation/protocol";
 import type { CellMark, CellTest, ColumnType, MapPlace } from "@foundation/protocol";
@@ -168,6 +169,8 @@ export interface Section {
   virtual?: boolean;
   /** a free-floating section: cards stand where they are put and may overlap (protocol SectionDoc.free) */
   free?: boolean;
+  /** how its organized flow runs (protocol SectionDoc.layout, lib/flowLayout.ts): unset, the flow it always had */
+  layout?: SectionLayout;
   /** off the grid, every card kept (protocol SectionDoc.archived): only in `archivedSections`, never in a grid */
   archived?: true;
   archivedAt?: number;
@@ -410,10 +413,19 @@ export interface SectionFlow {
 export interface FlowLattice {
   x0: number;
   limit: number;
-  shelves: { y: number; h: number }[];
-  next: { x: number; y: number; w: number; h: number };
-  /** where the cards after the next one would go, in order, each next's size: the rest of its row, then the rows below */
-  slots: { x: number; y: number }[];
+  /** the way the flow runs (SectionLayout.dir) and the space it keeps between cards */
+  dir: "row" | "column";
+  gap: number;
+  /** each line the flow has filled: a shelf across the room, or a column down it (lib/flowLayout.ts Packed.lines) */
+  lines: { x: number; y: number; w: number; h: number }[];
+  /** the equal tracks the room is cut into, when the layout sets columns */
+  tracks: { x: number; w: number }[];
+  /** the size of a place (a new note's, or the cells it takes on tracks) */
+  slot: { w: number; h: number };
+  /** where the next card goes, where that is also where it is drawn (lib/flowLayout.ts flowSlots); else null */
+  next: { x: number; y: number; w: number; h: number } | null;
+  /** where the cards after it would go, each numbered in the order they fill: the rest of its line, then the lines after */
+  slots: { x: number; y: number; n: number }[];
   /** the place a card carried in the section would land (state.flowCarry), the others having made room for it */
   carry: { x: number; y: number; w: number; h: number } | null;
 }
@@ -486,7 +498,7 @@ export const liveFit = new Map<string, number>();
 function computeSectionFlow(st: AppState, sectionId: string): SectionFlow {
   // a section at any depth: one in view, or one drawn in miniature inside a section that is a grid
   const sec = st.sections[sectionId] ?? st.allSections[sectionId];
-  if (!sec) return { pos: new Map(), fit: 1, clipped: false, extent: { w: 0, h: 0 }, availW: 0, scale: new Map(), tall: new Map(), lattice: { x0: 0, limit: 0, shelves: [], next: { x: 0, y: 0, w: 0, h: 0 }, slots: [], carry: null } };
+  if (!sec) return { pos: new Map(), fit: 1, clipped: false, extent: { w: 0, h: 0 }, availW: 0, scale: new Map(), tall: new Map(), lattice: { x0: 0, limit: 0, dir: "row", gap: FLOW_GAP, lines: [], tracks: [], slot: { w: 0, h: 0 }, next: null, slots: [], carry: null } };
   const card = sectionBaseRect(sec.virtual ? st.grid : (st.grids[sec.parent ?? ROOT] ?? DEFAULT_GRID), sec);
   if (!Number.isFinite(card.w) || !Number.isFinite(card.h)) {
     // a section whose tracks haven't arrived yet: lay out plainly, at full size
@@ -550,10 +562,12 @@ function flowAt(
   let x0 = 0;
   let limit = availW;
   const room = Number.isFinite(availH) ? Math.max(120, availH) : null;
+  const layout = sec.layout;
+  const gap = gapOf(layout);
   for (const side of ["left", "right"] as const) {
     const col = all.filter((o) => !o.float && o.side === side).sort((a, b) => a.bornAt - b.bornAt);
     if (!col.length) continue;
-    const slotH = room ? (room - FLOW_GAP * (col.length - 1)) / col.length : 0;
+    const slotH = room ? (room - gap * (col.length - 1)) / col.length : 0;
     let y = 0;
     let colW = 0;
     for (const o of col) {
@@ -571,17 +585,16 @@ function flowAt(
       colW = Math.max(colW, w * k);
       extW = Math.max(extW, x + w * k);
       extH = Math.max(extH, y + h * k);
-      y += (room ? slotH : h) + FLOW_GAP;
+      y += (room ? slotH : h) + gap;
     }
-    if (side === "left") x0 = colW + FLOW_GAP;
-    else limit = Math.max(x0 + 120, availW - colW - FLOW_GAP);
+    if (side === "left") x0 = colW + gap;
+    else limit = Math.max(x0 + 120, availW - colW - gap);
   }
   const docked = all.filter((o) => !o.float && !o.side).sort((a, b) => flowKey(a) - flowKey(b));
   // a card carried in the section is laid out at the place it would land, and the others make room for it
   const carried = !as && state.flowCarry?.sectionId === sectionId ? state.flowCarry : null;
   const from = carried ? docked.findIndex((o) => o.id === carried.id) : -1;
   if (carried && from >= 0) docked.splice(Math.max(0, Math.min(carried.index, docked.length - 1)), 0, ...docked.splice(from, 1));
-  let carry: FlowLattice["carry"] = null;
   // what the flow makes room for: floating cards that are locked into the grid. An unlocked card, and every card
   // of a free-floating section, lies over the others instead
   const floaters = all
@@ -590,76 +603,32 @@ function flowAt(
       const s = objectPixelSize(o);
       return { x: o.x, y: o.y, w: s.w, h: s.h };
     });
-  const collide = (x: number, y: number, w: number, h: number) =>
-    floaters.find(
-      (f) =>
-        x < f.x + f.w + FLOW_GAP &&
-        x + w + FLOW_GAP > f.x &&
-        y < f.y + f.h + FLOW_GAP &&
-        y + h + FLOW_GAP > f.y,
-    );
-
-  let x = x0;
-  let y = 0;
-  let shelfH = 0;
-  const shelves: { y: number; h: number }[] = [];
-  /** where the next card of this size goes: along the shelf, or onto a new one, round the floaters */
-  const place = (w: number, h: number) => {
-    let guard = 0;
-    while (guard++ < 80) {
-      if (x > x0 && x + w > limit) {
-        x = x0;
-        y += shelfH + FLOW_GAP;
-        shelfH = 0;
-        continue;
-      }
-      const hit = collide(x, y, w, h);
-      if (!hit) break;
-      const nextX = hit.x + hit.w + FLOW_GAP;
-      if (nextX + w <= limit) {
-        x = nextX;
-      } else {
-        x = x0;
-        y = Math.max(y + FLOW_GAP, hit.y + hit.h + FLOW_GAP);
-        shelfH = 0;
-      }
-    }
-    return { x, y };
-  };
-  const shelve = (top: number, h: number) => {
-    const last = shelves[shelves.length - 1];
-    if (last && last.y === top) last.h = Math.max(last.h, h);
-    else shelves.push({ y: top, h });
-  };
-  for (const o of docked) {
-    const { w, h } = objectPixelSize(o);
-    place(w, h);
-    out.set(o.id, { x, y });
-    if (carried?.id === o.id) carry = { x, y, w, h };
-    shelve(y, h);
-    extW = Math.max(extW, x + w);
-    extH = Math.max(extH, y + h);
-    x += w + FLOW_GAP;
-    shelfH = Math.max(shelfH, h);
-  }
+  // the flow itself, in the section's layout (direction, gap, justify, align, columns): lib/flowLayout.ts
+  const roomBox = { x0, limit, height: room ?? Infinity };
+  const boxes = docked.map((o) => objectPixelSize(o));
+  const packed = packFlow(boxes, roomBox, layout, floaters);
+  let carry: FlowLattice["carry"] = null;
+  docked.forEach((o, i) => {
+    const p = packed.pos[i];
+    out.set(o.id, p);
+    if (carried?.id === o.id) carry = { ...p, ...boxes[i] };
+  });
+  extW = Math.max(extW, packed.extent.w);
+  extH = Math.max(extH, packed.extent.h);
   for (const f of floaters) {
     extW = Math.max(extW, f.x + f.w);
     extH = Math.max(extH, f.y + f.h);
   }
-  const nextW = Math.min(NOTE_W, Math.max(120, limit - x0));
-  const at = place(nextW, NOTE_H);
-  // the slots after it, by the same packing: the rest of its row and FLOW_ROWS more (the lattice cuts them at the foot)
-  const slots: { x: number; y: number }[] = [];
-  const until = at.y + FLOW_ROWS * (NOTE_H + FLOW_GAP);
-  shelfH = Math.max(shelfH, NOTE_H);
-  for (let i = 0; i < 64; i++) {
-    x += nextW + FLOW_GAP;
-    const p = place(nextW, NOTE_H);
-    if (p.y > until) break;
-    slots.push({ ...p });
-    shelfH = Math.max(shelfH, NOTE_H);
-  }
-  const lattice: FlowLattice = { x0, limit, shelves, next: { ...at, w: nextW, h: NOTE_H }, slots, carry };
+  // where the next card (a new note's size) goes, and the places the cards after it would take: the rest of its line
+  // and FLOW_ROWS more lines (the lattice cuts them at the foot)
+  // on tracks a place is a whole cell: the cells a new note takes
+  const noteW = Math.min(NOTE_W, Math.max(120, limit - x0));
+  const slotBox = { w: cellOf(noteW, packed.tracks, gap), h: NOTE_H };
+  const across = layout?.dir === "column" && !layout.columns;
+  const end = packed.lines[packed.lines.length - 1];
+  const until = across ? (end ? end.x + end.w : x0) + FLOW_ROWS * (slotBox.w + gap) : (end ? end.y + end.h : 0) + FLOW_ROWS * (NOTE_H + gap);
+  const { next, slots } = flowSlots(boxes, roomBox, layout, floaters, slotBox, until);
+  const lattice: FlowLattice = { x0, limit, dir: layout?.dir ?? "row", gap, lines: packed.lines, tracks: packed.tracks, slot: slotBox, next, slots, carry };
   return { pos: out, scale, tall, lattice, extent: { w: extW + CONTENT_PAD * 2, h: extH + CONTENT_PAD * 2 } };
 }
 
@@ -680,16 +649,16 @@ export function flowIndexAt(id: string, px: number, py: number): number | null {
   const c = f.lattice.carry;
   const now = state.flowCarry?.id === id ? state.flowCarry.index : null;
   if (now !== null && c && px >= c.x && px <= c.x + c.w && py >= c.y && py <= c.y + c.h) return now;
+  // the others in flow order, where they stand now (round the place it would land)
   const others = objectsInSection(sec.id)
-    .filter((x) => x.id !== id && x.id !== sec.host && !x.pinned && !x.float && !x.side)
-    .sort((a, b) => (f.pos.get(a.id)?.y ?? 0) - (f.pos.get(b.id)?.y ?? 0) || (f.pos.get(a.id)?.x ?? 0) - (f.pos.get(b.id)?.x ?? 0));
-  for (let i = 0; i < others.length; i++) {
-    const p = f.pos.get(others[i].id);
-    if (!p) continue;
-    const s = objectPixelSize(others[i]);
-    if (py < p.y || (py <= p.y + s.h && px < p.x + s.w / 2)) return i;
-  }
-  return others.length;
+    .filter((x) => x.id !== id && x.id !== sec.host && !x.pinned && !x.float && !x.side && f.pos.has(x.id))
+    .sort((a, b) => flowKey(a) - flowKey(b));
+  return flowIndexAtPoint(
+    others.map((x) => ({ ...f.pos.get(x.id)!, ...objectPixelSize(x) })),
+    px,
+    py,
+    sec.layout,
+  );
 }
 
 /** a card is carried in its organized section: the others make room for it at `index` (null: it isn't any more) */
@@ -1101,7 +1070,7 @@ function emit() {
 
 // dev: let the browser console (and headless checks) read the live model
 // the test hooks: the dev server, and a build made for the e2e checks (E2E_BUILD sets VITE_E2E_HOOKS)
-if ((import.meta.env?.DEV || import.meta.env?.VITE_E2E_HOOKS) && typeof window !== "undefined") (window as unknown as { __foundation: unknown }).__foundation = { getState: () => state, setState: (p: Partial<AppState>) => set(p), workbook, sectionCardRect, expandSection };
+if ((import.meta.env?.DEV || import.meta.env?.VITE_E2E_HOOKS) && typeof window !== "undefined") (window as unknown as { __foundation: unknown }).__foundation = { getState: () => state, setState: (p: Partial<AppState>) => set(p), workbook, sectionCardRect, expandSection, sectionFlow };
 
 export function getState(): AppState {
   return state;
@@ -1429,7 +1398,7 @@ function withoutParent(s: Section): Section {
 }
 
 function sameSection(a: Section | undefined, b: Section): boolean {
-  return !!a && a.name === b.name && a.c0 === b.c0 && a.c1 === b.c1 && a.r0 === b.r0 && a.r1 === b.r1 && a.host === b.host && a.parent === b.parent && a.virtual === b.virtual && a.free === b.free;
+  return !!a && a.name === b.name && a.c0 === b.c0 && a.c1 === b.c1 && a.r0 === b.r0 && a.r1 === b.r1 && a.host === b.host && a.parent === b.parent && a.virtual === b.virtual && a.free === b.free && a.layout === b.layout;
 }
 
 function sameGrid(a: GridTracks, b: GridTracks): boolean {
@@ -2156,6 +2125,21 @@ export function splitSections(ids: string[], dir: "h" | "v") {
  * stands where it is put, and they may overlap). Going free, every card keeps the place it has now; going back,
  * they all rejoin the flow.
  */
+/**
+ * Lay an organized section out another way (2026-12-12, Josh: "a WYSWIG version of [flexbox] to lay things out and
+ * have them auto-layout in the section"): the direction its cards run, the gap between them, how each line is spread
+ * and its cards set, and the equal columns the room is cut into. Only the section is written; every card follows it,
+ * and a card floating on the section stays where it was put.
+ */
+export function setSectionLayout(id: string, patch: Partial<SectionLayout>) {
+  const s = state.sections[id];
+  if (!s || s.free) return;
+  const next = sectionLayoutFrom({ ...s.layout, ...patch });
+  if (sameLayout(s.layout, next)) return;
+  const { layout: _was, ...rest } = s;
+  set({ sections: { ...state.sections, [id]: next ? { ...rest, layout: next } : rest } });
+}
+
 export function setSectionFree(id: string, free: boolean) {
   const s = state.sections[id];
   if (!s || !!s.free === free) return;

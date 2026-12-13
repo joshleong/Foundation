@@ -7,10 +7,10 @@
  * moving or renaming a section never drops them. Fields the client owns are written from the store
  * alone (a host or parent removed here is removed there too); `virtual` is local and never written.
  */
-import { keepUnknown, type GridTracks, type SectionDoc } from "@foundation/protocol";
+import { keepUnknown, sectionLayoutFrom, type GridTracks, type SectionDoc, type SectionLayout } from "@foundation/protocol";
 
 /** the section fields the client writes from its own model */
-const OWNED = ["id", "name", "c0", "r0", "c1", "r1", "host", "parent", "grid", "virtual", "free", "archived", "archivedAt"] as const;
+const OWNED = ["id", "name", "c0", "r0", "c1", "r1", "host", "parent", "grid", "virtual", "free", "layout", "archived", "archivedAt"] as const;
 
 export interface SectionLike {
   id: string;
@@ -23,6 +23,7 @@ export interface SectionLike {
   parent?: string;
   virtual?: boolean;
   free?: boolean;
+  layout?: SectionLayout;
   /** off the grid with every card kept (protocol SectionDoc.archived); restored, both go */
   archived?: true;
   archivedAt?: number;
@@ -34,6 +35,8 @@ export function toSectionDoc(s: SectionLike, grid?: GridTracks): SectionDoc {
   if (s.parent) doc.parent = s.parent;
   if (grid) doc.grid = grid;
   if (s.free) doc.free = true;
+  const layout = sectionLayoutFrom(s.layout);
+  if (layout) doc.layout = layout;
   if (s.archived) {
     doc.archived = true;
     if (s.archivedAt) doc.archivedAt = s.archivedAt;

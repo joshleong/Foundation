@@ -48,6 +48,7 @@ import {
 import { useDockGuide } from "../lib/dockGuide";
 import { DockGuides } from "./DockGuides";
 import { FlowLattice } from "./FlowLattice";
+import { SectionLayoutEditor } from "./SectionLayoutEditor";
 import { Spring, presets } from "../physics/spring";
 import { TableView } from "./TableView";
 // MapLibre is ~1 MB: load it only when a board has a map
@@ -243,14 +244,14 @@ export const SectionView = memo(function SectionView({
       return m;
     },
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [objects, view.availW, view.sides, view.carry, section.id],
+    [objects, view.availW, view.sides, view.carry, section.id, section.layout],
   );
   // the cards docked to a side of the section: the scale each is drawn at there (store flowAt), and a getScale
   // for each that holds still between renders (a card's props don't change when a neighbour moves)
   const sideK = useMemo(() => sectionFlow(section.id).scale, [view.sides, objects, section.id]); // eslint-disable-line react-hooks/exhaustive-deps
   // how the organized grid lies and where the next card goes (FlowLattice); a free-floating section has none
   const organized = !section.free && !host && !isGrid && !mini;
-  const lattice = useMemo(() => (organized ? sectionFlow(section.id).lattice : null), [organized, objects, view.availW, view.sides, view.carry, section.id]); // eslint-disable-line react-hooks/exhaustive-deps
+  const lattice = useMemo(() => (organized ? sectionFlow(section.id).lattice : null), [organized, objects, view.availW, view.sides, view.carry, section.id, section.layout]); // eslint-disable-line react-hooks/exhaustive-deps
   const sideScales = useRef(new Map<string, { k: number; get: () => number }>());
   // a card made the section's height at its side: the same object between renders while neither it nor the height changes
   const sideCards = useRef(new Map<string, { of: AnyObject; as: AnyObject }>());
@@ -597,6 +598,7 @@ export const SectionView = memo(function SectionView({
         {!mini && (
           <div className="sec-face-tools">
             {!host && !isGrid && <LaySwitch free={!!section.free} onPick={(free) => setSectionFree(section.id, free)} disabled={!!activeBoard()?.isReadOnly} />}
+            {!host && !isGrid && !section.free && <SectionLayoutEditor sectionId={section.id} layout={section.layout} disabled={!!activeBoard()?.isReadOnly} />}
             <button
               ref={menuRef}
               type="button"

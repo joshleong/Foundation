@@ -27,6 +27,8 @@ import { parsePairs, tableOptionsSlice, useStoreSlice } from "../state/slices";
 import { Spring, Spring2D, presets } from "../physics/spring";
 import { countRender } from "../state/renders";
 import { startCarry, type Carry } from "../lib/carry";
+import { carriesInFlow, flowCarryEnd, flowHover, flowLand } from "../lib/flowCarry";
+import { setFlowCarry } from "../state/store";
 import { modHeld, putInUse } from "../lib/cardUse";
 import { keys } from "../lib/keys";
 import { useUi } from "../state/ui";
@@ -182,15 +184,17 @@ export const MapView = memo(function MapView({ map: meta, framePos, isActive, ge
     if (!dragRef.current.active) pos.to(framePos.x, framePos.y);
   }, [framePos.x, framePos.y, pos]);
 
-  const dragRef = useRef({ active: false, moved: false, startX: 0, startY: 0, origX: 0, origY: 0, carry: null as Carry | null });
+  const dragRef = useRef({ active: false, moved: false, fromFlow: false, startX: 0, startY: 0, origX: 0, origY: 0, carry: null as Carry | null });
 
   const onHeaderPointerDown = useCallback(
     (e: React.PointerEvent) => {
       if (e.button !== 0) return;
       if ((e.target as HTMLElement).closest("button, select")) return;
       e.stopPropagation();
-      if (!meta.float) setObjectFloat(meta.id, true); // grabbing undocks it
       const d = dragRef.current;
+      // in an organized section it stays in the flow while carried (lib/flowCarry.ts); anywhere else grabbing undocks it
+      d.fromFlow = carriesInFlow(meta.id);
+      if (!meta.float && !d.fromFlow) setObjectFloat(meta.id, true);
       d.active = true;
       d.moved = false;
       d.startX = e.clientX;
@@ -215,11 +219,15 @@ export const MapView = memo(function MapView({ map: meta, framePos, isActive, ge
         const card = anchor?.querySelector<HTMLElement>(".map-card");
         if (anchor && card) d.carry = startCarry(meta.id, anchor, card, e.clientX, e.clientY);
       }
-      if (d.carry?.move(e.clientX, e.clientY)) return;
+      if (d.carry?.move(e.clientX, e.clientY)) {
+        if (d.fromFlow) setFlowCarry(meta.id, null);
+        return;
+      }
+      if (d.fromFlow && d.moved) flowHover(meta.id, e.clientX, e.clientY, rootRef.current);
       const s = getScale();
       pos.to(d.origX + (e.clientX - d.startX) / s, d.origY + (e.clientY - d.startY) / s);
     },
-    [pos, getScale],
+    [pos, getScale, meta.id],
   );
   const onHeaderPointerUp = useCallback((e: React.PointerEvent) => {
     const d = dragRef.current;
@@ -228,8 +236,15 @@ export const MapView = memo(function MapView({ map: meta, framePos, isActive, ge
     rootRef.current?.classList.remove("dragging");
     const carry = d.carry;
     d.carry = null;
+    const flowTo = d.fromFlow ? flowCarryEnd(meta.id) : null;
     if (carry && (e.type === "pointercancel" ? (carry.cancel(), false) : carry.end(e.clientX, e.clientY))) {
       pos.set(d.origX, d.origY);
+      return;
+    }
+    if (d.fromFlow) {
+      // into the flow, at the place it was carried to (or back to its own); it glides into its slot
+      const rest = flowLand(meta.id, d.moved && e.type !== "pointercancel" ? flowTo : null) ?? { x: d.origX, y: d.origY };
+      pos.to(rest.x, rest.y);
       return;
     }
     moveMap(meta.id, pos.x.goal, pos.y.goal);

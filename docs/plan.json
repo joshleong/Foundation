@@ -3840,6 +3840,15 @@
       "area": "design",
       "status": "review",
       "body": "Josh, 2026-12-12: people notes with identity and profile picture, agents' comments, and a timeline that replays creation, with faces, small pictures of what was made and roomier controls.\n\nDone 2026-12-12 (SPEC §0.72). Held by e2e/people-notes.spec.ts, e2e/timeline-faces.spec.ts, server profile and trailmarks tests.\n\nOpen: the timeline names an agent acting through a token for its person, not the name its session goes by."
+    },
+    {
+      "id": "section-layout",
+      "title": "A section's layout set on the grid: direction, columns, gap, spread and alignment, its places drawn as a lattice, for every kind of card",
+      "kind": "plan",
+      "milestone": "primitives",
+      "area": "design",
+      "status": "review",
+      "body": "Josh, 2026-12-12: \"The grid system I think should be visualized as an actual grid of possible locations where you can place an item, and show the placement, it should apply to all primitives such as notes and tables. perhaps we can learn from flex box … it would be nice to have a WYSWIG version of that to lay things out and have them auto-layout in the section.\"\n\nDone 2026-12-12 (SPEC §0.72, DESIGN §5 How a section's cards lie): a flex-like model with equal tracks (protocol layout.ts, lib/flowLayout.ts), the picks on the section's face, the lattice of places, and tables and maps carried in the flow like every other card. Held by e2e/section-layout.spec.ts and test/flow-layout.test.ts. Evidence in docs/evidence/2026-12-12_section-layout/.\n\nOpen: Rune doesn't read the layout; a side's column isn't spread; agents' tools can't set a layout; a person's look in the packaged app."
     }
   ]
 }

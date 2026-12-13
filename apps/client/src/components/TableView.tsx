@@ -75,6 +75,8 @@ import {
 } from "../state/editing";
 import { Spring2D, presets } from "../physics/spring";
 import { startCarry, type Carry } from "../lib/carry";
+import { carriesInFlow, flowCarryEnd, flowHover, flowLand } from "../lib/flowCarry";
+import { setFlowCarry } from "../state/store";
 import { openContextMenu } from "./ContextMenu";
 import type { MenuItem } from "./menuLayout";
 import { formatValue } from "../lib/cellText";
@@ -180,7 +182,7 @@ export const TableView = memo(function TableView({ table, framePos, isActive, ge
     if (!dragRef.current.active) pos.to(framePos.x, framePos.y);
   }, [framePos.x, framePos.y, pos]);
 
-  const dragRef = useRef({ active: false, moved: false, startX: 0, startY: 0, origX: 0, origY: 0, carry: null as Carry | null });
+  const dragRef = useRef({ active: false, moved: false, fromFlow: false, startX: 0, startY: 0, origX: 0, origY: 0, carry: null as Carry | null });
 
   // ----- its corner, pulled: the card's size on the grid, its cells scrolling inside (2026-12-06) -----
   const sizing = useRef({ active: false, startX: 0, startY: 0, origW: 0, origH: 0 });
@@ -217,8 +219,10 @@ export const TableView = memo(function TableView({ table, framePos, isActive, ge
       if ((e.target as HTMLElement).closest("button, input")) return;
       e.stopPropagation();
       if (table.pinned) return; // pinned: it is the section's ground, and moves with the section
-      if (!table.float) setObjectFloat(table.id, true); // grabbing undocks it
       const d = dragRef.current;
+      // in an organized section it stays in the flow while carried (lib/flowCarry.ts); anywhere else grabbing undocks it
+      d.fromFlow = carriesInFlow(table.id);
+      if (!table.float && !d.fromFlow) setObjectFloat(table.id, true);
       d.active = true;
       d.moved = false;
       d.startX = e.clientX;
@@ -244,11 +248,15 @@ export const TableView = memo(function TableView({ table, framePos, isActive, ge
         const card = anchor?.querySelector<HTMLElement>(".table-card");
         if (anchor && card) d.carry = startCarry(table.id, anchor, card, e.clientX, e.clientY);
       }
-      if (d.carry?.move(e.clientX, e.clientY)) return;
+      if (d.carry?.move(e.clientX, e.clientY)) {
+        if (d.fromFlow) setFlowCarry(table.id, null);
+        return;
+      }
+      if (d.fromFlow && d.moved) flowHover(table.id, e.clientX, e.clientY, rootRef.current);
       const s = getScale();
       pos.to(d.origX + (e.clientX - d.startX) / s, d.origY + (e.clientY - d.startY) / s);
     },
-    [pos, getScale],
+    [pos, getScale, table.id],
   );
 
   const onHeaderPointerUp = useCallback((e: React.PointerEvent) => {
@@ -258,8 +266,15 @@ export const TableView = memo(function TableView({ table, framePos, isActive, ge
     rootRef.current?.classList.remove("dragging");
     const carry = d.carry;
     d.carry = null;
+    const flowTo = d.fromFlow ? flowCarryEnd(table.id) : null;
     if (carry && (e.type === "pointercancel" ? (carry.cancel(), false) : carry.end(e.clientX, e.clientY))) {
       pos.set(d.origX, d.origY);
+      return;
+    }
+    if (d.fromFlow) {
+      // into the flow, at the place it was carried to (or back to its own); it glides into its slot
+      const rest = flowLand(table.id, d.moved && e.type !== "pointercancel" ? flowTo : null) ?? { x: d.origX, y: d.origY };
+      pos.to(rest.x, rest.y);
       return;
     }
     moveTable(table.id, pos.x.goal, pos.y.goal);

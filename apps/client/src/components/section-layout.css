@@ -1,0 +1,153 @@
+/* A section's layout (SectionLayoutEditor.tsx) and the lattice's own parts for it (FlowLattice.tsx).
+   DESIGN §5 "How a section's cards lie". Tokens only. */
+
+/* the equal tracks a layout's columns cut the room into: quiet columns of paper, the places a card can start */
+.flow-track {
+  position: absolute;
+  border-radius: var(--radius-card);
+  background: color-mix(in srgb, var(--color-frost) 3%, transparent);
+  box-shadow:
+    inset 1px 0 0 color-mix(in srgb, var(--color-frost) 7%, transparent),
+    inset -1px 0 0 color-mix(in srgb, var(--color-frost) 7%, transparent);
+}
+/* a column flow wraps at the section's foot */
+.flow-edge.is-foot {
+  height: 0;
+  border-left: 0;
+  border-top: 2px dashed var(--line);
+}
+
+/* the lattice shows while the layout is being set, as it does while a card is carried */
+.section-card:has(.sec-lay-pop) .flow-lattice {
+  opacity: 1;
+}
+
+.sec-lay-edit {
+  position: relative;
+  display: inline-flex;
+  margin-right: var(--space-2);
+}
+.sec-lay-btn.is-on,
+.sec-lay-btn[data-sec-layout-set] {
+  color: var(--ink);
+}
+.sec-lay-btn.is-on {
+  background: var(--paper-raised);
+  box-shadow: inset 0 0 0 1px var(--face-line);
+}
+
+/* the card of picks: under the face's tools, on raised paper, one hairline and the pill's shadow */
+.sec-lay-pop {
+  position: absolute;
+  top: calc(100% + var(--space-3));
+  right: 0;
+  z-index: 6;
+  display: grid;
+  gap: var(--space-3);
+  padding: var(--space-4);
+  border-radius: var(--radius-pane);
+  background: var(--paper-raised);
+  box-shadow:
+    inset 0 0 0 1px var(--face-line),
+    var(--shadow-pill);
+  cursor: default;
+  transform-origin: top right;
+  animation: sec-lay-in var(--dur-quick) var(--ease-out-soft);
+}
+@keyframes sec-lay-in {
+  from {
+    opacity: 0;
+    transform: translateY(-4px) scale(0.98);
+  }
+}
+.sec-lay-row {
+  display: grid;
+  grid-template-columns: 58px auto;
+  align-items: center;
+  gap: var(--space-3);
+}
+.sec-lay-name {
+  font: 600 var(--text-11) / 1 var(--font-sans);
+  color: var(--color-dim);
+  white-space: nowrap;
+}
+/* one row of picks in one hairline, the one in force on the face's paper with its ring (Grid / Free's look) */
+.sec-lay-seg {
+  display: inline-flex;
+  gap: 1px;
+  padding: 1px;
+  justify-self: start;
+  border-radius: var(--radius-card);
+  box-shadow: inset 0 0 0 1px var(--line);
+}
+.sec-lay-opt {
+  min-width: 26px;
+  height: 26px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  padding: 0 6px;
+  border: 0;
+  border-radius: calc(var(--radius-card) - 1px);
+  background: transparent;
+  color: var(--ink-soft);
+  font: 600 var(--text-12) / 1 var(--font-sans);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+  transition: transform var(--dur-press) var(--ease-out-soft);
+}
+.sec-lay-opt > svg {
+  transition: transform var(--dur-quick) var(--ease-out-soft);
+}
+@media (hover: hover) {
+  .sec-lay-opt:not(:disabled, .is-on):hover {
+    background: color-mix(in srgb, var(--color-frost) 8%, transparent);
+    color: var(--ink);
+  }
+}
+.sec-lay-opt:not(:disabled):active {
+  transform: scale(0.94);
+}
+.sec-lay-opt.is-on {
+  color: var(--ink);
+  background: color-mix(in srgb, var(--color-frost) 9%, transparent);
+  box-shadow: inset 0 0 0 1px var(--face-line);
+  cursor: default;
+}
+.sec-lay-opt:disabled:not(.is-on) {
+  opacity: 0.45;
+  cursor: default;
+}
+.sec-lay-opt:disabled.is-on {
+  cursor: default;
+}
+.sec-lay-opt:focus-visible,
+.sec-lay-reset:focus-visible {
+  outline: 2px solid var(--color-pulse);
+  outline-offset: 1px;
+}
+.sec-lay-reset {
+  justify-self: start;
+  padding: var(--space-1) 0;
+  border: 0;
+  background: transparent;
+  color: var(--color-dim);
+  font: 600 var(--text-11) / 1.4 var(--font-sans);
+  cursor: pointer;
+}
+@media (hover: hover) {
+  .sec-lay-reset:hover {
+    color: var(--ink);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .sec-lay-pop {
+    animation: none;
+  }
+  .sec-lay-opt > svg {
+    transition: none;
+  }
+}

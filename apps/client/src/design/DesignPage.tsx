@@ -52,6 +52,10 @@ import { TraceView, type TraceRun } from "../characters/RunTrace";
 import type { TrailLane } from "../trail/model";
 import { FitGlyph, LayoutGlyph, LaySwitch } from "../components/SectionView";
 import { FlowLattice } from "../components/FlowLattice";
+import { SectionLayoutEditor } from "../components/SectionLayoutEditor";
+import { cellOf, flowSlots, gapOf, packFlow, type Box } from "../lib/flowLayout";
+import type { FlowLattice as Lattice } from "../state/store";
+import type { SectionLayout } from "@foundation/protocol";
 import { ArchiveGlyph, MoreGlyph, SectionToolsGlyph, ToolSheetBody, TrashGlyph, VM_CHOICES, VmGlyph, VmMenuBody, sectionTools } from "../components/SectionTools";
 import { SectionStartBody } from "../components/SectionStartPicker";
 import type { Section } from "../state/store";
@@ -1188,9 +1192,7 @@ function DesignSections() {
               </div>
               <div className="section-body" style={{ position: "relative", height: 378 }}>
                 <div className="section-content" style={{ transform: "scale(0.5)", transformOrigin: "0 0", width: 1600, height: 756 }}>
-                  <FlowLattice lattice={{ x0: 0, limit: 1500, shelves: [{ y: 0, h: 220 }], next: { x: 1012, y: 0, w: 480, h: 320 }, slots: [{ x: 0, y: 346 }, { x: 506, y: 346 }, { x: 1012, y: 346 }], carry: null }} height={756} />
-                  <div className="design-lattice-card" style={{ left: 28, top: 28, width: 480, height: 220 }} />
-                  <div className="design-lattice-card" style={{ left: 534, top: 28, width: 452, height: 180 }} />
+                  <SpecLattice boxes={SPEC_CARDS} height={756} />
                 </div>
               </div>
             </div>
@@ -1204,14 +1206,34 @@ function DesignSections() {
               </div>
               <div className="section-body" style={{ position: "relative", height: 378 }}>
                 <div className="section-content is-carrying" style={{ transform: "scale(0.5)", transformOrigin: "0 0", width: 1600, height: 756 }}>
-                  <FlowLattice lattice={{ x0: 0, limit: 1500, shelves: [{ y: 0, h: 220 }], next: { x: 1012, y: 0, w: 480, h: 320 }, slots: [{ x: 1012, y: 0 }, { x: 0, y: 346 }, { x: 506, y: 346 }, { x: 1012, y: 346 }], carry: { x: 0, y: 0, w: 480, h: 220 } }} height={756} />
-                  <div className="design-lattice-card" style={{ left: 534, top: 28, width: 452, height: 180 }} />
+                  <SpecLattice boxes={SPEC_CARDS} height={756} carry={0} />
                   <div className="design-lattice-card is-held" style={{ left: 760, top: 150, width: 480, height: 220 }} />
                 </div>
               </div>
             </div>
             <div className="effect-label">Grid, a card carried in it: the card stays in the flow. The place under the pointer is a ghost marked Lands here, the other cards make room for it as it moves, and letting go puts the card there for everyone. At a side's edge it docks there instead; out of the section it is carried to another</div>
           </div>
+          {SPEC_LAYOUTS.map((s) => (
+            <div className="oncall-cell" key={s.label} data-design-section-layout>
+              <div className="section-card oncall-static oncall-section active" style={{ width: 800, height: 420 }} data-chrome="rest">
+                <div className="section-header" style={{ height: 42 }}>
+                  <span className="section-name">Design</span>
+                  <span className="section-count">{SPEC_MIX.length}</span>
+                  <div className="sec-face-tools">
+                    <LaySwitch free={false} onPick={() => {}} />
+                    <SectionLayoutEditor sectionId="design-specimen" layout={s.layout} startOpen={s.open} />
+                    <span className="sec-face-btn sec-menu"><SectionToolsGlyph /></span>
+                  </div>
+                </div>
+                <div className="section-body" style={{ position: "relative", height: 378 }}>
+                  <div className="section-content" style={{ transform: "scale(0.5)", transformOrigin: "0 0", width: 1600, height: 756 }}>
+                    <SpecLattice boxes={SPEC_MIX} height={756} layout={s.layout} />
+                  </div>
+                </div>
+              </div>
+              <div className="effect-label">{s.label}</div>
+            </div>
+          ))}
           <SectionRibbonSpecimens />
           <div className="oncall-cell">
             <div className="tool-sheet section-start-sheet is-static" role="menu" aria-label="Start the new section as">
@@ -4171,5 +4193,43 @@ function ToolbarSpecimens() {
         </div>
       ))}
     </div>
+  );
+}
+
+/** cards on a specimen section (content px): a picture-sized card and a smaller one, and a mix of every kind */
+const SPEC_CARDS: Box[] = [
+  { w: 480, h: 220 },
+  { w: 452, h: 180 },
+];
+const SPEC_MIX: Box[] = [
+  { w: 280, h: 200 },
+  { w: 640, h: 300 },
+  { w: 280, h: 160 },
+  { w: 420, h: 260 },
+  { w: 280, h: 200 },
+];
+const SPEC_LAYOUTS: { label: string; layout: SectionLayout; open?: boolean }[] = [
+  {
+    label:
+      "Layout, being set: the button beside Grid / Free opens five rows of picks, Flow (across or down), Columns, Gap, Spread (each line from its start, centred, to its end, or with the space between) and Align (the cards across their line). Each pick lays the cards out at once for everyone, and while it is open the lattice shows the places it makes: here three equal columns, each card on a track and spanning what its width needs",
+    layout: { columns: 3 },
+    open: true,
+  },
+  { label: "Across, centred, cards set to the middle of their row, gap Airy: each row spreads from the middle and the slots after the cards follow it", layout: { justify: "center", align: "center", gap: 48 } },
+  { label: "Down with four columns: each card takes the shortest track (a wall), and the slots below are where the next cards go", layout: { dir: "column", columns: 4 } },
+];
+
+/** a lattice laid out by the section's own packer (lib/flowLayout.ts), with the cards drawn where it puts them */
+function SpecLattice({ boxes, height, layout, carry }: { boxes: Box[]; height: number; layout?: SectionLayout; carry?: number }) {
+  const room = { x0: 0, limit: 1500, height: height - 56 };
+  const p = packFlow(boxes, room, layout);
+  const slot = { w: cellOf(280, p.tracks, gapOf(layout)), h: 200 };
+  const { next, slots } = flowSlots(boxes, room, layout, [], slot, height);
+  const lattice: Lattice = { x0: 0, limit: 1500, dir: layout?.dir ?? "row", gap: gapOf(layout), lines: p.lines, tracks: p.tracks, slot, next, slots, carry: carry === undefined ? null : { ...p.pos[carry], ...boxes[carry] } };
+  return (
+    <>
+      <FlowLattice lattice={lattice} height={height} />
+      {boxes.map((b, i) => (i === carry ? null : <div key={i} className="design-lattice-card" style={{ left: 28 + p.pos[i].x, top: 28 + p.pos[i].y, width: b.w, height: b.h }} />))}
+    </>
   );
 }

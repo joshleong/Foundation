@@ -1,7 +1,8 @@
 import { ReactNode, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { AnimatePresence, motion } from "motion/react";
 import { getUi } from "../state/ui";
-import { CONTENT_PAD, MINI_HEADER, cardPlace, dropInFlow, effectivePos, flowIndexAt, getObject, getState, liveObjPos, requestSnap, sectionById, setActiveObject, setFlowCarry, setObjectFloat, setObjectFolded, setObjectPlace, setObjectSide } from "../state/store";
+import { MINI_HEADER, cardPlace, effectivePos, getObject, liveObjPos, requestSnap, setActiveObject, setFlowCarry, setObjectFloat, setObjectFolded, setObjectPlace, setObjectSide } from "../state/store";
+import { carriesInFlow, flowCarryEnd, flowHover, flowLand } from "../lib/flowCarry";
 import { openNeuron } from "../neuron/open";
 import { NeuronGlyph } from "../neuron/NeuronGlyph";
 import { dockClear, dockDrop, dockHover } from "../lib/dockGuide";
@@ -285,8 +286,7 @@ export function ObjectFrame({
         // in an organized section a card in the flow stays in it while carried: the others make room where it would
         // land, and it lands there (2026-12-12, Josh: "I don't see a ghost of the place where the object will land or
         // the flow system"). Anywhere else, grabbing it floats it, as before
-        const sec = was ? sectionById(was.sectionId) : undefined;
-        d.fromFlow = !!was && !float && !was.side && !was.pinned && !!sec && !sec.free && sec.host !== id && getUi().role !== "viewer";
+        d.fromFlow = carriesInFlow(id);
         if (was?.side && !was.float) {
           // off a side it is drawn at its own place and scale again: it starts from where it stood
           const p = effectivePos(was);
@@ -339,8 +339,7 @@ export function ObjectFrame({
     const carry = d.carry;
     d.carry = null;
     // where it was carried to in its flow (if it was), and the flow stops making room
-    const flowTo = d.fromFlow && getState().flowCarry?.id === id ? getState().flowCarry!.index : null;
-    if (d.fromFlow) setFlowCarry(id, null);
+    const flowTo = d.fromFlow ? flowCarryEnd(id) : null;
     // let go over a card that takes it: it went into that card, and its own goes (MediaView: a stack)
     if (d.moved && e.type !== "pointercancel" && dropRef.current?.drop()) {
       dockClear();
@@ -367,9 +366,7 @@ export function ObjectFrame({
     if (d.moved && d.fromFlow) {
       // into the flow, at the place it was carried to (or back to its own); it glides into its slot
       d.dragged = true;
-      if (flowTo !== null && e.type !== "pointercancel") dropInFlow(id, flowTo);
-      const now = getObject(id);
-      const rest = now ? effectivePos(now) : { x: d.origX, y: d.origY };
+      const rest = flowLand(id, e.type !== "pointercancel" ? flowTo : null) ?? { x: d.origX, y: d.origY };
       spring.to(rest.x, rest.y);
       return;
     }
@@ -685,12 +682,3 @@ export function ObjectFrame({
   );
 }
 
-/** a card carried in its organized section: the place in the flow under the pointer (store.flowIndexAt) */
-function flowHover(id: string, clientX: number, clientY: number, anchor: HTMLElement | null) {
-  const content = anchor?.closest<HTMLElement>(".section-content");
-  if (!anchor || !content) return setFlowCarry(id, null);
-  const k = anchor.offsetWidth ? anchor.getBoundingClientRect().width / anchor.offsetWidth : 1;
-  const r = content.getBoundingClientRect();
-  const at = flowIndexAt(id, (clientX - r.left) / (k || 1) - CONTENT_PAD, (clientY - r.top) / (k || 1) - CONTENT_PAD);
-  setFlowCarry(id, at);
-}
