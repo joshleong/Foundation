@@ -21,7 +21,9 @@ import type { ReviewDoc, ReviewEvent } from "./reviews.ts";
 import type { CadNote } from "./cadnotes.ts";
 import type { CheckItem, ChecklistDoc } from "./checklists.ts";
 import type { MachineHosted } from "./hosted.ts";
+import type { SectionLayout } from "./layout.ts";
 export * from "./characters.ts";
+export * from "./layout.ts";
 export * from "./collections.ts";
 export * from "./chat.ts";
 export * from "./replay.ts";
@@ -165,6 +167,11 @@ export interface SectionDoc extends SectionV7Fields {
    * Unset, the section is an organized grid: cards flow, and a floating card is flowed around.
    */
   free?: boolean;
+  /**
+   * How an organized section lays its cards out (2026-12-12; layout.ts): direction, gap, justify, align, columns.
+   * Unset, the flow it always had. Read through `sectionLayoutFrom` (any device writes it).
+   */
+  layout?: SectionLayout;
   /**
    * Archived (2026-12-09, Josh: "archive … instead of delete"): the section is off its grid, as a removed one is, but
    * every card, cell, wire and file in it is kept, and it can be brought back. Its spans (and `parent`) are where it

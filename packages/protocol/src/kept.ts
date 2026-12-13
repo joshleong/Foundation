@@ -18,6 +18,7 @@
 
 import * as Y from "yjs";
 import { CAD_NOTES_SHOWN, cadNoteFrom, cadNotesByCard, setCadNote, type CadNote } from "./cadnotes.ts";
+import { sectionLayoutFrom } from "./layout.ts";
 import { boardMaps, noteTextOf, readTracks, setNoteText, tableCellMap, tableCellsOf, type GridTracks, type LinkDoc, type MapDoc, type MediaDoc, type NoteDoc, type PanelDoc, type PanelKind, type Port, type SectionDoc, type TableDoc } from "./index.ts";
 
 export const KEPT_GRID_FORMAT = "foundation.kept-grid";
@@ -121,7 +122,7 @@ function sectionFrom(v: unknown): SectionDoc | null {
   const sid = id(v.id);
   const name = str(v.name);
   if (!sid || name === undefined || !int(v.c0, 0, MAX_TRACKS) || !int(v.r0, 0, MAX_TRACKS) || !int(v.c1, 0, MAX_TRACKS) || !int(v.r1, 0, MAX_TRACKS) || v.c1 < v.c0 || v.r1 < v.r0) return null;
-  return clean<SectionDoc>({ id: sid, name, c0: v.c0, r0: v.r0, c1: v.c1, r1: v.r1, host: id(v.host), parent: id(v.parent), grid: gridOf(v.grid), free: v.free === true ? true : undefined });
+  return clean<SectionDoc>({ id: sid, name, c0: v.c0, r0: v.r0, c1: v.c1, r1: v.r1, host: id(v.host), parent: id(v.parent), grid: gridOf(v.grid), free: v.free === true ? true : undefined, layout: sectionLayoutFrom(v.layout) });
 }
 
 /** the fields every card has */
