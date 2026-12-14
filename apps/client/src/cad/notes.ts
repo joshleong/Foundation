@@ -47,6 +47,12 @@ export function putCadNote(card: string, note: Omit<CadNote, "by" | "at">) {
   if (here) holdCadNotes(card, [...here, { ...note, by: "You", at: Date.now() }]);
   else activeBoard()?.putCadNote(card, note);
 }
+/** a note changed (moved, its words or voice): written whole, keeping who made it and when */
+export function reviseCadNote(card: string, note: CadNote) {
+  const here = held.get(card);
+  if (here) holdCadNotes(card, here.map((n) => (n.id === note.id ? note : n)));
+  else activeBoard()?.reviseCadNote(card, note);
+}
 export function dropCadNote(card: string, id: string) {
   const here = held.get(card);
   if (here)

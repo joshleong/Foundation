@@ -17,7 +17,7 @@
  */
 
 import * as Y from "yjs";
-import { CAD_NOTES_SHOWN, cadNoteFrom, cadNotesByCard, setCadNote, type CadNote } from "./cadnotes.ts";
+import { CAD_NOTES_SHOWN, cadNoteFiles, cadNoteFrom, cadNotesByCard, setCadNote, type CadNote } from "./cadnotes.ts";
 import { gridPlaceFrom, sectionLayoutFrom } from "./layout.ts";
 import { boardMaps, noteTextOf, readTracks, setNoteText, tableCellMap, tableCellsOf, type GridTracks, type LinkDoc, type MapDoc, type MediaDoc, type NoteDoc, type PanelDoc, type PanelKind, type Port, type SectionDoc, type TableDoc } from "./index.ts";
 
@@ -377,6 +377,7 @@ export function keepGrid(doc: Y.Doc, o: { name: string; builtBy: string[]; keptA
       }
     }
     if (c.kind === "panel" && c.fileId) files.add(c.fileId);
+    if (c.kind === "panel") for (const f of cadNoteFiles(c.drawn ?? [])) files.add(f);
   }
   const schema = m.meta.get("schema");
   const order = (a: { id: string }, b: { id: string }) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0);

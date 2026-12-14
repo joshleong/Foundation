@@ -8,6 +8,7 @@ import { AXES, HOME, ISO, axisVec, ballOf, between, eyeOf, facing, fitted, lay, 
 import { CUT_MAX, CUT_MIN, clampCut, crossings, cutFacing, cutPlace, cutPlane } from "../src/cad/section";
 import { keptStroke, nearLine, thinned } from "../src/cad/stroke";
 import { parseView } from "../src/cad/view";
+import { middleOf, pinOf, says, shifted, toward } from "../src/cad/move";
 
 const ENDS: AxisEnd[] = ["+x", "+y", "+z", "-x", "-y", "-z"];
 const near = (a: readonly number[], b: readonly number[], eps = 1e-9) => a.every((v, i) => Math.abs(v - b[i]) < eps);
@@ -133,4 +134,19 @@ test("a kept view is read as untrusted: what isn't one is the default", () => {
   assert.equal(parseView(JSON.stringify({ up: "+w" })).up, null);
   const cut = parseView(JSON.stringify({ cut: { axis: "y", at: 7, flip: true } })).cut;
   assert.deepEqual(cut, { axis: "y", at: CUT_MAX, flip: true, fill: true });
+});
+
+test("a drawn note moves whole: every point by one step, toward the eye along it, and keeps what it says", () => {
+  const n = { id: "a", kind: "ink" as const, on: "surface" as const, ink: "rose" as const, points: [0, 0, 0, 10, 0, 0, 10, 5, 0], from: [0, 0, 1] as Vec3, text: "Chamfer", by: "Ada", at: 1 };
+  const m = shifted(n, [1, 2, 3]);
+  assert.deepEqual(m.points, [1, 2, 3, 11, 2, 3, 11, 7, 3]);
+  assert.equal(m.text, "Chamfer");
+  assert.deepEqual(n.points, [0, 0, 0, 10, 0, 0, 10, 5, 0], "the note itself is left as it was");
+  assert.deepEqual(toward([0, 0, 1], 50, 0.03), [0, 0, 1.5]);
+  assert.deepEqual(toward([0, 0, 1], 50, -0.03), [-0, -0, -1.5]);
+  assert.deepEqual(middleOf(n), [5, 2.5, 0]);
+  assert.deepEqual(pinOf(n), [10, 5, 0], "a stroke says it at its end");
+  assert.equal(says(n), true);
+  assert.equal(says({ ...n, text: undefined }), false);
+  assert.equal(says({ ...n, text: undefined, voice: { fileId: "f", ms: 900, mime: "audio/webm" } }), true);
 });

@@ -256,33 +256,42 @@ body.is-connecting .cad-gizmo {
   left: 0;
   width: 0;
   height: 0;
-  padding: 0;
-  border: 0;
-  background: none;
   font: 500 var(--text-12) / 1.3 var(--font-sans);
   text-align: left;
-  cursor: pointer;
 }
-.cad-pin i {
+.cad-pin-dot {
   position: absolute;
   top: -5px;
   left: -5px;
   width: 10px;
   height: 10px;
   box-sizing: border-box;
+  padding: 0;
   border: 2px solid var(--color-raise);
   border-radius: 50%;
   background: var(--cad-ink);
+  cursor: pointer;
   pointer-events: auto;
 }
-.cad-pin span {
+/* on a stroke the line itself marks the place: the dot is smaller, at its end */
+.cad-pin.is-on-stroke .cad-pin-dot {
+  top: -4px;
+  left: -4px;
+  width: 8px;
+  height: 8px;
+}
+.cad-pin > span {
   position: absolute;
   left: 12px;
   top: var(--drop, 0px);
   translate: 0 -50%;
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
   width: max-content;
-  max-width: min(var(--room, 180px), 200px);
+  max-width: min(var(--room, 180px), 220px);
   box-sizing: border-box;
+  min-height: 22px;
   padding: 3px var(--space-3);
   border-radius: var(--radius-paper);
   border-left: 2px solid var(--cad-ink);
@@ -290,24 +299,325 @@ body.is-connecting .cad-gizmo {
   box-shadow: var(--shadow-sheet);
   color: var(--color-frost);
   overflow-wrap: anywhere;
+  cursor: pointer;
   pointer-events: auto;
 }
-.cad-pin.is-left span {
+.cad-pin > span b {
+  font-weight: 500;
+}
+.cad-pin.is-left > span {
   left: auto;
   right: 12px;
 }
-.cad-pin:focus-visible {
-  outline: none;
+.cad-pin.is-picked > span,
+.cad-pin.is-picked .cad-pin-dot {
+  box-shadow:
+    0 0 0 2px color-mix(in srgb, var(--color-pulse) 45%, transparent),
+    var(--shadow-sheet);
 }
-.cad-pin:focus-visible span {
+.cad-pin-dot:focus-visible {
   outline: 2px solid var(--color-pulse);
+  outline-offset: 2px;
 }
 /* a small card: the dots alone, the words when one is pointed at (and in its tip) */
 @container cad (max-width: 300px) {
-  .cad-pin:not(:hover, :focus-visible) span {
+  .cad-pin:not(:hover, :focus-within) > span {
     visibility: hidden;
   }
 }
+
+/* a voice note where the words are: play, and how long */
+.cad-voice {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  flex: none;
+}
+.cad-voice-play {
+  display: grid;
+  place-items: center;
+  width: 20px;
+  height: 20px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: var(--cad-ink);
+  color: var(--color-over-room);
+  cursor: pointer;
+}
+.cad-voice-play svg {
+  width: 10px;
+  height: 10px;
+  fill: currentColor;
+  stroke: currentColor;
+  stroke-width: 1.6;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.cad-voice-time {
+  color: var(--color-mist);
+  font: 500 var(--text-11) / 1 var(--font-sans);
+  font-variant-numeric: tabular-nums;
+}
+
+/* ---------- the picked note's bar (cad/CadNoteBar.tsx) ---------- */
+
+.cad-note-bar {
+  position: absolute;
+  z-index: 3;
+  top: 0;
+  left: 0;
+  display: grid;
+  gap: var(--space-2);
+  padding: var(--space-1);
+  border-radius: var(--radius-pane);
+  background: var(--color-raise);
+  box-shadow: var(--shadow-lift);
+  color: var(--color-mist);
+}
+.cad-note-tools {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+}
+.cad-note-tools button {
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-paper);
+  background: none;
+  color: inherit;
+  cursor: pointer;
+  transition: transform var(--dur-press) var(--ease-out-soft);
+}
+@media (hover: hover) {
+  .cad-note-tools button:hover {
+    background: color-mix(in srgb, var(--color-frost) 8%, transparent);
+    color: var(--color-frost);
+  }
+}
+.cad-note-tools button:active {
+  transform: scale(0.92);
+}
+.cad-note-tools button[aria-pressed="true"] {
+  color: var(--color-frost);
+  background: color-mix(in srgb, var(--color-frost) 8%, transparent);
+}
+.cad-note-tools button:focus-visible {
+  outline: 2px solid var(--color-pulse);
+  outline-offset: -2px;
+}
+.cad-note-tools svg {
+  width: 16px;
+  height: 16px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.3;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.cad-note-sep {
+  width: 1px;
+  height: 16px;
+  margin: 0 2px;
+  background: var(--color-line);
+}
+.cad-note-words,
+.cad-note-voice {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  padding: 0 var(--space-1) var(--space-1);
+}
+.cad-note-words input {
+  flex: 1;
+  min-width: 140px;
+  height: 28px;
+  box-sizing: border-box;
+  padding: 0 var(--space-3);
+  border: 1px solid var(--color-line);
+  border-radius: var(--radius-card);
+  background: var(--color-abyss);
+  color: var(--color-frost);
+  font: 400 var(--text-12) / 1 var(--font-sans);
+  outline: none;
+}
+.cad-note-words input:focus-visible {
+  border-color: var(--color-pulse);
+}
+.cad-note-voice .voice-player {
+  flex: 1;
+  min-width: 160px;
+}
+.cad-rec i {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--color-bad);
+}
+.cad-rec.is-on i {
+  border-radius: 1px;
+}
+.cad-rec-meter {
+  width: 48px;
+  height: 6px;
+  border-radius: var(--radius-pill);
+  background: linear-gradient(to right, var(--color-bad) calc(var(--level, 0) * 100%), color-mix(in srgb, var(--color-frost) 12%, transparent) 0);
+}
+.cad-rec-time {
+  color: var(--color-frost);
+  font: 500 var(--text-12) / 1 var(--font-sans);
+  font-variant-numeric: tabular-nums;
+}
+.cad-rec-fail {
+  max-width: 260px;
+  color: var(--color-warn);
+  font-size: var(--text-12);
+}
+
+/* ---------- the part's specs, in full screen (CadTools.tsx CadSpecSheet) ---------- */
+
+.cad-specs {
+  position: absolute;
+  z-index: 2;
+  top: var(--space-5);
+  left: var(--space-5);
+  display: grid;
+  grid-template-columns: auto auto;
+  gap: var(--space-2) var(--space-5);
+  margin: 0;
+  padding: var(--space-4) var(--space-5);
+  border-radius: var(--radius-pane);
+  background: color-mix(in srgb, var(--color-raise) 88%, transparent);
+  box-shadow: var(--shadow-sheet);
+  font: 500 var(--text-12) / 1.2 var(--font-sans);
+  font-variant-numeric: tabular-nums;
+  pointer-events: none;
+}
+.cad-specs > div {
+  display: contents;
+}
+.cad-specs dt {
+  color: var(--color-mist);
+}
+.cad-specs dd {
+  margin: 0;
+  color: var(--color-frost);
+  text-align: right;
+}
+.cad-specs .is-x dt,
+.cad-specs .is-y dt,
+.cad-specs .is-z dt {
+  color: var(--axis);
+  font-weight: 700;
+}
+.cad-specs .is-x {
+  --axis: var(--axis-x);
+}
+.cad-specs .is-y {
+  --axis: var(--axis-y);
+}
+.cad-specs .is-z {
+  --axis: var(--axis-z);
+}
+
+/* ---------- a slider drawn with care (cad/CadSlider.tsx) ---------- */
+
+/* the groove is the part from its low side to its high: what stays is solid in the axis's colour, what goes is faint;
+   ticks at the quarters, the half a little taller; the thumb a pill on a rim of paper with a grip */
+.cad-slider {
+  position: relative;
+  flex: 1;
+  min-width: 56px;
+  height: 28px;
+  margin: 0 var(--space-3);
+  cursor: ew-resize;
+  touch-action: none;
+  outline: none;
+  --axis: var(--color-frost);
+}
+.cad-slider-groove {
+  position: absolute;
+  top: 50%;
+  left: 0;
+  right: 0;
+  height: 4px;
+  margin-top: -2px;
+  overflow: hidden;
+  border-radius: var(--radius-pill);
+  background: color-mix(in srgb, var(--color-frost) 13%, transparent);
+}
+.cad-slider-fill {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 0;
+  width: var(--at);
+  background: color-mix(in srgb, var(--axis) 70%, transparent);
+}
+.cad-slider.is-keep-high .cad-slider-fill {
+  left: var(--at);
+  width: auto;
+  right: 0;
+}
+.cad-slider-tick {
+  position: absolute;
+  top: calc(50% + 5px);
+  width: 1px;
+  height: 4px;
+  margin-left: -0.5px;
+  background: color-mix(in srgb, var(--color-frost) 30%, transparent);
+}
+.cad-slider-tick.is-half {
+  top: calc(50% + 4px);
+  height: 6px;
+  background: color-mix(in srgb, var(--color-frost) 45%, transparent);
+}
+.cad-slider-thumb {
+  position: absolute;
+  top: 50%;
+  left: var(--at);
+  width: 12px;
+  height: 22px;
+  margin: -11px 0 0 -6px;
+  box-sizing: border-box;
+  display: grid;
+  place-items: center;
+  border: 2px solid var(--color-raise);
+  border-radius: var(--radius-pill);
+  background: var(--axis);
+  box-shadow: var(--shadow-sheet);
+  transition: scale var(--dur-quick) var(--ease-out-soft);
+}
+/* the grip: two short lines in the paper's colour */
+.cad-slider-thumb i {
+  width: 4px;
+  height: 8px;
+  border-left: 1px solid color-mix(in srgb, var(--color-raise) 80%, transparent);
+  border-right: 1px solid color-mix(in srgb, var(--color-raise) 80%, transparent);
+  box-sizing: border-box;
+}
+.cad-slider.is-held .cad-slider-thumb {
+  scale: 1.12;
+}
+.cad-slider:focus-visible .cad-slider-thumb {
+  box-shadow:
+    0 0 0 2px var(--color-raise),
+    0 0 0 4px var(--color-pulse);
+}
+.tray-slide.is-x {
+  --axis: var(--axis-x);
+}
+.tray-slide.is-y {
+  --axis: var(--axis-y);
+}
+.tray-slide.is-z {
+  --axis: var(--axis-z);
+}
+
 .cad-field {
   position: absolute;
   z-index: 3;
@@ -331,4 +641,11 @@ body.is-connecting .cad-gizmo {
 }
 .cad-field::placeholder {
   color: var(--color-dim);
+}
+/* a narrow tray: the slider gives up its margins first, so the cut's last button (Whole again) always fits */
+@container tray (max-width: 360px) {
+  .cad-slider {
+    min-width: 36px;
+    margin: 0 var(--space-2);
+  }
 }

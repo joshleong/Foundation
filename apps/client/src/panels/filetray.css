@@ -24,12 +24,33 @@
   height: 28px;
   min-width: 0;
 }
-/* a pill that doesn't fit goes to a line nobody sees: a fact is whole or absent, never cut */
-.tray-facts {
+/* the specs stand at a line's right: a pill that doesn't fit goes to a line nobody sees, so a fact is whole or absent,
+   never cut; the most telling first (the size), so it is the last to go */
+.tray-specs {
+  flex: 0 1 auto;
+  min-width: 0;
+  display: flex;
   flex-wrap: wrap;
-  overflow: hidden;
-  row-gap: var(--space-5);
+  justify-content: flex-end;
   align-content: flex-start;
+  gap: var(--space-2);
+  row-gap: var(--space-5);
+  height: 28px;
+  overflow: hidden;
+}
+.tray-specs .tray-pill {
+  background: transparent;
+  box-shadow: inset 0 0 0 1px var(--color-face-line);
+}
+/* the second line's kind and feed: quieter, as what the file is rather than what it measures */
+.tray-specs.is-kind .tray-pill {
+  box-shadow: none;
+  padding: 0 var(--space-2);
+  color: var(--color-mist);
+}
+/* full screen says the specs whole on the part (cad.css .cad-specs) */
+.cad-dock .tray-top .tray-specs {
+  display: none;
 }
 
 /* ---------- a fact ---------- */
@@ -204,62 +225,6 @@
   box-shadow: none;
   color: var(--color-over-room);
 }
-/* the groove is the part from its low side to its high: what is kept is drawn solid, what is taken away is the faint
-   end, and the bead is the cut */
-.tray-slide {
-  appearance: none;
-  flex: 1;
-  min-width: 48px;
-  height: 28px;
-  margin: 0 var(--space-2);
-  background: none;
-  cursor: ew-resize;
-  touch-action: none;
-}
-.tray-slide:focus-visible {
-  outline: none;
-}
-.tray-slide::-webkit-slider-runnable-track {
-  height: 6px;
-  border-radius: var(--radius-pill);
-  background: linear-gradient(to right, var(--low) var(--at), var(--high) var(--at));
-}
-.tray-slide::-moz-range-track {
-  height: 6px;
-  border-radius: var(--radius-pill);
-  background: linear-gradient(to right, var(--low) var(--at), var(--high) var(--at));
-}
-.tray-slide {
-  --low: color-mix(in srgb, var(--color-frost) 42%, transparent);
-  --high: color-mix(in srgb, var(--color-frost) 13%, transparent);
-}
-.tray-slide.is-flipped {
-  --low: color-mix(in srgb, var(--color-frost) 13%, transparent);
-  --high: color-mix(in srgb, var(--color-frost) 42%, transparent);
-}
-.tray-slide::-webkit-slider-thumb {
-  appearance: none;
-  width: 10px;
-  height: 20px;
-  margin-top: -7px;
-  border: 2px solid var(--color-raise);
-  border-radius: var(--radius-pill);
-  background: var(--axis);
-  box-shadow: var(--shadow-sheet);
-}
-.tray-slide::-moz-range-thumb {
-  box-sizing: border-box;
-  width: 10px;
-  height: 20px;
-  border: 2px solid var(--color-raise);
-  border-radius: var(--radius-pill);
-  background: var(--axis);
-  box-shadow: var(--shadow-sheet);
-}
-.tray-slide:focus-visible::-webkit-slider-thumb {
-  outline: 2px solid var(--color-pulse);
-  outline-offset: 1px;
-}
 .tray-read {
   flex: none;
   min-width: 52px;
@@ -333,6 +298,10 @@
   .tray-read {
     display: none;
   }
+  /* the tools want the line first: the specs give way */
+  .tray-top .tray-specs .tray-pill:not([data-tray-fact="size"]) {
+    display: none;
+  }
   .tray-looks {
     display: none;
   }
@@ -347,7 +316,11 @@
     margin: 0;
   }
   .tray-inks button {
-    width: 19px;
+    width: 17px;
+  }
+  /* the Move tool turns the part where no note is under it: on a narrow card Turn gives it the room */
+  [data-cad-tool="turn"] {
+    display: none;
   }
 }
 /* a plain file has one or two things to do with it: they keep their names */

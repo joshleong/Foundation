@@ -8,6 +8,10 @@
  * cut on anyone's screen. A note starts on the part ("surface") or beside it ("view": it lies on the plane through the
  * part's middle that faced the person, and shows from about that side).
  *
+ * A note can say something too (2026-12-13, Josh: "the ability to add a text/audio note to it as well"): words (a
+ * "text" note is its words; a stroke may carry some), and a voice clip recorded on a person's press of Record and
+ * archived as an upload, as a voice note on the grid is (docs/timeline.md §4). The note names the clip by its file id.
+ *
  * The board document is written by every editor's device, so an entry is read as untrusted: `cadNoteFrom` rebuilds it
  * from the fields named here, and a malformed one is not there. `by` is the name the writer gave, a label: it is never
  * who the server says did a thing.
@@ -27,13 +31,27 @@ export interface CadNote {
   points: number[];
   /** the way from the part to the person's eye when it was made, in the file's coordinates (length 1) */
   from: CadVec;
-  /** a "text" note's words */
+  /** a "text" note's words, or what a stroke says */
   text?: string;
+  /** a voice clip it carries: an archived upload, by its file id */
+  voice?: CadVoice;
   /** the writer's name, as their device gave it (a label) */
   by: string;
   /** when (ms since the epoch) */
   at: number;
 }
+
+export interface CadVoice {
+  fileId: string;
+  /** how long it runs (ms), and its type as recorded */
+  ms: number;
+  mime: string;
+  /** its loudness, about 48 steps of 0..1, for its drawn wave */
+  peaks?: number[];
+}
+
+/** the longest voice clip a note carries (as a voice note on the grid) */
+export const CAD_VOICE_MS = 5 * 60_000;
 
 /** the most points a stroke keeps, the most words say, and the most notes one card shows */
 export const CAD_NOTE_POINTS = 400;
@@ -72,11 +90,26 @@ export function cadNoteFrom(v: unknown): CadNote | null {
     ink,
     points: pts as number[],
     from: [f[0] / len, f[1] / len, f[2] / len],
-    ...(r.kind === "text" ? { text } : {}),
+    ...(text ? { text } : {}),
+    ...(voiceFrom(r.voice) ? { voice: voiceFrom(r.voice)! } : {}),
     by: typeof r.by === "string" ? r.by.slice(0, 80) : "",
     at: num(r.at) ? r.at : 0,
   };
 }
+
+/** a voice clip from untrusted data: an archived file's id, a sound type, a length; else none */
+function voiceFrom(v: unknown): CadVoice | null {
+  if (!v || typeof v !== "object" || Array.isArray(v)) return null;
+  const r = v as Record<string, unknown>;
+  if (typeof r.fileId !== "string" || !/^[\w.-]{1,120}$/.test(r.fileId)) return null;
+  if (typeof r.mime !== "string" || !/^audio\/[\w.+-]{1,40}(;[\w=.,\s-]{0,60})?$/.test(r.mime)) return null;
+  if (!num(r.ms) || r.ms <= 0 || r.ms > CAD_VOICE_MS + 5000) return null;
+  const peaks = Array.isArray(r.peaks) && r.peaks.length <= 96 && r.peaks.every((p) => num(p) && p >= 0 && p <= 1) ? (r.peaks as number[]) : undefined;
+  return { fileId: r.fileId, ms: Math.round(r.ms), mime: r.mime, ...(peaks ? { peaks } : {}) };
+}
+
+/** the archived files a card's notes name (their voice clips): they go where the card goes */
+export const cadNoteFiles = (notes: readonly CadNote[]) => notes.flatMap((n) => (n.voice ? [n.voice.fileId] : []));
 
 /** every note by the card it is on, each card's oldest first (a malformed one left out) */
 export function cadNotesByCard(doc: Y.Doc): Map<string, CadNote[]> {

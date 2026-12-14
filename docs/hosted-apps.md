@@ -47,6 +47,7 @@ The shape is `packages/protocol/src/hosted.ts`; the server is `apps/server/src/h
 | `out` | The lists it gives: each a CSV with a header row, written by the exporter under `/foundation/out`. |
 | `in` | The lists it takes: each a CSV with a header row, read by the importer from `/foundation/in`. |
 | `exporter`, `importer` | Scripts beside `hosted.json` (`.mjs`, `.js`, `.cjs` run by `node`; `.sh` by `sh`). Needed when there are `out` or `in` lists. |
+| `page` | Optional. `{ "gives": ["parameters"] }`: the `in` lists the app's own page sends back over the grid. The page card gets an out port of each name, wired into the machine's in port of that name (see The page). |
 
 Inside the machine, the scripts and the start line see:
 
@@ -93,12 +94,22 @@ isn't committed in the sibling is not in the machine. Nothing is written in the 
 5. Stop keeps the disk; Start serves it again. Remove deletes the machine and its disk (with confirm); the prepared
    image stays on the engine for the next Start.
 
-**The page.** The page card is a frame on the machine's published port, `http://127.0.0.1:<port>`. An address on
+**The page, joined to its machine** (2026-12-13). The two cards are wired when they are laid: the machine's `page` port
+into the page card (it carries the page's address, `http://127.0.0.1:<port>`, while the app serves, and nothing
+otherwise), and, for each list in the recipe's `page.gives`, the page card's port of that name into the machine's in
+port of that name. The page says those rows through the frame's bridge (`{ type: "foundation:output", port, value }`
+posted to its parent, rows with a header), the wire carries them, and the machine's in port sends them in as any wired
+table's rows are (below). The grid sends nothing into the frame (it has no origin to name), so a page reads what it shows
+from its own server in the machine. A pair laid before this, or a wire taken off, is joined again on the next Start; a
+list someone wired a table into keeps its table. On the machine card the strip names every list in two columns, Takes on
+the left and Gives on the right, and each port's bay sits level with its row.
+
+**The page's frame.** The page card is a frame on the machine's published port, `http://127.0.0.1:<port>`. An address on
 this computer that isn't a saved app is framed without an origin of its own (`panels/frameSandbox.ts`), so the app
 gets no storage there and its own scripts reach it only if its server answers an opaque origin with CORS. A Vite
 dev server needs `--cors` in the start line (Creation's has it); Creation then draws, and says IndexedDB is denied
-in that frame, so its projects can't be kept from it. Vision's page stayed blank in the frame (not looked into) and
-draws in a tab; Control has no page in its git (`web/dist` is built, not committed), so its frame is blank and its
+in that frame, so its projects can't be kept from it. Vision's own browser edition read `localStorage` at start and stopped there in the frame
+(and kept its designs in the browser, not the machine's project), so the Vision recipe serves WoodForm's editor instead; Control has no page in its git (`web/dist` is built, not committed), so its frame is blank and its
 tables are the way in. For full use, open the port's address in a tab (the address bar on the machine card).
 
 What the card says is the server's (`MachineHosted`: ready, building, starting, serving, error, and what was last
@@ -135,7 +146,7 @@ is typed in by hand before a row can be sent.
 | `example` | A stand-in stock list (a tiny node app), the check for the mechanism (`apps/server/test/hosted-apps.test.ts`, `apps/client/e2e/hosted-app.spec.ts`) | `items` | `items` (names and counts by id) |
 | `creation` | Creation's dev server (Vite, port 1420), from its committed tree | `recipes` (flow templates, `recipes/catalog.json`), `parameters` (each template's parameters), `models` (`src/model-catalog.json`) | `recipes` (name, description by id), `models` (label, note by id) |
 | `control` | Control's daemon (`controld`, port 7717 through `forward.mjs`), built from its committed tree in setup (about 6 minutes the first time) | `projects`, `services`, `tools`, `todos` | `todos` (key, title, detail, area, status; through Control's own API) |
-| `vision` | Vision's browser edition (Vite, port 1420) holding one WoodForm project | `parameters`, `cutlist`, `sheets`, `checks` (all computed by Vision's own `packages/woodform`) | `parameters` (name, value; through WoodForm's schema, the old file kept) |
+| `vision` | WoodForm's editor (`editor.mjs`, port 1420) over one WoodForm project, computed by Vision's own `packages/woodform`; its page gives `parameters` back over the grid | `parameters`, `cutlist`, `sheets`, `checks` (all computed by Vision's own `packages/woodform`) | `parameters` (name, value; through WoodForm's schema, the old file kept) |
 
 All four ran through this loader on Kiri 0.2.1, laid from the menu, started by a press, pulled and sent back: Creation
 on 2026-12-09, Control and Vision on 2026-12-10 (each recipe's README and `docs/evidence/2026-12-09_hosted-*`). Neither
@@ -165,3 +176,8 @@ the commit it was written against.
 - `apps/server/test/network.test.ts`: `POST /api/boards/:id/machines/hosted` refuses a signed-in admin over the LAN.
 - `apps/client/e2e/hosted-app.spec.ts`: the menu, the laid cards, and (with an engine answering) Start, the page,
   Pull, Wire, a changed name and its way back, in a real browser.
+- `apps/server/test/hosted-apps.test.ts` also: `page.gives` naming only an `in` list; the page wired to its machine
+  both ways when laid; the page port carrying the address once it serves.
+- `apps/client/e2e/woodform-kiri.spec.ts`: Vision · WoodForm laid from the menu, its lists in two columns with each bay
+  beside its row and the page bays meeting; then (with an engine answering) Start, the editor drawing the project, a
+  height typed in it sent over the wire and drawn again from the machine.

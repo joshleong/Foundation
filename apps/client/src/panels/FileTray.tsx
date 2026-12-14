@@ -18,7 +18,7 @@ import { boardTool } from "../lib/collectionDrag";
 import { askAgent, toast, useUi } from "../state/ui";
 import { useCadFacts, type CadFacts } from "../cad/look";
 import { isFed } from "../cad/CadFeedStrip";
-import { CadLine, CadTools, DownloadGlyph, FeedTool, FileGlyph, Pill, RowsGlyph, SparkGlyph, WireGlyph } from "../cad/CadTools";
+import { CadKind, CadLine, DownloadGlyph, FeedTool, FileGlyph, Pill, RowsGlyph, SparkGlyph, WireGlyph } from "../cad/CadTools";
 import { MODEL_EXT } from "../cad/model";
 import { CAD, TABULAR, fileOf, useCsvShape } from "./fileCard";
 import "./filetray.css";
@@ -39,23 +39,21 @@ export function FileTray({ panel }: { panel: PanelMeta }) {
   return (
     <div className="file-tray" data-file-tray={what} onPointerDown={(e) => e.stopPropagation()}>
       {model ? (
-        <CadLine panel={panel} ext={f.ext} facts={facts} />
+        <CadLine panel={panel} facts={facts} />
       ) : (
-        <div className="tray-line tray-facts" data-tray-facts>
-          <Pill icon={table ? <RowsGlyph /> : <FileGlyph />} tip={f.mime || "A file"} data="kind">
-            {f.ext}
-          </Pill>
+        <div className="tray-line tray-top">
+          <span className="tray-gap" />
+          <span className="tray-specs" data-tray-facts>
           {shape && <Pill data="rows">{`${shape.rows.toLocaleString()}${shape.more ? "+" : ""} rows`}</Pill>}
           {shape && shape.columns.length > 0 && (
             <Pill tip={shape.columns.join(", ")} data="columns">
               {`${shape.columns.length} columns`}
             </Pill>
           )}
+          </span>
         </div>
       )}
       <div className="tray-line tray-tools">
-        {model && <CadTools card={panel.id} facts={facts} />}
-        <span className="tray-gap" />
         {model && isFed(panel) && <FeedTool panel={panel} />}
         {f.url && (
           <a className="tray-tool" {...fileLink(f.url, f.name)} download={f.name} aria-label="Download" data-tray-act="download" data-tip={`Download the ${f.ext} file`}>
@@ -80,6 +78,16 @@ export function FileTray({ panel }: { panel: PanelMeta }) {
             <SparkGlyph />
             <b>Ask</b>
           </button>
+        )}
+        <span className="tray-gap" />
+        {model ? (
+          <CadKind panel={panel} ext={f.ext} />
+        ) : (
+          <span className="tray-specs is-kind">
+            <Pill icon={table ? <RowsGlyph /> : <FileGlyph />} tip={f.mime || "A file"} data="kind">
+              {f.ext}
+            </Pill>
+          </span>
         )}
       </div>
     </div>

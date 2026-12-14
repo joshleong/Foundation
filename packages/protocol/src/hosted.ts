@@ -52,7 +52,17 @@ export interface HostedApp {
   exclude?: string[];
   /** a sentence on what it is, for the menu */
   about?: string;
+  /**
+   * What the app's own page sends back over the grid (2026-12-13): each name is one of its `in` lists. The page card
+   * gets an out port of that name, wired into the machine's in port of the same name when it is laid, and the page
+   * says its rows through the frame's bridge (`foundation:output`). The machine's `page` port is wired into the page
+   * card, so the card and its machine are joined both ways on the grid.
+   */
+  page?: { gives: string[] };
 }
+
+/** the machine card's out port that carries its page's address, and the page card's in port it is wired into */
+export const HOSTED_PAGE_PORT = "page";
 
 /** where things are inside a hosted machine */
 export const HOSTED_APP_DIR = "/foundation/app";
@@ -164,10 +174,38 @@ export function parseHostedApp(raw: unknown, folder: string): { ok: true; app: H
     exclude = (o.exclude as string[]).map((p) => p.replace(/\/+$/, ""));
   }
   const about = o.about === undefined ? undefined : str(o.about, 300);
+  let page: { gives: string[] } | undefined;
+  if (o.page !== undefined) {
+    const p = o.page as Record<string, unknown> | null;
+    if (!p || typeof p !== "object" || Array.isArray(p) || !Array.isArray(p.gives) || p.gives.length > 8) return no("page must be { gives: [names of in lists] }");
+    const gives: string[] = [];
+    for (const g of p.gives) {
+      if (typeof g !== "string" || !inn.some((l) => l.name === g)) return no(`page gives “${String(g).slice(0, 40)}”, which isn't one of its in lists`);
+      if (!gives.includes(g)) gives.push(g);
+    }
+    page = { gives };
+  }
   return {
     ok: true,
-    app: { name, title, ...(sibling ? { sibling } : {}), image, setup, start, port, health, out, in: inn, ...(exporter ? { exporter } : {}), ...(importer ? { importer } : {}), ...(exclude?.length ? { exclude } : {}), ...(about ? { about } : {}) },
+    app: { name, title, ...(sibling ? { sibling } : {}), image, setup, start, port, health, out, in: inn, ...(exporter ? { exporter } : {}), ...(importer ? { importer } : {}), ...(exclude?.length ? { exclude } : {}), ...(about ? { about } : {}), ...(page?.gives.length ? { page } : {}) },
   };
+}
+
+/**
+ * What an importer said, in words for the card (2026-12-13): a recipe's script may print a line of JSON (Vision's says
+ * `{ changed: [{ name, from, to }] }` or `{ error }`); that reads as "height 130 → 160", "no change" or the error.
+ * Anything else is shown as it was printed.
+ */
+export function hostedSaid(said: string | undefined): string | undefined {
+  if (!said) return said;
+  try {
+    const o = JSON.parse(said) as { error?: unknown; changed?: Array<{ name?: unknown; from?: unknown; to?: unknown }> };
+    if (typeof o?.error === "string") return o.error;
+    if (Array.isArray(o?.changed)) return o.changed.length ? o.changed.map((c) => `${String(c.name)} ${String(c.from)} → ${String(c.to)}`).join(", ") : "no change";
+  } catch {
+    /* plain words */
+  }
+  return said;
 }
 
 /**

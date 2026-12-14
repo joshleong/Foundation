@@ -25,6 +25,7 @@ import { toWorld, camera, FAR_ZOOM } from "../state/camera";
 import { polyline, route, routeSides, tunnelGeometry, typesCompatible, type P } from "./wireGeometry";
 import { allCrossings, publishRoutes, routeNear, routesVersion, unpublishRoutes } from "./routeRegistry";
 import { cardRects, endPanel, endRect, obstaclesFor, portLayout, portPoint, portSide, sectionEndRect, toneOf } from "./ports";
+import { anchorsOf, anchorsVersion, subscribeAnchors } from "./portAnchors";
 import { countRender } from "../state/renders";
 import { parsePairs, pickedCardOf, portWiresSlice, useStoreSlice } from "../state/slices";
 import type { BoardSync } from "../sync/board";
@@ -800,7 +801,10 @@ function PipeTip({ link, x, y }: { link: LinkDoc; x: number; y: number }) {
 export function usePortLayout(panel: PanelMeta) {
   // only the links: a whole-store subscription re-rendered every app on the board at each press, drag frame and keystroke
   const links = useSyncExternalStore(subscribe, () => getState().links);
-  return useMemo(() => portLayout(panel, Object.values(links)), [panel, links]); // eslint-disable-line react-hooks/exhaustive-deps
+  // and the rows its face asked its bays to sit beside (portAnchors.ts)
+  // (a machine's page card lines its page bay up with the machine's, so it follows every card's)
+  const anchors = useSyncExternalStore(subscribeAnchors, () => (panel.fromMachine ? anchorsVersion() : anchorsOf(panel.id)));
+  return useMemo(() => portLayout(panel, Object.values(links)), [panel, links, anchors]); // eslint-disable-line react-hooks/exhaustive-deps
 }
 
 // ---------- what a wire carries, on the wire ----------

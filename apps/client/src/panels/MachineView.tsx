@@ -24,9 +24,9 @@
 
 import { ErrorCard } from "../components/ErrorCard";
 import "@xterm/xterm/css/xterm.css";
-import { memo, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { memo, useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
 import { boardMaps, MACHINE_DISTROS, type MachineAsk, type MachineState } from "@foundation/protocol";
-import { type PanelMeta } from "../state/store";
+import { getState, subscribe, type PanelMeta } from "../state/store";
 import { api } from "../lib/api";
 import { useCapabilities } from "../lib/capabilities";
 import { activeBoard } from "../sync/board";
@@ -50,7 +50,9 @@ import { Access } from "./MachineAccess";
 import { ClusterStart, ClusterView, PodWell } from "./MachineCluster";
 import { copyText, mountTerminal, readClipboard, type MachineTerminal } from "./machineTerminal";
 import { MachineTools, copiedWords, openMachineWindow, pastedWords, useFlash } from "./MachineTools";
-import { HostedStart, HostedStrip } from "./MachineHosted";
+import { HostedLines, HostedStart, HostedStrip, hostedAnchor, useHostedLists } from "./MachineHosted";
+import { usePortAnchors } from "../shell/portAnchors";
+import { HOSTED_PAGE_PORT } from "@foundation/protocol";
 
 export { themeFromTokens } from "./machineTerminal";
 
@@ -164,7 +166,7 @@ function ContainerMachineBody({ panel }: { panel: PanelMeta }) {
       ) : m.state === "pulling" || m.state === "starting" ? (
         <PullWell m={m.hosted?.state === "building" ? { ...m, detail: m.hosted.detail } : m} />
       ) : m.hosted && !(m.state === "stopped" && m.containerId) ? (
-        <HostedStartCard panelId={panel.id} m={m} engine={engine?.name} viewer={viewer} />
+        <HostedStartCard panel={panel} m={m} engine={engine?.name} viewer={viewer} />
       ) : m.cluster ? (
         <ClusterStart m={m} viewer={viewer} />
       ) : m.state === "stopped" && m.containerId ? (
@@ -182,8 +184,23 @@ function ContainerMachineBody({ panel }: { panel: PanelMeta }) {
   );
 }
 
-/** a hosted app's machine before its first Start: what Start will do, and the press */
-function HostedStartCard({ panelId, m, engine, viewer }: { panelId: string; m: MachineState; engine?: string; viewer: boolean }) {
+/** a hosted app's machine before its first Start: what Start will do, the press, and what it will take and give */
+function HostedStartCard({ panel, m, engine, viewer }: { panel: PanelMeta; m: MachineState; engine?: string; viewer: boolean }) {
+  const panelId = panel.id;
+  const lists = useHostedLists(m.hosted!.app);
+  const links = useSyncExternalStore(subscribe, () => getState().links);
+  const panels = useSyncExternalStore(subscribe, () => getState().panels);
+  const tables = useSyncExternalStore(subscribe, () => getState().tables);
+  const host = useRef<HTMLDivElement>(null);
+  usePortAnchors(panelId, host, `${lists ? lists.in.length + lists.out.length : 0}:${panel.ports.map((p) => p.id).join(",")}`);
+  const all = Object.values(links);
+  const wiredIn = (name: string) => {
+    const port = panel.ports.find((p) => p.dir === "in" && p.inlet === name);
+    return port ? all.filter((l) => l.to.panel === panelId && l.to.port === port.id).map((l) => ({ link: l.id, name: tables[l.from.panel]?.name ?? panels[l.from.panel]?.name ?? "a card" })) : [];
+  };
+  const pagePort = panel.ports.find((p) => p.dir === "out" && p.name === HOSTED_PAGE_PORT);
+  const pageCard = m.hosted?.page ? panels[m.hosted.page] : undefined;
+  const pageLink = pagePort ? all.find((l) => l.from.panel === panelId && l.from.port === pagePort.id) : undefined;
   const [busy, setBusy] = useState(false);
   const start = async () => {
     setBusy(true);
@@ -195,7 +212,22 @@ function HostedStartCard({ panelId, m, engine, viewer }: { panelId: string; m: M
       setBusy(false);
     }
   };
-  return <HostedStart m={m} h={m.hosted!} engine={engine} viewer={viewer} busy={busy} onStart={() => void start()} />;
+  return (
+    <div ref={host} className="machine-hosted-before">
+      <HostedStart m={m} h={m.hosted!} engine={engine} viewer={viewer} busy={busy} onStart={() => void start()} />
+      <HostedLines
+        h={m.hosted!}
+        lists={lists}
+        now={0}
+        viewer
+        pulled={() => []}
+        wiredIn={wiredIn}
+        tables={[]}
+        page={pageCard ? { name: pageCard.name, link: pageLink?.id } : undefined}
+        anchor={hostedAnchor(panel)}
+      />
+    </div>
+  );
 }
 
 // ---------- agents' commands, waiting for a person ----------
