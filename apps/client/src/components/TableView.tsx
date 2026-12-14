@@ -80,6 +80,7 @@ import { setResizing } from "../state/store";
 import { openContextMenu } from "./ContextMenu";
 import type { MenuItem } from "./menuLayout";
 import { formatValue } from "../lib/cellText";
+import { setTableRowPick } from "../state/tablePick";
 
 interface Props {
   table: TableMeta;
@@ -118,6 +119,12 @@ export const TableView = memo(function TableView({ table, framePos, isActive, ge
   /** the cell the keyboard writes in */
   const sel: Sel | null = picked ? { col: picked.a.c, row: picked.a.r } : null;
   const range: Range | null = picked ? rangeOf(picked.a, picked.b) : null;
+  // the row picked here, for a card fed by this table to follow (a checklist lights that part in its model)
+  const pickedRow = picked && picked.kind !== "cols" && picked.a.r === picked.b.r ? picked.a.r : null;
+  useEffect(() => {
+    setTableRowPick(table.id, pickedRow);
+    return () => setTableRowPick(table.id, null);
+  }, [table.id, pickedRow]);
   const pick = (col: number, row: number) => setPicked({ a: { c: col, r: row }, b: { c: col, r: row }, kind: "cells" });
   /** a drag across cells, row numbers or column letters, while the button is held */
   const sweeping = useRef<Picked["kind"] | null>(null);

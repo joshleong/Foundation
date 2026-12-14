@@ -17,8 +17,8 @@
  * pixels, so the grid's zoom never bends them). Pure geometry is `lanePath`.
  */
 
-import { useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import { CHECK_HAZARDS, CHECK_STATE_WORD, HAZARD_WORD, hazardOf, rowLabel, scopeWords, testsByRule, testWords, type CheckHazard, type CheckItem, type CheckState, type CheckTest, type ChecklistRun } from "@foundation/protocol";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { CHECK_HAZARDS, CHECK_STATE_WORD, HAZARD_WORD, hazardOf, rowLabel, scopeWords, testsByRule, testWords, type CheckFocus, type CheckHazard, type CheckItem, type CheckRow, type CheckState, type CheckTest, type ChecklistRun } from "@foundation/protocol";
 import { HazardIcon } from "./HazardIcon";
 
 export interface FlowSource {
@@ -70,6 +70,10 @@ export function ChecklistFlow({
   rows,
   readOnly,
   onState,
+  focus = null,
+  onFocus,
+  onHover,
+  partOf,
 }: {
   items: readonly CheckItem[];
   run: ChecklistRun;
@@ -78,6 +82,12 @@ export function ChecklistFlow({
   rows: ReadonlyArray<Record<string, string>>;
   readOnly?: boolean;
   onState?: (item: string, state: CheckState) => void;
+  /** with a model beside it (ChecklistModel.tsx): what is picked, a press that picks, and what is under the pointer */
+  focus?: CheckFocus;
+  onFocus?: (f: CheckFocus) => void;
+  onHover?: (f: CheckFocus) => void;
+  /** a row's part, as the model names it */
+  partOf?: (row: CheckRow) => string;
 }) {
   const { byRule, loose } = useMemo(() => testsByRule(items), [items]);
   const rules = useMemo(() => items.filter((i) => i.kind === "rule"), [items]);
@@ -118,6 +128,22 @@ export function ChecklistFlow({
   const [geo, setGeo] = useState<{ lanes: Lane[]; junctions: Junction[]; w: number; h: number }>({ lanes: [], junctions: [], w: 0, h: 0 });
   const [hot, setHot] = useState<{ lane: Lane; x: number; y: number } | null>(null);
   const [hotNode, setHotNode] = useState<string | null>(null);
+  const [hotHazard, setHotHazard] = useState<CheckHazard | null>(null);
+  const [hotPart, setHotPart] = useState<string | null>(null);
+  // what the pointer is on, for the model: a failing part over its test, a hazard, a card
+  const hoverKey = hotPart ? `p:${hotPart}` : hotHazard ? `h:${hotHazard}` : hotNode ? `i:${hotNode}` : "";
+  useEffect(() => {
+    if (!onHover) return;
+    onHover(hotPart ? { part: hotPart } : hotHazard ? { hazard: hotHazard } : hotNode ? { item: hotNode } : null);
+  }, [hoverKey]); // eslint-disable-line react-hooks/exhaustive-deps
+  const picks = Boolean(onFocus);
+  const same = (a: CheckFocus, b: CheckFocus) => JSON.stringify(a) === JSON.stringify(b);
+  /** a press on a card (not on its buttons or links) picks it for the model, and again puts it down */
+  const pick = (f: CheckFocus) => (e: { target: EventTarget }) => {
+    if (!onFocus || (e.target as Element).closest("button,a,input")) return;
+    onFocus(same(focus, f) ? null : f);
+  };
+  const focused = (f: CheckFocus) => picks && same(focus, f);
   const total = run.total;
 
   // where the cards are, in the column's own pixels: the lanes follow them
@@ -215,9 +241,21 @@ export function ChecklistFlow({
     "data-ck-node": id,
     onPointerEnter: () => setHotNode(id),
     onPointerLeave: () => setHotNode((h) => (h === id ? null : h)),
+    ...(picks ? { onClick: pick({ item: id }), "data-focus": focused({ item: id }) || undefined } : {}),
   });
 
   const state = (i: CheckItem) => run.state.get(i.id) ?? i.state;
+  // a failing part named on a test: pointed at, it lights in the model; pressed, it is picked there
+  const partsProps: PartsProps | undefined =
+    picks && partOf
+      ? {
+          of: partOf,
+          enter: (p) => setHotPart(p),
+          leave: (p) => setHotPart((x) => (x === p ? null : x)),
+          press: (p) => onFocus?.(same(focus, { part: p }) ? null : { part: p }),
+          picked: (p) => focused({ part: p }),
+        }
+      : undefined;
 
   return (
     <div className="ckflow" data-ckflow>
@@ -270,7 +308,14 @@ export function ChecklistFlow({
         {tally.length > 0 && (
           <ul className="ckflow-overview" aria-label="What these rules guard against">
             {tally.map(([h, t]) => (
-              <li key={h ?? "rule"} className="ckflow-hazard" data-fail={t.fail > 0 || undefined}>
+              <li
+                key={h ?? "rule"}
+                className="ckflow-hazard"
+                data-fail={t.fail > 0 || undefined}
+                {...(picks && h
+                  ? { onClick: pick({ hazard: h }), onPointerEnter: () => setHotHazard(h), onPointerLeave: () => setHotHazard((x) => (x === h ? null : x)), "data-focus": focused({ hazard: h }) || undefined, "data-pickable": true }
+                  : {})}
+              >
                 <HazardIcon hazard={h} />
                 <span className="ckflow-hazard-word">{h ? HAZARD_WORD[h] : "Other"}</span>
                 <span className="ckflow-hazard-n">{plural(t.rules, "rule")}</span>
@@ -357,7 +402,7 @@ export function ChecklistFlow({
                   </article>
                   <div className="ckflow-tests">
                     {tests.map((t) => (
-                      <TestCard key={t.id} t={t} hazard={h} run={run} state={state(t)} hot={hotNode === t.id} readOnly={readOnly} onState={onState} {...nodeProps(t.id)} />
+                      <TestCard key={t.id} t={t} hazard={h} run={run} state={state(t)} hot={hotNode === t.id} readOnly={readOnly} onState={onState} parts={partsProps} {...nodeProps(t.id)} />
                     ))}
                   </div>
                 </div>
@@ -371,7 +416,7 @@ export function ChecklistFlow({
             <div className="ckflow-row is-loose">
               <div className="ckflow-tests">
                 {loose.map((t) => (
-                  <TestCard key={t.id} t={t} hazard={hazards.get(t.id) ?? null} run={run} state={state(t)} hot={hotNode === t.id} readOnly={readOnly} onState={onState} {...nodeProps(t.id)} />
+                  <TestCard key={t.id} t={t} hazard={hazards.get(t.id) ?? null} run={run} state={state(t)} hot={hotNode === t.id} readOnly={readOnly} onState={onState} parts={partsProps} {...nodeProps(t.id)} />
                 ))}
               </div>
             </div>
@@ -407,7 +452,15 @@ function StatePill({ state }: { state: CheckState }) {
   );
 }
 
-function TestCard({ t, hazard, run, state, hot, readOnly, onState, ...rest }: { t: CheckItem; hazard: CheckHazard | null; run: ChecklistRun; state: CheckState; hot: boolean; readOnly?: boolean; onState?: (item: string, state: CheckState) => void } & Record<string, unknown>) {
+interface PartsProps {
+  of: (row: CheckRow) => string;
+  enter: (part: string) => void;
+  leave: (part: string) => void;
+  press: (part: string) => void;
+  picked: (part: string) => boolean;
+}
+
+function TestCard({ t, hazard, run, state, hot, readOnly, onState, parts, ...rest }: { t: CheckItem; hazard: CheckHazard | null; run: ChecklistRun; state: CheckState; hot: boolean; readOnly?: boolean; onState?: (item: string, state: CheckState) => void; parts?: PartsProps } & Record<string, unknown>) {
   const r = run.tests.get(t.id);
   return (
     <article className={`ckflow-card is-test${hot ? " is-hot" : ""}`} data-state={state} data-hazard={hazard ?? "rule"} {...rest}>
@@ -438,12 +491,26 @@ function TestCard({ t, hazard, run, state, hot, readOnly, onState, ...rest }: { 
           </p>
           {r.failing.length > 0 && (
             <ul className="ckflow-failing">
-              {r.failing.slice(0, 3).map((f, n) => (
-                <li key={n}>
-                  <span>{f.label}</span>
-                  <em>{f.value || "empty"}</em>
-                </li>
-              ))}
+              {r.failing.slice(0, 3).map((f, n) => {
+                const part = parts?.of(f.row) ?? "";
+                return (
+                  <li
+                    key={n}
+                    {...(parts && part
+                      ? {
+                          "data-pickable": true,
+                          "data-focus": parts.picked(part) || undefined,
+                          onPointerEnter: () => parts.enter(part),
+                          onPointerLeave: () => parts.leave(part),
+                          onClick: (e: { stopPropagation(): void }) => (e.stopPropagation(), parts.press(part)),
+                        }
+                      : {})}
+                  >
+                    <span>{f.label}</span>
+                    <em>{f.value || "empty"}</em>
+                  </li>
+                );
+              })}
               {r.fail > 3 && <li className="is-more">+{r.fail - 3} more</li>}
             </ul>
           )}

@@ -47,7 +47,7 @@ export interface Picked {
 }
 
 /** a CSS token as three reads a colour (a mixed token has no form three parses, so a pixel of it is read) */
-function tokenColor(token: string): THREE.Color {
+export function tokenColor(token: string): THREE.Color {
   const c = document.createElement("canvas");
   c.width = c.height = 1;
   const g = c.getContext("2d", { willReadFrequently: true })!;

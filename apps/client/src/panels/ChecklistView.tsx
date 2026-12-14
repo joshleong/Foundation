@@ -15,6 +15,7 @@ import { useCallback, useEffect, useMemo, useState, useSyncExternalStore } from 
 import {
   hazardOf,
   boardMaps,
+  cellOf,
   CHECK_STATE_WORD,
   CHECKLIST_IN,
   checklistCounts,
@@ -27,10 +28,14 @@ import {
   type CheckRow,
   type CheckState,
   type ChecklistDoc,
+  type CheckFocus,
 } from "@foundation/protocol";
 import { getState, sourceValueOf, subscribe, type PanelMeta } from "../state/store";
 import { workbook } from "../engine/workbook";
 import { ChecklistFlow, type FlowSource } from "./ChecklistFlow";
+import { ChecklistModel } from "./ChecklistModel";
+import { useTableRowPick } from "../state/tablePick";
+import type { Model } from "../cad/model";
 import { HazardIcon } from "./HazardIcon";
 import "./checklist-flow.css";
 import { useActiveBoard } from "../shell/Presence";
@@ -63,7 +68,7 @@ function partsEnd(id: string): string {
 }
 
 /** the rows on a checklist's `parts` wire, live: they follow the table's cells or the card's output as they change */
-function useArrived(id: string): { arrived: { columns: string[]; rows: CheckRow[] } | null; source: FlowSource | null } {
+function useArrived(id: string): { arrived: { columns: string[]; rows: CheckRow[] } | null; source: FlowSource | null; end: { panel: string; port: string } | null } {
   const end = useSyncExternalStore(subscribe, () => partsEnd(id));
   const [fromPanel, fromPort] = end.split("|");
   // a card's output is a value of its own: the same object until it changes
@@ -71,20 +76,31 @@ function useArrived(id: string): { arrived: { columns: string[]; rows: CheckRow[
   const [tick, setTick] = useState(0);
   useEffect(() => (fromPanel ? workbook.subscribeAll((t) => (!t || t === fromPanel) && setTick((n) => n + 1)) : undefined), [fromPanel]);
   return useMemo(() => {
-    if (!fromPanel) return { arrived: null, source: null };
+    if (!fromPanel) return { arrived: null, source: null, end: null };
     const st = getState();
     const table = st.tables[fromPanel];
     const name = table?.name ?? st.panels[fromPanel]?.name ?? "the rows";
     const feeder = table && Object.values(st.links).find((l) => l.to.panel === fromPanel);
     const how = feeder ? `live from ${st.panels[feeder.from.panel]?.name ?? "a card"}` : table?.copiedFrom ? `copied from ${table.copiedFrom.label}` : table ? "a table on this grid" : "live";
-    return { arrived: checkRowsFrom(sourceValueOf({ panel: fromPanel, port: fromPort })), source: { name, how } };
+    return { arrived: checkRowsFrom(sourceValueOf({ panel: fromPanel, port: fromPort })), source: { name, how }, end: { panel: fromPanel, port: fromPort } };
   }, [fromPanel, fromPort, output, tick]); // eslint-disable-line react-hooks/exhaustive-deps
 }
 
 /** a checklist card on the grid: the server's items, the rows on its `parts` wire, and the person's presses */
 export function ChecklistBody({ panel }: { panel: PanelMeta }) {
   const items = useChecklistItems(panel.id);
-  const { arrived, source } = useArrived(panel.id);
+  const { arrived, source, end } = useArrived(panel.id);
+  const model = panel.checks?.model;
+  // a row picked in the parts table picks its part in the model
+  const pickedRow = useTableRowPick(model && end && getState().tables[end.panel] ? end.panel : null);
+  const pickedPart = useMemo(() => {
+    if (!model || !end || pickedRow === null || pickedRow < 1) return null;
+    const box = sourceValueOf(end);
+    if (!Array.isArray(box) || !Array.isArray(box[0]) || !Array.isArray(box[pickedRow])) return null;
+    const row: CheckRow = {};
+    (box[0] as unknown[]).forEach((h, i) => (row[String(h ?? "").trim()] = String((box[pickedRow] as unknown[])[i] ?? "").trim()));
+    return cellOf(row, model.by) || null;
+  }, [model, end, pickedRow, arrived]); // eslint-disable-line react-hooks/exhaustive-deps
   const board = useActiveBoard();
   const viewer = useUi().role === "viewer";
   const call = async (tool: string, input: Record<string, unknown>) => {
@@ -98,6 +114,8 @@ export function ChecklistBody({ panel }: { panel: PanelMeta }) {
     <ChecklistFace
       items={items}
       from={panel.checks?.from}
+      model={model}
+      pickedPart={pickedPart}
       arrived={arrived}
       source={source}
       readOnly={viewer}
@@ -144,9 +162,21 @@ export interface ChecklistFaceProps {
   source?: FlowSource | null;
   /** the design page's clock */
   now?: number;
+  /** the CAD card its parts are in, drawn beside the rules and tests */
+  model?: ChecklistDoc["model"];
+  /** a part picked elsewhere (a row in the parts table) */
+  pickedPart?: string | null;
+  /** the model itself, made here (#/design) */
+  modelGiven?: { name: string; model: Model };
 }
 
-export function ChecklistFace({ items: stored, from, readOnly, onState, onAdd, now, arrived = null, source = null }: ChecklistFaceProps) {
+export function ChecklistFace({ items: stored, from, readOnly, onState, onAdd, now, arrived = null, source = null, model, pickedPart = null, modelGiven }: ChecklistFaceProps) {
+  const [focus, setFocus] = useState<CheckFocus>(null);
+  const [hover, setHover] = useState<CheckFocus>(null);
+  useEffect(() => {
+    if (pickedPart) setFocus({ part: pickedPart });
+  }, [pickedPart]);
+  const partOf = useCallback((row: CheckRow) => (model ? cellOf(row, model.by) : ""), [model]);
   const [filter, setFilter] = useState<Filter>("all");
   const [kind, setKind] = useState<CheckKind>("rule");
   const [text, setText] = useState("");
@@ -207,9 +237,17 @@ export function ChecklistFace({ items: stored, from, readOnly, onState, onAdd, n
         </div>}
       </div>
 
-      {shown === "flow" && (
+      {shown === "flow" && !model && (
         <div className="checklist-stack is-flow" onWheel={(e) => e.currentTarget.scrollHeight > e.currentTarget.clientHeight && e.stopPropagation()}>
           <ChecklistFlow items={stored} run={run} source={source} rows={arrived?.rows ?? []} readOnly={readOnly} onState={onState} />
+        </div>
+      )}
+      {shown === "flow" && model && (
+        <div className="checklist-split" data-checklist-split>
+          <div className="checklist-stack is-flow" onWheel={(e) => e.currentTarget.scrollHeight > e.currentTarget.clientHeight && e.stopPropagation()}>
+            <ChecklistFlow items={stored} run={run} source={source} rows={arrived?.rows ?? []} readOnly={readOnly} onState={onState} focus={focus} onFocus={setFocus} onHover={setHover} partOf={partOf} />
+          </div>
+          <ChecklistModel link={model} items={stored} run={run} arrived={arrived} focus={focus} hover={hover} onFocus={setFocus} given={modelGiven} />
         </div>
       )}
 

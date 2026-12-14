@@ -5,6 +5,7 @@
 import { useState } from "react";
 import { checkRowsFrom, type CheckItem, type CheckState } from "@foundation/protocol";
 import { ChecklistFace } from "../panels/ChecklistView";
+import { oduModel } from "./oduModel";
 
 const NOW = Date.UTC(2026, 11, 10, 20, 0);
 const tern = { name: "Tern", id: null, kind: "agent" as const };
@@ -66,11 +67,13 @@ export const DEMO_FLOW: CheckItem[] = [
   { id: "r6", kind: "rule", title: "A change to a listed part reopens its programme.", appliesTo: "listed parts", source: ul, ...by },
 ];
 
-function Flow({ width, height = 1240, readOnly }: { width: number; height?: number; readOnly?: boolean }) {
+function Flow({ width, height = 1240, readOnly, withModel }: { width: number; height?: number; readOnly?: boolean; withModel?: boolean }) {
   const [items, setItems] = useState(DEMO_FLOW);
+  // each its own: a model stands in one scene at a time
+  const [odu] = useState(() => (withModel ? { name: "Outdoor unit (drawn for #/design)", model: oduModel() } : undefined));
   const set = (id: string, state: CheckState) => setItems((xs) => xs.map((x) => (x.id === id ? { ...x, state, by: ada, at: NOW } : x)));
   return (
-    <div style={{ width, height, borderRadius: "var(--radius-card)", background: "var(--color-abyss)", boxShadow: "0 0 0 1px var(--color-line)", overflow: "hidden" }} data-design-checklist-flow={width}>
+    <div style={{ width, height, borderRadius: "var(--radius-card)", background: "var(--color-abyss)", boxShadow: "0 0 0 1px var(--color-line)", overflow: "hidden" }} data-design-checklist-flow={withModel ? `model-${width}` : width}>
       <ChecklistFace
         items={items}
         from={{ label: "Airform BOM · Standards", url: src.url }}
@@ -79,6 +82,7 @@ function Flow({ width, height = 1240, readOnly }: { width: number; height?: numb
         readOnly={readOnly}
         now={NOW}
         onState={set}
+        {...(withModel ? { model: { card: "design-odu", by: "Part" }, modelGiven: odu } : {})}
       />
     </div>
   );
@@ -90,6 +94,8 @@ export function ChecklistFlowDemo() {
     <div style={{ display: "flex", flexWrap: "wrap", gap: 20, alignItems: "flex-start" }}>
       <Flow width={900} />
       <Flow width={420} height={1900} readOnly />
+      <Flow width={1540} height={1240} withModel />
+      <Flow width={760} height={1900} withModel readOnly />
     </div>
   );
 }

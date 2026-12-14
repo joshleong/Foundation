@@ -5,7 +5,8 @@
  *  - a viewer reads, and is refused every write;
  *  - the same request_id makes nothing twice; taking an item off needs confirm;
  *  - a socket can't write the `checklists` map;
- *  - rules and tests on live rows: a rule's scope, a test that verifies it, a table wired into `parts`, and the run.
+ *  - rules and tests on live rows: a rule's scope, a test that verifies it, a table wired into `parts`, and the run;
+ *  - its parts in a CAD model: only a CAD card on the grid, the rows' column that names its bodies, what a pick lights.
  */
 
 import { after, test } from "node:test";
@@ -18,14 +19,14 @@ process.env.FOUNDATION_DATA_DIR = mkdtempSync(join(tmpdir(), "foundation-checkli
 process.env.FOUNDATION_ADMIN_EMAILS = "boss@formindustries.com";
 process.env.FOUNDATION_STARTER_DIR = "";
 
-const { createBoardRow, getBoard, closeBoards } = await import("../src/boards.ts");
+const { createBoardRow, getBoard, closeBoards, editBoard } = await import("../src/boards.ts");
 const { upsertUser } = await import("../src/auth.ts");
 const { setBoardRole } = await import("../src/roles.ts");
 const { runTool } = await import("../src/tools.ts");
 const { tableRows } = await import("../src/machineio.ts");
 const { stopFlows } = await import("../src/flows.ts");
-const { appendSection, boardMaps, CHECKLIST_IN, CHECKLIST_PORT, TABLE_PORT, checkRowsFrom, runChecklist, testWords, scopeWords, hazardOf } = await import("@foundation/protocol");
-import type { CheckItem, TableDoc } from "@foundation/protocol";
+const { appendSection, boardMaps, CHECKLIST_IN, CHECKLIST_PORT, TABLE_PORT, checkRowsFrom, runChecklist, testWords, scopeWords, hazardOf, partsLit, bodyKeys, partKey, CHECKLIST_FLOW_W, CHECKLIST_MODEL_W } = await import("@foundation/protocol");
+import type { CheckItem, PanelDoc, TableDoc } from "@foundation/protocol";
 
 after(() => {
   stopFlows();
@@ -213,4 +214,58 @@ test("a rule's hazard and clause: said, changed, or read off its words; a test w
   assert.equal(changed.item!.clause, "Programme rules §2");
   assert.equal(changed.item!.by, undefined, "changing its words is not a check");
   await assert.rejects(() => runTool(agent(b), "set_checklist_item", { card: made.card, item: plain.id, hazard: "lava" }));
+});
+
+test("its parts in a CAD model: only a CAD card on this grid, named by a column; what a pick lights", async () => {
+  const b = grid("Model");
+  const t = (await runTool(person(b), "add_table", { name: "Parts", section: "Certification", columns: PARTS[0], rows: PARTS.slice(1) })) as { id: string };
+  const sec = boardMaps(getBoard(b).doc).objects.get(t.id)!.sectionId;
+  const cad: PanelDoc = { id: "cad_odu", kind: "panel", panel: "file", sectionId: sec, name: "ODU.glb", x: 0, y: 0, float: false, bornAt: 1, w: 400, h: 300, ports: [], fileId: "f1", mime: "model/gltf-binary" };
+  editBoard(b, "system", (doc) => doc.getMap("objects").set(cad.id, cad));
+  const items = [
+    { kind: "rule", key: "crit", title: "Critical components are UL recognised.", scope: { column: "Critical", is: ["Yes"] } },
+    { kind: "check", verifies: "crit", title: "Each has a UL file number.", test: { column: "File no.", op: "present" } },
+    { kind: "rule", key: "fire", title: "Plastics are V-1 or better.", hazard: "fire", scope: { column: "Name", is: ["Grille", "Terminal block"] } },
+    { kind: "check", verifies: "fire", title: "Flame rating V-0 or V-1.", test: { column: "Flame", op: "one_of", value: "V-0, V-1" } },
+    { kind: "rule", title: "Read by hand.", scope: { column: "Part", is: ["P-102"] } },
+  ];
+  // a card that isn't a model, or isn't there, is refused
+  await assert.rejects(() => runTool(agent(b), "add_checklist", { name: "x", section: "Certification", rows_from: t.id, items, model: { card: t.id, by: "Part" } }), /no CAD card/);
+  await assert.rejects(() => runTool(agent(b), "add_checklist", { name: "x", section: "Certification", rows_from: t.id, items, model: { card: "nope", by: "Part" } }), /no CAD card/);
+  const made = (await runTool(agent(b), "add_checklist", { name: "UL", section: "Certification", rows_from: t.id, items, model: { card: cad.id, by: "Part" } })) as Answer & { model?: unknown };
+  assert.deepEqual(made.model, { card: cad.id, by: "Part" });
+  const card = boardMaps(getBoard(b).doc).objects.get(made.card) as PanelDoc;
+  assert.deepEqual(card.checks?.model, { card: cad.id, by: "Part" });
+  assert.equal(card.w, CHECKLIST_FLOW_W + CHECKLIST_MODEL_W, "room for the model beside the rules and tests");
+
+  // taken off, and named again on a card made without one; a viewer can't
+  await runTool(person(b), "set_checklist_model", { card: made.card, model_card: null });
+  assert.equal((boardMaps(getBoard(b).doc).objects.get(made.card) as PanelDoc).checks?.model, undefined);
+  await assert.rejects(() => runTool(person(b), "set_checklist_model", { card: made.card, model_card: cad.id }), /which of the rows/);
+  setBoardRole(boss, b, vic.id, "viewer");
+  await assert.rejects(() => runTool(person(b, vic), "set_checklist_model", { card: made.card, model_card: cad.id, by: "Part" }));
+  const again = (await runTool(person(b), "set_checklist_model", { card: made.card, model_card: cad.id, by: "Part" })) as { model?: unknown };
+  assert.deepEqual(again.model, { card: cad.id, by: "Part" });
+
+  // what a pick lights: by the rows' Part, each in the tone it stands in
+  const m = boardMaps(getBoard(b).doc);
+  const stored = m.checklists.get(made.card)!;
+  const arrived = checkRowsFrom(tableRows(getBoard(b).doc, m.objects.get(t.id) as TableDoc));
+  const run = runChecklist(stored, arrived);
+  const [crit, fileNo, fire, flame, hand] = stored;
+  const tones = (f: Parameters<typeof partsLit>[4]) => Object.fromEntries([...partsLit(stored, run, arrived, "Part", f)].map(([k, p]) => [k, p.tone]));
+  assert.deepEqual(tones({ item: crit.id }), { p100: "pass", p101: "fail", p103: "pass" }, "a rule: its rows, failing where a test fails");
+  assert.deepEqual(tones({ item: flame.id }), { p101: "fail", p102: "fail" }, "a test: its rule's rows, on it alone");
+  assert.deepEqual(tones({ item: hand.id }), { p102: "open" }, "a rule no test reads: open");
+  assert.deepEqual(tones({ hazard: "fire" }), { p101: "fail", p102: "fail" });
+  assert.deepEqual(tones(null), { p100: "pass", p101: "fail", p102: "fail", p103: "pass" }, "nothing picked: every covered part at its worst");
+  assert.deepEqual(tones({ part: "p 101" }), { p101: "fail" });
+  const p101 = partsLit(stored, run, arrived, "Part", { part: "P-101" }).get("p101")!;
+  assert.deepEqual(p101.fails.sort(), ["File no.: empty", "Flame: V-2"]);
+  assert.equal(p101.label, "P-101 · Terminal block");
+  assert.ok(fileNo && fire);
+  // a body stands for its part by its name or a group's, the tail a writer adds for a repeat left off
+  assert.ok(bodyKeys(["P-101_2", "Assembly"]).includes(partKey("P-101")));
+  assert.ok(bodyKeys(["Mesh 3", "PF-1002.001"]).includes(partKey("PF-1002")));
+  assert.ok(!bodyKeys(["P-1010"]).includes(partKey("P-101")), "another part's number is not a repeat");
 });

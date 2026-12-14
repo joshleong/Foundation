@@ -141,6 +141,17 @@ export interface CheckItem {
 export interface ChecklistDoc {
   /** where its items came from, when they came from one place: a card on the grid, a page */
   from?: { label: string; card?: string; url?: string };
+  /**
+   * the CAD card its rows are the parts of: a body in the model (or a group of them) is named as a row's cell in
+   * `by` (a part number), so picking a rule, a test or a part lights those bodies (`partsLit`)
+   */
+  model?: ChecklistModel;
+}
+export interface ChecklistModel {
+  /** a CAD file card on the same grid */
+  card: string;
+  /** the rows' column whose values name the model's bodies */
+  by: string;
 }
 
 export const CHECKLIST_W = 440;
@@ -152,6 +163,8 @@ export const CHECKLIST_IN = "parts";
 /** a checklist drawn as rules splitting into their tests is wider */
 export const CHECKLIST_FLOW_W = 900;
 export const CHECKLIST_FLOW_H = 1040;
+/** and wider again with its model beside it (ChecklistModel.tsx) */
+export const CHECKLIST_MODEL_W = 640;
 export const CHECKLIST_MAX_ITEMS = 500;
 
 export const CHECK_STATE_WORD: Record<CheckState, string> = { open: "Open", pass: "Passes", fail: "Fails", na: "Doesn't apply" };
@@ -323,7 +336,7 @@ export interface TestRun {
   pass: number;
   fail: number;
   /** the rows that failed (the first 50), with what they had in the column */
-  failing: Array<{ label: string; value: string }>;
+  failing: Array<{ label: string; value: string; row: CheckRow }>;
 }
 export interface ChecklistRun {
   columns: string[];
@@ -367,7 +380,7 @@ export function runChecklist(items: readonly CheckItem[], arrived: { columns: st
       if (passes(row, t.test)) tr.pass++;
       else {
         tr.fail++;
-        if (tr.failing.length < 50) tr.failing.push({ label: rowLabel(row, arrived.columns), value: cellOf(row, t.test.column) });
+        if (tr.failing.length < 50) tr.failing.push({ label: rowLabel(row, arrived.columns), value: cellOf(row, t.test.column), row });
       }
     }
     run.tests.set(t.id, tr);
@@ -381,4 +394,80 @@ export function runChecklist(items: readonly CheckItem[], arrived: { columns: st
     run.state.set(ruleId, states.includes("fail") ? "fail" : states.includes("open") ? "open" : states.every((s) => s === "na") ? "na" : "pass");
   }
   return run;
+}
+
+// ---------- the parts in the model ----------
+
+/** how a part stands under what is picked: failing, passing, or with nothing that reads it yet */
+export type PartTone = "pass" | "fail" | "open";
+/** what is picked on a checklist to light its parts: a rule or test, one part (its key), a hazard's rules, or nothing (every part) */
+export type CheckFocus = { item: string } | { part: string } | { hazard: CheckHazard } | null;
+export interface LitPart {
+  /** the row's cell in the model's column, as written ("05502-10074") */
+  name: string;
+  /** the row in words ("05502-10074 · Compressor") */
+  label: string;
+  tone: PartTone;
+  /** what it fails, with what it had: "Flame rating: HB" */
+  fails: string[];
+}
+
+/** a part's key as a model names it: "PF-1002", "pf 1002" and "PF1002" are one part (a body named "PF-1002_3" too) */
+export const partKey = (s: string) => bare(s);
+
+const WORST: Record<PartTone, number> = { pass: 0, open: 1, fail: 2 };
+
+/**
+ * The parts a pick lights, by `partKey`: a test's rows (pass or fail on it), a rule's rows (fail where any of its tests
+ * fails on that row, pass where every test that reads rows passes, open where none does), one part (as it stands on
+ * every rule that covers it), and with nothing picked every part some rule covers, at its worst. A row with no cell in
+ * `by` is no part. Pure: the model's bodies are matched to the keys where it is drawn.
+ */
+export function partsLit(items: readonly CheckItem[], run: ChecklistRun, arrived: { columns: string[]; rows: CheckRow[] } | null, by: string, focus: CheckFocus): Map<string, LitPart> {
+  const out = new Map<string, LitPart>();
+  if (!arrived) return out;
+  const { byRule } = testsByRule(items);
+  const add = (row: CheckRow, tone: PartTone, fails: string[]) => {
+    const name = cellOf(row, by);
+    if (BLANK.has(norm(name))) return;
+    const key = partKey(name);
+    const had = out.get(key);
+    if (!had) out.set(key, { name, label: rowLabel(row, arrived.columns), tone, fails: [...fails] });
+    else {
+      if (WORST[tone] > WORST[had.tone]) had.tone = tone;
+      for (const f of fails) if (!had.fails.includes(f)) had.fails.push(f);
+    }
+  };
+  const failsOf = (row: CheckRow, tests: readonly CheckItem[]) => tests.filter((t) => t.test && !passes(row, t.test)).map((t) => `${t.test!.column}: ${cellOf(row, t.test!.column) || "empty"}`);
+  const onRule = (r: CheckItem) => {
+    const tests = (byRule.get(r.id) ?? []).filter((t) => t.test);
+    for (const row of run.rules.get(r.id) ?? []) {
+      const fails = failsOf(row, tests);
+      add(row, fails.length ? "fail" : tests.length ? "pass" : "open", fails);
+    }
+  };
+  const picked = focus && "item" in focus ? items.find((i) => i.id === focus.item) : undefined;
+  if (focus && "hazard" in focus) for (const r of items) r.kind === "rule" && hazardOf(r, items) === focus.hazard && onRule(r);
+  else if (picked?.kind === "rule") onRule(picked);
+  else if (picked) {
+    const rows = (picked.verifies && run.rules.get(picked.verifies)) || arrived.rows;
+    for (const row of rows) {
+      const fails = picked.test ? failsOf(row, [picked]) : [];
+      add(row, !picked.test ? "open" : fails.length ? "fail" : "pass", fails);
+    }
+  } else {
+    for (const r of items) if (r.kind === "rule") onRule(r);
+    if (focus && "part" in focus) for (const k of [...out.keys()]) if (k !== partKey(focus.part)) out.delete(k);
+  }
+  return out;
+}
+
+/**
+ * The part keys a body in the model can stand for: its own name and the names of the groups it sits in, each also
+ * without the tail a glTF writer adds to make repeated names unique ("05501-10386_2", "PF-1002.001"). Nearest first.
+ */
+export function bodyKeys(names: readonly string[]): string[] {
+  const out: string[] = [];
+  for (const n of names) for (const k of [partKey(n), partKey(n.trim().replace(/[_.]\d{1,3}$/, ""))]) if (k && !out.includes(k)) out.push(k);
+  return out;
 }

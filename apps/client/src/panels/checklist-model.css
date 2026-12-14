@@ -1,0 +1,335 @@
+/* A checklist's parts in their model, beside the rules and tests (ChecklistModel.tsx). DESIGN §5 Rules and tests. */
+
+.checklist-split {
+  flex: 1;
+  min-height: 0;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(360px, 42%);
+}
+.checklist-split > .checklist-stack {
+  min-width: 0;
+}
+
+/* a press on a card picks it for the model: said by the accent's ring */
+.checklist-split .ckflow-card[data-ck-node] {
+  cursor: pointer;
+}
+.ckflow-card[data-focus] {
+  box-shadow:
+    inset 0 0 0 1.5px var(--color-pulse),
+    inset 2px 0 0 var(--check-tone);
+}
+.ckflow-hazard[data-pickable] {
+  cursor: pointer;
+}
+.ckflow-hazard[data-focus] {
+  box-shadow: inset 0 0 0 1.5px var(--color-pulse);
+}
+.ckflow-failing li[data-pickable] {
+  cursor: pointer;
+}
+.ckflow-failing li[data-pickable]:hover,
+.ckflow-failing li[data-focus] {
+  box-shadow: inset 0 0 0 1px var(--color-pulse);
+}
+
+.ckmodel {
+  --tone-fail: var(--color-bad);
+  --tone-pass: var(--color-ok);
+  --tone-open: var(--color-warn);
+  position: relative;
+  min-width: 0;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  padding: var(--space-3) var(--space-4) var(--space-4);
+  border-left: 1px solid var(--color-line);
+  background: color-mix(in srgb, var(--color-raise) 55%, var(--color-carrier));
+}
+.ckmodel [data-tone="fail"] {
+  --tone: var(--tone-fail);
+}
+.ckmodel [data-tone="pass"] {
+  --tone: var(--tone-pass);
+}
+.ckmodel [data-tone="open"] {
+  --tone: var(--tone-open);
+}
+
+.ckmodel-head {
+  display: flex;
+  align-items: baseline;
+  gap: var(--space-2);
+  min-width: 0;
+}
+.ckmodel-kicker {
+  flex: none;
+  font-size: var(--text-11);
+  color: var(--color-dim);
+}
+.ckmodel-name {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: var(--text-13);
+  font-weight: 600;
+}
+
+.ckmodel-focus {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-height: 26px;
+  padding: 3px 4px 3px 10px;
+  border-radius: var(--radius-pill);
+  background: color-mix(in srgb, var(--color-pulse) 10%, transparent);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--color-pulse) 35%, transparent);
+  font-size: var(--text-12);
+}
+.ckmodel-focus-words {
+  min-width: 0;
+  flex: 1;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.ckmodel-clear {
+  flex: none;
+  width: 20px;
+  height: 20px;
+  border: 0;
+  border-radius: var(--radius-pill);
+  background: transparent;
+  color: var(--color-dim);
+  font: inherit;
+  line-height: 1;
+  cursor: pointer;
+}
+.ckmodel-clear:hover {
+  background: var(--color-line);
+  color: inherit;
+}
+
+.ckmodel-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-3);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  font-size: var(--text-11);
+  color: var(--color-dim);
+}
+.ckmodel-legend li {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+.ckmodel-legend li[data-none] {
+  opacity: 0.5;
+}
+.ckmodel-legend i,
+.ckmodel-parts i {
+  width: 8px;
+  height: 8px;
+  flex: none;
+  border-radius: 2px;
+  background: var(--tone);
+}
+.ckmodel-legend b {
+  color: var(--color-frost);
+  font-weight: 600;
+}
+
+/* the view: the model, its leaders and its labels */
+.ckmodel-view {
+  position: relative;
+  flex: 1 1 auto;
+  min-height: 300px;
+  border-radius: var(--radius-card);
+  background:
+    radial-gradient(ellipse at 50% 60%, color-mix(in srgb, var(--color-raise) 80%, transparent), transparent 70%),
+    color-mix(in srgb, var(--color-carrier) 60%, transparent);
+  box-shadow: inset 0 0 0 1px var(--color-line);
+  overflow: hidden;
+  cursor: grab;
+  touch-action: none;
+}
+.ckmodel-view:active {
+  cursor: grabbing;
+}
+.ckmodel-canvas,
+.ckmodel-still {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  display: block;
+  user-select: none;
+}
+.ckmodel-wait {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  margin: 0;
+  padding: var(--space-4);
+  text-align: center;
+  font-size: var(--text-12);
+  color: var(--color-dim);
+}
+.ckmodel-leaders {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  overflow: visible;
+}
+.ckmodel-leaders path {
+  fill: none;
+  stroke: var(--tone);
+  stroke-width: 1.2;
+  opacity: 0.85;
+}
+.ckmodel-leaders circle {
+  fill: var(--tone);
+  stroke: var(--color-raise);
+  stroke-width: 1.5;
+}
+
+.ckmodel-callout {
+  position: absolute;
+  z-index: 1;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 1px;
+  width: 150px;
+  height: 38px;
+  padding: 3px 8px 3px 10px;
+  border: 0;
+  border-radius: 8px;
+  background: color-mix(in srgb, var(--color-raise) 92%, transparent);
+  box-shadow:
+    inset 0 0 0 1px var(--color-line),
+    inset 2.5px 0 0 var(--tone);
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+  transition: top 0.32s cubic-bezier(0.22, 1, 0.36, 1);
+}
+.ckmodel-callout.is-left {
+  left: 0;
+}
+.ckmodel-callout.is-right {
+  right: 0;
+}
+.ckmodel-callout:hover,
+.ckmodel-callout[data-focus] {
+  box-shadow:
+    inset 0 0 0 1.5px var(--color-pulse),
+    inset 2.5px 0 0 var(--tone);
+}
+.ckmodel-callout b {
+  font-family: var(--font-grid);
+  font-size: var(--text-11);
+  font-weight: 600;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.ckmodel-callout span {
+  font-size: var(--text-11);
+  color: var(--color-dim);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.ckmodel-callout[data-tone="fail"] span {
+  color: var(--tone-fail);
+}
+.ckmodel-more {
+  position: absolute;
+  left: 50%;
+  bottom: var(--space-2);
+  transform: translateX(-50%);
+  font-size: var(--text-11);
+  color: var(--color-dim);
+}
+
+/* the same parts as a list */
+.ckmodel-parts {
+  flex: 0 1 auto;
+  max-height: 34%;
+  overflow: auto;
+  overscroll-behavior: contain;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.ckmodel-parts button {
+  display: grid;
+  grid-template-columns: 8px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: var(--space-2);
+  width: 100%;
+  padding: 5px 8px;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  font-size: var(--text-12);
+  text-align: left;
+  cursor: pointer;
+}
+.ckmodel-parts button:hover {
+  background: var(--color-line);
+}
+.ckmodel-parts button[data-focus] {
+  box-shadow: inset 0 0 0 1.5px var(--color-pulse);
+}
+.ckmodel-parts button[data-absent] {
+  opacity: 0.6;
+}
+.ckmodel-part-label {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.ckmodel-part-why {
+  max-width: 180px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-family: var(--font-grid);
+  font-size: var(--text-11);
+  color: var(--color-dim);
+}
+.ckmodel-parts button[data-tone="fail"] .ckmodel-part-why {
+  color: var(--tone-fail);
+}
+.ckmodel-none,
+.ckmodel-note {
+  margin: 0;
+  font-size: var(--text-11);
+  color: var(--color-dim);
+}
+
+/* a narrow card: the model goes under the rules and tests */
+@container (max-width: 980px) {
+  .checklist-split {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: minmax(0, 1fr) minmax(420px, 46%);
+  }
+  .ckmodel {
+    border-left: 0;
+    border-top: 1px solid var(--color-line);
+  }
+}
