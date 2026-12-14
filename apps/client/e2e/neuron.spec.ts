@@ -12,8 +12,9 @@
  *  3. a connector whose system isn't configured says why, in the system's words, and offers nothing to pull
  *  (2026-12-02) vehicles on the live roads, a shape per kind of data; the words ride the road itself; rolled over, a
  *  vehicle pulls off to the side and a callout says what it carries. (2026-12-11, DESIGN.md row 12s) the roads are
- *  hairlines: a live one a bundle of strands, a potential one dotted, each an S-curve. (2026-12-12) white over
- *  Today's room: each road starts at a source mark and stops at a bar, chevrons say which way a real one flows. Under the subject, where its app's code lives and its connections over time:
+ *  hairlines: one strand per field a road carries, a potential one dotted, each an S-curve. (2026-12-12) white over
+ *  Today's room: each road starts at a source mark and stops at a bar, at the card when it is real; chevrons say which
+ *  way a real one flows; the agents' bubbles are light glass. Under the subject, where its app's code lives and its connections over time:
  *  a wire taken off from there, the taking off undone and redone, and put back from its entry.
  *  4. an app behind a sign-in (a page of the built-in browser, as PartForm is): not live, the card has a first
  *     press in its middle; the view says the page isn't open and offers Go live; live, the table on its page is
@@ -114,8 +115,8 @@ test("1 · #/design: lanes by type, packets only where something flows, a connec
     const nodes = await view.locator(".neuron-node").count();
     await expect(view.locator("g.neuron-road")).toHaveCount(nodes);
     await expect.poll(() => view.locator("g.neuron-road path.neuron-road-core").evaluateAll((ps) => ps.every((p) => (p.getAttribute("d") ?? "").startsWith("M")))).toBe(true);
-    // the type's tone is in the road's threads: cad and text differ
-    const tone = (id: string) => view.locator(`g.neuron-road[data-road="${id}"] .neuron-road-strand`).first().evaluate((e) => getComputedStyle(e).stroke);
+    // the type's tone is the road's: cad and text differ
+    const tone = (id: string) => view.locator(`g.neuron-road[data-road="${id}"]`).evaluate((e) => getComputedStyle(e).getPropertyValue("--tone"));
     expect(await tone("in:l1")).not.toBe(await tone("in:l2"));
     // Today's room is under the stage, as large as what can be seen of it, and the words over it are white
     const room = (await view.locator("[data-neuron-room]").boundingBox())!;
@@ -135,9 +136,31 @@ test("1 · #/design: lanes by type, packets only where something flows, a connec
     await expect(view.locator('g.neuron-road[data-road="in:l1"]')).toHaveAttribute("data-vehicle", "disc");
     await expect(view.locator('g.neuron-road[data-road="in:l2"]')).toHaveAttribute("data-vehicle", "capsule");
     // a live road is a bundle of threads; a wired one with nothing on it a few; a potential one none (its own dotted line)
-    await expect(view.locator('g.neuron-road[data-road="in:l1"] .neuron-road-strand')).toHaveCount(14);
-    await expect(view.locator('g.neuron-road[data-road="in:l2"] .neuron-road-strand')).toHaveCount(5);
+    // one line per wire; strands only for the fields it carries (never a lone strand, never more than twelve), and every
+    // strand starts and stops where its road does
     await expect(view.locator("g.neuron-road.is-maybe .neuron-road-strand")).toHaveCount(0);
+    const bundles = await view.locator("g.neuron-road").evaluateAll((gs) =>
+      gs.map((g) => {
+        const ends = (d: string) => [d.split(" L")[0], d.split(" L").at(-1)].join("|");
+        const core = ends(g.querySelector(".neuron-road-core")!.getAttribute("d") ?? "");
+        const strands = [...g.querySelectorAll(".neuron-road-strand")].map((p) => ends(p.getAttribute("d") ?? ""));
+        return { n: strands.length, gathered: strands.every((e) => e === core) };
+      }),
+    );
+    for (const b of bundles) expect(b.n === 0 || (b.n >= 2 && b.n <= 12), JSON.stringify(b)).toBe(true);
+    for (const b of bundles) expect(b.gathered).toBe(true);
+    // a real road is carried on to the card and stops (in) or starts (out) there; its mark at the column gives way
+    const reals = await view.locator("g.neuron-road:not(.is-maybe)").evaluateAll((gs) => gs.map((g) => g.getAttribute("data-road")));
+    for (const id of reals) {
+      const link = view.locator(`[data-neuron-link="${id}"]`);
+      await expect.poll(() => link.getAttribute("d")).toMatch(/^M/);
+      expect(await link.getAttribute(id!.startsWith("in:") ? "marker-end" : "marker-start")).toMatch(/^url\(/);
+      await expect(view.locator(`g.neuron-road[data-road="${id}"]`)).toHaveClass(/has-link/);
+    }
+    // the agents' bubbles are glass over the room, their words white
+    const bar = view.locator(".council-bar").first();
+    expect(await bar.evaluate((e) => getComputedStyle(e).backdropFilter)).toContain("blur");
+    expect(await bar.evaluate((e) => getComputedStyle(e).color)).toMatch(/^(rgba?\(255, 255, 255|color\(srgb 1 1 1)/);
     const at = () => view.locator('g.neuron-road[data-road="in:l1"] .neuron-vehicle').first().evaluate((e) => { const r = e.getBoundingClientRect(); return `${Math.round(r.x)},${Math.round(r.y)}`; });
     const p0 = await at();
     await settle(ada, 400);
@@ -187,7 +210,9 @@ test("1 · #/design: lanes by type, packets only where something flows, a connec
     const title = (await view.locator("[data-neuron-title]").boundingBox())!;
     expect(title.y + title.height, "its name above the card").toBeLessThanOrEqual(card.y + 1);
     expect(Math.abs(card.x + card.width / 2 - (col.x + col.width / 2)), "the card in the middle of its column").toBeLessThan(3);
-    await expect.poll(() => view.locator("path.neuron-link").evaluateAll((ps) => ps.filter((p) => (p.getAttribute("d") ?? "").startsWith("M")).length)).toBe(nodes);
+    // a connector to the card for each real road only (2026-12-12, row 12s): a potential one ends at the column
+    const realN = await view.locator("g.neuron-road:not(.is-maybe)").count();
+    await expect.poll(() => view.locator("path.neuron-link").evaluateAll((ps) => ps.filter((p) => (p.getAttribute("d") ?? "").startsWith("M")).length)).toBe(realN);
     expect(await view.locator("path.neuron-link").first().evaluate((e) => getComputedStyle(e).strokeDasharray)).toBe("none");
     // what it could give, as ghosted output nodes in the Out field (2026-12-10): the connector's lists (one being
     // pulled, one pulled), a table's rows as a file, the address for other programs; a page not live offers to go live

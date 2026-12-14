@@ -183,6 +183,11 @@
   --glass-fill-strong: color-mix(in srgb, var(--color-abyss) 86%, transparent);
   --glass-edge: color-mix(in srgb, var(--color-frost) 14%, transparent);
   --glass-blur: blur(18px) saturate(1.4);
+  /* light glass over a room (a picture, Today's Shiba): a white veil, a white edge, a lit top; white words on it.
+     The neuron view's agent bubbles (DESIGN.md, wires row 12s) */
+  --glass-light-fill: color-mix(in srgb, var(--color-over-room) 16%, transparent);
+  --glass-light-edge: color-mix(in srgb, var(--color-over-room) 34%, transparent);
+  --shadow-glass-light: inset 0 1px 0 color-mix(in srgb, var(--color-over-room) 50%, transparent), 0 10px 28px -14px color-mix(in srgb, var(--color-room-shade) 55%, transparent);
   /* a window onto the grid (the open tab): soft enough that the dots still read through, enough to hush what passes */
   --glass-blur-thin: blur(1.5px);
 

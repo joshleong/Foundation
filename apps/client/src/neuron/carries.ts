@@ -104,3 +104,17 @@ export function portAt(kind: CarrierKind | undefined, port: string, dir: "in" | 
   const k = KIND_PORTS[kind].find((x) => x.dir === dir && (x.id === port || kind === "note"));
   return k ? { name: k.name, type: k.type } : { name: port };
 }
+
+/** the most strands one road draws: past this a bundle reads as a band, not as fields */
+export const MAX_FIELDS = 12;
+
+/**
+ * How many separate fields a value carries, which is how many strands its road draws (DESIGN.md, wires row 12s;
+ * 2026-12-12, Josh: "do we have a reason why we show multiple lines"): a table's columns (its rows' keys, or its
+ * header row), a record's keys. Anything else, or nothing on the wire yet, is one field: one line.
+ */
+export function fieldsOf(value: unknown): number {
+  const row = Array.isArray(value) ? value[0] : value;
+  const n = Array.isArray(row) ? row.length : row && typeof row === "object" ? Object.keys(row).length : 1;
+  return Math.max(1, Math.min(MAX_FIELDS, n));
+}

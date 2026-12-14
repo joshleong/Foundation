@@ -5,6 +5,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { clampTo, curvePath, fieldBottom, floatNodes, portYs } from "../src/neuron/roads.ts";
+import { fieldsOf, MAX_FIELDS } from "../src/neuron/carries.ts";
 
 /** the numbers of a path, in order */
 const nums = (d: string) => d.replace(/[MLC]/g, " ").trim().split(/\s+/).map(Number);
@@ -60,4 +61,25 @@ test("nodes float: one under the other, each drifted sideways, spread when there
   const tight = floatNodes([80, 80], { w: 400, h: 100, nodeW: 260, reserve: 170, top: 44, gap: 18 });
   assert.deepEqual(tight, [{ x: 0, y: 44 }, { x: 0, y: 142 }]);
   assert.deepEqual(clampTo({ x: -40, y: 5000 }, { w: 200, h: 100 }, { w: 500, h: 600 }), { x: 8, y: 492 });
+});
+
+test("a strand bows off its road and comes back to the same ends: it starts and stops where the road does", () => {
+  const a = { x: 0, y: 100 };
+  const b = { x: 300, y: 40 };
+  const road = curvePath(a, b).d;
+  const strand = curvePath(a, b, { bow: 9 }).d;
+  const ends = (d: string) => [d.split(" L")[0], d.split(" L").at(-1)];
+  assert.deepEqual(ends(strand), ends(road));
+  assert.notEqual(strand, road);
+});
+
+test("a road draws one strand per field it carries: a table's columns, a record's keys, else one line", () => {
+  assert.equal(fieldsOf(undefined), 1);
+  assert.equal(fieldsOf("words"), 1);
+  assert.equal(fieldsOf(42), 1);
+  assert.equal(fieldsOf({ a: 1, b: 2, c: 3 }), 3);
+  assert.equal(fieldsOf([{ part: "x", qty: 1 }]), 2);
+  assert.equal(fieldsOf([["part", "name", "vendor", "status", "qty"], ["a", "b", "c", "d", 1]]), 5);
+  assert.equal(fieldsOf([]), 1);
+  assert.equal(fieldsOf(Object.fromEntries(Array.from({ length: 40 }, (_, i) => [i, i]))), MAX_FIELDS);
 });
