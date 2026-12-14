@@ -855,6 +855,16 @@ class BoardSync {
     this.doc.transact(() => setCadNote(this.doc, card, { ...note, by: this.user.name, at: Date.now() }), LOCAL);
     return true;
   }
+  /** a note changed (moved, its words or voice): written whole, as it was made (who, when), a step of its own */
+  reviseCadNote(card: string, note: CadNote): boolean {
+    if (this.readOnly) {
+      viewOnlyNotice(!!this.flowform);
+      return false;
+    }
+    this.gridStep();
+    this.doc.transact(() => setCadNote(this.doc, card, note), LOCAL);
+    return true;
+  }
   dropCadNote(card: string, id: string): boolean {
     if (this.readOnly) {
       viewOnlyNotice(!!this.flowform);

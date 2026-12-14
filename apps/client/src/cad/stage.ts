@@ -34,6 +34,8 @@ export interface StageView {
   up: AxisEnd;
   cut: Cut | null;
   notes: readonly CadNote[];
+  /** the note picked to be moved: drawn with a rim of the accent */
+  picked?: string | null;
 }
 
 /** a point under the pointer, in the file's coordinates */
@@ -227,7 +229,7 @@ export function stage(model: Model, w: number, h: number, first: StageView) {
     }
   };
   /** a stroke as three passes: a rim of paper, the ink, and (on the part) the ink faintly where the part hides it */
-  const stroke = (into: THREE.Group, points: readonly number[], ink: CadNoteInk, on: CadNote["on"], from?: Vec3) => {
+  const stroke = (into: THREE.Group, points: readonly number[], ink: CadNoteInk, on: CadNote["on"], from?: Vec3, picked = false) => {
     const line = (color: THREE.Color, width: number, opacity: number, order: number, behind = false) => {
       const geo = new LineGeometry();
       geo.setPositions([...points]);
@@ -240,6 +242,7 @@ export function stage(model: Model, w: number, h: number, first: StageView) {
     };
     const color = tokenColor(INK_TOKEN[ink]);
     if (on === "surface") line(color, 2, 0.22, 10, true);
+    if (picked) line(tokenColor("--color-pulse"), 9, 0.5, 11);
     line(tokenColor("--color-raise"), 5.4, 0.85, 11);
     line(color, 3, 1, 12);
   };
@@ -288,9 +291,9 @@ export function stage(model: Model, w: number, h: number, first: StageView) {
     const look = { ...now, look: v.look, dark: v.dark };
     now = look;
     if (redress || v.cut !== was.cut) cutAs(v.cut, redress);
-    if (redress || v.notes !== was.notes) {
+    if (redress || v.notes !== was.notes || v.picked !== was.picked) {
       clear(drawn);
-      for (const n of v.notes) if (n.kind === "ink") stroke(drawn, n.points, n.ink, n.on, n.on === "view" ? n.from : undefined);
+      for (const n of v.notes) if (n.kind === "ink") stroke(drawn, n.points, n.ink, n.on, n.on === "view" ? n.from : undefined, n.id === v.picked);
     }
     now = v;
     draw();
@@ -325,9 +328,41 @@ export function stage(model: Model, w: number, h: number, first: StageView) {
     return { on: "view", at: toFile(p), depth: z };
   };
 
+  /**
+   * A note being moved: the plane through `anchor` (a file point) that faces the eye, and where the pointer at x, y
+   * meets it, in the file's coordinates. A drag moves a note across the screen at its own depth.
+   */
+  const across = (anchor: Vec3) => {
+    const at = file.localToWorld(new THREE.Vector3(...anchor));
+    const plane = new THREE.Plane().setFromNormalAndCoplanarPoint(camera.getWorldDirection(new THREE.Vector3()).negate(), at);
+    return (x: number, y: number): Vec3 | null => {
+      aim(x, y);
+      const p = ray.ray.intersectPlane(plane, new THREE.Vector3());
+      return p ? toFile(p) : null;
+    };
+  };
+  /** where on the part each point of a line falls, seen from here (a point off the part stays where it was) */
+  const onto = (points: readonly number[]): { points: number[]; landed: number } => {
+    const out: number[] = [];
+    let landed = 0;
+    const v = new THREE.Vector3();
+    for (let i = 0; i < points.length; i += 3) {
+      v.set(points[i], points[i + 1], points[i + 2]);
+      const s = file.localToWorld(v.clone()).project(camera);
+      const hit = pick((s.x + 1) / 2, (1 - s.y) / 2);
+      if (hit.on === "surface") {
+        out.push(...hit.at);
+        landed++;
+      } else out.push(points[i], points[i + 1], points[i + 2]);
+    }
+    return { points: out, landed };
+  };
+
   return {
     canvas: renderer.domElement,
     show,
+    across,
+    onto,
     resize: (nw: number, nh: number) => {
       resize(nw, nh);
       draw();
