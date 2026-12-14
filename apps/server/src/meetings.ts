@@ -110,7 +110,27 @@ async function googleEvent(board: string, portal: string, draft: Draft, link: st
       guestsCanInviteOthers: false, attendees: draft.attendees.map((email) => ({ email })),
     }),
   });
-  if (!event.ok) throw new HttpError(502, event.status === 409 ? "An event already exists. Check Google Calendar before inviting anyone again." : "Calendar did not confirm the invitation. Check Google Calendar.");
+  if (event.status === 409) {
+    const existing = await fetch(`https://www.googleapis.com/calendar/v3/calendars/primary/events/${id}`, {
+      method: "GET", redirect: "error", signal: AbortSignal.timeout(15000),
+      headers: { Authorization: "Bearer " + access_token },
+    });
+    const parsed = existing.ok ? z.object({
+      summary: z.string(), location: z.string(), status: z.string().optional(),
+      start: z.object({ dateTime: z.string() }), end: z.object({ dateTime: z.string() }),
+      attendees: z.array(z.object({ email: z.string() })).default([]),
+    }).safeParse(await existing.json()) : null;
+    if (parsed?.success) {
+      const found = parsed.data;
+      const guests = found.attendees.map((a) => a.email.toLowerCase()).sort();
+      if (found.status !== "cancelled" && found.summary === draft.name && found.location === link &&
+          Date.parse(found.start.dateTime) === draft.startsAt &&
+          Date.parse(found.end.dateTime) === draft.startsAt + draft.durationMinutes * 60000 &&
+          JSON.stringify(guests) === JSON.stringify([...draft.attendees].sort())) return;
+    }
+    throw new HttpError(502, "The existing calendar event could not be verified against this invitation. Check Google Calendar.");
+  }
+  if (!event.ok) throw new HttpError(502, "Calendar did not confirm the invitation. Check Google Calendar.");
 }
 
 export function meetingRoutes(r: Router) {

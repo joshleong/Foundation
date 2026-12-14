@@ -128,3 +128,59 @@ test("meeting requests survive concurrent retries and a fresh process with one d
   assert.equal(JSON.parse(one<{ draft: string }>("select draft from grid_meetings where board=? and portal=?", board, first.id)!.draft).revision, revision);
 });
 
+test("a lost calendar create response reconciles a matching event without another insert", async () => {
+  const user = upsertUser("maya@example.test", "Maya");
+  const board = createBoardRow("Calendar reconciliation");
+  const section = editBoard(board, "system", doc => appendSection(doc, "Review").id);
+  const meeting = await runTool({ boardId: board, userId: user.id, actor: "Builder" }, "schedule_meeting", {
+    section, name: "Reconcile review", starts_at: "2090-04-01T09:00:00-10:00", attendees: ["guest@example.test"], request_id: "reconcile",
+  }) as { id: string; link: string; revision: string };
+  const token = createSession(user.id, 60000, "app");
+  const request = async (send = false) => {
+    const path = `/api/boards/${board}/meetings/${meeting.id}${send ? "/send" : ""}`;
+    const route = router.match(send ? "POST" : "GET", path)!;
+    const body = { request_id: "send-reconcile", confirm: true, revision: meeting.revision, link: meeting.link };
+    const req = Object.assign(Readable.from(send ? [Buffer.from(JSON.stringify(body))] : []), {
+      params: route.params, headers: { authorization: "Bearer " + token }, query: new URLSearchParams(),
+    }) as unknown as Req;
+    return await route.handler(req, {} as never) as { sentAt: number | null };
+  };
+  for (const k of ["CLIENT_ID", "CLIENT_SECRET", "REFRESH_TOKEN"]) process.env["GOOGLE_CALENDAR_" + k] = "stand-in";
+  let event: any;
+  let inserts = 0, posts = 0, gets = 0;
+  let mismatch = "";
+  mock.method(globalThis, "fetch", async (url: string, options: RequestInit) => {
+    if (url === "https://oauth2.googleapis.com/token") return Response.json({ access_token: "stand-in" });
+    if (options.method === "POST") {
+      posts++;
+      const next = JSON.parse(String(options.body));
+      if (!event) { event = next; inserts++; throw new Error("response lost after insert"); }
+      assert.equal(next.id, event.id);
+      return new Response(null, { status: 409 });
+    }
+    gets++;
+    assert.equal(options.method, "GET");
+    assert.equal(url, `https://www.googleapis.com/calendar/v3/calendars/primary/events/${event.id}`);
+    const copy = structuredClone(event);
+    if (mismatch === "summary") copy.summary = "Different review";
+    if (mismatch === "start") copy.start.dateTime = "2090-04-02T19:00:00Z";
+    if (mismatch === "end") copy.end.dateTime = "2090-04-02T19:30:00Z";
+    if (mismatch === "attendees") copy.attendees = [{ email: "other@example.test" }];
+    return Response.json(copy);
+  });
+  await assert.rejects(request(true), { status: 502 });
+  assert.equal((await request()).sentAt, null);
+  for (const field of ["summary", "start", "end", "attendees"]) {
+    mismatch = field;
+    await assert.rejects(request(true), { status: 502 });
+    assert.equal((await request()).sentAt, null);
+  }
+  mismatch = "";
+  const sent = await request(true);
+  assert.ok(sent.sentAt);
+  const attempted = posts;
+  assert.deepEqual(await request(true), sent);
+  assert.equal(posts, attempted);
+  assert.equal(inserts, 1);
+  assert.equal(gets, 5);
+});
