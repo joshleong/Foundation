@@ -38,6 +38,8 @@ const ctx = { boardId: BOARD, actor: "test", userId: "u0" };
 const noa: UserInfo = { id: "u1", email: "noa@formindustries.com", name: "Noa", color: "#325bb4", role: "member" };
 const kai: UserInfo = { id: "u2", email: "kai@formindustries.com", name: "Kai", color: "#2e7d54", role: "member" };
 
+for (const u of [noa, kai]) runSql("insert into users (id,email,name,color,role,created_at) values (?,?,?,?,?,?)", u.id, u.email, u.name, u.color, u.role, Date.now());
+
 let wss: WebSocketServer;
 let port = 0;
 const pending = new Map<string, { user: UserInfo; send: boolean; huddle: string }>();

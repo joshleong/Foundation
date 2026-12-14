@@ -40,7 +40,7 @@ import { editBoard, getBoard, listBoards } from "./boards.ts";
 import { HttpError, readJson, type Router } from "./http.ts";
 import { requirePerson, requireUser } from "./auth.ts";
 import { canSeeBoard, requireBoard } from "./members.ts";
-import { canWrite } from "./roles.ts";
+import { canWrite, requireWriter } from "./roles.ts";
 import { canSeeChannel, getChannel, getMessage, personParty, postMessage, setChannelHuddle, updateMessage } from "./chat.ts";
 import { requireFileVisible } from "./files.ts";
 
@@ -550,6 +550,8 @@ export function attachHuddle(boardId: string, huddleId: string, ws: WebSocket, u
       rooms.set(key, room);
     }
   }
+  const maySend = () => person && user.id !== "agent" && canWrite(user.id, room!.boardId);
+  sending = sending && maySend();
   const conn: Conn = { id: `c_${randomBytes(5).toString("hex")}`, ws, user, sending };
   send(ws, {
     t: "welcome",
@@ -576,7 +578,7 @@ export function attachHuddle(boardId: string, huddleId: string, ws: WebSocket, u
       const to = r.conns.get(msg.to);
       if (to) send(to.ws, { t: "signal", from: conn.id, to: to.id, data: msg.data });
     } else if (msg.t === "state") {
-      conn.sending = Boolean(msg.sending);
+      conn.sending = Boolean(msg.sending) && maySend();
       conn.muted = Boolean(msg.muted);
       conn.camOff = Boolean(msg.camOff);
       broadcast(r, { t: "peer-state", id: conn.id, sending: conn.sending, muted: conn.muted, camOff: conn.camOff, ...(conn.noRec ? { noRec: true } : {}) }, conn.id);
@@ -584,7 +586,7 @@ export function attachHuddle(boardId: string, huddleId: string, ws: WebSocket, u
     } else if (msg.t === "caption" && typeof msg.text === "string" && conn.sending) {
       // interim words, for live captions only — never stored
       broadcast(r, { t: "caption", from: conn.id, name: user.name, text: msg.text.slice(0, 400) }, conn.id);
-    } else if (msg.t === "line" && typeof msg.text === "string") {
+    } else if (msg.t === "line" && typeof msg.text === "string" && maySend()) {
       const source = msg.source === "speech" ? "speech" : "typed";
       try {
         addLine(r.boardId, r.huddleId, user, msg.text, source);
@@ -599,7 +601,7 @@ export function attachHuddle(boardId: string, huddleId: string, ws: WebSocket, u
       conn.noRec = Boolean(msg.on);
       if (r.sessionId) logEvent(r.sessionId, conn.noRec ? "optout" : "optin", user.name);
       broadcast(r, { t: "peer-state", id: conn.id, sending: conn.sending, muted: conn.muted, camOff: conn.camOff, noRec: conn.noRec });
-    } else if (msg.t === "agent-stop") {
+    } else if (msg.t === "agent-stop" && maySend()) {
       stopAgents(r, user.name);
     }
   });
@@ -1279,9 +1281,10 @@ export function huddleRoutes(r: Router) {
     };
   });
   r.post("/api/huddles/:id/lines", async (req) => {
-    const u = requireUser(req);
+    const u = requirePerson(req, "Adding a huddle transcript line");
     const b = await readJson<{ board?: string; text?: string }>(req);
     const a = huddleAccess(u, b.board ?? "company", req.params.id);
+    requireWriter(u, a.boardId);
     try {
       return { line: addLine(a.boardId, req.params.id, u, b.text ?? "", "typed") };
     } catch (e) {

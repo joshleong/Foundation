@@ -98,6 +98,6 @@ test("a grid meeting is a single draft and one transcript, with a person's exact
   a.emit("close");
   b.emit("close");
   const read = await request(viewer, undefined, "/transcript");
-  assert.deepEqual(read.session.lines.filter((l) => /airflow|will test/.test(l.text)).map((l) => l.speaker), ["Maya", "Eli"]);
+  assert.deepEqual(read.session.lines.filter((l) => /airflow|will test/.test(l.text)).map((l) => l.speaker), ["Maya"]);
   await assert.rejects(request(outsider, undefined, "/transcript"), { status: 404 });
 });
