@@ -43,7 +43,8 @@ import { noteMenuItems } from "../shell/CardNotes";
  * Where a card lies, in its menus (the card's right-click, its ⋯, a picture's): in a Grid section, in the cells or free
  * over the other cards; and, for a card that lies over others (a Free section's, or one set free), where it is in that
  * stack: to the front, forward, backward, to the back (2026-12-13, Josh: "have an option in the ellispis menu to move
- * it up or down in order"). None for a viewer, a pinned card or a section's app.
+ * it up or down in order"). In a Flow section, Pin left and Pin right instead. None for a viewer, a pinned card or a
+ * section's app.
  */
 export function placeItems(o: AnyObject): MenuItem[] {
   const sec = sectionById(o.sectionId);
@@ -52,6 +53,17 @@ export function placeItems(o: AnyObject): MenuItem[] {
   const out: MenuItem[] = [];
   const mode = modeOf(sec);
   const lies = mode === "grid" ? cardPlace(o) : null;
+  if (mode === "flow") {
+    // pinned to a side of a Flow section, the section's height, while the rest scrolls (store.setObjectSide; only Flow
+    // has it: 2026-12-14, Josh: "this mode has the pin to right side or left side function"). The one it is shows
+    // pressed, and pressing it again puts the card back in the flow
+    const side = sideOf(o, sec);
+    out.push(
+      { divider: true },
+      { row: "lies", icon: "◧", label: side === "left" ? "Unpin from the left" : "Pin left", short: "Pin left", hint: "At the section's left edge, its height: it stays while the rest scrolls", on: side === "left", action: () => setObjectSide(id, side === "left" ? null : "left") },
+      { row: "lies", icon: "◨", label: side === "right" ? "Unpin from the right" : "Pin right", short: "Pin right", hint: "At the section's right edge, its height: it stays while the rest scrolls", on: side === "right", action: () => setObjectSide(id, side === "right" ? null : "right") },
+    );
+  }
   if (lies)
     out.push(
       { divider: true },
@@ -159,13 +171,6 @@ export function cardMenuItems(id: string, at?: { x: number; y: number }): MenuIt
     if (isPanel(o) && isHostable(o.panel) && sec) {
       if (hosted) add({ icon: "◱", label: "Show as a card", action: () => setSectionHost(o.sectionId, null) });
       else if (objectsInSection(o.sectionId).length === 1) add({ icon: "◳", label: "Fill the section", action: () => setSectionHost(o.sectionId, id) });
-    }
-    if (!hosted && !o.pinned && sec && modeOf(sec) === "flow") {
-      const side = sideOf(o, sec);
-      // pinned to a side of a Flow section, the section's height, while the rest scrolls (store.setObjectSide; only
-      // Flow has it: 2026-12-14); the one it is shows pressed, and pressing it again puts the card back in the flow
-      add({ icon: "◧", label: side === "left" ? "Unpin from the left" : "Pin left", on: side === "left", action: () => setObjectSide(id, side === "left" ? null : "left") });
-      add({ icon: "◨", label: side === "right" ? "Unpin from the right" : "Pin right", on: side === "right", action: () => setObjectSide(id, side === "right" ? null : "right") });
     }
     // where it lies, and where it is among the cards it lies over (placeItems)
     if (!hosted) items.push(...placeItems(o));

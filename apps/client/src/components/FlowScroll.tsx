@@ -21,22 +21,26 @@ export function FlowScroller({ sectionId, overflow, children }: { sectionId: str
     const el = ref.current;
     if (!el) return;
     const spring = new Spring(flowScrollGoal(sectionId), { ...presets.camera, restDelta: 0.05, restSpeed: 0.05 });
+    const card = el.closest<HTMLElement>(".section-card");
     const apply = (v: number) => {
       el.style.transform = `translate3d(0, ${(-v).toFixed(2)}px, 0)`;
+      // off its top, nothing of it shows over the section's header (flow-scroll.css)
+      card?.toggleAttribute("data-flow-scrolled", v > 0.5);
       showFlowScroll(sectionId, v);
     };
     apply(spring.value);
     const offSpring = spring.onChange(apply);
     const stop = glideFlowScroll(sectionId);
     const off = onFlowScroll((id, what) => {
-      if (id !== sectionId || what !== "goal") return;
-      if (prefersReducedMotion()) spring.set(flowScrollGoal(sectionId));
+      if (id !== sectionId || what === "shown") return;
+      if (what === "jump" || prefersReducedMotion()) spring.set(flowScrollGoal(sectionId));
       else spring.to(flowScrollGoal(sectionId));
     });
     return () => {
       off();
       offSpring();
       stop();
+      card?.removeAttribute("data-flow-scrolled");
     };
   }, [sectionId]);
   // the flow got shorter (a card left, the section grew): it never rests past its end

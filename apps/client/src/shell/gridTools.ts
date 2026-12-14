@@ -35,6 +35,10 @@ import {
   setObjectPlace,
   setSectionChrome,
   setSectionMode,
+  setObjectSide,
+  sideOf,
+  modeOf,
+  sectionById,
   type AnyObject,
 } from "../state/store";
 import type { SectionMode } from "@foundation/protocol";
@@ -169,9 +173,17 @@ export function contextTools(p: ToolPlace): PlaceTool[] {
   const o = p.level === "object" && p.objectId ? getObject(p.objectId) : null;
   if (o && !p.far) {
     const id = o.id;
+    // a single card is set apart from the others only in a Grid section; in Flow it is pinned to a side instead
+    const mode = modeOf(sectionById(o.sectionId));
     const lies = cardPlace(o);
+    const side = sideOf(o);
     const out: PlaceTool[] = [];
-    if (!p.viewer && !o.pinned && lies !== null)
+    if (!p.viewer && !o.pinned && mode === "flow")
+      out.push(
+        { id: "pin-left", label: side === "left" ? "Unpin from the left: back into the flow" : "Pin left: at the section's left edge while the rest scrolls", glyph: "◧", on: side === "left", run: () => setObjectSide(id, side === "left" ? null : "left") },
+        { id: "pin-right", label: side === "right" ? "Unpin from the right: back into the flow" : "Pin right: at the section's right edge while the rest scrolls", glyph: "◨", on: side === "right", run: () => setObjectSide(id, side === "right" ? null : "right") },
+      );
+    if (!p.viewer && !o.pinned && mode === "grid")
       out.push(
         lies === "float"
           ? { id: "grid", label: "Grid: back in the section's flow", glyph: "⌗", run: () => setObjectPlace(id, "grid") }

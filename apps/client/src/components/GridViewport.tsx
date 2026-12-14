@@ -31,6 +31,7 @@ import {
   isGridSection,
   levelUp,
   scrollFlow,
+  revealInFlow,
   sectionFit,
 } from "../state/store";
 import { SectionView } from "./SectionView";
@@ -441,6 +442,8 @@ export function GridViewport({ boardName }: { boardName?: string } = {}) {
         const obj =
           st.tables[target.id] ?? st.maps[target.id] ?? st.notes[target.id] ?? st.media[target.id] ?? st.panels[target.id];
         if (obj) {
+          // one scrolled out of its Flow section comes into it first, so the camera frames where it is
+          revealInFlow(obj.id);
           rect = objectWorldRect(obj);
           cap = "sourceTableId" in obj ? 1 : 1.05;
         }

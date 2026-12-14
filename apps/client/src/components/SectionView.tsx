@@ -83,7 +83,7 @@ import { NOTE_PAGE_MIME, placeNote } from "../notes/noteSync";
 import { openContextMenu } from "./ContextMenu";
 import { pickedSectionsMenu, sectionBarMenuItems, sectionMenuItems } from "./sectionMenu";
 import { SectionFoot, SectionTools, SectionToolsGlyph, hasSectionFoot } from "./SectionTools";
-import { archivePlan, archiveSection, inFlow, modeOf, pickSection, setSectionChrome, setSectionMode, sideOf } from "../state/store";
+import { archivePlan, archiveSection, revealInFlow, inFlow, modeOf, pickSection, setSectionChrome, setSectionMode, sideOf } from "../state/store";
 import { cap, cardMenuItems, kindWord } from "./cardMenu";
 import { countRender } from "../state/renders";
 import { askGrid, gridOfSection, makeSectionAGrid, putGridBack, staysBehind, useGridAsk } from "../lib/subgrid";
@@ -267,7 +267,7 @@ export const SectionView = memo(function SectionView({
   const flowRoom = useMemo(() => {
     if (mode !== "flow") return null;
     const f = sectionFlow(section.id);
-    const bottoms = objects.filter((o) => inFlow(o, section)).map((o) => CONTENT_PAD + (f.pos.get(o.id)?.y ?? 0) + objectPixelSize(o).h);
+    const bottoms = objects.filter((o) => inFlow(o, section)).map((o) => CONTENT_PAD + (f.pos.get(o.id)?.y ?? 0) + (f.size.get(o.id)?.h ?? objectPixelSize(o).h));
     return { room: f.room, bottoms };
   }, [mode, objects, view.availW, view.sides, view.carry, view.overflow, section]); // eslint-disable-line react-hooks/exhaustive-deps
   const sideScales = useRef(new Map<string, { k: number; get: () => number }>());
@@ -276,10 +276,12 @@ export const SectionView = memo(function SectionView({
   const gridCards = useRef(new Map<string, { of: AnyObject; as: AnyObject }>());
   // the cards in the cells first, then those lying over them, the frontmost last (2026-12-13, Josh: "bring the object
   // you are holding to the forefront"; ObjectBaseDoc.z)
-  const drawOrder = useMemo(() => {
-    const inCells = objects.filter((o) => inGrid(o, section));
+  // Which is in front is a z-index on each, never the order they are in the page: a card picked up comes to the front,
+  // and moving its element to do that let go of the pointer that was carrying it (2026-12-14: a card not already in
+  // front could not be picked up in a Free section)
+  const rank = useMemo(() => {
     const over = objects.filter((o) => !inGrid(o, section)).sort((a, b) => (a.z ?? 0) - (b.z ?? 0) || a.bornAt - b.bornAt);
-    return over.length ? [...inCells, ...over] : objects;
+    return new Map(over.map((o, i) => [o.id, i]));
   }, [objects, section]);
   // where a carried card can dock in here (lib/dockGuide.ts)
   const dock = useDockGuide(section.id);
@@ -340,6 +342,20 @@ export const SectionView = memo(function SectionView({
     window.addEventListener("pointerup", release);
     window.addEventListener("pointercancel", release);
   }, [section.id]);
+
+  // The body never scrolls by itself (App.css: it clips). Where an engine still scrolls a clipping box to show what
+  // took focus inside it, that scroll is undone. In a Flow section the card that takes focus (a caret put in one
+  // below the fold, Tab into it) is brought into view by the flow's own scroll
+  const onBodyScroll = useCallback((e: React.UIEvent<HTMLDivElement>) => {
+    const el = e.currentTarget;
+    if (e.target !== el || (!el.scrollTop && !el.scrollLeft)) return;
+    el.scrollTop = 0;
+    el.scrollLeft = 0;
+  }, []);
+  const onBodyFocus = useCallback((e: React.FocusEvent<HTMLDivElement>) => {
+    const held = (e.target as HTMLElement).closest<HTMLElement>(".flow-scroller > .obj-slot[data-obj-id]");
+    if (held?.dataset.objId) revealInFlow(held.dataset.objId);
+  }, []);
 
   // the cards that don't fit (only once it has stopped shrinking)
   const hidden = useMemo(() => {
@@ -826,7 +842,7 @@ export const SectionView = memo(function SectionView({
       />
 
       {/* the nested grid, fitted to the body — the wheel goes straight through to the board */}
-      <div className="section-body" onPointerDownCapture={onBodyPointerDown}>
+      <div className="section-body" onPointerDownCapture={onBodyPointerDown} onScroll={onBodyScroll} onFocus={onBodyFocus}>
         {isGrid && (
           <MiniGrid
             grid={grids[section.id]}
@@ -844,7 +860,8 @@ export const SectionView = memo(function SectionView({
           </div>
         )}
         <div ref={contentRef} className={`section-content${dock ? " is-docking" : ""}${view.carry ? " is-carrying" : ""}`}>
-          {lattice && mode !== "flow" && <FlowLattice lattice={lattice} height={(rect.h - SECTION_HEADER) / Math.max(0.01, fit)} />}
+          {/* a Grid section's cells; a Free one draws only where a card carried in from another section will stand */}
+          {lattice && (mode === "grid" || (mode === "free" && lattice.carry)) && <FlowLattice lattice={lattice} height={(rect.h - SECTION_HEADER) / Math.max(0.01, fit)} />}
           {/* what letting go here does, said while a card is carried over the section (2026-12-13, Josh: "It could be more
               clear as to when something is in grid mode or free mode") */}
           {!mini && !host && !isGrid && (
@@ -865,8 +882,9 @@ export const SectionView = memo(function SectionView({
             const card = (own: AnyObject) => {
             let o = own;
             const pinSide = sideOf(own, section);
-            if (!pinSide && inGrid(own, section)) {
-              // in the cells: drawn the size of the cells it covers (the same object while that doesn't change)
+            if (!pinSide && (inGrid(own, section) || mode === "flow")) {
+              // in the cells: drawn the size of the cells it covers; in a flow, no wider than its room (the same object
+              // while that doesn't change)
               const sized = gridSized(own);
               const held = gridCards.current.get(own.id);
               if (sized === own) o = own;
@@ -876,7 +894,7 @@ export const SectionView = memo(function SectionView({
               const sized = sideSized(own);
               const held = sideCards.current.get(own.id);
               if (sized === own) o = own;
-              else if (held && held.of === own && "h" in held.as && "h" in sized && held.as.h === sized.h) o = held.as;
+              else if (held && held.of === own && "h" in held.as && "h" in sized && held.as.h === sized.h && (held.as as { w: number }).w === (sized as { w: number }).w) o = held.as;
               else sideCards.current.set(own.id, { of: own, as: (o = sized) });
             }
             const at = layout.get(o.id) ?? { x: o.x, y: o.y };
@@ -898,7 +916,7 @@ export const SectionView = memo(function SectionView({
                 data-side={k ? pinSide : undefined}
                 data-float={mode !== "flow" && o.float && !inGrid(o, section) ? "" : undefined}
                 data-free={mode === "free" || (mode === "grid" && o.float && o.free) ? "" : undefined}
-                style={k ? { left: CONTENT_PAD + at.x, top: CONTENT_PAD + at.y, transform: `scale(${k})` } : { left: CONTENT_PAD, top: CONTENT_PAD }}
+                style={k ? { left: CONTENT_PAD + at.x, top: CONTENT_PAD + at.y, transform: `scale(${k})` } : ({ left: CONTENT_PAD, top: CONTENT_PAD, "--rank": rank.get(o.id) ?? 0 } as React.CSSProperties)}
                 onContextMenu={mini ? undefined : (e) => onCardContextMenu(e, o.id)}
               >
                 {child}
@@ -934,12 +952,12 @@ export const SectionView = memo(function SectionView({
             };
             const stay: React.ReactNode[] = [];
             const wrapped: React.ReactNode[] = [];
-            for (const own of drawOrder) (mode === "flow" && !sideOf(own, section) ? wrapped : stay).push(card(own));
+            for (const own of objects) (mode === "flow" && !sideOf(own, section) ? wrapped : stay).push(card(own));
             return (
               <>
                 {mode === "flow" && (
                   <FlowScroller sectionId={section.id} overflow={view.overflow}>
-                    {lattice && <FlowLattice lattice={lattice} height={(rect.h - SECTION_HEADER) / Math.max(0.01, fit)} />}
+                    {lattice?.carry && <FlowLattice lattice={lattice} height={(rect.h - SECTION_HEADER) / Math.max(0.01, fit)} />}
                     {wrapped}
                   </FlowScroller>
                 )}
@@ -1287,10 +1305,10 @@ export function LayGlyph({ mode = "grid" }: { mode?: SectionMode }) {
     <svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.4" strokeLinejoin="round" aria-hidden>
       {mode === "flow" ? (
         <>
-          <rect x="2" y="2.5" width="4" height="4.5" rx="1" />
-          <rect x="8" y="2.5" width="6" height="4.5" rx="1" />
-          <rect x="2" y="9" width="7" height="4.5" rx="1" />
-          <rect x="11" y="9" width="3" height="4.5" rx="1" />
+          <rect x="2" y="3" width="4" height="4" rx="2" />
+          <rect x="8" y="3" width="6" height="4" rx="2" />
+          <rect x="2" y="9" width="7" height="4" rx="2" />
+          <rect x="11" y="9" width="3" height="4" rx="1.5" />
         </>
       ) : mode === "free" ? (
         <>

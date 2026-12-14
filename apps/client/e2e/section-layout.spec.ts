@@ -173,8 +173,10 @@ test("a carried note shows the cells it lands in, both docking bands and the mod
   await lift(ada, moving.id, { x: tb.x + 4, y: tb.y + 4 });
   await expect(card(ada).locator("[data-flow-carry]")).toHaveCount(1);
   await expect(card(ada).locator(".flow-lattice")).toHaveCSS("opacity", "1");
-  // both sides' bands at the section's edges, and what letting go here does
-  await expect(card(ada).locator("[data-dock-band]")).toHaveCount(2);
+  // what letting go here does; a Grid section has no sides to pin to (2026-12-14, Josh: "this mode [Flow] has the pin
+  // to right side or left side function, remove that from grid mode and free mode"; section-modes.spec.ts holds the
+  // bands in Flow)
+  await expect(card(ada).locator("[data-dock-band]")).toHaveCount(0);
   await expect(card(ada).locator('[data-sec-mode-chip="grid"]')).toHaveCSS("opacity", "1");
   const fc = await ada.evaluate((hook) => (window as unknown as Record<string, Hook>)[hook].getState().flowCarry, hook);
   expect(fc).toMatchObject({ sectionId: sec, c: before.cells[target.id].c, r: before.cells[target.id].r });

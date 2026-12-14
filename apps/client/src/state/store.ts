@@ -415,6 +415,8 @@ export interface SectionFlow {
   scale: Map<string, number>;
   /** of those, the ones that stand the section's height by being that tall (a note, a panel, a map): the `h` each has there */
   tall: Map<string, number>;
+  /** and of those, the ones drawn narrower than they are to keep to their share of the section: the `w` each has there */
+  wide: Map<string, number>;
   /** the cells the room is cut into */
   grid: GridSpec;
   /** each card in the cells: where it stands and how many it covers */
@@ -515,7 +517,7 @@ function computeSectionFlow(st: AppState, sectionId: string): SectionFlow {
   const sec = st.sections[sectionId] ?? st.allSections[sectionId];
   if (!sec) {
     const grid = gridSpec(0, 360);
-    return { pos: new Map(), fit: 1, clipped: false, extent: { w: 0, h: 0 }, availW: 0, scale: new Map(), tall: new Map(), grid, cells: new Map(), size: new Map(), lattice: { mode: "grid", grid, carry: null, next: null }, mode: "grid", room: { x0: 0, w: 360 }, flowH: 0, viewH: 0, overflow: 0 };
+    return { pos: new Map(), fit: 1, clipped: false, extent: { w: 0, h: 0 }, availW: 0, scale: new Map(), tall: new Map(), wide: new Map(), grid, cells: new Map(), size: new Map(), lattice: { mode: "grid", grid, carry: null, next: null }, mode: "grid", room: { x0: 0, w: 360 }, flowH: 0, viewH: 0, overflow: 0 };
   }
   const card = sectionBaseRect(sec.virtual ? st.grid : (st.grids[sec.parent ?? ROOT] ?? DEFAULT_GRID), sec);
   if (!Number.isFinite(card.w) || !Number.isFinite(card.h)) {
@@ -583,7 +585,7 @@ function computeSectionFlow(st: AppState, sectionId: string): SectionFlow {
     }
   }
   const clipped = b.fit < MIN_FIT;
-  return { pos: b.pos, scale: b.scale, tall: b.tall, lattice: b.lattice, grid: b.grid, cells: b.cells, size: b.size, extent: b.extent, availW: b.availW, fit: expanded ? 1 : Math.max(MIN_FIT, b.fit), clipped: !expanded && clipped, mode: "grid", room: b.room, flowH: 0, viewH: 0, overflow: 0 };
+  return { pos: b.pos, scale: b.scale, tall: b.tall, wide: b.wide, lattice: b.lattice, grid: b.grid, cells: b.cells, size: b.size, extent: b.extent, availW: b.availW, fit: expanded ? 1 : Math.max(MIN_FIT, b.fit), clipped: !expanded && clipped, mode: "grid", room: b.room, flowH: 0, viewH: 0, overflow: 0 };
 }
 
 /**
@@ -605,6 +607,7 @@ function flowAt(
   const out = new Map<string, { x: number; y: number }>();
   const scale = new Map<string, number>();
   const tall = new Map<string, number>();
+  const wide = new Map<string, number>();
   let extW = 0;
   let extH = 0;
   // the hosted app isn't in the flow, and neither is the card pinned to the section (it is the ground the flow lies on)
@@ -627,11 +630,14 @@ function flowAt(
     let colW = 0;
     for (const o of col) {
       const own = objectPixelSize(o);
-      const w = own.w;
-      const narrow = (availW * SIDE_MAX) / Math.max(1, w);
-      // a card with a height of its own to give (not a table's cells, not a picture's shape) is made the slot's height
+      // a card with a height of its own to give (not a table's cells, not a picture's shape) is made the slot's height,
+      // and no wider than SIDE_MAX of the section: drawn at full size, so what is in it reads as it does anywhere
+      // (2026-12-14: it was scaled down to fit, and a conversation pinned to the right was too small to read)
       const stretch = !!room && !("cols" in o) && !("media" in o) && !o.folded;
-      const k = !room ? 1 : stretch ? Math.min(1, narrow) : Math.max(0.15, Math.min(slotH / Math.max(1, own.h), narrow));
+      const w = stretch ? Math.max(200, Math.min(own.w, availW * SIDE_MAX)) : own.w;
+      if (w !== own.w) wide.set(o.id, w);
+      const narrow = (availW * SIDE_MAX) / Math.max(1, w);
+      const k = !room || stretch ? 1 : Math.max(0.15, Math.min(slotH / Math.max(1, own.h), narrow));
       const h = stretch ? slotH / k : own.h;
       if (stretch) tall.set(o.id, Math.max(80, h - ("sourceTableId" in o ? HEADER_H : 0)));
       const x = side === "left" ? 0 : Math.max(0, availW - w * k);
@@ -653,13 +659,19 @@ function flowAt(
     const flowing = all.filter((o) => !o.side).sort(byFlow);
     const slot = landing?.kind === "slot" ? landing : null;
     const order = slot ? moved(flowing, slot.id, slot.slot, getObject(slot.id) ?? undefined) : flowing;
-    const laid = wrap(order.map(flowItem), x0, roomW, gap);
+    const items = order.map((o) => flowItem(o, roomW));
+    const laid = wrap(items, x0, roomW, gap);
     for (const [id, p] of laid.pos) out.set(id, p);
+    // the ones drawn narrower than they are (store.gridSized reads this)
+    const size = new Map<string, { w: number; h: number }>();
+    order.forEach((o, i) => {
+      if (items[i].w !== objectPixelSize(o).w) size.set(o.id, { w: items[i].w, h: items[i].h });
+    });
     const me = slot ? order.find((o) => o.id === slot.id) : undefined;
     const at = me ? laid.pos.get(me.id) : undefined;
     const grid = gridSpec(x0, roomW, sec.layout);
-    const carry = me && at ? { ...at, ...objectPixelSize(me) } : null;
-    return { pos: out, scale, tall, lattice: { mode, grid, carry, next: null }, grid, cells: new Map(), size: new Map(), extent: { w: Math.max(extW, x0 + laid.w) + CONTENT_PAD * 2, h: Math.max(extH, laid.h) + CONTENT_PAD * 2 }, mode, room: { x0, w: roomW }, flowH: laid.h };
+    const carry = me && at ? { ...at, ...flowBox(me, roomW) } : null;
+    return { pos: out, scale, tall, wide, lattice: { mode, grid, carry, next: null }, grid, cells: new Map(), size, extent: { w: Math.max(extW, x0 + laid.w) + CONTENT_PAD * 2, h: Math.max(extH, laid.h) + CONTENT_PAD * 2 }, mode, room: { x0, w: roomW }, flowH: laid.h };
   }
   if (mode === "free") {
     // each card where it was put; one never put anywhere (new, or moved in without a place) takes the first open
@@ -687,7 +699,7 @@ function flowAt(
     const spot = landing?.kind === "spot" ? landing : null;
     const me = spot ? getObject(spot.id) : null;
     const carry = spot && me ? { x: spot.x, y: spot.y, ...objectPixelSize(me) } : null;
-    return { pos: out, scale, tall, lattice: { mode, grid, carry, next: null }, grid, cells: new Map(), size: new Map(), extent: { w: extW + CONTENT_PAD * 2, h: extH + CONTENT_PAD * 2 }, mode, room: { x0: 0, w: roomW }, flowH: 0 };
+    return { pos: out, scale, tall, wide, lattice: { mode, grid, carry, next: null }, grid, cells: new Map(), size: new Map(), extent: { w: extW + CONTENT_PAD * 2, h: extH + CONTENT_PAD * 2 }, mode, room: { x0: 0, w: roomW }, flowH: 0 };
   }
   const docked = all.filter((o) => inGrid(o, sec)).sort(byFlow);
   // a card carried here lands in the cell it is over, and the cards in its way move down (lib/cellGrid.ts carryTo);
@@ -733,14 +745,24 @@ function flowAt(
   const at = firstFree([...cells.values()], grid.cols, note.w, note.h);
   const next = rectOf({ ...at, w: Math.min(note.w, grid.cols), h: note.h }, grid);
   const lattice: FlowLattice = { mode, grid, carry, next, sizing: !!sizing };
-  return { pos: out, scale, tall, lattice, grid, cells, size, extent: { w: extW + CONTENT_PAD * 2, h: extH + CONTENT_PAD * 2 }, mode, room: { x0, w: roomW }, flowH: 0 };
+  return { pos: out, scale, tall, wide, lattice, grid, cells, size, extent: { w: extW + CONTENT_PAD * 2, h: extH + CONTENT_PAD * 2 }, mode, room: { x0, w: roomW }, flowH: 0 };
 }
 
 /** a card's place in its section's order (who goes first when places are found for them): where a person put it, else when it was made */
 const flowKey = (o: AnyObject) => o.flowAt ?? o.bornAt;
 /** that order, and the same on every device when two cards share a number */
 const byFlow = (a: AnyObject, b: AnyObject) => flowKey(a) - flowKey(b) || a.bornAt - b.bornAt || (a.id < b.id ? -1 : 1);
-const flowItem = (o: AnyObject): FlowItem => ({ id: o.id, ...objectPixelSize(o) });
+/**
+ * A card's size in a Flow section's room: its own, and no wider than the room (a page's `max-width: 100%`): a
+ * picture keeps its shape, anything else its height. A table's cells are not narrowed (the section draws smaller
+ * for one wider than its room), nor a minimized card or a Text.
+ */
+function flowBox(o: AnyObject, roomW: number): { w: number; h: number } {
+  const own = objectPixelSize(o);
+  if (own.w <= roomW || "cols" in o || o.folded || (o as { line?: boolean }).line) return own;
+  return { w: roomW, h: "media" in o ? (own.h * roomW) / own.w : own.h };
+}
+const flowItem = (o: AnyObject, roomW: number): FlowItem => ({ id: o.id, ...flowBox(o, roomW) });
 
 /**
  * A card stands in its section's cells (2026-12-13, Josh: "we weren't being strict about the grid mode of the
@@ -826,10 +848,27 @@ export function landingAt(id: string, sectionId: string, x: number, y: number, p
   if (mode === "free") return o.sectionId === sectionId ? null : { kind: "spot", x: Math.max(0, Math.round(x)), y: Math.max(0, Math.round(y)) };
   const f = sectionFlow(sectionId);
   const gap = sec.layout?.gap ?? LAYOUT_GAP_DEFAULT;
-  const rest = objectsInSection(sectionId).filter((c) => c.id !== id && inFlow(c, sec)).sort(byFlow).map(flowItem);
-  const size = objectPixelSize(o);
+  const rest = objectsInSection(sectionId).filter((c) => c.id !== id && inFlow(c, sec)).sort(byFlow).map((c) => flowItem(c, f.room.w));
+  const size = flowBox(o, f.room.w);
   const p = pointer ?? { x: x + size.w / 2, y: y + size.h / 2 };
   return { kind: "slot", slot: slotAt(rest, wrap(rest, f.room.x0, f.room.w, gap), gap, p.x, p.y + flowScrollOf(sectionId)) };
+}
+
+/**
+ * A card of a Flow section that is scrolled out of its body is brought into it, at once (before the camera frames it,
+ * or a caret lands in it): just far enough to show it whole, or its top when it is taller than the body.
+ */
+export function revealInFlow(id: string) {
+  const o = getObject(id);
+  if (!o || !inFlow(o)) return;
+  const f = sectionFlow(o.sectionId);
+  const p = f.pos.get(id);
+  if (!p || f.overflow <= 0) return;
+  const top = p.y;
+  const foot = p.y + objectPixelSize(o).h + CONTENT_PAD * 2;
+  const at = flowScrollGoal(o.sectionId);
+  const next = top < at ? top : foot > at + f.viewH ? Math.min(top, foot - f.viewH) : at;
+  if (next !== at) setFlowScroll(o.sectionId, Math.max(0, Math.min(f.overflow, next)), true);
 }
 
 /** scroll a Flow section by `dy` content px, kept inside what its flow runs past: true if it moved */
@@ -952,8 +991,11 @@ export function sideScale(obj: AnyObject): number {
 }
 /** a card as it stands docked to a side: as tall as its section makes it there (itself, anywhere else) */
 export function sideSized<T extends AnyObject>(obj: T): T {
-  const h = sideOf(obj) ? sectionFlow(obj.sectionId).tall.get(obj.id) : undefined;
-  return h && "h" in obj && obj.h !== h ? { ...obj, h } : obj;
+  if (!sideOf(obj) || !("h" in obj)) return obj;
+  const f = sectionFlow(obj.sectionId);
+  const h = f.tall.get(obj.id) ?? obj.h;
+  const w = f.wide.get(obj.id) ?? (obj as { w: number }).w;
+  return obj.h !== h || (obj as { w: number }).w !== w ? { ...obj, h, w } : obj;
 }
 
 /**
@@ -976,7 +1018,7 @@ export function dockPreview(id: string): { sectionId: string; left: DockRect; ri
     const p = r.pos.get(id) ?? { x: 0, y: 0 };
     const k = r.scale.get(id) ?? 1;
     const h = r.tall.has(id) ? r.tall.get(id)! + ("sourceTableId" in o ? HEADER_H : 0) : size.h;
-    return { x: p.x, y: p.y, w: size.w * k, h: h * k };
+    return { x: p.x, y: p.y, w: (r.wide.get(id) ?? size.w) * k, h: h * k };
   };
   return { sectionId: sec.id, left: at("left"), right: at("right"), flow: at() };
 }
@@ -997,11 +1039,12 @@ export function effectivePos(obj: AnyObject): { x: number; y: number } {
 
 /**
  * A card as it is drawn in its section's cells: the size of the cells it covers (a picture as wide as them, its
- * shape kept). Itself anywhere else, and a Text or a minimized card everywhere (their own size).
+ * shape kept); and in a Flow section, no wider than the room it wraps in (flowBox). Itself anywhere else, and a Text
+ * or a minimized card everywhere (their own size).
  */
 export function gridSized<T extends AnyObject>(obj: T): T {
   // being resized it follows the pointer; its cells show where it will snap (FlowLattice)
-  if (obj.folded || (obj as { line?: boolean }).line || state.resizing === obj.id || !inGrid(obj)) return obj;
+  if (obj.folded || (obj as { line?: boolean }).line || state.resizing === obj.id || !(inGrid(obj) || inFlow(obj))) return obj;
   const px = sectionFlow(obj.sectionId).size.get(obj.id);
   if (!px) return obj;
   const h = "sourceTableId" in obj ? px.h - HEADER_H : px.h;
@@ -1354,7 +1397,7 @@ function emit() {
 
 // dev: let the browser console (and headless checks) read the live model
 // the test hooks: the dev server, and a build made for the e2e checks (E2E_BUILD sets VITE_E2E_HOOKS)
-if ((import.meta.env?.DEV || import.meta.env?.VITE_E2E_HOOKS) && typeof window !== "undefined") (window as unknown as { __foundation: unknown }).__foundation = { getState: () => state, setState: (p: Partial<AppState>) => set(p), workbook, sectionCardRect, expandSection, sectionFlow, setSectionMode, flowScrollOf, scrollFlow };
+if ((import.meta.env?.DEV || import.meta.env?.VITE_E2E_HOOKS) && typeof window !== "undefined") (window as unknown as { __foundation: unknown }).__foundation = { getState: () => state, setState: (p: Partial<AppState>) => set(p), workbook, sectionCardRect, expandSection, sectionFlow, setSectionMode, flowScrollOf, scrollFlow, splitSection, addNote, setObjectSide };
 
 export function getState(): AppState {
   return state;
@@ -1423,7 +1466,7 @@ function flowFields(sectionId: string) {
   let sides = "";
   for (const [id, k] of f.scale) {
     const p = f.pos.get(id);
-    sides += `${id}:${k.toFixed(4)}:${Math.round(p?.x ?? 0)}:${Math.round(p?.y ?? 0)}:${Math.round(f.tall.get(id) ?? 0)};`;
+    sides += `${id}:${k.toFixed(4)}:${Math.round(p?.x ?? 0)}:${Math.round(p?.y ?? 0)}:${Math.round(f.tall.get(id) ?? 0)}:${Math.round(f.wide.get(id) ?? 0)};`;
   }
   return { fit: f.fit, clipped: f.clipped, availW: f.availW, extentW: f.extent.w, extentH: f.extent.h, sides, overflow: f.overflow, viewH: f.viewH };
 }

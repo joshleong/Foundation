@@ -14,21 +14,24 @@ const goal = new Map<string, number>();
 const shown = new Map<string, number>();
 /** the sections whose flow something on screen glides: anywhere else it is where it is going at once */
 const glided = new Set<string>();
-const subs = new Set<(sectionId: string, what: "goal" | "shown") => void>();
-const tell = (id: string, what: "goal" | "shown") => subs.forEach((f) => f(id, what));
+/** what changed: where it is going (glide there), where it is going at once (no glide), or where it is drawn */
+export type FlowScrollEvent = "goal" | "jump" | "shown";
+const subs = new Set<(sectionId: string, what: FlowScrollEvent) => void>();
+const tell = (id: string, what: FlowScrollEvent) => subs.forEach((f) => f(id, what));
 
 /** where the flow is drawn now: what a wire, a drop or a hit test reads */
 export const flowScrollOf = (sectionId: string): number => shown.get(sectionId) ?? 0;
 /** where it is going */
 export const flowScrollGoal = (sectionId: string): number => goal.get(sectionId) ?? 0;
 
-export function setFlowScroll(sectionId: string, y: number) {
+/** `jump`: it is there at once (a card revealed for the camera to frame: the camera does the gliding) */
+export function setFlowScroll(sectionId: string, y: number, jump = false) {
   const next = Math.max(0, y);
-  if (Math.abs(flowScrollGoal(sectionId) - next) < 0.01) return;
+  if (Math.abs(flowScrollGoal(sectionId) - next) < 0.01 && !(jump && Math.abs(flowScrollOf(sectionId) - next) >= 0.01)) return;
   if (next === 0) goal.delete(sectionId);
   else goal.set(sectionId, next);
-  tell(sectionId, "goal");
-  if (!glided.has(sectionId)) showFlowScroll(sectionId, next);
+  tell(sectionId, jump ? "jump" : "goal");
+  if (jump || !glided.has(sectionId)) showFlowScroll(sectionId, next);
 }
 
 /** the section drew its flow here (a frame of its glide) */
@@ -48,7 +51,7 @@ export function glideFlowScroll(sectionId: string): () => void {
   };
 }
 
-export function onFlowScroll(f: (sectionId: string, what: "goal" | "shown") => void): () => void {
+export function onFlowScroll(f: (sectionId: string, what: FlowScrollEvent) => void): () => void {
   subs.add(f);
   return () => {
     subs.delete(f);
