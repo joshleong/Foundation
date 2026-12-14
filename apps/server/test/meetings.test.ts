@@ -101,3 +101,30 @@ test("a grid meeting is a single draft and one transcript, with a person's exact
   assert.deepEqual(read.session.lines.filter((l) => /airflow|will test/.test(l.text)).map((l) => l.speaker), ["Maya"]);
   await assert.rejects(request(outsider, undefined, "/transcript"), { status: 404 });
 });
+
+test("meeting requests survive concurrent retries and a fresh process with one draft revision", async () => {
+  const { spawnSync } = await import("node:child_process");
+  const { one } = await import("../src/db.ts");
+  const user = upsertUser("retry@example.test", "Retry");
+  const board = createBoardRow("Durable scheduling");
+  const section = editBoard(board, "system", doc => appendSection(doc, "Review").id);
+  const ctx = { boardId: board, userId: user.id, actor: "Builder" };
+  const input = { section, name: "Durable review", starts_at: "2090-01-01T09:00:00-10:00", request_id: "durable-review" };
+  const schedule = () => runTool(ctx, "schedule_meeting", input);
+  const results = await Promise.all([schedule(), schedule(), schedule()]);
+  assert.deepEqual(results[1], results[0]);
+  assert.deepEqual(results[2], results[0]);
+  assert.equal(boardMaps(getBoard(board).doc).objects.size, 2);
+  const first = results[0] as { id: string; revision: string };
+  const revision = JSON.parse(one<{ draft: string }>("select draft from grid_meetings where board=? and portal=?", board, first.id)!.draft).revision;
+  assert.equal(first.revision, revision);
+  assert.deepEqual(await schedule(), first);
+  closeBoards();
+  const script = `const { runTool } = await import(${JSON.stringify(new URL("../src/tools.ts", import.meta.url).href)}); const { closeBoards } = await import(${JSON.stringify(new URL("../src/boards.ts", import.meta.url).href)}); console.log(JSON.stringify(await runTool(${JSON.stringify(ctx)}, "schedule_meeting", ${JSON.stringify(input)}))); closeBoards();`;
+  const child = spawnSync(process.execPath, ["--import", "tsx", "--input-type=module", "-e", script], { encoding: "utf8", timeout: 60000, windowsHide: true });
+  assert.equal(child.status, 0, child.stderr);
+  assert.deepEqual(JSON.parse(child.stdout.trim()), first);
+  assert.equal(boardMaps(getBoard(board).doc).objects.size, 2);
+  assert.equal(JSON.parse(one<{ draft: string }>("select draft from grid_meetings where board=? and portal=?", board, first.id)!.draft).revision, revision);
+});
+

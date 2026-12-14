@@ -25,6 +25,29 @@ export const meetingInput = z.object({
 
 db.exec("create table if not exists grid_meetings (board text, portal text, draft text not null, sent_at integer, sending integer, primary key(board,portal))");
 
+type MeetingResult = { id: string; transcript: string; section: string; link: string; invitation: string; revision: string };
+db.exec("create table if not exists grid_meeting_requests (board text, person text, request_id text, result text, primary key(board,person,request_id))");
+
+/** The claim, draft and board update log commit together; a replay never enters the mutator. */
+export function scheduleOnce(board: string, person: string, requestId: string, create: () => MeetingResult): MeetingResult {
+  db.exec("begin immediate");
+  try {
+    const prior = one<{ result: string }>("select result from grid_meeting_requests where board=? and person=? and request_id=?", board, person, requestId);
+    if (prior) {
+      db.exec("commit");
+      return JSON.parse(prior.result) as MeetingResult;
+    }
+    run("insert into grid_meeting_requests (board,person,request_id) values (?,?,?)", board, person, requestId);
+    const result = create();
+    run("update grid_meeting_requests set result=? where board=? and person=? and request_id=?", JSON.stringify(result), board, person, requestId);
+    db.exec("commit");
+    return result;
+  } catch (error) {
+    db.exec("rollback");
+    throw error;
+  }
+}
+
 export function meetingLink(board: string, portal: string) {
   const u = new URL("/", config.clientUrl);
   u.username = u.password = "";
@@ -41,7 +64,7 @@ export function saveMeeting(board: string, portal: string, input: z.infer<typeof
     board, portal, JSON.stringify(draft),
   );
   if (!result.changes) throw new HttpError(409, "This invitation has already been submitted. Create a new meeting instead.");
-  return time;
+  return { meeting: time, revision: draft.revision };
 }
 
 type Draft = { startsAt: number; durationMinutes: number; name: string; attendees: string[]; revision: string };
