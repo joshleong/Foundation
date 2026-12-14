@@ -8,7 +8,9 @@ import { LocalSectionChip } from "../panels/LocalView";
 import { openCouncil } from "../lib/councilOpen";
 import { Suspense, lazy, memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { AnimatePresence, motion } from "motion/react";
-import type { GridTracks } from "@foundation/protocol";
+import type { GridTracks, SectionMode } from "@foundation/protocol";
+import { SECTION_MODE_INFO, modeInfo } from "../lib/sectionModes";
+import { FlowBar, FlowScroller } from "./FlowScroll";
 import {
   CONTENT_PAD,
   SECTION_HEADER,
@@ -81,7 +83,7 @@ import { NOTE_PAGE_MIME, placeNote } from "../notes/noteSync";
 import { openContextMenu } from "./ContextMenu";
 import { pickedSectionsMenu, sectionBarMenuItems, sectionMenuItems } from "./sectionMenu";
 import { SectionFoot, SectionTools, SectionToolsGlyph, hasSectionFoot } from "./SectionTools";
-import { archivePlan, archiveSection, pickSection, setSectionChrome, setSectionFree } from "../state/store";
+import { archivePlan, archiveSection, inFlow, modeOf, pickSection, setSectionChrome, setSectionMode, sideOf } from "../state/store";
 import { cap, cardMenuItems, kindWord } from "./cardMenu";
 import { countRender } from "../state/renders";
 import { askGrid, gridOfSection, makeSectionAGrid, putGridBack, staysBehind, useGridAsk } from "../lib/subgrid";
@@ -256,9 +258,18 @@ export const SectionView = memo(function SectionView({
   // the cards docked to a side of the section: the scale each is drawn at there (store flowAt), and a getScale
   // for each that holds still between renders (a card's props don't change when a neighbour moves)
   const sideK = useMemo(() => sectionFlow(section.id).scale, [view.sides, objects, section.id]); // eslint-disable-line react-hooks/exhaustive-deps
-  // how the organized grid lies and where the next card goes (FlowLattice); a free-floating section has none
-  const organized = !section.free && !host && !isGrid && !mini;
-  const lattice = useMemo(() => (organized ? sectionFlow(section.id).lattice : null), [organized, objects, view.availW, view.sides, view.carry, section.id, section.layout]); // eslint-disable-line react-hooks/exhaustive-deps
+  // Grid, Flow or Free (an app that fills the section, or a grid of sections, has none)
+  const mode: SectionMode = host || isGrid ? "grid" : modeOf(section);
+  // where a carried card lands, and a Grid section's cells with where the next card goes (FlowLattice)
+  const laid = !host && !isGrid && !mini;
+  const lattice = useMemo(() => (laid ? sectionFlow(section.id).lattice : null), [laid, mode, objects, view.availW, view.sides, view.carry, section.id, section.layout]); // eslint-disable-line react-hooks/exhaustive-deps
+  // a Flow section: the room its cards wrap in and each one's foot, for its scroll bar and what is below
+  const flowRoom = useMemo(() => {
+    if (mode !== "flow") return null;
+    const f = sectionFlow(section.id);
+    const bottoms = objects.filter((o) => inFlow(o, section)).map((o) => CONTENT_PAD + (f.pos.get(o.id)?.y ?? 0) + objectPixelSize(o).h);
+    return { room: f.room, bottoms };
+  }, [mode, objects, view.availW, view.sides, view.carry, view.overflow, section]); // eslint-disable-line react-hooks/exhaustive-deps
   const sideScales = useRef(new Map<string, { k: number; get: () => number }>());
   // a card made the section's height at its side: the same object between renders while neither it nor the height changes
   const sideCards = useRef(new Map<string, { of: AnyObject; as: AnyObject }>());
@@ -487,7 +498,8 @@ export const SectionView = memo(function SectionView({
         (active ? " active" : "") +
         (sectionCtx || view.picked ? " ctx-active" : "") +
         (view.picked ? " is-picked" : "") +
-        (section.free ? " is-free" : "") +
+        (mode === "free" ? " is-free" : "") +
+        (mode === "flow" ? " is-flow" : "") +
         (dropping ? " dropping" : "") +
         (expanded ? " expanded" : "") +
         (isGrid ? " is-grid" : "") +
@@ -500,6 +512,8 @@ export const SectionView = memo(function SectionView({
       data-section-id={mini ? undefined : section.id}
       data-mini-section-id={mini ? section.id : undefined}
       data-chrome={mini ? undefined : chromeOpen ? "open" : "rest"}
+      data-sec-mode={mini || host || isGrid ? undefined : mode}
+      data-flow-more={mode === "flow" && view.overflow > 0 ? "" : undefined}
       style={{ left: rect.x, top: rect.y, width: rect.w, height: rect.h }}
       initial={{ opacity: 0, scale: 0.92 }}
       animate={{ opacity: 1, scale: 1 }}
@@ -614,16 +628,16 @@ export const SectionView = memo(function SectionView({
           <div className="sec-face-tools">
             {!host && !isGrid && (
               <LaySwitch
-                free={!!section.free}
-                onPick={(free) => {
+                mode={mode}
+                onPick={(m) => {
                   setCellsOpen(false);
-                  setSectionFree(section.id, free);
+                  setSectionMode(section.id, m);
                 }}
                 disabled={!!activeBoard()?.isReadOnly}
                 cells={{ open: cellsOpen, toggle: () => setCellsOpen((o) => !o) }}
               />
             )}
-            {!host && !isGrid && !section.free && <SectionLayoutEditor sectionId={section.id} layout={section.layout} disabled={!!activeBoard()?.isReadOnly} open={cellsOpen} onClose={closeCells} />}
+            {!host && !isGrid && mode === "grid" && <SectionLayoutEditor sectionId={section.id} layout={section.layout} disabled={!!activeBoard()?.isReadOnly} open={cellsOpen} onClose={closeCells} />}
             <button
               ref={menuRef}
               type="button"
@@ -830,13 +844,13 @@ export const SectionView = memo(function SectionView({
           </div>
         )}
         <div ref={contentRef} className={`section-content${dock ? " is-docking" : ""}${view.carry ? " is-carrying" : ""}`}>
-          {lattice && <FlowLattice lattice={lattice} height={(rect.h - SECTION_HEADER) / Math.max(0.01, fit)} />}
+          {lattice && mode !== "flow" && <FlowLattice lattice={lattice} height={(rect.h - SECTION_HEADER) / Math.max(0.01, fit)} />}
           {/* what letting go here does, said while a card is carried over the section (2026-12-13, Josh: "It could be more
               clear as to when something is in grid mode or free mode") */}
           {!mini && !host && !isGrid && (
-            <span className={"sec-mode-chip" + (section.free ? " is-free" : "")} aria-hidden data-sec-mode-chip={section.free ? "free" : "grid"} style={{ transform: `scale(${1 / Math.max(0.2, fit)})` }}>
-              <LayGlyph free={!!section.free} />
-              {section.free ? "Free: stays where you let go, in front" : "Grid: lands in the cells"}
+            <span className={"sec-mode-chip is-" + mode} aria-hidden data-sec-mode-chip={mode} style={{ transform: `scale(${1 / Math.max(0.2, fit)})` }}>
+              <LayGlyph mode={mode} />
+              {modeInfo(mode).drop}
             </span>
           )}
           {dock && !mini && <DockGuides guide={dock} />}
@@ -846,16 +860,19 @@ export const SectionView = memo(function SectionView({
           {!mini && <TimelinePast sectionId={section.id} />}
           {/* the voice and video note recorder, when it's open for this section (drawn on the screen, not the grid) */}
           {!mini && <NoteRecorderHost sectionId={section.id} />}
-          {drawOrder.map((own) => {
+          {(() => {
+            // a Flow section's wrapped cards go into its scroller; the ones pinned to a side stay outside it
+            const card = (own: AnyObject) => {
             let o = own;
-            if (!own.side && inGrid(own, section)) {
+            const pinSide = sideOf(own, section);
+            if (!pinSide && inGrid(own, section)) {
               // in the cells: drawn the size of the cells it covers (the same object while that doesn't change)
               const sized = gridSized(own);
               const held = gridCards.current.get(own.id);
               if (sized === own) o = own;
               else if (held && held.of === own && (held.as as { w: number }).w === (sized as { w: number }).w && (held.as as { h: number }).h === (sized as { h: number }).h) o = held.as;
               else gridCards.current.set(own.id, { of: own, as: (o = sized) });
-            } else if (own.side && !own.float) {
+            } else if (pinSide) {
               const sized = sideSized(own);
               const held = sideCards.current.get(own.id);
               if (sized === own) o = own;
@@ -865,7 +882,7 @@ export const SectionView = memo(function SectionView({
             const at = layout.get(o.id) ?? { x: o.x, y: o.y };
             const isObjActive = view.activeObjectId === o.id;
             // docked to a side: its slot stands where the flow put it and scales it; the card inside is at the slot's corner
-            const k = o.side && !o.float ? sideK.get(o.id) : undefined;
+            const k = pinSide ? sideK.get(o.id) : undefined;
             const pos = k ? PIN_POS : at;
             let getContentScale = getFlowScale;
             if (k) {
@@ -878,9 +895,9 @@ export const SectionView = memo(function SectionView({
                 key={o.id}
                 className={k ? "obj-slot side-slot" : "obj-slot"}
                 data-obj-id={o.id}
-                data-side={k ? o.side : undefined}
-                data-float={o.float && !inGrid(o, section) ? "" : undefined}
-                data-free={o.float && (o.free || section.free) ? "" : undefined}
+                data-side={k ? pinSide : undefined}
+                data-float={mode !== "flow" && o.float && !inGrid(o, section) ? "" : undefined}
+                data-free={mode === "free" || (mode === "grid" && o.float && o.free) ? "" : undefined}
                 style={k ? { left: CONTENT_PAD + at.x, top: CONTENT_PAD + at.y, transform: `scale(${k})` } : { left: CONTENT_PAD, top: CONTENT_PAD }}
                 onContextMenu={mini ? undefined : (e) => onCardContextMenu(e, o.id)}
               >
@@ -914,8 +931,26 @@ export const SectionView = memo(function SectionView({
             return slot(
               <MediaView item={o} pos={pos} isActive={isObjActive} getScale={getContentScale} />,
             );
-          })}
+            };
+            const stay: React.ReactNode[] = [];
+            const wrapped: React.ReactNode[] = [];
+            for (const own of drawOrder) (mode === "flow" && !sideOf(own, section) ? wrapped : stay).push(card(own));
+            return (
+              <>
+                {mode === "flow" && (
+                  <FlowScroller sectionId={section.id} overflow={view.overflow}>
+                    {lattice && <FlowLattice lattice={lattice} height={(rect.h - SECTION_HEADER) / Math.max(0.01, fit)} />}
+                    {wrapped}
+                  </FlowScroller>
+                )}
+                {stay}
+              </>
+            );
+          })()}
         </div>
+
+        {/* a Flow section's own scroll bar, and how many cards are below with the key that reaches them */}
+        {flowRoom && !mini && <FlowBar sectionId={section.id} fit={fit} overflow={view.overflow} viewH={view.viewH} room={flowRoom.room} bottoms={flowRoom.bottoms} />}
 
         {/* a read-only board (a viewer, or a flowform-server room) offers none of the ways to add work */}
         {objects.length === 0 && !host && !pinned && !isGrid && !mini && (emptyWhere === "every" || isFirst) && !activeBoard()?.isReadOnly && (
@@ -1205,47 +1240,59 @@ export function FitGlyph() {
 /** the layout tools folded into one: a section split in two, with a caret */
 /**
  * How a section's cards lie, on its face beside the menu (2026-12-11, Josh: "they should be modes of layout on the board
- * that you can switch in between them, let's bring this back as a top level feature"): Grid, where each card makes
- * room for the others, or Free, where each stands where it is put. The one in force is pressed; rolling over Grid
- * shows the grid it would lay (FlowLattice, App.css).
+ * that you can switch in between them, let's bring this back as a top level feature"; three since 2026-12-14: "let's
+ * make that a three mode option, show exactly which mode is selected"): Grid, where each card makes room for the
+ * others; Flow, where they wrap like a page and the section scrolls; Free, where each stands where it is put. The one
+ * in force is filled with the select colour and keeps its word at any width; rolling over Grid shows the grid it
+ * would lay (FlowLattice, App.css).
  */
-export function LaySwitch({ free, onPick, disabled, cells }: { free: boolean; onPick: (free: boolean) => void; disabled?: boolean; /** Grid pressed again opens its cells card (SectionLayoutEditor) */ cells?: { open: boolean; toggle: () => void } }) {
-  const more = !!cells && !free;
+export function LaySwitch({ mode, onPick, disabled, cells, modes = SECTION_MODE_INFO }: { mode: SectionMode; onPick: (mode: SectionMode) => void; disabled?: boolean; /** Grid pressed again opens its cells card (SectionLayoutEditor) */ cells?: { open: boolean; toggle: () => void }; /** the modes offered (this build's, unless said) */ modes?: typeof SECTION_MODE_INFO }) {
   return (
-    <span className="sec-face-lay" role="radiogroup" aria-label="Layout" data-sec-lay-mode={free ? "free" : "grid"}>
-      <button
-        type="button"
-        role="radio"
-        className={"sec-face-lay-opt" + (free ? "" : " is-on") + (more ? " has-cells" : "") + (more && cells.open ? " is-open" : "")}
-        aria-checked={!free}
-        aria-expanded={more ? cells.open : undefined}
-        disabled={disabled}
-        data-tip={more ? (cells.open ? "Put the cells away  Esc" : "Grid: its cells, how many across, the gap, Tidy") : "Grid: cards stand in cells and move out of each other's way"}
-        data-sec-lay="grid"
-        data-sec-layout-btn={more ? "" : undefined}
-        onClick={() => (more ? cells.toggle() : onPick(false))}
-      >
-        <LayGlyph />
-        <span>Grid</span>
-        {more && (
-          <svg className="sec-lay-chev" width="8" height="8" viewBox="0 0 8 8" fill="none" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
-            <path d="M1.5 3 4 5.5 6.5 3" />
-          </svg>
-        )}
-      </button>
-      <button type="button" role="radio" className={"sec-face-lay-opt" + (free ? " is-on" : "")} aria-checked={free} disabled={disabled} data-tip="Free: cards stand where you put them and may overlap" data-sec-lay="free" onClick={() => onPick(true)}>
-        <LayGlyph free />
-        <span>Free</span>
-      </button>
+    <span className="sec-face-lay" role="radiogroup" aria-label="Layout" data-sec-lay-mode={mode}>
+      {modes.map((m) => {
+        const on = m.mode === mode;
+        // Grid in force carries its cells card: pressed again, it opens
+        const more = on && m.mode === "grid" && !!cells;
+        return (
+          <button
+            key={m.mode}
+            type="button"
+            role="radio"
+            className={"sec-face-lay-opt" + (on ? " is-on" : "") + (more ? " has-cells" : "") + (more && cells.open ? " is-open" : "")}
+            aria-checked={on}
+            aria-expanded={more ? cells.open : undefined}
+            disabled={disabled}
+            data-tip={more ? (cells.open ? "Put the cells away  Esc" : "Grid: its cells, how many across, the gap, Tidy") : m.tip}
+            data-sec-lay={m.mode}
+            data-sec-layout-btn={more ? "" : undefined}
+            onClick={() => (more ? cells.toggle() : on ? undefined : onPick(m.mode))}
+          >
+            <LayGlyph mode={m.mode} />
+            <span>{m.label}</span>
+            {more && (
+              <svg className="sec-lay-chev" width="8" height="8" viewBox="0 0 8 8" fill="none" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+                <path d="M1.5 3 4 5.5 6.5 3" />
+              </svg>
+            )}
+          </button>
+        );
+      })}
     </span>
   );
 }
 
-/** how a section's cards lie: an organized grid (even tiles), or free-floating (tiles overlapping) */
-export function LayGlyph({ free }: { free?: boolean }) {
+/** a section's mode: even tiles (Grid), tiles of their own widths wrapping onto a second row (Flow), tiles overlapping (Free) */
+export function LayGlyph({ mode = "grid" }: { mode?: SectionMode }) {
   return (
     <svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.4" strokeLinejoin="round" aria-hidden>
-      {free ? (
+      {mode === "flow" ? (
+        <>
+          <rect x="2" y="2.5" width="4" height="4.5" rx="1" />
+          <rect x="8" y="2.5" width="6" height="4.5" rx="1" />
+          <rect x="2" y="9" width="7" height="4.5" rx="1" />
+          <rect x="11" y="9" width="3" height="4.5" rx="1" />
+        </>
+      ) : mode === "free" ? (
         <>
           <rect x="2" y="2.5" width="7.5" height="6" rx="1" />
           <rect x="6.5" y="7" width="7.5" height="6.5" rx="1" />

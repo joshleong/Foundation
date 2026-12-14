@@ -6,7 +6,7 @@
 import { CONTENT_PAD } from "../state/store";
 import { edgeBand, type DockGuide, type DockZone } from "../lib/dockGuide";
 
-const NAME: Record<DockZone, string> = { left: "Dock left", right: "Dock right" };
+const NAME: Record<DockZone, string> = { left: "Pin left", right: "Pin right" };
 
 export function DockGuides({ guide }: { guide: DockGuide }) {
   const zones: DockZone[] = guide.over ? [guide.over] : [];

@@ -1173,7 +1173,7 @@ function DesignSections() {
                 <span className="section-coords">B1</span>
                 <span className="section-count">3</span>
                 <div className="sec-face-tools">
-                  <LaySwitch free={false} onPick={() => {}} />
+                  <LaySwitch mode="grid" onPick={() => {}} />
                   <span className="sec-face-btn sec-menu"><SectionToolsGlyph /></span>
                 </div>
               </div>
@@ -1186,7 +1186,7 @@ function DesignSections() {
                 <span className="section-name">Design</span>
                 <span className="section-count">3</span>
                 <div className="sec-face-tools">
-                  <LaySwitch free={false} onPick={() => {}} />
+                  <LaySwitch mode="grid" onPick={() => {}} />
                   <span className="sec-face-btn sec-menu"><SectionToolsGlyph /></span>
                 </div>
               </div>
@@ -1220,7 +1220,7 @@ function DesignSections() {
                   <span className="section-name">Design</span>
                   <span className="section-count">{SPEC_CARDS.length}</span>
                   <div className="sec-face-tools">
-                    <LaySwitch free={false} onPick={() => {}} cells={{ open: !!s.open, toggle: () => {} }} />
+                    <LaySwitch mode="grid" onPick={() => {}} cells={{ open: !!s.open, toggle: () => {} }} />
                     <SectionLayoutEditor sectionId="design-specimen" layout={s.layout} open={!!s.open} />
                     <span className="sec-face-btn sec-menu"><SectionToolsGlyph /></span>
                   </div>
@@ -4241,7 +4241,7 @@ function SpecLattice({ items, height, layout, carry }: { items: Item[]; height: 
     landing = rectOf(r.at, grid);
   }
   const note = firstFree([...cells.values()], grid.cols, 3, 2);
-  const lattice: Lattice = { grid, carry: landing, next: rectOf({ ...note, w: 3, h: 2 }, grid) };
+  const lattice: Lattice = { mode: "grid", grid, carry: landing, next: rectOf({ ...note, w: 3, h: 2 }, grid) };
   return (
     <>
       <FlowLattice lattice={lattice} height={height} shown />

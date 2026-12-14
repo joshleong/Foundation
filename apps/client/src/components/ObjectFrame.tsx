@@ -1,7 +1,7 @@
 import { ReactNode, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { AnimatePresence, motion } from "motion/react";
 import { getUi } from "../state/ui";
-import { MINI_HEADER, effectivePos, getObject, liveObjPos, requestSnap, setActiveObject, setFlowCarry, setObjectFloat, setObjectFolded, setObjectSide, setResizing } from "../state/store";
+import { MINI_HEADER, effectivePos, getObject, liveObjPos, requestSnap, setActiveObject, setFlowCarry, setObjectFloat, setObjectFolded, setObjectSide, setResizing, sideOf } from "../state/store";
 import { carriesInFlow, flowCarryEnd, flowHover, flowLand, liftToFront, pointerIn } from "../lib/flowCarry";
 import { openNeuron } from "../neuron/open";
 import { NeuronGlyph } from "../neuron/NeuronGlyph";
@@ -289,12 +289,14 @@ export function ObjectFrame({
         // land, and it lands there (2026-12-12, Josh: "I don't see a ghost of the place where the object will land or
         // the flow system"). Anywhere else, grabbing it floats it, as before
         d.fromFlow = carriesInFlow(id);
-        if (was?.side && !was.float) {
-          // off a side it is drawn at its own place and scale again: it starts from where it stood
+        if (was && sideOf(was)) {
+          // off a side it is drawn at its own place and scale again: it starts from where it stood, and is a card
+          // of the flow again (it can be pinned back at either edge)
           const p = effectivePos(was);
           d.origX = p.x;
           d.origY = p.y;
           spring.set(p.x, p.y);
+          setObjectSide(id, null);
         }
         if (!float && !d.fromFlow) setObjectFloat(id, true); // grabbing undocks it from its side
         // where cards lie over each other, the one picked up comes to the front (2026-12-13, Josh)
@@ -364,7 +366,7 @@ export function ObjectFrame({
       setObjectSide(id, zone);
       // it settles into the place it was given: its slot's corner at a side, its place in the flow otherwise
       const now = getObject(id);
-      const rest = now && !(now.side && !now.float) ? effectivePos(now) : { x: 0, y: 0 };
+      const rest = now && !sideOf(now) ? effectivePos(now) : { x: 0, y: 0 };
       spring.to(rest.x, rest.y);
       return;
     }

@@ -24,7 +24,7 @@ import { openDetail } from "../lib/detail";
 import { openAppTab, openGrid } from "../lib/grids";
 import { makeNotePage } from "../notes/noteSync";
 import { IS_MAC, keys } from "../lib/keys";
-import { canPin, cardPlace, getObject, getState, hostOf, inGrid, isPanel, objectsInSection, raiseCard, removeObject, sectionById, setObjectFolded, setObjectPinned, setObjectPlace, setObjectSide, setSectionHost, updatePanel, type AnyObject } from "../state/store";
+import { canPin, cardPlace, getObject, getState, hostOf, inGrid, isPanel, modeOf, objectsInSection, sideOf, raiseCard, removeObject, sectionById, setObjectFolded, setObjectPinned, setObjectPlace, setObjectSide, setSectionHost, updatePanel, type AnyObject } from "../state/store";
 import { getUi, toast } from "../state/ui";
 import { activeBoard } from "../sync/board";
 import type { MenuItem } from "./menuLayout";
@@ -50,14 +50,16 @@ export function placeItems(o: AnyObject): MenuItem[] {
   if (getUi().role === "viewer" || o.pinned || !sec || sec.host === o.id) return [];
   const id = o.id;
   const out: MenuItem[] = [];
-  const lies = !sec.free ? cardPlace(o) : null;
+  const mode = modeOf(sec);
+  const lies = mode === "grid" ? cardPlace(o) : null;
   if (lies)
     out.push(
       { divider: true },
       { row: "lies", icon: "⌗", label: "Grid", short: "Grid", hint: "In the section's cells: smaller cards move out of its way", on: lies === "grid", action: () => setObjectPlace(id, "grid") },
       { row: "lies", icon: "✥", label: "Free float", short: "Free float", hint: "Over the other cards, where you put it: nothing moves for it", on: lies === "float", action: () => setObjectPlace(id, "float") },
     );
-  if (!inGrid(o, sec) && !(o.side && !o.float))
+  // where cards lie over each other: a Free section, or a card unlocked in a Grid one (a Flow section's never do)
+  if (mode === "free" || (mode === "grid" && !inGrid(o, sec)))
     out.push(
       { divider: true },
       { row: "order", icon: "⤒", label: "Bring to front", short: "Front", hint: "In front of every card it lies over", action: () => raiseCard(id, "front") },
@@ -158,11 +160,12 @@ export function cardMenuItems(id: string, at?: { x: number; y: number }): MenuIt
       if (hosted) add({ icon: "◱", label: "Show as a card", action: () => setSectionHost(o.sectionId, null) });
       else if (objectsInSection(o.sectionId).length === 1) add({ icon: "◳", label: "Fill the section", action: () => setSectionHost(o.sectionId, id) });
     }
-    if (!hosted && !o.pinned) {
-      const side = o.float ? undefined : o.side;
-      // or at a side of the section, the section's height (store.setObjectSide); the one it is shows pressed
-      add({ icon: "◧", label: "Dock left", on: side === "left", action: () => setObjectSide(id, "left") });
-      add({ icon: "◨", label: "Dock right", on: side === "right", action: () => setObjectSide(id, "right") });
+    if (!hosted && !o.pinned && sec && modeOf(sec) === "flow") {
+      const side = sideOf(o, sec);
+      // pinned to a side of a Flow section, the section's height, while the rest scrolls (store.setObjectSide; only
+      // Flow has it: 2026-12-14); the one it is shows pressed, and pressing it again puts the card back in the flow
+      add({ icon: "◧", label: side === "left" ? "Unpin from the left" : "Pin left", on: side === "left", action: () => setObjectSide(id, side === "left" ? null : "left") });
+      add({ icon: "◨", label: side === "right" ? "Unpin from the right" : "Pin right", on: side === "right", action: () => setObjectSide(id, side === "right" ? null : "right") });
     }
     // where it lies, and where it is among the cards it lies over (placeItems)
     if (!hosted) items.push(...placeItems(o));

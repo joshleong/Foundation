@@ -165,8 +165,14 @@ export interface SectionDoc extends SectionV7Fields {
   /**
    * Free-floating (2026-12-09): its cards stand where they are put and may overlap; none makes room for another.
    * Unset, the section is an organized grid: cards flow, and a floating card is flowed around.
+   * Since 2026-12-14 it is the copy of `mode` an older build reads; read a section's mode through `sectionModeFrom`.
    */
   free?: boolean;
+  /**
+   * How the section shows what it holds (2026-12-14; layout.ts): grid (unset), flow or free. Written with
+   * `sectionModeFields`, read through `sectionModeFrom` (any device writes it).
+   */
+  mode?: "flow" | "free";
   /**
    * How an organized section lays its cards out (2026-12-12; layout.ts): direction, gap, justify, align, columns.
    * Unset, the flow it always had. Read through `sectionLayoutFrom` (any device writes it).

@@ -34,9 +34,11 @@ import {
   setActiveSection,
   setObjectPlace,
   setSectionChrome,
-  setSectionFree,
+  setSectionMode,
   type AnyObject,
 } from "../state/store";
+import type { SectionMode } from "@foundation/protocol";
+import { SECTION_MODE_INFO } from "../lib/sectionModes";
 import { setUi } from "../state/ui";
 
 export type ToolId = "note" | "text" | "table" | "map" | "media" | "voice" | "app" | "slack" | "huddle";
@@ -141,8 +143,8 @@ export interface ToolPlace {
   sectionId: string;
   objectId: string | null;
   viewer: boolean;
-  /** the section in use is free-floating (Section.free), its host app, if it has one, and whether it is a grid of sections */
-  free?: boolean;
+  /** the mode of the section in use (protocol SectionDoc.mode), and whether an app fills it */
+  mode?: SectionMode;
   hosted?: boolean;
 }
 export interface PlaceTool {
@@ -185,10 +187,7 @@ export function contextTools(p: ToolPlace): PlaceTool[] {
     const lay: PlaceTool[] =
       p.viewer || p.hosted || isGridSection(id)
         ? []
-        : [
-            { id: "lay-grid", label: "Grid: cards make room for each other", glyph: "⌗", on: !p.free, run: () => setSectionFree(id, false) },
-            { id: "lay-free", label: "Free: cards stand where you put them and may overlap", glyph: "✥", on: !!p.free, run: () => setSectionFree(id, true) },
-          ];
+        : SECTION_MODE_INFO.map((m) => ({ id: `lay-${m.mode}`, label: m.tip, glyph: m.mark, on: (p.mode ?? "grid") === m.mode, run: () => setSectionMode(id, m.mode) }));
     return [
       ...(p.viewer ? [] : [{ id: "tools", label: "The section's tools", glyph: "≡", run: () => setSectionChrome(id) }]),
       { id: "neuron", label: "Neuron view: what flows in and out of the section", glyph: "⌬", run: () => openNeuron({ kind: "section", id }) },

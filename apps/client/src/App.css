@@ -274,7 +274,10 @@ body.is-connecting .section-card {
     animation: none;
   }
 }
-/* how the cards lie, on the face beside the menu: Grid or Free, the one in force pressed (2026-12-11) */
+/* a section's mode, on the face beside the menu: Grid, Flow or Free (2026-12-11; three since 2026-12-14). The one
+   in force is filled with the select colour, its glyph and word in the ink that goes on a fill, and keeps its word
+   at every width (Josh: "show exactly which mode is selected"): raised paper with a hairline ring read as one more
+   quiet pick beside the other */
 .sec-face-lay {
   display: inline-flex;
   align-items: center;
@@ -309,9 +312,8 @@ body.is-connecting .section-card {
   transform: scale(0.94);
 }
 .sec-face-lay-opt.is-on {
-  color: var(--ink);
-  background: var(--paper-raised);
-  box-shadow: inset 0 0 0 1px var(--face-line);
+  color: var(--color-on-fill);
+  background: var(--select);
   cursor: default;
 }
 .sec-face-lay-opt:disabled:not(.is-on) {
@@ -322,12 +324,12 @@ body.is-connecting .section-card {
   outline: 2px solid var(--color-pulse);
   outline-offset: 1px;
 }
-/* a narrow section keeps the two picks and drops their words */
-@container sechead (max-width: 520px) {
-  .sec-face-lay-opt > span {
+/* a narrow section keeps the three picks and drops the words of the two that are not in force */
+@container sechead (max-width: 620px) {
+  .sec-face-lay-opt:not(.is-on) > span {
     display: none;
   }
-  .sec-face-lay-opt {
+  .sec-face-lay-opt:not(.is-on) {
     padding: 0 6px;
   }
 }
