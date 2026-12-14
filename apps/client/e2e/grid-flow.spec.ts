@@ -35,66 +35,8 @@ const cards = () =>
 const flow = async () => (await cards()).filter((o) => !o.float && !o.side && !o.pinned).sort((a, b) => (a.flowAt ?? a.bornAt) - (b.flowAt ?? b.bornAt));
 const inUse = () => page.evaluate((id) => (window as unknown as { __foundation: { setState(p: object): void } }).__foundation.setState({ activeSectionId: id, focusLevel: "section", snapRequest: { kind: "section", id, nonce: Math.random() } }), sec);
 
-test("carried in a grid section, a card stays in the flow: a ghost marks where it lands, the others make room, and it lands there", async () => {
-  await inUse();
-  await settle(page, 1200);
-  // enough cards to wrap, made with the bar's Note
-  while ((await flow()).length < 4) {
-    await page.locator('[data-tool-where="bar"][data-tool-id="note"]').click();
-    await settle(page, 400);
-    await page.keyboard.press("Escape");
-  }
-  await inUse();
-  await settle(page, 1400);
-  const sectionCard = page.locator(`.section-card[data-section-id="${sec}"]`);
-  // the grid drawn: its shelves, the rows still to come, and the next card's slot
-  // at rest, in use, the places aren't drawn (their bands read as a broken edge round a white card, Josh 2026-12-12);
-  // the pointer on Grid shows them
-  await expect(sectionCard.locator(".flow-lattice")).toHaveCSS("opacity", "0");
-  await sectionCard.locator('[data-sec-lay="grid"]').hover();
-  await expect(sectionCard.locator(".flow-lattice")).toHaveCSS("opacity", "1");
-  await expect(sectionCard.locator("[data-flow-next]")).toHaveCount(1);
-  expect(Number(await sectionCard.locator(".flow-lattice").getAttribute("data-flow-rows"))).toBeGreaterThan(Number(await sectionCard.locator(".flow-lattice").getAttribute("data-flow-lattice")));
-  // the rows it can flow into, numbered in the order they fill (Josh, 2026-12-12: "I'd like to see the other rows where it can flow into as well")
-  expect(await sectionCard.locator("[data-flow-slot]").count()).toBeGreaterThan(0);
-  await expect(sectionCard.locator("[data-flow-slot]").first()).toHaveText("2");
-  await expect(sectionCard.locator(".flow-thread path")).toHaveCount(1);
-
-  const before = await flow();
-  const moving = before.find((o) => !o.line)!;
-  const anchor = page.locator(`.obj-slot[data-obj-id="${moving.id}"] .frame-anchor`);
-  await page.evaluate((id) => (window as unknown as { __foundation: { setState(p: object): void } }).__foundation.setState({ activeObjectId: id, focusLevel: "object" }), moving.id);
-  await anchor.hover();
-  await settle(page, 500);
-  const grip = (await anchor.locator(".frame-header .grip").boundingBox())!;
-  const box = (await sectionCard.boundingBox())!;
-  await page.mouse.move(grip.x + grip.width / 2, grip.y + grip.height / 2);
-  await page.mouse.down();
-  await page.mouse.move(grip.x + 40, grip.y + 40, { steps: 6 });
-  // to the far end of the last row: past every other card
-  const last = before.filter((o) => o.id !== moving.id).at(-1)!;
-  const lb = (await page.locator(`.obj-slot[data-obj-id="${last.id}"] .frame-card`).boundingBox())!;
-  await page.mouse.move(lb.x + lb.width - 8, lb.y + lb.height / 2, { steps: 20 });
-  await settle(page, 400);
-  await expect(sectionCard.locator(".section-content")).toHaveClass(/is-carrying/);
-  await expect(sectionCard.locator("[data-flow-carry]")).toHaveCount(1);
-  await expect(sectionCard.locator("[data-flow-next]")).toHaveCount(0);
-  // it stays in the flow while it's carried (it isn't made a floating card)
-  expect((await cards()).find((o) => o.id === moving.id)!.float).toBe(false);
-  const ghost = await page.evaluate(() => (window as unknown as { __foundation: { getState(): { flowCarry: { index: number } | null } } }).__foundation.getState().flowCarry);
-  expect(ghost?.index).toBe(before.length - 1);
-  await page.screenshot({ path: `${SHOTS}/01_carried-ghost-lands-here-night.png`, clip: box });
-  await page.mouse.up();
-  await settle(page, 900);
-  const after = await flow();
-  expect(after.map((o) => o.id)).toEqual([...before.filter((o) => o.id !== moving.id).map((o) => o.id), moving.id]);
-  expect((await cards()).find((o) => o.id === moving.id)).toMatchObject({ float: false });
-  await expect(sectionCard.locator("[data-flow-carry]")).toHaveCount(0);
-  // it stands in its slot: the last place the flow lays out
-  const slot = await page.evaluate((id) => (window as unknown as { __foundation: { getState(): { flowCarry: unknown } } }).__foundation.getState().flowCarry === null && !!document.querySelector(`.obj-slot[data-obj-id="${id}"]`), moving.id);
-  expect(slot).toBe(true);
-  await page.screenshot({ path: `${SHOTS}/02_landed-night.png`, clip: box });
-});
+// The flow this spec first held (a carried card in the flow, the numbered rows) became the cells on 2026-12-13:
+// section-layout.spec.ts holds them now.
 
 test("a Text is on the section's right-click, not the bottom bar; its outline hugs its words, it grows as they're typed, and a double-click writes in it", async () => {
   await page.mouse.move(2, 400);

@@ -1,37 +1,42 @@
 /**
- * The section's layout, set on the grid itself (2026-12-12, Josh: "perhaps we can learn from flex box … it would be
- * nice to have a WYSWIG version of that to lay things out and have them auto-layout in the section").
+ * A Grid section's cells, set on the grid itself (2026-12-12, Josh: "a WYSWIG version of that to lay things out and
+ * have them auto-layout in the section"; 2026-12-13: the cells are "an aware grid").
  *
- * A small button on the face beside Grid / Free opens a card of five rows of picks: which way the cards run, the
- * equal columns the room is cut into, the gap, how each line is spread, and how its cards are set across it. Each pick
- * is written at once (store.setSectionLayout) and the section's cards glide to their new places while the lattice
- * under them shows the places the layout makes, so what you set is what you see, for everyone on the grid. A viewer
- * sees the picks and can't change them. Model: protocol layout.ts, lib/flowLayout.ts.
+ * Grid, pressed again while it is on, opens a card of picks under it (2026-12-13, Josh: "I think should be associated with
+ * the grid button as an extension of it"): how many cells across (Auto: cells of 80, as
+ * many as the section holds), the gap between them, and Tidy, which packs every card up in reading order. Each pick is
+ * written at once (store.setSectionLayout, store.tidySection) and the cards glide to their cells while the cells show
+ * under them, so what you set is what you see, for everyone on the grid. A viewer sees the picks and can't change
+ * them. Model: protocol layout.ts, lib/cellGrid.ts.
  */
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useEffect, useRef, type ReactNode } from "react";
 import { LAYOUT_GAP_DEFAULT, type SectionLayout } from "@foundation/protocol";
-import { setSectionLayout } from "../state/store";
+import { setSectionLayout, tidySection } from "../state/store";
 import "./section-layout.css";
 
-const COLUMNS = [0, 1, 2, 3, 4, 6] as const;
+const COLUMNS = [0, 4, 6, 8, 12] as const;
 const GAPS = [
-  { gap: 12, name: "Tight", tip: "Tight: 12 apart" },
-  { gap: LAYOUT_GAP_DEFAULT, name: "Even", tip: "Even: 26 apart" },
-  { gap: 48, name: "Airy", tip: "Airy: 48 apart" },
+  { gap: 8, name: "Tight", tip: "Tight: cells 8 apart" },
+  { gap: LAYOUT_GAP_DEFAULT, name: "Even", tip: "Even: cells 16 apart" },
+  { gap: 28, name: "Airy", tip: "Airy: cells 28 apart" },
 ] as const;
 
-export function SectionLayoutEditor({ sectionId, layout, disabled, startOpen }: { sectionId: string; layout: SectionLayout | undefined; disabled?: boolean; startOpen?: boolean }) {
-  const [open, setOpen] = useState(!!startOpen);
+export function SectionLayoutEditor({ sectionId, layout, disabled, open, onClose }: { sectionId: string; layout: SectionLayout | undefined; disabled?: boolean; open: boolean; onClose?: () => void }) {
   const ref = useRef<HTMLSpanElement>(null);
   useEffect(() => {
-    if (!open || startOpen) return;
+    if (!open || !onClose) return;
     const away = (e: PointerEvent) => {
-      if (!ref.current?.contains(e.target as Node)) setOpen(false);
+      const t = e.target as Element;
+      if (ref.current?.contains(t)) return;
+      // the Grid pick that opened it closes it itself (its press toggles)
+      const tools = ref.current?.closest(".sec-face-tools");
+      if (tools?.contains(t) && t.closest?.('[data-sec-lay="grid"]')) return;
+      onClose();
     };
     const esc = (e: KeyboardEvent) => {
       if (e.key !== "Escape") return;
       e.stopPropagation();
-      setOpen(false);
+      onClose();
     };
     window.addEventListener("pointerdown", away, true);
     window.addEventListener("keydown", esc, true);
@@ -39,41 +44,16 @@ export function SectionLayoutEditor({ sectionId, layout, disabled, startOpen }: 
       window.removeEventListener("pointerdown", away, true);
       window.removeEventListener("keydown", esc, true);
     };
-  }, [open, startOpen]);
+  }, [open, onClose]);
   const l = layout ?? {};
-  const dir = l.dir ?? "row";
-  const down = dir === "column";
-  const wall = down && !!l.columns;
   const pick = (patch: Partial<SectionLayout>) => !disabled && setSectionLayout(sectionId, patch);
   return (
     <span ref={ref} className="sec-lay-edit" onPointerDown={(e) => e.stopPropagation()} onDoubleClick={(e) => e.stopPropagation()}>
-      <button
-        type="button"
-        className={"sec-face-btn sec-lay-btn" + (open ? " is-on" : "")}
-        aria-label="Layout"
-        aria-expanded={open}
-        data-tip={open ? "Put the layout away  Esc" : "Layout: the way the cards run, columns, gap and alignment"}
-        data-sec-layout-btn
-        data-sec-layout-set={layout ? "" : undefined}
-        onClick={() => setOpen((o) => !o)}
-      >
-        <PlacesGlyph />
-      </button>
       {open && (
-        <div className="sec-lay-pop" role="dialog" aria-label="Layout" data-sec-layout>
-          <Row name="Flow">
-            <Pick on={!down} tip="Across: left to right, wrapping down" onPick={() => pick({ dir: "row" })} disabled={disabled} k="dir-row">
-              <Arrow />
-              <span>Across</span>
-            </Pick>
-            <Pick on={down} tip="Down: top to bottom, wrapping right" onPick={() => pick({ dir: "column" })} disabled={disabled} k="dir-column">
-              <Arrow down />
-              <span>Down</span>
-            </Pick>
-          </Row>
-          <Row name="Columns">
+        <div className="sec-lay-pop" role="dialog" aria-label="Cells" data-sec-layout>
+          <Row name="Across">
             {COLUMNS.map((c) => (
-              <Pick key={c} on={(l.columns ?? 0) === c} tip={c ? `${c} equal column${c === 1 ? "" : "s"}: every card starts on one` : "Auto: each card as wide as itself"} onPick={() => pick({ columns: c || undefined })} disabled={disabled} k={`columns-${c}`}>
+              <Pick key={c} on={(l.columns ?? 0) === c} tip={c ? `${c} cells across the section` : "Auto: cells of 80, as many as the section holds"} onPick={() => pick({ columns: c || undefined })} disabled={disabled} k={`columns-${c}`}>
                 <span className="sec-lay-num">{c || "Auto"}</span>
               </Pick>
             ))}
@@ -86,35 +66,32 @@ export function SectionLayoutEditor({ sectionId, layout, disabled, startOpen }: 
               </Pick>
             ))}
           </Row>
-          <Row name="Spread">
-            {(["start", "center", "end", "between"] as const).map((j) => (
-              <Pick
-                key={j}
-                on={(l.justify ?? "start") === j}
-                tip={wall ? "A wall of columns fills from the top" : `${{ start: "From the start", center: "Centred", end: "To the end", between: "Space between" }[j]} of each ${down ? "column" : "row"}`}
-                onPick={() => pick({ justify: j })}
-                disabled={disabled || wall}
-                k={`justify-${j}`}
-              >
-                <JustifyGlyph at={j} down={down} />
-              </Pick>
-            ))}
-          </Row>
-          <Row name="Align">
-            {(["start", "center", "end"] as const).map((a) => (
-              <Pick key={a} on={(l.align ?? "start") === a} tip={`${{ start: down || wall ? "Left" : "Top", center: "Middle", end: down || wall ? "Right" : "Bottom" }[a]} of each ${wall ? "column" : down ? "column" : "row"}`} onPick={() => pick({ align: a })} disabled={disabled} k={`align-${a}`}>
-                <AlignGlyph at={a} down={down} />
-              </Pick>
-            ))}
-          </Row>
-          {layout && !disabled && (
-            <button type="button" className="sec-lay-reset" onClick={() => pick({ dir: undefined, gap: undefined, justify: undefined, align: undefined, columns: undefined })} data-sec-layout-reset>
-              Back to the plain flow
+          <div className="sec-lay-acts">
+            <button type="button" className="sec-lay-tidy" disabled={disabled} onClick={() => !disabled && tidySection(sectionId)} data-tip="Pack every card up, in reading order, nothing left between them" data-sec-layout-tidy>
+              <TidyGlyph />
+              <span>Tidy</span>
             </button>
-          )}
+            {layout && !disabled && (
+              <button type="button" className="sec-lay-reset" onClick={() => pick({ gap: undefined, columns: undefined })} data-sec-layout-reset>
+                Back to Auto
+              </button>
+            )}
+          </div>
         </div>
       )}
     </span>
+  );
+}
+
+/** cards packed up into the top left */
+function TidyGlyph() {
+  return (
+    <svg {...svg}>
+      <rect x="2" y="2" width="5" height="5" rx="1" fill="currentColor" stroke="none" />
+      <rect x="9" y="2" width="5" height="5" rx="1" fill="currentColor" stroke="none" />
+      <rect x="2" y="9" width="5" height="5" rx="1" fill="currentColor" stroke="none" />
+      <path d="M12 14V9.5M12 9.5 10 11.5M12 9.5l2 2" strokeWidth="1.2" />
+    </svg>
   );
 }
 
@@ -139,58 +116,13 @@ function Pick({ on, tip, onPick, disabled, k, children }: { on: boolean; tip: st
 
 const svg = { width: 14, height: 14, viewBox: "0 0 16 16", fill: "none", stroke: "currentColor", strokeWidth: 1.4, strokeLinejoin: "round" as const, strokeLinecap: "round" as const, "aria-hidden": true };
 
-/** the layout button: a card with its places, one taken */
-export function PlacesGlyph() {
-  return (
-    <svg {...svg}>
-      <rect x="1.8" y="2.5" width="12.4" height="11" rx="1.5" />
-      <rect x="4" y="5" width="3.4" height="3" rx="0.6" fill="currentColor" stroke="none" />
-      <rect x="8.6" y="5" width="3.4" height="3" rx="0.6" strokeDasharray="1.2 1.2" strokeWidth="1" />
-      <rect x="4" y="9.2" width="3.4" height="2.3" rx="0.6" strokeDasharray="1.2 1.2" strokeWidth="1" />
-    </svg>
-  );
-}
-
-function Arrow({ down }: { down?: boolean }) {
-  return (
-    <svg {...svg} style={down ? { transform: "rotate(90deg)" } : undefined}>
-      <path d="M2.5 8h10M9.5 4.5 13 8l-3.5 3.5" />
-    </svg>
-  );
-}
-
 function GapGlyph({ gap }: { gap: number }) {
-  const s = gap <= 12 ? 1.2 : gap >= 48 ? 4.4 : 2.6;
+  const s = gap <= 8 ? 1.2 : gap >= 28 ? 4.4 : 2.6;
   const w = (12 - s) / 2;
   return (
     <svg {...svg}>
       <rect x={2} y="4" width={w} height="8" rx="1" fill="currentColor" stroke="none" />
       <rect x={2 + w + s} y="4" width={w} height="8" rx="1" fill="currentColor" stroke="none" />
-    </svg>
-  );
-}
-
-/** three boxes along a line: from its start, centred, to its end, or spread */
-function JustifyGlyph({ at, down }: { at: "start" | "center" | "end" | "between"; down: boolean }) {
-  const xs = { start: [1.5, 5, 8.5], center: [3.25, 6.75, 10.25], end: [5, 8.5, 12], between: [1.5, 6.75, 12] }[at];
-  return (
-    <svg {...svg} style={down ? { transform: "rotate(90deg)" } : undefined}>
-      <path d="M1 13.8h14" strokeWidth="1" opacity="0.5" />
-      {xs.map((x) => (
-        <rect key={x} x={x} y="5" width="2.5" height="6" rx="0.6" fill="currentColor" stroke="none" />
-      ))}
-    </svg>
-  );
-}
-
-/** boxes of two heights set across a line: to its start, its middle or its end */
-function AlignGlyph({ at, down }: { at: "start" | "center" | "end"; down: boolean }) {
-  const y = (h: number) => (at === "start" ? 2.5 : at === "end" ? 13.5 - h : 8 - h / 2);
-  return (
-    <svg {...svg} style={down ? { transform: "rotate(-90deg)" } : undefined}>
-      <path d={at === "start" ? "M1 1.8h14" : at === "end" ? "M1 14.2h14" : "M1 8h14"} strokeWidth="1" opacity="0.5" />
-      <rect x="3" y={y(10)} width="4" height="10" rx="0.8" fill="currentColor" stroke="none" />
-      <rect x="9" y={y(5)} width="4" height="5" rx="0.8" fill="currentColor" stroke="none" />
     </svg>
   );
 }

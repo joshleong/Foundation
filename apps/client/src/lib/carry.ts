@@ -36,6 +36,9 @@ import {
   sectionCardRect,
   sectionCovering,
   setSectionDragTarget,
+  sectionContentAt,
+  gridTargetAt,
+  setFlowCarry,
   type BoardEdge,
 } from "../state/store";
 import { toWorld } from "../state/camera";
@@ -208,6 +211,12 @@ export function startCarry(id: string, anchor: HTMLElement, card: HTMLElement, c
     return { wx: w.x, wy: w.y };
   };
 
+  /** another section's cells stop making way for it */
+  const leaveCells = () => {
+    const fc = getState().flowCarry;
+    if (fc?.id === id && fc.sectionId !== home) setFlowCarry(id, null);
+  };
+
   /** fly the ghost back onto the card and show the card again */
   const flyHome = () => {
     const g = ghost;
@@ -234,12 +243,21 @@ export function startCarry(id: string, anchor: HTMLElement, card: HTMLElement, c
       if (!ghost) lift();
       show(t);
       if (t.kind === "home") {
+        leaveCells();
         // back over its own section: the card takes the pointer again
         anchor.classList.remove("is-carried");
         drop();
         return false;
       }
       spring!.to(cx - grab.x, cy - grab.y);
+      // over another Grid section, the cells it would land in there, and the cards in their way moving out of them
+      // (2026-12-13, Josh: "their visualizations of movement telegraphed well"); over a Free one, nothing moves
+      const into = t.kind === "section" ? ghostWorld(cx, cy) : null;
+      const cell = into && t.kind === "section" ? (() => {
+        const p = sectionContentAt(t.id, into.wx, into.wy);
+        return p ? gridTargetAt(id, t.id, p.x, p.y) : null;
+      })() : null;
+      setFlowCarry(id, cell && t.kind === "section" ? { ...cell, sectionId: t.id } : null);
       const now = performance.now();
       const vx = (cx - lastX) / Math.max(1, now - lastT);
       lastX = cx;
@@ -251,6 +269,7 @@ export function startCarry(id: string, anchor: HTMLElement, card: HTMLElement, c
     end(cx, cy) {
       if (!ghost) return false;
       const t = target;
+      leaveCells();
       show({ kind: "home" });
       switch (t.kind) {
         case "section": {
@@ -303,6 +322,7 @@ export function startCarry(id: string, anchor: HTMLElement, card: HTMLElement, c
       }
     },
     cancel() {
+      leaveCells();
       show({ kind: "home" });
       anchor.classList.remove("is-carried");
       drop();

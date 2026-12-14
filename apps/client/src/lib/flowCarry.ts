@@ -1,41 +1,57 @@
 /**
- * A card carried in its organized section stays in the flow (2026-12-12, Josh: "I don't see a ghost of the place where
- * the object will land"; and "show the placement, it should apply to all primitives such as notes and tables"): the
- * place under the pointer is a ghost the others make room for, and letting go puts it there. One path for every
+ * A card carried in a Grid section stays in its cells (2026-12-12, Josh: "I don't see a ghost of the place where the
+ * object will land"; 2026-12-13: "place them in those grid slots … it is an aware grid"): the cells it would land in
+ * are a ghost, the cards in its way move down out of it as it goes, and letting go puts it there. One path for every
  * primitive: the cards drawn in an ObjectFrame (notes, texts, pictures, videos, piles, panels, CAD), tables
- * (TableView) and maps (MapView).
+ * (TableView) and maps (MapView). In a Free section a card picked up comes to the front instead.
  */
-import { CONTENT_PAD, dropInFlow, effectivePos, flowIndexAt, getObject, getState, sectionById, setFlowCarry } from "../state/store";
+import { CONTENT_PAD, dropInGrid, effectivePos, getObject, getState, gridTargetAt, inGrid, raiseCard, sectionById, setFlowCarry, stackAimAt } from "../state/store";
 import { getUi } from "../state/ui";
 
-/** picked up now, does this card stay in its section's flow while it is carried (rather than float)? */
-export function carriesInFlow(id: string): boolean {
-  const o = getObject(id);
-  const sec = o ? sectionById(o.sectionId) : undefined;
-  return !!o && !o.float && !o.side && !o.pinned && !!sec && !sec.free && sec.host !== id && getUi().role !== "viewer";
-}
-
-/** a card carried in its organized section: the place in the flow under the pointer (store.flowIndexAt) */
-export function flowHover(id: string, clientX: number, clientY: number, anchor: HTMLElement | null) {
+/** the pointer in the content px of the section a card's root is in (null outside one) */
+export function pointerIn(anchor: HTMLElement | null, clientX: number, clientY: number): { x: number; y: number } | undefined {
   const content = anchor?.closest<HTMLElement>(".section-content");
-  if (!anchor || !content) return setFlowCarry(id, null);
+  if (!anchor || !content) return undefined;
   const k = anchor.offsetWidth ? anchor.getBoundingClientRect().width / anchor.offsetWidth : 1;
   const r = content.getBoundingClientRect();
-  const at = flowIndexAt(id, (clientX - r.left) / (k || 1) - CONTENT_PAD, (clientY - r.top) / (k || 1) - CONTENT_PAD);
-  setFlowCarry(id, at);
+  return { x: (clientX - r.left) / (k || 1) - CONTENT_PAD, y: (clientY - r.top) / (k || 1) - CONTENT_PAD };
 }
 
-/** where it was carried to in its flow (null: nowhere), and the flow stops making room */
-export function flowCarryEnd(id: string): number | null {
+/** picked up now, does this card stay in its section's cells while it is carried (rather than float)? */
+export function carriesInFlow(id: string): boolean {
+  const o = getObject(id);
+  return !!o && inGrid(o) && getUi().role !== "viewer";
+}
+
+/** picked up where cards lie over each other (a Free section, an unlocked card): it comes to the front */
+export function liftToFront(id: string) {
+  const o = getObject(id);
+  if (!o || getUi().role === "viewer" || inGrid(o)) return;
+  const sec = sectionById(o.sectionId);
+  if (sec && !sec.host) raiseCard(id, "front");
+}
+
+/**
+ * The carried card's top left is at (x, y) in its section's content px: the cells it would land in. `pointer` (content
+ * px): where the pointer is; on another picture's face, a carried picture moves nothing, so the pile can take it.
+ */
+export function flowHover(id: string, x: number, y: number, pointer?: { x: number; y: number }) {
+  const o = getObject(id);
+  if (!o || (pointer && stackAimAt(id, pointer.x, pointer.y))) return setFlowCarry(id, null);
+  const at = gridTargetAt(id, o.sectionId, x, y);
+  setFlowCarry(id, at ? { ...at, sectionId: o.sectionId } : null);
+}
+
+/** was it being carried over cells (and the cells stop making way for it)? */
+export function flowCarryEnd(id: string): boolean {
   const c = getState().flowCarry;
-  const at = c?.id === id ? c.index : null;
-  setFlowCarry(id, null);
-  return at;
+  return c?.id === id;
 }
 
-/** let go in the flow at `to` (null: back to its own place): it takes that place; where it now rests, in content px */
-export function flowLand(id: string, to: number | null): { x: number; y: number } | null {
-  if (to !== null) dropInFlow(id, to);
+/** let go over the cells (`drop`) or not (back to its own place): where it now rests, in content px */
+export function flowLand(id: string, drop: boolean): { x: number; y: number } | null {
+  if (drop) dropInGrid(id);
+  else setFlowCarry(id, null);
   const now = getObject(id);
   return now ? effectivePos(now) : null;
 }

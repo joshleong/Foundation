@@ -28,6 +28,8 @@ import {
   pinnedScale,
   sectionFlow,
   sideSized,
+  gridSized,
+  inGrid,
   type AnyObject,
   setActiveObject,
   liveFit,
@@ -126,6 +128,9 @@ export const SectionView = memo(function SectionView({
   const contentRef = useRef<HTMLDivElement>(null);
   const fileRef = useRef<HTMLInputElement>(null);
   const [renaming, setRenaming] = useState(false);
+  // the cells card, opened by pressing Grid while it is on
+  const [cellsOpen, setCellsOpen] = useState(false);
+  const closeCells = useCallback(() => setCellsOpen(false), []);
   // Esc leaves the name as it was: the field's blur (it is unmounted with the caret in it) must not keep the words
   const renameDropped = useRef(false);
   const endRename = (value: string | null) => {
@@ -255,6 +260,14 @@ export const SectionView = memo(function SectionView({
   const sideScales = useRef(new Map<string, { k: number; get: () => number }>());
   // a card made the section's height at its side: the same object between renders while neither it nor the height changes
   const sideCards = useRef(new Map<string, { of: AnyObject; as: AnyObject }>());
+  const gridCards = useRef(new Map<string, { of: AnyObject; as: AnyObject }>());
+  // the cards in the cells first, then those lying over them, the frontmost last (2026-12-13, Josh: "bring the object
+  // you are holding to the forefront"; ObjectBaseDoc.z)
+  const drawOrder = useMemo(() => {
+    const inCells = objects.filter((o) => inGrid(o, section));
+    const over = objects.filter((o) => !inGrid(o, section)).sort((a, b) => (a.z ?? 0) - (b.z ?? 0) || a.bornAt - b.bornAt);
+    return over.length ? [...inCells, ...over] : objects;
+  }, [objects, section]);
   // where a carried card can dock in here (lib/dockGuide.ts)
   const dock = useDockGuide(section.id);
 
@@ -597,8 +610,18 @@ export const SectionView = memo(function SectionView({
             (2026-12-10, Josh: "remove the archive button from the default top right of the section") */}
         {!mini && (
           <div className="sec-face-tools">
-            {!host && !isGrid && <LaySwitch free={!!section.free} onPick={(free) => setSectionFree(section.id, free)} disabled={!!activeBoard()?.isReadOnly} />}
-            {!host && !isGrid && !section.free && <SectionLayoutEditor sectionId={section.id} layout={section.layout} disabled={!!activeBoard()?.isReadOnly} />}
+            {!host && !isGrid && (
+              <LaySwitch
+                free={!!section.free}
+                onPick={(free) => {
+                  setCellsOpen(false);
+                  setSectionFree(section.id, free);
+                }}
+                disabled={!!activeBoard()?.isReadOnly}
+                cells={{ open: cellsOpen, toggle: () => setCellsOpen((o) => !o) }}
+              />
+            )}
+            {!host && !isGrid && !section.free && <SectionLayoutEditor sectionId={section.id} layout={section.layout} disabled={!!activeBoard()?.isReadOnly} open={cellsOpen} onClose={closeCells} />}
             <button
               ref={menuRef}
               type="button"
@@ -806,6 +829,14 @@ export const SectionView = memo(function SectionView({
         )}
         <div ref={contentRef} className={`section-content${dock ? " is-docking" : ""}${view.carry ? " is-carrying" : ""}`}>
           {lattice && <FlowLattice lattice={lattice} height={(rect.h - SECTION_HEADER) / Math.max(0.01, fit)} />}
+          {/* what letting go here does, said while a card is carried over the section (2026-12-13, Josh: "It could be more
+              clear as to when something is in grid mode or free mode") */}
+          {!mini && !host && !isGrid && (
+            <span className={"sec-mode-chip" + (section.free ? " is-free" : "")} aria-hidden data-sec-mode-chip={section.free ? "free" : "grid"} style={{ transform: `scale(${1 / Math.max(0.2, fit)})` }}>
+              <LayGlyph free={!!section.free} />
+              {section.free ? "Free: stays where you let go, in front" : "Grid: lands in the cells"}
+            </span>
+          )}
           {dock && !mini && <DockGuides guide={dock} />}
           {/* a clock card off "now": this section as it was, for this viewer only (ReplayView.tsx) */}
           {!mini && <SectionRewind sectionId={section.id} />}
@@ -813,9 +844,16 @@ export const SectionView = memo(function SectionView({
           {!mini && <TimelinePast sectionId={section.id} />}
           {/* the voice and video note recorder, when it's open for this section (drawn on the screen, not the grid) */}
           {!mini && <NoteRecorderHost sectionId={section.id} />}
-          {objects.map((own) => {
+          {drawOrder.map((own) => {
             let o = own;
-            if (own.side && !own.float) {
+            if (!own.side && inGrid(own, section)) {
+              // in the cells: drawn the size of the cells it covers (the same object while that doesn't change)
+              const sized = gridSized(own);
+              const held = gridCards.current.get(own.id);
+              if (sized === own) o = own;
+              else if (held && held.of === own && (held.as as { w: number }).w === (sized as { w: number }).w && (held.as as { h: number }).h === (sized as { h: number }).h) o = held.as;
+              else gridCards.current.set(own.id, { of: own, as: (o = sized) });
+            } else if (own.side && !own.float) {
               const sized = sideSized(own);
               const held = sideCards.current.get(own.id);
               if (sized === own) o = own;
@@ -839,7 +877,7 @@ export const SectionView = memo(function SectionView({
                 className={k ? "obj-slot side-slot" : "obj-slot"}
                 data-obj-id={o.id}
                 data-side={k ? o.side : undefined}
-                data-float={o.float ? "" : undefined}
+                data-float={o.float && !inGrid(o, section) ? "" : undefined}
                 data-free={o.float && (o.free || section.free) ? "" : undefined}
                 style={k ? { left: CONTENT_PAD + at.x, top: CONTENT_PAD + at.y, transform: `scale(${k})` } : { left: CONTENT_PAD, top: CONTENT_PAD }}
                 onContextMenu={mini ? undefined : (e) => onCardContextMenu(e, o.id)}
@@ -1169,12 +1207,29 @@ export function FitGlyph() {
  * room for the others, or Free, where each stands where it is put. The one in force is pressed; rolling over Grid
  * shows the grid it would lay (FlowLattice, App.css).
  */
-export function LaySwitch({ free, onPick, disabled }: { free: boolean; onPick: (free: boolean) => void; disabled?: boolean }) {
+export function LaySwitch({ free, onPick, disabled, cells }: { free: boolean; onPick: (free: boolean) => void; disabled?: boolean; /** Grid pressed again opens its cells card (SectionLayoutEditor) */ cells?: { open: boolean; toggle: () => void } }) {
+  const more = !!cells && !free;
   return (
     <span className="sec-face-lay" role="radiogroup" aria-label="Layout" data-sec-lay-mode={free ? "free" : "grid"}>
-      <button type="button" role="radio" className={"sec-face-lay-opt" + (free ? "" : " is-on")} aria-checked={!free} disabled={disabled} data-tip="Grid: cards make room for each other" data-sec-lay="grid" onClick={() => onPick(false)}>
+      <button
+        type="button"
+        role="radio"
+        className={"sec-face-lay-opt" + (free ? "" : " is-on") + (more ? " has-cells" : "") + (more && cells.open ? " is-open" : "")}
+        aria-checked={!free}
+        aria-expanded={more ? cells.open : undefined}
+        disabled={disabled}
+        data-tip={more ? (cells.open ? "Put the cells away  Esc" : "Grid: its cells, how many across, the gap, Tidy") : "Grid: cards stand in cells and move out of each other's way"}
+        data-sec-lay="grid"
+        data-sec-layout-btn={more ? "" : undefined}
+        onClick={() => (more ? cells.toggle() : onPick(false))}
+      >
         <LayGlyph />
         <span>Grid</span>
+        {more && (
+          <svg className="sec-lay-chev" width="8" height="8" viewBox="0 0 8 8" fill="none" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+            <path d="M1.5 3 4 5.5 6.5 3" />
+          </svg>
+        )}
       </button>
       <button type="button" role="radio" className={"sec-face-lay-opt" + (free ? " is-on" : "")} aria-checked={free} disabled={disabled} data-tip="Free: cards stand where you put them and may overlap" data-sec-lay="free" onClick={() => onPick(true)}>
         <LayGlyph free />

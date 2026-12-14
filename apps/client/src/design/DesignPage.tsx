@@ -53,9 +53,9 @@ import type { TrailLane } from "../trail/model";
 import { FitGlyph, LayoutGlyph, LaySwitch } from "../components/SectionView";
 import { FlowLattice } from "../components/FlowLattice";
 import { SectionLayoutEditor } from "../components/SectionLayoutEditor";
-import { cellOf, flowSlots, gapOf, packFlow, type Box } from "../lib/flowLayout";
+import { arrange, carryTo, firstFree, gridSpec, rectOf, type Item } from "../lib/cellGrid";
 import type { FlowLattice as Lattice } from "../state/store";
-import type { SectionLayout } from "@foundation/protocol";
+import type { GridPlace, SectionLayout } from "@foundation/protocol";
 import { ArchiveGlyph, MoreGlyph, SectionToolsGlyph, ToolSheetBody, TrashGlyph, VM_CHOICES, VmGlyph, VmMenuBody, sectionTools } from "../components/SectionTools";
 import { SectionStartBody } from "../components/SectionStartPicker";
 import type { Section } from "../state/store";
@@ -1192,11 +1192,11 @@ function DesignSections() {
               </div>
               <div className="section-body" style={{ position: "relative", height: 378 }}>
                 <div className="section-content" style={{ transform: "scale(0.5)", transformOrigin: "0 0", width: 1600, height: 756 }}>
-                  <SpecLattice boxes={SPEC_CARDS} height={756} />
+                  <SpecLattice items={SPEC_CARDS} height={756} />
                 </div>
               </div>
             </div>
-            <div className="effect-label">Grid, in use: each shelf the flow has packed is a faint band across the room it wraps in, the dashed slot marked Next card is where the next card goes, and the numbered slots after it are where the cards after that go, the rest of the row and then the rows below, down to the section's foot; a dotted thread runs the way the flow reads (along a row, then back to the start of the next); the dashed line is the edge it wraps at. It shows while the section is in use, while a card is carried in it, and while the pointer is on Grid; never in Free</div>
+            <div className="effect-label">Grid, its cells: every place a card can stand, quiet squares down to the section's foot, each card on whole cells and drawn their size (a picture as wide as its cells, its shape kept). Next card is where a new note goes: the first free place that fits it. The cells show while a card is carried, the cells card is open, or the pointer is on Grid; never at rest, never in Free</div>
           </div>
           <div className="oncall-cell">
             <div className="section-card oncall-static oncall-section active" style={{ width: 800, height: 420 }} data-chrome="rest">
@@ -1206,28 +1206,28 @@ function DesignSections() {
               </div>
               <div className="section-body" style={{ position: "relative", height: 378 }}>
                 <div className="section-content is-carrying" style={{ transform: "scale(0.5)", transformOrigin: "0 0", width: 1600, height: 756 }}>
-                  <SpecLattice boxes={SPEC_CARDS} height={756} carry={0} />
-                  <div className="design-lattice-card is-held" style={{ left: 760, top: 150, width: 480, height: 220 }} />
+                  <SpecLattice items={SPEC_CARDS} height={756} carry={{ id: "note", w: 3, h: 2, to: { c: 0, r: 2 } }} />
+                  <div className="design-lattice-card is-held" style={{ left: 120, top: 330, width: 272, height: 176 }} />
                 </div>
               </div>
             </div>
-            <div className="effect-label">Grid, a card carried in it: the card stays in the flow. The place under the pointer is a ghost marked Lands here, the other cards make room for it as it moves, and letting go puts the card there for everyone. At a side's edge it docks there instead; out of the section it is carried to another</div>
+            <div className="effect-label">Grid, a card carried in it: Lands here is the cells it will take, under it as it goes; a card no bigger than it moves straight down out of them, just clear, and a bigger one never moves (the carried card lands in the nearest cells that cover none bigger). Letting go puts it there for everyone. Both docking bands show at the section's edges, and a chip says what letting go here does</div>
           </div>
           {SPEC_LAYOUTS.map((s) => (
             <div className="oncall-cell" key={s.label} data-design-section-layout>
               <div className="section-card oncall-static oncall-section active" style={{ width: 800, height: 420 }} data-chrome="rest">
                 <div className="section-header" style={{ height: 42 }}>
                   <span className="section-name">Design</span>
-                  <span className="section-count">{SPEC_MIX.length}</span>
+                  <span className="section-count">{SPEC_CARDS.length}</span>
                   <div className="sec-face-tools">
-                    <LaySwitch free={false} onPick={() => {}} />
-                    <SectionLayoutEditor sectionId="design-specimen" layout={s.layout} startOpen={s.open} />
+                    <LaySwitch free={false} onPick={() => {}} cells={{ open: !!s.open, toggle: () => {} }} />
+                    <SectionLayoutEditor sectionId="design-specimen" layout={s.layout} open={!!s.open} />
                     <span className="sec-face-btn sec-menu"><SectionToolsGlyph /></span>
                   </div>
                 </div>
                 <div className="section-body" style={{ position: "relative", height: 378 }}>
                   <div className="section-content" style={{ transform: "scale(0.5)", transformOrigin: "0 0", width: 1600, height: 756 }}>
-                    <SpecLattice boxes={SPEC_MIX} height={756} layout={s.layout} />
+                    <SpecLattice items={s.carry ? [...SPEC_CARDS, { id: s.carry.id, w: s.carry.w, h: s.carry.h }] : SPEC_CARDS} height={756} layout={s.layout} carry={s.carry} />
                   </div>
                 </div>
               </div>
@@ -4196,40 +4196,46 @@ function ToolbarSpecimens() {
   );
 }
 
-/** cards on a specimen section (content px): a picture-sized card and a smaller one, and a mix of every kind */
-const SPEC_CARDS: Box[] = [
-  { w: 480, h: 220 },
-  { w: 452, h: 180 },
+/** cards on a specimen section, in cells: a note, a big picture, a table (content px from lib/cellGrid.ts) */
+const SPEC_CARDS: Item[] = [
+  { id: "note", w: 3, h: 2, at: { c: 0, r: 0 } },
+  { id: "pic", w: 6, h: 4, at: { c: 4, r: 0 } },
+  { id: "table", w: 5, h: 3, at: { c: 0, r: 2 } },
 ];
-const SPEC_MIX: Box[] = [
-  { w: 280, h: 200 },
-  { w: 640, h: 300 },
-  { w: 280, h: 160 },
-  { w: 420, h: 260 },
-  { w: 280, h: 200 },
-];
-const SPEC_LAYOUTS: { label: string; layout: SectionLayout; open?: boolean }[] = [
+const SPEC_LAYOUTS: { label: string; layout?: SectionLayout; open?: boolean; carry?: { id: string; w: number; h: number; to: GridPlace } }[] = [
   {
     label:
-      "Layout, being set: the button beside Grid / Free opens five rows of picks, Flow (across or down), Columns, Gap, Spread (each line from its start, centred, to its end, or with the space between) and Align (the cards across their line). Each pick lays the cards out at once for everyone, and while it is open the lattice shows the places it makes: here three equal columns, each card on a track and spanning what its width needs",
-    layout: { columns: 3 },
+      "Cells, being set: the button beside Grid / Free opens Across (Auto, or 4, 6, 8, 12 cells across the section), Gap and Tidy. Each pick lays the cards out at once for everyone, and while it is open every cell shows: here eight across, each card on whole cells",
+    layout: { columns: 8 },
     open: true,
   },
-  { label: "Across, centred, cards set to the middle of their row, gap Airy: each row spreads from the middle and the slots after the cards follow it", layout: { justify: "center", align: "center", gap: 48 } },
-  { label: "Down with four columns: each card takes the shortest track (a wall), and the slots below are where the next cards go", layout: { dir: "column", columns: 4 } },
+  {
+    label: "A small card carried onto the big picture: it can't move a bigger card, so it lands in the nearest cells that cover none bigger than itself, and Lands here says where",
+    carry: { id: "new", w: 2, h: 2, to: { c: 6, r: 1 } },
+  },
+  { label: "Airy: the same cards, cells 28 apart", layout: { gap: 28 } },
 ];
 
-/** a lattice laid out by the section's own packer (lib/flowLayout.ts), with the cards drawn where it puts them */
-function SpecLattice({ boxes, height, layout, carry }: { boxes: Box[]; height: number; layout?: SectionLayout; carry?: number }) {
-  const room = { x0: 0, limit: 1500, height: height - 56 };
-  const p = packFlow(boxes, room, layout);
-  const slot = { w: cellOf(280, p.tracks, gapOf(layout)), h: 200 };
-  const { next, slots } = flowSlots(boxes, room, layout, [], slot, height);
-  const lattice: Lattice = { x0: 0, limit: 1500, dir: layout?.dir ?? "row", gap: gapOf(layout), lines: p.lines, tracks: p.tracks, slot, next, slots, carry: carry === undefined ? null : { ...p.pos[carry], ...boxes[carry] } };
+/** a section's cells laid out by its own rules (lib/cellGrid.ts), with the cards drawn where they stand */
+function SpecLattice({ items, height, layout, carry }: { items: Item[]; height: number; layout?: SectionLayout; carry?: { id: string; w: number; h: number; to: GridPlace } }) {
+  const grid = gridSpec(0, 1500, layout);
+  let cells = arrange(items, grid.cols);
+  let landing = null;
+  if (carry) {
+    const r = carryTo(cells, carry.id, carry, carry.to, grid.cols);
+    cells = r.cells;
+    landing = rectOf(r.at, grid);
+  }
+  const note = firstFree([...cells.values()], grid.cols, 3, 2);
+  const lattice: Lattice = { grid, carry: landing, next: rectOf({ ...note, w: 3, h: 2 }, grid) };
   return (
     <>
       <FlowLattice lattice={lattice} height={height} shown />
-      {boxes.map((b, i) => (i === carry ? null : <div key={i} className="design-lattice-card" style={{ left: 28 + p.pos[i].x, top: 28 + p.pos[i].y, width: b.w, height: b.h }} />))}
+      {[...cells].map(([id, c]) => {
+        if (id === carry?.id) return null;
+        const r = rectOf(c, grid);
+        return <div key={id} className="design-lattice-card" style={{ left: 28 + r.x, top: 28 + r.y, width: r.w, height: r.h }} />;
+      })}
     </>
   );
 }

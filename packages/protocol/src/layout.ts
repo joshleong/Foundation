@@ -1,53 +1,47 @@
 /**
- * How an organized section lays its cards out (2026-12-12, Josh: "The grid system I think should be visualized as an
- * actual grid of possible locations where you can place an item … perhaps we can learn from flex box … it would be
- * nice to have a WYSWIG version of that to lay things out and have them auto-layout in the section").
+ * How an organized (Grid) section lays its cards out: a lattice of square cells (2026-12-13, Josh: "perhaps I should
+ * be able to place them in those grid slots, and re-size them accordingly, but when placing other options they can
+ * move things and shift things around as it is an aware grid, although if there is a particularly large item on the
+ * right, perhaps a small item can't push a larger item out of the way and cause a re-flow").
  *
- * A flex-like flow, because a section's cards keep sizes of their own (a wide table beside a small note): cards run
- * along a main axis (`dir`), wrap into the next line when the room ends, sit `gap` apart, and each line is spread
- * along the axis (`justify`) and its cards set across it (`align`). `columns` cuts the room into that many equal
- * tracks: every card starts on a track and spans as many as its width needs, so the places a card can take are a
- * real lattice. Going down (`dir: "column"`) with columns, each card takes the shortest track (a masonry wall).
+ * The section's room is cut into equal columns; rows are as tall as a column is wide. A card covers whole cells: it
+ * stands at the cell it was put in (`ObjectBaseDoc.cell`), its span is its own size in cells, and a card never put
+ * anywhere takes the first free place that fits it, in the order cards were made. The rules a carry follows are
+ * apps/client/src/lib/cellGrid.ts.
  *
- * Every field is optional and an unset one is the flow sections always had (left to right, wrapping, 26 apart, from
- * the top left), so a section that never set one lays out as it did. `SectionDoc.layout` is written by every editor's
- * device: `sectionLayoutFrom` rebuilds it from the fields named here, a value out of range is not there, and an empty
- * one is no layout at all.
+ * `columns` unset is Auto (cells 80 wide, as many as the section holds); set, the section is that many cells across.
+ * Every field is written by any editor's device: `sectionLayoutFrom` and `gridPlaceFrom` rebuild a value from what is
+ * valid in it, and anything else is not there. Fields an older build wrote (`dir`, `justify`, `align`) are dropped.
  */
 
-export const LAYOUT_DIRS = ["row", "column"] as const;
-export const LAYOUT_JUSTIFY = ["start", "center", "end", "between"] as const;
-export const LAYOUT_ALIGN = ["start", "center", "end"] as const;
-/** the gaps a section offers, in content px (26 is the flow's own) */
-export const LAYOUT_GAPS = [12, 26, 48] as const;
-export const LAYOUT_GAP_DEFAULT = 26;
-export const LAYOUT_COLUMNS_MAX = 8;
+/** the gaps a section offers between its cells, in content px */
+export const LAYOUT_GAPS = [8, 16, 28] as const;
+export const LAYOUT_GAP_DEFAULT = 16;
+/** the cell an Auto section is cut into, content px */
+export const LAYOUT_CELL_AUTO = 80;
+export const LAYOUT_COLUMNS_MIN = 2;
+export const LAYOUT_COLUMNS_MAX = 24;
 
 export interface SectionLayout {
-  /** the main axis: "row" (left to right, wrapping down; unset) or "column" (top to bottom, wrapping right) */
-  dir?: (typeof LAYOUT_DIRS)[number];
-  /** the space between cards and between lines, content px (unset: 26) */
-  gap?: number;
-  /** each line along the main axis: from its start (unset), centred, to its end, or spread with the space between */
-  justify?: (typeof LAYOUT_JUSTIFY)[number];
-  /** the cards of a line across it: to its start (unset), centred, or to its end */
-  align?: (typeof LAYOUT_ALIGN)[number];
-  /** equal tracks the room is cut into, 1 to 8 (unset: none, each card as wide as itself) */
+  /** cells across the section, 2 to 24 (unset: Auto, cells of LAYOUT_CELL_AUTO) */
   columns?: number;
+  /** the space between cells, content px (unset: 16) */
+  gap?: number;
 }
 
-const isOf = <T extends readonly string[]>(list: T, v: unknown): v is T[number] => typeof v === "string" && (list as readonly string[]).includes(v);
+/** where a card stands in its section's cells: its top-left cell, counted from 0 */
+export interface GridPlace {
+  c: number;
+  r: number;
+}
 
 /** a section's layout as the document carries it, rebuilt from what is valid in it (untrusted: any device writes it) */
 export function sectionLayoutFrom(v: unknown): SectionLayout | undefined {
   if (!v || typeof v !== "object" || Array.isArray(v)) return undefined;
   const r = v as Record<string, unknown>;
   const out: SectionLayout = {};
-  if (isOf(LAYOUT_DIRS, r.dir) && r.dir !== "row") out.dir = r.dir;
-  if (typeof r.gap === "number" && Number.isFinite(r.gap) && r.gap >= 0 && r.gap <= 96 && r.gap !== LAYOUT_GAP_DEFAULT) out.gap = Math.round(r.gap);
-  if (isOf(LAYOUT_JUSTIFY, r.justify) && r.justify !== "start") out.justify = r.justify;
-  if (isOf(LAYOUT_ALIGN, r.align) && r.align !== "start") out.align = r.align;
-  if (typeof r.columns === "number" && Number.isInteger(r.columns) && r.columns >= 1 && r.columns <= LAYOUT_COLUMNS_MAX) out.columns = r.columns;
+  if (typeof r.gap === "number" && Number.isFinite(r.gap) && r.gap >= 0 && r.gap <= 64 && Math.round(r.gap) !== LAYOUT_GAP_DEFAULT) out.gap = Math.round(r.gap);
+  if (typeof r.columns === "number" && Number.isInteger(r.columns) && r.columns >= LAYOUT_COLUMNS_MIN && r.columns <= LAYOUT_COLUMNS_MAX) out.columns = r.columns;
   return Object.keys(out).length ? out : undefined;
 }
 
@@ -55,5 +49,14 @@ export function sectionLayoutFrom(v: unknown): SectionLayout | undefined {
 export function sameLayout(a: SectionLayout | undefined, b: SectionLayout | undefined): boolean {
   const x = sectionLayoutFrom(a) ?? {};
   const y = sectionLayoutFrom(b) ?? {};
-  return x.dir === y.dir && x.gap === y.gap && x.justify === y.justify && x.align === y.align && x.columns === y.columns;
+  return x.gap === y.gap && x.columns === y.columns;
+}
+
+/** a card's cell as the document carries it (untrusted): whole, non-negative and within reach, else none */
+export function gridPlaceFrom(v: unknown): GridPlace | undefined {
+  if (!v || typeof v !== "object" || Array.isArray(v)) return undefined;
+  const { c, r } = v as Record<string, unknown>;
+  if (typeof c !== "number" || typeof r !== "number" || !Number.isInteger(c) || !Number.isInteger(r)) return undefined;
+  if (c < 0 || r < 0 || c >= LAYOUT_COLUMNS_MAX * 8 || r > 10_000) return undefined;
+  return { c, r };
 }

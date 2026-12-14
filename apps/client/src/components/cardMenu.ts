@@ -24,7 +24,7 @@ import { openDetail } from "../lib/detail";
 import { openAppTab, openGrid } from "../lib/grids";
 import { makeNotePage } from "../notes/noteSync";
 import { IS_MAC, keys } from "../lib/keys";
-import { canPin, cardPlace, getObject, getState, hostOf, isPanel, objectsInSection, removeObject, setObjectFolded, setObjectPinned, setObjectPlace, setObjectSide, setSectionHost, updatePanel, type AnyObject } from "../state/store";
+import { canPin, cardPlace, getObject, getState, hostOf, inGrid, isPanel, objectsInSection, raiseCard, removeObject, sectionById, setObjectFolded, setObjectPinned, setObjectPlace, setObjectSide, setSectionHost, updatePanel, type AnyObject } from "../state/store";
 import { getUi, toast } from "../state/ui";
 import { activeBoard } from "../sync/board";
 import type { MenuItem } from "./menuLayout";
@@ -36,6 +36,35 @@ import { noteMenuItems } from "../shell/CardNotes";
  * Copy, cut and paste of cards, for the menus (lib/cardClipboard.ts fills these in when it binds the keys; it reads
  * this file, so the menus reach it this way round).
  */
+/**
+ * Where a card lies, in its menus (the card's right-click, its ⋯, a picture's): in a Grid section, in the cells or free
+ * over the other cards; and, for a card that lies over others (a Free section's, or one set free), where it is in that
+ * stack: to the front, forward, backward, to the back (2026-12-13, Josh: "have an option in the ellispis menu to move
+ * it up or down in order"). None for a viewer, a pinned card or a section's app.
+ */
+export function placeItems(o: AnyObject): MenuItem[] {
+  const sec = sectionById(o.sectionId);
+  if (getUi().role === "viewer" || o.pinned || !sec || sec.host === o.id) return [];
+  const id = o.id;
+  const out: MenuItem[] = [];
+  const lies = !sec.free ? cardPlace(o) : null;
+  if (lies)
+    out.push(
+      { divider: true },
+      { row: "lies", icon: "⌗", label: "Grid", short: "Grid", hint: "In the section's cells: smaller cards move out of its way", on: lies === "grid", action: () => setObjectPlace(id, "grid") },
+      { row: "lies", icon: "✥", label: "Free float", short: "Free float", hint: "Over the other cards, where you put it: nothing moves for it", on: lies === "float", action: () => setObjectPlace(id, "float") },
+    );
+  if (!inGrid(o, sec) && !(o.side && !o.float))
+    out.push(
+      { divider: true },
+      { row: "order", icon: "⤒", label: "Bring to front", short: "Front", hint: "In front of every card it lies over", action: () => raiseCard(id, "front") },
+      { row: "order", icon: "↑", label: "Bring forward", short: "Forward", hint: "In front of the next card up", action: () => raiseCard(id, "forward") },
+      { row: "order", icon: "↓", label: "Send backward", short: "Back", hint: "Behind the next card down", action: () => raiseCard(id, "backward") },
+      { row: "order", icon: "⤓", label: "Send to back", short: "To back", hint: "Behind every card it lies over", action: () => raiseCard(id, "back") },
+    );
+  return out;
+}
+
 export const clipActs: { copy?(id: string, cut: boolean): void; paste?(at?: { x: number; y: number }): void; canPaste?(): boolean } = {};
 
 /** what a card is called in a sentence */
@@ -128,15 +157,8 @@ export function cardMenuItems(id: string, at?: { x: number; y: number }): MenuIt
       add({ icon: "◧", label: "Dock left", on: side === "left", action: () => setObjectSide(id, "left") });
       add({ icon: "◨", label: "Dock right", on: side === "right", action: () => setObjectSide(id, "right") });
     }
-    // where it lies, said in two words, the one it is pressed: in the grid's flow, or free over the other cards with
-    // nothing moving for it (a free-floating section's cards all float, so it has no choice to offer)
-    const lies = !hosted && !o.pinned && !sec?.free ? cardPlace(o) : undefined;
-    if (lies !== undefined)
-      items.push(
-        { divider: true },
-        { row: "lies", icon: "⌗", label: "Grid", short: "Grid", hint: "In the section's flow: the others make room for it", on: lies === "grid", action: () => setObjectPlace(id, "grid") },
-        { row: "lies", icon: "✥", label: "Free float", short: "Free float", hint: "Over the other cards, where you put it: nothing moves for it", on: lies === "float", action: () => setObjectPlace(id, "float") },
-      );
+    // where it lies, and where it is among the cards it lies over (placeItems)
+    if (!hosted) items.push(...placeItems(o));
     if (place.length) items.push({ divider: true }, ...place);
   }
 

@@ -3849,6 +3849,15 @@
       "area": "design",
       "status": "review",
       "body": "Josh, 2026-12-12: \"The grid system I think should be visualized as an actual grid of possible locations where you can place an item, and show the placement, it should apply to all primitives such as notes and tables. perhaps we can learn from flex box … it would be nice to have a WYSWIG version of that to lay things out and have them auto-layout in the section.\"\n\nDone 2026-12-12 (SPEC §0.72, DESIGN §5 How a section's cards lie): a flex-like model with equal tracks (protocol layout.ts, lib/flowLayout.ts), the picks on the section's face, the lattice of places, and tables and maps carried in the flow like every other card. Held by e2e/section-layout.spec.ts and test/flow-layout.test.ts. Evidence in docs/evidence/2026-12-12_section-layout/.\n\nOpen: Rune doesn't read the layout; a side's column isn't spread; agents' tools can't set a layout; a person's look in the packaged app."
+    },
+    {
+      "id": "section-cells",
+      "title": "Grid is a lattice of cells: cards land where they're carried, smaller ones move out of the way, bigger ones never do; Free brings the held card to the front",
+      "kind": "plan",
+      "milestone": "primitives",
+      "area": "design",
+      "status": "review",
+      "body": "Josh, 2026-12-13: \"perhaps I should be able to place them in those grid slots, and re-size them accordingly, but when placing other options they can move things and shift things around as it is an aware grid, although if there is a particularly large item on the right, perhaps a small item can't push a larger item out of the way\"; docking at the section's edges with both zones shown when a card is picked up; Free bringing the held card to the front with an order menu; Grid and Free said clearly; the pile's pill closer.\n\nDone 2026-12-13 (SPEC §0.73, DESIGN §5 How a section's cards lie): protocol layout.ts (columns, gap, ObjectBaseDoc.cell and z), lib/cellGrid.ts. Held by e2e/section-layout.spec.ts and test/cell-grid.test.ts. Evidence in docs/evidence/2026-12-13_section-cells/.\n\nOpen: Rune and replays don't lay out by cells; agents' tools can't set cells or order; the ghost stroke round a picture wasn't reproduced; a person's look in the packaged app."
     }
   ]
 }

@@ -385,16 +385,17 @@ test("sections picked with Shift are merged from the bar or the right-click, car
   }
 });
 
-test("a section is a grid or free, switched on its face; the grid shows its shelves and the next card's slot; a card is unlocked from its menu", async () => {
+test("a section is a grid or free, switched on its face; the grid shows its cells and the next card's place; a card is unlocked from its menu", async () => {
   const design = await sectionBox(page, "Design");
   const floats = () => state<boolean[]>(`(s) => Object.values(s.notes).filter((n) => n.sectionId === ${JSON.stringify(design.id)} && !n.about).map((n) => !!n.float)`);
   expect((await floats()).length).toBeGreaterThan(0);
   // at rest, without opening the tools: the switch is on the face, Grid pressed, and the grid draws its lattice
   await expect(card(design.id)).toHaveAttribute("data-chrome", "rest");
   await expect(card(design.id).locator('.sec-face-tools [data-sec-lay="grid"]')).toHaveAttribute("aria-checked", "true");
-  const lattice = card(design.id).locator("[data-flow-lattice]");
+  // its cells (2026-12-13: a lattice of cells, section-layout.spec.ts), and where a new note goes
+  const lattice = card(design.id).locator(".flow-lattice");
   await expect(lattice).toHaveCount(1);
-  expect(Number(await lattice.getAttribute("data-flow-lattice"))).toBeGreaterThan(0);
+  expect(Number(await lattice.getAttribute("data-flow-cols"))).toBeGreaterThan(0);
   await expect(lattice.locator("[data-flow-next]")).toHaveCount(1);
   await layTool(design.id, "free");
   await expect(card(design.id)).toHaveClass(/is-free/);

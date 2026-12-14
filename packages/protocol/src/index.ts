@@ -21,7 +21,7 @@ import type { ReviewDoc, ReviewEvent } from "./reviews.ts";
 import type { CadNote } from "./cadnotes.ts";
 import type { CheckItem, ChecklistDoc } from "./checklists.ts";
 import type { MachineHosted } from "./hosted.ts";
-import type { SectionLayout } from "./layout.ts";
+import type { GridPlace, SectionLayout } from "./layout.ts";
 export * from "./characters.ts";
 export * from "./layout.ts";
 export * from "./collections.ts";
@@ -242,6 +242,17 @@ interface ObjectBaseDoc extends ObjectV7Fields {
    * `bornAt` standing in for any card never carried. Only the order matters, never the number itself.
    */
   flowAt?: number;
+  /**
+   * Its cell in a Grid section (2026-12-13; layout.ts): the top-left cell it was put in. Unset, it takes the first free
+   * place that fits it. Read through `gridPlaceFrom` (any device writes it).
+   */
+  cell?: GridPlace;
+  /**
+   * Its place in the stack where cards lie over each other (a Free section, an unlocked card): higher is in front
+   * (2026-12-13, Josh: "In free mode you should bring the object you are holding to the forefront by default").
+   * Unset is 0, then the order they were made.
+   */
+  z?: number;
 }
 
 export interface TableCopiedFrom {

@@ -21,7 +21,7 @@ import { CLIENT, person, settle, waitLive, noteMenuPick } from "./helpers";
 const SHOTS = "../../docs/evidence/2026-11-24_media-undo";
 const PICTURE = `data:image/svg+xml;utf8,${encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="320" height="200"><rect width="320" height="200" fill="#6f8f6a"/><circle cx="160" cy="100" r="60" fill="#d9c8a0"/></svg>')}`;
 
-type Obj = { id: string; name: string; sectionId: string; x: number; y: number; float: boolean; autoplay?: boolean };
+type Obj = { id: string; name: string; sectionId: string; x: number; y: number; float: boolean; autoplay?: boolean; cell?: { c: number; r: number } };
 type State = { notes: Record<string, Obj>; media: Record<string, Obj>; sections: Record<string, { id: string; name: string }>; activeObjectId: string | null; focusLevel: string };
 type Store = { getState(): State; setState(p: object): void };
 
@@ -37,7 +37,7 @@ const tool = (name: string, data: object) => ctx.request.post(`${CLIENT}/api/boa
 const media = (p: Page, id: string) =>
   p.evaluate((i) => {
     const m = (window as unknown as { __foundation: Store }).__foundation.getState().media[i];
-    return m ? { x: Math.round(m.x), y: Math.round(m.y), float: m.float } : null;
+    return m ? { x: Math.round(m.x), y: Math.round(m.y), float: m.float, cell: m.cell ?? null } : null;
   }, id);
 const slot = (p: Page, id: string) => p.locator(`.obj-slot[data-obj-id="${id}"]`);
 const mid = async (p: Page, sel: string) => {
@@ -123,8 +123,10 @@ test("1 · an image is picked up anywhere on it; its bar rises over it, with ful
   const before = (await media(ada, PIC))!;
   await drag(ada, { x: c.x - 40, y: c.y + 20 }, { x: 120, y: 70 });
   const after = (await media(ada, PIC))!;
-  expect(after.float, "picked up, it floats").toBe(true);
-  expect(Math.hypot(after.x - before.x, after.y - before.y), "and it moved").toBeGreaterThan(60);
+  // in a Grid section it stays in the cells and lands in others (2026-12-13, the cells: section-layout.spec.ts)
+  expect(after.float, "picked up in the Grid, it stays in the cells").toBe(false);
+  expect(after.cell, "and it moved to other cells").toBeTruthy();
+  expect(JSON.stringify(after.cell)).not.toBe(JSON.stringify(before.cell));
   await expect.poll(() => media(bo, PIC), { message: "the other person sees it move" }).toEqual(after);
 
   // the corner's full screen opens it
@@ -156,7 +158,8 @@ test("2 · Delete and the menu remove it; ⌘Z brings it back, ⇧⌘Z and Ctrl+
   const c = await mid(ada, `.obj-slot[data-obj-id="${PIC}"] .frame-card`);
   await drag(ada, { x: c.x - 30, y: c.y + 10 }, { x: -90, y: 50 });
   const moved = (await media(ada, PIC))!;
-  expect(Math.hypot(moved.x - at.x, moved.y - at.y)).toBeGreaterThan(50);
+  // in the Grid a move is to other cells (2026-12-13)
+  expect(JSON.stringify(moved.cell)).not.toBe(JSON.stringify(at.cell));
   await ada.mouse.move(4, 450, { steps: 3 });
   await ada.keyboard.press(`${MOD}+z`);
   await expect.poll(() => media(ada, PIC), { message: "⌘Z puts it back where it was, in one step" }).toEqual(at);

@@ -27,8 +27,8 @@ import { parsePairs, tableOptionsSlice, useStoreSlice } from "../state/slices";
 import { Spring, Spring2D, presets } from "../physics/spring";
 import { countRender } from "../state/renders";
 import { startCarry, type Carry } from "../lib/carry";
-import { carriesInFlow, flowCarryEnd, flowHover, flowLand } from "../lib/flowCarry";
-import { setFlowCarry } from "../state/store";
+import { carriesInFlow, flowCarryEnd, flowHover, flowLand, liftToFront } from "../lib/flowCarry";
+import { setResizing } from "../state/store";
 import { modHeld, putInUse } from "../lib/cardUse";
 import { keys } from "../lib/keys";
 import { useUi } from "../state/ui";
@@ -195,6 +195,7 @@ export const MapView = memo(function MapView({ map: meta, framePos, isActive, ge
       // in an organized section it stays in the flow while carried (lib/flowCarry.ts); anywhere else grabbing undocks it
       d.fromFlow = carriesInFlow(meta.id);
       if (!meta.float && !d.fromFlow) setObjectFloat(meta.id, true);
+      if (!d.fromFlow) liftToFront(meta.id);
       d.active = true;
       d.moved = false;
       d.startX = e.clientX;
@@ -219,13 +220,12 @@ export const MapView = memo(function MapView({ map: meta, framePos, isActive, ge
         const card = anchor?.querySelector<HTMLElement>(".map-card");
         if (anchor && card) d.carry = startCarry(meta.id, anchor, card, e.clientX, e.clientY);
       }
-      if (d.carry?.move(e.clientX, e.clientY)) {
-        if (d.fromFlow) setFlowCarry(meta.id, null);
-        return;
-      }
-      if (d.fromFlow && d.moved) flowHover(meta.id, e.clientX, e.clientY, rootRef.current);
+      if (d.carry?.move(e.clientX, e.clientY)) return;
       const s = getScale();
-      pos.to(d.origX + (e.clientX - d.startX) / s, d.origY + (e.clientY - d.startY) / s);
+      const nx = d.origX + (e.clientX - d.startX) / s;
+      const ny = d.origY + (e.clientY - d.startY) / s;
+      if (d.fromFlow && d.moved) flowHover(meta.id, nx, ny);
+      pos.to(nx, ny);
     },
     [pos, getScale, meta.id],
   );
@@ -243,7 +243,7 @@ export const MapView = memo(function MapView({ map: meta, framePos, isActive, ge
     }
     if (d.fromFlow) {
       // into the flow, at the place it was carried to (or back to its own); it glides into its slot
-      const rest = flowLand(meta.id, d.moved && e.type !== "pointercancel" ? flowTo : null) ?? { x: d.origX, y: d.origY };
+      const rest = flowLand(meta.id, d.moved && flowTo && e.type !== "pointercancel" ? true : false) ?? { x: d.origX, y: d.origY };
       pos.to(rest.x, rest.y);
       return;
     }
@@ -255,6 +255,7 @@ export const MapView = memo(function MapView({ map: meta, framePos, isActive, ge
   const onResizeDown = useCallback(
     (e: React.PointerEvent) => {
       e.stopPropagation();
+      setResizing(meta.id);
       const d = resizeRef.current;
       d.active = true;
       d.startX = e.clientX;
@@ -282,6 +283,7 @@ export const MapView = memo(function MapView({ map: meta, framePos, isActive, ge
   );
   const onResizeUp = useCallback(() => {
     resizeRef.current.active = false;
+    setResizing(null);
   }, []);
 
   // ----- maplibre init -----
@@ -630,6 +632,7 @@ export const MapView = memo(function MapView({ map: meta, framePos, isActive, ge
           </button>
         </div>
 
+        <i className="rim-glow" aria-hidden />
         <div
           className="map-resize"
           onPointerDown={onResizeDown}

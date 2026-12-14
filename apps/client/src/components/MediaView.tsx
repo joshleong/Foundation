@@ -35,12 +35,11 @@ import {
   type Fit,
 } from "../lib/mediaStack";
 import "./media-card.css";
-import { clipActs, removeCard } from "./cardMenu";
+import { clipActs, placeItems, removeCard } from "./cardMenu";
 import { noteMenuItems } from "../shell/CardNotes";
 import type { MenuItem } from "./menuLayout";
 
 import { openNeuron } from "../neuron/open";
-import { cardPlace, setObjectPlace } from "../state/store";
 import { openContextMenu } from "./ContextMenu";
 import { toggleFullscreen } from "../lib/cardUse";
 import { useFileSrc } from "../lib/fileSrc";
@@ -391,14 +390,8 @@ const PictureView = memo(function PictureView({ item, pos, isActive, getScale }:
         { icon: "⧉", label: many ? "Copy the pile" : "Copy", action: () => clipActs.copy?.(item.id, false) },
         { icon: "⌬", label: "Neuron view", hint: "What flows in and out", action: () => openNeuron({ kind: "card", id: item.id }) },
         { icon: "⤢", label: many ? "See them all" : "Full screen", action: () => void toggleFullscreen(item.id) },
-        // where it lies (store.setObjectPlace): in the grid's flow, or free over the other cards
-        ...(viewer || item.pinned
-          ? []
-          : [
-              { divider: true as const },
-              { row: "lies", icon: "⌗", label: "Grid", short: "Grid", hint: "In the section's flow: the others make room for it", on: cardPlace(item) === "grid", action: () => setObjectPlace(item.id, "grid") },
-              { row: "lies", icon: "✥", label: "Free float", short: "Free float", hint: "Over the other cards, where you put it: nothing moves for it", on: cardPlace(item) === "float", action: () => setObjectPlace(item.id, "float") },
-            ]),
+        // where it lies, and where it is among the cards it lies over (cardMenu placeItems)
+        ...placeItems(item),
         ...(viewer ? [] : [{ divider: true as const }, { icon: "🗑", label: many ? "Delete the pile…" : "Remove", danger: true, action: () => void removeCard(item.id) }]),
       ],
       { kind: many ? "Pile" : "Image", name: many ? `${all.length} pictures` : pic.name, el: hostRef.current?.closest(".frame-card") ?? null },

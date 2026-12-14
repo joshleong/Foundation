@@ -18,7 +18,7 @@
 
 import * as Y from "yjs";
 import { CAD_NOTES_SHOWN, cadNoteFrom, cadNotesByCard, setCadNote, type CadNote } from "./cadnotes.ts";
-import { sectionLayoutFrom } from "./layout.ts";
+import { gridPlaceFrom, sectionLayoutFrom } from "./layout.ts";
 import { boardMaps, noteTextOf, readTracks, setNoteText, tableCellMap, tableCellsOf, type GridTracks, type LinkDoc, type MapDoc, type MediaDoc, type NoteDoc, type PanelDoc, type PanelKind, type Port, type SectionDoc, type TableDoc } from "./index.ts";
 
 export const KEPT_GRID_FORMAT = "foundation.kept-grid";
@@ -144,6 +144,8 @@ function baseOf(v: Rec) {
     folded: bool(v.folded),
     free: bool(v.free),
     flowAt: num(v.flowAt) ? v.flowAt : undefined,
+    cell: gridPlaceFrom(v.cell),
+    z: num(v.z) && Math.abs(v.z) < 1e9 ? v.z : undefined,
   });
 }
 const size = (v: Rec) => (num(v.w) && num(v.h) && v.w > 0 && v.h > 0 && v.w < 1e5 && v.h < 1e5 ? { w: v.w, h: v.h } : null);
