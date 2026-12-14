@@ -9,6 +9,7 @@ import { existsSync, mkdtempSync, readdirSync, rmSync, utimesSync, writeFileSync
 import { createServer, type Server } from "node:http";
 import type { AddressInfo } from "node:net";
 import { tmpdir } from "node:os";
+import { PassThrough } from "node:stream";
 import { join } from "node:path";
 import jpeg from "jpeg-js";
 import { encode as encodePng } from "fast-png";
@@ -355,6 +356,40 @@ test("serveFile serves ?w=256 with ETag, 304 Not Modified, nosniff, CSP sandbox,
   // Archived files in data/files/ were never modified or polluted with cache files
   const archived = readdirSync(join(process.env.FOUNDATION_DATA_DIR!, "files"));
   assert.ok(!archived.some((f) => f.includes(".")), "data/files/ contains only raw sha256 blobs");
+});
+
+test("serveFile handles video index probes and seeks beyond either end of a short clip", async () => {
+  const bytes = Buffer.from("....ftypqt  ....moov");
+  const file = await storeFile(bytes, { name: "probe.mov", mime: "video/quicktime", boardId: "company", userId: ada.id });
+  const probe = async (range: string) => {
+    const body: Buffer[] = [];
+    const stream = new PassThrough();
+    stream.on("data", (chunk) => body.push(chunk));
+    let status = 0;
+    let contentRange = "";
+    Object.assign(stream, { writeHead(code: number, headers: Record<string, string>) {
+      status = code;
+      contentRange = headers["content-range"];
+    } });
+    await serveFile(
+      { headers: { range }, query: new URLSearchParams(), method: "GET" } as Parameters<typeof serveFile>[0],
+      stream as unknown as Parameters<typeof serveFile>[1],
+      file.id,
+    );
+    return { status, contentRange, body: Buffer.concat(body) };
+  };
+  const tail = await probe("bytes=-65536");
+  assert.equal(tail.status, 206);
+  assert.equal(tail.contentRange, `bytes 0-${bytes.length - 1}/${bytes.length}`);
+  assert.deepEqual(tail.body, bytes);
+  const seek = await probe("bytes=16-");
+  assert.equal(seek.status, 206);
+  assert.equal(seek.body.toString(), "moov");
+  for (const range of ["bytes=-0", "bytes=65536-", "bytes=8-4"]) {
+    const invalid = await probe(range);
+    assert.equal(invalid.status, 416);
+    assert.equal(invalid.contentRange, `bytes */${bytes.length}`);
+  }
 });
 
 test("LRU disk cache pruning stays within FOUNDATION_IMAGE_CACHE_MB budget", async () => {

@@ -107,7 +107,7 @@ create table if not exists huddle_places (
   primary key (huddle_id, board_id)
 );
 
--- what happened in a session, in order: start, placed, recording-on/off, optout/optin, share-on/off, agent-in/out, end
+-- what happened in a session, in order: start, section, placed, recording-on/off, optout/optin, share-on/off, agent-in/out, end
 create table if not exists huddle_events (
   session_id text not null,
   at integer not null,
@@ -177,6 +177,7 @@ interface Room {
   channelId?: string;
   conns: Map<string, Conn>;
   sessionId: string | null;
+  stopFollowing?: () => void;
   recording: { by: string; since: number } | null;
   share: { conn: string; by: string; stream?: string } | null;
   agents: Map<string, Seat>;
@@ -267,7 +268,28 @@ const latestPlace = (huddleId: string) => placesOf(huddleId).at(-1);
 
 function huddlePanel(boardId: string, huddleId: string): PanelDoc | null {
   const o = boardMaps(getBoard(boardId).doc).objects.get(huddleId);
-  return o && o.kind === "panel" && o.panel === "huddle" ? o : null;
+  return o && o.kind === "panel" && o.panel === "huddle" && o.transcriptOf === undefined ? o : null;
+}
+
+/** The server observes the portal itself. Moving within a section is ordinary grid history.
+ * Only a change of section splits the session's timeline span. */
+function followPortal(room: Room) {
+  const objects = boardMaps(getBoard(room.boardId).doc).objects;
+  const section = () => {
+    const id = huddlePanel(room.boardId, room.huddleId)?.sectionId;
+    return typeof id === "string" && id.length > 0 && id.length <= 200 ? id : null;
+  };
+  let current = section();
+  const moved = (event: { keysChanged: Set<string> }) => {
+    if (!event.keysChanged.has(room.huddleId)) return;
+    const next = section();
+    if (next === current) return;
+    current = next;
+    if (room.sessionId) logEvent(room.sessionId, "section", null, room.boardId, current);
+  };
+  objects.observe(moved);
+  room.stopFollowing = () => objects.unobserve(moved);
+  return current;
 }
 
 /** does a room with this home exist (a grid's card, or a channel's huddle) */
@@ -293,7 +315,8 @@ function newSession(room: Room, people: string[], channel: string | null): strin
   const at = Date.now();
   run("insert into huddle_sessions (id, huddle_id, board_id, started_at, people_json, channel, home) values (?, ?, ?, ?, ?, ?, ?)", id, room.huddleId, room.boardId, at, JSON.stringify(people), channel, room.home === "chat" ? "chat" : null);
   room.sessionId = id;
-  logEvent(id, "start", people[0], room.home === "board" ? room.boardId : null, null, at);
+  const section = room.home === "board" ? followPortal(room) : null;
+  logEvent(id, "start", people[0], room.home === "board" ? room.boardId : null, section, at);
   const place = room.home === "chat" ? latestPlace(room.huddleId) : undefined;
   fire({ type: "start", session: id, huddleId: room.huddleId, home: room.home, ...(room.channelId ? { channel: room.channelId } : {}), board: room.home === "board" ? room.boardId : place?.board_id, ...(place ? { section: place.section_id } : {}), by: people[0], at });
   return id;
@@ -317,7 +340,10 @@ function settle(room: Room) {
   if (room.home === "chat") return settleChat(room);
   const people = peopleIn(room);
   const panel = huddlePanel(room.boardId, room.huddleId);
-  if (!panel) return;
+  if (!panel) {
+    if (!people.length) endSession(room);
+    return;
+  }
   const prev: HuddleState = huddleStateOf(getBoard(room.boardId).doc, room.huddleId) ?? { people: [] };
   let next: HuddleState = { ...prev, people };
   if (people.length && !room.sessionId) {
@@ -344,6 +370,8 @@ function endSession(room: Room) {
   if (!room.sessionId) return;
   const id = room.sessionId;
   room.sessionId = null;
+  room.stopFollowing?.();
+  room.stopFollowing = undefined;
   const at = Date.now();
   if (room.recording) logEvent(id, "recording-off", room.recording.by, null, null, at);
   room.recording = null;
@@ -518,6 +546,7 @@ export function attachHuddle(boardId: string, huddleId: string, ws: WebSocket, u
       const open = one<{ id: string }>("select id from huddle_sessions where huddle_id = ? and board_id = ? and ended_at is null order by started_at desc limit 1", huddleId, boardId);
       room = blankRoom(key, boardId, huddleId, "board");
       room.sessionId = open?.id ?? null;
+      if (room.sessionId) followPortal(room);
       rooms.set(key, room);
     }
   }
@@ -731,6 +760,27 @@ export function sessionFor(user: UserInfo, id: string): HuddleSession | null {
   return s && maySeeSession(user, s) ? s : null;
 }
 
+/** The grid timeline needs only intervals, people and a count. Read no transcript text,
+ * recording rows or events from other grids. The same membership check gates the archive. */
+export function huddleHistoryFor(reader: UserInfo, boardId: string, from: number, to: number) {
+  if (!canSeeBoard(reader, boardId)) return [];
+  const rows = all<Pick<HuddleSession, "id" | "huddle_id" | "board_id" | "started_at" | "ended_at" | "channel"> & { home: "chat" | "board"; people_json: string }>(
+    `select id, huddle_id, board_id, started_at, ended_at, channel, coalesce(home, 'board') as home, people_json
+       from huddle_sessions where started_at <= ? and (ended_at is null or ended_at >= ?)
+        and (board_id = ? or id in (select session_id from huddle_events where type = 'placed' and board_id = ?))
+      order by started_at desc limit 200`,
+    to, from, boardId, boardId,
+  );
+  return rows.filter((s) => maySeeSession(reader, s)).map((s) => {
+    const visits = all<{ at: number; section: string | null }>(
+      `select at, section_id as section from huddle_events where session_id = ? and board_id = ?
+        and type in ('start', 'section', 'placed') order by at, rowid`, s.id, boardId,
+    );
+    const lines = one<{ n: number }>("select count(*) as n from huddle_lines where session_id = ? and source != 'system'", s.id)?.n ?? 0;
+    return { id: s.id, portal: s.huddle_id, start: s.started_at, end: s.ended_at, people: JSON.parse(s.people_json) as string[], lines, visits, home: s.home };
+  });
+}
+
 /** A huddle's archive: every session, newest first. */
 export function huddleArchive(boardId: string, huddleId: string, limit = 20): HuddleSession[] {
   return all<{ id: string }>("select id from huddle_sessions where huddle_id = ? and board_id = ? order by started_at desc limit ?", huddleId, boardId, limit)
@@ -775,7 +825,7 @@ export function huddleForInvite(boardId: string, by: Pick<UserInfo, "name">, h: 
     const m = boardMaps(doc);
     const had = m.objects.get(h.id);
     if (had) {
-      if (had.kind !== "panel" || had.panel !== "huddle") throw new Error("that id is taken by another card");
+      if (had.kind !== "panel" || had.panel !== "huddle" || had.transcriptOf !== undefined) throw new Error("that id is taken by another card");
       return had;
     }
     if (!m.sections.get(h.sectionId)) throw new Error("no such section");
@@ -1064,6 +1114,7 @@ async function answer(ask: HuddleAgentAsk): Promise<string> {
   } catch {
     /* not there (yet) */
   }
+  if (ask.agent.trim().toLowerCase() === "codex") throw new Error("Codex needs the OpenAI meeting agent on this server.");
   if (process.env.FOUNDATION_AGENT_SCRIPT === "1") return `${ask.agent} here. I heard ${ask.line.speaker}: “${ask.line.text.slice(0, 160)}”.`;
   const { runAgent } = await import("./agent.ts");
   const said: string[] = [];

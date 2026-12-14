@@ -539,6 +539,10 @@ export interface PanelDoc extends ObjectBaseDoc, PanelV7Fields {
    * huddleStateOf. Readers ignore this field.
    */
   huddle?: HuddleState;
+  /** A grid meeting's time. Guest addresses stay on the server, outside board history. */
+  meeting?: { startsAt: number; durationMinutes: number };
+  /** A transcript view only. This card has no room, camera or mic of its own. */
+  transcriptOf?: string;
   /** a huddle card that is a view of a ChatForm channel's huddle (its id is the huddle's; it signals on /huddle/chat/:id, and `channel` is the chat channel's id) */
   home?: "chat";
   /** agent session id for panel === "agent"; the huddle session (hs_…) for panel === "replay" */

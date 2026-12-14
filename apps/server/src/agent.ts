@@ -79,6 +79,7 @@ import { trailNote } from "./worktrail.ts";
 import { describeCrewWork, joinCrew, leaveCrew, markPrivate, setDoing, setThought, type CrewMember, seatName } from "./crew.ts";
 import { setHelperStarter } from "./tools.ts";
 import { runScript } from "./script.ts";
+import { MEETING_PROMPT } from "./meetingPrompt.ts";
 import { CLAUDE_CODE_ENV, claudeCommand, here, type Runtime } from "./rea.ts";
 import { workFolder } from "./childenv.ts";
 
@@ -99,6 +100,7 @@ Design pipelines carry a part from idea to release, panel by panel: Brief → Co
 
 How you work:
 - Read the board first when the ask touches it. Refer to cards by name, not id.
+- ${MEETING_PROMPT}
 - <where> says where the person is as they ask: the section they're in, the sections on either side of it in grid order, and the cards they picked. "This", "these", "here" and "the next section" are read from it (read_board lists the sections in grid order too); don't ask which section when it says.
 - A pile is one picture card holding a stack of pictures (read_card lists them in order). Copying it is copy_card into the section asked for: the pile whole, or with unstack: true each picture as its own image card ("copy the images over"). Move a card with update_card's section; copy_card leaves the original where it is.
 - Make the change, then say in one or two sentences what you did and where it is. Use focus to point at the card you made.
@@ -789,14 +791,16 @@ async function runVendor(opts: Parameters<typeof runAgent>[0], emit: (e: AgentEv
   const model = opts.model || vendorModel(v);
   if (!model) throw new Error(`No ${VENDORS[v].label} model is chosen yet: an admin picks one in Settings → Agents.`);
   const key = `${v}:${convKey(opts)}`;
-  const history = vendorHistories.get(key) ?? [];
-  const pictures = askPictures(opts.boardId, opts.prompt);
+  // A spoken answer is based only on this room's transcript. No shared grid files, memory or tools.
+  const spoken = opts.chat?.spoken ? opts.chat : null;
+  const history: ChatMessage[] = spoken ? [] : vendorHistories.get(key) ?? [];
+  const pictures = spoken ? [] : askPictures(opts.boardId, opts.prompt);
   const said = `${opts.prompt}${youTag(opts.crew)}\n\n${contextBlock(opts)}`;
   history.push({ role: "user", content: pictures.length ? [{ type: "text", text: said }, ...pictures.map((p) => ({ type: "image_url" as const, image_url: { url: `data:${p.mime};base64,${p.base64}` } }))] : said });
   const ctx: ToolCtx = { boardId: opts.boardId, actor: opts.crew?.name ?? opts.chat?.agent ?? "Foundation Agent", userId: opts.user.id, crew: opts.crew?.id, door: "agent-run" };
   const toolsMode = agentToolsMode();
-  const tools = vendorTools(toolsMode);
-  const system = SYSTEM + (opts.persona === "shiba" ? SHIBA : "") + (opts.chat?.system ?? "") + (toolsMode === "code" ? CODE_MODE_NOTE : "");
+  const tools = spoken ? {} : { tools: vendorTools(toolsMode), tool_choice: "auto" };
+  const system = spoken ? spoken.system : SYSTEM + (opts.persona === "shiba" ? SHIBA : "") + (opts.chat?.system ?? "") + (toolsMode === "code" ? CODE_MODE_NOTE : "");
   let usage = { input: 0, output: 0 };
   const quiet = silenceMs();
   const who = VENDORS[v].company;
@@ -806,7 +810,7 @@ async function runVendor(opts: Parameters<typeof runAgent>[0], emit: (e: AgentEv
     emit({ type: "status", status: step === 0 ? "thinking" : "working" });
     let res: Response;
     try {
-      res = await vendorFetch(v, "/chat/completions", { body: { model, messages: [{ role: "system", content: system }, ...history], tools, tool_choice: "auto" }, signal: opts.signal, timeoutMs: quiet });
+      res = await vendorFetch(v, "/chat/completions", { body: { model, messages: [{ role: "system", content: system }, ...history], ...tools }, signal: opts.signal, timeoutMs: quiet });
     } catch (e) {
       if (opts.signal.aborted) throw new Error("stopped");
       if ((e as Error)?.name === "AbortError") throw new Error(`${who}'s API sent nothing for ${Math.round(quiet / 1000)} s, so the run was stopped. Try again in a moment.`);
@@ -821,6 +825,7 @@ async function runVendor(opts: Parameters<typeof runAgent>[0], emit: (e: AgentEv
     const choice = json.choices?.[0];
     const msg = choice?.message;
     if (!msg) throw new Error(`${who}'s API answered with no message.`);
+    if (spoken && msg.tool_calls?.length) throw new Error("A spoken reply cannot use tools.");
     if (msg.reasoning_content) emit({ type: "thinking", text: msg.reasoning_content });
     if (msg.content) emit({ type: "text", text: msg.content });
     const calls = (msg.tool_calls ?? []).filter((c) => c?.id && c.function?.name);
@@ -858,7 +863,7 @@ async function runVendor(opts: Parameters<typeof runAgent>[0], emit: (e: AgentEv
     const next = history.findIndex((m, i) => i > 0 && m.role === "user");
     history.splice(0, next > 0 ? next : history.length);
   }
-  vendorHistories.set(key, history);
+  if (!spoken) vendorHistories.set(key, history);
   emit({ type: "done", runtime: "vendor", usage });
 }
 

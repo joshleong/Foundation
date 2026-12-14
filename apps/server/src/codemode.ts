@@ -186,7 +186,7 @@ const CATEGORIES: Array<[string, RegExp]> = [
   ["Design pipeline and characters", /^(start_design_pipeline|pipeline_status|stage_\w+|complete_stage|add_character|vision_brief|reverse_engineer)$/],
   ["Company data, files, repos and apps", /^(company|flowform|read_file|bring_file|place_file|places|find_repo|read_repo|app_tools|call_app_tool|slack_read|add_slack_channel)$/],
   ["People and Today", /^(today|set_goal|set_company_goal|set_profile|point_today|ask_person)$/],
-  ["Huddles and replays", /^(open_huddle|huddle_transcript|replay_timeline|add_replay)$/],
+  ["Huddles and replays", /^(open_huddle|schedule_meeting|huddle_transcript|replay_timeline|add_replay)$/],
   ["Agents: plan, crew, pointing", /^(set_plan|crew_work|call_in_help|point_at|bring_view|focus|write_digest)$/],
 ];
 const categoryOf = (name: string) => CATEGORIES.find(([, re]) => re.test(name))?.[0] ?? "Board: sections, cards and tables";
