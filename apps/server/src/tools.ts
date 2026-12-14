@@ -79,7 +79,7 @@ import { cardForFile, isPictureMime } from "./filecards.ts";
 import { bringForCard, listPlace, listPlaces, readPlaceText } from "./places.ts";
 import { attachToStage, chooseArtifact, completeStage, describePipeline, setChecklist, startPipeline, updateStageSettings } from "./pipeline.ts";
 import { stageDef, noteWorker, agentWorkerId } from "@foundation/protocol";
-import { meetingInput, saveMeeting, meetingLink } from "./meetings.ts";
+import { meetingInput, saveMeeting, meetingLink, scheduleOnce } from "./meetings.ts";
 import { huddleArchive, transcriptText } from "./huddles.ts";
 import { channelHistory, channelInfo, listChannels } from "./slack.ts";
 import { boardHasChannel } from "./slacklive.ts";
@@ -1827,22 +1827,22 @@ export const TOOLS: BoardTool[] = [
     description: "Prepare a video meeting in a grid section. Creates a movable portal and a live transcript card, or schedules an existing grid huddle by id. Use an ISO start with explicit timezone. Guests need grid access. A person reviews and sends invitations in Schedule. Never claim these were sent.",
     schema: meetingInput,
     write: true,
-    run: (ctx, i) => {
+    run: (ctx, i) => scheduleOnce(ctx.boardId, ctx.userId, i.request_id, () => {
       const result = editBoard(ctx.boardId, "agent", (doc) => {
         const m = boardMaps(doc);
         const portal = i.huddle ? getPanel(doc, i.huddle) : addPanel(ctx, { section: i.section, panel: "huddle", name: i.name });
         if (portal.panel !== "huddle" || portal.home === "chat" || portal.transcriptOf || !findSection(doc, portal.sectionId))
           throw new HttpError(409, "Choose a huddle in an active grid section.");
         const existing = [...m.objects.values()].find((o) => o.kind === "panel" && o.panel === "huddle" && o.transcriptOf === portal.id && findSection(doc, o.sectionId));
-        const meeting = saveMeeting(ctx.boardId, portal.id, i);
+        const { meeting, revision } = saveMeeting(ctx.boardId, portal.id, i);
         const notes = existing ?? addPanel(ctx, { section: portal.sectionId, panel: "huddle", name: "Transcript · " + i.name, transcriptOf: portal.id, w: 400, h: 420 });
         if (existing) m.objects.set(existing.id, { ...existing, name: "Transcript · " + i.name });
         m.objects.set(portal.id, { ...portal, name: i.name, meeting });
-        return { id: portal.id, transcript: notes.id, section: portal.sectionId, link: meetingLink(ctx.boardId, portal.id), invitation: "draft" };
+        return { id: portal.id, transcript: notes.id, section: portal.sectionId, link: meetingLink(ctx.boardId, portal.id), invitation: "draft", revision };
       });
       touch(ctx, result.id, "prepared a meeting “" + i.name + "”");
       return result;
-    },
+    }),
   }),
   def({
     name: "open_huddle",
@@ -1866,7 +1866,8 @@ export const TOOLS: BoardTool[] = [
     description: "Read what was said in a huddle: each session's people, speaker-attributed transcript with times, and recordings. Newest session first.",
     schema: z.object({ huddle: z.string().describe("the huddle panel id"), sessions: z.number().int().min(1).max(10).optional() }),
     run: (ctx, i) => {
-      const s = huddleArchive(ctx.boardId, i.huddle, i.sessions ?? 1);
+      const reader = userById(ctx.userId);
+      const s = reader ? huddleArchive(reader, ctx.boardId, i.huddle, i.sessions ?? 1) : [];
       return s.length ? s.map(transcriptText).join("\n\n---\n\n") : "This huddle hasn't met yet.";
     },
   }),
@@ -2386,7 +2387,7 @@ export async function runTool(ctx: ToolCtx, name: string, rawInput: unknown): Pr
   }
   const rid = (parsed.data as { request_id?: string }).request_id;
   // the same request_id replays only the same tool (and, for run_code, the same script)
-  const key = rid ? `${ctx.boardId}:${ctx.userId}:${name}${name === "run_code" ? `:${codeHash(String((parsed.data as { code?: string }).code ?? ""))}` : ""}:${rid}` : null;
+  const key = rid && name !== "schedule_meeting" ? `${ctx.boardId}:${ctx.userId}:${name}${name === "run_code" ? `:${codeHash(String((parsed.data as { code?: string }).code ?? ""))}` : ""}:${rid}` : null;
   if (key && seenRequests.has(key)) {
     rec({ decision: "allowed", reason: "same request_id: the first call's result", result: "ok" });
     return seenRequests.get(key);

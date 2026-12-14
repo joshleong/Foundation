@@ -301,6 +301,8 @@ export async function runAgent(opts: {
   try {
     const named = opts.kind ?? (opts.runtime ? KIND_OF_RUNTIME[opts.runtime] : undefined);
     const kind = named ?? defaultKind(claudeStart().ok);
+    if (opts.chat?.spoken && (kind === "t3" || (kind === "claude-account" && process.env.FOUNDATION_AGENT_SCRIPT !== "1")))
+      throw new Error("Spoken replies are not supported by T3 or Claude Code. Choose an API meeting agent.");
     const picked = runtimeFor(kind);
     if (!("runtime" in picked)) {
       const c = claudeStart();
@@ -658,9 +660,10 @@ async function runApi(opts: Parameters<typeof runAgent>[0], emit: (e: AgentEvent
   const client = apiClient(kind);
   const model = opts.model || defaultModel();
   const key = convKey(opts);
-  const history = histories.get(key) ?? [];
+  const spoken = opts.chat?.spoken ? opts.chat : null;
+  const history: Anthropic.MessageParam[] = spoken ? [] : histories.get(key) ?? [];
   // pictures the ask names (this grid's own: files.ts askPictures) go to the model as pictures, before the words
-  const pictures = askPictures(opts.boardId, opts.prompt);
+  const pictures = spoken ? [] : askPictures(opts.boardId, opts.prompt);
   const said = `${opts.prompt}${youTag(opts.crew)}\n\n${contextBlock(opts)}`;
   history.push({
     role: "user",
@@ -668,7 +671,7 @@ async function runApi(opts: Parameters<typeof runAgent>[0], emit: (e: AgentEvent
   });
   const ctx: ToolCtx = { boardId: opts.boardId, actor: opts.crew?.name ?? opts.chat?.agent ?? "Foundation Agent", userId: opts.user.id, crew: opts.crew?.id, door: "agent-run" };
   const toolsMode = agentToolsMode();
-  const tools = apiTools(toolsMode);
+  const tools = spoken ? [] : apiTools(toolsMode);
   let usage = { input: 0, output: 0 };
   const quiet = silenceMs();
 
@@ -689,7 +692,7 @@ async function runApi(opts: Parameters<typeof runAgent>[0], emit: (e: AgentEvent
       {
         model,
         max_tokens: 64000,
-        system: [{ type: "text", text: SYSTEM + (opts.persona === "shiba" ? SHIBA : "") + (opts.chat?.system ?? "") + (toolsMode === "code" ? CODE_MODE_NOTE : ""), cache_control: { type: "ephemeral" } }],
+        system: [{ type: "text", text: spoken ? spoken.system : SYSTEM + (opts.persona === "shiba" ? SHIBA : "") + (opts.chat?.system ?? "") + (toolsMode === "code" ? CODE_MODE_NOTE : ""), cache_control: { type: "ephemeral" } }],
         ...thinkingFor(model),
         tools,
         messages: history,
@@ -716,6 +719,7 @@ async function runApi(opts: Parameters<typeof runAgent>[0], emit: (e: AgentEvent
     usage = { input: usage.input + msg.usage.input_tokens, output: usage.output + msg.usage.output_tokens };
     history.push({ role: "assistant", content: msg.content as unknown as Anthropic.ContentBlockParam[] });
 
+    if (spoken && msg.content.some((b) => b.type === "tool_use")) throw new Error("A spoken reply cannot use tools.");
     if (msg.stop_reason === "refusal") throw new Error("The model declined this request.");
     if (msg.stop_reason === "pause_turn") continue;
     const calls = msg.content.filter((b): b is Anthropic.Beta.BetaToolUseBlock => b.type === "tool_use");
@@ -751,7 +755,7 @@ async function runApi(opts: Parameters<typeof runAgent>[0], emit: (e: AgentEvent
   }
   // keep the conversation bounded; older turns fall off whole
   while (history.length > 40) history.splice(0, 2);
-  histories.set(key, history);
+  if (!spoken) histories.set(key, history);
   emit({ type: "done", runtime, usage });
 }
 

@@ -937,7 +937,7 @@ r.post("/api/slack/channels/:id/huddle-notes", async (req) => {
   // a members-only board's huddle transcript is its members' to share
   requireBoard(u, board);
   const h = huddleOn(board, b.huddleId ?? "");
-  const s = huddleArchive(board, h.id).find((x) => x.id === b.sessionId) ?? huddleArchive(board, h.id)[0];
+  const s = huddleArchive(u, board, h.id).find((x) => x.id === b.sessionId) ?? huddleArchive(u, board, h.id)[0];
   if (!s) throw new HttpError(404, "that huddle hasn't met yet");
   const lines = transcriptText(s).split("\n");
   const excerpt = lines.slice(0, 40).join("\n") + (lines.length > 40 ? `\n… ${lines.length - 40} more lines on Foundation` : "");
