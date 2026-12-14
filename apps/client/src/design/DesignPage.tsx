@@ -50,7 +50,12 @@ import { CouncilGlyph } from "../characters/CouncilGlyph";
 import { TrailSpecimen } from "../trail/TrailGrid";
 import { TraceView, type TraceRun } from "../characters/RunTrace";
 import type { TrailLane } from "../trail/model";
-import { FitGlyph, LayoutGlyph, LaySwitch } from "../components/SectionView";
+import { FitGlyph, LayGlyph, LayoutGlyph, LaySwitch } from "../components/SectionView";
+import { FlowBar } from "../components/FlowScroll";
+import { modeInfo } from "../lib/sectionModes";
+
+/** the three modes, whichever line this build is (the Beta line's switch offers two) */
+const ALL_MODES = (["grid", "flow", "free"] as const).map(modeInfo);
 import { FlowLattice } from "../components/FlowLattice";
 import { SectionLayoutEditor } from "../components/SectionLayoutEditor";
 import { arrange, carryTo, firstFree, gridSpec, rectOf, type Item } from "../lib/cellGrid";
@@ -1178,7 +1183,95 @@ function DesignSections() {
                 </div>
               </div>
             </div>
-            <div className="effect-label">Section at rest: its panel. The name (press to rename), its place and count; top right, Grid or Free (how its cards lie) and the section's menu. No grey, no tools</div>
+            <div className="effect-label">Section at rest: its panel. The name (press to rename), its place and count; top right, Grid, Flow or Free (its mode) and the section's menu. No grey, no tools</div>
+          </div>
+          <div className="oncall-cell" data-design-section-modes>
+            <div className="section-card oncall-static oncall-section" style={{ width: 800, height: 44, marginBottom: 8 }} data-chrome="rest">
+              <div className="section-header" style={{ height: 42 }}>
+                <span className="section-name">Design</span>
+                <span className="section-count">3</span>
+                <div className="sec-face-tools">
+                  <LaySwitch mode="grid" onPick={() => {}} modes={ALL_MODES} />
+                  <span className="sec-face-btn sec-menu"><SectionToolsGlyph /></span>
+                </div>
+              </div>
+            </div>
+            <div className="section-card oncall-static oncall-section" style={{ width: 800, height: 44, marginBottom: 8 }} data-chrome="rest">
+              <div className="section-header" style={{ height: 42 }}>
+                <span className="section-name">Design</span>
+                <span className="section-count">3</span>
+                <div className="sec-face-tools">
+                  <LaySwitch mode="flow" onPick={() => {}} modes={ALL_MODES} />
+                  <span className="sec-face-btn sec-menu"><SectionToolsGlyph /></span>
+                </div>
+              </div>
+            </div>
+            <div className="section-card oncall-static oncall-section" style={{ width: 800, height: 44, marginBottom: 8 }} data-chrome="rest">
+              <div className="section-header" style={{ height: 42 }}>
+                <span className="section-name">Design</span>
+                <span className="section-count">3</span>
+                <div className="sec-face-tools">
+                  <LaySwitch mode="free" onPick={() => {}} modes={ALL_MODES} />
+                  <span className="sec-face-btn sec-menu"><SectionToolsGlyph /></span>
+                </div>
+              </div>
+            </div>
+            <div className="section-card oncall-static oncall-section" style={{ width: 360, height: 44, marginBottom: 8 }} data-chrome="rest">
+              <div className="section-header" style={{ height: 42 }}>
+                <span className="section-name">Narrow</span>
+                <span className="section-count">3</span>
+                <div className="sec-face-tools">
+                  <LaySwitch mode="flow" onPick={() => {}} modes={ALL_MODES} />
+                  <span className="sec-face-btn sec-menu"><SectionToolsGlyph /></span>
+                </div>
+              </div>
+            </div>
+            <div className="effect-label">A section's mode (2026-12-14): Grid, Flow, Free, three picks in one hairline. The one in force is filled with the select colour, its glyph and word in the ink that goes on a fill, and keeps its word at every width; the other two lose theirs under 620 (the last is 360 wide)</div>
+          </div>
+          <div className="oncall-cell" data-design-section-flow>
+            <div className="section-card oncall-static oncall-section active is-flow" style={{ width: 800, height: 420 }} data-chrome="rest">
+              <div className="section-header" style={{ height: 42 }}>
+                <span className="section-name">Reading room</span>
+                <span className="section-count">9</span>
+                <div className="sec-face-tools">
+                  <LaySwitch mode="flow" onPick={() => {}} modes={ALL_MODES} />
+                  <span className="sec-face-btn sec-menu"><SectionToolsGlyph /></span>
+                </div>
+              </div>
+              <div className="section-body" style={{ position: "relative", height: 378 }}>
+                <div className="section-content" style={{ width: 800, height: 378 }}>
+                  {[
+                    { x: 28, y: 28, w: 250, h: 150 },
+                    { x: 294, y: 28, w: 180, h: 150 },
+                    { x: 28, y: 194, w: 190, h: 130 },
+                    { x: 234, y: 194, w: 240, h: 130 },
+                    { x: 28, y: 340, w: 446, h: 120 },
+                  ].map((r, i) => (
+                    <div key={i} className="design-lattice-card" style={{ left: r.x, top: r.y, width: r.w, height: r.h }} />
+                  ))}
+                  <div className="design-lattice-card" style={{ left: 518, top: 28, width: 254, height: 322 }} />
+                </div>
+                <FlowBar sectionId="design-flow-specimen" fit={1} overflow={640} viewH={378} room={{ x0: 0, w: 446 }} bottoms={[178, 178, 324, 324, 460, 600, 600, 760, 900]} />
+              </div>
+            </div>
+            <div className="effect-label">Flow: cards keep their size and wrap, row by row; the section draws at 100 % and scrolls. One card is pinned to the right (only Flow has pins): it stands the section's height and stays. The section's own scroll bar is at the flow's right edge, a 4 px thumb on no track; at the foot, how many cards are below with the key that reaches them (the key goes once it has been used three times). A press on the pill goes down a page</div>
+          </div>
+          <div className="oncall-cell" data-design-section-landing>
+            <div className="section-card oncall-static oncall-section active is-flow" style={{ width: 800, height: 300 }} data-chrome="rest">
+              <div className="section-body" style={{ position: "relative", height: 300, inset: 0 }}>
+                <div className="section-content is-carrying" style={{ width: 800, height: 300 }}>
+                  <FlowLattice lattice={{ mode: "flow", grid: gridSpec(0, 744), carry: { x: 266, y: 0, w: 220, h: 150 }, next: null }} height={300} shown />
+                  <div className="design-lattice-card" style={{ left: 28, top: 28, width: 250, height: 150 }} />
+                  <div className="design-lattice-card" style={{ left: 530, top: 28, width: 200, height: 150 }} />
+                  <div className="design-lattice-card is-held" style={{ left: 330, top: 70, width: 220, height: 150 }} />
+                  <span className="sec-mode-chip is-flow" style={{ opacity: 1 }}>
+                    <LayGlyph mode="flow" />
+                    Flow: lands in the order, the others wrap around it
+                  </span>
+                </div>
+              </div>
+            </div>
+            <div className="effect-label">What is about to happen, drawn where it will happen, the same mark in every mode: Lands here, a dashed outline in the select colour at the size the card will have. In Flow it is the card's slot, the others already wrapped around it; in Grid its cells; in Free, for a card carried in from another section, its spot. The chip says the mode's rule</div>
           </div>
           <div className="oncall-cell">
             <div className="section-card oncall-static oncall-section active" style={{ width: 800, height: 420 }} data-chrome="rest">

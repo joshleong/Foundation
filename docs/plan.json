@@ -3869,6 +3869,15 @@
       "body": "Josh, 2026-12-12: \"The text object doesn't outline the actual text well, and doesn't grow when you add text, I don't think it should be a top level item on the bottom bar, but something in the context menu.\" \"The grid layout can be better visualized in terms of the other rows underneath as well, I don't see a ghost of the place where the object will land or the flow system, perhaps we can take a look deeper in the WYSWIG element of the grid, and the layout system.\"\n\nDone 2026-12-12 (SPEC §0.71, DESIGN §5 How a section's cards lie). Then (Josh: \"I'd like to see the other rows where it can flow into as well\"): the slots the next cards take, numbered, in the rest of the row and the rows below. Held by e2e/grid-flow.spec.ts. Evidence in docs/evidence/2026-12-12_grid-wysiwyg/.\n\nOpen: Rune draws no ghost and floats a carried card; a card carried into another Grid section lands floating; a person's look in the packaged app."
     },
     {
+      "id": "section-modes",
+      "title": "A section's three modes: Grid, Flow and Free; pinning is Flow's; a landing drawn before every drop",
+      "kind": "plan",
+      "milestone": "primitives",
+      "area": "design",
+      "status": "review",
+      "body": "Josh, 2026-12-14: \"I think there might be three modes here that we can experiment with, all views of the content of a section, one being grid mode which is implemented now ... one being flow mode that like a website continues to wrap things in the section ... this mode has the pin to right side or left side function, remove that from grid mode and free mode, and then finally free mode which is truly where you can place things anywhere. let's make that a three mode option, show exactly which mode is selected ... There are some issues with clipping, dropping things, moving things between sections ... Always visualize what is about to happen ... show the affordance for ctrl+scroll if there are items off section, and show a custom scroll bar as well.\"\n\nBuilt 2026-12-14 (SPEC 0.76, DESIGN 5 A section's three modes). One field, SectionDoc.mode. Flow wraps, scrolls under Ctrl + wheel and its own bar, and says how many cards are below; pins are Flow's alone; Free draws every card inside it; a carried card's landing is drawn in the section it is over and it lands there. Held by apps/client/test/section-modes.test.ts and e2e/section-modes.spec.ts. Evidence in docs/evidence/2026-12-14_section-modes/. Example: scripts/section-modes-example.mjs and docs/grids/section-modes.grid.json.\n\nOpen: a look by Josh in the desktop app and on a trackpad; Ctrl + wheel now scrolls a Flow section, which narrows the 2026-11-17 rule that Ctrl always zooms (say if Alt alone is wanted instead); Rune draws no Flow; the frames run for a scrolling section; the example opened in the company's own workspace."
+    },
+    {
       "id": "people-timeline",
       "title": "A note says whose it is with their face; people's photos on comments and the grid; the timeline shows who made what and replays it",
       "kind": "plan",

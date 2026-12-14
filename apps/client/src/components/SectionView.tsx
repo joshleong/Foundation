@@ -1299,16 +1299,15 @@ export function LaySwitch({ mode, onPick, disabled, cells, modes = SECTION_MODE_
   );
 }
 
-/** a section's mode: even tiles (Grid), tiles of their own widths wrapping onto a second row (Flow), tiles overlapping (Free) */
+/** a section's mode: four even tiles (Grid); a narrow and a wide one, and a third wrapped onto the next row (Flow); two overlapping (Free) */
 export function LayGlyph({ mode = "grid" }: { mode?: SectionMode }) {
   return (
     <svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.4" strokeLinejoin="round" aria-hidden>
       {mode === "flow" ? (
         <>
-          <rect x="2" y="3" width="4" height="4" rx="2" />
-          <rect x="8" y="3" width="6" height="4" rx="2" />
-          <rect x="2" y="9" width="7" height="4" rx="2" />
-          <rect x="11" y="9" width="3" height="4" rx="1.5" />
+          <rect x="2" y="2.5" width="3.5" height="4.5" rx="1" />
+          <rect x="7.5" y="2.5" width="6.5" height="4.5" rx="1" />
+          <rect x="2" y="9" width="8.5" height="4.5" rx="1" />
         </>
       ) : mode === "free" ? (
         <>
