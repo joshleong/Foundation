@@ -933,7 +933,8 @@ export const TOOLS: BoardTool[] = [
       const fromName = listBoards().find((b) => b.id === ctx.boardId)?.name ?? ctx.boardId;
       const text = card.kind === "note" ? noteTextOf(from, card) : undefined;
       const cells = card.kind === "table" ? tableCellsOf(from, id) : undefined;
-      const drawn = cadNotesOf(from, id);
+      // a voice clip on a drawn note is a file too: the other board gets its own record of it
+      const drawn = cadNotesOf(from, id).map((n) => (n.voice ? { ...n, voice: { ...n.voice, fileId: shareFileWith(n.voice.fileId, to_board, ctx.userId) } } : n));
       // its file goes with it: the other board gets its own record of the same bytes
       const moved = { ...card } as typeof card & { src?: string; fileId?: string; sourceTableId?: string | null };
       if (card.kind === "media") {

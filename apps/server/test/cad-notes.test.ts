@@ -37,6 +37,13 @@ test("a note is read from the board as untrusted: rebuilt from its fields, or no
   assert.equal(words.by, "");
   assert.equal("extra" in words, false);
   assert.deepEqual(words.from, [0, 0, 1]);
+  // a stroke may say something, and carry a voice clip: an archived file, a sound, a length
+  const voiced = cadNoteFrom({ ...stroke("v"), text: "Chamfer", voice: { fileId: "f_abc", ms: 4200.4, mime: "audio/webm;codecs=opus", peaks: [0, 0.5, 1] } })!;
+  assert.equal(voiced.text, "Chamfer");
+  assert.deepEqual(voiced.voice, { fileId: "f_abc", ms: 4200, mime: "audio/webm;codecs=opus", peaks: [0, 0.5, 1] });
+  for (const bad of [{ fileId: "../x", ms: 10, mime: "audio/webm" }, { fileId: "f", ms: 10, mime: "text/html" }, { fileId: "f", ms: -1, mime: "audio/webm" }, { fileId: "f", ms: 10 * 60_000, mime: "audio/webm" }, "f"])
+    assert.equal(cadNoteFrom({ ...stroke("v"), voice: bad })?.voice, undefined, `${JSON.stringify(bad)} is not a clip`);
+  assert.equal(cadNoteFrom({ ...stroke("v"), voice: { fileId: "f", ms: 10, mime: "audio/webm", peaks: [2] } })?.voice?.peaks, undefined, "a wave of 0..1 or none");
 });
 
 test("notes go with their card: removed, copied, carried, kept and opened again", async () => {
@@ -51,7 +58,7 @@ test("notes go with their card: removed, copied, carried, kept and opened again"
     for (const id of ["keep", "gone", "away"]) {
       doc.getMap("objects").set(id, card(id));
       setCadNote(doc, id, stroke(`${id}-1`));
-      setCadNote(doc, id, stroke(`${id}-2`, { kind: "text", points: [1, 2, 3], text: "Break this edge" }));
+      setCadNote(doc, id, stroke(`${id}-2`, { kind: "text", points: [1, 2, 3], text: "Break this edge", voice: { fileId: "f_voice", ms: 3000, mime: "audio/webm" } }));
     }
     // a malformed entry next to them costs only itself
     doc.getMap("cadNotes").set("keep/bad", { id: "bad", kind: "ink" });
@@ -80,6 +87,8 @@ test("notes go with their card: removed, copied, carried, kept and opened again"
   const file = JSON.parse(JSON.stringify(kept)) as { cards: Array<{ id: string; drawn?: unknown[] }> };
   const keptCard = file.cards.find((c) => c.id === "keep")!;
   assert.equal(keptCard.drawn?.length, 2);
+  // the voice clip is one of the files the kept grid names
+  assert.ok(kept.files.includes("f_voice"));
   keptCard.drawn!.push({ id: "bad", kind: "ink", points: "everywhere" });
   const { grid } = parseKeptGrid(file);
   const fresh = new Y.Doc();
