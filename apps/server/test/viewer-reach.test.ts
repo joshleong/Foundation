@@ -172,6 +172,7 @@ function sample(s: Record<string, any>): unknown {
   const type = Array.isArray(s.type) ? s.type.find((t: string) => t !== "null") : s.type;
   switch (type) {
     case "string":
+      if (s.format === "date-time") return "2090-04-01T09:00:00Z";
       if (s.format === "uri") return "https://example.test/";
       return "x".repeat(Math.max(1, s.minLength ?? 1));
     case "number":
