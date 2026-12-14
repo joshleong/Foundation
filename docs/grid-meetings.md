@@ -25,6 +25,14 @@ On a shared HTTPS deployment an editor can download an .ics draft and invite gue
 
 The organizer reviews guests and confirms sending. Google creates one event on the authorized primary calendar with guest notifications enabled. Change a sent event in Google Calendar. Creating a new draft for the same sent portal is blocked. If Google did not confirm a send, check the calendar before retrying. A calendar invitation does not add someone to a restricted grid.
 
+## Joining and getting connected
+
+Open the meeting link while signed into the grid. Choose **Mic** and **Camera** before starting or joining. With both off, you can listen and type without opening either device. Turn either on in the call. Grid members with access to the portal can watch or listen over a direct connection. A browser speech service may receive voice for transcription. Typed lines work without speech recognition.
+
+Foundation tries a direct call first. If a peer is still connecting after three seconds, select **Use relay** in the portal. Ask the other participant to select it too. Only joined people who opt in exchange camera and microphone packets through the Foundation server. This allows the server to read the packets. Use HTTPS in deployment. **Use direct** stops relay use for your connection. Leaving or losing the socket clears the choice. Screen sharing still requires a direct connection.
+
+The relay needs a secure context with WebCodecs and audio and video track processors and generators. It is intended for small rooms. It uses one VP8 encoder per participating camera, up to 640 × 480 at about 15 fps, and Opus audio. Each sender has a traffic budget and slow consumers drop frames. Relayed packets are transient. The existing, separately controlled recording and transcript features still apply.
+
 ## Server
 
 - GET `/api/boards/:id/meetings/:portal` returns the draft, link and delivery state for a human grid editor. The attendee list lives in the server database and is absent from the shared card. An agent prompt containing addresses follows the usual agent conversation rules.

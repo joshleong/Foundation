@@ -6,6 +6,7 @@
 
 import type { ChatMessage } from "@foundation/protocol";
 import type { RoomView } from "../lib/huddle";
+import { LobbySpecimen } from "./MeetingLobby";
 import { MeetingSpecimen } from "./MeetingSchedule";
 import { HuddleCard } from "../chat/HuddleCard";
 import { CallStage, MicGlyph, CamGlyph, ScreenGlyph } from "./HuddleCall";
@@ -68,6 +69,7 @@ export function HuddleDemo() {
   return (
     <div className="chat-demo-row hdemo">
       <div>
+        <LobbySpecimen />
         <MeetingSpecimen />
         <p className="chat-demo-cap">A channel's huddle · live</p>
         <HuddleCard message={card({ id: "live", startedAt: NOW - 4 * 60_000 })} live={{ id: "live", board: "chat", liveSince: NOW - 4 * 60_000, people: ["Ada Lovelace", "Kai Moreno"], recording: true, agents: ["Wren"] }} onJoin={() => {}} />

@@ -13,6 +13,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { HuddleLine } from "@foundation/protocol";
 import { FLOWFORM } from "../backend/line";
+import { MeetingLobby, MeetingConnection } from "./MeetingLobby";
 import { MeetingSchedule, meetingTime } from "./MeetingSchedule";
 import { usePanel } from "../state/store";
 import type { PanelMeta } from "../state/store";
@@ -75,7 +76,8 @@ function MeetingTranscript({ portal }: { portal: string }) {
         <span className="meeting-source">{card?.name ?? "Meeting notes"}</span>
       </div>
       {failed && !here ? <p role="alert" className="huddle-empty-note">Transcript unavailable.</p> :
-        here || lines.length ? <Notes lines={lines} canType={!!here} onSay={(t) => here?.say(t)} speech={here ? view.speech : null} /> :
+        here && view.status !== "live" && !lines.length ? <div role="status" className="huddle-empty-note">{view.error ?? "Connecting to the transcript…"}</div> :
+        here || lines.length ? <Notes lines={lines} canType={!!here && view.status === "live"} onSay={(t) => here?.say(t)} speech={here ? view.speech : null} /> :
         <div className="huddle-empty-note">{session === undefined ? "Opening notes…" : session ? "No speech or notes in this session." : "Speech and typed notes will appear here when the meeting begins."}</div>}
       <div className="huddle-empty-note">{live ? "Everyone on this grid can read these notes." :
         session ? meetingTime(session.started_at) + " · Earlier sessions are in the portal’s Archive." : "Each session is kept in the portal’s Archive."}</div>
@@ -97,6 +99,8 @@ function Portal({ panel }: { panel: PanelMeta }) {
   const live = panel.huddle?.people ?? [];
   const isLive = live.length > 0 || Boolean(fromChat && panel.huddle?.liveSince && !panel.huddle?.lastEndedAt);
   const [tab, setTab] = useState<Tab>("room");
+  const grid = !FLOWFORM && !fromChat;
+  const [devices, setDevices] = useState({ mic: true, cam: true });
   const [listen, setListen] = useState(false);
   // a private conversation's huddle: may I? (the server says; a grid viewer who isn't in it sees whose it is, nothing else)
   const [locked, setLocked] = useState(false);
@@ -133,7 +137,7 @@ function Portal({ panel }: { panel: PanelMeta }) {
   const people = live.length ? live : [...new Set(view.peers.filter((p) => p.sending).map((p) => p.name))];
 
   const join = async () => {
-    const r = await joinHuddle(where.board, where.huddleId, { name: me }, { recording: Boolean(panel.huddle?.recording), meta: { name: panel.name, ...(fromChat && panel.channel ? { channel: panel.channel } : {}) } });
+    const r = await joinHuddle(where.board, where.huddleId, { name: me }, { devices: grid ? devices : undefined, recording: Boolean(panel.huddle?.recording), meta: { name: panel.name, ...(fromChat && panel.channel ? { channel: panel.channel } : {}) } });
     const v = r.snapshot();
     if (v.status === "error") {
       toast(v.error ?? "Couldn't join", "bad");
@@ -221,9 +225,13 @@ function Portal({ panel }: { panel: PanelMeta }) {
       {tab === "schedule" && !FLOWFORM && !fromChat ? (
         <MeetingSchedule key={boardId + panel.id} board={boardId} portal={panel.id} name={panel.name} />
       ) : tab === "room" ? (
-        <CallStage view={view} inThis={inThis} me={me} live={people} listen={listen} onScreen={onScreen} />
+        <>
+          {(!grid || inThis || isLive) && <CallStage view={view} inThis={inThis} me={me} live={people} listen={listen} onScreen={onScreen} />}
+          {grid && !inThis && <MeetingLobby name={panel.name} me={me} devices={devices} change={setDevices} compact={isLive} />}
+          {grid && inThis && joined && <MeetingConnection room={joined} view={view} />}
+        </>
       ) : tab === "notes" ? (
-        <Notes lines={view.lines} canType={Boolean(room) || Boolean(panel.huddle?.lastEndedAt)} onSay={(t) => (room ? room.say(t) : void api(`/api/huddles/${where.huddleId}/lines`, { method: "POST", json: { board: where.board, text: t } }).catch((e) => toast((e as Error).message, "bad")))} speech={inThis ? view.speech : null} />
+        <Notes lines={view.lines} canType={room ? view.status === "live" : Boolean(panel.huddle?.lastEndedAt)} onSay={(t) => (room ? room.say(t) : void api(`/api/huddles/${where.huddleId}/lines`, { method: "POST", json: { board: where.board, text: t } }).catch((e) => toast((e as Error).message, "bad")))} speech={inThis ? view.speech : null} />
       ) : (
         <Archive panel={panel} boardId={boardId} />
       )}

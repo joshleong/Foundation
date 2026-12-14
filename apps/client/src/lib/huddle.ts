@@ -39,9 +39,14 @@ import { useSyncExternalStore } from "react";
 import type { HuddleLine, HuddleWire } from "@foundation/protocol";
 import { api, openSocket, uploadFile } from "./api";
 import { withWebmDuration } from "../utils/webmDuration";
+import { canRelay, receiveRelay, sendRelay } from "./meetingRelay";
 import { loadChoice, openLocal, openOne, saveChoice, type DeviceKind, type DeviceState } from "./media";
 
+export type DeviceChoiceOnJoin = { mic: boolean; cam: boolean };
+
 export interface PeerView {
+  relay?: boolean;
+  relayed?: boolean;
   id: string;
   name: string;
   color: string;
@@ -63,6 +68,8 @@ export interface AgentSeat {
 }
 
 export interface RoomView {
+  relay?: boolean;
+  relayError?: string;
   status: "connecting" | "live" | "closed" | "error";
   error?: string;
   you?: string;
@@ -104,6 +111,8 @@ export interface HuddleMeta {
 }
 
 interface Peer extends PeerView {
+  receiver?: ReturnType<typeof receiveRelay>;
+  relayedStream?: MediaStream;
   pc: RTCPeerConnection | null;
   polite: boolean;
   makingOffer: boolean;
@@ -149,6 +158,8 @@ export class HuddleRoom {
   private screenSenders = new Map<string, RTCRtpSender[]>();
   private signals: Promise<void> = Promise.resolve();
   private closed = false;
+  private relayRequested = false;
+  private stopRelay?: () => void;
   /** the stream peers receive my tracks on: one id for the whole call, so a track added later joins the same stream on their side */
   private sendStream: MediaStream | null = null;
   /** a track whose device went away: its senders still hold it, so the next one replaces it */
@@ -200,32 +211,40 @@ export class HuddleRoom {
     this.view = {
       ...this.view,
       ...patch,
-      peers: [...this.peers.values()].map(({ id, name, color, sending, muted, camOff, noRec, stream, screen, state }) => ({ id, name, color, sending, muted, camOff, noRec, stream, screen, state })),
+      peers: [...this.peers.values()].map(({ id, name, color, sending, muted, camOff, noRec, stream, screen, state, relay, relayedStream }) => ({
+        id, name, color, sending, muted, camOff, noRec, screen, relay,
+        relayed: !!relayedStream, stream: relayedStream ?? stream, state: relayedStream ? "connected" as const : state,
+      })),
     };
     for (const fn of this.subs) fn();
   }
 
   // ---------- lifecycle ----------
 
-  async start(opts: { recording?: boolean } = {}) {
+  async start(opts: { recording?: boolean; devices?: DeviceChoiceOnJoin } = {}) {
     if (this.sending) {
       // each device on its own: a missing or refused camera never costs the microphone, and the
       // call goes ahead with whatever works (the device chip says what didn't, and asks again)
       let tracks: MediaStreamTrack[];
       let mic: DeviceState;
       let cam: DeviceState;
+      const devices = opts.devices ?? { mic: true, cam: true };
       if (fakeCam) {
         tracks = this.fakeStream().getTracks();
         mic = { state: "on", label: "Test tone" };
         cam = { state: "on", label: "Test camera" };
-      } else ({ tracks, mic, cam } = await openLocal({ mic: true, cam: true }));
+        for (const t of tracks) t.enabled = t.kind === "audio" ? devices.mic : devices.cam;
+      } else if (!devices.mic && !devices.cam) {
+        tracks = [];
+        mic = cam = { state: "off" };
+      } else ({ tracks, mic, cam } = await openLocal(devices));
       if (this.closed) {
         for (const t of tracks) t.stop();
         return;
       }
       this.sendStream = new MediaStream(tracks);
       for (const t of tracks) this.watchTrack(t.kind === "audio" ? "mic" : "cam", t);
-      this.emit({ local: new MediaStream(tracks), mic, cam, muted: mic.state !== "on", camOff: cam.state !== "on" });
+      this.emit({ local: new MediaStream(tracks), mic, cam, muted: !devices.mic || mic.state !== "on", camOff: !devices.cam || cam.state !== "on" });
     }
     // the transcript so far (the live session, if there is one)
     api<{ sessions: Array<{ ended_at: number | null; lines: HuddleLine[] }> }>(`/api/huddles/${this.huddleId}?board=${encodeURIComponent(this.board)}`)
@@ -247,7 +266,10 @@ export class HuddleRoom {
     try {
       ws = await openSocket(`/huddle/${encodeURIComponent(this.board)}/${encodeURIComponent(this.huddleId)}`, `send=${this.sending ? 1 : 0}`);
     } catch {
-      if (!this.closed) this.emit({ status: "error", error: "Couldn't reach the server" });
+      if (!this.closed) {
+        this.stop();
+        this.emit({ status: "error", error: "Couldn't reach the server" });
+      }
       return;
     }
     if (this.closed) return void ws.close();
@@ -255,6 +277,7 @@ export class HuddleRoom {
     ws.onmessage = (e) => void this.onWire(JSON.parse(String(e.data)) as HuddleWire);
     ws.onclose = (e) => {
       if (this.closed) return;
+      this.stop();
       if (e.code === 4410 || this.view.ended) return this.emit({ status: "closed", ended: true, error: "This huddle has ended" });
       if (e.code === 4403) return this.emit({ status: "error", error: "This huddle belongs to a conversation you're not in" });
       this.emit({ status: e.code === 4404 ? "error" : "closed", error: e.code === 4404 ? "This huddle was removed" : "Connection lost" });
@@ -264,6 +287,8 @@ export class HuddleRoom {
   stop() {
     if (this.closed) return;
     this.closed = true;
+    this.relayRequested = false;
+    this.syncRelay();
     this.stopSpeech();
     this.stopRecorder();
     this.hush();
@@ -283,10 +308,73 @@ export class HuddleRoom {
     if (this.ws?.readyState === WebSocket.OPEN) this.ws.send(JSON.stringify(m));
   }
 
+  // This is a per-connection choice. Never send media before the server
+  // acknowledges it and another participant has made the same choice.
+  setRelay(on: boolean) {
+    if (on && (this.closed || !this.sending || this.board === "chat" || this.view.status !== "live" || !canRelay())) return;
+    this.relayRequested = on;
+    this.send({ t: "relay", on });
+    this.syncRelay();
+    this.emit({ relay: false, relayError: undefined });
+  }
+
+  private relayFailed = (message: string) => {
+    if (this.closed || !this.relayRequested) return;
+    this.setRelay(false);
+    this.emit({ relayError: message });
+  };
+
+  private syncRelay(restart = false) {
+    let needed = false;
+    for (const p of this.peers.values()) {
+      if (this.relayRequested && this.view.relay && p.sending && p.relay) {
+        needed = true;
+      } else {
+        p.receiver?.stop();
+        p.receiver = undefined;
+        p.relayedStream = undefined;
+      }
+    }
+    if (!needed || restart) {
+      this.stopRelay?.();
+      this.stopRelay = undefined;
+    }
+    if (needed && !this.stopRelay && this.sendStream) {
+      const stop = sendRelay(this.sendStream, (packet) => {
+        if (this.relayRequested && this.ws && this.ws.bufferedAmount < 256 * 1024) this.send({ t: "media", packet });
+      }, this.relayFailed);
+      if (this.relayRequested) this.stopRelay = stop;
+      else stop();
+    }
+  }
+
   // ---------- signalling ----------
 
   private async onWire(m: HuddleWire) {
+    if (this.closed) return;
     switch (m.t) {
+      case "relay": {
+        if (m.id === this.view.you) {
+          this.emit({ relay: this.relayRequested && m.on });
+        } else {
+          const p = this.peers.get(m.id);
+          if (p) p.relay = m.on;
+        }
+        this.syncRelay();
+        this.emit();
+        break;
+      }
+      case "media": {
+        const p = this.peers.get(m.from);
+        if (!p?.sending || !p.relay || !this.relayRequested || !this.view.relay) break;
+        p.receiver ??= receiveRelay((stream) => {
+          if (!p.receiver || this.closed) return;
+          p.relayedStream = stream;
+          this.emit();
+        }, this.relayFailed);
+        p.receiver.push(m.packet);
+        break;
+      }
       case "welcome":
         this.ice = m.ice as RTCIceServer[];
         this.emit({ status: "live", you: m.you });
@@ -300,13 +388,17 @@ export class HuddleRoom {
       case "peer-left": {
         const p = this.peers.get(m.id);
         p?.pc?.close();
+        p?.receiver?.stop();
         this.peers.delete(m.id);
+        this.syncRelay();
         this.emit({ captions: this.view.captions.filter((c) => c.id !== m.id) });
         break;
       }
       case "peer-state": {
         const p = this.peers.get(m.id);
         if (p) {
+          p.sending = m.sending;
+          this.syncRelay();
           p.muted = Boolean(m.muted);
           p.camOff = Boolean(m.camOff);
           if (m.noRec !== undefined) p.noRec = Boolean(m.noRec);
@@ -492,6 +584,7 @@ export class HuddleRoom {
       old.stop();
     }
     send.addTrack(track);
+    this.syncRelay(true);
     this.watchTrack(kind, track);
     const changed = muted !== this.view.muted || camOff !== this.view.camOff;
     this.emit({ local: new MediaStream(send.getTracks()), [kind]: { state: "on", label: track.label, deviceId: track.getSettings().deviceId }, muted, camOff });
@@ -806,17 +899,35 @@ export class HuddleRoom {
     let raf = 0;
     const draw = () => {
       const t = (performance.now() - t0) / 1000;
+      // Keep the moving target inside the square crop of a two-person tile.
+      // The portal labels each face. Any text in the feed would mirror locally.
+      const phase = t * 1.5 + this.me.name.charCodeAt(0);
+      const x = 320 + 72 * Math.cos(phase);
+      const y = 180 + 62 * Math.sin(phase * 1.5);
       g.fillStyle = tone("--color-panel");
       g.fillRect(0, 0, 640, 360);
-      g.fillStyle = tone("--color-pulse");
+      g.fillStyle = tone("--color-mist");
+      g.globalAlpha = 0.24;
+      for (let i = 0; i < 640; i += 20) {
+        for (let j = 0; j < 360; j += 20) g.fillRect(i, j, 2, 2);
+      }
+      g.strokeStyle = tone("--color-pulse");
+      for (let i = 0; i < 6; i++) {
+        g.globalAlpha = 0.46 - i * 0.065;
+        g.lineWidth = 1.8;
+        g.beginPath();
+        g.arc(x, y, 46 + i * 14 + 6 * Math.sin(phase - i / 3), 0, Math.PI * 2);
+        g.stroke();
+      }
+      g.globalAlpha = 1;
+      const orb = g.createRadialGradient(x - 14, y - 14, 2, x, y, 40);
+      orb.addColorStop(0, tone("--color-raise"));
+      orb.addColorStop(0.76, tone("--color-pulse"));
+      orb.addColorStop(1, tone("--color-frost"));
+      g.fillStyle = orb;
       g.beginPath();
-      g.arc(320 + Math.cos(t * 1.3) * 180, 180 + Math.sin(t * 2.1) * 90, 38, 0, Math.PI * 2);
+      g.arc(x, y, 38, 0, Math.PI * 2);
       g.fill();
-      g.fillStyle = tone("--color-frost");
-      g.font = "600 34px system-ui";
-      g.fillText(this.me.name, 28, 58);
-      g.font = "500 18px ui-monospace, monospace";
-      g.fillText(`test camera · ${t.toFixed(1)} s`, 28, 334);
       raf = window.setTimeout(draw, 66) as unknown as number;
     };
     draw();
@@ -891,7 +1002,7 @@ export function useJoinedRoom(): HuddleRoom | null {
   return useSyncExternalStore(onJoinedChange, joinedRoom);
 }
 
-export async function joinHuddle(board: string, huddleId: string, me: { name: string }, opts: { recording?: boolean; meta?: HuddleMeta } = {}) {
+export async function joinHuddle(board: string, huddleId: string, me: { name: string }, opts: { recording?: boolean; meta?: HuddleMeta; devices?: DeviceChoiceOnJoin } = {}) {
   if (joined?.huddleId === huddleId && joined.board === board) {
     if (opts.meta) joined.meta = { ...joined.meta, ...opts.meta };
     return joined;

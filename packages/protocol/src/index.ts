@@ -987,6 +987,8 @@ export interface HuddleLine {
 
 /** messages on the huddle socket (/huddle/:board/:huddle) — signalling only; media is peer to peer */
 export type HuddleWire =
+  | { t: "relay"; id: string; on: boolean }
+  | { t: "media"; from: string; packet: { kind: "video" | "audio"; key: boolean; time: number; data: string } }
   | { t: "welcome"; you: string; peers: Array<{ id: string; name: string; color: string; sending: boolean; noRec?: boolean }>; ice: unknown[] }
   | { t: "peer-joined"; id: string; name: string; color: string; sending: boolean }
   | { t: "peer-left"; id: string }

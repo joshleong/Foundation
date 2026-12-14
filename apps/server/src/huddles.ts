@@ -1,8 +1,7 @@
 /**
- * Huddles — video rooms. Media goes browser to browser (a WebRTC mesh: fine
- * for the handful of people a huddle holds, and nothing paid or third-party
- * carries it); this module is only the signalling relay, the roster, and the
- * archive.
+ * Huddles — video rooms. Media normally goes browser to browser (a WebRTC
+ * mesh). People in grid meetings can also opt into a live socket relay.
+ * Relayed packets never enter the board, the archive or the event log.
  *
  * A room has a **home**:
  *  - a grid (`board/huddle`): the huddle card on a board, as it always was.
@@ -157,6 +156,8 @@ interface Conn {
   ws: WebSocket;
   user: UserInfo;
   sending: boolean;
+  relay: boolean;
+  budget?: { until: number; packets: number; bytes: number };
   muted?: boolean;
   camOff?: boolean;
   noRec?: boolean;
@@ -303,6 +304,40 @@ function send(ws: WebSocket, msg: HuddleWire) {
 
 function broadcast(room: Room, msg: HuddleWire, except?: string) {
   for (const c of room.conns.values()) if (c.id !== except) send(c.ws, msg);
+}
+
+// The live relay is per socket, separate from the session, archive and recording controls.
+function setRelay(room: Room, conn: Conn, on: boolean) {
+  if (conn.relay === on) return;
+  conn.relay = on;
+  broadcast(room, { t: "relay", id: conn.id, on });
+}
+
+function relayMedia(room: Room, conn: Conn, packet: unknown) {
+  if (!conn.relay || !conn.sending || !packet || typeof packet !== "object") return;
+  const { kind, key, time, data } = packet as Record<string, unknown>;
+  if (kind !== "audio" && kind !== "video") return;
+  if (kind === "audio" ? conn.muted : conn.camOff) return;
+  if (typeof key !== "boolean" || typeof time !== "number" || !Number.isSafeInteger(time) || time < 0) return;
+  if (typeof data !== "string" || !data.length || data.length > 180_000 || data.length % 4) return;
+
+  // Keep the budget across opt-out/in. A slow receiver drops frames rather than
+  // holding up the rest of the room or queuing stale video ahead of signalling.
+  const now = Date.now();
+  if (!conn.budget || now >= conn.budget.until) conn.budget = { until: now + 1000, packets: 150, bytes: 512 * 1024 };
+  if (conn.budget.packets <= 0 || data.length > conn.budget.bytes) return;
+  conn.budget.packets--;
+  conn.budget.bytes -= data.length;
+  if (!/^[A-Za-z0-9+/]+={0,2}$/.test(data)) return;
+  const msg: HuddleWire = { t: "media", from: conn.id, packet: { kind, key, time, data } };
+  let encoded: string | undefined;
+  for (const other of room.conns.values()) {
+    if (other === conn || !other.relay || !other.sending) continue;
+    const ws = other.ws;
+    if (ws.readyState !== ws.OPEN || ws.bufferedAmount > 256 * 1024) continue;
+    encoded ??= JSON.stringify(msg);
+    ws.send(encoded);
+  }
 }
 
 /** the people in it now: one name per person, however many tabs they have open */
@@ -550,13 +585,14 @@ export function attachHuddle(boardId: string, huddleId: string, ws: WebSocket, u
       rooms.set(key, room);
     }
   }
-  const conn: Conn = { id: `c_${randomBytes(5).toString("hex")}`, ws, user, sending };
+  const conn: Conn = { id: `c_${randomBytes(5).toString("hex")}`, ws, user, sending, relay: false };
   send(ws, {
     t: "welcome",
     you: conn.id,
     peers: [...room.conns.values()].map((c) => ({ id: c.id, name: c.user.name, color: c.user.color, sending: c.sending, ...(c.noRec ? { noRec: true } : {}) })),
     ice: iceServers(),
   });
+  for (const peer of room.conns.values()) if (peer.relay) send(ws, { t: "relay", id: peer.id, on: true });
   if (room.share) send(ws, { t: "sharing", id: room.share.conn, by: room.share.by, ...(room.share.stream ? { stream: room.share.stream } : {}) });
   if (room.agents.size) send(ws, agentsWire(room));
   if (room.home === "chat" && room.recording) send(ws, { t: "recording", on: true, by: room.recording.by });
@@ -572,11 +608,20 @@ export function attachHuddle(boardId: string, huddleId: string, ws: WebSocket, u
     } catch {
       return;
     }
-    if (msg.t === "signal" && typeof msg.to === "string") {
+    if (!msg || r.conns.get(conn.id) !== conn) return;
+    if (msg.t === "relay") {
+      // A watch socket can't upgrade itself by sending a state message.
+      if (r.home === "board" && person && user.id !== "agent" && sending && conn.sending && typeof msg.on === "boolean") {
+        setRelay(r, conn, msg.on);
+      }
+    } else if (msg.t === "media") {
+      relayMedia(r, conn, msg.packet);
+    } else if (msg.t === "signal" && typeof msg.to === "string") {
       const to = r.conns.get(msg.to);
       if (to) send(to.ws, { t: "signal", from: conn.id, to: to.id, data: msg.data });
     } else if (msg.t === "state") {
       conn.sending = Boolean(msg.sending);
+      if (!conn.sending) setRelay(r, conn, false);
       conn.muted = Boolean(msg.muted);
       conn.camOff = Boolean(msg.camOff);
       broadcast(r, { t: "peer-state", id: conn.id, sending: conn.sending, muted: conn.muted, camOff: conn.camOff, ...(conn.noRec ? { noRec: true } : {}) }, conn.id);
@@ -606,6 +651,7 @@ export function attachHuddle(boardId: string, huddleId: string, ws: WebSocket, u
 
   ws.on("close", () => {
     r.conns.delete(conn.id);
+    setRelay(r, conn, false);
     if (r.share?.conn === conn.id) setShare(r, conn, false);
     broadcast(r, { t: "peer-left", id: conn.id });
     settle(r);
