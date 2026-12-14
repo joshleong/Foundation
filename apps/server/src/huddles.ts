@@ -1116,27 +1116,7 @@ async function answer(ask: HuddleAgentAsk): Promise<string> {
   } catch {
     /* not there (yet) */
   }
-  if (ask.agent.trim().toLowerCase() === "codex") throw new Error("Codex needs the OpenAI meeting agent on this server.");
-  if (process.env.FOUNDATION_AGENT_SCRIPT === "1") return `${ask.agent} here. I heard ${ask.line.speaker}: “${ask.line.text.slice(0, 160)}”.`;
-  const { runAgent } = await import("./agent.ts");
-  const said: string[] = [];
-  const transcript = ask.lines.map((l) => `${l.speaker}${l.source === "agent" ? " (agent)" : ""}: ${l.text}`).join("\n");
-  const prompt = `You are ${ask.agent}, seated in a live video huddle by ${ask.user.name}. Everything you write is spoken aloud to the people in the call, so answer in one to three short spoken sentences: no markdown, no lists, no links. Don't use tools and don't change anything; just answer.\n\n<huddle_transcript>\n${transcript}\n</huddle_transcript>\n\n${ask.line.speaker} just said to you: “${ask.line.text}”`;
-  let failed = "";
-  await runAgent({
-    boardId: ask.board ?? "company",
-    user: ask.user,
-    prompt,
-    session: `huddle_${ask.huddleId}`,
-    as: ask.agent,
-    signal: ask.signal,
-    emit: (e) => {
-      if (e.type === "text") said.push(e.text);
-      else if (e.type === "error") failed = e.message;
-    },
-  });
-  if (!said.length && failed) throw new Error(failed);
-  return said.join("");
+  throw new Error("The meeting agent runtime is unavailable.");
 }
 
 // ---------- where the rooms are, for a person ----------
