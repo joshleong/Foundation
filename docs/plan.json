@@ -3858,6 +3858,15 @@
       "area": "design",
       "status": "review",
       "body": "Josh, 2026-12-13: \"perhaps I should be able to place them in those grid slots, and re-size them accordingly, but when placing other options they can move things and shift things around as it is an aware grid, although if there is a particularly large item on the right, perhaps a small item can't push a larger item out of the way\"; docking at the section's edges with both zones shown when a card is picked up; Free bringing the held card to the front with an order menu; Grid and Free said clearly; the pile's pill closer.\n\nDone 2026-12-13 (SPEC §0.73, DESIGN §5 How a section's cards lie): protocol layout.ts (columns, gap, ObjectBaseDoc.cell and z), lib/cellGrid.ts. Held by e2e/section-layout.spec.ts and test/cell-grid.test.ts. Evidence in docs/evidence/2026-12-13_section-cells/.\n\nOpen: Rune and replays don't lay out by cells; agents' tools can't set cells or order; the ghost stroke round a picture wasn't reproduced; a person's look in the packaged app."
+    },
+    {
+      "id": "hover-and-grid-menu",
+      "title": "A card under the pointer lifts on a soft landing; a grid's right-click in the side menu (copy, archive, restore); names changed where they stand",
+      "kind": "plan",
+      "milestone": "primitives",
+      "area": "design",
+      "status": "review",
+      "body": "Josh, 2026-12-13.\n\nDone 2026-12-13 (SPEC §0.74). Held by e2e/sidemenu-hover.spec.ts and apps/server/test/grid-archive.test.ts."
     }
   ]
 }

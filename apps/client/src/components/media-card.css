@@ -414,7 +414,7 @@ body.is-viewer .media-pile > i {
   cursor: default;
   transition:
     translate var(--dur-pane) var(--ease-spring) 140ms,
-    opacity var(--dur-quick) var(--ease-out-soft) 140ms,
+    opacity var(--dur-land) var(--ease-land) 140ms,
     visibility 0s linear calc(140ms + var(--dur-pane));
 }
 .frame-anchor.bar-rise:is(.is-hover, .dragging, .is-confirming, :focus-within, .bar-linger) > .frame-card.media-card.has-pill > .frame-header,

@@ -188,6 +188,7 @@
 
   /* motion — CSS easings; springs live in motion.ts */
   --ease-out-soft: cubic-bezier(0.22, 1, 0.36, 1);
+  --ease-land: cubic-bezier(0.16, 1, 0.3, 1);
   --ease-move: cubic-bezier(0.2, 0.8, 0.2, 1);
   --ease-spring: cubic-bezier(0.22, 1.4, 0.36, 1);
   --ease-settle: cubic-bezier(0.22, 1.3, 0.36, 1);
@@ -197,6 +198,9 @@
      and its carrier takes --color-carrier-picked. Nothing is drawn round it. A section, a tab and a plan card lie in
      the paper and can't come up off it: theirs is one hairline in ink (--ring-ink), never the accent. */
   --lift-picked: -2px;
+  /* the card under the pointer comes up as far, on a lighter shade, so the eye rests on it for a moment (2026-12-13, Josh:
+     "bring up the card a little bit and focus on it for a moment when the mouse hovers over") */
+  --shadow-hover: 0 1px 2px color-mix(in srgb, var(--color-room-shade) 8%, transparent), 0 10px 22px -10px color-mix(in srgb, var(--color-room-shade) calc(18% + 26% * var(--night)), transparent);
   --shadow-picked: 0 1px 2px color-mix(in srgb, var(--color-room-shade) 10%, transparent), 0 8px 16px -6px color-mix(in srgb, var(--color-room-shade) calc(14% + 22% * var(--night)), transparent), 0 26px 44px -18px color-mix(in srgb, var(--color-room-shade) calc(24% + 36% * var(--night)), transparent);
   --ring-w: 1px;
   --ring-ink: color-mix(in srgb, var(--color-frost) 42%, transparent);
@@ -208,6 +212,9 @@
   --dur-press: 80ms;
   --dur-quick: 160ms;
   --dur-pane: 280ms;
+  /* a card's chrome coming up under the pointer (2026-12-13, Josh: "still snappy, but soft on the landing"): quick out of
+     the edge, a long gentle settle, no overshoot */
+  --dur-land: 240ms;
   --dur-lift: 350ms;
   --dur-rise: 800ms;
 

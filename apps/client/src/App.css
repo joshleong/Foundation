@@ -2684,7 +2684,7 @@ body.is-viewer .sec-rest-open.is-make {
   translate: 0 -6px;
   pointer-events: none;
   transition:
-    opacity var(--dur-quick) var(--ease-out-soft) 140ms,
+    opacity var(--dur-land) var(--ease-land) 140ms,
     translate var(--dur-pane) var(--ease-out-soft) 140ms;
 }
 @media (hover: hover) {
@@ -2750,9 +2750,9 @@ body.is-viewer .sec-rest-open.is-make {
   translate: 0 100%;
   clip-path: inset(-4px 4px 100% 4px);
   transition:
-    translate var(--dur-quick) var(--ease-out-soft) 140ms,
-    clip-path var(--dur-quick) var(--ease-out-soft) 140ms,
-    visibility 0s linear calc(140ms + var(--dur-quick));
+    translate var(--dur-land) var(--ease-land) 140ms,
+    clip-path var(--dur-land) var(--ease-land) 140ms,
+    visibility 0s linear calc(140ms + var(--dur-land));
 }
 .frame-anchor.bar-rise:not(.is-folded):is(.is-hover, .dragging, .is-confirming, :focus-within) > .frame-card > .frame-header {
   visibility: visible;
@@ -2790,7 +2790,7 @@ body.is-viewer .sec-rest-open.is-make {
     0 0 0 var(--ring-x, 0px) var(--carrier),
     0 calc(-1 * min(var(--ring-top, 0px), var(--radius-card) + 4px)) 0 var(--ring-x, 0px) var(--carrier),
     0 min(var(--ring-bottom, 0px), var(--radius-card) + 4px) 0 var(--ring-x, 0px) var(--carrier);
-  transition: box-shadow var(--dur-quick) var(--ease-out-soft) 140ms;
+  transition: box-shadow var(--dur-land) var(--ease-land) 140ms;
 }
 .frame-anchor:is(:hover, .is-hover, .dragging, .is-confirming, :focus-within) > .frame-card::before,
 .frame-card.is-writing-bar::before {
@@ -2853,9 +2853,9 @@ body.is-connecting .frame-card {
   translate: 0 -100%;
   clip-path: inset(100% 4px -4px 4px);
   transition:
-    translate var(--dur-quick) var(--ease-out-soft) 140ms,
-    clip-path var(--dur-quick) var(--ease-out-soft) 140ms,
-    visibility 0s linear calc(140ms + var(--dur-quick));
+    translate var(--dur-land) var(--ease-land) 140ms,
+    clip-path var(--dur-land) var(--ease-land) 140ms,
+    visibility 0s linear calc(140ms + var(--dur-land));
 }
 .frame-anchor.has-tray:is(.is-hover, .is-confirming, :focus-within):not(.dragging) > .frame-card > .frame-tray {
   visibility: visible;
@@ -3474,7 +3474,7 @@ body.is-viewer .chrome-icons .frame-card {
     box-shadow 0.3s ease,
     scale 0.3s var(--ease-spring),
     translate var(--dur-pane) var(--ease-spring),
-    border-color var(--dur-quick) var(--ease-out-soft) 140ms;
+    border-color var(--dur-land) var(--ease-land) 140ms;
   /* no layer of its own at rest (2026-11-25): its anchor is already one, and a second per card doubled a
      board's layers (a studio: 432). It is lifted while it is carried, below, and while its lean eases.
      Still its own stacking context, as the layer made it */
@@ -3531,7 +3531,7 @@ body.is-viewer .chrome-icons .frame-card {
   box-shadow:
     0 0 0 var(--ring-x, 0px) var(--carrier),
     0 0 0 calc(var(--ring-x, 0px) + 1px) var(--table-edge, transparent);
-  transition: box-shadow var(--dur-quick) var(--ease-out-soft) 140ms;
+  transition: box-shadow var(--dur-land) var(--ease-land) 140ms;
 }
 @media (hover: hover) {
   :is(.table-anchor:not(.is-pinned), .map-anchor):hover > :is(.table-card, .map-card) {
@@ -4343,8 +4343,8 @@ body.is-connecting :is(.table-card, .map-card) {
   clip-path: inset(100% 0 0 0);
   pointer-events: none;
   transition:
-    transform var(--dur-quick) var(--ease-out-soft) 140ms,
-    clip-path var(--dur-quick) var(--ease-out-soft) 140ms;
+    transform var(--dur-land) var(--ease-land) 140ms,
+    clip-path var(--dur-land) var(--ease-land) 140ms;
 }
 @media (hover: hover) {
   .map-anchor:hover .map-tray {
@@ -5627,4 +5627,40 @@ body.is-file-drag :is(iframe, webview, embed, object) {
 .frame-anchor.bar-rise:not(.is-folded) > .frame-card.note-card.ctx-active {
   --ring-top: 36px;
   --ring-x: 4px;
+}
+
+/* The card under the pointer comes up (2026-12-13, Josh: "the grey context menus that come up, need a light shadow
+   below them and to be brought up to the front so that it looks like we are focused on them … snappy, but soft on the
+   landing … bring up the card a little bit and focus on it for a moment when the mouse hovers over"): as its grey bar
+   and rim come out it rises by --lift-picked on --shadow-hover, over its neighbours (it is already lifted a layer), on
+   the chrome's own landing curve. A tray under it carries the same shade. A card with no paper, a clear picture and a
+   card full screen stay where they are. Picked wins (its shade is deeper). */
+@media (hover: hover) {
+  .frame-anchor.bar-rise:not(.is-folded, .dragging):hover > .frame-card:not(.is-bare, .is-clear, .text-card:not(.has-paper), :fullscreen),
+  .table-anchor:not(.is-pinned, .dragging):hover > .table-card,
+  .map-anchor:not(.dragging):hover > .map-card {
+    translate: 0 var(--lift-picked);
+  }
+  .frame-anchor.bar-rise:not(.is-folded, .dragging):hover > .frame-card:not(.is-bare, .is-clear, .text-card:not(.has-paper), :fullscreen, .ctx-active, [data-menu-for]),
+  .table-anchor:not(.is-pinned, .dragging):hover > .table-card:not(.ctx-active, [data-menu-for]),
+  .map-anchor:not(.dragging):hover > .map-card:not(.ctx-active, [data-menu-for]) {
+    box-shadow: var(--shadow-hover);
+  }
+  .frame-anchor.has-tray:hover:not(.dragging) > .frame-card > .frame-tray {
+    box-shadow: var(--shadow-hover);
+  }
+}
+.table-anchor:not(.is-pinned, .dragging) > .table-card,
+.map-anchor:not(.dragging) > .map-card,
+.frame-anchor.bar-rise:not(.dragging) > .frame-card {
+  transition-property: box-shadow, rotate, scale, translate, border-color;
+  transition-duration: var(--dur-land);
+  transition-timing-function: var(--ease-land);
+}
+@media (prefers-reduced-motion: reduce) {
+  .table-anchor:not(.is-pinned) > .table-card,
+  .map-anchor > .map-card,
+  .frame-anchor.bar-rise > .frame-card {
+    transition: none;
+  }
 }

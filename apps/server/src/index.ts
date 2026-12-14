@@ -146,6 +146,8 @@ r.get("/auth/config", (req) => {
 r.get("/api/me", (req) => ({ user: userFromRequest(req) }));
 // a person's own photo (profile.ts): their own session only, an archived upload on no board; a viewer may (it writes no board: READ_POSTS)
 (await import("./profile.ts")).profileRoutes(r);
+// a grid archived (never deleted) and restored, by a person who can write it, with confirm (gridarchive.ts)
+(await import("./gridarchive.ts")).gridArchiveRoutes(r);
 /** what on this computer has a shell now, if anything: dev sign-in waits until it stops (auth.ts devSignInRefusal) */
 function shellRunning(): string | false {
   if (t3HostRunning()) return "T3";
