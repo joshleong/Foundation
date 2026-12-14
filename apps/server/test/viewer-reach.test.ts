@@ -208,8 +208,11 @@ test("a viewer's agent token is refused every write tool, with the view-only ans
   const writes = TOOLS.filter((t) => !READ_TOOLS.has(t.name));
   assert.ok(writes.length > 30, `the board's write tools (${writes.length})`);
   const wrong: string[] = [];
+  const samples: Record<string, unknown> = {
+    schedule_meeting: { name: "Review", starts_at: "2090-01-01T09:00:00-10:00", request_id: "viewer-meeting" },
+  };
   for (const t of writes) {
-    const input = sample(zodToJsonSchema(t.schema, { $refStrategy: "none" }) as Record<string, any>);
+    const input = samples[t.name] ?? sample(zodToJsonSchema(t.schema, { $refStrategy: "none" }) as Record<string, any>);
     if (!t.schema.safeParse(input).success) {
       wrong.push(`${t.name}: the sample input doesn't pass its schema`);
       continue;
