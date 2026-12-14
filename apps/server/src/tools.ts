@@ -1865,7 +1865,8 @@ export const TOOLS: BoardTool[] = [
     description: "Read what was said in a huddle: each session's people, speaker-attributed transcript with times, and recordings. Newest session first.",
     schema: z.object({ huddle: z.string().describe("the huddle panel id"), sessions: z.number().int().min(1).max(10).optional() }),
     run: (ctx, i) => {
-      const s = huddleArchive(ctx.boardId, i.huddle, i.sessions ?? 1);
+      const reader = userById(ctx.userId);
+      const s = reader ? huddleArchive(reader, ctx.boardId, i.huddle, i.sessions ?? 1) : [];
       return s.length ? s.map(transcriptText).join("\n\n---\n\n") : "This huddle hasn't met yet.";
     },
   }),

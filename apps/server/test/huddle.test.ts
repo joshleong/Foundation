@@ -150,7 +150,7 @@ test("a huddle: people join, signalling is relayed only to its addressee, the se
   w.ws.close();
   await sleep(30);
 
-  const [s] = huddleArchive(BOARD, id);
+  const [s] = huddleArchive(noa, BOARD, id);
   assert.ok(s.ended_at);
   assert.deepEqual(s.people.sort(), ["Kai", "Noa"]);
   assert.deepEqual(
@@ -169,13 +169,13 @@ test("a huddle: people join, signalling is relayed only to its addressee, the se
   const hit = hits.find((h) => h.source === "huddle");
   assert.ok(hit, "⌘K finds what was said");
   assert.equal(hit!.objectId, id);
-  assert.match(transcriptText(huddleArchive(BOARD, id)[0]), /Kai: Action|Noa: Action: Kai sends/);
+  assert.match(transcriptText(huddleArchive(noa, BOARD, id)[0]), /Kai: Action|Noa: Action: Kai sends/);
   assert.match(String(await runTool(ctx, "huddle_transcript", { huddle: id })), /Noa: The shroud clears the fan by 4 mm/);
 
   // a recording is a file: attached to the session, archived (never deleted)
   run("insert into files (id, board_id, name, mime, size, sha256, uploaded_by, created_at) values ('f_rec1', ?, 'noa.webm', 'video/webm', 10, 'x', 'u1', ?)", BOARD, Date.now());
   assert.equal(attachRecording(BOARD, id, { fileId: "f_rec1", person: "Noa", startedAt: s.started_at + 10, endedAt: s.started_at + 20 }).sessionId, s.id);
-  assert.equal(huddleArchive(BOARD, id)[0].media[0].url, "/files/f_rec1");
+  assert.equal(huddleArchive(noa, BOARD, id)[0].media[0].url, "/files/f_rec1");
   assert.throws(() => attachRecording(BOARD, id, { fileId: "f_nope", person: "Noa", startedAt: 0, endedAt: 0 }), /upload the recording first/);
 });
 
@@ -189,7 +189,7 @@ test("a second gathering is a new session", async () => {
     a.ws.close();
     await sleep(60);
   }
-  const sessions = huddleArchive(BOARD, id);
+  const sessions = huddleArchive(noa, BOARD, id);
   assert.equal(sessions.length, 2);
   assert.deepEqual(sessions.map((s) => s.lines[0].text), ["round 1", "round 0"]);
 });

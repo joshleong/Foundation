@@ -782,9 +782,9 @@ export function huddleHistoryFor(reader: UserInfo, boardId: string, from: number
 }
 
 /** A huddle's archive: every session, newest first. */
-export function huddleArchive(boardId: string, huddleId: string, limit = 20): HuddleSession[] {
+export function huddleArchive(reader: UserInfo, boardId: string, huddleId: string, limit = 20): HuddleSession[] {
   return all<{ id: string }>("select id from huddle_sessions where huddle_id = ? and board_id = ? order by started_at desc limit ?", huddleId, boardId, limit)
-    .map((r) => readSession(r.id))
+    .map((r) => sessionFor(reader, r.id))
     .filter((s): s is HuddleSession => Boolean(s));
 }
 
@@ -1258,7 +1258,7 @@ export function huddleRoutes(r: Router) {
     const a = huddleAccess(u, req.query.get("board") ?? "company", req.params.id);
     if (a.home === "board") {
       const panel = a.panel;
-      return { huddle: { id: panel.id, name: panel.name, channel: panel.channel ?? null, state: huddleStateOf(getBoard(a.boardId).doc, panel.id) ?? { people: [] } }, sessions: huddleArchive(a.boardId, panel.id) };
+      return { huddle: { id: panel.id, name: panel.name, channel: panel.channel ?? null, state: huddleStateOf(getBoard(a.boardId).doc, panel.id) ?? { people: [] } }, sessions: huddleArchive(u, a.boardId, panel.id) };
     }
     const ch = getChannel(a.row.channel_id)!;
     const room = rooms.get(`${CHAT_HOME}/${a.row.id}`);
@@ -1275,7 +1275,7 @@ export function huddleRoutes(r: Router) {
         places: placesOf(a.row.id).map((p) => ({ board: p.board_id, section: p.section_id, at: p.placed_at, by: p.placed_by })),
         agents: room ? [...room.agents.values()].map(({ name, by, state }) => ({ name, by, state })) : [],
       },
-      sessions: huddleArchive(CHAT_HOME, a.row.id),
+      sessions: huddleArchive(u, CHAT_HOME, a.row.id),
     };
   });
   r.post("/api/huddles/:id/lines", async (req) => {

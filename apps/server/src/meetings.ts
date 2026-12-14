@@ -98,7 +98,7 @@ export function meetingRoutes(r: Router) {
     const { id, portal } = req.params;
     requireBoard(requireUser(req), id);
     if (id === "chat") throw new HttpError(404, "No grid meeting here.");
-    const s = huddleArchive(id, portal, 1)[0];
+    const s = huddleArchive(requireUser(req), id, portal, 1)[0];
     return { session: s && s.home !== "chat" ? { started_at: s.started_at, lines: s.lines } : null };
   });
   r.get(path, (req) => {

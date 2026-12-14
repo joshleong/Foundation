@@ -249,7 +249,7 @@ test("a grid's own huddle records its board; the end stops the take; the timelin
   a.ws.close();
   k.ws.close();
   await until(() => replay.liveTakes().length === 0);
-  const sid = huddles.huddleArchive(g.id, hud, 1)[0].id;
+  const sid = huddles.huddleArchive(ada, g.id, hud, 1)[0].id;
   const t = (await ok<ReplayTimeline>(C.kai, "GET", `/api/replay/${sid}`)).body;
   assert.equal(t.session.home, "board");
   assert.equal(t.takes.length, 1);
