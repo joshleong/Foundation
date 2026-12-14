@@ -272,6 +272,10 @@ test("recipes are untrusted: a malformed or climbing one is refused by itself, t
   for (const exclude of [["/etc"], [":(top)x"], ["a/../../b"], [".."]]) assert.equal(parseHostedApp({ ...good, exclude }, "example").ok, false, JSON.stringify(exclude));
   assert.equal(parseHostedApp({ ...good, sibling: "C:\\Dev\\Creation" }, "example").ok, false);
   assert.equal(parseHostedApp({ ...good, sibling: "Creation" }, "example").ok, true);
+  // what its page gives back must be one of its in lists, by name
+  for (const page of [{ gives: ["nope"] }, { gives: "items" }, [], { gives: [1] }]) assert.equal(parseHostedApp({ ...good, page }, "example").ok, false, JSON.stringify(page));
+  const gives = parseHostedApp({ ...good, page: { gives: ["items", "items"] } }, "example");
+  assert.ok(gives.ok && gives.app.page?.gives.length === 1 && gives.app.page.gives[0] === "items");
 });
 
 test("the recipes in this repo all parse", () => {
@@ -302,9 +306,18 @@ test("laying one: only a person at this computer who can write the grid; it star
   assert.equal(card.machine?.hosted?.app, "example");
   assert.equal(card.machine?.hosted?.state, "ready");
   assert.deepEqual(card.machine?.wantPorts, [8080]);
-  assert.deepEqual(card.ports.map((p) => [p.name, p.dir, p.inlet]), [["items", "in", "items"]]);
+  // an in port per in list, and the page port that carries its page's address into the page card (2026-12-13)
+  assert.deepEqual(card.ports.map((p) => [p.name, p.dir, p.inlet]), [["items", "in", "items"], ["page", "out", undefined]]);
   const page = panelOf(laid.page);
   assert.deepEqual(page.fromMachine, { panel: laid.machine, port: 8080, name: card.machine!.name });
+  assert.deepEqual(page.ports.map((p) => [p.name, p.dir]), [["page", "in"]]);
+  const wires = [...boardMaps(getBoard(BOARD).doc).links.values()].filter((l) => l.from.panel === laid.machine || l.to.panel === laid.machine);
+  assert.deepEqual(
+    wires.map((l) => [l.from.panel, l.label, l.to.panel]),
+    [[laid.machine, "page", laid.page]],
+    "the machine and its page are joined on the grid; the example's page gives nothing back",
+  );
+  assert.equal(card.outputs?.[card.ports[1].id], undefined, "no address before it serves");
   assert.equal(page.sectionId, SECTION);
   assert.equal(engine.calls.length, before, "laying it touched nothing on the engine");
   assert.throws(() => hosted.prepareHosted(BOARD, SECTION, "climbs", "Ada"), /refused/);
@@ -313,6 +326,26 @@ test("laying one: only a person at this computer who can write the grid; it star
   assert.deepEqual(seen.outlets, []);
   assert.match(seen.why ?? "", /isn't running: press Start/);
   assert.equal(engine.calls.length, before, "an agent's read started nothing");
+});
+
+test("a recipe whose page gives a list back: the page card's port is wired into the machine's in port of that name", () => {
+  const prev = process.env.FOUNDATION_HOSTED_DIR;
+  process.env.FOUNDATION_HOSTED_DIR = join(REPO, "hosted");
+  try {
+    const sec = editBoard(BOARD, "test", (doc) => appendSection(doc, "WoodForm").id);
+    const laid = hosted.prepareHosted(BOARD, sec, "vision", "Ada");
+    const m = panelOf(laid.machine);
+    const p = panelOf(laid.page);
+    const inlet = m.ports.find((x) => x.inlet === "parameters")!;
+    const gives = p.ports.find((x) => x.dir === "out" && x.name === "parameters")!;
+    assert.ok(inlet && gives);
+    assert.equal(gives.type, "rows");
+    const links = [...boardMaps(getBoard(BOARD).doc).links.values()];
+    assert.ok(links.some((l) => l.from.panel === p.id && l.from.port === gives.id && l.to.panel === m.id && l.to.port === inlet.id), "the page's parameters go into the machine's parameters");
+    assert.ok(links.some((l) => l.from.panel === m.id && l.to.panel === p.id && l.label === "page"), "and the machine's page comes out to the page card");
+  } finally {
+    process.env.FOUNDATION_HOSTED_DIR = prev;
+  }
 });
 
 test("a person's Start prepares it once, serves it, and its list goes out to a table and comes back in", { skip: SH ? false : "no POSIX sh on this computer for the stand-in engine" }, async () => {
@@ -329,6 +362,9 @@ test("a person's Start prepares it once, serves it, and its list goes out to a t
   assert.equal(box.body.HostConfig.Binds, undefined);
   assert.equal([...engine.boxes.values()].filter((b) => b.Labels["dev.foundation.build"]).length, 0, "the builder is gone");
   await until("it serves", () => panelOf(laid.id).machine?.hosted?.state === "serving");
+  // its page port carries the page's address to the page card while it serves
+  const pagePort = panelOf(laid.id).ports.find((p) => p.dir === "out" && p.name === "page")!;
+  await until("its page port carries the address", () => panelOf(laid.id).outputs?.[pagePort.id] === `http://127.0.0.1:${box.host}`);
   // its page, asked until it answers (a busy computer can take a moment to hand the port over)
   const pageText = async () => {
     try {

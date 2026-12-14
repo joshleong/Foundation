@@ -34,6 +34,7 @@ import {
   HOSTED_APP_DIR,
   HOSTED_IN_DIR,
   HOSTED_OUT_DIR,
+  HOSTED_PAGE_PORT,
   HOSTED_RECIPE_DIR,
   logActivity,
   machineName,
@@ -41,6 +42,7 @@ import {
   rowsToCsv,
   uid,
   type HostedApp,
+  type LinkDoc,
   type MachineHosted,
   type PanelDoc,
   type Port,
@@ -216,8 +218,72 @@ export function prepareHosted(boardId: string, sectionId: string, name: string, 
     };
     m.objects.set(machineId, machine);
     m.objects.set(pageId, page);
+    wirePage(doc, machineId, app, person);
     logActivity(doc, { who: person, role: "human", text: `laid ${app.title} in a machine here (hosted/${app.name}); it starts when someone presses Start`, objectId: machineId });
     return { machine: machineId, page: pageId };
+  });
+}
+
+/**
+ * The machine and its page, joined on the grid both ways (2026-12-13, Josh: the page beside the machine "doesn't seem
+ * to work, or be visually connected to the VM"): the machine's `page` port into the page card (it carries the page's
+ * address while the app serves), and each list the page gives (`page.gives`) from the page card into the machine's in
+ * port of that name (its rows, said by the page through the frame's bridge, are what sendIn writes in). Made when the
+ * pair is laid, and again on each Start for a pair laid before (or a wire someone took off). A list someone wired a
+ * table into keeps its table: the page's wire is added only to an in port with nothing wired in. Call inside a
+ * transaction; changes nothing when all of it is there.
+ */
+function wirePage(doc: Parameters<typeof boardMaps>[0], machineId: string, app: HostedApp, person: string) {
+  const m = boardMaps(doc);
+  const machine = m.objects.get(machineId) as PanelDoc | undefined;
+  const pageId = machine?.machine?.hosted?.page;
+  const page = pageId ? (m.objects.get(pageId) as PanelDoc | undefined) : undefined;
+  if (!machine || machine.kind !== "panel" || !page || page.kind !== "panel" || page.fromMachine?.panel !== machineId) return;
+  const links = [...m.links.values()];
+  const has = (from: LinkDoc["from"], to: LinkDoc["to"]) => links.some((l) => l.from.panel === from.panel && l.from.port === from.port && l.to.panel === to.panel && l.to.port === to.port);
+  const port = (card: PanelDoc, dir: "in" | "out", name: string, type: string, extra: Partial<Port> = {}) => {
+    const had = card.ports.find((p) => p.dir === dir && p.name === name);
+    if (had) return { card, port: had };
+    const made: Port = { id: uid("port"), name, dir, type, ...extra };
+    return { card: { ...card, ports: [...card.ports, made] }, port: made };
+  };
+  let mc = machine;
+  let pc = page;
+  const out = port(mc, "out", HOSTED_PAGE_PORT, "page");
+  mc = out.card;
+  const into = port(pc, "in", HOSTED_PAGE_PORT, "page");
+  pc = into.card;
+  const wires: LinkDoc[] = [];
+  if (!has({ panel: mc.id, port: out.port.id }, { panel: pc.id, port: into.port.id }))
+    wires.push({ id: uid("lnk"), from: { panel: mc.id, port: out.port.id }, to: { panel: pc.id, port: into.port.id }, label: HOSTED_PAGE_PORT, createdBy: person });
+  for (const name of app.page?.gives ?? []) {
+    const inlet = mc.ports.find((p) => p.dir === "in" && p.inlet === name);
+    if (!inlet) continue;
+    const gives = port(pc, "out", name, "rows");
+    pc = gives.card;
+    if (links.some((l) => l.to.panel === mc.id && l.to.port === inlet.id)) continue;
+    wires.push({ id: uid("lnk"), from: { panel: pc.id, port: gives.port.id }, to: { panel: mc.id, port: inlet.id }, label: name, createdBy: person });
+  }
+  if (mc !== machine) m.objects.set(mc.id, mc);
+  if (pc !== page) m.objects.set(pc.id, pc);
+  for (const w of wires) m.links.set(w.id, w);
+}
+
+/** what the machine's `page` port carries: the page's address on this computer while the app serves, else nothing */
+function setPageAddress(boardId: string, panelId: string, serving: boolean) {
+  editBoard(boardId, "machines", (doc) => {
+    const m = boardMaps(doc);
+    const o = m.objects.get(panelId);
+    if (!o || o.kind !== "panel" || !o.machine?.hosted) return;
+    const port = o.ports.find((p) => p.dir === "out" && p.name === HOSTED_PAGE_PORT);
+    if (!port) return;
+    const host = o.machine.ports?.find((p) => p.port === o.machine!.hosted!.port)?.host;
+    const value = serving && host ? `http://127.0.0.1:${host}` : undefined;
+    if (o.outputs?.[port.id] === value) return;
+    const outputs = { ...(o.outputs ?? {}) };
+    if (value === undefined) delete outputs[port.id];
+    else outputs[port.id] = value;
+    m.objects.set(panelId, { ...o, outputs });
   });
 }
 
@@ -415,6 +481,7 @@ export async function serveHosted(boardId: string, panelId: string): Promise<voi
     for (;;) {
       if (await answers(boardId, panelId, app)) {
         writeHosted(boardId, panelId, { state: "serving", detail: undefined });
+        setPageAddress(boardId, panelId, true);
         return;
       }
       const m = machinePanel(boardId, panelId).machine;
@@ -433,11 +500,17 @@ export async function serveHosted(boardId: string, panelId: string): Promise<voi
 }
 
 machineHooks.started.push((b, p) => {
-  if (hostedOf(b, p)) void serveHosted(b, p);
+  const h = hostedOf(b, p);
+  if (!h) return;
+  // a pair laid before its page was wired to it (or a wire taken off) is joined again on the person's Start
+  const app = hostedApps().apps.find((a) => a.app.name === h.hosted.app)?.app;
+  if (app) editBoard(b, "machines", (doc) => wirePage(doc, p, app, h.panel.machine?.startedBy ?? "Foundation"));
+  void serveHosted(b, p);
 });
 machineHooks.ended.push((b, p, why) => {
   if (!hostedOf(b, p)) return;
   stopWatch(b, p);
+  setPageAddress(b, p, false);
   writeHosted(b, p, { state: "ready", detail: why === "removed" ? undefined : `${why === "stopped" ? "Stopped" : "Restarting"}: Start serves it again.`, ...(why === "removed" ? { image: undefined } : {}) });
 });
 // a card on screen: its in ports are watched, and a machine that serves without the card knowing (a restart of this server) is found
@@ -447,7 +520,12 @@ machineHooks.seen.push((b, p) => {
   watch(b, p);
   if (h.hosted.state !== "serving" && h.hosted.state !== "building" && !serving.has(k(b, p))) {
     const app = hostedApps().apps.find((a) => a.app.name === h.hosted.app)?.app;
-    if (app) void answers(b, p, app).then((ok) => ok && writeHosted(b, p, { state: "serving", detail: undefined }));
+    if (app)
+      void answers(b, p, app).then((ok) => {
+        if (!ok) return;
+        writeHosted(b, p, { state: "serving", detail: undefined });
+        setPageAddress(b, p, true);
+      });
   }
 });
 

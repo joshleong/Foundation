@@ -2032,7 +2032,20 @@ function MachineUseDemo() {
       <div className="adapt-row">
         <div className="frame-card live-specimen" style={{ width: 400, height: 360 }}>
           <div className="machine-body is-absent">
-            <HostedStart m={{ image: "node:22-bookworm" }} h={{ app: "creation", title: "Creation", port: 1420, state: "ready" }} engine="Kiri" viewer={false} />
+            {/* before Start: the hero, then what it will take and give, each list beside its bay (2026-12-13) */}
+            <div className="machine-hosted-before">
+              <HostedStart m={{ image: "node:22-bookworm" }} h={{ app: "creation", title: "Creation", port: 1420, state: "ready" }} engine="Kiri" viewer={false} />
+              <HostedLines
+                h={{ app: "creation", title: "Creation", port: 1420, state: "ready" }}
+                lists={{ out: HOSTED_SPECIMEN[0].out, in: HOSTED_SPECIMEN[0].in }}
+                now={now}
+                viewer
+                pulled={() => []}
+                wiredIn={() => []}
+                tables={[]}
+                page={{ name: "Creation" }}
+              />
+            </div>
           </div>
         </div>
         <div className="frame-card live-specimen" style={{ width: 640, height: 360 }}>
@@ -2046,6 +2059,7 @@ function MachineUseDemo() {
               pulled={(n) => (n === "recipes" ? [{ link: "l1", name: "Recipes · from Creation" }] : [])}
               wiredIn={(n) => (n === "recipes" ? [{ link: "l2", name: "Recipes · from Creation" }] : [])}
               tables={[{ id: "t1", name: "Recipes · from Creation" }]}
+              page={{ name: "Creation", link: "l3", address: "http://127.0.0.1:41944" }}
             />
           </div>
         </div>

@@ -1,8 +1,19 @@
 # Vision · WoodForm, hosted
 
-Vision's browser edition, from the sibling `Vision` checkout's committed tree, served in a machine through Foundation's
-loader (`docs/hosted-apps.md`), holding one **WoodForm project**: an organiser for a drawer or a cabinet, cut from sheet
-on a 3-axis router (Vision's `packages/woodform`, ADR-151). Four lists come out as tables; one goes back in.
+Vision's WoodForm, from the sibling `Vision` checkout's committed tree, in a machine through Foundation's loader
+(`docs/hosted-apps.md`), holding one **WoodForm project**: an organiser for a drawer or a cabinet, cut from sheet on a
+3-axis router (Vision's `packages/woodform`, ADR-151). The machine serves **WoodForm's editor** (`editor.mjs`) on the
+page card beside it, wired to it both ways; four lists come out as tables; one goes back in.
+
+**2026-12-13, the editor.** Vision's own browser edition used to be the page: in the page card's frame (no origin of
+its own) it stopped at its first read of `localStorage`, and it kept its designs in the browser anyway, never the
+machine's project. `editor.mjs` is a small page of the recipe's own, served by Node in the machine from the project
+file: the organiser drawn from above from Vision's own `partsOf` (each part where WoodForm places it, a tray's pockets
+cut in), its outside size, sheets and cutting time, its values as fields and its checks. It writes nothing: an edit is
+said to the grid through the frame's bridge as rows of `name,value`, the page card's `parameters` wire carries them
+into the machine's `parameters` port, the loader writes them and runs `import.mjs`, and the editor reads the project
+again. Run on Kiri 0.2.1 on a scratch server against Vision `310bf4df`: height 130 → 160, then width 640 → 760,
+each typed in the editor and drawn again from the machine about 5 s later (`docs/evidence/2026-12-13_woodform-kiri/`).
 
 Run through the loader on 2026-12-10, on Kiri 0.2.1, against Vision `cbc5b6b4`: laid from a section's VM menu as the dev
 person, Start pressed, prepared (copy, `npm ci`, the project made) and Serving 63 s later, all four lists pulled into
@@ -46,7 +57,9 @@ desktop shell (Tauri, a display).
   `docs/floorplan/FLOORPLAN.json` at build time.
 - `setup`: `npm ci --workspace @pacific/vision --ignore-scripts` (no install script runs; 27 s here), then
   `/work/project.woodform.json` made from WoodForm's `workshop` starting design if there is none.
-- `start`: `npx vite --host 0.0.0.0 --port 1420 --strictPort --cors` in `apps/vision`. `port: 1420`, `health: /`.
+- `start`: `node "$FOUNDATION_HOSTED/editor.mjs"` (WoodForm's editor; until 2026-12-13 Vision's Vite dev server).
+  `port: 1420`, `health: /`. `page: { gives: ["parameters"] }`: what the editor sends back over the grid.
+- `lists.mjs`: the four lists from a design, shared by `export.mjs` and `editor.mjs` so the tables and the page agree.
 - The scripts read Vision from `$FOUNDATION_APP` and write and read `$FOUNDATION_OUT` and `$FOUNDATION_IN`, as the
   loader sets them. `VISION_PROJECT` (default `/work/project.woodform.json`) is the only path of their own.
 
@@ -58,7 +71,7 @@ WoodForm's schema refuses is refused whole (exit 2, one sentence; the card shows
 
 ## What it doesn't do
 
-- **The page and the tables are two things.** Vision's browser edition keeps WoodForm designs in the browser's own
+- **(Until 2026-12-13) the page and the tables were two things.** Vision's browser edition keeps WoodForm designs in the browser's own
   storage (`apps/vision/src/woodform/store.ts`), so its page shows Vision, not `/work/project.woodform.json`. Opened in a
   tab at the machine's address it draws (Vision's Lab, `10-app-in-a-tab.png`; the first load was still blank after
   20 s while Vite transformed the app, the next drew); in the page card's frame (no origin of its own) it stayed blank in this run, and why was not looked into.
