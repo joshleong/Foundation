@@ -77,9 +77,9 @@ export function gridsShowing(page: string, all: Record<string, GridNote[]>): str
 }
 
 /** open a grid's note: a page's card opens the page; a grid's own note opens full size over its grid */
-export function openGridNote(board: string, note: GridNote) {
+export function openGridNote(board: string, note: { id: string; ref?: string | null }) {
   if (note.ref) return openGrid(note.ref);
   // over the grid it is on, as the person left it: closed, the grid is where it was
   toGrid(board);
-  setUi({ noteOpen: { board, note: note.id } });
+  setUi({ noteOpen: { board, note: note.id }, tableOpen: null, engaged: null });
 }

@@ -61,7 +61,7 @@ test("1 · #/design: a number is stepped, typed and cleared; day and night", asy
     await ada.goto(`/?board=${board}`);
     await waitLive(ada);
     await look(when === "night");
-    await ada.goto("/#/design");
+    await ada.goto("/#/design/more");
     const demo = ada.locator("[data-design-stepper]");
     await demo.evaluate((el) => el.scrollIntoView({ block: "center" }));
     const wall = demo.locator('[data-demo-stepper="wall-260"]');
@@ -117,7 +117,7 @@ test("2 · #/design: three routes, one solid line each, the line itself still", 
     await ada.goto(`/?board=${board}`);
     await waitLive(ada);
     await look(when === "night");
-    await ada.goto("/#/design");
+    await ada.goto("/#/design/motion");
     const demo = ada.locator("[data-wire-ways]");
     await demo.evaluate((el) => el.scrollIntoView({ block: "center" }));
     const wires = await demo.locator(".pipe").evaluateAll((els) =>

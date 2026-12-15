@@ -23,7 +23,7 @@ import { toast } from "../state/ui";
 import { useActiveBoard } from "./Presence";
 import { toWorld, camera, FAR_ZOOM } from "../state/camera";
 import { polyline, route, routeSides, tunnelGeometry, typesCompatible, type P } from "./wireGeometry";
-import { allCrossings, publishRoutes, routeNear, routesVersion, unpublishRoutes } from "./routeRegistry";
+import { allCrossings, publishRoutes, routesVersion, unpublishRoutes, type WireRoute } from "./routeRegistry";
 import { cardRects, endPanel, endRect, obstaclesFor, portLayout, portPoint, portSide, sectionEndRect, toneOf } from "./ports";
 import { anchorsOf, anchorsVersion, subscribeAnchors } from "./portAnchors";
 import { countRender } from "../state/renders";
@@ -301,16 +301,9 @@ function usePeerFocus(board: BoardSync | null): string {
 
 // ---------- routes ----------
 
-interface Frame {
-  pts: P[];
-  d: string;
-  /** the section body both ends scroll in, if they share one */
-  clip: { x: number; y: number; w: number; h: number } | null;
-}
-
-function routesFor(links: LinkDoc[]): Map<string, Frame> {
+function routesFor(links: LinkDoc[]): Map<string, WireRoute> {
   const st = getState();
-  const frames = new Map<string, Frame>();
+  const frames = new Map<string, WireRoute>();
   // lanes: wires into the same card share a run, centred and ordered by where they come from; same out of a card
   const intoCard = new Map<string, LinkDoc[]>();
   const outOfCard = new Map<string, LinkDoc[]>();
@@ -373,8 +366,7 @@ function labelAt(pts: P[]) {
 
 // ---------- the layer ----------
 
-/** memo: no props, so the grid rendering (a press moves the active section) doesn't render the wires */
-export const PortWires = memo(function PortWires() {
+export const PortWires = memo(function PortWires({ found }: { found: (P & { id: string; paper: boolean }) | null }) {
   countRender("PortWires");
   // the wires and what they show, not the cards: a drag, a keystroke or a pointer elsewhere renders nothing
   const slice = useStoreSlice(portWiresSlice);
@@ -402,44 +394,8 @@ export const PortWires = memo(function PortWires() {
   const selected = picked && slice.links[picked.id] ? picked.id : null;
   const setSelected = (id: string | null) => setPicked(id ? { id, x: picked?.x ?? 0, y: picked?.y ?? 0 } : null);
   const chips = useRef(new Map<string, HTMLDivElement>());
-  // paper: found through a section's paper by its route, so it brightens where it is, under the sections, and its
-  // card shows; it doesn't come over the section (2026-12-11, Josh: "when showing data lines on the section have them
-  // be more faint and in the background")
-  const [hover, setHover] = useState<{ id: string; x: number; y: number; paper?: boolean } | null>(null);
-  // a wire lies under the sections at rest (DESIGN §5.1.13), so through a section's paper the pointer can't reach its
-  // hit area: found here by its route instead (2026-12-11, Josh: "when rolling over the lines have context menus …
-  // to indicate the data that is flowing through them"). Over a card, a port or a control, the card answers.
-  const foundHover = useRef<string | null>(null);
-  useEffect(() => {
-    let raf = 0;
-    let last: PointerEvent | null = null;
-    const look = () => {
-      raf = 0;
-      const e = last;
-      if (!e || e.buttons) return;
-      const t = e.target as Element | null;
-      const onPaper = !!t && (t.classList.contains("section-body") || t.classList.contains("section-cards"));
-      const w = toWorld(e.clientX - camera.left, e.clientY - camera.top);
-      const near = onPaper ? routeNear(w, 7 / Math.max(0.05, camera.scale), "ports") : null;
-      if (near) {
-        foundHover.current = near;
-        setHover((h) => (h?.id === near ? h : { id: near, x: w.x, y: w.y, paper: true }));
-      } else if (foundHover.current) {
-        // it was found through the paper and the pointer has moved off it
-        foundHover.current = null;
-        setHover(null);
-      }
-    };
-    const move = (e: PointerEvent) => {
-      last = e;
-      if (!raf) raf = requestAnimationFrame(look);
-    };
-    window.addEventListener("pointermove", move, { passive: true });
-    return () => {
-      window.removeEventListener("pointermove", move);
-      if (raf) cancelAnimationFrame(raf);
-    };
-  }, []);
+  const [direct, setHover] = useState<(P & { id: string; paper?: boolean }) | null>(null);
+  const hover = direct ?? found;
 
   const links: LinkDoc[] = useMemo(() => Object.values(slice.links), [slice.links]);
   const agentFocus = useMemo(() => {
@@ -546,7 +502,7 @@ export const PortWires = memo(function PortWires() {
         chip.style.transform = `translate3d(${chip.dataset.x}px, ${chip.dataset.y}px, 0) scale(${k})`;
       }
       // over / under across every wire layer: tunnels recomputed only when some route moved
-      publishRoutes("ports", new Map([...frames].map(([id, f]) => [id, f.pts])), [...frames.values()].map((f) => f.d).join("|"));
+      publishRoutes("ports", frames);
       if (routesVersion() !== lastVersion) {
         lastVersion = routesVersion();
         const crossings = allCrossings();
@@ -703,7 +659,7 @@ export const PortWires = memo(function PortWires() {
                     return;
                   }
                   if (portHover()) setPortHover(null);
-                  if (hover?.id !== l.id) {
+                  if (direct?.id !== l.id) {
                     const w = toWorld(e.clientX - camera.left, e.clientY - camera.top);
                     setHover({ id: l.id, x: w.x, y: w.y });
                   }

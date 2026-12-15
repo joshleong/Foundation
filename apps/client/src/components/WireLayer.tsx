@@ -6,7 +6,10 @@ import { polyline, route, routeAvoiding, tunnelGeometry, type P } from "../shell
 import { cardRects, obstaclesFor, sectionEndRect } from "../shell/ports";
 import { useCardHover, useLift } from "../shell/portHover";
 import { dataChannels } from "../shell/channels";
-import { allCrossings, publishRoutes, routesVersion, unpublishRoutes } from "../shell/routeRegistry";
+import { PortWires } from "../shell/AgentLayer";
+import { FLOWFORM } from "../backend/line";
+import { allCrossings, publishRoutes, routeNear, routesVersion, unpublishRoutes, type RouteHit, type WireRoute } from "../shell/routeRegistry";
+import { camera, toWorld } from "../state/camera";
 import { countRender } from "../state/renders";
 import { toast } from "../state/ui";
 
@@ -42,8 +45,55 @@ function formulaDeps() {
   return { list, sig: list.map((e) => `${e.source}>${e.dependent}`).join(",") };
 }
 
-/** memo: no props, so the grid rendering (a press moves the active section) doesn't render the wires */
-export const WireLayer = memo(function WireLayer() {
+type Hover = RouteHit & P & { paper: boolean };
+
+/** The two layers share the pointer so a crossing can only lift one wire. */
+export const WireLayers = memo(function WireLayers() {
+  const [hover, setHover] = useState<Hover | null>(null);
+  useEffect(() => {
+    let raf = 0;
+    let last: PointerEvent;
+    let found: Hover | null = null;
+    const look = () => {
+      raf = 0;
+      if (last.buttons) return;
+      const t = last.target instanceof Element ? last.target : null;
+      const p = toWorld(last.clientX - camera.left, last.clientY - camera.top);
+      const px = 1 / Math.max(0.05, camera.scale);
+      const onPaper = t?.matches(".section-body, .section-cards");
+      const onGrid = t?.closest(".grid-viewport") && !t.closest(".port, .nub, .pipe-hit, .wire-layer .pipe");
+      let hit = !FLOWFORM && onGrid ? routeNear(p, 10 * px, "ends") : null;
+      if (!hit && onGrid && found?.layer === "sheet") {
+        const along = routeNear(p, 10 * px, "sheet");
+        if (along?.id === found.id) hit = along;
+      }
+      const paper = !hit && !!onPaper;
+      if (paper) hit = routeNear(p, 7 * px, "ports");
+      if (!hit && !found) return;
+      if (hit && found && hit.id === found.id && hit.layer === found.layer && paper === found.paper) return;
+      found = hit && { ...hit, ...p, paper };
+      setHover(found);
+    };
+    const move = (e: PointerEvent) => {
+      last = e;
+      if (!raf) raf = requestAnimationFrame(look);
+    };
+    window.addEventListener("pointermove", move, { passive: true });
+    return () => {
+      window.removeEventListener("pointermove", move);
+      if (raf) cancelAnimationFrame(raf);
+    };
+  }, []);
+
+  return (
+    <>
+      <WireLayer found={hover?.layer === "sheet" ? hover.id : null} />
+      <PortWires found={hover?.layer === "ports" ? hover : null} />
+    </>
+  );
+});
+
+const WireLayer = memo(function WireLayer({ found }: { found: string | null }) {
   countRender("WireLayer");
   // which wires exist and where their ends live, not the cards themselves: moving or typing renders nothing
   const slice = useStoreSlice(sheetWiresSlice);
@@ -51,7 +101,8 @@ export const WireLayer = memo(function WireLayer() {
   // lit: the pointer is on the wire's own end, or on the nub of a card it leaves or enters
   const onCard = useCardHover();
   const pickedCard = useStoreSlice(pickedCardOf, Object.is);
-  const [hotKey, setHotKey] = useState<string | null>(null);
+  const [direct, setHotKey] = useState<string | null>(null);
+  const hotKey = direct ?? found;
   const [moving, setMoving] = useState(false);
   const groupRefs = useRef(new Map<string, SVGGElement>());
   const hotUntil = useRef(new Map<string, number>()); // source tableId -> ts
@@ -196,7 +247,7 @@ export const WireLayer = memo(function WireLayer() {
       for (const list of outOf.values())
         [...list].sort((a, b) => yOf(a.to) - yOf(b.to) || a.key.localeCompare(b.key)).forEach((e, i, arr) => srcLane.set(e.key, i - (arr.length - 1) / 2));
 
-      const routes = new Map<string, P[]>();
+      const routes = new Map<string, WireRoute>();
       const rects = cardRects();
       for (const edge of edges) {
         const g = groupRefs.current.get(edge.key);
@@ -222,14 +273,13 @@ export const WireLayer = memo(function WireLayer() {
           lane: lane.get(edge.key) ?? 0,
           srcLane: srcLane.get(edge.key) ?? 0,
         };
-        // while dragging a rebind the plain road follows the pointer; at rest, roads go round cards
         const pts = activeRebind ? route(start, end, routeOpts) : routeAvoiding(start, end, { ...routeOpts, obstacles: obstaclesFor(rects, edge.from, edge.to) });
-        routes.set(edge.key, pts);
         g.classList.toggle("rebinding", !!activeRebind);
         // recalc pulse: packets flow for a moment after the source table changes
         g.classList.toggle("is-sending", (hotUntil.current.get(edge.from) ?? 0) > now);
         const d = polyline(pts);
         const clip = activeRebind || !a || !b ? null : wireClipRect(a, b);
+        routes.set(edge.key, { pts, d, clip });
         const key = clip ? `${d}|${clip.x},${clip.y},${clip.w},${clip.h}` : d;
         if (lastD.get(edge.key) === key) continue;
         lastD.set(edge.key, key);
@@ -253,11 +303,11 @@ export const WireLayer = memo(function WireLayer() {
       }
 
       // over / under, decided across every wire layer
-      publishRoutes("sheet", routes, [...routes.values()].map(polyline).join("|"));
+      publishRoutes("sheet", routes);
       if (routesVersion() !== lastVersion) {
         lastVersion = routesVersion();
         const crossings = allCrossings();
-        for (const [key, pts] of routes) {
+        for (const [key, { pts }] of routes) {
           const g = groupRefs.current.get(key);
           if (!g) continue;
           const t = tunnelGeometry(pts, crossings.get(key) ?? [], 13);

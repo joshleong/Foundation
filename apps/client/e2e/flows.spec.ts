@@ -55,6 +55,12 @@ const wirePoint = (p: Page, linkTo: string) =>
     return { x: pt.x * m.a + pt.y * m.c + m.e, y: pt.x * m.b + pt.y * m.d + m.f, id: l.id };
   }, linkTo);
 
+async function pickWire(page: Page, at: { x: number; y: number; id: string }) {
+  await page.mouse.move(at.x, at.y);
+  await expect(page.locator(`.port-layer.is-lifted .pipe:has(#clip-${at.id})`)).toHaveClass(/is-hover/);
+  await page.mouse.click(at.x, at.y);
+}
+
 test.describe.configure({ mode: "serial" });
 
 test.beforeAll(async ({ browser }) => {
@@ -126,7 +132,7 @@ test("2 · a wire let go on a table lands on its rows; the app's rows fill it th
 
 test("3 · Disconnect stops the flow; what's emitted after doesn't arrive; ⌘Z puts the wire back and it fills again", async () => {
   const at = await wirePoint(ada, TABLE);
-  await ada.mouse.click(at.x, at.y);
+  await pickWire(ada, at);
   const bar = ada.locator(`.wire-bar[data-wire-bar="${at.id}"]`);
   await expect(bar).toBeVisible();
   await expect(bar).toContainText("Parts feed");
@@ -201,7 +207,7 @@ test("5 · day: the port's card, the wired table with its lens, and the examples
 test("6 · #/design shows the samples, the chip's states and the lens bar, day and night", async () => {
   for (const when of ["day", "night"] as const) {
     await ada.emulateMedia({ colorScheme: when === "day" ? "light" : "dark" });
-    await ada.goto("/#/design");
+    await ada.goto("/#/design/more");
     const demo = ada.locator("[data-design-flows]");
     await demo.scrollIntoViewIfNeeded();
     await expect(demo.locator(".port-card")).toHaveCount(4);
@@ -218,7 +224,7 @@ test("7 · a wire's packets run when a value arrives, not while one is there; th
   for (const when of ["night", "day"] as const) {
     await ada.emulateMedia({ colorScheme: when === "day" ? "light" : "dark" });
     // the specimen: three wires, and Send puts a value on the third
-    await ada.goto("/#/design");
+    await ada.goto("/#/design/motion");
     const demo = ada.locator("[data-wire-states]");
     await demo.scrollIntoViewIfNeeded();
     await expect(demo.locator(".pipe.is-sending")).toHaveCount(0);
@@ -242,7 +248,7 @@ test("7 · a wire's packets run when a value arrives, not while one is there; th
     expect(await pipe.locator(".pipe-pulse").evaluate((el) => getComputedStyle(el).animationName), "no packets on a value that was already there").toBe("none");
     // its bar (a press on the wire) says what is on it, and nothing about when: nothing has arrived since the grid was opened
     const bar = ada.locator(`.wire-bar[data-wire-bar="${at.id}"]`);
-    await ada.mouse.click(at.x, at.y);
+    await pickWire(ada, at);
     await expect(bar).toBeVisible();
     await expect(bar.locator("[data-arrived]")).toHaveCount(0);
     await ada.mouse.click(30, 450);
@@ -259,7 +265,7 @@ test("7 · a wire's packets run when a value arrives, not while one is there; th
     await expect(feed.locator("[data-feed-when]"), "the table says when its rows came").toHaveText("just now");
     await expect(pipe).not.toHaveClass(/is-sending/, { timeout: 5000 });
     // and the wire says when, counting
-    await ada.mouse.click(at.x, at.y);
+    await pickWire(ada, at);
     await expect(bar.locator("[data-arrived]")).toHaveText(/^arrived (just now|\d+ s ago)$/);
     await ada.screenshot({ path: `${NEW}/05_grid-arrived-on-the-bar-${when}.png` });
     await ada.mouse.click(30, 450);

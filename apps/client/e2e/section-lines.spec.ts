@@ -150,7 +150,7 @@ for (const scheme of ["light", "dark"] as const) {
     test.skip(!!process.env.SHOTS_TAG, "the old line had no entry on the design page");
     mkdirSync(SHOTS, { recursive: true });
     const { context, page } = await person(browser, "Ada Test", "ada@normal.dev", "company", { colorScheme: scheme });
-    await page.goto("/#/design");
+    await page.goto("/#/design/more");
     const demo = page.locator('[data-design-section="Section lines"]');
     await demo.scrollIntoViewIfNeeded();
     await settle(page, 500);
