@@ -511,11 +511,10 @@
   user-select: text;
 }
 .neuron-note.is-why {
-  color: var(--color-mist);
+  color: var(--color-on-fill);
   padding: var(--space-3) var(--space-4);
-  border-left: 2px solid var(--color-warn);
-  background: var(--color-panel);
-  border-radius: 0 var(--radius-card) var(--radius-card) 0;
+  background: var(--color-warn);
+  border-radius: var(--radius-card);
 }
 .neuron-presses {
   display: flex;

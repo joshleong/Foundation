@@ -705,8 +705,10 @@
   background: color-mix(in srgb, var(--color-frost) 6%, transparent);
 }
 .side-pane .pane-low-row .pane-place.is-current::before {
-  background: var(--color-pulse-dim);
-  box-shadow: inset 2px 0 0 var(--color-pulse);
+  background: var(--color-pulse);
+}
+.side-pane .pane-low-row .pane-place.is-current {
+  color: var(--color-on-fill);
 }
 .side-pane .pane-low-row .pane-place.is-current:hover::before {
   background: color-mix(in srgb, var(--color-pulse) 18%, transparent);
@@ -915,9 +917,8 @@
 /* selected: the accent's tint and a 2 px bar at the pane's edge. Never the same as hover */
 .side-pane .space-row.is-current .space-open,
 .side-pane .pane-place.is-current {
-  background: var(--color-pulse-dim);
-  box-shadow: inset 2px 0 0 var(--color-pulse);
-  color: var(--color-frost);
+  background: var(--color-pulse);
+  color: var(--color-on-fill);
 }
 @media (hover: hover) {
   .side-pane .space-row.is-current .space-open:hover,
@@ -952,8 +953,8 @@
   box-shadow: none;
 }
 .side-pane .pane-today.is-current {
-  box-shadow: inset 2px 0 0 var(--color-agent);
-  background: var(--color-agent-dim);
+  background: var(--color-agent);
+  color: var(--color-on-fill);
 }
 .side-pane .pane-foot {
   border-top: 0;

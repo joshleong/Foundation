@@ -2422,21 +2422,56 @@ body.is-presenting .empty-cell {
   color: var(--color-dim);
   font-size: var(--text-11);
 }
-.agent-ring rect {
+/* an agent at work on a card: a halo of its colour standing behind the card (masked off the card itself, so it never
+   lies over the words), 2026-12-14, Josh: "thicker and more animated behind the object". A wide soft glow that
+   breathes, a 6 px band round the rim, and a light running round the band, once every 3.2 s. Reduced motion: the
+   band alone, still. */
+.agent-ring rect[data-out] {
   fill: none;
-  stroke: var(--color-agent);
-  stroke-width: 2;
-  animation: ring-breathe 2.4s var(--ease-out-soft) infinite;
 }
-@keyframes ring-breathe {
+.agent-ring-glow {
+  stroke: var(--color-agent);
+  stroke-width: 22;
+  filter: blur(9px);
+  opacity: 0.32;
+  animation: agent-ring-breathe 2.6s var(--ease-out-soft) infinite;
+}
+.agent-ring-band {
+  stroke: var(--color-agent);
+  stroke-width: 6;
+  opacity: 0.38;
+}
+.agent-ring-run {
+  stroke: var(--color-agent);
+  stroke-width: 6;
+  stroke-linecap: round;
+  stroke-dasharray: 16 84;
+  animation: agent-ring-run 3.2s linear infinite;
+}
+@keyframes agent-ring-breathe {
   0%,
   100% {
-    opacity: 0.9;
-    stroke-width: 2;
+    opacity: 0.18;
   }
   50% {
-    opacity: 0.35;
-    stroke-width: 5;
+    opacity: 0.42;
+  }
+}
+@keyframes agent-ring-run {
+  from {
+    stroke-dashoffset: 100;
+  }
+  to {
+    stroke-dashoffset: 0;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .agent-ring-glow,
+  .agent-ring-run {
+    animation: none;
+  }
+  .agent-ring-run {
+    display: none;
   }
 }
 

@@ -294,10 +294,9 @@ body.is-connecting .cad-gizmo {
   min-height: 22px;
   padding: 3px var(--space-3);
   border-radius: var(--radius-paper);
-  border-left: 2px solid var(--cad-ink);
-  background: var(--color-raise);
+  background: var(--cad-ink);
   box-shadow: var(--shadow-sheet);
-  color: var(--color-frost);
+  color: var(--color-on-fill);
   overflow-wrap: anywhere;
   cursor: pointer;
   pointer-events: auto;
@@ -627,11 +626,11 @@ body.is-connecting .cad-gizmo {
   margin: -14px 0 0 10px;
   padding: 0 var(--space-3);
   border: 0;
-  border-left: 2px solid var(--cad-ink);
   border-radius: var(--radius-paper);
-  background: var(--color-raise);
+  background: var(--cad-ink);
   box-shadow: var(--shadow-lift);
-  color: var(--color-frost);
+  color: var(--color-on-fill);
+  caret-color: var(--color-on-fill);
   font: 500 var(--text-12) / 1 var(--font-sans);
   outline: none;
 }

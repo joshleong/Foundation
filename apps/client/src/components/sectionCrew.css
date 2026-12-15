@@ -292,8 +292,8 @@ body.is-connecting .sec-crew,
 .agents-team.is-together {
   padding: var(--space-2) 0 var(--space-2) var(--space-4);
   border-radius: var(--radius-card);
-  background: color-mix(in srgb, var(--crew) 6%, transparent);
-  box-shadow: inset 2px 0 0 var(--crew);
+  background: color-mix(in srgb, var(--crew) 9%, transparent);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--crew) 30%, transparent);
 }
 .agents-team-label {
   display: block;
@@ -603,8 +603,6 @@ body.is-connecting .sec-crew,
   align-items: baseline;
   gap: var(--space-3);
   margin-top: var(--space-2);
-  padding-left: var(--space-3);
-  box-shadow: inset 2px 0 0 var(--crew);
   font: 400 var(--text-12) / 1.4 var(--font-sans);
 }
 .t3-work-title {

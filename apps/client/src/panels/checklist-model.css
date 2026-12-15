@@ -14,10 +14,22 @@
 .checklist-split .ckflow-card[data-ck-node] {
   cursor: pointer;
 }
-.ckflow-card[data-focus] {
-  box-shadow:
-    inset 0 0 0 1.5px var(--color-pulse),
-    inset 2px 0 0 var(--check-tone);
+/* the card picked for the model is the accent, whole, its words in the colour that reads on it */
+.ckflow .ckflow-card[data-focus] {
+  background: var(--color-pulse);
+  color: var(--color-on-fill);
+  box-shadow: none;
+}
+.ckflow .ckflow-card[data-focus] * {
+  color: inherit;
+  border-color: color-mix(in srgb, var(--color-on-fill) 35%, transparent);
+}
+.ckflow .ckflow-card[data-focus] :is(.ckflow-kind, .ckflow-detail, .ckflow-facts dt, .ckflow-clause, .ckflow-count, .ckflow-pct) {
+  color: color-mix(in srgb, var(--color-on-fill) 78%, transparent);
+}
+.ckflow .ckflow-card[data-focus] :is(.ckflow-state, .ckflow-badge, .ckflow-live, .ckflow-formula-col, .ckflow-formula-val, .ckflow-failing li) {
+  background: color-mix(in srgb, var(--color-on-fill) 16%, transparent);
+  box-shadow: none;
 }
 .ckflow-hazard[data-pickable] {
   cursor: pointer;
@@ -210,11 +222,9 @@
   padding: 3px 8px 3px 10px;
   border: 0;
   border-radius: 8px;
-  background: color-mix(in srgb, var(--color-raise) 92%, transparent);
-  box-shadow:
-    inset 0 0 0 1px var(--color-line),
-    inset 2.5px 0 0 var(--tone);
-  color: inherit;
+  background: var(--tone);
+  box-shadow: var(--shadow-sheet);
+  color: var(--color-on-fill);
   font: inherit;
   text-align: left;
   cursor: pointer;
@@ -229,8 +239,8 @@
 .ckmodel-callout:hover,
 .ckmodel-callout[data-focus] {
   box-shadow:
-    inset 0 0 0 1.5px var(--color-pulse),
-    inset 2.5px 0 0 var(--tone);
+    0 0 0 2px var(--color-raise),
+    0 0 0 3.5px var(--tone);
 }
 .ckmodel-callout b {
   font-family: var(--font-grid);
@@ -242,13 +252,10 @@
 }
 .ckmodel-callout span {
   font-size: var(--text-11);
-  color: var(--color-dim);
+  color: color-mix(in srgb, var(--color-on-fill) 82%, transparent);
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
-}
-.ckmodel-callout[data-tone="fail"] span {
-  color: var(--tone-fail);
 }
 .ckmodel-more {
   position: absolute;

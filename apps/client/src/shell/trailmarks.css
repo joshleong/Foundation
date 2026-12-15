@@ -10,15 +10,12 @@
   z-index: 0;
 }
 
-/* the trace: a thin line along the card's left edge, just outside it */
+/* the trace: a faint ring round the whole card, just outside it (never a stripe on one side: DESIGN, no edge accents) */
 .trail-edge {
   position: absolute;
-  left: calc(-1 * var(--space-2) - 1px);
-  top: var(--space-3);
-  bottom: var(--space-3);
-  width: 2px;
-  border-radius: var(--radius-pill);
-  background: var(--trail-tone, var(--color-agent));
+  inset: calc(-1 * var(--space-1) - 1px);
+  border-radius: calc(var(--radius-card) + var(--space-1) + 1px);
+  box-shadow: 0 0 0 1.5px color-mix(in srgb, var(--trail-tone, var(--color-agent)) 55%, transparent);
 }
 
 /* fading by age, in steps: under 5 min, under an hour, under a day, under 7 days */

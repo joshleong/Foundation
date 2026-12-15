@@ -606,8 +606,9 @@
   text-wrap: pretty;
 }
 .slack-msg.is-ours p {
-  border-left: 2px solid var(--color-pulse);
-  padding-left: var(--space-2);
+  padding: var(--space-1) var(--space-2);
+  border-radius: var(--radius-paper);
+  background: var(--color-pulse-dim);
 }
 .slack-msg a {
   color: var(--color-pulse);

@@ -212,17 +212,13 @@
   padding: var(--space-3) var(--space-4) var(--space-4);
   border-radius: var(--radius-card);
   background: var(--color-raise);
-  box-shadow:
-    inset 0 0 0 1px var(--color-line),
-    inset 2px 0 0 var(--check-tone);
+  box-shadow: inset 0 0 0 1px var(--color-line);
 }
 .ckflow-card.is-rule {
   background: color-mix(in srgb, var(--color-raise) 70%, var(--color-carrier));
 }
 .ckflow-card.is-hot {
-  box-shadow:
-    inset 0 0 0 1px var(--color-line-strong),
-    inset 2px 0 0 var(--check-tone);
+  box-shadow: inset 0 0 0 1px var(--color-line-strong);
 }
 .ckflow-card-top {
   display: flex;

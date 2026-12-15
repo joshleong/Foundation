@@ -199,8 +199,10 @@
   flex-direction: column;
   gap: var(--space-2);
   margin: var(--space-2) 0;
-  padding: var(--space-1) 0 var(--space-1) var(--space-4);
-  box-shadow: inset 2px 0 0 var(--color-line-strong);
+  padding: var(--space-2) var(--space-3);
+  border: 1px solid var(--color-line);
+  border-radius: var(--radius-card);
+  background: var(--color-raise);
 }
 .chat-forwarded-head {
   min-width: 0;

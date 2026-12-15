@@ -149,3 +149,40 @@ test("the allowlist has no stale entries", () => {
 test("component CSS never transitions background or color (they lag the night fade)", () => {
   assert.deepEqual(transitions, []);
 });
+
+/**
+ * No card is accented by a stripe on its left edge (2026-12-14, Josh: "Don't ever use the accented cards with the color
+ * at the left side, if it needs to be highlighted, make the full card the accent color and use a contrasting color like
+ * white if its a deep color. Keep this as a serious design rule."). A left border thicker than a hairline, or a box
+ * shadow pushed in from the left, is refused; a thing that must stand out takes the accent whole, its words in
+ * --color-on-fill. What draws a line that is not a card's edge stays, each named with why.
+ */
+const EDGE_LINES: Array<{ file: string; selector: string; why: string }> = [
+  { file: "timeline/timeline.css", selector: ".tl-playhead", why: "the timeline's playhead: a line through time, not a card" },
+  { file: "panels/review.css", selector: ".review-playhead", why: "a film's playhead: a line through time, not a card" },
+  { file: "App.css", selector: ".grid-line-v", why: "the grid's own dashed column line, not a card" },
+  { file: "App.css", selector: ".flow-edge", why: "a dashed wire between flow nodes, not a card" },
+  { file: "App.css", selector: ".rich-kind-label.is-quote", why: "a quote's mark in the style picker: the typographic quote bar" },
+  { file: "App.css", selector: ".note-rendered blockquote", why: "a quoted passage in a note's words: the typographic quote bar" },
+  { file: "shell/shell.css", selector: ".s-steps", why: "the thread running down a list of steps, not a card's edge" },
+  { file: "timeline/timeline.css", selector: ".tl-marker", why: "a dashed mark standing at a moment on the timeline, not a card" },
+];
+function edgeStripes(): string[] {
+  const out: string[] = [];
+  for (const file of css) {
+    const src = stripCss(readFileSync(join(SRC, file), "utf8").replace(/\r\n/g, "\n"));
+    for (const d of declarations(src)) {
+      const v = d.value.trim();
+      const border = /^border-left(-width)?$/.test(d.prop) && /(^|\s)(1\.[5-9]|[2-9]|\d{2})(\.\d+)?px\b/.test(v) && !/^\S+\s+\S+\s+transparent$/.test(v);
+      const shadow = d.prop === "box-shadow" && /(^|,)\s*inset\s+(0?\.\d*[1-9]|[1-9][\d.]*)px\s+0(px)?\s+0(px)?\s/.test(v);
+      if (!border && !shadow) continue;
+      if (EDGE_LINES.some((e) => e.file === file && d.selector.split(",").some((s) => s.trim().startsWith(e.selector)))) continue;
+      out.push(`${file}:${lineOf(src, d.at)} ${d.selector} { ${d.prop}: ${v.slice(0, 60)} }`);
+    }
+  }
+  return out;
+}
+
+test("no card wears a stripe on its left edge: what stands out takes the accent whole", () => {
+  assert.deepEqual(edgeStripes(), [], "a left-edge accent: fill the whole card in the accent (words in --color-on-fill), or drop it");
+});

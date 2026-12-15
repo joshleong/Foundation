@@ -152,7 +152,6 @@
   border-radius: var(--radius-card);
   background: var(--color-raise);
   box-shadow:
-    inset 3px 0 0 var(--check-tone),
     0 0 0 1px var(--color-line),
     var(--shadow-sheet);
 }
