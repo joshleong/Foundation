@@ -32,7 +32,9 @@ pub mod exchange;
 pub mod files;
 pub mod hub;
 pub mod meet;
+mod section_page;
 pub mod preview;
+pub mod section;
 pub mod util;
 pub mod whereabouts;
 pub mod ws;
@@ -124,11 +126,19 @@ pub fn app(st: St) -> Router {
         .route("/api/whereabouts", get(whereabouts::route))
         .route("/chat", get(ws::upgrade))
         .route("/meet/{host}/{room}", get(meet::landing))
+        .route("/grid/company/meetings", get(section_page::landing))
+        .route("/grid/assets/meeting.js", get(section_page::client))
+        .route("/grid/assets/peer.js", get(section_page::peer))
+        .route("/grid/assets/meeting.css", get(section_page::css))
+        .route("/grid/assets/tokens.css", get(section_page::tokens))
         .route("/meet/client.js", get(meet::script))
         .route("/meet/style.css", get(meet::style))
         .route("/api/meet", get(meet::account))
         .route("/api/meet/calendar", post(calendar::begin))
         .route("/api/meet/calendar/status", post(calendar::status))
+        .route("/api/sections/{room}", get(section::read))
+        .route("/api/sections/{room}/presence", post(section::presence))
+        .route("/api/sections/{room}/notes", post(section::notes))
         .layer(middleware::from_fn_with_state(st.clone(), auth::cookie_origin_guard))
         .layer(cors)
         .with_state(st)

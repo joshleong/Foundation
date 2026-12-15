@@ -114,7 +114,7 @@
       "milestone": "huddles",
       "area": "huddles",
       "status": "review",
-      "body": "Copy a meeting link, admit a ChatForm guest, drag your video onto the grid and replay a recorded session with roster avatars. Two browsers exchanged media through a local ChatForm handshake. Desktop speech and camera and mic tracks were checked on Windows. Check a shared link between two networks and delivery to real invitees."
+      "body": "Open a video stack on a Grid, use the pill to share its section, and preview the topic and destination. The same link was tested with three accounts, including a Grid member blocked from a private recording. Two browsers exchanged media, recorded, moved video and replayed agent voices. Three browsers exchanged media in the team section on a local ChatForm server. Verify a call on separate team devices."
     },
     {
       "id": "table-spreadsheet",

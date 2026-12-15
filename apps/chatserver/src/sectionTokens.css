@@ -1,0 +1,210 @@
+/* Generated from packages/ui/src/tokens.css by node apps/chatserver/section-tokens.mjs */
+@property --night {
+  syntax: "<number>";
+  inherits: true;
+  initial-value: 0;
+}
+@property --night-hard {
+  syntax: "<number>";
+  inherits: true;
+  initial-value: 0;
+}
+
+/* .f-day re-declares every token with night pinned off: a surface that is
+   always paper, whatever the room (the sign-in page). .f-paper re-declares them
+   as they are (following night): paper again inside a themed surface, such as a
+   panel that opens out of a pane in the room. */
+:root,
+.f-day,
+.f-night,
+.f-paper {
+  /* surfaces — paper by day, graphite by night (greys only: the work brings the colour) */
+  --color-void: color-mix(in srgb, #0f0f10 calc(var(--night) * 100%), #f6f3ec);
+  --color-abyss: color-mix(in srgb, #171718 calc(var(--night) * 100%), #fcfbf7);
+  --color-panel: color-mix(in srgb, #131314 calc(var(--night) * 100%), #efece3);
+  --color-raise: color-mix(in srgb, #1f1f21 calc(var(--night) * 100%), #ffffff);
+  /* a card's carrier (DESIGN §5 Card chrome): the light grey its chrome and a 4 px rim make round the white face
+     while the chrome is out, and a section's head under the pointer; a step under the face by day, over it by night */
+  --color-carrier: color-mix(in srgb, #2b2b2e calc(var(--night) * 100%), #ebe8e1);
+  /* the carrier where a hand can pull the card to a size (2026-12-08, Josh: "use the dark grey background to also be
+     the resize visualization instead of the corner"): the rim's side or corner under the pointer, a step past the carrier */
+  --color-carrier-grab: color-mix(in srgb, #4a4a4f calc(var(--night) * 100%), #cfcbc1);
+  /* the carrier of the card that is picked (2026-12-11, Josh: "potentially darken grey a bit"): half way to the grab */
+  --color-carrier-picked: color-mix(in srgb, #36363a calc(var(--night) * 100%), #e0dcd3);
+  /* the carrier while the interface is hidden (presenting): half way back to the face ("a more faded out version") */
+  --color-carrier-faint: color-mix(in srgb, var(--color-carrier) 45%, var(--color-raise));
+
+  /* ink, lines and accents flip hard at the midpoint so contrast holds */
+  --color-line: color-mix(in srgb, rgb(255 255 255 / 0.12) calc(var(--night-hard) * 100%), rgb(32 30 25 / 0.14));
+  --color-line-strong: color-mix(in srgb, rgb(255 255 255 / 0.26) calc(var(--night-hard) * 100%), rgb(32 30 25 / 0.26));
+  /* the hairline round a card's white face and round a section (2026-12-08, Josh: "the stroke on the white card can be
+     even more subtle … the section lines a little more subtle and clean"): under --color-line; the tone step and the
+     card's one shadow carry the edge */
+  --color-face-line: color-mix(in srgb, rgb(255 255 255 / 0.1) calc(var(--night-hard) * 100%), rgb(32 30 25 / 0.1));
+  --color-frost: color-mix(in srgb, #ededed calc(var(--night-hard) * 100%), #201e19);
+  --color-mist: color-mix(in srgb, #a3a3a3 calc(var(--night-hard) * 100%), #5f5b51);
+  --color-dim: color-mix(in srgb, #868686 calc(var(--night-hard) * 100%), #6f6a5d);
+  --color-pulse: color-mix(in srgb, #f2f2f2 calc(var(--night-hard) * 100%), #325bb4);
+  --color-volt: color-mix(in srgb, #c4c4c4 calc(var(--night-hard) * 100%), #27488f);
+  --color-pulse-dim: color-mix(in srgb, rgb(255 255 255 / 0.1) calc(var(--night-hard) * 100%), rgb(50 91 180 / 0.1));
+  --color-moss: color-mix(in srgb, #8c8c8c calc(var(--night-hard) * 100%), #2e5d43);
+  --color-ok: color-mix(in srgb, #d9d9d9 calc(var(--night-hard) * 100%), #287850);
+  --color-warn: color-mix(in srgb, #f5c542 calc(var(--night-hard) * 100%), #995c02);
+  --color-bad: color-mix(in srgb, #f27a3a calc(var(--night-hard) * 100%), #b3261e);
+
+  /* Foundation's two additions: the agent layer and the data wires */
+  --color-agent: color-mix(in srgb, #8f76ee calc(var(--night-hard) * 100%), #6858d3);
+  /* text and marks on a solid state, accent or person colour: white in any room (the fills are saturated) */
+  --color-on-fill: color-mix(in srgb, #121212 calc(var(--night-hard) * 100%), #fff);
+  /* type drawn straight over a picture or the Shiba's room (Today's panel): white in any room, on --color-room-shade */
+  --color-over-room: #fff;
+  --color-room-shade: #14110c;
+  /* a gloss on a raised bead (ports): stays light at night, like the highlight inside --shadow-lift */
+  --color-highlight: rgb(255 255 255 / 0.6);
+  /* pure black/white 10% inset outline for content images (no warm-ink fringe on photos) */
+  --color-media-outline: color-mix(in srgb, rgb(255 255 255 / 0.1) calc(var(--night-hard) * 100%), rgb(0 0 0 / 0.1));
+  --color-agent-dim: color-mix(in srgb, rgb(143 118 238 / 0.16) calc(var(--night-hard) * 100%), rgb(104 88 211 / 0.1));
+  /* the crew: six agents told apart, all from the agent's violet family (an agent is always violet) */
+  --color-crew-0: var(--color-agent);
+  --color-crew-1: color-mix(in srgb, #7b8cf4 calc(var(--night-hard) * 100%), #4f5fd0);
+  --color-crew-2: color-mix(in srgb, #c084f0 calc(var(--night-hard) * 100%), #9a4fc4);
+  --color-crew-3: color-mix(in srgb, #e07ac0 calc(var(--night-hard) * 100%), #a8488f);
+  --color-crew-4: color-mix(in srgb, #a99bff calc(var(--night-hard) * 100%), #4a3fa8);
+  --color-crew-5: color-mix(in srgb, #b0a8e8 calc(var(--night-hard) * 100%), #6f6aa8);
+  --color-wire: var(--color-pulse);
+  --color-wire-formula: var(--color-ok);
+
+  /* data-viz slots, in order */
+  --viz-1: color-mix(in srgb, #3f97d6 calc(var(--night-hard) * 100%), #325bb4);
+  --viz-2: color-mix(in srgb, #c97a1c calc(var(--night-hard) * 100%), #c07a10);
+  --viz-3: color-mix(in srgb, #27a877 calc(var(--night-hard) * 100%), #2e7d54);
+  --viz-4: color-mix(in srgb, #8f76ee calc(var(--night-hard) * 100%), #6b5bd6);
+  --viz-5: color-mix(in srgb, #2ab0be calc(var(--night-hard) * 100%), #1f8f9c);
+  --viz-6: color-mix(in srgb, #d8628f calc(var(--night-hard) * 100%), #b3476e);
+  --viz-7: color-mix(in srgb, #8ea0b8 calc(var(--night-hard) * 100%), #64748b);
+  --viz-8: color-mix(in srgb, #b39cff calc(var(--night-hard) * 100%), #8b7ae6);
+  /* a model's axes (cad/CadGizmo.tsx): red, green and blue as every CAD tool draws them, the same in any room; white
+     letters stand on them */
+  --axis-x: #c8443a;
+  --axis-y: #38864a;
+  --axis-z: #2f6fd8;
+
+  /* type */
+  --font-display: "Foundation Flags", "Lufga", "Hanken Grotesk Variable", "Hanken Grotesk", system-ui, sans-serif;
+  --font-sans: "Foundation Flags", "Hanken Grotesk Variable", "Hanken Grotesk", system-ui, -apple-system, "Segoe UI", sans-serif;
+  --font-code: "Foundation Flags", "Cascadia Code", "SF Mono", ui-monospace, Menlo, Consolas, monospace;
+  /* the ASCII wind's own stack, so page characters and wind glyphs share one face */
+  --font-grid: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", "Courier New", monospace;
+  --text-11: 11px;
+  --text-12: 12px;
+  --text-13: 13px;
+  --text-14: 14px;
+  --text-16: 16px;
+  --text-20: 20px;
+  --text-24: 24px;
+  --text-32: 32px;
+  /* the Shiba's words on Today: the one size above 32, for a voice set in type */
+  --text-40: 40px;
+  /* a note's text sizes (small, large, extra large, huge): how its words are set against the note's own type */
+  --note-scale-s: 0.85;
+  --note-scale-l: 1.4;
+  --note-scale-xl: 2;
+  --note-scale-xxl: 3;
+  --track-caps: 0.08em;
+  --track-eyebrow: 0.22em;
+
+  /* space: 2 4 8 12 16 24 32 */
+  --space-1: 2px;
+  --space-2: 4px;
+  --space-3: 8px;
+  --space-4: 12px;
+  --space-5: 16px;
+  --space-6: 24px;
+  --space-7: 32px;
+
+  /* radii discipline: paper 3 · card 5 · pane 8 · pill 999 — nothing in between; corners stay quiet. One exception,
+     the agents' thought bubbles (2026-12-10, Josh: "make the thought bubbles more rounded like his agent tag"): a pill
+     while it is one line, and as round as a pill's end once it wraps */
+  --radius-paper: 3px;
+  --radius-card: 5px;
+  --radius-pane: 8px;
+  --radius-bubble: 18px;
+  --radius-pill: 999px;
+
+  /* heights */
+  --h-pill: 28px;
+  --h-control: 32px;
+  --h-bar: 48px;
+  /* under a finger (pointer: coarse): the least a press measures on each side, and the least between two presses */
+  --touch-min: 44px;
+  --touch-gap: 8px;
+  /* what lies behind a sheet or a dialog, dimmed: ink at a tenth, so it follows day and night */
+  --scrim: color-mix(in srgb, var(--color-frost) 10%, transparent);
+
+  /* shadows */
+  --shadow-sheet: 0 4px 12px -6px rgb(15 18 22 / 0.12), 0 1px 0 0 rgb(15 18 22 / 0.05);
+  --shadow-lift: 0 1px 0 rgb(255 255 255 / 0.6) inset, 0 1px 0 rgb(32 30 25 / 0.06), 0 14px 28px -12px rgb(32 30 25 / 0.3);
+  --shadow-glass: inset 0 1px 0 rgb(255 255 255 / 0.38), 0 14px 40px -18px rgb(0 0 0 / 0.5);
+  --shadow-pane: inset 0 1px 0 rgb(255 255 255 / 0.3), 0 24px 50px -20px rgb(0 0 0 / 0.5);
+
+  /* glass */
+  --glass-fill: color-mix(in srgb, var(--color-abyss) 72%, transparent);
+  --glass-fill-strong: color-mix(in srgb, var(--color-abyss) 86%, transparent);
+  --glass-edge: color-mix(in srgb, var(--color-frost) 14%, transparent);
+  --glass-blur: blur(18px) saturate(1.4);
+  /* light glass over a room (a picture, Today's Shiba): a white veil, a white edge, a lit top; white words on it.
+     The neuron view's agent bubbles (DESIGN.md, wires row 12s) */
+  --glass-light-fill: color-mix(in srgb, var(--color-over-room) 16%, transparent);
+  --glass-light-edge: color-mix(in srgb, var(--color-over-room) 34%, transparent);
+  --shadow-glass-light: inset 0 1px 0 color-mix(in srgb, var(--color-over-room) 50%, transparent), 0 10px 28px -14px color-mix(in srgb, var(--color-room-shade) 55%, transparent);
+  /* a window onto the grid (the open tab): soft enough that the dots still read through, enough to hush what passes */
+  --glass-blur-thin: blur(1.5px);
+
+  /* motion — CSS easings; springs live in motion.ts */
+  --ease-out-soft: cubic-bezier(0.22, 1, 0.36, 1);
+  --ease-land: cubic-bezier(0.16, 1, 0.3, 1);
+  --ease-move: cubic-bezier(0.2, 0.8, 0.2, 1);
+  --ease-spring: cubic-bezier(0.22, 1.4, 0.36, 1);
+  --ease-settle: cubic-bezier(0.22, 1.3, 0.36, 1);
+  /* What is selected on the canvas (2026-12-11, Josh: "remove blue stroke selection from primitive outlines. Need to
+     lift primitives a bit when selected, provide some nuanced shadow, and potentially darken grey a bit"): a picked
+     card comes up off the paper by --lift-picked on --shadow-picked (a contact shade, a near one and a wide soft one)
+     and its carrier takes --color-carrier-picked. Nothing is drawn round it. A section, a tab and a plan card lie in
+     the paper and can't come up off it: theirs is one hairline in ink (--ring-ink), never the accent. */
+  --lift-picked: -2px;
+  /* the card under the pointer comes up as far, on a lighter shade, so the eye rests on it for a moment (2026-12-13, Josh:
+     "bring up the card a little bit and focus on it for a moment when the mouse hovers over") */
+  --shadow-hover: 0 1px 2px color-mix(in srgb, var(--color-room-shade) 8%, transparent), 0 10px 22px -10px color-mix(in srgb, var(--color-room-shade) calc(18% + 26% * var(--night)), transparent);
+  --shadow-picked: 0 1px 2px color-mix(in srgb, var(--color-room-shade) 10%, transparent), 0 8px 16px -6px color-mix(in srgb, var(--color-room-shade) calc(14% + 22% * var(--night)), transparent), 0 26px 44px -18px color-mix(in srgb, var(--color-room-shade) calc(24% + 36% * var(--night)), transparent);
+  --ring-w: 1px;
+  --ring-ink: color-mix(in srgb, var(--color-frost) 42%, transparent);
+  /* one card lying on another (a pile of pictures): the shade the upper one drops on the one under it, close and
+     soft, the same by day and at night (a shadow is dark in any room) */
+  /* a small floating pill (a pile's menu): its glass edge, a contact shade under it and a soft one round it */
+  --shadow-pill: inset 0 1px 0 rgb(255 255 255 / 0.12), 0 1px 1px color-mix(in srgb, var(--color-room-shade) 12%, transparent), 0 10px 26px -12px color-mix(in srgb, var(--color-room-shade) 34%, transparent);
+  --shadow-pile: 0 1px 1px color-mix(in srgb, var(--color-room-shade) 12%, transparent), 0 10px 24px -10px color-mix(in srgb, var(--color-room-shade) 36%, transparent);
+  --dur-press: 80ms;
+  --dur-quick: 160ms;
+  --dur-pane: 280ms;
+  /* a card's chrome coming up under the pointer (2026-12-13, Josh: "still snappy, but soft on the landing"): quick out of
+     the edge, a long gentle settle, no overshoot */
+  --dur-land: 240ms;
+  --dur-lift: 350ms;
+  --dur-rise: 800ms;
+
+  color-scheme: light;
+}
+
+html {
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+  text-underline-position: from-font;
+  transition:
+    --night 1.4s var(--ease-out-soft),
+    --night-hard 0.5s var(--ease-out-soft);
+}
+html.is-night {
+  --night: 1;
+  --night-hard: 1;
+  color-scheme: dark;
+}

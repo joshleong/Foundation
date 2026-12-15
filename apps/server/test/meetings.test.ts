@@ -101,3 +101,50 @@ test("a grid meeting is a single draft and one transcript, with a person's exact
   assert.deepEqual(read.session.lines.filter((l) => /airflow|will test/.test(l.text)).map((l) => l.speaker), ["Maya", "Eli"]);
   await assert.rejects(request(outsider, undefined, "/transcript"), { status: 404 });
 });
+
+test("a section is open by default, private drafts restrict the audience and only the organizer can change it", async () => {
+  const owner = upsertUser("organizer@example.test", "Organizer");
+  const invitee = upsertUser("invited@example.test", "Invited");
+  const other = upsertUser("member@example.test", "Grid member");
+  const boardId = createBoardRow("Product");
+  for (const user of [owner, invitee, other]) setMember(boardId, user.id, "owner");
+  const ctx = { boardId, userId: owner.id, actor: "Organizer" };
+  const data = { name: "First look", starts_at: "2090-04-02T10:30:00Z", attendees: ["INVITED@example.test"],
+    agenda: "Review the prototype together.", request_id: "open-room" };
+  const { mayEnterMeeting } = await import("../src/meetingAccess.ts");
+  const { meetingInviteRoutes } = await import("../src/meetingInvites.ts");
+  meetingInviteRoutes(router);
+  const { id } = await runTool(ctx, "schedule_meeting", data) as { id: string };
+  assert.ok(mayEnterMeeting(other, boardId, id));
+  const revise = (args: object, user = owner) => runTool({ ...ctx, userId: user.id }, "schedule_meeting", {
+    ...data, huddle: id, private: true, ...args,
+  });
+  await assert.rejects(revise({ request_id: "take-over" }, other), { status: 403 });
+  await revise({ request_id: "restrict" });
+  assert.equal(mayEnterMeeting(other, boardId, id), false);
+  assert.ok(mayEnterMeeting(invitee, boardId, id));
+  assert.ok(mayEnterMeeting(owner, boardId, id));
+  const panel = boardMaps(getBoard(boardId).doc).objects.get(id);
+  assert.doesNotMatch(JSON.stringify(panel), /invited@|First look|prototype/i);
+  const request = async (user: typeof owner, suffix = "") => {
+    const path = "/api/boards/" + boardId + "/meetings/" + id + suffix;
+    const route = router.match("GET", path)!;
+    const req = Object.assign(Readable.from([]), {
+      params: route.params, headers: { authorization: "Bearer " + createSession(user.id, 60000, "app") }, url: path, query: new URLSearchParams(),
+    }) as unknown as Req;
+    return await route.handler(req, {} as never) as { gridName: string; draft: { agenda: string }; link: string };
+  };
+  const review = await request(owner);
+  assert.equal(review.gridName, "Product");
+  assert.equal(review.draft.agenda, data.agenda);
+  assert.equal(new URL(review.link).searchParams.get("focus"), id);
+  await assert.rejects(request(invitee), { status: 403 });
+  await assert.rejects(request(owner, "/invite"), { status: 403 });
+  await assert.rejects(request(other, "/transcript"), { status: 403 });
+  await assert.rejects(runTool({ ...ctx, userId: other.id }, "huddle_transcript", { huddle: id }), { status: 403 });
+  await assert.rejects(revise({ request_id: "reopen", private: false }, other), { status: 403 });
+  run("insert into huddle_sessions (id,huddle_id,board_id,started_at,ended_at,people_json) values (?,?,?,?,?,?)",
+    "hs_closed_private", id, boardId, 1, 2, "[]");
+  await assert.rejects(revise({ request_id: "publish", private: false }), { status: 409 });
+  await assert.rejects(revise({ request_id: "more", attendees: [other.email] }), { status: 409 });
+});

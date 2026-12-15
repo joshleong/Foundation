@@ -21,12 +21,14 @@ const approval = z.object({
 // One server-rendered message for preview and delivery. Never interpret a title from a draft
 // as mentions, mrkdwn, a second join link or a bidirectional override.
 function invitation(req: Req) {
-  const { user, board, portal, draft, link, shareable } = review(req);
+  const { user, board, portal, draft, link, gridName, sectionName, shareable } = review(req);
   if (!draft) throw new HttpError(409, "Save the meeting first.");
+  if (draft.private) throw new HttpError(403, "Invite private meeting guests by email from Calendar.");
   const local = config.devLogin && /^https?:\/\/(?:localhost|127\.0\.0\.1|\[::1\])(?::\d+)?\//.test(link);
   if (!shareable && !local) throw new HttpError(409, "Set a shared HTTPS client address before inviting people.");
   const slackDemo = config.devLogin && /^http:\/\/127\.0\.0\.1:\d+\/?$/.test(process.env.SLACK_API_BASE ?? "");
-  const title = draft.name.replace(/(?:https?:\/\/|www\.)\S+/gi, "").replace(/[<>@&|\u0060*_~\[\]\\\u202a-\u202e\u2066-\u2069]/g, " ").replace(/\s+/g, " ").trim() || "Grid meeting";
+  const plain = (value: string) => value.replace(/(?:https?:\/\/|www\.)\S+|\S+@\S+\.\S+/gi, "").replace(/[<>@&|\u0060*_~\[\]\\\u202a-\u202e\u2066-\u2069]/g, " ").replace(/\s+/g, " ").trim();
+  const title = plain(draft.name) || "Grid meeting";
   let when: string;
   try {
     when = new Date(draft.startsAt).toLocaleString("en-US", {
@@ -36,9 +38,11 @@ function invitation(req: Req) {
   } catch {
     throw new HttpError(400, "Choose a valid time zone.");
   }
-  const access = new URL(link).pathname.startsWith("/meet/") ? "ChatForm sign-in and host approval" : "grid access required";
-  const text = title + "\n" + when + " · " + draft.durationMinutes + " min\nJoin in Foundation (" + access + ")\n" + link;
-  return { user, board, portal, preview: { text, revision: draft.revision, shareable, slackDemo } };
+  const guest = new URL(link).pathname.startsWith("/meet/");
+  const location = guest ? "Join the call in ChatForm · host approval required" :
+    [plain(gridName).slice(0, 120), plain(sectionName).slice(0, 120), "Grid access required"].filter(Boolean).join("  /  ");
+  const text = [title, when + " · " + draft.durationMinutes + " min", plain(draft.agenda ?? ""), location, link].filter(Boolean).join("\n");
+  return { user, board, portal, preview: { text, link, gridName, sectionName, revision: draft.revision, shareable, slackDemo } };
 }
 
 // Slack does not make retries safe. Reserve the request before posting and keep an

@@ -32,6 +32,7 @@ setMember(boardId, eli.id, "viewer");
 run("update users set role='viewer' where id=?", eli.id);
 const draft = await runTool({ boardId, userId: maya.id, actor: "Agent" }, "schedule_meeting", {
   name: "Test <!channel> @everyone <@U123> https://other.example.test",
+  agenda: "Pick a finish. <@team> https://other.example.test/ hidden@example.test",
   attendees: ["hidden@example.test"], starts_at: "2090-04-01T09:00:00-10:00", request_id: "draft",
 }) as { id: string; link: string };
 const path = "/api/boards/" + boardId + "/meetings/" + draft.id + "/invite";
@@ -47,6 +48,8 @@ async function invite(body?: object, token = person) {
 test("only an editor can confirm the exact meeting and privately invite a person once", async () => {
   const { text, revision } = await invite();
   assert.match(text, /9:00 AM/);
+  assert.match(text, /Pick a finish/);
+  assert.match(text, /Studio  \/  Workspace  \/  Grid access required/);
   assert.ok(text.endsWith(draft.link));
   assert.doesNotMatch(text, /@|<|>|hidden|discard|other\.example/);
   const body = { text, revision, kind: "person", id: eli.id, confirm: true, request_id: "invite" };

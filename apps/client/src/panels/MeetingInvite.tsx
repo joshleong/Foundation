@@ -5,20 +5,26 @@ import { api, ApiError } from "../lib/api";
 import { activeBoard } from "../sync/board";
 import { SlackGuide } from "../chat/tabs/SlackGuide";
 import { chatApi, CHAT_REMOTE, CHAT_SERVER_NAME } from "../chat/server";
-import { IconSend } from "../chat/Icons";
+import { IconSend, IconAt, IconHash } from "../chat/Icons";
 import { MeetingGlyph } from "./MeetingGlyph";
 import { shareTargets } from "../chat/logic";
 
-type Service = "ChatForm" | "Slack";
+export type MeetingService = "ChatForm" | "Slack";
 type Target = { kind: "channel" | "person" | "slack" | "slack-person"; id: string; label: string };
-type Preview = { text: string; revision: string; shareable: boolean; slackDemo: boolean };
+type Preview = {
+  text: string; revision: string; shareable: boolean; slackDemo: boolean;
+  gridName?: string; sectionName?: string; link?: string;
+};
 type Options = { preview: Preview; targets: Target[]; account?: string };
-type Props = { path: string; revision: string; service: Service; onBack(): void; sample?: Options; createLink?: ReactNode };
+type Props = {
+  path: string; revision: string; service: MeetingService; onBack(): void;
+  onSent?(label: string): void; sample?: Options; createLink?: ReactNode;
+};
 type Directory = { channels: ChatChannelView[]; people: ChatParty[] };
 
 class SlackSetupError extends Error {}
 
-async function loadOptions(url: string, service: Service, revision: string): Promise<Options> {
+async function loadOptions(url: string, service: MeetingService, revision: string): Promise<Options> {
   const preview = await api<Preview>(url);
   if (preview.revision !== revision) throw new Error("This meeting changed. Reopen Schedule to review it.");
   if (service === "Slack") {
@@ -75,7 +81,14 @@ async function sendInvite(url: string, target: Target, preview: Preview, request
   await chatApi("/api/chat/channels/" + encodeURIComponent(id) + "/messages", { method: "POST", json: { text, request_id } });
 }
 
-export function MeetingInvite({ path, revision, service, onBack, sample, createLink }: Props) {
+const direct = (target: Target) => target.kind === "person" || target.kind === "slack-person";
+
+function previewDestination({ gridName, sectionName, link }: Preview) {
+  if (link && new URL(link).pathname.startsWith("/meet/")) return "ChatForm guest · Meeting only";
+  return [gridName, sectionName].filter(Boolean).join(" / ") || "Grid access required";
+}
+
+export function MeetingInvite({ path, revision, service, onBack, onSent, sample, createLink }: Props) {
   const url = path + "/invite?zone=" + encodeURIComponent(Intl.DateTimeFormat().resolvedOptions().timeZone);
   const [options, setOptions] = useState(sample);
   const [index, setIndex] = useState(sample ? "0" : "");
@@ -103,6 +116,7 @@ export function MeetingInvite({ path, revision, service, onBack, sample, createL
     try {
       await sendInvite(url, target, options.preview, requestId);
       setState("sent");
+      onSent?.(target.label);
     } catch (e) {
       setError(e as Error);
       setState("ready");
@@ -116,25 +130,36 @@ export function MeetingInvite({ path, revision, service, onBack, sample, createL
       {createLink}
     </div>}
     {options && <>
-      <label>Send to
-        <select className="meeting-topics" aria-label="Send to" value={index} disabled={busy} onChange={(e) => {
-          setIndex(e.target.value);
-          setState("ready");
-          setError(undefined);
-          setRequestId(uid("invite"));
-        }}>
-          <option value="" disabled>Choose a person or channel</option>
-          {options.targets.map((t, i) => <option key={t.kind + t.id} value={i}>{t.label}</option>)}
-        </select>
-      </label>
-      {options.account && <p>As {options.account}</p>}
+      <div className="meeting-recipient">
+        <label>Send to
+          <select className="meeting-topics" aria-label="Send to" value={index} disabled={busy} onChange={(e) => {
+            setIndex(e.target.value);
+            setState("ready");
+            setError(undefined);
+            setRequestId(uid("invite"));
+          }}>
+            <option value="" disabled>Choose a person or channel</option>
+            {[true, false].map((people) => options.targets.some((t) => direct(t) === people) &&
+              <optgroup key={String(people)} label={people ? "People" : "Channels and groups"}>
+                {options.targets.map((t, i) => direct(t) === people && <option key={t.kind + t.id} value={i}>{t.label}</option>)}
+              </optgroup>)}
+          </select>
+        </label>
+        {target && <div className={state === "sent" ? "meeting-success" : "meeting-to"} role="status">
+          {state === "sent" ? <MeetingGlyph name="check" /> : direct(target) ? <IconAt size={14} /> : <IconHash />}
+          <span>{state === "sent" ? "Sent to " : direct(target) ? "Direct message to " : "Visible to everyone in "}<bdi>{target.label}</bdi></span>
+        </div>}
+        {options.account && <p>As {options.account}</p>}
+      </div>
       <div className="meeting-preview">
-        <span>Message preview</span>
+        <div className="meeting-preview-label">
+          <strong>{state === "sent" ? "Sent message" : "Message preview"}</strong>
+          <span>{previewDestination(options.preview)}</span>
+        </div>
         <div className="meeting-when">{options.preview.text}</div>
       </div>
       {!options.preview.shareable ? <p>{standIn ? "Slack stand-in · Link for this computer only." : "Local link · Opens only on this computer."}</p> :
         standIn && <p>Slack stand-in · For this demo only.</p>}
-      {state === "sent" && <div className="meeting-success" role="status"><MeetingGlyph name="check" />Sent to {target?.label}</div>}
     </>}
     {!needsLink && !options && !error && <p role="status">Opening {service}…</p>}
     {error && <div className="meeting-error" role="alert">{error.message}</div>}
@@ -154,10 +179,15 @@ export function MeetingInvite({ path, revision, service, onBack, sample, createL
   </div>;
 }
 
-export function InvitationSpecimen() {
-  return <MeetingInvite service="ChatForm" path="" revision="sample" onBack={() => {}} sample={{
-    targets: [{ kind: "person", id: "kai", label: "Kai Moreno" }, { kind: "channel", id: "studio", label: "#studio" }],
-    preview: { revision: "sample", shareable: true, slackDemo: false,
-      text: "Airform design review\nJan 15, 2027, 9:00 AM HST · 45 min\nJoin in Foundation (grid access required)\nhttps://foundation.example.test/?board=studio&focus=review" },
+export function InvitationSpecimen({ service }: { service: MeetingService }) {
+  const guest = service === "Slack";
+  const link = guest ? "https://chat.example.test/meet/example" : "https://foundation.example.test/?board=studio&focus=review";
+  const access = guest ? "Join as a guest in ChatForm. The host will admit you." : "Studio / Airform · Grid access required.";
+  return <MeetingInvite service={service} path="" revision="sample" onBack={() => {}} sample={{
+    targets: guest
+      ? [{ kind: "slack", id: "studio", label: "#studio" }, { kind: "slack-person", id: "kai", label: "Kai Moreno" }]
+      : [{ kind: "person", id: "kai", label: "Kai Moreno" }, { kind: "channel", id: "studio", label: "#studio" }],
+    preview: { revision: "sample", shareable: true, slackDemo: false, link, gridName: "Studio", sectionName: "Airform",
+      text: "Airform design review\nJan 15, 2027, 9:00 AM HST · 45 min\nChoose a finish for the prototype and agree on the next test.\n" + access + "\n" + link },
   }} />;
 }

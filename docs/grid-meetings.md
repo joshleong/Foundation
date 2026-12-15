@@ -1,5 +1,21 @@
 # Grid meetings
 
+## Form Industries team section
+
+Choose **Meetings ↗** in the Form Industries ChatForm header, or open [Form Industries / Meetings](https://foundation-chatserver.vercel.app/grid/company/meetings). Sign in with your company Google account. Turn on the devices you want and press **Join**. No host is required. The camera and microphone start off. Keep the tab open during the call.
+
+Drag your camera by its grip. Use **…** for cursor follow, return to room, transcript and copy link. Anyone with a permitted Form Industries ChatForm account can read the shared notes. **CC** uses the browser's speech recognition with consent. Notes and completed captions are stored on ChatForm. The view shows the latest 200 lines. Audio and video are sent between browsers and are not recorded in this section.
+
+The team section is separate from a Grid on someone's desktop. For model agents, video history, scheduled invitations or private access, use the Grid meeting below.
+
+## Meet in a section
+
+Add **Huddle** to a section. A meeting starts open to this Grid. Anyone who can open the Grid can see a live room, listen, join and drag their own video onto the Grid. The compact pill stays beside the videos. Click **…** for **Schedule**, **Copy link**, **Notes** and **Archive**. **Transcript** moves the view to the linked transcript card. Escape folds the menu. A scheduled meeting has a transcript card even when no one is there yet.
+
+**Schedule** lets an editor set the time, agenda and email addresses. The invitation preview shows the selected destination, what will be discussed and what the link will open. A shared Foundation HTTPS link opens the Grid and frames the meeting inside its section, including after browser sign-in. A recipient still needs Grid access. A local desktop with a separate ChatForm server can instead share a guest link that opens only the call. To hold a review where everyone works on the Grid, use the same shared Foundation server.
+
+**Private meeting** restricts entry to the organizer and invited accounts that also have Grid access. Set it before anyone joins. Only the organizer can change the private invitation. The Grid retains a locked card and time. The invitation details, transcript, camera recordings and replay require their own access check. Private calls use email invitations on a shared Grid. They do not offer channel broadcasts or guest links. Once the meeting has run, use a new meeting to change who can see its history.
+
 Add a Huddle in a section and choose **Schedule**, or ask a grid agent to set up a meeting. Give it the section, title, date, local time with timezone, duration and confirmed guest emails. For example, “Set up a 45-minute Airform review in Design on January 15, 2027 at 9 am Hawaii time. Invite kai@example.test.” Choose **Schedule** on the portal to review the draft. The link opens the grid and frames the portal. It contains no credentials and grants no access.
 
 A person presses Start or Join. Everyone with grid access can watch or listen to a grid huddle. The browser's speech service may send audio off-device when the mic is on. Speech support varies. Type in Notes or on the transcript card when recognition is unavailable. The card follows the latest session. The portal's Archive holds previous sessions. Audio/video recording is a separate action. Move the portal using its card bar. The transcript stays in its section and can be moved independently.

@@ -36,7 +36,9 @@ try {
   await page.goto(client+"/?fakecam&rafshim&"+new URL(result.link).search.slice(1));
   const portal = page.locator('[data-obj-id="'+result.id+'"]');
   const copy = portal.getByRole("button",{name:"Copy link"});
+  await portal.getByRole("button",{name:"Meeting actions"}).click();
   await copy.click();
+  await page.keyboard.press("Escape");
   const path = base+"/meetings/"+result.id;
   await page.waitForFunction(async path=>(await (await fetch(path)).json()).link.includes("/meet/"),path,{timeout:7000});
   const {link} = await (await host.request.get(path)).json();

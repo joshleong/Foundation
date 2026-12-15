@@ -156,6 +156,7 @@ export class HuddleRoom {
   private captionTimers = new Map<string, ReturnType<typeof setTimeout>>();
   private lastCaption = 0;
   private recorders = new Map<Recorder["kind"], Recorder>();
+  private recordingSession?: string;
   private stopFake: (() => void) | null = null;
   private stopFakeScreen: (() => void) | null = null;
   private shareWait: { resolve: () => void; reject: (e: Error) => void } | null = null;
@@ -264,14 +265,15 @@ export class HuddleRoom {
     void this.connect();
     if (this.sending) {
       this.startSpeech();
-      if (opts.recording) this.startRecorder("camera");
+      // A Grid card is editable. Only the room's authenticated recording signal starts the camera recorder.
+      if (this.board === "chat" && opts.recording) this.startRecorder("camera");
     }
   }
 
   private async connect() {
     let ws: WebSocket;
     try {
-      ws = await openSocket(`/huddle/${encodeURIComponent(this.board)}/${encodeURIComponent(this.huddleId)}`, `send=${this.sending ? 1 : 0}`);
+      ws = await openSocket(`/huddle/${encodeURIComponent(this.board)}/${encodeURIComponent(this.huddleId)}`, `send=${this.sending ? 1 : 0}&sessionMedia=1`);
     } catch {
       if (!this.closed) {
         this.stop();
@@ -286,7 +288,9 @@ export class HuddleRoom {
       if (this.closed) return;
       this.stop();
       if (e.code === 4410 || this.view.ended) return this.emit({ status: "closed", ended: true, error: "This huddle has ended" });
-      if (e.code === 4403) return this.emit({ status: "error", error: "This huddle belongs to a conversation you're not in" });
+      if (e.code === 4403) return this.emit({ status: "error", error: this.board === "chat"
+        ? "This huddle belongs to a conversation you're not in"
+        : e.reason || "Sign in with an invited account to join this private meeting." });
       this.emit({ status: e.code === 4404 ? "error" : "closed", error: e.code === 4404 ? "This huddle was removed" : "Connection lost" });
     };
   }
@@ -468,6 +472,7 @@ export class HuddleRoom {
         this.showCaption(m.from, m.name, m.text);
         break;
       case "recording":
+        this.recordingSession = m.on ? m.sessionId : undefined;
         this.emit({ recording: m.on ? { by: m.by } : null });
         if (this.sending) {
           if (m.on) {
@@ -936,7 +941,8 @@ export class HuddleRoom {
     const r: Recorder = { rec, chunks: [], startedAt: Date.now(), t0: performance.now(), kind };
     rec.onstart = () => (r.t0 = performance.now());
     rec.ondataavailable = (e) => e.data.size && r.chunks.push(e.data);
-    rec.onstop = () => void this.upload(r.chunks, rec.mimeType || "video/webm", r.startedAt, performance.now() - r.t0, kind);
+    const sessionId = this.recordingSession;
+    rec.onstop = () => void this.upload(r.chunks, rec.mimeType || "video/webm", r.startedAt, performance.now() - r.t0, kind, sessionId);
     rec.start(5000);
     this.recorders.set(kind, r);
     this.emit({ recordingSelf: true });
@@ -948,9 +954,9 @@ export class HuddleRoom {
     if (this.view.recordingSelf) this.emit({ recordingSelf: false });
   }
 
-  private async upload(chunks: Blob[], mime: string, startedAt: number, durationMs: number, kind: Recorder["kind"]) {
+  private async upload(chunks: Blob[], mime: string, startedAt: number, durationMs: number, kind: Recorder["kind"], sessionId?: string) {
     if (!chunks.length) return;
-    const endedAt = Date.now();
+    const endedAt = startedAt + Math.round(durationMs);
     const ext = mime.includes("mp4") ? "mp4" : "webm";
     const type = mime.split(";")[0];
     const stamp = new Date(startedAt).toISOString().slice(0, 16).replace(/[:T]/g, "-");
@@ -960,9 +966,15 @@ export class HuddleRoom {
       // Chrome's WebM has no Duration; write one in. On any failure this is the original bytes.
       const raw = new Blob(chunks, { type });
       const file = new File([ext === "webm" ? await withWebmDuration(raw, durationMs) : raw], name, { type });
-      // a channel's huddle: a chat upload (it opens for the channel's readers); a grid's: that grid's
+      // Let the server choose the audience before the first byte is archived.
+      if (this.board !== "chat") {
+        if (!sessionId) throw new Error("Missing recording session.");
+        const query = new URLSearchParams({ board: this.board, sessionId, startedAt: String(startedAt), endedAt: String(endedAt), kind });
+        await api(`/api/huddles/${this.huddleId}/media?${query}`, { method: "POST", body: file });
+        return;
+      }
       const up = await uploadFile(file, this.board);
-      await api(`/api/huddles/${this.huddleId}/recordings`, { method: "POST", json: { board: this.board, fileId: up.id, startedAt, endedAt, kind } });
+      await api(`/api/huddles/${this.huddleId}/recordings`, { method: "POST", json: { board: this.board, fileId: up.id, sessionId, startedAt, endedAt, kind } });
     } catch (e) {
       console.warn("huddle: recording upload failed", e);
     } finally {

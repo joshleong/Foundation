@@ -5,8 +5,8 @@ import { MeetingGlyph } from "./MeetingGlyph";
 import { canRelay } from "../lib/meetingRelay";
 import { CamGlyph, CamOffGlyph, MicGlyph, MicOffGlyph, Portrait } from "./HuddleCall";
 
-export function MeetingLobby({ name, me, devices, change, compact = false, sample = false }: {
-  name: string; me: string; devices: DeviceChoiceOnJoin; change: (v: DeviceChoiceOnJoin) => void; compact?: boolean; sample?: boolean;
+export function MeetingLobby({ name, me, devices, change, compact = false, sample = false, privateRoom = false }: {
+  name: string; me: string; devices: DeviceChoiceOnJoin; change: (v: DeviceChoiceOnJoin) => void; compact?: boolean; sample?: boolean; privateRoom?: boolean;
 }) {
   const [whisper, setWhisper] = useState(sample);
   useEffect(() => {
@@ -53,7 +53,7 @@ export function MeetingLobby({ name, me, devices, change, compact = false, sampl
           </select>
         </label>
       </div>
-      <p className="meeting-access">Anyone on this grid can watch and listen.{compact && devices.mic && " " + speech}</p>
+      <p className="meeting-access">{privateRoom ? "Only invited people can join." : "Anyone on this grid can watch and join."}{compact && devices.mic && " " + speech}</p>
     </div>
   );
 }

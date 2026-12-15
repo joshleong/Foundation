@@ -220,7 +220,10 @@ export function handleUpgrade(wss: WebSocketServer, rawReq: IncomingMessage, soc
     wss.handleUpgrade(req, socket, head, (ws) => {
       const parent = req.query.get("guestOf");
       if (parent !== null) return attachMeetingGuest(hm[1], hm[2], ws, user, parent, huddlePerson);
-      attachHuddle(hm[1], hm[2], ws, user, req.query.get("send") === "1", huddlePerson);
+      attachHuddle(hm[1], hm[2], ws, user, req.query.get("send") === "1", huddlePerson, undefined, {
+        sessionMedia: req.query.get("sessionMedia") === "1",
+        canRecord: huddlePerson && canWrite(user.id, hm[1]),
+      });
     });
     return;
   }

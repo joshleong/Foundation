@@ -18,6 +18,8 @@
 
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { AnimatePresence } from "motion/react";
+import { openUrl } from "@tauri-apps/plugin-opener";
+import { FORM_CHAT_SERVER } from "./serverLogic";
 import { chatHandle, chatTitle, type UserInfo } from "@foundation/protocol";
 import { TOP_BAR, floorInsets, getUi, isCoarse, setUi, toast, useUi } from "../state/ui";
 import { CHAT_TABS, goChat, type ChatTab, type Place } from "../lib/place";
@@ -148,6 +150,15 @@ export function ChatForm({ user, place }: { user: UserInfo; place: Extract<Place
               {LABEL[t]}
             </a>
           ))}
+          {s.remote && CHAT_SERVER === FORM_CHAT_SERVER.origin && (
+            <a className="settings-tab" href={CHAT_SERVER + "/grid/company/meetings"} target="_blank" rel="noopener noreferrer"
+              title="Form Industries · Open the shared Meetings section in your browser"
+              onClick={e => {
+                if (!("__TAURI_INTERNALS__" in window)) return;
+                e.preventDefault();
+                void openUrl(e.currentTarget.href).catch(() => toast("Couldn’t open the team meeting in your browser."));
+              }}>Meetings ↗</a>
+          )}
         </nav>
         <span className="chat-head-gap" />
         {chatCan(s.remote, s.features, "search") ? (

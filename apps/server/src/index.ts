@@ -52,6 +52,7 @@ import { keptGridRoute, openGridRoute } from "./keptgrids.ts";
 import { handleMcp } from "./mcp.ts";
 import { seedCompanyBoard } from "./seed.ts";
 import { meetingRoutes } from "./meetings.ts";
+import { isPrivateMeeting } from "./meetingAccess.ts";
 import { meetingInviteRoutes } from "./meetingInvites.ts";
 import { huddleArchive, huddleForInvite, huddleRoutes, transcriptText, type NewHuddle } from "./huddles.ts";
 import { boardLink, channelHistory, channelInfo, inviteText, listChannels, postMessage, shareText, SlackError, slackStatus } from "./slack.ts";
@@ -930,6 +931,7 @@ r.post("/api/slack/channels/:id/invite", async (req) => {
       throw new HttpError(400, (e as Error).message);
     }
   } else h = huddleOn(board, b.huddleId ?? "");
+  if (isPrivateMeeting(board, h.id)) throw new HttpError(403, "Use the private calendar invitation.");
   const text = inviteText({ by: u.name, board, huddleId: h.id, huddleName: h.name, live: huddleStateOf(getBoard(board).doc, h.id)?.people ?? [] });
   return slackDo(async () => ({ ...(await postMessage(req.params.id, text, u, { board, huddle: h.id })), url: boardLink(board, h.id) }));
 });
@@ -941,6 +943,7 @@ r.post("/api/slack/channels/:id/huddle-notes", async (req) => {
   // a members-only board's huddle transcript is its members' to share
   requireBoard(u, board);
   const h = huddleOn(board, b.huddleId ?? "");
+  if (isPrivateMeeting(board, h.id)) throw new HttpError(403, "Private meeting notes cannot be posted to Slack.");
   const s = huddleArchive(board, h.id).find((x) => x.id === b.sessionId) ?? huddleArchive(board, h.id)[0];
   if (!s) throw new HttpError(404, "that huddle hasn't met yet");
   const lines = transcriptText(s).split("\n");

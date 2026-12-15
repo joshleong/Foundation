@@ -24,6 +24,8 @@ const SCOPE: &str = "https://www.googleapis.com/auth/calendar.events.owned";
 #[serde(rename_all = "camelCase")]
 pub struct Draft {
     name: String,
+    #[serde(default)]
+    agenda: String,
     link: String,
     revision: String,
     starts_at: i64,
@@ -58,6 +60,8 @@ fn validate(d: &Draft, origin: &str, user: &str, now: i64) -> bool {
         && !d.name.trim().is_empty()
         && d.name.len() <= 600
         && !d.name.chars().any(char::is_control)
+        && d.agenda.chars().count() <= 500
+        && !d.agenda.chars().any(|c| c.is_control() && !matches!(c, '\t' | '\r' | '\n'))
         && d.starts_at > now
         && d.starts_at < 253401300000000
         && (5..=720).contains(&d.duration_minutes)
@@ -130,7 +134,10 @@ pub async fn begin(
     let event = json!({
       "id":hash_token(&format!("meeting:{}:{}",d.link,d.revision)),
       "summary":d.name, "location":d.link,
-      "description":format!("Sign in to ChatForm and wait for the host to admit you. {}",d.link),
+      "description":format!("{}Sign in to ChatForm and wait for the host to admit you. {}",
+        if d.agenda.trim().is_empty() { String::new() } else {
+          format!("{}\n\n", d.agenda.replace('&', "&amp;").replace('<', "&lt;").replace('>', "&gt;"))
+        },d.link),
       "start":{"dateTime":start}, "end":{"dateTime":end},
       "guestsCanInviteOthers":false,
       "attendees":d.attendees.iter().map(|s|json!({"email":s})).collect::<Vec<_>>(),

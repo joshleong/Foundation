@@ -44,7 +44,8 @@ import { generateVoice, keepVoice, readVoice, recognizeSpeech, voiceForInvite, v
 import { canSeeBoard, requireBoard } from "./members.ts";
 import { canWrite } from "./roles.ts";
 import { canSeeChannel, getChannel, getMessage, personParty, postMessage, setChannelHuddle, updateMessage } from "./chat.ts";
-import { requireFileVisible } from "./files.ts";
+import { archiveStream, requireFileVisible, serveSessionMedia, storedMime, uploadFile } from "./files.ts";
+import { isPrivateMeeting, mayEnterMeeting } from "./meetingAccess.ts";
 
 /** the reserved board id a channel's rooms signal on */
 export const CHAT_HOME = "chat";
@@ -132,6 +133,12 @@ try {
 } catch {
   /* already there */
 }
+// Private clips are attached directly to their session. There is no Grid file, even during upload.
+try {
+  db.exec("alter table huddle_media add column clip_json text");
+} catch {
+  /* already there */
+}
 
 /** STUN finds a route between browsers on different networks; set FOUNDATION_ICE_SERVERS (JSON) to add TURN. */
 function iceServers(): unknown[] {
@@ -193,6 +200,11 @@ interface Room {
 }
 
 const rooms = new Map<string, Room>();
+
+/** An idle watch socket would otherwise inherit the next meeting's media. */
+export function hasHuddleConnections(board: string, portal: string) {
+  return Boolean(rooms.get(board + "/" + portal)?.conns.size);
+}
 
 export interface HuddleSession {
   id: string;
@@ -410,6 +422,7 @@ function unionPeople(sessionId: string, people: string[]) {
  */
 function settle(room: Room) {
   if (room.home === "chat") return settleChat(room);
+  const hidden = isPrivateMeeting(room.boardId, room.huddleId);
   const people = peopleIn(room);
   const panel = huddlePanel(room.boardId, room.huddleId);
   if (!panel) {
@@ -422,7 +435,7 @@ function settle(room: Room) {
     // people gathered: a new session starts
     newSession(room, people, panel.channel ?? null);
     next = { ...next, liveSince: Date.now() };
-    editBoard(room.boardId, "huddle", (doc) => logActivity(doc, { who: people[0], role: "human", text: `went live in ${panel.name}`, objectId: panel.id }));
+    if (!hidden) editBoard(room.boardId, "huddle", (doc) => logActivity(doc, { who: people[0], role: "human", text: `went live in ${panel.name}`, objectId: panel.id }));
   } else if (people.length && room.sessionId) {
     // everyone who was ever there in this session
     unionPeople(room.sessionId, people);
@@ -430,7 +443,7 @@ function settle(room: Room) {
     endSession(room);
     next = { people: [], recording: null, lastEndedAt: Date.now() };
   }
-  if (JSON.stringify(prev) !== JSON.stringify(next)) {
+  if (!hidden && JSON.stringify(prev) !== JSON.stringify(next)) {
     editBoard(room.boardId, "huddle", (doc) => {
       const cur = boardMaps(doc).objects.get(room.huddleId);
       if (cur && cur.kind === "panel") setHuddleState(doc, cur.id, next);
@@ -464,7 +477,8 @@ function endSession(room: Room) {
 /** what was said is searchable from ⌘K, like any card (a channel's: under board "chat", which ⌘K never shows; the Huddles tab searches them per person) */
 function indexSession(sessionId: string) {
   const s = readSession(sessionId);
-  if (!s) return;
+  // Shared search has board granularity. Private meetings are searched through sessionsFor.
+  if (!s || (s.home !== "chat" && isPrivateMeeting(s.board_id, s.huddle_id))) return;
   const name = s.home === "chat" ? "Huddle" : (huddlePanel(s.board_id, s.huddle_id)?.name ?? "Huddle");
   const when = new Date(s.started_at).toISOString().slice(0, 16).replace("T", " ");
   indexDoc("huddle", `${s.huddle_id}/${s.id}`, s.board_id, `${name} · ${when} UTC`, `${s.people.join(", ")}\n${s.lines.map((l) => `${l.speaker}: ${l.text}`).join("\n")}`);
@@ -612,7 +626,7 @@ export function attachMeetingGuest(board: string, portal: string, ws: WebSocket,
     clearTimeout(timer);
     const room = rooms.get(board + "/" + portal);
     const owner = room?.conns.get(parent);
-    if (!person || !room || room.home !== "board" || !owner?.gridParticipant || !owner.sending ||
+    if (!person || !room || room.home !== "board" || isPrivateMeeting(board, portal) || !owner?.gridParticipant || !owner.sending ||
         owner.user.id !== host.id || !canWrite(host.id, board) || huddlePanel(board, portal)?.home === "chat" ||
         [...room.conns.values()].filter((c) => c.guestOf).length >= 5) return ws.close(4403);
     let name: unknown;
@@ -623,8 +637,15 @@ export function attachMeetingGuest(board: string, portal: string, ws: WebSocket,
   });
 }
 
-export function attachHuddle(boardId: string, huddleId: string, ws: WebSocket, user: UserInfo, sending: boolean, person = true, guestOf?: string) {
+export function attachHuddle(boardId: string, huddleId: string, ws: WebSocket, user: UserInfo, sending: boolean, person = true, guestOf?: string,
+  options = { sessionMedia: true, canRecord: user.role !== "viewer" }) {
   let room: Room | null = null;
+  if (boardId !== CHAT_HOME && isPrivateMeeting(boardId, huddleId)) {
+    if (!person || guestOf || !canSeeBoard(user, boardId) || !mayEnterMeeting(user, boardId, huddleId))
+      return ws.close(4403, "Sign in with an invited account to join this private meeting.");
+    // Older clients would publish their recordings as ordinary Grid files.
+    if (!options.sessionMedia) return ws.close(4403, "Update Foundation to join this private meeting.");
+  }
   // a grid's card that is a view of a channel's huddle: the channel's room
   const panel = boardId === CHAT_HOME ? null : huddlePanel(boardId, huddleId);
   if (boardId === CHAT_HOME || panel?.home === "chat") {
@@ -664,7 +685,7 @@ export function attachHuddle(boardId: string, huddleId: string, ws: WebSocket, u
   }
   if (room.share) send(ws, { t: "sharing", id: room.share.conn, by: room.share.by, ...(room.share.stream ? { stream: room.share.stream } : {}) });
   if (room.agents.size) send(ws, agentsWire(room));
-  if ((room.home === "chat" || guestOf) && room.recording) send(ws, { t: "recording", on: true, by: room.recording.by });
+  if (room.recording) send(ws, { t: "recording", on: true, by: room.recording.by, sessionId: room.sessionId ?? undefined });
   room.conns.set(conn.id, conn);
   broadcast(room, { t: "peer-joined", id: conn.id, name: user.name, color: user.color, sending }, conn.id);
   const r = room;
@@ -717,6 +738,7 @@ export function attachHuddle(boardId: string, huddleId: string, ws: WebSocket, u
         /* an empty line */
       }
     } else if (msg.t === "recording" && conn.sending) {
+      if (r.home === "board" && (!gridParticipant || !options.canRecord)) return;
       setRecording(r, Boolean(msg.on), user.name);
     } else if (msg.t === "share" && conn.sending) {
       setShare(r, conn, Boolean(msg.on), typeof msg.stream === "string" ? msg.stream.slice(0, 100) : undefined);
@@ -743,7 +765,7 @@ export function attachHuddle(boardId: string, huddleId: string, ws: WebSocket, u
 function setRecording(room: Room, on: boolean, by: string) {
   const was = room.recording;
   room.recording = on ? (was ?? { by, since: Date.now() }) : null;
-  if (room.home === "board") {
+  if (room.home === "board" && !isPrivateMeeting(room.boardId, room.huddleId)) {
     editBoard(room.boardId, "huddle", (doc) => {
       const cur = boardMaps(doc).objects.get(room.huddleId);
       if (!cur || cur.kind !== "panel") return;
@@ -752,7 +774,7 @@ function setRecording(room: Room, on: boolean, by: string) {
       logActivity(doc, { who: by, role: "human", text: on ? `started recording ${cur.name}` : `stopped recording ${cur.name}`, objectId: cur.id });
     });
   }
-  broadcast(room, { t: "recording", on, by });
+  broadcast(room, { t: "recording", on, by, sessionId: room.sessionId ?? undefined });
   if (room.sessionId && Boolean(was) !== on) {
     logEvent(room.sessionId, on ? "recording-on" : "recording-off", by);
     const place = room.home === "chat" ? latestPlace(room.huddleId) : undefined;
@@ -817,12 +839,13 @@ export function addLine(boardId: string, huddleId: string, user: Pick<UserInfo, 
  * grid it was taken to.
  */
 export function attachRecording(boardId: string, huddleId: string, p: { fileId: string; person: string; sessionId?: string; startedAt: number; endedAt: number; userId?: string; kind?: "camera" | "screen" }) {
+  if (boardId !== CHAT_HOME && isPrivateMeeting(boardId, huddleId)) throw new Error("Use the private meeting recording upload.");
   if (!roomExists(boardId, huddleId)) throw new Error(`no huddle ${huddleId} on ${boardId}`);
   const f = one<{ id: string; board_id: string | null; uploaded_by: string | null }>("select id, board_id, uploaded_by from files where id = ?", p.fileId);
   if (!f) throw new Error("upload the recording first");
   if (boardId === CHAT_HOME && (f.board_id !== CHAT_HOME || (p.userId && f.uploaded_by !== p.userId))) throw new Error("a channel huddle's recording is your own upload to chat (POST /api/files?board=chat)");
   const sessionId =
-    p.sessionId && one("select id from huddle_sessions where id = ? and huddle_id = ?", p.sessionId, huddleId)
+    p.sessionId && one("select id from huddle_sessions where id = ? and huddle_id = ? and board_id = ?", p.sessionId, huddleId, boardId)
       ? p.sessionId
       : one<{ id: string }>("select id from huddle_sessions where huddle_id = ? and board_id = ? and started_at <= ? order by started_at desc limit 1", huddleId, boardId, p.startedAt)?.id;
   if (!sessionId) throw new Error("no session for that recording");
@@ -841,12 +864,12 @@ export function readSession(id: string): HuddleSession | null {
   const lines = all<HuddleLine & { voiced: number }>(
     "select l.id, l.at, l.speaker, l.text, l.source, a.line is not null as voiced from huddle_lines l left join meeting_audio a on a.line=l.id where l.session_id = ? order by l.at, l.rowid", id
   ).map(({ voiced, ...l }) => voiced ? { ...l, audio: true } : l);
-  const media = all<{ file_id: string; person: string; started_at: number; ended_at: number; kind: string | null }>("select * from huddle_media where session_id = ? order by started_at", id).map((m) => ({
+  const media = all<{ file_id: string; person: string; started_at: number; ended_at: number; kind: string | null; clip_json: string | null }>("select * from huddle_media where session_id = ? order by started_at", id).map((m) => ({
     fileId: m.file_id,
     person: m.person,
     startedAt: m.started_at,
     endedAt: m.ended_at,
-    url: `/files/${m.file_id}`,
+    url: m.clip_json ? `/files/huddles/${m.file_id}` : `/files/${m.file_id}`,
     ...(m.kind === "screen" ? { kind: "screen" as const } : {}),
   }));
   const events = all<{ at: number; type: string; by: string | null; board_id: string | null; section_id: string | null }>("select at, type, by, board_id, section_id from huddle_events where session_id = ? order by at, rowid", id).map((e) => ({ at: e.at, type: e.type, by: e.by, board: e.board_id, section: e.section_id }));
@@ -874,13 +897,13 @@ export function readSession(id: string): HuddleSession | null {
   };
 }
 
-/** may this person see a session: a channel's, if they can read the channel; a grid's, if they can see the board */
-function maySeeSession(user: UserInfo, s: Pick<HuddleSession, "home" | "channel" | "board_id">): boolean {
+type SessionAccess = Pick<HuddleSession, "home" | "channel" | "board_id" | "huddle_id">;
+function maySeeSession(user: UserInfo, s: SessionAccess): boolean {
   if (s.home === "chat") {
     const ch = s.channel ? getChannel(s.channel) : undefined;
     return Boolean(ch && canSeeChannel(user, ch));
   }
-  return canSeeBoard(user, s.board_id);
+  return canSeeBoard(user, s.board_id) && mayEnterMeeting(user, s.board_id, s.huddle_id);
 }
 
 /** a session for this person, or null when there's none or they may not see it */
@@ -1164,6 +1187,7 @@ export interface HuddleAgentAsk {
   /** the person who seated it (it works for them) */
   user: UserInfo;
   huddleId: string;
+  sessionId?: string;
   channel?: string;
   board?: string;
   /** the transcript so far, oldest first (the last few dozen lines) */
@@ -1200,7 +1224,7 @@ function maybeAgentTurn(room: Room, line: HuddleLine) {
   const user = one<UserInfo>("select id, email, name, color, role from users where id = ?", seat.byId) ?? { id: seat.byId, email: "", name: seat.by, color: "", role: "member" };
   const lines = all<HuddleLine>("select id, at, speaker, text, source from huddle_lines where session_id = ? order by at desc, rowid desc limit 40", sessionId).reverse();
   const place = room.home === "chat" ? latestPlace(room.huddleId) : undefined;
-  const ask: HuddleAgentAsk = { agent: name, user, huddleId: room.huddleId, ...(room.channelId ? { channel: room.channelId } : {}), board: room.home === "board" ? room.boardId : place?.board_id, lines, line, signal: ctrl.signal };
+  const ask: HuddleAgentAsk = { agent: name, user, huddleId: room.huddleId, sessionId, ...(room.channelId ? { channel: room.channelId } : {}), board: room.home === "board" ? room.boardId : place?.board_id, lines, line, signal: ctrl.signal };
   const timeout = setTimeout(() => ctrl.abort(), 90_000);
   timeout.unref?.();
   void (seat.helper ? Promise.resolve(helperReply(seat.helper, lines, line)) : answer(ask))
@@ -1262,6 +1286,8 @@ async function answer(ask: HuddleAgentAsk): Promise<string> {
   }
   if (ask.agent.trim().toLowerCase() === "codex") throw new Error("Codex needs the OpenAI meeting agent on this server.");
   if (process.env.FOUNDATION_AGENT_SCRIPT === "1") return `${ask.agent} here. I heard ${ask.line.speaker}: “${ask.line.text.slice(0, 160)}”.`;
+  // The general Grid agent records its prompt in shared activity.
+  if (ask.board && isPrivateMeeting(ask.board, ask.huddleId)) throw new Error("The private meeting agent is unavailable.");
   const { runAgent } = await import("./agent.ts");
   const said: string[] = [];
   const transcript = ask.lines.map((l) => `${l.speaker}${l.source === "agent" ? " (agent)" : ""}: ${l.text}`).join("\n");
@@ -1364,6 +1390,7 @@ export function sessionsFor(user: UserInfo, opts: { q?: string; limit?: number }
 function huddleAccess(user: UserInfo, boardId: string, huddleId: string): { home: "chat"; row: RoomRow; boardId: typeof CHAT_HOME } | { home: "board"; panel: PanelDoc; boardId: string } {
   if (boardId !== CHAT_HOME) {
     requireBoard(user, boardId);
+    if (!mayEnterMeeting(user, boardId, huddleId)) throw new HttpError(403, "Sign in with an invited account to join this private meeting.");
     const panel = huddlePanel(boardId, huddleId);
     if (!panel) throw new HttpError(404, "no such huddle");
     if (panel.home !== "chat") return { home: "board", panel, boardId };
@@ -1409,8 +1436,8 @@ export function huddleRoutes(r: Router) {
   });
   r.get("/api/meeting-voice/:line", (req, res) => {
     const user = requireUser(req);
-    const session = one<Pick<HuddleSession, "home" | "channel" | "board_id">>(
-      "select s.home,s.channel,s.board_id from huddle_sessions s join huddle_lines l on s.id=l.session_id where l.id=? and l.source='agent'", req.params.line);
+    const session = one<SessionAccess>(
+      "select s.home,s.channel,s.board_id,s.huddle_id from huddle_sessions s join huddle_lines l on s.id=l.session_id where l.id=? and l.source='agent'", req.params.line);
     const clip = session && maySeeSession(user, session) && readVoice(req.params.line);
     if (!clip) throw new HttpError(404, "No such voice clip.");
     res.writeHead(200, { "content-type": clip.mime, "cache-control": "private, no-store" });
@@ -1432,12 +1459,27 @@ export function huddleRoutes(r: Router) {
     const ch = s.home === "chat" && s.channel ? getChannel(s.channel) : undefined;
     return { session: s, ...(ch ? { channel: { id: ch.id, name: ch.name, kind: ch.kind, ...(ch.members ? { members: ch.members.map((m) => ({ id: m.id, name: m.name, kind: m.kind })) } : {}) } } : {}) };
   });
+  r.get("/files/huddles/:file", (req, res) => {
+    const user = requireUser(req);
+    const clip = one<SessionAccess & { clip_json: string }>(
+      `select s.home, s.channel, s.board_id, s.huddle_id, m.clip_json
+       from huddle_media m join huddle_sessions s on s.id=m.session_id
+       where m.file_id=? and m.clip_json is not null`, req.params.file);
+    if (!clip || !maySeeSession(user, clip)) throw new HttpError(404, "no such recording");
+    const { sha256, mime } = JSON.parse(clip.clip_json);
+    return serveSessionMedia(req, res, { sha256, mime, name: mime === "video/mp4" ? "recording.mp4" : "recording.webm" });
+  });
   r.get("/api/huddles/:id", (req) => {
     const u = requireUser(req);
     const a = huddleAccess(u, req.query.get("board") ?? "company", req.params.id);
     if (a.home === "board") {
       const panel = a.panel;
-      return { huddle: { id: panel.id, name: panel.name, channel: panel.channel ?? null, state: huddleStateOf(getBoard(a.boardId).doc, panel.id) ?? { people: [] } }, sessions: huddleArchive(a.boardId, panel.id) };
+      const sessions = huddleArchive(a.boardId, panel.id);
+      const room = rooms.get(a.boardId + "/" + panel.id);
+      const state = isPrivateMeeting(a.boardId, panel.id)
+        ? room?.sessionId ? { people: peopleIn(room), liveSince: sessions[0]?.started_at, recording: room.recording } : { people: [] }
+        : huddleStateOf(getBoard(a.boardId).doc, panel.id) ?? { people: [] };
+      return { huddle: { id: panel.id, name: panel.name, channel: panel.channel ?? null, state }, sessions };
     }
     const ch = getChannel(a.row.channel_id)!;
     const room = rooms.get(`${CHAT_HOME}/${a.row.id}`);
@@ -1466,6 +1508,38 @@ export function huddleRoutes(r: Router) {
     } catch (e) {
       throw new HttpError(400, (e as Error).message);
     }
+  });
+  r.post("/api/huddles/:id/media", async (req) => {
+    const user = requirePerson(req);
+    const board = req.query.get("board");
+    const portal = req.params.id;
+    if (!board || board === CHAT_HOME || huddleAccess(user, board, portal).home !== "board")
+      throw new HttpError(400, "Choose a Grid meeting.");
+    const mime = storedMime(req.headers["content-type"]);
+    if (mime !== "video/webm" && mime !== "video/mp4") throw new HttpError(415, "Expected a WebM or MP4 recording.");
+    const start = Number(req.query.get("startedAt"));
+    const end = Number(req.query.get("endedAt"));
+    if (!Number.isSafeInteger(start) || start < 1 || !Number.isSafeInteger(end) || end < start)
+      throw new HttpError(400, "Expected recording start and end times.");
+    const kind = req.query.get("kind") === "screen" ? "screen" : "camera";
+    // The recorder can finish after a new call opens. Never use the device clock to select a room.
+    const session = one<{ id: string; started_at: number; ended_at: number | null }>(
+      "select id,started_at,ended_at from huddle_sessions where board_id=? and huddle_id=? and id=?",
+      board, portal, req.query.get("sessionId"));
+    if (!session) throw new HttpError(409, "No session for that recording.");
+    const duration = end - start;
+    const startedAt = Math.max(session.started_at, Math.min(start, (session.ended_at ?? Date.now()) - duration));
+    const endedAt = startedAt + duration;
+    if (!isPrivateMeeting(board, portal)) {
+      req.query.set("name", `huddle-${user.name.replace(/\W+/g, "-").toLowerCase()}-${kind}-${startedAt}.${mime === "video/mp4" ? "mp4" : "webm"}`);
+      const file = await uploadFile(req, user.id);
+      return attachRecording(board, portal, { fileId: file.id, person: user.name, sessionId: session.id, startedAt, endedAt, kind });
+    }
+    const { sha } = await archiveStream(req);
+    const fileId = "hm_" + randomBytes(16).toString("hex");
+    run("insert into huddle_media (file_id,session_id,huddle_id,person,started_at,ended_at,kind,clip_json) values (?,?,?,?,?,?,?,?)",
+      fileId, session.id, portal, user.name, startedAt, endedAt, kind, JSON.stringify({ sha256: sha, mime }));
+    return { sessionId: session.id };
   });
   r.post("/api/huddles/:id/recordings", async (req) => {
     const u = requireUser(req);

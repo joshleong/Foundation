@@ -228,6 +228,24 @@ export function CallControls({ room, view, agentChoices = [], onPlace, extra }: 
   const [topics, setTopics] = useState("");
   const grid = !FLOWFORM && room.board !== "chat";
   const choice = useVoiceChoice(grid && pop === "agent");
+  const active = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (!grid || !pop) return;
+    const away = (e: PointerEvent) => {
+      if (!active.current?.contains(e.target as Node)) setPop(null);
+    };
+    const esc = (e: KeyboardEvent) => {
+      if (e.key !== "Escape") return;
+      active.current?.querySelector("button")?.focus({ preventScroll: true });
+      setPop(null);
+    };
+    document.addEventListener("pointerdown", away, true);
+    document.addEventListener("keydown", esc);
+    return () => {
+      document.removeEventListener("pointerdown", away, true);
+      document.removeEventListener("keydown", esc);
+    };
+  }, [grid, pop]);
   const recording = view.recording;
   const toggle = (k: typeof pop) => setPop((p) => (p === k ? null : k));
   const share = () => {
@@ -266,8 +284,8 @@ export function CallControls({ room, view, agentChoices = [], onPlace, extra }: 
       >
         <ScreenGlyph />
       </button>
-      <div className="huddle-ctl-anchor">
-        <button className={`huddle-ctl${recording ? " is-rec" : ""}`} data-tip={recording ? `Recording — started by ${recording.by}` : "Record"} aria-label="Record" onClick={() => toggle("rec")}>
+      <div ref={pop === "rec" ? active : undefined} className="huddle-ctl-anchor">
+        <button className={`huddle-ctl${recording ? " is-rec" : ""}`} data-tip={recording ? `Recording — started by ${recording.by}` : "Record"} aria-label="Record" aria-expanded={pop === "rec"} onClick={() => toggle("rec")}>
           <span className="huddle-rec-glyph" />
         </button>
         <AnimatePresence>
@@ -288,7 +306,7 @@ export function CallControls({ room, view, agentChoices = [], onPlace, extra }: 
       <button className={`huddle-ctl huddle-ctl-text${view.captionsOn ? " is-on" : ""}`} data-tip={view.captionsOn ? "Hide captions" : "Show captions"} aria-label="Captions" aria-pressed={view.captionsOn} onClick={() => room.setCaptions(!view.captionsOn)}>
         CC
       </button>
-      <div className="huddle-ctl-anchor">
+      <div ref={pop === "agent" ? active : undefined} className="huddle-ctl-anchor">
         <button className={`huddle-ctl${view.agents.length ? " is-agent" : ""}`} data-tip="Invite an agent" aria-label="Invite an agent" aria-expanded={pop === "agent"} onClick={() => toggle("agent")}>
           ✦
         </button>
@@ -349,7 +367,7 @@ export function CallControls({ room, view, agentChoices = [], onPlace, extra }: 
           Stop
         </button>
       )}
-      <span className="huddle-ctl-note">{view.status === "error" ? view.error : view.uploads ? "Saving recording…" : view.status === "connecting" ? "Connecting…" : view.peers.filter((p) => p.sending).length ? null : "Waiting for others"}</span>
+      {!grid && <span className="huddle-ctl-note">{view.status === "error" ? view.error : view.uploads ? "Saving recording…" : view.status === "connecting" ? "Connecting…" : view.peers.filter((p) => p.sending).length ? null : "Waiting for others"}</span>}
       {extra}
       {onPlace && (
         <button className="f-pill" onClick={onPlace} data-huddle-place>

@@ -1,5 +1,9 @@
 # Invite people to a grid meeting
 
+Open **… → Schedule** on the meeting pill. Set an optional agenda of up to 500 characters. Before sending, check the preview for the recipient, time, agenda and destination. The section link opens the shared Grid at the video collection. A guest link opens just the call, with admission by the host. Only share details intended for the selected person or everyone in the selected channel.
+
+**Private meeting** is off by default. Set it before the first session to invite specific Grid accounts. Only the organizer can review that invitation. Private rooms use shared Grid links and calendar invites to the listed email addresses. Neither Slack nor ChatForm offers a broadcast for a private meeting.
+
 For a local desktop grid, sign in to the team's ChatForm server and use **Copy link** before sending. A ChatForm guest link asks the host to admit the caller. It contains no grid ID or credential. A shared Foundation HTTPS address instead takes a grid member to the meeting. The Google Calendar draft opens in your browser for review when you use **Open in Google Calendar**. Saving and sending happen in Calendar.
 
 Choose **Schedule** on a grid huddle and save the name, start time, duration and optional calendar guests. Choose **ChatForm** or **Slack**, select one person or conversation and read the exact message. **Send via ChatForm** or **Send via Slack** posts it. Return to the schedule to invite another destination. The calendar button is separate. With no guests it adds an event to your own calendar.

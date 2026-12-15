@@ -82,6 +82,7 @@ import { attachToStage, chooseArtifact, completeStage, describePipeline, setChec
 import { stageDef, noteWorker, agentWorkerId } from "@foundation/protocol";
 import { meetingInput, saveMeeting, meetingLink } from "./meetings.ts";
 import { huddleArchive, transcriptText } from "./huddles.ts";
+import { mayEnterMeeting } from "./meetingAccess.ts";
 import { channelHistory, channelInfo, listChannels } from "./slack.ts";
 import { boardHasChannel } from "./slacklive.ts";
 import { describeMachines, proposeMachine, validImage } from "./machines.ts";
@@ -1831,17 +1832,19 @@ export const TOOLS: BoardTool[] = [
     run: (ctx, i) => {
       const result = editBoard(ctx.boardId, "agent", (doc) => {
         const m = boardMaps(doc);
-        const portal = i.huddle ? getPanel(doc, i.huddle) : addPanel(ctx, { section: i.section, panel: "huddle", name: i.name });
+        if (i.private && !userById(ctx.userId)) throw new HttpError(403, "A private meeting needs a personal organizer.");
+        const portal = i.huddle ? getPanel(doc, i.huddle) : addPanel(ctx, { section: i.section, panel: "huddle", name: i.private ? "Private meeting" : i.name });
         if (portal.panel !== "huddle" || portal.home === "chat" || portal.transcriptOf || !findSection(doc, portal.sectionId))
           throw new HttpError(409, "Choose a huddle in an active grid section.");
         const existing = [...m.objects.values()].find((o) => o.kind === "panel" && o.panel === "huddle" && o.transcriptOf === portal.id && findSection(doc, o.sectionId));
-        const meeting = saveMeeting(ctx.boardId, portal.id, i);
-        const notes = existing ?? addPanel(ctx, { section: portal.sectionId, panel: "huddle", name: "Transcript · " + i.name, transcriptOf: portal.id, w: 400, h: 420 });
-        if (existing) m.objects.set(existing.id, { ...existing, name: "Transcript · " + i.name });
-        m.objects.set(portal.id, { ...portal, name: i.name, meeting });
+        const meeting = saveMeeting(ctx.boardId, portal.id, i, ctx.userId);
+        const name = meeting.private ? "Private meeting" : i.name;
+        const notes = existing ?? addPanel(ctx, { section: portal.sectionId, panel: "huddle", name: "Transcript · " + name, transcriptOf: portal.id, w: 400, h: 420 });
+        if (existing) m.objects.set(existing.id, { ...existing, name: "Transcript · " + name });
+        m.objects.set(portal.id, { ...portal, name, meeting });
         return { id: portal.id, transcript: notes.id, section: portal.sectionId, link: meetingLink(ctx.boardId, portal.id), invitation: "draft" };
       });
-      touch(ctx, result.id, "prepared a meeting “" + i.name + "”");
+      touch(ctx, result.id, "prepared a meeting");
       return result;
     },
   }),
@@ -1867,6 +1870,7 @@ export const TOOLS: BoardTool[] = [
     description: "Read what was said in a huddle: each session's people, speaker-attributed transcript with times, and recordings. Newest session first.",
     schema: z.object({ huddle: z.string().describe("the huddle panel id"), sessions: z.number().int().min(1).max(10).optional() }),
     run: (ctx, i) => {
+      if (!mayEnterMeeting(userById(ctx.userId), ctx.boardId, i.huddle)) throw new HttpError(403, "Only invited Grid members can read this meeting.");
       const s = huddleArchive(ctx.boardId, i.huddle, i.sessions ?? 1);
       return s.length ? s.map(transcriptText).join("\n\n---\n\n") : "This huddle hasn't met yet.";
     },

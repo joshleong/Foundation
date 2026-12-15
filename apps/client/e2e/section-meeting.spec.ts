@@ -2,7 +2,7 @@ import { test, expect, type Page } from "@playwright/test";
 import { writeFileSync } from "node:fs";
 import { CLIENT, person, waitLive } from "./helpers";
 
-const shots = "../../docs/evidence/2026-12-14_live-sections";
+const shots = "../../docs/evidence/2026-12-14_meeting-stack";
 const capture = (page: Page, name: string) => page.screenshot({ path: shots + "/" + name + ".jpg", quality: 88 });
 const film = process.env.MEETING_FILM;
 test.use({ launchOptions: { args: ["--use-fake-device-for-media-stream", "--use-fake-ui-for-media-stream"] } });
@@ -78,7 +78,7 @@ test("two people record a section, talk to agents, then play the meeting from hi
   try {
     const { id } = await (await ada.context.request.post(CLIENT + "/api/boards", { data: { name: "Studio" } })).json();
     const { result } = await (await ada.context.request.post(CLIENT + "/api/boards/" + id + "/tools/schedule_meeting", {
-      data: { name: "Design review", starts_at: new Date(Date.now() + 3600000).toISOString(), attendees: ["kai@normal.dev"], request_id: "design-review" },
+      data: { name: "Design review", agenda: "Choose a finish for the prototype", starts_at: new Date(Date.now() + 3600000).toISOString(), attendees: ["kai@normal.dev"], request_id: "design-review" },
     })).json();
     const link = CLIENT + "/" + new URL(result.link).search + "&rafshim";
     if (film) console.log("Demo", result.link);
@@ -112,6 +112,14 @@ test("two people record a section, talk to agents, then play the meeting from hi
     await guest.getByLabel("Transcription").selectOption("browser");
     await page.waitForTimeout(850);
     await capture(page, "01-lobby");
+    const menu = card.getByRole("button", { name: "Meeting actions" });
+    await menu.click();
+    await expect(card.getByRole("button", { name: "Transcript", exact: true })).toBeVisible();
+    await expect(card.getByText("Open to this grid", {exact:true})).toBeVisible();
+    await capture(page, "meeting-pill");
+    await page.keyboard.press("Escape");
+    await expect(menu).toHaveAttribute("aria-expanded", "false");
+    await menu.click();
     await card.getByRole("button", { name: "Schedule", exact: true }).click();
     for (const [service, label] of [["ChatForm", "Kai Test"], ["Slack", "#general"]]) {
       await card.getByRole("button", { name: service, exact: true }).click();
@@ -119,6 +127,7 @@ test("two people record a section, talk to agents, then play the meeting from hi
       await expect(invite.getByLabel("Send to")).toBeVisible();
       await invite.getByLabel("Send to").selectOption({ label });
       await expect(invite).toContainText(result.id);
+      await expect(invite).toContainText("Choose a finish for the prototype");
       if (service === "Slack") await expect(invite).toContainText("Slack stand-in");
       await capture(page, "invite-" + service);
       if (film) await page.waitForTimeout(1700);
@@ -251,6 +260,7 @@ test("two people record a section, talk to agents, then play the meeting from hi
         writeFileSync(film + "/" + l.at + "-" + l.speaker + ".wav", await clip.body());
       }
     }
+    await page.route("**/meetings/" + result.id + "/transcript", route => route.abort("connectionreset"), { times: 1 });
     await page.reload();
     await waitLive(page);
     await expect(page.locator(notes)).toContainText("Kai Test said");
@@ -284,5 +294,72 @@ test("two people record a section, talk to agents, then play the meeting from hi
     throw err;
   } finally {
     await Promise.all([ada.context.close(), kai.context.close()]);
+  }
+});
+
+test("the same section link admits invited Grid members, protects the transcript and restricts video playback", async ({ browser }) => {
+  const host = await person(browser, "Mina Test", "mina@normal.dev");
+  const invited = await person(browser, "Eli Test", "eli@normal.dev");
+  const member = await person(browser, "Ren Test", "ren@normal.dev");
+  const people = [host, invited, member];
+  try {
+    const { id } = await (await host.context.request.post(CLIENT + "/api/boards", { data: { name: "Prototype studio" } })).json();
+    const base = CLIENT + "/api/boards/" + id;
+    const { result } = await (await host.context.request.post(base + "/tools/schedule_meeting", { data: {
+      name: "Prototype review", starts_at: new Date(Date.now() + 3600000).toISOString(),
+      attendees: ["eli@normal.dev"], request_id: "review-prototype",
+    } })).json();
+    const link = CLIENT + "/" + new URL(result.link).search + "&rafshim&fakecam";
+    const card = (page: Page) => page.locator('[data-obj-id="' + result.id + '"]');
+    const panel = card(host.page);
+    await host.page.goto(link);
+    await waitLive(host.page);
+    await panel.getByRole("button", { name: "Meeting actions" }).click();
+    await panel.getByRole("button", { name: "Schedule", exact: true }).click();
+    await panel.getByRole("button", { name: "Edit meeting" }).click();
+    const access = panel.getByRole("switch", { name: "Private meeting" });
+    await expect(access).not.toBeChecked();
+    await access.check();
+    await panel.getByRole("button", { name: "Save meeting" }).click();
+    await expect.poll(async () => (await (await host.context.request.get(base + "/meetings/" + result.id)).json()).draft.private).toBe(true);
+    await Promise.all(people.map(async ({ page }) => {
+      await page.goto(link);
+      await waitLive(page);
+      await expect(card(page)).toBeInViewport();
+    }));
+    const locked = card(member.page).locator("[data-huddle-locked]");
+    await expect(locked.getByRole("button", { name: "Check again" })).toBeVisible();
+    await expect(card(member.page).locator("video")).toHaveCount(0);
+    await capture(member.page, "private-door");
+    for (const { page } of [host, invited]) {
+      await card(page).getByRole("button", { name: /^(Start the huddle|Join)$/ }).click();
+    }
+    await expect(panel.locator('[data-huddle-tile]:not([data-huddle-tile="self"]) video')).toBeVisible();
+    await panel.getByRole("button", { name: "Record", exact: true }).click();
+    await panel.getByRole("button", { name: "Record everyone" }).click();
+    await expect(card(invited.page).locator(".huddle-rec")).toBeVisible();
+    const input = host.page.locator(".meeting-notes input").first();
+    await input.fill("Use the second prototype.");
+    await input.press("Enter");
+    await expect(invited.page.locator(".meeting-notes")).toContainText("Use the second prototype.");
+    await expect(member.page.locator("body")).not.toContainText("Use the second prototype.");
+    await expect(card(member.page).locator("video")).toHaveCount(0);
+    await expect(locked).toBeVisible();
+    await panel.getByRole("button", { name: "Record", exact: true }).click();
+    await panel.getByRole("button", { name: "Stop recording" }).click();
+    const archive = CLIENT + "/api/huddles/" + result.id + "?board=" + id;
+    const clips = async () => (await (await invited.context.request.get(archive)).json()).sessions[0].media;
+    await expect.poll(async () => (await clips()).length, { timeout: 15000 }).toBe(2);
+    for (const clip of await clips()) {
+      expect(clip.url).toMatch(/^\/files\/huddles\//);
+      expect((await invited.context.request.get(CLIENT + clip.url)).ok()).toBe(true);
+      expect([403, 404]).toContain((await member.context.request.get(CLIENT + clip.url)).status());
+    }
+    expect((await member.context.request.get(archive)).status()).toBe(403);
+    expect((await member.context.request.get(base + "/meetings/" + result.id + "/transcript")).status()).toBe(403);
+    await card(invited.page).locator(".huddle-leave").click();
+    await panel.locator(".huddle-leave").click();
+  } finally {
+    await Promise.all(people.map(p => p.context.close()));
   }
 });

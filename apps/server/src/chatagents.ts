@@ -1015,10 +1015,9 @@ export function spoken(text: string): string {
     .trim();
 }
 
-/** the session a huddle is in now (its memory), else the huddle itself */
-function huddleMemory(huddleId: string, agent: string): string {
-  const live = one<{ id: string }>("select id from huddle_sessions where huddle_id = ? and ended_at is null order by started_at desc limit 1", huddleId)?.id;
-  return `ses_huddle${createHash("sha1").update(`${live ?? huddleId}|${agent.toLowerCase()}`).digest("hex").slice(0, 16)}`;
+/** The calling room owns the session. Different Grids may have identical portal IDs. */
+function huddleMemory(session: string, agent: string): string {
+  return `ses_huddle${createHash("sha1").update(`${session}|${agent.toLowerCase()}`).digest("hex").slice(0, 16)}`;
 }
 
 /**
@@ -1044,7 +1043,7 @@ You're ${ask.agent}, an agent seated in a live video huddle (${where}) by ${ask.
     prompt: `${ask.line.speaker} said to you: “${ask.line.text}”`,
     // Codex is a fixed huddle preset. Only the server selects its OpenAI key and default model.
     ...(ask.agent.trim().toLowerCase() === "codex" ? { kind: "openai-api" as const } : {}),
-    session: huddleMemory(ask.huddleId, ask.agent),
+    session: huddleMemory(ask.sessionId ?? ask.huddleId, ask.agent),
     chat: { agent: ask.agent, context, system, spoken: true },
   });
   return new Promise<string>((resolve, reject) => {

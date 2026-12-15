@@ -6,7 +6,8 @@ import { boardMaps, findSection } from "@foundation/protocol";
 import { config } from "./config.ts";
 import { db, one, run } from "./db.ts";
 import { getBoard } from "./boards.ts";
-import { huddleArchive } from "./huddles.ts";
+import { huddleArchive, hasHuddleConnections } from "./huddles.ts";
+import { isPrivateMeeting, mayEnterMeeting, meetingDraft, type MeetingDraft as Draft } from "./meetingAccess.ts";
 import { requirePerson, requireUser } from "./auth.ts";
 import { requireBoard } from "./members.ts";
 import { requireWriter } from "./roles.ts";
@@ -21,10 +22,10 @@ export const meetingInput = z.object({
   starts_at: z.string().datetime({ offset: true }).refine((v) => Number.isFinite(Date.parse(v)), "Use an ISO time with timezone"),
   duration_minutes: z.number().int().min(5).max(720).optional(),
   attendees: z.array(z.string().trim().email().max(254)).max(40).optional(),
+  agenda: z.string().trim().max(500).regex(/^[^\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]*$/).optional(),
+  private: z.boolean().optional(),
   request_id: z.string().min(1).max(200),
 });
-
-db.exec("create table if not exists grid_meetings (board text, portal text, draft text not null, sent_at integer, sending integer, primary key(board,portal))");
 
 db.exec(`create table if not exists meeting_links (
   board text, portal text, actor text, origin text, host text, room text unique, request_id text,
@@ -32,7 +33,7 @@ db.exec(`create table if not exists meeting_links (
 )`);
 
 export function meetingLink(board: string, portal: string, actor?: string) {
-  if (actor && !sharedHttps(config.clientUrl)) {
+  if (actor && !sharedHttps(config.clientUrl) && !isPrivateMeeting(board, portal)) {
     const share = one<{ origin: string; host: string; room: string }>(
       "select origin,host,room from meeting_links where board=? and portal=? and actor=?", board, portal, actor);
     if (share && share.origin === meetingOrigin()) return share.origin + "/meet/" + share.host + "/" + share.room;
@@ -51,9 +52,22 @@ function meetingOrigin() {
   return "https://foundation-chatserver.vercel.app";
 }
 
-export function saveMeeting(board: string, portal: string, input: z.infer<typeof meetingInput>) {
-  const time = { startsAt: Date.parse(input.starts_at), durationMinutes: input.duration_minutes ?? 30 };
-  const draft = { ...time, name: input.name, attendees: [...new Set((input.attendees ?? []).map((s) => s.toLowerCase()))], revision: randomUUID() };
+export function saveMeeting(board: string, portal: string, input: z.infer<typeof meetingInput>, actor: string) {
+  const previous = meetingDraft(board, portal);
+  const restricted = input.private ?? previous?.private ?? false;
+  const organizerId = previous?.organizerId ?? actor;
+  const attendees = [...new Set((input.attendees ?? previous?.attendees ?? []).map((s) => s.toLowerCase()))];
+  if (restricted || previous?.private) {
+    if (actor !== organizerId || !one("select 1 from users where id=?", actor))
+      throw new HttpError(403, "Only the organizer can change a private meeting.");
+    // Existing participants, recordings and transcripts must never acquire a different audience.
+    if ((!!previous?.private !== restricted || attendees.length !== previous?.attendees.length ||
+         attendees.some(email => !previous?.attendees.includes(email))) &&
+        (hasHuddleConnections(board, portal) || one("select 1 from huddle_sessions where board_id=? and huddle_id=?", board, portal)))
+      throw new HttpError(409, "Create a new meeting to change access after the room has opened.");
+  }
+  const time = { startsAt: Date.parse(input.starts_at), durationMinutes: input.duration_minutes ?? 30, ...(restricted ? { private: true } : {}) };
+  const draft: Draft = { ...time, name: input.name, organizerId, attendees, agenda: input.agenda ?? previous?.agenda ?? "", revision: randomUUID() };
   const result = run(
     "insert into grid_meetings (board,portal,draft) values (?,?,?) on conflict(board,portal) do update set draft=excluded.draft where sent_at is null and sending is null",
     board, portal, JSON.stringify(draft),
@@ -62,7 +76,6 @@ export function saveMeeting(board: string, portal: string, input: z.infer<typeof
   return time;
 }
 
-type Draft = { startsAt: number; durationMinutes: number; name: string; attendees: string[]; revision: string };
 export function review(req: Req) {
   const user = requirePerson(req, "Reviewing a calendar invitation");
   const { id: board, portal } = req.params;
@@ -74,11 +87,14 @@ export function review(req: Req) {
     throw new HttpError(404, "Choose a grid huddle in an active section.");
   const row = one<{ draft: string; sent_at: number | null; sending: number | null }>("select * from grid_meetings where board=? and portal=?", board, portal);
   const draft: Draft | null = row ? JSON.parse(row.draft) : null;
+  if (draft?.private && draft.organizerId !== user.id) throw new HttpError(403, "Only the organizer can review this private invitation.");
+  const gridName = one<{ name: string }>("select name from boards where id=?", board)?.name ?? board;
+  const sectionName = findSection(doc, p.sectionId)!.name;
   const link = meetingLink(board, portal, user.id);
   const shareable = sharedHttps(link);
   const calendar = calendarStatus(user);
   const canSend = shareable && (calendar.managed || (calendar.available && calendar.connected));
-  return { user, board, portal, draft, link, shareable, canSend, canConnect: calendar.available, sentAt: row?.sent_at ?? null, sending: (row?.sending ?? 0) > Date.now() - 60000 };
+  return { user, board, portal, gridName, sectionName, draft, link, shareable, canSend, canConnect: calendar.available, sentAt: row?.sent_at ?? null, sending: (row?.sending ?? 0) > Date.now() - 60000 };
 }
 
 async function googleEvent(board: string, portal: string, draft: Draft, link: string, access: string) {
@@ -88,7 +104,9 @@ async function googleEvent(board: string, portal: string, draft: Draft, link: st
     method: "POST", redirect: "error", signal: AbortSignal.timeout(15000),
     headers: { Authorization: "Bearer " + access, "Content-Type": "application/json" },
     body: JSON.stringify({
-      id, summary: draft.name, location: link, description: (new URL(link).pathname.startsWith("/meet/")
+      id, summary: draft.name, location: link, ...(draft.private ? { visibility: "private", guestsCanSeeOtherGuests: false } : {}),
+      description: (draft.agenda ? draft.agenda.replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;") + "\n\n" : "") +
+        (draft.private ? "Only invited Grid members can join. " : new URL(link).pathname.startsWith("/meet/")
         ? "Sign in to ChatForm and wait for the host to admit you. " : "Join in Foundation (grid access required): ") + link.replaceAll("&", "&amp;"),
       start: { dateTime: new Date(draft.startsAt).toISOString() },
       end: { dateTime: new Date(draft.startsAt + draft.durationMinutes * 60000).toISOString() },
@@ -104,7 +122,8 @@ export function meetingRoutes(r: Router) {
   r.post(path + "/link", async (req) => {
     const input = z.object({ origin: z.string(), host: z.string().regex(/^u_[0-9a-f]{16}$/), request_id: z.string().uuid() }).safeParse(await readJson(req));
     if (!input.success || input.data.origin !== meetingOrigin()) throw new HttpError(400, "Use the team’s ChatForm server for meeting links.");
-    const { board, portal, user, sentAt, sending } = review(req);
+    const { board, portal, user, sentAt, sending, draft } = review(req);
+    if (draft?.private) throw new HttpError(403, "Private meetings require a shared Grid and an invited account.");
     if (sharedHttps(config.clientUrl) || sentAt || sending) throw new HttpError(409, "Keep the existing meeting link.");
     const { origin, host, request_id } = input.data;
     run("insert or ignore into meeting_links(board,portal,actor,origin,host,room,request_id) values (?,?,?,?,?,?,?)",
@@ -117,14 +136,16 @@ export function meetingRoutes(r: Router) {
   // The separate ChatForm namespace is never a source for a grid transcript.
   r.get(path + "/transcript", (req) => {
     const { id, portal } = req.params;
-    requireBoard(requireUser(req), id);
+    const user = requireUser(req);
+    requireBoard(user, id);
+    if (!mayEnterMeeting(user, id, portal)) throw new HttpError(403, "Only invited Grid members can read this meeting.");
     if (id === "chat") throw new HttpError(404, "No grid meeting here.");
     const s = huddleArchive(id, portal, 1)[0];
-    return { session: s && s.home !== "chat" ? { started_at: s.started_at, lines: s.lines } : null };
+    return { session: s && s.home !== "chat" ? { started_at: s.started_at, ended_at: s.ended_at, lines: s.lines } : null };
   });
   r.get(path, (req) => {
-    const { draft, link, canSend, canConnect, shareable, sentAt, sending } = review(req);
-    return { draft, link, canSend, canConnect, shareable, sentAt, sending };
+    const { draft, link, gridName, sectionName, canSend, canConnect, shareable, sentAt, sending } = review(req);
+    return { draft, link, gridName, sectionName, canSend, canConnect, shareable, sentAt, sending };
   });
   r.post(path + "/send", async (req) => {
     const input = z.object({ confirm: z.literal(true), revision: z.string().uuid(), request_id: z.string().min(1).max(200), link: z.string() }).safeParse(await readJson(req));

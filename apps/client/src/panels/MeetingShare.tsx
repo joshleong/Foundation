@@ -8,7 +8,7 @@ import { toast } from "../state/ui";
 export const meetingAddress = (board: string, portal: string) =>
   "/api/boards/" + encodeURIComponent(board) + "/meetings/" + encodeURIComponent(portal);
 
-type Link = { link: string; shareable: boolean };
+type Link = { link: string; shareable: boolean; draft?: { private?: boolean } | null };
 
 export function MeetingShare({ portal, onChange }: { portal: string; onChange?: () => void }) {
   const [busy, setBusy] = useState(false);
@@ -19,6 +19,8 @@ export function MeetingShare({ portal, onChange }: { portal: string; onChange?: 
     try {
       const path = meetingAddress(board, portal);
       let data = await api<Link>(path);
+      if (data.draft?.private && !data.shareable)
+        throw new Error("To share a private meeting, open this Grid on a shared Foundation server.");
       if (!data.shareable && CHAT_REMOTE) {
         const me = await chatApi<{ id: string }>("/api/meet").catch(() => {
           throw new Error("Sign in to a ChatForm server that supports meeting links, then try again.");
@@ -31,7 +33,8 @@ export function MeetingShare({ portal, onChange }: { portal: string; onChange?: 
       }
       await navigator.clipboard.writeText(data.link);
       toast(new URL(data.link).pathname.startsWith("/meet/") ? "Link copied. Start the call to admit guests from ChatForm." :
-        data.shareable ? "Link copied. People need access to this grid." : "Local link copied. It opens on this computer only.");
+        data.draft?.private ? "Link copied. Only invited Grid members can join." :
+        data.shareable ? "Link copied. It opens the meeting in its Grid section." : "Local link copied. It opens on this computer only.");
     } catch (e) {
       toast((e as Error).message || "Couldn’t copy the meeting link.");
     } finally { setBusy(false); }

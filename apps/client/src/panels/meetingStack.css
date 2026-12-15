@@ -1,0 +1,262 @@
+/* The faces are the meeting. Its in-call tools share the small glass menu a pile carries. */
+.meeting-stack.huddle-body {
+  container: meeting / size;
+  gap: var(--space-3);
+  padding: var(--space-3);
+}
+.meeting-stack-sample {
+  position: relative;
+  max-width: calc(8 * var(--h-bar));
+  height: calc(6 * var(--h-bar));
+  margin-block-end: var(--space-5);
+  background: var(--color-raise);
+  border-radius: var(--radius-pane);
+}
+.meeting-stack .huddle-stage {
+  gap: var(--space-2);
+  grid-auto-rows: minmax(0, 1fr);
+}
+.meeting-stack .huddle-stage.n-3 > .huddle-tile:first-child,
+.meeting-stack .huddle-stage.n-5 > .huddle-tile:first-child {
+  grid-row: span 2;
+}
+.meeting-stack .huddle-stage .huddle-tile {
+  min-width: 0;
+  container: face / size;
+  border-radius: var(--radius-pane);
+  box-shadow: var(--shadow-sheet);
+}
+.meeting-stack .huddle-tile.is-agent {
+  background: color-mix(in srgb, var(--color-agent) 6%, var(--color-panel));
+}
+.meeting-stack .huddle-tile.is-talking {
+  box-shadow: inset 0 0 0 var(--ring-w) var(--color-agent);
+}
+.meeting-stack .huddle-stage .huddle-name {
+  bottom: var(--space-3);
+  left: var(--space-3);
+  max-width: calc(100% - var(--space-5));
+  height: var(--space-6);
+  padding-inline: var(--space-3);
+  background: color-mix(in srgb, var(--color-room-shade) 80%, transparent);
+  color: var(--color-over-room);
+}
+.meeting-stack .huddle-name :is(i, svg) { color: inherit; }
+@container face (max-height: 124px) {
+  .meeting-stack .huddle-portrait {
+    max-width: min(52cqh, var(--h-bar));
+    max-height: min(52cqh, var(--h-bar));
+    margin-bottom: var(--h-pill);
+  }
+}
+.meeting-stack .huddle-agent-mark {
+  color: inherit;
+  background: none;
+  padding: 0;
+  font-weight: 400;
+  margin-inline-end: var(--space-1);
+}
+.meeting-stack .huddle-agent-mark::after {
+  content: "";
+  height: var(--text-12);
+  margin-inline-start: var(--space-2);
+  border-inline-end: var(--ring-w) solid var(--glass-light-edge);
+}
+.meeting-stack .huddle-tile.is-talking .huddle-name {
+  background: var(--color-agent);
+  color: var(--color-on-fill);
+}
+.meeting-stack .huddle-stage .meeting-drag-hint {
+  top: var(--space-3);
+  right: var(--space-3);
+}
+.meeting-stack .huddle-stage .huddle-agent-figure {
+  inset: var(--space-2) var(--space-2) var(--h-pill);
+}
+.meeting-stack .huddle-strip { height: min(32cqh, calc(3 * var(--h-pill))); }
+.meeting-stack .meeting-unavailable,
+.meeting-stack-sample .huddle-portal {
+  flex: 1;
+  margin: auto;
+  justify-content: center;
+}
+
+.meeting-footbar {
+  position: relative;
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--space-2) var(--space-3);
+}
+.meeting-state {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  min-width: 0;
+  padding-inline-start: var(--space-2);
+  flex: 1 1 min-content;
+}
+.meeting-state > :is(.huddle-status,.huddle-rec) { white-space: nowrap; }
+.meeting-state .meeting-date { flex-basis: 0; }
+.meeting-footbar:has(.huddle-call-controls) .meeting-date { display: none; }
+.meeting-state .meeting-restricted,
+.meeting-state .meeting-page-name {
+  white-space: nowrap;
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  font: 500 var(--text-12) / 1.4 var(--font-sans);
+  color: var(--color-mist);
+}
+.meeting-pill {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  align-items: center;
+  margin-inline-start: auto;
+  max-width: 100%;
+  gap: var(--space-1);
+  padding: var(--space-2);
+  border-radius: var(--radius-pill);
+  background: var(--glass-fill-strong);
+  box-shadow: var(--shadow-pill);
+  border: var(--ring-w) solid var(--glass-edge);
+}
+.meeting-pill > .huddle-controls { display: contents; }
+.meeting-pill .huddle-ctl:not(.is-rec, .is-on, .is-off),
+.meeting-pill .huddle-leave,
+.meeting-pill .meeting-more,
+.meeting-pill .meeting-return {
+  border: none;
+  background: transparent;
+}
+.meeting-pill :is(.meeting-more, .meeting-return) {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  justify-content: center;
+  height: var(--h-pill);
+  min-width: var(--h-control);
+  padding: 0 var(--space-3);
+  color: var(--color-frost);
+  font: 600 var(--text-12) / 1 var(--font-sans);
+  cursor: pointer;
+  border-radius: var(--radius-pill);
+}
+.meeting-pill .huddle-leave { padding-inline: var(--space-3); }
+.meeting-pill .huddle-stop {
+  border-color: transparent;
+  padding-inline: var(--space-2);
+  background: var(--color-agent-dim);
+}
+.meeting-pill :is(.huddle-ctl, .meeting-more, .meeting-return, .huddle-leave):enabled:hover,
+.meeting-pill .meeting-more[aria-expanded=true] {
+  background: var(--color-panel);
+}
+.meeting-pill .meeting-more[aria-expanded=true] { color: var(--color-pulse); }
+.meeting-pill .huddle-ctl-anchor { position: static; }
+.meeting-stack .meeting-footbar .meeting-pill .huddle-pop,
+.meeting-actions-sheet {
+  position: absolute;
+  right: 0;
+  bottom: calc(100% + var(--space-2));
+  left: auto;
+  max-width: 100%;
+  max-height: calc(100cqh - 100% - var(--space-3));
+  overflow: auto;
+  overscroll-behavior: contain;
+  translate: none;
+  color: var(--color-frost);
+  background: var(--color-raise);
+  box-shadow: var(--shadow-lift);
+  border: var(--ring-w) solid var(--color-line);
+  border-radius: var(--radius-pane);
+}
+.meeting-stack .meeting-footbar .meeting-pill .huddle-pop > * { flex-shrink: 0; }
+.meeting-actions-sheet {
+  width: calc(5 * var(--h-bar));
+  padding: var(--space-2);
+  text-align: left;
+  transform-origin: bottom right;
+}
+.meeting-info {
+  padding: var(--space-3);
+  display: grid;
+  gap: var(--space-1);
+  overflow-wrap: anywhere;
+  margin-bottom: var(--space-2);
+  border-bottom: var(--ring-w) solid var(--color-line);
+  color: var(--color-mist);
+  font: 400 var(--text-12) / 1.4 var(--font-sans);
+}
+.meeting-info strong { color: var(--color-frost); font-weight: 600; }
+.meeting-room .meeting-actions-sheet > button {
+  width: 100%;
+  min-height: var(--h-control);
+  display: flex;
+  align-items: center;
+  justify-content: flex-start;
+  padding-inline: var(--space-3);
+  gap: var(--space-3);
+  border: none;
+  background: none;
+  border-radius: var(--radius-card);
+  font: 500 var(--text-13) / 1.4 var(--font-sans);
+  color: var(--color-frost);
+  cursor: pointer;
+}
+.meeting-actions-sheet > button > :is(span, svg:not(:first-child)) {
+  margin-inline-start: auto;
+  color: var(--color-mist);
+  font-variant-numeric: tabular-nums;
+}
+.meeting-room .meeting-actions-sheet > button:enabled:hover { background: var(--color-panel); }
+.meeting-stack .meeting-pill button:focus-visible {
+  outline: var(--space-1) solid var(--color-pulse);
+  outline-offset: calc(-1 * var(--space-1));
+}
+@media (prefers-reduced-motion: no-preference) {
+  .meeting-actions-sheet { animation: meeting-lift var(--dur-quick) var(--ease-out-soft); }
+  .meeting-stack .huddle-stage > .huddle-tile { animation: meeting-land var(--dur-land) var(--ease-land); }
+}
+@keyframes meeting-lift {
+  from { transform: translateY(var(--space-3)) scale(.96); }
+}
+@keyframes meeting-land {
+  from { transform: translateY(var(--space-2)) scale(.98); }
+}
+@container meeting (max-width: 440px) {
+  .meeting-stack .huddle-stage.n-5 > .huddle-tile:first-child { grid-row: auto; grid-column: span 2; }
+  .meeting-stack .huddle-stage.n-5 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .meeting-state .meeting-date { display: none; }
+  .meeting-stack .huddle-agent-mark { display: none; }
+  .meeting-pill { border-radius: var(--radius-bubble); }
+}
+@container meeting (max-width: 340px) {
+  .meeting-stack .huddle-stage.n-3 > .huddle-tile:first-child { grid-row: auto; grid-column: span 2; }
+  .meeting-stack .huddle-stage .huddle-name { bottom: var(--space-2); left: var(--space-2); }
+  .meeting-stack .huddle-stage .meeting-drag-hint { top: var(--space-2); right: var(--space-2); }
+  .meeting-pill { justify-content: center; }
+}
+@media (pointer: coarse) {
+  .meeting-stack .meeting-pill button { min-width: var(--touch-min); min-height: var(--touch-min); }
+  .meeting-pill { border-radius: var(--radius-bubble); }
+}
+@container meeting (max-height: 340px) {
+  .meeting-actions-sheet {
+    width: min(100%, calc(7 * var(--h-bar)));
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .meeting-info {
+    grid-column: 1 / -1;
+    padding-block: var(--space-2);
+  }
+  .meeting-info > span { display: none; }
+  .meeting-room .meeting-actions-sheet > button {
+    gap: var(--space-2);
+    font-size: var(--text-12);
+    text-align: left;
+  }
+  .meeting-actions-sheet > button > :is(span, svg:not(:first-child)) { display: none; }
+}

@@ -33,7 +33,8 @@ try {
   bearer=me.session;
   const path="/api/meet/calendar";
   const proposed={request_id:randomUUID(),link:chat+"/meet/"+me.user.id+"/"+randomUUID(),revision:randomUUID(),name:"Design review",
-    startsAt:Date.parse("2090-03-25T18:30:00Z"),durationMinutes:30,attendees:["kai@normal.dev"],confirm:true};
+    agenda:"Review <blue> & choose a finish",startsAt:Date.parse("2090-03-25T18:30:00Z"),durationMinutes:30,attendees:["kai@normal.dev"],confirm:true};
+  assert.equal((await post(path,{...proposed,agenda:"a".repeat(501)})).status,403);
   assert.equal((await post(path,{...proposed,confirm:false})).status,403);
   assert.equal((await post(path,{...proposed,link:"https://example.test/"})).status,403);
   for(const who of ["other@normal.dev",address]){
@@ -55,6 +56,7 @@ try {
   assert.equal(inserted.length,1);
   const e=inserted[0];
   assert.equal(e.location,proposed.link);
+  assert.match(e.description,/^Review &lt;blue&gt; &amp; choose a finish/);
   assert.equal(e.start.dateTime,"2090-03-25T18:30:00Z");
   assert.equal(e.end.dateTime,"2090-03-25T19:00:00Z");
   assert.deepEqual(e.attendees,[{email:"kai@normal.dev"}]);

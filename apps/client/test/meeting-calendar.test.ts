@@ -23,3 +23,14 @@ test("a hosted invitation explains guest admission without requiring grid access
   assert.ok(lines.includes("DESCRIPTION:Sign in to ChatForm and wait for the host to admit you.\\n" + link));
   assert.ok(lines.includes("URL:" + link));
 });
+
+test("a private event keeps the agenda inside the description and requires a grid account", () => {
+  const draft = { name: "Design review", startsAt: Date.UTC(2090, 0, 2), durationMinutes: 30,
+    attendees: ["kai@example.test"], private: true, agenda: "Review size, timing\r\nATTENDEE:Alex", revision: "private" };
+  const link = "https://studio.example.test/?board=board&focus=portal";
+  const lines = meetingCalendar(draft, link).replaceAll("\r\n ", "").split("\r\n");
+  assert.ok(lines.includes("CLASS:PRIVATE"));
+  assert.ok(lines.includes("DESCRIPTION:Review size\\, timing\\nATTENDEE:Alex\\nSign in to Foundation with your invited grid account.\\n" + link));
+  assert.equal(lines.filter((line) => line.startsWith("ATTENDEE")).length, 1);
+  assert.throws(() => meetingCalendar(draft, "https://chat.example.test/meet/example"), /Private meetings/);
+});

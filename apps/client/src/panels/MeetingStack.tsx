@@ -1,0 +1,120 @@
+import { useEffect, useId, useRef, useState, type ReactNode } from "react";
+import { IconEdit, IconLink, IconLock, IconMore } from "../chat/Icons";
+import { getState, requestSnap } from "../state/store";
+import { CamGlyph, MicGlyph, Portrait } from "./HuddleCall";
+import { HelperFace } from "./MeetingAgents";
+import { MeetingGlyph } from "./MeetingGlyph";
+import { MeetingShare } from "./MeetingShare";
+import "./meetingStack.css";
+
+export type MeetingPage = "room" | "notes" | "archive" | "schedule";
+
+type DockProps = {
+  portal?: string;
+  name: string;
+  page: MeetingPage;
+  open: (page: MeetingPage) => void;
+  status: ReactNode;
+  when?: string;
+  privateRoom?: boolean;
+  canEdit: boolean;
+  said: number;
+  children?: ReactNode;
+};
+
+/** The design book can exercise the disclosure without opening a connection or copying a real address. */
+export function MeetingStackSpecimen() {
+  const [page, open] = useState<MeetingPage>("room");
+  return <div className="meeting-stack-sample">
+    <div className="huddle-body meeting-room meeting-stack">
+      {page === "room" ? <div className="huddle-stage n-2">
+        <div className="huddle-tile is-cam-off">
+          <Portrait name="Ada Lovelace" size={48} color="var(--color-pulse)" />
+          <span className="huddle-name">Ada Lovelace</span>
+        </div>
+        <div className="huddle-tile is-agent is-talking">
+          <div className="huddle-agent-figure"><HelperFace name="Sage" talking /></div>
+          <span className="huddle-name">Sage</span>
+        </div>
+      </div> : <div className="huddle-portal">{{ notes: "Sage · We decided on the blue finish.", archive: "No past sessions.", schedule: "Design review" }[page]}</div>}
+      <MeetingDock name="Design review" page={page} open={open} canEdit said={1}
+        status={<span className="huddle-status is-live"><span className="f-dot is-ok" />Live · 2</span>}>
+        <button className="huddle-ctl" disabled aria-label="Mute"><MicGlyph /></button>
+        <button className="huddle-ctl" disabled aria-label="Camera off"><CamGlyph /></button>
+        <button className="f-pill huddle-leave" disabled>Leave</button>
+      </MeetingDock>
+    </div>
+  </div>;
+}
+
+/** Keep people and their immediate call controls on the grid. The rest opens from the pill. */
+export function MeetingDock({ portal, name, page, open, status, when, privateRoom, canEdit, said, children }: DockProps) {
+  const [expanded, expand] = useState(false);
+  const id = useId();
+  const trigger = useRef<HTMLButtonElement>(null);
+  const sheet = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (!expanded) return;
+    const away = (e: Event) => {
+      const target = e.target as Node;
+      if (!sheet.current?.contains(target) && !trigger.current?.contains(target)) expand(false);
+    };
+    document.addEventListener("pointerdown", away, true);
+    document.addEventListener("focusin", away, true);
+    return () => {
+      document.removeEventListener("pointerdown", away, true);
+      document.removeEventListener("focusin", away, true);
+    };
+  }, [expanded]);
+
+  function close() {
+    expand(false);
+    trigger.current?.focus({ preventScroll: true });
+  }
+
+  function select(next: MeetingPage) {
+    close();
+    open(next);
+  }
+
+  // Resolve when the menu opens. There is no board-wide subscription for each quiet room.
+  const transcript = expanded && portal && Object.values(getState().panels).find((p) => p.transcriptOf === portal);
+  return <div className="meeting-footbar" onKeyDown={(e) => {
+    if (expanded && e.key === "Escape") { e.stopPropagation(); e.preventDefault(); close(); }
+  }}>
+    <div className="meeting-state">
+      {status}
+      {privateRoom && <span className="meeting-restricted"><IconLock />Invite only</span>}
+      {when && <span className="meeting-date">{when}</span>}
+    </div>
+    <div className="meeting-pill" role="group" aria-label="Meeting controls">
+      {children}
+      {page !== "room" ? <button type="button" className="meeting-return" onClick={() => open("room")}>
+        <MeetingGlyph name="back" />Back to room
+      </button> : <button type="button" ref={trigger} className="meeting-more" aria-label="Meeting actions"
+        aria-expanded={expanded} aria-controls={expanded ? id : undefined} data-tip="Transcript and meeting actions"
+        onClick={() => expand(!expanded)}>
+        <IconMore />
+      </button>}
+      {expanded && <div className="meeting-actions-sheet wheel-own" id={id} ref={sheet} role="group" aria-label="Meeting actions">
+        <div className="meeting-info">
+          <strong>{name}</strong>
+          {when && <span>{when}</span>}
+          <span>{privateRoom ? "Invite only" : "Open to this grid"}</span>
+        </div>
+        {transcript && <button type="button" onClick={() => {
+          close();
+          requestSnap({ kind: "object", id: transcript.id });
+        }}><MeetingGlyph name="transcript" />Transcript<MeetingGlyph name="next" /></button>}
+        <button type="button" onClick={() => select("notes")}>
+          <IconEdit />{transcript ? "Notes" : "Notes and transcript"}{said > 0 && <span>{said}</span>}
+        </button>
+        <button type="button" onClick={() => select("archive")}><MeetingGlyph name="clock" />Archive</button>
+        {canEdit && <>
+          <button type="button" onClick={() => select("schedule")}><MeetingGlyph name="calendar" />Schedule</button>
+          {portal ? <MeetingShare portal={portal} /> : <button type="button" disabled><IconLink />Copy link</button>}
+        </>}
+      </div>}
+    </div>
+  </div>;
+}
