@@ -187,9 +187,9 @@ export function Shell({ user, route, titleActive = true }: { user: UserInfo; rou
   }, [board?.boardId]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const switchBoard = (id: string) => {
-    // a grid note open full size belongs to its own grid
-    if (getUi().noteOpen && getUi().noteOpen!.board !== id) setUi({ noteOpen: null });
-    if (getUi().tableOpen && getUi().tableOpen!.board !== id) setUi({ tableOpen: null });
+    // picking a grid shows the grid (2026-12-15, Josh: "when I select a grid again it doesn't go away"): a note or
+    // sheet open full size over it closes, its own grid included. openGridNote and openSheet open theirs after this
+    if (getUi().noteOpen || getUi().tableOpen) setUi({ noteOpen: null, tableOpen: null });
     goGrid();
     localStorage.setItem("foundation-board", id);
     const url = new URL(window.location.href);

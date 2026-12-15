@@ -117,13 +117,16 @@ export function GridContents({ grid: g, depth, current, notes, tables, pages, ca
         const ns = notes.filter((n) => n.sectionPath === path);
         const ts = tables.filter((t) => t.sectionPath === path);
         const n = ns.length + ts.length;
-        const open = !path || current !== flipped.has(path);
+        // the section holding what is open full size stays open, so the menu shows where you are (2026-12-15)
+        const holdsOpen = ns.some((x) => ui.noteOpen?.board === g.id && ui.noteOpen.note === x.id) || ts.some((x) => ui.tableOpen?.board === g.id && ui.tableOpen.table === x.id);
+        const open = !path || holdsOpen || current !== flipped.has(path);
         const name = path.split(" › ").pop() || path;
-        const d = depth;
+        // one step in from the grid's own row: what it holds stands under it, apart from the kind groups' names
+        const d = depth + 1;
         return (
           <div key={path} className="grid-note-section" role="group" aria-label={path || g.name}>
             {path && (
-              <div className="grid-note-where" style={{ ["--depth" as string]: depth } as React.CSSProperties}>
+              <div className="grid-note-where" style={{ ["--depth" as string]: d } as React.CSSProperties}>
                 <button
                   type="button"
                   className="grid-note-where-btn"

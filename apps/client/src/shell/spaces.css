@@ -464,6 +464,67 @@
     0 0 0 6px var(--color-pulse-dim);
   background: var(--color-raise);
 }
+/* held over a row's top or bottom edge: a line where it would stand, at its depth (lib/gridOrder.ts) */
+.space-row.is-before::before,
+.space-row.is-after::after {
+  content: "";
+  position: absolute;
+  left: calc(var(--space-2) + var(--depth, 0) * 16px);
+  right: var(--space-2);
+  height: 2px;
+  border-radius: 1px;
+  background: var(--color-pulse);
+  pointer-events: none;
+}
+.space-row.is-before::before {
+  top: -1px;
+}
+.space-row.is-after::after {
+  bottom: -1px;
+}
+/* All Grids, by kind: a group's name folds it */
+.grid-kind + .grid-kind {
+  margin-top: var(--space-2);
+}
+/* the caret hangs in the rows' caret column and the name starts where their marks do */
+.grid-kind-head {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: var(--space-1);
+  width: 100%;
+  height: 28px;
+  padding: 0 var(--space-3) 0 calc(var(--space-6) + var(--space-1));
+  border: 0;
+  border-radius: var(--radius-card);
+  background: none;
+  color: var(--color-dim);
+  font: 600 var(--text-11) / 1 var(--font-sans);
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  cursor: pointer;
+}
+.grid-kind-head:hover {
+  color: var(--color-frost);
+}
+.grid-kind-head:focus-visible {
+  outline: 2px solid var(--color-pulse);
+  outline-offset: -2px;
+}
+.side-pane .grid-kind-head .grid-caret {
+  left: var(--space-3);
+  height: 28px;
+  line-height: 28px;
+  cursor: inherit;
+}
+.grid-kind-name {
+  flex: 1;
+  text-align: left;
+}
+.grid-kind-head .pane-when {
+  letter-spacing: 0;
+  text-transform: none;
+}
 .pane-seg-btn.is-over {
   box-shadow: 0 0 0 2px var(--color-pulse);
   color: var(--color-frost);

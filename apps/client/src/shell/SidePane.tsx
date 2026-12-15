@@ -49,6 +49,7 @@ import { HereStack } from "./HereStack";
 import { SideSessions } from "./SideSessions";
 import { T3Glyph } from "./glyphs";
 import { PaneRename } from "./PaneRename";
+import { flipKind, ordered, placeBeside, setOrder, useFoldedKinds, useGridOrder, zoneOf, type Beside } from "../lib/gridOrder";
 
 interface Props {
   user: UserInfo;
@@ -76,6 +77,10 @@ const SEG_VIEWS = ["all", "recent"] as const;
 const MORE_VIEWS = ["notes", "tables", "sessions", "chats"] as const;
 type MoreView = (typeof MORE_VIEWS)[number];
 const MORE_HINT: Record<MoreView, string> = { notes: "Pages, and the notes on each grid", tables: "Every sheet, grid by grid", sessions: "T3 threads and Claude Code, by project", chats: "Your channels and direct messages" };
+/** All Grids, by kind (2026-12-15, Josh: "organize and collapse by type"): each kind a group that folds; inside a
+    grid, what it holds stays under it whatever its kind */
+const KIND_GROUPS: SpaceKind[] = ["grid", "deck", "app", "page"];
+const GROUP_NAME: Record<SpaceKind, string> = { grid: "Grids", deck: "Presentations", app: "Apps", page: "Web pages", note: "Notes" };
 const isMore = (v: UiState["spacesView"]): v is MoreView => (MORE_VIEWS as readonly string[]).includes(v);
 
 /** All Grids, as a mark: four cells */
@@ -156,6 +161,10 @@ export function SidePane({ user, boards, current, place, onSwitch, onNew, onRena
   /** the grid being dragged, and the row (or "top") it's over */
   const [drag, setDrag] = useState<string | null>(null);
   const [over, setOver] = useState<string | null>(null);
+  /** or the row it would stand above or below (its top and bottom edges): the side menu's own order, lib/gridOrder.ts */
+  const [beside, setBeside] = useState<{ id: string; at: Beside } | null>(null);
+  const gridOrder = useGridOrder();
+  const foldedKinds = useFoldedKinds();
   /** the row whose name is being changed in place (a double-click on it) */
   const [renaming, setRenaming] = useState<string | null>(null);
   /** the pill's last segment, open: Notes, Tables and Chats to pick from */
@@ -182,6 +191,9 @@ export function SidePane({ user, boards, current, place, onSwitch, onNew, onRena
   const notes = useMemo(() => boards.filter((b) => isNoteKind(b.kind)), [boards]);
   /** the tree a row (or the one being dragged) belongs to */
   const poolOf = (id: string | null) => (id && notes.some((b) => b.id === id) ? notes : listed);
+  /** a parent's rows, in the order this person put them (Notes keeps its own) */
+  const orderKey = (parent: string | null, pool: BoardRow[]) => (pool === notes ? "notes:" : "") + (parent ?? "");
+  const kidsOf = (parent: string | null, pool: BoardRow[]) => ordered(childrenOf(parent, pool), gridOrder[orderKey(parent, pool)]);
   const recent = useMemo(() => {
     const at = spaceOpenedAt();
     return [...listed].sort((a, b) => (at[b.id] ?? b.updated_at ?? 0) - (at[a.id] ?? a.updated_at ?? 0));
@@ -201,6 +213,7 @@ export function SidePane({ user, boards, current, place, onSwitch, onNew, onRena
     const id = drag;
     setDrag(null);
     setOver(null);
+    setBeside(null);
     if (!id || !canTake(into)) return;
     const pool = poolOf(id);
     const me = pool.find((b) => b.id === id);
@@ -222,6 +235,65 @@ export function SidePane({ user, boards, current, place, onSwitch, onNew, onRena
     } else toast(`${me?.name ?? "The grid"} is back at the top of All Grids`, "ok");
   };
 
+  /** can what's held stand beside this row (in its parent's list)? */
+  const canBeside = (target: string) => {
+    if (!drag || drag === target) return false;
+    const pool = poolOf(drag);
+    const t = pool.find((b) => b.id === target);
+    if (!t) return false;
+    const p = parentOf(t, pool)?.id ?? null;
+    return p === null || !wouldLoop(drag, p, pool);
+  };
+  /** put what's held above or below a row: into that row's parent if it was elsewhere, then in that place */
+  const dropBeside = async (target: string, at: Beside) => {
+    const id = drag;
+    setDrag(null);
+    setOver(null);
+    setBeside(null);
+    if (!id || !canBeside(target)) return;
+    const pool = poolOf(id);
+    const t = pool.find((b) => b.id === target)!;
+    const me = pool.find((b) => b.id === id);
+    const parent = parentOf(t, pool)?.id ?? null;
+    if (me && (parentOf(me, pool)?.id ?? null) !== parent) {
+      const err = await fileGrid(id, parent);
+      if (err) return toast(err, "bad");
+    }
+    setOrder(orderKey(parent, pool), placeBeside(kidsOf(parent, pool).map((b) => b.id), id, target, at));
+  };
+  /** a tree row takes what's held three ways: its top edge above it, its middle inside it, its bottom edge below it */
+  const rowDropProps = (b: BoardRow, tree: boolean) =>
+    !tree
+      ? dropProps(b.id)
+      : {
+          onDragOver: (e: React.DragEvent<HTMLElement>) => {
+            const r = e.currentTarget.getBoundingClientRect();
+            const z = zoneOf(e.clientY, r.top, r.height, canTake(b.id));
+            if (z === "inside") {
+              e.preventDefault();
+              e.dataTransfer.dropEffect = "move";
+              if (over !== b.id) setOver(b.id);
+              if (beside) setBeside(null);
+              return;
+            }
+            if (!canBeside(b.id)) return;
+            e.preventDefault();
+            e.dataTransfer.dropEffect = "move";
+            if (over === b.id) setOver(null);
+            if (beside?.id !== b.id || beside.at !== z) setBeside({ id: b.id, at: z });
+          },
+          onDragLeave: (e: React.DragEvent<HTMLElement>) => {
+            if (e.currentTarget.contains(e.relatedTarget as Node | null)) return;
+            if (over === b.id) setOver(null);
+            if (beside?.id === b.id) setBeside(null);
+          },
+          onDrop: (e: React.DragEvent) => {
+            e.preventDefault();
+            if (beside?.id === b.id) void dropBeside(b.id, beside.at);
+            else void drop(b.id);
+          },
+        };
+
   const dragProps = (b: BoardRow) =>
     viewer || b.role === "viewer" || renaming === b.id
       ? {}
@@ -237,6 +309,7 @@ export function SidePane({ user, boards, current, place, onSwitch, onNew, onRena
           onDragEnd: () => {
             setDrag(null);
             setOver(null);
+            setBeside(null);
           },
         };
   const dropProps = (into: string | null) => ({
@@ -342,7 +415,7 @@ export function SidePane({ user, boards, current, place, onSwitch, onNew, onRena
 
   const row = (b: BoardRow, depth: number, tree: boolean): React.ReactNode => {
     const pool = poolOf(b.id);
-    const kids = tree ? childrenOf(b.id, pool) : [];
+    const kids = tree ? kidsOf(b.id, pool) : [];
     const parent = parentOf(b, pool);
     const kind = b.kind ?? "grid";
     const note = isNoteKind(kind);
@@ -370,7 +443,7 @@ export function SidePane({ user, boards, current, place, onSwitch, onNew, onRena
     return (
       <div key={b.id} className="grid-node">
         <div
-          className={`space-row${b.id === current && place.kind === "grid" ? " is-current" : ""}${drag === b.id ? " is-dragging" : ""}${over === b.id ? " is-over" : ""}`}
+          className={`space-row${b.id === current && place.kind === "grid" && ui.noteOpen?.board !== b.id && ui.tableOpen?.board !== b.id ? " is-current" : ""}${drag === b.id ? " is-dragging" : ""}${over === b.id ? " is-over" : ""}${beside?.id === b.id ? ` is-${beside.at}` : ""}`}
           style={{ ["--depth" as string]: depth } as React.CSSProperties}
           data-space-drop={b.id}
           data-space-name={b.name}
@@ -382,7 +455,7 @@ export function SidePane({ user, boards, current, place, onSwitch, onNew, onRena
             openContextMenu(e.clientX, e.clientY, gridMenu(b, parent, mine, note), { kind: KIND_NAME[kind], name: b.name, el: e.currentTarget });
           }}
           {...dragProps(b)}
-          {...dropProps(b.id)}
+          {...rowDropProps(b, tree)}
         >
           {tree && inside > 0 ? (
             <button type="button" className={`grid-caret${open ? " is-open" : ""}`} aria-expanded={open} aria-label={open ? `Fold ${b.name}` : `Unfold ${b.name}`} onClick={flip}>
@@ -406,7 +479,7 @@ export function SidePane({ user, boards, current, place, onSwitch, onNew, onRena
             className="pane-row space-open"
             onClick={() => onSwitch(b.id)}
             onDoubleClick={() => mine && setRenaming(b.id)}
-            data-tip={`${b.name} · ${KIND_NAME[kind]}${parent ? ` · inside ${parent.name}` : ""}${mine ? " · double-click to rename" : ""}${viewer ? "" : note ? " · drag onto a note to put it inside, or onto a section to put it on the grid" : " · drag onto a grid to put it inside"}`}
+            data-tip={`${b.name} · ${KIND_NAME[kind]}${parent ? ` · inside ${parent.name}` : ""}${mine ? " · double-click to rename" : ""}${viewer ? "" : note ? " · drag onto a note to put it inside, or onto a section to put it on the grid"  : tree ? " · drag onto a grid to put it inside, or above or below one to move it" : " · drag onto a grid to put it inside"}`}
           >
             <span className="pane-glyph" aria-hidden>
               <SpaceGlyph space={b} />
@@ -543,7 +616,7 @@ export function SidePane({ user, boards, current, place, onSwitch, onNew, onRena
             ) : ui.spacesView === "notes" ? (
               <section className="pane-group is-notes" aria-label="Notes">
                 <div className="pane-eyebrow">Pages</div>
-                {childrenOf(null, notes).map((b) => row(b, 0, true))}
+                {kidsOf(null, notes).map((b) => row(b, 0, true))}
                 {notes.length === 0 && (
                   <div className="pane-empty is-create">
                     <span>No pages yet. A page opens here full size, and can go on any grid.</span>
@@ -563,7 +636,25 @@ export function SidePane({ user, boards, current, place, onSwitch, onNew, onRena
               </section>
             ) : (
             <section className="pane-group">
-              {ui.spacesView === "recent" ? recent.map((b) => row(b, 0, false)) : childrenOf(null, listed).map((b) => row(b, 0, true))}
+              {ui.spacesView === "recent"
+                ? recent.map((b) => row(b, 0, false))
+                : KIND_GROUPS.map((k) => {
+                    const rows = kidsOf(null, listed).filter((b) => (b.kind ?? "grid") === k);
+                    if (!rows.length) return null;
+                    const folded = foldedKinds.includes(k);
+                    return (
+                      <div key={k} className="grid-kind" role="group" aria-label={GROUP_NAME[k]} data-grid-kind={k}>
+                        <button type="button" className="grid-kind-head" aria-expanded={!folded} aria-label={folded ? `Unfold ${GROUP_NAME[k]}` : `Fold ${GROUP_NAME[k]}`} onClick={() => flipKind(k)}>
+                          <span className={`grid-caret${folded ? "" : " is-open"}`} aria-hidden>
+                            ›
+                          </span>
+                          <span className="grid-kind-name">{GROUP_NAME[k]}</span>
+                          <span className="pane-when">{rows.length}</span>
+                        </button>
+                        {!folded && rows.map((b) => row(b, 0, true))}
+                      </div>
+                    );
+                  })}
               {listed.length === 0 && (
                 <div className="pane-empty is-create">
                   <span>No grids yet.</span>
