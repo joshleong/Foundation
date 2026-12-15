@@ -70,7 +70,9 @@ async function start(extra: Record<string, string>): Promise<Server> {
   // up to two minutes: a loaded machine has taken a minute to boot it (tsx compiles on start)
   for (let i = 0; i < 1200 && child.exitCode === null; i++) {
     try {
-      if ((await fetch(`${s.base}/api/health`)).ok) return s;
+      const health = await fetch(`${s.base}/api/health`, { headers: { connection: "close" } });
+      await health.text();
+      if (health.ok) return s;
     } catch {
       /* not listening yet */
     }
@@ -87,7 +89,8 @@ after(() => {
 });
 
 async function call(s: Server, method: string, path: string, opts: { cookie?: string; bearer?: string; body?: unknown; headers?: Record<string, string> } = {}) {
-  const headers: Record<string, string> = { ...(opts.headers ?? {}) };
+  // Importing auth for the loopback rule can outlast the child server's idle socket.
+  const headers: Record<string, string> = { connection: "close", ...opts.headers };
   // a person's browser sends its cookie from the client's page, and says so (origins.ts)
   if (opts.cookie) Object.assign(headers, { cookie: opts.cookie, origin: "http://localhost:1430" }, opts.headers ?? {});
   if (opts.bearer) headers.authorization = `Bearer ${opts.bearer}`;

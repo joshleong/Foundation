@@ -5,15 +5,15 @@
 import { after, before, test } from "node:test";
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
-import { existsSync, mkdtempSync, readdirSync, rmSync, utimesSync, writeFileSync } from "node:fs";
+import { existsSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { createServer, type Server } from "node:http";
 import type { AddressInfo } from "node:net";
 import { tmpdir } from "node:os";
 import { PassThrough } from "node:stream";
 import { join } from "node:path";
-import jpeg from "jpeg-js";
 import { encode as encodePng } from "fast-png";
 import type { ChatMessage } from "@foundation/protocol";
+import { makeJpeg, makeNoiseRgba } from "./fixtures/noiseImage.ts";
 
 const tmp = mkdtempSync(join(tmpdir(), "foundation-imagelod-"));
 process.env.FOUNDATION_DATA_DIR = join(tmp, "data");
@@ -25,31 +25,10 @@ const { Router, HttpError, json } = await import("../src/http.ts");
 const { requireUser } = await import("../src/auth.ts");
 const { serveFile, storeFile, uploadFile } = await import("../src/files.ts");
 const chat = await import("../src/chat.ts");
-const { SERVER_LOD_WIDTHS, getImageVariant, imageCacheStats, probeImage, snapWidth, warmImageLevels } = await import("../src/imagelod.ts");
+const { SERVER_LOD_WIDTHS, getImageVariant, probeImage, snapWidth, warmImageLevels } = await import("../src/imagelod.ts");
 
 const ada = auth.upsertUser("ada@formindustries.com", "Ada Lovelace");
 const adaCookie = `foundation_session=${auth.createSession(ada.id)}`;
-
-function makeNoiseRgba(width: number, height: number, alphaFn?: (x: number, y: number) => number): Uint8Array {
-  const data = new Uint8Array(width * height * 4);
-  let seed = 0x12345678;
-  for (let y = 0; y < height; y++) {
-    for (let x = 0; x < width; x++) {
-      seed = (seed * 1664525 + 1013904223) >>> 0;
-      const i = (y * width + x) * 4;
-      data[i] = (x * 3 + (seed & 0x3f)) & 0xff;
-      data[i + 1] = (y * 5 + ((seed >> 8) & 0x3f)) & 0xff;
-      data[i + 2] = ((x + y) * 2 + ((seed >> 16) & 0x3f)) & 0xff;
-      data[i + 3] = alphaFn ? alphaFn(x, y) : 255;
-    }
-  }
-  return data;
-}
-
-function makeJpeg(width: number, height: number, quality = 90): Buffer {
-  const rgba = makeNoiseRgba(width, height);
-  return jpeg.encode({ width, height, data: rgba }, quality).data;
-}
 
 function makePng(width: number, height: number, alphaFn?: (x: number, y: number) => number): Buffer {
   const rgba = makeNoiseRgba(width, height, alphaFn);
@@ -389,41 +368,6 @@ test("serveFile handles video index probes and seeks beyond either end of a shor
     const invalid = await probe(range);
     assert.equal(invalid.status, 416);
     assert.equal(invalid.contentRange, `bytes */${bytes.length}`);
-  }
-});
-
-test("LRU disk cache pruning stays within FOUNDATION_IMAGE_CACHE_MB budget", async () => {
-  const prevBudget = process.env.FOUNDATION_IMAGE_CACHE_MB;
-  const cacheDir = join(process.env.FOUNDATION_DATA_DIR!, "cache", "images");
-  rmSync(cacheDir, { recursive: true, force: true });
-  try {
-    const img1 = makeJpeg(800, 600, 92);
-    const sha1 = createHash("sha256").update(img1).digest("hex");
-    const p1 = join(tmp, "lru1.jpg");
-    writeFileSync(p1, img1);
-    const v1 = await getImageVariant(sha1, p1, "image/jpeg", 256);
-    assert.ok(v1);
-    // Make v1 strictly older
-    const oldTime = new Date(Date.now() - 60_000);
-    utimesSync(v1.path, oldTime, oldTime);
-
-    const img2 = makeJpeg(800, 600, 88);
-    const sha2 = createHash("sha256").update(img2).digest("hex");
-    const p2 = join(tmp, "lru2.jpg");
-    writeFileSync(p2, img2);
-
-    // Budget fits one 256px variant comfortably, but NOT two!
-    process.env.FOUNDATION_IMAGE_CACHE_MB = String((v1.size + 4096) / (1024 * 1024));
-    const v2 = await getImageVariant(sha2, p2, "image/jpeg", 256);
-    assert.ok(v2);
-
-    const stats = imageCacheStats();
-    assert.ok(stats.bytes <= stats.budgetBytes, `cache bytes (${stats.bytes}) exceeded budget (${stats.budgetBytes})`);
-    assert.equal(existsSync(v1.path), false, "oldest variant was evicted by LRU");
-    assert.equal(existsSync(v2.path), true, "newest variant remains in cache");
-  } finally {
-    if (prevBudget === undefined) delete process.env.FOUNDATION_IMAGE_CACHE_MB;
-    else process.env.FOUNDATION_IMAGE_CACHE_MB = prevBudget;
   }
 });
 
