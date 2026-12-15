@@ -129,6 +129,16 @@ export type ChatFeature =
   | "saved"
   | "files-list";
 
+/**
+ * Is ChatForm on a server that has only part of ChatForm. A chat server of its own is one; so is a Foundation
+ * server that says it shares grids and ChatForm and nothing else (`/api/capabilities` → `grids: "sync"`:
+ * apps/chatserver as the Foundation server, where ChatForm rides the same address and sign-in). Being at the
+ * Foundation server's own address does not make a server Foundation's: what it has is what it lists.
+ */
+export function chatLimited(chatRemote: boolean, grids: "all" | "sync"): boolean {
+  return chatRemote || grids === "sync";
+}
+
 const FOUNDATION_ONLY: ChatFeature[] = ["huddles", "agents"];
 /** on a chat server: only when it lists them */
 const ONLY_WHEN_SAID: ChatFeature[] = ["files", "mentions", "share", "saved", "files-list"];

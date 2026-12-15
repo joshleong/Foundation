@@ -82,3 +82,15 @@ test("the company's servers: the team's on Vercel, then Office and Cloud on the 
   assert.deepEqual(own, [{ id: "lab", name: "Lab", url: "https://lab.example.com", about: "" }], "https only, an origin, a name each");
   assert.equal(companyServers(JSON.stringify([{ name: "x", url: "javascript:alert(1)" }])), COMPANY_SERVERS_DEFAULT);
 });
+
+test("a company server is offered for grids on its own word, not because something answered", async () => {
+  const { companyReachOf } = await import("../src/server/model");
+  // the team's server as it answered before it shared grids: reachable, and not a place for grids
+  assert.equal(companyReachOf({ ok: true, server: "chatform-rust", serves: ["chat"] }, true), "nogrids");
+  assert.equal(companyReachOf({ ok: true, server: "chatform-rust" }, true), "nogrids");
+  assert.equal(companyReachOf({ ok: true, server: "chatform-rust", serves: ["chat", "grids"] }, true), "up");
+  // a Foundation server's own health, or one this page may not read: as before
+  assert.equal(companyReachOf({ ok: true }, true), "up");
+  assert.equal(companyReachOf(null, true), "up");
+  assert.equal(companyReachOf(null, false), "down");
+});

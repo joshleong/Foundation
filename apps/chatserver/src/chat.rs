@@ -91,9 +91,15 @@ async fn membership(st: &St, channel: &str, user: &str) -> Result<Option<MemberR
     Ok(sqlx::query_as::<_, MemberRow>("select user_id, read_seq, notify, starred, joined_at from chat_members where channel_id = $1 and user_id = $2").bind(channel).bind(user).fetch_optional(&st.db).await?)
 }
 
-/// may this person see this channel: an open one, or one they're in
+/// a view-only account (chat.ts isViewer): it reads where it is a member and posts there; it makes nothing
+pub fn is_viewer(user: &User) -> bool {
+    user.role != "admin" && user.role != "member"
+}
+
+/// may this person see this channel (chat.ts canSeeChannel): an open one, anyone signed in but a view-only account;
+/// everything else, and a view-only account everywhere, only its members
 pub async fn can_see(st: &St, user: &User, c: &ChannelRow) -> Result<bool> {
-    if is_open(&c.kind) {
+    if is_open(&c.kind) && !is_viewer(user) {
         return Ok(true);
     }
     Ok(membership(st, &c.id, &user.id).await?.is_some())
@@ -360,9 +366,10 @@ pub async fn list(State(st): State<St>, headers: HeaderMap) -> Result<Json<Value
     let user = require_user(&st, &headers).await?;
     ensure_general(&st, &user).await?;
     let rows: Vec<ChannelRow> = sqlx::query_as(&format!(
-        "select {CHANNEL_COLS} from chat_channels c where c.kind = 'open' or exists (select 1 from chat_members m where m.channel_id = c.id and m.user_id = $1) order by last_post_at desc"
+        "select {CHANNEL_COLS} from chat_channels c where (c.kind = 'open' and not $2) or exists (select 1 from chat_members m where m.channel_id = c.id and m.user_id = $1) order by last_post_at desc"
     ))
     .bind(&user.id)
+    .bind(is_viewer(&user))
     .fetch_all(&st.db)
     .await?;
     let mut channels = Vec::with_capacity(rows.len());
@@ -386,7 +393,7 @@ pub struct NewChannel {
 
 pub async fn create_channel(State(st): State<St>, headers: HeaderMap, Json(b): Json<NewChannel>) -> Result<Json<Value>> {
     let user = require_user(&st, &headers).await?;
-    if user.role == "viewer" {
+    if is_viewer(&user) {
         return Err(forbidden("View only: your account can't make channels"));
     }
     let kind = b.kind.unwrap_or_default();
@@ -473,7 +480,7 @@ pub async fn join(State(st): State<St>, headers: HeaderMap, Path(id): Path<Strin
     let user = require_user(&st, &headers).await?;
     let c = require_channel(&st, &user, &id).await?;
     if membership(&st, &c.id, &user.id).await?.is_none() {
-        if !is_open(&c.kind) {
+        if !is_open(&c.kind) || is_viewer(&user) {
             return Err(forbidden("a member has to add you"));
         }
         if c.archived_at.is_some() {
@@ -515,7 +522,22 @@ pub async fn page(State(st): State<St>, headers: HeaderMap, Path(id): Path<Strin
     let (rows, before, after): (Vec<MessageRow>, bool, bool) = if let Some(root) = q.root.as_deref() {
         let rows = sqlx::query_as(&format!("{sel} where channel_id = $1 and (id = $2 or root = $2) order by seq")).bind(&c.id).bind(root).fetch_all(&st.db).await?;
         (rows, false, false)
-    } else if let Some(after) = q.after.or(q.since) {
+    } else if let Some(since) = q.since {
+        // catching up after a reconnect (the app's catchUp, as chat.ts pageMessages): `since` is a TIME in
+        // milliseconds, and the answer is what was made or changed since then, oldest first. (It was read as a
+        // message number, so a window that came back asked for messages after number 1,7xx,xxx,xxx,xxx and got none.)
+        let mut rows: Vec<MessageRow> = sqlx::query_as(&format!(
+            "{sel} where channel_id = $1 and root is null and greatest(created_at, coalesce(edited_at, 0), coalesce(deleted_at, 0), coalesce(updated_at, 0)) > $2 order by seq limit $3"
+        ))
+        .bind(&c.id)
+        .bind(since)
+        .bind(limit + 1)
+        .fetch_all(&st.db)
+        .await?;
+        let more = rows.len() as i64 > limit;
+        rows.truncate(limit as usize);
+        (rows, false, more)
+    } else if let Some(after) = q.after {
         let mut rows: Vec<MessageRow> = sqlx::query_as(&format!("{sel} where channel_id = $1 and root is null and seq > $2 order by seq limit $3")).bind(&c.id).bind(after).bind(limit + 1).fetch_all(&st.db).await?;
         let more = rows.len() as i64 > limit;
         rows.truncate(limit as usize);
@@ -542,8 +564,9 @@ pub struct NewMessage {
 pub async fn post_message(State(st): State<St>, headers: HeaderMap, Path(id): Path<String>, Json(b): Json<NewMessage>) -> Result<Json<Value>> {
     let user = require_user(&st, &headers).await?;
     let c = require_channel(&st, &user, &id).await?;
-    if user.role == "viewer" {
-        return Err(forbidden("View only: your account can't post"));
+    // a view-only account posts where it is a member, and nowhere else (chat.ts requireWritable)
+    if is_viewer(&user) && membership(&st, &c.id, &user.id).await?.is_none() {
+        return Err(forbidden("View only: your account can post only where it's a member"));
     }
     if c.archived_at.is_some() {
         return Err(http(StatusCode::CONFLICT, "this channel is archived"));
@@ -616,7 +639,7 @@ pub async fn edit_message(State(st): State<St>, headers: HeaderMap, Path(id): Pa
     }
     let mentions = mentions_in(&st, &text).await?;
     // new words: the old links' previews go, and the new links are read
-    sqlx::query("update chat_messages set text = $2, edited_at = $3, mentions = $4, previews = null where id = $1").bind(&id).bind(&text).bind(now_ms()).bind(json!(mentions)).execute(&st.db).await?;
+    sqlx::query("update chat_messages set text = $2, edited_at = $3, updated_at = $3, mentions = $4, previews = null where id = $1").bind(&id).bind(&text).bind(now_ms()).bind(json!(mentions)).execute(&st.db).await?;
     hub::publish(&st, json!({ "t": "message-changed", "id": id })).await;
     let message = message_json(&st, &id).await?;
     if m.kind == "text" {
@@ -657,9 +680,6 @@ pub struct Pin {
 pub async fn pin(State(st): State<St>, headers: HeaderMap, Path(id): Path<String>, body: Option<Json<Pin>>) -> Result<Json<Value>> {
     let user = require_user(&st, &headers).await?;
     let (m, c) = own_message(&st, &user, &id).await?;
-    if user.role == "viewer" {
-        return Err(forbidden("View only: your account can't pin"));
-    }
     if c.archived_at.is_some() {
         return Err(http(StatusCode::CONFLICT, "this channel is archived"));
     }
@@ -671,7 +691,7 @@ pub async fn pin(State(st): State<St>, headers: HeaderMap, Path(id): Path<String
     }
     let on = body.and_then(|b| b.0.on) != Some(false);
     if m.pinned != on {
-        sqlx::query("update chat_messages set pinned = $2 where id = $1").bind(&id).bind(on).execute(&st.db).await?;
+        sqlx::query("update chat_messages set pinned = $2, updated_at = $3 where id = $1").bind(&id).bind(on).bind(now_ms()).execute(&st.db).await?;
         if on {
             let line = format!("{} pinned a message.", user.name);
             post(&st, &c, SYSTEM, NewPost { kind: "system", text: &line, files: vec![], root: None, request_id: None }).await?;
@@ -712,7 +732,7 @@ pub async fn react(State(st): State<St>, headers: HeaderMap, Path(id): Path<Stri
         list.push(json!({ "emoji": emoji, "by": [user.name] }));
     }
     list.retain(|r| r["by"].as_array().is_some_and(|a| !a.is_empty()));
-    sqlx::query("update chat_messages set reactions = $2 where id = $1").bind(&id).bind(json!(list)).execute(&st.db).await?;
+    sqlx::query("update chat_messages set reactions = $2, updated_at = $3 where id = $1").bind(&id).bind(json!(list)).bind(now_ms()).execute(&st.db).await?;
     hub::publish(&st, json!({ "t": "message-changed", "id": id })).await;
     Ok(Json(json!({ "message": message_json(&st, &id).await? })))
 }
@@ -733,12 +753,13 @@ pub async fn search(State(st): State<St>, headers: HeaderMap, Query(q): Query<Se
     let rows: Vec<MessageRow> = sqlx::query_as(&format!(
         "select {} from chat_messages m join chat_channels c on c.id = m.channel_id
          where m.deleted_at is null and m.text ilike $2
-           and (c.kind = 'open' or exists (select 1 from chat_members x where x.channel_id = c.id and x.user_id = $1))
+           and ((c.kind = 'open' and not $3) or exists (select 1 from chat_members x where x.channel_id = c.id and x.user_id = $1))
          order by m.created_at desc limit 50",
         MESSAGE_COLS.split(", ").map(|c| format!("m.{c}")).collect::<Vec<_>>().join(", ")
     ))
     .bind(&user.id)
     .bind(&like)
+    .bind(is_viewer(&user))
     .fetch_all(&st.db)
     .await?;
     let msgs = messages_json(&st, &rows).await?;
@@ -791,7 +812,7 @@ pub async fn mentions(State(st): State<St>, headers: HeaderMap, Query(q): Query<
            join chat_channels c on c.id = m.channel_id
            left join chat_members x on x.channel_id = c.id and x.user_id = $1
           where m.deleted_at is null and m.author_id <> $1 and m.type <> 'system' and c.archived_at is null
-            and (c.kind = 'open' or x.user_id is not null)
+            and ((c.kind = 'open' and not $4) or x.user_id is not null)
             and (m.mentions ? $1
                  or (x.user_id is not null and (m.mentions ? 'channel' or m.mentions ? 'here' or c.kind in ('dm', 'group'))))
             and ($2::bigint is null or m.created_at < $2)
@@ -801,6 +822,7 @@ pub async fn mentions(State(st): State<St>, headers: HeaderMap, Query(q): Query<
     .bind(&user.id)
     .bind(q.before)
     .bind(mentions_limit(q.limit))
+    .bind(is_viewer(&user))
     .fetch_all(&st.db)
     .await?;
     let msgs = messages_json(&st, &rows).await?;

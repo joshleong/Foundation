@@ -291,12 +291,13 @@ pub async fn can_see_file(st: &St, user: &User, file_id: &str) -> Result<bool> {
              join chat_messages m on m.id = fu.message_id
              join chat_channels c on c.id = m.channel_id
             where fu.file_id = f.id and m.deleted_at is null
-              and (c.kind = 'open' or exists (select 1 from chat_members x where x.channel_id = c.id and x.user_id = $2))),
+              and ((c.kind = 'open' and not $3) or exists (select 1 from chat_members x where x.channel_id = c.id and x.user_id = $2))),
            f.board_id
          from chat_files f where f.id = $1",
     )
     .bind(file_id)
     .bind(&user.id)
+    .bind(crate::chat::is_viewer(user))
     .fetch_optional(&st.db)
     .await?;
     Ok(match row {

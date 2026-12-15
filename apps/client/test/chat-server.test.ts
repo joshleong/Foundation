@@ -7,7 +7,7 @@
 
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { builtChatServer, chatCan, chatServerName, chatServerOrigin, FORM_CHAT_SERVER, isRemoteChat, KNOWN_CHAT_SERVERS, readUsedChatServers, rememberChatServer, rememberedChatServers } from "../src/chat/serverLogic.ts";
+import { builtChatServer, chatCan, chatLimited, chatServerName, chatServerOrigin, FORM_CHAT_SERVER, isRemoteChat, KNOWN_CHAT_SERVERS, readUsedChatServers, rememberChatServer, rememberedChatServers } from "../src/chat/serverLogic.ts";
 
 test("the desktop app defaults to the team's chat server; a named build, dev and e2e don't", () => {
   assert.equal(builtChatServer(undefined, "desktop"), "https://foundation-chatserver.vercel.app");
@@ -108,4 +108,18 @@ test("files and the mentions list are on a chat server only when it says so (nev
     assert.equal(chatCan(false, null, f), true, `${f}: Foundation's own`);
   }
   assert.equal(chatCan(true, [...rust, "previews"], "previews"), true);
+});
+
+test("a server at the Foundation address that shares only grids and ChatForm has only what it lists", () => {
+  // which server ChatForm is on does not say what that server has: what it says of itself does
+  assert.equal(chatLimited(false, "all"), false);
+  assert.equal(chatLimited(false, "sync"), true);
+  assert.equal(chatLimited(true, "all"), true);
+  // apps/chatserver's own list (auth.rs FEATURES), at the Foundation address: nothing it lacks is offered
+  const rust = ["channels", "direct", "threads", "reactions", "search", "files", "pins", "previews", "mentions", "where"];
+  const limited = chatLimited(false, "sync");
+  for (const f of ["huddles", "agents", "share", "saved", "files-list", "export", "archive", "star", "topics", "members", "notify", "threads-list"] as const) assert.equal(chatCan(limited, rust, f), false, f);
+  for (const f of ["files", "pins", "previews", "mentions", "search", "edit", "delete", "typing", "write"] as const) assert.equal(chatCan(limited, rust, f), true, f);
+  // before it has said what it has, nothing that needs its word is offered
+  for (const f of ["huddles", "agents", "share", "saved", "files", "mentions"] as const) assert.equal(chatCan(limited, null, f), false, f);
 });

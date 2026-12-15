@@ -115,6 +115,24 @@ export function startsAtLaunch(lastStarted: string | null, currentIsLocal: boole
 
 /** how the server this app uses answered its last check */
 export type Reach = "checking" | "up" | "down";
+/** a company server in the list: also "nogrids", it answers but says it is a chat server that shares no grids */
+export type CompanyReach = Reach | "nogrids";
+
+/**
+ * What a company server's own `/api/health` says of it, when the page may read it (`body`; null when it may not, or
+ * it isn't JSON), and whether anything answered there at all. A server is offered for grids on its word, never on
+ * the mere fact that something answered: the team's shared server was a ChatForm-only server before it shared
+ * grids (`"server": "chatform-rust"`, `"serves": ["chat"]`), and switching to one that has not been updated yet
+ * would leave the app with no grids at all. Anything else that answers is a Foundation server, as before.
+ */
+export function companyReachOf(body: unknown, answered: boolean): CompanyReach {
+  if (body && typeof body === "object") {
+    const b = body as { server?: unknown; serves?: unknown };
+    if (b.server === "chatform-rust" && !(Array.isArray(b.serves) && b.serves.includes("grids"))) return "nogrids";
+    return "up";
+  }
+  return answered ? "up" : "down";
+}
 
 /** the server on this computer, as the desktop app sees it */
 export type LocalPhase = "unknown" | "stopped" | "starting" | "running" | "failed";

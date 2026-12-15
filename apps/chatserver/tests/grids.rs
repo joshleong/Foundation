@@ -1051,3 +1051,129 @@ async fn a_close_code_reaches_the_client_as_sent() {
     // the app tells a role change (4001) from a reset (4002) by the close code alone
     assert_eq!(u16::from(CloseCode::from(4001)), 4001);
 }
+
+// ---------- ChatForm on the same server: what a window that was cut off gets back, and a view-only account ----------
+
+async fn post(base: &str, who: &Who, channel: &str, text: &str) -> Value {
+    let (status, r) = call("POST", base, &format!("/api/chat/channels/{channel}/messages"), who, Some(json!({ "text": text, "request_id": format!("rq-{text}") }))).await;
+    assert_eq!(status, 200, "posted {text}: {r}");
+    r["message"].clone()
+}
+
+/// A window that comes back after being cut off (every five minutes on Vercel) asks for what changed since a TIME
+/// (the app's catchUp, `?since=<ms>`, as Foundation's server reads it): messages made since, and older ones edited,
+/// removed, reacted to or pinned since. Read as a message number it answered nothing.
+#[tokio::test]
+async fn a_window_that_comes_back_gets_what_was_made_or_changed_since_a_time() {
+    let Some(db) = fresh_db().await else { return };
+    let base = instance(&db).await;
+    let ada = sign_in(&base, "ada@formindustries.co", "Ada").await;
+    let (_, list) = call("GET", &base, "/api/chat", &ada, None).await;
+    let general = list["channels"].as_array().unwrap().iter().find(|c| c["name"] == "general").expect("general")["id"].as_str().unwrap().to_string();
+    let general = general.as_str();
+    let one = post(&base, &ada, general, "one").await;
+    let two = post(&base, &ada, general, "two").await;
+    let three = post(&base, &ada, general, "three").await;
+    let untouched = post(&base, &ada, general, "untouched").await;
+    tokio::time::sleep(Duration::from_millis(30)).await;
+    let cut_off = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().as_millis() as i64;
+    tokio::time::sleep(Duration::from_millis(30)).await;
+
+    let four = post(&base, &ada, general, "four").await;
+    assert_eq!(call("POST", &base, &format!("/api/chat/messages/{}", one["id"].as_str().unwrap()), &ada, Some(json!({ "text": "one, edited" }))).await.0, 200);
+    assert_eq!(call("POST", &base, &format!("/api/chat/messages/{}/react", two["id"].as_str().unwrap()), &ada, Some(json!({ "emoji": "+1" }))).await.0, 200);
+    let gone = reqwest::Client::new().delete(format!("{base}/api/chat/messages/{}", three["id"].as_str().unwrap())).bearer_auth(&ada.token).json(&json!({ "confirm": true })).send().await.unwrap();
+    assert_eq!(gone.status().as_u16(), 200);
+
+    let (status, page) = call("GET", &base, &format!("/api/chat/channels/{general}/messages?since={cut_off}&limit=200"), &ada, None).await;
+    assert_eq!(status, 200);
+    let ids: Vec<&str> = page["messages"].as_array().unwrap().iter().filter(|m| m["type"] != "system").map(|m| m["id"].as_str().unwrap()).collect();
+    for (what, m) in [("made since", &four), ("edited since", &one), ("reacted to since", &two), ("removed since", &three)] {
+        assert!(ids.contains(&m["id"].as_str().unwrap()), "the message {what} comes back");
+    }
+    assert!(!ids.contains(&untouched["id"].as_str().unwrap()), "what did not change is not sent again");
+    // nothing since a moment from now; and a page by message number is still a page by message number
+    let (_, none) = call("GET", &base, &format!("/api/chat/channels/{general}/messages?since={}", cut_off + 3_600_000), &ada, None).await;
+    assert_eq!(none["messages"].as_array().unwrap().len(), 0);
+    let (_, after) = call("GET", &base, &format!("/api/chat/channels/{general}/messages?after={}", untouched["seq"]), &ada, None).await;
+    assert!(after["messages"].as_array().unwrap().iter().any(|m| m["id"] == four["id"]));
+}
+
+/// A view-only account in ChatForm, as on Foundation's own server (chat.ts): it reads where it is a member and posts
+/// there; an open channel it isn't in is not there for it (list, page, search, join); it makes nothing.
+#[tokio::test]
+async fn a_view_only_account_reads_and_posts_only_where_it_is_a_member() {
+    let Some(db) = fresh_db().await else { return };
+    let base = instance(&db).await;
+    let other = instance(&db).await;
+    let ada = sign_in(&base, "ada@formindustries.co", "Ada").await;
+    let kai = sign_in(&base, "kai@formindustries.co", "Kai").await;
+    // (this server has no route that makes an account view-only: the fixture sets it, as a person with the database would)
+    let pool = sqlx::PgPool::connect(&db).await.unwrap();
+    sqlx::query("update users set role = 'viewer' where id = $1").bind(&kai.id).execute(&pool).await.unwrap();
+
+    let (status, open) = call("POST", &base, "/api/chat/channels", &ada, Some(json!({ "kind": "open", "name": "plans", "request_id": "c1" }))).await;
+    assert_eq!(status, 200, "{open}");
+    let open = open["channel"]["id"].as_str().unwrap().to_string();
+    post(&base, &ada, &open, "the quarterly plan").await;
+    let (status, with) = call("POST", &base, "/api/chat/channels", &ada, Some(json!({ "kind": "private", "name": "with-kai", "members": [kai.id], "request_id": "c2" }))).await;
+    assert_eq!(status, 200, "{with}");
+    let with = with["channel"]["id"].as_str().unwrap().to_string();
+    post(&base, &ada, &with, "hello kai").await;
+
+    for b in [&base, &other] {
+        let (_, list) = call("GET", b, "/api/chat", &kai, None).await;
+        let ids: Vec<&str> = list["channels"].as_array().unwrap().iter().map(|c| c["id"].as_str().unwrap()).collect();
+        assert!(ids.contains(&with.as_str()) && !ids.contains(&open.as_str()), "listed: only where a member ({ids:?})");
+        assert_eq!(call("GET", b, &format!("/api/chat/channels/{open}/messages"), &kai, None).await.0, 404);
+        assert_eq!(call("POST", b, &format!("/api/chat/channels/{open}/join"), &kai, None).await.0, 404);
+        assert_eq!(call("POST", b, &format!("/api/chat/channels/{open}/messages"), &kai, Some(json!({ "text": "hi", "request_id": "k0" }))).await.0, 404);
+        let (_, found) = call("GET", b, "/api/chat/search?q=quarterly", &kai, None).await;
+        assert_eq!(found["hits"].as_array().unwrap().len(), 0, "search does not reach into it");
+    }
+    assert_eq!(call("GET", &base, &format!("/api/chat/channels/{with}/messages"), &kai, None).await.0, 200);
+    post(&base, &kai, &with, "hello ada").await;
+    assert_eq!(call("POST", &base, "/api/chat/channels", &kai, Some(json!({ "kind": "open", "name": "mine", "request_id": "c3" }))).await.0, 403, "it makes nothing");
+    // a member account is as before: the open channel is there, and writing joins it
+    let lee = sign_in(&base, "lee@formindustries.co", "Lee").await;
+    assert_eq!(call("GET", &base, &format!("/api/chat/channels/{open}/messages"), &lee, None).await.0, 200);
+    let (_, found) = call("GET", &base, "/api/chat/search?q=quarterly", &lee, None).await;
+    assert_eq!(found["hits"].as_array().unwrap().len(), 1);
+}
+
+/// Who is where: a restricted grid on this server is told only to its people, on every instance, and a window's
+/// claim to be on one its person can't see counts for nothing.
+#[tokio::test]
+async fn who_is_on_a_restricted_grid_is_told_only_to_its_people() {
+    let Some(db) = fresh_db().await else { return };
+    let base = instance(&db).await;
+    let other = instance(&db).await;
+    let boss = sign_in(&base, "boss@formindustries.co", "Boss").await;
+    let ada = sign_in(&base, "ada@formindustries.co", "Ada").await;
+    let mal = sign_in(&base, "mal@formindustries.co", "Mal").await;
+    let (_, made) = call("POST", &base, "/api/boards", &boss, Some(json!({ "name": "Acquisition" }))).await;
+    let closed = made["id"].as_str().unwrap().to_string();
+    assert_eq!(call("POST", &base, &format!("/api/boards/{closed}/members"), &boss, Some(json!({ "restricted": true, "add": ["ada@formindustries.co"] }))).await.0, 200);
+
+    // what windows have said (rows as the chat socket writes them): Ada is on it; Mal's window claims to be
+    let pool = sqlx::PgPool::connect(&db).await.unwrap();
+    let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().as_millis() as i64;
+    for (conn, user, board, name) in [("c1", &ada.id, closed.as_str(), "Acquisition"), ("c2", &mal.id, closed.as_str(), "Acquisition"), ("c3", &mal.id, "b_on_her_laptop", "Notes")] {
+        sqlx::query("insert into chat_where (conn_id, user_id, board, name, seen_at) values ($1, $2, $3, $4, $5)").bind(conn).bind(user).bind(board).bind(name).bind(now).execute(&pool).await.unwrap();
+    }
+    for b in [&base, &other] {
+        let (_, hers) = call("GET", b, "/api/whereabouts", &ada, None).await;
+        assert_eq!(hers["boards"][&closed]["people"].as_array().map(|p| p.len()), Some(1), "its people see who is really on it: {hers}");
+        assert_eq!(hers["boards"][&closed]["people"][0]["id"], ada.id.as_str());
+        let (_, admins) = call("GET", b, "/api/whereabouts", &boss, None).await;
+        assert!(admins["boards"][&closed].is_object());
+        let (_, outsiders) = call("GET", b, "/api/whereabouts", &mal, None).await;
+        assert!(outsiders["boards"][&closed].is_null(), "nobody else is told it is open, its name or who is on it: {outsiders}");
+        assert!(outsiders["boards"]["b_on_her_laptop"].is_object(), "a grid that isn't this server's is told as before");
+        assert!(!outsiders.to_string().contains("Acquisition"));
+    }
+    // opened to everyone again, everyone is told
+    assert_eq!(call("POST", &base, &format!("/api/boards/{closed}/members"), &boss, Some(json!({ "restricted": false }))).await.0, 200);
+    let (_, now_open) = call("GET", &base, "/api/whereabouts", &mal, None).await;
+    assert!(now_open["boards"][&closed].is_object());
+}

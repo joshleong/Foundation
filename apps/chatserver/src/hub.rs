@@ -22,7 +22,7 @@ use tokio::sync::mpsc;
 use crate::{
     St,
     auth::User,
-    chat::{can_see, channel_row, channel_view, is_open, member_ids, message_json},
+    chat::{can_see, channel_row, channel_view, is_open, is_viewer, member_ids, message_json},
     error::Result,
     util::now_ms,
 };
@@ -136,7 +136,7 @@ pub fn start_listener(st: St) {
 
 /// the sockets here whose person may see a channel of this kind with these members
 fn visible(conns: &[Arc<Conn>], kind: &str, members: &[String]) -> Vec<Arc<Conn>> {
-    conns.iter().filter(|c| is_open(kind) || members.contains(&c.user.id)).cloned().collect()
+    conns.iter().filter(|c| (is_open(kind) && !is_viewer(&c.user)) || members.contains(&c.user.id)).cloned().collect()
 }
 
 /// deliver one event to this instance's sockets

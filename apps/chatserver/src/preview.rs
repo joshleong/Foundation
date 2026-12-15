@@ -445,7 +445,7 @@ pub fn queue(st: &St, id: &str, text: &str) {
         if previews.is_empty() {
             return;
         }
-        let done = sqlx::query("update chat_messages set previews = $2 where id = $1 and deleted_at is null and text = $3").bind(&id).bind(json!(previews)).bind(&text).execute(&st.db).await;
+        let done = sqlx::query("update chat_messages set previews = $2, updated_at = $4 where id = $1 and deleted_at is null and text = $3").bind(&id).bind(json!(previews)).bind(&text).bind(crate::util::now_ms()).execute(&st.db).await;
         if matches!(done, Ok(r) if r.rows_affected() == 1) {
             hub::publish(&st, json!({ "t": "message-changed", "id": id })).await;
         }

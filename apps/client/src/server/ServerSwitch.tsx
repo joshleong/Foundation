@@ -44,6 +44,8 @@ import {
   type CompanyServer,
   type LocalKind,
   type LocalPhase,
+  type CompanyReach,
+  companyReachOf,
   type Reach,
 } from "./model";
 import { ErrorCard } from "../components/ErrorCard";
@@ -91,7 +93,7 @@ export interface ServerSwitchViewProps {
   /** the company's own servers, one press each (model.ts `COMPANY_SERVERS_DEFAULT`) */
   companies?: CompanyServer[];
   /** how each answered when the panel opened, by id */
-  companyReach?: Record<string, Reach>;
+  companyReach?: Record<string, CompanyReach>;
   onUseCompany?: (url: string) => void;
   /** a still for #/design: no glass motion */
   still?: boolean;
@@ -173,14 +175,14 @@ export function ServerSwitchView(p: ServerSwitchViewProps) {
                   <b>{c.name}</b>
                   <span>
                     <code>{shortAddress(c.url)}</code>
-                    {reach === "down" ? (c.url.endsWith(`.${TAILNET}`) ? " · can't reach (on Tailscale?)" : " · can't reach") : reach === "up" ? "" : reach === "checking" ? " · checking…" : ""}
+                    {reach === "down" ? (c.url.endsWith(`.${TAILNET}`) ? " · can't reach (on Tailscale?)" : " · can't reach") : reach === "nogrids" ? " · ChatForm only: it doesn't share grids yet" : reach === "up" ? "" : reach === "checking" ? " · checking…" : ""}
                   </span>
                   {c.about && <span className="server-switch-company-about">{c.about}</span>}
                 </span>
                 {inUse ? (
                   <span className="server-switch-tag">In use</span>
                 ) : (
-                  <button type="button" className="f-pill" onClick={() => p.onUseCompany?.(c.url)} aria-label={`Use the ${c.name} server`}>
+                  <button type="button" className="f-pill" disabled={reach === "nogrids"} onClick={() => p.onUseCompany?.(c.url)} aria-label={`Use the ${c.name} server`}>
                     Use
                   </button>
                 )}
@@ -422,17 +424,27 @@ export function ServerSwitch({ day = false, where = "corner", host }: { day?: bo
   const kind = initialKind(kindPick, read(FOLDER_KEY, "") !== "", builtIn);
   // the company's servers: whether each answers, asked each time the panel opens (an opaque answer is enough:
   // it says the name resolved and something answered over HTTPS, which off the tailnet it doesn't)
-  const [companyReach, setCompanyReach] = useState<Record<string, Reach>>({});
+  const [companyReach, setCompanyReach] = useState<Record<string, CompanyReach>>({});
   useEffect(() => {
     if (!open) return;
     let live = true;
-    setCompanyReach(Object.fromEntries(COMPANY_SERVERS.map((c) => [c.id, "checking" as Reach])));
+    setCompanyReach(Object.fromEntries(COMPANY_SERVERS.map((c) => [c.id, "checking" as CompanyReach])));
     for (const c of COMPANY_SERVERS) {
       const stop = new AbortController();
       const t = setTimeout(() => stop.abort(), 5000);
-      fetch(`${c.url}/api/health`, { mode: "no-cors", cache: "no-store", signal: stop.signal })
-        .then(() => live && setCompanyReach((r) => ({ ...r, [c.id]: "up" })))
-        .catch(() => live && setCompanyReach((r) => ({ ...r, [c.id]: "down" })))
+      // its own word first, where this page may read it (model.ts companyReachOf); else, as before, whether
+      // anything answers there at all
+      const set = (now: CompanyReach) => live && setCompanyReach((r) => ({ ...r, [c.id]: now }));
+      fetch(`${c.url}/api/health`, { cache: "no-store", credentials: "omit", signal: stop.signal })
+        .then((res) => res.json())
+        .then(
+          (body) => set(companyReachOf(body, true)),
+          () =>
+            fetch(`${c.url}/api/health`, { mode: "no-cors", cache: "no-store", signal: stop.signal }).then(
+              () => set(companyReachOf(null, true)),
+              () => set(companyReachOf(null, false)),
+            ),
+        )
         .finally(() => clearTimeout(t));
     }
     return () => {

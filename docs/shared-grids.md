@@ -106,6 +106,17 @@ Each is tested in `apps/chatserver/tests/grids.rs` (real HTTP and sockets, two i
   until the next handshake (which still sends them: they are in the device's copy).
 - **Only an admin sets a person's role on a grid**; that person's sockets close and come back under it.
 - What isn't a Yjs update is never stored; a bad row in the log costs only itself.
+- **Who is on a restricted grid is told only to its people** (`whereabouts.rs`): who-is-where goes to each person
+  as they may know it, on every instance; a window's claim to be on a grid its person can't see counts for nothing.
+- **ChatForm on the same server keeps Foundation's rules for a view-only account** (`chat.ts`): it reads and
+  posts only where it is a member, and makes nothing. This server has no route that makes an account view-only;
+  that is a person's change in the database until one is designed.
+- **A window that comes back asks for what changed since a time** (`?since=<ms>`): messages made since, and older
+  ones edited, removed, reacted to or pinned since.
+- **A preview deployment does not start on a database nobody said is its own** (`docs/shared-server.md`, §3).
+
+The plan for the server as a whole (portable core, what it lacks, production's binding, an isolated preview) is
+`docs/shared-server.md`.
 
 ## Where to plug in
 

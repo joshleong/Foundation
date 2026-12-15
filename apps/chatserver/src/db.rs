@@ -113,6 +113,11 @@ alter table chat_messages add column if not exists previews jsonb;
 alter table chat_messages add column if not exists pinned boolean not null default false;
 create index if not exists chat_messages_pinned on chat_messages (channel_id) where pinned;
 create index if not exists chat_messages_created on chat_messages (created_at desc);
+-- 2026-12-15: when a message last changed in any way (edited, removed, reacted to, pinned, its previews read): what
+-- a window that was cut off asks for when it comes back (`?since=<ms>`). Null on rows from before: their
+-- created_at, edited_at and deleted_at stand in
+alter table chat_messages add column if not exists updated_at bigint;
+create index if not exists chat_messages_updated on chat_messages (channel_id, updated_at) where updated_at is not null;
 -- the bytes of an uploaded file live here (a function has no disk). Archived, never deleted
 create table if not exists chat_files (
   id text primary key,

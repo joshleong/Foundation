@@ -21,7 +21,7 @@
  */
 
 import { placeWords } from "./logic";
-import { chatCan } from "./serverLogic";
+import { chatCan, chatLimited } from "./serverLogic";
 import { useSyncExternalStore } from "react";
 import {
   CHAT_TYPING_MS,
@@ -40,6 +40,7 @@ import {
   type WhereBoard,
 } from "@foundation/protocol";
 import { ApiError } from "../lib/api";
+import { fetchCapabilities, onCapabilities } from "../lib/capabilities";
 import { CHAT_FLOWFORM, CHAT_REMOTE, CHAT_SERVER_NAME, chatApi as api, chatAuthHeaders as authHeaders, chatBearer, chatConfig, chatSignOut, claimChatSession, chatUrl as serverUrl, chatWho, forgetChatBearer, openChatSocket as openSocket, type ChatAccount } from "./server";
 import { loadWhereabouts, setChatWhereabouts, setWhereabouts } from "../lib/whereabouts";
 import { clearImageCache } from "../lib/imageCache";
@@ -176,7 +177,7 @@ export function startChat(me?: { id: string; name: string }) {
   started = true;
   set({ status: "connecting" });
   if (CHAT_REMOTE) void startRemote();
-  else void loadList().then((ok) => ok && connect());
+  else void startSame();
   if (!listening) {
     listening = true;
     window.addEventListener("online", () => {
@@ -190,6 +191,27 @@ export function startChat(me?: { id: string; name: string }) {
   }
 }
 let listening = false;
+
+/**
+ * On the Foundation server itself: first what kind of server it says it is. One that shares only grids and ChatForm
+ * (apps/chatserver) has only the parts of ChatForm it lists, at this address as at any other, so nothing it lacks
+ * (huddles, agents, sharing, saved, exports) is offered or asked of it. Known before the list is drawn; and if the
+ * server could not say yet, heard when it does.
+ */
+async function startSame() {
+  if (!hearing) {
+    hearing = true;
+    onCapabilities((c) => void limitTo(c.grids));
+  }
+  await limitTo((await fetchCapabilities()).grids);
+  if (await loadList()) connect();
+}
+let hearing = false;
+async function limitTo(grids: "all" | "sync") {
+  if (state.remote || !chatLimited(CHAT_REMOTE, grids)) return;
+  set({ remote: true });
+  await api<{ features?: string[] }>("/auth/config").then((c) => set({ features: c.features ?? null }), () => undefined);
+}
 
 /** on a chat server: who I am there and what it has, then the list and the socket */
 async function startRemote() {
