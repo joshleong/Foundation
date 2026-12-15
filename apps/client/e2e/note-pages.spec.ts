@@ -143,7 +143,10 @@ test("a grid's own note becomes a page from its card's menu: the card stays, sho
   const slot = a.locator(`.obj-slot[data-obj-id="${id}"]`);
   await expect(slot.locator(".note-rendered strong")).toHaveText("Kept");
   // the card's own menu is on its bar (the words' right-click is their formatting: DESIGN §5 Card chrome rule 9)
-  await slot.locator(".frame-card").hover();
+  // (2026-12-09: a note's bar comes with its selection, not the pointer, so the note is picked first)
+  await slot.locator(".frame-card").first().click({ position: { x: 24, y: 24 } });
+  await expect(slot.locator(".frame-header")).toBeVisible();
+  await settle(a, 500);
   await slot.locator(".frame-header .frame-title").click({ button: "right" });
   await a.locator(".context-menu").getByRole("button", { name: /Make it a page/ }).click();
   await expect.poll(() => a.evaluate((nid) => (window as unknown as { __foundation: { getState(): { notes: Record<string, { ref?: string }> } } }).__foundation.getState().notes[nid]?.ref ?? null, id), { timeout: 8000 }).not.toBeNull();
@@ -162,6 +165,10 @@ test("every grid's notes are in Notes under their grid and section; one opens fu
   await ada.request.post(`${CLIENT}/api/boards/${grid}/tools/add_section`, { data: { name: "Motors" } });
   const r = await ada.request.post(`${CLIENT}/api/boards/${grid}/tools/add_note`, { data: { title: `Torque ${stamp}`, section: "Motors", markdown: "**12 Nm** at the hub" } });
   const id = ((await r.json()) as { result: { id: string } }).result.id;
+  // the server lists a grid's notes a beat (800 ms) after its edits settle (boards.ts scheduleIndex), and the menu
+  // reads the list when Notes is shown and then every 20 s (notes/gridNotes.ts): the page is opened once the note
+  // is in the server's list, so what is checked below is the menu's first read (this Mac opens the page sooner)
+  await expect.poll(async () => ((await (await ada.request.get(`${CLIENT}/api/notes`)).json()) as { grids: Record<string, { id: string }[]> }).grids[grid]?.some((n) => n.id === id) ?? false, { timeout: 8000 }).toBe(true);
   const a = await ada.newPage();
   await a.goto(`/?board=${grid}`);
   await waitLive(a);

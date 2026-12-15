@@ -75,9 +75,12 @@ test("two of T3's agents in one section: the trail shows each one's way, steps, 
     expect(res.ok(), await res.text()).toBeTruthy();
   }
 
-  // the trail, from the agents pane's T3 block
-  await toggleAgentsPanel(ada);
-  await ada.locator("[data-t3-trail]").first().click();
+  // the trail, from T3's block: in Settings → Agents since 2026-12-09 (SPEC §0.54: "T3's own block (start, stop, its
+  // agents) left the panel … the block stays in Settings → Agents")
+  await ada.evaluate(() => void (window.location.hash = "#/settings/agents"));
+  const see = ada.locator(".set-t3 [data-t3-trail]");
+  await see.scrollIntoViewIfNeeded();
+  await see.click();
   const trail = ada.locator("[data-trail]");
   await expect(trail).toBeVisible();
   await expect(trail.locator("[data-trail-run]")).toHaveCount(2, { timeout: 10_000 });

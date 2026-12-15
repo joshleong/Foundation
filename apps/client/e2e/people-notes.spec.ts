@@ -97,6 +97,11 @@ for (const scheme of ["dark", "light"] as const) {
     // a comment's thread: the agent's face, and Ada's own at its foot
     const pill = ada.page.locator(`[data-card-notes="${adaNote.id}"] .cn-pill`).first();
     if (await pill.count()) {
+      // the pill hangs under its card, and in a Grid section (2026-12-14) the next card down starts over it: with the
+      // pointer on its card the card comes up over its neighbours (2026-12-13, App.css "The card under the pointer
+      // comes up") and the pill with it, as a person reaches it
+      await ada.page.locator(`.obj-slot[data-obj-id="${adaNote.id}"] .frame-card`).hover();
+      await settle(ada.page, 400);
       await pill.click();
       await settle(ada.page, 700);
       await expect(ada.page.locator(`[data-card-notes="${adaNote.id}"] [data-margin-who]`).first()).toHaveText("Wren");

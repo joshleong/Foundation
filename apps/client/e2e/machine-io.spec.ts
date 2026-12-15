@@ -39,8 +39,9 @@ test("Ins & outs: a machine writes a line, and it lands in a note in the section
     }, card);
     await settle(page, 1500);
     const box = page.locator(`[data-obj-id="${card}"]`);
-    // the head: Terminal · Desktop · Ins & outs, and full screen beside them
-    await expect(box.locator("[data-machine-view]")).toHaveText(["Terminal", "Desktop", "Ins & outs"]);
+    // the head's nav row: Terminal · Desktop · Ins & outs · Access (DESIGN.md, Machine card: "The head, redrawn"; Access
+    // came as its own tab on 2026-11-18, a5a05b50), and full screen beside them
+    await expect(box.locator("[data-machine-view]")).toHaveText(["Terminal", "Desktop", "Ins & outs", "Access"]);
     await expect(box.locator("[data-machine-full]")).toBeVisible();
     await box.locator('[data-machine-view="io"]').click();
     const io = box.locator("[data-machine-io-view]");

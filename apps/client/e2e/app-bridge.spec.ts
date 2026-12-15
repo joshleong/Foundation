@@ -107,7 +107,7 @@ test("3 · wired to a table: a press inside the app changes the table's rows, an
   await expect(pipe).not.toHaveClass(/is-sending/, { timeout: 5000 });
 
   // a person uses the app (⌘/Ctrl-click puts the card in use), and counts one more valve: 3 → 4
-  await slot(APP).locator(".frame-engage").click({ modifiers: ["Control"] });
+  await slot(APP).locator(".frame-engage").click({ modifiers: ["ControlOrMeta"] });
   await expect(slot(APP).locator(".live-frame")).toHaveClass(/is-engaged/);
   await inside().locator('[data-step="1:1"]').click();
   await expect(pipe).toHaveClass(/is-sending/);
@@ -152,7 +152,7 @@ test("5 · Save, then trust: the app loads with its own origin, the grid's numbe
   await ada.screenshot({ path: `${SHOTS}/04_saved-both-ways-night.png` });
 
   // counted in the saved app as in the unsaved one: its own server keeps it
-  await slot(APP).locator(".frame-engage").click({ modifiers: ["Control"] });
+  await slot(APP).locator(".frame-engage").click({ modifiers: ["ControlOrMeta"] });
   await inside().locator('[data-step="1:1"]').click();
   await expect.poll(async () => ((await (await ctx.request.get(`${STOCK}api/counts`)).json()) as Array<{ count: number }>)[1].count).toBe(5);
   await ada.mouse.click(30, 450);

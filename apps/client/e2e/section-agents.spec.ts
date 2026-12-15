@@ -22,7 +22,7 @@
  */
 
 import { test, expect, type Page } from "@playwright/test";
-import { CLIENT, person, settle, noteMenuPick } from "./helpers";
+import { CLIENT, frame, person, settle, noteMenuPick, openSectionTools } from "./helpers";
 
 const SHOTS = "../../docs/evidence/2026-11-15_one-interface/section-agents";
 /** the one note (2026-11-24): its text size, its background, its markdown */
@@ -34,6 +34,12 @@ let section = { id: "", name: "" };
 
 test.describe.configure({ mode: "serial" });
 
+/**
+ * the caret to the end of the text: ⌘↓ on a Mac, Ctrl+End elsewhere. The marks are the platform's modifier too
+ * (⌘B on a Mac, where Ctrl+B is the caret back one), so they are pressed as ControlOrMeta
+ */
+const DOC_END = process.platform === "darwin" ? "Meta+ArrowDown" : "Control+End";
+
 type Store = { getState(): { sections: Record<string, { id: string; name: string }>; notes: Record<string, { id: string; name: string; text: string; size?: string; bare?: boolean }>; panels: Record<string, { panel: string; sectionId: string }> }; setState(p: object): void };
 const store = (p: Page) => p.evaluateHandle(() => (window as unknown as { __foundation: Store }).__foundation);
 const richText = (p: Page) =>
@@ -41,6 +47,25 @@ const richText = (p: Page) =>
     const st = (window as unknown as { __foundation: Store }).__foundation.getState();
     return Object.values(st.notes).find((n) => /^Note \d+$/.test(n.name))?.text ?? null;
   });
+
+/**
+ * A section's right-click menu is paged (2026-12-09/10, components/menuLayout.ts menuPages): its top rows, then one
+ * panel at a time (add, live, machines, make, logic, tools) under an index of dots. Turns to a panel's first page
+ * and gives it back. (Local to this spec: e2e/helpers.ts could hold it.)
+ */
+async function menuPanel(page: Page, col: "add" | "live" | "machines" | "make" | "logic" | "tools") {
+  const menu = page.locator(".context-menu");
+  const pages = menu.locator(".menu-pages");
+  await expect(pages).toBeVisible();
+  const panel = menu.locator(`[data-menu-col="${col}"]`);
+  const n = Number(await pages.getAttribute("data-menu-pages"));
+  for (let i = 0; i < n && !(await panel.count()); i++) {
+    await menu.locator(`[data-menu-dot="${i}"]`).click();
+    await expect(pages).toHaveAttribute("data-menu-page", String(i));
+  }
+  await expect(panel).toBeVisible();
+  return panel;
+}
 
 test.beforeAll(async ({ browser }) => {
   const a = await person(browser, "Ada Test", "ada@normal.dev");
@@ -58,12 +83,23 @@ test.beforeAll(async ({ browser }) => {
   });
 });
 
-test("a section at rest wears its council's mark and says it opens as a grid; the menu leads with the council", async () => {
+test("a section's head wears its council's mark and the way to open it as a grid; the menu leads with Ping", async () => {
   const sections = await ada.locator(".section-card[data-section-id]").count();
   expect(sections).toBeGreaterThan(0);
   await expect(ada.locator(".section-card[data-section-id] .sec-agents-chip:not(.sec-neuron-chip)")).toHaveCount(sections);
-  await expect(ada.locator(".section-card[data-section-id] .sec-rest-open")).toHaveCount(sections);
-  await expect(ada.locator(`.section-card[data-section-id="${section.id}"] .sec-agents-chip:not(.sec-neuron-chip)`)).toHaveText(/Council/);
+  // the way into its own grid is on every section's head, with its shape tools (2026-12-09, SPEC §0.56: a section's
+  // marks and tools are behind its menu; the mark at rest, .sec-rest-open, went with it)
+  const openAsGrid = '.section-head [aria-label="Open as its own grid"]';
+  await expect(ada.locator(`.section-card[data-section-id] ${openAsGrid}`)).toHaveCount(sections);
+  const own = ada.locator(`.section-card[data-section-id="${section.id}"]`);
+  await expect(own.locator(".sec-agents-chip:not(.sec-neuron-chip)")).toHaveText(/Council/);
+  // its menu puts them out: the council's mark to press, and the way in (under the folded shape tools when narrow)
+  await openSectionTools(ada, own);
+  await expect(own.locator(".section-head .sec-agents-chip:not(.sec-neuron-chip)")).toBeVisible();
+  if (!(await own.locator(openAsGrid).isVisible())) await own.locator(".section-head .sec-layout-more").click();
+  await expect(own.locator(openAsGrid)).toBeVisible();
+  await own.locator("[data-sec-menu]").click();
+  await expect(own).toHaveAttribute("data-chrome", "rest");
   // no card wears an agent button of its own: agents are the section's
   await expect(ada.locator(".frame-header .icon-btn.is-agent")).toHaveCount(0);
 
@@ -71,19 +107,45 @@ test("a section at rest wears its council's mark and says it opens as a grid; th
   await ada.mouse.click(box.x + 40, box.y + 90, { button: "right" });
   const menu = ada.locator(".context-menu");
   await expect(menu).toBeVisible();
-  const labels = (await menu.locator(".menu-item").allInnerTexts()).map((t) => t.replace(/^\S+\s+/, "").trim());
-  expect(labels[0]).toBe("Council: ask this section's agents…");
-  for (const want of ["Note", "Table", "Map", "App or web page…", "Agents card", "Huddle", "Docker VM · light", "Tailnet computer · remote"]) expect(labels).toContain(want);
-  // the grid's own actions are a row of icons now (2026-11-17), each named on roll-over
-  await expect(menu.locator('.menu-iconrow button[aria-label="Open as its own grid"]')).toHaveAttribute("data-tip", "Open as its own grid");
-  await expect(menu.locator(".menu-item.is-agent")).toHaveCount(2);
-  // it fits the window, whatever its length
-  const m = (await menu.boundingBox())!;
-  expect(m.y).toBeGreaterThanOrEqual(0);
-  expect(m.y + m.height).toBeLessThanOrEqual(900);
+  // the menu is paged (2026-12-09/10, menuLayout.ts): its top rows, then one panel at a time under an index of dots
+  const clean = (ts: string[]) => ts.map((t) => t.replace(/^\S+\s+/, "").trim());
+  const pages = menu.locator(".menu-pages");
+  await expect(pages).toBeVisible();
+  const n = Number(await pages.getAttribute("data-menu-pages"));
+  const top = clean(await menu.locator(".menu-item:not(.menu-page .menu-item)").allInnerTexts());
+  // it leads with Ping, which reaches a person or an agent (2026-12-09, Josh: "the ping feature should be able to ping
+  // humans and agents so no need to have the council feature in the context menu", sectionMenu.ts)
+  expect(top[0]).toBe("Ping…");
+  const labels = [...top];
+  let agentRows = 0;
+  for (let i = 0; i < n; i++) {
+    await menu.locator(`[data-menu-dot="${i}"]`).click();
+    await expect(pages).toHaveAttribute("data-menu-page", String(i));
+    labels.push(...clean(await menu.locator(".menu-page .menu-item").allInnerTexts()));
+    agentRows += await menu.locator(".menu-page .menu-item.is-agent").count();
+    // it fits the window, whatever its page
+    const m = (await menu.boundingBox())!;
+    expect(m.y).toBeGreaterThanOrEqual(0);
+    expect(m.y + m.height).toBeLessThanOrEqual(900);
+  }
+  // (the rows' names as they stand since 2026-12-10/11: two short columns to a panel)
+  for (const want of ["Note", "Table", "Map", "App or page", "Agents card", "Huddle", "Docker VM", "Computer"]) expect(labels).toContain(want);
+  // the one row an agent acts from: the Agents card (the council's row went with Ping)
+  expect(agentRows).toBe(1);
+  // the section's own actions are its bar's menu now, in words (2026-12-09: "context menu when over the bar should
+  // show more of the features of the section"), no longer a row of icons under the paper's
+  await expect(menu.locator(".menu-iconrow")).toHaveCount(0);
   await ada.screenshot({ path: `${SHOTS}/00_menu.png` });
   expect(labels, "one note, not two kinds of it").not.toContain("Markdown note");
   expect(labels).not.toContain("Text box");
+  await ada.keyboard.press("Escape");
+  await expect(menu).toHaveCount(0);
+  await own.locator(".section-coords").click({ button: "right" });
+  await expect(menu.getByRole("button", { name: "Open as its own grid" })).toBeVisible();
+  await ada.keyboard.press("Escape");
+  await expect(menu).toHaveCount(0);
+  await ada.mouse.click(box.x + 40, box.y + 90, { button: "right" });
+  await expect(menu.locator('[data-menu-col="add"]')).toBeVisible();
   await menu.locator(".menu-item", { hasText: /Note$/ }).click();
 });
 
@@ -97,24 +159,24 @@ test("a note is written as formatted text and kept as markdown; two people write
   await ada.locator('.rich-kinds [data-kind="h1"]').click();
   await expect(text.locator("h1")).toHaveText("Launch plan");
   await expect(text).toBeFocused();
-  await ada.keyboard.press("Control+End");
+  await ada.keyboard.press(DOC_END);
   await ada.keyboard.press("Enter");
   await ada.keyboard.type("Ship the ");
-  await ada.keyboard.press("Control+b");
+  await ada.keyboard.press("ControlOrMeta+b");
   await ada.keyboard.type("desktop app");
-  await ada.keyboard.press("Control+b");
+  await ada.keyboard.press("ControlOrMeta+b");
   await ada.keyboard.type(" this week");
   await ada.keyboard.press("Enter");
   await ada.locator('.rich-btn[aria-label="Bulleted list"]').click();
   await ada.keyboard.type("Sign the build");
   await ada.keyboard.press("Enter");
   // ⌘U is underline here, not the upload dialog; ⌘I italic, not the space's pane
-  await ada.keyboard.press("Control+u");
+  await ada.keyboard.press("ControlOrMeta+u");
   await ada.keyboard.type("Tell everyone");
-  await ada.keyboard.press("Control+u");
-  await ada.keyboard.press("Control+i");
+  await ada.keyboard.press("ControlOrMeta+u");
+  await ada.keyboard.press("ControlOrMeta+i");
   await ada.keyboard.type(" soon");
-  await ada.keyboard.press("Control+i");
+  await ada.keyboard.press("ControlOrMeta+i");
   await expect.poll(() => richText(ada)).toBe("# Launch plan\n\nShip the **desktop app** this week\n\n- Sign the build\n- <u>Tell everyone</u> _soon_");
   // the style picker names the caret's block (plan note-format-menu); the list button may have gone under More for it
   await expect(ada.locator(".rich-kind-btn")).toHaveAttribute("data-kind", "ul");
@@ -182,13 +244,24 @@ test("one note: its text size, its background and its markdown, for both people;
   await ada.keyboard.press("Escape");
 
   // ---- background: the sheet button in the card's bar takes the paper away, for Kai too
-  // (in the bar's ⋯ menu since 2026-12-10)
-  await noteMenuPick(ada, ada.locator(".obj-slot:has(.note-card)").first(), /Hide the background/);
+  // (an eye on its bar, beside full screen, since 2026-12-11; the bar comes with the note's selection)
+  const eye = async (tip: string) => {
+    const slot = ada.locator(".obj-slot:has(.note-card)").first();
+    const btn = slot.locator("[data-card-bare]");
+    if (!(await btn.isVisible())) await slot.locator(".frame-card").first().click({ position: { x: 24, y: 24 } });
+    await expect(btn).toHaveAttribute("data-tip", tip);
+    await btn.click();
+  };
+  await eye("Hide the background");
   await expect.poll(() => card0(kai).then((c) => c.bare)).toBe(true);
   await away(kai);
   await expect(kai.locator(".note-card")).toHaveCSS("background-color", "rgba(0, 0, 0, 0)");
-  // no paper, so no paper's shadow: chosen (Kai wrote in it), it wears the ring alone
-  await expect(kai.locator(".note-card")).toHaveCSS("box-shadow", /0px 0px 0px 2\.5px$/);
+  // no paper, so no paper's shadow and no lift: chosen (Kai wrote in it), it wears dashes in ink and that is all
+  // (2026-12-11, Josh: "should just highlight dashed lines in invisible background mode"; it was a ring)
+  await expect(kai.locator(".note-card")).toHaveClass(/ctx-active/);
+  await expect(kai.locator(".note-card")).toHaveCSS("box-shadow", "none");
+  await expect(kai.locator(".note-card")).toHaveCSS("border-top-style", "dashed");
+  await expect(kai.locator(".note-card")).not.toHaveCSS("border-top-color", "rgba(0, 0, 0, 0)");
   await expect(his.locator("h1")).toHaveText("Launch plan for 0.4");
   await settle(kai, 500);
   await kai.screenshot({ path: `${NOTE_SHOTS}/01_large-no-background-night.png` });
@@ -201,7 +274,7 @@ test("one note: its text size, its background and its markdown, for both people;
   await expect(text).toHaveCount(0);
   await expect(cm).toContainText("# Launch plan for 0.4");
   await expect(cm).toContainText("<u>Tell everyone</u> _sooner_");
-  await ada.keyboard.press("Control+End");
+  await ada.keyboard.press(DOC_END);
   await ada.keyboard.type("\n- **Post** it");
   await expect.poll(() => richText(kai)).toBe(`${WRITTEN}\n- **Post** it`);
   // Kai is reading the formatted text: what she writes as markdown arrives formatted
@@ -218,7 +291,7 @@ test("one note: its text size, its background and its markdown, for both people;
   await expect(text.locator("li")).toHaveCount(3);
 
   // ---- paper back, the usual size: nothing is left on the card
-  await noteMenuPick(ada, ada.locator(".obj-slot:has(.note-card)").first(), /Show the background/);
+  await eye("Show the background");
   await text.locator("h1").click();
   await smaller.click();
   await smaller.click();
@@ -265,7 +338,7 @@ test("one note: its text size, its background and its markdown, for both people;
   expect(await textOf(ada), "selected, not rewritten").toBe(HAND);
   // written in, it is kept as the note's markdown from then on
   await byHand.locator("em").click();
-  await ada.keyboard.press("Control+End");
+  await ada.keyboard.press(DOC_END);
   await ada.keyboard.type("!");
   await expect.poll(() => textOf(kai)).toBe("_By hand_, with a star.\n\n- one\n- two\n\n1. first\n2. second!");
   await ada.keyboard.press("Escape");
@@ -337,9 +410,11 @@ test("the menu's Agents card puts the section's agents on the grid as a card, fo
     const box = (await ada.locator(`.section-card[data-section-id="${section.id}"]`).boundingBox())!;
     // on the section's own paper, clear of its cards and inside the window
     // in the section's own margin, left of its cards (a press on a card opens the card's menu instead)
-    await ada.mouse.click(box.x + 8, Math.min(box.y + box.height / 2, 600), { button: "right" });
+    // (a quarter of the way down: the middle of its left edge is its + for a section on that side, whose press is a picker)
+    await ada.mouse.click(box.x + 8, Math.min(box.y + box.height / 4, 600), { button: "right" });
     // the menu redraws while the board settles after the agent's work: press the item where it stands
-    await ada.locator(".context-menu .menu-item", { hasText: "Agents card" }).first().dispatchEvent("click");
+    // (on the menu's Live panel since 2026-12-09: one panel is drawn at a time)
+    await (await menuPanel(ada, "live")).locator(".menu-item", { hasText: "Agents card" }).first().dispatchEvent("click");
   };
   await addCard();
   await expect(ada.locator(".panel-card.kind-crew")).toHaveCount(1);
@@ -354,9 +429,14 @@ test("the menu's Agents card puts the section's agents on the grid as a card, fo
 
   // the mark at rest makes the section a grid of its own (2026-11-17): it asks first, in place, and Cancel
   // changes nothing (the making itself is e2e/sub-grid.spec.ts)
-  const open = ada.locator(`.section-card[data-section-id="${section.id}"] .sec-rest-open`);
-  await expect(open).toHaveAttribute("aria-label", "Open as its own grid");
-  await open.dispatchEvent("click");
+  // (on the section's head since 2026-12-09, behind its menu)
+  const own = ada.locator(`.section-card[data-section-id="${section.id}"]`);
+  // (the camera is on the cards: the whole section on screen first, its menu with it)
+  await frame(ada, "section", section.id);
+  await openSectionTools(ada, own);
+  const open = own.locator('.section-head [aria-label="Open as its own grid"]');
+  if (!(await open.isVisible())) await own.locator(".section-head .sec-layout-more").click();
+  await open.click();
   const ask = ada.locator(`.section-card[data-section-id="${section.id}"] .confirm-pop.grid-ask`);
   await expect(ask).toContainText(`Make ${section.name} its own grid?`);
   await expect(ada.locator(".section-card.is-open")).toHaveCount(0);

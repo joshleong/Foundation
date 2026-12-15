@@ -51,7 +51,12 @@ async function openShared(p: Page, at: "goals" | "end" | number) {
   await settle(p, 1200);
   // the Markdown button in the note's bar turns it to its markdown
   // (already as its markdown from an earlier step: leave it so)
-  if (!(await p.locator(`[data-obj-id="${id}"] .cm-editor`).count())) await noteMenuPick(p, p.locator(`[data-obj-id="${id}"]`), /markdown/i);
+  if (!(await p.locator(`[data-obj-id="${id}"] .cm-editor`).count())) {
+    // the pointer goes to the note first, as a person's does: a note left picked with the keyboard elsewhere (after
+    // Escape) keeps its bar out, but the bar takes the pointer only once the card is under it or holds the caret
+    await p.locator(`[data-obj-id="${id}"] .frame-card`).first().hover();
+    await noteMenuPick(p, p.locator(`[data-obj-id="${id}"]`), /markdown/i);
+  }
   // CodeMirror, loaded on first use, bound to the note's shared text
   const ed = p.locator(`[data-obj-id="${id}"] .cm-editor`);
   await ed.waitFor();

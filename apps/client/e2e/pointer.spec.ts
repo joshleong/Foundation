@@ -51,10 +51,15 @@ const obj = (p: Page, id: string) =>
   p.evaluate((i) => {
     const s = (window as unknown as { __foundation: Store }).__foundation.getState();
     const o = s.notes[i] ?? s.panels[i] ?? s.tables[i] ?? s.media[i];
-    return o ? { x: o.x, y: o.y, float: o.float, autoplay: o.autoplay ?? null, sectionId: o.sectionId } : null;
+    return o ? { x: o.x, y: o.y, float: o.float, autoplay: o.autoplay ?? null, sectionId: o.sectionId, cell: (o as { cell?: { c: number; r: number } }).cell ?? null } : null;
   }, id);
 const slot = (p: Page, id: string) => p.locator(`.obj-slot[data-obj-id="${id}"]`);
 const CARD = ".frame-card, .table-card";
+/** where a card is drawn, on screen (its top left) */
+const drawn = async (p: Page, id: string) => {
+  const b = (await slot(p, id).locator(CARD).first().boundingBox())!;
+  return { x: b.x, y: b.y };
+};
 const card = (p: Page, id: string) => slot(p, id).locator(CARD).first();
 const world = (p: Page) => p.evaluate(() => document.querySelector<HTMLElement>(".world")!.style.transform);
 const zoomOf = (t: string) => Number(/scale\(([\d.]+)\)/.exec(t)?.[1] ?? NaN);
@@ -290,13 +295,22 @@ test("1b · what a left drag does pick up: the paper pans, a card's bar moves it
   await show(ada, ids.Words, 0.8);
   const c = await mid(card(ada, ids.Words));
   await ada.mouse.move(c.x, c.y, { steps: 5 });
+  // (2026-12-09: a note's bar comes with its selection, not the pointer, so the note is picked by a press first)
+  await expect(slot(ada, ids.Words).locator(".frame-header")).toHaveCSS("visibility", "hidden");
+  await click(ada, c.x, c.y);
+  await expect(slot(ada, ids.Words).locator(".frame-header")).toHaveCSS("visibility", "visible");
   await settle(ada, 450);
   const bar = await mid(slot(ada, ids.Words).locator(".frame-header .frame-title"));
-  const was = (await obj(ada, ids.Words))!;
+  // its section is a Grid (a lattice of cells since 2026-12-13, DESIGN "How a section's cards lie": "Carried, it lands
+  // at the cells under it"; only a Free section's card stays where it was let go): picked up by its bar and carried
+  // down a row, it lands in other cells, still in the grid, and is drawn there
+  const was = { o: (await obj(ada, ids.Words))!, at: await drawn(ada, ids.Words) };
   await drag(ada, bar, { x: 80, y: 48 });
-  const now = (await obj(ada, ids.Words))!;
-  expect(now.float, "picked up by its bar, it floats").toBe(true);
-  expect(Math.hypot(now.x - was.x, now.y - was.y), "and has moved").toBeGreaterThan(40);
+  const now = { o: (await obj(ada, ids.Words))!, at: await drawn(ada, ids.Words) };
+  expect(now.o.float, "picked up by its bar in a Grid section, it lands in the cells").toBe(false);
+  expect(now.o.cell, "the cells it landed in").not.toBeNull();
+  expect(now.o.cell, "and they are not the ones it was in").not.toEqual(was.o.cell ?? { c: 0, r: 0 });
+  expect(Math.hypot(now.at.x - was.at.x, now.at.y - was.at.y), "and has moved").toBeGreaterThan(40);
 
   // a near miss between the bar's buttons is not a grab
   await ada.mouse.move((await mid(card(ada, ids.Words))).x, (await mid(card(ada, ids.Words))).y, { steps: 5 });
@@ -328,11 +342,13 @@ test("1b · what a left drag does pick up: the paper pans, a card's bar moves it
   await expect(pic.locator('.frame-header [data-media-act="more"]')).toBeVisible();
   const cb = (await pic.locator(".frame-card").boundingBox())!;
   await ada.screenshot({ path: `${SHOTS}/02_image-corner-night.png`, clip: { x: cb.x - 30, y: cb.y - 30, width: cb.width + 60, height: cb.height + 60 } });
-  const p0 = { o: (await obj(ada, ids.Picture))!, w: await world(ada) };
+  const p0 = { o: (await obj(ada, ids.Picture))!, at: await drawn(ada, ids.Picture), w: await world(ada) };
   await drag(ada, pm, { x: 70, y: 44 });
-  const p1 = (await obj(ada, ids.Picture))!;
-  expect(p1.float).toBe(true);
-  expect(Math.hypot(p1.x - p0.o.x, p1.y - p0.o.y), "picked up anywhere on it, it moves").toBeGreaterThan(40);
+  const p1 = { o: (await obj(ada, ids.Picture))!, at: await drawn(ada, ids.Picture) };
+  // (in its Grid section it lands in the cells under it, 2026-12-13, as the note above did)
+  expect(p1.o.float).toBe(false);
+  expect(p1.o.cell, "the cells it landed in").not.toBeNull();
+  expect(Math.hypot(p1.at.x - p0.at.x, p1.at.y - p0.at.y), "picked up anywhere on it, it moves").toBeGreaterThan(40);
   expect(await world(ada), "and the grid doesn't pan").toBe(p0.w);
 
   // a video: a tap plays or pauses it; a drag on it moves it and doesn't play it
@@ -344,11 +360,11 @@ test("1b · what a left drag does pick up: the paper pans, a card's bar moves it
   expect((await obj(ada, ids.Clip))!.autoplay, "a tap on a video plays it").toBe(true);
   await click(ada, vm.x, vm.y);
   expect((await obj(ada, ids.Clip))!.autoplay, "and pauses it").toBe(false);
-  const v0 = (await obj(ada, ids.Clip))!;
+  const v0 = await drawn(ada, ids.Clip);
   await drag(ada, vm, { x: 60, y: 40 });
-  const v1 = (await obj(ada, ids.Clip))!;
-  expect(Math.hypot(v1.x - v0.x, v1.y - v0.y), "a drag on the video moves it").toBeGreaterThan(30);
-  expect(v1.autoplay, "and moving it isn't a tap").toBe(false);
+  const v1 = { o: (await obj(ada, ids.Clip))!, at: await drawn(ada, ids.Clip) };
+  expect(Math.hypot(v1.at.x - v0.x, v1.at.y - v0.y), "a drag on the video moves it").toBeGreaterThan(30);
+  expect(v1.o.autoplay, "and moving it isn't a tap").toBe(false);
 
   // the paper pans (a press where no section is)
   await ada.keyboard.press("0");
@@ -470,6 +486,11 @@ test("2b · the mark on a card that scrolls: there on rest, says what to do, goe
   // ---- a new device
   let { c, p } = await fresh();
   await show(p, ids.Long, 1);
+  // (show() parks the pointer at the window's left edge before the camera moves, and as this grid opens that is over
+  // Things' table, which scrolls, so the mark came up there as it should: the pointer moves off every card first)
+  expect(await p.evaluate(() => !document.elementFromPoint(12, 458)?.closest("[data-obj-id]")), "no card under the parked pointer").toBe(true);
+  await p.mouse.move(12, 458, { steps: 2 });
+  await leave(p);
   await expect(p.locator(".scroll-hint")).toHaveCount(0); // nothing until the pointer rests on such a card
   await rest(p, ids.Long);
   const hint = slot(p, ids.Long).locator(".scroll-hint");
@@ -864,7 +885,10 @@ test("3c · a menu says what it's for and rings it; closed with nothing chosen, 
   await expect(words).toHaveAttribute("data-menu-for", "");
   expect((await menu.boundingBox())!.height, "short: lines of buttons, not a column of rows").toBeLessThan(240);
   await expect(menu.getByRole("button", { name: /^Bold/ })).toBeVisible();
-  await expect(menu.getByRole("button", { name: /^Remove this note/ })).toBeVisible();
+  // about the words alone (2026-12-06, DESIGN §5 Card chrome rule 9: "Right-click is about what is under the pointer";
+  // e2e/note-format.spec.ts 4): the clipboard is here, and what is about the card (removing it) is on its bar's menu
+  await expect(menu.getByRole("button", { name: /^Paste/ }).first()).toBeVisible();
+  await expect(menu.getByRole("button", { name: /^Remove/ })).toHaveCount(0);
   await expect(menu.locator(".menu-item")).toHaveCount(0);
   // the keys walk the lines; Esc closes it and the note is as it was: not written in, nothing selected
   await ada.keyboard.press("ArrowDown");
@@ -877,10 +901,16 @@ test("3c · a menu says what it's for and rings it; closed with nothing chosen, 
   await expect(ada.locator("[data-menu-for]")).toHaveCount(0);
 
   // the same note's card (its bar): named as the note, the card ringed
-  await card(ada, shortId).hover();
+  // (2026-12-09: a note's bar comes with its selection, so the note is picked by a press; Esc gives the caret back)
+  const sm = await mid(card(ada, shortId));
+  await click(ada, sm.x, sm.y);
+  await ada.keyboard.press("Escape");
+  await expect(short.locator(".frame-header")).toHaveCSS("visibility", "visible");
+  await settle(ada, 450);
   const title = await mid(short.locator(".frame-title"));
   await ada.mouse.click(title.x, title.y, { button: "right" });
   await expect(menu.locator(".menu-scope")).toContainText(/Note.*Short/);
+  await expect(menu.getByRole("button", { name: /^Remove/ }), "removing the note is the card's menu's").toBeVisible();
   await expect(short.locator(".frame-card").first()).toHaveAttribute("data-menu-for", "");
   await ada.keyboard.press("Escape");
   await expect(menu).toHaveCount(0);
@@ -925,9 +955,14 @@ test("day and night: the board and #/design", async ({ browser }) => {
     await p.mouse.click(sb.x + sb.width * 0.4, sb.y + sb.height - 24, { button: "right" });
     await expect(p.locator(".context-menu.is-grouped")).toBeVisible();
     await settle(p, 400);
-    const ib =(await p.locator('.menu-iconrow button[aria-label="Split row"]').boundingBox())!;
+    // (2026-12-09: the menu over a section's paper is pages, and the row of icons left it: e2e/section-chrome.spec.ts
+    // "the paper menu"; splitting is on the section's own bar. A thing in it still names itself under the pointer)
+    await expect(p.locator(".context-menu .menu-pages")).toBeVisible();
+    await expect(p.locator(".context-menu .menu-iconrow")).toHaveCount(0);
+    const next = p.locator('.context-menu .menu-page-arrow[aria-label="The next page"]');
+    const ib = (await next.boundingBox())!;
     await p.mouse.move(ib.x + ib.width / 2, ib.y + ib.height / 2, { steps: 4 });
-    await expect(p.locator(".f-tip.is-on")).toHaveText("Split row");
+    await expect(p.locator(".f-tip.is-on")).toHaveText(/^The next page\s*\]?$/);
     await settle(p, 300);
     await p.screenshot({ path: `${SHOTS}/13_section-menu-${tone}.png` });
     const mb = (await p.locator(".context-menu").boundingBox())!;
@@ -942,10 +977,19 @@ test("day and night: the board and #/design", async ({ browser }) => {
     await expect(demo.locator(".scroll-hint.is-on")).toHaveCount(2);
     await expect(demo.locator(".scroll-hint.is-shown-x .scroll-hint-x")).toHaveCSS("opacity", "1");
     const spec = demo.locator('[data-menu-specimen="section"]');
-    await expect(spec.locator(".menu-col")).toHaveCount(2);
+    // (2026-12-09: Add and Live are pages of one narrow menu, one shown at a time, where they were two columns side by
+    // side; the specimens are drawn by the menu's own component, so they are paged too. e2e/section-chrome.spec.ts
+    // holds the real menu. The specimen keeps its row of nine icons, which the real paper menu no longer has)
+    await expect(spec.locator(".menu-pages")).toHaveAttribute("data-menu-pages", "2");
+    await expect(spec.locator(".menu-col")).toHaveCount(1);
     await expect(spec.locator(".menu-iconrow button")).toHaveCount(9);
-    const narrow = demo.locator('[data-menu-specimen="narrow"] .menu-col');
-    expect((await narrow.nth(1).boundingBox())!.y, "the narrow specimen stacks its columns").toBeGreaterThan((await narrow.nth(0).boundingBox())!.y + 100);
+    const narrowSpec = demo.locator('[data-menu-specimen="narrow"]');
+    await expect(narrowSpec.locator(".menu-pages")).toHaveAttribute("data-menu-pages", "2");
+    await expect(narrowSpec.locator(".menu-col")).toHaveCount(1);
+    // the narrow specimen's page and its row of icons stay inside it (the row wraps)
+    const [nb, nc, ni] = [(await narrowSpec.boundingBox())!, (await narrowSpec.locator(".menu-col").boundingBox())!, (await narrowSpec.locator(".menu-iconrow").boundingBox())!];
+    expect(nc.x + nc.width, "the page fits the narrow specimen").toBeLessThanOrEqual(nb.x + nb.width + 0.5);
+    expect(ni.x + ni.width, "and so does its row of icons").toBeLessThanOrEqual(nb.x + nb.width + 0.5);
     await expect(demo.locator('[data-menu-specimen="cell"] .menu-item')).toHaveCount(2);
     await settle(p, 500);
     await demo.locator(".adapt-row").first().scrollIntoViewIfNeeded();

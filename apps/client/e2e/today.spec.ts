@@ -160,6 +160,10 @@ test("the company's goals open Today: set on the page by a super admin, in focus
   expect(refused.status()).toBe(403);
   const veePage = await vee.newPage();
   await veePage.goto("/?rafshim#/today");
+  // the overview's card shows the first three (TodayPanel.tsx Overview, c3d5811c, 2026-12-03), and with the whole
+  // suite's goals this one is further down: the Company tab has them all, and is where the box to set one would be
+  await veePage.locator('[data-today-card="company"] .today-card-head').click();
+  await expect(veePage.locator('[data-today-tab-btn="company"]')).toHaveAttribute("aria-selected", "true");
   await expect(veePage.getByRole("region", { name: "Company goals" }).locator(".today-goal", { hasText: "Certify the rim drive for flight" })).toBeVisible();
   await expect(veePage.getByLabel("A company goal")).toHaveCount(0);
   await expect(veePage.getByRole("button", { name: "Mark “Certify the rim drive for flight” done" })).toBeDisabled();

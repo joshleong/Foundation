@@ -458,10 +458,17 @@ test("the band beside the councils, a narrow window and a short one; a write whi
   expect(cb.y + cb.height).toBeLessThanOrEqual((await bandTop()) + 1);
   const hud = (await p.locator("[data-hud]").boundingBox())!;
   expect(hud.y + hud.height).toBeLessThanOrEqual((await bandTop()) + 1);
-  await expect(p.locator("[data-council-open]")).toBeVisible();
+  // (2026-12-10, 16b73d2c: open, the council stands in the bar's corner with its own button at its foot, and the bar's
+  // council button steps out of its way: the one to reach is the council's Close, and it is above the band)
+  await expect(p.locator("[data-council-open]")).toHaveCount(0);
+  const shut = p.locator(".council-place.is-board [data-council-close]");
+  await expect(shut).toBeVisible();
+  const xb = (await shut.boundingBox())!;
+  expect(xb.y + xb.height).toBeLessThanOrEqual((await bandTop()) + 1);
   await p.screenshot({ path: `${SHOTS}/14_band-with-grid-council-night.png` });
-  await p.locator("[data-council-open]").click();
+  await shut.click();
   await expect(place).toHaveCount(0);
+  await expect(p.locator("[data-council-open]")).toBeVisible();
 
   // a section's council stands on its top edge: the band at the foot never covers it
   await frame(p, "all");

@@ -5,7 +5,7 @@
  * server's pill is in the top bar.
  */
 
-import { expect, test, type BrowserContext, type Page } from "@playwright/test";
+import { expect, test, type BrowserContext, type Locator, type Page } from "@playwright/test";
 import { mkdirSync } from "node:fs";
 import { CLIENT, FRAME, settle, waitLive } from "./helpers";
 
@@ -111,6 +111,25 @@ test("the plan is a kanban card on a grid, the design language a grid of chapter
   await expect.poll(() => boardId(ada)).toBe("company");
 });
 
+/**
+ * Drag a row of the side menu onto something, as a hand does when the list is longer than the pane: the row is picked
+ * up first, then what it goes onto is brought into view (a browser scrolls a list under a held drag at its edge; here
+ * it is scrolled into view), then it is let go there. locator.dragTo brings the target into view between the press and
+ * the first move, so in a long list (the whole suite's grids) the row under the pointer when the drag starts is
+ * another grid's. (Local to this spec: e2e/helpers.ts could hold it.)
+ */
+async function dragRow(page: Page, from: Locator, to: Locator) {
+  await from.scrollIntoViewIfNeeded();
+  const a = (await from.boundingBox())!;
+  await page.mouse.move(a.x + a.width / 2, a.y + a.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(a.x + a.width / 2 + 6, a.y + a.height / 2 + 6, { steps: 4 });
+  await to.scrollIntoViewIfNeeded();
+  const b = (await to.boundingBox())!;
+  await page.mouse.move(b.x + b.width / 2, b.y + b.height / 2, { steps: 8 });
+  await page.mouse.up();
+}
+
 test("a grid dragged onto another becomes its child: in All Grids, and as a section on the parent grid that opens it", async () => {
   const stamp = Date.now().toString(36);
   const make = async (name: string) => ((await (await ctx.request.post(`${CLIENT}/api/boards`, { data: { name } })).json()) as { id: string }).id;
@@ -122,7 +141,7 @@ test("a grid dragged onto another becomes its child: in All Grids, and as a sect
   const row = (id: string) => ada.locator(`.side-pane [data-grid-row="${id}"]`);
   await expect(row(rim)).toBeVisible();
 
-  await row(rim).dragTo(row(fans));
+  await dragRow(ada, row(rim), row(fans));
   // in the menu: under its parent, one step in
   const kid = ada.locator(`.side-pane .grid-node:has(> [data-grid-row="${fans}"]) .grid-node [data-grid-row="${rim}"]`);
   await expect(kid).toBeVisible();
@@ -148,7 +167,7 @@ test("a grid dragged onto another becomes its child: in All Grids, and as a sect
   await expect(ada.locator(`.side-pane [data-grid-row="${rim}"]`)).toHaveClass(/is-current/);
 
   // back to the top: the grid it was in keeps its card, as a preview and a link to where it went (2026-11-17; e2e/sub-grid.spec.ts)
-  await row(rim).dragTo(ada.locator(".side-pane .pane-seg-btn", { hasText: "All Grids" }));
+  await dragRow(ada, row(rim), ada.locator(".side-pane .pane-seg-btn", { hasText: "All Grids" }));
   await expect.poll(async () => ((await (await ctx.request.get(`${CLIENT}/api/boards`)).json()) as { boards: Array<{ id: string; parent: string | null }> }).boards.find((b) => b.id === rim)!.parent).toBeNull();
   await row(fans).locator(".space-open").click();
   await expect.poll(() => boardId(ada)).toBe(fans);

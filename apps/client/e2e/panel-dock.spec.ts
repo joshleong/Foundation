@@ -27,6 +27,14 @@ interface Store {
     sections: Record<string, { id: string; name: string }>;
   };
 }
+/** a note's bar comes with its selection, not the pointer (2026-12-09, App.css "A note's chrome comes with its selection"): a press on the card picks it */
+const pick = async (p: Page, id: string) => {
+  const slot = p.locator(`.obj-slot[data-obj-id="${id}"]`);
+  await slot.locator(".frame-card").first().click({ position: { x: 24, y: 24 } });
+  await expect(slot.locator(".frame-header")).toBeVisible();
+  // the bar unfolds upward out of the card: it takes the pointer once it has
+  await settle(p, 500);
+};
 const notes = (p: Page) => p.evaluate(() => Object.values((window as unknown as { __foundation: Store }).__foundation.getState().notes).map((n) => ({ id: n.id, name: n.name, sectionId: n.sectionId, float: n.float, side: n.side ?? null, bare: !!n.bare })));
 
 let ctx: BrowserContext;
@@ -98,7 +106,7 @@ test("All Grids is first, and a grid unfolds to its grids, notes and sheets", as
 
 test("a note's name is changed by a double-click on its bar", async () => {
   const anchor = ada.locator(`.obj-slot[data-obj-id="${ids.scratch}"] .frame-anchor`);
-  await anchor.hover();
+  await pick(ada, ids.scratch);
   const title = anchor.locator(".frame-title");
   await expect(title).toHaveText("Scratch");
   await title.dblclick();
@@ -110,7 +118,7 @@ test("a note's name is changed by a double-click on its bar", async () => {
   await expect(anchor.locator(".frame-title")).toHaveText("Tolerances");
   expect((await notes(ada)).find((n) => n.id === ids.scratch)!.name).toBe("Tolerances");
   // Escape drops what was typed
-  await anchor.hover();
+  await pick(ada, ids.scratch);
   await anchor.locator(".frame-title").dblclick();
   await anchor.locator("[data-card-rename]").fill("Nope");
   await anchor.locator("[data-card-rename]").press("Escape");
@@ -119,8 +127,11 @@ test("a note's name is changed by a double-click on its bar", async () => {
 
 test("a note without its paper has a clear, outlined bar; what's on it lights under the pointer", async () => {
   const anchor = ada.locator(`.obj-slot[data-obj-id="${ids.bare}"] .frame-anchor`);
+  // rolled over, a note is only itself (2026-12-09): its bar is out once it is picked
   await anchor.locator(".note-rendered").hover();
   const header = anchor.locator(".frame-header");
+  await expect(header).toBeHidden();
+  await pick(ada, ids.bare);
   await expect(header).toBeVisible();
   await settle(ada, 400);
   const look = await header.evaluate((el) => {
@@ -178,11 +189,13 @@ test("⌘C in a note with nothing selected copies its card, ⌘V pastes it; the 
   // the note the caret was in didn't have the marker typed into it
   await expect(words).not.toContainText("foundation-cards");
   // the card's menu
-  await ada.locator(`.obj-slot[data-obj-id="${ids.plan}"] .frame-anchor`).hover();
+  await pick(ada, ids.plan);
   await ada.locator(`.obj-slot[data-obj-id="${ids.plan}"] .frame-header .grip`).click({ button: "right" });
-  await expect(ada.getByRole("button", { name: /Copy/ })).toBeVisible();
-  await expect(ada.getByRole("button", { name: /Cut/ })).toBeVisible();
-  await expect(ada.getByRole("button", { name: /Paste/ })).toBeVisible();
+  // (the three are the menu's own line of clipboard buttons, named with their keys; "Copy link" is another item)
+  const menu = ada.locator(".context-menu");
+  await expect(menu.getByRole("button", { name: /^Copy\b/ })).toBeVisible();
+  await expect(menu.getByRole("button", { name: /^Cut\b/ })).toBeVisible();
+  await expect(menu.getByRole("button", { name: /^Paste\b(?! without)/ })).toBeVisible();
   await ada.screenshot({ path: `${SHOTS}/07_card-menu-night.png` });
   // take the copy away again
   await ada.keyboard.press("Escape");
@@ -194,9 +207,10 @@ test("a card docks to a side of its section: from the menu, and carried there wi
   await ada.locator(`.section-card[data-section-id="${section}"] [data-sec-lay="flow"]`).click();
   await settle(ada, 900);
   // from the menu: the section's right side
-  await ada.locator(`.obj-slot[data-obj-id="${ids.plan}"] .frame-anchor`).hover();
+  await pick(ada, ids.plan);
   await ada.locator(`.obj-slot[data-obj-id="${ids.plan}"] .frame-header .grip`).click({ button: "right" });
-  await ada.getByRole("button", { name: /Pin right/ }).click();
+  // (picked, a card in a Flow section also has Pin right among its place tools: this is the menu's)
+  await ada.locator(".context-menu").getByRole("button", { name: /Pin right/ }).click();
   await settle(ada, 900);
   const body = (await ada.locator(`.section-card[data-section-id="${section}"] .section-body`).boundingBox())!;
   const slot = ada.locator(`.obj-slot[data-obj-id="${ids.plan}"]`);
@@ -210,9 +224,7 @@ test("a card docks to a side of its section: from the menu, and carried there wi
 
   // carried: another note picked up by its bar and taken to the left edge, the places it can dock drawn
   const anchor = ada.locator(`.obj-slot[data-obj-id="${ids.scratch}"] .frame-anchor`);
-  await anchor.hover();
-  // the bar unfolds upward out of the card: it takes the pointer once it has
-  await settle(ada, 500);
+  await pick(ada, ids.scratch);
   const grip = (await anchor.locator(".frame-header .grip").boundingBox())!;
   await ada.mouse.move(grip.x + grip.width / 2, grip.y + grip.height / 2);
   await ada.mouse.down();
@@ -237,9 +249,9 @@ test("a card docks to a side of its section: from the menu, and carried there wi
   await ada.screenshot({ path: `${SHOTS}/10_docked-both-sides-night.png` });
 
   // back into the flow from its menu
-  await ada.locator(`.obj-slot[data-obj-id="${ids.scratch}"] .frame-anchor`).hover();
+  await pick(ada, ids.scratch);
   await ada.locator(`.obj-slot[data-obj-id="${ids.scratch}"] .frame-header .grip`).click({ button: "right" });
-  await ada.getByRole("button", { name: /Unpin from the left/ }).click();
+  await ada.locator(".context-menu").getByRole("button", { name: /Unpin from the left/ }).click();
   await expect.poll(async () => (await notes(ada)).find((n) => n.id === ids.scratch)!.side).toBeNull();
 });
 
@@ -248,7 +260,8 @@ test("in ChatForm the side menu is a rail of icons, and un-collapses", async () 
   const rail = ada.locator("[data-side-rail]");
   await expect(rail).toBeVisible({ timeout: 20_000 });
   expect((await rail.boundingBox())!.width).toBeLessThan(60);
-  await expect(rail.locator("[data-rail-view]")).toHaveCount(5);
+  // each of the menu's lists has its icon; Sessions (T3's threads) joined them on 2026-12-09 (5f4e6073)
+  await expect.poll(() => rail.locator("[data-rail-view]").evaluateAll((els) => els.map((el) => (el as HTMLElement).dataset.railView))).toEqual(["all", "recent", "notes", "tables", "sessions", "chats"]);
   await settle(ada, 600);
   await ada.screenshot({ path: `${SHOTS}/11_chatform-rail-night.png` });
   // ChatForm starts at the rail's edge

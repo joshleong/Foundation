@@ -5,7 +5,7 @@
  */
 
 import { test, expect, type Page } from "@playwright/test";
-import { CLIENT, frame, holes, layoutProblems, person, sectionBox, settle } from "./helpers";
+import { CLIENT, frame, holes, layoutProblems, openSectionTools, person, sectionBox, settle } from "./helpers";
 
 const SHOTS = "../../docs/evidence/2026-11-03_sections";
 let page: Page;
@@ -25,10 +25,12 @@ async function expectClean(label: string) {
 
 async function tool(section: string, label: string) {
   const box = await sectionBox(page, section);
-  await page.mouse.move(box.x + 40, box.y + 6);
-  const btn = page.locator(`.section-card[data-section-id="${box.id}"] [aria-label="${label}"]`);
+  const card = page.locator(`.section-card[data-section-id="${box.id}"]`);
+  // a section's tools come out only from its menu (2026-12-09/10, SPEC §0.56): its head out first
+  await openSectionTools(page, card);
+  const btn = card.locator(`.section-head [aria-label="${label}"]`);
   // on a narrow section the layout tools fold into one button (SectionView's .sec-layout): open it first
-  const more = page.locator(`.section-card[data-section-id="${box.id}"] .sec-layout-more`);
+  const more = card.locator(".section-head .sec-layout-more");
   if (!(await btn.isVisible()) && (await more.isVisible())) await more.click();
   await btn.click();
   await settle(page, 1200);

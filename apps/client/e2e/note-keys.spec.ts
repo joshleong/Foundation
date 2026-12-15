@@ -16,7 +16,7 @@
 
 import { test, expect, type Browser, type BrowserContext, type Page } from "@playwright/test";
 import { mkdirSync } from "node:fs";
-import { CLIENT, person, settle } from "./helpers";
+import { CLIENT, noteMenuPick, person, settle } from "./helpers";
 
 const SHOTS = "../../docs/evidence/2026-12-04_note-mac-keys";
 const MOD = process.platform === "darwin" ? "Meta" : "Control";
@@ -154,7 +154,8 @@ function suite(browserName: "chromium" | "webkit") {
       // bar isn't yet, off the card, and the bar goes away again)
       await expect(slot(ada, id).locator(".frame-header")).toHaveCSS("visibility", "visible");
       await ada.waitForTimeout(400);
-      await slot(ada, id).locator("button[aria-label='Markdown']").click();
+      // (2026-12-10: a note's bar is its name, full screen, ⋯ and ✕, and Markdown is in the ⋯ menu; helpers.ts)
+      await noteMenuPick(ada, slot(ada, id), /markdown/i);
       const cm = slot(ada, id).locator(".cm-content");
       await expect(cm).toBeVisible();
       await ada.evaluate((i) => {

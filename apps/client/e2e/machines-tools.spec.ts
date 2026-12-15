@@ -127,7 +127,7 @@ test("a machine's wells, its tools, Ctrl+scroll, copy and paste, and its window 
     await page.keyboard.type("echo copyme-$((6*7))\n");
     await expect.poll(() => screenText(page, slot)).toContain("copyme-42");
     await setClip(page, "nothing yet");
-    // a word selected (double-click) and Ctrl+C: copied, and the shell got no interrupt
+    // a word selected (double-click) and the copy key (Ctrl+C; ⌘C on a Mac, machineWords.ts clipKey): copied, and the shell got no interrupt
     const rows = page.locator(`${slot} .xterm-rows > div`);
     const n = await rows.count();
     let row = -1;
@@ -136,7 +136,7 @@ test("a machine's wells, its tools, Ctrl+scroll, copy and paste, and its window 
     const rb = (await rows.nth(row).boundingBox())!;
     await page.mouse.dblclick(rb.x + 20, rb.y + rb.height / 2);
     await expect(page.locator(`${slot} [data-machine-tool="copy"]`)).toBeEnabled();
-    await page.keyboard.press("Control+C");
+    await page.keyboard.press("ControlOrMeta+C");
     await expect.poll(() => clip(page)).toBe("copyme-42"); // a word to xterm runs over the dash
     await expect(page.locator(`${slot} .machine-tools-said`)).toContainText("Copied 9 characters");
     expect(await screenText(page, slot), "Ctrl+C on a selection is a copy, not an interrupt").not.toContain("^C");
@@ -161,7 +161,7 @@ test("a machine's wells, its tools, Ctrl+scroll, copy and paste, and its window 
     await expect.poll(() => screenText(page, slot)).toContain("pasted-5");
     // and Ctrl+V does the same
     await setClip(page, "echo keyed-$((3+4))");
-    await page.keyboard.press("Control+V");
+    await page.keyboard.press("ControlOrMeta+V");
     await expect.poll(() => screenText(page, slot)).toContain("echo keyed-$((3+4))");
     await page.keyboard.press("Enter");
     await expect.poll(() => screenText(page, slot)).toContain("keyed-7");

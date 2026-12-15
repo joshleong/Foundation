@@ -9,7 +9,7 @@
  */
 
 import { test, expect, type Page } from "@playwright/test";
-import { person, settle, waitLive } from "./helpers";
+import { openSectionTools, person, settle, waitLive } from "./helpers";
 
 const SHOTS = "../../docs/evidence/2026-12-02_section-start";
 
@@ -197,10 +197,11 @@ test("a section added and removed leaves the grid as it was: the one above doesn
   const added = await holds(page);
   expect(added.count).toBe(2);
   expect(added.tables).toHaveLength(1);
-  // ✕ on the new section, then Remove: it goes with its table, and the grid is what it was
+  // Delete on the new section's head (its menu puts the head out; 2026-12-09, SPEC §0.56: the ✕ became Archive and
+  // Delete in words there), then Remove: it goes with its table, and the grid is what it was
   const card = page.locator(`.section-card[data-section-id="${added.id}"]`);
-  await card.hover({ position: { x: 300, y: 20 } });
-  await card.locator(".sec-remove").click();
+  await openSectionTools(page, card);
+  await card.locator("[data-sec-delete]").click();
   await card.locator(".confirm-btn.danger").click();
   await settle(page, 1600);
   expect(await layout()).toEqual(before);

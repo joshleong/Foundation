@@ -11,7 +11,7 @@
 
 import { test, expect, type Browser, type BrowserContext, type Page } from "@playwright/test";
 import { mkdirSync } from "node:fs";
-import { CLIENT, frame, settle, waitLive } from "./helpers";
+import { CLIENT, frame, openSectionTools, settle, waitLive } from "./helpers";
 
 const SHOTS = "../../docs/evidence/2026-11-25_media-notes";
 
@@ -74,12 +74,13 @@ async function open(page: Page) {
 }
 /** the Review section (a new grid may also have its first, empty one) */
 const section = (page: Page) => page.locator(".section-card[data-section-id]").filter({ has: page.locator(".section-name", { hasText: "Review" }) }).first();
-/** its tools show while the pointer is on it */
+/** its tools come out only from its menu, top right (2026-12-10, helpers.ts openSectionTools) */
 async function noteTool(page: Page) {
   // a note left is framed (as any new card): back to the whole grid, the header on the screen
   await frame(page, "all");
   await section(page).hover();
   await settle(page, 300);
+  await openSectionTools(page, section(page));
   await section(page).locator("[data-note-open]").click();
 }
 

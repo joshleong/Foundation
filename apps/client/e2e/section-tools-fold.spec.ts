@@ -113,7 +113,8 @@ test("a section's tools fold into More as it narrows, and More opens a sheet of 
   // a press outside puts it away
   await card.locator("[data-sec-more]").click();
   await expect(sheet).toBeVisible();
-  await page.mouse.click(1300, 860);
+  // (clear of the bottom bar: since 2026-12-10 its ⋯ stands at the bar's right end, and a press there opens its menu)
+  await page.mouse.click(1300, 560);
   await expect(sheet).toHaveCount(0);
 
   // a tile does what the button does (2026-12-09: the neuron view is the section's own mark now, never folded;

@@ -54,6 +54,9 @@ test("the wheel zooms, small steps included; Today's window buttons are white", 
   const note = (await tool("add_note", { section: "Notes", title: "A note", markdown: "something to measure" })).result;
   const noteId = (note?.card ?? note?.id ?? note?.panel) as string;
   try {
+    // this check is of the wheel as it ships: it zooms. The shared sign-in (helpers.ts person) keeps the older
+    // setting, a wheel that moves the paper, for the checks written before 2026-11-24, so say which one this is
+    await page.evaluate(() => localStorage.setItem("foundation-wheel", "zoom"));
     await page.goto(`/?board=${board}`);
     await waitLive(page);
     await settle(page, 1500);
@@ -302,7 +305,14 @@ toasts: ${toasts.join(" | ")}`);
     }
     await expect(page.locator(`${slot} [data-machine-fn="trim-resize"]`)).toContainText("2 in, 2 out");
     await expect(page.locator(`${slot} [data-machine-fn="trim-resize"]`)).toContainText("0 new");
-    // describe writes JSON: shown under it
+    // describe writes JSON: shown under it. Process in a machine wires only fn:trim-resize (machinefunctions.ts
+    // addMachineStep), and a function with nothing wired in has nothing to run on: its card says so and Run is greyed
+    // (MachineFunctions.tsx, both since a5a05b50). So the collection is wired into describe first, as a person would
+    // drag its out port to fn:describe
+    await expect(page.locator(`${slot} [data-machine-fn="describe"]`)).toContainText("Nothing wired in");
+    await expect(page.locator(`${slot} [data-machine-fn-run="describe"]`)).toBeDisabled();
+    expect((await tool("connect", { from_panel: coll.id, from_port: "items", to_panel: machine, to_port: "fn:describe" })).error ?? null).toBeNull();
+    await expect(page.locator(`${slot} [data-machine-fn="describe"]`)).toContainText("2 new", { timeout: 15_000 });
     await page.locator(`${slot} [data-machine-fn-run="describe"]`).click();
     await expect(page.locator(`${slot} [data-machine-fn="describe"] .machine-fn-text`)).toContainText('"w":320', { timeout: 60_000 });
     await page.screenshot({ path: `${SHOTS}/08_functions_ran.png` });

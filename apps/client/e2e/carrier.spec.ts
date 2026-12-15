@@ -16,7 +16,7 @@
  */
 import { test, expect, type Page } from "@playwright/test";
 import { mkdirSync } from "node:fs";
-import { CLIENT, person, settle } from "./helpers";
+import { CLIENT, person, settle, openSectionTools } from "./helpers";
 
 const SHOTS = "../../docs/evidence/2026-12-08_carrier-everywhere";
 type Obj = { id: string; name: string; sectionId: string };
@@ -61,37 +61,48 @@ for (const scheme of ["light", "dark"] as const) {
     const tcard = ada.locator(".table-anchor .table-card").first();
     const ncard = ada.locator(".frame-anchor .frame-card.note-card").first();
     await expect(ncard).toHaveCSS("border-top-color", face);
-    // a table is all lines: its own edge is a step firmer and its corners rounder (2026-12-08, Josh: "The table needs a
-    // little more definition around the table, possibly some rounded corners")
-    await expect(tcard).toHaveCSS("border-top-color", await tone(ada, "var(--line-strong)"));
+    // a table is all lines: its own edge is firmer than its cells and its corners rounder (DESIGN, A table's edge,
+    // 2026-12-12, Josh: "The table needs a clearer stroke around the table itself")
+    await expect(tcard).toHaveCSS("border-top-color", await tone(ada, "color-mix(in srgb, var(--color-frost) 24%, var(--paper-raised))"));
     await expect(tcard).toHaveCSS("border-top-left-radius", "8px");
     await expect(ncard).toHaveCSS("border-top-left-radius", "5px");
     const rim = () => sec.evaluate((el) => getComputedStyle(el).getPropertyValue("--sec-rim").trim());
     const bar = () => tcard.locator(".table-header").evaluate((el) => getComputedStyle(el, "::before").clipPath);
     const ring = () => tcard.evaluate((el) => getComputedStyle(el).getPropertyValue("--ring-x").trim());
-    expect(await bar()).toBe("inset(100% 0px 0px)");
+    // a table's bar is its carrier at rest too, never clipped away (DESIGN, the table's bar, 2026-12-09, Josh: "the
+    // grey background bar with the name of the table and the icons on it"); its rim is what waits for the pointer
+    const barTone = () => tcard.locator(".table-header").evaluate((el) => getComputedStyle(el, "::before").backgroundColor);
+    expect(await bar()).toBe("none");
+    expect(await barTone()).toBe(carrier);
+    expect(await ring(), "no rim at rest").toBe("");
     await ada.screenshot({ path: `${SHOTS}/e2e_01_section-rest-${when}.png` });
 
-    // the section's own paper: its rim is out
+    // the pointer on the section's own paper puts nothing out: its rim comes with its head, from its menu alone
+    // (DESIGN, A section's tools behind its menu, 2026-12-09)
     const sb = (await sec.boundingBox())!;
     await ada.mouse.move(Math.min(sb.x + sb.width, 1440) - 200, Math.min(sb.y + sb.height - 60, 700), { steps: 3 });
     await settle(ada, 400);
-    expect(await rim()).toBe("4px");
+    expect(await rim(), "no rim under the pointer").toBe("");
+    await openSectionTools(ada, sec);
+    expect(await rim(), "head, rim and foot are one carrier").toBe("4px");
     await ada.screenshot({ path: `${SHOTS}/e2e_02_section-carrier-${when}.png` });
+    await sec.locator("[data-sec-menu]").click();
+    await expect(sec).toHaveAttribute("data-chrome", "rest");
+    expect(await rim()).toBe("");
 
-    // the table in it: the section steps back, the table's bar and rim come out in the carrier's tone
+    // the table in it: its rim comes out round its bar, in the carrier's tone
     await tcard.hover();
     await settle(ada, 500);
-    expect(await rim()).toBe("0px");
-    expect(await bar()).toBe("inset(0px)");
-    expect(await ring()).toBe("4px");
-    expect(await tcard.locator(".table-header").evaluate((el) => getComputedStyle(el, "::before").backgroundColor)).toBe(carrier);
+    expect(await bar()).toBe("none");
+    // a table's grey is 7 px out, a card's is 4 (DESIGN, A table's edge, 2026-12-12)
+    expect(await ring()).toBe("7px");
+    expect(await barTone()).toBe(carrier);
     await ada.screenshot({ path: `${SHOTS}/e2e_03_table-carrier-${when}.png` });
 
     // with the interface hidden the carrier is the fainter one
     expect(faint).not.toBe(carrier);
     await ada.evaluate(() => document.body.classList.add("is-presenting"));
-    expect(await tcard.locator(".table-header").evaluate((el) => getComputedStyle(el, "::before").backgroundColor)).toBe(faint);
+    expect(await barTone()).toBe(faint);
     await ada.evaluate(() => document.body.classList.remove("is-presenting"));
 
     // ---- 2 · a blank section's neuron view: what it could take and give, and a start ----

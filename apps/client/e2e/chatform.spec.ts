@@ -72,6 +72,11 @@ test("two people: a post, the badge, live, a thread, a reaction, an edit, a pict
   const ada = await person(browser, "Ada Lovelace", "ada@normal.dev");
   const kai = await person(browser, "Kai Moreno", "kai@normal.dev");
   const noa = await person(browser, "Noa Berg", "noa@normal.dev");
+  // "Coming from Slack?" (4fc3e46f; SlackGuide.tsx SlackNudge) stands in ChatForm's corner until a person says Not
+  // now or Slack is linked or brought in, over the newest message's hover bar. In the whole suite Slack is linked
+  // before this file runs; alone it is not. Each of the three has said Not now (the card's own check is
+  // chatform-slack.spec.ts)
+  for (const x of [ada, kai, noa]) expect((await x.context.request.post(`${CLIENT}/api/chat/slack/nudge`, { data: { dismissed: true } })).ok()).toBeTruthy();
   // each window's chat store has the list (and so #general) before anyone speaks
   for (const p of [ada.page, kai.page, noa.page]) await p.waitForFunction(() => (window as unknown as { __chatform?: () => Store }).__chatform?.().loaded === true);
   await expect.poll(async () => (await store(kai.page)).status, { timeout: 15_000 }).toBe("live");
@@ -175,7 +180,9 @@ test("two people: a post, the badge, live, a thread, a reaction, an edit, a pict
   await expect(message(kai.page, "Just between us")).toBeVisible();
 
   // search: the strip's field finds Ada's edited words; a result opens them in place, flashed
-  await kai.page.locator("[data-chat-search]").fill("from:ada thursday");
+  // (results come by relevance, bm25 since 131b06f4: with the whole suite's messages in #general another of Ada's with
+  // "Thursday" in it, chatform-share.spec.ts's, is the shorter and comes first, so the edited words are asked for whole)
+  await kai.page.locator("[data-chat-search]").fill('from:ada "thursday night"');
   await kai.page.locator("[data-chat-search]").press("Enter");
   const hit = kai.page.locator("[data-search-hit]").first();
   await expect(hit).toContainText("Thursday night", { timeout: 10_000 });
@@ -204,7 +211,8 @@ test("two people: a post, the badge, live, a thread, a reaction, an edit, a pict
   await settle(night.page, 900);
   await night.page.screenshot({ path: `${SHOTS}08_kai-thread-narrow-900-night.png` });
   await night.page.locator(".top-bar .pane-fold").click();
-  await expect(night.page.locator(".side-pane")).toBeVisible();
+  // the menu itself: ChatForm also has the menu as a rail of icons (a2636568, 2026-12-04), which is a .side-pane too
+  await expect(night.page.locator(".side-pane:not(.side-rail)")).toBeVisible();
   await night.page.locator("[data-thread-pane] .chat-head-btn").click();
   await settle(night.page, 900);
   await night.page.screenshot({ path: `${SHOTS}09_kai-narrow-900-side-menu-night.png` });
