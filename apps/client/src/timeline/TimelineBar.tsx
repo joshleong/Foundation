@@ -112,17 +112,18 @@ function sayLookingBack(words: string) {
 export function TimelineBand({ tl, still = false, sampleReplay }: { tl: Timeline; still?: boolean; sampleReplay?: ReplayData }) {
   const ui = useUi();
   const band = useRef<HTMLDivElement>(null);
-  const [session, setSelected] = useState<string | undefined>();
+  const [selected, setSelected] = useState<{ head: Timeline["head"]; session: string; autoPlay: boolean }>();
+  const session = selected?.head === tl.head ? selected.session : undefined;
   useEffect(() => {
     const request = takeMeetingRequest(tl);
-    if (request) setSelected(request);
+    if (request) setSelected({ head: tl.head, session: request.session, autoPlay: request.autoPlay });
   }, [tl]);
   const closeMeeting = useCallback(() => setSelected(undefined), []);
   const openMeeting = (e: TimelineEvent) => {
     if (!replayable(e)) return;
     tl.head.pause();
     if (tl.head.t === null || tl.head.t < e.at || tl.head.t >= e.end!) tl.head.seek(e.at);
-    setSelected(e.ref!.id);
+    setSelected({ head: tl.head, session: e.ref!.id, autoPlay: false });
   };
   const allowReplay = !still || !!sampleReplay;
   const previous = useRef<string | undefined>(undefined);
@@ -183,7 +184,7 @@ export function TimelineBand({ tl, still = false, sampleReplay }: { tl: Timeline
           )}
           {tl.slice && <Lanes tl={tl} rows={short ? 2 : 0} names={!short} seek={seek} markers={markers} label="Time on this grid" onPick={allowReplay ? openMeeting : undefined} />}
         </div>
-        {session ? <TimelineMeeting key={session} session={session} sample={sampleReplay} head={tl.head} close={closeMeeting} /> : tl.requestedMeeting ? <p role="status" className="tl-quiet">Finding the meeting in history…</p> : tl.slice && <Moment tl={tl} seek={seek} onReplay={allowReplay ? openMeeting : undefined} />}
+        {session ? <TimelineMeeting key={session} session={session} sample={sampleReplay} head={tl.head} autoPlay={selected?.autoPlay} close={closeMeeting} /> : tl.requestedMeeting ? <p role="status" className="tl-quiet">Finding the meeting in history…</p> : tl.slice && <Moment tl={tl} seek={seek} onReplay={allowReplay ? openMeeting : undefined} />}
       </div>
     </div>
   );

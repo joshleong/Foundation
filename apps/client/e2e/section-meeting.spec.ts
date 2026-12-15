@@ -297,9 +297,16 @@ test("two people record a section, talk to agents, then play the meeting from hi
     await expect(replay).toBeVisible();
     await page.locator("[data-tl-band] [data-tl-now]").click();
     await page.locator("[data-tl-band] [data-tl-close]").click();
+    await card.getByRole("button", { name: "Play on timeline" }).click();
+    await expect(player.locator("[data-rp-play]")).toHaveAccessibleName("Pause");
+    await expect(page.locator("[data-replay-here]")).toHaveCount(0);
+    await page.locator("[data-tl-band] [data-tl-now]").click();
+    await page.locator("[data-tl-band] [data-tl-close]").click();
     await menu.click();
     await card.getByRole("button", { name: "Archive" }).click();
+    await expect(card.getByRole("button", { name: "Add clock to section" }).first()).toBeVisible();
     await card.locator("[data-open-meeting-timeline]").first().click();
+    await expect(player.locator("[data-rp-play]")).toHaveAccessibleName("Pause");
     await expect(player.locator("[data-rp-video]")).toHaveCount(2);
     await expect(player.locator("[data-rp-transcript]")).toContainText("We decided on the blue finish.");
     await expect(page.locator("dialog.meeting-replay")).toHaveCount(0);

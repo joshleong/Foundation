@@ -4,7 +4,7 @@ These screenshots use development Grids, sample names and browser test video. No
 
 ## What to try
 
-- Open a completed meeting in the timeline or use Archive → Play on timeline. Choose a line, drag either time marker, then use the main Play button. [Meeting card](timeline-card-light.png) · [expanded](timeline-inline-light.png) · [night](timeline-inline-dark.png) · [narrow](timeline-narrow-dark.png) · [two-camera test](timeline-video-playback.jpg).
+- Open a completed meeting in the timeline or use Play on timeline from the pill or Archive. The pill and Archive start playback. The timeline card frames the meeting and opens paused. Play review starts both recorded agent voices in that same timeline. Choose a line, drag either time marker, then use the main Play button. [Meeting card](timeline-card-light.png) · [expanded](timeline-inline-light.png) · [night](timeline-inline-dark.png) · [narrow](timeline-narrow-dark.png) · [two-camera test](timeline-video-playback.jpg).
 - Choose the gear before or during the call. [Day](settings-day.png) · [night](settings-night.png) · [joined](joined-devices.png).
 - Choose Invite an agent. [Grid work](helpers-day.png) · [Council candidates](council-night.png) · [joined picker](joined-council.png) · [Sage's reply](sage-note.png).
 - Open the Council and choose the message icon. [Closed composer](council-light.png) · [open composer](council-compose-dark.png). Escape folds the field with the draft intact.

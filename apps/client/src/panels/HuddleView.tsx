@@ -30,7 +30,7 @@ import { activeBoard } from "../sync/board";
 import { askAgent, toast } from "../state/ui";
 import { useOnScreen } from "./PanelView";
 import { CallControls, CallStage, MicGlyph, MicOffGlyph } from "./HuddleCall";
-import { ReplayHere } from "./ReplayView";
+import { LatestReplay, ReplayClockButton } from "./ReplayView";
 import { MeetingReplay } from "./MeetingReplay";
 import { openMeetingTimeline } from "../timeline/model";
 import { MeetingDock, type MeetingPage as Tab } from "./MeetingStack";
@@ -345,7 +345,9 @@ function Portal({ panel }: { panel: PanelMeta }) {
           {!grid && <span className="huddle-ctl-note">{people.length ? people.join(", ") : joined ? "You’re in another huddle" : "Camera and mic stay off until you join"}</span>}
         </>
       )}
-      <ReplayHere panel={panel} boardId={boardId} live={isLive} playReview={grid ? (id) => <MeetingReplay session={id} review /> : undefined} />
+      <LatestReplay panel={panel} boardId={boardId} live={isLive} play={grid ? (id, at, review) =>
+        privateRoom ? <MeetingReplay session={id} review={review} /> :
+        <PlayOnTimeline board={boardId} session={id} at={at} review={review} /> : undefined} />
       {tabs}
     </div>
   );
@@ -483,10 +485,18 @@ export function Transcript({ lines, faces }: { lines: HuddleLine[]; faces?: bool
 
 // ---------- archive ----------
 
+function PlayOnTimeline({ board, session, at, review }: { board: string; session: string; at: number; review?: boolean }) {
+  return <button type="button" className="f-pill" data-open-meeting-timeline={session}
+    onClick={() => openMeetingTimeline(board, session, at, true)}>
+    <MeetingGlyph name="clock" /> {review ? "Play review" : "Play on timeline"}
+  </button>;
+}
+
 interface Session {
   id: string;
   started_at: number;
   ended_at: number | null;
+  recordings?: unknown[];
   people: string[];
   lines: HuddleLine[];
   media: Array<{ fileId: string; person: string; startedAt: number; endedAt: number; url: string }>;
@@ -531,9 +541,8 @@ function Archive({ panel, boardId }: { panel: PanelMeta; boardId: string }) {
             <div className="huddle-session-body">
               {onTimeline && !!s.ended_at && (
                 <div className="huddle-session-foot">
-                  <button type="button" className="f-pill" onClick={() => openMeetingTimeline(boardId, s.id, s.started_at)} data-open-meeting-timeline={s.id}>
-                    <MeetingGlyph name="clock" /> Play on timeline
-                  </button>
+                  <PlayOnTimeline board={boardId} session={s.id} at={s.started_at} />
+                  {!!s.recordings?.length && <ReplayClockButton panel={panel} boardId={boardId} session={s.id} />}
                 </div>
               )}
               {!onTimeline && s.media.length > 0 && (

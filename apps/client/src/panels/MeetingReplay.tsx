@@ -31,12 +31,13 @@ export function MeetingReplay({ session, sample = false, review = false }: { ses
 interface InlineProps {
   session: string;
   sample?: ReplayData;
+  autoPlay?: boolean;
   head: Playhead;
   close: () => void;
 }
 
 /** The Grid keeps its own history visible. Only the "around then" column becomes a player. */
-export function TimelineMeeting({ session, sample, head, close }: InlineProps) {
+export function TimelineMeeting({ session, sample, head, autoPlay, close }: InlineProps) {
   const { data, why, locked } = useReplay(sample ? undefined : session, true);
   const recording = sample ?? data;
   const button = useRef<HTMLButtonElement>(null);
@@ -68,7 +69,7 @@ export function TimelineMeeting({ session, sample, head, close }: InlineProps) {
         {recording && <time>{clockText(durationOf(recording.timeline))}</time>}
       </header>
       {recording ? (
-        <Recording data={recording} head={head} close={close} />
+        <Recording data={recording} head={head} autoPlay={autoPlay} close={close} />
       ) : (
         <p role="status" className="tl-quiet">{locked ? "This meeting isn't available to replay." : why || "Opening the recording…"}</p>
       )}
@@ -76,16 +77,17 @@ export function TimelineMeeting({ session, sample, head, close }: InlineProps) {
   );
 }
 
-function Recording({ data, head, close }: { data: ReplayData; head: Playhead; close: () => void }) {
+function Recording({ data, head, autoPlay, close }: Pick<InlineProps, "head" | "autoPlay" | "close"> & { data: ReplayData }) {
   const { timeline, players } = data;
   const clock = useMemo(() => new Clock(durationOf(timeline)), [timeline]);
   useLayoutEffect(() => {
     const detach = head.followRecording(clock, timeline, close);
+    if (autoPlay && timeline.session.endedAt !== null) clock.play();
     return () => {
       detach();
       clock.destroy();
     };
-  }, [clock, head, close, timeline]);
+  }, [clock, head, close, timeline, autoPlay]);
   const [sound, setSound] = useState(true);
   const [grid, setGrid] = useState(false);
   const takes = timeline.takes.filter((t) => t.section && players.has(t.id));

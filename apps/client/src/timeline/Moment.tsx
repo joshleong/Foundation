@@ -68,7 +68,10 @@ export function Moment({ tl, seek, compact = false, onReplay }: { tl: Timeline; 
             key={s.id}
             type="button"
             className={`tl-said tl-meeting-card${s.id === m.nearest ? " is-now" : ""}`}
-            onClick={() => onReplay(s.event)}
+            onClick={() => {
+              onReplay(s.event);
+              frameEvent(s.event);
+            }}
             data-tl-said={s.kind}
             data-meeting-replay={s.event.ref!.id}
             aria-label={`Replay meeting ${meetingTitle(s.event)} at ${clock(s.at)} · ${s.text}`}

@@ -1105,47 +1105,41 @@ function PauseGlyph() {
   );
 }
 
-// ---------- "Replay here": on a grid's huddle card once a recorded session has ended ----------
-
-/**
- * On a huddle card on a grid, once it's quiet: when its latest session was recorded, Replay here puts that
- * session's clock card beside it, in its section (a board write: not for a viewer). Seeing the session end
- * while the card is on screen offers it once, as a toast; nothing is added until someone presses it.
- */
-export function ReplayHere({ panel, boardId, live, playReview }: { panel: PanelMeta; boardId: string; live: boolean; playReview?: (id: string) => React.ReactNode }) {
-  const ui = useUi();
-  const [s, setS] = useState<{ id: string; recorded: boolean; review: boolean } | null>(null);
-  const [busy, setBusy] = useState(false);
-  const wasLive = useRef(live);
+/** The primary action replays the latest recording for this viewer. Placing
+ * an additional clock on a shared Grid is a separate, explicit Archive action. */
+export function LatestReplay({ panel, boardId, live, play }: {
+  panel: PanelMeta; boardId: string; live: boolean;
+  play?: (id: string, at: number, review: boolean) => React.ReactNode;
+}) {
+  const [s, setS] = useState<{ id: string; at: number; review: boolean } | null>(null);
   useEffect(() => {
-    if (live) {
-      wasLive.current = true;
-      return;
-    }
+    setS(null);
+    if (live) return;
     let on = true;
-    api<{ sessions: Array<{ id: string; recordings?: unknown[]; people: string[]; agents?: string[]; ended_at: number | null }> }>(`/api/huddles/${encodeURIComponent(panel.id)}?board=${encodeURIComponent(boardId)}`)
-      .then((r) => {
-        const last = r.sessions[0];
-        if (!on || !last) return;
-        const recorded = Boolean(last.recordings?.length);
-        const review = !!last.ended_at && !last.people?.length && !!last.agents?.length;
-        setS({ id: last.id, recorded, review });
-        if (recorded && !review && wasLive.current && ui.role !== "viewer") toast("The huddle was recorded: Replay here puts its clock on this section", "ok");
-        wasLive.current = false;
+    api<{ sessions: Array<{ id: string; started_at: number; recordings?: unknown[]; people: string[]; agents?: string[]; ended_at: number | null }> }>(`/api/huddles/${encodeURIComponent(panel.id)}?board=${encodeURIComponent(boardId)}`)
+      .then(({ sessions }) => {
+        const last = sessions[0];
+        if (!on || !last?.ended_at || !last.recordings?.length) return;
+        setS({ id: last.id, at: last.started_at, review: !last.people?.length && !!last.agents?.length });
       })
       .catch(() => {});
-    return () => {
-      on = false;
-    };
-  }, [live, panel.id, panel.huddle?.lastEndedAt, boardId]); // eslint-disable-line react-hooks/exhaustive-deps
-  if (live || !s?.recorded) return null;
-  if (s.review && playReview) return playReview(s.id);
-  if (ui.role === "viewer") return null;
+    return () => { on = false; };
+  }, [live, panel.id, panel.huddle?.lastEndedAt, boardId]);
+  if (live || !s) return null;
+  if (play) return play(s.id, s.at, s.review);
+  return <ReplayClockButton panel={panel} boardId={boardId} session={s.id} legacy />;
+}
+
+export function ReplayClockButton({ panel, boardId, session, legacy }: { panel: PanelMeta; boardId: string; session: string; legacy?: boolean }) {
+  const ui = useUi();
+  const [busy, setBusy] = useState(false);
+  if (ui.role === "viewer" || activeBoard()?.isReadOnly) return null;
   const add = async () => {
     setBusy(true);
     try {
       const at = panel.float ? { x: panel.x, y: panel.y + panel.h + 24 } : {};
-      await api(`/api/boards/${encodeURIComponent(boardId)}/tools/add_replay`, { method: "POST", json: { session: s.id, section: panel.sectionId, ...at, request_id: `replay-here:${s.id}:${panel.sectionId}` } });
+      await api(`/api/boards/${encodeURIComponent(boardId)}/tools/add_replay`, { method: "POST", json: { session, section: panel.sectionId, ...at, request_id: `replay-here:${session}:${panel.sectionId}` } });
+      if (!legacy) toast("Replay clock added to this section", "ok");
     } catch (e) {
       toast((e as Error).message, "bad");
     } finally {
@@ -1153,8 +1147,8 @@ export function ReplayHere({ panel, boardId, live, playReview }: { panel: PanelM
     }
   };
   return (
-    <button className="f-pill is-accent" disabled={busy} onClick={() => void add()} data-replay-here={s.id}>
-      ◷ Replay here
+    <button type="button" className={legacy ? "f-pill is-accent" : "f-pill"} disabled={busy} onClick={() => void add()} data-replay-here={session}>
+      {legacy ? "◷ Replay here" : "Add clock to section"}
     </button>
   );
 }

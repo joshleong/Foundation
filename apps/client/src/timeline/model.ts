@@ -95,8 +95,19 @@ export class Playhead {
       this.changed();
     };
     this.recording = { clock, timeline, detach, leave };
-    const offset = this.t === null ? 0 : this.t - start;
-    clock.seek(offset >= 0 && offset < clock.duration ? offset : 0);
+    // Skip an unrecorded lead-in only on entry. Subsequent seeks can still reach the whole session.
+    let offset = this.t === null ? 0 : this.t - start;
+    if (offset <= 0 || offset >= clock.duration) {
+      let first = clock.duration;
+      for (const m of timeline.media) {
+        if (m.endedAt > Math.max(start, m.startedAt) && m.offset < first) first = m.offset;
+      }
+      for (const line of timeline.lines) {
+        if (line.audio && line.at >= start && line.at - start < first) first = line.at - start;
+      }
+      offset = first < clock.duration ? Math.max(0, first) : 0;
+    }
+    clock.seek(offset);
     return detach;
   }
   seek(t: number | null) {
@@ -204,7 +215,7 @@ export interface Timeline {
   skew: number;
   /** opening: the range is chosen once the grid's age is known (logic.ts openingRange) */
   auto?: boolean;
-  requestedMeeting?: { session: string; at: number };
+  requestedMeeting?: { session: string; at: number; autoPlay: boolean };
 }
 
 const open = new Map<string, Timeline>();
@@ -454,13 +465,13 @@ export function openGridTimeline() {
 }
 /** A meeting can predate Grid history or fall outside the 2,000 visible events.
  * Its own replay endpoint still checks the viewer's access to the archive. */
-export function openMeetingTimeline(board: string, session: string, at: number) {
+export function openMeetingTimeline(board: string, session: string, at: number, autoPlay = true) {
   if (activeBoard()?.boardId !== board || !session || !Number.isFinite(at)) return;
   const now = Date.now();
   const range = (["hour", "day", "week"] as const).find((r) => rangeBounds(r, now).from <= at) ?? "all";
   if (open.has(GRID)) closeTimeline(GRID);
   const tl = make(GRID, { scope: "grid", sectionId: null, board, section: null, childName: null }, range);
-  tl.requestedMeeting = { session, at };
+  tl.requestedMeeting = { session, at, autoPlay };
   start(tl);
 }
 
@@ -470,7 +481,7 @@ export function takeMeetingRequest(tl: Timeline) {
   patch(GRID, { requestedMeeting: undefined });
   tl.head.pause();
   tl.head.seek(request.at);
-  return request.session;
+  return request;
 }
 
 export function toggleGridTimeline() {

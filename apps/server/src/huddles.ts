@@ -884,7 +884,7 @@ export function readSession(id: string): HuddleSession | null {
   if (!s) return null;
   const lines = all<HuddleLine & { voiced: number }>(
     "select l.id, l.at, l.speaker, l.text, l.source, a.line is not null as voiced from huddle_lines l left join meeting_audio a on a.line=l.id where l.session_id = ? order by l.at, l.rowid", id
-  ).map(({ voiced, ...l }) => voiced ? { ...l, audio: true } : l);
+  ).filter(l => l.source !== "speech" || l.text.trim() !== "[BLANK_AUDIO]").map(({ voiced, ...l }) => voiced ? { ...l, audio: true } : l);
   const media = all<{ file_id: string; person: string; started_at: number; ended_at: number; kind: string | null; clip_json: string | null }>("select * from huddle_media where session_id = ? order by started_at", id).map((m) => ({
     fileId: m.file_id,
     person: m.person,
@@ -949,7 +949,7 @@ export function huddleHistoryFor(reader: UserInfo, boardId: string, from: number
       `select at, section_id as section from huddle_events where session_id = ? and board_id = ?
         and type in ('start', 'section', 'placed') order by at, rowid`, s.id, boardId,
     );
-    const lines = one<{ n: number }>("select count(*) as n from huddle_lines where session_id = ? and source != 'system'", s.id)?.n ?? 0;
+    const lines = one<{ n: number }>("select count(*) as n from huddle_lines where session_id = ? and source != 'system' and not (source='speech' and trim(text)='[BLANK_AUDIO]')", s.id)?.n ?? 0;
     return { id: s.id, portal: s.huddle_id, start: s.started_at, end: s.ended_at, people: JSON.parse(s.people_json) as string[], lines, visits, home: s.home };
   });
 }
