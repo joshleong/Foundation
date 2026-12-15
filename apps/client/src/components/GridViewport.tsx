@@ -61,7 +61,7 @@ import { gridViewSlice, useStoreSlice } from "../state/slices";
 import { colName, gutterRuns } from "../lib/gridLines";
 import { GridGutters } from "./GridGutters";
 import { useRuneDrawing } from "../rune/engine";
-import { runeHost } from "../rune/host";
+import { runeImageSrc } from "../rune/imageSrc";
 import { hitWorld } from "../rune/scene";
 import { RuneMark, RuneSurface } from "../rune/RuneSurface";
 import { RuneIslands } from "../rune/RuneIslands";
@@ -216,7 +216,8 @@ export function GridViewport({ boardName }: { boardName?: string } = {}) {
   const runeHit = useCallback((clientX: number, clientY: number) => {
     const r = containerRef.current?.getBoundingClientRect();
     const w = toWorld(clientX - (r?.left ?? 0), clientY - (r?.top ?? 0));
-    return hitWorld(getState(), w.x, w.y);
+    const { engaged, role } = getUi();
+    return hitWorld(getState(), w.x, w.y, { imageSrc: runeImageSrc, engaged, readOnly: role === "viewer" || !!activeBoard()?.isReadOnly });
   }, []);
   const containerRef = useRef<HTMLDivElement>(null);
   const worldRef = useRef<HTMLDivElement>(null);
@@ -515,7 +516,7 @@ export function GridViewport({ boardName }: { boardName?: string } = {}) {
   useEffect(() => {
     const h = (e: KeyboardEvent) => {
       // a primitive already handled it (Rune's canvas claims every key's default: those still reach the grid)
-      if (e.defaultPrevented && !(runeRef.current && (e.target as HTMLElement | null)?.tagName === "CANVAS")) return;
+      if (e.defaultPrevented && !(runeRef.current && (e.target as HTMLElement | null)?.id === "foundation-rune")) return;
       const el = document.activeElement as HTMLElement | null;
       const tag = el?.tagName;
       if (tag === "INPUT" || tag === "SELECT" || tag === "TEXTAREA" || el?.isContentEditable)
@@ -635,7 +636,7 @@ export function GridViewport({ boardName }: { boardName?: string } = {}) {
     const held = e.button === 1 || e.button === 2;
     if (!spaceHeld.current && !held && target.closest(".section-card, button, input, select, .viewport-toolbar, .gutter")) return;
     // Rune's sections and cards take their own presses: only its paper pans
-    if (runeRef.current && !spaceHeld.current && !held && target.tagName === "CANVAS" && runeHit(e.clientX, e.clientY).section) return;
+    if (runeRef.current && !spaceHeld.current && !held && target.id === "foundation-rune" && runeHit(e.clientX, e.clientY).section) return;
     if (e.button !== 0 && !held) return;
     if (!held) setFocusGrid(); // clicking the void addresses the grid level
     const d = panDrag.current;
@@ -1003,7 +1004,7 @@ export function GridViewport({ boardName }: { boardName?: string } = {}) {
       let rect: Rect | null = null;
       let cap = 1.05;
       // on Rune's canvas the same rule runs on what Rune drew there
-      const hit = runeRef.current && t.tagName === "CANVAS" ? runeHit(e.clientX, e.clientY) : null;
+      const hit = runeRef.current && t.id === "foundation-rune" ? runeHit(e.clientX, e.clientY) : null;
       const obj = hit ? (hit.object ? getObject(hit.object) : null) : objEl?.dataset.objId ? getObject(objEl.dataset.objId) : null;
       const hitSection = hit && !hit.object && hit.section ? st.sections[hit.section] : null;
       // a Text is written in where it stands: framed, one line would fill the screen (TextView's double-click)
@@ -1028,9 +1029,12 @@ export function GridViewport({ boardName }: { boardName?: string } = {}) {
           if (target.kind === "object") setActiveObject(target.id);
           else if (target.kind === "section") setActiveSection(target.id);
           requestSnap(target);
-        } else if (hit?.object && obj && "text" in obj && getUi().role !== "viewer") {
-          // already framed: the double-click goes through to the note, which opens for writing in Rune's own field
-          runeHost()?.beginEdit(hit.object);
+        } else if (hit?.object && obj && "text" in obj && getUi().role !== "viewer" && !activeBoard()?.isReadOnly) {
+          // A press can still become a drag. Only the framed double-click hands the note to its web editor.
+          e.preventDefault();
+          e.stopPropagation();
+          setActiveObject(hit.object);
+          putInUse(hit.object);
         }
         return;
       }
@@ -1070,7 +1074,7 @@ export function GridViewport({ boardName }: { boardName?: string } = {}) {
         const onLine = (e.ctrlKey || e.metaKey) && (e.target as HTMLElement).closest(".gutter-knob");
         if (!onLine && (spaceHeld.current || e.button === 1 || e.button === 2)) {
           // (Rune hears a right press on its canvas all the same: its sections answer a right-click themselves)
-          const runes = runeRef.current && e.button === 2 && (e.target as HTMLElement).tagName === "CANVAS";
+          const runes = runeRef.current && e.button === 2 && (e.target as HTMLElement).id === "foundation-rune";
           if (!runes) e.stopPropagation();
           onPointerDown(e);
         }
@@ -1212,8 +1216,17 @@ export function GridViewport({ boardName }: { boardName?: string } = {}) {
         <GridGutters grid={state.grid} sections={sections} xo={xo} yo={yo} inset={GUTTER_INSET} zoom={zoom} onPan={panBy} />
 
         </>)}
-        {/* the cards that are web content (apps, pages, machines, maps, video, the table in hand) stay the web's, over Rune's canvas */}
-        {rune && <RuneIslands sections={sections} grid={state.grid} getScale={getScale} zoomSpring={zoom} />}
+        {rune && (
+          <RuneIslands
+            sections={sections}
+            grid={state.grid}
+            activeSectionId={state.activeSectionId}
+            engaged={ui.engaged}
+            readOnly={ui.role === "viewer" || !!activeBoard()?.isReadOnly}
+            getScale={getScale}
+            zoomSpring={zoom}
+          />
+        )}
 
         {/* data-flow wires above everything */}
         <WireLayer />

@@ -121,6 +121,10 @@ test("an agent's pane: the portrait whole, tags and facts in the profile, the co
   await council.locator('[data-council-seat="Pane Zephyr"] .council-bar-who').click();
   const info = ada.locator(".agent-info");
   await expect(info).toHaveAttribute("data-agent-info", "Pane Zephyr");
+  // The council slides over as the pane opens. It must not preview a neighbour
+  // until the person moves the pointer again.
+  await settle(ada, 600);
+  await expect(info).toHaveAttribute("data-agent-info", "Pane Zephyr");
   const who = info.locator("[data-agent-who]");
   await expect(who.locator(".agent-profile-name b")).toHaveText("Pane Zephyr");
   // the portrait is fitted inside its frame, never cut

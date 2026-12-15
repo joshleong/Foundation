@@ -396,7 +396,7 @@ test("day and night, at 260, 400 and 560 px; Settings → Agents; #/design", asy
     await p.screenshot({ path: `${SHOTS}/setup-15_settings-agents-${day}.png`, fullPage: true });
     // #/design → Agent setup (tall enough that a row of specimens fits the window)
     await p.setViewportSize({ width: 1440, height: 1600 });
-    await p.goto("/#/design");
+    await p.goto("/#/design/agents");
     const demo = p.locator('[data-design-section="Agent setup"]');
     await demo.scrollIntoViewIfNeeded();
     await expect(demo.locator("[data-add-way]")).toHaveCount(9);

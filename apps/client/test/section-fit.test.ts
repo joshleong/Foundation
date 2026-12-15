@@ -59,7 +59,8 @@ test("too many cards: a wider flow, scaled to fit the body, everything inside", 
   // the world rect a wire lands on is the drawn (scaled) card
   const r = objectWorldRect(getState().notes.n0)!;
   assert.equal(r.s, f.fit);
-  assert.ok(Math.abs(r.w - 420 * f.fit) < 1e-9);
+  // A 420 px note fills five 80 px cells and the four 16 px gaps.
+  assert.ok(Math.abs(r.w - 464 * f.fit) < 1e-9);
 });
 
 test("far too many: it stops at MIN_FIT and says it's clipped", () => {

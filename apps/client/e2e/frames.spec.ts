@@ -25,6 +25,7 @@
 import { test, expect, type Page, type BrowserContext } from "@playwright/test";
 import { writeFileSync, mkdirSync } from "node:fs";
 import { CLIENT, FRAME as FRAME_PAGE, settle, waitLive } from "./helpers";
+import { dragNote } from "./dragNote";
 
 const GPU = !!process.env.PERF_GPU;
 const DPR = Number(process.env.PERF_DPR ?? 2);
@@ -176,6 +177,8 @@ async function windCost(page: Page) {
 async function freshContext(browser: import("@playwright/test").Browser) {
   const context = await browser.newContext({ viewport: { width: W, height: H }, deviceScaleFactor: DPR, colorScheme: "light" });
   await context.addInitScript(instrument);
+  // A plain wheel zooms by default. Use the pan setting for the pan trace.
+  await context.addInitScript(() => localStorage.setItem("foundation-wheel", "pan"));
   await context.addInitScript(() => localStorage.setItem("foundation-floor", JSON.stringify({ pane: false, tabs: [], tab: null, search: false })));
   return context;
 }
@@ -292,19 +295,7 @@ test("every surface at 60 fps on this machine's GPU", async ({ browser }) => {
   });
   await settle(page, 1500);
   const note = await page.evaluate(() => Object.values((window as unknown as { __foundation: { getState(): { notes: Record<string, { id: string; name: string }> } } }).__foundation.getState().notes).find((x) => x.name === "Note 0.0")!.id);
-  const box = (await page.locator(`[data-obj-id="${note}"] .frame-card`).boundingBox())!;
-  results.push(
-    await measure(page, "board: drag a card (2 s)", async () => {
-      await page.mouse.move(box.x + box.width / 2, box.y + 12);
-      await page.waitForTimeout(250);
-      await page.mouse.down();
-      for (let i = 0; i < 120; i++) {
-        await page.mouse.move(box.x + box.width / 2 + Math.sin(i / 12) * 220, box.y + 12 + Math.cos(i / 15) * 140);
-        await page.waitForTimeout(16);
-      }
-      await page.mouse.up();
-    }),
-  );
+  results.push(await measure(page, "board: drag a card (2 s)", () => dragNote(page, note)));
   await page.evaluate(() => {
     const f = (window as unknown as { __foundation: { getState(): { sections: Record<string, { id: string; name: string }> }; setState(x: object): void } }).__foundation;
     const s = Object.values(f.getState().sections).find((x) => x.name === "Area 2")!;

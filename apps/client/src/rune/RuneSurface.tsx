@@ -32,8 +32,8 @@ export function RuneSurface() {
     };
   }, []);
 
-  // the floor's panes and my role aren't the store's: say when they change
-  useEffect(() => host.current?.refresh(), [f.left, f.top, f.right, ui.role]);
+  // The floor, my role and the card in use live outside the store.
+  useEffect(() => host.current?.refresh(), [f.left, f.top, f.right, ui.role, ui.engaged]);
 
   return <canvas ref={ref} id="foundation-rune" className="rune-canvas" aria-label="The board, drawn by Rune" />;
 }

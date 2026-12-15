@@ -1284,7 +1284,7 @@ export function objectWorldRect(obj: AnyObject) {
   const s = sectionFit(sec.id);
   // docked to a side: where the flow puts it, at the scale that makes it the section's height
   const k = sideScale(obj);
-  const size = objectPixelSize(sideSized(obj));
+  const size = objectPixelSize(sideSized(gridSized(obj)));
   const w = size.w * k;
   const h = size.h * k;
   const pos = sideOf(obj, sec) ? effectivePos(obj) : (liveObjPos.get(obj.id) ?? effectivePos(obj));

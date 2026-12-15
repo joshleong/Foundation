@@ -5,6 +5,7 @@
  */
 
 import { ErrorCard } from "../components/ErrorCard";
+import { JevSetup } from "../shell/JevSetup";
 import { VoiceDesk } from "../shell/VoiceDesk";
 import { CouncilTalkView } from "../shell/CouncilTalk";
 import { CouncilDialogSpecimen } from "./CouncilDialogSpecimen";
@@ -348,7 +349,7 @@ export const CHAPTER_SECTIONS: Record<DesignChapter, string[]> = {
   live: ["Huddles and Slack", "The Slack board"],
   chat: ["ChatForm"],
   machines: ["Machines"],
-  agents: ["Running a job", "The crew", "Voice control", "Agents in a section", "Agents in the section"],
+  agents: ["Running a job", "The crew", "Voice control", "Agent setup", "Agents in a section", "Agents in the section"],
   council: ["The council", "Behind the grid", "Trail on the grid", "Collections", "Foundation's avatars"],
   today: ["Today and the Shiba", "Today's row, what the Shiba says, adding an agent"],
   own: ["Settings, and grids inside grids", "People on a hosted server", "What agents may send outside", "Plan board", "Release notes", "Release page", "Rune renderer", "This computer"],
@@ -1812,10 +1813,14 @@ function DesignSections() {
         <CrewDemo />
       </Section>
 
-      <Section title="Voice control" note="Preview one spoken or typed step before applying it. These examples use local rules and a sample grid.">
+      <Section title="Voice control" note="Preview one spoken or typed step before applying it. Local rules work immediately. The Jev guide explains where to get a key, how it is stored and what a sample sends.">
         <div className="voice-specimens">
           <div className="f-day"><VoiceDesk /></div>
           <div className="f-night"><VoiceDesk /></div>
+        </div>
+        <div className="voice-specimens" data-jev-demo>
+          <div className="f-day"><div className="voice-desk"><JevSetup /></div></div>
+          <div className="f-night"><div className="voice-desk"><JevSetup /></div></div>
         </div>
       </Section>
 
@@ -1827,7 +1832,7 @@ function DesignSections() {
         <SectionAgentsDemo />
       </Section>
 
-      <Section title="Agent setup" note="Adding an agent starts with its kind, on a two-column grid of tiles: a mark, a name, one line of about five words and how it stands (2026-12-09). A kind's own page says in one sentence where it runs and who pays, and leads through its steps on an index (Way, Connect, Model, Character, Name): one step at a time, Back and Next in one place, Other ways under the main path, and errors, warnings and next steps as guide cards with a drawing that acts the step out. Claude has exactly three ways, run by Foundation itself: Claude account on this computer (the server starts Claude Code on the sign-in this computer already has; not a connection to a Claude Code window you have open), API key (straight to Anthropic, on the key's credits) and Federated identity (the organization's sign-in; the server's reason, and a stub says it's a stub, when it isn't set up). A T3 session is the other kind: T3 Code runs Claude, ChatGPT, Gemini, Kimi, DeepSeek or a local model, on whatever that agent is signed in to in T3. Each way shows how it stands: a dot (ok, warn, none) and the server's words. The key is a password field that is emptied the moment it is sent; stored, it is ••••last4 in the code face with Replace and Forget…, which asks in place on a bad-tinted well. The model is a list newest first, the newest marked Latest, with a dim line saying whether it is live from Anthropic or built in. A Claude Code you run yourself is an MCP client acting as you: Create a token, and the ready-to-paste command appears once, with Copy. Keys and tokens are a person's, so nothing here is violet. At 260, 400 and 560 px.">
+      <Section title="Agent setup" note="Review a ready assistant or choose one from the grid. Jev opens the voice guide separately. Each tile shows a mark, a name, one line of about five words and how it stands (2026-12-09). A kind's own page says in one sentence where it runs and who pays, and leads through its steps on an index (Way, Connect, Model, Character, Name): one step at a time, Back and Next in one place, Other ways under the main path, and errors, warnings and next steps as guide cards with a drawing that acts the step out. Claude has exactly three ways, run by Foundation itself: Claude account on this computer (the server starts Claude Code on the sign-in this computer already has; not a connection to a Claude Code window you have open), API key (straight to Anthropic, on the key's credits) and Federated identity (the organization's sign-in; the server's reason, and a stub says it's a stub, when it isn't set up). A T3 session is the other kind: T3 Code runs Claude, ChatGPT, Gemini, Kimi, DeepSeek or a local model, on whatever that agent is signed in to in T3. Each way shows how it stands: a dot (ok, warn, none) and the server's words. The key is a password field that is emptied the moment it is sent; stored, it is ••••last4 in the code face with Replace and Forget…, which asks in place on a bad-tinted well. The model is a list newest first, the newest marked Latest, with a dim line saying whether it is live from Anthropic or built in. A Claude Code you run yourself is an MCP client acting as you: Create a token, and the ready-to-paste command appears once, with Copy. Keys and tokens are a person's, so nothing here is violet. At 260, 400 and 560 px.">
         <AgentSetupDemo />
       </Section>
 

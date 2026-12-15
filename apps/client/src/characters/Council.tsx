@@ -795,6 +795,7 @@ export function CouncilView({ title, kind, seats, ghost, canAsk, onSay, onVoice,
     setSaying(null);
   }, [askAll]);
   // 2026-11-24 (Josh): pressing an agent turns the bar over its head into the line to it
+  const hovered = useRef<string | null>(null);
   const [saying, setSaying] = useState<string | null>(hot ?? null);
   // the head's size before it was pressed: the bar grows up and out from there, and nothing beside it moves
   const [headBox, setHeadBox] = useState<{ w: number; h: number } | null>(null);
@@ -898,8 +899,18 @@ export function CouncilView({ title, kind, seats, ghost, canAsk, onSay, onVoice,
                 data-council-agent={s.agentKey}
                 data-mood={s.offline ? "sad" : s.mood}
                 data-facing={f ? f.with : undefined}
-                onPointerEnter={(e) => e.pointerType !== "touch" && onHover?.(s, true)}
-                onPointerLeave={(e) => e.pointerType !== "touch" && onHover?.(s, false)}
+                // Opening the profile moves the council under a stationary pointer.
+                // Wait for pointer motion before switching away from the chosen seat.
+                onPointerMove={(e) => {
+                  if (e.pointerType === "touch" || hovered.current === s.id) return;
+                  hovered.current = s.id;
+                  onHover?.(s, true);
+                }}
+                onPointerLeave={(e) => {
+                  if (e.pointerType === "touch" || hovered.current !== s.id) return;
+                  hovered.current = null;
+                  onHover?.(s, false);
+                }}
               >
                 <div className="council-col">
                   <div className="council-head" style={say && headBox ? { minWidth: headBox.w, minHeight: headBox.h } : undefined}>

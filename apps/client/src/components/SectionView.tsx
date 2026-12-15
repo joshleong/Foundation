@@ -104,6 +104,19 @@ interface Props {
 const allSectionsOf = () => getState().allSections;
 const gridsOf = () => getState().grids;
 
+// ----- right-click on a card: the card's own menu (components/cardMenu.ts) -----
+// A table's cells answer with their own (rows, columns) and stop the event before it gets here
+export function onCardContextMenu(e: React.MouseEvent, id: string) {
+  const items = cardMenuItems(id, { x: e.clientX, y: e.clientY });
+  if (!items) return;
+  e.preventDefault();
+  e.stopPropagation();
+  setActiveObject(id);
+  const o = getObject(id);
+  const at = e.currentTarget as HTMLElement;
+  openContextMenu(e.clientX, e.clientY, items, { kind: o ? cap(kindWord(o)) : "Card", name: o?.name || undefined, el: at.querySelector(".frame-card") ?? at.closest(".frame-card") ?? at });
+}
+
 export const SectionView = memo(function SectionView({
   section,
   grid,
@@ -421,19 +434,6 @@ export const SectionView = memo(function SectionView({
     },
     [section.id, canRemove, host, hostable, worldPoint, section, isOpen, isGrid, view.picked],
   );
-
-  // ----- right-click on a card: the card's own menu (components/cardMenu.ts) -----
-  // A table's cells answer with their own (rows, columns) and stop the event before it gets here
-  const onCardContextMenu = useCallback((e: React.MouseEvent, id: string) => {
-    const items = cardMenuItems(id, { x: e.clientX, y: e.clientY });
-    if (!items) return;
-    e.preventDefault();
-    e.stopPropagation();
-    setActiveObject(id);
-    const o = getObject(id);
-    const at = e.currentTarget as HTMLElement;
-    openContextMenu(e.clientX, e.clientY, items, { kind: o ? cap(kindWord(o)) : "Card", name: o?.name || undefined, el: at.querySelector(".frame-card") ?? at.closest(".frame-card") ?? at });
-  }, []);
 
   // the card pinned to this section: it spans it, on the section's own paper, under the flow
   const pinned = view.pinned;

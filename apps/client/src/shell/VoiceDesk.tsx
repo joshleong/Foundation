@@ -5,6 +5,8 @@ import { listen, voiceAvailable, type Listening } from "../lib/voice";
 import { activeBoard } from "../sync/board";
 import { requestSnap } from "../state/store";
 import { describeChoice, frameTarget, gridPicture, gridTargets, type GridTarget } from "./voiceTargets";
+import { JevSetup } from "./JevSetup";
+import { VoiceOpenAISetup } from "./VendorSetup";
 import "./voice-desk.css";
 
 type Step =
@@ -14,13 +16,13 @@ type Step =
   | ({ state: "preview"; target?: GridTarget; ms: number } & VoicePreview);
 
 type Scope = { kind: "grid"; image?: string } | { kind: "window"; frame?: VoiceFrame; windowId?: string };
-type Props = { board: string; initial?: string; close(): void; ask(text: string): boolean };
+type Props = { board: string; initial?: string; initialProvider?: VoiceProvider; close(): void; ask(text: string): boolean };
 const edit = { state: "edit" } as const;
 const modelNames = { local: "Local rules", jev: "Jev · TypeSafe", openai: "OpenAI Decisions" };
 const sample: GridTarget = { kind: "section", name: "Suppliers", id: "example" };
 
 /** With no board this is the offline specimen. It never opens a device or starts a run. */
-export function VoiceDesk({ board, ask, close, initial = "" }: Props | {board?: never; ask?: never; close?: never; initial?: never}) {
+export function VoiceDesk({ board, ask, close, initial = "", initialProvider = "local" }: Props | { [K in keyof Props]?: never }) {
   const demo = !board;
   const ref = useRef<HTMLDialogElement>(null);
   useEffect(() => {
@@ -32,18 +34,18 @@ export function VoiceDesk({ board, ask, close, initial = "" }: Props | {board?: 
   const [access, setAccess] = useState<VoiceAccess>();
   const [restriction, setRestriction] = useState("");
   const [scope, setScope] = useState<Scope>({ kind: "grid" });
-  const [provider, setProvider] = useState<VoiceProvider>("local");
+  const [provider, setProvider] = useState<VoiceProvider>(initialProvider);
   const [text, setText] = useState(demo ? "Show Suppliers" : initial.slice(0, 1000));
   const [step, setStep] = useState<Step>(edit);
   const [windows, setWindows] = useState<{id:string; title:string}[]>([]);
   const [keyOpen, setKeyOpen] = useState(false);
-  const keyInput = useRef<HTMLInputElement>(null);
+  const [savingVendor, setSavingVendor] = useState(false);
   const operation = useRef<AbortController | null>(null);
   const mic = useRef<Listening | null>(null);
   const base = "/api/boards/" + encodeURIComponent(board ?? "") + "/voice";
   const desktop = scope.kind === "window";
   const image = desktop ? scope.frame?.image : scope.image;
-  const busy = step.state === "busy";
+  const busy = step.state === "busy" || savingVendor;
   const listening = step.state === "listening";
   const locked = busy || listening;
   const local = provider === "local";
@@ -100,12 +102,29 @@ export function VoiceDesk({ board, ask, close, initial = "" }: Props | {board?: 
     return api<T>(base + "/" + path, { method, signal, json: { request_id: crypto.randomUUID(), ...fields } });
   }
 
-  function setKey(remove: boolean) {
-    if (remove && !window.confirm("Forget the TypeSafe key for everyone on this server?")) return;
-    const key = keyInput.current?.value.trim();
-    if (keyInput.current) keyInput.current.value = "";
-    job("Saving…", signal => post<VoiceAccess>("key", remove ? { confirm: true } : { key }, signal, remove ? "DELETE" : "PUT"),
-      next => { setAccess(next); setKeyOpen(false); setStep({state:"notice", message: remove ? "Key removed." : "Key saved. The first preview will check it."}); }, "key");
+  function setKey(key: string | null) {
+    if (key === null && !window.confirm("Forget the TypeSafe key for everyone on this server?")) return;
+    job("Saving…", signal => post<VoiceAccess>("key", key === null ? { confirm: true } : { key }, signal, key === null ? "DELETE" : "PUT"),
+      next => {
+        setAccess(next);
+        setKeyOpen(false);
+        setStep({ state: "notice", message: key === null ? "Key removed." : "Key saved. Try a sample or preview your own request." });
+      }, "key");
+  }
+
+  function testProvider() {
+    if (local || !ready || locked) return;
+    job("Testing the sample…", signal => post<VoicePreview>("preview", {
+      provider, text: "Fit the grid", targets: [],
+    }, signal), ({ choice }) => {
+      const matched = choice.kind === "fit";
+      setStep({
+        state: "notice",
+        message: matched ? "Test passed. Your key works. Speak or type your own request." :
+          "The model answered but missed the sample. Try a clearer request or use Local rules.",
+        error: !matched,
+      });
+    });
   }
 
   function chooseWindow() {
@@ -179,7 +198,7 @@ export function VoiceDesk({ board, ask, close, initial = "" }: Props | {board?: 
   const showKey = !demo && provider === "jev" && (missing || keyOpen);
   const disabled = !ready || !text.trim() || locked || (desktop && !scope.frame);
   const caption = choice && describeChoice(choice, idea?.target);
-  const committing = busy && !!step.commit;
+  const committing = savingVendor || (step.state === "busy" && !!step.commit);
   const panel = (
     <section className="voice-desk" data-voice-desk onKeyDown={e => e.stopPropagation()}>
       <header><strong>Voice control</strong>
@@ -196,22 +215,37 @@ export function VoiceDesk({ board, ask, close, initial = "" }: Props | {board?: 
           </select>
         </label>
         <label>Decision model
-          <select value={provider} disabled={locked || demo || !access} onChange={e => {
+          <select value={provider} disabled={locked || demo} onChange={e => {
             reset(); setProvider(e.target.value as VoiceProvider); setKeyOpen(false);
             if (!desktop) setScope({kind:"grid"});
           }}>
-            {Object.entries(modelNames).map(([id,label]) => <option key={id} value={id}>{label}</option>)}
+            {Object.entries(modelNames).map(([id,label]) => <option key={id} value={id}>{label}{access && id !== "local" && !access[id as "jev" | "openai"] ? " · Set up" : ""}</option>)}
           </select>
         </label>
       </div>
-      {provider === "jev" && ready && <div className="voice-actions"><button className="f-pill" disabled={locked} onClick={() => setKeyOpen(!keyOpen)}>{keyOpen ? "Hide key settings" : "Manage TypeSafe key"}</button></div>}
-      {showKey && <div className="voice-actions">
-        <input type="password" ref={keyInput} aria-label="TypeSafe API key" placeholder="TypeSafe API key" autoComplete="off" disabled={locked} />
-        <button className="f-pill" disabled={locked} onClick={() => setKey(false)}>{missing ? "Save key" : "Replace key"}</button>
-        {!missing && <button className="f-pill" disabled={locked} onClick={() => setKey(true)}>Forget key</button>}
-        <p>Stored encrypted on this server for local admins.</p>
+      {!demo && !access && provider !== "local" && <p role="status">{restriction || "Checking access…"}</p>}
+      {access && provider === "jev" && showKey && <JevSetup locked={locked} replacing={!missing}
+        save={key => setKey(key)} forget={() => setKey(null)} />}
+      {access && !ready && provider === "openai" && <VoiceOpenAISetup
+        onBusy={setSavingVendor}
+        onStored={() => job("Checking access…", signal => api<VoiceAccess>(base, { signal }), next => {
+          setAccess(next);
+          setStep({state:"notice", message:next.openai ? "Key saved. Try a sample or preview your own request." : "Reopen voice control to check the OpenAI key."});
+        }, "key")} />}
+      {!local && ready && <div className="voice-connection">
+        <div className="voice-actions">
+          <strong>{provider === "jev" ? "Jev" : "OpenAI"} key saved</strong>
+          {provider === "jev" && <button className="f-pill" disabled={locked}
+            onClick={() => { reset(); setKeyOpen(!keyOpen); }}>{keyOpen ? "Cancel changes" : "Manage key"}</button>}
+        </div>
+        {!showKey && <>
+          <p>Test with “Fit the grid” only. No grid names or pictures are sent. This one request may incur a charge.</p>
+          <div className="voice-actions">
+            <button className="f-pill" disabled={locked} onClick={testProvider}>Test {provider === "jev" ? "Jev" : "OpenAI"} with sample</button>
+          </div>
+        </>}
       </div>}
-      {!ready && provider === "openai" && <p>Add an OpenAI key through the council’s ChatGPT setup first.</p>}
+      {ready && !showKey && <>
       {desktop && <div className="voice-actions">
         <select aria-label="Capture a window" disabled={locked} value="" onChange={e => capture(e.target.value)}>
           <option value="" disabled>Capture one window…</option>
@@ -244,13 +278,14 @@ export function VoiceDesk({ board, ask, close, initial = "" }: Props | {board?: 
         {restriction && " " + restriction}
         {!desktop && access && !access.desktop && " Window control needs a local Windows admin with computer use enabled."}
         {!voiceAvailable() ? " Speech is unavailable here." : " Your browser may send audio to its speech service."}</p>}
+      </>}
       <div className="voice-result" role="status" aria-live="polite">
         {step.state === "busy" && step.label}
         {listening && "Listening…"}
         {step.state === "notice" && <span className={step.error ? "voice-error" : ""}>{step.message}</span>}
         {idea && <><strong>{caption}</strong> {!demo && <span>· {idea.ms} ms</span>}</>}
       </div>
-      {canApply && <div className="voice-actions">
+      {ready && !showKey && canApply && <div className="voice-actions">
         {choice?.kind === "ask" && <p>The grid’s agents get the request text and may use paid tools. Pictures stay out of the conversation.</p>}
         {desktop && <p>Check the target. This sends real input to the selected window once.</p>}
         <button className="f-pill" onClick={reset}>Discard</button>

@@ -131,6 +131,11 @@ export async function decideVoice(provider: Provider, key: string, input: VoiceI
   }).catch(() => { throw failure(); });
   if (!response.ok) {
     await response.body?.cancel().catch(() => {});
+    if (response.status === 401 || response.status === 403) {
+      const help = provider === "jev" ? "Use Manage key to replace the TypeSafe key." : "Check the OpenAI key in Agents.";
+      throw new HttpError(502, "The provider declined access (" + response.status + "). " + help);
+    }
+    if (response.status === 429) throw new HttpError(502, "The provider reached its limit (429). Check your plan or try again later.");
     throw new HttpError(502, `The decision model rejected the request (${response.status}).`);
   }
   const data: unknown = await response.json().catch(() => { throw failure(); });

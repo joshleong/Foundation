@@ -69,7 +69,6 @@ interface RuneModule {
   /** the board, and whether this change eases or lands (transitions.ts decides) */
   setScene(json: string, animated: boolean): void;
   setCamera(x: number, y: number, scale: number): void;
-  beginEdit(id: string): void;
   endEdit(): void;
   unmount(): void;
 }
@@ -132,18 +131,28 @@ function resolve(css: string): Rgba {
   return a === 0 ? [0, 0, 0, 0] : [r / 255, g / 255, b / 255, a / 255];
 }
 
+// One entry per token keeps the cache bounded even during a theme transition.
+// Read the current CSS each time. Only a changed colour needs a canvas readback.
+const colors = new Map<keyof SceneTokens, { css: string; value: Rgba }>();
+
 export function readTokens(el: Element = document.body): SceneTokens {
   const style = getComputedStyle(el);
   const out = {} as SceneTokens;
-  for (const [name, v] of Object.entries(TOKEN_VARS) as Array<[keyof SceneTokens, string]>) out[name] = resolve(style.getPropertyValue(v).trim() || "transparent");
+  for (const [name, v] of Object.entries(TOKEN_VARS) as Array<[keyof SceneTokens, string]>) {
+    const css = style.getPropertyValue(v).trim() || "transparent";
+    let color = colors.get(name);
+    if (color?.css !== css) {
+      color = { css, value: resolve(css) };
+      colors.set(name, color);
+    }
+    out[name] = color.value;
+  }
   return out;
 }
 
 // ---------- the mounted renderer ----------
 
 export interface RuneHost {
-  /** open a note for writing */
-  beginEdit(id: string): void;
   /** the note Rune's field is open on, if any */
   editing(): string | null;
   /** something the scene reads outside the store changed (the floor's panes, my role): send the board again */
@@ -196,7 +205,8 @@ export function mountRune(canvas: HTMLCanvasElement, opts: { transparent: boolea
     const st = getState();
     const scene = buildScene(st, {
       insets: { left: f.left, top: f.top, right: f.right },
-      readOnly: ui.role === "viewer",
+      readOnly: ui.role === "viewer" || !!activeBoard()?.isReadOnly,
+      engaged: ui.engaged,
       tokens: readTokens(canvas.parentElement ?? document.body),
       paper: !opts.transparent,
       far: camera.scale < FAR_ZOOM,
@@ -324,13 +334,14 @@ export function mountRune(canvas: HTMLCanvasElement, opts: { transparent: boolea
       let lit = 0;
       const light = () => {
         lit = 0;
-        if (at && !disposed) m.setPointer(at.x, at.y, at.inside);
+        if (!at || disposed) return;
+        const r = canvas.getBoundingClientRect();
+        m.setPointer(at.x - r.left, at.y - r.top, at.inside);
       };
       const onMove = (ev: PointerEvent) => {
         const inside = !!grid && ev.target instanceof Node && grid.contains(ev.target);
         if (!inside && !at?.inside) return;
-        const r = canvas.getBoundingClientRect();
-        at = { x: ev.clientX - r.left, y: ev.clientY - r.top, inside };
+        at = { x: ev.clientX, y: ev.clientY, inside };
         lit ||= requestAnimationFrame(light);
       };
       const onLeave = () => {
@@ -380,7 +391,6 @@ export function mountRune(canvas: HTMLCanvasElement, opts: { transparent: boolea
     });
 
   return {
-    beginEdit: (id) => mod?.beginEdit(id),
     paper: () => (mod ? Array.from(mod.paperDrew()) : null),
     editing: () => editing,
     refresh: schedule,
@@ -403,7 +413,7 @@ if ((import.meta.env?.DEV || import.meta.env?.VITE_E2E_HOOKS) && typeof window !
   (window as unknown as { __foundationRune: unknown }).__foundationRune = {
     camera,
     status: getRuneStatus,
-    scene: () => buildScene(getState(), { insets: floorInsets(getUi()), readOnly: getUi().role === "viewer", tokens: readTokens(), paper: false, imageSrc: runeImageSrc }),
+    scene: () => buildScene(getState(), { insets: floorInsets(getUi()), readOnly: getUi().role === "viewer" || !!activeBoard()?.isReadOnly, engaged: getUi().engaged, tokens: readTokens(), paper: false, imageSrc: runeImageSrc }),
     addNote,
     createTable,
     events: () => seen,
@@ -420,6 +430,6 @@ if ((import.meta.env?.DEV || import.meta.env?.VITE_E2E_HOOKS) && typeof window !
 const counts = { pushes: 0, scenes: 0 };
 
 let current: RuneHost | null = null;
-/** the renderer that's mounted now (the grid asks it to open a note) */
+/** the renderer that's mounted now */
 export const runeHost = () => current;
 export const setRuneHost = (h: RuneHost | null) => (current = h);

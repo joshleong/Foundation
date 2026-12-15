@@ -2,7 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import type { SearchHit } from "@foundation/protocol";
 import { presets } from "../src/physics/spring.ts";
-import { MAX_LEAN, PAPER, PICTURE_W, deal, fan, grabPoint, leanToward, pictureSize, trail } from "../src/lib/pickupMath.ts";
+import { MAX_LEAN, PAPER, PICTURE_W, deal, dragLean, fan, grabPoint, leanToward, pictureSize, trail } from "../src/lib/pickupMath.ts";
 import { CLIP_MAX, parseClips, withClip } from "../src/state/clipboard.ts";
 
 const hit = (id: string): SearchHit => ({ source: "file", id, title: id, snippet: "", score: 1 });
@@ -15,6 +15,16 @@ test("a held card leans into its motion, a little, and comes upright when the ha
   assert.ok(lean < -2 && lean >= -MAX_LEAN);
   for (let i = 0; i < 60; i++) lean = leanToward(lean, 0);
   assert.ok(Math.abs(lean) < 0.01, "upright at rest");
+});
+
+test("the card and its screen-space copy lean equally for the same distance behind the hand", () => {
+  assert.equal(dragLean(80, 0.25), dragLean(20));
+  assert.equal(dragLean(10, 2), dragLean(20));
+  assert.ok(dragLean(20) > 0 && dragLean(20) < MAX_LEAN);
+  assert.equal(dragLean(-20), -dragLean(20));
+  assert.equal(dragLean(-1000), -MAX_LEAN);
+  assert.equal(dragLean(1000), MAX_LEAN);
+  assert.equal(dragLean(0), 0);
 });
 
 test("a stack is fanned under its top card, and the cards under it follow on looser springs", () => {

@@ -70,7 +70,16 @@ camera.ts (one camera, both engines) ──▶ setCamera ──▶ two Live valu
   renderer's own components, placed over the canvas in a shell of their section
   (`apps/client/src/rune/RuneIslands.tsx`). `isIsland` in `scene.ts` is the one rule: a card is
   drawn by exactly one engine, and Rune is never handed an island. A table is Rune's at rest
-  and an island while it's the card in hand.
+  and an island while it's the card in hand. On a framed note, double-click hands the
+  note to the same rich text and markdown editors as the web grid. The live editor uses
+  the card's fitted bounds and gives the note back to Rune when editing ends.
+- **One layout per section.** Sections with Flow layout, pinned cards, nested sections
+  or side layouts use the shared SectionView. This keeps the actual layout, tools and
+  drop targets together. Other supported sections keep their canvas and mix in just
+  the live objects they need.
+- **Colour and pointer updates.** The host compares the current CSS for each token
+  with its last value before asking a canvas to resolve the colour. A theme transition
+  replaces those entries. Pointer lighting reads the canvas bounds once per frame.
 
 - **The client decides, Rune draws.** What a section's toolbar or a card's bar offers, and what
   each button does, is `apps/client/src/rune/tools.ts` (the web toolbar's own list). Rune is

@@ -300,6 +300,8 @@ export function Shell({ user, route, titleActive = true }: { user: UserInfo; rou
     const off = (e: PointerEvent) => {
       // a ⌘/Ctrl press on another card moves the use there (lib/cardUse.ts); full screen keeps it
       if (modHeld(e) || fullscreenCard()) return;
+      // A note's pickers and menu open outside its slot. Keep its editor through the click.
+      if (ui.engaged && getState().notes[ui.engaged] && e.target instanceof Element && e.target.closest(".rich-emoji, .rich-kinds, .context-menu, .menu-backdrop")) return;
       if (cardOf(e.target) !== ui.engaged) setUi({ engaged: null });
     };
     window.addEventListener("pointerdown", off, true);

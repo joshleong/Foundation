@@ -108,6 +108,26 @@
   ],
   "cards": [
     {
+      "id": "assistant-guide",
+      "title": "Connect Jev and find a council assistant from the grid",
+      "kind": "hookup",
+      "milestone": "crew",
+      "area": "crew",
+      "status": "review",
+      "body": "Guide people from an API key to the first preview. Make the billing and key storage clear. Keep assistant setup and voice decisions easy to find without starting paid work. Check both themes with stand-ins.",
+      "issue": 383
+    },
+    {
+      "id": "object-motion-parity",
+      "title": "Keep objects responsive and editable across the grid renderers",
+      "kind": "plan",
+      "milestone": "polish",
+      "area": "grid",
+      "status": "review",
+      "body": "Reduce wire routing and motion work on crowded grids. Let Rune draw supported objects and keep the regular editors and layouts available wherever the GPU layer cannot match them. Compare movement, performance and editing in both renderers.",
+      "issue": 384
+    },
+    {
       "id": "voice-desk",
       "title": "Preview a spoken step on this grid or in a Windows app",
       "kind": "hookup",

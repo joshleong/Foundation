@@ -77,3 +77,52 @@
 .voice-result > span.voice-error { color: var(--color-bad); }
 .voice-specimens { display: flex; gap: var(--space-4); flex-wrap: wrap; }
 .voice-specimens > div { width: min(100%, calc(13 * var(--space-7))); }
+.voice-guide, .voice-guide ol, .voice-guide li, .voice-guide-heading {
+  display: grid;
+  min-width: 0;
+  gap: var(--space-2);
+}
+.voice-guide {
+  gap: var(--space-3);
+  padding: var(--space-3);
+  border-radius: var(--radius-card);
+  background: var(--color-panel);
+}
+.voice-guide ol {
+  list-style: none;
+  counter-reset: step;
+  margin: 0;
+  padding: 0;
+  gap: var(--space-4);
+}
+.voice-guide li {
+  position: relative;
+  counter-increment: step;
+  padding-inline-start: var(--space-6);
+}
+.voice-guide li::before {
+  content: counter(step);
+  position: absolute;
+  inset: 0 auto auto 0;
+  display: grid;
+  place-items: center;
+  width: var(--space-5);
+  height: var(--space-5);
+  background: var(--color-raise);
+  color: var(--color-mist);
+  border-radius: var(--radius-pill);
+  font-size: var(--text-12);
+  font-weight: 600;
+}
+.voice-guide li > button { justify-self: start; }
+.voice-guide input { background: var(--color-raise); }
+.voice-desk .voice-error { color: var(--color-bad); }
+.voice-guide strong { font-weight: 600; }
+.voice-guide-heading > strong { font-size: var(--text-14); }
+.voice-desk .voice-connection {
+  display: grid;
+  gap: var(--space-2);
+  padding-block: var(--space-3);
+  border-block: 1px solid var(--color-line);
+}
+.voice-connection strong { font-weight: 600; }
