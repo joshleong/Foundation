@@ -1769,6 +1769,8 @@ An app can also publish `/.well-known/foundation.json` (`{name, description, mcp
 
 ## 3. Feature status
 
+**One team room on the web and Grid (2026-12-14, Review).** The [team link](https://foundation-chatserver.vercel.app/grid/company/meetings) opens a section with a local camera preview. Open in Foundation targets the same conversation. A linked meeting shows the ChatForm roster and transcript on the Grid. The call can stay in the meeting card while the Grid moves. Invitations show the date, discussion, guests, replies and section link. [Screens and checks](docs/evidence/2026-12-14_shared-grid/NOTES.md).
+
 **Full screen for notes (2026-12-14, Review, #265).** The toolbar and Ctrl/Cmd+Enter open the same editor as Notes in the side menu. A note on the grid shows its grid and section above the editor. A linked card opens its note page. [Day](docs/evidence/2026-12-14_note-full-screen/day.png) and [night](docs/evidence/2026-12-14_note-full-screen/night.png).
 
 **Invitation snapshots and agent reviews (2026-12-14, Review).** Choose Set up a meeting in the command bar. The preview can import a Google Calendar event for the team room or a checklist from another Grid. The organizer can see the imported replies on the card. Agent review reads a prepared exchange with two local voices, records it without a participant’s devices and plays it from the meeting or timeline. [Design and checks](docs/evidence/2026-12-14_agent-review/NOTES.md).
@@ -2174,6 +2176,8 @@ Every integration is off until its key exists; the server always starts. Copy `.
 ---
 
 ## 7. Known issues
+
+**Joining from another window (2026-12-14).** Use the same Form Industries ChatForm identity in both places. A browser seat appears on the linked Grid card. Leave that seat before joining from the desktop. Google pictures appear after a new Google sign-in when available. The web view exposes only the shared meeting section. The six-person peer mesh still needs a call across team networks. It has no TURN relay or video archive. For recording and agent playback, start a regular Grid meeting.
 
 **Note navigation (2026-12-14).** Chromium covered the toolbar, keyboard shortcut, return to the grid, a linked page and the separate full-screen behavior for Text. The packaged desktop app and Mac shortcut remain unchecked. Foundation Beta keeps its existing behavior.
 

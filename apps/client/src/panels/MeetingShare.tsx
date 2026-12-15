@@ -10,6 +10,20 @@ export const meetingAddress = (board: string, portal: string) =>
 
 type Link = { link: string; shareable: boolean; linked?: boolean; receipt?: { location: string }; draft?: { private?: boolean } | null };
 
+/** A linked calendar event already has a destination. Copying never creates another room. */
+export function CopyMeetingLink({ link, sample }: { link: string; sample?: boolean }) {
+  async function copy() {
+    try {
+      await navigator.clipboard.writeText(link);
+      toast("Shared meeting link copied.");
+    } catch {
+      toast("Select the meeting address to copy it.", "bad");
+    }
+  }
+  return <button type="button" className="f-pill" aria-label="Copy shared meeting link" data-tip="Copy link"
+    disabled={sample} onClick={() => void copy()}><IconLink /></button>;
+}
+
 export function MeetingShare({ portal, onChange }: { portal: string; onChange?: () => void }) {
   const [busy, setBusy] = useState(false);
   async function copy() {

@@ -22,6 +22,7 @@ import type { MessageActions } from "./Message";
 import { ChatMark, IconSearch } from "./Icons";
 import "./chat.css";
 import { HuddleDemo } from "../panels/HuddleDesign";
+import { TeamSectionSpecimen } from "../panels/TeamSectionLive";
 import { MeetingSetupSpecimen } from "../shell/MeetingSetup";
 import { ReplayDemo } from "../panels/ReplayDesign";
 import { ChatCardDemo } from "../panels/ChatCardDesign";
@@ -207,6 +208,7 @@ export function ChatFormDemo() {
       <SideMenuDemo />
       <HuddleDemo />
       <MeetingSetupSpecimen />
+      <TeamSectionSpecimen />
       <ReplayDemo />
       <ChatCardDemo />
       <InboxDemo />

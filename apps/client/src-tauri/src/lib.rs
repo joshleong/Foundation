@@ -16,10 +16,12 @@ mod local_server;
 #[cfg(windows)]
 mod notify_permission;
 mod server;
+mod team_link;
 
 use std::net::TcpListener;
 use tauri::webview::{PermissionKind, PermissionResponse};
-use tauri::{Manager, RunEvent, WebviewUrl, WebviewWindowBuilder};
+use tauri::{Emitter, Manager, RunEvent, WebviewUrl, WebviewWindowBuilder};
+use team_link::TeamLink;
 
 /// The packaged window's origin. Fixed, because the origin keys the device's offline
 /// board copies (IndexedDB) and localStorage: change it and they're left behind.
@@ -64,17 +66,39 @@ fn port_free(port: u16) -> bool {
     true
 }
 
+#[tauri::command]
+fn take_team_link(state: tauri::State<'_, TeamLink>) -> bool {
+    state.take()
+}
+
+fn reopen(app: &tauri::AppHandle, meetings: bool) {
+    if meetings {
+        app.state::<TeamLink>().request();
+        // A wake-up only. The page reads the pending flag after subscribing,
+        // so a launch before the first webview loads is also handled.
+        let _ = app.emit_to("main", "foundation-team-link", ());
+    }
+    #[cfg(target_os = "macos")]
+    let _ = app.show();
+    if let Some(w) = app.get_webview_window("main") {
+        let _ = w.unminimize();
+        let _ = w.show();
+        let _ = w.set_focus();
+    }
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     let dev = tauri::is_dev();
+    let team_link = TeamLink::default();
+    if team_link::matches(std::env::args_os().skip(1)) {
+        team_link.request();
+    }
     let mut builder = tauri::Builder::default()
+        .manage(team_link)
         // a second launch shows the open window: two copies can't share the port
-        .plugin(tauri_plugin_single_instance::init(|app, _args, _cwd| {
-            if let Some(w) = app.get_webview_window("main") {
-                let _ = w.unminimize();
-                let _ = w.show();
-                let _ = w.set_focus();
-            }
+        .plugin(tauri_plugin_single_instance::init(|app, args, _cwd| {
+            reopen(app, team_link::matches(args.into_iter().skip(1)));
         }))
         .plugin(tauri_plugin_opener::init())
         // updates (SPEC: Desktop updates): the page asks the signed feed and a person presses Update
@@ -83,6 +107,7 @@ pub fn run() {
         // the server switch, bottom right: a person can start Foundation's server from a checkout here
         .manage(local_server::LocalServer::default())
         .invoke_handler(tauri::generate_handler![
+            take_team_link,
             local_server::local_server_status,
             local_server::start_local_server,
             local_server::stop_local_server
@@ -144,6 +169,12 @@ pub fn run() {
         .build(tauri::generate_context!())
         .expect("error while building Foundation")
         .run(|app, event| {
+            #[cfg(target_os = "macos")]
+            if let RunEvent::Opened { urls } = &event {
+                if team_link::matches(urls.iter().map(|url| url.as_str())) {
+                    reopen(app, true);
+                }
+            }
             // a server this app started goes when it quits
             if let RunEvent::Exit = event {
                 local_server::shutdown(app);

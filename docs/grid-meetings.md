@@ -2,11 +2,13 @@
 
 ## Form Industries team section
 
-Choose **Meetings ↗** in the Form Industries ChatForm header, or open [Form Industries / Meetings](https://foundation-chatserver.vercel.app/grid/company/meetings). Sign in with your company Google account. Turn on the devices you want and press **Join**. No host is required. The camera and microphone start off. Keep the tab open during the call.
+Choose **Meetings** in Form Industries ChatForm or open [Form Industries / Meetings](https://foundation-chatserver.vercel.app/grid/company/meetings). Sign in with your company Google account. The web page shows the shared section, including its discussion and team transcript. The rest of your Grid stays in Foundation.
 
-Drag your camera by its grip. Use **…** for cursor follow, return to room, transcript and copy link. Anyone with a permitted Form Industries ChatForm account can read the shared notes. **CC** uses the browser's speech recognition with consent. Notes and completed captions are stored on ChatForm. The view shows the latest 200 lines. Audio and video are sent between browsers and are not recorded in this section.
+Turn on **Camera** to preview your video. This does not join the room. Use **…** to select devices. Camera and microphone start off. **Join** publishes the devices you selected. Drag your portal by its grip or choose cursor follow in **…**. Use **CC** to share captions with consent when the browser supports speech recognition.
 
-The team section is separate from a Grid on someone's desktop. For model agents, video history, scheduled invitations or private access, use the Grid meeting below.
+**Open in Foundation** opens the same room in the updated desktop app. Use the same Form Industries account for ChatForm. On a Grid with a linked invitation, **Open room** opens this conversation and **Show on Grid** keeps the video alongside the transcript as you work. If you already joined on the web, the card shows that connection. Leave in the browser before joining here to avoid a second microphone. Refresh an old tab after updating.
+
+Members of Form Industries ChatForm can read the team notes and completed captions. The view shows the latest 200 entries. Up to six people can connect directly using WebRTC. Some networks block these connections. Video and audio in this shared room have no archive. To record a call, invite agents, play their voices back or limit access to specific people, use the Grid meeting below.
 
 ## Meet in a section
 

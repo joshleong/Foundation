@@ -4,7 +4,7 @@ import { createHash, randomUUID } from "node:crypto";
 import { z } from "zod";
 import { boardMaps, findSection } from "@foundation/protocol";
 import { config } from "./config.ts";
-import { db, one, run } from "./db.ts";
+import { all, db, one, run } from "./db.ts";
 import { editBoard, getBoard } from "./boards.ts";
 import { huddleArchive, hasHuddleConnections } from "./huddles.ts";
 import { isPrivateMeeting, mayEnterMeeting, meetingDraft, type MeetingDraft as Draft } from "./meetingAccess.ts";
@@ -162,7 +162,12 @@ export function meetingRoutes(r: Router) {
   });
   r.get(path, (req) => {
     const { draft, link, gridName, sectionName, canSend, canConnect, shareable, sentAt, sending, linked, receipt } = review(req);
-    return { draft: linked && !receipt ? null : draft, link, gridName, sectionName, canSend, canConnect, shareable, sentAt, sending, linked, ...(receipt ? { receipt } : {}) };
+    // A match is limited to the organizer's saved addresses. Other members get no guest data.
+    const receiptProfiles = receipt && all<{ id: string; name: string; email: string }>(
+      "select id,name,email from users where lower(email) in (select value from json_each(?))",
+      JSON.stringify(receipt.guests.map(g => g.email.toLowerCase())),
+    );
+    return { draft: linked && !receipt ? null : draft, link, gridName, sectionName, canSend, canConnect, shareable, sentAt, sending, linked, ...(receipt ? { receipt, receiptProfiles } : {}) };
   });
   r.post(path + "/send", async (req) => {
     const input = z.object({ confirm: z.literal(true), revision: z.string().uuid(), request_id: z.string().min(1).max(200), link: z.string() }).safeParse(await readJson(req));

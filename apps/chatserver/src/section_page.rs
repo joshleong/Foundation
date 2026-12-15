@@ -5,9 +5,14 @@ use axum::{
     response::{Html, IntoResponse, Response},
 };
 
-pub async fn landing() -> Response {
+pub async fn landing(uri: axum::http::Uri) -> Response {
+    // The embedded client never uses cookies. The standalone page cannot be framed.
+    let ancestors = if uri.query() == Some("embed=1") {
+        "http://localhost:* http://127.0.0.1:* http://tauri.localhost https://tauri.localhost tauri://localhost"
+    } else { "'none'" };
+    let policy = format!("default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'self' wss: ws:; img-src 'self' data: https://lh3.googleusercontent.com; media-src blob:; base-uri 'none'; frame-ancestors {ancestors}; form-action 'none'");
     ([
-        (header::CONTENT_SECURITY_POLICY, "default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'self' wss: ws:; img-src 'self' data:; media-src blob:; base-uri 'none'; frame-ancestors 'none'; form-action 'none'"),
+        (header::CONTENT_SECURITY_POLICY, policy.as_str()),
         (header::REFERRER_POLICY, "no-referrer"),
         (header::CACHE_CONTROL, "no-store"),
     ], Html(include_str!("section.html"))).into_response()

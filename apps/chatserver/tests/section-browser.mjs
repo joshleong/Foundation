@@ -30,9 +30,18 @@ try {
     if(index!==2){
       await page.locator("#mic").click();
       await page.locator("#camera").click();
+      await page.waitForFunction(()=>{
+        const v=document.querySelector("#cameraPreview");
+        return v.muted && v.videoWidth>0 && v.currentTime>0;
+      });
+      const before=await context.request.get(url+"/api/sections/50c55b41-fe24-4c38-a771-98170018857d");
+      const {me,peers}=await before.json();
+      assert.ok(!peers.some(p=>p.id===me.id),"private preview should not publish presence");
+      await snapshot(page,"camera-preview-"+index);
     }
     await page.locator("#join").click();
     await page.locator("#controls").waitFor();
+    await page.locator("#stage figure.self").waitFor();
     pages.push(page);
   }
   const [host,guest,late]=pages;

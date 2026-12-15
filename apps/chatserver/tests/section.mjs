@@ -6,7 +6,6 @@ import { setTimeout as pause } from "node:timers/promises";
 
 const base = "http://127.0.0.1:" + Number(process.env.CHATFORM_PORT || 26555);
 const root = "/api/sections/" + randomUUID();
-const invite = { request_id: randomUUID(), text: "Review the layout" };
 async function request(who, path, body) {
   return fetch(base + path, {
     redirect: "error",
@@ -33,6 +32,9 @@ const people = await Promise.all(Array.from({ length: 7 }, async (_, index) => (
   clientId: randomUUID(),
 })));
 const [first, second] = people;
+const invite = { request_id: randomUUID(), text: "Review the layout", clientId: first.clientId };
+assert.equal((await request(first, root+"/profiles",["unrelated@example.test"])).status,400);
+assert.equal((await request(null,root+"/profiles",[])).status,401);
 const presence = root + "/presence";
 const notes = root + "/notes";
 const joined = (who) => ({ clientId: who.clientId, state: "joined", cam: true, mic: false });
@@ -50,6 +52,7 @@ assert.equal((await request(first, presence, { ...joined(first), clientId: rando
 assert.equal((await request(first, notes, { ...invite, text: "   " })).status, 400);
 assert.equal((await request(first, notes, { ...invite, text: "x".repeat(2001) })).status, 400);
 assert.equal((await request(first, notes, { ...invite, email: "forged" })).status, 422);
+assert.equal((await request(first, notes, {...invite, clientId:second.clientId})).status,403);
 await Promise.all([ok(first, notes, invite), ok(first, notes, invite)]);
 const { lines } = await ok(second);
 assert.equal(lines.length, 1);

@@ -22,6 +22,7 @@ after(closeBoards);
 
 const router = new Router();
 meetingRoutes(router);
+const guest = upsertUser("guest@example.test", "Guest");
 const owner = upsertUser("owner@example.test", "Owner");
 const editor = upsertUser("editor@example.test", "Editor");
 const other = upsertUser("other@example.test", "Outside");
@@ -49,7 +50,7 @@ async function request(portal: string, suffix = "", data?: object, user = owner,
     params: route.params, headers: { authorization: "Bearer " + createSession(user.id, 60000, kind) }, url: path, query: new URLSearchParams(),
   }) as unknown as Req;
   return await route.handler(req, {} as never) as {
-    linked: boolean; receipt?: typeof event; link: string; sentAt: number | null; canSend: boolean; draft: { revision: string };
+    linked: boolean; receipt?: typeof event; receiptProfiles?: {id:string; name:string; email:string}[]; link: string; sentAt: number | null; canSend: boolean; draft: { revision: string };
   };
 }
 
@@ -75,6 +76,13 @@ test("only the organizer links the matching outside event, even after it ended, 
   assert.equal(review.sentAt, null);
   const others = await request(id, "", undefined, editor);
   assert.ok(others.linked && !others.canSend && !("receipt" in others));
+  assert.ok(!("receiptProfiles" in others));
+  assert.ok(Array.isArray(review.receiptProfiles));
+  assert.equal(review.receiptProfiles[0]?.id,guest.id);
+  for (const profile of review.receiptProfiles) {
+    assert.ok(event.guests.some(g => g.email === profile.email));
+    assert.deepEqual(Object.keys(profile).sort(),["email","id","name"]);
+  }
   assert.equal(others.draft, null);
   for (const visible of [others, [...boardMaps(getBoard(boardId).doc).objects.values()]])
     assert.doesNotMatch(JSON.stringify(visible), /other-calendar|needsAction|YXNkZmdoaWo|grid\/company\/meetings/);
