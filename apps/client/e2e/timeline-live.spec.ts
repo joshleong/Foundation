@@ -33,6 +33,9 @@ test("what a person does with the band open is on it within seconds, and plays b
   await p.goto(`/?board=${board}`);
   await waitLive(p);
   const sec = Object.values((await state(p)).sections)[0].id;
+  const free = p.getByRole("radio", { name: "Free", exact: true });
+  await free.click();
+  await expect(free).toBeChecked();
   const tool = async (name: string, data: object) => {
     const r = await context.request.post(`${CLIENT}/api/boards/${board}/tools/${name}`, { data });
     expect(r.ok(), await r.text()).toBe(true);
@@ -69,14 +72,16 @@ test("what a person does with the band open is on it within seconds, and plays b
   // 3. she drags the note by its bar, 160 px right
   const slot = p.locator(`.obj-slot[data-obj-id="${note}"]`);
   const before = (await state(p)).notes[note];
-  const card = (await slot.locator(".frame-card").boundingBox())!;
-  await p.mouse.move(card.x + card.width / 2, card.y + card.height / 2, { steps: 4 });
-  await settle(p, 400);
-  const bar = (await slot.locator(".frame-header .frame-title").boundingBox())!;
-  await p.mouse.move(bar.x + 4, bar.y + bar.height / 2);
+  await frame(p, "section", sec);
+  await words.click();
+  const grip = slot.locator(".frame-header .grip");
+  await grip.hover();
+  const bar = (await grip.boundingBox())!;
+  const x = bar.x + bar.width / 2;
+  const y = bar.y + bar.height / 2;
+  await p.mouse.move(x, y);
   await p.mouse.down();
-  await p.mouse.move(bar.x + 84, bar.y + bar.height / 2, { steps: 6 });
-  await p.mouse.move(bar.x + 164, bar.y + bar.height / 2, { steps: 6 });
+  await p.mouse.move(x + 160, y, { steps: 12 });
   await p.mouse.up();
   await expect.poll(async () => (await state(p)).notes[note].x, { timeout: 5000 }).not.toBe(before.x);
   const after = (await state(p)).notes[note];
@@ -126,20 +131,26 @@ test("a note being written is one box: its bar on its top edge, its toolbar on i
     const slot = p.locator(`.obj-slot[data-obj-id="${note}"]`);
     const words = slot.locator(".note-rendered");
     const firstLine = async () => (await words.locator("h1").boundingBox())!.y;
+    await words.locator("p").hover();
+    await settle(p, 500);
     const y0 = await firstLine();
     await words.locator("p").click();
-    const cardBox = (await slot.locator(".frame-card").boundingBox())!;
+    const card = slot.locator(".frame-card");
     const head = slot.locator(".frame-header");
     const tools = slot.locator(".rich-bar");
     await expect(tools).toBeVisible();
     await settle(p, 500);
+    const cardBox = (await card.boundingBox())!;
     const hb = (await head.boundingBox())!;
     const tb = (await tools.boundingBox())!;
-    // flush: the bar's foot on the card's top edge, the toolbar's top on its foot, all three one width
-    expect(Math.abs(hb.y + hb.height - (cardBox.y + 1))).toBeLessThan(2.5);
-    expect(Math.abs(tb.y - (cardBox.y + cardBox.height - 1))).toBeLessThan(2.5);
-    expect(Math.abs(hb.width - cardBox.width)).toBeLessThan(2.5);
-    expect(Math.abs(tb.width - cardBox.width)).toBeLessThan(2.5);
+    // Both bars meet the card and extend across the carrier's 4 px rim on each side.
+    const rim = (4 * cardBox.width) / (await card.evaluate((el) => (el as HTMLElement).offsetWidth));
+    expect(Math.abs(hb.y + hb.height - cardBox.y)).toBeLessThan(1);
+    expect(Math.abs(tb.y - (cardBox.y + cardBox.height))).toBeLessThan(1);
+    for (const bar of [hb, tb]) {
+      expect(Math.abs(bar.x - (cardBox.x - rim))).toBeLessThan(1);
+      expect(Math.abs(bar.width - (cardBox.width + 2 * rim))).toBeLessThan(1);
+    }
     // the words held still
     expect(Math.abs((await firstLine()) - y0)).toBeLessThan(0.5);
     // one ring: the words draw none of their own
@@ -152,7 +163,8 @@ test("a note being written is one box: its bar on its top edge, its toolbar on i
     await words.locator("p").click({ button: "right", position: { x: 30, y: 8 } });
     const menu = p.locator("[role=menu]").last();
     await expect(menu.locator(".menu-scope")).toContainText("Selected text");
-    await expect(menu.getByRole("button", { name: /Remove/ })).toBeVisible();
+    await expect(menu.getByRole("button", { name: /Remove/ })).toHaveCount(0);
+    await expect(head.getByRole("button", { name: "Remove" })).toBeVisible();
     await p.screenshot({ path: `${SHOTS}/03_note-right-click-${scheme === "dark" ? "night" : "day"}.png` });
     await menu.getByRole("button", { name: /^Italic/ }).click();
     await expect.poll(async () => p.evaluate((id) => (window as unknown as { __foundation: { getState(): { notes: Record<string, { text: string }> } } }).__foundation.getState().notes[id].text, note)).toContain(`_${sel.trim()}_`);

@@ -1769,6 +1769,8 @@ An app can also publish `/.well-known/foundation.json` (`{name, description, mcp
 
 ## 3. Feature status
 
+**Timeline channels and transcripts (2026-12-15, Review).** The Grid and section clocks filter activity by lane or readable conversation. On the Grid, select a lane icon to focus it and select it again to return. The playhead stays put. Portraits, picture thumbnails and media symbols identify the work. The sidebar starts with a small set of messages and recordings near the playhead, keeps the latest replay available at Now and can open a local reply in its thread. Meeting transcripts share a fine scrollbar that disappears at rest. [Browser checks and examples](docs/evidence/2026-12-15_timeline-channels/README.md).
+
 **Meetings on the Grid timeline (2026-12-15, Review).** A completed call has one named card even when its portal crossed sections. Select it on the timeline to frame the meeting or choose Play on timeline in the meeting pill or Archive. Playback from the pill starts with the first available media, including agent-only reviews. Adding a shared clock to the section is a separate Archive action. The Grid stays visible while the same clock controls the recording, voices, transcript and history. The device gear is available before and during a call. Council messaging folds into an icon. Editors can invite a posted Council member or Sage for Grid work. Direct requests can create and find cards. The ordinary decision and action helpers remain local. See [workflow](docs/grid-meetings.md) and [checks](docs/evidence/2026-12-15_meeting-work/NOTES.md).
 
 **Panning during a meeting (2026-12-15, Review).** Browser users on Windows and Mac can get the desktop app from the Grid lobby or the linked team room before joining. A moving Grid catches the wheel in one place. Nearby meeting previews start in turn once movement settles. A joined call keeps playing sound as the stage moves out of view. Returning to it draws the current cameras and share from the same call. The shared team room follows its card during a pan without measuring the card each frame. See [measurements and captures](docs/evidence/2026-12-15_meeting-pan/README.md).
@@ -2178,6 +2180,8 @@ Every integration is off until its key exists; the server always starts. Copy `.
 ---
 
 ## 7. Known issues
+
+**Timeline scope (2026-12-15).** The channel picker covers readable messages linked to this Grid in the loaded time range. Separate ChatForm servers keep their own history and access checks. The timeline only offers a direct jump when the message and the active ChatForm share the local server. Pictures removed from the live Grid keep their type icon. Agent portraits depend on the current roster. Browser checks used disposable data, a simulated camera and local fixtures for hosted transcripts.
 
 **Meeting replay and Grid work (2026-12-15).** Recording starts with a person’s action, so parts of a session can have only transcript and Grid history. Replay keeps the original timestamps and skips silent Whisper placeholders in old transcripts. The shared ChatForm team room retains notes and captions only. Keep recorded calls on a Foundation Grid. T3 seats continue in their own threads. In an open Grid meeting, only the inviting editor can give a Grid agent a direct task. The room handles one agent turn at a time. Locally matched CAD requires an accessible upload on the same Grid. Separate-network team video and mobile hardware switching still need a field check.
 

@@ -458,10 +458,12 @@ test("the band beside the councils, a narrow window and a short one; a write whi
   expect(cb.y + cb.height).toBeLessThanOrEqual((await bandTop()) + 1);
   const hud = (await p.locator("[data-hud]").boundingBox())!;
   expect(hud.y + hud.height).toBeLessThanOrEqual((await bandTop()) + 1);
-  await expect(p.locator("[data-council-open]")).toBeVisible();
+  const closeCouncil = place.getByRole("button", { name: "Close council" });
+  await expect(closeCouncil).toBeVisible();
   await p.screenshot({ path: `${SHOTS}/14_band-with-grid-council-night.png` });
-  await p.locator("[data-council-open]").click();
+  await closeCouncil.click();
   await expect(place).toHaveCount(0);
+  await expect(p.locator("[data-council-open]")).toBeVisible();
 
   // a section's council stands on its top edge: the band at the foot never covers it
   await frame(p, "all");
@@ -482,7 +484,8 @@ test("the band beside the councils, a narrow window and a short one; a write whi
   await p.setViewportSize({ width: 860, height: 900 });
   await settle(p, 900);
   await expect(band.locator(".tl-moment")).toBeHidden();
-  await expect(band.locator(".tl-names")).toBeHidden();
+  await expect(band.locator(".tl-name-words").first()).toBeHidden();
+  await expect(band.locator(".tl-name svg").first()).toBeVisible();
   const evs = await events(p);
   await scrubTo(p, "grid", evs.find((e) => e.kind === "card.add")!.at + 500);
   const hud2 = (await p.locator("[data-hud]").boundingBox())!;

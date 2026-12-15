@@ -108,6 +108,16 @@
   ],
   "cards": [
     {
+      "id": "timeline-channels",
+      "title": "Find channels, agents and images on the Grid timeline",
+      "kind": "plan",
+      "milestone": "company",
+      "area": "grid",
+      "status": "review",
+      "body": "Grid and section timelines filter by activity or readable conversation. Lane icons, channel labels, agent portraits and picture previews identify work. Open local replies in their threads. A 2,000-event browser check verified a first page of 12 messages and 12 recordings with more available. Transcript scrollbars use a 2 px line in Chromium and disappear after 700 ms off hover. Checked in day and night, including replay and a simulated camera. Hosted pages used local fixtures. See docs/evidence/2026-12-15_timeline-channels/README.md.",
+      "issue": 386
+    },
+    {
       "id": "meeting-pan",
       "title": "Keep the grid smooth during video calls and screen sharing",
       "kind": "plan",

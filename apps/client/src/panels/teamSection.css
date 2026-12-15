@@ -70,7 +70,6 @@
   user-select: text;
   overflow: auto;
   overscroll-behavior: contain;
-  scrollbar-width: thin;
 }
 .team-log li {
   display: grid;

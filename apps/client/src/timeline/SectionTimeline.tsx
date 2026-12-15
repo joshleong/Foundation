@@ -11,7 +11,7 @@
 
 import { TimeGlyph } from "../shell/glyphs";
 import { Lanes } from "./Lanes";
-import { Transport } from "./TimelineBar";
+import { Transport, useTimelineFilter } from "./TimelineBar";
 import { GRID, childGridOf, closeTimeline, followGrid, getTimeline, sectionKey, seekSection, toggleSectionTimeline, useTimeline, useTimelines, type Timeline } from "./model";
 import "./timeline.css";
 
@@ -23,6 +23,7 @@ export function SectionTimeline({ sectionId }: { sectionId: string }) {
 
 export function SectionTimelineBar({ tl, still = false }: { tl: Timeline; still?: boolean }) {
   useTimelines();
+  const selection = useTimelineFilter(tl);
   const sectionId = tl.sectionId!;
   const seek = (t: number | null) => (still ? tl.head.seek(t) : seekSection(sectionId, t));
   // on the design page a detached fixture stands for a bar beside an open band
@@ -37,14 +38,14 @@ export function SectionTimelineBar({ tl, still = false }: { tl: Timeline; still?
       aria-label={`${title}: timeline`}
       data-tl-section={sectionId}
     >
-      <Transport tl={tl} seek={seek} onClose={() => closeTimeline(tl.key)} title={title} compact follow={tl.detached && gridOpen ? () => followGrid(sectionId) : undefined} />
+      <Transport tl={selection.view} selection={selection} seek={seek} onClose={() => closeTimeline(tl.key)} title={title} compact follow={tl.detached && gridOpen ? () => followGrid(sectionId) : undefined} />
       {tl.sliceState === "loading" && !tl.slice && <p className="tl-state">Reading its past…</p>}
       {(tl.sliceState === "missing" || tl.sliceState === "error") && (
         <p className={`tl-state is-${tl.sliceState}`} data-tl-why>
           {tl.sliceWhy}
         </p>
       )}
-      {tl.slice && <Lanes tl={tl} rows={2} names={false} axis={false} seek={seek} label={`Time in ${title}`} />}
+      {tl.slice && <Lanes tl={selection.view} rows={2} names={false} axis={false} seek={seek} label={`Time in ${title}`} />}
       {tl.childName && tl.head.t !== null && <p className="tl-state is-quiet">Its cards stay as they are here: open the grid to see it as it was.</p>}
     </div>
   );

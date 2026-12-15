@@ -105,6 +105,14 @@ export interface MediaNoteInfo {
   peaks?: number[];
 }
 
+/** ChatForm's title for this reader and the message position in the conversation identified by ref.within. */
+export type TimelineChatMessageData = {
+  body: string;
+  channelName: string;
+  seq: number;
+  root?: string;
+};
+
 export interface TimelineEvent {
   id: string;
   board: string;
@@ -123,7 +131,8 @@ export interface TimelineEvent {
   ref?: TimelineRef;
   /**
    * More, by kind, only for readers who may have it:
-   *  - chat.message / chat.ask / chat.answer: `{ body }` (the words)
+   *  - chat.message: `TimelineChatMessageData`
+   *  - chat.ask / chat.answer: `{ body }` (the words)
    *  - huddle: { name?, startedAt, endedAt, transcriptLines } across all visits to sections
    *  - note.audio / note.video: `{ note: MediaNoteInfo }`
    *  - agent.tool: `{ tool, ok }` · agent.code: `{ lines }` · terminal: `{ command?, exit? }`
