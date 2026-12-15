@@ -1777,6 +1777,8 @@ An app can also publish `/.well-known/foundation.json` (`{name, description, mcp
 
 **Data lines across sections (2026-12-14, Review, #378).** Wires pass under intervening sections. Point at an end or the stretch next to it to see the whole path. A wire inside one section still goes around its cards. `#/design/more` now shows its examples when opened directly. [Day and night examples](docs/evidence/2026-12-14_data-paths/).
 
+**Test fixtures (2026-12-15).** VM tests supply free memory alongside the mock guest and verify the host reserve at its boundary. The missing Vision Code case simulates absent programs and data even on a Mac with Vision installed.
+
 **Grid side panes (2026-12-14, Review).** Cards show through the desktop menu, session and pinned chat. The selected channel keeps contrasting text on hover and the composer keeps its solid background. Camera framing and the other right tools keep their previous insets. See `docs/evidence/2026-12-14_grid-panes/`.
 
 **Invitation snapshots and agent reviews (2026-12-14, Review).** Choose Set up a meeting in the command bar. The preview can import a Google Calendar event for the team room or a checklist from another Grid. The organizer can see the imported replies on the card. Agent review reads a prepared exchange with two local voices, records it without a participant’s devices and plays it from the meeting or timeline. [Design and checks](docs/evidence/2026-12-14_agent-review/NOTES.md).

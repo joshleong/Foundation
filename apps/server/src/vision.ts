@@ -39,13 +39,16 @@ const PROVIDER = { instanceId: "claudeAgent", model: process.env.T3_MODEL ?? "cl
 
 // ---------- a session for one hand-off ----------
 
+/** Only the filesystem probes for installed Vision programs and data. */
+export const visionIo = { exists: existsSync };
+
 /**
  * Where Vision Code's CLI and home are (t3paths.ts), or why not: the message
  * a person sees on the hand-off card names every place looked and what to set.
  */
 export function t3Where(): { cli: string; home: string } {
-  const cli = findT3Cli();
-  const home = findT3Home();
+  const cli = findT3Cli(undefined, visionIo.exists);
+  const home = findT3Home(undefined, visionIo.exists);
   if (!cli.found || !home.found) throw new Error(notFoundMessage(cli, home));
   return { cli: cli.found, home: home.found };
 }

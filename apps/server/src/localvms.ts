@@ -62,7 +62,7 @@ export function vmTools() {
 }
 export function vmHost() {
   const tools = vmTools();
-  return { available: Boolean(tools.qemu && tools.image), platform: process.platform, maxMemoryMB: Math.max(512, Math.min(16384, Math.floor(totalmem() / 2 / 1048576))), freeMemoryMB: Math.floor(freemem() / 1048576), maxCpus: Math.min(16, availableParallelism()), note: tools.qemu && tools.image ? "Native QEMU; no WSL or Docker required" : "Install QEMU on the Foundation server's computer, or set FOUNDATION_QEMU and FOUNDATION_QEMU_IMG to its installed executables. Restart the server after installing." };
+  return { available: Boolean(tools.qemu && tools.image), platform: process.platform, maxMemoryMB: Math.max(512, Math.min(16384, Math.floor(totalmem() / 2 / 1048576))), freeMemoryMB: Math.floor(vmIo.freemem() / 1048576), maxCpus: Math.min(16, availableParallelism()), note: tools.qemu && tools.image ? "Native QEMU; no WSL or Docker required" : "Install QEMU on the Foundation server's computer, or set FOUNDATION_QEMU and FOUNDATION_QEMU_IMG to its installed executables. Restart the server after installing." };
 }
 function card(board: string, panel: string): PanelDoc {
   const p = boardMaps(getBoard(board).doc).objects.get(panel);
@@ -137,8 +137,9 @@ async function reservePort() {
   await new Promise<void>((resolve) => s.close(() => resolve()));
   return port;
 }
-/** Tests replace host transports; production always uses native loopback TCP. */
+/** Host memory and loopback transports are supplied by the fixture in tests. */
 export const vmIo = {
+  freemem,
   reservePort,
   makeServer: () => createServer(),
   connect: (port: number) => connect(port, "127.0.0.1"),
@@ -160,7 +161,7 @@ async function start(r: Row) {
   const tools = vmTools();
   if (!tools.qemu || !tools.image) throw new HttpError(503, vmHost().note);
   const s: Settings = JSON.parse(r.settings), iso = isoOf(r);
-  if (s.memoryMB * 1048576 > freemem() - 512 * 1048576) throw new HttpError(409, "Not enough available host memory. Close other VMs/apps or configure a smaller VM.");
+  if (s.memoryMB * 1048576 > vmIo.freemem() - 512 * 1048576) throw new HttpError(409, "Not enough available host memory. Close other VMs/apps or configure a smaller VM.");
   publish(r, "starting", "Preparing the VM disk");
   mkdirSync(join(root(), r.id), { recursive: true });
   const disk = diskOf(r);
