@@ -12,9 +12,8 @@
  *   - ⌘-click (Ctrl-click elsewhere) puts it **in use** in place: the app,
  *     map, list or terminal takes the pointer and the wheel while the pointer
  *     is on it. Esc, a click elsewhere, or panning the grid ends it.
- *   - ⌘↵ / Ctrl+Enter, or ⤢ on the card, opens it **full screen** (the
- *     browser's own: the card leaves the grid's transforms and clips without
- *     reloading, and fills the window). Esc comes back.
+ *   - ⌘↵ / Ctrl+Enter, or ⤢ on the card, opens it **full screen**. Notes
+ *     and pictures use their own views. Other cards use browser full screen.
  *
  * Holding the modifier shows which card a click would put in use.
  */
@@ -22,6 +21,11 @@
 import { getUi, setUi, toast } from "../state/ui";
 import { IS_MAC } from "./keys";
 import { closeImage, imageOpen, isViewable, openImage } from "../components/ImageView";
+import { getState } from "../state/store";
+import { activeBoard } from "../sync/board";
+import { openGridNote } from "../notes/gridNotes";
+import { FLOWFORM } from "../backend/line";
+import { grids } from "./grids";
 
 /** the platform's modifier: ⌘ on a Mac (⌃-click is the right button there), Ctrl elsewhere */
 export const modHeld = (e: { ctrlKey: boolean; metaKey: boolean }) => (IS_MAC ? e.metaKey : e.ctrlKey);
@@ -69,6 +73,11 @@ export async function toggleFullscreen(id: string) {
   if (fullscreenCard() === id) {
     await document.exitFullscreen().catch(() => {});
     return;
+  }
+  const note = getState().notes[id];
+  if (note && !note.line && !FLOWFORM && !getUi().presenting) {
+    const board = activeBoard()?.boardId;
+    if (board && (!note.ref || grids().some((g) => g.id === note.ref && g.kind === "note"))) return openGridNote(board, note);
   }
   const el = fullscreenTarget(id);
   // (2026-12-10, Josh: "Full screen doesn't seem to work on the note"): a window that won't let a card go full screen
