@@ -204,9 +204,8 @@ export function GridViewport({ boardName }: { boardName?: string } = {}) {
   // the grid's council stands at the bottom right: the bar steps aside to the bottom left
   const councilBoard = useCouncilOpen()?.kind === "board";
   const insets = floorInsets(ui);
-  // the cards pass under the top bar, which is glass over them (shell.css "The top bar is glass"); a strip or the
-  // council under the bar still cuts them at its own foot
-  const maskTop = insets.top && !ui.strip && !ui.councilH ? insets.top - TOP_BAR : insets.top;
+  // Cards pass under the glass top bar. A strip under the bar cuts them at its own foot.
+  const maskTop = insets.top && !ui.strip ? insets.top - TOP_BAR : insets.top;
   // Settings → Renderer: Rune draws the sections and cards on its own canvas (rune/); the camera, its
   // gestures and keys, and the layers above stay here for both engines. The handlers read it through a ref
   const rune = useRuneDrawing();
@@ -906,6 +905,8 @@ export function GridViewport({ boardName }: { boardName?: string } = {}) {
     let calm = 0;
     const keyed = (e: WheelEvent) => e.ctrlKey || e.metaKey;
     const h = (e: WheelEvent) => {
+      const seats = e.target instanceof Element && e.target.closest(".council-row");
+      if (seats && seats.scrollWidth > seats.clientWidth && !keyed(e) && !e.altKey) return;
       if (touchGesture(gesture, performance.now()) && inUse(e.target) && (!keyed(e) || fullscreenCard())) gesture.owner = "card";
       if (gesture.owner === "card" && (!keyed(e) || fullscreenCard())) return;
       e.preventDefault();
@@ -1237,7 +1238,15 @@ export function GridViewport({ boardName }: { boardName?: string } = {}) {
       {/* the bottom bar, in three places (2026-12-10, Josh: "the bottom bar that floats can be contextually relevant to the
           grid"; shell/GridToolbar.tsx): search bottom left, the tool pill in the middle, talk, the menu of the rest and the
           council bottom right. Its room is the open paper less the grid's council when it stands at the right */}
-      <div className="hud-room" style={{ left: insets.left, right: insets.right + (councilBoard ? ui.councilW : 0), bottom: insets.bottom }}>
+      <div className="hud-room" data-with-council={councilBoard || undefined} style={{
+        left: insets.left,
+        right: insets.right + (councilBoard ? ui.councilW : 0),
+        bottom: insets.bottom,
+        "--hud-top": `${insets.top}px`,
+        "--hud-bottom": `${insets.bottom}px`,
+        "--council-clearance": `${councilBoard && !ui.councilW ? Math.max(0, ui.councilH - 60) : 0}px`,
+        "--hud-rise": "var(--council-clearance)",
+      } as CSSProperties}>
       {/* sections picked together with Shift: merge or split them (PickedSections.tsx) */}
       <PickedSections />
       <motion.div

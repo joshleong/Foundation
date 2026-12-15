@@ -488,6 +488,16 @@
       "issue": 293
     },
     {
+      "id": "council-layout",
+      "title": "Keep the council and bottom toolbar clear of each other",
+      "kind": "bug",
+      "milestone": "crew",
+      "area": "crew",
+      "status": "review",
+      "body": "Keep each name over its portrait. Set the shared input along their lower edge, with the council controls beside it. Fit the toolbar between search, voice and open panes, fold extra actions into More tools, and stack the council above it when needed. Check narrow and wide windows, touch, day and night.",
+      "issue": 379
+    },
+    {
       "id": "council-pane-add-agent",
       "title": "The council's buttons take the press; an agent's pane is a profile, a conversation and a composer; adding an agent goes step by step",
       "kind": "plan",

@@ -200,6 +200,12 @@
   padding: var(--space-2) var(--space-3);
   gap: 0;
 }
+.hud .talk-sheet {
+  bottom: calc(100% + var(--space-4) + var(--hud-rise));
+  max-width: calc(100cqi - 2 * var(--space-5));
+  max-height: var(--hud-panel-height);
+  overflow-y: auto;
+}
 .talk-sheet[data-mode="listening"] {
   box-shadow: var(--shadow-glass), 0 0 0 1.5px var(--color-agent), 0 0 0 6px var(--color-agent-dim);
 }

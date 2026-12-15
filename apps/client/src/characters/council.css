@@ -165,6 +165,7 @@
   z-index: 7;
 }
 .council-place.is-board {
+  container: stand / inline-size;
   bottom: 0;
 }
 /* the section comes forward so its council covers its neighbour above, and lets it out of its own box */
@@ -177,41 +178,87 @@
 /* 2026-11-17 (Josh): the agents stand at the right, beside the buttons that called them (a section's Council
    button is at its top right; the grid's bar keeps the bottom left) */
 .council {
+  container: council / inline-size;
+  --portrait-height: 190px;
+  --crop-height: 148px;
+  --shared-line: calc(var(--space-7) + var(--space-3));
   position: absolute;
-  inset: 0;
-  display: flex;
-  align-items: flex-end;
-  justify-content: flex-end;
-  gap: var(--space-3);
+  inset: auto 0 0;
+  display: grid;
+  grid-template:
+    "seats tools" auto
+    "line  tools" 0 / minmax(0, max-content) max-content;
+  justify-content: end;
+  align-content: end;
+  align-items: end;
+  column-gap: var(--space-4);
   padding: 0 var(--space-4);
   pointer-events: none;
   color: var(--color-frost);
 }
+.council:has(.council-tools-say) {
+  grid-template-rows: auto max-content;
+}
+.council-place.above-hud .council {
+  bottom: calc(2 * var(--space-7) + var(--space-4));
+}
+@container stand (width < 260px) {
+  /* Share the two toolbar rows with the council buttons. Leave the full width for a portrait. */
+  .council-place.above-hud .council {
+    --bar-room: calc(3 * var(--space-7) + var(--space-6) + var(--space-2));
+    bottom: var(--bar-room);
+    padding-inline: var(--space-3);
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-areas: "seats" "line";
+  }
+  .council-place.above-hud .council-tools {
+    position: absolute;
+    grid-area: auto;
+    bottom: calc(-1 * var(--bar-room));
+    right: var(--space-3);
+  }
+}
+@container stand (width < 160px) {
+  .council {
+    visibility: hidden;
+  }
+}
 .council.is-inline {
   position: relative;
   inset: auto;
-  height: 170px;
-  /* room over the heads for the bars and the run cards (2026-11-24) */
-  margin-top: 248px;
+  min-height: 170px;
+  margin-top: var(--space-7);
   margin-bottom: 96px;
   border-bottom: 1px solid var(--color-line-strong);
 }
 /* the one canvas every 3D figure is drawn on: it ends at the edge they stand behind, so they're cut off by it */
 .council-stage {
   position: absolute;
-  inset: 0;
+  grid-area: seats;
+  bottom: 0;
+  left: 0;
   width: 100%;
-  height: 100%;
+  height: var(--crop-height);
   z-index: 2;
   pointer-events: none;
 }
 .council-row {
+  grid-area: seats;
   display: flex;
   align-items: flex-end;
-  /* close together: a group, not a lineup (no seat ever covers its neighbour's figure: each is as wide as its own);
-     it never shrinks under its seats (they'd slide under the buttons): six shrink evenly instead (--council-scale) */
-  flex: none;
-  gap: 0;
+  justify-content: safe flex-end;
+  min-width: 0;
+  overflow-x: auto;
+  overflow-y: hidden;
+  overscroll-behavior: contain;
+  scrollbar-width: none;
+  scroll-snap-type: x proximity;
+  gap: var(--space-3);
+  padding: var(--space-6) var(--space-3) 0;
+  scroll-padding-inline: var(--space-3);
+}
+.council[data-council="0"] .council-row {
+  padding-right: var(--space-1);
 }
 .council-none {
   align-self: center;
@@ -220,18 +267,15 @@
   color: var(--color-mist);
   text-wrap: pretty;
 }
-/* a seat (2026-11-24): as wide as its figure needs at the council's height (--fig-ar: the figure's width over its
-   height; --council-scale: six seats shrink evenly to fit the paper), never cut at the sides; the run card beside it */
+/* The picture keeps its own proportions, even on a narrow grid. */
 .council-seat {
-  --fig-h: calc(190px * var(--council-scale, 1));
+  --fig-h: var(--portrait-height);
+  scroll-snap-align: start;
   --fig-w: calc(var(--fig-h) * var(--fig-ar, 0.62));
   position: relative;
   flex: none;
   display: flex;
   align-items: flex-end;
-  /* its tag and its thoughts are laid over it, never in its flow: room to its right keeps them off the next one's
-     (Council.tsx seatRooms) */
-  margin-right: var(--seat-room, 0px);
   pointer-events: auto;
 }
 .council-seat:hover,
@@ -239,15 +283,15 @@
   z-index: 9;
 }
 .council-col {
-  position: relative;
-  flex: none;
-  width: var(--fig-w);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
 }
 /* the window a figure shows through: it ends at the edge, and the figure is taller than it */
 .council-crop {
   position: relative;
   width: var(--fig-w);
-  height: calc(148px * var(--council-scale, 1));
+  height: var(--crop-height);
   overflow: hidden;
 }
 .council-figure {
@@ -302,24 +346,40 @@
 
 /* ---------- over each head: one bar (2026-11-24, Josh: "one unified bar above the agent's head") ----------
    Opaque paper, a hairline and the lift shadow, never glass; over the stage canvas (z 2) and every figure */
-/* 2026-12-10 (Josh: "move his tag to the top right of his head"): the tag stands on the head's top right, its left edge
-   56 % across the figure and its foot 30 px down into the window the figure shows through (where a bust's crown is), so it
-   reads as worn, not floating. A helper facing its lead wears it mirrored, on the top left (Council.tsx TAG_AT) */
 .council-head {
-  --crop-h: calc(148px * var(--council-scale, 1));
-  position: absolute;
+  position: relative;
   z-index: 8;
-  left: calc(var(--fig-w) * 0.56);
-  bottom: calc(var(--crop-h) - 30px * var(--council-scale, 1));
   display: flex;
-  justify-content: flex-start;
+  flex-direction: column;
+  align-items: flex-start;
+  width: max-content;
+  gap: var(--space-3);
   animation: council-marks-in var(--dur-pane) var(--ease-out-soft) both;
   animation-delay: calc(var(--i) * 55ms + 260ms);
 }
+.council-row .council-head {
+  margin-bottom: calc(-1 * var(--space-3));
+}
+.council:not([data-council="1"]) .council-seat:not(.is-facing-right, .is-facing-left) .council-head {
+  align-items: center;
+}
+/* A lone agent wears its tag on the right. A pair faces inwards under one conversation. */
+.council[data-council="1"] .council-col,
+.council-seat.is-facing-right .council-col {
+  align-items: flex-start;
+}
+.council[data-council="1"] .council-head,
+.council-seat.is-facing-right .council-head {
+  margin-left: calc(var(--fig-w) * 0.56);
+  margin-bottom: -30px;
+}
+.council-seat.is-facing-left .council-col {
+  align-items: flex-end;
+}
 .council-seat.is-facing-left .council-head {
-  left: auto;
-  right: calc(var(--fig-w) * 0.56);
-  justify-content: flex-end;
+  margin-right: calc(var(--fig-w) * 0.56);
+  margin-bottom: -30px;
+  align-items: flex-end;
 }
 @keyframes council-marks-in {
   from {
@@ -339,10 +399,7 @@
   color: var(--color-frost);
   overflow: hidden;
 }
-/* the line is wider than a seat: over its neighbours' bars and cards too */
-.council-seat.is-saying .council-head {
-  z-index: 10;
-}
+
 .council-bar.is-working {
   box-shadow:
     var(--shadow-lift),
@@ -362,6 +419,15 @@
   color: inherit;
   font: inherit;
   cursor: pointer;
+}
+@container council (max-width: 760px) {
+  .council-bar-who {
+    gap: var(--space-2);
+    padding-right: var(--space-3);
+  }
+  .council-row {
+    padding-inline: var(--space-2);
+  }
 }
 .council-bar-who:focus-visible,
 .council-bar-btn:focus-visible {
@@ -494,30 +560,19 @@
   }
 }
 
-/* ---------- the line to an agent: a pill under its bar (2026-11-26, Josh: "don't love the box … just show the pill") ----------
-   Pressed, the bar stays as it is (its mark, name and marks where they were) and the line is a pill of its own right
-   under it: the two centred over the head, growing upward and outward from where the bar stood (the head keeps its old
-   size, so nothing beside it moves). No box around them; the pill is opaque paper in any room (.f-paper), over the
-   stage and every figure */
+/* The open line takes part in the same width measurement as the name it replaces. */
 .council-bar-wrap {
+  position: relative;
   display: flex;
   flex-direction: column;
   align-items: flex-start;
-  min-width: 0;
 }
-/* pressed: grows from the head's bottom-left corner, where the pill stood, up and to the right */
 .council-bar-wrap.is-saying {
-  position: absolute;
-  z-index: 9;
-  left: 0;
-  bottom: 0;
-  width: max(100%, 304px);
-  gap: var(--space-2);
+  width: min(304px, calc(100cqi - 2 * var(--space-7) - var(--space-3)));
 }
-/* at work the tag stays where it is worn and the line hangs under it, over the head, while its thoughts stay above */
-.council-bar-wrap.is-saying:not(.is-morph) {
-  top: 0;
-  bottom: auto;
+.council-bar-wrap.is-saying:not(.is-morph) .council-bar-say {
+  position: absolute;
+  top: calc(100% + var(--space-2));
 }
 .council-bar-say {
   width: 100%;
@@ -559,7 +614,7 @@
     0 0 0 5px var(--color-agent-dim);
 }
 .council-tools-say .council-say {
-  height: 40px;
+  height: var(--shared-line);
   padding: 0 var(--space-2) 0 var(--space-4);
   background: var(--color-raise);
   box-shadow:
@@ -584,21 +639,20 @@
   display: flex;
   align-items: flex-end;
   margin-left: var(--space-3);
+  scroll-snap-align: end;
 }
 .council-ghosts.is-peek {
   --ghost-k: 0.5;
-  /* tucked behind the last agent: a third of it hidden there, past the room that agent keeps at its head's height for
-     its tag and thoughts (Council.tsx seatRooms; the silhouette is at its feet, under them). Drawn back, not laid out
-     back: the row keeps its width, so the seats stand where that room put them */
-  margin-left: calc(190px * var(--council-scale, 1) * var(--fig-ar, 0.667) * var(--ghost-k) * -0.34);
+  /* The silhouette stands behind the last portrait, even if its label is wider. */
+  margin-left: calc(var(--portrait-height) * var(--fig-ar, 0.667) * var(--ghost-k) * -0.34 - var(--space-3));
   left: calc(-1 * var(--last-room, 0px));
 }
 .council-ghosts .council-seat {
-  --fig-h: calc(190px * var(--council-scale, 1) * var(--ghost-k));
+  --fig-h: calc(var(--portrait-height) * var(--ghost-k));
   --fig-w: calc(var(--fig-h) * var(--fig-ar, 0.667));
 }
 .council-ghosts .council-crop {
-  height: calc(148px * var(--council-scale, 1) * var(--ghost-k));
+  height: calc(var(--crop-height) * var(--ghost-k));
 }
 .council-ghost-add {
   position: relative;
@@ -699,7 +753,7 @@
 .council-ghost-add > .council-mark.is-plus {
   position: absolute;
   left: 50%;
-  top: calc(148px * var(--council-scale, 1) * var(--ghost-k) * 0.58);
+  top: calc(var(--crop-height) * var(--ghost-k) * 0.58);
   translate: -50% -50%;
   animation: council-marks-in var(--dur-pane) var(--ease-out-soft) both;
   animation-delay: calc(var(--i) * 55ms + 320ms);
@@ -828,6 +882,7 @@
 
 /* at the council's right, on its edge: everyone at once, the panel, close (opaque paper, 2026-11-24) */
 .council-tools {
+  grid-area: tools;
   position: relative;
   z-index: 6;
   flex: none;
@@ -838,9 +893,6 @@
   align-items: center;
   gap: 2px;
   margin-bottom: var(--space-7);
-  /* the pill is 56 px slimmer than the row of keys it replaced: the seats keep that room at their right, so the line
-     that opens beside the last one (304 px) still fits inside the window */
-  margin-left: calc(var(--space-7) + var(--space-6));
   padding: var(--space-1);
   border-radius: var(--radius-pill);
   background: var(--color-raise);
@@ -849,9 +901,6 @@
     0 0 0 1px var(--color-line);
   pointer-events: auto;
   animation: council-marks-in var(--dur-pane) var(--ease-out-soft) both;
-}
-.council.is-board .council-tools {
-  margin-bottom: var(--space-4);
 }
 /* the mark at its head says whose buttons these are, and opens the council's conversation */
 .council-tool.is-head {
@@ -902,23 +951,29 @@
   background: var(--color-agent-dim);
   color: var(--color-agent);
 }
-/* the line to all of them: a pill of its own over the stage, opaque, with no box around it (2026-11-26) */
+/* The shared input is the edge every portrait stands on, including the 3D stage. */
 .council-tools-say {
-  position: absolute;
-  z-index: 9;
-  top: calc(100% + var(--space-3));
-  right: var(--space-4);
-  width: 340px;
+  grid-area: line;
+  position: relative;
+  z-index: 3;
+  width: 100%;
+  min-width: 0;
+  margin-bottom: var(--space-5);
   border-radius: var(--radius-pill);
   pointer-events: auto;
-  transform-origin: top right;
-  animation: council-say-in var(--dur-quick) var(--ease-out-soft) both;
 }
-.council.is-board .council-tools-say {
-  top: auto;
-  bottom: calc(var(--space-5) + 44px);
-  right: var(--space-5);
-  transform-origin: bottom right;
+@media (prefers-reduced-motion: no-preference) {
+  .council:has(.council-tools-say) :is(.council-row, .council-stage, .council-tools-say) {
+    animation: council-rise var(--dur-quick) var(--ease-out-soft);
+  }
+}
+@keyframes council-rise {
+  from {
+    translate: 0 calc(var(--shared-line) + var(--space-5));
+  }
+}
+.council-tools-say .council-say-text {
+  flex-basis: calc(8 * var(--space-7));
 }
 
 /* ---------- the agents panel's Council tab: the long conversation with all of them ---------- */
@@ -1156,8 +1211,17 @@
   right: 0;
   align-items: flex-end;
 }
+.council-row .thought-chain:not(.is-talk) {
+  position: relative;
+  bottom: auto;
+  width: max-content;
+  max-width: 248px;
+}
 .thought-chain.is-talk {
+  position: relative;
+  bottom: auto;
   width: var(--talk-w, 320px);
+  margin-right: calc(-1 * var(--talk-w, 320px));
 }
 .thought-chain.is-talk .thought.is-from-left {
   align-self: flex-end;
@@ -1659,9 +1723,7 @@ button.thought-face:focus-visible,
   border-radius: var(--radius-pane);
 }
 
-/* the grid's council stands on the window's bottom edge at the right; the bar that lives there moves to the
-   bottom left (GridViewport.tsx, .hud.is-aside), and the council's buttons keep the bar's distance from the
-   window's bottom and right edges */
+/* Match the grid bar's inset from the lower right corner. */
 .council.is-board {
   padding-right: var(--space-5);
 }
@@ -1680,15 +1742,9 @@ button.thought-face:focus-visible,
 
 /* a section wider than the window: its council keeps to the part of the top edge in view, the agents with their
    buttons (2026-12-09: the buttons alone came into view and the agents stayed off the right edge). Council.tsx sets the shift */
-/* the row by its left, not a translate: a translate is a stacking context, and it held a pressed seat's line (z 9) under
-   the 3D stage (z 2); relative with no z-index is none, so the line stays over the stage and every figure */
-.council-place.is-section .council-row {
-  position: relative;
-  left: calc(-1 * var(--council-shift, 0px));
-}
-.council-place.is-section .council-tools,
-.council-place.is-section .council-tools-say {
-  translate: calc(-1 * var(--council-shift, 0px)) 0;
+.council-place.is-section .council {
+  left: var(--council-start, 0px);
+  right: var(--council-shift, 0px);
 }
 
 /* ---------- the run card (RunCard.tsx, 2026-11-24): the plan and the reasoning of an agent at work ----------

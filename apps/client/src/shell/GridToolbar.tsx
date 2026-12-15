@@ -11,7 +11,7 @@
  */
 
 import { AnimatePresence, motion } from "motion/react";
-import { useEffect } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { CouncilGlyph } from "../characters/CouncilGlyph";
 import { useCouncilSeats } from "../characters/Council";
 import { openContextMenu } from "../components/ContextMenu";
@@ -22,8 +22,8 @@ import { useOnLocalGrid } from "../panels/LocalView";
 import { useStoreSlice } from "../state/slices";
 import { leafSection, modeOf, type AppState } from "../state/store";
 import { setUi, toggleSearch, useUi } from "../state/ui";
-import { ComputerGlyph, SearchGlyph } from "./glyphs";
-import { GRID_TOOLS, TOOL_IDS, contextTools, getToolbar, resetToolbar, toggleFav, toggleOnBar, useToolbar, type ToolId, type ToolPlace } from "./gridTools";
+import { ComputerGlyph, PlusGlyph, SearchGlyph } from "./glyphs";
+import { GRID_TOOLS, TOOL_IDS, contextTools, getToolbar, resetToolbar, toggleFav, toggleOnBar, useToolbar, type PlaceTool, type ToolId, type ToolPlace, type ToolbarPrefs } from "./gridTools";
 import { SearchPop } from "./SearchPane";
 import { TalkButton, syncGridSeats } from "./Talk";
 import type { CouncilScope } from "../lib/councilOpen";
@@ -73,6 +73,55 @@ export function ToolPill({ far }: { far: boolean }) {
   // the run on the left changes as the place does: a new set slides in, the old one out
   const placeKey = `${far ? "far" : at.level}:${at.level === "object" ? at.objectId : at.level === "section" ? at.sectionId : ""}`;
   const add = (id: ToolId) => GRID_TOOLS[id].run(at.sectionId);
+  return <ToolStrip place={far ? "far" : at.level} placeKey={placeKey} here={here} bar={viewer ? [] : bar} favs={viewer ? [] : favs} viewer={viewer} add={add} />;
+}
+
+interface StripProps extends ToolbarPrefs {
+  here: PlaceTool[];
+  place: string;
+  placeKey?: string;
+  viewer?: boolean;
+  add?: (id: ToolId) => void;
+}
+
+export function ToolStrip({ here, place, placeKey = place, bar, favs, viewer, add }: StripProps) {
+  const strip = useRef<HTMLDivElement>(null);
+  const [slots, setSlots] = useState(1);
+  useLayoutEffect(() => {
+    const pill = strip.current!;
+    const hud = pill.parentElement!;
+    const left = hud.querySelector<HTMLElement>(".hud-left")!;
+    const right = hud.querySelector<HTMLElement>(".hud-right")!;
+    const measure = () => {
+      const room = hud.clientWidth - left.offsetWidth - right.offsetWidth - 2 * parseFloat(getComputedStyle(hud).columnGap);
+      const style = getComputedStyle(pill);
+      const step = pill.querySelector<HTMLElement>(".tool-btn")!.offsetWidth + parseFloat(style.columnGap);
+      // Allow the tray, both dividers and the pill's own padding. The count is independent of which tools folded.
+      const chrome = parseFloat(style.getPropertyValue("--tool-chrome"));
+      setSlots(Math.max(1, Math.floor((room - chrome) / step)));
+    };
+    const ro = new ResizeObserver(measure);
+    for (const el of [hud, left, right]) ro.observe(el);
+    measure();
+    return () => ro.disconnect();
+  }, []);
+  // When the runs won't fit, reclaim duplicate favourites before folding any unique action.
+  const unique = here.length + bar.length + favs.length > slots ? favs.filter((id) => !bar.includes(id)) : favs;
+  const count = here.length + bar.length + unique.length;
+  const limit = count > slots ? slots - 1 : slots;
+  const visible = here.slice(0, limit);
+  const onBar = bar.slice(0, Math.max(0, limit - here.length));
+  const favourites = unique.slice(0, Math.max(0, limit - here.length - bar.length));
+  const showStar = !viewer && !favs.length && count < slots;
+  const more = (e: React.MouseEvent<HTMLButtonElement>) => {
+    const r = e.currentTarget.getBoundingClientRect();
+    const remaining = [...bar.slice(onBar.length), ...unique.slice(favourites.length)];
+    openContextMenu(r.left, r.top - 8, [
+      // Tooltips explain the action after its name. The narrow menu only needs the name.
+      ...here.slice(visible.length).map((t) => ({ label: t.label.split(/[:,]/, 1)[0], icon: t.glyph, on: t.on, action: t.run })),
+      ...remaining.map((id) => ({ label: GRID_TOOLS[id].label, icon: GRID_TOOLS[id].glyph, action: () => add?.(id) })),
+    ]);
+  };
   const toolMenu = (e: React.MouseEvent, id: ToolId) => {
     e.preventDefault();
     const { bar: b, favs: f } = getToolbar();
@@ -85,41 +134,49 @@ export function ToolPill({ far }: { far: boolean }) {
     ]);
   };
   const tool = (id: ToolId, where: "bar" | "fav") => (
-    <button key={`${where}-${id}`} type="button" className="tool-btn" aria-label={GRID_TOOLS[id].label} data-tip={GRID_TOOLS[id].tip} data-tool-id={id} data-tool-where={where} onClick={() => add(id)} onContextMenu={(e) => toolMenu(e, id)}>
+    <button key={`${where}-${id}`} type="button" className="tool-btn" aria-label={GRID_TOOLS[id].label} data-tip={GRID_TOOLS[id].tip} data-tool-id={id} data-tool-where={where} onClick={() => add?.(id)} onContextMenu={add ? (e) => toolMenu(e, id) : undefined}>
       <span className="tool-glyph" aria-hidden>
         {GRID_TOOLS[id].glyph}
       </span>
     </button>
   );
   return (
-    <div className="tool-pill f-glass" role="toolbar" aria-label="Tools" data-tool-pill data-place={far ? "far" : at.level}>
-      <div className="tool-run is-place" aria-label="For where you are" data-tool-run="place">
-        <AnimatePresence initial={false} mode="popLayout">
-          <motion.div key={placeKey} className="tool-run-in" initial={{ opacity: 0, y: 6 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -6 }} transition={{ duration: 0.16, ease: [0.2, 0.8, 0.2, 1] }}>
-            {here.map((t) => (
-              <button key={t.id} type="button" className={"tool-btn" + (t.on ? " is-on" : "")} aria-label={t.label} aria-pressed={t.on} data-tip={t.label} data-place-tool={t.id} onClick={t.run}>
-                <span className="tool-glyph" aria-hidden>
-                  {t.glyph}
-                </span>
-              </button>
-            ))}
-          </motion.div>
-        </AnimatePresence>
-      </div>
-      {!viewer && (
+    <div ref={strip} className="tool-pill f-glass" role="toolbar" aria-label="Tools" data-tool-pill data-place={place}>
+      {visible.length > 0 && (
+        <div className="tool-run is-place" aria-label="For where you are" data-tool-run="place">
+          <AnimatePresence initial={false} mode="popLayout">
+            <motion.div key={placeKey} className="tool-run-in" initial={{ opacity: 0, y: 6 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -6 }} transition={{ duration: 0.16, ease: [0.2, 0.8, 0.2, 1] }}>
+              {visible.map((t) => (
+                <button key={t.id} type="button" className={"tool-btn" + (t.on ? " is-on" : "")} aria-label={t.label} aria-pressed={t.on} data-tip={t.label} data-place-tool={t.id} onClick={t.run}>
+                  <span className="tool-glyph" aria-hidden>
+                    {t.glyph}
+                  </span>
+                </button>
+              ))}
+            </motion.div>
+          </AnimatePresence>
+        </div>
+      )}
+      {onBar.length > 0 && (
         <>
           <span className="tool-sep" aria-hidden />
           <div className="tool-run is-bar" data-tool-run="bar">
-            {bar.map((id) => tool(id, "bar"))}
+            {onBar.map((id) => tool(id, "bar"))}
           </div>
+        </>
+      )}
+      {(favourites.length > 0 || showStar) && (
+        <>
           <span className="tool-sep" aria-hidden />
           <div className="tool-run is-favs" data-tool-run="favs" aria-label="Favourites">
-            {favs.length ? (
-              favs.map((id) => tool(id, "fav"))
+            {favourites.length ? (
+              favourites.map((id) => tool(id, "fav"))
             ) : (
               <button type="button" className="tool-btn is-empty" aria-label="Favourites: pick the tools you use most" data-tip="Your favourite tools go here: pick them" onClick={(e) => {
-                  const r = e.currentTarget.getBoundingClientRect();
-                  openContextMenu(r.left, r.top - 8, customiseItems());
+                  if (add) {
+                    const r = e.currentTarget.getBoundingClientRect();
+                    openContextMenu(r.left, r.top - 8, customiseItems());
+                  }
                 }}>
                 <span className="tool-glyph" aria-hidden>
                   ☆
@@ -128,6 +185,11 @@ export function ToolPill({ far }: { far: boolean }) {
             )}
           </div>
         </>
+      )}
+      {count > slots && (
+        <button type="button" className="tool-btn" aria-label="More tools" data-tip="More tools" aria-haspopup="menu" data-tool-overflow onClick={more}>
+          <PlusGlyph size={16} />
+        </button>
       )}
     </div>
   );

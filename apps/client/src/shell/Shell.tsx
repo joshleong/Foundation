@@ -341,7 +341,11 @@ export function Shell({ user, route, titleActive = true }: { user: UserInfo; rou
   const MainWrap = place.kind === "today" ? "div" : "main";
 
   return (
-    <div className={`app shell is-place-${place.kind}${away ? " is-away" : ""}${isPageKind(space?.kind) ? " is-page-space" : ""}${ui.presenting ? " presenting" : ""}`} onContextMenu={(e) => e.preventDefault()}>
+    <div
+      className={`app shell is-place-${place.kind}${away ? " is-away" : ""}${isPageKind(space?.kind) ? " is-page-space" : ""}${ui.presenting ? " presenting" : ""}`}
+      style={onGrid ? { ["--grid-foot" as string]: `${ui.timelineH + Math.max(76, ui.councilH)}px` } : undefined}
+      onContextMenu={(e) => e.preventDefault()}
+    >
       {!ui.presenting && (
         <a
           href="#main-content"

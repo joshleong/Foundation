@@ -90,6 +90,17 @@ test("four agents stand on the shared line with separate name pills and reachabl
   await council.locator("[data-council-panel]").click();
   await expect(page.locator(".agents-pane")).toBeVisible();
   await expect.poll(() => barFits(hud), { message: "The open pane leaves only 240px" }).toBe(true);
+  await hud.locator(".hud-search").click();
+  const popup = page.locator(".search-pop");
+  await expect(popup).toBeVisible();
+  await expect.poll(() => popup.evaluate((e) => {
+    const box = e.getBoundingClientRect();
+    return box.top >= document.querySelector(".top-bar")!.getBoundingClientRect().bottom
+      && box.right <= document.querySelector(".agents-pane")!.getBoundingClientRect().left
+      && box.bottom <= document.querySelector(".council.is-board .council-row")!.getBoundingClientRect().top;
+  })).toBe(true);
+  await page.keyboard.press("Escape");
+  await expect(popup).toHaveCount(0);
   await council.locator("[data-council-panel]").click();
   await expect(page.locator(".agents-pane")).toHaveCount(0);
   await page.setViewportSize({ width: 1440, height: 840 });

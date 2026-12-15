@@ -45,7 +45,8 @@ import { NightOrb } from "../shell/NightOrb";
 import { InfoGlyph } from "../shell/TopBar";
 import { WindowControls } from "../shell/WindowControls";
 import { SunGlyph, MicGlyph, SearchGlyph } from "../shell/glyphs";
-import { DEFAULT_BAR, GRID_TOOLS } from "../shell/gridTools";
+import { DEFAULT_BAR } from "../shell/gridTools";
+import { ToolStrip } from "../shell/GridToolbar";
 import { CouncilGlyph } from "../characters/CouncilGlyph";
 import { TrailSpecimen } from "../trail/TrailGrid";
 import { TraceView, type TraceRun } from "../characters/RunTrace";
@@ -1085,7 +1086,7 @@ function DesignSections() {
         <div className="floor-demo-caption">Side pane (its foot: the server, Settings, day and night beside you) · a session (goal, steps; its cards ringed on the grid) · search, dragged from onto the grid · the tools at the top right</div>
         {/* the bottom bar (2026-12-10): search bottom left, the tool pill in the middle, talk, ⋯ and the council bottom right */}
         <ToolbarSpecimens />
-        <div className="floor-demo-caption">The bottom bar, in three places (2026-12-10, Josh: "the bottom bar that floats can be contextually relevant to the grid"): search an icon at the bottom left (its window opens over it); the tool pill in the middle, its tools for where you are in a faint tray (far out: a new section, the whole grid, present · a section: its tools, its neuron view, fill the screen · a card: Grid or Free float, its neuron view, full screen), then the bar of what you add (a default, each person's own: right-click a tool, or ⋯ → Customise), then their favourites (☆ until they pick some); at the bottom right, talk, ⋯ (present, commands, the zoom, all agents, the bar's settings) and the council, whose "speak to all" is the Ask line now (a tap of Space opens it with the caret in it)</div>
+        <div className="floor-demo-caption">Search stays on the left. The tools in the middle follow the grid, section or card you’re using. Right-click a tool to change the bar or pick favourites. As the room narrows, More tools (+) holds what no longer fits. Voice, More and the council stay on the right.</div>
       </Section>
 
       <Section title="Your profile" note="2026-12-04, Josh: “I can't click on my sign in account at the bottom and go to my profile to see if I have the right account, or upload a photo.” You, at the side menu's foot, are one button: your photo (or initials on your colour), your name and your email under it in dim. Pressed, the profile rises above it on the spring, raised paper on the pane radius: your photo large (press it to add or change one: PNG, JPEG, WebP or GIF; a veil says Change), your name, your email in full, and your role and the server you are on in dim. Remove photo and Sign out are plain pills. Esc or a press elsewhere closes it. A photo is yours alone to set, and everyone on the server sees it where they see your name.">
@@ -1850,7 +1851,7 @@ function DesignSections() {
         <AgentSetupDemo />
       </Section>
 
-      <Section title="The council" note="The agents that belong to a section, or to the whole grid, as characters standing on an edge, no panel (2026-11-24 pass). Each seat is as wide as its figure needs at 190 tall (a mesh avatar's picture is 896 × 1200, a 3D figure's frame 0.72, a still its own proportions): cut only at the edge it stands behind, never at the sides; six shrink evenly to fit the paper. Over each head, one opaque bar on raised paper with a hairline and the lift shadow: the model's mark, the name in full, a cloud or a computer, and a state dot (ok; breathing in the agent's colour at work; a pulled plug in red when it can't be reached). At work the same bar ringed in its colour says what it's doing behind three beating dots, a light running along its foot, with Follow, and Open and Stop for the one who asked. Beside the head, the run card: a chip with dots from the moment you send (Starting), then the plan (the goal, the steps, the active one breathing, done ones ticked) and the latest reasoning in dim italics; done is a ✓ chip for 2.4 s. Over each head, the bar stands at the figure's top-left corner. Pressing an agent at rest opens its pill into the line to it (the clip grows from the pill's outline on the spring, its mark staying put), opaque paper in any room, and opens its pane, where the same card shows in full. Beside the agents, one silhouette asleep (closed eyes, breathing), and peeking from behind it a small one with the ＋ that adds an agent">
+      <Section title="The council" note="Each name sits above its portrait. A working agent shows its thoughts above the name and its controls beside it. Press a portrait to speak to one agent, or the speaker on the right to raise the group onto a shared input. The small sleeping figure adds another agent.">
         <CouncilDemo />
         <CharacterStudioDemo />
       </Section>
@@ -4255,15 +4256,8 @@ function ToolbarSpecimens() {
     { name: "a section", tools: [["≡", "The section's tools"], ["⌬", "Neuron view"], ["⤢", "Fill the screen with it"]] },
     { name: "a card", tools: [["✥", "Free float"], ["⌬", "Neuron view"], ["⤢", "Full screen"]] },
   ];
-  const btn = (g: string, label: string) => (
-    <span key={label} className="tool-btn" aria-label={label} data-tip={label}>
-      <span className="tool-glyph" aria-hidden>
-        {g}
-      </span>
-    </span>
-  );
   return (
-    <div className="design-hud" data-design-hud style={{ display: "grid", gap: 12 }}>
+    <div className="design-hud" data-design-hud>
       {places.map((pl, i) => (
         <div key={pl.name} className="hud" style={{ position: "relative", inset: "auto", left: 0, right: 0 }} data-design-place={pl.name}>
           <div className="hud-left">
@@ -4271,15 +4265,12 @@ function ToolbarSpecimens() {
               <SearchGlyph size={16} />
             </span>
           </div>
-          <div className="tool-pill f-glass">
-            <div className="tool-run is-place">
-              <div className="tool-run-in">{pl.tools.map(([g, l]) => btn(g, l))}</div>
-            </div>
-            <span className="tool-sep" />
-            <div className="tool-run is-bar">{DEFAULT_BAR.map((id) => btn(GRID_TOOLS[id].glyph, GRID_TOOLS[id].label))}</div>
-            <span className="tool-sep" />
-            <div className="tool-run is-favs">{i === 2 ? [btn(GRID_TOOLS.table.glyph, "Table"), btn(GRID_TOOLS.voice.glyph, "Voice note")] : <span className="tool-btn is-empty"><span className="tool-glyph">☆</span></span>}</div>
-          </div>
+          <ToolStrip
+            place={pl.name}
+            here={pl.tools.map(([glyph, label]) => ({ id: label, label, glyph, run: () => {} }))}
+            bar={DEFAULT_BAR}
+            favs={i === 2 ? ["table", "voice"] : []}
+          />
           <div className="hud-right">
             <span className="hud-talk f-glass">
               <MicGlyph size={15} />
