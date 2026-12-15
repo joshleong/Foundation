@@ -3217,7 +3217,8 @@ function CouncilDemo() {
         <RunCard run={{ status: "working", doing: "adding a table of parts", plan, thought, started: Date.now() - 84_000 }} variant="full" />
         <RunCard run={{ status: "done" }} variant="row" />
       </div>
-      <div className="design-council-talk agents-pane" style={{ height: 360, display: "flex", flexDirection: "column" }}>
+      <div className="f-eyebrow update-demo-label">Council conversation · Open the message icon to write to everyone. Pick names to narrow the audience. Escape folds the draft.</div>
+      <div className="design-council-talk agents-pane" style={{ height: 440, display: "flex", flexDirection: "column" }}>
         <CouncilTalkView
           title="Supply"
           seats={seats}

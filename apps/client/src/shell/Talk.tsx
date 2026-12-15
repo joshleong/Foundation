@@ -26,7 +26,7 @@ import { crewPeers, followCrew, followingCrew, type CrewPeer } from "./Crew";
 import { stopAllOnBoard } from "./CommandBar";
 import { useBoardTick } from "./Presence";
 import { sayToCouncil, useCrewOnCouncil, type CouncilSeat } from "../characters/Council";
-import { askAllOnCouncil, type CouncilScope } from "../lib/councilOpen";
+import { askAllOnCouncil, councilOpen, openCouncil, type CouncilScope } from "../lib/councilOpen";
 
 type Mode = "idle" | "listening";
 let mode: Mode = "idle";
@@ -78,7 +78,8 @@ function send(text: string) {
   if (!t) return;
   const ui = getUi();
   if (ui.sessions.some((x) => x.id === ui.session && x.kind === "agent")) sayToAgent(t);
-  else askGrid(t);
+  // Show work only in response to this person's spoken request. Restored or background runs leave the grid clear.
+  else if (askGrid(t) && !ui.presenting && !councilOpen()) openCouncil(GRID);
 }
 
 /** a tap of Space with no recogniser to talk to: the grid's council, its line to all of them out with the caret in it */

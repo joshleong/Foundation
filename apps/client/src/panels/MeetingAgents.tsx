@@ -1,9 +1,19 @@
 import { useEffect, useRef, useState } from "react";
-import { meetingHelpers, type MeetingSeat, type MeetingVoice, type Mood } from "@foundation/protocol";
+import { GRID_PLACE, meetingHelpers, postedAgentsOf, type MeetingSeat, type MeetingVoice, type Mood } from "@foundation/protocol";
 import { Avatar } from "../characters/Avatar";
 import { seats, useRoster, type RosterCharacter } from "../characters/roster";
 import { playVoice } from "../lib/meetingAudio";
 import { api } from "../lib/api";
+import { PROVIDER_NAME, ProviderMark, providerOf } from "../characters/providers";
+import { refreshAvailable, useAvailable } from "../lib/agentsAvailable";
+import { openCouncil, selectSeat } from "../lib/councilOpen";
+import type { HuddleRoom } from "../lib/huddle";
+import { usePosted } from "../lib/posted";
+import { useActiveBoard } from "../shell/Presence";
+import { getState, usePanel } from "../state/store";
+import { toast } from "../state/ui";
+import { activeBoard } from "../sync/board";
+import { meetingCouncil, workSection } from "./meetingCouncil";
 import "./meeting.css";
 
 type Options = { kokoro: boolean; elevenlabs: boolean };
@@ -98,18 +108,106 @@ function FallbackFace({ name, talking }: { name: string; talking: boolean }) {
   </svg>;
 }
 
-export function MeetingAgents({ seats, invite }: { seats: MeetingSeat[]; invite?: (name: string, options: Pick<MeetingSeat, "helper">) => void }) {
+export type MeetingInvite = Pick<MeetingSeat, "helper" | "council" | "gridWork">;
+type Invite = (name: string, options: MeetingInvite) => void;
+type Room = Pick<HuddleRoom, "board" | "huddleId">;
+
+type Group = "Helpers" | "Council" | "Transcript";
+
+export function MeetingAgents({ room, seats, invite, close, children }: {
+  room?: Room; seats: MeetingSeat[]; invite?: Invite; close?: () => void; children?: React.ReactNode;
+}) {
+  const board = useActiveBoard();
+  const panel = usePanel(room?.huddleId);
+  const section = room ? workSection(room.board, board, panel) : "sample";
+  const [group, choose] = useState<Group>("Helpers");
   if (seats.length >= 3) return null;
-  const available = (Object.keys(meetingHelpers) as (keyof typeof meetingHelpers)[]).filter((name) =>
-    !seats.some((seat) => seat.name.toLowerCase() === name.toLowerCase()));
-  if (!available.length) return null;
-  return <div className="meeting-agents">
-    <p className="huddle-pop-note">Local agents use rules to chime in. Ask by name to hear recent actions or decisions.</p>
-    <div className="huddle-pop-choices">
-      {available.map((name) =>
-        <button key={name} type="button" className="f-pill is-agent" disabled={!invite} onClick={() => invite?.(name, { helper: name })}>
-          {name} · {meetingHelpers[name].role}
-        </button>)}
+  const selected = !section && group === "Council" ? "Helpers" : group;
+  const free = (name: string) => !seats.some((s) => s.name.toLowerCase() === name.toLowerCase());
+  const helpers = (Object.keys(meetingHelpers) as (keyof typeof meetingHelpers)[]).filter(free);
+  return <div className="meeting-agents meeting-picker">
+    <div className="meeting-groups" role="group" aria-label="Agent types">
+      {(["Helpers", "Council", "Transcript"] as const).map((g) => (g !== "Council" || section) &&
+        <button key={g} type="button" aria-pressed={selected === g} onClick={() => choose(g)}>{g}</button>)}
     </div>
+    {selected === "Helpers" && <>
+      {section && free("Sage") && <div className="meeting-picker-work">
+        <button type="button" className="f-pill is-agent" disabled={!invite}
+          onClick={() => invite?.("Sage", { helper: "Sage", gridWork: true })}>Sage · Grid</button>
+        <p className="huddle-pop-note">Try “Sage, add a note saying the test passed.” Only your direct requests can edit this Grid. Some use model credits.</p>
+      </div>}
+      {section && !free("Sage") && <p className="huddle-pop-note">Let go of Sage to switch between Grid and Decisions.</p>}
+      {!section && <p className="huddle-pop-note">Grid work is available in open meetings on a Grid you can edit.</p>}
+      {helpers.length > 0 && <>
+        <p className="huddle-pop-note">Local helpers flag decisions and follow-ups as you speak.</p>
+        <div className="huddle-pop-choices">
+          {helpers.map((name) => <button key={name} type="button" className="f-pill" disabled={!invite}
+            onClick={() => invite?.(name, { helper: name })}>{name} · {meetingHelpers[name].role}</button>)}
+        </div>
+      </>}
+    </>}
+    {selected === "Council" && section && (room
+      ? <MeetingCouncil room={room} section={section} present={seats} invite={invite} close={close} />
+      : <CouncilRows rows={exampleSeats} />)}
+    {selected === "Transcript" && (children ?? <p className="huddle-pop-note">Model agents answer from recent conversation without access to the Grid.</p>)}
   </div>;
+}
+
+type Rows = ReturnType<typeof meetingCouncil>;
+const sample = { key: "claude", name: "Claude", provider: "claude", where: "cloud", tools: true, service: "Claude", by: "", byName: "", at: 0 } as const;
+const exampleSeats = meetingCouncil("sample", {
+  sample: [{ ...sample, alias: "Wren" }],
+  [GRID_PLACE]: [{ ...sample, alias: "Rowan", key: "api:openai", provider: "chatgpt" }],
+}, { loaded: true, agents: [{ key: "claude", ready: true }, { key: "api:openai", ready: true }] }, []);
+
+function MeetingCouncil({ room, section, present, invite, close }: {
+  room: Room; section: string; present: MeetingSeat[]; invite?: Invite; close?: () => void;
+}) {
+  const posted = usePosted();
+  const available = useAvailable();
+  useEffect(() => { void refreshAvailable(); }, []);
+  const rows = meetingCouncil(section, posted, available, present);
+  function show(place: string, id?: string) {
+    close?.();
+    openCouncil(place === GRID_PLACE ? { kind: "board" } : { kind: "section", id: place });
+    if (id) selectSeat(place + ":" + id, true);
+  }
+  function ask({ name, seatId, place }: Rows[number]) {
+    const board = activeBoard();
+    if (!board || workSection(room.board, board, getState().panels[room.huddleId]) !== section)
+      return toast("Return to this meeting’s Grid to invite an agent.");
+    const current = postedAgentsOf(board.doc, place).find((a) => (a.id ?? a.key) === seatId);
+    if (!current || (current.alias?.trim() || current.name) !== name) return toast("That Council seat changed. Choose it again.");
+    invite?.(name, { gridWork: true, council: { place, seatId } });
+  }
+  if (!rows.length) return <>
+    <p className="huddle-pop-note">No agents are assigned to this section or Grid yet.</p>
+    <button type="button" className="f-pill" onClick={() => show(section)}>Open section Council</button>
+  </>;
+  return <CouncilRows rows={rows} ask={invite && ask} show={show} />;
+}
+
+function CouncilRows({ rows, ask, show }: { rows: Rows; ask?: (row: Rows[number]) => void; show?: (place: string, id: string) => void }) {
+  const faces = seats(useRoster(), rows.map((row) => row.name));
+  return <>
+    <p className="huddle-pop-note">Start with the agent’s name. Only your requests can edit this section or Grid. Its configured model may use credits.</p>
+    {rows.map((row) => {
+      const { name, agent, place, seatId, status } = row;
+      const provider = providerOf(agent);
+      const face = faces[name];
+      return <div key={place + ":" + seatId} className="meeting-agent-choice">
+        <div className="meeting-agent-portrait" aria-hidden="true">
+          {face ? <Avatar character={face} mood="idle" framing="bust" still /> : <ProviderMark provider={provider} />}
+        </div>
+        <div>
+          <strong>{name}</strong>
+          <p className="huddle-pop-note">{place === GRID_PLACE ? "Grid" : "Section"} · {PROVIDER_NAME[provider]} · {status}</p>
+        </div>
+        {status === "Council only" ? <button type="button" className="huddle-link" aria-label={"Open " + name + " in Council"}
+          disabled={!show} onClick={() => show?.(place, seatId)}>Open Council</button> :
+          status === "Ready" && <button type="button" className="f-pill is-agent" aria-label={"Invite " + name}
+            disabled={!ask} onClick={() => ask?.(row)}>Invite</button>}
+      </div>;
+    })}
+  </>;
 }

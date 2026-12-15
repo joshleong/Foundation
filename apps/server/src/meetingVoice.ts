@@ -30,7 +30,9 @@ export async function recognizeSpeech(person: string, pcm: Buffer) {
     for (let i = 0; i < samples.length; i++) samples[i] = pcm.readInt16LE(i * 2) / 32768;
     const url = pathToFileURL(moduleFile).href;
     const model = await import(url) as { transcribe: (audio: Float32Array) => Promise<string> };
-    return { text: (await model.transcribe(samples)).slice(0, 2000) };
+    // Whisper sometimes emits this marker for silence. The client skips an empty phrase.
+    const text = (await model.transcribe(samples)).trim();
+    return { text: text === "[BLANK_AUDIO]" ? "" : text.slice(0, 2000) };
   } catch {
     throw new HttpError(503, "Could not transcribe this phrase.");
   } finally {

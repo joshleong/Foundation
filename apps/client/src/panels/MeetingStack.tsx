@@ -3,6 +3,7 @@ import { IconEdit, IconLink, IconLock, IconMore } from "../chat/Icons";
 import { getState, requestSnap } from "../state/store";
 import { CamGlyph, MicGlyph, Portrait } from "./HuddleCall";
 import { HelperFace } from "./MeetingAgents";
+import { DeviceChip } from "./DeviceChip";
 import { MeetingGlyph } from "./MeetingGlyph";
 import { MeetingShare } from "./MeetingShare";
 import { MeetingReview } from "./MeetingReview";
@@ -44,6 +45,7 @@ export function MeetingStackSpecimen() {
         status={<span className="huddle-status is-live"><span className="f-dot is-ok" />Live · 2</span>}>
         <button className="huddle-ctl" disabled aria-label="Mute"><MicGlyph /></button>
         <button className="huddle-ctl" disabled aria-label="Camera off"><CamGlyph /></button>
+        <DeviceChip sample />
         <button className="f-pill huddle-leave" disabled>Leave</button>
       </MeetingDock>
     </div>

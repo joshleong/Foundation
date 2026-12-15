@@ -38,6 +38,7 @@ test("a meeting follows its portal across sections while live and keeps each int
   };
   move(a);
   const leave = join();
+  addLine(board, id, ada, "[BLANK_AUDIO]", "speech");
   addLine(board, id, ada, "Private design detail", "speech");
   move(a, 100);
   await new Promise((done) => setTimeout(done, 8));
@@ -48,6 +49,7 @@ test("a meeting follows its portal across sections while live and keeps each int
   leave();
   move(c);
   const [s] = huddleArchive(ada, board, id);
+  assert.ok(!s.lines.some(l => l.text === "[BLANK_AUDIO]"));
   const events = spans();
   assert.deepEqual(events.map((e) => e.section), [a, b]);
   assert.deepEqual(events.map((e) => e.ref?.id), [s.id, s.id]);
@@ -56,6 +58,9 @@ test("a meeting follows its portal across sections while live and keeps each int
   assert.equal(events[1].end, s.ended_at);
   assert.equal(events[0].object, id);
   assert.equal(events[1].data?.transcriptLines, 2);
+  assert.equal(events[1].data?.name, "Design review");
+  assert.equal(events[1].data?.startedAt, s.started_at);
+  assert.equal(events[0].data?.endedAt, s.ended_at);
   assert.doesNotMatch(JSON.stringify(events), /detail/);
   assert.deepEqual(spans(a, events[1].at + 1), []);
   assert.deepEqual(spans(b, 0, events[1].at - 1), []);

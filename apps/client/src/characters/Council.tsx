@@ -28,17 +28,17 @@
  * half size peeking out from behind the last agent's right side once there are agents.
  */
 
-import { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties } from "react";
+import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type CSSProperties } from "react";
 import { createPortal } from "react-dom";
 import { useSyncExternalStore } from "react";
 import type { CouncilRole, CrewAct, CrewPlan, Mood } from "@foundation/protocol";
-import { closeCouncil, councilOpen, councilSelection, keepLine, logSaid, openCouncil, placeOf, selectSeat, useCouncilLines, useCouncilOpen, useSayAllRequest, takeSayAll, answersBySeat, type SeatAnswer, type CouncilScope } from "../lib/councilOpen";
+import { closeCouncil, councilSelection, keepLine, logSaid, placeOf, selectSeat, useCouncilLines, useCouncilOpen, useSayAllRequest, takeSayAll, answersBySeat, type SeatAnswer, type CouncilScope } from "../lib/councilOpen";
 import { useCrew, boardWhere } from "../lib/crewWatch";
 import { crewIsIn, sectionOfCrew } from "../lib/sectionCrew";
 import { GRID_PLACE, usePosted, type PostedAgent } from "../lib/posted";
 import { useAvailable } from "../lib/agentsAvailable";
 import { listen, type Listening } from "../lib/voice";
-import { AllGlyph, CloseGlyph, CloudGlyph, ComputerGlyph, MicGlyph, OfflineGlyph, PlusGlyph, PopOutGlyph, SendGlyph, StopGlyph } from "../shell/glyphs";
+import { CloseGlyph, CloudGlyph, ComputerGlyph, MicGlyph, OfflineGlyph, PlusGlyph, PopOutGlyph, SendGlyph, StopGlyph } from "../shell/glyphs";
 import { CouncilGlyph } from "./CouncilGlyph";
 import { api } from "../lib/api";
 import { activeBoard } from "../sync/board";
@@ -349,16 +349,11 @@ export function useCrewOnCouncil(): ReadonlySet<string> {
   );
 }
 
-/** a person's own ask that started on the grid opens the grid's council, once per agent (2026-11-24) */
-const seenCrew = new Set<string>();
-
 /** mounted with the shell: keeps the open grid's council warm (when its agents change, a moment after) */
 export function CouncilPreload() {
   const posted = usePosted();
   const roster = useRoster();
   const crew = useCrew();
-  const board = useActiveBoard();
-  const me = board?.user.id;
   useEffect(() => {
     if (!roster.loaded) return;
     const seats = buildSeats({ kind: "board" }, posted, crew, roster, undefined, {});
@@ -366,29 +361,58 @@ export function CouncilPreload() {
     const idle = window.setTimeout(() => preloadCouncil(seats.map((s) => s.character)), 600);
     return () => window.clearTimeout(idle);
   }, [posted, roster, crew]);
-  // 2026-11-24 (Josh): the work shows over the agent's head, not in a strip over the bar. When a person's own ask starts
-  // on the grid (not in a section, nor from a section's council), the grid's council opens by itself; closed again, it
-  // stays closed for that agent
-  useEffect(() => {
-    if (!me) return;
-    for (const p of crew) {
-      if (seenCrew.has(p.crew.id)) continue;
-      seenCrew.add(p.crew.id);
-      if (p.crew.asker !== me || p.crew.status !== "working" || p.crew.lead) continue;
-      if (councilOpen() || getUi().presenting) continue;
-      const from = askedFrom(p.crew.id);
-      if (from ? from !== GRID_PLACE : sectionOfCrew(p.crew, boardWhere)) continue;
-      openCouncil({ kind: "board" });
-    }
-  }, [crew, me]);
   return null;
 }
 
 // ---------------------------------------------------------------- the view
 
-/** one line to say, typed or spoken: the only way to talk on the council (it takes the place of the bar over a head) */
-export function SayBox({ label, placeholder, onSay, focus, onClose, lead }: { label: string; placeholder: string; onSay: (text: string) => void; focus?: boolean; onClose?: () => void; lead?: React.ReactNode }) {
-  const [text, setText] = useState("");
+/** One draft for this council while the icon is folded. It never leaves this view. */
+export function useCouncilComposer() {
+  const [open, setOpen] = useState(false);
+  const [draft, setDraft] = useState("");
+  const trigger = useRef<HTMLButtonElement>(null);
+  const id = useId();
+  const close = () => {
+    setOpen(false);
+    trigger.current?.focus({ preventScroll: true });
+  };
+  return { id, open, setOpen, draft, setDraft, trigger, close };
+}
+
+type Composer = ReturnType<typeof useCouncilComposer>;
+
+export function CouncilComposeButton({ composer, to, panel, onOpen }: { composer: Composer; to: string; panel?: boolean; onOpen?: () => void }) {
+  const { open, draft, setOpen, trigger, id } = composer;
+  const title = open ? "Collapse message" : draft.trim() ? `Continue draft to ${to}` : `Write to ${to}`;
+  return (
+    <button
+      ref={trigger}
+      type="button"
+      className={`council-tool council-compose${open ? " is-on" : draft.trim() ? " has-draft" : ""}`}
+      aria-expanded={open}
+      aria-controls={open ? id : undefined}
+      aria-label={title}
+      data-tip={title}
+      data-council-compose
+      data-council-all={panel ? undefined : ""}
+      onClick={() => {
+        if (!open) onOpen?.();
+        setOpen(!open);
+      }}
+    >
+      <svg width="18" height="18" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.3" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+        <path d="M4 2.5h8a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2H8L4.5 14v-2.5H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2Z" />
+        <path d="M5.5 5.8h5M5.5 8.3h3" />
+      </svg>
+    </button>
+  );
+}
+
+/** Group messages have room for several lines. A seat's one-line input still fits over its head. */
+export function SayBox({ label, placeholder, onSay, focus, onClose, lead, composer }: { label: string; placeholder: string; onSay: (text: string) => void; focus?: boolean; onClose?: () => void; lead?: React.ReactNode; composer?: Composer }) {
+  const [line, setLine] = useState("");
+  const text = composer?.draft ?? line;
+  const setText = composer?.setDraft ?? setLine;
   const [hearing, setHearing] = useState<Listening | null>(null);
   useEffect(() => () => hearing?.cancel(), [hearing]);
   const send = (raw: string) => {
@@ -396,15 +420,17 @@ export function SayBox({ label, placeholder, onSay, focus, onClose, lead }: { la
     if (!t) return;
     onSay(t);
     setText("");
+    composer?.close();
   };
   const mic = () => {
     if (hearing) return hearing.stop();
+    const words = (t: string) => composer && text.trim() ? `${text.trimEnd()} ${t}` : t;
     setHearing(
       listen({
-        heard: setText,
+        heard: (t) => setText(words(t)),
         done: (t) => {
           setHearing(null);
-          send(t);
+          if (t.trim()) send(words(t));
         },
         failed: (m) => {
           setHearing(null);
@@ -413,9 +439,26 @@ export function SayBox({ label, placeholder, onSay, focus, onClose, lead }: { la
       }),
     );
   };
+  const field = {
+    className: "council-say-text",
+    value: text,
+    onChange: (e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) => setText(e.target.value),
+    placeholder: hearing ? "Listening…" : placeholder,
+    "aria-label": label,
+    autoFocus: focus,
+  };
   return (
     <form
-      className={`council-say${text || hearing ? " has-words" : ""}`}
+      id={composer?.id}
+      onKeyDown={(e) => {
+        if (e.key !== "Escape" || e.nativeEvent.isComposing) return;
+        e.preventDefault();
+        e.stopPropagation();
+        if (composer) composer.close();
+        else if (text) setText("");
+        else onClose?.();
+      }}
+      className={`council-say${composer ? " is-message" : ""}${text || hearing ? " has-words" : ""}`}
       data-council-say
       onSubmit={(e) => {
         e.preventDefault();
@@ -423,21 +466,20 @@ export function SayBox({ label, placeholder, onSay, focus, onClose, lead }: { la
       }}
     >
       {lead}
-      <input
-        className="council-say-text"
-        value={text}
-        onChange={(e) => setText(e.target.value)}
-        placeholder={hearing ? "Listening…" : placeholder}
-        aria-label={label}
-        autoFocus={focus}
-        onKeyDown={(e) => {
-          // Esc clears the line first, then puts it away (a line with a ✕)
-          if (e.key !== "Escape" || !onClose) return;
-          e.preventDefault();
-          if (text) setText("");
-          else onClose();
-        }}
-      />
+      {composer ? (
+        <textarea
+          {...field}
+          rows={2}
+          aria-description="Enter sends. Shift + Enter adds a line. Escape folds the draft."
+          onKeyDown={(e) => {
+            if (e.key !== "Enter" || e.shiftKey || e.nativeEvent.isComposing) return;
+            e.preventDefault();
+            if (!hearing) send(text);
+          }}
+        />
+      ) : (
+        <input {...field} />
+      )}
       <button type="button" className={`council-say-btn${hearing ? " is-live" : ""}`} aria-pressed={Boolean(hearing)} aria-label={hearing ? "Stop listening" : `Talk: ${label}`} data-tip={hearing ? "Stop and send" : "Talk instead"} data-council-mic onClick={mic}>
         <MicGlyph size={14} />
       </button>
@@ -452,7 +494,7 @@ export function SayBox({ label, placeholder, onSay, focus, onClose, lead }: { la
           </button>
         )
       ) : (
-        <button type="submit" className="council-say-btn is-send" disabled={!text.trim()} aria-label="Send">
+        <button type="submit" className="council-say-btn is-send" disabled={!text.trim() || Boolean(hearing)} aria-label="Send" data-tip="Send">
           <SendGlyph size={14} />
         </button>
       )}
@@ -777,14 +819,15 @@ export function CouncilView({ title, kind, seats, ghost, canAsk, onSay, onAdd, o
   const canvas = useRef<HTMLCanvasElement>(null);
   const root = useRef<HTMLDivElement>(null);
   const [stage, setStage] = useState<AvatarStage | null>(null);
-  const [all, setAll] = useState(false);
+  const composer = useCouncilComposer();
+  const { open: all, setOpen: setAll } = composer;
   // a tap of Space on the grid (councilOpen.askAllOnCouncil): the line to all of them, out (the bar's Ask line was here)
   const askAll = useSayAllRequest();
   useEffect(() => {
     if (!takeSayAll()) return;
     setAll(true);
     setSaying(null);
-  }, [askAll]);
+  }, [askAll, setAll]);
   // 2026-11-24 (Josh): pressing an agent turns the bar over its head into the line to it
   const [saying, setSaying] = useState<string | null>(hot ?? null);
   // the head's size before it was pressed: the bar grows up and out from there, and nothing beside it moves
@@ -992,12 +1035,7 @@ export function CouncilView({ title, kind, seats, ghost, canAsk, onSay, onAdd, o
             </button>
           )}
           {canAsk && onSay && (
-            <button type="button" className={`council-tool${all ? " is-on" : ""}`} aria-pressed={all} aria-label={seats.length ? `Speak to all ${seats.length} at once` : "Ask an agent"} data-tip={seats.length > 1 ? `Speak to all ${seats.length} at once` : seats.length ? `Speak to ${seats[0].name}` : `Ask an agent ${where}`} data-council-all onClick={() => {
-                setAll((a) => !a);
-                setSaying(null);
-              }}>
-              <AllGlyph />
-            </button>
+            <CouncilComposeButton composer={composer} to={seats.length > 1 ? `all ${seats.length} council members` : seats[0]?.name ?? "an agent"} onOpen={() => setSaying(null)} />
           )}
           {onClose && (
             <button type="button" className="council-tool" aria-label="Close council" data-tip="Close" data-kbd="Esc" data-council-close onClick={onClose}>
@@ -1008,10 +1046,13 @@ export function CouncilView({ title, kind, seats, ghost, canAsk, onSay, onAdd, o
         {all && canAsk && onSay && (
           // outside the buttons' own box (2026-11-24): opaque paper over the stage, not under it
           <div className="council-tools-say f-paper">
-            <SayBox focus label={seats.length ? "Say something to all of them" : "Ask an agent"} placeholder={seats.length > 1 ? `To all ${seats.length}…` : seats.length ? `To ${seats[0].name}…` : `What should an agent do ${where}?`} onSay={(t) => {
-                onSay(t, seats, true);
-                setAll(false);
-              }} />
+            <SayBox
+              composer={composer}
+              focus
+              label={seats.length > 1 ? `Message all ${seats.length} council members` : seats[0] ? `Message ${seats[0].name}` : "Ask an agent"}
+              placeholder={seats.length > 1 ? `To all ${seats.length}…` : seats.length ? `To ${seats[0].name}…` : `What should an agent do ${where}?`}
+              onSay={(t) => onSay(t, seats, true)}
+            />
           </div>
         )}
       </StageContext.Provider>
@@ -1162,8 +1203,8 @@ function CouncilLive({ scope }: { scope: CouncilScope }) {
     const onKey = (e: KeyboardEvent) => {
       if (e.key !== "Escape") return;
       const t = e.target as HTMLElement | null;
-      // Esc in a line clears the line first, as everywhere; in the line over a head, it then puts the line away
-      if (t?.closest(".council-say") && ((t as HTMLInputElement).value || t.closest(".council-bar-wrap"))) return;
+      // A composer handles Escape itself and returns focus to its own trigger.
+      if (t?.closest(".council-say")) return;
       // Esc closes the council and nothing else: the grid's own Esc (step up a level, reframe) waits for the next press
       e.stopPropagation();
       closeCouncil();
@@ -1239,6 +1280,7 @@ function CouncilLive({ scope }: { scope: CouncilScope }) {
         <PendingWatch key={id} id={id} session={p.session} at={p.at} />
       ))}
       <CouncilView
+        key={`${boardId}:${board?.user.id}:${placeOf(scope)}`}
         title={title}
         kind={scope.kind}
         seats={seats}

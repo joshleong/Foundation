@@ -124,6 +124,7 @@ export interface TimelineEvent {
   /**
    * More, by kind, only for readers who may have it:
    *  - chat.message / chat.ask / chat.answer: `{ body }` (the words)
+   *  - huddle: { name?, startedAt, endedAt, transcriptLines } across all visits to sections
    *  - note.audio / note.video: `{ note: MediaNoteInfo }`
    *  - agent.tool: `{ tool, ok }` · agent.code: `{ lines }` · terminal: `{ command?, exit? }`
    *  - card.*: `{ card: "note" | "table" | "media" | "map" | <panel kind>, name }`

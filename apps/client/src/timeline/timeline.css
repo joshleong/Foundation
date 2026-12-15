@@ -713,6 +713,194 @@ b.is-agent,
   text-underline-offset: 2px;
 }
 
+/* An ended meeting opens in place of the moment list. The Grid and its lanes stay on screen. */
+.tl-moment-list > .tl-said.tl-meeting-card {
+  margin-left: 0;
+  box-sizing: border-box;
+  flex: none;
+  align-items: center;
+  padding-block: var(--space-3);
+  border-radius: var(--radius-pane);
+  background: var(--color-panel);
+  box-shadow: inset 0 0 0 1px var(--color-line);
+}
+.tl-moment-list > .tl-meeting-card.is-now,
+.tl-moment-list > .tl-meeting-card:hover {
+  background: var(--color-pulse-dim);
+}
+.tl-meeting-card > svg {
+  color: var(--color-pulse);
+}
+.tl-meeting-name {
+  display: flex;
+  align-items: baseline;
+  gap: var(--space-3);
+}
+.tl-meeting-name b {
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  overflow: hidden;
+}
+.tl-meeting-name time {
+  flex: none;
+}
+.tl-meeting-card .tl-said-body {
+  color: var(--color-mist);
+  -webkit-line-clamp: 2;
+}
+.tl-body:has(.tl-meeting-player) {
+  grid-template-columns: minmax(0, 1fr) clamp(440px, 43%, 608px);
+  align-items: center;
+}
+.tl-meeting-player {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  min-width: 0;
+  gap: var(--space-3);
+  border-left: 1px solid var(--color-line);
+  padding-left: var(--space-4);
+  container: recording / inline-size;
+}
+.tl-meeting-player > header,
+.tl-meeting-tools {
+  display: flex;
+  align-items: center;
+  min-width: 0;
+  gap: var(--space-3);
+}
+.tl-meeting-player > header strong {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  font: 600 var(--text-13) / 1.4 var(--font-sans);
+}
+.tl-meeting-player > header time {
+  font-variant-numeric: tabular-nums;
+  color: var(--color-mist);
+}
+.tl-meeting-tools .tl-link,
+.tl-meeting-tools label {
+  min-height: var(--space-6);
+  cursor: pointer;
+}
+.tl-meeting-tools .tl-link {
+  color: var(--color-pulse);
+  text-decoration: none;
+}
+.tl-meeting-content,
+.tl-meeting-player > .rp-transport,
+.tl-meeting-player > p {
+  grid-column: 1 / -1;
+}
+.tl-meeting-content {
+  display: grid;
+  grid-template-columns: 45% minmax(0, 1fr);
+  gap: var(--space-3);
+  height: clamp(120px, 18dvh, 202px);
+}
+.tl-meeting-content .rp-stage,
+.tl-meeting-content .rp-lines,
+.tl-meeting-takes {
+  min-height: 0;
+  overflow-y: auto;
+  scrollbar-width: thin;
+  overscroll-behavior: contain;
+}
+.tl-meeting-content .rp-stage.is-small .rp-faces {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--space-2);
+}
+.tl-meeting-content .rp-stage.n-1.is-small .rp-faces {
+  grid-template-columns: minmax(0, 1fr);
+}
+.tl-meeting-content .rp-tile {
+  aspect-ratio: 3 / 2;
+}
+@container recording (min-width: 391px) {
+  .tl-meeting-content .rp-stage.n-3 .rp-tile.is-agent:last-child {
+    grid-column: 1 / -1;
+  }
+  .tl-meeting-content .rp-stage:not(.is-sharing):is(.n-1, .n-2, .n-3, .n-4) .rp-faces {
+    height: 100%;
+    grid-auto-rows: 1fr;
+  }
+  .tl-meeting-content .rp-stage:not(.is-sharing):is(.n-1, .n-2, .n-3, .n-4) .rp-tile {
+    aspect-ratio: auto;
+  }
+}
+.tl-meeting-content .rp-screen {
+  flex-shrink: 0;
+}
+.tl-meeting-content .rp-name {
+  display: block;
+  padding-inline: var(--space-2);
+}
+.tl-meeting-content .rp-name .rp-agent-mark {
+  display: none;
+}
+.tl-meeting-content .rp-line {
+  flex: none;
+  font-size: var(--text-12);
+  padding: var(--space-2);
+  overflow-wrap: anywhere;
+}
+.tl-meeting-content .rp-line:hover:not(.is-now) {
+  background: color-mix(in srgb, var(--color-frost) 7%, transparent);
+}
+.tl-meeting-content .rp-line.is-later {
+  opacity: 1;
+}
+.tl-meeting-content .rp-line.is-now {
+  color: var(--color-frost);
+}
+.tl-meeting-card:focus-visible,
+.tl-meeting-player :focus-visible {
+  outline: var(--ring-w) solid var(--color-pulse);
+  outline-offset: calc(-1 * var(--ring-w));
+}
+.tl-meeting-takes .rp-take-head {
+  margin-bottom: var(--space-2);
+}
+.tl-meeting-takes .rp-dim,
+.tl-meeting-takes .rp-take-head button {
+  display: none;
+}
+@container tl (max-width: 900px) {
+  .tl-body:has(.tl-meeting-player) {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .tl-band .tl-moment:has(.tl-meeting-card) {
+    display: flex;
+    border: 0;
+    padding: 0;
+  }
+  .tl-band .tl-moment:has(.tl-meeting-card) .tl-moment-head,
+  .tl-band .tl-moment:has(.tl-meeting-card) .tl-moment-list > :not(.tl-meeting-card) {
+    display: none;
+  }
+  .tl-moment:has(.tl-meeting-card) .tl-moment-list {
+    max-height: 76px;
+  }
+  .tl-meeting-player {
+    border-left: 0;
+    padding: 0;
+  }
+}
+@container recording (max-width: 390px) {
+  .tl-meeting-player > header time,
+  .tl-meeting-content .rp-line time {
+    display: none;
+  }
+  .tl-meeting-content .rp-line,
+  .tl-meeting-content .rp-stage.is-small .rp-faces {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .tl-meeting-tools {
+    gap: var(--space-2);
+  }
+}
+
 /* ---------- narrow and short ---------- */
 
 /* a short window: two rows of lanes, and the moment keeps to their height */
@@ -748,6 +936,28 @@ b.is-agent,
   }
   .tl-band .tl-gap {
     display: block;
+  }
+}
+
+@container tl (max-width: 610px) {
+  .tl-band .tl-transport {
+    flex-wrap: wrap;
+    gap: var(--space-2) var(--space-3);
+  }
+  .tl-band .tl-ranges {
+    margin-left: auto;
+  }
+  .tl-band .tl-range {
+    padding-inline: var(--space-3);
+  }
+  .tl-band .tl-close {
+    order: 1;
+  }
+}
+@container tl (max-width: 420px) {
+  .tl-band .tl-title,
+  .tl-band .tl-deck > .tl-icon {
+    display: none;
   }
 }
 

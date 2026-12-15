@@ -22,7 +22,9 @@ export function TimelinePast({ sectionId }: { sectionId: string }) {
     const m = momentOfSection(sectionId);
     if (!m) return "now";
     const p = m.tl.player;
-    return `${m.tl.key}|${p ? `${p.indexAt(m.t)}|${sampleAt(p.frames.cursors, m.t)}` : "-"}|${m.tl.historyState}`;
+    const meeting = m.tl.head.meetingIn(sectionId);
+    const frame = meeting ? `${meeting.session.id}:${Math.floor(m.t / 250)}` : "";
+    return `${m.tl.key}|${frame}|${p ? `${p.indexAt(m.t)}|${sampleAt(p.frames.cursors, m.t)}` : "-"}|${m.tl.historyState}`;
   }, [sectionId]);
   const k = useSyncExternalStore(subscribeAllHeads, key);
   if (rewinding || k === "now") return null;
@@ -42,6 +44,7 @@ function Past({ sectionId, t, tl }: { sectionId: string; t: number; tl: Timeline
 ${hide} .section-content > .obj-slot, ${hide} .section-body > .pinned-slot, ${hide} .section-body > .mini-grid, ${hide} > .section-empty, ${hide} .section-body > .section-empty { opacity: 0; pointer-events: none; }
 ${hide} .section-header .section-name, ${hide} .section-header .sec-layout, ${hide} .section-tools .sec-group:not(.sec-meta), ${hide} .sec-remove, ${hide} > .add-btn { pointer-events: none; opacity: 0.35; }${own ? `\n${hide} { box-shadow: 0 0 0 2px var(--color-pulse), var(--shadow-pane); }` : ""}`;
   const player = tl.player;
+  const timeline = tl.head.meetingIn(sectionId);
   let body: React.ReactNode;
   if (!player) {
     body = (
@@ -58,6 +61,7 @@ ${hide} .section-header .section-name, ${hide} .section-header .sec-layout, ${hi
         doc={doc}
         cursors={player.cursorsAt(t)}
         version={player.version}
+        moment={timeline && { timeline, at: t }}
         // a pointer that was over another section is drawn there, not here
         only={(c, o) => typeof c.x !== "number" || typeof c.y !== "number" || (c.x >= o.x - 1 && c.y >= o.y - 42 && c.x <= o.x + o.w && c.y <= o.y - 42 + o.h)}
       />

@@ -7,6 +7,25 @@ const evidence = process.env.MEETING_EVIDENCE;
 const browser = await chromium.launch({args:["--use-fake-device-for-media-stream","--use-fake-ui-for-media-stream","--autoplay-policy=no-user-gesture-required"]});
 const errors = [];
 const snapshot = async (page,id) => { if (evidence) await page.screenshot({path:evidence+"/"+id+".jpg",quality:88}); };
+async function settings(page) {
+  await page.getByRole("button",{name:"Device settings",exact:true}).click();
+  await page.getByRole("dialog",{name:"Device settings"}).waitFor();
+  assert.equal(await page.locator("#actions").isVisible(),false);
+  assert.ok(await page.locator("#devicePanel").evaluate(el=>{
+    const rect=el.getBoundingClientRect();
+    return rect.left>=0 && rect.right<=innerWidth && el.scrollWidth<=el.clientWidth;
+  }),"The device panel must fit its meeting");
+}
+async function changeInput(page, id, video) {
+  await page.waitForFunction(id=>document.getElementById(id+"Input").options.length>1,id);
+  const key=id==="mic"?"audio":"video";
+  const previous=await page.locator(video).evaluate((v,kind)=>v.srcObject.getTracks().find(t=>t.kind===kind).id,key);
+  await page.locator("#"+id+"Input").selectOption({index:1});
+  await page.waitForFunction(({key,video,previous})=>{
+    const tracks=document.querySelector(video).srcObject?.getTracks().filter(t=>t.kind===key);
+    return tracks?.length===1 && tracks[0].id!==previous && tracks[0].readyState==="live";
+  },{key,video,previous});
+}
 try {
   const pages=[];
   for (const [index,name] of ["Ada","Eli","Kai"].entries()) {
@@ -26,6 +45,11 @@ try {
     assert.equal(login.status(),200);
     await page.reload();
     await page.locator("#join").waitFor();
+    await settings(page);
+    assert.equal(await page.locator("#micState").textContent(),"Off");
+    assert.equal(await page.locator("#cameraState").textContent(),"Off");
+    await page.keyboard.press("Escape");
+    assert.equal(await page.evaluate(()=>document.activeElement.id),"deviceSettings");
     assert.equal(await page.locator("video").evaluateAll(els=>els.some(v=>!!v.srcObject)),false);
     if(index!==2){
       await page.locator("#mic").click();
@@ -38,6 +62,13 @@ try {
       const {me,peers}=await before.json();
       assert.ok(!peers.some(p=>p.id===me.id),"private preview should not publish presence");
       await snapshot(page,"camera-preview-"+index);
+      await settings(page);
+      assert.equal(await page.locator("#cameraState").textContent(),"Preview");
+      assert.equal(await page.locator("#micState").textContent(),"On when you join");
+      if (!index) await changeInput(page,"camera","#cameraPreview");
+      assert.equal(await page.locator("#cameraPreview").evaluate(v=>v.srcObject.getAudioTracks().length),0);
+      await snapshot(page,"team-devices-"+index);
+      await page.locator("#closeDevices").click();
     }
     await page.locator("#join").click();
     await page.locator("#controls").waitFor();
@@ -57,6 +88,36 @@ try {
     throw error;
   }
   console.log("Three real WebRTC sessions connected, including a late microphone and camera.");
+  await settings(late);
+  await snapshot(late,"team-devices-mobile");
+  await late.locator("#closeDevices").click();
+  await settings(host);
+  await changeInput(host,"mic","#stage figure.self video");
+  // A second camera might be busy. Keep the first one transmitting and
+  // restore its selected device, even when it was not the system default.
+  const first=await host.locator("#cameraInput").inputValue();
+  assert.ok(first);
+  const track=await host.locator("#stage figure.self video").evaluate(v=>v.srcObject.getVideoTracks()[0].id);
+  await host.evaluate(()=>{
+    const media=navigator.mediaDevices;
+    const capture=media.getUserMedia.bind(media);
+    media.getUserMedia=options=>{
+      media.getUserMedia=capture;
+      return Promise.reject(new DOMException("Busy","NotReadableError"));
+    };
+  });
+  await host.locator("#cameraInput").selectOption("");
+  await host.locator("#cameraError").filter({hasText:"unchanged"}).waitFor();
+  assert.equal(await host.locator("#cameraInput").inputValue(),first);
+  assert.equal(await host.locator("#stage figure.self video").evaluate(v=>v.srcObject.getVideoTracks()[0].id),track);
+  await host.locator("#cameraInput").selectOption("");
+  await host.waitForFunction(()=>!document.querySelector("#cameraError").textContent);
+  await host.locator("#more").click();
+  assert.equal(await host.locator("#devicePanel").isVisible(),false);
+  assert.equal(await host.locator("#actions select").count(),0);
+  await host.keyboard.press("Escape");
+  await connected();
+  console.log("Device settings, silent pre-join preview, live switching and failed switch recovery passed.");
   await host.locator("#text").fill("Let’s try moving a camera beside the notes.");
   await host.locator("#text").press("Enter");
   await guest.locator("#lines li").last().filter({hasText:"moving a camera"}).waitFor();

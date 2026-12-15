@@ -397,7 +397,7 @@
   border-radius: var(--radius-pane);
 }
 
-/* ---------- the device chip: a headset with a dot, and its picker ---------- */
+/* ---------- device settings ---------- */
 
 .huddle-devices {
   position: relative;
@@ -416,8 +416,24 @@
 .huddle-devices.is-warn {
   border-color: color-mix(in srgb, var(--color-warn) 40%, transparent);
 }
+.huddle-ctl.huddle-devices[aria-expanded="true"] {
+  color: var(--color-pulse);
+  background: var(--color-panel);
+}
 .huddle-device-pop {
-  width: 300px;
+  width: calc(7 * var(--h-bar));
+  box-sizing: border-box;
+  overflow-wrap: anywhere;
+}
+.huddle-device-pop .huddle-pop-head {
+  font: 600 var(--text-14) / 1.3 var(--font-sans);
+  color: var(--color-frost);
+  letter-spacing: normal;
+  text-transform: none;
+}
+.huddle-device-pop select:focus-visible {
+  outline: var(--space-1) solid var(--color-pulse);
+  outline-offset: var(--space-1);
 }
 .huddle-device {
   display: flex;
@@ -442,7 +458,8 @@
   color: var(--color-dim);
 }
 .huddle-device select {
-  height: var(--h-pill);
+  height: var(--h-control);
+  max-width: 100%;
   min-width: 0;
   padding: 0 var(--space-3);
   border-radius: var(--radius-paper);

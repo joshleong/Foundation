@@ -425,6 +425,8 @@ const live = new Map<string, LiveRun>();
 export interface CouncilTurnOpts {
   reads: boolean;
   private: boolean;
+  /** Only the person's words go on the public timeline for an in-meeting turn. */
+  meetingRequest?: string;
 }
 
 export function startRun(opts: Omit<Parameters<typeof runAgent>[0], "emit" | "signal" | "runId" | "crew"> & { lead?: CrewMember; council?: CouncilTurnOpts }): LiveRun {
@@ -486,7 +488,7 @@ export function startRun(opts: Omit<Parameters<typeof runAgent>[0], "emit" | "si
   const tl = crew ? { board: opts.boardId, section: opts.section ?? null, runId: r.id, agent: { id: crew.id, name: crew.name }, user: { id: opts.user.id, name: opts.user.name } } : null;
   // a helper's brief is its lead's, not a person's ask; a viewer's ask isn't in the board's activity, so its words stay the asker's
   const askShown = opts.lead ? true : canWrite(opts.user.id, opts.boardId) && !opts.council?.private;
-  if (tl) runStarted({ ...tl, ...(opts.lead ? {} : { ask: { shown: askShown } }) });
+  if (tl) runStarted({ ...tl, ...(opts.lead ? {} : { ask: { shown: askShown, body: opts.council?.meetingRequest } }) });
   const go = () => runAgent({ ...opts, prompt, crew, runId: r.id, emit: watch, signal: r.ctrl.signal });
   // runAgent ends every throw as an error event; this catch is the fence behind it, so nothing escapes as an unhandled rejection
   void (crew ? actorScope.run({ kind: "agent", id: crew.id, name: crew.name, for: opts.user.name, forId: opts.user.id }, go) : go())

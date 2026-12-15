@@ -115,11 +115,11 @@ test("the top bar's right end is the tools; the bottom bar is search at the left
   expect(await place()).toEqual(["float", "neuron", "full"]);
   await admin.evaluate(() => (window as any).__foundation.setState({ focusLevel: "section", activeObjectId: null }));
   await settle(admin, 300);
-  expect(await place()).toEqual(["tools", "neuron", "frame"]);
+  expect(await place()).toEqual(["tools", "neuron", "lay-grid", "lay-flow", "lay-free", "frame"]);
   // a tap of Space: the grid's council, its line to all of them out with the caret in it (the bar's Ask line was here)
   await admin.mouse.click(20, 400);
   await admin.keyboard.press("Space");
-  await expect(admin.locator(".council-tools-say input")).toBeFocused();
+  await expect(admin.locator(".council-tools-say .council-say-text")).toBeFocused();
   await expect(admin.locator(".talk-sheet")).toHaveCount(0);
   await admin.keyboard.press("Escape");
   await admin.keyboard.press("Escape");

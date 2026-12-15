@@ -64,6 +64,8 @@ test("link the Calendar invitation, then hear both voices from the timeline with
     await start.click();
     const { sessionId } = await (await session).json();
     await room.getByRole("button",{ name:"Play review" }).click({ timeout:65000 });
+    await expect(page.locator("[data-tl-band] [data-tl-meeting-player]")).toBeVisible();
+    await expect(page.locator("dialog.meeting-replay")).toHaveCount(0);
     await page.waitForFunction(() => (window as unknown as {plays:Set<string>}).plays.size === 2, undefined, { timeout:30000 });
     expect(await page.evaluate(() => (window as unknown as {captureCount:number}).captureCount)).toBe(0);
     const archive = await (await context.request.get(CLIENT + "/api/huddles/sessions/" + sessionId)).json();

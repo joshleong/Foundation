@@ -2,6 +2,72 @@
 .rp-agent-figure .meeting-face { margin-bottom: var(--space-4); }
 .meeting-example .meeting-face { width: 56px; height: 56px; }
 .meeting-agents select { max-width: 70%; }
+.meeting-agents.meeting-picker {
+  min-width: 0;
+  gap: var(--space-3);
+  grid-template-columns: minmax(0, 1fr);
+}
+.meeting-example > .meeting-picker {
+  margin-block: var(--space-4);
+  padding: var(--space-4);
+  border-radius: var(--radius-pane);
+  background: var(--color-raise);
+}
+.meeting-picker .f-pill.is-agent { color: var(--color-frost); }
+.meeting-groups {
+  display: flex;
+  padding: var(--space-1);
+  border-radius: var(--radius-pill);
+  background: var(--color-abyss);
+  box-shadow: inset 0 0 0 1px var(--color-line);
+}
+.meeting-groups button {
+  flex: 1;
+  border: 0;
+  border-radius: inherit;
+  height: var(--h-pill);
+  padding: 0 var(--space-2);
+  font: 500 var(--text-12) / 1 var(--font-sans);
+  color: var(--color-mist);
+  background: transparent;
+  cursor: pointer;
+}
+.meeting-groups button:hover { color: var(--color-frost); }
+.meeting-groups button[aria-pressed="true"] {
+  color: var(--color-frost);
+  background: var(--color-raise);
+  box-shadow: inset 0 0 0 1px var(--color-line-strong);
+}
+.meeting-picker-work {
+  display: grid;
+  justify-items: start;
+  gap: var(--space-2);
+  padding-bottom: var(--space-3);
+  border-bottom: 1px solid var(--color-line);
+}
+.meeting-picker > .f-pill { justify-self: start; }
+.meeting-agent-choice {
+  display: grid;
+  grid-template-columns: var(--h-pill) minmax(0, 1fr) auto;
+  align-items: center;
+  gap: var(--space-3);
+  color: var(--color-frost);
+  font: 500 var(--text-13) / 1.3 var(--font-sans);
+  overflow-wrap: anywhere;
+}
+.meeting-agent-portrait {
+  display: grid;
+  place-items: center;
+  width: var(--h-pill);
+  height: var(--h-pill);
+  background: var(--color-raise);
+  border-radius: var(--radius-card);
+  overflow: hidden;
+}
+.meeting-seats > .huddle-pop-check:last-child {
+  padding-top: var(--space-3);
+  border-top: 1px solid var(--color-line);
+}
 .meeting-agents {
   display: grid;
   gap: var(--space-2);
