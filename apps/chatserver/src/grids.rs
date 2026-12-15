@@ -38,6 +38,7 @@ use futures_util::{SinkExt, StreamExt};
 use serde::Deserialize;
 use serde_json::{Value, json};
 use tokio::sync::mpsc;
+use yrs::types::ToJson;
 use yrs::{
     Any, Doc, Map, Out, ReadTxn, StateVector, Transact, Update,
     updates::{decoder::Decode, encoder::Encode},
@@ -59,6 +60,8 @@ const SYNC_UPDATE: u64 = 2;
 /// the socket's close codes, as Foundation's (sync/board.ts): a role changed, the grid was made again
 const CLOSE_ROLE: u16 = 4001;
 const CLOSE_RESET: u16 = 4002;
+/// the server could not read the grid or keep a change (the WebSocket "internal error" code): the app comes back
+const CLOSE_FAILED: u16 = 1011;
 /// log rows are folded into the merged copy once this many are older than `SETTLED_MS`
 const COMPACT_AFTER: usize = 48;
 /// …and only rows this old are folded, so an instance still passing them on finds them
@@ -229,19 +232,88 @@ fn is_update(bytes: &[u8]) -> bool {
     Update::decode_v1(bytes).is_ok()
 }
 
+/// The grid's merged copy and every row of its log, read in ONE statement, so both come from one moment: read apart,
+/// a fold between the two reads (the rows gone from the log, into a copy already read) left a grid short of them.
+/// Also how many rows have settled. `None` for no such grid, or an archived one.
+async fn read_grid<'e, E: sqlx::PgExecutor<'e>>(ex: E, board: &str) -> Result<Option<(Doc, usize)>> {
+    let row: Option<(Vec<u8>, Vec<Vec<u8>>, i64)> = sqlx::query_as(
+        "select b.doc, coalesce((select array_agg(u.data order by u.seq) from grid_updates u where u.board_id = b.id), '{}'::bytea[]), \
+         (select count(*) from grid_updates u where u.board_id = b.id and u.at < $2) from grid_boards b where b.id = $1 and b.archived_at is null",
+    )
+    .bind(board)
+    .bind(now_ms() - SETTLED_MS)
+    .fetch_optional(ex)
+    .await?;
+    Ok(row.map(|(base, rows, settled)| (doc_from(&base, &rows), settled as usize)))
+}
+
 /// the grid as it stands: its merged copy with every row of the log applied (and the log folded in when it is long)
 async fn load(st: &St, board: &str) -> Result<Option<Doc>> {
-    let Some((base,)): Option<(Vec<u8>,)> = sqlx::query_as("select doc from grid_boards where id = $1 and archived_at is null").bind(board).fetch_optional(&st.db).await? else {
-        return Ok(None);
-    };
-    let rows: Vec<(i64, Vec<u8>, i64)> = sqlx::query_as("select seq, data, at from grid_updates where board_id = $1 order by seq").bind(board).fetch_all(&st.db).await?;
-    let settled = rows.iter().filter(|r| r.2 < now_ms() - SETTLED_MS).count();
-    let doc = doc_from(&base, &rows.iter().map(|r| r.1.clone()).collect::<Vec<_>>());
+    let Some((doc, settled)) = read_grid(&st.db, board).await? else { return Ok(None) };
     if settled >= COMPACT_AFTER
         && let Err(e) = compact(st, board).await {
             eprintln!("compact {board}: {e}");
         }
     Ok(Some(doc))
+}
+
+/// Maps only a server writes (boards.ts SERVER_MAPS: who is in a huddle, what an agent asked to run, who put each
+/// card on the grid, and the rest). The Yjs wire has no per-map permissions, so a change to one that came from a
+/// socket is put back the way it was, and everyone, the sender included, gets the correction. This server writes none
+/// of them itself: what a grid brought with it stays exactly as it came.
+const SERVER_MAPS: [&str; 16] = ["huddles", "machineAsks", "slack", "characters", "agents", "collections", "desktopLeave", "uploaders", "local", "localWatch", "flows", "workers", "toolRuns", "reviews", "checklists", "placed"];
+
+/// Apply a socket's update to the grid as it stands and say what puts the server's maps (and the grid's epoch, which
+/// says which grid this is) back as they were: `None` when the update left them alone. The update's own bytes are
+/// kept either way; the correction follows it.
+fn guard(doc: &Doc, update: &[u8]) -> Option<Vec<u8>> {
+    let maps: Vec<yrs::MapRef> = SERVER_MAPS.iter().map(|n| doc.get_or_insert_map(*n)).collect();
+    let meta = doc.get_or_insert_map("meta");
+    let (before, epoch): (Vec<Any>, Option<Out>) = {
+        let t = doc.transact();
+        (maps.iter().map(|m| m.to_json(&t)).collect(), meta.get(&t, "epoch"))
+    };
+    let u = Update::decode_v1(update).ok()?;
+    {
+        let mut t = doc.transact_mut();
+        let _ = t.apply_update(u);
+    }
+    let sv = doc.transact().state_vector();
+    let mut changed = false;
+    {
+        let mut t = doc.transact_mut();
+        for (m, was) in maps.iter().zip(&before) {
+            let now = m.to_json(&t);
+            if now == *was {
+                continue;
+            }
+            changed = true;
+            let (Any::Map(was), Any::Map(now)) = (was, &now) else { continue };
+            for k in now.keys().filter(|k| !was.contains_key(*k)) {
+                m.remove(&mut t, k);
+            }
+            for (k, v) in was.iter().filter(|(k, v)| now.get(*k) != Some(*v)) {
+                m.insert(&mut t, k.as_str(), v.clone());
+            }
+        }
+        let same = match (&epoch, meta.get(&t, "epoch")) {
+            (Some(Out::Any(a)), Some(Out::Any(b))) => *a == b,
+            (None, None) => true,
+            _ => false,
+        };
+        if !same {
+            changed = true;
+            match &epoch {
+                Some(Out::Any(a)) => {
+                    meta.insert(&mut t, "epoch", a.clone());
+                }
+                _ => {
+                    meta.remove(&mut t, "epoch");
+                }
+            }
+        }
+    }
+    changed.then(|| doc.transact().encode_diff_v1(&sv))
 }
 
 /// fold the settled rows of the log into the merged copy, in one transaction, removing exactly the rows folded
@@ -642,7 +714,9 @@ pub async fn archive(State(st): State<St>, headers: HeaderMap, Path(id): Path<St
     sqlx::query("update grid_boards set parent = $2 where parent = $1 and archived_at is null").bind(&id).bind(&b.parent).execute(&mut *tx).await?;
     sqlx::query("update grid_boards set archived_at = $2 where id = $1").bind(&id).bind(now_ms()).execute(&mut *tx).await?;
     tx.commit().await?;
-    hub::publish(&st, json!({ "t": "grid-reset", "board": id })).await;
+    // its windows close as for a change of who it is for (4001), never as a reset (4002): a reset tells the app to
+    // delete the device's copy, and an archived grid comes back the same grid, with what that copy still holds
+    hub::publish(&st, json!({ "t": "grid-members", "board": id })).await;
     Ok(Json(json!({ "archived": true })))
 }
 
@@ -925,7 +999,7 @@ async fn run(st: St, user: User, board: String, access: Option<bool>, socket: We
             let _ = tx.send(Out_::Bin(sync_message(SYNC_STEP1, &sv)));
         }
         _ => {
-            let _ = tx.send(Out_::Close(1011, "the grid could not be read"));
+            let _ = tx.send(Out_::Close(CLOSE_FAILED, "the grid could not be read"));
         }
     }
     if !known.is_empty() {
@@ -978,10 +1052,14 @@ async fn run(st: St, user: User, board: String, access: Option<bool>, socket: We
                     // what this window lacks: the grid's difference from what it says it has
                     SYNC_STEP1 => {
                         let Ok(sv) = StateVector::decode_v1(body) else { continue };
-                        if let Ok(Some(doc)) = load(&st, &board).await {
-                            let diff = doc.transact().encode_diff_v1(&sv);
-                            let _ = tx.send(Out_::Bin(sync_message(SYNC_STEP2, &diff)));
-                        }
+                        // a grid that can't be read is never answered with silence: the window would wait as
+                        // "connecting" for good. It closes and comes back.
+                        let Ok(Some(doc)) = load(&st, &board).await else {
+                            let _ = tx.send(Out_::Close(CLOSE_FAILED, "the grid could not be read"));
+                            break;
+                        };
+                        let diff = doc.transact().encode_diff_v1(&sv);
+                        let _ = tx.send(Out_::Bin(sync_message(SYNC_STEP2, &diff)));
                     }
                     // a change (or, answering our step 1, everything we lacked): a viewer's is dropped
                     SYNC_STEP2 | SYNC_UPDATE if writer => {
@@ -989,8 +1067,13 @@ async fn run(st: St, user: User, board: String, access: Option<bool>, socket: We
                         if body.len() <= 2 || !is_update(body) {
                             continue;
                         }
+                        // a change that wasn't kept is never passed over: the window would go on saying "live"
+                        // with an edit the server doesn't have. The socket closes (1011), the app shows the grid
+                        // as not connected with changes waiting, and its next handshake sends what is missing.
                         if let Err(e) = store(&st, &board, &conn_id, &user.id, body).await {
                             eprintln!("grid update {board}: {e}");
+                            let _ = tx.send(Out_::Close(CLOSE_FAILED, "the change could not be kept"));
+                            break;
                         }
                     }
                     _ => {}
@@ -1025,7 +1108,13 @@ async fn run(st: St, user: User, board: String, access: Option<bool>, socket: We
         }
         left
     };
-    writer_task.abort();
+    // what is still queued for this window goes out first (the close frame that says why it is closing, above all):
+    // cut off here, the app saw a dropped line where it should have read a code
+    drop(tx);
+    let mut writer_task = writer_task;
+    if tokio::time::timeout(std::time::Duration::from_secs(2), &mut writer_task).await.is_err() {
+        writer_task.abort();
+    }
     let _ = sqlx::query("delete from grid_online where conn_id = $1").bind(&conn_id).execute(&st.db).await;
     if !left.is_empty() {
         let d = base64::engine::general_purpose::STANDARD.encode(awareness_update(&left));
@@ -1033,13 +1122,32 @@ async fn run(st: St, user: User, board: String, access: Option<bool>, socket: We
     }
 }
 
-/// keep one update in the grid's log and tell every instance
+/// Keep one update in the grid's log and tell every instance. One writer at a time per grid (the grid's row is
+/// locked), so the update is checked against the grid exactly as it stands: a change to a map only the server writes
+/// is followed, in the same transaction, by what puts it back. Nothing is written into an archived grid.
 async fn store(st: &St, board: &str, conn: &str, user: &str, update: &[u8]) -> Result<()> {
     let now = now_ms();
-    let (seq,): (i64,) = sqlx::query_as("insert into grid_updates (board_id, conn_id, user_id, data, at) values ($1, $2, $3, $4, $5) returning seq").bind(board).bind(conn).bind(user).bind(update).bind(now).fetch_one(&st.db).await?;
-    sqlx::query("update grid_boards set written_at = $2 where id = $1 and written_at is null").bind(board).bind(now).execute(&st.db).await?;
-    sqlx::query("update grid_boards set updated_at = $2 where id = $1 and updated_at < $2 - 5000").bind(board).bind(now).execute(&st.db).await?;
-    hub::publish(st, json!({ "t": "grid", "board": board, "seq": seq })).await;
+    let mut tx = st.db.begin().await?;
+    let held: Option<(String,)> = sqlx::query_as("select id from grid_boards where id = $1 and archived_at is null for update").bind(board).fetch_optional(&mut *tx).await?;
+    if held.is_none() {
+        return Err(not_found("No such grid"));
+    }
+    let Some((doc, _)) = read_grid(&mut *tx, board).await? else { return Err(not_found("No such grid")) };
+    let back = guard(&doc, update);
+    let (seq,): (i64,) = sqlx::query_as("insert into grid_updates (board_id, conn_id, user_id, data, at) values ($1, $2, $3, $4, $5) returning seq").bind(board).bind(conn).bind(user).bind(update).bind(now).fetch_one(&mut *tx).await?;
+    let mut seqs = vec![seq];
+    if let Some(back) = back {
+        // the server's own row (no socket, no person): it reaches every window, the sender's too
+        let (seq,): (i64,) = sqlx::query_as("insert into grid_updates (board_id, conn_id, user_id, data, at) values ($1, '', null, $2, $3) returning seq").bind(board).bind(back).bind(now).fetch_one(&mut *tx).await?;
+        seqs.push(seq);
+        eprintln!("grid {board}: a change to a server-kept map from a socket was put back");
+    }
+    sqlx::query("update grid_boards set written_at = $2 where id = $1 and written_at is null").bind(board).bind(now).execute(&mut *tx).await?;
+    sqlx::query("update grid_boards set updated_at = $2 where id = $1 and updated_at < $2 - 5000").bind(board).bind(now).execute(&mut *tx).await?;
+    tx.commit().await?;
+    for seq in seqs {
+        hub::publish(st, json!({ "t": "grid", "board": board, "seq": seq })).await;
+    }
     Ok(())
 }
 

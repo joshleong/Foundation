@@ -615,7 +615,15 @@ async fn an_archived_grid_is_kept_and_comes_back_whole() {
     assert!(rows.iter().any(|b| b["id"] == inner.as_str() && b["parent"].is_null()), "the grid inside it goes up to where it was");
     assert_eq!(call("GET", &base, &format!("/api/boards/{id}/epoch"), &ada, None).await.0, 404);
     a.pump(800).await;
-    assert!(a.closed.is_some(), "its open windows are closed");
+    // closed as a change of who it is for, never as a reset (4002): a reset makes the app delete the device's copy,
+    // and this grid comes back the same grid
+    assert_eq!(a.closed, Some(4001), "its open windows are closed, and no device is told to drop its copy");
+    // nothing is written into it meanwhile, by a socket or a ticket for one
+    let (status, t) = call("POST", &base, "/api/ws-ticket", &ada, Some(json!({ "path": format!("/sync/{id}") }))).await;
+    if status == 200 {
+        let url = format!("{}/sync/{id}?ticket={}&epoch={epoch}", base.replace("http://", "ws://"), t["ticket"].as_str().unwrap());
+        assert!(tokio_tungstenite::connect_async(url).await.is_err(), "an archived grid has no socket");
+    }
     let (_, kept) = call("GET", &base, "/api/grids/archived", &ada, None).await;
     assert_eq!(kept["grids"][0]["id"], id.as_str());
     // nothing was removed: the document's rows and the file are still in the database
@@ -632,6 +640,165 @@ async fn an_archived_grid_is_kept_and_comes_back_whole() {
     back.pump(500).await;
     assert_eq!(back.get("objects", "o1").as_deref(), Some("kept"));
     assert_eq!(fetch(&base, &ada, &file).await, 200);
+    // the device that held it while it was archived, with an edit it never got to send, joins it again and loses
+    // nothing: the copy was not set aside, and the handshake hands over what the server lacks
+    {
+        let m = a.doc.get_or_insert_map("objects");
+        m.insert(&mut a.doc.transact_mut(), "offline", "written while it was away");
+    }
+    let mut held = Client::open_with(&base, &ada, &id, Some(&epoch), a.doc).await;
+    held.pump(800).await;
+    assert_eq!(held.closed, None, "the copy it held is still this grid's");
+    back.pump(800).await;
+    assert_eq!(back.get("objects", "offline").as_deref(), Some("written while it was away"));
+}
+
+/// A grid read while its log is being folded into its one copy is never short of the rows being folded: the copy
+/// and the log are read in one statement, from one moment.
+#[tokio::test]
+async fn a_grid_read_while_its_log_folds_is_never_short() {
+    let Some(db) = fresh_db().await else { return };
+    let base = instance(&db).await;
+    let other = instance(&db).await;
+    let ada = sign_in(&base, "ada@formindustries.co", "Ada").await;
+    let epoch = epoch_of(&base, &ada, "company").await;
+    let mut a = Client::open(&base, &ada, "company", Some(&epoch)).await;
+    a.pump(300).await;
+    let pool = sqlx::PgPool::connect(&db).await.unwrap();
+    for round in 0..6 {
+        for i in 0..60 {
+            a.set("objects", &format!("r{round}o{i}"), "card").await;
+        }
+        a.pump(1200).await;
+        // settled: the next readers fold them in, all at once, while the others are mid-read
+        sqlx::query("update grid_updates set at = at - 120000").execute(&pool).await.unwrap();
+        let mut reads = Vec::new();
+        for n in 0..24 {
+            let (base, token) = (if n % 2 == 0 { base.clone() } else { other.clone() }, ada.token.clone());
+            reads.push(tokio::spawn(async move {
+                let r: Value = reqwest::Client::new().get(format!("{base}/api/boards/company/export")).bearer_auth(token).send().await.unwrap().json().await.unwrap();
+                let doc = Doc::new();
+                let bytes = base64::engine::general_purpose::STANDARD.decode(r["update"].as_str().expect("an export")).unwrap();
+                doc.transact_mut().apply_update(Update::decode_v1(&bytes).unwrap()).unwrap();
+                doc.get_or_insert_map("objects").len(&doc.transact())
+            }));
+        }
+        for r in reads {
+            assert_eq!(r.await.unwrap(), (round + 1) * 60, "every read has every card written so far (round {round})");
+        }
+    }
+    let (rows,): (i64,) = sqlx::query_as("select count(*) from grid_updates where board_id = 'company'").fetch_one(&pool).await.unwrap();
+    assert_eq!(rows, 0, "and the log did fold");
+}
+
+/// What only a server writes (who put a card on the grid, who is in a huddle, what an agent asked to run) and which
+/// grid this is (its epoch) are not a socket's to change: a writer's change to them is put back for everyone, the
+/// sender included, and the rest of what they wrote stays (boards.ts guardServerMaps).
+#[tokio::test]
+async fn a_socket_cannot_rewrite_what_only_the_server_writes() {
+    let Some(db) = fresh_db().await else { return };
+    let base = instance(&db).await;
+    let other = instance(&db).await;
+    let boss = sign_in(&base, "boss@formindustries.co", "Boss").await;
+    let ada = sign_in(&base, "ada@formindustries.co", "Ada").await;
+    let source = Doc::new();
+    {
+        let (meta, sections, placed, asks) = (source.get_or_insert_map("meta"), source.get_or_insert_map("sections"), source.get_or_insert_map("placed"), source.get_or_insert_map("machineAsks"));
+        let mut t = source.transact_mut();
+        meta.insert(&mut t, "epoch", "ep_office");
+        sections.insert(&mut t, "s1", "Section 1");
+        placed.insert(&mut t, "o1", "user_boss");
+        asks.insert(&mut t, "m1", "ls");
+    }
+    let update = base64::engine::general_purpose::STANDARD.encode(source.transact().encode_state_as_update_v1(&StateVector::default()));
+    let (status, _) = call("POST", &base, "/api/boards/import", &boss, Some(json!({ "id": "office", "name": "Office", "update": update, "request_id": "guard-1" }))).await;
+    assert_eq!(status, 200);
+
+    let mut a = Client::open(&base, &ada, "office", Some("ep_office")).await;
+    let mut b = Client::open(&other, &boss, "office", Some("ep_office")).await;
+    a.pump(500).await;
+    b.pump(500).await;
+    assert_eq!(a.get("placed", "o1").as_deref(), Some("user_boss"));
+
+    // a writer says she placed the boss's card, invents an entry, a command an agent never asked for, and another grid
+    a.set("placed", "o1", "user_ada").await;
+    a.set("placed", "o9", "user_ada").await;
+    a.set("machineAsks", "m2", "rm -rf /").await;
+    a.set("meta", "epoch", "ep_mine").await;
+    a.set("objects", "c1", "an honest card").await;
+    // and removes one
+    let before = a.doc.transact().state_vector();
+    {
+        let m = a.doc.get_or_insert_map("machineAsks");
+        m.remove(&mut a.doc.transact_mut(), "m1");
+    }
+    let removal = a.doc.transact().encode_diff_v1(&before);
+    a.ws.send(sync(2, &removal)).await.unwrap();
+    a.pump(1500).await;
+    b.pump(1500).await;
+    let late = {
+        let mut c = Client::open(&other, &ada, "office", Some("ep_office")).await;
+        c.pump(800).await;
+        assert_eq!(c.closed, None, "the grid is still the grid it was");
+        c
+    };
+    for (who, c) in [("the sender", &a), ("someone else, on another instance", &b), ("someone who opens it later", &late)] {
+        assert_eq!(c.get("placed", "o1").as_deref(), Some("user_boss"), "{who}: who placed a card is as the server had it");
+        assert_eq!(c.get("placed", "o9"), None, "{who}: no entry of a socket's own");
+        assert_eq!(c.get("machineAsks", "m2"), None, "{who}: no ask of a socket's own");
+        assert_eq!(c.get("machineAsks", "m1").as_deref(), Some("ls"), "{who}: nothing of the server's removed");
+        assert_eq!(c.get("meta", "epoch").as_deref(), Some("ep_office"), "{who}: which grid this is");
+        assert_eq!(c.get("objects", "c1").as_deref(), Some("an honest card"), "{who}: the rest of what she wrote stays");
+    }
+    assert_eq!(epoch_of(&base, &ada, "office").await, "ep_office");
+    // a viewer's attempt never arrives at all
+    let kai = sign_in(&base, "kai@formindustries.co", "Kai").await;
+    call("POST", &base, "/api/boards/office/people", &boss, Some(json!({ "userId": kai.id, "role": "viewer" }))).await;
+    let mut k = Client::open(&base, &kai, "office", Some("ep_office")).await;
+    k.pump(400).await;
+    k.set("placed", "o1", "user_kai").await;
+    k.pump(600).await;
+    b.pump(600).await;
+    assert_eq!(b.get("placed", "o1").as_deref(), Some("user_boss"));
+}
+
+/// A change the server could not keep, or a grid it could not read, closes the socket: the window is never left
+/// saying "live" over an edit the server doesn't have. When the server can keep things again, the device's next
+/// handshake hands the change over.
+#[tokio::test]
+async fn a_change_that_cannot_be_kept_closes_the_socket_and_arrives_later() {
+    let Some(db) = fresh_db().await else { return };
+    let base = instance(&db).await;
+    let ada = sign_in(&base, "ada@formindustries.co", "Ada").await;
+    let epoch = epoch_of(&base, &ada, "company").await;
+    let mut a = Client::open(&base, &ada, "company", Some(&epoch)).await;
+    let mut b = Client::open(&base, &ada, "company", Some(&epoch)).await;
+    a.pump(400).await;
+    b.pump(400).await;
+    a.set("objects", "o1", "kept").await;
+    a.pump(400).await;
+    assert_eq!(a.closed, None);
+
+    // the log can't be written or read (the table is moved away, in this test's own database)
+    let pool = sqlx::PgPool::connect(&db).await.unwrap();
+    sqlx::query("alter table grid_updates rename to grid_updates_away").execute(&pool).await.unwrap();
+    a.set("objects", "o2", "not kept yet").await;
+    a.pump(1500).await;
+    assert_eq!(a.closed, Some(1011), "the window is told, not left saying live");
+    // a read that fails is an error, never a grid short of its log
+    assert!(call("GET", &base, "/api/boards/company/export", &ada, None).await.0 >= 500);
+    // a window asking for what it lacks is told too, not left waiting
+    let sv = b.doc.transact().state_vector().encode_v1();
+    b.ws.send(sync(0, &sv)).await.unwrap();
+    b.pump(1500).await;
+    assert_eq!(b.closed, Some(1011));
+
+    sqlx::query("alter table grid_updates_away rename to grid_updates").execute(&pool).await.unwrap();
+    let mut again = Client::open_with(&base, &ada, "company", Some(&epoch), a.doc).await;
+    again.pump(800).await;
+    let mut c = Client::open(&base, &ada, "company", Some(&epoch)).await;
+    c.pump(800).await;
+    assert_eq!((c.get("objects", "o1").as_deref(), c.get("objects", "o2").as_deref()), (Some("kept"), Some("not kept yet")));
 }
 
 /// Going back: a grid brought in, written to here, and written to meanwhile where it came from, merges with nothing

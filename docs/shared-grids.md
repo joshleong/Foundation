@@ -45,7 +45,9 @@ document stays on Foundation's own server (the list is under "What it does not d
    - `[0, 0, stateVector]` sync step 1, `[0, 1, update]` step 2, `[0, 2, update]` an update;
    - `[1, awarenessUpdate]` cursors and names.
    The server sends its step 1 and the cursors it knows; it answers a client's step 1 with step 2. Close codes:
-   `4001` this person's role changed (reconnect), `4002` the grid was made again (set the device's copy aside).
+   `4001` this person's role changed, or who the grid is for, or it was archived (reconnect; the copy is kept),
+   `4002` the grid was made again (set the device's copy aside), `1011` the server could not read the grid or
+   keep a change (reconnect; the next handshake hands over what the server lacks).
 6. A file: `POST /api/files?board=<grid>&name=<name>` with the raw bytes → `{ file: { id, url, … } }`; `GET /files/:id`.
 
 `apps/chatserver/tests/grids.mjs` is a complete client in 150 lines of the app's own libraries; start there.
@@ -85,7 +87,23 @@ Each is tested in `apps/chatserver/tests/grids.rs` (real HTTP and sockets, two i
   hands them): one Yjs update. Applied to the copy the grid came from, the two merge as two windows do.
 - **A grid is archived, never deleted** (`POST /api/boards/:id/archive { confirm: true }`, `/restore`,
   `GET /api/grids/archived`, as `gridarchive.ts`): its row, document and files are kept, its windows close, and
-  it comes back as the same grid. The company's grid is not archived.
+  it comes back as the same grid. The windows close with `4001`, never the reset code: a reset tells the app to
+  delete the device's copy, and a device that held the grid while it was away joins it again with what it never
+  got to send. Nothing is written into an archived grid. The company's grid is not archived.
+- **What only a server writes is not a socket's to change** (the Node rule, `boards.ts` `SERVER_MAPS`: who put a
+  card on the grid, who is in a huddle, what an agent asked to run, and the rest), nor is which grid this is
+  (`meta.epoch`). The Yjs wire has no per-map permissions, so a writer's change to one is put back in the same
+  transaction, and everyone, the sender included, gets the correction; the rest of what they wrote stays. Writes
+  to one grid go one at a time (its row is locked), so the check is against the grid exactly as it stands. This
+  server writes none of those maps itself: what a grid brought with it stays as it came.
+- **A grid is read from one moment**: its merged copy and its log come in one statement, so a fold of the log
+  into the copy between two reads cannot leave a window, or an export, short of the rows being folded.
+- **A change that wasn't kept is never passed over**: if the server cannot keep an update, or cannot read the
+  grid a window asks for, the socket closes with `1011` and its close frame goes out before the socket ends. The
+  app then shows the grid as not connected with changes waiting, and its next handshake sends what is missing.
+  What is left as it is on Foundation's own server: the app marks its waiting changes as sent when it answers the
+  server's step 1, before the server has stored them, so a line that drops in that instant shows nothing waiting
+  until the next handshake (which still sends them: they are in the device's copy).
 - **Only an admin sets a person's role on a grid**; that person's sockets close and come back under it.
 - What isn't a Yjs update is never stored; a bad row in the log costs only itself.
 
