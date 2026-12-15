@@ -4,6 +4,8 @@ import type { UserInfo } from "@foundation/protocol";
 import { initNight } from "@foundation/ui";
 import "@foundation/ui/tokens.css";
 import { Login } from "./login/Login";
+import { restoreMeeting } from "./login/meetingReturn";
+import { CalendarConnect } from "./settings/CalendarConnect";
 import { Shell } from "./shell/Shell";
 import { DesignPage } from "./design/DesignPage";
 import { Privacy } from "./privacy/Privacy";
@@ -64,6 +66,7 @@ function App() {
   const [arrive] = useState(() => new URLSearchParams(window.location.search).has("arrive"));
   /** the sign-in page is still dissolving over the shell */
   const [veil, setVeil] = useState(arrive);
+  const [askCalendar, setAskCalendar] = useState(false);
 
   // a new photo (shell/Profile.tsx) is who's signed in, a little changed
   useEffect(() => {
@@ -74,7 +77,10 @@ function App() {
 
   useEffect(() => {
     void whoAmI().then((r) => setUser(r.user));
-    if (arrive) window.history.replaceState(null, "", window.location.pathname + window.location.hash);
+    if (arrive && new URLSearchParams(window.location.search).has("arrive")) {
+      const meeting = FLOWFORM ? "" : restoreMeeting();
+      window.history.replaceState(null, "", window.location.pathname + meeting + window.location.hash);
+    }
   }, [arrive]);
   // flowform-server no longer knows the session (it expired, or was signed out elsewhere): the sign-in page
   useEffect(() => {
@@ -120,6 +126,7 @@ function App() {
   ) : (
     <>
       {user && <Shell user={user} route={preview ? "#/board" : route} titleActive={!signedOut} />}
+      {!FLOWFORM && user && !signedOut && askCalendar && <CalendarConnect key={user.id} onDismiss={() => setAskCalendar(false)} />}
       {(preview || !user || veil) && (
         <Login
           arriving={veil && arrive && !!user}
@@ -130,6 +137,7 @@ function App() {
           }}
           onGone={() => {
             setVeil(false);
+            setAskCalendar(true);
             // signing in from the preview goes in
             if (preview) window.location.hash = "";
           }}

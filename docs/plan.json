@@ -109,12 +109,12 @@
   "cards": [
     {
       "id": "grid-meetings",
-      "title": "Schedule a grid meeting with agents and keep its transcript in the section",
+      "title": "Meet in a section, invite the team, move video with the cursor and replay the call",
       "kind": "plan",
       "milestone": "huddles",
       "area": "huddles",
       "status": "review",
-      "body": "Prepare a movable video portal, linked notes and a calendar invitation from an agent or the grid. Verify with two people, movement and timeline history, day and night, progressive image and video checks. Include device selection and the two-party opt-in media relay when direct video fails."
+      "body": "Grid meetings support reviewed Slack, ChatForm and Google Calendar invitations, optional calendar connection at sign-in, movable video, live transcripts, agent replies and timeline replay. Use local Whisper and Kokoro or opt into ElevenLabs speech. Tested in Chromium with synthetic media and stand-in services. Check hardware and live delivery before rollout."
     },
     {
       "id": "table-spreadsheet",

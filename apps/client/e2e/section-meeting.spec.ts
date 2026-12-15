@@ -1,0 +1,258 @@
+import { test, expect, type Page } from "@playwright/test";
+import { writeFileSync } from "node:fs";
+import { CLIENT, person, waitLive } from "./helpers";
+
+const shots = "../../docs/evidence/2026-12-14_live-sections";
+const capture = (page: Page, name: string) => page.screenshot({ path: shots + "/" + name + ".jpg", quality: 88 });
+const film = process.env.MEETING_FILM;
+test.use({ launchOptions: { args: ["--use-fake-device-for-media-stream", "--use-fake-ui-for-media-stream"] } });
+
+test("Whisper transcribes the mic on the host, stops on mute and refuses audio after leaving", async ({ browser }) => {
+  const { context, page } = await person(browser, "Listener", "listener@normal.dev");
+  try {
+    const options = await (await context.request.get(CLIENT + "/api/meeting-voice")).json();
+    test.skip(!options.whisper || !options.kokoro, "Optional local models are not installed");
+    const { id } = await (await context.request.post(CLIENT + "/api/boards", { data: { name: "Voice studio" } })).json();
+    const { result } = await (await context.request.post(CLIENT + "/api/boards/" + id + "/tools/schedule_meeting", {
+      data: { name: "Mic check", starts_at: new Date(Date.now() + 3600000).toISOString(), request_id: "mic-check" },
+    })).json();
+    // Feed a Kokoro utterance as a mic track through the real worklet and recognition model.
+    await context.addInitScript(() => {
+      const devices = navigator.mediaDevices;
+      const capture = devices.getUserMedia.bind(devices);
+      devices.getUserMedia = async (constraints) => {
+        if (!constraints?.audio) return capture(constraints);
+        const ctx = new AudioContext();
+        const dest = ctx.createMediaStreamDestination();
+        Object.assign(window, { talk: async () => {
+          const response = await fetch("/api/meeting-voice/preview", {
+            method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ name: "Piper" }),
+          });
+          const sound = ctx.createBufferSource();
+          sound.buffer = await ctx.decodeAudioData(await response.arrayBuffer());
+          sound.connect(dest);
+          await ctx.resume();
+          sound.start();
+        } });
+        return dest.stream;
+      };
+    });
+    let posts = 0;
+    page.on("request", (r) => { if (r.url().includes("/api/meeting-speech/")) posts++; });
+    await page.goto(CLIENT + "/" + new URL(result.link).search + "&rafshim");
+    await waitLive(page);
+    const card = page.locator('[data-obj-id="' + result.id + '"]');
+    const notes = page.locator('[data-obj-id="' + result.transcript + '"]');
+    const path = CLIENT + "/api/meeting-speech/" + id + "/" + result.id;
+    const denied = async () => expect((await context.request.post(path, { headers: { "Content-Type": "audio/pcm" }, data: Buffer.alloc(8000) })).status()).toBe(403);
+    await denied();
+    await expect(card.getByRole("option", { name: "Whisper · English" })).toBeEnabled();
+    await card.getByLabel("Transcription").selectOption("whisper");
+    await card.getByRole("button", { name: "Camera on" }).click();
+    await card.getByRole("button", { name: "Start the huddle" }).click();
+    const talk = () => page.evaluate(() => (window as unknown as { talk(): Promise<void> }).talk());
+    await expect(card.locator(".huddle-status")).toContainText("Live");
+    await talk();
+    await expect(notes).toContainText(/next step/i, { timeout: 25000 });
+    await capture(page, "07-whisper");
+    await card.getByRole("button", { name: "Mute", exact: true }).click();
+    await talk();
+    await page.waitForTimeout(4900);
+    expect(posts).toBe(1);
+    await denied();
+    await card.locator(".huddle-leave").click();
+    await expect(card.locator(".huddle-status")).toContainText("Quiet");
+    await denied();
+  } finally {
+    await context.close();
+  }
+});
+
+test("two people record a section, talk to agents, then play the meeting from history", async ({ browser }) => {
+  test.setTimeout(135_000);
+  const ada = await person(browser, "Ada Test", "ada@normal.dev", "company", {
+    colorScheme: "light", ...(film ? { recordVideo: { dir: film, size: { width: 1440, height: 900 } } } : {}),
+  });
+  const kai = await person(browser, "Kai Test", "kai@normal.dev");
+  const page = ada.page;
+  try {
+    const { id } = await (await ada.context.request.post(CLIENT + "/api/boards", { data: { name: "Studio" } })).json();
+    const { result } = await (await ada.context.request.post(CLIENT + "/api/boards/" + id + "/tools/schedule_meeting", {
+      data: { name: "Design review", starts_at: new Date(Date.now() + 3600000).toISOString(), attendees: ["kai@normal.dev"], request_id: "design-review" },
+    })).json();
+    const link = CLIENT + "/" + new URL(result.link).search + "&rafshim";
+    if (film) console.log("Demo", result.link);
+    const { kokoro, whisper } = await (await ada.context.request.get(CLIENT + "/api/meeting-voice")).json();
+    if (film) expect(kokoro).toBe(true);
+    const played: string[] = [];
+    page.on("response", (response) => {
+      if (response.ok() && response.url().includes("/api/meeting-voice/hl_")) played.push(response.url());
+    });
+    const portal = '[data-obj-id="' + result.id + '"]';
+    const notes = '[data-obj-id="' + result.transcript + '"]';
+    const card = page.locator(portal);
+    const guest = kai.page.locator(portal);
+    // The browser supplies video and audio. Supply speech results locally so
+    // no audio goes to a recognition service during a check.
+    await kai.context.addInitScript(() => {
+      Object.assign(window, { SpeechRecognition: class {
+        onresult?: (e: unknown) => void;
+        start() {
+          Object.assign(window, { say: (transcript: string, isFinal: boolean) =>
+            this.onresult?.({ resultIndex: 0, results: [{ 0: { transcript }, isFinal }] }) });
+        }
+        stop() {}
+        abort() {}
+      } });
+    });
+    await Promise.all([page.goto(link + "&fakecam"), kai.page.goto(link)]);
+    await Promise.all([waitLive(page), waitLive(kai.page)]);
+    await expect(card).toBeInViewport();
+    if (whisper) await expect(guest.getByRole("option", { name: "Whisper · English" })).toBeEnabled();
+    await guest.getByLabel("Transcription").selectOption("browser");
+    await page.waitForTimeout(850);
+    await capture(page, "01-lobby");
+    await card.getByRole("button", { name: "Schedule", exact: true }).click();
+    for (const [service, label] of [["ChatForm", "Kai Test"], ["Slack", "#general"]]) {
+      await card.getByRole("button", { name: service, exact: true }).click();
+      const invite = card.locator("[data-meeting-invite]");
+      await expect(invite.getByLabel("Send to")).toBeVisible();
+      await invite.getByLabel("Send to").selectOption({ label });
+      await expect(invite).toContainText(result.id);
+      if (service === "Slack") await expect(invite).toContainText("Slack stand-in");
+      await capture(page, "invite-" + service);
+      if (film) await page.waitForTimeout(1700);
+      await invite.getByRole("button", { name: "Send via " + service }).click();
+      await expect(invite).toContainText("Sent to " + label);
+      await invite.getByRole("button", { name: "Back to schedule" }).click();
+    }
+    const slack = await (await ada.context.request.get("http://127.0.0.1:" + process.env.E2E_SLACK_PORT + "/_sent")).json();
+    expect(slack.sent.filter((s: { channel: string; text?: string }) => s.channel === "C0GENERAL1" && s.text?.includes(result.id))).toHaveLength(1);
+    const { channels } = await (await kai.context.request.get(CLIENT + "/api/chat")).json();
+    const dm = channels.find((c: { kind: string; members?: { name: string }[] }) => c.kind === "dm" && c.members?.some((m) => m.name === "Ada Test"));
+    const messages = await (await kai.context.request.get(CLIENT + "/api/chat/channels/" + dm.id + "/messages")).text();
+    expect(messages).toContain(result.id);
+    await card.getByRole("button", { name: "Back to room" }).click();
+    await card.getByRole("button", { name: "Start the huddle" }).click();
+    await guest.getByRole("button", { name: "Join", exact: true }).click();
+    for (const c of [card, guest]) {
+      const remote = c.locator('[data-huddle-tile]:not([data-huddle-tile="self"]) video');
+      await expect.poll(() => remote.evaluateAll((vs: HTMLVideoElement[]) =>
+        vs.some((v) => v.videoWidth > 0 && v.currentTime > 0 && (v.srcObject as MediaStream).getAudioTracks().some((t) => !t.muted && t.readyState === "live"))), { timeout: 15000 }).toBe(true);
+    }
+    await card.getByRole("button", { name: "Record", exact: true }).click();
+    await card.getByRole("button", { name: "Record everyone" }).click();
+    await expect(guest.locator(".huddle-rec")).toBeVisible();
+    const place = async (label: string) => {
+      await card.getByRole("button", { name: "Move my portal" }).click();
+      await page.getByText(label, { exact: true }).click();
+    };
+    await place("Place on grid");
+    const mine = page.locator('[data-meeting-portal="me"]');
+    const peer = kai.page.locator('[data-meeting-portal="peer"]');
+    await expect(peer).toHaveAttribute("data-mode", "pin");
+    await expect.poll(() => peer.locator("video").evaluate((v: HTMLVideoElement) => v.videoWidth)).toBeGreaterThan(0);
+    const p = (await mine.boundingBox())!;
+    const x0 = (await peer.boundingBox())!.x;
+    await page.mouse.move(p.x + p.width / 2, p.y + p.height / 2);
+    await page.mouse.down();
+    await page.mouse.move(207, 271, { steps: 15 });
+    await page.mouse.up();
+    await expect.poll(async () => Math.abs((await peer.boundingBox())!.x - x0)).toBeGreaterThan(40);
+    await capture(kai.page, "portal-pinned");
+    await place("Follow my cursor");
+    await page.mouse.move(110, 220, { steps: 15 });
+    await expect(peer).toHaveAttribute("data-mode", "follow");
+    // Wait for the sample and peer transition, not just the first mode packet.
+    await expect.poll(async () => Math.abs((await peer.boundingBox())!.x - (await mine.boundingBox())!.x)).toBeLessThan(4);
+    const x1 = (await peer.boundingBox())!.x;
+    await page.mouse.move(342, 371, { steps: 16 });
+    await expect.poll(async () => (await peer.boundingBox())!.x - x1).toBeGreaterThan(100);
+    await capture(kai.page, "portal-follow");
+    if (film) await page.waitForTimeout(1200);
+    await place("Return to room");
+    await expect(peer).toHaveCount(0);
+    for (const name of ["Piper", "Sage"]) {
+      await card.getByRole("button", { name: "Invite an agent" }).click();
+      await expect(card.getByLabel("AI voice")).toBeEnabled();
+      await expect(card.getByLabel("AI voice")).toHaveValue(kokoro ? "kokoro" : "text");
+      if (name === "Piper") {
+        await page.waitForTimeout(450);
+        await capture(page, "02-invite-agents");
+      }
+      await card.getByRole("button", { name: new RegExp(name + " ·") }).click();
+      await expect(guest.locator('[data-huddle-agent="' + name + '"]')).toBeVisible();
+      await expect(card.getByRole("dialog", { name: "Agents in the huddle" })).toHaveCount(0);
+    }
+    const say = (words: string, final = true) => kai.page.evaluate(([text, done]) =>
+      (window as unknown as { say: (text: string, done: boolean) => void }).say(text, done), [words, final] as const);
+    await say("We decided on", false);
+    await expect(card.locator(".huddle-captions")).toContainText("We decided on");
+    await expect(page.locator(notes)).not.toContainText("We decided on");
+    await say("We decided on the blue finish.");
+    await expect(page.locator(notes)).toContainText("We decided on the blue finish.");
+    await expect(page.locator(notes + " .is-agent")).toContainText("decision", { timeout: 18000 });
+    await page.waitForTimeout(kokoro ? 5700 : 1700);
+    const input = page.locator(notes + " input");
+    await input.fill("I will send the drawings tomorrow.");
+    await input.press("Enter");
+    await expect(kai.page.locator(notes)).toContainText("Ada Test down for that follow-up", { timeout: 12000 });
+    await page.mouse.move(240, 400);
+    await capture(page, "03-live-day");
+    await capture(kai.page, "04-live-night");
+    await page.waitForTimeout(kokoro ? 3900 : 1700);
+    await say("Sage, what did we decide?");
+    await expect(page.locator(notes)).toContainText("Kai Test said", { timeout: 12000 });
+    if (kokoro) {
+      await expect.poll(() => played.length).toBe(3);
+      await page.waitForTimeout(5000);
+    }
+    await card.getByRole("button", { name: "Record", exact: true }).click();
+    await card.getByRole("button", { name: "Stop recording" }).click();
+    await expect(guest.locator(".huddle-rec")).toHaveCount(0);
+    const sessions = async () => (await (await ada.context.request.get(CLIENT + "/api/huddles/" + result.id + "?board=" + id)).json()).sessions;
+    await expect.poll(async () => (await sessions())[0].media.length, { timeout: 15000 }).toBe(2);
+    await guest.locator(".huddle-leave").click();
+    await card.locator(".huddle-leave").click();
+    await expect.poll(async () => (await sessions())[0].ended_at).toBeTruthy();
+    if (kokoro) {
+      const recorded = (await sessions())[0].lines.filter((l: { audio?: boolean }) => l.audio);
+      expect(recorded).toHaveLength(3);
+      if (film) for (const l of recorded) {
+        const clip = await ada.context.request.get(CLIENT + "/api/meeting-voice/" + l.id);
+        expect(clip.headers()["content-type"]).toBe("audio/wav");
+        writeFileSync(film + "/" + l.at + "-" + l.speaker + ".wav", await clip.body());
+      }
+    }
+    await page.reload();
+    await waitLive(page);
+    await expect(page.locator(notes)).toContainText("Kai Test said");
+    await page.locator("[data-tab-time]").click();
+    const replay = page.locator("[data-tl-band] [data-meeting-replay]");
+    await expect(replay).toBeVisible();
+    await capture(page, "05-history");
+    await replay.click();
+    const dialog = page.getByRole("dialog", { name: "Meeting replay" });
+    await expect(dialog.locator("[data-rp-video]")).toHaveCount(2);
+    await expect(dialog.locator("[data-rp-take]")).toBeVisible();
+    await expect(dialog.locator("[data-rp-agent]")).toHaveCount(2);
+    await dialog.locator("[data-rp-play]").click();
+    await expect(dialog.locator("[data-rp-portal]").first()).toBeVisible({ timeout: 12000 });
+    await dialog.locator("[data-rp-play]").click();
+    await dialog.locator("[data-rp-line]").filter({ hasText: "We decided on the blue finish." }).first().click();
+    await dialog.locator("[data-rp-play]").click();
+    await expect.poll(() => dialog.locator("[data-rp-video]").evaluateAll((vs: HTMLVideoElement[]) =>
+      vs.filter((v) => v.videoWidth && !v.paused && v.currentTime > 0).length)).toBe(2);
+    if (kokoro) await expect.poll(() => dialog.locator("[data-rp-voice]").evaluateAll((as: HTMLAudioElement[]) =>
+      as.some((a) => !a.paused && a.currentTime > 0)), { timeout: 16000 }).toBe(true);
+    await capture(page, "06-replay");
+    if (film) await page.waitForTimeout(5600);
+    await page.keyboard.press("Escape");
+    await expect(dialog).toHaveCount(0);
+  } catch (err) {
+    await capture(page, "error");
+    throw err;
+  } finally {
+    await Promise.all([ada.context.close(), kai.context.close()]);
+  }
+});

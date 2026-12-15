@@ -73,6 +73,17 @@ Full OS machines (2026-11-20): a new machine's **Container / Full OS / WildOS VM
 
 ## 5. Components
 
+### Meeting in a section (2026-12-14)
+
+| Part | Decision |
+|---|---|
+| Room | Keep the work in view. The portal owns call controls, the transcript sits beside it. Use the existing live dot, REC and agent colour. |
+| Position | A person can leave their face in the room, pin it to the grid or take it along with their pointer. A pinned tile is 144 × 96 screen px, a following tile 96 × 64. Use the peer cursor layer, `--radius-pane`, `--shadow-lift` and `--text-11` on `--color-room-shade`. Arrow keys nudge the pinned face. Following passes clicks through. |
+| Invitations | Keep the date and link together in Schedule. Show one destination and a preview before a ChatForm or Slack send. Use one accent pill for confirmation, show local links as local. Calendar consent uses the same paper and actions at sign-in and in Settings, with a clear way to skip. |
+| Conversation | Agent seats use `--color-agent`. Say which topics may prompt a reply. Show the speaker's name on every line. A person decides who joins and when to record. |
+| Voices | The voice choice belongs to the next invitation, with an explicit cost notice for API use. A recorded reply keeps its sound. When no character is assigned, the agent has its own two-tone face in `--color-crew-*` with a speaking indicator. |
+| Playback | Open the existing replay from the meeting in the timeline or archive. Keep video, transcript and the section on one clock. The paper surface uses `--color-abyss`, a `--space-3` gutter and an always reachable close action. |
+
 | Component | Rules |
 |---|---|
 | **The floor** | The top bar, side pane, an open session and search sit on the grid's paper: transparent, the dots running underneath, ink straight on the paper (raised fills only for the plan card, composer, search field and the current tab/row). The cards stop where the floor is, cut clean at a pane's edge and under the top bar: no fade (2026-11-09, Josh: "not fade the edge, just provide a line … more like a VS Code panel"). Each edge is a hairline in `--color-line`, always there: the side pane's and a session's right edge, search's left, the top bar's foot. The view slides by half a pane's width as it opens, so what you were looking at stays in the middle of what's left, and framing (0, F) fits into that space. A pane's hairline is its sash, as in an editor: a 9 px grab area over it, `col-resize`; under the pointer (after 120 ms) and while dragging, the line turns `--color-pulse` and doubles to 2 px; double-click resets; the widths are remembered. The grid keeps at least 440 px of open paper: when it wouldn't, the side pane folds, then search closes; when you open the side pane yourself, it stays and the session narrows instead (then search closes, then the pane narrows) |

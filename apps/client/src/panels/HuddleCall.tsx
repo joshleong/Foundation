@@ -13,7 +13,8 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { AnimatePresence, motion } from "motion/react";
 import { springs } from "@foundation/ui";
-import type { Mood } from "@foundation/protocol";
+import { meetingHelpers, type Mood } from "@foundation/protocol";
+import { HelperFace, MeetingAgents, useVoiceChoice, VoiceChoice } from "./MeetingAgents";
 import { leaveHuddle, type AgentSeat, type HuddleRoom, type RoomView } from "../lib/huddle";
 import { applySpeaker, onSpeaker } from "../lib/media";
 import { DeviceChip } from "./DeviceChip";
@@ -138,10 +139,10 @@ function AgentTile({ seat, character, talking }: { seat: AgentSeat; character: P
   return (
     <div className={`huddle-tile is-agent${talking ? " is-talking" : ""}`} data-huddle-agent={seat.name} data-mood={mood}>
       <div className="huddle-agent-figure">
-        <Avatar character={character} mood={mood} framing="bust" />
+        {seat.helper ? <HelperFace name={seat.name} talking={talking} /> : <Avatar character={character} mood={mood} framing="bust" />}
       </div>
       <span className="huddle-name">
-        <span className="huddle-agent-mark">Agent</span>
+        <span className="huddle-agent-mark">{seat.helper ? meetingHelpers[seat.helper].role : "Agent"}</span>
         {seat.name}
         {seat.state === "thinking" && <i> · thinking</i>}
       </span>
@@ -223,23 +224,30 @@ function CodexInvite({ invite }: { invite: (name: string) => void }) {
 export function CallControls({ room, view, agentChoices = [], onPlace, extra }: { room: HuddleRoom; view: RoomView; agentChoices?: string[]; onPlace?: () => void; extra?: React.ReactNode }) {
   const [pop, setPop] = useState<"rec" | "agent" | null>(null);
   const [agentName, setAgentName] = useState("");
+  const [topics, setTopics] = useState("");
+  const grid = !FLOWFORM && room.board !== "chat";
+  const choice = useVoiceChoice(grid && pop === "agent");
   const recording = view.recording;
   const toggle = (k: typeof pop) => setPop((p) => (p === k ? null : k));
   const share = () => {
     if (view.screen) return room.stopShare();
     room.startShare().catch((e: Error) => e.name !== "NotAllowedError" && e.name !== "AbortError" && toast(e.message, "bad"));
   };
-  const invite = (name: string) => {
+  const invite = (name: string, local?: Pick<AgentSeat, "helper">) => {
     if (!name.trim()) return;
+    if (grid && !choice.options) return toast("Checking available voices…");
+    if (grid && choice.voice === "elevenlabs" && !choice.confirmed) return toast("Confirm ElevenLabs usage for this invitation.");
+    const cues = topics.split(",").map((s) => s.trim()).filter(Boolean);
     room
-      .inviteAgent(name.trim())
-      .then(() => setPop(null))
+      .inviteAgent(name.trim(), grid ? {
+        ...(local ?? (cues.length ? { topics: cues } : {})), voice: choice.voice, confirmVoice: choice.confirmed,
+      } : undefined)
+      .then(() => { setPop(null); setTopics(""); setAgentName(""); })
       .catch((e: Error) => toast(e.message, "bad"));
-    setAgentName("");
   };
   const speaking = view.agents.some((a) => a.state !== "listening") || Boolean(view.talking);
   return (
-    <div className="huddle-controls huddle-call-controls">
+    <div className={`huddle-controls huddle-call-controls${grid ? " is-grid-call" : ""}`}>
       <button className={`huddle-ctl${view.muted ? " is-off" : ""}`} data-tip={view.muted ? "Unmute" : "Mute"} aria-label={view.muted ? "Unmute" : "Mute"} onClick={() => room.setMuted(!view.muted)}>
         {view.muted ? <MicOffGlyph /> : <MicGlyph />}
       </button>
@@ -285,19 +293,26 @@ export function CallControls({ room, view, agentChoices = [], onPlace, extra }: 
         </button>
         <AnimatePresence>
           {pop === "agent" && (
-            <motion.div className="huddle-pop f-glass" role="dialog" aria-label="Agents in the huddle" initial={{ opacity: 0, y: 6, scale: 0.97 }} animate={{ opacity: 1, y: 0, scale: 1 }} exit={{ opacity: 0, y: 4, scale: 0.98 }} transition={{ type: "spring", ...springs.pop }}>
-              <p className="huddle-pop-note">Say an agent's name to ask it. When you’re alone with one agent, it answers without a mention.</p>
-              {!FLOWFORM && !view.agents.some((a) => a.name.toLowerCase() === "codex") && <CodexInvite invite={invite} />}
+            <motion.div className={`huddle-pop f-glass${grid ? " meeting-seats wheel-own" : ""}`} role="dialog" aria-label="Agents in the huddle" initial={{ opacity: 0, y: 6, scale: 0.97 }} animate={{ opacity: 1, y: 0, scale: 1 }} exit={{ opacity: 0, y: 4, scale: 0.98 }} transition={{ type: "spring", ...springs.pop }}>
+              {grid && view.agents.length < 3 && <VoiceChoice choice={choice} />}
+              {grid && <MeetingAgents seats={view.agents} invite={choice.options ? invite : undefined} />}
               {view.agents.map((a) => (
                 <div key={a.name} className="huddle-pop-row">
                   <span>
                     <b>{a.name}</b> · {a.state}
+                    {a.voice === "kokoro" ? " · Kokoro" : a.voice === "elevenlabs" ? " · ElevenLabs" : ""}
+                    {a.helper ? " · " + meetingHelpers[a.helper].role : a.topics && " for " + a.topics.join(", ")}
                   </span>
                   <button className="huddle-link" onClick={() => void room.dismissAgent(a.name).catch((e: Error) => toast(e.message, "bad"))}>
                     Let go
                   </button>
                 </div>
               ))}
+              {view.agents.length < 3 && <>
+              {grid && <div className="huddle-pop-head">Model agents</div>}
+              <p className="huddle-pop-note">{grid ? "A name or topic can send recent lines to the model and use credits. Alone with one model and no topics, every line asks it." : "Say an agent’s name to ask it. Alone with one agent, every line asks it."}</p>
+              {grid && <input className="meeting-topics" aria-label="Topics for this model agent" placeholder="Optional topics, comma separated" value={topics} onChange={(e) => setTopics(e.target.value)} maxLength={230} />}
+              {!FLOWFORM && !view.agents.some((a) => a.name.toLowerCase() === "codex") && <CodexInvite invite={invite} />}
               <div className="huddle-pop-choices">
                 {agentChoices
                   .filter((n) => (FLOWFORM || n.toLowerCase() !== "codex") && !view.agents.some((a) => a.name.toLowerCase() === n.toLowerCase()))
@@ -317,7 +332,9 @@ export function CallControls({ room, view, agentChoices = [], onPlace, extra }: 
                 }}
               >
                 <input value={agentName} onChange={(e) => setAgentName(e.target.value)} placeholder="An agent's name" aria-label="Agent's name" />
+                {grid && <button className="f-pill is-agent" disabled={!agentName.trim()}>Invite</button>}
               </form>
+              </>}
               <label className="huddle-pop-check">
                 <input type="checkbox" checked={view.voice} onChange={(e) => room.setVoice(e.target.checked)} />
                 Speak agents' answers aloud here

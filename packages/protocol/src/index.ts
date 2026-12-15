@@ -989,13 +989,37 @@ export interface HuddleLine {
   speaker: string;
   text: string;
   source: "speech" | "typed" | "system" | "agent";
+  /** Generated speech kept during a recorded stretch, served under the session's access rules. */
+  audio?: boolean;
 }
 
-/** messages on the huddle socket (/huddle/:board/:huddle) — signalling only; media is peer to peer */
+/** Grid world coordinates. A pin names the face's centre, follow names the pointer tip. */
+export interface MeetingPortal {
+  mode: "pin" | "follow";
+  x: number;
+  y: number;
+}
+
+export const meetingHelpers = {
+  Piper: { role: "Actions", topics: ["action item", "action items", "follow up", "follow-up", "I will", "I'll", "next steps"] },
+  Sage: { role: "Decisions", topics: ["we agreed", "we decided", "let's go with", "decision", "decisions", "we chose"] },
+} as const;
+
+export type MeetingVoice = "kokoro" | "elevenlabs" | "text";
+export interface MeetingSeat {
+  name: string;
+  by: string;
+  state: "listening" | "thinking" | "talking";
+  helper?: keyof typeof meetingHelpers;
+  topics?: string[];
+  voice?: MeetingVoice;
+}
+
 export type HuddleWire =
+  | { t: "portal"; id: string; position: MeetingPortal | null }
   | { t: "relay"; id: string; on: boolean }
   | { t: "media"; from: string; packet: { kind: "video" | "audio"; key: boolean; time: number; data: string } }
-  | { t: "welcome"; you: string; peers: Array<{ id: string; name: string; color: string; sending: boolean; noRec?: boolean }>; ice: unknown[] }
+  | { t: "welcome"; you: string; peers: Array<{ id: string; name: string; color: string; sending: boolean; noRec?: boolean; muted?: boolean; camOff?: boolean }>; ice: unknown[] }
   | { t: "peer-joined"; id: string; name: string; color: string; sending: boolean }
   | { t: "peer-left"; id: string }
   | { t: "peer-state"; id: string; sending: boolean; muted?: boolean; camOff?: boolean; /** "don't record me": their recorder never starts */ noRec?: boolean }
@@ -1009,9 +1033,9 @@ export type HuddleWire =
   /** server → all: who shares now (null: nobody); `stream` is the shared MediaStream's id on that peer's connection */
   | { t: "sharing"; id: string | null; by: string | null; stream?: string }
   /** server → all: the agents seated in the room and what each is doing */
-  | { t: "agents"; agents: Array<{ name: string; by: string; state: "listening" | "thinking" | "talking" }> }
+  | { t: "agents"; agents: MeetingSeat[] }
   /** server → all: an agent's answer, for every client to speak aloud (speechSynthesis, locally) */
-  | { t: "agent-says"; name: string; text: string; id: string }
+  | { t: "agent-says"; name: string; text: string; id: string; voice?: MeetingVoice }
   /** server → all: a person pressed Stop: stop speaking now */
   | { t: "agent-hush" }
   /** server → all: a channel's huddle ended (the last person left); the socket closes after */

@@ -1,0 +1,41 @@
+.calendar-sheet {
+  box-sizing: border-box;
+  width: min(100%, calc(var(--space-6) * 17));
+  padding: var(--space-6);
+  border: 0;
+  border-radius: var(--radius-pane);
+  background: var(--color-abyss);
+  box-shadow: var(--shadow-pane);
+}
+dialog.calendar-sheet {
+  margin: auto;
+  max-width: calc(100% - var(--space-7));
+  max-height: calc(100% - var(--space-7));
+}
+.calendar-sheet::backdrop { background: var(--scrim); }
+.calendar-controls {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-3);
+  color: var(--color-frost);
+  font: 400 var(--text-13) / 1.5 var(--font-sans);
+  overflow-wrap: anywhere;
+}
+.calendar-controls h2 {
+  margin: 0;
+  font: 600 var(--text-16) / 1.3 var(--font-sans);
+}
+.calendar-controls p { margin: 0; color: var(--color-mist); max-width: 62ch; }
+.calendar-controls b { font-weight: 600; color: var(--color-frost); }
+.calendar-controls [role=alert] { color: var(--color-bad); }
+.calendar-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-3);
+  margin-top: var(--space-2);
+}
+.calendar-actions:empty { display: none; }
+.calendar-actions .f-pill { height: auto; min-height: var(--h-control); }
+@media (pointer: coarse) {
+  .calendar-actions .f-pill { min-height: var(--touch-min); }
+}

@@ -25,6 +25,7 @@ import { SETTINGS_TABS, goSettings, setStartsOn, startsOn, type Place, type Sett
 import { useCapabilities } from "../lib/capabilities";
 import { PeopleSection } from "./PeopleSection";
 import { ChatServerSetting } from "./ChatServerSetting";
+import { CalendarConnect } from "./CalendarConnect";
 import { SoundSetting, TellSetting } from "../chat/TellSetting";
 import { PlacesTab } from "./PlacesTab";
 import { RemoteSetupTab } from "./RemoteSetupTab";
@@ -223,6 +224,8 @@ function GeneralTab({ user }: { user: UserInfo }) {
           />
         </Row>
       </Group>
+
+      {!FLOWFORM && <CalendarConnect />}
 
       <Group title="When Foundation opens" note="Kept on this device.">
         <Row name="Open on" detail="Today is the Shiba, your todos and the company's apps.">

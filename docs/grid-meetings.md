@@ -4,17 +4,41 @@ Add a Huddle in a section and choose **Schedule**, or ask a grid agent to set up
 
 A person presses Start or Join. Everyone with grid access can watch or listen to a grid huddle. The browser's speech service may send audio off-device when the mic is on. Speech support varies. Type in Notes or on the transcript card when recognition is unavailable. The card follows the latest session. The portal's Archive holds previous sessions. Audio/video recording is a separate action. Move the portal using its card bar. The transcript stays in its section and can be moved independently.
 
+## Live portals and playback
+
+**Move my portal** is beside the in-call controls. **Place on grid** puts your video beside the call. Drag it or use the arrow keys. Shift moves it farther. **Follow my cursor** tracks your pointer on the grid. **Return to room** removes the floating face. Each participant controls their own placement. Other joined people in the same room see its position. The floating video is muted because the call already carries the audio.
+
+Choose **Record → Record everyone** to start a recording. Everyone sees REC and can opt out with **Don't record me**. Opting out stops future media and portal samples for that person. It does not erase earlier clips, turn off transcription or hide your contributions to the grid. Choose **Off** for mic transcription before joining if you want to speak without transcribing your mic.
+
+Stop recording and let each browser finish uploading before closing it. After everyone leaves, open the meeting in the section or grid timeline and choose **Replay meeting**. It is also in the room's **Archive**. Select a line to seek. The clock keeps the cameras, microphone clips, screen shares, recorded agent voices, transcript and recorded section in time. In the section view, moving portrait markers represent portals while the stage plays the footage. **Sound** mutes all recorded audio. The grid snapshot shows only lines reached by the replay clock.
+
 ## Agents
+
+- Choose **Invite an agent**. The two built-in helpers use local rules. Piper listens for commitments such as “I will send that tomorrow.” Sage picks up decisions such as “We decided on the blue finish.” Ask “Sage, what did we decide?” for a recap. They use the last 40 transcript lines and never call a language model.
+- For a model agent, optionally give up to five short comma-separated topics. A name or matching phrase in a person's finished line can prompt one answer. An explicit name takes priority. Interim captions, system messages and other agent replies cannot trigger turns. Busy rooms rate-limit replies. A model can receive recent transcript lines and use paid credits.
+- Choose **AI voice** before inviting each agent. **Kokoro · local** is the default when installed. **ElevenLabs · API** requires confirmation for that seat and uses paid credits on each generated reply. **Text only** keeps answers silent. Muting a speaker on your own device does not stop generation for others. **Stop** interrupts a turn for the room. Remove a seat with **Let go**. The next session starts without those seats.
 
 - With an OpenAI key and model configured in Settings → Agents, choose Council → Add agent → ChatGPT → Name → Use Codex for meetings. That sets the alias Codex and selects Builder. The seat uses the team's configured OpenAI model. It has no connection to a particular Codex desktop session.
 - In the portal choose Invite an agent → Codex. Recent transcript lines go to OpenAI for spoken answers. Address the agent by name. With one participant and one agent, the agent can respond without a mention. The spoken path has no tools. Use the grid builder to change the grid.
 - The board tool `schedule_meeting` requires `name`, `starts_at` (ISO with offset) and `request_id`. Optional fields are `section`, `duration_minutes` (5–720, default 30), `attendees` (up to 40 emails) and `huddle` for an existing grid portal. Reuse the request ID for a retry. The result includes `id`, `transcript`, `section`, `link` and draft status. The tool never sends. Use `huddle_transcript` with the portal id to read the archive. Use `open_huddle` for an unscheduled call.
 
+## Speech on the Foundation host
+
+When the host has both models installed, English-language browsers default to Whisper in the lobby. Kokoro is the default for new agent invitations. Each person can change their transcription choice before joining.
+
+Run `npm run voice:install` in the source checkout on the host. This installs optional dependencies in `scripts/meeting-voice` and downloads pinned models to `.tools`. The full-precision [Kokoro model](https://huggingface.co/onnx-community/Kokoro-82M-v1.0-ONNX) and quantized [Whisper base English model](https://huggingface.co/Xenova/whisper-base.en) use about 403 MB of weights. They run on the host CPU with remote model loading disabled. No model runs during installation. Set `FOUNDATION_KOKORO=0` or `FOUNDATION_WHISPER=0` to disable either. The optional models are separate from the desktop download.
+
+In the lobby, choose **Whisper · English** for local recognition. Inspired by [Hex](https://github.com/anomalyco/hex), this uses a local model directly. On a shared deployment, “local” means the Foundation server. The browser sends short 16 kHz mono phrases there when you speak. It discards silence and ends each phrase after a pause or 12 seconds. Whisper returns final text only. Mic chunks are not archived by the recognizer. **Browser** uses your browser's recognition service, which may send audio to its provider. **Off** leaves typed notes available. Switching off transcription does not turn off call audio or recording.
+
+For API speech set `ELEVENLABS_API_KEY` and `ELEVENLABS_VOICE_ID` in the server environment and restart the host. The [ElevenLabs speech endpoint](https://elevenlabs.io/docs/api-reference/text-to-speech/convert) receives the reply text with the multilingual v2 model. The host generates a single clip per answer and shares it across listeners. Recorded clips stay with their line. Otherwise a small memory cache releases them within a minute. The replay never calls a voice provider. Unavailable speech falls back to text.
+
 ## Calendar and connectivity
+
+See [Google Calendar setup and sign-in](calendar-connection.md) for per-person authorization and [Slack and ChatForm invitations](meeting-invites.md) for the preview and send steps. Each destination requires a deliberate send. Google invitations do not guarantee acceptance.
 
 Use a shared HTTPS client address in `FOUNDATION_CLIENT_URL` with a reachable Foundation server. Localhost links are local previews. Set `FOUNDATION_ICE_SERVERS` to a JSON array of RTCIceServer entries including a TURN relay for networks where direct connections fail. Calls use the existing peer mesh. Test across the actual networks before a review.
 
-On a shared HTTPS deployment an editor can download an .ics draft and invite guests through their calendar. Downloading sends nothing. For direct delivery configure the server with an organizer's Google OAuth credentials. Enable the Calendar API, authorize the calendar.events scope for offline access, and supply these environment variables outside the repository.
+On a shared HTTPS deployment an editor can download an .ics draft and invite guests through their calendar. Downloading sends nothing. For an optional managed organizer configure the server with that organizer's Google OAuth credentials. Enable the Calendar API, authorize the calendar.events scope for offline access, and supply these environment variables outside the repository.
 
 | Variable | Value |
 | --- | --- |
@@ -34,6 +58,10 @@ Foundation tries a direct call first. If a peer is still connecting after three 
 The relay needs a secure context with WebCodecs and audio and video track processors and generators. It is intended for small rooms. It uses one VP8 encoder per participating camera, up to 640 × 480 at about 15 fps, and Opus audio. Each sender has a traffic budget and slow consumers drop frames. Relayed packets are transient. The existing, separately controlled recording and transcript features still apply.
 
 ## Server
+
+- GET `/api/meeting-voice` returns available providers. POST `/api/meeting-voice/preview` accepts a local helper name. GET `/api/meeting-voice/:line` checks the session audience and serves that reply's audio.
+- POST `/api/meeting-speech/:board/:portal` accepts at most 384,000 bytes of signed 16-bit little-endian PCM from a signed-in, joined, unmuted participant. The client delivers recognized text as an ordinary speech line.
+- POST `/api/huddles/:id/agents` accepts `board`, `name`, an optional local `helper` or model `topics`, and `voice` (`kokoro`, `elevenlabs` or `text`). Paid speech requires `confirmVoice: true` and a joined editor.
 
 - GET `/api/boards/:id/meetings/:portal` returns the draft, link and delivery state for a human grid editor. The attendee list lives in the server database and is absent from the shared card. An agent prompt containing addresses follows the usual agent conversation rules.
 - POST the same path plus `/send` with the reviewed `revision`, `link`, `confirm: true` and `request_id`. The server checks the current person, board, active section, designated organizer and exact draft. It serializes delivery and uses a stable provider event ID. A retry after success returns the original sent time.

@@ -43,6 +43,7 @@ import { TOP_BAR, floorInsets, getUi, useUi } from "../state/ui";
 import { HudRight, HudSearch, ToolPill } from "../shell/GridToolbar";
 import { useCouncilOpen } from "../lib/councilOpen";
 import { PeerCursors } from "../shell/Presence";
+import { MeetingPortals } from "../panels/MeetingPortals";
 import { CrewCursors, CrewFollow, CrewGuide } from "../shell/Crew";
 import { LevelBar } from "../shell/LevelBar";
 import { PortWires } from "../shell/AgentLayer";
@@ -247,9 +248,26 @@ export function GridViewport({ boardName }: { boardName?: string } = {}) {
   }, [camera, zoom]);
 
   useEffect(() => {
-    const unsubs = [camera.onChange(applyCamera), zoom.onChange(applyCamera)];
+    // Pan X, pan Y and zoom step in one spring tick. Publish one complete
+    // transform to cursor followers and video portals before the next paint.
+    // Immediate sets (including drag and reduced motion) stay synchronous.
+    let queued = false;
+    const changed = () => {
+      if (holdCamera.current || queued) return;
+      if (!camera.x.restless && !camera.y.restless && !zoom.restless) return applyCamera();
+      queued = true;
+      queueMicrotask(() => {
+        if (!queued) return;
+        queued = false;
+        applyCamera();
+      });
+    };
+    const unsubs = [camera.onChange(changed), zoom.onChange(changed)];
     applyCamera();
-    return () => unsubs.forEach((u) => u());
+    return () => {
+      queued = false;
+      unsubs.forEach((u) => u());
+    };
   }, [camera, zoom, applyCamera]);
 
   // ----- shader background -----
@@ -1204,6 +1222,7 @@ export function GridViewport({ boardName }: { boardName?: string } = {}) {
         {/* what agents did: this window follows the grid's marks (the cards draw them), and one run's path */}
         <TrailLayer />
         <PeerCursors />
+        <MeetingPortals />
         <CrewCursors />
       </div>
       </div>

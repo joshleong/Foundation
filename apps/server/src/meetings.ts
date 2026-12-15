@@ -12,6 +12,7 @@ import { requireBoard } from "./members.ts";
 import { requireWriter } from "./roles.ts";
 import { HttpError, readJson, type Req, type Router } from "./http.ts";
 import { audit } from "./audit.ts";
+import { calendarAccess, calendarRoutes, calendarStatus, sharedHttps } from "./calendar.ts";
 
 export const meetingInput = z.object({
   section: z.string().optional(),
@@ -45,7 +46,7 @@ export function saveMeeting(board: string, portal: string, input: z.infer<typeof
 }
 
 type Draft = { startsAt: number; durationMinutes: number; name: string; attendees: string[]; revision: string };
-function review(req: Req) {
+export function review(req: Req) {
   const user = requirePerson(req, "Reviewing a calendar invitation");
   const { id: board, portal } = req.params;
   requireBoard(user, board);
@@ -57,29 +58,18 @@ function review(req: Req) {
   const row = one<{ draft: string; sent_at: number | null; sending: number | null }>("select * from grid_meetings where board=? and portal=?", board, portal);
   const draft: Draft | null = row ? JSON.parse(row.draft) : null;
   const link = meetingLink(board, portal);
-  const u = new URL(link);
-  const shareable = u.protocol === "https:" && !/^(localhost|127\.|0\.0\.0\.0|\[::1\])/.test(u.hostname);
-  const { FOUNDATION_CALENDAR_ORGANIZER: organizer, GOOGLE_CALENDAR_CLIENT_ID, GOOGLE_CALENDAR_CLIENT_SECRET, GOOGLE_CALENDAR_REFRESH_TOKEN } = process.env;
-  const canSend = Boolean(shareable && organizer && organizer.toLowerCase() === user.email.toLowerCase() && GOOGLE_CALENDAR_CLIENT_ID && GOOGLE_CALENDAR_CLIENT_SECRET && GOOGLE_CALENDAR_REFRESH_TOKEN);
-  return { user, board, portal, draft, link, shareable, canSend, sentAt: row?.sent_at ?? null, sending: (row?.sending ?? 0) > Date.now() - 60000 };
+  const shareable = sharedHttps(link);
+  const calendar = calendarStatus(user);
+  const canSend = shareable && (calendar.managed || (calendar.available && calendar.connected));
+  return { user, board, portal, draft, link, shareable, canSend, canConnect: calendar.available, sentAt: row?.sent_at ?? null, sending: (row?.sending ?? 0) > Date.now() - 60000 };
 }
 
-async function googleEvent(board: string, portal: string, draft: Draft, link: string) {
-  const token = await fetch("https://oauth2.googleapis.com/token", {
-    method: "POST", redirect: "error", signal: AbortSignal.timeout(12000),
-    body: new URLSearchParams({
-      grant_type: "refresh_token", client_id: process.env.GOOGLE_CALENDAR_CLIENT_ID!,
-      client_secret: process.env.GOOGLE_CALENDAR_CLIENT_SECRET!, refresh_token: process.env.GOOGLE_CALENDAR_REFRESH_TOKEN!,
-    }),
-  });
-  if (!token.ok) throw new HttpError(502, "Could not connect to Google Calendar. Check the calendar credentials.");
-  const { access_token } = await token.json() as { access_token?: string };
-  if (!access_token) throw new HttpError(502, "Google Calendar did not authorize this invitation.");
+async function googleEvent(board: string, portal: string, draft: Draft, link: string, access: string) {
   // The same portal has one provider event id, even after a lost response or a server restart.
   const id = createHash("sha256").update(JSON.stringify([board, portal, link])).digest("hex");
   const event = await fetch("https://www.googleapis.com/calendar/v3/calendars/primary/events?sendUpdates=all", {
     method: "POST", redirect: "error", signal: AbortSignal.timeout(15000),
-    headers: { Authorization: "Bearer " + access_token, "Content-Type": "application/json" },
+    headers: { Authorization: "Bearer " + access, "Content-Type": "application/json" },
     body: JSON.stringify({
       id, summary: draft.name, location: link, description: "Join in Foundation (grid access required): " + link.replaceAll("&", "&amp;"),
       start: { dateTime: new Date(draft.startsAt).toISOString() },
@@ -91,6 +81,7 @@ async function googleEvent(board: string, portal: string, draft: Draft, link: st
 }
 
 export function meetingRoutes(r: Router) {
+  calendarRoutes(r);
   const path = "/api/boards/:id/meetings/:portal";
   // A grid session belongs to this board even if the original portal was removed.
   // The separate ChatForm namespace is never a source for a grid transcript.
@@ -102,24 +93,24 @@ export function meetingRoutes(r: Router) {
     return { session: s && s.home !== "chat" ? { started_at: s.started_at, lines: s.lines } : null };
   });
   r.get(path, (req) => {
-    const { draft, link, canSend, shareable, sentAt, sending } = review(req);
-    return { draft, link, canSend, shareable, sentAt, sending };
+    const { draft, link, canSend, canConnect, shareable, sentAt, sending } = review(req);
+    return { draft, link, canSend, canConnect, shareable, sentAt, sending };
   });
   r.post(path + "/send", async (req) => {
     const input = z.object({ confirm: z.literal(true), revision: z.string().uuid(), request_id: z.string().min(1).max(200), link: z.string() }).safeParse(await readJson(req));
     if (!input.success) throw new HttpError(400, "Review and confirm the invitation first.");
     const { user, board, portal, draft, link, canSend, sentAt } = review(req);
-    if (!canSend) throw new HttpError(403, "Sending requires the configured organizer and a shared HTTPS client.");
+    if (!canSend) throw new HttpError(403, "Connect Google Calendar and use a shared HTTPS address first.");
     if (!draft || draft.revision !== input.data.revision || link !== input.data.link)
       throw new HttpError(409, "This invitation changed. Open Schedule again to review it.");
     if (sentAt) return { sentAt };
     const now = Date.now();
-    if (!draft.attendees.length || draft.startsAt <= now) throw new HttpError(400, "Add guests and a future start time first.");
+    if (draft.startsAt <= now) throw new HttpError(400, "Choose a future start time first.");
     if (!run("update grid_meetings set sending=? where board=? and portal=? and sent_at is null and (sending is null or sending<?)", now, board, portal, now - 60000).changes)
       throw new HttpError(409, "This invitation is already being sent.");
     let sent = false;
     try {
-      await googleEvent(board, portal, draft, link);
+      await googleEvent(board, portal, draft, link, await calendarAccess(user));
       const sentAt = Date.now();
       run("update grid_meetings set sent_at=?, sending=null where board=? and portal=?", sentAt, board, portal);
       sent = true;

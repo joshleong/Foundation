@@ -53,6 +53,7 @@ function usePastGuard() {
       return !!el?.closest?.("input, textarea, select, [contenteditable]:not([contenteditable='false']), .cm-editor, .xterm, .chat-compose");
     };
     const onKey = (e: KeyboardEvent) => {
+      if (document.querySelector(".meeting-replay[open]")) return;
       if (typing(e.target)) return;
       const mod = e.metaKey || e.ctrlKey;
       const k = e.key.toLowerCase();

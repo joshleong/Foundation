@@ -25,7 +25,7 @@ import { randomBytes } from "node:crypto";
 import { boardMaps, encodeTake, logActivity, noteTextOf, REPLAY_CARD, tableCellsOf, uid, type ObjectDoc, type PanelDoc, type ReplayTimeline, type TakeFrames, type UserInfo, type CursorSample } from "@foundation/protocol";
 import { all, db, one, run } from "./db.ts";
 import { editBoard, getBoard, listBoards, onBoardUpdate, socketUserId } from "./boards.ts";
-import { onHuddleSession, readSession, sessionFor, type HuddleSession } from "./huddles.ts";
+import { onHuddleSession, readSession, recordedPortals, sessionFor, type HuddleSession } from "./huddles.ts";
 import { HttpError, readJson, type Router } from "./http.ts";
 import { requireUser } from "./auth.ts";
 import { canSeeBoard } from "./members.ts";
@@ -164,6 +164,7 @@ function cursorsNow(boardId: string): CursorSample["who"] {
 function sampleCursors(c: Capture) {
   try {
     const who = cursorsNow(c.board);
+    who.push(...recordedPortals(c.session));
     const key = JSON.stringify(who);
     if (key === c.lastCursors) return;
     c.lastCursors = key;

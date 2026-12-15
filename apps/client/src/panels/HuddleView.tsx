@@ -26,6 +26,8 @@ import { askAgent, toast } from "../state/ui";
 import { useOnScreen } from "./PanelView";
 import { CallControls, CallStage, MicGlyph, MicOffGlyph } from "./HuddleCall";
 import { ReplayHere } from "./ReplayView";
+import { MeetingReplay } from "./MeetingReplay";
+import { PortalControls } from "./MeetingPortals";
 
 type Tab = "room" | "notes" | "archive" | "schedule";
 
@@ -197,7 +199,7 @@ function Portal({ panel }: { panel: PanelMeta }) {
           </span>
         )}
         {recording && (
-          <span className="huddle-rec" data-tip={`Recording — started by ${recording.by || "someone"}. Everyone in the huddle is archived.`}>
+          <span className="huddle-rec" data-tip={`Recording started by ${recording.by || "someone"}. Use Record to opt out.`}>
             <span className="huddle-rec-dot" />
             REC
           </span>
@@ -237,7 +239,7 @@ function Portal({ panel }: { panel: PanelMeta }) {
       )}
 
       {tab === "schedule" && !inThis ? null : inThis && joined ? (
-        <CallControls room={joined} view={view} extra={tabs} />
+        <CallControls room={joined} view={view} extra={<>{grid && <PortalControls room={joined} />}{tabs}</>} />
       ) : (
         <div className="huddle-controls">
           {fromChat && !isLive ? (
@@ -283,7 +285,7 @@ function Notes({ lines, canType, onSay, speech }: { lines: HuddleLine[]; canType
       </div>
       {speech && speech !== "on" && (
         <div className="huddle-speech-note">
-          {speech === "test" ? "Transcription is off with the test camera — type notes instead" : speech === "unsupported" ? "This browser can't transcribe — type notes instead (Chrome and Safari can)" : speech === "blocked" ? "Speech recognition is blocked for this site" : "Transcription is paused while you're muted"}
+          {speech === "disabled" ? "Mic transcription is off. Type notes any time." : speech === "unavailable" ? "Whisper couldn’t transcribe. Unmute again to retry." : speech === "test" ? "Test camera · type notes here" : speech === "unsupported" ? "This browser can’t transcribe. Type notes here." : speech === "blocked" ? "Speech recognition is blocked for this site" : "Transcription is paused while you’re muted"}
         </div>
       )}
       {canType && (
@@ -396,6 +398,7 @@ function Archive({ panel, boardId }: { panel: PanelMeta; boardId: string }) {
               )}
               {s.lines.length ? <Transcript lines={s.lines} /> : <div className="huddle-empty-note">Nothing was transcribed.</div>}
               <div className="huddle-session-foot">
+                {!FLOWFORM && !!s.ended_at && <MeetingReplay session={s.id} />}
                 <button
                   className="f-pill is-agent"
                   onClick={() =>

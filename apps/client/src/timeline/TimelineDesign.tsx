@@ -56,7 +56,7 @@ function busyEvents(now: number): TimelineEvent[] {
     e("chat.ask", at(7.25), kai, "asked Wren", { data: { body: "Would 3 mm at the root be enough?" }, ref: { type: "chat", id: "m1", within: "c1" } }),
     e("chat.answer", at(7.0), wren, "answered", { withheld: "Wren's answer read files beyond this grid: only Kai sees it" }),
     e("chat.message", at(6.45), ada, "said in #fan-shroud", { data: { body: "Decision's on the grid. Rev D next." } }),
-    e("huddle", at(4.6), ada, "huddled with Kai", { end: at(4.1) }),
+    e("huddle", at(4.6), ada, "huddled with Kai", { end: at(4.1), ref: { type: "huddle", id: "sample" } }),
     e("chat.ask", at(4.13), ada, "asked Wren", { data: { body: "What does the rig say about the root at 3 mm?" } }),
     e("chat.answer", at(4.11), wren, "answered", { withheld: "Wren's answer read files beyond this grid: only Ada sees it" }),
     e("chat.message", at(1.5), kai, "said in #fan-shroud", { data: { body: "Rig numbers look right; Wren is checking clearance." } }),

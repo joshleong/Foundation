@@ -161,7 +161,64 @@ test("a ChatForm room stays outside the relay even when placed on a grid", async
   panel.send({ t: "media", packet: video });
   assert.equal(chat.relays().length, 0);
   assert.equal(chat.media().length, 0);
+  panel.send({ t: "portal", position: { mode: "pin", x: 20, y: 30 } });
+  assert.equal(chat.messages.some((m) => m.t === "portal"), false);
   chat.ws.close();
   panel.ws.close();
   await new Promise((done) => setTimeout(done, 5));
+});
+
+test("grid portals move only as their owner, clear on leaving, and reach just this meeting's participants", (t) => {
+  const board = grid();
+  const a = connect(t, board);
+  const pin = { mode: "pin", x: 15, y: 20 };
+  const follow = { mode: "follow", x: -11.5, y: 82 };
+  const positions = (peer: ReturnType<typeof connect>) => peer.messages.filter((m) => m.t === "portal");
+  const other = connect(t, grid(), ben);
+  const denied = [connect(t, board, ben, false), connect(t, board, ben, true, false), connect(t, board, { ...ben, id: "agent" })];
+  for (const peer of denied) {
+    peer.send({ t: "state", sending: true });
+    peer.send({ t: "portal", position: pin });
+  }
+  a.send({ t: "portal", id: other.id, position: { ...pin, name: "forged" } });
+  const b = connect(t, board, ben);
+  for (const bad of [{}, "pin", { ...pin, mode: "x" }, { ...pin, y: 1e12 }, { ...pin, x: "0" }])
+    a.send({ t: "portal", position: bad });
+  a.send({ t: "portal", position: follow });
+  a.send({ t: "portal", position: null });
+  assert.deepEqual(positions(b), [pin, follow, null].map((position) => ({ t: "portal", id: a.id, position })));
+  for (const peer of [a, other, ...denied]) assert.equal(positions(peer).length, 0);
+  a.send({ t: "portal", position: pin });
+  a.ws.close();
+  assert.ok(b.messages.find((m) => m.t === "peer-left" && m.id === a.id));
+  assert.deepEqual(positions(connect(t, board)), []);
+});
+
+test("recorded takes keep a stationary portal, sample moves and clears, and omit opted-out portals", async (t) => {
+  const { liveTakes, readTake } = await import("../src/replay.ts");
+  const { TakePlayer } = await import("@foundation/protocol");
+  const board = grid();
+  const a = connect(t, board);
+  const b = connect(t, board, ben);
+  b.send({ t: "optout", on: true });
+  const pin = { mode: "pin", x: 15, y: 20 };
+  a.send({ t: "portal", position: pin });
+  b.send({ t: "portal", position: pin });
+  t.mock.timers.enable({ apis: ["Date", "setInterval"], now: Date.now() });
+  a.send({ t: "recording", on: true });
+  const [id] = liveTakes();
+  const start = Date.now();
+  t.mock.timers.tick(3000);
+  for (let x = 1; x <= 15; x++) a.send({ t: "portal", position: { mode: "follow", x, y: 2 } });
+  t.mock.timers.tick(200);
+  a.send({ t: "portal", position: null });
+  t.mock.timers.tick(200);
+  a.send({ t: "recording", on: false });
+  const frames = readTake(id)!;
+  assert.equal(frames.cursors.length, 3);
+  const player = new TakePlayer(frames);
+  assert.deepEqual(player.cursorsAt(start + 2500), [{ n: "Ada", portal: "pin", x: 15, y: 20 }]);
+  assert.deepEqual(player.cursorsAt(start + 3200), [{ n: "Ada", portal: "follow", x: 15, y: 2 }]);
+  assert.deepEqual(player.cursorsAt(start + 3400), []);
+  player.destroy();
 });

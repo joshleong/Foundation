@@ -1,11 +1,20 @@
 import { useEffect, useState } from "react";
+import { api } from "../lib/api";
 import type { DeviceChoiceOnJoin, HuddleRoom, RoomView } from "../lib/huddle";
 import { canRelay } from "../lib/meetingRelay";
 import { CamGlyph, CamOffGlyph, MicGlyph, MicOffGlyph, Portrait } from "./HuddleCall";
 
-export function MeetingLobby({ name, me, devices, change, compact = false }: {
-  name: string; me: string; devices: DeviceChoiceOnJoin; change: (v: DeviceChoiceOnJoin) => void; compact?: boolean;
+export function MeetingLobby({ name, me, devices, change, compact = false, sample = false }: {
+  name: string; me: string; devices: DeviceChoiceOnJoin; change: (v: DeviceChoiceOnJoin) => void; compact?: boolean; sample?: boolean;
 }) {
+  const [whisper, setWhisper] = useState(sample);
+  useEffect(() => {
+    if (!sample) void api<{ whisper: boolean }>("/api/meeting-voice").then((v) => setWhisper(v.whisper)).catch(() => {});
+  }, [sample]);
+  useEffect(() => {
+    if (whisper && !devices.transcription && navigator.language.toLowerCase().startsWith("en"))
+      change({ ...devices, transcription: "whisper" });
+  }, [whisper, devices, change]);
   return (
     <div className={"meeting-lobby" + (compact ? " is-compact" : "")}>
       {!compact && <>
@@ -21,14 +30,24 @@ export function MeetingLobby({ name, me, devices, change, compact = false }: {
           {devices.cam ? <CamGlyph /> : <CamOffGlyph />} Camera {devices.cam ? "on" : "off"}
         </button>
       </div>
-      <span>Grid members can watch and listen.{devices.mic ? " Your browser may send speech for transcription." : " You’ll join muted."}</span>
+      <label className="meeting-devices">Transcription
+        <select className="meeting-topics" value={devices.transcription ?? "browser"}
+          onChange={(e) => change({ ...devices, transcription: e.target.value as DeviceChoiceOnJoin["transcription"] })}>
+          <option value="whisper" disabled={!whisper}>Whisper · English</option>
+          <option value="browser">Browser</option>
+          <option value="off">Off</option>
+        </select>
+      </label>
+      <span>Grid members can watch and listen. {!devices.mic ? "You’ll join muted." :
+        devices.transcription === "whisper" ? "Foundation’s host transcribes your mic locally." :
+        devices.transcription === "off" ? "Your mic won’t be transcribed." : "Your browser may send speech for transcription."}</span>
     </div>
   );
 }
 
 export function LobbySpecimen() {
   const [devices, change] = useState({ mic: false, cam: true });
-  return <div className="meeting-example-lobby"><MeetingLobby name="Airform design review" me="Ada" devices={devices} change={change} /></div>;
+  return <div className="meeting-example-lobby"><MeetingLobby name="Airform design review" me="Ada" devices={devices} change={change} sample /></div>;
 }
 
 export function MeetingConnection({ room, view }: { room: HuddleRoom; view: RoomView }) {
