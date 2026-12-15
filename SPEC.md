@@ -2176,7 +2176,7 @@ Every integration is off until its key exists; the server always starts. Copy `.
 
 ## 7. Known issues
 
-**Testing the shared room from localhost (2026-12-15).** The deployed Google handoff and pending response worked from localhost. Confirmation and the room roster used test accounts in the browser check. The hosted room rendered a simulated camera preview. A signed-in team member still needs to check message delivery and a video call with a colleague on another network. See [the team room](https://foundation-chatserver.vercel.app/grid/company/meetings).
+**Testing the shared room from localhost (2026-12-15).** The deployed Google handoff and pending response worked from localhost. Confirmation and the room roster used test accounts in the browser check. The hosted room rendered a simulated camera preview. One later health check found the database connected and the event listener offline. Five consecutive checks from the localhost origin then reported both connected. A signed-in team member still needs to check message delivery and a video call with a colleague on another network. See [the team room](https://foundation-chatserver.vercel.app/grid/company/meetings).
 
 **JetKVM (2026-12-14).** Browser checks used a simulated JetKVM in day and night. The office device, its sign-in and keyboard, video and mouse control in the packaged app still need a hardware check. See [browser captures](docs/evidence/2026-12-14_jetkvm/).
 

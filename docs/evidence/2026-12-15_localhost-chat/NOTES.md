@@ -18,7 +18,11 @@ The browser saves one ChatForm server choice. A pending sign-in belongs to one a
 ## What ran
 
 - The local Google button returned a Flowform redirect with localhost on port 1430 as the callback. Flowform redirected to Google. A meeting link retained its destination. An explicit local choice overrode the team default.
-- Chromium reached the deployed ChatForm configuration, began a real Google handoff and received a pending poll. Cancelling left no ChatForm session. The live service reported a connected database and listener. The room required authentication.
+- Chromium reached the deployed ChatForm configuration, began a real Google handoff and received a pending poll. Cancelling left no ChatForm session. The live service reported a connected database and listener. The room required authentication. One later health check found the database connected and the event listener offline. Five consecutive checks from the localhost origin then reported both connected.
 - The Playwright test in `apps/client/e2e/localhost-chat.spec.ts` used a disposable local Foundation server and a stand-in for the hosted service. It held a poll during cancellation, retried with a new code and verified that the meeting saw the approved account.
 - The [camera preview](preview.jpg) used the deployed meeting HTML, styles and scripts inside localhost. A synthetic account and empty roster stood in for authenticated requests. Chromium supplied a 960 × 540 test camera. Closing the preview sent no presence update.
 - A real Google confirmation, message delivery and audio and video between different networks still need team members. These checks did not join the shared room or use physical devices.
+
+## Project checks
+
+TypeScript, plan validation, security checks, the design checks and the localhost Playwright test passed. The client rerun passed 721 tests with two skips. The full suite did not pass in one run. Some baseline server tests timed out on Windows, including replay and Vision. The isolated Linux run passed those tests. Its extension tests passed with zip installed locally, and the viewer and script tests passed separately. The Linux terminal prompt timed out. All five Windows terminal tests passed. The browser password test timed out closing installed Chrome and passed with Playwright Chromium.
