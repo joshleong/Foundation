@@ -170,7 +170,10 @@ export function road(corners: P[], avoid: Rect[] = [], keep: { start?: number; e
     const vx = (n.x - b.x) / (nextLen || 1);
     const vy = (n.y - b.y) / (nextLen || 1);
     const cut = (k: number) => [{ x: b.x - ux * k, y: b.y - uy * k }, { x: b.x + vx * k, y: b.y + vy * k }] as const;
-    const clear = (k: number) => !avoid.some((r) => segmentOverlap(cut(k)[0], cut(k)[1], r) > 0.5);
+    const clear = (k: number) => {
+      const [from, to] = cut(k);
+      return !avoid.some((r) => segmentHitsRect(from, to, r));
+    };
     let k = Math.min(max, lin, lout);
     if (k > CHAMFER && !clear(k)) {
       // the longest diagonal that stays out of every card, to within a pixel or two
@@ -326,6 +329,8 @@ const SOFT_COST = 3; // per px of road inside a card's padding
 
 /** Length of segment p→q inside the interior of r (Liang–Barsky clip, strict). */
 export function segmentOverlap(p: P, q: P, r: Rect): number {
+  if (Math.max(p.x, q.x) < r.x || Math.min(p.x, q.x) > r.x + r.w ||
+      Math.max(p.y, q.y) < r.y || Math.min(p.y, q.y) > r.y + r.h) return 0;
   const dx = q.x - p.x;
   const dy = q.y - p.y;
   let t0 = 0;
