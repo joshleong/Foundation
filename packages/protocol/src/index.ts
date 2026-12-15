@@ -654,22 +654,23 @@ export interface LocalVmState {
 }
 
 /**
- * A remote desktop on the company tailnet (2026-12-05, Josh: "remote connect to our tailnet in foundation").
- * The card is a projection: which peer and port are kept by the server, and the peer's address is read again
- * from Tailscale at every connect, never from the card. Its sign-in goes from the browser into the screen's own
- * handshake and is never stored.
+ * A JetKVM on the company tailnet (2026-12-11, Josh: "use just tailscale and jetkvm to do the remoting"; before it, a
+ * computer's VNC screen). The card is a projection: which JetKVM is kept by the server, and its address is read again
+ * from Tailscale at every Open, never from the card. Its page opens in a window of its own, and its password is typed
+ * there. Cards written before this say `protocol: "vnc"` with a port; the server rewrites them when it next reads them.
  */
 export interface RemoteDesktopState {
-  /** the peer's name as Tailscale shows it ("Toro's Mac Studio") and its MagicDNS name */
+  /** the JetKVM's name as Tailscale shows it ("jetkvm") and its MagicDNS name */
   name: string;
   dns: string;
   /** "macOS" | "windows" | "linux" … as Tailscale reports it */
   os: string;
-  protocol: "vnc";
-  port: number;
+  protocol: "jetkvm";
   /** what Tailscale last said: online on the tailnet, offline, or this card's peer is gone from it */
   state: "online" | "offline" | "gone" | "error";
   detail?: string;
+  /** it has been set up (a password, or none, chosen on its own page) */
+  setUp?: boolean;
   /** when the server last read it from Tailscale */
   checkedAt?: number;
 }
@@ -677,7 +678,7 @@ export interface RemoteDesktopState {
 export interface MachineState {
   /** Setup intent only. Native VM configuration is held by the server, never trusted from this flag. */
   wantVm?: boolean;
-  /** Setup intent only: this card will show a tailnet computer's screen (the server keeps which one) */
+  /** Setup intent only: this card will open a JetKVM on the tailnet (the server keeps which one) */
   wantRemote?: boolean;
   /** machine name; the container is `machine-<name>` (Kiri's convention, so `kiri machine shell <name>` finds it) */
   name: string;

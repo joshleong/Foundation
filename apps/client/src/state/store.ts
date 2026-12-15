@@ -3771,9 +3771,9 @@ export function startVm(sectionId: string, at: Partial<Pick<PanelMeta, "float" |
   return addPanel(sectionId, { panel: "machine", name: "WildOS VM", machine: { name: "WildOS", state: "absent", wantVm: true }, w: 800, h: 700, ...at });
 }
 
-/** A remote-desktop card: a person picks a computer on the company tailnet, then connects (tailnet.ts). Connects to nothing yet. */
+/** A JetKVM card: a person picks a JetKVM on the company tailnet, then opens it (tailnet.ts). Opens nothing by itself. */
 export function startRemote(sectionId: string, at: Partial<Pick<PanelMeta, "float" | "x" | "y">> = {}): PanelMeta {
-  return addPanel(sectionId, { panel: "machine", name: "Remote desktop", machine: { name: "remote", state: "absent", wantRemote: true }, w: 960, h: 680, ...at });
+  return addPanel(sectionId, { panel: "machine", name: "JetKVM", machine: { name: "remote", state: "absent", wantRemote: true }, w: 480, h: 400, ...at });
 }
 
 export function updatePanel(id: string, patch: Partial<PanelMeta>) {

@@ -11,7 +11,7 @@
  *    kanban card filling one section; the design language a section per chapter). On those tabs only
  *    the strip is drawn here; the grid underneath is the shell's canvas.
  *  - **Services**, **Places**, **Renderer**, **Releases** — as before.
- *  - **Remote** — how to set up the computer you're on so a Tailnet · Remote card can show its screen (RemoteSetupTab).
+ *  - **Remote** — the JetKVMs on the company tailnet, and how to put one there (RemoteSetupTab).
  */
 
 import { setWheelMode, wheelMode } from "../lib/wheel";
