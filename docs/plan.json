@@ -108,6 +108,16 @@
   ],
   "cards": [
     {
+      "id": "voice-desk",
+      "title": "Preview a spoken step on this grid or in a Windows app",
+      "kind": "hookup",
+      "milestone": "crew",
+      "area": "crew",
+      "status": "review",
+      "body": "From the grid or council mic, preview one spoken or typed step using local rules, Jev or OpenAI Decisions. Navigate the grid by name, share one still, or hand the words to the council. A local admin can approve a single input in a selected Windows window. Day and night browser checks used synthetic speech and model replies. A disposable Windows test window received one click and rejected a repeat against changed pixels. Review with a real microphone, provider keys and the packaged app.",
+      "issue": 380
+    },
+    {
       "id": "grid-meetings",
       "title": "Meet in a section, invite the team, move video with the cursor and replay the call",
       "kind": "plan",

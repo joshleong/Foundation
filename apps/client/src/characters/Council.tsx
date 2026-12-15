@@ -37,6 +37,7 @@ import { useCrew, boardWhere } from "../lib/crewWatch";
 import { crewIsIn, sectionOfCrew } from "../lib/sectionCrew";
 import { GRID_PLACE, usePosted, type PostedAgent } from "../lib/posted";
 import { useAvailable } from "../lib/agentsAvailable";
+import { FLOWFORM } from "../backend/line";
 import { listen, type Listening } from "../lib/voice";
 import { AllGlyph, CloseGlyph, CloudGlyph, ComputerGlyph, MicGlyph, OfflineGlyph, PlusGlyph, PopOutGlyph, SendGlyph, StopGlyph } from "../shell/glyphs";
 import { CouncilGlyph } from "./CouncilGlyph";
@@ -387,7 +388,7 @@ export function CouncilPreload() {
 // ---------------------------------------------------------------- the view
 
 /** one line to say, typed or spoken: the only way to talk on the council (it takes the place of the bar over a head) */
-export function SayBox({ label, placeholder, onSay, focus, onClose, lead }: { label: string; placeholder: string; onSay: (text: string) => void; focus?: boolean; onClose?: () => void; lead?: React.ReactNode }) {
+export function SayBox({ label, placeholder, onSay, focus, onClose, lead, onVoice }: { onVoice?: (words: string) => void; label: string; placeholder: string; onSay: (text: string) => void; focus?: boolean; onClose?: () => void; lead?: React.ReactNode }) {
   const [text, setText] = useState("");
   const [hearing, setHearing] = useState<Listening | null>(null);
   useEffect(() => () => hearing?.cancel(), [hearing]);
@@ -438,7 +439,14 @@ export function SayBox({ label, placeholder, onSay, focus, onClose, lead }: { la
           else onClose();
         }}
       />
-      <button type="button" className={`council-say-btn${hearing ? " is-live" : ""}`} aria-pressed={Boolean(hearing)} aria-label={hearing ? "Stop listening" : `Talk: ${label}`} data-tip={hearing ? "Stop and send" : "Talk instead"} data-council-mic onClick={mic}>
+      <button type="button" className={`council-say-btn${hearing ? " is-live" : ""}`} aria-pressed={Boolean(hearing)} aria-label={hearing ? "Stop listening" : `Talk: ${label}`} data-tip={hearing ? "Stop and send" : onVoice ? "Talk · Right-click for voice control" : "Talk instead"} data-council-mic onClick={mic}
+        onContextMenu={onVoice ? e => {
+          e.preventDefault();
+          hearing?.cancel();
+          setHearing(null);
+          onVoice(text);
+          setText("");
+        } : undefined}>
         <MicGlyph size={14} />
       </button>
       {onClose ? (
@@ -705,6 +713,7 @@ interface ViewProps {
   /** the one silhouette beside the agents (undefined: a plain figure) */
   ghost?: RosterCharacter;
   canAsk: boolean;
+  onVoice?: (words: string) => void;
   onSay?: (text: string, to: CouncilSeat[], all: boolean) => void;
   /** press the small silhouette: add an agent */
   onAdd?: () => void;
@@ -773,7 +782,7 @@ export function fitScale(order: CouncilSeat[], face: Map<string, { side: "right"
   return scale;
 }
 
-export function CouncilView({ title, kind, seats, ghost, canAsk, onSay, onAdd, onAbout, onHover, onPanel, panelOpen, onClose, inline, hot, answers }: ViewProps) {
+export function CouncilView({ title, kind, seats, ghost, canAsk, onSay, onVoice, onAdd, onAbout, onHover, onPanel, panelOpen, onClose, inline, hot, answers }: ViewProps) {
   const canvas = useRef<HTMLCanvasElement>(null);
   const root = useRef<HTMLDivElement>(null);
   const [stage, setStage] = useState<AvatarStage | null>(null);
@@ -1008,7 +1017,7 @@ export function CouncilView({ title, kind, seats, ghost, canAsk, onSay, onAdd, o
         {all && canAsk && onSay && (
           // outside the buttons' own box (2026-11-24): opaque paper over the stage, not under it
           <div className="council-tools-say f-paper">
-            <SayBox focus label={seats.length ? "Say something to all of them" : "Ask an agent"} placeholder={seats.length > 1 ? `To all ${seats.length}…` : seats.length ? `To ${seats[0].name}…` : `What should an agent do ${where}?`} onSay={(t) => {
+            <SayBox focus onVoice={onVoice} label={seats.length ? "Say something to all of them" : "Ask an agent"} placeholder={seats.length > 1 ? `To all ${seats.length}…` : seats.length ? `To ${seats[0].name}…` : `What should an agent do ${where}?`} onSay={(t) => {
                 onSay(t, seats, true);
                 setAll(false);
               }} />
@@ -1160,7 +1169,7 @@ function CouncilLive({ scope }: { scope: CouncilScope }) {
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (e.key !== "Escape") return;
+      if (e.key !== "Escape" || getUi().voice) return;
       const t = e.target as HTMLElement | null;
       // Esc in a line clears the line first, as everywhere; in the line over a head, it then puts the line away
       if (t?.closest(".council-say") && ((t as HTMLInputElement).value || t.closest(".council-bar-wrap"))) return;
@@ -1255,6 +1264,7 @@ function CouncilLive({ scope }: { scope: CouncilScope }) {
         onHover={(s, on) => (on ? peekAt(s.id, 260) : peekAt(null, 420))}
         onPanel={() => setUi(ui.agents && ui.agentsTab === "council" ? { agents: false } : { agents: true, agentsTab: "council" })}
         onAdd={() => setUi({ agents: true, agentsTab: "add" })}
+        onVoice={!FLOWFORM && boardId && scope.kind === "board" ? words => setUi({voice: {board: boardId, words}}) : undefined}
         onSay={(text, to, all) => sayToCouncil(scope, text, to, all, sec)}
         answers={answers}
       />

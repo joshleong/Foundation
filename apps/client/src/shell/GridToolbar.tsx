@@ -12,6 +12,9 @@
 
 import { AnimatePresence, motion } from "motion/react";
 import { useEffect } from "react";
+import { FLOWFORM } from "../backend/line";
+import { useActiveBoard } from "./Presence";
+import { VoiceDesk } from "./VoiceDesk";
 import { CouncilGlyph } from "../characters/CouncilGlyph";
 import { useCouncilSeats } from "../characters/Council";
 import { openContextMenu } from "../components/ContextMenu";
@@ -21,11 +24,11 @@ import { COMMANDS_GLYPH, keys } from "../lib/keys";
 import { useOnLocalGrid } from "../panels/LocalView";
 import { useStoreSlice } from "../state/slices";
 import { leafSection, modeOf, type AppState } from "../state/store";
-import { setUi, toggleSearch, useUi } from "../state/ui";
+import { getUi, setUi, toggleSearch, useUi } from "../state/ui";
 import { ComputerGlyph, SearchGlyph } from "./glyphs";
 import { GRID_TOOLS, TOOL_IDS, contextTools, getToolbar, resetToolbar, toggleFav, toggleOnBar, useToolbar, type ToolId, type ToolPlace } from "./gridTools";
 import { SearchPop } from "./SearchPane";
-import { TalkButton, syncGridSeats } from "./Talk";
+import { TalkButton, askGrid, cancelTalk, syncGridSeats } from "./Talk";
 import type { CouncilScope } from "../lib/councilOpen";
 
 const GRID: CouncilScope = { kind: "board" };
@@ -136,6 +139,20 @@ export function ToolPill({ far }: { far: boolean }) {
 /** bottom right: talk, the menu of the rest, and the council */
 export function HudRight({ zoomNow, zoomTo100, onLocalIcon = true }: { zoomNow(): number; zoomTo100(): void; onLocalIcon?: boolean }) {
   const ui = useUi();
+  const voice = ui.voice;
+  const board = useActiveBoard();
+  const openVoice = !FLOWFORM && board && board.user.role !== "viewer" && ui.role !== "viewer" ? (words = "") => {
+    cancelTalk();
+    setUi({ voice: { board: board.boardId, words } });
+  } : undefined;
+  useEffect(() => {
+    if (!voice) return;
+    cancelTalk();
+    if (!openVoice || voice.board !== board?.boardId) setUi({ voice: undefined });
+  }, [voice, board?.boardId, ui.role]);
+  useEffect(() => () => {
+    if (getUi().voice) setUi({ voice: undefined });
+  }, []);
   const councilBoard = useCouncilOpen()?.kind === "board";
   const onLocal = useOnLocalGrid() && onLocalIcon;
   const { seats } = useCouncilSeats(GRID);
@@ -149,6 +166,7 @@ export function HudRight({ zoomNow, zoomTo100, onLocalIcon = true }: { zoomNow()
       { divider: true },
       { icon: "⊙", label: `Zoom to 100%  (now ${Math.round(zoomNow() * 100)}%)`, hint: "1", action: zoomTo100 },
       { divider: true },
+      ...(openVoice ? [{ icon: "◎", label: "Voice control", action: () => openVoice() }] : []),
       { icon: "◨", label: ui.agents ? "Close the agents panel" : "All agents: the panel on the right", action: () => setUi({ agents: !ui.agents }) },
       { divider: true },
       { icon: "⚙", label: "Customise the tool bar…", action: () => openContextMenu(r.right - 240, r.top - 8, customiseItems()) },
@@ -156,7 +174,8 @@ export function HudRight({ zoomNow, zoomTo100, onLocalIcon = true }: { zoomNow()
   };
   return (
     <div className="hud-right" data-hud-right>
-      <TalkButton />
+      <TalkButton openVoice={openVoice} />
+      {voice && voice.board === board?.boardId && openVoice && <VoiceDesk board={voice.board} initial={voice.words} close={() => setUi({ voice: undefined })} ask={words => askGrid(words, seats)} />}
       <button type="button" className="hud-round f-glass" aria-label="More: present, commands, zoom, agents" aria-haspopup="menu" data-tip="Present, commands, the zoom, all agents, the tool bar" data-hud-more onClick={more}>
         <svg width="16" height="16" viewBox="0 0 16 16" aria-hidden fill="currentColor">
           <circle cx="3.5" cy="8" r="1.3" />

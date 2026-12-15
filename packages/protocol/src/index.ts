@@ -35,6 +35,7 @@ export * from "./nodes.ts";
 export * from "./outlets.ts";
 export * from "./hosted.ts";
 export * from "./council.ts";
+export * from "./voice.ts";
 export * from "./plan.ts";
 export * from "./formtools.ts";
 export * from "./reviews.ts";

@@ -239,7 +239,7 @@ export function Shell({ user, route, titleActive = true }: { user: UserInfo; rou
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       // the caret is in a machine's shell or desktop: every key is the machine's (lib/keysHeld.ts)
-      if (holdsKeys(e.target)) return;
+      if (holdsKeys(e.target) || getUi().voice) return;
       const mod = e.metaKey || e.ctrlKey;
       // in a text box, ⌘I and ⌘U are italic and underline, as in any word processor (a note's markdown too: ⌘I wraps *)
       const writing = !!(e.target as HTMLElement | null)?.closest?.(".rich-text, .chat-compose, .cm-editor");

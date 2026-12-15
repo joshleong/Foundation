@@ -28,6 +28,8 @@ export interface SessionTab {
 }
 
 export interface UiState {
+  /** Current grid only. A voice draft is never saved in local storage. */
+  voice?: { board: string; words: string };
   command: boolean;
   presenting: boolean;
   view: "grid" | "company";
