@@ -896,7 +896,7 @@ function DesignSections() {
         </div>
       </Section>
 
-      <Section title="The floor" note="A tab is a space (a grid ▦, a presentation ▶, a web page ◳); ＋ makes a grid space. The left pane files spaces by recent or by project folder; the ⓘ on a space's tab opens that space's own people and activity in its place; a session with the agent opens from Ask in the bottom bar. The top bar, the panes, an open session and search are drawn on the grid's own paper — no glass, no card. The dots run underneath; the cards stop at a pane's edge, cut clean behind a hairline (no fade), like an editor's panels, and the view slides over to stay in the middle of what's left. That hairline is the edge you drag: it turns blue under the pointer, and a double-click resets the width.">
+      <Section title="The floor" note="A tab is a space (a grid ▦, a presentation ▶, a web page ◳); ＋ makes a grid space. The left pane files spaces by recent or by project folder; the ⓘ on a space's tab opens that space's own people and activity in its place; a session with the agent opens from Ask in the bottom bar. Cards pass behind the top bar, menu, session and pinned chat. A light blur keeps their shapes visible while you read. The view stays centred between the panes. That hairline is the edge you drag: it turns blue under the pointer, and a double-click resets the width.">
         <div className="floor-demo">
           <header className="top-bar">
             <span className="top-btn is-on">

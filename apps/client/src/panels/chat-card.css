@@ -433,9 +433,13 @@
 /* ---------- pinned in the right panel (chat/PinnedChat.tsx) ---------- */
 
 .chat-pinned {
+  background: transparent;
   position: relative;
   flex: 1;
   min-height: 0;
+}
+.chat-pinned .chat-card-foot {
+  background: var(--color-void);
 }
 /* the panel is its own place: no in-use ring (that is a card's, on a grid) */
 .chat-pinned.is-in-use::after {

@@ -914,7 +914,7 @@
     background: color-mix(in srgb, var(--color-frost) 6%, transparent);
   }
 }
-/* selected: the accent's tint and a 2 px bar at the pane's edge. Never the same as hover */
+/* Keep the current row's contrasting fill even under the pointer. */
 .side-pane .space-row.is-current .space-open,
 .side-pane .pane-place.is-current {
   background: var(--color-pulse);
@@ -923,7 +923,7 @@
 @media (hover: hover) {
   .side-pane .space-row.is-current .space-open:hover,
   .side-pane .pane-place.is-current:hover {
-    background: color-mix(in srgb, var(--color-pulse) 18%, transparent);
+    background: color-mix(in srgb, var(--color-pulse) 94%, var(--color-on-fill));
   }
 }
 .side-pane .space-row .space-move {

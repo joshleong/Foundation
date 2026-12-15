@@ -108,6 +108,15 @@
   ],
   "cards": [
     {
+      "id": "grid-pane-glass",
+      "title": "Keep grid cards visible behind the side menu and pinned chat",
+      "kind": "plan",
+      "milestone": "polish",
+      "area": "design",
+      "status": "review",
+      "body": "Show card shapes through both panes while keeping channel names, messages and drafts easy to read in day and night."
+    },
+    {
       "id": "grid-meetings",
       "title": "Meet in a section, invite the team, move video with the cursor and replay the call",
       "kind": "plan",

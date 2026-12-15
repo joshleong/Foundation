@@ -203,8 +203,8 @@ export function GridViewport({ boardName }: { boardName?: string } = {}) {
   // the grid's council stands at the bottom right: the bar steps aside to the bottom left
   const councilBoard = useCouncilOpen()?.kind === "board";
   const insets = floorInsets(ui);
-  // the cards pass under the top bar, which is glass over them (shell.css "The top bar is glass"); a strip or the
-  // council under the bar still cuts them at its own foot
+  // Cards pass under the bar and pinned chat. Keep the full insets for framing and the HUD.
+  const maskRight = ui.tool === "chat" ? 0 : insets.right;
   const maskTop = insets.top && !ui.strip && !ui.councilH ? insets.top - TOP_BAR : insets.top;
   // Settings → Renderer: Rune draws the sections and cards on its own canvas (rune/); the camera, its
   // gestures and keys, and the layers above stay here for both engines. The handlers read it through a ref
@@ -1084,7 +1084,7 @@ export function GridViewport({ boardName }: { boardName?: string } = {}) {
           The floor's edges are set (and transition) on the mask alone: on the viewport, every card under
           it restyled on each frame of a pane opening */}
       {rune && <RuneSurface />}
-      <div className="world-mask" style={{ "--floor-l": `${insets.left}px`, "--floor-t": `${maskTop}px`, "--floor-r": `${insets.right}px`, "--floor-b": `${insets.bottom}px` } as CSSProperties}>
+      <div className="world-mask" style={{ "--floor-t": `${maskTop}px`, "--floor-r": `${maskRight}px`, "--floor-b": `${insets.bottom}px` } as CSSProperties}>
       <div ref={worldRef} className={"world" + (state.expandedSection && state.sections[state.expandedSection] ? " has-expanded" : "")}>
         {/* Rune draws the grid, its cells and sections on its own canvas; here the web renderer does */}
         {!rune && (<>

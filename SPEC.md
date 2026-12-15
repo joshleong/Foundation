@@ -1777,6 +1777,8 @@ An app can also publish `/.well-known/foundation.json` (`{name, description, mcp
 
 **Data lines across sections (2026-12-14, Review, #378).** Wires pass under intervening sections. Point at an end or the stretch next to it to see the whole path. A wire inside one section still goes around its cards. `#/design/more` now shows its examples when opened directly. [Day and night examples](docs/evidence/2026-12-14_data-paths/).
 
+**Grid side panes (2026-12-14, Review).** Cards show through the desktop menu, session and pinned chat. The selected channel keeps contrasting text on hover and the composer keeps its solid background. Camera framing and the other right tools keep their previous insets. See `docs/evidence/2026-12-14_grid-panes/`.
+
 **Invitation snapshots and agent reviews (2026-12-14, Review).** Choose Set up a meeting in the command bar. The preview can import a Google Calendar event for the team room or a checklist from another Grid. The organizer can see the imported replies on the card. Agent review reads a prepared exchange with two local voices, records it without a participant’s devices and plays it from the meeting or timeline. [Design and checks](docs/evidence/2026-12-14_agent-review/NOTES.md).
 
 **Meeting stacks and team section (2026-12-14, Review).** An open Grid room shows its live portals to members. The pill keeps devices, recording and Leave close, with an expanding menu for transcript, notes, history, schedule and sharing. Invitations show the chosen destination and agenda. A private invitation lives outside the editable document. Private clips, notes, replay, search, agents, signals and history follow the invited accounts and Grid membership. ChatForm also hosts a [shared meeting section](https://foundation-chatserver.vercel.app/grid/company/meetings) for Form Industries accounts. Three isolated browser profiles joined it through the Rust service on loopback. See [checks](docs/evidence/2026-12-14_meeting-stack/NOTES.md).
@@ -2189,6 +2191,8 @@ Every integration is off until its key exists; the server always starts. Copy `.
 **Note navigation (2026-12-14).** Chromium covered the toolbar, keyboard shortcut, return to the grid, a linked page and the separate full-screen behavior for Text. The packaged desktop app and Mac shortcut remain unchecked. Foundation Beta keeps its existing behavior.
 
 **Data lines (2026-12-14).** The browser checks used Chromium on a local server. WebKit, the packaged desktop app and frame rates on large grids remain unchecked. Foundation Beta keeps its previous routing.
+
+**Grid side panes (2026-12-14).** Checked in Chromium in day and night. The desktop shell and Rune renderer remain unverified. Reduced transparency or missing backdrop blur gives the panes a solid background.
 
 **Calendar and review limits (2026-12-14).** Linked replies reflect the imported event. Open Google Calendar to see later changes. The import does not verify the event with Google or send another invitation. The source checklist is copied once. An agent review plays the contributions provided at start. Live questions still use the seats in a regular Grid call. The shared section stores its own notes separately.
 
