@@ -738,6 +738,13 @@ test("a person's everyday work is all on the timeline, in one order, and the boa
   assert.equal(kinds(await slice(C.ada, g.id), "card.place").filter((e) => e.object === n.id).length, 1);
   // read twice, the same order
   assert.deepEqual((await slice(C.kai, g.id)).events.map((e) => e.id), (await slice(C.kai, g.id)).events.map((e) => e.id));
+  // carried to another cell of a Grid section, only `cell` changes: that is a move, never an edit
+  const edits = kinds(await slice(C.ada, g.id), "card.edit").length;
+  p.edit((d) => boardMaps(d).objects.set(v.id, { ...boardMaps(d).objects.get(v.id)!, cell: { c: 3, r: 1 } } as ObjectDoc));
+  timeline.flushTimeline();
+  const carried = await slice(C.ada, g.id);
+  assert.equal(kinds(carried, "card.place").find((e) => e.object === v.id)?.text, "moved “Video note”");
+  assert.equal(kinds(carried, "card.edit").length, edits, "a carry in a Grid section is not an edit");
 
   // the board at each event's moment is exactly the board right after that step
   const frames = decodeTake((await ok(C.kai, "GET", `/api/boards/${g.id}/history?from=0&to=${Date.now() + 1000}`)).bytes);
