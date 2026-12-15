@@ -68,7 +68,9 @@ Each is tested in `apps/chatserver/tests/grids.rs` (real HTTP and sockets, two i
   window on the grid is then closed and asked again, on every instance, and an open socket is re-checked every
   25 s in case that event was missed. The company's grid is never restricted.
 - **A grid's files are the grid's**: whoever may see the grid may open them, and nobody else, the person who
-  added them included once they are off the grid.
+  added them included once they are off the grid. A chat message that carries one does not open it (whole or
+  scaled down) to the people who read the message, and someone off the grid cannot put it on a new message.
+  Foundation's server has one exception, a card copy passed into chat; this server has no card copies.
 - **Nobody gains anything when a grid is brought in**: it keeps its member list, and whoever could only read it
   where it came from only reads it here, by the same address, before they have ever signed in here
   (`grid_email_roles`). An admin's own setting here (`/people`) comes first. Admins are this server's own to name.

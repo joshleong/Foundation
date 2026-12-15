@@ -408,9 +408,16 @@ async fn the_log_folds_into_the_grid_and_nothing_is_lost() {
     for i in 0..60 {
         a.set("objects", &format!("o{i}"), &format!("card {i}")).await;
     }
-    a.pump(1500).await;
     let pool = sqlx::PgPool::connect(&db).await.unwrap();
-    let (rows,): (i64,) = sqlx::query_as("select count(*) from grid_updates where board_id = 'company'").fetch_one(&pool).await.unwrap();
+    // each is kept in its own transaction, one at a time: wait for the last rather than for a fixed moment
+    let mut rows = 0i64;
+    for _ in 0..40 {
+        a.pump(250).await;
+        (rows,) = sqlx::query_as("select count(*) from grid_updates where board_id = 'company'").fetch_one(&pool).await.unwrap();
+        if rows == 60 {
+            break;
+        }
+    }
     assert_eq!(rows, 60, "each change is a row of the log");
     // once they have settled, the next reader folds them into the grid's one copy
     sqlx::query("update grid_updates set at = at - 120000").execute(&pool).await.unwrap();
@@ -669,7 +676,13 @@ async fn a_grid_read_while_its_log_folds_is_never_short() {
         for i in 0..60 {
             a.set("objects", &format!("r{round}o{i}"), "card").await;
         }
-        a.pump(1200).await;
+        for _ in 0..40 {
+            a.pump(250).await;
+            let (kept,): (i64,) = sqlx::query_as("select count(*) from grid_updates where board_id = 'company'").fetch_one(&pool).await.unwrap();
+            if kept == 60 {
+                break;
+            }
+        }
         // settled: the next readers fold them in, all at once, while the others are mid-read
         sqlx::query("update grid_updates set at = at - 120000").execute(&pool).await.unwrap();
         let mut reads = Vec::new();
@@ -1176,4 +1189,68 @@ async fn who_is_on_a_restricted_grid_is_told_only_to_its_people() {
     assert_eq!(call("POST", &base, &format!("/api/boards/{closed}/members"), &boss, Some(json!({ "restricted": false }))).await.0, 200);
     let (_, now_open) = call("GET", &base, "/api/whereabouts", &mal, None).await;
     assert!(now_open["boards"][&closed].is_object());
+}
+
+async fn fetch_at(base: &str, who: &Who, path: &str) -> u16 {
+    reqwest::Client::new().get(format!("{base}{path}")).bearer_auth(&who.token).send().await.unwrap().status().as_u16()
+}
+
+/// A restricted grid's file stays the grid's when a chat message carries it: the people who read that message do
+/// not get the file (whole or scaled down), and someone taken off the grid can neither open it again through a
+/// message, their own included, nor put it on a new one.
+#[tokio::test]
+async fn a_restricted_grids_file_is_not_reached_or_passed_on_through_chat() {
+    let Some(db) = fresh_db().await else { return };
+    let base = instance(&db).await;
+    let other = instance(&db).await;
+    let boss = sign_in(&base, "boss@formindustries.co", "Boss").await;
+    let ada = sign_in(&base, "ada@formindustries.co", "Ada").await;
+    let kai = sign_in(&base, "kai@formindustries.co", "Kai").await;
+    let mal = sign_in(&base, "mal@formindustries.co", "Mal").await;
+    let (_, made) = call("POST", &base, "/api/boards", &boss, Some(json!({ "name": "Acquisition" }))).await;
+    let grid = made["id"].as_str().unwrap().to_string();
+    assert_eq!(call("POST", &base, &format!("/api/boards/{grid}/members"), &boss, Some(json!({ "restricted": true, "add": ["ada@formindustries.co", "kai@formindustries.co"] }))).await.0, 200);
+    // a real picture, so the scaled-down copy is a path of its own
+    const PNG: &[u8] = &[0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 0, 0, 0x0d, 0x49, 0x48, 0x44, 0x52, 0, 0, 0, 1, 0, 0, 0, 1, 8, 6, 0, 0, 0, 0x1f, 0x15, 0xc4, 0x89, 0, 0, 0, 0x0d, 0x49, 0x44, 0x41, 0x54, 0x78, 0x9c, 0x63, 0xf8, 0xcf, 0xc0, 0xf0, 0x1f, 0, 5, 0, 1, 0xff, 0x89, 0x99, 0x3d, 0x1d, 0, 0, 0, 0, 0x49, 0x45, 0x4e, 0x44, 0xae, 0x42, 0x60, 0x82];
+    let up = reqwest::Client::new().post(format!("{base}/api/files?board={grid}&name=terms.png")).bearer_auth(&ada.token).header("content-type", "image/png").body(PNG).send().await.unwrap();
+    assert_eq!(up.status().as_u16(), 200);
+    let up: Value = up.json().await.unwrap();
+    let file = up["file"]["id"].as_str().unwrap().to_string();
+    let whole = format!("/files/{file}");
+    let small = format!("/files/{file}?w=64");
+
+    // Ada, a member, puts it on a message in a channel everyone reads, and on one in a channel with Mal
+    let (_, list) = call("GET", &base, "/api/chat", &ada, None).await;
+    let general = list["channels"].as_array().unwrap().iter().find(|c| c["name"] == "general").unwrap()["id"].as_str().unwrap().to_string();
+    for who in [&kai, &mal] {
+        call("GET", &base, "/api/chat", who, None).await;
+    }
+    let (status, said) = call("POST", &base, &format!("/api/chat/channels/{general}/messages"), &ada, Some(json!({ "text": "the terms", "files": [file], "request_id": "f1" }))).await;
+    assert_eq!(status, 200, "a member may put the grid's file on a message: {said}");
+
+    for b in [&base, &other] {
+        // the grid's people open it; someone who only reads the message does not, whole or scaled down
+        assert_eq!((fetch_at(b, &kai, &whole).await, fetch_at(b, &kai, &small).await), (200, 200));
+        assert_eq!((fetch_at(b, &mal, &whole).await, fetch_at(b, &mal, &small).await), (404, 404), "reading the message is not seeing the grid");
+        // nor does she pass it on
+        assert_eq!(call("POST", b, &format!("/api/chat/channels/{general}/messages"), &mal, Some(json!({ "text": "mine now", "files": [file], "request_id": "f2" }))).await.0, 400);
+    }
+
+    // Ada is taken off the grid: nothing of it opens for her, through the message she wrote or a new one
+    assert_eq!(call("POST", &base, &format!("/api/boards/{grid}/members"), &boss, Some(json!({ "remove": ["ada@formindustries.co"] }))).await.0, 200);
+    for b in [&base, &other] {
+        assert_eq!((fetch_at(b, &ada, &whole).await, fetch_at(b, &ada, &small).await), (404, 404), "taken off the grid, its file is gone for her too");
+        assert_eq!(call("POST", b, &format!("/api/chat/channels/{general}/messages"), &ada, Some(json!({ "text": "again", "files": [file], "request_id": "f3" }))).await.0, 400, "and she cannot put it on a message again");
+        assert_eq!(fetch_at(b, &kai, &whole).await, 200, "the grid's people still do");
+    }
+    // the grid opened to everyone again: everyone signed in opens it, as any grid's file
+    assert_eq!(call("POST", &base, &format!("/api/boards/{grid}/members"), &boss, Some(json!({ "restricted": false }))).await.0, 200);
+    assert_eq!(fetch_at(&base, &mal, &whole).await, 200);
+
+    // ChatForm's own file is as it was: its uploader, and the readers of a message that carries it
+    let (_, own) = upload(&base, &ada, "chat", b"a note").await;
+    let own = own["file"]["id"].as_str().unwrap().to_string();
+    assert_eq!(fetch_at(&base, &mal, &format!("/files/{own}")).await, 404);
+    assert_eq!(call("POST", &base, &format!("/api/chat/channels/{general}/messages"), &ada, Some(json!({ "text": "a note", "files": [own], "request_id": "f4" }))).await.0, 200);
+    assert_eq!(fetch_at(&base, &mal, &format!("/files/{own}")).await, 200);
 }

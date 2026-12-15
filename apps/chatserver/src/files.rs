@@ -281,17 +281,23 @@ pub async fn upload(State(st): State<St>, headers: HeaderMap, Query(q): Query<Up
     Ok(Json(json!({ "file": file_json(&m) })))
 }
 
-/// may this person open this file: it is on a grid they may see (whoever put it there: someone taken off a
-/// restricted grid no longer opens what they added to it), or it is ChatForm's and they uploaded it, or they can
-/// read a message (not removed) that carries it
+/// May this person open this file (files.ts canSeeFile, chat.ts canSeeChatFile).
+///
+/// A grid's file: whoever may see that grid now, and nobody else. Being carried by a chat message does not open it:
+/// a member who put it on a message in a channel others read has shown them its name, not handed them the grid's
+/// file, and someone taken off a restricted grid opens nothing of it afterwards, whatever messages (their own
+/// included) carry it. (Foundation's server has one exception, a card copy passed into chat; this server has no
+/// card copies.)
+///
+/// ChatForm's own file: whoever uploaded it, and whoever can read a message, not removed, that carries it.
 pub async fn can_see_file(st: &St, user: &User, file_id: &str) -> Result<bool> {
     let row: Option<(bool, Option<String>)> = sqlx::query_as(
-        "select (f.board_id is null and f.uploaded_by = $2) or exists (
+        "select f.board_id is null and (f.uploaded_by = $2 or exists (
            select 1 from chat_file_uses fu
              join chat_messages m on m.id = fu.message_id
              join chat_channels c on c.id = m.channel_id
             where fu.file_id = f.id and m.deleted_at is null
-              and ((c.kind = 'open' and not $3) or exists (select 1 from chat_members x where x.channel_id = c.id and x.user_id = $2))),
+              and ((c.kind = 'open' and not $3) or exists (select 1 from chat_members x where x.channel_id = c.id and x.user_id = $2)))),
            f.board_id
          from chat_files f where f.id = $1",
     )
@@ -301,10 +307,9 @@ pub async fn can_see_file(st: &St, user: &User, file_id: &str) -> Result<bool> {
     .fetch_optional(&st.db)
     .await?;
     Ok(match row {
-        Some((true, _)) => true,
-        // a grid's file: whoever may see that grid (grids.rs: a restricted grid's stay with its people)
-        Some((false, Some(board))) => crate::grids::sees(st, user, &board).await?,
-        _ => false,
+        Some((_, Some(board))) => crate::grids::sees(st, user, &board).await?,
+        Some((mine_or_carried, None)) => mine_or_carried,
+        None => false,
     })
 }
 
