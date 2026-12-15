@@ -170,11 +170,12 @@ const leave = async (h: { socks: Array<{ ws: WebSocket }>; card: string }) => {
   await until(() => Boolean(chat.getMessage(h.card)?.huddle?.endedAt), 4000);
 };
 
-test("a take: placed while recording starts it, bursts merge, recording off stops it; the wire rebuilds the exact board at chosen times", async () => {
+test("a take: placed while recording starts it, bursts merge, recording off stops it; the wire rebuilds the exact board at chosen times", async (t) => {
   const general = chat.ensureGeneral();
   const g = grid("Bracket review");
   const before = addNote(g.id, g.section, "Before the call");
   const h = await liveHuddle(general.id);
+  t.after(() => leave(h));
   // recording first, then taken to the grid: the take starts at the placement
   h.socks[0].say({ t: "recording", on: true });
   await until(() => chat.getChannel(general.id)!.huddle?.recording === true);
@@ -182,6 +183,12 @@ test("a take: placed while recording starts it, bursts merge, recording off stop
   await ok(C.ada, "POST", `/api/huddles/${h.id}/place`, { board: g.id, section: g.section, request_id: "p1" });
   await until(() => replay.liveTakes().length === 1);
   const takeId = replay.liveTakes()[0];
+
+  // Placement mirrors the live huddle onto the grid. Keep that change separate
+  // even when the first edits arrive before the 80 ms burst timer fires.
+  replay._flushAll();
+  const placement = parsedTakes(h.session)[0].updates;
+  assert.equal(placement, 1, "the live huddle was mirrored once");
 
   // the state at chosen times, as the live board was
   const snaps: Array<{ at: number; state: string }> = [{ at: Date.now(), state: stateOf(getBoard(g.id).doc) }];
@@ -205,18 +212,18 @@ test("a take: placed while recording starts it, bursts merge, recording off stop
   await until(() => replay.liveTakes().length === 0);
   const rows = parsedTakes(h.session);
   assert.equal(rows.length, 1);
-  assert.equal(rows[0].updates, 3, "three bursts kept, the first one merged from three edits");
+  assert.equal(rows[0].updates - placement, 3, "three bursts kept, the first one merged from three edits");
   assert.ok(rows[0].ended, "recording off ended it");
   // more edits after recording stopped aren't kept
   addNote(g.id, g.section, "after");
   await sleep(150);
-  assert.equal(parsedTakes(h.session)[0].updates, 3);
+  assert.equal(parsedTakes(h.session)[0].updates, rows[0].updates);
 
   // the wire: framing round trip, then the exact document at each chosen time
   const r = await ok(C.kai, "GET", `/api/replay/takes/${takeId}`);
   const frames = decodeTake(r.bytes);
   assert.equal(frames.head.id, takeId);
-  assert.equal(frames.updates.length, 3);
+  assert.equal(frames.updates.length, rows[0].updates);
   assert.deepEqual(decodeTake(encodeTake(frames)).updates.map((u) => [u.at, u.update.length]), frames.updates.map((u) => [u.at, u.update.length]));
   const player = new TakePlayer(frames, 2);
   for (const s of snaps) assert.equal(stateOf(player.docAt(s.at)), s.state, `the board at +${s.at - frames.head.from} ms`);
@@ -224,7 +231,6 @@ test("a take: placed while recording starts it, bursts merge, recording off stop
   assert.equal(stateOf(player.docAt(snaps[0].at)), snaps[0].state);
   assert.equal(stateOf(player.docAt(snaps[3].at)), snaps[3].state);
   assert.equal(stateOf(player.docAt(snaps[1].at)), snaps[1].state);
-  await leave(h);
 });
 
 test("a grid's own huddle records its board; the end stops the take; the timeline and the agents' text say what changed", async () => {

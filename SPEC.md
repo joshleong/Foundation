@@ -1777,7 +1777,7 @@ An app can also publish `/.well-known/foundation.json` (`{name, description, mcp
 
 **Data lines across sections (2026-12-14, Review, #378).** Wires pass under intervening sections. Point at an end or the stretch next to it to see the whole path. A wire inside one section still goes around its cards. `#/design/more` now shows its examples when opened directly. [Day and night examples](docs/evidence/2026-12-14_data-paths/).
 
-**Test fixtures (2026-12-15).** VM tests supply free memory alongside the mock guest and verify the host reserve at its boundary. The missing Vision Code case simulates absent programs and data even on a Mac with Vision installed.
+**Test fixtures (2026-12-15).** VM tests supply free memory alongside the mock guest and verify the host reserve at its boundary. The missing Vision Code case simulates absent programs and data even on a Mac with Vision installed. The replay test counts the huddle’s placement separately from the three edit bursts so delays between them cannot change the expected count.
 
 **Grid side panes (2026-12-15, Review).** Cards show through the desktop menu, session and pinned chat. The active grid’s controls follow its label. Channel names and times keep at least 4.5:1 contrast over black and white cards. The selected channel keeps contrasting text on hover and the composer keeps its solid background. Camera framing and the other right tools keep their previous insets. See `docs/evidence/2026-12-14_grid-panes/` and `docs/evidence/2026-12-15_grid-contrast/`.
 
