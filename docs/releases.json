@@ -2,6 +2,1038 @@
   "about": "Every Foundation release, newest first, written by `node scripts/release.mjs history` from the v* tags (and by each CI build, with itself on top). The app's Changes panel shows it.",
   "releases": [
     {
+      "version": "0.3.164",
+      "date": "2026-12-14T17:53:07-10:00",
+      "sha": "f1e1b6b",
+      "title": "Connect the desktop Grid to the shared meeting and preview video before joining",
+      "changes": [
+        "Connect the desktop Grid to the shared meeting and preview video before joining"
+      ]
+    },
+    {
+      "version": "0.3.163",
+      "date": "2026-12-14T17:02:13-10:00",
+      "sha": "e28474c",
+      "title": "Show linked Calendar invitations on meetings and replay recorded agent reviews",
+      "changes": [
+        "Show linked Calendar invitations on meetings and replay recorded agent reviews",
+        "Record the six-browser call and Google sign-in checks for #377"
+      ]
+    },
+    {
+      "version": "0.3.162",
+      "date": "2026-12-14T16:30:05-10:00",
+      "sha": "47958ff",
+      "title": "Meet in a video stack, control Grid access, and host the shared team section on ChatForm",
+      "changes": [
+        "Meet in a video stack, control Grid access, and host the shared team section on ChatForm"
+      ]
+    },
+    {
+      "version": "0.3.161",
+      "date": "2026-12-14T15:51:39-10:00",
+      "sha": "7a85e73",
+      "title": "Admit ChatForm guests to desktop meetings and drag video onto the grid",
+      "changes": [
+        "Admit ChatForm guests to desktop meetings and drag video onto the grid",
+        "Run and replay section meetings with movable video and local speech"
+      ]
+    },
+    {
+      "version": "0.3.160",
+      "date": "2026-12-14T14:42:08-10:00",
+      "sha": "e43fc73",
+      "title": "The council's add silhouette tucks behind the last agent again, a section's pressed line stays over the 3D stage, and council.spec passes 10 of 10",
+      "changes": [
+        "The council's add silhouette tucks behind the last agent again, a section's pressed line stays over the 3D stage, and council.spec passes 10 of 10"
+      ]
+    },
+    {
+      "version": "0.3.159",
+      "date": "2026-12-14T14:33:48-10:00",
+      "sha": "b745f50",
+      "title": "No edge accents anywhere: what stands out takes the accent whole; an agent at work wears a halo behind its card",
+      "changes": [
+        "No edge accents anywhere: what stands out takes the accent whole; an agent at work wears a halo behind its card",
+        "Merge the Ergo change (joshleong/Foundation#309): the Amazon agent asks Bedrock where Ergo is served",
+        "Merge feat/section-modes: a section's three modes, Grid, Flow and Free",
+        "Ctrl + scroll on a Flow section is kept, on Josh's word, in the DESIGN row and on the plan card",
+        "The right-click's mode rows are checked by their new names, and SPEC 7 says which browser checks pass and which fail as on main",
+        "The three modes on the design page, an example grid with a conversation pinned right, and arrange_section sets a section's mode and its pins",
+        "The three modes in a browser: a section's body is never scrolled by the browser, a card in a Free section can be picked up when it isn't in front, a pinned card keeps full-size words, and pinning is on a card's menu and the tool pill in Flow alone",
+        "A section has three modes, Grid, Flow and Free, as one field; Flow wraps and scrolls with pinning its own, Free draws every card inside it, and a carried card lands where its landing was drawn",
+        "The Amazon agent asks Bedrock where Ergo is served, so Ergo can sit on a council or a grid Josh, 2026-12-08: \"setup an agent in Foundation to be able to use the latest Ergo model on bedrock … add this to the available agents to add to the council or the grids\"."
+      ]
+    },
+    {
+      "version": "0.3.157",
+      "date": "2026-12-14T14:12:05-10:00",
+      "sha": "bd2b37a",
+      "title": "Next steps the grid answers: a check says who it is for and what on the grid makes it done, and turns done by itself",
+      "changes": [
+        "Next steps the grid answers: a check says who it is for and what on the grid makes it done, and turns done by itself"
+      ]
+    },
+    {
+      "version": "0.3.156",
+      "date": "2026-12-14T13:58:29-10:00",
+      "sha": "ec569f1",
+      "title": "The top bar is glass over the grid's cards, not a mask: the cards pass under it and the whole bar blurs them",
+      "changes": [
+        "The top bar is glass over the grid's cards, not a mask: the cards pass under it and the whole bar blurs them"
+      ]
+    },
+    {
+      "version": "0.3.155",
+      "date": "2026-12-14T13:03:33-10:00",
+      "sha": "c07e45c",
+      "title": "A checklist's parts in their CAD model: pick a rule, a test, a hazard, a failing part or a table row and the model beside it lights those parts",
+      "changes": [
+        "A checklist's parts in their CAD model: pick a rule, a test, a hazard, a failing part or a table row and the model beside it lights those parts"
+      ]
+    },
+    {
+      "version": "0.3.154",
+      "date": "2026-12-14T12:30:59-10:00",
+      "sha": "5f44b16",
+      "title": "Neuron view: every line terminated, one line per wire, ringed type icons, light glass agent bubbles",
+      "changes": [
+        "Neuron view: every line terminated, one line per wire, ringed type icons, light glass agent bubbles"
+      ]
+    },
+    {
+      "version": "0.3.153",
+      "date": "2026-12-14T10:28:40-10:00",
+      "sha": "79ba9a1",
+      "title": "ChatForm's third pass: agent accounts you DM, a grid's card shared to channels as the server's copy, forward, saved and a conversation's files",
+      "changes": [
+        "ChatForm's third pass: agent accounts you DM, a grid's card shared to channels as the server's copy, forward, saved and a conversation's files"
+      ]
+    },
+    {
+      "version": "0.3.152",
+      "date": "2026-12-13T18:11:41-10:00",
+      "sha": "539522f",
+      "title": "Exercise the viewer write denial with a valid meeting date",
+      "changes": [
+        "Exercise the viewer write denial with a valid meeting date",
+        "Wait for the host browser to exit before checking saved sessions on Windows",
+        "Choose devices before joining a grid call and relay media when both people opt in",
+        "The CAD object's evidence on main as it is now (after the hover lift and WoodForm): moving a note, its words and voice, the tray, the cut, full screen, #/design day and night",
+        "Prepare video meetings on the grid, keep each section's transcript and load media at its drawn size"
+      ]
+    },
+    {
+      "version": "0.3.150",
+      "date": "2026-12-13T17:21:03-10:00",
+      "sha": "45bfda3",
+      "title": "A CAD card's drawn notes can be picked and moved, across, closer, farther or onto the part, and given words or a voice; its tray has tools on the left and specs on the right",
+      "changes": [
+        "A CAD card's drawn notes can be picked and moved, across, closer, farther or onto the part, and given words or a voice; its tray has tools on the left and specs on the right",
+        "A note drawn on a CAD part can carry words and a voice clip: the clip an archived upload the note names, read as untrusted and going where its card goes"
+      ]
+    },
+    {
+      "version": "0.3.149",
+      "date": "2026-12-13T17:18:40-10:00",
+      "sha": "72a7997",
+      "title": "The WoodForm machine names what it takes and gives beside its bays, and its page is WoodForm's own editor, wired to the machine both ways",
+      "changes": [
+        "The WoodForm machine names what it takes and gives beside its bays, and its page is WoodForm's own editor, wired to the machine both ways",
+        "A card under the pointer lifts on a light shade with its chrome landing softly; a grid in the side menu has a right-click menu with copy, archive and restore; a name is changed where it stands, with no box"
+      ]
+    },
+    {
+      "version": "0.3.147",
+      "date": "2026-12-13T14:28:31-10:00",
+      "sha": "29c6833",
+      "title": "Grid is a lattice of cells: a card lands in the cells it's carried to, smaller ones move out of its way, bigger ones never do; Free brings the held card to the front; resizing is a glow in the rim",
+      "changes": [
+        "Grid is a lattice of cells: a card lands in the cells it's carried to, smaller ones move out of its way, bigger ones never do; Free brings the held card to the front; resizing is a glow in the rim"
+      ]
+    },
+    {
+      "version": "0.3.146",
+      "date": "2026-12-12T20:36:41-10:00",
+      "sha": "b2129cc",
+      "title": "The grid's places show only while a card is carried, the layout is set or the pointer is on Grid, not merely while the section is in use",
+      "changes": [
+        "The grid's places show only while a card is carried, the layout is set or the pointer is on Grid, not merely while the section is in use"
+      ]
+    },
+    {
+      "version": "0.3.145",
+      "date": "2026-12-12T20:25:18-10:00",
+      "sha": "09d39ea",
+      "title": "A section's layout is set on its face and drawn as a lattice of places; every card, tables and maps too, lands in its slot",
+      "changes": [
+        "A section's layout is set on its face and drawn as a lattice of places; every card, tables and maps too, lands in its slot",
+        "A section's layout, named first: a flex-like flow with equal tracks, as protocol SectionDoc.layout and a pure packer"
+      ]
+    },
+    {
+      "version": "0.3.144",
+      "date": "2026-12-12T20:15:14-10:00",
+      "sha": "1f21bdb",
+      "title": "The timeline shows who made what: faces on its lanes, a small drawing or thumbnail of each card made, controls with room and icons, stepping to the change before or after, and Replay from the start",
+      "changes": [
+        "The timeline shows who made what: faces on its lanes, a small drawing or thumbnail of each card made, controls with room and icons, stepping to the change before or after, and Replay from the start"
+      ]
+    },
+    {
+      "version": "0.3.143",
+      "date": "2026-12-12T19:54:59-10:00",
+      "sha": "ea03f11",
+      "title": "A note says whose it is with their face and name; a comment, the people on the grid and a card's notes show people's photos; an agent's comment is signed with the name its session goes by",
+      "changes": [
+        "A note says whose it is with their face and name; a comment, the people on the grid and a card's notes show people's photos; an agent's comment is signed with the name its session goes by",
+        "A table has a firmer edge and a wider grey with a faint line round it; a picture has a full, very light edge and a soft shadow, and its grey comes out round it while it is sized, the side to pull a soft step"
+      ]
+    },
+    {
+      "version": "0.3.141",
+      "date": "2026-12-12T15:42:30-10:00",
+      "sha": "6ecef3f",
+      "title": "The grid draws the rows a card flows into: after Next card, the slots the next cards take, numbered in the order they fill",
+      "changes": [
+        "The grid draws the rows a card flows into: after Next card, the slots the next cards take, numbered in the order they fill"
+      ]
+    },
+    {
+      "version": "0.3.140",
+      "date": "2026-12-12T15:32:12-10:00",
+      "sha": "cebeaba",
+      "title": "The grid is what you see: a card carried in a Grid section stays in the flow and lands on its ghost; a Text hugs its words, grows as you type, and is on the right-click",
+      "changes": [
+        "The grid is what you see: a card carried in a Grid section stays in the flow and lands on its ghost; a Text hugs its words, grows as you type, and is on the right-click",
+        "The neuron view is drawn in white over Today's room, with start and stop marks and flow chevrons"
+      ]
+    },
+    {
+      "version": "0.3.138",
+      "date": "2026-12-12T10:54:14-10:00",
+      "sha": "8a053f4",
+      "title": "Merge origin/main into cert-highway: UL hazard icons and detailed rule and test cards",
+      "changes": [
+        "Merge origin/main into cert-highway: UL hazard icons and detailed rule and test cards",
+        "UL rules wear an icon for what they guard against, and rule and test cards say their clause, meaning, coverage and failing parts"
+      ]
+    },
+    {
+      "version": "0.3.137",
+      "date": "2026-12-11T16:58:52-10:00",
+      "sha": "29fea41",
+      "title": "Grid or Free on every section's face and in the tool pill, and Grid draws its shelves and where the next card goes",
+      "changes": [
+        "Grid or Free on every section's face and in the tool pill, and Grid draws its shelves and where the next card goes"
+      ]
+    },
+    {
+      "version": "0.3.136",
+      "date": "2026-12-11T15:49:41-10:00",
+      "sha": "fcb1218",
+      "title": "The neuron view is a sand garden: hairline threads, nodes drawn on the ground, a figure for each kind of data",
+      "changes": [
+        "The neuron view is a sand garden: hairline threads, nodes drawn on the ground, a figure for each kind of data"
+      ]
+    },
+    {
+      "version": "0.3.135",
+      "date": "2026-12-11T14:08:47-10:00",
+      "sha": "76fabed",
+      "title": "The data runs as one long line from source to terminal, and data lines on a section stay faint and in its background",
+      "changes": [
+        "The data runs as one long line from source to terminal, and data lines on a section stay faint and in its background"
+      ]
+    },
+    {
+      "version": "0.3.134",
+      "date": "2026-12-11T13:06:05-10:00",
+      "sha": "11fde5a",
+      "title": "Merge origin/main into cert-highway: the CAD card's gizmo, cut and notes from tonight's other session",
+      "changes": [
+        "Merge origin/main into cert-highway: the CAD card's gizmo, cut and notes from tonight's other session",
+        "Rules and tests on the parts table, drawn as rules splitting into their tests; wires as solid highways that run when pointed at or picked",
+        "The CAD object's evidence again on main as it is now: the picked card lifted on its carrier, no blue line, its tray and its cut unchanged"
+      ]
+    },
+    {
+      "version": "0.3.133",
+      "date": "2026-12-11T12:30:53-10:00",
+      "sha": "f36718d",
+      "title": "A CAD card can be turned with Vision's axis gizmo, cut open across X, Y or Z, and drawn on for everyone on the grid; its tray is two lines of pills and icons",
+      "changes": [
+        "A CAD card can be turned with Vision's axis gizmo, cut open across X, Y or Z, and drawn on for everyone on the grid; its tray is two lines of pills and icons",
+        "Notes drawn on a CAD card's model have a place on the board: one cadNotes entry each, read as untrusted, and going wherever the card goes"
+      ]
+    },
+    {
+      "version": "0.3.132",
+      "date": "2026-12-11T12:05:32-10:00",
+      "sha": "1ae3a80",
+      "title": "A picked card lifts instead of wearing a blue line, a note's background is an eye on its bar, a pile opens as a gallery, a section's menu is a table menu's size, and presenting stops at every card",
+      "changes": [
+        "A picked card lifts instead of wearing a blue line, a note's background is an eye on its bar, a pile opens as a gallery, a section's menu is a table menu's size, and presenting stops at every card",
+        "The twelve design-language cards are GitHub issues #365 to #376, and their numbers are on the board (plan:check green)"
+      ]
+    },
+    {
+      "version": "0.3.131",
+      "date": "2026-12-10T20:55:04-10:00",
+      "sha": "ffb54d7",
+      "title": "The neuron mark gets a ring, curved lanes and a dash that runs through it on roll-over; an agent's paragraphs get their spacing back; #/design shows a note's bar as name, full screen, ⋯ and ✕; company renders for #/design stay off the public repo",
+      "changes": [
+        "The neuron mark gets a ring, curved lanes and a dash that runs through it on roll-over; an agent's paragraphs get their spacing back; #/design shows a note's bar as name, full screen, ⋯ and ✕; company renders for #/design stay off the public repo",
+        "The agent turned PartForm's certification into a checklist: 19 rule and check cards in six groups, all open, each with its page; the run, on a copy of Josh's data"
+      ]
+    },
+    {
+      "version": "0.3.130",
+      "date": "2026-12-10T19:05:26-10:00",
+      "sha": "7dba7a7",
+      "title": "A fact in the neuron view's ledger that is words, not a figure (where a table's rows come from), takes its own row and wraps",
+      "changes": [
+        "A fact in the neuron view's ledger that is words, not a figure (where a table's rows come from), takes its own row and wraps"
+      ]
+    },
+    {
+      "version": "0.3.129",
+      "date": "2026-12-10T18:59:16-10:00",
+      "sha": "0f48dc4",
+      "title": "Certification as a checklist of rule and check cards, a table's live source shown on the table and in the neuron view, and columns and rows that take a pull",
+      "changes": [
+        "Certification as a checklist of rule and check cards, a table's live source shown on the table and in the neuron view, and columns and rows that take a pull",
+        "An agent has a small picture of its own: the character it wears, round, on the council's tag and on a card's \"made by\" pill; with none, or one that doesn't load, its initial on the agents' violet (Tern's showed a broken image)",
+        "The tool pill's buttons change tone at once, with no colour transition (component CSS never transitions background or colour; they lag the night fade)",
+        "The bottom bar's and the note format's evidence, taken again with the new bar and Grid/Free float",
+        "The bottom bar is three places: search an icon at the bottom left, a tool pill in the middle, and talk, ⋯ and the council at the bottom right"
+      ]
+    },
+    {
+      "version": "0.3.127",
+      "date": "2026-12-10T18:49:47-10:00",
+      "sha": "03287ac",
+      "title": "Bring back Grid / Free float, a note's ⋯ bar and the ellipsed menu names (revert 1b651f21, which only undid 6fe64f06)",
+      "changes": [
+        "Bring back Grid / Free float, a note's ⋯ bar and the ellipsed menu names (revert 1b651f21, which only undid 6fe64f06)",
+        "The neuron view shows what a node could give as ghosted nodes on its right, and its words as a ledger under the card",
+        "The section menu's rules where they belong: two columns on the page, the index's own row, and [ and ] reaching the menu",
+        "An agent's tag is worn on its head's top right, and its thoughts rise from it as a short, springy thread: the goal with a ring that fills, the work with an icon that moves the way the work does, a line of reasoning, a look at its card; two or three out, the rest folded into a history that opens the pane. Two agents working together face each other and share one conversation. Seats are as wide as their figures, so the council no longer drifts into the bottom bar.",
+        "Ping offers everyone ChatForm knows; a section's menu is panels of two columns with clearer names, turned by [ and ] from the arrows at its bottom right",
+        "A card says where it lies in two words, Grid or Free float, in place of Frame it; a note's bar is its name, full screen, ⋯ and ✕; a long name heads a menu ending in … with the whole of it on roll-over",
+        "The plan's new cards carry their GitHub issue numbers (#358 to #364), written by plan:push; plan:check green.",
+        "A pile's tab is clearer glass with one slit for its grip, its word a size larger on see-through glass, and the tab fades once the pointer leaves the pile (a pick no longer keeps it)",
+        "A table's pick is told on its grid lines and draws in fast; one rule between its name and its column letters; its outline goes grey into the rim under the pointer",
+        "A page card goes live on a click and keeps up; the built-in browser remembers a sign-in and signs in to OnShape; the agent pulls certification and rules out of PartForm into their own section",
+        "A pile's pull tab sits on the top photo's edge, a little see-through with a knurled grip and a hairline rim in place of the deep shade; its arrow rises from the tab's centre up behind \"Drag off the pile\", fading as it goes under the word",
+        "A section's tools come out only from its menu, top right, and Archive is off the face at rest (it stays on the head, beside Delete)",
+        "A section's tools are one line again, pushed into the section on the pointer, and what's on it zooms out a little (to 98% at most) and eases in, no spring",
+        "A section's tools are a ribbon inside it: on the pointer (or held by its menu) the head and foot push into the section and what's on it zooms out to keep it all in view; two rows on an even grid, each tool its glyph and a short word, each group's label small and centred under it",
+        "The agent sees the grid you're in: your section, the section order and a pile's pictures; it copies a pile into the next section, reorders sections and adds one beside another",
+        "A pile's top photo comes off by a glass grab bar with more contrast, and on it a \"Drag off the pile\" word with a small arrow drifting up out of the card; the photo lifts, leaning, and its selection ring moves with it"
+      ]
+    },
+    {
+      "version": "0.3.123",
+      "date": "2026-12-10T18:38:27-10:00",
+      "sha": "c8d7c4b",
+      "title": "Ping offers everyone ChatForm knows; a section's menu is panels of two columns with clearer names, turned by [ and ] from the arrows at its bottom right",
+      "changes": [
+        "Ping offers everyone ChatForm knows; a section's menu is panels of two columns with clearer names, turned by [ and ] from the arrows at its bottom right"
+      ]
+    },
+    {
+      "version": "0.3.122",
+      "date": "2026-12-10T18:24:55-10:00",
+      "sha": "379d741",
+      "title": "#/design shows a page going live (its opening mark by step) and a sign-in remembered (the offer and the key's list)",
+      "changes": [
+        "#/design shows a page going live (its opening mark by step) and a sign-in remembered (the offer and the key's list)",
+        "The plan's new cards carry their GitHub issue numbers (#358 to #362), written by plan:push; plan:check green.",
+        "A page card goes live on a click and keeps up; the built-in browser remembers a sign-in and signs in to OnShape; the agent pulls certification and rules out of PartForm into their own section"
+      ]
+    },
+    {
+      "version": "0.3.121",
+      "date": "2026-12-10T16:45:07-10:00",
+      "sha": "7ad869b",
+      "title": "jstack 2.0.0 is installed from the jstack repository: every pstack playbook, skill and principle, a five-part design skill, and this repository's own rules in project.md; CLAUDE.md and AGENTS.md point at it, plan:push is named as waiting for Josh, and the design-language audit's twelve cards are on the board (plan:check green, install --check current)",
+      "changes": [
+        "jstack 2.0.0 is installed from the jstack repository: every pstack playbook, skill and principle, a five-part design skill, and this repository's own rules in project.md; CLAUDE.md and AGENTS.md point at it, plan:push is named as waiting for Josh, and the design-language audit's twelve cards are on the board (plan:check green, install --check current)"
+      ]
+    },
+    {
+      "version": "0.3.120",
+      "date": "2026-12-10T13:12:46-10:00",
+      "sha": "4c76a3c",
+      "title": "The open tab opens into the grid: no blue tint or ring, the bar's hairline steps up its sides and stops under it, only the title's area blurred",
+      "changes": [
+        "The open tab opens into the grid: no blue tint or ring, the bar's hairline steps up its sides and stops under it, only the title's area blurred"
+      ]
+    },
+    {
+      "version": "0.3.119",
+      "date": "2026-12-10T10:58:29-10:00",
+      "sha": "ce77275",
+      "title": "Each session on a project is its own card on This computer, wired into the running app, and the project's commits are on its section's timeline",
+      "changes": [
+        "Each session on a project is its own card on This computer, wired into the running app, and the project's commits are on its section's timeline",
+        "The plan's new cards carry their GitHub issue numbers (#331 to #356 and the swarm faults), written by plan:push; plan:check green.",
+        "T3 framed again and drawn in Foundation's look over Today and on a grid; its threads and every session by project in the side menu",
+        "A pile's picture comes off by a quiet corner tab, its data out is the neuron view's; the neuron view gives a picture or a pile the middle, its words under it, and folds the council and the pane while nothing happens",
+        "A card's menu keeps its place and edit actions as two lines of icons: undo, redo, copy, cut, paste near the top; pin, flow, left, right, float and lock further down, where it sits shown pressed",
+        "Notes on a card are a glass pill of faces, never a card with a coloured edge: inside every media card at its bottom right, listed in a picture's and a pile's menus"
+      ]
+    },
+    {
+      "version": "0.3.117",
+      "date": "2026-12-10T01:05:20-10:00",
+      "sha": "9d1c815",
+      "title": "The host playbook gains what hosting Creation, Control and Vision taught",
+      "changes": [
+        "The host playbook gains what hosting Creation, Control and Vision taught",
+        "The Control run's log shows a to-do's key so that it does not read as a secret to the security check",
+        "The hosted-apps card says what ran and what is open, from the three real runs",
+        "The hosted-apps doc and SPEC say Control and Vision run through the loader with no new field, and name what a person meets: an edit just after wiring is lost to the read-back, an empty list pulls without its header, Control has no page and Vision's frame stays blank, and a worktree's server needs FOUNDATION_SIBLINGS; hosted-apps and network tests, typecheck and check:security green.",
+        "Control's recipe runs through Foundation's own loader: laid from the VM menu, started by a press, built and serving in five minutes, its lists pulled into tables, a to-do typed into a table and read back out of Control, then set done and read back done; checked on Kiri on a scratch server, filmed, with day and night pictures that leave out Control's private projects and services.",
+        "Vision's WoodForm recipe runs through Foundation's own loader: laid from the VM menu, started by a press, its four lists pulled into tables, a height changed in the parameters table and read back with the walls and checks changed; checked on Kiri on a scratch server, filmed, with day and night pictures.",
+        "The VM menu places itself again when its hosted apps arrive, so a recipe low in the list (Vision) stays on screen and can be picked; checked by picking Vision from the menu at 1280 by 800 in the hosted runs.",
+        "The hosted Vision run's terminal log is kept with its evidence, past the ignore rule for logs.",
+        "A section can host a Vision WoodForm project in a Kiri machine: its parameters, cut list, sheets and checks come out as four CSVs, and edited parameters go back into the project through WoodForm's own schema, keeping the old file.",
+        "Control runs in a Kiri machine from a recipe: its projects, services, tools and to-dos come out as CSV tables, and to-dos written in a Foundation table go back in through Control's own API",
+        "Hosted apps documented, with Creation run for real in a Kiri machine and filmed: laid from the menu, prepared and serving in 72 s, a template renamed in a Foundation table and read back out of Creation",
+        "Host an app on a section's VM menu: the app's machine card says what Start will do, its strip pulls each list into a table and takes a table back in, and its page waits for the app",
+        "A section can host one of the company's apps from a recipe: its machine is prepared and served on a person's Start, its lists come out as outlets and a table wired back in is applied to the app",
+        "Five swarms built five grids together, each kept as a file with a film of the work; what they found wrong is on the board",
+        "A swarm gets a stage of its own, is filmed while it builds, and its grid is kept in docs/grids",
+        "A grid can be kept as a file and opened again as a new grid, and an agent's cards carry the name it goes by"
+      ]
+    },
+    {
+      "version": "0.3.116",
+      "date": "2026-12-09T23:11:26-10:00",
+      "sha": "c2369b6",
+      "title": "jstack learns from 2026-12-09: tables and what is picked, the board, hosting an app in a machine and leading a swarm; 22 cards join the board",
+      "changes": [
+        "jstack learns from 2026-12-09: tables and what is picked, the board, hosting an app in a machine and leading a swarm; 22 cards join the board",
+        "The open tab is a selection on the grid: the dots show through it, softly blurred, with the selection's tint and 1 px ring",
+        "A pick outlines only itself: a row its row and its number, a column its column and its letter, a cell its cell; every ring is square and flush at the sheet's edge, and no second outline sits beside it",
+        "A table works as a spreadsheet: the picked cell's ring sits on the grid lines, whole rows and columns are picked, a row's and a column's menus sort, move, filter and mark, a cell's menu says what it can take, a card dropped onto a cell brings in what it says, and 134 functions",
+        "Everything that covers the grid has the same way back: Esc, one Back to the grid pill, and the grid and the keyboard as they were"
+      ]
+    },
+    {
+      "version": "0.3.115",
+      "date": "2026-12-09T17:11:20-10:00",
+      "sha": "0ef6498",
+      "title": "The neuron view shows the primitive at its centre, with what it takes in and sends out and the type of each",
+      "changes": [
+        "The neuron view shows the primitive at its centre, with what it takes in and sends out and the type of each",
+        "A section's council keeps its agents in view with its buttons when the section is wider than the window"
+      ]
+    },
+    {
+      "version": "0.3.113",
+      "date": "2026-12-09T17:03:20-10:00",
+      "sha": "2a42224",
+      "title": "Selection is a hairline on every primitive; an image is only the image, with a small pill for its handle and More; a note's bar comes with its selection",
+      "changes": [
+        "Selection is a hairline on every primitive; an image is only the image, with a small pill for its handle and More; a note's bar comes with its selection"
+      ]
+    },
+    {
+      "version": "0.3.112",
+      "date": "2026-12-09T16:20:30-10:00",
+      "sha": "9e266fe",
+      "title": "A section's tools come out on its menu, with archive; tables get a grey bar, white headers and column types; maps stand alone and look addresses up; a pile of pictures has a pill, a flip and a take-out handle; glass at the left; shorter menus",
+      "changes": [
+        "A section's tools come out on its menu, with archive; tables get a grey bar, white headers and column types; maps stand alone and look addresses up; a pile of pictures has a pill, a flip and a take-out handle; glass at the left; shorter menus",
+        "The grid's outer edges resize too: right and bottom grow the last track, left and top grow the first outward with the camera holding the rest still"
+      ]
+    },
+    {
+      "version": "0.3.111",
+      "date": "2026-12-09T15:40:58-10:00",
+      "sha": "316d429",
+      "title": "A pile's tools are a glass menu that floats under it and follows it; a picture's ring is a hairline; the current tab is a blurred window",
+      "changes": [
+        "A pile's tools are a glass menu that floats under it and follows it; a picture's ring is a hairline; the current tab is a blurred window",
+        "A stack of pictures is a pile: the ones under the top lie tilted as themselves, the bar moves it whole, and the top one is pulled off by hand",
+        "A picture's selection ring goes round its carrier, thinner, so the grey rim shows whole and no stroke sits on the image"
+      ]
+    },
+    {
+      "version": "0.3.110",
+      "date": "2026-12-09T14:48:51-10:00",
+      "sha": "f7774eb",
+      "title": "An image wears a note's chrome at a note's measure: the card's bar above with the stack's place, one 40 px line of small buttons below",
+      "changes": [
+        "An image wears a note's chrome at a note's measure: the card's bar above with the stack's place, one 40 px line of small buttons below"
+      ]
+    },
+    {
+      "version": "0.3.109",
+      "date": "2026-12-09T13:44:05-10:00",
+      "sha": "3633e2c",
+      "title": "The council's buttons take the press, an agent's pane is a profile, a conversation and a composer, adding an agent goes step by step, and a Google key is read rightly",
+      "changes": [
+        "The council's buttons take the press, an agent's pane is a profile, a conversation and a composer, adding an agent goes step by step, and a Google key is read rightly",
+        "Merge feat/edges-places-flowform: Chats as the list of rooms, a section's head always out, sections picked and merged, the paged menu, edge docking, picture stacks and who put a card there join main",
+        "Chats lists your rooms and opens ChatForm beside the grid; a section's head is always out, its tools in three places; sections are picked and merged; the menu is paged; docking is at the edges; pictures stack; a card says who put it there"
+      ]
+    },
+    {
+      "version": "0.3.107",
+      "date": "2026-12-09T13:36:18-10:00",
+      "sha": "7e2e317",
+      "title": "Merge feat/edges-places-flowform: a section's + shows only near its own edge",
+      "changes": [
+        "Merge feat/edges-places-flowform: a section's + shows only near its own edge",
+        "A section's + shows only near its own edge"
+      ]
+    },
+    {
+      "version": "0.3.106",
+      "date": "2026-12-09T12:35:31-10:00",
+      "sha": "0c1d3e7",
+      "title": "Merge PR #320: firmer table edge with rounded corners and instant-based changelog test",
+      "changes": [
+        "Merge PR #320: firmer table edge with rounded corners and instant-based changelog test",
+        "The change log test compares commit times as instants, so commits made in different time zones sort",
+        "A table's own edge is firmer and its corners rounder: --line-strong and 8 px, with its bar, sheet and rim following"
+      ]
+    },
+    {
+      "version": "0.3.105",
+      "date": "2026-12-09T09:26:18-10:00",
+      "sha": "868298b",
+      "title": "Review films from Creation as a card: a film's timed notes marked To fix or Resolved, kept by the server and read back by Creation",
+      "changes": [
+        "Review films from Creation as a card: a film's timed notes marked To fix or Resolved, kept by the server and read back by Creation"
+      ]
+    },
+    {
+      "version": "0.3.104",
+      "date": "2026-12-08T14:14:04-10:00",
+      "sha": "a6293c4",
+      "title": "Merge main: the carrier everywhere, a blank section's start card and the Form Industries grid join the consolidated tree",
+      "changes": [
+        "Merge main: the carrier everywhere, a blank section's start card and the Form Industries grid join the consolidated tree",
+        "Merge feat/edges-places-flowform: Share this computer and the Remote setup steps join main; the scan waives a registry path",
+        "Merge pull request #319 from joshleong/claude/pensive-wozniak-7mshpw",
+        "DESIGN Card chrome 12, SPEC §0.53, the cards chapter and two plan cards for the carrier everywhere and the remade grid",
+        "The Form Industries grid can be remade: PartForm's page, its parts table and the company's systems, wired, with the old grid kept",
+        "A blank section's neuron view offers templates in and out, and a start card: ask an agent, a primitive or a company app",
+        "The carrier everywhere: a fainter stroke on every face, a resize said by the rim, tables, sections and a chat card's foot as carriers",
+        "Plan: Foundation on the phone and T3 0.1 is a milestone of its own, with a start-here card, mirrored to GitHub issues #310 to #318",
+        "SPEC §0.52 and the plan's cards for Chats, Foundation's own T3, the phone layout and the iPhone shell",
+        "An iPhone shell for Foundation: apps/mobile, a Tauri 2 app that opens a Foundation server on your own network",
+        "Chats on the side menu opens ChatForm on its rail; Foundation gets a phone layout",
+        "T3 0.1 tests: the made-up key no longer looks like a real one, and a thread's row allows when it was made",
+        "T3's threads say where they nest, their pull request's merge state, pinned and settled, and a person can archive one; the list that draws them, with its fixtures",
+        "Foundation runs its own T3 at 0.1.14, and a T3 a person left on comes back after the server restarts",
+        "Share this computer: Settings → Remote sets a Windows computer up to be opened from the tailnet, on one press",
+        "Remote: a Windows computer's setup steps name TigerVNC's server, with a tailnet-only step",
+        "The jstack skill's copy for other agents gets the guides chapter too",
+        "The line a resize moves is a hairline, whole, and dashed across a section; guides join the jstack design skill",
+        "Plan: a card for Foundation's own screen server, in place of a third-party VNC server"
+      ]
+    },
+    {
+      "version": "0.3.102",
+      "date": "2026-12-07T17:00:41-10:00",
+      "sha": "7127541",
+      "title": "The security scan is clean: a test address without a password, and SPEC §0.52 says what ran on the merged tree",
+      "changes": [
+        "The security scan is clean: a test address without a password, and SPEC §0.52 says what ran on the merged tree",
+        "SPEC §0.52 and the plan's cards for Chats, Foundation's own T3, the phone layout and the iPhone shell",
+        "An iPhone shell for Foundation: apps/mobile, a Tauri 2 app that opens a Foundation server on your own network",
+        "Chats on the side menu opens ChatForm on its rail; Foundation gets a phone layout",
+        "T3 0.1 tests: the made-up key no longer looks like a real one, and a thread's row allows when it was made",
+        "T3's threads say where they nest, their pull request's merge state, pinned and settled, and a person can archive one; the list that draws them, with its fixtures",
+        "Foundation runs its own T3 at 0.1.14, and a T3 a person left on comes back after the server restarts"
+      ]
+    },
+    {
+      "version": "0.3.101",
+      "date": "2026-12-07T14:25:09-10:00",
+      "sha": "b02809e",
+      "title": "The jstack skill's copy for other agents gets the guides chapter too",
+      "changes": [
+        "The jstack skill's copy for other agents gets the guides chapter too",
+        "The line a resize moves is a hairline, whole, and dashed across a section; guides join the jstack design skill"
+      ]
+    },
+    {
+      "version": "0.3.100",
+      "date": "2026-12-07T13:45:05-10:00",
+      "sha": "60f2626",
+      "title": "Merge the team repo's main (Foundation Beta 0.4.0 on flowform-server): two lines in one tree",
+      "changes": [
+        "Merge the team repo's main (Foundation Beta 0.4.0 on flowform-server): two lines in one tree",
+        "Merge pull request #16 from Normal-AI-Vibe-Code/fix/v6-board-cards",
+        "Read-only boards: no add-work tiles; pin the plain-canvas room shape",
+        "Merge pull request #15 from Normal-AI-Vibe-Code/ci/desktop-smoke",
+        "Desktop smoke: launch a Desktop release run's Windows and macOS builds on CI runners",
+        "Merge pull request #14 from Normal-AI-Vibe-Code/release/foundation-0.4",
+        "Foundation Beta 0.4.0: its own name, bundle id and keychain; dispatch-only unsigned builds",
+        "Merge pull request #13 from Normal-AI-Vibe-Code/feat/messages-chatform",
+        "Merge main (M0-D, M1, M2) into messages: conflicts resolved as in the tested preview/aron",
+        "Merge pull request #12 from Normal-AI-Vibe-Code/feat/m2-read-only-boards",
+        "Merge pull request #11 from Normal-AI-Vibe-Code/feat/m1-signed-in-shell",
+        "Merge pull request #10 from Normal-AI-Vibe-Code/feat/flowform-server-transport",
+        "Messages evidence: the real cause of the empty preview (commands not granted), checked in the installed app",
+        "Messages in the real app: the chat commands are allowed (preview on prod said \"flowform_chat_call not allowed\")",
+        "Messages: evidence notes for Send and the prod fix; Electron body cross-check kept",
+        "Messages: read any server's answers as Electron does, say failures, log what came (preview on prod showed nothing)",
+        "chat.rs: its own Stop and close-frame reading (no longer borrows room.rs's, which M2 reshapes)",
+        "Messages, Send: writes on (read-only is a VITE_CHAT_READ_ONLY=1 build)",
+        "Updates off until after the migration (ported from M2's 74e5ed8)",
+        "Messages, read-only preview: ChatForm on flowform-server through the app's Rust backend",
+        "M2: flowform-server rooms as read-only boards in the desktop app",
+        "docs: messages gap map (ChatForm on flowform-server)",
+        "M1 evidence: hands-on run of the real desktop app against a local flowform-server",
+        "M1: the signed-in shell runs on flowform-server (no Node sidecar)",
+        "Tauri talks to flowform-server: loopback sign-in and a bincode room socket (M0-D spike)",
+        "Sync with joshleong/Foundation main (c07a8fd) (#9)"
+      ]
+    },
+    {
+      "version": "0.3.99",
+      "date": "2026-12-07T10:37:22-10:00",
+      "sha": "b0a6dfe",
+      "title": "Merge feat/edges-places-flowform: from Creation, a number on a card is stepped and a wire's dash is its route; the plan's cards for Josh's MacBook session",
+      "changes": [
+        "Merge feat/edges-places-flowform: from Creation, a number on a card is stepped and a wire's dash is its route; the plan's cards for Josh's MacBook session",
+        "Plan: a card for Josh's personal account on the MacBook, the checks only a Mac can run (#305)",
+        "Plan: issues #305 (mac-session-checks) and #306 (creation-inputs-remaining)",
+        "Plan: a card for Josh's personal account on the MacBook, the Mac checks of Creation's stepped number and wire routes and the rest of its input designs",
+        "Plan: a card for Josh's personal account on the MacBook, the checks only a Mac can run",
+        "Plan: six cards have their GitHub issues (#299 to #304), note-format-menu in Review",
+        "A note's formatting: a style picker of marks, highlight, code, checklist, pictures and emoji in the words; its right-click about the words",
+        "From Creation: a number on a card is stepped, and a wire's dash is its route",
+        "Merge follow-up: the Today panel's checks and styles as main has them",
+        "Tailnet · Remote: a tailnet computer's screen in a section, signed in as its user",
+        "today.spec: the side menu's segments as they stand (All Grids, Recent, Notes, Tables, Chats)",
+        "Today's panel: about 30% narrower, its strip on the bar's line, icons, and More as a half-room sheet",
+        "YouTube: the Short placed in General Engineering's Section 2 in the installed 0.3.84, with evidence",
+        "Empty-section card only in a grid's top-left section, with a setting for every section"
+      ]
+    },
+    {
+      "version": "0.3.98",
+      "date": "2026-12-06T23:18:32-10:00",
+      "sha": "ab28cce",
+      "title": "Which tailnet computers can be opened, and a prompt on one that can't: a knock on each screen port, read by its greeting",
+      "changes": [
+        "Which tailnet computers can be opened, and a prompt on one that can't: a knock on each screen port, read by its greeting",
+        "Merge origin/main: a note's formatting (style picker, marks, the words' right-click, Frame it and Neuron view on the bar) now sits on the card's carrier, and jstack keeps one design playbook"
+      ]
+    },
+    {
+      "version": "0.3.97",
+      "date": "2026-12-06T19:50:40-10:00",
+      "sha": "0f43250",
+      "title": "note-pages opens a note's card menu from its bar, where Make it a page now is",
+      "changes": [
+        "note-pages opens a note's card menu from its bar, where Make it a page now is",
+        "Merge commit '6bb1041' into release-merge",
+        "Card chrome on a carrier: a card's bar, tray and a 4 px rim are one light grey step behind its face, and a section's head takes it on roll-over",
+        "jstack gains a design playbook: taste, cards, flow, the floor, play, panels and critique, with Foundation's tokens and gates",
+        "A table sized on the grid by its corner: its cells scroll inside; a double-click gives the size back"
+      ]
+    },
+    {
+      "version": "0.3.96",
+      "date": "2026-12-06T12:39:07-10:00",
+      "sha": "25a85fd",
+      "title": "Plan: five cards have their GitHub issues (#299 to #303), note-format-menu in Review",
+      "changes": [
+        "Plan: five cards have their GitHub issues (#299 to #303), note-format-menu in Review",
+        "A note's formatting: a style picker of marks, highlight, code, checklist, pictures and emoji in the words; its right-click about the words",
+        "jstack gets a design pass, and a proposal for Creation's flows on the grid"
+      ]
+    },
+    {
+      "version": "0.3.95",
+      "date": "2026-12-06T00:34:20-10:00",
+      "sha": "fc3cd57",
+      "title": "Settings → Remote: how to set up the Mac, PC or Linux computer you're on so a Tailnet · Remote card can open it",
+      "changes": [
+        "Settings → Remote: how to set up the Mac, PC or Linux computer you're on so a Tailnet · Remote card can open it"
+      ]
+    },
+    {
+      "version": "0.3.94",
+      "date": "2026-12-05T19:45:20-10:00",
+      "sha": "7a6876b",
+      "title": "Merge origin/main: a tailnet computer's screen in a section, with card chrome as one standard",
+      "changes": [
+        "Merge origin/main: a tailnet computer's screen in a section, with card chrome as one standard",
+        "Merge main: logic nodes, the agents' trail, councils in dialog, the plan as a grid, Vision's tools as cards and the side panels, with card chrome as one standard",
+        "Card chrome as one standard: a card's bar slides out above it, a file's tray and a note's formatting below, nothing in it moves; a CAD card drawn as CAD in four looks, exported from its tray"
+      ]
+    },
+    {
+      "version": "0.3.93",
+      "date": "2026-12-05T19:25:11-10:00",
+      "sha": "617a772",
+      "title": "Merge origin/main: Tailnet · Remote joins the day's six slices; SPEC's header line carries both. Checked: typecheck clean, the server suite 876 passed and 6 skipped on the merged tree.",
+      "changes": [
+        "Merge origin/main: Tailnet · Remote joins the day's six slices; SPEC's header line carries both. Checked: typecheck clean, the server suite 876 passed and 6 skipped on the merged tree.",
+        "Tailnet · Remote: a tailnet computer's screen in a section, signed in as its user",
+        "Plan: the six new cards and six older ones have their GitHub issues (#286 to #297)",
+        "SPEC 0.47, DESIGN and the plan board for the day's six slices; the timeline doc says how the grid's marks are read; the 5,000-node test's time bound loosened to what it pins",
+        "Eight review findings closed at their root, each pinned by a test that fails without it.",
+        "Five of Vision's design tools are cards a person runs on the grid: WoodForm's organiser with draft CNC G-code, ShapeForm's surfboard, the PEO power stage, SystemForm's day and ComputeForm's node. A card shows the tool's values (a wired record or one-row table sets the fields it names), one Run that only a person presses at the server's computer, the tool's own sentence and figures, and its files (a .nc or .dxf opens as text in the card, a model goes on a wired CAD card); its tables, model, file lists and small JSON are ordinary out ports, so tables, lenses, logic nodes and CAD cards take them unchanged. Changed values say the results are for other values until the next run. Agents can describe, add and set one up (and lay a Workshop example) but never run one. The catalogue and the runs are Vision's own runner (tools/foundation-tool.ts), started with the allow-listed environment only; its result is read as untrusted and a bad one writes nothing.",
+        "A note connected to a filter now keeps only its matching lines: a split node turns text into rows, a wire out of a note shows its words and moves when they change, and a chip never sits on a card",
+        "Logic nodes on the grid's wires: watch, filter, gate, timer, collect, merge, count, pick and template, run by the server, each saying why it fired or held",
+        "Foundation's avatars say where they live: the uploader's card now leads with \"On this server\" (its count, this server's address, kept in its database and worn now by every Foundation connected to it, who changed it last), then \"Ship with the app\" as a separate press with its own words, then a history of who put what on or took it off; New avatar starts a wired character card from the uploader or the add-agent flow, spending nothing.",
+        "The Plan grid reads from afar and pans light: far off a card is its title and its count, a column is at most five rows tall, a sent line lets its cards go, and the e2e checks run on a copy of the plan.",
+        "The plan as a grid: every open card of docs/plan.json is a live card on the Plan grid (Cmd-K, or Settings → Plan), a section per column, that people pick, type or talk into, and agents read and answer.",
+        "Agents' marks on the grid: every card an agent read, changed or made carries its mark, fading with time; a chip shows one run's steps in order; an agent can leave a note in a card's margin (leave_note).",
+        "The council's Convene: a seat's role chosen when it is added (ChatGPT comes as Astra, the challenger) or changed in its details, a sheet that says who plays what and at most how many runs before the press, and the session as a thread of phases under its ask, with the proof, the review's pips, Stop and what is still disputed.",
+        "A council can work in dialog on one ask: a person's one press starts a bounded session (frame, challenge, revise, build, review, one rework, consolidate) over the council's seats, each seat with a role.",
+        "Plan: six cards for primitives that compute, the agents' trail, councils in dialog, the plan as a grid, Vision's tools as nodes and the avatar registry",
+        "The side panels, tidied: the menu's lists in a pill and a menu, Today's panel on the tools' line with a handle, a tool's own first row",
+        "SPEC: take back another session's uncommitted lines that 3e7c588 swept in",
+        "note-pages check: a listed note is its name, no pilcrow",
+        "SPEC §7: the note-pages sentence reads straight",
+        "A framed card is heard as on screen: the observer's newest word, not its oldest",
+        "A real app on the bridge: the example Stock count sends its counts and takes a number back; Save on an app's card",
+        "The council tells reading from writing: the tool says which, a read looks at its card, every step names it",
+        "A wire moves when data moves: packets only when a value arrives, and when it arrived on the wire and the fed table"
+      ]
+    },
+    {
+      "version": "0.3.91",
+      "date": "2026-12-04T20:43:35-10:00",
+      "sha": "b86b771",
+      "title": "Merge origin/main: the Today side panel and the jstack cleanup with origin's Text, YouTube, section lines and the rest",
+      "changes": [
+        "Merge origin/main: the Today side panel and the jstack cleanup with origin's Text, YouTube, section lines and the rest",
+        "jstack: the cleanup playbook's first pass, dead exports out, GridTracks in one place",
+        "Today's panel as a tight side panel under the top tools, apps named beside their marks",
+        "plan: issue numbers from plan:push (#281 today-tabs, #282 cad-projects)"
+      ]
+    },
+    {
+      "version": "0.3.90",
+      "date": "2026-12-04T14:47:45-10:00",
+      "sha": "77c70b8",
+      "title": "Merge the other session's merge of the same day: one main again",
+      "changes": [
+        "Merge the other session's merge of the same day: one main again",
+        "Merge origin/main: the Mac's note keys and menus with origin's copy and paste, Text, YouTube and the rest",
+        "Merge origin/main: f9f0154 is f70c083 rebased onto origin; the tree is unchanged",
+        "Merge origin/main: Text, YouTube, sheets and formulas, CAD projects, Today's tabs, the council's vendors, side docks; with this Mac's trackpad, note keys and menus",
+        "A menu says what it's for and rings it; one closed with nothing chosen changes nothing; a note's menu in four lines",
+        "A phone video dropped on the grid plays, and its card says it's uploading",
+        "The plan's note-mac-keys card is issue #285",
+        "A note resized while it's written in; ⌘C, ⌘V and ⌘B for notes on a Mac",
+        "A trackpad pan the cards can't catch, one camera write a frame; section lines light whole and can be picked to resize together"
+      ]
+    },
+    {
+      "version": "0.3.88",
+      "date": "2026-12-04T14:19:37-10:00",
+      "sha": "f9f0154",
+      "title": "A phone video dropped on the grid plays, and its card says it's uploading",
+      "changes": [
+        "A phone video dropped on the grid plays, and its card says it's uploading"
+      ]
+    },
+    {
+      "version": "0.3.87",
+      "date": "2026-12-04T12:26:49-10:00",
+      "sha": "63c933e",
+      "title": "Merge feat/edges-places-flowform: Text (one line set large, on #/design, add_text for agents), emoji in a note",
+      "changes": [
+        "Merge feat/edges-places-flowform: Text (one line set large, on #/design, add_text for agents), emoji in a note",
+        "Company servers: Office and Cloud over Tailscale, one press each in the server panel",
+        "Text for agents: add_text, and a Text's size and effect through update_card",
+        "Text on #/design: every state and effect, held still; shimmer keeps an emoji in colour",
+        "SPEC: note emoji stay the system's set (Josh's call)",
+        "All Grids first and unfolding, ChatForm's rail, a note's name and bare bar, copy and paste on notes, docking to a section's sides",
+        "YouTube on the grid: a link is a video card, still at rest, played on a press or on its section's focus",
+        "Emoji in a note: a picker on the format bar, :name: as you type, flags on Windows",
+        "Text: one line set large, with emoji, animations and particles; not a note"
+      ]
+    },
+    {
+      "version": "0.3.85",
+      "date": "2026-12-04T12:13:13-10:00",
+      "sha": "ae22c08",
+      "title": "All Grids first and unfolding, ChatForm's rail, a note's name and bare bar, copy and paste on notes, docking to a section's sides",
+      "changes": [
+        "All Grids first and unfolding, ChatForm's rail, a note's name and bare bar, copy and paste on notes, docking to a section's sides"
+      ]
+    },
+    {
+      "version": "0.3.84",
+      "date": "2026-12-04T12:04:51-10:00",
+      "sha": "7e6b691",
+      "title": "YouTube on the grid: a link is a video card, still at rest, played on a press or on its section's focus",
+      "changes": [
+        "YouTube on the grid: a link is a video card, still at rest, played on a press or on its section's focus"
+      ]
+    },
+    {
+      "version": "0.3.83",
+      "date": "2026-12-04T11:05:33-10:00",
+      "sha": "b4e0865",
+      "title": "Your profile from the side menu's foot: which account, your photo, sign out",
+      "changes": [
+        "Your profile from the side menu's foot: which account, your photo, sign out"
+      ]
+    },
+    {
+      "version": "0.3.82",
+      "date": "2026-12-04T10:41:03-10:00",
+      "sha": "c0045ab",
+      "title": "Plan board: synced after the merge and the server formulas (cad-projects is issue 282)",
+      "changes": [
+        "Plan board: synced after the merge and the server formulas (cad-projects is issue 282)",
+        "Side menu: double-click a row to rename a grid, a page or a table",
+        "Formulas computed on the server: agents, wires and search read values, not formula text",
+        "Merge origin/main: CAD projects as grids, one VM button on a section's bar, pointer.spec",
+        "Plan board: issue numbers for the sheets, formulas and channels cards (277-281)",
+        "Tables as sheets, formulas that read the grid, and the data channels under the sections",
+        "The neuron view's node: centred and widened from either edge, what it gives pulled out as taps, a real terminal whose agent knows the node; pictures and files in pulled tables; FactoryForm under PartForm",
+        "The desktop app answers ChatForm's notification question itself, and forgets the refusal WebView2 saved",
+        "Today's panel in tabs: a dashboard, company goals by super admins, assigned todos, a person's own goals linked to notes",
+        "ChatForm asks about desktop notifications on its first run; Settings turns them on again later",
+        "The council's pill stands on the figure's top-left and opens into the line; ChatGPT, Gemini, Kimi and Amazon by API, T3 its own harness",
+        "The neuron view keeps its app's source and its connections' history; vehicles drive its roads"
+      ]
+    },
+    {
+      "version": "0.3.81",
+      "date": "2026-12-03T20:16:10-10:00",
+      "sha": "6ece286",
+      "title": "CAD projects as grids: the speed drone with its CFD, FEA and parts list, and Vision's Model Library",
+      "changes": [
+        "CAD projects as grids: the speed drone with its CFD, FEA and parts list, and Vision's Model Library",
+        "pointer.spec catches up with the section menu: Ping, the neuron view, the VM rows",
+        "One VM button on a section's bar: Docker, Kiri or QEMU, light to heavy"
+      ]
+    },
+    {
+      "version": "0.3.80",
+      "date": "2026-12-03T18:32:52-10:00",
+      "sha": "a25eb97",
+      "title": "The neuron view's node: centred and widened from either edge, what it gives pulled out as taps, a real terminal whose agent knows the node; pictures and files in pulled tables; FactoryForm under PartForm",
+      "changes": [
+        "The neuron view's node: centred and widened from either edge, what it gives pulled out as taps, a real terminal whose agent knows the node; pictures and files in pulled tables; FactoryForm under PartForm"
+      ]
+    },
+    {
+      "version": "0.3.79",
+      "date": "2026-12-03T14:56:44-10:00",
+      "sha": "c3d5811",
+      "title": "Today's panel in tabs: a dashboard, company goals by super admins, assigned todos, a person's own goals linked to notes",
+      "changes": [
+        "Today's panel in tabs: a dashboard, company goals by super admins, assigned todos, a person's own goals linked to notes"
+      ]
+    },
+    {
+      "version": "0.3.78",
+      "date": "2026-12-03T14:50:14-10:00",
+      "sha": "8a01012",
+      "title": "The desktop app answers ChatForm's notification question itself, and forgets the refusal WebView2 saved",
+      "changes": [
+        "The desktop app answers ChatForm's notification question itself, and forgets the refusal WebView2 saved",
+        "ChatForm asks about desktop notifications on its first run; Settings turns them on again later"
+      ]
+    },
+    {
+      "version": "0.3.77",
+      "date": "2026-12-03T12:00:38-10:00",
+      "sha": "feef814",
+      "title": "The neuron view keeps its app's source and its connections' history; vehicles drive its roads",
+      "changes": [
+        "The neuron view keeps its app's source and its connections' history; vehicles drive its roads"
+      ]
+    },
+    {
+      "version": "0.3.76",
+      "date": "2026-12-03T12:00:11-10:00",
+      "sha": "49c8a2f",
+      "title": "The neuron view's \"a CSV file on the grid\" sits in its HOW map, not in a node's head",
+      "changes": [
+        "The neuron view's \"a CSV file on the grid\" sits in its HOW map, not in a node's head",
+        "One kind of picture, a CSV wired into a table, and room in an agent's reasoning"
+      ]
+    },
+    {
+      "version": "0.3.75",
+      "date": "2026-12-02T15:30:46-10:00",
+      "sha": "c07a8fd",
+      "title": "Removing a section puts the grid back as it was, instead of stretching its neighbour over the hole",
+      "changes": [
+        "Removing a section puts the grid back as it was, instead of stretching its neighbour over the hole"
+      ]
+    },
+    {
+      "version": "0.3.74",
+      "date": "2026-12-02T15:19:48-10:00",
+      "sha": "85e5311",
+      "title": "A new section starts empty, and a drag out of + picks what it starts as; the side menu's Notes get a gutter, foldable section headers and a note icon",
+      "changes": [
+        "A new section starts empty, and a drag out of + picks what it starts as; the side menu's Notes get a gutter, foldable section headers and a note icon"
+      ]
+    },
+    {
+      "version": "0.3.73",
+      "date": "2026-12-02T09:37:42-10:00",
+      "sha": "4e3cabb",
+      "title": "A narrow section's tools fold into ⋯, and ⋯ opens a sheet of illustrated tiles",
+      "changes": [
+        "A narrow section's tools fold into ⋯, and ⋯ opens a sheet of illustrated tiles",
+        "The neuron view zooms out of the grid; paper cards and the MCP in steps; a picture full as a zoom; the desktop app's uploads on a dev server"
+      ]
+    },
+    {
+      "version": "0.3.72",
+      "date": "2026-12-01T19:06:08-10:00",
+      "sha": "215b802",
+      "title": "The neuron view, a level deeper: floating nodes on springs, thick roads, an outlined column",
+      "changes": [
+        "The neuron view, a level deeper: floating nodes on springs, thick roads, an outlined column",
+        "WebKit frames run on the Mac: rest and pan hold 60; zooming and panning far out don't yet"
+      ]
+    },
+    {
+      "version": "0.3.70",
+      "date": "2026-11-30T16:56:39-10:00",
+      "sha": "aecd92d",
+      "title": "The neuron view of a grid, section or card; a first press on a page card; a list pulled out into a table",
+      "changes": [
+        "The neuron view of a grid, section or card; a first press on a page card; a list pulled out into a table"
+      ]
+    },
+    {
+      "version": "0.3.69",
+      "date": "2026-11-29T15:00:10-10:00",
+      "sha": "32d4c37",
+      "title": "HyperForm on Today: one row per project, as the real HyperForm showed",
+      "changes": [
+        "HyperForm on Today: one row per project, as the real HyperForm showed",
+        "HyperForm's projects on Today: a person's read-only link, and each app's deploys",
+        "Merge upstream/main into main: upstream's tree is this fork's 938abb6 (synced in #7), so main's files stand",
+        "A WebKit frames harness for the Mac's engine, on a seeded Character studio",
+        "Sync with joshleong/Foundation main (938abb6) (#7)",
+        "The security pass: a person is a person, no keys to child processes, explicit sends, and a check that keeps it so (#5)"
+      ]
+    },
+    {
+      "version": "0.3.67",
+      "date": "2026-11-27T15:40:19-10:00",
+      "sha": "2f35fe7",
+      "title": "The agent's pane shows what was said to it on its council, and what it said back",
+      "changes": [
+        "The agent's pane shows what was said to it on its council, and what it said back"
+      ]
+    },
+    {
+      "version": "0.3.66",
+      "date": "2026-11-27T15:31:41-10:00",
+      "sha": "5689a62",
+      "title": "A line to an agent at work goes on in its same conversation",
+      "changes": [
+        "A line to an agent at work goes on in its same conversation",
+        "Evidence: the PERF_GPU frames run that passed 3/3 (card-chrome-elsewhere)",
+        "Card chrome: huddle, kanban and file cards looked at; the frames check passes"
+      ]
+    },
+    {
+      "version": "0.3.65",
+      "date": "2026-11-27T15:07:46-10:00",
+      "sha": "a219be6",
+      "title": "A terminal's card holds still under its bar; a narrow note's format bar fits its card again",
+      "changes": [
+        "A terminal's card holds still under its bar; a narrow note's format bar fits its card again"
+      ]
+    },
+    {
+      "version": "0.3.64",
+      "date": "2026-11-27T14:42:48-10:00",
+      "sha": "68169da",
+      "title": "On the grid's council, each agent's answer rests under its bar",
+      "changes": [
+        "On the grid's council, each agent's answer rests under its bar"
+      ]
+    },
+    {
+      "version": "0.3.63",
+      "date": "2026-11-27T14:35:41-10:00",
+      "sha": "a9d7d45",
+      "title": "A viewer on the studio's pipeline, checked in a real browser",
+      "changes": [
+        "A viewer on the studio's pipeline, checked in a real browser"
+      ]
+    },
+    {
+      "version": "0.3.62",
+      "date": "2026-11-27T14:27:36-10:00",
+      "sha": "5da9edb",
+      "title": "The council's conversation is kept on the server, with each agent's answer under the line",
+      "changes": [
+        "The council's conversation is kept on the server, with each agent's answer under the line"
+      ]
+    },
+    {
+      "version": "0.3.61",
+      "date": "2026-11-27T13:38:12-10:00",
+      "sha": "8c37066",
+      "title": "Rune holds 60 fps on 300 notes, level with the web renderer",
+      "changes": [
+        "Rune holds 60 fps on 300 notes, level with the web renderer"
+      ]
+    },
+    {
+      "version": "0.3.60",
+      "date": "2026-11-27T12:25:34-10:00",
+      "sha": "6a25c87",
+      "title": "Merge origin/main into feat/factoryform-twin-grid",
+      "changes": [
+        "Merge origin/main into feat/factoryform-twin-grid",
+        "FactoryForm's twin on the grid: the run and CAD card, Cmd/Ctrl-K, #/design, SPEC and the plan",
+        "FactoryForm's digital twin: the twin connector, the section, and Start FactoryForm (server)"
+      ]
+    },
+    {
+      "version": "0.3.59",
+      "date": "2026-11-27T12:07:10-10:00",
+      "sha": "518984e",
+      "title": "A sub-grid goes back into its section; a hosted app's section can become a grid; the server panel says when the server is older than the app",
+      "changes": [
+        "A sub-grid goes back into its section; a hosted app's section can become a grid; the server panel says when the server is older than the app",
+        "Plan: issue numbers for the cards the sync created (pings is #267)"
+      ]
+    },
+    {
+      "version": "0.3.58",
+      "date": "2026-11-27T11:17:12-10:00",
+      "sha": "b9215f7",
+      "title": "Pings: a sound, a bell row that opens the card, Ping in the right-click, and who has worked on a grid",
+      "changes": [
+        "Pings: a sound, a bell row that opens the card, Ping in the right-click, and who has worked on a grid",
+        "The grid behind the grid: the agents' work trail, after agenttrail",
+        "Cards resize by their edges; the format bar keeps to one line with More"
+      ]
+    },
+    {
+      "version": "0.3.57",
+      "date": "2026-11-27T00:15:26-10:00",
+      "sha": "a742034",
+      "title": "The updates panel keeps the whole release history, with this app's version set large",
+      "changes": [
+        "The updates panel keeps the whole release history, with this app's version set large",
+        "Notes lists every grid's notes, under the grid and section they are in"
+      ]
+    },
+    {
       "version": "0.3.56",
       "date": "2026-11-26T21:56:31-10:00",
       "sha": "4a8ecee",
