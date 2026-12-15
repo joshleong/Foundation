@@ -7,7 +7,7 @@
 
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { applyRemote, effectivePos, getState, mergePlan, mergeSections, pickSection, setActiveSection, setObjectFree, setSectionFree, splitSections } from "../src/state/store";
+import { applyRemote, effectivePos, getState, mergePlan, mergeSections, pickSection, setActiveSection, setObjectFree, setSectionMode, splitSections } from "../src/state/store";
 import { toSectionDoc } from "../src/sync/records";
 import { edgeBand, zoneAt } from "../src/lib/dockGuide";
 import { layoutMenu, menuPages, PAGE_COLS, PAGE_ROWS, type MenuItem } from "../src/components/menuLayout";
@@ -84,15 +84,15 @@ test("a free-floating section: every card keeps the place it has and none makes 
   board({ A: { c0: 0, r0: 0, c1: 1, r1: 1 } }, { n1: note("n1", "A"), n2: note("n2", "A") });
   const was = effectivePos(getState().notes.n2);
   assert.ok(was.x > 0, "the second card stands beside the first in the flow");
-  setSectionFree("A", true);
+  setSectionMode("A", "free");
   let st = getState();
-  assert.equal(st.sections.A.free, true);
+  assert.equal(st.sections.A.mode, "free");
   assert.equal(st.notes.n2.float, true);
   assert.deepEqual(effectivePos(st.notes.n2), was);
   assert.equal(toSectionDoc(st.sections.A).free, true);
-  setSectionFree("A", false);
+  setSectionMode("A", "grid");
   st = getState();
-  assert.equal(st.sections.A.free, undefined);
+  assert.equal(st.sections.A.mode, undefined);
   assert.equal("free" in toSectionDoc(st.sections.A), false);
   assert.equal(st.notes.n1.float, false);
   assert.deepEqual(effectivePos(st.notes.n2), was);

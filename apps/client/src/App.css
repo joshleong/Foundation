@@ -274,7 +274,10 @@ body.is-connecting .section-card {
     animation: none;
   }
 }
-/* how the cards lie, on the face beside the menu: Grid or Free, the one in force pressed (2026-12-11) */
+/* a section's mode, on the face beside the menu: Grid, Flow or Free (2026-12-11; three since 2026-12-14). The one
+   in force is filled with the select colour, its glyph and word in the ink that goes on a fill, and keeps its word
+   at every width (Josh: "show exactly which mode is selected"): raised paper with a hairline ring read as one more
+   quiet pick beside the other */
 .sec-face-lay {
   display: inline-flex;
   align-items: center;
@@ -309,9 +312,8 @@ body.is-connecting .section-card {
   transform: scale(0.94);
 }
 .sec-face-lay-opt.is-on {
-  color: var(--ink);
-  background: var(--paper-raised);
-  box-shadow: inset 0 0 0 1px var(--face-line);
+  color: var(--color-on-fill);
+  background: var(--select);
   cursor: default;
 }
 .sec-face-lay-opt:disabled:not(.is-on) {
@@ -322,12 +324,12 @@ body.is-connecting .section-card {
   outline: 2px solid var(--color-pulse);
   outline-offset: 1px;
 }
-/* a narrow section keeps the two picks and drops their words */
-@container sechead (max-width: 520px) {
-  .sec-face-lay-opt > span {
+/* a narrow section keeps the three picks and drops the words of the two that are not in force */
+@container sechead (max-width: 620px) {
+  .sec-face-lay-opt:not(.is-on) > span {
     display: none;
   }
-  .sec-face-lay-opt {
+  .sec-face-lay-opt:not(.is-on) {
     padding: 0 6px;
   }
 }
@@ -789,6 +791,10 @@ body.is-connecting .sec-face-tools,
   position: absolute;
   inset: 42px 0 0 0;
   overflow: hidden;
+  /* it clips and is never scrolled, by the wheel, a script or the browser showing what took focus (2026-12-14: a
+     Flow section holds more than its body, and a hidden box still scrolls to a focused card, which threw the whole
+     flow off its place). The flow's own scroll is components/FlowScroll.tsx */
+  overflow: clip;
   border-radius: 0 0 var(--radius-pane) var(--radius-pane);
   background-image: radial-gradient(circle, color-mix(in srgb, var(--color-frost) 13%, transparent) 1.1px, transparent 1.4px);
   background-size: 28px 28px;
@@ -2833,6 +2839,12 @@ body.is-connecting .frame-card {
 }
 .frame-anchor.bar-rise:is(:hover, .is-hover, :focus-within, .dragging, .is-confirming, .bar-linger) {
   z-index: 3;
+}
+/* the card under the pointer, or in the hand, is in front of one whose bar is only lingering: its bar rises over the
+   row above, and a press on its grip there is its own (2026-12-14: with the card above drawn later, that press landed
+   on the upper card's foot and resized it) */
+.frame-anchor.bar-rise:is(:hover, .dragging) {
+  z-index: 4;
 }
 
 /* The tray: the box grown down, on the bar's clock (FileTray.tsx draws what is in it) */
@@ -5549,7 +5561,16 @@ body.is-file-drag :is(iframe, webview, embed, object) {
   z-index: 1;
 }
 .obj-slot[data-free] > :is(.frame-anchor, .table-anchor, .map-anchor) {
-  z-index: 2;
+  /* among themselves, by where each is in the stack (ObjectBaseDoc.z, as a rank from SectionView): never by their
+     order in the page, which stays as it is while one is carried */
+  z-index: calc(2 + var(--rank, 0));
+}
+/* and the one under the pointer or in the hand is above every one of them, however many there are */
+.obj-slot[data-free] > .frame-anchor.bar-rise:is(:hover, .is-hover, :focus-within, .dragging, .is-confirming, .bar-linger) {
+  z-index: 10000;
+}
+.obj-slot[data-free] > :is(.frame-anchor.bar-rise:hover, .frame-anchor.dragging, .table-anchor.dragging, .map-anchor.dragging) {
+  z-index: 10001;
 }
 
 /* a narrow section's folded shape tools drop out of the head over the name row under it: while they are out the head

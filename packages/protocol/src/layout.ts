@@ -29,6 +29,33 @@ export interface SectionLayout {
   gap?: number;
 }
 
+/**
+ * How a section shows what it holds (2026-12-14, Josh: "three modes … all views of the content of a section"):
+ * **grid**, the lattice of cells above, where a card placed makes the others move out of its way; **flow**, where the
+ * cards wrap one after another like the words of a page and the section scrolls, and a card can be pinned to the
+ * section's left or right side (`ObjectBaseDoc.side`, read only here); **free**, where each card stands where it
+ * was put and they may overlap. One field on the section, `SectionDoc.mode`: unset is grid.
+ *
+ * A build from before the field wrote `free: true` for a Free section and nothing for a Grid one. `sectionModeFrom`
+ * reads either, and a writer keeps `free` in step with `mode` (`sectionModeFields`), so an older build still opens a
+ * Free section free and shows a Flow one as its grid.
+ */
+export const SECTION_MODES = ["grid", "flow", "free"] as const;
+export type SectionMode = (typeof SECTION_MODES)[number];
+
+/** a section's mode as the document carries it (untrusted: any device writes it); anything else is grid */
+export function sectionModeFrom(v: unknown): SectionMode {
+  if (!v || typeof v !== "object" || Array.isArray(v)) return "grid";
+  const r = v as Record<string, unknown>;
+  if (typeof r.mode === "string" && (SECTION_MODES as readonly string[]).includes(r.mode)) return r.mode as SectionMode;
+  return r.free === true ? "free" : "grid";
+}
+
+/** the fields a section carries for its mode: `mode` unless grid, and `free` beside it for builds from before the field */
+export function sectionModeFields(mode: SectionMode): { mode?: "flow" | "free"; free?: true } {
+  return mode === "free" ? { mode, free: true } : mode === "flow" ? { mode } : {};
+}
+
 /** where a card stands in its section's cells: its top-left cell, counted from 0 */
 export interface GridPlace {
   c: number;

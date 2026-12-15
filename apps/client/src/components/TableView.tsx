@@ -75,7 +75,7 @@ import {
 } from "../state/editing";
 import { Spring2D, presets } from "../physics/spring";
 import { startCarry, type Carry } from "../lib/carry";
-import { carriesInFlow, flowCarryEnd, flowHover, flowLand, liftToFront } from "../lib/flowCarry";
+import { carriesInFlow, flowCarryEnd, flowHover, flowLand, leaveSide, liftToFront, pointerIn } from "../lib/flowCarry";
 import { setResizing } from "../state/store";
 import { openContextMenu } from "./ContextMenu";
 import type { MenuItem } from "./menuLayout";
@@ -253,6 +253,13 @@ export const TableView = memo(function TableView({ table, framePos, isActive, ge
       if (!d.active) return;
       if (!d.moved && Math.hypot(e.clientX - d.startX, e.clientY - d.startY) >= 4) {
         d.moved = true;
+        // off a side of a Flow section it is a card of the flow again, carried from where it stood
+        const off = leaveSide(table.id);
+        if (off) {
+          d.origX = off.x;
+          d.origY = off.y;
+          pos.set(off.x, off.y);
+        }
         // out of its section, it lifts out and can land in another (lib/carry.ts)
         const anchor = rootRef.current;
         const card = anchor?.querySelector<HTMLElement>(".table-card");
@@ -262,7 +269,7 @@ export const TableView = memo(function TableView({ table, framePos, isActive, ge
       const s = getScale();
       const nx = d.origX + (e.clientX - d.startX) / s;
       const ny = d.origY + (e.clientY - d.startY) / s;
-      if (d.fromFlow && d.moved) flowHover(table.id, nx, ny);
+      if (d.fromFlow && d.moved) flowHover(table.id, nx, ny, pointerIn(rootRef.current, e.clientX, e.clientY));
       pos.to(nx, ny);
     },
     [pos, getScale, table.id],

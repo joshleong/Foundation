@@ -44,7 +44,7 @@ import * as awarenessProtocol from "y-protocols/awareness";
 import * as encoding from "lib0/encoding";
 import * as decoding from "lib0/decoding";
 import { IndexeddbPersistence } from "y-indexeddb";
-import { BOARD_SCHEMA, sectionLayoutFrom, type CadNote, type GridTracks, LOCAL_GRID_ID, boardMaps, cadNotesByCard, dropCadNote, dropCadNotes, setCadNote, workersOf, huddleStateOf, noteTextOf, setNoteText, setTableCells, tableCellMap, tableCellsOf, type HuddleState, type ObjectDoc, type UserInfo } from "@foundation/protocol";
+import { BOARD_SCHEMA, sectionLayoutFrom, sectionModeFrom, type CadNote, type GridTracks, LOCAL_GRID_ID, boardMaps, cadNotesByCard, dropCadNote, dropCadNotes, setCadNote, workersOf, huddleStateOf, noteTextOf, setNoteText, setTableCells, tableCellMap, tableCellsOf, type HuddleState, type ObjectDoc, type UserInfo } from "@foundation/protocol";
 import { ROOT, applyRemote, getState, setSyncHook, type AnyObject, type AppState, type PanelMeta, type Section } from "../state/store";
 import { workbook } from "../engine/workbook";
 // schema 7: a section's fields this client doesn't draw (legacy, frame, …) survive its rewrites
@@ -537,7 +537,7 @@ class BoardSync {
       if (next.allSections !== prev.allSections || next.grids !== prev.grids || next.archivedSections !== prev.archivedSections) {
         for (const [id, s] of Object.entries(next.allSections)) {
           const p = prev.allSections[id];
-          if (!p || p.name !== s.name || p.c0 !== s.c0 || p.c1 !== s.c1 || p.r0 !== s.r0 || p.r1 !== s.r1 || p.host !== s.host || p.parent !== s.parent || p.free !== s.free || p.layout !== s.layout || next.grids[id] !== prev.grids[id])
+          if (!p || p.name !== s.name || p.c0 !== s.c0 || p.c1 !== s.c1 || p.r0 !== s.r0 || p.r1 !== s.r1 || p.host !== s.host || p.parent !== s.parent || p.mode !== s.mode || p.layout !== s.layout || next.grids[id] !== prev.grids[id])
             m.sections.set(id, toSectionDoc(s, next.grids[id]));
         }
         // an archived section stays in the document (SectionDoc.archived), its cards with it; only a removed one goes
@@ -606,7 +606,10 @@ class BoardSync {
     const archivedSections: Record<string, Section> = {};
     const grids: Record<string, GridTracks> = st.grids[ROOT] ? { [ROOT]: st.grids[ROOT] } : {};
     for (const s of boardMaps(this.doc).sections.values()) {
-      const { grid, layout: raw, ...rest } = s;
+      const { grid, layout: raw, free: _free, mode: _mode, ...rest } = s;
+      // one field in the store, read from either the document carries (protocol layout.ts)
+      const mode = sectionModeFrom(s);
+      if (mode !== "grid") (rest as Section).mode = mode;
       // any device writes a layout: only what is valid in it lays the section out
       const layout = sectionLayoutFrom(raw);
       if (layout) (rest as Section).layout = layout;

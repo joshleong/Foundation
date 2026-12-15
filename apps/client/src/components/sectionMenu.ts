@@ -5,6 +5,7 @@
  */
 
 import { TEXT_PX } from "@foundation/protocol";
+import { SECTION_MODE_INFO } from "../lib/sectionModes";
 import { openNeuron } from "../neuron/open";
 import { newCharacter } from "../lib/characterStudio";
 import { addCollection, addCharacterPipeline } from "../lib/collections";
@@ -41,7 +42,8 @@ import {
   mergePlan,
   mergeSections,
   pickSection,
-  setSectionFree,
+  setSectionMode,
+  modeOf,
   archivePlan,
   archiveSection,
   type PanelMeta,
@@ -227,8 +229,7 @@ export function sectionBarMenuItems(section: Section, { host, hostable, isOpen, 
       : [
           { divider: true as const },
           { heading: "How its cards lie" },
-          { icon: "▦", label: "Organized grid", on: !section.free, hint: "Cards make room for each other", row: "lay", short: "Organized", action: () => setSectionFree(id, false) },
-          { icon: "❏", label: "Free-floating", on: !!section.free, hint: "Cards stand where you put them and may overlap", row: "lay", short: "Free-floating", action: () => setSectionFree(id, true) },
+          ...SECTION_MODE_INFO.map((m) => ({ icon: m.mark, label: m.label, on: modeOf(section) === m.mode, hint: m.tip, row: "lay", short: m.label, action: () => setSectionMode(id, m.mode) })),
         ]),
     { divider: true as const },
     { icon: "⌬", label: "Neuron view", hint: "What flows in and out", action: () => openNeuron({ kind: "section", id }) },
