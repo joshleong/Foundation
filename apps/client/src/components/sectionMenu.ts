@@ -149,7 +149,7 @@ export function sectionMenuItems(section: Section, pt: { x: number; y: number } 
     { icon: "▣", label: "Docker VM", action: () => startMachine(section.id, at(760, 520), "docker") },
     { icon: "▣", label: "Kiri VM", action: () => startMachine(section.id, at(760, 520), "kiri") },
     { icon: "▣", label: "QEMU VM", action: () => startVm(section.id, at(800, 700)) },
-    { icon: "▣", label: "Computer", hint: "A computer on your tailnet: its screen, on the grid", action: () => startRemote(section.id, at(960, 680)) },
+    { icon: "▣", label: "JetKVM", hint: "Open a JetKVM on your tailnet", action: () => startRemote(section.id, at(480, 400)) },
     { icon: "⎈", label: "Kubernetes", hint: "A cluster: a server and two workers", action: () => void layCluster(section.id) },
     ]),
     ...tag("make", [

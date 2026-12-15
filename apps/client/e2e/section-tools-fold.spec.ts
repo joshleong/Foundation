@@ -163,7 +163,7 @@ test("one VM button: Docker, Kiri or QEMU, light to heavy", async ({ browser }) 
   const menu = page.locator(".vm-menu");
   await expect(menu).toBeVisible();
   await expect(vm).toHaveAttribute("aria-expanded", "true");
-  // and, since 2026-12-05, a computer on the tailnet (tailnet-remote.spec.ts)
+  // and a JetKVM on the tailnet (jetkvm.spec.ts)
   // (the apps a machine can host follow as rows of their own, data-hosted)
   await expect(menu.locator(".vm-choice[data-vm]")).toHaveCount(4);
   expect(await menu.locator(".vm-choice[data-vm]").evaluateAll((els) => els.map((el) => (el as HTMLElement).dataset.vm))).toEqual(["docker", "kiri", "qemu", "tailnet"]);
