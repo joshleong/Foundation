@@ -587,8 +587,11 @@
 }
 .council-ghosts.is-peek {
   --ghost-k: 0.5;
-  /* tucked behind the last agent: a third of it hidden there */
+  /* tucked behind the last agent: a third of it hidden there, past the room that agent keeps at its head's height for
+     its tag and thoughts (Council.tsx seatRooms; the silhouette is at its feet, under them). Drawn back, not laid out
+     back: the row keeps its width, so the seats stand where that room put them */
   margin-left: calc(190px * var(--council-scale, 1) * var(--fig-ar, 0.667) * var(--ghost-k) * -0.34);
+  left: calc(-1 * var(--last-room, 0px));
 }
 .council-ghosts .council-seat {
   --fig-h: calc(190px * var(--council-scale, 1) * var(--ghost-k));
@@ -1677,7 +1680,12 @@ button.thought-face:focus-visible,
 
 /* a section wider than the window: its council keeps to the part of the top edge in view, the agents with their
    buttons (2026-12-09: the buttons alone came into view and the agents stayed off the right edge). Council.tsx sets the shift */
-.council-place.is-section .council-row,
+/* the row by its left, not a translate: a translate is a stacking context, and it held a pressed seat's line (z 9) under
+   the 3D stage (z 2); relative with no z-index is none, so the line stays over the stage and every figure */
+.council-place.is-section .council-row {
+  position: relative;
+  left: calc(-1 * var(--council-shift, 0px));
+}
 .council-place.is-section .council-tools,
 .council-place.is-section .council-tools-say {
   translate: calc(-1 * var(--council-shift, 0px)) 0;

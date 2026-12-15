@@ -954,8 +954,9 @@ export function CouncilView({ title, kind, seats, ghost, canAsk, onSay, onAdd, o
           {canAsk && onAdd && (
             // 2026-11-25 (Josh): one silhouette, asleep, and the + is on it: the silhouette itself adds an agent. Alone on
             // the council it stands full size; beside agents it is much smaller and peeks out from behind the last one's
-            // right side, as if around a wall
-            <div className={`council-ghosts${seats.length ? " is-peek" : ""}`} role="none" data-council-ghosts={1} data-council-peek={seats.length ? "" : undefined} style={{ ["--fig-ar" as string]: ghostAr.toFixed(4), ["--i" as string]: seats.length } as CSSProperties}>
+            // right side, as if around a wall. The room the last one keeps for its tag and thoughts (seatRooms) is at its
+            // head's height, so the silhouette at its feet takes it back (--last-room) and still tucks behind it
+            <div className={`council-ghosts${seats.length ? " is-peek" : ""}`} role="none" data-council-ghosts={1} data-council-peek={seats.length ? "" : undefined} style={{ ["--fig-ar" as string]: ghostAr.toFixed(4), ["--i" as string]: seats.length, ["--last-room" as string]: `${Math.round(rooms[rooms.length - 1] ?? 0)}px` } as CSSProperties}>
               <button type="button" className="council-ghost-add" aria-label="Add an agent to this council" data-tip="Add an agent here" data-council-add onClick={onAdd}>
                 <span className="council-ghost-fade" role="none">
                   <span className="council-seat council-ghost" role="none">
