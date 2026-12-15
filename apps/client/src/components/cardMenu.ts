@@ -4,8 +4,11 @@
  * detail"). One menu for every kind of card, built from what the card is: a plain list (ContextMenu.tsx).
  *
  *   the card's name
- *   Frame it · Full screen · Minimize / Restore
- *   Pin to the section / Unpin (a table) · Let it fill the section / Show as a card (an app) · Float / Dock
+ *   [undo redo | copy cut paste]   one line of icons
+ *   its notes · Add a note…
+ *   Ping · Share to chat… · Neuron view · Full screen · Minimize / Restore
+ *   [Grid | Free float]   where it lies: in the flow, or over the other cards (store.setObjectPlace)
+ *   [pin / fill · dock left right]   one line of icons, where it is shown pressed
  *   Inputs and outputs… (anything wired, or with ports: opens them in the right pane)
  *   Open as a tab (an app or a page) · Copy a link to it
  *   Remove
@@ -21,16 +24,64 @@ import { openDetail } from "../lib/detail";
 import { openAppTab, openGrid } from "../lib/grids";
 import { makeNotePage } from "../notes/noteSync";
 import { IS_MAC, keys } from "../lib/keys";
-import { canPin, getObject, getState, hostOf, isPanel, objectsInSection, removeObject, requestSnap, setObjectFloat, setObjectFolded, setObjectPinned, setObjectSide, setSectionHost, updatePanel, type AnyObject } from "../state/store";
+import { canPin, cardPlace, getObject, getState, hostOf, inGrid, isPanel, modeOf, objectsInSection, sideOf, raiseCard, removeObject, sectionById, setObjectFolded, setObjectPinned, setObjectPlace, setObjectSide, setSectionHost, updatePanel, type AnyObject } from "../state/store";
 import { getUi, toast } from "../state/ui";
 import { activeBoard } from "../sync/board";
 import type { MenuItem } from "./menuLayout";
 import { pingAboutCard } from "../chat/ping";
+import { shareCard } from "../chat/Share";
+import { chatCan } from "../chat/serverLogic";
+import { getChat } from "../chat/model";
+import { placedBy, placedWords } from "../lib/placedBy";
+import { noteMenuItems } from "../shell/CardNotes";
 
 /**
  * Copy, cut and paste of cards, for the menus (lib/cardClipboard.ts fills these in when it binds the keys; it reads
  * this file, so the menus reach it this way round).
  */
+/**
+ * Where a card lies, in its menus (the card's right-click, its ⋯, a picture's): in a Grid section, in the cells or free
+ * over the other cards; and, for a card that lies over others (a Free section's, or one set free), where it is in that
+ * stack: to the front, forward, backward, to the back (2026-12-13, Josh: "have an option in the ellispis menu to move
+ * it up or down in order"). In a Flow section, Pin left and Pin right instead. None for a viewer, a pinned card or a
+ * section's app.
+ */
+export function placeItems(o: AnyObject): MenuItem[] {
+  const sec = sectionById(o.sectionId);
+  if (getUi().role === "viewer" || o.pinned || !sec || sec.host === o.id) return [];
+  const id = o.id;
+  const out: MenuItem[] = [];
+  const mode = modeOf(sec);
+  const lies = mode === "grid" ? cardPlace(o) : null;
+  if (mode === "flow") {
+    // pinned to a side of a Flow section, the section's height, while the rest scrolls (store.setObjectSide; only Flow
+    // has it: 2026-12-14, Josh: "this mode has the pin to right side or left side function"). The one it is shows
+    // pressed, and pressing it again puts the card back in the flow
+    const side = sideOf(o, sec);
+    out.push(
+      { divider: true },
+      { row: "lies", icon: "◧", label: side === "left" ? "Unpin from the left" : "Pin left", short: "Pin left", hint: "At the section's left edge, its height: it stays while the rest scrolls", on: side === "left", action: () => setObjectSide(id, side === "left" ? null : "left") },
+      { row: "lies", icon: "◨", label: side === "right" ? "Unpin from the right" : "Pin right", short: "Pin right", hint: "At the section's right edge, its height: it stays while the rest scrolls", on: side === "right", action: () => setObjectSide(id, side === "right" ? null : "right") },
+    );
+  }
+  if (lies)
+    out.push(
+      { divider: true },
+      { row: "lies", icon: "⌗", label: "Grid", short: "Grid", hint: "In the section's cells: smaller cards move out of its way", on: lies === "grid", action: () => setObjectPlace(id, "grid") },
+      { row: "lies", icon: "✥", label: "Free float", short: "Free float", hint: "Over the other cards, where you put it: nothing moves for it", on: lies === "float", action: () => setObjectPlace(id, "float") },
+    );
+  // where cards lie over each other: a Free section, or a card unlocked in a Grid one (a Flow section's never do)
+  if (mode === "free" || (mode === "grid" && !inGrid(o, sec)))
+    out.push(
+      { divider: true },
+      { row: "order", icon: "⤒", label: "Bring to front", short: "Front", hint: "In front of every card it lies over", action: () => raiseCard(id, "front") },
+      { row: "order", icon: "↑", label: "Bring forward", short: "Forward", hint: "In front of the next card up", action: () => raiseCard(id, "forward") },
+      { row: "order", icon: "↓", label: "Send backward", short: "Back", hint: "Behind the next card down", action: () => raiseCard(id, "backward") },
+      { row: "order", icon: "⤓", label: "Send to back", short: "To back", hint: "Behind every card it lies over", action: () => raiseCard(id, "back") },
+    );
+  return out;
+}
+
 export const clipActs: { copy?(id: string, cut: boolean): void; paste?(at?: { x: number; y: number }): void; canPaste?(): boolean } = {};
 
 /** what a card is called in a sentence */
@@ -74,41 +125,56 @@ export function cardMenuItems(id: string, at?: { x: number; y: number }): MenuIt
   const hosted = hostOf(o.sectionId)?.id === o.id;
   const word = kindWord(o);
   const items: MenuItem[] = [{ heading: o.name || word }];
+  // who put it here: the server's word (protocol placed.ts), a quiet line that does nothing
+  const put = placedBy(id);
+  if (put) items.push({ label: placedWords(put), disabled: true });
+
+  // near the top, one line of icons (2026-12-09, Josh: "cut paste and undo and redo can also be another list of icons
+  // near the top"): undo and redo the grid's own steps (sync/board.ts, the keys' lib/gridUndo.ts), then copy, cut and
+  // paste, the keys' own (lib/cardClipboard.ts). A viewer copies.
+  const board = activeBoard();
+  const edit: MenuItem[] = [];
+  if (!viewer && board) {
+    edit.push({ row: "edit", icon: "↶", label: `Undo  ${keys("mod+Z")}`, disabled: !board.canUndo, action: () => void board.undo() });
+    edit.push({ row: "edit", icon: "↷", label: `Redo  ${keys("mod+shift+Z")}`, disabled: !board.canRedo, action: () => void board.redo() });
+  }
+  if (clipActs.copy) {
+    edit.push({ row: "edit", icon: "⧉", label: `Copy  ${keys("mod+C")}`, gap: edit.length > 0, action: () => clipActs.copy?.(id, false) });
+    if (!viewer) {
+      edit.push({ row: "edit", icon: "✂", label: `Cut  ${keys("mod+X")}`, action: () => clipActs.copy?.(id, true) });
+      edit.push({ row: "edit", icon: "⎘", label: `Paste  ${keys("mod+V")}`, disabled: !clipActs.canPaste?.(), action: () => clipActs.paste?.(at) });
+    }
+  }
+  if (edit.length) items.push(...edit, { divider: true });
+
+  // the notes on this card, and a line to add one (shell/CardNotes.tsx)
+  const notes = noteMenuItems(id, viewer);
+  if (notes.length) items.push(...notes, { divider: true });
 
   // someone, in ChatForm, about this card (chat/ping.ts): whom I pinged lately, who made it, who's here, who worked here
-  items.push({ icon: "@", label: "Ping someone about this…", action: () => pingAboutCard(id, at?.x ?? window.innerWidth / 2 - 150, at?.y ?? 120) });
-  items.push({ icon: "◎", label: "Frame it", action: () => requestSnap({ kind: "object", id }) });
-  items.push({ icon: "⌬", label: "Neuron view: what flows in and out", action: () => openNeuron({ kind: "card", id }) });
+  items.push({ icon: "@", label: "Ping…", hint: "A person or an agent, in ChatForm, about this", action: () => pingAboutCard(id, at?.x ?? window.innerWidth / 2 - 150, at?.y ?? 120) });
+  // pushed to the channels (2026-12-12, Josh: "for it to be shared and pushed to the channels"): a copy of it in one or
+  // more conversations at once, with words of my own (chat/Share.tsx). A viewer shares too: it writes chat, not the grid
+  const chat = getChat();
+  if (chatCan(chat.remote, chat.features, "share")) items.push({ icon: "↗", label: "Share to chat…", hint: "A copy of it in one or more ChatForm conversations", action: () => shareCard(id) });
+  items.push({ icon: "⌬", label: "Neuron view", hint: "What flows in and out", action: () => openNeuron({ kind: "card", id }) });
   items.push({ icon: "⤢", label: `Full screen  ${keys("mod+enter")}`, action: () => void toggleFullscreen(id) });
   if (!viewer && !hosted && !o.pinned && !("media" in o))
     items.push(o.folded ? { icon: "▢", label: "Restore", action: () => setObjectFolded(id, false) } : { icon: "▁", label: "Minimize", action: () => setObjectFolded(id, true) });
 
+  // where it sits, as one line of icons that name themselves on roll-over (2026-12-09, Josh: "the docking functionality
+  // in the context menu can just be a horizontal list of icons instead of pushing down the whole context menu")
   if (!viewer) {
     const place: MenuItem[] = [];
-    if (canPin(o)) place.push(o.pinned ? { icon: "◱", label: "Unpin: back to a card", action: () => setObjectPinned(id, false) } : { icon: "⊟", label: "Pin to the section: span it", action: () => setObjectPinned(id, true) });
+    const add = (it: Omit<MenuItem, "row">) => place.push({ ...it, row: "place" });
+    if (canPin(o)) add(o.pinned ? { icon: "◱", label: "Unpin", action: () => setObjectPinned(id, false) } : { icon: "⊟", label: "Pin to section", action: () => setObjectPinned(id, true) });
     if (isPanel(o) && isHostable(o.panel) && sec) {
-      if (hosted) place.push({ icon: "◱", label: "Show as a card", action: () => setSectionHost(o.sectionId, null) });
-      else if (objectsInSection(o.sectionId).length === 1) place.push({ icon: "◳", label: "Let it fill the section", action: () => setSectionHost(o.sectionId, id) });
+      if (hosted) add({ icon: "◱", label: "Show as a card", action: () => setSectionHost(o.sectionId, null) });
+      else if (objectsInSection(o.sectionId).length === 1) add({ icon: "◳", label: "Fill the section", action: () => setSectionHost(o.sectionId, id) });
     }
-    if (!hosted && !o.pinned) {
-      const side = o.float ? undefined : o.side;
-      // docked: in the flow, or at a side of the section, the section's height (store.setObjectSide)
-      if (o.float || side) place.push({ icon: "⌗", label: side ? "Dock into the flow" : "Dock into the section", action: () => setObjectSide(id, null) });
-      if (side !== "left") place.push({ icon: "◧", label: "Dock to the section's left side", action: () => setObjectSide(id, "left") });
-      if (side !== "right") place.push({ icon: "◨", label: "Dock to the section's right side", action: () => setObjectSide(id, "right") });
-      if (!o.float) place.push({ icon: "✥", label: "Float freely", action: () => setObjectFloat(id, true) });
-    }
+    // where it lies, and where it is among the cards it lies over (placeItems)
+    if (!hosted) items.push(...placeItems(o));
     if (place.length) items.push({ divider: true }, ...place);
-  }
-
-  // copy, cut and paste: the keys' own (lib/cardClipboard.ts); a viewer copies
-  if (clipActs.copy) {
-    const clip: MenuItem[] = [{ icon: "⧉", label: `Copy this ${word}  ${keys("mod+C")}`, action: () => clipActs.copy?.(id, false) }];
-    if (!viewer) {
-      clip.push({ icon: "✂", label: `Cut this ${word}  ${keys("mod+X")}`, action: () => clipActs.copy?.(id, true) });
-      clip.push({ icon: "⎘", label: `Paste a copied card here  ${keys("mod+V")}`, disabled: !clipActs.canPaste?.(), action: () => clipActs.paste?.(at) });
-    }
-    items.push({ divider: true }, ...clip);
   }
 
   const more: MenuItem[] = [];
@@ -119,7 +185,7 @@ export function cardMenuItems(id: string, at?: { x: number; y: number }): MenuIt
     else if (!viewer)
       more.push({
         icon: "▤",
-        label: "Make it a page (in Notes)",
+        label: "Make it a page",
         action: () => {
           const board = activeBoard()?.boardId;
           if (!board) return;
@@ -139,11 +205,11 @@ export function cardMenuItems(id: string, at?: { x: number; y: number }): MenuIt
     more.push(
       pageInBrowser(o)
         ? { icon: "▭", label: "Show it in a frame", action: () => updatePanel(id, { via: "frame" }) }
-        : { icon: "◉", label: "Show it in the real browser", action: () => updatePanel(id, { via: "browser", panel: "app" }) },
+        : { icon: "◉", label: "Show in the browser", action: () => updatePanel(id, { via: "browser", panel: "app" }) },
     );
   more.push({
     icon: "⌁",
-    label: "Copy a link to it",
+    label: "Copy link",
     action: () => {
       const url = new URL(window.location.href);
       url.hash = "";
@@ -158,6 +224,6 @@ export function cardMenuItems(id: string, at?: { x: number; y: number }): MenuIt
   });
   items.push({ divider: true }, ...more);
 
-  if (!viewer) items.push({ divider: true }, { icon: "🗑", label: `Remove this ${word}  ${keys(IS_MAC ? "⌫" : "Del")}`, danger: true, action: () => void removeCard(id) });
+  if (!viewer) items.push({ divider: true }, { icon: "🗑", label: `Remove  ${keys(IS_MAC ? "⌫" : "Del")}`, danger: true, action: () => void removeCard(id) });
   return items;
 }

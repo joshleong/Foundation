@@ -6,7 +6,7 @@
  * and out of it with what each carries now. The request names the node; what is said about it is the board's.
  */
 
-import { boardMaps, type LinkDoc, type ObjectDoc, type PanelDoc } from "@foundation/protocol";
+import { boardMaps, pilePictures, sectionsInOrder, type LinkDoc, type ObjectDoc, type PanelDoc, type SectionDoc } from "@foundation/protocol";
 import { getBoard } from "./boards.ts";
 
 const clip = (s: string, n: number) => (s.length > n ? `${s.slice(0, n - 1)}…` : s);
@@ -91,4 +91,54 @@ export function focusBlock(boardId: string, focus: string): string {
     ...(outs.length ? outs.slice(0, 24).map((l) => line(l, "out")) : ["- none wired"]),
     "</focus>",
   ].join("\n");
+}
+
+/**
+ * Where the person is when they ask (2026-12-10, Josh: "the agent is not reading the context of the board I'm in, and
+ * not aware of the stack of images … copy the images over into the next section"). The request names ids only: the
+ * section they had open and the cards (or sections) they had picked; each is checked to be on this grid by the route,
+ * and everything said about them here is read off the board: names, kinds, a pile's pictures, and the sections on
+ * either side in grid order (protocol sectionsInOrder), so "this", "these" and "the next section" have one meaning.
+ */
+export function whereBlock(boardId: string, section: string | null | undefined, picked: readonly string[] = []): string {
+  const doc = getBoard(boardId).doc;
+  const m = boardMaps(doc);
+  const order = sectionsInOrder(doc);
+  const sec = section ? order.find((s) => s.id === section) : undefined;
+  const lines: string[] = [];
+  const named = (s: SectionDoc) => `“${esc(s.name)}” (${s.id})`;
+  if (sec) {
+    const i = order.indexOf(sec);
+    // the next one is the next of its own grid (a section inside another counts among its siblings), else the next on the page
+    const siblings = order.filter((s) => (s.parent ?? "") === (sec.parent ?? ""));
+    const j = siblings.indexOf(sec);
+    const inside = (s: SectionDoc) => {
+      for (let at: SectionDoc | undefined = s, guard = 0; at?.parent && guard < 16; guard++) if ((at = m.sections.get(at.parent))?.id === sec.id) return true;
+      return false;
+    };
+    const next = siblings[j + 1] ?? order.slice(i + 1).find((s) => !inside(s));
+    const before = siblings[j - 1] ?? [...order.slice(0, i)].reverse().find((s) => s.id !== sec.parent);
+    const held = [...m.objects.values()].filter((o) => o.sectionId === sec.id).length;
+    lines.push(`They are in the section ${named(sec)}, ${i + 1} of ${order.length} in grid order, holding ${held} card${held === 1 ? "" : "s"}.`);
+    lines.push(next ? `The next section is ${named(next)}.` : "It is the last section: there is no next one (add_section makes one after it).");
+    if (before) lines.push(`The section before it is ${named(before)}.`);
+  }
+  const cards = picked.map((id) => m.objects.get(id) as ObjectDoc | undefined).filter((o): o is ObjectDoc => !!o);
+  const secs = picked.map((id) => order.find((s) => s.id === id)).filter((s): s is SectionDoc => !!s && s.id !== sec?.id);
+  if (cards.length) lines.push(`They have picked: ${cards.slice(0, 12).map((o) => `${cardWords(o)} (${o.id})${m.sections.get(o.sectionId) ? ` in “${esc(m.sections.get(o.sectionId)!.name)}”` : ""}`).join("; ")}.`);
+  if (secs.length) lines.push(`Sections picked with it: ${secs.map(named).join(", ")}.`);
+  if (!lines.length) return "";
+  lines.push(`"This", "these", "here" mean ${cards.length ? "what they picked" : "this section"} unless they say otherwise.`);
+  return [`<where>`, ...lines, `</where>`].join("\n");
+}
+
+/** a card in a few words, as the board has it: a pile's pictures counted and named */
+function cardWords(o: ObjectDoc): string {
+  if (o.kind === "media") {
+    const pics = pilePictures(o);
+    if (pics.length > 1) return `the pile “${esc(o.name)}” (a stack of ${pics.length} pictures: ${pics.slice(0, 8).map((p) => `“${esc(p.name)}”`).join(", ")}${pics.length > 8 ? ", …" : ""})`;
+    return `the ${o.media} “${esc(o.name)}”`;
+  }
+  if (o.kind === "panel") return `the ${o.panel} card “${esc(o.name)}”`;
+  return `the ${o.kind} “${esc(o.name)}”`;
 }

@@ -60,6 +60,45 @@ function filePath(sha: string) {
   return join(config.dataDir, "files", sha);
 }
 
+// ---------- pictures an ask names (the agent pane's composer, 2026-12-09) ----------
+//
+// A person drops a picture into the box they write to an agent in: it is uploaded to the grid first (an archived
+// upload, like any other) and the ask names it by its own address, /files/f_…. A run on a model API then sees those
+// pictures as pictures. The request never says which files: the server reads the addresses out of the ask and keeps
+// only the ones that are this grid's own, still there, a picture a model can read, and small enough to send.
+
+const ASK_PICTURE = /\/files\/(f_[0-9a-f]{16})(?![0-9a-f])/g;
+const ASK_PICTURE_MIMES = new Set(["image/png", "image/jpeg", "image/webp", "image/gif"]);
+export const ASK_PICTURES_MAX = 6;
+export const ASK_PICTURE_BYTES = 5 * 1024 * 1024;
+
+export interface AskPicture {
+  id: string;
+  name: string;
+  mime: "image/png" | "image/jpeg" | "image/webp" | "image/gif";
+  base64: string;
+}
+
+/** the grid's own pictures a prompt names, as a model can be given them (never another grid's, never an archived one) */
+export function askPictures(boardId: string, prompt: string): AskPicture[] {
+  const out: AskPicture[] = [];
+  const seen = new Set<string>();
+  for (const m of prompt.matchAll(ASK_PICTURE)) {
+    if (out.length >= ASK_PICTURES_MAX) break;
+    const id = m[1];
+    if (seen.has(id)) continue;
+    seen.add(id);
+    const row = one<FileRow>("select * from files where id = ? and board_id = ? and archived_at is null", id, boardId);
+    if (!row || !ASK_PICTURE_MIMES.has(row.mime) || row.size > ASK_PICTURE_BYTES) continue;
+    try {
+      out.push({ id: row.id, name: row.name, mime: row.mime as AskPicture["mime"], base64: readFileSync(filePath(row.sha256)).toString("base64") });
+    } catch {
+      // the bytes are gone from this disk: the ask still names the file, and read_file says what it can
+    }
+  }
+  return out;
+}
+
 // ---------- what a file may be served as ----------
 //
 // Files are served from the app's own origin, so a file that a browser would run (a page, a script, an SVG or
@@ -146,11 +185,12 @@ export async function uploadFile(req: Req, userId: string): Promise<FileRow> {
     if (!body.length) throw new HttpError(400, "empty file");
     return storeFile(body, { name, mime, boardId, userId });
   }
-  return storeStream(req, { name, mime, boardId, userId }, limit);
+  const { sha, size, head } = await archiveStream(req, limit);
+  return sameFile(sha, boardId, userId) ?? recordFile(sha, size, head, { name, mime, boardId, userId });
 }
 
-/** a large upload, kept straight from the wire: hashed as it's written, never held whole in memory */
-async function storeStream(req: Req, f: { name: string; mime: string; boardId: string | null; userId: string }, limit: number): Promise<FileRow> {
+/** Keep the bytes, without publishing a Grid file. Private recordings belong only to their session. */
+export async function archiveStream(req: Req, limit = uploadLimit()) {
   const tmp = join(config.dataDir, "files", `${randomBytes(16).toString("hex")}.part`);
   const hash = createHash("sha256");
   const head = Buffer.alloc(HEAD_BYTES);
@@ -169,14 +209,12 @@ async function storeStream(req: Req, f: { name: string; mime: string; boardId: s
     await pipeline(req, meter, createWriteStream(tmp, { flags: "wx" }));
     if (!size) throw new HttpError(400, "empty file");
     const sha = hash.digest("hex");
-    const same = sameFile(sha, f.boardId, f.userId);
-    if (same) return same;
     const dest = filePath(sha);
     if (!existsSync(dest)) {
       await rename(tmp, dest);
       published = true;
     }
-    return recordFile(sha, size, head.subarray(0, Math.min(size, head.length)), { ...f, mime: storedMime(f.mime) });
+    return { sha, size, head: head.subarray(0, Math.min(size, head.length)) };
   } finally {
     // only the staging bytes of an unfinished (or already kept) upload go; an archived upload is never deleted
     if (!published) await unlink(tmp).catch(() => {});
@@ -402,16 +440,28 @@ function etagMatches(header: string | string[] | undefined, etag: string): boole
 }
 
 function streamToResponse(path: string, res: ServerResponse, opts?: { start?: number; end?: number }): Promise<void> {
+  if (res.destroyed) return Promise.resolve();
   return new Promise<void>((resolve, reject) => {
     const stream = createReadStream(path, opts);
-    stream.on("error", reject);
-    res.on("finish", resolve);
-    res.on("close", resolve);
+    stream.once("error", reject);
+    res.once("finish", resolve);
+    // A seek cancels the previous range. Unpiping alone leaves a paused reader holding the file.
+    res.once("close", () => {
+      stream.destroy();
+      resolve();
+    });
     stream.pipe(res);
   });
 }
 
-async function serveFileRow(req: Req, res: ServerResponse, row: FileRow): Promise<void> {
+type StoredMedia = Pick<FileRow, "sha256" | "name" | "mime" | "width" | "height">;
+
+/** The caller checks session access before every request, including seeks. */
+export function serveSessionMedia(req: Req, res: ServerResponse, row: StoredMedia) {
+  return serveFileRow(req, res, row, "private, no-store");
+}
+
+async function serveFileRow(req: Req, res: ServerResponse, row: StoredMedia, cache = "private, max-age=31536000, immutable"): Promise<void> {
   const path = filePath(row.sha256);
   const rawW = req.query.get("w");
   const requestedW = rawW !== null && rawW !== "" ? Number(rawW) : NaN;
@@ -422,7 +472,7 @@ async function serveFileRow(req: Req, res: ServerResponse, row: FileRow): Promis
   if (snapped === null && !req.headers.range && etagMatches(req.headers["if-none-match"], origEtag)) {
     res.writeHead(304, {
       etag: origEtag,
-      "cache-control": "private, max-age=31536000, immutable",
+      "cache-control": cache,
     });
     res.end();
     return;
@@ -435,7 +485,7 @@ async function serveFileRow(req: Req, res: ServerResponse, row: FileRow): Promis
       if (etagMatches(req.headers["if-none-match"], etag)) {
         res.writeHead(304, {
           etag,
-          "cache-control": "private, max-age=31536000, immutable",
+          "cache-control": cache,
         });
         res.end();
         return;
@@ -443,7 +493,7 @@ async function serveFileRow(req: Req, res: ServerResponse, row: FileRow): Promis
       const headers: Record<string, string | number> = {
         ...fileHeaders(variant.mime, row.name),
         etag,
-        "cache-control": "private, max-age=31536000, immutable",
+        "cache-control": cache,
         "x-image-level": String(variant.width),
         "x-image-natural-width": String(variant.naturalWidth),
         "x-image-natural-height": String(variant.naturalHeight),
@@ -465,7 +515,7 @@ async function serveFileRow(req: Req, res: ServerResponse, row: FileRow): Promis
   if (!req.headers.range && etagMatches(req.headers["if-none-match"], origEtag)) {
     res.writeHead(304, {
       etag: origEtag,
-      "cache-control": "private, max-age=31536000, immutable",
+      "cache-control": cache,
     });
     res.end();
     return;
@@ -488,7 +538,7 @@ async function serveFileRow(req: Req, res: ServerResponse, row: FileRow): Promis
     ...fileHeaders(row.mime, row.name),
     etag,
     "accept-ranges": "bytes",
-    "cache-control": "private, max-age=31536000, immutable",
+    "cache-control": cache,
     "x-image-level": "original",
   };
   if (natW && natH) {
@@ -496,9 +546,10 @@ async function serveFileRow(req: Req, res: ServerResponse, row: FileRow): Promis
     headers["x-image-natural-height"] = String(natH);
   }
 
-  const range = req.headers.range && /bytes=(\d*)-(\d*)/.exec(req.headers.range);
+  const range = req.headers.range && /^bytes=(\d*)-(\d*)$/i.exec(req.headers.range.trim());
   if (range) {
-    const start = range[1] ? Number(range[1]) : size - Number(range[2]);
+    // Media players probe the tail for the seek index. The probe can be longer than a short clip.
+    const start = range[1] ? Number(range[1]) : Math.max(0, size - Number(range[2]));
     const end = range[1] && range[2] ? Math.min(Number(range[2]), size - 1) : size - 1;
     if (start >= size || start > end) {
       res.writeHead(416, { "content-range": `bytes */${size}` });

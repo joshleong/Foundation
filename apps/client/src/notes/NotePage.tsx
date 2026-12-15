@@ -20,6 +20,8 @@ import { api } from "../lib/api";
 import { isSystemGrid } from "../shell/SidePane";
 import { makeNotePage, placeNote } from "./noteSync";
 import { gridsShowing, loadGridNotes, useGridNotes } from "./gridNotes";
+import { useWayBack } from "../lib/wayBack";
+import { BackToGrid } from "../components/BackToGrid";
 import "./notepage.css";
 
 export function NotePage({ space, onRename }: { space: BoardRow; onRename(name: string): void }) {
@@ -144,6 +146,8 @@ export function GridNoteFull({ board, noteId, gridName }: { board: string; noteI
   for (let s = section, n = 0; s && n < 16; s = s.parent ? st.sections[s.parent] : undefined, n++) path.unshift({ id: s.id, name: s.name });
   const canWrite = getUi().role !== "viewer";
   const close = () => setUi({ noteOpen: null });
+  // Esc (once the words are let go of) or Back: the grid as it was (lib/wayBack.ts)
+  useWayBack(close);
   const showOnGrid = () => {
     close();
     requestSnap({ kind: "object", id: noteId });
@@ -189,9 +193,7 @@ export function GridNoteFull({ board, noteId, gridName }: { board: string; noteI
                 Make it a page
               </button>
             )}
-            <button type="button" className="f-pill is-quiet" onClick={close} aria-label="Close">
-              Close
-            </button>
+            <BackToGrid onClick={close} />
           </div>
         </header>
         <div className="note-page-title is-static" role="heading" aria-level={1}>

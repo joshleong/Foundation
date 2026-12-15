@@ -1,0 +1,23 @@
+/* a face (Face.tsx): a person round, on their colour or their photo, with a hairline of the paper round it so it reads
+   on any ground; tokens only */
+.face.is-person {
+  position: relative;
+  flex: none;
+  display: inline-grid;
+  place-items: center;
+  border-radius: var(--radius-pill);
+  color: var(--color-on-fill);
+  font-family: var(--font-sans);
+  font-weight: 600;
+  line-height: 1;
+  letter-spacing: 0.02em;
+  box-shadow: 0 0 0 1.5px var(--paper-raised);
+  user-select: none;
+  overflow: hidden;
+}
+.face.is-person img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: 50% 20%;
+}

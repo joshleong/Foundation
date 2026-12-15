@@ -19,7 +19,7 @@
  * Holding the modifier shows which card a click would put in use.
  */
 
-import { getUi, setUi } from "../state/ui";
+import { getUi, setUi, toast } from "../state/ui";
 import { IS_MAC } from "./keys";
 import { closeImage, imageOpen, isViewable, openImage } from "../components/ImageView";
 
@@ -71,11 +71,14 @@ export async function toggleFullscreen(id: string) {
     return;
   }
   const el = fullscreenTarget(id);
-  if (!el?.requestFullscreen) return;
+  // (2026-12-10, Josh: "Full screen doesn't seem to work on the note"): a window that won't let a card go full screen
+  // (an embedded browser without the permission, no user gesture) says so, rather than nothing happening
+  const refused = () => toast("This window won't let a card go full screen. Open Foundation in its own window or a browser tab to use it", "warn");
+  if (!el?.requestFullscreen) return refused();
   try {
     await el.requestFullscreen({ navigationUI: "hide" });
   } catch {
-    /* refused (no user gesture, or a webview without element full screen) */
+    refused();
   }
 }
 

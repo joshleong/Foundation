@@ -5,7 +5,7 @@
  * Nothing here touches the DOM, the network or the store, so `test/chat-*.test.ts` runs it in node.
  */
 
-import { chatHandle, type ChatAgentRef, type ChatChannelView, type ChatMessage, type ChatParty } from "@foundation/protocol";
+import { chatHandle, chatTitle, type ChatAgentRef, type ChatChannelView, type ChatForwarded, type ChatMessage, type ChatParty } from "@foundation/protocol";
 
 // ---------------------------------------------------------------- the timeline
 
@@ -447,14 +447,14 @@ export interface ChatRest {
   channel: string | null;
   thread: string | null;
   at: number | null;
-  view: "threads" | "browse" | "search" | "mentions" | null;
+  view: "threads" | "browse" | "search" | "mentions" | "saved" | null;
   q: string;
 }
 
 export function parseRest(rest: string): ChatRest {
   const parts = rest.split("/").filter(Boolean).map((p) => decodeURIComponent(p));
   const out: ChatRest = { channel: null, thread: null, at: null, view: null, q: "" };
-  if (parts[0] === "threads" || parts[0] === "browse" || parts[0] === "mentions") {
+  if (parts[0] === "threads" || parts[0] === "browse" || parts[0] === "mentions" || parts[0] === "saved") {
     out.view = parts[0];
     return out;
   }
@@ -484,4 +484,80 @@ export function restOf(r: Partial<ChatRest>): string {
 /** a link to a grid's card, in words, where the chat server can't carry the link (one of its own: chat/chatDrop.ts) */
 export function placeWords(place: { label: string; boardName?: string }): string {
   return `🔗 ${place.label}${place.boardName ? ` · ${place.boardName}` : ""}`;
+}
+
+// ---------------------------------------------------------------- a message carried onto a grid (chat/chatDrop.ts)
+
+type ChatPlace = NonNullable<ChatMessage["place"]>;
+
+/** a message dragged out of a conversation (HTML drag and drop): JSON of this, under chatDrop's CHAT_MESSAGE_MIME */
+export interface DraggedMessage {
+  author: string;
+  text: string;
+  at: number;
+  channel: string;
+  /** its pictures and files, by the address this device reads them at */
+  files: Array<{ name: string; src: string; mime: string }>;
+  /** the card it links, with the server's copy of it when it has one (a picture, a note's words) */
+  place?: ChatPlace;
+  /** passed on from another conversation: who said it there, and the words */
+  forwarded?: Pick<ChatForwarded, "author" | "text" | "channelName" | "createdAt" | "place">;
+}
+
+/** a message as it is dragged out of a conversation (chat/Message.tsx) */
+export function draggedOf(m: ChatMessage): DraggedMessage {
+  return {
+    author: m.author.name,
+    text: m.text,
+    at: m.createdAt,
+    channel: m.channel,
+    files: m.files.map((f) => ({ name: f.name, mime: f.mime, src: `/files/${f.id}` })),
+    ...(m.place ? { place: m.place } : {}),
+    ...(m.forwarded ? { forwarded: { author: m.forwarded.author, text: m.forwarded.text, channelName: m.forwarded.channelName, createdAt: m.forwarded.createdAt, ...(m.forwarded.place ? { place: m.forwarded.place } : {}) } } : {}),
+  };
+}
+
+/**
+ * What a dragged message becomes on a section (2026-12-12): a copy of a picture card is a picture card of the same
+ * archive file; a copy of a note is a note with its words and its name; anything else is a note with who said it,
+ * and, when it linked a card, a line saying where that card is.
+ */
+export type Landing = { kind: "picture"; src: string; name: string } | { kind: "note"; name: string; text: string } | { kind: "message"; body: string };
+
+export function landingOf(d: DraggedMessage): Landing {
+  const place = d.place ?? d.forwarded?.place;
+  const card = place?.card;
+  if (card?.kind === "image" && card.image && card.image.startsWith("/files/")) return { kind: "picture", src: card.image, name: card.name || place!.label };
+  if (card?.kind === "note" && (card.text ?? "").trim()) return { kind: "note", name: card.name || place!.label, text: card.text! };
+  const n = noteFromMessage(d);
+  const fwd = d.forwarded ? `> Forwarded from ${d.forwarded.channelName} · ${d.forwarded.author.name}\n>\n${d.forwarded.text.split("\n").map((l) => `> ${l}`).join("\n")}` : "";
+  const where = place ? `📍 ${place.label}${place.boardName ? ` · on ${place.boardName}` : ""}` : "";
+  return { kind: "message", body: [`**${n.title}**`, n.body, fwd, where].filter(Boolean).join("\n\n") };
+}
+
+/** a message, as the note it becomes on a grid */
+export function noteFromMessage(m: Pick<DraggedMessage, "author" | "text" | "at">): { title: string; body: string } {
+  const when = new Date(m.at);
+  const stamp = Number.isFinite(when.getTime()) ? when.toLocaleString(undefined, { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" }) : "";
+  const title = `${m.author}${stamp ? ` · ${stamp}` : ""}`;
+  return { title, body: m.text.trim() };
+}
+
+// ---------------------------------------------------------------- whom a share can go to (chat/Share.tsx)
+
+/**
+ * The conversations a share can go to, best first: ones I'm in (and open channels, which sending joins), never
+ * archived and never a portal (what goes there leaves Foundation: that is the portal's own composer's press);
+ * matching `q`, and with nothing typed the most recent first.
+ */
+export function shareTargets(channels: ChatChannelView[], meId: string | undefined, q: string): ChatChannelView[] {
+  const out: Array<{ c: ChatChannelView; score: number }> = [];
+  for (const c of channels) {
+    if (c.archivedAt || c.kind === "portal") continue;
+    if (!c.me && c.kind !== "open") continue;
+    const s = fuzzyScore(q, chatTitle(c, meId));
+    if (s <= 0) continue;
+    out.push({ c, score: q ? s * 1e13 + (c.me ? 1e12 : 0) + c.lastPostAt : (c.me ? 1e14 : 0) + c.lastPostAt });
+  }
+  return out.sort((a, b) => b.score - a.score).map((x) => x.c);
 }

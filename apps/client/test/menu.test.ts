@@ -35,18 +35,21 @@ test("a menu with no groups stays a list (an empty cell's, a table cell's)", () 
   assert.deepEqual([l.add, l.live, l.grid], [[], [], []]);
 });
 
-test("the section's own list says where each thing sits, and keeps the names it had", () => {
+test("the section's own list says where each thing sits, and leaves nothing out (2026-12-11: its names are short, a table menu's size)", () => {
   // read as text: the module itself pulls in the whole store and the app's styles
   const src = readFileSync(new URL("../src/components/sectionMenu.ts", import.meta.url), "utf8").replace(/\r\n/g, "\n");
   const between = (a: string, b: string) => src.slice(src.indexOf(a), src.indexOf(b, src.indexOf(a)));
   const add = between('...tag("add", [', '...tag("live", [');
-  const live = between('...tag("live", [', '...tag("grid", [');
-  const grid = src.slice(src.indexOf('...tag("grid", ['));
-  for (const l of ["Note", "Table", "Map", "Image, video or file…", "App or web page…"]) assert.ok(add.includes(`"${l}"`), `Add has ${l}`);
-  for (const l of ["Agents card", "Huddle", "Slack channel", "Docker VM · light", "Kiri VM · medium", "QEMU VM · heavy", "Character: 3D", "Character: mesh avatar", "All agents on this grid"]) assert.ok(live.includes(`"${l}"`), `Live has ${l}`);
+  const live = between('...tag("live", [', 'tag("grid", [');
+  // the section's own actions: a row of icons where there is no bar to right-click (Rune), and the bar's menu in words
+  const grid = src.slice(src.indexOf('tag("grid", ['));
+  for (const l of ["Note", "Table", "Map", "Media", "App or page"]) assert.ok(add.includes(`"${l}"`), `Add has ${l}`);
+  for (const l of ["Agents card", "Huddle", "Slack channel", "Docker VM", "Kiri VM", "QEMU VM", "3D character", "Mesh", "Pipeline", "Agents"]) assert.ok(live.includes(`"${l}"`), `Live has ${l}`);
   for (const l of ["Back up a level", "Open its grid", "Open as its own grid", "Fill the screen with it", "Insert section left", "Insert section right", "Insert section above", "Insert section below", "Split column", "Split row", "fill the section", "as a card", "Remove section…"])
     assert.ok(grid.includes(l), `the icon row has ${l}`);
-  assert.ok(src.indexOf("Council: ask this section's agents…") < src.indexOf('...tag("add", ['), "the council leads");
+  // 2026-12-09: Ping reaches people and agents, so the council is no longer a row of the menu
+  assert.ok(!src.includes("Council: ask this section's agents…"), "no council row");
+  assert.ok(src.indexOf('label: "Ping…"') < src.indexOf('...tag("add", ['), "Ping leads");
   assert.doesNotMatch(src, /heading: "Sections"/, "the icon row has no caption");
 });
 

@@ -1,20 +1,29 @@
 # Weight, places and delight
 
-The owner's first interfaces were physical: a grid of cards you drag over a trash can, which opens
-into a galaxy the grid falls into, and which you can open later to get things back. Leave room for
-that, and build it properly when you do.
+Read this before giving anything weight, a place to go, or a moment of delight: a drag, a drop, a
+stack, a trash, an archive, a reward for a finished run. The owner's first interfaces were physical:
+a grid of cards you drag over a trash can, which opens into a galaxy the grid falls into, and which
+you can open later to get things back. Leave room for that, and build it properly when you do. How
+the motion itself is built is `motion/` (`motion/gestures.md` for a drag and a throw).
 
 ## Weight
 
 - Things follow the hand with a little lag and lean into their motion; they settle with one small
   overshoot. Springs, not durations, for anything held. One shared set of spring presets.
 - Pressing presses (a small scale down), lifting lifts (one shadow step, a small scale up).
-- A stack looks like a stack: edges of what is behind show at the bottom and right.
+- A stack looks like a stack: what is behind shows at the bottom and right, each thing drawn as
+  itself at a small tilt of its own, never as blank edges. A thing dropped on a thing of its kind
+  joins it as a stack; dropped beside it, it stays its own (`cards.md`, Stacks).
+- Overlap is chosen, never an accident of layout. Things make room for each other unless the person
+  set their container free-floating or unlocked the one thing; then it lies over the rest and they
+  do not move for it (`sections.md`).
+- Every act is answered. A press presses within a tenth of a second; a drop lands; a long action
+  shows it has started before it shows it has finished.
 - Sound, where the product has it, is quiet, short and off by default on shared screens.
 
 ## Places
 
-- Everything that leaves goes **somewhere you can visit**: the trash is a place, the Archive is a
+- Everything that leaves goes **somewhere you can visit**: the trash is a place, the archive is a
   place, a held proposal has a tray. Removing is moving. "Deleted for good" is a separate,
   deliberate act inside that place.
 - A place announces itself only when something it accepts is carried near: it grows, opens or

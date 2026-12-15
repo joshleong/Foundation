@@ -12,6 +12,8 @@ import { api, followRun, streamAgent } from "../lib/api";
 import { activeBoard } from "../sync/board";
 import { getState } from "./store";
 import { getUi, newSession, newSessionId, renameSession, toast } from "./ui";
+import { READ_ONLY, TOOL_WORDS } from "./toolWords";
+export { READ_ONLY, TOOL_WORDS };
 
 export interface Turn {
   /** the server's run, once it has said (reattach and stop by it) */
@@ -108,13 +110,13 @@ const stopped = new Set<string>();
 
 /** `as`: a council seat's own name, which its cursor wears while it works; `section`: the section it was asked in;
  * `focus`: the node it was asked from (a node's terminal in the neuron view: the server tells the agent about it) */
-export async function sendToSession(id: string, prompt: string, runtime?: string, as?: string, section?: string, focus?: string) {
+export async function sendToSession(id: string, prompt: string, runtime?: string, as?: string, section?: string, focus?: string, picked?: string[]) {
   const text = prompt.trim();
   const r = runs.get(id) ?? EMPTY;
   if (!text || r.busy) return;
   if (r.turns.length === 0) renameSession(id, titleOf(text));
   patch(id, (x) => ({ ...x, loaded: true, turns: [...x.turns, { prompt: text, events: [], status: "running", at: Date.now() }] }));
-  await follow(id, (ctrl, on) => streamAgent({ board: activeBoard()?.boardId ?? "company", prompt: text, runtime, session: id, as, ...(section ? { section } : {}), ...(focus ? { focus } : {}) }, on, ctrl.signal));
+  await follow(id, (ctrl, on) => streamAgent({ board: activeBoard()?.boardId ?? "company", prompt: text, runtime, session: id, as, ...(section ? { section } : {}), ...(focus ? { focus } : {}), ...(picked?.length ? { picked } : {}) }, on, ctrl.signal));
   // a line said to it while it worked goes on in the same conversation, now that it's free (sendOrWait)
   const next = waiting.get(id)?.shift();
   if (!waiting.get(id)?.length) waiting.delete(id);
@@ -147,7 +149,21 @@ export function sayToAgent(text: string) {
   const showing = ui.sessions.find((t) => t.id === ui.session && t.kind === "agent");
   const id = showing && !runs.get(showing.id)?.busy ? showing.id : newSession().id;
   const pref = localStorage.getItem("foundation-runtime");
-  void sendToSession(id, text, pref && pref !== "auto" ? pref : undefined);
+  const w = whereNow();
+  void sendToSession(id, text, pref && pref !== "auto" ? pref : undefined, undefined, w.section, undefined, w.picked);
+}
+
+/**
+ * Where the person is on the grid as they ask (2026-12-10: the agent didn't know which section, or that the card they
+ * held was a pile): the section they are in and what they picked, as ids. The server checks each is on the grid and
+ * says what it is (focus.ts whereBlock); zoomed out to the whole grid, they are in no section.
+ */
+export function whereNow(): { section?: string; picked?: string[] } {
+  const s = getState();
+  const section = s.focusLevel !== "grid" && s.sections[s.activeSectionId] ? s.activeSectionId : undefined;
+  const card = s.focusLevel === "object" ? s.activeObjectId : null;
+  const picked = [...(card ? [card] : []), ...s.pickedSections.filter((id) => id !== section && s.sections[id])];
+  return { ...(section ? { section } : {}), ...(picked.length ? { picked } : {}) };
 }
 
 // ---------- the crew: asks from the voice sheet run without a tab ----------
@@ -261,8 +277,6 @@ export function planOf(turns: Turn[]): Plan | null {
   return null;
 }
 
-/** tools that only look: what they mention isn't something the session touched */
-export const READ_ONLY = new Set(["read_board", "search", "find_images", "company", "read_file", "read_repo", "find_repo", "app_tools", "pipeline_status", "set_plan", "huddle_transcript", "slack_read", "point_at"]);
 
 /** cards and sections a session's tools named — ringed on the grid while it shows */
 export function touchedBy(turns: Turn[]): string[] {
@@ -314,43 +328,6 @@ export function objectIn(text: string): string | null {
   return null;
 }
 
-export const TOOL_WORDS: Record<string, string> = {
-  read_board: "Read the board",
-  concurrent_work: "Saw who else is at work",
-  search: "Searched",
-  set_plan: "Updated the plan",
-  find_images: "Found images",
-  lay_out: "Laid out a page",
-  add_section: "Added a section",
-  add_note: "Wrote a note",
-  add_panel: "Opened a panel",
-  update_card: "Updated a card",
-  delete_card: "Removed a card",
-  copy_card: "Copied a card",
-  table_from_csv: "Connected a CSV to a table",
-  pull_outlet: "Pulled a list into a table",
-  card_outlets: "Looked at what a card gives",
-  connect: "Wired apps",
-  send_to_port: "Sent a value",
-  find_repo: "Found the repo",
-  read_repo: "Read the repo",
-  app_tools: "Listed app tools",
-  call_app_tool: "Called an app",
-  company: "Read company systems",
-  read_file: "Read a file",
-  ask_person: "Asked a teammate (Hermes)",
-  vision_brief: "Briefed Vision",
-  reverse_engineer: "Queued reverse-engineering",
-  focus: "Pointed at a card",
-  start_design_pipeline: "Started a design pipeline",
-  pipeline_status: "Read the pipeline",
-  stage_attach: "Attached to a stage",
-  stage_choose: "Chose what goes forward",
-  stage_check: "Ticked the checklist",
-  stage_settings: "Set up the stage",
-  stage_request: "Handed off the stage",
-  complete_stage: "Completed a stage",
-};
 
 // ---------- the side pane's lists ----------
 

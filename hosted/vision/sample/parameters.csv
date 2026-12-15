@@ -1,0 +1,13 @@
+name,label,value,unit
+name,Name,Workshop drawer,
+width,Space width,640,mm
+depth,Space depth,480,mm
+height,Space height,130,mm
+clearance,Clearance all round,22,mm
+cutter,End mill diameter,6.35,mm
+stock.birch-ply-12.thickness,Birch ply birch-ply-12: measured thickness,12,mm
+stock.birch-ply-12.sheet_length,Birch ply birch-ply-12: sheet length,2440,mm
+stock.birch-ply-12.sheet_width,Birch ply birch-ply-12: sheet width,1220,mm
+stock.bamboo-ply-19.thickness,Bamboo ply bamboo-ply-19: measured thickness,19,mm
+stock.bamboo-ply-19.sheet_length,Bamboo ply bamboo-ply-19: sheet length,2440,mm
+stock.bamboo-ply-19.sheet_width,Bamboo ply bamboo-ply-19: sheet width,1220,mm

@@ -1,0 +1,4 @@
+id,name,url,up,project,detail
+vision-code,Vision Code (T3),http://127.0.0.1:3783,false,t3code,"Effect RPC over WebSocket at /ws: threads, turns, approvals."
+foundation,Foundation,http://127.0.0.1:4410,true,foundation,"MCP over HTTP at /mcp?board=<id>, bearer token from Settings > Agents."
+ollama,Ollama,http://127.0.0.1:11434,true,,"Local open-weight models, Hermes among them."

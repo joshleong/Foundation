@@ -3,8 +3,10 @@ import { LocalCard, LocalPill } from "../panels/LocalView";
 import { ComputerGlyph } from "../shell/glyphs";
 
 /**
- * This computer on `#/design`: one project's three cards (panels/LocalView.tsx `LocalCard`) at their sizes on the
- * grid (760 × 500, 440 × 500, 440 × 500), the local pill live and stopped, and the section's chip. Nothing here
+ * This computer on `#/design`: one project's cards (panels/LocalView.tsx `LocalCard`) at their sizes on the grid:
+ * the Preview (1080 × 500), the Changes (520 × 500) and a card per session (400 × 320: working with a plan, one of
+ * Foundation's own T3 threads waiting with its composer, an idle CLI session with no plan, and one no longer listed),
+ * the local pill live and stopped, and the section's chip. Nothing here
  * reaches a server; the screenshot is a stand-in in a neutral grey that reads on day and night paper.
  */
 
@@ -57,7 +59,8 @@ const project: LocalProject = {
       edits: 6,
     },
     { id: "b", title: "Spokes", source: "claude-cli", state: "idle", at: now - 3 * 3600_000, worktree: "spokes-1a2b", steps: [{ text: "Draw", state: "done" }, { text: "Ship", state: "doing" }], edits: 2 },
-    { id: "c", title: "Tyre pressure check", source: "t3", state: "waiting", at: now - 12 * 60_000, edits: 0 },
+    { id: "c", title: "Tyre pressure check", source: "t3", state: "waiting", at: now - 12 * 60_000, edits: 0, agent: "Garnet", branch: "t3/tyres", worktree: "tyres", own: true, recap: "Waiting for a person to approve what it would do.", steps: [{ text: "Read the gauge", state: "done" }, { text: "Ask before writing the valve", state: "doing" }] },
+    { id: "d", title: "Rim finish study", source: "claude-cli", state: "idle", at: now - 26 * 3600_000, edits: 0, recap: "Asked: which finish holds up on a wet road?" },
   ],
   at: now - 20_000,
 };
@@ -90,16 +93,20 @@ export function LocalDemo() {
         </span>
       </div>
       <div style={{ display: "flex", gap: 24, flexWrap: "wrap", alignItems: "flex-start" }}>
-        <Frame w={760} h={500}>
+        <Frame w={1080} h={500}>
           <LocalCard node="preview" name="Preview" project={project} watch={watch} />
         </Frame>
-        <Frame w={440} h={500}>
-          <LocalCard node="progress" name="Progress" project={project} watch={watch} />
-        </Frame>
-        <Frame w={440} h={500}>
+        <Frame w={520} h={500}>
           <LocalCard node="changes" name="Changes" project={project} watch={watch} />
         </Frame>
-        <Frame w={440} h={300}>
+      </div>
+      <div style={{ display: "flex", gap: 24, flexWrap: "wrap", alignItems: "flex-start" }} data-local-sessions>
+        {["a", "c", "b", "d", "gone"].map((id) => (
+          <Frame key={id} w={400} h={320}>
+            <LocalCard node="session" name="Session" project={project} sessionId={id} watch={id === "b" ? stopped : watch} />
+          </Frame>
+        ))}
+        <Frame w={520} h={300}>
           <LocalCard node="changes" name="Changes" project={{ ...project, git: undefined }} watch={stopped} />
         </Frame>
       </div>

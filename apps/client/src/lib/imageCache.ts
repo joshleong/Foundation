@@ -150,6 +150,13 @@ export function snapLodTier(px: number): ImageTier {
   return "orig";
 }
 
+/** The server warms 64 and 512 together. A visible large image can show the second
+ * while the full transfer runs, but never request it for a small or unmeasured source. */
+export function needsMediumPreview(target: ImageTier, current: CachedImageEntry, priority: FetchPriority): boolean {
+  return priority === 0 && (target === "orig" || target === 2048) &&
+    current.tier === 64 && (current.natural?.[0] ?? 0) >= 2048;
+}
+
 /**
  * Choose which cached tier an off-screen card should shed its displayed `<img>` down to
  * to free GPU texture VRAM without discarding L1/L2 cache entries.
@@ -471,15 +478,17 @@ let l2Hits = 0;
 let l2WritesSincePrune = 0;
 let pruneRunning = false;
 
-export async function readL2Image(src: string, tier: ImageTier, origin = currentImageOrigin()): Promise<L2Payload | null> {
+export async function readL2Image(src: string, tier: ImageTier, origin = currentImageOrigin(), maxNaturalWidth?: number): Promise<L2Payload | null> {
   const cache = await openL2Cache();
   if (!cache) return null;
   try {
     const res = await cache.match(l2CacheUrl(src, tier, origin));
     if (!res) return null;
-    const blob = await res.blob();
     const natW = Number(res.headers.get("x-f-nat-w") || 0);
     const natH = Number(res.headers.get("x-f-nat-h") || 0);
+    // A thumbnail miss may reuse a small original. Check the headers before reading a multi-megabyte body.
+    if (maxNaturalWidth !== undefined && !(natW > 0 && natH > 0 && natW <= maxNaturalWidth)) return null;
+    const blob = await res.blob();
     const alphaRaw = res.headers.get("x-f-alpha");
     const alpha = alphaRaw === "1" ? true : alphaRaw === "0" ? false : null;
     const bytes = Number(res.headers.get("x-f-bytes") || blob.size);
@@ -716,8 +725,10 @@ export class ImageFetchScheduler {
     if (!job.started) {
       const idx = this.queue.indexOf(job);
       if (idx >= 0) this.queue.splice(idx, 1);
-      this.jobs.delete(job.key);
     }
+    // A pan back can ask again before fetch rejects. Keep counting the slot until it settles,
+    // but never let new callers join a cancelled job or let its completion evict their replacement.
+    this.jobs.delete(job.key);
     job.controller.abort();
   }
 
@@ -763,7 +774,7 @@ export class ImageFetchScheduler {
     void run
       .then(
         (result) => {
-          this.jobs.delete(job.key);
+          if (this.jobs.get(job.key) === job) this.jobs.delete(job.key);
           for (const c of job.callers) {
             if (c.signal && c.onAbort) c.signal.removeEventListener("abort", c.onAbort);
             c.resolve(result);
@@ -771,7 +782,7 @@ export class ImageFetchScheduler {
           job.callers.clear();
         },
         (err) => {
-          this.jobs.delete(job.key);
+          if (this.jobs.get(job.key) === job) this.jobs.delete(job.key);
           for (const c of job.callers) {
             if (c.signal && c.onAbort) c.signal.removeEventListener("abort", c.onAbort);
             c.reject(err);

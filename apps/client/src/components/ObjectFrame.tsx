@@ -1,16 +1,21 @@
 import { ReactNode, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { AnimatePresence, motion } from "motion/react";
 import { getUi } from "../state/ui";
-import { MINI_HEADER, effectivePos, getObject, liveObjPos, requestSnap, setActiveObject, setObjectFloat, setObjectFolded, setObjectSide } from "../state/store";
+import { MINI_HEADER, effectivePos, getObject, liveObjPos, requestSnap, setActiveObject, setFlowCarry, setObjectFloat, setObjectFolded, setObjectSide, setResizing, sideOf } from "../state/store";
+import { carriesInFlow, flowCarryEnd, flowHover, flowLand, liftToFront, pointerIn } from "../lib/flowCarry";
 import { openNeuron } from "../neuron/open";
 import { NeuronGlyph } from "../neuron/NeuronGlyph";
 import { dockClear, dockDrop, dockHover } from "../lib/dockGuide";
-import { CARD_REMOVE } from "./cardMenu";
+import { CARD_REMOVE, placeItems } from "./cardMenu";
+import { openContextMenu } from "./ContextMenu";
+import type { MenuItem } from "./menuLayout";
 import { Spring2D, presets } from "../physics/spring";
 import { countRender } from "../state/renders";
 import { LIFT, MAX_LEAN, startCarry, type Carry } from "../lib/carry";
 import { FullscreenBar, FullscreenButton, useFullscreenCard } from "./Fullscreen";
 import { CardTrail } from "../shell/TrailMarks";
+import "../lib/rimGlow";
+import "./rim-glow.css";
 
 /**
  * Shared card frame for the lightweight primitives (notes, images, videos,
@@ -48,6 +53,8 @@ import { CardTrail } from "../shell/TrailMarks";
  */
 /** which edge or corner is pulled: east, south, west, and the two bottom corners */
 type ResizeDir = "e" | "s" | "w" | "sw" | "se";
+/** a press that is the bar's, the tray's or a resize edge's own, not the card's face (a `grabBody` card) */
+const offBody = (e: React.PointerEvent) => !!(e.target as Element).closest?.(".frame-header, .frame-tray, .frame-edge, .map-resize");
 
 interface Props {
   id: string;
@@ -61,6 +68,13 @@ interface Props {
   onResize?(dw: number, dh: number): void;
   onRemove(): void;
   headerExtras?: ReactNode;
+  /**
+   * The card's own items for a ⋯ on its bar (2026-12-10, Josh: "frame it and neuron view and markdown I think can be
+   * put into a dropdown menu, as well as doc, let's keep the header as simple and essential on notes as possible").
+   * Given, the bar is its name, its `headerExtras`, full screen, ⋯ and ✕: the ⋯ menu holds these, then Neuron view, and
+   * Grid or Free float.
+   */
+  barMenu?: () => MenuItem[];
   children: ReactNode;
   bodyClass?: string;
   /** extra class on the card (e.g. panel kind) */
@@ -73,16 +87,36 @@ interface Props {
   chrome?: "bar" | "icons";
   /** for `icons` chrome: the buttons in its top-right corner (full screen is added last) */
   icons?: ReactNode;
+  /** a `bar` card that is also picked up anywhere on its body, as an `icons` card is (a picture: MediaView.tsx) */
+  grabBody?: boolean;
+  /** parts of the card that pick the whole card up, by selector (a pile's showing edges: MediaView.tsx) */
+  grabAt?: string;
   /** for `icons` chrome: a click on the card's body (a video plays or pauses) */
   onTap?(): void;
+  /** a double-click on a card picked up anywhere (it holds the press, so the double-click lands on the card itself) */
+  onOpen?(): void;
+  /** what its full screen button says it opens ("See the picture"); Full screen when not given */
+  fullLabel?: string;
   /** full screen: an address to open in a tab from its bar */
   openUrl?: string;
   /** removing it loses something a person paid for or made: ✕ asks first, saying this (deletes need confirm) */
   confirmRemove?: { name: string; note: string };
-  /** `bar` chrome: what slides out under the card's foot on hover (a file's details and actions, see above) */
+  /** what slides out under the card's foot on hover (a file's details and actions, a picture's fit, crop and stack; see above) */
   tray?: ReactNode;
+  /** dropped onto another card's face, it goes into that card (a picture onto a picture: a stack; MediaView.tsx) */
+  dropOnto?: DropOnto;
   /** its name can be changed on its bar: a double-click on the name turns it into a field (Enter keeps, Esc drops) */
   onRename?(name: string): void;
+}
+
+/**
+ * A card that can be let go onto another card's face (a picture onto a picture). While it is held, `hover` says
+ * whether the pointer is over a card that takes it (and lights that card); `drop` puts it in, true when it went.
+ */
+export interface DropOnto {
+  hover(clientX: number, clientY: number, self: HTMLElement): boolean;
+  drop(): boolean;
+  clear(): void;
 }
 
 /** how long a risen bar's lift outlasts the pointer: its 140 ms linger and its fade (App.css) */
@@ -100,6 +134,7 @@ export function ObjectFrame({
   onResize,
   onRemove,
   headerExtras,
+  barMenu,
   children,
   bodyClass,
   cardClass,
@@ -107,10 +142,15 @@ export function ObjectFrame({
   overlay,
   chrome = "bar",
   icons,
+  grabBody,
+  grabAt,
   onTap,
+  onOpen,
   openUrl,
+  fullLabel,
   confirmRemove,
   tray,
+  dropOnto,
   onRename,
 }: Props) {
   const [renaming, setRenaming] = useState(false);
@@ -120,6 +160,10 @@ export function ObjectFrame({
   const fullscreen = useFullscreenCard() === id;
   const rootRef = useRef<HTMLDivElement>(null);
   const rise = chrome === "bar";
+  // a picture has no bar, but its tray slides out all the same: it lifts and lingers as a bar does
+  const lifts = rise || !!tray;
+  const dropRef = useRef(dropOnto);
+  dropRef.current = dropOnto;
 
   // its chrome slides back a moment after the pointer leaves: the card stays lifted (over its neighbours, its
   // section's header) until it has gone, so it doesn't drop under them mid-slide
@@ -127,7 +171,7 @@ export function ObjectFrame({
   useEffect(() => () => window.clearTimeout(lingerRef.current), []);
   const linger = (on: boolean) => {
     const el = rootRef.current;
-    if (!rise || !el) return;
+    if (!lifts || !el) return;
     window.clearTimeout(lingerRef.current);
     if (on) el.classList.add("bar-linger");
     else lingerRef.current = window.setTimeout(() => el.classList.remove("bar-linger"), RISE_LINGER);
@@ -241,29 +285,48 @@ export function ObjectFrame({
         if (Math.hypot(e.clientX - d.startX, e.clientY - d.startY) < 4) return; // still a tap
         d.moved = true;
         const was = getObject(id);
-        // out of the flow it isn't offered the flow's place back (lib/dockGuide.ts)
-        d.fromFlow = !float && !was?.side;
-        if (was?.side && !was.float) {
-          // off a side it is drawn at its own place and scale again: it starts from where it stood
+        // in an organized section a card in the flow stays in it while carried: the others make room where it would
+        // land, and it lands there (2026-12-12, Josh: "I don't see a ghost of the place where the object will land or
+        // the flow system"). Anywhere else, grabbing it floats it, as before
+        d.fromFlow = carriesInFlow(id);
+        if (was && sideOf(was)) {
+          // off a side it is drawn at its own place and scale again: it starts from where it stood, and is a card
+          // of the flow again (it can be pinned back at either edge)
           const p = effectivePos(was);
           d.origX = p.x;
           d.origY = p.y;
           spring.set(p.x, p.y);
+          setObjectSide(id, null);
         }
-        if (!float) setObjectFloat(id, true); // grabbing undocks it from the flow (or from its side)
+        if (!float && !d.fromFlow) setObjectFloat(id, true); // grabbing undocks it from its side
+        // where cards lie over each other, the one picked up comes to the front (2026-12-13, Josh)
+        if (!d.fromFlow) liftToFront(id);
         const anchor = rootRef.current;
         const card = anchor?.querySelector<HTMLElement>(".frame-card");
         // out of its section, it lifts out and can land in another (lib/carry.ts)
         if (anchor && card) d.carry = startCarry(id, anchor, card, e.clientX, e.clientY);
       }
-      if (d.carry?.move(e.clientX, e.clientY)) return dockClear();
-      // where it can dock in its section, lit as the pointer nears one (lib/dockGuide.ts)
-      dockHover(id, e.clientX, e.clientY, rootRef.current, !d.fromFlow);
+      // out of its section the carry says where it lands (lib/carry.ts sets the cells it would take in another)
+      if (d.carry?.move(e.clientX, e.clientY)) {
+        dropRef.current?.clear();
+        return dockClear();
+      }
+      // over the face of a card that takes it (a picture onto a picture), it goes into that card, not to a dock
+      if (rootRef.current && dropRef.current?.hover(e.clientX, e.clientY, rootRef.current)) {
+        dockClear();
+        if (d.fromFlow) setFlowCarry(id, null);
+      }
+      // where it can dock in its section, lit as the pointer nears one (lib/dockGuide.ts); in the flow, the place
+      // under the pointer, which the others make room for
       const s = getScale();
-      spring.to(
-        Math.max(0, d.origX + (e.clientX - d.startX) / s),
-        Math.max(0, d.origY + (e.clientY - d.startY) / s),
-      );
+      const nx = Math.max(0, d.origX + (e.clientX - d.startX) / s);
+      const ny = Math.max(0, d.origY + (e.clientY - d.startY) / s);
+      // at a side's edge, that side's place (lib/dockGuide.ts); in the cells, the cells it would land in, which the
+      // cards in its way move out of
+      if (dockHover(id, e.clientX, e.clientY, rootRef.current) || !d.fromFlow) {
+        if (d.fromFlow) setFlowCarry(id, null);
+      } else flowHover(id, nx, ny, pointerIn(rootRef.current, e.clientX, e.clientY));
+      spring.to(nx, ny);
       const now = performance.now();
       const vx = (e.clientX - d.lastX) / Math.max(1, now - d.lastT); // px/ms
       d.lastX = e.clientX;
@@ -282,6 +345,15 @@ export function ObjectFrame({
     setLean(0, false);
     const carry = d.carry;
     d.carry = null;
+    // where it was carried to in its flow (if it was), and the flow stops making room
+    const flowTo = d.fromFlow ? flowCarryEnd(id) : null;
+    // let go over a card that takes it: it went into that card, and its own goes (MediaView: a stack)
+    if (d.moved && e.type !== "pointercancel" && dropRef.current?.drop()) {
+      dockClear();
+      carry?.cancel();
+      return;
+    }
+    dropRef.current?.clear();
     const zone = e.type === "pointercancel" ? (dockClear(), null) : dockDrop();
     if (carry && (e.type === "pointercancel" ? (carry.cancel(), false) : carry.end(e.clientX, e.clientY))) {
       // it went somewhere else (or flew back): it rests where it was picked up
@@ -291,10 +363,17 @@ export function ObjectFrame({
     if (d.moved && zone) {
       // let go over a place to dock: a side of the section, or the flow
       d.dragged = true;
-      setObjectSide(id, zone === "flow" ? null : zone);
+      setObjectSide(id, zone);
       // it settles into the place it was given: its slot's corner at a side, its place in the flow otherwise
       const now = getObject(id);
-      const rest = now && !(now.side && !now.float) ? effectivePos(now) : { x: 0, y: 0 };
+      const rest = now && !sideOf(now) ? effectivePos(now) : { x: 0, y: 0 };
+      spring.to(rest.x, rest.y);
+      return;
+    }
+    if (d.moved && d.fromFlow) {
+      // into the flow, at the place it was carried to (or back to its own); it glides into its slot
+      d.dragged = true;
+      const rest = flowLand(id, !!flowTo && e.type !== "pointercancel") ?? { x: d.origX, y: d.origY };
       spring.to(rest.x, rest.y);
       return;
     }
@@ -318,6 +397,7 @@ export function ObjectFrame({
     d.startX = e.clientX;
     d.startY = e.clientY;
     rootRef.current?.classList.add("is-resizing");
+    setResizing(id);
     try {
       (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
     } catch { /* synthetic */ }
@@ -342,6 +422,7 @@ export function ObjectFrame({
     if (!d.active) return;
     d.active = false;
     rootRef.current?.classList.remove("is-resizing");
+    setResizing(null);
     // the left edge moved the card: where it now stands is kept
     if (d.dir.includes("w")) onMove(spring.x.goal, spring.y.goal);
   }, [onMove, spring]);
@@ -381,9 +462,9 @@ export function ObjectFrame({
         if (el.offsetWidth) el.style.setProperty("--view-scale", (el.getBoundingClientRect().width / el.offsetWidth).toFixed(3));
         linger(true);
       }}
-      onPointerLeave={rise ? () => linger(false) : undefined}
-      onFocus={rise ? () => linger(true) : undefined}
-      onBlur={rise ? () => linger(false) : undefined}
+      onPointerLeave={lifts ? () => linger(false) : undefined}
+      onFocus={lifts ? () => linger(true) : undefined}
+      onBlur={lifts ? () => linger(false) : undefined}
       {...Object.fromEntries(Object.entries(data ?? {}).map(([k, v]) => [`data-${k}`, v]))}
     >
       <motion.div
@@ -393,10 +474,15 @@ export function ObjectFrame({
         transition={{ type: "spring", stiffness: 380, damping: 30 }}
         onPointerDown={(e) => {
           setActiveObject(id);
-          // an image or a video is picked up anywhere on it (the corner's buttons and the resize corner excepted)
-          if (chrome === "icons") onHeaderDown(e);
+          // an image or a video is picked up anywhere on it (the corner's buttons and the resize corner excepted);
+          // a picture with a bar too, by its face (its bar holds its own press)
+          if (chrome === "icons" || (grabBody && !offBody(e)) || (grabAt && (e.target as Element).closest?.(grabAt))) onHeaderDown(e);
         }}
-        {...(chrome === "icons" ? { onPointerMove: onHeaderMove, onPointerUp: onHeaderUp, onPointerCancel: onHeaderUp } : {})}
+        {...(chrome === "icons"
+          ? { onPointerMove: onHeaderMove, onPointerUp: onHeaderUp, onPointerCancel: onHeaderUp }
+          : grabBody || grabAt
+            ? { onPointerMove: (e: React.PointerEvent) => offBody(e) || onHeaderMove(e), onPointerUp: (e: React.PointerEvent) => offBody(e) || onHeaderUp(e), onPointerCancel: (e: React.PointerEvent) => offBody(e) || onHeaderUp(e) }
+            : {})}
         // a tap (a press let go where it was) on a video plays or pauses it; a click is on the card, which holds the press
         onClick={
           chrome === "icons" && onTap
@@ -404,6 +490,15 @@ export function ObjectFrame({
                 if ((e.target as Element).closest("button, .map-resize, .frame-edge, .fs-bar")) return;
                 if (dragRef.current.dragged) dragRef.current.dragged = false;
                 else onTap();
+              }
+            : undefined
+        }
+        onDoubleClick={
+          onOpen
+            ? (e) => {
+                if ((e.target as Element).closest("button, .frame-edge, .fs-bar") || dragRef.current.dragged) return;
+                e.stopPropagation();
+                onOpen();
               }
             : undefined
         }
@@ -464,7 +559,7 @@ export function ObjectFrame({
             )}
             <div className="header-actions">
               {!folded && headerExtras}
-              {!folded && (
+              {!folded && !barMenu && (
                 // what's about the card itself, on its bar (DESIGN §5 Card chrome rule 9; until 2026-12-06 in the
                 // right-click in a note's words, plan note-format-menu): the camera on it, and what flows in and out
                 <>
@@ -484,9 +579,36 @@ export function ObjectFrame({
                   ▢
                 </button>
               ) : (
-                <FullscreenButton id={id} />
+                <FullscreenButton id={id} says={fullLabel} />
               )}
-              <button
+              {!folded && barMenu && (
+                <button
+                  type="button"
+                  className="icon-btn frame-more"
+                  aria-label="More"
+                  aria-haspopup="menu"
+                  data-tip="More"
+                  data-card-more
+                  onClick={(e) => {
+                    const r = e.currentTarget.getBoundingClientRect();
+                    const o = getObject(id);
+                                        openContextMenu(r.left, r.bottom + 6, [
+                      ...barMenu(),
+                      { divider: true },
+                      { icon: "⌬", label: "Neuron view", action: () => openNeuron({ kind: "card", id }) },
+                      // where it lies, and where it is among the cards it lies over (cardMenu placeItems)
+                      ...(o ? placeItems(o) : []),
+                    ]);
+                  }}
+                >
+                  <svg width="14" height="14" viewBox="0 0 16 16" aria-hidden fill="currentColor">
+                    <circle cx="3.5" cy="8" r="1.3" />
+                    <circle cx="8" cy="8" r="1.3" />
+                    <circle cx="12.5" cy="8" r="1.3" />
+                  </svg>
+                </button>
+              )}
+              {!barMenu && <button
                 type="button"
                 className={"icon-btn float-btn" + (float ? " floating" : "")}
                 data-tip={float ? "Dock into the section" : "Float freely"}
@@ -494,7 +616,7 @@ export function ObjectFrame({
                 onClick={() => setObjectFloat(id, !float)}
               >
                 {float ? "✥" : "⌗"}
-              </button>
+              </button>}
               <button type="button" className="icon-btn is-remove" data-tip={confirmRemove ? "Remove…" : "Remove"} aria-label="Remove" onClick={askRemove}>
                 ✕
               </button>
@@ -550,6 +672,8 @@ export function ObjectFrame({
         {!folded && overlay}
         {onResize && !folded && !fullscreen && (
           <>
+            {/* the rim's glow where the pointer is on an edge (lib/rimGlow.ts) */}
+            <i className="rim-glow" aria-hidden />
             <div className="frame-edge is-e" data-dir="e" aria-hidden {...resizeHandlers} />
             <div className="frame-edge is-s" data-dir="s" aria-hidden {...resizeHandlers} />
             {float && <div className="frame-edge is-w" data-dir="w" aria-hidden {...resizeHandlers} />}
@@ -561,3 +685,4 @@ export function ObjectFrame({
     </div>
   );
 }
+

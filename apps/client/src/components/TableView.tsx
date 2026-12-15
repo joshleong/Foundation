@@ -11,19 +11,30 @@ import { TableFeed } from "./TableFeed";
 import { ChannelNubs } from "./ChannelNubs";
 import { CardTrail } from "../shell/TrailMarks";
 import { SheetGlyph } from "../sheets/GridTablesTree";
-import { setUi } from "../state/ui";
+import { useWayBack } from "../lib/wayBack";
+import { BackToGrid } from "./BackToGrid";
+import { getUi, setUi, toast } from "../state/ui";
+import { COLUMN_TYPES, columnTypeOf, isTicked, parsePlaceRaw, passesTest, placeRaw, readMarks, type CellMark, type ColumnType } from "@foundation/protocol";
+import { TableRules, type RuleKind } from "./TableRules";
+import { fillCells, fromTsv, inRange, isOne, pasteCells, rangeOf, toTsv, type Pos, type Range } from "../sheets/sheetOps";
+import { lookUpAddress } from "./geocode";
 import { activeBoard } from "../sync/board";
 import { AgentPill } from "../characters/AgentPill";
 import { createPortal } from "react-dom";
 import { AnimatePresence, motion } from "motion/react";
 import { workbook, parseImageRaw, parseFileRaw, isLinkRaw, IMG_PREFIX } from "../engine/workbook";
 import { useFileSrc } from "../lib/fileSrc";
-import { serverUrl } from "../lib/api";
+import { serverUrl, uploadFile } from "../lib/api";
 import { imageFileToDataURL, linkLabel, openExternal } from "../utils/media";
 import { colToName } from "../engine/formula";
+import "./table-sizes.css";
 import {
   CELL_H,
-  CELL_W,
+  colLeft,
+  colWidthOf,
+  rowHeightOf,
+  setColWidth,
+  setRowHeight,
   COLHEAD_H,
   HEADER_H,
   ROWNUM_W,
@@ -38,6 +49,15 @@ import {
   setObjectFloat,
   setObjectFolded,
   setObjectPinned,
+  setColumnType,
+  cellShown,
+  hasHeaderRow,
+  moveTableCols,
+  moveTableRows,
+  setColumnFilter,
+  setTableHeaderRow,
+  sortTableRows,
+  visibleRows,
   sizeTable,
   tableCellsSize,
   tablePixelSize,
@@ -55,8 +75,12 @@ import {
 } from "../state/editing";
 import { Spring2D, presets } from "../physics/spring";
 import { startCarry, type Carry } from "../lib/carry";
+import { carriesInFlow, flowCarryEnd, flowHover, flowLand, leaveSide, liftToFront, pointerIn } from "../lib/flowCarry";
+import { setResizing } from "../state/store";
 import { openContextMenu } from "./ContextMenu";
+import type { MenuItem } from "./menuLayout";
 import { formatValue } from "../lib/cellText";
+import { setTableRowPick } from "../state/tablePick";
 
 interface Props {
   table: TableMeta;
@@ -73,11 +97,43 @@ interface Sel {
   row: number;
 }
 
+/**
+ * What is picked (2026-12-09, Josh: "select multiple rows, select multiple columns"): a block from the cell where it
+ * began (`a`, the one the keyboard writes in) to the one it reached (`b`). Picked by its row numbers or its column
+ * letters, it is whole rows or whole columns, and the ring takes in their numbers or letters too.
+ */
+interface Picked {
+  a: Pos;
+  b: Pos;
+  kind: "cells" | "rows" | "cols";
+}
+
+/** what was last copied from a table, so pasting the same text back moves its formulas by the distance */
+let copied: { text: string; from: Pos } | null = null;
+
 export const TableView = memo(function TableView({ table, framePos, isActive, getScale }: Props) {
   const rootRef = useRef<HTMLDivElement>(null);
   const sheetRef = useRef<HTMLDivElement>(null);
   const [, force] = useState(0);
-  const [sel, setSel] = useState<Sel | null>(null);
+  const [picked, setPicked] = useState<Picked | null>(null);
+  /** the cell the keyboard writes in */
+  const sel: Sel | null = picked ? { col: picked.a.c, row: picked.a.r } : null;
+  const range: Range | null = picked ? rangeOf(picked.a, picked.b) : null;
+  // the row picked here, for a card fed by this table to follow (a checklist lights that part in its model)
+  const pickedRow = picked && picked.kind !== "cols" && picked.a.r === picked.b.r ? picked.a.r : null;
+  useEffect(() => {
+    setTableRowPick(table.id, pickedRow);
+    return () => setTableRowPick(table.id, null);
+  }, [table.id, pickedRow]);
+  const pick = (col: number, row: number) => setPicked({ a: { c: col, r: row }, b: { c: col, r: row }, kind: "cells" });
+  /** a drag across cells, row numbers or column letters, while the button is held */
+  const sweeping = useRef<Picked["kind"] | null>(null);
+  useEffect(() => {
+    const up = () => (sweeping.current = null);
+    addEventListener("pointerup", up);
+    return () => removeEventListener("pointerup", up);
+  }, []);
+  const [rules, setRules] = useState<{ kind: RuleKind; col: number; at: { x: number; y: number } } | null>(null);
   const [editing, setEditing] = useState<Sel | null>(null);
   const [editText, setEditText] = useState("");
   const [renaming, setRenaming] = useState(false);
@@ -85,6 +141,18 @@ export const TableView = memo(function TableView({ table, framePos, isActive, ge
   const [lightbox, setLightbox] = useState<{ src: string; name: string } | null>(null);
   const inputRef = useRef<HTMLInputElement>(null);
   const pulses = useRef(new Map<string, number>()); // coord -> expiry ts
+  /** a picture picked for a cell of a picture column: which cell it goes to */
+  const pickRef = useRef<HTMLInputElement>(null);
+  const pickFor = useRef<Sel | null>(null);
+  /** cells of a place column whose words found nothing (coord -> why), said on the cell */
+  const placeMiss = useRef(new Map<string, string>());
+  const canWrite = getUi().role !== "viewer";
+  const typeOf = (c: number): ColumnType => columnTypeOf(table.colTypes, c);
+  /** the rows it shows (a column's filter hides the rest) and the grid line each is drawn on */
+  const vis = visibleRows(table);
+  const lineOf = new Map(vis.map((r, i) => [r, i + 2]));
+  const header = hasHeaderRow(table);
+  const marks = readMarks(table.marks);
 
   // ----- workbook subscription: re-render + pulse changed cells -----
   useEffect(() => {
@@ -121,7 +189,7 @@ export const TableView = memo(function TableView({ table, framePos, isActive, ge
     if (!dragRef.current.active) pos.to(framePos.x, framePos.y);
   }, [framePos.x, framePos.y, pos]);
 
-  const dragRef = useRef({ active: false, moved: false, startX: 0, startY: 0, origX: 0, origY: 0, carry: null as Carry | null });
+  const dragRef = useRef({ active: false, moved: false, fromFlow: false, startX: 0, startY: 0, origX: 0, origY: 0, carry: null as Carry | null });
 
   // ----- its corner, pulled: the card's size on the grid, its cells scrolling inside (2026-12-06) -----
   const sizing = useRef({ active: false, startX: 0, startY: 0, origW: 0, origH: 0 });
@@ -129,6 +197,7 @@ export const TableView = memo(function TableView({ table, framePos, isActive, ge
     (e: React.PointerEvent) => {
       if (e.button !== 0) return;
       e.stopPropagation();
+      setResizing(table.id);
       const now = tablePixelSize(table);
       sizing.current = { active: true, startX: e.clientX, startY: e.clientY, origW: now.w, origH: now.h };
       try {
@@ -148,6 +217,7 @@ export const TableView = memo(function TableView({ table, framePos, isActive, ge
   );
   const onSizeUp = useCallback(() => {
     sizing.current.active = false;
+    setResizing(null);
   }, []);
   const sized = !table.pinned && (table.w !== undefined || table.h !== undefined);
   const box = tablePixelSize(table);
@@ -158,8 +228,11 @@ export const TableView = memo(function TableView({ table, framePos, isActive, ge
       if ((e.target as HTMLElement).closest("button, input")) return;
       e.stopPropagation();
       if (table.pinned) return; // pinned: it is the section's ground, and moves with the section
-      if (!table.float) setObjectFloat(table.id, true); // grabbing undocks it
       const d = dragRef.current;
+      // in an organized section it stays in the flow while carried (lib/flowCarry.ts); anywhere else grabbing undocks it
+      d.fromFlow = carriesInFlow(table.id);
+      if (!table.float && !d.fromFlow) setObjectFloat(table.id, true);
+      if (!d.fromFlow) liftToFront(table.id);
       d.active = true;
       d.moved = false;
       d.startX = e.clientX;
@@ -180,6 +253,13 @@ export const TableView = memo(function TableView({ table, framePos, isActive, ge
       if (!d.active) return;
       if (!d.moved && Math.hypot(e.clientX - d.startX, e.clientY - d.startY) >= 4) {
         d.moved = true;
+        // off a side of a Flow section it is a card of the flow again, carried from where it stood
+        const off = leaveSide(table.id);
+        if (off) {
+          d.origX = off.x;
+          d.origY = off.y;
+          pos.set(off.x, off.y);
+        }
         // out of its section, it lifts out and can land in another (lib/carry.ts)
         const anchor = rootRef.current;
         const card = anchor?.querySelector<HTMLElement>(".table-card");
@@ -187,9 +267,12 @@ export const TableView = memo(function TableView({ table, framePos, isActive, ge
       }
       if (d.carry?.move(e.clientX, e.clientY)) return;
       const s = getScale();
-      pos.to(d.origX + (e.clientX - d.startX) / s, d.origY + (e.clientY - d.startY) / s);
+      const nx = d.origX + (e.clientX - d.startX) / s;
+      const ny = d.origY + (e.clientY - d.startY) / s;
+      if (d.fromFlow && d.moved) flowHover(table.id, nx, ny, pointerIn(rootRef.current, e.clientX, e.clientY));
+      pos.to(nx, ny);
     },
-    [pos, getScale],
+    [pos, getScale, table.id],
   );
 
   const onHeaderPointerUp = useCallback((e: React.PointerEvent) => {
@@ -199,8 +282,15 @@ export const TableView = memo(function TableView({ table, framePos, isActive, ge
     rootRef.current?.classList.remove("dragging");
     const carry = d.carry;
     d.carry = null;
+    const flowTo = d.fromFlow ? flowCarryEnd(table.id) : null;
     if (carry && (e.type === "pointercancel" ? (carry.cancel(), false) : carry.end(e.clientX, e.clientY))) {
       pos.set(d.origX, d.origY);
+      return;
+    }
+    if (d.fromFlow) {
+      // into the flow, at the place it was carried to (or back to its own); it glides into its slot
+      const rest = flowLand(table.id, d.moved && flowTo && e.type !== "pointercancel" ? true : false) ?? { x: d.origX, y: d.origY };
+      pos.to(rest.x, rest.y);
       return;
     }
     moveTable(table.id, pos.x.goal, pos.y.goal);
@@ -210,18 +300,44 @@ export const TableView = memo(function TableView({ table, framePos, isActive, ge
   const commitEdit = useCallback(
     (move: "down" | "right" | "stay" | "none") => {
       if (!editing) return;
-      workbook.setCell(table.id, editing.col, editing.row, editText);
+      const { col, row } = editing;
+      const words = editText.trim();
+      const before = workbook.getCell(table.id, col, row)?.raw ?? "";
+      const asBefore = parsePlaceRaw(before);
+      // a place column: the words are looked up and the cell keeps the place (tablecells.ts); unchanged words keep it
+      if (typeOf(col) === "place" && words && !words.startsWith("=") && !words.startsWith("place::") && !(asBefore && (words === asBefore.address || words === asBefore.name))) {
+        workbook.setCell(table.id, col, row, words);
+        placeMiss.current.delete(`${col},${row}`);
+        void lookUpAddress(words).then(
+          ({ hits }) => {
+            if ((workbook.getCell(table.id, col, row)?.raw ?? "") !== words) return; // written over meanwhile
+            if (hits[0]) workbook.setCell(table.id, col, row, placeRaw(hits[0]));
+            else {
+              placeMiss.current.set(`${col},${row}`, `Nothing found for “${words}”`);
+              force((n) => n + 1);
+            }
+          },
+          (e: Error) => {
+            placeMiss.current.set(`${col},${row}`, e.message);
+            force((n) => n + 1);
+          },
+        );
+      } else if (!(asBefore && (words === asBefore.address || words === asBefore.name))) {
+        workbook.setCell(table.id, col, row, editText);
+      }
       setEditing(null);
-      if (move === "down" && editing.row < table.rows - 1) {
-        setSel({ col: editing.col, row: editing.row + 1 });
+      const below = visibleRows(table).find((r) => r > editing.row);
+      if (move === "down" && below !== undefined) {
+        pick(editing.col, below);
       } else if (move === "right" && editing.col < table.cols - 1) {
-        setSel({ col: editing.col + 1, row: editing.row });
+        pick(editing.col + 1, editing.row);
       } else if (move !== "none") {
-        setSel({ col: editing.col, row: editing.row });
+        pick(editing.col, editing.row);
       }
       sheetRef.current?.focus();
     },
-    [editing, editText, table.id, table.rows, table.cols],
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [editing, editText, table],
   );
 
   /** true when the edit began by typing a character (caret goes after it; nothing selected) */
@@ -230,12 +346,16 @@ export const TableView = memo(function TableView({ table, framePos, isActive, ge
   const beginEdit = useCallback(
     (col: number, row: number, seed?: string) => {
       const cell = workbook.getCell(table.id, col, row);
+      const type = columnTypeOf(table.colTypes, col);
+      if (type === "date") seed = undefined; // a date is picked, not typed over
       seededEdit.current = seed !== undefined;
-      setSel({ col, row });
+      pick(col, row);
       setEditing({ col, row });
-      setEditText(seed !== undefined ? seed : (cell?.raw ?? ""));
+      // a place is edited as its words (the address it was found at), not its encoding
+      const place = cell ? parsePlaceRaw(cell.raw) : null;
+      setEditText(seed !== undefined ? seed : place ? place.address || place.name : (cell?.raw ?? ""));
     },
-    [table.id],
+    [table.id, table.colTypes],
   );
 
   // editing session for click-to-insert-reference
@@ -268,116 +388,359 @@ export const TableView = memo(function TableView({ table, framePos, isActive, ge
     const input = inputRef.current;
     if (!input) return;
     input.focus();
-    if (seededEdit.current) input.setSelectionRange(input.value.length, input.value.length);
-    else input.select();
+    try {
+      if (seededEdit.current) input.setSelectionRange(input.value.length, input.value.length);
+      else input.select();
+    } catch {
+      /* a date field has no text selection */
+    }
   }, [editing]);
 
-  // ----- keyboard on the table root -----
-  const onKeyDown = useCallback(
-    (e: React.KeyboardEvent) => {
-      if (editing || renaming) return;
-      if (!sel) return;
-      const move = (dc: number, dr: number) => {
-        e.preventDefault();
-        setSel({
-          col: Math.max(0, Math.min(table.cols - 1, sel.col + dc)),
-          row: Math.max(0, Math.min(table.rows - 1, sel.row + dr)),
-        });
-      };
-      switch (e.key) {
-        case "ArrowUp":
-          return move(0, -1);
-        case "ArrowDown":
-          return move(0, 1);
-        case "ArrowLeft":
-          return move(-1, 0);
-        case "ArrowRight":
-          return move(1, 0);
-        case "Tab":
-          return move(e.shiftKey ? -1 : 1, 0);
-        case "Enter":
-          e.preventDefault();
-          return beginEdit(sel.col, sel.row);
-        case "F2":
-          e.preventDefault();
-          return beginEdit(sel.col, sel.row);
-        case "Delete":
-        case "Backspace":
-          e.preventDefault();
-          workbook.setCell(table.id, sel.col, sel.row, "");
-          return;
-        default:
-          // start typing to replace content
-          if (e.key.length === 1 && !e.ctrlKey && !e.metaKey && !e.altKey) {
-            e.preventDefault();
-            beginEdit(sel.col, sel.row, e.key);
-          }
-      }
-    },
-    [sel, editing, renaming, table.cols, table.rows, table.id, beginEdit],
-  );
+  // ----- what a range does to its cells -----
+  const rawAt = (c: number, r: number) => workbook.getCell(table.id, c, r)?.raw ?? "";
+  const write = (cells: Array<{ c: number; r: number; raw: string }>) => {
+    if (!canWrite) return;
+    for (const x of cells) if (rawAt(x.c, x.r) !== x.raw) workbook.setCell(table.id, x.c, x.r, x.raw);
+  };
+  const clearRange = (g: Range) => {
+    const out: Array<{ c: number; r: number; raw: string }> = [];
+    for (let r = g.r0; r <= g.r1; r++) for (let c = g.c0; c <= g.c1; c++) if (lineOf.has(r)) out.push({ c, r, raw: "" });
+    write(out);
+  };
+  /** the picked block as tab-separated text (rows a filter hides are left out, as they are out of sight) */
+  const rangeText = (g: Range) => {
+    const rows: string[][] = [];
+    for (let r = g.r0; r <= g.r1; r++) {
+      if (!lineOf.has(r)) continue;
+      const row: string[] = [];
+      for (let c = g.c0; c <= g.c1; c++) row.push(rawAt(c, r));
+      rows.push(row);
+    }
+    return toTsv(rows);
+  };
+  const copyRange = (g: Range) => {
+    const text = rangeText(g);
+    copied = { text, from: { c: g.c0, r: g.r0 } };
+    return text;
+  };
+  const pasteText = (text: string, g: Range) => {
+    const rows = fromTsv(text);
+    const from = copied?.text === text ? copied.from : null;
+    write(pasteCells(rows, g, from, { cols: table.cols, rows: table.rows }));
+  };
+  const allRange = (): Picked => ({ a: { c: 0, r: 0 }, b: { c: table.cols - 1, r: table.rows - 1 }, kind: "cells" });
+  /** the next shown row from `r`, `dr` rows on (a filter's hidden rows are stepped over) */
+  const stepRow = (r: number, dr: number) => {
+    const i = vis.indexOf(r);
+    if (i < 0) return vis[0] ?? 0;
+    return vis[Math.max(0, Math.min(vis.length - 1, i + dr))];
+  };
 
-  const onCellMouseDown = useCallback(
-    (e: React.MouseEvent, col: number, row: number) => {
-      e.stopPropagation();
-      // if a formula editor elsewhere is open, clicking inserts a reference
-      const refA1 = `${colToName(col)}${row + 1}`;
-      const isSelfEditingCell = editing && editing.col === col && editing.row === row;
-      if (!isSelfEditingCell && tryInsertRef(table.id, table.name, refA1)) {
-        e.preventDefault();
+  // ----- keyboard on the table root -----
+  const onKeyDown = (e: React.KeyboardEvent) => {
+    if (editing || renaming) return;
+    if (!picked || !sel || !range) return;
+    const mod = e.ctrlKey || e.metaKey;
+    const move = (dc: number, dr: number) => {
+      e.preventDefault();
+      if (e.shiftKey && e.key !== "Tab") {
+        // the far corner moves; where it began stays
+        const b = { c: Math.max(0, Math.min(table.cols - 1, picked.b.c + dc)), r: dr ? stepRow(picked.b.r, dr) : picked.b.r };
+        setPicked({ ...picked, b, kind: "cells" });
         return;
       }
-      if (editing) commitEdit("none");
-      setSel({ col, row });
-      sheetRef.current?.focus();
-    },
-    [editing, commitEdit, table.id, table.name],
-  );
-
-  // ----- spreadsheet context menu -----
-  const onCellContextMenu = useCallback(
-    (e: React.MouseEvent, col: number, row: number) => {
+      pick(Math.max(0, Math.min(table.cols - 1, sel.col + dc)), dr ? stepRow(sel.row, dr) : sel.row);
+    };
+    if (mod && e.key.toLowerCase() === "a") {
       e.preventDefault();
-      e.stopPropagation();
-      if (editing) commitEdit("none");
-      setSel({ col, row });
-      sheetRef.current?.focus();
-      const colLabel = colToName(col);
-      openContextMenu(e.clientX, e.clientY, [
-        { icon: "↑", label: "Insert row above", action: () => insertTableRows(table.id, row) },
-        { icon: "↓", label: "Insert row below", action: () => insertTableRows(table.id, row + 1) },
-        { icon: "←", label: "Insert column left", action: () => insertTableCols(table.id, col) },
-        { icon: "→", label: "Insert column right", action: () => insertTableCols(table.id, col + 1) },
-        { divider: true },
-        {
-          icon: "✕",
-          label: `Delete row ${row + 1}`,
-          disabled: table.rows <= 1,
-          action: () => deleteTableRows(table.id, row),
-        },
-        {
-          icon: "✕",
-          label: `Delete column ${colLabel}`,
-          disabled: table.cols <= 1,
-          action: () => deleteTableCols(table.id, col),
-        },
-        { divider: true },
-        {
-          icon: "⌫",
-          label: "Clear cell",
-          action: () => workbook.setCell(table.id, col, row, ""),
-        },
-        { divider: true },
-        {
-          icon: "🗑",
-          label: "Delete table",
-          danger: true,
-          action: () => removeTable(table.id),
-        },
-      ], { kind: "Cell", name: `${colLabel}${row + 1} in ${table.name || "the table"}`, el: (e.target as HTMLElement).closest("td, [role=gridcell], .cell") ?? (e.currentTarget as HTMLElement) });
+      setPicked(allRange());
+      return;
+    }
+    if (mod && e.key.toLowerCase() === "d" && canWrite) {
+      e.preventDefault();
+      write(fillCells(range, "down", rawAt));
+      return;
+    }
+    if (mod && e.key.toLowerCase() === "r" && canWrite) {
+      e.preventDefault();
+      write(fillCells(range, "right", rawAt));
+      return;
+    }
+    switch (e.key) {
+      case "ArrowUp":
+        return move(0, -1);
+      case "ArrowDown":
+        return move(0, 1);
+      case "ArrowLeft":
+        return move(-1, 0);
+      case "ArrowRight":
+        return move(1, 0);
+      case "Tab":
+        return move(e.shiftKey ? -1 : 1, 0);
+      case "Enter":
+      case "F2":
+        e.preventDefault();
+        return beginEdit(sel.col, sel.row);
+      case "Delete":
+      case "Backspace":
+        e.preventDefault();
+        clearRange(range);
+        return;
+      default:
+        // a checkbox column: Space ticks it
+        if (e.key === " " && columnTypeOf(table.colTypes, sel.col) === "checkbox") {
+          e.preventDefault();
+          const raw = workbook.getCell(table.id, sel.col, sel.row)?.raw;
+          workbook.setCell(table.id, sel.col, sel.row, isTicked(raw) ? "FALSE" : "TRUE");
+          return;
+        }
+        // start typing to replace content
+        if (e.key.length === 1 && !mod && !e.altKey) {
+          e.preventDefault();
+          beginEdit(sel.col, sel.row, e.key);
+        }
+    }
+  };
+
+  const onCellMouseDown = (e: React.MouseEvent, col: number, row: number) => {
+    e.stopPropagation();
+    if (e.button !== 0) return;
+    // if a formula editor elsewhere is open, clicking inserts a reference
+    const refA1 = `${colToName(col)}${row + 1}`;
+    const isSelfEditingCell = editing && editing.col === col && editing.row === row;
+    if (!isSelfEditingCell && tryInsertRef(table.id, table.name, refA1)) {
+      e.preventDefault();
+      return;
+    }
+    if (editing) commitEdit("none");
+    if (e.shiftKey && picked) setPicked({ ...picked, b: { c: col, r: row }, kind: "cells" });
+    else pick(col, row);
+    sweeping.current = "cells";
+    sheetRef.current?.focus();
+  };
+  /** a drag across the cells, the row numbers or the letters takes in what it passes */
+  const onSweep = (col: number, row: number, kind: Picked["kind"]) => {
+    if (sweeping.current !== kind || !picked) return;
+    const b = kind === "rows" ? { c: table.cols - 1, r: row } : kind === "cols" ? { c: col, r: table.rows - 1 } : { c: col, r: row };
+    if (b.c !== picked.b.c || b.r !== picked.b.r) setPicked({ ...picked, b, kind });
+  };
+  /** whole rows, from a press on a row number (Shift: from the rows already picked) */
+  const pickRows = (e: React.MouseEvent, row: number) => {
+    if (editing) commitEdit("none");
+    const from = e.shiftKey && picked?.kind === "rows" ? picked.a.r : row;
+    setPicked({ a: { c: 0, r: from }, b: { c: table.cols - 1, r: row }, kind: "rows" });
+    sheetRef.current?.focus();
+  };
+  const pickCols = (e: React.MouseEvent, col: number) => {
+    if (editing) commitEdit("none");
+    const from = e.shiftKey && picked?.kind === "cols" ? picked.a.c : col;
+    setPicked({ a: { c: from, r: 0 }, b: { c: col, r: table.rows - 1 }, kind: "cols" });
+    sheetRef.current?.focus();
+  };
+
+  // ----- what a cell can take (2026-12-09, Josh: "the context menu to show the different types of things you can insert") -----
+  /** the numbers just above a cell in its column, as a range, for a total to add up */
+  const runAbove = (col: number, row: number): string | null => {
+    let top = row;
+    while (top > 0 && typeof workbook.getCell(table.id, col, top - 1)?.value === "number") top--;
+    return top < row ? `${colToName(col)}${top + 1}:${colToName(col)}${row}` : null;
+  };
+  const totalOf = (fn: string, col: number, row: number) => () => {
+    const above = runAbove(col, row);
+    if (above) workbook.setCell(table.id, col, row, `=${fn}(${above})`);
+    else beginEdit(col, row, `=${fn}(`);
+  };
+  const insertItems = (col: number, row: number): MenuItem[] => [
+    { heading: "Put in this cell" },
+    { tiles: "insert", icon: "Σ", label: "Sum", hint: "Adds the numbers above it, or the ones you point at", disabled: !canWrite, action: totalOf("SUM", col, row) },
+    { tiles: "insert", icon: "x̄", label: "Average", hint: "The mean of the numbers above it", disabled: !canWrite, action: totalOf("AVERAGE", col, row) },
+    { tiles: "insert", icon: "#", label: "Count", hint: "How many cells above it aren't empty", disabled: !canWrite, action: totalOf("COUNTA", col, row) },
+    { tiles: "insert", icon: "ƒ", label: "Function…", hint: "Type = and a function's name: SUMIFS, XLOOKUP, NETWORKDAYS and 130 more", disabled: !canWrite, action: () => beginEdit(col, row, "=") },
+    {
+      tiles: "insert",
+      icon: "↗",
+      label: "Reference…",
+      hint: "Then press a cell here or in any table; or drag a card from the grid onto a cell",
+      disabled: !canWrite,
+      action: () => {
+        beginEdit(col, row, "=");
+        toast("Press a cell, here or in another table, to point at it. A card dragged onto a cell brings in what it says.");
+      },
     },
-    [table.id, table.rows, table.cols, editing, commitEdit],
-  );
+    { tiles: "insert", icon: "▦", label: "Today", hint: "Today's date, as it is now", disabled: !canWrite, action: () => workbook.setCell(table.id, col, row, new Date().toISOString().slice(0, 10)) },
+    { tiles: "insert", icon: "⌁", label: "Link", hint: "An address that opens", disabled: !canWrite, action: () => beginEdit(col, row, "https://") },
+    {
+      tiles: "insert",
+      icon: "▣",
+      label: "Picture",
+      hint: "A picture from this computer, kept as an upload to this grid",
+      disabled: !canWrite,
+      action: () => {
+        pickFor.current = { col, row };
+        pickRef.current?.click();
+      },
+    },
+  ];
+
+  /** a picked range, or the one cell when the press was outside it */
+  const rangeFor = (col: number, row: number, kind: Picked["kind"] = "cells"): Range => {
+    // a press inside what is picked keeps it, when it is the same kind (a cell pressed in a picked column is that cell)
+    if (range && inRange(range, col, row) && picked?.kind === kind) return range;
+    const one = kind === "rows" ? { a: { c: 0, r: row }, b: { c: table.cols - 1, r: row } } : kind === "cols" ? { a: { c: col, r: 0 }, b: { c: col, r: table.rows - 1 } } : { a: { c: col, r: row }, b: { c: col, r: row } };
+    setPicked({ ...one, kind });
+    return rangeOf(one.a, one.b);
+  };
+  const editLine = (g: Range): MenuItem[] => [
+    { row: "edit", icon: "✂", label: "Cut", disabled: !canWrite, action: () => void navigator.clipboard?.writeText(copyRange(g)).then(() => clearRange(g)) },
+    { row: "edit", icon: "⧉", label: "Copy", action: () => void navigator.clipboard?.writeText(copyRange(g)) },
+    {
+      row: "edit",
+      icon: "⎘",
+      label: "Paste",
+      disabled: !canWrite,
+      action: () =>
+        void navigator.clipboard
+          ?.readText()
+          .then((text) => text && pasteText(text, g))
+          .catch(() => toast("The clipboard can't be read here: press Ctrl+V on the table", "warn")),
+    },
+    { row: "edit", icon: "⌫", label: isOne(g) ? "Clear the cell" : "Clear these cells", disabled: !canWrite, action: () => clearRange(g) },
+  ];
+  const count = (n: number, one: string, many: string) => (n === 1 ? one : `${n} ${many}`);
+
+  // ----- a cell's menu -----
+  const onCellContextMenu = (e: React.MouseEvent, col: number, row: number) => {
+    e.preventDefault();
+    e.stopPropagation();
+    if (editing) commitEdit("none");
+    const g = rangeFor(col, row);
+    sheetRef.current?.focus();
+    const colLabel = colToName(col);
+    const picture = parseImageRaw(workbook.getCell(table.id, col, row)?.raw ?? "");
+    const rows = g.r1 - g.r0 + 1;
+    const cols = g.c1 - g.c0 + 1;
+    openContextMenu(
+      e.clientX,
+      e.clientY,
+      [
+        ...(picture ? [{ icon: "⤢", label: "See the picture", action: () => setLightbox(picture) }, { divider: true as const }] : []),
+        ...editLine(g),
+        ...(isOne(g) ? [{ divider: true as const }, ...insertItems(col, row)] : []),
+        { divider: true },
+        { row: "rows", icon: "↑", label: `Insert ${count(rows, "a row", "rows")} above`, disabled: !canWrite, action: () => insertTableRows(table.id, g.r0, rows) },
+        { row: "rows", icon: "↓", label: `Insert ${count(rows, "a row", "rows")} below`, disabled: !canWrite, action: () => insertTableRows(table.id, g.r1 + 1, rows) },
+        { row: "rows", icon: "←", label: `Insert ${count(cols, "a column", "columns")} left`, gap: true, disabled: !canWrite, action: () => insertTableCols(table.id, g.c0, cols) },
+        { row: "rows", icon: "→", label: `Insert ${count(cols, "a column", "columns")} right`, disabled: !canWrite, action: () => insertTableCols(table.id, g.c1 + 1, cols) },
+        { divider: true },
+        { icon: "✕", label: rows === 1 ? `Delete row ${g.r0 + 1}` : `Delete rows ${g.r0 + 1}–${g.r1 + 1}`, disabled: !canWrite || table.rows <= rows, action: () => deleteTableRows(table.id, g.r0, rows) },
+        { icon: "✕", label: cols === 1 ? `Delete column ${colToName(g.c0)}` : `Delete columns ${colToName(g.c0)}–${colToName(g.c1)}`, disabled: !canWrite || table.cols <= cols, action: () => deleteTableCols(table.id, g.c0, cols) },
+        { divider: true },
+        { icon: "🗑", label: "Delete table", danger: true, disabled: !canWrite, action: () => removeTable(table.id) },
+      ],
+      { kind: isOne(g) ? "Cell" : "Cells", name: `${isOne(g) ? `${colLabel}${row + 1}` : `${colToName(g.c0)}${g.r0 + 1}:${colToName(g.c1)}${g.r1 + 1}`} in ${table.name || "the table"}`, el: (e.target as HTMLElement).closest(".cell") ?? (e.currentTarget as HTMLElement) },
+    );
+  };
+
+  /** the filter or marks card closes back to the sheet */
+  const closeRules = useCallback(() => {
+    setRules(null);
+    sheetRef.current?.focus({ preventScroll: true });
+  }, []);
+
+  /** the picture closes back to the grid as it was: the cell still picked, the keyboard on the sheet */
+  const closeLightbox = useCallback(() => {
+    setLightbox(null);
+    sheetRef.current?.focus({ preventScroll: true });
+  }, []);
+
+  // ----- a column's menu: what it holds (tablecells.ts), its order, its filter and marks, and the column itself -----
+  const openColumnMenu = (e: React.MouseEvent, col: number) => {
+    e.preventDefault();
+    e.stopPropagation();
+    if (editing) commitEdit("none");
+    const g = rangeFor(col, 0, "cols");
+    const n = g.c1 - g.c0 + 1;
+    const current = columnTypeOf(table.colTypes, col);
+    const name = colToName(col);
+    const headWords = header ? workbook.getCell(table.id, col, 0)?.raw : undefined;
+    const head = (e.currentTarget as HTMLElement).closest<HTMLElement>(".colhead") ?? (e.currentTarget as HTMLElement);
+    const below = () => {
+      const r = head.getBoundingClientRect();
+      return { x: r.left, y: r.bottom + 6 };
+    };
+    const filtered = !!table.filters?.[col];
+    const marked = marks.some((m) => m.col === col);
+    const these = n === 1 ? `column ${name}` : `columns ${colToName(g.c0)}–${colToName(g.c1)}`;
+    openContextMenu(
+      e.clientX,
+      e.clientY,
+      [
+        { heading: "Holds" },
+        ...COLUMN_TYPES.map((t) => ({
+          tiles: "types",
+          icon: TYPE_LABEL[t].glyph,
+          label: TYPE_LABEL[t].label,
+          hint: TYPE_LABEL[t].tip,
+          on: t === current,
+          disabled: !canWrite,
+          action: () => {
+            for (let c = g.c0; c <= g.c1; c++) setColumnType(table.id, c, t);
+          },
+        })),
+        { divider: true },
+        { row: "order", icon: "↓", short: "A → Z", label: `Sort the rows by ${name}, A to Z and smallest first`, disabled: !canWrite, action: () => sortTableRows(table.id, col, "asc") },
+        { row: "order", icon: "↑", short: "Z → A", label: `Sort the rows by ${name}, Z to A and largest first`, disabled: !canWrite, action: () => sortTableRows(table.id, col, "desc") },
+        { icon: "⏷", label: filtered ? "Filter… (on)" : "Filter…", hint: "Show only the rows whose cell passes a test", on: filtered, disabled: !canWrite, action: () => setRules({ kind: "filter", col, at: below() }) },
+        ...(filtered ? [{ icon: "◌", label: "Show all rows", disabled: !canWrite, action: () => setColumnFilter(table.id, col, null) }] : []),
+        { icon: "◐", label: marked ? "Marks… (on)" : "Marks…", hint: "Colour the cells that pass a test", on: marked, disabled: !canWrite, action: () => setRules({ kind: "marks", col, at: below() }) },
+        { divider: true },
+        { row: "cols", icon: "⇤", label: `Insert ${count(n, "a column", "columns")} left`, disabled: !canWrite, action: () => insertTableCols(table.id, g.c0, n) },
+        { row: "cols", icon: "⇥", label: `Insert ${count(n, "a column", "columns")} right`, disabled: !canWrite, action: () => insertTableCols(table.id, g.c1 + 1, n) },
+        { row: "cols", icon: "←", label: `Move ${these} left`, gap: true, disabled: !canWrite || g.c0 === 0, action: () => (moveTableCols(table.id, g.c0, n, g.c0 - 1), setPicked({ a: { c: g.c0 - 1, r: 0 }, b: { c: g.c1 - 1, r: table.rows - 1 }, kind: "cols" })) },
+        { row: "cols", icon: "→", label: `Move ${these} right`, disabled: !canWrite || g.c1 >= table.cols - 1, action: () => (moveTableCols(table.id, g.c0, n, g.c0 + 1), setPicked({ a: { c: g.c0 + 1, r: 0 }, b: { c: g.c1 + 1, r: table.rows - 1 }, kind: "cols" })) },
+        { divider: true },
+        ...editLine(g),
+        { icon: "✕", label: `Delete ${these}`, disabled: !canWrite || table.cols <= n, action: () => deleteTableCols(table.id, g.c0, n) },
+      ],
+      { kind: n === 1 ? "Column" : "Columns", name: n === 1 && headWords && !headWords.includes("::") ? `${name} · ${headWords}` : n === 1 ? name : `${colToName(g.c0)}–${colToName(g.c1)}`, el: head },
+    );
+  };
+
+  // ----- a row's menu: insert, move, the header, clear, delete -----
+  const openRowMenu = (e: React.MouseEvent, row: number) => {
+    e.preventDefault();
+    e.stopPropagation();
+    if (editing) commitEdit("none");
+    const g = rangeFor(0, row, "rows");
+    const n = g.r1 - g.r0 + 1;
+    const these = n === 1 ? `row ${g.r0 + 1}` : `rows ${g.r0 + 1}–${g.r1 + 1}`;
+    const moveTo = (to: number) => () => {
+      moveTableRows(table.id, g.r0, n, to);
+      setPicked({ a: { c: 0, r: to }, b: { c: table.cols - 1, r: to + n - 1 }, kind: "rows" });
+    };
+    openContextMenu(
+      e.clientX,
+      e.clientY,
+      [
+        { row: "ins", icon: "↑", label: `Insert ${count(n, "a row", "rows")} above`, disabled: !canWrite, action: () => insertTableRows(table.id, g.r0, n) },
+        { row: "ins", icon: "↓", label: `Insert ${count(n, "a row", "rows")} below`, disabled: !canWrite, action: () => insertTableRows(table.id, g.r1 + 1, n) },
+        { row: "ins", icon: "⤒", label: `Move ${these} up`, gap: true, disabled: !canWrite || g.r0 === 0, action: moveTo(g.r0 - 1) },
+        { row: "ins", icon: "⤓", label: `Move ${these} down`, disabled: !canWrite || g.r1 >= table.rows - 1, action: moveTo(g.r0 + 1) },
+        { row: "ins", icon: "⇈", label: `Move ${these} to the top`, disabled: !canWrite || g.r0 === (header ? 1 : 0), action: moveTo(header ? 1 : 0) },
+        { row: "ins", icon: "⇊", label: `Move ${these} to the bottom`, disabled: !canWrite || g.r1 >= table.rows - 1, action: moveTo(table.rows - n) },
+        ...(g.r0 === 0
+          ? [
+              { divider: true as const },
+              { icon: header ? "✓" : "", label: "Row 1 is the header", hint: "A header stays at the top when the rows are sorted or filtered", on: header, disabled: !canWrite, action: () => setTableHeaderRow(table.id, !header) },
+            ]
+          : []),
+        { divider: true },
+        ...editLine(g),
+        { icon: "✕", label: `Delete ${these}`, disabled: !canWrite || table.rows <= n, action: () => deleteTableRows(table.id, g.r0, n) },
+      ],
+      { kind: n === 1 ? "Row" : "Rows", name: `${n === 1 ? g.r0 + 1 : `${g.r0 + 1}–${g.r1 + 1}`} in ${table.name || "the table"}`, el: (e.currentTarget as HTMLElement).closest(".rownum") ?? (e.currentTarget as HTMLElement) },
+    );
+  };
 
   const editorKeyDown = useCallback(
     (e: React.KeyboardEvent) => {
@@ -402,8 +765,7 @@ export const TableView = memo(function TableView({ table, framePos, isActive, ge
     async (dt: DataTransfer, col: number, row: number) => {
       const file = [...dt.files].find((f) => f.type.startsWith("image/"));
       if (file) {
-        const src = await imageFileToDataURL(file);
-        workbook.setCell(table.id, col, row, `${IMG_PREFIX}${file.name}::${src}`);
+        await pictureIntoCell(table.id, col, row, file);
         return true;
       }
       const uri = (dt.getData("text/uri-list") || dt.getData("text/plain")).trim();
@@ -422,7 +784,7 @@ export const TableView = memo(function TableView({ table, framePos, isActive, ge
       e.preventDefault();
       e.stopPropagation();
       setDropTarget(null);
-      setSel({ col, row });
+      pick(col, row);
       void acceptDrop(e.dataTransfer, col, row);
     },
     [acceptDrop],
@@ -435,30 +797,38 @@ export const TableView = memo(function TableView({ table, framePos, isActive, ge
       if (item) {
         e.preventDefault();
         const file = item.getAsFile();
-        if (file) {
-          void imageFileToDataURL(file).then((src) =>
-            workbook.setCell(table.id, sel.col, sel.row, `${IMG_PREFIX}pasted image::${src}`),
-          );
-        }
+        if (file) void pictureIntoCell(table.id, sel.col, sel.row, file, "pasted image");
         return;
       }
-      const text = e.clipboardData.getData("text/plain").trim();
-      if (text) {
+      const text = e.clipboardData.getData("text/plain");
+      if (text.trim() && range) {
         e.preventDefault();
-        workbook.setCell(table.id, sel.col, sel.row, text);
+        // rows and columns of text land as a block; one value over a picked block fills it
+        pasteText(/[\t\n]/.test(text.trim()) ? text : text.trim(), range);
       }
     },
-    [editing, sel, table.id],
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [editing, sel, range, table],
   );
+  const onSheetCopy = (e: React.ClipboardEvent, cut: boolean) => {
+    if (editing || !range) return;
+    e.preventDefault();
+    e.clipboardData.setData("text/plain", copyRange(range));
+    if (cut) clearRange(range);
+  };
 
   // ----- render -----
   const now = performance.now();
   const cells = [];
-  for (let r = 0; r < table.rows; r++) {
+  const markOf = (c: number, r: number): CellMark | undefined => (header && r === 0 ? undefined : marks.find((m) => m.col === c && passesTest(m.test, cellShown(table.id, c, r))));
+  for (const r of vis) {
     for (let c = 0; c < table.cols; c++) {
       const coord = `${c},${r}`;
       const cell = workbook.getCell(table.id, c, r);
-      const selected = sel?.col === c && sel?.row === r;
+      // whole rows or columns are one even tint: no cell in them is set apart
+      const selected = picked?.kind === "cells" && sel?.col === c && sel?.row === r;
+      const inPick = !!range && !isOne(range) && inRange(range, c, r);
+      const mark = markOf(c, r);
       const isEditing = editing?.col === c && editing?.row === r;
       const pulseUntil = pulses.current.get(coord) ?? 0;
       const pulsing = pulseUntil > now;
@@ -468,7 +838,10 @@ export const TableView = memo(function TableView({ table, framePos, isActive, ge
       const file = cell && !image ? parseFileRaw(cell.raw) : null;
       const isLink = cell ? !image && !file && isLinkRaw(cell.raw) : false;
       const display = cell ? (cell.error ? cell.error : formatValue(cell.value)) : "";
-      const isNum = cell && typeof cell.value === "number" && !cell.error;
+      const type = typeOf(c);
+      const place = cell && !image ? parsePlaceRaw(cell.raw) : null;
+      const isNum = (cell && typeof cell.value === "number" && !cell.error) || (type === "number" && !!cell && !cell.error);
+      const miss = type === "place" && cell && !place ? placeMiss.current.get(coord) : undefined;
 
       let content;
       if (isEditing) {
@@ -476,7 +849,9 @@ export const TableView = memo(function TableView({ table, framePos, isActive, ge
           <input
             ref={inputRef}
             className="cell-editor"
+            type={type === "date" ? "date" : "text"}
             value={editText}
+            placeholder={type === "place" ? "An address or a place" : undefined}
             onChange={(e) => setEditText(e.target.value)}
             onKeyDown={editorKeyDown}
             onBlur={() => commitEdit("none")}
@@ -484,7 +859,77 @@ export const TableView = memo(function TableView({ table, framePos, isActive, ge
           />
         );
       } else if (image) {
-        content = <CellPicture src={image.src} name={image.name} />;
+        content = (
+          <>
+            <span className="cell-img-hit" onDoubleClick={(e) => (e.stopPropagation(), setLightbox(image))}>
+              <CellPicture src={image.src} name={image.name} />
+            </span>
+            {/* the picture, full: a deliberate press (a click on the cell only selects it) */}
+            <button
+              type="button"
+              className="cell-img-open"
+              aria-label={`See ${image.name}`}
+              data-tip="See the picture"
+              data-cell-preview-open
+              onMouseDown={(e) => e.stopPropagation()}
+              onClick={(e) => {
+                e.stopPropagation();
+                pick(c, r);
+                setLightbox(image);
+              }}
+            >
+              <ExpandGlyph />
+            </button>
+          </>
+        );
+      } else if (type === "checkbox" && (!cell || !cell.raw.startsWith("="))) {
+        const on = isTicked(cell?.raw);
+        content = (
+          <button
+            type="button"
+            role="checkbox"
+            aria-checked={on}
+            aria-label={`${colToName(c)}${r + 1}`}
+            className={"cell-check" + (on ? " is-on" : "")}
+            disabled={!canWrite}
+            data-cell-check
+            onMouseDown={(e) => e.stopPropagation()}
+            onClick={(e) => {
+              e.stopPropagation();
+              pick(c, r);
+              workbook.setCell(table.id, c, r, on ? "FALSE" : "TRUE");
+              sheetRef.current?.focus();
+            }}
+          >
+            {on && <CheckGlyph />}
+          </button>
+        );
+      } else if (place) {
+        content = (
+          <span className="cell-place" title={place.address || place.name} data-cell-place>
+            <PlaceGlyph />
+            <span className="cell-text">{place.name}</span>
+          </span>
+        );
+      } else if (type === "image" && !cell) {
+        content = canWrite ? (
+          <button
+            type="button"
+            className="cell-add-img"
+            data-cell-add-picture
+            onMouseDown={(e) => e.stopPropagation()}
+            onClick={(e) => {
+              e.stopPropagation();
+              pick(c, r);
+              pickFor.current = { col: c, row: r };
+              pickRef.current?.click();
+            }}
+          >
+            + Picture
+          </button>
+        ) : null;
+      } else if (type === "date" && cell && !cell.error) {
+        content = <span className="cell-text">{dateLabel(cell.raw)}</span>;
       } else if (file) {
         content = (
           <motion.button
@@ -495,7 +940,7 @@ export const TableView = memo(function TableView({ table, framePos, isActive, ge
             onMouseDown={(e) => e.stopPropagation()}
             onClick={(e) => {
               e.stopPropagation();
-              setSel({ col: c, row: r });
+              pick(c, r);
               void openExternal(file.src.startsWith("/files/") ? serverUrl(file.src) : file.src);
             }}
             title={`${file.name} — ${file.src}`}
@@ -516,7 +961,7 @@ export const TableView = memo(function TableView({ table, framePos, isActive, ge
             onMouseDown={(e) => e.stopPropagation()}
             onClick={(e) => {
               e.stopPropagation();
-              setSel({ col: c, row: r });
+              pick(c, r);
               void openExternal(cell!.raw);
             }}
             title={cell!.raw}
@@ -539,14 +984,24 @@ export const TableView = memo(function TableView({ table, framePos, isActive, ge
             (cell?.error ? " err" : "") +
             (isNum ? " num" : "") +
             (image ? " has-img" : "") +
-            (isDrop ? " droppable" : "")
+            (miss ? " is-unfound" : "") +
+            (isDrop ? " droppable" : "") +
+            (inPick ? " in-pick" : "") +
+            (header && r === 0 ? " is-head" : "") +
+            (rowHeightOf(table, r) > CELL_H ? " is-tall" : "")
           }
-          style={{ gridColumn: c + 2, gridRow: r + 2 }}
+          style={{ gridColumn: c + 2, gridRow: lineOf.get(r) }}
+          data-col-type={type === "text" ? undefined : type}
+          data-mark={mark?.tone}
+          data-cell-drop={canWrite ? `${table.id}:${c}:${r}` : undefined}
+          title={miss}
           onMouseDown={(e) => onCellMouseDown(e, c, r)}
+          onMouseEnter={() => onSweep(c, r, "cells")}
           onContextMenu={(e) => onCellContextMenu(e, c, r)}
           onDoubleClick={() => {
-            if (image) setLightbox(image);
-            else beginEdit(c, r);
+            // a picture opens full only from the picture itself or its button; the rest of the cell edits
+            if (image || (type === "checkbox" && !cell?.raw.startsWith("="))) return;
+            beginEdit(c, r);
           }}
           onDragOver={(e) => {
             e.preventDefault();
@@ -564,28 +1019,147 @@ export const TableView = memo(function TableView({ table, framePos, isActive, ge
     }
   }
 
+  // a column's edge (in its letters) or a row's (in its numbers), pulled: its width or height; a double press: back
+  // to standard. In grid px, whatever the zoom
+  const edgeDrag = (kind: "col" | "row", at: number) => (e: React.PointerEvent<HTMLElement>) => {
+    if (e.button !== 0) return;
+    e.stopPropagation();
+    e.preventDefault();
+    const el = e.currentTarget;
+    const start = kind === "col" ? e.clientX : e.clientY;
+    const was = kind === "col" ? colWidthOf(table, at) : rowHeightOf(table, at);
+    const k = getScale() || 1;
+    el.setPointerCapture(e.pointerId);
+    el.classList.add("is-pulling");
+    const move = (ev: PointerEvent) => {
+      const d = ((kind === "col" ? ev.clientX : ev.clientY) - start) / k;
+      (kind === "col" ? setColWidth : setRowHeight)(table.id, at, was + d);
+    };
+    const up = () => {
+      el.classList.remove("is-pulling");
+      el.removeEventListener("pointermove", move);
+      el.removeEventListener("pointerup", up);
+      el.removeEventListener("pointercancel", up);
+    };
+    el.addEventListener("pointermove", move);
+    el.addEventListener("pointerup", up);
+    el.addEventListener("pointercancel", up);
+  };
+  const edge = (kind: "col" | "row", at: number) =>
+    canWrite ? (
+      <span
+        className={`table-edge is-${kind}`}
+        role="separator"
+        aria-orientation={kind === "col" ? "vertical" : "horizontal"}
+        aria-label={kind === "col" ? `Width of column ${colToName(at)}` : `Height of row ${at + 1}`}
+        data-tip={kind === "col" ? "Pull to widen · double-click: standard" : "Pull to make taller · double-click: standard"}
+        data-table-edge={`${kind}:${at}`}
+        onPointerDown={edgeDrag(kind, at)}
+        onMouseDown={(e) => e.stopPropagation()}
+        onClick={(e) => e.stopPropagation()}
+        onDoubleClick={(e) => {
+          e.stopPropagation();
+          (kind === "col" ? setColWidth : setRowHeight)(table.id, at, null);
+        }}
+      />
+    ) : null;
   const colHeads = [];
   for (let c = 0; c < table.cols; c++) {
+    const type = typeOf(c);
+    // a column's letter lights for its own column or a block of cells in it; picked rows leave the letters alone
+    const lit = !!range && picked?.kind !== "rows" && c >= range.c0 && c <= range.c1;
+    const filtered = !!table.filters?.[c];
     colHeads.push(
-      <div key={c} className={"colhead" + (sel?.col === c ? " hl" : "")} style={{ gridColumn: c + 2, gridRow: 1 }}>
-        {colToName(c)}
+      <div
+        key={c}
+        className={"colhead" + (lit ? " hl" : "") + (lit && picked?.kind === "cols" ? " is-whole" : "") + (filtered ? " is-filtered" : "")}
+        style={{ gridColumn: c + 2, gridRow: 1 }}
+        data-col={colToName(c)}
+        data-col-type={type}
+        onMouseDown={(e) => {
+          if (e.button !== 0 || (e.target as HTMLElement).closest("button")) return;
+          e.stopPropagation();
+          pickCols(e, c);
+          sweeping.current = "cols";
+        }}
+        onMouseEnter={() => onSweep(c, 0, "cols")}
+        onContextMenu={(e) => openColumnMenu(e, c)}
+      >
+        {type !== "text" && (
+          <span className="colhead-type" aria-label={TYPE_LABEL[type].label} data-tip={TYPE_LABEL[type].label}>
+            {TYPE_LABEL[type].glyph}
+          </span>
+        )}
+        <span>{colToName(c)}</span>
+        {(filtered || marks.some((m) => m.col === c)) && (
+          <span className="colhead-rules" aria-label={[filtered && "filtered", marks.some((m) => m.col === c) && "marked"].filter(Boolean).join(" and ")} data-tip={[filtered && "Filtered", marks.some((m) => m.col === c) && "Marked"].filter(Boolean).join(" · ")}>
+            {filtered && <FunnelGlyph />}
+            {marks.some((m) => m.col === c) && <span className="colhead-mark" data-tone={marks.find((m) => m.col === c)!.tone} />}
+          </span>
+        )}
+        {canWrite && (
+          <button
+            type="button"
+            className="colhead-menu"
+            aria-label={`Column ${colToName(c)}: what it holds, its order, filter and marks`}
+            data-tip="What it holds, sort, filter and marks"
+            data-col-menu
+            onMouseDown={(e) => e.stopPropagation()}
+            onClick={(e) => openColumnMenu(e, c)}
+          >
+            ▾
+          </button>
+        )}
+        {edge("col", c)}
       </div>,
     );
   }
   const rowNums = [];
-  for (let r = 0; r < table.rows; r++) {
+  for (const r of vis) {
+    const lit = !!range && picked?.kind !== "cols" && r >= range.r0 && r <= range.r1;
     rowNums.push(
-      <div key={r} className={"rownum" + (sel?.row === r ? " hl" : "")} style={{ gridColumn: 1, gridRow: r + 2 }}>
+      <div
+        key={r}
+        className={"rownum" + (lit ? " hl" : "") + (lit && picked?.kind === "rows" ? " is-whole" : "")}
+        style={{ gridColumn: 1, gridRow: lineOf.get(r) }}
+        data-row={r + 1}
+        onMouseDown={(e) => {
+          if (e.button !== 0) return;
+          e.stopPropagation();
+          pickRows(e, r);
+          sweeping.current = "rows";
+        }}
+        onMouseEnter={() => onSweep(0, r, "rows")}
+        onContextMenu={(e) => openRowMenu(e, r)}
+      >
         {r + 1}
+        {edge("row", r)}
       </div>,
     );
   }
+  // the ring round what is picked, on the grid lines themselves (a cell's own edges are a pixel off them)
+  const shownIn = range ? vis.filter((r) => r >= range.r0 && r <= range.r1) : [];
+  const ring =
+    range && shownIn.length ? (
+      <div
+        // a new pick draws its lines in again; a sweep that grows it from the same corner doesn't
+        key={`${picked?.kind}:${range.c0}:${range.r0}`}
+        className={"sel-ring" + (picked?.kind === "cells" ? "" : " is-whole") + (isOne(range) ? " is-one" : "")}
+        aria-hidden
+        data-sel-ring={picked?.kind}
+        style={{
+          gridColumn: picked?.kind === "rows" ? `1 / ${table.cols + 2}` : `${range.c0 + 2} / ${range.c1 + 3}`,
+          gridRow: picked?.kind === "cols" ? `1 / ${vis.length + 2}` : `${lineOf.get(shownIn[0])} / ${lineOf.get(shownIn[shownIn.length - 1])! + 1}`,
+        }}
+      />
+    ) : null;
+  const hidden = table.rows - vis.length;
 
   return (
     <div
       ref={rootRef}
       className={"table-anchor" + (table.pinned ? " is-pinned" : "") + (table.folded ? " is-folded" : "") + (sized ? " is-sized" : "")}
-      style={{ width: table.pinned ? ROWNUM_W + table.cols * CELL_W : box.w }}
+      style={{ width: table.pinned ? ROWNUM_W + colLeft(table, table.cols) : box.w }}
     >
       <motion.div
         className={"table-card" + (isActive ? " ctx-active" : "")}
@@ -643,6 +1217,17 @@ export const TableView = memo(function TableView({ table, framePos, isActive, ge
             <AgentPill name={table.createdBy} tip={`Made by ${table.createdBy}, an agent`} className="is-inline" />
           )}
           {table.pinned && <span className="table-pinned-tag">{table.cols} × {table.rows} · pinned to the section</span>}
+          {hidden > 0 && (
+            <button
+              type="button"
+              className="f-pill is-quiet table-filtered"
+              data-tip="A filter hides them; press to show every row"
+              onClick={() => (table.filters ?? []).forEach((f, c) => f && setColumnFilter(table.id, c, null))}
+              data-table-unfilter
+            >
+              <FunnelGlyph /> {hidden} hidden
+            </button>
+          )}
           <div className="header-actions">
             {table.folded && (
               <button className="icon-btn" data-tip="Restore" aria-label="Restore" onClick={() => setObjectFolded(table.id, false)} data-card-restore>
@@ -688,17 +1273,50 @@ export const TableView = memo(function TableView({ table, framePos, isActive, ge
           onKeyDown={onKeyDown}
           onPaste={onSheetPaste}
           style={{
-            gridTemplateColumns: `${ROWNUM_W}px repeat(${table.cols}, ${CELL_W}px)`,
-            gridTemplateRows: `${COLHEAD_H}px repeat(${table.rows}, ${CELL_H}px)`,
+            gridTemplateColumns: `${ROWNUM_W}px ${Array.from({ length: table.cols }, (_, c) => `${colWidthOf(table, c)}px`).join(" ")}`,
+            gridTemplateRows: `${COLHEAD_H}px ${vis.map((r) => `${rowHeightOf(table, r)}px`).join(" ")}`,
           }}
+          onCopy={(e) => onSheetCopy(e, false)}
+          onCut={(e) => onSheetCopy(e, true)}
         >
-          <div className="corner" style={{ gridColumn: 1, gridRow: 1 }} />
+          <div
+            className="corner"
+            style={{ gridColumn: 1, gridRow: 1 }}
+            role="button"
+            aria-label="Pick the whole table"
+            data-tip="Pick the whole table"
+            onMouseDown={(e) => {
+              e.stopPropagation();
+              setPicked(allRange());
+              sheetRef.current?.focus();
+            }}
+          />
           {colHeads}
           {rowNums}
           {cells}
+          {ring}
         </div>
+        {rules && !table.folded && (
+          <TableRules table={table} kind={rules.kind} col={rules.col} at={rules.at} checkbox={typeOf(rules.col) === "checkbox"} onClose={closeRules} />
+        )}
+        {/* a picture column's "+ Picture": the file it picks is archived and goes to that cell */}
+        <input
+          ref={pickRef}
+          type="file"
+          accept="image/*"
+          hidden
+          onChange={(e) => {
+            const f = e.target.files?.[0];
+            const at = pickFor.current;
+            e.target.value = "";
+            if (f && at) void pictureIntoCell(table.id, at.col, at.row, f);
+            sheetRef.current?.focus();
+          }}
+        />
 
         {/* add row / add column controls (a pinned table's width is its section's: its cells' menu adds to it) */}
+        {/* the rim's glow where the pointer is on its corner (lib/rimGlow.ts) */}
+        {!table.pinned && !table.folded && <i className="rim-glow" aria-hidden />}
         {/* its corner: pull to size the card on the grid (its cells scroll inside) */}
         {!table.pinned && !table.folded && (
           <div
@@ -740,17 +1358,11 @@ export const TableView = memo(function TableView({ table, framePos, isActive, ge
         </>)}
       </motion.div>
 
-      {/* image lightbox — springs out of the cell into an overlay */}
+      {/* a cell's picture, full: springs out of the cell; Back to the grid, Esc or a press on the scrim closes it */}
       {createPortal(
         <AnimatePresence>
           {lightbox && (
-            <motion.div
-              className="lightbox"
-              initial={{ opacity: 0 }}
-              animate={{ opacity: 1 }}
-              exit={{ opacity: 0 }}
-              onClick={() => setLightbox(null)}
-            >
+            <CellPreview key="preview" name={lightbox.name} onClose={closeLightbox}>
               <ServerPicture
                 src={lightbox.src}
                 alt={lightbox.name}
@@ -769,7 +1381,7 @@ export const TableView = memo(function TableView({ table, framePos, isActive, ge
               >
                 {lightbox.name}
               </motion.div>
-            </motion.div>
+            </CellPreview>
           )}
         </AnimatePresence>,
         document.body,
@@ -778,10 +1390,112 @@ export const TableView = memo(function TableView({ table, framePos, isActive, ge
   );
 });
 
+/**
+ * A picture into a cell, dropped, pasted or picked: archived as an upload to this grid (`POST /api/files`, never
+ * deleted) and written as `img::<name>::/files/<id>`. Only when the upload can't be made (offline, no grid open) is it
+ * kept in the cell itself, as before.
+ */
+async function pictureIntoCell(tableId: string, col: number, row: number, file: File, name = file.name) {
+  const board = activeBoard()?.boardId;
+  let src: string;
+  try {
+    if (!board) throw new Error("no grid");
+    src = (await uploadFile(file, board)).url;
+  } catch {
+    src = await imageFileToDataURL(file);
+  }
+  workbook.setCell(tableId, col, row, `${IMG_PREFIX}${name.replace(/::/g, ":") || "picture"}::${src}`);
+}
+
+const TYPE_LABEL: Record<ColumnType, { label: string; glyph: string; tip: string }> = {
+  text: { label: "Text", glyph: "Aa", tip: "Words, numbers or formulas, as typed" },
+  number: { label: "Number", glyph: "#", tip: "Right-aligned, in even figures" },
+  checkbox: { label: "Checkbox", glyph: "☑", tip: "Ticked or not; Space ticks it" },
+  date: { label: "Date", glyph: "▦", tip: "A day, picked from a calendar" },
+  link: { label: "Link", glyph: "⌁", tip: "An address that opens" },
+  image: { label: "Picture", glyph: "▣", tip: "A picture, kept as an upload to this grid" },
+  place: { label: "Place", glyph: "⌖", tip: "An address, looked up with OpenStreetMap; a map can pin these" },
+};
+
+/** a date cell as a person reads it (the cell keeps the ISO day) */
+function dateLabel(raw: string): string {
+  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(raw.trim());
+  if (!m) return raw;
+  const d = new Date(Date.UTC(+m[1], +m[2] - 1, +m[3]));
+  return isNaN(d.getTime()) ? raw : d.toLocaleDateString(undefined, { day: "numeric", month: "short", year: "numeric", timeZone: "UTC" });
+}
+
 /** open this grid's table full size, over the grid it is on */
 function openSheetHere(table: string) {
   const board = activeBoard()?.boardId;
   if (board) setUi({ tableOpen: { board, table }, noteOpen: null });
+}
+
+/**
+ * A cell's picture, full (2026-12-09, Josh: "it was very difficult to get back to the grid, the preview took over the
+ * screen"). It says what it is and leaves the way every overlay does (lib/wayBack.ts): on Esc, on its Back pill
+ * (ImageView's look and words) or on a press on the scrim, the keyboard back on the sheet. The camera never moves.
+ */
+function CellPreview({ name, onClose, children }: { name: string; onClose(): void; children: React.ReactNode }) {
+  const back = useRef<HTMLButtonElement>(null);
+  useWayBack(onClose, back);
+  return (
+    <motion.div
+      className="lightbox"
+      role="dialog"
+      aria-modal
+      aria-label={`${name || "Picture"}, full`}
+      data-cell-preview
+      initial={{ opacity: 0 }}
+      animate={{ opacity: 1 }}
+      exit={{ opacity: 0 }}
+      onPointerDown={(e) => e.stopPropagation()}
+      onWheel={(e) => e.stopPropagation()}
+      onClick={(e) => {
+        if (e.target === e.currentTarget) onClose();
+      }}
+    >
+      <div className="lightbox-bar">
+        <BackToGrid ref={back} onClick={onClose} data-image-back data-cell-preview-back />
+      </div>
+      {children}
+    </motion.div>
+  );
+}
+
+function ExpandGlyph() {
+  return (
+    <svg width="12" height="12" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+      <path d="M9.5 2.5h4v4M6.5 13.5h-4v-4M13.5 2.5L9 7M2.5 13.5L7 9" />
+    </svg>
+  );
+}
+
+/** a funnel: a column's filter */
+function FunnelGlyph() {
+  return (
+    <svg width="11" height="11" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+      <path d="M2.5 3h11l-4.2 5v4.5l-2.6 1.2V8z" />
+    </svg>
+  );
+}
+
+function CheckGlyph() {
+  return (
+    <svg width="12" height="12" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+      <path d="M3.5 8.5l3 3 6-7" />
+    </svg>
+  );
+}
+
+/** a place: a pin, at the text's size */
+export function PlaceGlyph() {
+  return (
+    <svg width="12" height="12" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+      <path d="M8 14.5s4.5-4.2 4.5-8a4.5 4.5 0 10-9 0c0 3.8 4.5 8 4.5 8z" />
+      <circle cx="8" cy="6.5" r="1.6" />
+    </svg>
+  );
 }
 
 /** a pin: the card is held to its section */

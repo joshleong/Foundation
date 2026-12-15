@@ -4,8 +4,9 @@
  * what Rune drew (GridViewport). One list, so the two can't drift.
  */
 
+import { TEXT_PX } from "@foundation/protocol";
+import { SECTION_MODE_INFO } from "../lib/sectionModes";
 import { openNeuron } from "../neuron/open";
-import { openCouncil } from "../lib/councilOpen";
 import { newCharacter } from "../lib/characterStudio";
 import { addCollection, addCharacterPipeline } from "../lib/collections";
 import { api } from "../lib/api";
@@ -18,6 +19,7 @@ import {
   CONTENT_PAD,
   SECTION_HEADER,
   addNote,
+  addText,
   NOTE_H,
   NOTE_W,
   addPanel,
@@ -36,6 +38,14 @@ import {
   setActiveSection,
   setSectionHost,
   splitSection,
+  splitSections,
+  mergePlan,
+  mergeSections,
+  pickSection,
+  setSectionMode,
+  modeOf,
+  archivePlan,
+  archiveSection,
   type PanelMeta,
   type Section,
 } from "../state/store";
@@ -66,10 +76,12 @@ export interface SectionMenuContext {
   canRemove: boolean;
   /** open the file dialog for this section */
   upload(): void;
+  /** with the section's own actions as a row of icons along the bottom (Rune's board, which has no bar to right-click) */
+  withGrid?: boolean;
 }
 
 /** `pt`: where it was right-clicked, in the grid's world (live things land there, not in the flow) */
-export function sectionMenuItems(section: Section, pt: { x: number; y: number } | null, { host, hostable, isOpen, isGrid, canRemove, upload, screen }: SectionMenuContext): MenuItem[] {
+export function sectionMenuItems(section: Section, pt: { x: number; y: number } | null, { host, hostable, isOpen, isGrid, canRemove, upload, screen, withGrid }: SectionMenuContext): MenuItem[] {
   // live things land where you clicked, not in the flow
   const at = (w: number, h: number) => {
     const st = getState();
@@ -96,23 +108,26 @@ export function sectionMenuItems(section: Section, pt: { x: number; y: number } 
   // row of icon buttons along the bottom, each named on roll-over
   const tag = (group: MenuGroup, items: MenuItem[]): MenuItem[] => items.map((it) => ({ ...it, group }));
   return [
-    // an agent first: the section is somewhere agents build with you
-    { icon: "⚇", label: "Council: ask this section's agents…", agent: true, action: () => openCouncil({ kind: "section", id: section.id }) },
+    // (2026-12-09, Josh: "the ping feature should be able to ping humans and agents so no need to have the council
+    // feature in the context menu": Ping reaches a person or an agent, chat/ping.ts)
     // someone, in ChatForm, about this section (chat/ping.ts)
-    { icon: "@", label: "Ping someone about this section…", action: () => pingAboutSection(section.id, screen?.x ?? window.innerWidth / 2 - 150, screen?.y ?? 120) },
+    { icon: "@", label: "Ping…", hint: "A person or an agent, in ChatForm, about this section", action: () => pingAboutSection(section.id, screen?.x ?? window.innerWidth / 2 - 150, screen?.y ?? 120) },
     // a card copied off a grid (lib/cardClipboard.ts) goes down where the section was right-clicked
-    ...(clipActs.canPaste?.() ? [{ icon: "⎘", label: `Paste the copied card here  ${keys("mod+V")}`, action: () => clipActs.paste?.(screen ?? undefined) }] : []),
+    ...(clipActs.canPaste?.() ? [{ icon: "⎘", label: `Paste  ${keys("mod+V")}`, action: () => clipActs.paste?.(screen ?? undefined) }] : []),
     ...tag("add", [
-    { heading: "Add" },
+    // each panel's caption says what's in it (2026-12-10, Josh: "the names of the categories should be more detailed")
+    { heading: "Add to this section" },
     { icon: "¶", label: "Note", action: () => addNote(section.id, undefined, at(NOTE_W, NOTE_H)) },
+    // a line of words set large, where you clicked (2026-12-12: here, not on the bottom bar)
+    { icon: "T", label: "Text", action: () => addText(section.id, at(TEXT_PX * 6, TEXT_PX * 1.4)) },
     // a voice or video note opens the recorder (notes/); never a viewer's
-    ...(getUi().role === "viewer" ? [] : [{ icon: "◉", label: "Voice or video note…", action: () => openNoteRecorder(section.id) }]),
+    ...(getUi().role === "viewer" ? [] : [{ icon: "◉", label: "Record note", action: () => openNoteRecorder(section.id) }]),
     { icon: "⊞", label: "Table", action: () => createTable(section.id) },
     { icon: "◍", label: "Map", action: () => createMap(section.id) },
-    { icon: "⇪", label: "Image, video or file…", action: () => upload() },
+    { icon: "⇪", label: "Media", action: () => upload() },
     {
       icon: "◳",
-      label: "App or web page…",
+      label: "App or page",
       action: () => {
         setActiveSection(section.id);
         setUi({ command: true });
@@ -120,29 +135,36 @@ export function sectionMenuItems(section: Section, pt: { x: number; y: number } 
     },
     ]),
     ...tag("live", [
-    { heading: "Live" },
+    { heading: "Live: people, agents" },
     { icon: "✦", label: "Agents card", agent: true, action: () => keepAgentsCard(section.id, at(380, 440)) },
+    { icon: "◨", label: "Agents", action: () => openAgentsPane(section.id) },
     { icon: "◐", label: "Huddle", action: () => addPanel(section.id, { panel: "huddle", name: "Huddle", ...at(560, 420) }) },
-    { icon: "#", label: "ChatForm channel", action: () => void addChatPicker(section.id, at(CHAT_CARD.w, CHAT_CARD.h)) },
+    { icon: "#", label: "Chat channel", hint: "A ChatForm conversation, on the grid", action: () => void addChatPicker(section.id, at(CHAT_CARD.w, CHAT_CARD.h)) },
     { icon: "#", label: "Slack channel", action: () => addPanel(section.id, { panel: "slack", name: "Slack", ...at(420, 520) }) },
-    // one VM, three weights (2026-12-02, Josh): the section bar holds them in one button
-    { icon: "▣", label: "Docker VM · light", action: () => startMachine(section.id, at(760, 520), "docker") },
-    { icon: "▣", label: "Kiri VM · medium", action: () => startMachine(section.id, at(760, 520), "kiri") },
-    { icon: "▣", label: "QEMU VM · heavy", action: () => startVm(section.id, at(800, 700)) },
-    { icon: "▣", label: "Tailnet computer · remote", action: () => startRemote(section.id, at(960, 680)) },
-    { icon: "⎈", label: "Kubernetes cluster", action: () => void layCluster(section.id) },
     ...tellSlack,
-    { icon: "☺", label: "Character: 3D", action: () => void newCharacter(section.id, "model") },
-    { icon: "☺", label: "Character: mesh avatar", action: () => void newCharacter(section.id, "mesh") },
+    ]),
+    ...tag("machines", [
+    { heading: "Machines and computers" },
+    // one VM, three weights (2026-12-02, Josh): the section bar holds them in one button
+    { icon: "▣", label: "Docker VM", action: () => startMachine(section.id, at(760, 520), "docker") },
+    { icon: "▣", label: "Kiri VM", action: () => startMachine(section.id, at(760, 520), "kiri") },
+    { icon: "▣", label: "QEMU VM", action: () => startVm(section.id, at(800, 700)) },
+    { icon: "▣", label: "Computer", hint: "A computer on your tailnet: its screen, on the grid", action: () => startRemote(section.id, at(960, 680)) },
+    { icon: "⎈", label: "Kubernetes", hint: "A cluster: a server and two workers", action: () => void layCluster(section.id) },
+    ]),
+    ...tag("make", [
+    { heading: "Characters, collections" },
+    { icon: "☺", label: "3D character", action: () => void newCharacter(section.id, "model") },
+    { icon: "☺", label: "Mesh", hint: "A character as a mesh", action: () => void newCharacter(section.id, "mesh") },
     { icon: "❖", label: "Collection", action: () => addCollection(section.id, at(360, 420)) },
-    { icon: "⇢", label: "Character pipeline", action: () => void addCharacterPipeline(section) },
-    { icon: "◨", label: "All agents on this grid", action: () => openAgentsPane(section.id) },
+    { icon: "⇢", label: "Pipeline", hint: "The character pipeline: its nodes and a collection, laid in this section", action: () => void addCharacterPipeline(section) },
     ]),
     // logic nodes on the wires (lib/logicNodes.ts); never a viewer's
     ...(getUi().role === "viewer" ? [] : logicMenuItems(section.id, at)),
     // Vision's tools as cards (lib/formTools.ts); never a viewer's
     ...(getUi().role === "viewer" ? [] : toolMenuItems(section.id, at)),
-    ...tag("grid", [
+    // the section's own actions are its bar's menu (sectionBarMenuItems); over its paper the menu is what goes on it
+    ...(!withGrid ? [] : tag("grid", [
     ...(host
       ? [
           { icon: "⤢", label: "Fill the screen with it", action: () => requestSnap({ kind: "section" as const, id: section.id }) },
@@ -178,7 +200,87 @@ export function sectionMenuItems(section: Section, pt: { x: number; y: number } 
       disabled: !canRemove,
       action: () => requestRemoveSection(section.id),
     },
-    ]),
+    ])),
+  ];
+}
+
+/**
+ * The menu over a section's bar (2026-12-09, Josh: "context menu when over the bar should show more of the features
+ * of the section"): the section itself, in words. Its name, how it is framed and opened, how its cards lie, what
+ * flows through it and who works in it, the sections around it, and removing it.
+ */
+export function sectionBarMenuItems(section: Section, { host, hostable, isOpen, isGrid, canRemove, rename }: Pick<SectionMenuContext, "host" | "hostable" | "isOpen" | "isGrid" | "canRemove"> & { rename(): void }): MenuItem[] {
+  const id = section.id;
+  const viewer = getUi().role === "viewer";
+  const grid = host ? gridOfSection(host) : null;
+  return [
+    ...(viewer ? [] : [{ icon: "✎", label: "Rename…", action: rename }]),
+    { icon: "⤢", label: "Fit", action: () => requestSnap({ kind: "section" as const, id }) },
+    ...(isOpen
+      ? [{ icon: "⤡", label: "Back up a level", action: () => levelUp() }]
+      : grid
+        ? [
+            { icon: "▦", label: "Open the grid", action: () => openGrid(grid) },
+            { icon: "⤓", label: "Put the grid back…", action: () => askGrid(id, "back") },
+          ]
+        : [{ icon: "▦", label: isGrid ? "Open its grid" : "Open as its own grid", action: () => (isGrid ? openLevel(id) : host ? askGrid(id) : openAsGrid(id, host)) }]),
+    ...(host || isGrid || viewer
+      ? []
+      : [
+          { divider: true as const },
+          { heading: "How its cards lie" },
+          ...SECTION_MODE_INFO.map((m) => ({ icon: m.mark, label: m.label, on: modeOf(section) === m.mode, hint: m.tip, row: "lay", short: m.label, action: () => setSectionMode(id, m.mode) })),
+        ]),
+    { divider: true as const },
+    { icon: "⌬", label: "Neuron view", hint: "What flows in and out", action: () => openNeuron({ kind: "section", id }) },
+    { icon: "◨", label: "Agents", action: () => openAgentsPane(id) },
+    ...(host
+      ? [{ icon: "◱", label: "Show as a card", action: () => setSectionHost(id, null) }]
+      : hostable
+        ? [{ icon: "◳", label: "Fill the section", action: () => setSectionHost(id, hostable.id) }]
+        : []),
+    ...(viewer
+      ? []
+      : [
+          { divider: true as const },
+          { heading: "Split and insert" },
+          { icon: "◫", label: "Split into two columns", row: "shape", action: () => splitSection(id, "h") },
+          { icon: "⬓", label: "Split into two rows", row: "shape", action: () => splitSection(id, "v") },
+          { icon: "←", label: "Insert a section left", row: "shape", gap: true, action: () => addSectionAs(id, "left", sectionStartDefault()) },
+          { icon: "→", label: "Insert a section right", row: "shape", action: () => addSectionAs(id, "right", sectionStartDefault()) },
+          { icon: "↑", label: "Insert a section above", row: "shape", action: () => addSectionAs(id, "above", sectionStartDefault()) },
+          { icon: "↓", label: "Insert a section below", row: "shape", action: () => addSectionAs(id, "below", sectionStartDefault()) },
+          { divider: true as const },
+          { icon: "☐", label: "Pick  Shift+click", hint: "Pick it with others, to merge or split them", action: () => pickSection(id) },
+          // off the grid with every card kept, restored from the grid's ⓘ; not an opened section's (2026-12-09)
+          ...(isOpen ? [] : [archiveItem(id)]),
+          { icon: "🗑", label: "Delete…", danger: true, disabled: !canRemove, action: () => requestRemoveSection(id) },
+        ]),
+  ];
+}
+
+/** Archive, on a menu: off the grid with every card kept; when it can't be, the row says why and is not pressed */
+function archiveItem(id: string): MenuItem {
+  const plan = archivePlan(id);
+  const name = getState().sections[id]?.name ?? "section";
+  return "why" in plan
+    ? { icon: "⊟", label: `Archive: ${plan.why.toLowerCase()}`, disabled: true, action: () => {} }
+    : { icon: "⊟", label: "Archive", hint: "Off the grid, every card kept", action: () => archiveSection(id) && toast(`${name} is archived, every card kept. Restore it from the grid's ⓘ`, "ok") };
+}
+
+/**
+ * The menu of several sections picked together with Shift (2026-12-09, Josh: "a right click context menu that allows
+ * me to merge or split them"). Merge is offered only when they make a rectangle between them; why not is said.
+ */
+export function pickedSectionsMenu(ids: string[]): MenuItem[] {
+  const plan = mergePlan(ids);
+  const n = ids.length;
+  return [
+    { icon: "▭", label: "why" in plan ? `Merge into one: ${plan.why.toLowerCase()}` : `Merge ${n}`, disabled: "why" in plan, action: () => void mergeSections(ids) },
+    { icon: "◫", label: "Split columns", action: () => splitSections(ids, "h") },
+    { icon: "⬓", label: "Split rows", action: () => splitSections(ids, "v") },
+    { divider: true },
+    { icon: "✕", label: "Clear", action: () => pickSection(null, "clear") },
   ];
 }
 

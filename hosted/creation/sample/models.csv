@@ -1,0 +1,12 @@
+id,label,source,output,licence,note
+local-text-image,Local image study,local-comfyui,image,The checkpoint's own licence (shown per file),"Your SD 1.x/SDXL checkpoint, offline in the sandboxed worker"
+nano-banana-pro,Nano Banana Pro,kie,image,"Google's terms, via kie.ai's terms",Google image model via kie.ai · uses your credits
+nano-banana-2,Nano Banana 2,kie,image,"Google's terms, via kie.ai's terms",Fast image model via kie.ai · uses your credits
+grok-imagine/text-to-image,Grok Imagine,kie,image,"xAI's terms, via kie.ai's terms",xAI image model via kie.ai · uses your credits
+bytedance/seedance-2,Seedance 2,kie,video,"ByteDance's terms, via kie.ai's terms",ByteDance text-to-video via kie.ai · uses your credits
+kling/v2-1-pro,Kling 2.1 Pro,kie,video,"Kuaishou's terms, via kie.ai's terms",Kling text-to-video via kie.ai · uses your credits
+sora-2-text-to-video,Sora 2,kie,video,"OpenAI's terms, via kie.ai's terms",OpenAI text-to-video via kie.ai · uses your credits
+claude,Claude Code,claude,text,Anthropic's consumer terms,"Structured agent runs, no tools, empty working folder"
+codex,Codex,codex,text,OpenAI's terms,"Structured agent runs, no tools, empty working folder"
+anthropic,Claude via the Anthropic API,anthropic,text,Anthropic's commercial terms,Default claude-sonnet-5-5 unless a run names another
+openai,GPT via the OpenAI API,openai,text,OpenAI's API terms,Default gpt-5-mini unless a run names another

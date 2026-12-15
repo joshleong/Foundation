@@ -803,7 +803,6 @@
   position: absolute;
   inset: 0;
   background: var(--color-pulse-dim);
-  box-shadow: inset 2px 0 0 var(--color-pulse);
   pointer-events: none;
   animation: chat-flash 1.8s var(--ease-out-soft) forwards;
 }
@@ -1720,8 +1719,10 @@
   max-width: 520px;
   display: flex;
   gap: var(--space-4);
-  padding: var(--space-2) var(--space-2) var(--space-2) var(--space-4);
-  border-left: 3px solid var(--color-line-strong);
+  padding: var(--space-2) var(--space-3);
+  border: 1px solid var(--color-line);
+  border-radius: var(--radius-card);
+  background: var(--color-raise);
   color: var(--color-frost);
   text-decoration: none;
 }

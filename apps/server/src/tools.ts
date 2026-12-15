@@ -32,6 +32,11 @@ import {
   logActivity,
   MACHINE_DISTROS,
   noteTextOf,
+  cadNotesOf,
+  dropCadNotes,
+  setCadNote,
+  pilePictures,
+  sectionsInOrder,
   NOTE_PORT,
   TABLE_PORT,
   tableCellMap,
@@ -55,7 +60,8 @@ import {
   type Port,
 } from "@foundation/protocol";
 import { cadLinked, type CadFeed } from "@foundation/protocol";
-import { NODE_H, NODE_W, SECTION_COLLECT_PORT, TOOL_H, TOOL_W } from "@foundation/protocol";
+import { SECTION_MODES, sectionModeFields, sectionModeFrom } from "@foundation/protocol";
+import { CHECKLIST_H, CHECKLIST_W, NODE_H, NODE_W, REVIEW_H, REVIEW_W, SECTION_COLLECT_PORT, TOOL_H, TOOL_W } from "@foundation/protocol";
 import { editBoard, getBoard, listBoards } from "./boards.ts";
 import { canSeeBoard } from "./members.ts";
 import type { MediaDoc, UserInfo } from "@foundation/protocol";
@@ -74,7 +80,9 @@ import { cardForFile, isPictureMime } from "./filecards.ts";
 import { bringForCard, listPlace, listPlaces, readPlaceText } from "./places.ts";
 import { attachToStage, chooseArtifact, completeStage, describePipeline, setChecklist, startPipeline, updateStageSettings } from "./pipeline.ts";
 import { stageDef, noteWorker, agentWorkerId } from "@foundation/protocol";
+import { meetingInput, saveMeeting, meetingLink } from "./meetings.ts";
 import { huddleArchive, transcriptText } from "./huddles.ts";
+import { mayEnterMeeting } from "./meetingAccess.ts";
 import { channelHistory, channelInfo, listChannels } from "./slack.ts";
 import { boardHasChannel } from "./slacklive.ts";
 import { describeMachines, proposeMachine, validImage } from "./machines.ts";
@@ -95,14 +103,18 @@ import { canSetCompanyGoals, saveCompanyGoal, saveGoal, setProfile, todayFor } f
 import { dissolveGrid, extractSection } from "./subgrids.ts";
 import { layFlowExamples } from "./flows.ts";
 import { ensureTwinApp, layFactoryTwin } from "./factorytwin.ts";
+import { COMPANY_BOARD, remakeCompanyGrid } from "./companygrid.ts";
 import { addCharacterPipeline, collectionOf, copyOut, layOut as layOutCollection, putIn, takeOut } from "./collections.ts";
 import { CHAT_TOOLS } from "./chattools.ts";
 import { PLAN_TOOLS } from "./plantools.ts";
 import { nodeTools } from "./nodetools.ts";
 import { formToolTools } from "./formtooltools.ts";
+import { reviewTools } from "./reviews.ts";
+import { checklistTools } from "./checklists.ts";
 import { addReplayCard, placeFile, timelineText, userById } from "./replay.ts";
 import { canSeeChannel, getChannel } from "./chat.ts";
 import { codeHash, codeTools, NO_REPLAY } from "./codemode.ts";
+import { keepBoard } from "./keptgrids.ts";
 
 /** a Text's words: one line (a line break is a space) */
 function oneLine(s: string): string {
@@ -141,6 +153,22 @@ export interface ToolCtx {
   role?: "human" | "agent";
   /** the door the call came through, for the audit log (audit.ts) */
   door?: Door;
+  /**
+   * The name an agent bearer goes by (MCP `?as=`, the HTTP door's `?as=`): a label, never who it is. The cards it
+   * makes carry it as their `createdBy` (a swarm's agents each say theirs); the timeline keeps it as a claim beside the
+   * session's own name, and a person's own call never has one.
+   */
+  as?: string;
+}
+
+/** an agent's own name from a request (`?as=`): printable, at most 40 characters; nothing when it says none */
+export function asName(v: string | null | undefined): string | undefined {
+  return v?.replace(/[\u0000-\u001f\u007f<>]/g, "").trim().slice(0, 40) || undefined;
+}
+
+/** an agent bearer's call going by its own name (`?as=`); a person's own call, or a crew run's, keeps the name it has */
+export function goingBy(ctx: ToolCtx, as: string | undefined): ToolCtx {
+  return as && !ctx.person && !ctx.crew ? { ...ctx, actor: as, as } : ctx;
 }
 
 /**
@@ -213,8 +241,8 @@ function userName(id: string) {
   return one<{ name: string }>("select name from users where id = ?", id)?.name;
 }
 
-/** the crew agent making a card, when one is (people's cards leave createdBy unset) */
-const madeBy = (ctx: ToolCtx) => (ctx.crew && crewMember(ctx.crew) ? ctx.actor : undefined);
+/** the crew agent making a card, or the name an agent bearer goes by, when one is (people's cards leave createdBy unset) */
+const madeBy = (ctx: ToolCtx) => (ctx.crew && crewMember(ctx.crew) ? ctx.actor : !ctx.person && ctx.as ? ctx.as : undefined);
 
 const seenRequests = new Map<string, unknown>();
 /** Vision briefs land in the pipeline's fourth column, level with the stage that wrote them */
@@ -256,6 +284,8 @@ const PANEL_SIZES: Record<PanelKind, [number, number]> = {
   chat: [400, 560],
   node: [NODE_W, NODE_H],
   tool: [TOOL_W, TOOL_H],
+  review: [REVIEW_W, REVIEW_H],
+  checklist: [CHECKLIST_W, CHECKLIST_H],
 };
 
 function sectionOrCreate(doc: Y.Doc, section?: string) {
@@ -263,9 +293,11 @@ function sectionOrCreate(doc: Y.Doc, section?: string) {
   if (section) {
     const found = findSection(doc, section);
     if (found) return leafSectionOf(doc, found);
+    // a section's id that is archived is not a name for a new section: say so, never write into it
+    if (boardMaps(doc).sections.get(section)?.archived) throw new HttpError(409, `That section is archived (off the grid, kept whole): nothing goes into it. Restore it first, or name another section.`);
     return appendSection(doc, section);
   }
-  const first = [...boardMaps(doc).sections.values()].find((s) => !s.parent);
+  const first = sectionsInOrder(doc)[0];
   return first ? leafSectionOf(doc, first) : appendSection(doc, "Workspace");
 }
 
@@ -345,7 +377,7 @@ function touch(ctx: ToolCtx, objectId: string | undefined, text: string) {
 
 export function addPanel(
   ctx: ToolCtx,
-  p: { section?: string; panel: PanelKind; name: string; channel?: string; url?: string; repo?: string; mcp?: string; text?: string; ports?: Array<Omit<Port, "id"> & { id?: string }>; connector?: string; fileId?: string; mime?: string; assignee?: string; status?: PanelDoc["status"]; w?: number; h?: number; logic?: PanelDoc["logic"]; tool?: PanelDoc["tool"] },
+  p: { section?: string; transcriptOf?: string; panel: PanelKind; name: string; channel?: string; url?: string; repo?: string; mcp?: string; text?: string; ports?: Array<Omit<Port, "id"> & { id?: string }>; connector?: string; fileId?: string; mime?: string; assignee?: string; status?: PanelDoc["status"]; w?: number; h?: number; logic?: PanelDoc["logic"]; tool?: PanelDoc["tool"]; review?: PanelDoc["review"]; checks?: PanelDoc["checks"] },
 ): PanelDoc {
   return editBoard(ctx.boardId, "agent", (doc) => {
     const sec = sectionOrCreate(doc, p.section);
@@ -354,6 +386,7 @@ export function addPanel(
       id: uid("pnl"),
       kind: "panel",
       panel: p.panel,
+      transcriptOf: p.transcriptOf,
       sectionId: sec.id,
       name: p.name,
       x: 0,
@@ -369,6 +402,8 @@ export function addPanel(
       ports: (p.ports ?? []).map((pt) => ({ ...pt, id: pt.id ?? uid("port") })),
       logic: p.logic,
       tool: p.tool,
+      review: p.review,
+      checks: p.checks,
       connector: p.connector,
       channel: p.channel,
       fileId: p.fileId,
@@ -406,6 +441,13 @@ export const TOOLS: BoardTool[] = [
     },
   }),
   def({
+    name: "keep_grid",
+    description:
+      "Keep this grid as a file: its tracks, sections, cards (a note's words, a table's cells) and wires, who built it as names, and the ids of the files it shows (no bytes), as JSON (format foundation.kept-grid). Writes nothing. Chats, machines, agents' seats and other live cards are counted in `left`, not kept. POST /api/grids brings one back as a new grid.",
+    schema: z.object({}),
+    run: (ctx) => keepBoard(ctx.boardId),
+  }),
+  def({
     name: "read_card",
     description: "Read one card in full: a note's whole markdown, every cell of a table, or a panel's fields. A table comes as `cells` (by \"column,row\" from 0, as typed, so a formula is its text) and, where it has formulas, `values`: what each formula comes to now (a number, text, or the error a person sees, such as #REF), computed here from the board as it stands. read_board shows only the first line of each; use this before summarizing, copying or rewriting a card.",
     schema: z.object({ id: z.string() }),
@@ -421,7 +463,9 @@ export const TOOLS: BoardTool[] = [
         return { id, kind: "table", name: o.name ?? "", section: o.sectionId, cells: tableCellsOf(doc, id), ...(Object.keys(values).length ? { values } : {}) };
       }
       if (o.kind === "media") return readMediaCard(o as unknown as MediaDoc, noteLeftBy(ctx.boardId, id));
-      return { ...o };
+      // what people drew on a CAD card's model: the words, and how many strokes there are (their points say nothing to a reader)
+      const drawn = cadNotesOf(doc, id);
+      return { ...o, ...(drawn.length ? { drawnOnIt: { words: drawn.filter((n) => n.kind === "text").map((n) => ({ text: n.text, by: n.by, at: n.points })), strokes: drawn.filter((n) => n.kind === "ink").length } } : {}) };
     },
   }),
   def({
@@ -563,12 +607,21 @@ export const TOOLS: BoardTool[] = [
   }),
   def({
     name: "add_section",
-    description: "Add a new section (a column of the grid) with a name. Use sections to organize: one per project, team or flow.",
-    schema: z.object({ name: z.string(), request_id: z.string().optional() }),
+    description:
+      "Add a new section with a name (one by that name already on the grid is returned instead). Use sections to organize: one per project, team or flow. With no beside it is a new column at the grid's right edge; beside: a section (id or name) puts it right after that one, side right (default: the next in grid order) or below.",
+    schema: z.object({ name: z.string(), beside: z.string().optional(), side: z.enum(["right", "below"]).optional(), request_id: z.string().optional() }),
     write: true,
-    run: (ctx, { name }) => {
+    run: (ctx, { name, beside, side }) => {
       const had = findSection(getBoard(ctx.boardId).doc, name);
-      const sec = editBoard(ctx.boardId, "agent", (doc) => findSection(doc, name) ?? appendSection(doc, name));
+      const sec = editBoard(ctx.boardId, "agent", (doc) => {
+        const found = findSection(doc, name);
+        if (found) return found;
+        if (!beside) return appendSection(doc, name);
+        // beside a section: a new track opens after it, as a person's "add a section beside" does (protocol sectionBy)
+        const near = findSection(doc, beside);
+        if (!near) throw new HttpError(404, `no section “${beside}” on the grid to put it beside`);
+        return sectionBy(doc, near, name, side ?? "right");
+      });
       // a crew member's own section: its teammates see it in crew_work
       const member = crewMember(ctx.crew);
       if (member && !had && !member.sections.includes(sec.id)) member.sections.push(sec.id);
@@ -598,8 +651,9 @@ export const TOOLS: BoardTool[] = [
     schema: z.object({ card: z.string(), text: z.string().trim().min(1).max(MARGIN_NOTE_CHARS), request_id: z.string() }),
     write: true,
     run: (ctx, { card, text }) => {
-      // who left it is the run's seat (or the agent's session), never a name in the request
-      const by = crewMember(ctx.crew)?.name ?? (ctx.person ? undefined : scopeActorOf(ctx).name);
+      // who left it is the run's seat, or the agent's session and the name that session goes by (`?as=`, as add_note's
+      // cards carry it), never a name in the request
+      const by = crewMember(ctx.crew)?.name ?? (ctx.person ? undefined : (ctx.as ?? scopeActorOf(ctx).name));
       const note = editBoard(ctx.boardId, "agent", (doc) => {
         const o = boardMaps(doc).objects.get(card);
         if (!o) throw new HttpError(404, `No card “${card}” on this grid: read_board gives the cards' ids`);
@@ -736,6 +790,7 @@ export const TOOLS: BoardTool[] = [
         m.objects.delete(id);
         m.noteText.delete(id);
         m.huddles.delete(id);
+        dropCadNotes(doc, id);
         for (const [lid, l] of m.links.entries()) if (l.from.panel === id || l.to.panel === id) m.links.delete(lid);
       });
       touch(ctx, undefined, `removed a card`);
@@ -745,10 +800,16 @@ export const TOOLS: BoardTool[] = [
   def({
     name: "copy_card",
     description:
-      "Duplicate a card exactly: the same kind of card with the same picture, text or cells (an image card stays an image card on the same file; a note keeps its text; a table its cells as they are now; a file or link card its file or address). It lands in the card's own section unless you name another. Use it for 'duplicate', 'copy', 'make another of'. Live cards (machines, huddles, chats, connectors, agents) can't be copied.",
-    schema: z.object({ id: z.string().describe("the card's id"), section: z.string().optional(), times: z.number().int().min(1).max(12).optional().describe("how many copies, 1 if omitted"), request_id: z.string().optional() }),
+      "Duplicate a card exactly: the same kind of card with the same picture, text or cells (an image card stays an image card on the same file; a pile (a stack of pictures on one card) stays a pile with every picture; a note keeps its text; a table its cells as they are now; a file or link card its file or address). It lands in the card's own section unless you name another (by id or name: read_board lists the sections in grid order, so 'the next section' is the one after). unstack: true, for a pile: each of its pictures lands as its own image card, in the pile's order. Use it for 'duplicate', 'copy', 'make another of', 'copy these images over'. Live cards (machines, huddles, chats, connectors, agents) can't be copied.",
+    schema: z.object({
+      id: z.string().describe("the card's id"),
+      section: z.string().optional(),
+      times: z.number().int().min(1).max(12).optional().describe("how many copies, 1 if omitted"),
+      unstack: z.boolean().optional().describe("a pile's pictures as separate image cards"),
+      request_id: z.string().optional(),
+    }),
     write: true,
-    run: (ctx, { id, section, times = 1 }) => {
+    run: (ctx, { id, section, times = 1, unstack }) => {
       const made = editBoard(ctx.boardId, "agent", (doc) => {
         const m = boardMaps(doc);
         const o = m.objects.get(id);
@@ -757,22 +818,42 @@ export const TOOLS: BoardTool[] = [
         if (o.kind !== "media" && o.kind !== "note" && o.kind !== "table" && o.kind !== "panel") throw new Error(`a ${o.kind} card can't be copied`);
         const sec = section ? cardSection(doc, section) : m.sections.get(o.sectionId);
         if (!sec) throw new Error("its section is gone");
+        // a card left in an archived section copies out of it only to a section that is on the grid
+        if (sec.archived) throw new HttpError(409, `“${o.name}” is in an archived section: name a section on the grid to copy it into`);
+        // into another section, a copy joins its flow (a card that floated stood where it did in its own section)
+        const placeAt = sec.id === o.sectionId ? {} : { x: 0, y: 0, float: false };
+        const by = madeBy(ctx);
         const ids: string[] = [];
+        if (unstack) {
+          const pics = o.kind === "media" ? pilePictures(o) : [];
+          if (pics.length < 2) throw new HttpError(400, `“${o.name}” isn't a pile of pictures: copy it without unstack`);
+          for (let k = 0; k < times; k++)
+            pics.forEach((p, i) => {
+              const nid = uid("media");
+              const card: MediaDoc = { id: nid, kind: "media", sectionId: sec.id, name: p.name, x: 0, y: 0, float: false, bornAt: Date.now() + k * pics.length + i, w: p.w, h: p.h, src: p.src, media: "image", autoplay: false, muted: true, ...(p.fit ? { fit: p.fit } : {}), ...(p.crop ? { crop: p.crop } : {}), ...(p.invert ? { invert: true } : {}), ...(by ? { createdBy: by } : {}) };
+              m.objects.set(nid, card);
+              ids.push(nid);
+            });
+          return { ids, name: o.name, kind: "image card", from: `the pile's ${pics.length} pictures`, section: sec };
+        }
         for (let k = 0; k < times; k++) {
           const nid = uid(o.kind === "panel" ? "pnl" : o.kind === "media" ? "media" : o.kind === "note" ? "note" : "tbl");
-          const { pinned: _pinned, ...rest } = o as typeof o & { pinned?: boolean };
-          const copy = { ...rest, id: nid, sectionId: sec.id, bornAt: Date.now() + k, ...(madeBy(ctx) ? { createdBy: madeBy(ctx) } : {}) } as typeof o;
+          const { pinned: _pinned, createdBy: _was, ...rest } = o as typeof o & { pinned?: boolean; createdBy?: string };
+          // the copy is made by whoever copies it (an agent's name, or no one's: a person's copy is theirs by `placed`, never by a name here)
+          const copy = { ...rest, ...placeAt, id: nid, sectionId: sec.id, bornAt: Date.now() + k, ...(by ? { createdBy: by } : {}) } as typeof o;
           if (copy.kind === "panel") Object.assign(copy, { ports: [], outputs: undefined });
           if (copy.kind === "table") delete (copy as { feed?: unknown }).feed;
           m.objects.set(nid, copy);
           if (o.kind === "note") setNoteText(doc, nid, noteTextOf(doc, o));
+          for (const n of cadNotesOf(doc, o.id)) setCadNote(doc, nid, n);
           if (o.kind === "table") setTableCells(doc, nid, tableCellsOf(doc, o.id));
           ids.push(nid);
         }
-        return { ids, name: o.name, kind: o.kind === "media" ? `${o.media} card` : o.kind === "panel" ? `${o.panel} card` : o.kind };
+        const pile = o.kind === "media" && pilePictures(o).length > 1;
+        return { ids, name: o.name, kind: pile ? "pile" : o.kind === "media" ? `${o.media} card` : o.kind === "panel" ? `${o.panel} card` : o.kind, from: "", section: sec };
       });
-      touch(ctx, made.ids[0], `copied “${made.name}”${made.ids.length > 1 ? ` ×${made.ids.length}` : ""}`);
-      return { copies: made.ids, kind: made.kind };
+      touch(ctx, made.ids[0], made.from ? `laid out ${made.from} from “${made.name}” in “${made.section.name}”` : `copied “${made.name}”${made.ids.length > 1 ? ` ×${made.ids.length}` : ""}`);
+      return { copies: made.ids, kind: made.kind, section: { id: made.section.id, name: made.section.name } };
     },
   }),
   def({
@@ -856,6 +937,8 @@ export const TOOLS: BoardTool[] = [
       const fromName = listBoards().find((b) => b.id === ctx.boardId)?.name ?? ctx.boardId;
       const text = card.kind === "note" ? noteTextOf(from, card) : undefined;
       const cells = card.kind === "table" ? tableCellsOf(from, id) : undefined;
+      // a voice clip on a drawn note is a file too: the other board gets its own record of it
+      const drawn = cadNotesOf(from, id).map((n) => (n.voice ? { ...n, voice: { ...n.voice, fileId: shareFileWith(n.voice.fileId, to_board, ctx.userId) } } : n));
       // its file goes with it: the other board gets its own record of the same bytes
       const moved = { ...card } as typeof card & { src?: string; fileId?: string; sourceTableId?: string | null };
       if (card.kind === "media") {
@@ -876,6 +959,7 @@ export const TOOLS: BoardTool[] = [
         const m = boardMaps(doc);
         m.objects.set(id, next);
         if (text !== undefined) setNoteText(doc, id, text);
+        for (const n of drawn) setCadNote(doc, id, n);
         if (cells) {
           tableCellMap(doc, id);
           setTableCells(doc, id, cells);
@@ -888,6 +972,7 @@ export const TOOLS: BoardTool[] = [
         m.objects.delete(id);
         m.noteText.delete(id);
         m.cells.delete(id);
+        dropCadNotes(doc, id);
         for (const [lid, l] of m.links.entries()) if (l.from.panel === id || l.to.panel === id) m.links.delete(lid);
         for (const s of m.sections.values()) if (s.host === id) m.sections.set(s.id, { ...s, host: undefined });
         for (const o of m.objects.values()) if (o.kind === "map" && o.sourceTableId === id) m.objects.set(o.id, { ...o, sourceTableId: null });
@@ -936,6 +1021,8 @@ export const TOOLS: BoardTool[] = [
           if (o?.kind !== "note" && o?.kind !== "table") throw new Error(`no panel ${id}`);
           // a table takes a wire from anything into its rows: the server fills it through its lens (flows.ts)
           if (o.kind === "table" && dir === "in" && !cellRef(port) && !isMachine(other)) return TABLE_PORT;
+          // a table's rows go into a checklist, whose rules and tests read them row by row (checklists.ts)
+          if (o.kind === "table" && dir === "out" && other?.kind === "panel" && other.panel === "checklist") return TABLE_PORT;
           // a note's text or a table's rows meet a machine or a logic node, either way
           if (!isMachine(other) && !isNode(other) && !isTool(other)) throw new Error(`“${o.name}” is a ${o.kind}: it can be wired to a machine's in or out, or to a logic node, not to an app`);
           return o.kind === "note" ? NOTE_PORT : cellRef(port) ? port.toUpperCase() : TABLE_PORT;
@@ -1023,6 +1110,22 @@ export const TOOLS: BoardTool[] = [
         app: app ?? { saved: false, already: false, url: out.base },
         ...(app ? {} : { note: "The twin pages run in their frames once FactoryForm's address is a saved app: a person laying this (⌘K → Add FactoryForm's digital twin) saves it. Until then they show blank." }),
       };
+    },
+  }),
+  def({
+    name: "remake_company_grid",
+    description:
+      "Remake the Form Industries grid (only on that grid): PartForm as its own page with its parts list wired out, BomForm, Vision, Creation and the Data Room as the systems they are, and FactoryForm's twin under PartForm. The grid as it stands is kept whole first, as a new grid named “Form Industries, before <date>”, with the grids inside it; uploaded files stay archived. Only an admin, by their own press: an agent's call is refused. Requires confirm: true.",
+    schema: z.object({ confirm: z.boolean(), request_id: z.string().optional() }),
+    write: true,
+    run: (ctx, { confirm }) => {
+      if (ctx.boardId !== COMPANY_BOARD) throw new HttpError(400, "Only the Form Industries grid is remade this way");
+      if (!ctx.person) throw new HttpError(403, "Remaking the Form Industries grid needs a person's own press: an agent can ask them to (ask_person)");
+      if (userById(ctx.userId)?.role !== "admin") throw new HttpError(403, "Only an admin can remake the Form Industries grid");
+      if (!confirm) return "not remade: pass confirm: true after the person has said yes";
+      const out = remakeCompanyGrid(ctx.actor);
+      touch(ctx, undefined, `remade this grid; the grid as it was is kept as “${out.kept.name}”`);
+      return out;
     },
   }),
   def({
@@ -1267,7 +1370,7 @@ export const TOOLS: BoardTool[] = [
   def({
     name: "card_outlets",
     description:
-      "What a card could give: the lists it can put on a port. A connector card (BomForm, FactoryForm …) gives each list its system answers now; an app's page shown by the built-in browser (PartForm) gives the tables on its live page and the CSVs it exported or links to, as the person who has it open sees them (so only while that page is live, for that person or, with their leave, their agent); a CSV file card gives its rows. Each outlet has an id, its columns, how many rows, and the first few; name one in `outlet` for all of its rows. pull_outlet puts one into a table. Reads only: it starts no browser and presses nothing.",
+      "What a card could give: the lists it can put on a port. A connector card (BomForm, FactoryForm …) gives each list its system answers now; an app's page shown by the built-in browser (PartForm) gives the tables on its live page, what isn't a table there too (its label/value fields, each list of like things such as programme cards or rule list items, and each heading with the text under it: certification, rules, requirements), and the CSVs it exported or links to, as the person who has it open sees them (so only while that page is live, for that person or, with their leave, their agent); a CSV file card gives its rows; a machine hosting one of the company's apps (hosted/<name>, docs/hosted-apps.md) gives the lists its recipe names, while it runs (its exporter runs in it to write them). Each outlet has an id, its columns, how many rows, and the first few; name one in `outlet` for all of its rows. pull_outlet puts one into a table. Reads only: it starts no browser and presses nothing.",
     schema: z.object({ card: z.string().describe("the card's id (read_board lists them)"), outlet: z.string().optional().describe("one outlet's id: its rows in full come back too, as `rows`") }),
     sends: COMPANY_SYSTEMS,
     run: (ctx, { card, outlet }) => cardOutlets(ctx.boardId, card, { userId: ctx.userId, person: Boolean(ctx.person) }, outlet),
@@ -1722,6 +1825,30 @@ export const TOOLS: BoardTool[] = [
   }),
   // ---------- huddles and Slack ----------
   def({
+    name: "schedule_meeting",
+    description: "Prepare a video meeting in a grid section. Creates a movable portal and a live transcript card, or schedules an existing grid huddle by id. Use an ISO start with explicit timezone. Guests need grid access. A person reviews and sends invitations in Schedule. Never claim these were sent.",
+    schema: meetingInput,
+    write: true,
+    run: (ctx, i) => {
+      const result = editBoard(ctx.boardId, "agent", (doc) => {
+        const m = boardMaps(doc);
+        if (i.private && !userById(ctx.userId)) throw new HttpError(403, "A private meeting needs a personal organizer.");
+        const portal = i.huddle ? getPanel(doc, i.huddle) : addPanel(ctx, { section: i.section, panel: "huddle", name: i.private ? "Private meeting" : i.name });
+        if (portal.panel !== "huddle" || portal.home === "chat" || portal.transcriptOf || !findSection(doc, portal.sectionId))
+          throw new HttpError(409, "Choose a huddle in an active grid section.");
+        const existing = [...m.objects.values()].find((o) => o.kind === "panel" && o.panel === "huddle" && o.transcriptOf === portal.id && findSection(doc, o.sectionId));
+        const meeting = saveMeeting(ctx.boardId, portal.id, i, ctx.userId);
+        const name = meeting.private ? "Private meeting" : i.name;
+        const notes = existing ?? addPanel(ctx, { section: portal.sectionId, panel: "huddle", name: "Transcript · " + name, transcriptOf: portal.id, w: 400, h: 420 });
+        if (existing) m.objects.set(existing.id, { ...existing, name: "Transcript · " + name });
+        m.objects.set(portal.id, { ...portal, name, meeting });
+        return { id: portal.id, transcript: notes.id, section: portal.sectionId, link: meetingLink(ctx.boardId, portal.id), invitation: "draft" };
+      });
+      touch(ctx, result.id, "prepared a meeting");
+      return result;
+    },
+  }),
+  def({
     name: "open_huddle",
     description:
       "Put a huddle (a video portal) on the board, optionally for a Slack channel. People join it with their camera; nothing is streamed or recorded until a person joins. Returns the huddle id.",
@@ -1743,6 +1870,7 @@ export const TOOLS: BoardTool[] = [
     description: "Read what was said in a huddle: each session's people, speaker-attributed transcript with times, and recordings. Newest session first.",
     schema: z.object({ huddle: z.string().describe("the huddle panel id"), sessions: z.number().int().min(1).max(10).optional() }),
     run: (ctx, i) => {
+      if (!mayEnterMeeting(userById(ctx.userId), ctx.boardId, i.huddle)) throw new HttpError(403, "Only invited Grid members can read this meeting.");
       const s = huddleArchive(ctx.boardId, i.huddle, i.sessions ?? 1);
       return s.length ? s.map(transcriptText).join("\n\n---\n\n") : "This huddle hasn't met yet.";
     },
@@ -1927,14 +2055,20 @@ export const TOOLS: BoardTool[] = [
       name: z.string(),
       columns: z.array(z.string()).min(1).max(26),
       rows: z.array(z.array(z.union([z.string(), z.number(), z.null()]))).max(500).optional(),
+      source: z
+        .object({ label: z.string().trim().min(1).max(200), url: z.string().url().max(2000).refine((u) => /^https?:\/\//i.test(u), "an http(s) address").optional(), card: z.string().max(120).optional() })
+        .optional()
+        .describe("where the rows were copied from, when they were read (a page, a card on this grid) rather than wired: the table says so, with who copied it and when"),
       request_id: z.string().optional(),
     }),
     write: true,
-    run: (ctx, { section, name, columns, rows = [] }) => {
+    run: (ctx, { section, name, columns, rows = [], source }) => {
       const table = editBoard(ctx.boardId, "agent", (doc) => {
         const sec = cardSection(doc, section);
         const cols = Math.max(columns.length, ...rows.map((r) => r.length), 3);
-        const t: TableDoc = { id: uid("tbl"), kind: "table", sectionId: sec.id, name, x: 0, y: 0, float: false, bornAt: Date.now(), cols, rows: Math.max(rows.length + 1, 6), ...(madeBy(ctx) ? { createdBy: madeBy(ctx) } : {}) };
+        const by = madeBy(ctx) ?? (ctx.person ? ctx.actor : undefined);
+        const copiedFrom = source ? { label: source.label, ...(source.url ? { url: source.url } : {}), ...(source.card ? { card: source.card } : {}), ...(by ? { by } : {}), at: Date.now() } : undefined;
+        const t: TableDoc = { id: uid("tbl"), kind: "table", sectionId: sec.id, name, x: 0, y: 0, float: false, bornAt: Date.now(), cols, rows: Math.max(rows.length + 1, 6), ...(madeBy(ctx) ? { createdBy: madeBy(ctx) } : {}), ...(copiedFrom ? { copiedFrom } : {}) };
         const raw: Record<string, string> = {};
         columns.forEach((c, i) => c && (raw[`${i},0`] = c));
         rows.forEach((r, ri) => r.forEach((v, ci) => v !== null && v !== "" && (raw[`${ci},${ri + 1}`] = String(v))));
@@ -1963,6 +2097,32 @@ export const TOOLS: BoardTool[] = [
       const member = crewMember(ctx.crew);
       if (member) aim(member, { id: sec.id, kind: "section" });
       return { id: sec.id, name };
+    },
+  }),
+  def({
+    name: "swap_sections",
+    description:
+      "Reorder sections: two sections of the same grid trade places (what a person does dragging one section onto another). Each keeps its cards, its name and its wires; only where it sits changes, so read_board's grid order changes with it. To put a section last, add_section makes a new one at the end.",
+    schema: z.object({ section: z.string().describe("a section's name or id"), with: z.string().describe("the section it trades places with"), request_id: z.string().optional() }),
+    write: true,
+    run: (ctx, { section, with: other }) => {
+      const out = editBoard(ctx.boardId, "agent", (doc) => {
+        const a = findSection(doc, section);
+        const b = findSection(doc, other);
+        if (!a) throw new HttpError(404, `no section “${section}” on the grid`);
+        if (!b) throw new HttpError(404, `no section “${other}” on the grid`);
+        if (a.id === b.id) return { a, b, moved: false };
+        // only siblings trade places: a section inside another sits in that section's own grid
+        if ((a.parent ?? "") !== (b.parent ?? "")) throw new HttpError(400, `“${a.name}” and “${b.name}” are on different grids: only sections of the same grid trade places`);
+        const m = boardMaps(doc);
+        m.sections.set(a.id, { ...a, c0: b.c0, c1: b.c1, r0: b.r0, r1: b.r1 });
+        m.sections.set(b.id, { ...b, c0: a.c0, c1: a.c1, r0: a.r0, r1: a.r1 });
+        return { a, b, moved: true };
+      });
+      if (out.moved) touch(ctx, undefined, `swapped “${out.a.name}” and “${out.b.name}”`);
+      const member = crewMember(ctx.crew);
+      if (member) aim(member, { id: out.a.id, kind: "section" });
+      return { order: sectionsInOrder(getBoard(ctx.boardId).doc).map((s) => s.name) };
     },
   }),
   def({
@@ -2006,21 +2166,52 @@ export const TOOLS: BoardTool[] = [
   def({
     name: "arrange_section",
     description:
-      "Organize a section: its cards flow left to right, top to bottom, in the order given (ids; cards not named keep their order after them). Floating cards are docked into the flow. Use it to tidy a section after adding to it, or to put related cards side by side.",
-    schema: z.object({ section: z.string(), order: z.array(z.string()).optional(), request_id: z.string().optional() }),
+      "Organize a section: its cards flow left to right, top to bottom, in the order given (ids; cards not named keep their order after them). Floating cards are docked into the flow. Use it to tidy a section after adding to it, or to put related cards side by side. `mode` sets how the section shows its cards: grid (cells, cards move out of each other's way), flow (cards wrap like a page and the section scrolls: for a long read, a feed, a list of cards) or free (each stands where a person put it). In a flow section `pin_right` and `pin_left` (card ids) stand cards at that edge, the section's height, while the rest scrolls: a conversation or a reference beside what is read. `unpin` (ids) puts them back among the others.",
+    schema: z.object({
+      section: z.string(),
+      order: z.array(z.string()).optional(),
+      mode: z.enum(SECTION_MODES).optional(),
+      pin_left: z.array(z.string()).max(4).optional(),
+      pin_right: z.array(z.string()).max(4).optional(),
+      unpin: z.array(z.string()).max(8).optional(),
+      request_id: z.string().optional(),
+    }),
     write: true,
-    run: (ctx, { section, order = [] }) => {
+    run: (ctx, { section, order = [], mode, pin_left = [], pin_right = [], unpin = [] }) => {
       const n = editBoard(ctx.boardId, "agent", (doc) => {
         const sec = findSection(doc, section);
         if (!sec) throw new Error(`no section “${section}”`);
         const m = boardMaps(doc);
+        // its mode (protocol layout.ts): one field, with the copy older builds read kept in step
+        const now = mode ?? sectionModeFrom(sec);
+        if (mode && mode !== sectionModeFrom(sec)) {
+          if (sec.host) throw new HttpError(400, "An app fills that section: it has no mode of its own");
+          const { mode: _mode, free: _free, ...rest } = sec;
+          m.sections.set(sec.id, { ...rest, ...sectionModeFields(mode) });
+        }
+        // a card is pinned to a side only in a Flow section, and only a card of this section
+        const pins = new Map<string, "left" | "right" | null>([...unpin.map((id) => [id, null] as const), ...pin_left.map((id) => [id, "left"] as const), ...pin_right.map((id) => [id, "right"] as const)]);
+        if ([...pins.values()].some(Boolean) && now !== "flow") throw new HttpError(400, "A card is pinned to a side only in a flow section: pass mode: \"flow\" with it");
+        for (const id of pins.keys()) {
+          const o = m.objects.get(id);
+          if (!o || o.sectionId !== sec.id || o.id === sec.host) throw new HttpError(404, `no card ${id} in “${sec.name}”`);
+        }
+        for (const o of [...m.objects.values()]) {
+          if (o.sectionId !== sec.id || o.id === sec.host) continue;
+          const side = pins.has(o.id) ? pins.get(o.id) : now === "flow" ? (o.side ?? null) : null;
+          if ((o.side ?? null) === side) continue;
+          const { side: _side, ...rest } = o;
+          m.objects.set(o.id, (side ? { ...rest, side, float: false } : rest) as never);
+        }
         const cards = [...m.objects.values()].filter((o) => o.sectionId === sec.id && o.id !== sec.host);
         // the flow is ordered by bornAt: hand the same times out again in the new order (no new times, so nothing re-arrives)
         const times = cards.map((o) => o.bornAt).sort((a, b) => a - b);
         const rank = (id: string) => (order.indexOf(id) >= 0 ? order.indexOf(id) : order.length);
         const sorted = [...cards].sort((a, b) => rank(a.id) - rank(b.id) || a.bornAt - b.bornAt);
         sorted.forEach((o, i) => {
-          if (o.bornAt !== times[i] || o.float) m.objects.set(o.id, { ...o, bornAt: times[i], float: false } as never);
+          // an order given is the order: a place a person carried a card to (flowAt) gives way to it
+          const { flowAt, ...rest } = o;
+          if (o.bornAt !== times[i] || o.float || (order.length && flowAt !== undefined)) m.objects.set(o.id, { ...(order.length ? rest : o), bornAt: times[i], float: false } as never);
         });
         return sorted.length;
       });
@@ -2124,6 +2315,10 @@ export const TOOLS: BoardTool[] = [
   ...PLAN_TOOLS,
   ...nodeTools({ addPanel, touch }),
   ...formToolTools({ addPanel, touch }),
+  // review films from Creation (reviews.ts): the card, its timed notes and their statuses
+  ...reviewTools({ addPanel, touch }),
+  // checklists (checklists.ts): rules and checks as a stack of cards, who checked each and when
+  ...checklistTools({ addPanel, touch }),
   // code mode (codemode.ts): find tools by what they do, and run a script that calls them through runTool
   ...codeTools({ tools: () => TOOLS, run: (ctx, name, input) => runTool(ctx, name, input) }),
 ];
@@ -2137,7 +2332,7 @@ export function toolByName(name: string) {
  * browser's cookie or their app's sign-in (`person`, set by httpToolCtx from isPerson); everything else
  * is an agent acting for its person (a crew run, an agent bearer), or the service token.
  */
-function actorOf(ctx: ToolCtx): Pick<AuditInput, "actor_kind" | "actor_id" | "actor_name" | "for_person"> {
+export function actorOf(ctx: ToolCtx): Pick<AuditInput, "actor_kind" | "actor_id" | "actor_name" | "for_person"> {
   if (ctx.person) return { actor_kind: "person", actor_id: ctx.userId, actor_name: ctx.actor };
   const member = crewMember(ctx.crew);
   if (!member && ctx.userId === "agent") return { actor_kind: "service", actor_id: "agent", actor_name: ctx.actor };
@@ -2145,7 +2340,7 @@ function actorOf(ctx: ToolCtx): Pick<AuditInput, "actor_kind" | "actor_id" | "ac
 }
 
 /** the same, as the timeline names it (timeline.ts, audit.ts actorScope): an agent by its crew id and name, with whom it works for */
-function scopeActorOf(ctx: ToolCtx): ScopeActor {
+export function scopeActorOf(ctx: ToolCtx): ScopeActor {
   // the name is the session's: a person's account, a crew member's server-given name, or "<person>'s agent". The
   // label a caller gave itself (mcp.ts ?as=, a route's own word) is kept only as a claim beside it
   if (ctx.person) return { kind: "person", id: ctx.userId, name: userName(ctx.userId) ?? ctx.actor };

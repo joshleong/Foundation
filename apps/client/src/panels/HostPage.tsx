@@ -16,10 +16,14 @@
  * and the keys stay the grid's. A click that leaves the caret in one of the page's fields (the server says so) gives
  * the page the keys, to type in it, until Esc twice or a click anywhere else.
  *
- * Nothing starts without a person: the browser starts on a press ("Go live" here, "Open in Foundation" on Today, or
- * the Browser tool's own Start), and that press holds for this visit (session storage), so the next card you come
- * near goes live by itself. Moving away pauses the pictures at once and closes this card's socket after a while;
- * the browser stops when nobody is looking at any page.
+ * Nothing starts without a person, and a card goes live when it is clicked (2026-12-10, Josh: "go live should happen
+ * when you click on it"): a plain click on its picture, its "Go live", "Open in Foundation" on Today, or the view's
+ * Go live. That press holds for that card for this visit (session storage), so coming back to it goes live again;
+ * another card waits for its own click. While it starts, a mark in its bottom right says how far it has got. Not live,
+ * it asks the server now and then for a newer picture than it shows (someone else's live page keeps one), and the
+ * server loads a live page left alone again now and then (hostbrowser.ts CARD_RELOAD_MS): the app's latest version.
+ * Moving away pauses the pictures at once and closes this card's socket after a while; the browser stops when nobody
+ * is looking at any page.
  *
  * It is an admin's (the browser holds a person's sign-ins). Everyone else sees the kept picture and ↗.
  */
@@ -27,40 +31,88 @@
 import "../shell/browser-tool.css";
 import { useEffect, useRef, useState } from "react";
 import { useHostBrowser, hostOf } from "../shell/hostBrowser";
+import { SignInOfferSheet, SignInsPill } from "../shell/SignInOffer";
 import { HOLDS_KEYS } from "../lib/keysHeld";
 import { useFileSrc } from "../lib/fileSrc";
 import { keys } from "../lib/keys";
 import { modHeld, putInUse } from "../lib/cardUse";
 import { openExternal } from "../utils/media";
 import { requestSnap, updatePanel, type PanelMeta } from "../state/store";
+import { fetchFile } from "../lib/api";
 import { openNeuron } from "../neuron/open";
 import "../neuron/neuron.css";
 import { useUi } from "../state/ui";
 import { activeBoard } from "../sync/board";
 
 const LIVE_KEY = "foundation-pages-live";
+/** how often a card that isn't live asks whether there is a newer picture of it than it shows */
+const PICTURE_POLL_MS = 30_000;
+/** the opening mark shows only once opening takes this long (a quick start never flashes it) */
+const MARK_AFTER_MS = 350;
 /** how long a card nobody is near keeps its socket (coming back within it is instant) */
 const AWAY_MS = 45_000;
 /** the board's copy of "seen at" is written at most this often (everyone on the board syncs it) */
 const SEEN_WRITE_MS = 60_000;
 
-/** has this person started the browser on this visit? */
-export function pagesLive(): boolean {
+/** the cards (by id, or by address) a person has clicked live on this visit */
+const pressedLive = (): string[] => {
   try {
-    return sessionStorage.getItem(LIVE_KEY) === "1";
+    const v = JSON.parse(sessionStorage.getItem(LIVE_KEY) ?? "[]");
+    return Array.isArray(v) ? v.filter((x): x is string => typeof x === "string") : [];
   } catch {
-    return false;
+    return [];
   }
+};
+/** has this person clicked this card (its id or its address) live on this visit? */
+export function pagesLive(...keys: string[]): boolean {
+  const had = pressedLive();
+  return keys.some((k) => k && had.includes(k));
 }
-/** a person's press: pages near them may go live from now on (this visit) */
-export function allowPagesLive(on = true) {
+/** a person's press on one card (its id or its address): it goes live, and comes back live on this visit */
+export function allowPagesLive(key: string, on = true) {
+  if (!key) return;
+  const had = pressedLive().filter((k) => k !== key);
   try {
-    if (on) sessionStorage.setItem(LIVE_KEY, "1");
-    else sessionStorage.removeItem(LIVE_KEY);
+    sessionStorage.setItem(LIVE_KEY, JSON.stringify(on ? [...had, key].slice(-40) : had));
   } catch {
     /* private window: one press per card */
   }
   window.dispatchEvent(new Event("foundation:pages-live"));
+}
+
+/** how far a page has got opening, for its mark: the browser starting, the page loading, its first picture */
+export type OpeningStep = 0 | 1 | 2;
+export function openingStep(state: string, loading: boolean | undefined): OpeningStep {
+  if (state !== "open") return 0;
+  return loading === false ? 2 : 1;
+}
+
+/** the mark in a card's bottom right while its live page opens: a ring that fills by step and turns, and the step */
+export function OpeningMark({ step, domain, since }: { step: OpeningStep; domain: string; since: number }) {
+  const [now, setNow] = useState(() => Date.now());
+  useEffect(() => {
+    const t = setInterval(() => setNow(Date.now()), 500);
+    return () => clearInterval(t);
+  }, []);
+  const secs = Math.floor((now - since) / 1000);
+  const words = step === 0 ? "Starting the browser" : step === 1 ? `Opening ${domain || "the page"}` : "Drawing the page";
+  const slow = secs >= 15 ? (step === 1 ? "the app may be waking up" : "still working") : "";
+  const R = 9;
+  const C = 2 * Math.PI * R;
+  return (
+    <div className="host-page-opening" role="status" aria-live="polite" data-host-page-opening={step}>
+      <svg className="host-page-opening-ring" viewBox="0 0 24 24" aria-hidden>
+        <circle className="hpo-track" cx="12" cy="12" r={R} />
+        <circle className="hpo-done" cx="12" cy="12" r={R} style={{ strokeDasharray: `${(C * (step + 1)) / 3} ${C}` }} />
+        <circle className="hpo-spin" cx="12" cy="12" r={R} style={{ strokeDasharray: `${C * 0.18} ${C}` }} />
+      </svg>
+      <span className="host-page-opening-words">
+        <b>{words}</b>
+        {slow && <span className="host-page-opening-why"> · {slow}</span>}
+      </span>
+      {secs >= 4 && <span className="host-page-opening-time">{secs} s</span>}
+    </div>
+  );
 }
 
 /** "seen 14:02", "seen yesterday", "seen 12 Nov" */
@@ -79,12 +131,13 @@ export function HostPage({ panel, near }: { panel: PanelMeta; near: boolean }) {
   const board = activeBoard()?.boardId ?? "company";
   const url = panel.url ?? "";
 
-  const [allowed, setAllowed] = useState(pagesLive);
+  const [allowed, setAllowed] = useState(() => pagesLive(panel.id, url));
   useEffect(() => {
-    const on = () => setAllowed(pagesLive());
+    setAllowed(pagesLive(panel.id, url));
+    const on = () => setAllowed(pagesLive(panel.id, url));
     window.addEventListener("foundation:pages-live", on);
     return () => window.removeEventListener("foundation:pages-live", on);
-  }, []);
+  }, [panel.id, url]);
 
   // the picture: the board's "seen at", or what the server told this socket just now
   const [seen, setSeen] = useState(0);
@@ -112,7 +165,7 @@ export function HostPage({ panel, near }: { panel: PanelMeta; near: boolean }) {
   /** this press went to the page (at rest only a plain left press does) */
   const pressed = useRef(false);
 
-  // near, and a person has started the browser on this visit: go live. Away for a while: let the socket go.
+  // near, and a person has clicked this card live on this visit: go live. Away for a while: let the socket go.
   const want = admin && near && allowed && Boolean(url);
   useEffect(() => {
     if (want && state === "idle") void b.start();
@@ -132,9 +185,45 @@ export function HostPage({ panel, near }: { panel: PanelMeta; near: boolean }) {
   const picture = useFileSrc(seenAt ? `/api/boards/${encodeURIComponent(board)}/pages/${encodeURIComponent(panel.id)}/picture?at=${seenAt}` : null, true);
   const domain = hostOf(tab?.url || url);
   const goLive = () => {
-    allowPagesLive();
+    allowPagesLive(panel.id);
     if (state === "closed") b.again();
   };
+
+  // not live: now and then, is there a newer picture than this one? (a HEAD: only when it was kept)
+  useEffect(() => {
+    if (showPage) return;
+    let alive = true;
+    const ask = () => {
+      if (document.hidden) return;
+      void fetchFile(`/api/boards/${encodeURIComponent(board)}/pages/${encodeURIComponent(panel.id)}/picture`, { method: "HEAD" })
+        .then((r) => {
+          const at = Number(r.headers.get("x-seen-at"));
+          if (alive && r.ok && at > seenAt) setSeen(at);
+        })
+        .catch(() => {});
+    };
+    const t = setInterval(ask, PICTURE_POLL_MS + Math.round(Math.random() * 5000));
+    return () => {
+      alive = false;
+      clearInterval(t);
+    };
+  }, [showPage, board, panel.id, seenAt]);
+
+  // opening: when it began, and whether it has taken long enough to show its mark
+  const opening = admin && allowed && near && Boolean(url) && !showPage && state !== "closed";
+  const [openedAt, setOpenedAt] = useState(0);
+  const [markShown, setMarkShown] = useState(false);
+  useEffect(() => {
+    if (!opening) {
+      setMarkShown(false);
+      return;
+    }
+    setOpenedAt(Date.now());
+    const t = setTimeout(() => setMarkShown(true), MARK_AFTER_MS);
+    return () => clearTimeout(t);
+  }, [opening]);
+  /** where a press on the picture began: a click goes live, a drag is the grid's */
+  const down = useRef<{ x: number; y: number } | null>(null);
 
   return (
     <div className={`host-page${engaged ? " is-engaged" : ""}`} data-host-page={panel.id} data-host-page-state={live ? (painted ? "live" : "opening") : seenAt ? "picture" : "poster"}>
@@ -192,6 +281,7 @@ export function HostPage({ panel, near }: { panel: PanelMeta; near: boolean }) {
             <i className={`f-dot${agents ? " is-agent" : ""}`} aria-hidden />
             Agents
           </button>
+          <SignInsPill list={b.signIns} onForget={b.forgetSignIn} />
         </form>
       )}
 
@@ -248,6 +338,7 @@ export function HostPage({ panel, near }: { panel: PanelMeta; near: boolean }) {
                 Typing goes to this page · Esc Esc to leave
               </span>
             )}
+            <SignInOfferSheet offer={b.offer} onAnswer={b.remember} />
             {did && (
               <div className="btool-did" role="status" key={did.n}>
                 <i className="btool-did-mark" aria-hidden>
@@ -297,7 +388,21 @@ export function HostPage({ panel, near }: { panel: PanelMeta; near: boolean }) {
 
         {/* far, or not live yet: the picture kept of it, or its name while there is none */}
         {!showPage && (
-          <div className={`host-page-still${picture ? " has-picture" : ""}`}>
+          <div
+            className={`host-page-still${picture ? " has-picture" : ""}${admin && url && (!allowed || state === "closed") ? " can-go-live" : ""}`}
+            onPointerDown={(e) => {
+              down.current = e.button === 0 && !modHeld(e) ? { x: e.clientX, y: e.clientY } : null;
+            }}
+            onClick={(e) => {
+              // a plain click on the picture is the press that makes it live (the presses on it are their own)
+              const at = down.current;
+              down.current = null;
+              if (!admin || !url || !at || (allowed && state !== "closed") || (e.target as Element).closest("button,a")) return;
+              if (Math.hypot(e.clientX - at.x, e.clientY - at.y) > 5) return;
+              goLive();
+              if (!near) requestSnap({ kind: "object", id: panel.id });
+            }}
+          >
             {picture ? (
               <img className="host-page-picture" src={picture} alt={`${panel.name}, as last seen`} draggable={false} data-host-page-picture />
             ) : (
@@ -349,9 +454,8 @@ export function HostPage({ panel, near }: { panel: PanelMeta; near: boolean }) {
                 <b>{panel.name}</b>
                 {seenAt ? ` · ${seenWords(seenAt)}` : domain ? ` · ${domain}` : ""}
               </span>
-              {near && live && !painted && <span className="host-page-note">Opening the page…</span>}
-              {near && state === "opening" && <span className="host-page-note">Starting the browser…</span>}
             </div>
+            {opening && markShown && <OpeningMark step={openingStep(state, tab?.loading)} domain={domain} since={openedAt} />}
           </div>
         )}
 

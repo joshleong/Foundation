@@ -1,2 +1,4 @@
 # Auto detect text files and perform LF normalization
 * text=auto
+# a hosted app's recipe is copied into a Linux machine as it is checked out: its scripts keep LF (docs/hosted-apps.md)
+hosted/** text eol=lf

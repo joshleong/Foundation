@@ -15,6 +15,7 @@
  * - **past an edge of the board**: a new section opens along that whole side;
  * - **another space's tab** (or its row in the spaces pane): it moves to that
  *   board, into a section named for where it came from (server: send_to_board);
+ * - **a table's cell**: the card stays, and the cell takes what it says (lib/cardInCell.ts), live where it can;
  * - **a conversation** (ChatForm's, the one pinned in the right panel, a chat card): the card stays and goes
  *   into that conversation's composer, a picture as itself and anything else as a link (chat/chatDrop.ts);
  * - anywhere else (a pane, the top bar): it flies back to where it was.
@@ -35,6 +36,10 @@ import {
   sectionCardRect,
   sectionCovering,
   setSectionDragTarget,
+  sectionContentAt,
+  landingAt,
+  dropCarried,
+  setFlowCarry,
   type BoardEdge,
 } from "../state/store";
 import { toWorld } from "../state/camera";
@@ -42,6 +47,9 @@ import { api } from "./api";
 import { activeBoard } from "../sync/board";
 import { toast } from "../state/ui";
 import { cardDropItems, chatZoneAt, dropOnChat } from "../chat/chatDrop";
+import { cardCellRaw, cellSlotOf } from "./cardInCell";
+import { workbook } from "../engine/workbook";
+import { getUi } from "../state/ui";
 
 type Target =
   | { kind: "home" }
@@ -50,6 +58,7 @@ type Target =
   | { kind: "edge"; edge: BoardEdge }
   | { kind: "board"; id: string; name: string; el: HTMLElement }
   | { kind: "chat"; el: HTMLElement }
+  | { kind: "tablecell"; table: string; c: number; r: number; el: HTMLElement }
   | { kind: "none" };
 
 /** how far the held card leans into its motion, at most (degrees): a little physicality, not a ton */
@@ -83,6 +92,9 @@ export function startCarry(id: string, anchor: HTMLElement, card: HTMLElement, c
   let lastT = performance.now();
   // a card seen in miniature (inside a section that is a grid) moves only within its own section there
   const pinned = !home || !getState().sections[home];
+  /** what this card would put in a table's cell, and whether this person can write one */
+  const cellText = cardCellRaw(id);
+  const writer = getUi().role !== "viewer";
 
   const lift = () => {
     const r = card.getBoundingClientRect();
@@ -140,7 +152,7 @@ export function startCarry(id: string, anchor: HTMLElement, card: HTMLElement, c
     if (same) return;
     document.querySelectorAll(".is-carry-target").forEach((el) => el.classList.remove("is-carry-target"));
     if (t.kind === "section") document.querySelector(`[data-section-id="${CSS.escape(t.id)}"]`)?.classList.add("is-carry-target");
-    if (t.kind === "board" || t.kind === "chat") t.el.classList.add("is-carry-target");
+    if (t.kind === "board" || t.kind === "chat" || t.kind === "tablecell") t.el.classList.add("is-carry-target");
     setSectionDragTarget(
       t.kind === "cell"
         ? { sectionId: id, c: t.c, r: t.r, label: "New section here" }
@@ -154,6 +166,13 @@ export function startCarry(id: string, anchor: HTMLElement, card: HTMLElement, c
   };
 
   const targetAt = (cx: number, cy: number): Target => {
+    // a table's cell takes it (not a cell of the table being carried); the card itself is under the pointer until it
+    // lifts, so the cell is looked for beneath it
+    if (writer && cellText) {
+      const under = document.elementsFromPoint(cx, cy).find((el) => !anchor.contains(el) && !el.closest(".carry-ghost"));
+      const slot = cellSlotOf(under);
+      if (slot && slot.table !== id) return { kind: "tablecell", ...slot };
+    }
     const top = document.elementFromPoint(cx, cy) as HTMLElement | null;
     // a conversation takes it (not the chat card being carried itself)
     const zone = chatZoneAt(top);
@@ -193,6 +212,23 @@ export function startCarry(id: string, anchor: HTMLElement, card: HTMLElement, c
     return { wx: w.x, wy: w.y };
   };
 
+  /** where the card would land in another section, under the ghost's corner and the pointer (store.landingAt) */
+  const landingIn = (sectionId: string, cx: number, cy: number) => {
+    const into = ghostWorld(cx, cy);
+    const vp = document.querySelector<HTMLElement>(".grid-viewport");
+    if (!into || !vp) return null;
+    const vr = vp.getBoundingClientRect();
+    const pw = toWorld(cx - vr.left, cy - vr.top);
+    const p = sectionContentAt(sectionId, into.wx, into.wy);
+    return p ? landingAt(id, sectionId, p.x, p.y, sectionContentAt(sectionId, pw.x, pw.y) ?? undefined) : null;
+  };
+
+  /** another section's cells stop making way for it */
+  const leaveCells = () => {
+    const fc = getState().flowCarry;
+    if (fc?.id === id && fc.sectionId !== home) setFlowCarry(id, null);
+  };
+
   /** fly the ghost back onto the card and show the card again */
   const flyHome = () => {
     const g = ghost;
@@ -219,12 +255,19 @@ export function startCarry(id: string, anchor: HTMLElement, card: HTMLElement, c
       if (!ghost) lift();
       show(t);
       if (t.kind === "home") {
+        leaveCells();
         // back over its own section: the card takes the pointer again
         anchor.classList.remove("is-carried");
         drop();
         return false;
       }
       spring!.to(cx - grab.x, cy - grab.y);
+      // over another section, where it lands there by that section's mode, drawn in it at the size it will have: a
+      // Grid's cells and the cards in their way moving out of them (2026-12-13, Josh: "their visualizations of
+      // movement telegraphed well"), a Flow's slot with the others wrapped around it, a Free one's spot (2026-12-14,
+      // Josh: "Always visualize what is about to happen"; the ghost is the size it had where it came from)
+      const land = t.kind === "section" ? landingIn(t.id, cx, cy) : null;
+      setFlowCarry(id, land && t.kind === "section" ? { ...land, sectionId: t.id } : null);
       const now = performance.now();
       const vx = (cx - lastX) / Math.max(1, now - lastT);
       lastX = cx;
@@ -236,13 +279,18 @@ export function startCarry(id: string, anchor: HTMLElement, card: HTMLElement, c
     end(cx, cy) {
       if (!ghost) return false;
       const t = target;
+      // what was drawn is what happens: the landing shown in the section it is over is the one it takes
+      const fc = getState().flowCarry;
+      const shown = t.kind === "section" && fc?.id === id && fc.sectionId === t.id;
+      if (!shown) leaveCells();
       show({ kind: "home" });
       switch (t.kind) {
         case "section": {
           const at = ghostWorld(cx, cy);
           drop();
           anchor.classList.remove("is-carried");
-          moveObjectToSection(id, t.id, at);
+          if (shown) dropCarried(id);
+          else moveObjectToSection(id, t.id, at);
           return true;
         }
         case "cell": {
@@ -270,6 +318,12 @@ export function startCarry(id: string, anchor: HTMLElement, card: HTMLElement, c
           });
           return true;
         }
+        case "tablecell": {
+          // shared, not moved: the cell takes what the card says, and the card flies home
+          if (cellText) workbook.setCell(t.table, t.c, t.r, cellText);
+          flyHome();
+          return true;
+        }
         case "chat": {
           // shared, not moved: it goes into the conversation's composer and the card flies home
           if (!dropOnChat(t.el, cardDropItems(id))) toast("That conversation can't take it", "warn");
@@ -282,6 +336,7 @@ export function startCarry(id: string, anchor: HTMLElement, card: HTMLElement, c
       }
     },
     cancel() {
+      leaveCells();
       show({ kind: "home" });
       anchor.classList.remove("is-carried");
       drop();

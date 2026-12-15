@@ -14,7 +14,7 @@ What a seat is comes from the server's own knowledge of it, never from a request
 | `openai-api` | `api:openai` | Foundation's own loop on OpenAI's Chat Completions API (ChatGPT's models) | the OpenAI key an admin stored | the tool surface directly |
 | `gemini-api` | `api:gemini` | the same loop, on Google's Gemini API (its OpenAI-compatible endpoint) | the Gemini key an admin stored | the tool surface directly |
 | `kimi-api` | `api:kimi` | the same loop, on Moonshot's Kimi API | the Moonshot key an admin stored | the tool surface directly |
-| `amazon-api` | `api:amazon` | the same loop, on Amazon Bedrock's OpenAI-compatible endpoint in the region an admin picks (its open-weight models) | the Bedrock API key an admin stored | the tool surface directly |
+| `amazon-api` | `api:amazon` | the same loop, on Amazon Bedrock's runtime endpoint (`bedrock-runtime`, `/openai/v1`) in the region an admin picks: Ergo, Amazon's open-weight model, by its inference profile (`global.amazon.ergo-1.0`, `us.amazon.ergo-1.0`) | the Bedrock API key an admin stored | the tool surface directly |
 | `t3` | `t3:<id>` | a separate harness: a T3 Code session Foundation's T3 host starts (Claude Code, Codex, Antigravity, Kimi, DeepSeek, local models) | whatever that T3 agent is signed in to or keyed with | Foundation's MCP, for Claude-driven agents only |
 
 A Claude Code session a person runs themselves (a terminal, the desktop app) is none of these: it is an **MCP client**. It connects with a token the person mints (§4) and acts as that person's agent.
@@ -35,7 +35,7 @@ A Claude Code session a person runs themselves (a terminal, the desktop app) is 
 ChatGPT, Gemini, Kimi and Amazon run as kinds of their own (above), on the vendor's API, through `runVendor` in `agent.ts`: the same system prompt, board context, tools (`apiTools` as Chat Completions functions, each call through `runTool` with the run's own context) and silence watchdog as Claude on the API; not streamed. A vendor seat reaches only its vendor, on the key the server holds, and never falls back to another vendor or to Claude. Keys follow Anthropic's: sealed, never returned (last four at most), never logged (the audit names `api:<vendor>`), never in a URL or a child's environment.
 
 - `GET /api/agents/vendors` → `{ vendors: [{ vendor, label, company, configured, last4?, model, region?, keyPage, keyHint }] }`.
-- `PUT /api/agents/vendors/:vendor/key` `{ key, region? }` (admin) → checked against the vendor's `/models` first; on success the default model becomes the best one the key can use. `DELETE … { confirm: true }` forgets it.
+- `PUT /api/agents/vendors/:vendor/key` `{ key, region? }` (admin) → checked against the vendor's `/models` first (Amazon's: Bedrock's ListInferenceProfiles, with the same key); on success the default model becomes the best one the key can use. `DELETE … { confirm: true }` forgets it.
 - `GET /api/agents/vendors/:vendor/models` → `{ models: string[], source: "live" | "builtin" }` (chat models only). `PUT …/model` `{ model }` (admin) sets the default; a seat may carry its own (`POST /api/boards/:id/agents` `{ model }`, one of that vendor's).
 - `FOUNDATION_VENDOR_BASE_<VENDOR>` (loopback only) points a vendor at a stand-in (tests).
 
@@ -106,3 +106,21 @@ claude mcp add foundation --transport http "<server>/mcp?board=<grid>&mode=code"
 ```
 
 The token is shown once, is stored hashed and never travels in a URL.
+
+An agent bearer may go by a name of its own: `?as=<name>` on `/mcp` or on `POST /api/boards/:id/tools/:name`. It is a label: the cards it makes carry it as `createdBy`, its activity lines and the grid's workers use it, and the timeline keeps it as a claim beside the session's own name ("<person>'s agent"). A person's own call, and a crew run, ignore it (`goingBy` in `tools.ts`).
+
+## 6. Kept grids and swarms (2026-12-09, `keptgrids.ts`; protocol `kept.ts`)
+
+A grid can be kept as a file (`docs/grids/<name>.grid.json`) and opened again as a new grid; docs/grids/README.md has the shape and the commands.
+
+- `keep_grid` (a read tool, in `READ_TOOLS`) and `GET /api/boards/:id/kept` give the grid as a `KeptGrid`: tracks, sections, cards with their words and cells, wires, `builtBy` (names), `files` (ids). Nothing else of the board document, and nothing outside it.
+- `POST /api/grids` `{ grid, name?, request_id }` opens one as a new grid. It needs `request_id`, refuses a view-only account, rebuilds every card from the fields a kept grid has (a malformed one is dropped and counted), and stamps `placed` only from a person's own session (an agent's opening stamps no one).
+- A swarm runs on a stage (`scripts/swarm-stage.mjs`): its own no-spend server and client on chosen ports, data outside the repository, one grid, and one agent token per agent, each calling the HTTP tools with its own `?as=` name. `scripts/swarm-film.mjs` films the grid as a viewer; `scripts/swarm-example.mjs` is a three-agent build with no model. Tests: `apps/server/test/kept-grids.test.ts`.
+
+## 7. Pulling information out of an app's page (2026-12-10, `hostbrowser.ts` READ_TABLES, `outlets.ts`)
+An app shown by the built-in browser (PartForm, DeployForm …) has no API for most of what it shows. What it shows is read off its live page as the person who has it open sees it, and only for them or, with their "Agents" leave, their agent. `card_outlets` on its card offers every list on the page now:
+
+- each table (a `<table>`, an ARIA table or grid), known by its columns, and the CSVs the page exported or links to;
+- what isn't a table (`PageTable.kind`): **fields** (`<dl>` and "Label: value" lines, with the heading they sit under), each **list of like things** (three or more siblings of one shape: `cards`, or `list` for list items; the labels most of them carry become columns beside Title and Text, and a picture becomes a Picture cell) and **sections** (each heading, the headings above it, and the text under it). These are known by what they are, their heading and the page's path, so a certification page's lists never answer for a parts page's port.
+
+`pull_outlet` puts one into a table in a named section, wired to the card; `refresh_outlets` reads it again. The system prompt's bullet "Pulling information out of an app's page" is the agent's recipe: go to the page that holds it (`browser_tabs`, `browser_read`, `browser_click`), `card_outlets`, pull each list of records into its own table in its own section, and put rules, requirements and certification criteria in a checklist (`add_checklist`: one item per rule or check, grouped by standard, each with what it applies to and its source page), saying they were copied from the page. Since 2026-12-11 a checklist reads the parts it is about: `rows_from` wires a table into its `parts` port, a rule's `scope` picks its rows and a check's `test` (with `verifies`, the rule's key) runs on each of them, live (SPEC §0.67). A checklist's `rows` port still wires into a table. Tested against a stand-in certification page in `apps/server/test/outlets.test.ts`.

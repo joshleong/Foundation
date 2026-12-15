@@ -1,0 +1,819 @@
+/* ---------- an agent's pane (2026-12-09): her profile, the conversation, the composer ----------
+   Three regions that meet at hairlines (design/panels.md): who she is, what was said and done, and the box you
+   write in. On tokens only. The measure is the pane's own: prose never runs past 68 characters. */
+
+.agent-pane-col {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+/* ---- the profile ---- */
+.agent-profile {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+  padding-bottom: var(--space-5);
+  border-bottom: 1px solid var(--color-line);
+}
+.agent-profile-top {
+  display: flex;
+  align-items: flex-end;
+  gap: var(--space-4);
+}
+/* the portrait, whole: the picture is fitted inside its frame and stands on its foot, never cut by a circle */
+.agent-profile-figure {
+  position: relative;
+  flex: none;
+  width: 88px;
+  height: 104px;
+  border-radius: var(--radius-pane);
+  background: linear-gradient(to top, color-mix(in srgb, var(--crew) 22%, var(--color-raise)), color-mix(in srgb, var(--crew) 6%, var(--color-raise)));
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--crew) 35%, var(--color-line));
+  overflow: hidden;
+}
+.agent-profile-figure > * {
+  position: absolute;
+  inset: var(--space-2) var(--space-2) 0;
+  width: auto;
+  height: auto;
+}
+.agent-profile-figure .avatar-still,
+.agent-profile-figure img {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  object-position: 50% 100%;
+}
+.agent-profile-name {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  padding-bottom: var(--space-1);
+}
+.agent-profile-name b {
+  font: 600 var(--text-20) / 1.15 var(--font-display);
+  letter-spacing: -0.01em;
+  color: var(--color-frost);
+  overflow-wrap: anywhere;
+}
+.agent-profile-name > span {
+  font: 400 var(--text-12) / 1.4 var(--font-sans);
+  color: var(--color-mist);
+}
+.agent-profile-status {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+.agent-profile-status .council-dot {
+  background: var(--color-dim);
+}
+.agent-profile-status.is-working .council-dot {
+  background: var(--crew);
+  animation: f-breathe 1.6s var(--ease-out-soft) infinite;
+}
+
+/* what she is, as tags: a mark and a few words each, 28 px tall, quiet (no state colour) */
+.agent-tags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.agent-tag {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-height: 28px;
+  max-width: 100%;
+  padding: 0 var(--space-4) 0 var(--space-3);
+  border-radius: var(--radius-pill);
+  background: var(--color-carrier-faint);
+  box-shadow: inset 0 0 0 1px var(--color-line);
+  font: 500 var(--text-12) / 1.2 var(--font-sans);
+  color: var(--color-frost);
+}
+.agent-tag > svg,
+.agent-tag > .provider-mark {
+  flex: none;
+  color: var(--color-mist);
+}
+.agent-tag > span {
+  display: inline-flex;
+  align-items: baseline;
+  gap: var(--space-2);
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.agent-tag code {
+  font: 400 var(--text-11) / 1.2 var(--font-code);
+  color: var(--color-mist);
+}
+.agent-profile .agent-info-facts {
+  margin: 0;
+  align-items: center;
+}
+/* the role is a control, not a fact to read: it takes the whole row, and its picks wrap as whole pills, never mid-word */
+.agent-profile .agent-info-facts dt.is-role {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+}
+.agent-profile .agent-info-facts .agent-info-role {
+  grid-column: 1 / -1;
+  margin: 0;
+}
+.agent-profile .agent-info-facts .cs-roles {
+  justify-content: flex-start;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  margin: 0;
+}
+.agent-profile .agent-info-facts .cs-role-pick {
+  flex: none;
+  white-space: nowrap;
+}
+.agent-profile .council-acts:empty {
+  display: none;
+}
+
+/* ---- its history on this grid: folded, beside the conversation ---- */
+.agent-history > summary {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-height: 24px;
+  cursor: pointer;
+  list-style: none;
+  font: 500 var(--text-12) / 1.2 var(--font-sans);
+  color: var(--color-mist);
+}
+.agent-history > summary::-webkit-details-marker {
+  display: none;
+}
+.agent-history > summary:hover {
+  color: var(--color-frost);
+}
+.agent-history > summary i {
+  font-style: normal;
+  color: var(--color-dim);
+  font-variant-numeric: tabular-nums;
+}
+.agent-history[open] > summary {
+  margin-bottom: var(--space-3);
+}
+.agent-history > section + section {
+  margin-top: var(--space-4);
+}
+
+/* ---- the conversation ---- */
+.agent-talk {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-5);
+}
+.agent-talk-empty p {
+  max-width: 44ch;
+  margin: 0;
+  font: 400 var(--text-13) / 20px var(--font-sans);
+  color: var(--color-mist);
+  text-wrap: pretty;
+}
+.agent-eyebrow {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  font: 500 var(--text-11) / 16px var(--font-sans);
+  letter-spacing: 0.02em;
+  color: var(--color-dim);
+}
+.agent-eyebrow time {
+  font-variant-numeric: tabular-nums;
+}
+.agent-turn {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+  min-width: 0;
+}
+.agent-turn + .agent-turn {
+  padding-top: var(--space-5);
+  border-top: 1px solid var(--color-line);
+}
+/* the last turn is the one read: earlier ones step back */
+.agent-turn:not(.is-latest) .agent-ask-text,
+.agent-turn:not(.is-latest) .agent-answer-text {
+  color: var(--color-mist);
+}
+
+/* what an agent wrote, and what you wrote: 14 on a 22 px line, a 68-character measure */
+.agent-prose,
+.agent-prose.note-rendered {
+  /* the note's own markdown styles, without a note's box: no inset, no scroll of its own */
+  height: auto;
+  padding: 0;
+  overflow: visible;
+  cursor: auto;
+  max-width: 68ch;
+  min-width: 0;
+  font: 400 var(--text-14) / 22px var(--font-sans);
+  color: var(--color-frost);
+  overflow-wrap: anywhere;
+  text-wrap: pretty;
+}
+.agent-prose > :first-child {
+  margin-top: 0;
+}
+.agent-prose > :last-child {
+  margin-bottom: 0;
+}
+.agent-prose p {
+  margin: 0 0 var(--space-3);
+}
+.agent-prose pre {
+  margin: var(--space-3) 0;
+  padding: var(--space-3) var(--space-4);
+  border-radius: var(--radius-card);
+  background: var(--color-carrier-faint);
+  box-shadow: inset 0 0 0 1px var(--color-line);
+  font: 400 var(--text-12) / 18px var(--font-code);
+  overflow-x: auto;
+  white-space: pre;
+}
+.agent-prose code {
+  font-family: var(--font-code);
+  font-size: 0.92em;
+}
+.agent-prose img {
+  display: block;
+  max-width: 100%;
+  max-height: 220px;
+  margin: var(--space-3) 0;
+  border-radius: var(--radius-card);
+  box-shadow: 0 0 0 1px var(--color-line);
+}
+.agent-prose table {
+  display: block;
+  max-width: 100%;
+  overflow-x: auto;
+  font-size: var(--text-12);
+  font-variant-numeric: tabular-nums;
+}
+/* formulas (agentText.ts): the formula's own face, a fraction as a fraction */
+.m-inline,
+.m-block {
+  font-family: "Cambria Math", "STIX Two Math", Cambria, "Times New Roman", serif;
+  font-style: italic;
+  font-size: 1.06em;
+  white-space: nowrap;
+}
+.m-block {
+  display: block;
+  margin: var(--space-3) 0;
+  padding: var(--space-2) 0;
+  text-align: center;
+  font-size: var(--text-16);
+  overflow-x: auto;
+}
+.m-text {
+  font-style: normal;
+}
+.m-frac {
+  display: inline-flex;
+  flex-direction: column;
+  align-items: center;
+  vertical-align: middle;
+  margin: 0 var(--space-1);
+  font-size: 0.86em;
+  line-height: 1.25;
+}
+.m-frac > span:first-child {
+  padding: 0 var(--space-1);
+  border-bottom: 1px solid currentColor;
+}
+.m-root {
+  padding: 0 var(--space-1);
+  border-top: 1px solid currentColor;
+}
+.m-inline sup,
+.m-block sup,
+.m-inline sub,
+.m-block sub {
+  font-size: 0.72em;
+  line-height: 0;
+}
+
+.agent-ask {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+}
+.agent-ask-text {
+  font-weight: 600;
+}
+
+/* her work: a thread down the left, each step hung on it */
+.agent-steps {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  margin: 0;
+  padding: 0 0 0 var(--space-7);
+  list-style: none;
+}
+.agent-steps::before {
+  content: "";
+  position: absolute;
+  left: 10px;
+  top: var(--space-2);
+  bottom: var(--space-2);
+  width: 1px;
+  background: var(--color-line-strong);
+}
+.agent-step {
+  position: relative;
+  min-width: 0;
+}
+.agent-step.is-quiet {
+  font: 400 var(--text-12) / 18px var(--font-sans);
+  color: var(--color-dim);
+}
+.agent-aside {
+  color: var(--color-mist);
+}
+
+/* thinking: a card of its own, every word of it */
+.agent-thought {
+  position: relative;
+  padding: var(--space-4);
+  border-radius: var(--radius-pane);
+  background: var(--color-carrier-faint);
+  box-shadow: inset 0 0 0 1px var(--color-line);
+}
+.agent-thought-head {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  margin-bottom: var(--space-3);
+  font: 600 var(--text-12) / 16px var(--font-sans);
+  color: var(--color-agent);
+}
+.agent-thought-head i {
+  margin-left: auto;
+  font: 400 var(--text-11) / 16px var(--font-sans);
+  font-style: normal;
+  font-variant-numeric: tabular-nums;
+  color: var(--color-dim);
+}
+.agent-thought-text,
+.agent-thought-text.note-rendered {
+  font: 400 var(--text-13) / 20px var(--font-sans);
+  color: var(--color-frost);
+}
+.agent-thought.is-folded .agent-thought-text {
+  max-height: 100px;
+  overflow: hidden;
+  -webkit-mask-image: linear-gradient(to bottom, #000 60%, transparent);
+  mask-image: linear-gradient(to bottom, #000 60%, transparent);
+}
+.agent-more {
+  align-self: flex-start;
+  min-height: 24px;
+  padding: 0 var(--space-3);
+  border: 0;
+  border-radius: var(--radius-pill);
+  background: transparent;
+  font: 500 var(--text-12) / 1 var(--font-sans);
+  color: var(--color-mist);
+  cursor: pointer;
+}
+.agent-more:hover {
+  background: color-mix(in srgb, var(--color-frost) 7%, transparent);
+  color: var(--color-frost);
+}
+.agent-thought .agent-more {
+  margin: var(--space-2) 0 0 calc(-1 * var(--space-3));
+}
+
+/* a tool step: what it did to the grid, the object it was about, and (opened) all it was given and got back */
+.agent-tool {
+  min-width: 0;
+}
+.agent-tool-head {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  min-height: 28px;
+  list-style: none;
+  font: 400 var(--text-13) / 20px var(--font-sans);
+  color: var(--color-frost);
+}
+.agent-tool-head::-webkit-details-marker {
+  display: none;
+}
+details.agent-tool > .agent-tool-head {
+  cursor: pointer;
+  margin: 0 calc(-1 * var(--space-2));
+  padding: 0 var(--space-2);
+  border-radius: var(--radius-card);
+}
+details.agent-tool > .agent-tool-head:hover {
+  background: color-mix(in srgb, var(--color-frost) 5%, transparent);
+}
+.agent-tool-head b {
+  flex: none;
+  font-weight: 500;
+}
+/* the mark sits on the thread */
+.agent-tool-act {
+  position: absolute;
+  left: calc(-1 * var(--space-7));
+  top: 3px;
+  width: 22px;
+  height: 22px;
+  display: grid;
+  place-items: center;
+  border-radius: var(--radius-pill);
+  background: var(--color-void);
+  box-shadow: 0 0 0 1px var(--color-line-strong);
+  color: var(--color-mist);
+}
+.agent-tool.is-write .agent-tool-act,
+.agent-tool.is-script .agent-tool-act {
+  color: var(--color-agent);
+  box-shadow: 0 0 0 1px color-mix(in srgb, var(--color-agent) 50%, var(--color-line));
+}
+.agent-tool.is-bad .agent-tool-act {
+  color: var(--color-bad);
+  box-shadow: 0 0 0 1px color-mix(in srgb, var(--color-bad) 55%, var(--color-line));
+}
+.agent-tool-target {
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  padding: 0 var(--space-3);
+  border-radius: var(--radius-card);
+  background: var(--color-carrier-faint);
+  box-shadow: inset 0 0 0 1px var(--color-line);
+  font: 400 var(--text-12) / 20px var(--font-sans);
+  color: var(--color-mist);
+}
+.agent-tool-count {
+  font: 400 var(--text-12) / 20px var(--font-sans);
+  font-variant-numeric: tabular-nums;
+  color: var(--color-dim);
+}
+.agent-tool-state {
+  margin-left: auto;
+  flex: none;
+  font: 500 var(--text-11) / 1 var(--font-sans);
+  color: var(--color-bad);
+}
+.agent-tool-body {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  margin: var(--space-2) 0 var(--space-2);
+  padding: var(--space-3) var(--space-4);
+  border-radius: var(--radius-card);
+  background: var(--color-carrier-faint);
+  box-shadow: inset 0 0 0 1px var(--color-line);
+}
+.agent-tool-args {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  margin: 0;
+}
+.agent-tool-args > div {
+  display: grid;
+  grid-template-columns: 72px minmax(0, 1fr);
+  gap: var(--space-3);
+}
+.agent-tool-args dt {
+  font: 400 var(--text-11) / 18px var(--font-code);
+  color: var(--color-dim);
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.agent-tool-args dd {
+  margin: 0;
+  font: 400 var(--text-12) / 18px var(--font-sans);
+  color: var(--color-frost);
+  overflow-wrap: anywhere;
+}
+.agent-tool-body pre {
+  max-height: 260px;
+  margin: 0;
+  overflow: auto;
+  font: 400 var(--text-11) / 17px var(--font-code);
+  color: var(--color-frost);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.agent-tool-result {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  padding-top: var(--space-3);
+  border-top: 1px solid var(--color-line);
+}
+.agent-tool-args:empty + .agent-tool-result,
+.agent-tool-result:first-child {
+  padding-top: 0;
+  border-top: 0;
+}
+.agent-tool-result p {
+  margin: 0;
+  font: 400 var(--text-12) / 18px var(--font-sans);
+  color: var(--color-frost);
+  overflow-wrap: anywhere;
+}
+.agent-tool-assets img {
+  display: inline-block;
+  max-height: 96px;
+  margin: 0 var(--space-2) 0 0;
+}
+/* the plan as it stood: a checklist */
+.agent-plan {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  margin: var(--space-1) 0 0;
+  padding: 0;
+  list-style: none;
+  font: 400 var(--text-12) / 18px var(--font-sans);
+  color: var(--color-mist);
+}
+.agent-plan li {
+  display: flex;
+  gap: var(--space-3);
+  align-items: baseline;
+}
+.agent-plan-mark {
+  flex: none;
+  width: 8px;
+  height: 8px;
+  translate: 0 1px;
+  border-radius: var(--radius-pill);
+  box-shadow: inset 0 0 0 1px var(--color-line-strong);
+}
+.agent-plan li[data-plan-status="done"] {
+  color: var(--color-frost);
+}
+.agent-plan li[data-plan-status="done"] .agent-plan-mark {
+  background: var(--color-ok);
+  box-shadow: none;
+}
+.agent-plan li[data-plan-status="doing"] .agent-plan-mark,
+.agent-plan li[data-plan-status="active"] .agent-plan-mark {
+  background: var(--color-agent);
+  box-shadow: none;
+}
+.agent-error {
+  padding: var(--space-3) var(--space-4);
+  border-radius: var(--radius-card);
+  background: color-mix(in srgb, var(--color-bad) 8%, var(--color-raise));
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--color-bad) 40%, var(--color-line));
+  font: 400 var(--text-12) / 18px var(--font-sans);
+  color: var(--color-frost);
+}
+.agent-error b {
+  display: block;
+  font-weight: 600;
+  color: var(--color-bad);
+}
+.agent-error p {
+  margin: var(--space-1) 0 0;
+  overflow-wrap: anywhere;
+}
+.agent-work-fold {
+  align-self: flex-start;
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-height: 28px;
+  padding: 0 var(--space-4) 0 var(--space-3);
+  border: 0;
+  border-radius: var(--radius-pill);
+  background: var(--color-carrier-faint);
+  box-shadow: inset 0 0 0 1px var(--color-line);
+  font: 500 var(--text-12) / 1 var(--font-sans);
+  color: var(--color-mist);
+  cursor: pointer;
+}
+.agent-work-fold:hover {
+  color: var(--color-frost);
+  background: var(--color-carrier);
+}
+
+/* what she said back: set apart from the work, under her name */
+.agent-answer {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+}
+.agent-answer .council-dot {
+  background: var(--crew);
+}
+.agent-turn-foot {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  min-height: 24px;
+  font: 400 var(--text-11) / 1 var(--font-sans);
+  font-variant-numeric: tabular-nums;
+  color: var(--color-dim);
+}
+.agent-turn-foot .agent-turn-open {
+  margin-left: auto;
+}
+
+/* ---- the composer: the pane's foot ---- */
+.agent-composer {
+  flex: none;
+  padding: var(--space-3) var(--space-4) var(--space-4);
+  border-top: 1px solid var(--color-line);
+}
+.agent-composer-box {
+  display: flex;
+  flex-direction: column;
+  border-radius: var(--radius-pane);
+  background: var(--color-raise);
+  box-shadow:
+    0 0 0 1px var(--color-line-strong),
+    var(--shadow-card);
+  transition: box-shadow var(--dur-quick) var(--ease-out-soft);
+}
+.agent-composer-box:focus-within {
+  box-shadow:
+    0 0 0 1.5px var(--color-agent),
+    var(--shadow-card);
+}
+.agent-composer.is-over .agent-composer-box {
+  box-shadow:
+    0 0 0 1.5px var(--color-agent),
+    0 0 0 5px var(--color-agent-dim);
+}
+.agent-composer textarea {
+  display: block;
+  width: 100%;
+  min-height: 44px;
+  padding: var(--space-4) var(--space-4) var(--space-2);
+  border: 0;
+  outline: 0;
+  resize: none;
+  background: transparent;
+  font: 400 var(--text-14) / 22px var(--font-sans);
+  color: var(--color-frost);
+}
+.agent-composer textarea::placeholder {
+  color: var(--color-dim);
+}
+.agent-composer-bar {
+  display: flex;
+  align-items: center;
+  gap: var(--space-1);
+  padding: var(--space-1) var(--space-2) var(--space-2);
+}
+.agent-composer-btn,
+.agent-composer-send {
+  flex: none;
+  width: 32px;
+  height: 32px;
+  display: grid;
+  place-items: center;
+  border: 0;
+  border-radius: var(--radius-pill);
+  background: transparent;
+  color: var(--color-mist);
+  cursor: pointer;
+  transition: scale var(--dur-press) var(--ease-out-soft);
+}
+.agent-composer-btn:hover {
+  background: color-mix(in srgb, var(--color-frost) 7%, transparent);
+  color: var(--color-frost);
+}
+.agent-composer-btn:active,
+.agent-composer-send:active:not(:disabled) {
+  scale: 0.94;
+}
+.agent-composer-btn.is-live {
+  background: var(--color-agent);
+  color: var(--color-void);
+  animation: f-breathe 1.6s var(--ease-out-soft) infinite;
+}
+.agent-composer-hint {
+  flex: 1;
+  min-width: 0;
+  padding: 0 var(--space-2);
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  text-align: right;
+  font: 400 var(--text-11) / 1 var(--font-sans);
+  color: var(--color-dim);
+}
+.agent-composer-send {
+  background: var(--color-agent);
+  color: var(--color-void);
+}
+.agent-composer-send:disabled {
+  background: var(--color-carrier);
+  color: var(--color-dim);
+  cursor: default;
+}
+.agent-attachments {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-3);
+  margin: 0;
+  padding: var(--space-4) var(--space-4) 0;
+  list-style: none;
+}
+.agent-attachment {
+  position: relative;
+  height: 56px;
+  min-width: 56px;
+  max-width: 160px;
+  display: grid;
+  place-items: center;
+  border-radius: var(--radius-card);
+  background: var(--color-carrier-faint);
+  box-shadow: inset 0 0 0 1px var(--color-line);
+  overflow: hidden;
+}
+.agent-attachment img {
+  height: 56px;
+  width: auto;
+  max-width: 160px;
+  object-fit: cover;
+}
+.agent-attachment-name {
+  padding: 0 var(--space-4);
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  max-width: 160px;
+  font: 400 var(--text-12) / 1 var(--font-sans);
+  color: var(--color-frost);
+}
+.agent-attachment.is-sending img {
+  opacity: 0.5;
+}
+.agent-attachment-bar {
+  position: absolute;
+  left: 0;
+  bottom: 0;
+  height: 2px;
+  width: calc(var(--p, 0) * 100%);
+  background: var(--color-agent);
+  transition: width var(--dur-quick) linear;
+}
+.agent-attachment-failed {
+  position: absolute;
+  inset: auto 0 0;
+  padding: var(--space-1) var(--space-2);
+  background: var(--color-bad);
+  font: 500 var(--text-11) / 1.2 var(--font-sans);
+  color: var(--color-on-fill);
+  text-align: center;
+}
+.agent-attachment-x {
+  position: absolute;
+  top: var(--space-1);
+  right: var(--space-1);
+  width: 24px;
+  height: 24px;
+  display: grid;
+  place-items: center;
+  border: 0;
+  border-radius: var(--radius-pill);
+  background: color-mix(in srgb, var(--color-void) 82%, transparent);
+  color: var(--color-frost);
+  cursor: pointer;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .agent-profile-status.is-working .council-dot,
+  .agent-composer-btn.is-live {
+    animation: none;
+  }
+  .agent-composer-box,
+  .agent-composer-btn,
+  .agent-composer-send,
+  .agent-attachment-bar {
+    transition: none;
+  }
+}

@@ -2,11 +2,12 @@
  * Cards copied off the grid (⌘C / ⌘X) and pasted back (⌘V): what a copy keeps, what it leaves, and where it lands.
  * The pure half; the keys and the clipboard events are lib/cardClipboard.ts.
  *
- * A copy is the card's own fields, a note's text and a table's cells. It never brings wires: a pasted card stands
+ * A copy is the card's own fields, a note's text, a table's cells and what was drawn on a model. It never brings wires: a pasted card stands
  * alone (a pasted CAD card keeps its `feed`, so it says it's unlinked and keeps its last model). A card whose life
  * is on the server (a huddle, a machine, an agent's session, a replay, a character in the making, a child grid…)
  * isn't copied at all: a second card would claim the same thing, so the copy is refused with a sentence.
  */
+import { cadNoteFrom, type CadNote } from "@foundation/protocol";
 import type { AnyObject, MapMeta, MediaMeta, NoteMeta, PanelMeta, TableMeta } from "./store";
 
 export type ClipCard =
@@ -14,7 +15,7 @@ export type ClipCard =
   | { kind: "note"; card: NoteMeta }
   | { kind: "map"; card: MapMeta }
   | { kind: "media"; card: MediaMeta }
-  | { kind: "panel"; card: PanelMeta };
+  | { kind: "panel"; card: PanelMeta; drawn?: CadNote[] };
 
 /** what's copied: the clips, which section they came from, and which board */
 export interface Clip {
@@ -51,7 +52,7 @@ const KEPT: Partial<Record<PanelMeta["panel"], string>> = {
 const PANEL_DROP = ["huddle", "home", "sessionId", "machine", "vm", "status"] as const;
 
 /** a card as it goes on the clipboard, or why it can't (pure) */
-export function clipOf(obj: AnyObject, cells: Record<string, string> = {}): { clip: ClipCard } | { refuse: string } {
+export function clipOf(obj: AnyObject, cells: Record<string, string> = {}, drawn: readonly CadNote[] = []): { clip: ClipCard } | { refuse: string } {
   const base = { ...obj } as AnyObject & { createdBy?: string; pinned?: boolean; side?: "left" | "right" };
   // the copy is the person's, not the agent's that made the first; pinning is one to a section, and a copy isn't
   // docked to the side the first stands at
@@ -66,7 +67,7 @@ export function clipOf(obj: AnyObject, cells: Record<string, string> = {}): { cl
     if (obj.status === "running" && obj.panel === "file") return { refuse: `${obj.name || "That file"} is still uploading: copy it once it lands.` };
     const p = base as PanelMeta & Record<string, unknown>;
     for (const k of PANEL_DROP) delete p[k];
-    return { clip: { kind: "panel", card: p } };
+    return { clip: { kind: "panel", card: p, ...(drawn.length ? { drawn: [...drawn] } : {}) } };
   }
   if ("cols" in obj) return { clip: { kind: "table", card: base as TableMeta, cells: { ...cells } } };
   if ("sourceTableId" in obj) return { clip: { kind: "map", card: base as MapMeta } };
@@ -117,6 +118,8 @@ export function copyName(name: string, taken: Iterable<string>): string {
 export interface Pasted {
   card: AnyObject;
   cells?: Record<string, string>;
+  /** what was drawn on the copied card's model (protocol cadnotes.ts) */
+  drawn?: CadNote[];
 }
 
 /**
@@ -141,6 +144,8 @@ export function pasteCards(
       return { card: { ...(card as TableMeta), name }, cells: { ...c.cells } };
     }
     if (c.kind === "map" && c.card.sourceTableId && ids.has(c.card.sourceTableId)) return { card: { ...(card as MapMeta), sourceTableId: ids.get(c.card.sourceTableId)! } };
+    // the clip may have been another window's, out of storage: read again, note by note
+    if (c.kind === "panel" && Array.isArray(c.drawn)) return { card, drawn: c.drawn.map(cadNoteFrom).filter((n): n is CadNote => !!n) };
     return { card };
   });
 }

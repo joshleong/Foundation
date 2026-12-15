@@ -292,10 +292,20 @@ button.tab,
     color: var(--color-frost);
   }
 }
+/* The tab of the grid you are on is a window, not a plate (2026-12-09, Josh: "The selected tab shouldn't have a solid
+   background behind the tab, it should render a view into the grid background and blur things underneath it to
+   maintain contrast"): a thin wash of the grid's own paper over a blur of whatever passes under it, with the glass's
+   hairline. One backdrop-filter in the bar: only this tab has it.
+   Then (2026-12-09, Josh: "show the full background behind it, but simply blur items as to maintain contrast in the
+   title. make it look like it's selecting and part of the grid"): no paper wash, so the grid shows through whole; only
+   the blur keeps the title legible; and it is drawn as a selection on the grid is: the selection's faint tint and the
+   1 px ring every selected primitive wears (--ring-w, --ring-ink). */
 .tab.is-current {
-  background: var(--color-raise);
+  background: var(--select-soft);
+  -webkit-backdrop-filter: var(--glass-blur-thin);
+  backdrop-filter: var(--glass-blur-thin);
   color: var(--color-frost);
-  box-shadow: 0 0 0 1px var(--color-line);
+  box-shadow: inset 0 0 0 var(--ring-w) var(--ring-ink);
 }
 .tab-title {
   min-width: 0;
@@ -1820,192 +1830,174 @@ body.is-carrying * {
   box-shadow: inset 0 0 0 1px var(--color-pulse);
 }
 
-/* ---------- HUD: a small search pill and the zoom, bottom centre ---------- */
-
-.hud {
-  position: absolute;
-  z-index: 30;
-  left: 0;
-  right: 0;
-  bottom: 16px;
-  margin: 0 auto;
-  width: max-content;
-  display: flex;
-  align-items: center;
-  gap: var(--space-3);
-}
-.hud-search,
-.hud-zoom {
-  height: 36px;
-  display: inline-flex;
-  align-items: center;
-  gap: var(--space-3);
-  border-radius: var(--radius-pill);
-  color: var(--color-mist);
-  font: 500 var(--text-13) / 1 var(--font-sans);
-  cursor: pointer;
-}
-.hud-search {
-  padding: 0 6px 0 var(--space-5);
-  min-width: 200px;
-}
-.hud-search .f-kbd {
-  margin-left: auto;
-}
-.hud-search:hover,
-.hud-zoom:hover {
-  color: var(--color-frost);
-}
-.hud-glyph {
-  font-size: var(--text-14);
-}
-.hud-zoom {
-  padding: 0 var(--space-4);
-  font-variant-numeric: tabular-nums;
-  font-size: var(--text-12);
-}
-/* the grid's council is at the bottom right: the bar keeps to the bottom left, at its usual distance from the edges */
-/* the bar's room (GridViewport.tsx): the open paper less the grid's council; it folds the bar as it narrows */
+/* ---------- The bottom bar, in three places (2026-12-10, Josh; shell/GridToolbar.tsx) ----------
+   Bottom left: search, an icon. The middle: the tool pill, three runs split by a hairline: the tools for where you are
+   (they change with the zoom and what is picked, the new set rising in), the bar of what you add (this person's, a
+   default to start), and their favourites. Bottom right: talk, ⋯ (present, commands, the zoom, all agents, the bar's
+   settings) and the council. Glass, as before: it floats over the paper in both themes. One height for the round
+   buttons and the pill's tools' row (40 px), the tools 36 px inside a 44 px pill, on the 4 px grid. */
 .hud-room {
   position: absolute;
   z-index: 30;
   bottom: 0;
-  height: 68px;
+  height: 72px;
   pointer-events: none;
   container: hud / inline-size;
 }
-.hud-room > .hud {
+.hud {
+  position: absolute;
+  left: var(--space-5);
+  right: var(--space-5);
+  bottom: var(--space-5);
+  display: grid;
+  grid-template-columns: 1fr auto 1fr;
+  align-items: center;
+  gap: var(--space-3);
+  pointer-events: none;
+}
+.hud > * {
   pointer-events: auto;
 }
-.hud.is-aside {
-  margin: 0 auto 0 var(--space-5);
-}
-/* narrower than the whole bar: the words go, the icons stay (search, talk and Ask keep their glyphs and their tips) */
-@container hud (max-width: 910px) {
-  .hud .hud-label,
-  .hud .hud-search .f-kbd,
-  .hud .hud-talk .f-kbd {
-    display: none;
-  }
-  .hud .hud-search {
-    min-width: 0;
-    padding: 0 var(--space-4);
-  }
-  .hud .hud-ask-text {
-    width: 124px;
-  }
-}
-/* narrower still: the zoom and the renderer's mark go too (the keys still zoom), and Ask's line is a short one */
-@container hud (max-width: 620px) {
-  .hud .hud-zoom,
-  .hud .rune-mark {
-    display: none;
-  }
-  .hud .hud-ask-text {
-    width: 64px;
-  }
-}
-/* and at the last: present and commands (P and the command key still work); the agents' two icons stay */
-@container hud (max-width: 424px) {
-  .hud .hud-icons:not(.hud-agents) {
-    display: none;
-  }
-}
-/* present and commands: two icons on one pill */
-.hud-icons {
-  height: 36px;
-  display: inline-flex;
+.hud-left,
+.hud-right {
+  display: flex;
   align-items: center;
-  gap: 2px;
-  padding: 0 4px;
-  border-radius: var(--radius-pill);
+  gap: var(--space-2);
 }
-.hud-icon {
-  width: 28px;
-  height: 28px;
+.hud-left {
+  justify-self: start;
+}
+.hud-right {
+  justify-self: end;
+}
+.hud-round {
+  position: relative;
+  width: 40px;
+  height: 40px;
   display: inline-grid;
   place-items: center;
-  border: 0;
+  padding: 0;
   border-radius: var(--radius-pill);
-  background: transparent;
   color: var(--color-mist);
   cursor: pointer;
 }
 @media (hover: hover) {
-  .hud-icon:hover {
-    background: color-mix(in srgb, var(--color-frost) 7%, transparent);
+  .hud-round:hover {
     color: var(--color-frost);
   }
 }
-.hud-icon-text {
-  font: 500 var(--text-14) / 1 var(--font-sans);
-}
-/* Ask (2026-11-26, Josh): a pill to type into, and the line goes to every agent on this grid (shell/Talk.tsx HudAsk) */
-.hud-ask-pill {
-  height: 36px;
-  display: inline-flex;
-  align-items: center;
-  gap: var(--space-3);
-  padding: 0 4px 0 var(--space-4);
-  border-radius: var(--radius-pill);
-  color: var(--color-agent);
-  cursor: text;
-}
-.hud-ask-pill:focus-within {
-  box-shadow:
-    0 0 0 1.5px var(--color-agent),
-    0 0 0 6px var(--color-agent-dim);
-}
-.hud-ask-text {
-  width: 210px;
-  min-width: 0;
-  height: 100%;
-  padding: 0;
-  border: 0;
-  outline: 0;
-  background: transparent;
-  color: var(--color-frost);
-  font: 500 var(--text-13) / 1 var(--font-sans);
-}
-.hud-ask-text::placeholder {
-  color: var(--color-mist);
-}
-.hud-ask-send {
-  flex: none;
-  width: 28px;
-  height: 28px;
-  display: inline-grid;
-  place-items: center;
-  border: 0;
-  border-radius: var(--radius-pill);
-  background: transparent;
-  color: var(--color-agent);
-  cursor: pointer;
-}
-.hud-ask-send:disabled {
-  color: var(--color-dim);
-  opacity: 0.6;
-  cursor: default;
-}
-@media (hover: hover) {
-  .hud-ask-send:hover:not(:disabled) {
-    background: var(--color-agent-dim);
-  }
-}
-/* beside Ask, two icons on one pill: the council (the agents as characters) and the panel with all of them */
-.hud-agents .hud-icon {
-  position: relative;
-}
-.hud-agents .hud-council {
-  color: var(--color-agent);
-}
-.hud-agents .hud-icon.is-on {
-  background: var(--color-agent-dim);
-  color: var(--color-agent);
-}
-.hud-search.is-on {
+.hud-round.is-on {
   color: var(--color-frost);
   box-shadow: 0 0 0 1px var(--color-line-strong);
+}
+/* the council: violet, an agent's colour; how many sit on it in a small figure at its corner */
+.hud-council {
+  color: var(--color-agent);
+}
+.hud-council.is-on {
+  background: var(--color-agent-dim);
+  color: var(--color-agent);
+  box-shadow: none;
+}
+.hud-council-n {
+  position: absolute;
+  right: -2px;
+  bottom: -2px;
+  min-width: 16px;
+  height: 16px;
+  display: grid;
+  place-items: center;
+  padding: 0 var(--space-1);
+  border-radius: var(--radius-pill);
+  background: var(--color-agent);
+  color: var(--color-void);
+  font: 600 var(--text-10, 10px) / 1 var(--font-sans);
+  font-variant-numeric: tabular-nums;
+}
+/* the tool pill */
+.tool-pill {
+  height: 44px;
+  display: flex;
+  align-items: center;
+  gap: var(--space-1);
+  padding: 0 var(--space-1);
+  border-radius: var(--radius-pill);
+}
+.tool-run,
+.tool-run-in {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+}
+/* the tools for where you are lie in a faint tray of their own, so they read as a set that comes and goes */
+.tool-run.is-place {
+  overflow: hidden;
+  padding: 2px;
+  border-radius: var(--radius-pill);
+  background: color-mix(in srgb, var(--color-frost) 6%, transparent);
+}
+.tool-sep {
+  flex: none;
+  width: 1px;
+  height: 20px;
+  margin: 0 var(--space-1);
+  background: color-mix(in srgb, var(--color-frost) 16%, transparent);
+}
+.tool-btn {
+  flex: none;
+  width: 36px;
+  height: 36px;
+  display: inline-grid;
+  place-items: center;
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-pill);
+  background: transparent;
+  color: var(--color-mist);
+  cursor: pointer;
+}
+.tool-glyph {
+  font: 500 var(--text-16, 16px) / 1 var(--font-sans);
+}
+@media (hover: hover) {
+  .tool-btn:hover {
+    background: color-mix(in srgb, var(--color-frost) 8%, transparent);
+    color: var(--color-frost);
+  }
+}
+.tool-btn:active {
+  background: color-mix(in srgb, var(--color-frost) 14%, transparent);
+}
+.tool-btn:focus-visible {
+  outline: 2px solid var(--color-pulse);
+  outline-offset: -2px;
+}
+/* the tools for where you are read a step brighter: they are about what's in hand */
+.tool-run.is-place .tool-btn {
+  color: var(--color-frost);
+}
+/* a pick in force among the tools for where you are (Grid or Free) */
+.tool-run.is-place .tool-btn.is-on {
+  background: color-mix(in srgb, var(--color-frost) 14%, transparent);
+}
+.tool-btn.is-empty {
+  color: var(--color-dim);
+}
+/* the room narrows (a council at the right, a small window): the favourites go first, then the zoom-out mark */
+@container hud (max-width: 760px) {
+  .hud .tool-run.is-favs,
+  .hud .tool-run.is-favs + .tool-sep,
+  .hud .tool-sep:has(+ .tool-run.is-favs) {
+    display: none;
+  }
+}
+@container hud (max-width: 600px) {
+  .hud .rune-mark {
+    display: none;
+  }
+  .hud .tool-btn {
+    width: 32px;
+  }
 }
 /* search as a window right above the bar's search pill (SearchPane.tsx, mode "pop"); the pin moves it to the right */
 .hud-search-slot {
@@ -2068,6 +2060,15 @@ body.is-carrying * {
 .presence-avatar.is-agent {
   background: var(--color-agent);
 }
+.presence-avatar.has-photo {
+  overflow: hidden;
+}
+.presence-avatar img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: 50% 20%;
+}
 .presence-avatar.is-interactive {
   padding: 0;
   cursor: pointer;
@@ -2125,6 +2126,12 @@ body.is-carrying * {
 }
 
 /* ---------- presenting hides the chrome ---------- */
+
+/* with the interface hidden, a card's and a section's carrier is the faded one (2026-12-08, Josh: "have a more faded
+   out version when we hide the interface"): the same form, half way back to the face */
+body.is-presenting {
+  --carrier: var(--color-carrier-faint);
+}
 
 body.is-presenting .side-pane,
 body.is-presenting .hud,
@@ -2189,12 +2196,15 @@ body.is-presenting .empty-cell {
   pointer-events: none;
 }
 
-/* Wires, after Vision's data pipes: a translucent road, an ink wire on it,
-   short packets of the port type's tone moving when data flows. 45° bends,
-   drawn round. A wire that passes under another is cut there, with portal
-   marks either side and a faint trace through. */
+/* Wires are highways (2026-12-11, Josh: "visualize them more distinctly as a highway, reduce the view of them if we
+   aren't selecting the objects, but make them more apparent and animate the live data going through them, don't use
+   the dotted lines, use solid light lines that have solid lines flowing through them"): a light solid road, a light
+   solid line on it, and solid segments running along the line where data flows. 45° bends, drawn round. At rest they
+   step back (30 %) and nothing moves; a wire under the pointer, picked, or out of or into the picked card comes
+   forward and, while it holds a value, its segments run. A wire that passes under another is cut there, with portal
+   marks either side and a faint trace through. DESIGN §5.1 rule 7 */
 .pipe {
-  --pipe-opacity: 0.45;
+  --pipe-opacity: 0.3;
 }
 /* both ends stepped back for an expanded section: the wire steps back with them.
    An animation, not a transition: the router rewrites the group every frame,
@@ -2210,7 +2220,8 @@ body.is-presenting .empty-cell {
   }
 }
 .pipe.is-hover,
-.pipe.is-selected {
+.pipe.is-selected,
+.pipe.is-picked {
   --pipe-opacity: 1;
 }
 .pipe-lane,
@@ -2224,20 +2235,26 @@ body.is-presenting .empty-cell {
   stroke-linejoin: round;
 }
 .pipe-lane {
-  stroke: color-mix(in srgb, var(--color-frost) 8%, transparent);
-  stroke-width: 9;
+  stroke: color-mix(in srgb, var(--color-frost) 9%, transparent);
+  stroke-width: 11;
   opacity: var(--pipe-opacity);
 }
 .pipe-wire {
-  stroke: color-mix(in srgb, var(--wire-tone) 55%, var(--color-frost) 15%);
-  stroke-width: 2.6;
+  stroke: color-mix(in srgb, var(--wire-tone) 40%, color-mix(in srgb, var(--color-frost) 40%, transparent));
+  stroke-width: 2;
   opacity: var(--pipe-opacity);
   transition: stroke-width var(--dur-quick) var(--ease-out-soft);
 }
+/* the data, as one long line (2026-12-11, Josh: "instead of dashed lines, just send one long line that ends up
+   terminating at the last point"): it grows out of the source, runs the wire's length and drains into the terminal at
+   its far end, then comes again. Every pulse path has pathLength 100, so the line is 36 % of its wire whatever the
+   wire's length, and one pass takes the same time on any wire */
 .pipe-pulse {
-  stroke: color-mix(in srgb, var(--wire-tone) 85%, transparent);
-  stroke-width: 2.6;
-  stroke-dasharray: 10 150;
+  stroke: var(--wire-tone);
+  stroke-width: 3;
+  stroke-linecap: butt;
+  stroke-dasharray: 36 200;
+  stroke-dashoffset: 36;
   opacity: 0;
 }
 /* a wire that holds a value is lit and still; its packets run only while a value has just arrived
@@ -2245,15 +2262,8 @@ body.is-presenting .empty-cell {
 .pipe.is-live .pipe-wire {
   stroke: var(--wire-tone);
 }
-/* a wire is a route (shell/wireWay.ts; DESIGN §5.1 rule 7a): how the data gets onto it is the line's dash. Made on
-   the grid, solid; on a timer, long dashes; read from outside the grid, dots. The road under it stays whole, so a
-   dashed wire still reads as one line, and the dash is still: only an arrival moves (the pulse above it) */
-.pipe[data-way="timed"] .pipe-wire {
-  stroke-dasharray: 12 6;
-}
-.pipe[data-way="away"] .pipe-wire {
-  stroke-dasharray: 0.1 6.4;
-}
+/* a wire is a route (shell/wireWay.ts; DESIGN §5.1 rule 7a): how the data gets onto it is said in its tooltip, in
+   words. Every line is solid (2026-12-11: no dots, no dashes) */
 .pipe-wire.is-key {
   opacity: 1;
   stroke: var(--wire-tone);
@@ -2267,15 +2277,14 @@ body.is-presenting .empty-cell {
 }
 .pipe.is-sending .pipe-pulse {
   opacity: var(--pipe-opacity);
-  stroke: color-mix(in srgb, var(--wire-tone) 30%, var(--color-frost));
-  stroke-width: 3.6;
   animation: pipe-flow 1.2s linear infinite;
 }
-/* a sheet's channel under the pointer shows its flow: a table always holds its rows */
-.wire-layer .pipe.is-hover .pipe-pulse {
+/* a wire that holds a value, brought forward (under the pointer, picked, or its card picked): its data runs */
+.pipe.is-live:is(.is-hover, .is-selected, .is-picked) .pipe-pulse {
   opacity: 1;
-  animation: pipe-flow 2.4s linear infinite;
+  animation: pipe-flow 1.6s linear infinite;
 }
+/* a sheet's channel is always live (a table always holds its rows): WireLayer marks it is-live */
 /* the pulse is a repaint a frame: it rests while the board is drawn small (a few pixels there) and while the camera
    moves, so a Mac's WebKit isn't repainting every wire under its mask as you pan and zoom (GridViewport markCamera) */
 .port-layer[data-far] .pipe.is-sending .pipe-pulse,
@@ -2290,8 +2299,11 @@ body.is-presenting .empty-cell {
   mask: none;
 }
 @keyframes pipe-flow {
+  from {
+    stroke-dashoffset: 36;
+  }
   to {
-    stroke-dashoffset: -160;
+    stroke-dashoffset: -100;
   }
 }
 .pipe-trace {
@@ -2340,8 +2352,13 @@ body.is-presenting .empty-cell {
 .port-layer.is-dragging .pipe-hit {
   pointer-events: none;
 }
-.pipe.is-hover .pipe-wire {
-  stroke-width: 3.4;
+.pipe:is(.is-hover, .is-picked) .pipe-wire {
+  stroke-width: 2.6;
+  stroke: color-mix(in srgb, var(--wire-tone) 45%, color-mix(in srgb, var(--color-frost) 55%, transparent));
+}
+.pipe:is(.is-hover, .is-picked) .pipe-lane {
+  stroke: color-mix(in srgb, var(--color-frost) 13%, transparent);
+  stroke-width: 13;
 }
 .pipe.is-selected .pipe-wire {
   stroke-width: 3.6;
@@ -2405,21 +2422,56 @@ body.is-presenting .empty-cell {
   color: var(--color-dim);
   font-size: var(--text-11);
 }
-.agent-ring rect {
+/* an agent at work on a card: a halo of its colour standing behind the card (masked off the card itself, so it never
+   lies over the words), 2026-12-14, Josh: "thicker and more animated behind the object". A wide soft glow that
+   breathes, a 6 px band round the rim, and a light running round the band, once every 3.2 s. Reduced motion: the
+   band alone, still. */
+.agent-ring rect[data-out] {
   fill: none;
-  stroke: var(--color-agent);
-  stroke-width: 2;
-  animation: ring-breathe 2.4s var(--ease-out-soft) infinite;
 }
-@keyframes ring-breathe {
+.agent-ring-glow {
+  stroke: var(--color-agent);
+  stroke-width: 22;
+  filter: blur(9px);
+  opacity: 0.32;
+  animation: agent-ring-breathe 2.6s var(--ease-out-soft) infinite;
+}
+.agent-ring-band {
+  stroke: var(--color-agent);
+  stroke-width: 6;
+  opacity: 0.38;
+}
+.agent-ring-run {
+  stroke: var(--color-agent);
+  stroke-width: 6;
+  stroke-linecap: round;
+  stroke-dasharray: 16 84;
+  animation: agent-ring-run 3.2s linear infinite;
+}
+@keyframes agent-ring-breathe {
   0%,
   100% {
-    opacity: 0.9;
-    stroke-width: 2;
+    opacity: 0.18;
   }
   50% {
-    opacity: 0.35;
-    stroke-width: 5;
+    opacity: 0.42;
+  }
+}
+@keyframes agent-ring-run {
+  from {
+    stroke-dashoffset: 100;
+  }
+  to {
+    stroke-dashoffset: 0;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .agent-ring-glow,
+  .agent-ring-run {
+    animation: none;
+  }
+  .agent-ring-run {
+    display: none;
   }
 }
 
@@ -2866,148 +2918,6 @@ body.is-connecting .port-in.is-snap {
 }
 .cad-card.is-model .cad-stage {
   min-height: 0;
-}
-
-/* ---------- a file card's tray (panels/FileTray.tsx): what it is, then what can be done with it ---------- */
-
-.file-tray {
-  height: 100%;
-  box-sizing: border-box;
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-2);
-  padding: var(--space-2) var(--space-2) var(--space-2) var(--space-3);
-  container-type: inline-size;
-  user-select: none;
-}
-.tray-head {
-  flex: none;
-  display: flex;
-  align-items: center;
-  gap: var(--space-3);
-  min-height: 24px;
-}
-.tray-kind {
-  flex: none;
-  font: 700 var(--text-11) / 1 var(--font-sans);
-  letter-spacing: var(--track-eyebrow);
-  color: var(--color-moss);
-}
-.tray-detail {
-  flex: 1;
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  color: var(--color-dim);
-  font: 500 var(--text-11) / 1.2 var(--font-sans);
-  font-variant-numeric: tabular-nums;
-}
-/* how the part is drawn: one segmented control, the chosen look raised */
-.tray-looks {
-  flex: none;
-  display: inline-flex;
-  gap: 2px;
-  padding: 2px;
-  border: 1px solid var(--line);
-  border-radius: var(--radius-pill);
-}
-.tray-look {
-  height: 20px;
-  padding: 0 var(--space-2);
-  border: 0;
-  border-radius: var(--radius-pill);
-  background: none;
-  color: var(--color-dim);
-  font: 600 var(--text-11) / 1 var(--font-sans);
-  cursor: pointer;
-}
-.tray-look:hover {
-  color: var(--color-frost);
-}
-.tray-look.is-on {
-  background: var(--color-raise);
-  color: var(--color-frost);
-  box-shadow: inset 0 0 0 1px var(--line-strong);
-}
-.tray-acts {
-  flex: 1;
-  min-height: 0;
-  display: grid;
-  grid-auto-flow: column;
-  grid-auto-columns: minmax(0, 1fr);
-  gap: var(--space-1);
-}
-.tray-act {
-  display: grid;
-  grid-template-columns: auto minmax(0, 1fr);
-  grid-template-rows: auto 1fr;
-  column-gap: var(--space-2);
-  row-gap: 2px;
-  align-content: start;
-  min-width: 0;
-  padding: var(--space-2);
-  border: 1px solid transparent;
-  border-radius: var(--radius-card);
-  background: none;
-  color: var(--color-frost);
-  text-align: left;
-  text-decoration: none;
-  cursor: pointer;
-  transition: border-color var(--dur-quick) var(--ease-out-soft);
-}
-.tray-act:hover,
-.tray-act:focus-visible {
-  background: var(--color-raise);
-  border-color: var(--line);
-  outline: none;
-}
-.tray-act:active {
-  transform: scale(0.98);
-}
-.tray-glyph {
-  grid-row: 1 / span 2;
-  width: 16px;
-  height: 16px;
-  margin-top: 1px;
-  color: var(--color-pulse);
-}
-.tray-act b {
-  font: 600 var(--text-12) / 1.25 var(--font-sans);
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-.tray-act span {
-  display: -webkit-box;
-  -webkit-line-clamp: 2;
-  -webkit-box-orient: vertical;
-  overflow: hidden;
-  max-height: calc(2 * 1.3em);
-  color: var(--color-dim);
-  font: 400 var(--text-11) / 1.3 var(--font-sans);
-}
-/* the wire is pulled out of it: it reads as a handle */
-.tray-act.is-wire {
-  cursor: grab;
-}
-.tray-act.is-wire .tray-glyph {
-  color: var(--color-wire);
-}
-.tray-act.is-agent .tray-glyph {
-  color: var(--color-agent);
-}
-/* a narrow card: the names alone, the lines on what happens in their tips */
-@container (max-width: 360px) {
-  .tray-act span {
-    display: none;
-  }
-  .tray-looks .tray-look {
-    padding: 0 6px;
-  }
-  .tray-detail {
-    display: none;
-  }
 }
 
 /* a fed CAD card's strip: where its model comes from and how the last fetch went (cad/CadFeedStrip.tsx) */
@@ -3680,6 +3590,17 @@ body.is-connecting .port-in.is-snap {
 .present-title h2 span {
   display: inline-block;
 }
+/* on a card, the card is the slide: its name is said small, clear of it */
+.present-title.is-card {
+  max-width: 260px;
+}
+.present-title.is-card h2 {
+  font-size: var(--text-20);
+}
+.present-enter {
+  margin-top: var(--space-3);
+  pointer-events: auto;
+}
 .present-meta {
   margin-top: var(--space-2);
   color: var(--color-dim);
@@ -3727,7 +3648,7 @@ body.is-connecting .port-in.is-snap {
   will-change: transform, opacity;
 }
 .present-slide.is-current {
-  border-color: var(--color-pulse);
+  border-color: var(--color-line-strong);
   box-shadow: var(--shadow-glass);
 }
 .present-slide-num {
@@ -4430,6 +4351,18 @@ body.is-connecting .port-in.is-snap {
   border: 1px solid var(--color-line);
 }
 /* a specimen's caption sits under it, in the flow: never over the specimen, never under it, and never wider than it */
+/* a caption straight in a design section (under a row of specimens, not in a cell) is in the flow too: absolute, it
+   escaped to the page and floated over every section below (2026-12-10) */
+.design-section > .effect-label {
+  position: static;
+  max-width: 72ch;
+  margin: var(--space-2) 0 var(--space-5);
+  padding: 0;
+  border-radius: 0;
+  background: none;
+  font-size: var(--text-12);
+  line-height: 1.45;
+}
 .oncall-cell > .effect-label {
   position: static;
   width: 0;
@@ -5416,59 +5349,6 @@ body.is-viewer .port {
   position: static;
   translate: none;
   max-width: 280px;
-}
-
-/* ---------- CAD on a card: the part, turned by dragging (cad/CadPreview.tsx) ---------- */
-
-.cad-view {
-  align-self: stretch;
-  flex: 1;
-  min-height: 0;
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-2);
-}
-.cad-stage {
-  position: relative;
-  flex: 1;
-  min-height: 140px;
-  border-radius: var(--radius-card);
-  background: radial-gradient(ellipse at 50% 40%, var(--color-raise), var(--color-panel));
-  cursor: grab;
-  overflow: hidden;
-  touch-action: none;
-}
-.cad-stage.is-live {
-  cursor: grabbing;
-}
-.cad-stage img,
-.cad-stage .cad-live {
-  position: absolute;
-  inset: 0;
-  width: 100%;
-  height: 100%;
-  object-fit: contain;
-}
-.cad-loading,
-.cad-error {
-  position: absolute;
-  inset: 0;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  padding: var(--space-4);
-  color: var(--color-dim);
-  font-size: var(--text-12);
-  text-align: center;
-}
-.cad-error {
-  color: var(--color-warn);
-}
-.cad-info {
-  color: var(--color-dim);
-  font: 500 var(--text-11) / 1.2 var(--font-sans);
-  font-variant-numeric: tabular-nums;
-  text-align: center;
 }
 
 /* a Vision hand-off card while the thread runs: what's happening, and a way there */
@@ -6555,4 +6435,29 @@ body.has-timeline-band .remote-nudge-slot {
 }
 .remote-nudge .f-pill {
   flex: none;
+}
+
+/* The left panes are glass over the grid (2026-12-09, Josh: "the left panel completely covers the grid view, where as
+   it should be slightly transparent to allow you to see some semblence of grid contents below it"): the cards are no
+   longer cut at the side menu's edge; they pass under it, and the menu (and a session column beside it) is a wash of
+   the grid's paper over a blur, so what is under reads as shapes and the menu's words keep their contrast. Not in
+   the room (Today), where the panes are clear over the picture. The top bar and the right panes still cut the cards. */
+.world-mask {
+  clip-path: inset(var(--floor-t) var(--floor-r) 0 0);
+}
+:root:not([data-theme="room"]) .floor-pane:is(.side-pane, .session) {
+  background: color-mix(in srgb, var(--color-void) 72%, transparent);
+  -webkit-backdrop-filter: var(--glass-blur);
+  backdrop-filter: var(--glass-blur);
+}
+/* The top bar is glass over the grid too (2026-12-11, Josh: "the top bar is actually glass blurring just the grid
+   background, but it should be glass blurring the content of the grid, instead of creating a mask there"): the cards
+   no longer stop at the bar's hairline; they pass under it (GridViewport's mask starts at the bar's top unless a strip
+   or the council sits under it), and the whole bar is one blur of them, so its words keep their contrast. No wash of the
+   paper (a wash hid the cards, the mask again by another name): the grid shows through whole, only blurred, as the open
+   tab did (2026-12-09). One backdrop-filter for the bar: the open tab no longer has its own (a filter on the bar makes
+   it the tab's backdrop root, so the tab's would see only the bar). A phone's bar stays on the paper (phone.css). */
+:root:not([data-theme="room"]):not([data-floor]) .top-bar {
+  -webkit-backdrop-filter: var(--glass-blur);
+  backdrop-filter: var(--glass-blur);
 }

@@ -497,6 +497,10 @@ export function describeStep(name: string, input: Record<string, unknown>, board
       return `making section “${q("name")}”`;
     case "rename_section":
       return `renaming to “${q("name")}”`;
+    case "swap_sections":
+      return "reordering sections";
+    case "copy_card":
+      return named("id") ? `copying “${named("id")}”${input.section ? ` to ${q("section")}` : ""}` : "copying a card";
     case "add_note":
       return `writing “${q("title")}”`;
     case "add_text":

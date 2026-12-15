@@ -100,7 +100,7 @@ test("3 · wired to a table: a press inside the app changes the table's rows, an
   await tool("connect", { from_panel: APP, from_port: "counts", to_panel: TABLE, to_port: "rows" });
   await expect.poll(() => sheetText(TABLE)).toContain("Expansion valve");
   const feed = ada.locator(`[data-table-feed="${TABLE}"]`);
-  await expect(feed).toContainText("4 of 4 rows from Stock count pass");
+  await expect(feed).toContainText("Live from Stock count"); await expect(feed.locator("[data-feed-count]")).toHaveText("4 of 4 rows");
   await settle(ada, 3000); // the first delivery's packets run out
   const link = await ada.evaluate((t) => Object.entries((window as unknown as { __foundation: Store }).__foundation.getState().links).find(([, l]) => l.to.panel === t)![0], TABLE);
   const pipe = ada.locator(`.port-layer .pipe:has(#clip-${link})`);

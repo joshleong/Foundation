@@ -14,6 +14,7 @@
 import { CHARACTER_TYPE, SECTION_COLLECT_PORT, SECTION_PORT, type LinkDoc } from "@foundation/protocol";
 import { SECTION_HEADER, allObjects, getState, objectWorldRect, sectionBodyRect, sectionCardRect, sharedSection, type PanelMeta } from "../state/store";
 import type { P, Rect, Side } from "./wireGeometry";
+import { anchorsOf } from "./portAnchors";
 import { pipeIntake, pipeMetrics, sideToward } from "./wireGeometry";
 
 export const PORT_TOP = 52;
@@ -40,6 +41,10 @@ export const TYPE_TONE: Record<string, string> = {
   bom: "var(--viz-4)",
   decision: "var(--color-ok)",
   character: "var(--viz-8)",
+  /** a list of records, as a hosted app gives and takes them: a table's tone */
+  rows: "var(--viz-3)",
+  /** a page's address: a hosted machine's page, into the card that shows it */
+  page: "var(--viz-1)",
 };
 
 export function toneOf(type?: string) {
@@ -92,19 +97,53 @@ export function endPanel(id: string): PanelMeta | undefined {
 
 export function portLayout(panel: PanelMeta, links: LinkDoc[]): Map<string, PortSlotLayout> {
   const out = new Map<string, PortSlotLayout>();
+  // a row on the face that asked for a bay (portAnchors.ts): the bay sits level with it
+  const anchors = anchorsOf(panel.id);
   for (const dir of ["in", "out"] as const) {
     let cursor = PORT_TOP - PORT_SPACING / 2;
-    for (const port of panel.ports.filter((p) => p.dir === dir)) {
-      const attached = links
-        .filter((l) => (dir === "in" ? l.to.panel === panel.id && l.to.port === port.id : l.from.panel === panel.id && l.from.port === port.id))
-        .sort((a, b) => otherEndY(a, dir) - otherEndY(b, dir) || a.id.localeCompare(b.id));
-      const intake = pipeIntake(attached.map((l) => l.id));
-      const height = Math.max(PORT_SPACING, intake.height + pipeMetrics.rowGap);
-      out.set(port.id, { id: port.id, dir, y: cursor + height / 2, height: intake.height, slots: intake.slots });
-      cursor += height;
+    const placed: Array<{ port: string; y: number; room: number; height: number; slots: Map<string, number>; at: number }> = [];
+    panel.ports
+      .filter((p) => p.dir === dir)
+      .forEach((port, at) => {
+        const attached = links
+          .filter((l) => (dir === "in" ? l.to.panel === panel.id && l.to.port === port.id : l.from.panel === panel.id && l.from.port === port.id))
+          .sort((a, b) => otherEndY(a, dir) - otherEndY(b, dir) || a.id.localeCompare(b.id));
+        const intake = pipeIntake(attached.map((l) => l.id));
+        const room = Math.max(PORT_SPACING, intake.height + pipeMetrics.rowGap);
+        const asked = anchors?.[port.id] ?? pageLead(panel, port.id, dir, links);
+        // a bay with no row of its own stacks down the edge from the top, on one rhythm
+        const y = asked ?? cursor + room / 2;
+        if (asked === undefined) cursor += room;
+        placed.push({ port: port.id, y, room, height: intake.height, slots: intake.slots, at });
+      });
+    // two bays on an edge never overlap: a collision moves the lower one down, keeping their order (design/flow.md)
+    placed.sort((a, b) => a.y - b.y || a.at - b.at);
+    let floor = -Infinity;
+    for (const p of placed) {
+      const y = Math.max(p.y, floor + p.room / 2);
+      floor = y + p.room / 2;
+      out.set(p.port, { id: p.port, dir, y, height: p.height, slots: p.slots });
     }
   }
   return out;
+}
+
+/**
+ * A page card's `page` bay (a hosted machine's page, 2026-12-13) sits level with the machine's bay its wire comes
+ * from, while the machine is beside it: the lane between them runs straight across the gap.
+ */
+function pageLead(panel: PanelMeta, portId: string, dir: "in" | "out", links: LinkDoc[]): number | undefined {
+  if (dir !== "in" || !panel.fromMachine) return undefined;
+  const port = panel.ports.find((p) => p.id === portId);
+  if (port?.type !== "page") return undefined;
+  const l = links.find((x) => x.to.panel === panel.id && x.to.port === portId && x.from.panel === panel.fromMachine!.panel);
+  const machine = l ? getState().panels[l.from.panel] : undefined;
+  const me = objectWorldRect(panel);
+  const at = machine && l ? cardPortPoint(machine, l.from.port) : null;
+  if (!me || !at || !me.s) return undefined;
+  const y = (at.y - me.y) / me.s;
+  const h = me.h / me.s;
+  return y >= PORT_SPACING / 2 && y <= h - PORT_SPACING / 2 ? y : undefined;
 }
 
 /** World position of a wire's end on a port (its own landing when it shares the port). */

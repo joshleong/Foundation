@@ -67,6 +67,8 @@ import { join } from "node:path";
 import WebSocket from "ws";
 import { config } from "./config.ts";
 import { hostedFeatureReason, localFeatureAllowed, requireLocalFeature } from "./hosted.ts";
+import { openT3Door, type T3Door } from "./t3frame.ts";
+import { allowedOrigins } from "./origins.ts";
 import { findFoundationT3Cli, ON_PATH, t3Command, type FoundOwnT3 } from "./t3paths.ts";
 import pin from "./t3pin.json" with { type: "json" };
 
@@ -185,6 +187,12 @@ let generation = 0;
 const projects = new Map<string, { title: string; root?: string }>();
 const threads = new Map<string, T3Work>();
 let baseUrl: string | null = null;
+/** the door T3's page is framed through, while T3 runs (t3frame.ts) */
+let door: T3Door | null = null;
+function closeDoor() {
+  door?.close();
+  door = null;
+}
 let envId: string | null = null;
 /** which contract the running T3 speaks (the header says what differs): 1 until its environment descriptor says otherwise */
 let protocol = 1;
@@ -668,6 +676,7 @@ async function run(by: string | undefined): Promise<T3HostStatus> {
       if (gen !== generation) return;
       ws?.close();
       bearer = null;
+      closeDoor();
       // stopped by a person is "off" (stopT3 moved the generation on); anything else is said
       set({ state: "error", detail: `T3 stopped on its own (exit ${code ?? "?"})${err.trim() ? `: ${err.trim().split("\n").pop()}` : ""}`, agents: [] });
       for (const id of [...threads.keys()]) tellWork(id, null);
@@ -687,6 +696,9 @@ async function run(by: string | undefined): Promise<T3HostStatus> {
     loadAdded();
     const version = await waitReady(base, gen);
     bearer = await exchange(base, token);
+    // the door its page is framed through (t3frame.ts): T3 0.1 refuses every frame, the door lets Foundation's own pages
+    closeDoor();
+    door = await openT3Door(base, () => [...allowedOrigins()]).catch((e: Error) => (console.warn(`[t3host] T3's page can't be framed: ${e.message}`), null));
     set({ state: "running", detail: undefined, version });
     await connect(base, gen);
     // once the socket answers: the board's tools on each Claude-driven agent (a failure here leaves agents working in their folders)
@@ -716,6 +728,7 @@ export function stopT3(by?: string): T3HostStatus {
   if (child) killTree(child);
   child = null;
   baseUrl = null;
+  closeDoor();
   for (const w of waiting.values()) w.fail(new Error("T3 was stopped"));
   waiting.clear();
   projects.clear();
@@ -892,7 +905,8 @@ export async function t3OpenLink(threadId?: string): Promise<string> {
   const credential = ((await r.json().catch(() => ({}))) as { credential?: string }).credential;
   if (!credential) throw new Error(`T3 refused a link (HTTP ${r.status})`);
   const next = threadId && envId ? `&next=${encodeURIComponent(`/${envId}/${threadId}`)}` : "";
-  return `${baseUrl}/pair#token=${encodeURIComponent(credential)}${next}`;
+  // through the door when it's open (the frame needs it); T3's own address otherwise (a browser tab doesn't)
+  return `${door?.base ?? baseUrl}/pair#token=${encodeURIComponent(credential)}${next}`;
 }
 
 // ---------- more agents: Kimi and DeepSeek, in the cloud or on this computer ----------

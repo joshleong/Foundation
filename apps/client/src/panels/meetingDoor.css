@@ -1,0 +1,18 @@
+.meeting-door {
+  position: fixed;
+  z-index: 180;
+  top: var(--space-6);
+  right: var(--space-6);
+  max-width: min(310px, 90vw);
+  max-height: 80vh;
+  overflow: auto;
+  padding: var(--space-2);
+  background: var(--color-panel);
+  color: var(--color-frost);
+  font-size: var(--text-14);
+  border-radius: var(--radius-pane);
+  box-shadow: var(--shadow-picked);
+}
+.meeting-door > div { padding: var(--space-4); overflow-wrap: anywhere; }
+.meeting-door small { display: block; font-size: var(--text-12); color: var(--color-mist); margin: var(--space-2) 0; }
+.meeting-door button + button { margin-left: var(--space-2); }

@@ -2,24 +2,30 @@
  * This computer's cards (protocol localdev.ts; server localdev.ts). A project being built on the computer the
  * server runs on is a section of the "This computer" grid, and in it three cards the server keeps:
  *
- *   - **Preview**: the newest screenshot a session saw of the work, and the dev server the project declares.
- *   - **Progress**: the sessions on it (Claude Code in the desktop app or the CLI, T3 threads), newest first, each
- *     with its plan as a bar and its steps, its last wrap-up, its PR.
+ *   - **Preview**: the app running (its dev server framed while it answers), or the newest screenshot a session saw.
  *   - **Changes**: the checkout's branch, how far it is from upstream, the changed files and the last commits.
+ *   - **Session** (2026-12-10), one per session on the project (Claude Code in the desktop app or the CLI, a T3
+ *     thread), wired into the Preview: what it is doing now, its plan, its last wrap-up, its branch, worktree and PR,
+ *     its agent. A thread of Foundation's own T3 opens in T3 and takes a person's next message from the card;
+ *     everything else is read only.
  *
  * Every card wears the **local pill** (On this computer, with the watch's dot): what it shows was read from this
- * computer, not written by a person or an agent on the board. Read only: nothing here writes the project.
+ * computer, not written by a person or an agent on the board. Nothing here writes the project.
  */
 
 import { ErrorCard } from "../components/ErrorCard";
 import { useEffect, useMemo, useState, useSyncExternalStore, type ReactNode } from "react";
-import { LOCAL_GRID_ID, boardMaps, localLive, type LocalNode, type LocalProject, type LocalSession, type LocalWatch } from "@foundation/protocol";
+import { LOCAL_GRID_ID, boardMaps, localLive, localSessionOf, type LocalNode, type LocalProject, type LocalSession, type LocalWatch } from "@foundation/protocol";
 import { activeBoard, onBoardChange } from "../sync/board";
 import { useFileSrc } from "../lib/fileSrc";
 import type { PanelMeta } from "../state/store";
 import { ComputerGlyph, T3Glyph } from "../shell/glyphs";
 import { api } from "../lib/api";
 import { loadGrids } from "../lib/grids";
+import { useFrameContext } from "../lib/frames";
+import { frameAllow, frameFor } from "./frameSandbox";
+import { openT3At } from "../t3/open";
+import { useUi } from "../state/ui";
 import "./local.css";
 
 /** is the open grid This computer */
@@ -127,9 +133,13 @@ function StateWord({ s }: { s: LocalSession }) {
   return <span className={`local-state is-${s.state}`}>{s.state === "working" && <span className="f-dot is-agent is-live" aria-hidden />}{word}</span>;
 }
 
-function Steps({ s }: { s: LocalSession }) {
+/** the plan as a bar, and the steps around the one under way (a card shows four at most; the bar counts them all) */
+function Steps({ s, max = 4 }: { s: LocalSession; max?: number }) {
   if (!s.steps?.length) return null;
   const done = s.steps.filter((x) => x.state === "done").length;
+  const doing = s.steps.findIndex((x) => x.state === "doing");
+  const from = Math.max(0, Math.min((doing < 0 ? done : doing) - 1, s.steps.length - max));
+  const shown = s.steps.slice(from, from + max);
   return (
     <div className="local-steps">
       <div className="local-bar" role="progressbar" aria-valuemin={0} aria-valuemax={s.steps.length} aria-valuenow={done} aria-label={`${done} of ${s.steps.length} steps`}>
@@ -139,14 +149,23 @@ function Steps({ s }: { s: LocalSession }) {
         </em>
       </div>
       <ul>
-        {s.steps.map((x, i) => (
-          <li key={i} className={`is-${x.state}`}>
+        {shown.map((x, i) => (
+          <li key={from + i} className={`is-${x.state}`}>
             <span className="local-tick" aria-hidden />
-            {x.text}
+            <span className="local-step-text">{x.text}</span>
           </li>
         ))}
       </ul>
     </div>
+  );
+}
+
+/** one of Foundation's own T3 threads opens in T3's tool, at the thread, with T3's own thread list folded */
+function OpenInT3({ s }: { s: LocalSession }) {
+  return (
+    <button type="button" className="local-open" onPointerDown={(e) => e.stopPropagation()} onClick={() => openT3At(s.id)} data-tip={`Open ${s.title} in T3`} data-local-open-t3>
+      Open
+    </button>
   );
 }
 
@@ -157,16 +176,28 @@ function Empty({ children }: { children: ReactNode }) {
 function PreviewCard({ p }: { p: LocalProject }) {
   // a stand-in on #/design is a data: picture; on the grid it's the archive's file
   const src = useFileSrc(p.preview ? (p.preview.fileId.startsWith("data:") ? p.preview.fileId : `/files/${p.preview.fileId}`) : null);
+  // the app itself while its dev server answers (2026-12-09: "the vibe coded app running and building"): a frame of
+  // the address the project declares, on this computer and so opaque (frameSandbox.ts); the picture is a press away
+  const frameCtx = useFrameContext();
+  const [still, setStill] = useState(false);
+  const live = p.server?.live && !still && frameCtx.ready ? frameFor(p.server.url, frameCtx) : null;
   return (
     <div className="local-preview">
       <div className="local-shot">
-        {p.preview ? src ? <img src={src} alt={`The newest screenshot of ${p.name}`} draggable={false} /> : <span className="local-shot-wait" /> : <Empty>No screenshot yet. A session that looks at its work in a browser leaves one here.</Empty>}
+        {live?.ok ? (
+          <iframe className="local-live" src={live.url} title={`${p.name}, running`} sandbox={live.sandbox} allow={frameAllow(live)} loading="lazy" data-local-live />
+        ) : p.preview ? src ? <img src={src} alt={`The newest screenshot of ${p.name}`} draggable={false} /> : <span className="local-shot-wait" /> : <Empty>No screenshot yet. A session that looks at its work in a browser leaves one here.</Empty>}
       </div>
       <div className="local-foot">
         {p.preview && (
           <span className="local-caption" data-tip={p.preview.session}>
             {p.preview.session} · {ago(p.preview.at)}
           </span>
+        )}
+        {p.server?.live && (p.preview || still) && (
+          <button type="button" className="local-flip" onClick={() => setStill((s) => !s)} data-tip={still ? "Show the app, running" : "Show the newest screenshot"}>
+            {still ? "Live" : "Picture"}
+          </button>
         )}
         {p.server && (
           <a className={`local-server${p.server.live ? " is-live" : ""}`} href={p.server.url} target="_blank" rel="noreferrer" data-tip={p.server.live ? `Something answers on :${p.server.port} (${p.server.name}) · open it` : `${p.server.name} on :${p.server.port} isn't answering`}>
@@ -179,48 +210,87 @@ function PreviewCard({ p }: { p: LocalProject }) {
   );
 }
 
-function ProgressCard({ p }: { p: LocalProject }) {
-  if (!p.sessions.length) return <Empty>No sessions in the last few days.</Empty>;
-  const [lead, ...rest] = p.sessions;
+/**
+ * A person's next message to one of Foundation's own T3 threads, from its card: the same route ChatForm's Agents
+ * tab sends with (a person's press, never a viewer's; the server says so again). One line, sent on Enter; what the
+ * server said back stands under it.
+ */
+function Continue({ s }: { s: LocalSession }) {
+  const [text, setText] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [said, setSaid] = useState<{ ok: boolean; text: string } | null>(null);
+  const send = async () => {
+    const t = text.trim();
+    if (!t || busy) return;
+    setBusy(true);
+    setSaid(null);
+    try {
+      await api(`/api/chat/agents/threads/${encodeURIComponent(s.id)}/say`, { method: "POST", json: { text: t } });
+      setText("");
+      setSaid({ ok: true, text: "Sent: it carries on in T3." });
+    } catch (e) {
+      setSaid({ ok: false, text: (e as Error).message });
+    } finally {
+      setBusy(false);
+    }
+  };
   return (
-    <div className="local-progress">
-      <div className="local-session is-lead">
-        <div className="local-session-head">
-          <SourceMark s={lead.source} />
-          <span className="local-title">{lead.title}</span>
-        </div>
-        <div className="local-meta">
-          <StateWord s={lead} />
-          <span>{SOURCE[lead.source]}</span>
-          {lead.worktree && <span className="local-code" data-tip="Runs in a worktree">⑂ {lead.worktree}</span>}
-          {lead.pr && (
-            <a href={lead.pr.url} target="_blank" rel="noreferrer">
-              PR {lead.pr.number} ↗
-            </a>
-          )}
-        </div>
-        <Steps s={lead} />
-        {lead.recap && <p className="local-recap">{lead.recap}</p>}
-      </div>
-      {rest.length > 0 && (
-        <ul className="local-others">
-          {rest.map((s) => {
-            const done = s.steps?.filter((x) => x.state === "done").length ?? 0;
-            return (
-              <li key={s.id} data-tip={s.recap ?? s.title}>
-                <SourceMark s={s.source} />
-                <span className="local-title">{s.title}</span>
-                {s.steps?.length ? (
-                  <span className="local-n">
-                    {done}/{s.steps.length}
-                  </span>
-                ) : null}
-                <StateWord s={s} />
-              </li>
-            );
-          })}
-        </ul>
+    <>
+      <form
+        className="local-continue"
+        onPointerDown={(e) => e.stopPropagation()}
+        onSubmit={(e) => {
+          e.preventDefault();
+          void send();
+        }}
+      >
+        <input value={text} onChange={(e) => (setText(e.target.value), said && !said.ok && setSaid(null))} placeholder={s.state === "working" ? "Tell it something while it works…" : "Ask it to carry on…"} aria-label={`Continue ${s.title} in T3`} aria-describedby={said ? `local-said-${s.id}` : undefined} disabled={busy} data-local-continue />
+        <button type="submit" className="local-send" disabled={busy || !text.trim()} data-tip="Send it the next turn (runs its agent)">
+          {busy ? "…" : "Send"}
+        </button>
+      </form>
+      {said && (
+        <p id={`local-said-${s.id}`} className={`local-said${said.ok ? "" : " is-bad"}`} role="status" data-local-said>
+          {said.text}
+        </p>
       )}
+    </>
+  );
+}
+
+/** one session as a card of its own: the session's live state first, then its plan and its last words */
+function SessionCard({ p, s }: { p: LocalProject; s: LocalSession | undefined }) {
+  const viewer = useUi().role === "viewer";
+  if (!s) return <Empty>This session isn't listed on {p.name} any more.</Empty>;
+  const where = s.worktree ?? s.branch;
+  return (
+    <div className={`local-session is-${s.state}`}>
+      <div className="local-session-head">
+        <span className="local-title" data-tip={s.title}>
+          {s.title}
+        </span>
+        {s.own && <OpenInT3 s={s} />}
+      </div>
+      <div className="local-meta">
+        <StateWord s={s} />
+        {s.state !== "idle" && <span className="local-when">{ago(s.at)}</span>}
+        {s.edits > 0 && <span className="local-n" data-tip="Files it wrote or edited">{s.edits} edited</span>}
+      </div>
+      <Steps s={s} />
+      {s.recap && <p className="local-recap">{s.recap}</p>}
+      <div className="local-foot local-session-foot">
+        {where && (
+          <span className="local-code local-where" data-tip={s.worktree ? `Runs in the worktree ${s.worktree}${s.branch ? ` on ${s.branch}` : ""}` : `On ${s.branch}`}>
+            ⑂ {where}
+          </span>
+        )}
+        {s.pr && (
+          <a className="local-pr" href={s.pr.url} target="_blank" rel="noreferrer noopener" onPointerDown={(e) => e.stopPropagation()}>
+            PR {s.pr.number} ↗
+          </a>
+        )}
+      </div>
+      {s.own && !viewer && <Continue s={s} />}
     </div>
   );
 }
@@ -235,6 +305,11 @@ function ChangesCard({ p }: { p: LocalProject }) {
         {g.ahead > 0 && <span className="local-n" data-tip="Commits not pushed">↑{g.ahead}</span>}
         {g.behind > 0 && <span className="local-n" data-tip="Commits not pulled">↓{g.behind}</span>}
         <span className="local-dirty">{g.dirty ? `${g.dirty} changed` : "clean"}</span>
+        {g.remote && (
+          <a className="local-remote" href={g.remote} target="_blank" rel="noreferrer noopener" data-tip={`${g.remote} · open it`} data-local-remote>
+            {g.remote.replace(/^https:\/\/(www\.)?/, "").replace(/^github\.com\//, "")} ↗
+          </a>
+        )}
       </div>
       {g.files.length > 0 && (
         <ul className="local-files">
@@ -270,19 +345,27 @@ function ChangesCard({ p }: { p: LocalProject }) {
 export function LocalBody({ panel }: { panel: PanelMeta }) {
   const p = useLocalProject(panel.source);
   const watch = useLocalWatchHere();
-  return <LocalCard node={(panel.node as LocalNode | undefined) ?? "progress"} name={panel.name} project={p} watch={watch} />;
+  return <LocalCard node={(panel.node as LocalNode | undefined) ?? "session"} name={panel.name} project={p} sessionId={panel.sessionId} watch={watch} />;
 }
 
+const EYEBROW: Record<Exclude<LocalNode, "session">, string> = { preview: "Preview", changes: "Changes" };
+/** a session card's eyebrow: where it runs, and on what agent */
+const sessionEyebrow = (s: LocalSession | undefined) => (s ? `${SOURCE[s.source]}${s.agent ? ` · ${s.agent}` : ""}` : "Session");
+
 /** a local card's face, given what it shows (the grid's cards, and #/design's stand-ins) */
-export function LocalCard({ node, name, project: p, watch }: { node: LocalNode; name: string; project: LocalProject | undefined; watch: LocalWatch | undefined }) {
+export function LocalCard({ node, name, project: p, sessionId, watch }: { node: LocalNode; name: string; project: LocalProject | undefined; sessionId?: string; watch: LocalWatch | undefined }) {
+  const s = node === "session" ? localSessionOf(p, sessionId) : undefined;
   return (
     <div className={`local-card is-${node}`}>
       <div className="local-head">
-        <span className="local-eyebrow">{node === "preview" ? "Preview" : node === "progress" ? "Progress" : "Changes"}</span>
-        <LocalPill watch={watch} />
+        <span className="local-eyebrow">
+          {node === "session" && s && <SourceMark s={s.source} />}
+          {node === "session" ? sessionEyebrow(s) : EYEBROW[node]}
+        </span>
+        <LocalPill watch={watch} label={node === "session" ? "Local" : undefined} />
       </div>
       <div className="local-body">
-        {!p ? <Empty>Waiting for this computer to say how {name.toLowerCase()} stands.</Empty> : node === "preview" ? <PreviewCard p={p} /> : node === "changes" ? <ChangesCard p={p} /> : <ProgressCard p={p} />}
+        {!p ? <Empty>Waiting for this computer to say how {name.toLowerCase()} stands.</Empty> : node === "preview" ? <PreviewCard p={p} /> : node === "changes" ? <ChangesCard p={p} /> : <SessionCard p={p} s={s} />}
       </div>
     </div>
   );

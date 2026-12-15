@@ -42,8 +42,9 @@ export const SETUP: Record<RemoteOs, SetupStep[]> = {
   ],
   windows: [
     { title: "Join the company tailnet", detail: "Install Tailscale and sign in with the company account. In its tray menu, turn on Run unattended so it's connected before anyone logs in.", link: TAILSCALE },
-    { title: "Install a VNC server", detail: "Windows' own Remote Desktop speaks RDP, which the card doesn't. Install TightVNC (the server part, as a service) and let it add its firewall rule.", link: { label: "Get TightVNC", url: "https://www.tightvnc.com/download.php" } },
-    { title: "Set its password", detail: "In TightVNC Server's settings, set the Primary password (up to 8 characters) and keep the port at 5900. The card asks only for this password, not a Windows user." },
+    { title: "Install a VNC server", detail: "Windows' own Remote Desktop speaks RDP, which the card doesn't. Install TigerVNC's server: the file named tigervnc64-winvnc, not the viewer. In its installer, keep the boxes that register it as a service and start it.", link: { label: "Get TigerVNC", url: "https://sourceforge.net/projects/tigervnc/files/stable/" } },
+    { title: "Set its password", detail: "Start menu → Configure VNC Service → Authentication → Configure: set the password (its first 8 characters count) and keep the port at 5900. The card asks only for this password, not a Windows user." },
+    { title: "Let only the tailnet in", detail: "The installer adds no firewall rule. In Windows Defender Firewall → Advanced settings, add an inbound rule for TCP port 5900 with remote addresses 100.64.0.0/10. In Configure VNC Service → Connections, set the access list to allow 100.64.0.0/10 and refuse the rest." },
     { title: "Keep it reachable", detail: "Settings → System → Power: set Sleep to Never while plugged in. A sleeping PC shows as offline." },
   ],
   linux: [

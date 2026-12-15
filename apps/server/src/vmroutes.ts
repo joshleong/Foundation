@@ -6,6 +6,7 @@ import { canSeeBoard } from "./members.ts";
 import { requireWriter } from "./roles.ts";
 import { uploadVmIso, listFiles } from "./files.ts";
 import { readTailnet, checkScreens, configureRemote, remoteStatus, forgetRemote } from "./tailnet.ts";
+import { setUpShare, shareStatus } from "./screenshare.ts";
 import { configureVm, vmHost, vmStatus, vmAction, vmConsole, runVmCommand, vmCommandResult } from "./localvms.ts";
 
 /** Exported for HTTP tests: the production router installs exactly these handlers. */
@@ -53,6 +54,17 @@ export function registerVmRoutes(r: Router) {
     requirePerson(req, "Checking the tailnet's screens");
     if (!localFeatureAllowed("remotes")) return { available: false, note: hostedFeatureReason("remotes"), peers: {} };
     return checkScreens();
+  });
+  // this computer's own screen, shared to the tailnet (screenshare.ts)
+  r.get("/api/tailnet/share", async (req) => {
+    requirePerson(req, "Checking this computer's screen sharing");
+    if (!localFeatureAllowed("remotes")) return { state: "unsupported", note: hostedFeatureReason("remotes"), setup: { state: "idle" } };
+    return shareStatus();
+  });
+  r.post("/api/tailnet/share/setup", async (req) => {
+    const u = requirePerson(req, "Setting up this computer's screen sharing");
+    requireLocalFeature("remotes");
+    return setUpShare(await readJson(req), u);
   });
   r.post("/api/boards/:id/remotes/:panel/configure", async (req) => { const u = remotePerson(req, "Showing a tailnet computer"); return { remote: await configureRemote(req.params.id, req.params.panel, await readJson(req), u) }; });
   r.get("/api/boards/:id/remotes/:panel", async (req) => { remotePerson(req, "Reading a tailnet computer"); return { remote: await remoteStatus(req.params.id, req.params.panel) }; });

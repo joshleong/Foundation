@@ -59,6 +59,8 @@ export class HttpError extends Error {
   constructor(
     public status: number,
     message: string,
+    /** a short, stable name for why (the client picks its guide card by it; the words stay the message) */
+    public code?: string,
   ) {
     super(message);
   }

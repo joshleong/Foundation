@@ -158,10 +158,12 @@ export interface LaneBox {
  * (a short window, or a section's bar): everything in `rows` rows, the open work (people, agents, behind the
  * scenes) in the first and what was made and said (changes, chat, notes) in the second.
  */
-export function layoutLanes(events: TimelineEvent[], opts: { row?: number; line?: number; gap?: number; rows?: 0 | 1 | 2 } = {}): { lanes: LaneBox[]; height: number } {
+export function layoutLanes(events: TimelineEvent[], opts: { row?: number; line?: number; gap?: number; rows?: 0 | 1 | 2; tall?: number } = {}): { lanes: LaneBox[]; height: number } {
   const row = opts.row ?? 16;
   const line = opts.line ?? 5;
   const gap = opts.gap ?? 3;
+  // the lanes that carry faces and what was made (people, agents, behind the scenes, changes) take `tall` px when they have something
+  const tall = opts.tall ?? row;
   const has = new Set(events.map((e) => timelineLane(e.kind)));
   if (opts.rows === 1 || opts.rows === 2) {
     const rows = opts.rows;
@@ -174,7 +176,7 @@ export function layoutLanes(events: TimelineEvent[], opts: { row?: number; line?
   let y = 0;
   const lanes = TIMELINE_LANES.map((lane) => {
     const empty = !has.has(lane);
-    const h = empty ? line : row;
+    const h = empty ? line : FACE_LANES.has(lane) ? tall : row;
     const box = { lane, y, h, empty };
     y += h + gap;
     return box;
@@ -241,6 +243,124 @@ export function hitMark(marks: Mark[], x: number, y: number, tol = 6): Mark | nu
     }
   }
   return best ?? span;
+}
+
+// ---------- who, and what was made (2026-12-12, Josh: "smaller version of the assets that are created in the timeline or icons … people who show up and collaborate") ----------
+
+/** the lanes whose marks carry a face or a made-chip over the canvas: they are drawn taller */
+export const FACE_LANES: ReadonlySet<TimelineLane> = new Set<TimelineLane>(["people", "agents", "behind", "changes"]);
+
+/** a face or a made-chip drawn over the lanes: where its box is in the track, and what it stands for */
+export interface Overlay {
+  key: string;
+  kind: "face" | "made";
+  lane: TimelineLane;
+  /** px, in the track: its box */
+  x: number;
+  y: number;
+  size: number;
+  event: TimelineEvent;
+  /** marks folded into this one because there was no room for their own (thinned) */
+  hidden: number;
+  /** a made-chip's drawing */
+  glyph?: MadeGlyph;
+}
+
+const actorKey = (e: TimelineEvent) => `${e.actor.kind}:${e.actor.id ?? e.actor.name}`;
+
+/**
+ * A face at the start of each person's or agent's span or cluster (People, Agents, Behind the scenes), thinned so
+ * no two overlap: a mark of the same actor closer than a face to the last one (four faces behind the scenes, where a
+ * run is a spray of steps) joins its cluster; any other that would overlap is counted into the face before it
+ * (`hidden`), never drawn on top of it.
+ */
+export function faceOverlays(marks: Mark[], size = 18, gap = 3): Overlay[] {
+  const out: Overlay[] = [];
+  for (const lane of ["people", "agents", "behind"] as const) {
+    const ms = marks.filter((m) => m.lane === lane).sort((a, b) => a.x0 - b.x0);
+    const near = lane === "behind" ? size * 4 : size;
+    const lastOf = new Map<string, number>();
+    let right = -Infinity;
+    let prev: Overlay | null = null;
+    for (const m of ms) {
+      const who = actorKey(m.event);
+      const last = lastOf.get(who);
+      lastOf.set(who, Math.max(m.x1, m.x0));
+      // the same person or agent again, within a face of where they were: one cluster, one face
+      if (last !== undefined && m.x0 - last < near) continue;
+      // a span's face stands at its start; an instant's is centred on it (and stands in for its mark)
+      const x = Math.max(0, m.x1 > m.x0 + 2 ? m.x0 : m.x0 - size / 2);
+      if (x < right + gap) {
+        if (prev) prev.hidden++;
+        continue;
+      }
+      prev = { key: `f:${m.id}`, kind: "face", lane, x, y: m.y + (m.h - size) / 2, size, event: m.event, hidden: 0 };
+      out.push(prev);
+      right = x + size;
+    }
+  }
+  return out;
+}
+
+/** what was made (`card.add` in Changes) as small chips centred on their mark, thinned by width the same way */
+export function madeOverlays(marks: Mark[], w: number, size = 18, gap = 3): Overlay[] {
+  const out: Overlay[] = [];
+  const ms = marks.filter((m) => m.lane === "changes" && m.event.kind === "card.add").sort((a, b) => a.x0 - b.x0);
+  let right = -Infinity;
+  let prev: Overlay | null = null;
+  for (const m of ms) {
+    const x = clamp(m.x0 - size / 2, 0, Math.max(0, w - size));
+    if (x < right + gap) {
+      if (prev) prev.hidden++;
+      continue;
+    }
+    const d = m.event.data ?? {};
+    prev = { key: `m:${m.id}`, kind: "made", lane: "changes", x, y: m.y + (m.h - size) / 2, size, event: m.event, hidden: 0, glyph: madeGlyph(d.card, d.name) };
+    out.push(prev);
+    right = x + size;
+  }
+  return out;
+}
+
+/** the face or chip under (x, y), if any */
+export function hitOverlay(items: Overlay[], x: number, y: number, pad = 1): Overlay | null {
+  for (let i = items.length - 1; i >= 0; i--) {
+    const o = items[i];
+    if (x >= o.x - pad && x <= o.x + o.size + pad && y >= o.y - pad && y <= o.y + o.size + pad) return o;
+  }
+  return null;
+}
+
+export type MadeGlyph = "note" | "table" | "picture" | "video" | "sound" | "map" | "chat" | "cad" | "doc" | "file" | "link" | "app" | "machine" | "agent" | "grid" | "card";
+const CAD = /\.(3mf|stl|step|stp|obj|f3d|iges|igs|glb|gltf|ply|dxf|scad)$/i;
+const PIC = /\.(png|jpe?g|gif|webp|avif|svg|heic)$/i;
+const DOC = /\.(pdf|docx?|txt|md|csv|xlsx?)$/i;
+
+/** the small drawing for a card that was made, from the server's word for its kind (and a file's name) */
+export function madeGlyph(card: unknown, name: unknown): MadeGlyph {
+  const k = typeof card === "string" ? card : "";
+  const n = typeof name === "string" ? name : "";
+  if (k === "note" || k === "table" || k === "map" || k === "link" || k === "app" || k === "machine" || k === "grid") return k;
+  if (k === "image") return "picture";
+  if (k === "video" || k === "video note") return "video";
+  if (k === "audio" || k === "audio note") return "sound";
+  if (k === "chat" || k === "huddle") return "chat";
+  if (k === "agent" || k === "ask") return "agent";
+  if (k === "cad") return "cad";
+  if (k === "file") return CAD.test(n) ? "cad" : PIC.test(n) ? "picture" : DOC.test(n) ? "doc" : "file";
+  return "card";
+}
+
+/** the event before or after t (null: now) that Step goes to; past the last, now (null) */
+export function stepEvent(events: TimelineEvent[], t: number | null, dir: -1 | 1, from: number, to: number): number | null | undefined {
+  const at = t ?? to;
+  let best: number | undefined;
+  for (const e of events) {
+    if (e.at < from || e.at > to) continue;
+    if (dir < 0 ? e.at < at - 250 && (best === undefined || e.at > best) : e.at > at + 250 && (best === undefined || e.at < best)) best = e.at;
+  }
+  if (best === undefined) return dir > 0 && t !== null ? null : undefined;
+  return best;
 }
 
 /** changes per step, scaled 0..1 against the busiest step (the track's texture) */

@@ -2,19 +2,164 @@
    the spare ones fold into More, and More opens a sheet of tiles, each a picture
    of what the tool makes and a sentence on it. DESIGN.md "Section header". */
 
-/* a hairline only between groups that hold something */
+/* the groups are set apart by room, not ruled off (App.css .section-tools) */
 .section-tools .sec-group + .sec-group {
   border-left: none;
 }
-.section-tools .sec-group:not(:empty) ~ .sec-group:not(:empty) {
-  border-left: 1px solid var(--line);
+
+/* The section's foot bar (SectionTools.tsx SectionFoot; 2026-12-09, Josh: "separate the vm and the open app … into a
+   bottom bar for the section"): what runs in the section. It is the section's carrier at its bottom edge, the head's
+   height and type ("make the section header and footer a bit larger and more legible"), and it pushes up out from
+   behind that edge with the head while the section's menu is pressed (a clip on the foot alone, no fade). */
+.section-foot {
+  position: absolute;
+  left: -1px;
+  right: -1px;
+  bottom: -1px;
+  z-index: 3;
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  height: calc(var(--sec-foot, 48px) + 1px);
+  padding: 0 var(--space-3);
+  border-radius: 0 0 var(--radius-pane) var(--radius-pane);
+  background: var(--carrier);
+  clip-path: inset(100% 0 0 0);
+  visibility: hidden;
+  transition:
+    clip-path var(--dur-quick) var(--ease-out-soft),
+    visibility 0s linear var(--dur-quick);
 }
-/* while its sheet is open the bar stays, though the pointer is on the sheet */
-.section-tools.is-sheet {
-  opacity: 1;
-  translate: 0 0;
-  pointer-events: auto;
-  transition-delay: 0s;
+.section-card > .section-foot.is-out {
+  clip-path: inset(0);
+  visibility: visible;
+  transition:
+    clip-path var(--dur-quick) var(--ease-out-soft),
+    visibility 0s;
+}
+/* a wire dragged or the section carried: the foot is away */
+body.is-connecting .section-foot,
+.section-card.section-dragging > .section-foot {
+  clip-path: inset(100% 0 0 0);
+  visibility: hidden;
+}
+@media (prefers-reduced-motion: reduce) {
+  .section-card > .section-foot,
+  .section-card > .section-foot.is-out {
+    transition: none;
+  }
+}
+.sec-foot-tool,
+.sec-word {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-3);
+  height: 32px;
+  padding: 0 var(--space-4) 0 var(--space-3);
+  border: 0;
+  border-radius: var(--radius-card);
+  background: transparent;
+  color: var(--ink-soft);
+  font: 600 var(--text-14) / 20px var(--font-sans);
+  white-space: nowrap;
+  cursor: pointer;
+  transition: transform var(--dur-press) var(--ease-out-soft);
+}
+.sec-foot-glyph {
+  display: inline-grid;
+  place-items: center;
+  width: 16px;
+  font-size: var(--text-16);
+}
+.sec-foot-glyph svg,
+.section-head .sec-tool > svg,
+.section-head .sec-face-btn > svg {
+  width: 16px;
+  height: 16px;
+}
+/* Archive and Delete, last on the head, in words: Delete in the bad colour, and it asks first */
+.section-tools .sec-group.sec-ends {
+  gap: var(--space-1);
+}
+.sec-word.sec-delete {
+  color: var(--color-bad);
+}
+@media (hover: hover) {
+  .sec-word:not(:disabled):hover {
+    background: color-mix(in srgb, var(--color-frost) 8%, transparent);
+    color: var(--ink);
+  }
+  .sec-word.sec-delete:not(:disabled):hover {
+    background: color-mix(in srgb, var(--color-bad) 12%, transparent);
+    color: var(--color-bad);
+  }
+}
+.sec-word:not(:disabled):active {
+  transform: scale(0.97);
+}
+.sec-word:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+.sec-word:focus-visible {
+  outline: 2px solid var(--color-pulse);
+  outline-offset: 1px;
+}
+/* the marks on the head read at the head's measure: 28 px, 14 px words, at the soft ink (AA on the carrier) */
+.section-head .sec-agents-chip {
+  height: 28px;
+  padding: 0 var(--space-4) 0 var(--space-3);
+  color: var(--ink-soft);
+  font: 600 var(--text-14) / 1 var(--font-sans);
+}
+@media (hover: hover) {
+  .sec-foot-tool:hover {
+    background: color-mix(in srgb, var(--color-frost) 8%, transparent);
+    color: var(--ink);
+  }
+}
+.sec-foot-tool.is-on {
+  background: color-mix(in srgb, var(--color-frost) 8%, transparent);
+  color: var(--ink);
+}
+.sec-foot-tool:active {
+  transform: scale(0.97);
+}
+.sec-foot-tool:focus-visible {
+  outline: 2px solid var(--color-pulse);
+  outline-offset: 1px;
+}
+
+/* Sections picked together (store pickSection): each wears the selection ring (.ctx-active) and nothing else
+   (design/sections.md). The bar that acts on them floats over the grid (PickedSections.tsx). */
+.picked-bar {
+  position: absolute;
+  left: 50%;
+  bottom: 72px;
+  translate: -50% 0;
+  z-index: 30;
+  display: flex;
+  align-items: center;
+  gap: var(--space-1);
+  height: 40px;
+  padding: 0 var(--space-2) 0 var(--space-4);
+  border-radius: var(--radius-pill);
+  color: var(--ink);
+  font: 600 var(--text-13) / 1 var(--font-sans);
+  white-space: nowrap;
+}
+.picked-bar-n {
+  margin-right: var(--space-2);
+  font-variant-numeric: tabular-nums;
+}
+.picked-bar .f-pill[disabled] {
+  opacity: 0.5;
+  cursor: default;
+}
+.picked-bar-why {
+  color: var(--color-dim);
+  font-weight: 500;
+  margin-right: var(--space-2);
 }
 
 .sec-tool.sec-more {
@@ -214,8 +359,8 @@
   text-overflow: ellipsis;
 }
 .section-header > .section-coords,
-.section-header > .sec-layout,
-.section-header > .section-tools {
+.section-head > .sec-layout,
+.section-head > .section-tools {
   flex: none;
 }
 
@@ -430,6 +575,51 @@
   font-weight: 500;
   color: var(--ink-faint);
 }
+/* Host an app: the company's own apps from their recipes, under the VMs (hostedapps.ts) */
+.vm-hosted-none {
+  padding: 6px 8px 8px;
+  font-size: var(--text-12);
+  color: var(--ink-faint);
+}
 .tool-sheet.vm-menu.is-static {
   max-width: 340px;
+}
+
+.picked-bar {
+  pointer-events: auto;
+}
+
+/* ==== Inside the section, pushed in (2026-12-10, Josh: "should still be part of the larger section card … actually
+   push back into the section, and zoom out the section contents just a little bit to maintain the same perspective";
+   then "The zooming is actually too aggressive, and the menu is too large, let's remove the ribbon element and make it
+   one line again, but keep the slight zoom effect, let's not have it an actual spring but just animate it so that it
+   lands softly"). The one-line head and the foot push in from the panel's edges, nothing goes past them, and the
+   paper under the name row zooms out from its top a little (--sec-fit, SectionView: no further than 98%); what still
+   doesn't fit runs under the foot and is cut at the panel's edge. It eases in and settles, no spring. ==== */
+.section-card.section-card.is-chrome-open:not(.is-mini, .expanded) > .section-body.section-body:not(:has(.hosted-app)) {
+  translate: 0 var(--sec-head, 48px);
+  scale: var(--sec-fit, 1);
+  transform-origin: 50% 0;
+  clip-path: inset(0 0 var(--sec-clip, 0px) 0);
+}
+.section-card > .section-body {
+  transition:
+    translate var(--dur-pane) var(--ease-out-soft),
+    scale var(--dur-pane) var(--ease-out-soft),
+    clip-path var(--dur-pane) var(--ease-out-soft);
+}
+@media (prefers-reduced-motion: reduce) {
+  .section-card > .section-body {
+    transition: none;
+  }
+}
+
+/* a very narrow head (under 400 px): Archive and Delete keep their marks and drop their words, so the line stays
+   inside the section (their names are in their tips and labels) */
+@container sechead (max-width: 400px) {
+  .section-head .sec-ends .sec-word {
+    gap: 0;
+    padding: 0 6px;
+    font-size: 0;
+  }
 }

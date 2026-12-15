@@ -16,23 +16,15 @@
  */
 
 import { pageInBrowser, type LinkDoc, type Port } from "@foundation/protocol";
+import { portAt } from "./carries";
+import { centreOf, type CentreObject, type NeuronCentre } from "./centre";
 
 export type NeuronSubject = { kind: "grid" } | { kind: "section"; id: string } | { kind: "card"; id: string };
 
-/** a card as the model needs it (any object on the board) */
-export interface NeuronObject {
-  id: string;
+/** a card as the model needs it (any object on the board): what it is, its ports, and what it holds (centre.ts) */
+export interface NeuronObject extends CentreObject {
   sectionId: string;
-  name: string;
-  kind: "table" | "map" | "note" | "media" | "panel";
-  /** a panel's own kind: app, connector, machine … */
-  panel?: string;
-  connector?: string;
-  url?: string;
   via?: string;
-  mcp?: string;
-  ports?: Port[];
-  outputs?: Record<string, unknown>;
   fromMachine?: unknown;
 }
 export interface NeuronSection {
@@ -46,6 +38,8 @@ export interface NeuronSnapshot {
   sections: Record<string, NeuronSection>;
   objects: NeuronObject[];
   links: LinkDoc[];
+  /** a table's rows as they would leave it (centre.ts tableRowsOf, from the workbook); absent: not known here */
+  rowsOf?: (tableId: string) => string[][];
 }
 
 /** one end of a lane: a card (or a section standing as a wire's end), and where it sits */
@@ -102,6 +96,8 @@ export interface NeuronModel {
   openOut: NeuronOpenPort[];
   systems: NeuronSystem[];
   inside: number;
+  /** a card: itself in small, and what it sends and takes, typed (centre.ts) */
+  centre?: NeuronCentre;
   /** the subject isn't on the board (removed meanwhile) */
   missing?: boolean;
 }
@@ -133,14 +129,8 @@ export function sectionTree(sections: Record<string, NeuronSection>, id: string)
 
 const kindOf = (o: NeuronObject) => (o.kind === "panel" ? (o.panel ?? "app") : o.kind);
 
-/** a port's name on a card that has no port list (a table's rows or cell, a note's text) */
-function portName(o: NeuronObject | undefined, port: string): { name: string; type?: string } {
-  const p = o?.ports?.find((x) => x.id === port);
-  if (p) return { name: p.name, type: p.type };
-  if (o?.kind === "table") return { name: port === "rows" ? "rows" : port, type: "data" };
-  if (o?.kind === "note") return { name: "text", type: "text" };
-  return { name: port };
-}
+/** a wire's end, named and typed by carries.ts: a panel's port, a table's rows or cell, a note's text, a section's */
+const portName = (o: NeuronObject | undefined, isSection: boolean, port: string, dir: "in" | "out") => portAt(o?.kind ?? (isSection ? "section" : undefined), port, dir, o?.ports);
 
 export function buildNeuron(snap: NeuronSnapshot, subject: NeuronSubject): NeuronModel {
   const byId = new Map(snap.objects.map((o) => [o.id, o]));
@@ -192,8 +182,8 @@ export function buildNeuron(snap: NeuronSnapshot, subject: NeuronSubject): Neuro
     }
     const from = byId.get(l.from.panel);
     const to = byId.get(l.to.panel);
-    const src = portName(from, l.from.port);
-    const dst = portName(to, l.to.port);
+    const src = portName(from, !!snap.sections[l.from.panel], l.from.port, "out");
+    const dst = portName(to, !!snap.sections[l.to.panel], l.to.port, "in");
     const lane: NeuronLane = {
       id: l.id,
       dir: a ? "out" : "in",
@@ -235,7 +225,9 @@ export function buildNeuron(snap: NeuronSnapshot, subject: NeuronSubject): Neuro
           ? `${/^[aeiou]/i.test(kindOf(insideCards[0])) ? "An" : "A"} ${kindOf(insideCards[0])} card${secName(insideCards[0].sectionId) ? ` in ${secName(insideCards[0].sectionId)}` : ""}`
           : "";
 
-  return { subject, board: snap.board, title, what, cards: insideCards.map((o) => end(o.id)), inputs, outputs, openIn, openOut, systems, inside: within, ...(missing ? { missing } : {}) };
+  const centre = subject.kind === "card" && insideCards[0] ? centreOf(insideCards[0], { byId, links: snap.links, rowsOf: snap.rowsOf }) : undefined;
+
+  return { subject, board: snap.board, title, what, cards: insideCards.map((o) => end(o.id)), inputs, outputs, openIn, openOut, systems, inside: within, ...(centre ? { centre } : {}), ...(missing ? { missing } : {}) };
 }
 
 /** a subject as a short key (the view's identity, and its place in session storage) */
@@ -247,4 +239,45 @@ export const subjectKey = (s: NeuronSubject) => (s.kind === "grid" ? "grid" : `$
  */
 export function mcpAddress(server: string, board: string, mode: "all" | "code" = "all"): string {
   return `${server.replace(/\/$/, "")}/mcp?board=${encodeURIComponent(board)}${mode === "code" ? "&mode=code" : ""}`;
+}
+
+/**
+ * A blank template (2026-12-08, Josh: "neuron view doesn't have the inputs and outputs visible when the section is
+ * blank, but it should show the blank templates, and allow you to select a neuron or primitive in neuron view, or
+ * have the agent help you build one"). A side of a section with nothing on it is not left empty: it offers what
+ * could stand there, each a primitive the grid already has. Picked, it is made in the section and from then on is
+ * an ordinary card (the template is gone, its node is the card's).
+ *
+ *   in:  what could feed the section: an app or link, a file's rows or model, a company system (a connector);
+ *   out: what it could give: a table of rows, a map of what has a place, a note of words.
+ *
+ * `make` names the primitive, never how it is made: the view holds the grid's own ways of adding one.
+ */
+export type NeuronMake = "app" | "file" | "connector" | "table" | "map" | "note";
+export interface NeuronTemplate {
+  id: string;
+  side: "in" | "out";
+  make: NeuronMake;
+  name: string;
+  /** the type its road and tag wear (DESIGN §5.1.7) */
+  type: string;
+  says: string;
+}
+const TEMPLATES: NeuronTemplate[] = [
+  { id: "blank:in:app", side: "in", make: "app", name: "An app or link", type: "json", says: "A live page or app. Its repo, MCP and ports are found from its address." },
+  { id: "blank:in:file", side: "in", make: "file", name: "A file", type: "data", says: "A CSV's rows, a CAD model, a PDF or a video, dropped in from this computer." },
+  { id: "blank:in:connector", side: "in", make: "connector", name: "A company system", type: "bom", says: "FactoryForm, BomForm, Vision: read where it lives, with the lists it can give." },
+  { id: "blank:out:table", side: "out", make: "table", name: "A table", type: "data", says: "Rows other cards can read by a wire, or leave as CSV." },
+  { id: "blank:out:map", side: "out", make: "map", name: "A map", type: "geo", says: "What has a place, drawn from a table's rows." },
+  { id: "blank:out:note", side: "out", make: "note", name: "A note", type: "text", says: "Words: a brief, a decision, a summary an agent keeps." },
+];
+/**
+ * The templates a subject's empty sides offer: a section's only (a card is one primitive already, and a grid adds by
+ * its sections). A side with anything on it (a wire, an open port, a system reached) offers none.
+ */
+export function blankTemplates(m: NeuronModel): NeuronTemplate[] {
+  if (m.subject.kind !== "section" || m.missing) return [];
+  const inEmpty = m.inputs.length + m.openIn.length + m.systems.length === 0;
+  const outEmpty = m.outputs.length + m.openOut.length === 0 && !m.systems.some((s) => s.outlets) && !m.cards.some((c) => c.kind === "table");
+  return TEMPLATES.filter((t) => (t.side === "in" ? inEmpty : outEmpty));
 }

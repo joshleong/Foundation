@@ -1,6 +1,9 @@
 import { memo, useEffect, useMemo, useRef, useState } from "react";
+import type { MenuItem } from "./menuLayout";
 import type { Placeholder } from "@foundation/protocol";
 import { AgentPill } from "../characters/AgentPill";
+import { Face } from "./Face";
+import { usePlacedBy } from "../lib/placedBy";
 import { ChannelNubs } from "./ChannelNubs";
 import {
   NoteMeta,
@@ -65,8 +68,9 @@ function warmNoteEditor() {
  *   only your own typing. Which side shows is this window's, not the board's:
  *   one person can read the markdown while another writes the formatted text.
  *   Esc, ⌘↵ or the button again goes back. A viewer can look, not write.
- * - **Background** takes the paper from behind the note, or gives it back
- *   (`bare`, kept on the card): the words stand on the section itself.
+ * - **Background**, an eye beside full screen, takes the paper from behind the
+ *   note, or gives it back (`bare`, kept on the card): the words stand on the
+ *   section itself.
  *
  * How large its text is set (`size`) is in the toolbar, with the other
  * formatting.
@@ -97,36 +101,24 @@ export const NoteView = memo(function NoteView({ note, pos, isActive, getScale }
             )
         : undefined;
 
-  const bar = (
-    <>
-      {canWrite && (
-        <button
-          className={"icon-btn note-bare-btn" + (note.bare ? " is-on" : "")}
-          aria-pressed={!!note.bare}
-          aria-label="No background"
-          data-tip={note.bare ? "Show the background" : "Hide the background"}
-          onClick={() => setNoteBare(note.id, !note.bare)}
-        >
-          <BareGlyph off={!!note.bare} />
-        </button>
-      )}
-      {note.ref && pageRow && (
-        <button className="icon-btn note-open-btn" aria-label={`Open ${pageRow.name}`} data-tip="Open the page" onClick={() => openGrid(note.ref!)}>
-          <PageGlyph />
-        </button>
-      )}
-      {!note.ref && <button
-        className={"icon-btn note-md-btn" + (source ? " is-on" : "")}
-        aria-pressed={source}
-        aria-label="Markdown"
-        data-tip={source ? "Back to the formatted text" : canWrite ? "Write it as markdown" : "See its markdown"}
-        onPointerEnter={() => void loadNoteEditor().catch(() => {})}
-        onClick={() => setSource((s) => !s)}
-      >
-        <MarkdownGlyph />
-      </button>}
-    </>
-  );
+  // a note's bar is its name, full screen, ⋯ and ✕ (2026-12-10, Josh: "let's keep the header as simple and essential on
+  // notes as possible"): its markdown and its page are in the ⋯ menu, with Neuron view, and Grid or Free float. Its
+  // background is on the bar, an eye beside full screen (2026-12-11, Josh: "should be top level by full-screen")
+  const barMenu = (): MenuItem[] => [
+    ...(note.ref && pageRow ? [{ icon: "▤", label: `Open ${pageRow.name}`, action: () => openGrid(note.ref!) }] : []),
+    ...(!note.ref
+      ? [
+          {
+            icon: "M↓",
+            label: source ? "Back to the formatted text" : canWrite ? "Write it as markdown" : "See its markdown",
+            action: () => {
+              void loadNoteEditor().catch(() => {});
+              setSource((x) => !x);
+            },
+          },
+        ]
+      : []),
+  ];
 
   const placeholder = (note as { placeholder?: Placeholder }).placeholder;
   return (
@@ -141,7 +133,8 @@ export const NoteView = memo(function NoteView({ note, pos, isActive, getScale }
       onMove={(x, y) => moveNote(note.id, x, y)}
       onResize={(dw, dh) => resizeNote(note.id, note.w + dw, note.h + dh)}
       onRemove={() => removeNote(note.id)}
-      headerExtras={bar}
+      barMenu={barMenu}
+      headerExtras={canWrite ? <BareButton bare={!!note.bare} onClick={() => setNoteBare(note.id, !note.bare)} /> : undefined}
       onRename={rename}
       bodyClass="note-body"
       // schema 7: a card the migration kept but no client draws yet (floor plan, camera feed, board jump, …) is a
@@ -150,9 +143,7 @@ export const NoteView = memo(function NoteView({ note, pos, isActive, getScale }
     >
       <div style={{ ["--h" as string]: `${note.h}px` }} className="note-inner card-fill" data-size={note.size ?? "m"} data-tbi-kind={placeholder?.kind}>
         <ChannelNubs id={note.id} />
-        {note.createdBy && !source && (
-          <AgentPill name={note.createdBy} tip={`Written by ${note.createdBy}, an agent`} />
-        )}
+        {!source && <NoteByline note={note} />}
         {!source && carets.length > 0 && (
           <div className="note-writers" aria-label="Writing here now">
             {dedupe(carets).map((c) => (
@@ -183,6 +174,24 @@ export const NoteView = memo(function NoteView({ note, pos, isActive, getScale }
   );
 });
 
+/**
+ * Whose note it is (2026-12-12, Josh: "people notes that are associated with their identity and profile picture"): an
+ * agent's, its pill in violet, as before; a person's, their face (their photo, or their initials on their colour) and
+ * their name, quiet, at the same place. Who it is is the server's word (`placed`, from the session that put it here;
+ * an agent's from its seat), never the note's own words.
+ */
+function NoteByline({ note }: { note: NoteMeta }) {
+  const put = usePlacedBy(note.id);
+  if (note.createdBy) return <AgentPill name={note.createdBy} tip={`Written by ${note.createdBy}, an agent`} />;
+  if (!put) return null;
+  return (
+    <span className="card-maker has-face is-person" data-tip={`Written by ${put.name}`} data-note-by={put.name}>
+      <Face who={{ kind: "person", id: put.by, name: put.name }} size={18} tip={false} />
+      {put.name}
+    </span>
+  );
+}
+
 const stroke = { fill: "none", stroke: "currentColor", strokeWidth: 1.3, strokeLinecap: "round", strokeLinejoin: "round" } as const;
 
 /** a note page: a sheet with its corner turned, and lines */
@@ -205,13 +214,25 @@ export function MarkdownGlyph() {
   );
 }
 
-/** a card's paper: a sheet, dashed where the paper has been taken away */
+/**
+ * Seeing through a card to the section (2026-12-11, Josh: "should have a eye icon with dashed lines"): an eye, its lids
+ * in the dashes a card without paper is drawn in; its pupil fills while the paper is away.
+ */
 export function BareGlyph({ off }: { off: boolean }) {
   return (
-    <svg width="14" height="14" viewBox="0 0 14 14" aria-hidden {...stroke}>
-      <rect x="1.75" y="1.75" width="10.5" height="10.5" rx="2" strokeDasharray={off ? "2 2.2" : undefined} />
-      <path d="M4.4 5.2h5.2M4.4 7h5.2M4.4 8.8h3.2" />
+    <svg width="16" height="14" viewBox="0 0 16 14" aria-hidden {...stroke}>
+      <path d="M1.2 7C2.9 4.1 5.2 2.6 8 2.6S13.1 4.1 14.8 7C13.1 9.9 10.8 11.4 8 11.4S2.9 9.9 1.2 7Z" strokeDasharray="2.1 1.75" />
+      <circle cx="8" cy="7" r="1.9" fill={off ? "currentColor" : "none"} />
     </svg>
+  );
+}
+
+/** a card's background, hidden and shown: the same eye on a note's bar and a chat card's */
+export function BareButton({ bare, onClick, ...data }: { bare: boolean; onClick(): void } & { [k: `data-${string}`]: string | boolean | undefined }) {
+  return (
+    <button type="button" className={"icon-btn note-bare-btn" + (bare ? " is-on" : "")} aria-pressed={bare} aria-label="No background" data-tip={bare ? "Show the background" : "Hide the background"} data-card-bare onClick={onClick} {...data}>
+      <BareGlyph off={bare} />
+    </button>
   );
 }
 

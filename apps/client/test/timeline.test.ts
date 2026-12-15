@@ -6,7 +6,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import type { TimelineEvent } from "@foundation/protocol";
-import { clampT, densityLevels, hitMark, layoutLanes, LEAD, marksOf, MAX_UNKNOWN, MIN_SPAN, momentAround, openingRange, playRate, rangeBounds, rangeClipped, RANGE_MS, sampleAt, sectionMoment, spanWords, stepMs, tickLabel, tOf, ticks, whenWords, xOf } from "../src/timeline/logic";
+import { clampT, densityLevels, faceOverlays, FACE_LANES, hitMark, hitOverlay, madeGlyph, madeOverlays, stepEvent, layoutLanes, LEAD, marksOf, MAX_UNKNOWN, MIN_SPAN, momentAround, openingRange, playRate, rangeBounds, rangeClipped, RANGE_MS, sampleAt, sectionMoment, spanWords, stepMs, tickLabel, tOf, ticks, whenWords, xOf } from "../src/timeline/logic";
 
 const NOW = Date.UTC(2026, 10, 25, 14, 0);
 const H = 3_600_000;
@@ -209,4 +209,73 @@ test("the moment in words", () => {
   assert.match(whenWords(today), /^Today, \d\d:\d\d$/);
   assert.match(whenWords(today - 3 * 24 * H), /\d\d:\d\d$/);
   assert.doesNotMatch(whenWords(today - 3 * 24 * H), /^Today/);
+});
+
+// ---------- 2026-12-12: who and what over the lanes, and the step between changes ----------
+
+test("the face lanes are drawn taller when they have something; the others keep their row", () => {
+  const events = [ev("person.here", NOW - H, { end: NOW - H / 2 }), ev("chat.message", NOW - H / 3)];
+  const { lanes } = layoutLanes(events, { row: 14, tall: 22, line: 5, gap: 4 });
+  const by = Object.fromEntries(lanes.map((l) => [l.lane, l]));
+  assert.equal(by.people.h, 22);
+  assert.equal(by.chat.h, 14, "chat carries no face");
+  assert.equal(by.agents.h, 5, "an empty lane is still a line");
+  assert.ok(FACE_LANES.has("changes") && !FACE_LANES.has("notes"));
+});
+
+test("a face at the start of each person's or agent's cluster, never two on top of each other", () => {
+  const ada = { kind: "person" as const, id: "u_ada", name: "Ada", color: "var(--viz-1)" };
+  const kai = { kind: "person" as const, id: "u_kai", name: "Kai", color: "var(--viz-3)" };
+  const wren = { kind: "agent" as const, id: "wren", name: "Wren" };
+  const from = NOW - H;
+  const events = [
+    ev("person.here", from + 0.1 * H, { actor: ada, end: from + 0.2 * H }),
+    ev("person.here", from + 0.2005 * H, { actor: ada, end: from + 0.3 * H }), // Ada again, right after: one cluster
+    ev("person.here", from + 0.105 * H, { actor: kai, end: from + 0.25 * H }), // Kai inside Ada's face: counted, not drawn
+    ev("person.here", from + 0.6 * H, { actor: kai, end: from + 0.7 * H }),
+    ev("agent.run", from + 0.4 * H, { actor: wren, end: from + 0.5 * H }),
+  ];
+  const { lanes } = layoutLanes(events, { row: 14, tall: 22 });
+  const marks = marksOf(events, lanes, from, NOW, 1000, NOW);
+  const faces = faceOverlays(marks, 18);
+  const people = faces.filter((f) => f.lane === "people");
+  assert.deepEqual(people.map((f) => f.event.actor.name), ["Ada", "Kai"]);
+  assert.equal(people[0].hidden, 1, "Kai's overlapping start folds into Ada's face");
+  assert.equal(faces.filter((f) => f.lane === "agents").length, 1);
+  for (let i = 1; i < people.length; i++) assert.ok(people[i].x >= people[i - 1].x + 18, "no overlap");
+  const lane = lanes.find((l) => l.lane === "people")!;
+  assert.equal(people[0].y, lane.y + (lane.h - 18) / 2, "centred in its lane");
+  assert.equal(hitOverlay(faces, people[1].x + 9, people[1].y + 9)?.key, people[1].key);
+  assert.equal(hitOverlay(faces, people[1].x + 40, people[1].y + 9), null);
+});
+
+test("what was made: a chip per card added, thinned by width, drawn for its kind", () => {
+  const from = NOW - H;
+  const adds = Array.from({ length: 40 }, (_, k) => ev("card.add", from + (k / 40) * H, { object: `c${k}`, data: { card: k % 2 ? "table" : "note", name: `Card ${k}` } }));
+  const { lanes } = layoutLanes(adds, { row: 14, tall: 22 });
+  const wide = madeOverlays(marksOf(adds, lanes, from, NOW, 2000, NOW), 2000, 18);
+  assert.equal(wide.length, 40, "room for every one");
+  const narrow = madeOverlays(marksOf(adds, lanes, from, NOW, 300, NOW), 300, 18);
+  assert.ok(narrow.length < 40 && narrow.length >= 10, `${narrow.length} chips in 300 px`);
+  assert.equal(narrow.reduce((n, o) => n + 1 + o.hidden, 0), 40, "every card is a chip or counted in one");
+  for (let i = 1; i < narrow.length; i++) assert.ok(narrow[i].x >= narrow[i - 1].x + 18);
+  assert.ok(narrow.every((o) => o.x >= 0 && o.x + 18 <= 300), "inside the track");
+  assert.equal(madeGlyph("note", "Brief"), "note");
+  assert.equal(madeGlyph("image", "x"), "picture");
+  assert.equal(madeGlyph("file", "shroud-revC.3mf"), "cad");
+  assert.equal(madeGlyph("file", "spec.pdf"), "doc");
+  assert.equal(madeGlyph("chat", "#fan"), "chat");
+  assert.equal(madeGlyph("audio note", ""), "sound");
+  assert.equal(madeGlyph("something new", ""), "card");
+});
+
+test("step goes to the change before or after; past the last is now", () => {
+  const from = NOW - H;
+  const events = [ev("card.add", from + 100_000), ev("card.edit", from + 200_000), ev("card.remove", from + 300_000)];
+  assert.equal(stepEvent(events, null, -1, from, NOW), from + 300_000, "from now, back to the last change");
+  assert.equal(stepEvent(events, from + 300_000, -1, from, NOW), from + 200_000);
+  assert.equal(stepEvent(events, from + 100_000, -1, from, NOW), undefined, "nothing before the first");
+  assert.equal(stepEvent(events, from + 150_000, 1, from, NOW), from + 200_000);
+  assert.equal(stepEvent(events, from + 300_000, 1, from, NOW), null, "after the last: now");
+  assert.equal(stepEvent(events, null, 1, from, NOW), undefined, "at now there is nothing after");
 });

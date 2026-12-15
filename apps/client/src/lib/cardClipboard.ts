@@ -171,7 +171,7 @@ function copyCard(o: AnyObject | null, cut: boolean): { marker: string; words: s
   }
   const cells: Record<string, string> = {};
   if ("cols" in o) for (const [k, c] of workbook.getTable(o.id)?.cells ?? []) if (c.raw) cells[k] = c.raw;
-  const r = clipOf(o, cells);
+  const r = clipOf(o, cells, activeBoard()?.cadNotes(o.id));
   if ("refuse" in r) {
     toast(r.refuse, "warn");
     return null;
@@ -251,6 +251,7 @@ function paste(clip: Clip) {
     tableNames: Object.values(getState().tables).map((t) => t.name),
   });
   putCards(pasted, sec.id);
+  for (const p of pasted) if (p.drawn) activeBoard()?.bringCadNotes(p.card.id, p.drawn);
   const one = pasted.length === 1 ? pasted[0].card : null;
   toast(`Pasted ${one ? one.name || kindWord(one) : `${pasted.length} cards`}${clip.cards.some((c) => c.kind === "panel" && c.card.feed) ? " · unlinked from its app: it keeps its last model" : ""}`);
 }

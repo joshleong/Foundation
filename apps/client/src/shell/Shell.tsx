@@ -65,6 +65,8 @@ import { TimelineLayer } from "../timeline/TimelineBar";
 import { toggleGridTimeline } from "../timeline/model";
 import { activeBoard, joinBoard, onBoardChange } from "../sync/board";
 import { PingHost } from "../chat/PingPicker";
+import { ShareHost } from "../chat/Share";
+import { AgentProfileHost } from "../chat/AgentProfile";
 // M1: surfaces with no flowform-server backend are grayed out, "To be implemented" (src/backend)
 import { ToBeImplemented, ToBeImplementedPane } from "../backend/ToBeImplemented";
 // M2: a room is drawn from its Foundation board (read-only); RoomState says what the grid can't
@@ -313,7 +315,8 @@ export function Shell({ user, route, titleActive = true }: { user: UserInfo; rou
   const inChat = place.kind === "chat";
   useLayoutEffect(() => {
     // entering ChatForm from anywhere folds the menu to its rail (2026-12-07); opened there by hand, it stays until the person leaves
-    if (getUi().inChat !== inChat) setUi(inChat ? { inChat, chatRail: true } : { inChat });
+    // in ChatForm itself the right panel's ChatForm tab steps away: the place is the conversation (2026-12-09)
+    if (getUi().inChat !== inChat) setUi(inChat ? { inChat, chatRail: true, ...(getUi().tool === "chat" ? { tool: null } : {}) } : { inChat });
   }, [inChat]);
 
   // a phone: a pane is a sheet over the place, so going somewhere puts it away
@@ -401,6 +404,8 @@ export function Shell({ user, route, titleActive = true }: { user: UserInfo; rou
       <Toast />
       <RemoteSetupNudge />
       <PingHost />
+      <ShareHost me={user} />
+      <AgentProfileHost user={user} />
 
       <input
         ref={fileRef}

@@ -1,4 +1,4 @@
-import { CHAT_MESSAGE_MIME, noteFromMessage, type DraggedMessage } from "../chat/chatDrop";
+import { CHAT_MESSAGE_MIME, landingOf, type DraggedMessage } from "../chat/chatDrop";
 import { CHAT_REMOTE } from "../chat/server";
 import { fetchFile } from "../lib/api";
 import { SectionCouncilChip } from "../characters/SectionCouncilChip";
@@ -8,12 +8,16 @@ import { LocalSectionChip } from "../panels/LocalView";
 import { openCouncil } from "../lib/councilOpen";
 import { Suspense, lazy, memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { AnimatePresence, motion } from "motion/react";
-import type { GridTracks } from "@foundation/protocol";
+import type { GridTracks, SectionMode } from "@foundation/protocol";
+import { SECTION_MODE_INFO, modeInfo } from "../lib/sectionModes";
+import { FlowBar, FlowScroller } from "./FlowScroll";
 import {
   CONTENT_PAD,
   SECTION_HEADER,
   Section,
   addNote,
+  addMedia,
+  renameNote,
   getState,
   cellAtWorld,
   edgeAtWorld,
@@ -28,6 +32,8 @@ import {
   pinnedScale,
   sectionFlow,
   sideSized,
+  gridSized,
+  inGrid,
   type AnyObject,
   setActiveObject,
   liveFit,
@@ -47,6 +53,8 @@ import {
 } from "../state/store";
 import { useDockGuide } from "../lib/dockGuide";
 import { DockGuides } from "./DockGuides";
+import { FlowLattice } from "./FlowLattice";
+import { SectionLayoutEditor } from "./SectionLayoutEditor";
 import { Spring, presets } from "../physics/spring";
 import { TableView } from "./TableView";
 // MapLibre is ~1 MB: load it only when a board has a map
@@ -60,6 +68,7 @@ import { SectionCrew } from "./SectionCrew";
 import { isHostable } from "@foundation/protocol";
 import { getObject, isPanel } from "../state/store";
 import { ingest, ingestDrop } from "../lib/ingest";
+import "../lib/fileDrag";
 import { SectionEmpty } from "../panels/SectionEmpty";
 import { SectionStartPicker, addSectionAs, startAt, type AddSide } from "./SectionStartPicker";
 import { isFirstSection, sectionStartKind, useEmptyCardWhere, useSectionStartDefault, type SectionStart } from "../lib/sectionStart";
@@ -68,15 +77,16 @@ import { SectionRewind } from "../panels/ReplayView";
 import { TimelinePast } from "../timeline/TimelinePast";
 import { SectionClock, SectionTimeline } from "../timeline/SectionTimeline";
 import { NoteRecorderHost } from "../notes/NoteRecorder";
-import { toast } from "../state/ui";
+import { toast, useUi } from "../state/ui";
 import { activeBoard } from "../sync/board";
 import { NOTE_PAGE_MIME, placeNote } from "../notes/noteSync";
 import { openContextMenu } from "./ContextMenu";
-import { sectionMenuItems } from "./sectionMenu";
-import { SectionTools } from "./SectionTools";
+import { pickedSectionsMenu, sectionBarMenuItems, sectionMenuItems } from "./sectionMenu";
+import { SectionFoot, SectionTools, SectionToolsGlyph, hasSectionFoot } from "./SectionTools";
+import { archivePlan, archiveSection, revealInFlow, inFlow, modeOf, pickSection, setSectionChrome, setSectionMode, sideOf } from "../state/store";
 import { cap, cardMenuItems, kindWord } from "./cardMenu";
 import { countRender } from "../state/renders";
-import { askGrid, gridOfSection, makeSectionAGrid, openAsGrid, putGridBack, staysBehind, useGridAsk } from "../lib/subgrid";
+import { askGrid, gridOfSection, makeSectionAGrid, putGridBack, staysBehind, useGridAsk } from "../lib/subgrid";
 import { openGrid } from "../lib/grids";
 
 interface Props {
@@ -122,6 +132,16 @@ export const SectionView = memo(function SectionView({
   const contentRef = useRef<HTMLDivElement>(null);
   const fileRef = useRef<HTMLInputElement>(null);
   const [renaming, setRenaming] = useState(false);
+  // the cells card, opened by pressing Grid while it is on
+  const [cellsOpen, setCellsOpen] = useState(false);
+  const closeCells = useCallback(() => setCellsOpen(false), []);
+  // Esc leaves the name as it was: the field's blur (it is unmounted with the caret in it) must not keep the words
+  const renameDropped = useRef(false);
+  const endRename = (value: string | null) => {
+    if (value !== null && !renameDropped.current) renameSection(section.id, value);
+    renameDropped.current = value === null;
+    setRenaming(false);
+  };
   const [confirming, setConfirming] = useState(false);
   const [dropping, setDropping] = useState(false);
   // the layout tools folded into one button on a narrow section: whether that button has them out
@@ -160,9 +180,8 @@ export const SectionView = memo(function SectionView({
     d.startX = e.clientX;
     d.startY = e.clientY;
     d.target = null;
-    try {
-      (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
-    } catch { /* synthetic */ }
+    // the header takes the pointer only once this is a drag (onSectionHeaderMove): captured on the press, the click
+    // that follows went to the header, not the name, and the name never opened to be edited
   }, [section.id, section.virtual, mini]);
 
   const onSectionHeaderMove = useCallback(
@@ -174,6 +193,9 @@ export const SectionView = memo(function SectionView({
       if (!d.dragging) {
         if (Math.hypot(dx, dy) < 7) return; // preserve click / double-click
         d.dragging = true;
+        try {
+          (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
+        } catch { /* synthetic */ }
         cardRef.current?.classList.add("section-dragging");
       }
       const s = getScale();
@@ -231,14 +253,36 @@ export const SectionView = memo(function SectionView({
       return m;
     },
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [objects, view.availW, view.sides, section.id],
+    [objects, view.availW, view.sides, view.carry, section.id, section.layout],
   );
   // the cards docked to a side of the section: the scale each is drawn at there (store flowAt), and a getScale
   // for each that holds still between renders (a card's props don't change when a neighbour moves)
   const sideK = useMemo(() => sectionFlow(section.id).scale, [view.sides, objects, section.id]); // eslint-disable-line react-hooks/exhaustive-deps
+  // Grid, Flow or Free (an app that fills the section, or a grid of sections, has none)
+  const mode: SectionMode = host || isGrid ? "grid" : modeOf(section);
+  // where a carried card lands, and a Grid section's cells with where the next card goes (FlowLattice)
+  const laid = !host && !isGrid && !mini;
+  const lattice = useMemo(() => (laid ? sectionFlow(section.id).lattice : null), [laid, mode, objects, view.availW, view.sides, view.carry, section.id, section.layout]); // eslint-disable-line react-hooks/exhaustive-deps
+  // a Flow section: the room its cards wrap in and each one's foot, for its scroll bar and what is below
+  const flowRoom = useMemo(() => {
+    if (mode !== "flow") return null;
+    const f = sectionFlow(section.id);
+    const bottoms = objects.filter((o) => inFlow(o, section)).map((o) => CONTENT_PAD + (f.pos.get(o.id)?.y ?? 0) + (f.size.get(o.id)?.h ?? objectPixelSize(o).h));
+    return { room: f.room, bottoms };
+  }, [mode, objects, view.availW, view.sides, view.carry, view.overflow, section]); // eslint-disable-line react-hooks/exhaustive-deps
   const sideScales = useRef(new Map<string, { k: number; get: () => number }>());
   // a card made the section's height at its side: the same object between renders while neither it nor the height changes
   const sideCards = useRef(new Map<string, { of: AnyObject; as: AnyObject }>());
+  const gridCards = useRef(new Map<string, { of: AnyObject; as: AnyObject }>());
+  // the cards in the cells first, then those lying over them, the frontmost last (2026-12-13, Josh: "bring the object
+  // you are holding to the forefront"; ObjectBaseDoc.z)
+  // Which is in front is a z-index on each, never the order they are in the page: a card picked up comes to the front,
+  // and moving its element to do that let go of the pointer that was carrying it (2026-12-14: a card not already in
+  // front could not be picked up in a Free section)
+  const rank = useMemo(() => {
+    const over = objects.filter((o) => !inGrid(o, section)).sort((a, b) => (a.z ?? 0) - (b.z ?? 0) || a.bornAt - b.bornAt);
+    return new Map(over.map((o, i) => [o.id, i]));
+  }, [objects, section]);
   // where a carried card can dock in here (lib/dockGuide.ts)
   const dock = useDockGuide(section.id);
 
@@ -299,6 +343,20 @@ export const SectionView = memo(function SectionView({
     window.addEventListener("pointercancel", release);
   }, [section.id]);
 
+  // The body never scrolls by itself (App.css: it clips). Where an engine still scrolls a clipping box to show what
+  // took focus inside it, that scroll is undone. In a Flow section the card that takes focus (a caret put in one
+  // below the fold, Tab into it) is brought into view by the flow's own scroll
+  const onBodyScroll = useCallback((e: React.UIEvent<HTMLDivElement>) => {
+    const el = e.currentTarget;
+    if (e.target !== el || (!el.scrollTop && !el.scrollLeft)) return;
+    el.scrollTop = 0;
+    el.scrollLeft = 0;
+  }, []);
+  const onBodyFocus = useCallback((e: React.FocusEvent<HTMLDivElement>) => {
+    const held = (e.target as HTMLElement).closest<HTMLElement>(".flow-scroller > .obj-slot[data-obj-id]");
+    if (held?.dataset.objId) revealInFlow(held.dataset.objId);
+  }, []);
+
   // the cards that don't fit (only once it has stopped shrinking)
   const hidden = useMemo(() => {
     if (!clipped) return 0;
@@ -347,14 +405,21 @@ export const SectionView = memo(function SectionView({
       if ((e.target as HTMLElement).closest(".obj-slot")) return;
       e.preventDefault();
       e.stopPropagation();
+      const el = ((e.currentTarget as HTMLElement).closest(".section-card") ?? e.currentTarget) as HTMLElement;
+      // several picked together: the menu is about them all (merge, split)
+      const picked = getState().pickedSections;
+      if (view.picked && picked.length > 1) return openContextMenu(e.clientX, e.clientY, pickedSectionsMenu(picked), { kind: "Sections", name: `${picked.length} picked`, el });
       setActiveSection(section.id);
+      // over its bar the menu is the section's own features; over its paper, what can be put there
+      if ((e.target as HTMLElement).closest(".section-header, .section-head, .section-foot"))
+        return openContextMenu(e.clientX, e.clientY, sectionBarMenuItems(section, { host, hostable, isOpen, isGrid, canRemove, rename: () => setRenaming(true) }), { kind: isGrid ? "Section grid" : "Section", name: `${sectionPlace(section)} · ${section.name}`, el });
       openContextMenu(e.clientX, e.clientY, sectionMenuItems(section, worldPoint(e.clientX, e.clientY), { host, hostable, isOpen, isGrid, canRemove, upload: () => fileRef.current?.click(), screen: { x: e.clientX, y: e.clientY } }), {
         kind: isGrid ? "Section grid" : "Section",
         name: `${sectionPlace(section)} · ${section.name}`,
         el: (e.currentTarget as HTMLElement).closest(".section-card") ?? e.currentTarget,
       });
     },
-    [section.id, canRemove, host, hostable, worldPoint, section, isOpen, isGrid],
+    [section.id, canRemove, host, hostable, worldPoint, section, isOpen, isGrid, view.picked],
   );
 
   // ----- right-click on a card: the card's own menu (components/cardMenu.ts) -----
@@ -396,22 +461,75 @@ export const SectionView = memo(function SectionView({
 
   const sectionCtx = active && view.sectionFocus;
 
+  // ----- the section's head and foot (2026-12-09, Josh: "when you click the menu option the menu pushes out from the
+  // back and makes the section slightly smaller to accommodate"): out only while its menu is pressed, one section at a
+  // time in this window. At rest the section is its panel: name, place, count, and top right the menu -----
+  const viewer = useUi().role === "viewer";
+  const chromeOpen = view.chromeOpen && !mini;
+  const footOut = chromeOpen && !isGrid && hasSectionFoot({ host, viewer });
+  const menuRef = useRef<HTMLButtonElement>(null);
+  const plan = mini ? null : archivePlan(section.id);
+  const archiveWhy = plan && "why" in plan ? plan.why : null;
+  const archive = () => {
+    if (archiveSection(section.id)) toast(`${section.name} is archived, every card kept. Restore it from the grid's ⓘ`, "ok");
+  };
+  // Its tools come out only from its menu, top right (2026-12-10, Josh: "the section menu is triggering randomly, let's
+  // make it trigger on the drop down icon on the top right side"; it had come out on a rest of the pointer): a press
+  // puts the head and foot out and the next press, or Esc, puts them away. They stay inside the section (2026-12-10,
+  // Josh: "should still be part of the larger section card … actually push back into the section, and zoom out the
+  // section contents just a little bit to maintain the same perspective"): the head and foot push in from its edges
+  // and what's on it zooms out to the room left (--sec-fit, section-tools.css), so all of it still shows.
+  // the zoom while the head and foot are in: the room they leave over its height, but only a little: never below 98%
+  // (2026-12-10, Josh: "Stop at 95%", then "The zooming is actually too aggressive … keep the slight zoom effect");
+  // what still doesn't fit runs under the foot at the bottom, clipped at the panel's edge
+  // (--sec-clip, in the paper's own px), so the cards near its top stay in view
+  useLayoutEffect(() => {
+    const el = cardRef.current;
+    if (!el) return;
+    if (!chromeOpen) {
+      el.style.removeProperty("--sec-fit");
+      el.style.removeProperty("--sec-clip");
+      return;
+    }
+    const cs = getComputedStyle(el);
+    const head = parseFloat(cs.getPropertyValue("--sec-head")) || 48;
+    const foot = footOut ? parseFloat(cs.getPropertyValue("--sec-foot")) || 48 : 0;
+    const h = el.offsetHeight;
+    const fit = h > 0 ? Math.max(0.98, Math.min(1, (h - head - foot) / h)) : 1;
+    el.style.setProperty("--sec-fit", fit.toFixed(4));
+    el.style.setProperty("--sec-clip", `${Math.max(0, h - (h - head) / fit).toFixed(1)}px`);
+  }, [chromeOpen, footOut, rect.h]);
+  const closeChrome = (e: React.KeyboardEvent) => {
+    if (e.key !== "Escape" || !chromeOpen) return;
+    e.stopPropagation();
+    setSectionChrome(null);
+    menuRef.current?.focus();
+  };
+
   return (
     <motion.div
       ref={cardRef}
       className={
         "section-card" +
         (active ? " active" : "") +
-        (sectionCtx ? " ctx-active" : "") +
+        (sectionCtx || view.picked ? " ctx-active" : "") +
+        (view.picked ? " is-picked" : "") +
+        (mode === "free" ? " is-free" : "") +
+        (mode === "flow" ? " is-flow" : "") +
         (dropping ? " dropping" : "") +
         (expanded ? " expanded" : "") +
         (isGrid ? " is-grid" : "") +
         (isOpen ? " is-open" : "") +
         (mini ? " is-mini" : "") +
+        (chromeOpen ? " is-chrome-open" : "") +
+        (footOut ? " has-foot-out" : "") +
         (confirmingActive || gridAsk ? " confirming" : "")
       }
       data-section-id={mini ? undefined : section.id}
       data-mini-section-id={mini ? section.id : undefined}
+      data-chrome={mini ? undefined : chromeOpen ? "open" : "rest"}
+      data-sec-mode={mini || host || isGrid ? undefined : mode}
+      data-flow-more={mode === "flow" && view.overflow > 0 ? "" : undefined}
       style={{ left: rect.x, top: rect.y, width: rect.w, height: rect.h }}
       initial={{ opacity: 0, scale: 0.92 }}
       animate={{ opacity: 1, scale: 1 }}
@@ -419,8 +537,22 @@ export const SectionView = memo(function SectionView({
       onPointerDown={(e) => {
         // clicks on primitives set the object context themselves
         if ((e.target as HTMLElement).closest(".obj-slot")) return;
+        // Shift picks sections together, blank or filled (store pickSection); a plain press lets the others go
+        if (e.button === 0 && e.shiftKey && !mini && !isOpen && !(e.target as HTMLElement).closest("input, textarea, [contenteditable]")) {
+          e.preventDefault();
+          return pickSection(section.id);
+        }
+        if (e.button === 0) pickSection(null, "clear");
+        // a right press on one of several picked keeps them picked: the menu is theirs
+        if (e.button === 2 && view.picked) return;
         setActiveSection(section.id);
       }}
+      onPointerMove={mini ? undefined : markNearEdge}
+      onPointerLeave={
+        mini
+          ? undefined
+          : clearNearEdge
+      }
       onContextMenu={mini ? undefined : onSectionContextMenu}
       onDoubleClick={
         mini
@@ -445,7 +577,8 @@ export const SectionView = memo(function SectionView({
       {/* the agents at work in here, right above the section: up while the pointer is on it, or pinned */}
       {!mini && <SectionCrew sectionId={section.id} sectionName={section.name} />}
 
-      {/* header — drag it to move the section to another grid cell */}
+      {/* the face's top edge: its name, place and count, and top right the menu. Drag it to move the
+          section to another grid cell; while the head is out it moves in by the head's height (App.css) */}
       <div
         className="section-header"
         style={{ height: SECTION_HEADER }}
@@ -453,6 +586,7 @@ export const SectionView = memo(function SectionView({
         onPointerMove={onSectionHeaderMove}
         onPointerUp={onSectionHeaderUp}
         onPointerCancel={onSectionHeaderUp}
+        onKeyDown={closeChrome}
         onDoubleClick={(e) => {
           if (mini || (e.target as HTMLElement).closest("button, input")) return;
           requestSnap({ kind: "section", id: section.id });
@@ -464,20 +598,23 @@ export const SectionView = memo(function SectionView({
             defaultValue={section.name}
             autoFocus
             spellCheck={false}
+            aria-label="Section name"
+            size={Math.max(8, section.name.length + 2)}
+            onFocus={(e) => {
+              renameDropped.current = false;
+              e.target.select();
+            }}
+            onPointerDown={(e) => e.stopPropagation()}
+            onDoubleClick={(e) => e.stopPropagation()}
             onKeyDown={(e) => {
               e.stopPropagation();
-              if (e.key === "Enter") {
-                renameSection(section.id, (e.target as HTMLInputElement).value);
-                setRenaming(false);
-              } else if (e.key === "Escape") setRenaming(false);
+              if (e.key === "Enter") endRename((e.target as HTMLInputElement).value);
+              else if (e.key === "Escape") endRename(null);
             }}
-            onBlur={(e) => {
-              renameSection(section.id, e.target.value);
-              setRenaming(false);
-            }}
+            onBlur={(e) => endRename(e.target.value)}
           />
         ) : (
-          <button className="section-name" onClick={() => !moveDrag.current.justDragged && setRenaming(true)} data-tip="Rename · drag to move">
+          <button className="section-name" onClick={(e) => !moveDrag.current.justDragged && !e.shiftKey && setRenaming(true)} data-tip="Rename · drag to move" data-section-name>
             {host && <span className="section-app-glyph">{PANEL_GLYPH[host.panel]}</span>}
             {section.name}
           </button>
@@ -501,32 +638,55 @@ export const SectionView = memo(function SectionView({
             than the window is off screen; this end is where the name is read) */}
         {!mini && <SectionClock sectionId={section.id} variant="rest" />}
 
-        {/* at rest, what a section is: somewhere agents build with you, and a grid of its own to open */}
+        {/* top right of the face: the menu that puts the head and foot out. Archive is on the head, beside Delete
+            (2026-12-10, Josh: "remove the archive button from the default top right of the section") */}
         {!mini && (
-          <span className="section-rest">
-            {localKey && <LocalSectionChip projectKey={localKey} />}
-            <SectionCouncilChip sectionId={section.id} sectionName={section.name} />
-            <button type="button" className="sec-agents-chip sec-neuron-chip" data-tip={`Neuron view: what flows into and out of ${section.name}, and what it could give`} aria-label={`Neuron view of ${section.name}`} data-sec-neuron onClick={() => openNeuron({ kind: "section", id: section.id })}>
-              <NeuronGlyph size={13} />
-              In · out
-            </button>
-            {(!host || childGrid) && (
-              <button
-                type="button"
-                className={"sec-rest-open" + (isOpen || isGrid || childGrid ? "" : " is-make")}
-                data-tip={isOpen ? "Back up a level" : childGrid ? "Open the grid" : isGrid ? "Open its grid" : "Open as its own grid: it becomes a grid inside this one"}
-                aria-label={isOpen ? "Back up a level" : childGrid ? "Open the grid" : isGrid ? "Open its grid" : "Open as its own grid"}
-                onClick={() => (isOpen ? levelUp() : isGrid ? openLevel(section.id) : openAsGrid(section.id, host))}
-              >
-                {isOpen ? "⤡" : "▦"}
-              </button>
+          <div className="sec-face-tools">
+            {!host && !isGrid && (
+              <LaySwitch
+                mode={mode}
+                onPick={(m) => {
+                  setCellsOpen(false);
+                  setSectionMode(section.id, m);
+                }}
+                disabled={!!activeBoard()?.isReadOnly}
+                cells={{ open: cellsOpen, toggle: () => setCellsOpen((o) => !o) }}
+              />
             )}
-          </span>
+            {!host && !isGrid && mode === "grid" && <SectionLayoutEditor sectionId={section.id} layout={section.layout} disabled={!!activeBoard()?.isReadOnly} open={cellsOpen} onClose={closeCells} />}
+            <button
+              ref={menuRef}
+              type="button"
+              className={"sec-face-btn sec-menu" + (chromeOpen ? " is-on" : "")}
+              data-tip={chromeOpen ? "Put the section's tools away  Esc" : "Section tools"}
+              aria-label="Section tools"
+              aria-expanded={chromeOpen}
+              aria-controls={`sec-head-${section.id}`}
+              data-sec-menu
+              onClick={() => setSectionChrome(chromeOpen ? null : section.id)}
+            >
+              <SectionToolsGlyph />
+            </button>
+          </div>
         )}
+      </div>
 
-        {/* the section's shape, on the left after its name: split it, fit it to the screen, open it as a grid.
-            On a narrow section they fold into one button (a container query, App.css) */}
-        {!mini && (
+      {/* the head: grey, out from behind the panel's top while the menu is pressed, with the section's shape, what you
+          add, its marks, and Archive and Delete. Its own pointer handlers move the section as the name row does */}
+      {!mini && (
+        <div
+          id={`sec-head-${section.id}`}
+          className="section-head"
+          inert={!chromeOpen}
+          data-section-head
+          onPointerDown={onSectionHeaderDown}
+          onPointerMove={onSectionHeaderMove}
+          onPointerUp={onSectionHeaderUp}
+          onPointerCancel={onSectionHeaderUp}
+          onKeyDown={closeChrome}
+        >
+          {/* the section's shape, first on the head: split it, fit it to the screen, open it as a grid, how its cards
+              lie. On a narrow section they fold into one button (a container query, App.css) */}
           <div className={"sec-layout" + (layoutOut ? " is-out" : "")} role="toolbar" aria-label={`${section.name} layout`}>
             <button
               type="button"
@@ -552,22 +712,32 @@ export const SectionView = memo(function SectionView({
               {childGrid && !isOpen && tool("Put the grid back into this section", "⤓", () => askGrid(section.id, "back"))}
             </div>
           </div>
-        )}
 
-        {/* the rest wait in the top-right corner until the pointer is on the section */}
-        {/* on a narrow section the ones it can spare fold into More (SectionTools.tsx) */}
-        {!mini && (
+          {/* what you add, the section's marks, then Archive and Delete; on a narrow section the ones it can spare fold
+              into More (SectionTools.tsx) */}
           <SectionTools
             section={section}
             host={host}
             hostable={hostable}
             isOpen={isOpen}
             canRemove={canRemove}
+            archiveWhy={archiveWhy}
             upload={() => fileRef.current?.click()}
             onRemove={() => setConfirming(true)}
+            onArchive={archive}
+            marks={
+              <span className="section-rest">
+                {localKey && <LocalSectionChip projectKey={localKey} />}
+                <SectionCouncilChip sectionId={section.id} sectionName={section.name} />
+                <button type="button" className="sec-agents-chip sec-neuron-chip" data-tip={`Neuron view: what flows into and out of ${section.name}, and what it could give`} aria-label={`Neuron view of ${section.name}`} data-sec-neuron onClick={() => openNeuron({ kind: "section", id: section.id })}>
+                  <NeuronGlyph size={16} />
+                  In · out
+                </button>
+              </span>
+            }
           />
-        )}
-      </div>
+        </div>
+      )}
 
       {/* remove confirmation */}
       <AnimatePresence>
@@ -672,7 +842,7 @@ export const SectionView = memo(function SectionView({
       />
 
       {/* the nested grid, fitted to the body — the wheel goes straight through to the board */}
-      <div className="section-body" onPointerDownCapture={onBodyPointerDown}>
+      <div className="section-body" onPointerDownCapture={onBodyPointerDown} onScroll={onBodyScroll} onFocus={onBodyFocus}>
         {isGrid && (
           <MiniGrid
             grid={grids[section.id]}
@@ -689,7 +859,17 @@ export const SectionView = memo(function SectionView({
             <TableView table={pinned} framePos={PIN_POS} isActive={view.activeObjectId === pinned.id} getScale={getPinnedScale} />
           </div>
         )}
-        <div ref={contentRef} className={`section-content${dock ? " is-docking" : ""}`}>
+        <div ref={contentRef} className={`section-content${dock ? " is-docking" : ""}${view.carry ? " is-carrying" : ""}`}>
+          {/* a Grid section's cells; a Free one draws only where a card carried in from another section will stand */}
+          {lattice && (mode === "grid" || (mode === "free" && lattice.carry)) && <FlowLattice lattice={lattice} height={(rect.h - SECTION_HEADER) / Math.max(0.01, fit)} />}
+          {/* what letting go here does, said while a card is carried over the section (2026-12-13, Josh: "It could be more
+              clear as to when something is in grid mode or free mode") */}
+          {!mini && !host && !isGrid && (
+            <span className={"sec-mode-chip is-" + mode} aria-hidden data-sec-mode-chip={mode} style={{ transform: `scale(${1 / Math.max(0.2, fit)})` }}>
+              <LayGlyph mode={mode} />
+              {modeInfo(mode).drop}
+            </span>
+          )}
           {dock && !mini && <DockGuides guide={dock} />}
           {/* a clock card off "now": this section as it was, for this viewer only (ReplayView.tsx) */}
           {!mini && <SectionRewind sectionId={section.id} />}
@@ -697,19 +877,30 @@ export const SectionView = memo(function SectionView({
           {!mini && <TimelinePast sectionId={section.id} />}
           {/* the voice and video note recorder, when it's open for this section (drawn on the screen, not the grid) */}
           {!mini && <NoteRecorderHost sectionId={section.id} />}
-          {objects.map((own) => {
+          {(() => {
+            // a Flow section's wrapped cards go into its scroller; the ones pinned to a side stay outside it
+            const card = (own: AnyObject) => {
             let o = own;
-            if (own.side && !own.float) {
+            const pinSide = sideOf(own, section);
+            if (!pinSide && (inGrid(own, section) || mode === "flow")) {
+              // in the cells: drawn the size of the cells it covers; in a flow, no wider than its room (the same object
+              // while that doesn't change)
+              const sized = gridSized(own);
+              const held = gridCards.current.get(own.id);
+              if (sized === own) o = own;
+              else if (held && held.of === own && (held.as as { w: number }).w === (sized as { w: number }).w && (held.as as { h: number }).h === (sized as { h: number }).h) o = held.as;
+              else gridCards.current.set(own.id, { of: own, as: (o = sized) });
+            } else if (pinSide) {
               const sized = sideSized(own);
               const held = sideCards.current.get(own.id);
               if (sized === own) o = own;
-              else if (held && held.of === own && "h" in held.as && "h" in sized && held.as.h === sized.h) o = held.as;
+              else if (held && held.of === own && "h" in held.as && "h" in sized && held.as.h === sized.h && (held.as as { w: number }).w === (sized as { w: number }).w) o = held.as;
               else sideCards.current.set(own.id, { of: own, as: (o = sized) });
             }
             const at = layout.get(o.id) ?? { x: o.x, y: o.y };
             const isObjActive = view.activeObjectId === o.id;
             // docked to a side: its slot stands where the flow put it and scales it; the card inside is at the slot's corner
-            const k = o.side && !o.float ? sideK.get(o.id) : undefined;
+            const k = pinSide ? sideK.get(o.id) : undefined;
             const pos = k ? PIN_POS : at;
             let getContentScale = getFlowScale;
             if (k) {
@@ -722,8 +913,10 @@ export const SectionView = memo(function SectionView({
                 key={o.id}
                 className={k ? "obj-slot side-slot" : "obj-slot"}
                 data-obj-id={o.id}
-                data-side={k ? o.side : undefined}
-                style={k ? { left: CONTENT_PAD + at.x, top: CONTENT_PAD + at.y, transform: `scale(${k})` } : { left: CONTENT_PAD, top: CONTENT_PAD }}
+                data-side={k ? pinSide : undefined}
+                data-float={mode !== "flow" && o.float && !inGrid(o, section) ? "" : undefined}
+                data-free={mode === "free" || (mode === "grid" && o.float && o.free) ? "" : undefined}
+                style={k ? { left: CONTENT_PAD + at.x, top: CONTENT_PAD + at.y, transform: `scale(${k})` } : ({ left: CONTENT_PAD, top: CONTENT_PAD, "--rank": rank.get(o.id) ?? 0 } as React.CSSProperties)}
                 onContextMenu={mini ? undefined : (e) => onCardContextMenu(e, o.id)}
               >
                 {child}
@@ -756,8 +949,26 @@ export const SectionView = memo(function SectionView({
             return slot(
               <MediaView item={o} pos={pos} isActive={isObjActive} getScale={getContentScale} />,
             );
-          })}
+            };
+            const stay: React.ReactNode[] = [];
+            const wrapped: React.ReactNode[] = [];
+            for (const own of objects) (mode === "flow" && !sideOf(own, section) ? wrapped : stay).push(card(own));
+            return (
+              <>
+                {mode === "flow" && (
+                  <FlowScroller sectionId={section.id} overflow={view.overflow}>
+                    {lattice?.carry && <FlowLattice lattice={lattice} height={(rect.h - SECTION_HEADER) / Math.max(0.01, fit)} />}
+                    {wrapped}
+                  </FlowScroller>
+                )}
+                {stay}
+              </>
+            );
+          })()}
         </div>
+
+        {/* a Flow section's own scroll bar, and how many cards are below with the key that reaches them */}
+        {flowRoom && !mini && <FlowBar sectionId={section.id} fit={fit} overflow={view.overflow} viewH={view.viewH} room={flowRoom.room} bottoms={flowRoom.bottoms} />}
 
         {/* a read-only board (a viewer, or a flowform-server room) offers none of the ways to add work */}
         {objects.length === 0 && !host && !pinned && !isGrid && !mini && (emptyWhere === "every" || isFirst) && !activeBoard()?.isReadOnly && (
@@ -792,6 +1003,9 @@ export const SectionView = memo(function SectionView({
           getScale={getScale}
         />
       )}
+
+      {/* the foot bar: a VM, an app or page, out from behind the bottom edge with the head (SectionTools.tsx) */}
+      {!mini && !isGrid && <SectionFoot section={section} host={host} hostable={hostable} open={footOut} />}
 
       {/* the section's own timeline, unfolding from under its header (timeline/SectionTimeline.tsx) */}
       {!mini && <SectionTimeline sectionId={section.id} />}
@@ -852,6 +1066,30 @@ function MiniGrid({
 
 /** a pinned card sits at its section body's own corner */
 const PIN_POS = { x: 0, y: 0 };
+
+/** how close (screen px, inside or out) the pointer comes to an edge before that edge's + shows */
+const NEAR_EDGE_PX = 40;
+/** the edge the pointer is near, written straight to the section's dataset (no render per move) */
+function markNearEdge(e: React.PointerEvent<HTMLElement>) {
+  const el = e.currentTarget;
+  if (e.buttons) return; // a drag or a press in progress keeps what it had
+  const r = el.getBoundingClientRect();
+  const d: Array<[AddSide, number]> = [
+    ["right", Math.abs(r.right - e.clientX)],
+    ["below", Math.abs(r.bottom - e.clientY)],
+    ["left", Math.abs(e.clientX - r.left)],
+    ["above", Math.abs(e.clientY - r.top)],
+  ];
+  let near: AddSide | null = null;
+  let best = NEAR_EDGE_PX;
+  for (const [side, dist] of d) if (dist <= best) [near, best] = [side, dist];
+  if (near) {
+    if (el.dataset.nearEdge !== near) el.dataset.nearEdge = near;
+  } else if (el.dataset.nearEdge) delete el.dataset.nearEdge;
+}
+function clearNearEdge(e: React.PointerEvent<HTMLElement>) {
+  delete e.currentTarget.dataset.nearEdge;
+}
 
 const ADD_EDGES: Array<{ side: AddSide; label: string }> = [
   { side: "right", label: "Add a section to the right" },
@@ -1018,6 +1256,76 @@ export function FitGlyph() {
 }
 
 /** the layout tools folded into one: a section split in two, with a caret */
+/**
+ * How a section's cards lie, on its face beside the menu (2026-12-11, Josh: "they should be modes of layout on the board
+ * that you can switch in between them, let's bring this back as a top level feature"; three since 2026-12-14: "let's
+ * make that a three mode option, show exactly which mode is selected"): Grid, where each card makes room for the
+ * others; Flow, where they wrap like a page and the section scrolls; Free, where each stands where it is put. The one
+ * in force is filled with the select colour and keeps its word at any width; rolling over Grid shows the grid it
+ * would lay (FlowLattice, App.css).
+ */
+export function LaySwitch({ mode, onPick, disabled, cells, modes = SECTION_MODE_INFO }: { mode: SectionMode; onPick: (mode: SectionMode) => void; disabled?: boolean; /** Grid pressed again opens its cells card (SectionLayoutEditor) */ cells?: { open: boolean; toggle: () => void }; /** the modes offered (this build's, unless said) */ modes?: typeof SECTION_MODE_INFO }) {
+  return (
+    <span className="sec-face-lay" role="radiogroup" aria-label="Layout" data-sec-lay-mode={mode}>
+      {modes.map((m) => {
+        const on = m.mode === mode;
+        // Grid in force carries its cells card: pressed again, it opens
+        const more = on && m.mode === "grid" && !!cells;
+        return (
+          <button
+            key={m.mode}
+            type="button"
+            role="radio"
+            className={"sec-face-lay-opt" + (on ? " is-on" : "") + (more ? " has-cells" : "") + (more && cells.open ? " is-open" : "")}
+            aria-checked={on}
+            aria-expanded={more ? cells.open : undefined}
+            disabled={disabled}
+            data-tip={more ? (cells.open ? "Put the cells away  Esc" : "Grid: its cells, how many across, the gap, Tidy") : m.tip}
+            data-sec-lay={m.mode}
+            data-sec-layout-btn={more ? "" : undefined}
+            onClick={() => (more ? cells.toggle() : on ? undefined : onPick(m.mode))}
+          >
+            <LayGlyph mode={m.mode} />
+            <span>{m.label}</span>
+            {more && (
+              <svg className="sec-lay-chev" width="8" height="8" viewBox="0 0 8 8" fill="none" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+                <path d="M1.5 3 4 5.5 6.5 3" />
+              </svg>
+            )}
+          </button>
+        );
+      })}
+    </span>
+  );
+}
+
+/** a section's mode: four even tiles (Grid); a narrow and a wide one, and a third wrapped onto the next row (Flow); two overlapping (Free) */
+export function LayGlyph({ mode = "grid" }: { mode?: SectionMode }) {
+  return (
+    <svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.4" strokeLinejoin="round" aria-hidden>
+      {mode === "flow" ? (
+        <>
+          <rect x="2" y="2.5" width="3.5" height="4.5" rx="1" />
+          <rect x="7.5" y="2.5" width="6.5" height="4.5" rx="1" />
+          <rect x="2" y="9" width="8.5" height="4.5" rx="1" />
+        </>
+      ) : mode === "free" ? (
+        <>
+          <rect x="2" y="2.5" width="7.5" height="6" rx="1" />
+          <rect x="6.5" y="7" width="7.5" height="6.5" rx="1" />
+        </>
+      ) : (
+        <>
+          <rect x="2" y="2" width="5" height="5" rx="1" />
+          <rect x="9" y="2" width="5" height="5" rx="1" />
+          <rect x="2" y="9" width="5" height="5" rx="1" />
+          <rect x="9" y="9" width="5" height="5" rx="1" />
+        </>
+      )}
+    </svg>
+  );
+}
+
 export function LayoutGlyph() {
   return (
     <svg {...glyph}>
@@ -1043,7 +1351,11 @@ function colName(col: number): string {
   return s;
 }
 
-/** a message dragged out of ChatForm, put down in a section: a note, and its files from Foundation's own archive */
+/**
+ * A message dragged out of ChatForm, put down in a section (chat/chatDrop.ts `landingOf`): a card's copy lands as
+ * that card again where it can (a picture card of the same archive file, a note with its words and its name);
+ * anything else is a note with who said it (and where its card is), and its files from Foundation's own archive.
+ */
 async function dropMessage(sectionId: string, raw: string) {
   let m: DraggedMessage;
   try {
@@ -1051,10 +1363,21 @@ async function dropMessage(sectionId: string, raw: string) {
   } catch {
     return;
   }
-  const n = noteFromMessage(m);
+  const land = landingOf(m);
+  if (land.kind === "picture" && !CHAT_REMOTE) {
+    const size = await pictureSize(land.src);
+    addMedia(sectionId, land.src, "image", land.name, size.w, size.h);
+    return;
+  }
+  if (land.kind === "note") {
+    const made = addNote(sectionId, land.text);
+    if (land.name) renameNote(made.id, land.name);
+    return;
+  }
   const others = CHAT_REMOTE ? m.files.map((f) => f.name) : [];
-  const body = [`**${n.title}**`, n.body, others.length ? others.map((x) => `📎 ${x}`).join("\n") : ""].filter(Boolean).join("\n\n");
-  if (n.body || others.length || !m.files.length) addNote(sectionId, body);
+  const words = land.kind === "message" ? land.body : "";
+  const body = [words, others.length ? others.map((x) => `📎 ${x}`).join("\n") : ""].filter(Boolean).join("\n\n");
+  if (m.text.trim() || m.forwarded || m.place || others.length || !m.files.length) addNote(sectionId, body);
   if (CHAT_REMOTE || !m.files.length) return;
   const files = await Promise.all(
     m.files.map(async (f) => {
@@ -1070,4 +1393,18 @@ async function dropMessage(sectionId: string, raw: string) {
   );
   const got = files.filter((f): f is File => !!f);
   if (got.length) void ingest(sectionId, got);
+}
+
+/** a picture's own size, read from the archive (a card holds its shape); 480 × 320 when it can't be read */
+async function pictureSize(src: string): Promise<{ w: number; h: number }> {
+  try {
+    const res = await fetchFile(src);
+    if (!res.ok) throw new Error(String(res.status));
+    const bmp = await createImageBitmap(await res.blob());
+    const size = { w: bmp.width, h: bmp.height };
+    bmp.close();
+    return size;
+  } catch {
+    return { w: 480, h: 320 };
+  }
 }

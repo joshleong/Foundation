@@ -44,7 +44,7 @@ export interface UiState {
   /** "spaces": every space, by recent or by project folder · "info": the open space's own people and activity */
   paneView: "spaces" | "info";
   /** how the side menu lists grids: by when this device last opened each, or all of them as a tree (grids inside grids); or the ChatForm conversations kept there (chat/SideChats.tsx) */
-  spacesView: "recent" | "all" | "notes" | "tables" | "chats";
+  spacesView: "recent" | "all" | "notes" | "tables" | "chats" | "sessions";
   /** a grid's own note open full size over its grid, from the side menu's Notes (notes/NotePage.tsx GridNoteFull) */
   noteOpen: { board: string; note: string } | null;
   /** a table open full size as a sheet over its grid, from the side menu's Tables or its card (sheets/SheetPage.tsx) */
@@ -75,6 +75,11 @@ export interface UiState {
   /** one of the built-in tools, open in the tool pane on the right (shell/Tools.tsx): it takes the right pane's place */
   tool: ToolId | null;
   toolW: number;
+  /**
+   * T3 opened at one of its threads (2026-12-09): from the side menu's Sessions, T3's own thread sidebar starts
+   * folded (the side menu is already listing them). `n` counts presses, so the same thread pressed again reopens it.
+   */
+  t3At: { thread?: string; fold: boolean; n: number } | null;
   /**
    * the agents pane on the right (it takes search's place, and search takes its): every agent on the
    * board by the section it's in, and who works with whom. `agentsAt`: the section it was opened from, listed first
@@ -168,7 +173,7 @@ let ui: UiState = {
   inChat: typeof window !== "undefined" && !!window.location && placeOf(window.location.hash).kind === "chat",
   chatRail: s0.chatRail !== false,
   paneView: s0.paneView === "info" ? "info" : "spaces",
-  spacesView: s0.spacesView === "recent" ? "recent" : s0.spacesView === "chats" ? "chats" : s0.spacesView === "notes" ? "notes" : s0.spacesView === "tables" ? "tables" : "all",
+  spacesView: s0.spacesView === "recent" ? "recent" : s0.spacesView === "chats" ? "chats" : s0.spacesView === "notes" ? "notes" : s0.spacesView === "tables" ? "tables" : s0.spacesView === "sessions" ? "sessions" : "all",
   noteOpen: null,
   tableOpen: null,
   strip: 0,
@@ -186,6 +191,7 @@ let ui: UiState = {
   searchPinned: s0.searchPinned === true,
   tool: null,
   toolW: clampW(s0.toolW, WIDTHS.tool),
+  t3At: null,
   agents: (s0.agents ?? false) && !s0.search,
   agentsW: clampW(s0.agentsW, WIDTHS.agents),
   agentsAt: null,

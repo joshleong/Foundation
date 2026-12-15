@@ -1,0 +1,270 @@
+/* A section's layout (SectionLayoutEditor.tsx) and the lattice's own parts for it (FlowLattice.tsx).
+   DESIGN §5 "How a section's cards lie". Tokens only. */
+
+/* a Grid section's cells (FlowLattice.tsx): quiet rounded squares of paper, every place a card can stand */
+.flow-cells {
+  position: absolute;
+  overflow: visible;
+}
+.flow-cell {
+  fill: color-mix(in srgb, var(--color-frost) 3%, transparent);
+  stroke: color-mix(in srgb, var(--color-frost) 7%, transparent);
+  stroke-width: 1;
+}
+/* while a card is carried the cells come up a step, so where it can go is plain */
+.flow-lattice.is-carrying .flow-cell {
+  fill: color-mix(in srgb, var(--color-frost) 4%, transparent);
+  stroke: color-mix(in srgb, var(--color-frost) 10%, transparent);
+}
+
+/* the lattice shows while the layout is being set, as it does while a card is carried */
+.section-card:has(.sec-lay-pop) .flow-lattice,
+.flow-lattice.is-shown {
+  opacity: 1;
+}
+
+.sec-lay-edit {
+  position: relative;
+  display: inline-flex;
+  margin-right: var(--space-2);
+}
+/* Grid, when it is the mode, opens its cells card: a small chevron says so, turned while the card is out */
+.sec-face-lay-opt.is-on.has-cells {
+  cursor: pointer;
+}
+.sec-lay-chev {
+  margin-left: -1px;
+  opacity: 0.6;
+  transition: transform var(--dur-quick) var(--ease-out-soft), opacity var(--dur-quick) var(--ease-out-soft);
+}
+.sec-face-lay-opt.has-cells:hover .sec-lay-chev,
+.sec-face-lay-opt.is-open .sec-lay-chev {
+  opacity: 1;
+}
+.sec-face-lay-opt.is-open .sec-lay-chev {
+  transform: rotate(180deg);
+}
+
+/* the card of picks: under the face's tools, on raised paper, one hairline and the pill's shadow */
+.sec-lay-pop {
+  position: absolute;
+  top: calc(100% + var(--space-3));
+  right: 0;
+  z-index: 6;
+  display: grid;
+  gap: var(--space-3);
+  padding: var(--space-4);
+  border-radius: var(--radius-pane);
+  background: var(--paper-raised);
+  box-shadow:
+    inset 0 0 0 1px var(--face-line),
+    var(--shadow-pill);
+  cursor: default;
+  transform-origin: top right;
+  animation: sec-lay-in var(--dur-quick) var(--ease-out-soft);
+}
+@keyframes sec-lay-in {
+  from {
+    opacity: 0;
+    transform: translateY(-4px) scale(0.98);
+  }
+}
+.sec-lay-row {
+  display: grid;
+  grid-template-columns: 58px auto;
+  align-items: center;
+  gap: var(--space-3);
+}
+.sec-lay-name {
+  font: 600 var(--text-11) / 1 var(--font-sans);
+  color: var(--color-dim);
+  white-space: nowrap;
+}
+/* one row of picks in one hairline, the one in force on the face's paper with its ring (Grid / Free's look) */
+.sec-lay-seg {
+  display: inline-flex;
+  gap: 1px;
+  padding: 1px;
+  justify-self: start;
+  border-radius: var(--radius-card);
+  box-shadow: inset 0 0 0 1px var(--line);
+}
+.sec-lay-opt {
+  min-width: 26px;
+  height: 26px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  padding: 0 6px;
+  border: 0;
+  border-radius: calc(var(--radius-card) - 1px);
+  background: transparent;
+  color: var(--ink-soft);
+  font: 600 var(--text-12) / 1 var(--font-sans);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+  transition: transform var(--dur-press) var(--ease-out-soft);
+}
+.sec-lay-opt > svg {
+  transition: transform var(--dur-quick) var(--ease-out-soft);
+}
+@media (hover: hover) {
+  .sec-lay-opt:not(:disabled, .is-on):hover {
+    background: color-mix(in srgb, var(--color-frost) 8%, transparent);
+    color: var(--ink);
+  }
+}
+.sec-lay-opt:not(:disabled):active {
+  transform: scale(0.94);
+}
+.sec-lay-opt.is-on {
+  color: var(--ink);
+  background: color-mix(in srgb, var(--color-frost) 9%, transparent);
+  box-shadow: inset 0 0 0 1px var(--face-line);
+  cursor: default;
+}
+.sec-lay-opt:disabled:not(.is-on) {
+  opacity: 0.45;
+  cursor: default;
+}
+.sec-lay-opt:disabled.is-on {
+  cursor: default;
+}
+.sec-lay-opt:focus-visible,
+.sec-lay-reset:focus-visible {
+  outline: 2px solid var(--color-pulse);
+  outline-offset: 1px;
+}
+.sec-lay-acts {
+  display: flex;
+  align-items: center;
+  gap: var(--space-4);
+}
+.sec-lay-tidy {
+  height: 26px;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 0 8px 0 6px;
+  border: 0;
+  border-radius: var(--radius-card);
+  background: transparent;
+  box-shadow: inset 0 0 0 1px var(--line);
+  color: var(--ink-soft);
+  font: 600 var(--text-12) / 1 var(--font-sans);
+  cursor: pointer;
+  transition: transform var(--dur-press) var(--ease-out-soft);
+}
+@media (hover: hover) {
+  .sec-lay-tidy:not(:disabled):hover {
+    background: color-mix(in srgb, var(--color-frost) 8%, transparent);
+    color: var(--ink);
+  }
+}
+.sec-lay-tidy:not(:disabled):active {
+  transform: scale(0.94);
+}
+.sec-lay-tidy:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+.sec-lay-tidy:focus-visible {
+  outline: 2px solid var(--color-pulse);
+  outline-offset: 1px;
+}
+.sec-lay-reset {
+  justify-self: start;
+  padding: var(--space-1) 0;
+  border: 0;
+  background: transparent;
+  color: var(--color-dim);
+  font: 600 var(--text-11) / 1.4 var(--font-sans);
+  cursor: pointer;
+}
+@media (hover: hover) {
+  .sec-lay-reset:hover {
+    color: var(--ink);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .sec-lay-pop {
+    animation: none;
+  }
+  .sec-lay-opt > svg {
+    transition: none;
+  }
+}
+
+/* the two sides a carried card can dock to, while it is carried (DockGuides.tsx): thin strips at the section's very
+   edges, their names set down them; at one, it becomes that side's place (.dock-guide) */
+.dock-band {
+  position: absolute;
+  display: grid;
+  place-items: center;
+  border-radius: var(--radius-card);
+  background: color-mix(in srgb, var(--color-frost) 4%, transparent);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--color-frost) 10%, transparent);
+  animation: dock-band-in var(--dur-quick) var(--ease-out-soft);
+}
+@keyframes dock-band-in {
+  from {
+    opacity: 0;
+  }
+}
+.dock-band-name {
+  writing-mode: vertical-rl;
+  font: 600 var(--text-11) / 1 var(--font-sans);
+  letter-spacing: 0.02em;
+  color: var(--color-dim);
+  white-space: nowrap;
+}
+.dock-band.is-left .dock-band-name {
+  transform: rotate(180deg);
+}
+@media (prefers-reduced-motion: reduce) {
+  .dock-band {
+    animation: none;
+  }
+}
+
+/* what letting go does in this section, while a card is carried over it (SectionView): Grid's cells or Free's paper */
+.sec-mode-chip {
+  position: absolute;
+  left: var(--space-3);
+  top: var(--space-3);
+  /* over every card, a Free section's stack included */
+  z-index: 10002;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: var(--space-1) var(--space-3) var(--space-1) var(--space-2);
+  border-radius: var(--radius-pill);
+  background: var(--paper-raised);
+  box-shadow:
+    0 0 0 1px var(--face-line),
+    var(--shadow-pill);
+  color: var(--ink);
+  font: 600 var(--text-12) / 1.4 var(--font-sans);
+  white-space: nowrap;
+  transform-origin: 0 0;
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity var(--dur-quick) var(--ease-out-soft);
+}
+.section-content.is-carrying > .sec-mode-chip,
+.section-content.is-docking > .sec-mode-chip,
+.section-card.is-carry-target .sec-mode-chip {
+  opacity: 1;
+}
+@media (prefers-reduced-motion: reduce) {
+  .sec-mode-chip {
+    transition: none;
+  }
+}
+/* a card being resized: the cells show where it will snap, and the mode chip (about letting go of a carry) stays away */
+.section-content:has(> .flow-lattice.is-sizing) > .sec-mode-chip {
+  opacity: 0;
+}

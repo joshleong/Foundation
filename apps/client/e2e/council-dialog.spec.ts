@@ -11,7 +11,7 @@
 
 import { test, expect, type Page, type BrowserContext } from "@playwright/test";
 import { renameSync, mkdirSync, rmSync } from "node:fs";
-import { CLIENT, person, settle } from "./helpers";
+import { CLIENT, person, settle, toggleAgentsPanel } from "./helpers";
 
 const SHOTS = "../../docs/evidence/2026-12-05_council-dialog";
 mkdirSync(SHOTS, { recursive: true });
@@ -24,7 +24,7 @@ const pane = (p: Page = page) => p.locator(".agents-pane");
 const add = (p: Page = page) => p.locator("[data-add-agent]");
 
 async function openTab(tab: "add" | "council", p: Page = page) {
-  if ((await p.locator(`[data-agents-tab="${tab}"]`).count()) === 0) await p.locator("[data-hud-agents]").click();
+  if ((await p.locator(`[data-agents-tab="${tab}"]`).count()) === 0) await toggleAgentsPanel(p);
   await p.locator(`[data-agents-tab="${tab}"]`).click();
 }
 
@@ -32,6 +32,9 @@ async function seat(kind: "openai" | "claude", role: string, alias?: string) {
   await openTab("add");
   await expect(add()).toBeVisible();
   await add().locator(`[data-add-kind="${kind}"]`).click();
+  // the kind's own page (2026-12-09): it is connected already, so its last step, Name, can be gone to at once
+  await add().locator('[data-add-step="name"] button').click();
+  await expect(add()).toHaveAttribute("data-add-on", "name");
   if (kind === "openai") {
     // Josh's name for the ChatGPT seat and its role, suggested and editable
     await expect(add().locator("[data-add-alias]")).toHaveValue("Astra");

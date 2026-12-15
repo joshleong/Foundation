@@ -1,0 +1,9 @@
+# Grid meeting checks · December 13, 2026
+
+The design captures show the production design page in Chromium, by day and night. The review and editing specimen was checked at 260, 400 and 560 px. The schedule, live, agent and kept captures show actual portal and transcript components in a separate component harness. Names, guests and camera streams are synthetic.
+
+Two browser contexts used an in-process Foundation router, ephemeral database and room server. Playwright delivered requests and WebSocket messages in memory because the shell denied localhost connections. The organizer created a draft through Schedule, downloaded the calendar file, then started a room. The second person joined, both saw both speakers’ typed notes and the notes remained after both left. The picker showed Codex unavailable without a model connection. Signaling exchanged offers, answers and candidates. Both local test cameras produced 640 px frames. Neither remote video produced frames here. This is not evidence of a connected media path.
+
+The seven meeting tests use in-process transports and stand-ins. They cover a builder preparing a meeting, spoken replies with no tools, permissions, guest privacy on the board, stale review, duplicate approval, attributed transcript storage, portal movement during and after calls, and private room visibility. Calendar and model delivery were simulated. The client checks cover calendar export, playback visibility, crop sizing, cancellation, cache tiers and token use. No real camera, speech service, Google delivery, paid model, packaged app or GPU benchmark was used.
+
+For a connected environment run the grid-meetings, huddle, huddle-devices and progressive-images Playwright specs. The grid-meetings check requires an actual remote video frame in each browser. Check off-network calls using the deployment’s TURN settings before relying on them.

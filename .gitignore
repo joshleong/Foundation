@@ -53,3 +53,6 @@ apps/client/src-tauri/server/*
 
 # agents' own scratch checkouts: never part of the repository
 /.claude/worktrees/
+
+# design page photos: company renders kept on this machine only (the repo is public)
+apps/client/public/design-photos/

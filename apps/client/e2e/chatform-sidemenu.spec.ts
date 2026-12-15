@@ -110,8 +110,21 @@ test("from a grid, the side menu's Chats opens ChatForm itself: the menu on its 
 
     // More → Chats says where it goes, and goes there
     await page.locator("[data-pane-more]").click();
-    await expect(page.locator('[data-pane-pick="chats"] .pane-more-hint')).toHaveText("Opens ChatForm");
+    await expect(page.locator('[data-pane-pick="chats"] .pane-more-hint')).toHaveText("Your channels and direct messages");
     await page.locator('[data-pane-pick="chats"]').click();
+    // (2026-12-09) her rooms are listed in the menu and ChatForm's tab opens on the right, on a conversation, at once:
+    // she is still on the grid
+    await expect(page.locator('[data-pane-seg="chats"]')).toHaveClass(/is-on/);
+    await expect(page.locator(".side-pane [data-side-chats]")).toBeVisible();
+    await expect(page.locator('.side-pane [data-side-chats-group="rooms"] [data-chat-room]').first()).toBeVisible();
+    await expect(page.locator('.tool-pane[data-tool="chat"] [data-chat-pinned]')).not.toHaveAttribute("data-chat-pinned", "");
+    await expect(page.locator(".chatform")).toHaveCount(0);
+    expect(await page.evaluate(() => window.location.hash)).not.toContain("#/chat");
+    await expect(page.locator(".side-pane [data-chat-room].is-current, .side-pane [data-chat-pin].is-current")).toHaveCount(1);
+    await settle(page, 900);
+    await page.screenshot({ path: SHOTS_OPENS + "00_chats-lists-rooms-chatform-beside-" + (scheme === "dark" ? "night" : "day") + ".png" });
+    // ChatForm itself, by its own way in: the menu on its rail, the session column away
+    await page.evaluate(() => (window.location.hash = "#/chat/chat"));
     // (ChatForm then moves the address on to the channel it opens)
     await expect.poll(() => page.evaluate(() => window.location.hash)).toMatch(/^#\/chat\/chat(\/|$)/);
     await chatLoaded(page);
@@ -129,7 +142,7 @@ test("from a grid, the side menu's Chats opens ChatForm itself: the menu on its 
     await expect(page.locator(".side-pane [data-side-chats]")).toBeVisible();
     await page.locator('[data-pane-seg="all"]').click();
     await page.locator("[data-pane-more]").click();
-    await expect(page.locator('[data-pane-pick="chats"] .pane-more-hint')).toHaveText("Conversations kept here");
+    await expect(page.locator('[data-pane-pick="chats"] .pane-more-hint')).toHaveText("Your channels and direct messages");
     await page.locator('[data-pane-pick="chats"]').click();
     await expect(page.locator(".side-pane [data-side-chats]")).toBeVisible();
     await expect(page.locator(".chatform")).toBeVisible();
@@ -219,11 +232,27 @@ test("a conversation pulled into the side menu, kept on the server, opened full 
     localStorage.setItem("foundation-floor", JSON.stringify({ ...f, paneW: 272 }));
   });
 
-  // from a grid, the row opens the chat full width, ChatForm's list folded
+  // every room she is in is listed under the kept ones (2026-12-09): #design is a channel of hers, not kept
+  await expect(ada.page.locator(`.side-pane [data-side-chats-group="rooms"] [data-chat-room="${design.channel.id}"]`)).toBeVisible();
+
+  // from a grid, the row opens the chat in ChatForm's tab on the right, beside the grid (2026-12-09): she stays on
+  // the grid, the menu stays the menu, and the row is the current one
   await ada.page.goto("/#/board");
   await ada.page.reload();
   await expect(ada.page.locator(".chatform")).toHaveCount(0);
   await pins(ada.page).first().locator(".space-open").click();
+  await expect(ada.page.locator(`.tool-pane[data-tool="chat"] [data-chat-pinned="${generalId}"]`)).toBeVisible();
+  await expect(ada.page.locator(".chatform")).toHaveCount(0);
+  expect(await ada.page.evaluate(() => window.location.hash)).not.toContain("#/chat");
+  await expect(ada.page.locator(".side-pane:not(.side-rail)")).toBeVisible();
+  await expect(pins(ada.page).first()).toHaveClass(/is-current/);
+  // another room of hers opens in the same tab
+  await ada.page.locator(`.side-pane [data-chat-room="${design.channel.id}"] .space-open`).click();
+  await expect(ada.page.locator(`.tool-pane[data-tool="chat"] [data-chat-pinned="${design.channel.id}"]`)).toBeVisible();
+  await settle(ada.page, 600);
+  await ada.page.screenshot({ path: `${SHOTS}04a_opened-beside-the-grid-night.png` });
+  // inside ChatForm a row is the whole area, ChatForm's own list folded (the side menu is the list)
+  await ada.page.evaluate((id) => (window.location.hash = `#/chat/chat/${id}`), generalId);
   await expect(ada.page.locator(".chatform")).toBeVisible();
   await expect.poll(() => ada.page.evaluate(() => window.location.hash)).toBe(`#/chat/chat/${generalId}`);
   await expect(ada.page.locator(".chat-tab-chat")).toHaveClass(/is-list-folded/);

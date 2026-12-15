@@ -171,3 +171,24 @@ export const IconSideList = () => (
     <path d="M6 3v10M8.6 6.6 10 8l-1.4 1.4" />
   </Svg>
 );
+/** pass it on: an arrow leaving a box (share, forward) */
+export const IconShare = () => (
+  <Svg>
+    <path d="M9.5 2.5h4v4M13.5 2.5 7.5 8.5" />
+    <path d="M12 9.5v2.7a1.3 1.3 0 0 1-1.3 1.3H3.8a1.3 1.3 0 0 1-1.3-1.3V5.3A1.3 1.3 0 0 1 3.8 4h2.7" />
+  </Svg>
+);
+/** kept for later: a bookmark, filled when it is */
+export const IconBookmark = ({ on = false }: { on?: boolean }) => (
+  <svg width="16" height="16" viewBox="0 0 16 16" fill={on ? "currentColor" : "none"} stroke="currentColor" strokeWidth="1.3" strokeLinejoin="round" aria-hidden>
+    <path d="M4.2 2.2h7.6v11.6L8 11.1l-3.8 2.7Z" />
+  </svg>
+);
+/** a conversation's files: two sheets, one behind the other */
+export const IconFiles = () => (
+  <Svg>
+    <path d="M5.5 1.8h4.6l3 3v7.6H5.5Z" />
+    <path d="M9.8 1.8v3.3h3.3" />
+    <path d="M3 4.6v9.6h7.4" />
+  </Svg>
+);

@@ -28,7 +28,13 @@ import type { ServerResponse } from "node:http";
 import {
   CHAT_FILES_MAX,
   CHAT_GROUP_MAX,
+  CHAT_SHARE_MAX,
   CHAT_TEXT_MAX,
+  type ChatAccountProposal,
+  type ChatFileEntry,
+  type ChatForwarded,
+  type ChatPlace,
+  type ChatSaved,
   chatHandle,
   chatMembersKey,
   chatMentionHandles,
@@ -58,8 +64,9 @@ import {
 import { all, db, indexDoc, one, run, unindexDoc } from "./db.ts";
 import { setChatFileRule, storeFile } from "./files.ts";
 import { HttpError, readJson, type Req, type Router } from "./http.ts";
-import { isPerson, requireUser } from "./auth.ts";
+import { isPerson, requirePerson, requireUser } from "./auth.ts";
 import { canSeeBoard } from "./members.ts";
+import { cardFileIds, cardFromBoard } from "./chatcards.ts";
 
 /** the reserved board id chat uploads are kept under (`POST /api/files?board=chat`) and chat's search rows carry */
 export const CHAT_BOARD = "chat";
@@ -171,6 +178,23 @@ create table if not exists chat_requests (
   primary key (user_id, request_id)
 );
 
+-- which messages carry which grid file in their card copy (place.card's picture or clip): who may open it beside the grid's own members
+create table if not exists chat_card_files (
+  file_id text not null,
+  message_id text not null,
+  channel_id text not null,
+  primary key (file_id, message_id)
+);
+
+-- a person's messages kept for later (Saved)
+create table if not exists chat_saved (
+  user_id text not null,
+  message_id text not null,
+  saved_at integer not null,
+  primary key (user_id, message_id)
+);
+create index if not exists chat_saved_user on chat_saved(user_id, saved_at);
+
 -- people put into #general once, on their first visit (leaving it sticks)
 create table if not exists chat_autojoin (
   user_id text not null,
@@ -245,6 +269,8 @@ interface MessageExtra {
   huddle?: ChatMessage["huddle"];
   place?: ChatMessage["place"];
   outbound?: ChatMessage["outbound"];
+  forwarded?: ChatMessage["forwarded"];
+  account?: ChatMessage["account"];
   originAccount?: string;
 }
 
@@ -657,6 +683,8 @@ function toMessage(row: MessageRow, reactions?: Map<string, ChatReaction[]>): Ch
   if (extra.huddle) m.huddle = extra.huddle;
   if (extra.place && !gone) m.place = extra.place;
   if (extra.outbound) m.outbound = extra.outbound;
+  if (extra.forwarded && !gone) m.forwarded = extra.forwarded;
+  if (extra.account) m.account = extra.account;
   return m;
 }
 
@@ -794,6 +822,10 @@ export interface PostInput {
   huddle?: ChatMessage["huddle"];
   place?: ChatMessage["place"];
   outbound?: ChatMessage["outbound"];
+  /** a copy of a message from another conversation (shareTo): the server's, never a request's */
+  forwarded?: ChatForwarded;
+  /** type "account": an agent's proposal (chattools.ts chat_propose_account) */
+  account?: ChatAccountProposal;
   reactions?: ChatReaction[];
   pinned?: boolean;
   editedAt?: number;
@@ -826,11 +858,12 @@ export function postMessage(channelId: string, author: ChatParty, m: PostInput, 
     if (had) return toMessage(had);
   }
   for (const fn of postTransforms) m = fn({ channel: channelId, kind: ch.kind, service: ch.origin_service, author, silent: Boolean(opts.silent) }, m) ?? m;
-  const type: ChatMessageType = m.type ?? (m.place ? "link" : "text");
+  const type: ChatMessageType = m.type ?? (m.account ? "account" : m.place ? "link" : "text");
   const text = (m.text ?? "").slice(0, CHAT_TEXT_MAX);
   const files = fileRefs(m.files ?? []);
-  if ((type === "text" || type === "draft") && !text.trim() && !files.length) throw new HttpError(400, "say something");
+  if ((type === "text" || type === "draft") && !text.trim() && !files.length && !m.forwarded) throw new HttpError(400, "say something");
   if (type === "link" && !m.place?.board) throw new HttpError(400, "a link names a place");
+  if (type === "account" && !m.account?.name) throw new HttpError(400, "an account proposal names its account");
   let rootId: string | null = null;
   if (m.root) {
     const r = messageRow(m.root);
@@ -846,8 +879,11 @@ export function postMessage(channelId: string, author: ChatParty, m: PostInput, 
   const createdAt = m.createdAt ?? Date.now();
   const extra: MessageExtra = {};
   if (m.huddle) extra.huddle = m.huddle;
-  if (m.place) extra.place = { board: String(m.place.board), label: String(m.place.label ?? m.place.board).slice(0, 200), ...(m.place.boardName ? { boardName: m.place.boardName } : {}), ...(m.place.section ? { section: m.place.section } : {}), ...(m.place.object ? { object: m.place.object } : {}) };
+  if (m.place) extra.place = { board: String(m.place.board), label: String(m.place.label ?? m.place.board).slice(0, 200), ...(m.place.boardName ? { boardName: m.place.boardName } : {}), ...(m.place.section ? { section: m.place.section } : {}), ...(m.place.object ? { object: m.place.object } : {}), ...(m.place.object && m.place.card ? { card: m.place.card } : {}) };
   if (m.outbound) extra.outbound = m.outbound;
+  if (m.forwarded) extra.forwarded = m.forwarded;
+  if (m.account) extra.account = m.account;
+  const cardFiles = [...new Set([...cardFileIds(extra.place?.card), ...cardFileIds(extra.forwarded?.place?.card)])];
   if (m.origin?.account) extra.originAccount = m.origin.account;
   const online = new Set(onlineUsers());
   const touched: string[] = [];
@@ -862,8 +898,9 @@ export function postMessage(channelId: string, author: ChatParty, m: PostInput, 
       requestId, m.origin?.service ?? null, m.origin?.externalId ?? null, Date.now(),
     );
     for (const f of files) run("insert or ignore into chat_files (file_id, message_id, channel_id) values (?, ?, ?)", f.id, id, channelId);
+    for (const f of cardFiles) run("insert or ignore into chat_card_files (file_id, message_id, channel_id) values (?, ?, ?)", f, id, channelId);
     for (const r of m.reactions ?? []) for (const name of r.by) run("insert or ignore into chat_reactions (message_id, emoji, party_kind, party_id, name, at) values (?, ?, 'person', ?, ?, ?)", id, r.emoji, `name:${name}`, name, createdAt);
-    const summary = type === "system" || rootId ? null : (text.replace(/\s+/g, " ").trim().slice(0, 140) || (files[0] ? files[0].name : null));
+    const summary = type === "system" || rootId ? null : (text.replace(/\s+/g, " ").trim().slice(0, 140) || (files[0] ? files[0].name : null) || (m.forwarded ? `Forwarded: ${m.forwarded.text.replace(/\s+/g, " ").trim()}`.slice(0, 140) : null));
     run(
       "update chat_channels set last_post_at = max(last_post_at, ?), last_text = coalesce(?, last_text) where id = ?",
       createdAt, summary ? `${author.kind === "system" ? "" : `${author.name}: `}${summary}` : null, channelId,
@@ -909,12 +946,13 @@ export function postMessage(channelId: string, author: ChatParty, m: PostInput, 
 }
 
 /** change a message (text, a huddle card, a draft's state, its previews); `edited` marks it edited */
-export function updateMessage(id: string, patch: Partial<Pick<ChatMessage, "text" | "huddle" | "outbound" | "previews">>, opts: { edited?: boolean } = {}): ChatMessage {
+export function updateMessage(id: string, patch: Partial<Pick<ChatMessage, "text" | "huddle" | "outbound" | "previews" | "account">>, opts: { edited?: boolean } = {}): ChatMessage {
   const row = messageRow(id);
   if (!row) throw new HttpError(404, "no such message");
   const extra = parse<MessageExtra>(row.extra_json, {});
   if (patch.huddle !== undefined) extra.huddle = patch.huddle;
   if (patch.outbound !== undefined) extra.outbound = patch.outbound;
+  if (patch.account !== undefined) extra.account = patch.account;
   const text = patch.text !== undefined ? patch.text.slice(0, CHAT_TEXT_MAX) : row.text;
   const mentions = patch.text !== undefined && row.type !== "system" ? resolveMentions(text) : parse<string[]>(row.mentions_json, []);
   const previews = patch.previews !== undefined ? JSON.stringify(patch.previews) : patch.text !== undefined && patch.text !== row.text ? null : row.previews_json;
@@ -1043,6 +1081,22 @@ export function canSeeChatFile(user: UserInfo, fileId: string): boolean {
   if (f.uploaded_by && f.uploaded_by === user.id) return true;
   const carriers = all<{ channel_id: string }>(
     "select distinct cf.channel_id from chat_files cf join chat_messages m on m.id = cf.message_id where cf.file_id = ? and m.deleted_at is null",
+    fileId,
+  );
+  return carriers.some((c) => {
+    const ch = channelRow(c.channel_id);
+    return Boolean(ch && canSeeChannel(user, ch));
+  });
+}
+
+/**
+ * May this person open a grid's file because a card copy carries it (place.card's picture or clip, on a message or a
+ * forwarded one): they can read a message, not removed, that carries it. Beside the grid's own members, that is
+ * everyone it reaches, and nobody else (index.ts requireFileBoard asks this only when the grid itself says no).
+ */
+export function canSeeCardFile(user: UserInfo, fileId: string): boolean {
+  const carriers = all<{ channel_id: string }>(
+    "select distinct cf.channel_id from chat_card_files cf join chat_messages m on m.id = cf.message_id where cf.file_id = ? and m.deleted_at is null",
     fileId,
   );
   return carriers.some((c) => {
@@ -1691,6 +1745,78 @@ function remember(userId: string, requestId: unknown, result: string) {
   if (typeof requestId === "string" && requestId) run("insert or ignore into chat_requests (user_id, request_id, result, at) values (?, ?, ?, ?)", userId, requestId.slice(0, 120), result, Date.now());
 }
 
+/**
+ * A place a request names, read field by field (a request's `card` is never read): the board must be one this
+ * person can see (else 400, as a link always was), and when it names a card on it, the server's copy of that card
+ * from the grid's own document rides along as `card`.
+ */
+export function placeFrom(user: UserInfo, raw: unknown): ChatPlace {
+  if (!raw || typeof raw !== "object") throw new HttpError(400, "place: { board, section?, object?, label? }");
+  const p = raw as Record<string, unknown>;
+  const board = str(p.board, 64);
+  if (!board || !canSeeBoard(user, board)) throw new HttpError(400, "no such board");
+  const object = str(p.object, 64);
+  const place: ChatPlace = { board, label: str(p.label, 200) || board, ...(str(p.boardName, 120) ? { boardName: str(p.boardName, 120) } : {}), ...(str(p.section, 64) ? { section: str(p.section, 64) } : {}), ...(object ? { object } : {}) };
+  if (object) {
+    const card = cardFromBoard(board, object);
+    if (card) place.card = card;
+  }
+  return place;
+}
+
+const channelNameFor = (c: ChatChannel, user: UserInfo) => (c.kind === "open" || c.kind === "private" ? `#${c.name}` : chatTitle(c, user.id) || "Direct message");
+
+/**
+ * Pass a card or a message on to several conversations at once (ChatShareRequest), each posted as if this party
+ * wrote there: the same channel, viewer and open-channel rules as a post (checked for every target before anything
+ * is posted), and a request id per channel (`share:<request_id>`), so a retry returns the same messages. A message is
+ * passed on only from a conversation this person can read (404 otherwise) and only while it stands; its files ride
+ * along, since they are files this person can already see.
+ */
+export function shareTo(user: UserInfo, party: ChatParty, body: Record<string, unknown>): ChatMessage[] {
+  const requestId = str(body.request_id, 100);
+  if (!requestId) throw new HttpError(400, "sharing needs a request_id");
+  if (!Array.isArray(body.channels) || body.channels.some((x) => typeof x !== "string")) throw new HttpError(400, "channels: a list of channel ids");
+  const ids = [...new Set(body.channels as string[])];
+  if (!ids.length || ids.length > CHAT_SHARE_MAX) throw new HttpError(400, `share to 1 to ${CHAT_SHARE_MAX} conversations`);
+  const text = typeof body.text === "string" ? body.text : "";
+  if (text.length > CHAT_TEXT_MAX) throw new HttpError(400, `a message holds at most ${CHAT_TEXT_MAX} characters`);
+  const hasPlace = body.place !== undefined && body.place !== null;
+  const hasMessage = body.message !== undefined && body.message !== null;
+  if (hasPlace === hasMessage) throw new HttpError(400, "share one thing: a place or a message");
+  const targets = ids.map((id) => {
+    const c = requireChannel(user, id);
+    requireWritable(user, c);
+    return c;
+  });
+  let input: PostInput;
+  if (hasPlace) {
+    input = { text, place: placeFrom(user, body.place) };
+  } else {
+    const sourceId = str(body.message, 64);
+    const src = sourceId ? getMessage(sourceId) : undefined;
+    if (!src) throw new HttpError(404, "no such message");
+    const from = requireChannel(user, src.channel);
+    if (src.deletedAt) throw new HttpError(409, "that message was removed");
+    if (src.type !== "text" && src.type !== "link") throw new HttpError(400, "only a message someone wrote can be passed on");
+    const forwarded: ChatForwarded = {
+      message: src.id,
+      channel: from.id,
+      channelName: channelNameFor(from, user),
+      author: src.author,
+      text: src.text,
+      createdAt: src.createdAt,
+      ...(src.place ? { place: src.place } : {}),
+    };
+    const visible = src.files.map((f) => f.id).filter((id) => {
+      const f = one<{ board_id: string | null }>("select board_id from files where id = ?", id);
+      return Boolean(f && (f.board_id === CHAT_BOARD ? canSeeChatFile(user, id) : !f.board_id || canSeeBoard(user, f.board_id)));
+    });
+    input = { text, forwarded, files: visible };
+  }
+  return targets.map((c) => postMessage(c.id, party, { ...input, requestId: `share:${requestId}` }));
+}
+
 let agentsFromRuntimes = false;
 
 export function chatRoutes(r: Router) {
@@ -1860,13 +1986,7 @@ export function chatRoutes(r: Router) {
     const text = typeof body.text === "string" ? body.text : "";
     if (text.length > CHAT_TEXT_MAX) throw new HttpError(400, `a message holds at most ${CHAT_TEXT_MAX} characters`);
     const files = requireAttachable(user, body.files);
-    let place: ChatMessage["place"] | undefined;
-    if (body.place && typeof body.place === "object") {
-      const p = body.place as Record<string, unknown>;
-      const board = str(p.board, 64);
-      if (!board || !canSeeBoard(user, board)) throw new HttpError(400, "no such board");
-      place = { board, label: str(p.label, 200) || board, ...(str(p.boardName, 120) ? { boardName: str(p.boardName, 120) } : {}), ...(str(p.section, 64) ? { section: str(p.section, 64) } : {}), ...(str(p.object, 64) ? { object: str(p.object, 64) } : {}) };
-    }
+    const place = body.place && typeof body.place === "object" ? placeFrom(user, body.place) : undefined;
     const message = postMessage(c.id, party, { text, files, root: str(body.root, 64) ?? null, requestId: str(body.request_id, 120), place });
     return { message };
   });
@@ -1977,5 +2097,70 @@ export function chatRoutes(r: Router) {
       if (threads.length >= 50) break;
     }
     return { threads };
+  });
+
+  /** pass a card or a message on to several conversations at once (ChatShareRequest); an agent shares as itself */
+  r.post("/api/chat/share", async (req) => {
+    const body = await readJson<Record<string, unknown>>(req);
+    const { user, party } = requestParty(req, body);
+    return { messages: shareTo(user, party, body) };
+  });
+
+  /** keep a message for later, or let it go: a person's own list, of messages they can read */
+  r.post("/api/chat/messages/:id/save", async (req) => {
+    const body = await readJson<{ on?: unknown }>(req);
+    const user = requirePerson(req, "Saving a message");
+    const m = getMessage(req.params.id);
+    if (!m) throw new HttpError(404, "no such message");
+    requireChannel(user, m.channel);
+    const on = body.on !== false;
+    if (on) {
+      if (m.deletedAt) throw new HttpError(409, "that message was removed");
+      run("insert or ignore into chat_saved (user_id, message_id, saved_at) values (?, ?, ?)", user.id, m.id, Date.now());
+    } else run("delete from chat_saved where user_id = ? and message_id = ?", user.id, m.id);
+    const at = one<{ saved_at: number }>("select saved_at from chat_saved where user_id = ? and message_id = ?", user.id, m.id)?.saved_at ?? null;
+    return { message: m, saved: at !== null, savedAt: at };
+  });
+
+  /** what this person kept, newest kept first: only messages they can still read, and not removed */
+  r.get("/api/chat/saved", (req) => {
+    const user = requireUser(req);
+    const sees = seer(user);
+    const rows = all<MessageRow & { saved_at: number }>(
+      "select m.*, s.saved_at as saved_at from chat_saved s join chat_messages m on m.id = s.message_id where s.user_id = ? and m.deleted_at is null order by s.saved_at desc limit 500",
+      user.id,
+    );
+    const saved: ChatSaved[] = [];
+    for (const r of rows) {
+      const ch = sees(r.channel_id);
+      if (!ch) continue;
+      saved.push({ message: toMessage(r), channel: { id: ch.id, name: ch.kind === "open" || ch.kind === "private" ? ch.name : channelLabel(ch), kind: ch.kind }, savedAt: r.saved_at });
+      if (saved.length >= 200) break;
+    }
+    return { saved };
+  });
+
+  /** a conversation's files, newest first, from messages that stand; paged by seq (a message's files are never split) */
+  r.get("/api/chat/channels/:id/files", (req) => {
+    const user = requireUser(req);
+    const c = requireChannel(user, req.params.id);
+    const limit = Math.max(1, Math.min(100, Math.floor(intParam(req.query.get("limit")) ?? 60)));
+    const before = intParam(req.query.get("before"));
+    const rows = all<MessageRow>(
+      `select * from chat_messages where channel_id = ? and deleted_at is null and files_json != '[]' ${before !== undefined ? "and seq < ?" : ""} order by seq desc limit ?`,
+      ...(before !== undefined ? [c.id, before, limit + 1] : [c.id, limit + 1]),
+    );
+    const files: ChatFileEntry[] = [];
+    let last: number | undefined;
+    for (const r of rows) {
+      const list = parse<ChatFile[]>(r.files_json, []);
+      if (files.length && files.length + list.length > limit) break;
+      const author = parse<ChatParty>(r.author_json, { kind: r.author_kind as ChatParty["kind"], id: r.author_id, name: r.author_id });
+      for (const file of list) files.push({ file, message: r.id, seq: r.seq, author, createdAt: r.created_at });
+      last = r.seq;
+      if (files.length >= limit) break;
+    }
+    const more = last !== undefined && Boolean(one("select 1 from chat_messages where channel_id = ? and deleted_at is null and files_json != '[]' and seq < ? limit 1", c.id, last));
+    return { files, more };
   });
 }

@@ -97,18 +97,19 @@ test("an agent's read, change and made card carry its marks, for both people; ag
   await chip(kai.page, plan, "write").hover();
   await expect(kai.page.locator(`[data-obj-id="${plan}"] .trail-tip [data-trail-run]`)).toHaveCount(0); // not Kai's run
 
-  // the margin note: a tab on the plan, not a card in the flow; pressed, it opens
-  const tab = ada.page.locator(`[data-obj-id="${plan}"] [data-margin-note] .trail-note-tab`);
-  await expect(tab).toBeVisible();
-  await expect(tab).toContainText("I rewrote this from the brief");
-  const noteId = await ada.page.locator(`[data-obj-id="${plan}"] [data-margin-note]`).getAttribute("data-margin-note");
-  await expect(ada.page.locator(`[data-obj-id="${noteId}"]`)).toHaveCount(0);
+  // the margin note: a pill of faces on the plan, not a card in the flow; pressed, its thread opens
+  const pill = ada.page.locator(`[data-obj-id="${plan}"] [data-card-notes] .cn-pill`);
+  await expect(pill).toBeVisible();
+  await expect(pill).toHaveAttribute("data-notes-pill", "1");
   await ada.page.mouse.move(5, 5);
-  await tab.click();
-  await expect(ada.page.locator(".trail-note-open")).toContainText("the dates are unchanged");
+  await pill.click();
+  const thread = ada.page.locator(`[data-obj-id="${plan}"] [data-notes-thread]`);
+  await expect(thread).toContainText("the dates are unchanged");
+  const noteId = await thread.locator("[data-margin-note]").getAttribute("data-margin-note");
+  await expect(ada.page.locator(`[data-obj-id="${noteId}"]`)).toHaveCount(0);
   await ada.page.screenshot({ path: `${SHOTS}/03_margin-note-open-night.jpg`, type: "jpeg", quality: 80 });
   await ada.page.keyboard.press("Escape");
-  await expect(ada.page.locator(".trail-note-open")).toHaveCount(0);
+  await expect(thread).toHaveCount(0);
 
   // the path: the run's steps in order, numbered; Esc clears it
   await chip(ada.page, brief, "read").click();
@@ -181,7 +182,8 @@ test("#/design: Trail on the grid, day and night", async ({ browser }) => {
     expect(await demo.locator("[data-trail-demo-ages] .trail-chip").evaluateAll((els) => els.map((e) => e.getAttribute("data-age")))).toEqual(["fresh", "hour", "day", "week"]);
     await expect(demo.locator("[data-trail-demo-many] .trail-chip")).toHaveCount(3);
     await expect(demo.locator("[data-trail-demo-many] .trail-more")).toHaveText("+1");
-    await expect(demo.locator(".trail-note-open")).toHaveCount(1);
+    await expect(demo.locator("[data-notes-thread]")).toHaveCount(2); // a card's, and a video's beside it
+    await expect(demo.locator("[data-trail-demo-media-notes] .cn-pill")).toHaveCount(3);
     await expect(demo.locator("[data-trail-demo-path] .trail-path-stop")).toHaveCount(4);
     await settle(p, 600);
     await demo.screenshot({ path: `${SHOTS}/08_design-trail-on-the-grid-${scheme === "light" ? "day" : "night"}.png` });

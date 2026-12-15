@@ -24,9 +24,9 @@
 
 import { ErrorCard } from "../components/ErrorCard";
 import "@xterm/xterm/css/xterm.css";
-import { memo, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { memo, useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
 import { boardMaps, MACHINE_DISTROS, type MachineAsk, type MachineState } from "@foundation/protocol";
-import { type PanelMeta } from "../state/store";
+import { getState, subscribe, type PanelMeta } from "../state/store";
 import { api } from "../lib/api";
 import { useCapabilities } from "../lib/capabilities";
 import { activeBoard } from "../sync/board";
@@ -50,6 +50,9 @@ import { Access } from "./MachineAccess";
 import { ClusterStart, ClusterView, PodWell } from "./MachineCluster";
 import { copyText, mountTerminal, readClipboard, type MachineTerminal } from "./machineTerminal";
 import { MachineTools, copiedWords, openMachineWindow, pastedWords, useFlash } from "./MachineTools";
+import { HostedLines, HostedStart, HostedStrip, hostedAnchor, useHostedLists } from "./MachineHosted";
+import { usePortAnchors } from "../shell/portAnchors";
+import { HOSTED_PAGE_PORT } from "@foundation/protocol";
 
 export { themeFromTokens } from "./machineTerminal";
 
@@ -82,7 +85,7 @@ export function MachineBody({ panel }: { panel: PanelMeta }) {
   if (panel.vm) return <LocalVm panel={panel} />;
   // a computer on the tailnet (2026-12-05): picked, then its screen; never a machine on this computer
   if (panel.remote || panel.machine?.wantRemote) return <RemoteDesktop panel={panel} />;
-  if (panel.machine?.state === "absent") return <div className="machine-body vm-picker"><div className="vm-kind" role="tablist" aria-label="Machine type"><button className={`f-pill${kind === "container" ? " is-accent" : ""}`} role="tab" aria-selected={kind === "container"} onClick={() => setKind("container")}>Container</button><button className={`f-pill${kind === "vm" ? " is-accent" : ""}`} role="tab" aria-selected={kind === "vm"} onClick={() => setKind("vm")}>Full OS / WildOS VM</button></div>{kind === "vm" ? <LocalVm panel={panel} /> : <ContainerMachineBody panel={panel} />}</div>;
+  if (panel.machine?.state === "absent" && !panel.machine.hosted) return <div className="machine-body vm-picker"><div className="vm-kind" role="tablist" aria-label="Machine type"><button className={`f-pill${kind === "container" ? " is-accent" : ""}`} role="tab" aria-selected={kind === "container"} onClick={() => setKind("container")}>Container</button><button className={`f-pill${kind === "vm" ? " is-accent" : ""}`} role="tab" aria-selected={kind === "vm"} onClick={() => setKind("vm")}>Full OS / WildOS VM</button></div>{kind === "vm" ? <LocalVm panel={panel} /> : <ContainerMachineBody panel={panel} />}</div>;
   return <ContainerMachineBody panel={panel} />;
 }
 
@@ -128,12 +131,13 @@ function ContainerMachineBody({ panel }: { panel: PanelMeta }) {
       <MachineTitle panel={panel} m={m} viewer={viewer || noEngine} engineName={engine?.name} engineVersion={engine?.asleep ? "· asleep" : engine?.version} pill={<StatePill m={m} noEngine={noEngine && m.state !== "running"} away={Boolean(engine?.asleep && m.containerId)} />} />
       {m.state === "running" && (
         <div className="machine-nav-row">
-          <ViewSwitch view={view} onView={setView} panelId={panel.id} only={m.pod ? ["terminal", "access"] : m.cluster?.role === "server" ? ["cluster", "terminal", "io", "access"] : m.cluster ? ["terminal", "io", "access"] : undefined} />
+          <ViewSwitch view={view} onView={setView} panelId={panel.id} only={m.pod ? ["terminal", "access"] : m.cluster?.role === "server" ? ["cluster", "terminal", "io", "access"] : m.cluster ? ["terminal", "io", "access"] : m.hosted ? ["terminal", "desktop", "access"] : undefined} />
           <AddressBar panel={panel} m={m} viewer={viewer} />
         </div>
       )}
       <MachineAsks panelId={panel.id} viewer={viewer} />
       {m.state === "running" && <AgentUse panelId={panel.id} m={m} viewer={viewer} view={view} onWatch={() => setView("desktop")} />}
+      {m.hosted && m.state === "running" && <HostedStrip panel={panel} viewer={viewer} />}
       {!caps.local.machines && m.state !== "running" ? (
         <div className="connector-offline" data-hosted-machines>
           <div className="connector-offline-title">Local container machines are turned off on this hosted server</div>
@@ -160,7 +164,9 @@ function ContainerMachineBody({ panel }: { panel: PanelMeta }) {
       ) : m.pod ? (
         <PodWell m={m} />
       ) : m.state === "pulling" || m.state === "starting" ? (
-        <PullWell m={m} />
+        <PullWell m={m.hosted?.state === "building" ? { ...m, detail: m.hosted.detail } : m} />
+      ) : m.hosted && !(m.state === "stopped" && m.containerId) ? (
+        <HostedStartCard panel={panel} m={m} engine={engine?.name} viewer={viewer} />
       ) : m.cluster ? (
         <ClusterStart m={m} viewer={viewer} />
       ) : m.state === "stopped" && m.containerId ? (
@@ -174,6 +180,52 @@ function ContainerMachineBody({ panel }: { panel: PanelMeta }) {
       ) : (
         <Picker panel={panel} m={m} engine={engine} viewer={viewer} />
       )}
+    </div>
+  );
+}
+
+/** a hosted app's machine before its first Start: what Start will do, the press, and what it will take and give */
+function HostedStartCard({ panel, m, engine, viewer }: { panel: PanelMeta; m: MachineState; engine?: string; viewer: boolean }) {
+  const panelId = panel.id;
+  const lists = useHostedLists(m.hosted!.app);
+  const links = useSyncExternalStore(subscribe, () => getState().links);
+  const panels = useSyncExternalStore(subscribe, () => getState().panels);
+  const tables = useSyncExternalStore(subscribe, () => getState().tables);
+  const host = useRef<HTMLDivElement>(null);
+  usePortAnchors(panelId, host, `${lists ? lists.in.length + lists.out.length : 0}:${panel.ports.map((p) => p.id).join(",")}`);
+  const all = Object.values(links);
+  const wiredIn = (name: string) => {
+    const port = panel.ports.find((p) => p.dir === "in" && p.inlet === name);
+    return port ? all.filter((l) => l.to.panel === panelId && l.to.port === port.id).map((l) => ({ link: l.id, name: tables[l.from.panel]?.name ?? panels[l.from.panel]?.name ?? "a card" })) : [];
+  };
+  const pagePort = panel.ports.find((p) => p.dir === "out" && p.name === HOSTED_PAGE_PORT);
+  const pageCard = m.hosted?.page ? panels[m.hosted.page] : undefined;
+  const pageLink = pagePort ? all.find((l) => l.from.panel === panelId && l.from.port === pagePort.id) : undefined;
+  const [busy, setBusy] = useState(false);
+  const start = async () => {
+    setBusy(true);
+    try {
+      await machineAction(panelId, "start");
+    } catch (e) {
+      toast((e as Error).message, "bad");
+    } finally {
+      setBusy(false);
+    }
+  };
+  return (
+    <div ref={host} className="machine-hosted-before">
+      <HostedStart m={m} h={m.hosted!} engine={engine} viewer={viewer} busy={busy} onStart={() => void start()} />
+      <HostedLines
+        h={m.hosted!}
+        lists={lists}
+        now={0}
+        viewer
+        pulled={() => []}
+        wiredIn={wiredIn}
+        tables={[]}
+        page={pageCard ? { name: pageCard.name, link: pageLink?.id } : undefined}
+        anchor={hostedAnchor(panel)}
+      />
     </div>
   );
 }

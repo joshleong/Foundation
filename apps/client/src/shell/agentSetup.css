@@ -277,19 +277,29 @@
 /* narrow: the state words under the name, decoration out first (DESIGN principle 7) */
 @container agent-setup (max-width: 300px) {
   .add-kind {
-    grid-template-columns: 28px minmax(0, 1fr);
-  }
-  .add-kind > .add-kind-state {
-    grid-column: 2;
-    max-width: none;
-    text-align: left;
+    padding: var(--space-3);
   }
   .add-way-head {
     grid-template-columns: 16px minmax(0, 1fr);
   }
-  .add-way-head > .add-kind-state {
+  .add-way-head > .add-chip {
     grid-column: 2;
-    text-align: left;
+    max-width: none;
+    margin-top: 0;
+  }
+  .add-head {
+    grid-template-columns: 28px minmax(0, 1fr);
+  }
+  .add-head .add-link {
+    grid-column: 2;
+    justify-self: start;
+  }
+  /* the index keeps every dot; only the open step says its name */
+  .add-index-item:not(.is-open) .add-index-label {
+    display: none;
+  }
+  .add-index-item.is-open .add-index-label {
+    overflow: visible;
   }
   .setup-model-name code {
     display: none;

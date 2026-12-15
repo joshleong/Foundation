@@ -1,0 +1,12 @@
+id,name,role,found,version,auth,next_step
+claude,Claude Code,harness,false,,subscription,"Install Claude Code, then run `claude auth login` to use your subscription."
+codex,Codex,harness,false,,subscription,"Install Codex (`npm i -g @openai/codex`), then run `codex login`."
+hermes,Hermes Agent,harness,false,,key,"Nous Research's Hermes Agent (MIT) installs natively on Windows into %LOCALAPPDATA%\hermes, or under WSL. Install it, then point it at Ollama's hermes3 on loopback."
+t3,T3 Code server,harness,false,,none,"Vision Code already runs one on port 3783. For Control's own, build C:/Dev/t3code (`vp i`, `vp run build`) or `npm i -g t3`."
+ollama,Ollama,models,false,,none,"Install Ollama from ollama.com, then `ollama pull hermes3` for a Nous Research open-weight model."
+docker,Docker,machines,false,,none,Install Docker Desktop to run agents in containers with their own accounts.
+wsl,WSL,machines,false,,none,Run `wsl --install` in an elevated terminal.
+gh,GitHub CLI,build,false,,subscription,Install the GitHub CLI and run `gh auth login`; Control reads issues and CI through it.
+git,git,build,false,,none,Install git.
+cargo,Rust,build,false,,none,Install Rust with rustup.
+node,Node,build,true,18.19.1,none,

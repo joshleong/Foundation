@@ -13,7 +13,7 @@ import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { CallToolRequestSchema, type CallToolResult } from "@modelcontextprotocol/sdk/types.js";
 import { StreamableHTTPServerTransport } from "@modelcontextprotocol/sdk/server/streamableHttp.js";
 import type { z } from "zod";
-import { TOOLS, runTool, toolContent } from "./tools.ts";
+import { asName, TOOLS, runTool, toolContent } from "./tools.ts";
 import { readBody, type Req } from "./http.ts";
 import type { UserInfo } from "@foundation/protocol";
 import { crewMember } from "./crew.ts";
@@ -34,7 +34,7 @@ export function buildServer(boardId: string, user: UserInfo, crewId?: string, as
   const actor = crew ? crew.name : as ? as : user.id === "agent" ? "Agent (MCP)" : `${user.name}'s agent`;
   const call = async (name: string, args: unknown): Promise<CallToolResult> => {
     try {
-      const out = await runTool({ boardId, actor, userId: user.id, crew: crew?.id, door: "mcp" }, name, args);
+      const out = await runTool({ boardId, actor, userId: user.id, crew: crew?.id, door: "mcp", ...(!crew && as ? { as } : {}) }, name, args);
       // a picture in the result (a machine's screen) goes to the model as a picture, the rest as text
       const { text, image } = toolContent(out);
       return { content: [...(image ? [{ type: "image" as const, data: image.base64, mimeType: image.mime }] : []), { type: "text" as const, text }] };
@@ -68,7 +68,7 @@ export function buildServer(boardId: string, user: UserInfo, crewId?: string, as
 export async function handleMcp(req: Req, res: ServerResponse, user: UserInfo) {
   const boardId = req.query.get("board") || "company";
   const mode: McpMode = req.query.get("mode") === "code" ? "code" : "all";
-  const server = buildServer(boardId, user, req.query.get("crew") ?? undefined, req.query.get("as")?.replace(/[\u0000-\u001f\u007f<>]/g, "").trim().slice(0, 40) || undefined, mode);
+  const server = buildServer(boardId, user, req.query.get("crew") ?? undefined, asName(req.query.get("as")), mode);
   const transport = new StreamableHTTPServerTransport({ sessionIdGenerator: undefined, enableJsonResponse: true });
   res.on("close", () => {
     void transport.close();

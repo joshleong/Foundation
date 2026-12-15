@@ -1,9 +1,9 @@
 import { cardOf, fullscreenCard, inUse, putInUse, releaseCard } from "../lib/cardUse";
-import { cardWheel } from "../lib/cardScroll";
+import { cardWheel, wheelPixels } from "../lib/cardScroll";
+import { ctrlHeld, noteFlowWheel } from "../lib/flowScroll";
 import { installScrollHint, noteAltScroll } from "../lib/scrollHint";
-import { keys } from "../lib/keys";
 import { GESTURE_GAP_MS, gestureAction, newGesture, touchGesture, wheelMode } from "../lib/wheel";
-import { type CSSProperties, useCallback, useEffect, useMemo, useRef } from "react";
+import { type CSSProperties, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { motion } from "motion/react";
 import { ShaderBackground } from "../gl/background";
 import { Spring, Spring2D, presets } from "../physics/spring";
@@ -30,27 +30,26 @@ import {
   trackOffsets,
   isGridSection,
   levelUp,
+  scrollFlow,
+  revealInFlow,
+  sectionFit,
 } from "../state/store";
 import { SectionView } from "./SectionView";
 import { WireLayer } from "./WireLayer";
 import { camera, FAR_ZOOM, paintsScaledLayersInFull, publishCamera, publishPointer, rasterStep } from "../state/camera";
 import { publishGoal } from "../lib/viewAhead";
 import { isNight, onNight } from "@foundation/ui";
-import { floorInsets, getUi, setUi, toggleSearch, useUi } from "../state/ui";
-import { HudAsk, TalkButton } from "../shell/Talk";
-import { SearchPop } from "../shell/SearchPane";
-import { PanelGlyph, PresentGlyph, SearchGlyph } from "../shell/glyphs";
-import { CouncilGlyph } from "../characters/CouncilGlyph";
-import { useOnLocalGrid } from "../panels/LocalView";
-import { ComputerGlyph } from "../shell/glyphs";
-import { toggleCouncil, useCouncilOpen } from "../lib/councilOpen";
-import { COMMANDS_GLYPH } from "../lib/keys";
+import { TOP_BAR, floorInsets, getUi, useUi } from "../state/ui";
+import { HudRight, HudSearch, ToolPill } from "../shell/GridToolbar";
+import { useCouncilOpen } from "../lib/councilOpen";
 import { PeerCursors } from "../shell/Presence";
+import { MeetingPortals } from "../panels/MeetingPortals";
 import { CrewCursors, CrewFollow, CrewGuide } from "../shell/Crew";
 import { LevelBar } from "../shell/LevelBar";
 import { PortWires } from "../shell/AgentLayer";
 import { TrailLayer } from "../shell/TrailMarks";
 import { onContextMenuOpen, openContextMenu } from "./ContextMenu";
+import { PickedSections } from "./PickedSections";
 import { installTouchGrid } from "../lib/touch";
 import { activeBoard } from "../sync/board";
 
@@ -78,6 +77,21 @@ const PHONE_READS = 0.85;
 const PHONE_EDGE = 8;
 const SECTION_KEPT = "foundation-section";
 /** the section last in use on this grid, on this device */
+/**
+ * A wheel over a Flow section with more than it shows moves through it (lib/flowScroll.ts): true when the section
+ * took it, at its end too (the wheel is then held, not handed to the grid). The steps are screen px: the section's
+ * content is drawn at the camera's scale times its own fit.
+ */
+function flowWheel(e: WheelEvent, at: EventTarget | null = e.target): boolean {
+  const card = (at as Element | null)?.closest?.<HTMLElement>(".section-card[data-flow-more][data-section-id]");
+  const id = card?.dataset.sectionId;
+  if (!card || !id) return false;
+  const k = card.offsetWidth ? card.getBoundingClientRect().width / card.offsetWidth : 1;
+  const { dx, dy } = wheelPixels({ deltaX: e.deltaX, deltaY: e.deltaY, deltaMode: e.deltaMode, shiftKey: false });
+  if (scrollFlow(id, (Math.abs(dy) >= Math.abs(dx) ? dy : dx) / Math.max(0.05, k * sectionFit(id)))) noteFlowWheel(performance.now());
+  return true;
+}
+
 function lastSection(board: string | undefined): string | null {
   try {
     return board ? ((JSON.parse(localStorage.getItem(SECTION_KEPT) ?? "{}") as Record<string, string>)[board] ?? null) : null;
@@ -191,9 +205,10 @@ export function GridViewport({ boardName }: { boardName?: string } = {}) {
   const ui = useUi();
   // the grid's council stands at the bottom right: the bar steps aside to the bottom left
   const councilBoard = useCouncilOpen()?.kind === "board";
-  // the This computer grid: its council wears the computer's mark
-  const onLocal = useOnLocalGrid();
   const insets = floorInsets(ui);
+  // the cards pass under the top bar, which is glass over them (shell.css "The top bar is glass"); a strip or the
+  // council under the bar still cuts them at its own foot
+  const maskTop = insets.top && !ui.strip && !ui.councilH ? insets.top - TOP_BAR : insets.top;
   // Settings → Renderer: Rune draws the sections and cards on its own canvas (rune/); the camera, its
   // gestures and keys, and the layers above stay here for both engines. The handlers read it through a ref
   const rune = useRuneDrawing();
@@ -212,6 +227,8 @@ export function GridViewport({ boardName }: { boardName?: string } = {}) {
   // ----- camera springs -----
   const camera = useMemo(() => new Spring2D(0, 0, presets.camera), []);
   const zoom = useMemo(() => new Spring(0.5, presets.camera), []);
+  /** an instant camera move by screen px (a drag of the grid's near edge rides it: GridGutters) */
+  const panBy = useCallback((dx: number, dy: number) => camera.set(camera.x.value + dx, camera.y.value + dy), [camera]);
 
   /** while a frame's worth of wheel events is applied at once, the springs' own echoes are held (one write, below) */
   const holdCamera = useRef(false);
@@ -252,9 +269,26 @@ export function GridViewport({ boardName }: { boardName?: string } = {}) {
   useEffect(() => () => clearTimeout(rasterRest.current), []);
 
   useEffect(() => {
-    const unsubs = [camera.onChange(applyCamera), zoom.onChange(applyCamera)];
+    // Pan X, pan Y and zoom step in one spring tick. Publish one complete
+    // transform to cursor followers and video portals before the next paint.
+    // Immediate sets (including drag and reduced motion) stay synchronous.
+    let queued = false;
+    const changed = () => {
+      if (holdCamera.current || queued) return;
+      if (!camera.x.restless && !camera.y.restless && !zoom.restless) return applyCamera();
+      queued = true;
+      queueMicrotask(() => {
+        if (!queued) return;
+        queued = false;
+        applyCamera();
+      });
+    };
+    const unsubs = [camera.onChange(changed), zoom.onChange(changed)];
     applyCamera();
-    return () => unsubs.forEach((u) => u());
+    return () => {
+      queued = false;
+      unsubs.forEach((u) => u());
+    };
   }, [camera, zoom, applyCamera]);
 
   // ----- shader background -----
@@ -450,6 +484,8 @@ export function GridViewport({ boardName }: { boardName?: string } = {}) {
         const obj =
           st.tables[target.id] ?? st.maps[target.id] ?? st.notes[target.id] ?? st.media[target.id] ?? st.panels[target.id];
         if (obj) {
+          // one scrolled out of its Flow section comes into it first, so the camera frames where it is
+          revealInFlow(obj.id);
           rect = objectWorldRect(obj);
           cap = "sourceTableId" in obj ? 1 : 1.05;
         }
@@ -894,6 +930,14 @@ export function GridViewport({ boardName }: { boardName?: string } = {}) {
       if (touchGesture(gesture, performance.now()) && inUse(e.target) && (!keyed(e) || fullscreenCard())) gesture.owner = "card";
       if (gesture.owner === "card" && (!keyed(e) || fullscreenCard())) return;
       e.preventDefault();
+      // Ctrl held on the keyboard, over a Flow section with more than it shows: the wheel moves through that section
+      // (2026-12-14, Josh: "show the affordance for ctrl+scroll if there are items off section"). At its end the wheel
+      // is held, as Alt's is at a card's. A pinch, which also says ctrl but presses no key, still zooms, and so does
+      // Ctrl anywhere else (the 2026-11-17 rule, narrowed by this one case)
+      if (e.ctrlKey && !e.metaKey && ctrlHeld() && flowWheel(e)) {
+        e.stopPropagation();
+        return;
+      }
       // Alt means the card: straight after a pan its cards are still inert, so ask what's under the pointer
       let at: EventTarget | null = e.target;
       if (e.altKey && el.classList.contains("wheeling")) {
@@ -901,6 +945,11 @@ export function GridViewport({ boardName }: { boardName?: string } = {}) {
         at = document.elementFromPoint(e.clientX, e.clientY);
       }
       if (e.altKey && !keyed(e) && cardWheel(e, noteAltScroll, at)) {
+        e.stopPropagation();
+        return;
+      }
+      // Alt over a Flow section, where the card under the pointer has nothing of its own to scroll: the section's flow
+      if (e.altKey && !keyed(e) && flowWheel(e, at)) {
         e.stopPropagation();
         return;
       }
@@ -925,15 +974,9 @@ export function GridViewport({ boardName }: { boardName?: string } = {}) {
 
   const getScale = useCallback(() => zoom.value, [zoom]);
 
-  // live zoom readout, written straight to the DOM (no re-render per frame)
-  const zoomLabel = useRef<HTMLSpanElement>(null);
-  useEffect(
-    () =>
-      zoom.onChange((v: number) => {
-        if (zoomLabel.current) zoomLabel.current.textContent = `${Math.round(v * 100)}%`;
-      }),
-    [zoom],
-  );
+  // far out or not, for the tool pill's tools for the place (shell/gridTools.ts): a render only when it crosses
+  const [far, setFar] = useState(() => zoom.goal < FAR_ZOOM);
+  useEffect(() => zoom.onChange((v: number) => setFar(v < FAR_ZOOM)), [zoom]);
 
   const zoomAroundCenter = useCallback(
     (factor: number) => {
@@ -984,6 +1027,8 @@ export function GridViewport({ boardName }: { boardName?: string } = {}) {
       const hit = runeRef.current && t.tagName === "CANVAS" ? runeHit(e.clientX, e.clientY) : null;
       const obj = hit ? (hit.object ? getObject(hit.object) : null) : objEl?.dataset.objId ? getObject(objEl.dataset.objId) : null;
       const hitSection = hit && !hit.object && hit.section ? st.sections[hit.section] : null;
+      // a Text is written in where it stands: framed, one line would fill the screen (TextView's double-click)
+      if (!hit && obj && "line" in obj && obj.line && getUi().role !== "viewer") return;
       if (hitSection) {
         rect = sectionFocusRect(st.grid, hitSection);
         target = { kind: "section", id: hitSection.id };
@@ -1061,7 +1106,7 @@ export function GridViewport({ boardName }: { boardName?: string } = {}) {
           The floor's edges are set (and transition) on the mask alone: on the viewport, every card under
           it restyled on each frame of a pane opening */}
       {rune && <RuneSurface />}
-      <div className="world-mask" style={{ "--floor-l": `${insets.left}px`, "--floor-t": `${insets.top}px`, "--floor-r": `${insets.right}px`, "--floor-b": `${insets.bottom}px` } as CSSProperties}>
+      <div className="world-mask" style={{ "--floor-l": `${insets.left}px`, "--floor-t": `${maskTop}px`, "--floor-r": `${insets.right}px`, "--floor-b": `${insets.bottom}px` } as CSSProperties}>
       <div ref={worldRef} className={"world" + (state.expandedSection && state.sections[state.expandedSection] ? " has-expanded" : "")}>
         {/* Rune draws the grid, its cells and sections on its own canvas; here the web renderer does */}
         {!rune && (<>
@@ -1185,7 +1230,7 @@ export function GridViewport({ boardName }: { boardName?: string } = {}) {
         ))}
 
         {/* the section lines: grab areas, the whole line lit while it's used, lines picked to move together */}
-        <GridGutters grid={state.grid} sections={sections} xo={xo} yo={yo} inset={GUTTER_INSET} zoom={zoom} />
+        <GridGutters grid={state.grid} sections={sections} xo={xo} yo={yo} inset={GUTTER_INSET} zoom={zoom} onPan={panBy} />
 
         </>)}
         {/* the cards that are web content (apps, pages, machines, maps, video, the table in hand) stay the web's, over Rune's canvas */}
@@ -1198,6 +1243,7 @@ export function GridViewport({ boardName }: { boardName?: string } = {}) {
         {/* what agents did: this window follows the grid's marks (the cards draw them), and one run's path */}
         <TrailLayer />
         <PeerCursors />
+        <MeetingPortals />
         <CrewCursors />
       </div>
       </div>
@@ -1209,65 +1255,25 @@ export function GridViewport({ boardName }: { boardName?: string } = {}) {
         <CrewFollow />
       </div>
 
-      {/* the bottom bar (2026-11-17, Josh: the top right's tools moved here): search (a window over its pill, or
-          pinned on the right), talk, the zoom, present and commands, then the council beside Ask, and Ask's own
-          pill with the agents' settings at its end. When the grid's council stands at the bottom right, the bar
-          goes to the bottom left */}
-      {/* the bar's room: the open paper, less the grid's council when it stands at the right. The bar folds into
-          icons as the room narrows (2026-11-17, Josh: "the bottom bar should collapse as the panel on the right is
-          coming in"): shell.css, @container hud */}
+      {/* the bottom bar, in three places (2026-12-10, Josh: "the bottom bar that floats can be contextually relevant to the
+          grid"; shell/GridToolbar.tsx): search bottom left, the tool pill in the middle, talk, the menu of the rest and the
+          council bottom right. Its room is the open paper less the grid's council when it stands at the right */}
       <div className="hud-room" style={{ left: insets.left, right: insets.right + (councilBoard ? ui.councilW : 0), bottom: insets.bottom }}>
+      {/* sections picked together with Shift: merge or split them (PickedSections.tsx) */}
+      <PickedSections />
       <motion.div
-        className={`hud${councilBoard ? " is-aside" : ""}`}
-        layout="position"
+        className="hud"
         initial={{ y: 40, opacity: 0 }}
         animate={{ y: 0, opacity: 1 }}
-        transition={{ type: "spring", stiffness: 210, damping: 22, delay: 0.05, layout: { type: "spring", stiffness: 320, damping: 32 } }}
+        transition={{ type: "spring", stiffness: 210, damping: 22, delay: 0.05 }}
         data-hud
       >
-        <div className="hud-search-slot" data-hud-search>
-          <button className={`hud-search f-glass${ui.searchPop || ui.search ? " is-on" : ""}`} onClick={toggleSearch} aria-pressed={ui.searchPop || ui.search} data-tip={`Search everything and drag it onto the grid · ${keys("mod+K")} for commands`} data-kbd={keys("mod+F")}>
-            <span className="hud-glyph">
-              <SearchGlyph size={15} />
-            </span>
-            <span className="hud-label">Search</span>
-            <span className="f-kbd">{keys("mod+F")}</span>
-          </button>
-          <SearchPop />
+        <div className="hud-left">
+          <HudSearch />
+          <RuneMark />
         </div>
-        <TalkButton />
-        <RuneMark />
-        <button
-          className="hud-zoom f-glass"
-          data-tip="Zoom: the wheel zooms, drag the paper to move · click for 100% (1) · 0 fits all · F frames the focus"
-          onClick={() => zoomAroundCenter(1 / zoom.goal)}
-        >
-          <span ref={zoomLabel}>50%</span>
-        </button>
-        <div className="hud-icons f-glass" role="group" aria-label="Present and commands">
-          <button className="hud-icon" onClick={() => setUi({ presenting: true })} aria-label="Present" data-tip="Present" data-kbd="P">
-            <PresentGlyph size={15} />
-          </button>
-          <button className="hud-icon" onClick={() => setUi({ command: true })} aria-label="Commands" data-tip="Commands, open an app" data-kbd={keys("mod+K")}>
-            <span className="hud-icon-text">{COMMANDS_GLYPH}</span>
-          </button>
-        </div>
-        {/* 2026-11-26 (Josh): Ask is a line to every agent on this grid; beside it, two icons on one pill: the council
-            (the agents as characters) and the panel on the right with all of them */}
-        <HudAsk />
-        <div className="hud-icons hud-agents f-glass" role="group" aria-label="This grid's agents">
-          <button className={`hud-icon hud-council${councilBoard ? " is-on" : ""}`} onClick={() => toggleCouncil({ kind: "board" })} aria-pressed={councilBoard} aria-label="Council" data-tip={onLocal ? "Council: this grid's agents. The grid is read from this computer, where its sessions run" : "Council: this grid's agents, as characters. Talk to them, add more"} data-council-open>
-            <CouncilGlyph />
-            {onLocal && (
-              <span className="council-local-badge" aria-hidden>
-                <ComputerGlyph size={10} />
-              </span>
-            )}
-          </button>
-          <button className={`hud-icon hud-agents-open${ui.agents ? " is-on" : ""}`} onClick={() => setUi({ agents: !ui.agents })} aria-pressed={ui.agents} aria-label="All agents: the panel on the right" data-tip="All agents: who's on this grid, add one, what runs in the background" data-hud-agents>
-            <PanelGlyph size={15} />
-          </button>
-        </div>
+        <ToolPill far={far} />
+        <HudRight zoomNow={() => zoom.goal} zoomTo100={() => zoomAroundCenter(1 / zoom.goal)} />
       </motion.div>
       </div>
     </div>

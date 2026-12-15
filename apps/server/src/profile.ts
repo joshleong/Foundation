@@ -9,8 +9,8 @@
  *   it, as they see the person's name. Changing or removing it never deletes the file: the archive keeps it.
  */
 import type { UserInfo } from "@foundation/protocol";
-import { requirePerson } from "./auth.ts";
-import { one, run } from "./db.ts";
+import { requirePerson, requireUser } from "./auth.ts";
+import { all, one, run } from "./db.ts";
 import { storeFile } from "./files.ts";
 import { HttpError, readBody, type Req, type Router } from "./http.ts";
 
@@ -43,7 +43,28 @@ export function clearPhoto(req: Req): { user: UserInfo } {
   return { user: withPhoto(u) };
 }
 
+/** a face, as everyone signed in may see it: the name and colour they already see, and the photo (never an email) */
+export interface Face {
+  id: string;
+  name: string;
+  color: string;
+  photo?: string;
+}
+
+/**
+ * Everyone's face on this server (2026-12-12, Josh: "people notes that are associated with their identity and profile
+ * picture"): for a note's byline, the people on a grid and the timeline. Anyone signed in may ask (a photo is on no
+ * board, so it is already theirs to see); it writes nothing, and says no email or role.
+ */
+export function faces(req: Req): { faces: Face[] } {
+  requireUser(req);
+  return {
+    faces: all<{ id: string; name: string; color: string; photo: string | null }>("select id, name, color, photo from users order by name").map(({ photo, ...f }) => (photo ? { ...f, photo: `/files/${photo}` } : f)),
+  };
+}
+
 export function profileRoutes(r: Router) {
+  r.get("/api/faces", (req) => faces(req));
   r.post("/api/me/photo", (req) => setPhoto(req));
   r.delete("/api/me/photo", (req) => clearPhoto(req));
 }

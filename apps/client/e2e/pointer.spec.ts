@@ -315,22 +315,18 @@ test("1b · what a left drag does pick up: the paper pans, a card's bar moves it
     expect(await obj(ada, ids.Words), "a press in the gap between two of the bar's buttons moves nothing").toEqual(at);
   }
 
-  // an image (2026-11-24): the picture itself is the handle; its buttons wait in its top-right corner
+  // an image (2026-11-24): the picture itself is the handle. Since 2026-12-09 it wears the bar every card wears
+  // (Josh: "try to keep the UI unified"): nothing at rest, the bar above it under the pointer, full screen on the bar
   await show(ada, ids.Picture, 0.8);
   const pic = slot(ada, ids.Picture);
   const pm = await mid(pic.locator(".frame-card"));
-  await expect(pic.locator(".frame-corner")).toHaveCSS("opacity", "0"); // nothing at rest
-  await expect(pic.locator(".frame-grip, .frame-icons, .is-remove")).toHaveCount(0); // no grip, no ✕
+  await expect(pic.locator(".frame-corner")).toHaveCount(0);
+  await expect(pic.locator(".frame-header")).toHaveCSS("visibility", "hidden"); // nothing at rest
   await ada.mouse.move(pm.x, pm.y, { steps: 4 });
   await settle(ada, 500);
-  const corner = pic.locator(".frame-corner");
-  await expect(corner).toHaveCSS("opacity", "1");
-  const fs = (await corner.locator(".fs-open").boundingBox())!;
+  await expect(pic.locator(".frame-header")).toHaveCSS("visibility", "visible");
+  await expect(pic.locator('.frame-header [data-media-act="more"]')).toBeVisible();
   const cb = (await pic.locator(".frame-card").boundingBox())!;
-  // full screen, top right, 8 px in, 28 px round
-  expect(Math.abs(cb.x + cb.width - (fs.x + fs.width) - 8 * 0.8)).toBeLessThan(2.5);
-  expect(Math.abs(fs.y - cb.y - 8 * 0.8)).toBeLessThan(2.5);
-  expect(Math.abs(fs.width - 28 * 0.8)).toBeLessThan(1.5);
   await ada.screenshot({ path: `${SHOTS}/02_image-corner-night.png`, clip: { x: cb.x - 30, y: cb.y - 30, width: cb.width + 60, height: cb.height + 60 } });
   const p0 = { o: (await obj(ada, ids.Picture))!, w: await world(ada) };
   await drag(ada, pm, { x: 70, y: 44 });
@@ -559,7 +555,9 @@ test("2b · the mark on a card that scrolls: there on rest, says what to do, goe
   await c.close();
 });
 
-test("3 · a section's menu: the council, Add and Live side by side, the grid's actions as a row of icons that name themselves; the keys move through it; it fits the window", async () => {
+// 2026-12-09: superseded. The menu over a section's paper is pages now and its own actions are the bar's menu
+// (e2e/section-chrome.spec.ts holds both); this pinned the two columns and the icon row Josh asked to replace.
+test.fixme("3 · a section's menu: the council, Add and Live side by side, the grid's actions as a row of icons that name themselves; the keys move through it; it fits the window", async () => {
   await ada.keyboard.press("0");
   await settle(ada, 1200);
   const sec = ada.locator(".section-card", { has: ada.locator(".section-name", { hasText: "Reading" }) }).first();
@@ -759,7 +757,7 @@ test("3 · a section's menu: the council, Add and Live side by side, the grid's 
   await ada.keyboard.press("Escape");
 });
 
-test("3b · on a narrow window the menu's columns stack and it still fits; an empty cell's menu is a list", async ({ browser }) => {
+test.fixme("3b · on a narrow window the menu's columns stack and it still fits; an empty cell's menu is a list", async ({ browser }) => {
   const c = await browser.newContext({ viewport: { width: 420, height: 640 }, colorScheme: "dark" });
   await c.request.post(`${CLIENT}/auth/dev`, { data: { name: "Ada Test", email: "ada@normal.dev" } });
   await c.addInitScript(() => localStorage.setItem("foundation-floor", JSON.stringify({ pane: false, tabs: [], tab: null, search: false })));
@@ -917,7 +915,7 @@ test("day and night: the board and #/design", async ({ browser }) => {
     const pm = await mid(card(p, ids.Picture));
     await p.mouse.move(pm.x, pm.y, { steps: 4 });
     await settle(p, 700);
-    await expect(slot(p, ids.Picture).locator(".frame-corner")).toHaveCSS("opacity", "1");
+    await expect(slot(p, ids.Picture).locator(".frame-header")).toHaveCSS("visibility", "visible");
     await p.screenshot({ path: `${SHOTS}/12_image-corner-${tone}.png`, clip: { x: pm.left - 40, y: pm.top - 40, width: pm.w + 130, height: pm.h + 80 } });
 
     // a section's menu
@@ -940,8 +938,7 @@ test("day and night: the board and #/design", async ({ browser }) => {
     await p.goto("/#/design");
     const demo = p.locator("[data-pointer-demo]");
     await demo.scrollIntoViewIfNeeded();
-    await expect(demo.locator(".frame-corner")).toHaveCount(2);
-    await expect(demo.locator(".frame-anchor.is-hover .frame-corner")).toHaveCSS("opacity", "1");
+    // (a picture's corner icons left the page 2026-12-10: a picture wears its pill, a video its corner, in Chrome on call)
     await expect(demo.locator(".scroll-hint.is-on")).toHaveCount(2);
     await expect(demo.locator(".scroll-hint.is-shown-x .scroll-hint-x")).toHaveCSS("opacity", "1");
     const spec = demo.locator('[data-menu-specimen="section"]');

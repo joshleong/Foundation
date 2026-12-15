@@ -1,0 +1,118 @@
+/**
+ * A model drawn as a parts diagram (panels/ChecklistModel.tsx): the parts a checklist's pick covers lit in the tone they
+ * stand in (failing, passing, not read yet), every other body a faint ghost so the lit ones read through the casing,
+ * and the camera framing what is lit. Each body knows the part keys it can stand for (protocol `bodyKeys`: its name and
+ * its groups'), so a GLB whose nodes are named by part number, or a STEP whose parts are, lights by itself.
+ *
+ * One WebGL context while it is live; `still()` before `dispose()` leaves a picture in its place (as cad/stage.ts does).
+ */
+import * as THREE from "three";
+import type { PartTone } from "@foundation/protocol";
+import { partGrey, type Model } from "./model";
+import type { PartBody } from "./partBodies";
+import { tokenColor } from "./stage";
+import type { Vec3 } from "./camera";
+
+/** how a body is drawn: in a tone, plain (nothing picked) or a ghost (something else is) */
+export type BodyLook = PartTone | "plain" | "ghost";
+export const TONE_TOKEN: Record<PartTone, string> = { fail: "--color-bad", pass: "--color-ok", open: "--color-warn" };
+
+const FOV = 28;
+
+export interface PartsCam {
+  yaw: number;
+  pitch: number;
+  /** what the middle of the frame looks at, in the file's coordinates, and how much of the frame it fills */
+  at: Vec3;
+  radius: number;
+}
+
+export function partsStage(model: Model, bodies: readonly PartBody[], w: number, h: number, zUp = false) {
+  const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true, preserveDrawingBuffer: true });
+  const scene = new THREE.Scene();
+  const sky = new THREE.HemisphereLight(0xffffff, 0xffffff, 1.5);
+  const key = new THREE.DirectionalLight(0xffffff, 1.3);
+  scene.add(sky, key);
+  scene.add(model.object);
+  const camera = new THREE.PerspectiveCamera(FOV, w / h, 1, 10);
+  if (zUp) camera.up.set(0, 0, 1);
+
+  const size = { w: 0, h: 0 };
+  const resize = (nw: number, nh: number) => {
+    if (nw === size.w && nh === size.h) return;
+    size.w = nw;
+    size.h = nh;
+    renderer.setPixelRatio(Math.min(2, window.devicePixelRatio || 1));
+    renderer.setSize(nw, nh, false);
+    camera.aspect = nw / nh;
+  };
+  resize(w, h);
+
+  // one material per look, shared by every body in it
+  const mats = new Map<BodyLook, THREE.MeshStandardMaterial>();
+  const paint = (dark: boolean) => {
+    for (const m of mats.values()) m.dispose();
+    mats.clear();
+    const grey = dark ? partGrey().multiplyScalar(0.7) : partGrey();
+    mats.set("plain", new THREE.MeshStandardMaterial({ color: grey, metalness: 0.15, roughness: 0.6, side: THREE.DoubleSide }));
+    mats.set("ghost", new THREE.MeshStandardMaterial({ color: grey, metalness: 0, roughness: 1, transparent: true, opacity: dark ? 0.08 : 0.12, depthWrite: false, side: THREE.DoubleSide }));
+    for (const t of Object.keys(TONE_TOKEN) as PartTone[]) {
+      const c = tokenColor(TONE_TOKEN[t]);
+      mats.set(t, new THREE.MeshStandardMaterial({ color: c, emissive: c, emissiveIntensity: dark ? 0.35 : 0.18, metalness: 0.1, roughness: 0.5, side: THREE.DoubleSide }));
+    }
+    sky.color.set(dark ? 0xdfe8ff : 0xffffff);
+    sky.groundColor.set(dark ? 0x101828 : 0xb9b2a4);
+  };
+  let dark: boolean | null = null;
+
+  const pose = (cam: PartsCam) => {
+    const d = cam.radius / Math.sin(((FOV / 2) * Math.PI) / 180) / Math.min(1, camera.aspect);
+    const cp = Math.cos(cam.pitch);
+    const eye = zUp ? new THREE.Vector3(Math.sin(cam.yaw) * cp, -Math.cos(cam.yaw) * cp, Math.sin(cam.pitch)) : new THREE.Vector3(Math.sin(cam.yaw) * cp, Math.sin(cam.pitch), Math.cos(cam.yaw) * cp);
+    const at = new THREE.Vector3(...cam.at);
+    camera.position.copy(at).addScaledVector(eye, d);
+    camera.near = Math.max(1e-3, d - model.ball.radius * 2.2);
+    camera.far = d + model.ball.radius * 2.2;
+    camera.lookAt(at);
+    camera.updateProjectionMatrix();
+    key.position.copy(camera.position).addScaledVector(camera.up, d * 0.6);
+  };
+
+  return {
+    canvas: renderer.domElement,
+    resize,
+    /** draw it: each body in its look, from the camera */
+    show(looks: ReadonlyMap<THREE.Mesh, BodyLook>, night: boolean, cam: PartsCam) {
+      if (dark !== night) paint((dark = night));
+      for (const b of bodies) {
+        const look = looks.get(b.mesh) ?? "plain";
+        b.mesh.material = mats.get(look)!;
+        // ghosts draw after the solid bodies, so the lit parts read through them
+        b.mesh.renderOrder = look === "ghost" ? 1 : 0;
+      }
+      pose(cam);
+      renderer.render(scene, camera);
+    },
+    /** a file point on the frame now, 0…1 (and whether it is in front of the eye) */
+    project(p: Vec3): { x: number; y: number; front: boolean } {
+      const v = new THREE.Vector3(...p).project(camera);
+      return { x: (v.x + 1) / 2, y: (1 - v.y) / 2, front: v.z < 1 };
+    },
+    /** the body under a point of the frame (0…1), solid bodies before ghosts */
+    pick(x: number, y: number, ghosts: boolean): PartBody | null {
+      const ray = new THREE.Raycaster();
+      ray.setFromCamera(new THREE.Vector2(x * 2 - 1, 1 - y * 2), camera);
+      const hits = ray.intersectObjects(bodies.map((b) => b.mesh), false);
+      const solid = hits.find((h) => (h.object as THREE.Mesh).renderOrder === 0) ?? (ghosts ? hits[0] : undefined);
+      return solid ? (bodies.find((b) => b.mesh === solid.object) ?? null) : null;
+    },
+    still: () => renderer.domElement.toDataURL("image/png"),
+    dispose() {
+      for (const m of mats.values()) m.dispose();
+      model.object.removeFromParent();
+      renderer.dispose();
+      renderer.forceContextLoss();
+    },
+  };
+}
+export type PartsStage = ReturnType<typeof partsStage>;

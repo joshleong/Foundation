@@ -1,7 +1,7 @@
 {
   "about": "Foundation's plan as a kanban. GitHub issues are where the team moves cards; this file is the local copy the app shows in Settings → Plan. `npm run plan:push` writes it to GitHub, `npm run plan:pull` reads the issues back. Columns: needs-you (waits on a person: a key, an install, a decision), backlog, next, doing, review (built, waiting to merge or to be checked by a person), done.",
   "repo": "joshleong/Foundation",
-  "syncedAt": "2026-12-08T03:10:28.328Z",
+  "syncedAt": "2026-12-11T07:14:32.902Z",
   "columns": [
     {
       "id": "needs-you",
@@ -99,9 +99,233 @@
       "id": "phone",
       "name": "Foundation on the phone, T3 0.1",
       "about": "Chats opening ChatForm, Foundation's own T3 at 0.1.14, a phone layout and the iPhone shell (SPEC §0.52): what is left to check and build"
+    },
+    {
+      "id": "swarms",
+      "name": "Swarms and kept grids",
+      "about": "Many agents building grids together on a stage, the grids kept as files and the work filmed"
     }
   ],
   "cards": [
+    {
+      "id": "grid-meetings",
+      "title": "Meet in a section, invite the team, move video with the cursor and replay the call",
+      "kind": "plan",
+      "milestone": "huddles",
+      "area": "huddles",
+      "status": "review",
+      "body": "Open a video stack on a Grid, use the pill to share its section, and preview the topic and destination. The same link was tested with three accounts, including a Grid member blocked from a private recording. Two browsers exchanged media, recorded, moved video and replayed agent voices. Three browsers exchanged media in the team section on a local ChatForm server. Verify a call on separate team devices."
+    },
+    {
+      "id": "table-spreadsheet",
+      "title": "A table works as a spreadsheet: picked blocks, row and column menus, sort, filter, marks, what a cell can take, cards dropped onto cells, more functions",
+      "kind": "plan",
+      "milestone": "primitives",
+      "area": "design",
+      "status": "review",
+      "body": "Josh, 2026-12-09: \"The Table needs more love in terms of design … sort functions, filter, conditional formatting, also the row on the left needs these features, and its own context menu to insert and move rows, select multiple rows, select multiple columns and fully flesh out the features of a spreadsheet in here. Selection of individual cells is also visually incorrect … allow for the dragging of objects in there … reference other tables and other cells … there's an open source project that you can look at for the functions.\"\n\nDone 2026-12-09 (SPEC §0.59): the ring on the grid lines; darker icons and a header rule; whole rows and columns picked, blocks by drag, Shift and arrows, copy, paste, fill; a column's menu with types two to a line, sort, filter, marks, move; a row's menu with insert, move and the header; a cell's menu of what it can take; a card dragged onto a cell; 134 functions after formula.js. Held by e2e/table-sheet.spec.ts and test/table-sheet.test.ts.\n\nOpen (SPEC §7): the full-size sheet with filters, marks and the row and column menus; a filtered table's height in its flow; references from elsewhere following a sort.",
+      "issue": 321
+    },
+    {
+      "id": "table-cell-preview-way-back",
+      "title": "A picture opened from a table cell is easy to leave, and the table's other rough edges are found by using it",
+      "kind": "plan",
+      "milestone": "primitives",
+      "area": "design",
+      "status": "review",
+      "body": "Josh, 2026-12-09: \"selecting an image does work in a table, the ones pulled from partform, but it was very difficult to get back to the grid, the preview took over the screen, please test for this in the future and add it to the plan to fix more ui here.\"\n\nFound: selecting a cell that holds a picture opened a full-window preview at once (`TableView.tsx` `lightbox`), and the only way out was a press on the preview itself: no Esc, no Back, nothing said.\n\nTo do: (1) the preview opens by a deliberate act, has a visible Back to the grid with Esc, closes on its scrim, and gives the focus back to the cell; (2) a browser check, `e2e/table-preview.spec.ts`: open from a PartForm-fed cell, leave by Esc and by Back, the camera and the selected cell as they were; (3) then use a table fed from PartForm end to end (scroll, select, edit, resize, open a picture, a drawing, a link) and list what else gets in the way, each as a line here before it is fixed; (4) every overlay that covers the grid is checked for a way back by key and by pointer (the picture view, the neuron view, full screen, the table's sheet view, this preview): one spec that opens each and leaves it both ways.\n\nRule to keep (to be written into DESIGN and jstack `design/critique.md` when done): anything that takes over the screen says how to leave it, leaves on Esc, and puts the person back exactly where they were.\n\nDone 2026-12-09 (SPEC §0.56): (1) and the first half of (2), as `e2e/table-map.spec.ts` (opened from an uploaded picture, not yet a PartForm-fed one). Done 2026-12-09, later (SPEC §0.58): (4), as `e2e/way-back.spec.ts` (the picture view, the neuron view, a table as a sheet, a note full size: each left by Esc and by pointer, the camera and the keyboard where they were), with one hook (`lib/wayBack.ts`) and one Back to the grid pill (`components/BackToGrid.tsx`) on all five; leaving a note or a sheet opened from the side menu no longer reframes the grid; the rule is in DESIGN §5 Way back and jstack panels.md and critique.md. Open: (2) from a PartForm-fed table, (3).",
+      "issue": 322
+    },
+    {
+      "id": "chrome-one-component",
+      "title": "One chrome for every primitive: the bar, the tray line, the icon button and the menu are shared parts",
+      "kind": "plan",
+      "milestone": "polish",
+      "area": "design",
+      "status": "next",
+      "body": "Josh, 2026-12-10: \"I'd like to do a comprehensive look at our design language. I think we're not in a bad place with the overall design of foundation, but it's required multiple hand smithing to get it in the right place.\"\n\nFrom the audit of the design language of 2026-12-10 (counts measured by script over `apps/client/src` and `packages/ui/src`; 132 of his corrections read from the commit log and DESIGN.md and sorted into classes).\n\nChrome drawn per primitive is the largest class of hand correction (26 of 132). Today there are 18 button heights for two height tokens and 41 chrome combinations over 59 card rules, and the standard's measures (36, 30, 40, 104 px, 140 ms) are not tokens.\n\nDone when every card renders its bar and tray through the shared parts on tokens for those measures, and a browser check holds each primitive's bar and tray to the note's in day and night.",
+      "issue": 365
+    },
+    {
+      "id": "design-geometry-check",
+      "title": "A geometry check finds clipped and covered controls before a person does, and the layer order is tokens",
+      "kind": "plan",
+      "milestone": "polish",
+      "area": "design",
+      "status": "next",
+      "body": "Josh, 2026-12-10: \"I'd like to do a comprehensive look at our design language. I think we're not in a bad place with the overall design of foundation, but it's required multiple hand smithing to get it in the right place.\"\n\nFrom the audit of the design language of 2026-12-10 (counts measured by script over `apps/client/src` and `packages/ui/src`; 132 of his corrections read from the commit log and DESIGN.md and sorted into classes).\n\nClipped or covered things are the second class (19 of 132). There are 54 raw z-index values for a layer order DESIGN.md §8 writes as a sentence, and three unrelated layers share one value.\n\nDone when a browser check over `#/design` and a seeded board proves every visible control lies inside its container and the window and is on top at its centre, at 260, 400 and 560 px and two zooms; z-index is `--z-*` tokens with a count that may only fall.",
+      "issue": 366
+    },
+    {
+      "id": "one-pick-ring",
+      "title": "One ring for what is picked and one for focus, drawn by one part each",
+      "kind": "plan",
+      "milestone": "polish",
+      "area": "design",
+      "status": "next",
+      "body": "Josh, 2026-12-10: \"I'd like to do a comprehensive look at our design language. I think we're not in a bad place with the overall design of foundation, but it's required multiple hand smithing to get it in the right place.\"\n\nFrom the audit of the design language of 2026-12-10 (counts measured by script over `apps/client/src` and `packages/ui/src`; 132 of his corrections read from the commit log and DESIGN.md and sorted into classes).\n\nWhat is picked being outlined twice, too heavy or a pixel off is the third class (15 of 132). The ring tokens appear in 10 declarations, against 46 selection treatments in 30 files and 263 rings drawn as box-shadows in 12 widths. The table's ring is 2 px where the skill says 1 px: Josh to say which holds for a sheet.\n\nDone when one part draws the pick ring and one the focus ring, a lint holds selection and focus selectors to them, and a browser check picks every primitive and measures one ring within half a pixel.",
+      "issue": 367
+    },
+    {
+      "id": "design-scale-ratchets",
+      "title": "Spacing, type, radius, shadow, duration and easing each get a count that may fall and never rise",
+      "kind": "plan",
+      "milestone": "polish",
+      "area": "design",
+      "status": "next",
+      "body": "Josh, 2026-12-10: \"I'd like to do a comprehensive look at our design language. I think we're not in a bad place with the overall design of foundation, but it's required multiple hand smithing to get it in the right place.\"\n\nFrom the audit of the design language of 2026-12-10 (counts measured by script over `apps/client/src` and `packages/ui/src`; 132 of his corrections read from the commit log and DESIGN.md and sorted into classes).\n\nColour has had a failing test since 2026-11-07 and held (8 raw colours left). The families without one drifted: 450 off-scale spacings, 78 off-scale type sizes, 36 radii, 359 shadows, 151 durations, 51 easings.\n\nNeeds Josh first: whether 6 px (134 uses) and a 15 or 18 px type size become steps of the scale or are ruled out. Done when each family has a ceiling at today's count in `npm test`, and `App.css`, `live.css` and `shell.css` are cleaned first.",
+      "issue": 368
+    },
+    {
+      "id": "design-md-language-and-log",
+      "title": "DESIGN.md is the language, each rule once; the dated reviews move to a log",
+      "kind": "plan",
+      "milestone": "polish",
+      "area": "design",
+      "status": "next",
+      "body": "Josh, 2026-12-10: \"I'd like to do a comprehensive look at our design language. I think we're not in a bad place with the overall design of foundation, but it's required multiple hand smithing to get it in the right place.\"\n\nFrom the audit of the design language of 2026-12-10 (counts measured by script over `apps/client/src` and `packages/ui/src`; 132 of his corrections read from the commit log and DESIGN.md and sorted into classes).\n\nDESIGN.md is 269 KB with 148 component rows, most a dated record of one review, one line 15,579 characters long. A rule Josh gives about one surface stays in that surface's row, and the next surface is built without it.\n\nDone when DESIGN.md states each rule once and points at the token or test that holds it, and the dated rows are a design log in which each entry names the rule it became. Nothing he said is lost.",
+      "issue": 369
+    },
+    {
+      "id": "reduced-motion-stops-loops",
+      "title": "Reduced motion stops every loop",
+      "kind": "plan",
+      "milestone": "polish",
+      "area": "design",
+      "status": "next",
+      "body": "Josh, 2026-12-10: \"I'd like to do a comprehensive look at our design language. I think we're not in a bad place with the overall design of foundation, but it's required multiple hand smithing to get it in the right place.\"\n\nFrom the audit of the design language of 2026-12-10 (counts measured by script over `apps/client/src` and `packages/ui/src`; 132 of his corrections read from the commit log and DESIGN.md and sorted into classes).\n\nThe global reduced-motion rule shortens animations to 1 ms and sets no iteration count, so 33 of 80 infinite animations would keep cycling (read from the code, not seen in a browser). 65 durations and 51 easings are raw values.\n\nDone when the global rule stops loops, each of the 33 is checked in a browser with reduced motion on, and the linger is a `--dur-*` token.",
+      "issue": 370
+    },
+    {
+      "id": "specimens-every-theme",
+      "title": "The design page shows each specimen in day, night and room side by side",
+      "kind": "plan",
+      "milestone": "polish",
+      "area": "design",
+      "status": "next",
+      "body": "Josh, 2026-12-10: \"I'd like to do a comprehensive look at our design language. I think we're not in a bad place with the overall design of foundation, but it's required multiple hand smithing to get it in the right place.\"\n\nFrom the audit of the design language of 2026-12-10 (counts measured by script over `apps/client/src` and `packages/ui/src`; 132 of his corrections read from the commit log and DESIGN.md and sorted into classes).\n\nNight or room missed is a class of its own (7 of 132), and night is checked today by turning the orb. Only 3 of 30 specimen files show more than one theme; the four shadow tokens have no night value; the night surfaces are close to indistinguishable.\n\nDone when every chapter of `#/design` draws its specimen in each theme at once, a test holds the tone step between night surfaces, and the shadows have night values.",
+      "issue": 371
+    },
+    {
+      "id": "menus-through-one",
+      "title": "Every menu goes through the one context menu",
+      "kind": "plan",
+      "milestone": "polish",
+      "area": "design",
+      "status": "next",
+      "body": "Josh, 2026-12-10: \"I'd like to do a comprehensive look at our design language. I think we're not in a bad place with the overall design of foundation, but it's required multiple hand smithing to get it in the right place.\"\n\nFrom the audit of the design language of 2026-12-10 (counts measured by script over `apps/client/src` and `packages/ui/src`; 132 of his corrections read from the commit log and DESIGN.md and sorted into classes).\n\nMenus are a class of correction (7 of 132). Eight components declare `role=\"menu\"` outside `ContextMenu`, so the seven-row page rule, tested only for the section menu, does not hold them.\n\nDone when those eight render through `ContextMenu` and `menuPages`, and a test proves a bar's menu and a paper's menu share no row.",
+      "issue": 372
+    },
+    {
+      "id": "pointer-hit-size",
+      "title": "Nothing pressable is under 24 px on screen",
+      "kind": "plan",
+      "milestone": "polish",
+      "area": "design",
+      "status": "next",
+      "body": "Josh, 2026-12-10: \"I'd like to do a comprehensive look at our design language. I think we're not in a bad place with the overall design of foundation, but it's required multiple hand smithing to get it in the right place.\"\n\nFrom the audit of the design language of 2026-12-10 (counts measured by script over `apps/client/src` and `packages/ui/src`; 132 of his corrections read from the commit log and DESIGN.md and sorted into classes).\n\nSmall targets are a class of correction (5 of 132). 22 pressable controls are declared under 24 × 24 px, and the only least-size rule is for touch.\n\nDone when `--hit-min` is a token, the 22 have a hit pad, and the geometry check measures hit boxes on screen at the canvas's zooms.",
+      "issue": 373
+    },
+    {
+      "id": "token-names-resolve",
+      "title": "Every token name resolves, and the misleading aliases are gone",
+      "kind": "plan",
+      "milestone": "polish",
+      "area": "design",
+      "status": "next",
+      "body": "Josh, 2026-12-10: \"I'd like to do a comprehensive look at our design language. I think we're not in a bad place with the overall design of foundation, but it's required multiple hand smithing to get it in the right place.\"\n\nFrom the audit of the design language of 2026-12-10 (counts measured by script over `apps/client/src` and `packages/ui/src`; 132 of his corrections read from the commit log and DESIGN.md and sorted into classes).\n\n`var(--font-mono)` is not a token, and three uses with no fallback leave their text in the parent's font. 17 alias names are used 576 times; `--accent` is ink and `--pulse` is green.\n\nDone when a test proves every `var()` names a token or a local property, the three fonts are fixed, and the aliases are migrated and removed.",
+      "issue": 374
+    },
+    {
+      "id": "design-checklist-lint",
+      "title": "The design checklist's small rules are one lint",
+      "kind": "plan",
+      "milestone": "polish",
+      "area": "design",
+      "status": "next",
+      "body": "Josh, 2026-12-10: \"I'd like to do a comprehensive look at our design language. I think we're not in a bad place with the overall design of foundation, but it's required multiple hand smithing to get it in the right place.\"\n\nFrom the audit of the design language of 2026-12-10 (counts measured by script over `apps/client/src` and `packages/ui/src`; 132 of his corrections read from the commit log and DESIGN.md and sorted into classes).\n\nDESIGN.md §9 states rules nothing checks: `title=` where `data-tip` is the rule, hover not gated on `(hover: hover)`, a native `<select>` in chrome, inline numeric styles.\n\nDone when one lint holds each with a ceiling at today's count.",
+      "issue": 375
+    },
+    {
+      "id": "design-e2e-in-ci",
+      "title": "The look checks run on every push, not only by hand",
+      "kind": "plan",
+      "milestone": "polish",
+      "area": "design",
+      "status": "next",
+      "body": "Josh, 2026-12-10: \"I'd like to do a comprehensive look at our design language. I think we're not in a bad place with the overall design of foundation, but it's required multiple hand smithing to get it in the right place.\"\n\nFrom the audit of the design language of 2026-12-10 (counts measured by script over `apps/client/src` and `packages/ui/src`; 132 of his corrections read from the commit log and DESIGN.md and sorted into classes).\n\nForty browser specs read computed styles and twelve hit-test, each written after one of Josh's corrections, and no workflow runs them.\n\nDone when the look specs (chrome, carrier, lines, table, way back, and the geometry and pick checks when they exist) run in a workflow, on their own server and data, spending nothing.",
+      "issue": 376
+    },
+    {
+      "id": "node-value-reaches-note",
+      "title": "A logic node's value reaches the note wired to it",
+      "kind": "bug",
+      "milestone": "primitives",
+      "area": "wires",
+      "status": "next",
+      "body": "Found by the five swarms of 2026-12-09 (`docs/grids/README.md`; each grid's film and stills are in `docs/evidence/2026-12-09_swarm-*/`).\n\nOn all five stages a count, pick or template node held its value (`describe_nodes` showed 12, 17, 2…) while the note wired from it stayed blank or read \"waiting\"; disconnecting and connecting again, and resetting the node, did not fill it. One note in one grid did fill. The stages ran with `scripts/swarm-stage.mjs` (the scripted runtime, no browser with write access open, cards made by agent bearers through the HTTP tools).\n\nReproduce first on a stage with three tool calls (`add_table`, `add_node` count, `add_note`, two `connect`s) and read the note back. Suspect the way of looking before the product: does delivery need a window with the grid open, a person's session, or a note made in a particular way? Fix it where it first goes wrong; if delivery is meant to need an open window, the server should carry it instead (see `formulas-on-the-server`).\n\nCheck: a server test that makes the chain through the tools and reads the note's words; open `docs/grids/factory-line.grid.json` on a stage and see its four blank notes fill.",
+      "issue": 323
+    },
+    {
+      "id": "agent-edits-cells-removes-section",
+      "title": "An agent can change a table's cells and remove a section it emptied",
+      "kind": "plan",
+      "milestone": "crew",
+      "area": "agents",
+      "status": "next",
+      "body": "Found by the five swarms of 2026-12-09 (`docs/grids/README.md`; each grid's film and stills are in `docs/evidence/2026-12-09_swarm-*/`).\n\nNo tool changes cells in a table that exists, so the agents corrected a table by building a second one beside it and marking the first \"superseded\"; every kept grid carries those leftovers. No tool removes a section, so a section made by mistake stays.\n\n`set_cells` (a block of cells by address, as typed, formulas included; `request_id`; refused for a viewer; never into an archived section) and `remove_section` (only when it holds no cards, or with `confirm`, when its cards go to the trash a person can bring them back from; archiving stays the default a person is offered). Who changed a cell is the session's to say.\n\nCheck: server tests for each rule; a stage run where the challenger corrects a number in place.",
+      "issue": 324
+    },
+    {
+      "id": "sumproduct-comparisons",
+      "title": "SUMPRODUCT works with comparisons inside it",
+      "kind": "bug",
+      "milestone": "primitives",
+      "area": "tables",
+      "status": "next",
+      "body": "Found by the five swarms of 2026-12-09 (`docs/grids/README.md`; each grid's film and stills are in `docs/evidence/2026-12-09_swarm-*/`).\n\n`=SUMPRODUCT((A2:A21=\"Open\")*(C2:C21))` gives #VALUE (`packages/protocol/src/sheet/evaluate.ts`); the agents used COUNTIFS and SUMIFS instead. A person coming from a spreadsheet will type this.\n\nA comparison over a range gives an array of true and false, and arithmetic on arrays goes element by element. Check against formula.js's own cases. The server and the client give the same value (`test/table-sheet.test.ts`).",
+      "issue": 325
+    },
+    {
+      "id": "wire-labels-never-overlap",
+      "title": "Wire labels never lie over each other or over a section's name",
+      "kind": "bug",
+      "milestone": "polish",
+      "area": "wires",
+      "status": "next",
+      "body": "Found by the five swarms of 2026-12-09 (`docs/grids/README.md`; each grid's film and stills are in `docs/evidence/2026-12-09_swarm-*/`).\n\nAt a fitted view the pills that say what a wire carries (\"19 rows × 6 columns\") stack on top of each other along a section's edge and cover section headings (see `factory-line` and `product-bom` stills).\n\nRun `playbooks/design.md` with `design/flow.md`: a label has a place it owns, moves along its lane to clear a neighbour, and below a zoom where it cannot be read it is a mark, not words. Check: a browser spec that opens `docs/grids/factory-line.grid.json` and asserts no two labels' boxes intersect at fit, at 50 % and at 100 %.",
+      "issue": 326
+    },
+    {
+      "id": "swarm-film-follows-the-work",
+      "title": "A swarm's film follows the work: it moves to the section being built, then pulls back to show the whole",
+      "kind": "plan",
+      "milestone": "swarms",
+      "area": "grid",
+      "status": "next",
+      "body": "Found by the five swarms of 2026-12-09 (`docs/grids/README.md`; each grid's film and stills are in `docs/evidence/2026-12-09_swarm-*/`).\n\n`scripts/swarm-film.mjs` fits the whole grid every three seconds, so at five sections the view is 13 to 15 % and no word can be read; the first minutes show empty sections; a round sent after `stop` is not on film and the stills predate it; five films encoding at once took fifteen minutes and three ended over 8 MB (they were sped up four times by hand).\n\nFollow the trail (`GET /api/boards/:id/trail`): hold on the section that last changed at a zoom where a table's header can be read, and pull back to the whole grid every half minute and at the end. Start recording at the first card. Take the stills when asked (a `still` file), not only at the end. Encode once, at four times speed, to a size given by `--mb`. Each lead gets a scratch folder of its own (`<data>/scratch`).\n\nCheck: film `scripts/swarm-example.mjs` and read three frames: a table's header is legible in one, the whole grid is in another.",
+      "issue": 327
+    },
+    {
+      "id": "section-menu-specs",
+      "title": "The older browser checks open a section's menu before they press its tools",
+      "kind": "plan",
+      "milestone": "polish",
+      "area": "design",
+      "status": "next",
+      "body": "Since 2026-12-09 (SPEC §0.56) a section's tools are behind its menu, its VM on its foot, and cards pass under the side menu. These specs still press the tools as they were and were not rerun: `sections`, `section-tools-fold`, `carrier`, `card-chrome` (last test), `neuron`, `tailnet-remote`, `agent-pane`, `section-agents`, `section-start`, `sub-grid`, `timeline`, `look`, `media-notes`, `together`, `text`, `bottom-bar`.\n\nTo do: a shared `openSectionTools(page, id)` in `e2e/helpers.ts` (as `section-chrome.spec.ts` has), each spec updated and run, and what they turn up fixed or listed in SPEC §7.",
+      "issue": 328
+    },
+    {
+      "id": "stack-any-primitive",
+      "title": "A stack holds any primitive: notes, films and cards as well as pictures, with its neuron view and its data out as a wire",
+      "kind": "plan",
+      "milestone": "primitives",
+      "area": "design",
+      "status": "next",
+      "body": "Josh, 2026-12-09: \"A stack is a primitive as well in the sense that it also has a neuron view and acts as a data structure that can hold not only images, but notes, movies and other primitives.\"\n\nToday a pile is one picture card holding more pictures (`MediaDoc.stack`). To do: name the shape first (a stack card that holds cards of any kind in order, each still itself when taken out; who put each there kept); dropping any card on any card of a stack joins it; the pile draws each kind as itself under the top one; its ports (what it holds, as rows) so its data out is a live wire into a table, not the copy `stackToTable` makes now; its neuron view shows what flows in and out. Keep: the menu beside it, the lift-off by hand, the landing on the spring.",
+      "issue": 329
+    },
     {
       "id": "phone-t3-handover",
       "title": "Start here: pick up Foundation on the phone and T3 0.1 (hand-over from 2026-12-07)",
@@ -183,6 +407,16 @@
       "issue": 286
     },
     {
+      "id": "agent-grid-awareness",
+      "title": "The agent sees the grid you are in: your section, the section order and a pile's pictures; it copies, reorders and adds sections beside",
+      "kind": "plan",
+      "milestone": "crew",
+      "area": "crew",
+      "status": "review",
+      "body": "Josh, 2026-12-10: \"The agent right now is not reading the context of the board I'm in, and not aware of the stack of images, I asked it to copy the images over into the next section. Please build out the agent harness and awareness to be able to do this. Let's create other scenarios to test the agent's ability to build things in the grid, copy them, make them, organize sections and connect data together, you can use the one I have open now to do so.\"\n\nDone 2026-12-10 (SPEC §0.63): the run is told where the person is (their section, the next and the one before in grid order, the card they hold; ⌘J and the talk button send it, POST /api/agent takes picked); the outline is in grid order, keeps archived sections apart, carries ids for repeated names and lists a pile's pictures; read_card gives a pile's pictures; copy_card unstack; swap_sections; add_section beside/side; nothing goes into an archived section; a node's value reaches a note wired after it.\n\nChecked: apps/server/test/agent-grid.test.ts (6 scenarios: what the run is told, copy the stack into the next section, build, copy, organize, connect); server suite 954 passing. The real agent on a copy of Josh's Form Industries grid did the stack ask in one copy_card call into the right section, and four more asks (docs/evidence/2026-12-10_agent-grid/).\n\nOpen (SPEC §7): a queued line keeps its first section; council seats send no pick; \"next\" is reading order; search still lists archived sections' cards; Josh's app needs the update.",
+      "issue": 357
+    },
+    {
       "id": "agent-trail-on-grid",
       "title": "What agents did, on the grid itself: a mark on every card they touched that fades with time, their path, and notes they leave",
       "kind": "plan",
@@ -251,6 +485,16 @@
       "status": "review",
       "body": "Josh, 2026-12-04, from the four-themes survey (SPEC 0.43): the council's mood was read from the first word of what the cursor said, a read left the figure aimed at the last card it wrote, and some steps named no card. Built (SPEC 0.44): CrewAct (read or write) on the crew's presence, set by runTool from the tool's own write flag and null between steps; baseMood uses it (the words only when there is none); a read aims at its card at once; update_card and delete_card name their card; on the council's bar an eye for a read and a pen for a write in place of the dots. Checked: apps/server/test/crew.test.ts and characters.test.ts, e2e/council.spec.ts 10 of 10 with the script runtime, #/design day and night, docs/evidence/2026-12-04_council-read-write/. Open: not seen with a real model's turn (council-real-turn); run_code shows as a read until one of its inner calls writes; answers are still plain text (session-components).",
       "issue": 293
+    },
+    {
+      "id": "council-pane-add-agent",
+      "title": "The council's buttons take the press; an agent's pane is a profile, a conversation and a composer; adding an agent goes step by step",
+      "kind": "plan",
+      "milestone": "crew",
+      "area": "crew",
+      "status": "review",
+      "body": "Josh, 2026-12-09: the buttons over a section could not be pressed (\"the section mover is triggering\"), the agent's pane clipped its portrait and hid its facts, the add panel was one long sheet, and a Gemini key copied from AI Studio was refused. Built (SPEC 0.54): the council's place on its section is an attribute a render cannot drop, and its buttons are a vertical pill under the council's mark; the pane is a profile (portrait whole, tags, facts), the conversation as turns with thinking in a card and every tool step opening to what it was given and got back, formulas set, and a composer with a microphone and dropped or pasted pictures that reach a model API as pictures; Add is a two-column grid, then a kind's steps on an index with other ways and guide cards; the agents panel has three tabs (Council, Activity, Add); a Google key is tidied, takes its newer shape, and a refusal says which kind it was.\n\n**How it is checked:** `apps/server/test/vendors.test.ts` (a Google-style 400, a key with dots, a paste with quotes and a line break, a project without the API, a picture in an ask), `apps/client/test/agent-turns.test.ts`, `key-guides.test.ts`, and `e2e/agent-pane.spec.ts` (each button is what is on top at its own middle after the section's classes are rewritten; the pane; the grid and the index), day and night. Evidence: docs/evidence/2026-12-09_council-agent-pane/.\n\n**Open:** no real Gemini, Claude API or T3 seat has run through it: the agents were the script runtime, and Josh's own key was not seen. A Claude on this computer's sign-in and a T3 session are given a picture's address, not the picture. The math setter is small (no matrices, no aligned equations). Not looked at in the desktop window or under Rune.",
+      "issue": 330
     },
     {
       "id": "wire-deliveries",
@@ -694,13 +938,63 @@
     },
     {
       "id": "page-outlets-lists",
-      "title": "A page's lists that aren't tables, tables that show only the rows in view, and a pulled page table that follows by itself",
+      "title": "A page's lists that aren't tables: fields, lists of cards and headed text (virtualised tables split off)",
       "kind": "plan",
       "milestone": "apps",
       "area": "connectors",
-      "status": "backlog",
-      "body": "From SPEC §7 (neuron view, 1 and 3): READ_TABLES takes a <table> or an ARIA table/grid. Next: repeated card lists (PartForm's OnShape page is one), virtualised tables (scroll to read every row, with the person's leave), and reading a pulled page table again when its page changes while it is live, not only on a press.",
+      "status": "review",
+      "body": "From SPEC §7 (neuron view, 1 and 3): READ_TABLES takes a <table> or an ARIA table/grid. Next: repeated card lists (PartForm's OnShape page is one), virtualised tables (scroll to read every row, with the person's leave), and reading a pulled page table again when its page changes while it is live, not only on a press.\n\n2026-12-10 (SPEC §0.64): built. READ_TABLES also reads label/value fields, each list of like things (cards or list items, their common labels as columns) and each heading with its text, as outlets of kind fields, cards, list and sections, known by kind, heading and the page's path. Checked against a stand-in certification page (outlets.test.ts) and on the real PartForm by the agent: its Submissions page (no table) came out through the cards outlet. Virtualised tables and following a live page by itself are now `page-virtual-tables`.",
       "issue": 274
+    },
+    {
+      "id": "page-virtual-tables",
+      "title": "A page table that draws only the rows in view is read whole (PartForm's critical parts: 22 of 56)",
+      "kind": "bug",
+      "milestone": "apps",
+      "area": "connectors",
+      "status": "next",
+      "body": "Found 2026-12-10 (SPEC §0.64, §7): the agent pulled PartForm's Registered parts with Critical only ticked and got the 22 rows the page had drawn of 56. READ_TABLES reads the DOM, and a virtualised list draws only what is on screen.\n\nNext: when a table says more rows than it shows (aria-rowcount, a count on the page, or a scroller that is taller than its view), scroll its own scroller in the page's isolated world, a screen at a time, reading as it goes and keying rows by their first cells, then scroll back. It presses nothing and only happens on a read (card_outlets, pull, refresh), with the same leave. Then: a pulled page table read again when its page changes while live, not only on a press.",
+      "issue": 358
+    },
+    {
+      "id": "partform-cert-rules",
+      "title": "Certification and rules out of PartForm, by the agent, into a section of their own",
+      "kind": "plan",
+      "milestone": "apps",
+      "area": "agents",
+      "status": "review",
+      "body": "Josh, 2026-12-10: \"pull out the certification information and rules out of partform in another section, let's attempt to do that with the agents and make sure we update the agent harness to know how to do a function like that.\"\n\nDone on a copy of Josh's data with the real agent (SPEC §0.64; docs/evidence/2026-12-10_partform-live/live-run.md): six tables in \"Certification & rules · from Airform BOM\" beside PartForm, two wired (Submissions as cards, critical parts as a table), four copied with their source pages (critical parts by project, the per-part compliance record, 9 rules, the naming vocabulary). The harness knows the recipe (system prompt; docs/agent-harness.md §7).\n\nFor Josh: look at the section on your own grid once the app has this code (it was made on a copy, not on your data), and say whether those are the rules you meant. Open: only 22 of 56 critical parts (page-virtual-tables); Submissions mixes certification samples with supplier hand-offs.\n\n2026-12-10, later: Josh asked for the certification as rule and check cards, not tables. The checklist primitive is built (§0.65) and the agent's recipe now uses it; the run on PartForm has to be done again to make one.",
+      "issue": 359
+    },
+    {
+      "id": "page-live-on-click",
+      "title": "A page card goes live on a click, loads its latest version, and says how far it has got while it opens",
+      "kind": "plan",
+      "milestone": "apps",
+      "area": "client",
+      "status": "review",
+      "body": "Josh, 2026-12-10: \"The vibe coded app preview can still be better, it should load the last version periodically, go live should happen when you click on it, and there should be a thoughtful loading icon in the bottom right if it takes time to go live.\"\n\nBuilt (SPEC §0.64): a click on the picture makes that card live (remembered for that card on this visit, no other card goes live by coming near); a live page left alone for 10 minutes loads again (FOUNDATION_PAGE_RELOAD_MS), and a card not live asks every 30 s for a newer picture (x-seen-at); the opening mark, a ring of three steps in the card's bottom right. Checked: pages.spec.ts (6, Chromium), #/design day and night, and on a copy of Josh's grid (PartForm stayed a picture until clicked). Not seen in the desktop window.",
+      "issue": 360
+    },
+    {
+      "id": "browser-remember-signin",
+      "title": "The built-in browser remembers a sign-in and signs in to OnShape by itself",
+      "kind": "plan",
+      "milestone": "apps",
+      "area": "server",
+      "status": "review",
+      "body": "Josh, 2026-12-10: \"in the case of partform it needs a onshape login, please implement a remember login feature to the app, and please automatically log me in to onshape when it detects it.\"\n\nBuilt (SPEC §0.64; browsersignins.ts): after a sign-in on a page the person is asked Remember this sign-in? (name only), and only their yes keeps it, sealed; a page of that site asking again is filled and sent, and \"Sign in with OnShape\" is pressed; never an OAuth consent; three tries in ten minutes at most. Sessions that last until the browser closes are kept sealed across its restarts. Checked in real Chrome against stand-in sites (browser-signins.test.ts). Not checked against OnShape's real sign-in: that is Josh's, below.",
+      "issue": 361
+    },
+    {
+      "id": "onshape-remember-once",
+      "title": "Next time OnShape asks in PartForm, sign in once and press Remember",
+      "kind": "plan",
+      "milestone": "apps",
+      "area": "server",
+      "status": "needs-you",
+      "body": "Once the desktop app has the 2026-12-10 code (SPEC §0.64): when PartForm's card shows OnShape's sign-in, sign in yourself (Ctrl-click the card, type it), then press Remember on the sheet that asks. From then on the browser fills it in and presses \"Sign in with OnShape\" itself. Say if OnShape's page is one it doesn't fill (a two-step page, a captcha or a second factor stops it: those stay yours).",
+      "issue": 362
     },
     {
       "id": "hyperform-machine-cert",
@@ -3063,6 +3357,42 @@
       "issue": 276
     },
     {
+      "id": "ergo-bedrock",
+      "title": "Ergo, Amazon's open-weight model, as the Amazon agent: asked where Bedrock serves it",
+      "kind": "plan",
+      "milestone": "crew",
+      "area": "agents",
+      "status": "review",
+      "body": "Josh, 2026-12-08: \"setup an agent in Foundation to be able to use the latest Ergo model on bedrock, as something I can query … add this to the available agents to add to the council or the grids\". Found: the Amazon kind asked bedrock-mantle, and Amazon serves Ergo-1.0 (released 2026-12-01) only on bedrock-runtime, which has no /models and names a model by its inference profile. Built: vendors.ts asks bedrock-runtime.<region>.amazonaws.com/openai/v1, checks a key and lists models from Bedrock's ListInferenceProfiles, offers global.amazon.ergo-1.0 then us.amazon.ergo-1.0, and leaves each ask 32,768 output tokens (Ergo always reasons). The add flow and the kind's sentence name Ergo. Checked: vendors.test.ts 5 against a stand-in Bedrock; npm test and typecheck. Not verified: a real Bedrock key (card ergo-real-key)."
+    },
+    {
+      "id": "ergo-real-key",
+      "title": "Store a Bedrock key and see a real Ergo turn on a council",
+      "kind": "hookup",
+      "milestone": "crew",
+      "area": "agents",
+      "status": "needs-you",
+      "body": "An admin, at the server's computer: make a long-term Bedrock API key (console → Bedrock → API keys), allow bedrock:InvokeModel on the Ergo inference profiles and bedrock:ListInferenceProfiles, then Settings → Agents → Amazon: paste it with the region (us-east-2). Add Amazon to a council and ask it something that reads the grid. Shows it's right: the key is accepted, the model reads global.amazon.ergo-1.0, the turn calls a board tool and answers. Costs $1 / $3 per million tokens in and out. Unknown until then: whether Ergo's reasoning arrives as reasoning_content, and whether Bedrock answers a wrong key with 401 or 403 on the list."
+    },
+    {
+      "id": "ergo-codes-projects",
+      "title": "An Ergo seat that codes against our GitHub projects: a checkout per task, a draft pull request a person opens",
+      "kind": "plan",
+      "milestone": "crew",
+      "area": "agents",
+      "status": "backlog",
+      "body": "Josh, 2026-12-08: \"something I … can use to code against our projects particularly foundation … build out a system that allows us to access the github projects through foundation to continually improve their code\". Today an Amazon seat reaches only the board tools, and github.ts only reads (a repo, its README, its commits, search). Proposed shape, not built: (1) Ergo as a coding agent through T3, which already drives OpenCode; Amazon documents OpenCode on Ergo over Bedrock's Chat Completions. (2) A project card names its repo (the `repo` gitsource.ts already reads); a person presses Start on a task, the agent works in a checkout of its own under the work folder on a branch of its own, and the card shows the diff and the test run. (3) Pushing the branch and opening a draft pull request is a person's press (it leaves Foundation, and CI spends); merging stays on GitHub. (4) \"Continually\": a queue of proposed tasks the agent may add to, each started by a person, never a timer. Decisions for Josh: which owners and repos; whether pushes use a GitHub App or the server's gh login; whether a queued task may start without a press."
+    },
+    {
+      "id": "ergo-tune-weights",
+      "title": "Decide how Ergo is improved at mathematics and physics: measure first, then adapters on hosted weights",
+      "kind": "plan",
+      "milestone": "crew",
+      "area": "agents",
+      "status": "needs-you",
+      "body": "Josh, 2026-12-08: \"setup the Ergo model as something that we can alter the open-weights of to improve its mathematical and physics abilities, and continually improve the core model\". What stands in the way: Bedrock runs Ergo's weights as they are and lists no customization for it; changing them means hosting them (Hugging Face, Amazon-FMR/Ergo). The model is 1.1 trillion parameters, so the weights alone are on the order of 2 TB at 16 bits: a multi-node GPU cluster to serve, more to train, and a seat that then asks our own endpoint instead of Bedrock. Proposed order, nothing started (it spends money): (1) a mathematics and physics test set of ours and a runner that scores any seat on it, so a change can be shown to help; (2) the cheap levers on the Bedrock model: a system prompt, tools (a CAS, a units checker), worked examples; (3) only then low-rank adapters trained on our examples against hosted weights, served behind an OpenAI-compatible address Foundation points an Amazon-like kind at. Decisions for Josh: the budget and where the weights are hosted; whether a smaller open model is tuned first; Ergo's licence terms for a tuned copy."
+    },
+    {
       "id": "today-tabs",
       "title": "Today in tabs: a dashboard, company goals by super admins, assigned todos, a person's own goals linked to notes",
       "kind": "plan",
@@ -3133,6 +3463,24 @@
       "issue": 299
     },
     {
+      "id": "cad-object-gizmo-cut-notes",
+      "title": "The CAD object: a tray of pills, Vision's axis gizmo, a cut through the part, and notes drawn on it for everyone on the grid",
+      "kind": "plan",
+      "milestone": "polish",
+      "area": "cad",
+      "status": "review",
+      "body": "Josh, 2026-12-11: \"Cad object footer needs serious design help, convert features into pills shorten descriptions do better diagrams and icons and provide appropriate padding. 3D control of cad object also needs help, please implement the great 3D gizmos we have in vision or etc to be able to position it in different axis's, also implement slicing, and drawing notes from vision\".\n\nBuilt: the tray as two lines of pills and icons at 260, 400 and 560 px; the axis gizmo (look from an axis end, iso, perspective or parallel, turn, tilt, fit, stand it up) on a card pointed at, picked or full screen; the cut across X, Y or Z, slid, flipped, filled with a hatched cap and its outline; strokes and words drawn on the model, kept in the board's `cadNotes` map (protocol cadnotes.ts), seen by everyone on the grid, undone with ⌘Z, carried with their card. Viewers look and do not draw. Full screen has all of it.\n\nChecked: apps/client/test/cad-object.test.ts, apps/server/test/cad-notes.test.ts, e2e/cad-object.spec.ts (day and night), docs/evidence/2026-12-11_cad-object/. Open: SPEC §7 \"The CAD object\"."
+    },
+    {
+      "id": "cad-notes-move-voice",
+      "title": "A CAD card's drawn notes are moved (across, in depth, onto the part) and carry words or a voice; its tray's tools stand left and its specs right",
+      "kind": "plan",
+      "milestone": "polish",
+      "area": "cad",
+      "status": "review",
+      "body": "Josh, 2026-12-13: \"I think the CAD design card can use a little more detailed love on the sliders and the specs, perhaps functions are on the left and tools, and specs like triangles are actually on the right or in the pane.\" And: \"the draw tool on the CAD and anywhere else needs a little more features, i.e. the ability to move the 3D draw around as it might not be on the right depth, and also the ability to add a text/audio note to it as well.\"\n\nBuilt: tools and functions left, specs right, a spec sheet in full screen, a slider drawn by hand (ticks, grip, keys). Move picks a note: drag at its depth, Closer, Farther, Onto the part, Words, Voice (recorded on a press of Record, kept as an archived upload), Rub out.\n\nChecked: apps/client/test/cad-object.test.ts, apps/server/test/cad-notes.test.ts, e2e/cad-object.spec.ts, docs/evidence/2026-12-11_cad-object/. Open: SPEC §7 \"The CAD object\"; the draw tool on flat surfaces (pictures) is not built."
+    },
+    {
       "id": "note-format-menu",
       "title": "A note's formatting: block styles with icons, more of them, images and emoji in the words; its right-click menu narrow and about the words",
       "kind": "plan",
@@ -3193,14 +3541,251 @@
       "issue": 306
     },
     {
+      "id": "primitive-chart",
+      "title": "A chart is a primitive: a table wired in draws as bars, a line or points, and follows the table",
+      "kind": "plan",
+      "milestone": "primitives",
+      "area": "tables",
+      "status": "next",
+      "body": "Josh, 2026-12-09: \"add more work to the board for other agents to pick up, particularly in adding more primitives, hooking things up, add more agent harnesses, creating great user experience for primitives, making sure that chatform integrates well tags work well and agents work well in the grid, designing, testing and making sure everything works well, and can interface with other apps, like hosting vision projects, hosting airformdataroom projects.\"\n\nToday a table's numbers can only be read as numbers; `packages/protocol` has no chart object (objects are table, map, note, media and panel).\n\nName the shape first: a chart card that holds no data of its own, only which wired table it reads, which column is the category and which are the values, and its kind (bars, line, points). Build: the card on tokens only (`--viz-1` … `--viz-8`), shown on `#/design` first; an `in` port that takes a table; `add_chart` and `set_chart` tools through `runTool`; its neuron view; an empty state that says what to wire in. It redraws when the table changes, at rest when nothing does.\n\nKeep: one board schema; viewers cannot write; `request_id` on the tools. Check: a server test for the tools and the viewer refusal; a browser spec that wires a table, edits a cell and sees the bar move, day and night; the frames run with twenty charts on a grid. Run it with the jstack skill (`.claude/skills/jstack/`). Playbooks: feature, then design.",
+      "issue": 331
+    },
+    {
+      "id": "primitive-checklist",
+      "title": "A checklist is a primitive: lines that are ticked, each with who and when, and its rows out on a wire",
+      "kind": "plan",
+      "milestone": "primitives",
+      "area": "notes",
+      "status": "review",
+      "body": "Josh, 2026-12-09: \"add more work to the board for other agents to pick up, particularly in adding more primitives, hooking things up, add more agent harnesses, creating great user experience for primitives, making sure that chatform integrates well tags work well and agents work well in the grid, designing, testing and making sure everything works well, and can interface with other apps, like hosting vision projects, hosting airformdataroom projects.\"\n\nToday a list of things to do is typed in a note, where nothing can read which are done.\n\nName the shape first: a checklist card whose items are rows (text, done, who it is for, a date), so the same data is a table when wired out. Build: the card (tick with a press or Space, add with Enter, reorder by drag, the count done on its bar); an `out` port that carries its rows; tools `add_checklist`, `set_checklist_item`; who ticked a line is the session's to say, never the request's. An agent can tick only through the tool.\n\nCheck: server tests (viewer refused, `request_id`, who ticked); a browser spec with two people ticking the same list; the card on `#/design`, day and night, with the look in `design/critique.md`. Run it with the jstack skill (`.claude/skills/jstack/`).\n\n2026-12-10 (SPEC §0.65): built as rules and checks (Josh: certification is \"more like checklists and rules than tables\"): a checklist panel, its items in the board map `checklists` (the server's), each a rule or a check, open, passing, failing or not applicable, who set it from the session; tools add_checklist, read_checklist, add_checklist_items, set_checklist_item, remove_checklist_item; a rows port. Checked by apps/server/test/checklists.test.ts and in Chromium on #/design and a grid. Not yet: reorder by drag, a two-person browser spec.\n\n2026-12-11: rules and tests on live rows (Josh: \"create new primitives such as rules cards and test cards based on the data structures in the Airform Cert … connected to the PartForm database … easy to understand the UL certification rules, and the tests that we are running to verify them\"). A checklist takes a table into its `parts` port (add_checklist rows_from, or connect); a rule's `scope` picks the rows it covers, a test `verifies` a rule and its `test` (present, is, one_of, matches, at_least, at_most) runs on each of them, live (protocol runChecklist). The card draws it as rules splitting into their tests: a terminal for the rows, a trunk with a junction per rule, each rule forking to its test cards with pass and fail counts and the first failing parts; lanes are highways with a card on roll-over. Checked by checklists.test.ts (live rows) and in Chromium on a stage grid and #/design, day and night (docs/evidence/2026-12-11_cert-highway). Not yet: Josh's own PartForm data run through it (the agent can now, with add_checklist rows_from on the critical parts table). 2026-12-12 (SPEC §0.70): each rule wears an icon for what it guards against (hazard: flame, electrical, temperature, refrigerant, mechanical, enclosure, marking, EMC, material, documents; said by the tools or read off its words), its clause in the standard, and fuller cards (meaning, coverage, its tests as pips, the test as column/operator/value, failing parts with what they had); rules with no standard group by hazard. Checked on the stage and #/design, day and night (docs/evidence/2026-12-12_ul-hazards). Josh's grid still has no checklist: its agent's sign-in ran out on 12-07. 2026-12-14 (SPEC §0.76): a checklist names its CAD model (ChecklistDoc.model: a CAD card and the rows' part-number column); picking or pointing at a rule, test, hazard, failing part or a row in the parts table lights those parts in the model beside the rules, framed, ghosting the rest, labelled with what each fails. add_checklist model, set_checklist_model. Checked on the stage with Airform's S1 assembly (kept off the repo) and on #/design with a drawn outdoor unit, day and night (docs/evidence/2026-12-14_parts-in-the-model). 2026-12-14 (SPEC §0.77): next steps the grid answers: a check with when (what on the grid says it is done: a CAD model, a table with a column filled in or cleared, a checklist showing a named model or reading rows) and for (person, agent, anyone); its state is the grid's, live on the card and in read_checklist. The agent leaves what is left as a \"Next steps\" checklist.",
+      "issue": 332
+    },
+    {
+      "id": "wires-highways",
+      "title": "Wires are highways: dim at rest, brought forward with their data running when you point at or pick them",
+      "kind": "plan",
+      "milestone": "primitives",
+      "area": "wires",
+      "status": "review",
+      "body": "Josh, 2026-12-11: \"improve the visualization of data connections across the Grid, have them go in between the sections, visualize them more distinctly as a highway, reduce the view of them if we aren't selecting the objects, but make them more apparent and animate the live data going through them, don't used the dotted lines, use solid light lines that have solid lines flowing through them … when rolling over the lines have context menus that show up to indicate the data that is flowing through them.\"\n\nBuilt (DESIGN §5.1 rules 7, 7a, 13): a light solid road (11 px) and a light solid line (2 px); at rest 30 %; under the pointer, picked, or into or out of the picked card, whole, with solid segments in the wire's tone running along it while it holds a value. No dots, no dashes: the route (on the grid, on a timer, from outside) is said in the tooltip. A wire under a section's paper is found by its route (routeRegistry routeNear), so rolling over it anywhere off a card lifts it and opens its card (what flows, out of what into what, the rows on it). Checked in Chromium on a stage grid, day and night, with videos (docs/evidence/2026-12-11_cert-highway); number-route.spec updated for solid lines. Not yet: the frames spec on the GPU with every wire of a picked card running.\n\nLater on 2026-12-11, Josh: \"instead of dashed lines, just send one long line that ends up terminating at the last point\" and \"when showing data lines on the section have them be more faint and in the background as well\": the data is one long line (36 % of the wire, pathLength 100) from source to terminal; a picked card's wires and a wire found through a section's paper brighten under the sections instead of coming over them; the checklist's lanes are fainter."
+    },
+    {
+      "id": "primitive-control",
+      "title": "An input is a primitive: a number, a slider, a switch or a choice whose value goes out on a wire",
+      "kind": "plan",
+      "milestone": "primitives",
+      "area": "wires",
+      "status": "next",
+      "body": "Josh, 2026-12-09: \"add more work to the board for other agents to pick up, particularly in adding more primitives, hooking things up, add more agent harnesses, creating great user experience for primitives, making sure that chatform integrates well tags work well and agents work well in the grid, designing, testing and making sure everything works well, and can interface with other apps, like hosting vision projects, hosting airformdataroom projects.\"\n\nToday a value that drives a flow (a width, a count, on or off) has to be typed into a table cell or a note. Logic nodes and Vision's tools take inputs but there is no small card that is the input.\n\nName the shape first: one input card with a kind (number with unit and limits, slider, switch, choice of a few), a current value and an `out` port typed to match. Build: the card at a note's measure with the value as its one dark element; the wire carries the value when it changes and a logic node, a tool card, a formula or a hosted app's `in` list can take it; tools `add_input`, `set_input`. Dragging a slider sends at most ten values a second.\n\nCheck: a server test that a set value arrives on the wire once (`request_id`); a browser spec that drives a `tool` card's parameter from a slider with the stand-in runner; `#/design`, day and night. Run it with the jstack skill (`.claude/skills/jstack/`).",
+      "issue": 333
+    },
+    {
+      "id": "primitive-readout",
+      "title": "A readout is a primitive: one number, large, with its name, its unit and how it has moved",
+      "kind": "plan",
+      "milestone": "primitives",
+      "area": "tables",
+      "status": "next",
+      "body": "Josh, 2026-12-09: \"add more work to the board for other agents to pick up, particularly in adding more primitives, hooking things up, add more agent harnesses, creating great user experience for primitives, making sure that chatform integrates well tags work well and agents work well in the grid, designing, testing and making sure everything works well, and can interface with other apps, like hosting vision projects, hosting airformdataroom projects.\"\n\nA grid that watches something (stock, a run, a count of open cards) has no way to show one value so it reads from across the room.\n\nName the shape first: a readout card with an `in` port that takes a number (a cell, a formula, a node's count, an input), its label, unit, and optional limits that set its state colour (`--color-ok`, `--color-warn`, `--color-bad`). Build: the value in the display face as the one dark element, the label and unit secondary, a small trace of its last values; unknown says unknown, never zero.\n\nCheck: a browser spec that wires a cell to a readout and changes the cell; contrast and the greyscale pass of `design/critique.md`; `#/design` day and night. Run it with the jstack skill (`.claude/skills/jstack/`).",
+      "issue": 334
+    },
+    {
+      "id": "primitive-ux-pass",
+      "title": "Every primitive is used for its whole job, and what gets in the way is fixed or listed",
+      "kind": "plan",
+      "milestone": "polish",
+      "area": "design",
+      "status": "next",
+      "body": "Josh, 2026-12-09: \"add more work to the board for other agents to pick up, particularly in adding more primitives, hooking things up, add more agent harnesses, creating great user experience for primitives, making sure that chatform integrates well tags work well and agents work well in the grid, designing, testing and making sure everything works well, and can interface with other apps, like hosting vision projects, hosting airformdataroom projects.\"\n\nThe table got this on 2026-12-09 and it found the missing sort, filter, menus and the off-centre ring. The other primitives have not had it: note, picture and pile, film, map, link and page, file, kanban, collection, CAD card, tool card, logic node, review, chat card.\n\nFor each primitive, in a worktree: do the job a person brings to it from start to finish with pointer and keyboard (critique pass 20), pick it and look at 2× (pass 19), open every menu (17), leave every overlay (18), in day and night. Write the findings ranked broken, loud, loose, minor in `docs/evidence/<date>_primitive-pass/findings.md` with a picture for each. Fix broken and loud in the same change where the fix is under a day; anything larger becomes its own card through `playbooks/board.md`.\n\nCheck: the pictures before and after; a spec for each fix; no existing spec loosened. Run it with the jstack skill (`.claude/skills/jstack/`). Playbook: design.",
+      "issue": 335
+    },
+    {
+      "id": "table-sheet-follow-ups",
+      "title": "The table's open ends: the full-size sheet has the filters, marks and menus, a filtered table is as tall as its rows, and references follow a sort",
+      "kind": "plan",
+      "milestone": "primitives",
+      "area": "tables",
+      "status": "next",
+      "body": "Left open by `table-spreadsheet` (SPEC §7, 2026-12-09): the full-size sheet (`sheets/SheetPage.tsx`) does not hide filtered rows, show marks or have the row and column menus; a filtered table keeps its full height in the section; after a sort, a reference from another cell or table points at the same cell, not the value that moved; a filter is shared by everyone on the grid.\n\nName the shape first: one module for a table's view (order, hidden rows, marks) used by both `TableView.tsx` and `SheetPage.tsx`, so the sheet gets the features by using it and not by a second copy. Decide and write down whether a filter is the table's (shared) or the person's (kept by the client); Josh has not said, so default to the person's and say so in the reply. References name a row by its identity, not its position.\n\nCheck: `e2e/table-sheet.spec.ts` grows the sheet cases; a server test that a formula across tables gives the same value before and after a sort, from client and server. Run it with the jstack skill (`.claude/skills/jstack/`).",
+      "issue": 336
+    },
+    {
+      "id": "hosted-app-data-room",
+      "title": "The Data Room hosted in a section: its projects and goals as tables, from a recipe",
+      "kind": "hookup",
+      "milestone": "apps",
+      "area": "apps",
+      "status": "next",
+      "body": "Josh, 2026-12-09: \"add more work to the board for other agents to pick up, particularly in adding more primitives, hooking things up, add more agent harnesses, creating great user experience for primitives, making sure that chatform integrates well tags work well and agents work well in the grid, designing, testing and making sure everything works well, and can interface with other apps, like hosting vision projects, hosting airformdataroom projects.\"\n\nThe Data Room is at `C:\\Dev\\AirformDataRoom` (Next.js, `npm run dev`; `scripts/sibling.mjs` starts it on :3010 on the host). Foundation reads only its BomForm copy, and that sync stopped (`dataroom-sync-stopped`). Hosting apps from a recipe is described in `docs/hosted-apps.md` and `playbooks/host.md`; Creation, Control and Vision have recipes under `hosted/`.\n\nWrite `hosted/dataroom/`: read the app first and choose two to four lists (projects, goals, people's focus, the BOM copy) and what is written back, if anything. Never write in `C:\\Dev\\AirformDataRoom`; take a read-only copy. Leave every key unset and say what is off without one. It closes `dataroom-goals` if people's projects and goals come out as a table Today can read.\n\nCheck: the round trip in `playbooks/host.md` step 6, a terminal log and pictures in `docs/evidence/<date>_hosted-dataroom/`. A person presses Start; an agent never does.",
+      "issue": 337
+    },
+    {
+      "id": "hosted-vision-project",
+      "title": "A Vision project hosted in a section: its parts and cut lists as live tables, parameters sent back from inputs",
+      "kind": "hookup",
+      "milestone": "vision",
+      "area": "vision",
+      "status": "next",
+      "body": "Josh, 2026-12-09: \"add more work to the board for other agents to pick up, particularly in adding more primitives, hooking things up, add more agent harnesses, creating great user experience for primitives, making sure that chatform integrates well tags work well and agents work well in the grid, designing, testing and making sure everything works well, and can interface with other apps, like hosting vision projects, hosting airformdataroom projects.\"\n\nJosh, 2026-12-09: \"building boards attempting to run our other applications on this computer like creation or control or vision inside VMs inside foundation. pulling out data into primitives and being to input them back in for projects.\"\n\nBuilds on the Vision recipe under `hosted/vision/` (its README says what ran and where it stopped) and on Vision's tools as nodes (`docs/form-tools.md`).\n\nMake it a thing a person can do on the grid: a section template with the hosted Vision machine, a table for each list it gives, input cards wired to its parameters, a model card showing the result, and a note that says what to press. Changing an input changes the project and the tables follow. Where the recipe hit a wall, fix the wall or narrow the project type; do not paper over it.\n\nCheck: a browser spec on the stand-in recipe; one real run filmed in `docs/evidence/<date>_hosted-vision-project/`; kept as a grid in `docs/grids/` (`npm run grid:keep`).",
+      "issue": 338
+    },
+    {
+      "id": "control-connector",
+      "title": "Control answers on the grid: a connector that lists its machines, jobs and runs, and a job sent to it from a card by a person's press",
+      "kind": "hookup",
+      "milestone": "apps",
+      "area": "connectors",
+      "status": "next",
+      "body": "Josh, 2026-12-09: \"add more work to the board for other agents to pick up, particularly in adding more primitives, hooking things up, add more agent harnesses, creating great user experience for primitives, making sure that chatform integrates well tags work well and agents work well in the grid, designing, testing and making sure everything works well, and can interface with other apps, like hosting vision projects, hosting airformdataroom projects.\"\n\nFoundation has no Control integration. Control's daemon is `cargo run -p controld -- serve` on 127.0.0.1:7717 and its `control.toml` already lists Foundation on :4410. `hosted/control/README.md` says what its API gives and takes.\n\nName the shape first: a connector in `apps/server/src/connectors.ts` beside FactoryForm's, reading `CONTROL_URL` from the server's settings (never from a request), with lists as outlets (`card_outlets`, `pull_outlet`). Sending a job is a tool that makes a draft on a card; it leaves Foundation only on a person's press. Connectors take no inputs today (SPEC §7): this is the first that does, so the press and the audit entry are the design.\n\nCheck: server tests with a stand-in Control (lists, the press, a viewer refused, no redirect followed, private addresses only as configured); a browser spec that pulls runs into a table.",
+      "issue": 339
+    },
+    {
+      "id": "harness-codex-gemini-cli",
+      "title": "Codex and Gemini as agents on a seat through their own command lines, signed in on the server's computer",
+      "kind": "plan",
+      "milestone": "crew",
+      "area": "agents",
+      "status": "next",
+      "body": "Josh, 2026-12-09: \"add more work to the board for other agents to pick up, particularly in adding more primitives, hooking things up, add more agent harnesses, creating great user experience for primitives, making sure that chatform integrates well tags work well and agents work well in the grid, designing, testing and making sure everything works well, and can interface with other apps, like hosting vision projects, hosting airformdataroom projects.\"\n\nKinds today (`apps/server/src/agentkinds.ts`, `docs/agent-harness.md` §1): `claude-account` (Claude Code on the server), `claude-api`, `claude-federated`, `openai-api`, `gemini-api`, `kimi-api`, `amazon-api`, `t3`. ChatGPT and Gemini are reachable only with a stored key. Codex CLI works on this computer when its stdin is closed; the Gemini CLI is not signed in.\n\nAdd `codex-account` and `gemini-account` beside `claude-account`: the server runs the CLI as a child with the grid's MCP address and a token from the seat (never from the request), closes stdin, and reads its stream into the run's trace. Which CLI and which account is the server's to say. A kind whose CLI is missing or signed out says so on the seat with the one command that fixes it. Nothing starts without a person's press.\n\nCheck: server tests with a stand-in CLI script (the seat decides credentials; a run that reads beyond the grid does not share its reasoning with the grid); a browser spec for the seat's states. Real runs wait on a person signing in: say so, do not fake one.",
+      "issue": 340
+    },
+    {
+      "id": "harness-local-model",
+      "title": "A local model as an agent: Ollama or any OpenAI-shaped address on this computer, spending nothing",
+      "kind": "plan",
+      "milestone": "crew",
+      "area": "agents",
+      "status": "next",
+      "body": "Josh, 2026-12-09: \"add more work to the board for other agents to pick up, particularly in adding more primitives, hooking things up, add more agent harnesses, creating great user experience for primitives, making sure that chatform integrates well tags work well and agents work well in the grid, designing, testing and making sure everything works well, and can interface with other apps, like hosting vision projects, hosting airformdataroom projects.\"\n\nEvery real agent today spends on a plan or a key, so a council has never run on a real model (SPEC §3). This computer has a 24 GB GPU.\n\nAdd a kind `local-openai` in `vendors.ts` whose address is the server's setting (loopback or a private address only, no redirects, never from a request) and needs no key. The seat shows the model's name and that it runs here. Tool calls go through the same gated tools. Because it spends nothing, it is the kind a swarm stage and the browser checks can use for a real-model run; starting a session is still a person's press.\n\nCheck: server tests with a stand-in endpoint (tool calls, a malformed reply costs the turn and not the session, the address rule); one real run with a small model if Ollama is installed, filmed; otherwise say it was not run.",
+      "issue": 341
+    },
+    {
+      "id": "agents-on-grid-pass",
+      "title": "Agents on the grid, used end to end: seat one, ask it, watch it build, read its trail, stop it, and what gets in the way is fixed",
+      "kind": "plan",
+      "milestone": "crew",
+      "area": "agents",
+      "status": "next",
+      "body": "Josh, 2026-12-09: \"add more work to the board for other agents to pick up, particularly in adding more primitives, hooking things up, add more agent harnesses, creating great user experience for primitives, making sure that chatform integrates well tags work well and agents work well in the grid, designing, testing and making sure everything works well, and can interface with other apps, like hosting vision projects, hosting airformdataroom projects.\"\n\nThe pieces are in Review (`council-pane-add-agent`, `agent-trail-on-grid`, `council-dialog`, `ask-pill-grid-agents`, `council-read-write`), each checked alone. Nobody has gone through them in one sitting as a person would.\n\nOn a scratch server with the scripted runtime: add an agent to a section step by step, ask it from the bar's Ask and from its pane, watch a build with two agents on one grid at once, follow the trail marks and the wire deliveries, stop a run mid-way, remove the agent. Do it at 100 % and at the zoom people use, day and night, with the keyboard only once. Findings ranked as in `design/critique.md`, in `docs/evidence/<date>_agents-pass/`. Fix broken and loud; card the rest.\n\nCheck: one browser spec that is the whole journey, so it stays whole. Run it with the jstack skill (`.claude/skills/jstack/`).",
+      "issue": 342
+    },
+    {
+      "id": "section-mcp-address-next",
+      "title": "A section has its own MCP address: its cards, ports and outlets as tools, scoped to it",
+      "kind": "plan",
+      "milestone": "crew",
+      "area": "agents",
+      "status": "next",
+      "body": "Josh, 2026-12-09: \"add more work to the board for other agents to pick up, particularly in adding more primitives, hooking things up, add more agent harnesses, creating great user experience for primitives, making sure that chatform integrates well tags work well and agents work well in the grid, designing, testing and making sure everything works well, and can interface with other apps, like hosting vision projects, hosting airformdataroom projects.\"\n\nAlready on the board as `section-mcp-address` (backlog); this card orders it, because a swarm gives each agent a section and today every token sees the whole grid.\n\n`/mcp?board=<id>&section=<id>`: the token's tools read and write only that section's cards; a write outside it is refused in words; reading the rest of the grid stays allowed for who can see it. The scope is the server's to say, from the seat or the token, never the request's. When this lands, move `section-mcp-address` to Done with a pointer here.\n\nCheck: server tests (a write outside the section is refused; an archived section takes no write; viewer rules unchanged); `scripts/swarm-stage.mjs` gains `--scoped`.",
+      "issue": 343
+    },
+    {
+      "id": "tags-on-cards",
+      "title": "A card can be tagged: a few words on it that search, the side menu and ChatForm all find",
+      "kind": "plan",
+      "milestone": "primitives",
+      "area": "grid",
+      "status": "next",
+      "body": "Josh, 2026-12-09: \"add more work to the board for other agents to pick up, particularly in adding more primitives, hooking things up, add more agent harnesses, creating great user experience for primitives, making sure that chatform integrates well tags work well and agents work well in the grid, designing, testing and making sure everything works well, and can interface with other apps, like hosting vision projects, hosting airformdataroom projects.\"\n\nThere is no tag on a card (`packages/protocol` has none). In ChatForm `@name` and `#channel` are mentions (`chat/logic.ts` `matchMentions`, `markMentions`); on a wire, flow chips say what it carries; the neuron view's tags are labels only. So \"tags\" means three unrelated things and none of them finds a card.\n\nName the shape first: `tags: string[]` on every object in the one board schema, lower-case, a small fixed length, set through a tool (`set_tags`) and from the card's menu. `#tag` typed in a note, a chat message or search resolves to the same tags; pressing one lists every card that wears it across the grids the person can see (never a grid they cannot). A tag is not a mention: it starts no agent and notifies nobody.\n\nDesign: a tag is a quiet pill on the card's carrier, shown with its chrome, never a coloured label on the face (`design/cards.md`). Check: server tests (search honours who can see a grid; a viewer cannot set one); a browser spec from a chat message's `#tag` to the card. Ask Josh first if `#name` should mean the channel or the tag when both exist; default: the channel wins and the tag is offered second.",
+      "issue": 344
+    },
+    {
+      "id": "chatform-share-accounts",
+      "title": "ChatForm, third pass: agent accounts you can DM, a card from a grid shared to channels as a copy, forward, saved and a conversation's files",
+      "kind": "plan",
+      "milestone": "chatform",
+      "area": "chatform",
+      "status": "review",
+      "body": "Josh, 2026-12-12: \"Let's take another pass at chatform, allow the agents to create accounts and let you speak with them in there, see what other features from modern chat clients we are missing and add them, especially in the sharing of files and information, or being able to drop primitives into chat dialogs in the grid and for it to be shared and pushed to the channels.\"\n\nThe shape is in packages/protocol/src/chat.ts (ChatCardShare, ChatPlace, ChatForwarded, ChatAgentAccount, ChatAccountProposal, ChatShareRequest, ChatFileEntry, ChatSaved) and docs/chatform.md §7.\n\nCheck: test/chatshare.test.ts and test/chataccounts.test.ts with their negative cases; chat*.test.ts unchanged; a browser spec where a card goes from a grid to two channels and back, a person DMs an agent account, and an agent's proposed account is created by a person's press; #/design in day and night.\n\nBuilt 2026-12-12 (SPEC §0.75): server tests 17, client unit 6, e2e chatform-share 2 of 2, #/design day and night. Open: checked with the scripted runtime only; a T3-run account untested; the older Coming from Slack? nudge covers the timeline (SPEC §7)."
+    },
+    {
+      "id": "chatform-grid-pass",
+      "title": "ChatForm and the grid, used together: a message becomes a card, a card is talked about in its thread, an agent mentioned in chat works on the grid",
+      "kind": "plan",
+      "milestone": "chatform",
+      "area": "chatform",
+      "status": "next",
+      "body": "Josh, 2026-12-09: \"add more work to the board for other agents to pick up, particularly in adding more primitives, hooking things up, add more agent harnesses, creating great user experience for primitives, making sure that chatform integrates well tags work well and agents work well in the grid, designing, testing and making sure everything works well, and can interface with other apps, like hosting vision projects, hosting airformdataroom projects.\"\n\nChatForm's parts are in Review (`chatform-place`, `chatform-agents`, `chats-opens-chatform`, `chatform-huddles`), checked from the chat side.\n\nOn a scratch server with two people and the scripted runtime, go through the joins: drag a message to the grid and a card to a message; open a card's conversation from the card and get back (the way back rule); mention an agent in a channel and watch its work land on the grid with its trail; a private channel's card on a shared grid shows nothing to a non-member; take a huddle to a grid. Findings in `docs/evidence/<date>_chatform-grid-pass/`, ranked. Fix broken and loud; card the rest.\n\nKeep every ChatForm invariant in `CLAUDE.md`: an agent's turn starts only from a person's own message; a conversation's words reach only its members. Check: one browser spec that is the journey, plus `chat*.test.ts` unchanged.",
+      "issue": 345
+    },
+    {
+      "id": "stale-specs-green",
+      "title": "The browser checks that fail on untouched code pass again, or are removed with the reason",
+      "kind": "bug",
+      "milestone": "polish",
+      "area": "tests",
+      "status": "next",
+      "body": "From the 2026-12-09 sessions: `neuron.spec.ts` test 2 and `note-pages.spec.ts` test 2 fail the same way on main; two server tests fail by turns under load and pass alone; at night with the side menu open the top bar's strip to the right of the open tab shows white in the test browser. `section-menu-specs` (Next) covers the older specs that press a section's tools without opening its menu.\n\nFor each: find whether the product or the check is wrong (suspect the way of looking first). Fix the product where it is the product. A timing test gets a cause, not a longer timeout. Report the full e2e run's count before and after.\n\nCheck: `npm test` three times in a row green; the full `npm run e2e -w @foundation/client` on moved ports with the failures listed by name.",
+      "issue": 346
+    },
+    {
+      "id": "whole-app-journeys",
+      "title": "Five journeys through the whole app run as browser checks and as films: a new person's first grid, a table fed by an app, two people and an agent, a huddle to a grid, the phone",
+      "kind": "plan",
+      "milestone": "polish",
+      "area": "tests",
+      "status": "next",
+      "body": "Josh, 2026-12-09: \"add more work to the board for other agents to pick up, particularly in adding more primitives, hooking things up, add more agent harnesses, creating great user experience for primitives, making sure that chatform integrates well tags work well and agents work well in the grid, designing, testing and making sure everything works well, and can interface with other apps, like hosting vision projects, hosting airformdataroom projects.\"\n\nChecks today are by feature (about ninety specs). Nothing holds a whole sitting together, and the films in `docs/evidence` are of single features.\n\nWrite five specs under `apps/client/e2e/journeys/`, each a story a person would recognise, each filmed small (`recordVideo`, under 8 MB) into `docs/evidence/<date>_journeys/`. They use only what a person can press. Where a journey cannot be finished, the spec stops there with `test.fixme` and the reason, and a card is made.\n\nCheck: all five run on moved ports with the scripted runtime; the films are watched (frames read) before they are committed.",
+      "issue": 347
+    },
+    {
+      "id": "swarm-grids-library",
+      "title": "A library of kept grids: twenty grids built by swarms, each with its film, opened from the side menu as templates",
+      "kind": "plan",
+      "milestone": "swarms",
+      "area": "grid",
+      "status": "next",
+      "body": "Josh, 2026-12-09: \"create a lot of swarm agents to build grids and keep them stored, and also keep videos of them working and building things together.\"\n\n`scripts/swarm-stage.mjs`, `scripts/swarm-film.mjs` and `npm run grid:keep` make a kept grid (`docs/grids/<name>.grid.json`) and its film (`docs/agent-harness.md`, Kept grids and swarms; `playbooks/swarm.md`). The first ones are in `docs/grids/`.\n\nBuild twenty more, each on a real subject of the company (a product's bill of materials and its suppliers, a factory line and its stations, a launch plan, a week of support, a test plan for Foundation itself), each by four to six agents with roles, each judged by its final pictures before it is kept. Then: the side menu's Templates lists kept grids with a still and opens one as a new grid (the import tool; the person who opens it is who put the cards there).\n\nCheck: every kept grid opens on a fresh stage with the same counts; the Templates list has a browser spec. Spend nothing: the scripted runtime or a local model.",
+      "issue": 348
+    },
+    {
+      "id": "hosted-apps-in-machines-follow-ups",
+      "title": "Hosted apps, the open ends: the app shown in its section, a machine that reaches the internet, and edits that are never lost",
+      "kind": "plan",
+      "milestone": "apps",
+      "area": "machines",
+      "status": "next",
+      "body": "Josh, 2026-12-09: \"building boards attempting to run our other applications on this computer like creation or control or vision inside VMs inside foundation. pulling out data into primitives and being to input them back in for projects.\"\n\nDone 2026-12-09 (SPEC §0.60, `docs/hosted-apps.md`): Creation, Control and a Vision WoodForm project each run in a Kiri machine from a recipe (`hosted/<app>/`), laid from a section’s VM menu, started by a person’s press, their lists pulled into tables and a table sent back in. Films and pictures are in `docs/evidence/2026-12-09_hosted-creation/`, `…_hosted-control/` and `…_hosted-vision/`.\n\nOpen, in the order a person would miss them (each is in SPEC §7 with what was seen):\n- The app’s own page in its section: Creation draws but says browser storage is refused (the frame has no origin of its own); Vision’s page is WoodForm’s own editor since 2026-12-13 (card woodform-kiri); Control’s web build is not committed, so its page is blank.\n- An edit made just after a table is wired in is lost when the first read-back rewrites the table.\n- A list with no rows pulls into a table with no header, so the header has to be typed by hand before a row can be sent.\n- A Kiri machine on its own network reaches nothing outside this computer here (WSL’s mirrored networking), so setup runs in a builder on the host network and a running app has no internet.\n- The tables and cards a hosted app lays overlap each other and run past the section’s edge; the day pictures show a dark ground. Run `playbooks/design.md` on the laid section.\n- Prepared images are never listed or cleaned up; nothing was tried on Docker; QEMU machines have no ins and outs; a server run from a worktree needs `FOUNDATION_SIBLINGS` to find the apps.\n- A possible WoodForm fault to hand to Vision: thinning the birch ply from 12 to 11.6 mm takes the design from four compartments to one and the check still says ok.\n\nCheck: each one closed has its run log and picture in `docs/evidence/`. A person presses Start; an agent never does.",
+      "issue": 349
+    },
+    {
+      "id": "woodform-kiri",
+      "title": "The WoodForm machine reads as designed, and the WoodForm editor beside it edits the machine's project over a wire both ways",
+      "kind": "plan",
+      "milestone": "apps",
+      "area": "machines",
+      "status": "review",
+      "body": "Josh, 2026-12-13: \"The woodform vision object which is a kiri object in the untitled test grid has a random input on the left side and probably needs some additional design help to make it's experience feel a bit better particularly with the input out visualization or panel inside. The visualization or editable version of woodform next to it doesn't seem to work, or be visually connected to the VM on the left, perhaps we can fix and try this feature out.\"\n\nDone 2026-12-13 (SPEC §3 hosted apps, DESIGN §5 Machine card · a hosted app's lists, `docs/hosted-apps.md` The page): a bay sits level with the row that names it (`shell/portAnchors.ts`); the hosted strip is two columns, Takes and Gives, before Start too; the Vision recipe serves WoodForm's editor (`hosted/vision/editor.mjs`) and the pair is wired both ways (recipe field `page.gives`). Run on Kiri on a scratch server: height and width typed in the editor, sent over the wire, drawn again from the machine. Held by `e2e/woodform-kiri.spec.ts` and `apps/server/test/hosted-apps.test.ts`; pictures in `docs/evidence/2026-12-13_woodform-kiri/`.\n\nOpen: the editor edits the twelve parameters, not the layout (dividers, trays, pockets); it follows the computer's dark setting, not Foundation's night; the pair on Josh's untitled grid is joined and its new image prepared on its next Start (a person's press); the packaged desktop app was not checked."
+    },
+    {
       "id": "t3-threads-list",
       "title": "T3's threads, listed like Claude Code: nested, older ones folded, a right-click to archive or start one, and each thread's place, state and merge mark",
       "kind": "plan",
       "milestone": "crew",
       "area": "agent",
-      "status": "doing",
-      "body": "Josh, 2026-12-07: \"adapt T3 to start with foundation, progressively loading, it should follow the today panel color coding if opened on the today panel, but should have a custom interface similar to here in Vision when opened fully that is the same styling as the Grids … the collapsing of older session in the threads interface, the context menu to archive older threads or start new ones, the nesting of threads, and the overall information density, whether it's a remote, cloud session, the status and the git merge status icon.\" Split with the session on progressive loading (it has the server's own T3 at 0.1.14, its resume after a restart, and the warm-up). This card: the server reads each thread's lineage (fork or subagent of which), its linked pull request (state, draft, checks, mergeability), pinned and settled (t3host.ts workOf), and archives or brings back a thread on a person's press (POST /api/t3host/threads/:id/archive). The client lists them in `t3/T3Threads.tsx` over `t3/threads.ts`: one line a thread; forks and subagents nested; older ones (settled, or at rest a day) folded under Older; a right-click to open, open outside, open its pull request, start a new thread (T3's page; nothing runs until a person sends) or archive it or every older one; Today's tones over the Today panel, a card on the paper when T3 is opened full, with T3's page beside it at the open thread. Checked by t3host.test.ts, person-gate.test.ts (the archive route needs a person), test/t3-threads.test.ts, #/design → T3 threads, and the running app in day and night. Vision's side is its own card (vision-code-0-1).",
+      "status": "review",
+      "body": "Josh, 2026-12-07: \"adapt T3 to start with foundation, progressively loading, it should follow the today panel color coding if opened on the today panel, but should have a custom interface similar to here in Vision when opened fully that is the same styling as the Grids … the collapsing of older session in the threads interface, the context menu to archive older threads or start new ones, the nesting of threads, and the overall information density, whether it's a remote, cloud session, the status and the git merge status icon.\" Split with the session on progressive loading (it has the server's own T3 at 0.1.14, its resume after a restart, and the warm-up). This card: the server reads each thread's lineage (fork or subagent of which), its linked pull request (state, draft, checks, mergeability), pinned and settled (t3host.ts workOf), and archives or brings back a thread on a person's press (POST /api/t3host/threads/:id/archive). The client lists them in `t3/T3Threads.tsx` over `t3/threads.ts`: one line a thread; forks and subagents nested; older ones (settled, or at rest a day) folded under Older; a right-click to open, open outside, open its pull request, start a new thread (T3's page; nothing runs until a person sends) or archive it or every older one; Today's tones over the Today panel, a card on the paper when T3 is opened full, with T3's page beside it at the open thread. Checked by t3host.test.ts, person-gate.test.ts (the archive route needs a person), test/t3-threads.test.ts, #/design → T3 threads, and the running app in day and night. Vision's side is its own card (vision-code-0-1). **2026-12-09 (§0.61):** wired into the side menu's Sessions (More → Sessions), over Today in the room's tones and on a grid; a press opens T3's tool at the thread with T3's own thread sidebar folded. Checked in Chromium with no threads in T3 yet: the list itself was seen only with #/design's fixtures.",
       "issue": 317
+    },
+    {
+      "id": "t3-foundation-look",
+      "title": "T3 framed again and drawn in Foundation's look over Today and on a grid; T3's threads and every session by project in the side menu",
+      "kind": "plan",
+      "milestone": "crew",
+      "area": "agent",
+      "status": "review",
+      "body": "Josh, 2026-12-09: \"T3 really needs to be styled to foundation depending on whether it is showing up on the Today page or during the Grid view … T3 Sessions should also be replicated in the left panel … start collapsed in T3 if the left panel … opened up the T3 Client … The T3 client seems to be able to see all of my threads from claude, we should show that here as well.\" Built (§0.61): the server's door in front of T3 (t3frame.ts: T3 0.1 refused every frame, so its pane had been blank since 12-07), Foundation's tokens as T3's own theme where the frame sits, live across day and night (t3look.ts, t3/look.ts), the side menu's Sessions (SideSessions.tsx, /api/local/sessions), and This computer joining Foundation's T3 threads to their projects with GitHub and a live app frame. Checked in Chromium against the real T3 0.1.14 up to its welcome page; not in the desktop window, and no T3 thread or diff seen in the look yet.",
+      "issue": 363
+    },
+    {
+      "id": "project-sessions-grid",
+      "title": "The project grid: each session a live card in its project's section, beside the running app, its builds on the timeline and its neuron view wired",
+      "kind": "plan",
+      "milestone": "crew",
+      "area": "agent",
+      "status": "review",
+      "body": "Josh, 2026-12-09: \"a Grid that is showing all of the agents that are working together in different sessions on the same project … sessions can be live much like chatform chats in the grid as well as a primitive, you can see the sessions connected to a section that has the vibe coded app running and building, that knows it's github repo, and the neuron view is fully hooked up. the timeline is showing the builds in the past, and we can review the project live while multiple agents are working on it.\" Done so far (§0.61): This computer gathers Claude Code, Vision Code's and Foundation's T3 sessions by repository, knows its GitHub, frames the running app and opens a T3 thread from its card. Next: a session as its own card (a primitive like a chat card: its live steps and last words; a T3 thread continuable from it), wired to the project's app card; commits and CI runs on the project section's timeline; the neuron view showing a session's inputs (the repository, the brief) and outputs (the branch, the PR, the preview). Then Vision's T3 fork's changes (card vision-code-0-1).",
+      "issue": 364
     },
     {
       "id": "vision-code-0-1",
@@ -3221,6 +3806,178 @@
       "status": "backlog",
       "body": "Josh, 2026-12-07: \"Perhaps we should tag the VNC system as something to build into foundation or control in the future for a secure re-write.\" Today a Tailnet · Remote card (*tailnet-remote-desktop*, server tailnet.ts) relays to whatever VNC server the other computer runs: a Mac's own Screen Sharing, and on Windows a third-party one (TigerVNC's WinVNC on the Office PC, TightVNC in Settings → Remote's steps). What is weak there: classic VNC sign-in is one shared password of at most 8 characters behind a DES challenge, the picture and keys travel unencrypted (only the tailnet's WireGuard protects them), the server is someone else's old C++ running as SYSTEM, and nothing in it knows who a Foundation person is. Decide first, with Josh: whether this lives in Foundation's desktop app or in Control. Sketch: 1. capture and input in the app's Rust side (Windows Graphics Capture or Desktop Duplication, ScreenCaptureKit on a Mac; SendInput and CGEvent), memory-safe and ours. 2. It listens only on the computer's tailnet address, and only after a person's own press at that computer (the network's invariant), shown as on while it is. 3. Who may look is the session's and Tailscale's to say (whois on the caller's tailnet address, then a Foundation person who may open that computer), not a shared password; every open is audited by name. 4. Keep RFB on the wire first so the card's noVNC and the relay stay as they are, then a video codec if the picture needs it. 5. The hard part, to scope before building: the sign-in screen and UAC's secure desktop need a small service running as SYSTEM; say whether unattended access is in the first slice. Keep: only tailnet addresses are dialled, read from Tailscale and never from a card; a screen opens by a person's press; no password is stored or logged. Done when a Windows and a Mac computer each open in a Tailnet · Remote card with no third-party server installed, the tests in apps/server/test/tailnet.test.ts cover who may open one, and Settings → Remote's steps no longer name TightVNC.",
       "issue": 308
+    },
+    {
+      "id": "review-films",
+      "title": "Review films from Creation as a card: timed notes marked To fix or Resolved, read back by Creation",
+      "kind": "plan",
+      "milestone": "apps",
+      "area": "panels",
+      "status": "review",
+      "body": "Josh approved the design (Creation docs/REVIEWS.md, \"Foundation's board\"), 2026-12-06. Built (docs/reviews.md): a `review` panel kind with the film (an archived upload on the grid) and its shots; the notes as Creation's NoteEvent list in the server-only `reviews` map, merged by event id; tools `push_review` (idempotent by review id, Creation's events kept as Creation's, an event claiming via foundation refused), `read_review` (a read tool), `set_review_note` and `add_review_note` (the session's person, via foundation; viewers refused); `ReviewView.tsx` with the film, the strip, counts, notes in film order that seek the film, the three-way status and who set it, a note at the current time; a specimen on #/design. Checked: apps/server/test/reviews.test.ts (7 tests), typecheck, a throwaway server driven through an agent bearer and a person's browser, day and night (docs/evidence/2026-12-06_review-card/). Left: Creation's side; no push back to Creation (it pulls).",
+      "issue": 350
+    },
+    {
+      "id": "carrier-everywhere",
+      "title": "The carrier everywhere: a fainter face stroke, a resize said by the rim, tables, sections and a chat card's foot as carriers; a blank section's neuron view",
+      "kind": "plan",
+      "milestone": "polish",
+      "area": "design",
+      "status": "review",
+      "body": "Josh, 2026-12-08: \"I like the new ui design of the note card with the grey meta background behind it when you interact with it. I think the stroke on the white card can be even more subtle. and I think we can use the dark grey background to also be the resize visualization instead of the corner … apply this design paradigm to all of the cards and primitives in the Grid, and have a more faded out version when we hide the interface. I think the slack node also can use this … Tables can use this, sections can use this, and I think we can make the section lines a little more subtle and clean as well … neuron view doesn't have the inputs and outputs visible when the section is blank, but it should show the blank templates, and allow you to select a neuron or primitive in neuron view. or have the agent help you build one.\"\n\nBuilt (SPEC §0.53, DESIGN §5 Card chrome 12): `--face-line`, `--carrier-grab`, `--color-carrier-faint`; the rim turns darker where a resize would move it; a table's and a map's bar and a section's rim are the carrier; a chat card's composer foot slides out of its foot; presenting uses the faint carrier; a blank section's neuron view offers templates in and out and a start card (ask an agent, a primitive, a company app).\n\nChecked: `e2e/carrier.spec.ts` day and night, `card-chrome`, `section-lines`, `table-size`; evidence in `docs/evidence/2026-12-08_carrier-everywhere/`.\n\nOpen: Rune's renderer still draws the old corner and strokes; the frames check (60 fps on a GPU) was not run here; nothing was looked at in WebKit or under a finger; the start card covers part of the section's name at 1440 by 900.",
+      "issue": 351
+    },
+    {
+      "id": "company-grid-remade",
+      "title": "Press it once: Remake the Form Industries grid (⌘K), then Go live on PartForm",
+      "kind": "hookup",
+      "milestone": "company",
+      "area": "company",
+      "status": "needs-you",
+      "body": "Josh, 2026-12-08: \"clean out the Form Industries Grid and remake that to have the actual partform and data connections there.\"\n\nBuilt: the tool `remake_company_grid` (server `companygrid.ts`) and ⌘K → Remake the Form Industries grid. It asks first. The grid as it stands is kept whole as a new grid, \"Form Industries, before <date>\", with the grids inside it; then the grid is laid afresh: PartForm as its own page wired out to a Registered parts table and to BomForm, Vision and Creation flowing in, the Data Room fed, FactoryForm's twin under PartForm. Only an admin's own press on that grid; an agent's call is refused (`apps/server/test/companygrid.test.ts`).\n\nNeeds you: the grid's data is on your computer, so the remake is your press there after the update. Then Go live on PartForm (an admin, at the server's computer) and Read it again in its neuron view for the parts to land in the table.\n\nOpen: a new server still seeds the older map of apps (`seed.ts`, which other checks stand on), so the two layouts exist until the seed is moved to this one. BomForm, Vision and the Data Room say Offline until their keys or addresses are set (SPEC §6).",
+      "issue": 352
+    },
+    {
+      "id": "section-chrome-objects",
+      "title": "A section's head always out, its tools in three places, sections picked and merged, a paged menu, edge docking, free-floating cards, picture stacks, and who put a card there",
+      "kind": "plan",
+      "milestone": "primitives",
+      "area": "design",
+      "status": "review",
+      "body": "Josh, 2026-12-09: Chats in the left panel lists the rooms the person is in and opens ChatForm as a tab on the right; Shift-select sections to merge or split them; a filled section's menu \"should already be there\", its name editable; the primitives bar apart from the council and neuron marks, the VM and Open an app on a bottom bar; a bar menu with the section's features; the paper's menu \"shortened, and have a page index below\"; a note on an individual object that says who put it there, and uploads that say who put them there; docking \"really at the edges of a section\"; fit and meta tools \"directly on the grey background\", an organized grid or a free floating grid, unlock an object to overlap; images stacked by dragging them on top of each other, with crop and fit; STLs dragged onto the Form Industries page.\n\nBuilt (SPEC §0.55, DESIGN §5, the jstack chapter `design/sections.md`): the side menu's Chats lists kept conversations, channels and direct messages and opens ChatForm's tab on the right; a section's head is always out with its name edited in place; the primitives bar, the section's marks and a foot bar (VM, Open an app); Shift picks sections, a bar and a right-click merge or split them; the bar's menu and a paged menu for the paper; the server-kept `placed` map and \"Leave a note on this…\"; dock guides only in a section's edge band; organized or free-floating sections and an unlocked card; picture stacks with fit and crop in a tray; a file dragged over the window reaches a section that hosts a page.\n\nChecked: `e2e/section-chrome.spec.ts`, `e2e/objects-together.spec.ts`, `chatform-sidemenu`, `panel-dock`; `apps/server/test/placed.test.ts`; `test/section-pick.test.ts`, `test/media-stack.test.ts`; evidence in `docs/evidence/2026-12-09_section-chrome/` and `docs/evidence/2026-12-09_objects-together/`.\n\nOpen: SPEC §7 (Rune draws none of it; no frames run, no WebKit, no finger; the Beta line has no right tab; tables, maps and the Slack card have no tray yet).",
+      "issue": 353
+    },
+    {
+      "id": "foundation-json-company-apps",
+      "title": "Creation, Vision and the Data Room say what they are: each serves /.well-known/foundation.json and saves from its card",
+      "kind": "hookup",
+      "milestone": "apps",
+      "area": "apps",
+      "status": "backlog",
+      "body": "Josh, 2026-12-09: \"add more work to the board for other agents to pick up, particularly in adding more primitives, hooking things up, add more agent harnesses, creating great user experience for primitives, making sure that chatform integrates well tags work well and agents work well in the grid, designing, testing and making sure everything works well, and can interface with other apps, like hosting vision projects, hosting airformdataroom projects.\"\n\nThe app bridge works with the example Stock count (`examples/stock-count`, `app-bridge-demo`), and `apps.ts` probes `/.well-known/foundation.json`, but none of the company's apps publish one (`foundation-json`). This card is the change in each app's own repository, so it is one session per app, in that repo, with its own gates.\n\nFor each app: the manifest (name, mark, what it takes and gives), and the bridge's `foundation:input` and Save. Behind the hosted-app recipes: a hosted app that also speaks the bridge needs no exporter for what the bridge carries.",
+      "issue": 354
+    },
+    {
+      "id": "council-real-run-filmed",
+      "title": "A council runs once on real models, filmed, and what broke is written down",
+      "kind": "plan",
+      "milestone": "crew",
+      "area": "agents",
+      "status": "needs-you",
+      "body": "SPEC §3: no real model has run a council; every check used the scripted runtime or a stand-in vendor.\n\nWaits on Josh: a signed-in Claude on the server (or a stored key) and his press on Convene. Then: one session of eight turns on a grid kept for it, a lead, a challenger from another lab if a key is stored (ChatGPT as Astra, Gemini as Neon), two builders and a reviewer; film it (`scripts/swarm-film.mjs`); keep the grid; list what broke in SPEC §7 and as cards.\n\nIt spends money, so no agent starts it.",
+      "issue": 355
+    },
+    {
+      "id": "swarm-replay-film",
+      "title": "A kept grid replays its own building: the timeline plays back who added what, without a browser recording",
+      "kind": "plan",
+      "milestone": "swarms",
+      "area": "grid",
+      "status": "backlog",
+      "body": "Josh, 2026-12-09: \"create a lot of swarm agents to build grids and keep them stored, and also keep videos of them working and building things together.\"\n\nA film today is a browser recording made while the swarm works. The timeline (`docs/timeline.md`) already keeps every change and cursor for fourteen days; restoring is not built, and a kept grid carries no history.\n\nLet a kept grid carry an optional, bounded history (its updates in order, agents' names as labels), and let the full-size view play it back at speed, read-only. Reading a history never writes a board; a conversation's words are not in it. Behind `swarm-grids-library`.",
+      "issue": 356
+    },
+    {
+      "id": "primitives-lift",
+      "title": "What is picked lifts instead of wearing a blue line; a note's see-through eye; a pile as a gallery; a section's menu a table menu's size; presenting card by card",
+      "kind": "plan",
+      "milestone": "primitives",
+      "area": "design",
+      "status": "review",
+      "body": "Josh, 2026-12-11: \"remove blue stroke selection from primitive outlines. Need to lift primitives a bit when selected, provide some nuanced shadow, and potentially darken grey a bit … Improve the design of all primitives in this way.\"\n\nDone 2026-12-11 (SPEC §0.66, DESIGN §5 What is picked). Held by e2e/primitives-lift.spec.ts and test/present-steps.test.ts.\n\nOpen: a person's look at it in the packaged app."
+    },
+    {
+      "id": "section-layout-modes",
+      "title": "Grid or Free on every section's face and in the tool pill; Grid draws its shelves and where the next card goes",
+      "kind": "plan",
+      "milestone": "primitives",
+      "area": "design",
+      "status": "review",
+      "body": "Josh, 2026-12-11: \"Boards should have a free float version or grid version, the grid board which is sort of already implemented should have some visualization of the grid and how it organizes and will organize, they should be modes of layout on the board that you can switch in between them, let's bring this back as a top level feature near the expand feature on the board as well.\"\n\nDone 2026-12-11 (SPEC §0.69, DESIGN §5 How a section's cards lie). Held by e2e/section-chrome.spec.ts. Evidence in docs/evidence/2026-12-11_layout-modes/.\n\nOpen: Rune draws no lattice; a person's look in the packaged app."
+    },
+    {
+      "id": "grid-wysiwyg",
+      "title": "The grid is what you see: a carried card lands on its ghost in the flow; a Text hugs its words, grows, and is on the right-click",
+      "kind": "plan",
+      "milestone": "primitives",
+      "area": "design",
+      "status": "review",
+      "body": "Josh, 2026-12-12: \"The text object doesn't outline the actual text well, and doesn't grow when you add text, I don't think it should be a top level item on the bottom bar, but something in the context menu.\" \"The grid layout can be better visualized in terms of the other rows underneath as well, I don't see a ghost of the place where the object will land or the flow system, perhaps we can take a look deeper in the WYSWIG element of the grid, and the layout system.\"\n\nDone 2026-12-12 (SPEC §0.71, DESIGN §5 How a section's cards lie). Then (Josh: \"I'd like to see the other rows where it can flow into as well\"): the slots the next cards take, numbered, in the rest of the row and the rows below. Held by e2e/grid-flow.spec.ts. Evidence in docs/evidence/2026-12-12_grid-wysiwyg/.\n\nOpen: Rune draws no ghost and floats a carried card; a card carried into another Grid section lands floating; a person's look in the packaged app."
+    },
+    {
+      "id": "section-modes",
+      "title": "A section's three modes: Grid, Flow and Free; pinning is Flow's; a landing drawn before every drop",
+      "kind": "plan",
+      "milestone": "primitives",
+      "area": "design",
+      "status": "review",
+      "body": "Josh, 2026-12-14: \"I think there might be three modes here that we can experiment with, all views of the content of a section, one being grid mode which is implemented now ... one being flow mode that like a website continues to wrap things in the section ... this mode has the pin to right side or left side function, remove that from grid mode and free mode, and then finally free mode which is truly where you can place things anywhere. let's make that a three mode option, show exactly which mode is selected ... There are some issues with clipping, dropping things, moving things between sections ... Always visualize what is about to happen ... show the affordance for ctrl+scroll if there are items off section, and show a custom scroll bar as well.\"\n\nBuilt 2026-12-14 (SPEC 0.78, DESIGN 5 A section's three modes). One field, SectionDoc.mode. Flow wraps, scrolls under Ctrl + wheel and its own bar, and says how many cards are below; pins are Flow's alone; Free draws every card inside it; a carried card's landing is drawn in the section it is over and it lands there. Held by apps/client/test/section-modes.test.ts and e2e/section-modes.spec.ts. Evidence in docs/evidence/2026-12-14_section-modes/. Example: scripts/section-modes-example.mjs and docs/grids/section-modes.grid.json.\n\nSettled 2026-12-14: Ctrl + wheel scrolls a Flow section that has more than it shows, narrowing the 2026-11-17 rule that Ctrl always zooms (Josh: \"Keep Ctrl + scroll\").\n\nOpen: a look by Josh in the desktop app and on a trackpad; Rune draws no Flow; the frames run for a scrolling section; the example opened in the company's own workspace."
+    },
+    {
+      "id": "people-timeline",
+      "title": "A note says whose it is with their face; people's photos on comments and the grid; the timeline shows who made what and replays it",
+      "kind": "plan",
+      "milestone": "primitives",
+      "area": "design",
+      "status": "review",
+      "body": "Josh, 2026-12-12: people notes with identity and profile picture, agents' comments, and a timeline that replays creation, with faces, small pictures of what was made and roomier controls.\n\nDone 2026-12-12 (SPEC §0.72). Held by e2e/people-notes.spec.ts, e2e/timeline-faces.spec.ts, server profile and trailmarks tests.\n\nOpen: the timeline names an agent acting through a token for its person, not the name its session goes by."
+    },
+    {
+      "id": "section-layout",
+      "title": "A section's layout set on the grid: direction, columns, gap, spread and alignment, its places drawn as a lattice, for every kind of card",
+      "kind": "plan",
+      "milestone": "primitives",
+      "area": "design",
+      "status": "review",
+      "body": "Josh, 2026-12-12: \"The grid system I think should be visualized as an actual grid of possible locations where you can place an item, and show the placement, it should apply to all primitives such as notes and tables. perhaps we can learn from flex box … it would be nice to have a WYSWIG version of that to lay things out and have them auto-layout in the section.\"\n\nDone 2026-12-12 (SPEC §0.72, DESIGN §5 How a section's cards lie): a flex-like model with equal tracks (protocol layout.ts, lib/flowLayout.ts), the picks on the section's face, the lattice of places, and tables and maps carried in the flow like every other card. Held by e2e/section-layout.spec.ts and test/flow-layout.test.ts. Evidence in docs/evidence/2026-12-12_section-layout/.\n\nOpen: Rune doesn't read the layout; a side's column isn't spread; agents' tools can't set a layout; a person's look in the packaged app."
+    },
+    {
+      "id": "section-cells",
+      "title": "Grid is a lattice of cells: cards land where they're carried, smaller ones move out of the way, bigger ones never do; Free brings the held card to the front",
+      "kind": "plan",
+      "milestone": "primitives",
+      "area": "design",
+      "status": "review",
+      "body": "Josh, 2026-12-13: \"perhaps I should be able to place them in those grid slots, and re-size them accordingly, but when placing other options they can move things and shift things around as it is an aware grid, although if there is a particularly large item on the right, perhaps a small item can't push a larger item out of the way\"; docking at the section's edges with both zones shown when a card is picked up; Free bringing the held card to the front with an order menu; Grid and Free said clearly; the pile's pill closer.\n\nDone 2026-12-13 (SPEC §0.73, DESIGN §5 How a section's cards lie): protocol layout.ts (columns, gap, ObjectBaseDoc.cell and z), lib/cellGrid.ts. Held by e2e/section-layout.spec.ts and test/cell-grid.test.ts. Evidence in docs/evidence/2026-12-13_section-cells/.\n\nOpen: Rune and replays don't lay out by cells; agents' tools can't set cells or order; the ghost stroke round a picture wasn't reproduced; a person's look in the packaged app."
+    },
+    {
+      "id": "hover-and-grid-menu",
+      "title": "A card under the pointer lifts on a soft landing; a grid's right-click in the side menu (copy, archive, restore); names changed where they stand",
+      "kind": "plan",
+      "milestone": "primitives",
+      "area": "design",
+      "status": "review",
+      "body": "Josh, 2026-12-13.\n\nDone 2026-12-13 (SPEC §0.74). Held by e2e/sidemenu-hover.spec.ts and apps/server/test/grid-archive.test.ts."
+    },
+    {
+      "issue": null,
+      "id": "odu-model-on-airform-grid",
+      "title": "An ODU model with parts named by part number on the Airform grid",
+      "kind": "hookup",
+      "milestone": "primitives",
+      "area": "primitives",
+      "status": "needs-you",
+      "body": "The UL checklist lights its parts in a CAD model (SPEC §0.76), but nothing exports the ODU from PartForm or OnShape, and CertForm's S1 is the whole Solo with 8 of 40 bodies named. Needs: an ODU export (GLB or STEP) whose parts are named by their PART # · UID, dropped on the Airform BOM section; then the UL checklist's set_checklist_model. A \"Next steps\" card on the grid turns this done by itself once a CAD card named ODU is there (SPEC §0.77)."
+    },
+    {
+      "issue": null,
+      "id": "plan-in-the-desktop-server",
+      "title": "The installed app's server has no plan: Settings → Plan is empty there",
+      "kind": "bug",
+      "milestone": "ship",
+      "area": "ship",
+      "status": "next",
+      "body": "The built-in server (AppData/Local/Foundation/server) ships without docs/plan.json, so readPlan() finds nothing and the plan board and its plan cards don't show in the desktop app; and a change to docs/plan.json doesn't start a release. Found 2026-12-14 while leaving next steps. Ship the plan file with the server bundle (or read it from GitHub issues), keeping the plan:push rule that nothing goes to GitHub without Josh's word."
+    },
+    {
+      "issue": null,
+      "id": "model-labels-never-cross",
+      "title": "A model's part labels never cross each other's leaders",
+      "kind": "plan",
+      "milestone": "primitives",
+      "area": "primitives",
+      "status": "backlog",
+      "body": "In a checklist's model pane (SPEC §0.76) labels stack down each side by where their parts project; two parts close together can cross their leader lines. Lay the labels out so leaders don't cross (order by angle round the part's middle, or a small force pass), and check on #/design with the drawn outdoor unit, day and night."
     }
   ]
 }

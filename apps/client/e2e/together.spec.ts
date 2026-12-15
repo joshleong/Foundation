@@ -9,7 +9,7 @@
  */
 
 import { test, expect, type Locator, type Page } from "@playwright/test";
-import { CLIENT, person, settle } from "./helpers";
+import { CLIENT, person, settle, noteMenuPick } from "./helpers";
 
 const SHOTS = "../../docs/evidence/2026-11-08_codemirror-notes";
 let ada: Page;
@@ -50,8 +50,8 @@ async function openShared(p: Page, at: "goals" | "end" | number) {
   await p.evaluate((i) => (window as unknown as { __foundation: { setState(x: object): void } }).__foundation.setState({ snapRequest: { kind: "object", id: i, nonce: Math.random() } }), id);
   await settle(p, 1200);
   // the Markdown button in the note's bar turns it to its markdown
-  await p.locator(`[data-obj-id="${id}"] .note-rendered`).hover();
-  await p.locator(`[data-obj-id="${id}"] .note-md-btn`).click();
+  // (already as its markdown from an earlier step: leave it so)
+  if (!(await p.locator(`[data-obj-id="${id}"] .cm-editor`).count())) await noteMenuPick(p, p.locator(`[data-obj-id="${id}"]`), /markdown/i);
   // CodeMirror, loaded on first use, bound to the note's shared text
   const ed = p.locator(`[data-obj-id="${id}"] .cm-editor`);
   await ed.waitFor();
@@ -98,8 +98,14 @@ test("two people writing cells of one table at once both land", async () => {
   await ada.evaluate(() => (window as unknown as { __foundation: { setState(x: object): void } }).__foundation.setState({ snapRequest: { kind: "all", nonce: Math.random() } }));
   await settle(ada, 1200);
   const box = (await card.boundingBox())!;
-  await ada.mouse.move(box.x + 40, box.y + 8); // the pointer on the section calls its tools
+  // its menu holds its tools out (the pointer alone brings them a beat later, and only while it stays)
+  await ada.mouse.move(box.x + 40, box.y + 60);
+  await card.locator("[data-sec-menu]").click();
   await card.locator('[aria-label="Add a table"]').click();
+  // and put them away again, the panel back to its full height (Esc from the head: the camera is on its way to the
+  // new table, so nothing on the grid holds still to be pressed)
+  await card.locator(".section-head [data-sec-neuron]").focus();
+  await ada.keyboard.press("Escape");
   await settle(ada, 1000);
   const id = await ada.evaluate(() => Object.keys((window as unknown as { __foundation: { getState(): { tables: object } } }).__foundation.getState().tables)[0]);
   expect(id, "a table to write in").toBeTruthy();

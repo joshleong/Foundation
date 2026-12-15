@@ -16,6 +16,7 @@ import {
   parseFormula,
   serializeAst,
 } from "./formula.ts";
+import { PLACE_PREFIX, parsePlaceRaw } from "../tablecells.ts";
 
 export interface Cell {
   raw: string; // what the user typed
@@ -177,6 +178,9 @@ export class Workbook {
       if (raw.startsWith(IMG_PREFIX)) {
         // image literal: value is the image's name so text formulas can use it
         cell.value = parseImageRaw(raw)?.name ?? "image";
+      } else if (raw.startsWith(PLACE_PREFIX)) {
+        // a place (tablecells.ts): its value is its name, as a picture's is
+        cell.value = parsePlaceRaw(raw)?.name ?? raw;
       } else if (raw.startsWith("=")) {
         try {
           cell.ast = parseFormula(raw.slice(1));

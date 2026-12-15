@@ -5,6 +5,7 @@
  * sources stream in after.
  */
 
+import { FLOWFORM } from "../backend/line";
 import { openNeuron } from "../neuron/open";
 import { goChat, goSettings, goToday } from "../lib/place";
 import { openCouncil } from "../lib/councilOpen";
@@ -222,6 +223,10 @@ export function CommandBar() {
       ...(getUi().role !== "viewer"
         ? [{ id: "factory-twin", glyph: "▦", label: "Add FactoryForm's digital twin", hint: "under the section you're in: the floor and a station twin, stations, the simulated run, CAD", run: () => void layFactoryTwin() }]
         : []),
+      // the Form Industries grid remade (2026-12-08): an admin's own press, on that grid, on Foundation's own server
+      ...(getUi().role === "admin" && !FLOWFORM && (activeBoard()?.boardId ?? "company") === "company"
+        ? [{ id: "remake-company", glyph: "▦", label: "Remake the Form Industries grid", hint: "PartForm and its data connections, laid afresh; the grid as it is now is kept as its own grid", run: () => void remakeCompanyGrid() }]
+        : []),
       { id: "pipeline", glyph: "◆", label: "Start a design pipeline…", hint: "design → CAD → simulation → release, panel by panel", run: () => askAgent("Start a design pipeline for ") },
       { id: "vision", glyph: "◈", label: "Design something with Vision…", run: () => askAgent("Brief Vision: design ") },
       { id: "stop-crew", glyph: "■", label: "Stop all my agents on this grid", hint: "the crew-wide stop, helpers too", run: () => void stopAllOnBoard() },
@@ -402,6 +407,18 @@ async function layFactoryTwin() {
     await refreshSavedApps();
     requestSnap({ kind: "section", id: r.result.section });
     toast(r.result.already ? "This grid already has FactoryForm's twin" : "FactoryForm's twin is here", "ok");
+  } catch (e) {
+    toast((e as Error).message, "bad");
+  }
+}
+
+/** The Form Industries grid remade from ⌘K: asked first, since every card on it moves to the kept copy */
+async function remakeCompanyGrid() {
+  if (!window.confirm("Remake the Form Industries grid?\n\nThe grid as it is now is kept whole as a new grid, “Form Industries, before today”, with the grids inside it. This grid is then laid afresh: PartForm as its page, its parts list, BomForm, Vision, Creation, the Data Room and FactoryForm's twin, wired.")) return;
+  try {
+    const r = await api<{ result: { kept: { name: string }; sections: number; cards: number; wires: number } }>("/api/boards/company/tools/remake_company_grid", { method: "POST", json: { confirm: true, request_id: `remake-${Date.now()}` } });
+    await refreshSavedApps();
+    toast(`Remade: ${r.result.sections} sections, ${r.result.wires} wires. The old grid is “${r.result.kept.name}”`, "ok");
   } catch (e) {
     toast((e as Error).message, "bad");
   }

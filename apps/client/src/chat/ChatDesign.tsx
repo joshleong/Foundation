@@ -4,7 +4,8 @@
  * (unread, mentions, muted, starred, a dm with presence, an agent), a channel's head, a timeline (a
  * person, a run, an agent working for someone, a ghost from WhatsApp, a thread's summary, reactions, a
  * picture, a file, a huddle, the New rule, a message on its way and one that failed), the composer with
- * files going, and a thread pane.
+ * files going, and a thread pane. Then the third pass (chat/ShareDesign.tsx): cards shared in, forwards, account
+ * proposals, an agent's profile, Share, New agent, Saved and a conversation's Files.
  */
 
 import { useMemo } from "react";
@@ -29,6 +30,7 @@ import { ChatServerNoteView, ChatSignInView } from "./ChatServer";
 import { ChatServerSettingView } from "../settings/ChatServerSetting";
 import { FORM_CHAT_SERVER } from "./serverLogic";
 import { BellDemo } from "./BellDesign";
+import { ShareDemo } from "./ShareDesign";
 
 const NOW = Date.now();
 const MIN = 60_000;
@@ -198,6 +200,7 @@ export function ChatFormDemo() {
           </div>
         </div>
       </div>
+      <ShareDemo />
       <ChatServerDemo />
       <BellDemo />
       <SideMenuDemo />

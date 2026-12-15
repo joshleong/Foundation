@@ -28,7 +28,9 @@ import {
   postMessage,
   react,
   searchChat,
+  shareTo,
 } from "./chat.ts";
+import { accountAbout, accountName, nameTaken } from "./chataccounts.ts";
 import type { BoardTool, ToolCtx } from "./tools.ts";
 
 const SERVICE_USER: UserInfo = { id: "agent", email: "agent@foundation.local", name: "Foundation Agent", color: "#7c3aed", role: "member" };
@@ -98,11 +100,13 @@ export function chatTranscript(messages: ChatMessage[], opts: { ids?: boolean; m
     }
     const text = m.text.length > max ? `${m.text.slice(0, max)}…` : m.text;
     const files = m.files.length ? ` (files: ${m.files.map((f) => f.name).join(", ")})` : "";
-    const place = m.place ? ` (a link to ${m.place.label})` : "";
+    const place = m.place ? ` (a link to ${m.place.label}${m.place.card ? `: a ${m.place.card.kind} card` : ""})` : "";
+    const fwd = m.forwarded ? ` (passed on from ${chatWho(m.forwarded)} in ${m.forwarded.channelName}: “${m.forwarded.text.slice(0, 300)}”)` : "";
+    const acct = m.account ? ` [agent account proposal: ${m.account.name}, ${m.account.state}]` : "";
     const thread = m.replyCount ? ` [thread: ${m.replyCount} repl${m.replyCount === 1 ? "y" : "ies"}]` : "";
     const reacts = m.reactions.length ? ` [${m.reactions.map((r) => `${r.emoji}×${r.by.length}`).join(" ")}]` : "";
     const draft = m.type === "draft" ? ` [draft, ${m.outbound?.state ?? "not sent"}]` : "";
-    lines.push(`${opts.ids ? `(${m.id} #${m.seq}) ` : ""}[${stamp(m.createdAt)}] ${chatWho(m)}: ${text}${files}${place}${thread}${reacts}${draft}`);
+    lines.push(`${opts.ids ? `(${m.id} #${m.seq}) ` : ""}[${stamp(m.createdAt)}] ${chatWho(m)}: ${text}${files}${place}${fwd}${acct}${thread}${reacts}${draft}`);
   }
   return lines.join("\n");
 }
@@ -187,6 +191,61 @@ export const CHAT_TOOLS: BoardTool[] = [
       const author = chatAuthorOf(ctx, user);
       const m = postMessage(c.id, author, { text, root: thread ?? null, requestId: request_id ? `tool:${user.id}:${request_id}` : undefined });
       return { id: m.id, channel: c.id, seq: m.seq, thread: m.root, author: chatWho(m) };
+    },
+  }),
+  def({
+    name: "chat_share",
+    description:
+      "Push a card from a grid (place: its board, and object: the card's id) or a ChatForm message (message: its id) to one or more ChatForm conversations at once, as yourself, with words of your own (text). The server copies the card from the grid (a note's words, a table's first rows, a picture) for the people there to see. Only grids and conversations the person you work for can see, and only where they may post. Give a request_id so a retry doesn't post twice. Takes no board.",
+    schema: z.object({
+      channels: z.array(z.string()).min(1).max(10).describe("channel ids (ch_…) or #names"),
+      text: z.string().max(16000).optional(),
+      place: z.object({ board: z.string(), section: z.string().optional(), object: z.string().optional(), label: z.string().optional() }).optional(),
+      message: z.string().optional().describe("a message's id, to pass it on"),
+      request_id: z.string().optional(),
+    }),
+    run: (ctx, { channels, text, place, message, request_id }) => {
+      const user = chatPersonOf(ctx);
+      const ids = channels.map((ch) => chatChannelFor(user, ch).id);
+      const out = shareTo(user, chatAuthorOf(ctx, user), {
+        channels: ids,
+        text,
+        ...(place ? { place } : {}),
+        ...(message ? { message } : {}),
+        request_id: `tool:${user.id}:${request_id ?? `${Date.now()}:${Math.random().toString(36).slice(2)}`}`,
+      });
+      return out.map((m) => ({ id: m.id, channel: m.channel, seq: m.seq, ...(m.place?.card ? { card: m.place.card.kind } : {}), author: chatWho(m) }));
+    },
+  }),
+  def({
+    name: "chat_propose_account",
+    description:
+      "Propose a new agent account in a ChatForm conversation: a named agent with its own purpose (about) that people can DM and @mention. It posts a card with Create and Decline; a person in the conversation decides, and the account exists only once they press Create. via: \"claude\" (the default) or one of this server's T3 agents (\"t3:<id>\"). Takes no board.",
+    schema: z.object({
+      channel: z.string().describe("a channel id (ch_…) or #name"),
+      name: z.string().min(2).max(40),
+      via: z.string().max(80).optional(),
+      about: z.string().min(1).max(2000).describe("who it is and what it's for, in a few sentences"),
+      request_id: z.string().optional(),
+    }),
+    run: (ctx, { channel, name, via, about, request_id }) => {
+      const user = chatPersonOf(ctx);
+      const c = chatChannelFor(user, channel);
+      requireChatWritable(user, c);
+      if (c.kind === "portal") throw new HttpError(400, "propose an agent in a conversation inside Foundation, not a portal");
+      const clean = accountName(name);
+      const runtime = via?.trim() || "claude";
+      if (runtime !== "claude" && !(runtime.startsWith("t3:") && knownAgents().some((a) => a.via === runtime))) throw new HttpError(400, `via: "claude" or one of this server's T3 agents, not “${runtime}”`);
+      const taken = nameTaken(clean, knownAgents().map((a) => a.name));
+      if (taken) throw new HttpError(409, taken);
+      const author = chatAuthorOf(ctx, user);
+      const m = postMessage(c.id, author, {
+        type: "account",
+        text: `${author.name} proposes an agent account: **${clean}**`,
+        account: { name: clean, via: runtime, about: accountAbout(about), state: "proposed" },
+        requestId: request_id ? `tool:${user.id}:${request_id}` : undefined,
+      });
+      return { id: m.id, channel: c.id, seq: m.seq, proposed: clean, state: m.account?.state, author: chatWho(m) };
     },
   }),
   def({

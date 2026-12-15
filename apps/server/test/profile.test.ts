@@ -14,7 +14,7 @@ import { Readable } from "node:stream";
 process.env.FOUNDATION_DATA_DIR = mkdtempSync(join(tmpdir(), "foundation-test-"));
 
 const { upsertUser, createSession, userFromRequest } = await import("../src/auth.ts");
-const { setPhoto, clearPhoto } = await import("../src/profile.ts");
+const { setPhoto, clearPhoto, faces } = await import("../src/profile.ts");
 const { canSeeFile } = await import("../src/files.ts");
 const { one } = await import("../src/db.ts");
 type Req = import("../src/http.ts").Req;
@@ -65,4 +65,16 @@ test("only a picture, and never from an agent's bearer or without a session", as
   const app = createSession(ada.id, 3_600_000, "app");
   const { user } = await setPhoto(req({ authorization: `Bearer ${app}`, "content-type": "image/png" }, PNG));
   assert.ok(user.photo);
+});
+
+test("everyone's face: the name, colour and photo anyone signed in already sees, never an email or a role, and nobody signed out", async () => {
+  const token = createSession(ada.id);
+  const { user } = await setPhoto(req({ ...cookie(token), "content-type": "image/png" }, PNG));
+  const got = faces(req(cookie(createSession(kai.id)))).faces;
+  const a = got.find((f) => f.id === ada.id)!;
+  assert.deepEqual(Object.keys(a).sort(), ["color", "id", "name", "photo"]);
+  assert.equal(a.photo, user.photo);
+  assert.deepEqual(Object.keys(got.find((f) => f.id === kai.id)!).sort(), ["color", "id", "name"]);
+  assert.ok(!JSON.stringify(got).includes("@formindustries.com"), "no email");
+  assert.throws(() => faces(req({})), /sign in|401|Sign in/i);
 });

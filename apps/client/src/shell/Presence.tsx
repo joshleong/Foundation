@@ -8,6 +8,8 @@ import { openCouncil } from "../lib/councilOpen";
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { activeBoard, onBoardChange, type PeerState } from "../sync/board";
 import { onCamera, onPointer } from "../state/camera";
+import { useFace } from "../lib/faces";
+import { useFileSrc } from "../lib/fileSrc";
 
 export function useActiveBoard() {
   return useSyncExternalStore(onBoardChange, activeBoard);
@@ -69,6 +71,18 @@ export function PeerCursors() {
 }
 
 /** everyone else on the board (you're the avatar at the end of the capsule) */
+/** someone on the grid now: their photo when they have one (2026-12-12), else their initials on their colour */
+function PeerAvatar({ name, color, agent, z }: { name: string; color: string; agent: boolean; z: number }) {
+  // the photo is found by the name the server gave them (lib/faces.ts), never by anything the peer says of itself
+  const face = useFace(null, agent ? null : name);
+  const src = useFileSrc(face?.photo ?? null, Boolean(face?.photo), { width: 96 });
+  return (
+    <span className={`presence-avatar${agent ? " is-agent" : ""}${src ? " has-photo" : ""}`} style={{ background: agent || src ? undefined : color, zIndex: z }} title={name}>
+      {agent ? "✦" : src ? <img src={src} alt="" draggable={false} /> : initials(name)}
+    </span>
+  );
+}
+
 export function PresenceStack() {
   const peers = usePeers();
   const people = peers;
@@ -90,14 +104,7 @@ export function PresenceStack() {
             ✦
           </button>
         ) : (
-          <span
-            key={p.clientId}
-            className={`presence-avatar${p.user.agent ? " is-agent" : ""}`}
-            style={{ background: p.user.agent ? undefined : p.user.color, zIndex: 10 - i }}
-            title={p.user.name}
-          >
-            {p.user.agent ? "✦" : initials(p.user.name)}
-          </span>
+          <PeerAvatar key={p.clientId} name={p.user.name} color={p.user.color} agent={!!p.user.agent} z={10 - i} />
         ),
       )}
       {people.length > shown.length && <span className="presence-more">+{people.length - shown.length}</span>}

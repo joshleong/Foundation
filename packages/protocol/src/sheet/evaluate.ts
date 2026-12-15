@@ -515,7 +515,445 @@ export const FUNCTIONS: Record<string, { fn: Fn; args: string; about: string }> 
   },
 };
 
-const ALIASES: Record<string, string> = { AVG: "AVERAGE", CEIL: "CEILING", POW: "POWER", TEXTJOIN: "JOIN", CONCATENATE: "CONCAT" };
+/**
+ * More of a spreadsheet's functions (2026-12-09, Josh: "implement the typical spreadsheet features ... there's an open
+ * source project that you can look at for the functions"). Their behaviour follows formula.js (MIT,
+ * github.com/formulajs/formulajs), written here in this engine's terms. Nothing random: the server computes the same
+ * value the browser shows.
+ */
+function pickMany(args: AstNode[], ctx: EvalContext, withValues: boolean): CellValue[] {
+  const values = withValues ? listOf(args[0], ctx) : null;
+  const rest = withValues ? args.slice(1) : args;
+  if (rest.length < 2 || rest.length % 2) throw new FormulaError("#ERR", "(range, criterion, range, criterion…)");
+  const lists = [] as Array<{ over: CellValue[]; test: (v: CellValue) => boolean }>;
+  for (let i = 0; i < rest.length; i += 2) lists.push({ over: listOf(rest[i], ctx), test: criterion(evaluate(rest[i + 1], ctx)) });
+  const n = lists[0].over.length;
+  if (lists.some((l) => l.over.length !== n) || (values && values.length !== n)) throw new FormulaError("#VALUE", "ranges of different sizes");
+  const out: CellValue[] = [];
+  for (let i = 0; i < n; i++) if (lists.every((l) => l.test(l.over[i]))) out.push(values ? values[i] : lists[0].over[i]);
+  return out;
+}
+const kth = (a: AstNode[], c: EvalContext, from: "top" | "bottom") => {
+  const xs = flattenNumeric(listOf(a[0], c)).sort((x, y) => (from === "top" ? y - x : x - y));
+  const k = num(a, c, 1);
+  if (k < 1 || k > xs.length) throw new FormulaError("#NUM");
+  return xs[Math.ceil(k) - 1];
+};
+function percentile(xs: number[], p: number): number {
+  if (!xs.length || p < 0 || p > 1) throw new FormulaError("#NUM");
+  xs.sort((x, y) => x - y);
+  const at = p * (xs.length - 1);
+  const lo = Math.floor(at);
+  return xs[lo] + (xs[Math.min(lo + 1, xs.length - 1)] - xs[lo]) * (at - lo);
+}
+const gcd2 = (x: number, y: number): number => (y ? gcd2(y, x % y) : Math.abs(x));
+function fact(n: number): number {
+  if (n < 0) throw new FormulaError("#NUM");
+  let r = 1;
+  for (let i = 2; i <= Math.floor(n); i++) r *= i;
+  return r;
+}
+const weekday = (d: Date) => d.getUTCDay();
+function isWorkday(d: Date, holidays: Set<string>) {
+  const w = weekday(d);
+  return w !== 0 && w !== 6 && !holidays.has(isoDay(d));
+}
+/** the payment that pays off `pv` over `n` periods at `rate`, as PMT gives it (an outgoing payment is negative) */
+function payment(rate: number, n: number, pv: number, fv = 0, type = 0): number {
+  if (n === 0) throw new FormulaError("#NUM");
+  if (rate === 0) return -(pv + fv) / n;
+  const f = Math.pow(1 + rate, n);
+  return (-rate * (pv * f + fv)) / ((1 + rate * type) * (f - 1));
+}
+
+export const MORE_FUNCTIONS: Record<string, { fn: Fn; args: string; about: string }> = {
+  SUMIFS: { fn: (a, c) => sum(flattenNumeric(pickMany(a, c, true))), args: "values, range, criterion, …", about: "Adds the values whose row matches every criterion" },
+  COUNTIFS: { fn: (a, c) => pickMany(a, c, false).length, args: "range, criterion, …", about: "How many rows match every criterion" },
+  AVERAGEIFS: { fn: (a, c) => mean(flattenNumeric(pickMany(a, c, true))), args: "values, range, criterion, …", about: "The mean of the values whose row matches every criterion" },
+  MAXIFS: { fn: (a, c) => Math.max(...flattenNumeric(pickMany(a, c, true)), -Infinity) % Infinity || 0, args: "values, range, criterion, …", about: "The largest value whose row matches" },
+  MINIFS: { fn: (a, c) => Math.min(...flattenNumeric(pickMany(a, c, true)), Infinity) % Infinity || 0, args: "values, range, criterion, …", about: "The smallest value whose row matches" },
+  LARGE: { fn: (a, c) => kth(a, c, "top"), args: "values, k", about: "The k-th largest number" },
+  SMALL: { fn: (a, c) => kth(a, c, "bottom"), args: "values, k", about: "The k-th smallest number" },
+  RANK: {
+    fn: (a, c) => {
+      const x = num(a, c);
+      const xs = flattenNumeric(listOf(a[1], c));
+      const up = a.length > 2 && num(a, c, 2) !== 0;
+      if (!xs.includes(x)) throw new FormulaError("#N/A");
+      return xs.filter((y) => (up ? y < x : y > x)).length + 1;
+    },
+    args: "number, values, [ascending]",
+    about: "Its place among the numbers, largest first",
+  },
+  MODE: {
+    fn: (a, c) => {
+      const counts = new Map<number, number>();
+      for (const x of nums(a, c)) counts.set(x, (counts.get(x) ?? 0) + 1);
+      let best: number | null = null;
+      let n = 1;
+      for (const [x, k] of counts) if (k > n) (best = x), (n = k);
+      if (best === null) throw new FormulaError("#N/A");
+      return best;
+    },
+    args: "values…",
+    about: "The number that comes most often",
+  },
+  PERCENTILE: { fn: (a, c) => percentile(flattenNumeric(listOf(a[0], c)), num(a, c, 1)), args: "values, fraction", about: "The value below which that fraction falls" },
+  QUARTILE: { fn: (a, c) => percentile(flattenNumeric(listOf(a[0], c)), Math.floor(num(a, c, 1)) / 4), args: "values, 0…4", about: "A quartile of the numbers" },
+  VARP: {
+    fn: (a, c) => {
+      const xs = nums(a, c);
+      const m = mean(xs);
+      return sum(xs.map((x) => (x - m) ** 2)) / xs.length;
+    },
+    args: "values…",
+    about: "Variance of a whole population",
+  },
+  STDEVP: {
+    fn: (a, c) => {
+      const xs = nums(a, c);
+      const m = mean(xs);
+      return Math.sqrt(sum(xs.map((x) => (x - m) ** 2)) / xs.length);
+    },
+    args: "values…",
+    about: "Standard deviation of a whole population",
+  },
+  GEOMEAN: {
+    fn: (a, c) => {
+      const xs = nums(a, c);
+      if (!xs.length || xs.some((x) => x <= 0)) throw new FormulaError("#NUM");
+      return Math.exp(sum(xs.map(Math.log)) / xs.length);
+    },
+    args: "values…",
+    about: "The geometric mean",
+  },
+  SUMSQ: { fn: (a, c) => sum(nums(a, c).map((x) => x * x)), args: "values…", about: "Adds the squares" },
+  AVERAGEA: { fn: (a, c) => mean(argValues(a, c).filter((v) => !blank(v)).map((v) => numeric(v) ?? (truthy2(v) ? 1 : 0))), args: "values…", about: "The mean, text counting as 0" },
+
+  TRUNC: { fn: (a, c) => Math.trunc(num(a, c) * digits(a, c)) / digits(a, c), args: "number, [digits]", about: "Cuts off its decimals" },
+  EVEN: { fn: math((x) => (x < 0 ? -1 : 1) * Math.ceil(Math.abs(x) / 2) * 2), args: "number", about: "Up to an even whole number" },
+  ODD: {
+    fn: math((x) => {
+      const s = x < 0 ? -1 : 1;
+      const v = Math.ceil(Math.abs(x));
+      return s * (v % 2 ? v : v + 1);
+    }),
+    args: "number",
+    about: "Up to an odd whole number",
+  },
+  MROUND: {
+    fn: (a, c) => {
+      const m = num(a, c, 1);
+      if (m === 0) return 0;
+      return Math.round(num(a, c) / m) * m;
+    },
+    args: "number, multiple",
+    about: "To the nearest multiple",
+  },
+  QUOTIENT: {
+    fn: (a, c) => {
+      const d = num(a, c, 1);
+      if (d === 0) throw new FormulaError("#DIV/0");
+      return Math.trunc(num(a, c) / d);
+    },
+    args: "number, divisor",
+    about: "The whole part of a division",
+  },
+  GCD: { fn: (a, c) => nums(a, c).map(Math.floor).reduce(gcd2, 0), args: "numbers…", about: "Greatest common divisor" },
+  LCM: { fn: (a, c) => nums(a, c).map(Math.floor).reduce((x, y) => (x && y ? Math.abs(x * y) / gcd2(x, y) : 0), 1), args: "numbers…", about: "Least common multiple" },
+  FACT: { fn: (a, c) => fact(num(a, c)), args: "number", about: "Factorial" },
+  COMBIN: {
+    fn: (a, c) => {
+      const n = Math.floor(num(a, c));
+      const k = Math.floor(num(a, c, 1));
+      if (n < 0 || k < 0 || k > n) throw new FormulaError("#NUM");
+      return Math.round(fact(n) / (fact(k) * fact(n - k)));
+    },
+    args: "n, k",
+    about: "Ways to choose k of n",
+  },
+  SIN: { fn: math(Math.sin), args: "radians", about: "Sine" },
+  COS: { fn: math(Math.cos), args: "radians", about: "Cosine" },
+  TAN: { fn: math(Math.tan), args: "radians", about: "Tangent" },
+  ASIN: { fn: math(Math.asin), args: "number", about: "Arcsine, in radians" },
+  ACOS: { fn: math(Math.acos), args: "number", about: "Arccosine, in radians" },
+  ATAN: { fn: math(Math.atan), args: "number", about: "Arctangent, in radians" },
+  ATAN2: { fn: (a, c) => Math.atan2(num(a, c, 1), num(a, c)), args: "x, y", about: "The angle of a point, in radians" },
+  DEGREES: { fn: math((x) => (x * 180) / Math.PI), args: "radians", about: "Radians as degrees" },
+  RADIANS: { fn: math((x) => (x * Math.PI) / 180), args: "degrees", about: "Degrees as radians" },
+
+  PROPER: { fn: (a, c) => str(a, c).toLowerCase().replace(/(^|[^\p{L}'])(\p{L})/gu, (_m, p: string, l: string) => p + l.toUpperCase()), args: "text", about: "Each word with a capital" },
+  REPT: {
+    fn: (a, c) => {
+      const n = Math.floor(num(a, c, 1));
+      if (n < 0 || n > 10_000) throw new FormulaError("#VALUE");
+      return str(a, c).repeat(n);
+    },
+    args: "text, times",
+    about: "Text repeated",
+  },
+  EXACT: { fn: (a, c) => str(a, c) === str(a, c, 1), args: "text, text", about: "True when the two are the same, case and all" },
+  SEARCH: {
+    fn: (a, c) => {
+      const from = a.length > 2 ? Math.max(1, num(a, c, 2)) - 1 : 0;
+      const re = new RegExp(str(a, c).replace(/[.+^${}()|[\]\\]/g, "\\$&").replace(/\*/g, ".*").replace(/\?/g, "."), "i");
+      const m = re.exec(str(a, c, 1).slice(from));
+      if (!m) throw new FormulaError("#VALUE", "not found");
+      return m.index + from + 1;
+    },
+    args: "find, text, [start]",
+    about: "Where one text starts in another (* and ? match anything)",
+  },
+  REPLACE: {
+    fn: (a, c) => {
+      const s = str(a, c);
+      const at = Math.max(1, num(a, c, 1)) - 1;
+      return s.slice(0, at) + str(a, c, 3) + s.slice(at + Math.max(0, num(a, c, 2)));
+    },
+    args: "text, start, count, new",
+    about: "Puts new text over part of it",
+  },
+  CHAR: { fn: (a, c) => String.fromCharCode(num(a, c)), args: "code", about: "The character with that code" },
+  CODE: {
+    fn: (a, c) => {
+      const s = str(a, c);
+      if (!s) throw new FormulaError("#VALUE");
+      return s.charCodeAt(0);
+    },
+    args: "text",
+    about: "The code of its first character",
+  },
+  CLEAN: { fn: (a, c) => str(a, c).replace(/[\x00-\x1f]/g, ""), args: "text", about: "Without characters that don't print" },
+  FIXED: {
+    fn: (a, c) => {
+      const d = a.length > 1 ? num(a, c, 1) : 2;
+      const plain = a.length > 2 && truthy2(one(a, c, 2));
+      const v = num(a, c);
+      return plain ? v.toFixed(Math.max(0, d)) : v.toLocaleString("en-US", { minimumFractionDigits: Math.max(0, d), maximumFractionDigits: Math.max(0, d) });
+    },
+    args: "number, [decimals], [no commas]",
+    about: "A number as text, with so many decimals",
+  },
+  SPLIT: {
+    fn: (a, c) => {
+      const parts = str(a, c).split(str(a, c, 1));
+      const i = a.length > 2 ? num(a, c, 2) : 1;
+      const v = parts[i - 1];
+      if (v === undefined) throw new FormulaError("#REF");
+      return v;
+    },
+    args: "text, separator, [which]",
+    about: "One piece of text split by a separator",
+  },
+
+  ISERROR: {
+    fn: (a, c) => {
+      try {
+        one(a, c);
+        return false;
+      } catch (e) {
+        if (e instanceof FormulaError) return true;
+        throw e;
+      }
+    },
+    args: "value",
+    about: "True when it's an error",
+  },
+  ISEVEN: { fn: (a, c) => Math.floor(Math.abs(num(a, c))) % 2 === 0, args: "number", about: "True for an even number" },
+  ISODD: { fn: (a, c) => Math.floor(Math.abs(num(a, c))) % 2 === 1, args: "number", about: "True for an odd number" },
+  ISLOGICAL: { fn: (a, c) => typeof one(a, c) === "boolean", args: "value", about: "True for TRUE or FALSE" },
+  XOR: { fn: (a, c) => argValues(a, c).filter(truthy).length % 2 === 1, args: "conditions…", about: "True when an odd number are" },
+  TRUE: { fn: () => true, args: "", about: "True" },
+  FALSE: { fn: () => false, args: "", about: "False" },
+  SWITCH: {
+    fn: (a, c) => {
+      const v = one(a, c);
+      let i = 1;
+      for (; i + 1 < a.length; i += 2) if (compare(v, evaluate(a[i], c)) === 0) return evaluate(a[i + 1], c);
+      if (i < a.length) return evaluate(a[i], c);
+      throw new FormulaError("#N/A");
+    },
+    args: "value, case, result, …, [else]",
+    about: "The result for the case it matches",
+  },
+  CHOOSE: {
+    fn: (a, c) => {
+      const i = Math.floor(num(a, c));
+      if (i < 1 || i >= a.length) throw new FormulaError("#VALUE");
+      return evaluate(a[i], c);
+    },
+    args: "which, value, value…",
+    about: "The value at that place in the list",
+  },
+  HLOOKUP: {
+    fn: (a, c) => {
+      if (a.length < 3) throw new FormulaError("#ERR", "HLOOKUP(value, range, row)");
+      const key = one(a, c);
+      const grid = gridOf(a[1], c);
+      const at = (grid[0] ?? []).findIndex((v) => !blank(v) && compare(v, key) === 0);
+      if (at < 0) throw new FormulaError("#N/A");
+      const row = grid[num(a, c, 2) - 1];
+      if (!row) throw new FormulaError("#REF");
+      return row[at] ?? null;
+    },
+    args: "value, range, row",
+    about: "Finds a column by its first cell and gives another cell of it",
+  },
+  ROWS: {
+    fn: (a) => {
+      if (a[0]?.kind !== "range") return 1;
+      return a[0].range.r1 - a[0].range.r0 + 1;
+    },
+    args: "range",
+    about: "How many rows",
+  },
+  COLUMNS: {
+    fn: (a) => {
+      if (a[0]?.kind !== "range") return 1;
+      return a[0].range.c1 - a[0].range.c0 + 1;
+    },
+    args: "range",
+    about: "How many columns",
+  },
+  N: { fn: (a, c) => numeric(one(a, c)) ?? (one(a, c) === true ? 1 : 0), args: "value", about: "It as a number, else 0" },
+
+  WEEKDAY: {
+    fn: (a, c) => {
+      const d = weekday(toDate(one(a, c)));
+      const kind = a.length > 1 ? num(a, c, 1) : 1;
+      return kind === 2 ? ((d + 6) % 7) + 1 : kind === 3 ? (d + 6) % 7 : d + 1;
+    },
+    args: "date, [1: Sunday first, 2: Monday first]",
+    about: "Its day of the week, as a number",
+  },
+  WEEKNUM: {
+    fn: (a, c) => {
+      const d = toDate(one(a, c));
+      const jan1 = Date.UTC(d.getUTCFullYear(), 0, 1);
+      const firstDay = new Date(jan1).getUTCDay();
+      return Math.floor(((d.getTime() - jan1) / DAY_MS + firstDay) / 7) + 1;
+    },
+    args: "date",
+    about: "Its week of the year",
+  },
+  ISOWEEKNUM: {
+    fn: (a, c) => {
+      const d = toDate(one(a, c));
+      const t = new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate() + 4 - (d.getUTCDay() || 7)));
+      return Math.ceil(((t.getTime() - Date.UTC(t.getUTCFullYear(), 0, 1)) / DAY_MS + 1) / 7);
+    },
+    args: "date",
+    about: "Its ISO week of the year",
+  },
+  EOMONTH: {
+    fn: (a, c) => {
+      const d = toDate(one(a, c));
+      return isoDay(new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth() + num(a, c, 1) + 1, 0)));
+    },
+    args: "date, months",
+    about: "The last day of the month so many months on",
+  },
+  DATEVALUE: { fn: (a, c) => isoDay(toDate(one(a, c))), args: "text", about: "Text as a date" },
+  WORKDAY: {
+    fn: (a, c) => {
+      const d = toDate(one(a, c));
+      let n = Math.trunc(num(a, c, 1));
+      const holidays = new Set(a[2] ? listOf(a[2], c).filter((v) => !blank(v)).map((v) => isoDay(toDate(v))) : []);
+      const step = n < 0 ? -1 : 1;
+      let guard = 0;
+      while (n !== 0) {
+        d.setUTCDate(d.getUTCDate() + step);
+        if (isWorkday(d, holidays)) n -= step;
+        if (++guard > 100_000) throw new FormulaError("#NUM");
+      }
+      return isoDay(d);
+    },
+    args: "start, days, [holidays]",
+    about: "The date so many working days on",
+  },
+  NETWORKDAYS: {
+    fn: (a, c) => {
+      const from = toDate(one(a, c));
+      const to = toDate(one(a, c, 1));
+      const holidays = new Set(a[2] ? listOf(a[2], c).filter((v) => !blank(v)).map((v) => isoDay(toDate(v))) : []);
+      const step = to >= from ? 1 : -1;
+      let n = 0;
+      for (let guard = 0; ; guard++) {
+        if (isWorkday(from, holidays)) n += step;
+        if (isoDay(from) === isoDay(to) || guard > 100_000) break;
+        from.setUTCDate(from.getUTCDate() + step);
+      }
+      return n;
+    },
+    args: "start, end, [holidays]",
+    about: "Working days between two dates, both counted",
+  },
+  DATEDIF: {
+    fn: (a, c) => {
+      const from = toDate(one(a, c));
+      const to = toDate(one(a, c, 1));
+      if (to < from) throw new FormulaError("#NUM");
+      const unit = str(a, c, 2).toUpperCase();
+      const months = (to.getUTCFullYear() - from.getUTCFullYear()) * 12 + to.getUTCMonth() - from.getUTCMonth() - (to.getUTCDate() < from.getUTCDate() ? 1 : 0);
+      if (unit === "D") return Math.round((to.getTime() - from.getTime()) / DAY_MS);
+      if (unit === "M") return months;
+      if (unit === "Y") return Math.floor(months / 12);
+      throw new FormulaError("#NUM", 'unit "D", "M" or "Y"');
+    },
+    args: 'start, end, "D" | "M" | "Y"',
+    about: "Whole days, months or years between two dates",
+  },
+
+  PMT: { fn: (a, c) => payment(num(a, c), num(a, c, 1), num(a, c, 2), a[3] ? num(a, c, 3) : 0, a[4] ? num(a, c, 4) : 0), args: "rate, periods, present value, [future], [type]", about: "The payment each period on a loan" },
+  FV: {
+    fn: (a, c) => {
+      const rate = num(a, c);
+      const n = num(a, c, 1);
+      const pmt = num(a, c, 2);
+      const pv = a[3] ? num(a, c, 3) : 0;
+      const type = a[4] ? num(a, c, 4) : 0;
+      if (rate === 0) return -(pv + pmt * n);
+      const f = Math.pow(1 + rate, n);
+      return -(pv * f + (pmt * (1 + rate * type) * (f - 1)) / rate);
+    },
+    args: "rate, periods, payment, [present value], [type]",
+    about: "What it's worth at the end",
+  },
+  PV: {
+    fn: (a, c) => {
+      const rate = num(a, c);
+      const n = num(a, c, 1);
+      const pmt = num(a, c, 2);
+      const fv = a[3] ? num(a, c, 3) : 0;
+      const type = a[4] ? num(a, c, 4) : 0;
+      if (rate === 0) return -(fv + pmt * n);
+      const f = Math.pow(1 + rate, n);
+      return -(fv + (pmt * (1 + rate * type) * (f - 1)) / rate) / f;
+    },
+    args: "rate, periods, payment, [future], [type]",
+    about: "What it's worth now",
+  },
+  NPV: {
+    fn: (a, c) => {
+      const rate = num(a, c);
+      return flattenNumeric(argValues(a.slice(1), c)).reduce((t, v, i) => t + v / Math.pow(1 + rate, i + 1), 0);
+    },
+    args: "rate, cash flows…",
+    about: "Net present value of cash flows",
+  },
+};
+
+function truthy2(v: CellValue): boolean {
+  try {
+    return truthy(v);
+  } catch {
+    return false;
+  }
+}
+
+Object.assign(FUNCTIONS, MORE_FUNCTIONS);
+
+const ALIASES: Record<string, string> = { AVG: "AVERAGE", CEIL: "CEILING", POW: "POWER", TEXTJOIN: "JOIN", CONCATENATE: "CONCAT", "STDEV.S": "STDEV", "STDEV.P": "STDEVP", "VAR.S": "VAR", "VAR.P": "VARP", "MODE.SNGL": "MODE", "PERCENTILE.INC": "PERCENTILE", "QUARTILE.INC": "QUARTILE", "RANK.EQ": "RANK" };
 
 function callFunction(name: string, args: AstNode[], ctx: EvalContext): CellValue {
   const f = FUNCTIONS[ALIASES[name] ?? name];

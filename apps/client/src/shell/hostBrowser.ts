@@ -38,6 +38,15 @@ export interface TabInfo {
   card?: string;
 }
 export type BrowserState = "idle" | "opening" | "open" | "closed";
+export interface SignInOffer {
+  id: string;
+  site: string;
+  user: string;
+}
+export interface RememberedSignIn {
+  site: string;
+  user: string;
+}
 export interface PageDialog {
   kind: string;
   message: string;
@@ -88,6 +97,10 @@ export function useHostBrowser(opts: HostBrowserOpts = {}) {
   const [answer, setAnswer] = useState("");
   const [agents, setAgents] = useState(false);
   const [did, setDid] = useState<{ who: string; did: string; n: number } | null>(null);
+  /** a sign-in just sent on the page: remember it? (the name only; the password stays on the server) */
+  const [offer, setOffer] = useState<SignInOffer | null>(null);
+  /** the sign-ins the browser remembers, by site and name */
+  const [signIns, setSignIns] = useState<RememberedSignIn[]>([]);
 
   const o = useRef(opts);
   o.current = opts;
@@ -266,6 +279,8 @@ export function useHostBrowser(opts: HostBrowserOpts = {}) {
       else if (m.t === "closed") setWhy(String(m.why ?? ""));
       else if (m.t === "seen") o.current.onSeen?.(Number(m.at));
       else if (m.t === "focus") o.current.onEditing?.(m.editing === true);
+      else if (m.t === "signin.offer") setOffer({ id: String(m.id), site: String(m.site), user: String(m.user ?? "") });
+      else if (m.t === "signins") setSignIns(Array.isArray(m.list) ? (m.list as RememberedSignIn[]) : []);
     };
     s.onclose = () => {
       if (ws.current !== s) return;
@@ -382,7 +397,15 @@ export function useHostBrowser(opts: HostBrowserOpts = {}) {
     page.current?.focus({ preventScroll: true });
   };
 
+  /** the answer to an offer: remembered (sealed on the server) or not */
+  const remember = (accept: boolean) => {
+    if (offer) send({ t: "signin.remember", id: offer.id, accept });
+    setOffer(null);
+  };
+  const forgetSignIn = (site: string) => send({ t: "signin.forget", site });
+
   return {
+    offer, signIns, remember, forgetSignIn,
     state, name, why, tabs, at, tab, url, text, setText, held, setHeld, painted, dialog, answer, setAnswer, agents, did,
     page, canvas, addr, editing,
     send, start, stop, again, go, settle,

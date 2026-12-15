@@ -7,7 +7,8 @@
  * "Beside …" for a new section right next to the one this node is in. Esc, or Cancel, and nothing is made.
  */
 
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useMemo, useRef, useState } from "react";
+import { useWayBack } from "../lib/wayBack";
 
 export interface PlaceSection {
   id: string;
@@ -60,15 +61,8 @@ export function Place(p: PlaceProps) {
   const [drag, setDrag] = useState<{ x: number; y: number; over: string | null } | null>(null);
   const start = useRef<{ x: number; y: number } | null>(null);
 
-  useEffect(() => {
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key !== "Escape") return;
-      e.stopPropagation();
-      p.onCancel();
-    };
-    window.addEventListener("keydown", onKey, true);
-    return () => window.removeEventListener("keydown", onKey, true);
-  }, [p]);
+  // Esc cancels this alone, the neuron view under it stays (lib/wayBack.ts)
+  useWayBack(p.onCancel);
 
   const hit = (x: number, y: number): string | null => {
     const r = map.current?.getBoundingClientRect();

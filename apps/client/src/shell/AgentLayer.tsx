@@ -23,10 +23,11 @@ import { toast } from "../state/ui";
 import { useActiveBoard } from "./Presence";
 import { toWorld, camera, FAR_ZOOM } from "../state/camera";
 import { polyline, route, routeSides, tunnelGeometry, typesCompatible, type P } from "./wireGeometry";
-import { allCrossings, publishRoutes, routesVersion, unpublishRoutes } from "./routeRegistry";
+import { allCrossings, publishRoutes, routeNear, routesVersion, unpublishRoutes } from "./routeRegistry";
 import { cardRects, endPanel, endRect, obstaclesFor, portLayout, portPoint, portSide, sectionEndRect, toneOf } from "./ports";
+import { anchorsOf, anchorsVersion, subscribeAnchors } from "./portAnchors";
 import { countRender } from "../state/renders";
-import { parsePairs, portWiresSlice, useStoreSlice } from "../state/slices";
+import { parsePairs, pickedCardOf, portWiresSlice, useStoreSlice } from "../state/slices";
 import type { BoardSync } from "../sync/board";
 import { arrivedAt, arrivedWords, isSending, noteOutputs } from "./deliveries";
 import { WAY_WORDS, wayOf } from "./wireWay";
@@ -381,6 +382,8 @@ export const PortWires = memo(function PortWires() {
   const onPort = usePortHover();
   // …or the input or output of a card without ports (a table's rows, a note's text)
   const onCard = useCardHover();
+  // the card picked on the grid: its wires come forward and show their flow (DESIGN §5.1 rule 7)
+  const pickedCard = useStoreSlice(pickedCardOf, Object.is);
   const board = useActiveBoard();
   const peerFocus = usePeerFocus(board);
   // a wire's packets run when a value arrives, not while one is merely there (shell/deliveries.ts)
@@ -393,13 +396,50 @@ export const PortWires = memo(function PortWires() {
   const d = useDrag();
   const groups = useRef(new Map<string, SVGGElement>());
   const ghost = useRef<SVGPathElement>(null);
-  const rings = useRef(new Map<string, SVGRectElement>());
+  const rings = useRef(new Map<string, SVGGElement>());
   // the pressed wire and where it was pressed: its bar opens there (what flows, Disconnect)
   const [picked, setPicked] = useState<{ id: string; x: number; y: number } | null>(null);
   const selected = picked && slice.links[picked.id] ? picked.id : null;
   const setSelected = (id: string | null) => setPicked(id ? { id, x: picked?.x ?? 0, y: picked?.y ?? 0 } : null);
   const chips = useRef(new Map<string, HTMLDivElement>());
-  const [hover, setHover] = useState<{ id: string; x: number; y: number } | null>(null);
+  // paper: found through a section's paper by its route, so it brightens where it is, under the sections, and its
+  // card shows; it doesn't come over the section (2026-12-11, Josh: "when showing data lines on the section have them
+  // be more faint and in the background")
+  const [hover, setHover] = useState<{ id: string; x: number; y: number; paper?: boolean } | null>(null);
+  // a wire lies under the sections at rest (DESIGN §5.1.13), so through a section's paper the pointer can't reach its
+  // hit area: found here by its route instead (2026-12-11, Josh: "when rolling over the lines have context menus …
+  // to indicate the data that is flowing through them"). Over a card, a port or a control, the card answers.
+  const foundHover = useRef<string | null>(null);
+  useEffect(() => {
+    let raf = 0;
+    let last: PointerEvent | null = null;
+    const look = () => {
+      raf = 0;
+      const e = last;
+      if (!e || e.buttons) return;
+      const t = e.target as Element | null;
+      const onPaper = !!t && (t.classList.contains("section-body") || t.classList.contains("section-cards"));
+      const w = toWorld(e.clientX - camera.left, e.clientY - camera.top);
+      const near = onPaper ? routeNear(w, 7 / Math.max(0.05, camera.scale), "ports") : null;
+      if (near) {
+        foundHover.current = near;
+        setHover((h) => (h?.id === near ? h : { id: near, x: w.x, y: w.y, paper: true }));
+      } else if (foundHover.current) {
+        // it was found through the paper and the pointer has moved off it
+        foundHover.current = null;
+        setHover(null);
+      }
+    };
+    const move = (e: PointerEvent) => {
+      last = e;
+      if (!raf) raf = requestAnimationFrame(look);
+    };
+    window.addEventListener("pointermove", move, { passive: true });
+    return () => {
+      window.removeEventListener("pointermove", move);
+      if (raf) cancelAnimationFrame(raf);
+    };
+  }, []);
 
   const links: LinkDoc[] = useMemo(() => Object.values(slice.links), [slice.links]);
   const agentFocus = useMemo(() => {
@@ -543,10 +583,15 @@ export const PortWires = memo(function PortWires() {
         const key = `${r.x},${r.y},${r.w},${r.h}`;
         if (lastD.get(`ring:${id}`) === key) continue;
         lastD.set(`ring:${id}`, key);
-        rect.setAttribute("x", String(r.x - 8));
-        rect.setAttribute("y", String(r.y - 8));
-        rect.setAttribute("width", String(r.w + 16));
-        rect.setAttribute("height", String(r.h + 16));
+        // each part of the halo at its own distance out from the card (data-out), its corners rounded to match
+        for (const part of rect.querySelectorAll<SVGRectElement>("rect[data-out]")) {
+          const out = Number(part.dataset.out);
+          part.setAttribute("x", String(r.x - out));
+          part.setAttribute("y", String(r.y - out));
+          part.setAttribute("width", String(r.w + 2 * out));
+          part.setAttribute("height", String(r.h + 2 * out));
+          part.setAttribute("rx", String(6 + out));
+        }
       }
       raf = requestAnimationFrame(tick);
     };
@@ -563,8 +608,12 @@ export const PortWires = memo(function PortWires() {
     hover?.id === l.id ||
     Boolean(onPort && ((l.from.panel === onPort.panel && l.from.port === onPort.port) || (l.to.panel === onPort.panel && l.to.port === onPort.port))) ||
     Boolean(onCard && (onCard.dir === "out" ? l.from.panel === onCard.id : l.to.panel === onCard.id));
+  const isPicked = (l: LinkDoc) => pickedCard !== null && (l.from.panel === pickedCard || l.to.panel === pickedCard);
   // the channels run under the sections; the layer comes over them while one is lit, picked or being drawn
-  const lifted = useLift(Boolean(selected) || d !== null || links.some(isHot));
+  // a wire under the pointer in a gap, at a port or a nub comes over the sections; one found through a section's paper
+  // and the wires of a picked card brighten where they are, under the sections
+  const lifts = (l: LinkDoc) => isHot(l) && !(hover?.paper && hover.id === l.id);
+  const lifted = useLift(Boolean(selected) || d !== null || links.some(lifts));
   if (links.length === 0 && !d && agentFocus.size === 0) return null;
   const state = getState();
   const hovered = hover ? state.links[hover.id] : undefined;
@@ -590,8 +639,8 @@ export const PortWires = memo(function PortWires() {
           return (
             <g
               key={l.id}
-              className={`pipe${live ? " is-live" : ""}${selected === l.id ? " is-selected" : ""}${isHot(l) ? " is-hover" : ""}${backstage ? " is-backstage" : ""}`}
-              // how the data gets onto it, as the line's dash (shell/wireWay.ts): solid, long dashes, dots
+              className={`pipe${live ? " is-live" : ""}${selected === l.id ? " is-selected" : ""}${isHot(l) ? " is-hover" : ""}${isPicked(l) ? " is-picked" : ""}${backstage ? " is-backstage" : ""}`}
+              // how the data gets onto it (shell/wireWay.ts): said in its tooltip; every line is solid
               data-way={wayOf(state.panels[l.from.panel])}
               style={{ ["--wire-tone" as string]: toneOf(type) }}
               ref={(el) => {
@@ -614,7 +663,7 @@ export const PortWires = memo(function PortWires() {
               <g className="pipe-body" data-mask={`url(#tun-${l.id})`}>
                 <path className="pipe-lane" data-route />
                 <path className="pipe-wire" data-route />
-                <path className="pipe-pulse" data-route />
+                <path className="pipe-pulse" pathLength={100} data-route />
               </g>
               <path className="pipe-terminal" />
               <circle r={3.5} className="pipe-end" />
@@ -672,18 +721,31 @@ export const PortWires = memo(function PortWires() {
       {/* an agent's ring stands round its card, over the sections: it isn't a channel */}
       {agentFocus.size > 0 && (
         <svg className="port-layer port-over" width={size.w} height={size.h} style={{ overflow: "visible" }}>
-        {[...agentFocus.entries()].map(([id, a]) => (
-          <g key={`ring-${id}`} className="agent-ring">
-            <rect
-              rx={14}
+        {[...agentFocus.entries()].map(([id, a]) => {
+          // a halo behind the card, never over it: everything is drawn through a mask with the card cut out
+          const mask = `agent-ring-mask-${id}`;
+          return (
+            <g
+              key={`ring-${id}`}
+              className="agent-ring"
               ref={(el) => {
                 if (el) rings.current.set(id, el);
                 else rings.current.delete(id);
               }}
-            />
-            <title>{a.name} is working here</title>
-          </g>
-        ))}
+            >
+              <mask id={mask} maskUnits="userSpaceOnUse" x="-100000" y="-100000" width="200000" height="200000">
+                <rect x="-100000" y="-100000" width="200000" height="200000" fill="white" />
+                <rect data-out="0" fill="black" />
+              </mask>
+              <g mask={`url(#${mask})`}>
+                <rect className="agent-ring-glow" data-out="7" />
+                <rect className="agent-ring-band" data-out="7" />
+                <rect className="agent-ring-run" data-out="7" pathLength={100} />
+              </g>
+              <title>{a.name} is working here</title>
+            </g>
+          );
+        })}
         </svg>
       )}
       <div className="flow-chips">
@@ -726,14 +788,17 @@ function PipeTip({ link, x, y }: { link: LinkDoc; x: number; y: number }) {
   const to = usePanel(link.to.panel);
   const fromPort = from?.ports.find((p) => p.id === link.from.port);
   const toPort = to?.ports.find((p) => p.id === link.to.port);
-  const type = fromPort?.type;
+  // a table or a note has no ports: its end is its rows or its words
+  const st = getState();
+  const fromName = from?.name ?? st.tables[link.from.panel]?.name ?? st.notes[link.from.panel]?.name;
+  const type = fromPort?.type ?? (st.tables[link.from.panel] ? "rows" : st.notes[link.from.panel] ? "text" : undefined);
   return (
     <div className="pipe-tip" style={{ transform: `translate3d(${x}px, ${y}px, 0) scale(${1 / camera.scale})` }}>
       <b>
         {link.label ?? "data"} <i style={{ color: toneOf(type) }}>{type ?? "json"}</i>
       </b>
       <span>
-        out of <b>{from?.name}</b>
+        out of <b>{fromName}</b>
         {fromPort ? ` (${fromPort.name})` : ""} → into <b>{to?.name}</b>
         {toPort ? ` (${toPort.name})` : ""}
       </span>
@@ -754,7 +819,10 @@ function PipeTip({ link, x, y }: { link: LinkDoc; x: number; y: number }) {
 export function usePortLayout(panel: PanelMeta) {
   // only the links: a whole-store subscription re-rendered every app on the board at each press, drag frame and keystroke
   const links = useSyncExternalStore(subscribe, () => getState().links);
-  return useMemo(() => portLayout(panel, Object.values(links)), [panel, links]); // eslint-disable-line react-hooks/exhaustive-deps
+  // and the rows its face asked its bays to sit beside (portAnchors.ts)
+  // (a machine's page card lines its page bay up with the machine's, so it follows every card's)
+  const anchors = useSyncExternalStore(subscribeAnchors, () => (panel.fromMachine ? anchorsVersion() : anchorsOf(panel.id)));
+  return useMemo(() => portLayout(panel, Object.values(links)), [panel, links, anchors]); // eslint-disable-line react-hooks/exhaustive-deps
 }
 
 // ---------- what a wire carries, on the wire ----------

@@ -6,7 +6,7 @@
  * character's stage generating with its progress. Nothing here pretends.
  */
 
-import { boardMaps, type LinkDoc } from "@foundation/protocol";
+import { boardMaps, hostedSaid, type LinkDoc } from "@foundation/protocol";
 import { activeBoard } from "../sync/board";
 import { getState } from "../state/store";
 import { peek } from "./flowPeek";
@@ -45,7 +45,11 @@ export function flowWork(l: LinkDoc, value: unknown, _tick?: string): FlowWork {
   const ch = maps?.characters.get(l.to.panel);
   const stage = ch ? Object.entries(ch.stages ?? {}).find(([, s]) => s?.state === "running") : undefined;
   if (ch && stage) return { kind: "working", text: `generating ${stage[0]}${stage[1]?.progress ? ` · ${stage[1].progress}%` : "…"}`, title: `${ch.name} is generating its ${stage[0]}` };
-  if (to?.status === "running") return { kind: "working", text: `${to.name} is working…` };
+  // a machine that is running is on, not working on what arrives (2026-12-13): its wire says what was last sent in
+  const sent = to?.panel === "machine" ? to.machine?.hosted?.sent : undefined;
+  if (sent && to?.ports.find((p) => p.id === l.to.port)?.inlet === sent.list)
+    return { kind: sent.ok ? "ok" : "error", text: `${sent.rows} row${sent.rows === 1 ? "" : "s"} into ${to.machine!.name}`, title: `Sent ${ago(sent.at)}${sent.said ? `: ${hostedSaid(sent.said)}` : ""}` };
+  if (to?.status === "running" && to.panel !== "machine") return { kind: "working", text: `${to.name} is working…` };
   if (to?.status === "error") return { kind: "error", text: `${to.name} failed` };
   if (value === undefined) {
     if (table) return { kind: "empty", text: "waiting for data", title: "Nothing has arrived on this wire yet" };

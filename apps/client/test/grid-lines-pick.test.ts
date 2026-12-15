@@ -4,7 +4,7 @@
  */
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { clickPick, dragLines, extendPick, grabbableLines } from "../src/lib/gridLines";
+import { clickPick, dragLines, dragNearEdge, edgeSegments, extendPick, grabbableLines } from "../src/lib/gridLines";
 import { GESTURE_GAP_MS, gestureAction, newGesture, touchGesture } from "../src/lib/wheel";
 
 const grid = { cols: [500, 600, 700, 800], rows: [400, 400, 400] };
@@ -18,8 +18,8 @@ const sections = [
 ];
 
 test("the lines of an axis that can be grabbed are the ones dividing sections somewhere", () => {
-  assert.deepEqual(grabbableLines(grid, sections, "col"), [0, 1, 2], "col line 0 divides in rows 1 and 2, though not row 0");
-  assert.deepEqual(grabbableLines(grid, sections, "row"), [0, 1]);
+  assert.deepEqual(grabbableLines(grid, sections, "col"), [0, 1, 2, 3], "col line 0 divides in rows 1 and 2, though not row 0; 3 is the far edge");
+  assert.deepEqual(grabbableLines(grid, sections, "row"), [0, 1, 2]);
 });
 
 test("a line alone moves its own track by the whole drag", () => {
@@ -99,4 +99,21 @@ test("a new stream belongs to the grid until the viewport says otherwise", () =>
   assert.equal(g.owner, "card", "the card keeps its own stream");
   touchGesture(g, 50 + GESTURE_GAP_MS + 1);
   assert.equal(g.owner, "grid");
+});
+
+test("2026-12-09: the grid's outer edges are grab areas, one stretch per section along them", () => {
+  const edges = edgeSegments(grid, sections);
+  const of = (axis: "col" | "row", index: number) => edges.filter((g) => g.axis === axis && g.index === index).map((g) => [g.from, g.to]);
+  assert.deepEqual(of("col", -1), [[0, 0], [1, 2]], "the left edge: A1:B1, then A2:A3 as one");
+  assert.deepEqual(of("col", 3), [[0, 0], [1, 1], [2, 2]], "the right edge: D1, B2:D2, then the empty D3 alone");
+  assert.deepEqual(of("row", -1), [[0, 1], [2, 2], [3, 3]], "the top edge");
+  assert.deepEqual(of("row", 2), [[0, 0], [1, 1], [2, 2], [3, 3]], "the bottom edge: A3, then empty cells each alone");
+  assert.ok(edges.every((g) => !g.interior));
+  assert.deepEqual(edgeSegments({ cols: [], rows: [] }, []), []);
+});
+
+test("2026-12-09: the near edge grows the first track as it moves out, and never under the minimum", () => {
+  assert.deepEqual([...dragNearEdge(grid.cols, -120, 420)], [[0, 620]], "dragged left 120: the first column is 120 wider");
+  assert.deepEqual([...dragNearEdge(grid.cols, 300, 420)], [[0, 420]]);
+  assert.deepEqual([...dragLines(grid.cols, 3, 50, null, 420)], [[3, 850]], "the far edge is any line: its track takes the drag");
 });

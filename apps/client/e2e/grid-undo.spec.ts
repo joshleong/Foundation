@@ -16,12 +16,12 @@
 
 import { test, expect, type BrowserContext, type Page } from "@playwright/test";
 import { mkdirSync } from "node:fs";
-import { CLIENT, person, settle, waitLive } from "./helpers";
+import { CLIENT, person, settle, waitLive, noteMenuPick } from "./helpers";
 
 const SHOTS = "../../docs/evidence/2026-11-24_media-undo";
 const PICTURE = `data:image/svg+xml;utf8,${encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="320" height="200"><rect width="320" height="200" fill="#6f8f6a"/><circle cx="160" cy="100" r="60" fill="#d9c8a0"/></svg>')}`;
 
-type Obj = { id: string; name: string; sectionId: string; x: number; y: number; float: boolean; autoplay?: boolean };
+type Obj = { id: string; name: string; sectionId: string; x: number; y: number; float: boolean; autoplay?: boolean; cell?: { c: number; r: number } };
 type State = { notes: Record<string, Obj>; media: Record<string, Obj>; sections: Record<string, { id: string; name: string }>; activeObjectId: string | null; focusLevel: string };
 type Store = { getState(): State; setState(p: object): void };
 
@@ -37,7 +37,7 @@ const tool = (name: string, data: object) => ctx.request.post(`${CLIENT}/api/boa
 const media = (p: Page, id: string) =>
   p.evaluate((i) => {
     const m = (window as unknown as { __foundation: Store }).__foundation.getState().media[i];
-    return m ? { x: Math.round(m.x), y: Math.round(m.y), float: m.float } : null;
+    return m ? { x: Math.round(m.x), y: Math.round(m.y), float: m.float, cell: m.cell ?? null } : null;
   }, id);
 const slot = (p: Page, id: string) => p.locator(`.obj-slot[data-obj-id="${id}"]`);
 const mid = async (p: Page, sel: string) => {
@@ -86,8 +86,9 @@ test.beforeAll(async ({ browser }) => {
       f.setState({
         media: {
           ...s.media,
-          [pic]: { ...base, id: pic, sectionId: sec.id, name: "Picture", media: "image", src, w: 320, h: 200, autoplay: false, muted: true },
-          [clip]: { ...base, id: clip, sectionId: sec.id, name: "Clip", media: "video", src: "/e2e/none.webm", w: 320, h: 200, autoplay: false, muted: true },
+          // floating, each where it was put: a card in the flow would take a place in it when carried (grid-flow.spec.ts)
+          [pic]: { ...base, float: true, id: pic, sectionId: sec.id, name: "Picture", media: "image", src, w: 320, h: 200, autoplay: false, muted: true },
+          [clip]: { ...base, float: true, x: 380, id: clip, sectionId: sec.id, name: "Clip", media: "video", src: "/e2e/none.webm", w: 320, h: 200, autoplay: false, muted: true },
         },
       });
     },
@@ -100,39 +101,42 @@ test.beforeAll(async ({ browser }) => {
   await expect.poll(() => media(bo, CLIP)).not.toBeNull();
 });
 
-test("1 · an image is picked up anywhere on it; full screen is top right; no ✕", async () => {
+// 2026-12-09: a picture wears the bar every card wears (Josh: "some of that functionality should be at the top of the
+// image … try to keep the UI unified"): nothing at rest, the bar above it under the pointer, full screen on the bar
+test("1 · an image is picked up anywhere on it; its bar rises over it, with full screen on it", async () => {
   await frame(ada, PIC);
   await settle(ada, 1400);
   const s = slot(ada, PIC);
-  await expect(s.locator(".frame-corner")).toHaveCSS("opacity", "0");
-  await expect(s.locator(".is-remove, .frame-grip")).toHaveCount(0);
+  await expect(s.locator(".frame-corner")).toHaveCount(0);
+  await expect(s.locator(".frame-header")).toHaveCSS("visibility", "hidden");
   const c = await mid(ada, `.obj-slot[data-obj-id="${PIC}"] .frame-card`);
   await ada.mouse.move(c.x, c.y, { steps: 5 });
   await settle(ada, 500);
-  await expect(s.locator(".frame-corner")).toHaveCSS("opacity", "1");
+  await expect(s.locator(".frame-header")).toHaveCSS("visibility", "visible");
   await expect(s.locator(".frame-card")).toHaveCSS("cursor", "grab");
-  const fs = (await s.locator(".frame-corner .fs-open").boundingBox())!;
-  const scale = c.b.width / 320;
-  expect(Math.abs(c.b.x + c.b.width - (fs.x + fs.width) - 8 * scale), "full screen sits 8 px in from the right").toBeLessThan(2.5);
-  expect(Math.abs(fs.y - c.b.y - 8 * scale), "and 8 px down from the top").toBeLessThan(2.5);
+  // (later the same day) a picture's chrome is a small pill: its handle and More, which holds full screen
+  await expect(s.locator('.frame-header [data-media-act="more"]')).toBeVisible();
+  await expect(s.locator(".frame-tray")).toHaveCount(0);
   await ada.screenshot({ path: `${SHOTS}/01_image-hover-night.png`, clip: { x: c.b.x - 40, y: c.b.y - 40, width: c.b.width + 80, height: c.b.height + 80 } });
 
   // picked up by the picture itself
   const before = (await media(ada, PIC))!;
   await drag(ada, { x: c.x - 40, y: c.y + 20 }, { x: 120, y: 70 });
   const after = (await media(ada, PIC))!;
-  expect(after.float, "picked up, it floats").toBe(true);
-  expect(Math.hypot(after.x - before.x, after.y - before.y), "and it moved").toBeGreaterThan(60);
+  // in a Grid section it stays in the cells and lands in others (2026-12-13, the cells: section-layout.spec.ts)
+  expect(after.float, "picked up in the Grid, it stays in the cells").toBe(false);
+  expect(after.cell, "and it moved to other cells").toBeTruthy();
+  expect(JSON.stringify(after.cell)).not.toBe(JSON.stringify(before.cell));
   await expect.poll(() => media(bo, PIC), { message: "the other person sees it move" }).toEqual(after);
 
   // the corner's full screen opens it
   const c2 = await mid(ada, `.obj-slot[data-obj-id="${PIC}"] .frame-card`);
   await ada.mouse.move(c2.x, c2.y, { steps: 4 });
   await settle(ada, 500);
-  const btn = await mid(ada, `.obj-slot[data-obj-id="${PIC}"] .frame-corner .fs-open`);
+  await s.locator('.frame-header [data-media-act="more"]').click();
   // a picture zooms in out of its card and fills the window (components/ImageView.tsx); Back returns the grid as it was
   const camBefore = await ada.locator(".world").evaluate((e) => (e as HTMLElement).style.transform);
-  await click(ada, btn.x, btn.y);
+  await ada.locator(".context-menu").getByRole("button", { name: /Full screen/ }).click();
   await expect(ada.locator(`.image-view[data-image-view="${PIC}"]`)).toBeVisible();
   await settle(ada, 600);
   const pic = (await ada.locator(".image-view-pic").boundingBox())!;
@@ -154,7 +158,8 @@ test("2 · Delete and the menu remove it; ⌘Z brings it back, ⇧⌘Z and Ctrl+
   const c = await mid(ada, `.obj-slot[data-obj-id="${PIC}"] .frame-card`);
   await drag(ada, { x: c.x - 30, y: c.y + 10 }, { x: -90, y: 50 });
   const moved = (await media(ada, PIC))!;
-  expect(Math.hypot(moved.x - at.x, moved.y - at.y)).toBeGreaterThan(50);
+  // in the Grid a move is to other cells (2026-12-13)
+  expect(JSON.stringify(moved.cell)).not.toBe(JSON.stringify(at.cell));
   await ada.mouse.move(4, 450, { steps: 3 });
   await ada.keyboard.press(`${MOD}+z`);
   await expect.poll(() => media(ada, PIC), { message: "⌘Z puts it back where it was, in one step" }).toEqual(at);
@@ -189,7 +194,7 @@ test("2 · Delete and the menu remove it; ⌘Z brings it back, ⇧⌘Z and Ctrl+
   await settle(ada, 1400);
   const v = await mid(ada, `.obj-slot[data-obj-id="${CLIP}"] .frame-card`);
   await click(ada, v.x, v.y, "right");
-  const item = ada.locator(".context-menu .menu-item", { hasText: "Remove this video" });
+  const item = ada.locator(".context-menu .menu-item", { hasText: /^.?\s*Remove/ });
   await expect(item).toBeVisible();
   await settle(ada, 300);
   await ada.screenshot({ path: `${SHOTS}/05_video-menu-night.png` });
@@ -236,7 +241,9 @@ test("4 · in a note, ⌘Z and Backspace are the note's", async () => {
   const pic = (await media(ada, PIC))!;
   // the note as its markdown (CodeMirror, through its bar's Markdown button), with the caret in it
   await ada.locator(`.obj-slot[data-obj-id="${NOTE}"] .note-rendered`).hover();
-  await ada.locator(`.obj-slot[data-obj-id="${NOTE}"] .note-md-btn`).click();
+  // (2026-12-09) a note's bar comes with its selection, not with the pointer: pick the note first
+  await ada.locator(`.obj-slot[data-obj-id="${NOTE}"] .frame-card`).click();
+  await noteMenuPick(ada, ada.locator(`.obj-slot[data-obj-id="${NOTE}"]`), /markdown/i);
   await ada.locator(`.obj-slot[data-obj-id="${NOTE}"] .cm-content`).waitFor();
   await ada.waitForFunction((i) => document.activeElement?.closest(`[data-obj-id="${i}"]`) != null, NOTE);
   await ada.keyboard.press(`${MOD}+End`);

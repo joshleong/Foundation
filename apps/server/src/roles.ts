@@ -25,8 +25,11 @@ export type BoardRole = "admin" | "member" | "viewer";
 export const READ_TOOLS = new Set([
   "read_board",
   "read_card",
+  "keep_grid", // the grid as a kept-grid file (keptgrids.ts); reads only
   "describe_nodes", // the logic nodes' op table; reads only
   "describe_form_tools", // Vision's tools' catalogue; reads only (formtooltools.ts)
+  "read_review", // a review card's film and notes (reviews.ts); reads only
+  "read_checklist", // a checklist card's rules and checks (checklists.ts); reads only
   "read_collection",
   "machines",
   "search",
@@ -57,6 +60,8 @@ export const READ_TOOLS = new Set([
   "chat_search",
   "chat_post",
   "chat_react",
+  "chat_share", // a card or a message passed on: chat.ts shareTo checks the grid and every conversation
+  "chat_propose_account", // a proposal only: a person in the conversation makes the account
   // code mode (codemode.ts): finding tools reads only; a script's every call goes through runTool again,
   // so a viewer's script reads and each write inside it is refused here like any other
   "search_tools",

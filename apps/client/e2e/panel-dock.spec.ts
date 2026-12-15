@@ -130,7 +130,7 @@ test("a note without its paper has a clear, outlined bar; what's on it lights un
   expect(look.bg).toBe("rgba(0, 0, 0, 0)");
   expect(look.border).toBe("dashed");
   await ada.screenshot({ path: `${SHOTS}/03_bare-note-bar-night.png` });
-  const btn = header.locator(".note-md-btn");
+  const btn = header.locator("[data-card-more]");
   expect(await btn.evaluate((el) => getComputedStyle(el).backgroundColor)).toBe("rgba(0, 0, 0, 0)");
   await btn.hover();
   expect(await btn.evaluate((el) => getComputedStyle(el).backgroundColor)).not.toBe("rgba(0, 0, 0, 0)");
@@ -180,20 +180,23 @@ test("⌘C in a note with nothing selected copies its card, ⌘V pastes it; the 
   // the card's menu
   await ada.locator(`.obj-slot[data-obj-id="${ids.plan}"] .frame-anchor`).hover();
   await ada.locator(`.obj-slot[data-obj-id="${ids.plan}"] .frame-header .grip`).click({ button: "right" });
-  await expect(ada.getByRole("button", { name: /Copy this note/ })).toBeVisible();
-  await expect(ada.getByRole("button", { name: /Cut this note/ })).toBeVisible();
-  await expect(ada.getByRole("button", { name: /Paste a copied card here/ })).toBeVisible();
-  await expect(ada.getByRole("button", { name: /Dock to the section's left side/ })).toBeVisible();
+  await expect(ada.getByRole("button", { name: /Copy/ })).toBeVisible();
+  await expect(ada.getByRole("button", { name: /Cut/ })).toBeVisible();
+  await expect(ada.getByRole("button", { name: /Paste/ })).toBeVisible();
   await ada.screenshot({ path: `${SHOTS}/07_card-menu-night.png` });
   // take the copy away again
   await ada.keyboard.press("Escape");
 });
 
 test("a card docks to a side of its section: from the menu, and carried there with the places drawn", async () => {
+  // pinning to a side is a Flow section's (2026-12-14, Josh: "this mode has the pin to right side or left side
+  // function, remove that from grid mode and free mode"): the section is switched to Flow on its face
+  await ada.locator(`.section-card[data-section-id="${section}"] [data-sec-lay="flow"]`).click();
+  await settle(ada, 900);
   // from the menu: the section's right side
   await ada.locator(`.obj-slot[data-obj-id="${ids.plan}"] .frame-anchor`).hover();
   await ada.locator(`.obj-slot[data-obj-id="${ids.plan}"] .frame-header .grip`).click({ button: "right" });
-  await ada.getByRole("button", { name: /Dock to the section's right side/ }).click();
+  await ada.getByRole("button", { name: /Pin right/ }).click();
   await settle(ada, 900);
   const body = (await ada.locator(`.section-card[data-section-id="${section}"] .section-body`).boundingBox())!;
   const slot = ada.locator(`.obj-slot[data-obj-id="${ids.plan}"]`);
@@ -214,10 +217,13 @@ test("a card docks to a side of its section: from the menu, and carried there wi
   await ada.mouse.move(grip.x + grip.width / 2, grip.y + grip.height / 2);
   await ada.mouse.down();
   await ada.mouse.move(grip.x + 40, grip.y + 60, { steps: 6 });
-  await expect(ada.locator(".dock-guide.is-left")).toBeVisible();
-  await expect(ada.locator(".dock-guide.is-right")).toBeVisible();
-  await ada.mouse.move(body.x + 30, body.y + body.height / 2, { steps: 12 });
+  // picked up, nothing shows (2026-12-09): a guide is only at the section's edge, and only that side's
+  await expect(ada.locator(".dock-guide")).toHaveCount(0);
+  await ada.mouse.move(body.x + body.width * 0.3, body.y + body.height / 2, { steps: 8 });
+  await expect(ada.locator(".dock-guide")).toHaveCount(0);
+  await ada.mouse.move(body.x + 12, body.y + body.height / 2, { steps: 12 });
   await expect(ada.locator(".dock-guide.is-left")).toHaveClass(/is-over/);
+  await expect(ada.locator(".dock-guide.is-right")).toHaveCount(0);
   await ada.screenshot({ path: `${SHOTS}/09_carrying-to-the-left-guides-night.png` });
   await ada.mouse.up();
   await settle(ada, 900);
@@ -233,7 +239,7 @@ test("a card docks to a side of its section: from the menu, and carried there wi
   // back into the flow from its menu
   await ada.locator(`.obj-slot[data-obj-id="${ids.scratch}"] .frame-anchor`).hover();
   await ada.locator(`.obj-slot[data-obj-id="${ids.scratch}"] .frame-header .grip`).click({ button: "right" });
-  await ada.getByRole("button", { name: /Dock into the flow/ }).click();
+  await ada.getByRole("button", { name: /Unpin from the left/ }).click();
   await expect.poll(async () => (await notes(ada)).find((n) => n.id === ids.scratch)!.side).toBeNull();
 });
 
@@ -266,6 +272,13 @@ test("in ChatForm the side menu is a rail of icons, and un-collapses", async () 
   // from the grid, More → Chats is ChatForm itself, the menu back on its rail (2026-12-07)
   await ada.locator("[data-pane-more]").click();
   await ada.locator('[data-pane-pick="chats"]').click();
+  // (2026-12-09) her rooms in the menu, ChatForm's tab on the right, still on the grid
+  await expect(ada.locator(".side-pane [data-side-chats]")).toBeVisible();
+  await expect(ada.locator('.tool-pane[data-tool="chat"]')).toBeVisible();
+  await expect(ada.locator(".chatform")).toHaveCount(0);
+  await expect(ada.locator("[data-side-rail]")).toHaveCount(0);
+  // and ChatForm itself, by its own way in, puts the menu back on its rail
+  await ada.evaluate(() => (window.location.hash = "#/chat/chat"));
   await expect.poll(() => ada.evaluate(() => window.location.hash)).toMatch(/^#\/chat\/chat(\/|$)/);
   await expect(ada.locator("[data-side-rail]")).toBeVisible();
   await expect(ada.locator(".side-pane:not(.side-rail)")).toHaveCount(0);

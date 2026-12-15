@@ -34,7 +34,13 @@ const rgb = (p: Page, color: string) =>
     return [...g.getImageData(0, 0, 1, 1).data].slice(0, 3);
   }, color);
 const luma = (c: number[]) => (0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2]) / 255;
-const zoom = (p: Page) => p.locator(".hud-zoom span").innerText();
+/** the camera's zoom, in per cent, read off the world's transform (the bar's readout went into its ⋯ menu, 2026-12-10) */
+const zoom = (p: Page) =>
+  p.locator(".world").evaluate((el) => {
+    const t = (el as HTMLElement).style.transform;
+    const m = /scale\(([\d.]+)/.exec(t) ?? /matrix\(([\d.]+)/.exec(t);
+    return `${Math.round(Number(m?.[1] ?? 1) * 100)}%`;
+  });
 
 test.beforeAll(async ({ browser }) => {
   const a = await person(browser, "Admin", "admin@normal.dev");
@@ -252,7 +258,7 @@ test("right-click a card: minimize and restore it, unpin and pin a table, see wh
   await settle(admin, 1500);
   await admin.locator(`[data-obj-id="${noteId}"] .frame-card`).first().hover({ force: true });
   const items = await menu(`[data-obj-id="${noteId}"] .frame-header`);
-  for (const want of ["Frame it", "Full screen", "Minimize", "Float freely", "Copy a link to it", "Remove this note"]) expect(items.some((i) => i.includes(want)), want).toBe(true);
+  for (const want of ["Grid", "Free float", "Full screen", "Minimize", "Copy a link to it", "Remove this note"]) expect(items.some((i) => i.includes(want)), want).toBe(true);
   await admin.screenshot({ path: `${SHOTS}/07-card-menu.png` });
   await pick("Minimize");
   await settle(admin, 900);

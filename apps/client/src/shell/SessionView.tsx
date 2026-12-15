@@ -16,7 +16,7 @@ import { api } from "../lib/api";
 import { getState, requestSnap, useObjectSetVersion } from "../state/store";
 import { WIDTHS, getUi, paneWidth, newSession, openSession, setUi, useUi, type SessionTab } from "../state/ui";
 import { keys } from "../lib/keys";
-import { READ_ONLY, TOOL_WORDS, loadSession, refreshLists, useLists, objectIn, planOf, sendToSession, stopSession, touchedBy, useSession, type Plan, type Turn } from "../state/sessions";
+import { READ_ONLY, TOOL_WORDS, loadSession, refreshLists, useLists, objectIn, planOf, sendToSession, stopSession, touchedBy, useSession, whereNow, type Plan, type Turn } from "../state/sessions";
 import { renderMarkdown } from "../utils/markdown";
 import { listen, type Listening } from "../lib/voice";
 import { FloorEdge } from "./FloorEdge";
@@ -213,7 +213,9 @@ function AgentSession({ tab }: { tab: SessionTab }) {
   const send = (text: string) => {
     if (!text.trim() || run.busy) return;
     setDraft("");
-    void sendToSession(tab.id, text, runtime === "auto" ? undefined : runtime);
+    // where they are as they send it: the section they're in and the card they hold (whereNow)
+    const w = whereNow();
+    void sendToSession(tab.id, text, runtime === "auto" ? undefined : runtime, undefined, w.section, undefined, w.picked);
   };
 
   /** talk instead of typing: the composer fills as you speak, and sends when you stop */

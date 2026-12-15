@@ -4,7 +4,15 @@ Josh, 2026-11-21: *"Host it on vercel for now. build a rust based server there."
 moves to HyperForm: accounts, channels, direct messages, messages and threads, files in messages, link previews,
 reactions, pins, read marks, search, the mentions list, who is on which grid, and the live socket, on Postgres. Its
 routes and JSON are the Node server's (`apps/server/src/chat.ts`), so ChatForm's client can talk to either. Grids,
-agents, huddles, bridges and the Slack import stay on Foundation's own server.
+agents, huddle history, bridges and the Slack import stay on Foundation's own server.
+
+## Joining a Foundation meeting
+
+The desktop app uses the signed-in ChatForm account to host a link. `GET /api/meet` returns the current account's ID and display name. A guest opens `/meet/{host}/{room}` and signs in to this ChatForm. Only an authenticated socket listening for that room receives its targeted `meet` events. The server supplies the sender's account ID. A knock includes the verified email and name. A room address grants no grid or media access.
+
+The host presses Admit to negotiate a WebRTC data channel. The two browsers exchange offers, answers and ICE candidates through transient notifications. No ChatForm messages or database rows store them. The guest leaves the chat socket after connection. The data channel carries live huddle signals, typed notes and agent speech. Cameras and microphones use the room's direct mesh. No grid files, old lines or recording endpoints go to the guest. Leaving the host closes the guest connection.
+
+Run `node apps/chatserver/tests/meeting.mjs` from the repository root with disposable loopback servers. Run ChatForm on 26555 with dev login, the @normal.dev allowlist and http://localhost:1437 allowed in CORS. Run Foundation with its client on 1437, dev login and `FOUNDATION_TEST_CHAT_ORIGIN=http://localhost:26555`. This override is for loopback with development login only.
 
 ## What it is
 

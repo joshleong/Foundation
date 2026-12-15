@@ -162,7 +162,8 @@ export function ProgressiveImage({
 
       const phase: ProgressivePhase = isFinal || entry.tier !== 64 ? "sharp" : "preview";
       const commit = () => {
-        if (!alive) return;
+        // A delayed medium preview decode may finish after the original.
+        if (!alive || rank < currentTierRank) return;
         releasePin?.();
         releasePin = retainCachedImage(entry.key);
         setState({

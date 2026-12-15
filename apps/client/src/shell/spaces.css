@@ -42,30 +42,35 @@
 .tab-info + .tab-close {
   margin-left: calc(-1 * var(--space-1));
 }
+/* a name changed where it stands (2026-12-13, Josh: "I'd like the editing experience to be more in place with the
+   text visually we don't have to create a blue highlighted text box for it"): the same words in the same place and
+   type, no box and no blue edge; the caret and the selection say it can be typed, and a hairline under the words */
 .tab-rename {
   width: 168px;
   height: 22px;
-  padding: 0 var(--space-2);
+  padding: 0;
   border: 0;
-  outline: 1px solid var(--color-pulse);
-  border-radius: var(--radius-paper);
-  background: var(--color-raise);
-  color: var(--color-frost);
-  font: 500 var(--text-13) / 1 var(--font-sans);
+  outline: none;
+  border-radius: 0;
+  background: transparent;
+  box-shadow: inset 0 -1px 0 var(--line-strong);
+  color: inherit;
+  font: inherit;
 }
 /* a side-menu row's name being changed in place (PaneRename.tsx): the tab's field, as wide as the row */
 .pane-rename {
   flex: 1;
   min-width: 0;
   height: 22px;
-  padding: 0 var(--space-2);
-  margin-left: calc(var(--space-2) * -1);
+  padding: 0;
+  margin: 0;
   border: 0;
-  outline: 1px solid var(--color-pulse);
-  border-radius: var(--radius-paper);
-  background: var(--color-raise);
-  color: var(--color-frost);
-  font: 500 var(--text-13) / 1 var(--font-sans);
+  outline: none;
+  border-radius: 0;
+  background: transparent;
+  box-shadow: inset 0 -1px 0 var(--line-strong);
+  color: inherit;
+  font: inherit;
 }
 .tab-new-wrap {
   position: relative;
@@ -700,8 +705,10 @@
   background: color-mix(in srgb, var(--color-frost) 6%, transparent);
 }
 .side-pane .pane-low-row .pane-place.is-current::before {
-  background: var(--color-pulse-dim);
-  box-shadow: inset 2px 0 0 var(--color-pulse);
+  background: var(--color-pulse);
+}
+.side-pane .pane-low-row .pane-place.is-current {
+  color: var(--color-on-fill);
 }
 .side-pane .pane-low-row .pane-place.is-current:hover::before {
   background: color-mix(in srgb, var(--color-pulse) 18%, transparent);
@@ -910,9 +917,8 @@
 /* selected: the accent's tint and a 2 px bar at the pane's edge. Never the same as hover */
 .side-pane .space-row.is-current .space-open,
 .side-pane .pane-place.is-current {
-  background: var(--color-pulse-dim);
-  box-shadow: inset 2px 0 0 var(--color-pulse);
-  color: var(--color-frost);
+  background: var(--color-pulse);
+  color: var(--color-on-fill);
 }
 @media (hover: hover) {
   .side-pane .space-row.is-current .space-open:hover,
@@ -947,8 +953,8 @@
   box-shadow: none;
 }
 .side-pane .pane-today.is-current {
-  box-shadow: inset 2px 0 0 var(--color-agent);
-  background: var(--color-agent-dim);
+  background: var(--color-agent);
+  color: var(--color-on-fill);
 }
 .side-pane .pane-foot {
   border-top: 0;
@@ -1185,20 +1191,23 @@
   width: 1px;
   background: var(--color-line);
 }
+/* the open tab opens into the grid (2026-12-10, Josh: "it shouldn't be a blue overlay to see what is selected, the
+   bottom stroke should open up into the grid, just the header area needs to blur the content underneath to maintain
+   contrast on the tab header"): no tint and no ring. The bar's hairline steps up its two sides and stops under it,
+   so the tab and the grid are one opening; the grid shows through it, only softly blurred under the title.
+   (Before, 2026-12-09: a selection's tint and ring, closed on four sides.) */
 .top-bar .tab.is-space.is-current {
-  border-left-color: var(--color-line-strong);
-  border-right-color: var(--color-line-strong);
-  background: var(--color-void);
+  border-left-color: var(--color-line);
+  border-right-color: var(--color-line);
+  background: transparent;
+  /* (2026-12-11) no blur of its own: the whole bar is the glass (shell.css "The top bar is glass") */
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+  box-shadow: none;
   color: var(--color-frost);
 }
-.top-bar .tab.is-space.is-current .tab-title {
-  font-weight: 700;
-}
-.top-bar .tab.is-space.is-current::before,
-.top-bar .tab.is-space.is-current + .tab.is-space::before {
-  display: none;
-}
-/* the foot it doesn't have: the bar's hairline stops under the open tab */
+/* its foot: the bar's hairline stops under it. A line of the grid's paper, the tab's width, covers the hairline (the
+   strip reaches 1 px down over it for this) */
 .top-bar .tab.is-space.is-current::after {
   content: "";
   position: absolute;
@@ -1207,6 +1216,14 @@
   bottom: 0;
   height: 1px;
   background: var(--color-void);
+  pointer-events: none;
+}
+.top-bar .tab.is-space.is-current .tab-title {
+  font-weight: 700;
+}
+.top-bar .tab.is-space.is-current::before,
+.top-bar .tab.is-space.is-current + .tab.is-space::before {
+  display: none;
 }
 @media (hover: hover) {
   .top-bar .tab.is-space:not(.is-current):hover {
@@ -1363,4 +1380,31 @@
 html[data-theme="room"] .pane-more-menu {
   background: color-mix(in srgb, var(--color-room-shade) 78%, transparent);
   backdrop-filter: blur(24px) saturate(1.2);
+}
+
+/* the foot of All Grids: the archived ones, a quiet row that opens them with Restore (SidePane.tsx) */
+.pane-archived {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  width: 100%;
+  height: 28px;
+  margin-top: var(--space-3);
+  padding: 0 var(--space-2);
+  border: 0;
+  border-radius: var(--radius-card);
+  background: transparent;
+  color: var(--color-dim);
+  font: 500 var(--text-12) / 1 var(--font-sans);
+  cursor: pointer;
+}
+@media (hover: hover) {
+  .pane-archived:hover {
+    background: color-mix(in srgb, var(--color-frost) 6%, transparent);
+    color: var(--color-mist);
+  }
+}
+.pane-archived:focus-visible {
+  outline: 2px solid var(--color-pulse);
+  outline-offset: -2px;
 }

@@ -47,9 +47,13 @@ import { handleUpgrade, issueTicket } from "./sockets.ts";
 import { SERVER_VERSION, minClient, requireCurrentClient } from "./clientversion.ts";
 import { addCouncilLine, councilLines, type CouncilLineInput } from "./council.ts";
 import { councilSession, councilSessions, sessionPlan, settleCouncilSessions, startSession, stopSession, type StartInput } from "./councilsession.ts";
-import { httpToolCtx, runTool, TOOLS } from "./tools.ts";
+import { asName, goingBy, httpToolCtx, runTool, TOOLS } from "./tools.ts";
+import { keptGridRoute, openGridRoute } from "./keptgrids.ts";
 import { handleMcp } from "./mcp.ts";
 import { seedCompanyBoard } from "./seed.ts";
+import { meetingRoutes } from "./meetings.ts";
+import { isPrivateMeeting } from "./meetingAccess.ts";
+import { meetingInviteRoutes } from "./meetingInvites.ts";
 import { huddleArchive, huddleForInvite, huddleRoutes, transcriptText, type NewHuddle } from "./huddles.ts";
 import { boardLink, channelHistory, channelInfo, inviteText, listChannels, postMessage, shareText, SlackError, slackStatus } from "./slack.ts";
 import { appendSection, boardMaps, huddleStateOf, isCouncilRole } from "@foundation/protocol";
@@ -58,6 +62,7 @@ import { assignTodo, companyApps, isSuperAdmin, notesToLink, peopleToAssign, sav
 import { hyperformState, link as hyperformLink, readHyperForm, unlinkHyperForm } from "./hyperform.ts";
 import * as flowform from "./flowform.ts";
 import { approvePlace, bringFromPlace, listPlace, listPlaces, removePlace } from "./places.ts";
+import { geocodeRoute } from "./geocode.ts";
 import { beginLink, finishLink, flowformCall, flowformTools, landingPage, linkStatus, unlink } from "./flowformlink.ts";
 import { boardRole as memberRole, canSeeBoard, hiddenBoards, requireBoard } from "./members.ts";
 import { boardIdFor } from "./flowform-import.ts";
@@ -65,9 +70,10 @@ import { bringFlowformFile, listRooms as listFlowformRooms, liveRooms, pullRoom,
 import { beginGrant, downloadsStatus, dropSession, fileThumb } from "./flowformfiles.ts";
 import { isPerson, requirePerson } from "./auth.ts";
 import { isSystemGridKey, openSystemGrid } from "./systemgrids.ts";
-import { connectLocal, localStatus, resumeLocal, stopLocal } from "./localdev.ts";
+import { connectLocal, localSessions, localStatus, resumeLocal, stopLocal } from "./localdev.ts";
 import { availableAgents, findSeat, postAgent, seatKind, seatModel, setSeatRole, unpostAgent } from "./posted.ts";
 import { startGridLog } from "./gridlog.ts";
+import { startPlaced } from "./placed.ts";
 import { flushTimeline, startTimeline, timelineRoutes } from "./timeline.ts";
 import { answerAsk, startMachineAsks } from "./machineasks.ts";
 import { answerAppToolAsk } from "./apptools.ts";
@@ -86,24 +92,28 @@ import { addWorker, clusterStatus, deletePod, kubeconfig, layCluster, openPodCar
 import { addMachineStep, functionWiring, installExamples, readFunctions, runFunction } from "./machinefunctions.ts";
 import { addDesktop, setAgentsMay, stopDesktopInstall } from "./machinedesktop.ts";
 import { startMachineIo, tryOut } from "./machineio.ts";
+import { hostedMenu, prepareHosted, startHostedIo } from "./hostedapps.ts";
 import { listPrefsOf, prefsOf, setPref } from "./prefs.ts";
 import { cookieOriginRefusal, desktopBearerAllowed, hostRefusal, originAllowed, originAllowedFor } from "./origins.ts";
 import { attachNetwork, isLocalRequest, networkFront, networkRoutes, networkUpgradeRefusal, signInDoors } from "./network.ts";
 import { serveClient } from "./clientfiles.ts";
 import { whereaboutsFor } from "./whereabouts.ts";
 import { gridOutline } from "./subgrids.ts";
-import { canSeeChatFile, chatRoutes, publish as publishChat } from "./chat.ts";
+import { canSeeCardFile, canSeeChatFile, chatRoutes, publish as publishChat } from "./chat.ts";
 import { actorScope, audit, callScope, readAudit, verifyAudit, type ScopeActor } from "./audit.ts";
 import { egressState, routeScope, serviceKind, setAllowance } from "./egress.ts";
 import { listServerUsers, requireLocalFeature, serverCapabilities, setServerUserRole, type ServerRole } from "./hosted.ts";
 
 // people's grid edits go in the activity log, from the first board loaded
 startGridLog();
+// who put each card on a grid, from the socket's session (placed.ts)
+startPlaced();
 // every grid's history and timeline (timeline.ts), from the first board loaded
 startTimeline();
 startFlowformSync();
 startMachineAsks();
 startMachineIo();
+startHostedIo();
 // the Slack board: read in turn while the Slack app is quiet; its agents are ordinary crew runs
 startSlackLive();
 setCurator((o) => startRun(o));
@@ -139,6 +149,8 @@ r.get("/auth/config", (req) => {
 r.get("/api/me", (req) => ({ user: userFromRequest(req) }));
 // a person's own photo (profile.ts): their own session only, an archived upload on no board; a viewer may (it writes no board: READ_POSTS)
 (await import("./profile.ts")).profileRoutes(r);
+// a grid archived (never deleted) and restored, by a person who can write it, with confirm (gridarchive.ts)
+(await import("./gridarchive.ts")).gridArchiveRoutes(r);
 /** what on this computer has a shell now, if anything: dev sign-in waits until it stops (auth.ts devSignInRefusal) */
 function shellRunning(): string | false {
   if (t3HostRunning()) return "T3";
@@ -569,9 +581,14 @@ r.post("/api/boards/:id/tools/:name", async (req) => {
   const u = requireUser(req);
   requireBoard(u, req.params.id);
   const input = await readJson(req);
-  // a person's browser acts as them; a bearer token is an agent acting for them (the activity log says which)
-  return { result: await runTool(httpToolCtx(req.params.id, u, isPerson(req)), req.params.name, input) };
+  // a person's browser acts as them; a bearer token is an agent acting for them (the activity log says which), and may
+  // go by a name of its own (`?as=`, as at /mcp): a label its cards carry, never who it is
+  return { result: await runTool(goingBy(httpToolCtx(req.params.id, u, isPerson(req)), asName(req.query.get("as"))), req.params.name, input) };
 });
+/** the grid as a kept-grid file (keptgrids.ts; docs/grids/README.md): anyone who can see it, a viewer too; writes nothing */
+r.get("/api/boards/:id/kept", (req) => keptGridRoute(req, req.params.id));
+/** a kept grid brought back as a NEW grid (never over one there is): `{ grid, name?, request_id }`; not for a view-only account */
+r.post("/api/grids", (req) => openGridRoute(req, () => readJson(req)));
 
 // ---------- files ----------
 
@@ -600,14 +617,16 @@ r.get("/api/files/:id/cad", async (req) => {
   return s;
 });
 r.get("/files/:id", (req, res) => {
-  requireFileBoard(requireUser(req), req.params.id);
+  requireFileBoard(requireUser(req), req.params.id, { read: true });
   return serveFile(req, res, req.params.id);
 });
 
 /** a file on a members-only board is that board's; a chat upload is its uploader's and its messages' readers' (chat.ts) */
-function requireFileBoard(user: UserInfo, fileId: string) {
+function requireFileBoard(user: UserInfo, fileId: string, opts: { read?: boolean } = {}) {
   const board = one<{ board_id: string | null }>("select board_id from files where id = ?", fileId)?.board_id;
   if (board === "chat" && !canSeeChatFile(user, fileId)) throw new HttpError(404, "no such file");
+  // to open (never to archive): a grid's picture or clip that a card copy carried into a conversation is also its readers' (chat.ts canSeeCardFile)
+  if (opts.read && board && board !== "chat" && !canSeeBoard(user, board) && canSeeCardFile(user, fileId)) return;
   requireBoard(user, board);
 }
 
@@ -628,6 +647,12 @@ chatRoutes(r);
 r.get("/api/local", (req) => localStatus(requireUser(req), isPerson(req)));
 r.post("/api/local/connect", async (req) => connectLocal(requireUser(req), isPerson(req)));
 r.post("/api/local/stop", (req) => stopLocal(requireUser(req), isPerson(req)));
+// the side menu's Sessions: the grid's sessions by project, to someone who can see that grid
+r.get("/api/local/sessions", (req) => localSessions(requireUser(req), canSeeBoard));
+
+// ---------- an address looked up for a map, by a person who can change the grid (geocode.ts) ----------
+
+r.post("/api/geocode", (req) => geocodeRoute(req, () => readJson(req)));
 
 // ---------- places: folders on this computer a person approved (places.ts) ----------
 
@@ -842,6 +867,8 @@ function huddleOn(boardId: string, id: string) {
 }
 // a grid's huddle and a channel's (ChatForm H1): start, lines, recordings, take to a grid, agents, live list, archive
 huddleRoutes(r);
+meetingRoutes(r);
+meetingInviteRoutes(r);
 (await import("./replay.ts")).replayRoutes(r); // replay: a recorded session's timeline and takes (the grid as it was); attaching from Vision and approved places in chat
 timelineRoutes(r); // a grid's timeline and its history (timeline.ts): reads only, for anyone who can see the grid
 
@@ -904,6 +931,7 @@ r.post("/api/slack/channels/:id/invite", async (req) => {
       throw new HttpError(400, (e as Error).message);
     }
   } else h = huddleOn(board, b.huddleId ?? "");
+  if (isPrivateMeeting(board, h.id)) throw new HttpError(403, "Use the private calendar invitation.");
   const text = inviteText({ by: u.name, board, huddleId: h.id, huddleName: h.name, live: huddleStateOf(getBoard(board).doc, h.id)?.people ?? [] });
   return slackDo(async () => ({ ...(await postMessage(req.params.id, text, u, { board, huddle: h.id })), url: boardLink(board, h.id) }));
 });
@@ -915,6 +943,7 @@ r.post("/api/slack/channels/:id/huddle-notes", async (req) => {
   // a members-only board's huddle transcript is its members' to share
   requireBoard(u, board);
   const h = huddleOn(board, b.huddleId ?? "");
+  if (isPrivateMeeting(board, h.id)) throw new HttpError(403, "Private meeting notes cannot be posted to Slack.");
   const s = huddleArchive(board, h.id).find((x) => x.id === b.sessionId) ?? huddleArchive(board, h.id)[0];
   if (!s) throw new HttpError(404, "that huddle hasn't met yet");
   const lines = transcriptText(s).split("\n");
@@ -1055,6 +1084,27 @@ r.post("/api/boards/:id/machines/:panel/share", async (req) => {
   }
   if (!Number.isInteger(b.port)) throw new HttpError(400, "which port?");
   return { share: await openPublicLink(req.params.id, req.params.panel, b.port!, u.name) };
+});
+// the company's apps a section can host (hosted/<name>/hosted.json, hostedapps.ts), and the recipes refused with why
+r.get("/api/hosted", async (req) => {
+  requireUser(req);
+  return hostedMenu();
+});
+// a person lays one in a section: its machine (not started) and the page that follows its port. Only from this
+// computer (network.ts: POST …/machines/…), by a person who can write the grid; a repeated request_id lays nothing new
+const hostedLaid = new Map<string, { at: number; out: { machine: string; page: string } }>();
+r.post("/api/boards/:id/machines/hosted", async (req) => {
+  const u = requirePerson(req, "Hosting an app in a machine");
+  requireWriter(u, req.params.id);
+  const b = await readJson<{ section?: unknown; app?: unknown; request_id?: unknown }>(req);
+  if (typeof b.section !== "string" || typeof b.app !== "string") throw new HttpError(400, "which section, and which app?");
+  const rid = typeof b.request_id === "string" && b.request_id ? `${u.id}:${req.params.id}:${b.request_id.slice(0, 120)}` : null;
+  for (const [key, v] of hostedLaid) if (Date.now() - v.at > 10 * 60_000) hostedLaid.delete(key);
+  const was = rid ? hostedLaid.get(rid) : undefined;
+  if (was) return { ...was.out, already: true };
+  const out = prepareHosted(req.params.id, b.section, b.app, u.name);
+  if (rid) hostedLaid.set(rid, { at: Date.now(), out });
+  return out;
 });
 // a card on screen asks: the server reads the engine and writes what's true to the board
 r.get("/api/boards/:id/machines/:panel", async (req) => {
@@ -1537,7 +1587,8 @@ r.get("/api/boards/:id/pages/:panel/picture", (req, res) => {
   requireBoard(requireUser(req), req.params.id);
   const pic = pageIdsOk(req.params.id, req.params.panel) ? readPagePicture({ board: req.params.id, card: req.params.panel }) : null;
   if (!pic) throw new HttpError(404, "no picture of this page yet");
-  res.writeHead(200, { "content-type": "image/jpeg", "content-length": pic.jpeg.length, "cache-control": "private, no-cache", "x-content-type-options": "nosniff" });
+  // x-seen-at: when it was kept, so a card far off can ask (HEAD) whether there is a newer one than it shows
+  res.writeHead(200, { "content-type": "image/jpeg", "content-length": pic.jpeg.length, "cache-control": "private, no-cache", "x-content-type-options": "nosniff", "x-seen-at": String(pic.at) });
   res.end(req.method === "HEAD" ? undefined : pic.jpeg);
 });
 // what changed in Foundation's own code (changelog.ts): read-only, for anyone signed in
@@ -1637,7 +1688,7 @@ r.get("/api/t3host/presets", (req) => {
 // in-process (agent.ts startRun), not through this route. Still in READ_POSTS: a viewer who is a person may ask
 r.post("/api/agent", async (req, res) => {
   const user = requirePerson(req, "Asking the agent");
-  const body = await readJson<{ board?: string; prompt?: string; session?: string; persona?: string; as?: string; seat?: string; section?: string; focus?: string }>(req);
+  const body = await readJson<{ board?: string; prompt?: string; session?: string; persona?: string; as?: string; seat?: string; section?: string; focus?: string; picked?: unknown }>(req);
   if (!body.prompt?.trim()) throw new HttpError(400, "say something");
   requireBoard(user, body.board || "company");
   // the section it was asked in (the timeline places the run there): one of this grid's, or none
@@ -1652,6 +1703,13 @@ r.post("/api/agent", async (req, res) => {
     if (typeof body.focus !== "string" || !isFocus(body.board || "company", body.focus)) throw new HttpError(400, "No such card or section on this grid");
     focus = body.focus;
   }
+  // what they had picked (cards or sections on this grid, at most 24): ids only; what each is, the server reads off the board
+  let picked: string[] = [];
+  if (body.picked !== undefined && body.picked !== null) {
+    if (!Array.isArray(body.picked) || body.picked.length > 24 || !body.picked.every((id) => typeof id === "string")) throw new HttpError(400, "picked: a list of at most 24 card or section ids");
+    // one that isn't on the grid (a card still uploading, one just removed) is left out, not a failed ask
+    picked = [...new Set(body.picked as string[])].filter((id) => isFocus(body.board || "company", id));
+  }
   // which seat it's for (its id, or the name it goes by): how it runs is that seat's kind as this server knows it,
   // never a runtime the request names (a `runtime` in the body is not read). No seat: the server's own default
   const seat = findSeat(body.board || "company", { seat: body.seat, as: body.as });
@@ -1662,7 +1720,7 @@ r.post("/api/agent", async (req, res) => {
   const send = sse(res);
   const session = body.session && /^ses_[a-z0-9]{6,24}$/.test(body.session) ? body.session : undefined;
   // the run lives on the server: closing this stream detaches, it doesn't stop it
-  const r = startRun({ boardId: body.board || "company", user, prompt: body.prompt, kind, model: seat?.model, session, persona: body.persona === "shiba" ? "shiba" : undefined, as: body.as, section, focus });
+  const r = startRun({ boardId: body.board || "company", user, prompt: body.prompt, kind, model: seat?.model, session, persona: body.persona === "shiba" ? "shiba" : undefined, as: body.as, section, focus, picked });
   await new Promise<void>((done) => {
     const detach = followRun(r.id, user.id, send, done);
     res.on("close", () => (detach?.(), done()));
@@ -1832,7 +1890,7 @@ const server = createServer(async (rawReq, res: ServerResponse) => {
   } catch (e) {
     const status = e instanceof HttpError ? e.status : 500;
     if (status === 500) console.error(e);
-    if (!res.headersSent) json(res, { error: (e as Error).message }, status);
+    if (!res.headersSent) json(res, { error: (e as Error).message, ...(e instanceof HttpError && e.code ? { code: e.code } : {}) }, status);
     else res.end();
   }
 });

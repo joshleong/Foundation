@@ -1,4 +1,5 @@
-import type { Browser, BrowserContext, Page } from "@playwright/test";
+import type { Browser, BrowserContext, Locator, Page } from "@playwright/test";
+import { expect } from "@playwright/test";
 
 /** :1450 by default; E2E_CLIENT_PORT moves it (Windows can reserve 1437–1536 at boot) */
 export const CLIENT = `http://localhost:${process.env.E2E_CLIENT_PORT ?? 1450}`;
@@ -114,6 +115,25 @@ export function holes(page: Page): Promise<number> {
   });
 }
 
+/** put a section's head and foot out from its menu, top right: only the menu does (2026-12-10) */
+export async function openSectionTools(page: Page, card: Locator) {
+  if ((await card.getAttribute("data-chrome")) !== "open") await card.locator("[data-sec-menu]").click();
+  await expect(card).toHaveAttribute("data-chrome", "open");
+  await settle(page, 400);
+}
+
+/** the agents panel, from the bottom bar's ⋯ (2026-12-10: its own button folded into that menu) */
+export async function toggleAgentsPanel(page: Page, tap = false) {
+  const more = page.locator("[data-hud] [data-hud-more]");
+  if (tap) await more.tap();
+  else await more.click();
+  const item = page.locator(".context-menu").getByRole("button", { name: /All agents|Close the agents panel/ });
+  if (tap) await item.tap();
+  else await item.click();
+}
+/** the line to all of the grid's agents: a tap of Space opens the grid's council with it (2026-12-10: the bar's Ask line folded into the council) */
+export const ASK_ALL = ".council-tools-say input";
+
 /** the section's screen rect */
 export async function sectionBox(page: Page, name: string) {
   const id = await page.evaluate((n) => {
@@ -131,4 +151,16 @@ export async function frame(page: Page, kind: "all" | "section", id?: string) {
     (window as unknown as { __foundation: { setState(p: object): void } }).__foundation.setState({ snapRequest: k === "all" ? { kind: "all", nonce: Math.random() } : { kind: "section", id: i, nonce: Math.random() } });
   }, [kind, id] as const);
   await settle(page, 1200);
+}
+
+/**
+ * A note's own items are in its bar's ⋯ menu (2026-12-10: its bar is its name, full screen, ⋯ and ✕; markdown, the
+ * background, its page, Neuron view and Grid or Free float are in the menu). Picks the note (its bar comes with its
+ * selection), opens ⋯ and chooses the item whose name matches.
+ */
+export async function noteMenuPick(page: Page, slot: Locator, label: RegExp) {
+  const more = slot.locator("[data-card-more]");
+  if (!(await more.isVisible())) await slot.locator(".frame-card").first().click({ position: { x: 24, y: 24 } });
+  await more.click();
+  await page.locator(".context-menu").getByRole("button", { name: label }).click();
 }

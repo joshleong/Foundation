@@ -17,7 +17,13 @@ import type { FlowState, TableFeed } from "./flows.ts";
 import type { CouncilRole } from "./council.ts";
 import type { NodeDoc } from "./nodes.ts";
 import type { ToolDoc, ToolRunState } from "./formtools.ts";
+import type { ReviewDoc, ReviewEvent } from "./reviews.ts";
+import type { CadNote } from "./cadnotes.ts";
+import type { CheckItem, ChecklistDoc } from "./checklists.ts";
+import type { MachineHosted } from "./hosted.ts";
+import type { GridPlace, SectionLayout } from "./layout.ts";
 export * from "./characters.ts";
+export * from "./layout.ts";
 export * from "./collections.ts";
 export * from "./chat.ts";
 export * from "./replay.ts";
@@ -27,14 +33,22 @@ export * from "./localdev.ts";
 export * from "./flows.ts";
 export * from "./nodes.ts";
 export * from "./outlets.ts";
+export * from "./hosted.ts";
 export * from "./council.ts";
 export * from "./plan.ts";
 export * from "./formtools.ts";
+export * from "./reviews.ts";
+export * from "./checklists.ts";
+export * from "./cadnotes.ts";
 // the spreadsheet engine (2026-12-04: one for the browser and the server, so an agent reads what a person sees)
 export * from "./sheet/formula.ts";
 export * from "./sheet/workbook.ts";
 export * from "./sheet/gridNames.ts";
 export * from "./schema7.ts";
+export * from "./placed.ts";
+export * from "./tablecells.ts";
+export * from "./kept.ts";
+import type { CellMark, CellTest, ColumnType, MapPlace } from "./tablecells.ts";
 import type { MediaV7Fields, NoteV7Fields, ObjectV7Fields, PanelV7Fields, SectionV7Fields, TableV7Fields, ArrowDoc, Legacy } from "./schema7.ts";
 
 // ---------- board document layout ----------
@@ -64,6 +78,9 @@ export const BOARD = {
   toolRuns: "toolRuns", // tool card id → ToolRunState (a Vision tool's last run: its state, summary and archived files; kept by the server alone, formtools.ts)
   arrows: "arrows", // id → ArrowDoc (schema 7: Flowform connectors and dataflow wires, kept apart from links so flows never run over them)
   legacy: "legacy", // old root name → its entries, whole (schema 7: Flowform roots Foundation has no place for; never dropped)
+  reviews: "reviews", // review card id → ReviewEvent[] (its timed notes and their statuses, merged by event id; kept by the server alone, reviews.ts)
+  checklists: "checklists", // checklist card id → CheckItem[] (its rules and checks, who checked each and when; kept by the server alone, checklists.ts)
+  cadNotes: "cadNotes", // "<CAD card id>/<note id>" → CadNote (a stroke or words drawn on its model, an entry each so two people drawing both keep theirs, cadnotes.ts)
 } as const;
 
 /** the place that means "the whole grid" in the board's `agents` map */
@@ -145,6 +162,31 @@ export interface SectionDoc extends SectionV7Fields {
   parent?: string;
   /** this section's own grid's tracks, once it has one */
   grid?: GridTracks;
+  /**
+   * Free-floating (2026-12-09): its cards stand where they are put and may overlap; none makes room for another.
+   * Unset, the section is an organized grid: cards flow, and a floating card is flowed around.
+   * Since 2026-12-14 it is the copy of `mode` an older build reads; read a section's mode through `sectionModeFrom`.
+   */
+  free?: boolean;
+  /**
+   * How the section shows what it holds (2026-12-14; layout.ts): grid (unset), flow or free. Written with
+   * `sectionModeFields`, read through `sectionModeFrom` (any device writes it).
+   */
+  mode?: "flow" | "free";
+  /**
+   * How an organized section lays its cards out (2026-12-12; layout.ts): direction, gap, justify, align, columns.
+   * Unset, the flow it always had. Read through `sectionLayoutFrom` (any device writes it).
+   */
+  layout?: SectionLayout;
+  /**
+   * Archived (2026-12-09, Josh: "archive … instead of delete"): the section is off its grid, as a removed one is, but
+   * every card, cell, wire and file in it is kept, and it can be brought back. Its spans (and `parent`) are where it
+   * was when it was archived and say nothing about the grid now; a client draws none of it until it is restored.
+   * Who archived it is not written here: the board document can't say it honestly (the timeline can).
+   */
+  archived?: true;
+  /** when it was archived (ms since the epoch) */
+  archivedAt?: number;
 }
 
 /**
@@ -196,6 +238,37 @@ interface ObjectBaseDoc extends ObjectV7Fields {
   side?: "left" | "right";
   /** Minimized: drawn as its title bar alone, wherever it sits; its content is kept and comes back when restored */
   folded?: boolean;
+  /**
+   * Unlocked (2026-12-09): a floating card that lies over the others, which do not make room for it. Only while
+   * `float` is true; docked again, it is dropped.
+   */
+  free?: boolean;
+  /**
+   * Its place in its section's flow, where a person carried it (2026-12-12): the flow lays its cards out in this order,
+   * `bornAt` standing in for any card never carried. Only the order matters, never the number itself.
+   */
+  flowAt?: number;
+  /**
+   * Its cell in a Grid section (2026-12-13; layout.ts): the top-left cell it was put in. Unset, it takes the first free
+   * place that fits it. Read through `gridPlaceFrom` (any device writes it).
+   */
+  cell?: GridPlace;
+  /**
+   * Its place in the stack where cards lie over each other (a Free section, an unlocked card): higher is in front
+   * (2026-12-13, Josh: "In free mode you should bring the object you are holding to the forefront by default").
+   * Unset is 0, then the order they were made.
+   */
+  z?: number;
+}
+
+export interface TableCopiedFrom {
+  label: string;
+  url?: string;
+  /** the card on this grid it was read from */
+  card?: string;
+  /** who copied it, by name (the session's) */
+  by?: string;
+  at: number;
 }
 
 export interface TableDoc extends ObjectBaseDoc, TableV7Fields {
@@ -210,13 +283,50 @@ export interface TableDoc extends ObjectBaseDoc, TableV7Fields {
   h?: number;
   /** the lens on what's wired into it (port `rows`), when a person set one (flows.ts) */
   feed?: TableFeed;
+  /**
+   * What each column holds, by index (2026-12-09; tablecells.ts): how its cells are drawn and edited. Unset, or null
+   * or anything unknown at an index, is text. Cells stay strings whatever the type.
+   */
+  colTypes?: (ColumnType | null)[];
+  /**
+   * Each column's filter, by index (2026-12-09; tablecells.ts CellTest): a row whose cell fails it is hidden on the
+   * card and the sheet, never removed; its cells, formulas and wires read it as before. Null or unset: no filter.
+   */
+  filters?: (CellTest | null)[];
+  /** conditional marks (tablecells.ts CellMark): a cell that passes its column's test is tinted in the mark's tone */
+  marks?: CellMark[];
+  /**
+   * Widths of its columns and heights of its rows, by index, in grid px (2026-12-10, Josh: "I can't resize the columns
+   * and rows to see more information"): a column's edge in its letters, or a row's edge in its numbers, is pulled.
+   * Unset, or null at an index: the standard size. A row taller than standard wraps its words.
+   */
+  colWidths?: (number | null)[];
+  rowHeights?: (number | null)[];
+  /**
+   * Where its rows were copied from, when they were copied rather than wired (2026-12-10): a page an agent read, a
+   * card on the grid. Who copied them is the session's (tools.ts add_table). A wired table says its source from its
+   * wire and the board's `flows` map instead, live.
+   */
+  copiedFrom?: TableCopiedFrom;
+  /**
+   * Whether row 1 is the header (2026-12-09): a sort and a filter leave a header where it is, and it is drawn as one.
+   * Unset, it is read from what row 1 holds (tablecells.ts looksLikeHeader): words, and no numbers.
+   */
+  headerRow?: boolean;
 }
 export interface MapDoc extends ObjectBaseDoc {
   kind: "map";
   w: number;
   h: number;
+  /**
+   * The table whose rows it pins, when a person connected one (the picker on its bar, or a wire); null on a new map
+   * (2026-12-09, Josh: "The map object shouldn't automatically connect to a table"). Always present: it is how a
+   * card is told to be a map.
+   */
   sourceTableId: string | null;
   pitched: boolean;
+  /** its own places, put there by a person through its search line (tablecells.ts MapPlace) */
+  places?: MapPlace[];
 }
 export interface NoteDoc extends ObjectBaseDoc, NoteV7Fields {
   kind: "note";
@@ -314,6 +424,31 @@ export interface MediaDoc extends ObjectBaseDoc, MediaV7Fields {
    * YouTube's own controls show and take the pointer while it plays; `loop`: it plays again at the end.
    */
   embed?: { site: "youtube"; id: string; short?: boolean; start?: number; controls?: boolean; loop?: boolean };
+  /**
+   * A stack (2026-12-09, images only): the card's own picture (its `src`, `name`, `fit`, `crop`, `invert`) is the
+   * first, and these are the ones stacked on it, in order. A picture card dragged onto another joins its stack and
+   * its card goes (the uploaded file stays, archived as ever); taken out, a picture is a card again. The card's
+   * frame (`w`, `h`) is the stack's; each picture keeps its own fit and crop inside it.
+   */
+  stack?: MediaStackItem[];
+  /** which picture of the stack shows: 0 is the card's own, 1 the first in `stack` (unset: 0) */
+  stackAt?: number;
+}
+
+/** one picture held in a media card's stack: what draws it, and what makes it a card again when it is taken out */
+export interface MediaStackItem {
+  /** its file (`/files/<id>`, never a blob: URL) */
+  src: string;
+  name: string;
+  /** its card's size when it was stacked: the size it gets back when it is taken out */
+  w: number;
+  h: number;
+  fit?: "contain" | "cover";
+  /** 0..1 of the picture */
+  crop?: { x: number; y: number; w: number; h: number };
+  invert?: boolean;
+  /** the crew agent that made its card, kept for when it is a card again */
+  createdBy?: string;
 }
 
 /**
@@ -344,6 +479,8 @@ export type PanelKind =
   | "replay" // a recorded huddle session's clock (ChatForm R1): scrub it and the section it sits in is drawn as it was then (`sessionId`: the huddle session)
   | "node" // a logic node on the wires (nodes.ts): `logic` says which op and how it's set; the server runs it
   | "tool" // one of Vision's design tools (formtools.ts): `tool` says which and its values; a person presses Run, the server runs it on its computer
+  | "review" // a review film from Creation (2026-12-06, reviews.ts): `review` says which film; its timed notes are the board's `reviews` map, the server's alone
+  | "checklist" // rules and checks as a stack of cards (2026-12-10, checklists.ts): each open, passing, failing or not applicable, with who checked it; its items are the board's `checklists` map, the server's alone
   | "chat"; // a ChatForm conversation on the grid (2026-11-25): `channel` is its id and `chatServer` the chat server it lives on. A reference only: who may read it, its name when it's private, and every word said stay the chat server's
 
 export interface Port {
@@ -354,6 +491,8 @@ export interface Port {
   type?: string;
   /** an out port made for one of its card's lists (outlets.ts): the list's id. The server fills it; absent on an ordinary port */
   outlet?: string;
+  /** an in port made for one of a hosted app's `in` lists (hostedapps.ts): the list's name. The server fills it */
+  inlet?: string;
 }
 
 export interface PanelDoc extends ObjectBaseDoc, PanelV7Fields {
@@ -380,6 +519,10 @@ export interface PanelDoc extends ObjectBaseDoc, PanelV7Fields {
   logic?: NodeDoc;
   /** a "tool" card's tool and the values set on it (formtools.ts); its runs are in the board's `toolRuns` map */
   tool?: ToolDoc;
+  /** a "checklist" card's source (checklists.ts); its items are in the board's `checklists` map */
+  checks?: ChecklistDoc;
+  /** a "review" card's film (reviews.ts); its notes are in the board's `reviews` map */
+  review?: ReviewDoc;
   /** connector id for panel === "connector" */
   connector?: string;
   /** Slack channel id — a "slack" card's channel, or the channel a huddle was opened for; a "chat" card's ChatForm channel id */
@@ -402,6 +545,11 @@ export interface PanelDoc extends ObjectBaseDoc, PanelV7Fields {
    * huddleStateOf. Readers ignore this field.
    */
   huddle?: HuddleState;
+  /** A grid meeting's time. Guest addresses stay on the server, outside board history. */
+  /** Display hint only. The server checks the private invitation independently. */
+  meeting?: { startsAt: number; durationMinutes: number; private?: boolean };
+  /** A transcript view only. This card has no room, camera or mic of its own. */
+  transcriptOf?: string;
   /** a huddle card that is a view of a ChatForm channel's huddle (its id is the huddle's; it signals on /huddle/chat/:id, and `channel` is the chat channel's id) */
   home?: "chat";
   /** agent session id for panel === "agent"; the huddle session (hs_…) for panel === "replay" */
@@ -587,6 +735,8 @@ export interface MachineState {
   wantFunctions?: boolean;
   /** the example functions going in, or why they didn't */
   fnSetup?: { state: "installing" | "error"; by: string; at: number; detail?: string };
+  /** one of the company's apps it hosts, from a recipe (hosted.ts, docs/hosted-apps.md): its Start prepares and serves it */
+  hosted?: MachineHosted;
 }
 
 export interface MachineShare {
@@ -840,27 +990,53 @@ export interface HuddleLine {
   speaker: string;
   text: string;
   source: "speech" | "typed" | "system" | "agent";
+  /** Generated speech kept during a recorded stretch, served under the session's access rules. */
+  audio?: boolean;
 }
 
-/** messages on the huddle socket (/huddle/:board/:huddle) — signalling only; media is peer to peer */
+/** Grid world coordinates. A pin names the face's centre, follow names the pointer tip. */
+export interface MeetingPortal {
+  mode: "pin" | "follow";
+  x: number;
+  y: number;
+}
+
+export const meetingHelpers = {
+  Piper: { role: "Actions", topics: ["action item", "action items", "follow up", "follow-up", "I will", "I'll", "next steps"] },
+  Sage: { role: "Decisions", topics: ["we agreed", "we decided", "let's go with", "decision", "decisions", "we chose"] },
+} as const;
+
+export type MeetingVoice = "kokoro" | "elevenlabs" | "text";
+export interface MeetingSeat {
+  name: string;
+  by: string;
+  state: "listening" | "thinking" | "talking";
+  helper?: keyof typeof meetingHelpers;
+  topics?: string[];
+  voice?: MeetingVoice;
+}
+
 export type HuddleWire =
-  | { t: "welcome"; you: string; peers: Array<{ id: string; name: string; color: string; sending: boolean; noRec?: boolean }>; ice: unknown[] }
+  | { t: "portal"; id: string; position: MeetingPortal | null }
+  | { t: "relay"; id: string; on: boolean }
+  | { t: "media"; from: string; packet: { kind: "video" | "audio"; key: boolean; time: number; data: string } }
+  | { t: "welcome"; you: string; peers: Array<{ id: string; name: string; color: string; sending: boolean; noRec?: boolean; muted?: boolean; camOff?: boolean }>; ice: unknown[] }
   | { t: "peer-joined"; id: string; name: string; color: string; sending: boolean }
   | { t: "peer-left"; id: string }
   | { t: "peer-state"; id: string; sending: boolean; muted?: boolean; camOff?: boolean; /** "don't record me": their recorder never starts */ noRec?: boolean }
   | { t: "signal"; from: string; to: string; data: unknown }
   | { t: "line"; line: HuddleLine }
   | { t: "caption"; from: string; name: string; text: string }
-  | { t: "recording"; on: boolean; by: string }
+  | { t: "recording"; on: boolean; by: string; sessionId?: string }
   // ---- ChatForm (H1): screen share, agents in the room, a channel huddle's end ----
   /** client → server: share my screen (a second video track on the stream `stream`) or stop; one share per room */
   | { t: "share"; on: boolean; stream?: string }
   /** server → all: who shares now (null: nobody); `stream` is the shared MediaStream's id on that peer's connection */
   | { t: "sharing"; id: string | null; by: string | null; stream?: string }
   /** server → all: the agents seated in the room and what each is doing */
-  | { t: "agents"; agents: Array<{ name: string; by: string; state: "listening" | "thinking" | "talking" }> }
+  | { t: "agents"; agents: MeetingSeat[] }
   /** server → all: an agent's answer, for every client to speak aloud (speechSynthesis, locally) */
-  | { t: "agent-says"; name: string; text: string; id: string }
+  | { t: "agent-says"; name: string; text: string; id: string; voice?: MeetingVoice }
   /** server → all: a person pressed Stop: stop speaking now */
   | { t: "agent-hush" }
   /** server → all: a channel's huddle ended (the last person left); the socket closes after */
@@ -1047,6 +1223,9 @@ export function boardMaps(doc: Y.Doc) {
     toolRuns: doc.getMap<ToolRunState>(BOARD.toolRuns),
     arrows: doc.getMap<ArrowDoc>(BOARD.arrows),
     legacy: doc.getMap<Legacy>(BOARD.legacy),
+    reviews: doc.getMap<ReviewEvent[]>(BOARD.reviews),
+    checklists: doc.getMap<CheckItem[]>(BOARD.checklists),
+    cadNotes: doc.getMap<CadNote>(BOARD.cadNotes),
   };
 }
 
@@ -1230,12 +1409,13 @@ export function sectionPath(doc: Y.Doc, sec: SectionDoc): string {
   return names.join(" › ");
 }
 
+/** a section on its grid, by id or name: an archived one is off the grid, so a tool never writes into it (or finds it by name and adds to it unseen) */
 export function findSection(doc: Y.Doc, nameOrId: string): SectionDoc | undefined {
   const m = boardMaps(doc);
   const direct = m.sections.get(nameOrId);
-  if (direct) return direct;
+  if (direct) return direct.archived ? undefined : direct;
   const needle = nameOrId.trim().toLowerCase();
-  return [...m.sections.values()].find((s) => s.name.trim().toLowerCase() === needle);
+  return [...m.sections.values()].find((s) => !s.archived && s.name.trim().toLowerCase() === needle);
 }
 
 export function logActivity(doc: Y.Doc, entry: Omit<ActivityEntry, "at">) {
@@ -1245,6 +1425,48 @@ export function logActivity(doc: Y.Doc, entry: Omit<ActivityEntry, "at">) {
   if (arr.length > 400) arr.delete(0, arr.length - 400);
 }
 
+/**
+ * The grid's sections as a person reads them (2026-12-10, Josh: the agent couldn't tell "the next section"): the
+ * ones on the grid (never an archived one), left to right along a row and then the row below, each section that
+ * holds sections followed by its own in the same order. Map order is the order they were made, which says nothing.
+ */
+export function sectionsInOrder(doc: Y.Doc): SectionDoc[] {
+  const live = [...boardMaps(doc).sections.values()].filter((s) => !s.archived);
+  const ids = new Set(live.map((s) => s.id));
+  const byPlace = (a: SectionDoc, b: SectionDoc) => a.r0 - b.r0 || a.c0 - b.c0;
+  const out: SectionDoc[] = [];
+  const walk = (parent: string | undefined, depth: number) => {
+    if (depth > 16) return;
+    // a section whose parent is gone (or archived) sits on the grid, as the client draws it
+    for (const s of live.filter((k) => (parent ? k.parent === parent : !k.parent || !ids.has(k.parent))).sort(byPlace)) {
+      out.push(s);
+      walk(s.id, depth + 1);
+    }
+  };
+  walk(undefined, 0);
+  return out;
+}
+
+/** a picture card's pictures, its own first, read off the board as untrusted (only a `/files/` picture counts) */
+export function pilePictures(o: MediaDoc): Array<{ src: string; name: string; w: number; h: number; fit?: "contain" | "cover"; crop?: MediaStackItem["crop"]; invert?: boolean; createdBy?: string }> {
+  if (o.media !== "image") return [];
+  const size = (v: unknown, d: number) => (typeof v === "number" && Number.isFinite(v) && v > 0 ? v : d);
+  const own = { src: o.src, name: o.name, w: o.w, h: o.h, ...(o.fit ? { fit: o.fit } : {}), ...(o.crop ? { crop: o.crop } : {}), ...(o.invert ? { invert: true } : {}), ...(o.createdBy ? { createdBy: o.createdBy } : {}) };
+  const rest = (Array.isArray(o.stack) ? o.stack : [])
+    .filter((p): p is MediaStackItem => !!p && typeof p === "object" && typeof p.src === "string" && p.src.startsWith("/files/"))
+    .map((p) => ({
+      src: p.src,
+      name: typeof p.name === "string" && p.name ? p.name : "picture",
+      w: size(p.w, o.w),
+      h: size(p.h, o.h),
+      ...(p.fit === "contain" || p.fit === "cover" ? { fit: p.fit } : {}),
+      ...(p.crop && typeof p.crop === "object" ? { crop: p.crop } : {}),
+      ...(p.invert ? { invert: true } : {}),
+      ...(typeof p.createdBy === "string" ? { createdBy: p.createdBy } : {}),
+    }));
+  return [own, ...rest];
+}
+
 /** Short plain-text digest of a board — what agents read first. */
 export function describeBoard(doc: Y.Doc): string {
   const m = boardMaps(doc);
@@ -1252,7 +1474,12 @@ export function describeBoard(doc: Y.Doc): string {
   // a note page's board (docs/notes.md): no sections, one note, its words
   const body = m.objects.get(NOTE_BODY);
   if (body?.kind === "note" && !m.sections.size) return `## Note page "${body.name}" (its words are the card "${NOTE_BODY}"; update_card writes them)\n${noteTextOf(doc, body).slice(0, 2000)}`;
-  const all = [...m.sections.values()];
+  const all = sectionsInOrder(doc);
+  // two sections may share a name ("Section 2" twice): those are told apart by id, here and in every write
+  const shared = new Set(all.filter((s, i) => all.findIndex((k) => k.name.trim().toLowerCase() === s.name.trim().toLowerCase()) !== i).map((s) => s.name.trim().toLowerCase()));
+  if (all.length > 1) lines.push(`Sections in grid order (left to right, then the row below; "the next section" is the one after): ${all.map((s, i) => `${i + 1}. "${s.name}"${shared.has(s.name.trim().toLowerCase()) ? ` (${s.id})` : ""}`).join(", ")}${shared.size ? ". Some names repeat: name those sections by id" : ""}`);
+  const archived = [...m.sections.values()].filter((s) => s.archived);
+  if (archived.length) lines.push(`Archived, off the grid (kept whole; nothing is added to them): ${archived.map((s) => `"${s.name}" (${s.id})`).join(", ")}`);
   for (const s of all) {
     const host = s.host ? m.objects.get(s.host) : undefined;
     const kids = all.filter((k) => k.parent === s.id).length;
@@ -1276,6 +1503,12 @@ export function describeBoard(doc: Y.Doc): string {
         const cells = tableCellsOf(doc, o.id);
         const head = [0, 1, 2, 3, 4, 5].map((c) => cells[`${c},0`] ?? "").filter(Boolean);
         lines.push(`- table "${o.name}" (${o.id}) ${o.cols}×${o.rows} headers: ${head.join(" | ")}`);
+      } else if (o.kind === "media" && o.media === "image") {
+        const pics = pilePictures(o);
+        if (pics.length > 1) {
+          const names = pics.slice(0, 12).map((p) => `"${p.name}"`).join(", ");
+          lines.push(`- media "${o.name}" (${o.id}): a pile (stack) of ${pics.length} pictures, ${names}${pics.length > 12 ? ", …" : ""}. copy_card copies the pile whole; with unstack: true each picture lands as its own image card`);
+        } else lines.push(`- media "${o.name}" (${o.id}): an image`);
       } else {
         lines.push(`- ${o.kind} "${o.name}" (${o.id})`);
       }

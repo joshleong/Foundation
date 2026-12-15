@@ -43,6 +43,27 @@ test("a working agent here says so; a worker agent says whom it was for; nothing
   assert.deepEqual(pingGroups({ now, recent: [], here: { people: [], agents: [] }, workers: [] }), []);
 });
 
+test("everyone else ChatForm knows comes last: people online first, then by name, then its agents; never twice", () => {
+  const g = pingGroups({
+    meId: "u_me",
+    now,
+    recent: [],
+    here: { people: [{ id: "u_kai", name: "Kai" }], agents: [] },
+    workers: [],
+    people: [{ id: "u_me", name: "Me" }, { id: "u_kai", name: "Kai" }, { id: "u_zed", name: "Zed" }, { id: "u_ada", name: "Ada" }, { id: "u_bo", name: "Bo" }],
+    agents: [{ name: "Wren" }, { name: "Claude" }],
+    online: ["u_zed"],
+  });
+  assert.deepEqual(
+    g.map((x) => [x.id, x.title, x.rows.map((r) => `${r.name}:${r.detail}`)]),
+    [
+      ["here", "Here now", ["Kai:here now"]],
+      ["chat", "In ChatForm", ["Zed:online", "Ada:in ChatForm", "Bo:in ChatForm", "Claude:agent", "Wren:agent"]],
+    ],
+  );
+  assert.equal(g[1].rows[3].id, "agent:Claude");
+});
+
 test("typing narrows by name, an @ ignored", () => {
   const g = pingGroups({ now, recent: [], here: { people: [{ id: "a", name: "Ada Lovelace" }, { id: "k", name: "Kai" }], agents: [] }, workers: [] });
   assert.deepEqual(filterGroups(g, "@love").flatMap((x) => x.rows.map((r) => r.name)), ["Ada Lovelace"]);

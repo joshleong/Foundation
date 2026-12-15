@@ -1,0 +1,252 @@
+/* A guide card (GuideCard.tsx): one situation, said with a small drawing, a title, the words, a short list and
+   one action. On the carrier tone with a hairline; the tone's colour is on the drawing's accent line only.
+   Tokens only. The drawing moves three beats and rests on its end state; reduced motion gets the end state at once. */
+
+.guide-card {
+  --guide-tone: var(--color-pulse);
+  --guide-beat: calc(var(--dur-rise) * 2);
+  position: relative;
+  align-self: stretch;
+  display: grid;
+  grid-template-columns: 48px minmax(0, 1fr);
+  align-items: start;
+  gap: var(--space-4);
+  padding: var(--space-4);
+  border-radius: var(--radius-card);
+  background: var(--color-panel);
+  box-shadow: inset 0 0 0 1px var(--color-line);
+  color: var(--color-frost);
+  text-align: left;
+}
+.guide-card.is-error {
+  --guide-tone: var(--color-bad);
+}
+.guide-card.is-warn {
+  --guide-tone: var(--color-warn);
+}
+.guide-card.is-ok {
+  --guide-tone: var(--color-ok);
+}
+/* room for the cross beside the title */
+.guide-card:has(> .guide-dismiss) .guide-title {
+  padding-right: var(--space-6);
+}
+
+.guide-art {
+  flex: none;
+  color: var(--color-mist);
+  overflow: visible;
+}
+.guide-art .guide-a {
+  stroke: var(--guide-tone);
+}
+
+.guide-text {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--space-2);
+}
+.guide-title {
+  font: 600 var(--text-13) / 20px var(--font-sans);
+  text-wrap: balance;
+}
+.guide-body {
+  margin: 0;
+  max-width: 65ch;
+  color: var(--color-mist);
+  font: 400 var(--text-13) / 20px var(--font-sans);
+  text-wrap: pretty;
+  overflow-wrap: anywhere;
+}
+.guide-steps {
+  list-style: none;
+  margin: var(--space-2) 0 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  color: var(--color-frost);
+  font: 400 var(--text-12) / 20px var(--font-sans);
+}
+.guide-steps li {
+  display: grid;
+  grid-template-columns: 16px minmax(0, 1fr);
+  gap: var(--space-3);
+  text-wrap: pretty;
+}
+.guide-steps li > span {
+  color: var(--color-dim);
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+}
+.guide-acts {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-3);
+  margin-top: var(--space-3);
+}
+
+/* the cross: 24 px to press, in the card's own corner */
+.guide-dismiss {
+  position: absolute;
+  top: var(--space-3);
+  right: var(--space-3);
+  width: 24px;
+  height: 24px;
+  display: grid;
+  place-items: center;
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-card);
+  background: transparent;
+  color: var(--color-dim);
+  cursor: pointer;
+}
+.guide-dismiss:hover {
+  background: var(--color-raise);
+  color: var(--color-frost);
+}
+.guide-dismiss:focus-visible {
+  outline: 2px solid var(--color-pulse);
+  outline-offset: 1px;
+}
+
+/* ---------- the drawings: each rests on its end state, and plays three beats when the card arrives ---------- */
+
+.guide-art .guide-a {
+  transform-box: fill-box;
+  transform-origin: center;
+}
+.guide-key-in {
+  transform: translateX(6px);
+  animation: guide-key-in var(--guide-beat) var(--ease-move) 3;
+}
+.guide-key-off {
+  transform: translateX(-4px);
+  animation: guide-key-off var(--guide-beat) var(--ease-move) 3;
+}
+.guide-plug {
+  animation: guide-plug var(--guide-beat) var(--ease-move) 3;
+}
+.guide-switch {
+  animation: guide-switch var(--guide-beat) var(--ease-move) 3;
+}
+.guide-lock {
+  transform: translateY(-4px);
+  animation: guide-lock var(--guide-beat) var(--ease-move) 3;
+}
+.guide-coin {
+  animation: guide-coin var(--guide-beat) var(--ease-move) 3;
+}
+.guide-next {
+  transform: translateX(6px);
+  animation: guide-next var(--guide-beat) var(--ease-move) 3;
+}
+.guide-draw {
+  stroke-dasharray: 1;
+  stroke-dashoffset: 0;
+  animation: guide-draw var(--dur-rise) var(--ease-out-soft) 1;
+}
+
+@keyframes guide-key-in {
+  0%,
+  15% {
+    transform: translateX(-4px);
+  }
+  60%,
+  100% {
+    transform: translateX(6px);
+  }
+}
+@keyframes guide-key-off {
+  0%,
+  10% {
+    transform: translateX(-4px);
+  }
+  40%,
+  50% {
+    transform: translateX(5px);
+  }
+  70%,
+  100% {
+    transform: translateX(-4px);
+  }
+}
+@keyframes guide-plug {
+  0%,
+  100% {
+    transform: translateX(0);
+  }
+  45%,
+  60% {
+    transform: translateX(7px);
+  }
+}
+@keyframes guide-switch {
+  0%,
+  30% {
+    transform: translateX(-12px);
+  }
+  65%,
+  100% {
+    transform: translateX(0);
+  }
+}
+@keyframes guide-lock {
+  0%,
+  30% {
+    transform: translateY(0);
+  }
+  65%,
+  100% {
+    transform: translateY(-4px);
+  }
+}
+@keyframes guide-coin {
+  0%,
+  100% {
+    transform: scaleX(1);
+  }
+  50% {
+    transform: scaleX(0.08);
+  }
+}
+@keyframes guide-next {
+  0%,
+  15% {
+    transform: translateX(0);
+  }
+  60%,
+  100% {
+    transform: translateX(6px);
+  }
+}
+@keyframes guide-draw {
+  from {
+    stroke-dashoffset: 1;
+  }
+  to {
+    stroke-dashoffset: 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .guide-art .guide-a {
+    animation: none;
+  }
+}
+
+/* a narrow panel: the drawing steps down, the words keep their measure */
+@container agent-setup (max-width: 300px) {
+  .guide-card {
+    grid-template-columns: 32px minmax(0, 1fr);
+    gap: var(--space-3);
+  }
+  .guide-art {
+    width: 32px;
+    height: 32px;
+  }
+}

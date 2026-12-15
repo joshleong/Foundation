@@ -6,6 +6,13 @@
 
 import type { ChatMessage } from "@foundation/protocol";
 import type { RoomView } from "../lib/huddle";
+import { LobbySpecimen } from "./MeetingLobby";
+import { MeetingSpecimen } from "./MeetingSchedule";
+import { HelperFace, MeetingAgents, VoiceChoice } from "./MeetingAgents";
+import { MeetingReplay } from "./MeetingReplay";
+import { CalendarSpecimen } from "../settings/CalendarConnect";
+import { PortalSpecimen } from "./MeetingPortals";
+import { MeetingStackSpecimen } from "./MeetingStack";
 import { HuddleCard } from "../chat/HuddleCard";
 import { CallStage, MicGlyph, CamGlyph, ScreenGlyph } from "./HuddleCall";
 import { DeviceRow, HeadsetGlyph } from "./DeviceChip";
@@ -67,6 +74,21 @@ export function HuddleDemo() {
   return (
     <div className="chat-demo-row hdemo">
       <div>
+        <p className="chat-demo-cap">Joining a meeting · device choices</p>
+        <LobbySpecimen />
+        <p className="chat-demo-cap">Live meeting · open the pill for the transcript and invitations</p>
+        <MeetingStackSpecimen />
+        <MeetingSpecimen />
+        <PortalSpecimen />
+        <CalendarSpecimen />
+        <div className="meeting-example">
+          <p className="chat-demo-cap">In a grid meeting</p>
+          <div className="huddle-pop-choices"><HelperFace name="Piper" talking={false} /><HelperFace name="Sage" talking /></div>
+          <VoiceChoice />
+          <MeetingAgents seats={[]} />
+          <p className="chat-demo-cap">Timeline · ended session</p>
+          <MeetingReplay session="sample" sample />
+        </div>
         <p className="chat-demo-cap">A channel's huddle · live</p>
         <HuddleCard message={card({ id: "live", startedAt: NOW - 4 * 60_000 })} live={{ id: "live", board: "chat", liveSince: NOW - 4 * 60_000, people: ["Ada Lovelace", "Kai Moreno"], recording: true, agents: ["Wren"] }} onJoin={() => {}} />
         <p className="chat-demo-cap">Ended · taken to a grid</p>

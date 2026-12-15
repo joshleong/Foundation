@@ -51,6 +51,9 @@ export function useChatPin(): ChatPin {
   );
 }
 
+/** the pin, outside React */
+export const getChatPin = () => pin;
+
 /** pin `channel` in the right panel and open it there */
 export function pinRight(channel: string, server: string) {
   write({ channel, server });

@@ -1,5 +1,9 @@
 # The floor: the flow as an isometric factory
 
+Read this before building or changing an isometric view of a flow, a facility or a twin: the floor,
+its stations, roads and carriers, and how words and cards lie on its planes. How it pans, zooms and
+takes the wheel is `canvas.md`; the flat flow it mirrors is `flow.md`.
+
 A second way to see the same flow: a tilted, gridded floor where stations are blocks, lanes are
 painted routes and carriers drive between bays. It is the same data and the same rules as the flat
 flow, never a second model.
@@ -47,6 +51,13 @@ flow, never a second model.
   select, drag it along the grid, drag from a bay to lay a route, press run and watch. Arrow keys
   move the selection between neighbours; everything reachable in the flat flow is reachable here.
 - A mode key (flat / floor) sits with the zoom controls, with the same icon pair everywhere.
+- **It never takes the scroll.** A floor shown inside a scrolling page lets the plain wheel scroll
+  the page; zoom takes the modifier or a pinch, with a hint (`canvas.md`).
+- **Every live state says its source and age** (a machine heard it, a sensor read it, a person
+  tapped it, a model planned it, a demo made it up). A twin that shows planned work as if it were
+  measured is lying (`craft/data.md`, Honesty).
+- **Reduced motion:** no idle animation, camera and mode changes at once, and the roads and docks
+  say what the carriers would have shown.
 
 Build order when adding the floor to a product: read-only view of the live flow first (blocks,
 routes, carriers during a run, select to open); then moving and routing; then anything new.

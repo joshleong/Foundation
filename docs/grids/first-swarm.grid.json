@@ -1,0 +1,274 @@
+{
+  "format": "foundation.kept-grid",
+  "version": 1,
+  "schema": 0,
+  "name": "first-swarm",
+  "keptAt": "2026-12-10T09:27:22.485Z",
+  "builtBy": [
+    "Ada",
+    "Babbage",
+    "Curie"
+  ],
+  "tracks": {
+    "cols": [
+      1560,
+      1560,
+      1560
+    ],
+    "rows": [
+      1160
+    ]
+  },
+  "sections": [
+    {
+      "id": "sec_mxhcmwy6j2m5s",
+      "name": "Brief",
+      "c0": 0,
+      "r0": 0,
+      "c1": 0,
+      "r1": 0
+    },
+    {
+      "id": "sec_mxhcralt28f48",
+      "name": "Parts",
+      "c0": 1,
+      "r0": 0,
+      "c1": 1,
+      "r1": 0
+    },
+    {
+      "id": "sec_mxhcrdppa06fc",
+      "name": "Totals",
+      "c0": 2,
+      "r0": 0,
+      "c1": 2,
+      "r1": 0
+    }
+  ],
+  "cards": [
+    {
+      "id": "note_mxhcrf9ycs8my",
+      "sectionId": "sec_mxhcmwy6j2m5s",
+      "name": "Brief",
+      "x": 0,
+      "y": 0,
+      "float": false,
+      "bornAt": 1796894787094,
+      "createdBy": "Ada",
+      "kind": "note",
+      "w": 420,
+      "h": 300,
+      "text": "# A small motor\n\nThree parts, listed here, put in a table and counted. Built by three agents at once.",
+      "size": "l"
+    },
+    {
+      "id": "note_mxhcrfa33mgmv",
+      "sectionId": "sec_mxhcrdppa06fc",
+      "name": "How it's counted",
+      "x": 0,
+      "y": 0,
+      "float": false,
+      "bornAt": 1796894787099,
+      "createdBy": "Curie",
+      "kind": "note",
+      "w": 420,
+      "h": 300,
+      "text": "The table's rows go into a count node, and its answer into the note below."
+    },
+    {
+      "id": "note_mxhcrg7js7hk0",
+      "sectionId": "sec_mxhcmwy6j2m5s",
+      "name": "Parts list",
+      "x": 0,
+      "y": 0,
+      "float": false,
+      "bornAt": 1796894788303,
+      "createdBy": "Ada",
+      "kind": "note",
+      "w": 420,
+      "h": 300,
+      "text": "rotor\nstator\nshaft"
+    },
+    {
+      "id": "note_mxhcrg7l89m90",
+      "sectionId": "sec_mxhcralt28f48",
+      "name": "Parts note",
+      "x": 0,
+      "y": 0,
+      "float": false,
+      "bornAt": 1796894788305,
+      "createdBy": "Babbage",
+      "kind": "note",
+      "w": 420,
+      "h": 300,
+      "text": "Quantities from the brief; materials are a first guess."
+    },
+    {
+      "id": "note_mxhcrh55mmwf0",
+      "sectionId": "sec_mxhcmwy6j2m5s",
+      "name": "Rule",
+      "x": 0,
+      "y": 0,
+      "float": false,
+      "bornAt": 1796894789513,
+      "createdBy": "Ada",
+      "kind": "note",
+      "w": 420,
+      "h": 300,
+      "text": "- one card per idea\n- wires show where words go"
+    },
+    {
+      "id": "note_mxhcrj0mr1rfp",
+      "sectionId": "sec_mxhcrdppa06fc",
+      "name": "Total",
+      "x": 0,
+      "y": 0,
+      "float": false,
+      "bornAt": 1796894791942,
+      "createdBy": "Curie",
+      "kind": "note",
+      "w": 420,
+      "h": 300,
+      "text": "(the count arrives here)"
+    },
+    {
+      "id": "pnl_mxhcri2snsuh4",
+      "sectionId": "sec_mxhcralt28f48",
+      "name": "Split the list",
+      "x": 0,
+      "y": 0,
+      "float": false,
+      "bornAt": 1796894790724,
+      "createdBy": "Babbage",
+      "kind": "panel",
+      "panel": "node",
+      "w": 220,
+      "h": 112,
+      "ports": [
+        {
+          "id": "in",
+          "name": "in",
+          "dir": "in",
+          "type": "text"
+        },
+        {
+          "id": "out",
+          "name": "out",
+          "dir": "out",
+          "type": "json"
+        }
+      ],
+      "logic": {
+        "op": "split",
+        "params": {
+          "by": "line",
+          "separator": ","
+        }
+      }
+    },
+    {
+      "id": "pnl_mxhcri2vs941h",
+      "sectionId": "sec_mxhcrdppa06fc",
+      "name": "Count parts",
+      "x": 0,
+      "y": 0,
+      "float": false,
+      "bornAt": 1796894790727,
+      "createdBy": "Curie",
+      "kind": "panel",
+      "panel": "node",
+      "w": 220,
+      "h": 112,
+      "ports": [
+        {
+          "id": "in",
+          "name": "in",
+          "dir": "in",
+          "type": "json"
+        },
+        {
+          "id": "out",
+          "name": "out",
+          "dir": "out",
+          "type": "number"
+        }
+      ],
+      "logic": {
+        "op": "count",
+        "params": {
+          "of": "rows"
+        }
+      }
+    },
+    {
+      "id": "tbl_mxhcrfa1ls29z",
+      "sectionId": "sec_mxhcralt28f48",
+      "name": "Parts",
+      "x": 0,
+      "y": 0,
+      "float": false,
+      "bornAt": 1796894787097,
+      "createdBy": "Babbage",
+      "kind": "table",
+      "cols": 3,
+      "rows": 6,
+      "cells": {
+        "0,0": "Part",
+        "1,0": "Qty",
+        "2,0": "Material",
+        "0,1": "Rotor",
+        "1,1": "1",
+        "2,1": "Steel",
+        "0,2": "Stator",
+        "1,2": "1",
+        "2,2": "Copper",
+        "0,3": "Shaft",
+        "1,3": "2",
+        "2,3": "Steel"
+      }
+    }
+  ],
+  "wires": [
+    {
+      "id": "lnk_mxhcrjyc8ekbi",
+      "from": {
+        "panel": "note_mxhcrg7js7hk0",
+        "port": "text"
+      },
+      "to": {
+        "panel": "pnl_mxhcri2snsuh4",
+        "port": "in"
+      },
+      "label": "lines",
+      "createdBy": "Babbage"
+    },
+    {
+      "id": "lnk_mxhcrjyempmzm",
+      "from": {
+        "panel": "tbl_mxhcrfa1ls29z",
+        "port": "rows"
+      },
+      "to": {
+        "panel": "pnl_mxhcri2vs941h",
+        "port": "in"
+      },
+      "label": "rows",
+      "createdBy": "Curie"
+    },
+    {
+      "id": "lnk_mxhcrkw69l7vl",
+      "from": {
+        "panel": "pnl_mxhcri2vs941h",
+        "port": "out"
+      },
+      "to": {
+        "panel": "note_mxhcrj0mr1rfp",
+        "port": "text"
+      },
+      "label": "count",
+      "createdBy": "Curie"
+    }
+  ],
+  "files": [],
+  "left": {}
+}

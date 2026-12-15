@@ -373,6 +373,7 @@ test("this computer only: every LOCAL_ONLY door refuses a signed-in admin over t
     ["POST", "/api/t3host/threads/t1/archive"],
     ["POST", "/api/boards/company/machines/m1/start"],
     ["POST", "/api/boards/company/machines/load"],
+    ["POST", "/api/boards/company/machines/hosted"],
     ["POST", "/api/boards/company/clusters"],
     ["GET", "/api/boards/company/clusters/c1/kubeconfig"],
     ["POST", "/api/boards/company/collections/c1/machine"],

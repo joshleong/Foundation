@@ -10,7 +10,7 @@ import { CouncilDialogSpecimen } from "./CouncilDialogSpecimen";
 import { VmSetupView, VmStatusView } from "../panels/LocalVm";
 import { RemotePickerView, RemoteStatusView, type Tailnet } from "../panels/RemoteDesktop";
 import { RemoteSignIn } from "../panels/MachineViewDesktop";
-import { RemoteSetupView, RemoteTailnetView } from "../settings/RemoteSetupTab";
+import { RemoteSetupView, RemoteShareView, RemoteTailnetView } from "../settings/RemoteSetupTab";
 import type { ScreenChecks } from "../settings/remoteScreens";
 import { RemoteSetupNudgeView } from "../shell/RemoteSetupNudge";
 import { ProgressiveImageDemo } from "./ProgressiveImageDemo";
@@ -18,6 +18,7 @@ import { PeopleSectionView, type ServerRole, type ServerUser } from "../settings
 import { CouncilView, type CouncilSeat } from "../characters/Council";
 import { AgentInfoBody } from "../characters/AgentInfo";
 import { RunCard } from "../characters/RunCard";
+import { ThoughtChain } from "../characters/ThoughtChain";
 import { readyCharacters, useRoster } from "../characters/roster";
 import { ShibaDot } from "../today/notices";
 import { ShibaTalk } from "../today/ShibaTalk";
@@ -43,22 +44,33 @@ import type { UpdatePhase } from "../update/updater";
 import { NightOrb } from "../shell/NightOrb";
 import { InfoGlyph } from "../shell/TopBar";
 import { WindowControls } from "../shell/WindowControls";
-import { SunGlyph, MicGlyph, PanelGlyph, PresentGlyph, SearchGlyph, SendGlyph } from "../shell/glyphs";
+import { SunGlyph, MicGlyph, SearchGlyph } from "../shell/glyphs";
+import { DEFAULT_BAR, GRID_TOOLS } from "../shell/gridTools";
 import { CouncilGlyph } from "../characters/CouncilGlyph";
 import { TrailSpecimen } from "../trail/TrailGrid";
 import { TraceView, type TraceRun } from "../characters/RunTrace";
 import type { TrailLane } from "../trail/model";
-import { FitGlyph, LayoutGlyph } from "../components/SectionView";
-import { MoreGlyph, ToolSheetBody, VM_CHOICES, VmGlyph, VmMenuBody, sectionTools } from "../components/SectionTools";
+import { FitGlyph, LayGlyph, LayoutGlyph, LaySwitch } from "../components/SectionView";
+import { FlowBar } from "../components/FlowScroll";
+import { modeInfo } from "../lib/sectionModes";
+
+/** the three modes, whichever line this build is (the Beta line's switch offers two) */
+const ALL_MODES = (["grid", "flow", "free"] as const).map(modeInfo);
+import { FlowLattice } from "../components/FlowLattice";
+import { SectionLayoutEditor } from "../components/SectionLayoutEditor";
+import { arrange, carryTo, firstFree, gridSpec, rectOf, type Item } from "../lib/cellGrid";
+import type { FlowLattice as Lattice } from "../state/store";
+import type { GridPlace, SectionLayout } from "@foundation/protocol";
+import { ArchiveGlyph, MoreGlyph, SectionToolsGlyph, ToolSheetBody, TrashGlyph, VM_CHOICES, VmGlyph, VmMenuBody, sectionTools } from "../components/SectionTools";
 import { SectionStartBody } from "../components/SectionStartPicker";
 import type { Section } from "../state/store";
-import { ExpandGlyph } from "../components/Fullscreen";
 import { TOOLS } from "../shell/Tools";
 import { ChannelSpecimen, SheetSpecimen } from "./SheetSpecimen";
 import { pipeCrossings, polyline, route, routeSides, sideToward, type Side } from "../shell/wireGeometry";
 import { tunnelGeometry } from "../shell/wireGeometry";
 import { SENDING_MS } from "../shell/deliveries";
-import { AppChip, AppRow, FocusRow, GoalRow, HyperFormLine, ShibaRoom } from "../today/Today";
+import { ShibaRoom } from "../today/ShibaRoom";
+import { AppChip, AppRow, FocusRow, GoalRow, HyperFormLine } from "../today/Today";
 import type { HyperFormState } from "../today/hyperformLogic";
 import type { CompanyApp, CompanyGoal, FocusItem, Goal, Mood } from "../today/model";
 import { IS_NOTICE } from "../today/Today";
@@ -252,12 +264,35 @@ import { WAY_WORDS, wayOf } from "../shell/wireWay";
 import "../panels/tool.css";
 import { NodeSpecimens } from "./NodeSpecimens";
 import { ToolSpecimens } from "./ToolSpecimens";
+import { PageOpeningDemo } from "./PageOpeningDemo";
+import { ChecklistDemo, ChecklistFlowDemo } from "./ChecklistDemo";
+import { ReviewSpecimens } from "./ReviewSpecimens";
+import { NeuronGlyph } from "../neuron/NeuronGlyph";
 import { NeuronDemo } from "./NeuronDemo";
 import { TwinSpecimens } from "./TwinSpecimens";
 import { AgentsMayLine, AgentUseLine, DesktopWell, ViewSwitch } from "../panels/MachineViewDesktop";
 import { IoLines } from "../panels/MachineViewIo";
+import { HostedLines, HostedStart, type HostedMenuApp } from "../panels/MachineHosted";
+
+/** the recipes the #/design specimens show (the real ones come from GET /api/hosted) */
+const HOSTED_SPECIMEN: HostedMenuApp[] = [
+  {
+    name: "creation",
+    title: "Creation",
+    about: "The creative studio's dev server: its flow templates and model catalogue as tables, names and notes written back.",
+    sibling: "Creation",
+    image: "node:22-bookworm",
+    port: 1420,
+    out: [
+      { name: "recipes", file: "recipes.csv", about: "one row per flow template" },
+      { name: "models", file: "models.csv", about: "one row per model in the catalogue" },
+    ],
+    in: [{ name: "recipes", file: "recipes.csv", about: "template names and descriptions, by id" }],
+  },
+  { name: "example", title: "Stock example", about: "A tiny stand-in app: a stock list it serves, gives as a table and takes back.", sibling: null, image: "node:22-bookworm", port: 8080, out: [{ name: "items", file: "items.csv" }], in: [{ name: "items", file: "items.csv" }] },
+];
 import type { MachineAsk, SlackSectionState } from "@foundation/protocol";
-import { COMMANDS_GLYPH, IS_MAC, keys } from "../lib/keys";
+import { IS_MAC, keys } from "../lib/keys";
 import * as Y from "yjs";
 import { loadNoteEditor } from "../components/NoteView";
 import { renderMarkdown } from "../utils/markdown";
@@ -272,6 +307,7 @@ import { snippetHtml } from "../lib/snippet";
 import { RuneDesign } from "../rune/RendererTab";
 import { CardChromeDemo } from "./CardChromeDemo";
 import { CadLooksDemo } from "./CadLooksDemo";
+import { MediaStackDemo } from "./MediaStackDemo";
 import { SubGridDemo } from "./SubGridDemo";
 import { PointerDemo } from "./PointerDemo";
 import { CharacterStudioDemo } from "./CharacterStudioDemo";
@@ -287,8 +323,9 @@ import { MediaNotesDemo } from "./MediaNotesDemo";
 import { TimelineDemo } from "../timeline/TimelineDesign";
 import { TextDemo } from "./TextDemo";
 import { SectionLinesDemo } from "./SectionLinesDemo";
+import { BackToGrid } from "../components/BackToGrid";
 
-const SURFACES = ["void", "abyss", "panel", "raise"];
+const SURFACES = ["void", "abyss", "panel", "raise", "carrier", "carrier-faint", "carrier-grab", "face-line"];
 const INKS = ["frost", "mist", "dim"];
 const ACCENTS = ["pulse", "volt", "moss", "agent", "ok", "warn", "bad", "on-fill", "highlight"];
 // every combo the app prints, and the longest one (Ctrl+Shift+Z) to prove a chip never wraps
@@ -660,12 +697,13 @@ function DesignSections() {
         </div>
       </Section>
 
-      <Section title="Shape" note="Paper 3 · card 5 · pane 8 · pill 999 — nothing in between; corners stay quiet. Space 2/4/8/12/16/24/32.">
+      <Section title="Shape" note="Paper 3 · card 5 · pane 8 · pill 999 — nothing in between; corners stay quiet. The one exception is an agent's thought bubble, 18: a pill while it is one line, as round as one once it wraps. Space 2/4/8/12/16/24/32.">
         <div className="shapes">
           {[
             ["paper", "3"],
             ["card", "5"],
             ["pane", "8"],
+            ["bubble", "18"],
             ["pill", "999"],
           ].map(([n, v]) => (
             <div key={n} className="shape" style={{ borderRadius: `var(--radius-${n})` }}>
@@ -701,6 +739,32 @@ function DesignSections() {
       </Section>
 
       <Section
+        title="The way back"
+        note="2026-12-09, Josh: “it was very difficult to get back to the grid, the preview took over the screen.” Anything that takes over the screen (a picture full, a cell's picture, the neuron view, a table as a sheet, a note full size) says how to leave in words, the same pill on each: an arrow, Back to the grid, Esc on its tip. Opened, the keyboard is on it; Esc leaves (a line being typed is let go of first, and an overlay opened inside another leaves first); closed, the camera and the keyboard are where they were."
+      >
+        <div className="controls-row" data-design-way-back>
+          <BackToGrid onClick={() => {}} />
+          <span className="f-kbd">Esc</span>
+        </div>
+      </Section>
+
+      <Section
+        title="A table, picked and marked"
+        note="2026-12-09, Josh: “the selection is off center of the cell”; “sort functions, filter, conditional formatting”. One ring round what is picked, laid on the grid lines (a pixel up and left, 2 px, the same on every side), square; whole rows or columns take in their numbers or letters, and a pick lights only its own axis. A mark tints a cell in a data colour (--viz-*), its words a shade darker; the colours read the same by day and by night. A column with a filter shows a funnel by its letter, one with marks a dot."
+      >
+        <div className="controls-row" data-design-table-marks style={{ gap: 0 }}>
+          {(["good", "warn", "bad", "info", "violet"] as const).map((tone) => (
+            <div key={tone} className="cell" data-mark={tone} style={{ width: 92, height: 36, borderTop: "1px solid var(--line)" }}>
+              {tone === "good" ? "Green" : tone === "warn" ? "Amber" : tone === "bad" ? "Red" : tone === "info" ? "Blue" : "Violet"}
+            </div>
+          ))}
+          <div className="cell sel" style={{ width: 92, height: 36, borderTop: "1px solid var(--line)", boxShadow: "inset 0 0 0 2px var(--select)" }}>
+            Picked
+          </div>
+        </div>
+      </Section>
+
+      <Section
         title="Key labels"
         note="Shortcuts print for the machine they're on: ⌘ on a Mac, Ctrl on Windows and Linux (lib/keys.ts — the handlers take either). A chip is one line and never shrinks; where a panel is too tight for it, the panel drops the chip, not the words around it."
       >
@@ -719,10 +783,8 @@ function DesignSections() {
                   {keys(c, p.mac)}
                 </span>
               ))}
-              <button className="hud-search f-glass">
-                <span className="hud-glyph">⌕</span>
-                <span className="hud-label">Search</span>
-                <span className="f-kbd">{keys("mod+F", p.mac)}</span>
+              <button className="hud-round hud-search f-glass" aria-label="Search" data-kbd={keys("mod+F", p.mac)}>
+                <SearchGlyph size={16} />
               </button>
               <div className="f-tip is-on keys-tip">
                 Ask the agent about this section <span className="f-kbd">{keys("mod+J", p.mac)}</span>
@@ -787,6 +849,10 @@ function DesignSections() {
         <ToolSpecimens />
       </Section>
 
+      <Section title="Review films" note="A review film made by Creation, shared to a grid so the creative team works through its timed notes. The film plays in a well at 16:9 (the deepest ground, day or night); under it, the film's length as its shots, each note a tick in its status tone and the playhead. Counts of open, to fix and resolved in tabular figures. The notes in film order: a press on a note's timecode plays the film from there; its shot, its words and who left it (here, when it was left on Foundation). Its status is one of three, Open, To fix and Resolved, pressed in place, and the tone is the note's edge (warn to fix, ok resolved, plain open), never a fill behind words; who set it and when follows. The note at the playhead is lifted. At the foot, a note at the current time with the shot it falls in. A viewer sees the status as a word and no controls. Here at 680 and 380, then a viewer's.">
+        <ReviewSpecimens />
+      </Section>
+
       <Section title="Sheet and channels" note="A table full size is a sheet over its grid (from the side menu's Tables, or its card's sheet button), with the path back. The bar names the cell and holds what was typed; while a formula is typed, the functions that begin with it are offered (Tab takes the first), then how the one being filled in is called, and a press on a cell or a drag over several writes the reference. What the active cell reads is outlined in the formula tone, dashed; a formula's cell wears a corner of that tone. Beside it: what the cell reads, what the table reads and feeds across the grid (a formula green, a map's rows blue, a wire in its tone), and the names a formula can use, each a press. The grid's tables are tabs along the foot, by section. Channels: every wire, map binding and formula reference is one road system that rests under the sections, at 45 %, seen through their paper and in the gaps between them; the pointer on an input or output (a port's pill, or the nub where a channel meets a table, a map or a note) lifts the layer over the cards, lights that side's channels with their flow, and steps the rest back to 10 %.">
         <ChannelSpecimen />
         <SheetSpecimen />
@@ -820,7 +886,7 @@ function DesignSections() {
           </div>
           <div className="effect-card effect-wire">
             <WireWaysDemo />
-            <div className="effect-label">A wire is a route · its dash says how the data gets onto it: made on this grid (solid), on a timer (long dashes), read from outside the grid (dots). The colour is still the kind of data, and nothing here moves</div>
+            <div className="effect-label">A wire is a highway · since 2026-12-11 every route is one solid light line, its data running along it as solid segments while it is brought forward (pointed at, picked, or its card picked): made on this grid, on a timer, read from outside the grid are said in its tooltip, not by a dash. The colour is still the kind of data</div>
           </div>
           <div className="effect-card effect-wire">
             <WireStatesDemo />
@@ -1017,47 +1083,9 @@ function DesignSections() {
           </aside>
         </div>
         <div className="floor-demo-caption">Side pane (its foot: the server, Settings, day and night beside you) · a session (goal, steps; its cards ringed on the grid) · search, dragged from onto the grid · the tools at the top right</div>
-        {/* the bottom bar (2026-11-17): search, talk, the zoom, present and commands, the council beside Ask, Ask's pill with the agents' settings */}
-        <div className="design-hud" data-design-hud>
-          <div className="hud" style={{ position: "relative", inset: "auto", margin: 0 }}>
-            <button className="hud-search f-glass">
-              <span className="hud-glyph">
-                <SearchGlyph size={15} />
-              </span>
-              <span className="hud-label">Search</span>
-              <span className="f-kbd">{keys("mod+F")}</span>
-            </button>
-            <button className="hud-talk f-glass">
-              <MicGlyph size={15} />
-              <span className="f-kbd">Space</span>
-            </button>
-            <button className="hud-zoom f-glass">64%</button>
-            <div className="hud-icons f-glass">
-              <span className="hud-icon">
-                <PresentGlyph size={15} />
-              </span>
-              <span className="hud-icon">
-                <span className="hud-icon-text">{COMMANDS_GLYPH}</span>
-              </span>
-            </div>
-            <div className="hud-ask-pill f-glass" data-design-hud-ask>
-              <span className="hud-glyph">✦</span>
-              <input className="hud-ask-text" placeholder="Ask all 3 agents…" readOnly />
-              <button className="hud-ask-send" disabled aria-label="Send">
-                <SendGlyph size={14} />
-              </button>
-            </div>
-            <div className="hud-icons hud-agents f-glass">
-              <span className="hud-icon hud-council">
-                <CouncilGlyph />
-              </span>
-              <span className="hud-icon">
-                <PanelGlyph size={15} />
-              </span>
-            </div>
-          </div>
-        </div>
-        <div className="floor-demo-caption">The bottom bar · search opens over its pill (the pin moves it to the right) · Ask is a line to every agent on the grid (a tap of Space puts the caret in it); beside it, the council and the panel with all the agents · when the grid's council stands at the bottom right, the bar steps to the bottom left</div>
+        {/* the bottom bar (2026-12-10): search bottom left, the tool pill in the middle, talk, ⋯ and the council bottom right */}
+        <ToolbarSpecimens />
+        <div className="floor-demo-caption">The bottom bar, in three places (2026-12-10, Josh: "the bottom bar that floats can be contextually relevant to the grid"): search an icon at the bottom left (its window opens over it); the tool pill in the middle, its tools for where you are in a faint tray (far out: a new section, the whole grid, present · a section: its tools, its neuron view, fill the screen · a card: Grid or Free float, its neuron view, full screen), then the bar of what you add (a default, each person's own: right-click a tool, or ⋯ → Customise), then their favourites (☆ until they pick some); at the bottom right, talk, ⋯ (present, commands, the zoom, all agents, the bar's settings) and the council, whose "speak to all" is the Ask line now (a tap of Space opens it with the caret in it)</div>
       </Section>
 
       <Section title="Your profile" note="2026-12-04, Josh: “I can't click on my sign in account at the bottom and go to my profile to see if I have the right account, or upload a photo.” You, at the side menu's foot, are one button: your photo (or initials on your colour), your name and your email under it in dim. Pressed, the profile rises above it on the spring, raised paper on the pane radius: your photo large (press it to add or change one: PNG, JPEG, WebP or GIF; a veil says Change), your name, your email in full, and your role and the server you are on in dim. Remove photo and Sign out are plain pills. Esc or a press elsewhere closes it. A photo is yours alone to set, and everyone on the server sees it where they see your name.">
@@ -1103,10 +1131,8 @@ function DesignSections() {
         <div className="oncall-row">
           <div className="oncall-cell">
             <div className="oncall-hud">
-              <button className="hud-search f-glass">
-                <span className="hud-glyph">⌕</span>
-                <span className="hud-label">Search</span>
-                <span className="f-kbd">{keys("mod+F")}</span>
+              <button className="hud-round hud-search f-glass" aria-label="Search">
+                <SearchGlyph size={16} />
               </button>
               <button className="hud-talk f-glass">
                 <svg width="15" height="15" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.4" aria-hidden>
@@ -1115,9 +1141,8 @@ function DesignSections() {
                 </svg>
                 <span className="f-kbd">Space</span>
               </button>
-              <button className="hud-zoom f-glass">64%</button>
             </div>
-            <div className="effect-label">The search pill, talk (hold Space: what you say goes to the grid's agents) and the zoom</div>
+            <div className="effect-label">Search, an icon, and talk (hold Space: what you say goes to the grid's agents)</div>
           </div>
           <div className="oncall-cell">
             <div className="oncall-talking">
@@ -1135,21 +1160,6 @@ function DesignSections() {
             <div className="effect-label">Talking: the words as they're heard; the pill sends them when you stop (Esc drops them)</div>
           </div>
           <div className="oncall-cell">
-            <div className="frame-anchor chrome-bar oncall-static is-hover" style={{ width: 240 }}>
-              <div className="frame-card">
-                <div className="frame-header" style={{ height: 30 }}>
-                  <span className="frame-title">▤ Launch notes</span>
-                  <div className="header-actions">
-                    <span className="icon-btn">✥</span>
-                    <span className="icon-btn">✕</span>
-                  </div>
-                </div>
-                <div className="frame-body oncall-body">Card at rest: no bar. Hover: the bar drops in over the top edge.</div>
-              </div>
-            </div>
-            <div className="effect-label">A card, hovered</div>
-          </div>
-          <div className="oncall-cell">
             <div className="frame-anchor chrome-icons oncall-static is-hover" style={{ width: 200 }}>
               <div className="frame-card">
                 <div className="frame-body oncall-media" />
@@ -1162,123 +1172,162 @@ function DesignSections() {
             <div className="effect-label">Video, hovered: mute and full screen in its top-right corner; the rest of it is the handle</div>
           </div>
           <div className="oncall-cell">
-            <div className="section-card oncall-static oncall-section is-hover" style={{ width: 800, height: 120 }}>
+            <div className="section-card oncall-static oncall-section" style={{ width: 800, height: 120 }} data-chrome="rest">
               <div className="section-header" style={{ height: 42 }}>
                 <span className="section-name">Design</span>
                 <span className="section-coords">B1</span>
                 <span className="section-count">3</span>
-                <div className="sec-layout">
-                  <span className="sec-tool sec-layout-more"><LayoutGlyph /></span>
-                  <div className="sec-layout-items">
-                    <span className="sec-tool">◫</span>
-                    <span className="sec-tool">⬓</span>
-                    <span className="sec-tool"><FitGlyph /></span>
-                    <span className="sec-tool">▦</span>
-                  </div>
-                </div>
-                <div className="section-tools">
-                  <div className="sec-group">
-                    <span className="sec-tool">◳</span>
-                    <span className="sec-tool">⊞</span>
-                    <span className="sec-tool">◍</span>
-                    <span className="sec-tool">¶</span>
-                    <span className="sec-tool">⇪</span>
-                  </div>
-                  <div className="sec-group">
-                    <span className="sec-tool sec-has-menu"><VmGlyph /></span>
-                    <span className="sec-tool">◱</span>
-                    <span className="sec-tool"><ExpandGlyph /></span>
-                  </div>
-                  <div className="sec-group">
-                    <span className="sec-tool sec-agent"><CouncilGlyph size={14} /></span>
-                    <span className="sec-tool">✕</span>
-                  </div>
+                <div className="sec-face-tools">
+                  <LaySwitch mode="grid" onPick={() => {}} />
+                  <span className="sec-face-btn sec-menu"><SectionToolsGlyph /></span>
                 </div>
               </div>
             </div>
-            <div className="effect-label">Section, hovered: no bar. Its shape on the left (◫ ⬓ split, fit to the screen, ▦ open as its own grid); on the right, add · machines and how its app shows (as a card, full screen last) · council · remove. Each names itself on roll-over</div>
+            <div className="effect-label">Section at rest: its panel. The name (press to rename), its place and count; top right, Grid, Flow or Free (its mode) and the section's menu. No grey, no tools</div>
+          </div>
+          <div className="oncall-cell" data-design-section-modes>
+            <div className="section-card oncall-static oncall-section" style={{ width: 800, height: 44, marginBottom: 8 }} data-chrome="rest">
+              <div className="section-header" style={{ height: 42 }}>
+                <span className="section-name">Design</span>
+                <span className="section-count">3</span>
+                <div className="sec-face-tools">
+                  <LaySwitch mode="grid" onPick={() => {}} modes={ALL_MODES} />
+                  <span className="sec-face-btn sec-menu"><SectionToolsGlyph /></span>
+                </div>
+              </div>
+            </div>
+            <div className="section-card oncall-static oncall-section" style={{ width: 800, height: 44, marginBottom: 8 }} data-chrome="rest">
+              <div className="section-header" style={{ height: 42 }}>
+                <span className="section-name">Design</span>
+                <span className="section-count">3</span>
+                <div className="sec-face-tools">
+                  <LaySwitch mode="flow" onPick={() => {}} modes={ALL_MODES} />
+                  <span className="sec-face-btn sec-menu"><SectionToolsGlyph /></span>
+                </div>
+              </div>
+            </div>
+            <div className="section-card oncall-static oncall-section" style={{ width: 800, height: 44, marginBottom: 8 }} data-chrome="rest">
+              <div className="section-header" style={{ height: 42 }}>
+                <span className="section-name">Design</span>
+                <span className="section-count">3</span>
+                <div className="sec-face-tools">
+                  <LaySwitch mode="free" onPick={() => {}} modes={ALL_MODES} />
+                  <span className="sec-face-btn sec-menu"><SectionToolsGlyph /></span>
+                </div>
+              </div>
+            </div>
+            <div className="section-card oncall-static oncall-section" style={{ width: 360, height: 44, marginBottom: 8 }} data-chrome="rest">
+              <div className="section-header" style={{ height: 42 }}>
+                <span className="section-name">Narrow</span>
+                <span className="section-count">3</span>
+                <div className="sec-face-tools">
+                  <LaySwitch mode="flow" onPick={() => {}} modes={ALL_MODES} />
+                  <span className="sec-face-btn sec-menu"><SectionToolsGlyph /></span>
+                </div>
+              </div>
+            </div>
+            <div className="effect-label">A section's mode (2026-12-14): Grid, Flow, Free, three picks in one hairline. The one in force is filled with the select colour, its glyph and word in the ink that goes on a fill, and keeps its word at every width; the other two lose theirs under 620 (the last is 360 wide)</div>
+          </div>
+          <div className="oncall-cell" data-design-section-flow>
+            <div className="section-card oncall-static oncall-section active is-flow" style={{ width: 800, height: 420 }} data-chrome="rest">
+              <div className="section-header" style={{ height: 42 }}>
+                <span className="section-name">Reading room</span>
+                <span className="section-count">9</span>
+                <div className="sec-face-tools">
+                  <LaySwitch mode="flow" onPick={() => {}} modes={ALL_MODES} />
+                  <span className="sec-face-btn sec-menu"><SectionToolsGlyph /></span>
+                </div>
+              </div>
+              <div className="section-body" style={{ position: "relative", height: 378 }}>
+                <div className="section-content" style={{ width: 800, height: 378 }}>
+                  {[
+                    { x: 28, y: 28, w: 250, h: 150 },
+                    { x: 294, y: 28, w: 180, h: 150 },
+                    { x: 28, y: 194, w: 190, h: 130 },
+                    { x: 234, y: 194, w: 240, h: 130 },
+                    { x: 28, y: 340, w: 446, h: 120 },
+                  ].map((r, i) => (
+                    <div key={i} className="design-lattice-card" style={{ left: r.x, top: r.y, width: r.w, height: r.h }} />
+                  ))}
+                  <div className="design-lattice-card" style={{ left: 518, top: 28, width: 254, height: 322 }} />
+                </div>
+                <FlowBar sectionId="design-flow-specimen" fit={1} overflow={640} viewH={378} room={{ x0: 0, w: 446 }} bottoms={[178, 178, 324, 324, 460, 600, 600, 760, 900]} />
+              </div>
+            </div>
+            <div className="effect-label">Flow: cards keep their size and wrap, row by row; the section draws at 100 % and scrolls. One card is pinned to the right (only Flow has pins): it stands the section's height and stays. The section's own scroll bar is at the flow's right edge, a 4 px thumb on no track; at the foot, how many cards are below with the key that reaches them (the key goes once it has been used three times). A press on the pill goes down a page</div>
+          </div>
+          <div className="oncall-cell" data-design-section-landing>
+            <div className="section-card oncall-static oncall-section active is-flow" style={{ width: 800, height: 300 }} data-chrome="rest">
+              <div className="section-body" style={{ position: "relative", height: 300, inset: 0 }}>
+                <div className="section-content is-carrying" style={{ width: 800, height: 300 }}>
+                  <FlowLattice lattice={{ mode: "flow", grid: gridSpec(0, 744), carry: { x: 266, y: 0, w: 220, h: 150 }, next: null }} height={300} shown />
+                  <div className="design-lattice-card" style={{ left: 28, top: 28, width: 250, height: 150 }} />
+                  <div className="design-lattice-card" style={{ left: 530, top: 28, width: 200, height: 150 }} />
+                  <div className="design-lattice-card is-held" style={{ left: 330, top: 70, width: 220, height: 150 }} />
+                  <span className="sec-mode-chip is-flow" style={{ opacity: 1 }}>
+                    <LayGlyph mode="flow" />
+                    Flow: lands in the order, the others wrap around it
+                  </span>
+                </div>
+              </div>
+            </div>
+            <div className="effect-label">What is about to happen, drawn where it will happen, the same mark in every mode: Lands here, a dashed outline in the select colour at the size the card will have. In Flow it is the card's slot, the others already wrapped around it; in Grid its cells; in Free, for a card carried in from another section, its spot. The chip says the mode's rule</div>
           </div>
           <div className="oncall-cell">
-            <div className="section-card oncall-static oncall-section is-hover" style={{ width: 420, height: 170 }}>
+            <div className="section-card oncall-static oncall-section active" style={{ width: 800, height: 420 }} data-chrome="rest">
               <div className="section-header" style={{ height: 42 }}>
-                <span className="section-name">Notes</span>
-                <span className="section-coords">C1</span>
-                <div className="sec-layout is-out">
-                  <span className="sec-tool sec-layout-more"><LayoutGlyph /></span>
-                  <div className="sec-layout-items">
-                    <span className="sec-tool">◫</span>
-                    <span className="sec-tool">⬓</span>
-                    <span className="sec-tool"><FitGlyph /></span>
-                    <span className="sec-tool">▦</span>
-                  </div>
+                <span className="section-name">Design</span>
+                <span className="section-count">3</span>
+                <div className="sec-face-tools">
+                  <LaySwitch mode="grid" onPick={() => {}} />
+                  <span className="sec-face-btn sec-menu"><SectionToolsGlyph /></span>
+                </div>
+              </div>
+              <div className="section-body" style={{ position: "relative", height: 378 }}>
+                <div className="section-content" style={{ transform: "scale(0.5)", transformOrigin: "0 0", width: 1600, height: 756 }}>
+                  <SpecLattice items={SPEC_CARDS} height={756} />
                 </div>
               </div>
             </div>
-            <div className="effect-label">A narrow section (under 760 wide): its shape folds into one button, pressed here</div>
+            <div className="effect-label">Grid, its cells: every place a card can stand, quiet squares down to the section's foot, each card on whole cells and drawn their size (a picture as wide as its cells, its shape kept). Next card is where a new note goes: the first free place that fits it. The cells show while a card is carried, the cells card is open, or the pointer is on Grid; never at rest, never in Free</div>
           </div>
           <div className="oncall-cell">
-            <div className="section-card oncall-static oncall-section is-hover" style={{ width: 460, height: 64 }}>
+            <div className="section-card oncall-static oncall-section active" style={{ width: 800, height: 420 }} data-chrome="rest">
               <div className="section-header" style={{ height: 42 }}>
-                <span className="section-name">Notes</span>
-                <span className="section-coords">C1</span>
-                <div className="sec-layout">
-                  <span className="sec-tool sec-layout-more"><LayoutGlyph /></span>
-                </div>
-                <div className="section-tools is-sheet">
-                  <div className="sec-group">
-                    <span className="sec-tool">◳</span>
-                    <span className="sec-tool">⊞</span>
-                    <span className="sec-tool">¶</span>
-                    <span className="sec-tool">⇪</span>
-                  </div>
-                  <div className="sec-group">
-                    <span className="sec-tool sec-more is-on"><MoreGlyph /><span className="sec-more-n">5</span></span>
-                  </div>
-                  <div className="sec-group">
-                    <span className="sec-tool sec-agent"><CouncilGlyph size={14} /></span>
-                    <span className="sec-tool">✕</span>
-                  </div>
+                <span className="section-name">Design</span>
+                <span className="section-count">3</span>
+              </div>
+              <div className="section-body" style={{ position: "relative", height: 378 }}>
+                <div className="section-content is-carrying" style={{ transform: "scale(0.5)", transformOrigin: "0 0", width: 1600, height: 756 }}>
+                  <SpecLattice items={SPEC_CARDS} height={756} carry={{ id: "note", w: 3, h: 2, to: { c: 0, r: 2 } }} />
+                  <div className="design-lattice-card is-held" style={{ left: 120, top: 330, width: 272, height: 176 }} />
                 </div>
               </div>
             </div>
-            <div className="tool-sheet is-static" role="menu" aria-label="More tools for Notes">
-              <ToolSheetBody title="Notes" tools={DEMO_FOLDED} onPick={() => {}} />
-            </div>
-            <div className="effect-label">
-              The tools on the right, too narrow for all of them: the ones it can spare (lowest first: the VM, the neuron view, the map, the voice
-              note) fold into <b>⋯ 4</b>. Pressed, a sheet on the screen (not scaled with the grid) under it: each tool as a tile, a 76 × 58 picture of
-              what it makes on its group's tint (add pulse, machines moss, see volt), its name and a sentence; the VM as its three kinds, each with its
-              weight. Arrows move, Esc closes
-            </div>
+            <div className="effect-label">Grid, a card carried in it: Lands here is the cells it will take, under it as it goes; a card no bigger than it moves straight down out of them, just clear, and a bigger one never moves (the carried card lands in the nearest cells that cover none bigger). Letting go puts it there for everyone. Both docking bands show at the section's edges, and a chip says what letting go here does</div>
           </div>
-          <div className="oncall-cell">
-            <div className="section-card oncall-static oncall-section is-hover" style={{ width: 460, height: 64 }}>
-              <div className="section-header" style={{ height: 42 }}>
-                <span className="section-name">Lab</span>
-                <span className="section-coords">D1</span>
-                <div className="section-tools is-sheet">
-                  <div className="sec-group">
-                    <span className="sec-tool">⊞</span>
-                    <span className="sec-tool">¶</span>
+          {SPEC_LAYOUTS.map((s) => (
+            <div className="oncall-cell" key={s.label} data-design-section-layout>
+              <div className="section-card oncall-static oncall-section active" style={{ width: 800, height: 420 }} data-chrome="rest">
+                <div className="section-header" style={{ height: 42 }}>
+                  <span className="section-name">Design</span>
+                  <span className="section-count">{SPEC_CARDS.length}</span>
+                  <div className="sec-face-tools">
+                    <LaySwitch mode="grid" onPick={() => {}} cells={{ open: !!s.open, toggle: () => {} }} />
+                    <SectionLayoutEditor sectionId="design-specimen" layout={s.layout} open={!!s.open} />
+                    <span className="sec-face-btn sec-menu"><SectionToolsGlyph /></span>
                   </div>
-                  <div className="sec-group">
-                    <span className="sec-tool sec-has-menu is-on"><VmGlyph /></span>
-                  </div>
-                  <div className="sec-group">
-                    <span className="sec-tool sec-agent"><CouncilGlyph size={14} /></span>
+                </div>
+                <div className="section-body" style={{ position: "relative", height: 378 }}>
+                  <div className="section-content" style={{ transform: "scale(0.5)", transformOrigin: "0 0", width: 1600, height: 756 }}>
+                    <SpecLattice items={s.carry ? [...SPEC_CARDS, { id: s.carry.id, w: s.carry.w, h: s.carry.h }] : SPEC_CARDS} height={756} layout={s.layout} carry={s.carry} />
                   </div>
                 </div>
               </div>
+              <div className="effect-label">{s.label}</div>
             </div>
-            <div className="tool-sheet vm-menu is-static" role="menu" aria-label="VM for Lab">
-              <VmMenuBody choices={VM_CHOICES} onPick={() => {}} />
-            </div>
-            <div className="effect-label">
-              One <b>VM</b> button (a notch in its corner says it opens a menu), pressed: Docker, Kiri or QEMU, lightest first. Each carries its weight as
-              one, two or three bars in the machines' moss, the word beside its name, and a sentence. Docker and Kiri make a machine card set to that
-              engine; QEMU, the full-OS setup. Nothing starts until a person presses Start
-            </div>
-          </div>
+          ))}
+          <SectionRibbonSpecimens />
           <div className="oncall-cell">
             <div className="tool-sheet section-start-sheet is-static" role="menu" aria-label="Start the new section as">
               <SectionStartBody hover="note" onPick={() => {}} />
@@ -1330,7 +1379,7 @@ function DesignSections() {
 
       <Section
         title="Using a card"
-        note={`No card takes the wheel: over a live app, a map, a terminal or a list, the wheel pans the grid and ${IS_MAC ? "⌘" : "Ctrl"}-wheel always zooms it. ${IS_MAC ? "⌥" : "Alt"}-wheel scrolls through a card with more in it than fits (a small mark on the card says so until you dismiss it). ${keys("mod+click")} puts a card in use (a 2 px blue ring; it alone takes the pointer and the wheel until Esc, a click elsewhere, or a pan). Holding ${IS_MAC ? "⌘" : "Ctrl"} rings the card a click would use. ${keys("mod+enter")} or ⤢ opens it full screen: the card itself, not a copy (an app doesn't reload), under a 44 px bar with its name and the way back. A card's bar (30 px, on hover) is given room: what's in the card moves down 38 px for it and nothing else moves. Scroll bars are a 2 px light line, 1 px in from the edge, there while the pointer is on the pane or it scrolls. The resize corner is a 1 px gleam on the card's corner, there only while the pointer is on the card. A card that would lose something (a character) asks before it's removed.`}
+        note={`No card takes the wheel: over a live app, a map, a terminal or a list, the wheel pans the grid and ${IS_MAC ? "⌘" : "Ctrl"}-wheel always zooms it. ${IS_MAC ? "⌥" : "Alt"}-wheel scrolls through a card with more in it than fits (a small mark on the card says so until you dismiss it). ${keys("mod+click")} puts a card in use (a 2 px blue ring; it alone takes the pointer and the wheel until Esc, a click elsewhere, or a pan). Holding ${IS_MAC ? "⌘" : "Ctrl"} rings the card a click would use. ${keys("mod+enter")} or ⤢ opens it full screen: the card itself, not a copy (an app doesn't reload), under a 44 px bar with its name and the way back. A card's bar (30 px, on hover) is given room: what's in the card moves down 38 px for it and nothing else moves. Scroll bars are a 2 px light line, 1 px in from the edge, there while the pointer is on the pane or it scrolls. A resize is said by the carrier: the side or corner of the rim under the pointer takes a darker step of its tone; nothing at rest, no gleam or handle on the face. A card that would lose something (a character) asks before it's removed.`}
       >
         <div className="adapt-row">
           <div className="oncall-cell">
@@ -1382,6 +1431,7 @@ function DesignSections() {
         </div>
         <CardChromeDemo />
         <CadLooksDemo />
+        <MediaStackDemo />
         <PointerDemo />
       </Section>
 
@@ -1638,6 +1688,16 @@ function DesignSections() {
           (Not now asks again in a week); it never turns anything on
         </div>
         <div className="adapt-row">
+          <div className="frame-card live-specimen" style={{ width: 640, padding: 24 }}><RemoteShareView share={{ state: "missing", note: "No screen server is installed. Set up installs TigerVNC's server and lets only the tailnet in.", name: "office", setup: { state: "idle" } }} onStep={() => {}} /></div>
+          <div className="frame-card live-specimen" style={{ width: 640, padding: 24 }}><RemoteShareView share={{ state: "stopped", note: "TigerVNC's server is installed but isn't answering on the tailnet. Set up starts it.", name: "office", setup: { state: "asking", detail: "Windows is asking for an admin's OK." } }} onStep={() => {}} /></div>
+          <div className="frame-card live-specimen" style={{ width: 640, padding: 24 }}><RemoteShareView share={{ state: "ready", note: "Ready: the screen answers tailnet computers only.", name: "office", setup: { state: "done", password: "missing", detail: "TigerVNC's window is open: on Authentication, press Configure and type the password a card will ask for." } }} onStep={() => {}} /></div>
+        </div>
+        <div className="effect-label">
+          <b>Share this computer</b> (a Windows computer, at the server's computer): its own state (<b>Not installed</b>, <b>Stopped</b>, <b>Open too wide</b>,
+          <b> Firewall closed</b>, <b>Ready</b>) and the one press that sets it up. Windows asks for an admin's OK before anything changes, and the password
+          is typed into TigerVNC's own window
+        </div>
+        <div className="adapt-row">
           <div className="frame-card live-specimen" style={{ width: 640, padding: 24 }}><RemoteSetupView os="mac" here="mac" /></div>
           <div className="frame-card live-specimen" style={{ width: 480, padding: 24 }}><RemoteSetupView os="windows" here="mac" /></div>
         </div>
@@ -1745,6 +1805,18 @@ function DesignSections() {
         </div>
       </Section>
 
+      <Section title="Checklist" note="2026-12-10. Rules and checks as a stack of cards, for what is more a checklist than a table (certification, compliance, a release's checks). Each item is a small raised card: RULE (must stay true) or CHECK (to verify) in small caps, what it applies to in mist, its state's word at the right; the sentence whole, never cut, and its detail under it; then who set the state and when (or its source page) and three presses, ✓ Passes, ✕ Fails, – Doesn't apply, a pressed one opening it again. The state is the card's left edge, its word and its pressed control (open the line, passes ok, fails bad, doesn't apply dim), never a fill behind words. Items sit under their group (a standard, a programme). The head: how many are done, rules and checks counted, failures in bad, a 3 px meter, where the list came from, and All · Open · Fails · Rules · Checks. At the foot, Rule/Check and a line to add one. Who set a state is the server's to say. A viewer sees it without presses. Here at 440, 320 and a viewer's.">
+        <ChecklistDemo />
+      </Section>
+
+      <Section title="Rules and tests" note="2026-12-11. A checklist with a table wired into its parts port, drawn as rules splitting into their tests (Rules → tests; List keeps the stack). The rows that came in stand as a terminal at the top (the card's name, how many rows, how they come); a trunk runs down the left and splits at a junction for every rule. A rule card says which rows it covers (Critical is Yes · 6 rows) and splits again into its test cards; a test card says what it checks on each row (UL file is filled in), a 3 px meter, how many pass and fail, and the first that fail. A test with a check on the rows is live: its state is the run's, never a press; a rule with live tests takes theirs. A lane is a highway: a light solid road and a light solid line, as wide as its share of the rows; under the pointer or picked, solid segments run along every lane that carries rows. Never dots. A terminal is a capsule straddling the card's edge; a junction a diamond, hollow for a turn, whole where a lane splits three ways or more. Rolled over, a lane brightens, the rest step back to 28 %, and a glass card says what flows through it: how many rows of how many, by which scope or test, the first four, and the first that fails. Here at 900 on an invented parts table, and a viewer's at 420, where the tests stack under their rule.">
+        <ChecklistFlowDemo />
+      </Section>
+
+      <Section title="A page going live, and a sign-in remembered" note="2026-12-10. A page card (PartForm, DeployForm) goes live on a click on its picture, not by being near. While it opens, a glass mark in its bottom right, sized by the card: a ring of three steps (the browser starting, the page loading, its first picture) filled in pulse, a short arc turning over the rest, and the step in words; it shows only once opening takes longer than a moment, counts seconds from four, and past fifteen says why it may be slow (a HyperForm app waking up). Just after a person signs in on a page, a glass sheet in its top right asks Remember this sign-in? with the site and the name (never the password): Not now, and Remember in the accent pill. The key pill in the page's bar lists what is remembered, each with Forget.">
+        <PageOpeningDemo />
+      </Section>
+
       <Section title="CAD from an app" note="An agent pulls a part's model out of an app card (Airform BOM) into a CAD card to its right, wired from the app's cad port to the card's model port. The model fills the card; a strip on top says where it comes from, when it last changed and was checked, and Refresh (people who can write). Waiting is amber with what it waits on, an error says why in the bad colour, and a card whose wire was cut (or that was pasted) says it is unlinked and keeps its last model. Shown at 260, 400 and 560 px.">
         <CadFeedDemo />
       </Section>
@@ -1774,7 +1846,7 @@ function DesignSections() {
         <SectionAgentsDemo />
       </Section>
 
-      <Section title="Agent setup" note="Adding an agent starts with its kind, each in one sentence saying where it runs and who pays. Claude has exactly three ways, run by Foundation itself: Claude account on this computer (the server starts Claude Code on the sign-in this computer already has; not a connection to a Claude Code window you have open), API key (straight to Anthropic, on the key's credits) and Federated identity (the organization's sign-in; the server's reason, and a stub says it's a stub, when it isn't set up). A T3 session is the other kind: T3 Code runs Claude, ChatGPT, Gemini, Kimi, DeepSeek or a local model, on whatever that agent is signed in to in T3. Each way shows how it stands: a dot (ok, warn, none) and the server's words. The key is a password field that is emptied the moment it is sent; stored, it is ••••last4 in the code face with Replace and Forget…, which asks in place on a bad-tinted well. The model is a list newest first, the newest marked Latest, with a dim line saying whether it is live from Anthropic or built in. A Claude Code you run yourself is an MCP client acting as you: Create a token, and the ready-to-paste command appears once, with Copy. Keys and tokens are a person's, so nothing here is violet. At 260, 400 and 560 px.">
+      <Section title="Agent setup" note="Adding an agent starts with its kind, on a two-column grid of tiles: a mark, a name, one line of about five words and how it stands (2026-12-09). A kind's own page says in one sentence where it runs and who pays, and leads through its steps on an index (Way, Connect, Model, Character, Name): one step at a time, Back and Next in one place, Other ways under the main path, and errors, warnings and next steps as guide cards with a drawing that acts the step out. Claude has exactly three ways, run by Foundation itself: Claude account on this computer (the server starts Claude Code on the sign-in this computer already has; not a connection to a Claude Code window you have open), API key (straight to Anthropic, on the key's credits) and Federated identity (the organization's sign-in; the server's reason, and a stub says it's a stub, when it isn't set up). A T3 session is the other kind: T3 Code runs Claude, ChatGPT, Gemini, Kimi, DeepSeek or a local model, on whatever that agent is signed in to in T3. Each way shows how it stands: a dot (ok, warn, none) and the server's words. The key is a password field that is emptied the moment it is sent; stored, it is ••••last4 in the code face with Replace and Forget…, which asks in place on a bad-tinted well. The model is a list newest first, the newest marked Latest, with a dim line saying whether it is live from Anthropic or built in. A Claude Code you run yourself is an MCP client acting as you: Create a token, and the ready-to-paste command appears once, with Copy. Keys and tokens are a person's, so nothing here is violet. At 260, 400 and 560 px.">
         <AgentSetupDemo />
       </Section>
 
@@ -1788,7 +1860,7 @@ function DesignSections() {
       <Section title="A run, step by step" note="2026-12-02, Josh: “a little more space between steps and paragraphs will make it easier to read.” The agent's pane shows its last run as a thread of steps (Thinking, under the seat): each thought and answer in the paragraphs it wrote (a blank line starts one; 8 px between them, at 1.6 line height), each step 16 px from the next on the thread. The chain behind the grid takes the same paragraphs, its capsules 12 px apart.">
         <TraceSpecimen />
       </Section>
-      <Section title="Trail on the grid" note="2026-12-05, Josh: “I don't see them visualize that they worked on something, even if it is visual that fades with time, or leave notes.” Every card an agent read, changed or made carries its mark: a 2 px trace along the card's left edge and, in the margin, a 24 px chip in that agent's crew colour with an eye (read, dashed ring), a pen (changed) or a spark (made, filled), told apart by shape. Marks fade in steps by age, set on a one-minute clock and never animated: under 5 min full, under an hour 70 %, under a day 40 %, under a week 15 %, then gone. Three agents on a card, then +n. Rolled over: who, what, when; your own run offers See the run. Pressed: that one run's steps, numbered in the order it took them along a dotted line in its colour, no arrows. A margin note (leave_note) is a tab on the card's right edge with the agent's initial and its first words; pressed, it opens in place. Far out only the trace shows; Agents' marks in the grid's ⓘ pane turns them off. On tokens only.">
+      <Section title="Trail on the grid" note="2026-12-05, Josh: “I don't see them visualize that they worked on something, even if it is visual that fades with time, or leave notes.” Every card an agent read, changed or made carries its mark: a 2 px trace along the card's left edge and, in the margin, a 24 px chip in that agent's crew colour with an eye (read, dashed ring), a pen (changed) or a spark (made, filled), told apart by shape. Marks fade in steps by age, set on a one-minute clock and never animated: under 5 min full, under an hour 70 %, under a day 40 %, under a week 15 %, then gone. Three agents on a card, then +n. Rolled over: who, what, when; your own run offers See the run. Pressed: that one run's steps, numbered in the order it took them along a dotted line in its colour, no arrows. Notes on a card (a person's from its menu, an agent's leave_note) are a glass pill of faces and a count, with no coloured edge anywhere: inside a picture, a pile, a video or any media card at its bottom right (yours is your photo; a dot for one you haven't opened), hung under any other card; pressed, a glass thread opens beside a media card or under any other, with a line to add the next. Far out only the trace shows; Agents' marks in the grid's ⓘ pane turns them off. On tokens only.">
         <TrailMarksDemo />
       </Section>
 
@@ -2046,6 +2118,42 @@ function MachineUseDemo() {
               <div className="machine-watching">View only: you're watching</div>
             </div>
             <IoLines ins={[]} outs={[]} now={now} viewer />
+          </div>
+        </div>
+      </div>
+      {/* a hosted app's machine (hosted/<name>, MachineHosted.tsx): before Start, and serving with a list out and one in */}
+      <div className="adapt-row">
+        <div className="frame-card live-specimen" style={{ width: 400, height: 360 }}>
+          <div className="machine-body is-absent">
+            {/* before Start: the hero, then what it will take and give, each list beside its bay (2026-12-13) */}
+            <div className="machine-hosted-before">
+              <HostedStart m={{ image: "node:22-bookworm" }} h={{ app: "creation", title: "Creation", port: 1420, state: "ready" }} engine="Kiri" viewer={false} />
+              <HostedLines
+                h={{ app: "creation", title: "Creation", port: 1420, state: "ready" }}
+                lists={{ out: HOSTED_SPECIMEN[0].out, in: HOSTED_SPECIMEN[0].in }}
+                now={now}
+                viewer
+                pulled={() => []}
+                wiredIn={() => []}
+                tables={[]}
+                page={{ name: "Creation" }}
+              />
+            </div>
+          </div>
+        </div>
+        <div className="frame-card live-specimen" style={{ width: 640, height: 360 }}>
+          <div className="machine-body is-running">
+            {head("terminal")}
+            <HostedLines
+              h={{ app: "creation", title: "Creation", port: 1420, state: "serving", sent: { list: "recipes", rows: 3, at: now - 40_000, ok: true, said: "1 recipe values" } }}
+              lists={{ out: HOSTED_SPECIMEN[0].out, in: HOSTED_SPECIMEN[0].in }}
+              now={now}
+              viewer={false}
+              pulled={(n) => (n === "recipes" ? [{ link: "l1", name: "Recipes · from Creation" }] : [])}
+              wiredIn={(n) => (n === "recipes" ? [{ link: "l2", name: "Recipes · from Creation" }] : [])}
+              tables={[{ id: "t1", name: "Recipes · from Creation" }]}
+              page={{ name: "Creation", link: "l3", address: "http://127.0.0.1:41944" }}
+            />
           </div>
         </div>
       </div>
@@ -2402,11 +2510,7 @@ function NoteDemo() {
     <div className="adapt-row note-demo">
       <div className="oncall-cell">
         {box(false)}
-        <div className="effect-label">At rest</div>
-      </div>
-      <div className="oncall-cell">
-        {box(true)}
-        <div className="effect-label">Writing: the caret is in bold text; the two As set the note's text size</div>
+        <div className="effect-label">At rest: the words alone on the note's paper. Writing in it, its bar and its formatting tray come out as one carrier (Using a card)</div>
       </div>
       <div className="oncall-cell">
         <div className="rich-kinds is-specimen" role="menu" aria-label="Text style">
@@ -3063,11 +3167,55 @@ function CouncilDemo() {
       <div data-design-council-main style={{ display: "flow-root" }}>
         <CouncilView title="Supply" kind="section" seats={seats} ghost={others[3]} canAsk onSay={() => {}} onAdd={() => {}} onAbout={() => {}} onPanel={() => {}} onClose={() => {}} inline />
       </div>
+      {/* 2026-12-10 (Josh): two agents working together face each other, their thoughts one conversation between them */}
       {/* the step's act, from the tool: an eye and a thinking figure for a read, a pen and a working one for a write (2026-12-04) */}
-      <div className="f-eyebrow update-demo-label">A step that reads (an eye; the figure thinks) and a step that writes (a pen; it works): the server says which, from the tool. Between steps, the dots</div>
-      <div data-design-council-acts style={{ display: "flex", gap: "var(--space-6)", flexWrap: "wrap" }}>
-        <CouncilView title="Supply" kind="section" seats={[{ ...seats[0]!, id: "read", doing: "reading “Parts”", act: "read", mood: "thinking" }]} canAsk onSay={() => {}} onAbout={() => {}} onPanel={() => {}} inline />
-        <CouncilView title="Supply" kind="section" seats={[{ ...seats[0]!, id: "write", doing: "changing “Parts”", act: "write", mood: "working" }]} canAsk onSay={() => {}} onAbout={() => {}} onPanel={() => {}} inline />
+      <div className="f-eyebrow update-demo-label">Working together: the one called in stands beside its lead, the two turn to face each other, and their thoughts are one conversation between them, each on its own side. A step that reads is an eye that looks about (the figure thinks), one that writes a pen that writes (it works): the server says which, from the tool; between steps, the dots</div>
+      <div data-design-council-pair data-design-council-acts style={{ display: "flow-root" }}>
+        <CouncilView
+          title="Supply"
+          kind="section"
+          seats={[
+            { ...seats[0]!, id: "pair-lead", doing: "reading “Parts”", act: "read", mood: "thinking", plan: null, thought: undefined },
+            { ...seats[2]!, id: "pair-help", name: "Kimi", status: "working", mood: "working", leadName: "Garnet", hue: 3, crewId: "demo-kimi", doing: "changing “Parts”", act: "write", thought: "Three suppliers quote in weeks; I'll put them in days so the column sorts.", started: Date.now() - 30_000, plan: { goal: "Lead times for the parts", steps: [{ text: "Ask FactoryForm", status: "done" }, { text: "Fill the column", status: "active" }] } },
+          ]}
+          canAsk
+          onSay={() => {}}
+          onAbout={() => {}}
+          onPanel={() => {}}
+          inline
+        />
+      </div>
+      {/* the chain itself, at each state: the goal and its ring, the work's icon, a thought, the history folded at the top */}
+      <div className="f-eyebrow update-demo-label">The thoughts over a tag: two or three at a time (the goal, the work under way with an icon that moves the way the work does, a line of reasoning, a look at the card it is on), the newest nearest the tag; the older ones fold into the history at the top, which opens the whole thought process</div>
+      <div className="design-thoughts" data-design-thoughts style={{ ["--crew" as string]: "var(--color-crew-0)" }}>
+        {[
+          {
+            label: "at work",
+            folded: 5,
+            shown: [
+              { kind: "goal" as const, key: "g", at: 0, goal: plan.goal, done: 2, total: 5, step: "Add a table of parts" },
+              { kind: "work" as const, key: "w", at: 1, act: "write" as const, text: "adding a table of parts" },
+              { kind: "think" as const, key: "t", at: 2, text: thought },
+            ],
+          },
+          { label: "reading", folded: 2, shown: [{ kind: "work" as const, key: "w", at: 1, act: "read" as const, text: "reading “Parts”" }, { kind: "think" as const, key: "t", at: 2, text: "Twelve parts have no supplier yet." }] },
+          { label: "starting", folded: 0, shown: [{ kind: "end" as const, key: "e", at: 0, status: "pending" as const }] },
+          { label: "done", folded: 7, shown: [{ kind: "goal" as const, key: "g", at: 0, goal: plan.goal, done: 5, total: 5 }, { kind: "end" as const, key: "e", at: 1, status: "done" as const }] },
+          { label: "what it said back", folded: 0, shown: [{ kind: "answer" as const, key: "a", at: 0, text: "Short of three: the stator laminations, the M4 rotor bolts and the Hall sensor boards." }] },
+        ].map((c) => (
+          <div key={c.label} className="design-thoughts-cell">
+            <div className="council-head design-thoughts-head">
+              <ThoughtChain shown={c.shown} folded={c.folded} status="working" label={c.label} onHistory={() => {}} onAnswer={() => {}} />
+              <span className="council-bar f-paper design-thoughts-tag">
+                <span className="council-bar-who">
+                  <ProviderMark provider="claude" size={22} />
+                  <b className="council-mark-name">Garnet</b>
+                </span>
+              </span>
+            </div>
+            <span className="f-eyebrow">{c.label}</span>
+          </div>
+        ))}
       </div>
       {/* pressed: the bar stays as it is and the line to that agent is a pill of its own under it (2026-11-26) */}
       <div className="f-eyebrow update-demo-label">Pressed: its pill opens into the line to it, from its top-left corner (at work, the line comes in under the bar)</div>
@@ -3091,10 +3239,8 @@ function CouncilDemo() {
           ])}
         />
       </div>
-      <div className="f-eyebrow update-demo-label">The run card: starting, the plan with its reasoning, done</div>
+      <div className="f-eyebrow update-demo-label">The run card, in the agent's pane and the agents panel: the plan with its reasoning, done</div>
       <div className="design-council-run" style={{ ["--crew" as string]: "var(--color-crew-0)" }}>
-        <RunCard run={{ status: "pending" }} variant="seat" />
-        <RunCard run={{ status: "working", doing: "reading the board" }} variant="seat" />
         <RunCard run={{ status: "working", doing: "adding a table of parts", plan, thought, started: Date.now() - 84_000 }} variant="full" />
         <RunCard run={{ status: "done" }} variant="row" />
       </div>
@@ -3214,20 +3360,21 @@ function WireDemo() {
         <g mask="url(#demo-tun)">
           <path className="pipe-lane" d={polyline(forward)} />
           <path className="pipe-wire" d={polyline(forward)} />
-          <path className="pipe-pulse" d={polyline(forward)} />
+          <path className="pipe-pulse" pathLength={100} d={polyline(forward)} />
         </g>
         <path className="pipe-terminal" d={t.terminals} />
       </g>
       <g className="pipe is-live" style={{ ["--wire-tone" as string]: "var(--color-pulse)", ["--pipe-opacity" as string]: 1 }}>
         <path className="pipe-lane" d={polyline(back)} />
         <path className="pipe-wire" d={polyline(back)} />
-        <path className="pipe-pulse" d={polyline(back)} />
+        <path className="pipe-pulse" pathLength={100} d={polyline(back)} />
       </g>
     </svg>
   );
 }
 
-/** A wire's three routes (shell/wireWay.ts), each holding a value: the card a wire leaves decides its dash. */
+/** A wire's three routes (shell/wireWay.ts), each holding a value and brought forward: one solid highway each, its data
+ *  running (2026-12-11: no dots, no dashes; the route is said in the tooltip). */
 function WireWaysDemo() {
   const rows: { y: number; from: { panel?: string; logic?: { op: string } }; label: string }[] = [
     { y: 30, from: {}, label: "A note, a table, a node · " + WAY_WORDS.grid },
@@ -3246,9 +3393,10 @@ function WireWaysDemo() {
             <g key={r.y}>
               <rect x={14} y={r.y - 16} width={48} height={32} rx={6} className="wire-demo-card" />
               <rect x={278} y={r.y - 16} width={48} height={32} rx={6} className="wire-demo-card" />
-              <g className="pipe is-live" data-way={wayOf(r.from)} style={{ ["--wire-tone" as string]: "var(--viz-2)", ["--pipe-opacity" as string]: 1 }}>
+              <g className="pipe is-live is-picked" data-way={wayOf(r.from)} style={{ ["--wire-tone" as string]: "var(--viz-2)", ["--pipe-opacity" as string]: 1 }}>
                 <path className="pipe-lane" d={d} />
                 <path className="pipe-wire" d={d} />
+                <path className="pipe-pulse" pathLength={100} d={d} />
               </g>
               <text x={170} y={r.y - 10} textAnchor="middle" className="wire-states-label">
                 {r.label}
@@ -3324,7 +3472,7 @@ function WireStatesDemo() {
               <g className={`pipe${r.cls}`} style={{ ["--wire-tone" as string]: "var(--viz-2)", ["--pipe-opacity" as string]: 1 }}>
                 <path className="pipe-lane" d={d} />
                 <path className="pipe-wire" d={d} />
-                <path className="pipe-pulse" d={d} />
+                <path className="pipe-pulse" pathLength={100} d={d} />
               </g>
               <text x={170} y={r.y - 10} textAnchor="middle" className="wire-states-label">
                 {r.label}
@@ -3365,7 +3513,7 @@ function AppSectionsDemo() {
         <g key={i} className="pipe is-live" style={{ ["--wire-tone" as string]: i ? "var(--viz-3)" : "var(--color-pulse)", ["--pipe-opacity" as string]: 1 }}>
           <path className="pipe-lane" d={polyline(pts)} />
           <path className="pipe-wire" d={polyline(pts)} />
-          <path className="pipe-pulse" d={polyline(pts)} />
+          <path className="pipe-pulse" pathLength={100} d={polyline(pts)} />
         </g>
       ))}
     </svg>
@@ -3960,10 +4108,10 @@ const DEMO_FOLDED = sectionTools({ id: "demo", name: "Notes" } as Section, { hos
 const DEMO_SCREENS: ScreenChecks = {
   available: true,
   note: "2 of 3 on the tailnet now",
-  self: { state: "off", note: "Screen sharing is off. Windows needs a VNC server (TightVNC)." },
+  self: { state: "off", note: "Screen sharing is off. Windows needs a VNC server (TigerVNC)." },
   peers: {
     a: { state: "ready", note: "Screen sharing is on: a Tailnet · Remote card can open it." },
-    b: { state: "rdp", note: "Windows Remote Desktop is on, but Foundation opens screens over VNC: install TightVNC on it too." },
+    b: { state: "rdp", note: "Windows Remote Desktop is on, but Foundation opens screens over VNC: install TigerVNC's server on it too." },
     c: { state: "offline", note: "Josh’s MacBook Pro is offline on the tailnet. Wake it to check." },
   },
 };
@@ -3979,3 +4127,222 @@ const DEMO_TAILNET: Tailnet = {
     { id: "c", name: "Josh’s MacBook Pro", dns: "joshs-macbook-pro.tail0.ts.net", os: "macOS", online: false },
   ],
 };
+
+/**
+ * A section's head and foot (2026-12-10, Josh: "remove the ribbon element and make it one line again, but keep the slight
+ * zoom effect", then "make it trigger on the drop down icon on the top right side"): the same markup SectionView and SectionTools draw, static. One line of tools on the head; on a narrow
+ * section what it can spare folds into ⋯; the foot's VM opens its menu.
+ */
+function SectionRibbonSpecimens() {
+  const t = (glyph: React.ReactNode, cls = "") => <span className={"sec-tool " + cls}>{glyph}</span>;
+  const head = (more?: boolean) => (
+    <div className="section-head">
+      <div className="sec-layout">
+        <span className="sec-tool sec-layout-more">
+          <LayoutGlyph />
+        </span>
+        <div className="sec-layout-items">
+          {t("◫")}
+          {t("⬓")}
+          {t(<FitGlyph />)}
+          {t("▦")}
+        </div>
+      </div>
+      <div className="section-tools">
+        <div className="sec-group sec-add">
+          {t("⊞")}
+          {t("◍")}
+          {t("¶")}
+          {t("T")}
+          {!more && t(<MicGlyph size={14} />)}
+          {!more && t("⇪")}
+          {more && (
+            <span className="sec-tool sec-more is-on">
+              <MoreGlyph />
+              <span className="sec-more-n">2</span>
+            </span>
+          )}
+        </div>
+        <div className="sec-group sec-meta">
+          <span className="section-rest">
+            <span className="sec-agents-chip">
+              <CouncilGlyph size={14} />
+              Council
+            </span>
+            <span className="sec-agents-chip sec-neuron-chip">
+              <NeuronGlyph size={16} />
+              In · out
+            </span>
+          </span>
+        </div>
+        <div className="sec-group sec-ends">
+          <span className="sec-word sec-archive">
+            <ArchiveGlyph />
+            Archive
+          </span>
+          <span className="sec-word sec-delete">
+            <TrashGlyph />
+            Delete
+          </span>
+        </div>
+      </div>
+    </div>
+  );
+  const section = (w: number, h: number, name: string, place: string, more?: boolean) => (
+    <div className="section-card oncall-static oncall-section is-chrome-open has-foot-out" style={{ width: w, height: h }} data-chrome="open">
+      <div className="section-header" style={{ height: 42 }}>
+        <span className="section-name">{name}</span>
+        <span className="section-coords">{place}</span>
+        <span className="section-count">3</span>
+        <div className="sec-face-tools">
+          <span className="sec-face-btn sec-menu is-on">
+            <SectionToolsGlyph />
+          </span>
+        </div>
+      </div>
+      {head(more)}
+      <div className="section-foot is-out">
+        <span className="sec-foot-tool">
+          <span className="sec-foot-glyph">
+            <VmGlyph />
+          </span>
+          VM
+        </span>
+        <span className="sec-foot-tool">
+          <span className="sec-foot-glyph">◳</span>Open an app
+        </span>
+      </div>
+    </div>
+  );
+  return (
+    <>
+      <div className="oncall-cell">
+        {section(960, 240, "Design", "B1")}
+        <div className="effect-label">
+          A press on its menu, top right (only the menu; the pointer resting on it puts nothing out): the head pushes in from the panel's
+          top, one line (its shape · what you add · its marks · Archive and Delete), and the foot from its bottom, both inside the section; what's on
+          it zooms out from its top a little, no further than 98% (what's left runs under the foot), easing in and settling, no spring. The menu again, or
+          Esc, puts it away
+        </div>
+      </div>
+      <div className="oncall-cell">
+        {section(560, 220, "Notes", "C1", true)}
+        <div className="tool-sheet is-static" role="menu" aria-label="More tools for Notes">
+          <ToolSheetBody title="Notes" tools={DEMO_FOLDED.slice(0, 2)} onPick={() => {}} />
+        </div>
+        <div className="effect-label">
+          Narrow: under 760 px its shape folds to one press, and what it can spare (lowest first) folds into <b>⋯</b>, a sheet on the screen of
+          tiles with a picture and a sentence each
+        </div>
+      </div>
+      <div className="oncall-cell">
+        <div className="tool-sheet vm-menu is-static" role="menu" aria-label="VM for Lab">
+          <VmMenuBody choices={VM_CHOICES} onPick={() => {}} apps={HOSTED_SPECIMEN} />
+        </div>
+        <div className="effect-label">
+          The foot's <b>VM</b>, pressed: Docker, Kiri or QEMU, lightest first, each with its weight in the machines' moss, or a tailnet computer; and
+          the apps a machine can host. Nothing starts until a person presses Start
+        </div>
+      </div>
+    </>
+  );
+}
+
+/** the bottom bar's three places, still (shell/GridToolbar.tsx draws the live one): far out, a section in use, a card picked */
+function ToolbarSpecimens() {
+  const places: Array<{ name: string; tools: Array<[string, string]> }> = [
+    { name: "far out", tools: [["⊕", "A new section"], ["▦", "See the whole grid"], ["▷", "Present"]] },
+    { name: "a section", tools: [["≡", "The section's tools"], ["⌬", "Neuron view"], ["⤢", "Fill the screen with it"]] },
+    { name: "a card", tools: [["✥", "Free float"], ["⌬", "Neuron view"], ["⤢", "Full screen"]] },
+  ];
+  const btn = (g: string, label: string) => (
+    <span key={label} className="tool-btn" aria-label={label} data-tip={label}>
+      <span className="tool-glyph" aria-hidden>
+        {g}
+      </span>
+    </span>
+  );
+  return (
+    <div className="design-hud" data-design-hud style={{ display: "grid", gap: 12 }}>
+      {places.map((pl, i) => (
+        <div key={pl.name} className="hud" style={{ position: "relative", inset: "auto", left: 0, right: 0 }} data-design-place={pl.name}>
+          <div className="hud-left">
+            <span className="hud-round hud-search f-glass" aria-label="Search">
+              <SearchGlyph size={16} />
+            </span>
+          </div>
+          <div className="tool-pill f-glass">
+            <div className="tool-run is-place">
+              <div className="tool-run-in">{pl.tools.map(([g, l]) => btn(g, l))}</div>
+            </div>
+            <span className="tool-sep" />
+            <div className="tool-run is-bar">{DEFAULT_BAR.map((id) => btn(GRID_TOOLS[id].glyph, GRID_TOOLS[id].label))}</div>
+            <span className="tool-sep" />
+            <div className="tool-run is-favs">{i === 2 ? [btn(GRID_TOOLS.table.glyph, "Table"), btn(GRID_TOOLS.voice.glyph, "Voice note")] : <span className="tool-btn is-empty"><span className="tool-glyph">☆</span></span>}</div>
+          </div>
+          <div className="hud-right">
+            <span className="hud-talk f-glass">
+              <MicGlyph size={15} />
+              <span className="f-kbd">Space</span>
+            </span>
+            <span className="hud-round f-glass" aria-label="More">
+              <svg width="16" height="16" viewBox="0 0 16 16" aria-hidden fill="currentColor">
+                <circle cx="3.5" cy="8" r="1.3" />
+                <circle cx="8" cy="8" r="1.3" />
+                <circle cx="12.5" cy="8" r="1.3" />
+              </svg>
+            </span>
+            <span className="hud-round hud-council f-glass" aria-label="Council">
+              <CouncilGlyph />
+              <span className="hud-council-n">3</span>
+            </span>
+          </div>
+        </div>
+      ))}
+    </div>
+  );
+}
+
+/** cards on a specimen section, in cells: a note, a big picture, a table (content px from lib/cellGrid.ts) */
+const SPEC_CARDS: Item[] = [
+  { id: "note", w: 3, h: 2, at: { c: 0, r: 0 } },
+  { id: "pic", w: 6, h: 4, at: { c: 4, r: 0 } },
+  { id: "table", w: 5, h: 3, at: { c: 0, r: 2 } },
+];
+const SPEC_LAYOUTS: { label: string; layout?: SectionLayout; open?: boolean; carry?: { id: string; w: number; h: number; to: GridPlace } }[] = [
+  {
+    label:
+      "Cells, being set: the button beside Grid / Free opens Across (Auto, or 4, 6, 8, 12 cells across the section), Gap and Tidy. Each pick lays the cards out at once for everyone, and while it is open every cell shows: here eight across, each card on whole cells",
+    layout: { columns: 8 },
+    open: true,
+  },
+  {
+    label: "A small card carried onto the big picture: it can't move a bigger card, so it lands in the nearest cells that cover none bigger than itself, and Lands here says where",
+    carry: { id: "new", w: 2, h: 2, to: { c: 6, r: 1 } },
+  },
+  { label: "Airy: the same cards, cells 28 apart", layout: { gap: 28 } },
+];
+
+/** a section's cells laid out by its own rules (lib/cellGrid.ts), with the cards drawn where they stand */
+function SpecLattice({ items, height, layout, carry }: { items: Item[]; height: number; layout?: SectionLayout; carry?: { id: string; w: number; h: number; to: GridPlace } }) {
+  const grid = gridSpec(0, 1500, layout);
+  let cells = arrange(items, grid.cols);
+  let landing = null;
+  if (carry) {
+    const r = carryTo(cells, carry.id, carry, carry.to, grid.cols);
+    cells = r.cells;
+    landing = rectOf(r.at, grid);
+  }
+  const note = firstFree([...cells.values()], grid.cols, 3, 2);
+  const lattice: Lattice = { mode: "grid", grid, carry: landing, next: rectOf({ ...note, w: 3, h: 2 }, grid) };
+  return (
+    <>
+      <FlowLattice lattice={lattice} height={height} shown />
+      {[...cells].map(([id, c]) => {
+        if (id === carry?.id) return null;
+        const r = rectOf(c, grid);
+        return <div key={id} className="design-lattice-card" style={{ left: 28 + r.x, top: 28 + r.y, width: r.w, height: r.h }} />;
+      })}
+    </>
+  );
+}

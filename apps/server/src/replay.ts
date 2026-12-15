@@ -25,7 +25,8 @@ import { randomBytes } from "node:crypto";
 import { boardMaps, encodeTake, logActivity, noteTextOf, REPLAY_CARD, tableCellsOf, uid, type ObjectDoc, type PanelDoc, type ReplayTimeline, type TakeFrames, type UserInfo, type CursorSample } from "@foundation/protocol";
 import { all, db, one, run } from "./db.ts";
 import { editBoard, getBoard, listBoards, onBoardUpdate, socketUserId } from "./boards.ts";
-import { onHuddleSession, readSession, sessionFor, type HuddleSession } from "./huddles.ts";
+import { onHuddleSession, readSession, recordedPortals, sessionFor, type HuddleSession } from "./huddles.ts";
+import { isPrivateMeeting } from "./meetingAccess.ts";
 import { HttpError, readJson, type Router } from "./http.ts";
 import { requireUser } from "./auth.ts";
 import { canSeeBoard } from "./members.ts";
@@ -164,6 +165,7 @@ function cursorsNow(boardId: string): CursorSample["who"] {
 function sampleCursors(c: Capture) {
   try {
     const who = cursorsNow(c.board);
+    who.push(...recordedPortals(c.session));
     const key = JSON.stringify(who);
     if (key === c.lastCursors) return;
     c.lastCursors = key;
@@ -382,11 +384,16 @@ export function timelineFor(user: UserInfo, sessionId: string): ReplayTimeline |
 }
 
 /** a take for this person: 404 when they can't see its session, 403 when they can but not its grid */
-export function takeFor(user: UserInfo, takeId: string): TakeFrames {
+function authorizedTake(user: UserInfo, takeId: string) {
   const t = takeRow(takeId);
-  if (!t || !sessionFor(user, t.session_id)) throw new HttpError(404, "no such take");
+  const session = t && sessionFor(user, t.session_id);
+  if (!t || !session) throw new HttpError(404, "no such take");
   if (!canSeeBoard(user, t.board_id)) throw new HttpError(403, "This was kept on a grid you can't open: the conversation is yours to replay, the grid isn't");
-  return readTake(takeId)!;
+  return { frames: readTake(takeId)!, session };
+}
+
+export function takeFor(user: UserInfo, takeId: string): TakeFrames {
+  return authorizedTake(user, takeId).frames;
 }
 
 // ---------- what changed on the grid, in words (the agents' timeline) ----------
@@ -509,6 +516,8 @@ export function addReplayCard(boardId: string, by: { userId: string; actor: stri
   if (!user) throw new HttpError(403, "A replay belongs to the people who can see the session: this caller isn't one");
   const s = sessionFor(user, p.session);
   if (!s) throw new HttpError(404, "no such session");
+  if (s.home !== "chat" && isPrivateMeeting(s.board_id, s.huddle_id))
+    throw new HttpError(403, "Open this private meeting from the timeline or archive. Its replay cannot be posted to a shared Grid.");
   if (!listBoards().some((b) => b.id === boardId) || !canSeeBoard(user, boardId)) throw new HttpError(404, "No such grid");
   if (!canWrite(user.id, boardId)) throw new HttpError(403, "View only: you can't put a card on that grid");
   const ch = s.home === "chat" && s.channel ? getChannel(s.channel) : undefined;
@@ -574,9 +583,10 @@ export function placeFile(boardId: string, by: { userId: string; actor: string; 
 
 export function replayRoutes(r: Router) {
   r.get("/api/replay/takes/:id", (req, res) => {
-    const frames = takeFor(requireUser(req), req.params.id);
+    const { frames, session } = authorizedTake(requireUser(req), req.params.id);
+    const cacheable = frames.head.to && session.home !== "chat" && !isPrivateMeeting(session.board_id, session.huddle_id);
     const body = Buffer.from(encodeTake(frames));
-    res.writeHead(200, { "content-type": "application/octet-stream", "content-length": String(body.length), "cache-control": frames.head.to ? "private, max-age=3600" : "no-store" });
+    res.writeHead(200, { "content-type": "application/octet-stream", "content-length": String(body.length), "cache-control": cacheable ? "private, max-age=3600" : "no-store" });
     res.end(body);
     return undefined;
   });

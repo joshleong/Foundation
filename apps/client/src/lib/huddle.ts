@@ -25,7 +25,8 @@
  * One screen share at a time (the server arbitrates): a second video track on
  * its own MediaStream, announced first so receivers know which stream is the
  * screen. Agents seated in the room answer what's said to them: every client
- * speaks the answer aloud itself (speechSynthesis), which can be muted.
+ * plays the same generated clip for a voiced grid seat. Legacy ChatForm
+ * seats without a voice setting use the browser's speech synthesis.
  *
  * One joined room at a time (module singleton), so a call survives moving
  * around Foundation; watch rooms belong to whatever is on screen.
@@ -36,12 +37,19 @@
  */
 
 import { useSyncExternalStore } from "react";
-import type { HuddleLine, HuddleWire } from "@foundation/protocol";
+import type { HuddleLine, HuddleWire, MeetingPortal, MeetingSeat } from "@foundation/protocol";
 import { api, openSocket, uploadFile } from "./api";
+import { playVoice } from "./meetingAudio";
+import { startWhisper } from "./meetingSpeech";
 import { withWebmDuration } from "../utils/webmDuration";
+import { canRelay, receiveRelay, sendRelay } from "./meetingRelay";
 import { loadChoice, openLocal, openOne, saveChoice, type DeviceKind, type DeviceState } from "./media";
 
+export type DeviceChoiceOnJoin = { mic: boolean; cam: boolean; transcription?: "browser" | "whisper" | "off" };
+
 export interface PeerView {
+  relay?: boolean;
+  relayed?: boolean;
   id: string;
   name: string;
   color: string;
@@ -56,13 +64,11 @@ export interface PeerView {
   state: RTCPeerConnectionState | "new";
 }
 
-export interface AgentSeat {
-  name: string;
-  by: string;
-  state: "listening" | "thinking" | "talking";
-}
+export type AgentSeat = MeetingSeat;
 
 export interface RoomView {
+  relay?: boolean;
+  relayError?: string;
   status: "connecting" | "live" | "closed" | "error";
   error?: string;
   you?: string;
@@ -79,7 +85,7 @@ export interface RoomView {
   recording: { by: string } | null;
   recordingSelf: boolean;
   uploads: number;
-  speech: "on" | "off" | "unsupported" | "blocked" | "test";
+  speech: "on" | "off" | "unsupported" | "blocked" | "test" | "disabled" | "unavailable";
   /** who shares a screen now (one at a time) */
   sharing: { id: string; by: string; stream?: string } | null;
   /** my own shared screen */
@@ -104,6 +110,8 @@ export interface HuddleMeta {
 }
 
 interface Peer extends PeerView {
+  receiver?: ReturnType<typeof receiveRelay>;
+  relayedStream?: MediaStream;
   pc: RTCPeerConnection | null;
   polite: boolean;
   makingOffer: boolean;
@@ -136,19 +144,27 @@ type Recorder = { rec: MediaRecorder; chunks: Blob[]; startedAt: number; t0: num
 export class HuddleRoom {
   private ws: WebSocket | null = null;
   private peers = new Map<string, Peer>();
+  private portals = new Map<string, MeetingPortal>();
+  private portalListeners = new Set<(id: string) => void>();
+  private portalTimer?: ReturnType<typeof setTimeout>;
   private subs = new Set<() => void>();
   private view: RoomView;
   private ice: RTCIceServer[] = [];
   private speechRec: SpeechRec | null = null;
+  private transcription: DeviceChoiceOnJoin["transcription"];
+  private stopWhisper?: () => void;
   private captionTimers = new Map<string, ReturnType<typeof setTimeout>>();
   private lastCaption = 0;
   private recorders = new Map<Recorder["kind"], Recorder>();
+  private recordingSession?: string;
   private stopFake: (() => void) | null = null;
   private stopFakeScreen: (() => void) | null = null;
   private shareWait: { resolve: () => void; reject: (e: Error) => void } | null = null;
   private screenSenders = new Map<string, RTCRtpSender[]>();
   private signals: Promise<void> = Promise.resolve();
   private closed = false;
+  private relayRequested = false;
+  private stopRelay?: () => void;
   /** the stream peers receive my tracks on: one id for the whole call, so a track added later joins the same stream on their side */
   private sendStream: MediaStream | null = null;
   /** a track whose device went away: its senders still hold it, so the next one replaces it */
@@ -196,36 +212,47 @@ export class HuddleRoom {
     return () => this.subs.delete(fn);
   };
   snapshot = () => this.view;
+  /** The host may use its own TURN credentials. They never go to a guest. */
+  guestIce() { return this.ice.slice(); }
   private emit(patch: Partial<RoomView> = {}) {
     this.view = {
       ...this.view,
       ...patch,
-      peers: [...this.peers.values()].map(({ id, name, color, sending, muted, camOff, noRec, stream, screen, state }) => ({ id, name, color, sending, muted, camOff, noRec, stream, screen, state })),
+      peers: [...this.peers.values()].map(({ id, name, color, sending, muted, camOff, noRec, stream, screen, state, relay, relayedStream }) => ({
+        id, name, color, sending, muted, camOff, noRec, screen, relay,
+        relayed: !!relayedStream, stream: relayedStream ?? stream, state: relayedStream ? "connected" as const : state,
+      })),
     };
     for (const fn of this.subs) fn();
   }
 
   // ---------- lifecycle ----------
 
-  async start(opts: { recording?: boolean } = {}) {
+  async start(opts: { recording?: boolean; devices?: DeviceChoiceOnJoin } = {}) {
     if (this.sending) {
       // each device on its own: a missing or refused camera never costs the microphone, and the
       // call goes ahead with whatever works (the device chip says what didn't, and asks again)
       let tracks: MediaStreamTrack[];
       let mic: DeviceState;
       let cam: DeviceState;
+      const devices = opts.devices ?? { mic: true, cam: true };
+      this.transcription = devices.transcription;
       if (fakeCam) {
         tracks = this.fakeStream().getTracks();
         mic = { state: "on", label: "Test tone" };
         cam = { state: "on", label: "Test camera" };
-      } else ({ tracks, mic, cam } = await openLocal({ mic: true, cam: true }));
+        for (const t of tracks) t.enabled = t.kind === "audio" ? devices.mic : devices.cam;
+      } else if (!devices.mic && !devices.cam) {
+        tracks = [];
+        mic = cam = { state: "off" };
+      } else ({ tracks, mic, cam } = await openLocal(devices));
       if (this.closed) {
         for (const t of tracks) t.stop();
         return;
       }
       this.sendStream = new MediaStream(tracks);
       for (const t of tracks) this.watchTrack(t.kind === "audio" ? "mic" : "cam", t);
-      this.emit({ local: new MediaStream(tracks), mic, cam, muted: mic.state !== "on", camOff: cam.state !== "on" });
+      this.emit({ local: new MediaStream(tracks), mic, cam, muted: !devices.mic || mic.state !== "on", camOff: !devices.cam || cam.state !== "on" });
     }
     // the transcript so far (the live session, if there is one)
     api<{ sessions: Array<{ ended_at: number | null; lines: HuddleLine[] }> }>(`/api/huddles/${this.huddleId}?board=${encodeURIComponent(this.board)}`)
@@ -238,16 +265,20 @@ export class HuddleRoom {
     void this.connect();
     if (this.sending) {
       this.startSpeech();
-      if (opts.recording) this.startRecorder("camera");
+      // A Grid card is editable. Only the room's authenticated recording signal starts the camera recorder.
+      if (this.board === "chat" && opts.recording) this.startRecorder("camera");
     }
   }
 
   private async connect() {
     let ws: WebSocket;
     try {
-      ws = await openSocket(`/huddle/${encodeURIComponent(this.board)}/${encodeURIComponent(this.huddleId)}`, `send=${this.sending ? 1 : 0}`);
+      ws = await openSocket(`/huddle/${encodeURIComponent(this.board)}/${encodeURIComponent(this.huddleId)}`, `send=${this.sending ? 1 : 0}&sessionMedia=1`);
     } catch {
-      if (!this.closed) this.emit({ status: "error", error: "Couldn't reach the server" });
+      if (!this.closed) {
+        this.stop();
+        this.emit({ status: "error", error: "Couldn't reach the server" });
+      }
       return;
     }
     if (this.closed) return void ws.close();
@@ -255,8 +286,11 @@ export class HuddleRoom {
     ws.onmessage = (e) => void this.onWire(JSON.parse(String(e.data)) as HuddleWire);
     ws.onclose = (e) => {
       if (this.closed) return;
+      this.stop();
       if (e.code === 4410 || this.view.ended) return this.emit({ status: "closed", ended: true, error: "This huddle has ended" });
-      if (e.code === 4403) return this.emit({ status: "error", error: "This huddle belongs to a conversation you're not in" });
+      if (e.code === 4403) return this.emit({ status: "error", error: this.board === "chat"
+        ? "This huddle belongs to a conversation you're not in"
+        : e.reason || "Sign in with an invited account to join this private meeting." });
       this.emit({ status: e.code === 4404 ? "error" : "closed", error: e.code === 4404 ? "This huddle was removed" : "Connection lost" });
     };
   }
@@ -264,11 +298,15 @@ export class HuddleRoom {
   stop() {
     if (this.closed) return;
     this.closed = true;
+    this.relayRequested = false;
+    this.syncRelay();
     this.stopSpeech();
     this.stopRecorder();
     this.hush();
     for (const p of this.peers.values()) p.pc?.close();
     this.peers.clear();
+    clearTimeout(this.portalTimer);
+    this.portals.clear();
     for (const t of this.sendStream?.getTracks() ?? []) t.stop();
     for (const t of this.view.local?.getTracks() ?? []) t.stop();
     for (const t of this.view.screen?.getTracks() ?? []) t.stop();
@@ -283,14 +321,115 @@ export class HuddleRoom {
     if (this.ws?.readyState === WebSocket.OPEN) this.ws.send(JSON.stringify(m));
   }
 
+  portalOf(id = this.view.you) {
+    return id ? this.portals.get(id) : undefined;
+  }
+
+  // Pointer frames update just the moving face, without rerendering every call subscriber.
+  onPortal(fn: (id: string) => void) {
+    this.portalListeners.add(fn);
+    return () => void this.portalListeners.delete(fn);
+  }
+
+  private updatePortal(id: string, position: MeetingPortal | null) {
+    const before = this.portals.get(id);
+    if (position) this.portals.set(id, position);
+    else this.portals.delete(id);
+    if (before?.mode !== position?.mode) this.emit();
+    else for (const fn of this.portalListeners) fn(id);
+  }
+
+  setPortal(position: MeetingPortal | null) {
+    const { you, status } = this.view;
+    if (!you || status !== "live" || !this.sending || this.board === "chat") return;
+    const changed = this.portalOf()?.mode !== position?.mode;
+    this.updatePortal(you, position);
+    if (changed) {
+      clearTimeout(this.portalTimer);
+      this.portalTimer = undefined;
+      this.send({ t: "portal", position });
+    } else {
+      this.portalTimer ??= setTimeout(() => {
+        this.portalTimer = undefined;
+        this.send({ t: "portal", position: this.portalOf() ?? null });
+      }, 50);
+    }
+  }
+
+  // This is a per-connection choice. Never send media before the server
+  // acknowledges it and another participant has made the same choice.
+  setRelay(on: boolean) {
+    if (on && (this.closed || !this.sending || this.board === "chat" || this.view.status !== "live" || !canRelay())) return;
+    this.relayRequested = on;
+    this.send({ t: "relay", on });
+    this.syncRelay();
+    this.emit({ relay: false, relayError: undefined });
+  }
+
+  private relayFailed = (message: string) => {
+    if (this.closed || !this.relayRequested) return;
+    this.setRelay(false);
+    this.emit({ relayError: message });
+  };
+
+  private syncRelay(restart = false) {
+    let needed = false;
+    for (const p of this.peers.values()) {
+      if (this.relayRequested && this.view.relay && p.sending && p.relay) {
+        needed = true;
+      } else {
+        p.receiver?.stop();
+        p.receiver = undefined;
+        p.relayedStream = undefined;
+      }
+    }
+    if (!needed || restart) {
+      this.stopRelay?.();
+      this.stopRelay = undefined;
+    }
+    if (needed && !this.stopRelay && this.sendStream) {
+      const stop = sendRelay(this.sendStream, (packet) => {
+        if (this.relayRequested && this.ws && this.ws.bufferedAmount < 256 * 1024) this.send({ t: "media", packet });
+      }, this.relayFailed);
+      if (this.relayRequested) this.stopRelay = stop;
+      else stop();
+    }
+  }
+
   // ---------- signalling ----------
 
   private async onWire(m: HuddleWire) {
+    if (this.closed) return;
     switch (m.t) {
+      case "portal":
+        if (this.peers.get(m.id)?.sending) this.updatePortal(m.id, m.position);
+        break;
+      case "relay": {
+        if (m.id === this.view.you) {
+          this.emit({ relay: this.relayRequested && m.on });
+        } else {
+          const p = this.peers.get(m.id);
+          if (p) p.relay = m.on;
+        }
+        this.syncRelay();
+        this.emit();
+        break;
+      }
+      case "media": {
+        const p = this.peers.get(m.from);
+        if (!p?.sending || !p.relay || !this.relayRequested || !this.view.relay) break;
+        p.receiver ??= receiveRelay((stream) => {
+          if (!p.receiver || this.closed) return;
+          p.relayedStream = stream;
+          this.emit();
+        }, this.relayFailed);
+        p.receiver.push(m.packet);
+        break;
+      }
       case "welcome":
         this.ice = m.ice as RTCIceServer[];
         this.emit({ status: "live", you: m.you });
-        for (const p of m.peers) this.addPeer(p.id, p.name, p.color, p.sending, p.noRec);
+        for (const p of m.peers) this.addPeer(p.id, p.name, p.color, p.sending, p.noRec, p.muted, p.camOff);
         this.send({ t: "state", sending: this.sending, muted: this.view.muted, camOff: this.view.camOff });
         if (this.view.noRec) this.send({ t: "optout", on: true });
         break;
@@ -300,13 +439,19 @@ export class HuddleRoom {
       case "peer-left": {
         const p = this.peers.get(m.id);
         p?.pc?.close();
+        p?.receiver?.stop();
         this.peers.delete(m.id);
+        this.portals.delete(m.id);
+        this.syncRelay();
         this.emit({ captions: this.view.captions.filter((c) => c.id !== m.id) });
         break;
       }
       case "peer-state": {
         const p = this.peers.get(m.id);
         if (p) {
+          p.sending = m.sending;
+          if (!m.sending) this.portals.delete(m.id);
+          this.syncRelay();
           p.muted = Boolean(m.muted);
           p.camOff = Boolean(m.camOff);
           if (m.noRec !== undefined) p.noRec = Boolean(m.noRec);
@@ -327,6 +472,7 @@ export class HuddleRoom {
         this.showCaption(m.from, m.name, m.text);
         break;
       case "recording":
+        this.recordingSession = m.on ? m.sessionId : undefined;
         this.emit({ recording: m.on ? { by: m.by } : null });
         if (this.sending) {
           if (m.on) {
@@ -342,7 +488,16 @@ export class HuddleRoom {
         this.emit({ agents: m.agents });
         break;
       case "agent-says":
-        this.speakAloud(m.name, m.text);
+        if (!m.voice) {
+          if (this.board === "chat") this.speakAloud(m.name, m.text);
+        } else if (this.view.voice && m.voice !== "text") {
+          this.stopVoice?.();
+          this.emit({ talking: m.name });
+          this.stopVoice = playVoice(m.id, () => {
+            this.stopVoice = undefined;
+            this.emit({ talking: null });
+          });
+        }
         break;
       case "agent-hush":
         this.hush();
@@ -353,10 +508,10 @@ export class HuddleRoom {
     }
   }
 
-  private addPeer(id: string, name: string, color: string, sending: boolean, noRec = false) {
+  private addPeer(id: string, name: string, color: string, sending: boolean, noRec = false, muted = false, camOff = false) {
     if (this.peers.has(id)) return;
     const you = this.view.you ?? "";
-    const p: Peer = { id, name, color, sending, muted: false, camOff: false, noRec, stream: null, screen: null, state: "new", pc: null, polite: you < id, makingOffer: false, ignoreOffer: false, screenIds: new Set() };
+    const p: Peer = { id, name, color, sending, muted, camOff, noRec, stream: null, screen: null, state: "new", pc: null, polite: you < id, makingOffer: false, ignoreOffer: false, screenIds: new Set() };
     if (this.view.sharing?.id === id && this.view.sharing.stream) p.screenIds.add(this.view.sharing.stream);
     this.peers.set(id, p);
     // a connection only where media flows one way or the other
@@ -367,7 +522,11 @@ export class HuddleRoom {
   private connectPeer(p: Peer) {
     const pc = new RTCPeerConnection({ iceServers: this.ice });
     p.pc = pc;
+    // Two cameras joining at once used to make competing first offers. Rolling
+    // one back can strand its ICE candidates. Only one sender opens the pair.
+    const waitsForOffer = this.sending && p.sending && p.polite;
     pc.onnegotiationneeded = async () => {
+      if (waitsForOffer && !pc.remoteDescription) return;
       try {
         p.makingOffer = true;
         await pc.setLocalDescription();
@@ -400,6 +559,11 @@ export class HuddleRoom {
     };
     const send = this.sendStream;
     if (send) for (const t of send.getTracks()) pc.addTrack(t, send);
+    if (this.sending && p.sending && !waitsForOffer) {
+      for (const kind of ["audio", "video"]) {
+        if (!send?.getTracks().some((track) => track.kind === kind)) pc.addTransceiver(kind, { direction: "recvonly" });
+      }
+    }
     // a screen I'm sharing reaches whoever arrives later too
     const scr = this.view.screen;
     if (scr) this.screenSenders.set(p.id, scr.getTracks().map((t) => pc.addTrack(t, scr)));
@@ -492,11 +656,15 @@ export class HuddleRoom {
       old.stop();
     }
     send.addTrack(track);
+    this.syncRelay(true);
     this.watchTrack(kind, track);
     const changed = muted !== this.view.muted || camOff !== this.view.camOff;
     this.emit({ local: new MediaStream(send.getTracks()), [kind]: { state: "on", label: track.label, deviceId: track.getSettings().deviceId }, muted, camOff });
     if (changed) this.send({ t: "state", sending: this.sending, muted, camOff });
-    if (kind === "mic" && !muted) this.startSpeech();
+    if (kind === "mic" && !muted) {
+      this.stopSpeech();
+      this.startSpeech();
+    }
     // a recording of the old tracks ends with them; the next part starts on the new ones
     const r = this.recorders.get("camera");
     if (r) {
@@ -623,8 +791,8 @@ export class HuddleRoom {
   // ---------- agents ----------
 
   /** seat an agent in the room (a person's press) */
-  inviteAgent(name: string) {
-    return api(`/api/huddles/${this.huddleId}/agents`, { method: "POST", json: { board: this.board, name } });
+  inviteAgent(name: string, options?: Pick<AgentSeat, "helper" | "topics" | "voice"> & { confirmVoice?: boolean }) {
+    return api(`/api/huddles/${this.huddleId}/agents`, { method: "POST", json: { board: this.board, name, ...options } });
   }
   dismissAgent(name: string) {
     return api(`/api/huddles/${this.huddleId}/agents`, { method: "POST", json: { board: this.board, name, remove: true } });
@@ -659,7 +827,10 @@ export class HuddleRoom {
     synth.speak(u);
   }
 
+  private stopVoice?: () => void;
   private hush() {
+    this.stopVoice?.();
+    this.stopVoice = undefined;
     try {
       window.speechSynthesis?.cancel();
     } catch {
@@ -681,8 +852,16 @@ export class HuddleRoom {
   }
 
   private startSpeech() {
-    if (this.speechRec || this.view.muted || this.closed || fakeCam) {
+    if (this.transcription === "off") return this.emit({ speech: "disabled" });
+    if (this.speechRec || this.stopWhisper || this.view.muted || this.closed || fakeCam) {
       if (fakeCam) this.emit({ speech: "test" });
+      return;
+    }
+    if (this.transcription === "whisper" && this.view.local) {
+      this.emit({ speech: "on" });
+      this.stopWhisper = startWhisper(this.view.local, this.board, this.huddleId,
+        (text) => this.send({ t: "line", text, source: "speech" }),
+        () => { this.stopWhisper = undefined; this.emit({ speech: "unavailable" }); });
       return;
     }
     const Ctor = speechCtor();
@@ -695,6 +874,7 @@ export class HuddleRoom {
     rec.interimResults = true;
     rec.lang = navigator.language || "en-US";
     rec.onresult = (e) => {
+      if (this.speechRec !== rec || this.view.muted) return;
       let interim = "";
       for (let i = e.resultIndex; i < e.results.length; i++) {
         const r = e.results[i];
@@ -741,6 +921,8 @@ export class HuddleRoom {
   }
 
   private stopSpeech() {
+    this.stopWhisper?.();
+    this.stopWhisper = undefined;
     const rec = this.speechRec;
     this.speechRec = null;
     rec?.abort();
@@ -759,7 +941,8 @@ export class HuddleRoom {
     const r: Recorder = { rec, chunks: [], startedAt: Date.now(), t0: performance.now(), kind };
     rec.onstart = () => (r.t0 = performance.now());
     rec.ondataavailable = (e) => e.data.size && r.chunks.push(e.data);
-    rec.onstop = () => void this.upload(r.chunks, rec.mimeType || "video/webm", r.startedAt, performance.now() - r.t0, kind);
+    const sessionId = this.recordingSession;
+    rec.onstop = () => void this.upload(r.chunks, rec.mimeType || "video/webm", r.startedAt, performance.now() - r.t0, kind, sessionId);
     rec.start(5000);
     this.recorders.set(kind, r);
     this.emit({ recordingSelf: true });
@@ -771,9 +954,9 @@ export class HuddleRoom {
     if (this.view.recordingSelf) this.emit({ recordingSelf: false });
   }
 
-  private async upload(chunks: Blob[], mime: string, startedAt: number, durationMs: number, kind: Recorder["kind"]) {
+  private async upload(chunks: Blob[], mime: string, startedAt: number, durationMs: number, kind: Recorder["kind"], sessionId?: string) {
     if (!chunks.length) return;
-    const endedAt = Date.now();
+    const endedAt = startedAt + Math.round(durationMs);
     const ext = mime.includes("mp4") ? "mp4" : "webm";
     const type = mime.split(";")[0];
     const stamp = new Date(startedAt).toISOString().slice(0, 16).replace(/[:T]/g, "-");
@@ -783,9 +966,15 @@ export class HuddleRoom {
       // Chrome's WebM has no Duration; write one in. On any failure this is the original bytes.
       const raw = new Blob(chunks, { type });
       const file = new File([ext === "webm" ? await withWebmDuration(raw, durationMs) : raw], name, { type });
-      // a channel's huddle: a chat upload (it opens for the channel's readers); a grid's: that grid's
+      // Let the server choose the audience before the first byte is archived.
+      if (this.board !== "chat") {
+        if (!sessionId) throw new Error("Missing recording session.");
+        const query = new URLSearchParams({ board: this.board, sessionId, startedAt: String(startedAt), endedAt: String(endedAt), kind });
+        await api(`/api/huddles/${this.huddleId}/media?${query}`, { method: "POST", body: file });
+        return;
+      }
       const up = await uploadFile(file, this.board);
-      await api(`/api/huddles/${this.huddleId}/recordings`, { method: "POST", json: { board: this.board, fileId: up.id, startedAt, endedAt, kind } });
+      await api(`/api/huddles/${this.huddleId}/recordings`, { method: "POST", json: { board: this.board, fileId: up.id, sessionId, startedAt, endedAt, kind } });
     } catch (e) {
       console.warn("huddle: recording upload failed", e);
     } finally {
@@ -806,17 +995,35 @@ export class HuddleRoom {
     let raf = 0;
     const draw = () => {
       const t = (performance.now() - t0) / 1000;
+      // Keep the moving target inside the square crop of a two-person tile.
+      // The portal labels each face. Any text in the feed would mirror locally.
+      const phase = t * 1.5 + this.me.name.charCodeAt(0);
+      const x = 320 + 72 * Math.cos(phase);
+      const y = 180 + 62 * Math.sin(phase * 1.5);
       g.fillStyle = tone("--color-panel");
       g.fillRect(0, 0, 640, 360);
-      g.fillStyle = tone("--color-pulse");
+      g.fillStyle = tone("--color-mist");
+      g.globalAlpha = 0.24;
+      for (let i = 0; i < 640; i += 20) {
+        for (let j = 0; j < 360; j += 20) g.fillRect(i, j, 2, 2);
+      }
+      g.strokeStyle = tone("--color-pulse");
+      for (let i = 0; i < 6; i++) {
+        g.globalAlpha = 0.46 - i * 0.065;
+        g.lineWidth = 1.8;
+        g.beginPath();
+        g.arc(x, y, 46 + i * 14 + 6 * Math.sin(phase - i / 3), 0, Math.PI * 2);
+        g.stroke();
+      }
+      g.globalAlpha = 1;
+      const orb = g.createRadialGradient(x - 14, y - 14, 2, x, y, 40);
+      orb.addColorStop(0, tone("--color-raise"));
+      orb.addColorStop(0.76, tone("--color-pulse"));
+      orb.addColorStop(1, tone("--color-frost"));
+      g.fillStyle = orb;
       g.beginPath();
-      g.arc(320 + Math.cos(t * 1.3) * 180, 180 + Math.sin(t * 2.1) * 90, 38, 0, Math.PI * 2);
+      g.arc(x, y, 38, 0, Math.PI * 2);
       g.fill();
-      g.fillStyle = tone("--color-frost");
-      g.font = "600 34px system-ui";
-      g.fillText(this.me.name, 28, 58);
-      g.font = "500 18px ui-monospace, monospace";
-      g.fillText(`test camera · ${t.toFixed(1)} s`, 28, 334);
       raf = window.setTimeout(draw, 66) as unknown as number;
     };
     draw();
@@ -891,7 +1098,7 @@ export function useJoinedRoom(): HuddleRoom | null {
   return useSyncExternalStore(onJoinedChange, joinedRoom);
 }
 
-export async function joinHuddle(board: string, huddleId: string, me: { name: string }, opts: { recording?: boolean; meta?: HuddleMeta } = {}) {
+export async function joinHuddle(board: string, huddleId: string, me: { name: string }, opts: { recording?: boolean; meta?: HuddleMeta; devices?: DeviceChoiceOnJoin } = {}) {
   if (joined?.huddleId === huddleId && joined.board === board) {
     if (opts.meta) joined.meta = { ...joined.meta, ...opts.meta };
     return joined;

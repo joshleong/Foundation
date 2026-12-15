@@ -6,16 +6,17 @@
  * Rolled over, a chip says who did what and when; pressed, it draws that one run's steps in order through the cards it
  * touched (numbered, a dotted line, no arrows: an order, not a cause). Esc or a press elsewhere clears it.
  *
- * A margin note (protocol NoteDoc.about, an agent's leave_note) is a small violet tab on the card's right edge with
- * its first words; pressed, it opens in place: its words, and Keep as a note (it joins the flow) or Remove.
+ * Notes on a card (protocol NoteDoc.about: a person's from its menu, an agent's leave_note) are a pill of faces and a
+ * thread, drawn here with the marks (CardNotes.tsx).
  *
  * Drawn inside the card's own frame (ObjectFrame, TableView), under its chrome, so it moves, scales and is culled with
  * the card. Far out (the grid drawn small) only the edge trace shows.
  */
 
-import { memo, useEffect, useMemo, useState, useSyncExternalStore } from "react";
+import { memo, useEffect, useMemo, useSyncExternalStore } from "react";
 import type { TrailAct, TrailMark } from "@foundation/protocol";
-import { getObject, getState, gridSize, objectWorldRect, removeObject, setNoteAbout, subscribe, type NoteMeta } from "../state/store";
+import { getObject, getState, gridSize, objectWorldRect, subscribe, type NoteMeta } from "../state/store";
+import { CardNotes, shownNotes, useNotesAbout, useThread } from "./CardNotes";
 import { openTrail } from "../trail/state";
 import { EyeGlyph, PenGlyph } from "./glyphs";
 import { useActiveBoard } from "./Presence";
@@ -39,40 +40,32 @@ export function ActGlyph({ act, size = 12 }: { act: TrailAct; size?: number }) {
 
 const tone = (crew: number) => ({ ["--trail-tone" as string]: `var(--color-crew-${((crew % 6) + 6) % 6})` });
 
-// ---------- margin notes, by the card they are about ----------
-
-const NO_NOTES: NoteMeta[] = [];
-let marginOf: { notes: Record<string, NoteMeta>; by: Map<string, NoteMeta[]> } | null = null;
-function marginNotes(card: string): NoteMeta[] {
-  const notes = getState().notes;
-  if (marginOf?.notes !== notes) {
-    const by = new Map<string, NoteMeta[]>();
-    for (const n of Object.values(notes)) if (n.about) by.set(n.about, [...(by.get(n.about) ?? []), n]);
-    marginOf = { notes, by };
-  }
-  return marginOf.by.get(card) ?? NO_NOTES;
-}
-const useMarginNotes = (card: string) => useSyncExternalStore(subscribe, () => marginNotes(card));
-
 // ---------- on a card ----------
 
-/** a card's marks and margin notes; nothing at all when it has none or marks are off */
+const NO_MARKS: TrailMark[] = [];
+const NO_NOTES: NoteMeta[] = [];
+
+/** a card's marks and margin notes; nothing at all when it has none (marks off: a person's notes still show) */
 export const CardTrail = memo(function CardTrail({ id }: { id: string }) {
   const marks = useCardMarks(id);
-  const notes = useMarginNotes(id);
+  const all = useNotesAbout(id);
   const on = useTrail((s) => s.on);
-  if (!on || (!marks.length && !notes.length)) return null;
-  return <CardTrailView marks={marks} notes={notes} />;
+  const open = useThread()?.card === id;
+  const notes = useMemo(() => shownNotes(all, on), [all, on]);
+  const shown = on ? marks : NO_MARKS;
+  if (!shown.length && !notes.length && !open) return null;
+  return <CardTrailView card={id} marks={shown} notes={notes} />;
 });
 
-/** drawn from what it is given (the design page draws it with marks of its own) */
-export function CardTrailView({ marks, notes = NO_NOTES, openNote }: { marks: TrailMark[]; notes?: NoteMeta[]; /** the design page: this margin note drawn open */ openNote?: string }) {
+/** drawn from what it is given (the design page draws it with marks and notes of its own) */
+export function CardTrailView({ card, marks, notes = NO_NOTES, notesOpen }: { card?: string; marks: TrailMark[]; notes?: NoteMeta[]; /** the design page: the notes drawn open */ notesOpen?: boolean }) {
+  const open = useThread()?.card === card && !!card;
   const now = useTrail((s) => s.now);
   const far = useTrail((s) => s.far);
   const live = useMemo(() => marks.filter((m) => ageStep(m.at, now)), [marks, now]);
   const { shown, more } = cardChips(live);
   const newest = shown[0];
-  if (!newest && !notes.length) return null;
+  if (!newest && !notes.length && !open && !notesOpen) return null;
   return (
     <div className="trail-marks" data-trail-card>
       {newest && <span className="trail-edge" data-age={ageStep(newest.at, now)} style={tone(newest.crew)} aria-hidden />}
@@ -88,13 +81,7 @@ export function CardTrailView({ marks, notes = NO_NOTES, openNote }: { marks: Tr
           )}
         </div>
       )}
-      {!far && notes.length > 0 && (
-        <div className="trail-margin">
-          {notes.map((n) => (
-            <MarginTab key={n.id} note={n} crew={marks.find((m) => m.agent === n.createdBy)?.crew ?? 0} opened={openNote === n.id} />
-          ))}
-        </div>
-      )}
+      {card && <CardNotes card={card} notes={notes} far={far} open={notesOpen} />}
     </div>
   );
 }
@@ -124,47 +111,6 @@ function Chip({ m, now }: { m: TrailMark; now: number }) {
           )}
         </span>
       </span>
-    </span>
-  );
-}
-
-function MarginTab({ note, crew, opened = false }: { note: NoteMeta; crew: number; opened?: boolean }) {
-  const [open, setOpen] = useState(opened);
-  const who = note.createdBy ?? "Someone";
-  const words = note.text.replace(/[#*_>`-]/g, " ").replace(/\s+/g, " ").trim();
-  useEffect(() => {
-    if (!open) return;
-    const key = (e: KeyboardEvent) => e.key === "Escape" && setOpen(false);
-    const away = (e: PointerEvent) => !(e.target as Element | null)?.closest?.(".trail-note") && setOpen(false);
-    window.addEventListener("keydown", key, true);
-    window.addEventListener("pointerdown", away, true);
-    return () => {
-      window.removeEventListener("keydown", key, true);
-      window.removeEventListener("pointerdown", away, true);
-    };
-  }, [open]);
-  return (
-    <span className={`trail-note${open ? " is-open" : ""}`} style={tone(crew)} data-margin-note={note.id}>
-      <button type="button" className="trail-note-tab" aria-expanded={open} aria-label={`A note from ${who}: ${words}`} onClick={() => setOpen(!open)} onPointerDown={(e) => e.stopPropagation()}>
-        <span className="trail-note-who" aria-hidden>
-          {who.slice(0, 1)}
-        </span>
-        <span className="trail-note-first">{words}</span>
-      </button>
-      {open && (
-        <span className="trail-note-open" role="dialog" aria-label={`${who}'s note`} onPointerDown={(e) => e.stopPropagation()}>
-          <b>{who}</b>
-          <span className="trail-note-words">{note.text}</span>
-          <span className="trail-tip-acts">
-            <button type="button" className="f-pill" onClick={() => setNoteAbout(note.id, null)} data-margin-keep>
-              Keep as a note
-            </button>
-            <button type="button" className="f-pill" onClick={() => removeObject(note.id)} data-margin-remove>
-              Remove
-            </button>
-          </span>
-        </span>
-      )}
     </span>
   );
 }

@@ -67,6 +67,11 @@ export function machinePage(from: FromMachine, card: Pick<PanelDoc, "panel" | "m
   const pill = { word: MACHINE_STATE_WORD[m.state], tone: machineTone(m.state), canShow: true };
   switch (m.state) {
     case "running": {
+      // a hosted app's page waits for the app to answer, not only for the machine (hostedapps.ts)
+      if (m.hosted && m.hosted.port === from.port && m.hosted.state !== "serving") {
+        const bad = m.hosted.state === "error";
+        return { kind: bad ? "error" : "starting", word: bad ? "Error" : "Starting", tone: bad ? "bad" : "warn", breathing: !bad, canShow: true, title: bad ? `${m.hosted.title} stopped with an error` : `${m.hosted.title} is starting in ${m.name}`, reason: m.hosted.detail ?? "This page shows it once it answers.", canStart: false };
+      }
       const p = m.ports?.find((x) => x.port === from.port);
       if (p) return { kind: "live", url: portUrl(p.host) };
       return { kind: "unpublished", ...pill, breathing: true, title: `${m.name} is running without port ${from.port}`, reason: `It doesn't publish :${from.port} any more, so there's nothing here to show.`, canStart: false };
@@ -79,6 +84,8 @@ export function machinePage(from: FromMachine, card: Pick<PanelDoc, "panel" | "m
     case "error":
       return { kind: "error", ...pill, breathing: false, title: `Machine stopped — ${m.name} hit an error`, reason: m.detail ?? "The engine said no.", canStart: !viewer && Boolean(m.containerId) };
     case "absent":
+      // a hosted app laid and not started yet (or removed: Start makes it again from its recipe)
+      if (m.hosted) return { kind: "stopped", ...pill, breathing: false, title: `${m.hosted.title} isn't started`, reason: `Start on its machine card (${m.name}) prepares it and serves it here.`, canStart: false };
       return { kind: "removed", ...pill, breathing: false, title: `Machine gone — ${m.name} was removed`, reason: m.detail ?? "Its disk went with it. Starting the card makes a fresh one.", canStart: false };
   }
 }

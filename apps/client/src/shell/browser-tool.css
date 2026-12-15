@@ -400,3 +400,228 @@
   color: var(--color-bad);
   white-space: normal;
 }
+
+/* A page card opening (2026-12-10, Josh: "a thoughtful loading icon in the bottom right if it takes time to go live").
+   Passing chrome, so glass, in the card's bottom right, sized by the card like its first press (container units: it
+   reads from far off and doesn't shout up close). A ring of three steps: the browser starting, the page loading, its
+   first picture. What is done fills in pulse; a short arc turns over the rest while it waits. It shows only once
+   opening takes longer than a moment, and after a few seconds counts them; past fifteen it says why it may be slow. */
+.host-page-opening {
+  position: absolute;
+  right: 0.9em;
+  bottom: 0.9em;
+  display: flex;
+  align-items: center;
+  gap: 0.6em;
+  max-width: calc(100% - 1.8em);
+  padding: 0.5em 0.95em 0.5em 0.6em;
+  border-radius: var(--radius-pill);
+  font-size: clamp(11px, min(1.7cqw, 3.4cqh), 44px);
+  background: var(--glass-fill-strong);
+  -webkit-backdrop-filter: var(--glass-blur);
+  backdrop-filter: var(--glass-blur);
+  box-shadow: 0 0 0 1px var(--glass-edge), var(--shadow-glass);
+  color: var(--color-frost);
+  pointer-events: none;
+  animation: host-page-opening-in var(--dur-pane) var(--ease-out-soft) both;
+}
+@keyframes host-page-opening-in {
+  from {
+    opacity: 0;
+    transform: translateY(0.4em) scale(0.96);
+  }
+}
+.host-page-opening-ring {
+  flex: none;
+  width: 1.6em;
+  height: 1.6em;
+  overflow: visible;
+}
+.host-page-opening-ring circle {
+  fill: none;
+  stroke-width: 2.4;
+  stroke-linecap: round;
+  transform-origin: 12px 12px;
+}
+.hpo-track {
+  stroke: color-mix(in srgb, var(--color-frost) 16%, transparent);
+}
+/* filled by step from the top, clockwise; it grows on the pane curve, never jumps */
+.hpo-done {
+  stroke: var(--color-pulse);
+  transform: rotate(-90deg);
+  transition: stroke-dasharray var(--dur-lift) var(--ease-out-soft);
+}
+.hpo-spin {
+  stroke: var(--color-frost);
+  opacity: 0.85;
+  animation: host-page-opening-spin 1.1s linear infinite;
+}
+@keyframes host-page-opening-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+.host-page-opening-words {
+  min-width: 0;
+  font: 500 1em / 1.3 var(--font-sans);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.host-page-opening-words b {
+  font-weight: 600;
+}
+.host-page-opening-why {
+  color: var(--color-mist);
+}
+/* the seconds are never cut: the words give way first */
+.host-page-opening-time {
+  flex: none;
+  margin-left: -0.2em;
+  color: var(--color-mist);
+  font: 500 1em / 1.3 var(--font-sans);
+  font-variant-numeric: tabular-nums;
+}
+@media (prefers-reduced-motion: reduce) {
+  .hpo-spin {
+    animation: none;
+    opacity: 0;
+  }
+}
+/* not live yet: the whole picture is the press that makes it live */
+.host-page-still.can-go-live {
+  cursor: pointer;
+}
+
+/* Remembered sign-ins (2026-12-10; SignInOffer.tsx). The offer is passing chrome over the page, so glass: a small sheet
+   in the page's top right, never a veil (the page stays usable), risen on the pane curve. A key in a 28 px tile, the
+   question in 13/600, the site and name in mist, one line of what remembering means in dim 11, then Not now (plain)
+   and Remember (the accent pill). The key pill in the bar opens the list of sites, each with Forget. */
+.signin-offer {
+  position: absolute;
+  top: var(--space-4);
+  right: var(--space-4);
+  z-index: 3;
+  width: min(360px, calc(100% - 2 * var(--space-4)));
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: var(--space-3) var(--space-4);
+  padding: var(--space-4) var(--space-5) var(--space-4) var(--space-4);
+  border-radius: var(--radius-pane);
+  background: var(--glass-fill-strong);
+  -webkit-backdrop-filter: var(--glass-blur);
+  backdrop-filter: var(--glass-blur);
+  box-shadow: 0 0 0 1px var(--glass-edge), var(--shadow-glass);
+  color: var(--color-frost);
+  animation: btool-rise var(--dur-pane) var(--ease-out-soft);
+}
+.signin-offer-mark {
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  border-radius: var(--radius-card);
+  background: color-mix(in srgb, var(--color-pulse) 18%, transparent);
+  color: var(--color-pulse);
+}
+.signin-offer-words {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+  font: 400 var(--text-13) / 1.4 var(--font-sans);
+}
+.signin-offer-words b {
+  font-weight: 600;
+}
+.signin-offer-words span {
+  color: var(--color-mist);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.signin-offer-words small {
+  margin-top: 2px;
+  color: var(--color-dim);
+  font-size: var(--text-11);
+  line-height: 1.4;
+  text-wrap: pretty;
+}
+.signin-offer-presses {
+  grid-column: 2;
+  display: flex;
+  justify-content: flex-end;
+  gap: var(--space-3);
+}
+.signins {
+  position: relative;
+  display: inline-flex;
+}
+.signins-btn {
+  gap: 3px;
+  width: auto;
+  padding: 0 var(--space-3);
+}
+.signins-count {
+  font: 600 var(--text-11) / 1 var(--font-sans);
+  font-variant-numeric: tabular-nums;
+}
+.signins-list {
+  position: absolute;
+  top: calc(100% + var(--space-2));
+  right: 0;
+  z-index: 4;
+  width: 280px;
+  padding: var(--space-3);
+  border-radius: var(--radius-pane);
+  background: var(--glass-fill-strong);
+  -webkit-backdrop-filter: var(--glass-blur);
+  backdrop-filter: var(--glass-blur);
+  box-shadow: 0 0 0 1px var(--glass-edge), var(--shadow-glass);
+  animation: btool-rise var(--dur-quick) var(--ease-out-soft);
+}
+.signins-head {
+  margin: var(--space-1) var(--space-2) var(--space-3);
+  color: var(--color-dim);
+  font: 600 var(--text-11) / 1.2 var(--font-sans);
+}
+.signins-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+  padding: var(--space-2);
+  border-radius: var(--radius-card);
+}
+.signins-row > span {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  font: 400 var(--text-13) / 1.35 var(--font-sans);
+}
+.signins-row b {
+  font-weight: 600;
+  color: var(--color-frost);
+}
+.signins-row small {
+  color: var(--color-mist);
+  font-size: var(--text-11);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+/* while it opens, the name keeps to the left and gives the mark the rest of the foot */
+.host-page-still:has(.host-page-opening) .host-page-foot {
+  right: auto;
+  max-width: 34%;
+}
+.host-page-still:has(.host-page-opening) .host-page-seen {
+  font-size: 0;
+}
+.host-page-still:has(.host-page-opening) .host-page-seen b {
+  font-size: var(--text-11);
+}
+.host-page-opening {
+  max-width: calc(64% - 0.9em);
+}
