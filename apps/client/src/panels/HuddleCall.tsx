@@ -14,7 +14,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { AnimatePresence, motion } from "motion/react";
 import { springs } from "@foundation/ui";
 import { meetingHelpers, type Mood } from "@foundation/protocol";
-import { HelperFace, MeetingAgents, useVoiceChoice, VoiceChoice } from "./MeetingAgents";
+import { MeetingAgents, MeetingAvatar, useVoiceChoice, VoiceChoice } from "./MeetingAgents";
 import { leaveHuddle, type AgentSeat, type HuddleRoom, type RoomView } from "../lib/huddle";
 import { applySpeaker, onSpeaker } from "../lib/media";
 import { DeviceChip } from "./DeviceChip";
@@ -45,7 +45,7 @@ interface Tile {
   state: RTCPeerConnectionState | "new";
 }
 
-export function CallStage({ view, me, inThis, listen, live = [], onScreen = true }: { view: RoomView; me: string; inThis: boolean; listen: boolean; live?: string[]; onScreen?: boolean }) {
+export function CallStage({ view, me, inThis, listen, live = [], onScreen = true, portalHandle }: { view: RoomView; me: string; inThis: boolean; listen: boolean; live?: string[]; onScreen?: boolean; portalHandle?: React.ReactNode }) {
   const roster = useRoster();
   const agentNames = useMemo(() => view.agents.map((a) => a.name), [view.agents]);
   const chars = useMemo(() => seats(roster, agentNames), [roster, agentNames]);
@@ -97,6 +97,7 @@ export function CallStage({ view, me, inThis, listen, live = [], onScreen = true
             {t.noRec && <i> · not recorded</i>}
             {!t.self && t.state !== "connected" && t.state !== "new" && <i> · {t.state}</i>}
           </span>
+          {t.self && portalHandle}
         </div>
       ))}
       {view.agents.map((a) => (
@@ -139,7 +140,7 @@ function AgentTile({ seat, character, talking }: { seat: AgentSeat; character: P
   return (
     <div className={`huddle-tile is-agent${talking ? " is-talking" : ""}`} data-huddle-agent={seat.name} data-mood={mood}>
       <div className="huddle-agent-figure">
-        {seat.helper ? <HelperFace name={seat.name} talking={talking} /> : <Avatar character={character} mood={mood} framing="bust" />}
+        <MeetingAvatar name={seat.name} character={character} mood={mood} />
       </div>
       <span className="huddle-name">
         <span className="huddle-agent-mark">{seat.helper ? meetingHelpers[seat.helper].role : "Agent"}</span>

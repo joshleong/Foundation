@@ -26,7 +26,9 @@ const bindgen = /wasm-bindgen = "=([\d.]+)"/.exec(manifest)?.[1];
 const rev = /rune = \{[^}]*rev = "([0-9a-f]+)"/.exec(manifest)?.[1] ?? "unknown";
 
 function run(cmd, args, cwd) {
-  const r = spawnSync(cmd, args, { cwd, stdio: "inherit", shell: process.platform === "win32" });
+  // Both tools are native executables. Preserve each path as one argument,
+  // including Windows checkouts under a profile name containing spaces.
+  const r = spawnSync(cmd, args, { cwd, stdio: "inherit" });
   if (r.error || r.status !== 0) {
     console.error(`\n${cmd} ${args.join(" ")} failed${r.error ? `: ${r.error.message}` : ""}`);
     process.exit(r.status || 1);

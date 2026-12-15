@@ -10,7 +10,7 @@ process.env.FOUNDATION_DATA_DIR = mkdtempSync(join(tmpdir(), "foundation-meeting
 process.env.FOUNDATION_HUDDLE_END_GRACE_MS = "0";
 const { upsertUser } = await import("../src/auth.ts");
 const { createBoardRow, closeBoards, editBoard } = await import("../src/boards.ts");
-const { attachHuddle, startChannelHuddle, placeChannelHuddle } = await import("../src/huddles.ts");
+const { attachHuddle, attachMeetingGuest, startChannelHuddle, placeChannelHuddle } = await import("../src/huddles.ts");
 after(closeBoards);
 
 const ada = upsertUser("ada@formindustries.com", "Ada");
@@ -51,6 +51,38 @@ function connect(t: TestContext, board: string, user = ada, sending = true, pers
     send: (msg: unknown) => ws.emit("message", JSON.stringify(msg)),
   };
 }
+
+test("admission requires the joined editor, keeps guest messages scoped and ends with the parent", (t) => {
+  const board = grid();
+  const host = connect(t, board);
+  const invite = (actor = ada, parent = host.id, person = true) => {
+    const messages: HuddleWire[] = [];
+    const ws = Object.assign(new EventEmitter(), {
+      readyState: 1, OPEN: 1, bufferedAmount: 0,
+      send(raw: string) { messages.push(JSON.parse(raw)); },
+      close() { ws.readyState = 3; ws.emit("close"); },
+      terminate() { ws.close(); },
+    });
+    attachMeetingGuest(board, id, ws as never, actor, parent, person);
+    const send = (v: object) => ws.emit("message", JSON.stringify(v));
+    send({ name: "Kai" });
+    return { ws, messages, send };
+  };
+  assert.equal(invite(ben).ws.readyState, 3);
+  assert.equal(invite(ada, "missing").ws.readyState, 3);
+  assert.equal(invite(ada, host.id, false).ws.readyState, 3);
+  const guest = invite();
+  assert.deepEqual(guest.messages.find(m => m.t === "welcome")?.ice, []);
+  guest.send({ t: "recording", on: true });
+  guest.send({ t: "relay", on: true });
+  guest.send({ t: "share", on: true });
+  guest.send({ t: "line", source: "speech", text: "hello" });
+  assert.equal(host.messages.some(m => ["recording", "relay", "sharing"].includes(m.t)), false);
+  const line = host.messages.find(m => m.t === "line" && m.line.text === "hello");
+  assert.ok(line?.t === "line" && line.line.speaker === "Kai (guest)" && line.line.source === "typed");
+  host.ws.close();
+  assert.equal(guest.ws.readyState, 3);
+});
 
 test("grid relay requires both people to opt in, advertises peers after welcome, and never echoes or crosses rooms", (t) => {
   const board = grid();

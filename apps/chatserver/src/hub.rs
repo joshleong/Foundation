@@ -37,11 +37,12 @@ pub struct Conn {
     tx: mpsc::UnboundedSender<String>,
     /// events on this socket count up by one from its hello (0); a gap tells the client to catch up
     rev: Mutex<u64>,
+    pub meeting: Mutex<Option<String>>,
 }
 
 impl Conn {
     pub fn new(id: String, user: User, tx: mpsc::UnboundedSender<String>) -> Self {
-        Self { id, user, tx, rev: Mutex::new(0) }
+        Self { id, user, tx, rev: Mutex::new(0), meeting: Mutex::new(None) }
     }
     /// stamp the next rev and queue it, under one lock so revs leave in order
     pub fn send(&self, mut ev: Value) {
@@ -152,6 +153,13 @@ async fn deliver_inner(st: &St, v: &Value) -> Result<()> {
     }
     let t = v["t"].as_str().unwrap_or("");
     match t {
+        "meet" => {
+            for c in &conns {
+                if v["to"].as_str() == Some(c.user.id.as_str()) && c.meeting.lock().expect("meeting").as_deref() == v["room"].as_str() {
+                    c.send(v.clone());
+                }
+            }
+        }
         "message" | "message-changed" => {
             let id = v["id"].as_str().unwrap_or("");
             let Some(message) = message_json(st, id).await? else { return Ok(()) };

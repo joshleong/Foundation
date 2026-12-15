@@ -27,7 +27,9 @@ import { useOnScreen } from "./PanelView";
 import { CallControls, CallStage, MicGlyph, MicOffGlyph } from "./HuddleCall";
 import { ReplayHere } from "./ReplayView";
 import { MeetingReplay } from "./MeetingReplay";
-import { PortalControls } from "./MeetingPortals";
+import { MeetingShare } from "./MeetingShare";
+import { MeetingGlyph } from "./MeetingGlyph";
+import { PortalControls, PortalHandle } from "./MeetingPortals";
 
 type Tab = "room" | "notes" | "archive" | "schedule";
 
@@ -74,15 +76,17 @@ function MeetingTranscript({ portal }: { portal: string }) {
   return (
     <div ref={host} className="huddle-body meeting-notes">
       <div className="huddle-head">
-        <span className={"huddle-status" + (live ? " is-live" : "")}>{live ? "Live transcript" : "Transcript"}</span>
+        <span className={"huddle-status" + (live ? " is-live" : "")}>
+          <MeetingGlyph name="transcript" />{live ? "Live transcript" : "Transcript"}
+        </span>
         <span className="meeting-source">{card?.name ?? "Meeting notes"}</span>
       </div>
       {failed && !here ? <p role="alert" className="huddle-empty-note">Transcript unavailable.</p> :
         here && view.status !== "live" && !lines.length ? <div role="status" className="huddle-empty-note">{view.error ?? "Connecting to the transcript…"}</div> :
         here || lines.length ? <Notes lines={lines} canType={!!here && view.status === "live"} onSay={(t) => here?.say(t)} speech={here ? view.speech : null} /> :
-        <div className="huddle-empty-note">{session === undefined ? "Opening notes…" : session ? "No speech or notes in this session." : "Speech and typed notes will appear here when the meeting begins."}</div>}
-      <div className="huddle-empty-note">{live ? "Everyone on this grid can read these notes." :
-        session ? meetingTime(session.started_at) + " · Earlier sessions are in the portal’s Archive." : "Each session is kept in the portal’s Archive."}</div>
+        <div className="huddle-empty-note meeting-empty">{session === undefined ? "Opening notes…" : session ? "No speech or notes in this session." : "Spoken and typed notes will appear here by speaker."}</div>}
+      <div className="huddle-empty-note meeting-archive-hint">{live ? "Everyone on this grid can read these notes." :
+        session ? meetingTime(session.started_at) + " · Earlier sessions are in the portal’s Archive." : "Past meetings stay in Archive."}</div>
     </div>
   );
 }
@@ -185,9 +189,9 @@ function Portal({ panel }: { panel: PanelMeta }) {
   );
 
   return (
-    <div ref={host} className="huddle-body">
+    <div ref={host} className={grid ? "huddle-body meeting-room" : "huddle-body"}>
       <div className="huddle-head">
-        {tab === "schedule" && !isLive ? <span className="huddle-status">Schedule</span> : isLive ? (
+        {tab === "schedule" && !isLive ? <span className="huddle-status"><MeetingGlyph name="calendar" />Schedule</span> : isLive ? (
           <span className="huddle-status is-live">
             <span className="f-dot is-ok is-live" />
             Live{people.length ? ` · ${people.length}` : ""}
@@ -215,20 +219,25 @@ function Portal({ panel }: { panel: PanelMeta }) {
             </span>
           )
         )}
-        {!FLOWFORM && !fromChat && tab !== "schedule" && Number.isFinite(panel.meeting?.startsAt) &&
+        {grid && tab !== "schedule" && Number.isFinite(panel.meeting?.startsAt) &&
           <span className="meeting-date">{meetingTime(panel.meeting!.startsAt)} · {Number(panel.meeting!.durationMinutes)} min</span>}
-        {!FLOWFORM && !fromChat && board && !board.isReadOnly && (
-          <button className="f-pill meeting-open" aria-pressed={tab === "schedule"} onClick={() => setTab(tab === "schedule" ? "room" : "schedule")}>
-            {tab === "schedule" ? "Back to room" : "Schedule"}
-          </button>
+        {grid && board && !board.isReadOnly && (
+          <div className="meeting-head-actions">
+            {tab !== "schedule" && <MeetingShare portal={panel.id} />}
+            <button className="f-pill meeting-open" aria-pressed={tab === "schedule"} onClick={() => setTab(tab === "schedule" ? "room" : "schedule")}>
+              <MeetingGlyph name={tab === "schedule" ? "back" : "calendar"} />
+              {tab === "schedule" ? "Back to room" : "Schedule"}
+            </button>
+          </div>
         )}
       </div>
 
-      {tab === "schedule" && !FLOWFORM && !fromChat ? (
+      {tab === "schedule" && grid ? (
         <MeetingSchedule key={boardId + panel.id} board={boardId} portal={panel.id} name={panel.name} />
       ) : tab === "room" ? (
         <>
-          {(!grid || inThis || isLive) && <CallStage view={view} inThis={inThis} me={me} live={people} listen={listen} onScreen={onScreen} />}
+          {(!grid || inThis || isLive) && <CallStage view={view} inThis={inThis} me={me} live={people} listen={listen} onScreen={onScreen}
+            portalHandle={grid && inThis && joined ? <PortalHandle room={joined} /> : undefined} />}
           {grid && !inThis && <MeetingLobby name={panel.name} me={me} devices={devices} change={setDevices} compact={isLive} />}
           {grid && inThis && joined && <MeetingConnection room={joined} view={view} />}
         </>
@@ -254,7 +263,7 @@ function Portal({ panel }: { panel: PanelMeta }) {
                   {listen ? "Listening" : "Listen in"}
                 </button>
               )}
-              <span className="huddle-ctl-note">{people.length ? `${people.join(", ")}` : joined ? `You're in another huddle` : "Camera and mic stay off until you join"}</span>
+              <span className="huddle-ctl-note">{people.length ? `${people.join(", ")}` : joined ? `You're in another huddle` : grid ? "Devices stay off until you join." : "Camera and mic stay off until you join"}</span>
             </>
           )}
           <ReplayHere panel={panel} boardId={boardId} live={isLive} />
@@ -369,14 +378,15 @@ function Archive({ panel, boardId }: { panel: PanelMeta; boardId: string }) {
   if (!sessions.length)
     return (
       <div className="huddle-archive">
-        <div className="huddle-empty-note">No sessions yet. Each time people gather here becomes a session: who came, what was said, and any recordings.</div>
+        <div className="huddle-empty-note">Past sessions will appear here with participants, notes and recordings.</div>
       </div>
     );
   return (
     <div className="huddle-archive wheel-own">
       {sessions.map((s) => (
         <div key={s.id} className={`huddle-session${open === s.id ? " is-open" : ""}`}>
-          <button className="huddle-session-head" onClick={() => setOpen(open === s.id ? null : s.id)}>
+          <button className="huddle-session-head" aria-expanded={open === s.id} onClick={() => setOpen(open === s.id ? null : s.id)}>
+            {!FLOWFORM && panel.home !== "chat" && <MeetingGlyph name="next" />}
             <b>{day(s.started_at)}</b>
             <span>{s.ended_at ? duration(s.ended_at - s.started_at) : "live now"}</span>
             <span className="huddle-session-people">{s.people.join(", ")}</span>

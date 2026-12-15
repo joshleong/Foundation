@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { api } from "../lib/api";
 import type { DeviceChoiceOnJoin, HuddleRoom, RoomView } from "../lib/huddle";
+import { MeetingGlyph } from "./MeetingGlyph";
 import { canRelay } from "../lib/meetingRelay";
 import { CamGlyph, CamOffGlyph, MicGlyph, MicOffGlyph, Portrait } from "./HuddleCall";
 
@@ -15,39 +16,51 @@ export function MeetingLobby({ name, me, devices, change, compact = false, sampl
     if (whisper && !devices.transcription && navigator.language.toLowerCase().startsWith("en"))
       change({ ...devices, transcription: "whisper" });
   }, [whisper, devices, change]);
+  const speech = !devices.mic ? "Paused while muted." :
+    devices.transcription === "whisper" ? "Runs on the Foundation host." :
+    devices.transcription === "off" ? "You can still type notes." : "Your browser may send speech off-device.";
+
   return (
-    <div className={"meeting-lobby" + (compact ? " is-compact" : "")}>
-      {!compact && <>
-        <Portrait name={me} size={58} />
-        <strong className="meeting-title">{name}</strong>
-        <span>Joining as {me}</span>
-      </>}
+    <div className={"meeting-lobby wheel-own" + (compact ? " is-compact" : "")}>
+      {!compact && <div className="meeting-identity">
+        <Portrait name={me} size={48} />
+        <div>
+          <strong className="meeting-title">{name}</strong>
+          <p>Joining as {me}</p>
+        </div>
+      </div>}
       <div className="meeting-devices" role="group" aria-label="Devices when joining">
-        <button className="f-pill" aria-pressed={devices.mic} onClick={() => change({ ...devices, mic: !devices.mic })}>
-          {devices.mic ? <MicGlyph /> : <MicOffGlyph />} Mic {devices.mic ? "on" : "off"}
+        <button className="meeting-option" aria-label={devices.mic ? "Mic on" : "Mic off"}
+          aria-pressed={devices.mic} onClick={() => change({ ...devices, mic: !devices.mic })}>
+          {devices.mic ? <MicGlyph /> : <MicOffGlyph />}
+          <span>Microphone<small>{devices.mic ? "Join unmuted." : "Join muted."}</small></span>
+          <span className="meeting-switch" aria-hidden />
         </button>
-        <button className="f-pill" aria-pressed={devices.cam} onClick={() => change({ ...devices, cam: !devices.cam })}>
-          {devices.cam ? <CamGlyph /> : <CamOffGlyph />} Camera {devices.cam ? "on" : "off"}
+        <button className="meeting-option" aria-label={devices.cam ? "Camera on" : "Camera off"}
+          aria-pressed={devices.cam} onClick={() => change({ ...devices, cam: !devices.cam })}>
+          {devices.cam ? <CamGlyph /> : <CamOffGlyph />}
+          <span>Camera<small>{devices.cam ? "Share your video." : "Use your portrait."}</small></span>
+          <span className="meeting-switch" aria-hidden />
         </button>
+        <label className="meeting-option">
+          <MeetingGlyph name="transcript" />
+          <span>Transcription<small>{speech}</small></span>
+          <select className="meeting-topics" aria-label="Transcription" value={devices.transcription ?? "browser"}
+            onChange={(e) => change({ ...devices, transcription: e.target.value as DeviceChoiceOnJoin["transcription"] })}>
+            <option value="whisper" disabled={!whisper}>Whisper · English</option>
+            <option value="browser">Browser</option>
+            <option value="off">Off</option>
+          </select>
+        </label>
       </div>
-      <label className="meeting-devices">Transcription
-        <select className="meeting-topics" value={devices.transcription ?? "browser"}
-          onChange={(e) => change({ ...devices, transcription: e.target.value as DeviceChoiceOnJoin["transcription"] })}>
-          <option value="whisper" disabled={!whisper}>Whisper · English</option>
-          <option value="browser">Browser</option>
-          <option value="off">Off</option>
-        </select>
-      </label>
-      <span>Grid members can watch and listen. {!devices.mic ? "You’ll join muted." :
-        devices.transcription === "whisper" ? "Foundation’s host transcribes your mic locally." :
-        devices.transcription === "off" ? "Your mic won’t be transcribed." : "Your browser may send speech for transcription."}</span>
+      <p className="meeting-access">Anyone on this grid can watch and listen.{compact && devices.mic && " " + speech}</p>
     </div>
   );
 }
 
 export function LobbySpecimen() {
-  const [devices, change] = useState({ mic: false, cam: true });
-  return <div className="meeting-example-lobby"><MeetingLobby name="Airform design review" me="Ada" devices={devices} change={change} sample /></div>;
+  const [devices, change] = useState<DeviceChoiceOnJoin>({ mic: false, cam: true });
+  return <div className="meeting-example meeting-example-lobby"><MeetingLobby name="Airform design review" me="Ada Lovelace" devices={devices} change={change} sample /></div>;
 }
 
 export function MeetingConnection({ room, view }: { room: HuddleRoom; view: RoomView }) {

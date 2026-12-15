@@ -6,11 +6,11 @@ import { config } from "./config.ts";
 import { db, one, run } from "./db.ts";
 import { requireWriter } from "./roles.ts";
 import * as chat from "./chat.ts";
-import { channelInfo, postMessage, SlackError } from "./slack.ts";
+import { channelInfo, postMessage, isSlackPerson, slackPeople, SlackError } from "./slack.ts";
 import { audit } from "./audit.ts";
 
 const approval = z.object({
-  kind: z.enum(["person", "channel", "slack"]),
+  kind: z.enum(["person", "channel", "slack", "slack-person"]),
   id: z.string().min(1).max(120),
   revision: z.string().uuid(),
   text: z.string().min(1).max(2048),
@@ -36,7 +36,8 @@ function invitation(req: Req) {
   } catch {
     throw new HttpError(400, "Choose a valid time zone.");
   }
-  const text = title + "\n" + when + " · " + draft.durationMinutes + " min\nJoin in Foundation (grid access required)\n" + link;
+  const access = new URL(link).pathname.startsWith("/meet/") ? "ChatForm sign-in and host approval" : "grid access required";
+  const text = title + "\n" + when + " · " + draft.durationMinutes + " min\nJoin in Foundation (" + access + ")\n" + link;
   return { user, board, portal, preview: { text, revision: draft.revision, shareable, slackDemo } };
 }
 
@@ -50,7 +51,9 @@ db.exec(`create table if not exists meeting_slack_posts (
 async function sendSlack(req: Req, input: z.infer<typeof approval>) {
   const { user, board, portal, preview } = invitation(req);
   if (!preview.shareable && !preview.slackDemo) throw new HttpError(409, "Set a shared HTTPS client address before inviting Slack.");
-  if (!/^[CG][A-Z0-9]{4,30}$/.test(input.id)) throw new HttpError(400, "Choose a Slack channel.");
+  const direct = input.kind === "slack-person";
+  if (direct ? !/^U[A-Z0-9]{5,30}$/.test(input.id) : !/^[CG][A-Z0-9]{4,30}$/.test(input.id))
+    throw new HttpError(400, "Choose a person or channel in Slack.");
   const key = [user.id, input.request_id];
   if (!run(`insert into meeting_slack_posts values (?, ?, ?, ?, 'pending')
       on conflict(actor, request_id) do update set status='pending'
@@ -62,11 +65,15 @@ async function sendSlack(req: Req, input: z.infer<typeof approval>) {
   }
   let status = "rejected";
   try {
-    const channel = await channelInfo(input.id);
-    if (!channel.member || channel.id !== input.id) throw new HttpError(409, "Add Foundation to that Slack channel first.");
+    if (direct) {
+      if (!await isSlackPerson(input.id)) throw new HttpError(409, "Choose an active Slack teammate.");
+    } else {
+      const channel = await channelInfo(input.id, true);
+      if (!channel.member || channel.id !== input.id) throw new HttpError(409, "Add Foundation to that Slack channel first.");
+    }
     checkPreview(invitation(req).preview, input);
     status = "pending";
-    const { ts } = await postMessage(input.id, preview.text, user, { board, huddle: portal });
+    const { ts } = await postMessage(input.id, preview.text, user, {}, { join: false, asBot: true });
     if (!ts) throw new HttpError(502, "Check Slack for the invitation before retrying.");
     status = "sent";
     return { sent: true };
@@ -91,13 +98,19 @@ function checkPreview(preview: ReturnType<typeof invitation>["preview"], input: 
 export function meetingInviteRoutes(r: Router) {
   const path = "/api/boards/:id/meetings/:portal/invite";
   r.get(path, (req) => invitation(req).preview);
+  r.get(path + "/slack-people", async (req) => {
+    const { preview } = invitation(req);
+    if (!preview.shareable && !preview.slackDemo) throw new HttpError(409, "Create a shared link first.");
+    try { return { people: await slackPeople() }; }
+    catch (e) { throw new HttpError(502, e instanceof SlackError ? e.message : "Slack could not load the people list."); }
+  });
   r.post(path, async (req) => {
     const parsed = approval.safeParse(await readJson(req));
     if (!parsed.success) throw new HttpError(400, "Choose who to invite and confirm the message.");
     const input = parsed.data;
     const { user, board, portal, preview } = invitation(req);
     checkPreview(preview, input);
-    if (input.kind === "slack") return sendSlack(req, input);
+    if (input.kind === "slack" || input.kind === "slack-person") return sendSlack(req, input);
 
     requireWriter(user);
     const by = chat.personParty(user);

@@ -1,5 +1,7 @@
 import { useEffect, useRef, useState } from "react";
-import { meetingHelpers, type MeetingSeat, type MeetingVoice } from "@foundation/protocol";
+import { meetingHelpers, type MeetingSeat, type MeetingVoice, type Mood } from "@foundation/protocol";
+import { Avatar } from "../characters/Avatar";
+import { seats, useRoster, type RosterCharacter } from "../characters/roster";
 import { playVoice } from "../lib/meetingAudio";
 import { api } from "../lib/api";
 import "./meeting.css";
@@ -68,10 +70,24 @@ export function VoiceChoice({ choice }: { choice?: ReturnType<typeof useVoiceCho
   </div>;
 }
 
-/** Built-in seats have a face even on a host without a character library. */
+/** Design specimen uses the same paired seats as a room with both helpers. */
 export function HelperFace({ name, talking }: { name: string; talking: boolean }) {
+  const chars = seats(useRoster(), Object.keys(meetingHelpers));
+  return <MeetingAvatar name={name} character={chars[name]} mood={talking ? "talking" : "idle"} />;
+}
+
+/** The roster owns the face. Keep the local animation until the canvas or its portrait can take over. */
+export function MeetingAvatar({ name, character, mood }: { name: string; character?: RosterCharacter; mood: Mood }) {
+  return <div className="meeting-avatar" data-meeting-avatar={name} data-mood={mood} aria-hidden="true">
+    {character && <Avatar key={character.id} character={character} mood={mood} framing="bust" />}
+    <FallbackFace name={name} talking={mood === "talking"} />
+  </div>;
+}
+
+function FallbackFace({ name, talking }: { name: string; talking: boolean }) {
   const sage = name === "Sage";
-  return <svg className="meeting-face" viewBox="0 0 100 88" aria-hidden="true" fill={sage ? "var(--color-crew-2)" : "var(--color-crew-1)"}>
+  const color = sage ? "var(--color-crew-2)" : name === "Piper" ? "var(--color-crew-1)" : "var(--color-agent)";
+  return <svg className="meeting-face" viewBox="0 0 100 88" aria-hidden="true" fill={color}>
     {sage ? <path d="M47 18Q35 3 23 9Q21 23 47 22M52 22Q57 2 77 5Q75 23 52 22" /> :
       <><rect x="47" y="8" width="6" height="20" /><circle cx="50" cy="8" r="6" /><rect x="3" y="37" width="94" height="24" rx="10" /></>}
     <rect x="10" y="18" width="80" height="62" rx={sage ? 30 : 20} />

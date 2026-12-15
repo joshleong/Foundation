@@ -147,18 +147,34 @@ test("two people record a section, talk to agents, then play the meeting from hi
       await card.getByRole("button", { name: "Move my portal" }).click();
       await page.getByText(label, { exact: true }).click();
     };
-    await place("Place on grid");
     const mine = page.locator('[data-meeting-portal="me"]');
     const peer = kai.page.locator('[data-meeting-portal="peer"]');
+    const handle = card.getByRole("button", { name: "Drag my video to the grid" });
+    await expect(handle).toContainText("Drag to grid");
+    await expect(card.locator('[data-huddle-tile]:not([data-huddle-tile="self"]) .meeting-drag-handle')).toHaveCount(0);
+    const source = (await handle.boundingBox())!;
+    const room = (await card.boundingBox())!;
+    const dropX = room.x >= 260 ? room.x - 108 : room.x + room.width + 108;
+    const dropY = source.y + source.height / 2;
+    await page.mouse.move(source.x + source.width / 2, dropY);
+    await page.mouse.down();
+    await page.mouse.move(dropX, dropY, { steps: 20 });
+    await page.mouse.up();
+    await expect(mine).toHaveAttribute("data-mode", "pin");
+    const pin = (await mine.boundingBox())!;
+    expect(Math.abs(pin.x + pin.width / 2 - dropX)).toBeLessThan(2);
+    expect(Math.abs(pin.y + pin.height / 2 - dropY)).toBeLessThan(2);
+    await expect(card.locator('[data-huddle-tile="self"] video')).toBeVisible();
+    await expect(mine.locator("video")).toHaveJSProperty("muted", true);
     await expect(peer).toHaveAttribute("data-mode", "pin");
     await expect.poll(() => peer.locator("video").evaluate((v: HTMLVideoElement) => v.videoWidth)).toBeGreaterThan(0);
     const p = (await mine.boundingBox())!;
-    const x0 = (await peer.boundingBox())!.x;
+    const y0 = (await peer.boundingBox())!.y;
     await page.mouse.move(p.x + p.width / 2, p.y + p.height / 2);
     await page.mouse.down();
-    await page.mouse.move(207, 271, { steps: 15 });
+    await page.mouse.move(dropX, dropY + 100, { steps: 15 });
     await page.mouse.up();
-    await expect.poll(async () => Math.abs((await peer.boundingBox())!.x - x0)).toBeGreaterThan(40);
+    await expect.poll(async () => Math.abs((await peer.boundingBox())!.y - y0)).toBeGreaterThan(40);
     await capture(kai.page, "portal-pinned");
     await place("Follow my cursor");
     await page.mouse.move(110, 220, { steps: 15 });
@@ -172,6 +188,13 @@ test("two people record a section, talk to agents, then play the meeting from hi
     if (film) await page.waitForTimeout(1200);
     await place("Return to room");
     await expect(peer).toHaveCount(0);
+    // Keyboard users can open the same placement choices from the video.
+    await handle.press("Enter");
+    await page.getByText("Place on grid", { exact: true }).click();
+    await expect(peer).toHaveAttribute("data-mode", "pin");
+    await place("Return to room");
+    await expect(peer).toHaveCount(0);
+    const face = process.env.E2E_STARTER ? ".avatar.is-live > canvas" : ".avatar.is-live > canvas, .avatar-still:visible, .meeting-face:visible";
     for (const name of ["Piper", "Sage"]) {
       await card.getByRole("button", { name: "Invite an agent" }).click();
       await expect(card.getByLabel("AI voice")).toBeEnabled();
@@ -181,7 +204,9 @@ test("two people record a section, talk to agents, then play the meeting from hi
         await capture(page, "02-invite-agents");
       }
       await card.getByRole("button", { name: new RegExp(name + " ·") }).click();
-      await expect(guest.locator('[data-huddle-agent="' + name + '"]')).toBeVisible();
+      const avatar = guest.locator('[data-huddle-agent="' + name + '"] [data-meeting-avatar="' + name + '"]');
+      await expect(avatar).toHaveAttribute("data-mood", "idle");
+      await expect(avatar.locator(face)).toBeVisible({ timeout: 15_000 });
       await expect(card.getByRole("dialog", { name: "Agents in the huddle" })).toHaveCount(0);
     }
     const say = (words: string, final = true) => kai.page.evaluate(([text, done]) =>
@@ -192,11 +217,13 @@ test("two people record a section, talk to agents, then play the meeting from hi
     await say("We decided on the blue finish.");
     await expect(page.locator(notes)).toContainText("We decided on the blue finish.");
     await expect(page.locator(notes + " .is-agent")).toContainText("decision", { timeout: 18000 });
+    await expect(card.locator('[data-meeting-avatar="Sage"]')).toHaveAttribute("data-mood", "talking");
     await page.waitForTimeout(kokoro ? 5700 : 1700);
     const input = page.locator(notes + " input");
     await input.fill("I will send the drawings tomorrow.");
     await input.press("Enter");
     await expect(kai.page.locator(notes)).toContainText("Ada Test down for that follow-up", { timeout: 12000 });
+    await expect(card.locator('[data-meeting-avatar="Piper"]')).toHaveAttribute("data-mood", "talking");
     await page.mouse.move(240, 400);
     await capture(page, "03-live-day");
     await capture(kai.page, "04-live-night");
@@ -235,7 +262,10 @@ test("two people record a section, talk to agents, then play the meeting from hi
     const dialog = page.getByRole("dialog", { name: "Meeting replay" });
     await expect(dialog.locator("[data-rp-video]")).toHaveCount(2);
     await expect(dialog.locator("[data-rp-take]")).toBeVisible();
-    await expect(dialog.locator("[data-rp-agent]")).toHaveCount(2);
+    await expect(dialog.locator("[data-rp-agent] [data-meeting-avatar]")).toHaveCount(2);
+    for (const name of ["Piper", "Sage"]) {
+      await expect(dialog.locator('[data-rp-agent="' + name + '"]').locator(face)).toBeVisible({ timeout: 15_000 });
+    }
     await dialog.locator("[data-rp-play]").click();
     await expect(dialog.locator("[data-rp-portal]").first()).toBeVisible({ timeout: 12000 });
     await dialog.locator("[data-rp-play]").click();

@@ -29,6 +29,10 @@ export function PortalSpecimen() {
     <>
       <p className="chat-demo-cap">On the grid · pinned and following a cursor</p>
       <div className="meeting-portal-example">
+        <span className="meeting-tile-example huddle-tile">
+          <Portrait name="Ada Lovelace" color="var(--color-pulse)" size={48} />
+          <DragHint />
+        </span>
         <PortalFace mode="pin" face={{ name: "Ada Lovelace", color: "var(--color-pulse)" }} />
         <PortalFace mode="follow" face={{ name: "Kai Moreno", muted: true, color: "var(--color-moss)" }} />
       </div>
@@ -74,11 +78,92 @@ export function PortalControls({ room }: { room: HuddleRoom }) {
   );
 }
 
+function DragHint() {
+  return <span className="meeting-drag-hint" aria-hidden>
+    <svg width="12" height="12" viewBox="0 0 12 12" fill="currentColor">
+      {[2, 6, 10].map((y) => <g key={y}><circle cx="4" cy={y} r="1.25" /><circle cx="8" cy={y} r="1.25" /></g>)}
+    </svg>
+    Drag to grid
+  </span>;
+}
+
+/** Drag anywhere on your own video. A click, Enter or Space opens the same choices as the toolbar. */
+export function PortalHandle({ room }: { room: HuddleRoom }) {
+  const view = useRoom(room);
+  const handlers = usePortalDrag(room, "tile");
+  return <button type="button" className="meeting-drag-handle" data-touch-own disabled={view.status !== "live"}
+    aria-label="Drag my video to the grid" aria-haspopup="menu" {...handlers}>
+    <DragHint />
+  </button>;
+}
+
+type PortalDrag = {
+  id: number; x: number; y: number; dx: number; dy: number;
+  start: MeetingPortal | null;
+  source?: DOMRect;
+};
+
+/** A new portal centres on the pointer. A pinned one keeps its original grab point. */
+function usePortalDrag(room: HuddleRoom, from: "tile" | "pin" | null): React.ButtonHTMLAttributes<HTMLButtonElement> {
+  const drag = useRef<PortalDrag | null>(null);
+  const moved = useRef(false);
+  const cancel = () => {
+    const d = drag.current;
+    drag.current = null;
+    if (d && moved.current) room.setPortal(d.start);
+  };
+  if (!from) return {};
+  return {
+    onPointerDown(e) {
+      if (e.button !== 0 || !e.isPrimary || drag.current) return;
+      const start = room.portalOf() ?? null;
+      const pos = from === "pin" && start;
+      e.stopPropagation();
+      e.currentTarget.focus({ preventScroll: true });
+      e.currentTarget.setPointerCapture(e.pointerId);
+      moved.current = false;
+      drag.current = {
+        id: e.pointerId, x: e.clientX, y: e.clientY, start,
+        dx: pos ? e.clientX - camera.left - camera.x - pos.x * camera.scale : 0,
+        dy: pos ? e.clientY - camera.top - camera.y - pos.y * camera.scale : 0,
+        source: from === "tile" ? e.currentTarget.closest(".huddle-body")?.getBoundingClientRect() : undefined,
+      };
+    },
+    onPointerMove(e) {
+      const d = drag.current;
+      if (!d || d.id !== e.pointerId) return;
+      if (!moved.current && Math.hypot(e.clientX - d.x, e.clientY - d.y) < 4) return;
+      moved.current = true;
+      room.setPortal({ mode: "pin", ...toWorld(e.clientX - camera.left - d.dx, e.clientY - camera.top - d.dy) });
+    },
+    onPointerUp(e) {
+      const d = drag.current;
+      if (!d || d.id !== e.pointerId) return;
+      const r = d.source;
+      const f = floorInsets();
+      const x = e.clientX - camera.left, y = e.clientY - camera.top;
+      const inside = r && e.clientX >= r.left && e.clientX <= r.right && e.clientY >= r.top && e.clientY <= r.bottom;
+      if (inside || x < f.left || x > camera.width - f.right || y < f.top || y > camera.height - f.bottom) cancel();
+      else drag.current = null;
+    },
+    onLostPointerCapture: cancel,
+    onPointerCancel: cancel,
+    onKeyDown(e) {
+      if (e.key !== "Escape" || !drag.current) return;
+      e.stopPropagation();
+      e.preventDefault();
+      cancel();
+    },
+    onClick(e) {
+      if (!e.detail || !moved.current) placementMenu(room, e.currentTarget);
+    },
+  };
+}
+
 function FloatingFace({ room, id, mode, face }: { room: HuddleRoom; id: string; mode: Mode; face: Face }) {
   const ref = useRef<HTMLButtonElement>(null);
   const movable = face.self && mode === "pin";
-  const drag = useRef<{ id: number; dx: number; dy: number; start: MeetingPortal } | null>(null);
-  const moved = useRef(false);
+  const handlers = usePortalDrag(room, movable ? "pin" : null);
   useLayoutEffect(() => {
     const el = ref.current!;
     const viewport = el.closest(".grid-viewport")!;
@@ -123,27 +208,9 @@ function FloatingFace({ room, id, mode, face }: { room: HuddleRoom; id: string; 
     <button ref={ref} type="button" className="meeting-floating" data-meeting-portal={face.self ? "me" : "peer"} data-mode={mode}
       data-touch-own disabled={!movable} aria-label={movable ? "Move my pinned portal" : face.name}
       data-tip={movable ? "Drag or use the arrow keys to move · Click for options" : undefined}
-      onPointerDown={(e) => {
-        if (!movable || e.button !== 0 || !e.isPrimary) return;
-        const start = room.portalOf();
-        if (!start) return;
-        e.stopPropagation();
-        e.currentTarget.setPointerCapture(e.pointerId);
-        moved.current = false;
-        drag.current = { id: e.pointerId, dx: e.clientX - camera.left - camera.x - start.x * camera.scale, dy: e.clientY - camera.top - camera.y - start.y * camera.scale, start };
-      }}
-      onPointerMove={(e) => {
-        const d = drag.current;
-        if (!d || d.id !== e.pointerId) return;
-        const p = toWorld(e.clientX - camera.left - d.dx, e.clientY - camera.top - d.dy);
-        if (!moved.current && Math.hypot(p.x - d.start.x, p.y - d.start.y) * camera.scale < 4) return;
-        moved.current = true;
-        room.setPortal({ mode: "pin", ...p });
-      }}
-      onLostPointerCapture={() => { drag.current = null; }}
-      onPointerCancel={() => { if (drag.current) room.setPortal(drag.current.start); drag.current = null; }}
-      onClick={(e) => { if (!e.detail || !moved.current) placementMenu(room, e.currentTarget); }}
+      {...handlers}
       onKeyDown={(e) => {
+        handlers.onKeyDown?.(e);
         const p = room.portalOf();
         if (!p || !movable || !e.key.startsWith("Arrow")) return;
         e.preventDefault();

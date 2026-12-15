@@ -24,4 +24,13 @@ The separate large-board frame test still needs work. At 1440 × 900 and 2× sca
 
 ## Limits
 
-Physical cameras and microphones, long sessions, cross-network NAT traversal, packaged desktop playback and real Google, Slack and ElevenLabs accounts need separate checks. Browser recognition can use a third-party service. Selecting Whisper processes each phrase on the Foundation host. Local helpers use short rules and recent meeting lines. A configured model agent is required for open-ended conversation.
+Long sessions, cross-network NAT traversal, packaged desktop playback, real Google approval, external message delivery and paid speech need separate checks. Browser recognition can use a third-party service. Selecting Whisper processes each phrase on the Foundation host. Local helpers use short rules and recent meeting lines. A configured model agent is required for open-ended conversation.
+
+## Desktop and ChatForm follow-up
+
+The follow-up workspace run passed 1,847 tests with eight skipped. ChatForm passed 31 Rust unit tests. The desktop app’s calendar review was checked with an intercepted provider. The additional guest and calendar scripts in `apps/chatserver/tests` use a real Rust server and disposable Postgres.
+
+- The new lobby, invitation and agent captures use the production client and starter roster. The two-person test dragged directly from the camera, moved the floating video with the keyboard and pointer, changed it to Follow, and exercised the avatar canvas in live and replay views.
+- The guest images show a separate browser signed in to a disposable Rust ChatForm with Postgres. Before admission the guest had no tracks. The test declined the first request, accepted the second, exchanged video and audio, muted a mic, wrote a transcript note and disconnected both parties on host exit. Media was synthetic.
+- A separate Edge call used system camera and microphone tracks. Both were live and enabled. Recording and transcription were off, no remote participants were present, and a typed test prompted a spoken agent reply. No screenshot or media from this check was retained. The devices were virtual. This test did not judge their source picture or sound.
+- The packaged server smoke check started and stopped successfully. The desktop Node runtime generated a local Kokoro clip. Whisper recognized the original phrase. Slack confirmed the installed bot and returned the teammate directory. No messages or calendar invitations were sent to real recipients. A Google stand-in verified a single event and refused a mismatched account and callback replay.

@@ -6,6 +6,7 @@ import "@foundation/ui/tokens.css";
 import { Login } from "./login/Login";
 import { restoreMeeting } from "./login/meetingReturn";
 import { CalendarConnect } from "./settings/CalendarConnect";
+import { MeetingDoor } from "./panels/MeetingDoor";
 import { Shell } from "./shell/Shell";
 import { DesignPage } from "./design/DesignPage";
 import { Privacy } from "./privacy/Privacy";
@@ -127,6 +128,7 @@ function App() {
     <>
       {user && <Shell user={user} route={preview ? "#/board" : route} titleActive={!signedOut} />}
       {!FLOWFORM && user && !signedOut && askCalendar && <CalendarConnect key={user.id} onDismiss={() => setAskCalendar(false)} />}
+      {!FLOWFORM && user && !signedOut && <MeetingDoor />}
       {(preview || !user || veil) && (
         <Login
           arriving={veil && arrive && !!user}

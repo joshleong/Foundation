@@ -34,7 +34,7 @@ import { one, run } from "./db.ts";
 import { CLOSE_TOO_OLD, clientTooOld } from "./clientversion.ts";
 import { HttpError, type Req } from "./http.ts";
 import { attachConnection, boardEpoch, syncAccess } from "./boards.ts";
-import { attachHuddle } from "./huddles.ts";
+import { attachHuddle, attachMeetingGuest } from "./huddles.ts";
 import { attachChat, CHAT_SOCKET_PATH, chatSocketIsPerson } from "./chatsock.ts";
 import { attachTerminal } from "./machines.ts";
 import { attachDesktop } from "./machinedesktop.ts";
@@ -217,7 +217,11 @@ export function handleUpgrade(wss: WebSocketServer, rawReq: IncomingMessage, soc
   // a channel's huddle seats people only (huddles.ts decides)
   const huddlePerson = Boolean(who?.person);
   if (hm && user && canSeeBoard(user, hm[1])) {
-    wss.handleUpgrade(req, socket, head, (ws) => attachHuddle(hm[1], hm[2], ws, user, req.query.get("send") === "1", huddlePerson));
+    wss.handleUpgrade(req, socket, head, (ws) => {
+      const parent = req.query.get("guestOf");
+      if (parent !== null) return attachMeetingGuest(hm[1], hm[2], ws, user, parent, huddlePerson);
+      attachHuddle(hm[1], hm[2], ws, user, req.query.get("send") === "1", huddlePerson);
+    });
     return;
   }
   // a machine card's shared terminal: a person who can edit types; viewers, agents and the service token watch

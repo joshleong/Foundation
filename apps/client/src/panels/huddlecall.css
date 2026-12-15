@@ -74,6 +74,48 @@
   max-height: 100%;
   object-fit: contain;
 }
+.meeting-avatar {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+}
+.meeting-past-people .meeting-avatar,
+.meeting-example .meeting-avatar {
+  position: relative;
+  width: calc(2 * var(--h-pill));
+  height: calc(2 * var(--h-pill));
+}
+.meeting-avatar > * {
+  grid-area: 1 / 1;
+  min-width: 0;
+  min-height: 0;
+}
+.meeting-avatar > .avatar:is(.is-loading, .is-failed, .avatar-none) {
+  visibility: hidden;
+}
+.meeting-avatar > .avatar:is(.is-live, .avatar-still) + .meeting-face {
+  display: none;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .meeting-avatar .meeting-face {
+    animation: avatar-breathe calc(5 * var(--dur-rise)) var(--ease-out-soft) infinite alternate;
+  }
+  .meeting-avatar[data-mood="thinking"] .meeting-face {
+    animation: meeting-consider var(--dur-rise) var(--ease-out-soft) infinite alternate;
+  }
+  .meeting-avatar .meeting-face ellipse {
+    transform-origin: center;
+    transform-box: fill-box;
+    animation: meeting-speak var(--dur-quick) ease-in-out infinite alternate;
+  }
+}
+@keyframes meeting-speak {
+  to { transform: scale(1.2, 0.3); }
+}
+@keyframes meeting-consider {
+  to { transform: rotate(-6deg); }
+}
 .huddle-agent-mark {
   display: inline-flex;
   align-items: center;

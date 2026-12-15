@@ -25,12 +25,11 @@ import { boardMaps, readTracks, decodeTake, noteTextOf, tableCellsOf, TakePlayer
 import { api, ApiError, fetchFile } from "../lib/api";
 import { useFileSrc } from "../lib/fileSrc";
 import { meetingAudio } from "../lib/meetingAudio";
-import { HelperFace } from "./MeetingAgents";
+import { MeetingAvatar } from "./MeetingAgents";
 import { PortalFace } from "./MeetingPortals";
 import { CONTENT_PAD, SECTION_HEADER, sectionBaseRect, getState, objectPixelSize, sectionFlow, liveFit, type PanelMeta } from "../state/store";
 import { activeBoard } from "../sync/board";
 import { toast, useUi } from "../state/ui";
-import { Avatar } from "../characters/Avatar";
 import { seats, useRoster } from "../characters/roster";
 import { CadPreview } from "../cad/CadPreview";
 import { MODEL_EXT } from "../cad/model";
@@ -394,8 +393,7 @@ export function Stage({ clock, timeline, sound, small = false, srcFor }: { clock
     return (
       <div key={a} className={`rp-tile is-agent${talking ? " is-saying" : ""}`} data-rp-agent={a} data-mood={mood}>
         <div className="rp-agent-figure">
-          {timeline.session.home === "board" && (a === "Piper" || a === "Sage")
-            ? <HelperFace name={a} talking={talking} /> : <Avatar character={chars[a]} mood={mood} framing="bust" />}
+          <MeetingAvatar name={a} character={chars[a]} mood={mood} />
         </div>
         <span className="rp-name">
           <span className="rp-agent-mark">Agent</span>
@@ -624,6 +622,8 @@ type MeetingMoment = { timeline: ReplayTimeline; at: number };
 
 /** A recording never subscribes to the live room or today's transcript. */
 function PastMeeting({ moment: { timeline, at }, transcript }: { moment: MeetingMoment; transcript: boolean }) {
+  const roster = useRoster();
+  const chars = useMemo(() => seats(roster, timeline.agents), [roster, timeline.agents]);
   const lines = timeline.lines.filter((l) => l.at <= at && l.source !== "system");
   if (transcript) return <div className="rp-card meeting-past">
     <strong>Transcript · {timeline.session.name}</strong>
@@ -642,8 +642,9 @@ function PastMeeting({ moment: { timeline, at }, transcript }: { moment: Meeting
     <strong>{timeline.session.name}</strong>
     <div className="meeting-past-people">
       {[...timeline.people, ...agents].map((name, i) => <div key={i} className={speaking === name ? "is-saying" : ""}>
-        {agents.has(name) && (name === "Piper" || name === "Sage")
-          ? <HelperFace name={name} talking={speaking === name} /> : <Portrait name={name} size={48} />}
+        {agents.has(name)
+          ? <MeetingAvatar name={name} character={chars[name]} mood={speaking === name ? "talking" : "idle"} />
+          : <Portrait name={name} size={48} />}
         <span>{name}</span>
       </div>)}
     </div>

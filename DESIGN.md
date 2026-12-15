@@ -77,10 +77,11 @@ Full OS machines (2026-11-20): a new machine's **Container / Full OS / WildOS VM
 
 | Part | Decision |
 |---|---|
-| Room | Keep the work in view. The portal owns call controls, the transcript sits beside it. Use the existing live dot, REC and agent colour. |
+| Room | The room and transcript sit beside each other. Keep one flat panel surface, a 16 px line icon column and small descriptions under the device names. Leave the date, Copy link and Schedule in the header. Live and REC stay visible. |
 | Position | A person can leave their face in the room, pin it to the grid or take it along with their pointer. A pinned tile is 144 × 96 screen px, a following tile 96 × 64. Use the peer cursor layer, `--radius-pane`, `--shadow-lift` and `--text-11` on `--color-room-shade`. Arrow keys nudge the pinned face. Following passes clicks through. |
 | Invitations | Keep the date and link together in Schedule. Show one destination and a preview before a ChatForm or Slack send. Use one accent pill for confirmation, show local links as local. Calendar consent uses the same paper and actions at sign-in and in Settings, with a clear way to skip. |
-| Conversation | Agent seats use `--color-agent`. Say which topics may prompt a reply. Show the speaker's name on every line. A person decides who joins and when to record. |
+| Conversation | Draw each agent with the roster avatar, in bust framing. Change its mood when speaking. Show the speaker's name on every line. The host sees a guest's name and verified address before choosing Admit or Decline. |
+| Drag to grid | The tile itself is a handle. Keep a small named grip in the corner. A click opens the placement menu, a drag puts the camera on the grid and Escape cancels the drag. |
 | Voices | The voice choice belongs to the next invitation, with an explicit cost notice for API use. A recorded reply keeps its sound. When no character is assigned, the agent has its own two-tone face in `--color-crew-*` with a speaking indicator. |
 | Playback | Open the existing replay from the meeting in the timeline or archive. Keep video, transcript and the section on one clock. The paper surface uses `--color-abyss`, a `--space-3` gutter and an always reachable close action. |
 

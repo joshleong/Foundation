@@ -279,6 +279,9 @@ pub async fn google_person(st: &St, code: &str) -> Result<std::result::Result<Us
 }
 
 pub async fn google_callback(State(st): State<St>, headers: HeaderMap, Query(q): Query<Callback>) -> Result<Response> {
+    if let Some(s) = q.state.as_deref().filter(|s| s.starts_with("calendar_")) {
+        return crate::calendar::complete(&st, s, q.code.as_deref()).await;
+    }
     // an app began this one and is polling (app_signin.rs): it ends on a page that asks for a press, not in a cookie
     if let Some(state) = q.state.as_deref()
         && crate::app_signin::is_attempt(&st, state).await? {

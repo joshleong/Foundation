@@ -211,6 +211,8 @@ export class HuddleRoom {
     return () => this.subs.delete(fn);
   };
   snapshot = () => this.view;
+  /** The host may use its own TURN credentials. They never go to a guest. */
+  guestIce() { return this.ice.slice(); }
   private emit(patch: Partial<RoomView> = {}) {
     this.view = {
       ...this.view,

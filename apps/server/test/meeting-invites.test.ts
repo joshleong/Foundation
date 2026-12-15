@@ -93,3 +93,45 @@ test("a reviewed Slack post is delivered once and an uncertain outcome is never 
   await assert.rejects(invite(uncertain), { status: 409 });
   assert.equal(calls, 2);
 });
+
+test("a Slack teammate must be active, the invitation is from the bot, and retry sends once", async () => {
+  const { text, revision } = await invite();
+  const body = { text, revision, kind: "slack-person", id: "UABCDE1234", confirm: true, request_id: "person" };
+  let posts = 0;
+  let active = false;
+  mock.method(globalThis, "fetch", async (url: string, options: RequestInit) => {
+    if (url.includes("/users.info")) return Response.json({ ok: true, user: { id: body.id, deleted: !active } });
+    const message = JSON.parse(String(options.body));
+    assert.equal(message.channel, body.id);
+    assert.equal(message.text, text);
+    assert.equal(message.username, undefined);
+    posts++;
+    return Response.json({ ok: true, ts: "2" });
+  });
+  await assert.rejects(invite(body), { status: 409 });
+  active = true;
+  assert.ok((await invite(body)).sent);
+  assert.ok((await invite(body)).sent);
+  assert.equal(posts, 1);
+});
+
+test("a meeting checks current Slack membership and never makes the bot join a channel", async () => {
+  const { text, revision } = await invite();
+  const body = { text, revision, kind: "slack", id: "C00002", confirm: true, request_id: "removed" };
+  const calls: string[] = [];
+  let member = true;
+  mock.method(globalThis, "fetch", async (url: string) => {
+    const method = new URL(url).pathname.slice(1);
+    calls.push(method);
+    if (method === "conversations.info") return Response.json({ ok: true, channel: { id: body.id, is_member: member } });
+    return Response.json({ ok: false, error: "not_in_channel" });
+  });
+  const { channelInfo } = await import("../src/slack.ts");
+  await channelInfo(body.id);
+  member = false;
+  await assert.rejects(invite(body), { status: 409 });
+  assert.deepEqual(calls, ["conversations.info", "conversations.info"]);
+  member = true;
+  await assert.rejects(invite(body), { status: 502 });
+  assert.deepEqual(calls.slice(2), ["conversations.info", "chat.postMessage"]);
+});

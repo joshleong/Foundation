@@ -29,6 +29,16 @@ create table if not exists oauth_states (
   created_at bigint not null,
   expires_at bigint not null
 );
+create table if not exists meeting_consents (
+  actor text not null references users(id) on delete cascade,
+  request_id text not null,
+  state_hash text not null unique,
+  expires_at bigint not null,
+  event jsonb,
+  result text not null default 'pending',
+  primary key(actor,request_id)
+);
+create index if not exists meeting_consents_expiry on meeting_consents(expires_at);
 create table if not exists ws_tickets (
   ticket_hash text primary key,
   user_id text not null references users(id) on delete cascade,

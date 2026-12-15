@@ -6,6 +6,8 @@ A person presses Start or Join. Everyone with grid access can watch or listen to
 
 ## Live portals and playback
 
+Drag directly from your own camera onto the grid. The **Drag to grid** handle also opens the placement menu. Escape cancels a drag. The in-call and replay views use the same character roster as the grid. A fallback appears while an avatar loads or when the host has no character for that seat.
+
 **Move my portal** is beside the in-call controls. **Place on grid** puts your video beside the call. Drag it or use the arrow keys. Shift moves it farther. **Follow my cursor** tracks your pointer on the grid. **Return to room** removes the floating face. Each participant controls their own placement. Other joined people in the same room see its position. The floating video is muted because the call already carries the audio.
 
 Choose **Record → Record everyone** to start a recording. Everyone sees REC and can opt out with **Don't record me**. Opting out stops future media and portal samples for that person. It does not erase earlier clips, turn off transcription or hide your contributions to the grid. Choose **Off** for mic transcription before joining if you want to speak without transcribing your mic.
@@ -33,6 +35,10 @@ In the lobby, choose **Whisper · English** for local recognition. Inspired by [
 For API speech set `ELEVENLABS_API_KEY` and `ELEVENLABS_VOICE_ID` in the server environment and restart the host. The [ElevenLabs speech endpoint](https://elevenlabs.io/docs/api-reference/text-to-speech/convert) receives the reply text with the multilingual v2 model. The host generates a single clip per answer and shares it across listeners. Recorded clips stay with their line. Otherwise a small memory cache releases them within a minute. The replay never calls a voice provider. Unavailable speech falls back to text.
 
 ## Calendar and connectivity
+
+On a desktop with its own local grid, sign in to the team's ChatForm, then choose **Copy link** on the meeting. This works before scheduling or starting. The link identifies a host account and a room. Only that host, signed in to the same account with the meeting open and joined, can answer. On hosted HTTPS grids the ordinary link still focuses the card and requires grid access. A loopback preview without a separate ChatForm is local to the device.
+
+The guest opens the link in a browser, signs in with their ChatForm Google account, chooses devices and presses **Ask to join**. The host can admit, decline or disconnect a caller. Up to five guests can connect. They see live call media and new transcript lines. Their typed notes are saved. Their media is not recorded. A guest cannot start a recording, trigger an agent turn or see the rest of the grid. The host must remain in the meeting. Guests need direct WebRTC connectivity for media. An unsuccessful connection can require a different network.
 
 See [Google Calendar setup and sign-in](calendar-connection.md) for per-person authorization and [Slack and ChatForm invitations](meeting-invites.md) for the preview and send steps. Each destination requires a deliberate send. Google invitations do not guarantee acceptance.
 

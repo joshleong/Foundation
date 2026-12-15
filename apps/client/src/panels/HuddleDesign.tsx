@@ -73,10 +73,11 @@ export function HuddleDemo() {
   return (
     <div className="chat-demo-row hdemo">
       <div>
+        <p className="chat-demo-cap">Joining a meeting · device choices</p>
         <LobbySpecimen />
+        <MeetingSpecimen />
         <PortalSpecimen />
         <CalendarSpecimen />
-        <MeetingSpecimen />
         <div className="meeting-example">
           <p className="chat-demo-cap">In a grid meeting</p>
           <div className="huddle-pop-choices"><HelperFace name="Piper" talking={false} /><HelperFace name="Sage" talking /></div>

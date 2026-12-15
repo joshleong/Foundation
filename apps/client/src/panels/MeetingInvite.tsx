@@ -1,28 +1,49 @@
-import { useEffect, useState } from "react";
+import { useEffect, useState, type ReactNode } from "react";
+import { createPortal } from "react-dom";
 import { chatTitle, uid, type ChatChannelView, type ChatParty } from "@foundation/protocol";
-import { api } from "../lib/api";
+import { api, ApiError } from "../lib/api";
+import { activeBoard } from "../sync/board";
+import { SlackGuide } from "../chat/tabs/SlackGuide";
 import { chatApi, CHAT_REMOTE, CHAT_SERVER_NAME } from "../chat/server";
+import { IconSend } from "../chat/Icons";
+import { MeetingGlyph } from "./MeetingGlyph";
 import { shareTargets } from "../chat/logic";
 
 type Service = "ChatForm" | "Slack";
-type Target = { kind: "channel" | "person" | "slack"; id: string; label: string };
+type Target = { kind: "channel" | "person" | "slack" | "slack-person"; id: string; label: string };
 type Preview = { text: string; revision: string; shareable: boolean; slackDemo: boolean };
 type Options = { preview: Preview; targets: Target[]; account?: string };
-type Props = { path: string; revision: string; service: Service; onBack(): void; sample?: Options };
+type Props = { path: string; revision: string; service: Service; onBack(): void; sample?: Options; createLink?: ReactNode };
 type Directory = { channels: ChatChannelView[]; people: ChatParty[] };
+
+class SlackSetupError extends Error {}
 
 async function loadOptions(url: string, service: Service, revision: string): Promise<Options> {
   const preview = await api<Preview>(url);
   if (preview.revision !== revision) throw new Error("This meeting changed. Reopen Schedule to review it.");
   if (service === "Slack") {
-    if (!preview.shareable && !preview.slackDemo) throw new Error("Set a shared HTTPS client address before inviting Slack.");
-    const { channels } = await api<{ channels: { id: string; name: string; member: boolean; private: boolean }[] }>("/api/slack/channels");
+    // Slack belongs to the Foundation account, even when ChatForm is on a separate server.
+    const { channels } = await api<{ channels: { id: string; name: string; member: boolean; private: boolean }[] }>("/api/slack/channels")
+      .catch((e) => {
+        if (!preview.slackDemo && e instanceof ApiError && (e.status === 502 || e.status === 503))
+          throw new SlackSetupError(e.status === 503 ? "Connect Slack to choose a channel." : "Check your Slack connection to load channels.");
+        throw e;
+      });
     const targets = channels.filter((c) => c.member).map((c): Target =>
       ({ kind: "slack", id: c.id, label: "#" + c.name + (c.private ? " (private)" : "") }));
-    if (!targets.length) throw new Error("Add Foundation to a Slack channel first.");
+    if (!preview.slackDemo && preview.shareable) {
+      const { people } = await api<{ people: { id: string; label: string }[] }>(url.split("?")[0] + "/slack-people")
+        .catch(() => ({ people: [] }));
+      for (const p of people) targets.push({ ...p, kind: "slack-person" });
+    }
+    if (!targets.length) {
+      if (preview.slackDemo) throw new Error("This Slack demo has no available channels.");
+      throw new SlackSetupError("Add Foundation to a Slack channel to invite its members.");
+    }
+    if (!preview.shareable && !preview.slackDemo) throw new Error("Use a hosted meeting link before inviting people in Slack.");
     return { preview, targets };
   }
-  if (CHAT_REMOTE && !preview.shareable) throw new Error("Set a shared HTTPS client address before using a separate chat server.");
+  if (CHAT_REMOTE && !preview.shareable) throw new Error("This link is local. Use a hosted meeting link to invite people.");
   const { user } = await chatApi<{ user: { id: string; name: string } | null }>("/api/me");
   if (!user) throw new Error("Sign in to ChatForm first.");
   const { channels, people } = await chatApi<Directory>("/api/chat");
@@ -40,7 +61,7 @@ async function loadOptions(url: string, service: Service, revision: string): Pro
 
 async function sendInvite(url: string, target: Target, preview: Preview, request_id: string) {
   const { text, revision } = preview;
-  if (target.kind === "slack" || !CHAT_REMOTE) {
+  if (target.kind === "slack" || target.kind === "slack-person" || !CHAT_REMOTE) {
     await api(url, { method: "POST", json: { kind: target.kind, id: target.id, revision, text, request_id, confirm: true } });
     return;
   }
@@ -54,63 +75,81 @@ async function sendInvite(url: string, target: Target, preview: Preview, request
   await chatApi("/api/chat/channels/" + encodeURIComponent(id) + "/messages", { method: "POST", json: { text, request_id } });
 }
 
-export function MeetingInvite({ path, revision, service, onBack, sample }: Props) {
+export function MeetingInvite({ path, revision, service, onBack, sample, createLink }: Props) {
   const url = path + "/invite?zone=" + encodeURIComponent(Intl.DateTimeFormat().resolvedOptions().timeZone);
   const [options, setOptions] = useState(sample);
   const [index, setIndex] = useState(sample ? "0" : "");
   const [state, setState] = useState<"ready" | "sending" | "sent">("ready");
-  const [error, setError] = useState("");
+  const [error, setError] = useState<Error>();
+  const [guide, setGuide] = useState(false);
+  const user = error instanceof SlackSetupError ? activeBoard()?.user : undefined;
   const [requestId, setRequestId] = useState(() => uid("invite"));
   const target = options?.targets[Number.parseInt(index, 10)];
   const busy = state === "sending";
+  const needsLink = !!createLink;
+  const standIn = service === "Slack" && options?.preview.slackDemo;
 
   useEffect(() => {
-    if (sample) return;
+    if (sample || needsLink || guide) return;
     let active = true;
-    loadOptions(url, service, revision).then((o) => active && setOptions(o), (e) => active && setError(e.message));
+    loadOptions(url, service, revision).then((o) => active && setOptions(o), (e) => active && setError(e));
     return () => { active = false; };
-  }, [url, service, revision, sample]);
+  }, [url, service, revision, sample, needsLink, guide]);
 
   async function send() {
-    if (!options || !target || sample || state !== "ready") return;
+    if (!options || !target || sample || needsLink || state !== "ready") return;
     setState("sending");
-    setError("");
+    setError(undefined);
     try {
       await sendInvite(url, target, options.preview, requestId);
       setState("sent");
     } catch (e) {
-      setError((e as Error).message);
+      setError(e as Error);
       setState("ready");
     }
   }
 
   return <div className="meeting-sheet wheel-own" data-meeting-invite={service}>
-    <div className="meeting-title">{service} invitation</div>
+    <div className="meeting-heading"><MeetingGlyph name={service} /><strong className="meeting-title">{service} invitation</strong></div>
+    {needsLink && <div className="meeting-link">
+      <p>Copy a guest link to choose a destination and review the message. Nothing will be sent yet.</p>
+      {createLink}
+    </div>}
     {options && <>
       <label>Send to
         <select className="meeting-topics" aria-label="Send to" value={index} disabled={busy} onChange={(e) => {
           setIndex(e.target.value);
           setState("ready");
-          setError("");
+          setError(undefined);
           setRequestId(uid("invite"));
         }}>
-          <option value="" disabled>{service === "Slack" ? "Choose a channel" : "Choose a person or channel"}</option>
+          <option value="" disabled>Choose a person or channel</option>
           {options.targets.map((t, i) => <option key={t.kind + t.id} value={i}>{t.label}</option>)}
         </select>
       </label>
       {options.account && <p>As {options.account}</p>}
-      <div className="meeting-when" style={{ whiteSpace: "pre-line" }}>{options.preview.text}</div>
-      {!options.preview.shareable && <p>Local preview. This link opens on this computer only.</p>}
-      {service === "Slack" && options.preview.slackDemo && <p>Slack stand-in. No message leaves this test server.</p>}
-      {state === "sent" && <div role="status">Sent to {target?.label}</div>}
+      <div className="meeting-preview">
+        <span>Message preview</span>
+        <div className="meeting-when">{options.preview.text}</div>
+      </div>
+      {!options.preview.shareable ? <p>{standIn ? "Slack stand-in · Link for this computer only." : "Local link · Opens only on this computer."}</p> :
+        standIn && <p>Slack stand-in · For this demo only.</p>}
+      {state === "sent" && <div className="meeting-success" role="status"><MeetingGlyph name="check" />Sent to {target?.label}</div>}
     </>}
-    {!options && !error && <p role="status">Opening {service}…</p>}
-    {error && <div className="meeting-error" role="alert">{error}</div>}
-    <div className="meeting-actions">
+    {!needsLink && !options && !error && <p role="status">Opening {service}…</p>}
+    {error && <div className="meeting-error" role="alert">{error.message}</div>}
+    {guide && user && createPortal(
+      <div className="f-paper wheel-own" onPointerDown={(e) => e.stopPropagation()} onClick={(e) => e.stopPropagation()}>
+        <SlackGuide start="bridge" user={user} onClose={() => { setError(undefined); setGuide(false); }} />
+      </div>, document.body)}
+    <div className="meeting-actions meeting-foot">
+      <button className="f-pill meeting-back" aria-label="Back to schedule" disabled={busy || !!sample} onClick={onBack}>
+        <MeetingGlyph name="back" /><span>Back<span className="meeting-back-detail"> to schedule</span></span>
+      </button>
+      {user && <button type="button" className="f-pill is-accent" onClick={() => setGuide(true)}>Connect Slack</button>}
       {options && state !== "sent" && <button className="f-pill is-accent" disabled={!target || busy || !!sample} onClick={() => void send()}>
-        {busy ? "Sending…" : "Send via " + service}
+        <IconSend />{busy ? "Sending…" : "Send via " + service}
       </button>}
-      <button className="f-pill" disabled={busy || !!sample} onClick={onBack}>Back to schedule</button>
     </div>
   </div>;
 }

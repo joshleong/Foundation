@@ -12,5 +12,14 @@ test("a portable invitation preserves timezone, participants, the portal link an
   assert.ok(lines.includes("DTEND:20900401T194500Z"));
   assert.ok(lines.includes("SUMMARY:" + name.replace(",", "\\,").replace(";", "\\;")));
   assert.ok(lines.includes("URL:" + link));
+  assert.ok(lines.includes("DESCRIPTION:Join in Foundation. Grid access required.\\n" + link));
   assert.ok(lines.includes("ATTENDEE;RSVP=TRUE:mailto:ada@example.test"));
+});
+
+test("a hosted invitation explains guest admission without requiring grid access", () => {
+  const link = "https://chat.example.test/meet/u_0123456789abcdef/48c40ac9-5e16-4248-ab34-38275548db1e";
+  const file = meetingCalendar({ name: "Studio", startsAt: Date.UTC(2090, 0, 2), durationMinutes: 30, attendees: [], revision: "guest" }, link);
+  const lines = file.replaceAll("\r\n ", "").split("\r\n");
+  assert.ok(lines.includes("DESCRIPTION:Sign in to ChatForm and wait for the host to admit you.\\n" + link));
+  assert.ok(lines.includes("URL:" + link));
 });

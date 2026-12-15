@@ -23,6 +23,7 @@
 
 pub mod app_signin;
 pub mod auth;
+pub mod calendar;
 pub mod chat;
 pub mod config;
 pub mod db;
@@ -30,6 +31,7 @@ pub mod error;
 pub mod exchange;
 pub mod files;
 pub mod hub;
+pub mod meet;
 pub mod preview;
 pub mod util;
 pub mod whereabouts;
@@ -121,6 +123,12 @@ pub fn app(st: St) -> Router {
         .route("/files/{id}", get(files::serve))
         .route("/api/whereabouts", get(whereabouts::route))
         .route("/chat", get(ws::upgrade))
+        .route("/meet/{host}/{room}", get(meet::landing))
+        .route("/meet/client.js", get(meet::script))
+        .route("/meet/style.css", get(meet::style))
+        .route("/api/meet", get(meet::account))
+        .route("/api/meet/calendar", post(calendar::begin))
+        .route("/api/meet/calendar/status", post(calendar::status))
         .layer(middleware::from_fn_with_state(st.clone(), auth::cookie_origin_guard))
         .layer(cors)
         .with_state(st)

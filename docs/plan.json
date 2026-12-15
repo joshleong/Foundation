@@ -114,7 +114,7 @@
       "milestone": "huddles",
       "area": "huddles",
       "status": "review",
-      "body": "Grid meetings support reviewed Slack, ChatForm and Google Calendar invitations, optional calendar connection at sign-in, movable video, live transcripts, agent replies and timeline replay. Use local Whisper and Kokoro or opt into ElevenLabs speech. Tested in Chromium with synthetic media and stand-in services. Check hardware and live delivery before rollout."
+      "body": "Copy a meeting link, admit a ChatForm guest, drag your video onto the grid and replay a recorded session with roster avatars. Two browsers exchanged media through a local ChatForm handshake. Desktop speech and camera and mic tracks were checked on Windows. Check a shared link between two networks and delivery to real invitees."
     },
     {
       "id": "table-spreadsheet",

@@ -4,6 +4,50 @@
   gap: var(--space-4);
   flex-wrap: wrap;
 }
+.meeting-tile-example {
+  width: calc(3 * var(--h-bar));
+  aspect-ratio: 3 / 2;
+  padding-top: var(--space-4);
+}
+.meeting-drag-handle {
+  position: absolute;
+  inset: 0;
+  border: none;
+  padding: 0;
+  background: transparent;
+  touch-action: none;
+  cursor: grab;
+  border-radius: inherit;
+  user-select: none;
+}
+.meeting-drag-handle:active {
+  cursor: grabbing;
+}
+.meeting-drag-handle:disabled {
+  visibility: hidden;
+}
+.meeting-drag-handle:focus-visible {
+  outline: var(--space-1) solid var(--color-pulse);
+  outline-offset: calc(-1 * var(--space-1));
+}
+.meeting-drag-hint {
+  position: absolute;
+  top: var(--space-2);
+  right: var(--space-2);
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  padding: var(--space-2) var(--space-3);
+  border-radius: var(--radius-pill);
+  background: color-mix(in srgb, var(--color-room-shade) 78%, transparent);
+  color: var(--color-over-room);
+  font: 600 var(--text-11) / 1.2 var(--font-sans);
+  white-space: nowrap;
+  pointer-events: none;
+}
+.meeting-drag-handle:is(:hover, :focus-visible) .meeting-drag-hint {
+  background: var(--color-room-shade);
+}
 .meeting-floating {
   position: absolute;
   left: 0;

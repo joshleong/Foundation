@@ -161,6 +161,7 @@ interface Conn {
   sending: boolean;
   relay: boolean;
   gridParticipant: boolean;
+  guestOf?: string;
   portal?: MeetingPortal;
   portalBudget?: { until: number; left: number };
   budget?: { until: number; packets: number; bytes: number };
@@ -602,7 +603,27 @@ function blankRoom(key: string, boardId: string, huddleId: string, home: Room["h
  * listening in is a member's). The caller (sockets.ts) has checked the board
  * can be seen; a channel's room checks the channel here.
  */
-export function attachHuddle(boardId: string, huddleId: string, ws: WebSocket, user: UserInfo, sending: boolean, person = true) {
+// The host opens this socket with their own credentials after admitting a
+// ChatForm caller. A guest never receives a board credential or a write role.
+export function attachMeetingGuest(board: string, portal: string, ws: WebSocket, host: UserInfo, parent: string, person: boolean) {
+  const timer = setTimeout(() => ws.close(4403), 8000);
+  ws.once("close", () => clearTimeout(timer));
+  ws.once("message", (raw) => {
+    clearTimeout(timer);
+    const room = rooms.get(board + "/" + portal);
+    const owner = room?.conns.get(parent);
+    if (!person || !room || room.home !== "board" || !owner?.gridParticipant || !owner.sending ||
+        owner.user.id !== host.id || !canWrite(host.id, board) || huddlePanel(board, portal)?.home === "chat" ||
+        [...room.conns.values()].filter((c) => c.guestOf).length >= 5) return ws.close(4403);
+    let name: unknown;
+    try { name = JSON.parse(String(raw)).name; } catch { return ws.close(4403); }
+    if (typeof name !== "string" || !name.trim() || name.length > 80 || /[\p{Cc}\p{Cf}]/u.test(name)) return ws.close(4403);
+    const user: UserInfo = { id: "guest_" + randomBytes(10).toString("hex"), name: name.trim() + " (guest)", color: host.color, email: "", role: "viewer" };
+    attachHuddle(board, portal, ws, user, true, false, parent);
+  });
+}
+
+export function attachHuddle(boardId: string, huddleId: string, ws: WebSocket, user: UserInfo, sending: boolean, person = true, guestOf?: string) {
   let room: Room | null = null;
   // a grid's card that is a view of a channel's huddle: the channel's room
   const panel = boardId === CHAT_HOME ? null : huddlePanel(boardId, huddleId);
@@ -629,12 +650,13 @@ export function attachHuddle(boardId: string, huddleId: string, ws: WebSocket, u
     }
   }
   const gridParticipant = room.home === "board" && person && user.id !== "agent" && sending;
-  const conn: Conn = { id: `c_${randomBytes(5).toString("hex")}`, ws, user, sending, relay: false, gridParticipant };
+  const conn: Conn = { id: `c_${randomBytes(5).toString("hex")}`, ws, user, sending, relay: false, gridParticipant,
+    ...(guestOf ? { guestOf, noRec: true } : {}) };
   send(ws, {
     t: "welcome",
     you: conn.id,
     peers: [...room.conns.values()].map((c) => ({ id: c.id, name: c.user.name, color: c.user.color, sending: c.sending, muted: c.muted, camOff: c.camOff, ...(c.noRec ? { noRec: true } : {}) })),
-    ice: iceServers(),
+    ice: guestOf ? [] : iceServers(),
   });
   for (const peer of room.conns.values()) {
     if (peer.relay) send(ws, { t: "relay", id: peer.id, on: true });
@@ -642,7 +664,7 @@ export function attachHuddle(boardId: string, huddleId: string, ws: WebSocket, u
   }
   if (room.share) send(ws, { t: "sharing", id: room.share.conn, by: room.share.by, ...(room.share.stream ? { stream: room.share.stream } : {}) });
   if (room.agents.size) send(ws, agentsWire(room));
-  if (room.home === "chat" && room.recording) send(ws, { t: "recording", on: true, by: room.recording.by });
+  if ((room.home === "chat" || guestOf) && room.recording) send(ws, { t: "recording", on: true, by: room.recording.by });
   room.conns.set(conn.id, conn);
   broadcast(room, { t: "peer-joined", id: conn.id, name: user.name, color: user.color, sending }, conn.id);
   const r = room;
@@ -656,6 +678,13 @@ export function attachHuddle(boardId: string, huddleId: string, ws: WebSocket, u
       return;
     }
     if (!msg || r.conns.get(conn.id) !== conn) return;
+    if (guestOf) {
+      const host = r.conns.get(guestOf);
+      if (!host?.sending || !host.gridParticipant) return ws.close(4403);
+      if (msg.t === "state") msg.sending = true;
+      else if (msg.t === "line") msg.source = "typed";
+      else if (msg.t !== "signal") return;
+    }
     if (msg.t === "portal") {
       movePortal(r, conn, msg.position);
     } else if (msg.t === "relay") {
@@ -671,6 +700,7 @@ export function attachHuddle(boardId: string, huddleId: string, ws: WebSocket, u
     } else if (msg.t === "state") {
       if (!msg.sending) movePortal(r, conn, null);
       conn.sending = Boolean(msg.sending);
+      if (!conn.sending) for (const c of r.conns.values()) if (c.guestOf === conn.id) c.ws.terminate();
       if (!conn.sending) setRelay(r, conn, false);
       conn.muted = Boolean(msg.muted);
       conn.camOff = Boolean(msg.camOff);
@@ -701,6 +731,7 @@ export function attachHuddle(boardId: string, huddleId: string, ws: WebSocket, u
 
   ws.on("close", () => {
     r.conns.delete(conn.id);
+    for (const c of r.conns.values()) if (c.guestOf === conn.id) c.ws.terminate();
     setRelay(r, conn, false);
     if (r.share?.conn === conn.id) setShare(r, conn, false);
     broadcast(r, { t: "peer-left", id: conn.id });

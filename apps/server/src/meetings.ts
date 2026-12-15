@@ -26,12 +26,29 @@ export const meetingInput = z.object({
 
 db.exec("create table if not exists grid_meetings (board text, portal text, draft text not null, sent_at integer, sending integer, primary key(board,portal))");
 
-export function meetingLink(board: string, portal: string) {
+db.exec(`create table if not exists meeting_links (
+  board text, portal text, actor text, origin text, host text, room text unique, request_id text,
+  primary key (board,portal,actor), unique(actor,request_id)
+)`);
+
+export function meetingLink(board: string, portal: string, actor?: string) {
+  if (actor && !sharedHttps(config.clientUrl)) {
+    const share = one<{ origin: string; host: string; room: string }>(
+      "select origin,host,room from meeting_links where board=? and portal=? and actor=?", board, portal, actor);
+    if (share && share.origin === meetingOrigin()) return share.origin + "/meet/" + share.host + "/" + share.room;
+  }
   const u = new URL("/", config.clientUrl);
   u.username = u.password = "";
   u.searchParams.set("board", board);
   u.searchParams.set("focus", portal);
   return u.href;
+}
+
+function meetingOrigin() {
+  // A desktop never takes the destination of a shared invitation from a card.
+  const local = process.env.FOUNDATION_TEST_CHAT_ORIGIN ?? "";
+  if (config.devLogin && /^http:\/\/(localhost|127\.0\.0\.1):\d+$/.test(local)) return local;
+  return "https://foundation-chatserver.vercel.app";
 }
 
 export function saveMeeting(board: string, portal: string, input: z.infer<typeof meetingInput>) {
@@ -57,7 +74,7 @@ export function review(req: Req) {
     throw new HttpError(404, "Choose a grid huddle in an active section.");
   const row = one<{ draft: string; sent_at: number | null; sending: number | null }>("select * from grid_meetings where board=? and portal=?", board, portal);
   const draft: Draft | null = row ? JSON.parse(row.draft) : null;
-  const link = meetingLink(board, portal);
+  const link = meetingLink(board, portal, user.id);
   const shareable = sharedHttps(link);
   const calendar = calendarStatus(user);
   const canSend = shareable && (calendar.managed || (calendar.available && calendar.connected));
@@ -71,7 +88,8 @@ async function googleEvent(board: string, portal: string, draft: Draft, link: st
     method: "POST", redirect: "error", signal: AbortSignal.timeout(15000),
     headers: { Authorization: "Bearer " + access, "Content-Type": "application/json" },
     body: JSON.stringify({
-      id, summary: draft.name, location: link, description: "Join in Foundation (grid access required): " + link.replaceAll("&", "&amp;"),
+      id, summary: draft.name, location: link, description: (new URL(link).pathname.startsWith("/meet/")
+        ? "Sign in to ChatForm and wait for the host to admit you. " : "Join in Foundation (grid access required): ") + link.replaceAll("&", "&amp;"),
       start: { dateTime: new Date(draft.startsAt).toISOString() },
       end: { dateTime: new Date(draft.startsAt + draft.durationMinutes * 60000).toISOString() },
       guestsCanInviteOthers: false, attendees: draft.attendees.map((email) => ({ email })),
@@ -83,6 +101,18 @@ async function googleEvent(board: string, portal: string, draft: Draft, link: st
 export function meetingRoutes(r: Router) {
   calendarRoutes(r);
   const path = "/api/boards/:id/meetings/:portal";
+  r.post(path + "/link", async (req) => {
+    const input = z.object({ origin: z.string(), host: z.string().regex(/^u_[0-9a-f]{16}$/), request_id: z.string().uuid() }).safeParse(await readJson(req));
+    if (!input.success || input.data.origin !== meetingOrigin()) throw new HttpError(400, "Use the team’s ChatForm server for meeting links.");
+    const { board, portal, user, sentAt, sending } = review(req);
+    if (sharedHttps(config.clientUrl) || sentAt || sending) throw new HttpError(409, "Keep the existing meeting link.");
+    const { origin, host, request_id } = input.data;
+    run("insert or ignore into meeting_links(board,portal,actor,origin,host,room,request_id) values (?,?,?,?,?,?,?)",
+      board, portal, user.id, origin, host, randomUUID(), request_id);
+    const link = meetingLink(board, portal, user.id);
+    if (!link.startsWith(origin + "/meet/" + host + "/")) throw new HttpError(409, "Use the ChatForm account that created this link.");
+    return { link, shareable: sharedHttps(link) };
+  });
   // A grid session belongs to this board even if the original portal was removed.
   // The separate ChatForm namespace is never a source for a grid transcript.
   r.get(path + "/transcript", (req) => {
