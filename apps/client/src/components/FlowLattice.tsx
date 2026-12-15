@@ -10,7 +10,7 @@
  * Grid (App.css .flow-lattice).
  */
 
-import { useId } from "react";
+import { useId, useLayoutEffect, useRef } from "react";
 import { CONTENT_PAD, type FlowLattice as Lattice } from "../state/store";
 import "./section-layout.css";
 
@@ -37,17 +37,49 @@ export function FlowLattice({ lattice, height, shown }: { lattice: Lattice; heig
       </svg>}
       {carry ? (
         // the cells it lands in; it glides to each new place (transform only: the compositor's)
-        <div className="flow-carry" style={{ width: carry.w, height: carry.h, transform: `translate(${CONTENT_PAD + carry.x}px, ${CONTENT_PAD + carry.y}px)` }} data-flow-carry>
-          <span className="flow-next-name">{lattice.sizing ? "Snaps to these cells" : "Lands here"}</span>
-        </div>
+        <Landing key="carry" carry={carry} name={lattice.sizing ? "Snaps to these cells" : "Lands here"} from={!lattice.sizing} />
       ) : (
         next &&
         next.y < foot && cells && (
-          <div className="flow-next" style={{ left: CONTENT_PAD + next.x, top: CONTENT_PAD + next.y, width: next.w, height: Math.min(next.h, foot - next.y) }} data-flow-next>
+          <div key="next" className="flow-next" style={{ left: CONTENT_PAD + next.x, top: CONTENT_PAD + next.y, width: next.w, height: Math.min(next.h, foot - next.y) }} data-flow-next>
             <span className="flow-next-name">Next card</span>
           </div>
         )
       )}
+    </div>
+  );
+}
+
+/**
+ * Where the carried card lands. It starts as the outline of the card in the hand and goes from there to the place
+ * (2026-12-14, Josh: "it should animate from the object that i'm lifting up, as it telegraphs it's movement to the
+ * spot"); after that it glides from each place to the next (App.css .flow-carry). Its own element, never the next
+ * card's reused: that one sat at the section's corner and the outline flew in from there.
+ */
+function Landing({ carry, name, from }: { carry: NonNullable<Lattice["carry"]>; name: string; from: boolean }) {
+  const ref = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    const el = ref.current;
+    const host = el?.parentElement;
+    // the card in the hand: its copy when it is carried between sections (lib/carry.ts), else the card itself
+    const held = from ? document.querySelector<HTMLElement>(".carry-ghost") ?? document.querySelector<HTMLElement>(".section-content .dragging") : null;
+    if (!el || !host || !held || typeof el.animate !== "function") return;
+    if (matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+    const h = host.getBoundingClientRect();
+    const r = held.getBoundingClientRect();
+    // screen px to the section's own (it may be drawn smaller than it is)
+    const k = host.offsetWidth ? h.width / host.offsetWidth : 1;
+    if (!k || !r.width || !r.height) return;
+    const css = getComputedStyle(el);
+    // from a keyframe only: it ends on the outline's own transform, wherever that has gone by then
+    el.animate([{ transform: `translate(${(r.left - h.left) / k}px, ${(r.top - h.top) / k}px) scale(${r.width / k / Math.max(1, el.offsetWidth)}, ${r.height / k / Math.max(1, el.offsetHeight)})`, opacity: 0.4 }], {
+      duration: parseFloat(css.getPropertyValue("--dur-land")) || 240,
+      easing: css.getPropertyValue("--ease-land").trim() || "ease-out",
+    });
+  }, [from]);
+  return (
+    <div ref={ref} className="flow-carry" style={{ width: carry.w, height: carry.h, transform: `translate(${CONTENT_PAD + carry.x}px, ${CONTENT_PAD + carry.y}px)` }} data-flow-carry>
+      <span className="flow-next-name">{name}</span>
     </div>
   );
 }

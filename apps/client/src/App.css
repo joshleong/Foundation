@@ -398,6 +398,8 @@ body.is-connecting .section-card {
   border: 2px dashed color-mix(in srgb, var(--color-pulse) 70%, transparent);
   border-radius: var(--radius-card);
   background: color-mix(in srgb, var(--color-pulse) 8%, transparent);
+  /* it starts as the outline of the card in the hand (FlowLattice.tsx Landing), scaled about its own corner */
+  transform-origin: 0 0;
   transition: transform var(--dur-quick) var(--ease-out-soft);
 }
 .flow-next {
