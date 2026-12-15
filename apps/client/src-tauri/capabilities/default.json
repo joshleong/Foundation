@@ -18,6 +18,7 @@
     "core:window:allow-start-dragging",
     "core:window:allow-unminimize",
     "core:webview:allow-create-webview-window",
+    "allow-take-team-link",
     "allow-local-server-status",
     "allow-start-local-server",
     "allow-stop-local-server"

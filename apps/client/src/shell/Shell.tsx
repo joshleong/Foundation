@@ -37,6 +37,7 @@ import { AgentsPane } from "./AgentsPane";
 import { toggleTalk } from "./Talk";
 import { Present } from "./Present";
 import { RepoDrawer } from "./RepoDrawer";
+import { TeamSectionHost } from "../panels/TeamSectionLive";
 import { HuddlePip } from "./HuddlePip";
 import { UploadTray } from "./UploadTray";
 import { SidePane, isSystemGrid } from "./SidePane";
@@ -400,6 +401,7 @@ export function Shell({ user, route, titleActive = true }: { user: UserInfo; rou
       <Present />
       <RepoDrawer />
       <HuddlePip />
+      <TeamSectionHost />
       <UploadTray />
       <Toast />
       <RemoteSetupNudge />

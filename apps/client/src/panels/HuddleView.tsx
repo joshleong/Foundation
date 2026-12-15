@@ -12,13 +12,14 @@
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { HuddleLine, HuddleState } from "@foundation/protocol";
-import { IconLock } from "../chat/Icons";
+import { IconLock, IconSend } from "../chat/Icons";
+import { Face } from "../components/Face";
 import { FLOWFORM } from "../backend/line";
 import { MeetingLobby, MeetingConnection } from "./MeetingLobby";
 import { MeetingReview, StopReview } from "./MeetingReview";
 import { InvitationStatus, TeamSectionCard } from "./MeetingReceipt";
 import { MeetingSchedule, meetingTime } from "./MeetingSchedule";
-import { usePanel } from "../state/store";
+import { requestSnap, usePanel } from "../state/store";
 import type { PanelMeta } from "../state/store";
 import { HuddleRoom, joinHuddle, leaveHuddle, roomOfCard, useJoinedRoom, useRoom, type RoomView } from "../lib/huddle";
 import { api, ApiError } from "../lib/api";
@@ -47,6 +48,33 @@ function MeetingTranscript({ portal }: { portal: string }) {
   const card = usePanel(portal);
   if (card?.meeting?.teamSection) return <TeamSectionCard portal={portal} title={card.name} transcript />;
   return <GridTranscript portal={portal} />;
+}
+
+function TranscriptHeading({ title, live, portal }: { title?: string; live: boolean; portal?: string }) {
+  return <div className="huddle-head">
+    <div>
+      <span className={"huddle-status" + (live ? " is-live" : "")}>
+        {live ? <span className="f-dot is-ok is-live" /> : <MeetingGlyph name="transcript" />}
+        {live ? "Live transcript" : "Transcript"}
+      </span>
+      {title && <strong className="meeting-source" title={title}>{title}</strong>}
+    </div>
+    {portal && <button type="button" className="f-pill" aria-label="Go to meeting" onClick={() => requestSnap({ kind: "object", id: portal })}>
+      Meeting<MeetingGlyph name="next" />
+    </button>}
+  </div>;
+}
+
+export function TranscriptSpecimen() {
+  const start = Date.UTC(2027, 0, 15, 19);
+  return <div className="meeting-transcript-sample"><div className="huddle-body meeting-notes">
+    <TranscriptHeading title="Airform design review" live />
+    <Notes faces canType={false} onSay={() => {}} speech={null} lines={[
+      { id: "a", speaker: "Ada Lovelace", at: start, source: "speech", text: "Let’s compare the two samples in daylight before choosing a finish." },
+      { id: "b", speaker: "Kai Moreno", at: start + 21000, source: "typed", text: "I’ll bring the blue sample tomorrow." },
+      { id: "c", speaker: "Piper", at: start + 29000, source: "agent", text: "Kai, when should we check back?" },
+    ]} />
+  </div></div>;
 }
 
 function GridTranscript({ portal }: { portal: string }) {
@@ -100,20 +128,19 @@ function GridTranscript({ portal }: { portal: string }) {
   const showLive = here ? view.status === "live" : !failed && (privateRoom ? session?.ended_at === null : live);
   return (
     <div ref={host} className="huddle-body meeting-notes">
-      <div className="huddle-head">
-        <span className={"huddle-status" + (showLive ? " is-live" : "")}>
-          <MeetingGlyph name="transcript" />{showLive ? "Live transcript" : "Transcript"}
-        </span>
-        {(!privateRoom || here || session !== undefined) && <span className="meeting-source">{card?.name ?? "Meeting notes"}</span>}
-      </div>
+      <TranscriptHeading live={showLive} portal={card && (!privateRoom || here || session !== undefined) ? portal : undefined}
+        title={!privateRoom || here || session !== undefined ? card?.name ?? "Meeting notes" : undefined} />
       {failed && !here ? <div className="huddle-portal meeting-empty">
         {privateRoom && <IconLock size={20} />}
         <div role="alert" className="huddle-empty-note">Transcript unavailable.</div>
         <button type="button" className="f-pill" onClick={() => readAgain((n) => n + 1)}>Try again</button>
       </div> :
         here && view.status !== "live" && !lines.length ? <div role="status" className="huddle-empty-note">{view.error ?? "Connecting to the transcript…"}</div> :
-        here || lines.length ? <Notes lines={lines} canType={!!here && view.status === "live"} onSay={(t) => here?.say(t)} speech={here ? view.speech : null} /> :
-        <div className="huddle-empty-note meeting-empty">{session === undefined ? "Opening notes…" : session ? "No speech or notes in this session." : "Spoken and typed notes will appear here by speaker."}</div>}
+        here || lines.length ? <Notes faces lines={lines} canType={!!here && view.status === "live"} onSay={(t) => here?.say(t)} speech={here ? view.speech : null} /> :
+        <div className="huddle-empty-note meeting-empty meeting-transcript-empty">
+          <MeetingGlyph name="transcript" />
+          {session === undefined ? "Opening notes…" : session && !showLive ? "No speech or notes in this session." : "Spoken and typed notes will appear here by speaker."}
+        </div>}
       <div className="huddle-empty-note meeting-archive-hint">{privateRoom ? "Only invited people can read these notes." : live ? "Everyone on this grid can read these notes." :
         session ? meetingTime(session.started_at) + " · Earlier sessions are in the portal’s Archive." : "Past meetings stay in Archive."}</div>
     </div>
@@ -343,7 +370,7 @@ function Portal({ panel }: { panel: PanelMeta }) {
           {grid && inThis && joined && view.status !== "error" && <MeetingConnection room={joined} view={view} />}
         </>
       ) : tab === "notes" ? (
-        <Notes lines={view.lines} canType={!review && (room ? view.status === "live" : Boolean(panel.huddle?.lastEndedAt))} onSay={(t) => (room ? room.say(t) : void api(`/api/huddles/${where.huddleId}/lines`, { method: "POST", json: { board: where.board, text: t } }).catch((e) => toast((e as Error).message, "bad")))} speech={inThis ? view.speech : null} />
+        <Notes faces={grid} lines={view.lines} canType={!review && (room ? view.status === "live" : Boolean(panel.huddle?.lastEndedAt))} onSay={(t) => (room ? room.say(t) : void api(`/api/huddles/${where.huddleId}/lines`, { method: "POST", json: { board: where.board, text: t } }).catch((e) => toast((e as Error).message, "bad")))} speech={inThis ? view.speech : null} />
       ) : (
         <Archive panel={panel} boardId={boardId} />
       )}
@@ -360,22 +387,38 @@ function Portal({ panel }: { panel: PanelMeta }) {
 
 // ---------- notes (the live transcript) ----------
 
-function Notes({ lines, canType, onSay, speech }: { lines: HuddleLine[]; canType: boolean; onSay(text: string): void; speech: RoomView["speech"] | null }) {
+function Notes({ lines, canType, onSay, speech, faces }: { faces?: boolean; lines: HuddleLine[]; canType: boolean; onSay(text: string): void; speech: RoomView["speech"] | null }) {
   const list = useRef<HTMLDivElement>(null);
+  const follow = useRef(true);
   const [draft, setDraft] = useState("");
-  useEffect(() => {
+  const [unread, setUnread] = useState(false);
+  const latest = () => {
     const el = list.current;
     if (el) el.scrollTop = el.scrollHeight;
-  }, [lines.length]);
+    follow.current = true;
+    setUnread(false);
+  };
+  useEffect(() => {
+    if (!faces || follow.current || !lines.length) latest();
+    else setUnread(true);
+  }, [lines.length, faces]);
   return (
-    <div className="huddle-notes">
-      <div ref={list} className="huddle-lines wheel-own">
+    <div className={"huddle-notes" + (faces ? " meeting-conversation" : "")}>
+      <div ref={list} className="huddle-lines wheel-own" role={faces ? "log" : undefined}
+        aria-label={faces ? "Transcript entries" : undefined} onScroll={faces ? (e) => {
+          const el = e.currentTarget;
+          follow.current = el.scrollHeight - el.scrollTop - el.clientHeight < 28;
+          if (follow.current) setUnread(false);
+        } : undefined}>
         {lines.length === 0 ? (
           <div className="huddle-empty-note">{speech === "on" ? "Listening — what's said appears here, by speaker." : "What's said in the huddle appears here, by speaker. Type a note any time."}</div>
         ) : (
-          <Transcript lines={lines} />
+          <Transcript lines={lines} faces={faces} />
         )}
       </div>
+      {unread && <button type="button" className="f-pill meeting-latest" onClick={latest}>
+        New entries<MeetingGlyph name="next" />
+      </button>}
       {speech && speech !== "on" && (
         <div className="huddle-speech-note">
           {speech === "disabled" ? "Mic transcription is off. Type notes any time." : speech === "unavailable" ? "Whisper couldn’t transcribe. Unmute again to retry." : speech === "test" ? "Test camera · type notes here" : speech === "unsupported" ? "This browser can’t transcribe. Type notes here." : speech === "blocked" ? "Speech recognition is blocked for this site" : "Transcription is paused while you’re muted"}
@@ -386,18 +429,21 @@ function Notes({ lines, canType, onSay, speech }: { lines: HuddleLine[]; canType
           className="huddle-say"
           onSubmit={(e) => {
             e.preventDefault();
+            if (!draft.trim()) return;
+            follow.current = true;
             onSay(draft);
             setDraft("");
           }}
         >
-          <input value={draft} onChange={(e) => setDraft(e.target.value)} placeholder="Write a note into the transcript…" />
+          <input aria-label="Transcript note" value={draft} onChange={(e) => setDraft(e.target.value)} placeholder="Write a note into the transcript…" />
+          {faces && <button type="submit" className="f-pill" disabled={!draft.trim()} aria-label="Add note"><IconSend /></button>}
         </form>
       )}
     </div>
   );
 }
 
-export function Transcript({ lines }: { lines: HuddleLine[] }) {
+export function Transcript({ lines, faces }: { lines: HuddleLine[]; faces?: boolean }) {
   // consecutive lines from one speaker read as one turn
   const turns = useMemo(() => {
     const out: Array<{ speaker: string; at: number; source: HuddleLine["source"]; texts: string[] }> = [];
@@ -417,6 +463,7 @@ export function Transcript({ lines }: { lines: HuddleLine[] }) {
           </div>
         ) : (
           <div key={i} className={`huddle-line${t.source === "agent" ? " is-agent" : ""}`}>
+            {faces && <Face who={{ name: t.speaker, kind: t.source === "agent" ? "agent" : "person" }} size={28} tip={false} />}
             <div className="huddle-line-head">
               <b>{t.speaker}</b>
               {t.source === "agent" && <i>agent</i>}

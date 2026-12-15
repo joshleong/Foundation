@@ -1769,6 +1769,8 @@ An app can also publish `/.well-known/foundation.json` (`{name, description, mcp
 
 ## 3. Feature status
 
+**One team room on the web and Grid (2026-12-14, Review).** The [team link](https://foundation-chatserver.vercel.app/grid/company/meetings) opens a section with a local camera preview. Open in Foundation targets the same conversation. A linked meeting shows the ChatForm roster and transcript on the Grid. The call can stay in the meeting card while the Grid moves. Invitations show the date, discussion, guests, replies and section link. [Screens and checks](docs/evidence/2026-12-14_shared-grid/NOTES.md).
+
 **Invitation snapshots and agent reviews (2026-12-14, Review).** Choose Set up a meeting in the command bar. The preview can import a Google Calendar event for the team room or a checklist from another Grid. The organizer can see the imported replies on the card. Agent review reads a prepared exchange with two local voices, records it without a participant’s devices and plays it from the meeting or timeline. [Design and checks](docs/evidence/2026-12-14_agent-review/NOTES.md).
 
 **Meeting stacks and team section (2026-12-14, Review).** An open Grid room shows its live portals to members. The pill keeps devices, recording and Leave close, with an expanding menu for transcript, notes, history, schedule and sharing. Invitations show the chosen destination and agenda. A private invitation lives outside the editable document. Private clips, notes, replay, search, agents, signals and history follow the invited accounts and Grid membership. ChatForm also hosts a [shared meeting section](https://foundation-chatserver.vercel.app/grid/company/meetings) for Form Industries accounts. Three isolated browser profiles joined it through the Rust service on loopback. See [checks](docs/evidence/2026-12-14_meeting-stack/NOTES.md).
@@ -2172,6 +2174,8 @@ Every integration is off until its key exists; the server always starts. Copy `.
 ---
 
 ## 7. Known issues
+
+**Joining from another window (2026-12-14).** Use the same Form Industries ChatForm identity in both places. A browser seat appears on the linked Grid card. Leave that seat before joining from the desktop. Google pictures appear after a new Google sign-in when available. The web view exposes only the shared meeting section. The six-person peer mesh still needs a call across team networks. It has no TURN relay or video archive. For recording and agent playback, start a regular Grid meeting.
 
 **Calendar and review limits (2026-12-14).** Linked replies reflect the imported event. Open Google Calendar to see later changes. The import does not verify the event with Google or send another invitation. The source checklist is copied once. An agent review plays the contributions provided at start. Live questions still use the seats in a regular Grid call. The shared section stores its own notes separately.
 

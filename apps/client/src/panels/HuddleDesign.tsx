@@ -7,6 +7,7 @@
 import type { ChatMessage } from "@foundation/protocol";
 import type { RoomView } from "../lib/huddle";
 import { LobbySpecimen } from "./MeetingLobby";
+import { TranscriptSpecimen } from "./HuddleView";
 import { MeetingSpecimen } from "./MeetingSchedule";
 import { HelperFace, MeetingAgents, VoiceChoice } from "./MeetingAgents";
 import { MeetingReplay } from "./MeetingReplay";
@@ -78,6 +79,8 @@ export function HuddleDemo() {
         <LobbySpecimen />
         <p className="chat-demo-cap">Live meeting · open the pill for the transcript and invitations</p>
         <MeetingStackSpecimen />
+        <p className="chat-demo-cap">Live transcript · speakers and notes</p>
+        <TranscriptSpecimen />
         <MeetingSpecimen />
         <PortalSpecimen />
         <CalendarSpecimen />
