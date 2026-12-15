@@ -114,7 +114,8 @@
       "milestone": "huddles",
       "area": "huddles",
       "status": "review",
-      "body": "Open a video stack on a Grid, use the pill to share its section, and preview the topic and destination. The same link was tested with three accounts, including a Grid member blocked from a private recording. Two browsers exchanged media, recorded, moved video and replayed agent voices. Three browsers exchanged media in the team section on a local ChatForm server. Verify a call on separate team devices."
+      "body": "Open a video stack on a Grid, use the pill to share its section, and preview the topic and destination. The same link was tested with three accounts, including a Grid member blocked from a private recording. Two browsers exchanged media, recorded, moved video and replayed agent voices. Four and then six browsers exchanged media across two local ChatForm servers. The call survived a signaling reconnect and a participant rejoined with all feeds. The deployed link reached Google sign-in on the company meeting page. Verify a call on separate team devices.",
+      "issue": 377
     },
     {
       "id": "table-spreadsheet",
