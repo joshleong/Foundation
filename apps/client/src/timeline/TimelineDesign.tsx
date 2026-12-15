@@ -9,6 +9,7 @@ import { useMemo } from "react";
 import * as Y from "yjs";
 import { boardMaps, setNoteText, TakePlayer, type ObjectDoc, type TakeFrames, type TimelineEvent, type TimelineSlice } from "@foundation/protocol";
 import { OldCards } from "../panels/ReplayView";
+import { replayFixture } from "../panels/ReplayDesign";
 import { Moment } from "./Moment";
 import { SectionTimelineBar } from "./SectionTimeline";
 import { TimelineBand } from "./TimelineBar";
@@ -151,6 +152,15 @@ export function TimelineDemo() {
   const now = useMemo(() => Date.now(), []);
   const player = useMemo(() => take(now), [now]);
   const busy = useMemo(() => fixture("design:busy", { events: busyEvents(now), t: now - 6.45 * HOUR, player }), [now, player]);
+  const recording = useMemo(() => replayFixture(now - 10 * 60_000), [now]);
+  const meeting = useMemo(() => {
+    const session = recording.timeline.session;
+    const event = busyEvents(now).find((e) => e.kind === "huddle")!;
+    return fixture("design:meeting", {
+      range: "hour", t: session.startedAt,
+      events: [{ ...event, at: session.startedAt, end: session.endedAt, ref: { type: "huddle", id: session.id }, data: { name: session.name, startedAt: session.startedAt, endedAt: session.endedAt, transcriptLines: recording.timeline.lines.length } }],
+    });
+  }, [now, recording]);
   const quiet = useMemo(() => fixture("design:quiet", { events: busyEvents(now).filter((e) => e.kind === "card.add").slice(0, 2), range: "hour" }), [now]);
   const begins = useMemo(() => fixture("design:begins", { events: busyEvents(now).filter((e) => e.at > now - 3 * HOUR), range: "day", start: now - 3.5 * HOUR }), [now]);
   const sections = useMemo(() => [260, 400, 560].map((w, k) => ({ w, tl: fixture(`design:sec${w}`, { events: busyEvents(now), scope: "section", t: k ? now - (3 + k) * HOUR : null, detached: k === 2 }) })), [now]);
@@ -170,6 +180,10 @@ export function TimelineDemo() {
       <div>
         <p className="tldemo-cap">History begins: before it, nothing is known, and the band says so</p>
         <TimelineBand tl={begins} still />
+      </div>
+      <div data-tl-meeting-demo>
+        <p className="tldemo-cap">Open a meeting in the timeline. Play, drag either time marker or choose a line to see the Grid at that moment.</p>
+        <TimelineBand tl={meeting} still sampleReplay={recording} />
       </div>
       <div>
         <p className="tldemo-cap">A section's bar at 260, 400 and 560: at now; scrubbed; scrubbed on its own while the grid's is open (Follow the grid)</p>

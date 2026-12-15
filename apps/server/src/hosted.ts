@@ -32,7 +32,7 @@ const FEATURE_LABELS: Record<LocalFeature, string> = {
   browser: "The server's built-in browser",
   machines: "Local container machines",
   vms: "Local QEMU virtual machines",
-  remotes: "Remote desktops on the tailnet",
+  remotes: "JetKVMs on the tailnet",
   t3: "Local T3 agents",
   vision: "Vision Code on this computer",
   places: "Local computer folders (Places)",

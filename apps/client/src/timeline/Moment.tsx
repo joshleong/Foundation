@@ -11,8 +11,9 @@
  * Sections that were on the grid then and are gone now are listed: the grid draws only the sections it has.
  */
 
-import { Fragment, useEffect, useMemo, useRef, useState } from "react";
-import { MeetingReplay } from "../panels/MeetingReplay";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { PlayGlyph } from "../shell/glyphs";
+import { clockText } from "../panels/ReplayView";
 import { FLOWFORM } from "../backend/line";
 import { boardMaps, type ChatMessage, type ChatPage, type MediaNoteInfo, type ObjectDoc, type TimelineEvent } from "@foundation/protocol";
 import { useFileSrc } from "../lib/fileSrc";
@@ -28,14 +29,19 @@ import { TlFace } from "./Who";
 
 const KIND_WORD: Record<string, string> = { "chat.ask": "asked", "chat.answer": "answered", "chat.message": "said" };
 
-export function Moment({ tl, seek, compact = false }: { tl: Timeline; seek: (t: number | null) => void; compact?: boolean }) {
+export function replayable(e: TimelineEvent) {
+  return !FLOWFORM && e.kind === "huddle" && !!e.end && e.data?.endedAt !== null && !e.withheld && e.ref?.type === "huddle";
+}
+
+export function Moment({ tl, seek, compact = false, onReplay }: { tl: Timeline; seek: (t: number | null) => void; compact?: boolean; onReplay?: (event: TimelineEvent) => void }) {
   const span = Math.max(60_000, tl.to - tl.from);
   // a step of the range's 1/240: the list follows a scrub without redrawing on every pixel
   usePlayhead(tl.head, Math.max(1000, span / 240));
   const t = tl.head.t ?? tl.to;
   const events = tl.slice?.events ?? [];
   const window = Math.max(5 * 60_000, span / 24);
-  const m = useMemo(() => momentAround(events, t, window), [events, t, window]);
+  const now = tl.head.t === null;
+  const m = useMemo(() => momentAround(events, t, window, now), [events, t, window, now]);
   const list = useRef<HTMLDivElement>(null);
   useEffect(() => {
     const el = list.current?.querySelector<HTMLElement>("[data-tl-said].is-now");
@@ -57,9 +63,31 @@ export function Moment({ tl, seek, compact = false }: { tl: Timeline; seek: (t: 
       <div ref={list} className="tl-moment-list wheel-own">
         {tl.sliceState === "loading" && !tl.slice && <p className="tl-quiet">Reading what was said…</p>}
         {tl.slice && nothing && <p className="tl-quiet">Nothing was said or left here within {spanWords(window)} of this moment.</p>}
-        {m.said.map((s) => (
-          <Fragment key={s.id}>
-          <button type="button" className={`tl-said is-${s.kind.replace(".", "-")}${s.id === m.nearest ? " is-now" : ""}${s.at > t ? " is-later" : ""}`} onClick={() => (seek(s.at), frameEvent(s.event))} data-tl-said={s.kind}>
+        {m.said.map((s) => onReplay && replayable(s.event) ? (
+          <button
+            key={s.id}
+            type="button"
+            className={`tl-said tl-meeting-card${s.id === m.nearest ? " is-now" : ""}`}
+            onClick={() => {
+              onReplay(s.event);
+              frameEvent(s.event);
+            }}
+            data-tl-said={s.kind}
+            data-meeting-replay={s.event.ref!.id}
+            aria-label={`Replay meeting ${meetingTitle(s.event)} at ${clock(s.at)} · ${s.text}`}
+          >
+            <time>{clock(s.at)}</time>
+            <PlayGlyph size={16} />
+            <span className="tl-said-main">
+              <span className="tl-meeting-name">
+                <b title={meetingTitle(s.event)}>{meetingTitle(s.event)}</b>
+                <time>{clockText(s.event.end! - s.at)}</time>
+              </span>
+              <span className="tl-said-body">{s.text}</span>
+            </span>
+          </button>
+        ) : (
+          <button key={s.id} type="button" className={`tl-said is-${s.kind.replace(".", "-")}${s.id === m.nearest ? " is-now" : ""}${s.at > t ? " is-later" : ""}`} onClick={() => (seek(s.at), frameEvent(s.event))} data-tl-said={s.kind}>
             <time>{clock(s.at)}</time>
             <TlFace actor={s.event.actor} size={16} />
             <span className="tl-said-main">
@@ -68,9 +96,6 @@ export function Moment({ tl, seek, compact = false }: { tl: Timeline; seek: (t: 
               {s.withheld && <span className="tl-withheld" data-tl-withheld>{s.withheld}</span>}
             </span>
           </button>
-          {!FLOWFORM && s.kind === "huddle" && s.event.end && s.event.ref?.type === "huddle" &&
-            <MeetingReplay session={s.event.ref.id} sample={tl.slice?.board === "b_demo" && s.event.ref.id === "sample"} />}
-          </Fragment>
         ))}
         {m.notes.map((n) => (
           <NoteMark key={n.id} e={n} onPick={() => (seek(n.at), frameEvent(n))} />
@@ -91,6 +116,7 @@ export function Moment({ tl, seek, compact = false }: { tl: Timeline; seek: (t: 
   );
 }
 
+const meetingTitle = (e: TimelineEvent) => typeof e.data?.name === "string" && e.data.name.trim() ? e.data.name : "Meeting";
 const clock = (t: number) => new Date(t).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", hour12: false });
 const spanWords = (ms: number) => (ms >= 3_600_000 ? count(Math.round(ms / 3_600_000), "hour") : count(Math.round(ms / 60_000), "minute"));
 

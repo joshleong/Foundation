@@ -12,6 +12,7 @@ const { upsertUser } = await import("../src/auth.ts");
 const { createBoardRow, closeBoards, editBoard } = await import("../src/boards.ts");
 const { attachHuddle, huddleArchive, addLine } = await import("../src/huddles.ts");
 const { setMember } = await import("../src/members.ts");
+const { run } = await import("../src/db.ts");
 const { timelineFor } = await import("../src/timeline.ts");
 after(closeBoards);
 
@@ -37,6 +38,7 @@ test("a meeting follows its portal across sections while live and keeps each int
   };
   move(a);
   const leave = join();
+  addLine(board, id, ada, "[BLANK_AUDIO]", "speech");
   addLine(board, id, ada, "Private design detail", "speech");
   move(a, 100);
   await new Promise((done) => setTimeout(done, 8));
@@ -46,7 +48,8 @@ test("a meeting follows its portal across sections while live and keeps each int
   await new Promise((done) => setTimeout(done, 8));
   leave();
   move(c);
-  const [s] = huddleArchive(board, id);
+  const [s] = huddleArchive(ada, board, id);
+  assert.ok(!s.lines.some(l => l.text === "[BLANK_AUDIO]"));
   const events = spans();
   assert.deepEqual(events.map((e) => e.section), [a, b]);
   assert.deepEqual(events.map((e) => e.ref?.id), [s.id, s.id]);
@@ -55,6 +58,9 @@ test("a meeting follows its portal across sections while live and keeps each int
   assert.equal(events[1].end, s.ended_at);
   assert.equal(events[0].object, id);
   assert.equal(events[1].data?.transcriptLines, 2);
+  assert.equal(events[1].data?.name, "Design review");
+  assert.equal(events[1].data?.startedAt, s.started_at);
+  assert.equal(events[0].data?.endedAt, s.ended_at);
   assert.doesNotMatch(JSON.stringify(events), /detail/);
   assert.deepEqual(spans(a, events[1].at + 1), []);
   assert.deepEqual(spans(b, 0, events[1].at - 1), []);
@@ -79,7 +85,7 @@ test("a transcript card never becomes a second camera room", () => {
   const ws = Object.assign(new EventEmitter(), { close(code: number) { closed = code; } });
   attachHuddle(board, id, ws as never, ada, true);
   assert.equal(closed, 4404);
-  assert.equal(huddleArchive(board, id).length, 0);
+  assert.equal(huddleArchive(ada, board, id).length, 0);
 });
 
 test("even a private meeting's line count stays off a non-member admin's timeline", async () => {
@@ -100,4 +106,26 @@ test("even a private meeting's line count stays off a non-member admin's timelin
   const events = (reader: typeof ada) => timelineFor(reader, board, { section, from: 0, to: Date.now() + 1 }).events.filter((e) => e.kind === "huddle");
   assert.equal(events(ada)[0]?.data?.transcriptLines, 1);
   assert.deepEqual(events(admin), []);
+});
+
+test("private huddle transcripts reach members only through tools and archive", async () => {
+  const { runTool } = await import("../src/tools.ts");
+  const { createChannel, personParty } = await import("../src/chat.ts");
+  const { startChannelHuddle } = await import("../src/huddles.ts");
+  const ada = upsertUser("transcript-member@example.test", "Member");
+  const outsider = upsertUser("transcript-other@example.test", "Other");
+  const admin = { ...upsertUser("transcript-admin@example.test", "Admin"), role: "admin" as const };
+  run("update users set role='admin' where id=?", admin.id);
+  const channel = createChannel(personParty(ada), { kind: "private", name: "transcript-review" });
+  const { huddle } = startChannelHuddle(ada, channel.id, "transcript-start");
+  const ws = Object.assign(new EventEmitter(), { readyState: 1, OPEN: 1, send() {}, close() {} });
+  attachHuddle("chat", huddle.id, ws as never, ada, true);
+  addLine("chat", huddle.id, ada, "Private transcript phrase", "typed");
+  for (const reader of [ada, outsider, admin]) {
+    const text = await runTool({ boardId: "chat", userId: reader.id, actor: reader.name }, "huddle_transcript", { huddle: huddle.id });
+    assert.equal(String(text).includes("Private transcript phrase"), reader.id === ada.id);
+    assert.equal(huddleArchive(reader, "chat", huddle.id).length, reader.id === ada.id ? 1 : 0);
+  }
+  ws.emit("close");
+  await new Promise((done) => setTimeout(done, 5));
 });

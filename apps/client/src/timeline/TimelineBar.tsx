@@ -13,14 +13,17 @@
  * the keys that would write while you look (Delete, ⌘Z/⌘Y, ⌘X, ⌘V stand down: nothing is edited in the past).
  */
 
-import { useEffect, useLayoutEffect, useMemo, useRef, useSyncExternalStore } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
+import type { TimelineEvent } from "@foundation/protocol";
+import type { ReplayData } from "../panels/ReplayView";
+import { TimelineMeeting } from "../panels/MeetingReplay";
 import { floorInsets, setUi, toast, useUi } from "../state/ui";
 import { CloseGlyph, TimeGlyph } from "../shell/glyphs";
 import { RANGE_NAMES, RANGES, SPEEDS, momentAround, rangeClipped, spanWords, stepEvent, whenWords } from "./logic";
 import { NextIcon, PauseIcon, PlayIcon, PrevIcon, ReplayIcon } from "./Who";
 import { Lanes } from "./Lanes";
-import { Moment } from "./Moment";
-import { GRID, allBackToNow, anyPast, closeTimeline, openTimelines, setRange, subscribeAllHeads, useTimeline, useTimelines, usePlayhead, type Timeline } from "./model";
+import { Moment, replayable } from "./Moment";
+import { GRID, allBackToNow, anyPast, closeTimeline, openTimelines, setRange, subscribeAllHeads, takeMeetingRequest, useTimeline, useTimelines, usePlayhead, type Timeline } from "./model";
 import "./timeline.css";
 
 export function TimelineLayer({ onGrid }: { onGrid: boolean }) {
@@ -60,7 +63,9 @@ function usePastGuard() {
       if (e.key === "Escape") {
         e.preventDefault();
         e.stopPropagation();
-        allBackToNow();
+        const close = document.querySelector<HTMLButtonElement>(".tl-band:not(.is-still) [data-tl-meeting-close]");
+        if (close) close.click();
+        else allBackToNow();
         return;
       }
       const writes = (!mod && (e.key === "Delete" || e.key === "Backspace")) || (mod && !e.altKey && (k === "z" || k === "y" || k === "x" || k === "v"));
@@ -104,9 +109,31 @@ function sayLookingBack(words: string) {
   banner.classList.add("is-pulse");
 }
 
-export function TimelineBand({ tl, still = false }: { tl: Timeline; still?: boolean }) {
+export function TimelineBand({ tl, still = false, sampleReplay }: { tl: Timeline; still?: boolean; sampleReplay?: ReplayData }) {
   const ui = useUi();
   const band = useRef<HTMLDivElement>(null);
+  const [selected, setSelected] = useState<{ head: Timeline["head"]; session: string; autoPlay: boolean }>();
+  const session = selected?.head === tl.head ? selected.session : undefined;
+  useEffect(() => {
+    const request = takeMeetingRequest(tl);
+    if (request) setSelected({ head: tl.head, session: request.session, autoPlay: request.autoPlay });
+  }, [tl]);
+  const closeMeeting = useCallback(() => setSelected(undefined), []);
+  const openMeeting = (e: TimelineEvent) => {
+    if (!replayable(e)) return;
+    tl.head.pause();
+    if (tl.head.t === null || tl.head.t < e.at || tl.head.t >= e.end!) tl.head.seek(e.at);
+    setSelected({ head: tl.head, session: e.ref!.id, autoPlay: false });
+  };
+  const allowReplay = !still || !!sampleReplay;
+  const previous = useRef<string | undefined>(undefined);
+  useLayoutEffect(() => {
+    if (!session && previous.current) {
+      const toggle = band.current?.querySelector<HTMLButtonElement>(`[data-meeting-replay="${CSS.escape(previous.current)}"]`);
+      toggle?.focus({ preventScroll: true });
+    }
+    previous.current = session;
+  }, [session]);
   const v = useTimelines();
   usePlayhead(tl.head, 30_000);
   // a short window: the lanes fold to two rows, so the grid keeps its paper (followed as the window changes)
@@ -155,9 +182,9 @@ export function TimelineBand({ tl, still = false }: { tl: Timeline; still?: bool
               {tl.sliceWhy}
             </p>
           )}
-          {tl.slice && <Lanes tl={tl} rows={short ? 2 : 0} names={!short} seek={seek} markers={markers} label="Time on this grid" />}
+          {tl.slice && <Lanes tl={tl} rows={short ? 2 : 0} names={!short} seek={seek} markers={markers} label="Time on this grid" onPick={allowReplay ? openMeeting : undefined} />}
         </div>
-        {tl.slice && <Moment tl={tl} seek={seek} />}
+        {session ? <TimelineMeeting key={session} session={session} sample={sampleReplay} head={tl.head} autoPlay={selected?.autoPlay} close={closeMeeting} /> : tl.requestedMeeting ? <p role="status" className="tl-quiet">Finding the meeting in history…</p> : tl.slice && <Moment tl={tl} seek={seek} onReplay={allowReplay ? openMeeting : undefined} />}
       </div>
     </div>
   );
@@ -224,7 +251,7 @@ export function Transport({ tl, seek, onClose, title, compact = false, follow }:
       {!compact && (
         <span className="tl-speeds" role="radiogroup" aria-label="Speed">
           {SPEEDS.map((s) => (
-            <button key={s} type="button" role="radio" className={`tl-speed${head.speed === s ? " is-on" : ""}`} aria-checked={head.speed === s} onClick={() => head.setSpeed(s)} data-tip={s === 1 ? "Plays this range in a minute" : `Plays this range in ${60 / s} seconds`}>
+            <button key={s} type="button" role="radio" className={`tl-speed${head.speed === s ? " is-on" : ""}`} aria-checked={head.speed === s} onClick={() => head.setSpeed(s)} data-tip={head.inMeeting ? `Play the meeting at ${s}×` : s === 1 ? "Plays this range in a minute" : `Plays this range in ${60 / s} seconds`}>
               {s}×
             </button>
           ))}

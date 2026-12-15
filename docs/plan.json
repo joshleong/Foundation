@@ -114,7 +114,7 @@
       "milestone": "huddles",
       "area": "huddles",
       "status": "review",
-      "body": "Open a video stack on a Grid, use the pill to share its section, and preview the topic and destination. The same link was tested with three accounts, including a Grid member blocked from a private recording. Two browsers exchanged media, recorded, moved video and replayed agent voices. Four and then six browsers exchanged media across two local ChatForm servers. The call survived a signaling reconnect and a participant rejoined with all feeds. The deployed link reached Google sign-in on the company meeting page. Verify a call on separate team devices. The meeting card can now link an existing Calendar event. A recorded agent review played both stored voices from the timeline without opening a device. The team section now has a local camera preview and desktop link. A browser seat and shared transcript appeared on the linked Grid card. Tested leaving the browser, joining on the Grid and docking the call beside the transcript.",
+      "body": "Open a video stack on a Grid, use the pill to share its section, and preview the topic and destination. The same link was tested with three accounts, including a Grid member blocked from a private recording. Two browsers exchanged media, recorded, moved video and replayed agent voices. Four and then six browsers exchanged media across two local ChatForm servers. The call survived a signaling reconnect and a participant rejoined with all feeds. The deployed link reached Google sign-in on the company meeting page. Verify a call on separate team devices. The meeting card can now link an existing Calendar event. A recorded agent review played both stored voices from the timeline without opening a device. The team section now has a local camera preview and desktop link. A browser seat and shared transcript appeared on the linked Grid card. Tested leaving the browser, joining on the Grid and docking the call beside the transcript. The Grid timeline now plays one card per meeting, synchronized with video, agent voices and transcript. Device settings work before and during calls. The Council composer folds into an icon. Editors can invite Sage or a posted Council member to build on the Grid. Verified with temporary data and real board tools.",
       "issue": 377
     },
     {
@@ -679,12 +679,12 @@
     },
     {
       "id": "tailnet-remote-desktop",
-      "title": "A tailnet computer's screen in a section, signed in: the VM menu's fourth choice",
+      "title": "Open a JetKVM from a Grid card over Tailscale",
       "kind": "plan",
       "milestone": "ship",
       "area": "machines",
       "status": "review",
-      "body": "Josh, 2026-12-05: \"can we make this an option as well on the vm tool, to remote connect to our tailnet in foundation, in addition to starting a local vm with kiri or qemu or docker … so that a remote desktop can be viewed in a Foundation Section and logged into.\" The VM button offers Tailnet · Remote: Tailscale on the server's computer lists the peers, a person picks one, its screen opens in the card over VNC relayed by Foundation (apps/server/src/tailnet.ts, panels/RemoteDesktop.tsx), and the screen's own sign-in (a Mac's user and password, Apple ARD) is asked on the card and never kept. Only at the server's computer, for a person who can edit; only tailnet addresses are dialled, read from Tailscale at every connect. Checked: apps/server/test/tailnet.test.ts (8); e2e/tailnet-remote.spec.ts against Toro's Mac Studio for real (the card asked for its sign-in); docs/evidence/2026-12-05_tailnet-remote/ day and night; #/design specimens. Waiting on a person: sign in once on a Mac with its own account to see its desktop; Windows peers need a VNC server (RDP isn't relayed yet).",
+      "body": "VM → JetKVM replaces the old tailnet VNC relay. A local editor picks a device and opens its own page. Settings → Remote explains setup. Checked with simulated devices in server tests and the day and night browser flow (docs/evidence/2026-12-14_jetkvm). Review on office hardware remains.",
       "issue": 298
     },
     {

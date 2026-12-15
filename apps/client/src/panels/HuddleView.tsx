@@ -16,6 +16,7 @@ import { IconLock, IconSend } from "../chat/Icons";
 import { Face } from "../components/Face";
 import { FLOWFORM } from "../backend/line";
 import { MeetingLobby, MeetingConnection } from "./MeetingLobby";
+import { DeviceChip } from "./DeviceChip";
 import { MeetingReview, StopReview } from "./MeetingReview";
 import { InvitationStatus, TeamSectionCard } from "./MeetingReceipt";
 import { MeetingSchedule, meetingTime } from "./MeetingSchedule";
@@ -29,8 +30,9 @@ import { activeBoard } from "../sync/board";
 import { askAgent, toast } from "../state/ui";
 import { useOnScreen } from "./PanelView";
 import { CallControls, CallStage, MicGlyph, MicOffGlyph } from "./HuddleCall";
-import { ReplayHere } from "./ReplayView";
+import { LatestReplay, ReplayClockButton } from "./ReplayView";
 import { MeetingReplay } from "./MeetingReplay";
+import { openMeetingTimeline } from "../timeline/model";
 import { MeetingDock, type MeetingPage as Tab } from "./MeetingStack";
 import { MeetingGlyph } from "./MeetingGlyph";
 import { PortalControls, PortalHandle } from "./MeetingPortals";
@@ -329,6 +331,7 @@ function Portal({ panel }: { panel: PanelMeta }) {
         <span className="huddle-ctl-note">This huddle has ended. Its recordings and transcript are in the Archive.</span>
       ) : (
         <>
+          {grid && !review && <DeviceChip />}
           {!review && <button className="f-pill is-accent" onClick={() => void join()}>
             {isLive || privateRoom ? "Join" : "Start the huddle"}
           </button>}
@@ -342,7 +345,9 @@ function Portal({ panel }: { panel: PanelMeta }) {
           {!grid && <span className="huddle-ctl-note">{people.length ? people.join(", ") : joined ? "You’re in another huddle" : "Camera and mic stay off until you join"}</span>}
         </>
       )}
-      <ReplayHere panel={panel} boardId={boardId} live={isLive} playReview={grid ? (id) => <MeetingReplay session={id} review /> : undefined} />
+      <LatestReplay panel={panel} boardId={boardId} live={isLive} play={grid ? (id, at, review) =>
+        privateRoom ? <MeetingReplay session={id} review={review} /> :
+        <PlayOnTimeline board={boardId} session={id} at={at} review={review} /> : undefined} />
       {tabs}
     </div>
   );
@@ -480,10 +485,18 @@ export function Transcript({ lines, faces }: { lines: HuddleLine[]; faces?: bool
 
 // ---------- archive ----------
 
+function PlayOnTimeline({ board, session, at, review }: { board: string; session: string; at: number; review?: boolean }) {
+  return <button type="button" className="f-pill" data-open-meeting-timeline={session}
+    onClick={() => openMeetingTimeline(board, session, at, true)}>
+    <MeetingGlyph name="clock" /> {review ? "Play review" : "Play on timeline"}
+  </button>;
+}
+
 interface Session {
   id: string;
   started_at: number;
   ended_at: number | null;
+  recordings?: unknown[];
   people: string[];
   lines: HuddleLine[];
   media: Array<{ fileId: string; person: string; startedAt: number; endedAt: number; url: string }>;
@@ -493,6 +506,7 @@ function Archive({ panel, boardId }: { panel: PanelMeta; boardId: string }) {
   const [sessions, setSessions] = useState<Session[] | null>(null);
   const [open, setOpen] = useState<string | null>(null);
   const ended = panel.huddle?.lastEndedAt ?? 0;
+  const onTimeline = !FLOWFORM && panel.home !== "chat" && !panel.meeting?.private;
   useEffect(() => {
     api<{ sessions: Session[] }>(`/api/huddles/${panel.id}?board=${encodeURIComponent(boardId)}`)
       .then((r) => {
@@ -525,7 +539,13 @@ function Archive({ panel, boardId }: { panel: PanelMeta; boardId: string }) {
           </button>
           {open === s.id && (
             <div className="huddle-session-body">
-              {s.media.length > 0 && (
+              {onTimeline && !!s.ended_at && (
+                <div className="huddle-session-foot">
+                  <PlayOnTimeline board={boardId} session={s.id} at={s.started_at} />
+                  {!!s.recordings?.length && <ReplayClockButton panel={panel} boardId={boardId} session={s.id} />}
+                </div>
+              )}
+              {!onTimeline && s.media.length > 0 && (
                 <div className="huddle-recordings">
                   {s.media.map((m) => (
                     <figure key={m.fileId}>
@@ -539,7 +559,7 @@ function Archive({ panel, boardId }: { panel: PanelMeta; boardId: string }) {
               )}
               {s.lines.length ? <Transcript lines={s.lines} /> : <div className="huddle-empty-note">Nothing was transcribed.</div>}
               <div className="huddle-session-foot">
-                {!FLOWFORM && !!s.ended_at && <MeetingReplay session={s.id} />}
+                {!FLOWFORM && !onTimeline && !!s.ended_at && <MeetingReplay session={s.id} />}
                 <button
                   className="f-pill is-agent"
                   onClick={() =>

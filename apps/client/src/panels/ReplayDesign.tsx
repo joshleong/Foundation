@@ -13,8 +13,7 @@ import "./replay.css";
 
 const MIN = 60_000;
 
-function fixture(): ReplayData {
-  const t0 = Date.now() - 3 * 60 * MIN;
+export function replayFixture(t0 = Date.now() - 3 * 60 * MIN): ReplayData {
   const doc = new Y.Doc();
   const m = boardMaps(doc);
   m.sections.set("s1", { id: "s1", name: "Shroud", c0: 0, r0: 0, c1: 0, r1: 0 });
@@ -63,7 +62,7 @@ function fixture(): ReplayData {
 }
 
 export function ReplayDemo() {
-  const data = useMemo(fixture, []);
+  const data = useMemo(replayFixture, []);
   const { timeline } = data;
   const atRest = useMemo(() => new Clock(4 * MIN, 4 * MIN), []);
   const mid = useMemo(() => new Clock(4 * MIN, 134_000), []);

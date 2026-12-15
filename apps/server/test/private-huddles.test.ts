@@ -102,10 +102,12 @@ test("open Grid rooms still accept viewers, and idle watchers cannot inherit a p
   const editor = enter(t, board, colleague, true, true, false);
   assert.equal(editor.heard[0]?.t, "welcome");
   viewer.say({ t: "line", source: "typed", text: "hello" });
-  assert.ok(editor.heard.some(m => m.t === "line" && m.line.text === "hello"));
+  assert.ok(!editor.heard.some(m => m.t === "line" && m.line.text === "hello"));
+  editor.say({ t: "line", source: "typed", text: "from the editor" });
+  assert.ok(viewer.heard.some(m => m.t === "line" && m.line.text === "from the editor"));
   viewer.say({ t: "recording", on: true });
   assert.ok(!editor.heard.some(m => m.t === "recording"));
-  const [session] = huddleArchive(board, portal);
+  const [session] = huddleArchive(host, board, portal);
   const media = `/api/huddles/${portal}/media?board=${board}&sessionId=${session.id}&startedAt=${session.started_at}&endedAt=${Date.now()}`;
   await request(colleague, media, Buffer.from("open clip"));
   assert.match(sessionFor(invited, session.id)!.media[0].url, /^\/files\/f_/);
@@ -132,10 +134,15 @@ test("private Grid sockets check the invitation and Grid membership before any p
   owner.say({ t: "recording", on: true });
   const viewer = enter(t, board, invited);
   assert.equal(viewer.heard[0]?.t, "welcome");
-  const [session] = huddleArchive(board, portal);
+  const [session] = huddleArchive(host, board, portal);
   assert.ok(viewer.heard.some(m => m.t === "recording" && m.on && m.sessionId === session.id));
   viewer.say({ t: "line", text: "meeting secret" });
-  assert.ok(owner.heard.some(m => m.t === "line" && m.line.text === "meeting secret"));
+  assert.ok(!owner.heard.some(m => m.t === "line" && m.line.text === "meeting secret"));
+  owner.say({ t: "line", text: "private update" });
+  assert.ok(viewer.heard.some(m => m.t === "line" && m.line.text === "private update"));
+  const lines = huddleArchive(invited, board, portal)[0].lines;
+  assert.ok(lines.some(l => l.text === "private update"));
+  assert.ok(!lines.some(l => l.text === "meeting secret"));
   const maps = boardMaps(getBoard(board).doc);
   assert.equal(maps.huddles.has(portal), false);
   assert.doesNotMatch(JSON.stringify(maps.activity.toArray()), /went live|started recording/);
@@ -147,7 +154,7 @@ test("private transcripts, history, replay, speech and recording bytes keep thei
   const owner = enter(t, board, host);
   owner.say({ t: "recording", on: true });
   owner.say({ t: "line", source: "speech", text: "blueprintconfidential" });
-  const [session] = huddleArchive(board, portal);
+  const [session] = huddleArchive(host, board, portal);
   const room = "/api/huddles/" + portal;
   assert.ok(owner.heard.some(m => m.t === "recording" && m.sessionId === session.id));
   // The recorder's clock is behind the server. The session ID still binds the recording to this call.

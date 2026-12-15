@@ -242,7 +242,7 @@ function checkSeat(peer) {
     showPreview();
     set("camera", false);
     set("mic", false);
-    menu(false);
+    menu();
     status("Leave in the other window before joining here.");
   } else status("Turn on your camera to preview. Nothing is shared until you join.");
   updateDeviceButtons();
@@ -330,7 +330,7 @@ function stopCaptions() {
 function leave() {
   serial++;
   asking = false;
-  menu(false);
+  menu();
   stopCaptions();
   previewTrack?.stop();
   previewTrack = null;
@@ -345,7 +345,10 @@ function leave() {
   seats = [];
   draw();
   acquiring.clear();
-  for (const id of Object.keys(devices)) set(id, false);
+  for (const id of Object.keys(devices)) {
+    set(id, false);
+    get(id + "Error").textContent = "";
+  }
   updateDeviceButtons();
   placement(null, false);
   dragging = null;
@@ -368,8 +371,11 @@ get("sound").onclick = () => {
 };
 
 const devices = { mic:"audio", camera:"video" };
+const deviceNames = { mic:"Microphone", camera:"Camera" };
+const activeSelection = { mic:"", camera:"" };
 const acquiring = new Map();
 let previewTrack = null;
+let deviceListRequest = 0;
 
 function showPreview() {
   const preview = get("cameraPreview");
@@ -383,26 +389,50 @@ function activeTrack(id) {
 }
 function updateDeviceButtons() {
   get("join").disabled = elsewhere || asking || acquiring.size > 0;
+  get("deviceSettings").disabled = elsewhere || asking;
   for (const id of Object.keys(devices)) {
     get(id).disabled = get(id + "Input").disabled = elsewhere || asking || acquiring.has(id);
+    const state = get(id + "State");
+    state.textContent = acquiring.has(id) ? "Connecting…" : !pressed(id) ? "Off"
+      : !local ? (id === "camera" ? "Preview" : "On when you join") : "On";
+    state.classList.toggle("on", !!activeTrack(id));
   }
 }
 async function listDevices() {
-  if (!navigator.mediaDevices?.enumerateDevices) return;
+  const request = ++deviceListRequest;
   const current = serial;
-  const available = await navigator.mediaDevices.enumerateDevices().catch(() => null);
-  if (!available || current !== serial) return;
+  const available = await navigator.mediaDevices?.enumerateDevices?.().catch(() => null);
+  if (current !== serial || request !== deviceListRequest) return;
+  const hint = get("deviceHint");
+  if (!available) {
+    hint.hidden = false;
+    hint.textContent = "Can’t list devices. Check camera and microphone access in your browser.";
+    return;
+  }
+  hint.hidden = true;
   for (const [id, kind] of Object.entries(devices)) {
     const select = get(id + "Input");
     const selected = select.value;
-    const label = id === "mic" ? "Microphone" : "Camera";
+    const label = deviceNames[id];
     const choices = available.filter(d => d.kind === kind + "input" && d.deviceId && d.deviceId !== "default" && d.deviceId !== "communications");
-    select.replaceChildren(new Option("Default " + label.toLowerCase(), ""),
+    const active = activeTrack(id);
+    const defaultName = !selected && active?.label ? "Default · " + active.label : "Default " + label.toLowerCase();
+    select.replaceChildren(new Option(defaultName, ""),
       ...choices.map((d, i) => new Option(d.label || label + " " + (i + 1), d.deviceId)));
     if (choices.some(d => d.deviceId === selected)) select.value = selected;
+    if (!choices.some(d => d.label)) hint.hidden = false;
   }
+  hint.textContent = !local ? "Device names appear after you allow access. Your mic starts only when you join."
+    : "Device names appear after you allow access in your browser.";
 }
 navigator.mediaDevices?.addEventListener?.("devicechange", () => { if (me) void listDevices(); });
+function deviceIssue(id, message) {
+  const error = get(id + "Error");
+  if (!message && error.textContent && get("status").textContent === error.textContent)
+    status(local ? "Connected" : "Nothing is shared until you join.");
+  error.textContent = message;
+  if (message) status(message);
+}
 function lostDevice(id, track) {
   if (local?.getTracks().includes(track)) {
     local.removeTrack(track);
@@ -413,7 +443,9 @@ function lostDevice(id, track) {
     showPreview();
   } else return;
   set(id, false);
-  status((id === "mic" ? "Microphone" : "Camera") + " disconnected. Choose another device in Meeting actions.");
+  deviceIssue(id, deviceNames[id] + " disconnected. Choose another in Device settings and turn it on.");
+  updateDeviceButtons();
+  void listDevices();
   draw();
   void refresh();
 }
@@ -424,21 +456,26 @@ async function acquire(id) {
   updateDeviceButtons();
   const kind = devices[id];
   const pick = get(id + "Input");
+  const requested = pick.value;
   const old = activeTrack(id);
   const options = kind === "audio" ? {echoCancellation:true, noiseSuppression:true}
     : {width:{ideal:960}, height:{ideal:540}, frameRate:{ideal:24}};
-  if (pick.value) options.deviceId = {exact:pick.value};
+  if (requested) options.deviceId = {exact:requested};
   try {
     const input = await navigator.mediaDevices.getUserMedia({ [kind]: options });
     if (current !== serial) { input.getTracks().forEach(t => t.stop()); return; }
     const track = input.getTracks()[0];
     track.onended = () => lostDevice(id, track);
-    if (old) {
-      old.stop();
-      local?.removeTrack(old);
-    }
-    set(id, true);
+    activeSelection[id] = requested;
+    // Keep the existing input live until the replacement is ready.
     if (local) local.addTrack(track);
+    if (old) {
+      local?.removeTrack(old);
+      old.stop();
+    }
+    deviceIssue(id, "");
+    set(id, true);
+    if (local) media({clientId}, local);
     else {
       // A camera-only stream, never attached to a peer connection before Join.
       previewTrack = track;
@@ -447,27 +484,36 @@ async function acquire(id) {
     }
     void listDevices();
     await mesh?.refreshTracks();
-  } catch {
+  } catch (error) {
     if (current !== serial) return;
-    set(id, !!activeTrack(id));
-    pick.value = old?.getSettings().deviceId || "";
-    status((id === "mic" ? "Microphone" : "Camera") + " unavailable. Check device access.");
+    const retained = !!activeTrack(id);
+    set(id, retained);
+    pick.value = retained ? activeSelection[id] : "";
+    deviceIssue(id, deviceNames[id] + (retained ? " unchanged. The selected device is unavailable."
+      : error.name === "NotAllowedError" ? " access blocked. Allow it in your browser, then try again."
+      : error.name === "NotReadableError" ? " is busy. Close the other app or choose another device."
+      : " unavailable. Choose another in Device settings and try again."));
+    void listDevices();
   } finally {
     if (acquiring.get(id) === current) acquiring.delete(id);
     updateDeviceButtons();
   }
 }
 for (const id of Object.keys(devices)) {
-  get(id + "Input").onchange = async () => {
-    if (!me || asking || !activeTrack(id)) return;
+  const input = get(id + "Input");
+  input.onchange = async () => {
+    if (!me || asking || elsewhere || acquiring.has(id)) return;
+    if (!activeTrack(id)) { deviceIssue(id, ""); return; }
     await acquire(id);
     draw();
     if (local) void refresh();
   };
   get(id).onclick = async () => {
-    if (!me || asking || acquiring.has(id)) return;
+    if (!me || asking || elsewhere || acquiring.has(id)) return;
+    deviceIssue(id, "");
     set(id,!pressed(id));
     if (!local && id === "mic") {
+      updateDeviceButtons();
       status(pressed(id) ? "Your microphone will turn on when you join." : "You’ll join with your microphone off.");
       return;
     }
@@ -485,12 +531,14 @@ for (const id of Object.keys(devices)) {
         status("Camera off. You can turn it back on during the meeting.");
       }
     }
+    updateDeviceButtons();
     draw();
     if (local) void refresh();
   };
 }
 get("join").onclick = async () => {
   if (!me || local || elsewhere || asking || acquiring.size) return;
+  menu();
   asking = true;
   const current = ++serial;
   updateDeviceButtons();
@@ -516,6 +564,8 @@ get("join").onclick = async () => {
     get("follow").disabled = false;
     status(pressed("mic") || pressed("camera") ? "Connected" : "Listening · mic and camera off");
     sync(data);
+    const error = get("micError").textContent || get("cameraError").textContent;
+    if (error) status(error);
   } catch (e) {
     if (current !== serial) return;
     leave();
@@ -571,12 +621,21 @@ get("startCaptions").onclick = () => {
   try { listener.start(); } catch { stopCaptions(); }
 };
 
+const menus = { more:"actions", deviceSettings:"devicePanel" };
 function menu(open) {
-  get("actions").hidden = !open;
-  get("more").setAttribute("aria-expanded",String(open));
-  if (open) void listDevices();
+  for (const [button, panel] of Object.entries(menus)) {
+    get(panel).hidden = open !== button;
+    get(button).setAttribute("aria-expanded",String(open === button));
+  }
+  if (open === "deviceSettings") {
+    void listDevices();
+    get("closeDevices").focus({preventScroll:true});
+  }
 }
-get("more").onclick = () => menu(get("actions").hidden);
+for (const [button, panel] of Object.entries(menus)) {
+  get(button).onclick = () => menu(get(panel).hidden ? button : undefined);
+}
+get("closeDevices").onclick = () => { menu(); get("deviceSettings").focus(); };
 const compact = matchMedia("(max-width: 800px)");
 function closeTranscript() {
   document.documentElement.classList.remove("reading");
@@ -584,7 +643,7 @@ function closeTranscript() {
 }
 get("backToCall").onclick = closeTranscript;
 get("notesLink").onclick = event => {
-  menu(false);
+  menu();
   if (embedded && compact.matches) {
     event.preventDefault();
     document.documentElement.classList.add("reading");
@@ -594,7 +653,7 @@ get("notesLink").onclick = event => {
   get("notes").focus();
 };
 get("copy").onclick = async () => {
-  menu(false);
+  menu();
   try {
     await navigator.clipboard.writeText(location.origin + location.pathname);
     status("Link copied · Form Industries / Meetings");
@@ -608,14 +667,19 @@ get("openApp").onclick = () => {
 };
 get("follow").onclick = () => {
   placement(position ? null : {x:.5,y:.5}, !position);
-  menu(false);
+  menu();
   void refresh();
 };
 window.addEventListener("pointermove", e => { if (following) positionAt(e); });
-window.addEventListener("pointerdown", e => { if (!e.target.closest(".pill, #actions")) menu(false); });
+function dismissMenu(e) {
+  if (!e.target.closest("#deviceSettings, #more, #devicePanel, #actions")) menu();
+}
+document.addEventListener("pointerdown", dismissMenu);
+document.addEventListener("focusin", dismissMenu);
 window.addEventListener("keydown", e => {
   if (e.key !== "Escape") return;
-  if (!get("actions").hidden) { menu(false); get("more").focus(); }
+  if (!get("devicePanel").hidden) { menu(); get("deviceSettings").focus(); }
+  else if (!get("actions").hidden) { menu(); get("more").focus(); }
   else if (document.documentElement.classList.contains("reading")) closeTranscript();
   else if (dragging || position) { dragging = null; placement(null,false); }
 });

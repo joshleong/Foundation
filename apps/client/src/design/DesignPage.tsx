@@ -9,10 +9,7 @@ import { CouncilTalkView } from "../shell/CouncilTalk";
 import { CouncilDialogSpecimen } from "./CouncilDialogSpecimen";
 import { VmSetupView, VmStatusView } from "../panels/LocalVm";
 import { RemotePickerView, RemoteStatusView, type Tailnet } from "../panels/RemoteDesktop";
-import { RemoteSignIn } from "../panels/MachineViewDesktop";
-import { RemoteSetupView, RemoteShareView, RemoteTailnetView } from "../settings/RemoteSetupTab";
-import type { ScreenChecks } from "../settings/remoteScreens";
-import { RemoteSetupNudgeView } from "../shell/RemoteSetupNudge";
+import { RemoteKvmsView, RemoteSetupView } from "../settings/RemoteSetupTab";
 import { ProgressiveImageDemo } from "./ProgressiveImageDemo";
 import { PeopleSectionView, type ServerRole, type ServerUser } from "../settings/PeopleSection";
 import { CouncilView, type CouncilSeat } from "../characters/Council";
@@ -1658,52 +1655,28 @@ function DesignSections() {
         <h3>Full operating systems · native QEMU</h3>
         <div className="adapt-row">{[260, 400, 560].map((width) => <div key={width} className="frame-card live-specimen" style={{ width, height: 700 }}><VmSetupView files={[{ id: "demo-iso", name: "wildos-amd64.iso", size: 3 * 1073741824, sha256: "a2b4c6d8".repeat(8) }]} host={{ available: true, note: "Native QEMU · no WSL or Docker required", maxMemoryMB: 16384, maxCpus: 8 }} /></div>)}</div>
         <div className="adapt-row"><div className="frame-card live-specimen" style={{ width: 560 }}><VmStatusView vm={{ name: "WildOS", os: "WildOS / Linux x86-64", state: "stopped", isoName: "wildos-amd64.iso", memoryMB: 4096, cpus: 2, diskGB: 64, acceleration: "software", bootIso: false, detail: "VM stopped. Its disk is kept." }} /></div><div className="frame-card live-specimen" style={{ width: 400 }}><VmStatusView vm={{ name: "WildOS", os: "WildOS / Linux x86-64", state: "error", isoName: "wildos-amd64.iso", memoryMB: 4096, cpus: 2, diskGB: 64, acceleration: "native", bootIso: true }} viewer error="Not enough available host memory. Close other VMs/apps or configure a smaller VM." /></div></div>
-        <h3>A computer on the tailnet · remote desktop</h3>
-        <div className="adapt-row">{[400, 640].map((width) => <div key={width} className="frame-card live-specimen" style={{ width, height: 460 }}><RemotePickerView net={DEMO_TAILNET} screens={width === 640 ? DEMO_SCREENS : undefined} /></div>)}<div className="frame-card live-specimen" style={{ width: 400, height: 300 }}><RemotePickerView net={{ available: false, note: "Tailscale isn't installed on the computer this server runs on. Install it and sign in to the company tailnet, then look again.", peers: [] }} /></div></div>
+        <h3>A JetKVM on the tailnet</h3>
         <div className="adapt-row">
-          <div className="frame-card live-specimen" style={{ width: 560 }}><RemoteStatusView remote={{ name: "Toro’s Mac Studio", dns: "toros-mac-studio.tail0.ts.net", os: "macOS", protocol: "vnc", port: 5900, state: "online" }} /></div>
-          <div className="frame-card live-specimen" style={{ width: 560 }}><RemoteStatusView remote={{ name: "Toro’s Mac Studio", dns: "toros-mac-studio.tail0.ts.net", os: "macOS", protocol: "vnc", port: 5900, state: "online" }} connected /></div>
-          <div className="frame-card live-specimen" style={{ width: 400 }}><RemoteStatusView remote={{ name: "Josh’s MacBook Pro", dns: "joshs-macbook-pro.tail0.ts.net", os: "macOS", protocol: "vnc", port: 5900, state: "offline" }} confirm /></div>
+          <div className="frame-card live-specimen" style={{ width: 480, height: 400 }}><RemotePickerView net={DEMO_TAILNET} onLook={() => {}} /></div>
+          <div className="frame-card live-specimen" style={{ width: 480, height: 400 }}><RemotePickerView net={{ available: true, note: "No JetKVM on the tailnet yet. On the JetKVM: Settings → Tailscale → Enable Tailscale, and sign in to the company tailnet.", peers: [] }} onLook={() => {}} /></div>
+          <div className="frame-card live-specimen" style={{ width: 320, height: 400 }}><RemotePickerView away /></div>
         </div>
         <div className="adapt-row">
-          <div className="frame-card live-specimen" style={{ width: 480, height: 340, position: "relative" }}><RemoteSignIn name="Toro’s Mac Studio" types={["username", "password"]} onSend={() => {}} /></div>
-          <div className="frame-card live-specimen" style={{ width: 400, height: 300, position: "relative" }}><RemoteSignIn name="lab-linux" types={["password"]} onSend={() => {}} /></div>
+          <div className="frame-card live-specimen" style={{ width: 480, height: 400, display: "flex" }}><RemoteStatusView remote={{ name: "jetkvm", dns: "jetkvm.tail0.ts.net", os: "linux", protocol: "jetkvm", state: "online", setUp: true }} /></div>
+          <div className="frame-card live-specimen" style={{ width: 320, height: 400, display: "flex" }}><RemoteStatusView remote={{ name: "jetkvm", dns: "jetkvm.tail0.ts.net", os: "linux", protocol: "jetkvm", state: "offline" }} confirm /></div>
+          <div className="frame-card live-specimen" style={{ width: 480, height: 400, display: "flex" }}><RemoteStatusView remote={{ name: "Toro’s Mac Studio", dns: "toros-mac-studio.tail0.ts.net", os: "macOS", protocol: "jetkvm", state: "error", detail: "Toro’s Mac Studio isn't answering as a JetKVM. Check that it's plugged in, or forget it and pick another." }} /></div>
         </div>
         <div className="effect-label">
-          The VM menu's fourth choice, <b>Tailnet · Remote</b>: Tailscale on the server's computer lists the company tailnet, online first; a person picks one and
-          its own screen opens in the section, relayed by Foundation. The screen asks for its own sign-in (a Mac's user and password), which goes straight into
-          the handshake and is never kept. Only at the server's computer, for a person who can edit
+          The VM menu's fourth choice, <b>JetKVM</b>: Tailscale on the server's computer lists the company tailnet, and each computer is asked whether it's a
+          JetKVM. A person picks one, and <b>Open</b> shows its computer in a window of its own, since a JetKVM refuses to be shown inside another page. Its
+          password is typed there, never in Foundation. Only at the server's computer, for a person who can edit
         </div>
         <div className="adapt-row">
-          <div className="frame-card live-specimen" style={{ width: 640, padding: 24 }}><RemoteTailnetView net={{ ...DEMO_TAILNET, self: { name: "office", dns: "office.tail0.ts.net" } }} screens={DEMO_SCREENS} onLook={() => {}} /></div>
-          <div className="frame-card live-specimen" style={{ width: 640, padding: 24, display: "flex", flexDirection: "column", gap: 16 }}>
-            <RemoteSetupNudgeView check={{ state: "off", note: "" }} label="Mac" />
-            <RemoteSetupNudgeView check={{ state: "rdp", note: "" }} label="PC" />
-          </div>
+          <div className="frame-card live-specimen" style={{ width: 640, padding: 24 }}><RemoteKvmsView net={DEMO_TAILNET} onLook={() => {}} /></div>
+          <div className="frame-card live-specimen" style={{ width: 640, padding: 24 }}><RemoteSetupView /></div>
         </div>
         <div className="effect-label">
-          Which computers can be opened now: the server knocks on each one's screen port and reads its greeting (a VNC server says <b>RFB</b> first), so
-          <b> Ready</b>, <b>Sharing off</b>, <b>Needs VNC</b> (a PC with only Windows Remote Desktop on), <b>Offline</b> or <b>Can't share</b> (a phone). In
-          Settings → Remote at the server's computer, and on the card's list. A computer that can't be opened yet asks the person at it, once, in the corner
-          (Not now asks again in a week); it never turns anything on
-        </div>
-        <div className="adapt-row">
-          <div className="frame-card live-specimen" style={{ width: 640, padding: 24 }}><RemoteShareView share={{ state: "missing", note: "No screen server is installed. Set up installs TigerVNC's server and lets only the tailnet in.", name: "office", setup: { state: "idle" } }} onStep={() => {}} /></div>
-          <div className="frame-card live-specimen" style={{ width: 640, padding: 24 }}><RemoteShareView share={{ state: "stopped", note: "TigerVNC's server is installed but isn't answering on the tailnet. Set up starts it.", name: "office", setup: { state: "asking", detail: "Windows is asking for an admin's OK." } }} onStep={() => {}} /></div>
-          <div className="frame-card live-specimen" style={{ width: 640, padding: 24 }}><RemoteShareView share={{ state: "ready", note: "Ready: the screen answers tailnet computers only.", name: "office", setup: { state: "done", password: "missing", detail: "TigerVNC's window is open: on Authentication, press Configure and type the password a card will ask for." } }} onStep={() => {}} /></div>
-        </div>
-        <div className="effect-label">
-          <b>Share this computer</b> (a Windows computer, at the server's computer): its own state (<b>Not installed</b>, <b>Stopped</b>, <b>Open too wide</b>,
-          <b> Firewall closed</b>, <b>Ready</b>) and the one press that sets it up. Windows asks for an admin's OK before anything changes, and the password
-          is typed into TigerVNC's own window
-        </div>
-        <div className="adapt-row">
-          <div className="frame-card live-specimen" style={{ width: 640, padding: 24 }}><RemoteSetupView os="mac" here="mac" /></div>
-          <div className="frame-card live-specimen" style={{ width: 480, padding: 24 }}><RemoteSetupView os="windows" here="mac" /></div>
-        </div>
-        <div className="effect-label">
-          Settings → <b>Remote</b>, read on the computer to be opened: the steps for the OS its browser says it is (others a press away), from joining the
-          tailnet to the sign-in the card will ask for. It reads and changes nothing on the computer
+          Settings → <b>Remote</b>: the JetKVMs on the tailnet now, and the steps that put one there
         </div>
         <MachineHeadSpecimens />
         <div className="adapt-row">
@@ -3244,7 +3217,8 @@ function CouncilDemo() {
         <RunCard run={{ status: "working", doing: "adding a table of parts", plan, thought, started: Date.now() - 84_000 }} variant="full" />
         <RunCard run={{ status: "done" }} variant="row" />
       </div>
-      <div className="design-council-talk agents-pane" style={{ height: 360, display: "flex", flexDirection: "column" }}>
+      <div className="f-eyebrow update-demo-label">Council conversation · Open the message icon to write to everyone. Pick names to narrow the audience. Escape folds the draft.</div>
+      <div className="design-council-talk agents-pane" style={{ height: 440, display: "flex", flexDirection: "column" }}>
         <CouncilTalkView
           title="Supply"
           seats={seats}
@@ -4104,27 +4078,15 @@ function TraceSpecimen() {
 /** the sheet specimen: what a 460-wide section folds */
 const DEMO_FOLDED = sectionTools({ id: "demo", name: "Notes" } as Section, { host: null, hostable: null, viewer: false, upload() {} }).filter((t) => ["map", "voice", "vm", "neuron"].includes(t.id));
 
-/** which of DEMO_TAILNET can be opened, as /api/tailnet/screens says (#/design) */
-const DEMO_SCREENS: ScreenChecks = {
-  available: true,
-  note: "2 of 3 on the tailnet now",
-  self: { state: "off", note: "Screen sharing is off. Windows needs a VNC server (TigerVNC)." },
-  peers: {
-    a: { state: "ready", note: "Screen sharing is on: a Tailnet · Remote card can open it." },
-    b: { state: "rdp", note: "Windows Remote Desktop is on, but Foundation opens screens over VNC: install TigerVNC's server on it too." },
-    c: { state: "offline", note: "Josh’s MacBook Pro is offline on the tailnet. Wake it to check." },
-  },
-};
-
-/** the tailnet as the remote-desktop specimens show it (#/design): two Macs and a Windows PC, one offline */
+/** the tailnet as the JetKVM specimens show it (#/design): one set up, one not yet, and a computer that isn't one */
 const DEMO_TAILNET: Tailnet = {
   available: true,
-  note: "2 of 3 on the tailnet now",
+  note: "2 JetKVMs on the tailnet",
   tailnet: "tail0.ts.net",
   peers: [
-    { id: "a", name: "Toro’s Mac Studio", dns: "toros-mac-studio.tail0.ts.net", os: "macOS", online: true },
-    { id: "b", name: "office-pc", dns: "office-pc.tail0.ts.net", os: "windows", online: true },
-    { id: "c", name: "Josh’s MacBook Pro", dns: "joshs-macbook-pro.tail0.ts.net", os: "macOS", online: false },
+    { id: "a", name: "jetkvm", dns: "jetkvm.tail0.ts.net", os: "linux", online: true, kvm: { setUp: true, sku: "jetkvm-v2" } },
+    { id: "b", name: "jetkvm-lab", dns: "jetkvm-lab.tail0.ts.net", os: "linux", online: true, kvm: { setUp: false } },
+    { id: "c", name: "office-pc", dns: "office-pc.tail0.ts.net", os: "windows", online: true },
   ],
 };
 
@@ -4240,7 +4202,7 @@ function SectionRibbonSpecimens() {
           <VmMenuBody choices={VM_CHOICES} onPick={() => {}} apps={HOSTED_SPECIMEN} />
         </div>
         <div className="effect-label">
-          The foot's <b>VM</b>, pressed: Docker, Kiri or QEMU, lightest first, each with its weight in the machines' moss, or a tailnet computer; and
+          The foot's <b>VM</b>, pressed: Docker, Kiri or QEMU, lightest first, each with its weight in the machines' moss, or a JetKVM on the tailnet; and
           the apps a machine can host. Nothing starts until a person presses Start
         </div>
       </div>

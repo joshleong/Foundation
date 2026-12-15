@@ -132,7 +132,7 @@ export async function toggleAgentsPanel(page: Page, tap = false) {
   else await item.click();
 }
 /** the line to all of the grid's agents: a tap of Space opens the grid's council with it (2026-12-10: the bar's Ask line folded into the council) */
-export const ASK_ALL = ".council-tools-say input";
+export const ASK_ALL = ".council-tools-say .council-say-text";
 
 /** the section's screen rect */
 export async function sectionBox(page: Page, name: string) {

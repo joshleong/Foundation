@@ -219,7 +219,7 @@ export function CommandBar() {
       { id: "vm-docker", glyph: "▣", label: "Add a Docker VM to this section", hint: "light: a container, up in seconds", run: () => void startMachine(sec, {}, "docker") },
       { id: "vm-kiri", glyph: "▣", label: "Add a Kiri VM to this section", hint: "medium: Linux in Kiri's small VM, its own disk", run: () => void startMachine(sec, {}, "kiri") },
       { id: "vm-qemu", glyph: "▣", label: "Add a QEMU VM to this section", hint: "heavy: a whole OS from an ISO, with a desktop", run: () => void startVm(sec) },
-      { id: "vm-tailnet", glyph: "▣", label: "Show a tailnet computer in this section", hint: "remote: another computer's screen, signed in as its user", run: () => void startRemote(sec) },
+      { id: "vm-tailnet", glyph: "▣", label: "Add a JetKVM to this section", hint: "remote: another computer's screen and keys, over Tailscale", run: () => void startRemote(sec) },
       { id: "section", glyph: "▥", label: "New section", run: () => void appendSectionLocal(term && !looksLikeUrl(term) ? term : "New section") },
       { id: "upload", glyph: "⇪", label: "Upload files…", hint: "designs, CAD, PDFs, video", run: () => void window.dispatchEvent(new CustomEvent("foundation:upload")) },
       { id: "cad", glyph: "✉", label: "Ask someone for the latest CAD…", hint: "Hermes keeps following up", run: () => askAgent("Ask ") },
@@ -237,7 +237,7 @@ export function CommandBar() {
       { id: "today", glyph: "◌", label: "Today", hint: "the Shiba, your todos, the company's apps", run: () => goToday() },
       { id: "chatform", glyph: "✉", label: "Open ChatForm", hint: "channels, direct messages, threads, agents", run: () => goChat() },
       { id: "settings", glyph: "⚙", label: "Settings", hint: "appearance, agents, avatars, the plan, releases", run: () => goSettings() },
-      { id: "remote-setup", glyph: "▣", label: "Set up this computer to be opened remotely", hint: "Tailscale and screen sharing, for a Tailnet · Remote card", run: () => goSettings("remote") },
+      { id: "remote-setup", glyph: "▣", label: "Set up a JetKVM for remote control", hint: "its password and Tailscale, for a JetKVM card", run: () => goSettings("remote") },
       { id: "design", glyph: "◐", label: "Design language", hint: "tokens, type, motion, effects", run: () => goSettings("design") },
       { id: "night", glyph: isNight() ? "☀" : "☾", label: isNight() ? "Day" : "Night", run: () => setNight(!isNight()) },
       { id: "logout", glyph: "⏻", label: "Sign out", run: async () => {

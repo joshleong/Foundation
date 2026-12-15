@@ -67,7 +67,7 @@ test("the design page draws the timeline from fixtures, day and night", async ({
     await p.goto("/#/design/floor");
     const demo = p.locator("[data-tl-demo]");
     await demo.scrollIntoViewIfNeeded();
-    await expect(demo.locator("[data-tl-band]")).toHaveCount(4);
+    await expect(demo.locator("[data-tl-band]")).toHaveCount(5);
     await expect(demo.locator("[data-tl-begins]").first()).toContainText("History begins");
     await expect(demo.locator("[data-tl-withheld]").first()).toBeVisible();
     await expect(demo.locator('[data-tl-note="note.audio"]').first()).toBeVisible();
