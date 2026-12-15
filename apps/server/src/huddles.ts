@@ -194,6 +194,7 @@ interface Room {
   share: { conn: string; by: string; stream?: string } | null;
   agents: Map<string, Seat>;
   turn: { name: string; ctrl: AbortController } | null;
+  review?: { owner: string; stop: () => void };
   turnTimes: number[];
   endTimer: ReturnType<typeof setTimeout> | null;
   ended: boolean;
@@ -235,6 +236,7 @@ export interface HuddleSession {
 
 export interface HuddleSessionEvent {
   type: "start" | "end" | "placed" | "recording-on" | "recording-off";
+  review?: boolean;
   session: string;
   huddleId: string;
   home: "chat" | "board";
@@ -421,6 +423,7 @@ function unionPeople(sessionId: string, people: string[]) {
  * from a move would otherwise overwrite who's in it.
  */
 function settle(room: Room) {
+  if (room.review) return; // An agent review stays live with zero people, even between listeners.
   if (room.home === "chat") return settleChat(room);
   const hidden = isPrivateMeeting(room.boardId, room.huddleId);
   const people = peopleIn(room);
@@ -670,6 +673,7 @@ export function attachHuddle(boardId: string, huddleId: string, ws: WebSocket, u
       rooms.set(key, room);
     }
   }
+  if (room.review && sending) return ws.close(4409, "Listen in while the agent review is running.");
   const gridParticipant = room.home === "board" && person && user.id !== "agent" && sending;
   const conn: Conn = { id: `c_${randomBytes(5).toString("hex")}`, ws, user, sending, relay: false, gridParticipant,
     ...(guestOf ? { guestOf, noRec: true } : {}) };
@@ -684,6 +688,7 @@ export function attachHuddle(boardId: string, huddleId: string, ws: WebSocket, u
     if (gridParticipant && peer.portal) send(ws, { t: "portal", id: peer.id, position: peer.portal });
   }
   if (room.share) send(ws, { t: "sharing", id: room.share.conn, by: room.share.by, ...(room.share.stream ? { stream: room.share.stream } : {}) });
+  if (room.home === "board" && !sending) sendReview(room, conn);
   if (room.agents.size) send(ws, agentsWire(room));
   if (room.recording) send(ws, { t: "recording", on: true, by: room.recording.by, sessionId: room.sessionId ?? undefined });
   room.conns.set(conn.id, conn);
@@ -698,6 +703,7 @@ export function attachHuddle(boardId: string, huddleId: string, ws: WebSocket, u
     } catch {
       return;
     }
+    if (r.review) return; // All sockets are listeners. They cannot start devices, add lines or change seats.
     if (!msg || r.conns.get(conn.id) !== conn) return;
     if (guestOf) {
       const host = r.conns.get(guestOf);
@@ -758,7 +764,7 @@ export function attachHuddle(boardId: string, huddleId: string, ws: WebSocket, u
     if (r.share?.conn === conn.id) setShare(r, conn, false);
     broadcast(r, { t: "peer-left", id: conn.id });
     settle(r);
-    if (!r.conns.size && r.home === "board") rooms.delete(r.key);
+    if (!r.conns.size && !r.review && r.home === "board") rooms.delete(r.key);
   });
 }
 
@@ -778,7 +784,7 @@ function setRecording(room: Room, on: boolean, by: string) {
   if (room.sessionId && Boolean(was) !== on) {
     logEvent(room.sessionId, on ? "recording-on" : "recording-off", by);
     const place = room.home === "chat" ? latestPlace(room.huddleId) : undefined;
-    fire({ type: on ? "recording-on" : "recording-off", session: room.sessionId, huddleId: room.huddleId, home: room.home, ...(room.channelId ? { channel: room.channelId } : {}), board: room.home === "board" ? room.boardId : place?.board_id, ...(place ? { section: place.section_id } : {}), by, at: Date.now() });
+    fire({ type: on ? "recording-on" : "recording-off", ...(room.review ? { review: true } : {}), session: room.sessionId, huddleId: room.huddleId, home: room.home, ...(room.channelId ? { channel: room.channelId } : {}), board: room.home === "board" ? room.boardId : place?.board_id, ...(place ? { section: place.section_id } : {}), by, at: Date.now() });
   }
   if (room.sessionId) addSystemLine(room, on ? `${by} started recording` : `${by} stopped recording`);
   if (room.home === "chat") syncChat(room);
@@ -823,6 +829,7 @@ export function addLine(boardId: string, huddleId: string, user: Pick<UserInfo, 
     if (!last) throw new Error("this huddle hasn't met yet — join it first");
     sessionId = last.id;
   }
+  if (isReview(sessionId)) throw new HttpError(409, "Agent reviews can only contain the submitted turns.");
   const line: HuddleLine = { id: `hl_${randomBytes(6).toString("hex")}`, at: Date.now(), speaker: user.name, text: clean, source };
   run("insert into huddle_lines (id, session_id, huddle_id, at, speaker, user_id, text, source) values (?, ?, ?, ?, ?, ?, ?, ?)", line.id, sessionId, huddleId, line.at, line.speaker, user.id, line.text, line.source);
   if (room) broadcast(room, { t: "line", line });
@@ -849,6 +856,7 @@ export function attachRecording(boardId: string, huddleId: string, p: { fileId: 
       ? p.sessionId
       : one<{ id: string }>("select id from huddle_sessions where huddle_id = ? and board_id = ? and started_at <= ? order by started_at desc limit 1", huddleId, boardId, p.startedAt)?.id;
   if (!sessionId) throw new Error("no session for that recording");
+  rejectReviewMedia(sessionId);
   run("insert or ignore into huddle_media (file_id, session_id, huddle_id, person, started_at, ended_at, kind) values (?, ?, ?, ?, ?, ?, ?)", p.fileId, sessionId, huddleId, p.person, p.startedAt, p.endedAt, p.kind === "screen" ? "screen" : null);
   if (boardId === CHAT_HOME) {
     const row = roomRow(huddleId);
@@ -1129,6 +1137,119 @@ function setSeat(room: Room, name: string, state: Seat["state"]) {
   broadcast(room, agentsWire(room));
 }
 
+// A review is a recorded reading of the person's submitted turns. It has no
+// human participants or device tracks. Keep a receipt, never a second script.
+db.exec(`create table if not exists huddle_reviews (
+  board text not null, portal text not null, actor text not null, request_id text not null,
+  digest text not null, session text unique not null references huddle_sessions(id),
+  primary key (board,portal,actor,request_id)
+)`);
+
+/** A crash cannot resume a reading. Never let its next visitor inherit the
+ * recording or append a human device track to an agent-only session. */
+export function recoverAgentReviews() {
+  const stale = all<{ session: string; board: string; portal: string; started_at: number }>(
+    "select r.session,r.board,r.portal,s.started_at from huddle_reviews r join huddle_sessions s on s.id=r.session where s.ended_at is null");
+  for (const { session, board, portal, started_at } of stale) {
+    if (rooms.has(board + "/" + portal)) continue;
+    const at = one<{ at: number | null }>("select max(at) as at from huddle_lines where session_id=?", session)?.at ?? started_at;
+    logEvent(session, "recording-off", null, null, null, at);
+    logEvent(session, "end", null, null, null, at);
+    run("update huddle_sessions set ended_at=? where id=?", at, session);
+    if (!isPrivateMeeting(board, portal) && one("select 1 from boards where id=?", board)) {
+      editBoard(board, "huddle", (doc) => {
+        if (huddleStateOf(doc, portal)?.liveSince) setHuddleState(doc, portal, { people: [], recording: null, lastEndedAt: at });
+      });
+      indexSession(session);
+    }
+  }
+}
+
+function isReview(sessionId: string) {
+  return !!one("select 1 from huddle_reviews where session=?", sessionId);
+}
+
+function rejectReviewMedia(sessionId: string) {
+  if (isReview(sessionId)) throw new HttpError(409, "An agent review has no camera or microphone recordings.");
+}
+
+function sendReview(room: Room, conn: Conn) {
+  send(conn.ws, { t: "review", sessionId: room.review ? room.sessionId : null, canStop: room.review?.owner === conn.user.id });
+}
+
+export function stopAgentReview(board: string, portal: string, actor: string, session: string) {
+  if (!one("select 1 from huddle_reviews where session=? and board=? and portal=? and actor=?", session, board, portal, actor))
+    throw new HttpError(403, "Only the person who started the review can stop it.");
+  const room = rooms.get(board + "/" + portal);
+  if (room?.sessionId === session) room.review?.stop();
+  return { stopped: true };
+}
+
+export function openAgentReview(board: string, portal: string, user: UserInfo, speakers: string[], requestId: string, digest: string) {
+  const key = board + "/" + portal;
+  const receipt = [board, portal, user.id, requestId];
+  const prior = one<{ session: string; digest: string }>("select session,digest from huddle_reviews where board=? and portal=? and actor=? and request_id=?", ...receipt);
+  if (prior) {
+    if (prior.digest !== digest) throw new HttpError(409, "This request already started a different review.");
+    return { sessionId: prior.session };
+  }
+  const room = rooms.get(key) ?? blankRoom(key, board, portal, "board");
+  if (room.sessionId || peopleIn(room).length || room.agents.size || room.share)
+    throw new HttpError(409, "This room is already live. Wait for the meeting to end.");
+  if (!voiceOptions().kokoro) throw new HttpError(503, "Install the local Kokoro voices before starting a review.");
+
+  const ctrl = new AbortController();
+  const sessionId = newSession(room, [], null);
+  function finish(reason?: string) {
+    if (ctrl.signal.aborted) return;
+    ctrl.abort();
+    if (reason) {
+      broadcast(room, { t: "agent-hush" });
+      addSystemLine(room, reason);
+    }
+    setRecording(room, false, user.name);
+    delete room.review;
+    for (const c of room.conns.values()) sendReview(room, c);
+    settle(room);
+    if (!room.conns.size) rooms.delete(key);
+  }
+  room.review = { owner: user.id, stop: () => finish("The organizer stopped this agent review.") };
+  rooms.set(key, room);
+  try {
+    run("insert into huddle_reviews (board,portal,actor,request_id,digest,session) values (?,?,?,?,?,?)", ...receipt, digest, sessionId);
+    for (const name of new Set(speakers)) {
+      room.agents.set(name, { name, by: user.name, byId: user.id, state: "listening", voice: "kokoro" });
+      logEvent(sessionId, "agent-in", name);
+    }
+    if (!isPrivateMeeting(board, portal))
+      editBoard(board, "huddle", (doc) => setHuddleState(doc, portal, { people: [], liveSince: Date.now() }));
+    for (const c of room.conns.values()) sendReview(room, c);
+    broadcast(room, agentsWire(room));
+    setRecording(room, true, user.name);
+    addSystemLine(room, "Agent review · Local voices are reading submitted turns. No microphones or cameras are recorded.");
+  } catch (e) {
+    finish("The agent review could not start.");
+    throw e;
+  }
+
+  function play(speaker: string, text: string, sound: Parameters<typeof keepVoice>[1]) {
+    ctrl.signal.throwIfAborted();
+    const panel = huddlePanel(board, portal);
+    if (!panel || panel.home === "chat" || !canSeeBoard(user, board) || !canWrite(user.id, board) || !mayEnterMeeting(user, board, portal))
+      throw new Error("The meeting is no longer available.");
+    const line: HuddleLine = { id: `hl_${randomBytes(6).toString("hex")}`, at: Date.now(), speaker, text, source: "agent", audio: true };
+    run("insert into huddle_lines (id,session_id,huddle_id,at,speaker,text,source) values (?,?,?,?,?,?,?)", line.id, sessionId, portal, line.at, speaker, text, line.source);
+    keepVoice(line.id, sound, true);
+    broadcast(room, { t: "line", line });
+    setSeat(room, speaker, "talking");
+    broadcast(room, { t: "agent-says", name: speaker, text, id: line.id, voice: "kokoro" });
+  }
+  return { sessionId, live: {
+    signal: ctrl.signal, finish, play,
+    state(name: string, state: Seat["state"]) { if (!ctrl.signal.aborted) setSeat(room, name, state); },
+  } };
+}
+
 function joinedGrid(room: Room, userId: string, mic = false) {
   return [...room.conns.values()].some((c) => c.gridParticipant && c.sending && c.user.id === userId && (!mic || !c.muted));
 }
@@ -1139,6 +1260,7 @@ export function seatAgent(user: UserInfo, boardId: string, huddleId: string, nam
   if (!clean) throw new HttpError(400, "name the agent");
   const room = boardId === CHAT_HOME ? chatRoom(huddleId) : rooms.get(`${boardId}/${huddleId}`);
   if (!room || room.ended) throw new HttpError(409, "the huddle isn't live: start it first");
+  if (room.review) throw new HttpError(409, "The agent review already has its speakers.");
   const key = [...room.agents.keys()].find((k) => k.toLowerCase() === clean.toLowerCase());
   if (remove) {
     if (key) {
@@ -1168,6 +1290,7 @@ export function seatAgent(user: UserInfo, boardId: string, huddleId: string, nam
 }
 
 function stopAgents(room: Room, by: string) {
+  if (room.review) throw new HttpError(409, "Only the person who started the review can stop it.");
   if (!room.turn && ![...room.agents.values()].some((s) => s.state !== "listening")) {
     broadcast(room, { t: "agent-hush" });
     return;
@@ -1527,6 +1650,7 @@ export function huddleRoutes(r: Router) {
       "select id,started_at,ended_at from huddle_sessions where board_id=? and huddle_id=? and id=?",
       board, portal, req.query.get("sessionId"));
     if (!session) throw new HttpError(409, "No session for that recording.");
+    rejectReviewMedia(session.id);
     const duration = end - start;
     const startedAt = Math.max(session.started_at, Math.min(start, (session.ended_at ?? Date.now()) - duration));
     const endedAt = startedAt + duration;

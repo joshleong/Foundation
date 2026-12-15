@@ -8,7 +8,21 @@ import { toast } from "../state/ui";
 export const meetingAddress = (board: string, portal: string) =>
   "/api/boards/" + encodeURIComponent(board) + "/meetings/" + encodeURIComponent(portal);
 
-type Link = { link: string; shareable: boolean; draft?: { private?: boolean } | null };
+type Link = { link: string; shareable: boolean; linked?: boolean; receipt?: { location: string }; draft?: { private?: boolean } | null };
+
+/** A linked calendar event already has a destination. Copying never creates another room. */
+export function CopyMeetingLink({ link, sample }: { link: string; sample?: boolean }) {
+  async function copy() {
+    try {
+      await navigator.clipboard.writeText(link);
+      toast("Shared meeting link copied.");
+    } catch {
+      toast("Select the meeting address to copy it.", "bad");
+    }
+  }
+  return <button type="button" className="f-pill" aria-label="Copy shared meeting link" data-tip="Copy link"
+    disabled={sample} onClick={() => void copy()}><IconLink /></button>;
+}
 
 export function MeetingShare({ portal, onChange }: { portal: string; onChange?: () => void }) {
   const [busy, setBusy] = useState(false);
@@ -19,6 +33,12 @@ export function MeetingShare({ portal, onChange }: { portal: string; onChange?: 
     try {
       const path = meetingAddress(board, portal);
       let data = await api<Link>(path);
+      if (data.linked) {
+        if (!data.receipt) throw new Error("Ask the organizer for the shared meeting link.");
+        await navigator.clipboard.writeText(data.receipt.location);
+        toast("Shared meeting link copied.");
+        return;
+      }
       if (data.draft?.private && !data.shareable)
         throw new Error("To share a private meeting, open this Grid on a shared Foundation server.");
       if (!data.shareable && CHAT_REMOTE) {

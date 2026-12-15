@@ -52,6 +52,7 @@ import { keptGridRoute, openGridRoute } from "./keptgrids.ts";
 import { handleMcp } from "./mcp.ts";
 import { seedCompanyBoard } from "./seed.ts";
 import { meetingRoutes } from "./meetings.ts";
+import { registerAgentReview } from "./agentReview.ts";
 import { isPrivateMeeting } from "./meetingAccess.ts";
 import { meetingInviteRoutes } from "./meetingInvites.ts";
 import { huddleArchive, huddleForInvite, huddleRoutes, transcriptText, type NewHuddle } from "./huddles.ts";
@@ -868,6 +869,7 @@ function huddleOn(boardId: string, id: string) {
 // a grid's huddle and a channel's (ChatForm H1): start, lines, recordings, take to a grid, agents, live list, archive
 huddleRoutes(r);
 meetingRoutes(r);
+registerAgentReview(r);
 meetingInviteRoutes(r);
 (await import("./replay.ts")).replayRoutes(r); // replay: a recorded session's timeline and takes (the grid as it was); attaching from Vision and approved places in chat
 timelineRoutes(r); // a grid's timeline and its history (timeline.ts): reads only, for anyone who can see the grid

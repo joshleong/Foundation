@@ -8,9 +8,11 @@ import { MeetingGlyph } from "./MeetingGlyph";
 import { MeetingShare } from "./MeetingShare";
 import { InvitationSpecimen, MeetingInvite, type MeetingService } from "./MeetingInvite";
 import { CalendarDownload, RemoteCalendar, remoteCalendarLink } from "./remoteCalendar";
+import { MeetingReceipt, RoomThumbnail, useReceiptVersion, type Invitation, type InvitationProfile } from "./MeetingReceipt";
 import "./meeting.css";
 
 type Review = {
+  linked?: boolean; receipt?: Invitation; receiptProfiles?: InvitationProfile[];
   draft: MeetingDraft | null; gridName?: string; sectionName?: string; link: string;
   canSend: boolean; canConnect?: boolean; shareable: boolean; sentAt: number | null; sending: boolean;
 };
@@ -88,6 +90,7 @@ function MeetingSummary({ draft, edit }: { draft: MeetingDraft; edit?: () => voi
 export function MeetingSchedule({ board, portal, name, sample }: Props) {
   const base = "/api/boards/" + encodeURIComponent(board);
   const path = base + "/meetings/" + encodeURIComponent(portal);
+  const version = useReceiptVersion(path);
   const [review, setReview] = useState<Review | undefined>(sample);
   const [mode, setMode] = useState<"review" | "edit" | "confirm" | MeetingService>("review");
   const [sentTo, setSentTo] = useState<Partial<Record<MeetingService, string>>>({});
@@ -96,9 +99,11 @@ export function MeetingSchedule({ board, portal, name, sample }: Props) {
   useEffect(() => {
     if (sample) return;
     let active = true;
+    setReview(undefined);
+    setError("");
     api<Review>(path).then((r) => active && setReview(r), (e) => active && setError(e.message));
     return () => { active = false; };
-  }, [path, sample]);
+  }, [path, sample, version]);
 
   const perform = async (work: () => Promise<void>) => {
     setError("");
@@ -111,6 +116,7 @@ export function MeetingSchedule({ board, portal, name, sample }: Props) {
     finally { setBusy(false); }
   };
   if (!review) return <div className="meeting-sheet" role="status">{error || "Opening schedule…"}</div>;
+  if (review.linked) return <MeetingReceipt event={review.receipt} agenda={review.draft?.agenda} profiles={review.receiptProfiles} sample={!!sample} />;
   const { draft, sentAt, sending, shareable, link, canSend } = review;
   const guestLink = !!link && new URL(link).pathname.startsWith("/meet/");
   const restricted = !!draft?.private;
@@ -165,7 +171,7 @@ export function MeetingSchedule({ board, portal, name, sample }: Props) {
           <MeetingSummary draft={draft} edit={sentAt || sending || confirm || busy ? undefined :
             () => { setMode("edit"); setError(""); }} />
           <div className="meeting-route">
-            {restricted ? <IconLock size={16} /> : <IconLink />}
+            {restricted ? <IconLock size={16} /> : <RoomThumbnail />}
             <div>
               <strong>{location}</strong>
               <p>{linkNote}</p>
@@ -225,6 +231,18 @@ export function MeetingSpecimen() {
     <MeetingSchedule board="demo" portal="sample" name={draft.name} sample={{ ...review, draft: null }} />
     <p className="chat-demo-cap">Invitation · review</p>
     <MeetingSchedule board="demo" portal="demo" name={draft.name} sample={review} />
+    <p className="chat-demo-cap">Linked calendar event · organizer’s view</p>
+    <MeetingReceipt sample agenda={draft.agenda} profiles={[
+      { id: "demo-mira", email: "mira@example.test", name: "Mira Stone" },
+      { id: "demo-ada", email: "ada@example.test", name: "Ada Lovelace" },
+      { id: "demo-kai", email: "kai@example.test", name: "Kai Moreno" },
+    ]} event={{
+      title: draft.name, organizer: "mira@example.test", start: new Date(draft.startsAt).toISOString(),
+      end: new Date(draft.startsAt + draft.durationMinutes * 60000).toISOString(), notified: true,
+      location: "https://chat.example.test/grid/company/meetings", url: "https://calendar.example.test/event",
+      guests: [{ email: "ada@example.test", response: "accepted" }, { email: "kai@example.test", response: "needsAction" },
+        { email: "sam@example.test", response: "tentative" }],
+    }} />
     <p className="chat-demo-cap">Direct invitation · section link</p>
     <InvitationSpecimen service="ChatForm" />
     <p className="chat-demo-cap">Channel invitation · guest link</p>

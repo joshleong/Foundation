@@ -97,7 +97,7 @@ interface Capture {
   bufLast: number;
   flushTimer: ReturnType<typeof setTimeout> | null;
   spanTimer: ReturnType<typeof setTimeout>;
-  cursorTimer: ReturnType<typeof setInterval>;
+  cursorTimer?: ReturnType<typeof setInterval>;
   lastCursors: string;
   seq: number;
   bytes: number;
@@ -175,7 +175,7 @@ function sampleCursors(c: Capture) {
   }
 }
 
-function startCapture(session: string, boardId: string, section: string | null, by?: string): string | null {
+function startCapture(session: string, boardId: string, section: string | null, by?: string, review = false): string | null {
   for (const c of captures.values()) if (c.session === session && c.board === boardId) return c.take;
   if (!listBoards().some((b) => b.id === boardId)) return null;
   const board = getBoard(boardId);
@@ -194,15 +194,18 @@ function startCapture(session: string, boardId: string, section: string | null, 
     bufLast: at,
     flushTimer: null,
     spanTimer: setTimeout(() => stopCapture(c, `Stopped keeping the grid at ${spanWords(span)}`), span),
-    cursorTimer: setInterval(() => sampleCursors(c), CURSOR_MS),
+    cursorTimer: review ? undefined : setInterval(() => sampleCursors(c), CURSOR_MS),
     lastCursors: "",
     seq: 0,
     bytes: 0,
     updates: 0,
   };
   c.spanTimer.unref?.();
-  c.cursorTimer.unref?.();
+  c.cursorTimer?.unref?.();
   captures.set(take, c);
+  // Agent reviews have no human participants. Keep their opening section for
+  // replay without following bystanders' cursors, portals or subsequent edits.
+  if (review) return take;
   if (!byBoard.has(boardId)) byBoard.set(boardId, new Set());
   byBoard.get(boardId)!.add(c);
   sampleCursors(c);
@@ -250,7 +253,7 @@ onHuddleSession((e) => {
     if (e.type === "recording-off" || e.type === "end") return stopSession(e.session);
     const s = readSession(e.session);
     if (!s || s.ended_at || !isRecording(s)) return;
-    for (const g of gridsOf(s, e)) startCapture(s.id, g.board, g.section, e.by);
+    for (const g of gridsOf(s, e)) startCapture(s.id, g.board, g.section, e.by, e.review);
   } catch (err) {
     console.error("replay: a session event couldn't be kept", err);
   }

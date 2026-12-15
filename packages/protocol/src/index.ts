@@ -547,7 +547,7 @@ export interface PanelDoc extends ObjectBaseDoc, PanelV7Fields {
   huddle?: HuddleState;
   /** A grid meeting's time. Guest addresses stay on the server, outside board history. */
   /** Display hint only. The server checks the private invitation independently. */
-  meeting?: { startsAt: number; durationMinutes: number; private?: boolean };
+  meeting?: { startsAt: number; durationMinutes: number; private?: boolean; teamSection?: boolean };
   /** A transcript view only. This card has no room, camera or mic of its own. */
   transcriptOf?: string;
   /** a huddle card that is a view of a ChatForm channel's huddle (its id is the huddle's; it signals on /huddle/chat/:id, and `channel` is the chat channel's id) */
@@ -1035,6 +1035,8 @@ export type HuddleWire =
   | { t: "sharing"; id: string | null; by: string | null; stream?: string }
   /** server → all: the agents seated in the room and what each is doing */
   | { t: "agents"; agents: MeetingSeat[] }
+  /** server → observer: an agents-only review, stoppable by its author. */
+  | { t: "review"; sessionId: string | null; canStop: boolean }
   /** server → all: an agent's answer, for every client to speak aloud (speechSynthesis, locally) */
   | { t: "agent-says"; name: string; text: string; id: string; voice?: MeetingVoice }
   /** server → all: a person pressed Stop: stop speaking now */

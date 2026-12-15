@@ -93,6 +93,8 @@ export interface RoomView {
   /** I said "don't record me" */
   noRec: boolean;
   agents: AgentSeat[];
+  /** A scripted review has watchers only. Its starter can stop it. */
+  review?: { sessionId: string; canStop: boolean } | null;
   /** the agent this browser is speaking aloud right now */
   talking: string | null;
   /** agents' answers spoken aloud here */
@@ -260,6 +262,7 @@ export class HuddleRoom {
         const live = r.sessions[0] && !r.sessions[0].ended_at ? r.sessions[0].lines : [];
         const seen = new Set(this.view.lines.map((l) => l.id));
         this.emit({ lines: [...live.filter((l) => !seen.has(l.id)), ...this.view.lines].sort((a, b) => a.at - b.at) });
+        this.resumeReviewVoice();
       })
       .catch(() => {});
     void this.connect();
@@ -484,6 +487,9 @@ export class HuddleRoom {
       case "sharing":
         this.onSharing(m);
         break;
+      case "review":
+        this.emit({ review: m.sessionId ? { sessionId: m.sessionId, canStop: m.canStop } : null });
+        break;
       case "agents":
         this.emit({ agents: m.agents });
         break;
@@ -491,12 +497,7 @@ export class HuddleRoom {
         if (!m.voice) {
           if (this.board === "chat") this.speakAloud(m.name, m.text);
         } else if (this.view.voice && m.voice !== "text") {
-          this.stopVoice?.();
-          this.emit({ talking: m.name });
-          this.stopVoice = playVoice(m.id, () => {
-            this.stopVoice = undefined;
-            this.emit({ talking: null });
-          });
+          this.playAgent(m.id, m.name);
         }
         break;
       case "agent-hush":
@@ -568,7 +569,6 @@ export class HuddleRoom {
     const scr = this.view.screen;
     if (scr) this.screenSenders.set(p.id, scr.getTracks().map((t) => pc.addTrack(t, scr)));
   }
-
   private async onSignal(from: string, data: { description?: RTCSessionDescriptionInit; candidate?: RTCIceCandidateInit }) {
     const p = this.peers.get(from);
     if (!p) return;
@@ -720,6 +720,24 @@ export class HuddleRoom {
   setVoice(on: boolean) {
     if (!on) this.hush();
     this.emit({ voice: on });
+    if (on) this.resumeReviewVoice();
+  }
+
+  /** Listen in partway through the current recording, even in a one-line review. */
+  private resumeReviewVoice() {
+    if (this.closed || !this.view.review || !this.view.voice || this.stopVoice) return;
+    const line = this.view.lines[this.view.lines.length - 1];
+    if (line?.audio && this.view.agents.some((a) => a.name === line.speaker && a.state === "talking"))
+      this.playAgent(line.id, line.speaker, line.at);
+  }
+
+  private playAgent(id: string, name: string, startedAt?: number) {
+    this.stopVoice?.();
+    this.emit({ talking: name });
+    this.stopVoice = playVoice(id, () => {
+      this.stopVoice = undefined;
+      this.emit({ talking: null });
+    }, undefined, startedAt);
   }
 
   // ---------- screen share ----------

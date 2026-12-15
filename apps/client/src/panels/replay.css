@@ -83,6 +83,33 @@
 .rp-stage.is-sharing .rp-faces {
   grid-template-columns: repeat(auto-fill, minmax(120px, 1fr));
 }
+.meeting-replay .rp-stage.n-2:not(.is-sharing) .rp-faces {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+/* Keep a recorded pair level with its transcript, even on a tall display. */
+@media (min-width: 961px) {
+  .meeting-replay .rp-main:has(.rp-stage.n-2:not(.is-sharing) .rp-tile.is-agent) {
+    min-height: 0;
+    grid-template-columns: minmax(0, 1.35fr) minmax(0, 1fr);
+    grid-template-rows: clamp(14rem, 32dvh, 21rem);
+  }
+  .meeting-replay .rp-stage.n-2:not(.is-sharing):has(.rp-tile.is-agent) .rp-faces {
+    height: 100%;
+    align-content: stretch;
+    grid-template-rows: minmax(0, 1fr);
+  }
+  .meeting-replay .rp-stage.n-2:not(.is-sharing):has(.rp-tile.is-agent) .rp-tile {
+    aspect-ratio: auto;
+    min-height: 0;
+  }
+}
+.meeting-replay .rp-line.is-later { opacity: 1; color: var(--color-mist); }
+.meeting-replay .rp-line.is-now { color: var(--color-frost); }
+.meeting-replay .rp-line:focus-visible { outline: var(--ring-w) solid var(--color-pulse); outline-offset: calc(-1 * var(--ring-w)); }
+.meeting-replay .rp-tile.is-agent {
+  background: color-mix(in srgb, var(--color-agent) 5%, var(--color-panel));
+  border-radius: var(--radius-pane);
+}
 .rp-screen {
   position: relative;
   aspect-ratio: 16 / 9;

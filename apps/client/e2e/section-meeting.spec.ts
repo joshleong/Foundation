@@ -225,7 +225,7 @@ test("two people record a section, talk to agents, then play the meeting from hi
     await expect(page.locator(notes)).not.toContainText("We decided on");
     await say("We decided on the blue finish.");
     await expect(page.locator(notes)).toContainText("We decided on the blue finish.");
-    await expect(page.locator(notes + " .is-agent")).toContainText("decision", { timeout: 18000 });
+    await expect(page.locator(notes + " .huddle-line.is-agent")).toContainText("decision", { timeout: 18000 });
     await expect(card.locator('[data-meeting-avatar="Sage"]')).toHaveAttribute("data-mood", "talking");
     await page.waitForTimeout(kokoro ? 5700 : 1700);
     const input = page.locator(notes + " input");
