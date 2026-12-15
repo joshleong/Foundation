@@ -160,6 +160,14 @@ test("a grid's own note becomes a page from its card's menu: the card stays, sho
   await ada.close();
 });
 
+// The server indexes note cards after a delay. Open the sidebar with the test note in its first snapshot.
+async function waitForIndexedNote(ctx: BrowserContext, grid: string, id: string) {
+  await expect.poll(async () => {
+    const { grids } = await (await ctx.request.get(`${CLIENT}/api/notes`)).json();
+    return grids[grid]?.some((note: { id: string }) => note.id === id);
+  }).toBe(true);
+}
+
 test("every grid's notes are in Notes under their grid and section; one opens full size, its path back to the grid, the same note as its card", async ({ browser }) => {
   const ada = await signIn(browser, "Ada Notes", "ada-notes@normal.dev");
   const stamp = Date.now().toString(36);
@@ -168,6 +176,7 @@ test("every grid's notes are in Notes under their grid and section; one opens fu
   await ada.request.post(`${CLIENT}/api/boards/${grid}/tools/add_section`, { data: { name: "Motors" } });
   const r = await ada.request.post(`${CLIENT}/api/boards/${grid}/tools/add_note`, { data: { title: `Torque ${stamp}`, section: "Motors", markdown: "**12 Nm** at the hub" } });
   const id = ((await r.json()) as { result: { id: string } }).result.id;
+  await waitForIndexedNote(ada, grid, id);
   const a = await ada.newPage();
   await a.goto(`/?board=${grid}`);
   await waitLive(a);
@@ -206,6 +215,7 @@ test("a note card's full screen is the notes view, the same as opening it from N
   await ada.request.post(`${CLIENT}/api/boards/${grid}/tools/add_section`, { data: { name: "Motors" } });
   const r = await ada.request.post(`${CLIENT}/api/boards/${grid}/tools/add_note`, { data: { title: `Torque ${stamp}`, section: "Motors", markdown: "**12 Nm** at the hub" } });
   const id = ((await r.json()) as { result: { id: string } }).result.id;
+  await waitForIndexedNote(ada, grid, id);
   const a = await ada.newPage();
   await a.goto(`/?board=${grid}`);
   await waitLive(a);
