@@ -5,9 +5,10 @@ import { z } from "zod";
 import { boardMaps, findSection } from "@foundation/protocol";
 import { config } from "./config.ts";
 import { db, one, run } from "./db.ts";
-import { getBoard } from "./boards.ts";
+import { editBoard, getBoard } from "./boards.ts";
 import { huddleArchive, hasHuddleConnections } from "./huddles.ts";
 import { isPrivateMeeting, mayEnterMeeting, meetingDraft, type MeetingDraft as Draft } from "./meetingAccess.ts";
+import { linkMeetingReceipt, meetingReceipt } from "./meetingReceipt.ts";
 import { requirePerson, requireUser } from "./auth.ts";
 import { requireBoard } from "./members.ts";
 import { requireWriter } from "./roles.ts";
@@ -69,7 +70,8 @@ export function saveMeeting(board: string, portal: string, input: z.infer<typeof
   const time = { startsAt: Date.parse(input.starts_at), durationMinutes: input.duration_minutes ?? 30, ...(restricted ? { private: true } : {}) };
   const draft: Draft = { ...time, name: input.name, organizerId, attendees, agenda: input.agenda ?? previous?.agenda ?? "", revision: randomUUID() };
   const result = run(
-    "insert into grid_meetings (board,portal,draft) values (?,?,?) on conflict(board,portal) do update set draft=excluded.draft where sent_at is null and sending is null",
+    "insert into grid_meetings (board,portal,draft) values (?,?,?) on conflict(board,portal) do update set draft=excluded.draft " +
+    "where sent_at is null and sending is null and not exists (select 1 from meeting_receipts r where r.board=grid_meetings.board and r.portal=grid_meetings.portal)",
     board, portal, JSON.stringify(draft),
   );
   if (!result.changes) throw new HttpError(409, "This invitation has already been submitted. Create a new meeting instead.");
@@ -90,11 +92,12 @@ export function review(req: Req) {
   if (draft?.private && draft.organizerId !== user.id) throw new HttpError(403, "Only the organizer can review this private invitation.");
   const gridName = one<{ name: string }>("select name from boards where id=?", board)?.name ?? board;
   const sectionName = findSection(doc, p.sectionId)!.name;
-  const link = meetingLink(board, portal, user.id);
+  const linkedEvent = meetingReceipt(board, portal, user.id);
+  const link = linkedEvent.receipt?.location ?? meetingLink(board, portal, user.id);
   const shareable = sharedHttps(link);
   const calendar = calendarStatus(user);
-  const canSend = shareable && (calendar.managed || (calendar.available && calendar.connected));
-  return { user, board, portal, gridName, sectionName, draft, link, shareable, canSend, canConnect: calendar.available, sentAt: row?.sent_at ?? null, sending: (row?.sending ?? 0) > Date.now() - 60000 };
+  const canSend = !linkedEvent.linked && shareable && (calendar.managed || (calendar.available && calendar.connected));
+  return { user, board, portal, gridName, sectionName, draft, link, shareable, canSend, canConnect: calendar.available, sentAt: row?.sent_at ?? null, sending: (row?.sending ?? 0) > Date.now() - 60000, ...linkedEvent };
 }
 
 async function googleEvent(board: string, portal: string, draft: Draft, link: string, access: string) {
@@ -119,12 +122,26 @@ async function googleEvent(board: string, portal: string, draft: Draft, link: st
 export function meetingRoutes(r: Router) {
   calendarRoutes(r);
   const path = "/api/boards/:id/meetings/:portal";
+  r.post(path + "/receipt", async (req) => {
+    const body = await readJson(req);
+    const context = review(req);
+    const result = linkMeetingReceipt(context, body);
+    if (result.receipt.location === meetingOrigin() + "/grid/company/meetings") {
+      editBoard(context.board, "meeting", (doc) => {
+        const {objects} = boardMaps(doc);
+        const panel = objects.get(context.portal);
+        if (panel?.kind === "panel" && panel.meeting && !panel.meeting.teamSection)
+          objects.set(panel.id, { ...panel, meeting: { ...panel.meeting, teamSection: true } });
+      });
+    }
+    return result;
+  });
   r.post(path + "/link", async (req) => {
     const input = z.object({ origin: z.string(), host: z.string().regex(/^u_[0-9a-f]{16}$/), request_id: z.string().uuid() }).safeParse(await readJson(req));
     if (!input.success || input.data.origin !== meetingOrigin()) throw new HttpError(400, "Use the team’s ChatForm server for meeting links.");
-    const { board, portal, user, sentAt, sending, draft } = review(req);
+    const { board, portal, user, sentAt, sending, draft, linked } = review(req);
     if (draft?.private) throw new HttpError(403, "Private meetings require a shared Grid and an invited account.");
-    if (sharedHttps(config.clientUrl) || sentAt || sending) throw new HttpError(409, "Keep the existing meeting link.");
+    if (linked || sharedHttps(config.clientUrl) || sentAt || sending) throw new HttpError(409, "Keep the existing meeting link.");
     const { origin, host, request_id } = input.data;
     run("insert or ignore into meeting_links(board,portal,actor,origin,host,room,request_id) values (?,?,?,?,?,?,?)",
       board, portal, user.id, origin, host, randomUUID(), request_id);
@@ -144,20 +161,23 @@ export function meetingRoutes(r: Router) {
     return { session: s && s.home !== "chat" ? { started_at: s.started_at, ended_at: s.ended_at, lines: s.lines } : null };
   });
   r.get(path, (req) => {
-    const { draft, link, gridName, sectionName, canSend, canConnect, shareable, sentAt, sending } = review(req);
-    return { draft, link, gridName, sectionName, canSend, canConnect, shareable, sentAt, sending };
+    const { draft, link, gridName, sectionName, canSend, canConnect, shareable, sentAt, sending, linked, receipt } = review(req);
+    return { draft: linked && !receipt ? null : draft, link, gridName, sectionName, canSend, canConnect, shareable, sentAt, sending, linked, ...(receipt ? { receipt } : {}) };
   });
   r.post(path + "/send", async (req) => {
     const input = z.object({ confirm: z.literal(true), revision: z.string().uuid(), request_id: z.string().min(1).max(200), link: z.string() }).safeParse(await readJson(req));
     if (!input.success) throw new HttpError(400, "Review and confirm the invitation first.");
-    const { user, board, portal, draft, link, canSend, sentAt } = review(req);
+    const { user, board, portal, draft, link, canSend, sentAt, linked } = review(req);
+    if (linked) throw new HttpError(409, "An existing calendar event is already linked to this meeting.");
     if (!canSend) throw new HttpError(403, "Connect Google Calendar and use a shared HTTPS address first.");
     if (!draft || draft.revision !== input.data.revision || link !== input.data.link)
       throw new HttpError(409, "This invitation changed. Open Schedule again to review it.");
     if (sentAt) return { sentAt };
     const now = Date.now();
     if (draft.startsAt <= now) throw new HttpError(400, "Choose a future start time first.");
-    if (!run("update grid_meetings set sending=? where board=? and portal=? and sent_at is null and (sending is null or sending<?)", now, board, portal, now - 60000).changes)
+    if (!run("update grid_meetings set sending=? where board=? and portal=? and sent_at is null and (sending is null or sending<?) " +
+      "and json_extract(draft,'$.revision')=? and not exists (select 1 from meeting_receipts r where r.board=grid_meetings.board and r.portal=grid_meetings.portal)",
+      now, board, portal, now - 60000, draft.revision).changes)
       throw new HttpError(409, "This invitation is already being sent.");
     let sent = false;
     try {

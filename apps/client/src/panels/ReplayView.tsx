@@ -363,7 +363,8 @@ export function Stage({ clock, timeline, sound, small = false, srcFor }: { clock
   const media = timeline.media.map((m) => (srcFor ? srcFor(m) : m));
   const at = timeline.session.startedAt + clock.t;
   const clips = useMemo(() => timeline.lines.filter((l) => l.audio).reverse(), [timeline]);
-  const clip = sound && clips.find((l) => l.at <= at);
+  const currentVoice = clips.find((l) => l.at <= at);
+  const clip = sound && currentVoice;
   const covering = (m: ReplayMedia) => clock.t >= m.offset && clock.t <= m.offset + (m.endedAt - m.startedAt);
   const saying = (who: string) => timeline.lines.some((l) => l.speaker === who && l.source !== "system" && at >= l.at && at <= l.at + sayMs(l));
   const screen = media.find((m) => m.kind === "screen" && covering(m));
@@ -388,7 +389,7 @@ export function Stage({ clock, timeline, sound, small = false, srcFor }: { clock
     );
   });
   const agents = timeline.agents.map((a) => {
-    const talking = saying(a);
+    const talking = !people.length && clips.length ? currentVoice?.speaker === a && clock.playing : saying(a);
     const mood: Mood = talking ? "talking" : "idle";
     return (
       <div key={a} className={`rp-tile is-agent${talking ? " is-saying" : ""}`} data-rp-agent={a} data-mood={mood}>
@@ -785,23 +786,29 @@ function TakeView({ clock, timeline, takeId, player, data }: { clock: Clock; tim
 
 // ---------- the session's replay (the Huddles tab) ----------
 
-export function SessionReplay({ sessionId, readOnly = false }: { sessionId: string; readOnly?: boolean }) {
+export function SessionReplay({ sessionId, readOnly = false, autoPlay = false }: { sessionId: string; readOnly?: boolean; autoPlay?: boolean }) {
   // A meeting can still be receiving its last uploads when someone opens history.
   const { data, why, locked } = useReplay(sessionId, readOnly);
   if (!data) return <div className="rp-wrap">{why ? <p className="rp-note">{locked ? "This session isn't one you can replay." : why}</p> : <p className="rp-note">Opening the replay…</p>}</div>;
-  return <SessionReplayView data={data} still={readOnly} />;
+  return <SessionReplayView data={data} still={readOnly} autoPlay={autoPlay} />;
 }
 
 /** the whole replay, from data in hand (the design page hands it fixtures) */
-export function SessionReplayView({ data, srcFor, onClock, still }: { data: ReplayData; srcFor?: (m: ReplayMedia) => ReplayMedia; onClock?: (c: Clock) => void; still?: boolean }) {
+export function SessionReplayView({ data, srcFor, onClock, still, autoPlay }: { data: ReplayData; autoPlay?: boolean; srcFor?: (m: ReplayMedia) => ReplayMedia; onClock?: (c: Clock) => void; still?: boolean }) {
   const { timeline } = data;
   const clock = useMemo(() => new Clock(durationOf(timeline)), [timeline]);
   useEffect(() => {
+    if (autoPlay) {
+      const first = timeline.lines.find((line) => line.audio);
+      if (first) clock.seek(Math.max(0, first.at - timeline.session.startedAt - 350));
+      clock.play();
+    }
     onClock?.(clock);
     (window as unknown as { __replayClock?: Clock }).__replayClock = clock;
     return () => clock.destroy();
-  }, [clock, onClock]);
+  }, [clock, onClock, autoPlay, timeline]);
   const [sound, setSound] = useState(true);
+  const spoken = timeline.lines.filter(l => l.audio).length;
   const [speak, setSpeak] = useState(false);
   const legacySpeech = timeline.session.home === "chat" && !timeline.lines.some((l) => l.audio);
   useSpeakAgents(clock, timeline, legacySpeech && speak && sound);
@@ -824,7 +831,9 @@ export function SessionReplayView({ data, srcFor, onClock, still }: { data: Repl
       <div className="rp-top">
         <h3 className="rp-h">Replay</h3>
         <span className="rp-dim">
-          {timeline.media.length} {timeline.media.length === 1 ? "recording" : "recordings"} · {timeline.lines.filter((l) => l.source !== "system").length} lines · {timeline.changes.length} grid {timeline.changes.length === 1 ? "change" : "changes"}
+          {spoken > 0 && !timeline.media.length
+            ? <>{timeline.agents.join(" · ")} · {spoken} {spoken === 1 ? "recorded line" : "recorded lines"}</>
+            : <>{timeline.media.length} {timeline.media.length === 1 ? "recording" : "recordings"} · {timeline.lines.filter((l) => l.source !== "system").length} lines · {timeline.changes.length} grid {timeline.changes.length === 1 ? "change" : "changes"}</>}
         </span>
         <span className="rp-gap" />
         <label className="rp-check">
@@ -1103,9 +1112,9 @@ function PauseGlyph() {
  * session's clock card beside it, in its section (a board write: not for a viewer). Seeing the session end
  * while the card is on screen offers it once, as a toast; nothing is added until someone presses it.
  */
-export function ReplayHere({ panel, boardId, live }: { panel: PanelMeta; boardId: string; live: boolean }) {
+export function ReplayHere({ panel, boardId, live, playReview }: { panel: PanelMeta; boardId: string; live: boolean; playReview?: (id: string) => React.ReactNode }) {
   const ui = useUi();
-  const [s, setS] = useState<{ id: string; recorded: boolean } | null>(null);
+  const [s, setS] = useState<{ id: string; recorded: boolean; review: boolean } | null>(null);
   const [busy, setBusy] = useState(false);
   const wasLive = useRef(live);
   useEffect(() => {
@@ -1114,21 +1123,24 @@ export function ReplayHere({ panel, boardId, live }: { panel: PanelMeta; boardId
       return;
     }
     let on = true;
-    api<{ sessions: Array<{ id: string; recordings?: unknown[] }> }>(`/api/huddles/${encodeURIComponent(panel.id)}?board=${encodeURIComponent(boardId)}`)
+    api<{ sessions: Array<{ id: string; recordings?: unknown[]; people: string[]; agents?: string[]; ended_at: number | null }> }>(`/api/huddles/${encodeURIComponent(panel.id)}?board=${encodeURIComponent(boardId)}`)
       .then((r) => {
         const last = r.sessions[0];
         if (!on || !last) return;
         const recorded = Boolean(last.recordings?.length);
-        setS({ id: last.id, recorded });
-        if (recorded && wasLive.current && ui.role !== "viewer") toast("The huddle was recorded: Replay here puts its clock on this section", "ok");
+        const review = !!last.ended_at && !last.people?.length && !!last.agents?.length;
+        setS({ id: last.id, recorded, review });
+        if (recorded && !review && wasLive.current && ui.role !== "viewer") toast("The huddle was recorded: Replay here puts its clock on this section", "ok");
         wasLive.current = false;
       })
       .catch(() => {});
     return () => {
       on = false;
     };
-  }, [live, panel.id, boardId]); // eslint-disable-line react-hooks/exhaustive-deps
-  if (live || !s?.recorded || ui.role === "viewer") return null;
+  }, [live, panel.id, panel.huddle?.lastEndedAt, boardId]); // eslint-disable-line react-hooks/exhaustive-deps
+  if (live || !s?.recorded) return null;
+  if (s.review && playReview) return playReview(s.id);
+  if (ui.role === "viewer") return null;
   const add = async () => {
     setBusy(true);
     try {

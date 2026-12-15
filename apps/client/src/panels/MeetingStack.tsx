@@ -5,9 +5,10 @@ import { CamGlyph, MicGlyph, Portrait } from "./HuddleCall";
 import { HelperFace } from "./MeetingAgents";
 import { MeetingGlyph } from "./MeetingGlyph";
 import { MeetingShare } from "./MeetingShare";
+import { MeetingReview } from "./MeetingReview";
 import "./meetingStack.css";
 
-export type MeetingPage = "room" | "notes" | "archive" | "schedule";
+export type MeetingPage = "room" | "notes" | "archive" | "schedule" | "review";
 
 type DockProps = {
   portal?: string;
@@ -18,6 +19,7 @@ type DockProps = {
   when?: string;
   privateRoom?: boolean;
   canEdit: boolean;
+  canReview?: boolean;
   said: number;
   children?: ReactNode;
 };
@@ -36,8 +38,9 @@ export function MeetingStackSpecimen() {
           <div className="huddle-agent-figure"><HelperFace name="Sage" talking /></div>
           <span className="huddle-name">Sage</span>
         </div>
-      </div> : <div className="huddle-portal">{{ notes: "Sage · We decided on the blue finish.", archive: "No past sessions.", schedule: "Design review" }[page]}</div>}
-      <MeetingDock name="Design review" page={page} open={open} canEdit said={1}
+      </div> : page === "review" ? <MeetingReview sample board="demo" portal="demo" live={false} started={() => {}} /> :
+        <div className="huddle-portal">{{ notes: "Sage · We decided on the blue finish.", archive: "No past sessions.", schedule: "Design review" }[page]}</div>}
+      <MeetingDock name="Design review" page={page} open={open} canEdit canReview said={1}
         status={<span className="huddle-status is-live"><span className="f-dot is-ok" />Live · 2</span>}>
         <button className="huddle-ctl" disabled aria-label="Mute"><MicGlyph /></button>
         <button className="huddle-ctl" disabled aria-label="Camera off"><CamGlyph /></button>
@@ -48,7 +51,7 @@ export function MeetingStackSpecimen() {
 }
 
 /** Keep people and their immediate call controls on the grid. The rest opens from the pill. */
-export function MeetingDock({ portal, name, page, open, status, when, privateRoom, canEdit, said, children }: DockProps) {
+export function MeetingDock({ portal, name, page, open, status, when, privateRoom, canEdit, canReview, said, children }: DockProps) {
   const [expanded, expand] = useState(false);
   const id = useId();
   const trigger = useRef<HTMLButtonElement>(null);
@@ -111,6 +114,7 @@ export function MeetingDock({ portal, name, page, open, status, when, privateRoo
         </button>
         <button type="button" onClick={() => select("archive")}><MeetingGlyph name="clock" />Archive</button>
         {canEdit && <>
+          {canReview && <button type="button" onClick={() => select("review")}><MeetingGlyph name="review" />Agent review</button>}
           <button type="button" onClick={() => select("schedule")}><MeetingGlyph name="calendar" />Schedule</button>
           {portal ? <MeetingShare portal={portal} /> : <button type="button" disabled><IconLink />Copy link</button>}
         </>}

@@ -6,6 +6,7 @@
  */
 
 import { FLOWFORM } from "../backend/line";
+import { MeetingSetup } from "./MeetingSetup";
 import { openNeuron } from "../neuron/open";
 import { goChat, goSettings, goToday } from "../lib/place";
 import { openCouncil } from "../lib/councilOpen";
@@ -116,6 +117,7 @@ export async function openUrlAsPanel(
 
 export function CommandBar() {
   const ui = useUi();
+  const [meetingBoard, setMeetingBoard] = useState<string>();
   const [q, setQ] = useState("");
   const [hits, setHits] = useState<SearchHit[]>([]);
   const [sel, setSel] = useState(0);
@@ -188,6 +190,7 @@ export function CommandBar() {
     list.push(
       { id: "present", glyph: "▶", label: "Present this grid", keys: "P", run: () => setUi({ presenting: true }) },
       { id: "company", glyph: "◉", label: "Go to the company grid", hint: "every app we run, live", run: () => void window.dispatchEvent(new CustomEvent("foundation:board", { detail: "company" })) },
+      ...(!FLOWFORM && activeBoard() && getUi().role !== "viewer" ? [{ id: "meeting", glyph: "◐", label: "Set up a meeting", hint: "Start with a topic or bring a Calendar invitation", run: () => setMeetingBoard(board) }] : []),
       { id: "slack-board", glyph: "#", label: "Open the Slack board", hint: "a section for every channel, kept live", run: () => void openSlackBoard() },
       { id: "council", glyph: "⚇", label: "Council: the agents on this grid", hint: "each agent as a character, in its cursor's colour", run: () => openCouncil({ kind: "board" }) },
       ...(sec && st.allSections[sec] ? [{ id: "council-section", glyph: "⚇", label: `Council: the agents in ${st.allSections[sec].name}`, hint: "who's at work in this section", run: () => openCouncil({ kind: "section", id: sec }) }] : []),
@@ -245,7 +248,7 @@ export function CommandBar() {
     if (!term || looksLikeUrl(term)) return list;
     const t = term.toLowerCase();
     return list.filter((a) => a.id === "ask" || a.id === "section" || a.id === "pipeline-named" || a.label.toLowerCase().includes(t) || a.hint?.toLowerCase().includes(t));
-  }, [q]);
+  }, [q, board, ui.command]);
 
   const rows: Array<{ kind: "action"; a: Action } | { kind: "hit"; h: SearchHit }> = [
     ...actions.slice(0, q ? 4 : 20).map((a) => ({ kind: "action" as const, a })),
@@ -280,6 +283,7 @@ export function CommandBar() {
   };
 
   return (
+    <>{meetingBoard && <MeetingSetup board={meetingBoard} close={() => setMeetingBoard(undefined)} />}
     <AnimatePresence>
       {ui.command && (
         <motion.div className="cmd-scrim" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0, transition: { duration: 0.11 } }} transition={{ duration: 0.12 }} onPointerDown={() => close(true)}>
@@ -361,7 +365,7 @@ export function CommandBar() {
           </motion.div>
         </motion.div>
       )}
-    </AnimatePresence>
+    </AnimatePresence></>
   );
 }
 

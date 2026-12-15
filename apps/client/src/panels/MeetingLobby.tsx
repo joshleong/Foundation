@@ -5,8 +5,8 @@ import { MeetingGlyph } from "./MeetingGlyph";
 import { canRelay } from "../lib/meetingRelay";
 import { CamGlyph, CamOffGlyph, MicGlyph, MicOffGlyph, Portrait } from "./HuddleCall";
 
-export function MeetingLobby({ name, me, devices, change, compact = false, sample = false, privateRoom = false }: {
-  name: string; me: string; devices: DeviceChoiceOnJoin; change: (v: DeviceChoiceOnJoin) => void; compact?: boolean; sample?: boolean; privateRoom?: boolean;
+export function MeetingLobby({ name, me, devices, change, compact = false, sample = false, privateRoom = false, invitation }: {
+  name: string; me: string; devices: DeviceChoiceOnJoin; change: (v: DeviceChoiceOnJoin) => void; compact?: boolean; sample?: boolean; privateRoom?: boolean; invitation?: React.ReactNode;
 }) {
   const [whisper, setWhisper] = useState(sample);
   useEffect(() => {
@@ -27,6 +27,7 @@ export function MeetingLobby({ name, me, devices, change, compact = false, sampl
         <div>
           <strong className="meeting-title">{name}</strong>
           <p>Joining as {me}</p>
+          {invitation}
         </div>
       </div>}
       <div className="meeting-devices" role="group" aria-label="Devices when joining">

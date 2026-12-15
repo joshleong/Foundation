@@ -29,11 +29,12 @@ export function meetingAudio(el: HTMLAudioElement, line: string, ready: () => vo
   };
 }
 
-export function playVoice(line: string, ended: (failed: boolean) => void, preview?: string) {
+export function playVoice(line: string, ended: (failed: boolean) => void, preview?: string, startedAt?: number) {
   const el = new Audio();
   let closed = false;
   const stop = () => {
     closed = true;
+    el.onloadedmetadata = null;
     release();
   };
   const done = (failed: boolean) => {
@@ -42,6 +43,17 @@ export function playVoice(line: string, ended: (failed: boolean) => void, previe
     ended(failed);
   };
   el.onended = () => done(false);
-  const release = meetingAudio(el, line, () => void el.play().catch(() => done(true)), () => done(true), preview);
+  const play = () => {
+    if (startedAt) {
+      const seconds = Math.max(0, Date.now() - startedAt) / 1000;
+      if (seconds >= el.duration) return done(false);
+      el.currentTime = seconds;
+    }
+    void el.play().catch(() => done(true));
+  };
+  const release = meetingAudio(el, line, () => {
+    if (startedAt && !el.readyState) el.onloadedmetadata = play;
+    else play();
+  }, () => done(true), preview);
   return stop;
 }
