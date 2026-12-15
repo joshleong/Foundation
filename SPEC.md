@@ -1779,7 +1779,7 @@ An app can also publish `/.well-known/foundation.json` (`{name, description, mcp
 
 **Test fixtures (2026-12-15).** VM tests supply free memory alongside the mock guest and verify the host reserve at its boundary. The missing Vision Code case simulates absent programs and data even on a Mac with Vision installed.
 
-**Grid side panes (2026-12-14, Review).** Cards show through the desktop menu, session and pinned chat. The selected channel keeps contrasting text on hover and the composer keeps its solid background. Camera framing and the other right tools keep their previous insets. See `docs/evidence/2026-12-14_grid-panes/`.
+**Grid side panes (2026-12-15, Review).** Cards show through the desktop menu, session and pinned chat. The active grid’s controls follow its label. Channel names and times keep at least 4.5:1 contrast over black and white cards. The selected channel keeps contrasting text on hover and the composer keeps its solid background. Camera framing and the other right tools keep their previous insets. See `docs/evidence/2026-12-14_grid-panes/` and `docs/evidence/2026-12-15_grid-contrast/`.
 
 **Invitation snapshots and agent reviews (2026-12-14, Review).** Choose Set up a meeting in the command bar. The preview can import a Google Calendar event for the team room or a checklist from another Grid. The organizer can see the imported replies on the card. Agent review reads a prepared exchange with two local voices, records it without a participant’s devices and plays it from the meeting or timeline. [Design and checks](docs/evidence/2026-12-14_agent-review/NOTES.md).
 
@@ -2194,7 +2194,7 @@ Every integration is off until its key exists; the server always starts. Copy `.
 
 **Data lines (2026-12-14).** The browser checks used Chromium on a local server. WebKit, the packaged desktop app and frame rates on large grids remain unchecked. Foundation Beta keeps its previous routing.
 
-**Grid side panes (2026-12-14).** Checked in Chromium in day and night. The desktop shell and Rune renderer remain unverified. Reduced transparency or missing backdrop blur gives the panes a solid background.
+**Grid side panes (2026-12-15).** Checked in Chromium in day and night (`panel-glass.spec.ts`). The test composites the computed pane fill and text over solid cards. The desktop shell and Rune renderer remain unverified. Reduced transparency or missing backdrop blur gives the panes a solid background.
 
 **Calendar and review limits (2026-12-14).** Linked replies reflect the imported event. Open Google Calendar to see later changes. The import does not verify the event with Google or send another invitation. The source checklist is copied once. An agent review plays the contributions provided at start. Live questions still use the seats in a regular Grid call. The shared section stores its own notes separately.
 

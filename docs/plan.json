@@ -114,7 +114,7 @@
       "milestone": "polish",
       "area": "design",
       "status": "review",
-      "body": "Show card shapes through both panes while keeping channel names, messages and drafts easy to read in day and night."
+      "body": "Cards show through both panes. Checked the active grid controls and channel names and times over black and white in Chromium, in day and night."
     },
     {
       "id": "grid-meetings",

@@ -6387,6 +6387,10 @@ html[data-theme="room"] .tool-frame.is-themed {
       background: var(--pane-fill);
       -webkit-backdrop-filter: var(--pane-blur);
       backdrop-filter: var(--pane-blur);
+      & .chat-pin:where(:not(.is-current, .is-agent, .is-unread)) :is(.pane-label, .chat-pin-mark),
+      & .chat-pinned :is(.chat-msg-time, .chat-msg-gutter-time, .chat-intro p) {
+        color: var(--pane-secondary);
+      }
     }
   }
 }

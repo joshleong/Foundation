@@ -920,6 +920,14 @@
   background: var(--color-pulse);
   color: var(--color-on-fill);
 }
+/* The caret and the add button sit over the fill as siblings of the label. */
+.side-pane .space-row.is-current > .space-open :is(.pane-glyph, .pane-when),
+.side-pane .pane-place.is-current .pane-glyph {
+  color: inherit;
+}
+.side-pane .space-row.is-current:has(> .space-open) > :is(.grid-caret, .space-move) {
+  color: var(--color-on-fill);
+}
 @media (hover: hover) {
   .side-pane .space-row.is-current .space-open:hover,
   .side-pane .pane-place.is-current:hover {
