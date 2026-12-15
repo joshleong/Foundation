@@ -313,8 +313,8 @@
       "kind": "plan",
       "milestone": "polish",
       "area": "design",
-      "status": "next",
-      "body": "Since 2026-12-09 (SPEC §0.56) a section's tools are behind its menu, its VM on its foot, and cards pass under the side menu. These specs still press the tools as they were and were not rerun: `sections`, `section-tools-fold`, `carrier`, `card-chrome` (last test), `neuron`, `tailnet-remote`, `agent-pane`, `section-agents`, `section-start`, `sub-grid`, `timeline`, `look`, `media-notes`, `together`, `text`, `bottom-bar`.\n\nTo do: a shared `openSectionTools(page, id)` in `e2e/helpers.ts` (as `section-chrome.spec.ts` has), each spec updated and run, and what they turn up fixed or listed in SPEC §7.",
+      "status": "review",
+      "body": "Since 2026-12-09 (SPEC §0.56) a section's tools are behind its menu, its VM on its foot, and cards pass under the side menu. These specs still press the tools as they were and were not rerun: `sections`, `section-tools-fold`, `carrier`, `card-chrome` (last test), `neuron`, `tailnet-remote`, `agent-pane`, `section-agents`, `section-start`, `sub-grid`, `timeline`, `look`, `media-notes`, `together`, `text`, `bottom-bar`.\n\nTo do: a shared `openSectionTools(page, id)` in `e2e/helpers.ts` (as `section-chrome.spec.ts` has), each spec updated and run, and what they turn up fixed or listed in SPEC §7. 2026-12-14: done with `stale-specs-green`: every spec named here that presses a section's tools opens the menu first. `media-notes` and `timeline` (its voice note check) stop later at the microphone on this Mac; `tailnet-remote` and `agent-pane` needed no change. SPEC §7, Browser checks on a Mac.",
       "issue": 328
     },
     {
@@ -3715,9 +3715,54 @@
       "kind": "bug",
       "milestone": "polish",
       "area": "tests",
-      "status": "next",
-      "body": "From the 2026-12-09 sessions: `neuron.spec.ts` test 2 and `note-pages.spec.ts` test 2 fail the same way on main; two server tests fail by turns under load and pass alone; at night with the side menu open the top bar's strip to the right of the open tab shows white in the test browser. `section-menu-specs` (Next) covers the older specs that press a section's tools without opening its menu.\n\nFor each: find whether the product or the check is wrong (suspect the way of looking first). Fix the product where it is the product. A timing test gets a cause, not a longer timeout. Report the full e2e run's count before and after.\n\nCheck: `npm test` three times in a row green; the full `npm run e2e -w @foundation/client` on moved ports with the failures listed by name.",
+      "status": "review",
+      "body": "From the 2026-12-09 sessions: `neuron.spec.ts` test 2 and `note-pages.spec.ts` test 2 fail the same way on main; two server tests fail by turns under load and pass alone; at night with the side menu open the top bar's strip to the right of the open tab shows white in the test browser. `section-menu-specs` (Next) covers the older specs that press a section's tools without opening its menu.\n\nFor each: find whether the product or the check is wrong (suspect the way of looking first). Fix the product where it is the product. A timing test gets a cause, not a longer timeout. Report the full e2e run's count before and after.\n\nCheck: `npm test` three times in a row green; the full `npm run e2e -w @foundation/client` on moved ports with the failures listed by name. 2026-12-14, on a Mac after merging main: the suite went from 244 passed and 62 failed to 355 passed and 20 failed (SPEC §7, Browser checks on a Mac); what still fails is named there with its cause, and the app faults it found are cards of their own (`replay-section-modes`, `wire-under-card`, `trail-from-settings`, `phone-suite-faults`, `grid-section-card-chrome`).",
       "issue": 346
+    },
+    {
+      "id": "replay-section-modes",
+      "title": "A section played back is drawn in its mode: a Grid section by its cells, not by the old flow",
+      "kind": "bug",
+      "milestone": "polish",
+      "area": "grid",
+      "status": "next",
+      "body": "Found 2026-12-14 on the Mac suite. `ReplayView.tsx` `flowOf` lays a past section out by the flow the grid had before the three modes (2026-12-14, SPEC §0.78), so a card carried to another cell of a Grid section is drawn in the same place before and after on the timeline's band. `timeline-live.spec.ts:26` fails on it at its last step (the past card's x does not change). The event itself is right since c25809c5 (\"moved\", not \"edited\"). Done when the replay places cards with the same function the live grid uses, per mode, and that check passes."
+    },
+    {
+      "id": "wire-under-card",
+      "title": "A wire that runs under a card can be picked and disconnected",
+      "kind": "bug",
+      "milestone": "polish",
+      "area": "wires",
+      "status": "backlog",
+      "body": "Found 2026-12-14. `flows.spec.ts:127` fails: a wire whose path lies under a card takes no press, so its menu and Disconnect cannot be reached with the pointer (since 3659afa9). Done when the wire can be picked from its visible part or its ports, and the check passes."
+    },
+    {
+      "id": "trail-from-settings",
+      "title": "\"See their work\" in Settings → Agents opens T3's trail",
+      "kind": "bug",
+      "milestone": "polish",
+      "area": "agents",
+      "status": "backlog",
+      "body": "Found 2026-12-14. T3's block moved to Settings → Agents on 2026-12-09 (SPEC §0.54), but `TrailGrid` mounts only on a grid (`Shell.tsx`), so the button there shows nothing. `trail.spec.ts:61` fails on it. Done when the press opens the trail (or takes the person to the grid with it open) and the check passes."
+    },
+    {
+      "id": "phone-suite-faults",
+      "title": "On a phone: the place tray shows, \"Archived grids\" is 44 px tall, and the bar keeps its room beside the council",
+      "kind": "bug",
+      "milestone": "phone",
+      "area": "client",
+      "status": "backlog",
+      "body": "Found 2026-12-14, four checks in `phone.spec.ts` fail on them: the place tools' tray is clipped away on a phone (`.tool-run.is-place { overflow: hidden }`); the \"Archived grids\" row is 28 px tall, under the 44 px touch floor; at 393 and 720 px the bottom bar loses its room to the council. Done when the four pass at every size the spec walks."
+    },
+    {
+      "id": "grid-section-card-chrome",
+      "title": "In a Grid section a card's comment pill is not covered by the card below, and a picked note's bar takes the pointer after Esc",
+      "kind": "bug",
+      "milestone": "polish",
+      "area": "grid",
+      "status": "backlog",
+      "body": "Found 2026-12-14 while bringing the card checks up to date. (1) A card's comment pill hangs below its foot and the card in the next cell draws over it. (2) After Esc a picked note's bar takes no pointer until the card is hovered, and a right-click on the bar with the caret in the note opens the menu of the card underneath. (3) The pointer specimens on `#/design` (`PointerDemo.tsx`) show the bar on hover, which is no longer the rule (2026-12-09). (4) In a bridged chat the Slack nudge card covers the newest message's hover bar. The checks work around each and say so in a comment."
     },
     {
       "id": "whole-app-journeys",
