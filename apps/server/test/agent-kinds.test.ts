@@ -34,6 +34,7 @@ for (const k of ["ANTHROPIC_FEDERATION_RULE_ID", "ANTHROPIC_ORGANIZATION_ID", "A
 
 // ---------- a stand-in Claude Code ----------
 const envLog = join(dir, "claude-env.log");
+const authNotice = join(dir, "auth-notice.time");
 const win = process.platform === "win32";
 const pkg = join(dir, "npm", "node_modules", "stand-in-claude");
 mkdirSync(pkg, { recursive: true });
@@ -59,7 +60,11 @@ if (prompt.startsWith("STUBBORN")) {
 if (prompt.startsWith("AUTHHANG")) { process.stderr.write("Invalid API key · Please run /login\\n"); setTimeout(() => {}, 60000); return; }
 if (prompt.startsWith("OLDCLI") && a.includes("--thinking-display")) { process.stderr.write("error: option '--thinking-display <display>' argument 'summarized' is invalid. Allowed choices are omitted.\\n"); process.exit(1); }
 if (prompt.startsWith("FAILRESULT")) { out({ type: "system", subtype: "init", session_id: "s-1", mcp_servers: [{ name: "foundation", status: "connected" }] }); out({ type: "result", subtype: "error_during_execution", is_error: true, result: "Something broke", session_id: "s-1" }); process.exit(1); }
-if (prompt.startsWith("AUTHOUT")) { process.stderr.write("Invalid API key · Please run /login\\n"); setTimeout(() => process.exit(1), 800); return; }
+if (prompt.startsWith("AUTHOUT")) {
+  fs.writeFileSync(${JSON.stringify(authNotice)}, String(Date.now()));
+  process.stderr.write("Invalid API key · Please run /login\\n"); setTimeout(() => process.exit(1), 800);
+  return;
+}
 out({ type: "system", subtype: "init", session_id: "s-1", mcp_servers: [{ name: "foundation", status: "connected" }] });
 if (prompt.startsWith("THINK")) {
   out({ type: "stream_event", event: { type: "message_start", message: { id: "m1" } } });
@@ -142,12 +147,13 @@ test("a run whose Claude Code says nothing is stopped, says why, and its cursor 
 
 test("a lost sign-in is said as soon as Claude Code says it, once, and never names a secret", async () => {
   const seen: Array<{ at: number; e: Ev }> = [];
-  const t0 = Date.now();
-  await runAgent({ boardId: "k2", user: ada, prompt: "AUTHOUT", kind: "claude-account", emit: (e) => seen.push({ at: Date.now() - t0, e: e as Ev }), signal: new AbortController().signal });
+  await runAgent({ boardId: "k2", user: ada, prompt: "AUTHOUT", kind: "claude-account", emit: (e) => seen.push({ at: Date.now(), e: e as Ev }), signal: new AbortController().signal });
   const errs = seen.filter((s) => s.e.type === "error");
   assert.equal(errs.length, 1, JSON.stringify(seen));
   assert.match(String(errs[0].e.message), /isn't signed in, or its sign-in has expired: on that computer, run `claude` and sign in/);
-  assert.ok(errs[0].at < 700, `said at ${errs[0].at} ms, before Claude Code exited (800 ms)`);
+  // Measure reporting latency from the CLI warning. Starting the child can itself take longer than its exit delay.
+  const latency = errs[0].at - Number(readFileSync(authNotice, "utf8"));
+  assert.ok(latency >= 0 && latency < 700, `said after ${latency} ms, before Claude Code exited (800 ms)`);
 });
 
 test("Claude Code's reasoning arrives as thinking, and its words once", async () => {
