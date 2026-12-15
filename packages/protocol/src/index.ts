@@ -21,7 +21,7 @@ import type { ReviewDoc, ReviewEvent } from "./reviews.ts";
 import type { CadNote } from "./cadnotes.ts";
 import type { CheckItem, ChecklistDoc } from "./checklists.ts";
 import type { MachineHosted } from "./hosted.ts";
-import type { GridPlace, SectionLayout } from "./layout.ts";
+import type { GridPlace, ModePlaces, SectionLayout } from "./layout.ts";
 export * from "./characters.ts";
 export * from "./layout.ts";
 export * from "./collections.ts";
@@ -253,6 +253,11 @@ interface ObjectBaseDoc extends ObjectV7Fields {
    * place that fits it. Read through `gridPlaceFrom` (any device writes it).
    */
   cell?: GridPlace;
+  /**
+   * Where it stood in the other modes of its section (2026-12-14; layout.ts ModePlaces, written by `modeSwitch`): a
+   * section back in a mode puts each card back where it was in it. Read through `modePlacesFrom`.
+   */
+  modePlace?: ModePlaces;
   /**
    * Its place in the stack where cards lie over each other (a Free section, an unlocked card): higher is in front
    * (2026-12-13, Josh: "In free mode you should bring the object you are holding to the forefront by default").

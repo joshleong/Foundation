@@ -87,3 +87,100 @@ export function gridPlaceFrom(v: unknown): GridPlace | undefined {
   if (c < 0 || r < 0 || c >= LAYOUT_COLUMNS_MAX * 8 || r > 10_000) return undefined;
   return { c, r };
 }
+
+/**
+ * Where a card stood in each mode of its section, kept while the section shows another (2026-12-14, Josh: "Free
+ * should remember the positions in free, flow should remember the positions in flow, and grid should remember it's
+ * positions respectively"). The fields the mode in force reads (`cell`, `flowAt`, `side`, `x`, `y`, `float`) stay
+ * what they are; this holds the other two modes' copies. `sec`: the section they were kept in (a card moved to
+ * another section has no places there).
+ */
+export interface ModePlaces {
+  sec: string;
+  /** in Grid: its cell, or where it floated unlocked */
+  grid?: { cell?: GridPlace; at?: { x: number; y: number }; free?: true };
+  /** in Flow: its place in the order, and the side it was pinned to */
+  flow?: { flowAt?: number; side?: "left" | "right" };
+  /** in Free: where it stood */
+  free?: { x: number; y: number };
+}
+
+const spotFrom = (v: unknown): { x: number; y: number } | undefined => {
+  if (!v || typeof v !== "object" || Array.isArray(v)) return undefined;
+  const { x, y } = v as Record<string, unknown>;
+  return typeof x === "number" && typeof y === "number" && Number.isFinite(x) && Number.isFinite(y) && Math.abs(x) < 1e6 && Math.abs(y) < 1e6 ? { x, y } : undefined;
+};
+
+/** a card's kept places as the document carries them (untrusted): what is valid in them, else none */
+export function modePlacesFrom(v: unknown): ModePlaces | undefined {
+  if (!v || typeof v !== "object" || Array.isArray(v)) return undefined;
+  const r = v as Record<string, unknown>;
+  if (typeof r.sec !== "string" || !r.sec || r.sec.length > 80) return undefined;
+  const out: ModePlaces = { sec: r.sec };
+  if (r.grid && typeof r.grid === "object" && !Array.isArray(r.grid)) {
+    const g = r.grid as Record<string, unknown>;
+    const cell = gridPlaceFrom(g.cell);
+    const at = spotFrom(g.at);
+    out.grid = { ...(cell ? { cell } : {}), ...(at ? { at } : {}), ...(at && g.free === true ? { free: true as const } : {}) };
+  }
+  if (r.flow && typeof r.flow === "object" && !Array.isArray(r.flow)) {
+    const f = r.flow as Record<string, unknown>;
+    out.flow = {
+      ...(typeof f.flowAt === "number" && Number.isFinite(f.flowAt) ? { flowAt: f.flowAt } : {}),
+      ...(f.side === "left" || f.side === "right" ? { side: f.side } : {}),
+    };
+  }
+  const free = spotFrom(r.free);
+  if (free) out.free = free;
+  return out.grid || out.flow || out.free ? out : undefined;
+}
+
+/** the place fields of a card (protocol ObjectBaseDoc) */
+export interface CardPlaceFields {
+  x: number;
+  y: number;
+  float: boolean;
+  free?: boolean;
+  side?: "left" | "right";
+  flowAt?: number;
+  cell?: GridPlace;
+  modePlace?: ModePlaces;
+}
+
+/**
+ * A card as its section goes from one mode to another: its place in `from` is kept and its place in `to` brought
+ * back. `had` false: it has no place in `to` yet (new since, or the section was never in that mode), and its place
+ * fields are left for the caller to set. `now`: where it stands as drawn (a device that lays the section out knows a
+ * card's cell or spot even when the card was never put anywhere); without it, what the card itself carries is kept.
+ * One function for every writer (the app's switch, the server's arrange_section).
+ */
+export function modeSwitch<T extends CardPlaceFields>(o: T, sec: string, from: SectionMode, to: SectionMode, now?: { x: number; y: number; cell?: GridPlace }): { card: T; had: boolean } {
+  const was = modePlacesFrom(o.modePlace);
+  const kept: ModePlaces = was?.sec === sec ? { ...was } : { sec };
+  if (from === "grid") {
+    const cell = (!o.float && now?.cell) || gridPlaceFrom(o.cell);
+    kept.grid = o.float ? { ...(cell ? { cell } : {}), at: { x: now?.x ?? o.x, y: now?.y ?? o.y }, ...(o.free ? { free: true as const } : {}) } : cell ? { cell } : {};
+  } else if (from === "flow") {
+    kept.flow = { ...(typeof o.flowAt === "number" ? { flowAt: o.flowAt } : {}), ...(o.side ? { side: o.side } : {}) };
+  } else if (now || o.float) {
+    kept.free = { x: now?.x ?? o.x, y: now?.y ?? o.y };
+  }
+  const back = kept[to];
+  delete kept[to];
+  const modePlace = kept.grid || kept.flow || kept.free ? kept : undefined;
+  const { modePlace: _was, ...rest } = o;
+  if (!back) return { card: { ...rest, ...(modePlace ? { modePlace } : {}) } as T, had: false };
+  const { side: _side, free: _free, flowAt: _flowAt, cell: _cell, ...base } = rest as CardPlaceFields;
+  const put: Partial<CardPlaceFields> =
+    to === "grid"
+      ? (() => {
+          const g = back as NonNullable<ModePlaces["grid"]>;
+          return g.at ? { float: true, x: g.at.x, y: g.at.y, ...(g.free ? { free: true } : {}), ...(g.cell ? { cell: g.cell } : {}) } : { float: false, ...(g.cell ? { cell: g.cell } : {}) };
+        })()
+      : to === "flow"
+        ? { float: false, ...(back as NonNullable<ModePlaces["flow"]>) }
+        : { float: true, ...(back as { x: number; y: number }) };
+  // the fields the other modes read stay on the card where the mode coming in does not use them
+  const carry: Partial<CardPlaceFields> = { ...(to !== "grid" && rest.cell ? { cell: rest.cell } : {}), ...(to !== "flow" && typeof rest.flowAt === "number" ? { flowAt: rest.flowAt } : {}) };
+  return { card: { ...base, ...carry, ...put, ...(modePlace ? { modePlace } : {}) } as T, had: true };
+}

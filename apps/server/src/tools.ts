@@ -60,7 +60,7 @@ import {
   type Port,
 } from "@foundation/protocol";
 import { cadLinked, type CadFeed } from "@foundation/protocol";
-import { SECTION_MODES, sectionModeFields, sectionModeFrom } from "@foundation/protocol";
+import { modeSwitch, SECTION_MODES, sectionModeFields, sectionModeFrom } from "@foundation/protocol";
 import { CHECKLIST_H, CHECKLIST_W, NODE_H, NODE_W, REVIEW_H, REVIEW_W, SECTION_COLLECT_PORT, TOOL_H, TOOL_W } from "@foundation/protocol";
 import { editBoard, getBoard, listBoards } from "./boards.ts";
 import { canSeeBoard } from "./members.ts";
@@ -2162,7 +2162,7 @@ export const TOOLS: BoardTool[] = [
   def({
     name: "arrange_section",
     description:
-      "Organize a section: its cards flow left to right, top to bottom, in the order given (ids; cards not named keep their order after them). Floating cards are docked into the flow. Use it to tidy a section after adding to it, or to put related cards side by side. `mode` sets how the section shows its cards: grid (cells, cards move out of each other's way), flow (cards wrap like a page and the section scrolls: for a long read, a feed, a list of cards) or free (each stands where a person put it). In a flow section `pin_right` and `pin_left` (card ids) stand cards at that edge, the section's height, while the rest scrolls: a conversation or a reference beside what is read. `unpin` (ids) puts them back among the others.",
+      "Organize a section: its cards flow left to right, top to bottom, in the order given (ids; cards not named keep their order after them). Floating cards are docked into the flow (in a free section, only when an order is given). Each mode keeps its own places: a section put back into a mode has its cards where they were in it. Use it to tidy a section after adding to it, or to put related cards side by side. `mode` sets how the section shows its cards: grid (cells, cards move out of each other's way), flow (cards wrap like a page and the section scrolls: for a long read, a feed, a list of cards) or free (each stands where a person put it). In a flow section `pin_right` and `pin_left` (card ids) stand cards at that edge, the section's height, while the rest scrolls: a conversation or a reference beside what is read. `unpin` (ids) puts them back among the others.",
     schema: z.object({
       section: z.string(),
       order: z.array(z.string()).optional(),
@@ -2184,6 +2184,13 @@ export const TOOLS: BoardTool[] = [
           if (sec.host) throw new HttpError(400, "An app fills that section: it has no mode of its own");
           const { mode: _mode, free: _free, ...rest } = sec;
           m.sections.set(sec.id, { ...rest, ...sectionModeFields(mode) });
+          // each card's place in the mode it leaves is kept, and its place in the one coming in brought back
+          // (protocol layout.ts modeSwitch: the same as the app's own switch)
+          const from = sectionModeFrom(sec);
+          for (const o of [...m.objects.values()]) {
+            if (o.sectionId !== sec.id || o.id === sec.host || o.pinned) continue;
+            m.objects.set(o.id, modeSwitch(o, sec.id, from, mode).card as never);
+          }
         }
         // a card is pinned to a side only in a Flow section, and only a card of this section
         const pins = new Map<string, "left" | "right" | null>([...unpin.map((id) => [id, null] as const), ...pin_left.map((id) => [id, "left"] as const), ...pin_right.map((id) => [id, "right"] as const)]);
@@ -2207,7 +2214,7 @@ export const TOOLS: BoardTool[] = [
         sorted.forEach((o, i) => {
           // an order given is the order: a place a person carried a card to (flowAt) gives way to it
           const { flowAt, ...rest } = o;
-          if (o.bornAt !== times[i] || o.float || (order.length && flowAt !== undefined)) m.objects.set(o.id, { ...(order.length ? rest : o), bornAt: times[i], float: false } as never);
+          if (o.bornAt !== times[i] || (o.float && (now !== "free" || order.length > 0)) || (order.length && flowAt !== undefined)) m.objects.set(o.id, { ...(order.length ? rest : o), bornAt: times[i], float: false } as never);
         });
         return sorted.length;
       });

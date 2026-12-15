@@ -11,8 +11,8 @@
 
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { SECTION_MODES, sectionModeFields, sectionModeFrom } from "@foundation/protocol";
-import { applyRemote, dockPreview, dropCarried, effectivePos, getState, inFlow, inGrid, landingAt, modeOf, moveObjectToSection, scrollFlow, sectionFlow, setFlowCarry, setObjectSide, setSectionMode, sideOf } from "../src/state/store";
+import { modePlacesFrom, modeSwitch, SECTION_MODES, sectionModeFields, sectionModeFrom } from "@foundation/protocol";
+import { applyRemote, dockPreview, dropCarried, effectivePos, getState, inFlow, inGrid, landingAt, modeOf, moveObjectToSection, scrollFlow, sectionFlow, setFlowCarry, setObjectSide, setSectionMode, sideOf, tidySection } from "../src/state/store";
 import { flowScrollOf, readFlowWheels, setFlowScroll } from "../src/lib/flowScroll";
 import { moved, orderBetween, slotAt, wrap } from "../src/lib/flowWrap";
 import { toSectionDoc } from "../src/sync/records";
@@ -88,6 +88,92 @@ test("switching keeps what it can: Grid to Flow wraps in reading order, Flow to 
   st = getState();
   assert.ok(["n1", "n2", "n3", "n4"].every((id) => inGrid(st.notes[id]) && st.notes[id].cell));
   assert.equal(inCells.length, 4);
+});
+
+// ---------- each mode keeps its own places ----------
+
+const ids4 = ["n1", "n2", "n3", "n4"];
+const stand = (ids = ids4) => Object.fromEntries(ids.map((id) => [id, effectivePos(getState().notes[id])]));
+const carryTo = (id: string, to: { kind: "cell"; c: number; r: number } | { kind: "slot"; slot: number } | { kind: "spot"; x: number; y: number }) => {
+  setFlowCarry(id, { sectionId: "A", ...to } as never);
+  dropCarried(id);
+};
+
+test("each mode remembers its own places: back in Grid, Flow or Free, every card is where it was in it", () => {
+  board(many(4));
+  carryTo("n1", { kind: "cell", c: 2, r: 3 });
+  const grid = stand();
+  setSectionMode("A", "flow");
+  carryTo("n4", { kind: "slot", slot: 0 });
+  setObjectSide("n3", "right");
+  const flow = stand();
+  assert.equal(sideOf(getState().notes.n3), "right");
+  setSectionMode("A", "free");
+  carryTo("n2", { kind: "spot", x: 520, y: 310 });
+  const free = stand();
+  assert.deepEqual(free.n2, { x: 520, y: 310 });
+
+  setSectionMode("A", "grid");
+  assert.deepEqual(stand(), grid, "Grid as it was left, whatever was done in Flow and Free");
+  assert.deepEqual(getState().notes.n1.cell, { c: 2, r: 3 });
+  setSectionMode("A", "free");
+  assert.deepEqual(stand(), free, "Free as it was left");
+  setSectionMode("A", "flow");
+  assert.deepEqual(stand(), flow, "Flow as it was left");
+  assert.equal(sideOf(getState().notes.n3), "right", "its pin with it");
+  setSectionMode("A", "grid");
+  assert.deepEqual(stand(), grid, "and round again");
+  assert.equal(getState().notes.n3.side, undefined, "no pin outside Flow");
+});
+
+test("a card that is new since the section was last in a mode takes a place of its own there, and moves no one", () => {
+  board(many(3));
+  setSectionMode("A", "free");
+  carryTo("n1", { kind: "spot", x: 40, y: 400 });
+  carryTo("n2", { kind: "spot", x: 700, y: 60 });
+  const free = stand(["n1", "n2", "n3"]);
+  setSectionMode("A", "grid");
+  // a note made while in Grid
+  const st = getState();
+  applyRemote({ notes: { ...st.notes, n9: note("n9", "A") } } as never);
+  const grid = stand(["n1", "n2", "n3", "n9"]);
+  setSectionMode("A", "free");
+  assert.deepEqual(stand(["n1", "n2", "n3"]), free, "the others are where they were in Free");
+  const f = sectionFlow("A");
+  const at = f.pos.get("n9")!;
+  for (const id of ["n1", "n2", "n3"]) {
+    const p = f.pos.get(id)!;
+    assert.ok(at.x + 300 <= p.x || p.x + 300 <= at.x || at.y + 200 <= p.y || p.y + 200 <= at.y, `the new note is not laid on ${id}`);
+  }
+  setSectionMode("A", "grid");
+  assert.deepEqual(stand(["n1", "n2", "n3", "n9"]), grid);
+});
+
+test("re-organizing is a press: Tidy in Free stands the cards clear of each other, and switching never does", () => {
+  board(many(3), { A: "free" });
+  for (const id of ["n1", "n2", "n3"]) carryTo(id, { kind: "spot", x: 100, y: 100 });
+  setSectionMode("A", "grid");
+  setSectionMode("A", "free");
+  assert.ok(["n1", "n2", "n3"].every((id) => effectivePos(getState().notes[id]).x === 100), "still piled where they were put");
+  tidySection("A");
+  const p = ["n1", "n2", "n3"].map((id) => effectivePos(getState().notes[id]));
+  for (let i = 0; i < 3; i++)
+    for (let j = i + 1; j < 3; j++) assert.ok(p[i].x + 300 <= p[j].x || p[j].x + 300 <= p[i].x || p[i].y + 200 <= p[j].y || p[j].y + 200 <= p[i].y, `n${i + 1} and n${j + 1} stand clear`);
+});
+
+test("kept places are read as untrusted, and only in the section they were kept in", () => {
+  assert.equal(modePlacesFrom(null), undefined);
+  assert.equal(modePlacesFrom({ sec: 4, free: { x: 1, y: 2 } }), undefined);
+  assert.equal(modePlacesFrom({ sec: "A" }), undefined, "nothing kept");
+  assert.deepEqual(modePlacesFrom({ sec: "A", free: { x: 1, y: "2" }, grid: { cell: { c: -1, r: 0 }, at: { x: 3, y: 4 }, free: true }, flow: { flowAt: "x", side: "up" }, extra: 1 }), { sec: "A", grid: { at: { x: 3, y: 4 }, free: true }, flow: {} });
+  const card = { x: 10, y: 20, float: true, modePlace: { sec: "B", grid: { cell: { c: 5, r: 5 } } } };
+  const out = modeSwitch(card, "A", "free", "grid");
+  assert.equal(out.had, false, "a place kept in another section is not this one's");
+  assert.deepEqual(out.card.modePlace, { sec: "A", free: { x: 10, y: 20 } });
+  const back = modeSwitch({ ...out.card, float: false, cell: { c: 1, r: 1 } }, "A", "grid", "free");
+  assert.equal(back.had, true);
+  assert.deepEqual({ x: back.card.x, y: back.card.y, float: back.card.float }, { x: 10, y: 20, float: true });
+  assert.deepEqual(back.card.modePlace, { sec: "A", grid: { cell: { c: 1, r: 1 } } });
 });
 
 // ---------- pinning is Flow's ----------

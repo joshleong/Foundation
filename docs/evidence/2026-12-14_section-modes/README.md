@@ -21,6 +21,7 @@ written by the stage's test person). 30 to 32 are `#/design`. All content is syn
 | `20`, `23` | The example grid: *Reading room* (Flow), *Parts wall* (Grid), *Pin board* (Free), night and day |
 | `21`, `22`, `24` | *Reading room* in use: contents pinned left, the page of notes, `#motor-build` pinned right; `22` after Ctrl + scroll |
 | `30`, `31`, `32` | `#/design`: the switch at 800 and 360 wide, a Flow section, the landing mark |
+| `33_free-as-left-night`, `34_grid-as-left-night` | One section in Free with a card put somewhere of its own, then in Grid: each mode as it was left, and Free again the same (checked by position in `e2e/section-modes.spec.ts`) |
 
 Before, on `origin/main` at `79ba9a1c` (seen on the same scratch server, not kept as pictures): a Free section cut a
 card at its right and bottom edges with its fit at 1 and nothing said; a note carried from a Grid section into a Free

@@ -207,6 +207,14 @@ test("arrange_section sets a section's mode; a card is pinned to a side only in 
   assert.equal(card(a.id).side, undefined);
   await runTool(ctx, "arrange_section", { section: "Read", mode: "grid" });
   assert.equal("mode" in sec() || "free" in sec(), false);
+  // each mode keeps its own places: back in flow, the card pinned there is pinned again, and nowhere else
+  assert.equal(card(a.id).side, undefined);
+  assert.equal(card(a.id).modePlace?.flow?.side, "left");
+  await runTool(ctx, "arrange_section", { section: "Read", mode: "flow" });
+  assert.equal(card(a.id).side, "left");
+  assert.equal(card(b.id).side, undefined);
+  await runTool(ctx, "arrange_section", { section: "Read", mode: "grid" });
+  assert.equal(card(a.id).side, undefined);
   await assert.rejects(runTool(ctx, "arrange_section", { section: "Read", mode: "sideways" }));
   // a viewer's agent changes nothing
   await assert.rejects(runTool({ boardId: "c7m", actor: "Vic's agent", userId: vic.id }, "arrange_section", { section: "Read", mode: "flow" }));

@@ -11,7 +11,7 @@
  */
 
 import { useSyncExternalStore } from "react";
-import { gridPlaceFrom, cellRef, LAYOUT_GAP_DEFAULT, NODE_H, NODE_W, sameLayout, sectionLayoutFrom, type GridPlace, type SectionLayout, type SectionMode } from "@foundation/protocol";
+import { gridPlaceFrom, cellRef, LAYOUT_GAP_DEFAULT, modePlacesFrom, modeSwitch, NODE_H, NODE_W, sameLayout, sectionLayoutFrom, type GridPlace, type ModePlaces, type SectionLayout, type SectionMode } from "@foundation/protocol";
 import { moved, orderBetween, slotAt, wrap, type FlowItem } from "../lib/flowWrap";
 import { flowScrollGoal, flowScrollOf, setFlowScroll } from "../lib/flowScroll";
 import { FLOWFORM } from "../backend/line";
@@ -57,6 +57,8 @@ interface ObjectBase {
   flowAt?: number;
   /** its cell in a Grid section, where a person put it (protocol ObjectBaseDoc.cell; read through gridPlaceFrom) */
   cell?: GridPlace;
+  /** where it stood in the other modes of its section (protocol ObjectBaseDoc.modePlace; written by modeSwitch) */
+  modePlace?: ModePlaces;
   /** in front of the cards with a lower one, where cards lie over each other (protocol ObjectBaseDoc.z) */
   z?: number;
 }
@@ -977,12 +979,39 @@ function writeCells(sectionId: string, cells: Map<string, Cell>, carried?: strin
   set({ flowCarry: null, ...patch } as Partial<AppState>);
 }
 
-/** Tidy: a Grid section's cards packed up in reading order, nothing left between them (a person's press) */
+/**
+ * Tidy, a person's press (never a side effect of switching modes: 2026-12-14, Josh: "if we need to re-organize then
+ * that should be a feature"). Grid: the cards packed up in reading order, nothing left between them. Free: each
+ * card stood on the cells in reading order, none over another. Flow: the order they read in now, top to bottom.
+ */
 export function tidySection(sectionId: string) {
   const sec = sectionById(sectionId);
-  if (!sec || modeOf(sec) !== "grid") return;
+  if (!sec || sec.host) return;
   const f = sectionFlow(sectionId);
-  writeCells(sectionId, tidy(f.cells, f.grid.cols));
+  const mode = modeOf(sec);
+  if (mode === "grid") return writeCells(sectionId, tidy(f.cells, f.grid.cols));
+  const cards = objectsInSection(sectionId)
+    .filter((o) => o.id !== sec.host && !o.pinned && !sideOf(o, sec))
+    .map((o) => ({ o, p: effectivePos(o), s: objectPixelSize(o) }))
+    .sort((a, b) => (Math.abs(a.p.y - b.p.y) > NOTE_H / 3 ? a.p.y - b.p.y : a.p.x - b.p.x));
+  const patch: Partial<Record<string, Record<string, AnyObject>>> = {};
+  const write = (o: AnyObject, next: Partial<AnyObject>) => {
+    const k = findObject(o.id);
+    if (!k) return;
+    const bag = (patch[k.key] ??= { ...(state[k.key] as Record<string, AnyObject>) });
+    bag[o.id] = { ...o, ...next } as AnyObject;
+  };
+  if (mode === "flow") cards.forEach(({ o }, i) => write(o, { flowAt: i }));
+  else {
+    const pitch = f.grid.cell + f.grid.gap;
+    const reach = (px: number) => Math.max(1, Math.ceil((px + f.grid.gap) / pitch - 1e-6));
+    const found = arrange(cards.map(({ o, s }) => ({ id: o.id, w: Math.min(f.grid.cols, reach(s.w)), h: reach(s.h) })), f.grid.cols, []);
+    for (const { o } of cards) {
+      const c = found.get(o.id);
+      if (c) write(o, { float: true, x: rectOf(c, f.grid).x, y: rectOf(c, f.grid).y });
+    }
+  }
+  set(patch as Partial<AppState>);
 }
 
 /** the scale a card docked to a side of its section is drawn at there (1 for any other card) */
@@ -2489,6 +2518,13 @@ export function setSectionMode(id: string, mode: SectionMode) {
     .map((o) => ({ id: o.id, ...effectivePos(o) }))
     .sort((a, b) => (Math.abs(a.y - b.y) > NOTE_H / 3 ? a.y - b.y : a.x - b.x));
   const place = new Map(reading.map((r, i) => [r.id, i]));
+  const from = modeOf(s);
+  const cellsNow = sectionFlow(id).cells;
+  // has the section been in this mode before? Then each card goes back where it was in it, and one that is new
+  // since takes a place of its own; the first time, they start from where they stand (2026-12-14, Josh: "Free
+  // should remember the positions in free, flow … in flow, and grid … respectively")
+  const been = objectsInSection(id).some((o) => { const k = modePlacesFrom(o.modePlace); return k?.sec === id && !!k[mode]; });
+  let last = objectsInSection(id).reduce((m, o) => Math.max(m, flowKey(o)), 0);
   const fix = <T extends AnyObject>(rec: Record<string, T>): Record<string, T> => {
     let out = rec;
     for (const o of Object.values(rec)) {
@@ -2496,10 +2532,24 @@ export function setSectionMode(id: string, mode: SectionMode) {
       if (out === rec) out = { ...rec };
       const p = effectivePos(o);
       const y = inFlow(o, s) ? Math.max(0, p.y - up) : p.y;
-      const { side: _side, free: _free, ...rest } = o;
-      if (mode === "free") out[o.id] = { ...rest, float: true, x: p.x, y } as T;
-      else if (mode === "grid") out[o.id] = { ...rest, float: false, cell: cellAtPx(p.x, y, g) } as T;
-      else out[o.id] = { ...rest, float: false, flowAt: place.get(o.id) ?? 0 } as T;
+      const c = cellsNow.get(o.id);
+      const sw = modeSwitch(o, id, from, mode, { x: p.x, y, ...(c ? { cell: { c: c.c, r: c.r } } : {}) });
+      if (sw.had) {
+        out[o.id] = sw.card;
+        continue;
+      }
+      const { side: _side, free: _free, ...rest } = sw.card;
+      if (!been) {
+        // the first time in this mode: from where it stands now
+        if (mode === "free") out[o.id] = { ...rest, float: true, x: p.x, y } as T;
+        else if (mode === "grid") out[o.id] = { ...rest, float: false, cell: cellAtPx(p.x, y, g) } as T;
+        else out[o.id] = { ...rest, float: false, flowAt: place.get(o.id) ?? 0 } as T;
+      } else if (mode === "grid") {
+        // new since: the first free cells, the end of the flow, the first open place
+        const { cell: _cell, ...bare } = rest;
+        out[o.id] = { ...bare, float: false } as T;
+      } else if (mode === "flow") out[o.id] = { ...rest, float: false, flowAt: ++last } as T;
+      else out[o.id] = { ...rest, float: false } as T;
     }
     return out;
   };

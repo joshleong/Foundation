@@ -43,6 +43,7 @@ import {
   mergeSections,
   pickSection,
   setSectionMode,
+  tidySection,
   modeOf,
   archivePlan,
   archiveSection,
@@ -230,6 +231,8 @@ export function sectionBarMenuItems(section: Section, { host, hostable, isOpen, 
           { divider: true as const },
           { heading: "How its cards lie" },
           ...SECTION_MODE_INFO.map((m) => ({ icon: m.mark, label: m.label, on: modeOf(section) === m.mode, hint: m.tip, row: "lay", short: m.label, action: () => setSectionMode(id, m.mode) })),
+          // re-organizing is a press, never what a switch of mode does (2026-12-14, Josh); each mode keeps its own places
+          { icon: "▤", label: "Tidy", hint: TIDY_HINT[modeOf(section)], action: () => tidySection(id) },
         ]),
     { divider: true as const },
     { icon: "⌬", label: "Neuron view", hint: "What flows in and out", action: () => openNeuron({ kind: "section", id }) },
@@ -258,6 +261,13 @@ export function sectionBarMenuItems(section: Section, { host, hostable, isOpen, 
         ]),
   ];
 }
+
+/** what Tidy does in each mode (store.tidySection) */
+const TIDY_HINT = {
+  grid: "Pack every card up, in reading order",
+  flow: "Order the cards as they read now, top to bottom",
+  free: "Stand every card clear of the others",
+} as const;
 
 /** Archive, on a menu: off the grid with every card kept; when it can't be, the row says why and is not pressed */
 function archiveItem(id: string): MenuItem {
