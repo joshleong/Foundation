@@ -33,6 +33,29 @@ db.exec(`create table if not exists meeting_links (
   primary key (board,portal,actor), unique(actor,request_id)
 )`);
 
+type MeetingResult = { id: string; transcript: string; section: string; link: string; invitation: string; revision: string };
+db.exec("create table if not exists grid_meeting_requests (board text, person text, request_id text, result text, primary key(board,person,request_id))");
+
+/** The claim, draft and board update log commit together; a replay never enters the mutator. */
+export function scheduleOnce(board: string, person: string, requestId: string, create: () => MeetingResult): MeetingResult {
+  db.exec("begin immediate");
+  try {
+    const prior = one<{ result: string }>("select result from grid_meeting_requests where board=? and person=? and request_id=?", board, person, requestId);
+    if (prior) {
+      db.exec("commit");
+      return JSON.parse(prior.result) as MeetingResult;
+    }
+    run("insert into grid_meeting_requests (board,person,request_id) values (?,?,?)", board, person, requestId);
+    const result = create();
+    run("update grid_meeting_requests set result=? where board=? and person=? and request_id=?", JSON.stringify(result), board, person, requestId);
+    db.exec("commit");
+    return result;
+  } catch (error) {
+    db.exec("rollback");
+    throw error;
+  }
+}
+
 export function meetingLink(board: string, portal: string, actor?: string) {
   if (actor && !sharedHttps(config.clientUrl) && !isPrivateMeeting(board, portal)) {
     const share = one<{ origin: string; host: string; room: string }>(
@@ -75,7 +98,7 @@ export function saveMeeting(board: string, portal: string, input: z.infer<typeof
     board, portal, JSON.stringify(draft),
   );
   if (!result.changes) throw new HttpError(409, "This invitation has already been submitted. Create a new meeting instead.");
-  return time;
+  return { meeting: time, revision: draft.revision };
 }
 
 export function review(req: Req) {
@@ -116,7 +139,27 @@ async function googleEvent(board: string, portal: string, draft: Draft, link: st
       guestsCanInviteOthers: false, attendees: draft.attendees.map((email) => ({ email })),
     }),
   });
-  if (!event.ok) throw new HttpError(502, event.status === 409 ? "An event already exists. Check Google Calendar before inviting anyone again." : "Calendar did not confirm the invitation. Check Google Calendar.");
+  if (event.status === 409) {
+    const existing = await fetch(`https://www.googleapis.com/calendar/v3/calendars/primary/events/${id}`, {
+      method: "GET", redirect: "error", signal: AbortSignal.timeout(15000),
+      headers: { Authorization: "Bearer " + access },
+    });
+    const parsed = existing.ok ? z.object({
+      summary: z.string(), location: z.string(), status: z.string().optional(),
+      start: z.object({ dateTime: z.string() }), end: z.object({ dateTime: z.string() }),
+      attendees: z.array(z.object({ email: z.string() })).default([]),
+    }).safeParse(await existing.json()) : null;
+    if (parsed?.success) {
+      const found = parsed.data;
+      const guests = found.attendees.map((a) => a.email.toLowerCase()).sort();
+      if (found.status !== "cancelled" && found.summary === draft.name && found.location === link &&
+          Date.parse(found.start.dateTime) === draft.startsAt &&
+          Date.parse(found.end.dateTime) === draft.startsAt + draft.durationMinutes * 60000 &&
+          JSON.stringify(guests) === JSON.stringify([...draft.attendees].sort())) return;
+    }
+    throw new HttpError(502, "The existing calendar event could not be verified against this invitation. Check Google Calendar.");
+  }
+  if (!event.ok) throw new HttpError(502, "Calendar did not confirm the invitation. Check Google Calendar.");
 }
 
 export function meetingRoutes(r: Router) {
@@ -157,7 +200,7 @@ export function meetingRoutes(r: Router) {
     requireBoard(user, id);
     if (!mayEnterMeeting(user, id, portal)) throw new HttpError(403, "Only invited Grid members can read this meeting.");
     if (id === "chat") throw new HttpError(404, "No grid meeting here.");
-    const s = huddleArchive(id, portal, 1)[0];
+    const s = huddleArchive(user, id, portal, 1)[0];
     return { session: s && s.home !== "chat" ? { started_at: s.started_at, ended_at: s.ended_at, lines: s.lines } : null };
   });
   r.get(path, (req) => {

@@ -45,7 +45,7 @@ test("API speech needs explicit consent per seat and plays its recorded bytes wi
   assert.equal(calls[0].url, "https://api.elevenlabs.io/v1/text-to-speech/test-voice?output_format=mp3_44100_128");
   assert.equal(calls[0].init?.redirect, "error");
   assert.equal(new Headers(calls[0].init?.headers).get("xi-api-key"), "stand-in");
-  const line = huddleArchive(board, h.id)[0].lines.at(-1)!;
+  const line = huddleArchive(user, board, h.id)[0].lines.at(-1)!;
   assert.equal(line.audio, true);
   assert.deepEqual(JSON.parse(String(calls[0].init?.body)), { text: line.text, model_id: "eleven_multilingual_v2" });
   assert.ok(heard.some((m) => m.t === "agent-says" && m.voice === "elevenlabs" && m.id === line.id));
@@ -110,7 +110,7 @@ test("a joined person enables a topic for one session only, with no agent or obs
   await new Promise((done) => setImmediate(done));
   assert.equal(turns, 1);
   assert.ok(watcher.heard.some((m) => m.t === "agent-says" && m.name === "Wren"));
-  assert.equal(huddleArchive(board, h.id)[0].lines.at(-1)?.source, "agent");
+  assert.equal(huddleArchive(ada, board, h.id)[0].lines.at(-1)?.source, "agent");
   bot.close();
   human.close();
   const next = connect(ada, true, true);

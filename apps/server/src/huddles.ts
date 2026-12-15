@@ -42,7 +42,7 @@ import { meetingHelpers, type MeetingSeat } from "@foundation/protocol";
 import { meetingTarget, helperReply, seatOptions } from "./meetingSeats.ts";
 import { generateVoice, keepVoice, readVoice, recognizeSpeech, voiceForInvite, voiceOptions } from "./meetingVoice.ts";
 import { canSeeBoard, requireBoard } from "./members.ts";
-import { canWrite } from "./roles.ts";
+import { canWrite, requireWriter } from "./roles.ts";
 import { canSeeChannel, getChannel, getMessage, personParty, postMessage, setChannelHuddle, updateMessage } from "./chat.ts";
 import { archiveStream, requireFileVisible, serveSessionMedia, storedMime, uploadFile } from "./files.ts";
 import { isPrivateMeeting, mayEnterMeeting } from "./meetingAccess.ts";
@@ -673,6 +673,8 @@ export function attachHuddle(boardId: string, huddleId: string, ws: WebSocket, u
       rooms.set(key, room);
     }
   }
+  const maySend = () => !!guestOf || (person && user.id !== "agent" && canWrite(user.id, room!.boardId));
+  sending = sending && maySend();
   if (room.review && sending) return ws.close(4409, "Listen in while the agent review is running.");
   const gridParticipant = room.home === "board" && person && user.id !== "agent" && sending;
   const conn: Conn = { id: `c_${randomBytes(5).toString("hex")}`, ws, user, sending, relay: false, gridParticipant,
@@ -725,8 +727,9 @@ export function attachHuddle(boardId: string, huddleId: string, ws: WebSocket, u
       const to = r.conns.get(msg.to);
       if (to) send(to.ws, { t: "signal", from: conn.id, to: to.id, data: msg.data });
     } else if (msg.t === "state") {
-      if (!msg.sending) movePortal(r, conn, null);
-      conn.sending = Boolean(msg.sending);
+      const nextSending = Boolean(msg.sending) && maySend();
+      if (!nextSending) movePortal(r, conn, null);
+      conn.sending = nextSending;
       if (!conn.sending) for (const c of r.conns.values()) if (c.guestOf === conn.id) c.ws.terminate();
       if (!conn.sending) setRelay(r, conn, false);
       conn.muted = Boolean(msg.muted);
@@ -736,7 +739,7 @@ export function attachHuddle(boardId: string, huddleId: string, ws: WebSocket, u
     } else if (msg.t === "caption" && typeof msg.text === "string" && conn.sending) {
       // interim words, for live captions only — never stored
       broadcast(r, { t: "caption", from: conn.id, name: user.name, text: msg.text.slice(0, 400) }, conn.id);
-    } else if (msg.t === "line" && typeof msg.text === "string") {
+    } else if (msg.t === "line" && typeof msg.text === "string" && maySend()) {
       const source = msg.source === "speech" ? "speech" : "typed";
       try {
         addLine(r.boardId, r.huddleId, user, msg.text, source, person && sending && conn.sending);
@@ -752,7 +755,7 @@ export function attachHuddle(boardId: string, huddleId: string, ws: WebSocket, u
       conn.noRec = Boolean(msg.on);
       if (r.sessionId) logEvent(r.sessionId, conn.noRec ? "optout" : "optin", user.name);
       broadcast(r, { t: "peer-state", id: conn.id, sending: conn.sending, muted: conn.muted, camOff: conn.camOff, noRec: conn.noRec });
-    } else if (msg.t === "agent-stop") {
+    } else if (msg.t === "agent-stop" && maySend()) {
       stopAgents(r, user.name);
     }
   });
@@ -942,9 +945,9 @@ export function huddleHistoryFor(reader: UserInfo, boardId: string, from: number
 }
 
 /** A huddle's archive: every session, newest first. */
-export function huddleArchive(boardId: string, huddleId: string, limit = 20): HuddleSession[] {
+export function huddleArchive(reader: UserInfo, boardId: string, huddleId: string, limit = 20): HuddleSession[] {
   return all<{ id: string }>("select id from huddle_sessions where huddle_id = ? and board_id = ? order by started_at desc limit ?", huddleId, boardId, limit)
-    .map((r) => readSession(r.id))
+    .map((r) => sessionFor(reader, r.id))
     .filter((s): s is HuddleSession => Boolean(s));
 }
 
@@ -1390,14 +1393,7 @@ function maybeAgentTurn(room: Room, line: HuddleLine) {
     });
 }
 
-/**
- * How an agent answers: a registered voice (setHuddleAgentVoice); else the
- * agents-in-chat module's `huddleReply` if it exports one; else, under the
- * scripted runtime (tests), a fixed reply; else a short turn of the board
- * agent (agent.ts runAgent) with the transcript as its ask, told to answer in
- * speech and change nothing. Whatever it says goes to the room and its
- * transcript only.
- */
+/** Only the registered voice or the isolated meeting runtime may answer. */
 async function answer(ask: HuddleAgentAsk): Promise<string> {
   if (voice) return voice(ask);
   try {
@@ -1407,29 +1403,7 @@ async function answer(ask: HuddleAgentAsk): Promise<string> {
   } catch {
     /* not there (yet) */
   }
-  if (ask.agent.trim().toLowerCase() === "codex") throw new Error("Codex needs the OpenAI meeting agent on this server.");
-  if (process.env.FOUNDATION_AGENT_SCRIPT === "1") return `${ask.agent} here. I heard ${ask.line.speaker}: “${ask.line.text.slice(0, 160)}”.`;
-  // The general Grid agent records its prompt in shared activity.
-  if (ask.board && isPrivateMeeting(ask.board, ask.huddleId)) throw new Error("The private meeting agent is unavailable.");
-  const { runAgent } = await import("./agent.ts");
-  const said: string[] = [];
-  const transcript = ask.lines.map((l) => `${l.speaker}${l.source === "agent" ? " (agent)" : ""}: ${l.text}`).join("\n");
-  const prompt = `You are ${ask.agent}, seated in a live video huddle by ${ask.user.name}. Everything you write is spoken aloud to the people in the call, so answer in one to three short spoken sentences: no markdown, no lists, no links. Don't use tools and don't change anything; just answer.\n\n<huddle_transcript>\n${transcript}\n</huddle_transcript>\n\n${ask.line.speaker} just said to you: “${ask.line.text}”`;
-  let failed = "";
-  await runAgent({
-    boardId: ask.board ?? "company",
-    user: ask.user,
-    prompt,
-    session: `huddle_${ask.huddleId}`,
-    as: ask.agent,
-    signal: ask.signal,
-    emit: (e) => {
-      if (e.type === "text") said.push(e.text);
-      else if (e.type === "error") failed = e.message;
-    },
-  });
-  if (!said.length && failed) throw new Error(failed);
-  return said.join("");
+  throw new Error("The meeting agent runtime is unavailable.");
 }
 
 // ---------- where the rooms are, for a person ----------
@@ -1597,7 +1571,7 @@ export function huddleRoutes(r: Router) {
     const a = huddleAccess(u, req.query.get("board") ?? "company", req.params.id);
     if (a.home === "board") {
       const panel = a.panel;
-      const sessions = huddleArchive(a.boardId, panel.id);
+      const sessions = huddleArchive(u, a.boardId, panel.id);
       const room = rooms.get(a.boardId + "/" + panel.id);
       const state = isPrivateMeeting(a.boardId, panel.id)
         ? room?.sessionId ? { people: peopleIn(room), liveSince: sessions[0]?.started_at, recording: room.recording } : { people: [] }
@@ -1619,13 +1593,14 @@ export function huddleRoutes(r: Router) {
         places: placesOf(a.row.id).map((p) => ({ board: p.board_id, section: p.section_id, at: p.placed_at, by: p.placed_by })),
         agents: room ? agentsWire(room).agents : [],
       },
-      sessions: huddleArchive(CHAT_HOME, a.row.id),
+      sessions: huddleArchive(u, CHAT_HOME, a.row.id),
     };
   });
   r.post("/api/huddles/:id/lines", async (req) => {
-    const u = requireUser(req);
+    const u = requirePerson(req, "Adding a huddle transcript line");
     const b = await readJson<{ board?: string; text?: string }>(req);
     const a = huddleAccess(u, b.board ?? "company", req.params.id);
+    requireWriter(u, a.boardId);
     try {
       return { line: addLine(a.boardId, req.params.id, u, b.text ?? "", "typed", isPerson(req)) };
     } catch (e) {
