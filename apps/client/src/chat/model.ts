@@ -20,6 +20,7 @@
  *    device is there, `features` what that server has, and the status is *signin* until someone signs in.
  */
 
+import { catchUpPlan, caughtUp, heard, type Heard, mergeCaught, neverHeard, owedSince, pageCovers, singleFlight } from "./catchUpLogic";
 import { placeWords } from "./logic";
 import { chatCan, chatLimited } from "./serverLogic";
 import { useSyncExternalStore } from "react";
@@ -159,8 +160,8 @@ let everLive = false;
 let tries = 0;
 let retryTimer: ReturnType<typeof setTimeout> | undefined;
 let pingTimer: ReturnType<typeof setInterval> | undefined;
-/** the last time this window heard from the server: catch-up asks for what changed since a little before it */
-let heardAt = 0;
+/** when this window last heard from the server, and from when it still owes a catch-up (catchUpLogic.ts) */
+let heardState: Heard = neverHeard;
 
 /** start once someone is signed in (the top bar's button does this, so the badge is live everywhere) */
 export function startChat(me?: { id: string; name: string }) {
@@ -360,7 +361,9 @@ function say(m: ChatSay) {
 // ---------------------------------------------------------------- events
 
 function onEvent(ev: ChatEvent) {
-  heardAt = Date.now();
+  // the time it last heard is read BEFORE this event stamps it: a reconnect's hello owes everything since then
+  const owes = ev.t === "hello" ? everLive : rev >= 0 && ev.rev !== rev + 1;
+  heardState = heard(heardState, Date.now(), owes);
   if (ev.t === "hello") {
     const again = everLive;
     everLive = true;
@@ -534,26 +537,50 @@ function apply(ev: ChatEvent) {
 }
 
 /** after a gap or a reconnect: the list again, and the open channel since a little before we last heard */
-async function catchUp() {
-  const since = Math.max(0, heardAt - 10_000);
+const catchUp = singleFlight(catchUpOnce);
+async function catchUpOnce() {
+  const since = owedSince(heardState);
+  if (since === null) return;
+  // the channel and thread open NOW: the person may open another while these requests are out
+  const asked = open.channel && state.timelines[open.channel] ? open.channel : null;
+  // Held as loading until what was missed is here: the list (next) says there is something newer, and the view
+  // must not mark the channel read on the strength of that before it has the messages (ChatForm waits on `loading`).
+  if (asked) setTimeline(asked, (t) => ({ ...t, loading: true }));
   await loadList();
+  const plan = catchUpPlan(asked, open.channel);
   set((s) => {
     const timelines: Record<string, ChatTimeline> = {};
-    if (open.channel && s.timelines[open.channel]) timelines[open.channel] = s.timelines[open.channel];
+    if (plan.merge && s.timelines[plan.merge]) timelines[plan.merge] = s.timelines[plan.merge];
     const threads: Record<string, ChatThread> = {};
     if (open.thread && s.threads[open.thread]) threads[open.thread] = s.threads[open.thread];
     return { timelines, threads };
   });
-  if (open.channel && state.timelines[open.channel]) {
-    try {
-      const page = await api<ChatPage>(`/api/chat/channels/${enc(open.channel)}/messages?since=${since}&limit=200`);
-      const tops = page.messages.filter((m) => !m.root);
-      set((s) => {
-        const tl = s.timelines[open.channel!];
-        return tl ? { timelines: { ...s.timelines, [open.channel!]: { ...tl, messages: mergeMessages(tl.messages, tops) } } } : {};
-      });
-      for (const m of page.messages) if (m.root) land(m);
-    } catch { /* the next event or open will fetch it */ }
+  try {
+    if (plan.merge) {
+      const channel = plan.merge;
+      const page = await api<ChatPage>(`/api/chat/channels/${enc(channel)}/messages?since=${since}&limit=200`);
+      if (!pageCovers(page)) {
+        // more changed than one page holds: the newest page, whole (older ones are read on scrolling up)
+        await loadChannel(channel, true);
+      } else {
+        const tops = page.messages.filter((m) => !m.root);
+        // into the channel that was asked about, whatever is open by now
+        set((s) => {
+          const tl = s.timelines[channel];
+          return tl ? { timelines: { ...s.timelines, [channel]: { ...tl, messages: mergeCaught(tl, tops), loading: false } } } : {};
+        });
+        for (const m of page.messages) if (m.root) land(m);
+      }
+    } else if (plan.reload) {
+      await loadChannel(plan.reload, true);
+    }
+    heardState = caughtUp(heardState, since);
+  } catch {
+    // Still owed: the next reconnect or gap asks from the same time. Until then the timeline says there is more
+    // after what it holds (`after`), which is true, so the view does not mark the channel read on the strength of
+    // the list alone, and reading on to the foot fetches it.
+    const stale = plan.merge ?? plan.reload;
+    if (stale && state.timelines[stale]) setTimeline(stale, (t) => ({ ...t, loading: false, after: true }));
   }
   if (open.channel && open.thread) void loadThread(open.channel, open.thread, true);
 }

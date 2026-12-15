@@ -115,7 +115,24 @@ impl Config {
         if get("CHATFORM_PUBLIC_URL").is_none() {
             return Some("a preview deployment needs CHATFORM_PUBLIC_URL, its own address (docs/shared-server.md)");
         }
+        if Self::preview_database(&get).is_none() {
+            return Some("a preview deployment needs CHATFORM_PREVIEW_DATABASE, the name of its own database, which is checked (docs/shared-server.md)");
+        }
         None
+    }
+    /// On a preview, the name the database it reaches must have (`CHATFORM_PREVIEW_DATABASE`); elsewhere None.
+    /// What a person says about the Preview scope is checked against the database itself before anything is
+    /// migrated (lib.rs `state`). Defense in depth, not proof: it catches production's variables under the wrong
+    /// prefix, and says nothing of which project, branch or endpoint was reached (a branch can hold the same name).
+    pub fn preview_database(get: impl Fn(&str) -> Option<String>) -> Option<String> {
+        if get("VERCEL_ENV").as_deref() != Some("preview") {
+            return None;
+        }
+        get("CHATFORM_PREVIEW_DATABASE").map(|n| n.trim().to_string()).filter(|n| !n.is_empty())
+    }
+    /// `preview_database` for this process's environment
+    pub fn preview_database_here() -> Option<String> {
+        Self::preview_database(env)
     }
     /// `preview_refusal` for this process's environment
     pub fn preview_refusal_here() -> Option<&'static str> {
@@ -232,7 +249,12 @@ mod tests {
         // saying so is not enough without a database named for it and an address of its own
         assert!(Config::preview_refusal(vars(&[("VERCEL_ENV", "preview"), ("CHATFORM_PREVIEW_ISOLATED", "1")])).is_some());
         assert!(Config::preview_refusal(vars(&[("VERCEL_ENV", "preview"), ("CHATFORM_PREVIEW_ISOLATED", "1"), ("CHATFORM_DATABASE_PREFIX", "PREVIEW")])).is_some());
-        assert_eq!(Config::preview_refusal(vars(&[("VERCEL_ENV", "preview"), ("CHATFORM_PREVIEW_ISOLATED", "1"), ("CHATFORM_DATABASE_PREFIX", "PREVIEW"), ("CHATFORM_PUBLIC_URL", "https://p.example.app")])), None);
+        assert!(Config::preview_refusal(vars(&[("VERCEL_ENV", "preview"), ("CHATFORM_PREVIEW_ISOLATED", "1"), ("CHATFORM_DATABASE_PREFIX", "PREVIEW"), ("CHATFORM_PUBLIC_URL", "https://p.example.app")])).is_some(), "the database's name is required too");
+        assert_eq!(Config::preview_refusal(vars(&[("VERCEL_ENV", "preview"), ("CHATFORM_PREVIEW_ISOLATED", "1"), ("CHATFORM_DATABASE_PREFIX", "PREVIEW"), ("CHATFORM_PREVIEW_DATABASE", "chat_preview"), ("CHATFORM_PUBLIC_URL", "https://p.example.app")])), None);
+        // the name is only asked of a preview
+        assert_eq!(Config::preview_database(vars(&[("VERCEL_ENV", "preview"), ("CHATFORM_PREVIEW_DATABASE", " chat_preview ")])).as_deref(), Some("chat_preview"));
+        assert_eq!(Config::preview_database(vars(&[("VERCEL_ENV", "production"), ("CHATFORM_PREVIEW_DATABASE", "chat_preview")])), None);
+        assert_eq!(Config::preview_database(vars(&[("CHATFORM_PREVIEW_DATABASE", "chat_preview")])), None);
     }
     #[test]
     fn the_exchange_trusts_its_own_client_and_the_listed_ones() {

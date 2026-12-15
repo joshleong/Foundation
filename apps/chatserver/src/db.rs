@@ -8,6 +8,19 @@ pub async fn connect(url: &str) -> Result<PgPool, sqlx::Error> {
     PgPoolOptions::new().max_connections(5).acquire_timeout(std::time::Duration::from_secs(10)).connect(url).await
 }
 
+/// Is the database this pool reached the one named: asked of the database itself, before anything is migrated.
+/// A preview deployment names the database made for it (config.rs `preview_database`); one that reached any
+/// other (production's, or a branch copied from it, which keeps its name) does not start.
+pub async fn must_be_named(db: &PgPool, want: &str) -> Result<(), String> {
+    let (is,): (String,) = sqlx::query_as("select current_database()::text").fetch_one(db).await.map_err(|e| e.to_string())?;
+    if is == want {
+        Ok(())
+    } else {
+        // neither name is a secret, but only the expected one is said
+        Err(format!("this preview reached a database that is not the one named for it ({want}); nothing was migrated or served (docs/shared-server.md)"))
+    }
+}
+
 pub const SCHEMA: &str = r#"
 create table if not exists users (
   id text primary key,
@@ -46,6 +59,9 @@ create table if not exists ws_tickets (
   path text not null,
   expires_at bigint not null
 );
+-- 2026-12-15: the session (its hash, as sessions keeps it) a ticket was made with, so the socket it opens ends when
+-- that session does
+alter table ws_tickets add column if not exists session_hash text;
 create table if not exists app_signins (
   state_hash text primary key,
   poll_hash text not null unique,

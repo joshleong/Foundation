@@ -364,7 +364,11 @@ pub async fn health(State(st): State<St>) -> Json<Value> {
 /// GET /api/chat: the channels this person can see, everyone, and who is online
 pub async fn list(State(st): State<St>, headers: HeaderMap) -> Result<Json<Value>> {
     let user = require_user(&st, &headers).await?;
-    ensure_general(&st, &user).await?;
+    // everyone is in #general except a view-only account, which is only where someone put it (as chat.ts on
+    // Foundation's own server): listing, or coming back, must not make it a member
+    if !is_viewer(&user) {
+        ensure_general(&st, &user).await?;
+    }
     let rows: Vec<ChannelRow> = sqlx::query_as(&format!(
         "select {CHANNEL_COLS} from chat_channels c where (c.kind = 'open' and not $2) or exists (select 1 from chat_members m where m.channel_id = c.id and m.user_id = $1) order by last_post_at desc"
     ))
@@ -527,7 +531,12 @@ pub async fn page(State(st): State<St>, headers: HeaderMap, Path(id): Path<Strin
         // milliseconds, and the answer is what was made or changed since then, oldest first. (It was read as a
         // message number, so a window that came back asked for messages after number 1,7xx,xxx,xxx,xxx and got none.)
         let mut rows: Vec<MessageRow> = sqlx::query_as(&format!(
-            "{sel} where channel_id = $1 and root is null and greatest(created_at, coalesce(edited_at, 0), coalesce(deleted_at, 0), coalesce(updated_at, 0)) > $2 order by seq limit $3"
+            // ... or whose thread moved on since: a reply does not touch its root's row here (the count and the last
+            // reply are worked out as the root is read), so the root is asked for by its replies' times
+            "{sel} where channel_id = $1 and root is null and (greatest(created_at, coalesce(edited_at, 0), coalesce(deleted_at, 0), coalesce(updated_at, 0)) > $2
+               or exists (select 1 from chat_messages r where r.channel_id = $1 and r.root = chat_messages.id
+                          and greatest(r.created_at, coalesce(r.edited_at, 0), coalesce(r.deleted_at, 0), coalesce(r.updated_at, 0)) > $2))
+             order by seq limit $3"
         ))
         .bind(&c.id)
         .bind(since)

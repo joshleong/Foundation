@@ -919,7 +919,11 @@ enum Out_ {
 
 struct GridConn {
     user_id: String,
+    /// the session this socket was opened with (its hash)
+    session: Option<String>,
     tx: mpsc::UnboundedSender<Out_>,
+    /// asked to check again now (events may have been missed): its `run` hears this
+    ask: Arc<tokio::sync::Notify>,
 }
 
 #[derive(Default)]
@@ -962,18 +966,63 @@ fn sync_access(said: Option<&str>, epoch: &str, writer: bool) -> Option<bool> {
 
 /// GET /sync/:board (upgrade): the grid's live socket
 pub async fn upgrade(State(st): State<St>, headers: HeaderMap, Path(board): Path<String>, Query(q): Query<SyncQuery>, ws: WebSocketUpgrade) -> Result<Response> {
-    let user = match &q.ticket {
+    let (user, session) = match &q.ticket {
         Some(t) => spend_ticket(&st, t, &format!("/sync/{board}")).await?.ok_or_else(|| http(StatusCode::UNAUTHORIZED, "This socket's ticket is used or expired."))?,
-        None => require_user(&st, &headers).await?,
+        None => (require_user(&st, &headers).await?, crate::auth::session_hash(&headers)),
     };
     seen_board(&st, &user, &board).await?;
     let role = board_role(&st, &user, &board).await?;
     let (epoch,): (String,) = sqlx::query_as("select epoch from grid_boards where id = $1").bind(&board).fetch_one(&st.db).await?;
     let access = sync_access(q.epoch.as_deref(), &epoch, role != Role::Viewer);
-    Ok(ws.max_message_size(UPDATE_MAX).max_frame_size(UPDATE_MAX).on_upgrade(move |socket| run(st, user, board, access, socket)))
+    Ok(ws.max_message_size(UPDATE_MAX).max_frame_size(UPDATE_MAX).on_upgrade(move |socket| run(st, user, session, board, epoch, access, socket)))
 }
 
-async fn run(st: St, user: User, board: String, access: Option<bool>, socket: WebSocket) {
+/// how often a socket's person is asked for again as it lives
+const RECHECK: std::time::Duration = std::time::Duration::from_secs(25);
+
+/// what a socket is found to be when it is asked again
+#[derive(PartialEq, Debug)]
+enum Standing {
+    /// as when it opened
+    Good,
+    /// its session ended, the grid is no longer its person's to see, or (a writer) to write: close 4001
+    Gone,
+    /// the grid was made again since it opened (one brought in): close 4002
+    Reset,
+    /// the database did not answer
+    Unknown,
+}
+
+/// Is this socket still what it was when it opened: its session not ended, the grid the same grid (its epoch), still
+/// visible to its person, and (for a writer) still theirs to write.
+async fn standing(st: &St, user: &User, session: Option<&str>, board: &str, epoch: &str, writer: bool) -> Standing {
+    let now = match crate::auth::still_signed_in(st, &user.id, session).await {
+        Ok(Some(u)) => u,
+        Ok(None) => return Standing::Gone,
+        Err(_) => return Standing::Unknown,
+    };
+    match sqlx::query_as::<_, (String,)>("select epoch from grid_boards where id = $1").bind(board).fetch_optional(&st.db).await {
+        Ok(Some((e,))) if e == epoch => {}
+        Ok(Some(_)) => return Standing::Reset,
+        Ok(None) => return Standing::Gone,
+        Err(_) => return Standing::Unknown,
+    }
+    match seen_board(st, &now, board).await {
+        Ok(_) => {}
+        Err(crate::error::Error::Db(_)) => return Standing::Unknown,
+        Err(_) => return Standing::Gone,
+    }
+    if !writer {
+        return Standing::Good;
+    }
+    match board_role(st, &now, board).await {
+        Ok(Role::Viewer) => Standing::Gone,
+        Ok(_) => Standing::Good,
+        Err(_) => Standing::Unknown,
+    }
+}
+
+async fn run(st: St, user: User, session: Option<String>, board: String, epoch: String, access: Option<bool>, socket: WebSocket) {
     let (mut sink, mut stream) = socket.split();
     let Some(writer) = access else {
         let _ = sink.send(Message::Close(Some(CloseFrame { code: CLOSE_RESET, reason: "this board was reset".into() }))).await;
@@ -981,6 +1030,7 @@ async fn run(st: St, user: User, board: String, access: Option<bool>, socket: We
     };
     let conn_id = new_id("gc");
     let (tx, mut rx) = mpsc::unbounded_channel::<Out_>();
+    let ask = Arc::new(tokio::sync::Notify::new());
     // join the grid's sockets first, so nothing written from here on is missed; then say where the grid stands
     let known: Vec<(u64, u64, String)> = {
         let top: i64 = sqlx::query_as::<_, (Option<i64>,)>("select max(seq) from grid_updates where board_id = $1").bind(&board).fetch_one(&st.db).await.ok().and_then(|r| r.0).unwrap_or(0);
@@ -989,7 +1039,7 @@ async fn run(st: St, user: User, board: String, access: Option<bool>, socket: We
         if live.conns.is_empty() {
             live.cursor = top;
         }
-        live.conns.insert(conn_id.clone(), GridConn { user_id: user.id.clone(), tx: tx.clone() });
+        live.conns.insert(conn_id.clone(), GridConn { user_id: user.id.clone(), session: session.clone(), tx: tx.clone(), ask: ask.clone() });
         live.awareness.iter().filter(|(_, v)| v.1 != "null").map(|(id, v)| (*id, v.0, v.1.clone())).collect()
     };
     let _ = sqlx::query("insert into grid_online (conn_id, board_id, user_id, seen_at) values ($1, $2, $3, $4) on conflict (conn_id) do update set seen_at = excluded.seen_at").bind(&conn_id).bind(&board).bind(&user.id).bind(now_ms()).execute(&st.db).await;
@@ -1022,27 +1072,46 @@ async fn run(st: St, user: User, board: String, access: Option<bool>, socket: We
         }
     });
 
-    let mut last_seen = now_ms();
-    while let Some(Ok(msg)) = stream.next().await {
+    // The socket is asked again every 25 s whether it hears from the window or not (it used to be asked only when
+    // the window sent something, so a window that only read was never asked): in case the event that closes it was
+    // missed, someone whose session ended, who may no longer see the grid, or no longer write it, does not go on
+    // with what they had when it opened.
+    // It is also asked at once when this instance may have missed events (`ask`: hub.rs caught_up), and a change it
+    // sends is checked as it is kept (below). Not knowing is not a yes for long: asked twice running without an
+    // answer, the socket closes (1011) and the app comes back through the door.
+    let mut recheck = tokio::time::interval_at(tokio::time::Instant::now() + RECHECK, RECHECK);
+    let mut unknown = 0;
+    loop {
+        let msg = tokio::select! {
+            m = stream.next() => match m { Some(Ok(m)) => m, _ => break },
+            _ = async { tokio::select! { _ = recheck.tick() => {}, _ = ask.notified() => {} } } => {
+                let _ = sqlx::query("update grid_online set seen_at = $2 where conn_id = $1").bind(&conn_id).bind(now_ms()).execute(&st.db).await;
+                match standing(&st, &user, session.as_deref(), &board, &epoch, writer).await {
+                    Standing::Good => unknown = 0,
+                    Standing::Gone => {
+                        let _ = tx.send(Out_::Close(CLOSE_ROLE, "role changed"));
+                        break;
+                    }
+                    Standing::Reset => {
+                        let _ = tx.send(Out_::Close(CLOSE_RESET, "this board was reset"));
+                        break;
+                    }
+                    Standing::Unknown => {
+                        unknown += 1;
+                        if unknown >= 2 {
+                            let _ = tx.send(Out_::Close(CLOSE_FAILED, "could not be checked"));
+                            break;
+                        }
+                    }
+                }
+                continue;
+            }
+        };
         let data = match msg {
             Message::Binary(b) => b,
             Message::Close(_) => break,
             _ => continue,
         };
-        if now_ms() - last_seen > 25_000 {
-            last_seen = now_ms();
-            let _ = sqlx::query("update grid_online set seen_at = $2 where conn_id = $1").bind(&conn_id).bind(last_seen).execute(&st.db).await;
-            // asked again as the socket lives, in case the event that closes it was missed: someone who may no
-            // longer see the grid, or no longer write it, does not go on with what they had when it opened
-            let still = match seen_board(&st, &user, &board).await {
-                Ok(_) => !writer || board_role(&st, &user, &board).await.map(|r| r != Role::Viewer).unwrap_or(false),
-                Err(_) => false,
-            };
-            if !still {
-                let _ = tx.send(Out_::Close(CLOSE_ROLE, "role changed"));
-                break;
-            }
-        }
         let mut at = 0;
         match read_var(&data, &mut at) {
             Some(MSG_SYNC) => {
@@ -1070,10 +1139,38 @@ async fn run(st: St, user: User, board: String, access: Option<bool>, socket: We
                         // a change that wasn't kept is never passed over: the window would go on saying "live"
                         // with an edit the server doesn't have. The socket closes (1011), the app shows the grid
                         // as not connected with changes waiting, and its next handshake sends what is missing.
-                        if let Err(e) = store(&st, &board, &conn_id, &user.id, body).await {
-                            eprintln!("grid update {board}: {e}");
-                            let _ = tx.send(Out_::Close(CLOSE_FAILED, "the change could not be kept"));
-                            break;
+                        // A change is kept only from a socket that is, now, what it was when it opened: asked as the
+                        // change arrives, not on the strength of what was true at the last look. One whose person
+                        // was taken off the grid or made view-only, or whose session ended, keeps nothing (4001);
+                        // one that holds the grid as it was before another was brought in over it keeps nothing
+                        // in the new one (4002: its copy is set aside, as at the door).
+                        match standing(&st, &user, session.as_deref(), &board, &epoch, true).await {
+                            Standing::Good => {}
+                            Standing::Gone => {
+                                let _ = tx.send(Out_::Close(CLOSE_ROLE, "role changed"));
+                                break;
+                            }
+                            Standing::Reset => {
+                                let _ = tx.send(Out_::Close(CLOSE_RESET, "this board was reset"));
+                                break;
+                            }
+                            Standing::Unknown => {
+                                let _ = tx.send(Out_::Close(CLOSE_FAILED, "the change could not be kept"));
+                                break;
+                            }
+                        }
+                        match store(&st, &board, &epoch, &conn_id, &user.id, body).await {
+                            Ok(true) => {}
+                            // the grid was made again between the look and the write
+                            Ok(false) => {
+                                let _ = tx.send(Out_::Close(CLOSE_RESET, "this board was reset"));
+                                break;
+                            }
+                            Err(e) => {
+                                eprintln!("grid update {board}: {e}");
+                                let _ = tx.send(Out_::Close(CLOSE_FAILED, "the change could not be kept"));
+                                break;
+                            }
                         }
                     }
                     _ => {}
@@ -1125,12 +1222,16 @@ async fn run(st: St, user: User, board: String, access: Option<bool>, socket: We
 /// Keep one update in the grid's log and tell every instance. One writer at a time per grid (the grid's row is
 /// locked), so the update is checked against the grid exactly as it stands: a change to a map only the server writes
 /// is followed, in the same transaction, by what puts it back. Nothing is written into an archived grid.
-async fn store(st: &St, board: &str, conn: &str, user: &str, update: &[u8]) -> Result<()> {
+/// `epoch` is the grid the socket opened: under the row's lock, a grid that has been made again since (one brought
+/// in over it) takes nothing from it, and `false` is returned.
+async fn store(st: &St, board: &str, epoch: &str, conn: &str, user: &str, update: &[u8]) -> Result<bool> {
     let now = now_ms();
     let mut tx = st.db.begin().await?;
-    let held: Option<(String,)> = sqlx::query_as("select id from grid_boards where id = $1 and archived_at is null for update").bind(board).fetch_optional(&mut *tx).await?;
-    if held.is_none() {
-        return Err(not_found("No such grid"));
+    let held: Option<(String,)> = sqlx::query_as("select epoch from grid_boards where id = $1 and archived_at is null for update").bind(board).fetch_optional(&mut *tx).await?;
+    match held {
+        None => return Err(not_found("No such grid")),
+        Some((now_epoch,)) if now_epoch != epoch => return Ok(false),
+        Some(_) => {}
     }
     let Some((doc, _)) = read_grid(&mut *tx, board).await? else { return Err(not_found("No such grid")) };
     let back = guard(&doc, update);
@@ -1148,7 +1249,61 @@ async fn store(st: &St, board: &str, conn: &str, user: &str, update: &[u8]) -> R
     for seq in seqs {
         hub::publish(st, json!({ "t": "grid", "board": board, "seq": seq })).await;
     }
-    Ok(())
+    Ok(true)
+}
+
+/// This instance may have missed events (its line to the database dropped, or has only now come up). Every grid
+/// with a socket here is sent whole, as one update: rows written during the gap may already be folded into the
+/// grid and gone from the log, so the log alone cannot say what was missed (a Yjs update a window already has
+/// changes nothing in it). And every socket is asked again where it stands, since the event that would have closed
+/// it (taken off the grid, signed out, the grid made again) may be among those lost.
+pub async fn resync(st: &St) {
+    let boards: Vec<String> = st.grids.boards.lock().expect("grids").keys().cloned().collect();
+    for board in boards {
+        let reading = {
+            let boards = st.grids.boards.lock().expect("grids");
+            let Some(live) = boards.get(&board) else { continue };
+            live.reading.clone()
+        };
+        let _guard = reading.lock().await;
+        // the grid and the newest row of its log, as one moment
+        let read = async {
+            let mut tx = st.db.begin().await?;
+            sqlx::query("set transaction isolation level repeatable read").execute(&mut *tx).await?;
+            let top: (Option<i64>,) = sqlx::query_as("select max(seq) from grid_updates where board_id = $1").bind(&board).fetch_one(&mut *tx).await?;
+            let grid = read_grid(&mut *tx, &board).await?;
+            Ok::<_, crate::error::Error>((top.0.unwrap_or(0), grid))
+        };
+        let read = read.await;
+        let mut boards = st.grids.boards.lock().expect("grids");
+        let Some(live) = boards.get_mut(&board) else { continue };
+        match read {
+            Ok((top, Some((doc, _)))) => {
+                let msg = sync_message(SYNC_UPDATE, &whole(&doc));
+                live.cursor = live.cursor.max(top);
+                for c in live.conns.values() {
+                    let _ = c.tx.send(Out_::Bin(msg.clone()));
+                    c.ask.notify_one();
+                }
+            }
+            // unreadable, or gone: its windows come back through the door
+            _ => {
+                for c in live.conns.values() {
+                    let _ = c.tx.send(Out_::Close(CLOSE_FAILED, "the grid could not be read"));
+                }
+            }
+        }
+    }
+}
+
+/// a session ended: the grid sockets it opened here close (the app comes back, and is asked to sign in)
+pub fn session_ended(st: &St, session: &str) {
+    let boards = st.grids.boards.lock().expect("grids");
+    for live in boards.values() {
+        for c in live.conns.values().filter(|c| c.session.as_deref() == Some(session)) {
+            let _ = c.tx.send(Out_::Close(CLOSE_ROLE, "signed out"));
+        }
+    }
 }
 
 /// an event about a grid, on this instance: pass on what its sockets haven't had (hub.rs calls this)

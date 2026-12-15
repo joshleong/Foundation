@@ -99,11 +99,43 @@ those previews.
 Every step that changes a setting, a credential or a database is a person's, in the Vercel, Neon and Google
 consoles. None has been taken.
 
-1. **A database of its own.** In Neon, make a branch of the Chat database (or an empty database) for previews.
-   Add its addresses to the Vercel project under a prefix of their own, say `PREVIEW` (`PREVIEW_DATABASE_URL`,
-   `PREVIEW_DATABASE_URL_UNPOOLED`), scoped to **Preview only**. A Neon branch starts as a copy of production's
-   data: for a test with made-up data only, use an empty database instead. Then, Preview scope only:
-   `CHATFORM_DATABASE_PREFIX=PREVIEW`, `CHATFORM_PREVIEW_ISOLATED=1`.
+**What the Neon connection does today (read from its dialog on 2026-12-15, nothing changed; values never seen).**
+The Neon resource is connected to this project for Production and Preview. "Create database branch for
+deployment" is **off for Preview** and on for Production.
+
+- With Preview off, Neon's documentation says a preview deployment "use[s] the same database variables as other
+  environments instead of a dedicated branch". So a preview of any pushed branch is handed production's database.
+  This is the case the guard in `config.rs` exists for, and it is why nothing has been pushed.
+- Turning Preview branching **on** would not make a preview safe for this test. Neon then makes a branch
+  `preview/<git branch>`, copy-on-write **from the resource's default branch**, and injects its addresses at
+  deployment time under the same variable names, over the Preview-scoped ones, for that deployment only. Writes
+  are isolated, but the branch starts as a copy of whatever the default branch holds: real accounts, messages,
+  grids and files if that is where production lives. It is reused by every later deployment of the same git
+  branch, and it is deleted only when the last deployment using it is (30 days on Hobby, 180 on Pro, by Vercel's
+  retention, not by closing the branch). A copy of real data at a preview address is not an isolated test.
+- What the Production box means for this resource is **not stated** in Neon's documentation, which only says to
+  leave it unchecked ("production deployments use your production branch"). Not guessed at here. It matters
+  because Neon's "default" and "production" branches can differ. To settle it, read-only, in Neon's console:
+  the branch list (which is default, which production's addresses point to, whether any `preview/*` exists), and
+  in Vercel the deployment's own environment listing (names only) for a production deployment.
+- Which variable the server reads: with `CHATFORM_DATABASE_PREFIX=P` it reads `P_DATABASE_URL`, else
+  `P_POSTGRES_URL` (and `P_DATABASE_URL_UNPOOLED`, else `P_POSTGRES_URL_NON_POOLING`, for the listener; queries
+  and the listener are separate connections); with no prefix, the same names unprefixed. Whether production sets
+  a prefix has not been seen. Among several sets of variables present at once, the prefix alone decides.
+
+1. **A database of its own, empty, and checked by the server.** Not a branch of the Chat database. One of, each a
+   person's action in Neon: a separate Neon resource for previews, or a new empty database with a name of its
+   own (say `chat_preview`) on a non-production branch. Connect its addresses to the Vercel project under a
+   prefix of their own, say `PREVIEW`, scoped to **Preview only**. Then, Preview scope only:
+   `CHATFORM_DATABASE_PREFIX=PREVIEW`, `CHATFORM_PREVIEW_ISOLATED=1`, and `CHATFORM_PREVIEW_DATABASE=chat_preview`.
+   The name is a second lock, **not proof**: before it migrates or serves anything a preview asks the database
+   it reached for its name and stops if it is not that one, which catches the plain mistake of production's
+   variables under the wrong prefix. It proves nothing about which Neon project, branch or endpoint was reached
+   (a branch can hold a database of the same name) or about what the data is. So `CHATFORM_PREVIEW_ISOLATED=1`
+   is set only after a person has established, independently and read-only: the Neon project, branch and
+   endpoint the `PREVIEW_` addresses point to (the endpoint id in the host differs from production's); that this
+   branch is not production's and was not copied from it, or that the database in it was created empty; and that
+   it holds no tables before the first deployment. Never on the name alone.
    Better still, remove the Preview scope from the production database's variables, so no preview can ever read
    them; that changes what other branches' previews do, so it is the owner's call.
 2. **An address of its own.** Push the work to one named branch (for example `preview-shared-server`); Vercel
@@ -134,7 +166,43 @@ consoles. None has been taken.
    remove the Preview-only variables (or leave `CHATFORM_PREVIEW_ISOLATED` unset, which is the safe resting
    state); remove the redirect address from the Google client or delete the test client.
 
-## 5. Order of work from here
+## 5. Seams for the work happening beside this
+
+**Timeline and history (being built in another worktree).** The one place a grid changes is `grids.rs` `store`:
+one transaction that locks the grid's row, checks the update against the grid as it stands, inserts the row of
+`grid_updates` (`seq`, `board_id`, `conn_id`, `user_id`, `data`, `at`) and, when it had to put a server-kept map
+back, a second row with an empty `conn_id` and no `user_id`. That transaction is the write hook: an event row
+written inside it is there exactly when the change is. What a timeline may rely on, and must not:
+
+- `user_id` is the socket's session's person, never anything the update says; a row with no `user_id` is the
+  server's own (the invariant "who did a thing is the session's or the transaction's to say").
+- `seq` orders one grid's changes (writes to a grid are one at a time). It is not a clock across grids.
+- Rows are folded into `grid_boards.doc` and **deleted** from `grid_updates` once settled (`compact`). History
+  cannot be read back from the log later: whatever a timeline needs must be written at the hook, in its own
+  table. Folding must not be changed to keep rows without a decision on storage.
+- The hook must not read the document a second time or call out: it runs under the row lock on every edit.
+- Chat's equivalents are `chat.rs` `post` (its own transaction) and the four `update chat_messages` statements.
+
+Nothing has been added at the hook; the shape of the event row is the timeline work's to propose.
+
+**Meetings and portals.** Other agents' work in `meet.rs`, `section.rs`, `calendar.rs` is unchanged by this
+branch. Gaps to settle before any team switches to this server, none of them closed here:
+
+- Bringing a grid in (`scripts/seed-chatserver.mjs`) carries the grid's document and who it is for. It does
+  **not** carry private meeting drafts, session history, recordings or transcripts, and the document's `huddles`
+  map arrives as it stood at the moment of the copy (who was in a portal then). A portal on a brought-in grid has
+  no access rules here: treat imported portals as inactive until those rules exist. The copy is deliberately not
+  edited on the way in, because the way back merges this server's copy into the source, and a removal made here
+  would remove the live entry there.
+- A call negotiated over ChatForm's socket loses that socket when the function reaches its time limit (300 s on
+  Hobby) and on any re-authorization close; whether the call survives the reconnect is the meeting code's to
+  handle and has not been checked on Vercel.
+- With ChatForm at the Foundation server's own address the app now offers only what this server lists; meeting
+  panels that test `CHAT_REMOTE` directly (`panels/MeetingShare.tsx`, `MeetingDoor.tsx`, `MeetingInvite.tsx`,
+  `MeetingSchedule.tsx`) still read "same address" as "Foundation's own server". They are the meeting work's
+  files and were left alone; they need the same capability test.
+
+## 6. Order of work from here
 
 1. Review and the isolated preview above. Fix what it finds.
 2. Merge to `main`: production takes the additive migration, the desktop app's server list gains the shared

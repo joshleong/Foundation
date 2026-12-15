@@ -115,6 +115,29 @@ Each is tested in `apps/chatserver/tests/grids.rs` (real HTTP and sockets, two i
   that is a person's change in the database until one is designed.
 - **A window that comes back asks for what changed since a time** (`?since=<ms>`): messages made since, and older
   ones edited, removed, reacted to or pinned since.
+- **A socket lives under the session that opened it and the rights its person has now**: the grid's and
+  ChatForm's close at once, on every instance, when that session signs out; and each is asked again every 25 s
+  whether or not the window says anything (session ended or expired, the grid no longer visible, a writer made
+  view-only, an account's role changed), so a missed event costs at most that long. A ticket carries its session.
+- **An instance always tells the others** what was written through it, whether or not its own listener is up; and
+  when its listener comes (back) up, its sockets are brought up to date from the database (a grid's get the rows
+  they lack, ChatForm's are told to catch up). The second half is not covered by a test.
+- **A change is kept only from a socket that is, as it arrives, what it was when it opened**: its session, its
+  right to see and write the grid, and the grid's epoch are asked on every write; the epoch again under the row's
+  lock. Someone taken off keeps nothing (4001); a window on a grid that was made again keeps nothing in the new
+  one (4002). A re-check that gets no answer twice running closes the socket (1011) instead of letting it stand.
+- **An instance whose line to the database dropped brings its sockets up to date when it is back**: the drop is
+  seen (`try_recv`), each grid is sent whole (rows folded during the gap are in no log), and every socket is
+  asked again at once. What remains: a window that only reads, whose closing event was lost while the line stayed
+  up, hears others' changes until its next look (25 s at most).
+- **A view-only account is in #general only if someone put it there**: listing or coming back does not add it.
+- **A window that comes back asks for everything since before it dropped** (not the last ten seconds), holds the
+  channel unread until that is here, never merges one channel's answer into another, and reloads the channel when
+  more changed than one page holds (`apps/client/src/chat/catchUpLogic.ts`). One catch-up runs at a time; a
+  failed one leaves the channel marked as having more; changes are merged only inside the window held; and the
+  server's answer includes messages whose thread moved on.
+- **A preview checks the database it reached**: it asks the database its name and stops, before migrating, unless
+  it is the one named in `CHATFORM_PREVIEW_DATABASE`. A second lock, not proof of isolation (`docs/shared-server.md` §4).
 - **A preview deployment does not start on a database nobody said is its own** (`docs/shared-server.md`, §3).
 
 The plan for the server as a whole (portable core, what it lacks, production's binding, an isolated preview) is

@@ -1210,14 +1210,26 @@ async fn a_restricted_grids_file_is_not_reached_or_passed_on_through_chat() {
     let (_, made) = call("POST", &base, "/api/boards", &boss, Some(json!({ "name": "Acquisition" }))).await;
     let grid = made["id"].as_str().unwrap().to_string();
     assert_eq!(call("POST", &base, &format!("/api/boards/{grid}/members"), &boss, Some(json!({ "restricted": true, "add": ["ada@formindustries.co", "kai@formindustries.co"] }))).await.0, 200);
-    // a real picture, so the scaled-down copy is a path of its own
-    const PNG: &[u8] = &[0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 0, 0, 0x0d, 0x49, 0x48, 0x44, 0x52, 0, 0, 0, 1, 0, 0, 0, 1, 8, 6, 0, 0, 0, 0x1f, 0x15, 0xc4, 0x89, 0, 0, 0, 0x0d, 0x49, 0x44, 0x41, 0x54, 0x78, 0x9c, 0x63, 0xf8, 0xcf, 0xc0, 0xf0, 0x1f, 0, 5, 0, 1, 0xff, 0x89, 0x99, 0x3d, 0x1d, 0, 0, 0, 0, 0x49, 0x45, 0x4e, 0x44, 0xae, 0x42, 0x60, 0x82];
-    let up = reqwest::Client::new().post(format!("{base}/api/files?board={grid}&name=terms.png")).bearer_auth(&ada.token).header("content-type", "image/png").body(PNG).send().await.unwrap();
+    // a picture wider than the tier asked for, so `?w=64` is really the scaled-down copy (one no wider than the tier
+    // is answered with the original, which would test the same path twice)
+    let png = {
+        let img = image::RgbaImage::from_fn(300, 200, |x, y| image::Rgba([(x % 256) as u8, (y % 256) as u8, 90, 255]));
+        let mut out = std::io::Cursor::new(Vec::new());
+        image::DynamicImage::ImageRgba8(img).write_to(&mut out, image::ImageFormat::Png).unwrap();
+        out.into_inner()
+    };
+    let up = reqwest::Client::new().post(format!("{base}/api/files?board={grid}&name=terms.png")).bearer_auth(&ada.token).header("content-type", "image/png").body(png.clone()).send().await.unwrap();
     assert_eq!(up.status().as_u16(), 200);
     let up: Value = up.json().await.unwrap();
     let file = up["file"]["id"].as_str().unwrap().to_string();
     let whole = format!("/files/{file}");
     let small = format!("/files/{file}?w=64");
+    // the scaled-down copy is a different answer from the original: 64 wide, and not the bytes that were sent
+    let got = reqwest::Client::new().get(format!("{base}{small}")).bearer_auth(&ada.token).send().await.unwrap();
+    assert_eq!(got.status().as_u16(), 200);
+    let scaled = got.bytes().await.unwrap();
+    assert_ne!(scaled.as_ref(), png.as_slice(), "?w=64 answers with a scaled copy, not the original");
+    assert_eq!(image::load_from_memory(&scaled).unwrap().width(), 64);
 
     // Ada, a member, puts it on a message in a channel everyone reads, and on one in a channel with Mal
     let (_, list) = call("GET", &base, "/api/chat", &ada, None).await;
@@ -1253,4 +1265,344 @@ async fn a_restricted_grids_file_is_not_reached_or_passed_on_through_chat() {
     assert_eq!(fetch_at(&base, &mal, &format!("/files/{own}")).await, 404);
     assert_eq!(call("POST", &base, &format!("/api/chat/channels/{general}/messages"), &ada, Some(json!({ "text": "a note", "files": [own], "request_id": "f4" }))).await.0, 200);
     assert_eq!(fetch_at(&base, &mal, &format!("/files/{own}")).await, 200);
+}
+
+// ---------- sockets live under the session and the rights they have now; instances always tell each other ----------
+
+/// ChatForm's socket, with a one-time ticket
+async fn chat_socket(base: &str, who: &Who) -> Sock {
+    let (status, t) = call("POST", base, "/api/ws-ticket", who, Some(json!({ "path": "/chat" }))).await;
+    assert_eq!(status, 200);
+    let url = format!("{}/chat?ticket={}", base.replace("http://", "ws://"), t["ticket"].as_str().unwrap());
+    tokio_tungstenite::connect_async(url).await.expect("chat socket").0
+}
+/// read ChatForm's socket until an event passes `want`, or it ends (`Err(true)`), or `ms` pass (`Err(false)`)
+async fn chat_until(ws: &mut Sock, ms: u64, want: impl Fn(&Value) -> bool) -> std::result::Result<Value, bool> {
+    let deadline = tokio::time::Instant::now() + Duration::from_millis(ms);
+    loop {
+        let left = deadline.saturating_duration_since(tokio::time::Instant::now());
+        match tokio::time::timeout(left, ws.next()).await {
+            Ok(Some(Ok(Message::Text(t)))) => {
+                let v: Value = serde_json::from_str(t.as_str()).unwrap();
+                if want(&v) {
+                    return Ok(v);
+                }
+            }
+            Ok(Some(Ok(Message::Close(_)))) | Ok(Some(Err(_))) | Ok(None) => return Err(true),
+            Ok(Some(Ok(_))) => continue,
+            Err(_) => return Err(false),
+        }
+    }
+}
+
+/// Signing out ends the sockets that session opened, at once, on every instance: the grid's and ChatForm's. A
+/// second device's session is its own and stays.
+#[tokio::test]
+async fn signing_out_closes_the_sockets_that_session_opened_everywhere() {
+    let Some(db) = fresh_db().await else { return };
+    let base = instance(&db).await;
+    let other = instance(&db).await;
+    let ada = sign_in(&base, "ada@formindustries.co", "Ada").await;
+    let ada_phone = sign_in(&base, "ada@formindustries.co", "Ada").await;
+    let epoch = epoch_of(&base, &ada, "company").await;
+    let mut grid = Client::open(&other, &ada, "company", Some(&epoch)).await;
+    let mut phone = Client::open(&other, &ada_phone, "company", Some(&epoch)).await;
+    let mut chat = chat_socket(&other, &ada).await;
+    grid.pump(400).await;
+    phone.pump(400).await;
+    assert!(chat_until(&mut chat, 2000, |v| v["t"] == "hello").await.is_ok());
+
+    assert_eq!(call("POST", &base, "/auth/logout", &ada, None).await.0, 200);
+    grid.pump(2500).await;
+    assert_eq!(grid.closed, Some(4001), "the grid's socket closes when its session ends");
+    assert_eq!(chat_until(&mut chat, 2500, |_| false).await, Err(true), "ChatForm's socket closes too");
+    phone.pump(600).await;
+    assert_eq!(phone.closed, None, "another device's session is its own");
+    // and a ticket made by a session that has ended opens nothing
+    let (_, t) = call("POST", &base, "/api/ws-ticket", &ada_phone, Some(json!({ "path": "/chat" }))).await;
+    let pool = sqlx::PgPool::connect(&db).await.unwrap();
+    sqlx::query("update sessions set expires_at = 0").execute(&pool).await.unwrap();
+    let url = format!("{}/chat?ticket={}", base.replace("http://", "ws://"), t["ticket"].as_str().unwrap());
+    assert!(tokio_tungstenite::connect_async(url).await.is_err());
+}
+
+/// A socket that only listens is asked again as it lives, with no event to prompt it: a session that expired, a
+/// grid restricted away from its person, or an account made view-only (each changed here straight in the database,
+/// so nothing announces it) closes the socket within the half minute.
+#[tokio::test]
+async fn a_quiet_socket_is_asked_again_and_closes_when_what_allowed_it_is_gone() {
+    let Some(db) = fresh_db().await else { return };
+    let base = instance(&db).await;
+    let ada = sign_in(&base, "ada@formindustries.co", "Ada").await;
+    let kai = sign_in(&base, "kai@formindustries.co", "Kai").await;
+    let lee = sign_in(&base, "lee@formindustries.co", "Lee").await;
+    let (_, made) = call("POST", &base, "/api/boards", &ada, Some(json!({ "name": "Quiet" }))).await;
+    let id = made["id"].as_str().unwrap().to_string();
+    let epoch = epoch_of(&base, &ada, &id).await;
+    // windows that never say anything after the handshake
+    let mut expired = Client::open(&base, &ada, &id, Some(&epoch)).await;
+    let mut shut_out = Client::open(&base, &kai, &id, Some(&epoch)).await;
+    let mut stays = Client::open(&base, &lee, "company", Some(&epoch_of(&base, &lee, "company").await)).await;
+    let mut chat = chat_socket(&base, &lee).await;
+    for c in [&mut expired, &mut shut_out, &mut stays] {
+        c.pump(300).await;
+    }
+    assert!(chat_until(&mut chat, 2000, |v| v["t"] == "hello").await.is_ok());
+
+    let pool = sqlx::PgPool::connect(&db).await.unwrap();
+    sqlx::query("update sessions set expires_at = 0 where user_id = $1").bind(&ada.id).execute(&pool).await.unwrap();
+    sqlx::query("update grid_boards set restricted = true where id = $1").bind(&id).execute(&pool).await.unwrap();
+    sqlx::query("insert into grid_members (board_id, email, added_at) values ($1, 'ada@formindustries.co', 0)").bind(&id).execute(&pool).await.unwrap();
+    sqlx::query("update users set role = 'viewer' where id = $1").bind(&lee.id).execute(&pool).await.unwrap();
+
+    expired.pump(32_000).await;
+    shut_out.pump(3_000).await;
+    assert_eq!(expired.closed, Some(4001), "its session expired");
+    assert_eq!(shut_out.closed, Some(4001), "the grid is no longer for its person");
+    assert_eq!(chat_until(&mut chat, 3_000, |_| false).await, Err(true), "an account whose role changed comes back as what it now is");
+    stays.pump(300).await;
+    assert_eq!(stays.closed, Some(4001), "a writer made view-only does not go on writing");
+}
+
+/// An instance always tells the others what was written through it, whether or not its own listener is up yet (one
+/// that has just started, or whose line to the database dropped): a change to a grid and a message in ChatForm made
+/// through such an instance reach the windows on another.
+#[tokio::test]
+async fn an_instance_that_is_not_listening_yet_still_tells_the_others() {
+    let Some(db) = fresh_db().await else { return };
+    let listening = instance(&db).await;
+    // a second instance on the same database with no listener of its own
+    let deaf = {
+        let pool = chatserver::db::connect(&db).await.unwrap();
+        let st = chatserver::state_with(config(&db), pool).expect("state");
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let addr = listener.local_addr().unwrap();
+        tokio::spawn(async move { axum::serve(listener, app(st).into_make_service_with_connect_info::<SocketAddr>()).await.unwrap() });
+        format!("http://{addr}")
+    };
+    let ada = sign_in(&listening, "ada@formindustries.co", "Ada").await;
+    let kai = sign_in(&listening, "kai@formindustries.co", "Kai").await;
+    let epoch = epoch_of(&listening, &ada, "company").await;
+    let mut hers = Client::open(&listening, &ada, "company", Some(&epoch)).await;
+    let mut his = Client::open(&deaf, &kai, "company", Some(&epoch)).await;
+    let mut her_chat = chat_socket(&listening, &ada).await;
+    hers.pump(400).await;
+    his.pump(400).await;
+    assert!(chat_until(&mut her_chat, 2000, |v| v["t"] == "hello").await.is_ok());
+
+    his.set("objects", "o1", "written through the instance that is not listening").await;
+    his.pump(600).await;
+    hers.pump(1500).await;
+    assert_eq!(hers.get("objects", "o1").as_deref(), Some("written through the instance that is not listening"));
+    // and its own windows still hear what is written through it
+    let mut also_his = Client::open(&deaf, &kai, "company", Some(&epoch)).await;
+    also_his.pump(400).await;
+    his.set("objects", "o2", "heard at home").await;
+    his.pump(300).await;
+    also_his.pump(1200).await;
+    assert_eq!(also_his.get("objects", "o2").as_deref(), Some("heard at home"));
+
+    let (_, list) = call("GET", &deaf, "/api/chat", &kai, None).await;
+    let general = list["channels"].as_array().unwrap().iter().find(|c| c["name"] == "general").unwrap()["id"].as_str().unwrap().to_string();
+    post(&deaf, &kai, &general, "said through the instance that is not listening").await;
+    let heard = chat_until(&mut her_chat, 3000, |v| v["t"] == "message" && v["message"]["text"] == "said through the instance that is not listening").await;
+    assert!(heard.is_ok(), "the message reaches a window on the other instance");
+}
+
+/// A view-only account that nobody put in #general does not get there by asking for the list, on any instance, or
+/// by opening ChatForm's socket again: it has no channel, reads no page of it, and is not counted among its members.
+#[tokio::test]
+async fn a_view_only_account_is_not_put_in_general_by_listing_or_coming_back() {
+    let Some(db) = fresh_db().await else { return };
+    let base = instance(&db).await;
+    let other = instance(&db).await;
+    let ada = sign_in(&base, "ada@formindustries.co", "Ada").await;
+    let (_, list) = call("GET", &base, "/api/chat", &ada, None).await;
+    let general = list["channels"].as_array().unwrap().iter().find(|c| c["name"] == "general").unwrap()["id"].as_str().unwrap().to_string();
+    post(&base, &ada, &general, "for the company").await;
+    // signed in, and made view-only before it ever asked for the list
+    let vic = sign_in(&base, "vic@formindustries.co", "Vic").await;
+    let pool = sqlx::PgPool::connect(&db).await.unwrap();
+    sqlx::query("update users set role = 'viewer' where id = $1").bind(&vic.id).execute(&pool).await.unwrap();
+
+    for round in 0..2 {
+        for b in [&base, &other] {
+            let (status, list) = call("GET", b, "/api/chat", &vic, None).await;
+            assert_eq!(status, 200);
+            assert!(list["channels"].as_array().unwrap().is_empty(), "round {round}: a view-only account nobody added has no channel: {list}");
+            assert_eq!(call("GET", b, &format!("/api/chat/channels/{general}/messages"), &vic, None).await.0, 404);
+            assert_eq!(call("POST", b, &format!("/api/chat/channels/{general}/messages"), &vic, Some(json!({ "text": "hello", "request_id": format!("v{round}") }))).await.0, 404);
+        }
+        // coming back: the socket again, then the list again
+        let mut sock = chat_socket(&other, &vic).await;
+        assert!(chat_until(&mut sock, 2000, |v| v["t"] == "hello").await.is_ok());
+        drop(sock);
+    }
+    let (members,): (i64,) = sqlx::query_as("select count(*) from chat_members where channel_id = $1 and user_id = $2").bind(&general).bind(&vic.id).fetch_one(&pool).await.unwrap();
+    assert_eq!(members, 0, "it was never made a member");
+    // a member added by a person is there, as before
+    let (members,): (i64,) = sqlx::query_as("select count(*) from chat_members where channel_id = $1 and user_id = $2").bind(&general).bind(&ada.id).fetch_one(&pool).await.unwrap();
+    assert_eq!(members, 1);
+}
+
+/// A preview's database is asked for its name before anything is migrated: the one named passes, any other does
+/// not, and a database that failed the check has no table made in it.
+#[tokio::test]
+async fn a_preview_checks_the_database_it_reached_before_touching_it() {
+    let Some(db) = fresh_db().await else { return };
+    let name = db.rsplit_once('/').unwrap().1.to_string();
+    let pool = sqlx::PgPool::connect(&db).await.unwrap();
+    assert!(chatserver::db::must_be_named(&pool, &name).await.is_ok());
+    let refused = chatserver::db::must_be_named(&pool, "chat_preview").await.unwrap_err();
+    assert!(refused.contains("chat_preview") && !refused.contains(&name), "it says the name it wanted, not the one it found: {refused}");
+    let (tables,): (i64,) = sqlx::query_as("select count(*) from information_schema.tables where table_schema = 'public'").fetch_one(&pool).await.unwrap();
+    assert_eq!(tables, 0, "nothing was made in a database that was only asked its name");
+}
+
+// ---------- a line that dropped, a grid made again, and rights taken away, with the event lost ----------
+
+/// end this database's LISTEN connections, as a dropped line would
+async fn drop_the_listeners(pool: &sqlx::PgPool) -> i64 {
+    let (n,): (i64,) = sqlx::query_as("select count(pg_terminate_backend(pid)) from pg_stat_activity where datname = current_database() and pid <> pg_backend_pid() and query ilike 'listen%'").fetch_one(pool).await.unwrap();
+    n
+}
+
+/// An instance whose line to the database dropped hears nothing announced meanwhile, and nothing more may ever be
+/// said. When the line is back its quiet windows are brought up to date anyway, even from a change that was already
+/// folded into the grid and is in no log to read back; ChatForm's windows are told to catch up.
+#[tokio::test]
+async fn a_dropped_line_brings_quiet_windows_up_to_date_even_from_a_folded_grid() {
+    let Some(db) = fresh_db().await else { return };
+    let base = instance(&db).await;
+    let ada = sign_in(&base, "ada@formindustries.co", "Ada").await;
+    let epoch = epoch_of(&base, &ada, "company").await;
+    let mut quiet = Client::open(&base, &ada, "company", Some(&epoch)).await;
+    let mut chat = chat_socket(&base, &ada).await;
+    quiet.pump(400).await;
+    assert!(chat_until(&mut chat, 2000, |v| v["t"] == "presence").await.is_ok());
+
+    // written elsewhere and folded during the gap: in the grid, in no log, announced to nobody
+    let pool = sqlx::PgPool::connect(&db).await.unwrap();
+    let (held,): (Vec<u8>,) = sqlx::query_as("select doc from grid_boards where id = 'company'").fetch_one(&pool).await.unwrap();
+    let folded = {
+        let doc = Doc::new();
+        doc.transact_mut().apply_update(Update::decode_v1(&held).unwrap()).unwrap();
+        let objects = doc.get_or_insert_map("objects");
+        objects.insert(&mut doc.transact_mut(), "o-gap", "written while the line was down");
+        doc.transact().encode_state_as_update_v1(&StateVector::default())
+    };
+    sqlx::query("update grid_boards set doc = $1 where id = 'company'").bind(folded).execute(&pool).await.unwrap();
+    assert_eq!(sqlx::query_as::<_, (i64,)>("select count(*) from grid_updates where board_id = 'company'").fetch_one(&pool).await.unwrap().0, 0);
+    quiet.pump(600).await;
+    assert_eq!(quiet.get("objects", "o-gap"), None, "nothing told it yet");
+
+    assert!(drop_the_listeners(&pool).await >= 1, "the instance had a line to drop");
+    // no later traffic at all
+    quiet.pump(6000).await;
+    assert_eq!(quiet.closed, None);
+    assert_eq!(quiet.get("objects", "o-gap").as_deref(), Some("written while the line was down"));
+    assert!(chat_until(&mut chat, 3000, |v| v["t"] == "presence").await.is_ok(), "ChatForm's window is told to catch up");
+}
+
+/// A grid made again while a window is on it (one brought in over it), with the event that closes the window lost:
+/// a change the window sends is not kept in the new grid, and it is told its grid was reset (4002); a window that
+/// only reads is told the same as soon as the instance knows it may have missed something.
+#[tokio::test]
+async fn a_window_on_a_grid_made_again_keeps_nothing_in_the_new_one() {
+    let Some(db) = fresh_db().await else { return };
+    let base = instance(&db).await;
+    let ada = sign_in(&base, "ada@formindustries.co", "Ada").await;
+    let kai = sign_in(&base, "kai@formindustries.co", "Kai").await;
+    let epoch = epoch_of(&base, &ada, "company").await;
+    let mut writes = Client::open(&base, &ada, "company", Some(&epoch)).await;
+    let mut reads = Client::open(&base, &kai, "company", Some(&epoch)).await;
+    writes.pump(400).await;
+    reads.pump(400).await;
+
+    // the grid is made again, as bringing one in does, and nobody is told
+    let pool = sqlx::PgPool::connect(&db).await.unwrap();
+    sqlx::query("update grid_boards set epoch = 'ep_brought_in' where id = 'company'").execute(&pool).await.unwrap();
+
+    writes.set("objects", "o-old", "from the grid that gave way").await;
+    writes.pump(1500).await;
+    assert_eq!(writes.closed, Some(4002), "its grid was reset");
+    assert_eq!(sqlx::query_as::<_, (i64,)>("select count(*) from grid_updates where board_id = 'company'").fetch_one(&pool).await.unwrap().0, 0, "nothing of the old grid was kept in the new one");
+    reads.pump(400).await;
+    assert_eq!(reads.get("objects", "o-old"), None, "and nobody was sent it");
+
+    assert!(drop_the_listeners(&pool).await >= 1);
+    reads.pump(6000).await;
+    assert_eq!(reads.closed, Some(4002), "a window that only reads is told too");
+}
+
+/// Rights taken away with the event lost: the very next change the window sends is not kept and nobody is sent it;
+/// once the grid's people are changed through the server, a window that only reads closes at once and hears
+/// nothing written after.
+#[tokio::test]
+async fn a_change_from_someone_taken_off_the_grid_is_not_kept_and_a_closed_window_hears_no_more() {
+    let Some(db) = fresh_db().await else { return };
+    let base = instance(&db).await;
+    let other = instance(&db).await;
+    let boss = sign_in(&base, "boss@formindustries.co", "Boss").await;
+    let ada = sign_in(&base, "ada@formindustries.co", "Ada").await;
+    let kai = sign_in(&base, "kai@formindustries.co", "Kai").await;
+    let lee = sign_in(&base, "lee@formindustries.co", "Lee").await;
+    let (_, made) = call("POST", &base, "/api/boards", &boss, Some(json!({ "name": "Terms" }))).await;
+    let id = made["id"].as_str().unwrap().to_string();
+    let epoch = epoch_of(&base, &boss, &id).await;
+    let mut hers = Client::open(&base, &ada, &id, Some(&epoch)).await;
+    let mut his = Client::open(&other, &kai, &id, Some(&epoch)).await;
+    let mut passive = Client::open(&other, &lee, &id, Some(&epoch)).await;
+    for c in [&mut hers, &mut his, &mut passive] {
+        c.pump(400).await;
+    }
+
+    // straight in the database, so no event closes anyone: the grid is Ada's alone
+    let pool = sqlx::PgPool::connect(&db).await.unwrap();
+    sqlx::query("update grid_boards set restricted = true where id = $1").bind(&id).execute(&pool).await.unwrap();
+    sqlx::query("insert into grid_members (board_id, email, added_at) values ($1, 'ada@formindustries.co', 0)").bind(&id).execute(&pool).await.unwrap();
+
+    his.set("objects", "o-kai", "after he was taken off").await;
+    his.pump(1500).await;
+    assert_eq!(his.closed, Some(4001), "the change is refused as it arrives, not at the next look");
+    assert_eq!(sqlx::query_as::<_, (i64,)>("select count(*) from grid_updates where board_id = $1").bind(&id).fetch_one(&pool).await.unwrap().0, 0, "and it was not kept");
+    hers.pump(500).await;
+    assert_eq!(hers.get("objects", "o-kai"), None, "nor sent to anyone");
+
+    // the same, said through the server: every window on the grid is asked again at once
+    assert_eq!(call("POST", &base, &format!("/api/boards/{id}/members"), &boss, Some(json!({ "restricted": true, "add": ["ada@formindustries.co"] }))).await.0, 200);
+    passive.pump(2500).await;
+    assert_eq!(passive.closed, Some(4001), "a window that only reads closes without having said anything");
+    hers.pump(500).await;
+    let mut hers = Client::open(&base, &ada, &id, Some(&epoch)).await;
+    hers.pump(400).await;
+    hers.set("objects", "o-ada", "for the grid's people").await;
+    hers.pump(600).await;
+    assert_eq!(passive.get("objects", "o-ada"), None, "and holds nothing written after");
+    assert_eq!(sqlx::query_as::<_, (i64,)>("select count(*) from grid_updates where board_id = $1").bind(&id).fetch_one(&pool).await.unwrap().0, 1);
+}
+
+/// A window that comes back also gets the message whose thread moved on while it was away (a reply does not touch
+/// its root's row, so the root is found by its replies), with the count as it now is.
+#[tokio::test]
+async fn a_window_that_comes_back_gets_the_roots_whose_threads_moved_on() {
+    let Some(db) = fresh_db().await else { return };
+    let base = instance(&db).await;
+    let ada = sign_in(&base, "ada@formindustries.co", "Ada").await;
+    let (_, list) = call("GET", &base, "/api/chat", &ada, None).await;
+    let general = list["channels"].as_array().unwrap().iter().find(|c| c["name"] == "general").unwrap()["id"].as_str().unwrap().to_string();
+    let (_, root) = call("POST", &base, &format!("/api/chat/channels/{general}/messages"), &ada, Some(json!({ "text": "a question", "request_id": "t1" }))).await;
+    let root = root["message"]["id"].as_str().unwrap().to_string();
+    let (_, quiet) = call("POST", &base, &format!("/api/chat/channels/{general}/messages"), &ada, Some(json!({ "text": "nothing happens to this one", "request_id": "t2" }))).await;
+    tokio::time::sleep(Duration::from_millis(30)).await;
+    let dropped_at = chatserver::util::now_ms();
+    tokio::time::sleep(Duration::from_millis(30)).await;
+    assert_eq!(call("POST", &base, &format!("/api/chat/channels/{general}/messages"), &ada, Some(json!({ "text": "an answer", "root": root, "request_id": "t3" }))).await.0, 200);
+
+    let (status, page) = call("GET", &base, &format!("/api/chat/channels/{general}/messages?since={dropped_at}&limit=200"), &ada, None).await;
+    assert_eq!(status, 200);
+    let got = page["messages"].as_array().unwrap();
+    let it = got.iter().find(|m| m["id"] == root.as_str()).expect("the root whose thread moved on");
+    assert_eq!(it["replyCount"], 1);
+    assert!(!got.iter().any(|m| m["id"] == quiet["message"]["id"]), "a message nothing happened to is not sent again");
 }

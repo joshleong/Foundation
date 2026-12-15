@@ -67,6 +67,10 @@ pub type St = Arc<AppState>;
 /// connect to Postgres, bring the tables up to date, and start listening for other instances' events
 pub async fn state(cfg: Config) -> Result<St, error::Error> {
     let db = db::connect(&cfg.database_url).await?;
+    // a preview is checked against the database it reached before a single table is touched
+    if let Some(want) = Config::preview_database_here() {
+        db::must_be_named(&db, &want).await.map_err(error::Error::Other)?;
+    }
     db::migrate(&db).await?;
     let st = state_with(cfg, db)?;
     hub::start_listener(st.clone());

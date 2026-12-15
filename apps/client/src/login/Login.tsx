@@ -41,6 +41,8 @@ const JOIN_CODE = takeJoinCode();
 let joinTried = false;
 
 const inDesktop = typeof window !== "undefined" && "__TAURI_INTERNALS__" in window;
+export { codeSignIn } from "./codeSignIn";
+import { codeSignIn } from "./codeSignIn";
 
 /** where the form sits: its width, and the paper around it, in wind cells */
 const FRAME_COLS = 66;
@@ -116,7 +118,7 @@ export function Login({
   const form = useRef<HTMLDivElement>(null);
   const [g, setGrid] = useState<Grid | null>(null);
   const [contentH, setContentH] = useState(0);
-  const [cfg, setCfg] = useState<{ google: boolean; devLogin: boolean; flowform?: { url: string }; invite?: boolean } | null>(null);
+  const [cfg, setCfg] = useState<{ google: boolean; devLogin: boolean; flowform?: { url: string }; app?: boolean; invite?: boolean } | null>(null);
   /** an invitation from the server's computer (another computer on its network): the code typed with the email */
   const [byInvite, setByInvite] = useState(false);
   const [short, setShort] = useState("");
@@ -481,7 +483,7 @@ export function Login({
             ) : (
               google && (
                 <>
-                  {(inDesktop || BEARER) && cfg?.flowform ? (
+                  {codeSignIn(inDesktop || BEARER, cfg) ? (
                     <motion.button type="button" className="f-pill login-btn" data-shape="control" whileHover={{ y: -1 }} whileTap={{ scale: 0.97 }} transition={press} onClick={googleDesktop}>
                       Connect with Google
                     </motion.button>
