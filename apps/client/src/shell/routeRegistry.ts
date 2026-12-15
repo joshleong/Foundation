@@ -50,6 +50,43 @@ export function routeNear(p: P, within: number, layer: string): string | null {
   return best;
 }
 
+/** how far along a wire from either end (world px) the pointer finds it by that end: its lead and a little more */
+export const END_REACH = 96;
+
+/**
+ * The published wire whose end the pointer is at or near, in one layer: within `within` (world px) of either end
+ * point, or of the route itself within `reach` (world px, along it) of either end. Pointed at there, a wire shows its
+ * whole path (2026-12-14, Josh: "it should show its path when rolling over the line near the termination points and
+ * at the termination points").
+ */
+export function routeNearEnd(p: P, within: number, reach: number, layer: string): string | null {
+  let best: string | null = null;
+  let bestD = within;
+  for (const [id, pts] of layers.get(layer) ?? []) {
+    if (pts.length < 2) continue;
+    // walk in from each end, `reach` along the road
+    for (const ordered of [pts, [...pts].reverse()]) {
+      let walked = 0;
+      for (let i = 1; i < ordered.length && walked < reach; i++) {
+        const a = ordered[i - 1];
+        const b = ordered[i];
+        const dx = b.x - a.x;
+        const dy = b.y - a.y;
+        const len = Math.hypot(dx, dy);
+        const span = Math.min(len, reach - walked);
+        const t = len ? Math.max(0, Math.min(span / len, ((p.x - a.x) * dx + (p.y - a.y) * dy) / (len * len))) : 0;
+        const d = Math.hypot(p.x - (a.x + t * dx), p.y - (a.y + t * dy));
+        if (d < bestD) {
+          bestD = d;
+          best = id;
+        }
+        walked += len;
+      }
+    }
+  }
+  return best;
+}
+
 export function routesVersion() {
   return version;
 }

@@ -158,11 +158,9 @@ export function endRect(rects: Map<string, Rect>, panelId: string): Rect | undef
 }
 
 /**
- * What a wire between `from` and `to` must go round: every other card, and
- * every section neither end lives in — so wires between apps run section to
- * section through the gaps, never across another app. A wire inside one
+ * What a wire between `from` and `to` must go round. A wire inside one
  * section is only seen through that section's body, so it goes round that
- * section's cards alone.
+ * section's cards and walls; a wire between sections goes round nothing.
  */
 export function obstaclesFor(rects: Map<string, Rect>, from: string, to: string): Rect[] {
   const st = getState();
@@ -185,13 +183,10 @@ export function obstaclesFor(rects: Map<string, Rect>, from: string, to: string)
     ].filter((wall) => !ends.some((r) => overlaps(r, wall)));
     return [...objects.filter((o) => o.sectionId === home.id && o.id !== from && o.id !== to && rects.has(o.id)).map((o) => rects.get(o.id)!), ...walls];
   }
-  const out: Rect[] = [];
-  for (const [id, r] of rects) if (id !== from && id !== to) out.push(r);
-  // a section a wire leaves from is its end, not something in its way
-  // (any card's own section, a table's and a note's too: the wire starts under it)
-  const homes = new Set([a?.sectionId ?? from, b?.sectionId ?? to]);
-  for (const sec of Object.values(st.sections)) if (!homes.has(sec.id)) out.push(sectionCardRect(st.grid, sec));
-  return out;
+  // between sections a wire takes the plain flow-diagram road, straight through whatever lies between (2026-12-14,
+  // Josh: "the data flow lines don't have to go in-between the sections, they can go through in an obvious pathing
+  // way as if it's a normal flow diagram"): it lies under the sections, so a card it passes covers it
+  return [];
 }
 
 // ---------- landings on an app section's edges ----------

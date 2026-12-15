@@ -6,7 +6,8 @@ import { polyline, route, routeAvoiding, tunnelGeometry, type P } from "../shell
 import { cardRects, obstaclesFor, sectionEndRect } from "../shell/ports";
 import { useCardHover, useLift } from "../shell/portHover";
 import { dataChannels } from "../shell/channels";
-import { allCrossings, publishRoutes, routesVersion, unpublishRoutes } from "../shell/routeRegistry";
+import { allCrossings, END_REACH, publishRoutes, routeNear, routeNearEnd, routesVersion, unpublishRoutes } from "../shell/routeRegistry";
+import { camera, toWorld } from "../state/camera";
 import { countRender } from "../state/renders";
 import { toast } from "../state/ui";
 
@@ -132,6 +133,43 @@ export const WireLayer = memo(function WireLayer() {
     },
     [worldPoint],
   );
+
+  // at or near either end of a wire, wherever that lies (under a section's paper or a card's edge), it comes over the
+  // sections and shows its whole path (2026-12-14): found by its route, as the layer under the sections can't be reached
+  const foundAtEnd = useRef<string | null>(null);
+  useEffect(() => {
+    let raf = 0;
+    let last: PointerEvent | null = null;
+    const look = () => {
+      raf = 0;
+      const e = last;
+      if (!e || e.buttons || rebind.current) return;
+      const t = e.target as Element | null;
+      if (t?.closest?.(".wire-layer .pipe")) return; // on the lifted wire itself: it answers
+      const w = toWorld(e.clientX - camera.left, e.clientY - camera.top);
+      const px = 1 / Math.max(0.05, camera.scale);
+      const onEnd = t?.closest?.(".port, .nub");
+      // found by an end, it stays shown while the pointer follows it along its road
+      const near = onEnd ? null : routeNearEnd(w, 10 * px, END_REACH, "sheet") ?? (foundAtEnd.current && routeNear(w, 10 * px, "sheet") === foundAtEnd.current ? foundAtEnd.current : null);
+      if (near) {
+        foundAtEnd.current = near;
+        setHotKey(near);
+      } else if (foundAtEnd.current) {
+        const was = foundAtEnd.current;
+        foundAtEnd.current = null;
+        setHotKey((k) => (k === was ? null : k));
+      }
+    };
+    const move = (e: PointerEvent) => {
+      last = e;
+      if (!raf) raf = requestAnimationFrame(look);
+    };
+    window.addEventListener("pointermove", move, { passive: true });
+    return () => {
+      window.removeEventListener("pointermove", move);
+      if (raf) cancelAnimationFrame(raf);
+    };
+  }, []);
 
   // refresh the edge list + pulse wires when data flows
   useEffect(() => {

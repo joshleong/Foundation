@@ -224,3 +224,19 @@ test("landings on one edge keep a pitch apart and stay on the edge at both ends"
     if (i) assert.ok(many[i] - many[i - 1] >= 18 - 1e-9);
   }
 });
+
+test("a wire is found by its ends: at either end or along its road near one, never by its middle", async () => {
+  const { publishRoutes, routeNearEnd, unpublishRoutes, END_REACH } = await import("../src/shell/routeRegistry.ts");
+  const pts: P[] = [{ x: 0, y: 0 }, { x: 1000, y: 0 }];
+  publishRoutes("test-ends", new Map([["w", pts]]), "w");
+  try {
+    assert.equal(routeNearEnd({ x: 0, y: 4 }, 10, END_REACH, "test-ends"), "w", "at the source end");
+    assert.equal(routeNearEnd({ x: 1000, y: -6 }, 10, END_REACH, "test-ends"), "w", "at the terminal");
+    assert.equal(routeNearEnd({ x: 60, y: 3 }, 10, END_REACH, "test-ends"), "w", "on the road near the source");
+    assert.equal(routeNearEnd({ x: 940, y: 3 }, 10, END_REACH, "test-ends"), "w", "on the road near the terminal");
+    assert.equal(routeNearEnd({ x: 500, y: 0 }, 10, END_REACH, "test-ends"), null, "the middle is not an end");
+    assert.equal(routeNearEnd({ x: 0, y: 30 }, 10, END_REACH, "test-ends"), null, "too far off");
+  } finally {
+    unpublishRoutes("test-ends");
+  }
+});

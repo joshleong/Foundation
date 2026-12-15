@@ -23,7 +23,7 @@ import { toast } from "../state/ui";
 import { useActiveBoard } from "./Presence";
 import { toWorld, camera, FAR_ZOOM } from "../state/camera";
 import { polyline, route, routeSides, tunnelGeometry, typesCompatible, type P } from "./wireGeometry";
-import { allCrossings, publishRoutes, routeNear, routesVersion, unpublishRoutes } from "./routeRegistry";
+import { allCrossings, END_REACH, publishRoutes, routeNear, routeNearEnd, routesVersion, unpublishRoutes } from "./routeRegistry";
 import { cardRects, endPanel, endRect, obstaclesFor, portLayout, portPoint, portSide, sectionEndRect, toneOf } from "./ports";
 import { countRender } from "../state/renders";
 import { parsePairs, pickedCardOf, portWiresSlice, useStoreSlice } from "../state/slices";
@@ -417,9 +417,27 @@ export const PortWires = memo(function PortWires() {
       const e = last;
       if (!e || e.buttons) return;
       const t = e.target as Element | null;
+      // on a lifted wire's own hit area: the wire answers
+      if (t?.closest?.(".pipe-hit")) return;
+      // on a port or a nub: it lifts its own wires and says what's on them
+      if (t?.closest?.(".port, .nub")) {
+        if (foundHover.current) {
+          foundHover.current = null;
+          setHover(null);
+        }
+        return;
+      }
       const onPaper = !!t && (t.classList.contains("section-body") || t.classList.contains("section-cards"));
       const w = toWorld(e.clientX - camera.left, e.clientY - camera.top);
-      const near = onPaper ? routeNear(w, 7 / Math.max(0.05, camera.scale), "ports") : null;
+      const px = 1 / Math.max(0.05, camera.scale);
+      // at or near either of its ends, wherever that lies, a wire comes over the sections and shows its whole path
+      const atEnd = routeNearEnd(w, 10 * px, END_REACH, "ports");
+      if (atEnd) {
+        foundHover.current = atEnd;
+        setHover((h) => (h?.id === atEnd && !h.paper ? h : { id: atEnd, x: w.x, y: w.y }));
+        return;
+      }
+      const near = onPaper ? routeNear(w, 7 * px, "ports") : null;
       if (near) {
         foundHover.current = near;
         setHover((h) => (h?.id === near ? h : { id: near, x: w.x, y: w.y, paper: true }));
