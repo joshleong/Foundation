@@ -108,6 +108,16 @@
   ],
   "cards": [
     {
+      "id": "meeting-pan",
+      "title": "Keep the grid smooth during video calls and screen sharing",
+      "kind": "plan",
+      "milestone": "huddles",
+      "area": "huddles",
+      "status": "review",
+      "body": "Large Grid pans now handle the wheel in one place. Previews start after movement settles, joined audio continues offscreen and the same screen share returns. The lobby and linked team room offer the desktop app before joining. On a local 200-note Grid with two test cameras and a shared screen, the first scripted frame fell from 66.6 to 33.3 ms across five pairs. Browser wheel and drag averaged 58–60 fps on the test GPU. Some frames still ran long. The wider GPU check missed its 60 fps target. Verify on the company Grid across devices. See docs/evidence/2026-12-15_meeting-pan/README.md.",
+      "issue": 385
+    },
+    {
       "id": "grid-meetings",
       "title": "Meet in a section, invite the team, move video with the cursor and replay the call",
       "kind": "plan",

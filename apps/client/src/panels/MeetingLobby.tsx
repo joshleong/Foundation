@@ -1,9 +1,19 @@
 import { useEffect, useState } from "react";
+import { FLOWFORM } from "../backend/line";
+import { inDesktopApp } from "../backend/native";
 import { api } from "../lib/api";
 import type { DeviceChoiceOnJoin, HuddleRoom, RoomView } from "../lib/huddle";
 import { MeetingGlyph } from "./MeetingGlyph";
 import { canRelay } from "../lib/meetingRelay";
 import { CamGlyph, CamOffGlyph, MicGlyph, MicOffGlyph, Portrait } from "./HuddleCall";
+
+export function DesktopDownload() {
+  if (FLOWFORM || inDesktopApp()) return null;
+  const { platform, maxTouchPoints } = navigator;
+  if (!/^Win/.test(platform) && !(/^Mac/.test(platform) && maxTouchPoints < 2)) return null;
+  return <a className="meeting-download" href="https://github.com/joshleong/Foundation/releases/latest" target="_blank" rel="noopener noreferrer"
+    data-tip="Foundation for Windows and Apple silicon Macs · Opens in a new tab">Get the desktop app</a>;
+}
 
 export function MeetingLobby({ name, me, devices, change, compact = false, sample = false, privateRoom = false, invitation }: {
   name: string; me: string; devices: DeviceChoiceOnJoin; change: (v: DeviceChoiceOnJoin) => void; compact?: boolean; sample?: boolean; privateRoom?: boolean; invitation?: React.ReactNode;
@@ -54,7 +64,10 @@ export function MeetingLobby({ name, me, devices, change, compact = false, sampl
           </select>
         </label>
       </div>
-      <p className="meeting-access">{privateRoom ? "Only invited people can join." : "Anyone on this grid can watch and join."}{compact && devices.mic && " " + speech}</p>
+      <p className="meeting-access">
+        <span>{privateRoom ? "Only invited people can join." : "Anyone on this grid can watch and join."}{compact && devices.mic && " " + speech}</span>
+        <DesktopDownload />
+      </p>
     </div>
   );
 }

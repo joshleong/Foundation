@@ -12,6 +12,8 @@ Members of Form Industries ChatForm can read the team notes and completed captio
 
 ## Meet in a section
 
+In a Windows or Mac browser, **Get the desktop app** opens the [latest release](https://github.com/joshleong/Foundation/releases/latest) in a new tab. Look beside the access note before joining, or beside **Open room** on a linked team card. The installers are for Windows x64 and Apple silicon Macs. You can keep using the browser. Opening the download page leaves your meeting where it is.
+
 Add **Huddle** to a section. A meeting starts open to this Grid. Anyone who can open the Grid can see a live room, listen, join and drag their own video onto the Grid. The compact pill stays beside the videos. Click **…** for **Schedule**, **Copy link**, **Notes** and **Archive**. **Transcript** moves the view to the linked transcript card. Escape folds the menu. A scheduled meeting has a transcript card even when no one is there yet.
 
 **Schedule** lets an editor set the time, agenda and email addresses. The invitation preview shows the selected destination, what will be discussed and what the link will open. A shared Foundation HTTPS link opens the Grid and frames the meeting inside its section, including after browser sign-in. A recipient still needs Grid access. A local desktop with a separate ChatForm server can instead share a guest link that opens only the call. To hold a review where everyone works on the Grid, use the same shared Foundation server.
@@ -23,6 +25,8 @@ Add a Huddle in a section and choose **Schedule**, or ask a grid agent to set up
 Use the **Device settings** gear to choose a camera, microphone and, when supported, speaker. You can switch during the call. If a switch fails, the current device stays connected. A person presses Start or Join. Everyone with grid access can watch or listen to a grid huddle. The browser's speech service may send audio off-device when the mic is on. Speech support varies. Type in Notes or on the transcript card when recognition is unavailable. The card follows the latest session. The portal's Archive holds previous sessions. Audio/video recording is a separate action. Move the portal using its card bar. The transcript stays in its section and can be moved independently.
 
 ## Live portals and playback
+
+As you pan, nearby live previews start one at a time after the Grid settles. Once you join, you can move away without leaving the call. The Grid stops drawing the offscreen stage while the call pill keeps playing audio. Choose **Back to the huddle** to see the current cameras and shared screen again.
 
 Drag directly from your own camera onto the grid. The **Drag to grid** handle also opens the placement menu. Escape cancels a drag. The in-call and replay views use the same character roster as the grid. A fallback appears while an avatar loads or when the host has no character for that seat.
 

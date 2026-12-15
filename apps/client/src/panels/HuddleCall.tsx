@@ -49,6 +49,8 @@ export function CallStage({ view, me, inThis, listen, live = [], onScreen = true
   const roster = useRoster();
   const agentNames = useMemo(() => view.agents.map((a) => a.name), [view.agents]);
   const chars = useMemo(() => seats(roster, agentNames), [roster, agentNames]);
+  // Joined audio belongs to HuddlePip. A listener's audio still comes from the tiles.
+  if (inThis && !onScreen && !FLOWFORM) return <div className="huddle-stage" />;
   const senders = view.peers.filter((p) => p.sending);
   const tiles: Tile[] = [
     ...(inThis && view.local ? [{ id: "self", name: me, stream: view.local, self: true, muted: view.muted, camOff: view.camOff, noRec: view.noRec, state: "connected" as const }] : []),
@@ -187,6 +189,7 @@ export function CallVideo({ stream, muted }: { stream: MediaStream; muted: boole
     return () => {
       stream.removeEventListener("addtrack", again);
       stream.removeEventListener("removetrack", again);
+      v.srcObject = null;
     };
   }, [stream]);
   // the sound plays on the speaker chosen in the device chip

@@ -36,7 +36,7 @@ import {
 } from "../state/store";
 import { SectionView } from "./SectionView";
 import { WireLayer } from "./WireLayer";
-import { camera, FAR_ZOOM, publishCamera, publishPointer } from "../state/camera";
+import { camera as viewport, FAR_ZOOM, publishCamera, publishPointer, toWorld } from "../state/camera";
 import { publishGoal } from "../lib/viewAhead";
 import { isNight, onNight } from "@foundation/ui";
 import { TOP_BAR, floorInsets, getUi, useUi } from "../state/ui";
@@ -65,7 +65,6 @@ import { runeHost } from "../rune/host";
 import { hitWorld } from "../rune/scene";
 import { RuneMark, RuneSurface } from "../rune/RuneSurface";
 import { RuneIslands } from "../rune/RuneIslands";
-import { toWorld } from "../state/camera";
 
 /** a boundary's grab area runs the length of the section edge beside it: the sections sit this far in from their tracks */
 const GUTTER_INSET = SECTION_INSET;
@@ -140,7 +139,7 @@ function sectionFocusRect(grid: Parameters<typeof sectionCardRect>[0], s: Parame
   y1 = Math.min(card.y + card.h, Math.max(y1, card.y + 420));
   // the section's tools wait at its top-right corner: keep its full width in the frame unless it's far
   // wider than what it holds (then the cards matter more, and hover finds the tools after a pan)
-  const fitsAtCap = (card.x + card.w - x0) * 1.05 <= camera.width - floorInsets().left - floorInsets().right - 2 * SAFE_GAP;
+  const fitsAtCap = (card.x + card.w - x0) * 1.05 <= viewport.width - floorInsets().left - floorInsets().right - 2 * SAFE_GAP;
   if (fitsAtCap || card.x + card.w - x0 <= (x1 - x0) * 1.6) x1 = card.x + card.w;
   const rect = { x: x0, y: y0, w: x1 - x0, h: y1 - y0 };
   // only tighten when it actually helps
@@ -225,13 +224,8 @@ export function GridViewport({ boardName }: { boardName?: string } = {}) {
   // ----- camera springs -----
   const camera = useMemo(() => new Spring2D(0, 0, presets.camera), []);
   const zoom = useMemo(() => new Spring(0.5, presets.camera), []);
-  /** an instant camera move by screen px (a drag of the grid's near edge rides it: GridGutters) */
-  const panBy = useCallback((dx: number, dy: number) => camera.set(camera.x.value + dx, camera.y.value + dy), [camera]);
-
-  /** while a frame's worth of wheel events is applied at once, the springs' own echoes are held (one write, below) */
   const holdCamera = useRef(false);
   const applyCamera = useCallback(() => {
-    if (holdCamera.current) return;
     const el = worldRef.current;
     if (el) {
       el.style.transform = `translate3d(${camera.x.value}px, ${camera.y.value}px, 0) scale(${zoom.value})`;
@@ -246,6 +240,19 @@ export function GridViewport({ boardName }: { boardName?: string } = {}) {
     publishGoal(camera.x.goal, camera.y.goal, zoom.goal);
     markCamera(containerRef.current, zoom.value);
   }, [camera, zoom]);
+
+  // Publish one complete position to the grid and its video portals, never an intermediate X-only move.
+  const setView = useCallback((x: number, y: number, scale = zoom.value) => {
+    holdCamera.current = true;
+    try {
+      if (scale !== zoom.value) zoom.set(scale);
+      camera.set(x, y);
+    } finally {
+      holdCamera.current = false;
+    }
+    applyCamera();
+  }, [camera, zoom, applyCamera]);
+  const panBy = useCallback((dx: number, dy: number) => setView(camera.x.value + dx, camera.y.value + dy), [camera, setView]);
 
   useEffect(() => {
     // Pan X, pan Y and zoom step in one spring tick. Publish one complete
@@ -679,11 +686,10 @@ export function GridViewport({ boardName }: { boardName?: string } = {}) {
       const bg = bgRef.current;
       const container = containerRef.current;
       if (bg && container) {
-        const r = container.getBoundingClientRect();
-        bg.uniforms.pointerX = e.clientX - r.left;
-        bg.uniforms.pointerY = e.clientY - r.top;
+        bg.uniforms.pointerX = e.clientX - viewport.left;
+        bg.uniforms.pointerY = e.clientY - viewport.top;
         bg.pointerTarget = 1;
-        publishPointer(e.clientX - r.left, e.clientY - r.top);
+        publishPointer(bg.uniforms.pointerX, bg.uniforms.pointerY);
       }
       const d = panDrag.current;
       if (!d.active) return;
@@ -715,9 +721,9 @@ export function GridViewport({ boardName }: { boardName?: string } = {}) {
       d.lastX = e.clientX;
       d.lastY = e.clientY;
       d.lastT = now;
-      camera.set(camera.x.value + dx, camera.y.value + dy);
+      panBy(dx, dy);
     },
-    [camera, endPan],
+    [panBy, endPan],
   );
 
   const onPointerUp = useCallback(() => {
@@ -747,15 +753,8 @@ export function GridViewport({ boardName }: { boardName?: string } = {}) {
     if (!p) return;
     if (p.raf) cancelAnimationFrame(p.raf);
     wheelFrame.current = null;
-    holdCamera.current = true;
-    try {
-      if (p.s !== zoom.value) zoom.set(p.s);
-      camera.set(p.x, p.y);
-    } finally {
-      holdCamera.current = false;
-    }
-    applyCamera();
-  }, [camera, zoom, applyCamera]);
+    setView(p.x, p.y, p.s);
+  }, [setView]);
   const pendingWheel = useCallback(() => {
     let p = wheelFrame.current;
     if (!p) {
@@ -778,8 +777,8 @@ export function GridViewport({ boardName }: { boardName?: string } = {}) {
       // panning the grid ends a card's use, so it can't catch the wheel as it slides under the pointer;
       // a zoom keeps the card under the pointer, so a terminal or a desktop in use keeps the keys
       if (!zooming) releaseCard();
-      const r = container.getBoundingClientRect();
       if (zooming) {
+        const r = container.getBoundingClientRect();
         const cx = e.clientX - r.left;
         const cy = e.clientY - r.top;
         // trackpad pinch arrives as small ctrl-wheel deltas: follow the fingers 1:1;

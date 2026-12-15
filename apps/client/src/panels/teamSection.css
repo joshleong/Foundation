@@ -1,5 +1,6 @@
 /* The Grid and the shared room carry the same people and words. */
 .team-example {
+  container: meeting / inline-size;
   max-width: calc(16 * var(--h-bar));
   padding: var(--space-3);
   border-radius: var(--radius-pane);
@@ -109,6 +110,10 @@
   inset: 0;
   margin: auto;
 }
+.team-room.grid:not(.floating) {
+  left: 0;
+  top: 0;
+}
 .team-room.grid.floating {
   right: var(--space-4);
   bottom: calc(2 * var(--h-bar));
@@ -132,7 +137,17 @@
 }
 .team-room .team-auth { position:relative; overflow:auto; }
 .team-room .team-auth .chat-signin { min-height: 100%; }
+.team-strip:has(.meeting-download) > span {
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+@container meeting (max-width: 500px) {
+  .team-strip:has(.meeting-download) .team-people { display: none; }
+}
 @container meeting (max-width: 370px) {
   .team-people { display:none; }
   .team-strip > span { white-space: normal; }
+  .team-strip:has(.meeting-download) { flex-wrap: wrap; }
+  .team-strip:has(.meeting-download) > span { flex-basis: 100%; }
+  .team-strip:has(.meeting-download) > button { margin-inline-start: auto; }
 }

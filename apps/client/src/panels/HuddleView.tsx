@@ -29,6 +29,7 @@ import { goChat } from "../lib/place";
 import { activeBoard } from "../sync/board";
 import { askAgent, toast } from "../state/ui";
 import { useOnScreen } from "./PanelView";
+import { useCalmAdmit } from "../lib/calm";
 import { CallControls, CallStage, MicGlyph, MicOffGlyph } from "./HuddleCall";
 import { LatestReplay, ReplayClockButton } from "./ReplayView";
 import { MeetingReplay } from "./MeetingReplay";
@@ -151,7 +152,6 @@ function GridTranscript({ portal }: { portal: string }) {
 
 function Portal({ panel }: { panel: PanelMeta }) {
   const host = useRef<HTMLDivElement>(null);
-  const onScreen = useOnScreen(host, 0.25);
   const board = activeBoard();
   const boardId = board?.boardId ?? "company";
   const me = board?.user.name ?? "me";
@@ -160,6 +160,7 @@ function Portal({ panel }: { panel: PanelMeta }) {
   const fromChat = panel.home === "chat";
   const joined = useJoinedRoom();
   const inThis = joined?.huddleId === where.huddleId && joined.board === where.board;
+  const onScreen = useOnScreen(host, inThis && !FLOWFORM ? 0 : 0.25);
   const live = panel.huddle?.people ?? [];
   const grid = !FLOWFORM && !fromChat;
   const privateRoom = grid && panel.meeting?.private === true;
@@ -189,7 +190,9 @@ function Portal({ panel }: { panel: PanelMeta }) {
   const [watch, setWatch] = useState<HuddleRoom | null>(null);
   const restricted = privateRoom && access?.path === path ? access.room : undefined;
   const previewLive = privateRoom ? Boolean(restricted?.people.length || restricted?.liveSince) : sharedLive;
-  const shouldWatch = onScreen && !inThis && (previewLive || !!startedReview) && !locked;
+  const canWatch = onScreen && !inThis && !locked;
+  const admitted = useCalmAdmit(!FLOWFORM && canWatch && previewLive && !startedReview);
+  const shouldWatch = canWatch && (!!startedReview || (FLOWFORM ? previewLive : admitted));
   useEffect(() => {
     if (!shouldWatch) return;
     const r = new HuddleRoom(where.board, where.huddleId, false, { name: me });

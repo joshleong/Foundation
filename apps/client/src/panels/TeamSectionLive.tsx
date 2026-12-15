@@ -6,12 +6,14 @@ import { ChatSignIn } from "../chat/ChatServer";
 import { FLOWFORM } from "../backend/line";
 import { ApiError } from "../backend/errors";
 import { openExternal } from "../utils/media";
+import { camera, onCamera } from "../state/camera";
 import { getState, requestSnap } from "../state/store";
 import { activeBoard } from "../sync/board";
 import { goGrid } from "../lib/place";
 import { grids, openGrid } from "../lib/grids";
 import { listenTeamLink } from "../shell/teamLink";
 import { MeetingGlyph } from "./MeetingGlyph";
+import { DesktopDownload } from "./MeetingLobby";
 import { openTeamSection, sectionPath, sectionRequest, teamPicture, teamRoute, teamStatus, type Person, type SectionSnapshot } from "./teamSection";
 import type { Invitation, InvitationProfile } from "./MeetingReceipt";
 import "./teamSection.css";
@@ -134,7 +136,7 @@ function TeamTranscript({snapshot}:{snapshot:SectionSnapshot}) {
   </section>;
 }
 
-function TeamStrip({snapshot, problem, clientId, sample = false}:{sample?:boolean} & View) {
+function TeamStrip({snapshot, problem, clientId, transcript, sample = false}:{sample?:boolean; transcript?:boolean} & View) {
   const peers = snapshot?.peers ?? [];
   const label = snapshot ? teamStatus(snapshot, clientId) : problem || "Checking the room…";
   return <div className="team-strip">
@@ -142,11 +144,15 @@ function TeamStrip({snapshot, problem, clientId, sample = false}:{sample?:boolea
       {peers.map(p => <Photo key={p.id} person={p} />)}
     </div>}
     <span role="status" title={label} className={peers.length ? "is-live" : ""}>{label}</span>
+    {!transcript && !clientId && <DesktopDownload />}
     <button type="button" className="f-pill is-accent" onClick={sample ? undefined : openTeamSection}>
       Open room <MeetingGlyph name="next"/>
     </button>
   </div>;
 }
+
+let refreshAnchor: (() => void) | undefined;
+function anchorChanged() { refreshAnchor?.(); }
 
 export function TeamSectionLive({portal,transcript,children}:{
   portal:string; transcript:boolean; receipt?:Invitation; children:ReactNode;
@@ -156,8 +162,8 @@ export function TeamSectionLive({portal,transcript,children}:{
   const snapshot = state.snapshot?.me.id === account ? state.snapshot : undefined;
   return <>
     {transcript && snapshot ? <TeamTranscript snapshot={snapshot}/> : children}
-    {onTeamServer && <div data-team-anchor={transcript ? undefined : portal}>
-      <TeamStrip {...state} snapshot={snapshot} problem={sessionChanged ? "Reload to refresh your sign-in" : account ? state.problem : "Sign in to ChatForm for live updates"}/>
+    {onTeamServer && <div ref={transcript ? undefined : anchorChanged} data-team-anchor={transcript ? undefined : portal}>
+      <TeamStrip {...state} transcript={transcript} snapshot={snapshot} problem={sessionChanged ? "Reload to refresh your sign-in" : account ? state.problem : "Sign in to ChatForm for live updates"}/>
     </div>}
   </>;
 }
@@ -306,20 +312,69 @@ export function TeamSectionHost() {
   useLayoutEffect(() => {
     const el = panel.current;
     if (!el || mode !== "grid") return;
-    let handle = 0;
-    const fit = () => {
-      const rect = document.querySelector("[data-team-anchor]")?.closest(".meeting-stack")?.getBoundingClientRect();
-      const dock = rect && rect.width >= 390 && rect.height >= 330 && rect.left > 0 && rect.top > 40 &&
-        rect.right <= innerWidth && rect.bottom < innerHeight;
-      el.classList.toggle("floating",!dock);
-      if (dock) {
-        const next = "left:"+rect.x+"px;top:"+rect.y+"px;width:"+rect.width+"px;height:"+rect.height+"px";
-        if (el.getAttribute("style") !== next) el.setAttribute("style",next);
-      } else el.removeAttribute("style");
-      handle = requestAnimationFrame(fit);
+    let rect: DOMRect | undefined;
+    let docked: DOMRect | undefined;
+    let measuredAt = { ...camera };
+    const place = () => {
+      const dx = camera.x - measuredAt.x + camera.left - measuredAt.left;
+      const dy = camera.y - measuredAt.y + camera.top - measuredAt.top;
+      const next = rect && rect.width >= 390 && rect.height >= 330 && rect.left + dx > 0 && rect.top + dy > 40 &&
+        rect.right + dx <= innerWidth && rect.bottom + dy < innerHeight ? rect : undefined;
+      el.classList.toggle("floating", !next);
+      if (next) {
+        if (docked?.width !== next.width) el.style.width = next.width + "px";
+        if (docked?.height !== next.height) el.style.height = next.height + "px";
+        el.style.transform = `translate3d(${next.x + dx}px,${next.y + dy}px,0)`;
+      } else if (docked) el.removeAttribute("style");
+      docked = next;
     };
-    fit();
-    return () => {cancelAnimationFrame(handle); el.removeAttribute("style");};
+
+    // Only the card and its parents below the camera can move it in world space.
+    let frame = 0;
+    const path: Element[] = [];
+    const schedule = () => { frame ||= requestAnimationFrame(measure); };
+    const moves = new MutationObserver(schedule);
+    const sizes = new ResizeObserver(schedule);
+    const clear = () => {
+      moves.disconnect();
+      sizes.disconnect();
+      for (const node of path) node.removeEventListener("scroll", schedule);
+      path.length = 0;
+    };
+    function measure() {
+      frame = 0;
+      if (!path.length) {
+        let node = document.querySelector("[data-team-anchor]")?.closest(".meeting-stack");
+        while (node && !node.classList.contains("world")) {
+          path.push(node);
+          moves.observe(node, { attributeFilter: ["style", "class", "hidden"] });
+          node.addEventListener("scroll", schedule);
+          node = node.parentElement;
+        }
+        if (path.length) sizes.observe(path[0]);
+      }
+      rect = path[0]?.getBoundingClientRect();
+      measuredAt = { ...camera };
+      place();
+      if (path.some(node => node.getAnimations().some(a =>
+        a.playState === "running" && a.effect?.getTiming().iterations !== Infinity
+      ))) schedule();
+    }
+    refreshAnchor = () => { clear(); schedule(); };
+    const off = onCamera(() => {
+      if (!rect) return;
+      if (camera.scale !== measuredAt.scale) schedule();
+      else place();
+    });
+    measure();
+    return () => {
+      refreshAnchor = undefined;
+      off();
+      clear();
+      cancelAnimationFrame(frame);
+      el.removeAttribute("style");
+      el.classList.remove("floating");
+    };
   },[mode]);
   if (mode === "closed" || FLOWFORM) return null;
   return <section className={"team-room f-paper " + mode} ref={panel} role="dialog" aria-label="Form Industries meetings">

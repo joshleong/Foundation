@@ -1,0 +1,226 @@
+{
+  "setup": "Edge, 60 Hz, RTX 5080, 1440 × 900 CSS pixels at 2×. Local production builds. 200 notes, two browser contexts on one machine. Each sample is 120 animation frames with a wheel event per frame, max travel 300 CSS px. Two synthetic 640 × 360 cameras, sharing adds a synthetic 1280 × 720 screen over WebRTC. WebRTC negotiates received resolution.",
+  "units": "fps from rAF intervals, first/p95/maximum in ms, slow counts intervals over 34 ms, styleMs is time spent recalculating styles over the entire sample. sharing = 1 during screen share. Each pair checked audio and video on return. Every run passed.",
+  "samples": [
+    {
+      "variant": "before",
+      "run": 1,
+      "sharing": 0,
+      "fps": 30.9,
+      "first": 66.5,
+      "p95": 33.4,
+      "maximum": 66.5,
+      "slow": 1,
+      "styleMs": 89
+    },
+    {
+      "variant": "before",
+      "run": 1,
+      "sharing": 1,
+      "fps": 29.1,
+      "first": 66.5,
+      "p95": 33.4,
+      "maximum": 99.9,
+      "slow": 3,
+      "styleMs": 84
+    },
+    {
+      "variant": "after",
+      "run": 1,
+      "sharing": 0,
+      "fps": 32.3,
+      "first": 33.2,
+      "p95": 33.4,
+      "maximum": 49.9,
+      "slow": 1,
+      "styleMs": 43
+    },
+    {
+      "variant": "after",
+      "run": 1,
+      "sharing": 1,
+      "fps": 29.6,
+      "first": 33.3,
+      "p95": 33.4,
+      "maximum": 100,
+      "slow": 1,
+      "styleMs": 18
+    },
+    {
+      "variant": "before",
+      "run": 2,
+      "sharing": 0,
+      "fps": 30,
+      "first": 33.2,
+      "p95": 33.4,
+      "maximum": 33.4,
+      "slow": 0,
+      "styleMs": 69
+    },
+    {
+      "variant": "before",
+      "run": 2,
+      "sharing": 1,
+      "fps": 29.3,
+      "first": 66.6,
+      "p95": 33.4,
+      "maximum": 99.9,
+      "slow": 2,
+      "styleMs": 99
+    },
+    {
+      "variant": "after",
+      "run": 2,
+      "sharing": 0,
+      "fps": 30,
+      "first": 33.2,
+      "p95": 33.4,
+      "maximum": 33.5,
+      "slow": 0,
+      "styleMs": 39
+    },
+    {
+      "variant": "after",
+      "run": 2,
+      "sharing": 1,
+      "fps": 29.8,
+      "first": 33.3,
+      "p95": 33.4,
+      "maximum": 66.5,
+      "slow": 1,
+      "styleMs": 19
+    },
+    {
+      "variant": "before",
+      "run": 3,
+      "sharing": 0,
+      "fps": 31.1,
+      "first": 66.5,
+      "p95": 33.4,
+      "maximum": 66.6,
+      "slow": 2,
+      "styleMs": 91
+    },
+    {
+      "variant": "before",
+      "run": 3,
+      "sharing": 1,
+      "fps": 29.1,
+      "first": 66.6,
+      "p95": 33.4,
+      "maximum": 99.9,
+      "slow": 3,
+      "styleMs": 90
+    },
+    {
+      "variant": "after",
+      "run": 3,
+      "sharing": 0,
+      "fps": 31.5,
+      "first": 33.2,
+      "p95": 33.4,
+      "maximum": 33.5,
+      "slow": 0,
+      "styleMs": 38
+    },
+    {
+      "variant": "after",
+      "run": 3,
+      "sharing": 1,
+      "fps": 29.8,
+      "first": 33.3,
+      "p95": 33.4,
+      "maximum": 66.6,
+      "slow": 1,
+      "styleMs": 17
+    },
+    {
+      "variant": "before",
+      "run": 4,
+      "sharing": 0,
+      "fps": 29.8,
+      "first": 33.3,
+      "p95": 33.4,
+      "maximum": 66.6,
+      "slow": 1,
+      "styleMs": 67
+    },
+    {
+      "variant": "before",
+      "run": 4,
+      "sharing": 1,
+      "fps": 29.6,
+      "first": 33.3,
+      "p95": 33.4,
+      "maximum": 66.7,
+      "slow": 2,
+      "styleMs": 69
+    },
+    {
+      "variant": "after",
+      "run": 4,
+      "sharing": 0,
+      "fps": 30,
+      "first": 33.2,
+      "p95": 33.4,
+      "maximum": 33.5,
+      "slow": 0,
+      "styleMs": 44
+    },
+    {
+      "variant": "after",
+      "run": 4,
+      "sharing": 1,
+      "fps": 29.6,
+      "first": 33.3,
+      "p95": 33.4,
+      "maximum": 99.9,
+      "slow": 1,
+      "styleMs": 18
+    },
+    {
+      "variant": "before",
+      "run": 5,
+      "sharing": 0,
+      "fps": 29.6,
+      "first": 66.7,
+      "p95": 33.4,
+      "maximum": 66.7,
+      "slow": 2,
+      "styleMs": 90
+    },
+    {
+      "variant": "before",
+      "run": 5,
+      "sharing": 1,
+      "fps": 29.1,
+      "first": 99.8,
+      "p95": 33.4,
+      "maximum": 99.8,
+      "slow": 2,
+      "styleMs": 102
+    },
+    {
+      "variant": "after",
+      "run": 5,
+      "sharing": 0,
+      "fps": 30,
+      "first": 33.3,
+      "p95": 33.4,
+      "maximum": 33.4,
+      "slow": 0,
+      "styleMs": 33
+    },
+    {
+      "variant": "after",
+      "run": 5,
+      "sharing": 1,
+      "fps": 29.8,
+      "first": 33.2,
+      "p95": 33.4,
+      "maximum": 66.6,
+      "slow": 1,
+      "styleMs": 17
+    }
+  ]
+}

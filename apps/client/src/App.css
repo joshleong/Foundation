@@ -68,8 +68,12 @@ body.resizing-v {
 
 /* a trackpad's stream of wheel events is the grid's from first to last (GridViewport, lib/wheel.ts): what
    slides under the fingers takes no pointer, lights nothing and catches nothing until the stream ends */
-.grid-viewport.wheeling .world * {
-  pointer-events: none !important;
+.grid-viewport.wheeling > .world-mask::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  pointer-events: auto;
 }
 
 .gl-bg {
