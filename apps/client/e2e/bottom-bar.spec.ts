@@ -101,7 +101,7 @@ test("the top bar's right end is the tools; the bottom bar is search at the left
   await settle(admin, 300);
   await admin.screenshot({ path: `${SHOTS}/01b_customise.png` });
   await admin.locator(".context-menu").getByRole("button", { name: /Back to the default bar/ }).click();
-  expect(await ids("bar")).toEqual(["note", "table", "media", "map", "app", "slack"]);
+  await expect.poll(() => ids("bar")).toEqual(["note", "table", "media", "map", "app", "slack"]);
   expect(await ids("fav")).toEqual([]);
   // the tools for where you are change with it: the grid far out, a section in use, a card picked
   const place = () => hud.locator("[data-place-tool]").evaluateAll((els) => els.map((e) => e.getAttribute("data-place-tool")));
@@ -115,7 +115,7 @@ test("the top bar's right end is the tools; the bottom bar is search at the left
   expect(await place()).toEqual(["float", "neuron", "full"]);
   await admin.evaluate(() => (window as any).__foundation.setState({ focusLevel: "section", activeObjectId: null }));
   await settle(admin, 300);
-  expect(await place()).toEqual(["tools", "neuron", "frame"]);
+  expect(await place()).toEqual(["tools", "neuron", "lay-grid", "lay-flow", "lay-free", "frame"]);
   // a tap of Space: the grid's council, its line to all of them out with the caret in it (the bar's Ask line was here)
   await admin.mouse.click(20, 400);
   await admin.keyboard.press("Space");
@@ -218,6 +218,7 @@ test("a section's council: one silhouette at the section's right, by its Council
   await admin.evaluate((id) => (window as unknown as { __foundation: Store }).__foundation.setState({ snapRequest: { kind: "section", id, nonce: Math.random() } }), sid);
   await settle(admin, 900);
   await card.hover();
+  if ((await card.getAttribute("data-chrome")) !== "open") await card.locator("[data-sec-menu]").click();
   await card.locator(".sec-council").first().click();
   const council = card.locator(".council.is-section");
   await expect(council).toBeVisible();
