@@ -975,8 +975,20 @@ export function GridViewport({ boardName }: { boardName?: string } = {}) {
   const getScale = useCallback(() => zoom.value, [zoom]);
 
   // far out or not, for the tool pill's tools for the place (shell/gridTools.ts): a render only when it crosses
+  // (setting the value it already has still runs this component once more before React lets go, so the crossing is
+  // told here: a press, which settles the zoom where it was, costs no render)
   const [far, setFar] = useState(() => zoom.goal < FAR_ZOOM);
-  useEffect(() => zoom.onChange((v: number) => setFar(v < FAR_ZOOM)), [zoom]);
+  const farNow = useRef(far);
+  useEffect(
+    () =>
+      zoom.onChange((v: number) => {
+        const next = v < FAR_ZOOM;
+        if (next === farNow.current) return;
+        farNow.current = next;
+        setFar(next);
+      }),
+    [zoom],
+  );
 
   const zoomAroundCenter = useCallback(
     (factor: number) => {

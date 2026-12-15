@@ -595,7 +595,9 @@ html[data-theme="room"] .window-controls:not(.f-day, .is-demo) .win-btn.is-close
   gap: var(--space-3);
   width: 100%;
   min-width: 0;
-  margin: calc(-1 * var(--space-2)) 0;
+  /* its padding is outside the foot's inset on the left too, so the avatar's edge stays on the Settings icon's
+     (DESIGN, Side menu, 2026-11-18) */
+  margin: calc(-1 * var(--space-2)) 0 calc(-1 * var(--space-2)) calc(-1 * var(--space-2));
   padding: var(--space-2);
   border: 0;
   border-radius: var(--radius-pane);
@@ -1983,7 +1985,9 @@ body.is-carrying * {
 .tool-btn.is-empty {
   color: var(--color-dim);
 }
-/* the room narrows (a council at the right, a small window): the favourites go first, then the zoom-out mark */
+/* the room narrows (a council or a pane at the right, a small window): the favourites go first; then a section's
+   three layout picks fold to the one in force (the others are a right-click on the section away); then the zoom-out
+   mark goes and the tools draw closer; last, the pick in force goes too. The bar never runs under what is beside it. */
 @container hud (max-width: 760px) {
   .hud .tool-run.is-favs,
   .hud .tool-run.is-favs + .tool-sep,
@@ -1991,12 +1995,22 @@ body.is-carrying * {
     display: none;
   }
 }
-@container hud (max-width: 600px) {
+@container hud (max-width: 740px) {
+  .hud [data-place-tool^="lay-"]:not(.is-on) {
+    display: none;
+  }
+}
+@container hud (max-width: 664px) {
   .hud .rune-mark {
     display: none;
   }
   .hud .tool-btn {
     width: 32px;
+  }
+}
+@container hud (max-width: 624px) {
+  .hud [data-place-tool^="lay-"] {
+    display: none;
   }
 }
 /* search as a window right above the bar's search pill (SearchPane.tsx, mode "pop"); the pin moves it to the right */
