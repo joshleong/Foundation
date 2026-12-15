@@ -18,7 +18,6 @@ import { cardOf, fullscreenCard, installCardUse, modHeld } from "../lib/cardUse"
 
 import { installGridKeys } from "../lib/gridUndo";
 import { installCardClipboard } from "../lib/cardClipboard";
-import { RemoteSetupNudge } from "./RemoteSetupNudge";
 import { DetailPane } from "./DetailPane";
 import { Council, CouncilPreload } from "../characters/Council";
 import { AgentInfoPane } from "../characters/AgentInfo";
@@ -404,7 +403,6 @@ export function Shell({ user, route, titleActive = true }: { user: UserInfo; rou
       <TeamSectionHost />
       <UploadTray />
       <Toast />
-      <RemoteSetupNudge />
       <PingHost />
       <ShareHost me={user} />
       <AgentProfileHost user={user} />

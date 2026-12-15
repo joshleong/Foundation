@@ -90,7 +90,7 @@ test("only a person with write access can confirm bounded turns in an empty meet
   process.env.FOUNDATION_KOKORO = "0";
   await assert.rejects(post(input), { status: 503 });
   process.env.FOUNDATION_KOKORO = "1";
-  assert.deepEqual(huddleArchive(board, portal), []);
+  assert.deepEqual(huddleArchive(ada, board, portal), []);
   const human = connect(true);
   await assert.rejects(post(input), { status: 409 });
   human.ws.emit("close");

@@ -98,7 +98,7 @@ test("a grid meeting is a single draft and one transcript, with a person's exact
   a.emit("close");
   b.emit("close");
   const read = await request(viewer, undefined, "/transcript");
-  assert.deepEqual(read.session.lines.filter((l) => /airflow|will test/.test(l.text)).map((l) => l.speaker), ["Maya", "Eli"]);
+  assert.deepEqual(read.session.lines.filter((l) => /airflow|will test/.test(l.text)).map((l) => l.speaker), ["Maya"]);
   await assert.rejects(request(outsider, undefined, "/transcript"), { status: 404 });
 });
 
@@ -147,4 +147,87 @@ test("a section is open by default, private drafts restrict the audience and onl
     "hs_closed_private", id, boardId, 1, 2, "[]");
   await assert.rejects(revise({ request_id: "publish", private: false }), { status: 409 });
   await assert.rejects(revise({ request_id: "more", attendees: [other.email] }), { status: 409 });
+});
+
+test("meeting requests survive concurrent retries and a fresh process with one draft revision", async () => {
+  const { spawnSync } = await import("node:child_process");
+  const { one } = await import("../src/db.ts");
+  const user = upsertUser("retry@example.test", "Retry");
+  const board = createBoardRow("Durable scheduling");
+  const section = editBoard(board, "system", doc => appendSection(doc, "Review").id);
+  const ctx = { boardId: board, userId: user.id, actor: "Builder" };
+  const input = { section, name: "Durable review", starts_at: "2090-01-01T09:00:00-10:00", request_id: "durable-review" };
+  const schedule = () => runTool(ctx, "schedule_meeting", input);
+  const results = await Promise.all([schedule(), schedule(), schedule()]);
+  assert.deepEqual(results[1], results[0]);
+  assert.deepEqual(results[2], results[0]);
+  assert.equal(boardMaps(getBoard(board).doc).objects.size, 2);
+  const first = results[0] as { id: string; revision: string };
+  const revision = JSON.parse(one<{ draft: string }>("select draft from grid_meetings where board=? and portal=?", board, first.id)!.draft).revision;
+  assert.equal(first.revision, revision);
+  assert.deepEqual(await schedule(), first);
+  closeBoards();
+  const script = `const { runTool } = await import(${JSON.stringify(new URL("../src/tools.ts", import.meta.url).href)}); const { closeBoards } = await import(${JSON.stringify(new URL("../src/boards.ts", import.meta.url).href)}); console.log(JSON.stringify(await runTool(${JSON.stringify(ctx)}, "schedule_meeting", ${JSON.stringify(input)}))); closeBoards();`;
+  const child = spawnSync(process.execPath, ["--import", "tsx", "--input-type=module", "-e", script], { encoding: "utf8", timeout: 60000, windowsHide: true });
+  assert.equal(child.status, 0, child.stderr);
+  assert.deepEqual(JSON.parse(child.stdout.trim()), first);
+  assert.equal(boardMaps(getBoard(board).doc).objects.size, 2);
+  assert.equal(JSON.parse(one<{ draft: string }>("select draft from grid_meetings where board=? and portal=?", board, first.id)!.draft).revision, revision);
+});
+
+test("a lost calendar create response reconciles a matching event without another insert", async () => {
+  const user = upsertUser("maya@example.test", "Maya");
+  const board = createBoardRow("Calendar reconciliation");
+  const section = editBoard(board, "system", doc => appendSection(doc, "Review").id);
+  const meeting = await runTool({ boardId: board, userId: user.id, actor: "Builder" }, "schedule_meeting", {
+    section, name: "Reconcile review", starts_at: "2090-04-01T09:00:00-10:00", attendees: ["guest@example.test"], request_id: "reconcile",
+  }) as { id: string; link: string; revision: string };
+  const token = createSession(user.id, 60000, "app");
+  const request = async (send = false) => {
+    const path = `/api/boards/${board}/meetings/${meeting.id}${send ? "/send" : ""}`;
+    const route = router.match(send ? "POST" : "GET", path)!;
+    const body = { request_id: "send-reconcile", confirm: true, revision: meeting.revision, link: meeting.link };
+    const req = Object.assign(Readable.from(send ? [Buffer.from(JSON.stringify(body))] : []), {
+      params: route.params, headers: { authorization: "Bearer " + token }, query: new URLSearchParams(),
+    }) as unknown as Req;
+    return await route.handler(req, {} as never) as { sentAt: number | null };
+  };
+  for (const k of ["CLIENT_ID", "CLIENT_SECRET", "REFRESH_TOKEN"]) process.env["GOOGLE_CALENDAR_" + k] = "stand-in";
+  let event: any;
+  let inserts = 0, posts = 0, gets = 0;
+  let mismatch = "";
+  mock.method(globalThis, "fetch", async (url: string, options: RequestInit) => {
+    if (url === "https://oauth2.googleapis.com/token") return Response.json({ access_token: "stand-in" });
+    if (options.method === "POST") {
+      posts++;
+      const next = JSON.parse(String(options.body));
+      if (!event) { event = next; inserts++; throw new Error("response lost after insert"); }
+      assert.equal(next.id, event.id);
+      return new Response(null, { status: 409 });
+    }
+    gets++;
+    assert.equal(options.method, "GET");
+    assert.equal(url, `https://www.googleapis.com/calendar/v3/calendars/primary/events/${event.id}`);
+    const copy = structuredClone(event);
+    if (mismatch === "summary") copy.summary = "Different review";
+    if (mismatch === "start") copy.start.dateTime = "2090-04-02T19:00:00Z";
+    if (mismatch === "end") copy.end.dateTime = "2090-04-02T19:30:00Z";
+    if (mismatch === "attendees") copy.attendees = [{ email: "other@example.test" }];
+    return Response.json(copy);
+  });
+  await assert.rejects(request(true), { status: 502 });
+  assert.equal((await request()).sentAt, null);
+  for (const field of ["summary", "start", "end", "attendees"]) {
+    mismatch = field;
+    await assert.rejects(request(true), { status: 502 });
+    assert.equal((await request()).sentAt, null);
+  }
+  mismatch = "";
+  const sent = await request(true);
+  assert.ok(sent.sentAt);
+  const attempted = posts;
+  assert.deepEqual(await request(true), sent);
+  assert.equal(posts, attempted);
+  assert.equal(inserts, 1);
+  assert.equal(gets, 5);
 });

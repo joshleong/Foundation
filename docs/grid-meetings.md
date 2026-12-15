@@ -40,6 +40,7 @@ Stop recording and let each browser finish uploading before closing it. After ev
 
 - With an OpenAI key and model configured in Settings → Agents, choose Council → Add agent → ChatGPT → Name → Use Codex for meetings. That sets the alias Codex and selects Builder. The seat uses the team's configured OpenAI model. It has no connection to a particular Codex desktop session.
 - In the portal choose Invite an agent → Codex. Recent transcript lines go to OpenAI for spoken answers. Address the agent by name. With one participant and one agent, the agent can respond without a mention. The spoken path has no tools. Use the grid builder to change the grid.
+- Meeting voices use API runtimes with only the current transcript: no prior agent history or grid pictures. T3 and Claude Code refuse spoken turns.
 - The board tool `schedule_meeting` requires `name`, `starts_at` (ISO with offset) and `request_id`. Optional fields are `section`, `duration_minutes` (5–720, default 30), `attendees` (up to 40 emails) and `huddle` for an existing grid portal. Reuse the request ID for a retry. The result includes `id`, `transcript`, `section`, `link` and draft status. The tool never sends. Use `huddle_transcript` with the portal id to read the archive. Use `open_huddle` for an unscheduled call.
 
 ## Speech on the Foundation host
@@ -71,7 +72,7 @@ On a shared HTTPS deployment an editor can download an .ics draft and invite gue
 | GOOGLE_CALENDAR_CLIENT_SECRET | OAuth application secret |
 | GOOGLE_CALENDAR_REFRESH_TOKEN | Organizer's refresh token for that client |
 
-The organizer reviews guests and confirms sending. Google creates one event on the authorized primary calendar with guest notifications enabled. Change a sent event in Google Calendar. Creating a new draft for the same sent portal is blocked. If Google did not confirm a send, check the calendar before retrying. A calendar invitation does not add someone to a restricted grid.
+The organizer reviews guests and confirms sending. Google creates one event on the authorized primary calendar with guest notifications enabled. Change a sent event in Google Calendar. Creating a new draft for the same sent portal is blocked. After a lost response, a retry reads the deterministic event and confirms delivery only if its title, times, guests and grid link match the approved draft. A mismatch stays unconfirmed. A calendar invitation does not add someone to a restricted grid.
 
 ## Joining and getting connected
 
@@ -92,3 +93,7 @@ The relay needs a secure context with WebCodecs and audio and video track proces
 - GET the same path plus `/transcript` returns the latest grid session's start and lines for an authorized grid reader. No ChatForm rooms or recordings. The timeline stores the original section and each move during a call. Older calls lack those records and fall back to the current section.
 
 Google references are [Calendar events.insert](https://developers.google.com/workspace/calendar/api/v3/reference/events/insert) and [OAuth for web servers](https://developers.google.com/identity/protocols/oauth2/web-server).
+
+Grid viewers can follow a meeting they have access to and read its transcript. Adding lines or starting a Grid session requires a signed-in writer. An admitted ChatForm guest can speak and type while their host is present. Guest access ends with the host.
+
+Scheduling retries with the same board, person and request ID return the original portal, transcript and draft revision, including after a restart. See the [server regression checks](evidence/2026-12-13_grid-meetings-repairs/NOTES.md).
