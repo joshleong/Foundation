@@ -1769,6 +1769,8 @@ An app can also publish `/.well-known/foundation.json` (`{name, description, mcp
 
 ## 3. Feature status
 
+**ChatForm and team video on localhost (2026-12-15, Review).** On the local sign-in page, choose **Team chat and video** to use the Form Industries ChatForm server on Vercel. The browser keeps the choice in the existing ChatForm setting. Foundation signs in through Flowform. If ChatForm needs its own Google confirmation, match the two codes before approving. In ChatForm, **Meetings** opens the team room with the same ChatForm account. The room starts with camera and mic off. Local Grids and files stay on the Foundation server. [Browser checks](docs/evidence/2026-12-15_localhost-chat/NOTES.md).
+
 **One team room on the web and Grid (2026-12-14, Review).** The [team link](https://foundation-chatserver.vercel.app/grid/company/meetings) opens a section with a local camera preview. Open in Foundation targets the same conversation. A linked meeting shows the ChatForm roster and transcript on the Grid. The call can stay in the meeting card while the Grid moves. Invitations show the date, discussion, guests, replies and section link. [Screens and checks](docs/evidence/2026-12-14_shared-grid/NOTES.md).
 
 **Invitation snapshots and agent reviews (2026-12-14, Review).** Choose Set up a meeting in the command bar. The preview can import a Google Calendar event for the team room or a checklist from another Grid. The organizer can see the imported replies on the card. Agent review reads a prepared exchange with two local voices, records it without a participant’s devices and plays it from the meeting or timeline. [Design and checks](docs/evidence/2026-12-14_agent-review/NOTES.md).
@@ -2173,6 +2175,8 @@ Every integration is off until its key exists; the server always starts. Copy `.
 ---
 
 ## 7. Known issues
+
+**Testing the shared room from localhost (2026-12-15).** The deployed Google handoff and pending response worked from localhost. Confirmation and the room roster used test accounts in the browser check. The hosted room rendered a simulated camera preview. A signed-in team member still needs to check message delivery and a video call with a colleague on another network. See [the team room](https://foundation-chatserver.vercel.app/grid/company/meetings).
 
 **JetKVM (2026-12-14).** Browser checks used a simulated JetKVM in day and night. The office device, its sign-in and keyboard, video and mouse control in the packaged app still need a hardware check. See [browser captures](docs/evidence/2026-12-14_jetkvm/).
 

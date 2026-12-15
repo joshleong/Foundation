@@ -2902,34 +2902,57 @@
 
 /* ---------- ChatForm on a chat server of its own (chat/ChatServer.tsx, settings/ChatServerSetting.tsx) ---------- */
 
-/* the Chat tab until this device is signed in there: the empty state's column, with the sign-in under it */
-.chat-signin strong {
-  color: var(--color-frost);
-  font-weight: 600;
+.chat-signin-page {
+  position: relative;
+  display: flex;
+  flex: 1;
+  min-height: 0;
+  overflow: hidden;
+}
+.chat-signin {
+  box-sizing: border-box;
+  width: 100%;
+  max-width: calc(var(--space-7) * 13);
+  min-height: 0;
+  overflow: auto;
+  overflow-wrap: anywhere;
+  justify-content: safe center;
+  align-items: stretch;
+}
+.chat-signin h2 {
+  font-size: var(--text-24);
+  letter-spacing: -0.02em;
 }
 .chat-signin-acts {
   display: flex;
-  flex-wrap: wrap;
-  gap: var(--space-3);
-  margin-top: var(--space-2);
-}
-.chat-tab-empty p.chat-signin-note {
-  color: var(--color-dim);
-  font-size: var(--text-12);
-}
-.chat-tab-empty p.chat-signin-error {
-  color: var(--color-bad);
-  font-size: var(--text-12);
-}
-.chat-signin-wait {
-  display: flex;
   flex-direction: column;
-  align-items: flex-start;
+  align-items: stretch;
   gap: var(--space-3);
+  margin-top: var(--space-4);
+}
+.chat-signin .login-or {
+  color: var(--color-mist);
+  min-height: var(--h-pill);
+}
+.chat-signin .login-or:hover {
+  color: var(--color-frost);
+}
+.chat-signin .chat-signin-note,
+.chat-signin .chat-signin-error,
+.chat-signin .signin-code-note {
+  color: var(--color-mist);
+  font-size: var(--text-12);
+}
+.chat-signin .chat-signin-address {
+  text-align: center;
+}
+.chat-signin .chat-signin-error {
+  color: var(--color-bad);
 }
 .chat-signin-wait .signin-code {
-  margin-top: 0;
+  margin-top: var(--space-2);
 }
+
 /* a test server on this computer: its email-only sign-in, set apart under a rule */
 .chat-signin-dev {
   align-self: stretch;

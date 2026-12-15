@@ -131,7 +131,7 @@
   background: var(--color-abyss);
 }
 .team-room .team-auth { position:relative; overflow:auto; }
-.team-room .team-auth .chat-signin { min-height: 100%; }
+.team-room .team-auth .chat-signin-page { height: 100%; }
 @container meeting (max-width: 370px) {
   .team-people { display:none; }
   .team-strip > span { white-space: normal; }

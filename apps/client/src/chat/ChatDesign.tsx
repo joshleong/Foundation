@@ -30,7 +30,7 @@ import { InboxDemo } from "./tabs/InboxDesign";
 import { SideMenuDemo } from "./SideMenuDesign";
 import { ChatServerNoteView, ChatSignInView } from "./ChatServer";
 import { ChatServerSettingView } from "../settings/ChatServerSetting";
-import { FORM_CHAT_SERVER } from "./serverLogic";
+import { chatServerName, FORM_CHAT_SERVER } from "./serverLogic";
 import { BellDemo } from "./BellDesign";
 import { ShareDemo } from "./ShareDesign";
 
@@ -227,25 +227,25 @@ export function ChatServerDemo() {
       <div>
         <p className="chat-demo-cap">A chat server · sign in</p>
         <div className="chat-server-demo-card">
-          <ChatSignInView server="chatform.vercel.app" config={{ google: true, devLogin: false, app: true }} onGoogle={noop} onSettings={noop} />
+          <ChatSignInView server={chatServerName(FORM_CHAT_SERVER.origin)} config={{ google: true, devLogin: false, app: true }} onGoogle={noop} onSettings={noop} />
         </div>
       </div>
       <div>
         <p className="chat-demo-cap">Waiting for the press in the browser</p>
         <div className="chat-server-demo-card">
-          <ChatSignInView server="chatform.vercel.app" config={{ google: true, devLogin: false, app: true }} waiting code="HM7Q-4KXT" link="https://accounts.google.com/" onCancel={noop} />
+          <ChatSignInView server={chatServerName(FORM_CHAT_SERVER.origin)} config={{ google: true, devLogin: false, app: true }} waiting code="HM7Q-4KXT" link="https://accounts.google.com/" onCancel={noop} />
         </div>
       </div>
       <div>
         <p className="chat-demo-cap">It didn't finish</p>
         <div className="chat-server-demo-card">
-          <ChatSignInView server="chatform.vercel.app" config={{ google: true, devLogin: false, app: true }} error="The sign-in was turned down in the browser." onGoogle={noop} onSettings={noop} />
+          <ChatSignInView server={chatServerName(FORM_CHAT_SERVER.origin)} config={{ google: true, devLogin: false, app: true }} error="The sign-in was turned down in the browser." onGoogle={noop} onSettings={noop} />
         </div>
       </div>
       <div>
         <p className="chat-demo-cap">The server can't be reached</p>
         <div className="chat-server-demo-card">
-          <ChatSignInView server="chatform.vercel.app" config={null} error="Can't reach ChatForm's server (chatform.vercel.app). It isn't running, it doesn't allow this app, or this device is offline." onRetry={noop} onSettings={noop} />
+          <ChatSignInView server={chatServerName(FORM_CHAT_SERVER.origin)} config={null} error="Can’t reach the team server. Check your connection and try again." onRetry={noop} onSettings={noop} />
         </div>
       </div>
       <div>
@@ -257,7 +257,7 @@ export function ChatServerDemo() {
       <div>
         <p className="chat-demo-cap">The strip's note</p>
         <div className="chat-demo-bar">
-          <ChatServerNoteView server="chatform.vercel.app" who="Josh Leong" />
+          <ChatServerNoteView server={chatServerName(FORM_CHAT_SERVER.origin)} who="Josh Leong" />
         </div>
         <p className="chat-demo-cap" style={{ marginTop: "var(--space-6)" }}>
           Settings · ChatForm on Foundation's server

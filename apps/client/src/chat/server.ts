@@ -84,6 +84,12 @@ export const REMEMBERED_CHAT_SERVERS: KnownChatServer[] = rememberedChatServers(
  * The page reloads. Throws when it isn't an address.
  */
 export function chooseChatServer(input: string) {
+  saveChatServer(input);
+  window.location.reload();
+}
+
+/** Browser sign-in already navigates away. The next page reads this device's choice. */
+export function saveChatServer(input: string) {
   const t = input.trim();
   const origin = t ? chatServerOrigin(t) : "";
   if (origin === null) throw new Error("That isn't an address. Try chat.example.app, or http://localhost:4420.");
@@ -95,8 +101,7 @@ export function chooseChatServer(input: string) {
     } else if (origin === BUILT_CHAT_SERVER) localStorage.removeItem(KEY);
     else localStorage.setItem(KEY, origin);
     if (origin && origin !== foundationOrigin) localStorage.setItem(USED_KEY, JSON.stringify(rememberChatServer(usedServers(), origin)));
-  } catch { /* private window */ }
-  window.location.reload();
+  } catch { throw new Error("Allow site storage to change ChatForm’s server."); }
 }
 
 const BEARER_KEY = `chatform-bearer:${CHAT_SERVER}`;
@@ -198,12 +203,16 @@ export const chatConfig = (): Promise<ChatServerConfig> =>
 export const chatWho = () => (CHAT_FLOWFORM ? chatRequest<{ user: ChatAccount }>("/api/me") : remote<{ user: ChatAccount }>("/api/me"));
 
 /** begin: Google's address for the system browser, a poll secret only this window holds, and the code to show */
-export const chatBegin = () => remote<{ url: string; poll: string; code: string; expiresIn: number }>("/auth/app/begin", { method: "POST" }, {});
+export const chatBegin = (signal: AbortSignal) => remote<{ url: string; poll: string; code: string; expiresIn: number }>("/auth/app/begin", { method: "POST", signal }, {});
 
 /** has the person pressed "This is me" in the browser yet; on yes, this device keeps the session */
-export async function chatPoll(poll: string) {
-  const r = await remote<{ status: "pending" | "ok" | "error"; user?: ChatAccount; error?: string; session?: string }>("/auth/app/poll", { method: "POST" }, { authorization: `Bearer ${poll}` });
-  if (r.status === "ok" && r.session) keepChatBearer(r.session);
+export async function chatPoll(poll: string, signal: AbortSignal) {
+  const r = await remote<{ status: "pending" | "ok" | "error"; user?: ChatAccount; error?: string; session?: string }>("/auth/app/poll", { method: "POST", signal }, { authorization: `Bearer ${poll}` });
+  signal.throwIfAborted();
+  if (r.status === "ok") {
+    if (!r.session || !r.user?.id) throw new Error("ChatForm didn’t finish signing in. Try again.");
+    keepChatBearer(r.session);
+  }
   return { status: r.status, user: r.user, error: r.error };
 }
 

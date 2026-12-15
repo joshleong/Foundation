@@ -337,6 +337,6 @@ export function TeamSectionHost() {
       <p>Your ChatForm sign-in changed in another window.</p>
       <button type="button" className="f-pill is-accent" onClick={() => location.reload()}>Reload Foundation</button>
     </div> : account ? <MeetingFrame key={account} account={account}/> :
-      <div className="team-auth wheel-own"><ChatSignIn note="Use your Form Industries account to see who’s in the room."/></div>}
+      <div className="team-auth wheel-own"><ChatSignIn note="Use your Form Industries account to see who’s in the room." onDismiss={() => setMode("closed")} /></div>}
   </section>;
 }

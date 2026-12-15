@@ -18,8 +18,9 @@
 
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { AnimatePresence } from "motion/react";
-import { openTeamSection } from "../panels/teamSection";
-import { FORM_CHAT_SERVER } from "./serverLogic";
+import { inDesktopApp } from "../backend/native";
+import { FLOWFORM } from "../backend/line";
+import { localTeamWindow, openTeamSection, teamRoute } from "../panels/teamSection";
 import { chatHandle, chatTitle, type UserInfo } from "@foundation/protocol";
 import { TOP_BAR, floorInsets, getUi, isCoarse, setUi, toast, useUi } from "../state/ui";
 import { CHAT_TABS, goChat, type ChatTab, type Place } from "../lib/place";
@@ -86,7 +87,7 @@ import type { MessageActions } from "./Message";
 import { SlackNudge } from "./tabs/SlackGuide";
 import { ServerNote } from "../server/ServerAbout";
 import { ChatServerNote, ChatSignIn } from "./ChatServer";
-import { chatCan, type ChatFeature } from "./serverLogic";
+import { chatCan, FORM_CHAT_SERVER, type ChatFeature } from "./serverLogic";
 import { GrayOut } from "../backend/ToBeImplemented";
 import { REACTION_GLYPHS } from "../backend/chat/reactions";
 import "./chat.css";
@@ -104,6 +105,7 @@ const isField = (t: EventTarget | null) => {
 };
 
 export function ChatForm({ user, place }: { user: UserInfo; place: Extract<Place, { kind: "chat" }> }) {
+  const embedMeeting = !FLOWFORM && (inDesktopApp() || localTeamWindow(window.location.origin));
   const ui = useUi();
   const insets = floorInsets(ui);
   const s = useChat();
@@ -150,50 +152,52 @@ export function ChatForm({ user, place }: { user: UserInfo; place: Extract<Place
               {LABEL[t]}
             </a>
           ))}
-          {s.remote && CHAT_SERVER === FORM_CHAT_SERVER.origin && (
-            <a className="settings-tab" href={CHAT_SERVER + "/grid/company/meetings"} target="_blank" rel="noopener noreferrer"
+          {!FLOWFORM && s.remote && CHAT_SERVER === FORM_CHAT_SERVER.origin && (
+            <a className="settings-tab" href={CHAT_SERVER + teamRoute} target="_blank" rel="noopener noreferrer"
               title="Form Industries · Open the shared Meetings section"
               onClick={e => {
-                if (!("__TAURI_INTERNALS__" in window)) return;
+                if (!embedMeeting || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || e.button !== 0) return;
                 e.preventDefault();
                 openTeamSection();
-              }}>Meetings ↗</a>
+              }}>Meetings{!embedMeeting && " ↗"}</a>
           )}
         </nav>
         <span className="chat-head-gap" />
-        {chatCan(s.remote, s.features, "search") ? (
-        <label className="chat-strip-search">
-          <IconSearch />
-          <input
-            value={q}
-            onChange={(e) => setQ(e.target.value)}
-            onKeyDown={(e) => {
-              e.stopPropagation();
-              if (e.key === "Enter") search(q);
-              if (e.key === "Escape") {
-                setQ("");
-                (e.target as HTMLInputElement).blur();
-              }
-            }}
-            placeholder="Search messages"
-            aria-label="Search messages"
-            data-chat-search
-          />
-          {q && (
-            <button type="button" className="chat-strip-clear" onClick={() => setQ("")} aria-label="Clear search">
-              <IconClose size={12} />
-            </button>
-          )}
-        </label>
-        ) : (
-          <GrayOut label="Searching messages: to be implemented">
-            <label className="chat-strip-search" data-chat-search-off>
+        {s.status !== "signin" && <>
+          {chatCan(s.remote, s.features, "search") ? (
+            <label className="chat-strip-search">
               <IconSearch />
-              <input placeholder="Search messages" aria-label="Search messages" disabled />
+              <input
+                value={q}
+                onChange={(e) => setQ(e.target.value)}
+                onKeyDown={(e) => {
+                  e.stopPropagation();
+                  if (e.key === "Enter") search(q);
+                  if (e.key === "Escape") {
+                    setQ("");
+                    (e.target as HTMLInputElement).blur();
+                  }
+                }}
+                placeholder="Search messages"
+                aria-label="Search messages"
+                data-chat-search
+              />
+              {q && (
+                <button type="button" className="chat-strip-clear" onClick={() => setQ("")} aria-label="Clear search">
+                  <IconClose size={12} />
+                </button>
+              )}
             </label>
-          </GrayOut>
-        )}
-        {s.remote ? <ChatServerNote /> : <ServerNote />}
+          ) : (
+            <GrayOut label="Searching messages: to be implemented">
+              <label className="chat-strip-search" data-chat-search-off>
+                <IconSearch />
+                <input placeholder="Search messages" aria-label="Search messages" disabled />
+              </label>
+            </GrayOut>
+          )}
+          {s.remote ? <ChatServerNote /> : <ServerNote />}
+        </>}
       </header>
       <div className="chat-body">
         {place.tab === "chat" || s.remote ? (
