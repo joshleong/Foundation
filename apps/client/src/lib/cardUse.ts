@@ -22,6 +22,9 @@
 import { getUi, setUi, toast } from "../state/ui";
 import { IS_MAC } from "./keys";
 import { closeImage, imageOpen, isViewable, openImage } from "../components/ImageView";
+import { getState } from "../state/store";
+import { activeBoard } from "../sync/board";
+import { openGrid } from "./grids";
 
 /** the platform's modifier: ⌘ on a Mac (⌃-click is the right button there), Ctrl elsewhere */
 export const modHeld = (e: { ctrlKey: boolean; metaKey: boolean }) => (IS_MAC ? e.metaKey : e.ctrlKey);
@@ -64,6 +67,16 @@ export async function toggleFullscreen(id: string) {
   if (isViewable(id)) {
     if (imageOpen()) closeImage();
     else openImage(id);
+    return;
+  }
+  // a note opens in the notes view, the same as from the side menu's Notes (2026-12-14, Josh: "Full screen for a note
+  // should go into the note interface that is the same as if you access it from the left toolbar"): notes/NotePage.tsx
+  const note = getState().notes[id];
+  if (note) {
+    if (note.ref) return openGrid(note.ref);
+    if (getUi().noteOpen?.note === id) return setUi({ noteOpen: null });
+    const board = activeBoard()?.boardId;
+    if (board) setUi({ noteOpen: { board, note: id }, tableOpen: null, engaged: null });
     return;
   }
   if (fullscreenCard() === id) {

@@ -143,6 +143,8 @@ test("a grid's own note becomes a page from its card's menu: the card stays, sho
   const slot = a.locator(`.obj-slot[data-obj-id="${id}"]`);
   await expect(slot.locator(".note-rendered strong")).toHaveText("Kept");
   // the card's own menu is on its bar (the words' right-click is their formatting: DESIGN §5 Card chrome rule 9)
+  await slot.locator(".frame-card").click({ position: { x: 60, y: 60 } });
+  await a.keyboard.press("Escape");
   await slot.locator(".frame-card").hover();
   await slot.locator(".frame-header .frame-title").click({ button: "right" });
   await a.locator(".context-menu").getByRole("button", { name: /Make it a page/ }).click();
@@ -189,5 +191,43 @@ test("every grid's notes are in Notes under their grid and section; one opens fu
   await full.locator(".note-page-crumb").first().click();
   await expect(full).toBeHidden();
   await expect(a.locator(`.obj-slot[data-obj-id="${id}"] .note-rendered`)).toContainText("and checked");
+  await ada.close();
+});
+
+test("a note card's full screen is the notes view, the same as opening it from Notes", async ({ browser }) => {
+  // 2026-12-14, Josh: "Full screen for a note should go into the note interface that is the same as if you access it from the left toolbar"
+  const ada = await signIn(browser, "Ada Notes", "ada-notes@normal.dev");
+  const stamp = Date.now().toString(36);
+  const gridName = `Full note ${stamp}`;
+  const grid = ((await (await ada.request.post(`${CLIENT}/api/boards`, { data: { name: gridName } })).json()) as { id: string }).id;
+  await ada.request.post(`${CLIENT}/api/boards/${grid}/tools/add_section`, { data: { name: "Motors" } });
+  const r = await ada.request.post(`${CLIENT}/api/boards/${grid}/tools/add_note`, { data: { title: `Torque ${stamp}`, section: "Motors", markdown: "**12 Nm** at the hub" } });
+  const id = ((await r.json()) as { result: { id: string } }).result.id;
+  const a = await ada.newPage();
+  await a.goto(`/?board=${grid}`);
+  await waitLive(a);
+  const sec = await a.evaluate((nid) => (window as unknown as { __foundation: { getState(): { notes: Record<string, { sectionId: string }> } } }).__foundation.getState().notes[nid]?.sectionId, id);
+  await frame(a, "section", sec);
+  const slot = a.locator(`.obj-slot[data-obj-id="${id}"]`);
+  await expect(slot.locator(".note-rendered strong")).toHaveText("12 Nm");
+  // ⤢ on its bar: the notes view, not the browser's full screen
+  // its bar shows once it is picked
+  await slot.locator(".frame-card").click({ position: { x: 60, y: 60 } });
+  await a.keyboard.press("Escape");
+  await slot.locator(".frame-card").hover();
+  await slot.locator(".frame-header .fs-open").click();
+  const full = a.locator(`.note-page.is-grid-note[data-grid-note="${id}"]`);
+  await expect(full).toBeVisible();
+  expect(await a.evaluate(() => !!document.fullscreenElement)).toBe(false);
+  await expect(full.locator(".note-page-crumb").first()).toHaveText(gridName);
+  await expect(full.locator(".note-page-crumb").nth(1)).toHaveText("Motors");
+  await expect(a.locator(`.side-pane [data-grid-note-row="${id}"] .is-current`)).toBeVisible();
+  await a.screenshot({ path: `${SHOTS}/card-full-screen-is-notes-view-night.png` });
+  // back to the grid, then Ctrl+Enter with the pointer on the card opens it the same way
+  await full.locator(".note-page-crumb").first().click();
+  await expect(full).toBeHidden();
+  await slot.locator(".note-rendered").hover();
+  await a.keyboard.press("Control+Enter");
+  await expect(full).toBeVisible();
   await ada.close();
 });
