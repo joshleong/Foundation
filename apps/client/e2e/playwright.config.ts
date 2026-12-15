@@ -90,6 +90,8 @@ export default defineConfig({
       cwd: "../../server",
       env: {
         FOUNDATION_PORT: SERVER_PORT,
+        // this computer's .env is not read: its allowlist would refuse the checks' people, and its keys are real
+        FOUNDATION_DOTENV: "0",
         FOUNDATION_DATA_DIR: data,
         FOUNDATION_CLIENT_URL: CLIENT,
         FOUNDATION_ADMIN_EMAILS: "admin@normal.dev",
