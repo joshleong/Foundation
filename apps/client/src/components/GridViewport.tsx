@@ -35,7 +35,7 @@ import {
   sectionFit,
 } from "../state/store";
 import { SectionView } from "./SectionView";
-import { WireLayer } from "./WireLayer";
+import { WireLayers } from "./WireLayer";
 import { camera, FAR_ZOOM, publishCamera, publishPointer } from "../state/camera";
 import { publishGoal } from "../lib/viewAhead";
 import { isNight, onNight } from "@foundation/ui";
@@ -46,7 +46,6 @@ import { PeerCursors } from "../shell/Presence";
 import { MeetingPortals } from "../panels/MeetingPortals";
 import { CrewCursors, CrewFollow, CrewGuide } from "../shell/Crew";
 import { LevelBar } from "../shell/LevelBar";
-import { PortWires } from "../shell/AgentLayer";
 import { TrailLayer } from "../shell/TrailMarks";
 import { onContextMenuOpen, openContextMenu } from "./ContextMenu";
 import { PickedSections } from "./PickedSections";
@@ -1215,10 +1214,7 @@ export function GridViewport({ boardName }: { boardName?: string } = {}) {
         {/* the cards that are web content (apps, pages, machines, maps, video, the table in hand) stay the web's, over Rune's canvas */}
         {rune && <RuneIslands sections={sections} grid={state.grid} getScale={getScale} zoomSpring={zoom} />}
 
-        {/* data-flow wires above everything */}
-        <WireLayer />
-        {/* the meta layer: app port wires (shown with the agent layer) */}
-        <PortWires />
+        <WireLayers />
         {/* what agents did: this window follows the grid's marks (the cards draw them), and one run's path */}
         <TrailLayer />
         <PeerCursors />
