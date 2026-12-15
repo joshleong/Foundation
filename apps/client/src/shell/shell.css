@@ -5201,7 +5201,7 @@ body.is-connecting .port-in.is-snap {
 }
 .floor-demo-grid {
   position: absolute;
-  inset: 44px 210px 0 460px;
+  inset: 44px 0 0;
   display: flex;
   flex-direction: column;
   gap: var(--space-5);
@@ -5209,8 +5209,8 @@ body.is-connecting .port-in.is-snap {
   overflow: hidden;
 }
 .floor-demo-card {
-  margin-left: 16px;
-  width: 260px;
+  margin-left: var(--space-5);
+  width: calc(100% - var(--space-6));
   height: 96px;
   padding: var(--space-4);
   border-radius: var(--radius-card);
@@ -6562,18 +6562,14 @@ html[data-theme="room"] .tool-frame.is-themed {
   text-wrap: pretty;
 }
 
-/* The left panes are glass over the grid (2026-12-09, Josh: "the left panel completely covers the grid view, where as
-   it should be slightly transparent to allow you to see some semblence of grid contents below it"): the cards are no
-   longer cut at the side menu's edge; they pass under it, and the menu (and a session column beside it) is a wash of
-   the grid's paper over a blur, so what is under reads as shapes and the menu's words keep their contrast. Not in
-   the room (Today), where the panes are clear over the picture. The top bar and the right panes still cut the cards. */
-.world-mask {
-  clip-path: inset(var(--floor-t) var(--floor-r) 0 0);
+/* Side panes share one glass surface; the grid continues beneath both edges. */
+:root:not([data-floor]) .world-mask {
+  clip-path: inset(var(--floor-t) 0 0 0);
 }
-:root:not([data-theme="room"]) .floor-pane:is(.side-pane, .session) {
-  background: color-mix(in srgb, var(--color-void) 72%, transparent);
-  -webkit-backdrop-filter: var(--glass-blur);
-  backdrop-filter: var(--glass-blur);
+:root:not([data-theme="room"]):not([data-floor]) .floor-pane:is(.side-pane, .session, .search-pane, .agents-pane, .tool-pane) {
+  background: var(--glass-panel-fill);
+  -webkit-backdrop-filter: var(--glass-panel-blur);
+  backdrop-filter: var(--glass-panel-blur);
 }
 /* The top bar is glass over the grid too (2026-12-11, Josh: "the top bar is actually glass blurring just the grid
    background, but it should be glass blurring the content of the grid, instead of creating a mask there"): the cards

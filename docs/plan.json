@@ -108,6 +108,15 @@
   ],
   "cards": [
     {
+      "id": "panel-glass",
+      "title": "See the grid beneath both side panels while keeping controls legible",
+      "kind": "plan",
+      "milestone": "polish",
+      "area": "client",
+      "status": "review",
+      "body": "Both desktop side edges reveal real grid cards through shared 48% paper / 8 px blur tokens. Pinned ChatForm no longer hides the glass; header and composer keep stronger backing. Browser checks cover day/night, 260/400/560 px, 100% and approximately 51% grid scale, card-dependent pixels under both panes, the composer and close control. Evidence: docs/evidence/2026-12-14_panel-glass/NOTES.md. Local integration only; push and public plan sync paused for Josh. Full check has three pre-existing VM failures under low host memory."
+    },
+    {
       "id": "capture-clipboard",
       "title": "The capture clipboard: pick from the screen, mark up, talk over, drag out; in the tray with Win+Shift+S",
       "kind": "plan",

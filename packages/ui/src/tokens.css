@@ -192,6 +192,8 @@
   /* quiet glass (2026-12-15, Josh: the council "glass morphism … more transparent for the backs"): what stands over
      the grid without taking the eye, the paper half through; the blur keeps its words on a calm ground */
   --glass-fill-quiet: color-mix(in srgb, var(--color-abyss) 48%, transparent);
+  --glass-panel-fill: color-mix(in srgb, var(--color-void) 48%, transparent);
+  --glass-panel-blur: blur(8px);
   --glass-edge: color-mix(in srgb, var(--color-frost) 14%, transparent);
   --glass-blur: blur(18px) saturate(1.4);
   /* light glass over a room (a picture, Today's Shiba): a white veil, a white edge, a lit top; white words on it.
