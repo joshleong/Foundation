@@ -559,8 +559,6 @@
     0 0 0 5px var(--color-agent-dim);
 }
 .council-tools-say .council-say {
-  height: 40px;
-  padding: 0 var(--space-2) 0 var(--space-4);
   background: var(--color-raise);
   box-shadow:
     var(--shadow-lift),
@@ -902,22 +900,62 @@
   background: var(--color-agent-dim);
   color: var(--color-agent);
 }
-/* the line to all of them: a pill of its own over the stage, opaque, with no box around it (2026-11-26) */
+.council-compose {
+  position: relative;
+  flex: none;
+}
+.council-compose.has-draft::after {
+  content: "";
+  position: absolute;
+  right: var(--space-2);
+  top: var(--space-2);
+  width: var(--space-3);
+  height: var(--space-3);
+  border-radius: var(--radius-pill);
+  background: var(--color-agent);
+}
+/* The message opens next to the tools so its own trigger stays reachable. */
+.council-say.is-message {
+  height: auto;
+  align-items: flex-end;
+  border-radius: var(--radius-bubble);
+  padding: var(--space-3) var(--space-3) var(--space-3) var(--space-4);
+}
+.council-say.is-message .council-say-text {
+  resize: none;
+  field-sizing: content;
+  min-height: 2lh;
+  max-height: 5lh;
+  line-height: 1.5;
+  padding: var(--space-2) 0;
+  box-sizing: content-box;
+  overflow-wrap: anywhere;
+}
+.council-say.is-message .council-say-btn {
+  width: var(--space-7);
+  height: var(--space-7);
+}
+.council-say.is-message .is-send:not(:disabled) {
+  background: var(--color-agent-dim);
+  color: var(--color-agent);
+}
 .council-tools-say {
   position: absolute;
   z-index: 9;
   top: calc(100% + var(--space-3));
   right: var(--space-4);
-  width: 340px;
-  border-radius: var(--radius-pill);
+  width: min(420px, calc(100% - 2 * var(--space-4)), calc(100vw - 2 * var(--space-4)));
+  border-radius: var(--radius-bubble);
   pointer-events: auto;
   transform-origin: top right;
   animation: council-say-in var(--dur-quick) var(--ease-out-soft) both;
 }
 .council.is-board .council-tools-say {
   top: auto;
-  bottom: calc(var(--space-5) + 44px);
-  right: var(--space-5);
+  bottom: var(--space-5);
+  --tool-inset: calc(var(--space-5) + 40px + var(--space-4));
+  right: var(--tool-inset);
+  width: min(420px, calc(100% - var(--tool-inset) - var(--space-5)));
   transform-origin: bottom right;
 }
 
@@ -943,22 +981,35 @@
   gap: var(--space-3);
   font: 600 var(--text-13) / 1.2 var(--font-display);
 }
+.council-talk-title i,
+.council-talk-seat > span,
+.council-talk-to {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
 .council-talk-title i {
   font: 400 var(--text-11) / 1.2 var(--font-sans);
   font-style: normal;
   color: var(--color-dim);
 }
 .council-talk-seats {
+  overflow-y: auto;
+  max-height: min(18vh, 96px);
+  padding: var(--space-2);
+  margin: calc(-1 * var(--space-2));
   display: flex;
   flex-wrap: wrap;
   gap: var(--space-2);
 }
 .council-talk-seat {
+  max-width: 100%;
   display: inline-flex;
   align-items: center;
   gap: var(--space-2);
-  height: 26px;
-  padding: 0 var(--space-3) 0 3px;
+  height: 28px;
+  padding: 0 var(--space-3) 0 var(--space-2);
   border: 0;
   border-radius: var(--radius-pill);
   background: transparent;
@@ -1091,21 +1142,25 @@
 }
 .council-talk-foot {
   flex: none;
-  padding: var(--space-3) var(--space-4) var(--space-4);
+  padding: var(--space-3) var(--space-4);
   border-top: 1px solid var(--color-line);
   display: flex;
   flex-direction: column;
   gap: var(--space-2);
 }
-.council-talk-foot .council-say {
-  height: 38px;
+.council-talk-foot .council-compose {
+  color: var(--color-agent);
+  background: var(--color-agent-dim);
 }
-.council-talk-foot .council-say-text {
-  font-size: var(--text-13);
+.council-talk-foot .council-compose:hover,
+.council-talk-foot .council-compose.is-on {
+  box-shadow: inset 0 0 0 1px var(--color-agent);
 }
 .council-talk-to {
-  color: var(--color-dim);
-  font: 500 var(--text-11) / 1.2 var(--font-sans);
+  flex: 1;
+  padding-left: var(--space-2);
+  color: var(--color-mist);
+  font: 500 var(--text-12) / 1.4 var(--font-sans);
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -1672,7 +1727,7 @@ button.thought-face:focus-visible,
 
 .design-council-talk {
   position: relative;
-  width: 360px;
+  width: min(100%, 360px);
   margin: var(--space-5) auto 0;
   border: 1px solid var(--color-line);
   border-radius: var(--radius-pane);

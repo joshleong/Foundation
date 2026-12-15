@@ -617,23 +617,32 @@ export class HuddleRoom {
 
   // ---------- devices ----------
 
-  /** use another microphone or camera: the new one replaces the old for everyone, no renegotiation */
-  async useDevice(kind: DeviceKind, deviceId: string) {
-    if (!this.sending || fakeCam) return;
-    saveChoice({ [kind]: deviceId });
-    const { track, state } = await openOne(kind, deviceId, true);
-    if (this.closed) return void track?.stop();
-    if (!track) return this.emit({ [kind]: state });
-    this.attach(kind, track);
+  private readonly inputRequest = { mic: 0, cam: 0 };
+
+  /** A choice replaces a track without unmuting. An explicit retry turns that device on. */
+  useDevice(kind: DeviceKind, deviceId: string) {
+    return this.changeInput(kind, deviceId, false);
   }
 
-  /** ask for a device again (after it was blocked, busy or missing, or to turn it on): a person's press */
-  async retryDevice(kind: DeviceKind) {
-    if (!this.sending || fakeCam) return;
-    const { track, state } = await openOne(kind, loadChoice()[kind]);
-    if (this.closed) return void track?.stop();
-    if (!track) return this.emit({ [kind]: state });
-    this.attach(kind, track, true);
+  retryDevice(kind: DeviceKind) {
+    return this.changeInput(kind, loadChoice()[kind], true);
+  }
+
+  private async changeInput(kind: DeviceKind, deviceId: string | undefined, turnOn: boolean) {
+    if (!this.sending || fakeCam || this.closed) return;
+    const request = ++this.inputRequest[kind];
+    const { track, state } = await openOne(kind, deviceId, !turnOn);
+    if (this.closed || this.inputRequest[kind] !== request) return void track?.stop();
+    if (!track) {
+      // A failed switch must not report an active microphone as disconnected.
+      const prior = this.view[kind];
+      const input = kind === "mic" ? "microphone" : "camera";
+      return this.emit({ [kind]: prior.state === "on"
+        ? { ...prior, message: `Couldn’t switch. Still using ${prior.label || "the current " + input}.` }
+        : state });
+    }
+    this.attach(kind, track, turnOn);
+    if (!turnOn) saveChoice({ [kind]: deviceId });
   }
 
   private attach(kind: DeviceKind, track: MediaStreamTrack, turnOn = false) {
@@ -809,7 +818,7 @@ export class HuddleRoom {
   // ---------- agents ----------
 
   /** seat an agent in the room (a person's press) */
-  inviteAgent(name: string, options?: Pick<AgentSeat, "helper" | "topics" | "voice"> & { confirmVoice?: boolean }) {
+  inviteAgent(name: string, options?: Pick<AgentSeat, "helper" | "topics" | "voice" | "gridWork" | "council"> & { confirmVoice?: boolean }) {
     return api(`/api/huddles/${this.huddleId}/agents`, { method: "POST", json: { board: this.board, name, ...options } });
   }
   dismissAgent(name: string) {

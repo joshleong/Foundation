@@ -56,6 +56,9 @@ test("a meeting follows its portal across sections while live and keeps each int
   assert.equal(events[1].end, s.ended_at);
   assert.equal(events[0].object, id);
   assert.equal(events[1].data?.transcriptLines, 2);
+  assert.equal(events[1].data?.name, "Design review");
+  assert.equal(events[1].data?.startedAt, s.started_at);
+  assert.equal(events[0].data?.endedAt, s.ended_at);
   assert.doesNotMatch(JSON.stringify(events), /detail/);
   assert.deepEqual(spans(a, events[1].at + 1), []);
   assert.deepEqual(spans(b, 0, events[1].at - 1), []);

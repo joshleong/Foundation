@@ -1561,6 +1561,8 @@ function huddleSpans(reader: UserInfo, boardId: string, doc: Y.Doc, from: number
     // still only locates its single span, which begins at the original call time.
     const first = s.visits[0]?.section ?? (s.home === "board" ? idOf(rec(boardMaps(doc).objects.get(s.portal))?.sectionId) : null);
     const visits = [{ at: s.start, section: first }, ...s.visits.slice(1)];
+    const portal = boardMaps(doc).objects.get(s.portal);
+    const title = portal?.kind === "panel" && portal.panel === "huddle" ? portal.name : undefined;
     const who = s.people.length ? `a huddle with ${s.people.join(", ")}` : "a huddle";
     for (const [i, { at, section }] of visits.entries()) {
       const end = visits[i + 1]?.at ?? s.end;
@@ -1575,7 +1577,7 @@ function huddleSpans(reader: UserInfo, boardId: string, doc: Y.Doc, from: number
         actor: { kind: "person", name: s.people[0] ?? "Someone" },
         object: s.portal,
         text: s.lines ? `${who} · ${s.lines} transcript line${s.lines === 1 ? "" : "s"}` : who,
-        data: { transcriptLines: s.lines },
+        data: { transcriptLines: s.lines, startedAt: s.start, endedAt: s.end, ...(title ? { name: title } : {}) },
         ref: { type: "huddle", id: s.id },
       });
     }

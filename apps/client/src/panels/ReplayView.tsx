@@ -71,7 +71,7 @@ export function loadReplay(sessionId: string, fresh = false): Promise<ReplayData
   return p;
 }
 
-function useReplay(sessionId: string | undefined, fresh = false): { data: ReplayData | null; why: string | null; locked: boolean } {
+export function useReplay(sessionId: string | undefined, fresh = false): { data: ReplayData | null; why: string | null; locked: boolean } {
   const [s, setS] = useState<{ data: ReplayData | null; why: string | null; locked: boolean }>({ data: null, why: null, locked: false });
   useEffect(() => {
     if (!sessionId) return;
@@ -88,7 +88,7 @@ function useReplay(sessionId: string | undefined, fresh = false): { data: Replay
   return s;
 }
 
-const durationOf = (t: ReplayTimeline) => Math.max(1000, (t.session.endedAt ?? Date.now()) - t.session.startedAt);
+export const durationOf = (t: ReplayTimeline) => Math.max(1000, (t.session.endedAt ?? Date.now()) - t.session.startedAt);
 
 // ---------- the clock: one transport, many readers ----------
 
@@ -451,7 +451,7 @@ function useSpeakAgents(clock: Clock, timeline: ReplayTimeline, on: boolean) {
 
 // ---------- the transcript, following ----------
 
-function ReplayTranscript({ clock, timeline }: { clock: Clock; timeline: ReplayTimeline }) {
+export function ReplayTranscript({ clock, timeline }: { clock: Clock; timeline: ReplayTimeline }) {
   useClock(clock, 250);
   const t0 = timeline.session.startedAt;
   const rows = useMemo(
@@ -720,7 +720,7 @@ function useDocAt(clock: Clock, player: TakePlayer | undefined, t0: number) {
 }
 
 /** a take's section, read-only, fitted into a box (the Huddles tab's view of the grid) */
-function TakeView({ clock, timeline, takeId, player, data }: { clock: Clock; timeline: ReplayTimeline; takeId: string; player: TakePlayer; data: ReplayData }) {
+export function TakeView({ clock, timeline, takeId, player, data }: { clock: Clock; timeline: ReplayTimeline; takeId: string; player: TakePlayer; data: ReplayData }) {
   const take = timeline.takes.find((t) => t.id === takeId)!;
   const at = useDocAt(clock, player, timeline.session.startedAt);
   const box = useRef<HTMLDivElement>(null);
@@ -1035,7 +1035,7 @@ function RewoundCards({ r, sectionId }: { r: Rewind; sectionId: string }) {
  * were in it (world points brought into the section's content). The clock card's rewind and the timeline both draw
  * the past with it (timeline/TimelinePast.tsx).
  */
-export function PastSectionCards({ sectionId, doc, cursors, version, only }: { sectionId: string; doc: Y.Doc; cursors?: ReturnType<TakePlayer["cursorsAt"]>; version: number; only?: (c: ReturnType<TakePlayer["cursorsAt"]>[number], origin: { x: number; y: number; fit: number; w: number; h: number }) => boolean }) {
+export function PastSectionCards({ sectionId, doc, cursors, version, only, moment }: { moment?: MeetingMoment; sectionId: string; doc: Y.Doc; cursors?: ReturnType<TakePlayer["cursorsAt"]>; version: number; only?: (c: ReturnType<TakePlayer["cursorsAt"]>[number], origin: { x: number; y: number; fit: number; w: number; h: number }) => boolean }) {
   const flow = sectionFlow(sectionId);
   const fit = liveFit.get(sectionId) ?? flow.fit;
   const st = getState();
@@ -1047,7 +1047,7 @@ export function PastSectionCards({ sectionId, doc, cursors, version, only }: { s
   const shown = only && origin && el ? cursors?.filter((c) => only(c, { ...origin!, w: el.offsetWidth, h: el.offsetHeight })) : cursors;
   return (
     <div className="rp-rewind-cards" data-rp-doc-version={version} data-rp-count={[...boardMaps(doc).objects.values()].filter((o) => o.sectionId === sectionId && !(o.kind === "panel" && o.panel === "replay")).length}>
-      <OldCards doc={doc} sectionId={sectionId} availW={Math.max(360, flow.availW)} cursors={shown} origin={origin} />
+      <OldCards doc={doc} sectionId={sectionId} availW={Math.max(360, flow.availW)} cursors={shown} origin={origin} moment={moment} />
     </div>
   );
 }

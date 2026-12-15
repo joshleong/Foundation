@@ -29,7 +29,7 @@ interface Marker {
 /** the faces and made-chips over the lanes: 18 px in a 22 px lane */
 const FACE = 18;
 
-export function Lanes({ tl, rows = 0, names = true, axis = true, seek, markers = [], label }: { tl: Timeline; rows?: 0 | 1 | 2; names?: boolean; axis?: boolean; seek: (t: number | null) => void; markers?: Marker[]; label: string }) {
+export function Lanes({ tl, rows = 0, names = true, axis = true, seek, markers = [], label, onPick }: { onPick?: (e: TimelineEvent) => void; tl: Timeline; rows?: 0 | 1 | 2; names?: boolean; axis?: boolean; seek: (t: number | null) => void; markers?: Marker[]; label: string }) {
   const track = useRef<HTMLDivElement>(null);
   const canvas = useRef<HTMLCanvasElement>(null);
   const line = useRef<HTMLDivElement>(null);
@@ -171,6 +171,11 @@ export function Lanes({ tl, rows = 0, names = true, axis = true, seek, markers =
     const x = t === null ? w : xOf(t, from, to, w);
     el.style.transform = `translateX(${x}px)`;
     el.dataset.now = t === null ? "1" : "0";
+    const sec = String(Math.round((t ?? to) / 1000));
+    if (track.current && track.current.getAttribute("aria-valuenow") !== sec) {
+      track.current.setAttribute("aria-valuenow", sec);
+      track.current.setAttribute("aria-valuetext", whenWords(t));
+    }
   }, [tl.head, from, to, w]);
   useLayoutEffect(() => {
     place();
@@ -214,6 +219,7 @@ export function Lanes({ tl, rows = 0, names = true, axis = true, seek, markers =
       if (!moved && picked) {
         seek(picked.event.at);
         frameEvent(picked.event);
+        onPick?.(picked.event);
       }
     };
     el.addEventListener("pointermove", move);

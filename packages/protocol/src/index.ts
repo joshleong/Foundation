@@ -1013,6 +1013,8 @@ export interface MeetingSeat {
   by: string;
   state: "listening" | "thinking" | "talking";
   helper?: keyof typeof meetingHelpers;
+  gridWork?: boolean;
+  council?: { place: string; seatId: string };
   topics?: string[];
   voice?: MeetingVoice;
 }

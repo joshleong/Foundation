@@ -17,7 +17,7 @@ import { startCouncilSession, stopCouncilSession, useCouncilSessions, type Sessi
 import { ConveneSheet, SessionThread } from "../characters/CouncilSession";
 import { placeOf, useCouncilLines, useCouncilOpen, useSaid, type CouncilLine, type CouncilReply, type CouncilScope } from "../lib/councilOpen";
 import { useActiveBoard } from "./Presence";
-import { SayBox, sayToCouncil, useCouncilSeats, type CouncilSeat } from "../characters/Council";
+import { CouncilComposeButton, SayBox, sayToCouncil, useCouncilComposer, useCouncilSeats, type CouncilSeat } from "../characters/Council";
 import { ProviderMark } from "../characters/providers";
 import { openSession, setUi, toast } from "../state/ui";
 import { selectSeat } from "../lib/councilOpen";
@@ -38,7 +38,7 @@ export function CouncilTalk({ viewer }: { viewer: boolean }) {
     const recent = said.filter((s) => s.place === place && !kept.lines.some((l) => l.mine && l.text === s.text && Math.abs(l.at - s.at) < 120_000));
     return [...kept.lines, ...recent.map((s): CouncilLine => ({ id: `local-${s.id}`, place, text: s.text, by: "You", mine: true, at: s.at, all: s.all, replies: s.to.map((name) => ({ name, state: "waiting" })) }))];
   }, [kept.lines, said, place]);
-  return <CouncilTalkView title={title} seats={seats} lines={lines} viewer={viewer} onSay={(text, to, all) => sayToCouncil(scope, text, to, all, sectionId ? { id: sectionId, name: title } : null)} onAdd={() => setUi({ agentsTab: "add" })} onAbout={(s) => (selectSeat(s.id, true), setUi({ agentInfo: true }))} onSession={(id, name) => openSession({ id, kind: "agent", title: name })} sessions={sessions} plan={plan} onConvene={board ? (ask, n) => startCouncilSession(board.boardId, place, ask, n).then(() => undefined) : undefined} onStop={board ? (id) => void stopCouncilSession(board.boardId, id).catch((e: Error) => toast(e.message, "bad")) : undefined} />;
+  return <CouncilTalkView key={`${board?.boardId}:${board?.user.id}:${place}`} title={title} seats={seats} lines={lines} viewer={viewer} onSay={(text, to, all) => sayToCouncil(scope, text, to, all, sectionId ? { id: sectionId, name: title } : null)} onAdd={() => setUi({ agentsTab: "add" })} onAbout={(s) => (selectSeat(s.id, true), setUi({ agentInfo: true }))} onSession={(id, name) => openSession({ id, kind: "agent", title: name })} sessions={sessions} plan={plan} onConvene={board ? (ask, n) => startCouncilSession(board.boardId, place, ask, n).then(() => undefined) : undefined} onStop={board ? (id) => void stopCouncilSession(board.boardId, id).catch((e: Error) => toast(e.message, "bad")) : undefined} />;
 }
 
 interface ViewProps {
@@ -69,13 +69,15 @@ function replyState(r: CouncilReply, seat: CouncilSeat | undefined): string {
 
 export function CouncilTalkView({ title, seats, lines, viewer, onSay, onAdd, onAbout, onSession, sessions = [], plan, onConvene, onStop }: ViewProps) {
   const said = lines;
+  const composer = useCouncilComposer();
   const [convening, setConvening] = useState(false);
   const [starting, setStarting] = useState(false);
   const running = sessions.some((s) => !["done", "stopped", "failed"].includes(s.state));
   // who the next line goes to; none picked: all of them
   const [picked, setPicked] = useState<string[]>([]);
   const to = useMemo(() => (picked.length ? seats.filter((s) => picked.includes(s.id)) : seats), [picked, seats]);
-  const toWords = !seats.length ? "Claude, the server's own agent" : to.length === seats.length ? (seats.length === 1 ? seats[0].name : `all ${seats.length}`) : to.map((s) => s.name).join(", ");
+  const missing = picked.length > 0 && !to.length;
+  const toWords = missing ? "Select recipients" : !seats.length ? "Claude" : to.length === seats.length ? (seats.length === 1 ? seats[0].name : `all ${seats.length}`) : to.map((s) => s.name).join(", ");
   return (
     <div className="council-talk" data-council-talk>
       <div className="council-talk-who">
@@ -86,7 +88,7 @@ export function CouncilTalkView({ title, seats, lines, viewer, onSay, onAdd, onA
           {seats.map((s) => (
             <button key={s.id} type="button" className={`council-talk-seat${picked.includes(s.id) ? " is-on" : ""}${s.offline ? " is-offline" : ""}`} aria-pressed={picked.includes(s.id)} data-tip={s.offline ? `Not connected${s.why ? `: ${s.why}` : ""}` : picked.includes(s.id) ? "Speaking to it · press to speak to all again" : `Speak to ${s.name} only`} onClick={() => setPicked((p) => (p.includes(s.id) ? p.filter((x) => x !== s.id) : [...p, s.id]))}>
               <ProviderMark provider={s.provider} size={20} />
-              {s.name}
+              <span>{s.name}</span>
             </button>
           ))}
           {!viewer && onAdd && (
@@ -100,7 +102,7 @@ export function CouncilTalkView({ title, seats, lines, viewer, onSay, onAdd, onA
       <div className="council-talk-log">
         {!said.length && (
           <p className="council-talk-empty">
-            {seats.length ? `Write below and ${seats.length === 1 ? seats[0].name : `all ${seats.length}`} will take it. Pick names above to speak to some of them.` : "Nobody is on this council yet. Add an agent, or write below and Claude, the server's own agent, takes it."}
+            {viewer ? "No messages yet." : seats.length > 1 ? "Message the whole council or pick names above to narrow the conversation." : seats.length ? `Send ${seats[0].name} the first message.` : "Add an agent or message Claude to get started."}
           </p>
         )}
         {said.map((m) => (
@@ -160,17 +162,29 @@ export function CouncilTalkView({ title, seats, lines, viewer, onSay, onAdd, onA
               }}
             />
           )}
-          <span className="council-talk-to-row">
-            <span className="council-talk-to" data-council-talk-to>
-              To {toWords}
-            </span>
+          <div className="council-talk-to-row">
+            {missing ? (
+              <button type="button" className="f-pill" onClick={() => setPicked([])}>Reset recipients</button>
+            ) : (
+              <span className="council-talk-to" data-council-talk-to title={toWords}>
+                To {toWords}
+              </span>
+            )}
             {onConvene && plan && seats.length > 0 && (
-              <button type="button" className="f-pill council-convene" disabled={running} aria-expanded={convening} onClick={() => setConvening((c) => !c)} data-council-convene data-tip={running ? "A session is running on this council" : "Convene the council: the lead frames it, a challenger attacks it, builders build, a reviewer checks it"}>
+              <button type="button" className="f-pill council-convene" disabled={running} aria-expanded={convening} onClick={() => {
+                composer.setOpen(false);
+                setConvening((c) => !c);
+              }} data-council-convene data-tip={running ? "A session is running on this council" : "Convene the council: the lead frames it, a challenger attacks it, builders build, a reviewer checks it"}>
                 Convene
               </button>
             )}
-          </span>
-          <SayBox label={`Say something to ${toWords}`} placeholder="Write to the council…" onSay={(t) => onSay(t, to, to.length === seats.length)} />
+            {!convening && !missing && (
+              <CouncilComposeButton panel composer={composer} to={to.length > 1 && to.length === seats.length ? `${toWords} council members` : toWords} />
+            )}
+          </div>
+          {composer.open && !missing && (
+            <SayBox composer={composer} focus label={`Message ${toWords}`} placeholder="Write a message…" onSay={(t) => onSay(t, to, to.length === seats.length)} />
+          )}
         </div>
       )}
     </div>

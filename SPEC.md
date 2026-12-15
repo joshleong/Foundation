@@ -1769,6 +1769,8 @@ An app can also publish `/.well-known/foundation.json` (`{name, description, mcp
 
 ## 3. Feature status
 
+**Meetings on the Grid timeline (2026-12-15, Review).** A completed call has one named card even when its portal crossed sections. Select it on the timeline or choose Archive → Play on timeline. The Grid stays visible while the same clock controls the recording, voices, transcript and history. The device gear is available before and during a call. Council messaging folds into an icon. Editors can invite a posted Council member or Sage for Grid work. Direct requests can create and find cards. The ordinary decision and action helpers remain local. See [workflow](docs/grid-meetings.md) and [checks](docs/evidence/2026-12-15_meeting-work/NOTES.md).
+
 **One team room on the web and Grid (2026-12-14, Review).** The [team link](https://foundation-chatserver.vercel.app/grid/company/meetings) opens a section with a local camera preview. Open in Foundation targets the same conversation. A linked meeting shows the ChatForm roster and transcript on the Grid. The call can stay in the meeting card while the Grid moves. Invitations show the date, discussion, guests, replies and section link. [Screens and checks](docs/evidence/2026-12-14_shared-grid/NOTES.md).
 
 **Invitation snapshots and agent reviews (2026-12-14, Review).** Choose Set up a meeting in the command bar. The preview can import a Google Calendar event for the team room or a checklist from another Grid. The organizer can see the imported replies on the card. Agent review reads a prepared exchange with two local voices, records it without a participant’s devices and plays it from the meeting or timeline. [Design and checks](docs/evidence/2026-12-14_agent-review/NOTES.md).
@@ -2173,6 +2175,8 @@ Every integration is off until its key exists; the server always starts. Copy `.
 ---
 
 ## 7. Known issues
+
+**Meeting replay and Grid work (2026-12-15).** Recording starts with a person’s action, so parts of a session can have only transcript and Grid history. The shared ChatForm team room retains notes and captions only. Keep recorded calls on a Foundation Grid. T3 seats continue in their own threads. In an open Grid meeting, only the inviting editor can give a Grid agent a direct task. The room handles one agent turn at a time. Locally matched CAD requires an accessible upload on the same Grid. Separate-network team video and mobile hardware switching still need a field check.
 
 **JetKVM (2026-12-14).** Browser checks used a simulated JetKVM in day and night. The office device, its sign-in and keyboard, video and mouse control in the packaged app still need a hardware check. See [browser captures](docs/evidence/2026-12-14_jetkvm/).
 

@@ -16,8 +16,9 @@
  */
 
 import { useSyncExternalStore } from "react";
-import { decodeTake, TakePlayer, type HistoryHead, type TimelineSlice } from "@foundation/protocol";
+import { decodeTake, TakePlayer, type HistoryHead, type ReplayTimeline, type TimelineSlice } from "@foundation/protocol";
 import { ApiError, api, fetchFile } from "../lib/api";
+import type { Clock } from "../panels/ReplayView";
 import { activeBoard, onBoardChange } from "../sync/board";
 import { hostOf } from "../state/store";
 import { clampT, openingRange, playRate, rangeBounds, sectionMoment, type Range } from "./logic";
@@ -61,7 +62,54 @@ export class Playhead {
     if (typeof requestAnimationFrame === "undefined" || (typeof document !== "undefined" && document.hidden)) run();
     else this.frame = requestAnimationFrame(run);
   }
+  // In a meeting the media clock sets the pace. A day normally plays in a minute,
+  // so running both clocks would skip the recording and race the audio.
+  private recording?: { clock: Clock; timeline: ReplayTimeline; detach: () => void; leave: () => void };
+  get inMeeting() {
+    return !!this.recording;
+  }
+  meetingIn(sectionId: string) {
+    const t = this.recording?.timeline;
+    return t?.takes.some((take) => take.section === sectionId) || t?.places.some((p) => p.section === sectionId) ? t : undefined;
+  }
+  followRecording(clock: Clock, timeline: ReplayTimeline, leave: () => void) {
+    const start = timeline.session.startedAt;
+    this.recording?.detach();
+    this.pause();
+    const previousSpeed = this.speed;
+    const sync = () => {
+      const w = this.window;
+      this.t = clampT(start + clock.t, w.from, w.to, w.start);
+      this.playing = clock.playing;
+      this.speed = clock.speed;
+      this.changed();
+    };
+    const stop = clock.subscribe(sync);
+    const detach = () => {
+      if (this.recording?.clock !== clock) return;
+      stop();
+      this.recording = undefined;
+      clock.pause();
+      this.playing = false;
+      this.speed = previousSpeed;
+      this.changed();
+    };
+    this.recording = { clock, timeline, detach, leave };
+    const offset = this.t === null ? 0 : this.t - start;
+    clock.seek(offset >= 0 && offset < clock.duration ? offset : 0);
+    return detach;
+  }
   seek(t: number | null) {
+    if (this.recording) {
+      const { clock, timeline, detach, leave } = this.recording;
+      const start = timeline.session.startedAt;
+      if (t !== null && t >= start && t <= start + clock.duration) {
+        clock.seek(t - start);
+        return;
+      }
+      detach();
+      leave();
+    }
     const w = this.window;
     const next = t === null ? null : clampT(t, w.from, w.to, w.start);
     if (next === this.t) return;
@@ -85,6 +133,7 @@ export class Playhead {
     if (this.playing) this.raf = requestAnimationFrame(this.tick);
   };
   play() {
+    if (this.recording) return this.recording.clock.play();
     if (this.playing) return;
     const w = this.window;
     // from now (or the end), playing starts at the range's beginning
@@ -99,6 +148,7 @@ export class Playhead {
     cancelAnimationFrame(this.raf);
   }
   pause() {
+    if (this.recording) return this.recording.clock.pause();
     if (!this.playing) return;
     this.stopPlaying();
     this.changed();
@@ -108,10 +158,12 @@ export class Playhead {
     else this.play();
   }
   setSpeed(s: number) {
+    if (this.recording) return this.recording.clock.setSpeed(s);
     this.speed = s;
     this.changed();
   }
   destroy() {
+    this.recording?.detach();
     this.stopPlaying();
     cancelAnimationFrame(this.frame);
     this.moves.clear();
@@ -152,6 +204,7 @@ export interface Timeline {
   skew: number;
   /** opening: the range is chosen once the grid's age is known (logic.ts openingRange) */
   auto?: boolean;
+  requestedMeeting?: { session: string; at: number };
 }
 
 const open = new Map<string, Timeline>();
@@ -189,7 +242,7 @@ export function useTimeline(key: string): Timeline | null {
 export function usePlayhead(head: Playhead | null | undefined, step = 1000) {
   useSyncExternalStore(
     (f) => (head ? head.subscribe(f) : () => {}),
-    () => (head ? `${head.t === null ? "now" : Math.floor(head.t / Math.max(1, step))}|${head.playing}|${head.speed}` : "-"),
+    () => (head ? `${head.t === null ? "now" : Math.floor(head.t / Math.max(1, step))}|${head.playing}|${head.speed}|${head.inMeeting}` : "-"),
   );
   return head;
 }
@@ -223,7 +276,7 @@ async function load(key: string, quiet = false, history = true) {
   const ctrl = new AbortController();
   ctrls.set(key, ctrl);
   const now = Date.now() + tl0.skew;
-  let { from, to } = rangeBounds(tl0.range, now, tl0.slice?.start);
+  let { from, to } = rangeBounds(tl0.range, now, tl0.slice?.start ?? (tl0.range === "all" ? tl0.requestedMeeting?.at : null));
   if (!quiet) patch(key, { sliceState: tl0.slice ? tl0.sliceState : "loading", historyState: "loading", from, to });
   const base = `/api/boards/${enc(tl0.board)}`;
   let slice: TimelineSlice;
@@ -399,6 +452,27 @@ export function openGridTimeline() {
   if (had) closeTimeline(GRID);
   start(make(GRID, { scope: "grid", sectionId: null, board, section: null, childName: null }));
 }
+/** A meeting can predate Grid history or fall outside the 2,000 visible events.
+ * Its own replay endpoint still checks the viewer's access to the archive. */
+export function openMeetingTimeline(board: string, session: string, at: number) {
+  if (activeBoard()?.boardId !== board || !session || !Number.isFinite(at)) return;
+  const now = Date.now();
+  const range = (["hour", "day", "week"] as const).find((r) => rangeBounds(r, now).from <= at) ?? "all";
+  if (open.has(GRID)) closeTimeline(GRID);
+  const tl = make(GRID, { scope: "grid", sectionId: null, board, section: null, childName: null }, range);
+  tl.requestedMeeting = { session, at };
+  start(tl);
+}
+
+export function takeMeetingRequest(tl: Timeline) {
+  const request = tl.requestedMeeting;
+  if (!request || open.get(GRID)?.requestedMeeting !== request || tl.sliceState === "loading") return null;
+  patch(GRID, { requestedMeeting: undefined });
+  tl.head.pause();
+  tl.head.seek(request.at);
+  return request.session;
+}
+
 export function toggleGridTimeline() {
   if (open.has(GRID)) closeTimeline(GRID);
   else openGridTimeline();

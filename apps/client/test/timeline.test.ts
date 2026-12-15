@@ -193,6 +193,20 @@ test("the moment: what was said near t, the nearest marked, withheld kept as its
   assert.equal(m.notes.length, 1);
 });
 
+test("a relocated call has one full-length meeting card, still discoverable in Lately", () => {
+  const visit = (at: number, end: number, section: string) => ev("huddle", at, {
+    section, end, ref: { type: "huddle", id: "call" }, data: { startedAt: 100, endedAt: 300 },
+  });
+  const spans = [visit(100, 200, "a"), visit(200, 300, "b")];
+  const m = momentAround(spans, 250, 200);
+  assert.equal(m.said.length, 1);
+  assert.equal(m.said[0].end, 300);
+  assert.equal(momentAround(spans, 250, 20).said[0].at, 100);
+  assert.equal(momentAround(spans, 900, 5).said.length, 0);
+  assert.equal(momentAround(spans, 900, 5, true).said[0].event.end, 300);
+  assert.equal(spans[0].end, 200);
+});
+
 test("the texture scales against the busiest step; the cursor sample a moment falls on", () => {
   assert.deepEqual(densityLevels([0, 4, 16]), [0, 0.5, 1]);
   assert.deepEqual(densityLevels([0, 0]), [0, 0]);

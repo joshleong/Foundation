@@ -2,7 +2,7 @@ import { test, expect, type Page } from "@playwright/test";
 import { writeFileSync } from "node:fs";
 import { CLIENT, person, waitLive } from "./helpers";
 
-const shots = "../../docs/evidence/2026-12-14_meeting-stack";
+const shots = process.env.MEETING_SHOTS ?? "../../docs/evidence/2026-12-14_meeting-stack";
 const capture = (page: Page, name: string) => page.screenshot({ path: shots + "/" + name + ".jpg", quality: 88 });
 const film = process.env.MEETING_FILM;
 test.use({ launchOptions: { args: ["--use-fake-device-for-media-stream", "--use-fake-ui-for-media-stream"] } });
@@ -212,7 +212,7 @@ test("two people record a section, talk to agents, then play the meeting from hi
         await page.waitForTimeout(450);
         await capture(page, "02-invite-agents");
       }
-      await card.getByRole("button", { name: new RegExp(name + " ·") }).click();
+      await card.getByRole("button", { name: name === "Sage" ? "Sage · Decisions" : "Piper · Actions", exact: true }).click();
       const avatar = guest.locator('[data-huddle-agent="' + name + '"] [data-meeting-avatar="' + name + '"]');
       await expect(avatar).toHaveAttribute("data-mood", "idle");
       await expect(avatar.locator(face)).toBeVisible({ timeout: 15_000 });
@@ -269,26 +269,40 @@ test("two people record a section, talk to agents, then play the meeting from hi
     await expect(replay).toBeVisible();
     await capture(page, "05-history");
     await replay.click();
-    const dialog = page.getByRole("dialog", { name: "Meeting replay" });
-    await expect(dialog.locator("[data-rp-video]")).toHaveCount(2);
-    await expect(dialog.locator("[data-rp-take]")).toBeVisible();
-    await expect(dialog.locator("[data-rp-agent] [data-meeting-avatar]")).toHaveCount(2);
+    const player = page.locator("[data-tl-band] [data-tl-meeting-player]");
+    await expect(page.getByRole("dialog", { name: "Meeting replay" })).toHaveCount(0);
+    await expect(player.locator("[data-rp-video]")).toHaveCount(2);
+    await expect(player.locator("[data-rp-agent] [data-meeting-avatar]")).toHaveCount(2);
     for (const name of ["Piper", "Sage"]) {
-      await expect(dialog.locator('[data-rp-agent="' + name + '"]').locator(face)).toBeVisible({ timeout: 15_000 });
+      await expect(player.locator('[data-rp-agent="' + name + '"]').locator(face)).toBeVisible({ timeout: 15_000 });
     }
-    await dialog.locator("[data-rp-play]").click();
-    await expect(dialog.locator("[data-rp-portal]").first()).toBeVisible({ timeout: 12000 });
-    await dialog.locator("[data-rp-play]").click();
-    await dialog.locator("[data-rp-line]").filter({ hasText: "We decided on the blue finish." }).first().click();
-    await dialog.locator("[data-rp-play]").click();
-    await expect.poll(() => dialog.locator("[data-rp-video]").evaluateAll((vs: HTMLVideoElement[]) =>
+    await player.locator("[data-tl-meeting-grid]").click();
+    await expect(player.locator("[data-rp-take]")).toBeVisible();
+    await player.locator("[data-rp-play]").click();
+    await expect(player.locator("[data-rp-portal]").first()).toBeVisible({ timeout: 12000 });
+    await page.locator("[data-tl-band] [data-tl-play]").click();
+    await expect(player.locator("[data-rp-play]")).toHaveAccessibleName("Play");
+    await player.locator("[data-tl-meeting-grid]").click();
+    await player.locator("[data-rp-line]").filter({ hasText: "We decided on the blue finish." }).first().click();
+    await player.locator("[data-rp-play]").click();
+    await expect.poll(() => player.locator("[data-rp-video]").evaluateAll((vs: HTMLVideoElement[]) =>
       vs.filter((v) => v.videoWidth && !v.paused && v.currentTime > 0).length)).toBe(2);
-    if (kokoro) await expect.poll(() => dialog.locator("[data-rp-voice]").evaluateAll((as: HTMLAudioElement[]) =>
+    if (kokoro) await expect.poll(() => player.locator("[data-rp-voice]").evaluateAll((as: HTMLAudioElement[]) =>
       as.some((a) => !a.paused && a.currentTime > 0)), { timeout: 16000 }).toBe(true);
+    await expect(page.locator("[data-tl-past] .meeting-past").filter({ hasText: "We decided on the blue finish." }).first()).toBeVisible();
     await capture(page, "06-replay");
     if (film) await page.waitForTimeout(5600);
     await page.keyboard.press("Escape");
-    await expect(dialog).toHaveCount(0);
+    await expect(player).toHaveCount(0);
+    await expect(replay).toBeVisible();
+    await page.locator("[data-tl-band] [data-tl-now]").click();
+    await page.locator("[data-tl-band] [data-tl-close]").click();
+    await menu.click();
+    await card.getByRole("button", { name: "Archive" }).click();
+    await card.locator("[data-open-meeting-timeline]").first().click();
+    await expect(player.locator("[data-rp-video]")).toHaveCount(2);
+    await expect(player.locator("[data-rp-transcript]")).toContainText("We decided on the blue finish.");
+    await expect(page.locator("dialog.meeting-replay")).toHaveCount(0);
   } catch (err) {
     await capture(page, "error");
     throw err;

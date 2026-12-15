@@ -398,17 +398,33 @@ export interface Said {
 }
 
 /** what was said and the notes left within `window` ms of t (oldest first), and the one nearest t */
-export function momentAround(events: TimelineEvent[], t: number, window = 30 * 60_000): { said: Said[]; notes: TimelineEvent[]; nearest: string | null } {
+export function momentAround(events: TimelineEvent[], t: number, window = 30 * 60_000, latestMeeting = false): { said: Said[]; notes: TimelineEvent[]; nearest: string | null } {
   const said: Said[] = [];
   const notes: TimelineEvent[] = [];
-  for (const e of events) {
+  // The lanes describe each section visit. The conversation and recording
+  // belong to one session, even if the portal moved during the meeting.
+  const meetings = new Set<string>();
+  let latest: TimelineEvent | undefined;
+  if (latestMeeting) {
+    for (const e of events) {
+      if (e.kind !== "huddle" || e.ref?.type !== "huddle" || e.withheld || !e.end || e.data?.endedAt === null) continue;
+      if (!latest || e.end > latest.end!) latest = e;
+    }
+  }
+  for (let e of events) {
     const lane = timelineLane(e.kind);
-    const end = e.end ?? e.at;
     const near = Math.abs(e.at - t) <= window || (isSpan(e.kind) && e.at <= t && (e.end ?? Infinity) >= t);
-    if (!near) continue;
+    if (!near && e !== latest) continue;
+    if (e.kind === "huddle" && e.ref?.type === "huddle" && !e.withheld) {
+      if (meetings.has(e.ref.id)) continue;
+      meetings.add(e.ref.id);
+      if (typeof e.data?.startedAt === "number" && typeof e.data.endedAt === "number") {
+        e = { ...e, at: e.data.startedAt, end: e.data.endedAt };
+      }
+    }
     if (lane === "chat") {
       const body = typeof e.data?.body === "string" ? (e.data.body as string) : null;
-      said.push({ id: e.id, at: e.at, end: isSpan(e.kind) ? end : undefined, kind: e.kind, who: e.actor.name, agent: e.actor.kind === "agent", body, text: e.text, withheld: e.withheld, event: e });
+      said.push({ id: e.id, at: e.at, end: isSpan(e.kind) ? e.end ?? e.at : undefined, kind: e.kind, who: e.actor.name, agent: e.actor.kind === "agent", body, text: e.text, withheld: e.withheld, event: e });
     } else if (lane === "notes") notes.push(e);
   }
   said.sort((a, b) => a.at - b.at);

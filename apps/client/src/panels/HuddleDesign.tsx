@@ -16,7 +16,7 @@ import { PortalSpecimen } from "./MeetingPortals";
 import { MeetingStackSpecimen } from "./MeetingStack";
 import { HuddleCard } from "../chat/HuddleCard";
 import { CallStage, MicGlyph, CamGlyph, ScreenGlyph } from "./HuddleCall";
-import { DeviceRow, HeadsetGlyph } from "./DeviceChip";
+import { DeviceRow, SettingsGear } from "./DeviceChip";
 
 const dev = (deviceId: string, label: string): MediaDeviceInfo => ({ deviceId, kind: "audioinput", label, groupId: "", toJSON: () => ({}) });
 import "./huddlecall.css";
@@ -133,7 +133,7 @@ export function HuddleDemo() {
               <CamGlyph />
             </button>
             <button className="huddle-ctl huddle-devices is-warn" aria-label="Devices (design)" data-tip="Microphone: Headset Microphone · Camera: none found">
-              <HeadsetGlyph />
+              <SettingsGear />
               <span className="f-dot is-warn" aria-hidden />
             </button>
             <button className="huddle-ctl is-on" aria-label="Share (design)">
@@ -154,17 +154,17 @@ export function HuddleDemo() {
             <button className="f-pill huddle-leave">Leave</button>
           </div>
         </div>
-        <p className="chat-demo-cap">The device chip: connected · no camera · no microphone; and its picker</p>
+        <p className="chat-demo-cap">Device settings · connected, missing camera and blocked microphone</p>
         <div className="huddle-controls" data-design-devices>
           {(["ok", "warn", "bad"] as const).map((t) => (
             <button key={t} className={`huddle-ctl huddle-devices is-${t}`} aria-label={`Devices ${t} (design)`}>
-              <HeadsetGlyph />
+              <SettingsGear />
               <span className={`f-dot is-${t}`} aria-hidden />
             </button>
           ))}
         </div>
         <div className="huddle-pop huddle-device-pop is-specimen f-glass" aria-label="Devices (design)">
-          <div className="huddle-pop-head">Devices</div>
+          <div className="huddle-pop-head">Device settings</div>
           <DeviceRow kind="mic" title="Microphone" state={{ state: "on", label: "Headset Microphone", deviceId: "a" }} list={[dev("a", "Headset Microphone"), dev("b", "Microphone Array (Realtek)")]} onPick={() => {}} onRetry={() => {}}>
             <span className="huddle-level">
               <span style={{ transform: "scaleX(0.45)" }} />

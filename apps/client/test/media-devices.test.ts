@@ -7,7 +7,8 @@
  */
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { deviceError, openLocal, openOne } from "../src/lib/media";
+import { register } from "node:module";
+import { deviceError, loadChoice, openLocal, openOne, saveChoice } from "../src/lib/media";
 
 type Fail = { audio?: string; video?: string; both?: string };
 interface Fake {
@@ -24,8 +25,10 @@ function fake(opts: { mics?: number; cams?: number; fail?: Fail; perms?: Record<
   const g = globalThis as unknown as { navigator: unknown; MediaStream: unknown };
   g.MediaStream = class {
     constructor(private t: MediaStreamTrack[] = []) {}
+    addTrack(t: MediaStreamTrack) { this.t.push(t); }
+    removeTrack(t: MediaStreamTrack) { this.t = this.t.filter(track => track !== t); }
     getTracks() {
-      return this.t;
+      return [...this.t];
     }
     getAudioTracks() {
       return this.t.filter((x) => x.kind === "audio");
@@ -53,6 +56,73 @@ function fake(opts: { mics?: number; cams?: number; fail?: Fail; perms?: Record<
   });
   return f;
 }
+
+function deviceStorage() {
+  const data = new Map<string, string>();
+  Object.defineProperty(globalThis, "localStorage", { configurable: true, value: {
+    getItem: (k: string) => data.get(k) ?? null,
+    setItem: (k: string, v: string) => data.set(k, v),
+  } });
+}
+
+test("pre-join settings remember the two inputs without opening either one", async () => {
+  deviceStorage();
+  const f = fake({ mics: 2, cams: 2 });
+  saveChoice({ mic: "a1" });
+  saveChoice({ cam: "v1" });
+  assert.equal(f.calls.length, 0);
+  const r = await openLocal({ mic: true, cam: true });
+  assert.equal(r.mic.deviceId, "a1");
+  assert.equal(r.cam.deviceId, "v1");
+  const quiet = await openLocal({ mic: false, cam: false });
+  assert.equal(quiet.tracks.length, 0);
+  assert.equal(f.calls.length, 1);
+});
+
+async function deviceRoom() {
+  // HuddleRoom's device controls need neither the Vite worklet URL nor a server.
+  register("data:text/javascript," + encodeURIComponent(`
+    export async function load(url, ctx, next) {
+      if (url.endsWith("/src/lib/api.ts")) return { format: "module", shortCircuit: true,
+        source: "export const api = null, openSocket = null, uploadFile = null, fetchFile = null" };
+      if (url.endsWith("meeting-pcm.js?url")) return { format: "module", shortCircuit: true, source: "export default ''" };
+      return next(url, ctx);
+    }
+  `), import.meta.url);
+  const { HuddleRoom } = await import("../src/lib/huddle");
+  return new HuddleRoom("company", "test", true, { name: "Ada Test" });
+}
+
+test("a live switch preserves mute, stops the previous track and keeps good inputs after failure", async () => {
+  deviceStorage();
+  const fault: Fail = {};
+  fake({ mics: 2, cams: 2, fail: fault });
+  const room = await deviceRoom();
+  room.setMuted(true);
+  room.setCamOff(true);
+  await room.useDevice("mic", "a0");
+  await room.useDevice("cam", "v0");
+  const old = room.snapshot().local!.getAudioTracks()[0];
+  let stopped = false;
+  old.stop = () => { stopped = true; };
+  await room.useDevice("mic", "a1");
+  assert.ok(stopped);
+  const current = room.snapshot().local!;
+  assert.equal(current.getAudioTracks().length, 1);
+  assert.equal(current.getAudioTracks()[0].enabled, false);
+  assert.equal(current.getVideoTracks()[0].enabled, false);
+  assert.equal(room.snapshot().muted, true);
+  assert.equal(room.snapshot().camOff, true);
+  fault.audio = "NotReadableError";
+  fault.video = "NotAllowedError";
+  await room.useDevice("mic", "a0");
+  await room.useDevice("cam", "v1");
+  assert.equal(room.snapshot().local, current);
+  assert.equal(room.snapshot().mic.state, "on");
+  assert.equal(room.snapshot().cam.state, "on");
+  assert.match(room.snapshot().mic.message!, /Still using/);
+  assert.deepEqual(loadChoice(), { mic: "a1", cam: "v0" });
+});
 
 test("both devices: one request, so one prompt", async () => {
   const f = fake({});
