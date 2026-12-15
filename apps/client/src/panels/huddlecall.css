@@ -80,7 +80,6 @@
   display: grid;
   place-items: center;
 }
-.meeting-past-people .meeting-avatar,
 .meeting-example .meeting-avatar {
   position: relative;
   width: calc(2 * var(--h-pill));

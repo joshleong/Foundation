@@ -86,6 +86,54 @@
 .meeting-portal[data-size="follow"] {
   width: calc(2 * var(--h-bar));
 }
+.meeting-portal.huddle-tile.is-agent {
+  background: color-mix(in srgb, var(--color-agent) 6%, var(--color-panel));
+  box-shadow: var(--shadow-lift);
+}
+.meeting-portal.is-talking .meeting-portal-name {
+  background: var(--color-agent);
+  color: var(--color-on-fill);
+}
+.meeting-stack .huddle-stage .huddle-tile.is-on-grid {
+  place-self: center;
+  width: min(100%, calc(3 * var(--h-bar)));
+  height: var(--h-control);
+  box-shadow: none;
+}
+.meeting-grid-seat {
+  display: flex;
+  align-items: baseline;
+  gap: var(--space-3);
+  white-space: nowrap;
+  max-width: 100%;
+  padding-inline: var(--space-3);
+  color: var(--color-mist);
+  font: 500 var(--text-12) / 1.2 var(--font-sans);
+}
+.meeting-grid-seat b {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  font-weight: 600;
+  color: var(--color-frost);
+}
+.meeting-stack .is-on-grid .meeting-drag-hint { display: none; }
+.meeting-stack .huddle-stage .huddle-strip:not(:has(.huddle-tile:not(.is-on-grid))) {
+  height: var(--h-control);
+  justify-content: safe center;
+}
+.meeting-stack .huddle-stage .huddle-strip .huddle-agent-figure {
+  inset: 0;
+}
+.meeting-stack .huddle-strip .huddle-agent-mark,
+.meeting-stack .huddle-strip .huddle-name i {
+  display: none;
+}
+@container face (max-height: 124px) or (max-width: 128px) {
+  .meeting-drag-hint {
+    padding: var(--space-2);
+  }
+  .meeting-drag-hint > span { display: none; }
+}
 .meeting-portal .huddle-portrait {
   margin-bottom: var(--space-5);
 }
@@ -112,4 +160,34 @@
   flex: none;
   width: var(--text-12);
   height: var(--text-12);
+}
+
+.meeting-cad {
+  position: relative;
+  display: flex;
+  align-self: stretch;
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+}
+.meeting-cad .cad-stage {
+  min-height: 0;
+}
+.meeting-cad .cad-info {
+  display: none;
+}
+.meeting-cad-name {
+  position: absolute;
+  top: var(--space-3);
+  left: var(--space-3);
+  max-width: calc(100% - var(--space-5));
+  padding: var(--space-2) var(--space-3);
+  background: var(--color-abyss);
+  color: var(--color-frost);
+  font: 600 var(--text-12) / 1.3 var(--font-sans);
+  border-radius: var(--radius-card);
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  overflow: hidden;
+  pointer-events: none;
 }

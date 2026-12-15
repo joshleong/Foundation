@@ -520,23 +520,32 @@ function computeSectionFlow(st: AppState, sectionId: string): SectionFlow {
     return { pos: new Map(), fit: 1, clipped: false, extent: { w: 0, h: 0 }, availW: 0, scale: new Map(), tall: new Map(), wide: new Map(), grid, cells: new Map(), size: new Map(), lattice: { mode: "grid", grid, carry: null, next: null }, mode: "grid", room: { x0: 0, w: 360 }, flowH: 0, viewH: 0, overflow: 0 };
   }
   const card = sectionBaseRect(sec.virtual ? st.grid : (st.grids[sec.parent ?? ROOT] ?? DEFAULT_GRID), sec);
+  return fitSection(sec, card, st.expandedSection === sectionId, fitHolds.get(sectionId));
+}
+
+/** Recordings use the same wrapping, grid cells, and fit as the live section, without its drag or resize. */
+export function recordedSectionFlow(sec: Section, card: { w: number; h: number }, objects: AnyObject[]) {
+  return fitSection(sec, card, false, undefined, objects);
+}
+
+function fitSection(sec: Section, card: { w: number; h: number }, expanded: boolean,
+  held?: { fit: number; availW: number }, recorded?: AnyObject[]): SectionFlow {
+  const layout = (w: number, h?: number) => flowAt(sec, w, h, undefined, recorded);
   if (!Number.isFinite(card.w) || !Number.isFinite(card.h)) {
     // a section whose tracks haven't arrived yet: lay out plainly, at full size
-    const flow = flowAt(sec, 360);
+    const flow = layout(360);
     return { ...flow, fit: 1, clipped: false, availW: 360, viewH: 0, overflow: 0 };
   }
   const bodyW = card.w - 2;
   const bodyH = card.h - 2 - SECTION_HEADER;
   const fitOf = (ext: { w: number; h: number }) => Math.min(1, bodyW / Math.max(1, ext.w), bodyH / Math.max(1, ext.h));
-  const expanded = st.expandedSection === sectionId;
-  const held = fitHolds.get(sectionId);
   const mode = sec.host ? "grid" : modeOf(sec);
   if (mode === "flow") {
     // like a page: the cards wrap at the section's own width and the section scrolls. It draws smaller only when a
     // card is wider than the room (never because the flow is long)
     const at = (fit: number, availW: number): SectionFlow => {
       const viewH = bodyH / fit;
-      const flow = flowAt(sec, availW, viewH - CONTENT_PAD * 2);
+      const flow = layout(availW, viewH - CONTENT_PAD * 2);
       return { ...flow, fit, clipped: false, availW, viewH, overflow: Math.max(0, Math.ceil(flow.flowH + CONTENT_PAD * 2 - viewH)) };
     };
     if (held) return at(expanded ? 1 : held.fit, held.availW);
@@ -549,26 +558,26 @@ function computeSectionFlow(st: AppState, sectionId: string): SectionFlow {
     // every card stands where it was put, and the section draws them all: smaller when one is past its edge
     // (2026-12-14: a card let go past the edge was cut there, with nothing to say so)
     const availW = held?.availW ?? Math.max(360, bodyW - CONTENT_PAD * 2);
-    const flow = flowAt(sec, availW, bodyH - CONTENT_PAD * 2);
+    const flow = layout(availW, bodyH - CONTENT_PAD * 2);
     const raw = fitOf(flow.extent);
     if (held) return { ...flow, fit: expanded ? 1 : held.fit, clipped: !expanded && raw < held.fit - 1e-3, availW, viewH: 0, overflow: 0 };
     return { ...flow, fit: expanded ? 1 : Math.max(MIN_FIT, raw), clipped: !expanded && raw < MIN_FIT, availW, viewH: 0, overflow: 0 };
   }
   if (held) {
-    const flow = flowAt(sec, held.availW, bodyH / (expanded ? 1 : held.fit) - CONTENT_PAD * 2);
+    const flow = layout(held.availW, bodyH / (expanded ? 1 : held.fit) - CONTENT_PAD * 2);
     return { ...flow, fit: expanded ? 1 : held.fit, clipped: !expanded && fitOf(flow.extent) < held.fit - 1e-3, availW: held.availW, viewH: 0, overflow: 0 };
   }
   if (expanded) {
     // opened as its own grid: its own width, at full size, as long as it needs (the wheel reads on down)
     const availW = Math.max(360, card.w - CONTENT_PAD * 2);
-    return { ...flowAt(sec, availW, bodyH - CONTENT_PAD * 2), fit: 1, clipped: false, availW, viewH: 0, overflow: 0 };
+    return { ...layout(availW, bodyH - CONTENT_PAD * 2), fit: 1, clipped: false, availW, viewH: 0, overflow: 0 };
   }
   let best: (ReturnType<typeof flowAt> & { fit: number; availW: number }) | null = null;
   // a set number of columns is cut from the section's own width: its cells don't change size with the fit
   for (const step of sec.layout?.columns ? [1] : FIT_STEPS) {
     const availW = Math.max(360, card.w / step - CONTENT_PAD * 2);
     // the room a side's column stands in at this scale: the body's height, in content px
-    const flow = flowAt(sec, availW, bodyH / step - CONTENT_PAD * 2);
+    const flow = layout(availW, bodyH / step - CONTENT_PAD * 2);
     const fit = fitOf(flow.extent);
     // a wider flow has to earn it: only take it when the cards come out clearly larger
     if (!best || fit > best.fit + 0.02) best = { ...flow, fit, availW };
@@ -580,7 +589,7 @@ function computeSectionFlow(st: AppState, sectionId: string): SectionFlow {
   if (!sec.layout?.columns && b.fit < 1 - 1e-3) {
     const wide = card.w / Math.max(MIN_FIT, b.fit) - CONTENT_PAD * 2;
     if (wide > b.availW + 1) {
-      const flow = flowAt(sec, wide, bodyH / Math.max(MIN_FIT, b.fit) - CONTENT_PAD * 2);
+      const flow = layout(wide, bodyH / Math.max(MIN_FIT, b.fit) - CONTENT_PAD * 2);
       if (fitOf(flow.extent) >= b.fit - 1e-3) b = { ...flow, fit: b.fit, availW: wide };
     }
   }
@@ -601,6 +610,7 @@ function flowAt(
   availW: number,
   availH = Infinity,
   as?: { id: string; float: boolean; side?: "left" | "right" },
+  recorded?: AnyObject[],
 ): Omit<SectionFlow, "fit" | "clipped" | "availW" | "viewH" | "overflow"> {
   const sectionId = sec.id;
   const mode = sec.host ? "grid" : modeOf(sec);
@@ -611,8 +621,8 @@ function flowAt(
   let extW = 0;
   let extH = 0;
   // the hosted app isn't in the flow, and neither is the card pinned to the section (it is the ground the flow lies on)
-  const pin = pinnedOf(sectionId)?.id;
-  let all = objectsInSection(sectionId).filter((o) => o.id !== sec.host && o.id !== pin);
+  const pin = recorded ? recorded.find(o => o.pinned)?.id : pinnedOf(sectionId)?.id;
+  let all = (recorded ?? objectsInSection(sectionId)).filter((o) => o.id !== sec.host && o.id !== pin);
   if (as) all = all.map((o) => (o.id === as.id ? ({ ...o, float: as.float, side: as.side } as AnyObject) : o));
   // the two sides first: each a column from the top, the section's height shared between its cards
   let x0 = 0;
@@ -652,7 +662,7 @@ function flowAt(
     else limit = Math.max(x0 + 120, availW - colW - gap);
   }
   const roomW = Math.max(120, limit - x0);
-  const landing = !as && state.flowCarry?.sectionId === sectionId ? state.flowCarry : null;
+  const landing = !recorded && !as && state.flowCarry?.sectionId === sectionId ? state.flowCarry : null;
   if (mode === "flow") {
     // the cards wrap in the room between the sides, in their order; a carried one stands at the slot it is over, so
     // the others are already where they will be when it is let go
@@ -721,7 +731,7 @@ function flowAt(
   let cells = arrange(items, grid.cols, fixed);
   let carry: FlowLattice["carry"] = null;
   // a card being resized: the cells it will snap to when let go
-  const sizing = !as && state.resizing && cells.has(state.resizing) ? state.resizing : null;
+  const sizing = !recorded && !as && state.resizing && cells.has(state.resizing) ? state.resizing : null;
   if (sizing) carry = rectOf(cells.get(sizing)!, grid);
   if (carried) {
     const me = items.find((i) => i.id === carried.id);

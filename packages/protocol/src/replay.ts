@@ -33,10 +33,10 @@ export interface TakeHead {
   truncated?: string | null;
 }
 
-/** where people and agents pointed at a moment: name, colour, world x/y (a person's pointer), or the card an agent aimed at */
+/** World points, pinned faces and the CAD card being presented in this take. */
 export interface CursorSample {
   at: number;
-  who: Array<{ n: string; c?: string; x?: number; y?: number; a?: 1; t?: string; portal?: MeetingPortal["mode"] }>;
+  who: Array<{ n: string; c?: string; x?: number; y?: number; a?: 1; t?: string; portal?: MeetingPortal["mode"]; cad?: string }>;
 }
 
 export interface TakeFrames {
@@ -165,7 +165,7 @@ export class TakePlayer {
     return this.doc;
   }
 
-  /** Idle cursors disappear after 2 s. A face stays until it moves, leaves or the take ends. */
+  /** Idle cursors disappear after 2 s. Faces and presented models stay until dismissed or the take ends. */
   cursorsAt(t: number): CursorSample["who"] {
     const c = this.frames.cursors;
     let lo = 0;
@@ -178,9 +178,10 @@ export class TakePlayer {
     const s = c[lo - 1];
     if (!s) return [];
     const end = this.frames.head.to;
-    const keepPortals = end == null || t <= end;
-    if (t - s.at <= 2000) return keepPortals ? s.who : s.who.filter((p) => !p.portal);
-    return keepPortals ? s.who.filter((p) => p.portal) : [];
+    const inTake = end == null || t <= end;
+    const recent = t - s.at <= 2000;
+    if (inTake && recent) return s.who;
+    return s.who.filter((p) => p.portal || p.cad ? inTake : recent);
   }
 
   destroy() {

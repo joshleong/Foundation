@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { meetingHelpers, type MeetingSeat, type MeetingVoice, type Mood } from "@foundation/protocol";
 import { Avatar } from "../characters/Avatar";
-import { seats, useRoster, type RosterCharacter } from "../characters/roster";
+import { meetingSeats, useRoster, type RosterCharacter } from "../characters/roster";
 import { playVoice } from "../lib/meetingAudio";
 import { api } from "../lib/api";
 import "./meeting.css";
@@ -72,7 +72,7 @@ export function VoiceChoice({ choice }: { choice?: ReturnType<typeof useVoiceCho
 
 /** Design specimen uses the same paired seats as a room with both helpers. */
 export function HelperFace({ name, talking }: { name: string; talking: boolean }) {
-  const chars = seats(useRoster(), Object.keys(meetingHelpers));
+  const chars = meetingSeats(useRoster(), Object.keys(meetingHelpers));
   return <MeetingAvatar name={name} character={chars[name]} mood={talking ? "talking" : "idle"} />;
 }
 

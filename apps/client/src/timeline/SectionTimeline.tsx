@@ -10,9 +10,11 @@
  */
 
 import { TimeGlyph } from "../shell/glyphs";
+import { FLOWFORM } from "../backend/line";
+import { MeetingReplay } from "../panels/MeetingReplay";
 import { Lanes } from "./Lanes";
 import { Transport } from "./TimelineBar";
-import { GRID, childGridOf, closeTimeline, followGrid, getTimeline, sectionKey, seekSection, toggleSectionTimeline, useTimeline, useTimelines, type Timeline } from "./model";
+import { GRID, childGridOf, closeTimeline, followGrid, getTimeline, sectionKey, seekSection, toggleSectionTimeline, usePlayhead, useTimeline, useTimelines, type Timeline } from "./model";
 import "./timeline.css";
 
 export function SectionTimeline({ sectionId }: { sectionId: string }) {
@@ -45,9 +47,27 @@ export function SectionTimelineBar({ tl, still = false }: { tl: Timeline; still?
         </p>
       )}
       {tl.slice && <Lanes tl={tl} rows={2} names={false} axis={false} seek={seek} label={`Time in ${title}`} />}
+      {!FLOWFORM && tl.slice && <SectionMeeting tl={tl} still={still} />}
       {tl.childName && tl.head.t !== null && <p className="tl-state is-quiet">Its cards stay as they are here: open the grid to see it as it was.</p>}
     </div>
   );
+}
+
+function SectionMeeting({ tl, still }: { tl: Timeline; still: boolean }) {
+  usePlayhead(tl.head);
+  const t = tl.head.t ?? tl.to;
+  const meetings = tl.slice?.events.filter(e => e.kind === "huddle" && e.end && e.ref?.type === "huddle") ?? [];
+  const event = meetings.filter(e => e.at <= t).at(-1) ?? meetings[0];
+  if (event?.ref?.type !== "huddle") return null;
+  return <div className="tl-section-meeting">
+    <MeetingReplay session={event.ref.id} sample={still} fromTimeline={() => {
+      tl.head.pause();
+      const at = tl.head.t;
+      return at && event.end && at >= event.at && at < event.end ? at : null;
+    }} />
+    <time>{new Date(event.at).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })}</time>
+    <span>{event.text}</span>
+  </div>;
 }
 
 /**

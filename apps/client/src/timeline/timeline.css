@@ -812,6 +812,16 @@ b.is-agent,
 .tl-section .tl-lanes {
   padding-top: 2px;
 }
+.tl-section-meeting {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  padding-top: var(--space-2);
+  color: var(--color-mist);
+  white-space: nowrap;
+}
+.tl-section-meeting time { font-variant-numeric: tabular-nums; }
+.tl-section-meeting span { overflow: hidden; text-overflow: ellipsis; }
 .tl-section.is-detached {
   border-bottom-color: var(--color-pulse);
 }

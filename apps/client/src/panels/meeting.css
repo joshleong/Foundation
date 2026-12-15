@@ -40,7 +40,7 @@
 .huddle-body .huddle-pop-row .huddle-link { flex: none; }
 .meeting-replay {
   margin: auto;
-  width: min(94vw, 960px);
+  width: min(94vw, 1200px);
   max-height: 90dvh;
   padding: 0 var(--space-3) var(--space-3);
   border: 0;
@@ -68,7 +68,7 @@
 .meeting-replay .rp-wrap { border: none; }
 .meeting-replay .rp-h { display: none; }
 .meeting-replay .rp-stage.n-4:not(.is-sharing) .rp-faces { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-.meeting-replay .rp-lines { max-height: 34dvh; }
+.meeting-replay .rp-lines { max-height: min(52dvh, 480px); }
 .rp-card.meeting-past {
   flex-direction: column;
   align-items: stretch;
@@ -79,22 +79,6 @@
   overflow-wrap: anywhere;
 }
 .meeting-past p { margin: 0; }
-.meeting-past-people {
-  flex: 1;
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: var(--space-2);
-}
-.meeting-past-people > div {
-  display: grid;
-  justify-items: center;
-  align-content: center;
-  gap: var(--space-2);
-  background: var(--color-panel);
-  border-radius: var(--radius-card);
-}
-.meeting-past-people > .is-saying { box-shadow: inset 0 0 0 2px var(--color-agent); }
-.meeting-past-people .meeting-face { width: 56px; height: 56px; }
 .tl-moment-list > [data-meeting-replay] { align-self: flex-start; margin-left: var(--space-3); }
 .meeting-connecting {
   position: absolute;

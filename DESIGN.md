@@ -83,7 +83,10 @@ Full OS machines (2026-11-20): a new machine's **Container / Full OS / WildOS VM
 | Conversation | Draw each agent with the roster avatar, in bust framing. Change its mood when speaking. Show the speaker's name on every line. The host sees a guest's name and verified address before choosing Admit or Decline. |
 | Drag to grid | The tile itself is a handle. Keep a small named grip in the corner. A click opens the placement menu, a drag puts the camera on the grid and Escape cancels the drag. |
 | Voices | The voice choice belongs to the next invitation, with an explicit cost notice for API use. A recorded reply keeps its sound. When no character is assigned, the agent has its own two-tone face in `--color-crew-*` with a speaking indicator. |
-| Playback | Open the existing replay from the meeting in the timeline or archive. Keep video, transcript and the section on one clock. The paper surface uses `--color-abyss`, a `--space-3` gutter and an always reachable close action. |
+| Playback | Open the meeting from its section timeline or archive. The recorded section is the stage. Each camera or speaking avatar moves from the room to its recorded position, on the same clock as the transcript and presented model. Keep a single sound source for each clip. Use `--color-abyss`, a `--space-3` gutter and an always reachable close action. |
+| Presenting | The same grip moves an agent or a camera. Keep the agent's name and animated mouth visible in the room and on the grid. Prefer a matching rigged face for an automatically assigned character. Show CAD brings a section model into the room. During replay it stays local to the viewer. |
+
+Josh, 2026-12-14, “pulling out their avatars into the grid and talking and moving their videos around in the section timeline, playing back their discussions bringing up the CAD”.
 
 | Component | Rules |
 |---|---|

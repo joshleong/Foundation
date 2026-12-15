@@ -1001,6 +1001,9 @@ export interface MeetingPortal {
   y: number;
 }
 
+/** Files the CAD preview can render on a card or in a meeting. */
+export const MODEL_EXT = /\.(step|stp|iges|igs|stl|obj|glb|3mf)$/i;
+
 export const meetingHelpers = {
   Piper: { role: "Actions", topics: ["action item", "action items", "follow up", "follow-up", "I will", "I'll", "next steps"] },
   Sage: { role: "Decisions", topics: ["we agreed", "we decided", "let's go with", "decision", "decisions", "we chose"] },
@@ -1018,6 +1021,8 @@ export interface MeetingSeat {
 
 export type HuddleWire =
   | { t: "portal"; id: string; position: MeetingPortal | null }
+  | { t: "agent-portal"; name: string; position: MeetingPortal | null }
+  | { t: "meeting-cad"; card: string | null; error?: string }
   | { t: "relay"; id: string; on: boolean }
   | { t: "media"; from: string; packet: { kind: "video" | "audio"; key: boolean; time: number; data: string } }
   | { t: "welcome"; you: string; peers: Array<{ id: string; name: string; color: string; sending: boolean; noRec?: boolean; muted?: boolean; camOff?: boolean }>; ice: unknown[] }

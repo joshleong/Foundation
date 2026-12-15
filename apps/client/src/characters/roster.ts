@@ -7,7 +7,7 @@
  */
 
 import { useSyncExternalStore } from "react";
-import { boardMaps, characterChoosable, seatCrew, type CharacterState } from "@foundation/protocol";
+import { boardMaps, type CharacterState } from "@foundation/protocol";
 import { api, fetchFile } from "../lib/api";
 import { cachedBytes } from "../lib/byteCache";
 import { withVersion } from "../lib/imageCache";
@@ -84,16 +84,7 @@ export function useRoster(): Roster {
   return useSyncExternalStore(subscribe, () => roster);
 }
 
-/** the characters an agent can wear: finished and approved (protocol characterChoosable) */
-export const readyCharacters = (r: Roster) => r.characters.filter(characterChoosable);
-
-/** each agent name's character, for the agents in a room (protocol's seatCrew, over the ready ones) */
-export function seats(r: Roster, names: readonly string[]): Record<string, RosterCharacter | undefined> {
-  const ready = readyCharacters(r);
-  const byId = new Map(ready.map((c) => [c.id, c]));
-  const picked = seatCrew(names, ready.map((c) => c.id), r.avatars);
-  return Object.fromEntries(names.map((n) => [n, byId.get(picked[n])]));
-}
+export { meetingSeats, readyCharacters, seats } from "./seats";
 
 export async function chooseAvatar(name: string, character: string | null) {
   const out = await api<{ avatars: Record<string, string> }>("/api/characters/avatars", { method: "POST", json: { name, character } });

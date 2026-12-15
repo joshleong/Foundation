@@ -38,6 +38,7 @@
 
 import { useSyncExternalStore } from "react";
 import type { HuddleLine, HuddleWire, MeetingPortal, MeetingSeat } from "@foundation/protocol";
+import { toast } from "../state/ui";
 import { api, openSocket, uploadFile } from "./api";
 import { playVoice } from "./meetingAudio";
 import { startWhisper } from "./meetingSpeech";
@@ -66,6 +67,9 @@ export interface PeerView {
 
 export type AgentSeat = MeetingSeat;
 
+// Connection ids are assigned per socket. An agent keeps one place across listeners.
+export const agentPortalId = (name: string) => "agent:" + name;
+
 export interface RoomView {
   relay?: boolean;
   relayError?: string;
@@ -88,6 +92,8 @@ export interface RoomView {
   speech: "on" | "off" | "unsupported" | "blocked" | "test" | "disabled" | "unavailable";
   /** who shares a screen now (one at a time) */
   sharing: { id: string; by: string; stream?: string } | null;
+  /** The file card this Grid meeting is presenting. */
+  cad?: string;
   /** my own shared screen */
   screen: MediaStream | null;
   /** I said "don't record me" */
@@ -148,7 +154,7 @@ export class HuddleRoom {
   private peers = new Map<string, Peer>();
   private portals = new Map<string, MeetingPortal>();
   private portalListeners = new Set<(id: string) => void>();
-  private portalTimer?: ReturnType<typeof setTimeout>;
+  private portalTimers = new Map<string, ReturnType<typeof setTimeout>>();
   private subs = new Set<() => void>();
   private view: RoomView;
   private ice: RTCIceServer[] = [];
@@ -308,7 +314,8 @@ export class HuddleRoom {
     this.hush();
     for (const p of this.peers.values()) p.pc?.close();
     this.peers.clear();
-    clearTimeout(this.portalTimer);
+    for (const timer of this.portalTimers.values()) clearTimeout(timer);
+    this.portalTimers.clear();
     this.portals.clear();
     for (const t of this.sendStream?.getTracks() ?? []) t.stop();
     for (const t of this.view.local?.getTracks() ?? []) t.stop();
@@ -317,7 +324,7 @@ export class HuddleRoom {
     this.stopFakeScreen?.();
     for (const t of this.captionTimers.values()) clearTimeout(t);
     this.ws?.close();
-    this.emit({ status: "closed", local: null, screen: null });
+    this.emit({ status: "closed", local: null, screen: null, cad: undefined });
   }
 
   private send(m: Record<string, unknown>) {
@@ -342,21 +349,26 @@ export class HuddleRoom {
     else for (const fn of this.portalListeners) fn(id);
   }
 
-  setPortal(position: MeetingPortal | null) {
+  setPortal(position: MeetingPortal | null, agent?: string) {
     const { you, status } = this.view;
-    if (!you || status !== "live" || !this.sending || this.board === "chat") return;
-    const changed = this.portalOf()?.mode !== position?.mode;
-    this.updatePortal(you, position);
+    if (!you || status !== "live" || this.board === "chat") return;
+    if (!this.sending && !(agent && this.view.review?.canStop)) return;
+    const id = agent ? agentPortalId(agent) : you;
+    const changed = this.portalOf(id)?.mode !== position?.mode;
+    this.updatePortal(id, position);
+    const send = () => {
+      this.portalTimers.delete(id);
+      const at = this.portalOf(id) ?? null;
+      this.send(agent ? { t: "agent-portal", name: agent, position: at } : { t: "portal", position: at });
+    };
     if (changed) {
-      clearTimeout(this.portalTimer);
-      this.portalTimer = undefined;
-      this.send({ t: "portal", position });
-    } else {
-      this.portalTimer ??= setTimeout(() => {
-        this.portalTimer = undefined;
-        this.send({ t: "portal", position: this.portalOf() ?? null });
-      }, 50);
-    }
+      clearTimeout(this.portalTimers.get(id));
+      send();
+    } else if (!this.portalTimers.has(id)) this.portalTimers.set(id, setTimeout(send, 50));
+  }
+
+  presentCad(card: string | null) {
+    this.send({ t: "meeting-cad", card });
   }
 
   // This is a per-connection choice. Never send media before the server
@@ -406,6 +418,17 @@ export class HuddleRoom {
     switch (m.t) {
       case "portal":
         if (this.peers.get(m.id)?.sending) this.updatePortal(m.id, m.position);
+        break;
+      case "agent-portal": {
+        const id = agentPortalId(m.name);
+        clearTimeout(this.portalTimers.get(id));
+        this.portalTimers.delete(id);
+        this.updatePortal(id, m.position);
+        break;
+      }
+      case "meeting-cad":
+        this.emit({ cad: m.card ?? undefined });
+        if (m.error) toast(m.error, "warn");
         break;
       case "relay": {
         if (m.id === this.view.you) {

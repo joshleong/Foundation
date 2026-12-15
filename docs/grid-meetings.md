@@ -26,11 +26,15 @@ A person presses Start or Join. Everyone with grid access can watch or listen to
 
 Drag directly from your own camera onto the grid. The **Drag to grid** handle also opens the placement menu. Escape cancels a drag. The in-call and replay views use the same character roster as the grid. A fallback appears while an avatar loads or when the host has no character for that seat.
 
+Drag an agent from its seat onto the Grid. Its seat says **On grid** until you choose **Return to room**. In a call, a joined editor can move agents. In a recorded agent review the organizer moves them. The starter roster uses the animated version of Ember for Sage. Its mouth moves during speech. An avatar chosen explicitly keeps its own animation.
+
+Put a supported CAD file in the meeting section before the review starts. Choose **Show CAD**, then choose a model if the section has several. People watching on the Grid see the same model. Each person can rotate and zoom their view. **Hide CAD** clears the presentation.
+
 **Move my portal** is beside the in-call controls. **Place on grid** puts your video beside the call. Drag it or use the arrow keys. Shift moves it farther. **Follow my cursor** tracks your pointer on the grid. **Return to room** removes the floating face. Each participant controls their own placement. Other joined people in the same room see its position. The floating video is muted because the call already carries the audio.
 
 Choose **Record → Record everyone** to start a recording. Everyone sees REC and can opt out with **Don't record me**. Opting out stops future media and portal samples for that person. It does not erase earlier clips, turn off transcription or hide your contributions to the grid. Choose **Off** for mic transcription before joining if you want to speak without transcribing your mic.
 
-Stop recording and let each browser finish uploading before closing it. After everyone leaves, open the meeting in the section or grid timeline and choose **Replay meeting**. It is also in the room's **Archive**. Select a line to seek. The clock keeps the cameras, microphone clips, screen shares, recorded agent voices, transcript and recorded section in time. In the section view, moving portrait markers represent portals while the stage plays the footage. **Sound** mutes all recorded audio. The grid snapshot shows only lines reached by the replay clock.
+Stop recording and let each browser finish uploading before closing it. After everyone leaves, open the meeting in the section or grid timeline and choose **Replay meeting**. It is also in the room's **Archive**. Select a line to seek. The clock keeps the cameras, microphone clips, screen shares, recorded agent voices, transcript and recorded section in time. In the section header, open the clock and drag the playhead into the conversation. **Replay meeting** opens at that point. At the live edge it offers the latest finished meeting in the range. A camera keeps playing as its tile moves and returns. After **Show CAD**, the replay brings the model forward until the recorded dismissal. Positions and model visibility are sampled five times per second. Rotation and zoom stay local. **Sound** mutes all recorded audio. The grid snapshot shows only lines reached by the replay clock.
 
 ## Agents
 

@@ -11,7 +11,7 @@
  */
 
 import { useEffect, useMemo, useRef, useState } from "react";
-import type { HuddleLine, HuddleState } from "@foundation/protocol";
+import { MODEL_EXT, type HuddleLine, type HuddleState } from "@foundation/protocol";
 import { IconLock, IconSend } from "../chat/Icons";
 import { Face } from "../components/Face";
 import { FLOWFORM } from "../backend/line";
@@ -21,7 +21,7 @@ import { InvitationStatus, TeamSectionCard } from "./MeetingReceipt";
 import { MeetingSchedule, meetingTime } from "./MeetingSchedule";
 import { requestSnap, usePanel } from "../state/store";
 import type { PanelMeta } from "../state/store";
-import { HuddleRoom, joinHuddle, leaveHuddle, roomOfCard, useJoinedRoom, useRoom, type RoomView } from "../lib/huddle";
+import { agentPortalId, HuddleRoom, joinHuddle, leaveHuddle, roomOfCard, useJoinedRoom, useRoom, type RoomView } from "../lib/huddle";
 import { api, ApiError } from "../lib/api";
 import { useFileSrc } from "../lib/fileSrc";
 import { goChat } from "../lib/place";
@@ -33,7 +33,7 @@ import { ReplayHere } from "./ReplayView";
 import { MeetingReplay } from "./MeetingReplay";
 import { MeetingDock, type MeetingPage as Tab } from "./MeetingStack";
 import { MeetingGlyph } from "./MeetingGlyph";
-import { PortalControls, PortalHandle } from "./MeetingPortals";
+import { AgentPortals, CadControl, MeetingCad, PortalControls, PortalHandle } from "./MeetingPortals";
 
 export function HuddleBody({ panel }: { panel: PanelMeta }) {
   if (!FLOWFORM && panel.meeting?.teamSection) return <TeamSectionCard key={panel.id} portal={panel.id} title={panel.name} />;
@@ -187,7 +187,7 @@ function Portal({ panel }: { panel: PanelMeta }) {
   const [watch, setWatch] = useState<HuddleRoom | null>(null);
   const restricted = privateRoom && access?.path === path ? access.room : undefined;
   const previewLive = privateRoom ? Boolean(restricted?.people.length || restricted?.liveSince) : sharedLive;
-  const shouldWatch = onScreen && !inThis && (previewLive || !!startedReview) && !locked;
+  const shouldWatch = !inThis && ((onScreen && previewLive) || !!startedReview) && !locked;
   useEffect(() => {
     if (!shouldWatch) return;
     const r = new HuddleRoom(where.board, where.huddleId, false, { name: me });
@@ -203,6 +203,7 @@ function Portal({ panel }: { panel: PanelMeta }) {
 
   const room = inThis ? joined : watch;
   const view = useRoom(room);
+  const cad = usePanel(grid ? view.cad : undefined);
   const review = view.review ?? (startedReview ? { sessionId: startedReview, canStop: true } : undefined);
   const wasReview = useRef(false);
   useEffect(() => {
@@ -215,6 +216,7 @@ function Portal({ panel }: { panel: PanelMeta }) {
   }, [view.review, startedReview, privateRoom]);
   // The shared grid never lists participants of a private meeting. Once connected, use the room itself.
   const connected = view.status === "live";
+  const canPresent = grid && connected && !!board && !board.isReadOnly && (inThis || !!view.review?.canStop);
   const preview = privateRoom ? restricted : panel.huddle;
   const people = (connected && privateRoom) || !preview?.people.length
     ? [...new Set([...(inThis && view.sending ? [me] : []), ...view.peers.filter((p) => p.sending).map((p) => p.name)])]
@@ -321,8 +323,9 @@ function Portal({ panel }: { panel: PanelMeta }) {
       )}
     </>
   );
+  const cadControl = canPresent && room && tab === "room" && <CadControl room={room} section={panel.sectionId} />;
   const controls = inThis && joined ? (
-    <CallControls room={joined} view={view} extra={<>{grid && <PortalControls room={joined} />}{tabs}</>} />
+    <CallControls room={joined} view={view} extra={<>{grid && <PortalControls room={joined} />}{cadControl}{tabs}</>} />
   ) : grid && tab !== "room" ? null : (
     <div className="huddle-controls">
       {fromChat && !isLive ? (
@@ -338,6 +341,7 @@ function Portal({ panel }: { panel: PanelMeta }) {
               {listen ? "Listening" : "Listen in"}
             </button>
           )}
+          {cadControl}
           {review?.canStop && <StopReview key={review.sessionId} board={boardId} portal={panel.id} session={review.sessionId} />}
           {!grid && <span className="huddle-ctl-note">{people.length ? people.join(", ") : joined ? "You’re in another huddle" : "Camera and mic stay off until you join"}</span>}
         </>
@@ -348,6 +352,7 @@ function Portal({ panel }: { panel: PanelMeta }) {
   );
   return (
     <div ref={host} className={grid ? "huddle-body meeting-room meeting-stack" : "huddle-body"}>
+      {grid && connected && room && view.agents.length > 0 && <AgentPortals room={room} host={host} canMove={canPresent} />}
       {!grid && <div className="huddle-head">{status}</div>}
       {tab === "schedule" && grid ? (
         <MeetingSchedule key={boardId + panel.id} board={boardId} portal={panel.id} name={panel.name} />
@@ -359,7 +364,9 @@ function Portal({ panel }: { panel: PanelMeta }) {
           {grid && view.status === "error" ? <div className="huddle-portal meeting-unavailable" role="alert">{view.error || "Couldn’t connect to this meeting."}</div> :
             review && !view.agents.length ? <div className="huddle-portal meeting-unavailable" role="status">Connecting to the review…</div> :
             (!grid || inThis || isLive) && <CallStage view={view} inThis={inThis} me={me} live={privateRoom && view.status !== "live" ? [] : people} listen={listen} onScreen={onScreen}
-            portalHandle={grid && inThis && joined ? <PortalHandle room={joined} /> : undefined} />}
+            cad={cad?.sectionId === panel.sectionId && cad.panel === "file" && cad.fileId && MODEL_EXT.test(cad.name) && <MeetingCad card={cad} />}
+            agentOnGrid={grid && room ? (name) => !!room.portalOf(agentPortalId(name)) : undefined}
+            portalHandle={grid && room ? (agent) => (agent ? canPresent : inThis) && <PortalHandle room={room} agent={agent} /> : undefined} />}
           {review && view.agents.length > 0 && <div className="meeting-review-caption wheel-own" role="status">
             {[...view.lines].reverse().find((l) => l.source === "agent")?.text ?? "Preparing the agents’ voices…"}
           </div>}
