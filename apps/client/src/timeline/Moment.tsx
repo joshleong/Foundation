@@ -11,7 +11,9 @@
  * Sections that were on the grid then and are gone now are listed: the grid draws only the sections it has.
  */
 
-import { useEffect, useMemo, useRef, useState } from "react";
+import { Fragment, useEffect, useMemo, useRef, useState } from "react";
+import { MeetingReplay } from "../panels/MeetingReplay";
+import { FLOWFORM } from "../backend/line";
 import { boardMaps, type ChatMessage, type ChatPage, type MediaNoteInfo, type ObjectDoc, type TimelineEvent } from "@foundation/protocol";
 import { useFileSrc } from "../lib/fileSrc";
 import { getState } from "../state/store";
@@ -22,6 +24,7 @@ import { chatServerName } from "../chat/serverLogic";
 import { count, momentAround, whenWords } from "./logic";
 import { frameEvent } from "./Lanes";
 import { usePlayhead, type Timeline } from "./model";
+import { TlFace } from "./Who";
 
 const KIND_WORD: Record<string, string> = { "chat.ask": "asked", "chat.answer": "answered", "chat.message": "said" };
 
@@ -55,14 +58,19 @@ export function Moment({ tl, seek, compact = false }: { tl: Timeline; seek: (t: 
         {tl.sliceState === "loading" && !tl.slice && <p className="tl-quiet">Reading what was said…</p>}
         {tl.slice && nothing && <p className="tl-quiet">Nothing was said or left here within {spanWords(window)} of this moment.</p>}
         {m.said.map((s) => (
-          <button key={s.id} type="button" className={`tl-said is-${s.kind.replace(".", "-")}${s.id === m.nearest ? " is-now" : ""}${s.at > t ? " is-later" : ""}`} onClick={() => (seek(s.at), frameEvent(s.event))} data-tl-said={s.kind}>
+          <Fragment key={s.id}>
+          <button type="button" className={`tl-said is-${s.kind.replace(".", "-")}${s.id === m.nearest ? " is-now" : ""}${s.at > t ? " is-later" : ""}`} onClick={() => (seek(s.at), frameEvent(s.event))} data-tl-said={s.kind}>
             <time>{clock(s.at)}</time>
+            <TlFace actor={s.event.actor} size={16} />
             <span className="tl-said-main">
               <b className={s.agent ? "is-agent" : undefined}>{s.who}</b> <span className="tl-said-kind">{KIND_WORD[s.kind] ?? s.text}</span>
               {s.body ? <span className="tl-said-body">{s.body}</span> : s.kind in KIND_WORD && !s.withheld ? <span className="tl-said-body is-plain">{s.text}</span> : null}
               {s.withheld && <span className="tl-withheld" data-tl-withheld>{s.withheld}</span>}
             </span>
           </button>
+          {!FLOWFORM && s.kind === "huddle" && s.event.end && s.event.ref?.type === "huddle" &&
+            <MeetingReplay session={s.event.ref.id} sample={tl.slice?.board === "b_demo" && s.event.ref.id === "sample"} />}
+          </Fragment>
         ))}
         {m.notes.map((n) => (
           <NoteMark key={n.id} e={n} onPick={() => (seek(n.at), frameEvent(n))} />
@@ -209,6 +217,7 @@ export function NoteMark({ e, onPick }: { e: TimelineEvent; onPick?: () => void 
       </button>
       <button type="button" className="tl-note-main" onClick={onPick}>
         <span className="tl-note-head">
+          <TlFace actor={e.actor} size={16} />
           <b>{e.actor.name}</b> {video ? "left a video note" : "left a voice note"} <time>{clock(e.at)}</time>
         </span>
         {video ? null : <Wave peaks={note?.peaks} />}

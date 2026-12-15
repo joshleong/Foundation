@@ -651,7 +651,7 @@ test("an agent at work stands in the council on its cursor's colour, wearing a c
   const kaiSeat = kai.locator(`.council [data-council-seat="${name}"]`);
   await expect(kaiSeat).toBeVisible({ timeout: 10_000 });
   await expect(kaiSeat.locator("[data-run-card]")).toBeVisible();
-  await expect(kaiSeat.locator("[data-council-doing]")).toBeVisible();
+  await expect(kaiSeat.locator("[data-council-doing]").last()).toBeVisible();
   // Kai didn't ask: no Stop for him
   await expect(kaiSeat.locator("[data-council-stop]")).toHaveCount(0);
   const kaiBar = await oneBar(kaiSeat);
@@ -683,7 +683,7 @@ test("an agent at work stands in the council on its cursor's colour, wearing a c
   await expect(seat.locator("[data-council-name]")).toHaveAttribute("data-tip", /.+/);
   await expect.poll(async () => seat.getAttribute("data-mood"), { timeout: 10_000 }).toMatch(/thinking|working/);
   // 2026-11-24: what it's doing is in the bar over its head, alive, with Follow, Open and Stop for Ada (she asked)
-  const doing = seat.locator("[data-council-doing]");
+  const doing = seat.locator("[data-council-doing]").last(); // the newest work bubble: the chain keeps the last two or three thoughts (2026-12-10)
   await expect(doing).toBeVisible();
   await expect.poll(async () => (await doing.innerText()).trim().length).toBeGreaterThan(3);
   // 2026-12-04: the bar says whether the step reads or writes, from the tool (the script's steps: a read of the board, then writes)
@@ -724,7 +724,7 @@ test("an agent at work stands in the council on its cursor's colour, wearing a c
   // and no other line to type into anywhere on the council (the line to all of them is put away)
   await expect(council.locator("[data-council-say]")).toHaveCount(1);
   expect(workingPressed.off).toBeLessThanOrEqual(2);
-  if ((await seat.getAttribute("class"))?.includes("is-working")) await expect(seat.locator("[data-thought-chain] [data-council-doing]")).toBeVisible();
+  if ((await seat.getAttribute("class"))?.includes("is-working")) await expect(seat.locator("[data-thought-chain] [data-council-doing]").last()).toBeVisible();
   await settle(ada, 250);
   await ada.screenshot({ path: `${NEW}/04b_grid-working-pressed-day.png` });
   await ada.keyboard.press("Escape");
@@ -784,7 +784,7 @@ test("a person's own ask from the bar's Ask pill opens the grid's council by its
   const council = ada.locator(".council-place.is-board .council");
   await expect(council).toBeVisible({ timeout: 10_000 });
   const seat = council.locator(".council-seat:not(.council-ghost)").first();
-  await expect(seat.locator("[data-council-doing]")).toBeVisible({ timeout: 10_000 });
+  await expect(seat.locator("[data-council-doing]").last()).toBeVisible({ timeout: 10_000 });
   const name = (await seat.getAttribute("data-council-seat"))!;
   await expect(ada.locator(`.talk-sheet [data-crew-row="${name}"]`)).toHaveCount(0);
   await expect(ada.locator(".talk-sheet.is-roster")).toHaveCount(0);
@@ -927,7 +927,7 @@ test("#/design shows the council and the agent's pane, day and night", async ({ 
     const c = await browser.newContext({ viewport: { width: 1440, height: 900 }, colorScheme: scheme });
     await c.request.post(`${CLIENT}/auth/dev`, { data: { name: "Ada Test", email: "ada@normal.dev" } });
     const p = await c.newPage();
-    await p.goto("/#/design");
+    await p.goto("/#/design/council"); // #/design is the design grid; its demos are in their chapters
     const demo = p.locator("[data-design-council]");
     await demo.scrollIntoViewIfNeeded();
     const main = demo.locator(".council").first();
@@ -984,7 +984,7 @@ test("#/design shows the council and the agent's pane, day and night", async ({ 
       ["[data-design-council-main]", "a_council"],
       ["[data-design-council-say]", "b_pressed"],
       [".design-council-run", "c_run-cards"],
-      ["[data-design-agent-working] .agent-info-now", "d_agent-pane-run-card"],
+      ["[data-design-agent-working] .run-card", "d_agent-pane-run-card"],
     ];
     for (const [sel, name] of parts) {
       const part = demo.locator(sel);

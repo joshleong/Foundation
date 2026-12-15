@@ -33,6 +33,8 @@ import { SignInCode } from "./SignInCode";
 import { activeBoard } from "../sync/board";
 import { authConfig, BEARER, chooseServer, devLogin, flowformBegin, flowformPoll, inviteSignIn, SERVER, serverUrl } from "../lib/api";
 import { takeJoinCode } from "../server/join";
+import { FLOWFORM } from "../backend/line";
+import { rememberMeeting } from "./meetingReturn";
 
 /** an invitation link this page was opened with (#/join/<code>; server/join.ts has already taken it out of the address) */
 const JOIN_CODE = takeJoinCode();
@@ -484,7 +486,10 @@ export function Login({
                       Connect with Google
                     </motion.button>
                   ) : (
-                    <motion.a className="f-pill login-btn" data-shape="control" href={googleHref} whileHover={{ y: -1 }} whileTap={{ scale: 0.97 }} transition={press} onClick={(e) => ripple(e.currentTarget)}>
+                    <motion.a className="f-pill login-btn" data-shape="control" href={googleHref} whileHover={{ y: -1 }} whileTap={{ scale: 0.97 }} transition={press} onClick={(e) => {
+                      if (!FLOWFORM) rememberMeeting();
+                      ripple(e.currentTarget);
+                    }}>
                       Connect with Google
                     </motion.a>
                   )}

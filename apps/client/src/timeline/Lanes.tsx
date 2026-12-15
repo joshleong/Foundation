@@ -9,8 +9,9 @@ import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } fr
 import { onLook } from "@foundation/ui";
 import { TIMELINE_LANE_NAMES, type TimelineEvent } from "@foundation/protocol";
 import { getState, requestSnap } from "../state/store";
-import { densityLevels, hitMark, layoutLanes, marksOf, stepMs, tOf, tickLabel, ticks, whenWords, xOf, type Mark } from "./logic";
-import type { Playhead, Timeline } from "./model";
+import { densityLevels, faceOverlays, hitMark, hitOverlay, layoutLanes, madeGlyph, madeOverlays, marksOf, stepEvent, stepMs, tOf, tickLabel, ticks, whenWords, xOf, type Overlay } from "./logic";
+import { usePlayhead, type Playhead, type Timeline } from "./model";
+import { MadeChip, TlFace } from "./Who";
 
 /** frame what a mark names: its card if it's still here, else its section */
 export function frameEvent(e: TimelineEvent) {
@@ -25,17 +26,23 @@ interface Marker {
   head: Playhead;
 }
 
+/** the faces and made-chips over the lanes: 18 px in a 22 px lane */
+const FACE = 18;
+
 export function Lanes({ tl, rows = 0, names = true, axis = true, seek, markers = [], label }: { tl: Timeline; rows?: 0 | 1 | 2; names?: boolean; axis?: boolean; seek: (t: number | null) => void; markers?: Marker[]; label: string }) {
   const track = useRef<HTMLDivElement>(null);
   const canvas = useRef<HTMLCanvasElement>(null);
   const line = useRef<HTMLDivElement>(null);
   const [w, setW] = useState(0);
   const [look, setLook] = useState(0);
-  const [hover, setHover] = useState<{ m: Mark; x: number } | null>(null);
+  const [hover, setHover] = useState<{ id: string; e: TimelineEvent; x: number; y: number; hidden: number } | null>(null);
   const events = useMemo(() => tl.slice?.events ?? [], [tl.slice]);
-  const layout = useMemo(() => layoutLanes(events, rows ? { rows, row: 10, line: 10, gap: 2 } : { row: 14, line: 5, gap: 4 }), [events, rows]);
+  // the band draws who and what over its lanes; a section's condensed rows keep to marks
+  const faces = !rows;
+  const layout = useMemo(() => layoutLanes(events, rows ? { rows, row: 10, line: 10, gap: 2 } : { row: 14, tall: FACE + 4, line: 5, gap: 4 }), [events, rows]);
   const { from, to } = tl;
   const marks = useMemo(() => marksOf(events, layout.lanes, from, to, w, to), [events, layout, from, to, w]);
+  const over = useMemo(() => (faces && w ? [...faceOverlays(marks, FACE), ...madeOverlays(marks, w, FACE)] : []), [faces, marks, w]);
   const start = tl.slice?.start ?? null;
   const begins = start !== null && start > from ? xOf(start, from, to, w) : null;
 
@@ -110,7 +117,11 @@ export function Lanes({ tl, rows = 0, names = true, axis = true, seek, markers =
     }
     // a person's colour may be a token ("var(--viz-3)"): the canvas needs it resolved
     const resolve = (c: string) => (c.startsWith("var(") ? tok(c.slice(4, -1).trim()) || pulse : c);
+    // a made card's tick is under its chip, an instant's mark under its face: the chip or face stands for it
+    const spans = new Set(marks.filter((m) => m.x1 > m.x0 + 2).map((m) => m.id));
+    const chipped = new Set(over.filter((o) => o.kind === "made" || !spans.has(o.event.id)).map((o) => o.event.id));
     for (const m of marks) {
+      if (chipped.has(m.id)) continue;
       const color = m.tone === "agent" ? agent : m.tone === "person" ? resolve(m.color || pulse) : m.tone === "dim" ? dim : ink;
       const y = m.y;
       const h2 = m.h;
@@ -150,7 +161,7 @@ export function Lanes({ tl, rows = 0, names = true, axis = true, seek, markers =
         ctx.fillRect(Math.round(m.x0) - 0.75, y + 1, 1.5, h2 - 2);
       }
     }
-  }, [marks, layout, w, look, begins, tl.slice, rows]);
+  }, [marks, over, layout, w, look, begins, tl.slice, rows]);
 
   // the playhead: placed on every move, without React
   const place = useCallback(() => {
@@ -185,7 +196,7 @@ export function Lanes({ tl, rows = 0, names = true, axis = true, seek, markers =
     }
     const at = tAt(e.clientX);
     const y = (e.clientY - at.r.top) / at.k;
-    const picked = hitMark(marks, at.x, y);
+    const picked = hitOverlay(over, at.x, y) ?? hitMark(marks, at.x, y);
     const x0 = e.clientX;
     let moved = false;
     tl.head.pause();
@@ -212,8 +223,11 @@ export function Lanes({ tl, rows = 0, names = true, axis = true, seek, markers =
   const onHover = (e: React.PointerEvent) => {
     if (e.buttons) return;
     const at = tAt(e.clientX);
-    const m = hitMark(marks, at.x, (e.clientY - at.r.top) / at.k);
-    setHover((h) => (h?.m.id === m?.id ? h : m ? { m, x: m.x0 } : null));
+    const y = (e.clientY - at.r.top) / at.k;
+    const o = hitOverlay(over, at.x, y);
+    const m = o ? null : hitMark(marks, at.x, y);
+    const id = o?.key ?? m?.id ?? null;
+    setHover((h) => (h?.id === id ? h : o ? { id: o.key, e: o.event, x: o.x, y: o.y + o.size + 4, hidden: o.hidden } : m ? { id: m.id, e: m.event, x: m.x0, y: m.y + m.h + 4, hidden: 0 } : null));
   };
   const onKey = (e: React.KeyboardEvent) => {
     const span = to - from;
@@ -224,6 +238,7 @@ export function Lanes({ tl, rows = 0, names = true, axis = true, seek, markers =
     if (e.key === "ArrowLeft" || e.key === "ArrowDown") next = t - step;
     else if (e.key === "ArrowRight" || e.key === "ArrowUp") next = t + step >= to ? null : t + step;
     else if (e.key === "Home") next = Math.max(from, start ?? from);
+    else if (e.key === "[" || e.key === "]") next = stepEvent(events, tl.head.t, e.key === "[" ? -1 : 1, Math.max(from, start ?? from), to);
     else if (e.key === "End") next = null;
     else if (e.key === " ") {
       e.preventDefault();
@@ -233,6 +248,7 @@ export function Lanes({ tl, rows = 0, names = true, axis = true, seek, markers =
     } else return;
     e.preventDefault();
     e.stopPropagation();
+    if (next === undefined) return;
     tl.head.pause();
     seek(next);
   };
@@ -272,6 +288,7 @@ export function Lanes({ tl, rows = 0, names = true, axis = true, seek, markers =
           data-tl-to={Math.round(to)}
         >
           <canvas ref={canvas} className="tl-canvas" style={{ width: w, height: layout.height }} />
+          {over.length > 0 && <Overlays items={over} tl={tl} />}
           {begins !== null && (
             <span className={`tl-begins${begins < 200 ? " is-right" : ""}`} style={{ transform: `translateX(${begins}px)` }} data-tl-begins>
               <span className="tl-begins-words">History begins {whenWords(start)}</span>
@@ -284,8 +301,8 @@ export function Lanes({ tl, rows = 0, names = true, axis = true, seek, markers =
             <span className="tl-playhead-knob" />
           </div>
           {hover && (
-            <div className={`tl-tip${hover.x > w - 220 ? " is-left" : ""}`} style={{ transform: `translateX(${hover.x}px)`, top: hover.m.y + hover.m.h + 4 }} role="tooltip" data-tl-tip>
-              <TipBody e={hover.m.event} />
+            <div className={`tl-tip${hover.x > w - 260 ? " is-left" : ""}`} style={{ transform: `translateX(${hover.x}px)`, top: hover.y }} role="tooltip" data-tl-tip>
+              <TipBody e={hover.e} hidden={hover.hidden} />
             </div>
           )}
         </div>
@@ -303,20 +320,56 @@ export function Lanes({ tl, rows = 0, names = true, axis = true, seek, markers =
   );
 }
 
-function TipBody({ e }: { e: TimelineEvent }) {
+/** the roll-over: who (their face), what, the words, what's held back, when; a card that was made, drawn bigger with its name */
+function TipBody({ e, hidden = 0 }: { e: TimelineEvent; hidden?: number }) {
   const body = typeof e.data?.body === "string" ? (e.data.body as string) : null;
+  const name = typeof e.data?.name === "string" && e.data.name ? (e.data.name as string) : null;
   return (
     <>
-      <span className="tl-tip-head">
-        <b className={e.actor.kind === "agent" ? "is-agent" : undefined}>{e.actor.name}</b> {e.text}
+      {e.kind === "card.add" && (
+        <span className="tl-tip-made">
+          <MadeChip e={e} glyph={madeGlyph(e.data?.card, e.data?.name)} size={36} />
+          <span className="tl-tip-made-name">{name ?? "Untitled"}</span>
+        </span>
+      )}
+      <span className="tl-tip-who">
+        {e.actor.kind !== "system" && <TlFace actor={e.actor} size={20} />}
+        <span className="tl-tip-head">
+          <b className={e.actor.kind === "agent" ? "is-agent" : undefined}>{e.actor.name}</b> {e.text}
+        </span>
       </span>
       {body && <span className="tl-tip-body">{body.length > 160 ? `${body.slice(0, 157)}…` : body}</span>}
       {e.withheld && <span className="tl-tip-withheld">{e.withheld}</span>}
       <span className="tl-tip-when">
         {whenWords(e.at)}
         {e.end !== undefined ? (e.end === null ? " · still going" : ` – ${whenWords(e.end)}`) : ""}
+        {hidden > 0 ? ` · ${hidden} more close by` : ""}
       </span>
     </>
+  );
+}
+
+/**
+ * The faces and made-chips, DOM over the canvas (they take no pointer: the track finds them by their box). While the
+ * playhead is in the past, what hasn't happened yet rests faint, so Play shows each one arrive as the head reaches it.
+ */
+function Overlays({ items, tl }: { items: Overlay[]; tl: Timeline }) {
+  usePlayhead(tl.head, Math.max(250, (tl.to - tl.from) / 480));
+  const t = tl.head.t;
+  return (
+    <div className="tl-over" aria-hidden data-tl-over>
+      {items.map((o) => (
+        <span
+          key={o.key}
+          className={`tl-over-item is-${o.kind}${t !== null && o.event.at > t ? " is-later" : ""}`}
+          style={{ transform: `translate(${o.x}px, ${o.y}px)` }}
+          data-tl-face={o.kind === "face" ? o.event.actor.kind : undefined}
+          data-tl-made={o.kind === "made" ? (o.event.object ?? o.event.id) : undefined}
+        >
+          {o.kind === "face" ? <TlFace actor={o.event.actor} size={o.size} /> : <MadeChip e={o.event} glyph={o.glyph!} size={o.size} />}
+        </span>
+      ))}
+    </div>
   );
 }
 

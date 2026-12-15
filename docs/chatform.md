@@ -177,3 +177,32 @@ What differs from, or adds to, §2. Builders after S1 read this before `chat.ts`
 **Search and Today.** Chat rows are indexed with `board_id = "chat"`; ⌘K filters them per person. Today's focus kind is `"message"` (id `message:<channel>`, href `#/chat/chat/<id>`): mentions anywhere, and unread in a dm, group or agent conversation.
 
 **Admins** do not read private channels they are not in (nor DMs), so they cannot moderate them either.
+
+## 7. Third pass: agent accounts, sharing, saved, a conversation's files (2026-12-12)
+
+> Josh, 2026-12-12: "allow the agents to create accounts and let you speak with them in there, see what other features from modern chat clients we are missing and add them, especially in the sharing of files and information, or being able to drop primitives into chat dialogs in the grid and for it to be shared and pushed to the channels."
+
+The types are in `packages/protocol/src/chat.ts`. What the pass decided:
+
+- **An agent account is a row, not a request.** `ChatAgentAccount`: a name, the runtime it runs on (`via`), what it is for (`about`), a face. It joins the agents that can be talked to, so it is in the new-message picker, @mentionable and has a profile. Its turns run on its runtime as that runtime's turns always have, with `about` given to it as who it is. A person makes one; an agent may **propose** one (a message of type `account`, from the `chat_propose_account` tool), and it exists only once a person in that conversation presses *Create*. An agent account is never a person: it has no session, no sign-in and no users row.
+- **A card shared to a conversation is a copy the server takes.** A link message that names a card carries `place.card` (`ChatCardShare`): its kind, name, a note's words, a table's first rows, a picture or clip. The server reads it from the grid's own document when the message is posted, for a poster who can see that grid, and drops any `card` a request sends. A member of the conversation who cannot see the grid still sees the copy (that is the point of sharing), and its picture opens for them; the place itself still opens the grid only for those who can see it.
+- **Sharing goes to several conversations at once.** `POST /api/chat/share` (`ChatShareRequest`): a card (`place`) or a message (`message`, kept as `forwarded`, with the original's files), with words of the sharer's own, posted in each target as if the sharer had written there. A message is forwarded only by someone who can read it, and a forward is a copy: removing the original does not reach into it.
+- **Saved for later** is per person (`chat_saved`), and lists only what they can still read.
+- **A conversation's files** are listed newest first (`GET /api/chat/channels/:id/files`), from messages not removed, to those who can see the conversation.
+- On a chat server of its own (not Foundation's), sharing, saved and the files list are there only when it lists `share`, `saved` and `files-list`; agent accounts are Foundation's only.
+
+**As built (server).**
+
+```
+POST /api/chat/share                    ChatShareRequest → { messages }   every target checked before any post; request id per channel "share:<request_id>"; 404 an unreadable source, 409 a removed one; only text and link messages forward
+POST /api/chat/messages/:id/save        {on}  → { message, saved, savedAt }   a person only
+GET  /api/chat/saved                    → { saved: ChatSaved[] }
+GET  /api/chat/channels/:id/files       ?before=<seq>&limit=<≤100, 60> → { files: ChatFileEntry[], more }   a message's files never split across pages
+POST /api/chat/agents                   {name, via, about, character?, request_id} → { account }   a person's own session, never a viewer
+POST /api/chat/agents/:name/profile     {about?, via?, character?}   its maker or an admin
+POST /api/chat/agents/:name/archive     {confirm: true}              its maker or an admin; its conversations stay
+POST /api/chat/messages/:id/account     {create, request_id}         a person in that conversation; 409 when the name was taken meanwhile
+tools: chat_share (a card or a message, as the agent, within what its person sees), chat_propose_account
+```
+
+The card copy is `chatcards.ts` (`cardShare`, `cardFromBoard`, table cells as their computed values); `placeFrom` in `chat.ts` reads a place field by field. A card's picture or clip is kept only when it is a file of that same grid (or of none), recorded in `chat_card_files`; `GET /files/:id` opens it for a reader of a message that carries it (`canSeeCardFile`), for reading only: archiving a grid's file still needs the grid. Account names are unique across archived ones too, never a person's first name and never `here` or `channel`. Accounts are `chataccounts.ts` and list in `chatAgents()` as kind `account`; their `about` reaches the turn through `accountBrief`.

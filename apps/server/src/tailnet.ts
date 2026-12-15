@@ -1,35 +1,32 @@
 /**
- * Remote desktops on the company tailnet (2026-12-05, Josh: "remote connect to our tailnet in foundation, in
- * addition to starting a local vm … so that a remote desktop can be viewed in a Foundation Section and logged into").
+ * JetKVMs on the company tailnet (2026-12-11, Josh: "I'd prefer to use jetkvm that I have in my office, can we take
+ * the VNC feature away and use just tailscale and jetkvm to do the remoting"; it replaces the VNC screens of
+ * 2026-12-05).
  *
- * The fourth choice under a section's VM button. Tailscale on the server's computer says which computers are on the
- * tailnet (`tailscale status --json`); a person picks one, and the card shows its screen over VNC, relayed by this
- * server the way a machine's desktop is (/remotes/:board/:panel/vnc → the peer's tailnet address). noVNC in the
- * card's frame does the screen's own sign-in (a Mac's Screen Sharing asks for that Mac's user and password, Apple's
- * ARD handshake), so the password goes from the person's browser into the handshake and is never seen in the clear,
- * stored or logged here.
+ * A JetKVM joins the tailnet itself (its Settings → Tailscale). Tailscale on the server's computer says which
+ * computers are on the tailnet (`tailscale status --json`); a JetKVM is told apart by its own public
+ * `/device/status`, asked on its tailnet address. A person picks one for a Tailnet · Remote card, and Open gives
+ * that person the JetKVM's own address: its page opens in a window of its own, since a JetKVM refuses to be framed
+ * (X-Frame-Options: DENY) and turns away other sites' requests. Its password is typed into its own page; Foundation
+ * never sees, keeps or relays it, and carries none of its video (that goes browser to JetKVM over WebRTC).
  *
  * What keeps it honest:
- *  - which peer a card shows is the server's (SQLite, by Tailscale's stable node id), never the card's; the address
- *    is read again from Tailscale at every connect, and only a tailnet address (100.64.0.0/10, fd7a:115c:a1e0::/48)
- *    is ever dialled: no card, request or name can point the relay anywhere else;
- *  - only a person, at the server's computer (network.ts LOCAL_ONLY), who can edit the board, lists peers, picks one
- *    or opens a screen; agents, viewers and other computers on the LAN get nothing (a LAN guest must not reach the
+ *  - which JetKVM a card shows is the server's (SQLite, by Tailscale's stable node id), never the card's; the address
+ *    is read again from Tailscale at every Open, and only a tailnet address (100.64.0.0/10, fd7a:115c:a1e0::/48) is
+ *    ever asked: no card, request or name can point it anywhere else;
+ *  - only a person, at the server's computer (network.ts LOCAL_ONLY), who can edit the board, lists them, picks one
+ *    or opens one; agents, viewers and other computers on the LAN get nothing (a LAN guest must not reach the
  *    tailnet through this server);
- *  - a screen is opened by a person's press, and every open is audited by name and peer;
- *  - removing the card closes its screens; Forget needs `confirm`.
+ *  - every pick and Open is audited by name; Forget needs `confirm`.
  */
 import { existsSync } from "node:fs";
 import { delimiter, join } from "node:path";
-import { connect, isIPv4, isIPv6, type Socket } from "node:net";
-import type { WebSocket } from "ws";
+import { isIPv4, isIPv6 } from "node:net";
 import { boardMaps, logActivity, type PanelDoc, type RemoteDesktopState, type UserInfo } from "@foundation/protocol";
 import { db, one, run } from "./db.ts";
-import { editBoard, getBoard, onBoardChange } from "./boards.ts";
+import { editBoard, getBoard } from "./boards.ts";
 import { childOptions, execFileChild } from "./child.ts";
 import { HttpError } from "./http.ts";
-import { canWrite } from "./roles.ts";
-import { canSeeBoard } from "./members.ts";
 import { audit } from "./audit.ts";
 
 db.exec(`create table if not exists remote_desktops (
@@ -47,7 +44,11 @@ export interface TailnetPeer {
   os: string;
   online: boolean;
   ips: string[];
+  /** what the computer says it is when asked `/device/status` on its tailnet address: a JetKVM, or not (unset) */
+  kvm?: KvmStatus;
 }
+/** a JetKVM's own word about itself: set up (its password or no-password mode chosen) and its model */
+export interface KvmStatus { setUp: boolean; sku?: string }
 export interface Tailnet {
   available: boolean;
   /** why not, or what to do next */
@@ -88,7 +89,11 @@ export const tailnetIo = {
         error ? reject(new Error(String(err || error.message).trim().slice(0, 400))) : resolve(String(out)),
       );
     }),
-  connect: (host: string, port: number): Socket => connect({ host, port }),
+  /** GET http://ip/device/status, JSON or null; only ever called with a tailnet address (askKvm) */
+  deviceStatus: async (ip: string, ms: number): Promise<unknown> => {
+    const res = await fetch(`http://${isIPv6(ip) ? `[${ip}]` : ip}/device/status`, { signal: AbortSignal.timeout(ms), redirect: "manual" });
+    return res.ok ? res.json() : null;
+  },
   now: () => Date.now(),
 };
 
@@ -151,15 +156,16 @@ function row(board: string, panel: string): Row {
 }
 
 /** the card's projection: written by the server alone */
-function publish(r: Row, peer: TailnetPeer | undefined, detail?: string): RemoteDesktopState {
+function publish(r: Row, peer: TailnetPeer | undefined, detail?: string, kvm?: KvmStatus): RemoteDesktopState {
+  if (row(r.board_id, r.panel_id).request_id !== r.request_id) throw new HttpError(409, "This card changed while checking the JetKVM.");
   const remote: RemoteDesktopState = {
     name: peer?.name ?? r.name,
     dns: peer?.dns ?? r.dns,
     os: peer?.os ?? r.os,
-    protocol: "vnc",
-    port: r.port,
+    protocol: "jetkvm",
     state: detail ? "error" : !peer ? "gone" : peer.online ? "online" : "offline",
-    ...(detail ? { detail } : !peer ? { detail: "This computer isn't on the tailnet any more." } : {}),
+    ...(detail ? { detail } : !peer ? { detail: "This JetKVM isn't on the tailnet any more." } : {}),
+    ...(kvm ? { setUp: kvm.setUp } : {}),
     checkedAt: tailnetIo.now(),
   };
   editBoard(r.board_id, "tailnet", (doc) => {
@@ -169,7 +175,7 @@ function publish(r: Row, peer: TailnetPeer | undefined, detail?: string): Remote
     const before = p.remote;
     // checkedAt alone doesn't rewrite the board
     if (before && JSON.stringify({ ...before, checkedAt: 0 }) === JSON.stringify({ ...remote, checkedAt: 0 })) return;
-    const next: PanelDoc = { ...p, remote, name: p.name === "Remote desktop" || !before ? remote.name : p.name };
+    const next: PanelDoc = { ...p, remote, name: p.name === "Remote desktop" || p.name === "JetKVM" || !before ? remote.name : p.name };
     delete next.machine;
     m.objects.set(p.id, next);
   });
@@ -180,27 +186,36 @@ const ID_RE = /^[A-Za-z0-9_-]{8,80}$/;
 
 /** a person picks a peer for this card: kept by the server, shown on the card */
 export async function configureRemote(board: string, panel: string, body: Record<string, unknown>, who: UserInfo): Promise<RemoteDesktopState> {
-  const p = card(board, panel);
-  if (typeof body.request_id !== "string" || !ID_RE.test(body.request_id)) throw new HttpError(400, "request_id is required");
-  const existing = one<Row>("select * from remote_desktops where board_id = ? and (panel_id = ? or request_id = ?)", board, panel, body.request_id);
-  if (existing) {
-    if (existing.panel_id !== panel || existing.request_id !== body.request_id) throw new HttpError(409, "This card already shows a tailnet computer; add another card for another one.");
-    return remoteStatus(board, panel);
-  }
-  if (p.vm || (p.machine && p.machine.state !== "absent")) throw new HttpError(409, "Use a new card; this one already runs a machine.");
-  const port = body.port ?? 5900;
-  if (!Number.isInteger(port) || Number(port) < 5900 || Number(port) > 5999) throw new HttpError(400, "A screen's VNC port is 5900–5999.");
+  const requestId = body.request_id;
+  if (typeof requestId !== "string" || !ID_RE.test(requestId)) throw new HttpError(400, "request_id is required");
+  const retry = () => {
+    const p = card(board, panel);
+    const existing = one<Row>("select * from remote_desktops where board_id = ? and (panel_id = ? or request_id = ?)", board, panel, requestId);
+    if (existing) {
+      if (existing.panel_id !== panel || existing.request_id !== requestId) throw new HttpError(409, "This card already shows a tailnet computer; add another card for another one.");
+      return remoteStatus(board, panel);
+    }
+    if (p.vm || (p.machine && p.machine.state !== "absent")) throw new HttpError(409, "Use a new card; this one already runs a machine.");
+  };
+  const prior = retry();
+  if (prior) return prior;
   const net = await readTailnet();
   if (!net.available) throw new HttpError(503, net.note);
   const peer = net.peers.find((x) => x.id === body.peer);
-  if (!peer) throw new HttpError(404, "That computer isn't on the tailnet. Look again and pick one from the list.");
-  const r: Row = { board_id: board, panel_id: panel, request_id: body.request_id, node_id: peer.id, name: peer.name, dns: peer.dns, os: peer.os, port: Number(port), created_by: who.id, created_at: tailnetIo.now() };
+  if (!peer) throw new HttpError(404, "That JetKVM isn't on the tailnet. Look again and pick one from the list.");
+  if (!peer.online) throw new HttpError(409, `${peer.name} is offline on the tailnet. Plug it in, then look again.`);
+  const kvm = await askKvm(peer);
+  if (!kvm) throw new HttpError(409, `${peer.name} isn't a JetKVM. Pick a JetKVM from the list.`);
+  // Another request may have attached a device or started a machine during discovery.
+  const concurrent = retry();
+  if (concurrent) return concurrent;
+  const r: Row = { board_id: board, panel_id: panel, request_id: requestId, node_id: peer.id, name: peer.name, dns: peer.dns, os: peer.os, port: KVM_PORT, created_by: who.id, created_at: tailnetIo.now() };
   run(
     "insert into remote_desktops (board_id,panel_id,request_id,node_id,name,dns,os,port,created_by,created_at) values (?,?,?,?,?,?,?,?,?,?)",
     r.board_id, r.panel_id, r.request_id, r.node_id, r.name, r.dns, r.os, r.port, r.created_by, r.created_at,
   );
-  record(r, who, "configured", { peer: peer.dns, port: r.port });
-  return publish(r, peer);
+  record(r, who, "configured", { peer: peer.dns });
+  return publish(r, peer, undefined, kvm);
 }
 
 /** what Tailscale says about this card's peer now */
@@ -208,21 +223,24 @@ export async function remoteStatus(board: string, panel: string): Promise<Remote
   const r = row(board, panel);
   const net = await readTailnet();
   if (!net.available) return publish(r, { id: r.node_id, name: r.name, dns: r.dns, os: r.os, online: false, ips: [] }, net.note);
-  return publish(r, net.peers.find((x) => x.id === r.node_id));
+  const peer = net.peers.find((x) => x.id === r.node_id);
+  const kvm = peer?.online ? await askKvm(peer) : undefined;
+  // a card left from the VNC screens shows a Mac or a PC: it says so instead of offering to open it
+  if (peer?.online && !kvm) return publish(r, peer, `${peer.name} isn't answering as a JetKVM. Check that it's plugged in, or forget it and pick another.`);
+  return publish(r, peer, undefined, kvm);
 }
 
 /** Forget: the card goes back to picking a computer. Nothing on the peer is touched. */
 export function forgetRemote(board: string, panel: string, body: Record<string, unknown>, who: UserInfo) {
   const r = row(board, panel);
   if (body.confirm !== true) throw new HttpError(400, "Forgetting this computer needs confirm: true.");
-  closeScreens(board, panel, "This card no longer shows that computer");
   run("delete from remote_desktops where board_id = ? and panel_id = ?", board, panel);
   record(r, who, "forgot");
   editBoard(board, "tailnet", (doc) => {
     const m = boardMaps(doc);
     const p = m.objects.get(panel);
     if (!p || p.kind !== "panel") return;
-    const next: PanelDoc = { ...p, name: "Remote desktop", machine: { name: "remote", state: "absent", wantRemote: true } };
+    const next: PanelDoc = { ...p, name: "JetKVM", machine: { name: "remote", state: "absent", wantRemote: true } };
     delete next.remote;
     m.objects.set(p.id, next);
   });
@@ -231,169 +249,62 @@ export function forgetRemote(board: string, panel: string, body: Record<string, 
 
 function record(r: Row, who: UserInfo, action: string, args?: unknown) {
   audit({ actor_kind: "person", actor_id: who.id, actor_name: who.name, board_id: r.board_id, door: "route", action: `remote.${action}`, target: r.panel_id, decision: "allowed", approved_by: who.id, provenance: "ours-local", args });
-  if (action !== "screen") editBoard(r.board_id, "tailnet", (doc) => logActivity(doc, { who: who.name, role: "human", text: `${action === "configured" ? "showed" : action} ${r.name} from the tailnet`, objectId: r.panel_id }));
+  if (action !== "opened") editBoard(r.board_id, "tailnet", (doc) => logActivity(doc, { who: who.name, role: "human", text: `${action === "configured" ? "showed" : action} ${r.name} from the tailnet`, objectId: r.panel_id }));
 }
 
-// ---------- the screen ----------
+// ---------- JetKVMs ----------
 
-/** a close reason is at most 123 bytes, and ws throws past that: cut by bytes, never mid-character */
-export function closeWith(ws: WebSocket, code: number, why: string) {
-  let out = why;
-  while (Buffer.byteLength(out) > 123) out = out.slice(0, -2) + "…";
-  if (ws.readyState === 0 || ws.readyState === 1) ws.close(code, out);
-}
-
-const screens = new Map<string, Set<WebSocket>>();
-const key = (board: string, panel: string) => `${board}\u0000${panel}`;
-function closeScreens(board: string, panel: string, why: string) {
-  for (const ws of screens.get(key(board, panel)) ?? []) closeWith(ws, 4004, why);
-}
-onBoardChange((boardId, doc) => {
-  for (const [k, set] of screens) {
-    const [b, panel] = k.split("\u0000");
-    if (b === boardId && !boardMaps(doc).objects.has(panel)) for (const ws of set) closeWith(ws, 4004, "The card was removed");
-  }
-});
+/** a JetKVM's page is on port 80 (it redirects to https itself when its Tailscale HTTPS mode is on) */
+const KVM_PORT = 80;
 
 /**
- * A person's screen socket (sockets.ts has checked: a person, at this computer, who can edit the board): relay it to
- * the peer's VNC port at the address Tailscale gives now. The VNC handshake, the peer's own sign-in included, passes
- * through untouched.
+ * Whether a peer is a JetKVM: its public `/device/status` answers `{isSetup, sku}` (jetkvm/kvm web.go). Asked only on a
+ * tailnet address, only of an online computer, and never of a phone; nothing is sent but the GET.
  */
-export async function attachRemoteScreen(board: string, panel: string, ws: WebSocket, user: UserInfo) {
-  let r: Row;
-  try {
-    r = row(board, panel);
-  } catch {
-    return closeWith(ws, 4004, "This card doesn't show a tailnet computer");
-  }
-  // hold what the browser sends while Tailscale is asked (noVNC answers the server's greeting, so it waits anyway)
-  const early: Buffer[] = [];
-  const hold = (b: Buffer) => early.push(b);
-  ws.on("message", hold);
-  const net = await readTailnet();
-  const peer = net.peers.find((p) => p.id === r.node_id);
-  if (!net.available) return closeWith(ws, 4004, net.note);
-  if (!peer) return closeWith(ws, 4004, "This computer isn't on the tailnet any more.");
-  if (!peer.online) return closeWith(ws, 4004, `${peer.name} is offline on the tailnet. Wake it, then connect again.`);
+export async function askKvm(peer: TailnetPeer, ms = 2500): Promise<KvmStatus | undefined> {
+  const o = peer.os.toLowerCase();
+  if (!peer.online || o.includes("ios") || o.includes("android")) return undefined;
   const ip = peer.ips.find(isIPv4) ?? peer.ips[0];
-  if (!ip || !isTailnetAddress(ip)) return closeWith(ws, 4004, "Tailscale gave no tailnet address for this computer.");
-  if (ws.readyState !== 1) return;
-  record(r, user, "screen", { peer: peer.dns, port: r.port });
-  const k = key(board, panel);
-  const set = screens.get(k) ?? new Set();
-  screens.set(k, set);
-  set.add(ws);
-  const socket = tailnetIo.connect(ip, r.port);
-  let opened = false;
-  const check = setInterval(() => {
-    if (!canWrite(user.id, board) || !canSeeBoard(user, board)) closeWith(ws, 4003, "Access to this board was removed");
-  }, 1000);
-  const close = () => {
-    clearInterval(check);
-    socket.destroy();
-    set.delete(ws);
-    if (!set.size) screens.delete(k);
-  };
-  socket.setNoDelay?.(true);
-  socket.once("connect", () => {
-    opened = true;
-    ws.off("message", hold);
-    for (const b of early.splice(0)) socket.write(b);
-    ws.on("message", (b: Buffer) => {
-      if (b.byteLength > 1024 * 1024 || socket.writableLength > 4 * 1024 * 1024) return closeWith(ws, 4004, "Too much input for the remote screen");
-      if (canWrite(user.id, board) && canSeeBoard(user, board)) socket.write(b);
-    });
-  });
-  socket.on("data", (b) => {
-    if (ws.readyState !== 1) return;
-    if (ws.bufferedAmount > 16 * 1024 * 1024) return closeWith(ws, 4004, "The connection to the remote screen is too slow");
-    ws.send(b);
-  });
-  socket.once("error", (e: NodeJS.ErrnoException) => {
-    const why = opened
-      ? "The remote screen's connection dropped."
-      : e.code === "ECONNREFUSED"
-        ? `${peer.name} isn't sharing its screen on port ${r.port}. ${screenHelp(peer.os)}`
-        : `Couldn't reach ${peer.name}'s screen (${e.code ?? e.message}).`;
-    closeWith(ws, 4004, why);
-  });
-  socket.once("close", () => {
-    if (ws.readyState === 1) closeWith(ws, 4004, "The remote screen closed.");
-    close();
-  });
-  ws.once("close", close);
-  ws.once("error", close);
+  if (!ip || !isTailnetAddress(ip)) return undefined;
+  try {
+    const j = (await tailnetIo.deviceStatus(ip, ms)) as { isSetup?: unknown; sku?: unknown } | null;
+    if (!j || typeof j !== "object" || typeof j.isSetup !== "boolean") return undefined;
+    return { setUp: j.isSetup, ...(typeof j.sku === "string" && j.sku ? { sku: clean(j.sku, 40) } : {}) };
+  } catch {
+    return undefined;
+  }
 }
 
-/** how to turn screen sharing on, by OS (short: a close reason is at most 123 bytes) */
-export function screenHelp(os: string): string {
-  const o = os.toLowerCase();
-  if (o.includes("mac")) return "Turn on Screen Sharing in its Sharing settings.";
-  if (o.includes("windows")) return "Windows needs a VNC server (TigerVNC).";
-  return "Start a VNC server on it.";
+/** the tailnet, each online computer asked side by side whether it's a JetKVM */
+export async function readKvms(): Promise<Tailnet> {
+  const net = await readTailnet();
+  if (!net.available) return net;
+  const kvms = await Promise.all(net.peers.map((p) => askKvm(p)));
+  const peers = net.peers.flatMap((p, i) => kvms[i] ? [{ ...p, kvm: kvms[i] }] : []);
+  const found = peers.length;
+  return { ...net, peers, note: found ? `${found} JetKVM${found === 1 ? "" : "s"} on the tailnet` : "No JetKVM on the tailnet yet. On the JetKVM: Settings → Tailscale → Enable Tailscale, and sign in to the company tailnet." };
 }
 
 /**
- * Whether a computer can be opened yet (2026-12-06, Josh: "see if we can connect to remote desktop on all of my
- * machines, or at least prompt them to set it up"). A knock on its screen port: a VNC server greets first with
- * "RFB ", so a greeting says sharing is on, without signing in or sending anything. A Windows computer that answers
- * only on Remote Desktop's port is told apart, since that is the usual half-way state. Only a tailnet address is
- * knocked on (the same rule as the relay), and only at the server's computer (network.ts: /api/tailnet/).
+ * Open: the JetKVM's own address, read from Tailscale now, for this person's browser to open in a window of its
+ * own. Its MagicDNS name when it has one (so a JetKVM in Tailscale HTTPS mode is on its own certificate's name),
+ * else its tailnet address.
  */
-export type ScreenState = "ready" | "off" | "rdp" | "offline" | "phone";
-export interface ScreenCheck { state: ScreenState; note: string }
-export interface ScreenChecks { available: boolean; note: string; self?: ScreenCheck; peers: Record<string, ScreenCheck> }
-
-export const SCREEN_PORT = 5900;
-const RDP_PORT = 3389;
-
-/** "vnc" when the port greets as VNC, "open" when it answers otherwise, "closed" when nothing answers */
-export function knock(ip: string, port: number, ms = 2500): Promise<"vnc" | "open" | "closed"> {
-  return isTailnetAddress(ip) ? greeting(ip, port, ms) : Promise.resolve("closed");
-}
-
-/** the knock itself, on any address: for peers use `knock`; screenshare.ts asks this computer's own loopback */
-export function greeting(ip: string, port: number, ms = 2500): Promise<"vnc" | "open" | "closed"> {
-  return new Promise((resolve) => {
-    let opened = false;
-    let done = false;
-    const socket = tailnetIo.connect(ip, port);
-    const end = (r: "vnc" | "open" | "closed") => {
-      if (done) return;
-      done = true;
-      clearTimeout(timer);
-      socket.destroy();
-      resolve(r);
-    };
-    const timer = setTimeout(() => end(opened ? "open" : "closed"), ms);
-    socket.once("connect", () => { opened = true; });
-    socket.once("data", (b: Buffer) => end(b.subarray(0, 4).toString("latin1") === "RFB " ? "vnc" : "open"));
-    socket.once("error", () => end("closed"));
-    socket.once("close", () => end(opened ? "open" : "closed"));
-  });
-}
-
-export async function checkScreen(c: { name: string; os: string; online: boolean; ips: string[] }): Promise<ScreenCheck> {
-  const o = c.os.toLowerCase();
-  if (o.includes("ios") || o.includes("android")) return { state: "phone", note: "A phone or tablet can't share its screen to Foundation." };
-  if (!c.online) return { state: "offline", note: `${c.name} is offline on the tailnet. Wake it to check.` };
-  const ip = c.ips.find(isIPv4) ?? c.ips[0];
-  if (!ip) return { state: "off", note: "Tailscale gave no tailnet address for it." };
-  if ((await knock(ip, SCREEN_PORT)) === "vnc") return { state: "ready", note: "Screen sharing is on: a Tailnet · Remote card can open it." };
-  if (o.includes("windows") && (await knock(ip, RDP_PORT, 1500)) !== "closed") {
-    return { state: "rdp", note: "Windows Remote Desktop is on, but Foundation opens screens over VNC: install TigerVNC's server on it too." };
-  }
-  return { state: "off", note: `Screen sharing is off. ${screenHelp(c.os)}` };
-}
-
-/** every computer on the tailnet, and this one, as ready to be opened or not (knocked on side by side) */
-export async function checkScreens(): Promise<ScreenChecks> {
+export async function openRemote(board: string, panel: string, who: UserInfo): Promise<{ url: string }> {
+  const r = row(board, panel);
   const net = await readTailnet();
-  if (!net.available) return { available: false, note: net.note, peers: {} };
-  const [self, ...peers] = await Promise.all([
-    net.self ? checkScreen({ name: net.self.name, os: process.platform === "darwin" ? "macOS" : process.platform === "win32" ? "windows" : "linux", online: true, ips: net.self.ips }) : undefined,
-    ...net.peers.map((p) => checkScreen(p)),
-  ]);
-  return { available: true, note: net.note, self, peers: Object.fromEntries(net.peers.map((p, i) => [p.id, peers[i]!])) };
+  if (!net.available) throw new HttpError(503, net.note);
+  const peer = net.peers.find((p) => p.id === r.node_id);
+  if (!peer) throw new HttpError(404, "This JetKVM isn't on the tailnet any more.");
+  if (!peer.online) throw new HttpError(409, `${peer.name} is offline on the tailnet. Check that it's plugged in.`);
+  const ip = peer.ips.find(isIPv4) ?? peer.ips[0];
+  if (!ip || !isTailnetAddress(ip)) throw new HttpError(409, "Tailscale gave no tailnet address for this JetKVM.");
+  // A previously saved screen or stale board projection is not proof of a JetKVM.
+  if (!(await askKvm(peer))) throw new HttpError(409, "This device isn't answering as a JetKVM.");
+  const suffix = net.tailnet?.toLowerCase().replace(/\.$/, "");
+  const magic = suffix && peer.dns.toLowerCase().endsWith("." + suffix) && /^[a-z0-9-]+(\.[a-z0-9-]+)+$/i.test(peer.dns);
+  const host = magic ? peer.dns : isIPv6(ip) ? `[${ip}]` : ip;
+  if (row(board, panel).request_id !== r.request_id) throw new HttpError(409, "This card changed while opening the JetKVM.");
+  record(r, who, "opened", { peer: peer.dns });
+  return { url: `http://${host}/` };
 }

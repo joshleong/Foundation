@@ -14,21 +14,59 @@ import { channelMark } from "./Sidebar";
 import { PartyAvatar } from "./Avatar";
 import { fuzzyScore, isDirect } from "./logic";
 
-function Modal({ onClose, children, label, className = "" }: { onClose(): void; children: ReactNode; label: string; className?: string }) {
+const FOCUSABLE = 'a[href], button:not([disabled]), input:not([disabled]), textarea:not([disabled]), select:not([disabled]), [tabindex]:not([tabindex="-1"])';
+
+/**
+ * A dialog over everything: Esc or a press outside closes it, Tab stays inside it (the first and the last control
+ * hand over to each other), and the focus goes back where it was when it closes.
+ */
+export function Modal({ onClose, children, label, className = "", inline }: { onClose(): void; children: ReactNode; label: string; className?: string; /** the design page: drawn where it is, with no scrim and no keys */ inline?: boolean }) {
+  if (inline) {
+    return (
+      <div className={`chat-modal is-inline ${className}`} role="dialog" aria-label={label}>
+        {children}
+      </div>
+    );
+  }
+  return <LiveModal onClose={onClose} label={label} className={className}>{children}</LiveModal>;
+}
+
+function LiveModal({ onClose, children, label, className }: { onClose(): void; children: ReactNode; label: string; className: string }) {
+  const box = useRef<HTMLDivElement>(null);
+  const close = useRef(onClose);
+  close.current = onClose;
   useEffect(() => {
+    const before = document.activeElement as HTMLElement | null;
     const key = (e: KeyboardEvent) => {
       if (e.key === "Escape") {
         e.stopPropagation();
-        onClose();
+        close.current();
+      } else if (e.key === "Tab" && box.current) {
+        const all = [...box.current.querySelectorAll<HTMLElement>(FOCUSABLE)].filter((el) => el.offsetParent !== null || el === document.activeElement);
+        if (!all.length) return;
+        const first = all[0];
+        const last = all[all.length - 1];
+        const inside = box.current.contains(document.activeElement);
+        if (e.shiftKey && (document.activeElement === first || !inside)) {
+          e.preventDefault();
+          last.focus();
+        } else if (!e.shiftKey && (document.activeElement === last || !inside)) {
+          e.preventDefault();
+          first.focus();
+        }
       }
     };
     window.addEventListener("keydown", key, true);
-    return () => window.removeEventListener("keydown", key, true);
-  }, [onClose]);
+    return () => {
+      window.removeEventListener("keydown", key, true);
+      if (before?.isConnected) before.focus({ preventScroll: true });
+    };
+  }, []);
   // on the page itself: a pane's containment (the timeline's container query) must not hold a fixed layer
   return createPortal(
     <motion.div className="chat-modal-scrim" onPointerDown={(e) => e.target === e.currentTarget && onClose()} initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} transition={{ duration: 0.16 }}>
       <motion.div
+        ref={box}
         className={`chat-modal ${className}`}
         role="dialog"
         aria-modal="true"
@@ -123,7 +161,12 @@ export function NewChannelDialog({ people, online, meId, onCreate, onClose }: { 
   );
 }
 
-export function NewDirectDialog({ people, online, meId, onStart, onClose }: { people: ChatParty[]; online: string[]; meId?: string; onStart(ids: string[]): Promise<void>; onClose(): void }) {
+/**
+ * A new message: people, and the agents this server has beside them (each with its figure and the Agent mark; id
+ * `agent:<name>`). One person is a direct message, a few a group; one agent alone is my conversation with it, and an
+ * agent with people a group it answers in (ChatForm.tsx `startWith`).
+ */
+export function NewDirectDialog({ people, agents = [], online, meId, onStart, onClose }: { people: ChatParty[]; agents?: ChatParty[]; online: string[]; meId?: string; onStart(ids: string[]): Promise<void>; onClose(): void }) {
   const [chosen, setChosen] = useState<string[]>([]);
   const [busy, setBusy] = useState(false);
   const [why, setWhy] = useState("");
@@ -140,8 +183,8 @@ export function NewDirectDialog({ people, online, meId, onStart, onClose }: { pe
   return (
     <Modal onClose={onClose} label="New message">
       <h3 className="chat-modal-title">New message</h3>
-      <p className="chat-modal-lede">One person is a direct message; a few (up to eight) are a group. Only they can read it.</p>
-      <PeoplePicker people={people} chosen={chosen} onChange={setChosen} exclude={meId ? [meId] : []} online={online} autoFocus invalid={!!why} describedBy={why ? "chat-new-direct-why" : undefined} />
+      <p className="chat-modal-lede">{agents.length ? "One person is a direct message; a few (up to eight) are a group. An agent alone is your conversation with it; with people, a group it answers in. Only they can read it." : "One person is a direct message; a few (up to eight) are a group. Only they can read it."}</p>
+      <PeoplePicker people={agents.length ? [...people, ...agents] : people} placeholder={agents.length ? "Find people and agents by name" : undefined} chosen={chosen} onChange={setChosen} exclude={meId ? [meId] : []} online={online} autoFocus invalid={!!why} describedBy={why ? "chat-new-direct-why" : undefined} />
       {why && (
         <p className="chat-modal-why" id="chat-new-direct-why" role="alert">
           {why}
@@ -152,7 +195,7 @@ export function NewDirectDialog({ people, online, meId, onStart, onClose }: { pe
           Cancel
         </button>
         <button type="button" className="f-pill is-accent" disabled={!chosen.length || busy} onClick={() => void start()} data-new-direct-start>
-          {chosen.length > 1 ? "Start group" : "Start message"}
+          {chosen.length > 1 ? "Start group" : chosen[0]?.startsWith("agent:") ? "Talk to it" : "Start message"}
         </button>
       </div>
     </Modal>

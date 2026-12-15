@@ -781,64 +781,52 @@ test("4 · scroll bars are a 2 px light line, 1 px in from the edge: clear at re
   expect(alpha((await thumb()).color)).toBe(0);
 });
 
-test("5 · resizing reads on the carrier: nothing at rest or with the pointer on the card, the rim's corner darker under the pointer, and as easy to grab as before", async () => {
-  // 2026-12-08, Josh: "we can use the dark grey background to also be the resize visualization instead of the corner"
+test("5 · resizing reads on the carrier: nothing at rest or with the pointer on the card, a glow in the rim round the pointer on an edge, and as easy to grab as before", async () => {
+  // 2026-12-08, Josh: "we can use the dark grey background to also be the resize visualization instead of the corner";
+  // 2026-12-13: "ephemeral highlights of the light grey area it's close to … more part of that dark grey area"
   await frame(ada, ids.Short);
   const s = slot(ada, ids.Short);
   const corner = s.locator(".map-resize");
+  const fc = s.locator(".frame-card").first();
   const k = await scaleOf(ada, ids.Short);
-  const arc = () =>
-    corner.evaluate((el) => {
-      const a = getComputedStyle(el, "::after");
-      return { opacity: a.opacity, w: a.width, h: a.height, right: a.borderRightWidth, bottom: a.borderBottomWidth, top: a.borderTopWidth, left: a.borderLeftWidth, color: a.borderRightColor, off: a.right };
-    });
-  // the rim's own corner: 4 px of it, its outer edge 4 px outside the card's border (the corner square starts 2 px out, and the border is 1)
-  expect(await arc()).toMatchObject({ opacity: "0", w: "20px", h: "20px", right: "4px", bottom: "4px", top: "0px", left: "0px", off: "-3px" });
+  const glow = () => fc.evaluate((el) => ({ lit: el.classList.contains("is-rim-lit"), opacity: getComputedStyle(el.querySelector(".rim-glow")!).opacity, x: parseFloat(el.style.getPropertyValue("--rim-x")), y: parseFloat(el.style.getPropertyValue("--rim-y")) }));
+  expect((await glow()).lit).toBe(false);
 
-  // the pointer on the card: the carrier is out, and the corner says nothing yet
+  // the pointer on the card: the rim says nothing yet
   await hover(ada, ids.Short, { fy: 0.4 });
-  expect((await arc()).opacity).toBe("0");
+  expect((await glow()).lit).toBe(false);
   // the same generous square to grab, reaching just past the card's corner
-  const [cb, card] = [(await corner.boundingBox())!, (await s.locator(".frame-card").first().boundingBox())!];
+  const [cb, card] = [(await corner.boundingBox())!, (await fc.boundingBox())!];
   near(cb.width, 22 * k, 1);
   near(cb.height, 22 * k, 1);
   expect(cb.x + cb.width).toBeGreaterThan(card.x + card.width);
   expect(cb.y + cb.height).toBeGreaterThan(card.y + card.height);
 
-  // under the pointer the rim's corner is the darker carrier; grabbed 8 px in from the corner, it resizes the card
+  // on the corner the rim lights round the pointer (at the pointer, in the card's own px)
   await ada.mouse.move(card.x + card.width - 8 * k, card.y + card.height - 8 * k, { steps: 4 });
-  await settle(ada, 200);
-  const held = await arc();
-  expect(held.opacity).toBe("1");
-  const tones = await ada.evaluate(() => {
-    const tone = (v: string) => {
-      const probe = document.createElement("i");
-      probe.style.color = v;
-      document.body.append(probe);
-      const c = getComputedStyle(probe).color;
-      probe.remove();
-      return c;
-    };
-    return { grab: tone("var(--carrier-grab)"), carrier: tone("var(--carrier)") };
-  });
-  expect(held.color).toBe(tones.grab);
-  expect(tones.grab).not.toBe(tones.carrier);
+  await settle(ada, 300);
+  const held = await glow();
+  expect(held).toMatchObject({ lit: true, opacity: "1" });
+  near(held.x, card.width / k - 8, 2);
+  near(held.y, card.height / k - 8, 2);
   await ada.screenshot({ path: `${SHOTS}/08_resize-carrier-night.png`, clip: { x: card.x + card.width - 90, y: card.y + card.height - 70, width: 120, height: 100 } });
-  // a side says the same along its whole length
-  const east = s.locator(".frame-edge.is-e");
+  // a side's band the same, the glow following the pointer down it
   await ada.mouse.move(card.x + card.width, card.y + card.height / 2, { steps: 4 });
   await settle(ada, 200);
-  expect(await east.evaluate((el) => { const a = getComputedStyle(el, "::after"); return [a.opacity, a.width, a.backgroundColor]; })).toEqual(["1", "4px", tones.grab]);
+  const side = await glow();
+  expect(side.lit).toBe(true);
+  near(side.y, card.height / k / 2, 2);
+  // grabbed 8 px in from the corner, it resizes the card (in a Grid section by whole cells: a pull past half a cell)
   await ada.mouse.move(card.x + card.width - 8 * k, card.y + card.height - 8 * k, { steps: 4 });
   await settle(ada, 200);
   const w0 = card.width;
   await ada.mouse.down();
-  await ada.mouse.move(card.x + card.width + 60, card.y + card.height + 40, { steps: 6 });
+  await ada.mouse.move(card.x + card.width + 240, card.y + card.height + 160, { steps: 12 });
   await ada.mouse.up();
   await settle(ada, 500);
-  expect((await s.locator(".frame-card").first().boundingBox())!.width).toBeGreaterThan(w0 + 30);
+  expect((await fc.boundingBox())!.width).toBeGreaterThan(w0 + 30);
   await leave(ada);
-  expect((await arc()).opacity).toBe("0");
+  expect((await glow()).lit).toBe(false);
 });
 
 test("day and night: the board's cards and #/design", async ({ browser }) => {

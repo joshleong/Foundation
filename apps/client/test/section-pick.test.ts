@@ -7,7 +7,7 @@
 
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { applyRemote, effectivePos, getState, mergePlan, mergeSections, pickSection, setActiveSection, setObjectFree, setSectionFree, splitSections } from "../src/state/store";
+import { applyRemote, effectivePos, getState, mergePlan, mergeSections, pickSection, setActiveSection, setObjectFree, setSectionMode, splitSections } from "../src/state/store";
 import { toSectionDoc } from "../src/sync/records";
 import { edgeBand, zoneAt } from "../src/lib/dockGuide";
 import { layoutMenu, menuPages, PAGE_COLS, PAGE_ROWS, type MenuItem } from "../src/components/menuLayout";
@@ -84,15 +84,15 @@ test("a free-floating section: every card keeps the place it has and none makes 
   board({ A: { c0: 0, r0: 0, c1: 1, r1: 1 } }, { n1: note("n1", "A"), n2: note("n2", "A") });
   const was = effectivePos(getState().notes.n2);
   assert.ok(was.x > 0, "the second card stands beside the first in the flow");
-  setSectionFree("A", true);
+  setSectionMode("A", "free");
   let st = getState();
-  assert.equal(st.sections.A.free, true);
+  assert.equal(st.sections.A.mode, "free");
   assert.equal(st.notes.n2.float, true);
   assert.deepEqual(effectivePos(st.notes.n2), was);
   assert.equal(toSectionDoc(st.sections.A).free, true);
-  setSectionFree("A", false);
+  setSectionMode("A", "grid");
   st = getState();
-  assert.equal(st.sections.A.free, undefined);
+  assert.equal(st.sections.A.mode, undefined);
   assert.equal("free" in toSectionDoc(st.sections.A), false);
   assert.equal(st.notes.n1.float, false);
   assert.deepEqual(effectivePos(st.notes.n2), was);
@@ -114,14 +114,13 @@ test("an unlocked card lies over the flow: the others don't make room for it; lo
   assert.deepEqual(effectivePos(st.notes.n2), beside);
 });
 
-test("docking is at the section's edges only: a thin band on screen, and nowhere in between", () => {
+test("docking is at the section's edges only: its margin, outside the cells, and nowhere in between", () => {
   const g = { left: { x: 0, y: 0, w: 300, h: 600 }, right: { x: 1700, y: 0, w: 300, h: 600 } };
-  assert.equal(edgeBand(2000, 1), 36);
-  assert.equal(edgeBand(2000, 0.5), 72);
-  assert.equal(edgeBand(200, 1), 25);
-  assert.equal(zoneAt(g, 20), "left");
-  assert.equal(zoneAt(g, 1990), "right");
-  assert.equal(zoneAt(g, 140), null, "what used to light the left side (a sixth of the section) no longer does");
+  assert.equal(edgeBand(2000, 1), 28);
+  assert.equal(zoneAt(g, -6), "left");
+  assert.equal(zoneAt(g, 2010), "right");
+  assert.equal(zoneAt(g, 20), null, "a card put in the first column by its grip lands in the cells (2026-12-13)");
+  assert.equal(zoneAt(g, 1990), null);
   assert.equal(zoneAt(g, 1000), null);
 });
 

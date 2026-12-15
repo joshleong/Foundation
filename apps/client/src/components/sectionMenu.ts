@@ -4,6 +4,8 @@
  * what Rune drew (GridViewport). One list, so the two can't drift.
  */
 
+import { TEXT_PX } from "@foundation/protocol";
+import { SECTION_MODE_INFO } from "../lib/sectionModes";
 import { openNeuron } from "../neuron/open";
 import { newCharacter } from "../lib/characterStudio";
 import { addCollection, addCharacterPipeline } from "../lib/collections";
@@ -17,6 +19,7 @@ import {
   CONTENT_PAD,
   SECTION_HEADER,
   addNote,
+  addText,
   NOTE_H,
   NOTE_W,
   addPanel,
@@ -39,7 +42,8 @@ import {
   mergePlan,
   mergeSections,
   pickSection,
-  setSectionFree,
+  setSectionMode,
+  modeOf,
   archivePlan,
   archiveSection,
   type PanelMeta,
@@ -114,6 +118,8 @@ export function sectionMenuItems(section: Section, pt: { x: number; y: number } 
     // each panel's caption says what's in it (2026-12-10, Josh: "the names of the categories should be more detailed")
     { heading: "Add to this section" },
     { icon: "¶", label: "Note", action: () => addNote(section.id, undefined, at(NOTE_W, NOTE_H)) },
+    // a line of words set large, where you clicked (2026-12-12: here, not on the bottom bar)
+    { icon: "T", label: "Text", action: () => addText(section.id, at(TEXT_PX * 6, TEXT_PX * 1.4)) },
     // a voice or video note opens the recorder (notes/); never a viewer's
     ...(getUi().role === "viewer" ? [] : [{ icon: "◉", label: "Record note", action: () => openNoteRecorder(section.id) }]),
     { icon: "⊞", label: "Table", action: () => createTable(section.id) },
@@ -143,7 +149,7 @@ export function sectionMenuItems(section: Section, pt: { x: number; y: number } 
     { icon: "▣", label: "Docker VM", action: () => startMachine(section.id, at(760, 520), "docker") },
     { icon: "▣", label: "Kiri VM", action: () => startMachine(section.id, at(760, 520), "kiri") },
     { icon: "▣", label: "QEMU VM", action: () => startVm(section.id, at(800, 700)) },
-    { icon: "▣", label: "Computer", hint: "A computer on your tailnet: its screen, on the grid", action: () => startRemote(section.id, at(960, 680)) },
+    { icon: "▣", label: "JetKVM", hint: "Open a JetKVM on your tailnet", action: () => startRemote(section.id, at(480, 400)) },
     { icon: "⎈", label: "Kubernetes", hint: "A cluster: a server and two workers", action: () => void layCluster(section.id) },
     ]),
     ...tag("make", [
@@ -223,8 +229,7 @@ export function sectionBarMenuItems(section: Section, { host, hostable, isOpen, 
       : [
           { divider: true as const },
           { heading: "How its cards lie" },
-          { icon: "▦", label: "Organized grid", on: !section.free, hint: "Cards make room for each other", row: "lay", short: "Organized", action: () => setSectionFree(id, false) },
-          { icon: "❏", label: "Free-floating", on: !!section.free, hint: "Cards stand where you put them and may overlap", row: "lay", short: "Free-floating", action: () => setSectionFree(id, true) },
+          ...SECTION_MODE_INFO.map((m) => ({ icon: m.mark, label: m.label, on: modeOf(section) === m.mode, hint: m.tip, row: "lay", short: m.label, action: () => setSectionMode(id, m.mode) })),
         ]),
     { divider: true as const },
     { icon: "⌬", label: "Neuron view", hint: "What flows in and out", action: () => openNeuron({ kind: "section", id }) },

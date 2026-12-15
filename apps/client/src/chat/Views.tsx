@@ -1,11 +1,12 @@
 /**
  * The Chat tab's other views, in the timeline's place: browsing open channels to join, the threads this
  * window knows I'm in, and search results (`/api/chat/search`, with `from:` `in:` `before:` `after:`
- * `has:`); a result opens its message in place, flashed.
+ * `has:`); a result opens its message in place, flashed. And Saved: what I kept for later, newest kept first.
  */
 
 import { ErrorCard } from "../components/ErrorCard";
-import { chatTitle, parseChatQuery, type ChatChannelKind, type ChatChannelView, type ChatMessage } from "@foundation/protocol";
+import { chatTitle, parseChatQuery, type ChatChannelKind, type ChatChannelView, type ChatMessage, type ChatSaved } from "@foundation/protocol";
+import { IconBookmark } from "./Icons";
 import { PartyAvatar } from "./Avatar";
 import { channelMark } from "./Sidebar";
 import { ago, timeOf } from "./Message";
@@ -46,6 +47,52 @@ export function BrowseView({ channels, meId, onOpen, onJoin }: { channels: ChatC
         ))}
         {!open.length && <p className="chat-view-empty">No open channels yet. Make the first with ＋ beside Channels.</p>}
       </div>
+    </div>
+  );
+}
+
+/** a saved message's line: its words, else what it carries */
+export const savedWords = (m: ChatMessage) => (m.text || m.forwarded?.text || "").replace(/[*_`~]{1,3}/g, "") || (m.place ? (m.place.card ? `${m.place.card.name || m.place.label}` : m.place.label) : "") || m.files.map((f) => f.name).join(", ") || "A message";
+
+/** what I kept for later, newest kept first; a press opens it in place; the bookmark lets it go */
+export function SavedView({ saved, busy, why, onOpen, onUnsave }: { saved: ChatSaved[] | null; busy?: boolean; why?: string; onOpen(m: ChatMessage): void; onUnsave?(m: ChatMessage): void }) {
+  return (
+    <div className="chat-view" data-chat-view="saved">
+      <header className="chat-view-head">
+        <h2>Saved</h2>
+        <p>Messages you kept for later, newest kept first. Only you see this list; press one to open it where it was said.</p>
+      </header>
+      <div className="chat-view-list">
+        {saved?.map((x) => <SavedRow key={x.message.id} x={x} onOpen={onOpen} onUnsave={onUnsave} />)}
+        {busy && !saved && <p className="chat-view-empty" role="status">Looking…</p>}
+        {why && <ErrorCard message={why} />}
+        {saved && !saved.length && <p className="chat-view-empty">Nothing saved yet. Save for later is on a message's hover bar, beside Share.</p>}
+      </div>
+    </div>
+  );
+}
+
+export function SavedRow({ x, onOpen, onUnsave }: { x: ChatSaved; onOpen(m: ChatMessage): void; onUnsave?(m: ChatMessage): void }) {
+  const m = x.message;
+  const where = x.channel.kind === "open" || x.channel.kind === "private" ? `#${x.channel.name}` : x.channel.name;
+  return (
+    <div className="chat-saved-row" data-saved-row={m.id}>
+      <button type="button" className="chat-hit" onClick={() => onOpen(m)}>
+        <PartyAvatar party={m.author} size={28} />
+        <span className="chat-hit-main">
+          <span className="chat-hit-where">
+            {where} · {m.author.name}
+            {m.author.kind === "agent" && <span className="chat-agent-mark">Agent</span>}
+          </span>
+          <span className="chat-hit-text">{savedWords(m)}</span>
+          <span className="chat-hit-meta">Said {ago(m.createdAt)} · saved {ago(x.savedAt)}</span>
+        </span>
+      </button>
+      {onUnsave && (
+        <button type="button" className="chat-icon-btn is-saved" onClick={() => onUnsave(m)} data-tip="Let it go" aria-label="Remove from Saved" data-saved-remove>
+          <IconBookmark on />
+        </button>
+      )}
     </div>
   );
 }

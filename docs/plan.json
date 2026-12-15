@@ -108,6 +108,16 @@
   ],
   "cards": [
     {
+      "id": "grid-meetings",
+      "title": "Meet in a section, invite the team, move video with the cursor and replay the call",
+      "kind": "plan",
+      "milestone": "huddles",
+      "area": "huddles",
+      "status": "review",
+      "body": "Open a video stack on a Grid, use the pill to share its section, and preview the topic and destination. The same link was tested with three accounts, including a Grid member blocked from a private recording. Two browsers exchanged media, recorded, moved video and replayed agent voices. Four and then six browsers exchanged media across two local ChatForm servers. The call survived a signaling reconnect and a participant rejoined with all feeds. The deployed link reached Google sign-in on the company meeting page. Verify a call on separate team devices. The meeting card can now link an existing Calendar event. A recorded agent review played both stored voices from the timeline without opening a device. The team section now has a local camera preview and desktop link. A browser seat and shared transcript appeared on the linked Grid card. Tested leaving the browser, joining on the Grid and docking the call beside the transcript.",
+      "issue": 377
+    },
+    {
       "id": "table-spreadsheet",
       "title": "A table works as a spreadsheet: picked blocks, row and column menus, sort, filter, marks, what a cell can take, cards dropped onto cells, more functions",
       "kind": "plan",
@@ -669,12 +679,12 @@
     },
     {
       "id": "tailnet-remote-desktop",
-      "title": "A tailnet computer's screen in a section, signed in: the VM menu's fourth choice",
+      "title": "Open a JetKVM from a Grid card over Tailscale",
       "kind": "plan",
       "milestone": "ship",
       "area": "machines",
       "status": "review",
-      "body": "Josh, 2026-12-05: \"can we make this an option as well on the vm tool, to remote connect to our tailnet in foundation, in addition to starting a local vm with kiri or qemu or docker … so that a remote desktop can be viewed in a Foundation Section and logged into.\" The VM button offers Tailnet · Remote: Tailscale on the server's computer lists the peers, a person picks one, its screen opens in the card over VNC relayed by Foundation (apps/server/src/tailnet.ts, panels/RemoteDesktop.tsx), and the screen's own sign-in (a Mac's user and password, Apple ARD) is asked on the card and never kept. Only at the server's computer, for a person who can edit; only tailnet addresses are dialled, read from Tailscale at every connect. Checked: apps/server/test/tailnet.test.ts (8); e2e/tailnet-remote.spec.ts against Toro's Mac Studio for real (the card asked for its sign-in); docs/evidence/2026-12-05_tailnet-remote/ day and night; #/design specimens. Waiting on a person: sign in once on a Mac with its own account to see its desktop; Windows peers need a VNC server (RDP isn't relayed yet).",
+      "body": "VM → JetKVM replaces the old tailnet VNC relay. A local editor picks a device and opens its own page. Settings → Remote explains setup. Checked with simulated devices in server tests and the day and night browser flow (docs/evidence/2026-12-14_jetkvm). Review on office hardware remains.",
       "issue": 298
     },
     {
@@ -3348,6 +3358,42 @@
       "issue": 276
     },
     {
+      "id": "ergo-bedrock",
+      "title": "Ergo, Amazon's open-weight model, as the Amazon agent: asked where Bedrock serves it",
+      "kind": "plan",
+      "milestone": "crew",
+      "area": "agents",
+      "status": "review",
+      "body": "Josh, 2026-12-08: \"setup an agent in Foundation to be able to use the latest Ergo model on bedrock, as something I can query … add this to the available agents to add to the council or the grids\". Found: the Amazon kind asked bedrock-mantle, and Amazon serves Ergo-1.0 (released 2026-12-01) only on bedrock-runtime, which has no /models and names a model by its inference profile. Built: vendors.ts asks bedrock-runtime.<region>.amazonaws.com/openai/v1, checks a key and lists models from Bedrock's ListInferenceProfiles, offers global.amazon.ergo-1.0 then us.amazon.ergo-1.0, and leaves each ask 32,768 output tokens (Ergo always reasons). The add flow and the kind's sentence name Ergo. Checked: vendors.test.ts 5 against a stand-in Bedrock; npm test and typecheck. Not verified: a real Bedrock key (card ergo-real-key)."
+    },
+    {
+      "id": "ergo-real-key",
+      "title": "Store a Bedrock key and see a real Ergo turn on a council",
+      "kind": "hookup",
+      "milestone": "crew",
+      "area": "agents",
+      "status": "needs-you",
+      "body": "An admin, at the server's computer: make a long-term Bedrock API key (console → Bedrock → API keys), allow bedrock:InvokeModel on the Ergo inference profiles and bedrock:ListInferenceProfiles, then Settings → Agents → Amazon: paste it with the region (us-east-2). Add Amazon to a council and ask it something that reads the grid. Shows it's right: the key is accepted, the model reads global.amazon.ergo-1.0, the turn calls a board tool and answers. Costs $1 / $3 per million tokens in and out. Unknown until then: whether Ergo's reasoning arrives as reasoning_content, and whether Bedrock answers a wrong key with 401 or 403 on the list."
+    },
+    {
+      "id": "ergo-codes-projects",
+      "title": "An Ergo seat that codes against our GitHub projects: a checkout per task, a draft pull request a person opens",
+      "kind": "plan",
+      "milestone": "crew",
+      "area": "agents",
+      "status": "backlog",
+      "body": "Josh, 2026-12-08: \"something I … can use to code against our projects particularly foundation … build out a system that allows us to access the github projects through foundation to continually improve their code\". Today an Amazon seat reaches only the board tools, and github.ts only reads (a repo, its README, its commits, search). Proposed shape, not built: (1) Ergo as a coding agent through T3, which already drives OpenCode; Amazon documents OpenCode on Ergo over Bedrock's Chat Completions. (2) A project card names its repo (the `repo` gitsource.ts already reads); a person presses Start on a task, the agent works in a checkout of its own under the work folder on a branch of its own, and the card shows the diff and the test run. (3) Pushing the branch and opening a draft pull request is a person's press (it leaves Foundation, and CI spends); merging stays on GitHub. (4) \"Continually\": a queue of proposed tasks the agent may add to, each started by a person, never a timer. Decisions for Josh: which owners and repos; whether pushes use a GitHub App or the server's gh login; whether a queued task may start without a press."
+    },
+    {
+      "id": "ergo-tune-weights",
+      "title": "Decide how Ergo is improved at mathematics and physics: measure first, then adapters on hosted weights",
+      "kind": "plan",
+      "milestone": "crew",
+      "area": "agents",
+      "status": "needs-you",
+      "body": "Josh, 2026-12-08: \"setup the Ergo model as something that we can alter the open-weights of to improve its mathematical and physics abilities, and continually improve the core model\". What stands in the way: Bedrock runs Ergo's weights as they are and lists no customization for it; changing them means hosting them (Hugging Face, Amazon-FMR/Ergo). The model is 1.1 trillion parameters, so the weights alone are on the order of 2 TB at 16 bits: a multi-node GPU cluster to serve, more to train, and a seat that then asks our own endpoint instead of Bedrock. Proposed order, nothing started (it spends money): (1) a mathematics and physics test set of ours and a runner that scores any seat on it, so a change can be shown to help; (2) the cheap levers on the Bedrock model: a system prompt, tools (a CAS, a units checker), worked examples; (3) only then low-rank adapters trained on our examples against hosted weights, served behind an OpenAI-compatible address Foundation points an Amazon-like kind at. Decisions for Josh: the budget and where the weights are hosted; whether a smaller open model is tuned first; Ergo's licence terms for a tuned copy."
+    },
+    {
       "id": "today-tabs",
       "title": "Today in tabs: a dashboard, company goals by super admins, assigned todos, a person's own goals linked to notes",
       "kind": "plan",
@@ -3427,6 +3473,15 @@
       "body": "Josh, 2026-12-11: \"Cad object footer needs serious design help, convert features into pills shorten descriptions do better diagrams and icons and provide appropriate padding. 3D control of cad object also needs help, please implement the great 3D gizmos we have in vision or etc to be able to position it in different axis's, also implement slicing, and drawing notes from vision\".\n\nBuilt: the tray as two lines of pills and icons at 260, 400 and 560 px; the axis gizmo (look from an axis end, iso, perspective or parallel, turn, tilt, fit, stand it up) on a card pointed at, picked or full screen; the cut across X, Y or Z, slid, flipped, filled with a hatched cap and its outline; strokes and words drawn on the model, kept in the board's `cadNotes` map (protocol cadnotes.ts), seen by everyone on the grid, undone with ⌘Z, carried with their card. Viewers look and do not draw. Full screen has all of it.\n\nChecked: apps/client/test/cad-object.test.ts, apps/server/test/cad-notes.test.ts, e2e/cad-object.spec.ts (day and night), docs/evidence/2026-12-11_cad-object/. Open: SPEC §7 \"The CAD object\"."
     },
     {
+      "id": "cad-notes-move-voice",
+      "title": "A CAD card's drawn notes are moved (across, in depth, onto the part) and carry words or a voice; its tray's tools stand left and its specs right",
+      "kind": "plan",
+      "milestone": "polish",
+      "area": "cad",
+      "status": "review",
+      "body": "Josh, 2026-12-13: \"I think the CAD design card can use a little more detailed love on the sliders and the specs, perhaps functions are on the left and tools, and specs like triangles are actually on the right or in the pane.\" And: \"the draw tool on the CAD and anywhere else needs a little more features, i.e. the ability to move the 3D draw around as it might not be on the right depth, and also the ability to add a text/audio note to it as well.\"\n\nBuilt: tools and functions left, specs right, a spec sheet in full screen, a slider drawn by hand (ticks, grip, keys). Move picks a note: drag at its depth, Closer, Farther, Onto the part, Words, Voice (recorded on a press of Record, kept as an archived upload), Rub out.\n\nChecked: apps/client/test/cad-object.test.ts, apps/server/test/cad-notes.test.ts, e2e/cad-object.spec.ts, docs/evidence/2026-12-11_cad-object/. Open: SPEC §7 \"The CAD object\"; the draw tool on flat surfaces (pictures) is not built."
+    },
+    {
       "id": "note-format-menu",
       "title": "A note's formatting: block styles with icons, more of them, images and emoji in the words; its right-click menu narrow and about the words",
       "kind": "plan",
@@ -3503,7 +3558,7 @@
       "milestone": "primitives",
       "area": "notes",
       "status": "review",
-      "body": "Josh, 2026-12-09: \"add more work to the board for other agents to pick up, particularly in adding more primitives, hooking things up, add more agent harnesses, creating great user experience for primitives, making sure that chatform integrates well tags work well and agents work well in the grid, designing, testing and making sure everything works well, and can interface with other apps, like hosting vision projects, hosting airformdataroom projects.\"\n\nToday a list of things to do is typed in a note, where nothing can read which are done.\n\nName the shape first: a checklist card whose items are rows (text, done, who it is for, a date), so the same data is a table when wired out. Build: the card (tick with a press or Space, add with Enter, reorder by drag, the count done on its bar); an `out` port that carries its rows; tools `add_checklist`, `set_checklist_item`; who ticked a line is the session's to say, never the request's. An agent can tick only through the tool.\n\nCheck: server tests (viewer refused, `request_id`, who ticked); a browser spec with two people ticking the same list; the card on `#/design`, day and night, with the look in `design/critique.md`. Run it with the jstack skill (`.claude/skills/jstack/`).\n\n2026-12-10 (SPEC §0.65): built as rules and checks (Josh: certification is \"more like checklists and rules than tables\"): a checklist panel, its items in the board map `checklists` (the server's), each a rule or a check, open, passing, failing or not applicable, who set it from the session; tools add_checklist, read_checklist, add_checklist_items, set_checklist_item, remove_checklist_item; a rows port. Checked by apps/server/test/checklists.test.ts and in Chromium on #/design and a grid. Not yet: reorder by drag, a two-person browser spec.\n\n2026-12-11: rules and tests on live rows (Josh: \"create new primitives such as rules cards and test cards based on the data structures in the Airform Cert … connected to the PartForm database … easy to understand the UL certification rules, and the tests that we are running to verify them\"). A checklist takes a table into its `parts` port (add_checklist rows_from, or connect); a rule's `scope` picks the rows it covers, a test `verifies` a rule and its `test` (present, is, one_of, matches, at_least, at_most) runs on each of them, live (protocol runChecklist). The card draws it as rules splitting into their tests: a terminal for the rows, a trunk with a junction per rule, each rule forking to its test cards with pass and fail counts and the first failing parts; lanes are highways with a card on roll-over. Checked by checklists.test.ts (live rows) and in Chromium on a stage grid and #/design, day and night (docs/evidence/2026-12-11_cert-highway). Not yet: Josh's own PartForm data run through it (the agent can now, with add_checklist rows_from on the critical parts table).",
+      "body": "Josh, 2026-12-09: \"add more work to the board for other agents to pick up, particularly in adding more primitives, hooking things up, add more agent harnesses, creating great user experience for primitives, making sure that chatform integrates well tags work well and agents work well in the grid, designing, testing and making sure everything works well, and can interface with other apps, like hosting vision projects, hosting airformdataroom projects.\"\n\nToday a list of things to do is typed in a note, where nothing can read which are done.\n\nName the shape first: a checklist card whose items are rows (text, done, who it is for, a date), so the same data is a table when wired out. Build: the card (tick with a press or Space, add with Enter, reorder by drag, the count done on its bar); an `out` port that carries its rows; tools `add_checklist`, `set_checklist_item`; who ticked a line is the session's to say, never the request's. An agent can tick only through the tool.\n\nCheck: server tests (viewer refused, `request_id`, who ticked); a browser spec with two people ticking the same list; the card on `#/design`, day and night, with the look in `design/critique.md`. Run it with the jstack skill (`.claude/skills/jstack/`).\n\n2026-12-10 (SPEC §0.65): built as rules and checks (Josh: certification is \"more like checklists and rules than tables\"): a checklist panel, its items in the board map `checklists` (the server's), each a rule or a check, open, passing, failing or not applicable, who set it from the session; tools add_checklist, read_checklist, add_checklist_items, set_checklist_item, remove_checklist_item; a rows port. Checked by apps/server/test/checklists.test.ts and in Chromium on #/design and a grid. Not yet: reorder by drag, a two-person browser spec.\n\n2026-12-11: rules and tests on live rows (Josh: \"create new primitives such as rules cards and test cards based on the data structures in the Airform Cert … connected to the PartForm database … easy to understand the UL certification rules, and the tests that we are running to verify them\"). A checklist takes a table into its `parts` port (add_checklist rows_from, or connect); a rule's `scope` picks the rows it covers, a test `verifies` a rule and its `test` (present, is, one_of, matches, at_least, at_most) runs on each of them, live (protocol runChecklist). The card draws it as rules splitting into their tests: a terminal for the rows, a trunk with a junction per rule, each rule forking to its test cards with pass and fail counts and the first failing parts; lanes are highways with a card on roll-over. Checked by checklists.test.ts (live rows) and in Chromium on a stage grid and #/design, day and night (docs/evidence/2026-12-11_cert-highway). Not yet: Josh's own PartForm data run through it (the agent can now, with add_checklist rows_from on the critical parts table). 2026-12-12 (SPEC §0.70): each rule wears an icon for what it guards against (hazard: flame, electrical, temperature, refrigerant, mechanical, enclosure, marking, EMC, material, documents; said by the tools or read off its words), its clause in the standard, and fuller cards (meaning, coverage, its tests as pips, the test as column/operator/value, failing parts with what they had); rules with no standard group by hazard. Checked on the stage and #/design, day and night (docs/evidence/2026-12-12_ul-hazards). Josh's grid still has no checklist: its agent's sign-in ran out on 12-07. 2026-12-14 (SPEC §0.76): a checklist names its CAD model (ChecklistDoc.model: a CAD card and the rows' part-number column); picking or pointing at a rule, test, hazard, failing part or a row in the parts table lights those parts in the model beside the rules, framed, ghosting the rest, labelled with what each fails. add_checklist model, set_checklist_model. Checked on the stage with Airform's S1 assembly (kept off the repo) and on #/design with a drawn outdoor unit, day and night (docs/evidence/2026-12-14_parts-in-the-model). 2026-12-14 (SPEC §0.77): next steps the grid answers: a check with when (what on the grid says it is done: a CAD model, a table with a column filled in or cleared, a checklist showing a named model or reading rows) and for (person, agent, anyone); its state is the grid's, live on the card and in read_checklist. The agent leaves what is left as a \"Next steps\" checklist.",
       "issue": 332
     },
     {
@@ -3636,6 +3691,15 @@
       "issue": 344
     },
     {
+      "id": "chatform-share-accounts",
+      "title": "ChatForm, third pass: agent accounts you can DM, a card from a grid shared to channels as a copy, forward, saved and a conversation's files",
+      "kind": "plan",
+      "milestone": "chatform",
+      "area": "chatform",
+      "status": "review",
+      "body": "Josh, 2026-12-12: \"Let's take another pass at chatform, allow the agents to create accounts and let you speak with them in there, see what other features from modern chat clients we are missing and add them, especially in the sharing of files and information, or being able to drop primitives into chat dialogs in the grid and for it to be shared and pushed to the channels.\"\n\nThe shape is in packages/protocol/src/chat.ts (ChatCardShare, ChatPlace, ChatForwarded, ChatAgentAccount, ChatAccountProposal, ChatShareRequest, ChatFileEntry, ChatSaved) and docs/chatform.md §7.\n\nCheck: test/chatshare.test.ts and test/chataccounts.test.ts with their negative cases; chat*.test.ts unchanged; a browser spec where a card goes from a grid to two channels and back, a person DMs an agent account, and an agent's proposed account is created by a person's press; #/design in day and night.\n\nBuilt 2026-12-12 (SPEC §0.75): server tests 17, client unit 6, e2e chatform-share 2 of 2, #/design day and night. Open: checked with the scripted runtime only; a T3-run account untested; the older Coming from Slack? nudge covers the timeline (SPEC §7)."
+    },
+    {
       "id": "chatform-grid-pass",
       "title": "ChatForm and the grid, used together: a message becomes a card, a card is talked about in its thread, an agent mentioned in chat works on the grid",
       "kind": "plan",
@@ -3682,8 +3746,17 @@
       "milestone": "apps",
       "area": "machines",
       "status": "next",
-      "body": "Josh, 2026-12-09: \"building boards attempting to run our other applications on this computer like creation or control or vision inside VMs inside foundation. pulling out data into primitives and being to input them back in for projects.\"\n\nDone 2026-12-09 (SPEC §0.60, `docs/hosted-apps.md`): Creation, Control and a Vision WoodForm project each run in a Kiri machine from a recipe (`hosted/<app>/`), laid from a section’s VM menu, started by a person’s press, their lists pulled into tables and a table sent back in. Films and pictures are in `docs/evidence/2026-12-09_hosted-creation/`, `…_hosted-control/` and `…_hosted-vision/`.\n\nOpen, in the order a person would miss them (each is in SPEC §7 with what was seen):\n- The app’s own page in its section: Creation draws but says browser storage is refused (the frame has no origin of its own); Vision’s page is blank in the frame and draws in a tab; Control’s web build is not committed, so its page is blank.\n- An edit made just after a table is wired in is lost when the first read-back rewrites the table.\n- A list with no rows pulls into a table with no header, so the header has to be typed by hand before a row can be sent.\n- A Kiri machine on its own network reaches nothing outside this computer here (WSL’s mirrored networking), so setup runs in a builder on the host network and a running app has no internet.\n- The tables and cards a hosted app lays overlap each other and run past the section’s edge; the day pictures show a dark ground. Run `playbooks/design.md` on the laid section.\n- Prepared images are never listed or cleaned up; nothing was tried on Docker; QEMU machines have no ins and outs; a server run from a worktree needs `FOUNDATION_SIBLINGS` to find the apps.\n- A possible WoodForm fault to hand to Vision: thinning the birch ply from 12 to 11.6 mm takes the design from four compartments to one and the check still says ok.\n\nCheck: each one closed has its run log and picture in `docs/evidence/`. A person presses Start; an agent never does.",
+      "body": "Josh, 2026-12-09: \"building boards attempting to run our other applications on this computer like creation or control or vision inside VMs inside foundation. pulling out data into primitives and being to input them back in for projects.\"\n\nDone 2026-12-09 (SPEC §0.60, `docs/hosted-apps.md`): Creation, Control and a Vision WoodForm project each run in a Kiri machine from a recipe (`hosted/<app>/`), laid from a section’s VM menu, started by a person’s press, their lists pulled into tables and a table sent back in. Films and pictures are in `docs/evidence/2026-12-09_hosted-creation/`, `…_hosted-control/` and `…_hosted-vision/`.\n\nOpen, in the order a person would miss them (each is in SPEC §7 with what was seen):\n- The app’s own page in its section: Creation draws but says browser storage is refused (the frame has no origin of its own); Vision’s page is WoodForm’s own editor since 2026-12-13 (card woodform-kiri); Control’s web build is not committed, so its page is blank.\n- An edit made just after a table is wired in is lost when the first read-back rewrites the table.\n- A list with no rows pulls into a table with no header, so the header has to be typed by hand before a row can be sent.\n- A Kiri machine on its own network reaches nothing outside this computer here (WSL’s mirrored networking), so setup runs in a builder on the host network and a running app has no internet.\n- The tables and cards a hosted app lays overlap each other and run past the section’s edge; the day pictures show a dark ground. Run `playbooks/design.md` on the laid section.\n- Prepared images are never listed or cleaned up; nothing was tried on Docker; QEMU machines have no ins and outs; a server run from a worktree needs `FOUNDATION_SIBLINGS` to find the apps.\n- A possible WoodForm fault to hand to Vision: thinning the birch ply from 12 to 11.6 mm takes the design from four compartments to one and the check still says ok.\n\nCheck: each one closed has its run log and picture in `docs/evidence/`. A person presses Start; an agent never does.",
       "issue": 349
+    },
+    {
+      "id": "woodform-kiri",
+      "title": "The WoodForm machine reads as designed, and the WoodForm editor beside it edits the machine's project over a wire both ways",
+      "kind": "plan",
+      "milestone": "apps",
+      "area": "machines",
+      "status": "review",
+      "body": "Josh, 2026-12-13: \"The woodform vision object which is a kiri object in the untitled test grid has a random input on the left side and probably needs some additional design help to make it's experience feel a bit better particularly with the input out visualization or panel inside. The visualization or editable version of woodform next to it doesn't seem to work, or be visually connected to the VM on the left, perhaps we can fix and try this feature out.\"\n\nDone 2026-12-13 (SPEC §3 hosted apps, DESIGN §5 Machine card · a hosted app's lists, `docs/hosted-apps.md` The page): a bay sits level with the row that names it (`shell/portAnchors.ts`); the hosted strip is two columns, Takes and Gives, before Start too; the Vision recipe serves WoodForm's editor (`hosted/vision/editor.mjs`) and the pair is wired both ways (recipe field `page.gives`). Run on Kiri on a scratch server: height and width typed in the editor, sent over the wire, drawn again from the machine. Held by `e2e/woodform-kiri.spec.ts` and `apps/server/test/hosted-apps.test.ts`; pictures in `docs/evidence/2026-12-13_woodform-kiri/`.\n\nOpen: the editor edits the twelve parameters, not the layout (dividers, trays, pockets); it follows the computer's dark setting, not Foundation's night; the pair on Josh's untitled grid is joined and its new image prepared on its next Start (a person's press); the packaged desktop app was not checked."
     },
     {
       "id": "t3-threads-list",
@@ -3822,6 +3895,90 @@
       "area": "design",
       "status": "review",
       "body": "Josh, 2026-12-11: \"Boards should have a free float version or grid version, the grid board which is sort of already implemented should have some visualization of the grid and how it organizes and will organize, they should be modes of layout on the board that you can switch in between them, let's bring this back as a top level feature near the expand feature on the board as well.\"\n\nDone 2026-12-11 (SPEC §0.69, DESIGN §5 How a section's cards lie). Held by e2e/section-chrome.spec.ts. Evidence in docs/evidence/2026-12-11_layout-modes/.\n\nOpen: Rune draws no lattice; a person's look in the packaged app."
+    },
+    {
+      "id": "grid-wysiwyg",
+      "title": "The grid is what you see: a carried card lands on its ghost in the flow; a Text hugs its words, grows, and is on the right-click",
+      "kind": "plan",
+      "milestone": "primitives",
+      "area": "design",
+      "status": "review",
+      "body": "Josh, 2026-12-12: \"The text object doesn't outline the actual text well, and doesn't grow when you add text, I don't think it should be a top level item on the bottom bar, but something in the context menu.\" \"The grid layout can be better visualized in terms of the other rows underneath as well, I don't see a ghost of the place where the object will land or the flow system, perhaps we can take a look deeper in the WYSWIG element of the grid, and the layout system.\"\n\nDone 2026-12-12 (SPEC §0.71, DESIGN §5 How a section's cards lie). Then (Josh: \"I'd like to see the other rows where it can flow into as well\"): the slots the next cards take, numbered, in the rest of the row and the rows below. Held by e2e/grid-flow.spec.ts. Evidence in docs/evidence/2026-12-12_grid-wysiwyg/.\n\nOpen: Rune draws no ghost and floats a carried card; a card carried into another Grid section lands floating; a person's look in the packaged app."
+    },
+    {
+      "id": "section-modes",
+      "title": "A section's three modes: Grid, Flow and Free; pinning is Flow's; a landing drawn before every drop",
+      "kind": "plan",
+      "milestone": "primitives",
+      "area": "design",
+      "status": "review",
+      "body": "Josh, 2026-12-14: \"I think there might be three modes here that we can experiment with, all views of the content of a section, one being grid mode which is implemented now ... one being flow mode that like a website continues to wrap things in the section ... this mode has the pin to right side or left side function, remove that from grid mode and free mode, and then finally free mode which is truly where you can place things anywhere. let's make that a three mode option, show exactly which mode is selected ... There are some issues with clipping, dropping things, moving things between sections ... Always visualize what is about to happen ... show the affordance for ctrl+scroll if there are items off section, and show a custom scroll bar as well.\"\n\nBuilt 2026-12-14 (SPEC 0.78, DESIGN 5 A section's three modes). One field, SectionDoc.mode. Flow wraps, scrolls under Ctrl + wheel and its own bar, and says how many cards are below; pins are Flow's alone; Free draws every card inside it; a carried card's landing is drawn in the section it is over and it lands there. Held by apps/client/test/section-modes.test.ts and e2e/section-modes.spec.ts. Evidence in docs/evidence/2026-12-14_section-modes/. Example: scripts/section-modes-example.mjs and docs/grids/section-modes.grid.json.\n\nSettled 2026-12-14: Ctrl + wheel scrolls a Flow section that has more than it shows, narrowing the 2026-11-17 rule that Ctrl always zooms (Josh: \"Keep Ctrl + scroll\").\n\nOpen: a look by Josh in the desktop app and on a trackpad; Rune draws no Flow; the frames run for a scrolling section; the example opened in the company's own workspace."
+    },
+    {
+      "id": "people-timeline",
+      "title": "A note says whose it is with their face; people's photos on comments and the grid; the timeline shows who made what and replays it",
+      "kind": "plan",
+      "milestone": "primitives",
+      "area": "design",
+      "status": "review",
+      "body": "Josh, 2026-12-12: people notes with identity and profile picture, agents' comments, and a timeline that replays creation, with faces, small pictures of what was made and roomier controls.\n\nDone 2026-12-12 (SPEC §0.72). Held by e2e/people-notes.spec.ts, e2e/timeline-faces.spec.ts, server profile and trailmarks tests.\n\nOpen: the timeline names an agent acting through a token for its person, not the name its session goes by."
+    },
+    {
+      "id": "section-layout",
+      "title": "A section's layout set on the grid: direction, columns, gap, spread and alignment, its places drawn as a lattice, for every kind of card",
+      "kind": "plan",
+      "milestone": "primitives",
+      "area": "design",
+      "status": "review",
+      "body": "Josh, 2026-12-12: \"The grid system I think should be visualized as an actual grid of possible locations where you can place an item, and show the placement, it should apply to all primitives such as notes and tables. perhaps we can learn from flex box … it would be nice to have a WYSWIG version of that to lay things out and have them auto-layout in the section.\"\n\nDone 2026-12-12 (SPEC §0.72, DESIGN §5 How a section's cards lie): a flex-like model with equal tracks (protocol layout.ts, lib/flowLayout.ts), the picks on the section's face, the lattice of places, and tables and maps carried in the flow like every other card. Held by e2e/section-layout.spec.ts and test/flow-layout.test.ts. Evidence in docs/evidence/2026-12-12_section-layout/.\n\nOpen: Rune doesn't read the layout; a side's column isn't spread; agents' tools can't set a layout; a person's look in the packaged app."
+    },
+    {
+      "id": "section-cells",
+      "title": "Grid is a lattice of cells: cards land where they're carried, smaller ones move out of the way, bigger ones never do; Free brings the held card to the front",
+      "kind": "plan",
+      "milestone": "primitives",
+      "area": "design",
+      "status": "review",
+      "body": "Josh, 2026-12-13: \"perhaps I should be able to place them in those grid slots, and re-size them accordingly, but when placing other options they can move things and shift things around as it is an aware grid, although if there is a particularly large item on the right, perhaps a small item can't push a larger item out of the way\"; docking at the section's edges with both zones shown when a card is picked up; Free bringing the held card to the front with an order menu; Grid and Free said clearly; the pile's pill closer.\n\nDone 2026-12-13 (SPEC §0.73, DESIGN §5 How a section's cards lie): protocol layout.ts (columns, gap, ObjectBaseDoc.cell and z), lib/cellGrid.ts. Held by e2e/section-layout.spec.ts and test/cell-grid.test.ts. Evidence in docs/evidence/2026-12-13_section-cells/.\n\nOpen: Rune and replays don't lay out by cells; agents' tools can't set cells or order; the ghost stroke round a picture wasn't reproduced; a person's look in the packaged app."
+    },
+    {
+      "id": "hover-and-grid-menu",
+      "title": "A card under the pointer lifts on a soft landing; a grid's right-click in the side menu (copy, archive, restore); names changed where they stand",
+      "kind": "plan",
+      "milestone": "primitives",
+      "area": "design",
+      "status": "review",
+      "body": "Josh, 2026-12-13.\n\nDone 2026-12-13 (SPEC §0.74). Held by e2e/sidemenu-hover.spec.ts and apps/server/test/grid-archive.test.ts."
+    },
+    {
+      "issue": null,
+      "id": "odu-model-on-airform-grid",
+      "title": "An ODU model with parts named by part number on the Airform grid",
+      "kind": "hookup",
+      "milestone": "primitives",
+      "area": "primitives",
+      "status": "needs-you",
+      "body": "The UL checklist lights its parts in a CAD model (SPEC §0.76), but nothing exports the ODU from PartForm or OnShape, and CertForm's S1 is the whole Solo with 8 of 40 bodies named. Needs: an ODU export (GLB or STEP) whose parts are named by their PART # · UID, dropped on the Airform BOM section; then the UL checklist's set_checklist_model. A \"Next steps\" card on the grid turns this done by itself once a CAD card named ODU is there (SPEC §0.77)."
+    },
+    {
+      "issue": null,
+      "id": "plan-in-the-desktop-server",
+      "title": "The installed app's server has no plan: Settings → Plan is empty there",
+      "kind": "bug",
+      "milestone": "ship",
+      "area": "ship",
+      "status": "next",
+      "body": "The built-in server (AppData/Local/Foundation/server) ships without docs/plan.json, so readPlan() finds nothing and the plan board and its plan cards don't show in the desktop app; and a change to docs/plan.json doesn't start a release. Found 2026-12-14 while leaving next steps. Ship the plan file with the server bundle (or read it from GitHub issues), keeping the plan:push rule that nothing goes to GitHub without Josh's word."
+    },
+    {
+      "issue": null,
+      "id": "model-labels-never-cross",
+      "title": "A model's part labels never cross each other's leaders",
+      "kind": "plan",
+      "milestone": "primitives",
+      "area": "primitives",
+      "status": "backlog",
+      "body": "In a checklist's model pane (SPEC §0.76) labels stack down each side by where their parts project; two parts close together can cross their leader lines. Lay the labels out so leaders don't cross (order by angle round the part's middle, or a small force pass), and check on #/design with the drawn outdoor unit, day and night."
     }
   ]
 }

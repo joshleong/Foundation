@@ -390,13 +390,19 @@
 }
 .sheet-chip.is-reads,
 .sheet-chip.is-formula {
-  border-left: 3px solid var(--color-wire-formula);
+  border-color: transparent;
+  background: var(--color-wire-formula);
+  color: var(--color-on-fill);
 }
 .sheet-chip.is-map {
-  border-left: 3px solid var(--color-wire);
+  border-color: transparent;
+  background: var(--color-wire);
+  color: var(--color-on-fill);
 }
 .sheet-chip.is-wire {
-  border-left: 3px solid var(--viz-3);
+  border-color: transparent;
+  background: var(--viz-3);
+  color: var(--color-on-fill);
 }
 .sheet-chip.is-reads {
   font-family: var(--font-code);

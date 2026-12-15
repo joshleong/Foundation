@@ -1,8 +1,7 @@
 /**
- * Huddles — video rooms. Media goes browser to browser (a WebRTC mesh: fine
- * for the handful of people a huddle holds, and nothing paid or third-party
- * carries it); this module is only the signalling relay, the roster, and the
- * archive.
+ * Huddles — video rooms. Media normally goes browser to browser (a WebRTC
+ * mesh). People in grid meetings can also opt into a live socket relay.
+ * Relayed packets never enter the board, the archive or the event log.
  *
  * A room has a **home**:
  *  - a grid (`board/huddle`): the huddle card on a board, as it always was.
@@ -34,15 +33,19 @@
 import { randomBytes } from "node:crypto";
 import type { WebSocket } from "ws";
 import { boardMaps, huddleStateOf, logActivity, setHuddleState, type ChatHuddleState, type ChatMessage, type HuddleLine, type HuddleState, type HuddleWire, type PanelDoc } from "@foundation/protocol";
-import type { UserInfo } from "@foundation/protocol";
+import type { MeetingPortal, UserInfo } from "@foundation/protocol";
 import { all, db, indexDoc, one, run } from "./db.ts";
 import { editBoard, getBoard, listBoards } from "./boards.ts";
-import { HttpError, readJson, type Router } from "./http.ts";
-import { requirePerson, requireUser } from "./auth.ts";
+import { HttpError, readBody, readJson, type Router } from "./http.ts";
+import { isPerson, requirePerson, requireUser } from "./auth.ts";
+import { meetingHelpers, type MeetingSeat } from "@foundation/protocol";
+import { meetingTarget, helperReply, seatOptions } from "./meetingSeats.ts";
+import { generateVoice, keepVoice, readVoice, recognizeSpeech, voiceForInvite, voiceOptions } from "./meetingVoice.ts";
 import { canSeeBoard, requireBoard } from "./members.ts";
-import { canWrite } from "./roles.ts";
+import { canWrite, requireWriter } from "./roles.ts";
 import { canSeeChannel, getChannel, getMessage, personParty, postMessage, setChannelHuddle, updateMessage } from "./chat.ts";
-import { requireFileVisible } from "./files.ts";
+import { archiveStream, requireFileVisible, serveSessionMedia, storedMime, uploadFile } from "./files.ts";
+import { isPrivateMeeting, mayEnterMeeting } from "./meetingAccess.ts";
 
 /** the reserved board id a channel's rooms signal on */
 export const CHAT_HOME = "chat";
@@ -107,7 +110,7 @@ create table if not exists huddle_places (
   primary key (huddle_id, board_id)
 );
 
--- what happened in a session, in order: start, placed, recording-on/off, optout/optin, share-on/off, agent-in/out, end
+-- what happened in a session, in order: start, section, placed, recording-on/off, optout/optin, share-on/off, agent-in/out, end
 create table if not exists huddle_events (
   session_id text not null,
   at integer not null,
@@ -127,6 +130,12 @@ try {
 // kind: null (a camera) or 'screen' (a shared screen, recorded by the person sharing it)
 try {
   db.exec("alter table huddle_media add column kind text");
+} catch {
+  /* already there */
+}
+// Private clips are attached directly to their session. There is no Grid file, even during upload.
+try {
+  db.exec("alter table huddle_media add column clip_json text");
 } catch {
   /* already there */
 }
@@ -157,16 +166,19 @@ interface Conn {
   ws: WebSocket;
   user: UserInfo;
   sending: boolean;
+  relay: boolean;
+  gridParticipant: boolean;
+  guestOf?: string;
+  portal?: MeetingPortal;
+  portalBudget?: { until: number; left: number };
+  budget?: { until: number; packets: number; bytes: number };
   muted?: boolean;
   camOff?: boolean;
   noRec?: boolean;
 }
 
-interface Seat {
-  name: string;
-  by: string;
+interface Seat extends MeetingSeat {
   byId: string;
-  state: "listening" | "thinking" | "talking";
 }
 
 interface Room {
@@ -177,16 +189,23 @@ interface Room {
   channelId?: string;
   conns: Map<string, Conn>;
   sessionId: string | null;
+  stopFollowing?: () => void;
   recording: { by: string; since: number } | null;
   share: { conn: string; by: string; stream?: string } | null;
   agents: Map<string, Seat>;
   turn: { name: string; ctrl: AbortController } | null;
+  review?: { owner: string; stop: () => void };
   turnTimes: number[];
   endTimer: ReturnType<typeof setTimeout> | null;
   ended: boolean;
 }
 
 const rooms = new Map<string, Room>();
+
+/** An idle watch socket would otherwise inherit the next meeting's media. */
+export function hasHuddleConnections(board: string, portal: string) {
+  return Boolean(rooms.get(board + "/" + portal)?.conns.size);
+}
 
 export interface HuddleSession {
   id: string;
@@ -217,6 +236,7 @@ export interface HuddleSession {
 
 export interface HuddleSessionEvent {
   type: "start" | "end" | "placed" | "recording-on" | "recording-off";
+  review?: boolean;
   session: string;
   huddleId: string;
   home: "chat" | "board";
@@ -267,7 +287,28 @@ const latestPlace = (huddleId: string) => placesOf(huddleId).at(-1);
 
 function huddlePanel(boardId: string, huddleId: string): PanelDoc | null {
   const o = boardMaps(getBoard(boardId).doc).objects.get(huddleId);
-  return o && o.kind === "panel" && o.panel === "huddle" ? o : null;
+  return o && o.kind === "panel" && o.panel === "huddle" && o.transcriptOf === undefined ? o : null;
+}
+
+/** The server observes the portal itself. Moving within a section is ordinary grid history.
+ * Only a change of section splits the session's timeline span. */
+function followPortal(room: Room) {
+  const objects = boardMaps(getBoard(room.boardId).doc).objects;
+  const section = () => {
+    const id = huddlePanel(room.boardId, room.huddleId)?.sectionId;
+    return typeof id === "string" && id.length > 0 && id.length <= 200 ? id : null;
+  };
+  let current = section();
+  const moved = (event: { keysChanged: Set<string> }) => {
+    if (!event.keysChanged.has(room.huddleId)) return;
+    const next = section();
+    if (next === current) return;
+    current = next;
+    if (room.sessionId) logEvent(room.sessionId, "section", null, room.boardId, current);
+  };
+  objects.observe(moved);
+  room.stopFollowing = () => objects.unobserve(moved);
+  return current;
 }
 
 /** does a room with this home exist (a grid's card, or a channel's huddle) */
@@ -283,6 +324,73 @@ function broadcast(room: Room, msg: HuddleWire, except?: string) {
   for (const c of room.conns.values()) if (c.id !== except) send(c.ws, msg);
 }
 
+/** A portal belongs to the joining socket. Never trust an id, name or media on a move. */
+function movePortal(room: Room, conn: Conn, raw: unknown) {
+  if (!conn.gridParticipant || !conn.sending) return;
+  if (raw === null) {
+    if (!conn.portal) return;
+    conn.portal = undefined;
+  } else {
+    if (!raw || typeof raw !== "object") return;
+    const { mode, x, y } = raw as Record<string, unknown>;
+    if (mode !== "pin" && mode !== "follow") return;
+    if (typeof x !== "number" || typeof y !== "number" || !(Math.abs(x) <= 1e7 && Math.abs(y) <= 1e7)) return;
+    const now = Date.now();
+    if (!conn.portalBudget || now >= conn.portalBudget.until) conn.portalBudget = { until: now + 1000, left: 40 };
+    if (conn.portalBudget.left-- <= 0) return;
+    conn.portal = { mode, x, y };
+  }
+  for (const peer of room.conns.values()) {
+    if (peer !== conn && peer.gridParticipant && peer.sending)
+      send(peer.ws, { t: "portal", id: conn.id, position: conn.portal ?? null });
+  }
+}
+
+/** Only the take of this call can keep its portals, under the same opt-out as its cameras. */
+export function recordedPortals(session: string) {
+  for (const room of rooms.values()) {
+    if (room.sessionId !== session || !room.recording) continue;
+    return [...room.conns.values()].flatMap((c) => c.portal && !c.noRec
+      ? [{ n: c.user.name, portal: c.portal.mode, x: Math.round(c.portal.x), y: Math.round(c.portal.y) }]
+      : []);
+  }
+  return [];
+}
+
+// The live relay is per socket, separate from the session, archive and recording controls.
+function setRelay(room: Room, conn: Conn, on: boolean) {
+  if (conn.relay === on) return;
+  conn.relay = on;
+  broadcast(room, { t: "relay", id: conn.id, on });
+}
+
+function relayMedia(room: Room, conn: Conn, packet: unknown) {
+  if (!conn.relay || !conn.sending || !packet || typeof packet !== "object") return;
+  const { kind, key, time, data } = packet as Record<string, unknown>;
+  if (kind !== "audio" && kind !== "video") return;
+  if (kind === "audio" ? conn.muted : conn.camOff) return;
+  if (typeof key !== "boolean" || typeof time !== "number" || !Number.isSafeInteger(time) || time < 0) return;
+  if (typeof data !== "string" || !data.length || data.length > 180_000 || data.length % 4) return;
+
+  // Keep the budget across opt-out/in. A slow receiver drops frames rather than
+  // holding up the rest of the room or queuing stale video ahead of signalling.
+  const now = Date.now();
+  if (!conn.budget || now >= conn.budget.until) conn.budget = { until: now + 1000, packets: 150, bytes: 512 * 1024 };
+  if (conn.budget.packets <= 0 || data.length > conn.budget.bytes) return;
+  conn.budget.packets--;
+  conn.budget.bytes -= data.length;
+  if (!/^[A-Za-z0-9+/]+={0,2}$/.test(data)) return;
+  const msg: HuddleWire = { t: "media", from: conn.id, packet: { kind, key, time, data } };
+  let encoded: string | undefined;
+  for (const other of room.conns.values()) {
+    if (other === conn || !other.relay || !other.sending) continue;
+    const ws = other.ws;
+    if (ws.readyState !== ws.OPEN || ws.bufferedAmount > 256 * 1024) continue;
+    encoded ??= JSON.stringify(msg);
+    ws.send(encoded);
+  }
+}
+
 /** the people in it now: one name per person, however many tabs they have open */
 function peopleIn(room: Room): string[] {
   return [...new Set([...room.conns.values()].filter((c) => c.sending).map((c) => c.user.name))];
@@ -293,7 +401,8 @@ function newSession(room: Room, people: string[], channel: string | null): strin
   const at = Date.now();
   run("insert into huddle_sessions (id, huddle_id, board_id, started_at, people_json, channel, home) values (?, ?, ?, ?, ?, ?, ?)", id, room.huddleId, room.boardId, at, JSON.stringify(people), channel, room.home === "chat" ? "chat" : null);
   room.sessionId = id;
-  logEvent(id, "start", people[0], room.home === "board" ? room.boardId : null, null, at);
+  const section = room.home === "board" ? followPortal(room) : null;
+  logEvent(id, "start", people[0], room.home === "board" ? room.boardId : null, section, at);
   const place = room.home === "chat" ? latestPlace(room.huddleId) : undefined;
   fire({ type: "start", session: id, huddleId: room.huddleId, home: room.home, ...(room.channelId ? { channel: room.channelId } : {}), board: room.home === "board" ? room.boardId : place?.board_id, ...(place ? { section: place.section_id } : {}), by: people[0], at });
   return id;
@@ -314,17 +423,22 @@ function unionPeople(sessionId: string, people: string[]) {
  * from a move would otherwise overwrite who's in it.
  */
 function settle(room: Room) {
+  if (room.review) return; // An agent review stays live with zero people, even between listeners.
   if (room.home === "chat") return settleChat(room);
+  const hidden = isPrivateMeeting(room.boardId, room.huddleId);
   const people = peopleIn(room);
   const panel = huddlePanel(room.boardId, room.huddleId);
-  if (!panel) return;
+  if (!panel) {
+    if (!people.length) endSession(room);
+    return;
+  }
   const prev: HuddleState = huddleStateOf(getBoard(room.boardId).doc, room.huddleId) ?? { people: [] };
   let next: HuddleState = { ...prev, people };
   if (people.length && !room.sessionId) {
     // people gathered: a new session starts
     newSession(room, people, panel.channel ?? null);
     next = { ...next, liveSince: Date.now() };
-    editBoard(room.boardId, "huddle", (doc) => logActivity(doc, { who: people[0], role: "human", text: `went live in ${panel.name}`, objectId: panel.id }));
+    if (!hidden) editBoard(room.boardId, "huddle", (doc) => logActivity(doc, { who: people[0], role: "human", text: `went live in ${panel.name}`, objectId: panel.id }));
   } else if (people.length && room.sessionId) {
     // everyone who was ever there in this session
     unionPeople(room.sessionId, people);
@@ -332,7 +446,7 @@ function settle(room: Room) {
     endSession(room);
     next = { people: [], recording: null, lastEndedAt: Date.now() };
   }
-  if (JSON.stringify(prev) !== JSON.stringify(next)) {
+  if (!hidden && JSON.stringify(prev) !== JSON.stringify(next)) {
     editBoard(room.boardId, "huddle", (doc) => {
       const cur = boardMaps(doc).objects.get(room.huddleId);
       if (cur && cur.kind === "panel") setHuddleState(doc, cur.id, next);
@@ -344,6 +458,15 @@ function endSession(room: Room) {
   if (!room.sessionId) return;
   const id = room.sessionId;
   room.sessionId = null;
+  room.turn?.ctrl.abort();
+  room.turn = null;
+  room.turnTimes.length = 0;
+  if (room.agents.size) {
+    room.agents.clear();
+    broadcast(room, agentsWire(room));
+  }
+  room.stopFollowing?.();
+  room.stopFollowing = undefined;
   const at = Date.now();
   if (room.recording) logEvent(id, "recording-off", room.recording.by, null, null, at);
   room.recording = null;
@@ -357,7 +480,8 @@ function endSession(room: Room) {
 /** what was said is searchable from ⌘K, like any card (a channel's: under board "chat", which ⌘K never shows; the Huddles tab searches them per person) */
 function indexSession(sessionId: string) {
   const s = readSession(sessionId);
-  if (!s) return;
+  // Shared search has board granularity. Private meetings are searched through sessionsFor.
+  if (!s || (s.home !== "chat" && isPrivateMeeting(s.board_id, s.huddle_id))) return;
   const name = s.home === "chat" ? "Huddle" : (huddlePanel(s.board_id, s.huddle_id)?.name ?? "Huddle");
   const when = new Date(s.started_at).toISOString().slice(0, 16).replace("T", " ");
   indexDoc("huddle", `${s.huddle_id}/${s.id}`, s.board_id, `${name} · ${when} UTC`, `${s.people.join(", ")}\n${s.lines.map((l) => `${l.speaker}: ${l.text}`).join("\n")}`);
@@ -496,8 +620,35 @@ function blankRoom(key: string, boardId: string, huddleId: string, home: Room["h
  * listening in is a member's). The caller (sockets.ts) has checked the board
  * can be seen; a channel's room checks the channel here.
  */
-export function attachHuddle(boardId: string, huddleId: string, ws: WebSocket, user: UserInfo, sending: boolean, person = true) {
+// The host opens this socket with their own credentials after admitting a
+// ChatForm caller. A guest never receives a board credential or a write role.
+export function attachMeetingGuest(board: string, portal: string, ws: WebSocket, host: UserInfo, parent: string, person: boolean) {
+  const timer = setTimeout(() => ws.close(4403), 8000);
+  ws.once("close", () => clearTimeout(timer));
+  ws.once("message", (raw) => {
+    clearTimeout(timer);
+    const room = rooms.get(board + "/" + portal);
+    const owner = room?.conns.get(parent);
+    if (!person || !room || room.home !== "board" || isPrivateMeeting(board, portal) || !owner?.gridParticipant || !owner.sending ||
+        owner.user.id !== host.id || !canWrite(host.id, board) || huddlePanel(board, portal)?.home === "chat" ||
+        [...room.conns.values()].filter((c) => c.guestOf).length >= 5) return ws.close(4403);
+    let name: unknown;
+    try { name = JSON.parse(String(raw)).name; } catch { return ws.close(4403); }
+    if (typeof name !== "string" || !name.trim() || name.length > 80 || /[\p{Cc}\p{Cf}]/u.test(name)) return ws.close(4403);
+    const user: UserInfo = { id: "guest_" + randomBytes(10).toString("hex"), name: name.trim() + " (guest)", color: host.color, email: "", role: "viewer" };
+    attachHuddle(board, portal, ws, user, true, false, parent);
+  });
+}
+
+export function attachHuddle(boardId: string, huddleId: string, ws: WebSocket, user: UserInfo, sending: boolean, person = true, guestOf?: string,
+  options = { sessionMedia: true, canRecord: user.role !== "viewer" }) {
   let room: Room | null = null;
+  if (boardId !== CHAT_HOME && isPrivateMeeting(boardId, huddleId)) {
+    if (!person || guestOf || !canSeeBoard(user, boardId) || !mayEnterMeeting(user, boardId, huddleId))
+      return ws.close(4403, "Sign in with an invited account to join this private meeting.");
+    // Older clients would publish their recordings as ordinary Grid files.
+    if (!options.sessionMedia) return ws.close(4403, "Update Foundation to join this private meeting.");
+  }
   // a grid's card that is a view of a channel's huddle: the channel's room
   const panel = boardId === CHAT_HOME ? null : huddlePanel(boardId, huddleId);
   if (boardId === CHAT_HOME || panel?.home === "chat") {
@@ -518,19 +669,30 @@ export function attachHuddle(boardId: string, huddleId: string, ws: WebSocket, u
       const open = one<{ id: string }>("select id from huddle_sessions where huddle_id = ? and board_id = ? and ended_at is null order by started_at desc limit 1", huddleId, boardId);
       room = blankRoom(key, boardId, huddleId, "board");
       room.sessionId = open?.id ?? null;
+      if (room.sessionId) followPortal(room);
       rooms.set(key, room);
     }
   }
-  const conn: Conn = { id: `c_${randomBytes(5).toString("hex")}`, ws, user, sending };
+  const maySend = () => !!guestOf || (person && user.id !== "agent" && canWrite(user.id, room!.boardId));
+  sending = sending && maySend();
+  if (room.review && sending) return ws.close(4409, "Listen in while the agent review is running.");
+  const gridParticipant = room.home === "board" && person && user.id !== "agent" && sending;
+  const conn: Conn = { id: `c_${randomBytes(5).toString("hex")}`, ws, user, sending, relay: false, gridParticipant,
+    ...(guestOf ? { guestOf, noRec: true } : {}) };
   send(ws, {
     t: "welcome",
     you: conn.id,
-    peers: [...room.conns.values()].map((c) => ({ id: c.id, name: c.user.name, color: c.user.color, sending: c.sending, ...(c.noRec ? { noRec: true } : {}) })),
-    ice: iceServers(),
+    peers: [...room.conns.values()].map((c) => ({ id: c.id, name: c.user.name, color: c.user.color, sending: c.sending, muted: c.muted, camOff: c.camOff, ...(c.noRec ? { noRec: true } : {}) })),
+    ice: guestOf ? [] : iceServers(),
   });
+  for (const peer of room.conns.values()) {
+    if (peer.relay) send(ws, { t: "relay", id: peer.id, on: true });
+    if (gridParticipant && peer.portal) send(ws, { t: "portal", id: peer.id, position: peer.portal });
+  }
   if (room.share) send(ws, { t: "sharing", id: room.share.conn, by: room.share.by, ...(room.share.stream ? { stream: room.share.stream } : {}) });
+  if (room.home === "board" && !sending) sendReview(room, conn);
   if (room.agents.size) send(ws, agentsWire(room));
-  if (room.home === "chat" && room.recording) send(ws, { t: "recording", on: true, by: room.recording.by });
+  if (room.recording) send(ws, { t: "recording", on: true, by: room.recording.by, sessionId: room.sessionId ?? undefined });
   room.conns.set(conn.id, conn);
   broadcast(room, { t: "peer-joined", id: conn.id, name: user.name, color: user.color, sending }, conn.id);
   const r = room;
@@ -543,11 +705,33 @@ export function attachHuddle(boardId: string, huddleId: string, ws: WebSocket, u
     } catch {
       return;
     }
-    if (msg.t === "signal" && typeof msg.to === "string") {
+    if (r.review) return; // All sockets are listeners. They cannot start devices, add lines or change seats.
+    if (!msg || r.conns.get(conn.id) !== conn) return;
+    if (guestOf) {
+      const host = r.conns.get(guestOf);
+      if (!host?.sending || !host.gridParticipant) return ws.close(4403);
+      if (msg.t === "state") msg.sending = true;
+      else if (msg.t === "line") msg.source = "typed";
+      else if (msg.t !== "signal") return;
+    }
+    if (msg.t === "portal") {
+      movePortal(r, conn, msg.position);
+    } else if (msg.t === "relay") {
+      // A watch socket can't upgrade itself by sending a state message.
+      if (gridParticipant && conn.sending && typeof msg.on === "boolean") {
+        setRelay(r, conn, msg.on);
+      }
+    } else if (msg.t === "media") {
+      relayMedia(r, conn, msg.packet);
+    } else if (msg.t === "signal" && typeof msg.to === "string") {
       const to = r.conns.get(msg.to);
       if (to) send(to.ws, { t: "signal", from: conn.id, to: to.id, data: msg.data });
     } else if (msg.t === "state") {
-      conn.sending = Boolean(msg.sending);
+      const nextSending = Boolean(msg.sending) && maySend();
+      if (!nextSending) movePortal(r, conn, null);
+      conn.sending = nextSending;
+      if (!conn.sending) for (const c of r.conns.values()) if (c.guestOf === conn.id) c.ws.terminate();
+      if (!conn.sending) setRelay(r, conn, false);
       conn.muted = Boolean(msg.muted);
       conn.camOff = Boolean(msg.camOff);
       broadcast(r, { t: "peer-state", id: conn.id, sending: conn.sending, muted: conn.muted, camOff: conn.camOff, ...(conn.noRec ? { noRec: true } : {}) }, conn.id);
@@ -555,14 +739,15 @@ export function attachHuddle(boardId: string, huddleId: string, ws: WebSocket, u
     } else if (msg.t === "caption" && typeof msg.text === "string" && conn.sending) {
       // interim words, for live captions only — never stored
       broadcast(r, { t: "caption", from: conn.id, name: user.name, text: msg.text.slice(0, 400) }, conn.id);
-    } else if (msg.t === "line" && typeof msg.text === "string") {
+    } else if (msg.t === "line" && typeof msg.text === "string" && maySend()) {
       const source = msg.source === "speech" ? "speech" : "typed";
       try {
-        addLine(r.boardId, r.huddleId, user, msg.text, source);
+        addLine(r.boardId, r.huddleId, user, msg.text, source, person && sending && conn.sending);
       } catch {
         /* an empty line */
       }
     } else if (msg.t === "recording" && conn.sending) {
+      if (r.home === "board" && (!gridParticipant || !options.canRecord)) return;
       setRecording(r, Boolean(msg.on), user.name);
     } else if (msg.t === "share" && conn.sending) {
       setShare(r, conn, Boolean(msg.on), typeof msg.stream === "string" ? msg.stream.slice(0, 100) : undefined);
@@ -570,24 +755,26 @@ export function attachHuddle(boardId: string, huddleId: string, ws: WebSocket, u
       conn.noRec = Boolean(msg.on);
       if (r.sessionId) logEvent(r.sessionId, conn.noRec ? "optout" : "optin", user.name);
       broadcast(r, { t: "peer-state", id: conn.id, sending: conn.sending, muted: conn.muted, camOff: conn.camOff, noRec: conn.noRec });
-    } else if (msg.t === "agent-stop") {
+    } else if (msg.t === "agent-stop" && maySend()) {
       stopAgents(r, user.name);
     }
   });
 
   ws.on("close", () => {
     r.conns.delete(conn.id);
+    for (const c of r.conns.values()) if (c.guestOf === conn.id) c.ws.terminate();
+    setRelay(r, conn, false);
     if (r.share?.conn === conn.id) setShare(r, conn, false);
     broadcast(r, { t: "peer-left", id: conn.id });
     settle(r);
-    if (!r.conns.size && r.home === "board") rooms.delete(r.key);
+    if (!r.conns.size && !r.review && r.home === "board") rooms.delete(r.key);
   });
 }
 
 function setRecording(room: Room, on: boolean, by: string) {
   const was = room.recording;
   room.recording = on ? (was ?? { by, since: Date.now() }) : null;
-  if (room.home === "board") {
+  if (room.home === "board" && !isPrivateMeeting(room.boardId, room.huddleId)) {
     editBoard(room.boardId, "huddle", (doc) => {
       const cur = boardMaps(doc).objects.get(room.huddleId);
       if (!cur || cur.kind !== "panel") return;
@@ -596,11 +783,11 @@ function setRecording(room: Room, on: boolean, by: string) {
       logActivity(doc, { who: by, role: "human", text: on ? `started recording ${cur.name}` : `stopped recording ${cur.name}`, objectId: cur.id });
     });
   }
-  broadcast(room, { t: "recording", on, by });
+  broadcast(room, { t: "recording", on, by, sessionId: room.sessionId ?? undefined });
   if (room.sessionId && Boolean(was) !== on) {
     logEvent(room.sessionId, on ? "recording-on" : "recording-off", by);
     const place = room.home === "chat" ? latestPlace(room.huddleId) : undefined;
-    fire({ type: on ? "recording-on" : "recording-off", session: room.sessionId, huddleId: room.huddleId, home: room.home, ...(room.channelId ? { channel: room.channelId } : {}), board: room.home === "board" ? room.boardId : place?.board_id, ...(place ? { section: place.section_id } : {}), by, at: Date.now() });
+    fire({ type: on ? "recording-on" : "recording-off", ...(room.review ? { review: true } : {}), session: room.sessionId, huddleId: room.huddleId, home: room.home, ...(room.channelId ? { channel: room.channelId } : {}), board: room.home === "board" ? room.boardId : place?.board_id, ...(place ? { section: place.section_id } : {}), by, at: Date.now() });
   }
   if (room.sessionId) addSystemLine(room, on ? `${by} started recording` : `${by} stopped recording`);
   if (room.home === "chat") syncChat(room);
@@ -634,7 +821,7 @@ function addSystemLine(room: Room, text: string) {
  * everyone left — the most recent one, so notes can be added to the archive.
  * A person's line may start an agent's turn (see maybeAgentTurn).
  */
-export function addLine(boardId: string, huddleId: string, user: Pick<UserInfo, "id" | "name">, text: string, source: "speech" | "typed"): HuddleLine {
+export function addLine(boardId: string, huddleId: string, user: Pick<UserInfo, "id" | "name">, text: string, source: "speech" | "typed", fromPerson = false): HuddleLine {
   const clean = text.trim().slice(0, 4000);
   if (!clean) throw new Error("say something");
   if (!roomExists(boardId, huddleId)) throw new Error(`no huddle ${huddleId} on ${boardId}`);
@@ -645,11 +832,12 @@ export function addLine(boardId: string, huddleId: string, user: Pick<UserInfo, 
     if (!last) throw new Error("this huddle hasn't met yet — join it first");
     sessionId = last.id;
   }
+  if (isReview(sessionId)) throw new HttpError(409, "Agent reviews can only contain the submitted turns.");
   const line: HuddleLine = { id: `hl_${randomBytes(6).toString("hex")}`, at: Date.now(), speaker: user.name, text: clean, source };
   run("insert into huddle_lines (id, session_id, huddle_id, at, speaker, user_id, text, source) values (?, ?, ?, ?, ?, ?, ?, ?)", line.id, sessionId, huddleId, line.at, line.speaker, user.id, line.text, line.source);
   if (room) broadcast(room, { t: "line", line });
   if (!room?.sessionId) indexSession(sessionId);
-  else maybeAgentTurn(room, line);
+  else if (fromPerson && user.id !== "agent" && (room.home === "chat" || joinedGrid(room, user.id))) maybeAgentTurn(room, line);
   return line;
 }
 
@@ -661,15 +849,17 @@ export function addLine(boardId: string, huddleId: string, user: Pick<UserInfo, 
  * grid it was taken to.
  */
 export function attachRecording(boardId: string, huddleId: string, p: { fileId: string; person: string; sessionId?: string; startedAt: number; endedAt: number; userId?: string; kind?: "camera" | "screen" }) {
+  if (boardId !== CHAT_HOME && isPrivateMeeting(boardId, huddleId)) throw new Error("Use the private meeting recording upload.");
   if (!roomExists(boardId, huddleId)) throw new Error(`no huddle ${huddleId} on ${boardId}`);
   const f = one<{ id: string; board_id: string | null; uploaded_by: string | null }>("select id, board_id, uploaded_by from files where id = ?", p.fileId);
   if (!f) throw new Error("upload the recording first");
   if (boardId === CHAT_HOME && (f.board_id !== CHAT_HOME || (p.userId && f.uploaded_by !== p.userId))) throw new Error("a channel huddle's recording is your own upload to chat (POST /api/files?board=chat)");
   const sessionId =
-    p.sessionId && one("select id from huddle_sessions where id = ? and huddle_id = ?", p.sessionId, huddleId)
+    p.sessionId && one("select id from huddle_sessions where id = ? and huddle_id = ? and board_id = ?", p.sessionId, huddleId, boardId)
       ? p.sessionId
       : one<{ id: string }>("select id from huddle_sessions where huddle_id = ? and board_id = ? and started_at <= ? order by started_at desc limit 1", huddleId, boardId, p.startedAt)?.id;
   if (!sessionId) throw new Error("no session for that recording");
+  rejectReviewMedia(sessionId);
   run("insert or ignore into huddle_media (file_id, session_id, huddle_id, person, started_at, ended_at, kind) values (?, ?, ?, ?, ?, ?, ?)", p.fileId, sessionId, huddleId, p.person, p.startedAt, p.endedAt, p.kind === "screen" ? "screen" : null);
   if (boardId === CHAT_HOME) {
     const row = roomRow(huddleId);
@@ -682,13 +872,15 @@ export function attachRecording(boardId: string, huddleId: string, p: { fileId: 
 export function readSession(id: string): HuddleSession | null {
   const s = one<{ id: string; huddle_id: string; board_id: string; started_at: number; ended_at: number | null; people_json: string; channel: string | null; home: string | null }>("select * from huddle_sessions where id = ?", id);
   if (!s) return null;
-  const lines = all<HuddleLine>("select id, at, speaker, text, source from huddle_lines where session_id = ? order by at, rowid", id);
-  const media = all<{ file_id: string; person: string; started_at: number; ended_at: number; kind: string | null }>("select * from huddle_media where session_id = ? order by started_at", id).map((m) => ({
+  const lines = all<HuddleLine & { voiced: number }>(
+    "select l.id, l.at, l.speaker, l.text, l.source, a.line is not null as voiced from huddle_lines l left join meeting_audio a on a.line=l.id where l.session_id = ? order by l.at, l.rowid", id
+  ).map(({ voiced, ...l }) => voiced ? { ...l, audio: true } : l);
+  const media = all<{ file_id: string; person: string; started_at: number; ended_at: number; kind: string | null; clip_json: string | null }>("select * from huddle_media where session_id = ? order by started_at", id).map((m) => ({
     fileId: m.file_id,
     person: m.person,
     startedAt: m.started_at,
     endedAt: m.ended_at,
-    url: `/files/${m.file_id}`,
+    url: m.clip_json ? `/files/huddles/${m.file_id}` : `/files/${m.file_id}`,
     ...(m.kind === "screen" ? { kind: "screen" as const } : {}),
   }));
   const events = all<{ at: number; type: string; by: string | null; board_id: string | null; section_id: string | null }>("select at, type, by, board_id, section_id from huddle_events where session_id = ? order by at, rowid", id).map((e) => ({ at: e.at, type: e.type, by: e.by, board: e.board_id, section: e.section_id }));
@@ -716,13 +908,13 @@ export function readSession(id: string): HuddleSession | null {
   };
 }
 
-/** may this person see a session: a channel's, if they can read the channel; a grid's, if they can see the board */
-function maySeeSession(user: UserInfo, s: Pick<HuddleSession, "home" | "channel" | "board_id">): boolean {
+type SessionAccess = Pick<HuddleSession, "home" | "channel" | "board_id" | "huddle_id">;
+function maySeeSession(user: UserInfo, s: SessionAccess): boolean {
   if (s.home === "chat") {
     const ch = s.channel ? getChannel(s.channel) : undefined;
     return Boolean(ch && canSeeChannel(user, ch));
   }
-  return canSeeBoard(user, s.board_id);
+  return canSeeBoard(user, s.board_id) && mayEnterMeeting(user, s.board_id, s.huddle_id);
 }
 
 /** a session for this person, or null when there's none or they may not see it */
@@ -731,10 +923,31 @@ export function sessionFor(user: UserInfo, id: string): HuddleSession | null {
   return s && maySeeSession(user, s) ? s : null;
 }
 
+/** The grid timeline needs only intervals, people and a count. Read no transcript text,
+ * recording rows or events from other grids. The same membership check gates the archive. */
+export function huddleHistoryFor(reader: UserInfo, boardId: string, from: number, to: number) {
+  if (!canSeeBoard(reader, boardId)) return [];
+  const rows = all<Pick<HuddleSession, "id" | "huddle_id" | "board_id" | "started_at" | "ended_at" | "channel"> & { home: "chat" | "board"; people_json: string }>(
+    `select id, huddle_id, board_id, started_at, ended_at, channel, coalesce(home, 'board') as home, people_json
+       from huddle_sessions where started_at <= ? and (ended_at is null or ended_at >= ?)
+        and (board_id = ? or id in (select session_id from huddle_events where type = 'placed' and board_id = ?))
+      order by started_at desc limit 200`,
+    to, from, boardId, boardId,
+  );
+  return rows.filter((s) => maySeeSession(reader, s)).map((s) => {
+    const visits = all<{ at: number; section: string | null }>(
+      `select at, section_id as section from huddle_events where session_id = ? and board_id = ?
+        and type in ('start', 'section', 'placed') order by at, rowid`, s.id, boardId,
+    );
+    const lines = one<{ n: number }>("select count(*) as n from huddle_lines where session_id = ? and source != 'system'", s.id)?.n ?? 0;
+    return { id: s.id, portal: s.huddle_id, start: s.started_at, end: s.ended_at, people: JSON.parse(s.people_json) as string[], lines, visits, home: s.home };
+  });
+}
+
 /** A huddle's archive: every session, newest first. */
-export function huddleArchive(boardId: string, huddleId: string, limit = 20): HuddleSession[] {
+export function huddleArchive(reader: UserInfo, boardId: string, huddleId: string, limit = 20): HuddleSession[] {
   return all<{ id: string }>("select id from huddle_sessions where huddle_id = ? and board_id = ? order by started_at desc limit ?", huddleId, boardId, limit)
-    .map((r) => readSession(r.id))
+    .map((r) => sessionFor(reader, r.id))
     .filter((s): s is HuddleSession => Boolean(s));
 }
 
@@ -775,7 +988,7 @@ export function huddleForInvite(boardId: string, by: Pick<UserInfo, "name">, h: 
     const m = boardMaps(doc);
     const had = m.objects.get(h.id);
     if (had) {
-      if (had.kind !== "panel" || had.panel !== "huddle") throw new Error("that id is taken by another card");
+      if (had.kind !== "panel" || had.panel !== "huddle" || had.transcriptOf !== undefined) throw new Error("that id is taken by another card");
       return had;
     }
     if (!m.sections.get(h.sectionId)) throw new Error("no such section");
@@ -916,8 +1129,8 @@ export function placeChannelHuddle(user: UserInfo, huddleId: string, p: { board:
 const AGENT_TURNS_PER_MIN = 6;
 const AGENT_GAP_MS = 1500;
 
-function agentsWire(room: Room): HuddleWire {
-  return { t: "agents", agents: [...room.agents.values()].map(({ name, by, state }) => ({ name, by, state })) };
+function agentsWire(room: Room) {
+  return { t: "agents" as const, agents: [...room.agents.values()].map(({ byId, ...seat }) => seat) };
 }
 
 function setSeat(room: Room, name: string, state: Seat["state"]) {
@@ -927,12 +1140,130 @@ function setSeat(room: Room, name: string, state: Seat["state"]) {
   broadcast(room, agentsWire(room));
 }
 
+// A review is a recorded reading of the person's submitted turns. It has no
+// human participants or device tracks. Keep a receipt, never a second script.
+db.exec(`create table if not exists huddle_reviews (
+  board text not null, portal text not null, actor text not null, request_id text not null,
+  digest text not null, session text unique not null references huddle_sessions(id),
+  primary key (board,portal,actor,request_id)
+)`);
+
+/** A crash cannot resume a reading. Never let its next visitor inherit the
+ * recording or append a human device track to an agent-only session. */
+export function recoverAgentReviews() {
+  const stale = all<{ session: string; board: string; portal: string; started_at: number }>(
+    "select r.session,r.board,r.portal,s.started_at from huddle_reviews r join huddle_sessions s on s.id=r.session where s.ended_at is null");
+  for (const { session, board, portal, started_at } of stale) {
+    if (rooms.has(board + "/" + portal)) continue;
+    const at = one<{ at: number | null }>("select max(at) as at from huddle_lines where session_id=?", session)?.at ?? started_at;
+    logEvent(session, "recording-off", null, null, null, at);
+    logEvent(session, "end", null, null, null, at);
+    run("update huddle_sessions set ended_at=? where id=?", at, session);
+    if (!isPrivateMeeting(board, portal) && one("select 1 from boards where id=?", board)) {
+      editBoard(board, "huddle", (doc) => {
+        if (huddleStateOf(doc, portal)?.liveSince) setHuddleState(doc, portal, { people: [], recording: null, lastEndedAt: at });
+      });
+      indexSession(session);
+    }
+  }
+}
+
+function isReview(sessionId: string) {
+  return !!one("select 1 from huddle_reviews where session=?", sessionId);
+}
+
+function rejectReviewMedia(sessionId: string) {
+  if (isReview(sessionId)) throw new HttpError(409, "An agent review has no camera or microphone recordings.");
+}
+
+function sendReview(room: Room, conn: Conn) {
+  send(conn.ws, { t: "review", sessionId: room.review ? room.sessionId : null, canStop: room.review?.owner === conn.user.id });
+}
+
+export function stopAgentReview(board: string, portal: string, actor: string, session: string) {
+  if (!one("select 1 from huddle_reviews where session=? and board=? and portal=? and actor=?", session, board, portal, actor))
+    throw new HttpError(403, "Only the person who started the review can stop it.");
+  const room = rooms.get(board + "/" + portal);
+  if (room?.sessionId === session) room.review?.stop();
+  return { stopped: true };
+}
+
+export function openAgentReview(board: string, portal: string, user: UserInfo, speakers: string[], requestId: string, digest: string) {
+  const key = board + "/" + portal;
+  const receipt = [board, portal, user.id, requestId];
+  const prior = one<{ session: string; digest: string }>("select session,digest from huddle_reviews where board=? and portal=? and actor=? and request_id=?", ...receipt);
+  if (prior) {
+    if (prior.digest !== digest) throw new HttpError(409, "This request already started a different review.");
+    return { sessionId: prior.session };
+  }
+  const room = rooms.get(key) ?? blankRoom(key, board, portal, "board");
+  if (room.sessionId || peopleIn(room).length || room.agents.size || room.share)
+    throw new HttpError(409, "This room is already live. Wait for the meeting to end.");
+  if (!voiceOptions().kokoro) throw new HttpError(503, "Install the local Kokoro voices before starting a review.");
+
+  const ctrl = new AbortController();
+  const sessionId = newSession(room, [], null);
+  function finish(reason?: string) {
+    if (ctrl.signal.aborted) return;
+    ctrl.abort();
+    if (reason) {
+      broadcast(room, { t: "agent-hush" });
+      addSystemLine(room, reason);
+    }
+    setRecording(room, false, user.name);
+    delete room.review;
+    for (const c of room.conns.values()) sendReview(room, c);
+    settle(room);
+    if (!room.conns.size) rooms.delete(key);
+  }
+  room.review = { owner: user.id, stop: () => finish("The organizer stopped this agent review.") };
+  rooms.set(key, room);
+  try {
+    run("insert into huddle_reviews (board,portal,actor,request_id,digest,session) values (?,?,?,?,?,?)", ...receipt, digest, sessionId);
+    for (const name of new Set(speakers)) {
+      room.agents.set(name, { name, by: user.name, byId: user.id, state: "listening", voice: "kokoro" });
+      logEvent(sessionId, "agent-in", name);
+    }
+    if (!isPrivateMeeting(board, portal))
+      editBoard(board, "huddle", (doc) => setHuddleState(doc, portal, { people: [], liveSince: Date.now() }));
+    for (const c of room.conns.values()) sendReview(room, c);
+    broadcast(room, agentsWire(room));
+    setRecording(room, true, user.name);
+    addSystemLine(room, "Agent review · Local voices are reading submitted turns. No microphones or cameras are recorded.");
+  } catch (e) {
+    finish("The agent review could not start.");
+    throw e;
+  }
+
+  function play(speaker: string, text: string, sound: Parameters<typeof keepVoice>[1]) {
+    ctrl.signal.throwIfAborted();
+    const panel = huddlePanel(board, portal);
+    if (!panel || panel.home === "chat" || !canSeeBoard(user, board) || !canWrite(user.id, board) || !mayEnterMeeting(user, board, portal))
+      throw new Error("The meeting is no longer available.");
+    const line: HuddleLine = { id: `hl_${randomBytes(6).toString("hex")}`, at: Date.now(), speaker, text, source: "agent", audio: true };
+    run("insert into huddle_lines (id,session_id,huddle_id,at,speaker,text,source) values (?,?,?,?,?,?,?)", line.id, sessionId, portal, line.at, speaker, text, line.source);
+    keepVoice(line.id, sound, true);
+    broadcast(room, { t: "line", line });
+    setSeat(room, speaker, "talking");
+    broadcast(room, { t: "agent-says", name: speaker, text, id: line.id, voice: "kokoro" });
+  }
+  return { sessionId, live: {
+    signal: ctrl.signal, finish, play,
+    state(name: string, state: Seat["state"]) { if (!ctrl.signal.aborted) setSeat(room, name, state); },
+  } };
+}
+
+function joinedGrid(room: Room, userId: string, mic = false) {
+  return [...room.conns.values()].some((c) => c.gridParticipant && c.sending && c.user.id === userId && (!mic || !c.muted));
+}
+
 /** seat an agent (or, `remove`, stand it up). A person in the room's audience only. */
-export function seatAgent(user: UserInfo, boardId: string, huddleId: string, name: string, remove = false) {
+export function seatAgent(user: UserInfo, boardId: string, huddleId: string, name: string, remove = false, options: { helper?: unknown; topics?: unknown; voice?: unknown; confirmVoice?: unknown } = {}) {
   const clean = name.replace(/[\u0000-\u001f\u007f<>]/g, "").trim().slice(0, 40);
   if (!clean) throw new HttpError(400, "name the agent");
   const room = boardId === CHAT_HOME ? chatRoom(huddleId) : rooms.get(`${boardId}/${huddleId}`);
   if (!room || room.ended) throw new HttpError(409, "the huddle isn't live: start it first");
+  if (room.review) throw new HttpError(409, "The agent review already has its speakers.");
   const key = [...room.agents.keys()].find((k) => k.toLowerCase() === clean.toLowerCase());
   if (remove) {
     if (key) {
@@ -943,16 +1274,26 @@ export function seatAgent(user: UserInfo, boardId: string, huddleId: string, nam
     }
   } else if (!key) {
     if (room.agents.size >= 3) throw new HttpError(409, "three agents at most in a huddle");
-    room.agents.set(clean, { name: clean, by: user.name, byId: user.id, state: "listening" });
+    const extra = seatOptions(clean, options);
+    const voice = voiceForInvite(options.voice, options.confirmVoice);
+    if (extra.helper || extra.topics || voice) {
+      if (room.home !== "board" || !room.sessionId || !joinedGrid(room, user.id))
+        throw new HttpError(403, "Join this grid meeting first.");
+    }
+    if (voice === "elevenlabs" && !canWrite(user.id, boardId)) throw new HttpError(403, "Only a grid editor can enable API speech.");
+    room.agents.set(clean, { name: clean, by: user.name, byId: user.id, state: "listening", ...extra, ...(voice ? { voice } : {}) });
     if (room.sessionId) logEvent(room.sessionId, "agent-in", clean);
-    if (room.sessionId) addSystemLine(room, `${user.name} invited ${clean}`);
+    const role = extra.helper ? " · local " + meetingHelpers[extra.helper].role.toLowerCase() : extra.topics ? " · listening for " + extra.topics.join(", ") : "";
+    const speech = voice === "elevenlabs" ? " · AI voice via ElevenLabs" : voice === "kokoro" ? " · local AI voice" : "";
+    if (room.sessionId) addSystemLine(room, `${user.name} invited ${clean}${role}${speech}`);
   }
   broadcast(room, agentsWire(room));
   if (room.home === "chat") syncChat(room);
-  return { agents: [...room.agents.values()].map(({ name: n, by, state }) => ({ name: n, by, state })) };
+  return { agents: agentsWire(room).agents };
 }
 
 function stopAgents(room: Room, by: string) {
+  if (room.review) throw new HttpError(409, "Only the person who started the review can stop it.");
   if (!room.turn && ![...room.agents.values()].some((s) => s.state !== "listening")) {
     broadcast(room, { t: "agent-hush" });
     return;
@@ -965,25 +1306,14 @@ function stopAgents(room: Room, by: string) {
   if (room.sessionId) addSystemLine(room, `${by} stopped the agent`);
 }
 
-/**
- * Who a line is for: an agent named in it ("Wren, what's the clearance?"),
- * or — when exactly one agent sits with exactly one person — that agent,
- * whatever is said. Never an agent's own line, never a system line.
- */
-export function addressedAgent(agentNames: string[], peopleNow: number, line: Pick<HuddleLine, "text" | "source">): string | null {
-  if (line.source !== "speech" && line.source !== "typed") return null;
-  for (const n of agentNames) {
-    const re = new RegExp(`(^|[^\\p{L}\\p{N}])@?${n.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}(?=$|[^\\p{L}\\p{N}])`, "iu");
-    if (re.test(line.text)) return n;
-  }
-  return agentNames.length === 1 && peopleNow === 1 ? agentNames[0] : null;
-}
+export { addressedAgent } from "./meetingSeats.ts";
 
 export interface HuddleAgentAsk {
   agent: string;
   /** the person who seated it (it works for them) */
   user: UserInfo;
   huddleId: string;
+  sessionId?: string;
   channel?: string;
   board?: string;
   /** the transcript so far, oldest first (the last few dozen lines) */
@@ -1005,13 +1335,14 @@ export function setHuddleAgentVoice(fn: HuddleAgentVoice | null): () => void {
 
 function maybeAgentTurn(room: Room, line: HuddleLine) {
   if (!room.agents.size || room.turn || !room.sessionId) return;
-  const name = addressedAgent([...room.agents.keys()], peopleIn(room).length, line);
+  const name = meetingTarget([...room.agents.values()], peopleIn(room).length, line);
   if (!name) return;
+  const seat = room.agents.get(name)!;
+  if (room.home === "board" && !seat.helper && !joinedGrid(room, seat.byId)) return;
   const now = Date.now();
   room.turnTimes = room.turnTimes.filter((t) => now - t < 60_000);
   if (room.turnTimes.length >= AGENT_TURNS_PER_MIN || (room.turnTimes.length && now - room.turnTimes.at(-1)! < AGENT_GAP_MS)) return;
   room.turnTimes.push(now);
-  const seat = room.agents.get(name)!;
   const ctrl = new AbortController();
   room.turn = { name, ctrl };
   setSeat(room, name, "thinking");
@@ -1019,19 +1350,34 @@ function maybeAgentTurn(room: Room, line: HuddleLine) {
   const user = one<UserInfo>("select id, email, name, color, role from users where id = ?", seat.byId) ?? { id: seat.byId, email: "", name: seat.by, color: "", role: "member" };
   const lines = all<HuddleLine>("select id, at, speaker, text, source from huddle_lines where session_id = ? order by at desc, rowid desc limit 40", sessionId).reverse();
   const place = room.home === "chat" ? latestPlace(room.huddleId) : undefined;
-  const ask: HuddleAgentAsk = { agent: name, user, huddleId: room.huddleId, ...(room.channelId ? { channel: room.channelId } : {}), board: room.home === "board" ? room.boardId : place?.board_id, lines, line, signal: ctrl.signal };
+  const ask: HuddleAgentAsk = { agent: name, user, huddleId: room.huddleId, sessionId, ...(room.channelId ? { channel: room.channelId } : {}), board: room.home === "board" ? room.boardId : place?.board_id, lines, line, signal: ctrl.signal };
   const timeout = setTimeout(() => ctrl.abort(), 90_000);
   timeout.unref?.();
-  void answer(ask)
-    .then((text) => {
+  void (seat.helper ? Promise.resolve(helperReply(seat.helper, lines, line)) : answer(ask))
+    .then(async (text) => {
       if (ctrl.signal.aborted || room.turn?.ctrl !== ctrl || !room.agents.has(name)) return;
       const said = text.replace(/\s+/g, " ").trim().slice(0, 1200);
       if (!said) return;
+      let voice = seat.voice;
+      let sound;
+      if (voice === "kokoro" || voice === "elevenlabs") {
+        if (voice === "elevenlabs" && (!joinedGrid(room, seat.byId) || !canWrite(user.id, room.boardId))) voice = "text";
+        else {
+          try { sound = await generateVoice(voice, name, said, ctrl.signal); }
+          catch {
+            if (ctrl.signal.aborted || room.turn?.ctrl !== ctrl) return;
+            voice = "text";
+            addSystemLine(room, "Voice unavailable. " + name + " will answer in the transcript.");
+          }
+        }
+      }
+      if (ctrl.signal.aborted || room.turn?.ctrl !== ctrl || room.sessionId !== sessionId) return;
       const l: HuddleLine = { id: `hl_${randomBytes(6).toString("hex")}`, at: Date.now(), speaker: name, text: said, source: "agent" };
       run("insert into huddle_lines (id, session_id, huddle_id, at, speaker, text, source) values (?, ?, ?, ?, ?, ?, ?)", l.id, sessionId, room.huddleId, l.at, l.speaker, l.text, l.source);
+      if (sound) keepVoice(l.id, sound, !!room.recording);
       broadcast(room, { t: "line", line: l });
       setSeat(room, name, "talking");
-      broadcast(room, { t: "agent-says", name, text: said, id: l.id });
+      broadcast(room, { t: "agent-says", name, text: said, id: l.id, ...(voice ? { voice } : {}) });
       // back to listening once it has had time to be said (about 2.6 words a second)
       const t = setTimeout(() => setSeat(room, name, "listening"), Math.min(30_000, 800 + (said.split(" ").length / 2.6) * 1000));
       t.unref?.();
@@ -1047,14 +1393,7 @@ function maybeAgentTurn(room: Room, line: HuddleLine) {
     });
 }
 
-/**
- * How an agent answers: a registered voice (setHuddleAgentVoice); else the
- * agents-in-chat module's `huddleReply` if it exports one; else, under the
- * scripted runtime (tests), a fixed reply; else a short turn of the board
- * agent (agent.ts runAgent) with the transcript as its ask, told to answer in
- * speech and change nothing. Whatever it says goes to the room and its
- * transcript only.
- */
+/** Only the registered voice or the isolated meeting runtime may answer. */
 async function answer(ask: HuddleAgentAsk): Promise<string> {
   if (voice) return voice(ask);
   try {
@@ -1064,26 +1403,7 @@ async function answer(ask: HuddleAgentAsk): Promise<string> {
   } catch {
     /* not there (yet) */
   }
-  if (process.env.FOUNDATION_AGENT_SCRIPT === "1") return `${ask.agent} here. I heard ${ask.line.speaker}: “${ask.line.text.slice(0, 160)}”.`;
-  const { runAgent } = await import("./agent.ts");
-  const said: string[] = [];
-  const transcript = ask.lines.map((l) => `${l.speaker}${l.source === "agent" ? " (agent)" : ""}: ${l.text}`).join("\n");
-  const prompt = `You are ${ask.agent}, seated in a live video huddle by ${ask.user.name}. Everything you write is spoken aloud to the people in the call, so answer in one to three short spoken sentences: no markdown, no lists, no links. Don't use tools and don't change anything; just answer.\n\n<huddle_transcript>\n${transcript}\n</huddle_transcript>\n\n${ask.line.speaker} just said to you: “${ask.line.text}”`;
-  let failed = "";
-  await runAgent({
-    boardId: ask.board ?? "company",
-    user: ask.user,
-    prompt,
-    session: `huddle_${ask.huddleId}`,
-    as: ask.agent,
-    signal: ask.signal,
-    emit: (e) => {
-      if (e.type === "text") said.push(e.text);
-      else if (e.type === "error") failed = e.message;
-    },
-  });
-  if (!said.length && failed) throw new Error(failed);
-  return said.join("");
+  throw new Error("The meeting agent runtime is unavailable.");
 }
 
 // ---------- where the rooms are, for a person ----------
@@ -1167,6 +1487,7 @@ export function sessionsFor(user: UserInfo, opts: { q?: string; limit?: number }
 function huddleAccess(user: UserInfo, boardId: string, huddleId: string): { home: "chat"; row: RoomRow; boardId: typeof CHAT_HOME } | { home: "board"; panel: PanelDoc; boardId: string } {
   if (boardId !== CHAT_HOME) {
     requireBoard(user, boardId);
+    if (!mayEnterMeeting(user, boardId, huddleId)) throw new HttpError(403, "Sign in with an invited account to join this private meeting.");
     const panel = huddlePanel(boardId, huddleId);
     if (!panel) throw new HttpError(404, "no such huddle");
     if (panel.home !== "chat") return { home: "board", panel, boardId };
@@ -1186,6 +1507,39 @@ function huddleAccess(user: UserInfo, boardId: string, huddleId: string): { home
  * the live list and the archive.
  */
 export function huddleRoutes(r: Router) {
+  r.post("/api/meeting-speech/:board/:portal", async (req) => {
+    const user = requirePerson(req);
+    const { board, portal } = req.params;
+    requireBoard(user, board);
+    const room = rooms.get(board + "/" + portal);
+    if (!room?.sessionId || !joinedGrid(room, user.id, true))
+      throw new HttpError(403, "Join this grid meeting and turn on your microphone first.");
+    if (req.headers["content-type"] !== "audio/pcm") throw new HttpError(415, "Expected microphone audio.");
+    return recognizeSpeech(user.id, await readBody(req, 384000));
+  });
+  r.get("/api/meeting-voice", (req) => {
+    requirePerson(req);
+    return voiceOptions();
+  });
+  r.post("/api/meeting-voice/preview", async (req, res) => {
+    requirePerson(req);
+    const { name } = await readJson(req);
+    if (name !== "Sage" && name !== "Piper") throw new HttpError(400, "Choose a preview voice.");
+    const text = name === "Sage" ? "Hi, I’m Sage. I’ll listen for decisions while we talk." : "Hi, I’m Piper. Who’s taking the next step on this one?";
+    const clip = await generateVoice("kokoro", name, text, AbortSignal.timeout(30000)).catch(() => null);
+    if (!clip) throw new HttpError(503, "Local speech is unavailable.");
+    res.writeHead(200, { "content-type": clip.mime, "cache-control": "no-store" });
+    res.end(clip.bytes);
+  });
+  r.get("/api/meeting-voice/:line", (req, res) => {
+    const user = requireUser(req);
+    const session = one<SessionAccess>(
+      "select s.home,s.channel,s.board_id,s.huddle_id from huddle_sessions s join huddle_lines l on s.id=l.session_id where l.id=? and l.source='agent'", req.params.line);
+    const clip = session && maySeeSession(user, session) && readVoice(req.params.line);
+    if (!clip) throw new HttpError(404, "No such voice clip.");
+    res.writeHead(200, { "content-type": clip.mime, "cache-control": "private, no-store" });
+    res.end(clip.bytes);
+  });
   r.post("/api/chat/channels/:id/huddle", async (req) => {
     const u = requirePerson(req, "Joining a huddle (it sends your camera)");
     const b = await readJson<{ request_id?: string }>(req);
@@ -1202,12 +1556,27 @@ export function huddleRoutes(r: Router) {
     const ch = s.home === "chat" && s.channel ? getChannel(s.channel) : undefined;
     return { session: s, ...(ch ? { channel: { id: ch.id, name: ch.name, kind: ch.kind, ...(ch.members ? { members: ch.members.map((m) => ({ id: m.id, name: m.name, kind: m.kind })) } : {}) } } : {}) };
   });
+  r.get("/files/huddles/:file", (req, res) => {
+    const user = requireUser(req);
+    const clip = one<SessionAccess & { clip_json: string }>(
+      `select s.home, s.channel, s.board_id, s.huddle_id, m.clip_json
+       from huddle_media m join huddle_sessions s on s.id=m.session_id
+       where m.file_id=? and m.clip_json is not null`, req.params.file);
+    if (!clip || !maySeeSession(user, clip)) throw new HttpError(404, "no such recording");
+    const { sha256, mime } = JSON.parse(clip.clip_json);
+    return serveSessionMedia(req, res, { sha256, mime, name: mime === "video/mp4" ? "recording.mp4" : "recording.webm" });
+  });
   r.get("/api/huddles/:id", (req) => {
     const u = requireUser(req);
     const a = huddleAccess(u, req.query.get("board") ?? "company", req.params.id);
     if (a.home === "board") {
       const panel = a.panel;
-      return { huddle: { id: panel.id, name: panel.name, channel: panel.channel ?? null, state: huddleStateOf(getBoard(a.boardId).doc, panel.id) ?? { people: [] } }, sessions: huddleArchive(a.boardId, panel.id) };
+      const sessions = huddleArchive(u, a.boardId, panel.id);
+      const room = rooms.get(a.boardId + "/" + panel.id);
+      const state = isPrivateMeeting(a.boardId, panel.id)
+        ? room?.sessionId ? { people: peopleIn(room), liveSince: sessions[0]?.started_at, recording: room.recording } : { people: [] }
+        : huddleStateOf(getBoard(a.boardId).doc, panel.id) ?? { people: [] };
+      return { huddle: { id: panel.id, name: panel.name, channel: panel.channel ?? null, state }, sessions };
     }
     const ch = getChannel(a.row.channel_id)!;
     const room = rooms.get(`${CHAT_HOME}/${a.row.id}`);
@@ -1222,20 +1591,54 @@ export function huddleRoutes(r: Router) {
         endedAt: a.row.ended_at,
         state: ch.huddle?.id === a.row.id ? ch.huddle : null,
         places: placesOf(a.row.id).map((p) => ({ board: p.board_id, section: p.section_id, at: p.placed_at, by: p.placed_by })),
-        agents: room ? [...room.agents.values()].map(({ name, by, state }) => ({ name, by, state })) : [],
+        agents: room ? agentsWire(room).agents : [],
       },
-      sessions: huddleArchive(CHAT_HOME, a.row.id),
+      sessions: huddleArchive(u, CHAT_HOME, a.row.id),
     };
   });
   r.post("/api/huddles/:id/lines", async (req) => {
-    const u = requireUser(req);
+    const u = requirePerson(req, "Adding a huddle transcript line");
     const b = await readJson<{ board?: string; text?: string }>(req);
     const a = huddleAccess(u, b.board ?? "company", req.params.id);
+    requireWriter(u, a.boardId);
     try {
-      return { line: addLine(a.boardId, req.params.id, u, b.text ?? "", "typed") };
+      return { line: addLine(a.boardId, req.params.id, u, b.text ?? "", "typed", isPerson(req)) };
     } catch (e) {
       throw new HttpError(400, (e as Error).message);
     }
+  });
+  r.post("/api/huddles/:id/media", async (req) => {
+    const user = requirePerson(req);
+    const board = req.query.get("board");
+    const portal = req.params.id;
+    if (!board || board === CHAT_HOME || huddleAccess(user, board, portal).home !== "board")
+      throw new HttpError(400, "Choose a Grid meeting.");
+    const mime = storedMime(req.headers["content-type"]);
+    if (mime !== "video/webm" && mime !== "video/mp4") throw new HttpError(415, "Expected a WebM or MP4 recording.");
+    const start = Number(req.query.get("startedAt"));
+    const end = Number(req.query.get("endedAt"));
+    if (!Number.isSafeInteger(start) || start < 1 || !Number.isSafeInteger(end) || end < start)
+      throw new HttpError(400, "Expected recording start and end times.");
+    const kind = req.query.get("kind") === "screen" ? "screen" : "camera";
+    // The recorder can finish after a new call opens. Never use the device clock to select a room.
+    const session = one<{ id: string; started_at: number; ended_at: number | null }>(
+      "select id,started_at,ended_at from huddle_sessions where board_id=? and huddle_id=? and id=?",
+      board, portal, req.query.get("sessionId"));
+    if (!session) throw new HttpError(409, "No session for that recording.");
+    rejectReviewMedia(session.id);
+    const duration = end - start;
+    const startedAt = Math.max(session.started_at, Math.min(start, (session.ended_at ?? Date.now()) - duration));
+    const endedAt = startedAt + duration;
+    if (!isPrivateMeeting(board, portal)) {
+      req.query.set("name", `huddle-${user.name.replace(/\W+/g, "-").toLowerCase()}-${kind}-${startedAt}.${mime === "video/mp4" ? "mp4" : "webm"}`);
+      const file = await uploadFile(req, user.id);
+      return attachRecording(board, portal, { fileId: file.id, person: user.name, sessionId: session.id, startedAt, endedAt, kind });
+    }
+    const { sha } = await archiveStream(req);
+    const fileId = "hm_" + randomBytes(16).toString("hex");
+    run("insert into huddle_media (file_id,session_id,huddle_id,person,started_at,ended_at,kind,clip_json) values (?,?,?,?,?,?,?,?)",
+      fileId, session.id, portal, user.name, startedAt, endedAt, kind, JSON.stringify({ sha256: sha, mime }));
+    return { sessionId: session.id };
   });
   r.post("/api/huddles/:id/recordings", async (req) => {
     const u = requireUser(req);
@@ -1256,14 +1659,14 @@ export function huddleRoutes(r: Router) {
   });
   r.post("/api/huddles/:id/agents", async (req) => {
     const u = requirePerson(req, "Inviting an agent into a huddle");
-    const b = await readJson<{ board?: string; name?: string; remove?: boolean; stop?: boolean }>(req);
+    const b = await readJson<{ board?: string; name?: string; remove?: boolean; stop?: boolean; helper?: unknown; topics?: unknown; voice?: unknown; confirmVoice?: unknown }>(req);
     const a = huddleAccess(u, b.board ?? CHAT_HOME, req.params.id);
     if (b.stop) {
       const room = a.boardId === CHAT_HOME ? chatRoom(req.params.id) : rooms.get(`${a.boardId}/${req.params.id}`);
       if (room) stopAgents(room, u.name);
       return { stopped: true };
     }
-    return seatAgent(u, a.boardId, req.params.id, String(b.name ?? ""), Boolean(b.remove));
+    return seatAgent(u, a.boardId, req.params.id, String(b.name ?? ""), Boolean(b.remove), b);
   });
 }
 

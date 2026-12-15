@@ -1,0 +1,141 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+  <meta name="color-scheme" content="light dark">
+  <title>Test Foundation’s new video meetings · Form Industries</title>
+  <link rel="stylesheet" href="/grid/assets/tokens.css">
+  <link rel="stylesheet" href="/grid/assets/meeting.css">
+  <script type="module" src="/grid/assets/meeting.js" defer></script>
+</head>
+<body>
+  <header class="bar">
+    <svg class="mark" role="img" aria-label="Foundation" width="22" height="22" viewBox="0 0 1240 1240">
+      <path d="M396 0H1240A396 396 0 0 1 844 396H0A396 396 0 0 1 396 0Z"/>
+      <path d="M396 448H1240V844A396 396 0 0 1 844 1240H0V844A396 396 0 0 1 396 448Z"/>
+    </svg>
+    <strong>Form Industries</strong><span aria-hidden="true">/</span><span id="roomName">Meetings</span>
+    <a id="openApp" href="foundation://grid/company/meetings">
+      Open in Foundation
+      <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M5 11 13 3M6 3h7v7M10 13H3V6"/></svg>
+    </a>
+    <p id="openHint" role="status" hidden>If Foundation didn’t open, you can join here in your browser.</p>
+  </header>
+
+  <main>
+    <section aria-labelledby="topic">
+      <header class="section-head">
+        <svg viewBox="0 0 16 16" aria-hidden="true">
+          <rect x="2" y="2" width="12" height="12" rx="2"/><path d="M2 7h12M7 2v12"/>
+        </svg>
+        <div class="topic">
+          <h1 id="topic">Test Foundation’s new video meetings</h1>
+          <p>Check the shared section link, video portals, sound and a saved note.</p>
+        </div>
+        <button id="copy" type="button" aria-label="Copy link" title="Copy meeting link">
+          <svg viewBox="0 0 16 16" aria-hidden="true"><path d="m6 6 3-3a3 3 0 1 1 4 4l-2 2M10 10l-3 3a3 3 0 1 1-4-4l2-2M6 10l4-4"/></svg>
+          <span>Copy link</span>
+        </button>
+      </header>
+      <div class="workspace">
+        <article class="meeting" aria-label="Video meeting">
+          <header class="room-head">
+            <h2>
+              <svg viewBox="0 0 16 16" aria-hidden="true"><rect x="1.5" y="4" width="9" height="8" rx="1.5"/><path d="m10.5 7 4-2v6l-4-2"/></svg>
+              Video meeting
+            </h2>
+            <div id="roster" aria-label="In the meeting"></div>
+            <span id="count" aria-live="polite"></span>
+          </header>
+          <div id="stage" aria-label="Participants"></div>
+          <div class="lobby">
+            <div id="welcome">
+              <div class="stack" aria-hidden="true">
+                <svg viewBox="0 0 32 32"><rect x="3" y="7" width="17" height="18" rx="4"/><path d="m20 13 9-5v16l-9-5"/></svg>
+              </div>
+              <h2>Join the meeting</h2>
+              <p id="welcomeText">Sign in with your Form Industries account.</p>
+              <a id="signin" class="primary" href="/auth/google/start?section=meetings" hidden>
+                Sign in with Google
+                <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M4 12 12 4M5 4h7v7"/></svg>
+              </a>
+            </div>
+            <figure class="self" id="preview" hidden>
+              <div id="previewFace"></div>
+              <video id="cameraPreview" autoplay muted playsinline hidden></video>
+              <figcaption id="previewName"></figcaption>
+              <span class="preview-label">Only you can see this preview</span>
+              <div id="elsewhere" role="status" hidden>
+                <strong>You’re connected in another window</strong>
+                <p id="otherDevices"></p>
+              </div>
+            </figure>
+          </div>
+          <p id="status" role="status">Checking your ChatForm account…</p>
+          <div class="foot">
+            <div class="pill" role="group" aria-label="Meeting controls" hidden>
+              <button id="mic" type="button" aria-label="Microphone" aria-pressed="false" title="Microphone">
+                <svg viewBox="0 0 16 16" aria-hidden="true">
+                  <rect x="5.5" y="1.5" width="5" height="8" rx="2.5"/><path d="M3 7a5 5 0 0 0 10 0M8 12v2.5"/>
+                  <path class="slash" d="m2 2 12 12"/>
+                </svg><span aria-hidden="true">Mic</span>
+              </button>
+              <button id="camera" type="button" aria-label="Camera" aria-pressed="false" title="Camera">
+                <svg viewBox="0 0 16 16" aria-hidden="true">
+                  <rect x="1.5" y="4" width="9" height="8" rx="1.5"/><path d="m10.5 7 4-2v6l-4-2"/>
+                  <path class="slash" d="m2 2 12 12"/>
+                </svg><span aria-hidden="true">Camera</span>
+              </button>
+              <div id="controls" hidden>
+                <button id="captions" type="button" aria-label="Captions" aria-pressed="false"
+                  title="Transcribe my speech. Your browser may send audio to its speech service.">CC</button>
+                <button id="leave" type="button">Leave</button>
+              </div>
+              <button id="sound" type="button" hidden>Play audio</button>
+              <button id="more" type="button" aria-label="Meeting actions" aria-expanded="false" aria-controls="actions" title="Devices and meeting actions">
+                <svg viewBox="0 0 16 16" aria-hidden="true"><path stroke-width="2.5" d="M3 8h.01M8 8h.01M13 8h.01"/></svg>
+              </button>
+            </div>
+            <button id="join" class="primary" type="button" hidden>Join</button>
+            <div id="actions" role="group" aria-label="Meeting actions" hidden>
+              <label>Microphone<select id="micInput"><option value="">Default microphone</option></select></label>
+              <label>Camera<select id="cameraInput"><option value="">Default camera</option></select></label>
+              <a id="notesLink" href="#notes">
+                <svg viewBox="0 0 16 16" aria-hidden="true"><rect x="1.5" y="2.5" width="13" height="11" rx="2"/><path d="M4.5 6.5h7m-7 3h4"/></svg>
+                Transcript
+              </a>
+              <button id="follow" type="button" aria-pressed="false" disabled>Follow my cursor</button>
+            </div>
+          </div>
+        </article>
+        <aside id="notes" aria-labelledby="transcript" tabindex="-1">
+          <h2 id="transcript">
+            <svg viewBox="0 0 16 16" aria-hidden="true"><rect x="1.5" y="2.5" width="13" height="11" rx="2"/><path d="M4.5 6.5h7m-7 3h4"/></svg>
+            Transcript
+            <button type="button" id="backToCall">Back to call</button>
+          </h2>
+          <ol id="lines" aria-live="polite" aria-label="Transcript"></ol>
+          <p class="empty">Notes and captions will appear here.</p>
+          <p class="recording-info">Notes and optional captions are saved for the team. Audio and video aren’t recorded here.</p>
+          <form id="compose" aria-label="Transcript note" hidden>
+            <input id="text" name="text" maxlength="1000" required autocomplete="off" aria-label="Add a note" placeholder="Add a note…">
+            <button type="submit" aria-label="Send note" title="Send note">
+              <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 14V2m-5 5 5-5 5 5"/></svg>
+            </button>
+          </form>
+        </aside>
+      </div>
+    </section>
+  </main>
+  <dialog id="consent" aria-labelledby="consentTitle" aria-describedby="consentDetail">
+    <h2 id="consentTitle">Transcribe your microphone?</h2>
+    <p id="consentDetail">Your browser may send your speech to its transcription service. Finished lines are saved for this team.</p>
+    <div>
+      <button id="cancelCaptions" type="button">Cancel</button>
+      <button id="startCaptions" class="primary" type="button">Start captions</button>
+    </div>
+  </dialog>
+  <figure id="portal" class="portal" hidden><span class="portrait"></span><video autoplay playsinline muted></video><figcaption></figcaption></figure>
+</body>
+</html>

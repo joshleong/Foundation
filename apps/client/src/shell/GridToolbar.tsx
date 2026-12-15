@@ -20,7 +20,7 @@ import { toggleCouncil, useCouncilOpen } from "../lib/councilOpen";
 import { COMMANDS_GLYPH, keys } from "../lib/keys";
 import { useOnLocalGrid } from "../panels/LocalView";
 import { useStoreSlice } from "../state/slices";
-import { leafSection, type AppState } from "../state/store";
+import { leafSection, modeOf, type AppState } from "../state/store";
 import { setUi, toggleSearch, useUi } from "../state/ui";
 import { ComputerGlyph, SearchGlyph } from "./glyphs";
 import { GRID_TOOLS, TOOL_IDS, contextTools, getToolbar, resetToolbar, toggleFav, toggleOnBar, useToolbar, type ToolId, type ToolPlace } from "./gridTools";
@@ -59,7 +59,7 @@ export function customiseItems(): MenuItem[] {
 
 const placeOf = (st: AppState) => {
   const sec = st.sections[leafSection(st.activeSectionId)];
-  return { level: st.focusLevel, sectionId: st.activeSectionId, objectId: st.activeObjectId, free: !!sec?.free, hosted: !!sec?.host };
+  return { level: st.focusLevel, sectionId: st.activeSectionId, objectId: st.activeObjectId, mode: modeOf(sec), hosted: !!sec?.host };
 };
 
 /** the tool pill, bottom centre */

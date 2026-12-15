@@ -18,6 +18,9 @@ export interface RoadOpts {
   leadOut?: number;
   /** the straight run into the target (the words ride it) */
   leadIn?: number;
+  /** how far the curve swells off the line between its leads: a strand of a bundle bows out and comes back to the
+   * same ends, so every strand starts and stops where its road does */
+  bow?: number;
 }
 
 const n1 = (v: number) => Math.round(v * 10) / 10;
@@ -44,7 +47,8 @@ export function curvePath(a: P, b: P, opts: RoadOpts = {}): { d: string; leadIn:
   const x1 = a.x + leadOut;
   const x2 = b.x - leadIn;
   const k = (x2 - x1) * 0.5;
-  const d = `M${n1(a.x)} ${n1(a.y)} L${n1(x1)} ${n1(a.y)} C${n1(x1 + k)} ${n1(a.y)} ${n1(x2 - k)} ${n1(b.y)} ${n1(x2)} ${n1(b.y)} L${n1(b.x)} ${n1(b.y)}`;
+  const bow = opts.bow ?? 0;
+  const d = `M${n1(a.x)} ${n1(a.y)} L${n1(x1)} ${n1(a.y)} C${n1(x1 + k)} ${n1(a.y + bow)} ${n1(x2 - k)} ${n1(b.y + bow)} ${n1(x2)} ${n1(b.y)} L${n1(b.x)} ${n1(b.y)}`;
   return { d, leadIn, leadOut };
 }
 

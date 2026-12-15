@@ -6,6 +6,7 @@ import {
   ImageFetchScheduler,
   ImageLruCache,
   LEGACY_LOD_CACHE_NAME,
+  needsMediumPreview,
   peekCachedImage,
   pickShedTier,
   SCATTERED_CACHE_NAME,
@@ -17,6 +18,34 @@ import {
   withWidthParam,
   writeL2Image,
 } from "../src/lib/imageCache";
+
+test("a visible high-resolution original can use the warm medium preview while the final image streams", () => {
+  const cache = new ImageLruCache();
+  const micro = cache.put("/files/photo", 64, { url: "blob:64", bytes: 500, width: 64, natural: [4096, 3072], alpha: false });
+  assert.equal(needsMediumPreview("orig", micro, 0), true);
+  assert.equal(needsMediumPreview(2048, micro, 0), true);
+  assert.equal(needsMediumPreview("orig", micro, 1), false);
+  assert.equal(needsMediumPreview(1024, micro, 0), false);
+  assert.equal(needsMediumPreview("orig", { ...micro, tier: 512 }, 0), false);
+  assert.equal(needsMediumPreview("orig", { ...micro, natural: [800, 600] }, 0), false);
+});
+
+test("a pan back to a high-res picture does not inherit an aborted fetch, even before it settles", async () => {
+  const scheduler = new ImageFetchScheduler();
+  const first = new AbortController();
+  let finishCancelled!: () => void;
+  const cancelled = scheduler.schedule("photo", "orig", () => new Promise<void>((resolve) => { finishCancelled = resolve; }), { signal: first.signal });
+  first.abort();
+  let finishVisible!: (s: string) => void;
+  const visible = scheduler.schedule("photo", "orig", () => new Promise<string>((resolve) => { finishVisible = resolve; }));
+  finishCancelled();
+  await assert.rejects(cancelled, { name: "AbortError" });
+  assert.equal(scheduler.fetchCount, 2);
+  const another = scheduler.schedule("photo", "orig", async () => "duplicate");
+  finishVisible("sharp");
+  assert.deepEqual(await Promise.all([visible, another]), ["sharp", "sharp"]);
+  assert.equal(scheduler.fetchCount, 2);
+});
 
 // ---------- L1 LRU & Ref-count protection ----------
 
@@ -337,6 +366,9 @@ test("L2 metadata round-trip, bounded LRU pruning, and clearImageCache() purge L
     assert.equal(read.alpha, false);
     assert.equal(read.width, 512);
     assert.equal(read.bytes, 64);
+    await writeL2Image("/files/photo1", "orig", { blob, width: 4096, natural: [4096, 3072], alpha: false });
+    assert.equal(await readL2Image("/files/photo1", "orig", undefined, 256), null);
+    assert.ok(await readL2Image("/files/photo1", "orig", undefined, 4096));
 
     // Write a few more entries and verify bounded LRU pruning trims oldest entries
     for (let i = 2; i <= 6; i++) {

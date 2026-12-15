@@ -36,7 +36,7 @@ export type VmKind = "docker" | "kiri" | "qemu" | "tailnet";
 export interface VmChoice {
   kind: VmKind;
   name: string;
-  /** 0: nothing runs here, it's another computer's screen (the tailnet) */
+  /** 0: nothing runs here, it opens another computer (a JetKVM on the tailnet) */
   weight: 0 | 1 | 2 | 3;
   weightWord: "Light" | "Medium" | "Heavy" | "Remote";
   desc: string;
@@ -45,8 +45,8 @@ export const VM_CHOICES: VmChoice[] = [
   { kind: "docker", name: "Docker", weight: 1, weightWord: "Light", desc: "A container on this computer's Docker. Up in seconds, sharing its kernel." },
   { kind: "kiri", name: "Kiri", weight: 2, weightWord: "Medium", desc: "Linux in Kiri's small VM, with a disk of its own and a shared terminal." },
   { kind: "qemu", name: "QEMU", weight: 3, weightWord: "Heavy", desc: "A whole operating system from an ISO: a desktop, windows and a mouse." },
-  // 2026-12-05, Josh: "remote connect to our tailnet … so that a remote desktop can be viewed in a Foundation Section and logged into"
-  { kind: "tailnet", name: "Tailnet", weight: 0, weightWord: "Remote", desc: "A computer on the company tailnet: its own screen here, signed in as its user." },
+  // 2026-12-11, Josh: "use just tailscale and jetkvm to do the remoting"
+  { kind: "tailnet", name: "JetKVM", weight: 0, weightWord: "Remote", desc: "A computer through its JetKVM, over Tailscale: its screen and keys in a window of their own." },
 ];
 export function startVmKind(sectionId: string, kind: VmKind) {
   if (kind === "qemu") startVm(sectionId);
@@ -116,7 +116,7 @@ export function sectionTools(section: Section, { host, hostable, viewer, upload 
       group: "machines",
       keep: 2,
       title: "VM",
-      tip: "Add a VM here: Docker, Kiri, QEMU, or a tailnet computer",
+      tip: "Add a VM here: Docker, Kiri, QEMU, or a JetKVM",
       desc: "A machine in the section. Nothing starts until you press Start.",
       glyph: <VmGlyph />,
       art: "machine",
@@ -288,7 +288,7 @@ export function SectionTools({
 
 /**
  * The section's foot bar (2026-12-09): what runs in the section rather than sits in it. A VM (Docker, Kiri, QEMU, a
- * tailnet computer; nothing starts until a person presses Start on its card) and an app or web page; a lone app
+ * JetKVM; nothing starts until a person presses Start on its card) and an app or web page; a lone app
  * card is offered the whole section. It pushes up out from behind the section's bottom edge on the carrier while the
  * section's menu is pressed, with the head (App.css ".section-head", section-tools.css ".section-foot"). A section that
  * an app fills has none (the app is its foot), and neither has a viewer's.
@@ -686,7 +686,7 @@ export function ToolSheetBody({ title, tools, onPick }: { title: string; tools: 
                     </span>
                     <span className="tool-tile-words">
                       <span className="tool-tile-title">
-                        {c.kind === "tailnet" ? "Tailnet computer" : `${c.name} VM`}
+                        {c.kind === "tailnet" ? "JetKVM" : `${c.name} VM`}
                         <span className="vm-weight-tag">
                           <WeightMark weight={c.weight} size={14} />
                           {c.weightWord}

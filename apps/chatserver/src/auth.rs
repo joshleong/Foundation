@@ -159,6 +159,29 @@ pub async fn upsert_user(st: &St, email: &str, name: &str) -> Result<User> {
     Ok(u)
 }
 
+// The meeting view shows only an authenticated Google profile picture. A user
+// supplied image URL must never cause requests to an arbitrary server.
+fn google_picture(value: &str) -> bool {
+    value.len() <= 2048 && value.starts_with("https://lh3.googleusercontent.com/") &&
+        url::Url::parse(value).is_ok_and(|u| u.host_str() == Some("lh3.googleusercontent.com") &&
+            u.username().is_empty() && u.password().is_none() && u.fragment().is_none())
+}
+
+pub async fn update_picture(st: &St, id: &str, info: &Value) -> Result<()> {
+    let picture = info.get("picture").and_then(Value::as_str).filter(|s| google_picture(s));
+    sqlx::query("update users set meeting_picture=$1 where id=$2 and meeting_picture is distinct from $1")
+        .bind(picture).bind(id).execute(&st.db).await?;
+    Ok(())
+}
+
+#[test]
+fn google_photos_only() {
+    assert!(google_picture("https://lh3.googleusercontent.com/a/avatar=s96-c"));
+    assert!(!google_picture("https://lh3.googleusercontent.com.invalid/avatar"));
+    assert!(!google_picture("https://lh3.googleusercontent.com@other.invalid/avatar"));
+    assert!(!google_picture("http://lh3.googleusercontent.com/avatar"));
+}
+
 pub async fn config_route(State(st): State<St>) -> Json<Value> {
     Json(json!({
         "google": st.cfg.google_ready(),
@@ -177,11 +200,22 @@ pub async fn config_route(State(st): State<St>) -> Json<Value> {
     }))
 }
 
-pub async fn google_start(State(st): State<St>) -> Result<Response> {
+#[derive(Deserialize)]
+pub struct SignInPage {
+    section: Option<String>,
+}
+
+pub async fn google_start(State(st): State<St>, Query(page): Query<SignInPage>) -> Result<Response> {
     let Some(client_id) = st.cfg.google_client_id.clone().filter(|_| st.cfg.google_ready()) else {
         return Err(http(StatusCode::SERVICE_UNAVAILABLE, "Google sign-in isn't set up on this server yet (GOOGLE_CLIENT_ID and GOOGLE_CLIENT_SECRET)."));
     };
-    let state = random_token();
+    // Bind this one in-app destination to the one-time, browser-bound state.
+    // A query string can never supply a redirect address.
+    let state = if page.section.as_deref() == Some("meetings") {
+        format!("grid_meetings.{}", random_token())
+    } else {
+        random_token()
+    };
     let now = now_ms();
     sqlx::query("delete from oauth_states where expires_at <= $1").bind(now).execute(&st.db).await?;
     sqlx::query("insert into oauth_states (state_hash, created_at, expires_at) values ($1, $2, $3)").bind(hash_token(&state)).bind(now).bind(now + 600_000).execute(&st.db).await?;
@@ -275,10 +309,15 @@ pub async fn google_person(st: &St, code: &str) -> Result<std::result::Result<Us
     if !st.cfg.allowed(email) {
         return Ok(Err(("Not on this ChatForm", format!("{email} isn't on this server's list of who may sign in. Ask an admin."))));
     }
-    Ok(Ok(upsert_user(st, email, info.get("name").and_then(|v| v.as_str()).unwrap_or("")).await?))
+    let user = upsert_user(st, email, info.get("name").and_then(|v| v.as_str()).unwrap_or("")).await?;
+    update_picture(st, &user.id, &info).await?;
+    Ok(Ok(user))
 }
 
 pub async fn google_callback(State(st): State<St>, headers: HeaderMap, Query(q): Query<Callback>) -> Result<Response> {
+    if let Some(s) = q.state.as_deref().filter(|s| s.starts_with("calendar_")) {
+        return crate::calendar::complete(&st, s, q.code.as_deref()).await;
+    }
     // an app began this one and is polling (app_signin.rs): it ends on a page that asks for a press, not in a cookie
     if let Some(state) = q.state.as_deref()
         && crate::app_signin::is_attempt(&st, state).await? {
@@ -301,7 +340,8 @@ pub async fn google_callback(State(st): State<St>, headers: HeaderMap, Query(q):
         Err((title, words)) => return Ok(page(title, &words)),
     };
     let token = create_session(&st, &user.id, "browser").await?;
-    let mut res = Redirect::to("/").into_response();
+    let destination = if state.starts_with("grid_meetings.") { "/grid/company/meetings" } else { "/" };
+    let mut res = Redirect::to(destination).into_response();
     res.headers_mut().append(header::SET_COOKIE, session_cookie(&st, &token, SESSION_DAYS * 86_400));
     res.headers_mut().append(header::SET_COOKIE, HeaderValue::from_static("chatform_oauth=; Path=/auth/google; Max-Age=0"));
     Ok(res)

@@ -53,9 +53,64 @@ export interface CheckTest {
   value?: string;
 }
 
+/**
+ * What a rule guards against (2026-12-12, Josh: "apply appropriate icons for the UL rules such as flame ratings and
+ * electricity"). Each has its own line icon on the card. An item may say its own; otherwise `hazardOf` reads it off
+ * the rule a test verifies, then off the item's words, so a list made before this has its icons too.
+ */
+export const CHECK_HAZARDS = ["fire", "shock", "heat", "refrigerant", "mechanical", "enclosure", "marking", "emc", "material", "documents"] as const;
+export type CheckHazard = (typeof CHECK_HAZARDS)[number];
+export const HAZARD_WORD: Record<CheckHazard, string> = {
+  fire: "Flame",
+  shock: "Electrical",
+  heat: "Temperature",
+  refrigerant: "Refrigerant",
+  mechanical: "Mechanical",
+  enclosure: "Enclosure",
+  marking: "Marking",
+  emc: "EMC",
+  material: "Material",
+  documents: "Documents",
+};
+
+/** the words that say a hazard, in the order they are tried: "UL 94 V-0 plastics" is flame before it is material */
+const HAZARD_WORDS: Array<[CheckHazard, RegExp]> = [
+  ["fire", /flam|flame|fire|ul ?94|\bv-?[012]\b|\b5va\b|\bhb\b|burn|glow.?wire|ignit|smoke/i],
+  ["refrigerant", /refrigerant|\br-?32\b|\br-?290\b|\br-?454b?\b|\ba2l\b|\ba3\b|charge/i],
+  ["marking", /mark|label|rating plate|nameplate|warning|instruction/i],
+  ["shock", /electr|voltage|dielectric|hi-?pot|insulat|earth|ground|leakage|current|shock|wiring|cord|creepage|clearance|\bamps?\b|\bvolts?\b|\bvac\b/i],
+  ["heat", /temperat|thermal|heat|°c|\brti\b|overheat|cooling/i],
+  ["mechanical", /mechanic|impact|drop|vibrat|strength|sharp|guard|blade|stabilit|tip.?over|load/i],
+  ["enclosure", /enclosure|\bip ?\d|ingress|housing|opening|water|moisture|rain/i],
+  ["emc", /\bemc\b|\bemi\b|interference|\bfcc\b|radio/i],
+  ["material", /material|resin|plastic|polymer|grade|metal|alloy|finish|coating/i],
+  ["documents", /file ?no|certificat|datasheet|document|record|listing|yellow ?card|\bul file\b|report|vendor|supplier/i],
+];
+
+/** the hazard an item guards against: its own, its rule's, or read off its words; null when nothing says one */
+export function hazardOf(item: CheckItem, items: readonly CheckItem[] = []): CheckHazard | null {
+  if (item.hazard) return item.hazard;
+  const rule = item.kind === "check" && item.verifies ? items.find((x) => x.id === item.verifies && x.kind === "rule") : undefined;
+  // a test guards what its rule guards: it wears the rule's icon
+  if (rule) return hazardOf(rule);
+  const words = [item.clause, item.title, item.group, item.scope?.column, item.test?.column, item.test?.value, item.detail].filter(Boolean).join(" ");
+  for (const [h, re] of HAZARD_WORDS) if (re.test(words)) return h;
+  // a rule whose own words say nothing: what its tests read ("UL file", "Flame rating")
+  if (item.kind === "rule") {
+    const tests = items.filter((x) => x.kind === "check" && x.verifies === item.id);
+    const theirs = tests.map((t) => [t.title, t.test?.column, t.test?.value].filter(Boolean).join(" ")).join(" ");
+    for (const [h, re] of HAZARD_WORDS) if (theirs && re.test(theirs)) return h;
+  }
+  return null;
+}
+
 export interface CheckItem {
   id: string;
   kind: CheckKind;
+  /** what it guards against (an icon on the card); absent: read off its words (`hazardOf`) */
+  hazard?: CheckHazard;
+  /** where in the standard it is: "UL 94 §8", "UL 60335-2-40 cl. 22.117" */
+  clause?: string;
   /** the rule or the check, in a sentence */
   title: string;
   /** more words: what it means, how to verify it */
@@ -70,6 +125,13 @@ export interface CheckItem {
   verifies?: string;
   /** a test: what it checks on each row in scope */
   test?: CheckTest;
+  /**
+   * a next step: what on the grid says it is done (`whenMet`). Its state is then the grid's to say, live: pass once the
+   * grid has it, open until then, for whoever picks it up
+   */
+  when?: CheckWhen;
+  /** a next step: who it is for */
+  for?: StepFor;
   /** where it was read from: a page's name and address */
   source?: { label: string; url?: string };
   state: CheckState;
@@ -86,6 +148,17 @@ export interface CheckItem {
 export interface ChecklistDoc {
   /** where its items came from, when they came from one place: a card on the grid, a page */
   from?: { label: string; card?: string; url?: string };
+  /**
+   * the CAD card its rows are the parts of: a body in the model (or a group of them) is named as a row's cell in
+   * `by` (a part number), so picking a rule, a test or a part lights those bodies (`partsLit`)
+   */
+  model?: ChecklistModel;
+}
+export interface ChecklistModel {
+  /** a CAD file card on the same grid */
+  card: string;
+  /** the rows' column whose values name the model's bodies */
+  by: string;
 }
 
 export const CHECKLIST_W = 440;
@@ -97,6 +170,8 @@ export const CHECKLIST_IN = "parts";
 /** a checklist drawn as rules splitting into their tests is wider */
 export const CHECKLIST_FLOW_W = 900;
 export const CHECKLIST_FLOW_H = 1040;
+/** and wider again with its model beside it (ChecklistModel.tsx) */
+export const CHECKLIST_MODEL_W = 640;
 export const CHECKLIST_MAX_ITEMS = 500;
 
 export const CHECK_STATE_WORD: Record<CheckState, string> = { open: "Open", pass: "Passes", fail: "Fails", na: "Doesn't apply" };
@@ -268,7 +343,7 @@ export interface TestRun {
   pass: number;
   fail: number;
   /** the rows that failed (the first 50), with what they had in the column */
-  failing: Array<{ label: string; value: string }>;
+  failing: Array<{ label: string; value: string; row: CheckRow }>;
 }
 export interface ChecklistRun {
   columns: string[];
@@ -299,9 +374,16 @@ export function testsByRule(items: readonly CheckItem[]): { byRule: Map<string, 
 }
 
 /** run every rule and test on the rows that arrived (nothing wired: every state is as pressed) */
-export function runChecklist(items: readonly CheckItem[], arrived: { columns: string[]; rows: CheckRow[] } | null): ChecklistRun {
+export function runChecklist(items: readonly CheckItem[], arrived: { columns: string[]; rows: CheckRow[] } | null, grid?: GridFacts): ChecklistRun {
   const run: ChecklistRun = { columns: arrived?.columns ?? [], total: arrived?.rows.length ?? 0, rules: new Map(), tests: new Map(), state: new Map(), live: new Set() };
   for (const i of items) run.state.set(i.id, i.state);
+  // a next step is done when the grid has what it waits for
+  if (grid)
+    for (const i of items)
+      if (i.when) {
+        run.state.set(i.id, whenMet(i.when, grid) ? "pass" : "open");
+        run.live.add(i.id);
+      }
   if (!arrived) return run;
   for (const r of items) if (r.kind === "rule") run.rules.set(r.id, arrived.rows.filter((row) => inScope(row, r.scope)));
   for (const t of items) {
@@ -312,7 +394,7 @@ export function runChecklist(items: readonly CheckItem[], arrived: { columns: st
       if (passes(row, t.test)) tr.pass++;
       else {
         tr.fail++;
-        if (tr.failing.length < 50) tr.failing.push({ label: rowLabel(row, arrived.columns), value: cellOf(row, t.test.column) });
+        if (tr.failing.length < 50) tr.failing.push({ label: rowLabel(row, arrived.columns), value: cellOf(row, t.test.column), row });
       }
     }
     run.tests.set(t.id, tr);
@@ -326,4 +408,151 @@ export function runChecklist(items: readonly CheckItem[], arrived: { columns: st
     run.state.set(ruleId, states.includes("fail") ? "fail" : states.includes("open") ? "open" : states.every((s) => s === "na") ? "na" : "pass");
   }
   return run;
+}
+
+// ---------- the parts in the model ----------
+
+/** how a part stands under what is picked: failing, passing, or with nothing that reads it yet */
+export type PartTone = "pass" | "fail" | "open";
+/** what is picked on a checklist to light its parts: a rule or test, one part (its key), a hazard's rules, or nothing (every part) */
+export type CheckFocus = { item: string } | { part: string } | { hazard: CheckHazard } | null;
+export interface LitPart {
+  /** the row's cell in the model's column, as written ("05502-10074") */
+  name: string;
+  /** the row in words ("05502-10074 · Compressor") */
+  label: string;
+  tone: PartTone;
+  /** what it fails, with what it had: "Flame rating: HB" */
+  fails: string[];
+}
+
+/** a part's key as a model names it: "PF-1002", "pf 1002" and "PF1002" are one part (a body named "PF-1002_3" too) */
+export const partKey = (s: string) => bare(s);
+
+const WORST: Record<PartTone, number> = { pass: 0, open: 1, fail: 2 };
+
+/**
+ * The parts a pick lights, by `partKey`: a test's rows (pass or fail on it), a rule's rows (fail where any of its tests
+ * fails on that row, pass where every test that reads rows passes, open where none does), one part (as it stands on
+ * every rule that covers it), and with nothing picked every part some rule covers, at its worst. A row with no cell in
+ * `by` is no part. Pure: the model's bodies are matched to the keys where it is drawn.
+ */
+export function partsLit(items: readonly CheckItem[], run: ChecklistRun, arrived: { columns: string[]; rows: CheckRow[] } | null, by: string, focus: CheckFocus): Map<string, LitPart> {
+  const out = new Map<string, LitPart>();
+  if (!arrived) return out;
+  const { byRule } = testsByRule(items);
+  const add = (row: CheckRow, tone: PartTone, fails: string[]) => {
+    const name = cellOf(row, by);
+    if (BLANK.has(norm(name))) return;
+    const key = partKey(name);
+    const had = out.get(key);
+    if (!had) out.set(key, { name, label: rowLabel(row, arrived.columns), tone, fails: [...fails] });
+    else {
+      if (WORST[tone] > WORST[had.tone]) had.tone = tone;
+      for (const f of fails) if (!had.fails.includes(f)) had.fails.push(f);
+    }
+  };
+  const failsOf = (row: CheckRow, tests: readonly CheckItem[]) => tests.filter((t) => t.test && !passes(row, t.test)).map((t) => `${t.test!.column}: ${cellOf(row, t.test!.column) || "empty"}`);
+  const onRule = (r: CheckItem) => {
+    const tests = (byRule.get(r.id) ?? []).filter((t) => t.test);
+    for (const row of run.rules.get(r.id) ?? []) {
+      const fails = failsOf(row, tests);
+      add(row, fails.length ? "fail" : tests.length ? "pass" : "open", fails);
+    }
+  };
+  const picked = focus && "item" in focus ? items.find((i) => i.id === focus.item) : undefined;
+  if (focus && "hazard" in focus) for (const r of items) r.kind === "rule" && hazardOf(r, items) === focus.hazard && onRule(r);
+  else if (picked?.kind === "rule") onRule(picked);
+  else if (picked) {
+    const rows = (picked.verifies && run.rules.get(picked.verifies)) || arrived.rows;
+    for (const row of rows) {
+      const fails = picked.test ? failsOf(row, [picked]) : [];
+      add(row, !picked.test ? "open" : fails.length ? "fail" : "pass", fails);
+    }
+  } else {
+    for (const r of items) if (r.kind === "rule") onRule(r);
+    if (focus && "part" in focus) for (const k of [...out.keys()]) if (k !== partKey(focus.part)) out.delete(k);
+  }
+  return out;
+}
+
+/**
+ * The part keys a body in the model can stand for: its own name and the names of the groups it sits in, each also
+ * without the tail a glTF writer adds to make repeated names unique ("05501-10386_2", "PF-1002.001"). Nearest first.
+ */
+export function bodyKeys(names: readonly string[]): string[] {
+  const out: string[] = [];
+  for (const n of names) for (const k of [partKey(n), partKey(n.trim().replace(/[_.]\d{1,3}$/, ""))]) if (k && !out.includes(k)) out.push(k);
+  return out;
+}
+
+// ---------- next steps the grid answers ----------
+
+export const STEP_FOR = ["person", "agent", "anyone"] as const;
+export type StepFor = (typeof STEP_FOR)[number];
+export const STEP_FOR_WORD: Record<StepFor, string> = { person: "For a person", agent: "For an agent", anyone: "For anyone" };
+
+export const WHEN_HAS = ["cad", "table", "checklist", "card"] as const;
+/**
+ * What on the grid says a step is done: a card of a kind (a CAD model, a table, a checklist, any card), its name
+ * containing `name` (any case), a table with a column `column` (filled in on every row: `filled`; blank on every row:
+ * `empty`), a checklist that shows its parts in a model (`model`: any, or one whose name contains it) or reads a
+ * table's rows (`rows`).
+ */
+export interface CheckWhen {
+  has: (typeof WHEN_HAS)[number];
+  name?: string;
+  column?: string;
+  filled?: boolean;
+  empty?: boolean;
+  model?: boolean | string;
+  rows?: boolean;
+}
+
+/** what a step can be answered from: each card on the grid, as much as a step asks about */
+export interface GridFact {
+  kind: "cad" | "table" | "checklist" | "other";
+  name: string;
+  /** a table's header, and its columns filled in on every row and blank on every row */
+  columns?: string[];
+  filled?: string[];
+  empty?: string[];
+  /** a checklist names its model (and that model card's name) / reads a table's rows */
+  model?: boolean;
+  modelName?: string;
+  rows?: boolean;
+}
+
+/** a table as a step reads it: its header, and which columns every row fills in or leaves blank */
+export function tableFact(name: string, box: unknown): GridFact {
+  const { columns, rows } = checkRowsFrom(box);
+  const every = (c: string, blank: boolean) => rows.length > 0 && rows.every((r) => BLANK.has(norm(r[c] ?? "")) === blank);
+  return { kind: "table", name, columns, filled: columns.filter((c) => every(c, false)), empty: columns.filter((c) => every(c, true)) };
+}
+export type GridFacts = readonly GridFact[];
+
+/** whether the grid has what a step waits for */
+export function whenMet(w: CheckWhen, grid: GridFacts): boolean {
+  const named = (f: GridFact) => !w.name || norm(f.name).includes(norm(w.name));
+  return grid.some(
+    (f) =>
+      (w.has === "card" || f.kind === w.has) &&
+      named(f) &&
+      (!w.column || (f.columns ?? []).some((c) => bare(c) === bare(w.column!))) &&
+      (!w.column || !w.filled || (f.filled ?? []).some((c) => bare(c) === bare(w.column!))) &&
+      (!w.column || !w.empty || (f.empty ?? []).some((c) => bare(c) === bare(w.column!))) &&
+      (!w.model || (f.model === true && (typeof w.model !== "string" || norm(f.modelName ?? "").includes(norm(w.model))))) &&
+      (!w.rows || f.rows === true),
+  );
+}
+
+/** what a step waits for, in words: "a CAD model on this grid named “ODU”" */
+export function whenWords(w: CheckWhen): string {
+  const what = { cad: "a CAD model", table: "a table", checklist: "a checklist", card: "a card" }[w.has];
+  const bits = [what + " on this grid"];
+  if (w.name) bits.push(`named “${w.name}”`);
+  if (w.column) bits.push(w.filled ? `with “${w.column}” filled in on every row` : w.empty ? `with “${w.column}” blank on every row` : `with a column “${w.column}”`);
+  if (w.model) bits.push(typeof w.model === "string" ? `that shows its parts in a model named “${w.model}”` : "that shows its parts in a model");
+  if (w.rows) bits.push("reading a table's rows");
+  return bits.join(" ");
 }

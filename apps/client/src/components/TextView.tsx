@@ -50,6 +50,26 @@ function Runs({ letters }: { letters: string[] }) {
   return <>{out.map((r, i) => (typeof r === "string" ? r : <span key={i} className="text-emoji">{r.e}</span>))}</>;
 }
 
+/**
+ * The words' ink, read from the type itself (a canvas set in the same face): how far the letters rise above their
+ * baseline and fall below it, and how far past their start and end they reach. The box hugs this, not the line's
+ * box, whose leading would leave a band above the capitals and below the baseline.
+ */
+let inkCtx: CanvasRenderingContext2D | null = null;
+function inkOf(text: string, el: HTMLElement): { ascent: number; descent: number; left: number; right: number } | null {
+  inkCtx ??= document.createElement("canvas").getContext("2d");
+  if (!inkCtx) return null;
+  const cs = getComputedStyle(el);
+  inkCtx.font = `${cs.fontStyle} ${cs.fontWeight} ${cs.fontSize} ${cs.fontFamily}`;
+  if ("letterSpacing" in inkCtx) (inkCtx as unknown as { letterSpacing: string }).letterSpacing = cs.letterSpacing;
+  const m = inkCtx.measureText(text);
+  // never lower than a capital: a line of small letters keeps the height a capital would give it
+  const cap = inkCtx.measureText("H").actualBoundingBoxAscent;
+  return { ascent: Math.max(cap, m.actualBoundingBoxAscent), descent: Math.max(0, m.actualBoundingBoxDescent), left: Math.max(0, m.actualBoundingBoxLeft), right: m.actualBoundingBoxRight };
+}
+/** the air between the ink and its outline, as a share of the type's size */
+const TEXT_AIR = 0.1;
+
 const reducedMotion = () => typeof matchMedia !== "undefined" && matchMedia("(prefers-reduced-motion: reduce)").matches;
 
 /**
@@ -75,6 +95,7 @@ export const TextView = memo(function TextView({ note, pos, isActive, getScale }
   const [draft, setDraft] = useState(note.text);
   const input = useRef<HTMLInputElement>(null);
   const sizer = useRef<HTMLSpanElement>(null);
+  const baseline = useRef<HTMLElement>(null);
   const caret = useRef<number | null>(null);
   const [picker, setPicker] = useState<HTMLElement | null>(null);
   const [fxMenu, setFxMenu] = useState<HTMLElement | null>(null);
@@ -100,22 +121,43 @@ export const TextView = memo(function TextView({ note, pos, isActive, getScale }
   }, [editing]);
 
   const shown = editing ? draft : note.text;
-  // its box is its words' (measured from a twin set in the same type), so it never wraps and never clips
-  const [box, setBox] = useState({ w: note.w, h: note.h });
+  // its box hugs its words' ink (2026-12-12, Josh: "The text object doesn't outline the actual text well, and
+  // doesn't grow when you add text"): the advance is measured from a twin set in the same type, the rise and fall
+  // of the letters from the type itself (inkOf), and the line is set inside so its ink sits TEXT_AIR from each edge
+  const [box, setBox] = useState({ w: note.w, h: note.h, top: 0, left: 0, adv: note.w });
   useLayoutEffect(() => {
     const el = sizer.current;
-    if (!el) return;
-    const w = Math.ceil(el.offsetWidth) + Math.round(px * 0.5);
-    const h = Math.ceil(el.offsetHeight);
-    setBox((b) => (b.w === w && b.h === h ? b : { w, h }));
+    const base = baseline.current;
+    if (!el || !base) return;
+    const measure = () => {
+      const ink = inkOf(shown || "Text", el);
+      const air = Math.max(3, Math.round(px * TEXT_AIR));
+      const adv = Math.ceil(el.offsetWidth);
+      // a zero-height mark on the baseline: its top is the baseline's depth in the line
+      const line = base.offsetTop;
+      const ascent = ink ? ink.ascent : line;
+      const descent = ink ? ink.descent : Math.max(0, el.offsetHeight - line);
+      const left = ink ? ink.left : 0;
+      const w = Math.ceil(left + Math.max(adv, ink ? ink.right : adv)) + air * 2;
+      const h = Math.ceil(ascent + descent) + air * 2;
+      // set inside its 1 px edge
+      const next = { w, h, top: Math.round(air - 1 + ascent - line), left: Math.round(air - 1 + left), adv };
+      setBox((b) => (b.w === next.w && b.h === next.h && b.top === next.top && b.left === next.left && b.adv === next.adv ? b : next));
+    };
+    measure();
+    // the face may still be on its way: measured again once it has come
+    const fonts = typeof document !== "undefined" ? document.fonts : undefined;
+    fonts?.addEventListener?.("loadingdone", measure);
+    return () => fonts?.removeEventListener?.("loadingdone", measure);
   }, [shown, px]);
-  // the section's flow reads `w` and `h`: the one who changed it keeps them up to date
+  // the section's flow reads `w` and `h`: whoever is writing in it (or just sized it) keeps them up to date, so the
+  // cards around it make room as it grows
   const mine = useRef(false);
   useEffect(() => {
-    if (!mine.current || !canWrite) return;
-    mine.current = false;
+    if (!canWrite || !(editing || mine.current)) return;
     if (Math.abs(note.w - box.w) > 1 || Math.abs(note.h - box.h) > 1) setTextLook(note.id, { w: box.w, h: box.h });
-  }, [box, note.id, note.w, note.h, canWrite]);
+    else mine.current = false;
+  }, [box, note.id, note.w, note.h, canWrite, editing]);
 
   const write = (text: string) => {
     const one = text.replace(/[\r\n]+/g, " ");
@@ -176,6 +218,7 @@ export const TextView = memo(function TextView({ note, pos, isActive, getScale }
       onMove={(x, y) => moveNote(note.id, x, y)}
       onResize={canWrite ? onResize : undefined}
       onRemove={() => removeNote(note.id)}
+      onOpen={canWrite && !editing ? () => setEditing(true) : undefined}
       chrome="icons"
       icons={icons}
       bodyClass="text-body"
@@ -184,17 +227,20 @@ export const TextView = memo(function TextView({ note, pos, isActive, getScale }
     >
       <div
         className="text-inner"
-        style={{ ["--text-px" as string]: `${px}px` }}
-        onDoubleClick={canWrite ? (e) => (e.stopPropagation(), setEditing(true)) : undefined}
+        style={{ ["--text-px" as string]: `${px}px`, height: box.h - 2 }}
+        data-tip={canWrite && !note.text && !editing ? "Double-click to write" : undefined}
       >
         <ChannelNubs id={note.id} />
         <span ref={sizer} className="text-sizer" aria-hidden>
-          {(shown || "Text") + "​"}
+          {shown || "Text"}
+          <i ref={baseline} className="text-baseline" />
         </span>
+        <div className="text-line" style={{ top: box.top, left: box.left }}>
         {editing ? (
           <input
             ref={input}
             className="text-field"
+            style={{ width: box.adv + Math.ceil(px * 0.1) }}
             value={draft}
             aria-label={`${note.name}: its words`}
             spellCheck={false}
@@ -231,7 +277,7 @@ export const TextView = memo(function TextView({ note, pos, isActive, getScale }
         ) : (
           <span key={replay} className={"text-words" + (letterFx ? ` fx-${letterFx}` : "")} data-fx={note.fx} aria-label={note.text || undefined}>
             {!note.text ? (
-              <span className="text-placeholder">{canWrite ? "Double-click to write" : ""}</span>
+              <span className="text-placeholder">{canWrite ? "Text" : ""}</span>
             ) : letterFx && letterFx !== "shimmer" ? (
               letters.map((g, i) => (
                 <span key={i} className="text-letter" style={{ ["--i" as string]: i, ["--n" as string]: letters.length }} aria-hidden>
@@ -243,6 +289,7 @@ export const TextView = memo(function TextView({ note, pos, isActive, getScale }
             )}
           </span>
         )}
+        </div>
         {particles && <Particles kind={particles} id={note.id} px={px} />}
       </div>
       {picker && (

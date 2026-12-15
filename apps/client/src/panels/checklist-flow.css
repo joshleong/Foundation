@@ -177,6 +177,9 @@
   gap: var(--space-4);
 }
 .ckflow-group-name {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
   margin: var(--space-2) 0 0;
   font: 600 var(--text-11) / 1.2 var(--font-sans);
   color: var(--color-mist);
@@ -206,25 +209,48 @@
   flex-direction: column;
   gap: var(--space-2);
   min-width: 0;
-  padding: var(--space-3) var(--space-4) var(--space-3) var(--space-4);
+  padding: var(--space-3) var(--space-4) var(--space-4);
   border-radius: var(--radius-card);
   background: var(--color-raise);
-  box-shadow:
-    inset 0 0 0 1px var(--color-line),
-    inset 2px 0 0 var(--check-tone);
+  box-shadow: inset 0 0 0 1px var(--color-line);
 }
 .ckflow-card.is-rule {
   background: color-mix(in srgb, var(--color-raise) 70%, var(--color-carrier));
 }
 .ckflow-card.is-hot {
-  box-shadow:
-    inset 0 0 0 1px var(--color-line-strong),
-    inset 2px 0 0 var(--check-tone);
+  box-shadow: inset 0 0 0 1px var(--color-line-strong);
 }
 .ckflow-card-top {
   display: flex;
   align-items: center;
   gap: var(--space-3);
+  min-height: 28px;
+}
+/* what the rule guards against: its icon on a tile; the tile takes the state's tone when it fails */
+.ckflow-badge {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  border-radius: var(--radius-card);
+  background: color-mix(in srgb, var(--color-frost) 8%, transparent);
+  color: var(--color-frost);
+}
+.ckflow-badge.is-small {
+  width: 22px;
+  height: 22px;
+  color: var(--color-mist);
+}
+.ckflow-card[data-state="fail"] .ckflow-badge {
+  background: color-mix(in srgb, var(--color-bad) 16%, transparent);
+  color: var(--color-bad);
+}
+.ckflow-heading {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  min-width: 0;
 }
 .ckflow-kind {
   font: 600 var(--text-11) / 1 var(--font-sans);
@@ -233,29 +259,193 @@
 .ckflow-card.is-rule .ckflow-kind {
   color: var(--color-frost);
 }
+.ckflow-clause {
+  font: 500 var(--text-11) / 1 var(--font-grid);
+  color: var(--color-dim);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
 .ckflow-live {
+  margin-left: auto;
   padding: 2px 6px;
   border-radius: var(--radius-pill);
   box-shadow: inset 0 0 0 1px var(--color-line);
   font: 500 10px / 1 var(--font-sans);
   color: var(--color-dim);
 }
+/* a state: a dot in its tone and its word */
 .ckflow-state {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  flex: none;
   margin-left: auto;
+  padding: 3px 8px 3px 6px;
+  border-radius: var(--radius-pill);
+  background: color-mix(in srgb, var(--check-tone) 14%, transparent);
   font: 600 var(--text-11) / 1 var(--font-sans);
-  color: var(--check-tone);
+  color: var(--color-frost);
 }
-.ckflow-card[data-state="open"] .ckflow-state {
+.ckflow-live ~ .ckflow-state {
+  margin-left: 0;
+}
+.ckflow-state i {
+  width: 6px;
+  height: 6px;
+  border-radius: var(--radius-pill);
+  background: var(--check-tone);
+}
+.ckflow-state[data-state="open"] {
+  background: transparent;
+  box-shadow: inset 0 0 0 1px var(--color-line);
   color: var(--color-dim);
 }
 .ckflow-title {
-  margin: 0;
+  margin: var(--space-1) 0 0;
   font: 500 var(--text-13) / 1.4 var(--font-sans);
   color: var(--color-frost);
   overflow-wrap: anywhere;
 }
 .ckflow-card.is-rule .ckflow-title {
   font-weight: 600;
+}
+.ckflow-detail {
+  margin: 0;
+  color: var(--color-mist);
+  font-size: var(--text-12);
+  line-height: 1.45;
+  display: -webkit-box;
+  -webkit-line-clamp: 3;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+/* the rule's facts: what it covers, what it applies to, what verifies it, where it was read */
+.ckflow-facts {
+  display: grid;
+  grid-template-columns: max-content minmax(0, 1fr);
+  gap: 5px var(--space-4);
+  margin: var(--space-2) 0 0;
+  padding-top: var(--space-3);
+  border-top: 1px solid var(--color-line);
+  font-size: var(--text-12);
+  line-height: 1.35;
+}
+.ckflow-facts dt {
+  color: var(--color-dim);
+  font-size: var(--text-11);
+  line-height: 1.5;
+}
+.ckflow-facts dd {
+  margin: 0;
+  color: var(--color-mist);
+  overflow-wrap: anywhere;
+}
+.ckflow-facts dd b {
+  font-weight: 600;
+  color: var(--color-frost);
+  font-variant-numeric: tabular-nums;
+}
+.ckflow-facts a {
+  color: var(--color-mist);
+  text-decoration: underline;
+  text-decoration-color: var(--color-line-strong);
+  text-underline-offset: 2px;
+}
+.ckflow-verified {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-3);
+  font-variant-numeric: tabular-nums;
+}
+/* one pip per test, in its state's tone */
+.ckflow-pips {
+  display: inline-flex;
+  gap: 3px;
+}
+.ckflow-pips i {
+  width: 8px;
+  height: 8px;
+  border-radius: 2px;
+  background: var(--check-tone);
+}
+.ckflow-pips i[data-state="open"] {
+  background: transparent;
+  box-shadow: inset 0 0 0 1px var(--color-line-strong);
+}
+/* a test as its parts: the column, how, against what */
+.ckflow-formula {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: var(--space-2);
+  margin: 0;
+  font-size: var(--text-12);
+}
+.ckflow-formula-col,
+.ckflow-formula-val {
+  padding: 1px 6px;
+  border-radius: var(--radius-paper);
+  font: 500 var(--text-11) / 1.5 var(--font-grid);
+}
+.ckflow-formula-col {
+  box-shadow: inset 0 0 0 1px var(--color-line-strong);
+  color: var(--color-frost);
+}
+.ckflow-formula-op {
+  color: var(--color-dim);
+}
+.ckflow-formula-val {
+  background: color-mix(in srgb, var(--color-frost) 8%, transparent);
+  color: var(--color-frost);
+}
+.ckflow-result {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+.ckflow-pct {
+  float: right;
+  color: var(--color-dim);
+}
+/* what the card guards against, at a glance */
+.ckflow-overview {
+  position: relative;
+  z-index: 1;
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.ckflow-hazard {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 10px 4px 8px;
+  border-radius: var(--radius-pill);
+  background: var(--color-raise);
+  box-shadow: inset 0 0 0 1px var(--color-line);
+  font-size: var(--text-12);
+  color: var(--color-mist);
+  font-variant-numeric: tabular-nums;
+}
+.ckflow-hazard .hazard-icon {
+  color: var(--color-frost);
+}
+.ckflow-hazard-word {
+  font-weight: 600;
+  color: var(--color-frost);
+}
+.ckflow-hazard-pass {
+  color: var(--color-ok);
+}
+.ckflow-hazard-fail {
+  color: var(--color-bad);
+}
+.ckflow-hazard[data-fail] {
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--color-bad) 40%, transparent);
 }
 .ckflow-says {
   margin: 0;
@@ -312,11 +502,18 @@
   list-style: none;
 }
 .ckflow-failing li {
+  display: inline-flex;
+  gap: var(--space-2);
   padding: 2px 6px;
   border-radius: var(--radius-paper);
   box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--color-bad) 45%, transparent);
   color: var(--color-mist);
   font-size: var(--text-11);
+}
+.ckflow-failing li em {
+  font: 400 var(--text-11) / 1.4 var(--font-grid);
+  font-style: normal;
+  color: var(--color-bad);
 }
 .ckflow-failing li.is-more {
   box-shadow: none;

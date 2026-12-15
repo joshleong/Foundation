@@ -62,6 +62,7 @@ async fn run(st: St, user: User, socket: WebSocket) {
     });
 
     let mut last_typing: HashMap<String, i64> = HashMap::new();
+    let mut meeting = crate::meet::Budget::default();
     // the grid this window last said it has open (None: none)
     let mut here: Option<(String, Option<String>)> = None;
     while let Some(Ok(msg)) = stream.next().await {
@@ -69,6 +70,11 @@ async fn run(st: St, user: User, socket: WebSocket) {
             Message::Text(t) => {
                 let Ok(m) = serde_json::from_str::<Value>(t.as_str()) else { continue };
                 match m["t"].as_str() {
+                    Some("meet") => {
+                        if let Some(event) = meeting.receive(&conn, &m, now_ms()) {
+                            hub::publish(&st, event).await;
+                        }
+                    }
                     Some("ping") => {
                         let _ = sqlx::query("update chat_online set seen_at = $2 where conn_id = $1").bind(&conn.id).bind(now_ms()).execute(&st.db).await;
                     }

@@ -27,6 +27,8 @@ import { parsePairs, tableOptionsSlice, useStoreSlice } from "../state/slices";
 import { Spring, Spring2D, presets } from "../physics/spring";
 import { countRender } from "../state/renders";
 import { startCarry, type Carry } from "../lib/carry";
+import { carriesInFlow, flowCarryEnd, flowHover, flowLand, leaveSide, liftToFront, pointerIn } from "../lib/flowCarry";
+import { setResizing } from "../state/store";
 import { modHeld, putInUse } from "../lib/cardUse";
 import { keys } from "../lib/keys";
 import { useUi } from "../state/ui";
@@ -182,15 +184,18 @@ export const MapView = memo(function MapView({ map: meta, framePos, isActive, ge
     if (!dragRef.current.active) pos.to(framePos.x, framePos.y);
   }, [framePos.x, framePos.y, pos]);
 
-  const dragRef = useRef({ active: false, moved: false, startX: 0, startY: 0, origX: 0, origY: 0, carry: null as Carry | null });
+  const dragRef = useRef({ active: false, moved: false, fromFlow: false, startX: 0, startY: 0, origX: 0, origY: 0, carry: null as Carry | null });
 
   const onHeaderPointerDown = useCallback(
     (e: React.PointerEvent) => {
       if (e.button !== 0) return;
       if ((e.target as HTMLElement).closest("button, select")) return;
       e.stopPropagation();
-      if (!meta.float) setObjectFloat(meta.id, true); // grabbing undocks it
       const d = dragRef.current;
+      // in an organized section it stays in the flow while carried (lib/flowCarry.ts); anywhere else grabbing undocks it
+      d.fromFlow = carriesInFlow(meta.id);
+      if (!meta.float && !d.fromFlow) setObjectFloat(meta.id, true);
+      if (!d.fromFlow) liftToFront(meta.id);
       d.active = true;
       d.moved = false;
       d.startX = e.clientX;
@@ -210,6 +215,13 @@ export const MapView = memo(function MapView({ map: meta, framePos, isActive, ge
       if (!d.active) return;
       if (!d.moved && Math.hypot(e.clientX - d.startX, e.clientY - d.startY) >= 4) {
         d.moved = true;
+        // off a side of a Flow section it is a card of the flow again, carried from where it stood
+        const off = leaveSide(meta.id);
+        if (off) {
+          d.origX = off.x;
+          d.origY = off.y;
+          pos.set(off.x, off.y);
+        }
         // out of its section, it lifts out and can land in another (lib/carry.ts)
         const anchor = rootRef.current;
         const card = anchor?.querySelector<HTMLElement>(".map-card");
@@ -217,9 +229,12 @@ export const MapView = memo(function MapView({ map: meta, framePos, isActive, ge
       }
       if (d.carry?.move(e.clientX, e.clientY)) return;
       const s = getScale();
-      pos.to(d.origX + (e.clientX - d.startX) / s, d.origY + (e.clientY - d.startY) / s);
+      const nx = d.origX + (e.clientX - d.startX) / s;
+      const ny = d.origY + (e.clientY - d.startY) / s;
+      if (d.fromFlow && d.moved) flowHover(meta.id, nx, ny, pointerIn(rootRef.current, e.clientX, e.clientY));
+      pos.to(nx, ny);
     },
-    [pos, getScale],
+    [pos, getScale, meta.id],
   );
   const onHeaderPointerUp = useCallback((e: React.PointerEvent) => {
     const d = dragRef.current;
@@ -228,8 +243,15 @@ export const MapView = memo(function MapView({ map: meta, framePos, isActive, ge
     rootRef.current?.classList.remove("dragging");
     const carry = d.carry;
     d.carry = null;
+    const flowTo = d.fromFlow ? flowCarryEnd(meta.id) : null;
     if (carry && (e.type === "pointercancel" ? (carry.cancel(), false) : carry.end(e.clientX, e.clientY))) {
       pos.set(d.origX, d.origY);
+      return;
+    }
+    if (d.fromFlow) {
+      // into the flow, at the place it was carried to (or back to its own); it glides into its slot
+      const rest = flowLand(meta.id, d.moved && flowTo && e.type !== "pointercancel" ? true : false) ?? { x: d.origX, y: d.origY };
+      pos.to(rest.x, rest.y);
       return;
     }
     moveMap(meta.id, pos.x.goal, pos.y.goal);
@@ -240,6 +262,7 @@ export const MapView = memo(function MapView({ map: meta, framePos, isActive, ge
   const onResizeDown = useCallback(
     (e: React.PointerEvent) => {
       e.stopPropagation();
+      setResizing(meta.id);
       const d = resizeRef.current;
       d.active = true;
       d.startX = e.clientX;
@@ -267,6 +290,7 @@ export const MapView = memo(function MapView({ map: meta, framePos, isActive, ge
   );
   const onResizeUp = useCallback(() => {
     resizeRef.current.active = false;
+    setResizing(null);
   }, []);
 
   // ----- maplibre init -----
@@ -615,6 +639,7 @@ export const MapView = memo(function MapView({ map: meta, framePos, isActive, ge
           </button>
         </div>
 
+        <i className="rim-glow" aria-hidden />
         <div
           className="map-resize"
           onPointerDown={onResizeDown}

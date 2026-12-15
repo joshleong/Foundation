@@ -48,11 +48,11 @@ export function lendToken(t: string) {
 
 /** the bot token: one an admin stored in ChatForm's Slack guide (sealed, bridgesecrets.ts), else .env's, else the app's lent one */
 function token() {
-  return storedSecret("SLACK_BOT_TOKEN") || process.env.SLACK_BOT_TOKEN || lent;
+  return storedSecret("SLACK_BOT_TOKEN") || process.env.SLACK_BOT_TOKEN?.trim() || lent;
 }
 export const slackBotToken = () => token();
 /** where the bot token comes from, for ChatForm's Slack card (never the token) */
-export const slackTokenSource = (): "stored" | "env" | "app" | null => (storedSecret("SLACK_BOT_TOKEN") ? "stored" : process.env.SLACK_BOT_TOKEN ? "env" : lent ? "app" : null);
+export const slackTokenSource = (): "stored" | "env" | "app" | null => (storedSecret("SLACK_BOT_TOKEN") ? "stored" : process.env.SLACK_BOT_TOKEN?.trim() ? "env" : lent ? "app" : null);
 /** the token changed: what was cached about it goes */
 export function forgetSlackStatus() {
   statusCache = null;
@@ -155,12 +155,13 @@ export async function listChannels(): Promise<SlackChannel[]> {
 
 const channelCache = new Map<string, { at: number; value: SlackChannel }>();
 
-export async function channelInfo(id: string): Promise<SlackChannel> {
+export async function channelInfo(id: string, fresh = false): Promise<SlackChannel> {
   const hit = channelCache.get(id);
-  if (hit && Date.now() - hit.at < 5 * 60_000) return hit.value;
-  const r = await call<{ channel: { id: string; name: string; is_private: boolean; is_member: boolean; num_members?: number; topic?: { value: string } } }>("conversations.info", { channel: id });
+  if (!fresh && hit && Date.now() - hit.at < 5 * 60_000) return hit.value;
+  const r = await call<{ channel: { id: string; name: string; is_private: boolean; is_member?: boolean; is_im?: boolean; is_mpim?: boolean; is_archived?: boolean; num_members?: number; topic?: { value: string } } }>("conversations.info", { channel: id });
   const c = r.channel;
-  const value = { id: c.id, name: c.name, private: c.is_private, member: c.is_member, members: c.num_members, topic: c.topic?.value || undefined };
+  const member = !c.is_im && !c.is_mpim && !c.is_archived && (c.is_member ?? (await listChannels()).some((ch) => ch.id === id && ch.member));
+  const value = { id: c.id, name: c.name, private: c.is_private, member, members: c.num_members, topic: c.topic?.value || undefined };
   channelCache.set(id, { at: Date.now(), value });
   return value;
 }
@@ -241,13 +242,37 @@ export async function channelHistory(channel: string, limit = 40, fresh = false)
 
 // ---------- writing (people only: these go out under a person's name) ----------
 
-export async function postMessage(channel: string, text: string, as: { name: string }, meta: Record<string, unknown> = {}): Promise<{ ts: string }> {
+type SlackRecipient = { id: string; name: string; real_name?: string; is_bot?: boolean; deleted?: boolean; is_app_user?: boolean; is_stranger?: boolean };
+const person = (u: SlackRecipient) => /^U[A-Z0-9]{5,30}$/.test(u.id) && u.id !== "USLACKBOT" &&
+  !u.is_app_user && !u.is_bot && !u.deleted && !u.is_stranger;
+
+/** Only the fields a person needs to identify an invitation recipient. */
+export async function slackPeople() {
+  const people: { id: string; label: string }[] = [];
+  let cursor: string | undefined;
+  for (let page = 0; page < 5; page++) {
+    const result = await call<{ members: SlackRecipient[]; response_metadata?: { next_cursor?: string } }>("users.list", { limit: 200, cursor });
+    for (const u of result.members.filter(person)) {
+      people.push({ id: u.id, label: u.real_name ? u.real_name + " (@" + u.name + ")" : "@" + u.name });
+    }
+    cursor = result.response_metadata?.next_cursor;
+    if (!cursor) break;
+  }
+  return people.sort((a,b) => a.label.localeCompare(b.label));
+}
+
+export async function isSlackPerson(id: string) {
+  const { user } = await call<{ user: SlackRecipient }>("users.info", { user: id });
+  return user.id === id && person(user);
+}
+
+export async function postMessage(channel: string, text: string, as: { name: string }, meta: Record<string, unknown> = {}, { join = true, asBot = false } = {}): Promise<{ ts: string }> {
   const clean = text.trim().slice(0, 3800);
   if (!clean) throw new SlackError("empty", "say something");
   const msg = {
     channel,
     text: clean,
-    username: `${as.name} via Foundation`,
+    ...(asBot ? {} : { username: `${as.name} via Foundation` }),
     unfurl_links: false,
     metadata: { event_type: "foundation_post", event_payload: { by: as.name, ...meta } },
   };
@@ -256,7 +281,7 @@ export async function postMessage(channel: string, text: string, as: { name: str
     r = await call<{ ts: string }>("chat.postMessage", msg, true);
   } catch (e) {
     // public channels can be joined without an invite (channels:join)
-    if (!(e instanceof SlackError) || e.code !== "not_in_channel") throw e;
+    if (!join || !(e instanceof SlackError) || e.code !== "not_in_channel") throw e;
     await call("conversations.join", { channel }, true);
     r = await call<{ ts: string }>("chat.postMessage", msg, true);
   }

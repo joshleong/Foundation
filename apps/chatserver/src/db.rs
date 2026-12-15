@@ -17,6 +17,7 @@ create table if not exists users (
   role text not null default 'member',
   created_at bigint not null
 );
+alter table users add column if not exists meeting_picture text;
 create table if not exists sessions (
   token_hash text primary key,
   user_id text not null references users(id) on delete cascade,
@@ -29,6 +30,16 @@ create table if not exists oauth_states (
   created_at bigint not null,
   expires_at bigint not null
 );
+create table if not exists meeting_consents (
+  actor text not null references users(id) on delete cascade,
+  request_id text not null,
+  state_hash text not null unique,
+  expires_at bigint not null,
+  event jsonb,
+  result text not null default 'pending',
+  primary key(actor,request_id)
+);
+create index if not exists meeting_consents_expiry on meeting_consents(expires_at);
 create table if not exists ws_tickets (
   ticket_hash text primary key,
   user_id text not null references users(id) on delete cascade,
@@ -145,6 +156,30 @@ create table if not exists chat_where (
   name text,
   seen_at bigint not null
 );
+-- A user has one WebRTC endpoint per section. Expiring presence is separate from saved notes.
+create table if not exists section_presence (
+  room text not null,
+  user_id text not null references users(id) on delete cascade,
+  client_id text not null,
+  joined_at bigint not null,
+  seen_at bigint not null,
+  mic boolean not null,
+  cam boolean not null,
+  portal jsonb,
+  primary key (room, user_id),
+  unique (room, client_id)
+);
+create index if not exists section_presence_seen on section_presence(seen_at);
+create table if not exists section_notes (
+  id bigint generated always as identity primary key,
+  room text not null,
+  user_id text not null references users(id),
+  request_id text not null,
+  body text not null,
+  created_at bigint not null,
+  unique (room, user_id, request_id)
+);
+create index if not exists section_notes_room on section_notes(room, id desc);
 "#;
 
 pub async fn migrate(db: &PgPool) -> Result<(), sqlx::Error> {

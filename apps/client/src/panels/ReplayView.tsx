@@ -21,13 +21,15 @@ import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, use
 import { createPortal } from "react-dom";
 import { motion } from "motion/react";
 import * as Y from "yjs";
-import { boardMaps, decodeTake, noteTextOf, tableCellsOf, TakePlayer, type HuddleLine, type ObjectDoc, type ReplayTimeline, type ReplayMedia, type Mood } from "@foundation/protocol";
+import { boardMaps, readTracks, decodeTake, noteTextOf, tableCellsOf, TakePlayer, type HuddleLine, type ObjectDoc, type ReplayTimeline, type ReplayMedia, type Mood } from "@foundation/protocol";
 import { api, ApiError, fetchFile } from "../lib/api";
 import { useFileSrc } from "../lib/fileSrc";
-import { CONTENT_PAD, getState, objectPixelSize, sectionFlow, liveFit, type PanelMeta } from "../state/store";
+import { meetingAudio } from "../lib/meetingAudio";
+import { MeetingAvatar } from "./MeetingAgents";
+import { PortalFace } from "./MeetingPortals";
+import { CONTENT_PAD, SECTION_HEADER, sectionBaseRect, getState, objectPixelSize, sectionFlow, liveFit, type PanelMeta } from "../state/store";
 import { activeBoard } from "../sync/board";
 import { toast, useUi } from "../state/ui";
-import { Avatar } from "../characters/Avatar";
 import { seats, useRoster } from "../characters/roster";
 import { CadPreview } from "../cad/CadPreview";
 import { MODEL_EXT } from "../cad/model";
@@ -69,20 +71,20 @@ export function loadReplay(sessionId: string, fresh = false): Promise<ReplayData
   return p;
 }
 
-function useReplay(sessionId: string | undefined): { data: ReplayData | null; why: string | null; locked: boolean } {
+function useReplay(sessionId: string | undefined, fresh = false): { data: ReplayData | null; why: string | null; locked: boolean } {
   const [s, setS] = useState<{ data: ReplayData | null; why: string | null; locked: boolean }>({ data: null, why: null, locked: false });
   useEffect(() => {
     if (!sessionId) return;
     let on = true;
     setS({ data: null, why: null, locked: false });
-    loadReplay(sessionId).then(
+    loadReplay(sessionId, fresh).then(
       (data) => on && setS({ data, why: null, locked: false }),
       (e: Error) => on && setS({ data: null, why: e.message, locked: e instanceof ApiError && (e.status === 404 || e.status === 403) }),
     );
     return () => {
       on = false;
     };
-  }, [sessionId]);
+  }, [sessionId, fresh]);
   return s;
 }
 
@@ -322,6 +324,31 @@ function SyncedVideo({ m, register }: { m: ReplayMedia; register: (id: string, e
   return <video ref={(el) => register(m.fileId, el, m)} src={src} preload="auto" playsInline data-rp-video={m.person} data-rp-offset={m.offset} />;
 }
 
+/** The recording owns this sound. Scrubbing, replay and rate changes never run a synthesizer. */
+function RecordedVoice({ line, offset, clock }: { line: HuddleLine; offset: number; clock: Clock }) {
+  const ref = useRef<HTMLAudioElement>(null);
+  useEffect(() => {
+    const el = ref.current!;
+    const sync = () => {
+      const t = (clock.t - offset) / 1000;
+      if (!clock.playing || t < 0 || t >= el.duration) return el.pause();
+      if (!el.readyState) return;
+      if (Math.abs(el.currentTime - t) > 0.25) el.currentTime = t;
+      el.playbackRate = clock.speed;
+      if (el.paused) void el.play().catch(() => {});
+    };
+    el.onloadeddata = sync;
+    const release = meetingAudio(el, line.id, sync, () => el.pause());
+    const off = clock.subscribe(sync);
+    return () => {
+      off();
+      el.onloadeddata = null;
+      release();
+    };
+  }, [clock, offset, line.id]);
+  return <audio ref={ref} data-rp-voice={line.speaker} />;
+}
+
 /** the session's people and agents at the clock's time: a tile each, a shared screen large */
 export function Stage({ clock, timeline, sound, small = false, srcFor }: { clock: Clock; timeline: ReplayTimeline; sound: boolean; small?: boolean; srcFor?: (m: ReplayMedia) => ReplayMedia }) {
   useClock(clock, 200);
@@ -335,6 +362,9 @@ export function Stage({ clock, timeline, sound, small = false, srcFor }: { clock
   useVideoSync(clock, videos, sound);
   const media = timeline.media.map((m) => (srcFor ? srcFor(m) : m));
   const at = timeline.session.startedAt + clock.t;
+  const clips = useMemo(() => timeline.lines.filter((l) => l.audio).reverse(), [timeline]);
+  const currentVoice = clips.find((l) => l.at <= at);
+  const clip = sound && currentVoice;
   const covering = (m: ReplayMedia) => clock.t >= m.offset && clock.t <= m.offset + (m.endedAt - m.startedAt);
   const saying = (who: string) => timeline.lines.some((l) => l.speaker === who && l.source !== "system" && at >= l.at && at <= l.at + sayMs(l));
   const screen = media.find((m) => m.kind === "screen" && covering(m));
@@ -359,12 +389,12 @@ export function Stage({ clock, timeline, sound, small = false, srcFor }: { clock
     );
   });
   const agents = timeline.agents.map((a) => {
-    const talking = saying(a);
+    const talking = !people.length && clips.length ? currentVoice?.speaker === a && clock.playing : saying(a);
     const mood: Mood = talking ? "talking" : "idle";
     return (
       <div key={a} className={`rp-tile is-agent${talking ? " is-saying" : ""}`} data-rp-agent={a} data-mood={mood}>
         <div className="rp-agent-figure">
-          <Avatar character={chars[a]} mood={mood} framing="bust" />
+          <MeetingAvatar name={a} character={chars[a]} mood={mood} />
         </div>
         <span className="rp-name">
           <span className="rp-agent-mark">Agent</span>
@@ -375,6 +405,7 @@ export function Stage({ clock, timeline, sound, small = false, srcFor }: { clock
   });
   return (
     <div className={`rp-stage${screen ? " is-sharing" : ""}${small ? " is-small" : ""} n-${Math.min(6, people.length + timeline.agents.length)}`} data-rp-stage>
+      {clip && <RecordedVoice line={clip} clock={clock} offset={clip.at - timeline.session.startedAt} />}
       {screen && (
         <div className="rp-screen">
           <SyncedVideo m={screen} register={register} />
@@ -509,7 +540,9 @@ export function flowOf(objects: ObjectDoc[], availW: number, host?: string): Map
 const GLYPH: Record<string, string> = { note: "▤", table: "⊞", map: "◍", image: "▨", video: "▶", file: "▯", huddle: "◐", app: "◳", link: "↗", machine: "▣", agent: "✦", replay: "◷", chat: "#", grid: "▦" };
 
 /** one card as it was: a note's words, a table's cells, a picture, a CAD file's still; anything else its mark and name */
-function OldCard({ o, doc }: { o: ObjectDoc; doc: Y.Doc }) {
+function OldCard({ o, doc, moment }: { o: ObjectDoc; doc: Y.Doc; moment?: MeetingMoment }) {
+  if (moment && o.kind === "panel" && o.panel === "huddle" && [o.id, o.transcriptOf].includes(moment.timeline.session.huddleId))
+    return <PastMeeting moment={moment} transcript={!!o.transcriptOf} />;
   if (o.kind === "note") {
     // as the grid drew it: the live note's formatted side (renderMarkdown, which escapes the text first), its size
     // and whether it stands on its paper, on the live card's own classes; read-only
@@ -586,8 +619,41 @@ function OldNote({ o }: { o: Extract<ObjectDoc, { kind: "media" }> }) {
   );
 }
 
+type MeetingMoment = { timeline: ReplayTimeline; at: number };
+
+/** A recording never subscribes to the live room or today's transcript. */
+function PastMeeting({ moment: { timeline, at }, transcript }: { moment: MeetingMoment; transcript: boolean }) {
+  const roster = useRoster();
+  const chars = useMemo(() => seats(roster, timeline.agents), [roster, timeline.agents]);
+  const lines = timeline.lines.filter((l) => l.at <= at && l.source !== "system");
+  if (transcript) return <div className="rp-card meeting-past">
+    <strong>Transcript · {timeline.session.name}</strong>
+    {lines.slice(-5).map((l) => <p key={l.id}><b>{l.speaker}</b> {l.text}</p>)}
+    {!lines.length && <p>Waiting for the first line…</p>}
+  </div>;
+  const agents = new Set<string>();
+  for (const e of timeline.events) {
+    if (!e.by || e.at > at) continue;
+    if (e.type === "agent-in") agents.add(e.by);
+    if (e.type === "agent-out") agents.delete(e.by);
+  }
+  const last = lines.at(-1);
+  const speaking = last && at < last.at + sayMs(last) ? last.speaker : null;
+  return <div className="rp-card meeting-past">
+    <strong>{timeline.session.name}</strong>
+    <div className="meeting-past-people">
+      {[...timeline.people, ...agents].map((name, i) => <div key={i} className={speaking === name ? "is-saying" : ""}>
+        {agents.has(name)
+          ? <MeetingAvatar name={name} character={chars[name]} mood={speaking === name ? "talking" : "idle"} />
+          : <Portrait name={name} size={48} />}
+        <span>{name}</span>
+      </div>)}
+    </div>
+  </div>;
+}
+
 /** the cards of a section in a rebuilt document, at their places; they move on short springs between moments */
-export function OldCards({ doc, sectionId, availW, skip, cursors, origin }: { doc: Y.Doc; sectionId: string; availW: number; skip?: (o: ObjectDoc) => boolean; cursors?: ReturnType<TakePlayer["cursorsAt"]>; origin?: { x: number; y: number; fit: number } }) {
+export function OldCards({ doc, sectionId, availW, skip, cursors, origin, moment }: { doc: Y.Doc; sectionId: string; availW: number; skip?: (o: ObjectDoc) => boolean; cursors?: ReturnType<TakePlayer["cursorsAt"]>; origin?: { x: number; y: number; fit: number }; moment?: MeetingMoment }) {
   const m = boardMaps(doc);
   const sec = m.sections.get(sectionId);
   const objects = [...m.objects.values()].filter((o) => o.sectionId === sectionId && !(o.kind === "panel" && o.panel === "replay") && !skip?.(o));
@@ -599,7 +665,7 @@ export function OldCards({ doc, sectionId, availW, skip, cursors, origin }: { do
         const { w, h } = objectPixelSize(o as never);
         return (
           <motion.div key={o.id} className="rp-slot" initial={false} animate={{ x: CONTENT_PAD + p.x, y: CONTENT_PAD + p.y }} transition={{ type: "spring", stiffness: 420, damping: 38 }} style={{ width: w, height: h }} data-rp-obj={o.id}>
-            <OldCard o={o} doc={doc} />
+            <OldCard o={o} doc={doc} moment={moment} />
           </motion.div>
         );
       })}
@@ -617,6 +683,16 @@ export function OldCards({ doc, sectionId, availW, skip, cursors, origin }: { do
           y = (c.y - origin.y) / origin.fit;
         }
         if (x === undefined || y === undefined || x < 0 || y < 0) return null;
+        if (c.portal) {
+          return (
+            <motion.div key={`face-${c.n}-${i}`} className="rp-slot" data-rp-portal={c.n} data-mode={c.portal} initial={false}
+              animate={{ x, y }} transition={{ type: "spring", stiffness: 300, damping: 30 }} style={{ pointerEvents: "none" }}>
+              <div style={{ transform: c.portal === "pin" ? "translate(-50%, -50%)" : "translate(var(--space-6), -100%)" }}>
+                <PortalFace mode={c.portal} face={{ name: c.n }} />
+              </div>
+            </motion.div>
+          );
+        }
         return (
           <motion.span key={`${c.n}${i}`} className={`rp-cursor${c.a ? " is-agent" : ""}`} initial={false} animate={{ x, y }} transition={{ type: "spring", stiffness: 300, damping: 30 }} style={c.c && !c.a ? { color: c.c } : undefined} data-rp-cursor={c.n}>
             <svg width="16" height="16" viewBox="0 0 16 16" aria-hidden>
@@ -671,6 +747,14 @@ function TakeView({ clock, timeline, takeId, player, data }: { clock: Clock; tim
   }
   const fit = Math.min(1, (w - 2) / extW, 480 / extH);
   void data;
+  // The recorded section is fitted to a smaller box. Project its world points onto that drawing.
+  const sections = boardMaps(at.doc).sections;
+  const sec = sections.get(take.section);
+  const tracks = sec?.parent ? sections.get(sec.parent)?.grid : readTracks(at.doc);
+  const rect = sec && Array.isArray(tracks?.cols) && Array.isArray(tracks?.rows) ? sectionBaseRect(tracks, sec) : null;
+  const origin = rect && rect.w > 2 && rect.h > SECTION_HEADER + 2
+    ? { x: rect.x + 1, y: rect.y + SECTION_HEADER + 1, fit: Math.min((rect.w - 2) / extW, (rect.h - SECTION_HEADER - 2) / extH) }
+    : undefined;
   return (
     <section className="rp-take" aria-label={`${take.boardName} as it was`} data-rp-take={take.id}>
       <header className="rp-take-head">
@@ -682,14 +766,18 @@ function TakeView({ clock, timeline, takeId, player, data }: { clock: Clock; tim
           as it was at {clockText(clock.t)} · {take.updates} {take.updates === 1 ? "change" : "changes"} kept
         </span>
         <span className="rp-gap" />
-        <button className="f-pill" onClick={() => goToCard(take.board, take.section ?? "")}>
+        <button className="f-pill" onClick={(e) => {
+          e.currentTarget.closest("dialog")?.close();
+          goToCard(take.board, take.section ?? "");
+        }}>
           Open the grid
         </button>
       </header>
       {take.truncated && <p className="rp-note is-warn">{take.truncated}.</p>}
       <div ref={box} className="rp-take-box" style={{ height: Math.ceil(extH * fit) + 2 }} data-rp-section={take.section} data-rp-count={objects.length}>
         <div className="rp-take-content" style={{ transform: `scale(${fit})` }}>
-          <OldCards doc={at.doc} sectionId={take.section} availW={availW} cursors={at.cursors} />
+          <OldCards doc={at.doc} sectionId={take.section} availW={availW} cursors={at.cursors} origin={origin}
+            moment={{ timeline, at: timeline.session.startedAt + clock.t }} />
         </div>
       </div>
     </section>
@@ -698,24 +786,32 @@ function TakeView({ clock, timeline, takeId, player, data }: { clock: Clock; tim
 
 // ---------- the session's replay (the Huddles tab) ----------
 
-export function SessionReplay({ sessionId }: { sessionId: string }) {
-  const { data, why, locked } = useReplay(sessionId);
+export function SessionReplay({ sessionId, readOnly = false, autoPlay = false }: { sessionId: string; readOnly?: boolean; autoPlay?: boolean }) {
+  // A meeting can still be receiving its last uploads when someone opens history.
+  const { data, why, locked } = useReplay(sessionId, readOnly);
   if (!data) return <div className="rp-wrap">{why ? <p className="rp-note">{locked ? "This session isn't one you can replay." : why}</p> : <p className="rp-note">Opening the replay…</p>}</div>;
-  return <SessionReplayView data={data} />;
+  return <SessionReplayView data={data} still={readOnly} autoPlay={autoPlay} />;
 }
 
 /** the whole replay, from data in hand (the design page hands it fixtures) */
-export function SessionReplayView({ data, srcFor, onClock, still }: { data: ReplayData; srcFor?: (m: ReplayMedia) => ReplayMedia; onClock?: (c: Clock) => void; still?: boolean }) {
+export function SessionReplayView({ data, srcFor, onClock, still, autoPlay }: { data: ReplayData; autoPlay?: boolean; srcFor?: (m: ReplayMedia) => ReplayMedia; onClock?: (c: Clock) => void; still?: boolean }) {
   const { timeline } = data;
   const clock = useMemo(() => new Clock(durationOf(timeline)), [timeline]);
   useEffect(() => {
+    if (autoPlay) {
+      const first = timeline.lines.find((line) => line.audio);
+      if (first) clock.seek(Math.max(0, first.at - timeline.session.startedAt - 350));
+      clock.play();
+    }
     onClock?.(clock);
     (window as unknown as { __replayClock?: Clock }).__replayClock = clock;
     return () => clock.destroy();
-  }, [clock, onClock]);
+  }, [clock, onClock, autoPlay, timeline]);
   const [sound, setSound] = useState(true);
+  const spoken = timeline.lines.filter(l => l.audio).length;
   const [speak, setSpeak] = useState(false);
-  useSpeakAgents(clock, timeline, speak);
+  const legacySpeech = timeline.session.home === "chat" && !timeline.lines.some((l) => l.audio);
+  useSpeakAgents(clock, timeline, legacySpeech && speak && sound);
   const ui = useUi();
   const [putting, setPutting] = useState(false);
   const putClock = async (board: string, section: string | null) => {
@@ -735,15 +831,17 @@ export function SessionReplayView({ data, srcFor, onClock, still }: { data: Repl
       <div className="rp-top">
         <h3 className="rp-h">Replay</h3>
         <span className="rp-dim">
-          {timeline.media.length} {timeline.media.length === 1 ? "recording" : "recordings"} · {timeline.lines.filter((l) => l.source !== "system").length} lines · {timeline.changes.length} grid changes
+          {spoken > 0 && !timeline.media.length
+            ? <>{timeline.agents.join(" · ")} · {spoken} {spoken === 1 ? "recorded line" : "recorded lines"}</>
+            : <>{timeline.media.length} {timeline.media.length === 1 ? "recording" : "recordings"} · {timeline.lines.filter((l) => l.source !== "system").length} lines · {timeline.changes.length} grid {timeline.changes.length === 1 ? "change" : "changes"}</>}
         </span>
         <span className="rp-gap" />
         <label className="rp-check">
           <input type="checkbox" checked={sound} onChange={(e) => setSound(e.target.checked)} /> Sound
         </label>
-        <label className="rp-check">
+        {legacySpeech && <label className="rp-check">
           <input type="checkbox" checked={speak} onChange={(e) => setSpeak(e.target.checked)} /> Say agents' lines aloud
-        </label>
+        </label>}
         {!still && ui.role !== "viewer" && grids.map(([board, section]) => (
           <button key={board} className="f-pill is-accent" disabled={putting} onClick={() => void putClock(board, section)} data-rp-put={board}>
             Put the clock on its grid{grids.length > 1 ? ` · ${timeline.takes.find((t) => t.board === board)?.boardName ?? timeline.places.find((p) => p.board === board)?.boardName ?? board}` : ""}
@@ -1014,9 +1112,9 @@ function PauseGlyph() {
  * session's clock card beside it, in its section (a board write: not for a viewer). Seeing the session end
  * while the card is on screen offers it once, as a toast; nothing is added until someone presses it.
  */
-export function ReplayHere({ panel, boardId, live }: { panel: PanelMeta; boardId: string; live: boolean }) {
+export function ReplayHere({ panel, boardId, live, playReview }: { panel: PanelMeta; boardId: string; live: boolean; playReview?: (id: string) => React.ReactNode }) {
   const ui = useUi();
-  const [s, setS] = useState<{ id: string; recorded: boolean } | null>(null);
+  const [s, setS] = useState<{ id: string; recorded: boolean; review: boolean } | null>(null);
   const [busy, setBusy] = useState(false);
   const wasLive = useRef(live);
   useEffect(() => {
@@ -1025,21 +1123,24 @@ export function ReplayHere({ panel, boardId, live }: { panel: PanelMeta; boardId
       return;
     }
     let on = true;
-    api<{ sessions: Array<{ id: string; recordings?: unknown[] }> }>(`/api/huddles/${encodeURIComponent(panel.id)}?board=${encodeURIComponent(boardId)}`)
+    api<{ sessions: Array<{ id: string; recordings?: unknown[]; people: string[]; agents?: string[]; ended_at: number | null }> }>(`/api/huddles/${encodeURIComponent(panel.id)}?board=${encodeURIComponent(boardId)}`)
       .then((r) => {
         const last = r.sessions[0];
         if (!on || !last) return;
         const recorded = Boolean(last.recordings?.length);
-        setS({ id: last.id, recorded });
-        if (recorded && wasLive.current && ui.role !== "viewer") toast("The huddle was recorded: Replay here puts its clock on this section", "ok");
+        const review = !!last.ended_at && !last.people?.length && !!last.agents?.length;
+        setS({ id: last.id, recorded, review });
+        if (recorded && !review && wasLive.current && ui.role !== "viewer") toast("The huddle was recorded: Replay here puts its clock on this section", "ok");
         wasLive.current = false;
       })
       .catch(() => {});
     return () => {
       on = false;
     };
-  }, [live, panel.id, boardId]); // eslint-disable-line react-hooks/exhaustive-deps
-  if (live || !s?.recorded || ui.role === "viewer") return null;
+  }, [live, panel.id, panel.huddle?.lastEndedAt, boardId]); // eslint-disable-line react-hooks/exhaustive-deps
+  if (live || !s?.recorded) return null;
+  if (s.review && playReview) return playReview(s.id);
+  if (ui.role === "viewer") return null;
   const add = async () => {
     setBusy(true);
     try {

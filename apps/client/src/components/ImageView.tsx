@@ -23,6 +23,7 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { getState, subscribe, type MediaMeta } from "../state/store";
 import { useFileSrc } from "../lib/fileSrc";
+import { snapServerTier } from "../lib/imageCache";
 import { ProgressiveImage } from "./ProgressiveImage";
 import { pictures, stackIndex } from "../lib/mediaStack";
 import { useWayBack } from "../lib/wayBack";
@@ -45,14 +46,14 @@ export function closeImage() {
   tell();
 }
 export const imageOpen = () => openId;
-function useImageOpen(): string | null {
-  return useSyncExternalStore(
-    (fn) => {
-      subs.add(fn);
-      return () => subs.delete(fn);
-    },
-    () => openId,
-  );
+function subscribeImageView(fn: () => void) {
+  subs.add(fn);
+  return () => subs.delete(fn);
+}
+const off = () => () => {};
+const closed = () => null;
+export function useImageOpen(enabled = true): string | null {
+  return useSyncExternalStore(enabled ? subscribeImageView : off, enabled ? imageOpen : closed);
 }
 
 /** a card this view shows: a picture or a video */
@@ -282,7 +283,7 @@ function ImageView({ first }: { first: string }) {
         )}
       </div>
       <div ref={pic} className="image-view-pic" style={{ left: box.x, top: box.y, width: box.w, height: box.h }} onPointerDown={(e) => e.stopPropagation()}>
-        {media.media === "video" ? <Video src={media.src} muted={media.muted} /> : <ProgressiveImage key={seen.src} src={seen.src} alt={seen.name || "Picture"} targetWidth={2048} fit="contain" priority={0} draggable={false} className={seen.invert ? "is-invert" : undefined} onLoad={() => read(seen.src)} />}
+        {media.media === "video" ? <Video src={media.src} muted={media.muted} /> : <ProgressiveImage key={seen.src} src={seen.src} alt={seen.name || "Picture"} targetWidth={snapServerTier(box.w * (window.devicePixelRatio || 1))} fit="contain" priority={0} draggable={false} className={seen.invert ? "is-invert" : undefined} onLoad={() => read(seen.src)} />}
       </div>
       {pile.length > 1 && (
         <div className="image-view-pile" role="group" aria-label="The pictures in this pile" data-image-pile onPointerDown={(e) => e.stopPropagation()}>

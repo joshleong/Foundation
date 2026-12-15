@@ -279,8 +279,9 @@
 }
 .local-recap {
   margin: 8px 0 0;
-  padding-left: 8px;
-  border-left: 2px solid var(--color-line-strong);
+  padding: 6px 8px;
+  border-radius: var(--radius-paper);
+  background: var(--color-raise);
   color: var(--color-mist);
   font-size: var(--text-12);
   display: -webkit-box;

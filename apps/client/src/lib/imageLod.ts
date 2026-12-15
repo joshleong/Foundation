@@ -23,6 +23,7 @@ import {
   cachedTiersFor,
   isLocalDataUrl,
   isServerImagePath,
+  needsMediumPreview,
   peekCachedImage,
   peekExactImage,
   putCachedImage,
@@ -134,8 +135,8 @@ export async function loadImageTier(src: string, requestedTier: ImageTier, opts:
     });
   }
   if (tier !== "orig") {
-    const l2Orig = await readL2Image(src, "orig");
-    if (l2Orig && l2Orig.natural && l2Orig.natural[0] > 0 && l2Orig.natural[0] <= tier) {
+    const l2Orig = await readL2Image(src, "orig", undefined, tier);
+    if (l2Orig) {
       return putCachedImage(src, "orig", {
         blob: l2Orig.blob,
         bytes: l2Orig.bytes,
@@ -236,11 +237,11 @@ export interface ProgressiveLoadOptions extends LoadTierOptions {
 }
 
 /**
- * Progressive two-step image load:
+ * Progressive image load:
  *  - Instant L1 hit if already cached at `>= targetTier` (zero flicker).
  *  - Instant cached lower tier if present in L1 while upgrading to `targetTier`.
  *  - On cold load of a server image, fetches tiny `w=64` micro-preview in parallel
- *    with `targetTier` so the real image composition appears in ~20 ms.
+ *    with `targetTier`, then use the prewarmed 512 tier if the large image is still in flight.
  */
 export async function loadProgressiveImage(
   src: string,
@@ -278,28 +279,29 @@ export async function loadProgressiveImage(
 
   if (opts.signal?.aborted) return null;
 
-  // 3. Cold load: fire w=64 micro-preview in parallel with targetTier when no placeholder is shown yet
+  // 3. The server only resizes JPEG/PNG. Asking for two tiers of WebP/AVIF downloads two originals.
   const wantPreview =
     opts.preview !== false &&
-    !cached &&
     !noLod &&
     effectiveTier !== 64 &&
     supportsServerResize(src) &&
+    !/\.(webp|avif)(\?|#|$)/i.test(opts.name ?? src) &&
     !isSkippableImage(src, opts.name);
 
-  let targetDone = false;
-
+  const previews = new AbortController();
+  const stop = () => previews.abort();
+  const preview = async () => {
+    const options = { name: opts.name, distance: opts.distance, signal: previews.signal };
+    const micro = cached ?? await loadImageTier(src, PREVIEW_WIDTH, { ...options, priority: opts.priority ?? 0 });
+    if (!micro || previews.signal.aborted) return;
+    if (!cached) opts.onStage?.(micro, false);
+    if (!needsMediumPreview(effectiveTier, micro, opts.priority ?? 0)) return;
+    const medium = await loadImageTier(src, 512, { ...options, priority: 1 });
+    if (medium && !previews.signal.aborted) opts.onStage?.(medium, false);
+  };
   if (wantPreview) {
-    void loadImageTier(src, PREVIEW_WIDTH, {
-      name: opts.name,
-      priority: opts.priority ?? 0,
-      distance: opts.distance,
-      signal: opts.signal,
-    }).then((previewEntry) => {
-      if (!targetDone && !opts.signal?.aborted && previewEntry) {
-        opts.onStage?.(previewEntry, false);
-      }
-    });
+    opts.signal?.addEventListener("abort", stop, { once: true });
+    void preview();
   }
 
   const finalEntry = await loadImageTier(src, effectiveTier, {
@@ -309,7 +311,8 @@ export async function loadProgressiveImage(
     signal: opts.signal,
   });
 
-  targetDone = true;
+  opts.signal?.removeEventListener("abort", stop);
+  stop();
   if (finalEntry && !opts.signal?.aborted) {
     opts.onStage?.(finalEntry, true);
   }

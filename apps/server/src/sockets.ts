@@ -34,14 +34,11 @@ import { one, run } from "./db.ts";
 import { CLOSE_TOO_OLD, clientTooOld } from "./clientversion.ts";
 import { HttpError, type Req } from "./http.ts";
 import { attachConnection, boardEpoch, syncAccess } from "./boards.ts";
-import { attachHuddle } from "./huddles.ts";
+import { attachHuddle, attachMeetingGuest } from "./huddles.ts";
 import { attachChat, CHAT_SOCKET_PATH, chatSocketIsPerson } from "./chatsock.ts";
 import { attachTerminal } from "./machines.ts";
 import { attachDesktop } from "./machinedesktop.ts";
 import { attachVmConsole } from "./localvms.ts";
-import { attachRemoteScreen } from "./tailnet.ts";
-import { localFeatureAllowed } from "./hosted.ts";
-import { isLocalRequest } from "./network.ts";
 import { portTarget, relayUpgrade } from "./machineshare.ts";
 import { canSeeBoard } from "./members.ts";
 import { canWrite } from "./roles.ts";
@@ -57,13 +54,12 @@ const HUDDLE = new RegExp(`^/huddle/(${ID})/(${ID})$`);
 const TTY = new RegExp(`^/machines/(${ID})/(${ID})/tty$`);
 const VNC = new RegExp(`^/machines/(${ID})/(${ID})/vnc$`);
 const VM_CONSOLE = new RegExp(`^/vms/(${ID})/(${ID})/vnc$`);
-const REMOTE_SCREEN = new RegExp(`^/remotes/(${ID})/(${ID})/vnc$`);
 
 /** the board a socket path belongs to, or null if it isn't one of ours */
 export function socketBoard(path: string): string | null {
   // ChatForm's one socket: the reserved board "chat" (open to everyone signed in); chat.ts decides what each event reaches
   if (path === CHAT_SOCKET_PATH) return "chat";
-  return (SYNC.exec(path) ?? HUDDLE.exec(path) ?? TTY.exec(path) ?? VNC.exec(path) ?? VM_CONSOLE.exec(path) ?? REMOTE_SCREEN.exec(path))?.[1] ?? null;
+  return (SYNC.exec(path) ?? HUDDLE.exec(path) ?? TTY.exec(path) ?? VNC.exec(path) ?? VM_CONSOLE.exec(path))?.[1] ?? null;
 }
 
 /** `POST /api/ws-ticket { path }`: a one-time ticket for that one socket */
@@ -182,16 +178,6 @@ export function handleUpgrade(wss: WebSocketServer, rawReq: IncomingMessage, soc
     wss.handleUpgrade(req, socket, head, (ws) => attachVmConsole(nativeVm[1], nativeVm[2], ws, who.user));
     return;
   }
-  // a tailnet computer's screen (tailnet.ts): a person who can edit the board, at the server's computer (network.ts
-  // refuses it from anywhere else first; asked again here so this file holds on its own)
-  const remote = REMOTE_SCREEN.exec(url.pathname);
-  if (remote) {
-    if (!who || !canSeeBoard(who.user, remote[1]) || !machineInput(who, remote[1]) || !isLocalRequest(req) || !localFeatureAllowed("remotes")) {
-      socket.write("HTTP/1.1 403 Forbidden\r\n\r\n"); socket.destroy(); return;
-    }
-    wss.handleUpgrade(req, socket, head, (ws) => void attachRemoteScreen(remote[1], remote[2], ws, who.user));
-    return;
-  }
   // ChatForm (chatsock.ts): a person's socket speaks as that person, anything else as an agent
   if (url.pathname === CHAT_SOCKET_PATH) {
     if (!who) {
@@ -217,7 +203,14 @@ export function handleUpgrade(wss: WebSocketServer, rawReq: IncomingMessage, soc
   // a channel's huddle seats people only (huddles.ts decides)
   const huddlePerson = Boolean(who?.person);
   if (hm && user && canSeeBoard(user, hm[1])) {
-    wss.handleUpgrade(req, socket, head, (ws) => attachHuddle(hm[1], hm[2], ws, user, req.query.get("send") === "1", huddlePerson));
+    wss.handleUpgrade(req, socket, head, (ws) => {
+      const parent = req.query.get("guestOf");
+      if (parent !== null) return attachMeetingGuest(hm[1], hm[2], ws, user, parent, huddlePerson);
+      attachHuddle(hm[1], hm[2], ws, user, req.query.get("send") === "1", huddlePerson, undefined, {
+        sessionMedia: req.query.get("sessionMedia") === "1",
+        canRecord: huddlePerson && canWrite(user.id, hm[1]),
+      });
+    });
     return;
   }
   // a machine card's shared terminal: a person who can edit types; viewers, agents and the service token watch

@@ -34,9 +34,15 @@ import {
   setActiveSection,
   setObjectPlace,
   setSectionChrome,
-  setSectionFree,
+  setSectionMode,
+  setObjectSide,
+  sideOf,
+  modeOf,
+  sectionById,
   type AnyObject,
 } from "../state/store";
+import type { SectionMode } from "@foundation/protocol";
+import { SECTION_MODE_INFO } from "../lib/sectionModes";
 import { setUi } from "../state/ui";
 
 export type ToolId = "note" | "text" | "table" | "map" | "media" | "voice" | "app" | "slack" | "huddle";
@@ -78,7 +84,9 @@ export const GRID_TOOLS: Record<ToolId, GridTool> = {
 export const TOOL_IDS = Object.keys(GRID_TOOLS) as ToolId[];
 
 /** what the bar holds until a person changes it */
-export const DEFAULT_BAR: ToolId[] = ["note", "text", "table", "media", "map", "app", "slack"];
+// a Text is not on it (2026-12-12, Josh: "I don't think it should be a top level item on the bottom bar, but something in
+// the context menu"): it is on the section's right-click, and a person can still put it on their bar
+export const DEFAULT_BAR: ToolId[] = ["note", "table", "media", "map", "app", "slack"];
 
 // ---------------------------------------------------------------- this person's bar, kept on this computer
 
@@ -139,8 +147,8 @@ export interface ToolPlace {
   sectionId: string;
   objectId: string | null;
   viewer: boolean;
-  /** the section in use is free-floating (Section.free), its host app, if it has one, and whether it is a grid of sections */
-  free?: boolean;
+  /** the mode of the section in use (protocol SectionDoc.mode), and whether an app fills it */
+  mode?: SectionMode;
   hosted?: boolean;
 }
 export interface PlaceTool {
@@ -165,9 +173,17 @@ export function contextTools(p: ToolPlace): PlaceTool[] {
   const o = p.level === "object" && p.objectId ? getObject(p.objectId) : null;
   if (o && !p.far) {
     const id = o.id;
+    // a single card is set apart from the others only in a Grid section; in Flow it is pinned to a side instead
+    const mode = modeOf(sectionById(o.sectionId));
     const lies = cardPlace(o);
+    const side = sideOf(o);
     const out: PlaceTool[] = [];
-    if (!p.viewer && !o.pinned && lies !== null)
+    if (!p.viewer && !o.pinned && mode === "flow")
+      out.push(
+        { id: "pin-left", label: side === "left" ? "Unpin from the left: back into the flow" : "Pin left: at the section's left edge while the rest scrolls", glyph: "◧", on: side === "left", run: () => setObjectSide(id, side === "left" ? null : "left") },
+        { id: "pin-right", label: side === "right" ? "Unpin from the right: back into the flow" : "Pin right: at the section's right edge while the rest scrolls", glyph: "◨", on: side === "right", run: () => setObjectSide(id, side === "right" ? null : "right") },
+      );
+    if (!p.viewer && !o.pinned && mode === "grid")
       out.push(
         lies === "float"
           ? { id: "grid", label: "Grid: back in the section's flow", glyph: "⌗", run: () => setObjectPlace(id, "grid") }
@@ -183,10 +199,7 @@ export function contextTools(p: ToolPlace): PlaceTool[] {
     const lay: PlaceTool[] =
       p.viewer || p.hosted || isGridSection(id)
         ? []
-        : [
-            { id: "lay-grid", label: "Grid: cards make room for each other", glyph: "⌗", on: !p.free, run: () => setSectionFree(id, false) },
-            { id: "lay-free", label: "Free: cards stand where you put them and may overlap", glyph: "✥", on: !!p.free, run: () => setSectionFree(id, true) },
-          ];
+        : SECTION_MODE_INFO.map((m) => ({ id: `lay-${m.mode}`, label: m.tip, glyph: m.mark, on: (p.mode ?? "grid") === m.mode, run: () => setSectionMode(id, m.mode) }));
     return [
       ...(p.viewer ? [] : [{ id: "tools", label: "The section's tools", glyph: "≡", run: () => setSectionChrome(id) }]),
       { id: "neuron", label: "Neuron view: what flows in and out of the section", glyph: "⌬", run: () => openNeuron({ kind: "section", id }) },

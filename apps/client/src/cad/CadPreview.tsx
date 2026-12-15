@@ -19,9 +19,13 @@ import { facingShare, stage, type Picked, type Stage, type StageView } from "./s
 import { sizeText, usualUp, type CadFacts, type CadLook } from "./look";
 import { eyeOf, frameWidth, lookFrom, project, type AxisEnd, type Vec3 } from "./camera";
 import { cadHand, cadView, glideTo, gliding, moveCam, onCadView, setCadHand, stopGlide, useCadHand, useCadView } from "./view";
-import { cadNotes, dropCadNote, putCadNote, useCadNotes, useCanDraw } from "./notes";
+import { cadNotes, dropCadNote, putCadNote, reviseCadNote, useCadNotes, useCanDraw } from "./notes";
 import { keptStroke, nearLine, rounded } from "./stroke";
 import { CadGizmo } from "./CadGizmo";
+import { CadSpecSheet } from "./CadTools";
+import { CadNoteBar, CadVoicePlay, type NoteActs } from "./CadNoteBar";
+import { between3, middleOf, pinOf, says, shifted, toward } from "./move";
+import { toast } from "../state/ui";
 import { fetchFile } from "../lib/api";
 import { setActiveObject, uid } from "../state/store";
 import { inUse } from "../lib/cardUse";
@@ -86,7 +90,18 @@ export function CadPreview({
   const notes = useCadNotes(id);
   const canDraw = useCanDraw(id) && !!card;
   const tool = canDraw && hand.open === "note" ? hand.tool : "turn";
-  const words = useMemo(() => (notesOff ? NONE : notes.filter((n) => n.kind === "text")), [notes, notesOff]);
+  const said = useMemo(() => (notesOff ? NONE : notes.filter(says)), [notes, notesOff]);
+  const picked = canDraw && hand.open === "note" && !notesOff ? (notes.find((n) => n.id === hand.picked) ?? null) : null;
+  const pickedRef = useRef(picked);
+  pickedRef.current = picked;
+  /** a note being dragged: drawn moved by this much until it is let go */
+  const moving = useRef<{ id: string; by: Vec3 } | null>(null);
+  /** the notes as drawn now: one being dragged where the pointer has it */
+  const notesNow = () => {
+    const list = cadNotes(id);
+    const mv = moving.current;
+    return mv ? list.map((n) => (n.id === mv.id ? shifted(n, mv.by) : n)) : list;
+  };
 
   /** the box's own size, not as drawn: a card on a zoomed-out grid still gets a still sharp enough to zoom in on */
   const boxSize = () => {
@@ -100,7 +115,7 @@ export function CadPreview({
   const upOf = (m: Model): AxisEnd => cadView(id).up ?? usualUp(m.units);
   const seen = (m: Model): StageView => {
     const v = cadView(id);
-    return { look: lookRef.current, dark: isNight(), cam: v.cam, up: upOf(m), cut: v.cut, notes: v.notesOff ? NONE : cadNotes(id) };
+    return { look: lookRef.current, dark: isNight(), cam: v.cam, up: upOf(m), cut: v.cut, notes: v.notesOff ? NONE : notesNow(), picked: pickedRef.current?.id ?? null };
   };
 
   // ---------- at rest, and awake ----------
@@ -186,7 +201,7 @@ export function CadPreview({
   useEffect(() => {
     if (model) redraw();
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [look, notes, model]);
+  }, [look, notes, model, picked?.id]);
   useEffect(() => {
     let t = 0;
     const off = onLook(() => {
@@ -276,11 +291,28 @@ export function CadPreview({
     const { cam } = cadView(id);
     const up = upOf(m);
     const eye = eyeOf(cam, up);
-    const byId = new Map(cadNotes(id).map((n) => [n.id, n]));
+    const byId = new Map(notesNow().map((n) => [n.id, n]));
+    // the picked note's bar, over its top (what it says hangs at its end, below), kept inside the frame
+    const bar = box.current?.querySelector<HTMLElement>("[data-cad-note-bar]");
+    const pn = bar && byId.get(bar.dataset.cadNoteBar ?? "");
+    if (bar && pn) {
+      const q = project(cam, up, m.ball, w / h, middleOf(pn));
+      let top = Infinity, bottom = -Infinity;
+      for (let i = 0; i < pn.points.length; i += 3) {
+        const s = project(cam, up, m.ball, w / h, [pn.points[i], pn.points[i + 1], pn.points[i + 2]]);
+        top = Math.min(top, s.y * h);
+        bottom = Math.max(bottom, s.y * h);
+      }
+      const bw = bar.offsetWidth, bh = bar.offsetHeight;
+      const x = Math.min(w - bw - 6, Math.max(6, q.x * w - bw / 2));
+      const above = top - 14 - bh;
+      const y = above >= 6 ? above : Math.min(h - bh - 6, bottom + 14);
+      bar.style.transform = `translate(${x.toFixed(1)}px, ${y.toFixed(1)}px)`;
+    }
     const at = ([...el.children] as HTMLElement[]).flatMap((pin) => {
       const n = byId.get(pin.dataset.cadPin ?? "");
       if (!n) return [];
-      const p = project(cam, up, m.ball, w / h, n.points as Vec3);
+      const p = project(cam, up, m.ball, w / h, pinOf(n));
       const front = n.from[0] * eye[0] + n.from[1] * eye[1] + n.from[2] * eye[2];
       const share = n.on === "view" ? facingShare(n.from, eye) : front < -0.05 ? 0.35 : 1;
       const gone = p.x < 0 || p.x > 1 || p.y < 0 || p.y > 1 || share < 0.05;
@@ -311,7 +343,7 @@ export function CadPreview({
   useLayoutEffect(() => {
     placePins();
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [words, model, chosenUp]);
+  }, [said, model, chosenUp, picked]);
 
   // ---------- the pointer ----------
 
@@ -322,8 +354,13 @@ export function CadPreview({
 
   /** take off the note nearest the eraser, if one is under it */
   const eraseAt = (p: { x: number; y: number }) => {
+    const n = nearNote(p);
+    if (n) dropCadNote(id, n.id);
+  };
+  /** the note drawn nearest the pointer (within 9 px on the frame), or none */
+  const nearNote = (p: { x: number; y: number }): CadNote | null => {
     const m = modelRef.current;
-    if (!m) return;
+    if (!m) return null;
     const { w, h } = boxSize();
     const { cam } = cadView(id);
     const up = upOf(m);
@@ -339,7 +376,7 @@ export function CadPreview({
       const d = nearLine(p.x * w, p.y * h, line);
       if (d < 9 && (!best || d < best.d)) best = { n, d };
     }
-    if (best) dropCadNote(id, best.n.id);
+    return best?.n ?? null;
   };
 
   const onDown = (e: React.PointerEvent) => {
@@ -360,6 +397,11 @@ export function CadPreview({
       setField({ ...start, at: s.pick(start.x, start.y) });
       return;
     }
+    // Move: a note under the pointer is picked, and a drag carries it across the screen at its own depth
+    const grabbed = doing === "move" ? nearNote(start) : null;
+    if (doing === "move") setCadHand(id, { picked: grabbed?.id ?? null });
+    const carry = grabbed ? { note: grabbed, at: s.across(middleOf(grabbed)) } : null;
+    const from = carry?.at(start.x, start.y) ?? null;
     held.current = true;
     let last = { x: e.clientX, y: e.clientY };
     const first = doing === "pen" ? s.pick(start.x, start.y) : null;
@@ -372,6 +414,14 @@ export function CadPreview({
       const dy = ev.clientY - last.y;
       last = { x: ev.clientX, y: ev.clientY };
       if (doing === "erase") return eraseAt(frameAt(ev));
+      if (carry && from) {
+        const p = frameAt(ev);
+        const to = carry.at(p.x, p.y);
+        if (to) moving.current = { id: carry.note.id, by: between3(from, to) };
+        s.show(seen(m));
+        placePins();
+        return;
+      }
       if (first) {
         const each = ev.getCoalescedEvents?.() ?? [];
         for (const c of each.length ? each : [ev]) {
@@ -396,6 +446,10 @@ export function CadPreview({
       window.removeEventListener("pointerup", up);
       window.removeEventListener("pointercancel", up);
       held.current = false;
+      const mv = moving.current;
+      moving.current = null;
+      if (carry && mv && Math.hypot(...mv.by) > m.ball.radius * 1e-4 && ev.type === "pointerup") reviseCadNote(id, { ...carry.note, points: rounded(shifted(carry.note, mv.by).points, m.ball.radius) });
+      else if (carry) s.show(seen(m));
       if (first) {
         s.wet(null);
         const points = keptStroke(line, m.ball.radius);
@@ -424,13 +478,14 @@ export function CadPreview({
     return () => el.removeEventListener("wheel", wheel);
   }, [card, id]);
 
-  // Esc puts the pen down
+  // Esc lets the picked note go, and then puts the pen down
   useEffect(() => {
     if (!card || hand.open !== "note") return;
     const key = (e: KeyboardEvent) => {
-      if (e.key !== "Escape" || (e.target as Element | null)?.closest?.(".cad-field")) return;
+      if (e.key !== "Escape" || (e.target as Element | null)?.closest?.(".cad-field, .cad-note-bar input")) return;
       e.stopPropagation();
-      setCadHand(id, { open: null });
+      if (cadHand(id).picked) setCadHand(id, { picked: null });
+      else setCadHand(id, { open: null });
     };
     window.addEventListener("keydown", key, true);
     return () => window.removeEventListener("keydown", key, true);
@@ -448,6 +503,43 @@ export function CadPreview({
     putCadNote(id, { id: uid("cn"), kind: "text", on: f.at.on, ink: cadHand(id).ink, points: rounded(f.at.at, m.ball.radius), from: eyeOf(cadView(id).cam, upOf(m)), text: text.trim() });
   };
 
+  /** what the picked note's bar does to it */
+  const acts = (n: CadNote): NoteActs => {
+    const m = modelRef.current!;
+    const r = m.ball.radius;
+    const step = (share: number) => reviseCadNote(id, { ...n, points: rounded(shifted(n, toward(eyeOf(cadView(id).cam, upOf(m)), r, share)).points, r) });
+    return {
+      closer: () => step(0.03),
+      farther: () => step(-0.03),
+      onto: () => {
+        const s = wake();
+        if (!s) return;
+        const got = s.onto(n.points);
+        if (!got.landed) return toast("No part of the model is under it from here: turn it so the note is in front of the part", "warn");
+        reviseCadNote(id, { ...n, on: "surface", points: rounded(got.points, r) });
+      },
+      words: (text) => {
+        if (n.kind === "text" && !text) return toast("Words at a point need words: rub it out to take it away", "warn");
+        const { text: _was, ...rest } = n;
+        reviseCadNote(id, text ? { ...rest, text } : rest);
+      },
+      voice: (v) => {
+        const { voice: _was, ...rest } = n;
+        reviseCadNote(id, v ? { ...rest, voice: v } : rest);
+      },
+      drop: () => {
+        dropCadNote(id, n.id);
+        setCadHand(id, { picked: null });
+      },
+      done: () => setCadHand(id, { picked: null }),
+    };
+  };
+  const pressPin = (n: CadNote) => {
+    if (tool === "erase") dropCadNote(id, n.id);
+    else if (tool === "move") setCadHand(id, { picked: n.id });
+    else if (model) glideTo(id, lookFrom(upOf(model), n.from));
+  };
+
   return (
     <div className={`cad-view${full ? " is-full" : ""}`}>
       <div ref={box} className={`cad-stage is-${tool}${live ? " is-live" : ""}`} onPointerDown={onDown}>
@@ -455,18 +547,14 @@ export function CadPreview({
         {!still && !err && <div className="cad-loading">Reading {name}…</div>}
         {err && <div className="cad-error">{err}</div>}
         <div ref={pins} className="cad-pins">
-          {words.map((n) => (
-            <button
-              key={n.id}
-              type="button"
-              className={`cad-pin cad-over is-${n.ink}`}
-              data-cad-pin={n.id}
-              data-tip={`${n.by || "Someone"}: ${n.text}`}
-              onClick={() => (tool === "erase" ? dropCadNote(id, n.id) : model && glideTo(id, lookFrom(upOf(model), n.from)))}
-            >
-              <i aria-hidden />
-              <span>{n.text}</span>
-            </button>
+          {said.map((n) => (
+            <div key={n.id} className={`cad-pin cad-over is-${n.ink}${n.kind === "ink" ? " is-on-stroke" : ""}${n.id === picked?.id ? " is-picked" : ""}`} data-cad-pin={n.id}>
+              <button type="button" className="cad-pin-dot" aria-label={`${n.text || "Voice note"}, by ${n.by || "someone"}`} data-tip={`${n.by || "Someone"}${n.text ? `: ${n.text}` : ""}`} onClick={() => pressPin(n)} />
+              <span onClick={() => pressPin(n)}>
+                {n.text && <b>{n.text}</b>}
+                {n.voice && <CadVoicePlay voice={n.voice} />}
+              </span>
+            </div>
           ))}
         </div>
         {field && (
@@ -485,6 +573,8 @@ export function CadPreview({
             }}
           />
         )}
+        {full && model && <CadSpecSheet ext={/\.([a-z0-9]+)$/i.exec(name)?.[1]?.toUpperCase() ?? "CAD"} facts={{ size: { x: model.size.x, y: model.size.y, z: model.size.z }, units: model.units, triangles: model.triangles }} look={look} up={chosenUp ?? usualUp(model.units)} />}
+        {picked && model && <CadNoteBar key={picked.id} note={picked} acts={acts(picked)} />}
         {card && model && <CadGizmo card={id} up={chosenUp ?? usualUp(model.units)} box={model.box} aspect={aspect} />}
       </div>
       {full && dock && <div className="cad-dock">{dock}</div>}

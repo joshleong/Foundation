@@ -21,7 +21,9 @@ import type { ReviewDoc, ReviewEvent } from "./reviews.ts";
 import type { CadNote } from "./cadnotes.ts";
 import type { CheckItem, ChecklistDoc } from "./checklists.ts";
 import type { MachineHosted } from "./hosted.ts";
+import type { GridPlace, SectionLayout } from "./layout.ts";
 export * from "./characters.ts";
+export * from "./layout.ts";
 export * from "./collections.ts";
 export * from "./chat.ts";
 export * from "./replay.ts";
@@ -163,8 +165,19 @@ export interface SectionDoc extends SectionV7Fields {
   /**
    * Free-floating (2026-12-09): its cards stand where they are put and may overlap; none makes room for another.
    * Unset, the section is an organized grid: cards flow, and a floating card is flowed around.
+   * Since 2026-12-14 it is the copy of `mode` an older build reads; read a section's mode through `sectionModeFrom`.
    */
   free?: boolean;
+  /**
+   * How the section shows what it holds (2026-12-14; layout.ts): grid (unset), flow or free. Written with
+   * `sectionModeFields`, read through `sectionModeFrom` (any device writes it).
+   */
+  mode?: "flow" | "free";
+  /**
+   * How an organized section lays its cards out (2026-12-12; layout.ts): direction, gap, justify, align, columns.
+   * Unset, the flow it always had. Read through `sectionLayoutFrom` (any device writes it).
+   */
+  layout?: SectionLayout;
   /**
    * Archived (2026-12-09, Josh: "archive … instead of delete"): the section is off its grid, as a removed one is, but
    * every card, cell, wire and file in it is kept, and it can be brought back. Its spans (and `parent`) are where it
@@ -230,6 +243,22 @@ interface ObjectBaseDoc extends ObjectV7Fields {
    * `float` is true; docked again, it is dropped.
    */
   free?: boolean;
+  /**
+   * Its place in its section's flow, where a person carried it (2026-12-12): the flow lays its cards out in this order,
+   * `bornAt` standing in for any card never carried. Only the order matters, never the number itself.
+   */
+  flowAt?: number;
+  /**
+   * Its cell in a Grid section (2026-12-13; layout.ts): the top-left cell it was put in. Unset, it takes the first free
+   * place that fits it. Read through `gridPlaceFrom` (any device writes it).
+   */
+  cell?: GridPlace;
+  /**
+   * Its place in the stack where cards lie over each other (a Free section, an unlocked card): higher is in front
+   * (2026-12-13, Josh: "In free mode you should bring the object you are holding to the forefront by default").
+   * Unset is 0, then the order they were made.
+   */
+  z?: number;
 }
 
 export interface TableCopiedFrom {
@@ -516,6 +545,11 @@ export interface PanelDoc extends ObjectBaseDoc, PanelV7Fields {
    * huddleStateOf. Readers ignore this field.
    */
   huddle?: HuddleState;
+  /** A grid meeting's time. Guest addresses stay on the server, outside board history. */
+  /** Display hint only. The server checks the private invitation independently. */
+  meeting?: { startsAt: number; durationMinutes: number; private?: boolean; teamSection?: boolean };
+  /** A transcript view only. This card has no room, camera or mic of its own. */
+  transcriptOf?: string;
   /** a huddle card that is a view of a ChatForm channel's huddle (its id is the huddle's; it signals on /huddle/chat/:id, and `channel` is the chat channel's id) */
   home?: "chat";
   /** agent session id for panel === "agent"; the huddle session (hs_…) for panel === "replay" */
@@ -619,22 +653,23 @@ export interface LocalVmState {
 }
 
 /**
- * A remote desktop on the company tailnet (2026-12-05, Josh: "remote connect to our tailnet in foundation").
- * The card is a projection: which peer and port are kept by the server, and the peer's address is read again
- * from Tailscale at every connect, never from the card. Its sign-in goes from the browser into the screen's own
- * handshake and is never stored.
+ * A JetKVM on the company tailnet (2026-12-11, Josh: "use just tailscale and jetkvm to do the remoting"; before it, a
+ * computer's VNC screen). The card is a projection: which JetKVM is kept by the server, and its address is read again
+ * from Tailscale at every Open, never from the card. Its page opens in a window of its own, and its password is typed
+ * there. Cards written before this say `protocol: "vnc"` with a port; the server rewrites them when it next reads them.
  */
 export interface RemoteDesktopState {
-  /** the peer's name as Tailscale shows it ("Toro's Mac Studio") and its MagicDNS name */
+  /** the JetKVM's name as Tailscale shows it ("jetkvm") and its MagicDNS name */
   name: string;
   dns: string;
   /** "macOS" | "windows" | "linux" … as Tailscale reports it */
   os: string;
-  protocol: "vnc";
-  port: number;
+  protocol: "jetkvm";
   /** what Tailscale last said: online on the tailnet, offline, or this card's peer is gone from it */
   state: "online" | "offline" | "gone" | "error";
   detail?: string;
+  /** it has been set up (a password, or none, chosen on its own page) */
+  setUp?: boolean;
   /** when the server last read it from Tailscale */
   checkedAt?: number;
 }
@@ -642,7 +677,7 @@ export interface RemoteDesktopState {
 export interface MachineState {
   /** Setup intent only. Native VM configuration is held by the server, never trusted from this flag. */
   wantVm?: boolean;
-  /** Setup intent only: this card will show a tailnet computer's screen (the server keeps which one) */
+  /** Setup intent only: this card will open a JetKVM on the tailnet (the server keeps which one) */
   wantRemote?: boolean;
   /** machine name; the container is `machine-<name>` (Kiri's convention, so `kiri machine shell <name>` finds it) */
   name: string;
@@ -956,27 +991,55 @@ export interface HuddleLine {
   speaker: string;
   text: string;
   source: "speech" | "typed" | "system" | "agent";
+  /** Generated speech kept during a recorded stretch, served under the session's access rules. */
+  audio?: boolean;
 }
 
-/** messages on the huddle socket (/huddle/:board/:huddle) — signalling only; media is peer to peer */
+/** Grid world coordinates. A pin names the face's centre, follow names the pointer tip. */
+export interface MeetingPortal {
+  mode: "pin" | "follow";
+  x: number;
+  y: number;
+}
+
+export const meetingHelpers = {
+  Piper: { role: "Actions", topics: ["action item", "action items", "follow up", "follow-up", "I will", "I'll", "next steps"] },
+  Sage: { role: "Decisions", topics: ["we agreed", "we decided", "let's go with", "decision", "decisions", "we chose"] },
+} as const;
+
+export type MeetingVoice = "kokoro" | "elevenlabs" | "text";
+export interface MeetingSeat {
+  name: string;
+  by: string;
+  state: "listening" | "thinking" | "talking";
+  helper?: keyof typeof meetingHelpers;
+  topics?: string[];
+  voice?: MeetingVoice;
+}
+
 export type HuddleWire =
-  | { t: "welcome"; you: string; peers: Array<{ id: string; name: string; color: string; sending: boolean; noRec?: boolean }>; ice: unknown[] }
+  | { t: "portal"; id: string; position: MeetingPortal | null }
+  | { t: "relay"; id: string; on: boolean }
+  | { t: "media"; from: string; packet: { kind: "video" | "audio"; key: boolean; time: number; data: string } }
+  | { t: "welcome"; you: string; peers: Array<{ id: string; name: string; color: string; sending: boolean; noRec?: boolean; muted?: boolean; camOff?: boolean }>; ice: unknown[] }
   | { t: "peer-joined"; id: string; name: string; color: string; sending: boolean }
   | { t: "peer-left"; id: string }
   | { t: "peer-state"; id: string; sending: boolean; muted?: boolean; camOff?: boolean; /** "don't record me": their recorder never starts */ noRec?: boolean }
   | { t: "signal"; from: string; to: string; data: unknown }
   | { t: "line"; line: HuddleLine }
   | { t: "caption"; from: string; name: string; text: string }
-  | { t: "recording"; on: boolean; by: string }
+  | { t: "recording"; on: boolean; by: string; sessionId?: string }
   // ---- ChatForm (H1): screen share, agents in the room, a channel huddle's end ----
   /** client → server: share my screen (a second video track on the stream `stream`) or stop; one share per room */
   | { t: "share"; on: boolean; stream?: string }
   /** server → all: who shares now (null: nobody); `stream` is the shared MediaStream's id on that peer's connection */
   | { t: "sharing"; id: string | null; by: string | null; stream?: string }
   /** server → all: the agents seated in the room and what each is doing */
-  | { t: "agents"; agents: Array<{ name: string; by: string; state: "listening" | "thinking" | "talking" }> }
+  | { t: "agents"; agents: MeetingSeat[] }
+  /** server → observer: an agents-only review, stoppable by its author. */
+  | { t: "review"; sessionId: string | null; canStop: boolean }
   /** server → all: an agent's answer, for every client to speak aloud (speechSynthesis, locally) */
-  | { t: "agent-says"; name: string; text: string; id: string }
+  | { t: "agent-says"; name: string; text: string; id: string; voice?: MeetingVoice }
   /** server → all: a person pressed Stop: stop speaking now */
   | { t: "agent-hush" }
   /** server → all: a channel's huddle ended (the last person left); the socket closes after */

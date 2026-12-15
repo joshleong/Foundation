@@ -196,16 +196,17 @@ test("pictures dropped on another make a pile, each at its own tilt; its tray wa
   // grabbed anywhere, the pile moves whole: by its face, and by an edge showing under it
   for (const from of [(b: { x: number; y: number; width: number; height: number }) => ({ x: b.x + b.width / 2, y: b.y + b.height / 2 }), (b: { x: number; y: number; width: number; height: number }) => ({ x: b.x + b.width / 2, y: b.y + b.height + 5 })]) {
     const fb = (await A.boundingBox())!;
-    const was = (await media())[0];
     const p0 = from(fb);
     await page.mouse.move(p0.x, p0.y);
     await page.mouse.down();
     await page.mouse.move(p0.x + 50, p0.y + 36, { steps: 8 });
+    // it moves whole under the pointer (in a Grid section it then lands back in its place in the flow, grid-flow.spec.ts)
+    const held = (await A.boundingBox())!;
+    expect(Math.hypot(held.x - fb.x, held.y - fb.y), "and it moved").toBeGreaterThan(20);
     await page.mouse.up();
     await settle(page, 600);
     expect((await media()).length, "still one pile").toBe(1);
     expect((await media())[0].stack?.length, "all three went with it").toBe(2);
-    expect(Math.hypot((await media())[0].x - was.x, (await media())[0].y - was.y), "and it moved").toBeGreaterThan(20);
   }
   // the pill went with it, and stays while the pile is the card that's held
   await page.mouse.move(2, 500);

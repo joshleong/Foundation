@@ -137,3 +137,50 @@ export async function openAppTab(what: { app?: string; url?: string; name?: stri
 export function openGrid(id: string) {
   window.dispatchEvent(new CustomEvent("foundation:board", { detail: id }));
 }
+
+// ---------- archive, restore, copy (2026-12-13, Josh: "right click context menu on grids in the left panel … archive
+// them, delete them, copy them"; server gridarchive.ts) ----------
+
+/** a grid out of every list, never deleted: its cards are kept and it can be restored. Returns what went wrong, or null */
+export async function archiveGrid(id: string): Promise<string | null> {
+  try {
+    await api(`/api/boards/${encodeURIComponent(id)}/archive`, { method: "POST", json: { confirm: true } });
+    setGrids(rows.filter((b) => b.id !== id).map((b) => (b.parent === id ? { ...b, parent: rows.find((r) => r.id === id)?.parent ?? null } : b)));
+    window.dispatchEvent(new Event("foundation:boards"));
+    return null;
+  } catch (e) {
+    return (e as Error).message;
+  }
+}
+
+export async function restoreGrid(id: string): Promise<string | null> {
+  try {
+    await api(`/api/boards/${encodeURIComponent(id)}/restore`, { method: "POST", json: {} });
+    await loadGrids();
+    window.dispatchEvent(new Event("foundation:boards"));
+    return null;
+  } catch (e) {
+    return (e as Error).message;
+  }
+}
+
+export interface ArchivedGrid {
+  id: string;
+  name: string;
+  kind: string;
+  archivedAt: number;
+}
+export const archivedGrids = () => api<{ grids: ArchivedGrid[] }>("/api/grids/archived").then((r) => r.grids);
+
+/**
+ * A copy of a grid as a new grid beside it: its sections, cards and words, as a kept grid carries them (no tokens, no
+ * conversations, nothing server-kept; docs/grids/README.md), opened as "Name copy". Returns the new grid's id.
+ */
+export async function copyGrid(b: BoardRow): Promise<string> {
+  const { grid } = await api<{ grid: unknown }>(`/api/boards/${encodeURIComponent(b.id)}/kept`);
+  const { board: id } = await api<{ board: string }>("/api/grids", { method: "POST", json: { grid, name: `${b.name} copy`, request_id: `copy_${b.id}_${Date.now().toString(36)}` } });
+  if (id && b.parent) await api(`/api/boards/${encodeURIComponent(id)}`, { method: "POST", json: { parent: b.parent } }).catch(() => {});
+  await loadGrids();
+  window.dispatchEvent(new Event("foundation:boards"));
+  return id;
+}

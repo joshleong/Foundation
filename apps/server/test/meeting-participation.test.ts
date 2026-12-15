@@ -1,0 +1,68 @@
+import { after, test } from "node:test";
+import assert from "node:assert/strict";
+import { EventEmitter } from "node:events";
+import { Readable } from "node:stream";
+import { mkdtempSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { appendSection, boardMaps } from "@foundation/protocol";
+import type { Req } from "../src/http.ts";
+process.env.FOUNDATION_DATA_DIR = mkdtempSync(join(tmpdir(), "foundation-meeting-participation-"));
+const { createSession, upsertUser } = await import("../src/auth.ts");
+const { createBoardRow, closeBoards, editBoard, getBoard } = await import("../src/boards.ts");
+const { setMember } = await import("../src/members.ts");
+const { runTool } = await import("../src/tools.ts");
+const { one, run } = await import("../src/db.ts");
+const { Router } = await import("../src/http.ts");
+const { attachHuddle, huddleRoutes, huddleArchive, seatAgent, setHuddleAgentVoice } = await import("../src/huddles.ts");
+after(closeBoards);
+test("grid huddle sending and transcript lines require a person's own writer session", async () => {
+  const writer = upsertUser("writer@example.test", "Writer");
+  const viewer = upsertUser("viewer@example.test", "Viewer");
+  const board = createBoardRow("Participation");
+  setMember(board, writer.id, "owner");
+  setMember(board, viewer.id, "viewer");
+  run("update users set role='viewer' where id=?", viewer.id);
+  viewer.role = "viewer";
+  const section = editBoard(board, "system", doc => appendSection(doc, "Review").id);
+  const { id } = await runTool({ boardId: board, userId: writer.id, actor: "Builder" }, "open_huddle", { section }) as { id: string };
+  const connect = (user: typeof writer, person = true) => {
+    const ws = Object.assign(new EventEmitter(), { readyState: 1, OPEN: 1, send() {}, close() {} });
+    attachHuddle(board, id, ws as never, user, true, person);
+    return ws;
+  };
+  const before = boardMaps(getBoard(board).doc).huddles.toJSON();
+  const v = connect(viewer);
+  v.emit("message", JSON.stringify({ t: "state", sending: true }));
+  v.emit("message", JSON.stringify({ t: "line", text: "viewer line" }));
+  assert.equal(one<{ n: number }>("select count(*) as n from huddle_sessions where board_id=?", board)?.n, 0);
+  assert.deepEqual(boardMaps(getBoard(board).doc).huddles.toJSON(), before);
+  const w = connect(writer);
+  let turns = 0;
+  const restore = setHuddleAgentVoice(async () => { turns++; return "Answer"; });
+  seatAgent(writer, board, id, "Codex");
+  v.emit("message", JSON.stringify({ t: "line", text: "Codex, viewer line" }));
+  const agent = connect(writer, false);
+  agent.emit("message", JSON.stringify({ t: "state", sending: true }));
+  agent.emit("message", JSON.stringify({ t: "line", text: "Codex, agent line" }));
+  const router = new Router();
+  huddleRoutes(router);
+  const line = async (user: typeof writer, kind: "app" | "agent") => {
+    const body = { board, text: "Codex, HTTP line" };
+    const route = router.match("POST", `/api/huddles/${id}/lines`)!;
+    const req = Object.assign(Readable.from([Buffer.from(JSON.stringify(body))]), {
+      params: route.params, headers: { authorization: "Bearer " + createSession(user.id, 60000, kind) }, query: new URLSearchParams(),
+    }) as unknown as Req;
+    return route.handler(req, {} as never);
+  };
+  await assert.rejects(line(writer, "agent"), { status: 403 });
+  await assert.rejects(line(viewer, "app"), { status: 403 });
+  await new Promise(done => setImmediate(done));
+  assert.equal(turns, 0);
+  assert.ok(!huddleArchive(writer, board, id)[0].lines.some(l => /agent line|viewer line|HTTP line/.test(l.text)));
+  w.emit("message", JSON.stringify({ t: "line", text: "writer socket line" }));
+  await line(writer, "app");
+  assert.ok(huddleArchive(writer, board, id)[0].lines.some(l => l.text === "writer socket line"));
+  restore();
+  for (const ws of [v, w, agent]) ws.emit("close");
+});

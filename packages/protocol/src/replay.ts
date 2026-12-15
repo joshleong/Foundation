@@ -18,7 +18,7 @@
 
 import * as Y from "yjs";
 import type { ChatMessage } from "./chat.ts";
-import type { HuddleLine } from "./index.ts";
+import type { HuddleLine, MeetingPortal } from "./index.ts";
 
 export const TAKE_MAGIC = "FRT1";
 
@@ -36,7 +36,7 @@ export interface TakeHead {
 /** where people and agents pointed at a moment: name, colour, world x/y (a person's pointer), or the card an agent aimed at */
 export interface CursorSample {
   at: number;
-  who: Array<{ n: string; c?: string; x?: number; y?: number; a?: 1; t?: string }>;
+  who: Array<{ n: string; c?: string; x?: number; y?: number; a?: 1; t?: string; portal?: MeetingPortal["mode"] }>;
 }
 
 export interface TakeFrames {
@@ -165,7 +165,7 @@ export class TakePlayer {
     return this.doc;
   }
 
-  /** the cursors at t: the last sample at or before it, when it's at most 2 s old */
+  /** Idle cursors disappear after 2 s. A face stays until it moves, leaves or the take ends. */
   cursorsAt(t: number): CursorSample["who"] {
     const c = this.frames.cursors;
     let lo = 0;
@@ -176,7 +176,11 @@ export class TakePlayer {
       else hi = mid;
     }
     const s = c[lo - 1];
-    return s && t - s.at <= 2000 ? s.who : [];
+    if (!s) return [];
+    const end = this.frames.head.to;
+    const keepPortals = end == null || t <= end;
+    if (t - s.at <= 2000) return keepPortals ? s.who : s.who.filter((p) => !p.portal);
+    return keepPortals ? s.who.filter((p) => p.portal) : [];
   }
 
   destroy() {

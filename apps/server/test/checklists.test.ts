@@ -5,7 +5,9 @@
  *  - a viewer reads, and is refused every write;
  *  - the same request_id makes nothing twice; taking an item off needs confirm;
  *  - a socket can't write the `checklists` map;
- *  - rules and tests on live rows: a rule's scope, a test that verifies it, a table wired into `parts`, and the run.
+ *  - rules and tests on live rows: a rule's scope, a test that verifies it, a table wired into `parts`, and the run;
+ *  - next steps the grid answers: done once the grid has what each waits for, open until then, said to whoever reads;
+ *  - its parts in a CAD model: only a CAD card on the grid, the rows' column that names its bodies, what a pick lights.
  */
 
 import { after, test } from "node:test";
@@ -18,14 +20,14 @@ process.env.FOUNDATION_DATA_DIR = mkdtempSync(join(tmpdir(), "foundation-checkli
 process.env.FOUNDATION_ADMIN_EMAILS = "boss@formindustries.com";
 process.env.FOUNDATION_STARTER_DIR = "";
 
-const { createBoardRow, getBoard, closeBoards } = await import("../src/boards.ts");
+const { createBoardRow, getBoard, closeBoards, editBoard } = await import("../src/boards.ts");
 const { upsertUser } = await import("../src/auth.ts");
 const { setBoardRole } = await import("../src/roles.ts");
 const { runTool } = await import("../src/tools.ts");
 const { tableRows } = await import("../src/machineio.ts");
 const { stopFlows } = await import("../src/flows.ts");
-const { appendSection, boardMaps, CHECKLIST_IN, CHECKLIST_PORT, TABLE_PORT, checkRowsFrom, runChecklist, testWords, scopeWords } = await import("@foundation/protocol");
-import type { CheckItem, TableDoc } from "@foundation/protocol";
+const { appendSection, boardMaps, CHECKLIST_IN, CHECKLIST_PORT, TABLE_PORT, checkRowsFrom, runChecklist, testWords, scopeWords, hazardOf, whenMet, whenWords, tableFact, partsLit, bodyKeys, partKey, CHECKLIST_FLOW_W, CHECKLIST_MODEL_W } = await import("@foundation/protocol");
+import type { CheckItem, PanelDoc, TableDoc } from "@foundation/protocol";
 
 after(() => {
   stopFlows();
@@ -185,4 +187,157 @@ test("rules and tests on live rows: a rule's scope, a test that verifies it, the
   assert.equal(scopeWords({ column: "Project", is: ["A7", "S1"] }), "Project is A7 or S1");
   // a connector's records arrive the same way
   assert.deepEqual(checkRowsFrom({ rows: [{ a: 1, b: null }] }), { columns: ["a", "b"], rows: [{ a: "1", b: "" }] });
+});
+
+test("a rule's hazard and clause: said, changed, or read off its words; a test wears its rule's", async () => {
+  const b = grid("Hazards");
+  const made = (await runTool(agent(b), "add_checklist", {
+    name: "UL rules",
+    section: "Certification",
+    items: [
+      { kind: "rule", key: "flame", title: "Enclosure plastics are rated UL 94 V-0.", clause: "UL 94 §8" },
+      { kind: "check", verifies: "flame", title: "The UL file number is on record." },
+      { kind: "rule", key: "hipot", title: "Wiring withstands the dielectric test.", hazard: "shock" },
+      { kind: "rule", title: "Nameplate shows the rated voltage and refrigerant.", hazard: "marking" },
+      { kind: "rule", title: "A change to a listed part reopens its programme." },
+    ],
+  })) as Answer;
+  const [flame, fileNo, hipot, plate, plain] = made.items;
+  assert.equal(flame.clause, "UL 94 §8");
+  assert.equal(flame.hazard, undefined, "not said: read off its words where it is drawn, never stored as a guess");
+  assert.equal(hazardOf(flame, made.items), "fire", "UL 94 V-0 is a flame rating before it is a plastic");
+  assert.equal(hazardOf(fileNo, made.items), "fire", "a test wears its rule's hazard");
+  assert.equal(hazardOf(hipot), "shock");
+  assert.equal(hazardOf(plate), "marking", "said beats the words (voltage, refrigerant)");
+  assert.equal(hazardOf(plain), null);
+  const changed = (await runTool(person(b), "set_checklist_item", { card: made.card, item: plain.id, hazard: "documents", clause: "Programme rules §2" })) as Answer;
+  assert.equal(changed.item!.hazard, "documents");
+  assert.equal(changed.item!.clause, "Programme rules §2");
+  assert.equal(changed.item!.by, undefined, "changing its words is not a check");
+  await assert.rejects(() => runTool(agent(b), "set_checklist_item", { card: made.card, item: plain.id, hazard: "lava" }));
+});
+
+test("its parts in a CAD model: only a CAD card on this grid, named by a column; what a pick lights", async () => {
+  const b = grid("Model");
+  const t = (await runTool(person(b), "add_table", { name: "Parts", section: "Certification", columns: PARTS[0], rows: PARTS.slice(1) })) as { id: string };
+  const sec = boardMaps(getBoard(b).doc).objects.get(t.id)!.sectionId;
+  const cad: PanelDoc = { id: "cad_odu", kind: "panel", panel: "file", sectionId: sec, name: "ODU.glb", x: 0, y: 0, float: false, bornAt: 1, w: 400, h: 300, ports: [], fileId: "f1", mime: "model/gltf-binary" };
+  editBoard(b, "system", (doc) => doc.getMap("objects").set(cad.id, cad));
+  const items = [
+    { kind: "rule", key: "crit", title: "Critical components are UL recognised.", scope: { column: "Critical", is: ["Yes"] } },
+    { kind: "check", verifies: "crit", title: "Each has a UL file number.", test: { column: "File no.", op: "present" } },
+    { kind: "rule", key: "fire", title: "Plastics are V-1 or better.", hazard: "fire", scope: { column: "Name", is: ["Grille", "Terminal block"] } },
+    { kind: "check", verifies: "fire", title: "Flame rating V-0 or V-1.", test: { column: "Flame", op: "one_of", value: "V-0, V-1" } },
+    { kind: "rule", title: "Read by hand.", scope: { column: "Part", is: ["P-102"] } },
+  ];
+  // a card that isn't a model, or isn't there, is refused
+  await assert.rejects(() => runTool(agent(b), "add_checklist", { name: "x", section: "Certification", rows_from: t.id, items, model: { card: t.id, by: "Part" } }), /no CAD card/);
+  await assert.rejects(() => runTool(agent(b), "add_checklist", { name: "x", section: "Certification", rows_from: t.id, items, model: { card: "nope", by: "Part" } }), /no CAD card/);
+  const made = (await runTool(agent(b), "add_checklist", { name: "UL", section: "Certification", rows_from: t.id, items, model: { card: cad.id, by: "Part" } })) as Answer & { model?: unknown };
+  assert.deepEqual(made.model, { card: cad.id, by: "Part" });
+  const card = boardMaps(getBoard(b).doc).objects.get(made.card) as PanelDoc;
+  assert.deepEqual(card.checks?.model, { card: cad.id, by: "Part" });
+  assert.equal(card.w, CHECKLIST_FLOW_W + CHECKLIST_MODEL_W, "room for the model beside the rules and tests");
+
+  // taken off, and named again on a card made without one; a viewer can't
+  await runTool(person(b), "set_checklist_model", { card: made.card, model_card: null });
+  assert.equal((boardMaps(getBoard(b).doc).objects.get(made.card) as PanelDoc).checks?.model, undefined);
+  await assert.rejects(() => runTool(person(b), "set_checklist_model", { card: made.card, model_card: cad.id }), /which of the rows/);
+  setBoardRole(boss, b, vic.id, "viewer");
+  await assert.rejects(() => runTool(person(b, vic), "set_checklist_model", { card: made.card, model_card: cad.id, by: "Part" }));
+  const again = (await runTool(person(b), "set_checklist_model", { card: made.card, model_card: cad.id, by: "Part" })) as { model?: unknown };
+  assert.deepEqual(again.model, { card: cad.id, by: "Part" });
+
+  // what a pick lights: by the rows' Part, each in the tone it stands in
+  const m = boardMaps(getBoard(b).doc);
+  const stored = m.checklists.get(made.card)!;
+  const arrived = checkRowsFrom(tableRows(getBoard(b).doc, m.objects.get(t.id) as TableDoc));
+  const run = runChecklist(stored, arrived);
+  const [crit, fileNo, fire, flame, hand] = stored;
+  const tones = (f: Parameters<typeof partsLit>[4]) => Object.fromEntries([...partsLit(stored, run, arrived, "Part", f)].map(([k, p]) => [k, p.tone]));
+  assert.deepEqual(tones({ item: crit.id }), { p100: "pass", p101: "fail", p103: "pass" }, "a rule: its rows, failing where a test fails");
+  assert.deepEqual(tones({ item: flame.id }), { p101: "fail", p102: "fail" }, "a test: its rule's rows, on it alone");
+  assert.deepEqual(tones({ item: hand.id }), { p102: "open" }, "a rule no test reads: open");
+  assert.deepEqual(tones({ hazard: "fire" }), { p101: "fail", p102: "fail" });
+  assert.deepEqual(tones(null), { p100: "pass", p101: "fail", p102: "fail", p103: "pass" }, "nothing picked: every covered part at its worst");
+  assert.deepEqual(tones({ part: "p 101" }), { p101: "fail" });
+  const p101 = partsLit(stored, run, arrived, "Part", { part: "P-101" }).get("p101")!;
+  assert.deepEqual(p101.fails.sort(), ["File no.: empty", "Flame: V-2"]);
+  assert.equal(p101.label, "P-101 · Terminal block");
+  assert.ok(fileNo && fire);
+  // a body stands for its part by its name or a group's, the tail a writer adds for a repeat left off
+  assert.ok(bodyKeys(["P-101_2", "Assembly"]).includes(partKey("P-101")));
+  assert.ok(bodyKeys(["Mesh 3", "PF-1002.001"]).includes(partKey("PF-1002")));
+  assert.ok(!bodyKeys(["P-1010"]).includes(partKey("P-101")), "another part's number is not a repeat");
+});
+
+test("next steps the grid answers: open until the grid has what each waits for, then done, for whoever reads", async () => {
+  const b = grid("Steps");
+  const steps = (await runTool(agent(b), "add_checklist", {
+    name: "Next steps",
+    section: "Certification",
+    items: [
+      { kind: "check", for: "person", title: "Drop the ODU's CAD model on this grid.", when: { has: "cad", name: "ODU" } },
+      { kind: "check", for: "agent", title: "Add a Flame rating column to the parts table.", when: { has: "table", name: "parts", column: "Flame rating" } },
+      { kind: "check", for: "agent", title: "Show the rules' parts in the model.", when: { has: "checklist", model: true } },
+      { kind: "check", for: "anyone", title: "Read by hand." },
+    ],
+  })) as Answer;
+  const [cad, col, model, hand] = steps.items;
+  assert.equal(cad.for, "person");
+  assert.deepEqual(cad.when, { has: "cad", name: "ODU" });
+  assert.equal(hand.when, undefined);
+  const read = async () => ((await runTool(person(b, vic), "read_checklist", { card: steps.card })) as Answer).items as Array<CheckItem & { live?: boolean; waits_for?: string }>;
+  setBoardRole(boss, b, vic.id, "viewer");
+  let now = await read();
+  assert.deepEqual(now.map((i) => i.state), ["open", "open", "open", "open"], "nothing on the grid yet; a viewer reads it");
+  assert.equal(now[0].waits_for, "a CAD model on this grid named “ODU”");
+  assert.ok(now[0].live && !now[3].live);
+
+  // a table with the column: that step is done, read off the grid; a table without it isn't enough
+  await runTool(person(b), "add_table", { name: "Registered parts", section: "Certification", columns: ["Part", "Name"], rows: [["P-1", "Fan"]] });
+  assert.equal((await read())[1].state, "open");
+  const t = (await runTool(person(b), "add_table", { name: "Parts with ratings", section: "Certification", columns: ["Part", "Flame rating"], rows: [["P-1", "V-0"]] })) as { id: string };
+  now = await read();
+  assert.deepEqual(now.map((i) => i.state), ["open", "pass", "open", "open"]);
+  assert.equal(now[1].by, undefined, "nobody is said to have done it: the grid says so");
+
+  // a CAD card named ODU, and a checklist that shows its parts in it
+  const sec = boardMaps(getBoard(b).doc).objects.get(t.id)!.sectionId;
+  editBoard(b, "system", (doc) => doc.getMap("objects").set("cad_odu", { id: "cad_odu", kind: "panel", panel: "file", sectionId: sec, name: "ODU assembly.glb", x: 0, y: 0, float: false, bornAt: 1, w: 400, h: 300, ports: [], fileId: "f1", mime: "model/gltf-binary" } as PanelDoc));
+  await runTool(agent(b), "add_checklist", { name: "UL", section: "Certification", rows_from: t.id, items: [], model: { card: "cad_odu", by: "Part" } });
+  now = await read();
+  assert.deepEqual(now.map((i) => i.state), ["pass", "pass", "pass", "open"]);
+  // and back: the model taken off, its step opens again
+  editBoard(b, "system", (doc) => doc.getMap("objects").delete("cad_odu"));
+  assert.equal((await read())[0].state, "open");
+
+  // a step's condition changes; one that isn't a step is refused its kind
+  await runTool(person(b), "set_checklist_item", { card: steps.card, item: hand.id, when: { has: "card", name: "Registered" }, for: "agent" });
+  now = await read();
+  assert.equal(now[3].state, "pass");
+  assert.equal(now[3].for, "agent");
+  await assert.rejects(() => runTool(agent(b), "add_checklist", { name: "x", section: "Certification", items: [{ kind: "check", title: "x", when: { has: "lava" } }] }));
+  assert.equal(col.when?.column, "Flame rating");
+  assert.ok(model.when?.model);
+});
+
+test("a step can wait for a column filled in or cleared on every row, and for a model by its name", () => {
+  const t = tableFact("Selected parts", [["Part", "Flame rating", "Open NC"], ["P-1", "V-0", ""], ["P-2", "", "NC-12"]]);
+  assert.deepEqual([t.filled, t.empty], [["Part"], []]);
+  const filled = { has: "table" as const, name: "selected", column: "Flame rating", filled: true };
+  const cleared = { has: "table" as const, column: "Open NC", empty: true };
+  assert.equal(whenMet({ has: "table", column: "flame rating" }, [t]), true, "the column is there");
+  assert.equal(whenMet(filled, [t]), false, "one row has none");
+  assert.equal(whenMet(cleared, [t]), false, "NC-12 is still open");
+  const done = tableFact("Selected parts", [["Part", "Flame rating", "Open NC"], ["P-1", "V-0", ""], ["P-2", "V-1", "—"]]);
+  assert.equal(whenMet(filled, [done]), true);
+  assert.equal(whenMet(cleared, [done]), true, "a dash is blank");
+  assert.equal(whenMet(filled, [tableFact("Selected parts", [["Part", "Flame rating"]])]), false, "no rows: nothing is filled in");
+  const ck = { kind: "checklist" as const, name: "UL", model: true, modelName: "Airform S1 assembly.glb" };
+  assert.equal(whenMet({ has: "checklist", model: true }, [ck]), true);
+  assert.equal(whenMet({ has: "checklist", model: "ODU" }, [ck]), false, "a model, but not the ODU");
+  assert.equal(whenMet({ has: "checklist", model: "ODU" }, [{ ...ck, modelName: "ODU assembly.glb" }]), true);
+  assert.equal(whenWords(filled), "a table on this grid named “selected” with “Flame rating” filled in on every row");
+  assert.equal(whenWords({ has: "checklist", model: "ODU" }), "a checklist on this grid that shows its parts in a model named “ODU”");
 });

@@ -71,7 +71,8 @@ test("the top bar's right end is the tools; the bottom bar is search at the left
   await expect(hud.locator(".hud-zoom")).toHaveCount(0);
   // the pill: the tools for where you are, the bar (the default), and the favourites (none yet: a ☆ to pick them)
   const ids = (where: string) => hud.locator(`[data-tool-where="${where}"]`).evaluateAll((els) => els.map((e) => e.getAttribute("data-tool-id")));
-  expect(await ids("bar")).toEqual(["note", "text", "table", "media", "map", "app", "slack"]);
+  // a Text is not on it by default since 2026-12-12 (Josh: on the section's right-click instead)
+  expect(await ids("bar")).toEqual(["note", "table", "media", "map", "app", "slack"]);
   expect(await ids("fav")).toEqual([]);
   await expect(hud.locator('[data-tool-run="favs"] .tool-btn.is-empty')).toBeVisible();
   await settle(admin, 400);
@@ -100,7 +101,7 @@ test("the top bar's right end is the tools; the bottom bar is search at the left
   await settle(admin, 300);
   await admin.screenshot({ path: `${SHOTS}/01b_customise.png` });
   await admin.locator(".context-menu").getByRole("button", { name: /Back to the default bar/ }).click();
-  expect(await ids("bar")).toEqual(["note", "text", "table", "media", "map", "app", "slack"]);
+  expect(await ids("bar")).toEqual(["note", "table", "media", "map", "app", "slack"]);
   expect(await ids("fav")).toEqual([]);
   // the tools for where you are change with it: the grid far out, a section in use, a card picked
   const place = () => hud.locator("[data-place-tool]").evaluateAll((els) => els.map((e) => e.getAttribute("data-place-tool")));

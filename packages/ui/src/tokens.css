@@ -114,15 +114,6 @@
   --viz-6: color-mix(in srgb, #d8628f calc(var(--night-hard) * 100%), #b3476e);
   --viz-7: color-mix(in srgb, #8ea0b8 calc(var(--night-hard) * 100%), #64748b);
   --viz-8: color-mix(in srgb, #b39cff calc(var(--night-hard) * 100%), #8b7ae6);
-  /* the neuron view's sand garden (DESIGN.md, wires row 12s, 2026-12-11): the ground, the deep it shades to across the stage,
-     the raked ridges, and what is drawn over it: hairline connections and the glass of its tiles */
-  --sand-ground: color-mix(in srgb, #080d16 calc(var(--night) * 100%), #d3dddd);
-  --sand-deep: color-mix(in srgb, #173761 calc(var(--night) * 100%), #3d6599);
-  --sand-ridge: color-mix(in srgb, #7d9cc8 calc(var(--night) * 100%), #e6edee);
-  --sand-ink: color-mix(in srgb, #f1f4f8 calc(var(--night-hard) * 100%), #131820);
-  --sand-line: color-mix(in srgb, rgb(241 244 248 / 0.2) calc(var(--night-hard) * 100%), rgb(19 24 32 / 0.16));
-  --sand-glass: color-mix(in srgb, rgb(12 18 30 / 0.5) calc(var(--night) * 100%), rgb(250 252 252 / 0.56));
-
   /* a model's axes (cad/CadGizmo.tsx): red, green and blue as every CAD tool draws them, the same in any room; white
      letters stand on them */
   --axis-x: #c8443a;
@@ -168,8 +159,6 @@
   --radius-paper: 3px;
   --radius-card: 5px;
   --radius-pane: 8px;
-  /* a diagram tile in the neuron view (row 12s): the round corner of an instrument's face */
-  --radius-tile: 18px;
   --radius-bubble: 18px;
   --radius-pill: 999px;
 
@@ -194,11 +183,17 @@
   --glass-fill-strong: color-mix(in srgb, var(--color-abyss) 86%, transparent);
   --glass-edge: color-mix(in srgb, var(--color-frost) 14%, transparent);
   --glass-blur: blur(18px) saturate(1.4);
+  /* light glass over a room (a picture, Today's Shiba): a white veil, a white edge, a lit top; white words on it.
+     The neuron view's agent bubbles (DESIGN.md, wires row 12s) */
+  --glass-light-fill: color-mix(in srgb, var(--color-over-room) 16%, transparent);
+  --glass-light-edge: color-mix(in srgb, var(--color-over-room) 34%, transparent);
+  --shadow-glass-light: inset 0 1px 0 color-mix(in srgb, var(--color-over-room) 50%, transparent), 0 10px 28px -14px color-mix(in srgb, var(--color-room-shade) 55%, transparent);
   /* a window onto the grid (the open tab): soft enough that the dots still read through, enough to hush what passes */
   --glass-blur-thin: blur(1.5px);
 
   /* motion — CSS easings; springs live in motion.ts */
   --ease-out-soft: cubic-bezier(0.22, 1, 0.36, 1);
+  --ease-land: cubic-bezier(0.16, 1, 0.3, 1);
   --ease-move: cubic-bezier(0.2, 0.8, 0.2, 1);
   --ease-spring: cubic-bezier(0.22, 1.4, 0.36, 1);
   --ease-settle: cubic-bezier(0.22, 1.3, 0.36, 1);
@@ -208,6 +203,9 @@
      and its carrier takes --color-carrier-picked. Nothing is drawn round it. A section, a tab and a plan card lie in
      the paper and can't come up off it: theirs is one hairline in ink (--ring-ink), never the accent. */
   --lift-picked: -2px;
+  /* the card under the pointer comes up as far, on a lighter shade, so the eye rests on it for a moment (2026-12-13, Josh:
+     "bring up the card a little bit and focus on it for a moment when the mouse hovers over") */
+  --shadow-hover: 0 1px 2px color-mix(in srgb, var(--color-room-shade) 8%, transparent), 0 10px 22px -10px color-mix(in srgb, var(--color-room-shade) calc(18% + 26% * var(--night)), transparent);
   --shadow-picked: 0 1px 2px color-mix(in srgb, var(--color-room-shade) 10%, transparent), 0 8px 16px -6px color-mix(in srgb, var(--color-room-shade) calc(14% + 22% * var(--night)), transparent), 0 26px 44px -18px color-mix(in srgb, var(--color-room-shade) calc(24% + 36% * var(--night)), transparent);
   --ring-w: 1px;
   --ring-ink: color-mix(in srgb, var(--color-frost) 42%, transparent);
@@ -219,6 +217,9 @@
   --dur-press: 80ms;
   --dur-quick: 160ms;
   --dur-pane: 280ms;
+  /* a card's chrome coming up under the pointer (2026-12-13, Josh: "still snappy, but soft on the landing"): quick out of
+     the edge, a long gentle settle, no overshoot */
+  --dur-land: 240ms;
   --dur-lift: 350ms;
   --dur-rise: 800ms;
 

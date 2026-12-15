@@ -75,9 +75,12 @@ import {
 } from "../state/editing";
 import { Spring2D, presets } from "../physics/spring";
 import { startCarry, type Carry } from "../lib/carry";
+import { carriesInFlow, flowCarryEnd, flowHover, flowLand, leaveSide, liftToFront, pointerIn } from "../lib/flowCarry";
+import { setResizing } from "../state/store";
 import { openContextMenu } from "./ContextMenu";
 import type { MenuItem } from "./menuLayout";
 import { formatValue } from "../lib/cellText";
+import { setTableRowPick } from "../state/tablePick";
 
 interface Props {
   table: TableMeta;
@@ -116,6 +119,12 @@ export const TableView = memo(function TableView({ table, framePos, isActive, ge
   /** the cell the keyboard writes in */
   const sel: Sel | null = picked ? { col: picked.a.c, row: picked.a.r } : null;
   const range: Range | null = picked ? rangeOf(picked.a, picked.b) : null;
+  // the row picked here, for a card fed by this table to follow (a checklist lights that part in its model)
+  const pickedRow = picked && picked.kind !== "cols" && picked.a.r === picked.b.r ? picked.a.r : null;
+  useEffect(() => {
+    setTableRowPick(table.id, pickedRow);
+    return () => setTableRowPick(table.id, null);
+  }, [table.id, pickedRow]);
   const pick = (col: number, row: number) => setPicked({ a: { c: col, r: row }, b: { c: col, r: row }, kind: "cells" });
   /** a drag across cells, row numbers or column letters, while the button is held */
   const sweeping = useRef<Picked["kind"] | null>(null);
@@ -180,7 +189,7 @@ export const TableView = memo(function TableView({ table, framePos, isActive, ge
     if (!dragRef.current.active) pos.to(framePos.x, framePos.y);
   }, [framePos.x, framePos.y, pos]);
 
-  const dragRef = useRef({ active: false, moved: false, startX: 0, startY: 0, origX: 0, origY: 0, carry: null as Carry | null });
+  const dragRef = useRef({ active: false, moved: false, fromFlow: false, startX: 0, startY: 0, origX: 0, origY: 0, carry: null as Carry | null });
 
   // ----- its corner, pulled: the card's size on the grid, its cells scrolling inside (2026-12-06) -----
   const sizing = useRef({ active: false, startX: 0, startY: 0, origW: 0, origH: 0 });
@@ -188,6 +197,7 @@ export const TableView = memo(function TableView({ table, framePos, isActive, ge
     (e: React.PointerEvent) => {
       if (e.button !== 0) return;
       e.stopPropagation();
+      setResizing(table.id);
       const now = tablePixelSize(table);
       sizing.current = { active: true, startX: e.clientX, startY: e.clientY, origW: now.w, origH: now.h };
       try {
@@ -207,6 +217,7 @@ export const TableView = memo(function TableView({ table, framePos, isActive, ge
   );
   const onSizeUp = useCallback(() => {
     sizing.current.active = false;
+    setResizing(null);
   }, []);
   const sized = !table.pinned && (table.w !== undefined || table.h !== undefined);
   const box = tablePixelSize(table);
@@ -217,8 +228,11 @@ export const TableView = memo(function TableView({ table, framePos, isActive, ge
       if ((e.target as HTMLElement).closest("button, input")) return;
       e.stopPropagation();
       if (table.pinned) return; // pinned: it is the section's ground, and moves with the section
-      if (!table.float) setObjectFloat(table.id, true); // grabbing undocks it
       const d = dragRef.current;
+      // in an organized section it stays in the flow while carried (lib/flowCarry.ts); anywhere else grabbing undocks it
+      d.fromFlow = carriesInFlow(table.id);
+      if (!table.float && !d.fromFlow) setObjectFloat(table.id, true);
+      if (!d.fromFlow) liftToFront(table.id);
       d.active = true;
       d.moved = false;
       d.startX = e.clientX;
@@ -239,6 +253,13 @@ export const TableView = memo(function TableView({ table, framePos, isActive, ge
       if (!d.active) return;
       if (!d.moved && Math.hypot(e.clientX - d.startX, e.clientY - d.startY) >= 4) {
         d.moved = true;
+        // off a side of a Flow section it is a card of the flow again, carried from where it stood
+        const off = leaveSide(table.id);
+        if (off) {
+          d.origX = off.x;
+          d.origY = off.y;
+          pos.set(off.x, off.y);
+        }
         // out of its section, it lifts out and can land in another (lib/carry.ts)
         const anchor = rootRef.current;
         const card = anchor?.querySelector<HTMLElement>(".table-card");
@@ -246,9 +267,12 @@ export const TableView = memo(function TableView({ table, framePos, isActive, ge
       }
       if (d.carry?.move(e.clientX, e.clientY)) return;
       const s = getScale();
-      pos.to(d.origX + (e.clientX - d.startX) / s, d.origY + (e.clientY - d.startY) / s);
+      const nx = d.origX + (e.clientX - d.startX) / s;
+      const ny = d.origY + (e.clientY - d.startY) / s;
+      if (d.fromFlow && d.moved) flowHover(table.id, nx, ny, pointerIn(rootRef.current, e.clientX, e.clientY));
+      pos.to(nx, ny);
     },
-    [pos, getScale],
+    [pos, getScale, table.id],
   );
 
   const onHeaderPointerUp = useCallback((e: React.PointerEvent) => {
@@ -258,8 +282,15 @@ export const TableView = memo(function TableView({ table, framePos, isActive, ge
     rootRef.current?.classList.remove("dragging");
     const carry = d.carry;
     d.carry = null;
+    const flowTo = d.fromFlow ? flowCarryEnd(table.id) : null;
     if (carry && (e.type === "pointercancel" ? (carry.cancel(), false) : carry.end(e.clientX, e.clientY))) {
       pos.set(d.origX, d.origY);
+      return;
+    }
+    if (d.fromFlow) {
+      // into the flow, at the place it was carried to (or back to its own); it glides into its slot
+      const rest = flowLand(table.id, d.moved && flowTo && e.type !== "pointercancel" ? true : false) ?? { x: d.origX, y: d.origY };
+      pos.to(rest.x, rest.y);
       return;
     }
     moveTable(table.id, pos.x.goal, pos.y.goal);
@@ -1284,6 +1315,8 @@ export const TableView = memo(function TableView({ table, framePos, isActive, ge
         />
 
         {/* add row / add column controls (a pinned table's width is its section's: its cells' menu adds to it) */}
+        {/* the rim's glow where the pointer is on its corner (lib/rimGlow.ts) */}
+        {!table.pinned && !table.folded && <i className="rim-glow" aria-hidden />}
         {/* its corner: pull to size the card on the grid (its cells scroll inside) */}
         {!table.pinned && !table.folded && (
           <div

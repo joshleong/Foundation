@@ -95,7 +95,8 @@ test("a person hosts an app from the VM menu: its machine and its page, and noth
   pageCard = pg.id;
   expect(m.machine.state).toBe("absent");
   expect(m.machine.hosted).toMatchObject({ app: "example", state: "ready", port: 8080 });
-  expect(m.ports.map((p) => [p.name, p.dir, p.inlet])).toEqual([["items", "in", "items"]]);
+  // an in port per list it takes, and its page port, wired into the page card beside it (2026-12-13)
+  expect(m.ports.map((p) => [p.name, p.dir, p.inlet])).toEqual([["items", "in", "items"], ["page", "out", undefined]]);
   expect(pg.fromMachine).toMatchObject({ panel: m.id, port: 8080 });
   expect(pg.sectionId).toBe(m.sectionId);
 

@@ -546,8 +546,7 @@
 
 .trail-chain-ask {
   padding: var(--space-3) var(--space-4);
-  border-left: 2px solid var(--crew);
-  background: color-mix(in srgb, var(--crew) 7%, var(--color-raise));
+  background: color-mix(in srgb, var(--crew) 9%, var(--color-raise));
   border-radius: var(--radius-paper);
 }
 
@@ -875,8 +874,9 @@
   font-style: italic;
   color: var(--color-mist);
   line-height: 1.4;
-  border-left: 2px dashed color-mix(in srgb, var(--crew) 50%, transparent);
-  padding-left: var(--space-2);
+  padding: var(--space-1) var(--space-2);
+  border-radius: var(--radius-paper);
+  background: color-mix(in srgb, var(--crew) 8%, transparent);
 }
 
 .trail-dots {

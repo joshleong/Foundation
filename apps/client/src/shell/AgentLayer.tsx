@@ -25,6 +25,7 @@ import { toWorld, camera, FAR_ZOOM } from "../state/camera";
 import { polyline, route, routeSides, tunnelGeometry, typesCompatible, type P } from "./wireGeometry";
 import { allCrossings, END_REACH, publishRoutes, routeNear, routeNearEnd, routesVersion, unpublishRoutes } from "./routeRegistry";
 import { cardRects, endPanel, endRect, obstaclesFor, portLayout, portPoint, portSide, sectionEndRect, toneOf } from "./ports";
+import { anchorsOf, anchorsVersion, subscribeAnchors } from "./portAnchors";
 import { countRender } from "../state/renders";
 import { parsePairs, pickedCardOf, portWiresSlice, useStoreSlice } from "../state/slices";
 import type { BoardSync } from "../sync/board";
@@ -395,7 +396,7 @@ export const PortWires = memo(function PortWires() {
   const d = useDrag();
   const groups = useRef(new Map<string, SVGGElement>());
   const ghost = useRef<SVGPathElement>(null);
-  const rings = useRef(new Map<string, SVGRectElement>());
+  const rings = useRef(new Map<string, SVGGElement>());
   // the pressed wire and where it was pressed: its bar opens there (what flows, Disconnect)
   const [picked, setPicked] = useState<{ id: string; x: number; y: number } | null>(null);
   const selected = picked && slice.links[picked.id] ? picked.id : null;
@@ -600,10 +601,15 @@ export const PortWires = memo(function PortWires() {
         const key = `${r.x},${r.y},${r.w},${r.h}`;
         if (lastD.get(`ring:${id}`) === key) continue;
         lastD.set(`ring:${id}`, key);
-        rect.setAttribute("x", String(r.x - 8));
-        rect.setAttribute("y", String(r.y - 8));
-        rect.setAttribute("width", String(r.w + 16));
-        rect.setAttribute("height", String(r.h + 16));
+        // each part of the halo at its own distance out from the card (data-out), its corners rounded to match
+        for (const part of rect.querySelectorAll<SVGRectElement>("rect[data-out]")) {
+          const out = Number(part.dataset.out);
+          part.setAttribute("x", String(r.x - out));
+          part.setAttribute("y", String(r.y - out));
+          part.setAttribute("width", String(r.w + 2 * out));
+          part.setAttribute("height", String(r.h + 2 * out));
+          part.setAttribute("rx", String(6 + out));
+        }
       }
       raf = requestAnimationFrame(tick);
     };
@@ -733,18 +739,31 @@ export const PortWires = memo(function PortWires() {
       {/* an agent's ring stands round its card, over the sections: it isn't a channel */}
       {agentFocus.size > 0 && (
         <svg className="port-layer port-over" width={size.w} height={size.h} style={{ overflow: "visible" }}>
-        {[...agentFocus.entries()].map(([id, a]) => (
-          <g key={`ring-${id}`} className="agent-ring">
-            <rect
-              rx={14}
+        {[...agentFocus.entries()].map(([id, a]) => {
+          // a halo behind the card, never over it: everything is drawn through a mask with the card cut out
+          const mask = `agent-ring-mask-${id}`;
+          return (
+            <g
+              key={`ring-${id}`}
+              className="agent-ring"
               ref={(el) => {
                 if (el) rings.current.set(id, el);
                 else rings.current.delete(id);
               }}
-            />
-            <title>{a.name} is working here</title>
-          </g>
-        ))}
+            >
+              <mask id={mask} maskUnits="userSpaceOnUse" x="-100000" y="-100000" width="200000" height="200000">
+                <rect x="-100000" y="-100000" width="200000" height="200000" fill="white" />
+                <rect data-out="0" fill="black" />
+              </mask>
+              <g mask={`url(#${mask})`}>
+                <rect className="agent-ring-glow" data-out="7" />
+                <rect className="agent-ring-band" data-out="7" />
+                <rect className="agent-ring-run" data-out="7" pathLength={100} />
+              </g>
+              <title>{a.name} is working here</title>
+            </g>
+          );
+        })}
         </svg>
       )}
       <div className="flow-chips">
@@ -818,7 +837,10 @@ function PipeTip({ link, x, y }: { link: LinkDoc; x: number; y: number }) {
 export function usePortLayout(panel: PanelMeta) {
   // only the links: a whole-store subscription re-rendered every app on the board at each press, drag frame and keystroke
   const links = useSyncExternalStore(subscribe, () => getState().links);
-  return useMemo(() => portLayout(panel, Object.values(links)), [panel, links]); // eslint-disable-line react-hooks/exhaustive-deps
+  // and the rows its face asked its bays to sit beside (portAnchors.ts)
+  // (a machine's page card lines its page bay up with the machine's, so it follows every card's)
+  const anchors = useSyncExternalStore(subscribeAnchors, () => (panel.fromMachine ? anchorsVersion() : anchorsOf(panel.id)));
+  return useMemo(() => portLayout(panel, Object.values(links)), [panel, links, anchors]); // eslint-disable-line react-hooks/exhaustive-deps
 }
 
 // ---------- what a wire carries, on the wire ----------

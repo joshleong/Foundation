@@ -9,10 +9,7 @@ import { CouncilTalkView } from "../shell/CouncilTalk";
 import { CouncilDialogSpecimen } from "./CouncilDialogSpecimen";
 import { VmSetupView, VmStatusView } from "../panels/LocalVm";
 import { RemotePickerView, RemoteStatusView, type Tailnet } from "../panels/RemoteDesktop";
-import { RemoteSignIn } from "../panels/MachineViewDesktop";
-import { RemoteSetupView, RemoteShareView, RemoteTailnetView } from "../settings/RemoteSetupTab";
-import type { ScreenChecks } from "../settings/remoteScreens";
-import { RemoteSetupNudgeView } from "../shell/RemoteSetupNudge";
+import { RemoteKvmsView, RemoteSetupView } from "../settings/RemoteSetupTab";
 import { ProgressiveImageDemo } from "./ProgressiveImageDemo";
 import { PeopleSectionView, type ServerRole, type ServerUser } from "../settings/PeopleSection";
 import { CouncilView, type CouncilSeat } from "../characters/Council";
@@ -50,8 +47,17 @@ import { CouncilGlyph } from "../characters/CouncilGlyph";
 import { TrailSpecimen } from "../trail/TrailGrid";
 import { TraceView, type TraceRun } from "../characters/RunTrace";
 import type { TrailLane } from "../trail/model";
-import { FitGlyph, LayoutGlyph, LaySwitch } from "../components/SectionView";
+import { FitGlyph, LayGlyph, LayoutGlyph, LaySwitch } from "../components/SectionView";
+import { FlowBar } from "../components/FlowScroll";
+import { modeInfo } from "../lib/sectionModes";
+
+/** the three modes, whichever line this build is (the Beta line's switch offers two) */
+const ALL_MODES = (["grid", "flow", "free"] as const).map(modeInfo);
 import { FlowLattice } from "../components/FlowLattice";
+import { SectionLayoutEditor } from "../components/SectionLayoutEditor";
+import { arrange, carryTo, firstFree, gridSpec, rectOf, type Item } from "../lib/cellGrid";
+import type { FlowLattice as Lattice } from "../state/store";
+import type { GridPlace, SectionLayout } from "@foundation/protocol";
 import { ArchiveGlyph, MoreGlyph, SectionToolsGlyph, ToolSheetBody, TrashGlyph, VM_CHOICES, VmGlyph, VmMenuBody, sectionTools } from "../components/SectionTools";
 import { SectionStartBody } from "../components/SectionStartPicker";
 import type { Section } from "../state/store";
@@ -60,7 +66,8 @@ import { ChannelSpecimen, SheetSpecimen } from "./SheetSpecimen";
 import { pipeCrossings, polyline, route, routeSides, sideToward, type Side } from "../shell/wireGeometry";
 import { tunnelGeometry } from "../shell/wireGeometry";
 import { SENDING_MS } from "../shell/deliveries";
-import { AppChip, AppRow, FocusRow, GoalRow, HyperFormLine, ShibaRoom } from "../today/Today";
+import { ShibaRoom } from "../today/ShibaRoom";
+import { AppChip, AppRow, FocusRow, GoalRow, HyperFormLine } from "../today/Today";
 import type { HyperFormState } from "../today/hyperformLogic";
 import type { CompanyApp, CompanyGoal, FocusItem, Goal, Mood } from "../today/model";
 import { IS_NOTICE } from "../today/Today";
@@ -1168,33 +1175,155 @@ function DesignSections() {
                 <span className="section-coords">B1</span>
                 <span className="section-count">3</span>
                 <div className="sec-face-tools">
-                  <LaySwitch free={false} onPick={() => {}} />
+                  <LaySwitch mode="grid" onPick={() => {}} />
                   <span className="sec-face-btn sec-menu"><SectionToolsGlyph /></span>
                 </div>
               </div>
             </div>
-            <div className="effect-label">Section at rest: its panel. The name (press to rename), its place and count; top right, Grid or Free (how its cards lie) and the section's menu. No grey, no tools</div>
+            <div className="effect-label">Section at rest: its panel. The name (press to rename), its place and count; top right, Grid, Flow or Free (its mode) and the section's menu. No grey, no tools</div>
           </div>
-          <div className="oncall-cell">
-            <div className="section-card oncall-static oncall-section active" style={{ width: 800, height: 300 }} data-chrome="rest">
+          <div className="oncall-cell" data-design-section-modes>
+            <div className="section-card oncall-static oncall-section" style={{ width: 800, height: 44, marginBottom: 8 }} data-chrome="rest">
               <div className="section-header" style={{ height: 42 }}>
                 <span className="section-name">Design</span>
                 <span className="section-count">3</span>
                 <div className="sec-face-tools">
-                  <LaySwitch free={false} onPick={() => {}} />
+                  <LaySwitch mode="grid" onPick={() => {}} modes={ALL_MODES} />
                   <span className="sec-face-btn sec-menu"><SectionToolsGlyph /></span>
                 </div>
               </div>
-              <div className="section-body" style={{ position: "relative", height: 258 }}>
-                <div className="section-content" style={{ transform: "scale(0.5)", transformOrigin: "0 0", width: 1600, height: 516 }}>
-                  <FlowLattice lattice={{ x0: 0, limit: 1500, shelves: [{ y: 0, h: 220 }], next: { x: 1012, y: 0, w: 480, h: 320 } }} height={516} />
-                  <div className="design-lattice-card" style={{ left: 28, top: 28, width: 480, height: 220 }} />
-                  <div className="design-lattice-card" style={{ left: 534, top: 28, width: 452, height: 180 }} />
+            </div>
+            <div className="section-card oncall-static oncall-section" style={{ width: 800, height: 44, marginBottom: 8 }} data-chrome="rest">
+              <div className="section-header" style={{ height: 42 }}>
+                <span className="section-name">Design</span>
+                <span className="section-count">3</span>
+                <div className="sec-face-tools">
+                  <LaySwitch mode="flow" onPick={() => {}} modes={ALL_MODES} />
+                  <span className="sec-face-btn sec-menu"><SectionToolsGlyph /></span>
                 </div>
               </div>
             </div>
-            <div className="effect-label">Grid, in use: each shelf the flow has packed is a faint band across the room it wraps in, the dashed line is the edge it wraps at, and the dashed slot is where the next card goes. It shows while the section is in use, while a card is carried in it, and while the pointer is on Grid; never in Free</div>
+            <div className="section-card oncall-static oncall-section" style={{ width: 800, height: 44, marginBottom: 8 }} data-chrome="rest">
+              <div className="section-header" style={{ height: 42 }}>
+                <span className="section-name">Design</span>
+                <span className="section-count">3</span>
+                <div className="sec-face-tools">
+                  <LaySwitch mode="free" onPick={() => {}} modes={ALL_MODES} />
+                  <span className="sec-face-btn sec-menu"><SectionToolsGlyph /></span>
+                </div>
+              </div>
+            </div>
+            <div className="section-card oncall-static oncall-section" style={{ width: 360, height: 44, marginBottom: 8 }} data-chrome="rest">
+              <div className="section-header" style={{ height: 42 }}>
+                <span className="section-name">Narrow</span>
+                <span className="section-count">3</span>
+                <div className="sec-face-tools">
+                  <LaySwitch mode="flow" onPick={() => {}} modes={ALL_MODES} />
+                  <span className="sec-face-btn sec-menu"><SectionToolsGlyph /></span>
+                </div>
+              </div>
+            </div>
+            <div className="effect-label">A section's mode (2026-12-14): Grid, Flow, Free, three picks in one hairline. The one in force is filled with the select colour, its glyph and word in the ink that goes on a fill, and keeps its word at every width; the other two lose theirs under 620 (the last is 360 wide)</div>
           </div>
+          <div className="oncall-cell" data-design-section-flow>
+            <div className="section-card oncall-static oncall-section active is-flow" style={{ width: 800, height: 420 }} data-chrome="rest">
+              <div className="section-header" style={{ height: 42 }}>
+                <span className="section-name">Reading room</span>
+                <span className="section-count">9</span>
+                <div className="sec-face-tools">
+                  <LaySwitch mode="flow" onPick={() => {}} modes={ALL_MODES} />
+                  <span className="sec-face-btn sec-menu"><SectionToolsGlyph /></span>
+                </div>
+              </div>
+              <div className="section-body" style={{ position: "relative", height: 378 }}>
+                <div className="section-content" style={{ width: 800, height: 378 }}>
+                  {[
+                    { x: 28, y: 28, w: 250, h: 150 },
+                    { x: 294, y: 28, w: 180, h: 150 },
+                    { x: 28, y: 194, w: 190, h: 130 },
+                    { x: 234, y: 194, w: 240, h: 130 },
+                    { x: 28, y: 340, w: 446, h: 120 },
+                  ].map((r, i) => (
+                    <div key={i} className="design-lattice-card" style={{ left: r.x, top: r.y, width: r.w, height: r.h }} />
+                  ))}
+                  <div className="design-lattice-card" style={{ left: 518, top: 28, width: 254, height: 322 }} />
+                </div>
+                <FlowBar sectionId="design-flow-specimen" fit={1} overflow={640} viewH={378} room={{ x0: 0, w: 446 }} bottoms={[178, 178, 324, 324, 460, 600, 600, 760, 900]} />
+              </div>
+            </div>
+            <div className="effect-label">Flow: cards keep their size and wrap, row by row; the section draws at 100 % and scrolls. One card is pinned to the right (only Flow has pins): it stands the section's height and stays. The section's own scroll bar is at the flow's right edge, a 4 px thumb on no track; at the foot, how many cards are below with the key that reaches them (the key goes once it has been used three times). A press on the pill goes down a page</div>
+          </div>
+          <div className="oncall-cell" data-design-section-landing>
+            <div className="section-card oncall-static oncall-section active is-flow" style={{ width: 800, height: 300 }} data-chrome="rest">
+              <div className="section-body" style={{ position: "relative", height: 300, inset: 0 }}>
+                <div className="section-content is-carrying" style={{ width: 800, height: 300 }}>
+                  <FlowLattice lattice={{ mode: "flow", grid: gridSpec(0, 744), carry: { x: 266, y: 0, w: 220, h: 150 }, next: null }} height={300} shown />
+                  <div className="design-lattice-card" style={{ left: 28, top: 28, width: 250, height: 150 }} />
+                  <div className="design-lattice-card" style={{ left: 530, top: 28, width: 200, height: 150 }} />
+                  <div className="design-lattice-card is-held" style={{ left: 330, top: 70, width: 220, height: 150 }} />
+                  <span className="sec-mode-chip is-flow" style={{ opacity: 1 }}>
+                    <LayGlyph mode="flow" />
+                    Flow: lands in the order, the others wrap around it
+                  </span>
+                </div>
+              </div>
+            </div>
+            <div className="effect-label">What is about to happen, drawn where it will happen, the same mark in every mode: Lands here, a dashed outline in the select colour at the size the card will have. In Flow it is the card's slot, the others already wrapped around it; in Grid its cells; in Free, for a card carried in from another section, its spot. The chip says the mode's rule</div>
+          </div>
+          <div className="oncall-cell">
+            <div className="section-card oncall-static oncall-section active" style={{ width: 800, height: 420 }} data-chrome="rest">
+              <div className="section-header" style={{ height: 42 }}>
+                <span className="section-name">Design</span>
+                <span className="section-count">3</span>
+                <div className="sec-face-tools">
+                  <LaySwitch mode="grid" onPick={() => {}} />
+                  <span className="sec-face-btn sec-menu"><SectionToolsGlyph /></span>
+                </div>
+              </div>
+              <div className="section-body" style={{ position: "relative", height: 378 }}>
+                <div className="section-content" style={{ transform: "scale(0.5)", transformOrigin: "0 0", width: 1600, height: 756 }}>
+                  <SpecLattice items={SPEC_CARDS} height={756} />
+                </div>
+              </div>
+            </div>
+            <div className="effect-label">Grid, its cells: every place a card can stand, quiet squares down to the section's foot, each card on whole cells and drawn their size (a picture as wide as its cells, its shape kept). Next card is where a new note goes: the first free place that fits it. The cells show while a card is carried, the cells card is open, or the pointer is on Grid; never at rest, never in Free</div>
+          </div>
+          <div className="oncall-cell">
+            <div className="section-card oncall-static oncall-section active" style={{ width: 800, height: 420 }} data-chrome="rest">
+              <div className="section-header" style={{ height: 42 }}>
+                <span className="section-name">Design</span>
+                <span className="section-count">3</span>
+              </div>
+              <div className="section-body" style={{ position: "relative", height: 378 }}>
+                <div className="section-content is-carrying" style={{ transform: "scale(0.5)", transformOrigin: "0 0", width: 1600, height: 756 }}>
+                  <SpecLattice items={SPEC_CARDS} height={756} carry={{ id: "note", w: 3, h: 2, to: { c: 0, r: 2 } }} />
+                  <div className="design-lattice-card is-held" style={{ left: 120, top: 330, width: 272, height: 176 }} />
+                </div>
+              </div>
+            </div>
+            <div className="effect-label">Grid, a card carried in it: Lands here is the cells it will take, under it as it goes; a card no bigger than it moves straight down out of them, just clear, and a bigger one never moves (the carried card lands in the nearest cells that cover none bigger). Letting go puts it there for everyone. Both docking bands show at the section's edges, and a chip says what letting go here does</div>
+          </div>
+          {SPEC_LAYOUTS.map((s) => (
+            <div className="oncall-cell" key={s.label} data-design-section-layout>
+              <div className="section-card oncall-static oncall-section active" style={{ width: 800, height: 420 }} data-chrome="rest">
+                <div className="section-header" style={{ height: 42 }}>
+                  <span className="section-name">Design</span>
+                  <span className="section-count">{SPEC_CARDS.length}</span>
+                  <div className="sec-face-tools">
+                    <LaySwitch mode="grid" onPick={() => {}} cells={{ open: !!s.open, toggle: () => {} }} />
+                    <SectionLayoutEditor sectionId="design-specimen" layout={s.layout} open={!!s.open} />
+                    <span className="sec-face-btn sec-menu"><SectionToolsGlyph /></span>
+                  </div>
+                </div>
+                <div className="section-body" style={{ position: "relative", height: 378 }}>
+                  <div className="section-content" style={{ transform: "scale(0.5)", transformOrigin: "0 0", width: 1600, height: 756 }}>
+                    <SpecLattice items={s.carry ? [...SPEC_CARDS, { id: s.carry.id, w: s.carry.w, h: s.carry.h }] : SPEC_CARDS} height={756} layout={s.layout} carry={s.carry} />
+                  </div>
+                </div>
+              </div>
+              <div className="effect-label">{s.label}</div>
+            </div>
+          ))}
           <SectionRibbonSpecimens />
           <div className="oncall-cell">
             <div className="tool-sheet section-start-sheet is-static" role="menu" aria-label="Start the new section as">
@@ -1526,52 +1655,28 @@ function DesignSections() {
         <h3>Full operating systems · native QEMU</h3>
         <div className="adapt-row">{[260, 400, 560].map((width) => <div key={width} className="frame-card live-specimen" style={{ width, height: 700 }}><VmSetupView files={[{ id: "demo-iso", name: "wildos-amd64.iso", size: 3 * 1073741824, sha256: "a2b4c6d8".repeat(8) }]} host={{ available: true, note: "Native QEMU · no WSL or Docker required", maxMemoryMB: 16384, maxCpus: 8 }} /></div>)}</div>
         <div className="adapt-row"><div className="frame-card live-specimen" style={{ width: 560 }}><VmStatusView vm={{ name: "WildOS", os: "WildOS / Linux x86-64", state: "stopped", isoName: "wildos-amd64.iso", memoryMB: 4096, cpus: 2, diskGB: 64, acceleration: "software", bootIso: false, detail: "VM stopped. Its disk is kept." }} /></div><div className="frame-card live-specimen" style={{ width: 400 }}><VmStatusView vm={{ name: "WildOS", os: "WildOS / Linux x86-64", state: "error", isoName: "wildos-amd64.iso", memoryMB: 4096, cpus: 2, diskGB: 64, acceleration: "native", bootIso: true }} viewer error="Not enough available host memory. Close other VMs/apps or configure a smaller VM." /></div></div>
-        <h3>A computer on the tailnet · remote desktop</h3>
-        <div className="adapt-row">{[400, 640].map((width) => <div key={width} className="frame-card live-specimen" style={{ width, height: 460 }}><RemotePickerView net={DEMO_TAILNET} screens={width === 640 ? DEMO_SCREENS : undefined} /></div>)}<div className="frame-card live-specimen" style={{ width: 400, height: 300 }}><RemotePickerView net={{ available: false, note: "Tailscale isn't installed on the computer this server runs on. Install it and sign in to the company tailnet, then look again.", peers: [] }} /></div></div>
+        <h3>A JetKVM on the tailnet</h3>
         <div className="adapt-row">
-          <div className="frame-card live-specimen" style={{ width: 560 }}><RemoteStatusView remote={{ name: "Toro’s Mac Studio", dns: "toros-mac-studio.tail0.ts.net", os: "macOS", protocol: "vnc", port: 5900, state: "online" }} /></div>
-          <div className="frame-card live-specimen" style={{ width: 560 }}><RemoteStatusView remote={{ name: "Toro’s Mac Studio", dns: "toros-mac-studio.tail0.ts.net", os: "macOS", protocol: "vnc", port: 5900, state: "online" }} connected /></div>
-          <div className="frame-card live-specimen" style={{ width: 400 }}><RemoteStatusView remote={{ name: "Josh’s MacBook Pro", dns: "joshs-macbook-pro.tail0.ts.net", os: "macOS", protocol: "vnc", port: 5900, state: "offline" }} confirm /></div>
+          <div className="frame-card live-specimen" style={{ width: 480, height: 400 }}><RemotePickerView net={DEMO_TAILNET} onLook={() => {}} /></div>
+          <div className="frame-card live-specimen" style={{ width: 480, height: 400 }}><RemotePickerView net={{ available: true, note: "No JetKVM on the tailnet yet. On the JetKVM: Settings → Tailscale → Enable Tailscale, and sign in to the company tailnet.", peers: [] }} onLook={() => {}} /></div>
+          <div className="frame-card live-specimen" style={{ width: 320, height: 400 }}><RemotePickerView away /></div>
         </div>
         <div className="adapt-row">
-          <div className="frame-card live-specimen" style={{ width: 480, height: 340, position: "relative" }}><RemoteSignIn name="Toro’s Mac Studio" types={["username", "password"]} onSend={() => {}} /></div>
-          <div className="frame-card live-specimen" style={{ width: 400, height: 300, position: "relative" }}><RemoteSignIn name="lab-linux" types={["password"]} onSend={() => {}} /></div>
+          <div className="frame-card live-specimen" style={{ width: 480, height: 400, display: "flex" }}><RemoteStatusView remote={{ name: "jetkvm", dns: "jetkvm.tail0.ts.net", os: "linux", protocol: "jetkvm", state: "online", setUp: true }} /></div>
+          <div className="frame-card live-specimen" style={{ width: 320, height: 400, display: "flex" }}><RemoteStatusView remote={{ name: "jetkvm", dns: "jetkvm.tail0.ts.net", os: "linux", protocol: "jetkvm", state: "offline" }} confirm /></div>
+          <div className="frame-card live-specimen" style={{ width: 480, height: 400, display: "flex" }}><RemoteStatusView remote={{ name: "Toro’s Mac Studio", dns: "toros-mac-studio.tail0.ts.net", os: "macOS", protocol: "jetkvm", state: "error", detail: "Toro’s Mac Studio isn't answering as a JetKVM. Check that it's plugged in, or forget it and pick another." }} /></div>
         </div>
         <div className="effect-label">
-          The VM menu's fourth choice, <b>Tailnet · Remote</b>: Tailscale on the server's computer lists the company tailnet, online first; a person picks one and
-          its own screen opens in the section, relayed by Foundation. The screen asks for its own sign-in (a Mac's user and password), which goes straight into
-          the handshake and is never kept. Only at the server's computer, for a person who can edit
+          The VM menu's fourth choice, <b>JetKVM</b>: Tailscale on the server's computer lists the company tailnet, and each computer is asked whether it's a
+          JetKVM. A person picks one, and <b>Open</b> shows its computer in a window of its own, since a JetKVM refuses to be shown inside another page. Its
+          password is typed there, never in Foundation. Only at the server's computer, for a person who can edit
         </div>
         <div className="adapt-row">
-          <div className="frame-card live-specimen" style={{ width: 640, padding: 24 }}><RemoteTailnetView net={{ ...DEMO_TAILNET, self: { name: "office", dns: "office.tail0.ts.net" } }} screens={DEMO_SCREENS} onLook={() => {}} /></div>
-          <div className="frame-card live-specimen" style={{ width: 640, padding: 24, display: "flex", flexDirection: "column", gap: 16 }}>
-            <RemoteSetupNudgeView check={{ state: "off", note: "" }} label="Mac" />
-            <RemoteSetupNudgeView check={{ state: "rdp", note: "" }} label="PC" />
-          </div>
+          <div className="frame-card live-specimen" style={{ width: 640, padding: 24 }}><RemoteKvmsView net={DEMO_TAILNET} onLook={() => {}} /></div>
+          <div className="frame-card live-specimen" style={{ width: 640, padding: 24 }}><RemoteSetupView /></div>
         </div>
         <div className="effect-label">
-          Which computers can be opened now: the server knocks on each one's screen port and reads its greeting (a VNC server says <b>RFB</b> first), so
-          <b> Ready</b>, <b>Sharing off</b>, <b>Needs VNC</b> (a PC with only Windows Remote Desktop on), <b>Offline</b> or <b>Can't share</b> (a phone). In
-          Settings → Remote at the server's computer, and on the card's list. A computer that can't be opened yet asks the person at it, once, in the corner
-          (Not now asks again in a week); it never turns anything on
-        </div>
-        <div className="adapt-row">
-          <div className="frame-card live-specimen" style={{ width: 640, padding: 24 }}><RemoteShareView share={{ state: "missing", note: "No screen server is installed. Set up installs TigerVNC's server and lets only the tailnet in.", name: "office", setup: { state: "idle" } }} onStep={() => {}} /></div>
-          <div className="frame-card live-specimen" style={{ width: 640, padding: 24 }}><RemoteShareView share={{ state: "stopped", note: "TigerVNC's server is installed but isn't answering on the tailnet. Set up starts it.", name: "office", setup: { state: "asking", detail: "Windows is asking for an admin's OK." } }} onStep={() => {}} /></div>
-          <div className="frame-card live-specimen" style={{ width: 640, padding: 24 }}><RemoteShareView share={{ state: "ready", note: "Ready: the screen answers tailnet computers only.", name: "office", setup: { state: "done", password: "missing", detail: "TigerVNC's window is open: on Authentication, press Configure and type the password a card will ask for." } }} onStep={() => {}} /></div>
-        </div>
-        <div className="effect-label">
-          <b>Share this computer</b> (a Windows computer, at the server's computer): its own state (<b>Not installed</b>, <b>Stopped</b>, <b>Open too wide</b>,
-          <b> Firewall closed</b>, <b>Ready</b>) and the one press that sets it up. Windows asks for an admin's OK before anything changes, and the password
-          is typed into TigerVNC's own window
-        </div>
-        <div className="adapt-row">
-          <div className="frame-card live-specimen" style={{ width: 640, padding: 24 }}><RemoteSetupView os="mac" here="mac" /></div>
-          <div className="frame-card live-specimen" style={{ width: 480, padding: 24 }}><RemoteSetupView os="windows" here="mac" /></div>
-        </div>
-        <div className="effect-label">
-          Settings → <b>Remote</b>, read on the computer to be opened: the steps for the OS its browser says it is (others a press away), from joining the
-          tailnet to the sign-in the card will ask for. It reads and changes nothing on the computer
+          Settings → <b>Remote</b>: the JetKVMs on the tailnet now, and the steps that put one there
         </div>
         <MachineHeadSpecimens />
         <div className="adapt-row">
@@ -1993,7 +2098,20 @@ function MachineUseDemo() {
       <div className="adapt-row">
         <div className="frame-card live-specimen" style={{ width: 400, height: 360 }}>
           <div className="machine-body is-absent">
-            <HostedStart m={{ image: "node:22-bookworm" }} h={{ app: "creation", title: "Creation", port: 1420, state: "ready" }} engine="Kiri" viewer={false} />
+            {/* before Start: the hero, then what it will take and give, each list beside its bay (2026-12-13) */}
+            <div className="machine-hosted-before">
+              <HostedStart m={{ image: "node:22-bookworm" }} h={{ app: "creation", title: "Creation", port: 1420, state: "ready" }} engine="Kiri" viewer={false} />
+              <HostedLines
+                h={{ app: "creation", title: "Creation", port: 1420, state: "ready" }}
+                lists={{ out: HOSTED_SPECIMEN[0].out, in: HOSTED_SPECIMEN[0].in }}
+                now={now}
+                viewer
+                pulled={() => []}
+                wiredIn={() => []}
+                tables={[]}
+                page={{ name: "Creation" }}
+              />
+            </div>
           </div>
         </div>
         <div className="frame-card live-specimen" style={{ width: 640, height: 360 }}>
@@ -2007,6 +2125,7 @@ function MachineUseDemo() {
               pulled={(n) => (n === "recipes" ? [{ link: "l1", name: "Recipes · from Creation" }] : [])}
               wiredIn={(n) => (n === "recipes" ? [{ link: "l2", name: "Recipes · from Creation" }] : [])}
               tables={[{ id: "t1", name: "Recipes · from Creation" }]}
+              page={{ name: "Creation", link: "l3", address: "http://127.0.0.1:41944" }}
             />
           </div>
         </div>
@@ -3958,27 +4077,15 @@ function TraceSpecimen() {
 /** the sheet specimen: what a 460-wide section folds */
 const DEMO_FOLDED = sectionTools({ id: "demo", name: "Notes" } as Section, { host: null, hostable: null, viewer: false, upload() {} }).filter((t) => ["map", "voice", "vm", "neuron"].includes(t.id));
 
-/** which of DEMO_TAILNET can be opened, as /api/tailnet/screens says (#/design) */
-const DEMO_SCREENS: ScreenChecks = {
-  available: true,
-  note: "2 of 3 on the tailnet now",
-  self: { state: "off", note: "Screen sharing is off. Windows needs a VNC server (TigerVNC)." },
-  peers: {
-    a: { state: "ready", note: "Screen sharing is on: a Tailnet · Remote card can open it." },
-    b: { state: "rdp", note: "Windows Remote Desktop is on, but Foundation opens screens over VNC: install TigerVNC's server on it too." },
-    c: { state: "offline", note: "Josh’s MacBook Pro is offline on the tailnet. Wake it to check." },
-  },
-};
-
-/** the tailnet as the remote-desktop specimens show it (#/design): two Macs and a Windows PC, one offline */
+/** the tailnet as the JetKVM specimens show it (#/design): one set up, one not yet, and a computer that isn't one */
 const DEMO_TAILNET: Tailnet = {
   available: true,
-  note: "2 of 3 on the tailnet now",
+  note: "2 JetKVMs on the tailnet",
   tailnet: "tail0.ts.net",
   peers: [
-    { id: "a", name: "Toro’s Mac Studio", dns: "toros-mac-studio.tail0.ts.net", os: "macOS", online: true },
-    { id: "b", name: "office-pc", dns: "office-pc.tail0.ts.net", os: "windows", online: true },
-    { id: "c", name: "Josh’s MacBook Pro", dns: "joshs-macbook-pro.tail0.ts.net", os: "macOS", online: false },
+    { id: "a", name: "jetkvm", dns: "jetkvm.tail0.ts.net", os: "linux", online: true, kvm: { setUp: true, sku: "jetkvm-v2" } },
+    { id: "b", name: "jetkvm-lab", dns: "jetkvm-lab.tail0.ts.net", os: "linux", online: true, kvm: { setUp: false } },
+    { id: "c", name: "office-pc", dns: "office-pc.tail0.ts.net", os: "windows", online: true },
   ],
 };
 
@@ -4094,7 +4201,7 @@ function SectionRibbonSpecimens() {
           <VmMenuBody choices={VM_CHOICES} onPick={() => {}} apps={HOSTED_SPECIMEN} />
         </div>
         <div className="effect-label">
-          The foot's <b>VM</b>, pressed: Docker, Kiri or QEMU, lightest first, each with its weight in the machines' moss, or a tailnet computer; and
+          The foot's <b>VM</b>, pressed: Docker, Kiri or QEMU, lightest first, each with its weight in the machines' moss, or a JetKVM on the tailnet; and
           the apps a machine can host. Nothing starts until a person presses Start
         </div>
       </div>
@@ -4154,5 +4261,49 @@ function ToolbarSpecimens() {
         </div>
       ))}
     </div>
+  );
+}
+
+/** cards on a specimen section, in cells: a note, a big picture, a table (content px from lib/cellGrid.ts) */
+const SPEC_CARDS: Item[] = [
+  { id: "note", w: 3, h: 2, at: { c: 0, r: 0 } },
+  { id: "pic", w: 6, h: 4, at: { c: 4, r: 0 } },
+  { id: "table", w: 5, h: 3, at: { c: 0, r: 2 } },
+];
+const SPEC_LAYOUTS: { label: string; layout?: SectionLayout; open?: boolean; carry?: { id: string; w: number; h: number; to: GridPlace } }[] = [
+  {
+    label:
+      "Cells, being set: the button beside Grid / Free opens Across (Auto, or 4, 6, 8, 12 cells across the section), Gap and Tidy. Each pick lays the cards out at once for everyone, and while it is open every cell shows: here eight across, each card on whole cells",
+    layout: { columns: 8 },
+    open: true,
+  },
+  {
+    label: "A small card carried onto the big picture: it can't move a bigger card, so it lands in the nearest cells that cover none bigger than itself, and Lands here says where",
+    carry: { id: "new", w: 2, h: 2, to: { c: 6, r: 1 } },
+  },
+  { label: "Airy: the same cards, cells 28 apart", layout: { gap: 28 } },
+];
+
+/** a section's cells laid out by its own rules (lib/cellGrid.ts), with the cards drawn where they stand */
+function SpecLattice({ items, height, layout, carry }: { items: Item[]; height: number; layout?: SectionLayout; carry?: { id: string; w: number; h: number; to: GridPlace } }) {
+  const grid = gridSpec(0, 1500, layout);
+  let cells = arrange(items, grid.cols);
+  let landing = null;
+  if (carry) {
+    const r = carryTo(cells, carry.id, carry, carry.to, grid.cols);
+    cells = r.cells;
+    landing = rectOf(r.at, grid);
+  }
+  const note = firstFree([...cells.values()], grid.cols, 3, 2);
+  const lattice: Lattice = { mode: "grid", grid, carry: landing, next: rectOf({ ...note, w: 3, h: 2 }, grid) };
+  return (
+    <>
+      <FlowLattice lattice={lattice} height={height} shown />
+      {[...cells].map(([id, c]) => {
+        if (id === carry?.id) return null;
+        const r = rectOf(c, grid);
+        return <div key={id} className="design-lattice-card" style={{ left: 28 + r.x, top: 28 + r.y, width: r.w, height: r.h }} />;
+      })}
+    </>
   );
 }

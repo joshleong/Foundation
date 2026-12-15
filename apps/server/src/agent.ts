@@ -79,6 +79,7 @@ import { trailNote } from "./worktrail.ts";
 import { describeCrewWork, joinCrew, leaveCrew, markPrivate, setDoing, setThought, type CrewMember, seatName } from "./crew.ts";
 import { setHelperStarter } from "./tools.ts";
 import { runScript } from "./script.ts";
+import { MEETING_PROMPT } from "./meetingPrompt.ts";
 import { CLAUDE_CODE_ENV, claudeCommand, here, type Runtime } from "./rea.ts";
 import { workFolder } from "./childenv.ts";
 
@@ -99,6 +100,7 @@ Design pipelines carry a part from idea to release, panel by panel: Brief → Co
 
 How you work:
 - Read the board first when the ask touches it. Refer to cards by name, not id.
+- ${MEETING_PROMPT}
 - <where> says where the person is as they ask: the section they're in, the sections on either side of it in grid order, and the cards they picked. "This", "these", "here" and "the next section" are read from it (read_board lists the sections in grid order too); don't ask which section when it says.
 - A pile is one picture card holding a stack of pictures (read_card lists them in order). Copying it is copy_card into the section asked for: the pile whole, or with unstack: true each picture as its own image card ("copy the images over"). Move a card with update_card's section; copy_card leaves the original where it is.
 - Make the change, then say in one or two sentences what you did and where it is. Use focus to point at the card you made.
@@ -109,7 +111,8 @@ How you work:
 - Building pages: when asked to lay out, gather, or make a board, page or document of things ("lay out all the images from Slack about the Airform PTHP"), call find_images, choose what belongs, then lay_out with a fitting style (grid for a set, board for a mood board, document to be read top to bottom with captions, timeline when the order in time matters) and a short intro. Say how many you placed and where, and what you couldn't search (e.g. Slack not connected).
 - Unless the ask is a single question, call set_plan first (the goal and two to six short steps; reading and then writing is already two), and again as each step starts and finishes. Everyone on the grid sees it as a card beside you while you work, and the person follows along in the session tab.
 - A part's 3D model out of an app on the grid (CAD, STL): app_tools on its card to find the tool that gives a part's model, then add_cad with from: { panel, tool, args } for each part (named for the part, in the section the person said): the card draws it in 3D and stays wired to the app, so it follows the part. An app whose card has no MCP address can't be reached that way: say so plainly, and what would open it (its MCP address saved in Foundation's app registry).
-- Pulling information out of an app's page into its own section (PartForm's parts list, its certification programmes and rules, a customer list): the page card must be live, with the person's "Agents" on (else say so: you can't start it). browser_tabs to select the card's tab, browser_read to see which page of the app holds what was asked (a "Certification", "Compliance", "Rules" or "Requirements" page, a part's detail page), browser_click to go there, then card_outlets on the card: it offers every table on that page, and also what isn't a table: its label/value fields, each list of like things (programme cards, rule list items) and its headed text. Lists of records (parts, submissions, vendors) are tables: pull_outlet each into the section the person named (or a new section beside the app's, named for what it holds), one table per kind of thing. Rules, requirements, certification criteria and things to verify are not tables: make them a checklist (add_checklist), one item per rule or check, kind "rule" for what must stay true and "check" for what to verify, grouped by the standard or programme they belong to, each with what it applies to and its source page, and from naming the app's card. When the parts (or whatever the rules are about) are in a table on the grid, connect them: rows_from that table, below it in its section; give each rule a scope (the column and values of the rows it covers: Critical is Yes) and each check that can be read off a row a test (column, op present | is | one_of | matches | at_least | at_most, value) and verifies (the rule's key), so every test runs on the live rows and the card shows which parts pass and fail. Read them from an outlet (fields, a list, headed text) or with browser_read, and say they were copied from the page. Never mark an item passed or failed unless the page says so. Say what you pulled, how many rows or items each, and what the page didn't show.
+- Pulling information out of an app's page into its own section (PartForm's parts list, its certification programmes and rules, a customer list): the page card must be live, with the person's "Agents" on (else say so: you can't start it). browser_tabs to select the card's tab, browser_read to see which page of the app holds what was asked (a "Certification", "Compliance", "Rules" or "Requirements" page, a part's detail page), browser_click to go there, then card_outlets on the card: it offers every table on that page, and also what isn't a table: its label/value fields, each list of like things (programme cards, rule list items) and its headed text. Lists of records (parts, submissions, vendors) are tables: pull_outlet each into the section the person named (or a new section beside the app's, named for what it holds), one table per kind of thing. Rules, requirements, certification criteria and things to verify are not tables: make them a checklist (add_checklist), one item per rule or check, kind "rule" for what must stay true and "check" for what to verify, grouped by the standard or programme they belong to, each with what it applies to and its source page, and from naming the app's card. When the parts (or whatever the rules are about) are in a table on the grid, connect them: rows_from that table, below it in its section; give each rule a scope (the column and values of the rows it covers: Critical is Yes) and each check that can be read off a row a test (column, op present | is | one_of | matches | at_least | at_most, value) and verifies (the rule's key), and each rule its hazard (fire for flame ratings, shock for electrical, heat, refrigerant, mechanical, enclosure, marking, emc, material, documents) and clause (UL 94 §8), so every test runs on the live rows and the card shows which parts pass and fail. Read them from an outlet (fields, a list, headed text) or with browser_read, and say they were copied from the page. Never mark an item passed or failed unless the page says so. Say what you pulled, how many rows or items each, and what the page didn't show. If there is a CAD card of the product on the grid whose parts are named by part number, give the checklist its model ({card, by: the part-number column}) so picking a rule lights its parts.
+- What is left to do when you stop (a model to drop on the grid, a column to fill, findings to close, a sign-in): leave it on the grid, not only in your answer: a checklist named "Next steps" beside the work, one check per step with for (person, agent or anyone) and when (what on the grid says it is done: {has: cad | table | checklist | card, name, column with filled or empty, model, rows}), so whoever comes next sees what is waiting and each step turns done by itself when the grid has it. A step nothing on the grid can show stays a plain check for a person to mark. Read an existing "Next steps" card first and add to it rather than making another.
 - Vision's design tools (WoodForm organisers with CNC G-code, ShapeForm surfboards, the PEO power stage, SystemForm's day, ComputeForm's node) are cards: describe_form_tools, then add_form_tool or set_form_tool to set one up, and tell the person to press Run on it; you can't run one, and its tables, model and files arrive on its ports once they do.
 - Be brief and concrete. No preamble.
 
@@ -299,6 +302,8 @@ export async function runAgent(opts: {
   try {
     const named = opts.kind ?? (opts.runtime ? KIND_OF_RUNTIME[opts.runtime] : undefined);
     const kind = named ?? defaultKind(claudeStart().ok);
+    if (opts.chat?.spoken && (kind === "t3" || (kind === "claude-account" && process.env.FOUNDATION_AGENT_SCRIPT !== "1")))
+      throw new Error("Spoken replies are not supported by T3 or Claude Code. Choose an API meeting agent.");
     const picked = runtimeFor(kind);
     if (!("runtime" in picked)) {
       const c = claudeStart();
@@ -656,9 +661,10 @@ async function runApi(opts: Parameters<typeof runAgent>[0], emit: (e: AgentEvent
   const client = apiClient(kind);
   const model = opts.model || defaultModel();
   const key = convKey(opts);
-  const history = histories.get(key) ?? [];
+  const spoken = opts.chat?.spoken ? opts.chat : null;
+  const history: Anthropic.MessageParam[] = spoken ? [] : histories.get(key) ?? [];
   // pictures the ask names (this grid's own: files.ts askPictures) go to the model as pictures, before the words
-  const pictures = askPictures(opts.boardId, opts.prompt);
+  const pictures = spoken ? [] : askPictures(opts.boardId, opts.prompt);
   const said = `${opts.prompt}${youTag(opts.crew)}\n\n${contextBlock(opts)}`;
   history.push({
     role: "user",
@@ -666,7 +672,7 @@ async function runApi(opts: Parameters<typeof runAgent>[0], emit: (e: AgentEvent
   });
   const ctx: ToolCtx = { boardId: opts.boardId, actor: opts.crew?.name ?? opts.chat?.agent ?? "Foundation Agent", userId: opts.user.id, crew: opts.crew?.id, door: "agent-run" };
   const toolsMode = agentToolsMode();
-  const tools = apiTools(toolsMode);
+  const tools = spoken ? [] : apiTools(toolsMode);
   let usage = { input: 0, output: 0 };
   const quiet = silenceMs();
 
@@ -687,7 +693,7 @@ async function runApi(opts: Parameters<typeof runAgent>[0], emit: (e: AgentEvent
       {
         model,
         max_tokens: 64000,
-        system: [{ type: "text", text: SYSTEM + (opts.persona === "shiba" ? SHIBA : "") + (opts.chat?.system ?? "") + (toolsMode === "code" ? CODE_MODE_NOTE : ""), cache_control: { type: "ephemeral" } }],
+        system: [{ type: "text", text: spoken ? spoken.system : SYSTEM + (opts.persona === "shiba" ? SHIBA : "") + (opts.chat?.system ?? "") + (toolsMode === "code" ? CODE_MODE_NOTE : ""), cache_control: { type: "ephemeral" } }],
         ...thinkingFor(model),
         tools,
         messages: history,
@@ -714,6 +720,7 @@ async function runApi(opts: Parameters<typeof runAgent>[0], emit: (e: AgentEvent
     usage = { input: usage.input + msg.usage.input_tokens, output: usage.output + msg.usage.output_tokens };
     history.push({ role: "assistant", content: msg.content as unknown as Anthropic.ContentBlockParam[] });
 
+    if (spoken && msg.content.some((b) => b.type === "tool_use")) throw new Error("A spoken reply cannot use tools.");
     if (msg.stop_reason === "refusal") throw new Error("The model declined this request.");
     if (msg.stop_reason === "pause_turn") continue;
     const calls = msg.content.filter((b): b is Anthropic.Beta.BetaToolUseBlock => b.type === "tool_use");
@@ -749,7 +756,7 @@ async function runApi(opts: Parameters<typeof runAgent>[0], emit: (e: AgentEvent
   }
   // keep the conversation bounded; older turns fall off whole
   while (history.length > 40) history.splice(0, 2);
-  histories.set(key, history);
+  if (!spoken) histories.set(key, history);
   emit({ type: "done", runtime, usage });
 }
 
@@ -789,14 +796,16 @@ async function runVendor(opts: Parameters<typeof runAgent>[0], emit: (e: AgentEv
   const model = opts.model || vendorModel(v);
   if (!model) throw new Error(`No ${VENDORS[v].label} model is chosen yet: an admin picks one in Settings → Agents.`);
   const key = `${v}:${convKey(opts)}`;
-  const history = vendorHistories.get(key) ?? [];
-  const pictures = askPictures(opts.boardId, opts.prompt);
+  // A spoken answer is based only on this room's transcript. No shared grid files, memory or tools.
+  const spoken = opts.chat?.spoken ? opts.chat : null;
+  const history: ChatMessage[] = spoken ? [] : vendorHistories.get(key) ?? [];
+  const pictures = spoken ? [] : askPictures(opts.boardId, opts.prompt);
   const said = `${opts.prompt}${youTag(opts.crew)}\n\n${contextBlock(opts)}`;
   history.push({ role: "user", content: pictures.length ? [{ type: "text", text: said }, ...pictures.map((p) => ({ type: "image_url" as const, image_url: { url: `data:${p.mime};base64,${p.base64}` } }))] : said });
   const ctx: ToolCtx = { boardId: opts.boardId, actor: opts.crew?.name ?? opts.chat?.agent ?? "Foundation Agent", userId: opts.user.id, crew: opts.crew?.id, door: "agent-run" };
   const toolsMode = agentToolsMode();
-  const tools = vendorTools(toolsMode);
-  const system = SYSTEM + (opts.persona === "shiba" ? SHIBA : "") + (opts.chat?.system ?? "") + (toolsMode === "code" ? CODE_MODE_NOTE : "");
+  const tools = spoken ? {} : { tools: vendorTools(toolsMode), tool_choice: "auto" };
+  const system = spoken ? spoken.system : SYSTEM + (opts.persona === "shiba" ? SHIBA : "") + (opts.chat?.system ?? "") + (toolsMode === "code" ? CODE_MODE_NOTE : "");
   let usage = { input: 0, output: 0 };
   const quiet = silenceMs();
   const who = VENDORS[v].company;
@@ -806,7 +815,7 @@ async function runVendor(opts: Parameters<typeof runAgent>[0], emit: (e: AgentEv
     emit({ type: "status", status: step === 0 ? "thinking" : "working" });
     let res: Response;
     try {
-      res = await vendorFetch(v, "/chat/completions", { body: { model, messages: [{ role: "system", content: system }, ...history], tools, tool_choice: "auto" }, signal: opts.signal, timeoutMs: quiet });
+      res = await vendorFetch(v, "/chat/completions", { body: { model, messages: [{ role: "system", content: system }, ...history], ...tools, ...VENDORS[v].ask }, signal: opts.signal, timeoutMs: quiet });
     } catch (e) {
       if (opts.signal.aborted) throw new Error("stopped");
       if ((e as Error)?.name === "AbortError") throw new Error(`${who}'s API sent nothing for ${Math.round(quiet / 1000)} s, so the run was stopped. Try again in a moment.`);
@@ -821,6 +830,7 @@ async function runVendor(opts: Parameters<typeof runAgent>[0], emit: (e: AgentEv
     const choice = json.choices?.[0];
     const msg = choice?.message;
     if (!msg) throw new Error(`${who}'s API answered with no message.`);
+    if (spoken && msg.tool_calls?.length) throw new Error("A spoken reply cannot use tools.");
     if (msg.reasoning_content) emit({ type: "thinking", text: msg.reasoning_content });
     if (msg.content) emit({ type: "text", text: msg.content });
     const calls = (msg.tool_calls ?? []).filter((c) => c?.id && c.function?.name);
@@ -858,7 +868,7 @@ async function runVendor(opts: Parameters<typeof runAgent>[0], emit: (e: AgentEv
     const next = history.findIndex((m, i) => i > 0 && m.role === "user");
     history.splice(0, next > 0 ? next : history.length);
   }
-  vendorHistories.set(key, history);
+  if (!spoken) vendorHistories.set(key, history);
   emit({ type: "done", runtime: "vendor", usage });
 }
 

@@ -6,7 +6,7 @@
  *   the card's name
  *   [undo redo | copy cut paste]   one line of icons
  *   its notes · Add a note…
- *   Ping · Neuron view · Full screen · Minimize / Restore
+ *   Ping · Share to chat… · Neuron view · Full screen · Minimize / Restore
  *   [Grid | Free float]   where it lies: in the flow, or over the other cards (store.setObjectPlace)
  *   [pin / fill · dock left right]   one line of icons, where it is shown pressed
  *   Inputs and outputs… (anything wired, or with ports: opens them in the right pane)
@@ -24,11 +24,14 @@ import { openDetail } from "../lib/detail";
 import { openAppTab, openGrid } from "../lib/grids";
 import { makeNotePage } from "../notes/noteSync";
 import { IS_MAC, keys } from "../lib/keys";
-import { canPin, cardPlace, getObject, getState, hostOf, isPanel, objectsInSection, removeObject, setObjectFolded, setObjectPinned, setObjectPlace, setObjectSide, setSectionHost, updatePanel, type AnyObject } from "../state/store";
+import { canPin, cardPlace, getObject, getState, hostOf, inGrid, isPanel, modeOf, objectsInSection, sideOf, raiseCard, removeObject, sectionById, setObjectFolded, setObjectPinned, setObjectPlace, setObjectSide, setSectionHost, updatePanel, type AnyObject } from "../state/store";
 import { getUi, toast } from "../state/ui";
 import { activeBoard } from "../sync/board";
 import type { MenuItem } from "./menuLayout";
 import { pingAboutCard } from "../chat/ping";
+import { shareCard } from "../chat/Share";
+import { chatCan } from "../chat/serverLogic";
+import { getChat } from "../chat/model";
 import { placedBy, placedWords } from "../lib/placedBy";
 import { noteMenuItems } from "../shell/CardNotes";
 
@@ -36,6 +39,49 @@ import { noteMenuItems } from "../shell/CardNotes";
  * Copy, cut and paste of cards, for the menus (lib/cardClipboard.ts fills these in when it binds the keys; it reads
  * this file, so the menus reach it this way round).
  */
+/**
+ * Where a card lies, in its menus (the card's right-click, its ⋯, a picture's): in a Grid section, in the cells or free
+ * over the other cards; and, for a card that lies over others (a Free section's, or one set free), where it is in that
+ * stack: to the front, forward, backward, to the back (2026-12-13, Josh: "have an option in the ellispis menu to move
+ * it up or down in order"). In a Flow section, Pin left and Pin right instead. None for a viewer, a pinned card or a
+ * section's app.
+ */
+export function placeItems(o: AnyObject): MenuItem[] {
+  const sec = sectionById(o.sectionId);
+  if (getUi().role === "viewer" || o.pinned || !sec || sec.host === o.id) return [];
+  const id = o.id;
+  const out: MenuItem[] = [];
+  const mode = modeOf(sec);
+  const lies = mode === "grid" ? cardPlace(o) : null;
+  if (mode === "flow") {
+    // pinned to a side of a Flow section, the section's height, while the rest scrolls (store.setObjectSide; only Flow
+    // has it: 2026-12-14, Josh: "this mode has the pin to right side or left side function"). The one it is shows
+    // pressed, and pressing it again puts the card back in the flow
+    const side = sideOf(o, sec);
+    out.push(
+      { divider: true },
+      { row: "lies", icon: "◧", label: side === "left" ? "Unpin from the left" : "Pin left", short: "Pin left", hint: "At the section's left edge, its height: it stays while the rest scrolls", on: side === "left", action: () => setObjectSide(id, side === "left" ? null : "left") },
+      { row: "lies", icon: "◨", label: side === "right" ? "Unpin from the right" : "Pin right", short: "Pin right", hint: "At the section's right edge, its height: it stays while the rest scrolls", on: side === "right", action: () => setObjectSide(id, side === "right" ? null : "right") },
+    );
+  }
+  if (lies)
+    out.push(
+      { divider: true },
+      { row: "lies", icon: "⌗", label: "Grid", short: "Grid", hint: "In the section's cells: smaller cards move out of its way", on: lies === "grid", action: () => setObjectPlace(id, "grid") },
+      { row: "lies", icon: "✥", label: "Free float", short: "Free float", hint: "Over the other cards, where you put it: nothing moves for it", on: lies === "float", action: () => setObjectPlace(id, "float") },
+    );
+  // where cards lie over each other: a Free section, or a card unlocked in a Grid one (a Flow section's never do)
+  if (mode === "free" || (mode === "grid" && !inGrid(o, sec)))
+    out.push(
+      { divider: true },
+      { row: "order", icon: "⤒", label: "Bring to front", short: "Front", hint: "In front of every card it lies over", action: () => raiseCard(id, "front") },
+      { row: "order", icon: "↑", label: "Bring forward", short: "Forward", hint: "In front of the next card up", action: () => raiseCard(id, "forward") },
+      { row: "order", icon: "↓", label: "Send backward", short: "Back", hint: "Behind the next card down", action: () => raiseCard(id, "backward") },
+      { row: "order", icon: "⤓", label: "Send to back", short: "To back", hint: "Behind every card it lies over", action: () => raiseCard(id, "back") },
+    );
+  return out;
+}
+
 export const clipActs: { copy?(id: string, cut: boolean): void; paste?(at?: { x: number; y: number }): void; canPaste?(): boolean } = {};
 
 /** what a card is called in a sentence */
@@ -107,6 +153,10 @@ export function cardMenuItems(id: string, at?: { x: number; y: number }): MenuIt
 
   // someone, in ChatForm, about this card (chat/ping.ts): whom I pinged lately, who made it, who's here, who worked here
   items.push({ icon: "@", label: "Ping…", hint: "A person or an agent, in ChatForm, about this", action: () => pingAboutCard(id, at?.x ?? window.innerWidth / 2 - 150, at?.y ?? 120) });
+  // pushed to the channels (2026-12-12, Josh: "for it to be shared and pushed to the channels"): a copy of it in one or
+  // more conversations at once, with words of my own (chat/Share.tsx). A viewer shares too: it writes chat, not the grid
+  const chat = getChat();
+  if (chatCan(chat.remote, chat.features, "share")) items.push({ icon: "↗", label: "Share to chat…", hint: "A copy of it in one or more ChatForm conversations", action: () => shareCard(id) });
   items.push({ icon: "⌬", label: "Neuron view", hint: "What flows in and out", action: () => openNeuron({ kind: "card", id }) });
   items.push({ icon: "⤢", label: `Full screen  ${keys("mod+enter")}`, action: () => void toggleFullscreen(id) });
   if (!viewer && !hosted && !o.pinned && !("media" in o))
@@ -122,21 +172,8 @@ export function cardMenuItems(id: string, at?: { x: number; y: number }): MenuIt
       if (hosted) add({ icon: "◱", label: "Show as a card", action: () => setSectionHost(o.sectionId, null) });
       else if (objectsInSection(o.sectionId).length === 1) add({ icon: "◳", label: "Fill the section", action: () => setSectionHost(o.sectionId, id) });
     }
-    if (!hosted && !o.pinned) {
-      const side = o.float ? undefined : o.side;
-      // or at a side of the section, the section's height (store.setObjectSide); the one it is shows pressed
-      add({ icon: "◧", label: "Dock left", on: side === "left", action: () => setObjectSide(id, "left") });
-      add({ icon: "◨", label: "Dock right", on: side === "right", action: () => setObjectSide(id, "right") });
-    }
-    // where it lies, said in two words, the one it is pressed: in the grid's flow, or free over the other cards with
-    // nothing moving for it (a free-floating section's cards all float, so it has no choice to offer)
-    const lies = !hosted && !o.pinned && !sec?.free ? cardPlace(o) : undefined;
-    if (lies !== undefined)
-      items.push(
-        { divider: true },
-        { row: "lies", icon: "⌗", label: "Grid", short: "Grid", hint: "In the section's flow: the others make room for it", on: lies === "grid", action: () => setObjectPlace(id, "grid") },
-        { row: "lies", icon: "✥", label: "Free float", short: "Free float", hint: "Over the other cards, where you put it: nothing moves for it", on: lies === "float", action: () => setObjectPlace(id, "float") },
-      );
+    // where it lies, and where it is among the cards it lies over (placeItems)
+    if (!hosted) items.push(...placeItems(o));
     if (place.length) items.push({ divider: true }, ...place);
   }
 

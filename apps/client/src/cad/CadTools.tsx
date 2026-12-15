@@ -3,11 +3,15 @@
  * drawn, the cut and the pen (2026-12-11, Josh: "convert features into pills shorten descriptions do better diagrams
  * and icons … also implement slicing, and drawing notes from vision").
  *
- * The tray is two lines and never grows: the facts stand on the first, and give it up to the cut's or the pen's own
- * controls while one of them is in hand. Each button is an icon, with its name in its tip and beside it where there is
- * room.
+ * The tray is two lines and never grows (2026-12-13, Josh: "functions are on the left and tools, and specs like
+ * triangles are actually on the right or in the pane"): the tools on the first line's left and the part's specs on its
+ * right; what can be done with the file on the second's left, and what it is (its kind, the app feeding it) on its
+ * right. The cut's or the pen's controls take the whole first line while one of them is in hand. In full screen the
+ * specs are a sheet on the part (CadSpecSheet). Each button is an icon, its name in its tip and beside it where there
+ * is room.
  */
-import type { CSSProperties, ReactNode } from "react";
+import type { ReactNode } from "react";
+import { CadSlider } from "./CadSlider";
 import { CAD_NOTE_INKS, type CadNoteInk } from "@foundation/protocol";
 import type { PanelMeta } from "../state/store";
 import { AXES, facing, type Axis } from "./camera";
@@ -40,18 +44,18 @@ export function TrayTool({ icon, name, tip, on, act, onClick, className, childre
   );
 }
 
-/** the first line: the part's facts, or the controls of the tool in hand */
-export function CadLine({ panel, ext, facts }: { panel: PanelMeta; ext: string; facts?: CadFacts }) {
+/** the first line: the tools and the part's specs, or the controls of the tool in hand */
+export function CadLine({ panel, facts }: { panel: PanelMeta; facts?: CadFacts }) {
   const hand = useCadHand(panel.id);
   const cut = useCadView(panel.id, "cut");
   const canDraw = useCanDraw(panel.id);
   if (hand.open === "cut" && cut && facts) return <CutLine card={panel.id} cut={cut} facts={facts} />;
   if (hand.open === "note" && canDraw) return <NoteLine card={panel.id} />;
   return (
-    <div className="tray-line tray-facts" data-tray-facts>
-      <Pill icon={<PartGlyph />} tip={`${ext} model`} data="kind">
-        {ext}
-      </Pill>
+    <div className="tray-line tray-top">
+      <CadTools card={panel.id} facts={facts} />
+      <span className="tray-gap" />
+      <span className="tray-specs" data-tray-facts>
       {facts ? (
         <>
           <Pill tip={`Size along X, Y and Z${facts.units === "mm" ? "" : ": the file doesn't say its unit"}`} data="size" className="is-size">
@@ -65,8 +69,43 @@ export function CadLine({ panel, ext, facts }: { panel: PanelMeta; ext: string; 
       ) : (
         <Pill data="reading">Reading…</Pill>
       )}
-      {isFed(panel) && <FeedPill panel={panel} />}
+      </span>
     </div>
+  );
+}
+
+/** the second line's right: what the file is, and the app that feeds it */
+export function CadKind({ panel, ext }: { panel: PanelMeta; ext: string }) {
+  return (
+    <span className="tray-specs is-kind">
+      {isFed(panel) && <FeedPill panel={panel} />}
+      <Pill icon={<PartGlyph />} tip={`${ext} model`} data="kind">
+        {ext}
+      </Pill>
+    </span>
+  );
+}
+
+/** the part's specs as a sheet on it, in full screen, where there is room to say them whole */
+export function CadSpecSheet({ ext, facts, look, up }: { ext: string; facts: CadFacts; look: CadLook; up: string }) {
+  const u = facts.units === "mm" ? " mm" : "";
+  const row = (k: string, v: ReactNode, axis?: string) => (
+    <div className={axis ? `is-${axis}` : undefined}>
+      <dt>{k}</dt>
+      <dd>{v}</dd>
+    </div>
+  );
+  return (
+    <dl className="cad-specs cad-over" aria-label="The part" data-cad-specs>
+      {row("Kind", `${ext} model`)}
+      {row("X", `${lengthText(facts.size.x)}${u}`, "x")}
+      {row("Y", `${lengthText(facts.size.y)}${u}`, "y")}
+      {row("Z", `${lengthText(facts.size.z)}${u}`, "z")}
+      {facts.units !== "mm" && row("Unit", "as exported")}
+      {row("Triangles", facts.triangles.toLocaleString())}
+      {row("Drawn as", CAD_LOOKS.find((l) => l.id === look)?.label ?? look)}
+      {row("Stands on", `${up[0] === "-" ? "−" : "+"}${up[1].toUpperCase()}`)}
+    </dl>
   );
 }
 
@@ -176,19 +215,16 @@ function CutLine({ card, cut, facts }: { card: string; cut: Cut; facts: CadFacts
           </button>
         ))}
       </span>
-      <input
-        type="range"
-        className={`tray-slide is-${cut.axis}${cut.flip ? " is-flipped" : ""}`}
-        style={{ "--at": `${((cut.at - CUT_MIN) / (CUT_MAX - CUT_MIN)) * 100}%` } as CSSProperties}
+      <CadSlider
+        className={`tray-slide is-${cut.axis}`}
+        value={cut.at}
         min={CUT_MIN}
         max={CUT_MAX}
-        step={0.005}
-        value={cut.at}
-        aria-label={`Where it is cut along ${cut.axis.toUpperCase()}`}
-        aria-valuetext={`${said} of ${lengthText(size)}${unit}`}
-        data-tip="Slide the cut · double-click for half"
-        onChange={(e) => set({ ...cut, at: clampCut(Number(e.target.value)) })}
-        onDoubleClick={() => set({ ...cut, at: 0.5 })}
+        keep={cut.flip ? "high" : "low"}
+        label={`Where it is cut along ${cut.axis.toUpperCase()}`}
+        valueText={`${said} of ${lengthText(size)}${unit}`}
+        tip={`${said} of ${lengthText(size)}${unit} · double-click for half`}
+        onChange={(v) => set({ ...cut, at: clampCut(v) })}
       />
       <span className="tray-read" data-cad-cut-at>
         {said}
@@ -196,7 +232,7 @@ function CutLine({ card, cut, facts }: { card: string; cut: Cut; facts: CadFacts
       <TrayTool icon={<FlipGlyph />} tip="Keep the other side" act="flip" onClick={() => set({ ...cut, flip: !cut.flip })} />
       <TrayTool icon={<FillGlyph on={cut.fill} />} tip={cut.fill ? "Solid where it is cut: press to look inside" : "Open where it is cut: press to fill it"} on={cut.fill} act="fill" onClick={() => set({ ...cut, fill: !cut.fill })} />
       <TrayTool
-        className="is-wide"
+        className="is-close"
         icon={<CloseGlyph />}
         tip="Make it whole again"
         act="cut-off"
@@ -212,6 +248,7 @@ function CutLine({ card, cut, facts }: { card: string; cut: Cut; facts: CadFacts
 const TOOLS: Array<{ id: CadTool; name: string; glyph: () => ReactNode }> = [
   { id: "pen", name: "Draw", glyph: () => <PenGlyph /> },
   { id: "text", name: "Write at a point", glyph: () => <WordsGlyph /> },
+  { id: "move", name: "Move a note: pick it, then drag it or nudge its depth", glyph: () => <MoveGlyph /> },
   { id: "erase", name: "Rub out", glyph: () => <EraseGlyph /> },
   { id: "turn", name: "Turn the part", glyph: () => <TurnGlyph /> },
 ];
@@ -236,8 +273,8 @@ function NoteLine({ card }: { card: string }) {
       </span>
       <span className="tray-hint">{keys("mod+Z")} takes back</span>
       <span className="tray-gap" />
-      <TrayTool icon={<EyeGlyph shut={off} />} tip={off ? "Show the notes" : "Hide the notes"} act="notes-seen" onClick={() => setCadView(card, { notesOff: !off })} />
-      <TrayTool className="is-wide" icon={<CloseGlyph />} tip="Put the pen down (Esc)" act="note-off" onClick={() => setCadHand(card, { open: null })} />
+      <TrayTool className="is-wide" icon={<EyeGlyph shut={off} />} tip={off ? "Show the notes" : "Hide the notes"} act="notes-seen" onClick={() => setCadView(card, { notesOff: !off })} />
+      <TrayTool className="is-close" icon={<CloseGlyph />} tip="Put the pen down (Esc)" act="note-off" onClick={() => setCadHand(card, { open: null })} />
     </div>
   );
 }
@@ -333,6 +370,12 @@ const EyeGlyph = ({ shut }: { shut: boolean }) => (
     <path d="M1.8 8S4 3.9 8 3.9 14.2 8 14.2 8 12 12.1 8 12.1 1.8 8 1.8 8z" />
     <circle cx={8} cy={8} r={1.9} />
     {shut && <path d="M2.8 13.2L13.2 2.8" />}
+  </Glyph>
+);
+/** four ways out from a point */
+const MoveGlyph = () => (
+  <Glyph>
+    <path d="M8 2v12M2 8h12M6.2 3.8 8 2l1.8 1.8M6.2 12.2 8 14l1.8-1.8M3.8 6.2 2 8l1.8 1.8M12.2 6.2 14 8l-1.8 1.8" />
   </Glyph>
 );
 const RefreshGlyph = () => (

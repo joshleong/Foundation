@@ -26,6 +26,7 @@
 import { existsSync, mkdirSync, readFileSync, renameSync, statSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
+import { listsOf } from "./lists.mjs";
 
 const ROOT = process.env.FOUNDATION_APP || "/foundation/app";
 const PROJECT = process.env.VISION_PROJECT || "/work/project.woodform.json";
@@ -51,47 +52,14 @@ const parsed = wf.parseDesign(raw);
 if (!parsed.ok) stop(2, `${PROJECT} is not a WoodForm design: ${parsed.why}`);
 const d = parsed.design;
 
-const r1 = (n) => Math.round(n * 10) / 10;
 const csv = (rows) => rows.map((r) => r.map((v) => (typeof v === "string" && /[",\n\r]/.test(v) ? `"${v.replace(/"/g, '""')}"` : String(v))).join(",")).join("\n") + "\n";
 
-// ---------- parameters: what import.mjs takes back, by the same names ----------
-const parameters = [
-  ["name", "label", "value", "unit"],
-  ["name", "Name", d.name, ""],
-  ["width", "Space width", d.space.w, "mm"],
-  ["depth", "Space depth", d.space.d, "mm"],
-  ["height", "Space height", d.space.h, "mm"],
-  ["clearance", "Clearance all round", d.clearance, "mm"],
-  ["cutter", "End mill diameter", d.tooling.flat_d, "mm"],
-  ...d.stocks.flatMap((s) => [
-    [`stock.${s.id}.thickness`, `${s.name} ${s.id}: measured thickness`, s.t, "mm"],
-    [`stock.${s.id}.sheet_length`, `${s.name} ${s.id}: sheet length`, s.sheet.l, "mm"],
-    [`stock.${s.id}.sheet_width`, `${s.name} ${s.id}: sheet width`, s.sheet.w, "mm"],
-  ]),
-];
-
-// ---------- the cut list, the nest and the checks: Vision's own functions ----------
-const parts = wf.partsOf(d);
-const nest = wf.nestParts(parts, d);
-const cutlist = [
-  ["count", "part", "length_mm", "width_mm", "thickness_mm", "stock", "note"],
-  ...wf.cutList(parts, d).map((r) => [r.count, r.name, r1(r.l), r1(r.w), r1(r.t), r.stock, r.note]),
-];
-const sheets = [
-  ["stock", "thickness_mm", "sheet", "parts", "used_pct", "sheet_length_mm", "sheet_width_mm", "programs", "cut_minutes"],
-  ...nest.sheets.map((s) => {
-    const programs = wf.sheetPrograms(s, parts, d);
-    return [s.stock.name, s.stock.t, s.n, s.placements.length, Math.round(s.used * 100), s.stock.sheet.l, s.stock.sheet.w, programs.length, r1(programs.reduce((m, p) => m + p.minutes, 0))];
-  }),
-];
-// a part too big for its sheet is one of the checks (a fail), not a sheet
-const found = wf.checkDesign(d);
-const checks = [["level", "check", "detail", "ref"], ...found.map((c) => [c.level, c.name, c.detail, c.ref ?? ""])];
+// ---------- the four lists: Vision's own functions (lists.mjs, shared with the page) ----------
+const { lists, nest, found } = listsOf(wf, d);
 
 // ---------- the disk: each file whole ----------
 if (existsSync(OUT) && !statSync(OUT).isDirectory()) stop(2, `${OUT} is a file; the exporter writes a folder of CSVs there.`);
 mkdirSync(OUT, { recursive: true });
-const lists = { parameters, cutlist, sheets, checks };
 for (const [name, rows] of Object.entries(lists)) {
   const path = join(OUT, `${name}.csv`);
   writeFileSync(`${path}.tmp`, csv(rows));

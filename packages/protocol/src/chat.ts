@@ -143,7 +143,83 @@ export interface ChatReaction {
  *  - link: a place on a grid (a board, a section, a card)
  *  - draft: an outbound message to a portal that an agent wrote and a person has not sent yet
  */
-export type ChatMessageType = "text" | "system" | "huddle" | "link" | "draft";
+export type ChatMessageType = "text" | "system" | "huddle" | "link" | "draft" | "account";
+
+/**
+ * A card from a grid, as a conversation holds it (2026-12-12, Josh: "being able to drop primitives into chat dialogs in
+ * the grid and for it to be shared and pushed to the channels"). The **server** takes it from the grid's document when
+ * the message is posted, and only for a poster who can see that grid: a request never says what a card holds. It is a
+ * copy as of `at`: the card may change or go after; the place still opens the card itself where it is.
+ */
+export interface ChatCardShare {
+  /** what the card is */
+  kind: "note" | "table" | "image" | "video" | "audio" | "file" | "map" | "panel";
+  /** its name on the grid */
+  name: string;
+  /** a panel's kind ("chat", "browser", "cad", …), for kind "panel" */
+  panel?: string;
+  /** a note's words (markdown), at most CHAT_CARD_TEXT_MAX characters */
+  text?: string;
+  /** a table: its column names and first rows as text, at most CHAT_CARD_COLS × CHAT_CARD_ROWS; `total` rows in all */
+  table?: { columns: string[]; rows: string[][]; total: number };
+  /** a picture of it: an archive path (`/files/<id>`) from that grid; anyone who can read the message may open it */
+  image?: string;
+  /** a clip or file's archive path and type, for kinds video, audio and file */
+  src?: string;
+  mime?: string;
+  /** when the server took the copy */
+  at: number;
+}
+
+export const CHAT_CARD_TEXT_MAX = 1200;
+export const CHAT_CARD_COLS = 6;
+export const CHAT_CARD_ROWS = 8;
+
+/** a message passed on from another conversation: a copy of it as it was, taken by the server for someone who could read it */
+export interface ChatForwarded {
+  message: string;
+  channel: string;
+  /** the conversation's name as the forwarder saw it ("#general", "Ada, Kai") */
+  channelName: string;
+  author: ChatParty;
+  text: string;
+  createdAt: number;
+  /** the place it held, when it was a link */
+  place?: ChatPlace;
+}
+
+/**
+ * An agent account (2026-12-12, Josh: "allow the agents to create accounts and let you speak with them in there"): a named
+ * agent with its own face and purpose, that people DM and @mention like anyone. It runs on one of this server's agent
+ * runtimes (`via`: "claude", "t3:<id>"); `about` is who it is, shown on its profile and given to it on every turn.
+ * A person makes one, or presses *Create* on one an agent proposed (a message of type "account"). What it is, and the
+ * credentials its turns use, are the server's to say from this row, never a request's.
+ */
+export interface ChatAgentAccount {
+  name: string;
+  via: string;
+  about: string;
+  /** the character it wears, when one was chosen */
+  character?: string | null;
+  createdBy: string;
+  createdByName: string;
+  createdAt: number;
+  /** the agent that proposed it, when one did */
+  proposedBy?: string;
+}
+
+export const CHAT_AGENT_ABOUT_MAX = 2000;
+
+/** type "account": an agent proposing an account; a person in the conversation creates it or turns it down */
+export interface ChatAccountProposal {
+  name: string;
+  via: string;
+  about: string;
+  state: "proposed" | "created" | "declined";
+  /** the person who pressed, and when */
+  by?: string;
+  at?: number;
+}
 
 export interface ChatLinkPreview {
   url: string;
@@ -183,9 +259,54 @@ export interface ChatMessage {
   /** type "huddle" */
   huddle?: { id: string; session?: string; startedAt: number; endedAt?: number; people: string[]; recorded?: boolean; board?: string; /** the section of `board` it was taken to */ section?: string };
   /** type "link" */
-  place?: { board: string; boardName?: string; section?: string; object?: string; label: string };
+  place?: ChatPlace;
+  /** passed on from another conversation (it may also carry `files`, the original's) */
+  forwarded?: ChatForwarded;
+  /** type "account" */
+  account?: ChatAccountProposal;
   /** type "draft": where it stands (drafted by an agent · sent by a person · failed with why) */
   outbound?: { state: "draft" | "sending" | "sent" | "failed"; by?: string; at?: number; error?: string };
+}
+
+/** a place on a grid a message points at; `card` is the server's copy of the card when it named one the poster could see */
+export interface ChatPlace {
+  board: string;
+  boardName?: string;
+  section?: string;
+  object?: string;
+  label: string;
+  card?: ChatCardShare;
+}
+
+/**
+ * Passing something on to one or more conversations at once (`POST /api/chat/share`): a card from a grid (`place`), or
+ * a message from another conversation (`message`), with words of the sharer's own. Each target is posted to as if the
+ * sharer had written there (membership, viewer rules and `request_id` per channel as for any post).
+ */
+export interface ChatShareRequest {
+  channels: string[];
+  text?: string;
+  place?: Omit<ChatPlace, "card">;
+  message?: string;
+  request_id: string;
+}
+
+export const CHAT_SHARE_MAX = 10;
+
+/** a file as a conversation's Files list shows it (`GET /api/chat/channels/:id/files`) */
+export interface ChatFileEntry {
+  file: ChatFile;
+  message: string;
+  seq: number;
+  author: ChatParty;
+  createdAt: number;
+}
+
+/** a message someone kept for later (`GET /api/chat/saved`), newest saved first */
+export interface ChatSaved {
+  message: ChatMessage;
+  channel: { id: string; name: string; kind: ChatChannelKind };
+  savedAt: number;
 }
 
 /** a page of messages, Mattermost's PostList in spirit: oldest first, with what's either side */

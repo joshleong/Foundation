@@ -11,7 +11,15 @@
  */
 
 import { useEffect, useMemo, useRef, useState } from "react";
-import type { HuddleLine } from "@foundation/protocol";
+import type { HuddleLine, HuddleState } from "@foundation/protocol";
+import { IconLock, IconSend } from "../chat/Icons";
+import { Face } from "../components/Face";
+import { FLOWFORM } from "../backend/line";
+import { MeetingLobby, MeetingConnection } from "./MeetingLobby";
+import { MeetingReview, StopReview } from "./MeetingReview";
+import { InvitationStatus, TeamSectionCard } from "./MeetingReceipt";
+import { MeetingSchedule, meetingTime } from "./MeetingSchedule";
+import { requestSnap, usePanel } from "../state/store";
 import type { PanelMeta } from "../state/store";
 import { HuddleRoom, joinHuddle, leaveHuddle, roomOfCard, useJoinedRoom, useRoom, type RoomView } from "../lib/huddle";
 import { api, ApiError } from "../lib/api";
@@ -22,10 +30,124 @@ import { askAgent, toast } from "../state/ui";
 import { useOnScreen } from "./PanelView";
 import { CallControls, CallStage, MicGlyph, MicOffGlyph } from "./HuddleCall";
 import { ReplayHere } from "./ReplayView";
-
-type Tab = "room" | "notes" | "archive";
+import { MeetingReplay } from "./MeetingReplay";
+import { MeetingDock, type MeetingPage as Tab } from "./MeetingStack";
+import { MeetingGlyph } from "./MeetingGlyph";
+import { PortalControls, PortalHandle } from "./MeetingPortals";
 
 export function HuddleBody({ panel }: { panel: PanelMeta }) {
+  if (!FLOWFORM && panel.meeting?.teamSection) return <TeamSectionCard key={panel.id} portal={panel.id} title={panel.name} />;
+  return !FLOWFORM && panel.transcriptOf !== undefined
+    ? <MeetingTranscript key={panel.transcriptOf} portal={panel.transcriptOf} />
+    : <Portal panel={panel} />;
+}
+
+/** Follow the joined room directly. A reader gets text alone without opening a
+ * second WebRTC connection. Refresh only while the call is live and in view. */
+function MeetingTranscript({ portal }: { portal: string }) {
+  const card = usePanel(portal);
+  if (card?.meeting?.teamSection) return <TeamSectionCard portal={portal} title={card.name} transcript />;
+  return <GridTranscript portal={portal} />;
+}
+
+function TranscriptHeading({ title, live, portal }: { title?: string; live: boolean; portal?: string }) {
+  return <div className="huddle-head">
+    <div>
+      <span className={"huddle-status" + (live ? " is-live" : "")}>
+        {live ? <span className="f-dot is-ok is-live" /> : <MeetingGlyph name="transcript" />}
+        {live ? "Live transcript" : "Transcript"}
+      </span>
+      {title && <strong className="meeting-source" title={title}>{title}</strong>}
+    </div>
+    {portal && <button type="button" className="f-pill" aria-label="Go to meeting" onClick={() => requestSnap({ kind: "object", id: portal })}>
+      Meeting<MeetingGlyph name="next" />
+    </button>}
+  </div>;
+}
+
+export function TranscriptSpecimen() {
+  const start = Date.UTC(2027, 0, 15, 19);
+  return <div className="meeting-transcript-sample"><div className="huddle-body meeting-notes">
+    <TranscriptHeading title="Airform design review" live />
+    <Notes faces canType={false} onSay={() => {}} speech={null} lines={[
+      { id: "a", speaker: "Ada Lovelace", at: start, source: "speech", text: "Let’s compare the two samples in daylight before choosing a finish." },
+      { id: "b", speaker: "Kai Moreno", at: start + 21000, source: "typed", text: "I’ll bring the blue sample tomorrow." },
+      { id: "c", speaker: "Piper", at: start + 29000, source: "agent", text: "Kai, when should we check back?" },
+    ]} />
+  </div></div>;
+}
+
+function GridTranscript({ portal }: { portal: string }) {
+  const host = useRef<HTMLDivElement>(null);
+  const visible = useOnScreen(host, 0.25);
+  const board = activeBoard()?.boardId;
+  const card = usePanel(portal);
+  const joined = useJoinedRoom();
+  const here = joined && joined.board === board && joined.huddleId === portal ? joined : null;
+  const view = useRoom(here);
+  const [session, setSession] = useState<Pick<Session, "started_at" | "ended_at" | "lines"> | null>();
+  const [failed, setFailed] = useState(false);
+  const [attempt, readAgain] = useState(0);
+  const live = !!(card?.huddle?.people?.length || card?.huddle?.liveSince);
+  const privateRoom = card?.meeting?.private === true;
+  const ended = card?.huddle?.lastEndedAt;
+  const path = "/api/boards/" + encodeURIComponent(board ?? "") + "/meetings/" + encodeURIComponent(portal) + "/transcript";
+  useEffect(() => {
+    if (!board || !portal || !visible || here) return;
+    if (privateRoom) setSession(undefined);
+    setFailed(false);
+    let active = true;
+    let retries = 0;
+    let timer: ReturnType<typeof setTimeout>;
+    const read = async () => {
+      let refresh = live;
+      try {
+        const r = await api<{ session: typeof session }>(path);
+        if (!active) return;
+        setSession(r.session);
+        retries = 0;
+        refresh ||= r.session?.ended_at === null;
+        setFailed(false);
+      } catch (error) {
+        if (!active) return;
+        // A reload may interrupt the first HTTP read. Never retry an access denial.
+        if (error instanceof ApiError && (!error.status || error.status >= 500) && retries < 2) {
+          timer = setTimeout(read, 500 * ++retries);
+          return;
+        }
+        setFailed(true);
+        setSession(undefined);
+        return;
+      }
+      if (active && refresh) timer = setTimeout(read, 3000);
+    };
+    void read();
+    return () => { active = false; clearTimeout(timer); };
+  }, [board, portal, visible, here, live, ended, path, privateRoom, attempt]);
+  const lines = here ? view.lines : session?.lines ?? [];
+  const showLive = here ? view.status === "live" : !failed && (privateRoom ? session?.ended_at === null : live);
+  return (
+    <div ref={host} className="huddle-body meeting-notes">
+      <TranscriptHeading live={showLive} portal={card && (!privateRoom || here || session !== undefined) ? portal : undefined}
+        title={!privateRoom || here || session !== undefined ? card?.name ?? "Meeting notes" : undefined} />
+      {failed && !here ? <div className="huddle-portal meeting-empty">
+        {privateRoom && <IconLock size={20} />}
+        <div role="alert" className="huddle-empty-note">Transcript unavailable.</div>
+        <button type="button" className="f-pill" onClick={() => readAgain((n) => n + 1)}>Try again</button>
+      </div> :
+        here && view.status !== "live" && !lines.length ? <div role="status" className="huddle-empty-note">{view.error ?? "Connecting to the transcript…"}</div> :
+        here || lines.length ? <Notes faces lines={lines} canType={!!here && view.status === "live"} onSay={(t) => here?.say(t)} speech={here ? view.speech : null} /> :
+        <div className="huddle-empty-note meeting-empty meeting-transcript-empty">
+          <MeetingGlyph name="transcript" />
+          {session === undefined ? "Opening notes…" : session && !showLive ? "No speech or notes in this session." : "Spoken and typed notes will appear here by speaker."}
+        </div>}
+      <div className="huddle-empty-note meeting-archive-hint">{privateRoom ? "Only invited people can read these notes." : live ? "Everyone on this grid can read these notes." :
+        session ? meetingTime(session.started_at) + " · Earlier sessions are in the portal’s Archive." : "Past meetings stay in Archive."}</div>
+    </div>
+  );
+}
+
+function Portal({ panel }: { panel: PanelMeta }) {
   const host = useRef<HTMLDivElement>(null);
   const onScreen = useOnScreen(host, 0.25);
   const board = activeBoard();
@@ -37,25 +159,35 @@ export function HuddleBody({ panel }: { panel: PanelMeta }) {
   const joined = useJoinedRoom();
   const inThis = joined?.huddleId === where.huddleId && joined.board === where.board;
   const live = panel.huddle?.people ?? [];
-  const isLive = live.length > 0 || Boolean(fromChat && panel.huddle?.liveSince && !panel.huddle?.lastEndedAt);
+  const grid = !FLOWFORM && !fromChat;
+  const privateRoom = grid && panel.meeting?.private === true;
+  const sharedLive = live.length > 0 || Boolean(panel.huddle?.liveSince && (!fromChat || !panel.huddle.lastEndedAt));
+  const privateCall = privateRoom && inThis;
   const [tab, setTab] = useState<Tab>("room");
+  const [devices, setDevices] = useState({ mic: true, cam: true });
   const [listen, setListen] = useState(false);
-  // a private conversation's huddle: may I? (the server says; a grid viewer who isn't in it sees whose it is, nothing else)
-  const [locked, setLocked] = useState(false);
+  // Acknowledgement can arrive before the grid's live pin. Begin watching right away.
+  const [startedReview, setStartedReview] = useState<string>();
+  // Wait for the server before exposing private controls or opening a receive-only stream.
+  const path = fromChat || privateRoom ? `/api/huddles/${encodeURIComponent(panel.id)}?board=${encodeURIComponent(boardId)}` : "";
+  const [check, retry] = useState(0);
+  const [access, setAccess] = useState<{ path: string; state: "granted" | "denied" | "failed"; room?: HuddleState }>();
+  const permission = !path ? "granted" : access?.path === path ? access.state : "checking";
+  const locked = permission !== "granted";
   useEffect(() => {
-    if (!fromChat) return;
+    if (!path) { setAccess(undefined); return; }
     let on = true;
-    api(`/api/huddles/${panel.id}?board=${encodeURIComponent(boardId)}`)
-      .then(() => on && setLocked(false))
-      .catch((e) => on && setLocked(e instanceof ApiError && (e.status === 403 || e.status === 404)));
-    return () => {
-      on = false;
-    };
-  }, [fromChat, panel.id, boardId, isLive]);
+    api<{ huddle: { state?: HuddleState } }>(path)
+      .then(({ huddle }) => on && setAccess({ path, state: "granted", room: huddle.state }))
+      .catch((e) => on && setAccess({ path, state: e instanceof ApiError && (e.status === 403 || e.status === 404) ? "denied" : "failed" }));
+    return () => { on = false; };
+  }, [path, sharedLive, privateCall, check]);
 
   // watch while the portal is on screen and someone is in it; nothing streams otherwise
   const [watch, setWatch] = useState<HuddleRoom | null>(null);
-  const shouldWatch = onScreen && !inThis && isLive && !locked;
+  const restricted = privateRoom && access?.path === path ? access.room : undefined;
+  const previewLive = privateRoom ? Boolean(restricted?.people.length || restricted?.liveSince) : sharedLive;
+  const shouldWatch = onScreen && !inThis && (previewLive || !!startedReview) && !locked;
   useEffect(() => {
     if (!shouldWatch) return;
     const r = new HuddleRoom(where.board, where.huddleId, false, { name: me });
@@ -66,22 +198,54 @@ export function HuddleBody({ panel }: { panel: PanelMeta }) {
       setWatch(null);
       setListen(false);
     };
-  }, [shouldWatch, where.board, where.huddleId, me]);
+  }, [shouldWatch, where.board, where.huddleId, me, privateRoom]);
   useEffect(() => watch?.setVoice(listen), [watch, listen]);
 
   const room = inThis ? joined : watch;
   const view = useRoom(room);
-  const recording = view.recording ?? (panel.huddle?.recording ? { by: panel.huddle.recording.by } : null);
-  const people = live.length ? live : [...new Set(view.peers.filter((p) => p.sending).map((p) => p.name))];
+  const review = view.review ?? (startedReview ? { sessionId: startedReview, canStop: true } : undefined);
+  const wasReview = useRef(false);
+  useEffect(() => {
+    if (view.review) wasReview.current = true;
+    if (view.review !== null || (!wasReview.current && !startedReview)) return;
+    wasReview.current = false;
+    setStartedReview(undefined);
+    setListen(false);
+    if (privateRoom) retry((n) => n + 1);
+  }, [view.review, startedReview, privateRoom]);
+  // The shared grid never lists participants of a private meeting. Once connected, use the room itself.
+  const connected = view.status === "live";
+  const preview = privateRoom ? restricted : panel.huddle;
+  const people = (connected && privateRoom) || !preview?.people.length
+    ? [...new Set([...(inThis && view.sending ? [me] : []), ...view.peers.filter((p) => p.sending).map((p) => p.name)])]
+    : preview.people;
+  const isLive = privateCall || !!review || view.agents.length > 0 || (privateRoom && connected ? people.length > 0 : previewLive);
+  const recording = view.recording ?? (connected && privateRoom ? null : preview?.recording);
 
   const join = async () => {
-    const r = await joinHuddle(where.board, where.huddleId, { name: me }, { recording: Boolean(panel.huddle?.recording), meta: { name: panel.name, ...(fromChat && panel.channel ? { channel: panel.channel } : {}) } });
+    const r = await joinHuddle(where.board, where.huddleId, { name: me }, { devices: grid ? devices : undefined, recording: Boolean(recording), meta: { name: panel.name, ...(fromChat && panel.channel ? { channel: panel.channel } : {}) } });
     const v = r.snapshot();
     if (v.status === "error") {
       toast(v.error ?? "Couldn't join", "bad");
       leaveHuddle();
     }
   };
+
+  if (locked && privateRoom) {
+    return (
+      <div ref={host} className="huddle-body meeting-room">
+        <div className="huddle-locked" data-huddle-locked>
+          <div className="huddle-portal">
+            <IconLock size={20} />
+            <div className="huddle-empty-title">Invite only</div>
+            <div className="huddle-empty-note" role="status">{permission === "checking" ? "Checking your invitation…" :
+              permission === "failed" ? "Couldn’t check your invitation." : "Ask the organizer to invite you to this meeting."}</div>
+            {permission !== "checking" && <button className="f-pill" onClick={() => { setAccess(undefined); retry((n) => n + 1); }}>Check again</button>}
+          </div>
+        </div>
+      </div>
+    );
+  }
 
   if (locked) {
     return (
@@ -108,9 +272,9 @@ export function HuddleBody({ panel }: { panel: PanelMeta }) {
     );
   }
 
-  // the tabs sit with the controls: the card's hover bar covers its top edge
+  // ChatForm and the beta keep the tab strip.
   const said = view.lines.filter((l) => l.source !== "system").length;
-  const tabs = (
+  const tabs = !grid && (
     <div className="huddle-tabs" role="tablist">
       {(["room", "notes", "archive"] as Tab[]).map((t) => (
         <button key={t} role="tab" aria-selected={tab === t} className={`huddle-tab${tab === t ? " is-on" : ""}`} onClick={() => setTab(t)}>
@@ -120,95 +284,144 @@ export function HuddleBody({ panel }: { panel: PanelMeta }) {
     </div>
   );
 
+  const when = Number.isFinite(panel.meeting?.startsAt)
+    ? meetingTime(panel.meeting!.startsAt) + " · " + panel.meeting!.durationMinutes + " min"
+    : undefined;
+  const status = (
+    <>
+      {isLive ? (
+        <span className="huddle-status is-live">
+          <span className="f-dot is-ok is-live" />
+          {review ? "Agent review" : people.length ? `Live · ${people.length}` : "Live"}
+        </span>
+      ) : (
+        <span className="huddle-status">
+          <span className="f-dot" />
+          Quiet
+        </span>
+      )}
+      {grid && view.uploads > 0 && <span className="meeting-page-name" role="status">Saving…</span>}
+      {grid && tab !== "room" && <span className="meeting-page-name">{{ schedule: "Schedule", notes: "Notes", archive: "Archive", review: "Agent review" }[tab]}</span>}
+      {recording && (
+        <span className="huddle-rec" data-tip={review ? "Recording the agents’ voices and transcript" : `Recording started by ${recording.by || "someone"}. Use Record to opt out.`}>
+          <span className="huddle-rec-dot" />
+          REC
+        </span>
+      )}
+      {fromChat && panel.channel ? (
+        <button className="huddle-channel" data-tip="This huddle belongs to a ChatForm conversation" onClick={() => goChat("chat", panel.channel!)}>
+          ChatForm
+        </button>
+      ) : (
+        panel.channel && (
+          <span className="huddle-channel" data-tip="Opened for a Slack channel — its notes can be posted back there">
+            Slack
+          </span>
+        )
+      )}
+    </>
+  );
+  const controls = inThis && joined ? (
+    <CallControls room={joined} view={view} extra={<>{grid && <PortalControls room={joined} />}{tabs}</>} />
+  ) : grid && tab !== "room" ? null : (
+    <div className="huddle-controls">
+      {fromChat && !isLive ? (
+        <span className="huddle-ctl-note">This huddle has ended. Its recordings and transcript are in the Archive.</span>
+      ) : (
+        <>
+          {!review && <button className="f-pill is-accent" onClick={() => void join()}>
+            {isLive || privateRoom ? "Join" : "Start the huddle"}
+          </button>}
+          {watch && (review || view.agents.length > 0 || view.peers.some((p) => p.sending)) && (
+            <button className={`f-pill${listen ? " is-primary" : review ? " is-accent" : ""}`} aria-pressed={listen}
+              onClick={() => setListen(!listen)}>
+              {listen ? "Listening" : "Listen in"}
+            </button>
+          )}
+          {review?.canStop && <StopReview key={review.sessionId} board={boardId} portal={panel.id} session={review.sessionId} />}
+          {!grid && <span className="huddle-ctl-note">{people.length ? people.join(", ") : joined ? "You’re in another huddle" : "Camera and mic stay off until you join"}</span>}
+        </>
+      )}
+      <ReplayHere panel={panel} boardId={boardId} live={isLive} playReview={grid ? (id) => <MeetingReplay session={id} review /> : undefined} />
+      {tabs}
+    </div>
+  );
   return (
-    <div ref={host} className="huddle-body">
-      <div className="huddle-head">
-        {isLive ? (
-          <span className="huddle-status is-live">
-            <span className="f-dot is-ok is-live" />
-            Live{people.length ? ` · ${people.length}` : ""}
-          </span>
-        ) : (
-          <span className="huddle-status">
-            <span className="f-dot" />
-            Quiet
-          </span>
-        )}
-        {recording && (
-          <span className="huddle-rec" data-tip={`Recording — started by ${recording.by || "someone"}. Everyone in the huddle is archived.`}>
-            <span className="huddle-rec-dot" />
-            REC
-          </span>
-        )}
-        {fromChat && panel.channel ? (
-          <button className="huddle-channel" data-tip="This huddle belongs to a ChatForm conversation" onClick={() => goChat("chat", panel.channel!)}>
-            ChatForm
-          </button>
-        ) : (
-          panel.channel && (
-            <span className="huddle-channel" data-tip="Opened for a Slack channel — its notes can be posted back there">
-              Slack
-            </span>
-          )
-        )}
-      </div>
-
-      {tab === "room" ? (
-        <CallStage view={view} inThis={inThis} me={me} live={people} listen={listen} onScreen={onScreen} />
+    <div ref={host} className={grid ? "huddle-body meeting-room meeting-stack" : "huddle-body"}>
+      {!grid && <div className="huddle-head">{status}</div>}
+      {tab === "schedule" && grid ? (
+        <MeetingSchedule key={boardId + panel.id} board={boardId} portal={panel.id} name={panel.name} />
+      ) : tab === "review" && grid ? (
+        <MeetingReview board={boardId} portal={panel.id} privateRoom={privateRoom} live={isLive}
+          started={(id) => { setStartedReview(id); setListen(true); setTab("room"); }} />
+      ) : tab === "room" ? (
+        <>
+          {grid && view.status === "error" ? <div className="huddle-portal meeting-unavailable" role="alert">{view.error || "Couldn’t connect to this meeting."}</div> :
+            review && !view.agents.length ? <div className="huddle-portal meeting-unavailable" role="status">Connecting to the review…</div> :
+            (!grid || inThis || isLive) && <CallStage view={view} inThis={inThis} me={me} live={privateRoom && view.status !== "live" ? [] : people} listen={listen} onScreen={onScreen}
+            portalHandle={grid && inThis && joined ? <PortalHandle room={joined} /> : undefined} />}
+          {review && view.agents.length > 0 && <div className="meeting-review-caption wheel-own" role="status">
+            {[...view.lines].reverse().find((l) => l.source === "agent")?.text ?? "Preparing the agents’ voices…"}
+          </div>}
+          {grid && !inThis && !review && view.status !== "error" && <MeetingLobby name={panel.name} me={me} devices={devices} change={setDevices}
+            compact={isLive} privateRoom={privateRoom}
+            invitation={panel.meeting && onScreen && board && !board.isReadOnly && !isLive ?
+              <InvitationStatus board={boardId} portal={panel.id} open={() => setTab("schedule")} /> : undefined} />}
+          {grid && inThis && joined && view.status !== "error" && <MeetingConnection room={joined} view={view} />}
+        </>
       ) : tab === "notes" ? (
-        <Notes lines={view.lines} canType={Boolean(room) || Boolean(panel.huddle?.lastEndedAt)} onSay={(t) => (room ? room.say(t) : void api(`/api/huddles/${where.huddleId}/lines`, { method: "POST", json: { board: where.board, text: t } }).catch((e) => toast((e as Error).message, "bad")))} speech={inThis ? view.speech : null} />
+        <Notes faces={grid} lines={view.lines} canType={!review && (room ? view.status === "live" : Boolean(panel.huddle?.lastEndedAt))} onSay={(t) => (room ? room.say(t) : void api(`/api/huddles/${where.huddleId}/lines`, { method: "POST", json: { board: where.board, text: t } }).catch((e) => toast((e as Error).message, "bad")))} speech={inThis ? view.speech : null} />
       ) : (
         <Archive panel={panel} boardId={boardId} />
       )}
 
-      {inThis && joined ? (
-        <CallControls room={joined} view={view} extra={tabs} />
-      ) : (
-        <div className="huddle-controls">
-          {fromChat && !isLive ? (
-            <span className="huddle-ctl-note">This huddle has ended. Its recordings and transcript are in the Archive.</span>
-          ) : (
-            <>
-              <button className="f-pill is-accent" onClick={() => void join()}>
-                {isLive ? "Join" : "Start the huddle"}
-              </button>
-              {watch && view.peers.some((p) => p.sending) && (
-                <button className={`f-pill${listen ? " is-primary" : ""}`} onClick={() => setListen(!listen)}>
-                  {listen ? "Listening" : "Listen in"}
-                </button>
-              )}
-              <span className="huddle-ctl-note">{people.length ? `${people.join(", ")}` : joined ? `You're in another huddle` : "Camera and mic stay off until you join"}</span>
-            </>
-          )}
-          <ReplayHere panel={panel} boardId={boardId} live={isLive} />
-          {tabs}
-        </div>
-      )}
+      {grid ? (
+        <MeetingDock portal={panel.id} name={panel.name} page={tab} open={setTab} status={status} said={said}
+          privateRoom={privateRoom} when={tab === "room" ? when : undefined} canEdit={!!board && !board.isReadOnly} canReview={!isLive && !inThis}>
+          {controls}
+        </MeetingDock>
+      ) : controls}
     </div>
   );
 }
 
 // ---------- notes (the live transcript) ----------
 
-function Notes({ lines, canType, onSay, speech }: { lines: HuddleLine[]; canType: boolean; onSay(text: string): void; speech: RoomView["speech"] | null }) {
+function Notes({ lines, canType, onSay, speech, faces }: { faces?: boolean; lines: HuddleLine[]; canType: boolean; onSay(text: string): void; speech: RoomView["speech"] | null }) {
   const list = useRef<HTMLDivElement>(null);
+  const follow = useRef(true);
   const [draft, setDraft] = useState("");
-  useEffect(() => {
+  const [unread, setUnread] = useState(false);
+  const latest = () => {
     const el = list.current;
     if (el) el.scrollTop = el.scrollHeight;
-  }, [lines.length]);
+    follow.current = true;
+    setUnread(false);
+  };
+  useEffect(() => {
+    if (!faces || follow.current || !lines.length) latest();
+    else setUnread(true);
+  }, [lines.length, faces]);
   return (
-    <div className="huddle-notes">
-      <div ref={list} className="huddle-lines wheel-own">
+    <div className={"huddle-notes" + (faces ? " meeting-conversation" : "")}>
+      <div ref={list} className="huddle-lines wheel-own" role={faces ? "log" : undefined}
+        aria-label={faces ? "Transcript entries" : undefined} onScroll={faces ? (e) => {
+          const el = e.currentTarget;
+          follow.current = el.scrollHeight - el.scrollTop - el.clientHeight < 28;
+          if (follow.current) setUnread(false);
+        } : undefined}>
         {lines.length === 0 ? (
           <div className="huddle-empty-note">{speech === "on" ? "Listening — what's said appears here, by speaker." : "What's said in the huddle appears here, by speaker. Type a note any time."}</div>
         ) : (
-          <Transcript lines={lines} />
+          <Transcript lines={lines} faces={faces} />
         )}
       </div>
+      {unread && <button type="button" className="f-pill meeting-latest" onClick={latest}>
+        New entries<MeetingGlyph name="next" />
+      </button>}
       {speech && speech !== "on" && (
         <div className="huddle-speech-note">
-          {speech === "test" ? "Transcription is off with the test camera — type notes instead" : speech === "unsupported" ? "This browser can't transcribe — type notes instead (Chrome and Safari can)" : speech === "blocked" ? "Speech recognition is blocked for this site" : "Transcription is paused while you're muted"}
+          {speech === "disabled" ? "Mic transcription is off. Type notes any time." : speech === "unavailable" ? "Whisper couldn’t transcribe. Unmute again to retry." : speech === "test" ? "Test camera · type notes here" : speech === "unsupported" ? "This browser can’t transcribe. Type notes here." : speech === "blocked" ? "Speech recognition is blocked for this site" : "Transcription is paused while you’re muted"}
         </div>
       )}
       {canType && (
@@ -216,18 +429,21 @@ function Notes({ lines, canType, onSay, speech }: { lines: HuddleLine[]; canType
           className="huddle-say"
           onSubmit={(e) => {
             e.preventDefault();
+            if (!draft.trim()) return;
+            follow.current = true;
             onSay(draft);
             setDraft("");
           }}
         >
-          <input value={draft} onChange={(e) => setDraft(e.target.value)} placeholder="Write a note into the transcript…" />
+          <input aria-label="Transcript note" value={draft} onChange={(e) => setDraft(e.target.value)} placeholder="Write a note into the transcript…" />
+          {faces && <button type="submit" className="f-pill" disabled={!draft.trim()} aria-label="Add note"><IconSend /></button>}
         </form>
       )}
     </div>
   );
 }
 
-export function Transcript({ lines }: { lines: HuddleLine[] }) {
+export function Transcript({ lines, faces }: { lines: HuddleLine[]; faces?: boolean }) {
   // consecutive lines from one speaker read as one turn
   const turns = useMemo(() => {
     const out: Array<{ speaker: string; at: number; source: HuddleLine["source"]; texts: string[] }> = [];
@@ -247,6 +463,7 @@ export function Transcript({ lines }: { lines: HuddleLine[] }) {
           </div>
         ) : (
           <div key={i} className={`huddle-line${t.source === "agent" ? " is-agent" : ""}`}>
+            {faces && <Face who={{ name: t.speaker, kind: t.source === "agent" ? "agent" : "person" }} size={28} tip={false} />}
             <div className="huddle-line-head">
               <b>{t.speaker}</b>
               {t.source === "agent" && <i>agent</i>}
@@ -292,14 +509,15 @@ function Archive({ panel, boardId }: { panel: PanelMeta; boardId: string }) {
   if (!sessions.length)
     return (
       <div className="huddle-archive">
-        <div className="huddle-empty-note">No sessions yet. Each time people gather here becomes a session: who came, what was said, and any recordings.</div>
+        <div className="huddle-empty-note">Past sessions will appear here with participants, notes and recordings.</div>
       </div>
     );
   return (
     <div className="huddle-archive wheel-own">
       {sessions.map((s) => (
         <div key={s.id} className={`huddle-session${open === s.id ? " is-open" : ""}`}>
-          <button className="huddle-session-head" onClick={() => setOpen(open === s.id ? null : s.id)}>
+          <button className="huddle-session-head" aria-expanded={open === s.id} onClick={() => setOpen(open === s.id ? null : s.id)}>
+            {!FLOWFORM && panel.home !== "chat" && <MeetingGlyph name="next" />}
             <b>{day(s.started_at)}</b>
             <span>{s.ended_at ? duration(s.ended_at - s.started_at) : "live now"}</span>
             <span className="huddle-session-people">{s.people.join(", ")}</span>
@@ -321,6 +539,7 @@ function Archive({ panel, boardId }: { panel: PanelMeta; boardId: string }) {
               )}
               {s.lines.length ? <Transcript lines={s.lines} /> : <div className="huddle-empty-note">Nothing was transcribed.</div>}
               <div className="huddle-session-foot">
+                {!FLOWFORM && !!s.ended_at && <MeetingReplay session={s.id} />}
                 <button
                   className="f-pill is-agent"
                   onClick={() =>

@@ -18,7 +18,6 @@ import { cardOf, fullscreenCard, installCardUse, modHeld } from "../lib/cardUse"
 
 import { installGridKeys } from "../lib/gridUndo";
 import { installCardClipboard } from "../lib/cardClipboard";
-import { RemoteSetupNudge } from "./RemoteSetupNudge";
 import { DetailPane } from "./DetailPane";
 import { Council, CouncilPreload } from "../characters/Council";
 import { AgentInfoPane } from "../characters/AgentInfo";
@@ -37,6 +36,7 @@ import { AgentsPane } from "./AgentsPane";
 import { toggleTalk } from "./Talk";
 import { Present } from "./Present";
 import { RepoDrawer } from "./RepoDrawer";
+import { TeamSectionHost } from "../panels/TeamSectionLive";
 import { HuddlePip } from "./HuddlePip";
 import { UploadTray } from "./UploadTray";
 import { SidePane, isSystemGrid } from "./SidePane";
@@ -65,6 +65,8 @@ import { TimelineLayer } from "../timeline/TimelineBar";
 import { toggleGridTimeline } from "../timeline/model";
 import { activeBoard, joinBoard, onBoardChange } from "../sync/board";
 import { PingHost } from "../chat/PingPicker";
+import { ShareHost } from "../chat/Share";
+import { AgentProfileHost } from "../chat/AgentProfile";
 // M1: surfaces with no flowform-server backend are grayed out, "To be implemented" (src/backend)
 import { ToBeImplemented, ToBeImplementedPane } from "../backend/ToBeImplemented";
 // M2: a room is drawn from its Foundation board (read-only); RoomState says what the grid can't
@@ -398,10 +400,12 @@ export function Shell({ user, route, titleActive = true }: { user: UserInfo; rou
       <Present />
       <RepoDrawer />
       <HuddlePip />
+      <TeamSectionHost />
       <UploadTray />
       <Toast />
-      <RemoteSetupNudge />
       <PingHost />
+      <ShareHost me={user} />
+      <AgentProfileHost user={user} />
 
       <input
         ref={fileRef}

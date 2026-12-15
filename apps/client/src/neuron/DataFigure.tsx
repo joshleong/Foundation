@@ -1,21 +1,20 @@
 /**
- * What a node carries, drawn as an instrument draws its reading (DESIGN.md, wires row 12s; 2026-12-11, Josh: "the
- * cards and data types should use the illustrative diagramatic style … be very thoughtful of creating illustrations or
- * line drawings for the types"). One line drawing per kind of data, as a weather face draws wind, sunrise or UV:
+ * What a node carries, as one icon (DESIGN.md, wires row 12s; 2026-12-12, Josh: "do another pass on the icongraphy").
+ * One family: a 24-unit glyph drawn in 1.5 strokes with round ends, inside a ring, white on the room:
  *
- *   rows      a ledger: ruled lines, a dot where each column crosses, one cell marked
- *   text      a page of words, its first line indented by a full stop
- *   tree      a structured value: one root fanning out to its keys
- *   files     a pile: ellipses stacked over a base, one on top
- *   gauge     a number or a signal: a dial, its ticks and its needle
- *   system    a company system: a compass, the needle on a disc
- *   place     a map: a target, crosshairs and a pin
- *   time      a time or a trigger: the sun on a horizon, its reflection under it
- *   page      an app or a page: a window, its bar, what it shows
- *   program   another program, over MCP: a socket and its plug
+ *   rows      a table: a frame, its header rule and a column rule
+ *   text      a paragraph, its last line short
+ *   tree      a structured value: a root branching to three keys
+ *   files     files: one sheet on another, its corner folded
+ *   gauge     a number or a signal: a dial and its needle
+ *   system    a company system: a database drum
+ *   place     a place: a map pin
+ *   time      a time or a trigger: a clock
+ *   page      an app or a page: a browser window
+ *   program   another program, over MCP: a plug
  *
- * A real node's drawing holds one filled disc; a potential one's lines are dotted and its disc hollow: what is and what
- * could be, told apart before a word is read. Ink is `currentColor`.
+ * The ring says what kind of node it is, as the road's start and stop do: solid where the connection is real, dotted where
+ * it only could be (and the glyph a step quieter). Ink is `currentColor`.
  */
 
 export type Figure = "rows" | "text" | "tree" | "files" | "gauge" | "system" | "place" | "time" | "page" | "program";
@@ -35,106 +34,45 @@ export function figureOf(type: string | undefined): Figure {
   return "tree";
 }
 
-const TICKS = Array.from({ length: 11 }, (_, i) => {
-  const a = Math.PI - (i * Math.PI) / 10;
-  const r0 = i % 5 === 0 ? 15 : 18;
-  return `M${(32 + Math.cos(a) * r0).toFixed(2)} ${(44 - Math.sin(a) * r0).toFixed(2)}L${(32 + Math.cos(a) * 21).toFixed(2)} ${(44 - Math.sin(a) * 21).toFixed(2)}`;
-}).join("");
+const GLYPH: Record<Figure, React.ReactNode> = {
+  rows: <path d="M5 5H19A2 2 0 0 1 21 7V17A2 2 0 0 1 19 19H5A2 2 0 0 1 3 17V7A2 2 0 0 1 5 5ZM3 10H21M3 14.5H21M10 10V19" />,
+  text: <path d="M4 6H20M4 10.5H20M4 15H20M4 19.5H13" />,
+  tree: (
+    <>
+      <circle cx={5.5} cy={12} r={2} />
+      <path d="M7.5 12H11M11 12C14 12 13.5 5.5 17 5.5M11 12H17M11 12C14 12 13.5 18.5 17 18.5" />
+      <circle cx={19} cy={5.5} r={1.5} />
+      <circle cx={19} cy={12} r={1.5} />
+      <circle cx={19} cy={18.5} r={1.5} />
+    </>
+  ),
+  files: <path d="M9 3.5H15L19.5 8V17.5M5 7.5H11.5L15 11V20.5H5ZM11.5 7.5V11H15" />,
+  gauge: <path d="M4.5 17A7.5 7.5 0 0 1 19.5 17M12 17L16 10.5M3 17H6M18 17H21M12 17.01" />,
+  system: <path d="M5 6.5C5 5.1 8.1 4 12 4S19 5.1 19 6.5 15.9 9 12 9 5 7.9 5 6.5ZM5 6.5V17.5C5 18.9 8.1 20 12 20S19 18.9 19 17.5V6.5M5 12C5 13.4 8.1 14.5 12 14.5S19 13.4 19 12" />,
+  place: (
+    <>
+      <path d="M12 21S18.5 14.9 18.5 10A6.5 6.5 0 0 0 5.5 10C5.5 14.9 12 21 12 21Z" />
+      <circle cx={12} cy={10} r={2.2} />
+    </>
+  ),
+  time: (
+    <>
+      <circle cx={12} cy={12} r={8.5} />
+      <path d="M12 7.5V12L15 14" />
+    </>
+  ),
+  page: <path d="M5 4.5H19A2 2 0 0 1 21 6.5V17.5A2 2 0 0 1 19 19.5H5A2 2 0 0 1 3 17.5V6.5A2 2 0 0 1 5 4.5ZM3 9H21M6 6.75H6.01M8.5 6.75H8.51M7 13H13M7 16H11" />,
+  program: <path d="M9 3V7.5M15 3V7.5M6 7.5H18V11A6 6 0 0 1 6 11ZM12 17V21" />,
+};
 
 export function DataFigure({ type, real, className }: { type: string | undefined; real: boolean; className?: string }) {
   const kind = figureOf(type);
-  const dots = real ? {} : { strokeDasharray: "0.1 3.2" };
-  const line = { fill: "none", stroke: "currentColor", strokeWidth: real ? 1.3 : 1.7, strokeLinecap: "round" as const, strokeLinejoin: "round" as const, ...dots };
-  const thin = { ...line, strokeWidth: real ? 0.85 : 1.4, opacity: real ? 0.6 : 0.7 };
-  const disc = (cx: number, cy: number, r: number) => <circle cx={cx} cy={cy} r={r} className="neuron-figure-disc" fill={real ? "currentColor" : "none"} stroke="currentColor" strokeWidth={1.3} {...dots} />;
-  const pt = (cx: number, cy: number, r = 1.5) => <circle cx={cx} cy={cy} r={r} fill="currentColor" opacity={real ? 1 : 0.6} />;
   return (
-    <svg className={className} viewBox="0 0 64 64" width="64" height="64" aria-hidden data-figure={kind} data-figure-real={real}>
-      {kind === "rows" && (
-        <>
-          <path {...line} d="M6 14H58" />
-          <path {...thin} d="M6 26H58M6 38H58M6 50H58M24 14V50M42 14V50" />
-          {[26, 38, 50].flatMap((y) => [24, 42].map((x) => <g key={`${x}${y}`}>{pt(x, y, 1.3)}</g>))}
-          {disc(50, 32, 4.5)}
-        </>
-      )}
-      {kind === "text" && (
-        <>
-          <path {...line} d="M20 16H58" />
-          <path {...thin} d="M6 26H58M6 36H54M6 46H58M6 56H34" />
-          {disc(10, 16, 4)}
-        </>
-      )}
-      {kind === "tree" && (
-        <>
-          <path {...line} d="M11 32C32 32 32 10 56 10M11 32H56M11 32C32 32 32 54 56 54" />
-          <path {...thin} d="M11 32C32 32 32 21 56 21M11 32C32 32 32 43 56 43" />
-          {[10, 21, 32, 43, 54].map((y) => <g key={y}>{pt(56, y, 1.8)}</g>)}
-          {disc(11, 32, 4.5)}
-        </>
-      )}
-      {kind === "files" && (
-        <>
-          <ellipse {...line} cx={32} cy={54} rx={24} ry={5} />
-          <ellipse {...thin} cx={32} cy={46} rx={22} ry={5} />
-          <ellipse {...thin} cx={32} cy={38} rx={20} ry={5} />
-          <ellipse {...thin} cx={32} cy={30} rx={18} ry={5} />
-          <path {...thin} d="M8 54V46M56 54V46" />
-          {disc(32, 15, 5)}
-        </>
-      )}
-      {kind === "gauge" && (
-        <>
-          <path {...line} d="M11 44A21 21 0 0 1 53 44M4 44H60" />
-          <path {...thin} d={TICKS} />
-          <path {...line} d="M32 44L21 25" />
-          <path {...thin} d="M18 52H46M24 57H40" />
-          {disc(32, 44, 3.5)}
-        </>
-      )}
-      {kind === "system" && (
-        <>
-          <circle {...line} cx={32} cy={34} r={23} />
-          <path d="M32 5.5L34.5 10H29.5Z" fill="currentColor" />
-          {disc(32, 34, 14)}
-          <path d="M32 24V44M28.5 40.5L32 44L35.5 40.5" fill="none" stroke={real ? "var(--sand-ground)" : "currentColor"} strokeWidth={1.3} strokeLinecap="round" strokeLinejoin="round" />
-        </>
-      )}
-      {kind === "place" && (
-        <>
-          <circle {...line} cx={32} cy={32} r={24} />
-          <circle {...thin} cx={32} cy={32} r={15} />
-          <circle {...thin} cx={32} cy={32} r={6} />
-          <path {...thin} d="M32 4V14M32 50V60M4 32H14M50 32H60" />
-          {disc(41, 23, 4)}
-        </>
-      )}
-      {kind === "time" && (
-        <>
-          <path {...thin} d="M10 40A22 22 0 0 1 54 40" />
-          <path {...line} d="M16 40A16 16 0 0 1 48 40M4 40H60M32 33V20M27.5 24.5L32 20L36.5 24.5" />
-          <path {...thin} d="M14 47H50M21 53H43M28 59H36" />
-          {disc(32, 40, 2.5)}
-        </>
-      )}
-      {kind === "page" && (
-        <>
-          <rect {...line} x={5} y={10} width={54} height={44} rx={6} />
-          <path {...thin} d="M5 20H59M30 34H52M30 42H46" />
-          {pt(11, 15, 1.4)}
-          {pt(16, 15, 1.4)}
-          {pt(21, 15, 1.4)}
-          {disc(18, 37, 6)}
-        </>
-      )}
-      {kind === "program" && (
-        <>
-          <circle {...thin} cx={32} cy={32} r={24} />
-          <path {...line} d="M4 32H20M44 32H60M26 22V42M38 22V42" />
-          <path {...thin} d="M20 26H26M20 38H26M38 26H44M38 38H44" />
-          {disc(32, 32, 3.5)}
-        </>
-      )}
+    <svg className={className} viewBox="0 0 40 40" width="40" height="40" aria-hidden data-figure={kind} data-figure-real={real}>
+      <circle className="neuron-figure-ring" cx={20} cy={20} r={19} fill="none" stroke="currentColor" strokeWidth={1} strokeDasharray={real ? undefined : "0.1 3.4"} strokeLinecap="round" opacity={real ? 0.5 : 0.8} />
+      <g transform="translate(8 8)" fill="none" stroke="currentColor" strokeWidth={1.5} strokeLinecap="round" strokeLinejoin="round" opacity={real ? 1 : 0.7}>
+        {GLYPH[kind]}
+      </g>
     </svg>
   );
 }

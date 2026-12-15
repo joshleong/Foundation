@@ -177,6 +177,43 @@ test("organizing: arrange orders a section's flow without new times; rename_sect
   leaveCrew(m, "done", 0);
 });
 
+test("arrange_section sets a section's mode; a card is pinned to a side only in a flow section, and leaving flow unpins it", async () => {
+  const m = joinCrew({ boardId: "c7m", userId: ada.id, userName: ada.name, runId: "run_modes", task: "lay out" });
+  const ctx = { boardId: "c7m", actor: m.name, userId: ada.id, crew: m.id };
+  await runTool(ctx, "add_section", { name: "Read" });
+  await runTool(ctx, "add_section", { name: "Other" });
+  const a = (await runTool(ctx, "add_note", { section: "Read", title: "A", markdown: "a" })) as { id: string };
+  const b = (await runTool(ctx, "add_note", { section: "Read", title: "B", markdown: "b" })) as { id: string };
+  const far = (await runTool(ctx, "add_note", { section: "Other", title: "Far", markdown: "far" })) as { id: string };
+  const sec = () => [...boardMaps(getBoard("c7m").doc).sections.values()].find((s) => s.name === "Read")!;
+  const card = (id: string) => boardMaps(getBoard("c7m").doc).objects.get(id)!;
+  // a grid section has no sides
+  await assert.rejects(runTool(ctx, "arrange_section", { section: "Read", pin_right: [b.id] }), /only in a flow section/);
+  assert.equal(card(b.id).side, undefined);
+  await runTool(ctx, "arrange_section", { section: "Read", mode: "flow", pin_right: [b.id] });
+  assert.equal(sec().mode, "flow");
+  assert.equal(sec().free, undefined);
+  assert.equal(card(b.id).side, "right");
+  assert.equal(card(a.id).side, undefined);
+  // only a card of that section
+  await assert.rejects(runTool(ctx, "arrange_section", { section: "Read", pin_left: [far.id] }), /no card/);
+  assert.equal(card(far.id).side, undefined);
+  await runTool(ctx, "arrange_section", { section: "Read", unpin: [b.id], pin_left: [a.id] });
+  assert.equal(card(b.id).side, undefined);
+  assert.equal(card(a.id).side, "left");
+  // free: the field, and its copy for builds from before it; the pin does not come along
+  await runTool(ctx, "arrange_section", { section: "Read", mode: "free" });
+  assert.deepEqual({ mode: sec().mode, free: sec().free }, { mode: "free", free: true });
+  assert.equal(card(a.id).side, undefined);
+  await runTool(ctx, "arrange_section", { section: "Read", mode: "grid" });
+  assert.equal("mode" in sec() || "free" in sec(), false);
+  await assert.rejects(runTool(ctx, "arrange_section", { section: "Read", mode: "sideways" }));
+  // a viewer's agent changes nothing
+  await assert.rejects(runTool({ boardId: "c7m", actor: "Vic's agent", userId: vic.id }, "arrange_section", { section: "Read", mode: "flow" }));
+  assert.equal(sec().mode, undefined);
+  leaveCrew(m, "done", 0);
+});
+
 test("a cursor names what it wires by card, not by the ids a real model passes", async () => {
   const m = joinCrew({ boardId: "c9", userId: ada.id, userName: ada.name, runId: "run_w", task: "wire" });
   const ctx = { boardId: "c9", actor: m.name, userId: ada.id, crew: m.id };

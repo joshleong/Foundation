@@ -155,7 +155,7 @@ export function extractSection(boardId: string, sectionRef: string, by: ExtractB
       card: next as ObjectDoc,
       text: card.kind === "note" ? noteTextOf(from, card) : undefined,
       cells: card.kind === "table" ? tableCellsOf(from, card.id) : undefined,
-      drawn: cadNotesOf(from, card.id),
+      drawn: cadNotesOf(from, card.id).map((n) => (n.voice ? { ...n, voice: { ...n.voice, fileId: shareFileWith(n.voice.fileId, child, by.userId) } } : n)),
       // a character's row goes first, so the new grid finds it when its card arrives
       character: card.kind === "panel" && card.panel === "character" ? (moveCharacter(boardId, child, card.id) ?? src.characters.get(card.id)) : undefined,
     };
@@ -345,7 +345,7 @@ export function dissolveGrid(boardId: string, ref: string, by: ExtractBy & { can
       card: next as ObjectDoc,
       text: o.kind === "note" ? noteTextOf(from, o) : undefined,
       cells: o.kind === "table" ? tableCellsOf(from, o.id) : undefined,
-      drawn: cadNotesOf(from, o.id),
+      drawn: cadNotesOf(from, o.id).map((n) => (n.voice ? { ...n, voice: { ...n.voice, fileId: shareFileWith(n.voice.fileId, boardId, by.userId) } } : n)),
       character: o.kind === "panel" && o.panel === "character" ? (moveCharacter(childId, boardId, o.id) ?? cm.characters.get(o.id)) : undefined,
     };
   });

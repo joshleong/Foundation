@@ -414,7 +414,7 @@ body.is-viewer .media-pile > i {
   cursor: default;
   transition:
     translate var(--dur-pane) var(--ease-spring) 140ms,
-    opacity var(--dur-quick) var(--ease-out-soft) 140ms,
+    opacity var(--dur-land) var(--ease-land) 140ms,
     visibility 0s linear calc(140ms + var(--dur-pane));
 }
 .frame-anchor.bar-rise:is(.is-hover, .dragging, .is-confirming, :focus-within, .bar-linger) > .frame-card.media-card.has-pill > .frame-header,
@@ -678,4 +678,13 @@ body.is-viewer .media-pile > i {
 }
 .frame-anchor.bar-rise > .frame-card.media-card.has-pill.is-cropping > .frame-header::before {
   display: none;
+}
+
+/* a pile's pill sits close to the pile's corner (2026-12-13, Josh: "The stack icon I think should be a little closer to
+   the stack on the bottom right of the stack as well"): 4 px under the top picture, not 10, so it reads as the pile's */
+.frame-anchor.bar-rise > .frame-card.media-card.has-pill.is-stack > .frame-header {
+  top: calc(100% + 4px);
+}
+.frame-anchor.bar-rise > .frame-card.media-card.has-pill.is-stack > .frame-header::before {
+  inset: -5px -12px -10px -12px;
 }

@@ -38,7 +38,7 @@ function loadOcct(): Promise<Occt> {
 export const MODEL_EXT = /\.(step|stp|iges|igs|stl|obj|glb|3mf)$/i;
 
 /** a part with no colour of its own is this grey */
-const partGrey = () => new THREE.Color("#c9cdd3");
+export const partGrey = () => new THREE.Color("#c9cdd3");
 
 /** a part's material: its own colour, or the grey (also #/design's part, design/CadLooksDemo.tsx) */
 export const material = (color?: [number, number, number]) =>

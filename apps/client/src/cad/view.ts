@@ -19,12 +19,14 @@ export interface CadView {
   /** what is drawn on it is put away here */
   notesOff: boolean;
 }
-export type CadTool = "turn" | "pen" | "text" | "erase";
+export type CadTool = "turn" | "pen" | "text" | "move" | "erase";
 export interface CadHand {
   /** which tool's line shows in the tray: the cut's, the pen's, or neither (the part's facts) */
   open: "cut" | "note" | null;
   tool: CadTool;
   ink: CadNoteInk;
+  /** the note picked with Move: its bar stands beside it */
+  picked: string | null;
 }
 
 const KEY = "foundation.cad-view.";
@@ -33,7 +35,7 @@ const hands = new Map<string, CadHand>();
 const viewFns = new Map<string, Set<() => void>>();
 const handFns = new Set<() => void>();
 const START: CadView = { cam: HOME, up: null, cut: null, notesOff: false };
-const IDLE: CadHand = { open: null, tool: "pen", ink: CAD_NOTE_INKS[0] };
+const IDLE: CadHand = { open: null, tool: "pen", ink: CAD_NOTE_INKS[0], picked: null };
 
 const isEnd = (v: unknown): v is AxisEnd => typeof v === "string" && /^[+-][xyz]$/.test(v);
 const num = (v: unknown): v is number => typeof v === "number" && Number.isFinite(v);

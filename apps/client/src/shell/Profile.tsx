@@ -12,12 +12,14 @@ import { api, ApiError, authHeaders, logout, rememberMe, serverUrl, SERVER_NAME 
 import { useFileSrc } from "../lib/fileSrc";
 import { initials } from "./Presence";
 import { toast } from "../state/ui";
+import { refreshFaces } from "../lib/faces";
 
 /** who's signed in changed here (a new photo): App takes it from this event */
 export const ME_EVENT = "foundation:me";
 function announce(user: UserInfo) {
   rememberMe(user);
   window.dispatchEvent(new CustomEvent<UserInfo>(ME_EVENT, { detail: user }));
+  refreshFaces();
 }
 
 /** your photo, or your initials on your colour */

@@ -6,6 +6,7 @@
  */
 
 import { FLOWFORM } from "../backend/line";
+import { MeetingSetup } from "./MeetingSetup";
 import { openNeuron } from "../neuron/open";
 import { goChat, goSettings, goToday } from "../lib/place";
 import { openCouncil } from "../lib/councilOpen";
@@ -116,6 +117,7 @@ export async function openUrlAsPanel(
 
 export function CommandBar() {
   const ui = useUi();
+  const [meetingBoard, setMeetingBoard] = useState<string>();
   const [q, setQ] = useState("");
   const [hits, setHits] = useState<SearchHit[]>([]);
   const [sel, setSel] = useState(0);
@@ -188,6 +190,7 @@ export function CommandBar() {
     list.push(
       { id: "present", glyph: "▶", label: "Present this grid", keys: "P", run: () => setUi({ presenting: true }) },
       { id: "company", glyph: "◉", label: "Go to the company grid", hint: "every app we run, live", run: () => void window.dispatchEvent(new CustomEvent("foundation:board", { detail: "company" })) },
+      ...(!FLOWFORM && activeBoard() && getUi().role !== "viewer" ? [{ id: "meeting", glyph: "◐", label: "Set up a meeting", hint: "Start with a topic or bring a Calendar invitation", run: () => setMeetingBoard(board) }] : []),
       { id: "slack-board", glyph: "#", label: "Open the Slack board", hint: "a section for every channel, kept live", run: () => void openSlackBoard() },
       { id: "council", glyph: "⚇", label: "Council: the agents on this grid", hint: "each agent as a character, in its cursor's colour", run: () => openCouncil({ kind: "board" }) },
       ...(sec && st.allSections[sec] ? [{ id: "council-section", glyph: "⚇", label: `Council: the agents in ${st.allSections[sec].name}`, hint: "who's at work in this section", run: () => openCouncil({ kind: "section", id: sec }) }] : []),
@@ -216,7 +219,7 @@ export function CommandBar() {
       { id: "vm-docker", glyph: "▣", label: "Add a Docker VM to this section", hint: "light: a container, up in seconds", run: () => void startMachine(sec, {}, "docker") },
       { id: "vm-kiri", glyph: "▣", label: "Add a Kiri VM to this section", hint: "medium: Linux in Kiri's small VM, its own disk", run: () => void startMachine(sec, {}, "kiri") },
       { id: "vm-qemu", glyph: "▣", label: "Add a QEMU VM to this section", hint: "heavy: a whole OS from an ISO, with a desktop", run: () => void startVm(sec) },
-      { id: "vm-tailnet", glyph: "▣", label: "Show a tailnet computer in this section", hint: "remote: another computer's screen, signed in as its user", run: () => void startRemote(sec) },
+      { id: "vm-tailnet", glyph: "▣", label: "Add a JetKVM to this section", hint: "remote: another computer's screen and keys, over Tailscale", run: () => void startRemote(sec) },
       { id: "section", glyph: "▥", label: "New section", run: () => void appendSectionLocal(term && !looksLikeUrl(term) ? term : "New section") },
       { id: "upload", glyph: "⇪", label: "Upload files…", hint: "designs, CAD, PDFs, video", run: () => void window.dispatchEvent(new CustomEvent("foundation:upload")) },
       { id: "cad", glyph: "✉", label: "Ask someone for the latest CAD…", hint: "Hermes keeps following up", run: () => askAgent("Ask ") },
@@ -234,7 +237,7 @@ export function CommandBar() {
       { id: "today", glyph: "◌", label: "Today", hint: "the Shiba, your todos, the company's apps", run: () => goToday() },
       { id: "chatform", glyph: "✉", label: "Open ChatForm", hint: "channels, direct messages, threads, agents", run: () => goChat() },
       { id: "settings", glyph: "⚙", label: "Settings", hint: "appearance, agents, avatars, the plan, releases", run: () => goSettings() },
-      { id: "remote-setup", glyph: "▣", label: "Set up this computer to be opened remotely", hint: "Tailscale and screen sharing, for a Tailnet · Remote card", run: () => goSettings("remote") },
+      { id: "remote-setup", glyph: "▣", label: "Set up a JetKVM for remote control", hint: "its password and Tailscale, for a JetKVM card", run: () => goSettings("remote") },
       { id: "design", glyph: "◐", label: "Design language", hint: "tokens, type, motion, effects", run: () => goSettings("design") },
       { id: "night", glyph: isNight() ? "☀" : "☾", label: isNight() ? "Day" : "Night", run: () => setNight(!isNight()) },
       { id: "logout", glyph: "⏻", label: "Sign out", run: async () => {
@@ -245,7 +248,7 @@ export function CommandBar() {
     if (!term || looksLikeUrl(term)) return list;
     const t = term.toLowerCase();
     return list.filter((a) => a.id === "ask" || a.id === "section" || a.id === "pipeline-named" || a.label.toLowerCase().includes(t) || a.hint?.toLowerCase().includes(t));
-  }, [q]);
+  }, [q, board, ui.command]);
 
   const rows: Array<{ kind: "action"; a: Action } | { kind: "hit"; h: SearchHit }> = [
     ...actions.slice(0, q ? 4 : 20).map((a) => ({ kind: "action" as const, a })),
@@ -280,6 +283,7 @@ export function CommandBar() {
   };
 
   return (
+    <>{meetingBoard && <MeetingSetup board={meetingBoard} close={() => setMeetingBoard(undefined)} />}
     <AnimatePresence>
       {ui.command && (
         <motion.div className="cmd-scrim" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0, transition: { duration: 0.11 } }} transition={{ duration: 0.12 }} onPointerDown={() => close(true)}>
@@ -361,7 +365,7 @@ export function CommandBar() {
           </motion.div>
         </motion.div>
       )}
-    </AnimatePresence>
+    </AnimatePresence></>
   );
 }
 

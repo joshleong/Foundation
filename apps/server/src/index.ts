@@ -51,6 +51,10 @@ import { asName, goingBy, httpToolCtx, runTool, TOOLS } from "./tools.ts";
 import { keptGridRoute, openGridRoute } from "./keptgrids.ts";
 import { handleMcp } from "./mcp.ts";
 import { seedCompanyBoard } from "./seed.ts";
+import { meetingRoutes } from "./meetings.ts";
+import { registerAgentReview } from "./agentReview.ts";
+import { isPrivateMeeting } from "./meetingAccess.ts";
+import { meetingInviteRoutes } from "./meetingInvites.ts";
 import { huddleArchive, huddleForInvite, huddleRoutes, transcriptText, type NewHuddle } from "./huddles.ts";
 import { boardLink, channelHistory, channelInfo, inviteText, listChannels, postMessage, shareText, SlackError, slackStatus } from "./slack.ts";
 import { appendSection, boardMaps, huddleStateOf, isCouncilRole } from "@foundation/protocol";
@@ -96,7 +100,7 @@ import { attachNetwork, isLocalRequest, networkFront, networkRoutes, networkUpgr
 import { serveClient } from "./clientfiles.ts";
 import { whereaboutsFor } from "./whereabouts.ts";
 import { gridOutline } from "./subgrids.ts";
-import { canSeeChatFile, chatRoutes, publish as publishChat } from "./chat.ts";
+import { canSeeCardFile, canSeeChatFile, chatRoutes, publish as publishChat } from "./chat.ts";
 import { actorScope, audit, callScope, readAudit, verifyAudit, type ScopeActor } from "./audit.ts";
 import { egressState, routeScope, serviceKind, setAllowance } from "./egress.ts";
 import { listServerUsers, requireLocalFeature, serverCapabilities, setServerUserRole, type ServerRole } from "./hosted.ts";
@@ -146,6 +150,8 @@ r.get("/auth/config", (req) => {
 r.get("/api/me", (req) => ({ user: userFromRequest(req) }));
 // a person's own photo (profile.ts): their own session only, an archived upload on no board; a viewer may (it writes no board: READ_POSTS)
 (await import("./profile.ts")).profileRoutes(r);
+// a grid archived (never deleted) and restored, by a person who can write it, with confirm (gridarchive.ts)
+(await import("./gridarchive.ts")).gridArchiveRoutes(r);
 /** what on this computer has a shell now, if anything: dev sign-in waits until it stops (auth.ts devSignInRefusal) */
 function shellRunning(): string | false {
   if (t3HostRunning()) return "T3";
@@ -612,14 +618,16 @@ r.get("/api/files/:id/cad", async (req) => {
   return s;
 });
 r.get("/files/:id", (req, res) => {
-  requireFileBoard(requireUser(req), req.params.id);
+  requireFileBoard(requireUser(req), req.params.id, { read: true });
   return serveFile(req, res, req.params.id);
 });
 
 /** a file on a members-only board is that board's; a chat upload is its uploader's and its messages' readers' (chat.ts) */
-function requireFileBoard(user: UserInfo, fileId: string) {
+function requireFileBoard(user: UserInfo, fileId: string, opts: { read?: boolean } = {}) {
   const board = one<{ board_id: string | null }>("select board_id from files where id = ?", fileId)?.board_id;
   if (board === "chat" && !canSeeChatFile(user, fileId)) throw new HttpError(404, "no such file");
+  // to open (never to archive): a grid's picture or clip that a card copy carried into a conversation is also its readers' (chat.ts canSeeCardFile)
+  if (opts.read && board && board !== "chat" && !canSeeBoard(user, board) && canSeeCardFile(user, fileId)) return;
   requireBoard(user, board);
 }
 
@@ -860,6 +868,9 @@ function huddleOn(boardId: string, id: string) {
 }
 // a grid's huddle and a channel's (ChatForm H1): start, lines, recordings, take to a grid, agents, live list, archive
 huddleRoutes(r);
+meetingRoutes(r);
+registerAgentReview(r);
+meetingInviteRoutes(r);
 (await import("./replay.ts")).replayRoutes(r); // replay: a recorded session's timeline and takes (the grid as it was); attaching from Vision and approved places in chat
 timelineRoutes(r); // a grid's timeline and its history (timeline.ts): reads only, for anyone who can see the grid
 
@@ -922,6 +933,7 @@ r.post("/api/slack/channels/:id/invite", async (req) => {
       throw new HttpError(400, (e as Error).message);
     }
   } else h = huddleOn(board, b.huddleId ?? "");
+  if (isPrivateMeeting(board, h.id)) throw new HttpError(403, "Use the private calendar invitation.");
   const text = inviteText({ by: u.name, board, huddleId: h.id, huddleName: h.name, live: huddleStateOf(getBoard(board).doc, h.id)?.people ?? [] });
   return slackDo(async () => ({ ...(await postMessage(req.params.id, text, u, { board, huddle: h.id })), url: boardLink(board, h.id) }));
 });
@@ -933,7 +945,8 @@ r.post("/api/slack/channels/:id/huddle-notes", async (req) => {
   // a members-only board's huddle transcript is its members' to share
   requireBoard(u, board);
   const h = huddleOn(board, b.huddleId ?? "");
-  const s = huddleArchive(board, h.id).find((x) => x.id === b.sessionId) ?? huddleArchive(board, h.id)[0];
+  if (isPrivateMeeting(board, h.id)) throw new HttpError(403, "Private meeting notes cannot be posted to Slack.");
+  const s = huddleArchive(u, board, h.id).find((x) => x.id === b.sessionId) ?? huddleArchive(u, board, h.id)[0];
   if (!s) throw new HttpError(404, "that huddle hasn't met yet");
   const lines = transcriptText(s).split("\n");
   const excerpt = lines.slice(0, 40).join("\n") + (lines.length > 40 ? `\n… ${lines.length - 40} more lines on Foundation` : "");

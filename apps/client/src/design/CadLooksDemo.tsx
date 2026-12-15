@@ -83,6 +83,9 @@ function useNear<T extends Element>(): [React.RefObject<T | null>, boolean] {
   return [ref, near];
 }
 
+/** the ring round the boss carries words and a voice note (its clip is a stand-in: the design page plays nothing) */
+const SAID: CadNote[] = [note({ id: "a", points: ring(22.6, -22.6, 10), text: "Thread this M5", voice: { fileId: "design-voice", ms: 12_000, mime: "audio/webm" } }), NOTES[2]];
+
 interface Shown {
   id: string;
   w: number;
@@ -98,7 +101,8 @@ interface Shown {
 const CARDS: Shown[] = [
   { id: "design-cad-560", w: 560, h: 340, label: "In use at 560 px. The tray: what it is, as pills (each length underlined in its axis's colour), then what can be done with it. The axes stand in the corner: press an end to look from that side, drag to turn" },
   { id: "design-cad-cut", w: 400, h: 300, label: "Cut across X at 400 px. The cut's line takes the pills' place: the axis, where, the other side, solid or open, whole again. The face is hatched, as a drawing hatches it", cut: { axis: "x", at: 0.5, flip: false, fill: true }, cam: { yaw: -0.95, pitch: 0.4 }, hand: { open: "cut" } },
-  { id: "design-cad-note", w: 400, h: 300, label: "Drawn on. The pen's line: draw, write at a point, rub out, turn; four inks. A stroke lies on the part and goes behind it as it turns; everyone on the grid sees it", notes: NOTES, cam: { ...ISO }, hand: { open: "note" } },
+  { id: "design-cad-note", w: 400, h: 300, label: "Drawn on. The pen's line: draw, write at a point, move, rub out, turn; four inks. A stroke lies on the part and goes behind it as it turns; everyone on the grid sees it", notes: NOTES, cam: { ...ISO }, hand: { open: "note" } },
+  { id: "design-cad-move", w: 480, h: 340, label: "A note picked with Move: drag it across at its depth, or Closer, Farther, Onto the part; give it words or a voice note (recorded on a press of Record, kept as an archived upload); rub it out. The stroke wears a rim of the accent while it is picked", notes: SAID, cam: { ...ISO }, hand: { open: "note", tool: "move", picked: "a" } },
   { id: "design-cad-260", w: 260, h: 220, label: "260 px: icons alone, names in their tips. A fact that doesn't fit is absent, never cut", notes: NOTES, cam: { ...ISO } },
   { id: "design-cad-260-cut", w: 260, h: 220, label: "260 px, cut across Z, in parallel: the turn and tilt steps wait for full screen, the rest of the gizmo stays", cut: { axis: "z", at: 0.62, flip: false, fill: true }, cam: { yaw: -0.6, pitch: 0.7, lens: 0 }, hand: { open: "cut" } },
 ];

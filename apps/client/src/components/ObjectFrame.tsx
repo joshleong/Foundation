@@ -1,11 +1,12 @@
 import { ReactNode, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { AnimatePresence, motion } from "motion/react";
 import { getUi } from "../state/ui";
-import { MINI_HEADER, cardPlace, effectivePos, getObject, liveObjPos, requestSnap, setActiveObject, setObjectFloat, setObjectFolded, setObjectPlace, setObjectSide } from "../state/store";
+import { MINI_HEADER, effectivePos, getObject, liveObjPos, requestSnap, setActiveObject, setFlowCarry, setObjectFloat, setObjectFolded, setObjectSide, setResizing, sideOf } from "../state/store";
+import { carriesInFlow, flowCarryEnd, flowHover, flowLand, liftToFront, pointerIn } from "../lib/flowCarry";
 import { openNeuron } from "../neuron/open";
 import { NeuronGlyph } from "../neuron/NeuronGlyph";
 import { dockClear, dockDrop, dockHover } from "../lib/dockGuide";
-import { CARD_REMOVE } from "./cardMenu";
+import { CARD_REMOVE, placeItems } from "./cardMenu";
 import { openContextMenu } from "./ContextMenu";
 import type { MenuItem } from "./menuLayout";
 import { Spring2D, presets } from "../physics/spring";
@@ -13,6 +14,8 @@ import { countRender } from "../state/renders";
 import { LIFT, MAX_LEAN, startCarry, type Carry } from "../lib/carry";
 import { FullscreenBar, FullscreenButton, useFullscreenCard } from "./Fullscreen";
 import { CardTrail } from "../shell/TrailMarks";
+import "../lib/rimGlow";
+import "./rim-glow.css";
 
 /**
  * Shared card frame for the lightweight primitives (notes, images, videos,
@@ -90,6 +93,8 @@ interface Props {
   grabAt?: string;
   /** for `icons` chrome: a click on the card's body (a video plays or pauses) */
   onTap?(): void;
+  /** a double-click on a card picked up anywhere (it holds the press, so the double-click lands on the card itself) */
+  onOpen?(): void;
   /** what its full screen button says it opens ("See the picture"); Full screen when not given */
   fullLabel?: string;
   /** full screen: an address to open in a tab from its bar */
@@ -140,6 +145,7 @@ export function ObjectFrame({
   grabBody,
   grabAt,
   onTap,
+  onOpen,
   openUrl,
   fullLabel,
   confirmRemove,
@@ -279,34 +285,48 @@ export function ObjectFrame({
         if (Math.hypot(e.clientX - d.startX, e.clientY - d.startY) < 4) return; // still a tap
         d.moved = true;
         const was = getObject(id);
-        // out of the flow it isn't offered the flow's place back (lib/dockGuide.ts)
-        d.fromFlow = !float && !was?.side;
-        if (was?.side && !was.float) {
-          // off a side it is drawn at its own place and scale again: it starts from where it stood
+        // in an organized section a card in the flow stays in it while carried: the others make room where it would
+        // land, and it lands there (2026-12-12, Josh: "I don't see a ghost of the place where the object will land or
+        // the flow system"). Anywhere else, grabbing it floats it, as before
+        d.fromFlow = carriesInFlow(id);
+        if (was && sideOf(was)) {
+          // off a side it is drawn at its own place and scale again: it starts from where it stood, and is a card
+          // of the flow again (it can be pinned back at either edge)
           const p = effectivePos(was);
           d.origX = p.x;
           d.origY = p.y;
           spring.set(p.x, p.y);
+          setObjectSide(id, null);
         }
-        if (!float) setObjectFloat(id, true); // grabbing undocks it from the flow (or from its side)
+        if (!float && !d.fromFlow) setObjectFloat(id, true); // grabbing undocks it from its side
+        // where cards lie over each other, the one picked up comes to the front (2026-12-13, Josh)
+        if (!d.fromFlow) liftToFront(id);
         const anchor = rootRef.current;
         const card = anchor?.querySelector<HTMLElement>(".frame-card");
         // out of its section, it lifts out and can land in another (lib/carry.ts)
         if (anchor && card) d.carry = startCarry(id, anchor, card, e.clientX, e.clientY);
       }
+      // out of its section the carry says where it lands (lib/carry.ts sets the cells it would take in another)
       if (d.carry?.move(e.clientX, e.clientY)) {
         dropRef.current?.clear();
         return dockClear();
       }
       // over the face of a card that takes it (a picture onto a picture), it goes into that card, not to a dock
-      if (rootRef.current && dropRef.current?.hover(e.clientX, e.clientY, rootRef.current)) dockClear();
-      // where it can dock in its section, lit as the pointer nears one (lib/dockGuide.ts)
-      else dockHover(id, e.clientX, e.clientY, rootRef.current);
+      if (rootRef.current && dropRef.current?.hover(e.clientX, e.clientY, rootRef.current)) {
+        dockClear();
+        if (d.fromFlow) setFlowCarry(id, null);
+      }
+      // where it can dock in its section, lit as the pointer nears one (lib/dockGuide.ts); in the flow, the place
+      // under the pointer, which the others make room for
       const s = getScale();
-      spring.to(
-        Math.max(0, d.origX + (e.clientX - d.startX) / s),
-        Math.max(0, d.origY + (e.clientY - d.startY) / s),
-      );
+      const nx = Math.max(0, d.origX + (e.clientX - d.startX) / s);
+      const ny = Math.max(0, d.origY + (e.clientY - d.startY) / s);
+      // at a side's edge, that side's place (lib/dockGuide.ts); in the cells, the cells it would land in, which the
+      // cards in its way move out of
+      if (dockHover(id, e.clientX, e.clientY, rootRef.current) || !d.fromFlow) {
+        if (d.fromFlow) setFlowCarry(id, null);
+      } else flowHover(id, nx, ny, pointerIn(rootRef.current, e.clientX, e.clientY));
+      spring.to(nx, ny);
       const now = performance.now();
       const vx = (e.clientX - d.lastX) / Math.max(1, now - d.lastT); // px/ms
       d.lastX = e.clientX;
@@ -325,6 +345,8 @@ export function ObjectFrame({
     setLean(0, false);
     const carry = d.carry;
     d.carry = null;
+    // where it was carried to in its flow (if it was), and the flow stops making room
+    const flowTo = d.fromFlow ? flowCarryEnd(id) : null;
     // let go over a card that takes it: it went into that card, and its own goes (MediaView: a stack)
     if (d.moved && e.type !== "pointercancel" && dropRef.current?.drop()) {
       dockClear();
@@ -344,7 +366,14 @@ export function ObjectFrame({
       setObjectSide(id, zone);
       // it settles into the place it was given: its slot's corner at a side, its place in the flow otherwise
       const now = getObject(id);
-      const rest = now && !(now.side && !now.float) ? effectivePos(now) : { x: 0, y: 0 };
+      const rest = now && !sideOf(now) ? effectivePos(now) : { x: 0, y: 0 };
+      spring.to(rest.x, rest.y);
+      return;
+    }
+    if (d.moved && d.fromFlow) {
+      // into the flow, at the place it was carried to (or back to its own); it glides into its slot
+      d.dragged = true;
+      const rest = flowLand(id, !!flowTo && e.type !== "pointercancel") ?? { x: d.origX, y: d.origY };
       spring.to(rest.x, rest.y);
       return;
     }
@@ -368,6 +397,7 @@ export function ObjectFrame({
     d.startX = e.clientX;
     d.startY = e.clientY;
     rootRef.current?.classList.add("is-resizing");
+    setResizing(id);
     try {
       (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
     } catch { /* synthetic */ }
@@ -392,6 +422,7 @@ export function ObjectFrame({
     if (!d.active) return;
     d.active = false;
     rootRef.current?.classList.remove("is-resizing");
+    setResizing(null);
     // the left edge moved the card: where it now stands is kept
     if (d.dir.includes("w")) onMove(spring.x.goal, spring.y.goal);
   }, [onMove, spring]);
@@ -459,6 +490,15 @@ export function ObjectFrame({
                 if ((e.target as Element).closest("button, .map-resize, .frame-edge, .fs-bar")) return;
                 if (dragRef.current.dragged) dragRef.current.dragged = false;
                 else onTap();
+              }
+            : undefined
+        }
+        onDoubleClick={
+          onOpen
+            ? (e) => {
+                if ((e.target as Element).closest("button, .frame-edge, .fs-bar") || dragRef.current.dragged) return;
+                e.stopPropagation();
+                onOpen();
               }
             : undefined
         }
@@ -552,19 +592,12 @@ export function ObjectFrame({
                   onClick={(e) => {
                     const r = e.currentTarget.getBoundingClientRect();
                     const o = getObject(id);
-                    const lies = o ? cardPlace(o) : null;
-                    openContextMenu(r.left, r.bottom + 6, [
+                                        openContextMenu(r.left, r.bottom + 6, [
                       ...barMenu(),
                       { divider: true },
                       { icon: "⌬", label: "Neuron view", action: () => openNeuron({ kind: "card", id }) },
-                      // where it lies (store.setObjectPlace): in the grid's flow, or free over the other cards
-                      ...(o && !o.pinned
-                        ? [
-                            { divider: true as const },
-                            { row: "lies", icon: "⌗", label: "Grid", short: "Grid", hint: "In the section's flow: the others make room for it", on: lies === "grid", action: () => setObjectPlace(id, "grid") },
-                            { row: "lies", icon: "✥", label: "Free float", short: "Free float", hint: "Over the other cards, where you put it: nothing moves for it", on: lies === "float", action: () => setObjectPlace(id, "float") },
-                          ]
-                        : []),
+                      // where it lies, and where it is among the cards it lies over (cardMenu placeItems)
+                      ...(o ? placeItems(o) : []),
                     ]);
                   }}
                 >
@@ -639,6 +672,8 @@ export function ObjectFrame({
         {!folded && overlay}
         {onResize && !folded && !fullscreen && (
           <>
+            {/* the rim's glow where the pointer is on an edge (lib/rimGlow.ts) */}
+            <i className="rim-glow" aria-hidden />
             <div className="frame-edge is-e" data-dir="e" aria-hidden {...resizeHandlers} />
             <div className="frame-edge is-s" data-dir="s" aria-hidden {...resizeHandlers} />
             {float && <div className="frame-edge is-w" data-dir="w" aria-hidden {...resizeHandlers} />}
@@ -650,3 +685,4 @@ export function ObjectFrame({
     </div>
   );
 }
+

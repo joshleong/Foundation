@@ -23,7 +23,9 @@ import { AnimatePresence, motion } from "motion/react";
 import type { UserInfo } from "@foundation/protocol";
 import { RAIL_W, WIDTHS, isRail, setUi, spaceOpenedAt, toast, useUi, type UiState } from "../state/ui";
 import { TimeGlyph } from "./glyphs";
-import { KIND_NAME, childrenOf, isNoteKind, isPageKind, fileGrid, parentOf, wouldLoop, type BoardRow, type SpaceKind } from "../lib/grids";
+import { KIND_NAME, archiveGrid, archivedGrids, childrenOf, copyGrid, isNoteKind, isPageKind, fileGrid, parentOf, restoreGrid, wouldLoop, type BoardRow, type SpaceKind } from "../lib/grids";
+import { openContextMenu } from "../components/ContextMenu";
+import type { MenuItem } from "../components/menuLayout";
 import { NOTE_PAGE_MIME } from "../notes/noteSync";
 import { GridNotesTree } from "../notes/GridNotesTree";
 import { GridTablesTree, useOpenGridTables } from "../sheets/GridTablesTree";
@@ -251,6 +253,93 @@ export function SidePane({ user, boards, current, place, onSwitch, onNew, onRena
     },
   });
 
+  /**
+   * A grid's right-click in the side menu (2026-12-13, Josh: "I can't right click context menu on grids in the left
+   * panel, I'd like to be able to archive them, delete them, copy them, and all sorts of normal features you'd
+   * expect"): open it, rename it where it stands, a new grid inside, a copy, its link, bring it to the top, and
+   * archive it. A grid is never deleted: archived, it leaves every list with every card kept, and Archived grids at
+   * the foot of the list brings it back. Writing ones are left out for someone who can only look.
+   */
+  const gridMenu = (b: BoardRow, parent: BoardRow | null, mine: boolean, note: boolean): MenuItem[] => {
+    const what = note ? "page" : "grid";
+    const link = `${window.location.origin}${window.location.pathname}?board=${encodeURIComponent(b.id)}`;
+    const own = b.id === "company" || b.id.startsWith("foundation-");
+    return [
+      { icon: "↗", label: "Open", action: () => onSwitch(b.id) },
+      ...(mine ? [{ icon: "✎", label: "Rename", hint: "Or double-click its name", action: () => setRenaming(b.id) }] : []),
+      ...(mine && CREATE_LIVE && !FLOWFORM && (note || !isPageKind(b.kind ?? "grid")) ? [{ icon: "＋", label: `New ${what} inside`, action: () => onNew(note ? "note" : "grid", b.id) }] : []),
+      { divider: true as const },
+      ...(!viewer && !FLOWFORM && !note
+        ? [
+            {
+              icon: "⧉",
+              label: "Make a copy",
+              hint: "Its sections, cards and words, as a new grid beside it",
+              action: () =>
+                void copyGrid(b).then(
+                  (id) => (toast(`Made ${b.name} copy`, "ok"), id && onSwitch(id)),
+                  (e: Error) => toast(e.message, "bad"),
+                ),
+            },
+          ]
+        : []),
+      { icon: "🔗", label: "Copy its link", action: () => void navigator.clipboard?.writeText(link).then(() => toast("Link copied", "ok"), () => toast("Couldn't copy the link", "warn")) },
+      ...(mine && parent ? [{ icon: "⤒", label: `Bring to the top`, hint: `Out of ${parent.name}`, action: () => void fileGrid(b.id, null).then((err) => err && toast(err, "bad")) }] : []),
+      ...(mine && !FLOWFORM && !own
+        ? [
+            { divider: true as const },
+            {
+              icon: "⊟",
+              label: "Archive…",
+              hint: "Off every list, every card kept; Archived grids brings it back",
+              action: () =>
+                openContextMenu(
+                  window.innerWidth / 2 - 130,
+                  window.innerHeight / 3,
+                  [
+                    { heading: `Archive ${b.name}?` },
+                    { icon: "⊟", label: "Archive it", hint: "It leaves every list; its cards are kept and it can be restored", danger: true, action: () => void archive(b) },
+                    { icon: "←", label: "Keep it", action: () => {} },
+                  ],
+                  { kind: "Archive", name: b.name, el: null },
+                ),
+            },
+          ]
+        : []),
+    ];
+  };
+  const archive = async (b: BoardRow) => {
+    const err = await archiveGrid(b.id);
+    if (err) return toast(err, "bad");
+    toast(`${b.name} is archived, every card kept. Archived grids, at the foot of the list, brings it back`, "ok");
+    if (b.id === current) {
+      const next = boards.find((x) => x.id !== b.id && !isNoteKind(x.kind) && !isSystemGrid(x.id));
+      if (next) onSwitch(next.id);
+    }
+  };
+  /** the archived grids, each with Restore: a menu under the foot's row */
+  const showArchived = async (e: React.MouseEvent<HTMLElement>) => {
+    const r = e.currentTarget.getBoundingClientRect();
+    const list = await archivedGrids().catch((err: Error) => (toast(err.message, "bad"), null));
+    if (!list) return;
+    openContextMenu(
+      r.left,
+      r.bottom + 6,
+      list.length
+        ? [
+            { heading: "Archived grids" },
+            ...list.map((g) => ({
+              icon: "↺",
+              label: g.name,
+              sub: `Archived ${new Date(g.archivedAt).toLocaleDateString("en-GB", { day: "numeric", month: "short" })} · press to restore`,
+              action: () => void restoreGrid(g.id).then((err) => (err ? toast(err, "bad") : toast(`${g.name} is back`, "ok"))),
+            })),
+          ]
+        : [{ heading: "Archived grids" }, { icon: "·", label: "None archived", disabled: true }],
+      { kind: "Archived", el: e.currentTarget },
+    );
+  };
+
   const row = (b: BoardRow, depth: number, tree: boolean): React.ReactNode => {
     const pool = poolOf(b.id);
     const kids = tree ? childrenOf(b.id, pool) : [];
@@ -287,6 +376,11 @@ export function SidePane({ user, boards, current, place, onSwitch, onNew, onRena
           data-space-name={b.name}
           data-space-kind={kind}
           data-grid-row={b.id}
+          onContextMenu={(e) => {
+            e.preventDefault();
+            e.stopPropagation();
+            openContextMenu(e.clientX, e.clientY, gridMenu(b, parent, mine, note), { kind: KIND_NAME[kind], name: b.name, el: e.currentTarget });
+          }}
           {...dragProps(b)}
           {...dropProps(b.id)}
         >
@@ -484,6 +578,14 @@ export function SidePane({ user, boards, current, place, onSwitch, onNew, onRena
                 <div className={`grid-top-drop${over === "top" ? " is-over" : ""}`} {...dropProps(null)}>
                   Drop here to bring it to the top
                 </div>
+              )}
+              {ui.spacesView !== "recent" && !viewer && !FLOWFORM && (
+                <button type="button" className="pane-archived" onClick={(e) => void showArchived(e)} data-archived-grids>
+                  <span className="pane-glyph" aria-hidden>
+                    ⊟
+                  </span>
+                  Archived grids
+                </button>
               )}
             </section>
             )}

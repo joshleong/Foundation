@@ -13,11 +13,14 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { AnimatePresence, motion } from "motion/react";
 import { springs } from "@foundation/ui";
-import type { Mood } from "@foundation/protocol";
+import { meetingHelpers, type Mood } from "@foundation/protocol";
+import { MeetingAgents, MeetingAvatar, useVoiceChoice, VoiceChoice } from "./MeetingAgents";
 import { leaveHuddle, type AgentSeat, type HuddleRoom, type RoomView } from "../lib/huddle";
 import { applySpeaker, onSpeaker } from "../lib/media";
 import { DeviceChip } from "./DeviceChip";
 import { api } from "../lib/api";
+import { FLOWFORM } from "../backend/line";
+import { refreshAvailable, useAvailable } from "../lib/agentsAvailable";
 import { goGrid } from "../lib/place";
 import { loadGrids, openGrid, useGrids } from "../lib/grids";
 import { activeBoard } from "../sync/board";
@@ -42,7 +45,7 @@ interface Tile {
   state: RTCPeerConnectionState | "new";
 }
 
-export function CallStage({ view, me, inThis, listen, live = [], onScreen = true }: { view: RoomView; me: string; inThis: boolean; listen: boolean; live?: string[]; onScreen?: boolean }) {
+export function CallStage({ view, me, inThis, listen, live = [], onScreen = true, portalHandle }: { view: RoomView; me: string; inThis: boolean; listen: boolean; live?: string[]; onScreen?: boolean; portalHandle?: React.ReactNode }) {
   const roster = useRoster();
   const agentNames = useMemo(() => view.agents.map((a) => a.name), [view.agents]);
   const chars = useMemo(() => seats(roster, agentNames), [roster, agentNames]);
@@ -69,7 +72,7 @@ export function CallStage({ view, me, inThis, listen, live = [], onScreen = true
           ) : (
             <>
               <div className="huddle-empty-title">Nobody's here yet</div>
-              <div className="huddle-empty-note">Join and everyone who looks this way sees you; what's said is transcribed into the archive.</div>
+              <div className="huddle-empty-note">People with access can watch and listen. Your browser may send speech to its transcription service. Notes stay in the archive.</div>
             </>
           )}
         </div>
@@ -82,12 +85,19 @@ export function CallStage({ view, me, inThis, listen, live = [], onScreen = true
       {tiles.map((t) => (
         <div key={t.id} className={`huddle-tile${t.self ? " is-self" : ""}${t.camOff ? " is-cam-off" : ""}`} data-huddle-tile={t.self ? "self" : t.name}>
           {t.stream && !t.camOff ? <CallVideo stream={t.stream} muted={t.self || inThis || !listen} /> : <Portrait name={t.name} color={t.color} size={sharer ? 36 : 64} />}
+          {!t.self && !t.camOff && t.state !== "connected" && (
+            <div className="meeting-connecting" role="status">
+              <Portrait name={t.name} color={t.color} size={sharer ? 36 : 64} />
+              <span>{t.state === "failed" || t.state === "disconnected" ? "Video interrupted" : "Connecting video…"}</span>
+            </div>
+          )}
           <span className="huddle-name">
             {t.muted && <MicOffGlyph />}
             {t.self ? `${t.name} (you)` : t.name}
             {t.noRec && <i> · not recorded</i>}
             {!t.self && t.state !== "connected" && t.state !== "new" && <i> · {t.state}</i>}
           </span>
+          {t.self && portalHandle}
         </div>
       ))}
       {view.agents.map((a) => (
@@ -130,10 +140,10 @@ function AgentTile({ seat, character, talking }: { seat: AgentSeat; character: P
   return (
     <div className={`huddle-tile is-agent${talking ? " is-talking" : ""}`} data-huddle-agent={seat.name} data-mood={mood}>
       <div className="huddle-agent-figure">
-        <Avatar character={character} mood={mood} framing="bust" />
+        <MeetingAvatar name={seat.name} character={character} mood={mood} />
       </div>
       <span className="huddle-name">
-        <span className="huddle-agent-mark">Agent</span>
+        <span className="huddle-agent-mark">{seat.helper ? meetingHelpers[seat.helper].role : "Agent"}</span>
         {seat.name}
         {seat.state === "thinking" && <i> · thinking</i>}
       </span>
@@ -194,26 +204,69 @@ export function CallVideo({ stream, muted }: { stream: MediaStream; muted: boole
 
 // ---------- controls ----------
 
+/** A meeting seat uses the server's OpenAI API, separately from a T3 session or a council seat. */
+function CodexInvite({ invite }: { invite: (name: string) => void }) {
+  const { agents, loaded } = useAvailable();
+  useEffect(() => { void refreshAvailable(); }, []);
+  const seat = agents.find((a) => a.key === "api:openai");
+  const note = !loaded ? "Checking OpenAI…"
+    : !seat ? "OpenAI unavailable"
+    : !seat.ready ? "Ask an admin to add an OpenAI key in Settings → Agents."
+    : seat.service.includes("stand-in") ? seat.service
+    : "Shares recent transcript lines with OpenAI using the team’s API key.";
+  return (
+    <div className="huddle-pop-row">
+      <button type="button" className="f-pill is-agent" disabled={!seat?.ready} onClick={() => invite("Codex")}>Codex</button>
+      <span className="huddle-pop-note">{note}</span>
+    </div>
+  );
+}
+
 export function CallControls({ room, view, agentChoices = [], onPlace, extra }: { room: HuddleRoom; view: RoomView; agentChoices?: string[]; onPlace?: () => void; extra?: React.ReactNode }) {
   const [pop, setPop] = useState<"rec" | "agent" | null>(null);
   const [agentName, setAgentName] = useState("");
+  const [topics, setTopics] = useState("");
+  const grid = !FLOWFORM && room.board !== "chat";
+  const choice = useVoiceChoice(grid && pop === "agent");
+  const active = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (!grid || !pop) return;
+    const away = (e: PointerEvent) => {
+      if (!active.current?.contains(e.target as Node)) setPop(null);
+    };
+    const esc = (e: KeyboardEvent) => {
+      if (e.key !== "Escape") return;
+      active.current?.querySelector("button")?.focus({ preventScroll: true });
+      setPop(null);
+    };
+    document.addEventListener("pointerdown", away, true);
+    document.addEventListener("keydown", esc);
+    return () => {
+      document.removeEventListener("pointerdown", away, true);
+      document.removeEventListener("keydown", esc);
+    };
+  }, [grid, pop]);
   const recording = view.recording;
   const toggle = (k: typeof pop) => setPop((p) => (p === k ? null : k));
   const share = () => {
     if (view.screen) return room.stopShare();
     room.startShare().catch((e: Error) => e.name !== "NotAllowedError" && e.name !== "AbortError" && toast(e.message, "bad"));
   };
-  const invite = (name: string) => {
+  const invite = (name: string, local?: Pick<AgentSeat, "helper">) => {
     if (!name.trim()) return;
+    if (grid && !choice.options) return toast("Checking available voices…");
+    if (grid && choice.voice === "elevenlabs" && !choice.confirmed) return toast("Confirm ElevenLabs usage for this invitation.");
+    const cues = topics.split(",").map((s) => s.trim()).filter(Boolean);
     room
-      .inviteAgent(name.trim())
-      .then(() => setPop(null))
+      .inviteAgent(name.trim(), grid ? {
+        ...(local ?? (cues.length ? { topics: cues } : {})), voice: choice.voice, confirmVoice: choice.confirmed,
+      } : undefined)
+      .then(() => { setPop(null); setTopics(""); setAgentName(""); })
       .catch((e: Error) => toast(e.message, "bad"));
-    setAgentName("");
   };
   const speaking = view.agents.some((a) => a.state !== "listening") || Boolean(view.talking);
   return (
-    <div className="huddle-controls huddle-call-controls">
+    <div className={`huddle-controls huddle-call-controls${grid ? " is-grid-call" : ""}`}>
       <button className={`huddle-ctl${view.muted ? " is-off" : ""}`} data-tip={view.muted ? "Unmute" : "Mute"} aria-label={view.muted ? "Unmute" : "Mute"} onClick={() => room.setMuted(!view.muted)}>
         {view.muted ? <MicOffGlyph /> : <MicGlyph />}
       </button>
@@ -231,8 +284,8 @@ export function CallControls({ room, view, agentChoices = [], onPlace, extra }: 
       >
         <ScreenGlyph />
       </button>
-      <div className="huddle-ctl-anchor">
-        <button className={`huddle-ctl${recording ? " is-rec" : ""}`} data-tip={recording ? `Recording — started by ${recording.by}` : "Record"} aria-label="Record" onClick={() => toggle("rec")}>
+      <div ref={pop === "rec" ? active : undefined} className="huddle-ctl-anchor">
+        <button className={`huddle-ctl${recording ? " is-rec" : ""}`} data-tip={recording ? `Recording — started by ${recording.by}` : "Record"} aria-label="Record" aria-expanded={pop === "rec"} onClick={() => toggle("rec")}>
           <span className="huddle-rec-glyph" />
         </button>
         <AnimatePresence>
@@ -253,27 +306,35 @@ export function CallControls({ room, view, agentChoices = [], onPlace, extra }: 
       <button className={`huddle-ctl huddle-ctl-text${view.captionsOn ? " is-on" : ""}`} data-tip={view.captionsOn ? "Hide captions" : "Show captions"} aria-label="Captions" aria-pressed={view.captionsOn} onClick={() => room.setCaptions(!view.captionsOn)}>
         CC
       </button>
-      <div className="huddle-ctl-anchor">
-        <button className={`huddle-ctl${view.agents.length ? " is-agent" : ""}`} data-tip="Invite an agent" aria-label="Invite an agent" onClick={() => toggle("agent")}>
+      <div ref={pop === "agent" ? active : undefined} className="huddle-ctl-anchor">
+        <button className={`huddle-ctl${view.agents.length ? " is-agent" : ""}`} data-tip="Invite an agent" aria-label="Invite an agent" aria-expanded={pop === "agent"} onClick={() => toggle("agent")}>
           ✦
         </button>
         <AnimatePresence>
           {pop === "agent" && (
-            <motion.div className="huddle-pop f-glass" role="dialog" aria-label="Agents in the huddle" initial={{ opacity: 0, y: 6, scale: 0.97 }} animate={{ opacity: 1, y: 0, scale: 1 }} exit={{ opacity: 0, y: 4, scale: 0.98 }} transition={{ type: "spring", ...springs.pop }}>
-              <p className="huddle-pop-note">An agent sits in with its avatar. Say its name and it answers aloud (alone with you, it answers everything). What it says stays in this huddle.</p>
+            <motion.div className={`huddle-pop f-glass${grid ? " meeting-seats wheel-own" : ""}`} role="dialog" aria-label="Agents in the huddle" initial={{ opacity: 0, y: 6, scale: 0.97 }} animate={{ opacity: 1, y: 0, scale: 1 }} exit={{ opacity: 0, y: 4, scale: 0.98 }} transition={{ type: "spring", ...springs.pop }}>
+              {grid && view.agents.length < 3 && <VoiceChoice choice={choice} />}
+              {grid && <MeetingAgents seats={view.agents} invite={choice.options ? invite : undefined} />}
               {view.agents.map((a) => (
                 <div key={a.name} className="huddle-pop-row">
                   <span>
                     <b>{a.name}</b> · {a.state}
+                    {a.voice === "kokoro" ? " · Kokoro" : a.voice === "elevenlabs" ? " · ElevenLabs" : ""}
+                    {a.helper ? " · " + meetingHelpers[a.helper].role : a.topics && " for " + a.topics.join(", ")}
                   </span>
                   <button className="huddle-link" onClick={() => void room.dismissAgent(a.name).catch((e: Error) => toast(e.message, "bad"))}>
                     Let go
                   </button>
                 </div>
               ))}
+              {view.agents.length < 3 && <>
+              {grid && <div className="huddle-pop-head">Model agents</div>}
+              <p className="huddle-pop-note">{grid ? "A name or topic can send recent lines to the model and use credits. Alone with one model and no topics, every line asks it." : "Say an agent’s name to ask it. Alone with one agent, every line asks it."}</p>
+              {grid && <input className="meeting-topics" aria-label="Topics for this model agent" placeholder="Optional topics, comma separated" value={topics} onChange={(e) => setTopics(e.target.value)} maxLength={230} />}
+              {!FLOWFORM && !view.agents.some((a) => a.name.toLowerCase() === "codex") && <CodexInvite invite={invite} />}
               <div className="huddle-pop-choices">
                 {agentChoices
-                  .filter((n) => !view.agents.some((a) => a.name.toLowerCase() === n.toLowerCase()))
+                  .filter((n) => (FLOWFORM || n.toLowerCase() !== "codex") && !view.agents.some((a) => a.name.toLowerCase() === n.toLowerCase()))
                   .slice(0, 6)
                   .map((n) => (
                     <button key={n} className="f-pill is-agent" onClick={() => invite(n)}>
@@ -285,11 +346,14 @@ export function CallControls({ room, view, agentChoices = [], onPlace, extra }: 
                 className="huddle-say"
                 onSubmit={(e) => {
                   e.preventDefault();
+                  if (!FLOWFORM && agentName.trim().toLowerCase() === "codex") return toast("Use the Codex button to invite the OpenAI agent.");
                   invite(agentName);
                 }}
               >
                 <input value={agentName} onChange={(e) => setAgentName(e.target.value)} placeholder="An agent's name" aria-label="Agent's name" />
+                {grid && <button className="f-pill is-agent" disabled={!agentName.trim()}>Invite</button>}
               </form>
+              </>}
               <label className="huddle-pop-check">
                 <input type="checkbox" checked={view.voice} onChange={(e) => room.setVoice(e.target.checked)} />
                 Speak agents' answers aloud here
@@ -303,7 +367,7 @@ export function CallControls({ room, view, agentChoices = [], onPlace, extra }: 
           Stop
         </button>
       )}
-      <span className="huddle-ctl-note">{view.status === "error" ? view.error : view.uploads ? "Saving recording…" : view.status === "connecting" ? "Connecting…" : view.peers.filter((p) => p.sending).length ? null : "Waiting for others"}</span>
+      {!grid && <span className="huddle-ctl-note">{view.status === "error" ? view.error : view.uploads ? "Saving recording…" : view.status === "connecting" ? "Connecting…" : view.peers.filter((p) => p.sending).length ? null : "Waiting for others"}</span>}
       {extra}
       {onPlace && (
         <button className="f-pill" onClick={onPlace} data-huddle-place>

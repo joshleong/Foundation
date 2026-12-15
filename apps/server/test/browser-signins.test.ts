@@ -125,8 +125,9 @@ async function openCard(url: string) {
   const title = () => heard.filter((x) => x.t === "tabs").at(-1)?.tabs.find((t: { id: string }) => t.id === heard.filter((x) => x.t === "tabs").at(-1)?.at)?.title as string | undefined;
   const close = async () => {
     ws.close();
-    const t0 = Date.now();
-    while (hb.hostBrowserRunning() && Date.now() - t0 < 10_000) await new Promise((r) => setTimeout(r, 50));
+    // stop() clears the current run before the asynchronous cookie save and
+    // browser exit. Don't read the sealed file until shutdown has finished.
+    await until(() => !hb.hostBrowserRunning() && !hb._browserProcessAlive(), "browser shutdown", 10_000);
   };
   return { ws, heard, raw, title, close };
 }

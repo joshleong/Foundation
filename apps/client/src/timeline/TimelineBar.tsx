@@ -4,8 +4,9 @@
  * `timelineH` → floorInsets().bottom), so the cards stop above it, framing fits over it, and the bottom bar rises
  * to sit on it.
  *
- * The transport (Back to now, play, speed, the moment in words, the range, close), then the lanes with one playhead
- * through all of them, and the moment at the right. Under 900 px the lane names and the moment fold away (the
+ * The transport (replay from the start, the change before, play, the change after, speed, the moment in words, Back
+ * to now, the range, close), then the lanes with one playhead through all of them (faces where people and agents
+ * came in, small drawings of what was made), and the moment at the right. Under 900 px the lane names and the moment fold away (the
  * nearest thing said rides the transport instead); on a short window the lanes fold to two rows.
  *
  * TimelineLayer (mounted by the shell) holds the band, the banner that says you are looking at the past, Esc, and
@@ -14,8 +15,9 @@
 
 import { useEffect, useLayoutEffect, useMemo, useRef, useSyncExternalStore } from "react";
 import { floorInsets, setUi, toast, useUi } from "../state/ui";
-import { TimeGlyph } from "../shell/glyphs";
-import { RANGE_NAMES, RANGES, SPEEDS, momentAround, rangeClipped, spanWords, whenWords } from "./logic";
+import { CloseGlyph, TimeGlyph } from "../shell/glyphs";
+import { RANGE_NAMES, RANGES, SPEEDS, momentAround, rangeClipped, spanWords, stepEvent, whenWords } from "./logic";
+import { NextIcon, PauseIcon, PlayIcon, PrevIcon, ReplayIcon } from "./Who";
 import { Lanes } from "./Lanes";
 import { Moment } from "./Moment";
 import { GRID, allBackToNow, anyPast, closeTimeline, openTimelines, setRange, subscribeAllHeads, useTimeline, useTimelines, usePlayhead, type Timeline } from "./model";
@@ -51,6 +53,7 @@ function usePastGuard() {
       return !!el?.closest?.("input, textarea, select, [contenteditable]:not([contenteditable='false']), .cm-editor, .xterm, .chat-compose");
     };
     const onKey = (e: KeyboardEvent) => {
+      if (document.querySelector(".meeting-replay[open]")) return;
       if (typing(e.target)) return;
       const mod = e.metaKey || e.ctrlKey;
       const k = e.key.toLowerCase();
@@ -179,28 +182,49 @@ export function Transport({ tl, seek, onClose, title, compact = false, follow }:
   }, [tl.head, tl.skew]);
   const past = head.t !== null;
   const nearest = useNearest(tl);
+  const first = Math.max(tl.from, tl.slice?.start ?? tl.from);
+  // from the start of the range: the past board redraws as the head crosses each change (TimelinePast)
+  const replay = () => {
+    head.pause();
+    seek(first);
+    head.play();
+  };
+  const step = (dir: -1 | 1) => {
+    const next = stepEvent(tl.slice?.events ?? [], head.t, dir, first, tl.to);
+    if (next === undefined) return;
+    head.pause();
+    seek(next);
+  };
   return (
     <div className={`tl-transport${compact ? " is-compact" : ""}`} data-tl-transport={tl.key}>
       <span className="tl-title">
         <TimeGlyph size={14} />
         <span className="tl-title-words">{title}</span>
       </span>
-      <button type="button" className="tl-play" onClick={() => head.toggle()} aria-label={head.playing ? "Pause" : "Play"} data-tip={head.playing ? "Pause (Space)" : "Play this range (Space)"} data-tl-play>
-        {head.playing ? (
-          <svg width="12" height="12" viewBox="0 0 14 14" aria-hidden>
-            <rect x="3" y="2.2" width="2.8" height="9.6" rx="0.8" fill="currentColor" />
-            <rect x="8.2" y="2.2" width="2.8" height="9.6" rx="0.8" fill="currentColor" />
-          </svg>
-        ) : (
-          <svg width="12" height="12" viewBox="0 0 14 14" aria-hidden>
-            <path d="M3.5 2.2v9.6L11.6 7Z" fill="currentColor" />
-          </svg>
+      <span className="tl-deck" role="group" aria-label="Play">
+        {!compact && (
+          <button type="button" className="tl-icon" onClick={replay} disabled={!tl.slice} aria-label="Replay from the start" data-tip="Replay from the start: the grid built again, card by card" data-tl-replay>
+            <ReplayIcon />
+          </button>
         )}
-      </button>
+        {!compact && (
+          <button type="button" className="tl-icon" onClick={() => step(-1)} disabled={!tl.slice} aria-label="The change before" data-tip="The change before" data-kbd="[" data-tl-step="back">
+            <PrevIcon />
+          </button>
+        )}
+        <button type="button" className={`tl-play${head.playing ? " is-playing" : ""}`} onClick={() => head.toggle()} aria-label={head.playing ? "Pause" : "Play"} data-tip={head.playing ? "Pause (Space)" : past ? "Play on from here (Space)" : "Play this range from its start (Space)"} data-tl-play>
+          {head.playing ? <PauseIcon /> : <PlayIcon />}
+        </button>
+        {!compact && (
+          <button type="button" className="tl-icon" onClick={() => step(1)} disabled={!tl.slice || !past} aria-label="The change after" data-tip="The change after" data-kbd="]" data-tl-step="next">
+            <NextIcon />
+          </button>
+        )}
+      </span>
       {!compact && (
-        <span className="tl-speeds" role="group" aria-label="Speed">
+        <span className="tl-speeds" role="radiogroup" aria-label="Speed">
           {SPEEDS.map((s) => (
-            <button key={s} type="button" className={`tl-speed${head.speed === s ? " is-on" : ""}`} aria-pressed={head.speed === s} onClick={() => head.setSpeed(s)} data-tip={s === 1 ? "Plays this range in a minute" : `Plays this range in ${60 / s} seconds`}>
+            <button key={s} type="button" role="radio" className={`tl-speed${head.speed === s ? " is-on" : ""}`} aria-checked={head.speed === s} onClick={() => head.setSpeed(s)} data-tip={s === 1 ? "Plays this range in a minute" : `Plays this range in ${60 / s} seconds`}>
               {s}×
             </button>
           ))}
@@ -243,7 +267,7 @@ export function Transport({ tl, seek, onClose, title, compact = false, follow }:
         ))}
       </span>
       <button type="button" className="tl-close" onClick={onClose} aria-label="Close the timeline" data-tip="Close: back to now" data-kbd={tl.scope === "grid" ? "H" : undefined} data-tl-close>
-        ✕
+        <CloseGlyph size={14} />
       </button>
     </div>
   );

@@ -11,7 +11,7 @@
 import { ShibaTalk } from "./ShibaTalk";
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { UserInfo } from "@foundation/protocol";
-import { createShiba, type OrbMood } from "@foundation/ui/shiba";
+import { ShibaRoom } from "./ShibaRoom";
 import { listen, voiceAvailable, type Listening } from "../lib/voice";
 import { api } from "../lib/api";
 import { floorInsets, useUi } from "../state/ui";
@@ -32,32 +32,6 @@ import { placeHref, todayNotices, type TodayNotice } from "./TodayNotices";
 import "./today.css";
 
 // ---------- the Shiba ----------
-
-/** Vision's shiba, filling its host; a CSS glow of the same colours without WebGL2 */
-export function ShibaRoom({ mood, maxFps = 30, levels }: { mood: Mood; maxFps?: number; levels?: () => { level: number; low: number; mid: number; high: number } }) {
-  const host = useRef<HTMLDivElement>(null);
-  const shiba = useRef<ReturnType<typeof createShiba>>(null);
-  const [gl, setGl] = useState(true);
-  const levelsRef = useRef(levels);
-  levelsRef.current = levels;
-  useEffect(() => {
-    if (!host.current) return;
-    const o = createShiba(host.current, { fit: "cover", maxFps });
-    shiba.current = o;
-    setGl(Boolean(o));
-    o?.follow(() => levelsRef.current?.() ?? { level: 0, low: 0, mid: 0, high: 0 });
-    return () => {
-      o?.dispose();
-      shiba.current = null;
-    };
-  }, [maxFps]);
-  useEffect(() => shiba.current?.setMood(mood as OrbMood), [mood, gl]);
-  return (
-    <div ref={host} className="shiba-room" data-mood={mood} data-gl={gl || undefined} role="img" aria-label={`The Shiba is ${mood === "idle" ? "resting" : mood}`}>
-      {!gl && <div className="shiba-fallback" aria-hidden />}
-    </div>
-  );
-}
 
 // ---------- the state beside it ----------
 

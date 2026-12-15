@@ -2,6 +2,8 @@ import { memo, useEffect, useMemo, useRef, useState } from "react";
 import type { MenuItem } from "./menuLayout";
 import type { Placeholder } from "@foundation/protocol";
 import { AgentPill } from "../characters/AgentPill";
+import { Face } from "./Face";
+import { usePlacedBy } from "../lib/placedBy";
 import { ChannelNubs } from "./ChannelNubs";
 import {
   NoteMeta,
@@ -141,9 +143,7 @@ export const NoteView = memo(function NoteView({ note, pos, isActive, getScale }
     >
       <div style={{ ["--h" as string]: `${note.h}px` }} className="note-inner card-fill" data-size={note.size ?? "m"} data-tbi-kind={placeholder?.kind}>
         <ChannelNubs id={note.id} />
-        {note.createdBy && !source && (
-          <AgentPill name={note.createdBy} tip={`Written by ${note.createdBy}, an agent`} />
-        )}
+        {!source && <NoteByline note={note} />}
         {!source && carets.length > 0 && (
           <div className="note-writers" aria-label="Writing here now">
             {dedupe(carets).map((c) => (
@@ -173,6 +173,24 @@ export const NoteView = memo(function NoteView({ note, pos, isActive, getScale }
     </ObjectFrame>
   );
 });
+
+/**
+ * Whose note it is (2026-12-12, Josh: "people notes that are associated with their identity and profile picture"): an
+ * agent's, its pill in violet, as before; a person's, their face (their photo, or their initials on their colour) and
+ * their name, quiet, at the same place. Who it is is the server's word (`placed`, from the session that put it here;
+ * an agent's from its seat), never the note's own words.
+ */
+function NoteByline({ note }: { note: NoteMeta }) {
+  const put = usePlacedBy(note.id);
+  if (note.createdBy) return <AgentPill name={note.createdBy} tip={`Written by ${note.createdBy}, an agent`} />;
+  if (!put) return null;
+  return (
+    <span className="card-maker has-face is-person" data-tip={`Written by ${put.name}`} data-note-by={put.name}>
+      <Face who={{ kind: "person", id: put.by, name: put.name }} size={18} tip={false} />
+      {put.name}
+    </span>
+  );
+}
 
 const stroke = { fill: "none", stroke: "currentColor", strokeWidth: 1.3, strokeLinecap: "round", strokeLinejoin: "round" } as const;
 

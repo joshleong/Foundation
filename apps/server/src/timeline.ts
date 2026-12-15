@@ -22,7 +22,7 @@
  * `actorScope` (audit.ts); a person's own HTTP write is that person; anything else is the server ("system").
  * Never a request body. Chat messages and huddles are not copied here: they are read from chat's and the
  * huddles' own tables when a timeline is asked for, as far as that reader may read them (chat.ts
- * `canSeeChannel`, huddles.ts `sessionFor`), and are absent otherwise.
+ * `canSeeChannel`, huddles.ts `huddleHistoryFor`), and are absent otherwise.
  */
 
 import * as Y from "yjs";
@@ -50,7 +50,7 @@ import { getBoard, liveBoardIds, nudgeTimeline, onBoardOpen, onBoardsClosed, onB
 import { actorScope, type ScopeActor } from "./audit.ts";
 import { canSeeBoard } from "./members.ts";
 import { canSeeChannel, getChannel } from "./chat.ts";
-import { sessionFor } from "./huddles.ts";
+import { huddleHistoryFor } from "./huddles.ts";
 import { HttpError, type Router } from "./http.ts";
 import { requireUser } from "./auth.ts";
 import { onRunPrivate } from "./crew.ts";
@@ -1555,37 +1555,30 @@ function chatMessages(reader: UserInfo, boardId: string, doc: Y.Doc, from: numbe
 
 /** huddles held on this grid (its own huddle cards, or a channel's taken to it), as far as this reader may see each session */
 function huddleSpans(reader: UserInfo, boardId: string, doc: Y.Doc, from: number, to: number, under: Set<string> | null): TimelineEvent[] {
-  const rows = all<{ id: string; huddle_id: string; board_id: string; started_at: number; ended_at: number | null }>(
-    `select id, huddle_id, board_id, started_at, ended_at from huddle_sessions
-      where started_at <= ? and (ended_at is null or ended_at >= ?)
-        and (board_id = ? or id in (select session_id from huddle_events where type = 'placed' and board_id = ?))
-      order by started_at limit 200`,
-    to,
-    from,
-    boardId,
-    boardId,
-  );
   const out: TimelineEvent[] = [];
-  for (const r of rows) {
-    const s = sessionFor(reader, r.id);
-    if (!s) continue;
-    const section =
-      r.board_id === boardId
-        ? (idOf(rec(boardMaps(doc).objects.get(r.huddle_id))?.sectionId) ?? null)
-        : (one<{ section_id: string | null }>("select section_id from huddle_events where session_id = ? and type = 'placed' and board_id = ? order by at limit 1", r.id, boardId)?.section_id ?? null);
-    if (under && (!section || !under.has(section))) continue;
-    const people = s.people ?? [];
-    out.push({
-      id: `huddle:${r.id}`,
-      board: boardId,
-      section,
-      at: r.started_at,
-      end: r.ended_at,
-      kind: "huddle",
-      actor: { kind: "person", name: people[0] ?? "Someone" },
-      text: people.length ? `a huddle with ${people.join(", ")}` : "a huddle",
-      ref: { type: "huddle", id: r.id },
-    });
+  for (const s of huddleHistoryFor(reader, boardId, from, to)) {
+    // Older grid sessions did not retain a starting section. A channel's placement
+    // still only locates its single span, which begins at the original call time.
+    const first = s.visits[0]?.section ?? (s.home === "board" ? idOf(rec(boardMaps(doc).objects.get(s.portal))?.sectionId) : null);
+    const visits = [{ at: s.start, section: first }, ...s.visits.slice(1)];
+    const who = s.people.length ? `a huddle with ${s.people.join(", ")}` : "a huddle";
+    for (const [i, { at, section }] of visits.entries()) {
+      const end = visits[i + 1]?.at ?? s.end;
+      if (at > to || (end !== null && end < from) || (under && (!section || !under.has(section)))) continue;
+      out.push({
+        id: i ? `huddle:${s.id}:${i}` : `huddle:${s.id}`,
+        board: boardId,
+        section,
+        at,
+        end,
+        kind: "huddle",
+        actor: { kind: "person", name: s.people[0] ?? "Someone" },
+        object: s.portal,
+        text: s.lines ? `${who} · ${s.lines} transcript line${s.lines === 1 ? "" : "s"}` : who,
+        data: { transcriptLines: s.lines },
+        ref: { type: "huddle", id: s.id },
+      });
+    }
   }
   return out;
 }

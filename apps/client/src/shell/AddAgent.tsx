@@ -32,6 +32,7 @@
 
 import { useEffect, useMemo, useState } from "react";
 import { api } from "../lib/api";
+import { FLOWFORM } from "../backend/line";
 import { refreshAvailable, useAvailable, type OfferedAgent } from "../lib/agentsAvailable";
 import { claudeModels, refreshClaude, useClaude, type ClaudeModel, type ClaudeStatus } from "../lib/claudeAgents";
 import { GRID_PLACE, postAgent, usePosted, type AvailableAgent } from "../lib/posted";
@@ -76,7 +77,7 @@ export const KINDS: Array<{ id: KindId; label: string; line: string; what: strin
   { id: "openai", label: "ChatGPT", provider: "chatgpt", line: "OpenAI's API", what: "OpenAI's models, run by Foundation on OpenAI's API. A key an admin stores here pays." },
   { id: "gemini", label: "Gemini", provider: "gemini", line: "Google's Gemini API", what: "Google's Gemini, run by Foundation on the Gemini API. A key an admin stores here pays." },
   { id: "kimi", label: "Kimi", provider: "kimi", line: "Moonshot's API", what: "Moonshot's Kimi, run by Foundation on Moonshot's API. A key an admin stores here pays." },
-  { id: "amazon", label: "Amazon", provider: "amazon", line: "Bedrock's open models", what: "Amazon's open-weight models, run by Foundation on Amazon Bedrock's API. A Bedrock key an admin stores here pays." },
+  { id: "amazon", label: "Amazon", provider: "amazon", line: "Bedrock's open models", what: "Ergo, Amazon's open-weight model, run by Foundation on Amazon Bedrock's API. A Bedrock key an admin stores here pays." },
   { id: "t3", label: "A T3 session", line: "A program on this computer", what: "A program on this computer (Claude Code, Codex, Antigravity or a local model), run by T3 Code in a session Foundation starts. Whatever that program is signed in to or keyed with pays." },
 ];
 
@@ -962,6 +963,14 @@ export function AddAgent({ onDone }: { onDone(): void }) {
           <span>Its name on the council</span>
           <input type="text" maxLength={40} value={alias} placeholder="One is chosen for it" onChange={(e) => setAlias(e.target.value)} data-add-alias />
         </label>
+        {!FLOWFORM && found?.key === "api:openai" && !takenNames.has("codex") && (
+          <p className="add-note">
+            <button type="button" className="setup-link" onClick={() => { setAlias("Codex"); setRole("builder"); }}>
+              Use Codex for meetings
+            </button>{" "}
+            This names the OpenAI seat Codex and selects Builder. Ask it to prepare a meeting here, then review the invitation.
+          </p>
+        )}
         <div className="add-role" data-add-role>
           <span>Its role when the council works in dialog</span>
           <RolePicker value={role} onPick={setRole} words />

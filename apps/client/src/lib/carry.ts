@@ -36,6 +36,10 @@ import {
   sectionCardRect,
   sectionCovering,
   setSectionDragTarget,
+  sectionContentAt,
+  landingAt,
+  dropCarried,
+  setFlowCarry,
   type BoardEdge,
 } from "../state/store";
 import { toWorld } from "../state/camera";
@@ -208,6 +212,23 @@ export function startCarry(id: string, anchor: HTMLElement, card: HTMLElement, c
     return { wx: w.x, wy: w.y };
   };
 
+  /** where the card would land in another section, under the ghost's corner and the pointer (store.landingAt) */
+  const landingIn = (sectionId: string, cx: number, cy: number) => {
+    const into = ghostWorld(cx, cy);
+    const vp = document.querySelector<HTMLElement>(".grid-viewport");
+    if (!into || !vp) return null;
+    const vr = vp.getBoundingClientRect();
+    const pw = toWorld(cx - vr.left, cy - vr.top);
+    const p = sectionContentAt(sectionId, into.wx, into.wy);
+    return p ? landingAt(id, sectionId, p.x, p.y, sectionContentAt(sectionId, pw.x, pw.y) ?? undefined) : null;
+  };
+
+  /** another section's cells stop making way for it */
+  const leaveCells = () => {
+    const fc = getState().flowCarry;
+    if (fc?.id === id && fc.sectionId !== home) setFlowCarry(id, null);
+  };
+
   /** fly the ghost back onto the card and show the card again */
   const flyHome = () => {
     const g = ghost;
@@ -234,12 +255,19 @@ export function startCarry(id: string, anchor: HTMLElement, card: HTMLElement, c
       if (!ghost) lift();
       show(t);
       if (t.kind === "home") {
+        leaveCells();
         // back over its own section: the card takes the pointer again
         anchor.classList.remove("is-carried");
         drop();
         return false;
       }
       spring!.to(cx - grab.x, cy - grab.y);
+      // over another section, where it lands there by that section's mode, drawn in it at the size it will have: a
+      // Grid's cells and the cards in their way moving out of them (2026-12-13, Josh: "their visualizations of
+      // movement telegraphed well"), a Flow's slot with the others wrapped around it, a Free one's spot (2026-12-14,
+      // Josh: "Always visualize what is about to happen"; the ghost is the size it had where it came from)
+      const land = t.kind === "section" ? landingIn(t.id, cx, cy) : null;
+      setFlowCarry(id, land && t.kind === "section" ? { ...land, sectionId: t.id } : null);
       const now = performance.now();
       const vx = (cx - lastX) / Math.max(1, now - lastT);
       lastX = cx;
@@ -251,13 +279,18 @@ export function startCarry(id: string, anchor: HTMLElement, card: HTMLElement, c
     end(cx, cy) {
       if (!ghost) return false;
       const t = target;
+      // what was drawn is what happens: the landing shown in the section it is over is the one it takes
+      const fc = getState().flowCarry;
+      const shown = t.kind === "section" && fc?.id === id && fc.sectionId === t.id;
+      if (!shown) leaveCells();
       show({ kind: "home" });
       switch (t.kind) {
         case "section": {
           const at = ghostWorld(cx, cy);
           drop();
           anchor.classList.remove("is-carried");
-          moveObjectToSection(id, t.id, at);
+          if (shown) dropCarried(id);
+          else moveObjectToSection(id, t.id, at);
           return true;
         }
         case "cell": {
@@ -303,6 +336,7 @@ export function startCarry(id: string, anchor: HTMLElement, card: HTMLElement, c
       }
     },
     cancel() {
+      leaveCells();
       show({ kind: "home" });
       anchor.classList.remove("is-carried");
       drop();

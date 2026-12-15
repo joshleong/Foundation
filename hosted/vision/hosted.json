@@ -1,7 +1,7 @@
 {
   "name": "vision",
   "title": "Vision · WoodForm",
-  "about": "Vision's browser edition from its committed tree, holding one WoodForm project (a drawer organiser cut from sheet): its parameters, cut list, sheets and checks as tables; parameters written back through WoodForm's own schema.",
+  "about": "Vision's WoodForm, from its committed tree, holding one project (a drawer organiser cut from sheet): an editor page drawn from the project, wired to the machine both ways; its parameters, cut list, sheets and checks as tables; parameters written back through WoodForm's own schema.",
   "sibling": "Vision",
   "image": "node:22-bookworm",
   "exclude": ["docs/evidence", "docs/inbox", "certs", "src-tauri", "apps/vision/src-tauri", ".claude", ".agents", ".codex", ".manti", ".github", ".husky"],
@@ -9,7 +9,7 @@
     "npm ci --workspace @pacific/vision --ignore-scripts --no-audit --no-fund --loglevel=error",
     "mkdir -p /work && { [ -f /work/project.woodform.json ] || node \"$FOUNDATION_HOSTED/import.mjs\" --new workshop; }"
   ],
-  "start": "cd apps/vision && exec npx vite --host 0.0.0.0 --port 1420 --strictPort --cors",
+  "start": "exec node \"$FOUNDATION_HOSTED/editor.mjs\"",
   "port": 1420,
   "health": "/",
   "out": [
@@ -22,5 +22,6 @@
     { "name": "parameters", "file": "parameters.csv", "about": "rows of name and value (the exported parameters list, edited): written into the WoodForm project, which keeps its old file under history/" }
   ],
   "exporter": "export.mjs",
-  "importer": "import.mjs"
+  "importer": "import.mjs",
+  "page": { "gives": ["parameters"] }
 }

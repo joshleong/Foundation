@@ -11,7 +11,7 @@
  *    kanban card filling one section; the design language a section per chapter). On those tabs only
  *    the strip is drawn here; the grid underneath is the shell's canvas.
  *  - **Services**, **Places**, **Renderer**, **Releases** — as before.
- *  - **Remote** — how to set up the computer you're on so a Tailnet · Remote card can show its screen (RemoteSetupTab).
+ *  - **Remote** — the JetKVMs on the company tailnet, and how to put one there (RemoteSetupTab).
  */
 
 import { setWheelMode, wheelMode } from "../lib/wheel";
@@ -25,6 +25,7 @@ import { SETTINGS_TABS, goSettings, setStartsOn, startsOn, type Place, type Sett
 import { useCapabilities } from "../lib/capabilities";
 import { PeopleSection } from "./PeopleSection";
 import { ChatServerSetting } from "./ChatServerSetting";
+import { CalendarConnect } from "./CalendarConnect";
 import { SoundSetting, TellSetting } from "../chat/TellSetting";
 import { PlacesTab } from "./PlacesTab";
 import { RemoteSetupTab } from "./RemoteSetupTab";
@@ -223,6 +224,8 @@ function GeneralTab({ user }: { user: UserInfo }) {
           />
         </Row>
       </Group>
+
+      {!FLOWFORM && <CalendarConnect />}
 
       <Group title="When Foundation opens" note="Kept on this device.">
         <Row name="Open on" detail="Today is the Shiba, your todos and the company's apps.">

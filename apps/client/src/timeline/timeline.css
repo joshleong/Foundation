@@ -26,8 +26,8 @@
   bottom: 0;
   display: flex;
   flex-direction: column;
-  gap: var(--space-1);
-  padding: 0 var(--space-5) var(--space-3);
+  gap: var(--space-2);
+  padding: var(--space-2) var(--space-6) var(--space-4);
   border-top: 1px solid var(--color-line);
   /* on the floor: the grid's paper shows through */
   background: transparent;
@@ -79,8 +79,8 @@
 .tl-transport {
   display: flex;
   align-items: center;
-  gap: var(--space-2);
-  min-height: 40px;
+  gap: var(--space-4);
+  min-height: 44px;
   min-width: 0;
 }
 .tl-title {
@@ -91,46 +91,85 @@
   color: var(--color-frost);
   font-weight: 600;
   font-size: var(--text-12);
-  margin-right: var(--space-2);
+}
+/* the deck: replay from the start, the change before, play, the change after; 28 px targets round a 30 px play */
+.tl-deck {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
 }
 .tl-play,
+.tl-icon,
 .tl-close {
   flex: none;
-  width: 26px;
-  height: 26px;
+  width: var(--h-pill);
+  height: var(--h-pill);
   display: grid;
   place-items: center;
+  padding: 0;
   border-radius: 50%;
-  border: 1px solid var(--color-line-strong);
+  border: 0;
   background: transparent;
-  color: var(--color-frost);
+  color: var(--color-mist);
   cursor: pointer;
   transition: transform var(--dur-press) var(--ease-out-soft);
 }
+/* play is the deck's one filled control: ink on the paper, the paper's colour in it */
+.tl-play {
+  width: 30px;
+  height: 30px;
+  margin: 0 var(--space-1);
+  background: var(--color-frost);
+  color: var(--color-on-fill);
+}
+.tl-play svg {
+  translate: 1px 0;
+}
+.tl-play.is-playing svg {
+  translate: 0 0;
+}
 .tl-play:active,
+.tl-icon:active,
 .tl-close:active {
-  transform: scale(0.97);
+  transform: scale(0.94);
+}
+.tl-icon:disabled {
+  opacity: 0.35;
+  cursor: default;
 }
 .tl-close {
-  border-color: transparent;
   color: var(--color-dim);
-  font-size: var(--text-12);
+}
+.tl-play:focus-visible,
+.tl-icon:focus-visible,
+.tl-close:focus-visible,
+.tl-speed:focus-visible,
+.tl-range:focus-visible {
+  outline: 2px solid var(--color-pulse);
+  outline-offset: 2px;
 }
 @media (hover: hover) {
-  .tl-play:hover,
+  .tl-icon:not(:disabled):hover,
   .tl-close:hover,
-  .tl-speed:hover,
-  .tl-range:hover {
+  .tl-speed:not(.is-on):hover,
+  .tl-range:not(.is-on):hover {
     color: var(--color-frost);
     background: color-mix(in srgb, var(--color-frost) 7%, transparent);
   }
+  .tl-play:hover {
+    background: color-mix(in srgb, var(--color-frost) 86%, var(--color-void));
+  }
 }
+/* speed and range: segmented, a 28 px panel well with the chosen one raised */
 .tl-speeds,
 .tl-ranges {
   flex: none;
   display: inline-flex;
   align-items: center;
-  padding: 2px;
+  gap: var(--space-1);
+  height: var(--h-pill);
+  padding: var(--space-1);
   border-radius: var(--radius-pill);
   background: var(--color-panel);
   outline: 1px solid var(--color-line-strong);
@@ -138,8 +177,8 @@
 }
 .tl-speed,
 .tl-range {
-  height: 22px;
-  padding: 0 var(--space-3);
+  height: 24px;
+  padding: 0 var(--space-4);
   border: 0;
   border-radius: var(--radius-pill);
   background: transparent;
@@ -149,7 +188,8 @@
   cursor: pointer;
 }
 .tl-speed {
-  padding: 0 var(--space-2);
+  min-width: 32px;
+  padding: 0 var(--space-3);
 }
 .tl-speed.is-on,
 .tl-range.is-on {
@@ -170,8 +210,8 @@
 .tl-now,
 .tl-follow {
   flex: none;
-  height: 24px;
-  padding: 0 var(--space-3);
+  height: var(--h-pill);
+  padding: 0 var(--space-4);
   border-radius: var(--radius-pill);
   border: 1px solid var(--color-pulse);
   background: var(--color-pulse-dim);
@@ -297,15 +337,18 @@ b.is-agent,
   pointer-events: none;
   z-index: 2;
 }
+/* the words sit on the axis row, clear of the faces at the lanes' starts */
 .tl-begins-words {
   position: absolute;
   right: 6px;
-  top: 2px;
-  padding: 0 4px;
+  /* over the ticks' labels it lands on: the void covers their whole row */
+  bottom: -20px;
+  z-index: 1;
+  padding: 1px 4px;
   border-radius: var(--radius-paper);
   background: var(--color-void);
   color: var(--color-mist);
-  font: 600 var(--text-11) / 1.4 var(--font-sans);
+  font: 600 var(--text-11) / 16px var(--font-sans);
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
 }
@@ -357,6 +400,79 @@ b.is-agent,
 }
 .tl-tip.is-left {
   translate: -100% 0;
+}
+.tl-tip-who {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-3);
+}
+.tl-tip-who > .face,
+.tl-tip-who > .chat-figure {
+  flex: none;
+  margin-top: -1px;
+}
+.tl-tip-made {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  padding-bottom: var(--space-3);
+  margin-bottom: var(--space-1);
+  border-bottom: 1px solid var(--color-line);
+}
+.tl-tip-made-name {
+  min-width: 0;
+  color: var(--color-frost);
+  font: 600 var(--text-13) / 1.3 var(--font-sans);
+  overflow-wrap: anywhere;
+}
+
+/* ---------- who and what, over the lanes ---------- */
+
+.tl-over {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  /* over the "History begins" words, under the playhead (which comes after it) */
+  z-index: 3;
+}
+.tl-over-item {
+  position: absolute;
+  left: 0;
+  top: 0;
+  display: block;
+  line-height: 0;
+  transition: opacity var(--dur-press) var(--ease-out-soft);
+}
+/* played up to here: what comes later rests faint, and arrives as the head reaches it */
+.tl-over-item.is-later {
+  opacity: 0.32;
+}
+.tl-over-item .chat-figure.is-spark {
+  border-radius: var(--radius-paper);
+}
+/* a card that was made: a small paper tile with its drawing, a picture filling it; an agent's on a violet edge */
+.tl-made {
+  display: grid;
+  place-items: center;
+  flex: none;
+  box-sizing: border-box;
+  border-radius: var(--radius-paper);
+  background: var(--color-raise);
+  box-shadow: inset 0 0 0 1px var(--color-line-strong);
+  color: var(--color-mist);
+  overflow: hidden;
+}
+.tl-made.is-agent {
+  color: var(--color-agent);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--color-agent) 55%, var(--color-line-strong));
+}
+.tl-made.has-pic img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+.tl-made.has-pic {
+  box-shadow: inset 0 0 0 1px var(--color-line);
 }
 .tl-tip-head b {
   color: var(--color-frost);
@@ -438,11 +554,11 @@ b.is-agent,
 }
 .tl-said {
   display: grid;
-  grid-template-columns: 40px minmax(0, 1fr);
-  gap: var(--space-2);
+  grid-template-columns: 36px 16px minmax(0, 1fr);
+  gap: var(--space-3);
   align-items: start;
   width: 100%;
-  padding: 4px 6px;
+  padding: var(--space-2) var(--space-3);
   border: 0;
   border-radius: var(--radius-paper);
   background: transparent;
@@ -454,6 +570,14 @@ b.is-agent,
 .tl-said time {
   color: var(--color-dim);
   font-variant-numeric: tabular-nums;
+}
+.tl-said > .face,
+.tl-said > .chat-figure {
+  margin-top: 1px;
+}
+/* a line from a chat server of its own has no face to hand: its columns close up */
+.tl-said.is-remote {
+  grid-template-columns: 36px minmax(0, 1fr);
 }
 .tl-said.is-now {
   background: var(--color-pulse-dim);
@@ -534,6 +658,12 @@ b.is-agent,
   font: 400 var(--text-12) / 1.4 var(--font-sans);
   text-align: left;
   cursor: pointer;
+}
+/* the face runs in the line, so the words wrap as words */
+.tl-note-head > .face,
+.tl-note-head > .chat-figure {
+  vertical-align: -3px;
+  margin-right: var(--space-2);
 }
 .tl-note-head b {
   color: var(--color-frost);
@@ -664,8 +794,16 @@ b.is-agent,
 }
 .tl-section .tl-play,
 .tl-section .tl-close {
-  width: 22px;
-  height: 22px;
+  width: 24px;
+  height: 24px;
+  margin: 0;
+}
+.tl-section .tl-deck {
+  gap: 0;
+}
+.tl-section .tl-speeds,
+.tl-section .tl-ranges {
+  height: 24px;
 }
 .tl-section .tl-range {
   height: 20px;

@@ -1,4 +1,4 @@
-import { memo, useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from "react";
+import { memo, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { isNight, onNight } from "@foundation/ui";
 import {
@@ -35,18 +35,19 @@ import {
   type Fit,
 } from "../lib/mediaStack";
 import "./media-card.css";
-import { clipActs, removeCard } from "./cardMenu";
+import { clipActs, placeItems, removeCard } from "./cardMenu";
 import { noteMenuItems } from "../shell/CardNotes";
 import type { MenuItem } from "./menuLayout";
 
 import { openNeuron } from "../neuron/open";
-import { cardPlace, setObjectPlace } from "../state/store";
 import { openContextMenu } from "./ContextMenu";
 import { toggleFullscreen } from "../lib/cardUse";
 import { useFileSrc } from "../lib/fileSrc";
 import { useCardUpload, type CardUpload } from "../lib/uploads";
-import { fetchFile } from "../lib/api";
-import { camera, FAR_ZOOM, onCamera } from "../state/camera";
+import { BEARER, fetchFile } from "../lib/api";
+import { followGridVideo } from "../lib/gridVideo";
+import { useImageOpen } from "./ImageView";
+import { onCamera } from "../state/camera";
 import { useCalmAdmit } from "../lib/calm";
 import { arrivalStep } from "../lib/arrival";
 import { aheadScale, cameraCalm, CALM_MS, watchAhead } from "../lib/viewAhead";
@@ -116,10 +117,16 @@ const PictureView = memo(function PictureView({ item, pos, isActive, getScale }:
   const natural = useNatural(image ? pic.src : null);
   // a picture is drawn from the smallest server/cached tier that's sharp at its drawn size,
   // reveals from a w=64 micro-preview on cold loads, and sheds VRAM after leaving the viewport
-  const prog = useProgressiveMedia(image ? pic.src : null, pic.name, item.w, hostRef);
+  // A 25% crop on a 500 px frame needs 2000 px of source. Use the same geometry as Picture.
+  const sourceWidth = image ? placePicture(item, natural.size, cropping ? WHOLE : pic.crop, cropping ? "contain" : pic.fit).image.width : 0;
+  const prog = useProgressiveMedia(image ? pic.src : null, pic.name, sourceWidth, hostRef);
   // a video only while it's near the screen: off screen it gives back its decoder and its frames
   // a video mounts once the camera is calm near it (lib/calm.ts), and lets go 5 s after it leaves
-  const nearVideo = useCalmAdmit(useNear(hostRef, !image, 0, 5000));
+  // An open gallery covers the grid but still intersects its clips. Never play their audio twice.
+  const covered = useImageOpen(!image) !== null;
+  const videoVisible = useNear(hostRef, !image, 0, 0, "0px") && !covered;
+  // Cookie transport can prefetch metadata by range. Bearer fetches the whole file, only on screen.
+  const nearVideo = useCalmAdmit(useNear(hostRef, !image, 0, 5000, BEARER ? "0px" : "100% 100%"));
   // still going up to the server from this screen (lib/ingest.ts): the card says so
   const uploading = useCardUpload(item.id);
   // shared media lives on the server (/files/…): fallback for ?nolod / SVG / GIF / external non-CORS / videos
@@ -163,47 +170,28 @@ const PictureView = memo(function PictureView({ item, pos, isActive, getScale }:
     if (image && prog.instantSharp && !loaded) setLoaded(true);
   }, [image, prog.instantSharp, loaded]);
 
-  // keep the <video> element in line with the autoplay/mute flags
-  useEffect(() => {
+  // Track playback locally across eviction. A long pan should release the decoder without losing the playhead.
+  const playhead = useRef<{ src: string; at: number } | null>(null);
+  useLayoutEffect(() => {
     const v = videoRef.current;
-    if (!v) return;
-    v.muted = item.muted;
-    if (item.autoplay) {
-      void v.play().catch(() => {});
-    } else {
-      v.pause();
-    }
-  }, [item.autoplay, item.muted, nearVideo]);
-
-  // an autoplaying video plays only while it's on screen and the board isn't drawn small (2026-11-24): each playing
-  // frame is a repaint, and a studio's clips played on at 12 % a screen away. Paused, it holds its frame: its poster
-  useEffect(() => {
-    const v = videoRef.current;
-    if (!v || !item.autoplay || typeof IntersectionObserver === "undefined") return;
-    let onScreen = false;
-    let far = camera.scale < FAR_ZOOM;
-    const set = () => {
-      const want = onScreen && !far;
-      if (want === !v.paused) return;
-      if (want) void v.play().catch(() => {});
-      else v.pause();
+    if (image || !v || !desiredUrl) return;
+    const restore = () => {
+      const saved = playhead.current;
+      if (saved?.src === item.src && saved.at > 0 && saved.at < v.duration) v.currentTime = saved.at;
     };
-    const io = new IntersectionObserver(([e]) => {
-      onScreen = e.isIntersecting;
-      set();
-    });
-    io.observe(v);
-    const off = onCamera((c) => {
-      const f = c.scale < FAR_ZOOM;
-      if (f === far) return;
-      far = f;
-      set();
-    });
+    if (v.readyState >= 1) restore();
+    else v.addEventListener("loadedmetadata", restore, { once: true });
     return () => {
-      io.disconnect();
-      off();
+      v.removeEventListener("loadedmetadata", restore);
+      if (v.readyState >= 1) playhead.current = { src: item.src, at: v.currentTime };
+      v.pause();
     };
-  }, [item.autoplay, nearVideo]);
+  }, [image, item.src, desiredUrl]);
+
+  useEffect(() => {
+    const v = videoRef.current;
+    if (!image && v && desiredUrl) return followGridVideo(v, item.autoplay, item.muted, videoVisible);
+  }, [image, item.src, item.autoplay, item.muted, desiredUrl, videoVisible]);
 
   // a stack turns with the arrow keys while it is the card that's held (and nothing is being typed or cropped)
   useEffect(() => {
@@ -391,14 +379,8 @@ const PictureView = memo(function PictureView({ item, pos, isActive, getScale }:
         { icon: "⧉", label: many ? "Copy the pile" : "Copy", action: () => clipActs.copy?.(item.id, false) },
         { icon: "⌬", label: "Neuron view", hint: "What flows in and out", action: () => openNeuron({ kind: "card", id: item.id }) },
         { icon: "⤢", label: many ? "See them all" : "Full screen", action: () => void toggleFullscreen(item.id) },
-        // where it lies (store.setObjectPlace): in the grid's flow, or free over the other cards
-        ...(viewer || item.pinned
-          ? []
-          : [
-              { divider: true as const },
-              { row: "lies", icon: "⌗", label: "Grid", short: "Grid", hint: "In the section's flow: the others make room for it", on: cardPlace(item) === "grid", action: () => setObjectPlace(item.id, "grid") },
-              { row: "lies", icon: "✥", label: "Free float", short: "Free float", hint: "Over the other cards, where you put it: nothing moves for it", on: cardPlace(item) === "float", action: () => setObjectPlace(item.id, "float") },
-            ]),
+        // where it lies, and where it is among the cards it lies over (cardMenu placeItems)
+        ...placeItems(item),
         ...(viewer ? [] : [{ divider: true as const }, { icon: "🗑", label: many ? "Delete the pile…" : "Remove", danger: true, action: () => void removeCard(item.id) }]),
       ],
       { kind: many ? "Pile" : "Image", name: many ? `${all.length} pictures` : pic.name, el: hostRef.current?.closest(".frame-card") ?? null },
@@ -567,7 +549,6 @@ const PictureView = memo(function PictureView({ item, pos, isActive, getScale }:
             src={desiredUrl}
             style={{ width: item.w, height: item.h }}
             muted={item.muted}
-            autoPlay={item.autoplay}
             preload="metadata"
             loop
             playsInline
