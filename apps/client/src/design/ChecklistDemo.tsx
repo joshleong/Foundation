@@ -3,7 +3,7 @@
  * at 440 and 320, and as a viewer sees it. Specimens only: presses change this page's copy, nothing is sent.
  */
 import { useState } from "react";
-import { checkRowsFrom, type CheckItem, type CheckState } from "@foundation/protocol";
+import { checkRowsFrom, type CheckItem, type CheckState, type GridFact } from "@foundation/protocol";
 import { ChecklistFace } from "../panels/ChecklistView";
 import { oduModel } from "./oduModel";
 
@@ -100,9 +100,31 @@ export function ChecklistFlowDemo() {
   );
 }
 
+/** next steps the grid answers (SPEC §0.77): two seen on the grid, three waiting */
+const STEP_GRID: GridFact[] = [
+  { kind: "table", name: "Registered parts", columns: ["Part", "Flame rating", "Open NC"], filled: ["Part"], empty: ["Open NC"] },
+  { kind: "checklist", name: "UL rules and tests", model: true, modelName: "Airform S1 assembly.glb", rows: true },
+];
+const STEPS: CheckItem[] = [
+  { id: "s1", kind: "check", for: "person", title: "Drop the ODU's CAD model on this grid, each part named by its part number.", when: { has: "cad", name: "ODU" }, state: "open", addedBy: tern, addedAt: NOW - 3_600_000 },
+  { id: "s2", kind: "check", for: "agent", title: "Show the rules' parts in that model.", detail: "set_checklist_model on the UL checklist, by Part.", when: { has: "checklist", model: "ODU" }, state: "open", addedBy: tern, addedAt: NOW - 3_600_000 },
+  { id: "s3", kind: "check", for: "agent", title: "Read the parts table's rows into the UL checklist.", when: { has: "checklist", rows: true }, state: "open", addedBy: tern, addedAt: NOW - 3_600_000 },
+  { id: "s4", kind: "check", for: "person", title: "Add each part's flame rating from its UL yellow card.", when: { has: "table", name: "Registered parts", column: "Flame rating", filled: true }, state: "open", addedBy: tern, addedAt: NOW - 3_600_000 },
+  { id: "s5", kind: "check", for: "anyone", title: "Close NC-12, NC-19 and NC-23.", when: { has: "table", column: "Open NC", empty: true }, state: "open", addedBy: tern, addedAt: NOW - 3_600_000 },
+];
+
+function Steps({ width }: { width: number }) {
+  return (
+    <div style={{ width, height: 640, borderRadius: "var(--radius-card)", background: "var(--color-abyss)", boxShadow: "0 0 0 1px var(--color-line)", overflow: "hidden" }} data-design-checklist-steps={width}>
+      <ChecklistFace items={STEPS} grid={STEP_GRID} now={NOW} onState={() => {}} />
+    </div>
+  );
+}
+
 export function ChecklistDemo() {
   return (
     <div style={{ display: "flex", flexWrap: "wrap", gap: 20, alignItems: "flex-start" }}>
+      <Steps width={440} />
       <Live width={440} />
       <Live width={320} />
       <Live width={320} readOnly />

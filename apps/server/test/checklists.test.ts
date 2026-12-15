@@ -6,6 +6,7 @@
  *  - the same request_id makes nothing twice; taking an item off needs confirm;
  *  - a socket can't write the `checklists` map;
  *  - rules and tests on live rows: a rule's scope, a test that verifies it, a table wired into `parts`, and the run;
+ *  - next steps the grid answers: done once the grid has what each waits for, open until then, said to whoever reads;
  *  - its parts in a CAD model: only a CAD card on the grid, the rows' column that names its bodies, what a pick lights.
  */
 
@@ -25,7 +26,7 @@ const { setBoardRole } = await import("../src/roles.ts");
 const { runTool } = await import("../src/tools.ts");
 const { tableRows } = await import("../src/machineio.ts");
 const { stopFlows } = await import("../src/flows.ts");
-const { appendSection, boardMaps, CHECKLIST_IN, CHECKLIST_PORT, TABLE_PORT, checkRowsFrom, runChecklist, testWords, scopeWords, hazardOf, partsLit, bodyKeys, partKey, CHECKLIST_FLOW_W, CHECKLIST_MODEL_W } = await import("@foundation/protocol");
+const { appendSection, boardMaps, CHECKLIST_IN, CHECKLIST_PORT, TABLE_PORT, checkRowsFrom, runChecklist, testWords, scopeWords, hazardOf, whenMet, whenWords, tableFact, partsLit, bodyKeys, partKey, CHECKLIST_FLOW_W, CHECKLIST_MODEL_W } = await import("@foundation/protocol");
 import type { CheckItem, PanelDoc, TableDoc } from "@foundation/protocol";
 
 after(() => {
@@ -268,4 +269,75 @@ test("its parts in a CAD model: only a CAD card on this grid, named by a column;
   assert.ok(bodyKeys(["P-101_2", "Assembly"]).includes(partKey("P-101")));
   assert.ok(bodyKeys(["Mesh 3", "PF-1002.001"]).includes(partKey("PF-1002")));
   assert.ok(!bodyKeys(["P-1010"]).includes(partKey("P-101")), "another part's number is not a repeat");
+});
+
+test("next steps the grid answers: open until the grid has what each waits for, then done, for whoever reads", async () => {
+  const b = grid("Steps");
+  const steps = (await runTool(agent(b), "add_checklist", {
+    name: "Next steps",
+    section: "Certification",
+    items: [
+      { kind: "check", for: "person", title: "Drop the ODU's CAD model on this grid.", when: { has: "cad", name: "ODU" } },
+      { kind: "check", for: "agent", title: "Add a Flame rating column to the parts table.", when: { has: "table", name: "parts", column: "Flame rating" } },
+      { kind: "check", for: "agent", title: "Show the rules' parts in the model.", when: { has: "checklist", model: true } },
+      { kind: "check", for: "anyone", title: "Read by hand." },
+    ],
+  })) as Answer;
+  const [cad, col, model, hand] = steps.items;
+  assert.equal(cad.for, "person");
+  assert.deepEqual(cad.when, { has: "cad", name: "ODU" });
+  assert.equal(hand.when, undefined);
+  const read = async () => ((await runTool(person(b, vic), "read_checklist", { card: steps.card })) as Answer).items as Array<CheckItem & { live?: boolean; waits_for?: string }>;
+  setBoardRole(boss, b, vic.id, "viewer");
+  let now = await read();
+  assert.deepEqual(now.map((i) => i.state), ["open", "open", "open", "open"], "nothing on the grid yet; a viewer reads it");
+  assert.equal(now[0].waits_for, "a CAD model on this grid named “ODU”");
+  assert.ok(now[0].live && !now[3].live);
+
+  // a table with the column: that step is done, read off the grid; a table without it isn't enough
+  await runTool(person(b), "add_table", { name: "Registered parts", section: "Certification", columns: ["Part", "Name"], rows: [["P-1", "Fan"]] });
+  assert.equal((await read())[1].state, "open");
+  const t = (await runTool(person(b), "add_table", { name: "Parts with ratings", section: "Certification", columns: ["Part", "Flame rating"], rows: [["P-1", "V-0"]] })) as { id: string };
+  now = await read();
+  assert.deepEqual(now.map((i) => i.state), ["open", "pass", "open", "open"]);
+  assert.equal(now[1].by, undefined, "nobody is said to have done it: the grid says so");
+
+  // a CAD card named ODU, and a checklist that shows its parts in it
+  const sec = boardMaps(getBoard(b).doc).objects.get(t.id)!.sectionId;
+  editBoard(b, "system", (doc) => doc.getMap("objects").set("cad_odu", { id: "cad_odu", kind: "panel", panel: "file", sectionId: sec, name: "ODU assembly.glb", x: 0, y: 0, float: false, bornAt: 1, w: 400, h: 300, ports: [], fileId: "f1", mime: "model/gltf-binary" } as PanelDoc));
+  await runTool(agent(b), "add_checklist", { name: "UL", section: "Certification", rows_from: t.id, items: [], model: { card: "cad_odu", by: "Part" } });
+  now = await read();
+  assert.deepEqual(now.map((i) => i.state), ["pass", "pass", "pass", "open"]);
+  // and back: the model taken off, its step opens again
+  editBoard(b, "system", (doc) => doc.getMap("objects").delete("cad_odu"));
+  assert.equal((await read())[0].state, "open");
+
+  // a step's condition changes; one that isn't a step is refused its kind
+  await runTool(person(b), "set_checklist_item", { card: steps.card, item: hand.id, when: { has: "card", name: "Registered" }, for: "agent" });
+  now = await read();
+  assert.equal(now[3].state, "pass");
+  assert.equal(now[3].for, "agent");
+  await assert.rejects(() => runTool(agent(b), "add_checklist", { name: "x", section: "Certification", items: [{ kind: "check", title: "x", when: { has: "lava" } }] }));
+  assert.equal(col.when?.column, "Flame rating");
+  assert.ok(model.when?.model);
+});
+
+test("a step can wait for a column filled in or cleared on every row, and for a model by its name", () => {
+  const t = tableFact("Selected parts", [["Part", "Flame rating", "Open NC"], ["P-1", "V-0", ""], ["P-2", "", "NC-12"]]);
+  assert.deepEqual([t.filled, t.empty], [["Part"], []]);
+  const filled = { has: "table" as const, name: "selected", column: "Flame rating", filled: true };
+  const cleared = { has: "table" as const, column: "Open NC", empty: true };
+  assert.equal(whenMet({ has: "table", column: "flame rating" }, [t]), true, "the column is there");
+  assert.equal(whenMet(filled, [t]), false, "one row has none");
+  assert.equal(whenMet(cleared, [t]), false, "NC-12 is still open");
+  const done = tableFact("Selected parts", [["Part", "Flame rating", "Open NC"], ["P-1", "V-0", ""], ["P-2", "V-1", "—"]]);
+  assert.equal(whenMet(filled, [done]), true);
+  assert.equal(whenMet(cleared, [done]), true, "a dash is blank");
+  assert.equal(whenMet(filled, [tableFact("Selected parts", [["Part", "Flame rating"]])]), false, "no rows: nothing is filled in");
+  const ck = { kind: "checklist" as const, name: "UL", model: true, modelName: "Airform S1 assembly.glb" };
+  assert.equal(whenMet({ has: "checklist", model: true }, [ck]), true);
+  assert.equal(whenMet({ has: "checklist", model: "ODU" }, [ck]), false, "a model, but not the ODU");
+  assert.equal(whenMet({ has: "checklist", model: "ODU" }, [{ ...ck, modelName: "ODU assembly.glb" }]), true);
+  assert.equal(whenWords(filled), "a table on this grid named “selected” with “Flame rating” filled in on every row");
+  assert.equal(whenWords({ has: "checklist", model: "ODU" }), "a checklist on this grid that shows its parts in a model named “ODU”");
 });

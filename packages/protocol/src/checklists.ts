@@ -125,6 +125,13 @@ export interface CheckItem {
   verifies?: string;
   /** a test: what it checks on each row in scope */
   test?: CheckTest;
+  /**
+   * a next step: what on the grid says it is done (`whenMet`). Its state is then the grid's to say, live: pass once the
+   * grid has it, open until then, for whoever picks it up
+   */
+  when?: CheckWhen;
+  /** a next step: who it is for */
+  for?: StepFor;
   /** where it was read from: a page's name and address */
   source?: { label: string; url?: string };
   state: CheckState;
@@ -367,9 +374,16 @@ export function testsByRule(items: readonly CheckItem[]): { byRule: Map<string, 
 }
 
 /** run every rule and test on the rows that arrived (nothing wired: every state is as pressed) */
-export function runChecklist(items: readonly CheckItem[], arrived: { columns: string[]; rows: CheckRow[] } | null): ChecklistRun {
+export function runChecklist(items: readonly CheckItem[], arrived: { columns: string[]; rows: CheckRow[] } | null, grid?: GridFacts): ChecklistRun {
   const run: ChecklistRun = { columns: arrived?.columns ?? [], total: arrived?.rows.length ?? 0, rules: new Map(), tests: new Map(), state: new Map(), live: new Set() };
   for (const i of items) run.state.set(i.id, i.state);
+  // a next step is done when the grid has what it waits for
+  if (grid)
+    for (const i of items)
+      if (i.when) {
+        run.state.set(i.id, whenMet(i.when, grid) ? "pass" : "open");
+        run.live.add(i.id);
+      }
   if (!arrived) return run;
   for (const r of items) if (r.kind === "rule") run.rules.set(r.id, arrived.rows.filter((row) => inScope(row, r.scope)));
   for (const t of items) {
@@ -470,4 +484,75 @@ export function bodyKeys(names: readonly string[]): string[] {
   const out: string[] = [];
   for (const n of names) for (const k of [partKey(n), partKey(n.trim().replace(/[_.]\d{1,3}$/, ""))]) if (k && !out.includes(k)) out.push(k);
   return out;
+}
+
+// ---------- next steps the grid answers ----------
+
+export const STEP_FOR = ["person", "agent", "anyone"] as const;
+export type StepFor = (typeof STEP_FOR)[number];
+export const STEP_FOR_WORD: Record<StepFor, string> = { person: "For a person", agent: "For an agent", anyone: "For anyone" };
+
+export const WHEN_HAS = ["cad", "table", "checklist", "card"] as const;
+/**
+ * What on the grid says a step is done: a card of a kind (a CAD model, a table, a checklist, any card), its name
+ * containing `name` (any case), a table with a column `column` (filled in on every row: `filled`; blank on every row:
+ * `empty`), a checklist that shows its parts in a model (`model`: any, or one whose name contains it) or reads a
+ * table's rows (`rows`).
+ */
+export interface CheckWhen {
+  has: (typeof WHEN_HAS)[number];
+  name?: string;
+  column?: string;
+  filled?: boolean;
+  empty?: boolean;
+  model?: boolean | string;
+  rows?: boolean;
+}
+
+/** what a step can be answered from: each card on the grid, as much as a step asks about */
+export interface GridFact {
+  kind: "cad" | "table" | "checklist" | "other";
+  name: string;
+  /** a table's header, and its columns filled in on every row and blank on every row */
+  columns?: string[];
+  filled?: string[];
+  empty?: string[];
+  /** a checklist names its model (and that model card's name) / reads a table's rows */
+  model?: boolean;
+  modelName?: string;
+  rows?: boolean;
+}
+
+/** a table as a step reads it: its header, and which columns every row fills in or leaves blank */
+export function tableFact(name: string, box: unknown): GridFact {
+  const { columns, rows } = checkRowsFrom(box);
+  const every = (c: string, blank: boolean) => rows.length > 0 && rows.every((r) => BLANK.has(norm(r[c] ?? "")) === blank);
+  return { kind: "table", name, columns, filled: columns.filter((c) => every(c, false)), empty: columns.filter((c) => every(c, true)) };
+}
+export type GridFacts = readonly GridFact[];
+
+/** whether the grid has what a step waits for */
+export function whenMet(w: CheckWhen, grid: GridFacts): boolean {
+  const named = (f: GridFact) => !w.name || norm(f.name).includes(norm(w.name));
+  return grid.some(
+    (f) =>
+      (w.has === "card" || f.kind === w.has) &&
+      named(f) &&
+      (!w.column || (f.columns ?? []).some((c) => bare(c) === bare(w.column!))) &&
+      (!w.column || !w.filled || (f.filled ?? []).some((c) => bare(c) === bare(w.column!))) &&
+      (!w.column || !w.empty || (f.empty ?? []).some((c) => bare(c) === bare(w.column!))) &&
+      (!w.model || (f.model === true && (typeof w.model !== "string" || norm(f.modelName ?? "").includes(norm(w.model))))) &&
+      (!w.rows || f.rows === true),
+  );
+}
+
+/** what a step waits for, in words: "a CAD model on this grid named “ODU”" */
+export function whenWords(w: CheckWhen): string {
+  const what = { cad: "a CAD model", table: "a table", checklist: "a checklist", card: "a card" }[w.has];
+  const bits = [what + " on this grid"];
+  if (w.name) bits.push(`named “${w.name}”`);
+  if (w.column) bits.push(w.filled ? `with “${w.column}” filled in on every row` : w.empty ? `with “${w.column}” blank on every row` : `with a column “${w.column}”`);
+  if (w.model) bits.push(typeof w.model === "string" ? `that shows its parts in a model named “${w.model}”` : "that shows its parts in a model");
+  if (w.rows) bits.push("reading a table's rows");
+  return bits.join(" ");
 }

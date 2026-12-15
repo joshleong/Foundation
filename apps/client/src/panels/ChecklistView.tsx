@@ -29,11 +29,17 @@ import {
   type CheckState,
   type ChecklistDoc,
   type CheckFocus,
+  type GridFact,
+  STEP_FOR_WORD,
+  TABLE_PORT,
+  whenWords,
+  tableFact,
 } from "@foundation/protocol";
 import { getState, sourceValueOf, subscribe, type PanelMeta } from "../state/store";
 import { workbook } from "../engine/workbook";
 import { ChecklistFlow, type FlowSource } from "./ChecklistFlow";
 import { ChecklistModel } from "./ChecklistModel";
+import { fileOf } from "./fileCard";
 import { useTableRowPick } from "../state/tablePick";
 import type { Model } from "../cad/model";
 import { HazardIcon } from "./HazardIcon";
@@ -86,10 +92,43 @@ function useArrived(id: string): { arrived: { columns: string[]; rows: CheckRow[
   }, [fromPanel, fromPort, output, tick]); // eslint-disable-line react-hooks/exhaustive-deps
 }
 
+/**
+ * What is on the grid, as much as a next step asks about (protocol `whenMet`), live: a CAD card, a table and its
+ * header, a checklist and whether it shows a model or reads rows. Read only while the card has a step.
+ */
+function gridFactsNow(): GridFact[] {
+  const st = getState();
+  const fed = new Set(Object.values(st.links).filter((l) => l.to.port === CHECKLIST_IN).map((l) => l.to.panel));
+  const out: GridFact[] = [];
+  for (const t of Object.values(st.tables)) {
+    out.push(tableFact(t.name ?? "", sourceValueOf({ panel: t.id, port: TABLE_PORT })));
+  }
+  for (const p of Object.values(st.panels)) {
+    if (p.panel === "checklist") {
+      const shown = p.checks?.model && st.panels[p.checks.model.card];
+      out.push({ kind: "checklist", name: p.name, model: Boolean(shown), modelName: shown ? shown.name : undefined, rows: fed.has(p.id) });
+    }
+    else if (p.panel === "file" && CAD_MODEL.test(fileOf(p).name)) out.push({ kind: "cad", name: p.name });
+    else out.push({ kind: "other", name: p.name });
+  }
+  for (const n of Object.values(st.notes)) out.push({ kind: "other", name: (n as { name?: string }).name ?? "" });
+  return out;
+}
+const CAD_MODEL = /\.(step|stp|iges|igs|stl|obj|glb|3mf)$/i;
+const NO_FACTS: GridFact[] = [];
+
+function useGridFacts(on: boolean): GridFact[] {
+  const [tick, setTick] = useState(0);
+  useEffect(() => (on ? workbook.subscribeAll(() => setTick((n) => n + 1)) : undefined), [on]);
+  const sig = useSyncExternalStore(subscribe, () => (on ? JSON.stringify(gridFactsNow()) : ""));
+  return useMemo(() => (sig ? (JSON.parse(sig) as GridFact[]) : NO_FACTS), [sig, tick]); // eslint-disable-line react-hooks/exhaustive-deps
+}
+
 /** a checklist card on the grid: the server's items, the rows on its `parts` wire, and the person's presses */
 export function ChecklistBody({ panel }: { panel: PanelMeta }) {
   const items = useChecklistItems(panel.id);
   const { arrived, source, end } = useArrived(panel.id);
+  const grid = useGridFacts(items.some((i) => i.when));
   const model = panel.checks?.model;
   // a row picked in the parts table picks its part in the model
   const pickedRow = useTableRowPick(model && end && getState().tables[end.panel] ? end.panel : null);
@@ -116,6 +155,7 @@ export function ChecklistBody({ panel }: { panel: PanelMeta }) {
       from={panel.checks?.from}
       model={model}
       pickedPart={pickedPart}
+      grid={grid}
       arrived={arrived}
       source={source}
       readOnly={viewer}
@@ -166,11 +206,13 @@ export interface ChecklistFaceProps {
   model?: ChecklistDoc["model"];
   /** a part picked elsewhere (a row in the parts table) */
   pickedPart?: string | null;
+  /** what is on the grid, for its next steps */
+  grid?: GridFact[];
   /** the model itself, made here (#/design) */
   modelGiven?: { name: string; model: Model };
 }
 
-export function ChecklistFace({ items: stored, from, readOnly, onState, onAdd, now, arrived = null, source = null, model, pickedPart = null, modelGiven }: ChecklistFaceProps) {
+export function ChecklistFace({ items: stored, from, readOnly, onState, onAdd, now, arrived = null, source = null, model, pickedPart = null, modelGiven, grid }: ChecklistFaceProps) {
   const [focus, setFocus] = useState<CheckFocus>(null);
   const [hover, setHover] = useState<CheckFocus>(null);
   useEffect(() => {
@@ -180,7 +222,10 @@ export function ChecklistFace({ items: stored, from, readOnly, onState, onAdd, n
   const [filter, setFilter] = useState<Filter>("all");
   const [kind, setKind] = useState<CheckKind>("rule");
   const [text, setText] = useState("");
-  const run = useMemo(() => runChecklist(stored, arrived), [stored, arrived]);
+  const run = useMemo(() => runChecklist(stored, arrived, grid), [stored, arrived, grid]);
+  const steps = stored.filter((i) => i.when).length;
+  // a card of next steps only: no flow to draw, and nothing to filter but what is still waiting
+  const onlySteps = steps > 0 && steps === stored.length;
   // each item as it stands now: a test run on the rows says its own state
   const items = useMemo(() => stored.map((i) => (run.state.get(i.id) === i.state ? i : { ...i, state: run.state.get(i.id)! })), [stored, run]);
   const flows = Boolean(arrived) || stored.some((i) => i.verifies || i.scope || i.test);
@@ -199,8 +244,10 @@ export function ChecklistFace({ items: stored, from, readOnly, onState, onAdd, n
           </b>
           <span>
             {counts.rules ? `${counts.rules} rule${counts.rules === 1 ? "" : "s"}` : ""}
-            {counts.rules && counts.checks ? " · " : ""}
-            {counts.checks ? `${counts.checks} test${counts.checks === 1 ? "" : "s"}` : ""}
+            {counts.rules && counts.checks - steps ? " · " : ""}
+            {counts.checks - steps ? `${counts.checks - steps} test${counts.checks - steps === 1 ? "" : "s"}` : ""}
+            {steps && counts.checks - steps + counts.rules ? " · " : ""}
+            {steps ? `${steps} next step${steps === 1 ? "" : "s"}` : ""}
             {counts.fail ? <em className="checklist-fails"> · {counts.fail} failing</em> : null}
           </span>
         </div>
@@ -221,17 +268,17 @@ export function ChecklistFace({ items: stored, from, readOnly, onState, onAdd, n
             )}
           </p>
         )}
-        <div className="checklist-views" role="tablist" aria-label="Draw it as">
+        {!onlySteps && <div className="checklist-views" role="tablist" aria-label="Draw it as">
           {(["flow", "list"] as const).map((v) => (
             <button key={v} type="button" role="tab" aria-selected={shown === v} className={`checklist-filter${shown === v ? " is-on" : ""}`} onClick={() => setView(v)} data-checklist-view={v}>
               {v === "flow" ? "Rules → tests" : "List"}
             </button>
           ))}
-        </div>
+        </div>}
         {shown === "list" && <div className="checklist-filters" role="tablist" aria-label="Show">
-          {FILTERS.map((f) => (
+          {FILTERS.filter((f) => !onlySteps || f.id === "all" || f.id === "open").map((f) => (
             <button key={f.id} type="button" role="tab" aria-selected={filter === f.id} className={`checklist-filter${filter === f.id ? " is-on" : ""}`} onClick={() => setFilter(f.id)} data-checklist-filter={f.id}>
-              {f.word}
+              {onlySteps && f.id === "open" ? "Waiting" : f.word}
             </button>
           ))}
         </div>}
@@ -261,17 +308,25 @@ export function ChecklistFace({ items: stored, from, readOnly, onState, onAdd, n
               <article key={i.id} className="checklist-item" data-state={i.state} data-kind={i.kind} data-checklist-item={i.id}>
                 <div className="checklist-item-top">
                   <span className="checklist-kind">
-                    <HazardIcon hazard={hazardOf(i, items)} size={13} />
-                    {i.kind === "rule" ? "Rule" : "Test"}
+                    {i.when ? <StepIcon /> : <HazardIcon hazard={hazardOf(i, items)} size={13} />}
+                    {i.when ? "Next step" : i.kind === "rule" ? "Rule" : "Test"}
                   </span>
+                  {i.for && <span className="checklist-for" data-for={i.for}>{STEP_FOR_WORD[i.for]}</span>}
                   {i.clause && <span className="checklist-applies">{i.clause}</span>}
                   {i.appliesTo && <span className="checklist-applies">{i.appliesTo}</span>}
                   <span className="checklist-state" data-checklist-state={i.state}>
-                    {CHECK_STATE_WORD[i.state]}
+                    {i.when ? (i.state === "pass" ? "Done" : "Waiting") : CHECK_STATE_WORD[i.state]}
                   </span>
                 </div>
                 <p className="checklist-title">{i.title}</p>
                 {i.detail && <p className="checklist-detail">{i.detail}</p>}
+                {i.when && (
+                  <p className="checklist-when" data-checklist-when={i.state === "pass" ? "met" : "waiting"}>
+                    <i aria-hidden />
+                    {i.state === "pass" ? "Seen on the grid: " : "Done when there is "}
+                    {whenWords(i.when)}
+                  </p>
+                )}
                 <div className="checklist-item-foot">
                   <span className="checklist-who">
                     {i.by && i.at ? (
@@ -289,7 +344,7 @@ export function ChecklistFace({ items: stored, from, readOnly, onState, onAdd, n
                       )
                     ) : null}
                   </span>
-                  {!readOnly && onState && (
+                  {!readOnly && onState && !i.when && (
                     <span className="checklist-presses">
                       {PRESSES.map((p) => (
                         <button
@@ -338,5 +393,15 @@ export function ChecklistFace({ items: stored, from, readOnly, onState, onAdd, n
         </form>
       )}
     </div>
+  );
+}
+
+/** a next step: an arrow out of a ring */
+function StepIcon() {
+  return (
+    <svg width={13} height={13} viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth={1.3} strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+      <circle cx="8" cy="8" r="6" />
+      <path d="M5.5 8h5M8.5 5.5 11 8l-2.5 2.5" />
+    </svg>
   );
 }

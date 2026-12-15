@@ -308,3 +308,41 @@
     display: none;
   }
 }
+
+/* a next step (SPEC §0.77): who it is for, and what on the grid says it is done, met or waited for */
+.checklist-for {
+  flex: none;
+  padding: 1px 7px;
+  border-radius: var(--radius-pill);
+  box-shadow: inset 0 0 0 1px var(--color-line);
+  color: var(--color-mist);
+  font-size: var(--text-11);
+  white-space: nowrap;
+}
+.checklist-for[data-for="agent"] {
+  color: var(--color-agent);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--color-agent) 40%, transparent);
+}
+.checklist-when {
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+  margin: 2px 0 0;
+  color: var(--color-mist);
+  font-size: var(--text-12);
+}
+.checklist-when i {
+  flex: none;
+  width: 7px;
+  height: 7px;
+  border-radius: var(--radius-pill);
+  box-shadow: inset 0 0 0 1.5px var(--color-line-strong);
+  transform: translateY(-1px);
+}
+.checklist-when[data-checklist-when="met"] i {
+  background: var(--color-ok);
+  box-shadow: none;
+}
+.checklist-when[data-checklist-when="met"] {
+  color: var(--color-frost);
+}
