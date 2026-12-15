@@ -3799,6 +3799,15 @@ const NET_STATES: Array<{ label: string; props: Partial<ServerSwitchViewProps> }
   },
   { label: "Use another server, unfolded", props: { info: INFO_BASE, network: NET_BASE, optionsOpen: true, now: NET_NOW } },
   {
+    label: "On the team's shared server (Vercel: grids and ChatForm; what it leaves out, in its own words)",
+    props: {
+      info: { ...INFO_BASE, kind: "hosted", you: "elsewhere", secure: true, version: "0.1.0", address: "https://foundation-chatserver.vercel.app", data: undefined, startedAt: undefined, network: undefined, canManage: false, people: 4, limits: "This server shares grids, their files (4 MB each) and ChatForm. Today, agents, search, the timeline, note pages and machines need a Foundation server of its own." },
+      current: "https://foundation-chatserver.vercel.app",
+      network: NET_BASE,
+      now: NET_NOW,
+    },
+  },
+  {
     label: "The server runs older code than this app: it says so, with Restart (started here)",
     props: { info: { ...INFO_BASE, build: "v0.3.12-2-g4f0c2a91" }, network: NET_BASE, now: NET_NOW, desktop: true, localListening: true, localOurs: true, local: "running", onRestart: () => {} },
   },

@@ -30,6 +30,8 @@ export interface ServerCapabilities {
   allowHostTools: boolean;
   local: Record<LocalFeature, boolean>;
   chat: boolean;
+  /** "sync": the server shares grids and ChatForm and nothing else of a Foundation server (apps/chatserver) */
+  grids: "all" | "sync";
   images: {
     serverLevels: boolean;
     widths: number[];
@@ -53,6 +55,7 @@ export const DEFAULT_CAPABILITIES: ServerCapabilities = {
     factoryform: true,
   },
   chat: true,
+  grids: "all",
   images: {
     serverLevels: true,
     widths: [64, 256, 512, 1024, 2048],
@@ -76,6 +79,7 @@ export async function fetchCapabilities(force = false): Promise<ServerCapabiliti
         ...(raw.local ?? {}),
       },
       chat: raw.chat ?? true,
+      grids: raw.grids === "sync" ? "sync" : "all",
       images: {
         serverLevels: raw.images?.serverLevels ?? true,
         widths: Array.isArray(raw.images?.widths) && raw.images!.widths.length > 0 ? raw.images!.widths : DEFAULT_CAPABILITIES.images.widths,

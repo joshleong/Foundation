@@ -30,6 +30,7 @@ pub mod db;
 pub mod error;
 pub mod exchange;
 pub mod files;
+pub mod grids;
 pub mod hub;
 pub mod meet;
 mod section_page;
@@ -52,6 +53,8 @@ pub struct AppState {
     pub cfg: Config,
     pub db: sqlx::PgPool,
     pub hub: hub::Hub,
+    /// the grid sockets this instance holds (grids.rs)
+    pub grids: grids::Live,
     pub http: reqwest::Client,
     /// Google's signing keys, as last read (exchange.rs)
     pub jwks: tokio::sync::Mutex<exchange::Keys>,
@@ -77,6 +80,7 @@ pub fn state_with(cfg: Config, db: sqlx::PgPool) -> Result<St, error::Error> {
     Ok(Arc::new(AppState {
         http: reqwest::Client::builder().timeout(std::time::Duration::from_secs(15)).build().map_err(|e| error::Error::Other(e.to_string()))?,
         hub: hub::Hub::default(),
+        grids: Default::default(),
         jwks: Default::default(),
         exchange_limit: Default::default(),
         decodes: tokio::sync::Semaphore::new(2),
@@ -103,6 +107,10 @@ pub fn app(st: St) -> Router {
         .route("/auth/app/begin", post(app_signin::begin))
         .route("/auth/app/poll", post(app_signin::poll))
         .route("/auth/app/confirm/{answer}", post(app_signin::confirm))
+        // the Foundation app's own names for the same sign-in (lib/api.ts flowformBegin, flowformPoll): with this
+        // server as its Foundation server it signs in as it does to any other
+        .route("/auth/flowform/begin", post(app_signin::begin))
+        .route("/auth/flowform/poll", post(app_signin::poll))
         .route("/auth/exchange", post(exchange::exchange))
         .route("/auth/dev", post(auth::dev_login))
         .route("/auth/logout", post(auth::logout))
@@ -125,6 +133,21 @@ pub fn app(st: St) -> Router {
         .route("/files/{id}", get(files::serve))
         .route("/api/whereabouts", get(whereabouts::route))
         .route("/chat", get(ws::upgrade))
+        // grids (grids.rs): Foundation's own routes and sync socket, so the app shares a grid through this server
+        .route("/api/capabilities", get(grids::capabilities))
+        .route("/api/server", get(grids::server_info))
+        .route("/api/boards", get(grids::list).post(grids::create))
+        .route("/api/boards/import", post(grids::import).layer(axum::extract::DefaultBodyLimit::max(grids::IMPORT_MAX * 2)))
+        .route("/api/boards/{id}", post(grids::update))
+        .route("/api/boards/{id}/epoch", get(grids::epoch))
+        .route("/api/boards/{id}/people", get(grids::people).post(grids::set_role))
+        .route("/api/boards/{id}/presence", get(grids::presence))
+        .route("/api/boards/{id}/export", get(grids::export))
+        .route("/api/boards/{id}/members", get(grids::members).post(grids::set_members))
+        .route("/api/boards/{id}/archive", post(grids::archive))
+        .route("/api/boards/{id}/restore", post(grids::restore))
+        .route("/api/grids/archived", get(grids::archived))
+        .route("/sync/{board}", get(grids::upgrade))
         .route("/meet/{host}/{room}", get(meet::landing))
         .route("/grid/company/meetings", get(section_page::landing))
         .route("/grid/assets/meeting.js", get(section_page::client))

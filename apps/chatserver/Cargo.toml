@@ -32,6 +32,7 @@ url = "2"
 ring = "0.17"
 # a picture's size for its message, and its width tiers; only the formats a chat shows in place
 image = { version = "0.25", default-features = false, features = ["jpeg", "png", "gif", "webp"] }
+yrs = "0.28.2"
 
 [dev-dependencies]
 tokio-tungstenite = "0.26"

@@ -385,8 +385,10 @@ pub struct TicketAsk {
 pub async fn ws_ticket(State(st): State<St>, headers: HeaderMap, Json(ask): Json<TicketAsk>) -> Result<Json<Value>> {
     let u = require_user(&st, &headers).await?;
     let path = ask.path.unwrap_or_default();
-    if path != "/chat" {
-        return Err(bad("path: the socket's path (/chat)"));
+    // the chat socket, or a grid's (grids.rs checks again that this person may see it when the ticket is spent)
+    let grid = path.strip_prefix("/sync/").is_some_and(|b| !b.is_empty() && b.len() <= 80 && !b.contains('/'));
+    if path != "/chat" && !grid {
+        return Err(bad("path: the socket's path (/chat, or /sync/<grid>)"));
     }
     let ticket = random_token();
     let now = now_ms();

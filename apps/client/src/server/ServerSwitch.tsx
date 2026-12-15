@@ -31,6 +31,7 @@ import {
   LOCAL_PORT,
   LOCAL_SERVER,
   REMOTE_DEFAULT,
+  TAILNET,
   companyServers,
   initialKind,
   isAbsoluteFolder,
@@ -160,7 +161,7 @@ export function ServerSwitchView(p: ServerSwitchViewProps) {
         <div className="server-switch-option server-switch-companies" data-companies>
           <div className="server-switch-option-head">
             <strong>Company servers</strong>
-            <span className="server-switch-hint">over Tailscale</span>
+            {p.companies.every((c) => c.url.endsWith(`.${TAILNET}`)) && <span className="server-switch-hint">over Tailscale</span>}
           </div>
           {p.companies.map((c) => {
             const inUse = sameOrigin(c.url, p.current);
@@ -172,7 +173,7 @@ export function ServerSwitchView(p: ServerSwitchViewProps) {
                   <b>{c.name}</b>
                   <span>
                     <code>{shortAddress(c.url)}</code>
-                    {reach === "down" ? " · can't reach (on Tailscale?)" : reach === "up" ? "" : reach === "checking" ? " · checking…" : ""}
+                    {reach === "down" ? (c.url.endsWith(`.${TAILNET}`) ? " · can't reach (on Tailscale?)" : " · can't reach") : reach === "up" ? "" : reach === "checking" ? " · checking…" : ""}
                   </span>
                   {c.about && <span className="server-switch-company-about">{c.about}</span>}
                 </span>

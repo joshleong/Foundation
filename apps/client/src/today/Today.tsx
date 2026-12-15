@@ -14,6 +14,7 @@ import type { UserInfo } from "@foundation/protocol";
 import { ShibaRoom } from "./ShibaRoom";
 import { listen, voiceAvailable, type Listening } from "../lib/voice";
 import { api } from "../lib/api";
+import { useCapabilities } from "../lib/capabilities";
 import { floorInsets, useUi } from "../state/ui";
 import { openAppOnGrid } from "../lib/openApp";
 import { ask, assignTodo, findNotes, loadAssign, loadSuperAdmins, loadToday, readHyperForm, restoreConversation, saveCompanyGoal, saveGoal, setHeard, setSuperAdmin, stopAsking, useToday, wordsLevel, type CompanyApp, type CompanyGoal, type FocusItem, type Goal, type Mood } from "./model";
@@ -254,6 +255,7 @@ function keptPanelW(): number | null {
 
 export function Today({ user }: { user: UserInfo }) {
   const t = useToday();
+  const shared = useCapabilities().grids === "sync";
   const insets = floorInsets(useUi());
   // the open paper's width: too little for the panel and the words, and the room goes on top (narrow, below)
   const room = useRef<HTMLDivElement>(null);
@@ -396,9 +398,10 @@ export function Today({ user }: { user: UserInfo }) {
       sub = running && last.steps.length ? `${last.steps[last.steps.length - 1]}…` : null;
     }
   } else if (t.loadError) {
-    eyebrow = "Offline";
-    line = "I can't reach Foundation right now.";
-    sub = t.loadError;
+    // a server that shares grids and ChatForm only has no Today of its own: say so, rather than "offline"
+    eyebrow = shared ? "Shared server" : "Offline";
+    line = shared ? "Your grids and ChatForm are here." : "I can't reach Foundation right now.";
+    sub = shared ? "Today, the Shiba and agents need a Foundation server of its own." : t.loadError;
   }
   const earlier = t.exchanges.slice(-4, last ? -1 : undefined);
   // an answer is drawn as what it is (markdown, pictures, a plan, folded code and steps), not as one line of type

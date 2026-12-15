@@ -1,0 +1,212 @@
+# Shared grids on the team's server (Vercel)
+
+2026-12-14. The team's ChatForm server (`apps/chatserver`, Rust, on Vercel with Postgres) now shares **grids** too,
+so people on different computers can work on one grid before a Foundation server of its own is up. This page is for
+whoever builds on it next: what it is, how a client connects, where to plug in, and what it does not do.
+
+**Status: built and tested locally; not deployed.** The live server (`https://foundation-chatserver.vercel.app`)
+answers ChatForm and has no grid routes until this change is deployed. See "Getting it live" below.
+
+## What it is
+
+```
+the Foundation app (bearer) ──▶ https://foundation-chatserver.vercel.app      apps/chatserver
+                                   ├─ /auth/*            sign in (Google; the app's device-style flow)
+                                   ├─ /api/boards…       the list, a new grid, rename, roles, epoch, presence
+                                   ├─ /sync/:board       the grid's live socket (y-protocols, as Foundation's)
+                                   ├─ /api/files, /files a grid's files (4 MB each), ChatForm's files
+                                   ├─ /api/chat…, /chat  ChatForm, as before
+                                   ▼
+                                 Postgres: grid_boards (one merged Yjs copy per grid), grid_updates (the log since),
+                                           grid_roles, grid_members, grid_online
+```
+
+The wire is the Node server's own (`apps/server/src/boards.ts`, `apps/client/src/sync/board.ts`), so the app needs
+no second transport: point its **Foundation server** at this address and it lists, opens and edits grids as on any
+Foundation server. With the two addresses the same, ChatForm rides the same sign-in (`chat/server.ts`).
+
+It is **not a port of Foundation's server**. Everything a grid's server does beyond keeping and syncing the
+document stays on Foundation's own server (the list is under "What it does not do").
+
+## How a client connects
+
+1. `GET /auth/config` → `{ google, app, devLogin, hosted, server: "chatform-rust", … }`.
+2. Sign in. The app: `POST /auth/flowform/begin` (an alias of `/auth/app/begin`) → `{ url, poll, code }`; the person
+   opens `url`, signs in with Google and presses **This is me** on this server's page if the code matches;
+   `POST /auth/flowform/poll` with the poll secret as the bearer → `{ status: "ok", user, session }`. The session
+   is the bearer from then on; it never goes in a URL. A local test server takes `POST /auth/dev` instead.
+3. `GET /api/capabilities` → `{ hosted: true, grids: "sync", agents: false, search: false, timeline: false,
+   tools: false, local: { …all false } }`. `grids: "sync"` is how a client knows this is a share-only server
+   (`apps/client/src/lib/capabilities.ts`).
+4. `GET /api/boards` → `{ boards: [{ id, name, kind, folder, parent, theme, updated_at, role }] }`. The company's
+   grid, `company` ("Form Industries"), is always there.
+5. Open a grid: `GET /api/boards/:id/epoch`, then `POST /api/ws-ticket { path: "/sync/<id>" }` and a WebSocket to
+   `/sync/<id>?ticket=…&epoch=<the epoch this device holds, or empty>`. Binary frames, lib0-encoded:
+   - `[0, 0, stateVector]` sync step 1, `[0, 1, update]` step 2, `[0, 2, update]` an update;
+   - `[1, awarenessUpdate]` cursors and names.
+   The server sends its step 1 and the cursors it knows; it answers a client's step 1 with step 2. Close codes:
+   `4001` this person's role changed (reconnect), `4002` the grid was made again (set the device's copy aside).
+6. A file: `POST /api/files?board=<grid>&name=<name>` with the raw bytes → `{ file: { id, url, … } }`; `GET /files/:id`.
+
+`apps/chatserver/tests/grids.mjs` is a complete client in 150 lines of the app's own libraries; start there.
+
+## Rules it keeps
+
+Each is tested in `apps/chatserver/tests/grids.rs` (real HTTP and sockets, two instances on one database).
+
+- **A viewer can't write a grid**: its socket gets the grid and sends presence; its updates are dropped. A viewer
+  can't rename a grid, make one inside it or add a file to it.
+- **A new grid's first section is laid by the server**, as Foundation's server lays it (a presentation's three
+  slides). The app fills a grid that has no section from what it has on screen; the server never hands it one,
+  and never takes one in.
+- **A restricted grid stays with its people** (the Node rule, `members.ts`): it is seen only by the people on its
+  list (by the address they sign in with) and admins. To anyone else its list entry, routes, socket, export and
+  files answer as a grid that isn't there. Restricted is the grid's own mark, so taking the last person off does
+  not open it. An admin sets it (`GET`/`POST /api/boards/:id/members { restricted?, add?, remove? }`); every
+  window on the grid is then closed and asked again, on every instance, and an open socket is re-checked every
+  25 s in case that event was missed. The company's grid is never restricted.
+- **A grid's files are the grid's**: whoever may see the grid may open them, and nobody else, the person who
+  added them included once they are off the grid.
+- **Nobody gains anything when a grid is brought in**: it keeps its member list, and whoever could only read it
+  where it came from only reads it here, by the same address, before they have ever signed in here
+  (`grid_email_roles`). An admin's own setting here (`/people`) comes first. Admins are this server's own to name.
+  What does not map: Foundation's member kinds on a restricted grid (owner, editor) are both plain members here;
+  and someone whose whole account is view-only at home is view-only here on the grids brought in, not on the
+  rest of this server (they could make a grid of their own here), because an account's role is this server's.
+- **A copy of a grid made again is refused** (the epoch, kept in the document's `meta.epoch` as Foundation does);
+  a client that doesn't say which grid it holds only reads.
+- **Sockets**: a session never travels in a URL; a socket from another origin takes a one-time 30-second ticket
+  for that one grid; the cookie only from this server's own pages.
+- **Bringing a grid in** (`POST /api/boards/import`): an admin's own session, a `request_id` (the same request
+  again changes nothing), read as untrusted (it must be a Yjs update with at least one section), and never over
+  a grid that exists, archived or not. One exception: the `company` grid exactly as this server made it, with
+  nothing ever written to it, gives way. Nothing is deleted: a grid is archived, and uploads are kept.
+- **A grid can be read out whole** (`GET /api/boards/:id/export`, anyone who can see it; it is what the socket
+  hands them): one Yjs update. Applied to the copy the grid came from, the two merge as two windows do.
+- **A grid is archived, never deleted** (`POST /api/boards/:id/archive { confirm: true }`, `/restore`,
+  `GET /api/grids/archived`, as `gridarchive.ts`): its row, document and files are kept, its windows close, and
+  it comes back as the same grid. The company's grid is not archived.
+- **Only an admin sets a person's role on a grid**; that person's sockets close and come back under it.
+- What isn't a Yjs update is never stored; a bad row in the log costs only itself.
+
+## Where to plug in
+
+| To do this | Look here |
+|---|---|
+| A new grid route | `apps/chatserver/src/grids.rs`, routed in `src/lib.rs`. Every route asks `seen_board` first (it is the restricted-grid rule) and `require_writer` before a change |
+| Something that must reach every instance's sockets | `hub::publish(&st, json!({ "t": "grid-…", "board": id, … }))`; handle it in `grids::deliver`. A payload must stay under Postgres's 8000 bytes: send an id and read the row |
+| Server-written parts of a grid (what Node does with `editBoard`) | Not built. `grids.rs` `load` gives the document as a `yrs::Doc`; a server edit is an update stored with `store` like a client's. Name the data shape in `packages/protocol` first: there is one board schema |
+| Meetings and video | Unchanged by this: signalling is `src/meet.rs` and the chat socket (`src/ws.rs`), media is WebRTC between browsers. A grid's socket carries only the document and cursors |
+| The app's side | `apps/client/src/server/model.ts` (`TEAM_SERVER`, first in the Company servers list), `lib/capabilities.ts` (`grids: "sync"`), `today/Today.tsx` and `server/ServerAbout.tsx` (what the app says on a share-only server) |
+| A grid from a computer onto the server | `scripts/seed-chatserver.mjs` |
+| Tests | `cargo test` in `apps/chatserver` (needs the Postgres in its README); against a local server, `node apps/chatserver/tests/grids.mjs` (the app's own yjs) and `node apps/chatserver/tests/seed.mjs` (the seed script, on made-up data) |
+
+## What it does not do
+
+A grid here is the document and the people on it. These stay on Foundation's own server, and the app says so
+where it matters (Today, the server panel):
+
+- **Agents, the Shiba, tools and MCP, councils, jobs.** Nothing runs on this server, and no agent reads or writes
+  a grid here.
+- **Search, the timeline and history, Today, note pages, the plan board, kept grids.** A grid's past is not kept:
+  the log is folded into one copy.
+- **Machines, terminals, the built-in browser, hosted apps, Places, T3, huddles kept on a grid, Slack and other
+  bridges.** Cards for these show as they would on a server that has them turned off.
+- **Who placed a card** is not recorded, and the parts of a grid only Foundation's server writes (who is in a
+  huddle, a machine's asks) are not kept up here.
+- **Files**: 4 MB each, in Postgres. Most video and CAD is too big. A grid brought in arrives without its files.
+- **Pages and apps as tabs, sub-grid cards**: a new space here is a grid or a presentation. Filing a grid inside
+  another sets its parent; the card that stands for it on the parent is not drawn by this server.
+- **A browser on its own**: the server serves no Foundation page. People use the desktop app.
+- **Old clients are not turned away** (`FOUNDATION_MIN_CLIENT` has no counterpart here).
+
+Limits that come from Vercel and Postgres:
+
+- A socket closes at the function's time limit (300 s on Hobby, up to 800 s on Pro). The app reconnects within a
+  second and the handshake sends each side what the other lacks; an edit made in the gap is not lost.
+- Every edit is a database write and a notification, and every cursor move a notification. Fine for a team; a
+  grid many people drag on at once will be slower than on a server that holds the grid in memory.
+- A grid is read whole from Postgres when a window opens it. Grids of a few megabytes are fine; a very large one
+  is slow to open, and one over 3 MB cannot be brought in over HTTP.
+
+Not verified: anything on Vercel itself (the deployment, Neon, Vercel's WebSockets under real load), the packaged
+desktop app against it, and Google sign-in end to end (local checks used dev login).
+
+## On a device: offline copies
+
+The app keeps a copy of each grid it opens and a mark for edits waiting to go up. They were named by the grid's
+id alone, and every server has a `company` grid. Now a copy is its server's and its account's own
+(`apps/client/src/sync/copyKey.ts`): on the server the app was built for the name is unchanged, so nobody's
+existing copy or waiting edit is orphaned; on a server a person chose it carries that server and the account.
+Signing out still forgets them all.
+
+## Moving a grid here, and back
+
+`scripts/seed-chatserver.mjs`, tested on made-up data only (`apps/chatserver/tests/seed.mjs`). **It has not been
+run on a real grid or against the live server, and must not be until the list under "Blocked until" is done.**
+
+- **Source**: one grid in a computer's Foundation data folder (`--from`, `--board`). The script takes one
+  consistent snapshot with SQLite's `vacuum into` on a read-only connection (everything committed, the `-wal`
+  included; nothing of a transaction in flight), checks it whole, and reads that. The server there may be
+  running. Its rows and its files are never written (tested while another process writes, with the WAL held).
+- **Destination**: the server named by `--to` (there is no default), as the grid id `--as` (default: the same
+  id). It makes a new grid there or is refused; it never writes over one.
+- **What goes**: the grid's document (sections, cards, notes, wires, tables), its identity (epoch), who it is
+  restricted to and who only reads it. **What doesn't**: its files (cards that show one will show it missing),
+  agents' conversations, the timeline and history, huddles, who placed a card. Over 3 MB is refused.
+- **Who**: an admin of the destination, signed in for that run with Google as the app does. The session is held
+  in memory and signed out at the end; nothing is written to disk but `--keep`.
+- **Before sending**: without `--confirm` it prints what would go and sends nothing. `--keep <file>` writes
+  exactly what is sent.
+- **After**: the source is untouched and still works. It is now a second copy: edits on one do not reach the
+  other. People must be told which one to use.
+- **Back out before anyone has written there**: archive the grid there (nothing is deleted; it can be restored).
+  The `company` grid cannot be archived, so a first run goes in under a trial id.
+- **Back out after people have written there**: `--back <file> --to <server> --board <id>` reads the grid out
+  (read-only). Applied to the copy at home it merges with nothing lost on either side: tested at the document
+  level, in Rust and with the app's own yjs. **The last step, putting that file into a running Foundation
+  server, is not built or tested**, and files added there after the move, and roles set there, do not come back.
+
+### Blocked until
+
+1. The server has run on Vercel in a preview with its own database (step 0 below): sockets past one time limit,
+   two instances.
+2. The return leg exists and is tested: the exported grid applied to a running Foundation server.
+3. A person has read this section and said which grid, to which id, and who is told.
+
+## Getting it live
+
+Nothing here was deployed. In order, and each step is a person's:
+
+0. **Try it on Vercel first, away from the team's server.** Local tests run two instances on one Postgres and cut
+   sockets off on purpose (`a_window_cut_off_comes_back_on_another_instance_with_nothing_lost`), but they do not
+   run Vercel's Rust runtime or its WebSockets (both beta), where a socket ends at the function's time limit and
+   the next one may reach another instance. The grid socket uses the same upgrade (`axum` under
+   `vercel_runtime`'s layer) and the same Postgres listener (`hub.rs`: one per instance, reconnecting) as
+   ChatForm's `/chat`, which runs there today; that is a reason to expect it to work, not proof.
+   **Unverified, and no script here can check it yet.** `tests/grids.mjs` and `tests/seed.mjs` reach only a
+   server on this computer and sign in with the dev login, which a server on Vercel never offers. The check on a
+   preview deployment (with **its own database**, never the team's) is by hand until someone writes one that
+   signs in as the app does: two people in the desktop app, each choosing the preview's address in the server
+   panel, on one grid for longer than one time limit (over five minutes), editing throughout, then a third
+   opening it fresh; every edit must be on all three. A preview's database, its sign-in (a Google client that
+   allows its address), its CORS origin and its protection settings are a person's to set.
+1. **Deploy the server.** If the Vercel project builds from `main` (its README says a push to `main` deploys), the
+   push that releases the app also deploys the server. Otherwise *Redeploy* in Vercel after the push. At start
+   the server adds its new tables (`grid_boards`, `grid_updates`, `grid_roles`, `grid_members`, `grid_online`) and
+   one column (`chat_files.board_id`); nothing existing is changed.
+2. **Check it**: `https://foundation-chatserver.vercel.app/api/health` says `"serves": ["chat", "grids"]`, and
+   `/api/capabilities` answers.
+3. **Settings on Vercel**: none new. It uses the Google client, allowlist, admins and CORS origin
+   (`http://localhost:31440`, the app's window) that ChatForm already uses there.
+4. **Bring the Form Industries grid in** (only once "Blocked until" above is done), once, from the computer that holds the real one, as an admin:
+   `node scripts/seed-chatserver.mjs --from <data folder> --to <the server>` to see what would go, then the same
+   with `--confirm`. Bring it in under a trial id first (`--as form-industries-trial`): that one can be archived
+   if it looks wrong, and the company's own grid cannot. The script reads a temporary copy of the computer's
+   database and changes nothing on that computer.
+5. **Everyone**: update the app, open the server panel (the pill beside Settings), **Company servers → Form
+   Industries → Use**, and sign in with Google. Their own computer's grids stay on their computer's server; switch
+   back with the same panel.
+
+The other two routes to one shared server, both a full Foundation server, are in `docs/hosting.md`: on HyperForm,
+and on the tailnet (Office and Cloud).

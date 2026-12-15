@@ -127,6 +127,8 @@ create table if not exists chat_files (
   bytes bytea not null
 );
 create index if not exists chat_files_sha on chat_files (sha256, uploaded_by);
+-- a file put on a grid names its grid (null: a ChatForm file); anyone signed in who can see the grid opens it
+alter table chat_files add column if not exists board_id text;
 -- which messages carry which file (who may open /files/:id)
 create table if not exists chat_file_uses (
   file_id text not null,
@@ -179,6 +181,64 @@ create table if not exists section_notes (
   unique (room, user_id, request_id)
 );
 create index if not exists section_notes_room on section_notes(room, id desc);
+create table if not exists grid_boards (
+  id text primary key,
+  name text not null,
+  kind text not null default 'grid',
+  folder text,
+  parent text,
+  theme text,
+  epoch text not null,
+  doc bytea not null,
+  created_by text,
+  request_id text,
+  created_at bigint not null,
+  updated_at bigint not null,
+  archived_at bigint
+);
+create table if not exists grid_updates (
+  seq bigserial primary key,
+  board_id text not null,
+  conn_id text not null,
+  user_id text,
+  data bytea not null,
+  at bigint not null
+);
+create index if not exists grid_updates_board on grid_updates(board_id, seq);
+create table if not exists grid_roles (
+  board_id text not null,
+  user_id text not null references users(id) on delete cascade,
+  role text not null,
+  set_by text,
+  set_at bigint not null,
+  primary key (board_id, user_id)
+);
+create table if not exists grid_online (
+  conn_id text primary key,
+  board_id text not null,
+  user_id text not null,
+  seen_at bigint not null
+);
+-- a grid with rows here is restricted: only these people (by the address they sign in with) and admins see it
+create table if not exists grid_members (
+  board_id text not null,
+  email text not null,
+  added_by text,
+  added_at bigint not null,
+  primary key (board_id, email)
+);
+-- restricted: only the people in grid_members (and admins) see the grid, however many of them are left
+alter table grid_boards add column if not exists restricted boolean not null default false;
+-- when someone first wrote to it (null: as the server made it)
+alter table grid_boards add column if not exists written_at bigint;
+-- a person's role on one grid by the address they sign in with, set when a grid is brought in (they may not have
+-- signed in here yet): 'viewer' reads only. An admin's own setting for that person (grid_roles) comes first.
+create table if not exists grid_email_roles (
+  board_id text not null,
+  email text not null,
+  role text not null,
+  primary key (board_id, email)
+);
 "#;
 
 pub async fn migrate(db: &PgPool) -> Result<(), sqlx::Error> {

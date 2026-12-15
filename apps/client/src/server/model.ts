@@ -14,9 +14,9 @@ export const FOLDER_DEFAULT = "C:\\Dev\\Foundation";
 export const REMOTE_DEFAULT = "https://server.formresearch.ai";
 
 /**
- * The company's own Foundation servers, offered with one press each (Josh, 2026-12-04: "two servers that we can
+ * The company's own Foundation servers, offered with one press each: the team's shared one on Vercel (below), then (Josh, 2026-12-04: "two servers that we can
  * connect to … My laptop should be on the same VPN. Please provide them as defaults so it's easy to switch").
- * Both are reached over the company tailnet (Tailscale, `formindustries.co`, MagicDNS `tailb45fad.ts.net`): each
+ * the two of 2026-12-04. Those two are reached over the company tailnet (Tailscale, `formindustries.co`, MagicDNS `tailb45fad.ts.net`): each
  * server joins it as its own machine and Tailscale serves it over HTTPS at that name (deploy/compose.tailnet.yml).
  * A build may name others with `VITE_FOUNDATION_SERVERS` (JSON: `[{ "id", "name", "url", "about" }]`).
  */
@@ -28,7 +28,14 @@ export interface CompanyServer {
   about: string;
 }
 export const TAILNET = "tailb45fad.ts.net";
+/**
+ * The team's shared server on Vercel (apps/chatserver; 2026-12-14): the one ChatForm is already on (chat/serverLogic.ts
+ * FORM_CHAT_SERVER, the same address), now sharing grids too, so the team can work on one grid before the Office or
+ * Cloud server is up. It needs no VPN. With it as the Foundation server, ChatForm rides the same sign-in.
+ */
+export const TEAM_SERVER: CompanyServer = { id: "team", name: "Form Industries", url: "https://foundation-chatserver.vercel.app", about: "The team's shared server, on Vercel: grids and ChatForm" };
 export const COMPANY_SERVERS_DEFAULT: CompanyServer[] = [
+  TEAM_SERVER,
   { id: "office", name: "Office", url: `https://foundation-office.${TAILNET}`, about: "The office computer, over Tailscale" },
   { id: "cloud", name: "Cloud", url: `https://foundation-cloud.${TAILNET}`, about: "A Google Cloud machine, over Tailscale" },
 ];

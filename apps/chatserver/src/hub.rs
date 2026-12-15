@@ -147,6 +147,10 @@ pub async fn deliver(st: &St, v: Value) {
 }
 
 async fn deliver_inner(st: &St, v: &Value) -> Result<()> {
+    // a grid's events go to its own sockets (grids.rs), whether or not anyone has ChatForm open here
+    if v["t"].as_str().is_some_and(|t| t.starts_with("grid")) {
+        return crate::grids::deliver(st, v).await;
+    }
     let conns = st.hub.all();
     if conns.is_empty() {
         return Ok(());

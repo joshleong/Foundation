@@ -61,15 +61,20 @@ test("only a server a person started and didn't stop starts again with the app",
   assert.equal(startsAtLaunch("other", true, false), null);
 });
 
-test("the company's servers: Office and Cloud on the tailnet by default; a build's own list when it's good", async () => {
+test("the company's servers: the team's on Vercel, then Office and Cloud on the tailnet by default; a build's own list when it's good", async () => {
   const { companyServers, COMPANY_SERVERS_DEFAULT } = await import("../src/server/model");
   assert.deepEqual(
     companyServers(undefined).map((c) => [c.id, c.url]),
     [
+      ["team", "https://foundation-chatserver.vercel.app"],
       ["office", "https://foundation-office.tailb45fad.ts.net"],
       ["cloud", "https://foundation-cloud.tailb45fad.ts.net"],
     ],
   );
+  // the team's server is the one ChatForm is already on: as the Foundation server, ChatForm rides its sign-in
+  const { FORM_CHAT_SERVER, isRemoteChat } = await import("../src/chat/serverLogic");
+  assert.equal(COMPANY_SERVERS_DEFAULT[0].url, FORM_CHAT_SERVER.origin);
+  assert.equal(isRemoteChat(FORM_CHAT_SERVER.origin, COMPANY_SERVERS_DEFAULT[0].url), false);
   assert.equal(companyServers(""), COMPANY_SERVERS_DEFAULT);
   assert.equal(companyServers("not json"), COMPANY_SERVERS_DEFAULT);
   assert.equal(companyServers("{}"), COMPANY_SERVERS_DEFAULT);

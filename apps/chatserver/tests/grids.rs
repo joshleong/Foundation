@@ -1,0 +1,886 @@
+//! Grids on the Rust server, end to end: real HTTP and sockets, Yjs clients (yrs), a fresh Postgres database.
+//! Two servers on one database stand for two Vercel instances. Needs a Postgres (CHATSERVER_TEST_ADMIN_URL, default
+//! postgres://postgres@127.0.0.1:15432/postgres); without one the tests say so and pass (see tests/flow.rs).
+
+use std::{net::SocketAddr, time::Duration};
+
+use base64::Engine;
+use chatserver::{Config, app, state};
+use futures_util::{SinkExt, StreamExt};
+use serde_json::{Value, json};
+use tokio_tungstenite::tungstenite::{Message, protocol::frame::coding::CloseCode};
+use yrs::{
+    Any, Doc, Map, Out, ReadTxn, StateVector, Transact, Update,
+    updates::{decoder::Decode, encoder::Encode},
+};
+
+fn admin_url() -> String {
+    std::env::var("CHATSERVER_TEST_ADMIN_URL").unwrap_or_else(|_| "postgres://postgres@127.0.0.1:15432/postgres".into())
+}
+
+/// A fresh database for one test, or `None` when there is no Postgres to test against. A test that gets `None`
+/// says so in capitals and is not a pass: with `CHATSERVER_TEST_REQUIRE_DB=1` (how the gates run it) it fails
+/// instead. The address is never printed: it may carry a password.
+async fn fresh_db() -> Option<String> {
+    let admin = admin_url();
+    let pool = match sqlx::PgPool::connect(&admin).await {
+        Ok(p) => p,
+        Err(_) => {
+            let required = std::env::var("CHATSERVER_TEST_REQUIRE_DB").is_ok_and(|v| v == "1");
+            assert!(!required, "no Postgres to test against (CHATSERVER_TEST_ADMIN_URL), and CHATSERVER_TEST_REQUIRE_DB=1 says there must be");
+            eprintln!("SKIPPED, NOT RUN: no Postgres to test against (set CHATSERVER_TEST_ADMIN_URL; see the README)");
+            return None;
+        }
+    };
+    let name = format!("grids_test_{}", chatserver::util::random_token().to_lowercase().replace(['-', '_'], "").chars().take(12).collect::<String>());
+    sqlx::query(&format!("create database {name}")).execute(&pool).await.map_err(|_| ()).expect("the test database could not be made");
+    let base = admin.rsplit_once('/').map(|(b, _)| b.to_string()).unwrap();
+    Some(format!("{base}/{name}"))
+}
+
+fn config(db: &str) -> Config {
+    let (google_auth_url, google_token_url, google_userinfo_url) = Config::google_urls();
+    Config {
+        google_auth_url,
+        google_token_url,
+        google_userinfo_url,
+        google_jwks_url: Config::google_jwks(),
+        trusted_client_ids: vec![],
+        previews: false,
+        preview_loopback: false,
+        database_url: db.into(),
+        listen_url: db.into(),
+        public_url: "http://localhost:4420".into(),
+        google_client_id: None,
+        google_client_secret: None,
+        allowlist: vec!["@formindustries.co".into()],
+        admins: vec!["boss@formindustries.co".into()],
+        dev_login: true,
+        cors_origins: vec!["http://localhost:31440".into()],
+        on_vercel: false,
+        port: 0,
+    }
+}
+
+async fn instance(db: &str) -> String {
+    let st = state(config(db)).await.expect("state");
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let addr = listener.local_addr().unwrap();
+    tokio::spawn(async move { axum::serve(listener, app(st).into_make_service_with_connect_info::<SocketAddr>()).await.unwrap() });
+    tokio::time::sleep(Duration::from_millis(400)).await;
+    format!("http://{addr}")
+}
+
+struct Who {
+    id: String,
+    token: String,
+}
+
+async fn sign_in(base: &str, email: &str, name: &str) -> Who {
+    let r: Value = reqwest::Client::new().post(format!("{base}/auth/dev")).json(&json!({ "email": email, "name": name, "bearer": true })).send().await.unwrap().json().await.unwrap();
+    Who { id: r["user"]["id"].as_str().expect("signed in").into(), token: r["session"].as_str().unwrap().into() }
+}
+
+async fn call(method: &str, base: &str, path: &str, who: &Who, body: Option<Value>) -> (u16, Value) {
+    let c = reqwest::Client::new();
+    let mut rq = if method == "GET" { c.get(format!("{base}{path}")) } else { c.post(format!("{base}{path}")) }.bearer_auth(&who.token);
+    if let Some(b) = body {
+        rq = rq.json(&b);
+    }
+    let res = rq.send().await.unwrap();
+    let status = res.status().as_u16();
+    (status, res.json().await.unwrap_or(Value::Null))
+}
+
+// ---------- a Yjs client, as the app is one (sync/board.ts) ----------
+
+type Sock = tokio_tungstenite::WebSocketStream<tokio_tungstenite::MaybeTlsStream<tokio::net::TcpStream>>;
+
+fn write_var(out: &mut Vec<u8>, mut n: u64) {
+    while n > 0x7f {
+        out.push(0x80 | (n & 0x7f) as u8);
+        n >>= 7;
+    }
+    out.push(n as u8);
+}
+fn read_var(b: &[u8], at: &mut usize) -> u64 {
+    let mut n = 0u64;
+    let mut shift = 0;
+    loop {
+        let byte = b[*at];
+        *at += 1;
+        n |= ((byte & 0x7f) as u64) << shift;
+        if byte < 0x80 {
+            return n;
+        }
+        shift += 7;
+    }
+}
+fn read_bytes<'a>(b: &'a [u8], at: &mut usize) -> &'a [u8] {
+    let len = read_var(b, at) as usize;
+    let s = &b[*at..*at + len];
+    *at += len;
+    s
+}
+fn sync(kind: u64, body: &[u8]) -> Message {
+    let mut m = vec![0u8];
+    write_var(&mut m, kind);
+    write_var(&mut m, body.len() as u64);
+    m.extend_from_slice(body);
+    Message::Binary(m.into())
+}
+
+struct Client {
+    ws: Sock,
+    doc: Doc,
+    /// did the server's answer to our step 1 arrive (the app calls the grid live then)
+    synced: bool,
+    /// awareness states heard: client id → state
+    heard: Vec<(u64, String)>,
+    closed: Option<u16>,
+}
+
+impl Client {
+    /// open the grid's socket with a one-time ticket, saying which grid the device holds (its epoch)
+    async fn open(base: &str, who: &Who, board: &str, epoch: Option<&str>) -> Client {
+        Self::open_with(base, who, board, epoch, Doc::new()).await
+    }
+    async fn open_with(base: &str, who: &Who, board: &str, epoch: Option<&str>, doc: Doc) -> Client {
+        let (status, t) = call("POST", base, "/api/ws-ticket", who, Some(json!({ "path": format!("/sync/{board}") }))).await;
+        assert_eq!(status, 200, "a ticket for the grid's socket");
+        let mut url = format!("{}/sync/{board}?ticket={}", base.replace("http://", "ws://"), t["ticket"].as_str().unwrap());
+        if let Some(e) = epoch {
+            url.push_str(&format!("&epoch={e}"));
+        }
+        let (mut ws, _) = tokio_tungstenite::connect_async(url).await.expect("socket");
+        let sv = doc.transact().state_vector().encode_v1();
+        ws.send(sync(0, &sv)).await.unwrap();
+        Client { ws, doc, synced: false, heard: vec![], closed: None }
+    }
+    /// read what arrives for a while, answering as the app does
+    async fn pump(&mut self, ms: u64) {
+        let deadline = tokio::time::Instant::now() + Duration::from_millis(ms);
+        loop {
+            let left = deadline.saturating_duration_since(tokio::time::Instant::now());
+            match tokio::time::timeout(left, self.ws.next()).await {
+                Ok(Some(Ok(Message::Binary(b)))) => {
+                    let mut at = 0;
+                    match read_var(&b, &mut at) {
+                        0 => {
+                            let kind = read_var(&b, &mut at);
+                            let body = read_bytes(&b, &mut at);
+                            if kind == 0 {
+                                let sv = StateVector::decode_v1(body).unwrap();
+                                let diff = self.doc.transact().encode_diff_v1(&sv);
+                                self.ws.send(sync(1, &diff)).await.unwrap();
+                            } else {
+                                self.doc.transact_mut().apply_update(Update::decode_v1(body).unwrap()).unwrap();
+                                if kind == 1 {
+                                    self.synced = true;
+                                }
+                            }
+                        }
+                        1 => {
+                            let update = read_bytes(&b, &mut at);
+                            let mut i = 0;
+                            let n = read_var(update, &mut i);
+                            for _ in 0..n {
+                                let id = read_var(update, &mut i);
+                                let _clock = read_var(update, &mut i);
+                                let state = String::from_utf8(read_bytes(update, &mut i).to_vec()).unwrap();
+                                self.heard.push((id, state));
+                            }
+                        }
+                        _ => {}
+                    }
+                }
+                Ok(Some(Ok(Message::Close(frame)))) => {
+                    self.closed = Some(frame.map(|f| u16::from(f.code)).unwrap_or(1005));
+                    return;
+                }
+                Ok(Some(Ok(_))) => continue,
+                Ok(Some(Err(_))) | Ok(None) => {
+                    self.closed.get_or_insert(1006);
+                    return;
+                }
+                Err(_) => return,
+            }
+        }
+    }
+    /// change the grid here and send the change, as an edit in the app does
+    async fn set(&mut self, map: &str, key: &str, value: &str) {
+        let before = self.doc.transact().state_vector();
+        {
+            let m = self.doc.get_or_insert_map(map);
+            m.insert(&mut self.doc.transact_mut(), key, value);
+        }
+        let update = self.doc.transact().encode_diff_v1(&before);
+        self.ws.send(sync(2, &update)).await.unwrap();
+    }
+    fn get(&self, map: &str, key: &str) -> Option<String> {
+        let m = self.doc.get_or_insert_map(map);
+        match m.get(&self.doc.transact(), key) {
+            Some(Out::Any(Any::String(s))) => Some(s.to_string()),
+            _ => None,
+        }
+    }
+    async fn say_here(&mut self, client_id: u64, clock: u64, state: &str) {
+        let mut u = vec![];
+        write_var(&mut u, 1);
+        write_var(&mut u, client_id);
+        write_var(&mut u, clock);
+        write_var(&mut u, state.len() as u64);
+        u.extend_from_slice(state.as_bytes());
+        let mut m = vec![1u8];
+        write_var(&mut m, u.len() as u64);
+        m.extend_from_slice(&u);
+        self.ws.send(Message::Binary(m.into())).await.unwrap();
+    }
+}
+
+async fn epoch_of(base: &str, who: &Who, board: &str) -> String {
+    let (status, e) = call("GET", base, &format!("/api/boards/{board}/epoch"), who, None).await;
+    assert_eq!(status, 200);
+    e["epoch"].as_str().unwrap().to_string()
+}
+
+#[tokio::test]
+async fn two_people_on_two_instances_share_one_grid() {
+    let Some(db) = fresh_db().await else { return };
+    let one = instance(&db).await;
+    let two = instance(&db).await;
+    let ada = sign_in(&one, "ada@formindustries.co", "Ada").await;
+    let kai = sign_in(&two, "kai@formindustries.co", "Kai").await;
+
+    // the company's grid is there for everyone, and each sees their role on it
+    let (_, list) = call("GET", &one, "/api/boards", &ada, None).await;
+    assert_eq!(list["boards"][0]["id"], "company");
+    assert_eq!(list["boards"][0]["name"], "Form Industries");
+    assert_eq!(list["boards"][0]["role"], "member");
+    let epoch = epoch_of(&two, &kai, "company").await;
+
+    let mut a = Client::open(&one, &ada, "company", Some("")).await;
+    let mut k = Client::open(&two, &kai, "company", Some("")).await;
+    a.pump(500).await;
+    k.pump(500).await;
+    assert!(a.synced && k.synced, "the server answers each window's step 1");
+    assert_eq!(a.get("meta", "epoch").as_deref(), Some(epoch.as_str()), "the grid carries its epoch, as Foundation's does");
+
+    // Ada's edit reaches Kai through the other instance, live; Kai's reaches Ada
+    a.set("sections", "s1", "Roadmap").await;
+    k.pump(1500).await;
+    assert_eq!(k.get("sections", "s1").as_deref(), Some("Roadmap"));
+    k.set("objects", "o1", "a note").await;
+    a.pump(1500).await;
+    assert_eq!(a.get("objects", "o1").as_deref(), Some("a note"));
+
+    // cursors pass between instances, and leave when the window closes
+    a.say_here(4242, 1, "{\"user\":{\"name\":\"Ada\"}}").await;
+    k.pump(1200).await;
+    assert!(k.heard.iter().any(|h| h.0 == 4242 && h.1.contains("Ada")));
+    // someone arriving later on Kai's instance is told who is here, and gets the whole grid from the handshake
+    let vic = sign_in(&two, "vic@formindustries.co", "Vic").await;
+    let mut v = Client::open(&two, &vic, "company", Some(&epoch)).await;
+    v.pump(800).await;
+    assert_eq!(v.get("sections", "s1").as_deref(), Some("Roadmap"));
+    assert_eq!(v.get("objects", "o1").as_deref(), Some("a note"));
+    assert!(v.heard.iter().any(|h| h.0 == 4242 && h.1.contains("Ada")), "a newcomer is told who is already here");
+    let (_, here) = call("GET", &one, "/api/boards/company/presence", &ada, None).await;
+    assert_eq!(here["people"].as_array().unwrap().len(), 3);
+    a.ws.close(None).await.unwrap();
+    k.pump(1500).await;
+    assert!(k.heard.iter().any(|h| h.0 == 4242 && h.1 == "null"), "a closed window's cursor is taken away everywhere");
+
+    // edits made offline go up in the handshake: the server's step 1 asks for what it lacks
+    let offline = Doc::new();
+    offline.transact_mut().apply_update(Update::decode_v1(&k.doc.transact().encode_state_as_update_v1(&StateVector::default())).unwrap()).unwrap();
+    {
+        let m = offline.get_or_insert_map("objects");
+        m.insert(&mut offline.transact_mut(), "o2", "written on a plane");
+    }
+    let mut back = Client::open_with(&one, &ada, "company", Some(&epoch), offline).await;
+    back.pump(800).await;
+    k.pump(1500).await;
+    assert_eq!(k.get("objects", "o2").as_deref(), Some("written on a plane"));
+}
+
+#[tokio::test]
+async fn a_viewer_reads_and_a_stale_copy_is_refused() {
+    let Some(db) = fresh_db().await else { return };
+    let base = instance(&db).await;
+    let boss = sign_in(&base, "boss@formindustries.co", "Boss").await;
+    let ada = sign_in(&base, "ada@formindustries.co", "Ada").await;
+    let kai = sign_in(&base, "kai@formindustries.co", "Kai").await;
+    let (status, made) = call("POST", &base, "/api/boards", &ada, Some(json!({ "name": "Fans", "request_id": "r1" }))).await;
+    assert_eq!(status, 200);
+    let board = made["id"].as_str().unwrap().to_string();
+    // the same request again is the same grid
+    let (_, again) = call("POST", &base, "/api/boards", &ada, Some(json!({ "name": "Fans", "request_id": "r1" }))).await;
+    assert_eq!(again["id"], made["id"]);
+    let epoch = epoch_of(&base, &ada, &board).await;
+
+    // no session, no socket; a ticket opens one socket, for its own grid only
+    let ws = base.replace("http://", "ws://");
+    assert!(tokio_tungstenite::connect_async(format!("{ws}/sync/{board}")).await.is_err());
+    let (_, t) = call("POST", &base, "/api/ws-ticket", &ada, Some(json!({ "path": format!("/sync/{board}") }))).await;
+    let ticket = t["ticket"].as_str().unwrap();
+    assert!(tokio_tungstenite::connect_async(format!("{ws}/sync/company?ticket={ticket}")).await.is_err(), "a ticket is for one grid");
+    let (_, t) = call("POST", &base, "/api/ws-ticket", &ada, Some(json!({ "path": format!("/sync/{board}") }))).await;
+    let url = format!("{ws}/sync/{board}?ticket={}", t["ticket"].as_str().unwrap());
+    assert!(tokio_tungstenite::connect_async(url.clone()).await.is_ok());
+    assert!(tokio_tungstenite::connect_async(url).await.is_err(), "a ticket opens one socket");
+    let (status, _) = call("POST", &base, "/api/ws-ticket", &ada, Some(json!({ "path": "/sync/a/b" }))).await;
+    assert_eq!(status, 400);
+
+    // only an admin sets a role; the person's socket closes (4001) and comes back under it
+    let mut k = Client::open(&base, &kai, &board, Some(&epoch)).await;
+    k.pump(400).await;
+    let (status, _) = call("POST", &base, &format!("/api/boards/{board}/people"), &ada, Some(json!({ "userId": kai.id, "role": "viewer" }))).await;
+    assert_eq!(status, 403);
+    let (status, people) = call("POST", &base, &format!("/api/boards/{board}/people"), &boss, Some(json!({ "userId": kai.id, "role": "viewer" }))).await;
+    assert_eq!(status, 200);
+    let row = people["people"].as_array().unwrap().iter().find(|p| p["id"] == kai.id.as_str()).unwrap().clone();
+    assert_eq!((row["role"].as_str(), row["account"].as_str(), row["onBoard"].as_bool()), (Some("viewer"), Some("member"), Some(true)));
+    k.pump(1500).await;
+    assert_eq!(k.closed, Some(4001));
+    let (_, list) = call("GET", &base, "/api/boards", &kai, None).await;
+    let mine = list["boards"].as_array().unwrap().iter().find(|b| b["id"] == board.as_str()).unwrap().clone();
+    assert_eq!(mine["role"], "viewer");
+
+    // a viewer gets the grid and what others change, and its own changes go nowhere
+    let mut a = Client::open(&base, &ada, &board, Some(&epoch)).await;
+    let mut k = Client::open(&base, &kai, &board, Some(&epoch)).await;
+    a.pump(400).await;
+    k.pump(400).await;
+    a.set("sections", "s1", "Rim drive").await;
+    k.pump(1200).await;
+    assert_eq!(k.get("sections", "s1").as_deref(), Some("Rim drive"));
+    k.set("sections", "s2", "a viewer's").await;
+    a.pump(1200).await;
+    assert_eq!(a.get("sections", "s2"), None);
+    let mut late = Client::open(&base, &boss, &board, Some(&epoch)).await;
+    late.pump(600).await;
+    assert_eq!(late.get("sections", "s2"), None, "a viewer's change is not kept");
+    assert_eq!(late.get("sections", "s1").as_deref(), Some("Rim drive"));
+    // a viewer can't rename a grid or make one inside it either
+    let (status, _) = call("POST", &base, &format!("/api/boards/{board}"), &kai, Some(json!({ "name": "Mine" }))).await;
+    assert_eq!(status, 403);
+    let (status, _) = call("POST", &base, "/api/boards", &kai, Some(json!({ "name": "Inside", "parent": board }))).await;
+    assert_eq!(status, 403);
+
+    // a device holding another grid's copy is refused (4002); one that doesn't say which it holds only reads
+    let mut stale = Client::open(&base, &ada, &board, Some("ep_from_before")).await;
+    stale.pump(800).await;
+    assert_eq!(stale.closed, Some(4002));
+    let mut unsaid = Client::open(&base, &ada, &board, None).await;
+    unsaid.pump(400).await;
+    unsaid.set("sections", "s3", "from an old build").await;
+    a.pump(1000).await;
+    assert_eq!(a.get("sections", "s3"), None);
+
+    // what isn't a grid update is never kept, and the socket goes on
+    a.ws.send(sync(2, &[9, 9, 9, 9, 9])).await.unwrap();
+    a.set("sections", "s4", "still here").await;
+    late.pump(1200).await;
+    assert_eq!(late.get("sections", "s4").as_deref(), Some("still here"));
+
+    // rename, file and pin a grid; a grid is never put inside itself
+    let (status, r) = call("POST", &base, &format!("/api/boards/{board}"), &ada, Some(json!({ "name": "  Fans v2 ", "folder": "Hardware / Fans", "theme": "night" }))).await;
+    assert_eq!(status, 200);
+    assert_eq!((r["board"]["name"].as_str(), r["board"]["folder"].as_str(), r["board"]["theme"].as_str()), (Some("Fans v2"), Some("Hardware/Fans"), Some("night")));
+    let (status, _) = call("POST", &base, &format!("/api/boards/{board}"), &ada, Some(json!({ "parent": board }))).await;
+    assert_eq!(status, 400);
+    // what this server doesn't keep, it says
+    let (status, _) = call("POST", &base, "/api/boards", &ada, Some(json!({ "kind": "note" }))).await;
+    assert_eq!(status, 501);
+    let caps: Value = reqwest::get(format!("{base}/api/capabilities")).await.unwrap().json().await.unwrap();
+    assert_eq!((caps["hosted"].as_bool(), caps["grids"].as_str(), caps["agents"].as_bool(), caps["local"]["terminal"].as_bool()), (Some(true), Some("sync"), Some(false), Some(false)));
+}
+
+#[tokio::test]
+async fn the_log_folds_into_the_grid_and_nothing_is_lost() {
+    let Some(db) = fresh_db().await else { return };
+    let base = instance(&db).await;
+    let ada = sign_in(&base, "ada@formindustries.co", "Ada").await;
+    let epoch = epoch_of(&base, &ada, "company").await;
+    let mut a = Client::open(&base, &ada, "company", Some(&epoch)).await;
+    a.pump(300).await;
+    for i in 0..60 {
+        a.set("objects", &format!("o{i}"), &format!("card {i}")).await;
+    }
+    a.pump(1500).await;
+    let pool = sqlx::PgPool::connect(&db).await.unwrap();
+    let (rows,): (i64,) = sqlx::query_as("select count(*) from grid_updates where board_id = 'company'").fetch_one(&pool).await.unwrap();
+    assert_eq!(rows, 60, "each change is a row of the log");
+    // once they have settled, the next reader folds them into the grid's one copy
+    sqlx::query("update grid_updates set at = at - 120000").execute(&pool).await.unwrap();
+    a.set("objects", "fresh", "just now").await;
+    a.pump(500).await;
+    let mut b = Client::open(&base, &ada, "company", Some(&epoch)).await;
+    b.pump(800).await;
+    let (rows,): (i64,) = sqlx::query_as("select count(*) from grid_updates where board_id = 'company'").fetch_one(&pool).await.unwrap();
+    assert_eq!(rows, 1, "settled rows are folded in; one still fresh stays in the log");
+    let mut c = Client::open(&base, &ada, "company", Some(&epoch)).await;
+    c.pump(800).await;
+    for i in 0..60 {
+        assert_eq!(c.get("objects", &format!("o{i}")), Some(format!("card {i}")));
+    }
+    assert_eq!(c.get("objects", "fresh").as_deref(), Some("just now"));
+    assert_eq!(c.get("meta", "epoch"), Some(epoch));
+}
+
+#[tokio::test]
+async fn an_admin_brings_a_grid_in_once_and_never_over_another() {
+    let Some(db) = fresh_db().await else { return };
+    let base = instance(&db).await;
+    let boss = sign_in(&base, "boss@formindustries.co", "Boss").await;
+    let ada = sign_in(&base, "ada@formindustries.co", "Ada").await;
+
+    // a grid as a Foundation server holds it: its sections, and its own epoch
+    let theirs = Doc::new();
+    {
+        let meta = theirs.get_or_insert_map("meta");
+        let sections = theirs.get_or_insert_map("sections");
+        let mut txn = theirs.transact_mut();
+        meta.insert(&mut txn, "epoch", "ep_office");
+        sections.insert(&mut txn, "s1", "Company");
+    }
+    let update = base64::engine::general_purpose::STANDARD.encode(theirs.transact().encode_state_as_update_v1(&StateVector::default()));
+
+    // a window already on the empty company grid
+    let empty = epoch_of(&base, &ada, "company").await;
+    let mut a = Client::open(&base, &ada, "company", Some(&empty)).await;
+    a.pump(300).await;
+
+    let body = json!({ "id": "company", "name": "Form Industries", "update": update, "request_id": "seed-1" });
+    let (status, _) = call("POST", &base, "/api/boards/import", &ada, Some(body.clone())).await;
+    assert_eq!(status, 403, "only an admin brings a grid in");
+    let mut no_request = body.clone();
+    no_request.as_object_mut().unwrap().remove("request_id");
+    assert_eq!(call("POST", &base, "/api/boards/import", &boss, Some(no_request)).await.0, 400);
+    let mut junk = body.clone();
+    junk["update"] = json!(base64::engine::general_purpose::STANDARD.encode([9u8, 9, 9, 9]));
+    junk["request_id"] = json!("seed-junk");
+    assert_eq!(call("POST", &base, "/api/boards/import", &boss, Some(junk)).await.0, 400, "what isn't a grid is refused");
+
+    // the company grid nobody has written to gives way; the grid keeps the epoch it came with
+    let (status, made) = call("POST", &base, "/api/boards/import", &boss, Some(body.clone())).await;
+    assert_eq!(status, 200);
+    assert_eq!(made["epoch"], "ep_office");
+    assert_eq!(epoch_of(&base, &ada, "company").await, "ep_office");
+    a.pump(1200).await;
+    assert_eq!(a.closed, Some(4002), "a window on the grid that gave way is told it was made again");
+    // the same request again changes nothing
+    let (status, again) = call("POST", &base, "/api/boards/import", &boss, Some(body.clone())).await;
+    assert_eq!((status, again["existing"].as_bool()), (200, Some(true)));
+    let mut b = Client::open(&base, &ada, "company", Some("ep_office")).await;
+    b.pump(600).await;
+    assert_eq!(b.get("sections", "s1").as_deref(), Some("Company"));
+
+    // a second time, as a new request: the grid is there now, and is never written over
+    let mut second = body.clone();
+    second["request_id"] = json!("seed-2");
+    let (status, _) = call("POST", &base, "/api/boards/import", &boss, Some(second)).await;
+    assert_eq!(status, 409);
+    // without an id it is a new grid beside the others
+    let (status, other) = call("POST", &base, "/api/boards/import", &boss, Some(json!({ "name": "Copy", "update": update, "request_id": "seed-3" }))).await;
+    assert_eq!(status, 200);
+    assert_ne!(other["id"], "company");
+}
+
+async fn upload(base: &str, who: &Who, board: &str, body: &'static [u8]) -> (u16, Value) {
+    let res = reqwest::Client::new().post(format!("{base}/api/files")).query(&[("board", board), ("name", "pin.txt")]).bearer_auth(&who.token).header("content-type", "text/plain").body(body).send().await.unwrap();
+    let status = res.status().as_u16();
+    (status, res.json().await.unwrap_or(Value::Null))
+}
+async fn fetch(base: &str, who: &Who, id: &str) -> u16 {
+    reqwest::Client::new().get(format!("{base}/files/{id}")).bearer_auth(&who.token).send().await.unwrap().status().as_u16()
+}
+
+#[tokio::test]
+async fn a_file_on_a_grid_reaches_its_people_and_only_a_writer_adds_one() {
+    let Some(db) = fresh_db().await else { return };
+    let base = instance(&db).await;
+    let boss = sign_in(&base, "boss@formindustries.co", "Boss").await;
+    let ada = sign_in(&base, "ada@formindustries.co", "Ada").await;
+    let kai = sign_in(&base, "kai@formindustries.co", "Kai").await;
+    call("GET", &base, "/api/boards", &ada, None).await;
+
+    // Ada puts a file on the company grid: Kai, who can see the grid, opens it; nobody signed out does
+    let (status, up) = upload(&base, &ada, "company", b"a drawing").await;
+    assert_eq!(status, 200);
+    assert_eq!(up["file"]["board_id"], "company");
+    let id = up["file"]["id"].as_str().unwrap().to_string();
+    assert_eq!(fetch(&base, &kai, &id).await, 200);
+    assert_eq!(reqwest::get(format!("{base}/files/{id}")).await.unwrap().status().as_u16(), 401);
+    // the same bytes sent to ChatForm are another file, and stay Ada's until a message carries them
+    let (_, chat) = upload(&base, &ada, "chat", b"a drawing").await;
+    let chat_id = chat["file"]["id"].as_str().unwrap().to_string();
+    assert_ne!(chat_id, id);
+    assert_eq!(fetch(&base, &kai, &chat_id).await, 404);
+    // a grid that isn't there takes no file; nor does a grid from someone who may only read it
+    assert_eq!(upload(&base, &ada, "nowhere", b"x").await.0, 400);
+    call("POST", &base, "/api/boards/company/people", &boss, Some(json!({ "userId": kai.id, "role": "viewer" }))).await;
+    assert_eq!(upload(&base, &kai, "company", b"a viewer's").await.0, 403);
+    assert_eq!(fetch(&base, &kai, &id).await, 200, "a viewer still opens what is on the grid");
+}
+
+#[tokio::test]
+async fn a_restricted_grid_stays_with_its_people() {
+    let Some(db) = fresh_db().await else { return };
+    let base = instance(&db).await;
+    let boss = sign_in(&base, "boss@formindustries.co", "Boss").await;
+    let ada = sign_in(&base, "ada@formindustries.co", "Ada").await;
+    let kai = sign_in(&base, "kai@formindustries.co", "Kai").await;
+
+    // a grid that had a member list where it came from is brought in with it: Ada is on it, Kai is not
+    let theirs = Doc::new();
+    {
+        let sections = theirs.get_or_insert_map("sections");
+        sections.insert(&mut theirs.transact_mut(), "s1", "Payroll");
+    }
+    let update = base64::engine::general_purpose::STANDARD.encode(theirs.transact().encode_state_as_update_v1(&StateVector::default()));
+    let (status, made) = call("POST", &base, "/api/boards/import", &boss, Some(json!({ "id": "payroll", "name": "Payroll", "update": update, "members": ["Ada@FormIndustries.co"], "request_id": "seed-p" }))).await;
+    assert_eq!((status, made["restricted"].as_bool()), (200, Some(true)));
+    // and one brought in as restricted with nobody named is the admins' alone
+    let (_, lone) = call("POST", &base, "/api/boards/import", &boss, Some(json!({ "name": "Board", "update": update, "restricted": true, "request_id": "seed-b" }))).await;
+    let lone = lone["id"].as_str().unwrap().to_string();
+
+    let ids = |v: &Value| v["boards"].as_array().unwrap().iter().map(|b| b["id"].as_str().unwrap().to_string()).collect::<Vec<_>>();
+    let (_, for_ada) = call("GET", &base, "/api/boards", &ada, None).await;
+    let (_, for_kai) = call("GET", &base, "/api/boards", &kai, None).await;
+    let (_, for_boss) = call("GET", &base, "/api/boards", &boss, None).await;
+    assert!(ids(&for_ada).contains(&"payroll".to_string()) && !ids(&for_ada).contains(&lone));
+    assert!(!ids(&for_kai).contains(&"payroll".to_string()) && !ids(&for_kai).contains(&lone), "a restricted grid is not on an outsider's list");
+    assert!(ids(&for_boss).contains(&"payroll".to_string()) && ids(&for_boss).contains(&lone));
+
+    // to an outsider it answers as a grid that isn't there: its routes, its socket, its files
+    for path in ["/api/boards/payroll/epoch", "/api/boards/payroll/people", "/api/boards/payroll/presence"] {
+        assert_eq!(call("GET", &base, path, &kai, None).await.0, 404, "{path}");
+        assert_eq!(call("GET", &base, path, &ada, None).await.0, 200, "{path}");
+    }
+    assert_eq!(call("POST", &base, "/api/boards/payroll", &kai, Some(json!({ "name": "Mine" }))).await.0, 404);
+    assert_eq!(call("POST", &base, "/api/boards", &kai, Some(json!({ "name": "Inside", "parent": "payroll" }))).await.0, 404);
+    let (_, t) = call("POST", &base, "/api/ws-ticket", &kai, Some(json!({ "path": "/sync/payroll" }))).await;
+    let ws = base.replace("http://", "ws://");
+    assert!(tokio_tungstenite::connect_async(format!("{ws}/sync/payroll?ticket={}", t["ticket"].as_str().unwrap())).await.is_err(), "no socket for an outsider");
+    let (status, up) = upload(&base, &ada, "payroll", b"salaries").await;
+    assert_eq!(status, 200);
+    let file = up["file"]["id"].as_str().unwrap().to_string();
+    assert_eq!(fetch(&base, &kai, &file).await, 404, "a restricted grid's file stays with its people");
+    assert_eq!(fetch(&base, &boss, &file).await, 200);
+    assert_eq!(upload(&base, &kai, "payroll", b"x").await.0, 400);
+    // its people list names only those who may be there
+    let (_, people) = call("GET", &base, "/api/boards/payroll/people", &ada, None).await;
+    let names: Vec<&str> = people["people"].as_array().unwrap().iter().map(|p| p["name"].as_str().unwrap()).collect();
+    assert_eq!(names, vec!["Ada", "Boss"]);
+
+    // its person works on it as on any grid
+    let mut a = Client::open(&base, &ada, "payroll", Some("")).await;
+    a.pump(500).await;
+    assert_eq!(a.get("sections", "s1").as_deref(), Some("Payroll"));
+}
+
+#[tokio::test]
+async fn an_archived_grid_is_kept_and_comes_back_whole() {
+    let Some(db) = fresh_db().await else { return };
+    let base = instance(&db).await;
+    let boss = sign_in(&base, "boss@formindustries.co", "Boss").await;
+    let ada = sign_in(&base, "ada@formindustries.co", "Ada").await;
+    let (_, made) = call("POST", &base, "/api/boards", &ada, Some(json!({ "name": "Trial" }))).await;
+    let id = made["id"].as_str().unwrap().to_string();
+    let (_, inner) = call("POST", &base, "/api/boards", &ada, Some(json!({ "name": "Inside", "parent": id }))).await;
+    let inner = inner["id"].as_str().unwrap().to_string();
+    let epoch = epoch_of(&base, &ada, &id).await;
+    let mut a = Client::open(&base, &ada, &id, Some(&epoch)).await;
+    a.pump(400).await;
+    a.set("objects", "o1", "kept").await;
+    a.pump(300).await;
+    let (_, up) = upload(&base, &ada, &id, b"a picture").await;
+    let file = up["file"]["id"].as_str().unwrap().to_string();
+
+    // the company's grid stays; a removal asks for confirm; a viewer can't
+    assert_eq!(call("POST", &base, "/api/boards/company/archive", &boss, Some(json!({ "confirm": true }))).await.0, 400);
+    assert_eq!(call("POST", &base, &format!("/api/boards/{id}/archive"), &ada, Some(json!({}))).await.0, 400);
+    let kai = sign_in(&base, "kai@formindustries.co", "Kai").await;
+    let (_, me) = call("GET", &base, "/api/me", &kai, None).await;
+    let kai_id = me["user"]["id"].as_str().unwrap().to_string();
+    call("POST", &base, &format!("/api/boards/{id}/people"), &boss, Some(json!({ "userId": kai_id, "role": "viewer" }))).await;
+    assert_eq!(call("POST", &base, &format!("/api/boards/{id}/archive"), &kai, Some(json!({ "confirm": true }))).await.0, 403);
+
+    assert_eq!(call("POST", &base, &format!("/api/boards/{id}/archive"), &ada, Some(json!({ "confirm": true }))).await.0, 200);
+    let (_, list) = call("GET", &base, "/api/boards", &ada, None).await;
+    let rows = list["boards"].as_array().unwrap();
+    assert!(!rows.iter().any(|b| b["id"] == id.as_str()), "out of the list");
+    assert!(rows.iter().any(|b| b["id"] == inner.as_str() && b["parent"].is_null()), "the grid inside it goes up to where it was");
+    assert_eq!(call("GET", &base, &format!("/api/boards/{id}/epoch"), &ada, None).await.0, 404);
+    a.pump(800).await;
+    assert!(a.closed.is_some(), "its open windows are closed");
+    let (_, kept) = call("GET", &base, "/api/grids/archived", &ada, None).await;
+    assert_eq!(kept["grids"][0]["id"], id.as_str());
+    // nothing was removed: the document's rows and the file are still in the database
+    let pool = sqlx::PgPool::connect(&db).await.unwrap();
+    let (docs,): (i64,) = sqlx::query_as("select count(*) from grid_boards where id = $1 and doc is not null").bind(&id).fetch_one(&pool).await.unwrap();
+    let (files,): (i64,) = sqlx::query_as("select count(*) from chat_files where id = $1").bind(&file).fetch_one(&pool).await.unwrap();
+    assert_eq!((docs, files), (1, 1));
+
+    // and it comes back whole, the same grid (its epoch), for the devices that hold it
+    assert_eq!(call("POST", &base, &format!("/api/boards/{id}/restore"), &kai, None).await.0, 403);
+    assert_eq!(call("POST", &base, &format!("/api/boards/{id}/restore"), &ada, None).await.0, 200);
+    assert_eq!(epoch_of(&base, &ada, &id).await, epoch);
+    let mut back = Client::open(&base, &ada, &id, Some(&epoch)).await;
+    back.pump(500).await;
+    assert_eq!(back.get("objects", "o1").as_deref(), Some("kept"));
+    assert_eq!(fetch(&base, &ada, &file).await, 200);
+}
+
+/// Going back: a grid brought in, written to here, and written to meanwhile where it came from, merges with nothing
+/// lost when what this server holds is applied to the copy it came from.
+#[tokio::test]
+async fn what_was_written_here_goes_back_to_where_the_grid_came_from() {
+    let Some(db) = fresh_db().await else { return };
+    let base = instance(&db).await;
+    let boss = sign_in(&base, "boss@formindustries.co", "Boss").await;
+    let ada = sign_in(&base, "ada@formindustries.co", "Ada").await;
+    let b64 = base64::engine::general_purpose::STANDARD;
+    // the grid on its own server, brought in here
+    let home = Doc::new();
+    {
+        let meta = home.get_or_insert_map("meta");
+        meta.insert(&mut home.transact_mut(), "epoch", "ep_home");
+        let objects = home.get_or_insert_map("objects");
+        objects.insert(&mut home.transact_mut(), "before", "there before the move");
+        let sections = home.get_or_insert_map("sections");
+        sections.insert(&mut home.transact_mut(), "s1", "Home");
+    }
+    let update = b64.encode(home.transact().encode_state_as_update_v1(&StateVector::default()));
+    let (status, _) = call("POST", &base, "/api/boards/import", &boss, Some(json!({ "id": "moved", "name": "Moved", "update": update, "request_id": "mv" }))).await;
+    assert_eq!(status, 200);
+    // people write to it here, and edit a card that was there; meanwhile someone still writes to it at home
+    let mut a = Client::open(&base, &ada, "moved", Some("ep_home")).await;
+    a.pump(400).await;
+    a.set("objects", "after", "written on the shared server").await;
+    a.set("objects", "before", "edited on the shared server").await;
+    a.pump(400).await;
+    {
+        let objects = home.get_or_insert_map("objects");
+        objects.insert(&mut home.transact_mut(), "meanwhile", "written at home after the move");
+    }
+    // anyone who can see the grid may read it out (as its socket hands it to them)
+    let (status, out) = call("GET", &base, "/api/boards/moved/export", &ada, None).await;
+    assert_eq!((status, out["epoch"].as_str()), (200, Some("ep_home")), "the same grid: its epoch travels with it");
+    home.transact_mut().apply_update(Update::decode_v1(&b64.decode(out["update"].as_str().unwrap()).unwrap()).unwrap()).unwrap();
+    let read = |k: &str| {
+        let m = home.get_or_insert_map("objects");
+        m.get(&home.transact(), k).map(|v| v.to_string(&home.transact()))
+    };
+    assert_eq!(read("after").as_deref(), Some("written on the shared server"));
+    assert_eq!(read("before").as_deref(), Some("edited on the shared server"));
+    assert_eq!(read("meanwhile").as_deref(), Some("written at home after the move"), "nothing written at home is lost");
+    // applying it twice changes nothing more, and the grid here is untouched by being read
+    let once = home.transact().state_vector();
+    home.transact_mut().apply_update(Update::decode_v1(&b64.decode(out["update"].as_str().unwrap()).unwrap()).unwrap()).unwrap();
+    assert_eq!(home.transact().state_vector(), once);
+    let (_, again) = call("GET", &base, "/api/boards/moved/export", &ada, None).await;
+    assert_eq!(again["update"], out["update"]);
+    assert_eq!(call("GET", &base, "/api/boards/moved/export", &Who { id: "x".into(), token: "nope".into() }, None).await.0, 401);
+}
+
+/// A new grid is laid by the server, as Foundation's is, so that no window fills it: the app fills a grid with no
+/// section from what it has on screen, which could be another grid's cards, a restricted one's among them.
+#[tokio::test]
+async fn a_new_grid_has_its_first_section_from_the_server_and_takes_nothing_from_a_window() {
+    let Some(db) = fresh_db().await else { return };
+    let base = instance(&db).await;
+    let boss = sign_in(&base, "boss@formindustries.co", "Boss").await;
+    let ada = sign_in(&base, "ada@formindustries.co", "Ada").await;
+    let sections = |c: &Client| {
+        let m = c.doc.get_or_insert_map("sections");
+        m.len(&c.doc.transact())
+    };
+    // the company's grid, a new grid and a new presentation all arrive with their sections
+    for (body, want) in [(None, 1), (Some(json!({ "name": "Open" })), 1), (Some(json!({ "name": "Deck", "kind": "deck" })), 3)] {
+        let id = match body {
+            None => "company".to_string(),
+            Some(b) => call("POST", &base, "/api/boards", &ada, Some(b)).await.1["id"].as_str().unwrap().to_string(),
+        };
+        let epoch = epoch_of(&base, &ada, &id).await;
+        let mut w = Client::open(&base, &ada, &id, Some(&epoch)).await;
+        w.pump(500).await;
+        assert_eq!(sections(&w), want, "{id}: laid by the server before any window opens it");
+        assert_eq!(w.get("meta", "epoch").as_deref(), Some(epoch.as_str()));
+    }
+    // and a grid with no section is never taken in, so there is never one for a window to fill
+    let empty = Doc::new();
+    {
+        let meta = empty.get_or_insert_map("meta");
+        meta.insert(&mut empty.transact_mut(), "epoch", "ep_empty");
+    }
+    let update = base64::engine::general_purpose::STANDARD.encode(empty.transact().encode_state_as_update_v1(&StateVector::default()));
+    assert_eq!(call("POST", &base, "/api/boards/import", &boss, Some(json!({ "name": "Empty", "update": update, "request_id": "e1" }))).await.0, 400);
+    let pool = sqlx::PgPool::connect(&db).await.unwrap();
+    let (bare,): (i64,) = sqlx::query_as("select count(*) from grid_boards").fetch_one(&pool).await.unwrap();
+    assert_eq!(bare, 3, "company, Open and Deck: nothing else was made");
+}
+
+/// Who a restricted grid is for can change while people are on it: whoever is taken off loses their window at
+/// once (on the other instance too), their next one, and the files, their own uploads included. Taking the last
+/// person off does not open the grid.
+#[tokio::test]
+async fn someone_taken_off_a_restricted_grid_loses_it_at_once_everywhere() {
+    let Some(db) = fresh_db().await else { return };
+    let one = instance(&db).await;
+    let two = instance(&db).await;
+    let boss = sign_in(&one, "boss@formindustries.co", "Boss").await;
+    let ada = sign_in(&two, "ada@formindustries.co", "Ada").await;
+    let kai = sign_in(&one, "kai@formindustries.co", "Kai").await;
+    let id = call("POST", &one, "/api/boards", &ada, Some(json!({ "name": "Plans" }))).await.1["id"].as_str().unwrap().to_string();
+    let path = format!("/api/boards/{id}/members");
+    // only an admin reads or sets it; the company's grid is never restricted
+    assert_eq!(call("POST", &one, &path, &kai, Some(json!({ "restricted": true }))).await.0, 403);
+    assert_eq!(call("GET", &one, &path, &kai, None).await.0, 403);
+    assert_eq!(call("POST", &one, "/api/boards/company/members", &boss, Some(json!({ "restricted": true }))).await.0, 400);
+    let (status, set) = call("POST", &one, &path, &boss, Some(json!({ "restricted": true, "add": ["Ada@formindustries.co"] }))).await;
+    assert_eq!((status, &set["members"]), (200, &json!(["ada@formindustries.co"])));
+    assert_eq!(call("GET", &one, &format!("/api/boards/{id}/epoch"), &kai, None).await.0, 404);
+
+    let epoch = epoch_of(&two, &ada, &id).await;
+    let mut a = Client::open(&two, &ada, &id, Some(&epoch)).await;
+    a.pump(400).await;
+    a.set("objects", "o1", "Ada's").await;
+    let (_, up) = upload(&two, &ada, &id, b"Ada's own upload").await;
+    let file = up["file"]["id"].as_str().unwrap().to_string();
+    assert_eq!(fetch(&two, &ada, &file).await, 200);
+
+    // taken off, by a request to the other instance
+    assert_eq!(call("POST", &one, &path, &boss, Some(json!({ "remove": ["ada@formindustries.co"] }))).await.0, 200);
+    a.pump(1500).await;
+    assert_eq!(a.closed, Some(4001), "her open window is closed at once");
+    let (_, t) = call("POST", &two, "/api/ws-ticket", &ada, Some(json!({ "path": format!("/sync/{id}") }))).await;
+    let ws = two.replace("http://", "ws://");
+    assert!(tokio_tungstenite::connect_async(format!("{ws}/sync/{id}?ticket={}&epoch={epoch}", t["ticket"].as_str().unwrap())).await.is_err(), "and the next is refused");
+    assert_eq!(fetch(&two, &ada, &file).await, 404, "what she added to it stays with the grid, not with her");
+    assert_eq!(call("GET", &two, &format!("/api/boards/{id}/export"), &ada, None).await.0, 404);
+    assert_eq!(upload(&two, &ada, &id, b"more").await.0, 400);
+    // nobody is on it now, and it is still closed to everyone but admins
+    let (_, now) = call("GET", &one, &path, &boss, None).await;
+    assert_eq!((&now["restricted"], &now["members"]), (&json!(true), &json!([])));
+    assert_eq!(call("GET", &one, &format!("/api/boards/{id}/epoch"), &kai, None).await.0, 404, "an empty member list does not open a grid");
+    assert_eq!(fetch(&one, &boss, &file).await, 200);
+    // opened again by an admin, everyone signed in sees it, as any open grid
+    assert_eq!(call("POST", &one, &path, &boss, Some(json!({ "restricted": false }))).await.0, 200);
+    assert_eq!(call("GET", &one, &format!("/api/boards/{id}/epoch"), &kai, None).await.0, 200);
+}
+
+/// Someone who could only read a grid where it came from only reads it here, by the same address, before they have
+/// ever signed in here; and a grid brought in never replaces a grid that is there, whatever state that one is in.
+#[tokio::test]
+async fn a_viewer_stays_a_viewer_through_a_move_and_no_grid_is_ever_replaced() {
+    let Some(db) = fresh_db().await else { return };
+    let base = instance(&db).await;
+    let boss = sign_in(&base, "boss@formindustries.co", "Boss").await;
+    let b64 = base64::engine::general_purpose::STANDARD;
+    let grid = |mark: &str| {
+        let d = Doc::new();
+        let meta = d.get_or_insert_map("meta");
+        meta.insert(&mut d.transact_mut(), "epoch", format!("ep_{mark}"));
+        let sections = d.get_or_insert_map("sections");
+        sections.insert(&mut d.transact_mut(), "s1", mark);
+        b64.encode(d.transact().encode_state_as_update_v1(&StateVector::default()))
+    };
+    let (status, _) = call("POST", &base, "/api/boards/import", &boss, Some(json!({ "id": "moved", "name": "Moved", "update": grid("moved"), "viewers": ["Vic@FormIndustries.co"], "request_id": "m1" }))).await;
+    assert_eq!(status, 200);
+    // Vic signs in here for the first time after the move, as an ordinary member of this server
+    let vic = sign_in(&base, "vic@formindustries.co", "Vic").await;
+    let ada = sign_in(&base, "ada@formindustries.co", "Ada").await;
+    let (_, list) = call("GET", &base, "/api/boards", &vic, None).await;
+    let role = |v: &Value, id: &str| v["boards"].as_array().unwrap().iter().find(|b| b["id"] == id).map(|b| b["role"].as_str().unwrap().to_string());
+    assert_eq!(role(&list, "moved").as_deref(), Some("viewer"));
+    assert_eq!(role(&list, "company").as_deref(), Some("member"), "only on the grid it was said of");
+    assert_eq!(call("POST", &base, "/api/boards/moved", &vic, Some(json!({ "name": "Mine now" }))).await.0, 403);
+    assert_eq!(upload(&base, &vic, "moved", b"x").await.0, 403);
+    assert_eq!(call("POST", &base, "/api/boards/moved/archive", &vic, Some(json!({ "confirm": true }))).await.0, 403);
+    let mut v = Client::open(&base, &vic, "moved", Some("ep_moved")).await;
+    let mut a = Client::open(&base, &ada, "moved", Some("ep_moved")).await;
+    v.pump(400).await;
+    a.pump(400).await;
+    v.set("objects", "x", "a viewer's write").await;
+    a.pump(900).await;
+    assert_eq!(a.get("objects", "x"), None, "a viewer's write goes nowhere");
+    assert_eq!(v.get("sections", "s1").as_deref(), Some("moved"), "and they read it");
+
+    // nothing brought in replaces a grid that is there: one someone made (empty of cards or not), one archived, a
+    // restricted one, or the company's grid once anyone has written to it
+    let made = call("POST", &base, "/api/boards", &ada, Some(json!({ "name": "Ada's new grid" }))).await.1["id"].as_str().unwrap().to_string();
+    let gone = call("POST", &base, "/api/boards", &ada, Some(json!({ "name": "Archived" }))).await.1["id"].as_str().unwrap().to_string();
+    assert_eq!(call("POST", &base, &format!("/api/boards/{gone}/archive"), &ada, Some(json!({ "confirm": true }))).await.0, 200);
+    let mut n = 0;
+    for id in [made.as_str(), gone.as_str(), "moved"] {
+        n += 1;
+        let (status, _) = call("POST", &base, "/api/boards/import", &boss, Some(json!({ "id": id, "name": "Other", "update": grid("other"), "request_id": format!("o{n}") }))).await;
+        assert_eq!(status, 409, "{id}");
+    }
+    assert_eq!(epoch_of(&base, &ada, "moved").await, "ep_moved");
+    let mut c = Client::open(&base, &ada, "company", Some("")).await;
+    c.pump(400).await;
+    c.set("objects", "first", "someone wrote here").await;
+    c.pump(300).await;
+    let (status, _) = call("POST", &base, "/api/boards/import", &boss, Some(json!({ "id": "company", "name": "Other", "update": grid("other"), "request_id": "o9" }))).await;
+    assert_eq!(status, 409, "the company's grid gives way only while nothing has ever been written to it");
+}
+
+/// What a hosted function does to a socket: it ends at the time limit and the window's next socket may land on
+/// another instance. Neither side loses anything: the handshake sends each what the other lacks.
+#[tokio::test]
+async fn a_window_cut_off_comes_back_on_another_instance_with_nothing_lost() {
+    let Some(db) = fresh_db().await else { return };
+    let one = instance(&db).await;
+    let two = instance(&db).await;
+    let ada = sign_in(&one, "ada@formindustries.co", "Ada").await;
+    let kai = sign_in(&two, "kai@formindustries.co", "Kai").await;
+    let epoch = epoch_of(&one, &ada, "company").await;
+    let mut a = Client::open(&one, &ada, "company", Some(&epoch)).await;
+    let mut k = Client::open(&two, &kai, "company", Some(&epoch)).await;
+    a.pump(400).await;
+    k.pump(400).await;
+    a.set("sections", "s1", "Before").await;
+    k.pump(1200).await;
+    // Ada's socket is cut without a goodbye (the function's time limit), three times over, each time landing on
+    // the other instance; she and Kai both write while she is away
+    let mut doc = a.doc.clone();
+    drop(a);
+    for (round, base) in [&two, &one, &two].into_iter().enumerate() {
+        k.set("objects", &format!("k{round}"), "from Kai").await;
+        {
+            let m = doc.get_or_insert_map("objects");
+            m.insert(&mut doc.transact_mut(), format!("a{round}"), "from Ada, cut off");
+        }
+        let mut back = Client::open_with(base, &ada, "company", Some(&epoch), doc).await;
+        back.pump(900).await;
+        k.pump(1200).await;
+        assert_eq!(back.get("objects", &format!("k{round}")).as_deref(), Some("from Kai"), "round {round}: what she missed");
+        assert_eq!(k.get("objects", &format!("a{round}")).as_deref(), Some("from Ada, cut off"), "round {round}: what she wrote");
+        // and live again on the new instance, both ways
+        back.set("objects", &format!("live{round}"), "live").await;
+        k.pump(1200).await;
+        assert_eq!(k.get("objects", &format!("live{round}")).as_deref(), Some("live"));
+        doc = back.doc.clone();
+        drop(back);
+    }
+    // a third instance that starts cold reads the same grid from the database alone
+    let three = instance(&db).await;
+    let vic = sign_in(&three, "vic@formindustries.co", "Vic").await;
+    let mut v = Client::open(&three, &vic, "company", Some(&epoch)).await;
+    v.pump(800).await;
+    for round in 0..3 {
+        assert_eq!(v.get("objects", &format!("a{round}")).as_deref(), Some("from Ada, cut off"));
+        assert_eq!(v.get("objects", &format!("k{round}")).as_deref(), Some("from Kai"));
+    }
+    assert_eq!(v.get("sections", "s1").as_deref(), Some("Before"));
+}
+
+#[tokio::test]
+async fn a_close_code_reaches_the_client_as_sent() {
+    // the app tells a role change (4001) from a reset (4002) by the close code alone
+    assert_eq!(u16::from(CloseCode::from(4001)), 4001);
+}

@@ -30,6 +30,11 @@ export function ServerAboutView({ info, current, now, app = CLIENT_DESCRIBE, onR
       <p className="server-switch-lede">
         {servesLine(info.serves)} Conversations are kept on this server.
       </p>
+      {info.limits && (
+        <p className="server-switch-lede" data-limits>
+          {info.limits}
+        </p>
+      )}
       <dl className="server-facts">
         <dt>Address</dt>
         <dd>

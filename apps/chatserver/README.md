@@ -27,6 +27,10 @@ browsers / the Foundation app ──▶ https://<project>.vercel.app   (vercel.j
                                         └─ uploaded files' bytes too (a function has no disk)
 ```
 
+- **Grids** (2026-12-14): the same server keeps and syncs grids, so the app can use it as its Foundation server
+  for shared work. Routes, the socket, the rules it keeps, where to plug in and what it leaves out are in
+  [`docs/shared-grids.md`](../../docs/shared-grids.md). Code: `src/grids.rs`; tests: `tests/grids.rs`,
+  `tests/grids.mjs`. Built and tested locally; not deployed.
 - **A socket lives on one instance and closes at the function's time limit** (300 s on Hobby; up to 800 s on Pro,
   set by `maxDuration`). ChatForm's client reconnects and catches up, as after any drop.
 - **Live across instances** goes through Postgres `LISTEN/NOTIFY` on a direct connection (`DATABASE_URL_UNPOOLED`;

@@ -108,6 +108,15 @@
   ],
   "cards": [
     {
+      "id": "vercel-grids",
+      "title": "Share grids on the team's Vercel server, and try it on a preview before anyone switches",
+      "kind": "plan",
+      "milestone": "hosted",
+      "area": "server",
+      "status": "review",
+      "body": "The team's ChatForm server (apps/chatserver) keeps and syncs grids over Foundation's own wire, so the app can use it as its Foundation server: the list, a new grid, rename, per-grid roles, restricted grids, presence, files (4 MB) and an admin's one-time import (scripts/seed-chatserver.mjs). The app lists it first under Company servers and says what a share-only server leaves out. Checked locally: cargo test (two instances on one Postgres, sockets cut off and returning on another instance), the app's own yjs against it, and the app in a browser. Not deployed, and not checked on Vercel (its Rust runtime and WebSockets are beta). A person's: a preview deployment with its own database and a run of tests/grids.mjs against it past one time limit; then the deploy, bringing the Form Industries grid in, and each person pressing Use. docs/shared-grids.md."
+    },
+    {
       "id": "grid-meetings",
       "title": "Meet in a section, invite the team, move video with the cursor and replay the call",
       "kind": "plan",

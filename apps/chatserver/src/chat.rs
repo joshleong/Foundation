@@ -352,7 +352,7 @@ pub async fn home(State(st): State<St>) -> Response {
 
 pub async fn health(State(st): State<St>) -> Json<Value> {
     let db = sqlx::query("select 1").execute(&st.db).await.is_ok();
-    Json(json!({ "ok": db, "name": "ChatForm", "server": "chatform-rust", "version": env!("CARGO_PKG_VERSION"), "database": db, "listening": st.hub.listening(), "serves": ["chat"] }))
+    Json(json!({ "ok": db, "name": "ChatForm", "server": "chatform-rust", "version": env!("CARGO_PKG_VERSION"), "database": db, "listening": st.hub.listening(), "serves": ["chat", "grids"] }))
 }
 
 /// GET /api/chat: the channels this person can see, everyone, and who is online

@@ -13,6 +13,8 @@ export interface ServerInfo {
   /** where the asker is, seen from the server */
   you: "this-computer" | "network" | "elsewhere";
   serves: string[];
+  /** what this server leaves out, in its own words (a server that shares grids and ChatForm only: apps/chatserver) */
+  limits?: string;
   signIn: { google: boolean; invite: boolean; email: boolean };
   secure: boolean;
   // signed in
