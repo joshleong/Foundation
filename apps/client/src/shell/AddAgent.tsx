@@ -77,7 +77,7 @@ export const KINDS: Array<{ id: KindId; label: string; line: string; what: strin
   { id: "openai", label: "ChatGPT", provider: "chatgpt", line: "OpenAI's API", what: "OpenAI's models, run by Foundation on OpenAI's API. A key an admin stores here pays." },
   { id: "gemini", label: "Gemini", provider: "gemini", line: "Google's Gemini API", what: "Google's Gemini, run by Foundation on the Gemini API. A key an admin stores here pays." },
   { id: "kimi", label: "Kimi", provider: "kimi", line: "Moonshot's API", what: "Moonshot's Kimi, run by Foundation on Moonshot's API. A key an admin stores here pays." },
-  { id: "amazon", label: "Amazon", provider: "amazon", line: "Bedrock's open models", what: "Amazon's open-weight models, run by Foundation on Amazon Bedrock's API. A Bedrock key an admin stores here pays." },
+  { id: "amazon", label: "Amazon", provider: "amazon", line: "Bedrock's open models", what: "Ergo, Amazon's open-weight model, run by Foundation on Amazon Bedrock's API. A Bedrock key an admin stores here pays." },
   { id: "t3", label: "A T3 session", line: "A program on this computer", what: "A program on this computer (Claude Code, Codex, Antigravity or a local model), run by T3 Code in a session Foundation starts. Whatever that program is signed in to or keyed with pays." },
 ];
 

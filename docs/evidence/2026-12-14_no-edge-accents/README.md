@@ -1,4 +1,4 @@
-# No edge accents, and an agent's halo (2026-12-14, SPEC §0.78)
+# No edge accents, and an agent's halo (2026-12-14, SPEC §0.79)
 
 Chromium, 1600 × 1000, day and night.
 

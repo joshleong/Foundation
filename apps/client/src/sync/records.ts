@@ -7,10 +7,10 @@
  * moving or renaming a section never drops them. Fields the client owns are written from the store
  * alone (a host or parent removed here is removed there too); `virtual` is local and never written.
  */
-import { keepUnknown, sectionLayoutFrom, type GridTracks, type SectionDoc, type SectionLayout } from "@foundation/protocol";
+import { keepUnknown, sectionLayoutFrom, sectionModeFields, sectionModeFrom, type GridTracks, type SectionDoc, type SectionLayout } from "@foundation/protocol";
 
 /** the section fields the client writes from its own model */
-const OWNED = ["id", "name", "c0", "r0", "c1", "r1", "host", "parent", "grid", "virtual", "free", "layout", "archived", "archivedAt"] as const;
+const OWNED = ["id", "name", "c0", "r0", "c1", "r1", "host", "parent", "grid", "virtual", "free", "mode", "layout", "archived", "archivedAt"] as const;
 
 export interface SectionLike {
   id: string;
@@ -22,7 +22,8 @@ export interface SectionLike {
   host?: string;
   parent?: string;
   virtual?: boolean;
-  free?: boolean;
+  /** flow or free; unset is grid (protocol SectionDoc.mode; the document's `free` is its copy for older builds) */
+  mode?: "flow" | "free";
   layout?: SectionLayout;
   /** off the grid with every card kept (protocol SectionDoc.archived); restored, both go */
   archived?: true;
@@ -34,7 +35,7 @@ export function toSectionDoc(s: SectionLike, grid?: GridTracks): SectionDoc {
   if (s.host) doc.host = s.host;
   if (s.parent) doc.parent = s.parent;
   if (grid) doc.grid = grid;
-  if (s.free) doc.free = true;
+  Object.assign(doc, sectionModeFields(sectionModeFrom(s)));
   const layout = sectionLayoutFrom(s.layout);
   if (layout) doc.layout = layout;
   if (s.archived) {

@@ -60,6 +60,7 @@ import {
   type Port,
 } from "@foundation/protocol";
 import { cadLinked, type CadFeed } from "@foundation/protocol";
+import { SECTION_MODES, sectionModeFields, sectionModeFrom } from "@foundation/protocol";
 import { CHECKLIST_H, CHECKLIST_W, NODE_H, NODE_W, REVIEW_H, REVIEW_W, SECTION_COLLECT_PORT, TOOL_H, TOOL_W } from "@foundation/protocol";
 import { editBoard, getBoard, listBoards } from "./boards.ts";
 import { canSeeBoard } from "./members.ts";
@@ -2161,21 +2162,52 @@ export const TOOLS: BoardTool[] = [
   def({
     name: "arrange_section",
     description:
-      "Organize a section: its cards flow left to right, top to bottom, in the order given (ids; cards not named keep their order after them). Floating cards are docked into the flow. Use it to tidy a section after adding to it, or to put related cards side by side.",
-    schema: z.object({ section: z.string(), order: z.array(z.string()).optional(), request_id: z.string().optional() }),
+      "Organize a section: its cards flow left to right, top to bottom, in the order given (ids; cards not named keep their order after them). Floating cards are docked into the flow. Use it to tidy a section after adding to it, or to put related cards side by side. `mode` sets how the section shows its cards: grid (cells, cards move out of each other's way), flow (cards wrap like a page and the section scrolls: for a long read, a feed, a list of cards) or free (each stands where a person put it). In a flow section `pin_right` and `pin_left` (card ids) stand cards at that edge, the section's height, while the rest scrolls: a conversation or a reference beside what is read. `unpin` (ids) puts them back among the others.",
+    schema: z.object({
+      section: z.string(),
+      order: z.array(z.string()).optional(),
+      mode: z.enum(SECTION_MODES).optional(),
+      pin_left: z.array(z.string()).max(4).optional(),
+      pin_right: z.array(z.string()).max(4).optional(),
+      unpin: z.array(z.string()).max(8).optional(),
+      request_id: z.string().optional(),
+    }),
     write: true,
-    run: (ctx, { section, order = [] }) => {
+    run: (ctx, { section, order = [], mode, pin_left = [], pin_right = [], unpin = [] }) => {
       const n = editBoard(ctx.boardId, "agent", (doc) => {
         const sec = findSection(doc, section);
         if (!sec) throw new Error(`no section “${section}”`);
         const m = boardMaps(doc);
+        // its mode (protocol layout.ts): one field, with the copy older builds read kept in step
+        const now = mode ?? sectionModeFrom(sec);
+        if (mode && mode !== sectionModeFrom(sec)) {
+          if (sec.host) throw new HttpError(400, "An app fills that section: it has no mode of its own");
+          const { mode: _mode, free: _free, ...rest } = sec;
+          m.sections.set(sec.id, { ...rest, ...sectionModeFields(mode) });
+        }
+        // a card is pinned to a side only in a Flow section, and only a card of this section
+        const pins = new Map<string, "left" | "right" | null>([...unpin.map((id) => [id, null] as const), ...pin_left.map((id) => [id, "left"] as const), ...pin_right.map((id) => [id, "right"] as const)]);
+        if ([...pins.values()].some(Boolean) && now !== "flow") throw new HttpError(400, "A card is pinned to a side only in a flow section: pass mode: \"flow\" with it");
+        for (const id of pins.keys()) {
+          const o = m.objects.get(id);
+          if (!o || o.sectionId !== sec.id || o.id === sec.host) throw new HttpError(404, `no card ${id} in “${sec.name}”`);
+        }
+        for (const o of [...m.objects.values()]) {
+          if (o.sectionId !== sec.id || o.id === sec.host) continue;
+          const side = pins.has(o.id) ? pins.get(o.id) : now === "flow" ? (o.side ?? null) : null;
+          if ((o.side ?? null) === side) continue;
+          const { side: _side, ...rest } = o;
+          m.objects.set(o.id, (side ? { ...rest, side, float: false } : rest) as never);
+        }
         const cards = [...m.objects.values()].filter((o) => o.sectionId === sec.id && o.id !== sec.host);
         // the flow is ordered by bornAt: hand the same times out again in the new order (no new times, so nothing re-arrives)
         const times = cards.map((o) => o.bornAt).sort((a, b) => a - b);
         const rank = (id: string) => (order.indexOf(id) >= 0 ? order.indexOf(id) : order.length);
         const sorted = [...cards].sort((a, b) => rank(a.id) - rank(b.id) || a.bornAt - b.bornAt);
         sorted.forEach((o, i) => {
-          if (o.bornAt !== times[i] || o.float) m.objects.set(o.id, { ...o, bornAt: times[i], float: false } as never);
+          // an order given is the order: a place a person carried a card to (flowAt) gives way to it
+          const { flowAt, ...rest } = o;
+          if (o.bornAt !== times[i] || o.float || (order.length && flowAt !== undefined)) m.objects.set(o.id, { ...(order.length ? rest : o), bornAt: times[i], float: false } as never);
         });
         return sorted.length;
       });

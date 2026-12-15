@@ -88,7 +88,7 @@ export function runsSentence(kind: AgentKind, t3?: { service: string }): string 
     case "kimi-api":
       return "Foundation's own agent on Moonshot's Kimi API, paid by the Moonshot key an admin stored.";
     case "amazon-api":
-      return "Foundation's own agent on Amazon Bedrock (its open-weight models), paid by the Bedrock key an admin stored.";
+      return "Foundation's own agent on Amazon Bedrock (Ergo, Amazon's open-weight model), paid by the Bedrock key an admin stored.";
     case "t3":
       return `A T3 session on this computer, through ${t3?.service ?? "the agent T3 runs"}.`;
   }

@@ -5,7 +5,7 @@
  * primitive: the cards drawn in an ObjectFrame (notes, texts, pictures, videos, piles, panels, CAD), tables
  * (TableView) and maps (MapView). In a Free section a card picked up comes to the front instead.
  */
-import { CONTENT_PAD, dropInGrid, effectivePos, getObject, getState, gridTargetAt, inGrid, raiseCard, sectionById, setFlowCarry, stackAimAt } from "../state/store";
+import { CONTENT_PAD, setObjectSide, dropCarried, effectivePos, getObject, getState, inFlow, inGrid, landingAt, modeOf, raiseCard, sectionById, setFlowCarry, sideOf, stackAimAt } from "../state/store";
 import { getUi } from "../state/ui";
 
 /** the pointer in the content px of the section a card's root is in (null outside one) */
@@ -17,10 +17,25 @@ export function pointerIn(anchor: HTMLElement | null, clientX: number, clientY: 
   return { x: (clientX - r.left) / (k || 1) - CONTENT_PAD, y: (clientY - r.top) / (k || 1) - CONTENT_PAD };
 }
 
-/** picked up now, does this card stay in its section's cells while it is carried (rather than float)? */
+/**
+ * Picked up now, is this card's landing drawn while it is carried (rather than it floating where the hand is)? In a
+ * Grid section's cells and in a Flow section, where a card pinned to a side comes off it as it is picked up.
+ */
 export function carriesInFlow(id: string): boolean {
   const o = getObject(id);
-  return !!o && inGrid(o) && getUi().role !== "viewer";
+  return !!o && (inGrid(o) || inFlow(o) || !!sideOf(o)) && getUi().role !== "viewer";
+}
+
+/**
+ * A card pinned to a side of its Flow section starts to move: it comes off the side, a card of the flow again.
+ * Where it now stands (content px), for the caller to carry it from; null when it was not pinned.
+ */
+export function leaveSide(id: string): { x: number; y: number } | null {
+  const o = getObject(id);
+  if (!o || !sideOf(o)) return null;
+  const p = effectivePos(o);
+  setObjectSide(id, null);
+  return p;
 }
 
 /** picked up where cards lie over each other (a Free section, an unlocked card): it comes to the front */
@@ -28,7 +43,7 @@ export function liftToFront(id: string) {
   const o = getObject(id);
   if (!o || getUi().role === "viewer" || inGrid(o)) return;
   const sec = sectionById(o.sectionId);
-  if (sec && !sec.host) raiseCard(id, "front");
+  if (sec && !sec.host && modeOf(sec) !== "flow") raiseCard(id, "front");
 }
 
 /**
@@ -38,7 +53,7 @@ export function liftToFront(id: string) {
 export function flowHover(id: string, x: number, y: number, pointer?: { x: number; y: number }) {
   const o = getObject(id);
   if (!o || (pointer && stackAimAt(id, pointer.x, pointer.y))) return setFlowCarry(id, null);
-  const at = gridTargetAt(id, o.sectionId, x, y);
+  const at = landingAt(id, o.sectionId, x, y, pointer);
   setFlowCarry(id, at ? { ...at, sectionId: o.sectionId } : null);
 }
 
@@ -50,7 +65,7 @@ export function flowCarryEnd(id: string): boolean {
 
 /** let go over the cells (`drop`) or not (back to its own place): where it now rests, in content px */
 export function flowLand(id: string, drop: boolean): { x: number; y: number } | null {
-  if (drop) dropInGrid(id);
+  if (drop) dropCarried(id);
   else setFlowCarry(id, null);
   const now = getObject(id);
   return now ? effectivePos(now) : null;

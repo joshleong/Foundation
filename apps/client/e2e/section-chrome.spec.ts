@@ -273,7 +273,9 @@ test("over the bar the menu is the section's own; over the paper it is pages of 
   await card(fresh).locator(".section-coords").click({ button: "right" });
   const menu = page.locator(".context-menu");
   await expect(menu.getByRole("button", { name: /Rename/ })).toBeVisible();
-  await expect(menu.getByRole("button", { name: "Free-floating" })).toBeVisible();
+  // its mode, the same three as on its face (2026-12-14: Grid, Flow, Free; they were Organized grid and Free-floating)
+  await expect(menu.getByRole("button", { name: /Flow$/ })).toBeVisible();
+  await expect(menu.getByRole("button", { name: /Free$/ })).toBeVisible();
   await expect(menu.getByRole("button", { name: /Neuron view/ })).toBeVisible();
   await expect(menu.getByRole("button", { name: /Archive/ })).toBeVisible();
   await expect(menu.getByRole("button", { name: /Delete…/ })).toBeVisible();

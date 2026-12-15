@@ -15,7 +15,10 @@ import { CONTENT_PAD, type FlowLattice as Lattice } from "../state/store";
 import "./section-layout.css";
 
 export function FlowLattice({ lattice, height, shown }: { lattice: Lattice; height: number; /** drawn whatever the section is doing (#/design) */ shown?: boolean }) {
-  const { grid, carry, next } = lattice;
+  const { grid, carry } = lattice;
+  // only a Grid section has cells to draw and a next place; Flow and Free show where the carried card lands, alone
+  const cells = lattice.mode === "grid";
+  const next = cells ? lattice.next : null;
   const pattern = "cells" + useId().replace(/[^a-zA-Z0-9_-]/g, "");
   const pitch = grid.cell + grid.gap;
   const foot = Math.max(0, height - CONTENT_PAD * 2);
@@ -23,15 +26,15 @@ export function FlowLattice({ lattice, height, shown }: { lattice: Lattice; heig
   // whole rows of cells down to the foot (the last one cut by it, as a card there would be)
   const h = Math.max(pitch, Math.ceil((foot + grid.gap) / pitch) * pitch - grid.gap);
   return (
-    <div className={"flow-lattice" + (carry ? " is-carrying" : "") + (lattice.sizing ? " is-sizing" : "") + (shown ? " is-shown" : "")} aria-hidden data-flow-cols={grid.cols} data-flow-cell={Math.round(grid.cell)}>
-      <svg className="flow-cells" style={{ left: CONTENT_PAD + grid.x0, top: CONTENT_PAD }} width={w} height={Math.min(h, foot)}>
+    <div className={"flow-lattice is-" + lattice.mode + (carry ? " is-carrying" : "") + (lattice.sizing ? " is-sizing" : "") + (shown ? " is-shown" : "")} aria-hidden data-flow-cols={grid.cols} data-flow-cell={Math.round(grid.cell)}>
+      {cells && <svg className="flow-cells" style={{ left: CONTENT_PAD + grid.x0, top: CONTENT_PAD }} width={w} height={Math.min(h, foot)}>
         <defs>
           <pattern id={pattern} width={pitch} height={pitch} patternUnits="userSpaceOnUse">
             <rect className="flow-cell" x={0.5} y={0.5} width={grid.cell - 1} height={grid.cell - 1} rx={4} />
           </pattern>
         </defs>
         <rect width={w} height={h} fill={`url(#${pattern})`} />
-      </svg>
+      </svg>}
       {carry ? (
         // the cells it lands in; it glides to each new place (transform only: the compositor's)
         <div className="flow-carry" style={{ width: carry.w, height: carry.h, transform: `translate(${CONTENT_PAD + carry.x}px, ${CONTENT_PAD + carry.y}px)` }} data-flow-carry>
@@ -39,7 +42,7 @@ export function FlowLattice({ lattice, height, shown }: { lattice: Lattice; heig
         </div>
       ) : (
         next &&
-        next.y < foot && (
+        next.y < foot && cells && (
           <div className="flow-next" style={{ left: CONTENT_PAD + next.x, top: CONTENT_PAD + next.y, width: next.w, height: Math.min(next.h, foot - next.y) }} data-flow-next>
             <span className="flow-next-name">Next card</span>
           </div>

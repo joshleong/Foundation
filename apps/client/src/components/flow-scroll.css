@@ -1,0 +1,140 @@
+/* A Flow section scrolls (components/FlowScroll.tsx; DESIGN.md §5, A section's three modes). */
+
+/* the cards that wrap: one layer, moved on the compositor; the cards pinned to a side are outside it */
+.flow-scroller {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 0;
+  height: 0;
+  will-change: transform;
+}
+
+/* While a card's chrome shows, a section's body lets it out over the header and past the foot (App.css). A Flow
+   section has cards beyond its foot, and above its top once it is scrolled: it lets a bar out over the header only
+   while it is at its top, and never anything past the foot */
+.section-card.is-flow > .section-body:has(> .section-content > :is(.obj-slot, .flow-scroller > .obj-slot) > .frame-anchor.bar-rise:is(:hover, .is-hover, :focus-within, .dragging, .is-confirming, .bar-linger)),
+.section-card.is-flow > .section-body:has(> .section-content > :is(.obj-slot, .flow-scroller > .obj-slot) > .frame-anchor > .frame-card.is-writing-bar) {
+  overflow: visible;
+  clip-path: inset(-42px 0 0 0 round 0 0 var(--radius-pane) var(--radius-pane));
+  z-index: 4;
+}
+.section-card.is-flow[data-flow-scrolled] > .section-body:has(> .section-content > :is(.obj-slot, .flow-scroller > .obj-slot) > .frame-anchor.bar-rise:is(:hover, .is-hover, :focus-within, .dragging, .is-confirming, .bar-linger)),
+.section-card.is-flow[data-flow-scrolled] > .section-body:has(> .section-content > :is(.obj-slot, .flow-scroller > .obj-slot) > .frame-anchor > .frame-card.is-writing-bar) {
+  clip-path: inset(0 round 0 0 var(--radius-pane) var(--radius-pane));
+}
+
+/* the section's own scroll bar, at the flow's right edge: a 4 px thumb on no track, wider under the pointer */
+.flow-bar {
+  position: absolute;
+  z-index: 3;
+  top: var(--space-3);
+  bottom: var(--space-3);
+  width: 12px;
+  margin-left: -6px;
+  cursor: default;
+  opacity: 0.55;
+  transition: opacity var(--dur-quick) var(--ease-out-soft);
+}
+.flow-bar-thumb {
+  position: absolute;
+  left: 4px;
+  top: 0;
+  width: 4px;
+  min-height: 24px;
+  border-radius: var(--radius-pill);
+  background: color-mix(in srgb, var(--color-frost) 34%, transparent);
+  transition:
+    left var(--dur-quick) var(--ease-out-soft),
+    width var(--dur-quick) var(--ease-out-soft);
+  touch-action: none;
+}
+/* a hit area as wide as the bar, whatever the thumb's width */
+.flow-bar-thumb::before {
+  content: "";
+  position: absolute;
+  inset: 0 -4px;
+}
+.section-card:hover > .section-body > .flow-bar,
+.flow-bar:has(.is-pulled) {
+  opacity: 1;
+}
+@media (hover: hover) {
+  .flow-bar:hover .flow-bar-thumb {
+    left: 2px;
+    width: 8px;
+    background: color-mix(in srgb, var(--color-frost) 52%, transparent);
+  }
+}
+.flow-bar-thumb.is-pulled {
+  left: 2px;
+  width: 8px;
+  background: var(--select);
+}
+
+/* at the foot: how many cards are below, and until it is learned the key that reaches them. A press goes down a page */
+.flow-more {
+  position: absolute;
+  z-index: 3;
+  bottom: var(--space-3);
+  translate: -50% 0;
+  height: 26px;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 0 var(--space-3);
+  border: 0;
+  border-radius: var(--radius-pill);
+  background: var(--paper-raised);
+  box-shadow:
+    0 0 0 1px var(--face-line),
+    var(--shadow-pill);
+  color: var(--ink-soft);
+  font: 600 var(--text-12) / 1 var(--font-sans);
+  white-space: nowrap;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+  transition: transform var(--dur-press) var(--ease-out-soft);
+}
+@media (hover: hover) {
+  .flow-more:hover {
+    color: var(--ink);
+  }
+}
+.flow-more:active {
+  transform: scale(0.96);
+}
+.flow-more:focus-visible {
+  outline: 2px solid var(--color-pulse);
+  outline-offset: 2px;
+}
+.flow-more-key {
+  padding: 3px 5px;
+  border-radius: var(--radius-paper);
+  border: 1px solid var(--color-line-strong);
+  background: var(--color-abyss);
+  color: var(--ink);
+  font: 600 var(--text-11) / 1 var(--font-sans);
+  letter-spacing: 0.02em;
+}
+.flow-more-plus {
+  color: var(--ink);
+}
+.flow-more-dot {
+  width: 3px;
+  height: 3px;
+  border-radius: var(--radius-pill);
+  background: var(--color-dim);
+}
+/* while a card is carried the foot is the landing's to show */
+.section-body:has(> .section-content:is(.is-carrying, .is-docking)) > .flow-more {
+  opacity: 0;
+  pointer-events: none;
+}
+@media (prefers-reduced-motion: reduce) {
+  .flow-bar,
+  .flow-bar-thumb,
+  .flow-more {
+    transition: none;
+  }
+}

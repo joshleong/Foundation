@@ -183,17 +183,20 @@ test("⌘C in a note with nothing selected copies its card, ⌘V pastes it; the 
   await expect(ada.getByRole("button", { name: /Copy/ })).toBeVisible();
   await expect(ada.getByRole("button", { name: /Cut/ })).toBeVisible();
   await expect(ada.getByRole("button", { name: /Paste/ })).toBeVisible();
-  await expect(ada.getByRole("button", { name: /Dock left/ })).toBeVisible();
   await ada.screenshot({ path: `${SHOTS}/07_card-menu-night.png` });
   // take the copy away again
   await ada.keyboard.press("Escape");
 });
 
 test("a card docks to a side of its section: from the menu, and carried there with the places drawn", async () => {
+  // pinning to a side is a Flow section's (2026-12-14, Josh: "this mode has the pin to right side or left side
+  // function, remove that from grid mode and free mode"): the section is switched to Flow on its face
+  await ada.locator(`.section-card[data-section-id="${section}"] [data-sec-lay="flow"]`).click();
+  await settle(ada, 900);
   // from the menu: the section's right side
   await ada.locator(`.obj-slot[data-obj-id="${ids.plan}"] .frame-anchor`).hover();
   await ada.locator(`.obj-slot[data-obj-id="${ids.plan}"] .frame-header .grip`).click({ button: "right" });
-  await ada.getByRole("button", { name: /Dock right/ }).click();
+  await ada.getByRole("button", { name: /Pin right/ }).click();
   await settle(ada, 900);
   const body = (await ada.locator(`.section-card[data-section-id="${section}"] .section-body`).boundingBox())!;
   const slot = ada.locator(`.obj-slot[data-obj-id="${ids.plan}"]`);
@@ -236,7 +239,7 @@ test("a card docks to a side of its section: from the menu, and carried there wi
   // back into the flow from its menu
   await ada.locator(`.obj-slot[data-obj-id="${ids.scratch}"] .frame-anchor`).hover();
   await ada.locator(`.obj-slot[data-obj-id="${ids.scratch}"] .frame-header .grip`).click({ button: "right" });
-  await ada.getByRole("button", { name: /^Grid/ }).click();
+  await ada.getByRole("button", { name: /Unpin from the left/ }).click();
   await expect.poll(async () => (await notes(ada)).find((n) => n.id === ids.scratch)!.side).toBeNull();
 });
 

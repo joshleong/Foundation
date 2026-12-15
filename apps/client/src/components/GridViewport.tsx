@@ -1,5 +1,6 @@
 import { cardOf, fullscreenCard, inUse, putInUse, releaseCard } from "../lib/cardUse";
-import { cardWheel } from "../lib/cardScroll";
+import { cardWheel, wheelPixels } from "../lib/cardScroll";
+import { ctrlHeld, noteFlowWheel } from "../lib/flowScroll";
 import { installScrollHint, noteAltScroll } from "../lib/scrollHint";
 import { GESTURE_GAP_MS, gestureAction, newGesture, touchGesture, wheelMode } from "../lib/wheel";
 import { type CSSProperties, useCallback, useEffect, useMemo, useRef, useState } from "react";
@@ -29,6 +30,9 @@ import {
   trackOffsets,
   isGridSection,
   levelUp,
+  scrollFlow,
+  revealInFlow,
+  sectionFit,
 } from "../state/store";
 import { SectionView } from "./SectionView";
 import { WireLayer } from "./WireLayer";
@@ -72,6 +76,21 @@ const PHONE_READS = 0.85;
 const PHONE_EDGE = 8;
 const SECTION_KEPT = "foundation-section";
 /** the section last in use on this grid, on this device */
+/**
+ * A wheel over a Flow section with more than it shows moves through it (lib/flowScroll.ts): true when the section
+ * took it, at its end too (the wheel is then held, not handed to the grid). The steps are screen px: the section's
+ * content is drawn at the camera's scale times its own fit.
+ */
+function flowWheel(e: WheelEvent, at: EventTarget | null = e.target): boolean {
+  const card = (at as Element | null)?.closest?.<HTMLElement>(".section-card[data-flow-more][data-section-id]");
+  const id = card?.dataset.sectionId;
+  if (!card || !id) return false;
+  const k = card.offsetWidth ? card.getBoundingClientRect().width / card.offsetWidth : 1;
+  const { dx, dy } = wheelPixels({ deltaX: e.deltaX, deltaY: e.deltaY, deltaMode: e.deltaMode, shiftKey: false });
+  if (scrollFlow(id, (Math.abs(dy) >= Math.abs(dx) ? dy : dx) / Math.max(0.05, k * sectionFit(id)))) noteFlowWheel(performance.now());
+  return true;
+}
+
 function lastSection(board: string | undefined): string | null {
   try {
     return board ? ((JSON.parse(localStorage.getItem(SECTION_KEPT) ?? "{}") as Record<string, string>)[board] ?? null) : null;
@@ -426,6 +445,8 @@ export function GridViewport({ boardName }: { boardName?: string } = {}) {
         const obj =
           st.tables[target.id] ?? st.maps[target.id] ?? st.notes[target.id] ?? st.media[target.id] ?? st.panels[target.id];
         if (obj) {
+          // one scrolled out of its Flow section comes into it first, so the camera frames where it is
+          revealInFlow(obj.id);
           rect = objectWorldRect(obj);
           cap = "sourceTableId" in obj ? 1 : 1.05;
         }
@@ -870,6 +891,14 @@ export function GridViewport({ boardName }: { boardName?: string } = {}) {
       if (touchGesture(gesture, performance.now()) && inUse(e.target) && (!keyed(e) || fullscreenCard())) gesture.owner = "card";
       if (gesture.owner === "card" && (!keyed(e) || fullscreenCard())) return;
       e.preventDefault();
+      // Ctrl held on the keyboard, over a Flow section with more than it shows: the wheel moves through that section
+      // (2026-12-14, Josh: "show the affordance for ctrl+scroll if there are items off section"). At its end the wheel
+      // is held, as Alt's is at a card's. A pinch, which also says ctrl but presses no key, still zooms, and so does
+      // Ctrl anywhere else (the 2026-11-17 rule, narrowed by this one case)
+      if (e.ctrlKey && !e.metaKey && ctrlHeld() && flowWheel(e)) {
+        e.stopPropagation();
+        return;
+      }
       // Alt means the card: straight after a pan its cards are still inert, so ask what's under the pointer
       let at: EventTarget | null = e.target;
       if (e.altKey && el.classList.contains("wheeling")) {
@@ -877,6 +906,11 @@ export function GridViewport({ boardName }: { boardName?: string } = {}) {
         at = document.elementFromPoint(e.clientX, e.clientY);
       }
       if (e.altKey && !keyed(e) && cardWheel(e, noteAltScroll, at)) {
+        e.stopPropagation();
+        return;
+      }
+      // Alt over a Flow section, where the card under the pointer has nothing of its own to scroll: the section's flow
+      if (e.altKey && !keyed(e) && flowWheel(e, at)) {
         e.stopPropagation();
         return;
       }
