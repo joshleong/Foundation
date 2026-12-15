@@ -17,6 +17,7 @@ create table if not exists users (
   role text not null default 'member',
   created_at bigint not null
 );
+alter table users add column if not exists meeting_picture text;
 create table if not exists sessions (
   token_hash text primary key,
   user_id text not null references users(id) on delete cascade,

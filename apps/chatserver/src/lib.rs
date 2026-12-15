@@ -160,6 +160,7 @@ pub fn app(st: St) -> Router {
         .route("/api/meet/calendar", post(calendar::begin))
         .route("/api/meet/calendar/status", post(calendar::status))
         .route("/api/sections/{room}", get(section::read))
+        .route("/api/sections/{room}/profiles", post(section::profiles))
         .route("/api/sections/{room}/presence", post(section::presence))
         .route("/api/sections/{room}/notes", post(section::notes))
         .layer(middleware::from_fn_with_state(st.clone(), auth::cookie_origin_guard))

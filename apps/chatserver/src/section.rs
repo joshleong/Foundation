@@ -55,30 +55,51 @@ async fn member(st: &St, headers: &HeaderMap, room: &str) -> Result<User> {
 
 /// A single database snapshot keeps every instance in sync. No session data or email leaves the server.
 async fn snapshot(st: &St, room: &str, user: &User) -> Result<Response> {
-    let (peers, lines) = sqlx::query_as::<_, (Value, Value)>(
+    let (peers, lines, me) = sqlx::query_as::<_, (Value, Value, Value)>(
         r#"select
           coalesce((select jsonb_agg(jsonb_strip_nulls(jsonb_build_object(
-            'id',u.id, 'name',u.name, 'clientId',p.client_id, 'mic',p.mic, 'cam',p.cam, 'portal',p.portal
+            'id',u.id, 'name',u.name, 'clientId',p.client_id, 'mic',p.mic, 'cam',p.cam, 'portal',p.portal, 'picture',u.meeting_picture
           )) order by p.joined_at,u.id)
             from section_presence p join users u on u.id=p.user_id
             where p.room=$1 and p.seen_at>$2), '[]'::jsonb),
-          coalesce((select jsonb_agg(jsonb_build_object(
-            'id',n.id::text, 'at',n.created_at, 'name',u.name, 'text',n.body
-          ) order by n.id)
+          coalesce((select jsonb_agg(jsonb_strip_nulls(jsonb_build_object(
+            'id',n.id::text, 'at',n.created_at, 'name',u.name, 'text',n.body, 'picture',u.meeting_picture
+          )) order by n.id)
             from (select * from section_notes where room=$1 order by id desc limit 200) n
-            join users u on u.id=n.user_id), '[]'::jsonb)"#,
+            join users u on u.id=n.user_id), '[]'::jsonb),
+          (select jsonb_strip_nulls(jsonb_build_object('id',id,'name',name,'picture',meeting_picture)) from users where id=$3)"#,
     )
     .bind(room)
     .bind(now_ms() - TIMEOUT_MS)
+    .bind(&user.id)
     .fetch_one(&st.db)
     .await?;
     Ok((
         [(header::CACHE_CONTROL, "private, no-store")],
         Json(json!({
-            "me": {"id":user.id, "name":user.name}, "peers":peers, "lines":lines
+            "me": me, "peers":peers, "lines":lines
         })),
     )
         .into_response())
+}
+
+/// Return only the display fields for invited team addresses, by position.
+/// Neither a full directory nor the invite list enters the section feed.
+pub async fn profiles(
+    State(st): State<St>,
+    headers: HeaderMap,
+    Path(room): Path<String>,
+    Json(emails): Json<Vec<String>>,
+) -> Result<Response> {
+    member(&st, &headers, &room).await?;
+    if emails.len() > 40 || emails.iter().any(|e| e.len() > 254 || !team(e, false)) {
+        return Err(bad("Use Form Industries addresses from this invitation."));
+    }
+    let rows = sqlx::query_scalar::<_, Value>(
+        "select jsonb_strip_nulls(jsonb_build_object('index',item.n-1,'id',u.id,'name',u.name,'picture',u.meeting_picture))
+         from unnest($1::text[]) with ordinality as item(email,n) join users u on u.email=lower(item.email)"
+    ).bind(&emails).fetch_all(&st.db).await?;
+    Ok(([(header::CACHE_CONTROL, "private, no-store")], Json(rows)).into_response())
 }
 
 pub async fn read(
@@ -198,6 +219,8 @@ pub async fn presence(
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Note {
+    #[serde(rename = "clientId")]
+    client_id: String,
     request_id: String,
     text: String,
 }
@@ -211,6 +234,7 @@ pub async fn notes(
     let user = member(&st, &headers, &room).await?;
     let text = body.text.trim();
     if !uuid(&body.request_id)
+        || !uuid(&body.client_id)
         || text.is_empty()
         || text.contains('\0')
         || text.chars().count() > 2000
@@ -222,11 +246,12 @@ pub async fn notes(
     let room = room.to_ascii_lowercase();
     let now = now_ms();
     let joined = sqlx::query_scalar::<_, bool>(
-        "with active as (select user_id from section_presence where room=$1 and user_id=$2 and seen_at>$3),
+        "with active as (select user_id from section_presence where room=$1 and user_id=$2 and seen_at>$3 and client_id=$7),
           saved as (insert into section_notes(room,user_id,request_id,body,created_at)
             select $1,user_id,$4,$5,$6 from active on conflict(room,user_id,request_id) do nothing)
          select exists(select 1 from active)",
     ).bind(&room).bind(&user.id).bind(now - TIMEOUT_MS).bind(body.request_id.to_ascii_lowercase()).bind(text).bind(now)
+        .bind(body.client_id.to_ascii_lowercase())
         .fetch_one(&st.db).await?;
     if !joined {
         return Err(forbidden("Join this meeting before adding a note."));

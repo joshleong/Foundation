@@ -1,6 +1,6 @@
 // One call per pair of browser tabs. Only the authenticated presence list can
 // add a peer. /chat authenticates the account and routes to all of its tabs.
-export function createMesh({ room, me, clientId, stream, onTrack, onLost, onStatus }) {
+export function createMesh({ room, me, clientId, stream, onTrack, onLost, onStatus, socketTicket }) {
   const local = /^(localhost|.*\.localhost|127\.[\d.]+|\[::1\])$/.test(location.hostname);
   const iceServers = local || location.protocol !== "https:" ? [] : [{ urls: "stun:stun.l.google.com:19302" }];
   const peers = new Map();
@@ -152,9 +152,26 @@ export function createMesh({ room, me, clientId, stream, onTrack, onLost, onStat
     report();
   }
 
-  function connect() {
+  async function connect() {
     if (closed) return;
-    const ws = socket = new WebSocket(location.origin.replace(/^http/, "ws") + "/chat");
+    let ws;
+    try {
+      // An embedded call gets a fresh one-use ticket for this socket only.
+      const url = new URL("/chat", location.origin.replace(/^http/, "ws"));
+      if (socketTicket) {
+        const { ticket } = await socketTicket();
+        if (closed) return;
+        if (!ticket || typeof ticket !== "string") throw new Error("Missing socket ticket");
+        url.searchParams.set("ticket", ticket);
+      }
+      ws = socket = new WebSocket(url);
+    } catch {
+      if (!closed) {
+        onStatus("Reconnecting to the meeting…");
+        retry = setTimeout(connect, 2000);
+      }
+      return;
+    }
     ws.onmessage = ({ data }) => {
       if (closed || ws !== socket) return;
       try {
@@ -197,7 +214,7 @@ export function createMesh({ room, me, clientId, stream, onTrack, onLost, onStat
     clearTimeout(retry);
     clearInterval(pulse);
     clearInterval(heartbeat);
-    socket.close();
+    socket?.close();
     peers.forEach(reset);
     peers.clear();
   }

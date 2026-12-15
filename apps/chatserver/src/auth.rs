@@ -159,6 +159,29 @@ pub async fn upsert_user(st: &St, email: &str, name: &str) -> Result<User> {
     Ok(u)
 }
 
+// The meeting view shows only an authenticated Google profile picture. A user
+// supplied image URL must never cause requests to an arbitrary server.
+fn google_picture(value: &str) -> bool {
+    value.len() <= 2048 && value.starts_with("https://lh3.googleusercontent.com/") &&
+        url::Url::parse(value).is_ok_and(|u| u.host_str() == Some("lh3.googleusercontent.com") &&
+            u.username().is_empty() && u.password().is_none() && u.fragment().is_none())
+}
+
+pub async fn update_picture(st: &St, id: &str, info: &Value) -> Result<()> {
+    let picture = info.get("picture").and_then(Value::as_str).filter(|s| google_picture(s));
+    sqlx::query("update users set meeting_picture=$1 where id=$2 and meeting_picture is distinct from $1")
+        .bind(picture).bind(id).execute(&st.db).await?;
+    Ok(())
+}
+
+#[test]
+fn google_photos_only() {
+    assert!(google_picture("https://lh3.googleusercontent.com/a/avatar=s96-c"));
+    assert!(!google_picture("https://lh3.googleusercontent.com.invalid/avatar"));
+    assert!(!google_picture("https://lh3.googleusercontent.com@other.invalid/avatar"));
+    assert!(!google_picture("http://lh3.googleusercontent.com/avatar"));
+}
+
 pub async fn config_route(State(st): State<St>) -> Json<Value> {
     Json(json!({
         "google": st.cfg.google_ready(),
@@ -286,7 +309,9 @@ pub async fn google_person(st: &St, code: &str) -> Result<std::result::Result<Us
     if !st.cfg.allowed(email) {
         return Ok(Err(("Not on this ChatForm", format!("{email} isn't on this server's list of who may sign in. Ask an admin."))));
     }
-    Ok(Ok(upsert_user(st, email, info.get("name").and_then(|v| v.as_str()).unwrap_or("")).await?))
+    let user = upsert_user(st, email, info.get("name").and_then(|v| v.as_str()).unwrap_or("")).await?;
+    update_picture(st, &user.id, &info).await?;
+    Ok(Ok(user))
 }
 
 pub async fn google_callback(State(st): State<St>, headers: HeaderMap, Query(q): Query<Callback>) -> Result<Response> {
