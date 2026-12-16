@@ -26,6 +26,7 @@ import { FLOWFORM } from "../backend/line";
 import { api, ApiError, fetchFile } from "../lib/api";
 import { useFileSrc } from "../lib/fileSrc";
 import { meetingAudio } from "../lib/meetingAudio";
+import type { savedVoice } from "../timeline/savedVoice";
 import { MeetingAvatar } from "./MeetingAgents";
 import { MeetingCad } from "./MeetingPortals";
 import { agentsAt, sceneTiles, type ReplayScene } from "./replayScene";
@@ -99,6 +100,8 @@ export class Clock {
   playing = false;
   speed = 1;
   readonly duration: number;
+  /** Only saved notes can wait for a generated voice. Recordings always run at media speed. */
+  cues?: ReturnType<typeof savedVoice>;
   private subs = new Set<() => void>();
   private raf = 0;
   private last = 0;
@@ -117,15 +120,21 @@ export class Clock {
   }
   private tick = (now: number) => {
     if (!this.playing) return;
-    this.t = Math.min(this.duration, this.t + (now - this.last) * this.speed);
+    const at = this.t;
+    const speaking = this.cues?.speaking;
+    const next = Math.min(this.duration, this.t + (now - this.last) * this.speed);
+    this.t = this.cues?.advance(next) ?? next;
     this.last = now;
     if (this.t >= this.duration) this.playing = false;
-    this.emit();
+    if (at !== this.t || speaking !== this.cues?.speaking || !this.playing) this.emit();
     if (this.playing) this.raf = requestAnimationFrame(this.tick);
   };
   play() {
     if (this.playing) return;
-    if (this.t >= this.duration - 50) this.t = 0;
+    if (this.t >= this.duration - (this.cues ? 0 : 50)) {
+      this.t = 0;
+      this.cues?.reset(0);
+    }
     this.playing = true;
     this.last = performance.now();
     this.raf = requestAnimationFrame(this.tick);
@@ -133,6 +142,7 @@ export class Clock {
   }
   pause() {
     this.playing = false;
+    this.cues?.pause();
     cancelAnimationFrame(this.raf);
     this.emit();
   }
@@ -142,6 +152,7 @@ export class Clock {
   }
   seek(t: number) {
     this.t = Math.min(this.duration, Math.max(0, t));
+    this.cues?.reset(this.t);
     this.last = performance.now();
     this.emit();
   }
@@ -157,7 +168,7 @@ export class Clock {
 
 /** re-render when the clock moves by at least `step` ms (or plays/pauses, or changes speed) */
 function useClock(clock: Clock, step = 0) {
-  const key = useCallback(() => `${step ? Math.floor(clock.t / step) : clock.t}|${clock.playing}|${clock.speed}`, [clock, step]);
+  const key = useCallback(() => `${step ? Math.floor(clock.t / step) : clock.t}|${clock.playing}|${clock.speed}|${clock.cues?.speaking ?? ""}`, [clock, step]);
   useSyncExternalStore(clock.subscribe, key);
   return clock;
 }
@@ -485,7 +496,7 @@ export function ReplayTranscript({ clock, timeline }: { clock: Clock; timeline: 
     [timeline],
   );
   const now = t0 + clock.t;
-  const current = rows.filter((r) => r.at <= now).at(-1)?.id;
+  const current = clock.cues?.speaking ?? rows.filter((r) => r.at <= now).at(-1)?.id;
   const box = useRef<HTMLDivElement>(null);
   useEffect(() => {
     const el = box.current?.querySelector<HTMLElement>(`[data-rp-line="${current}"]`);
@@ -498,7 +509,7 @@ export function ReplayTranscript({ clock, timeline }: { clock: Clock; timeline: 
     <div ref={box} className="rp-lines wheel-own" data-rp-transcript>
       {rows.length === 0 && <p className="rp-note">Nothing was said or typed.</p>}
       {rows.map((r) => (
-        <button key={r.id} className={`rp-line is-${r.kind}${r.id === current ? " is-now" : ""}${r.at > now ? " is-later" : ""}`} onClick={() => clock.seek(r.at - t0)} data-rp-line={r.id}>
+        <button key={r.id} className={`rp-line is-${r.kind}${r.id === current ? " is-now" : ""}${r.at > now ? " is-later" : ""}`} onClick={() => clock.seek(Math.min(r.at - t0, clock.duration - (clock.cues ? 1 : 0)))} data-rp-line={r.id}>
           <time>{clockText(r.at - t0)}</time>
           {r.kind === "system" ? (
             <span className="rp-line-text">{r.text}</span>

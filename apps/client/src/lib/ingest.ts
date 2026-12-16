@@ -14,7 +14,7 @@ import { addMedia, addNote, addPanel, getState, placeAtWorld, removeMedia, reque
 import { activeBoard } from "../sync/board";
 import { getUi, toast } from "../state/ui";
 import { toWorld } from "../state/camera";
-import { queueUpload, setCardUpload } from "./uploads";
+import { PREVIEW_LIMIT, queueUpload, setCardUpload } from "./uploads";
 import { keepLocalCopy } from "./fileSrc";
 
 /** a dropped folder brings at most this many files (the rest are named in a notice) */
@@ -22,8 +22,25 @@ export const FOLDER_MAX = 400;
 const SKIP_DIRS = new Set(["node_modules", "__MACOSX", ".git", ".svn", ".hg"]);
 const SKIP_FILES = new Set(["Thumbs.db", "desktop.ini", "Icon\r"]);
 
+/** Make a still from the already decoded image. A receipt must never hold on to full-size
+ * object URLs, re-download the server's copy or start more animated image decoders. */
+function thumbnail(image: HTMLImageElement) {
+  try {
+    const canvas = document.createElement("canvas");
+    canvas.width = canvas.height = 72;
+    const { naturalWidth: w, naturalHeight: h } = image;
+    const side = Math.min(w, h);
+    const ctx = canvas.getContext("2d");
+    if (!ctx || !side) return;
+    ctx.drawImage(image, (w - side) / 2, (h - side) / 2, side, side, 0, 0, 72, 72);
+    return canvas.toDataURL("image/webp", 0.82);
+  } catch {
+    return; // a failed preview never blocks the file
+  }
+}
+
 /** read natural media dimensions so cards start with the right aspect */
-function probeMedia(file: File): Promise<{ src: string; w: number; h: number }> {
+function probeMedia(file: File, preview: boolean): Promise<{ src: string; w: number; h: number; preview?: string }> {
   const src = URL.createObjectURL(file);
   return new Promise((resolve) => {
     if (file.type.startsWith("video/")) {
@@ -34,7 +51,7 @@ function probeMedia(file: File): Promise<{ src: string; w: number; h: number }> 
       v.src = src;
     } else {
       const img = new Image();
-      img.onload = () => resolve({ src, w: img.naturalWidth || 480, h: img.naturalHeight || 360 });
+      img.onload = () => resolve({ src, w: img.naturalWidth || 480, h: img.naturalHeight || 360, preview: preview ? thumbnail(img) : undefined });
       img.onerror = () => resolve({ src, w: 480, h: 360 });
       img.src = src;
     }
@@ -66,7 +83,11 @@ export async function ingest(sectionId: string, files: FileList | File[], opts: 
   // one file dropped into the flow is framed; pasted ones stay where they were put, under your pointer
   const focus = one && !opts.at;
   // media dimensions first (in parallel), so the cards can be made in order
-  const probes = await Promise.all(list.map((f) => (isMedia(f) ? probeMedia(f) : null)));
+  let previews = 0;
+  const probes = await Promise.all(list.map((f) => {
+    const preview = /^image\/(png|webp|gif|jpe?g|avif|bmp)$/i.test(f.type) && previews++ < PREVIEW_LIMIT;
+    return isMedia(f) ? probeMedia(f, preview) : null;
+  }));
   const made: Array<Promise<void>> = [];
   if (opts.folder) {
     const n = addNote(sectionId, `## ${opts.folder}\n\n${list.length} file${list.length === 1 ? "" : "s"} from the folder`, { focus: false });
@@ -85,7 +106,7 @@ export async function ingest(sectionId: string, files: FileList | File[], opts: 
       setCardUpload(m.id, { fraction: 0 });
       made.push(
         queueUpload(file, board, {
-          path,
+          sectionId, path, preview: probe.preview,
           onProgress: (f) => setCardUpload(m.id, { fraction: f }),
           onFail: (error) => setCardUpload(m.id, { fraction: 0, error }),
         })
@@ -108,7 +129,7 @@ export async function ingest(sectionId: string, files: FileList | File[], opts: 
       let shown = 0;
       made.push(
         queueUpload(file, board, {
-          path,
+          sectionId, path,
           // the card's bar is shared with everyone on the board: tenths are enough
           onProgress: (f) => {
             const step = Math.floor(f * 10) / 10;

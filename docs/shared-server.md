@@ -211,7 +211,13 @@ Nothing has been added at the hook; the shape of the event row is the timeline w
 - Direct WebRTC uses the same default STUN service as the full host. Set `FOUNDATION_ICE_SERVERS`
   to a JSON array of RTCIceServer entries to use an external service on restrictive networks.
   Joined clients can read those entries. Only provide credentials intended for distribution to clients.
-  The shared server has no media relay, recording or replay service.
+  The shared server has no media relay or audio/video archive.
+- `gridHuddleCouncil` allows the inviter to run a local text model for a posted Grid or section seat.
+  The authenticated host returns an answer tied to one named utterance. The server checks the active peer,
+  permission, current Council assignment, section and original request again before inserting a Y.Text note.
+- `activeGrids` lists currently accessible Grids with live senders. `gridHuddleHistory` enables deliberate
+  saves of one device’s notes and agent lines. A saved review is scoped to its Grid epoch and readable
+  by that Grid’s current members. Agent speech is regenerated during playback.
 
 ## 6. Order of work from here
 

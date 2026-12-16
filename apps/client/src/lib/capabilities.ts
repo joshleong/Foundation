@@ -35,6 +35,9 @@ export interface ServerCapabilities {
   /** A shared server must explicitly support live Grid calls. */
   gridHuddles?: "live";
   gridHuddleHelpers?: boolean;
+  gridHuddleCouncil?: boolean;
+  gridHuddleHistory?: boolean;
+  activeGrids?: boolean;
   /** A shared council can hold seats without running agents. */
   gridCouncil?: "roster";
   images: {
@@ -87,6 +90,9 @@ export async function fetchCapabilities(force = false): Promise<ServerCapabiliti
       grids: raw.grids === "sync" ? "sync" : "all",
       gridHuddles: raw.gridHuddles === "live" ? "live" : undefined,
       gridHuddleHelpers: raw.gridHuddleHelpers === true,
+      gridHuddleCouncil: raw.gridHuddleCouncil === true,
+      gridHuddleHistory: raw.gridHuddleHistory === true,
+      activeGrids: raw.activeGrids === true,
       gridCouncil: raw.gridCouncil === "roster" ? "roster" : undefined,
       images: {
         serverLevels: raw.images?.serverLevels ?? true,

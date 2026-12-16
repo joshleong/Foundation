@@ -38,7 +38,7 @@ import { Present } from "./Present";
 import { RepoDrawer } from "./RepoDrawer";
 import { TeamSectionHost } from "../panels/TeamSectionLive";
 import { HuddleSound, HuddleTray } from "./HuddleTray";
-import { UploadTray } from "./UploadTray";
+import { usePasteIntake } from "./UploadTray";
 import { SidePane, isSystemGrid } from "./SidePane";
 import { PlanTellLine } from "../panels/PlanCardView";
 import { Today } from "../today/Today";
@@ -294,6 +294,8 @@ export function Shell({ user, route, titleActive = true }: { user: UserInfo; rou
   // copy, cut and paste of cards (lib/cardClipboard.ts)
   useEffect(() => installCardClipboard(() => placeOf(window.location.hash).kind === "grid"), []);
 
+  usePasteIntake();
+
   // clicking anywhere else releases the card in use
   useEffect(() => {
     if (!ui.engaged) return;
@@ -409,7 +411,6 @@ export function Shell({ user, route, titleActive = true }: { user: UserInfo; rou
       <HuddleSound />
       <HuddleTray docked={false} gridShows={onGrid || !!systemGrid} />
       <TeamSectionHost />
-      <UploadTray />
       <Toast />
       <PingHost />
       <ShareHost me={user} />

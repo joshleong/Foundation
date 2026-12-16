@@ -289,11 +289,6 @@
   }
 }
 
-/* the upload tray shares the corner: while the switch is there it sits above it */
-html[data-server-switch] .upload-tray-place {
-  bottom: calc(var(--space-5) + var(--h-pill) + var(--space-4));
-}
-
 /* ---------- in the top bar (signed in): a quiet pill, its panel dropping down from it ---------- */
 
 .server-switch-place.is-bar {

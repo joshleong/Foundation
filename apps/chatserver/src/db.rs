@@ -257,6 +257,12 @@ create table if not exists grid_huddles (
   primary key (board_id, epoch, portal)
 );
 alter table grid_huddles add column if not exists helpers jsonb not null default '[]';
+create table if not exists grid_huddle_history (
+  board_id text not null, epoch text not null, session_id text not null,
+  saved_by text not null, review jsonb not null, saved_at bigint not null, requests text[] not null,
+  primary key(board_id,epoch,session_id,saved_by)
+);
+create index if not exists grid_huddle_history_recent on grid_huddle_history(board_id,epoch,saved_at desc);
 create table if not exists grid_online (
   conn_id text primary key,
   board_id text not null,

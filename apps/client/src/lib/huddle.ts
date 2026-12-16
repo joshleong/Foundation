@@ -41,6 +41,7 @@ import type { HuddleLine, HuddleWire, MeetingPortal, MeetingSeat } from "@founda
 import { toast } from "../state/ui";
 import { api, ApiError, openSocket, uploadFile } from "./api";
 import { playVoice } from "./meetingAudio";
+import { addressedMember, councilAnswer } from "./sharedCouncil";
 import { playSharedVoice } from "./sharedVoice";
 import { startWhisper } from "./meetingSpeech";
 import { withWebmDuration } from "../utils/webmDuration";
@@ -433,6 +434,8 @@ export class HuddleRoom {
     this.syncRelay();
     this.stopSpeech();
     this.stopRecorder();
+    this.thinking?.controller.abort();
+    this.invitations.clear();
     this.hush();
     this.clearPeers();
     for (const t of this.sendStream?.getTracks() ?? []) t.stop();
@@ -600,7 +603,8 @@ export class HuddleRoom {
         if (this.renewable) this.reconnectTimer = setTimeout(() => void this.connect(), m.rotateAfterMs);
         this.ice = m.ice as RTCIceServer[];
         this.emit({ status: "live", error: undefined, you: m.you, userId: m.userId });
-        for (const p of m.peers) this.addPeer(p.id, p.name, p.color, p.sending, p.noRec, p.muted, p.camOff, p.userId);
+        // A text-only review has agent tiles and no WebRTC endpoint.
+        for (const p of m.peers) if (!p.reviewHost) this.addPeer(p.id, p.name, p.color, p.sending, p.noRec, p.muted, p.camOff, p.userId);
         this.send({ t: "state", sending: this.sending, muted: this.view.muted, camOff: this.view.camOff });
         if (this.view.noRec) this.send({ t: "optout", on: true });
         if (this.meta.liveOnly) {
@@ -612,6 +616,7 @@ export class HuddleRoom {
         break;
       }
       case "peer-joined":
+        if (m.reviewHost) break;
         this.addPeer(m.id, m.name, m.color, m.sending, false, false, false, m.userId);
         break;
       case "peer-left":
@@ -637,7 +642,10 @@ export class HuddleRoom {
         break;
       }
       case "line":
-        if (!this.view.lines.some((l) => l.id === m.line.id)) this.emit({ lines: [...this.view.lines, m.line] });
+        if (!this.view.lines.some((l) => l.id === m.line.id)) {
+          this.emit({ lines: [...this.view.lines, m.line] });
+          if (this.meta.sharedHelpers && this.invitations.size) void this.consult(m.line);
+        }
         break;
       case "caption":
         this.showCaption(m.from, m.name, m.text);
@@ -659,6 +667,7 @@ export class HuddleRoom {
         this.emit({ review: m.sessionId ? { sessionId: m.sessionId, canStop: m.canStop } : null });
         break;
       case "agents":
+        if (this.thinking && !m.agents.some(a => a.invitation === this.thinking?.invitation)) this.thinking.controller.abort();
         this.emit({ agents: m.agents });
         break;
       case "agent-says":
@@ -676,6 +685,7 @@ export class HuddleRoom {
         }
         break;
       case "agent-hush":
+        this.thinking?.controller.abort();
         this.hush();
         break;
       case "ended":
@@ -1008,6 +1018,35 @@ export class HuddleRoom {
 
   // ---------- agents ----------
 
+  private invitations = new Set<string>();
+  private thinking?: { invitation: string; controller: AbortController };
+
+  private async consult(line: HuddleLine) {
+    const member = addressedMember(line, this.view.agents, this.view.you, this.invitations);
+    if (!member?.invitation || !this.sending) return;
+    if (this.thinking) return toast("The Council is still answering. Ask again in a moment.");
+    const controller = new AbortController();
+    this.thinking = { invitation: member.invitation, controller };
+    const mood = (state: "thinking" | "listening") => this.emit({
+      agents: this.view.agents.map(a => a.invitation === member.invitation ? { ...a, state } : a),
+    });
+    mood("thinking");
+    try {
+      const text = await councilAnswer(member, line, this.view.lines, this.board, this.huddleId, controller.signal);
+      if (controller.signal.aborted || !this.sending || this.closed) return;
+      if (this.ws?.readyState !== WebSocket.OPEN) throw new Error("Reconnecting. Ask again when the call resumes.");
+      this.send({ t: "council-answer", board: this.board, council: member.council, text,
+        invitation: member.invitation, request_id: line.id });
+    } catch (err) {
+      if (!controller.signal.aborted) toast(err instanceof Error ? err.message : "Council unavailable.", "bad");
+    } finally {
+      if (this.thinking?.controller === controller) {
+        this.thinking = undefined;
+        if (!this.closed) mood("listening");
+      }
+    }
+  }
+
   private async changeHelper(t: "invite-helper" | "dismiss-helper", name: string) {
     if (this.closed || !this.sending || this.ws?.readyState !== WebSocket.OPEN) throw new Error("Join the huddle first.");
     this.send({ t, name });
@@ -1015,6 +1054,13 @@ export class HuddleRoom {
 
   /** seat an agent in the room (a person's press) */
   inviteAgent(name: string, options?: Pick<AgentSeat, "helper" | "topics" | "voice" | "gridWork" | "council"> & { confirmVoice?: boolean }) {
+    if (this.meta.sharedHelpers && options?.council) {
+      if (this.closed || !this.sending || this.ws?.readyState !== WebSocket.OPEN) return Promise.reject(new Error("Join the huddle first."));
+      const request_id = crypto.randomUUID();
+      this.invitations.add(request_id);
+      this.send({ t: "invite-council", board: this.board, request_id, council: options.council });
+      return Promise.resolve();
+    }
     if (this.meta.sharedHelpers) return this.changeHelper("invite-helper", name);
     return api(`/api/huddles/${this.huddleId}/agents`, { method: "POST", json: { board: this.board, name, ...options } });
   }
@@ -1024,6 +1070,7 @@ export class HuddleRoom {
   }
   /** Stop: the agent's turn ends and everyone stops speaking it */
   stopAgents() {
+    this.thinking?.controller.abort();
     this.hush();
     this.send({ t: "agent-stop" });
   }

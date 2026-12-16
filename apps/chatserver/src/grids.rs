@@ -54,6 +54,8 @@ use crate::{
 
 #[path = "huddles.rs"]
 pub mod huddles;
+#[path = "active_grids.rs"]
+pub mod active_grids;
 #[path = "council.rs"]
 pub mod council;
 
@@ -494,6 +496,9 @@ pub async fn capabilities() -> Json<Value> {
         "grids": "sync",
         "gridHuddles": "live",
         "gridHuddleHelpers": true,
+        "gridHuddleCouncil": true,
+        "gridHuddleHistory": true,
+        "activeGrids": true,
         "gridCouncil": "roster",
         "agents": false,
         "search": false,
@@ -511,7 +516,7 @@ pub async fn server_info(State(st): State<St>, headers: HeaderMap) -> Result<Jso
         "you": "elsewhere",
         "serves": ["grids", "files", "chat"],
         // what a Foundation server of its own has and this one doesn't, for the server panel
-        "limits": "This server shares grids, council seats, files (4 MB each) and ChatForm. Running agents, Today, search, the timeline, note pages and machines need a full Foundation server.",
+        "limits": "This server shares Grids, live Huddles, saved reviews, Council seats, files (4 MB each) and ChatForm. A local companion runs invited Council members. Full Grid history, search and machines need a full Foundation server.",
         "signIn": { "google": st.cfg.google_ready(), "invite": false, "email": false },
         "secure": st.cfg.public_url.starts_with("https://"),
     });

@@ -22,7 +22,7 @@ pub(super) async fn welcome(st: &St, room: &Room, ws: &mut WebSocket) -> Result<
     Ok(())
 }
 
-fn speak(room: &Room, lines: &mut Vec<Value>, out: &mut Vec<Value>, name: &str, text: &str) {
+pub(super) fn speak(room: &Room, lines: &mut Vec<Value>, out: &mut Vec<Value>, name: &str, text: &str) {
     let id = new_id("hl");
     let line = json!({"id":id,"at":now_ms(),"speaker":name,"source":"agent","text":text});
     lines.push(line.clone());
@@ -50,7 +50,8 @@ pub(super) async fn manage(st: &St, seat: &Seat, m: &Value) -> Result<()> {
     if m["t"] == "agent-stop" {
         return commit_events(st, tx, vec![room.packet(json!({"t":"agent-hush"}), None)]).await;
     }
-    let Some(name @ (SAGE | PIPER)) = m["name"].as_str() else { return Ok(()) };
+    let Some(name) = m["name"].as_str() else { return Ok(()) };
+    if m["t"] == "invite-helper" && !matches!(name,SAGE|PIPER) {return Ok(())}
     let present = helpers.iter().any(|a| a["name"] == name);
     let adding = m["t"] == "invite-helper";
     if adding == present {
@@ -107,7 +108,7 @@ fn clean(s: &str) -> String {
 
 fn answer(helpers: &[Value], lines: &[Value], text: &str) -> Option<(String, String)> {
     let query = clean(text);
-    let name = helpers.iter().filter_map(|v| v["name"].as_str()).find(|n| addressed(text, n));
+    let name = helpers.iter().filter(|a| a["helper"].is_string()).filter_map(|v| v["name"].as_str()).find(|n| addressed(text, n));
     let explicit = name.is_some();
     let name = name.or_else(|| {
         let who = topic(&query)?;

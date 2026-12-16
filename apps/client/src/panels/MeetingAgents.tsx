@@ -160,13 +160,15 @@ const exampleSeats = meetingCouncil("sample", {
   [GRID_PLACE]: [{ ...sample, alias: "Rowan", key: "api:openai", provider: "chatgpt" }],
 }, { loaded: true, agents: [{ key: "claude", ready: true }, { key: "api:openai", ready: true }] }, []);
 
-function MeetingCouncil({ room, section, present, invite, close }: {
-  room: Room; section: string; present: MeetingSeat[]; invite?: Invite; close?: () => void;
+export function MeetingCouncil({ room, section, present, invite, close, local }: {
+  room: Room; section: string; present: MeetingSeat[]; invite?: Invite; close?: () => void; local?: string;
 }) {
   const posted = usePosted();
   const available = useAvailable();
   useEffect(() => { void refreshAvailable(); }, []);
-  const rows = meetingCouncil(section, posted, available, present);
+  const rows = meetingCouncil(section, posted, available, present).map(row =>
+    local && row.status !== "In call" ? { ...row, status: !row.agent.id || ["Piper", "Sage"].includes(row.name)
+      ? "Council only" : "Ready" } : row);
   function show(place: string, id?: string) {
     close?.();
     openCouncil(place === GRID_PLACE ? { kind: "board" } : { kind: "section", id: place });
@@ -184,13 +186,15 @@ function MeetingCouncil({ room, section, present, invite, close }: {
     <p className="huddle-pop-note">No agents are assigned to this section or Grid yet.</p>
     <button type="button" className="f-pill" onClick={() => show(section)}>Open section Council</button>
   </>;
-  return <CouncilRows rows={rows} ask={invite && ask} show={show} />;
+  return <CouncilRows rows={rows} ask={invite && ask} show={show} local={local} />;
 }
 
-function CouncilRows({ rows, ask, show }: { rows: Rows; ask?: (row: Rows[number]) => void; show?: (place: string, id: string) => void }) {
+function CouncilRows({ rows, ask, show, local }: { rows: Rows; local?: string; ask?: (row: Rows[number]) => void; show?: (place: string, id: string) => void }) {
   const faces = meetingSeats(useRoster(), rows.map((row) => row.name));
   return <>
-    <p className="huddle-pop-note">Start with the agent’s name. Only your requests can edit this section or Grid. Its configured model may use credits.</p>
+    <p className="huddle-pop-note">{local ?
+      "Use a name first. These seats use this computer’s model, recent call lines and notes in this section. Only you can ask them to create a note." :
+      "Start with the agent’s name. Only your requests can edit this section or Grid. Its configured model may use credits."}</p>
     {rows.map((row) => {
       const { name, agent, place, seatId, status } = row;
       const provider = providerOf(agent);
@@ -201,7 +205,7 @@ function CouncilRows({ rows, ask, show }: { rows: Rows; ask?: (row: Rows[number]
         </div>
         <div>
           <strong>{name}</strong>
-          <p className="huddle-pop-note">{place === GRID_PLACE ? "Grid" : "Section"} · {PROVIDER_NAME[provider]} · {status}</p>
+          <p className="huddle-pop-note">{place === GRID_PLACE ? "Grid" : "Section"} · {local || PROVIDER_NAME[provider]} · {status}</p>
         </div>
         {status === "Council only" ? <button type="button" className="huddle-link" aria-label={"Open " + name + " in Council"}
           disabled={!show} onClick={() => show?.(place, seatId)}>Open Council</button> :

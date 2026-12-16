@@ -13,7 +13,7 @@ import { CouncilDialogSpecimen } from "./CouncilDialogSpecimen";
 import { VmSetupView, VmStatusView } from "../panels/LocalVm";
 import { RemotePickerView, RemoteStatusView, type Tailnet } from "../panels/RemoteDesktop";
 import { RemoteKvmsView, RemoteSetupView } from "../settings/RemoteSetupTab";
-import { ProgressiveImageDemo } from "./ProgressiveImageDemo";
+import { ProgressiveImageDemo, SPECIMEN_ART } from "./ProgressiveImageDemo";
 import { PeopleSectionView, type ServerRole, type ServerUser } from "../settings/PeopleSection";
 import { CouncilView, type CouncilSeat } from "../characters/Council";
 import { AgentInfoBody } from "../characters/AgentInfo";
@@ -77,6 +77,7 @@ import type { CompanyApp, CompanyGoal, FocusItem, Goal, Mood } from "../today/mo
 import { IS_NOTICE } from "../today/Today";
 import { NoticeList, todayNotices } from "../today/TodayNotices";
 import { TodayPanel, type TodayActions, type TodayPanelData } from "../today/TodayPanel";
+import { ActiveGridsPanel } from "../today/ActiveGrids";
 import { BellButton } from "../chat/Bell";
 import type { Notice, Seen } from "../chat/notifyLogic";
 
@@ -188,6 +189,10 @@ function TodayDemo() {
         {/* the panel's tabs (2026-12-03): Overview, then Company (a super admin sets the goals and keeps the list of
             super admins), Todos (yours, and the ones given you; a super admin assigns), My goals (each may link a note),
             Notifications, Apps. Press a tab: the actions here change nothing */}
+        <ActiveGridsPanel grids={[
+          { board: "studio", name: "Heat exchangers", portal: "pnl_review", huddles: 2, devices: 3, agents: 4 },
+          { board: "samples", name: "Material samples", portal: "pnl_samples", huddles: 1, devices: 1, agents: 0 },
+        ]} />
         <div data-design-today-panel>
           <TodayPanel data={SAMPLE_PANEL} actions={DEMO_ACTIONS} initialTab="today" />
         </div>
@@ -1441,7 +1446,7 @@ function DesignSections() {
         <PointerDemo />
       </Section>
 
-      <Section title="Adding files" note={`Drop files or whole folders on a section, paste onto the board (${keys("mod+V")}: they land where the pointer is), or pick them (${keys("mod+U")}). A folder comes in as a group, in path order, under a note that names it. Every upload goes through one glass tray at the bottom right: how many and how much in its head, a 3 px meter (blue while sending, green when everything landed, red when something didn't), then a row per file (its folder in dim, a percentage while it goes, ✓ when it's there). Three go at a time. It folds to its head, and goes by itself a beat after the last one lands. A failure keeps it open with Retry; its card waits until Retry or Close. Documents (PDF, Word, PowerPoint, Excel, OpenDocument) are searchable by what's inside them a moment after they land, and a result shows the words that matched.`}>
+      <Section title="Adding files" note={`Drop files or whole folders on a section, paste onto the board (${keys("mod+V")}: they land where the pointer is), or pick them (${keys("mod+U")}). A folder comes in as a group, in path order, under a note that names it. Each section keeps its own uploads. Pictures start folded to three small previews. Expand for names, sizes and progress. Three go at a time. It folds to its head, and goes by itself a beat after the last one lands. A failure keeps it open with Retry; its card waits until Retry or Close. Documents (PDF, Word, PowerPoint, Excel, OpenDocument) are searchable by what's inside them a moment after they land, and a result shows the words that matched.`}>
         <UploadsDemo />
       </Section>
       <Section
@@ -3852,8 +3857,8 @@ function ServerSwitchDemo() {
 
 const MB = 1024 * 1024;
 const TRAY_SENDING: UploadItem[] = [
-  { id: 1, name: "front.png", path: "Renders/front.png", size: 2.4 * MB, loaded: 2.4 * MB, state: "done" },
-  { id: 2, name: "side.png", path: "Renders/side.png", size: 2.1 * MB, loaded: 1.3 * MB, state: "sending" },
+  { id: 1, name: "front.png", preview: SPECIMEN_ART, path: "Renders/front.png", size: 2.4 * MB, loaded: 2.4 * MB, state: "done" },
+  { id: 2, name: "side.png", preview: SPECIMEN_ART, path: "Renders/side.png", size: 2.1 * MB, loaded: 1.3 * MB, state: "sending" },
   { id: 3, name: "shroud-rev-c.step", path: "Renders/CAD/shroud-rev-c.step", size: 18 * MB, loaded: 4 * MB, state: "sending" },
   { id: 4, name: "test-log.xlsx", path: "Renders/test-log.xlsx", size: 220 * 1024, loaded: 0, state: "waiting" },
   { id: 5, name: "intake-spec.pdf", path: "Renders/intake-spec.pdf", size: 1.1 * MB, loaded: 0, state: "waiting" },

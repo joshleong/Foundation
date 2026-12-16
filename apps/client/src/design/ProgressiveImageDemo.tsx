@@ -23,7 +23,7 @@ import "../components/progressive-image.css";
 type DemoStage = "well" | "preview" | "256" | "512" | "cached" | "shed";
 
 /** Offline fixture artwork (named SVG tones only so design.test.ts sees zero raw colour literals). */
-const SPECIMEN_ART = (() => {
+export const SPECIMEN_ART = (() => {
   const svg = [
     `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 480 320">`,
     `<defs>`,

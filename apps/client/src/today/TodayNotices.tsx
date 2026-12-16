@@ -63,7 +63,7 @@ export function NoticeItem({ n, now, onOpen, pointed }: { n: TodayNotice; now?: 
 }
 
 /** the section of the Today panel: its title and count, Mark all read, the rows, the way to all of them */
-export function NoticeList(p: { rows: TodayNotice[]; unseen: number; busy?: boolean; now?: number; onOpen?(n: TodayNotice): void; onAll?(): void; onSeeAll?(): void; pointed?: Set<string> }) {
+export function NoticeList(p: { rows: TodayNotice[]; empty?: string; unseen: number; busy?: boolean; now?: number; onOpen?(n: TodayNotice): void; onAll?(): void; onSeeAll?(): void; pointed?: Set<string> }) {
   return (
     <section className="today-group today-notices" aria-label="Notifications" data-today-notices>
       <h2 className="f-eyebrow">
@@ -76,7 +76,7 @@ export function NoticeList(p: { rows: TodayNotice[]; unseen: number; busy?: bool
       </h2>
       {p.rows.length === 0 && (
         <p className="today-empty" role="status">
-          {p.busy ? "Looking…" : "Nothing new for you. When someone mentions you, writes to you directly or tags you in a note on a grid, it's listed here, a press from where it was said."}
+          {p.busy ? "Looking…" : p.empty ?? "Nothing new for you. When someone mentions you, writes to you directly or tags you in a note on a grid, it's listed here, a press from where it was said."}
         </p>
       )}
       {p.rows.map((n) => (

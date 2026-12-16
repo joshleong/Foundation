@@ -27,7 +27,7 @@ export function SharedCouncilView({ groups, onPick }: { groups: Group[]; onPick?
           </div>
         </section>
       ))}
-      <p className="add-note">This server shares the roster. Agents don’t run here. {LOCAL_CLAUDE}</p>
+      <p className="add-note">Invite a member from a Grid Huddle to use the local Council model. This server shares the roster. {LOCAL_CLAUDE}</p>
       <div><AgentServers /></div>
     </div>
   );

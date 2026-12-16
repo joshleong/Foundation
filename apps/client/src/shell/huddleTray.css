@@ -241,8 +241,3 @@
 .hud-room:has(.huddle-tray) .picked-bar {
   bottom: calc(var(--space-5) + 44px + var(--space-1) + var(--huddle-tray-h, 0px) + var(--space-2));
 }
-
-/* off a grid the upload tray, which shares the corner, stands above the call */
-body:has(.huddle-tray.is-floating) .upload-tray-place {
-  bottom: calc(var(--space-4) + 96px);
-}

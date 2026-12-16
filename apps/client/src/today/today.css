@@ -652,6 +652,10 @@ a.today-chip:not(:disabled):active {
   justify-content: flex-end;
   padding: var(--space-6) var(--space-5) var(--space-6);
 }
+.today.is-narrow[data-shared] .today-words {
+  min-height: 0;
+  padding-top: var(--space-7);
+}
 .today.is-narrow .today-state {
   padding: var(--space-5);
   overflow: visible;
@@ -841,6 +845,22 @@ a.today-chip:not(:disabled):active {
 }
 .today-state .today-row {
   grid-template-columns: 24px minmax(0, 1fr) auto;
+}
+.today-active .today-row {
+  align-items: center;
+  gap: var(--space-3);
+}
+.today-active .today-row svg {
+  justify-self: center;
+  color: var(--color-mist);
+}
+.today-active .today-row-text {
+  overflow-wrap: anywhere;
+  font-variant-numeric: tabular-nums;
+}
+.today-active .today-row:is(:hover, :focus-visible) .today-card-more {
+  color: var(--color-frost);
+  transform: translateX(var(--space-1));
 }
 .today-state .today-row-board {
   font-size: var(--text-11);

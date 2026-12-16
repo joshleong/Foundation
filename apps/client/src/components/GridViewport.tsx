@@ -905,6 +905,7 @@ export function GridViewport({ boardName }: { boardName?: string } = {}) {
     let calm = 0;
     const keyed = (e: WheelEvent) => e.ctrlKey || e.metaKey;
     const h = (e: WheelEvent) => {
+      if (!keyed(e) && !e.altKey && e.target instanceof Element && e.target.closest(".section-uploads")) return;
       const seats = e.target instanceof Element && e.target.closest(".council-row");
       if (seats && seats.scrollWidth > seats.clientWidth && !keyed(e) && !e.altKey) return;
       if (touchGesture(gesture, performance.now()) && inUse(e.target) && (!keyed(e) || fullscreenCard())) gesture.owner = "card";

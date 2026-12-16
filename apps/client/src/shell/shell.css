@@ -5431,18 +5431,22 @@ body.is-viewer .port {
   text-decoration: none;
 }
 
-/* ---------- the upload tray (passing chrome: glass), bottom right ---------- */
-
-.upload-tray-place {
-  position: fixed;
+/* Uploads stay within the visible part of their section, just below its header. */
+.section-uploads {
+  position: absolute;
   z-index: 62;
-  bottom: 16px;
-  width: min(340px, calc(100% - 32px));
+  left: 0;
+  top: 0;
+  transform-origin: top left;
+  overflow: auto;
+  overscroll-behavior: contain;
+  border-radius: var(--radius-pane);
 }
-.shell.is-place-grid :is(.toast, .upload-tray-place) {
+.shell.is-place-grid .toast {
   bottom: var(--grid-foot);
 }
 .upload-tray {
+  container: upload / inline-size;
   border-radius: var(--radius-pane);
   overflow: hidden;
   color: var(--color-frost);
@@ -5477,6 +5481,23 @@ body.is-viewer .port {
   border-top-color: var(--color-pulse);
   animation: spin 0.8s linear infinite;
 }
+.upload-previews {
+  display: flex;
+  flex: none;
+}
+.upload-previews img,
+.upload-thumb {
+  object-fit: cover;
+  width: var(--space-6);
+  height: var(--space-6);
+  border-radius: var(--radius-card);
+  background: var(--color-raise);
+  flex: none;
+}
+.upload-previews img + img {
+  margin-left: calc(-1 * var(--space-3));
+  box-shadow: 0 0 0 1px var(--color-raise);
+}
 .upload-title {
   min-width: 0;
   overflow: hidden;
@@ -5510,11 +5531,10 @@ body.is-viewer .port {
 }
 .upload-chev {
   display: inline-block;
-  margin-top: -4px;
   transition: transform var(--dur-quick) var(--ease-out-soft);
 }
 .upload-chev.is-up {
-  transform: rotate(180deg) translateY(-4px);
+  transform: rotate(180deg);
 }
 .upload-meter {
   height: 3px;
@@ -5558,7 +5578,7 @@ body.is-viewer .port {
   border-radius: var(--radius-card);
 }
 .upload-row-glyph {
-  width: 14px;
+  width: var(--space-6);
   flex: none;
   text-align: center;
   color: var(--color-dim);
@@ -5606,7 +5626,7 @@ body.is-viewer .port {
 }
 .upload-row-bar {
   position: absolute;
-  left: 30px;
+  left: calc(var(--space-6) + 2 * var(--space-3));
   right: var(--space-3);
   bottom: 3px;
   height: 2px;
@@ -5634,6 +5654,21 @@ body.is-viewer .port {
   border-top: 1px solid var(--color-line);
   color: var(--color-mist);
   font-size: var(--text-11);
+}
+@container upload (width < 328px) {
+  .upload-size { display: none; }
+  .upload-title { flex: 1; }
+}
+@container upload (width < 248px) {
+  .upload-previews img:not(:first-child) { display: none; }
+  .upload-head { gap: var(--space-2); }
+}
+@container upload (width < 208px) {
+  .upload-previews, .upload-state, .upload-row-glyph, .upload-thumb { display: none; }
+  .upload-row-bar { left: var(--space-3); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .upload-spin { animation: none; }
 }
 .upload-retry-all {
   margin-left: auto;

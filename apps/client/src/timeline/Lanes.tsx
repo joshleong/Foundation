@@ -40,7 +40,7 @@ export function Lanes({ tl, rows = 0, names = true, axis = true, seek, markers =
   // the band draws who and what over its lanes; a section's condensed rows keep to marks
   const faces = !rows;
   const layout = useMemo(() => layoutLanes(events, rows ? { rows, row: 10, line: 10, gap: 2 }
-    : { row: 24, tall: FACE + 4, gap: 4, hideEmpty: !!filter }), [events, rows, filter]);
+    : { row: 24, tall: FACE + 4, gap: 4, hideEmpty: !!filter || !!tl.saved }), [events, rows, filter, tl.saved]);
   const { from, to } = tl;
   const marks = useMemo(() => marksOf(events, layout.lanes, from, to, w, to), [events, layout, from, to, w]);
   const over = useMemo(() => faces && w >= FACE ? [

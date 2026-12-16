@@ -85,9 +85,9 @@ export function HuddleDemo() {
         <MeetingStackSpecimen />
         <p className="chat-demo-cap">Shared Grid · invite a meeting helper</p>
         <div className="meeting-example"><SharedHelperPicker seats={[]} sample /></div>
-        <p className="chat-demo-cap">Shared Grid · two devices and one helper</p>
+        <p className="chat-demo-cap">Shared Grid · one camera on the Grid, one in the room and a helper</p>
         <div className="meeting-stack-sample"><div className="huddle-body meeting-room meeting-stack">
-          <CallStage view={{ ...VIEW, captions: [], agents: [{ name: "Sage", by: "Ada", state: "listening", helper: "Sage" }] }} me="Josh" inThis={false} listen={false} />
+          <CallStage view={{ ...VIEW, captions: [], agents: [{ name: "Sage", by: "Ada", state: "listening", helper: "Sage" }] }} me="Josh" inThis listen={false} onGrid={(id) => id === "p1"} />
         </div></div>
         <p className="chat-demo-cap">Live transcript · speakers and notes</p>
         <TranscriptSpecimen />

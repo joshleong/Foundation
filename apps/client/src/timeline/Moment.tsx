@@ -67,7 +67,7 @@ export function Moment({ tl, seek, filter = "", compact = false, onReplay }: { t
   usePlayhead(tl.head, Math.max(1000, span / 240));
   const t = tl.head.t ?? tl.to;
   const events = tl.slice?.events ?? [];
-  const window = Math.max(5 * 60_000, span / 24);
+  const window = tl.saved ? span : Math.max(5 * 60_000, span / 24);
   const now = tl.head.t === null;
   const [limit, setLimit] = useState(12);
   useEffect(() => setLimit(12), [filter, tl.head, tl.range]);
@@ -96,12 +96,12 @@ export function Moment({ tl, seek, filter = "", compact = false, onReplay }: { t
   return (
     <section className={`tl-moment${compact ? " is-compact" : ""}`} aria-label="Around this moment" data-tl-moment={tl.key}>
       <header className="tl-moment-head">
-        <span className="tl-eyebrow">{tl.head.t === null ? "Lately" : "Around then"}</span>
+        <span className="tl-eyebrow">{tl.saved ? "Saved Huddles" : tl.head.t === null ? "Lately" : "Around then"}</span>
         <span className="tl-moment-when">{whenWords(tl.head.t)}</span>
       </header>
       <div ref={list} className="tl-moment-list wheel-own">
         {tl.sliceState === "loading" && !tl.slice && <p className="tl-quiet">Reading what was said…</p>}
-        {tl.slice && nothing && <p className="tl-quiet">No activity within {spanWords(window)} of this moment.</p>}
+        {tl.slice && !tl.saved && nothing && <p className="tl-quiet">No activity within {spanWords(window)} of this moment.</p>}
         {m.earlier && <button type="button" className="tl-more" onClick={() => setLimit(n => n + 12)}>Show earlier activity</button>}
         {activity.map(e => (
           <button key={e.id} type="button" className={`tl-said${e.id === nearest ? " is-now" : ""}`}

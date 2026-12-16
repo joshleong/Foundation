@@ -100,6 +100,42 @@
   height: var(--h-control);
   box-shadow: none;
 }
+.meeting-silhouette {
+  position: absolute;
+  inset: 0;
+  color: var(--color-mist);
+  pointer-events: none;
+}
+.meeting-silhouette svg {
+  position: absolute;
+  bottom: 0;
+  width: 100%;
+  height: 78%;
+  color: var(--color-line);
+}
+.meeting-silhouette span {
+  position: absolute;
+  top: var(--space-3);
+  right: var(--space-4);
+  font: 500 var(--text-12) / 1.4 var(--font-sans);
+}
+.meeting-silhouette ~ .meeting-drag-handle .meeting-drag-hint {
+  display: none;
+}
+@container face (max-height: 88px) or (max-width: 96px) {
+  .meeting-silhouette span { display: none; }
+}
+.meeting-person-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.huddle-name > svg,
+.meeting-no-record { flex: none; }
+.meeting-no-record svg { display: none; }
+@container face (max-width: 180px) {
+  .meeting-no-record span { display: none; }
+  .meeting-no-record svg { display: block; }
+}
 .meeting-grid-seat {
   display: flex;
   align-items: baseline;

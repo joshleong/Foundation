@@ -68,6 +68,37 @@ test("Whisper transcribes the mic on the host, stops on mute and refuses audio a
   }
 });
 
+test("a camera on the Grid leaves a named silhouette in the room at every width", async ({ browser }) => {
+  for (const colorScheme of ["light", "dark"] as const) {
+    const context = await browser.newContext({ viewport: { width: 1440, height: 1000 }, colorScheme, deviceScaleFactor: 2 });
+    const page = await context.newPage();
+    try {
+      await page.goto(CLIENT + "/?rafshim#/design/chat");
+      const card = page.locator(".meeting-stack-sample:has(.meeting-silhouette)");
+      await card.scrollIntoViewIfNeeded({ timeout: 30_000 });
+      const away = card.locator('[data-huddle-tile="Ada Lovelace"]');
+      await expect(away.locator(".meeting-silhouette")).toBeVisible();
+      await expect(card.locator('[data-huddle-tile="Kai Moreno"] .huddle-portrait')).toBeVisible();
+      for (const width of [260, 400, 560]) {
+        await card.evaluate((el, width) => { el.style.width = width + "px"; el.style.maxWidth = "none"; }, width);
+        for (const zoom of [1, 0.5]) {
+          await card.evaluate((el, zoom) => { el.style.transform = "scale(" + zoom + ")"; }, zoom);
+          const status = card.locator(".meeting-no-record");
+          await expect(status).toBeVisible();
+          expect(await status.evaluate(el => el.parentElement!.scrollWidth <= el.parentElement!.clientWidth)).toBe(true);
+          const label = (await away.locator(".huddle-name").boundingBox())!;
+          const tile = (await away.boundingBox())!;
+          expect(label.x + label.width).toBeLessThanOrEqual(tile.x + tile.width);
+          expect(label.y + label.height).toBeLessThanOrEqual(tile.y + tile.height);
+          if (process.env.MEETING_SHOTS) await card.screenshot({ path: shots + "/seat-" + colorScheme + "-" + width + "-" + zoom + ".jpg", quality: 90, animations: "disabled" });
+        }
+      }
+    } finally {
+      await context.close();
+    }
+  }
+});
+
 test("two people record a section, talk to agents, then play the meeting from history", async ({ browser }) => {
   test.setTimeout(135_000);
   const ada = await person(browser, "Ada Test", "ada@normal.dev", "company", {
@@ -165,6 +196,10 @@ test("two people record a section, talk to agents, then play the meeting from hi
     const handle = card.getByRole("button", { name: "Drag my video to the grid" });
     await expect(handle).toContainText("Drag to grid");
     await expect(card.locator('[data-huddle-tile]:not([data-huddle-tile="self"]) .meeting-drag-handle')).toHaveCount(0);
+    const localSeat = card.locator('[data-huddle-tile="self"]');
+    const remoteSeat = guest.locator('[data-huddle-tile="Ada Test"]');
+    const audio = kai.page.locator("[data-huddle-audio]");
+    const remoteStream = await remoteSeat.locator("video").evaluateHandle((v: HTMLVideoElement) => v.srcObject as MediaStream);
     const source = (await handle.boundingBox())!;
     const room = (await card.locator(".huddle-body").boundingBox())!;
     const dropX = room.x + room.width + 108;
@@ -177,7 +212,14 @@ test("two people record a section, talk to agents, then play the meeting from hi
     const pin = (await mine.boundingBox())!;
     expect(Math.abs(pin.x + pin.width / 2 - dropX)).toBeLessThan(2);
     expect(Math.abs(pin.y + pin.height / 2 - dropY)).toBeLessThan(2);
-    await expect(card.locator('[data-huddle-tile="self"] video')).toBeVisible();
+    for (const seat of [localSeat, remoteSeat]) {
+      await expect(seat.locator(".meeting-silhouette")).toBeVisible();
+      await expect(seat.locator(".huddle-name")).toContainText("Ada Test");
+      await expect(seat.locator("video")).toHaveCount(0);
+    }
+    await expect.poll(() => remoteStream.evaluate(stream =>
+      [...document.querySelectorAll("video")].filter(v => v.srcObject === stream).length)).toBe(1);
+    expect(await audio.evaluate((a: HTMLAudioElement, stream) => a.srcObject === stream && !a.muted && !a.paused, remoteStream)).toBe(true);
     await expect(mine.locator("video")).toHaveJSProperty("muted", true);
     await expect(peer).toHaveAttribute("data-mode", "pin");
     await expect.poll(() => peer.locator("video").evaluate((v: HTMLVideoElement) => v.videoWidth)).toBeGreaterThan(0);
@@ -193,6 +235,7 @@ test("two people record a section, talk to agents, then play the meeting from hi
     await page.mouse.up();
     await expect.poll(async () => Math.abs((await peer.boundingBox())!.y - y0)).toBeGreaterThan(40);
     await capture(kai.page, "portal-pinned");
+    if (process.env.MEETING_SHOTS) await capture(page, "portal-local");
     await page.waitForTimeout(350);
     await say(afterMove);
     await expect(page.locator(notes)).toContainText(afterMove);
@@ -205,10 +248,17 @@ test("two people record a section, talk to agents, then play the meeting from hi
     const x1 = (await peer.boundingBox())!.x;
     await page.mouse.move(342, 371, { steps: 16 });
     await expect.poll(async () => (await peer.boundingBox())!.x - x1).toBeGreaterThan(100);
+    await expect(remoteSeat.locator(".meeting-silhouette")).toBeVisible();
+    expect(await peer.locator("video").evaluate((v: HTMLVideoElement, stream) => v.srcObject === stream, remoteStream)).toBe(true);
     await capture(kai.page, "portal-follow");
     if (film) await page.waitForTimeout(1200);
     await place("Return to room");
     await expect(peer).toHaveCount(0);
+    await expect(localSeat.locator("video")).toBeVisible();
+    await expect(remoteSeat.locator(".meeting-silhouette")).toHaveCount(0);
+    await expect.poll(() => remoteSeat.locator("video").evaluate((v: HTMLVideoElement, stream) =>
+      v.srcObject === stream && v.videoWidth > 0, remoteStream)).toBe(true);
+    await remoteStream.dispose();
     // Keyboard users can open the same placement choices from the video.
     await handle.press("Enter");
     await page.getByText("Place on grid", { exact: true }).click();

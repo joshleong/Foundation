@@ -2,6 +2,9 @@ import { useEffect, useId, useRef, useState, type ReactNode } from "react";
 import { IconEdit, IconLink, IconLock, IconMore } from "../chat/Icons";
 import { getState, requestSnap } from "../state/store";
 import { CamGlyph, MicGlyph, Portrait } from "./HuddleCall";
+import type { HuddleRoom, RoomView } from "../lib/huddle";
+import { api } from "../lib/api";
+import { toast } from "../state/ui";
 import { HelperFace } from "./MeetingAgents";
 import { DeviceChip } from "./DeviceChip";
 import { MeetingGlyph } from "./MeetingGlyph";
@@ -20,6 +23,7 @@ type DockProps = {
   when?: string;
   privateRoom?: boolean;
   liveOnly?: boolean;
+  save?: {room: HuddleRoom; view: RoomView};
   canEdit: boolean;
   canReview?: boolean;
   said: number;
@@ -54,7 +58,7 @@ export function MeetingStackSpecimen() {
 }
 
 /** Keep people and their immediate call controls on the grid. The rest opens from the pill. */
-export function MeetingDock({ portal, name, page, open, status, when, privateRoom, liveOnly, canEdit, canReview, said, children }: DockProps) {
+export function MeetingDock({ portal, name, page, open, status, when, privateRoom, liveOnly, save, canEdit, canReview, said, children }: DockProps) {
   const [expanded, expand] = useState(false);
   const id = useId();
   const trigger = useRef<HTMLButtonElement>(null);
@@ -107,7 +111,8 @@ export function MeetingDock({ portal, name, page, open, status, when, privateRoo
           <strong>{name}</strong>
           {when && <span>{when}</span>}
           <span>{privateRoom ? "Invite only" : "Open to this grid"}</span>
-          {liveOnly && <span>Notes last until the huddle ends.</span>}
+          {liveOnly && <span>{save ? "Save your notes and agent replies for Grid members. Audio and video stay out of the archive." :
+            "Unsaved notes last until the huddle ends."}</span>}
         </div>
         {transcript && <button type="button" onClick={() => {
           close();
@@ -116,6 +121,7 @@ export function MeetingDock({ portal, name, page, open, status, when, privateRoo
         <button type="button" onClick={() => select("notes")}>
           <IconEdit />{transcript ? "Notes" : "Notes and transcript"}{said > 0 && <span>{said}</span>}
         </button>
+        {save && <SaveReview {...save} close={close} />}
         {!liveOnly && <button type="button" onClick={() => select("archive")}><MeetingGlyph name="clock" />Archive</button>}
         {canEdit && !liveOnly && <>
           {canReview && <button type="button" onClick={() => select("review")}><MeetingGlyph name="review" />Agent review</button>}
@@ -125,4 +131,27 @@ export function MeetingDock({ portal, name, page, open, status, when, privateRoo
       </div>}
     </div>
   </div>;
+}
+
+function SaveReview({ room, view, close }: { room: HuddleRoom; view: RoomView; close: () => void }) {
+  const [busy, setBusy] = useState(false);
+  const eligible = view.lines.filter(l => l.source === "agent" || (view.you && l.peerId === view.you));
+  const last = eligible.at(-1)?.id;
+  const board = room.board;
+  async function save() {
+    if (!last || !view.you || busy) return;
+    setBusy(true);
+    try {
+      await api("/api/grids/" + encodeURIComponent(board) + "/huddle-history", {
+        method: "POST", json: { portal: room.huddleId, peer: view.you, last, request_id: view.you + "_" + last },
+      });
+      window.dispatchEvent(new CustomEvent("foundation:huddle-saved", {detail: {board}}));
+      toast("Saved to the Grid timeline. Press H to replay.");
+      close();
+    } catch (e) { toast(e instanceof Error ? e.message : "Couldn’t save this review.", "bad"); }
+    finally { setBusy(false); }
+  }
+  return <button type="button" disabled={busy || !last || view.status !== "live"} onClick={save}>
+    <MeetingGlyph name="clock" />{busy ? "Saving…" : "Save to timeline"}
+  </button>;
 }

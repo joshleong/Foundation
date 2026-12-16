@@ -14,7 +14,7 @@ import { FLOWFORM } from "../backend/line";
 import { MeetingReplay } from "../panels/MeetingReplay";
 import { Lanes } from "./Lanes";
 import { Transport, useTimelineFilter } from "./TimelineBar";
-import { GRID, childGridOf, closeTimeline, followGrid, getTimeline, sectionKey, seekSection, toggleSectionTimeline, usePlayhead, useTimeline, useTimelines, type Timeline } from "./model";
+import { GRID, childGridOf, closeTimeline, followGrid, getTimeline, openMeetingTimeline, sectionKey, seekSection, toggleSectionTimeline, usePlayhead, useTimeline, useTimelines, type Timeline } from "./model";
 import "./timeline.css";
 
 export function SectionTimeline({ sectionId }: { sectionId: string }) {
@@ -47,7 +47,8 @@ export function SectionTimelineBar({ tl, still = false }: { tl: Timeline; still?
           {tl.sliceWhy}
         </p>
       )}
-      {tl.slice && <Lanes tl={selection.view} rows={2} names={false} axis={false} seek={seek} label={`Time in ${title}`} />}
+      {tl.saved && !tl.slice?.events.length && tl.slice && <p className="tl-state">No saved Huddles in this range.</p>}
+      {tl.slice && (!tl.saved || !!tl.slice.events.length) && <Lanes tl={selection.view} rows={2} names={false} axis={false} seek={seek} label={`Time in ${title}`} />}
       {!FLOWFORM && tl.slice && <SectionMeeting tl={selection.view} still={still} />}
       {tl.childName && tl.head.t !== null && <p className="tl-state is-quiet">Its cards stay as they are here: open the grid to see it as it was.</p>}
     </div>
@@ -60,12 +61,16 @@ function SectionMeeting({ tl, still }: { tl: Timeline; still: boolean }) {
   const meetings = tl.slice?.events.filter(e => e.kind === "huddle" && e.end && e.ref?.type === "huddle") ?? [];
   const event = meetings.filter(e => e.at <= t).at(-1) ?? meetings[0];
   if (event?.ref?.type !== "huddle") return null;
+  const id = event.ref.id;
   return <div className="tl-section-meeting">
-    <MeetingReplay session={event.ref.id} sample={still} fromTimeline={() => {
+    {tl.saved ? <button type="button" className="f-pill" data-meeting-replay={id} disabled={still} onClick={() => {
+      tl.head.pause();
+      openMeetingTimeline(tl.board, id, t >= event.at && t < event.end! ? t : event.at, false);
+    }}>Replay notes</button> : <MeetingReplay session={id} sample={still} fromTimeline={() => {
       tl.head.pause();
       const at = tl.head.t;
       return at && event.end && at >= event.at && at < event.end ? at : null;
-    }} />
+    }} />}
     <time>{new Date(event.at).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })}</time>
     <span>{event.text}</span>
   </div>;

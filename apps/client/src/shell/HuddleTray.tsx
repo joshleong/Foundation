@@ -27,7 +27,7 @@ import { useChat } from "../chat/model";
 import { reachable, recentPings, sendPing } from "../chat/ping";
 import { inviteRows, pingGroups, type PingRow } from "../chat/pingLogic";
 import { othersOn, useWhereabouts } from "../lib/whereabouts";
-import { CamGlyph, CamOffGlyph, MicGlyph, MicOffGlyph, Portrait, ScreenGlyph } from "../panels/HuddleCall";
+import { CallVideo, CamGlyph, CamOffGlyph, MicGlyph, MicOffGlyph, Portrait, ScreenGlyph } from "../panels/HuddleCall";
 import "./huddleTray.css";
 
 // ---------------------------------------------------------------- the call's sound, here
@@ -354,7 +354,7 @@ function LiveTray({ room, docked }: { room: HuddleRoom; docked: boolean }) {
     ...others.map(p => view.userId && p.userId === view.userId ? "Your other device" : p.name),
     ...view.agents.map(a => a.name),
   ];
-  const lead = others.find((p) => p.stream && !p.camOff);
+  const lead = others.find((p) => p.stream && !p.camOff && !room.portalOf(p.id));
   const back = () => {
     const onGrid = placeOfHash(window.location.hash).kind === "grid";
     if (room.meta.channel && !(onGrid && getState().panels[room.huddleId])) return goChat("chat", room.meta.channel);
@@ -375,7 +375,7 @@ function LiveTray({ room, docked }: { room: HuddleRoom; docked: boolean }) {
           : view.status === "connecting" ? view.error || "Connecting…"
           : names.length ? names.join(", ") : "Waiting for others"
       }
-      face={lead?.stream ? <TrayVideo stream={lead.stream} /> : <span>{others.length ? others.length : "…"}</span>}
+      face={lead?.stream ? <CallVideo stream={lead.stream} muted /> : <span>{others.length ? others.length : "…"}</span>}
       rec={view.recording ? (view.noRec ? "Recording — not you" : `Recording — started by ${view.recording.by}`) : null}
       inCall={inCall}
       invite={invite}
@@ -446,12 +446,4 @@ function useInvite(room: HuddleRoom, view: RoomView): TrayInvite | string | null
       );
     },
   };
-}
-
-function TrayVideo({ stream }: { stream: MediaStream }) {
-  const ref = useRef<HTMLVideoElement>(null);
-  useEffect(() => {
-    if (ref.current && ref.current.srcObject !== stream) ref.current.srcObject = stream;
-  }, [stream]);
-  return <video ref={ref} autoPlay muted playsInline />;
 }

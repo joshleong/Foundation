@@ -87,7 +87,7 @@ async function open(browser, person, board) {
 }
 
 async function playing(page, name) {
-  const video = page.locator('[data-huddle-tile="' + name + '"] video');
+  const video = page.locator('[data-huddle-tile="' + name + '"] video, [data-meeting-portal="peer"] video');
   await expect.poll(() => video.evaluateAll(vs => vs.some(v => v.videoWidth > 0 && v.currentTime > 1 && v.getVideoPlaybackQuality().totalVideoFrames > 5 &&
     v.srcObject?.getAudioTracks().some(t => t.readyState === "live" && !t.muted))), { ...wait, message: name + " video and audio playing" }).toBe(true);
 }
@@ -100,14 +100,14 @@ async function checkHandoff(page, count) {
   assert.equal(latest.resumed, true);
   assert.equal(latest.you, original.you);
   await page.waitForFunction(() => {
-    const video = document.querySelector('[data-huddle-tile]:not([data-huddle-tile="self"]) video');
+    const video = document.querySelector('[data-huddle-tile]:not([data-huddle-tile="self"]) video, [data-meeting-portal="peer"] video');
     return video?.srcObject === window.before.stream && video.currentTime > window.before.time + 1;
   });
 }
 
 async function saveMedia(page) {
   await page.evaluate(() => {
-    const video = document.querySelector('[data-huddle-tile]:not([data-huddle-tile="self"]) video');
+    const video = document.querySelector('[data-huddle-tile]:not([data-huddle-tile="self"]) video, [data-meeting-portal="peer"] video');
     window.before = { stream: video.srcObject, time: video.currentTime };
   });
 }
@@ -156,6 +156,38 @@ async function helpers(a, host, guest) {
   console.log("Kokoro played two greetings and three replies");
   if (evidence) await a.screenshot({ path: evidence + "/replies.png" });
   for (const card of [host, guest]) await card.getByRole("button", { name: "Back to room" }).click();
+}
+
+async function localCouncil(page, host, guest, board, session) {
+  const name = "Rowan";
+  await api(server, "/api/boards/" + board + "/agents", {
+    request_id: randomUUID(), agent: "claude", place: "*", role: "reviewer", alias: name,
+  }, session);
+  await host.getByRole("button", {name:"Invite an agent"}).click();
+  const invite = host.getByRole("button", {name:"Invite " + name});
+  await expect(invite).toBeEnabled(wait);
+  if (evidence) await page.screenshot({path:evidence + "/council.png"});
+  await invite.click();
+  await expect(guest.locator('[data-huddle-agent="Rowan"]')).toBeVisible(wait);
+  await Promise.all([notes(host),notes(guest)]);
+  const input = host.locator(".huddle-say input");
+  await input.fill("Rowan, create a note with a two point checklist to verify a camera and microphone.");
+  await input.press("Enter");
+  const answers = guest.locator(".huddle-line.is-agent").filter({hasText:name});
+  await expect(answers).toHaveCount(2, {timeout:100000});
+  await expect(answers.last().getByRole("button", { name: "Show note on Grid" })).toBeVisible(wait);
+  const generated = await answers.last().locator("p").innerText();
+  assert.ok(generated.length>25 && /camera|mic|audio|video/i.test(generated), "model response addresses the request");
+  console.log("Council member replied on both clients", generated.length, "characters");
+  if (evidence) await page.screenshot({path:evidence+"/model.png"});
+  for (const card of [host,guest]) await card.getByRole("button",{name:"Back to room"}).click();
+  await host.getByRole("button", {name:"Meeting actions"}).click();
+  await host.getByRole("button", {name:"Save to timeline"}).click();
+  const read = () => api(server,"/api/grids/"+board+"/huddle-history",undefined,session);
+  await expect.poll(async () => (await read()).sessions.length, wait).toBe(1);
+  const reply = (await read()).sessions[0].lines.find(l=>l.replyTo || l.cardId);
+  assert.ok(reply?.cardId, "the note is saved with the answer");
+  console.log("A real Council answer created a note and reached Grid history");
 }
 
 const ada = await signIn(server, "Ada");
@@ -233,6 +265,15 @@ try {
   const portal = b.locator('[data-meeting-portal="peer"]');
   await expect(portal).toHaveAttribute("data-mode", "pin", wait);
   await expect.poll(() => portal.locator("video").evaluate(v => v.videoWidth), wait).toBeGreaterThan(0);
+  for (const [page, seat] of [[a, "self"], [b, ada.name]]) {
+    const tile = page.locator('[data-huddle-tile="' + seat + '"]');
+    await expect(tile.locator(".meeting-silhouette")).toBeVisible(wait);
+    await expect(tile.locator("video")).toHaveCount(0);
+    await expect.poll(() => page.evaluate(() => {
+      const stream = document.querySelector("[data-meeting-portal] video")?.srcObject;
+      return stream && [...document.querySelectorAll("video")].filter(v => v.srcObject === stream).length;
+    }), wait).toBe(1);
+  }
   await Promise.all([a, b].map(saveMedia));
   if (sameAccount) {
     if (realTime) await pause(305_000);
@@ -263,6 +304,7 @@ try {
   console.log("Remote portal restored on Grid");
   if (evidence) await b.screenshot({ path: evidence + "/portal.png" });
   if (kokoro) await helpers(a, host, guest);
+  if (process.env.HUDDLE_COUNCIL === "1") await localCouncil(a, host, guest, id, ada.session);
   await guest.locator(".huddle-leave").click();
   await host.locator(".huddle-leave").click();
   for (const card of [host, guest]) {

@@ -886,6 +886,9 @@ b.is-agent,
   gap: var(--space-3);
   height: clamp(120px, 18dvh, 202px);
 }
+.tl-meeting-content > .rp-lines:only-child {
+  grid-column: 1 / -1;
+}
 .tl-meeting-content .rp-stage,
 .tl-meeting-content .rp-lines,
 .tl-meeting-takes {
@@ -1019,6 +1022,11 @@ b.is-agent,
     flex: 1 1 0;
   }
   .tl-band .tl-gap {
+    display: none;
+  }
+}
+@container tl (max-width: 1020px) {
+  .tl-band[data-saved-huddles] .tl-span {
     display: none;
   }
 }

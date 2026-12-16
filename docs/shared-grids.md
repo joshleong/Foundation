@@ -185,13 +185,12 @@ where it matters (Today, the server panel):
 
 - **Agent runs, the Shiba, tools and MCP, jobs.** Council seats share identities and roles. A model,
   its credentials and its conversations stay on the computer running it.
-- **Search, the timeline and history, Today, note pages, the plan board, kept grids.** A grid's past is not kept:
-  the log is folded into one copy.
+- **Search, full document history, note pages, the plan board and kept grids.** Today lists active Grids. The shared timeline plays saved Huddle notes. The document log is folded into one copy.
 - **Machines, terminals, the built-in browser, hosted apps, Places, T3, Slack and other
   bridges.** Cards for these show as they would on a server that has them turned off.
 - **Grid huddles** support live audio, video, screen sharing, portal movement and live notes. See
   [two desktops on the shared server](grid-meetings.md#two-desktops-on-the-shared-server). Private meetings,
-  ChatForm channel huddles, recording, playback and agents that use Grid tools require the full Foundation server.
+  ChatForm channel huddles, media recording and general Grid tools require the full Foundation server. Shared Council members can create notes and review checklists through the local companion.
 - **Who placed a card** is not recorded. The server updates live huddles and council seats. Other server-owned maps
   such as a machine's asks are preserved without updates.
 - **Files**: 4 MB each, in Postgres. Most video and CAD is too big. A grid brought in arrives without its files.

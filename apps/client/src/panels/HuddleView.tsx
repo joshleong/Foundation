@@ -22,7 +22,7 @@ import { InvitationStatus, TeamSectionCard } from "./MeetingReceipt";
 import { MeetingSchedule, meetingTime } from "./MeetingSchedule";
 import { requestSnap, usePanel } from "../state/store";
 import type { PanelMeta } from "../state/store";
-import { agentPortalId, HuddleRoom, joinHuddle, leaveHuddle, roomOfCard, useJoinedRoom, useRoom, type RoomView } from "../lib/huddle";
+import { HuddleRoom, joinHuddle, leaveHuddle, roomOfCard, useJoinedRoom, useRoom, type RoomView } from "../lib/huddle";
 import { api, ApiError } from "../lib/api";
 import { fetchCapabilities, useCapabilities } from "../lib/capabilities";
 import { useFileSrc } from "../lib/fileSrc";
@@ -168,6 +168,7 @@ function GridTranscript({ portal }: { portal: string }) {
 function Portal({ panel, liveOnly }: { panel: PanelMeta; liveOnly: boolean }) {
   const host = useRef<HTMLDivElement>(null);
   const sharedHelpers = useCapabilities().gridHuddleHelpers === true && liveOnly;
+  const canSave = useCapabilities().gridHuddleHistory === true && liveOnly;
   const board = activeBoard();
   const boardId = board?.boardId ?? "company";
   const me = board?.user.name ?? "me";
@@ -409,7 +410,7 @@ function Portal({ panel, liveOnly }: { panel: PanelMeta; liveOnly: boolean }) {
             review && !view.agents.length ? <div className="huddle-portal meeting-unavailable" role="status">Connecting to the review…</div> :
             (!grid || inThis || isLive) && <CallStage view={view} inThis={inThis} me={me} live={privateRoom && view.status !== "live" ? [] : people} listen={listen} onScreen={onScreen}
             cad={cad?.sectionId === panel.sectionId && cad.panel === "file" && cad.fileId && MODEL_EXT.test(cad.name) && <MeetingCad card={cad} />}
-            agentOnGrid={grid && room ? (name) => !!room.portalOf(agentPortalId(name)) : undefined}
+            onGrid={grid && connected && room ? (id) => !!room.portalOf(id) : undefined}
             portalHandle={grid && room ? (agent) => (agent ? canPresent : inThis) && <PortalHandle room={room} agent={agent} /> : undefined} />}
           {review && view.agents.length > 0 && <div className="meeting-review-caption wheel-own" role="status">
             {[...view.lines].reverse().find((l) => l.source === "agent")?.text ?? "Preparing the agents’ voices…"}
@@ -429,6 +430,7 @@ function Portal({ panel, liveOnly }: { panel: PanelMeta; liveOnly: boolean }) {
 
       {grid ? (
         <MeetingDock portal={panel.id} name={panel.name} page={tab} open={setTab} status={status} said={said} liveOnly={liveOnly}
+          save={canSave && inThis && room ? {room, view} : undefined}
           privateRoom={privateRoom} when={tab === "room" ? when : undefined} canEdit={!!board && !board.isReadOnly} canReview={!isLive && !inThis}>
           {controls}
         </MeetingDock>
@@ -498,11 +500,11 @@ function Notes({ lines, canType, onSay, speech, faces }: { faces?: boolean; line
 export function Transcript({ lines, faces }: { lines: HuddleLine[]; faces?: boolean }) {
   // consecutive lines from one speaker read as one turn
   const turns = useMemo(() => {
-    const out: Array<{ speaker: string; at: number; source: HuddleLine["source"]; texts: string[] }> = [];
+    const out: Array<{ speaker: string; at: number; source: HuddleLine["source"]; cardId?: string | null; texts: string[] }> = [];
     for (const l of lines) {
       const last = out[out.length - 1];
-      if (last && last.speaker === l.speaker && last.source === l.source && l.at - last.at < 90_000) last.texts.push(l.text);
-      else out.push({ speaker: l.speaker, at: l.at, source: l.source, texts: [l.text] });
+      if (last && !last.cardId && !l.cardId && last.speaker === l.speaker && last.source === l.source && l.at - last.at < 90_000) last.texts.push(l.text);
+      else out.push({ speaker: l.speaker, at: l.at, source: l.source, cardId: l.cardId, texts: [l.text] });
     }
     return out;
   }, [lines]);
@@ -523,6 +525,9 @@ export function Transcript({ lines, faces }: { lines: HuddleLine[]; faces?: bool
               {t.source === "typed" && <i>note</i>}
             </div>
             <p>{t.texts.join(" ")}</p>
+            {t.cardId && <button type="button" className="f-pill" onClick={() => requestSnap({kind:"object", id:t.cardId!})}>
+              Show note on Grid
+            </button>}
           </div>
         ),
       )}

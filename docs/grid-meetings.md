@@ -5,7 +5,7 @@
 1. On both desktops, select **foundation-chatserver.vercel.app**. Sign in, open **Form Industries** and go to the same section. Both people need edit access to join. Two devices can use the same account.
 2. On the first desktop, add **Huddle** or open an existing Huddle. Choose devices and **Start the huddle**. People who can view this Grid can see the live video. Use headphones, or keep the second mic muted if both devices are together.
 3. On the second desktop, open that same card and choose **Join**. A second card creates a different room. Drag a video onto the Grid, share a screen, or type a note to check both directions.
-4. Leave on each device. Live notes and supported browser captions are available during the call. The server clears them when the last participant leaves. This server does not record the call or add a replay to the timeline.
+4. Leave on each device. Live notes and supported browser captions are available during the call. The server clears unsaved lines when the last participant leaves. Use **Meeting actions → Save to timeline** before leaving to keep your notes and agent replies. The shared server does not record camera or microphone media.
 
 For two devices signed into one account, the tile labeled **other device** gets its own video and counts as a second seat. Its audio starts muted here to avoid echo. Use headphones and choose **Listen** in the floating call controls to hear it. Updates to the signaling connection keep both videos playing.
 
@@ -18,6 +18,19 @@ In the call, choose **Invite an agent** and invite **Sage** for decisions or **P
 The voice selector applies to your device. A desktop with the Foundation voice models installed can run `node scripts/meeting-voice/companion.mjs` from its checkout to use local Kokoro and Whisper. Keep it running during the meeting. After a restart, launch it again. Otherwise the app can use an installed natural device voice or text. Read replies in Notes. **Stop** silences a spoken response for the room. **Let go** removes the helper.
 
 If an older window still says **Couldn't reach the server**, leave the failed call, update Foundation on both devices, then reopen the card. If people appear but the video stays blank, check device settings and network access for peer-to-peer media. The separate web team room below has its own participants.
+
+## Shared Council and review history
+
+1. On the desktop that will host the Council, run `npm run voice:install` if the meeting dependencies are missing. Run `node scripts/meeting-voice/install-council.mjs` once. This downloads a pinned, checksum-verified Qwen 2.5 1.5B model. Start `node scripts/meeting-voice/council.mjs` and the optional voice companion above. Both listen only on loopback. Relaunch them after a restart.
+2. Post a named member to the section or whole Grid. In the Huddle select **Invite an agent → Council**. Up to three posted members can join. Their seat and role come from the Grid. This option uses the model shown in the picker on the inviting device. It does not use the provider account or its keys.
+3. Keep the Grid open and say “Rowan, what should we check first?” or type the question into Notes. A question starts with the name. The model sees the recent discussion, card names and brief note excerpts from this section. Treat generated words as drafts. For an editable card say “Rowan, write a checklist for testing both cameras.” A participant can request an answer. Only the inviting device can ask that seat to add a card. Stop cancels a local turn. Let go dismisses the seat.
+4. **Save to timeline** keeps your own live lines and agent replies for Grid readers. Save again to include later lines. The live buffer has 120 lines and a saved review holds up to 600. **H** opens the Grid timeline. The section clock narrows it. Replay uses local voices for the agents and leaves the Grid live. Today lists active Huddles. Click a row to enter its Grid.
+
+### Hosting a bounded engineering review
+
+Run `node scripts/review-host.mjs <private-manifest.json> --run` on the host. Only an administrator can prepare restricted Grids. A local sign-in uses a disposable server, and the company server uses Foundation's normal Google flow. The manifest includes `base`, the expected `email`, an ISO `until` within 14 hours and `reviews`. Each review has a new Grid `id`, `name`, `brief`, a rectangular `rows` table including headers, absolute `files` paths, a new private `channel` slug, one to three `agents` with name, role and roster key (`agent`), and up to twenty `rounds` with `afterMinutes` and an `ask` starting with the agent’s name and a comma. The first image and optional off-call critique go to the requester’s private ChatForm conversation. Keep manifests outside source control.
+
+The review publishes labelled model drafts in that conversation and saves the generated discussion to the Grid. The requesting account and server administrators can access the restricted Grid. The host never acquires a camera or microphone. Someone joining under that account may request an additional note. To end early create a file with `.stop` appended to the manifest path. The host leaves and signs out its session at the deadline. The host computer must stay awake.
 
 ## Form Industries team section
 

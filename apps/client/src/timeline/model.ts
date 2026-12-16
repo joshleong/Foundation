@@ -20,7 +20,9 @@ import { decodeTake, TakePlayer, type HistoryHead, type ReplayTimeline, type Tim
 import { ApiError, api, fetchFile } from "../lib/api";
 import type { Clock } from "../panels/ReplayView";
 import { activeBoard, onBoardChange } from "../sync/board";
-import { hostOf } from "../state/store";
+import { getState, hostOf } from "../state/store";
+import { fetchCapabilities } from "../lib/capabilities";
+import { savedHistory, type SavedHuddles } from "./savedHuddles";
 import { clampT, openingRange, playRate, rangeBounds, sectionMoment, type Range } from "./logic";
 
 // ---------- the playhead ----------
@@ -215,6 +217,8 @@ export interface Timeline {
   skew: number;
   /** opening: the range is chosen once the grid's age is known (logic.ts openingRange) */
   auto?: boolean;
+  /** Present only on shared servers with saved Huddle notes. The Grid itself stays live. */
+  saved?: Map<string, ReplayTimeline>;
   requestedMeeting?: { session: string; at: number; autoPlay: boolean };
 }
 
@@ -292,12 +296,22 @@ async function load(key: string, quiet = false, history = true) {
   const base = `/api/boards/${enc(tl0.board)}`;
   let slice: TimelineSlice;
   try {
+    const caps = await fetchCapabilities();
+    if (ctrl.signal.aborted) return;
+    if (caps.grids === "sync" && caps.gridHuddleHistory) {
+      const data = await api<SavedHuddles>(`/api/grids/${enc(tl0.board)}/huddle-history`, { signal: ctrl.signal, cache: "no-store" });
+      if (ctrl.signal.aborted || !open.has(key)) return;
+      const history = savedHistory(data, tl0.board, tl0.section, tl0.auto ? undefined : tl0.range, tl0.childName ? {} : getState().allSections);
+      tl0.head.window = { from: history.from, to: history.to, start: history.slice.start };
+      patch(key, { ...history, auto: false, skew: history.slice.now - Date.now(), sliceState: "ok", sliceWhy: null, historyState: "idle" });
+      return;
+    }
     // a range ends now: the server's now (no `to`), so this computer's clock running ahead never asks for the future
     slice = await api<TimelineSlice>(`${base}/timeline?from=${Math.max(0, Math.floor(from))}&limit=2000${tl0.section ? `&section=${enc(tl0.section)}` : ""}`, { signal: ctrl.signal });
   } catch (e) {
     if ((e as Error).name === "AbortError" || ctrl.signal.aborted) return;
     const w = why(e, "timeline");
-    patch(key, { sliceState: w.state, sliceWhy: w.why, historyState: "idle" });
+    patch(key, { ...(tl0.saved ? { saved: new Map(), slice: null } : {}), sliceState: w.state, sliceWhy: w.why, historyState: "idle" });
     return;
   }
   if (ctrl.signal.aborted || !open.has(key)) return;
@@ -365,8 +379,8 @@ function refresh(key: string) {
 }
 
 /** the server's nudge (sync/board.ts): every open timeline of that grid reads again, soon, if it's at now */
-if (typeof window !== "undefined")
-  window.addEventListener("foundation:timeline", (ev) => {
+if (typeof window !== "undefined") {
+  const nudge = (ev: Event) => {
     const board = (ev as CustomEvent<{ board: string }>).detail?.board;
     for (const tl of open.values()) {
       if (tl.board !== board) continue;
@@ -385,7 +399,10 @@ if (typeof window !== "undefined")
         }, wait),
       );
     }
-  });
+  };
+  window.addEventListener("foundation:timeline", nudge);
+  window.addEventListener("foundation:huddle-saved", nudge);
+}
 
 function schedule(key: string, ms = 160) {
   clearTimeout(timers.get(key));
@@ -564,13 +581,13 @@ export function momentOfSection(sectionId: string): { t: number; tl: Timeline } 
   const m = sectionMoment({ gridOpen: !!grid, gridT: grid?.head.t ?? null, sectionOpen: !!own, sectionT: own?.head.t ?? null, detached: !!own?.detached });
   if (m.t === null) return null;
   const tl = m.source === "section" ? own : grid;
-  if (!tl || (tl.scope === "section" && tl.childName)) return null;
+  if (!tl || tl.saved || (tl.scope === "section" && tl.childName)) return null;
   return { t: m.t, tl };
 }
 
 /** some section is shown as it was (the keys that write stand down) */
 export function anyPast(): boolean {
-  for (const tl of open.values()) if (tl.head.t !== null && !(tl.scope === "section" && tl.childName)) return true;
+  for (const tl of open.values()) if (!tl.saved && tl.head.t !== null && !(tl.scope === "section" && tl.childName)) return true;
   return false;
 }
 

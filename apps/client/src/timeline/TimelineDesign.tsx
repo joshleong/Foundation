@@ -16,6 +16,7 @@ import { Moment } from "./Moment";
 import { SectionTimelineBar } from "./SectionTimeline";
 import { TimelineBand } from "./TimelineBar";
 import { Playhead, type Timeline } from "./model";
+import { savedHistory } from "./savedHuddles";
 import { rangeBounds, type Range } from "./logic";
 import "./timeline.css";
 import "../panels/replay.css";
@@ -172,6 +173,14 @@ function TimelineExamples() {
       events: [{ ...event, at: session.startedAt, end: session.endedAt, ref: { type: "huddle", id: session.id }, data: { name: session.name, startedAt: session.startedAt, endedAt: session.endedAt, transcriptLines: recording.timeline.lines.length } }],
     });
   }, [now, recording]);
+  const saved = useMemo(() => {
+    const { session, lines, people } = recording.timeline;
+    const history = savedHistory({ now, sessions: [{
+      id: "sample-notes", huddle_id: session.huddleId, board_id: "b_demo", sectionId: "s1",
+      name: "Shroud review", started_at: session.startedAt, ended_at: session.endedAt!, people, lines,
+    }] }, "b_demo", null, "hour", {});
+    return { ...fixture("design:saved", { range: "hour", events: history.slice.events }), ...history };
+  }, [now, recording]);
   const quiet = useMemo(() => fixture("design:quiet", { events: busyEvents(now).filter((e) => e.kind === "card.add").slice(0, 2), range: "hour" }), [now]);
   const begins = useMemo(() => fixture("design:begins", { events: busyEvents(now).filter((e) => e.at > now - 3 * HOUR), range: "day", start: now - 3.5 * HOUR }), [now]);
   const sections = useMemo(() => [260, 400, 560].map((w, k) => ({ w, tl: fixture(`design:sec${w}`, { events: busyEvents(now), scope: "section", t: k ? now - (3 + k) * HOUR : null, detached: k === 2 }) })), [now]);
@@ -195,6 +204,10 @@ function TimelineExamples() {
       <div data-tl-meeting-demo>
         <p className="tldemo-cap">Open a meeting in the timeline. Play, drag either time marker or choose a line to see the Grid at that moment.</p>
         <TimelineBand tl={meeting} still sampleReplay={recording} />
+      </div>
+      <div data-tl-saved-demo>
+        <p className="tldemo-cap">Shared Grid · Saved notes with agent voices re-created on this device.</p>
+        <TimelineBand tl={saved} still />
       </div>
       <div>
         <p className="tldemo-cap">A section's bar at 260, 400 and 560: at now; scrubbed; scrubbed on its own while the grid's is open (Follow the grid)</p>

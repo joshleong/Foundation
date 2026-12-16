@@ -64,6 +64,7 @@ import { TextView } from "./TextView";
 import { MediaView } from "./MediaView";
 import { PANEL_GLYPH, PanelView } from "../panels/PanelView";
 import { SlackMark } from "./SlackMark";
+import { UploadTray } from "../shell/UploadTray";
 import { SectionCrew } from "./SectionCrew";
 import { isHostable } from "@foundation/protocol";
 import { getObject, isPanel } from "../state/store";
@@ -1006,6 +1007,8 @@ export const SectionView = memo(function SectionView({
 
       {/* the foot bar: a VM, an app or page, out from behind the bottom edge with the head (SectionTools.tsx) */}
       {!mini && !isGrid && <SectionFoot section={section} host={host} hostable={hostable} open={footOut} />}
+
+      {!mini && <UploadTray board={activeBoard()?.boardId ?? "company"} sectionId={section.id} rect={rect} />}
 
       {/* the section's own timeline, unfolding from under its header (timeline/SectionTimeline.tsx) */}
       {!mini && <SectionTimeline sectionId={section.id} />}

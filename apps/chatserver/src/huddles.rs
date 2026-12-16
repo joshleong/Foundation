@@ -10,9 +10,13 @@ use sqlx::types::Json as DbJson;
 
 #[path = "huddle_agents.rs"]
 mod agents;
+#[path = "huddle_council.rs"]
+mod council_turn;
+#[path = "huddle_history.rs"]
+pub mod history;
 
 const MAX_FRAME: usize = 128 * 1024;
-const EXPIRED_MS: i64 = 75_000;
+pub(super) const EXPIRED_MS: i64 = 75_000;
 const MAX_PEERS: usize = 64;
 const ROTATE_AFTER_MS: u64 = 235_000;
 const REJOIN_GRACE: std::time::Duration = std::time::Duration::from_secs(8);
@@ -491,6 +495,15 @@ async fn change(st: &St, room: &Room, owner: &str, op: Change) -> Result<Roster>
     } else {
         None
     };
+    if roster.session_id.is_some() && (old_size > roster.peers.len() || events.iter().any(|e|e["body"]["t"]=="peer-left") || events.iter().any(|e| e["body"]["t"]=="peer-state" && e["body"]["sending"]==false)) {
+        let ids: Vec<_> = roster.peers.iter().filter(|p|p.sending()).map(Peer::id).collect();
+        let kept: Option<Value> = sqlx::query_scalar("update grid_huddles set helpers=coalesce(
+            (select jsonb_agg(h) from jsonb_array_elements(helpers) h where h->>'hostPeer' is null or h->>'hostPeer'=any($4)), '[]'::jsonb)
+            where board_id=$1 and epoch=$2 and portal=$3 and exists(
+            select 1 from jsonb_array_elements(helpers) h where h->>'hostPeer' <> all($4)) returning helpers")
+            .bind(&room.board).bind(&room.epoch).bind(&room.portal).bind(&ids).fetch_optional(&mut *tx).await?;
+        if let Some(helpers) = kept { events.push(room.packet(json!({"t":"agents","agents":helpers}),None)); }
+    }
     if roster.peers.is_empty() {
         sqlx::query("delete from grid_huddles where board_id=$1 and epoch=$2 and portal=$3")
             .bind(&room.board)
@@ -551,6 +564,7 @@ pub(super) async fn reap(st: &St, board: &str) -> Result<()> {
 pub struct JoinQuery {
     ticket: Option<String>,
     send: Option<String>,
+    review: Option<String>,
     instance: Option<String>,
 }
 
@@ -572,6 +586,7 @@ struct Seat {
     user: User,
     session: Option<String>,
     joined: bool,
+    review: bool,
     sending: bool,
     last_position: i64,
     pinned: bool,
@@ -601,7 +616,9 @@ pub async fn upgrade(
         .await?;
     let joined = q.send.as_deref() == Some("1");
     let room = Room { board, portal, epoch };
-    let binding = binding(&room, &user.id, session.as_deref(), q.instance.as_deref(), joined);
+    let review = joined && q.review.as_deref() == Some("1");
+    let binding = binding(&room, &user.id, session.as_deref(), q.instance.as_deref(), joined)
+        .map(|value| if review { crate::util::hash_token(&format!("review:{value}")) } else { value });
     let owner = new_id("c");
     let seat = Seat {
         id: owner.clone(),
@@ -611,6 +628,7 @@ pub async fn upgrade(
         user,
         session,
         joined,
+        review,
         sending: joined,
         last_position: 0,
         pinned: false,
@@ -686,7 +704,12 @@ async fn connected(st: &St, seat: &mut Seat, ws: &mut WebSocket, mut rx: mpsc::R
     let mut retry = 0;
     let roster = loop {
         let peer = Peer {
-            wire: json!({"id":seat.id,"userId":seat.user.id,"name":seat.user.name,"color":seat.user.color,"sending":seat.joined}),
+            wire: if seat.review {
+                json!({"id":seat.id,"userId":seat.user.id,"name":"Council review","color":seat.user.color,
+                    "sending":true,"reviewHost":true,"muted":true,"camOff":true})
+            } else {
+                json!({"id":seat.id,"userId":seat.user.id,"name":seat.user.name,"color":seat.user.color,"sending":seat.joined})
+            },
             owner: seat.owner.clone(),
             binding: seat.binding.clone(),
             seen: now_ms(),
@@ -790,7 +813,7 @@ async fn receive(st: &St, seat: &mut Seat, m: Value, now: i64) -> Result<()> {
     let room = &seat.room;
     match m["t"].as_str() {
         // Observers must be able to answer an offer. Both endpoints are scoped to this exact room by deliver.
-        Some("signal") => {
+        Some("signal") if !seat.review => {
             let Some(to) = m["to"].as_str().filter(|v| id_ok(v) && *v != id) else {
                 return Ok(());
             };
@@ -798,7 +821,7 @@ async fn receive(st: &St, seat: &mut Seat, m: Value, now: i64) -> Result<()> {
             packet["to"] = json!(to);
             announce(st, seat, packet).await?;
         }
-        Some("state") if seat.joined => {
+        Some("state") if seat.joined && !seat.review => {
             seat.sending = m["sending"] == true;
             change(
                 st,
@@ -813,6 +836,7 @@ async fn receive(st: &St, seat: &mut Seat, m: Value, now: i64) -> Result<()> {
             .await?;
         }
         _ if !seat.sending => {}
+        Some("invite-council" | "council-answer") => council_turn::turn(st,seat,&m).await?,
         Some("invite-helper" | "dismiss-helper" | "agent-stop") => agents::manage(st, seat, &m).await?,
         Some("caption" | "line") => {
             let Some(raw) = m["text"].as_str() else { return Ok(()) };
@@ -830,7 +854,8 @@ async fn receive(st: &St, seat: &mut Seat, m: Value, now: i64) -> Result<()> {
                     return Ok(());
                 }
                 let source = if m["source"] == "speech" { "speech" } else { "typed" };
-                let line = json!({"id":new_id("hl"),"at":now,"speaker":seat.user.name,"source":source,"text":text});
+                let speaker = if seat.review { "Review prompt" } else { &seat.user.name };
+                let line = json!({"id":new_id("hl"),"at":now,"speaker":speaker,"peerId":seat.id,"source":source,"text":text});
                 let mut tx = st.db.begin().await?;
                 let sent = sqlx::query("update grid_huddles set lines=(case when jsonb_array_length(lines)>=120 then lines - 0 else lines end) || jsonb_build_array($4::jsonb)
                     where board_id=$1 and epoch=$2 and portal=$3 and session_id is not null and peers @> jsonb_build_array(jsonb_build_object('owner',$5::text,'wire',jsonb_build_object('sending',true)))")

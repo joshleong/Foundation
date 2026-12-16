@@ -155,6 +155,8 @@ pub fn app(st: St) -> Router {
         .route("/api/boards/{id}/agents/role", post(grids::council::role))
         .route("/api/boards/{id}/agents/remove", post(grids::council::remove))
         .route("/api/grids/archived", get(grids::archived))
+        .route("/api/grids/active", get(grids::active_grids::list))
+        .route("/api/grids/{board}/huddle-history", get(grids::huddles::history::list).post(grids::huddles::history::save))
         .route("/sync/{board}", get(grids::upgrade))
         .route("/huddle/{board}/{id}", get(grids::huddles::upgrade))
         .route("/api/huddles/{id}", get(grids::huddles::details))

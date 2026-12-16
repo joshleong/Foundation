@@ -244,5 +244,9 @@ async fn tickets_and_grid_permissions_apply_to_the_call() {
     assert_eq!(call("GET", &one, DETAILS, &boss, None).await.0, 404);
 }
 
+#[path = "active_grids.rs"]
+mod active_grids;
+#[path = "council_call.rs"]
+mod council_call;
 #[path = "helpers.rs"]
 mod helpers;
