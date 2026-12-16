@@ -482,6 +482,80 @@ async fn an_app_sign_in_needs_google_set_up() {
     assert_eq!(cfg["app"], false);
 }
 
+#[tokio::test]
+async fn only_an_admin_grants_one_verified_account_and_revocation_ends_its_sessions() {
+    let Some(db) = fresh_db().await else { return };
+    let base = instance_with_google(&db).await;
+    let mut cfg = config(&db);
+    cfg.admins.push("owner@outside.example".into());
+    cfg.google_client_id = Some("trusted".into());
+    cfg.google_jwks_url = jwks_standin().await;
+    let other = serve(cfg).await;
+    let boss = sign_in(&base, "boss@formindustries.co", "Boss").await;
+    let member = sign_in(&base, "member@normallab.co", "Member").await;
+    let path = "/api/admin/access";
+    let grant = json!({"action":"approve", "email":" Guest@Outside.Example ", "request_id":"allow"});
+    let guest = "guest@outside.example";
+    let client = reqwest::Client::new();
+    for route in [path, "/admin/access"] {
+        assert_eq!(reqwest::get(format!("{base}{route}")).await.unwrap().status(), 401);
+        assert_eq!(call("GET", &base, route, &member, None).await.0, 403);
+        assert_eq!(call("GET", &base, route, &boss, None).await.0, 200);
+    }
+    let cookie = client.post(format!("{base}/auth/dev")).json(&json!({"email":"boss@formindustries.co"}))
+        .send().await.unwrap().headers()["set-cookie"].to_str().unwrap().split(';').next().unwrap().to_string();
+    let cross_site = client.post(format!("{base}{path}")).header("cookie", cookie).header("origin", "https://elsewhere.example")
+        .json(&grant).send().await.unwrap();
+    assert_eq!(cross_site.status(), 403);
+    assert_eq!(call("POST", &base, path, &member, Some(grant.clone())).await.0, 403);
+    for body in [
+        json!({"email":guest,"action":"approve","request_id":""}),
+        json!({"email":guest,"action":"approve","request_id":"admin","role":"admin"}),
+        json!({"email":"@outside.example","action":"approve","request_id":"domain"}),
+        json!({"email":"owner@outside.example","action":"approve","request_id":"owner"}),
+        json!({"email":"a@normallab.co","action":"approve","request_id":"configured"}),
+        json!({"email":"a@normallab.co","action":"revoke","request_id":"configured","confirm":true}),
+        json!({"email":guest,"action":"revoke","request_id":"unknown","confirm":true}),
+    ] {
+        assert!(matches!(call("POST", &other, path, &boss, Some(body)).await.0, 400 | 422));
+    }
+    assert_eq!(call("GET", &other, path, &boss, None).await.1["emails"], json!([]));
+    for server in [&base, &other] {
+        assert_eq!(call("POST", server, path, &boss, Some(grant.clone())).await.0, 200);
+    }
+    let collision = json!({"email":"else@outside.example","action":"approve","request_id":"allow"});
+    assert_eq!(call("POST", &base, path, &boss, Some(collision)).await.0, 409);
+    assert_eq!(call("GET", &other, path, &boss, None).await.1["emails"], json!([guest]));
+    let dev = client.post(format!("{base}/auth/dev")).json(&json!({"email":guest})).send().await.unwrap();
+    assert_eq!(dev.status(), 403, "a grant requires Google verification");
+    let token = |email: &str, verified: bool| json!({"id_token": id_token(test_key(), "standin-1", json!({
+        "iss":"accounts.google.com", "aud":"trusted", "exp":chatserver::util::now_ms()/1000 + 600,
+        "email":email, "email_verified":verified
+    }))});
+    assert_eq!(exchange(&other, token(guest, false)).await.0, 401);
+    assert_eq!(exchange(&other, token("else@outside.example", true)).await.0, 401);
+    let (status, got) = exchange(&other, token(guest, true)).await;
+    assert_eq!(status, 200);
+    assert_eq!(got["user"]["role"], "member");
+    let who = Who { id: got["user"]["id"].as_str().unwrap().into(), token: got["session"].as_str().unwrap().into() };
+    assert_eq!(call("GET", &base, "/api/me", &who, None).await.0, 200);
+    assert_eq!(call("GET", &base, "/api/sections/00000000-0000-0000-0000-000000000000", &who, None).await.0, 403);
+    let pending = begin(&base).await;
+    let (status, _, press_cookie) = back_from_google(&base, &pending.state, guest).await;
+    assert_eq!(status, 200);
+    assert_eq!(press(&base, "yes", press_cookie.as_deref(), Some(&base), Some("same-origin")).await.0, 200);
+    let mut revoke = json!({"email":guest,"action":"revoke","request_id":"revoke"});
+    assert_eq!(call("POST", &other, path, &boss, Some(revoke.clone())).await.0, 400);
+    assert_eq!(call("GET", &other, "/api/me", &who, None).await.0, 200);
+    revoke["confirm"] = json!(true);
+    assert_eq!(call("POST", &other, path, &boss, Some(revoke)).await.0, 200);
+    assert_eq!(call("GET", &base, "/api/me", &who, None).await.0, 401);
+    assert_eq!(poll(&base, &pending.poll).await.0, 403);
+    assert_eq!(call("POST", &base, path, &boss, Some(grant)).await.0, 200);
+    assert_eq!(call("GET", &base, path, &boss, None).await.1["emails"], json!([]), "a retried grant stays revoked");
+    assert_eq!(exchange(&other, token(guest, true)).await.0, 401);
+}
+
 // ---------------------------------------------------------------- files in messages (files.rs)
 
 fn png(w: u32, h: u32) -> Vec<u8> {

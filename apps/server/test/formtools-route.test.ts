@@ -13,7 +13,8 @@
 import { after, before, test } from "node:test";
 import assert from "node:assert/strict";
 import { spawn, type ChildProcess } from "node:child_process";
-import { mkdtempSync } from "node:fs";
+import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
+import { createHash } from "node:crypto";
 import { createServer } from "node:net";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
@@ -37,12 +38,25 @@ let said = "";
 
 before(async () => {
   const home = mkdtempSync(join(tmpdir(), "foundation-formtools-route-"));
+  const library = join(home, "modelform");
+  mkdirSync(join(library, "files"), { recursive: true });
+  const model = Buffer.from("solid sample\nendsolid sample\n");
+  const sha256 = createHash("sha256").update(model).digest("hex");
+  writeFileSync(join(library, "files", sha256 + ".stl"), model);
+  writeFileSync(join(library, "library.json"), JSON.stringify({
+    designs: [{ id: "pump", title: "Pump case" }],
+    revisions: ["chosen", "broken", "withdrawn"].map((id, i) => ({
+      id, designId: "pump", n: i + 1, name: "case.stl", ext: ".stl", sha256: i === 1 ? "0".repeat(64) : sha256, removed: i === 2,
+    })),
+  }));
+  writeFileSync(join(library, "files", "0".repeat(64) + ".stl"), model);
   const port = await freePort();
   const env: NodeJS.ProcessEnv = {};
   for (const [k, v] of Object.entries(process.env)) if (!/^(FOUNDATION_|SLACK_|ANTHROPIC_|GOOGLE_|GITHUB_|MESHY_|T3)/.test(k)) env[k] = v;
   Object.assign(env, {
     FOUNDATION_PORT: String(port),
     FOUNDATION_ROOT: home,
+    VISION_MODELFORM_DIR: library,
     FOUNDATION_EXIT_WITH_PARENT: "1",
     FOUNDATION_STARTER_DIR: "",
     FOUNDATION_DEV_LOGIN: "1",
@@ -147,4 +161,41 @@ test("Run: a person's press only; a viewer can't; the same request_id is one run
   const byApp = await run({ bearer: adaApp }, "r2");
   assert.equal(byApp.status, 200, byApp.text);
   assert.ok(byApp.json.run.ranAt > first.json.run.ranAt, "a new request_id is a new run");
+});
+
+test("Vision on this computer is a person's choice on a writable grid, and one verified revision makes one card", async () => {
+  const cookie = (await signIn("lea@example.test")).cookie;
+  const viewer = (await signIn("read@example.test")).cookie;
+  const boss = (await signIn("boss@example.test")).cookie;
+  const userId = (await call("GET", "/api/me", { cookie: viewer })).json.user.id;
+  const board = "/api/boards/company";
+  const agent = (await call("POST", "/api/agent/token", { cookie })).json.token as string;
+  assert.equal((await call("GET", "/api/vision/modelform", { bearer: agent })).status, 403);
+  assert.equal((await call("GET", "/api/vision/modelform", { cookie })).json.designs[0].title, "Pump case");
+  assert.equal((await call("POST", board + "/people", { cookie: boss, body: { userId, role: "viewer" } })).status, 200);
+  for (const action of ["live", "cad"]) {
+    for (const who of [{ bearer: agent }, { bearer: SERVICE }, { cookie: viewer }]) {
+      const r = await call("POST", board + "/vision/" + action, { ...who, body: {} });
+      assert.equal(r.status, 403, r.text);
+    }
+  }
+  const post = (body: unknown) => call("POST", board + "/vision/cad", { cookie, body });
+  const made = await call("POST", board + "/tools/add_section", { cookie, body: { name: "Studio" } });
+  const section = made.json.result?.id;
+  assert.ok(section, made.text);
+  const pick = { section, design: "pump", revision: "chosen" };
+  assert.equal((await post(pick)).status, 400);
+  assert.equal((await post({ ...pick, section: "missing", request_id: "x" })).status, 409);
+  assert.equal((await post({ ...pick, revision: "broken", request_id: "x" })).status, 409);
+  assert.equal((await post({ ...pick, revision: "withdrawn", request_id: "x" })).status, 404);
+  const twice = () => post({ ...pick, request_id: "one" });
+  const [a, b] = await Promise.all([twice(), twice()]);
+  assert.equal(a.status, 200, a.text);
+  assert.equal(a.json.name, "Pump case r1.stl");
+  assert.deepEqual(a.json, b.json);
+  assert.deepEqual((await twice()).json, a.json);
+  const read = await call("POST", board + "/tools/read_card", { bearer: agent, body: { id: a.json.id } });
+  assert.equal(read.json.result?.sectionId, section, read.text);
+  assert.equal(read.json.result?.mime, "model/stl");
+  assert.ok(read.json.result?.fileId);
 });

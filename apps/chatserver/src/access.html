@@ -1,0 +1,38 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Sign-in access · Foundation</title>
+  <link rel="stylesheet" href="/grid/assets/tokens.css">
+  <link rel="stylesheet" href="/admin/access.css">
+  <script defer src="/admin/access.js"></script>
+</head>
+<body>
+  <main>
+    <nav><a href="/">← Foundation server</a></nav>
+    <h1>Sign-in access</h1>
+    <p>Approve one Google account at a time. Members can join open channels and edit shared grids. Private conversations and restricted grids keep their own permissions.</p>
+    <form id="approve">
+      <label for="email">Email address</label>
+      <div class="controls">
+        <input id="email" type="email" required maxlength="254" placeholder="name@example.org" autocapitalize="none" autocomplete="off" spellcheck="false">
+        <button type="submit" disabled>Approve</button>
+      </div>
+    </form>
+    <p role="status" aria-live="polite" id="status"></p>
+    <h2>Approved accounts</h2>
+    <p>Server settings manage domains and admin accounts separately.</p>
+    <ul id="emails" aria-label="Approved accounts"></ul>
+    <p id="empty" hidden>No individual approvals yet.</p>
+  </main>
+  <dialog aria-labelledby="question" aria-describedby="warning">
+    <h2 id="question">Revoke access?</h2>
+    <p id="warning"><strong></strong> will be signed out on every device and will need approval to return.</p>
+    <div class="controls">
+      <button class="secondary" id="cancel" autofocus>Cancel</button>
+      <button id="confirm">Revoke access</button>
+    </div>
+  </dialog>
+</body>
+</html>

@@ -1,7 +1,7 @@
 //! Accounts: who a request is, and how a person signs in.
 //!
 //! - **Google**, with the company's own OAuth client (GOOGLE_CLIENT_ID/SECRET), returning to
-//!   `<public url>/auth/google/callback`. The address Google verified must be on CHATFORM_ALLOWLIST; someone new
+//!   `<public url>/auth/google/callback`. Google must verify an address on CHATFORM_ALLOWLIST or approved by an admin. Someone new
 //!   arrives as a member, the CHATFORM_ADMIN_EMAILS as admins. The sign-in's state is bound to the browser (a cookie)
 //!   and to this server (its hash, kept ten minutes, used once).
 //! - **Dev login** (email alone) only off Vercel, with CHATFORM_DEV_LOGIN=1, from this computer: local runs and tests.
@@ -142,17 +142,24 @@ fn session_cookie(st: &St, token: &str, max_age: i64) -> HeaderValue {
     HeaderValue::from_str(&format!("{COOKIE}={token}; Path=/; HttpOnly; SameSite=Lax; Max-Age={max_age}{secure}")).expect("cookie")
 }
 
-pub async fn create_session(st: &St, user_id: &str, kind: &str) -> Result<String> {
+pub async fn create_session(st: &St, user: &User, kind: &str) -> Result<String> {
     let token = random_token();
     let now = now_ms();
-    sqlx::query("insert into sessions (token_hash, user_id, kind, created_at, expires_at) values ($1, $2, $3, $4, $5)")
+    let insert = sqlx::query("insert into sessions (token_hash, user_id, kind, created_at, expires_at) values ($1, $2, $3, $4, $5)")
         .bind(hash_token(&token))
-        .bind(user_id)
+        .bind(&user.id)
         .bind(kind)
         .bind(now)
-        .bind(now + SESSION_DAYS * 86_400_000)
-        .execute(&st.db)
-        .await?;
+        .bind(now + SESSION_DAYS * 86_400_000);
+    if st.cfg.allowed(&user.email) {
+        insert.execute(&st.db).await?;
+    } else {
+        // A grant may have ended while a desktop waited for its browser confirmation.
+        let mut tx = st.db.begin().await?;
+        crate::access::require_grant(st, &mut tx, user).await?;
+        insert.execute(&mut *tx).await?;
+        tx.commit().await?;
+    }
     Ok(token)
 }
 
@@ -324,7 +331,7 @@ pub async fn google_person(st: &St, code: &str) -> Result<std::result::Result<Us
     if email.is_empty() || !verified {
         return Ok(Err(("Not signed in", "Google didn't give a verified address for this account.".into())));
     }
-    if !st.cfg.allowed(email) {
+    if !crate::access::allowed(st, email).await {
         return Ok(Err(("Not on this ChatForm", format!("{email} isn't on this server's list of who may sign in. Ask an admin."))));
     }
     let user = upsert_user(st, email, info.get("name").and_then(|v| v.as_str()).unwrap_or("")).await?;
@@ -357,7 +364,7 @@ pub async fn google_callback(State(st): State<St>, headers: HeaderMap, Query(q):
         Ok(u) => u,
         Err((title, words)) => return Ok(page(title, &words)),
     };
-    let token = create_session(&st, &user.id, "browser").await?;
+    let token = create_session(&st, &user, "browser").await?;
     let destination = if state.starts_with("grid_meetings.") { "/grid/company/meetings" } else { "/" };
     let mut res = Redirect::to(destination).into_response();
     res.headers_mut().append(header::SET_COOKIE, session_cookie(&st, &token, SESSION_DAYS * 86_400));
@@ -396,10 +403,10 @@ pub async fn dev_login(State(st): State<St>, req: Request) -> Result<Response> {
     }
     let user = upsert_user(&st, &email, body.name.as_deref().unwrap_or("")).await?;
     if body.bearer == Some(true) {
-        let token = create_session(&st, &user.id, "app").await?;
+        let token = create_session(&st, &user, "app").await?;
         return Ok(Json(json!({ "user": user, "session": token })).into_response());
     }
-    let token = create_session(&st, &user.id, "browser").await?;
+    let token = create_session(&st, &user, "browser").await?;
     let mut res = Json(json!({ "user": user })).into_response();
     res.headers_mut().append(header::SET_COOKIE, session_cookie(&st, &token, SESSION_DAYS * 86_400));
     Ok(res)

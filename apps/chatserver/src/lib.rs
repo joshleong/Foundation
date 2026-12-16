@@ -21,6 +21,7 @@
 //! - **An app signs in like a device** (`app_signin.rs`): Google in the system browser, a code shown on both screens,
 //!   and a person's press on this server's own page before the app's poll gets a bearer, once.
 
+mod access;
 pub mod app_signin;
 pub mod auth;
 pub mod calendar;
@@ -104,6 +105,10 @@ pub fn app(st: St) -> Router {
         .expose_headers(["etag", "content-range", "accept-ranges", "content-disposition", "x-image-level", "x-image-natural-width", "x-image-natural-height", "x-image-width", "x-image-height", "x-image-alpha"].map(axum::http::HeaderName::from_static));
     Router::new()
         .route("/", get(chat::home))
+        .route("/admin/access", get(access::page))
+        .route("/admin/access.css", get(access::css))
+        .route("/admin/access.js", get(access::script))
+        .route("/api/admin/access", get(access::list).post(access::change))
         .route("/api/health", get(chat::health))
         .route("/auth/config", get(auth::config_route))
         .route("/auth/google/start", get(auth::google_start))

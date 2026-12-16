@@ -1,8 +1,8 @@
 # The shared Foundation server: architecture, what it has, and how it goes live
 
 `apps/chatserver` began as ChatForm's server on Vercel and now also shares grids (`docs/shared-grids.md`). This is
-the plan for making it the team's Foundation server: on Vercel first, movable later. Nothing here has been
-deployed. No secret is written here; variables are named, never quoted.
+the architecture of the team's deployed Vercel server and a plan for other hosts. See the
+[server guide](../apps/chatserver/README.md) for its sign-in settings and the individual approvals in review.
 
 ## 1. Shape: one portable core, thin provider adapters
 
@@ -231,3 +231,18 @@ Nothing has been added at the hook; the shape of the event row is the timeline w
 5. Meetings and live video: adopt the contract the other agents publish; this server keeps to negotiation and
    presence, and a media relay goes on the second host.
 6. Timeline: port the invariants as tests, then the read-only routes.
+
+## 7. A website and independent organizations (planned)
+
+[The desktop releases](https://github.com/joshleong/Foundation/releases) already carry Windows and Apple silicon installers.
+The website can point to those builds while showing a grid, an app in a section, an agent working with a table and a Huddle.
+Distinguish features that require **This computer**, such as Vision's window and local library, from shared-server features.
+
+For a first version of [organization setup](https://github.com/joshleong/Foundation/issues/393), give each organization
+its own server URL and Postgres database. The website can guide setup without taking possession of the organization’s
+credentials. The operator configures Google sign-in and the initial admin on their server. The desktop verifies the
+server's capabilities, shows its address and opens sign-in there. The verified admin can then approve individual members.
+
+Check this on a clean install with two independent test organizations. Use the same grid name on each, different members
+and one person signed in to both. Switch servers and reconnect. Verify that grids, files, membership and sessions stay
+with the issuing server and an approval on one has no effect on the other.

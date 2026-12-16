@@ -1,4 +1,51 @@
-# Hosted apps: the company's own apps in a machine in a section
+# Apps in a Foundation section
+
+## Vision desktop
+
+Use Foundation's local server and the native Vision desktop app on the same computer. For the live lists, both builds must support **Share with Foundation**. To try the source builds, run `npm run vision:dev` at the root of Vision and `npm run dev` at the root of Foundation in separate terminals. Open the local Foundation address printed by the server.
+
+1. Open Vision. As a grid editor, right-click the paper in an empty section and choose **Vision tools → Vision desktop**. The connector fills the section. In a section with other cards it joins them.
+2. In **Window**, press **Choose window** and select Vision or another native application. Use the app itself to edit. The silent preview stays in this browser and ends on **Stop preview**, changing tabs or closing the view. If a desktop webview lacks a capture picker, use a desktop browser on this computer.
+3. In Vision, go to **Settings → Agents → Runs from other apps · AG-UI**. Use your existing AG-UI token or choose **Mint a token** and copy it while it is visible. Replacing a token disconnects other clients. Press **Share with Foundation…** and confirm in Vision. Back in the section, open **Projects** or **Systems**, paste the token and press **Connect**. The private view refreshes every five seconds. **Disconnect** forgets this connection. Anyone on this computer with the AG-UI token can read the shared summaries until sharing stops. Press **Stop sharing** in Vision to stop all readers.
+4. **Publish projects**, **Publish systems** or **Publish CAD** puts that list on the corresponding output for everyone who can see the grid, including its agents. Publishing again updates the same output. A wired table follows the published snapshot. Changes in Vision stay private between presses.
+5. **CAD → Read Model Library** also works with Vision closed. Choose the latest supported revision of a design and press **Add CAD to grid**. This places a shared, archived copy on the named grid. Publishing the CAD index alone copies no files. The card supports STEP, IGES, STL, OBJ, GLB and 3MF.
+
+For the other direction, **Open in Foundation** on a Vision Lab board sends the sections, notes and links you review. That action uses a Foundation agent token. Keep it separate from the Vision AG-UI token used here.
+
+### Code Mode
+
+Use `read_board` to find the Vision card ID. In `run_code` on that grid, replace the example ID with it.
+
+```js
+const card = "pnl_example";
+const { rows, why } = await foundation.card_outlets({ card, outlet: "systems" });
+if (!rows) return why;
+return rows.filter(system => system.components >= 2).map(system => system.title);
+```
+
+`foundation.card_outlets({ card })` lists available outputs. Use `projects`, `systems` or `cad` as the outlet. To make a table, call `foundation.pull_outlet({ card, outlet: "systems", request_id: "cooling-table-1" })`. The grid answers these calls from published rows. A tool cannot start capture, connect the native app, choose local bytes or turn sharing on.
+
+### Local contract
+
+Vision serves `GET /foundation` on its existing AG-UI listener, by default `127.0.0.1:4420`. If moving it, set `VISION_AGUI_PORT` for both processes. The listener checks its bearer and returns `{format:"vision-foundation/1", projects, systems}`. Both lists give the newest 500 saved entries with ID, title and modification time. Systems include component and connection counts. No raw documents, local paths or board credentials travel with them.
+
+Foundation's `POST /api/boards/:id/vision/live` takes `{token}` from the local editor. It forwards the bearer only to that loopback endpoint, follows no redirects, limits the response to 2 MiB and retains no token. `GET /api/vision/modelform` reads the existing local Model Library index. `POST /api/boards/:id/vision/cad` takes `{section, design, revision, request_id}`, checks the archived bytes against the library's SHA-256 and replays the same result for that person, grid and request. Only an editor at the server computer can connect or import. The shared Vercel server has no native listener.
+
+### Other Rust applications
+
+The window preview works with any running desktop app the picker offers. For a Rust app with project and system lists, the same connector can read a compatible response from the configured port. Run one source per Foundation server. Keep the listener on loopback and require a deliberate sharing action in the source app. Use a fresh 32-byte random bearer encoded as 64 lowercase hex digits for that app. Keep it out of the grid and URLs. Stop serving summaries on disconnect or token replacement.
+
+```json
+{
+  "format": "vision-foundation/1",
+  "projects": [{ "id": "lab-1", "title": "Workshop", "updatedMs": 1797364800000 }],
+  "systems": [{ "id": "plant-1", "title": "Cooling loop", "updatedMs": 1797364920000, "components": 5, "connections": 4 }]
+}
+```
+
+The CAD tab always reads Vision’s Model Library. It does not accept file paths from the listener.
+
+## Machine recipes
 
 Josh, 2026-12-09: "building boards attempting to run our other applications on this computer like creation or
 control or vision inside VMs inside foundation. pulling out data into primitives and being to input them back in for

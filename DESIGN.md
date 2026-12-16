@@ -73,6 +73,8 @@ Full OS machines (2026-11-20): a new machine's **Container / Full OS / WildOS VM
 
 ## 5. Components
 
+**Vision desktop and server access (2026-12-15).** A Vision section shows the chosen window or one list at a time. A local preview stays private. A separate, named action shares a list or a CAD file with the grid. The grid keeps its last published rows when Vision disconnects. On the shared server, an admin sees one email field above the list of individual sign-in approvals. Revocation names the address and asks for confirmation. Domain and admin settings stay with the server operator.
+
 ### Shared council (2026-12-15)
 
 Josh asked to “make adding agents easy.” The council on a shared grid shows who belongs to the grid and

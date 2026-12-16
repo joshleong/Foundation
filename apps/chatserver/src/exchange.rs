@@ -218,12 +218,12 @@ pub async fn exchange(State(st): State<St>, req: Request) -> Result<Json<Value>>
         return Err(refuse("This sign-in wasn't signed by Google."));
     }
     let person = check_claims(&parts.claims, &audiences, now_ms() / 1000).map_err(refuse)?;
-    if !st.cfg.allowed(&person.email) {
+    if !crate::access::allowed(&st, &person.email).await {
         return Err(refuse(format!("{} isn't on this server's list of who may sign in. Ask an admin.", person.email)));
     }
     let user = upsert_user(&st, &person.email, &person.name).await?;
     crate::auth::update_picture(&st, &user.id, &parts.claims).await?;
-    let session = create_session(&st, &user.id, "app").await?;
+    let session = create_session(&st, &user, "app").await?;
     Ok(Json(json!({ "user": user, "session": session })))
 }
 
