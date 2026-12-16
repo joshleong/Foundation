@@ -44,7 +44,11 @@ If an older window still says **Couldn't reach the server**, leave the failed ca
 
 ### Ask about an edit during the call
 
-After someone edits a checklist, try “Rowan, what is the first task on the current checklist?” The inviting desktop reads its synced copy at the beginning of the turn. Name the card when more than one has similar content. For a particular entry, say “Rowan, read row 3 in Bays.” Row numbers follow the sheet. Task and item numbers skip the header. Direct questions about a named or recently linked card can use its live text alone, so the original spoken draft does not override a later edit. To ask about the conversation instead, mention what was said earlier.
+After someone edits a checklist, try “Rowan, what is the first task on the current checklist?” For a particular table, say “Rowan, read row 3 in Bays.” With **Local Whisper** selected before joining, say the name first. You can also type in Notes. The inviting desktop quotes the synced row, names the card and reads any checkbox state. Row numbers follow the sheet. Task and item numbers skip the header.
+
+Use a unique table name if several match. A direct reading needs the full entry to fit in 500 characters with its labels. It covers tables up to eight columns wide and the first 40 rows. If a value is hidden or unavailable, check the sheet. The quote describes the recorded value. It cannot confirm a test result.
+
+For advice, ask “Rowan, what should we check about the first task?” This sends a short excerpt to the local model. To ask about the conversation instead, mention what was said earlier.
 
 This is a short reference, up to 1,100 characters from at most 12 cards in this section. A sheet contributes up to six rows from its first 40 rows and eight columns. The reader uses ordinary cells and checkbox states. It skips long cells, formulas, link and image fields, merged or filtered sheets and incoming data feeds. A rule card supplies its clauses and titles. Verify results on the original card. An agent cannot inspect a CAD file from its name or certify a design. Answers are shared in the call and can be saved to the timeline.
 

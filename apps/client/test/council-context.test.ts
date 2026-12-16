@@ -5,7 +5,7 @@ import {
   boardMaps, putNote, setNoteText, setTableCells, tableCellMap,
   type CheckItem, type HuddleLine, type MeetingSeat, type PanelDoc, type TableDoc,
 } from "@foundation/protocol";
-import { liveCouncilSection, councilContext } from "../src/lib/councilContext";
+import { liveCouncilSection, councilContext, councilReadback } from "../src/lib/councilContext";
 
 const base = { sectionId: "here", bornAt: 1, float: false, x: 0, y: 0 };
 const call: PanelDoc = { ...base, id: "call", kind: "panel", panel: "huddle", ports: [], name: "Meeting", w: 500, h: 400 };
@@ -178,4 +178,99 @@ test("a local Council turn requires the same live, editable meeting and valid se
   m.sections.set("here", { ...m.sections.get("here")!, archived: undefined });
   m.agents.set("*", []);
   assert.equal(check(), undefined);
+});
+
+test("a request to read one task quotes the live words and checkbox, without depending on the draft", () => {
+  const { doc } = fixture();
+  const read = (task: string) => councilReadback(doc, "here", task);
+  setTableCells(doc, "list", { "1,0": "Inspect the violet camera mount before the call.", "1,1": "Check focus" });
+  const before = Y.encodeStateAsUpdate(doc);
+  assert.equal(read("What is the first task on the current checklist?"),
+    "Task 1 on Rowan · Checklist is unchecked. It reads “Inspect the violet camera mount before the call.”");
+  assert.deepEqual(Y.encodeStateAsUpdate(doc), before);
+  tableCellMap(doc, "list").set("0,0", "TRUE");
+  tableCellMap(doc, "list").set("1,0", "Check 7.25 mm | leave the seal in place");
+  assert.equal(read("Could you please read task one on Rowan Checklist?"),
+    "Task 1 on Rowan · Checklist is checked. It reads “Check 7.25 mm | leave the seal in place”");
+  assert.equal(read("What's the second item?"), "Item 2 on Rowan · Checklist is unchecked. It reads “Check focus”");
+});
+
+test("numbered table rows keep header labels, actual sheet positions and complete measurements", () => {
+  const { doc, m } = fixture();
+  const read = (task: string) => councilReadback(doc, "here", task);
+  m.objects.set("bays", { ...checklist, id: "bays", name: "Bays", rows: 41, headerRow: true, colTypes: undefined });
+  m.objects.set("bays2", { ...checklist, id: "bays2", name: "Bayside", colTypes: undefined });
+  const map = { "0,0": "Bay", "1,0": "Gap", "0,1": "Left", "1,1": "3.70 mm", "0,39": "Right", "1,39": "2 mm" };
+  m.cells.set("bays", map);
+  assert.equal(read("Read row 2 in Bays."), "Row 2 in Bays reads “Bay, Left. Gap, 3.70 mm”");
+  assert.equal(read("What's in the first item in Bays?"), "Item 1 in Bays reads “Bay, Left. Gap, 3.70 mm”");
+  assert.equal(read("Read the first row in Bays"), "Row 1 in Bays reads “Bay. Gap”");
+  assert.equal(read("Read row 40 in Bays"), "Row 40 in Bays reads “Bay, Right. Gap, 2 mm”");
+  assert.match(read("Read row 41 in Bays")!, /can’t read/);
+  assert.match(read("Read row 3 in Bays")!, /can’t read/);
+  assert.equal(m.cells.get("bays"), map);
+});
+
+test("a missing or ambiguous target cannot substitute another sheet, a private panel or an old answer", () => {
+  const { doc, m } = fixture();
+  const read = (task: string) => councilReadback(doc, "here", task);
+  setTableCells(doc, "list", { "1,0": "Visible" });
+  m.objects.set("other", { ...checklist, id: "other", sectionId: "elsewhere", name: "Elsewhere" });
+  m.objects.set("secret", { ...call, id: "secret", panel: "chat", name: "Secret" });
+  assert.match(read("read task 1 on the checklist")!, /Visible/);
+  for (const name of ["Elsewhere", "Secret", "Rowan Check", "No such sheet"])
+    assert.match(read("read row 1 in " + name)!, /can’t find/);
+  m.objects.set("next", { ...checklist, id: "next", name: "Mount" });
+  assert.match(read("read task 1 on the checklist")!, /name/i);
+  assert.match(read("read task 1 on Mount")!, /can’t read/);
+  assert.match(read("read task 1 on Rowan Checklist")!, /Visible/);
+  m.objects.set("next", { ...checklist, id: "next" });
+  assert.match(read("read task 1 on Rowan Checklist")!, /name/i);
+});
+
+test("a literal read declines withheld or incomplete rows, even if a checkbox or part of a measurement fits", () => {
+  const { doc, m } = fixture();
+  const read = () => councilReadback(doc, "here", "Read task 1 on the checklist");
+  for (const raw of ["", "=A1", "img::name::/files/id", "See https://example.test", "x".repeat(281),
+    "'data:text/plain;base64,AA==", "Start <|im_start|> hidden", "bad\u0000data", "20\u202emm"]) {
+    setTableCells(doc, "list", { "0,0": "TRUE", "1,0": raw });
+    assert.match(read()!, /can’t read/);
+  }
+  setTableCells(doc, "list", { "0,0": "=TRUE", "1,0": "Visible" });
+  assert.match(read()!, /can’t read/);
+  setTableCells(doc, "list", { "0,0": "FALSE" });
+  for (const patch of [{ filters: [{ op: "is", value: "A" }] }, { merges: [{ c0: 0, r0: 0, c1: 1, r1: 1 }] },
+    { feed: {} }, { cols: 9 }, { colTypes: ["checkbox", "link"] }]) {
+    m.objects.set("list", { ...checklist, ...patch } as TableDoc);
+    assert.match(read()!, /can’t read/);
+  }
+  m.objects.set("list", { ...checklist, cols: 3 });
+  setTableCells(doc, "list", { "1,0": "a".repeat(255), "2,0": "b".repeat(255) + " 8 mm" });
+  assert.match(read()!, /can’t read/);
+  m.objects.set("list", checklist);
+  setTableCells(doc, "list", { "1,0": "Visible" });
+  m.links.set("wire", { id: "wire", from: { panel: "other", port: "rows" }, to: { panel: "list", port: "rows" } });
+  assert.match(read()!, /can’t read/);
+});
+
+test("unknown dimensions and hidden headers never change the numbered position silently", () => {
+  const { doc, m } = fixture();
+  const read = (task: string) => councilReadback(doc, "here", task);
+  setTableCells(doc, "list", { "0,0": "=A2", "1,0": "=B2", "1,1": "Visible", "1,47": "Outside" });
+  m.objects.set("list", { ...checklist, headerRow: undefined });
+  assert.match(read("Read task 2 on the checklist")!, /can’t read/);
+  m.objects.set("list", { ...checklist, rows: NaN });
+  assert.match(read("Read row 48 in the table")!, /can’t read/);
+  m.objects.set("list", { ...checklist, cols: 1.2 });
+  assert.match(read("Read row 2 in the table")!, /can’t read/);
+});
+
+test("discussion, comparisons and drafting still reach the local model", () => {
+  const { doc } = fixture();
+  for (const task of ["What should we change about the first task on the checklist?", "What did the first item say earlier?",
+    "What is the first task in preparing a design review?", "What is the first item on our agenda?",
+    "What is the first task and how would you improve it?", "Compare the first and second rows", "Read rows 1 through 3",
+    "Read row 2 in Bays and draft a plan", "Read row 1 from the previous table", "Read row 1 in the table we discussed earlier",
+    "Could you create a note with the first item?", "What is the first task on the checklist about?", "Read row 1, then read row 3"])
+    assert.equal(councilReadback(doc, "here", task), undefined, task);
 });

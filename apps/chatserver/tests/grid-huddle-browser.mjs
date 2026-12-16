@@ -4,6 +4,8 @@
 // CHATFORM_PORT=26555 CHATFORM_PEER_PORT=26556 FOUNDATION_CLIENT_PORT=26741 node apps/chatserver/tests/grid-huddle-browser.mjs
 // HUDDLE_SAME_ACCOUNT=1 signs in again after the first device goes live and advances both
 // browser clocks past five minutes. Add HUDDLE_REAL_TIME=1 to wait the full five minutes.
+// HUDDLE_WHISPER=1 with HUDDLE_COUNCIL=1 speaks the guest’s question through a synthetic mic and local Whisper.
+// HUDDLE_COUNCIL=1 also checks local drafting, an open-ended question and literal checklist readback.
 // HUDDLE_TODAY=1 tests replay from a third window across Grids, on the same Grid and after a new call starts.
 // HUDDLE_KOKORO=1 also checks live helper invitations, replies and playback through the local voice companion.
 import assert from "node:assert/strict";
@@ -18,6 +20,7 @@ const evidence = process.env.HUDDLE_EVIDENCE;
 const sameAccount = process.env.HUDDLE_SAME_ACCOUNT === "1";
 const realTime = process.env.HUDDLE_REAL_TIME === "1";
 const kokoro = process.env.HUDDLE_KOKORO === "1";
+const whisper = !sameAccount && process.env.HUDDLE_WHISPER === "1" && process.env.HUDDLE_COUNCIL === "1";
 const wait = { timeout: 15_000 };
 
 async function api(base, path, body, session) {
@@ -214,6 +217,40 @@ async function helpers(a, host, guest) {
   for (const card of [host, guest]) await card.getByRole("button", { name: "Back to room" }).click();
 }
 
+// Keep Chromium’s fake camera. Feed only the chosen phrase to the real meeting
+// worklet so the test never captures a person's microphone or triggers cloud speech.
+async function syntheticMic(page) {
+  await page.evaluate(async () => {
+    const ctx = new AudioContext();
+    await ctx.resume();
+    const mic = ctx.createMediaStreamDestination();
+    // Keep RTP flowing before the question, below the worklet’s speech threshold.
+    const tone = ctx.createOscillator();
+    const quiet = ctx.createGain();
+    quiet.gain.value = 0.001;
+    tone.connect(quiet).connect(mic);
+    tone.start();
+    const capture = navigator.mediaDevices.getUserMedia.bind(navigator.mediaDevices);
+    navigator.mediaDevices.getUserMedia = async options => {
+      if (!options.audio) return capture(options);
+      const stream = options.video ? await capture({ video: options.video }) : new MediaStream();
+      stream.addTrack(mic.stream.getAudioTracks()[0].clone());
+      return stream;
+    };
+    window.sayToMeeting = async text => {
+      const response = await fetch("http://127.0.0.1:31441/voice", {
+        method: "POST", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ name: "Piper", text }), credentials: "omit", redirect: "error",
+      });
+      if (!response.ok) throw Error("Synthetic microphone audio unavailable");
+      const phrase = ctx.createBufferSource();
+      phrase.buffer = await ctx.decodeAudioData(await response.arrayBuffer());
+      phrase.connect(mic);
+      phrase.start();
+    };
+  });
+}
+
 async function localCouncil(page, host, guest, board, session) {
   const name = "Rowan";
   await api(server, "/api/boards/" + board + "/agents", {
@@ -242,7 +279,7 @@ async function localCouncil(page, host, guest, board, session) {
   await expect(answers).toHaveCount(3, {timeout:100000});
   await expect(answers.last().getByRole("button", { name: "Show table on Grid" })).toBeVisible(wait);
   if (evidence) await page.screenshot({path:evidence+"/checklist.png"});
-  const ask = "Rowan, what is the first task on the current checklist?";
+  let ask = "Rowan, what is the first task on the current checklist?";
   let followUp;
   if (!sameAccount) {
     // Edit B1 from the other participant's workbook. The two clients use different Rust servers.
@@ -258,10 +295,11 @@ async function localCouncil(page, host, guest, board, session) {
     // Observe the actual local turn on the inviting device. Neither the question nor the
     // original spoken checklist can supply the new words.
     const guestInput = guest.getByLabel("Transcript note");
-    await guestInput.fill(ask);
+    const review = "Rowan, what should we check about the first task on the current checklist?";
+    await guestInput.fill(review);
     const [response] = await Promise.all([
       page.waitForResponse(res => res.url() === "http://127.0.0.1:31442/turn" &&
-        res.request().method() === "POST" && res.request().postDataJSON()?.request === ask, { timeout: 100000 }),
+        res.request().method() === "POST" && res.request().postDataJSON()?.request === review, { timeout: 100000 }),
       guestInput.press("Enter"),
     ]);
     assert.ok(response.ok());
@@ -269,15 +307,44 @@ async function localCouncil(page, host, guest, board, session) {
     assert.equal(turn.name, name);
     assert.ok(turn.section.includes(task), "the local Council sees the participant’s latest checklist edit");
     assert.doesNotMatch(turn.request + turn.history, /violet/i);
-    followUp = (await response.json()).text.trim();
-    assert.match(followUp, /violet/i, "the answer identifies the newly edited mount");
+    const advice = (await response.json()).text.trim();
+    assert.ok(advice);
+    await expect(answers).toHaveCount(4, wait);
+    await expect(answers.last().locator("p")).toHaveText(advice, wait);
+
+    // Ask for the value itself. Even a relevant model answer may invent details.
+    const turns = [];
+    page.on("request", req => {
+      if (req.url() === "http://127.0.0.1:31442/turn" && req.method() === "POST" && !req.postDataJSON()?.probe)
+        turns.push(req.postDataJSON().request);
+    });
+    followUp = "Task 1 on Rowan · Checklist is unchecked. It reads “" + task + "”";
+    const voiced = kokoro && page.waitForResponse(res => res.url() === "http://127.0.0.1:31441/voice" &&
+      res.request().method() === "POST" && res.request().postDataJSON()?.text === followUp, { timeout: 90_000 });
+    if (whisper) {
+      const [transcript] = await Promise.all([
+        participant.waitForResponse(res => res.url() === "http://127.0.0.1:31441/speech" &&
+          res.request().method() === "POST", { timeout: 60_000 }),
+        participant.evaluate(text => window.sayToMeeting(text), ask),
+      ]);
+      const { text } = await transcript.json();
+      console.log("Local Whisper heard", text);
+      assert.match(text, /^Rowan\b.*first task.*checklist/i);
+      ask = text;
+      await expect(host.locator(".huddle-lines")).toContainText(text, wait);
+    } else {
+      await guestInput.fill(ask);
+      await guestInput.press("Enter");
+    }
     for (const card of [host, guest]) {
-      await expect(rowan(card)).toHaveCount(4, wait);
+      await expect(rowan(card)).toHaveCount(5, wait);
       await expect(rowan(card).last().locator("p")).toHaveText(followUp, wait);
       await expect(rowan(card).last().locator(".huddle-work")).toHaveCount(0);
     }
+    assert.deepEqual(turns, [], "the readback did not ask the model to rewrite the task");
+    if (voiced) assert.ok((await voiced).ok(), "Kokoro voiced the exact live row");
     if (evidence) await participant.screenshot({ path: evidence + "/checklist-follow-up.png" });
-    console.log("Participant's checklist edit reached the local Council. Both clients received the answer.");
+    console.log("The model received the edit for analysis. Both clients received the exact task and checkbox on request.");
   }
   for (const card of [host,guest]) await card.getByRole("button",{name:"Back to room"}).click();
   await host.getByRole("button", {name:"Meeting actions"}).click();
@@ -336,7 +403,7 @@ async function todayReview(host, guest, person, board) {
     // The first local voice check can complete after the saved exchange has reached its last line.
     const body = route.request().postDataJSON();
     if (body?.probe) await pause(650);
-    else if (body?.name) spoken.push(body.name);
+    else if (body?.name) spoken.push(body);
     await route.continue();
   });
   const panel = viewer.getByRole("region", { name: "Active Grids" });
@@ -367,7 +434,8 @@ async function todayReview(host, guest, person, board) {
     await expect(host.locator('[data-huddle-tile="self"]')).toBeVisible(wait);
     if (kokoro && last.source === "agent") {
       await viewer.waitForFunction(n => window.helperAudio.length > n, heard, { timeout: 45000 });
-      assert.equal(spoken.at(-1), last.speaker, "local speech starts at the saved exchange");
+      assert.equal(spoken.at(-1).name, last.speaker, "local speech starts at the saved exchange");
+      if (last.text.startsWith("Task 1 on Rowan")) assert.equal(spoken.at(-1).text, last.text);
     }
     await expect(player.locator(".rp-line.is-now")).toHaveAttribute("data-rp-line", last.id, wait);
     if (capture && evidence) {
@@ -453,7 +521,8 @@ try {
   assert.ok(second.session !== ada.session, "separate device sessions");
   const b = existing ?? await open(browser, second, id);
   const guest = b.locator(".huddle-body");
-  await guest.getByLabel("Transcription").selectOption("off");
+  if (whisper) await syntheticMic(b);
+  await guest.getByLabel("Transcription").selectOption(whisper ? "whisper" : "off");
   if (sameAccount) {
     const preview = guest.locator('[data-huddle-tile="Ada"]');
     await expect(preview).toBeVisible(wait);
