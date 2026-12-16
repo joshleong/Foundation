@@ -3,7 +3,7 @@
 //! The same ChatForm the Foundation app draws, served from Vercel until it moves to HyperForm: accounts (the company's
 //! own Google client, an allowlist of work domains), channels, direct messages, messages and threads, reactions,
 //! read marks, search, and the live socket. Its routes and JSON are the Node server's (`apps/server/src/chat.ts`,
-//! `packages/protocol/src/chat.ts`), so the ChatForm client talks to either. Grids, agents, huddles, bridges and the
+//! `packages/protocol/src/chat.ts`), so the ChatForm client talks to either. Grids and their live huddles are shared here. Agents, bridges and the
 //! Slack import stay on Foundation's own server.
 //!
 //! - **Storage**: Postgres (`DATABASE_URL`; Neon on Vercel). A function's disk doesn't last.
@@ -152,6 +152,8 @@ pub fn app(st: St) -> Router {
         .route("/api/boards/{id}/restore", post(grids::restore))
         .route("/api/grids/archived", get(grids::archived))
         .route("/sync/{board}", get(grids::upgrade))
+        .route("/huddle/{board}/{id}", get(grids::huddles::upgrade))
+        .route("/api/huddles/{id}", get(grids::huddles::details))
         .route("/meet/{host}/{room}", get(meet::landing))
         .route("/grid/company/meetings", get(section_page::landing))
         .route("/grid/assets/meeting.js", get(section_page::client))

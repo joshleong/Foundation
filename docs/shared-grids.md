@@ -164,10 +164,13 @@ where it matters (Today, the server panel):
   a grid here.
 - **Search, the timeline and history, Today, note pages, the plan board, kept grids.** A grid's past is not kept:
   the log is folded into one copy.
-- **Machines, terminals, the built-in browser, hosted apps, Places, T3, huddles kept on a grid, Slack and other
+- **Machines, terminals, the built-in browser, hosted apps, Places, T3, Slack and other
   bridges.** Cards for these show as they would on a server that has them turned off.
-- **Who placed a card** is not recorded, and the parts of a grid only Foundation's server writes (who is in a
-  huddle, a machine's asks) are not kept up here.
+- **Grid huddles** support live audio, video, screen sharing, portal movement and live notes. See
+  [two desktops on the shared server](grid-meetings.md#two-desktops-on-the-shared-server). Private meetings,
+  ChatForm channel huddles, recording, playback and agent participation require the full Foundation server.
+- **Who placed a card** is not recorded. The server updates the live huddle roster. Other server-owned maps
+  such as a machine's asks are preserved without updates.
 - **Files**: 4 MB each, in Postgres. Most video and CAD is too big. A grid brought in arrives without its files.
 - **Pages and apps as tabs, sub-grid cards**: a new space here is a grid or a presentation. Filing a grid inside
   another sets its parent; the card that stands for it on the parent is not drawn by this server.

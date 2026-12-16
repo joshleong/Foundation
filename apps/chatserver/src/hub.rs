@@ -140,6 +140,7 @@ pub async fn online(st: &St) -> Result<Vec<String>> {
 pub fn start_listener(st: St) {
     tokio::spawn(async move {
         let mut wait = Duration::from_millis(500);
+        let mut reconnect = false;
         loop {
             match PgListener::connect(&st.cfg.listen_url).await {
                 Ok(mut l) => {
@@ -148,6 +149,8 @@ pub fn start_listener(st: St) {
                     } else {
                         st.hub.listening.store(true, Ordering::Relaxed);
                         wait = Duration::from_millis(500);
+                        if reconnect { crate::grids::huddles::reconnect(&st); }
+                        reconnect = true;
                         caught_up(&st).await;
                         // `try_recv`, not `recv`: `recv` mends a dropped line by itself and says nothing, and what
                         // was announced meanwhile is gone. Here a dropped line ends the loop, and the line made
@@ -156,8 +159,13 @@ pub fn start_listener(st: St) {
                             match l.try_recv().await {
                                 Ok(Some(n)) => {
                                     if let Ok(v) = serde_json::from_str::<Value>(n.payload()) {
-                                        let st = st.clone();
-                                        tokio::spawn(async move { deliver(&st, v).await });
+                                        // WebRTC descriptions, candidates and parts of a large offer must stay in order.
+                                        if v["t"] == "huddle" {
+                                            crate::grids::huddles::deliver(&st, &v);
+                                        } else {
+                                            let st = st.clone();
+                                            tokio::spawn(async move { deliver(&st, v).await });
+                                        }
                                     }
                                 }
                                 Ok(None) => {
@@ -194,6 +202,9 @@ pub async fn deliver(st: &St, v: Value) {
 }
 
 async fn deliver_inner(st: &St, v: &Value) -> Result<()> {
+    if matches!(v["t"].as_str(), Some("huddle" | "grid-members" | "grid-reset" | "grid-role" | "session-ended")) {
+        crate::grids::huddles::deliver(st, v);
+    }
     // a grid's events go to its own sockets (grids.rs), whether or not anyone has ChatForm open here
     if v["t"].as_str().is_some_and(|t| t.starts_with("grid")) {
         return crate::grids::deliver(st, v).await;

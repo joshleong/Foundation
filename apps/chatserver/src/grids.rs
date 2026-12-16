@@ -52,6 +52,9 @@ use crate::{
     util::{new_id, now_ms},
 };
 
+#[path = "huddles.rs"]
+pub mod huddles;
+
 const MSG_SYNC: u64 = 0;
 const MSG_AWARENESS: u64 = 1;
 const SYNC_STEP1: u64 = 0;
@@ -259,8 +262,8 @@ async fn load(st: &St, board: &str) -> Result<Option<Doc>> {
 
 /// Maps only a server writes (boards.ts SERVER_MAPS: who is in a huddle, what an agent asked to run, who put each
 /// card on the grid, and the rest). The Yjs wire has no per-map permissions, so a change to one that came from a
-/// socket is put back the way it was, and everyone, the sender included, gets the correction. This server writes none
-/// of them itself: what a grid brought with it stays exactly as it came.
+/// socket is put back the way it was, and everyone, the sender included, gets the correction. The live roster
+/// (huddles.rs) is written through this same log, under the same board lock.
 const SERVER_MAPS: [&str; 16] = ["huddles", "machineAsks", "slack", "characters", "agents", "collections", "desktopLeave", "uploaders", "local", "localWatch", "flows", "workers", "toolRuns", "reviews", "checklists", "placed"];
 
 /// Apply a socket's update to the grid as it stands and say what puts the server's maps (and the grid's epoch, which
@@ -479,8 +482,8 @@ pub async fn capabilities() -> Json<Value> {
         "local": local,
         "chat": true,
         "images": { "serverLevels": true, "widths": [64, 256, 512, 1024, 2048] },
-        // grids are synced here and nothing else of a grid's server is: the app leaves the rest out
         "grids": "sync",
+        "gridHuddles": "live",
         "agents": false,
         "search": false,
         "timeline": false,
@@ -941,6 +944,7 @@ struct BoardLive {
 #[derive(Default)]
 pub struct Live {
     boards: Mutex<HashMap<String, BoardLive>>,
+    huddles: huddles::Sockets,
 }
 impl Live {
     pub fn count(&self) -> usize {
@@ -974,6 +978,7 @@ pub async fn upgrade(State(st): State<St>, headers: HeaderMap, Path(board): Path
     let role = board_role(&st, &user, &board).await?;
     let (epoch,): (String,) = sqlx::query_as("select epoch from grid_boards where id = $1").bind(&board).fetch_one(&st.db).await?;
     let access = sync_access(q.epoch.as_deref(), &epoch, role != Role::Viewer);
+    huddles::reap(&st, &board).await?;
     Ok(ws.max_message_size(UPDATE_MAX).max_frame_size(UPDATE_MAX).on_upgrade(move |socket| run(st, user, session, board, epoch, access, socket)))
 }
 
@@ -1235,6 +1240,7 @@ async fn store(st: &St, board: &str, epoch: &str, conn: &str, user: &str, update
     }
     let Some((doc, _)) = read_grid(&mut *tx, board).await? else { return Err(not_found("No such grid")) };
     let back = guard(&doc, update);
+    let closed = huddles::invalid_rooms(&doc);
     let (seq,): (i64,) = sqlx::query_as("insert into grid_updates (board_id, conn_id, user_id, data, at) values ($1, $2, $3, $4, $5) returning seq").bind(board).bind(conn).bind(user).bind(update).bind(now).fetch_one(&mut *tx).await?;
     let mut seqs = vec![seq];
     if let Some(back) = back {
@@ -1243,9 +1249,21 @@ async fn store(st: &St, board: &str, epoch: &str, conn: &str, user: &str, update
         seqs.push(seq);
         eprintln!("grid {board}: a change to a server-kept map from a socket was put back");
     }
+    for portal in &closed {
+        sqlx::query("delete from grid_huddles where board_id=$1 and epoch=$2 and portal=$3")
+            .bind(board).bind(epoch).bind(portal).execute(&mut *tx).await?;
+        if let Some(bytes) = huddles::clear(&doc, portal, now) {
+            let seq = sqlx::query_scalar("insert into grid_updates(board_id,conn_id,user_id,data,at) values ($1,'',null,$2,$3) returning seq")
+                .bind(board).bind(bytes).bind(now).fetch_one(&mut *tx).await?;
+            seqs.push(seq);
+        }
+    }
     sqlx::query("update grid_boards set written_at = $2 where id = $1 and written_at is null").bind(board).bind(now).execute(&mut *tx).await?;
     sqlx::query("update grid_boards set updated_at = $2 where id = $1 and updated_at < $2 - 5000").bind(board).bind(now).execute(&mut *tx).await?;
     tx.commit().await?;
+    for portal in closed {
+        hub::publish(st, json!({"t":"huddle","room":format!("{board}/{portal}/{epoch}"),"body":{"t":"room-closed"}})).await;
+    }
     for seq in seqs {
         hub::publish(st, json!({ "t": "grid", "board": board, "seq": seq })).await;
     }

@@ -235,6 +235,18 @@ create table if not exists grid_roles (
   set_at bigint not null,
   primary key (board_id, user_id)
 );
+-- A live Grid huddle only. The last sender leaving clears the transcript, the last socket clears the row.
+-- SDP, ICE candidates, camera and microphone media are never written to this table.
+create table if not exists grid_huddles (
+  board_id text not null,
+  epoch text not null,
+  portal text not null,
+  peers jsonb not null,
+  session_id text,
+  started_at bigint,
+  lines jsonb not null default '[]',
+  primary key (board_id, epoch, portal)
+);
 create table if not exists grid_online (
   conn_id text primary key,
   board_id text not null,

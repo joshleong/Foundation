@@ -14,6 +14,9 @@ use yrs::{
     updates::{decoder::Decode, encoder::Encode},
 };
 
+#[path = "grids/huddles.rs"]
+mod huddles;
+
 fn admin_url() -> String {
     std::env::var("CHATSERVER_TEST_ADMIN_URL").unwrap_or_else(|_| "postgres://postgres@127.0.0.1:15432/postgres".into())
 }

@@ -79,19 +79,68 @@ test("pre-join settings remember the two inputs without opening either one", asy
   assert.equal(f.calls.length, 1);
 });
 
-async function deviceRoom() {
-  // HuddleRoom's device controls need neither the Vite worklet URL nor a server.
-  register("data:text/javascript," + encodeURIComponent(`
+// HuddleRoom's device controls need neither the Vite worklet URL nor a server.
+register("data:text/javascript," + encodeURIComponent(`
     export async function load(url, ctx, next) {
       if (url.endsWith("/src/lib/api.ts")) return { format: "module", shortCircuit: true,
-        source: "export const api = null, openSocket = null, uploadFile = null, fetchFile = null" };
+        source: "export class ApiError extends Error {}; export const api = async () => ({ sessions: [] }), openSocket = async () => new WebSocket(), uploadFile = null, fetchFile = null" };
       if (url.endsWith("meeting-pcm.js?url")) return { format: "module", shortCircuit: true, source: "export default ''" };
       return next(url, ctx);
     }
   `), import.meta.url);
+
+async function deviceRoom(liveOnly = false) {
   const { HuddleRoom } = await import("../src/lib/huddle");
-  return new HuddleRoom("company", "test", true, { name: "Ada Test" });
+  return new HuddleRoom("company", "test", true, { name: "Ada Test" }, { liveOnly });
 }
+
+test("a shared Grid reconnects with the same inputs, mute and portal, then releases them on denial", async (t) => {
+  deviceStorage();
+  const devices = fake({});
+  const room = await deviceRoom(true);
+  const sockets: Socket[] = [];
+  class Socket {
+    static OPEN = 1;
+    readyState = 1;
+    sent: unknown[] = [];
+    onclose!: (e: { code: number }) => void;
+    onmessage!: (e: { data: string }) => void;
+    constructor() { sockets.push(this); }
+    send(data: string) { this.sent.push(JSON.parse(data)); }
+    welcome(you: string) { this.onmessage({ data: JSON.stringify({ t: "welcome", you, ice: [], peers: [] }) }); }
+    close(code = 1006) { this.readyState = 3; this.onclose({ code }); }
+  }
+  const original = globalThis.WebSocket;
+  t.after(() => { room.stop(); globalThis.WebSocket = original; });
+  Object.assign(globalThis, { WebSocket: Socket });
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  await room.start({ devices: { mic: true, cam: true, transcription: "off" } });
+  sockets[0].welcome("first");
+  const local = room.snapshot().local!;
+  let stopped = false;
+  local.getVideoTracks()[0].stop = () => { stopped = true; };
+  const position = { mode: "pin", x: 320, y: 100 } as const;
+  room.setMuted(true);
+  room.setPortal(position);
+  sockets[0].close();
+  assert.equal(room.snapshot().status, "connecting");
+  t.mock.timers.tick(500);
+  await Promise.resolve();
+  sockets[1].welcome("next");
+  assert.equal(room.snapshot().status, "live");
+  assert.equal(room.snapshot().local, local);
+  assert.equal(devices.calls.length, 1);
+  assert.equal(stopped, false);
+  assert.deepEqual(sockets[1].sent, [
+    { t: "state", sending: true, muted: true, camOff: false },
+    { t: "portal", position },
+  ]);
+  sockets[1].close(4403);
+  t.mock.timers.tick(30_000);
+  assert.equal(sockets.length, 2);
+  assert.equal(room.snapshot().status, "error");
+  assert.equal(stopped, true);
+});
 
 test("a live switch preserves mute, stops the previous track and keeps good inputs after failure", async () => {
   deviceStorage();

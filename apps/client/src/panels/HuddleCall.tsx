@@ -305,12 +305,12 @@ export function CallControls({ room, view, agentChoices = [], onPlace, extra }: 
         data-tip={view.screen ? "Stop sharing" : view.sharing ? `${view.sharing.by} is sharing` : "Share your screen"}
         aria-label={view.screen ? "Stop sharing" : "Share screen"}
         aria-pressed={Boolean(view.screen)}
-        disabled={Boolean(view.sharing && !view.screen)}
+        disabled={view.status !== "live" || Boolean(view.sharing && !view.screen)}
         onClick={share}
       >
         <ScreenGlyph />
       </button>
-      <div ref={pop === "rec" ? active : undefined} className="huddle-ctl-anchor">
+      {!room.meta.liveOnly && <div ref={pop === "rec" ? active : undefined} className="huddle-ctl-anchor">
         <button className={`huddle-ctl${recording ? " is-rec" : ""}`} data-tip={recording ? `Recording — started by ${recording.by}` : "Record"} aria-label="Record" aria-expanded={pop === "rec"} onClick={() => toggle("rec")}>
           <span className="huddle-rec-glyph" />
         </button>
@@ -328,11 +328,11 @@ export function CallControls({ room, view, agentChoices = [], onPlace, extra }: 
             </motion.div>
           )}
         </AnimatePresence>
-      </div>
+      </div>}
       <button className={`huddle-ctl huddle-ctl-text${view.captionsOn ? " is-on" : ""}`} data-tip={view.captionsOn ? "Hide captions" : "Show captions"} aria-label="Captions" aria-pressed={view.captionsOn} onClick={() => room.setCaptions(!view.captionsOn)}>
         CC
       </button>
-      <div ref={pop === "agent" ? active : undefined} className="huddle-ctl-anchor">
+      {!room.meta.liveOnly && <div ref={pop === "agent" ? active : undefined} className="huddle-ctl-anchor">
         <button className={`huddle-ctl${view.agents.length ? " is-agent" : ""}`} data-tip="Invite an agent" aria-label="Invite an agent" aria-expanded={pop === "agent"} onClick={() => toggle("agent")}>
           ✦
         </button>
@@ -366,7 +366,7 @@ export function CallControls({ room, view, agentChoices = [], onPlace, extra }: 
             </motion.div>
           )}
         </AnimatePresence>
-      </div>
+      </div>}
       {speaking && (
         <button className="f-pill huddle-stop" onClick={() => room.stopAgents()} data-tip="Stop the agent talking, for everyone">
           Stop

@@ -5,13 +5,14 @@ import { MeetingGlyph } from "./MeetingGlyph";
 import { canRelay } from "../lib/meetingRelay";
 import { CamGlyph, CamOffGlyph, MicGlyph, MicOffGlyph, Portrait } from "./HuddleCall";
 
-export function MeetingLobby({ name, me, devices, change, compact = false, sample = false, privateRoom = false, invitation }: {
+export function MeetingLobby({ name, me, devices, change, compact = false, sample = false, privateRoom = false, invitation, liveOnly = false }: {
+  liveOnly?: boolean;
   name: string; me: string; devices: DeviceChoiceOnJoin; change: (v: DeviceChoiceOnJoin) => void; compact?: boolean; sample?: boolean; privateRoom?: boolean; invitation?: React.ReactNode;
 }) {
   const [whisper, setWhisper] = useState(sample);
   useEffect(() => {
-    if (!sample) void api<{ whisper: boolean }>("/api/meeting-voice").then((v) => setWhisper(v.whisper)).catch(() => {});
-  }, [sample]);
+    if (!sample && !liveOnly) void api<{ whisper: boolean }>("/api/meeting-voice").then((v) => setWhisper(v.whisper)).catch(() => {});
+  }, [sample, liveOnly]);
   useEffect(() => {
     if (whisper && !devices.transcription && navigator.language.toLowerCase().startsWith("en"))
       change({ ...devices, transcription: "whisper" });
@@ -48,13 +49,13 @@ export function MeetingLobby({ name, me, devices, change, compact = false, sampl
           <span>Transcription<small>{speech}</small></span>
           <select className="meeting-topics" aria-label="Transcription" value={devices.transcription ?? "browser"}
             onChange={(e) => change({ ...devices, transcription: e.target.value as DeviceChoiceOnJoin["transcription"] })}>
-            <option value="whisper" disabled={!whisper}>Whisper · English</option>
+            {!liveOnly && <option value="whisper" disabled={!whisper}>Whisper · English</option>}
             <option value="browser">Browser</option>
             <option value="off">Off</option>
           </select>
         </label>
       </div>
-      <p className="meeting-access">{privateRoom ? "Only invited people can join." : "Anyone on this grid can watch and join."}{compact && devices.mic && " " + speech}</p>
+      <p className="meeting-access">{liveOnly ? "Grid members can watch. Editors can join. Notes last until the call ends." : privateRoom ? "Only invited people can join." : "Anyone on this grid can watch and join."}{compact && devices.mic && " " + speech}</p>
     </div>
   );
 }
@@ -76,6 +77,7 @@ export function MeetingConnection({ room, view }: { room: HuddleRoom; view: Room
   }, [waiting]);
   if (view.status !== "live") return <div className="meeting-connection" role="status">{view.error ?? "Connecting to the room…"}</div>;
   if (!slow && !view.relay && !requested && !view.relayError) return null;
+  if (room.meta.liveOnly) return <div className="meeting-connection" role="status">Connecting directly to other devices. If video stalls, try a different network.</div>;
   const supported = canRelay();
   const message = view.relay ? (participants.some((p) => p.relayed) ? "Camera and mic via Foundation · Screen sharing stays direct" : requested ? "Relay on · Waiting for media" : "Waiting for others to enable the relay.")
     : !supported ? "Relay unavailable in this browser. Trying a direct connection."

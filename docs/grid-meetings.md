@@ -1,5 +1,14 @@
 # Grid meetings
 
+## Two desktops on the shared server
+
+1. On both desktops, select **foundation-chatserver.vercel.app**. Sign in, open **Form Industries** and go to the same section. Both people need edit access to join. Two devices can use the same account.
+2. On the first desktop, add **Huddle** or open an existing Huddle. Choose devices and **Start the huddle**. People who can view this Grid can see the live video. Use headphones, or keep the second mic muted if both devices are together.
+3. On the second desktop, open that same card and choose **Join**. A second card creates a different room. Drag a video onto the Grid, share a screen, or type a note to check both directions.
+4. Leave on each device. Live notes and supported browser captions are available during the call. The server clears them when the last participant leaves. This server does not record the call or add a replay to the timeline.
+
+If an older window still says **Couldn't reach the server**, leave the failed call, update Foundation on both devices, then reopen the card. If people appear but the video stays blank, check device settings and network access for peer-to-peer media. The separate web team room below has its own participants.
+
 ## Form Industries team section
 
 Choose **Meetings** in Form Industries ChatForm or open [Form Industries / Meetings](https://foundation-chatserver.vercel.app/grid/company/meetings). Sign in with your company Google account. The web page shows the shared section, including its discussion and team transcript. The rest of your Grid stays in Foundation.
@@ -10,7 +19,7 @@ Turn on **Camera** to preview your video. This does not join the room. Choose th
 
 Members of Form Industries ChatForm can read the team notes and completed captions. The view shows the latest 200 entries. Up to six people can connect directly using WebRTC. Some networks block these connections. Video and audio in this shared room have no archive. To record a call, invite agents, play their voices back or limit access to specific people, use the Grid meeting below.
 
-## Meet in a section
+## Meet in a section on the full Foundation server
 
 Add **Huddle** to a section. A meeting starts open to this Grid. Anyone who can open the Grid can see a live room, listen, join and drag their own video onto the Grid. The compact pill stays beside the videos. Click **…** for **Schedule**, **Copy link**, **Notes** and **Archive**. **Transcript** moves the view to the linked transcript card. Escape folds the menu. A scheduled meeting has a transcript card even when no one is there yet.
 

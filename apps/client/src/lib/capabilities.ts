@@ -30,8 +30,10 @@ export interface ServerCapabilities {
   allowHostTools: boolean;
   local: Record<LocalFeature, boolean>;
   chat: boolean;
-  /** "sync": the server shares grids and ChatForm and nothing else of a Foundation server (apps/chatserver) */
+  /** Shared grids and ChatForm (apps/chatserver) or a full Foundation server. */
   grids: "all" | "sync";
+  /** A shared server must explicitly support live Grid calls. */
+  gridHuddles?: "live";
   images: {
     serverLevels: boolean;
     widths: number[];
@@ -80,6 +82,7 @@ export async function fetchCapabilities(force = false): Promise<ServerCapabiliti
       },
       chat: raw.chat ?? true,
       grids: raw.grids === "sync" ? "sync" : "all",
+      gridHuddles: raw.gridHuddles === "live" ? "live" : undefined,
       images: {
         serverLevels: raw.images?.serverLevels ?? true,
         widths: Array.isArray(raw.images?.widths) && raw.images!.widths.length > 0 ? raw.images!.widths : DEFAULT_CAPABILITIES.images.widths,

@@ -49,7 +49,8 @@ The app learns this from the server, never from its address: `/api/capabilities`
 | Sign-in | Google (browser and the app's code-and-press flow), sessions hashed, one-time socket tickets; grids and ChatForm share the one sign-in | invitations, Flowform sign-in, agent tokens |
 | Grids | live Yjs sync across instances, list/create/rename/file, per-grid roles, restricted grids, files ≤ 4 MB, archive/restore, export, an admin's import | sub-grid kinds other than grid and deck, kept grids, the plan grid |
 | ChatForm | channels, DMs, threads, reactions, search, files, pins, link previews, mentions, who-is-where | huddles, agents, share/saved/files lists, export, bridges (Slack, WhatsApp) |
-| Meetings and live video | what other agents built in `meet.rs`, `section.rs`, `calendar.rs`: a knock page, WebRTC **negotiation** over the existing sockets, section presence across instances, one reviewed calendar invitation. Media goes peer to peer; none passes through or is stored on this server | a media relay (TURN/SFU), recording, transcripts. Their contract is being mapped separately; this branch changes none of those files' behaviour |
+| Grid huddles | open Grid panels, live roster, camera and mic, screen share, portal positions and live notes across instances | private and guest meetings, agents, media relay, recording, history |
+| Team section | ChatForm knock page, WebRTC negotiation, section presence across instances, one reviewed calendar invitation | a media relay (TURN/SFU), recording |
 | Timeline | nothing | the whole of `docs/timeline.md` (it reads the Node server's audit and transactions) |
 | Agents, machines, terminals, browser, Vision, Places, jobs, T3 | nothing, and capabilities say so | all of it: these need a computer, not a function |
 
@@ -185,22 +186,24 @@ written inside it is there exactly when the change is. What a timeline may rely 
 
 Nothing has been added at the hook; the shape of the event row is the timeline work's to propose.
 
-**Meetings and portals.** Other agents' work in `meet.rs`, `section.rs`, `calendar.rs` is unchanged by this
-branch. Gaps to settle before any team switches to this server, none of them closed here:
+**Meetings and portals.** A shared desktop advertises and checks `gridHuddles: "live"` alongside
+`grids: "sync"`. The ChatForm team section and a Grid Huddle are separate rooms.
 
-- Bringing a grid in (`scripts/seed-chatserver.mjs`) carries the grid's document and who it is for. It does
-  **not** carry private meeting drafts, session history, recordings or transcripts, and the document's `huddles`
-  map arrives as it stood at the moment of the copy (who was in a portal then). A portal on a brought-in grid has
-  no access rules here: treat imported portals as inactive until those rules exist. The copy is deliberately not
-  edited on the way in, because the way back merges this server's copy into the source, and a removal made here
-  would remove the live entry there.
-- A call negotiated over ChatForm's socket loses that socket when the function reaches its time limit (300 s on
-  Hobby) and on any re-authorization close; whether the call survives the reconnect is the meeting code's to
-  handle and has not been checked on Vercel.
-- With ChatForm at the Foundation server's own address the app now offers only what this server lists; meeting
-  panels that test `CHAT_REMOTE` directly (`panels/MeetingShare.tsx`, `MeetingDoor.tsx`, `MeetingInvite.tsx`,
-  `MeetingSchedule.tsx`) still read "same address" as "Foundation's own server". They are the meeting work's
-  files and were left alone; they need the same capability test.
+- The desktop uses a one-use ticket for `/huddle/{board}/{panel}`. Access follows the Grid role. Viewers
+  can watch. An editor or owner can join, publish tracks, share a screen, move a portal and add notes.
+  The server checks the actual card. Private meetings, team-section mirrors, chat cards and transcript
+  cards cannot act as open Grid rooms. Imported meeting history remains on the originating server.
+- Each socket has its own peer id. A row in `grid_huddles` holds the room's current peers and up to 120
+  live lines. The key includes the Grid epoch. The last sender leaving clears the lines. A crashed
+  connection ages out as other peers check in or someone next opens the Grid. The server updates the
+  protected Yjs roster. Video, audio and negotiation messages stay out of the Grid document.
+- The database listener delivers ordered notifications to matching sockets across instances. Large WebRTC
+  messages travel in parts. After an interruption the desktop asks for a fresh ticket, reconnects the
+  peers and restores its mic, camera and portal choices. Share the screen again if needed.
+- Direct WebRTC uses the same default STUN service as the full host. Set `FOUNDATION_ICE_SERVERS`
+  to a JSON array of RTCIceServer entries to use an external service on restrictive networks.
+  Joined clients can read those entries. Only provide credentials intended for distribution to clients.
+  The shared server has no media relay, recording or replay service.
 
 ## 6. Order of work from here
 
