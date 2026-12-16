@@ -1,12 +1,12 @@
 /**
  * No usable Claude Code: the subscription runtime reports off with the reason
  * (runtimes(), which Settings shows), and a subscription run says why instead
- * of starting anything. Nothing runs.
+ * of starting anything. A stand-in answers --version after an install.
  */
 
 import { after, test } from "node:test";
 import assert from "node:assert/strict";
-import { mkdtempSync } from "node:fs";
+import { mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { AgentEvent } from "@foundation/protocol";
@@ -44,4 +44,16 @@ test("a claude seat with no Claude Code fails clearly: it never falls back to th
   await runAgent({ boardId: "missing-board", user: ada, prompt: "hello", kind: "claude-account", emit: (e) => events.push(e), signal: new AbortController().signal });
   assert.equal(events.length, 1, JSON.stringify(events));
   assert.ok(events[0].type === "error" && /never falls back to an API key/.test(events[0].message), JSON.stringify(events));
+});
+
+test("a later check finds Claude Code installed after startup, without probing on every poll", (t) => {
+  t.mock.timers.enable({ apis: ["Date"], now: Date.now() + 60_000 });
+  assert.equal(runtimes().subscription, false);
+  const cli = process.env.FOUNDATION_CLAUDE_CLI!;
+  const win = process.platform === "win32";
+  if (win) writeFileSync(cli + ".cmd", '"%_prog%" "%dp0%stand-in.cjs" %*');
+  writeFileSync(win ? join(dir, "stand-in.cjs") : cli, '#!/usr/bin/env node\nprocess.exit(process.argv[2] === "--version" ? 0 : 1);\n', { mode: 0o755 });
+  assert.equal(runtimes().subscription, false);
+  t.mock.timers.tick(60_000);
+  assert.equal(runtimes().subscription, true);
 });

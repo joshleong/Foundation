@@ -114,6 +114,8 @@ export interface PostedAgent {
   alias?: string;
   /** what it plays when the council works in dialog (council.ts): lead, builder, challenger or reviewer; absent builds */
   role?: CouncilRole;
+  /** A starter portrait on a shared grid, independent of the source server's file ids. */
+  avatarKey?: string;
 }
 
 /** what an agent is, as the server knows it (docs/agent-harness.md §1) */

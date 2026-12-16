@@ -35,6 +35,8 @@ export interface ServerCapabilities {
   /** A shared server must explicitly support live Grid calls. */
   gridHuddles?: "live";
   gridHuddleHelpers?: boolean;
+  /** A shared council can hold seats without running agents. */
+  gridCouncil?: "roster";
   images: {
     serverLevels: boolean;
     widths: number[];
@@ -85,6 +87,7 @@ export async function fetchCapabilities(force = false): Promise<ServerCapabiliti
       grids: raw.grids === "sync" ? "sync" : "all",
       gridHuddles: raw.gridHuddles === "live" ? "live" : undefined,
       gridHuddleHelpers: raw.gridHuddleHelpers === true,
+      gridCouncil: raw.gridCouncil === "roster" ? "roster" : undefined,
       images: {
         serverLevels: raw.images?.serverLevels ?? true,
         widths: Array.isArray(raw.images?.widths) && raw.images!.widths.length > 0 ? raw.images!.widths : DEFAULT_CAPABILITIES.images.widths,
@@ -125,11 +128,9 @@ export function onCapabilities(fn: (c: ServerCapabilities) => void): () => void 
 export function useCapabilities(): ServerCapabilities {
   const [caps, setCaps] = useState<ServerCapabilities>(() => cached ?? DEFAULT_CAPABILITIES);
   useEffect(() => {
-    listeners.add(setCaps);
+    const off = onCapabilities(setCaps);
     void fetchCapabilities();
-    return () => {
-      listeners.delete(setCaps);
-    };
+    return off;
   }, []);
   return caps;
 }

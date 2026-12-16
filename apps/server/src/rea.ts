@@ -9,8 +9,8 @@
  * cmd.exe, so instead the script a shim wraps runs under this Node:
  *  - npx → `<node> <npm>/bin/npx-cli.js …`, npm found next to this Node, from
  *    `npm_execpath`, or from an `npx.cmd` on PATH (the script it points at);
- *  - claude → `claude.exe` on PATH as is; a `claude.cmd` runs the cli.js it
- *    wraps under this Node; a shim with no script in it is refused.
+ *  - claude → PATH first, then the native install in the user's .local/bin.
+ *    An npm shim runs only the cli.js it wraps under this Node.
  * macOS and Linux run `npx` and `claude` as they always have.
  *
  * A local target (a file or folder on this computer) must be inside a folder a
@@ -214,6 +214,7 @@ export function claudeCommand(cli: string, rt: Runtime): Command | Refused {
   const exts = [".exe", ".com", ".cmd", ".bat"];
   const named = p.extname(cli) ? [cli] : exts.map((e) => cli + e);
   const candidates = /[\\/]/.test(cli) ? named : pathDirs(rt).flatMap((d) => named.map((n) => p.join(d, n)));
+  if (cli === "claude") candidates.push(p.join(rt.home, ".local", "bin", "claude.exe"));
   const found = candidates.find((f) => rt.exists(f));
   if (!found)
     return refuse(

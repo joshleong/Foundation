@@ -9,6 +9,8 @@
 import { useSyncExternalStore } from "react";
 import { boardMaps, characterChoosable, seatCrew, type CharacterState } from "@foundation/protocol";
 import { api, fetchFile } from "../lib/api";
+import { fetchCapabilities } from "../lib/capabilities";
+import { FLOWFORM } from "../backend/line";
 import { cachedBytes } from "../lib/byteCache";
 import { withVersion } from "../lib/imageCache";
 import { activeBoard, onBoardChange } from "../sync/board";
@@ -26,6 +28,7 @@ export interface Roster {
 }
 
 let roster: Roster = { characters: [], avatars: {}, loaded: false };
+let starters: RosterCharacter[] | undefined;
 const subs = new Set<() => void>();
 let loading: Promise<void> | null = null;
 let watched: ReturnType<typeof activeBoard> = null;
@@ -37,9 +40,30 @@ function set(next: Roster) {
   subs.forEach((f) => f());
 }
 
+function sharedRoster() {
+  if (!starters) return;
+  const b = activeBoard();
+  const avatars: Record<string, string> = Object.create(null);
+  if (b) {
+    for (const seats of boardMaps(b.doc).agents.values()) {
+      if (!Array.isArray(seats)) continue;
+      for (const seat of seats) if (seat?.avatarKey) avatars[seat.alias ?? seat.name] = seat.avatarKey;
+    }
+  }
+  set({ characters: starters, avatars, loaded: true });
+}
+
+async function loadRoster() {
+  if (!FLOWFORM && (await fetchCapabilities()).grids === "sync") {
+    starters = (await import("./sharedPortraits")).starters;
+    return sharedRoster();
+  }
+  const { characters, avatars } = await api<Omit<Roster, "loaded">>("/api/characters");
+  set({ characters, avatars, loaded: true });
+}
+
 export function refreshRoster(): Promise<void> {
-  loading ??= api<{ characters: RosterCharacter[]; avatars: Record<string, string> }>("/api/characters")
-    .then((r) => set({ characters: r.characters, avatars: r.avatars, loaded: true }))
+  loading ??= loadRoster()
     .catch(() => set({ ...roster, loaded: true }))
     .finally(() => {
       loading = null;
@@ -54,14 +78,19 @@ function watch() {
   unwatch?.();
   watched = b;
   unwatch = null;
+  sharedRoster();
   if (!b) return;
-  const map = boardMaps(b.doc).characters;
+  const { characters, agents } = boardMaps(b.doc);
   const on = () => {
     window.clearTimeout(again);
     again = window.setTimeout(() => void refreshRoster(), 400);
   };
-  map.observe(on);
-  unwatch = () => map.unobserve(on);
+  characters.observe(on);
+  agents.observe(sharedRoster);
+  unwatch = () => {
+    characters.unobserve(on);
+    agents.unobserve(sharedRoster);
+  };
 }
 
 /** this server's avatars changed (chat/model.ts raises it from the chat socket): read them again */
@@ -105,7 +134,8 @@ export async function chooseAvatar(name: string, character: string | null) {
  * file changes when a stage is pressed again, and a picture kept under the bare path would be shown for the new one
  * (lib/imageCache.ts withVersion). Pictures that are cached should always say it.
  */
-export const characterFilePath = (id: string, role: string, version?: string | null) => withVersion(`/api/characters/${encodeURIComponent(id)}/files/${role}`, version);
+export const characterFilePath = (id: string, role: string, version?: string | null) =>
+  starters?.find((c) => c.id === id)?.files.portrait ?? withVersion(`/api/characters/${encodeURIComponent(id)}/files/${role}`, version);
 
 // one download per file, however many seats and cards show it
 const bytes = new Map<string, Promise<ArrayBuffer>>();

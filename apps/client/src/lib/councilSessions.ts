@@ -4,7 +4,7 @@
  */
 
 import { useEffect, useState } from "react";
-import type { CouncilCast, CouncilRole, CouncilSession } from "@foundation/protocol";
+import { uid, type CouncilCast, type CouncilRole, type CouncilSession } from "@foundation/protocol";
 
 const api = async <T>(path: string, init?: Parameters<typeof import("./api").api>[1]) => (await import("./api")).api<T>(path, init);
 
@@ -68,5 +68,5 @@ export async function stopCouncilSession(board: string, id: string) {
 
 /** what a seat plays on its council */
 export async function setSeatRole(board: string, place: string, seat: string, role: CouncilRole) {
-  await api(`/api/boards/${encodeURIComponent(board)}/agents/role`, { method: "POST", json: { place, seat, role } });
+  await api(`/api/boards/${encodeURIComponent(board)}/agents/role`, { method: "POST", json: { place, seat, role, request_id: uid("role") } });
 }

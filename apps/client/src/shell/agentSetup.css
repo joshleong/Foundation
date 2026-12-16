@@ -6,6 +6,30 @@
   container: agent-setup / inline-size;
 }
 
+[data-shared-place] {
+  display: grid;
+  min-width: 0;
+  gap: var(--space-3);
+}
+[data-shared-place] .council-talk-seats {
+  max-height: none;
+}
+[data-shared-add] .add-lede {
+  overflow-wrap: anywhere;
+}
+[data-shared-add] .t3-field :is(input, select) {
+  height: var(--h-control);
+}
+[data-shared-add] .t3-field input::placeholder {
+  color: var(--color-mist);
+}
+@media (pointer: coarse) {
+  [data-shared-add] :is(input, select, button),
+  [data-agent-servers] {
+    min-height: var(--touch-min);
+  }
+}
+
 /* how a way stands: a dot and its words */
 .setup-ready {
   margin: 0;

@@ -3,8 +3,8 @@
 //!
 //! The wire is Foundation's own (`apps/server/src/boards.ts`, `apps/client/src/sync/board.ts`): y-protocols over a
 //! socket at `/sync/:board`, the same routes for the list, a grid's epoch and who may edit it. So the app talks to
-//! this server as it does to any Foundation server. What this server does not have (agents, tools, search, the
-//! timeline, machines, huddles kept on a grid) it says in `GET /api/capabilities`, and the app leaves those out.
+//! this server as it does to any Foundation server. The server advertises live huddles and council rosters
+//! separately from running agents in `GET /api/capabilities`.
 //!
 //! - **A grid is a Yjs document** kept in Postgres: one merged copy (`grid_boards.doc`) and a short log of the
 //!   updates since (`grid_updates`). A function holds nothing between requests, so each question is answered from
@@ -54,6 +54,8 @@ use crate::{
 
 #[path = "huddles.rs"]
 pub mod huddles;
+#[path = "council.rs"]
+pub mod council;
 
 const MSG_SYNC: u64 = 0;
 const MSG_AWARENESS: u64 = 1;
@@ -363,19 +365,23 @@ fn account_role(role: &str) -> Role {
 }
 /// a person's role on a grid: the one an admin set for that grid, or else their account's (roles.ts)
 pub async fn board_role(st: &St, user: &User, board: &str) -> Result<Role> {
+    role_on(&st.db, user, board).await
+}
+async fn role_on<'e>(ex: impl sqlx::PgExecutor<'e>, user: &User, board: &str) -> Result<Role> {
     let account = account_role(&user.role);
     if account == Role::Admin {
         return Ok(Role::Admin);
     }
-    let set: Option<(String,)> = sqlx::query_as("select role from grid_roles where board_id = $1 and user_id = $2").bind(board).bind(&user.id).fetch_optional(&st.db).await?;
-    Ok(match set.as_ref().map(|r| r.0.as_str()) {
+    let (set, imported_viewer): (Option<String>, bool) = sqlx::query_as(
+        "select (select role from grid_roles where board_id = $1 and user_id = $2),
+                exists(select 1 from grid_email_roles where board_id = $1 and email = $3 and role = 'viewer')",
+    ).bind(board).bind(&user.id).bind(user.email.to_lowercase()).fetch_one(ex).await?;
+    Ok(match set.as_deref() {
         Some("member") => Role::Member,
         Some("viewer") => Role::Viewer,
         // no setting made here: what the person was on this grid where it came from (a viewer there reads only here)
-        _ => {
-            let came: Option<(String,)> = sqlx::query_as("select role from grid_email_roles where board_id = $1 and email = $2").bind(board).bind(user.email.to_lowercase()).fetch_optional(&st.db).await?;
-            if came.is_some_and(|r| r.0 == "viewer") { Role::Viewer } else { account }
-        }
+        _ if imported_viewer => Role::Viewer,
+        _ => account,
     })
 }
 
@@ -383,10 +389,13 @@ pub async fn board_role(st: &St, user: &User, board: &str) -> Result<Role> {
 /// on it, by the address they sign in with, and to admins; a grid without one is open to everyone signed in.
 /// Restricted is the grid's own mark (not "has members"), so taking the last person off never opens it.
 pub async fn can_see(st: &St, user: &User, board: &str) -> Result<bool> {
+    visible_on(&st.db, user, board).await
+}
+async fn visible_on<'e>(ex: impl sqlx::PgExecutor<'e>, user: &User, board: &str) -> Result<bool> {
     if user.role == "admin" {
         return Ok(true);
     }
-    let row: Option<(bool,)> = sqlx::query_as("select not b.restricted or exists (select 1 from grid_members m where m.board_id = b.id and m.email = $2) from grid_boards b where b.id = $1").bind(board).bind(user.email.to_lowercase()).fetch_optional(&st.db).await?;
+    let row: Option<(bool,)> = sqlx::query_as("select not b.restricted or exists (select 1 from grid_members m where m.board_id = b.id and m.email = $2) from grid_boards b where b.id = $1").bind(board).bind(user.email.to_lowercase()).fetch_optional(ex).await?;
     Ok(row.is_some_and(|r| r.0))
 }
 
@@ -485,6 +494,7 @@ pub async fn capabilities() -> Json<Value> {
         "grids": "sync",
         "gridHuddles": "live",
         "gridHuddleHelpers": true,
+        "gridCouncil": "roster",
         "agents": false,
         "search": false,
         "timeline": false,
@@ -501,7 +511,7 @@ pub async fn server_info(State(st): State<St>, headers: HeaderMap) -> Result<Jso
         "you": "elsewhere",
         "serves": ["grids", "files", "chat"],
         // what a Foundation server of its own has and this one doesn't, for the server panel
-        "limits": "This server shares grids, their files (4 MB each) and ChatForm. Today, agents, search, the timeline, note pages and machines need a Foundation server of its own.",
+        "limits": "This server shares grids, council seats, files (4 MB each) and ChatForm. Running agents, Today, search, the timeline, note pages and machines need a full Foundation server.",
         "signIn": { "google": st.cfg.google_ready(), "invite": false, "email": false },
         "secure": st.cfg.public_url.starts_with("https://"),
     });

@@ -1769,6 +1769,8 @@ An app can also publish `/.well-known/foundation.json` (`{name, description, mcp
 
 ## 3. Feature status
 
+**Shared council (2026-12-15, Review).** A shared grid keeps the same `agents` map as a local grid. On a server advertising `gridCouncil: "roster"`, editors can add a seat in one step, change its role or confirm removal. Everyone on the grid sees the changes. An optional starter portrait follows the seat. The desktop distinguishes a shared roster from a local Claude installation. Windows also looks in the native install directory and retries after a miss. Checked with two browsers, a scratch Rust server and Postgres. See [shared grids](docs/shared-grids.md#shared-councils) and [day and night evidence](docs/evidence/2026-12-15_shared-council/).
+
 **Shared huddle continuity (2026-12-15, Review).** The Vercel function requests 800 seconds. Foundation replaces the signaling socket after 235 seconds while keeping the existing WebRTC streams. A second window signed into the same account has its own tile. Sage and Piper can join open shared rooms and answer from the live notes. Desktop speech uses local Kokoro or a natural device voice when available.
 
 **Shared Grid huddles (2026-12-15, Review).** The desktop can join an open Huddle on the shared Rust server. A path-bound, one-use ticket opens the card’s socket. Two clients on separate instances exchange WebRTC offers, answers and candidates through Postgres. Each device has its own seat. The Grid shows who is in the call. Devices reconnect with a fresh ticket after a socket interruption. See [two desktops on the shared server](docs/grid-meetings.md#two-desktops-on-the-shared-server).
@@ -2180,6 +2182,8 @@ Every integration is off until its key exists; the server always starts. Copy `.
 ---
 
 ## 7. Known issues
+
+**Shared council (2026-12-15).** The roster editor needs the updated desktop and shared server. A server without `gridCouncil` can sync existing seats but cannot edit them. Shared seats cannot run a model or use a local subscription. Conversations, account links and custom portrait files stay on the originating server. Switching to This computer opens its own grids.
 
 **Shared Grid huddles (2026-12-15).** Vercel handles signaling. Networks that block direct WebRTC connections may need an external TURN service. The shared server keeps up to 120 recent lines during a live call. It has no meeting archive, recording, private invitations, tool-using agents or timeline replay. The shared helpers extract phrases from current notes. Their local speech companion runs only on computers where someone has started it. The ChatForm web team section has a separate roster. A Grid viewer can watch an open room. Joining requires edit access.
 

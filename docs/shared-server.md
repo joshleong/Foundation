@@ -52,7 +52,8 @@ The app learns this from the server, never from its address: `/api/capabilities`
 | Grid huddles | open Grid panels, live roster, camera and mic, screen share, portal positions, Sage and Piper, and live notes across instances | private and guest meetings, tool-using agents, media relay, recording, history |
 | Team section | ChatForm knock page, WebRTC negotiation, section presence across instances, one reviewed calendar invitation | a media relay (TURN/SFU), recording |
 | Timeline | nothing | the whole of `docs/timeline.md` (it reads the Node server's audit and transactions) |
-| Agents, machines, terminals, browser, Vision, Places, jobs, T3 | nothing, and capabilities say so | all of it: these need a computer, not a function |
+| Grid councils | seats, roles and built-in portraits when `gridCouncil` is `"roster"` | model runs, accounts, sessions and tools |
+| Machines, terminals, browser, Vision, Places, jobs, T3 | capabilities mark these unavailable | these need a computer |
 
 **What Vercel can carry**: request/response routes, sockets that reconnect every few minutes, and signalling for
 peer-to-peer calls. **What it cannot**: anything that must hold a process or a UDP port (a TURN or SFU media

@@ -8,6 +8,8 @@
 import { CLAUDE_WAYS, CloudGlyph, KeyGlyph, KindHead, KindList, OtherWays, SessionGlyph, StepFoot, StepIndex, WayCard, kindSteps, type KindId } from "../shell/AddAgent";
 import { ClaudeKeyView, ClaudeModelPickerView, FederationView, McpConnectView, OLDER_WORDS, OlderCard, Readiness, wayState } from "../shell/AgentSetup";
 import { GuideCard } from "../shell/GuideCard";
+import { SharedAgentForm } from "../shell/SharedAgentForm";
+import { SharedCouncilView } from "../shell/SharedCouncil";
 import { guideForKeyError } from "../lib/keyGuides";
 import type { ClaudeModels, ClaudeStatus, FederationState } from "../lib/claudeAgents";
 
@@ -124,6 +126,21 @@ function Flow({ open }: { open: "api" | "federated" }) {
 export function AgentSetupDemo() {
   return (
     <div className="sec-crew-demo">
+      <div className="agents-pane-specimen" style={{ width: 260 }} data-design-shared-council>
+        <SharedCouncilView groups={[
+          { id: "*", name: "Whole grid", seats: [{ id: "one", name: "Maple", role: "builder" }, { id: "two", name: "Aster", role: "lead" }] },
+          { id: "section", name: "Design review", seats: [{ id: "three", name: "Wren", role: "reviewer" }] },
+        ]} />
+      </div>
+      <div className="adapt-row">
+        {[260, 400, 560].map((width) => (
+          <div key={width} className="agents-pane-specimen is-tall" style={{ width }} data-design-shared-add={width}>
+            <div className="agents-scroll">
+              <SharedAgentForm place={width === 400 ? "review" : "*"} placeName={width === 400 ? "the Design review section" : "this grid"} providers={[{ key: "claude", name: "Claude" }, { key: "api:openai", name: "ChatGPT" }]} />
+            </div>
+          </div>
+        ))}
+      </div>
       <div className="adapt-row" data-design-guided-row>
         {[260, 400].map((w) => (
           <div key={w} className="agents-pane-specimen is-tall" style={{ width: w }}>

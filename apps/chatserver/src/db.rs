@@ -227,6 +227,15 @@ create table if not exists grid_updates (
   at bigint not null
 );
 create index if not exists grid_updates_board on grid_updates(board_id, seq);
+-- Receipts outlive compaction of the grid's Yjs updates.
+create table if not exists grid_council_requests (
+  board_id text not null,
+  user_id text not null,
+  request_id text not null,
+  fingerprint text not null,
+  response jsonb not null,
+  primary key(board_id, user_id, request_id)
+);
 create table if not exists grid_roles (
   board_id text not null,
   user_id text not null references users(id) on delete cascade,

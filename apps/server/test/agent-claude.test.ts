@@ -179,6 +179,19 @@ function winRt(files: Record<string, string>): Runtime {
   };
 }
 
+test("Windows finds the native Claude Code install when the desktop missed a PATH change", () => {
+  const native = "C:\\Users\\Ada\\.local\\bin\\claude.exe";
+  const rt = winRt({ [native]: "" });
+  const ran: string[][] = [];
+  const exec = (cmd: string, args: string[]) => void ran.push([cmd, ...args]);
+  assert.deepEqual(resolveClaude("claude", rt, exec), { ok: true, cmd: native, pre: [] });
+  assert.equal(resolveClaude("D:\\tools\\claude.exe", rt, exec).ok, false);
+  assert.equal(resolveClaude("custom-claude", rt, exec).ok, false);
+  const onPath = "C:\\npm\\claude.exe";
+  resolveClaude("claude", winRt({ [native]: "", [onPath]: "" }), exec);
+  assert.deepEqual(ran, [[native, "--version"], [onPath, "--version"]]);
+});
+
 test("one that can't start: refused before anything runs, or the reason it didn't answer", () => {
   const ran: string[][] = [];
   const exec = (cmd: string, args: string[]) => void ran.push([cmd, ...args]);

@@ -202,11 +202,14 @@ export function resolveClaude(cli: string, rt: Runtime, exec: (cmd: string, args
 }
 
 let claude: ClaudeStart | null = null;
-/** Claude Code on this computer, checked once */
+let retryClaudeAt = 0;
+/** Keep a working command. After a miss, let the setup panel find a new install without restarting the server. */
 export function claudeStart(): ClaudeStart {
+  if (claude && (claude.ok || Date.now() < retryClaudeAt)) return claude;
   // `claude --version` gets what Claude Code needs to start at all (CLAUDE_CODE_ENV: where its config is,
   // and Git Bash on Windows), never a key
-  claude ??= resolveClaude(config.claudeCli, here(), (cmd, args) => execFileSyncChild(cmd, args, childOptions<ExecFileSyncOptions>({ extras: CLAUDE_CODE_ENV }, { stdio: "ignore", timeout: 5000, windowsHide: true })));
+  claude = resolveClaude(config.claudeCli, here(), (cmd, args) => execFileSyncChild(cmd, args, childOptions<ExecFileSyncOptions>({ extras: CLAUDE_CODE_ENV }, { stdio: "ignore", timeout: 5000, windowsHide: true })));
+  if (!claude.ok) retryClaudeAt = Date.now() + 15_000;
   return claude;
 }
 

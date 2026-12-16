@@ -19,6 +19,10 @@ What a seat is comes from the server's own knowledge of it, never from a request
 
 A Claude Code session a person runs themselves (a terminal, the desktop app) is none of these: it is an **MCP client**. It connects with a token the person mints (§4) and acts as that person's agent.
 
+The desktop checks Claude Code on the computer running Foundation’s local server. On Windows the default
+command looks on PATH, then in `%USERPROFILE%\.local\bin\claude.exe`. A failed check expires after 15 seconds.
+A [shared council](shared-grids.md#shared-councils) cannot check that installation or use its sign-in.
+
 ### Routes (all need a signed-in person; changes need an admin)
 
 - `GET /api/agents/claude` → `{ account: { installed, version?, signedIn: true | false | "unknown", why? }, api: { configured, source: "stored" | "env" | null, last4?, model }, federated: { configured, why? } }`

@@ -16,6 +16,8 @@ use yrs::{
 
 #[path = "grids/huddles.rs"]
 mod huddles;
+#[path = "grids/council.rs"]
+mod council;
 
 fn admin_url() -> String {
     std::env::var("CHATSERVER_TEST_ADMIN_URL").unwrap_or_else(|_| "postgres://postgres@127.0.0.1:15432/postgres".into())

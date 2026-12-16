@@ -6,6 +6,8 @@
 
 import { useSyncExternalStore } from "react";
 import { api } from "./api";
+import { FLOWFORM } from "../backend/line";
+import { fetchCapabilities } from "./capabilities";
 import type { AvailableAgent } from "./posted";
 import type { T3Host } from "../shell/AgentsPane";
 
@@ -26,10 +28,22 @@ let now: Available = { agents: [], t3: "off", host: null, codeMode: false, loade
 const subs = new Set<() => void>();
 let asking: Promise<void> | null = null;
 
+async function readAvailable(): Promise<Available> {
+  const caps = FLOWFORM ? null : await fetchCapabilities();
+  if (caps && (!caps.loaded || (caps.grids === "sync" && !caps.gridCouncil))) {
+    return { agents: [], t3: "off", codeMode: false, host: null, loaded: true };
+  }
+  const [a, host] = await Promise.all([
+    api<{ agents: OfferedAgent[]; t3?: Available["t3"]; codeMode?: boolean }>("/api/agents/available"),
+    caps?.grids === "sync" ? null : api<T3Host>("/api/t3host").catch(() => null),
+  ]);
+  return { agents: a.agents, t3: a.t3 ?? "off", host, codeMode: a.codeMode === true, loaded: true };
+}
+
 export function refreshAvailable(): Promise<void> {
-  asking ??= Promise.all([api<{ agents: OfferedAgent[]; t3: Available["t3"]; codeMode?: boolean }>("/api/agents/available"), api<T3Host>("/api/t3host").catch(() => null)])
-    .then(([a, host]) => {
-      now = { agents: a.agents, t3: a.t3, host, codeMode: a.codeMode === true, loaded: true };
+  asking ??= readAvailable()
+    .then((next) => {
+      now = next;
       subs.forEach((f) => f());
     })
     .catch(() => {

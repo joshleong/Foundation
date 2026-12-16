@@ -73,6 +73,16 @@ Full OS machines (2026-11-20): a new machine's **Container / Full OS / WildOS VM
 
 ## 5. Components
 
+### Shared council (2026-12-15)
+
+Josh asked to “make adding agents easy.” The council on a shared grid shows who belongs to the grid and
+who belongs to a section. A name opens that agent’s profile. The Add tab names the destination, offers
+a provider and role, and lets the server choose a name when left blank. One press adds the seat.
+Use the same pills, fields, portraits and role controls as the local council. At 260 px, stack the
+controls. Mark shared seats with the council glyph and keep their portraits in color. Reserve the
+disconnected plug for a runtime that should be reachable. A server that shares seats cannot diagnose
+a desktop installation. Show where to run Claude and omit controls that would send a request nowhere.
+
 ### Meeting in a section (2026-12-14)
 
 | Part | Decision |

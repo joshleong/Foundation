@@ -14,6 +14,8 @@ import { AnimatePresence, motion } from "motion/react";
 import { useEffect } from "react";
 import { CouncilGlyph } from "../characters/CouncilGlyph";
 import { useCouncilSeats } from "../characters/Council";
+import { useCapabilities } from "../lib/capabilities";
+import { FLOWFORM } from "../backend/line";
 import { openContextMenu } from "../components/ContextMenu";
 import type { MenuItem } from "../components/menuLayout";
 import { toggleCouncil, useCouncilOpen } from "../lib/councilOpen";
@@ -137,10 +139,12 @@ export function ToolPill({ far }: { far: boolean }) {
 export function HudRight({ zoomNow, zoomTo100, onLocalIcon = true }: { zoomNow(): number; zoomTo100(): void; onLocalIcon?: boolean }) {
   const ui = useUi();
   const councilBoard = useCouncilOpen()?.kind === "board";
+  const caps = useCapabilities();
+  const shared = !FLOWFORM && caps.grids === "sync";
   const onLocal = useOnLocalGrid() && onLocalIcon;
   const { seats } = useCouncilSeats(GRID);
   // what Talk says goes to this grid's agents (Talk.tsx askGrid): the seats it reaches
-  useEffect(() => syncGridSeats(seats), [seats]);
+  useEffect(() => syncGridSeats(shared ? null : seats), [seats, shared]);
   const more = (e: React.MouseEvent<HTMLButtonElement>) => {
     const r = e.currentTarget.getBoundingClientRect();
     openContextMenu(r.right - 240, r.top - 8, [
@@ -156,7 +160,7 @@ export function HudRight({ zoomNow, zoomTo100, onLocalIcon = true }: { zoomNow()
   };
   return (
     <div className="hud-right" data-hud-right>
-      <TalkButton />
+      {!shared && <TalkButton />}
       <button type="button" className="hud-round f-glass" aria-label="More: present, commands, zoom, agents" aria-haspopup="menu" data-tip="Present, commands, the zoom, all agents, the tool bar" data-hud-more onClick={more}>
         <svg width="16" height="16" viewBox="0 0 16 16" aria-hidden fill="currentColor">
           <circle cx="3.5" cy="8" r="1.3" />
@@ -166,7 +170,7 @@ export function HudRight({ zoomNow, zoomTo100, onLocalIcon = true }: { zoomNow()
       </button>
       {/* open, the council stands in this corner itself, its own button at its foot: this one steps out of its way */}
       {!councilBoard && (
-        <button type="button" className={`hud-round hud-council f-glass${councilBoard ? " is-on" : ""}`} onClick={() => toggleCouncil({ kind: "board" })} aria-pressed={councilBoard} aria-label="Council" data-tip={onLocal ? "Council: this grid's agents. The grid is read from this computer, where its sessions run" : "Council: this grid's agents. Talk to them, ask all of them at once, add more"} data-council-open>
+        <button type="button" className={`hud-round hud-council f-glass${councilBoard ? " is-on" : ""}`} onClick={() => toggleCouncil({ kind: "board" })} aria-pressed={councilBoard} aria-label="Council" data-tip={shared ? "View this grid’s shared council" : onLocal ? "Council: this grid's agents. The grid is read from this computer, where its sessions run" : "Council: this grid's agents. Talk to them, ask all of them at once, add more"} data-council-open>
           <CouncilGlyph />
           {seats.length > 0 && (
             <span className="hud-council-n" aria-hidden>

@@ -347,7 +347,7 @@ export const CHAPTER_SECTIONS: Record<DesignChapter, string[]> = {
   live: ["Huddles and Slack", "The Slack board"],
   chat: ["ChatForm"],
   machines: ["Machines"],
-  agents: ["Running a job", "The crew", "Agents in a section", "Agents in the section"],
+  agents: ["Running a job", "The crew", "Agents in a section", "Agents in the section", "Agent setup"],
   council: ["The council", "Behind the grid", "Trail on the grid", "Collections", "Foundation's avatars"],
   today: ["Today and the Shiba", "Today's row, what the Shiba says, adding an agent"],
   own: ["Settings, and grids inside grids", "People on a hosted server", "What agents may send outside", "Plan board", "Release notes", "Release page", "Rune renderer", "This computer"],

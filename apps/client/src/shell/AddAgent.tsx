@@ -33,6 +33,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { api } from "../lib/api";
 import { FLOWFORM } from "../backend/line";
+import { useCapabilities } from "../lib/capabilities";
 import { refreshAvailable, useAvailable, type OfferedAgent } from "../lib/agentsAvailable";
 import { claudeModels, refreshClaude, useClaude, type ClaudeModel, type ClaudeStatus } from "../lib/claudeAgents";
 import { GRID_PLACE, postAgent, usePosted, type AvailableAgent } from "../lib/posted";
@@ -50,6 +51,7 @@ import { T3AddForm, type T3Agent, type T3Local, type T3Preset } from "./AgentsPa
 import { ClaudeKey, ClaudeModelPicker, Federation, McpConnect, OlderCard, Readiness, wayState, type ClaudeWayId } from "./AgentSetup";
 import { VendorConnect, VendorModelPicker } from "./VendorSetup";
 import { GuideCard } from "./GuideCard";
+import { AgentServers, COUNCIL_UPDATE, LOCAL_CLAUDE, SharedAgentForm } from "./SharedAgentForm";
 import { refreshVendors, useVendors, type VendorId } from "../lib/vendorAgents";
 import type { CouncilRole } from "@foundation/protocol";
 import { RolePicker } from "../characters/CouncilSession";
@@ -420,16 +422,58 @@ export function StepFoot({ why, onBack, onNext, children }: { why?: string; onBa
 }
 
 /** the council the panel was opened for, kept while the panel is open even once the council is put away */
-function useAddScope(): CouncilScope | null {
+function useAddPlace() {
   const live = useCouncilOpen();
   const [kept, setKept] = useState<CouncilScope | null>(live);
   useEffect(() => {
     if (live) setKept(live);
   }, [live]);
-  return live ?? kept;
+  const scope = live ?? kept;
+  const sectionId = scope?.kind === "section" ? scope.id : null;
+  const place = sectionId ?? GRID_PLACE;
+  const placeName = sectionId ? (getState().allSections[sectionId]?.name ?? "this section") : "this grid";
+  return { sectionId, place, placeName };
 }
 
 export function AddAgent({ onDone }: { onDone(): void }) {
+  const caps = useCapabilities();
+  const target = useAddPlace();
+  if (!FLOWFORM && !caps.loaded) return <p className="agents-empty" role="status">Checking the server…</p>;
+  if (FLOWFORM || caps.grids !== "sync") return <LocalAddAgent target={target} onDone={onDone} />;
+  if (!caps.gridCouncil) return (
+    <div className="add-agent" data-add-agent>
+      <p className="add-lede">{COUNCIL_UPDATE}</p>
+      <p className="add-note">{LOCAL_CLAUDE}</p>
+      <div><AgentServers /></div>
+    </div>
+  );
+  return <SharedAddAgent key={`${activeBoard()?.boardId}/${target.place}`} target={target} onDone={onDone} />;
+}
+
+type AddProps = { target: ReturnType<typeof useAddPlace>; onDone(): void };
+
+function SharedAddAgent({ target: { place, placeName }, onDone }: AddProps) {
+  const { role } = useUi();
+  const { agents, loaded } = useAvailable();
+  if (role === "viewer") return <p className="agents-empty">Viewers can see this council. An editor can add agents.</p>;
+  if (!loaded) return <p className="agents-empty" role="status">Loading providers…</p>;
+  if (!agents.length) return <GuideCard guide={{ tone: "error", title: "Couldn’t load providers", body: "Check your connection to the shared server.", action: { label: "Try again", onPress: () => void refreshAvailable() } }} />;
+  return (
+    <SharedAgentForm
+      place={place}
+      placeName={placeName}
+      providers={agents}
+      onAdd={async (agent, details) => {
+        const seat = await postAgent(place, agent, undefined, details);
+        if (!seat) throw new Error("Open the grid and try again.");
+        toast(`${seat.alias ?? seat.name} joined the council of ${placeName}.`, "agent");
+        onDone();
+      }}
+    />
+  );
+}
+
+function LocalAddAgent({ target: { sectionId, place, placeName }, onDone }: AddProps) {
   const ui = useUi();
   const { agents, t3, host } = useAvailable();
   const claude = useClaude();
@@ -437,11 +481,6 @@ export function AddAgent({ onDone }: { onDone(): void }) {
   const posted = usePosted();
   const roster = useRoster();
   const ready = readyCharacters(roster);
-  const scope = useAddScope();
-  const st = getState();
-  const sectionId = scope?.kind === "section" ? scope.id : null;
-  const place = sectionId ?? GRID_PLACE;
-  const placeName = sectionId ? (st.allSections[sectionId]?.name ?? "this section") : "this grid";
   const here = new Set((posted[place] ?? []).map((p) => p.key));
   const takenNames = new Set(Object.values(posted).flatMap((l) => l.map((p) => (p.alias ?? p.name).toLowerCase())));
   const admin = ui.role === "admin";

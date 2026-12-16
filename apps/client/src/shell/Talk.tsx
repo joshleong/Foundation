@@ -51,18 +51,18 @@ function setMode(m: Mode, words = "") {
 
 const GRID: CouncilScope = { kind: "board" };
 /** the grid's agents as the bar last saw them (HudAsk keeps it): what's said aloud goes to the same ones */
-let gridSeats: CouncilSeat[] = [];
+let gridSeats: CouncilSeat[] | null = [];
 
 /** who a line from the bar goes to: every agent on the grid that can be reached (none on it: the server's own agent) */
 export function askTargets(seats: CouncilSeat[]): { to: CouncilSeat[]; none: boolean } {
-  const to = seats.filter((s) => !s.offline);
+  const to = seats.filter((s) => !s.offline && !s.shared);
   return { to, none: seats.length > 0 && to.length === 0 };
 }
 
 /** ask every agent on this grid at once; false when there are agents and none of them is connected */
-export function askGrid(text: string, seats: CouncilSeat[] = gridSeats): boolean {
+export function askGrid(text: string, seats: CouncilSeat[] | null = gridSeats): boolean {
   const t = text.trim();
-  if (!t) return false;
+  if (!t || !seats) return false;
   const { to, none } = askTargets(seats);
   if (none) {
     toast("None of this grid's agents is connected. Open the agents panel to see why.", "warn");
@@ -94,7 +94,7 @@ export function toggleTalk() {
 }
 
 function startListening() {
-  if (session) return;
+  if (session || !gridSeats) return;
   if (!voiceAvailable()) {
     // no recogniser here: type instead, and say why
     focusAsk();
@@ -396,7 +396,7 @@ function TalkInput({ words }: { words: string }) {
  * The seats what Talk hears goes to: this grid's agents (2026-12-10: the Ask line folded into the council at the bottom
  * right, whose "speak to all" is the line now; GridToolbar.tsx keeps this in step with the council's seats).
  */
-export function syncGridSeats(seats: CouncilSeat[]) {
+export function syncGridSeats(seats: CouncilSeat[] | null) {
   gridSeats = seats;
 }
 

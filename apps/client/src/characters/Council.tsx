@@ -37,6 +37,8 @@ import { useCrew, boardWhere } from "../lib/crewWatch";
 import { crewIsIn, sectionOfCrew } from "../lib/sectionCrew";
 import { GRID_PLACE, usePosted, type PostedAgent } from "../lib/posted";
 import { useAvailable } from "../lib/agentsAvailable";
+import { useCapabilities } from "../lib/capabilities";
+import { FLOWFORM } from "../backend/line";
 import { listen, type Listening } from "../lib/voice";
 import { CloseGlyph, CloudGlyph, ComputerGlyph, MicGlyph, OfflineGlyph, PlusGlyph, PopOutGlyph, SendGlyph, StopGlyph } from "../shell/glyphs";
 import { CouncilGlyph } from "./CouncilGlyph";
@@ -97,6 +99,8 @@ export interface CouncilSeat {
   mood: Mood;
   /** it can't be reached right now (its service is off, signed out, or gone), and why */
   offline?: boolean;
+  /** A seat shared on a server without an agent runtime. */
+  shared?: boolean;
   why?: string;
   /** its run's plan, latest reasoning and start, from its cursor (docs/agent-harness.md §2; an older server sends none) */
   plan?: CrewPlan | null;
@@ -232,7 +236,11 @@ export function useCouncilSeats(scope: CouncilScope | null): { seats: CouncilSea
   const built = useMemo(() => (scope ? buildSeats(scope, posted, crew, roster, me, moods) : []), [scope, posted, crew, roster, me, moodKey]);
   // how each stands with its service: one that can't be reached says so, and looks it
   const available = useAvailable();
-  const seats = useMemo(() => built.map((s) => ({ ...s, ...reach(s, available) })), [built, available]);
+  const caps = useCapabilities();
+  const shared = !FLOWFORM && caps.grids === "sync";
+  const seats = useMemo(() => built.map((s) => shared
+    ? { ...s, where: undefined, shared: true }
+    : { ...s, ...reach(s, available) }), [built, available, shared]);
   const section = scope?.kind === "section" ? sections[scope.id] : undefined;
   return { seats, title: scope?.kind === "section" ? (section?.name ?? "a section") : "this grid", sectionId: scope?.kind === "section" ? scope.id : null };
 }
@@ -610,7 +618,13 @@ const FIG_H = 190;
 /** the silhouette's size beside agents, as a share of a figure's (council.css .council-ghosts.is-peek) */
 const GHOST_PEEK = 0.5;
 
-type BarSeat = Pick<CouncilSeat, "name" | "provider" | "where" | "offline" | "why" | "status" | "doing" | "crewId" | "mine" | "session" | "pending">;
+type BarSeat = Pick<CouncilSeat, "name" | "provider" | "where" | "offline" | "shared" | "why" | "status" | "doing" | "crewId" | "mine" | "session" | "pending">;
+
+function seatState(seat: BarSeat) {
+  if (seat.shared) return "shared seat";
+  if (seat.offline) return `not connected${seat.why ? ` (${seat.why})` : ""}`;
+  return seat.pending ? "starting" : SEAT_STATUS[seat.status];
+}
 
 /**
  * Over each head, one bar (2026-11-24, Josh: "one unified bar above the agent's head"): its model's mark, its name in full,
@@ -626,7 +640,7 @@ export function SeatBar({ seat, onAbout, say, onLeave }: { seat: BarSeat; onAbou
   const working = seat.status === "working" && !seat.offline;
   // a run this window follows is stoppable while it streams; one it never loaded (the design page) is shown as it would be
   const live = run.busy || !run.loaded;
-  const state = seat.offline ? `not connected${seat.why ? ` (${seat.why})` : ""}` : seat.pending ? "starting" : SEAT_STATUS[seat.status];
+  const state = seatState(seat);
   // 2026-12-02 (Josh: "it should animate into the text box when clicking on the agent"): at rest, pressing the agent
   // turns its pill into the line to it. Both stand on the head's bottom-left corner, so the pill's size is all the
   // morph needs: the box is drawn whole and its clip opens from the pill's outline to its own on the spring, while
@@ -697,7 +711,11 @@ export function SeatBar({ seat, onAbout, say, onLeave }: { seat: BarSeat; onAbou
                 {seat.where === "local" ? <ComputerGlyph size={12} /> : <CloudGlyph size={12} />}
               </span>
             )}
-            {seat.offline ? (
+            {seat.shared ? (
+              <span className="council-mark" role="img" aria-label="Shared seat" data-tip="Shared seat · agents don’t run on this server" data-council-shared>
+                <CouncilGlyph size={12} />
+              </span>
+            ) : seat.offline ? (
               <span className="council-mark is-off" role="img" aria-label={`Not connected: ${seat.why ?? ""}`} data-tip={`Not connected${seat.why ? `: ${seat.why}` : ""}`} data-council-offline>
                 <OfflineGlyph size={12} />
               </span>
@@ -976,7 +994,7 @@ export function CouncilView({ title, kind, seats, ghost, canAsk, onSay, onAdd, o
                       type="button"
                       className="council-figure"
                       data-fig-id={s.character?.id}
-                      aria-label={`${s.name}${s.character ? `, as ${s.character.name}` : ""}: ${s.offline ? `not connected${s.why ? ` (${s.why})` : ""}` : SEAT_STATUS[s.status]}. Press to talk to it`}
+                      aria-label={`${s.name}${s.character ? `, as ${s.character.name}` : ""}: ${seatState(s)}. ${canAsk && onSay ? "Press to talk to it" : "View profile"}`}
                       onClick={(e) => {
                         onAbout?.(s);
                         if (!canAsk || !onSay || saying === s.id) return;
@@ -1025,7 +1043,7 @@ export function CouncilView({ title, kind, seats, ghost, canAsk, onSay, onAdd, o
         <div className="council-tools" data-council-tools>
           {/* the council's own mark heads the pill and opens its conversation in the agents panel */}
           {onPanel && (
-            <button type="button" className={`council-tool is-head${panelOpen ? " is-on" : ""}`} aria-pressed={panelOpen} aria-label={panelOpen ? "Close agents panel" : "Open agents panel"} data-tip={`The council of ${title}: its conversation, in the agents panel`} data-council-panel onClick={onPanel}>
+            <button type="button" className={`council-tool is-head${panelOpen ? " is-on" : ""}`} aria-pressed={panelOpen} aria-label={panelOpen ? "Close agents panel" : "Open agents panel"} data-tip={`The council of ${title}`} data-council-panel onClick={onPanel}>
               <CouncilGlyph size={18} />
               {seats.length > 1 && (
                 <span className="council-tool-n" aria-hidden>
@@ -1153,13 +1171,15 @@ const ghostPick = new Map<string, number>();
 
 function CouncilLive({ scope }: { scope: CouncilScope }) {
   const ui = useUi();
+  const caps = useCapabilities();
+  const shared = !FLOWFORM && caps.grids === "sync";
   const roster = useRoster();
   const board = useActiveBoard();
   const { seats: built, title, sectionId } = useCouncilSeats(scope);
   const waiting = usePending();
   const seats = useMemo(() => built.map((s) => (waiting.has(s.id) && !s.crewId ? { ...s, pending: true } : s)), [built, waiting]);
   // the conversation the server keeps for this council: each seat's answer to the last line rests under its bar
-  const kept = useCouncilLines(board?.boardId ?? null, placeOf(scope));
+  const kept = useCouncilLines(shared ? null : board?.boardId ?? null, placeOf(scope));
   const answers = useMemo(() => answersBySeat(kept.lines), [kept.lines]);
   const sections = useSyncExternalStore(subscribe, sectionsOf);
   const section = sectionId ? sections[sectionId] : undefined;
@@ -1297,7 +1317,7 @@ function CouncilLive({ scope }: { scope: CouncilScope }) {
         onHover={(s, on) => (on ? peekAt(s.id, 260) : peekAt(null, 420))}
         onPanel={() => setUi(ui.agents && ui.agentsTab === "council" ? { agents: false } : { agents: true, agentsTab: "council" })}
         onAdd={() => setUi({ agents: true, agentsTab: "add" })}
-        onSay={(text, to, all) => sayToCouncil(scope, text, to, all, sec)}
+        onSay={shared ? undefined : (text, to, all) => sayToCouncil(scope, text, to, all, sec)}
         answers={answers}
       />
     </div>

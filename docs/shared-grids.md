@@ -4,8 +4,8 @@
 so people on different computers can work on one grid before a Foundation server of its own is up. This page is for
 whoever builds on it next: what it is, how a client connects, where to plug in, and what it does not do.
 
-**Status: built and tested locally; not deployed.** The live server (`https://foundation-chatserver.vercel.app`)
-answers ChatForm and has no grid routes until this change is deployed. See "Getting it live" below.
+**Status on 2026-12-15.** The [live server](https://foundation-chatserver.vercel.app/api/capabilities)
+advertises shared grids and live Grid huddles. Council editing has been tested locally and needs a release.
 
 ## What it is
 
@@ -149,19 +149,41 @@ The plan for the server as a whole (portable core, what it lacks, production's b
 |---|---|
 | A new grid route | `apps/chatserver/src/grids.rs`, routed in `src/lib.rs`. Every route asks `seen_board` first (it is the restricted-grid rule) and `require_writer` before a change |
 | Something that must reach every instance's sockets | `hub::publish(&st, json!({ "t": "grid-…", "board": id, … }))`; handle it in `grids::deliver`. A payload must stay under Postgres's 8000 bytes: send an id and read the row |
-| Server-written parts of a grid (what Node does with `editBoard`) | Not built. `grids.rs` `load` gives the document as a `yrs::Doc`; a server edit is an update stored with `store` like a client's. Name the data shape in `packages/protocol` first: there is one board schema |
+| Server-written parts of a grid | See `src/council.rs` for a server edit under the grid row lock. Use the board schema in `packages/protocol`. |
 | Meetings and video | Unchanged by this: signalling is `src/meet.rs` and the chat socket (`src/ws.rs`), media is WebRTC between browsers. A grid's socket carries only the document and cursors |
 | The app's side | `apps/client/src/server/model.ts` (`TEAM_SERVER`, first in the Company servers list), `lib/capabilities.ts` (`grids: "sync"`), `today/Today.tsx` and `server/ServerAbout.tsx` (what the app says on a share-only server) |
 | A grid from a computer onto the server | `scripts/seed-chatserver.mjs` |
 | Tests | `cargo test` in `apps/chatserver` (needs the Postgres in its README); against a local server, `node apps/chatserver/tests/grids.mjs` (the app's own yjs) and `node apps/chatserver/tests/seed.mjs` (the seed script, on made-up data) |
+
+## Shared councils
+
+The existing `agents` map holds a list of `PostedAgent` seats per place. The key is `*` for the grid or
+the section ID. A seat can carry an `avatarKey` for a built-in portrait the desktop already ships.
+The server advertises `gridCouncil: "roster"` independently of `agents: false`. A desktop can display
+seats on an older shared server and explains when editing needs an update.
+
+Open Council on the grid or a section, choose Add, then Add to council. The name and role are optional.
+Select a seat to change its role or remove it. Each council holds up to six seats.
+
+- `GET /api/agents/available` lists choices for the roster. Each has `ready: false`.
+- `POST /api/boards/{id}/agents` takes `place`, `request_id`, `agent` (provider key), optional `alias` and `role`.
+  The `/role` suffix takes `seat` and `role`. The `/remove` suffix takes `agent` (seat ID) and `confirm: true`.
+  Both require the same place and request ID fields.
+- The server checks visibility and write access, then saves the Yjs update and request receipt in one
+  transaction. The same request returns its saved response. Raw socket edits to this map are refused.
+
+For a browser check, point the dev client at a **scratch** Rust server with dev login for `@example.com`
+and `tester@example.com` as an admin. Set `FOUNDATION_CLIENT_PORT` to the local Vite port and run
+`node apps/chatserver/tests/council.mjs` from the repo root. Set `COUNCIL_SHOTS` to a folder to check
+the design page and capture day and night screenshots using synthetic data.
 
 ## What it does not do
 
 A grid here is the document and the people on it. These stay on Foundation's own server, and the app says so
 where it matters (Today, the server panel):
 
-- **Agents, the Shiba, tools and MCP, councils, jobs.** Nothing runs on this server, and no agent reads or writes
-  a grid here.
+- **Agent runs, the Shiba, tools and MCP, jobs.** Council seats share identities and roles. A model,
+  its credentials and its conversations stay on the computer running it.
 - **Search, the timeline and history, Today, note pages, the plan board, kept grids.** A grid's past is not kept:
   the log is folded into one copy.
 - **Machines, terminals, the built-in browser, hosted apps, Places, T3, Slack and other
@@ -169,7 +191,7 @@ where it matters (Today, the server panel):
 - **Grid huddles** support live audio, video, screen sharing, portal movement and live notes. See
   [two desktops on the shared server](grid-meetings.md#two-desktops-on-the-shared-server). Private meetings,
   ChatForm channel huddles, recording, playback and agents that use Grid tools require the full Foundation server.
-- **Who placed a card** is not recorded. The server updates the live huddle roster. Other server-owned maps
+- **Who placed a card** is not recorded. The server updates live huddles and council seats. Other server-owned maps
   such as a machine's asks are preserved without updates.
 - **Files**: 4 MB each, in Postgres. Most video and CAD is too big. A grid brought in arrives without its files.
 - **Pages and apps as tabs, sub-grid cards**: a new space here is a grid or a presentation. Filing a grid inside
@@ -186,8 +208,8 @@ Limits that come from Vercel and Postgres:
 - A grid is read whole from Postgres when a window opens it. Grids of a few megabytes are fine; a very large one
   is slow to open, and one over 3 MB cannot be brought in over HTTP.
 
-Not verified: anything on Vercel itself (the deployment, Neon, Vercel's WebSockets under real load), the packaged
-desktop app against it, and Google sign-in end to end (local checks used dev login).
+The local council checks use dev login. They do not cover Vercel WebSockets under load, the packaged
+desktop app or Google sign-in end to end.
 
 ## On a device: offline copies
 
@@ -233,7 +255,7 @@ run on a real grid or against the live server, and must not be until the list un
 
 ## Getting it live
 
-Nothing here was deployed. In order, and each step is a person's:
+For a new deployment, follow these steps in order.
 
 0. **Try it on Vercel first, away from the team's server.** Local tests run two instances on one Postgres and cut
    sockets off on purpose (`a_window_cut_off_comes_back_on_another_instance_with_nothing_lost`), but they do not
