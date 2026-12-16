@@ -108,6 +108,26 @@
   ],
   "cards": [
     {
+      "id": "localhost-team-chat",
+      "title": "Connect localhost to Form Industries ChatForm and video meetings",
+      "kind": "hookup",
+      "milestone": "chatform",
+      "area": "chat",
+      "status": "review",
+      "body": "Offer the team server at Foundation sign-in on localhost. Open the shared meeting with the ChatForm account. Check a local sign-in, Google handoff, cancellation, and opening the room without sharing devices.",
+      "issue": 381
+    },
+    {
+      "id": "wire-overlap-cost",
+      "title": "Keep crowded Grid wire routing within its existing time budget",
+      "kind": "bug",
+      "milestone": "polish",
+      "area": "wires",
+      "status": "review",
+      "body": "Compute a corner once per candidate and skip rectangles beyond the segment. Compare the resulting routes and overlaps, then run the unchanged wire tests.",
+      "issue": 382
+    },
+    {
       "id": "vision-native",
       "title": "See a running Vision project in a section and share its lists with Code Mode",
       "kind": "hookup",

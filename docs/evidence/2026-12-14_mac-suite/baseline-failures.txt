@@ -46,7 +46,7 @@ section-agents.spec.ts:61 @65 | Error: expect(locator).toHaveCount(expected) fai
 section-chrome.spec.ts:217 @32 | TimeoutError: locator.click: Timeout 10000ms exceeded. ‖ - waiting for locator('.section-card[data-section-id="sec_2_vnt4r"]').locator('[data-sec-menu]') ‖ - locator resolved to <button type="button" data-sec-menu="true" aria-expanded="false" data-tip="Section tools" aria-label="Section tools" class="sec- ‖ 2 × waiting for element to be visible, enabled and stable ‖ - element is not stable
 section-crew.spec.ts:195 @202 | Error: expect(locator).toHaveAttribute(expected) failed ‖ Locator: locator('.agents-pane').locator('.t3-block') ‖ Expected: "off" ‖ Error: element(s) not found ‖ - waiting for locator('.agents-pane').locator('.t3-block')
 section-layout.spec.ts:160 @182 | Error: expect(received).toMatchObject(expected)
-section-meeting.spec.ts:71 @142 | 
+section-meeting.spec.ts:71 @142 |
 section-modes.spec.ts:162 @190 | Error: expect(locator).toContainText(expected) failed ‖ Locator: locator('.section-card[data-section-id="sec_mxo60vw1916ri"]').locator('[data-flow-more]') ‖ Expected substring: "Ctrl" ‖ Received string:    "⌃+ scroll10 more below" ‖ - waiting for locator('.section-card[data-section-id="sec_mxo60vw1916ri"]').locator('[data-flow-more]')
 section-start.spec.ts:179 @203 | TimeoutError: locator.click: Timeout 10000ms exceeded. ‖ - waiting for locator('.section-card[data-section-id="sec_2_746nt"]').locator('.sec-remove')
 section-tools-fold.spec.ts:54 @87 | TimeoutError: locator.click: Timeout 10000ms exceeded. ‖ - waiting for locator('.section-card[data-section-id="sec_mxo47umb2aih2"]').locator('[data-sec-more]')

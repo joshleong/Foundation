@@ -1802,6 +1802,8 @@ An app can also publish `/.well-known/foundation.json` (`{name, description, mcp
 
 ## 3. Feature status
 
+**ChatForm and team video on localhost (2026-12-15, Review).** On the local sign-in page, choose **Team chat and video** to use the Form Industries ChatForm server on Vercel. The browser keeps the choice in the existing ChatForm setting. Foundation signs in through Flowform. If ChatForm needs its own Google confirmation, match the two codes before approving. In ChatForm, **Meetings** opens the team room with the same ChatForm account. The room starts with camera and mic off. Local Grids and files stay on the Foundation server. [Browser checks](docs/evidence/2026-12-15_localhost-chat/NOTES.md).
+
 **Vision desktop (2026-12-15, Review).** A local editor can put a running application's window in a section, read saved Lab projects and SystemForm systems through Vision's Rust listener, publish individual tables and add a verified Model Library revision as a CAD card. Code Mode reads the published tables with `card_outlets` and can wire them with `pull_outlet`. The [native connection](docs/hosted-apps.md#vision-desktop) is separate from the WoodForm VM.
 
 **Shared sign-in access (2026-12-15, Review).** The Rust server's **Manage sign-in access** page lets a signed-in admin approve or revoke one verified Google address. Individual grants are for members. Domains and admin roles remain deployment settings. See [the server guide](apps/chatserver/README.md). The production allowlist update used the existing release.
@@ -2247,6 +2249,8 @@ Every integration is off until its key exists; the server always starts. Copy `.
 ---
 
 ## 7. Known issues
+
+**Testing the shared room from localhost (2026-12-15).** The deployed Google handoff and pending response worked from localhost. Confirmation and the room roster used test accounts in the browser check. The hosted room rendered a simulated camera preview. One later health check found the database connected and the event listener offline. Five consecutive checks from the localhost origin then reported both connected. A signed-in team member still needs to check message delivery and a video call with a colleague on another network. See [the team room](https://foundation-chatserver.vercel.app/grid/company/meetings).
 
 - **Vision desktop.** The window preview needs a browser with a window picker. It stays local and carries no input or audio. Vision needs the matching native update for live lists. Up to 500 saved items of each kind are shown. On the grid, list snapshots and CAD copies keep their last published contents until someone shares again. Opening a CAD card in the same section may end the local connection as the section switches to cards.
 - **Access and distribution.** The admin approval page needs the updated shared Rust server. End-to-end sign-in with production Google accounts and packaged desktop window capture remain unchecked. Installer signing and a website for independently hosted organizations are on the plan.

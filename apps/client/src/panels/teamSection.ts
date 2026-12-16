@@ -32,6 +32,11 @@ export function teamPicture(src?: string) {
   return src?.startsWith("https://lh3.googleusercontent.com/") ? src : undefined;
 }
 
+// Match the postMessage parent check on the hosted meeting page.
+export function localTeamWindow(origin: string) {
+  return /^http:\/\/(localhost|127\.0\.0\.1):\d+$/.test(origin);
+}
+
 export function openTeamSection() {
   window.dispatchEvent(new Event("foundation:open-team-section"));
 }

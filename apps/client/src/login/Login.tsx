@@ -34,6 +34,9 @@ import { activeBoard } from "../sync/board";
 import { authConfig, BEARER, chooseServer, devLogin, flowformBegin, flowformPoll, inviteSignIn, SERVER, serverUrl } from "../lib/api";
 import { takeJoinCode } from "../server/join";
 import { FLOWFORM } from "../backend/line";
+import { CHAT_SERVER, chooseChatServer, saveChatServer } from "../chat/server";
+import { FORM_CHAT_SERVER } from "../chat/serverLogic";
+import { localTeamWindow } from "../panels/teamSection";
 import { rememberMeeting } from "./meetingReturn";
 
 /** an invitation link this page was opened with (#/join/<code>; server/join.ts has already taken it out of the address) */
@@ -135,6 +138,13 @@ export function Login({
   const [byEmail, setByEmail] = useState(false);
   /** the app (or a page on another site) can be pointed at another server: the Server line, folded until asked for */
   const [pickServer, setPickServer] = useState(false);
+  const offerTeam = !FLOWFORM && !BEARER && !inDesktop && !JOIN_CODE && localTeamWindow(location.origin)
+    && (!CHAT_SERVER || CHAT_SERVER === FORM_CHAT_SERVER.origin);
+  const [team, setTeam] = useState(CHAT_SERVER === FORM_CHAT_SERVER.origin);
+  const chatOrigin = team ? FORM_CHAT_SERVER.origin : "";
+  const changeChat = offerTeam && chatOrigin !== CHAT_SERVER;
+  const query = new URLSearchParams(location.search);
+  const openChat = offerTeam && team && !query.has("board") && !query.has("focus");
   const [serverDraft, setServerDraft] = useState(SERVER);
   /** 0 → 1 as the outlines come up out of the wind */
   const [open, setOpen] = useState(0);
@@ -399,6 +409,8 @@ export function Login({
       const { user } = await devLogin(email.trim(), name.trim());
       localStorage.setItem("foundation-last-email", email.trim());
       localStorage.setItem("foundation-last-name", name.trim());
+      if (openChat) window.location.hash = "#/chat";
+      if (changeChat) return chooseChatServer(chatOrigin);
       signedIn(user);
     } catch (err) {
       fail((err as Error).message);
@@ -436,7 +448,7 @@ export function Login({
     : undefined;
   const masked = mask ? { WebkitMaskImage: mask, maskImage: mask } : undefined;
   const google = cfg?.flowform || cfg?.google;
-  const googleHref = cfg?.flowform ? serverUrl(`/auth/flowform/start?return=${encodeURIComponent("/?arrive")}`) : serverUrl("/auth/google/start");
+  const googleHref = cfg?.flowform ? serverUrl(`/auth/flowform/start?return=${encodeURIComponent(openChat ? "/?arrive#/chat" : "/?arrive")}`) : serverUrl("/auth/google/start");
   const shown = open > 0.55 || reduced;
 
   return (
@@ -469,6 +481,18 @@ export function Login({
               Foundation
             </h1>
 
+            {offerTeam && cfg && !waiting && (
+              <label className="login-team">
+                <input type="checkbox" checked={team} disabled={busy} data-shape="control"
+                  aria-labelledby="login-team-title" aria-describedby="login-team-detail"
+                  onChange={e => setTeam(e.target.checked)} />
+                <span>
+                  <strong id="login-team-title" data-shape="text">Team chat and video</strong>
+                  <span id="login-team-detail" data-shape="text">Use ChatForm on Vercel. Your grids stay on this computer.</span>
+                </span>
+              </label>
+            )}
+
             {waiting ? (
               <>
                 <div className="login-waiting" role="status">
@@ -489,7 +513,11 @@ export function Login({
                     </motion.button>
                   ) : (
                     <motion.a className="f-pill login-btn" data-shape="control" href={googleHref} whileHover={{ y: -1 }} whileTap={{ scale: 0.97 }} transition={press} onClick={(e) => {
-                      if (!FLOWFORM) rememberMeeting();
+                      if (changeChat) {
+                        try { saveChatServer(chatOrigin); }
+                        catch (err) { e.preventDefault(); return fail((err as Error).message); }
+                      }
+                      if (!FLOWFORM) rememberMeeting(openChat && !cfg?.flowform);
                       ripple(e.currentTarget);
                     }}>
                       Connect with Google

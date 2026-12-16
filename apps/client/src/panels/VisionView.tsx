@@ -182,6 +182,8 @@ type Model = { id: string; title: string; revision: string; revisionNumber: numb
 function Library({ local, shared }: { local?: Local; shared: unknown }) {
   const [rows, setRows] = useState<Model[]>();
   const [selected, select] = useState<Model>();
+  // Retrying after a lost reply must return the original card.
+  const pending = useRef<{ key: string; id: string } | null>(null);
   const [busy, setBusy] = useState<"read" | "add">();
   const [note, setNote] = useState("");
   const request = useRef<AbortController | null>(null);
@@ -215,13 +217,17 @@ function Library({ local, shared }: { local?: Local; shared: unknown }) {
     if (!local || !canUse(local) || !selected || busy) return;
     const { signal } = request.current = new AbortController();
     const { board, panel } = local;
+    const key = JSON.stringify([board, panel.sectionId, selected.id, selected.revision]);
+    if (pending.current?.key !== key) pending.current = { key, id: uid("cad") };
     setBusy("add");
     try {
       const file = await api<{ id: string; name: string }>(`/api/boards/${encodeURIComponent(board)}/vision/cad`, {
         method: "POST", signal,
-        json: { request_id: uid("cad"), design: selected.id, revision: selected.revision, section: panel.sectionId },
+        json: { request_id: pending.current.id, design: selected.id, revision: selected.revision, section: panel.sectionId },
       });
       if (!signal.aborted) {
+        pending.current = null;
+        setNote("");
         toast(`Added ${file.name} to the grid`, "ok");
         select(undefined);
       }

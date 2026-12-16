@@ -91,7 +91,31 @@ test("Vision desktop shows a local preview and shares only the chosen lists and 
     expect(raw.includes(token) || raw.includes("Workshop")).toBe(false);
     const code = `const list = await foundation.card_outlets({card:${JSON.stringify(card.id)},outlet:"systems"}); return list.rows[0].components`;
     expect((await tool("run_code", { code })).result).toBe(5);
-    if (process.env.E2E_VISION_SAMPLE) {
+    if (!process.env.E2E_VISION_SAMPLE) {
+      await page.route("**/api/vision/modelform", route => route.fulfill({ json: { designs: [
+        { id: "bracket", title: "Test bracket", revisions: [{ id: "r2", n: 2, ext: ".stl", name: "bracket.stl", size: 80, sha256: "a".repeat(64) }] },
+      ] } }));
+      const requests: string[] = [];
+      await page.route("**/vision/cad", route => {
+        requests.push(route.request().postDataJSON().request_id);
+        return requests.length === 1 ? route.abort() : route.fulfill({ json: { id: "saved", name: "bracket.stl" } });
+      });
+      await button("CAD").click();
+      await button("Read Model Library").click();
+      const model = face.getByRole("radio", { name: /Test bracket/ });
+      await model.check();
+      await button("Add CAD to grid").click();
+      await expect(face).toContainText("Couldn’t add that revision");
+      await button("Add CAD to grid").click();
+      await expect(model).not.toBeChecked();
+      expect(requests[0]).toBeTruthy();
+      expect(requests).toEqual([requests[0], requests[0]]);
+      await model.check();
+      await button("Add CAD to grid").click();
+      await expect(model).not.toBeChecked();
+      expect(requests[2]).toBeTruthy();
+      expect(requests[2]).not.toBe(requests[0]);
+    } else {
       await button("CAD").click();
       await button("Read Model Library").click();
       await face.getByRole("radio", { name: /Test bracket/ }).check();

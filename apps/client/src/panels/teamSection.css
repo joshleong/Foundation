@@ -135,7 +135,7 @@
   background: var(--color-abyss);
 }
 .team-room .team-auth { position:relative; overflow:auto; }
-.team-room .team-auth .chat-signin { min-height: 100%; }
+.team-room .team-auth .chat-signin-page { height: 100%; }
 .team-strip:has(.meeting-download) > span {
   white-space: normal;
   overflow-wrap: anywhere;
