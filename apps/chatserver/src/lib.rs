@@ -162,6 +162,8 @@ pub fn app(st: St) -> Router {
         .route("/api/huddles/{id}", get(grids::huddles::details))
         .route("/meet/{host}/{room}", get(meet::landing))
         .route("/grid/company/meetings", get(section_page::landing))
+        .route("/grid/huddle/{board}/{portal}", get(section_page::huddle))
+        .route("/grid/assets/huddle.css", get(section_page::huddle_css))
         .route("/grid/assets/meeting.js", get(section_page::client))
         .route("/grid/assets/peer.js", get(section_page::peer))
         .route("/grid/assets/meeting.css", get(section_page::css))

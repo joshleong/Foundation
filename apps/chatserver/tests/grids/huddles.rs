@@ -4,6 +4,49 @@ use super::*;
 const ROOM: &str = "pnl_video";
 const DETAILS: &str = "/api/huddles/pnl_video?board=company";
 
+/// An invitation is only an address. Even a page for a nonexistent room opens
+/// without the server learning anything from a Grid or looking up a session.
+#[tokio::test]
+async fn a_huddle_link_opens_only_the_named_desktop_destination() {
+    let pool = sqlx::PgPool::connect_lazy("postgres://127.0.0.1:1/unused").unwrap();
+    let mut cfg = config("");
+    for (origin, dev, available) in [
+        ("https://foundation-chatserver.vercel.app", false, true),
+        ("https://foundation-chatserver.vercel.app.example.test", false, false),
+        ("http://localhost:4420", false, false),
+        ("http://127.0.0.1:4420", true, true),
+        ("http://localhost.example.test", true, false),
+    ] {
+        cfg.public_url = origin.into();
+        cfg.dev_login = dev;
+        let st = chatserver::state_with(cfg.clone(), pool.clone()).unwrap();
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let base = format!("http://{}", listener.local_addr().unwrap());
+        let task = tokio::spawn(async move { axum::serve(listener, app(st)).await.unwrap() });
+        let caps: Value = reqwest::get(format!("{base}/api/capabilities")).await.unwrap().json().await.unwrap();
+        assert_eq!(caps["gridHuddleLinks"], available);
+        let response = reqwest::get(format!("{base}/grid/huddle/test-Grid/pnl_room")).await.unwrap();
+        assert_eq!(response.headers()["cache-control"], "no-store");
+        assert_eq!(response.headers()["referrer-policy"], "no-referrer");
+        assert!(response.headers()["content-security-policy"].to_str().unwrap().contains("frame-ancestors 'none'"));
+        assert!(response.headers()["permissions-policy"].to_str().unwrap().contains("camera=()"));
+        if available {
+            assert_eq!(response.status(), 200);
+            let html = response.text().await.unwrap();
+            assert!(html.contains(r#"href="foundation://huddle/test-Grid/pnl_room""#));
+            assert!(!html.contains("<script") && !html.contains("/api/"));
+            for bad in ["a/b?ticket=x", "a%2Fb/c", "a/b%22", "a/b.c", "a/b/c", &format!("a/{}", "a".repeat(81))] {
+                let response = reqwest::get(format!("{base}/grid/huddle/{bad}")).await.unwrap();
+                assert_eq!(response.status(), 404);
+                assert!(!response.text().await.unwrap().contains("foundation://"));
+            }
+        } else {
+            assert_eq!(response.status(), 404);
+        }
+        task.abort();
+    }
+}
+
 async fn place_cards(base: &str, who: &Who) -> Client {
     let epoch = epoch_of(base, who, "company").await;
     let mut grid = Client::open(base, who, "company", Some(&epoch)).await;

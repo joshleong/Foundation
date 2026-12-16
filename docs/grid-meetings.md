@@ -11,6 +11,12 @@ For two devices signed into one account, the tile labeled **other device** gets 
 
 A shared server confirms each renewable seat every 25 seconds after checking access. If those confirmations stop for 45 seconds, Foundation opens a replacement connection while keeping the call and video in place. After 65 seconds without confirmation the desktop releases the camera and microphone. Open the same card and choose **Join** to try again. Loss of access ends the call immediately. Older servers continue using scheduled connection renewal.
 
+### Send someone to the same card
+
+1. In a section, use an existing Huddle or open the command menu and choose **Add a Huddle**. On the shared Foundation service, editors can choose **Meeting actions → Share and schedule**. Check the Grid and section, then copy the link. The address stays with the card between calls.
+2. The person opening the page chooses **Open in Foundation**. Use an updated desktop signed in to the shared server. Foundation checks the selected account and opens that Huddle on its Grid. Grid members can watch. Editors can choose devices and join. Opening a link grants no new access and leaves the camera and microphone off. If you are already in a different call, finish it and open the link again.
+3. For later, choose **Add to calendar**. Enter the agenda, local time and guest addresses. **Review event** shows the same destination and a preview. Use **Open in Google Calendar** to review and save there or **Download .ics** to import the event elsewhere. Check that guests have Grid access before sending. Closing the panel discards its local draft. The shared service stores no Calendar connection for this action.
+
 ### Invite a helper
 
 Before you join, select **Local Whisper · English** in **Transcription** if you want this computer to turn your speech into live notes. The shared lobby starts with transcription off. A browser transcription service may send speech off-device. You can leave transcription off and type instead.

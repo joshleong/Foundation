@@ -10,6 +10,9 @@ import { camera, onCamera } from "../state/camera";
 import { getState, requestSnap } from "../state/store";
 import { activeBoard } from "../sync/board";
 import { goGrid } from "../lib/place";
+import { goToPlace } from "../lib/goPlace";
+import { joinedRoom } from "../lib/huddle";
+import { toast } from "../state/ui";
 import { grids, openGrid } from "../lib/grids";
 import { listenTeamLink } from "../shell/teamLink";
 import { MeetingGlyph } from "./MeetingGlyph";
@@ -309,7 +312,17 @@ export function TeamSectionHost() {
         requestSnap({ kind:"section", id:card.sectionId });
       },160);
     };
-    const stop = listenTeamLink(locate);
+    const stop = listenTeamLink(locate, (board, portal) => {
+      // A link cannot dismiss an existing room or accept a microphone prompt.
+      if (panel.current) return toast("Close the team room and reopen this Huddle link.", "warn");
+      const room = joinedRoom();
+      if (room && (room.board !== board || room.huddleId !== portal) &&
+        !["closed", "error"].includes(room.snapshot().status)) {
+        return toast("You’re in another call. Reopen this link when you’re ready.", "warn");
+      }
+      clearInterval(timer);
+      goToPlace(board, portal);
+    });
     window.addEventListener("foundation:open-team-section",open);
     return () => {stop();clearInterval(timer);window.removeEventListener("storage",changed);window.removeEventListener("foundation:open-team-section",open);};
   }, []);

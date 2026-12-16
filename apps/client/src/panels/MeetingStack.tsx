@@ -23,6 +23,7 @@ type DockProps = {
   when?: string;
   privateRoom?: boolean;
   liveOnly?: boolean;
+  sharedSchedule?: boolean;
   save?: {room: HuddleRoom; view: RoomView};
   canEdit: boolean;
   canReview?: boolean;
@@ -58,7 +59,7 @@ export function MeetingStackSpecimen() {
 }
 
 /** Keep people and their immediate call controls on the grid. The rest opens from the pill. */
-export function MeetingDock({ portal, name, page, open, status, when, privateRoom, liveOnly, save, canEdit, canReview, said, children }: DockProps) {
+export function MeetingDock({ portal, name, page, open, status, when, privateRoom, liveOnly, sharedSchedule, save, canEdit, canReview, said, children }: DockProps) {
   const [expanded, expand] = useState(false);
   const id = useId();
   const trigger = useRef<HTMLButtonElement>(null);
@@ -122,6 +123,9 @@ export function MeetingDock({ portal, name, page, open, status, when, privateRoo
           <IconEdit />{transcript ? "Notes" : "Notes and transcript"}{said > 0 && <span>{said}</span>}
         </button>
         {save && <SaveReview {...save} close={close} />}
+        {liveOnly && canEdit && sharedSchedule && <button type="button" onClick={() => select("schedule")}>
+          <IconLink />Share and schedule<MeetingGlyph name="next" />
+        </button>}
         {!liveOnly && <button type="button" onClick={() => select("archive")}><MeetingGlyph name="clock" />Archive</button>}
         {canEdit && !liveOnly && <>
           {canReview && <button type="button" onClick={() => select("review")}><MeetingGlyph name="review" />Agent review</button>}

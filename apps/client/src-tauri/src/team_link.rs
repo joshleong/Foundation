@@ -1,31 +1,55 @@
-//! Installed desktop links have a single destination. Never forward the
-//! operating system's URL, other arguments or working directory to the page.
+//! Parse only the two Foundation destinations. Never forward the operating
+//! system's URL, other arguments or working directory to the page.
 
 use std::ffi::OsStr;
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::Mutex;
 
 const MEETINGS: &str = "foundation://grid/company/meetings";
+const HUDDLE: &str = "foundation://huddle/";
+
+#[derive(Debug, PartialEq)]
+pub enum Destination {
+    Meetings,
+    Huddle { board: String, portal: String },
+}
+
+fn valid_id(id: &str) -> bool {
+    (1..=80).contains(&id.len())
+        && id
+            .bytes()
+            .all(|c| c.is_ascii_alphanumeric() || matches!(c, b'_' | b'-'))
+}
 
 /// The caller removes the executable name for CLI deliveries. macOS sends
 /// URL opens directly, without an executable name.
-pub fn matches<T: AsRef<OsStr>>(mut args: impl Iterator<Item = T>) -> bool {
-    args.next()
-        .is_some_and(|v| v.as_ref() == OsStr::new(MEETINGS))
-        && args.next().is_none()
+pub fn destination<T: AsRef<OsStr>>(mut args: impl Iterator<Item = T>) -> Option<Destination> {
+    let first = args.next()?;
+    if args.next().is_some() {
+        return None;
+    }
+    let link = first.as_ref().to_str()?;
+    if link == MEETINGS {
+        return Some(Destination::Meetings);
+    }
+    let (board, portal) = link.strip_prefix(HUDDLE)?.split_once('/')?;
+    (valid_id(board) && valid_id(portal)).then(|| Destination::Huddle {
+        board: board.to_owned(),
+        portal: portal.to_owned(),
+    })
 }
 
-/// The native side owns the request until the page has attached its listener.
-/// Repeated opens during startup all need the same destination.
+/// The most recent valid request waits for a signed-in page. One subscriber
+/// consumes it, even if startup and a warm launch both triggered a check.
 #[derive(Default)]
-pub struct TeamLink(AtomicBool);
+pub struct TeamLink(Mutex<Option<Destination>>);
 
 impl TeamLink {
-    pub fn request(&self) {
-        self.0.store(true, Ordering::Release);
+    pub fn request(&self, link: Destination) {
+        *self.0.lock().expect("team link") = Some(link);
     }
 
-    pub fn take(&self) -> bool {
-        self.0.swap(false, Ordering::AcqRel)
+    pub fn take(&self) -> Option<Destination> {
+        self.0.lock().expect("team link").take()
     }
 }
 
@@ -35,8 +59,11 @@ mod tests {
 
     #[test]
     fn accepts_only_one_exact_meetings_link() {
-        assert!(matches([MEETINGS].into_iter()));
-        assert!(!matches(std::iter::empty::<String>()));
+        assert_eq!(
+            destination([MEETINGS].into_iter()),
+            Some(Destination::Meetings)
+        );
+        assert_eq!(destination(std::iter::empty::<String>()), None);
         for bad in [
             "https://grid/company/meetings",
             "foundation://grid/company/meetings/",
@@ -49,21 +76,58 @@ mod tests {
             "foundation://grid/company/meetings --other",
             "--other",
         ] {
-            assert!(!matches([bad].into_iter()));
-            assert!(!matches([bad, MEETINGS].into_iter()));
-            assert!(!matches([MEETINGS, bad].into_iter()));
+            assert_eq!(destination([bad].into_iter()), None);
+            assert_eq!(destination([bad, MEETINGS].into_iter()), None);
+            assert_eq!(destination([MEETINGS, bad].into_iter()), None);
         }
     }
 
     #[test]
     fn launch_is_delivered_once_and_later_opens_still_work() {
         let pending = TeamLink::default();
-        assert!(!pending.take());
-        pending.request();
-        pending.request();
-        assert!(pending.take());
-        assert!(!pending.take());
-        pending.request();
-        assert!(pending.take());
+        assert_eq!(pending.take(), None);
+        pending.request(Destination::Meetings);
+        pending.request(Destination::Meetings);
+        assert_eq!(pending.take(), Some(Destination::Meetings));
+        assert_eq!(pending.take(), None);
+        pending.request(Destination::Meetings);
+        assert_eq!(pending.take(), Some(Destination::Meetings));
+    }
+
+    #[test]
+    fn huddle_links_are_two_bounded_ids_and_no_other_input() {
+        let url = "foundation://huddle/review-4/PnL_2";
+        let expected = Destination::Huddle {
+            board: "review-4".into(),
+            portal: "PnL_2".into(),
+        };
+        let pending = TeamLink::default();
+        pending.request(Destination::Meetings);
+        pending.request(destination([url].into_iter()).unwrap());
+        assert_eq!(pending.take(), Some(expected));
+        assert_eq!(pending.take(), None);
+        assert!(destination([format!("{HUDDLE}{0}/{0}", "a".repeat(80))].into_iter()).is_some());
+        assert_eq!(destination([url, "--other"].into_iter()), None);
+        assert_eq!(destination(["--other", url].into_iter()), None);
+        for bad in [
+            "https://huddle/a/b",
+            "foundation://user@huddle/a/b",
+            "foundation://huddle:80/a/b",
+            "foundation://huddle/a",
+            "foundation://huddle//p",
+            "foundation://huddle/a/",
+            "foundation://huddle/a/b/",
+            "foundation://huddle/a/b/c",
+            "foundation://huddle/a/b?token=x",
+            "foundation://huddle/a/b#x",
+            "foundation://huddle/a/%2F",
+            "foundation://huddle/a/../b",
+            "foundation://huddle/a/ß",
+            "foundation://huddle/a/b\n",
+            &format!("{HUDDLE}{}/b", "a".repeat(81)),
+            &format!("{HUDDLE}a/{}", "b".repeat(81)),
+        ] {
+            assert_eq!(destination([bad].into_iter()), None);
+        }
     }
 }

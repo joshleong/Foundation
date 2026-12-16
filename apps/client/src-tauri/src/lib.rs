@@ -21,7 +21,7 @@ mod team_link;
 use std::net::TcpListener;
 use tauri::webview::{PermissionKind, PermissionResponse};
 use tauri::{Emitter, Manager, RunEvent, WebviewUrl, WebviewWindowBuilder};
-use team_link::TeamLink;
+use team_link::{Destination, TeamLink};
 
 /// The packaged window's origin. Fixed, because the origin keys the device's offline
 /// board copies (IndexedDB) and localStorage: change it and they're left behind.
@@ -67,14 +67,18 @@ fn port_free(port: u16) -> bool {
 }
 
 #[tauri::command]
-fn take_team_link(state: tauri::State<'_, TeamLink>) -> bool {
-    state.take()
+fn take_team_link(state: tauri::State<'_, TeamLink>) -> serde_json::Value {
+    match state.take() {
+        Some(Destination::Meetings) => serde_json::json!(true),
+        Some(Destination::Huddle { board, portal }) => serde_json::json!({ "board": board, "portal": portal }),
+        None => serde_json::json!(false),
+    }
 }
 
-fn reopen(app: &tauri::AppHandle, meetings: bool) {
-    if meetings {
-        app.state::<TeamLink>().request();
-        // A wake-up only. The page reads the pending flag after subscribing,
+fn reopen(app: &tauri::AppHandle, link: Option<Destination>) {
+    if let Some(link) = link {
+        app.state::<TeamLink>().request(link);
+        // A wake-up only. The page reads the pending destination after subscribing,
         // so a launch before the first webview loads is also handled.
         let _ = app.emit_to("main", "foundation-team-link", ());
     }
@@ -91,14 +95,14 @@ fn reopen(app: &tauri::AppHandle, meetings: bool) {
 pub fn run() {
     let dev = tauri::is_dev();
     let team_link = TeamLink::default();
-    if team_link::matches(std::env::args_os().skip(1)) {
-        team_link.request();
+    if let Some(link) = team_link::destination(std::env::args_os().skip(1)) {
+        team_link.request(link);
     }
     let mut builder = tauri::Builder::default()
         .manage(team_link)
         // a second launch shows the open window: two copies can't share the port
         .plugin(tauri_plugin_single_instance::init(|app, args, _cwd| {
-            reopen(app, team_link::matches(args.into_iter().skip(1)));
+            reopen(app, team_link::destination(args.into_iter().skip(1)));
         }))
         .plugin(tauri_plugin_opener::init())
         // updates (SPEC: Desktop updates): the page asks the signed feed and a person presses Update
@@ -171,8 +175,8 @@ pub fn run() {
         .run(|app, event| {
             #[cfg(target_os = "macos")]
             if let RunEvent::Opened { urls } = &event {
-                if team_link::matches(urls.iter().map(|url| url.as_str())) {
-                    reopen(app, true);
+                if let Some(link) = team_link::destination(urls.iter().map(|url| url.as_str())) {
+                    reopen(app, Some(link));
                 }
             }
             // a server this app started goes when it quits

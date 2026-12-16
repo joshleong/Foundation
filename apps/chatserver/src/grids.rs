@@ -484,7 +484,7 @@ fn require_writer(role: Role, what: &str) -> Result<()> {
 // ---------- routes ----------
 
 /// GET /api/capabilities: what of Foundation this server has (lib/capabilities.ts)
-pub async fn capabilities() -> Json<Value> {
+pub async fn capabilities(State(st): State<St>) -> Json<Value> {
     let off = ["terminal", "browser", "machines", "vms", "remotes", "t3", "vision", "places", "localDev", "factoryform"];
     let local: serde_json::Map<String, Value> = off.iter().map(|k| (k.to_string(), json!(false))).collect();
     Json(json!({
@@ -495,6 +495,7 @@ pub async fn capabilities() -> Json<Value> {
         "images": { "serverLevels": true, "widths": [64, 256, 512, 1024, 2048] },
         "grids": "sync",
         "gridHuddles": "live",
+        "gridHuddleLinks": crate::section_page::huddle_links(&st.cfg),
         "gridHuddleHelpers": true,
         "gridHuddleCouncil": true,
         "gridHuddleHistory": true,

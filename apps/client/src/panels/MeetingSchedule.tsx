@@ -2,12 +2,15 @@ import { useEffect, useState } from "react";
 import { uid } from "@foundation/protocol";
 import { api } from "../lib/api";
 import type { MeetingDraft } from "../lib/meetingCalendar";
-import { IconEdit, IconLink, IconLock } from "../chat/Icons";
+import { IconEdit, IconLink, IconLock, IconPin } from "../chat/Icons";
 import { CHAT_REMOTE } from "../chat/server";
 import { MeetingGlyph } from "./MeetingGlyph";
-import { MeetingShare } from "./MeetingShare";
+import { getState } from "../state/store";
+import { useGrids } from "../lib/grids";
+import { localTime, sharedEvent } from "../lib/sharedMeeting";
+import { CopyMeetingLink, MeetingShare } from "./MeetingShare";
 import { InvitationSpecimen, MeetingInvite, type MeetingService } from "./MeetingInvite";
-import { CalendarDownload, RemoteCalendar, remoteCalendarLink } from "./remoteCalendar";
+import { CalendarDownload, GoogleDraft, RemoteCalendar, remoteCalendarLink } from "./remoteCalendar";
 import { MeetingReceipt, RoomThumbnail, useReceiptVersion, type Invitation, type InvitationProfile } from "./MeetingReceipt";
 import "./meeting.css";
 
@@ -21,12 +24,11 @@ type Review = {
 export const meetingTime = (time: number) => new Date(time).toLocaleString(undefined, {
   month: "short", day: "numeric", hour: "numeric", minute: "2-digit", timeZoneName: "short",
 });
-const localTime = (time: number) => new Date(time - new Date(time).getTimezoneOffset() * 60000).toISOString().slice(0, 16);
 
 type Props = { board: string; portal: string; name: string; sample?: Review };
 
-function MeetingEditor({ review, name, busy, sample, save, cancel }: {
-  review: Review; name: string; busy: boolean; sample: boolean; save(f: FormData): void; cancel(): void;
+function MeetingEditor({ review, name, busy, sample, save, cancel, shared, error }: {
+  error?: string; shared?: boolean; review: Pick<Review, "draft" | "gridName" | "sectionName">; name: string; busy: boolean; sample: boolean; save(f: FormData): void; cancel(): void;
 }) {
   const { draft, gridName, sectionName } = review;
   const [restricted, setRestricted] = useState(!!draft?.private);
@@ -34,7 +36,7 @@ function MeetingEditor({ review, name, busy, sample, save, cancel }: {
   return <form onSubmit={(e) => { e.preventDefault(); save(new FormData(e.currentTarget)); }}>
     <div className="meeting-heading">
       <MeetingGlyph name="calendar" />
-      <strong className="meeting-title">{draft ? "Edit meeting" : "Schedule a meeting"}</strong>
+      <strong className="meeting-title">{shared ? "Calendar draft" : draft ? "Edit meeting" : "Schedule a meeting"}</strong>
       <span className="meeting-place">{[gridName, sectionName].filter(Boolean).join(" / ")}</span>
     </div>
     <div className="meeting-fields">
@@ -51,18 +53,19 @@ function MeetingEditor({ review, name, busy, sample, save, cancel }: {
       <label>{restricted ? "Invited grid accounts" : "Guest emails · optional"}<textarea name="guests" rows={2}
         placeholder="Add emails separated by commas" defaultValue={draft?.attendees.join(", ")} /></label>
     </div>
-    <label className="meeting-privacy">
+    {shared ? <p>Guests need edit access to join. Invitations leave Grid permissions unchanged.</p> : <label className="meeting-privacy">
       <IconLock size={16} />
       <span><strong>Private meeting</strong>
         <small>{restricted ? "Only you and invited grid accounts can join." : "Anyone on the grid can join. Editors can see guest emails."}</small>
       </span>
       <input className="meeting-switch" type="checkbox" role="switch" name="private" aria-label="Private meeting" checked={restricted}
         onChange={(e) => setRestricted(e.target.checked)} />
-    </label>
+    </label>}
+    {error && <div role="alert" className="meeting-error">{error}</div>}
     <div className="meeting-actions meeting-foot">
-      <p>Save to review before sending.</p>
-      {draft && <button type="button" className="f-pill" disabled={busy} onClick={cancel}>Cancel</button>}
-      <button className="f-pill is-accent" disabled={busy || sample}>{busy ? "Saving…" : "Save meeting"}</button>
+      {!shared && <p>Save to review before sending.</p>}
+      {(draft || shared) && <button type="button" className="f-pill" disabled={busy} onClick={cancel}>Cancel</button>}
+      <button className="f-pill is-accent" disabled={busy || sample}>{shared ? "Review event" : busy ? "Saving…" : "Save meeting"}</button>
     </div>
   </form>;
 }
@@ -85,6 +88,81 @@ function MeetingSummary({ draft, edit }: { draft: MeetingDraft; edit?: () => voi
     </div>
     {draft.agenda && <p className="meeting-agenda">{draft.agenda}</p>}
   </>;
+}
+
+type SharedProps = { link: string; name: string; gridName?: string; sectionName?: string; sample?: MeetingDraft };
+
+function SharedInvite({ link, name, gridName, sectionName, sample }: SharedProps) {
+  const [draft, setDraft] = useState<MeetingDraft | null>(sample ?? null);
+  const [editing, setEditing] = useState(false);
+  const [error, setError] = useState("");
+  const place = [gridName, sectionName].filter(Boolean).join(" / ") || "This Grid";
+  const finish = () => { setEditing(false); setError(""); };
+  const save = (form: FormData) => {
+    try { setDraft(sharedEvent(form)); finish(); }
+    catch (e) { setError((e as Error).message); }
+  };
+  return <div className="meeting-sheet wheel-own meeting-shared" aria-label="Share and schedule">
+    {editing ? <MeetingEditor shared error={error} review={{ gridName, sectionName, draft }} name={name}
+      busy={false} sample={false} save={save} cancel={finish} /> : <>
+      {draft ? <MeetingSummary draft={draft} edit={sample ? undefined : () => setEditing(true)} /> :
+        <div className="meeting-heading"><RoomThumbnail /><div>
+          <strong className="meeting-title" dir="auto">{name}</strong>
+          <p>Open this Huddle in Foundation on another device.</p>
+        </div></div>}
+      <div className="meeting-route">
+        <IconPin />
+        <div>
+          <strong dir="auto">{place}</strong>
+          <p>Grid members can watch. Editors can join.</p>
+          <input aria-label="Huddle link" readOnly value={link} onFocus={e => e.currentTarget.select()} />
+        </div>
+        <CopyMeetingLink link={link} sample={!!sample} />
+      </div>
+      {draft ? <>
+        <div className="meeting-calendar">
+          <MeetingGlyph name="calendar" /><div>
+            <strong>Calendar draft</strong>
+            <div className="meeting-guests">{draft.attendees.join(", ") || "Only you"}</div>
+            <p>Save in Google Calendar to send invitations. Closing this panel discards the draft here.</p>
+          </div>
+        </div>
+        <div className="meeting-actions meeting-foot">
+          <CalendarDownload draft={draft} link={link} disabled={!!sample} />
+          <GoogleDraft draft={draft} link={link} disabled={!!sample} />
+        </div>
+      </> : <button type="button" className="meeting-option" onClick={() => setEditing(true)}>
+        <MeetingGlyph name="calendar" /><span>Add to calendar<small>Choose a time, agenda and guests</small></span><MeetingGlyph name="next" />
+      </button>}
+    </>}
+  </div>;
+}
+
+/** Shared Grid scheduling never falls through to local-only invitation tools. */
+export function SharedSchedule({ board, section, portal, name, link }: {
+  board: string; section: string; portal: string; name: string; link?: string;
+}) {
+  const gridName = useGrids().find(g => g.id === board)?.name;
+  const sectionName = getState().allSections[section]?.name;
+  const [state, set] = useState<"checking" | "ready" | "failed">("checking");
+  const [attempt, retry] = useState(0);
+  useEffect(() => {
+    if (!link) return;
+    const controller = new AbortController();
+    set("checking");
+    api<{ huddle: { id: string } }>("/api/huddles/" + encodeURIComponent(portal) + "?board=" + encodeURIComponent(board),
+      { signal: AbortSignal.any([controller.signal, AbortSignal.timeout(10000)]) })
+      .then(r => { if (!controller.signal.aborted) set(r.huddle.id === portal ? "ready" : "failed"); })
+      .catch(() => { if (!controller.signal.aborted) set("failed"); });
+    return () => controller.abort();
+  }, [attempt, link, board, portal]);
+  if (state !== "ready" || !link) return <div className="meeting-sheet" role="status">
+    {!link ? "Sharing is unavailable for this Huddle." : state === "checking" ? "Checking the Huddle link…" : <>
+      Couldn’t confirm this Huddle on the shared server.
+      <button className="f-pill" onClick={() => retry(attempt + 1)}>Check again</button>
+    </>}
+  </div>;
+  return <SharedInvite {...{ link, name, gridName, sectionName }} />;
 }
 
 export function MeetingSchedule({ board, portal, name, sample }: Props) {
@@ -227,6 +305,9 @@ export function MeetingSpecimen() {
   };
   const review = { ...room, draft, canSend: true, shareable: true, sentAt: null, sending: false };
   return <div className="meeting-example">
+    <p className="chat-demo-cap">Shared Huddle · link and calendar draft</p>
+    <SharedInvite link="https://foundation.example.test/grid/huddle/studio/airform" name={draft.name}
+      gridName="Studio" sectionName="Airform" sample={draft} />
     <p className="chat-demo-cap">Schedule · open to the grid</p>
     <MeetingSchedule board="demo" portal="sample" name={draft.name} sample={{ ...review, draft: null }} />
     <p className="chat-demo-cap">Invitation · review</p>

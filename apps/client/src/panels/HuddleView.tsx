@@ -19,11 +19,12 @@ import { MeetingLobby, MeetingConnection } from "./MeetingLobby";
 import { DeviceChip } from "./DeviceChip";
 import { MeetingReview, StopReview } from "./MeetingReview";
 import { InvitationStatus, TeamSectionCard } from "./MeetingReceipt";
-import { MeetingSchedule, meetingTime } from "./MeetingSchedule";
+import { sharedHuddleLink } from "../lib/sharedMeeting";
+import { MeetingSchedule, SharedSchedule, meetingTime } from "./MeetingSchedule";
 import { requestSnap, usePanel } from "../state/store";
 import type { PanelMeta } from "../state/store";
 import { HuddleRoom, joinHuddle, leaveHuddle, roomOfCard, useJoinedRoom, useRoom, type RoomView } from "../lib/huddle";
-import { api, ApiError } from "../lib/api";
+import { api, ApiError, SERVER } from "../lib/api";
 import { fetchCapabilities, useCapabilities } from "../lib/capabilities";
 import { spokenRows } from "../lib/spokenRows";
 import { useFileSrc } from "../lib/fileSrc";
@@ -168,10 +169,13 @@ function GridTranscript({ portal }: { portal: string }) {
 
 function Portal({ panel, liveOnly }: { panel: PanelMeta; liveOnly: boolean }) {
   const host = useRef<HTMLDivElement>(null);
-  const sharedHelpers = useCapabilities().gridHuddleHelpers === true && liveOnly;
-  const canSave = useCapabilities().gridHuddleHistory === true && liveOnly;
+  const caps = useCapabilities();
+  const sharedHelpers = caps.gridHuddleHelpers === true && liveOnly;
+  const canSave = caps.gridHuddleHistory === true && liveOnly;
   const board = activeBoard();
   const boardId = board?.boardId ?? "company";
+  const sharedLink = liveOnly && caps.gridHuddleLinks && board && !board.isReadOnly
+    ? sharedHuddleLink(SERVER || window.location.origin, boardId, panel.id, import.meta.env.DEV) : undefined;
   const me = board?.user.name ?? "me";
   // a channel's huddle shown here is the channel's room (board "chat"): the same call, wherever it is shown
   const where = roomOfCard(panel, boardId);
@@ -340,7 +344,7 @@ function Portal({ panel, liveOnly }: { panel: PanelMeta; liveOnly: boolean }) {
         </span>
       )}
       {grid && view.uploads > 0 && <span className="meeting-page-name" role="status">Saving…</span>}
-      {grid && tab !== "room" && <span className="meeting-page-name">{{ schedule: "Schedule", notes: "Notes", archive: "Archive", review: "Agent review" }[tab]}</span>}
+      {grid && tab !== "room" && <span className="meeting-page-name">{{ schedule: liveOnly ? "Share and schedule" : "Schedule", notes: "Notes", archive: "Archive", review: "Agent review" }[tab]}</span>}
       {recording && (
         <span className="huddle-rec" data-tip={review ? "Recording the agents’ voices and transcript" : `Recording started by ${recording.by || "someone"}. Use Record to opt out.`}>
           <span className="huddle-rec-dot" />
@@ -400,7 +404,10 @@ function Portal({ panel, liveOnly }: { panel: PanelMeta; liveOnly: boolean }) {
     <div ref={host} className={grid ? "huddle-body meeting-room meeting-stack" : "huddle-body"}>
       {grid && !liveOnly && connected && room && view.agents.length > 0 && <AgentPortals room={room} host={host} canMove={canPresent} />}
       {!grid && <div className="huddle-head">{status}</div>}
-      {tab === "schedule" && grid ? (
+      {tab === "schedule" && grid && liveOnly ? (
+        <SharedSchedule key={boardId + "/" + panel.id} board={boardId} portal={panel.id} section={panel.sectionId}
+          name={panel.name} link={sharedLink} />
+      ) : tab === "schedule" && grid ? (
         <MeetingSchedule key={boardId + panel.id} board={boardId} portal={panel.id} name={panel.name} />
       ) : tab === "review" && grid ? (
         <MeetingReview board={boardId} portal={panel.id} privateRoom={privateRoom} live={isLive}
@@ -430,7 +437,7 @@ function Portal({ panel, liveOnly }: { panel: PanelMeta; liveOnly: boolean }) {
       )}
 
       {grid ? (
-        <MeetingDock portal={panel.id} name={panel.name} page={tab} open={setTab} status={status} said={said} liveOnly={liveOnly}
+        <MeetingDock portal={panel.id} name={panel.name} page={tab} open={setTab} status={status} said={said} liveOnly={liveOnly} sharedSchedule={!!sharedLink}
           save={canSave && inThis && room ? {room, view} : undefined}
           privateRoom={privateRoom} when={tab === "room" ? when : undefined} canEdit={!!board && !board.isReadOnly} canReview={!isLive && !inThis}>
           {controls}

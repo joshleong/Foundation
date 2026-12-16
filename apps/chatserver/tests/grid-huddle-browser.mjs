@@ -113,6 +113,60 @@ async function saveMedia(page) {
   });
 }
 
+// A shared Huddle link is stable across sessions. Inspect only synthetic calendar
+// drafts. Intercept clipboard and window.open so nothing leaves the test browser.
+async function share(page, host, board) {
+  await page.evaluate(() => {
+    Object.defineProperty(navigator, "clipboard", { configurable: true, value: { writeText: async text => { window.copiedLink = text; } } });
+    window.open = url => { window.calendarDraft = url; return null; };
+  });
+  await host.getByRole("button", { name: "Meeting actions" }).click();
+  await host.getByRole("button", { name: "Share and schedule" }).click();
+  const sheet = host.locator(".meeting-shared");
+  await expect(sheet.getByText("Grid members can watch. Editors can join.")).toBeVisible(wait);
+  const link = await sheet.getByLabel("Huddle link").inputValue();
+  const url = new URL(link);
+  assert.equal(url.origin, server);
+  assert.ok(link.startsWith(server + "/grid/huddle/" + board + "/"));
+  const portal = url.pathname.split("/").at(-1);
+  assert.match(portal, /^[A-Za-z0-9_-]{1,80}$/);
+  assert.equal(link, server + "/grid/huddle/" + board + "/" + portal);
+  await sheet.getByRole("button", { name: "Copy shared meeting link" }).click();
+  assert.equal(await page.evaluate(() => window.copiedLink), link);
+  const handoff = await browser.newPage();
+  await handoff.goto(link);
+  await expect(handoff.getByRole("link", { name: "Open in Foundation" })).toHaveAttribute("href", "foundation://huddle/" + board + "/" + portal);
+  await handoff.close();
+  await sheet.getByRole("button", { name: /Add to calendar/ }).click();
+  await sheet.getByLabel("Meeting name").fill("Review the prototype");
+  await sheet.getByLabel(/Agenda/).fill("Pick a finish.");
+  const guests = sheet.getByLabel(/Guest emails/);
+  await guests.fill("unresolved");
+  await sheet.getByRole("button", { name: "Review event" }).click();
+  await expect(sheet.getByRole("alert")).toContainText("email");
+  await expect(sheet.getByRole("alert")).toBeInViewport();
+  await guests.fill("kai@example.test, KAI@example.test");
+  await sheet.getByRole("button", { name: "Review event" }).click();
+  await expect(sheet.locator(".meeting-guests")).toHaveText("kai@example.test");
+  await sheet.getByRole("button", { name: "Open in Google Calendar" }).click();
+  const google = new URL(await page.evaluate(() => window.calendarDraft));
+  assert.equal(google.origin, "https://calendar.google.com");
+  assert.equal(google.searchParams.get("text"), "Review the prototype");
+  assert.equal(google.searchParams.get("location"), link);
+  assert.equal(google.searchParams.get("add"), "kai@example.test");
+  assert.ok(google.searchParams.get("details").includes("Pick a finish."));
+  const downloading = page.waitForEvent("download");
+  await sheet.getByRole("button", { name: "Download .ics" }).click();
+  const file = await downloading;
+  const { readFile } = await import("node:fs/promises");
+  const ics = (await readFile(await file.path(), "utf8")).replaceAll("\r\n ", "");
+  assert.ok(ics.includes("URL:" + link + "\r\n"));
+  assert.equal(ics.match(/ATTENDEE;/g)?.length, 1);
+  await host.getByRole("button", { name: "Back to room" }).click();
+  await expect(host.locator('[data-huddle-tile="self"]')).toHaveCount(0);
+  console.log("One shared Grid link in clipboard, desktop handoff, Google draft and .ics before joining");
+}
+
 async function notes(card) {
   await card.getByRole("button", { name: "Meeting actions" }).click();
   await card.getByRole("button", { name: /^Notes/ }).click();
@@ -211,6 +265,7 @@ try {
   await menu.getByRole("tab", { name: /Live/ }).click();
   await menu.getByRole("button", { name: /Huddle/ }).click();
   const host = a.locator(".huddle-body");
+  await share(a, host, id);
   await host.getByLabel("Transcription").selectOption("off");
   if (existing) await expect(existing.locator(".huddle-body")).toBeVisible(wait);
   if (sameAccount) await host.getByRole("button", { name: "Camera on", exact: true }).click();

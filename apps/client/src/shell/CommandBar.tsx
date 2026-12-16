@@ -8,7 +8,8 @@
 import { FLOWFORM } from "../backend/line";
 import { MeetingSetup } from "./MeetingSetup";
 import { openNeuron } from "../neuron/open";
-import { goChat, goSettings, goToday } from "../lib/place";
+import { goChat, goSettings, goToday, placeOf } from "../lib/place";
+import { useCapabilities } from "../lib/capabilities";
 import { openCouncil } from "../lib/councilOpen";
 import { newCharacter, openCharacterStudio } from "../lib/characterStudio";
 import { openPlanGrid } from "../plan/planLive";
@@ -22,7 +23,7 @@ import { addToolCard, formToolsNow } from "../lib/formTools";
 import { isNight, setNight } from "@foundation/ui";
 import { api, logout, search } from "../lib/api";
 import { IMAGE, imageSize } from "../lib/hits";
-import { addMedia, addNote, addPanel, addText, addYouTube, appendSectionLocal, createTable, getState, requestSnap, setYouTube, startMachine, startRemote, startVm, updatePanel } from "../state/store";
+import { addMedia, addNote, addPanel, addText, addYouTube, appendSectionLocal, createTable, getState, isGridSection, requestSnap, setYouTube, startMachine, startRemote, startVm, updatePanel } from "../state/store";
 import { parseYouTube, watchUrl, youTubeSize, youTubeTitle } from "../lib/youtube";
 import { askAgent, getUi, setUi, toast, useUi } from "../state/ui";
 import { refreshSavedApps } from "../lib/frames";
@@ -115,8 +116,18 @@ export async function openUrlAsPanel(
   return p;
 }
 
+// A collaborator can move the section or change our role while the menu is open.
+function canAddHuddle(board: string, section: string) {
+  const sync = activeBoard();
+  const st = getState();
+  return sync?.boardId === board && !sync.isReadOnly && getUi().role !== "viewer" &&
+    placeOf(window.location.hash).kind === "grid" && st.activeSectionId === section &&
+    !!st.sections[section] && !isGridSection(section);
+}
+
 export function CommandBar() {
   const ui = useUi();
+  const caps = useCapabilities();
   const [meetingBoard, setMeetingBoard] = useState<string>();
   const [q, setQ] = useState("");
   const [hits, setHits] = useState<SearchHit[]>([]);
@@ -190,7 +201,13 @@ export function CommandBar() {
     list.push(
       { id: "present", glyph: "▶", label: "Present this grid", keys: "P", run: () => setUi({ presenting: true }) },
       { id: "company", glyph: "◉", label: "Go to the company grid", hint: "every app we run, live", run: () => void window.dispatchEvent(new CustomEvent("foundation:board", { detail: "company" })) },
-      ...(!FLOWFORM && activeBoard() && getUi().role !== "viewer" ? [{ id: "meeting", glyph: "◐", label: "Set up a meeting", hint: "Start with a topic or bring a Calendar invitation", run: () => setMeetingBoard(board) }] : []),
+      ...(!FLOWFORM && caps.loaded && caps.grids === "all" && activeBoard() && ui.role !== "viewer" ? [{ id: "meeting", glyph: "◐", label: "Set up a meeting", hint: "Start with a topic or bring a Calendar invitation", run: () => setMeetingBoard(board) }] : []),
+      ...(ui.command && !FLOWFORM && caps.loaded && caps.grids === "sync" && caps.gridHuddles === "live" && canAddHuddle(board, sec) ? [{
+        id: "meeting", glyph: "◐", label: "Add a Huddle", hint: "Set up a meeting in " + st.sections[sec].name,
+        run: () => {
+          if (canAddHuddle(board, sec)) addPanel(sec, { panel: "huddle", name: "Huddle" });
+        },
+      }] : []),
       { id: "slack-board", glyph: "#", label: "Open the Slack board", hint: "a section for every channel, kept live", run: () => void openSlackBoard() },
       { id: "council", glyph: "⚇", label: "Council: the agents on this grid", hint: "each agent as a character, in its cursor's colour", run: () => openCouncil({ kind: "board" }) },
       ...(sec && st.allSections[sec] ? [{ id: "council-section", glyph: "⚇", label: `Council: the agents in ${st.allSections[sec].name}`, hint: "who's at work in this section", run: () => openCouncil({ kind: "section", id: sec }) }] : []),
@@ -248,7 +265,7 @@ export function CommandBar() {
     if (!term || looksLikeUrl(term)) return list;
     const t = term.toLowerCase();
     return list.filter((a) => a.id === "ask" || a.id === "section" || a.id === "pipeline-named" || a.label.toLowerCase().includes(t) || a.hint?.toLowerCase().includes(t));
-  }, [q, board, ui.command]);
+  }, [q, board, ui.command, ui.role, caps]);
 
   const rows: Array<{ kind: "action"; a: Action } | { kind: "hit"; h: SearchHit }> = [
     ...actions.slice(0, q ? 4 : 20).map((a) => ({ kind: "action" as const, a })),
