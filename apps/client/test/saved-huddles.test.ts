@@ -32,6 +32,18 @@ test("shared meeting history fits the Grid or section without inventing recorded
   assert.equal(savedHistory(data, "b", "none", undefined, sections).saved.size, 0);
 });
 
+test("a saved call identifies its day and distinct agent cards without quoting its contents", () => {
+  const lines = [
+    { ...session.lines[0], cardId: "tbl_sample" },
+    { ...session.lines[1], cardId: "tbl_sample" },
+    { ...session.lines[2], cardId: "note_other" },
+  ];
+  const summary = (now: number) => savedHistory({ now, sessions: [{ ...session, lines }] }, "b", null, "all", {}).slice.events[0].text;
+  assert.equal(summary(now), "3 saved lines · 1 card · Sage, Piper");
+  const date = new Date(start).toLocaleDateString(undefined, { month: "short", day: "numeric" });
+  assert.equal(summary(now + 2 * 86_400_000), date + " · " + summary(now));
+});
+
 test("a last-line jump waits at the final answer for a cold local voice, without reading earlier replies", () => {
   const t = savedHistory({ now, sessions: [session] }, "b", null, "all", {}).saved.get("review")!;
   const duration = session.ended_at - session.started_at;

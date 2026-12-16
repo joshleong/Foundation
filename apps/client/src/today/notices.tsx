@@ -11,6 +11,7 @@
 
 import { useEffect, useSyncExternalStore } from "react";
 import { api } from "../lib/api";
+import { useFullGridServer } from "../lib/capabilities";
 import { useUpdate } from "../update/updater";
 import { useToday, type FocusItem } from "./model";
 
@@ -55,8 +56,11 @@ function subscribe(fn: () => void) {
   };
 }
 
+const noSubscription = () => () => {};
+
 export function useNotices(): Notices & { total: number; words: string } {
-  const n = useSyncExternalStore(subscribe, () => now);
+  const full = useFullGridServer();
+  const n = useSyncExternalStore(full ? subscribe : noSubscription, () => full ? now : NONE);
   const u = useUpdate();
   const update = u.phase === "available" || u.phase === "downloading";
   const total = n.people + n.agents + n.changes + (update ? 1 : 0);

@@ -1,9 +1,10 @@
+import { openGrid } from "./grids";
 import { goToPlace } from "./goPlace";
 import { joinedRoom, onJoinedChange } from "./huddle";
 import { getState, requestSnap, subscribe } from "../state/store";
 import { toast } from "../state/ui";
 import { activeBoard, onBoardChange } from "../sync/board";
-import { GRID, closeTimeline, getTimeline, openMeetingTimeline, subscribeTimelines, type Timeline } from "../timeline/model";
+import { GRID, closeTimeline, getTimeline, openGridTimeline, openMeetingTimeline, subscribeTimelines, type Timeline } from "../timeline/model";
 
 const waitMs = 15_000;
 const unavailable = "This saved review is unavailable. Check your Grid access.";
@@ -11,6 +12,17 @@ const onGrid = () => window.location.hash.startsWith("#/board");
 function inCall() {
   const room = joinedRoom();
   return !!document.querySelector(".team-room") || !!room && !["closed", "error"].includes(room.snapshot().status);
+}
+
+/** Open the Grid itself even when the original portal is gone. The normal
+ * timeline reads this Grid's authorized saves. Never resume an old player. */
+export function openSavedHuddles(board: string) {
+  if (inCall()) return toast("Finish your call before opening saved Huddles.", "warn");
+  if (!board) return;
+  openGrid(board);
+  if (activeBoard()?.boardId !== board) return toast(unavailable, "warn");
+  closeTimeline(GRID);
+  openGridTimeline();
 }
 
 /** Only Today’s Play button calls this. Keep the request in this window while

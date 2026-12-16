@@ -40,6 +40,7 @@ import { TeamSectionHost } from "../panels/TeamSectionLive";
 import { HuddleSound, HuddleTray } from "./HuddleTray";
 import { usePasteIntake } from "./UploadTray";
 import { SidePane, isSystemGrid } from "./SidePane";
+import { useFullGridServer } from "../lib/capabilities";
 import { PlanTellLine } from "../panels/PlanCardView";
 import { Today } from "../today/Today";
 import { SettingsSpace, SETTINGS_GRIDS } from "../settings/SettingsSpace";
@@ -89,6 +90,7 @@ const lastGrid = () => new URLSearchParams(window.location.search).get("board") 
 
 export function Shell({ user, route, titleActive = true }: { user: UserInfo; route: string; titleActive?: boolean }) {
   const ui = useUi();
+  const full = useFullGridServer();
   const place = useMemo(() => placeOf(route), [route]);
   /** Settings' Plan and Design language are grids of Foundation's own: on those tabs the grid is what shows */
   const systemGrid = place.kind === "settings" ? (SETTINGS_GRIDS[place.tab] ?? null) : null;
@@ -404,7 +406,7 @@ export function Shell({ user, route, titleActive = true }: { user: UserInfo; rou
       {onGrid && <ImageViewLayer />}
       <ContextMenuView />
       <CommandBar />
-      <PlanTellLine />
+      {full && <PlanTellLine />}
       <Present />
       <RepoDrawer />
       {/* the call: its sound wherever you are; its tray grows out of the grid's bottom bar (GridViewport), else here */}

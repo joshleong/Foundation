@@ -120,14 +120,18 @@ function SkipPauses({ active, onChange }: { active: boolean; onChange: (value: b
 function Recording({ data, head, autoPlay, close, notesOnly }: Pick<InlineProps, "head" | "autoPlay" | "close"> & { data: ReplayData; notesOnly: boolean }) {
   const { timeline, players } = data;
   const clock = useMemo(() => new Clock(durationOf(timeline), 0, notesOnly), [timeline, notesOnly]);
+  // A range refresh can replace this session's clock. Preserve the listener's
+  // last choice instead of treating the original Play press as a new request.
+  const resume = useRef(autoPlay);
   useLayoutEffect(() => {
     const detach = head.followRecording(clock, timeline, close);
-    if (autoPlay && timeline.session.endedAt !== null) clock.play();
+    if (resume.current && timeline.session.endedAt !== null) clock.play();
     return () => {
+      resume.current = clock.playing;
       detach();
       clock.destroy();
     };
-  }, [clock, head, close, timeline, autoPlay]);
+  }, [clock, head, close, timeline]);
   const skipPause = useMemo(() => notesOnly ? savedPauses(timeline) : undefined, [timeline, notesOnly]);
   const [skip, setSkip] = useState(true);
   useLayoutEffect(() => {

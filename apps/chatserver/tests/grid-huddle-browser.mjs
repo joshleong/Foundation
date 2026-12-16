@@ -6,7 +6,7 @@
 // browser clocks past five minutes. Add HUDDLE_REAL_TIME=1 to wait the full five minutes.
 // HUDDLE_WHISPER=1 with HUDDLE_COUNCIL=1 speaks the guest’s question through a synthetic mic and local Whisper.
 // HUDDLE_COUNCIL=1 also checks local drafting, an open-ended question and literal checklist readback.
-// HUDDLE_TODAY=1 tests replay from a third window across Grids, on the same Grid and after a new call starts.
+// HUDDLE_TODAY=1 tests replay across Grids, after everyone leaves, and after a new call starts.
 // HUDDLE_KOKORO=1 also checks live helper invitations, replies and playback through the local voice companion.
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
@@ -41,6 +41,11 @@ async function signIn(base, name, email = name.toLowerCase() + "-" + randomUUID(
   assert.ok(session);
   return { base, name, email, session, id: user.id };
 }
+
+// Count the full server's background readers before the page even boots.
+// Live Grid data, Huddle signaling and ChatForm all remain on the shared server.
+const unsupported = [];
+const fullOnly = /^\/api\/(?:boards\/[^/]+\/marks|plan(?:\/events|\/grid)?|notes|tables|today|tools\/catalog)$/;
 
 async function open(browser, person, board) {
   const page = await browser.newPage({ viewport: { width: 1440, height: 960 } });
@@ -85,6 +90,10 @@ async function open(browser, person, board) {
     const req = response.request();
     if (req.method() === "POST" && new URL(req.url()).pathname === "/api/ws-ticket" && req.postDataJSON()?.path?.startsWith("/huddle/"))
       console.log(person.name, "huddle ticket", response.status());
+  });
+  page.on("request", req => {
+    const url = new URL(req.url());
+    if (req.method() === "GET" && url.origin === person.base && fullOnly.test(url.pathname)) unsupported.push(url.pathname);
   });
   await page.goto(client + "/?board=" + encodeURIComponent(board) + "&rafshim#/board");
   await page.waitForFunction(() => window.__foundationBoard?.()?.status === "live");
@@ -501,6 +510,48 @@ async function todayReview(host, guest, person, board) {
 
   await leave(guest, host);
   await expect.poll(snapshot, wait).toBeUndefined();
+
+  // A closed Huddle has no active row. The picker reads only the Grid list.
+  const browse = async (denied = false) => {
+    await viewer.locator(".top-today").first().click();
+    const picker = viewer.getByRole("region", { name: "Saved Huddles", exact: true });
+    await expect(picker).toBeVisible(wait);
+    await expect(row).toHaveCount(0);
+    const toggle = picker.getByRole("button", { name: "Saved Huddles" });
+    const destination = picker.getByRole("button", { name: grid.name, exact: true });
+    const before = reads;
+    await toggle.focus();
+    await viewer.keyboard.press("Enter");
+    await expect(destination).toBeVisible(wait);
+    const search = picker.getByRole("searchbox");
+    if (await search.count()) {
+      await search.fill("No such test Grid");
+      await expect(destination).toHaveCount(0);
+      await search.fill(grid.name);
+    }
+    assert.equal(reads, before);
+    await expect(picker).not.toContainText(saved.lines.at(-1).text);
+    await destination.focus();
+    await viewer.keyboard.press("Enter");
+    if (denied) await expect(band.locator("[data-tl-why]")).toBeVisible(wait);
+    else await expect(band).toHaveAttribute("data-saved-huddles", "true", wait);
+    await expect(player).toHaveCount(0);
+    await expect(viewer.locator('[data-huddle-tile="self"]')).toHaveCount(0);
+    assert.equal(reads, before + 1);
+    assert.equal(new URL(viewer.url()).searchParams.get("board"), board);
+  };
+  await viewer.goto(client + "/?board=company&rafshim#/board");
+  await viewer.waitForFunction(() => window.__foundationBoard?.()?.status === "live");
+  await browse();
+  await expect(band.locator("[data-meeting-replay]")).toHaveCount(1);
+  if (grid.review.cards) await expect(band.locator("[data-meeting-replay]")).toContainText(grid.review.cards + " card");
+  await band.locator("[data-tl-play]").click();
+  await expect(player).toHaveAttribute("data-tl-meeting-player", saved.id, wait);
+  await expect(player.locator("[data-rp-line]")).toHaveCount(saved.lines.length, wait);
+  await player.locator("[data-tl-meeting-close]").click();
+  await band.locator("[data-tl-close]").click();
+  console.log("After everyone left, Today opened the Grid archive and Play loaded the saved transcript");
+
   await host.getByRole("button", { name: "Start the huddle" }).click();
   await expect.poll(async () => (await snapshot())?.previousReview?.id, wait).toBe(saved.id);
   const restarted = await snapshot();
@@ -528,8 +579,79 @@ async function todayReview(host, guest, person, board) {
   assert.deepEqual(fresh.lines.map(l => l.text), [line]);
   await replay(current.review, fresh);
   console.log("New save replaced the earlier shortcut and kept both calls on the timeline");
-  await viewer.close();
   await leave(host);
+  await expect.poll(snapshot, wait).toBeUndefined();
+  await browse();
+  await expect(band.locator("[data-meeting-replay]")).toHaveCount(2);
+  if (evidence) await band.screenshot({ path: evidence + "/saved-calls.png" });
+  await band.locator('[data-meeting-replay="' + fresh.id + '"]').click();
+  await expect(player).toHaveAttribute("data-tl-meeting-player", fresh.id, wait);
+  const heard = kokoro && await viewer.evaluate(() => window.helperAudio.length);
+  await band.locator("[data-tl-replay]").click();
+  await expect(player).toHaveAttribute("data-tl-meeting-player", saved.id, wait);
+  await expect(player.locator("[data-rp-line]")).toHaveCount(saved.lines.length, wait);
+  if (kokoro) {
+    await viewer.waitForFunction(n => window.helperAudio.length > n, heard, { timeout: 45_000 });
+    assert.equal(spoken.at(-1).name, saved.lines.find(line => line.source === "agent").speaker);
+  }
+  await band.locator("[data-tl-replay]").click();
+  await expect(player).toHaveCount(1);
+  await player.locator("[data-tl-meeting-close]").click();
+  await band.locator("[data-tl-now]").click();
+  await band.locator("[data-tl-track]").press("Space");
+  await expect(player).toHaveAttribute("data-tl-meeting-player", saved.id, wait);
+  await expect(viewer.locator('[data-huddle-tile="self"]')).toHaveCount(0);
+  console.log("Replay from start and keyboard Play opened the first of two saved calls");
+
+  // Fill the local browser fixture to the server's 30-save limit. No new meetings or writes.
+  await player.locator("[data-tl-meeting-close]").click();
+  await band.locator("[data-tl-close]").click();
+  const path = "**/api/grids/" + board + "/huddle-history";
+  const now = Date.now();
+  const many = Array.from({ length: 30 }, (_, i) => {
+    const at = now - (i + 1) * 3_600_000;
+    return { ...fresh, id: "review-" + i, started_at: at, ended_at: at + 60_000, lines: [{ ...fresh.lines[0], at }] };
+  });
+  await viewer.route(path, route => route.fulfill({ json: { sessions: many, now } }));
+  await browse();
+  // A range change refetches the selected session. A paused player must stay paused.
+  await band.locator("[data-tl-replay]").click();
+  await expect(player.locator("[data-rp-play]")).toHaveAccessibleName("Pause");
+  await player.locator("[data-rp-play]").click();
+  await expect(player.locator("[data-rp-play]")).toHaveAccessibleName("Play");
+  many[29].name = "Updated call name";
+  await band.locator('[data-tl-range="all"]').click();
+  await expect(player).toContainText("Updated call name", wait);
+  await expect(player.locator("[data-rp-play]")).toHaveAccessibleName("Play");
+  await player.locator("[data-tl-meeting-close]").click();
+  await band.evaluate(el => { el.style.width = "368px"; });
+  const rows = band.locator("[data-meeting-replay]");
+  await expect(rows).toHaveCount(30);
+  await rows.first().click();
+  await expect(player).toHaveAttribute("data-tl-meeting-player", "review-29", wait);
+  await player.locator("[data-tl-meeting-close]").click();
+  await rows.last().click();
+  await expect(player).toHaveAttribute("data-tl-meeting-player", "review-0", wait);
+  await band.locator("[data-tl-close]").click();
+  await viewer.unroute(path);
+
+  // The Grid may have no saves.
+  await viewer.route(path, route => route.fulfill({ json: { sessions: [], now } }));
+  await browse();
+  await expect(band.locator("[data-tl-play]")).toBeDisabled();
+  await expect(band.locator("[data-tl-replay]")).toBeDisabled();
+  await expect(rows).toHaveCount(0);
+  await band.locator("[data-tl-close]").click();
+  await viewer.unroute(path);
+  // The Grid list can go stale between opening the picker and reading its timeline.
+  await viewer.route(path, route => route.fulfill({ status: 403, json: { error: "No access" } }));
+  await browse(true);
+  await expect(rows).toHaveCount(0);
+  await expect(band.locator("[data-tl-play]")).toBeDisabled();
+  await expect(band.locator("[data-tl-replay]")).toBeDisabled();
+  assert.equal(await viewer.evaluate(() => window.huddleSockets.length), 0);
+  console.log("A narrow timeline reached both ends of 30 saves. Empty and denied history disabled playback");
+  await viewer.close();
 }
 
 const ada = await signIn(server, "Ada");
@@ -678,6 +800,8 @@ try {
   if (process.env.HUDDLE_COUNCIL === "1") await localCouncil(a, host, guest, id, ada.session);
   if (process.env.HUDDLE_TODAY === "1") await todayReview(host, guest, second, id);
   else await leave(guest, host);
+  assert.deepEqual(unsupported, [], "shared Grids must not poll full-server endpoints");
+  console.log("No background reads of the Plan, trail marks, note or table indexes, Today or Vision tools");
 } catch (error) {
   for (const [i, ctx] of browser.contexts().entries()) {
     const page = ctx.pages()[0];

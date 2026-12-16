@@ -40,12 +40,18 @@ export function savedHistory(
   const { from, to } = rangeBounds(range, now, start);
   const events: TimelineEvent[] = [];
   const saved = new Map<string, ReplayTimeline>();
+  const today = new Date(now);
   for (const s of sessions) {
     if (s.ended_at < from) continue;
     const lines = s.lines.filter(l => l && typeof l.text === "string" && typeof l.speaker === "string" && typeof l.id === "string"
       && l.at >= s.started_at && l.at <= s.ended_at).sort((a, b) => a.at - b.at);
     const agents = [...new Set(lines.filter(l => l.source === "agent").map(l => l.speaker))];
     const count = lines.filter(l => l.source !== "system").length;
+    const cards = new Set(lines.filter(l => l.source === "agent" && l.cardId).map(l => l.cardId)).size;
+    const day = new Date(s.started_at);
+    const date = day.toDateString() === today.toDateString() ? "" : day.toLocaleDateString(undefined, {
+      month: "short", day: "numeric", year: day.getFullYear() === today.getFullYear() ? undefined : "numeric",
+    });
     const name = s.name || "Huddle";
     const session = { id: s.id, huddleId: s.huddle_id, home: "board" as const, board, name, startedAt: s.started_at, endedAt: s.ended_at };
     saved.set(s.id, {
@@ -54,7 +60,8 @@ export function savedHistory(
     events.push({
       id: s.id, board, section: s.sectionId, object: s.huddle_id, kind: "huddle",
       actor: { kind: "system", name: "Huddle" }, at: s.started_at, end: s.ended_at,
-      text: [count === 1 ? "1 saved line" : `${count} saved lines`, agents.join(", ")].filter(Boolean).join(" · "),
+      text: [date, count === 1 ? "1 saved line" : `${count} saved lines`,
+        cards === 1 ? "1 card" : cards && `${cards} cards`, agents.join(", ")].filter(Boolean).join(" · "),
       ref: { type: "huddle", id: s.id },
       data: { name, startedAt: s.started_at, endedAt: s.ended_at, transcriptLines: count },
     });

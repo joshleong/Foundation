@@ -11,6 +11,7 @@
 
 import { useEffect, useState } from "react";
 import { api } from "./api";
+import { FLOWFORM } from "../backend/line";
 
 export type LocalFeature =
   | "terminal"
@@ -141,4 +142,11 @@ export function useCapabilities(): ServerCapabilities {
     return off;
   }, []);
   return caps;
+}
+
+/** Wait for the server's answer before starting subscriptions and polls that
+ * belong to the full Foundation server. Shared Grids have their own activity. */
+export function useFullGridServer(): boolean {
+  const caps = useCapabilities();
+  return FLOWFORM || (caps.loaded && caps.grids === "all");
 }

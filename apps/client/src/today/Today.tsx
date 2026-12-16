@@ -24,13 +24,14 @@ import { deployTone, deployWords, hyperformLine, shouldRead, type HyperFormState
 import { connectHyperForm } from "./hyperformConnect";
 import { goToPlace, plainPress } from "../lib/goPlace";
 import { goChat } from "../lib/place";
-import { replayActiveReview } from "../lib/replayActiveReview";
+import { openSavedHuddles, replayActiveReview } from "../lib/replayActiveReview";
 import { useChat } from "../chat/model";
 import { openNotice, seeAllNotices, useNotices as useChatNotices } from "../chat/notify";
 import { unseenCount } from "../chat/notifyLogic";
 import { setListFolded } from "../chat/pins";
 import { restOf } from "../chat/logic";
 import { NoticeList, placeHref, todayNotices, type TodayNotice } from "./TodayNotices";
+import { SavedHuddlesPicker } from "./SavedHuddlesPicker";
 import { ActiveGridsPanel, restoreReview, useActiveGrids } from "./ActiveGrids";
 import "./today.css";
 
@@ -302,12 +303,12 @@ export function Today({ user }: { user: UserInfo }) {
   const input = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
-    if (shared) return;
+    if (!caps.loaded || shared) return;
     void loadToday();
     void restoreConversation();
     const i = setInterval(() => document.hidden || void loadToday(), 60_000);
     return () => clearInterval(i);
-  }, [shared]);
+  }, [caps.loaded, shared]);
   // the person's HyperForm, read again on arrival when its last read is old (the server keeps it)
   useEffect(() => {
     if (shouldRead(t.today?.hyperform)) void readHyperForm();
@@ -405,7 +406,9 @@ export function Today({ user }: { user: UserInfo }) {
         ? active.some(g => g.review || g.previousReview)
           ? "Open a live Huddle or replay a saved exchange on the Grid timeline."
           : "Open an active Grid to watch a Huddle or join the conversation."
-        : "Start a Huddle in a Grid section to bring people and agents together.";
+        : caps.gridHuddleHistory
+          ? "Browse saved Huddles by Grid or start a new one in a section."
+          : "Start a Huddle in a Grid section to bring people and agents together.";
   } else if (t.heard !== null) {
     eyebrow = "Listening";
     line = t.heard || "I'm listening.";
@@ -500,6 +503,7 @@ export function Today({ user }: { user: UserInfo }) {
         {shared ? (
           <>
             {caps.activeGrids && <ActiveGridsPanel grids={active} onOpen={goToPlace} onReplay={replayActiveReview} onRestore={restoreReview} />}
+            {caps.gridHuddleHistory && <SavedHuddlesPicker openGrid={openSavedHuddles} />}
             {listed && <NoticeList {...inbox} empty="No new mentions or direct messages." />}
           </>
         ) : (

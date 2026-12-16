@@ -29,7 +29,7 @@ interface Marker {
 
 const FACE = 24;
 
-export function Lanes({ tl, rows = 0, names = true, axis = true, seek, markers = [], label, onPick, onLane, filter }: { onLane?: (lane: TimelineLane) => void; filter?: string; onPick?: (e: TimelineEvent) => void; tl: Timeline; rows?: 0 | 1 | 2; names?: boolean; axis?: boolean; seek: (t: number | null) => void; markers?: Marker[]; label: string }) {
+export function Lanes({ tl, rows = 0, names = true, axis = true, seek, markers = [], label, onPick, onLane, filter, onToggle }: { onToggle?: () => void; onLane?: (lane: TimelineLane) => void; filter?: string; onPick?: (e: TimelineEvent) => void; tl: Timeline; rows?: 0 | 1 | 2; names?: boolean; axis?: boolean; seek: (t: number | null) => void; markers?: Marker[]; label: string }) {
   const track = useRef<HTMLDivElement>(null);
   const canvas = useRef<HTMLCanvasElement>(null);
   const line = useRef<HTMLDivElement>(null);
@@ -255,7 +255,8 @@ export function Lanes({ tl, rows = 0, names = true, axis = true, seek, markers =
     else if (e.key === " ") {
       e.preventDefault();
       e.stopPropagation();
-      tl.head.toggle();
+      if (onToggle) onToggle();
+      else tl.head.toggle();
       return;
     } else return;
     e.preventDefault();

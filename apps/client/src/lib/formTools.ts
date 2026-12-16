@@ -8,6 +8,7 @@ import { useEffect, useSyncExternalStore } from "react";
 import { TOOL_H, TOOL_W, toolPorts, uid, VISION_NATIVE, visionPorts, type ToolCatalog, type ToolRunState, type ToolSpec } from "@foundation/protocol";
 import { FLOWFORM } from "../backend/line";
 import { getUi } from "../state/ui";
+import { fetchCapabilities, onCapabilities, type ServerCapabilities } from "./capabilities";
 import { api, SERVER } from "./api";
 import { addPanel, getState, type PanelMeta } from "../state/store";
 import { activeBoard } from "../sync/board";
@@ -18,10 +19,27 @@ let catalog: ToolCatalog | null = null;
 let loading: Promise<ToolCatalog> | null = null;
 const subs = new Set<() => void>();
 
+async function readCatalog(): Promise<ToolCatalog> {
+  if (!FLOWFORM) {
+    let caps = await fetchCapabilities();
+    // The capability store retries temporary errors. Do not probe the tool
+    // runner or cache an empty catalog while the server is still starting.
+    if (!caps.loaded) {
+      let off: (() => void) | undefined;
+      caps = await new Promise<ServerCapabilities>(resolve => {
+        off = onCapabilities(next => { if (next.loaded) resolve(next); });
+      });
+      off?.();
+    }
+    if (caps.grids === "sync") return { tools: [], reason: "Vision tools run on a full Foundation server." };
+  }
+  return api<ToolCatalog>("/api/tools/catalog");
+}
+
 /** the catalogue, read from the server once (it lists Vision's tools, or none and why) */
 export function loadFormTools(): Promise<ToolCatalog> {
   if (catalog) return Promise.resolve(catalog);
-  loading ??= api<ToolCatalog>("/api/tools/catalog")
+  loading ??= readCatalog()
     .then((c) => {
       catalog = c;
       for (const fn of subs) fn();

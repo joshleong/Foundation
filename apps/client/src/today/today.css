@@ -846,6 +846,41 @@ a.today-chip:not(:disabled):active {
 .today-state .today-row {
   grid-template-columns: 24px minmax(0, 1fr) auto;
 }
+/* Today reads one Grid's saved Huddles only after a person picks it. */
+.today-history .today-row {
+  align-items: center;
+  gap: var(--space-3);
+  border: 0;
+  background: var(--color-panel);
+  cursor: pointer;
+  text-align: start;
+}
+.today-history .today-row:is(:hover, :focus-visible, [aria-expanded="true"]) {
+  background: var(--color-raise);
+}
+.today-history .today-row svg {
+  justify-self: center;
+  color: var(--color-mist);
+}
+.today-history-list {
+  max-height: min(32dvh, 18rem);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: var(--space-1);
+}
+.today-history .today-field {
+  margin-bottom: var(--space-2);
+}
+.today-history .today-row-text {
+  overflow-wrap: anywhere;
+}
+.today-history .today-row-title {
+  color: var(--color-frost);
+}
+.today-history :is(.today-row, .today-replay):focus-visible {
+  outline: var(--ring-w) solid var(--color-pulse);
+  outline-offset: calc(-1 * var(--ring-w));
+}
 .today-active .today-row {
   align-items: center;
   gap: var(--space-3);

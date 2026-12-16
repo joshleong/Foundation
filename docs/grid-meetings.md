@@ -17,7 +17,13 @@ A shared server confirms each renewable seat every 25 seconds after checking acc
 
 Choose **Replay** to start at the last saved exchange on the Grid timeline. The Grid stays live and your camera and mic stay off. If you are already in a call, finish it before replaying. A natural local voice can read agent lines when available. Use **Show note on Grid** or **Show table on Grid** under a reply to see the current card without closing playback. A removed card can still be mentioned in the transcript.
 
-If the same Huddle starts a new call, **Replay earlier call** opens the last saved exchange from an earlier call on that card. The first save in the new call takes its place. The two calls stay separate on the Grid timeline. When nobody is in the Huddle, use the timeline directly. Both views draw from the 30 most recent saves on that Grid.
+If the same Huddle starts a new call, **Replay earlier call** opens the last saved exchange from an earlier call on that card. The first save in the new call takes its place. The two calls stay separate on the Grid timeline. Both views draw from the 30 most recent saves on that Grid.
+
+### Find a Huddle after everyone leaves
+
+1. In **Today**, open **Saved Huddles** and choose a Grid. If you have more than six Grids, type part of its name to narrow the list. You can choose any Grid you can read, including one with no saves.
+2. The Grid opens with its timeline paused. Choose **All** for the widest range. Look for the day, line count, linked cards and agent names to find a conversation. Select the call to read it, then press **Play**. You can also press **Space** with the timeline track focused.
+3. **Replay from the start** plays the earliest saved call in the visible range. **Skip pauses** shortens long gaps. Local voices can read the saved agent lines aloud. These voices are generated from text. Shared saves contain notes and links to the current cards, without camera footage or original audio.
 
 ### Send someone to the same card
 

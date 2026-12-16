@@ -77,6 +77,7 @@ import type { CompanyApp, CompanyGoal, FocusItem, Goal, Mood } from "../today/mo
 import { IS_NOTICE } from "../today/Today";
 import { NoticeList, todayNotices } from "../today/TodayNotices";
 import { TodayPanel, type TodayActions, type TodayPanelData } from "../today/TodayPanel";
+import { SavedHuddlesPicker } from "../today/SavedHuddlesPicker";
 import { ActiveGridsPanel } from "../today/ActiveGrids";
 import { BellButton } from "../chat/Bell";
 import type { Notice, Seen } from "../chat/notifyLogic";
@@ -197,6 +198,10 @@ function TodayDemo() {
             previousReview: { id: "recap_earlier", at: Date.now() - 90060000, savedAt: Date.now() - 90000000, replies: 8, cards: 3 } },
           { board: "layout", name: "Studio layout", portal: "pnl_layout", huddles: 1, devices: 1, agents: 0,
             restore: { id: "restore_wait", pending: true } },
+        ]} />
+        <SavedHuddlesPicker openGrid={() => {}} sample={[
+          { id: "studio", name: "Heat exchangers" }, { id: "samples", name: "Material samples", parent: "studio" },
+          { id: "layout", name: "Studio layout" }, { id: "review", name: "Prototype review and field notes" },
         ]} />
         <div data-design-today-panel>
           <TodayPanel data={SAMPLE_PANEL} actions={DEMO_ACTIONS} initialTab="today" />

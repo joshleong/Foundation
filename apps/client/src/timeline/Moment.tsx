@@ -67,11 +67,13 @@ export function Moment({ tl, seek, filter = "", compact = false, onReplay }: { t
   usePlayhead(tl.head, Math.max(1000, span / 240));
   const t = tl.head.t ?? tl.to;
   const events = tl.slice?.events ?? [];
-  const window = tl.saved ? span : Math.max(5 * 60_000, span / 24);
+  const window = Math.max(5 * 60_000, span / 24);
   const now = tl.head.t === null;
   const [limit, setLimit] = useState(12);
   useEffect(() => setLimit(12), [filter, tl.head, tl.range]);
-  const m = useMemo(() => momentAround(events, t, filter ? Infinity : window, now, limit), [events, t, window, now, filter, limit]);
+  // Saved history already holds at most 30 sessions overlapping the range. Narrow bands hide paging controls.
+  const m = useMemo(() => momentAround(events, t, tl.saved || filter ? Infinity : window, now, tl.saved ? Infinity : limit),
+    [events, t, window, now, filter, limit, tl.saved]);
   const activity = useMemo(() => {
     if (m.said.length || m.notes.length) return [];
     return aroundPlayhead(events, t).filter(e => {
