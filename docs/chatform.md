@@ -116,6 +116,8 @@ setChannelHuddle(channelId, state: ChatHuddleState | null): void
 
 ## 3. The place
 
+**Huddles on a Grid.** Before starting an open Huddle, press a silhouette to invite that person through ChatForm. Each invitation links to the Huddle on its Grid. Suggestions use the same order as the call tray, starting with recent pings on this device. A check marks an invited person. A private meeting uses its own invitation list. Open the shield in the bottom bar for access details or the gear for device choices. Mic, camera and transcription choices apply when you join.
+
 `#/chat` (place kind `chat`, `#/chat/<tab>/<channel id>`), a button beside Today in the top bar's left corner with an unread badge (mentions and DMs count; the roll-over says how many of each). ⌘K → *Open ChatForm*; Ctrl/⌘+K inside ChatForm is the quick switcher's field.
 
 Under the top bar, a strip like Settings': **ChatForm** and four tabs.

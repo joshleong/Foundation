@@ -15,8 +15,7 @@ import { MODEL_EXT, type HuddleLine, type HuddleState } from "@foundation/protoc
 import { IconLock, IconSend } from "../chat/Icons";
 import { Face } from "../components/Face";
 import { FLOWFORM } from "../backend/line";
-import { MeetingLobby, MeetingConnection } from "./MeetingLobby";
-import { DeviceChip } from "./DeviceChip";
+import { DesktopDownload, JoinControls, MeetingLobby, MeetingConnection } from "./MeetingLobby";
 import { MeetingReview, StopReview } from "./MeetingReview";
 import { InvitationStatus, TeamSectionCard } from "./MeetingReceipt";
 import { sharedHuddleLink } from "../lib/sharedMeeting";
@@ -383,7 +382,9 @@ function Portal({ panel, liveOnly }: { panel: PanelMeta; liveOnly: boolean }) {
         <span className="huddle-ctl-note">This huddle has ended. Its recordings and transcript are in the Archive.</span>
       ) : (
         <>
-          {grid && !review && !readOnly && <DeviceChip />}
+          {grid && !review && !readOnly && <JoinControls devices={devices} change={setDevices}
+            liveOnly={liveOnly} privateRoom={privateRoom}
+            access={!liveOnly || sharedLink ? () => setTab("schedule") : undefined} />}
           {!review && !readOnly && <button className="f-pill is-accent" onClick={() => void join()}>
             {isLive || privateRoom ? "Join" : "Start the huddle"}
           </button>}
@@ -428,14 +429,13 @@ function Portal({ panel, liveOnly }: { panel: PanelMeta; liveOnly: boolean }) {
             {[...view.lines].reverse().find((l) => l.source === "agent")?.text ?? "Preparing the agents’ voices…"}
           </div>}
           {readOnly && !isLive && <div className="huddle-portal">You can watch when someone starts the huddle.</div>}
-          {grid && !inThis && !review && !readOnly && view.status !== "error" && <MeetingLobby name={panel.name} me={me} devices={devices} change={setDevices}
-            compact={isLive} privateRoom={privateRoom} liveOnly={liveOnly}
+          {grid && !inThis && !review && !readOnly && view.status !== "error" && (isLive ? <DesktopDownload /> : <MeetingLobby name={panel.name} me={me}
+            privateRoom={privateRoom} liveOnly={liveOnly}
             previous={!liveOnly || (canSave && !privateRoom) ? () => setTab("archive") : undefined}
-            place={onScreen && !isLive && !privateRoom ? { board: boardId, portal: panel.id } : undefined}
-            access={!liveOnly || sharedLink ? () => setTab("schedule") : undefined}
+            place={onScreen && !privateRoom ? { board: boardId, portal: panel.id } : undefined}
             council={sharedHelpers ? () => void join(true) : !liveOnly ? () => setTab("review") : undefined}
-            invitation={!liveOnly && panel.meeting && onScreen && board && !board.isReadOnly && !isLive ?
-              <InvitationStatus board={boardId} portal={panel.id} open={() => setTab("schedule")} /> : undefined} />}
+            invitation={!liveOnly && panel.meeting && onScreen && board && !board.isReadOnly ?
+              <InvitationStatus board={boardId} portal={panel.id} open={() => setTab("schedule")} /> : undefined} />)}
           {grid && inThis && joined && view.status !== "error" && <MeetingConnection room={joined} view={view} />}
         </>
       ) : tab === "notes" ? (

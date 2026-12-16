@@ -5,6 +5,8 @@
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
 import { AnimatePresence, motion } from "motion/react";
 import { springs } from "@foundation/ui";
+import { IconPlus } from "../chat/Icons";
+import { MeetingGlyph } from "../panels/MeetingGlyph";
 import { leaveHuddle, useJoinedRoom, useRoom, type HuddleRoom, type RoomView } from "../lib/huddle";
 import { applySpeaker, onSpeaker } from "../lib/media";
 import { getState, requestSnap } from "../state/store";
@@ -16,7 +18,7 @@ import { useChat } from "../chat/model";
 import { reachable, recentPings, sendPing } from "../chat/ping";
 import { inviteRows, pingGroups, type PingRow } from "../chat/pingLogic";
 import { othersOn, useWhereabouts } from "../lib/whereabouts";
-import { CallVideo, LeaveGlyph, CamGlyph, CamOffGlyph, MicGlyph, MicOffGlyph, Portrait, ScreenGlyph } from "../panels/HuddleCall";
+import { CallVideo, LeaveGlyph, CamGlyph, CamOffGlyph, MicGlyph, MicOffGlyph, Portrait, ScreenGlyph, SeatSilhouette } from "../panels/HuddleCall";
 import "./huddleTray.css";
 
 // ---------------------------------------------------------------- the call's sound, here
@@ -232,7 +234,7 @@ export function CallTray(p: CallTrayProps) {
   );
 }
 
-export function InviteButtons({ invite }: { invite: CallTrayProps["invite"] }) {
+export function InviteButtons({ invite, seats = false }: { invite: CallTrayProps["invite"]; seats?: boolean }) {
   return <>
     {typeof invite === "string" ? (
       <span className="huddle-tray-note">{invite}</span>
@@ -244,20 +246,24 @@ export function InviteButtons({ invite }: { invite: CallTrayProps["invite"] }) {
           <button
             key={r.id}
             type="button"
-            className={"huddle-tray-person is-invite" + (done ? " is-invited" : "")}
-            aria-label={done ? `${r.name}: invited` : `Invite ${r.name}`}
-            data-tip={done ? `Invited: ${r.name} has a ping that links here` : `Invite ${r.name} (${r.detail})`}
+            className={(seats ? "meeting-seat" : "huddle-tray-person is-invite") + (done ? " is-invited" : "")}
+            aria-label={done ? `${r.name}: invited` : pending ? `Inviting ${r.name}` : `Invite ${r.name}`}
+            aria-busy={pending}
+            data-tip={done ? `Invited: ${r.name} has a ping that links here` : `Invite ${r.name} via ChatForm · ${r.detail}`}
             data-huddle-invite={r.id}
             disabled={done || pending}
             onClick={() => invite.onInvite(r)}
           >
-            <span className="huddle-tray-silhouette">
-              <Portrait name={r.name} size={36} />
+            <span className={seats ? "meeting-seat-image" : "huddle-tray-silhouette"}>
+              {seats ? <SeatSilhouette /> : <Portrait name={r.name} size={36} />}
               <span className="huddle-tray-badge" aria-hidden>
-                {pending ? "…" : done ? "✓" : "+"}
+                {pending ? "…" : done ? <MeetingGlyph name="check" /> : <IconPlus />}
               </span>
             </span>
-            <span className="huddle-tray-name">{pending ? "Sending…" : done ? "Invited" : first(r.name)}</span>
+            {seats ? <>
+              <span className="meeting-seat-name">{r.name}</span>
+              <span className="meeting-seat-detail">{pending ? "Sending…" : done ? "Invited" : r.detail.replace(/^worked here /, "Here ")}</span>
+            </> : <span className="huddle-tray-name">{pending ? "Sending…" : done ? "Invited" : first(r.name)}</span>}
           </button>
         );
       })

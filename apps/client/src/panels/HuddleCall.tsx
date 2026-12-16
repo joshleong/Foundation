@@ -101,9 +101,7 @@ export function CallStage({ view, me, inThis, listen, live = [], onScreen = true
         return (
           <div key={t.id} className={`huddle-tile${t.self ? " is-self" : ""}${t.camOff ? " is-cam-off" : ""}`} data-huddle-tile={t.self ? "self" : t.name}>
             {find ? <span className="meeting-silhouette">
-              <svg viewBox="0 0 96 96" preserveAspectRatio="xMidYMax" fill="currentColor" aria-hidden>
-                <path d="M48 5c-13 0-21 9-21 24s8 26 21 26 21-11 21-26S61 5 48 5ZM3 96c0-22 15-34 45-34s45 12 45 34Z" />
-              </svg>
+              <SeatSilhouette />
               <FindOnGrid name={t.self ? "my portal" : name} find={find} />
             </span> : t.stream && !t.camOff ? <CallVideo stream={t.stream} muted={t.self || inThis || !listen} /> : <Portrait name={t.name} color={t.color} size={sharer || cad ? 36 : 64} />}
             {!find && !t.self && !t.camOff && t.state !== "connected" && (
@@ -195,6 +193,12 @@ function AgentTile({ seat, character, mood, find, children }: {
       {children}
     </div>
   );
+}
+
+export function SeatSilhouette() {
+  return <svg viewBox="0 0 96 96" preserveAspectRatio="xMidYMax" fill="currentColor" aria-hidden>
+    <path d="M48 5c-13 0-21 9-21 24s8 26 21 26 21-11 21-26S61 5 48 5ZM3 96c0-22 15-34 45-34s45 12 45 34Z" />
+  </svg>;
 }
 
 /** a person's face when their camera is off: the character they wear, else their initials on their colour */

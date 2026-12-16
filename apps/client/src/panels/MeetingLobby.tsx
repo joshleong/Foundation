@@ -1,10 +1,13 @@
-import { useEffect, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import { InviteButtons, useInvite, type TrayInvite } from "../shell/HuddleTray";
 import { FLOWFORM } from "../backend/line";
 import { inDesktopApp } from "../backend/native";
 import { api } from "../lib/api";
 import { localWhisperAvailable } from "../lib/sharedVoice";
 import type { DeviceChoiceOnJoin, HuddleRoom, RoomView } from "../lib/huddle";
+import { MeetingDock } from "./MeetingStack";
+import { IconLock } from "../chat/Icons";
+import { DeviceChip } from "./DeviceChip";
 import { MeetingGlyph } from "./MeetingGlyph";
 import { canRelay } from "../lib/meetingRelay";
 import { CamGlyph, CamOffGlyph, MicGlyph, MicOffGlyph, Portrait } from "./HuddleCall";
@@ -40,31 +43,67 @@ type Place = { board: string; portal: string };
 function Suggestions({ board, portal }: Place) {
   const invite = useInvite(board, portal, []);
   if (typeof invite === "string" || !invite) return null;
-  return <InviteStrip invite={invite} />;
+  return <InviteGrid invite={invite} />;
 }
 
-function InviteStrip({ invite }: { invite: TrayInvite }) {
+function InviteGrid({ invite }: { invite: TrayInvite }) {
   return <div className="meeting-suggestions">
-    <div>Invite via ChatForm</div>
-    <div className="huddle-tray-people wheel-own" aria-label="Suggested people" role="group">
-      <InviteButtons invite={invite} />
+    <div className="meeting-suggestions-title">Invite via ChatForm</div>
+    <div className="meeting-people" aria-label="Suggested people" role="group">
+      <InviteButtons invite={invite} seats />
     </div>
   </div>;
 }
 
-export function MeetingLobby({ previous, council, access, place, invite, name, me, devices, change, compact = false, sample = false, privateRoom = false, invitation, liveOnly = false }: {
+export function MeetingLobby({ previous, council, place, invite, name, me, sample, privateRoom, invitation, liveOnly }: {
   liveOnly?: boolean;
   previous?: () => void;
   council?: () => void;
-  access?: () => void;
   place?: Place;
   invite?: TrayInvite;
-  name: string; me: string; devices: DeviceChoiceOnJoin; change: (v: DeviceChoiceOnJoin) => void; compact?: boolean; sample?: boolean; privateRoom?: boolean; invitation?: React.ReactNode;
+  name: string;
+  me: string;
+  sample?: boolean;
+  privateRoom?: boolean;
+  invitation?: React.ReactNode;
 }) {
+  return <div className="meeting-lobby wheel-own">
+    <div className="meeting-lobby-content">
+      <div className="meeting-identity">
+        <Portrait name={me} size={40} />
+        <div>
+          <strong className="meeting-title">{name}</strong>
+          <p>Joining as {me}</p>
+          {invitation}
+        </div>
+      </div>
+      {!privateRoom && (invite ? <InviteGrid invite={invite} /> : place && <Suggestions {...place} />)}
+      <div className="meeting-quick" role="group" aria-label="Huddle options">
+        {council && <button className="f-pill is-agent" onClick={council} data-tip={liveOnly ?
+          "Start with mic and camera off, then choose agents" : "Set up an agent review"}>
+          <MeetingGlyph name="review" />{liveOnly ? "Start with agents" : "Set up review"}</button>}
+        {previous && <button className="f-pill" onClick={previous}><MeetingGlyph name="clock" />Previous huddles</button>}
+        {!sample && <DesktopDownload />}
+      </div>
+    </div>
+  </div>;
+}
+
+type Setup = {
+  devices: DeviceChoiceOnJoin;
+  change: (v: DeviceChoiceOnJoin) => void;
+  liveOnly?: boolean;
+  privateRoom?: boolean;
+  access?: () => void;
+  sample?: boolean;
+};
+
+export function JoinControls({ devices, change, liveOnly, privateRoom, access, sample = false }: Setup) {
   const camera = useAccess("camera", sample);
   const mic = useAccess("microphone", sample);
   const permission = (state: PermissionState | undefined, enabled: boolean) =>
-    state === "denied" ? "Blocked" : !enabled ? "Off" : state === "prompt" ? "Ask on join" : "On";
+    !enabled ? "Off" : state === "denied" ? "Blocked" : state === "prompt" ? "Ask on join" :
+      state === "granted" ? "Allowed" : "Check on join";
   const [whisper, setWhisper] = useState(sample);
   useEffect(() => {
     if (sample) return;
@@ -80,73 +119,109 @@ export function MeetingLobby({ previous, council, access, place, invite, name, m
       change({ ...devices, transcription: "whisper" });
   }, [whisper, devices, change, liveOnly]);
   const mode = devices.transcription ?? (liveOnly ? "off" : "browser");
-  const speech = !devices.mic ? "Paused while muted." :
-    mode === "whisper" ? (liveOnly ? "English on this computer. Only text goes to notes." : "Runs on the Foundation host.") :
-    mode === "off" ? "You can still type notes." : "Your browser may send speech off-device.";
+  const speech = mode === "off" ? "You can still type notes." : !devices.mic ? "Transcription pauses while muted." :
+    mode === "whisper" ? (liveOnly ? "Whisper runs on this computer. Only text goes to notes." : "Whisper runs on the Foundation host.") :
+    "Your browser may send speech off-device.";
+  const modeName = mode === "off" ? "Off" : mode === "whisper" ? "Whisper" : "Browser";
 
-  return (
-    <div className={"meeting-lobby wheel-own" + (compact ? " is-compact" : "")}>
-      {!compact && <div className="meeting-identity">
-        <Portrait name={me} size={48} />
-        <div>
-          <strong className="meeting-title">{name}</strong>
-          <p>Joining as {me}</p>
-          {invitation}
+  const visibility = privateRoom ? "Invite only" : "Grid access";
+  const blocked = (devices.cam && camera === "denied") || (devices.mic && mic === "denied");
+  const [open, setOpen] = useState(false);
+  const panel = useId();
+  const trigger = useRef<HTMLButtonElement>(null);
+  const group = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (!open) return;
+    const away = (event: Event) => {
+      if (!group.current?.contains(event.target as Node)) setOpen(false);
+    };
+    const close = (event: KeyboardEvent) => {
+      if (event.key !== "Escape") return;
+      event.stopPropagation();
+      event.preventDefault();
+      setOpen(false);
+      trigger.current?.focus({ preventScroll: true });
+    };
+    window.addEventListener("keydown", close, true);
+    document.addEventListener("pointerdown", away, true);
+    document.addEventListener("focusin", away, true);
+    return () => {
+      window.removeEventListener("keydown", close, true);
+      document.removeEventListener("pointerdown", away, true);
+      document.removeEventListener("focusin", away, true);
+    };
+  }, [open]);
+
+  return <div className="meeting-devices" role="group" aria-label="Devices when joining">
+    <div className="huddle-ctl-anchor" ref={group}>
+      <button type="button" className="huddle-ctl meeting-access" aria-label={visibility}
+        ref={trigger} aria-expanded={open} aria-controls={open ? panel : undefined}
+        data-tip={visibility + " · Huddle permissions"} onClick={() => setOpen(!open)}>
+        {privateRoom ? <IconLock size={16} /> : <MeetingGlyph name="access" />}
+        <span>{visibility}</span>
+      </button>
+      {open && <div className="meeting-actions-sheet meeting-permissions wheel-own" role="group" aria-label="Huddle permissions" id={panel}>
+        <div className="meeting-info">
+          <strong>{visibility}</strong>
+          <span>{privateRoom ? "Only invited people can join." : liveOnly ? "Grid members can watch. Editors can join. Save notes before leaving." : "Anyone on this Grid can watch and join."}</span>
         </div>
+        <div className="meeting-permission-list">
+          <span>Microphone</span><b>{permission(mic, devices.mic)}</b>
+          <span>Camera</span><b>{permission(camera, devices.cam)}</b>
+          <span>Transcription</span><b>{modeName}</b>
+        </div>
+        <p>{blocked ? "Allow blocked devices in site or system settings, or turn them off to join." : "Your camera and microphone stay off until you join."} {speech}</p>
+        {access && <button type="button" onClick={access}>
+          <MeetingGlyph name="calendar" />{liveOnly ? "Share and schedule" : "Meeting settings"}<MeetingGlyph name="next" />
+        </button>}
       </div>}
-      {!compact && !privateRoom && (invite ? <InviteStrip invite={invite} /> : place && <Suggestions {...place} />)}
-      <div className="meeting-devices" role="group" aria-label="Devices when joining">
-        <button className="meeting-option" aria-label={devices.mic ? "Mic on" : "Mic off"}
-          aria-pressed={devices.mic} onClick={() => change({ ...devices, mic: !devices.mic })}>
-          {devices.mic ? <MicGlyph /> : <MicOffGlyph />}
-          <span>Mic <em>{permission(mic, devices.mic)}</em></span>
-          <span className="meeting-switch" aria-hidden />
-        </button>
-        <button className="meeting-option" aria-label={devices.cam ? "Camera on" : "Camera off"}
-          aria-pressed={devices.cam} onClick={() => change({ ...devices, cam: !devices.cam })}>
-          {devices.cam ? <CamGlyph /> : <CamOffGlyph />}
-          <span>Camera <em>{permission(camera, devices.cam)}</em></span>
-          <span className="meeting-switch" aria-hidden />
-        </button>
-      </div>
-      {((devices.cam && camera === "denied") || (devices.mic && mic === "denied")) &&
-        <p role="status">Allow the blocked device in site or system settings, or turn it off to join.</p>}
-      <label className="meeting-option meeting-transcription">
-          <MeetingGlyph name="transcript" />
-          <span>Transcription<small>{speech}</small></span>
-          <select className="meeting-topics" aria-label="Transcription" value={mode}
-            onChange={(e) => change({ ...devices, transcription: e.target.value as DeviceChoiceOnJoin["transcription"] })}>
-            {(!liveOnly || whisper || mode === "whisper") && <option value="whisper" disabled={!whisper}>{liveOnly ? "Local Whisper · English" : "Whisper · English"}</option>}
-            <option value="browser">Browser</option>
-            <option value="off">Off</option>
-          </select>
-      </label>
-      {!compact && <div className="meeting-quick" role="group" aria-label="Huddle options">
-        {access && <button className="f-pill" onClick={access}><MeetingGlyph name="access" />
-          {privateRoom ? "Invite only" : "Grid access"}</button>}
-        {council && <button className="f-pill is-agent" onClick={council} data-tip={liveOnly ?
-          "Start with mic and camera off, then choose agents" : "Set up an agent review"}>
-          <MeetingGlyph name="review" />{liveOnly ? "Start with agents" : "Set up review"}</button>}
-        {previous && <button className="f-pill" onClick={previous}><MeetingGlyph name="clock" />Previous huddles</button>}
-      </div>}
-      <p className="meeting-access">
-        <span>{liveOnly ? "Grid members can watch. Editors can join. Save notes before leaving." : privateRoom ? "Only invited people can join." : "Anyone on this grid can watch and join."}{compact && devices.mic && " " + speech}</span>
-        {!sample && <DesktopDownload />}
-      </p>
     </div>
-  );
+    <button type="button" className={"huddle-ctl" + (!devices.mic || mic === "denied" ? " is-off" : "")}
+      aria-label={!devices.mic ? "Mic off" : mic === "denied" ? "Mic blocked" : "Mic on"} aria-pressed={devices.mic}
+      data-tip={"Microphone · " + permission(mic, devices.mic)}
+      onClick={() => change({ ...devices, mic: !devices.mic })}>
+      {devices.mic ? <MicGlyph /> : <MicOffGlyph />}
+      {devices.mic && mic === "denied" && <span className="meeting-blocked" role="status" aria-label="Microphone blocked">!</span>}
+    </button>
+    <button type="button" className={"huddle-ctl" + (!devices.cam || camera === "denied" ? " is-off" : "")}
+      aria-label={!devices.cam ? "Camera off" : camera === "denied" ? "Camera blocked" : "Camera on"} aria-pressed={devices.cam}
+      data-tip={"Camera · " + permission(camera, devices.cam)}
+      onClick={() => change({ ...devices, cam: !devices.cam })}>
+      {devices.cam ? <CamGlyph /> : <CamOffGlyph />}
+      {devices.cam && camera === "denied" && <span className="meeting-blocked" role="status" aria-label="Camera blocked">!</span>}
+    </button>
+    <label className={"huddle-ctl meeting-transcription" + (mode !== "off" ? " is-on" : "")}
+      data-tip={"Transcription · " + modeName + " · " + speech}>
+      <MeetingGlyph name="transcript" />
+      <select aria-label="Transcription" value={mode}
+        onChange={e => change({ ...devices, transcription: e.target.value as DeviceChoiceOnJoin["transcription"] })}>
+        {(!liveOnly || whisper || mode === "whisper") && <option value="whisper" disabled={!whisper}>{liveOnly ? "Local Whisper · English" : "Whisper · English"}</option>}
+        <option value="browser">Browser · may send speech off device</option>
+        <option value="off">Off</option>
+      </select>
+    </label>
+    <DeviceChip sample={sample} />
+  </div>;
 }
 
 export function LobbySpecimen() {
   const [devices, change] = useState<DeviceChoiceOnJoin>({ mic: false, cam: true });
   const [invited, setInvited] = useState(new Set(["1"]));
-  return <div className="meeting-example meeting-example-lobby">
-    <MeetingLobby name="Airform design review" me="Ada Lovelace" devices={devices} change={change} sample
-      previous={() => {}} council={() => {}} access={() => {}} liveOnly invite={{
-        rows: ["Kai Moreno", "Ivo Sato", "Lea Okafor", "Noa Berg"].map((name, i) =>
-          ({ id: String(i), name, kind: "person", detail: "here now" })),
-        invited, onInvite: r => setInvited(new Set(invited).add(r.id)),
-      }} />
+  const name = "Airform design review";
+  return <div className="meeting-stack-sample meeting-example-lobby">
+    <div className="huddle-body meeting-room meeting-stack">
+      <MeetingLobby name={name} me="Ada Lovelace" sample
+        previous={() => {}} council={() => {}} liveOnly invite={{
+          rows: ["Kai Moreno", "Ivo Sato", "Lea Okafor", "Noa Berg", "Mina Chen", "Paz Luna"].map((name, i) =>
+            ({ id: String(i), name, kind: "person", detail: ["pinged 5m ago", "made this", "here now", "worked here yesterday", "online", "in ChatForm"][i] })),
+          invited, onInvite: r => setInvited(new Set(invited).add(r.id)),
+        }} />
+      <MeetingDock name={name} page="room" open={() => {}} canEdit said={0} liveOnly
+        status={<span className="huddle-status"><span className="f-dot" />Quiet</span>}>
+        <JoinControls devices={devices} change={change} liveOnly sample />
+        <button className="f-pill is-accent" disabled>Start the huddle</button>
+      </MeetingDock>
+    </div>
   </div>;
 }
 
