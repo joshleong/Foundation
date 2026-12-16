@@ -124,6 +124,7 @@ test("pan a large grid with cameras and a shared screen, away and back without l
     }
     await page.bringToFront();
     const stage = page.locator(portal + " .huddle-stage");
+    const returnToCall = page.locator("[data-huddle-tray]").getByRole("button", { name: "Go to Design review", exact: true });
     const images = stage.locator("video");
     const playing = async (count: number) => expect.poll(() => images.evaluateAll((vs: HTMLVideoElement[]) =>
       vs.filter(v => v.videoWidth && !v.paused && v.currentTime > 0).length), { timeout: 15000 }).toBe(count);
@@ -156,7 +157,7 @@ test("pan a large grid with cameras and a shared screen, away and back without l
         expect(trace.travelled).toBeGreaterThan(250);
         expect.soft(trace.p95).toBeLessThanOrEqual(34);
       }
-      await page.getByRole("button", { name: "Back to the huddle" }).click();
+      await returnToCall.click();
       await page.waitForTimeout(1300);
     }
     const sound = page.locator("[data-huddle-audio]");
@@ -183,7 +184,7 @@ test("pan a large grid with cameras and a shared screen, away and back without l
     await oldVideo.dispose();
     const before = await time();
     await expect.poll(time).toBeGreaterThan(before + 0.25);
-    await page.getByRole("button", { name: "Back to the huddle" }).click();
+    await returnToCall.click();
     await expect(stage).toBeInViewport();
     await playing(3);
     expect(await track()).toBe(idBefore);
