@@ -2,11 +2,18 @@
  * A card from the grid, put down on a table's cell (2026-12-09, Josh: "allow for the dragging of objects in there").
  * The cell takes what the card says, live where it can: a note's words and a card's status as a formula that reads
  * the card by its name (engine/gridRefs.ts), so the cell follows the card; another table as a reference to its first
- * cell; a picture as the picture. Nothing about the card changes, and the card stays where it was.
+ * cell. Those cards stay where they were. A picture is the exception: it moves into the cell, and its card goes
+ * (2026-12-14, Josh: "when you move an image into the table it copies, it should just move it in there").
  */
 import { IMG_PREFIX } from "../engine/workbook";
 import { quoteName } from "../sheets/sheetOps";
 import { getState } from "../state/store";
+
+/** a picture card whose file the cell can hold itself: dropped on a cell, it moves there rather than being read */
+export function movesIntoCell(id: string): boolean {
+  const media = getState().media[id];
+  return !!media && media.media === "image" && !media.stack?.length && /^(\/files\/|data:image\/)/.test(media.src);
+}
 
 /** what a card becomes in a cell, or null when it has nothing a cell can hold */
 export function cardCellRaw(id: string): string | null {

@@ -162,15 +162,21 @@ export function road(corners: P[], avoid: Rect[] = [], keep: { start?: number; e
     const prev = out[out.length - 1];
     const b = pts[i];
     const n = pts[i + 1];
-    const lin = Math.hypot(b.x - prev.x, b.y - prev.y) - (i === 1 ? (keep.start ?? 0) : 0);
+    const incoming = Math.hypot(b.x - prev.x, b.y - prev.y);
+    const lin = incoming - (i === 1 ? (keep.start ?? 0) : 0);
     const nextLen = run(i);
     const lout = i === last ? nextLen - (keep.end ?? 0) : nextLen - Math.max(0, Math.min(reach(i + 1), nextLen / 2));
-    const ux = (b.x - prev.x) / (Math.hypot(b.x - prev.x, b.y - prev.y) || 1);
-    const uy = (b.y - prev.y) / (Math.hypot(b.x - prev.x, b.y - prev.y) || 1);
+    const ux = (b.x - prev.x) / (incoming || 1);
+    const uy = (b.y - prev.y) / (incoming || 1);
     const vx = (n.x - b.x) / (nextLen || 1);
     const vy = (n.y - b.y) / (nextLen || 1);
     const cut = (k: number) => [{ x: b.x - ux * k, y: b.y - uy * k }, { x: b.x + vx * k, y: b.y + vy * k }] as const;
-    const clear = (k: number) => !avoid.some((r) => segmentOverlap(cut(k)[0], cut(k)[1], r) > 0.5);
+    // The proposed diagonal is the same for every card in this pass.
+    const clear = (k: number) => {
+      const [p, q] = cut(k);
+      for (const r of avoid) if (segmentOverlap(p, q, r) > 0.5) return false;
+      return true;
+    };
     let k = Math.min(max, lin, lout);
     if (k > CHAMFER && !clear(k)) {
       // the longest diagonal that stays out of every card, to within a pixel or two
@@ -326,29 +332,31 @@ const SOFT_COST = 3; // per px of road inside a card's padding
 
 /** Length of segment p→q inside the interior of r (Liang–Barsky clip, strict). */
 export function segmentOverlap(p: P, q: P, r: Rect): number {
+  // Most candidate segments miss the card on at least one axis. An edge
+  // alone has zero interior length, so reject it before allocating clips.
+  if ((p.x <= r.x && q.x <= r.x) || (p.x >= r.x + r.w && q.x >= r.x + r.w) ||
+      (p.y <= r.y && q.y <= r.y) || (p.y >= r.y + r.h && q.y >= r.y + r.h)) return 0;
   const dx = q.x - p.x;
   const dy = q.y - p.y;
   let t0 = 0;
   let t1 = 1;
-  const edges: Array<[number, number]> = [
-    [-dx, p.x - r.x],
-    [dx, r.x + r.w - p.x],
-    [-dy, p.y - r.y],
-    [dy, r.y + r.h - p.y],
-  ];
-  for (const [pp, qq] of edges) {
-    if (Math.abs(pp) < 1e-9) {
-      if (qq <= 0) return 0;
-      continue;
-    }
-    const t = qq / pp;
-    if (pp < 0) {
-      if (t > t1) return 0;
-      if (t > t0) t0 = t;
-    } else {
-      if (t < t0) return 0;
-      if (t < t1) t1 = t;
-    }
+  // Intersect the two axis intervals in place. The innermost loop calls this
+  // for every segment against every nearby obstacle and its margin.
+  if (Math.abs(dx) < 1e-9) {
+    if (p.x <= r.x || p.x >= r.x + r.w) return 0;
+  } else {
+    const left = (r.x - p.x) / dx;
+    const right = (r.x + r.w - p.x) / dx;
+    t0 = Math.max(t0, dx > 0 ? left : right);
+    t1 = Math.min(t1, dx > 0 ? right : left);
+  }
+  if (Math.abs(dy) < 1e-9) {
+    if (p.y <= r.y || p.y >= r.y + r.h) return 0;
+  } else {
+    const top = (r.y - p.y) / dy;
+    const bottom = (r.y + r.h - p.y) / dy;
+    t0 = Math.max(t0, dy > 0 ? top : bottom);
+    t1 = Math.min(t1, dy > 0 ? bottom : top);
   }
   return t1 - t0 > 1e-6 ? (t1 - t0) * Math.hypot(dx, dy) : 0;
 }
@@ -394,14 +402,16 @@ const pad = (r: Rect, d: number): Rect => ({ x: r.x - d, y: r.y - d, w: r.w + 2 
  * through (the two end cards only past the leads), and a light one for
  * brushing a card's padding.
  */
-function cost(pts: P[], raw: Rect[], ends: Rect[]) {
+function cost(pts: P[], raw: Rect[], padded: Rect[], ends: Rect[], best: number) {
   let total = length(pts) + (pts.length - 2) * CORNER_COST;
   for (let i = 1; i < pts.length; i++) {
     const p = pts[i - 1];
     const q = pts[i];
-    for (const r of raw) {
-      if (segmentOverlap(p, q, r) > 0.5) total += HIT_COST;
-      else total += segmentOverlap(p, q, pad(r, AVOID_PAD)) * SOFT_COST;
+    // All remaining penalties are non-negative. Ties keep the earlier road.
+    if (total >= best) return total;
+    for (let j = 0; j < raw.length; j++) {
+      if (segmentOverlap(p, q, raw[j]) > 0.5) total += HIT_COST;
+      else total += segmentOverlap(p, q, padded[j]) * SOFT_COST;
     }
     if (i > 1 && i < pts.length - 1) for (const r of ends) if (segmentOverlap(p, q, r) > 0.5) total += HIT_COST;
   }
@@ -486,9 +496,10 @@ export function routeAvoiding(a: P, b: P, opts: AvoidOpts = {}): P[] {
         candidates.push(road([a, { x: x1, y: a.y }, { x: xa + off, y: a.y }, { x: xa + off, y: yc + off }, { x: xb - off, y: yc + off }, { x: xb - off, y: b.y }, { x: x2, y: b.y }, b], all, keep));
 
   let best = base;
-  let bestCost = cost(base, raw, ends);
+  const padded = raw.map(r => pad(r, AVOID_PAD));
+  let bestCost = Infinity;
   for (const c of candidates) {
-    const k = cost(c, raw, ends);
+    const k = cost(c, raw, padded, ends, bestCost);
     if (k < bestCost) {
       best = c;
       bestCost = k;
@@ -570,7 +581,9 @@ export function routeSides(a: P, sa: Side, b: P, sb: Side, opts: AvoidOpts = {})
     mids.push(horizontal(sa) ? [{ x: outer(sa, L1.x, L2.x), y: L1.y }, { x: outer(sa, L1.x, L2.x), y: L2.y }] : [{ x: L1.x, y: outer(sa, L1.y, L2.y) }, { x: L2.x, y: outer(sa, L1.y, L2.y) }]);
   }
   const ends = [opts.src, opts.dst].filter((r): r is Rect => Boolean(r));
-  const avoid = [...(opts.obstacles ?? []), ...ends];
+  const raw = opts.obstacles ?? [];
+  const padded = raw.map(r => pad(r, AVOID_PAD));
+  const avoid = [...raw, ...ends];
   const dot = (p: P, q: P, n: P) => (q.x - p.x) * n.x + (q.y - p.y) * n.y;
   let best: P[] | null = null;
   let bestCost = Infinity;
@@ -582,7 +595,7 @@ export function routeSides(a: P, sa: Side, b: P, sb: Side, opts: AvoidOpts = {})
     if (i1 >= 0 && skeleton[i1 + 1] && dot(skeleton[i1], skeleton[i1 + 1], na) < -0.5) continue;
     if (i2 > 0 && dot(skeleton[i2 - 1], skeleton[i2], nb) > 0.5) continue;
     const pts = road(skeleton, avoid, { start: LEAD / 2, end: LEAD / 2 });
-    const k = cost(pts, opts.obstacles ?? [], ends);
+    const k = cost(pts, raw, padded, ends, bestCost);
     if (k < bestCost) {
       best = pts;
       bestCost = k;

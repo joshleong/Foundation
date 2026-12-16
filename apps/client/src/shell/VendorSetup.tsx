@@ -5,16 +5,15 @@
  *
  * 2026-12-09 (Josh: "I added a real-gemini key to the gemini agent and it rejected it, the error should have a card
  * first of all that is dismissible"): a refused key is a guide card picked by the server's code (lib/keyGuides.ts),
- * with what to do next; a stored key is a card that points at the model. Where a key is made and the other ways of
- * running the vendor are the add panel's "Other ways" (AddAgent.tsx).
+ * with what to do next. The key link lives by its field. A stored key points to the model or back to voice.
  */
 
 import { useEffect, useRef, useState } from "react";
 import { toast } from "../state/ui";
 import { openExternal } from "../utils/media";
-import { forgetVendorKey, refreshVendors, storeVendorKey, vendorModels, type VendorId, type VendorState } from "../lib/vendorAgents";
+import { forgetVendorKey, refreshVendors, storeVendorKey, useVendors, vendorModels, type VendorId, type VendorState } from "../lib/vendorAgents";
 import { errorGuide, guideForKeyError, type KeyError } from "../lib/keyGuides";
-import { OlderCard, Readiness } from "./AgentSetup";
+import { ApiKeyForm, OlderCard, Readiness } from "./AgentSetup";
 import { GuideCard } from "./GuideCard";
 
 /** what the server said of a key, kept as its words, its code and its status: never the key */
@@ -23,13 +22,33 @@ const keyError = (e: unknown): KeyError => {
   return { message: typeof x.message === "string" ? x.message : String(e), ...(typeof x.code === "string" ? { code: x.code } : {}), ...(typeof x.status === "number" ? { status: x.status } : {}) };
 };
 
+type VoiceSetup = { onStored: () => void; onBusy: (busy: boolean) => void };
+
+/** Voice reuses the server's OpenAI key. Replacement and removal stay in agent settings. */
+export function VoiceOpenAISetup(props: VoiceSetup) {
+  const { list, loaded, older } = useVendors();
+  const vendor = list.find((v) => v.vendor === "openai");
+  useEffect(() => {
+    void refreshVendors();
+  }, []);
+  return (
+    <div data-voice-openai>
+      {vendor ? <VendorKey vendor={vendor} admin voice={props} /> : <VendorUnavailable loaded={loaded} older={older} />}
+    </div>
+  );
+}
+
+function VendorUnavailable({ loaded, older }: { loaded: boolean; older: boolean }) {
+  if (!loaded) return <p className="add-note" role="status">Checking connections…</p>;
+  if (older) return <OlderCard body="Update or restart the Foundation server to connect this provider." />;
+  return <GuideCard guide={{ tone: "error", title: "Couldn't load the connection", body: "Check your connection to Foundation and try again.", action: { label: "Try again", onPress: () => void refreshVendors() } }} />;
+}
+
 /**
  * The key: stored (••••last4, Replace, Forget…) or a password field (and Amazon's region) to store one.
  * `onNext` (the add flow) is where a just-stored key points: the step that picks the model.
  */
-export function VendorKey({ vendor, admin, onNext }: { vendor: VendorState; admin: boolean; onNext?: () => void }) {
-  const [key, setKey] = useState("");
-  const [region, setRegion] = useState(vendor.region ?? "");
+export function VendorKey({ vendor, admin, onNext, voice }: { vendor: VendorState; admin: boolean; onNext?: () => void; voice?: VoiceSetup }) {
   const [busy, setBusy] = useState<"store" | "forget" | null>(null);
   const [error, setError] = useState<(KeyError & { forgetting?: boolean }) | null>(null);
   const [replacing, setReplacing] = useState(false);
@@ -48,28 +67,35 @@ export function VendorKey({ vendor, admin, onNext }: { vendor: VendorState; admi
         <p className="way-fine">Only an admin stores or replaces the key.</p>
       </div>
     );
-  const store = async () => {
-    const k = key.trim();
-    if (!k || busy) return;
-    // the field is emptied before the answer comes back: the key lives in this page for one request, never longer
-    setKey("");
+  if (voice && !busy && (vendor.configured || fresh))
+    return (
+      <p className="add-note">
+        An OpenAI key is already stored. <button type="button" className="setup-link" onClick={voice.onStored}>Refresh voice access</button>
+      </p>
+    );
+
+  const store = async (key: string, region?: string) => {
+    if (busy || (voice && vendor.configured)) return;
+    voice?.onBusy(true);
     setBusy("store");
     setError(null);
     setFresh(false);
     try {
-      await storeVendorKey(vendor.vendor, k, vendor.region !== undefined ? region.trim() || undefined : undefined);
+      await storeVendorKey(vendor.vendor, key, region);
       toast(`The ${vendor.company} key is stored`, "ok");
       setReplacing(false);
       setFresh(true);
+      voice?.onStored();
     } catch (e) {
       setError(keyError(e));
     } finally {
       setBusy(null);
+      voice?.onBusy(false);
     }
   };
   return (
-    <div className="setup-key" data-setup-key={vendor.configured && !replacing ? "stored" : "form"} data-vendor-key={vendor.vendor}>
-      {vendor.configured && !replacing ? (
+    <div className="setup-key" data-setup-key={!voice && vendor.configured && !replacing ? "stored" : "form"} data-vendor-key={vendor.vendor}>
+      {!voice && vendor.configured && !replacing ? (
         <>
           <div className="setup-key-row">
             <span className="setup-key-stored">
@@ -116,36 +142,17 @@ export function VendorKey({ vendor, admin, onNext }: { vendor: VendorState; admi
           )}
         </>
       ) : (
-        <form
-          className="setup-key-form"
-          onSubmit={(e) => {
-            e.preventDefault();
-            void store();
-          }}
-          onKeyDown={(e) => e.stopPropagation()}
-        >
-          <label className="t3-field">
-            <span>API key</span>
-            <input ref={field} type="password" autoComplete="off" spellCheck={false} value={key} onChange={(e) => setKey(e.target.value)} placeholder={vendor.keyHint} aria-label={`${vendor.company} API key`} data-setup-key-input />
-          </label>
-          {vendor.region !== undefined && (
-            <label className="t3-field">
-              <span>Region</span>
-              <input autoComplete="off" spellCheck={false} value={region} onChange={(e) => setRegion(e.target.value)} placeholder="us-east-1" aria-label="AWS region" data-setup-region />
-            </label>
-          )}
-          <span className="setup-key-acts">
-            {replacing && (
-              <button type="button" className="crew-row-btn" onClick={() => (setError(null), setReplacing(false))}>
-                Cancel
-              </button>
-            )}
-            <button type="submit" className="f-pill is-accent" disabled={!key.trim() || busy === "store"} data-setup-key-store>
-              {busy === "store" ? `Checking with ${vendor.company}…` : "Check and store"}
-            </button>
-          </span>
-          <p className="way-fine">The server checks it with {vendor.company} before keeping it, encrypted. It is never shown again, only its last four.</p>
-        </form>
+        <ApiKeyForm
+          company={vendor.company}
+          keyPage={vendor.keyPage}
+          uses={vendor.vendor === "openai" ? "voice previews and ChatGPT seats" : `${vendor.label} seats`}
+          hint={vendor.keyHint}
+          region={vendor.region}
+          checking={busy === "store"}
+          onStore={store}
+          onCancel={replacing ? () => (setError(null), setReplacing(false)) : undefined}
+          inputRef={field}
+        />
       )}
       {error && (
         // the card's own root is the alert and carries the hook; what was typed is not in it (the field was emptied before the answer)
@@ -209,15 +216,15 @@ export function VendorModelPicker({ vendor, value, onPick }: { vendor: VendorSta
 
 /** the connect step's main path for one vendor: how it stands, and its key (the model is the step after) */
 export function VendorConnect({ id, vendor, ready, admin, seatModel, onNext }: { id: VendorId; vendor: VendorState | undefined; ready: boolean; admin: boolean; seatModel: string | null; onNext?: () => void }) {
+  const { loaded, older } = useVendors();
   useEffect(() => {
     void refreshVendors();
   }, [id]);
-  if (!vendor) return <OlderCard body="It runs no models from other labs yet. Restart the server, or update the app, to add one." />;
+  if (!vendor) return <VendorUnavailable loaded={loaded} older={older} />;
   return (
     <div className="add-vendor" data-add-vendor={id}>
-      <Readiness ok={ready} warn={false} words={ready ? `Ready: ${vendor.company}'s API, on Foundation's key (${seatModel ?? vendor.model})` : `No ${vendor.company} key yet`} attr={`vendor-${id}`} />
+      <Readiness ok={ready} warn={false} words={ready ? `Ready · ${vendor.company} API · ${seatModel ?? vendor.model}` : vendor.configured ? `Checking the ${vendor.company} connection…` : `No ${vendor.company} key yet`} attr={`vendor-${id}`} />
       <div className="add-field">
-        <span className="add-label">{vendor.configured ? `The ${vendor.company} key` : `Paste a ${vendor.company} key`}</span>
         <VendorKey vendor={vendor} admin={admin} onNext={onNext} />
       </div>
     </div>

@@ -4,6 +4,11 @@ One Foundation server that everyone signs in to: the same boards, the same ChatF
 
 Built and checked on 2026-11-20 against a local copy of this exact setup with a stand-in Google (`docs/evidence/2026-11-20_hosted/`). **It has not met a real domain, a real certificate or a real Google client yet**: those are the three things below that only a person can bring.
 
+> **Three ways to one shared server** (2026-12-14). (1) The team's server on Vercel shares grids and ChatForm only:
+> [`docs/shared-grids.md`](shared-grids.md). Built and tested locally, not deployed. (2) A full Foundation server on
+> HyperForm: "On HyperForm" below, not built. (3) A full Foundation server on the tailnet (Office, Cloud): "On the
+> tailnet" below, built, never started.
+
 ## What you get
 
 ```
@@ -192,3 +197,33 @@ These run on the server's own computer, which here is the hosted machine, not an
 ## Checking a change to this setup
 
 `apps/client/e2e/hosted-chat.spec.ts` runs the full hosted ChatForm check in real browsers (cookie browser + desktop bearer window, `#general`, DM, thread, reaction, cached image, unread badges, offline drop & catch-up, hosted 403 tool boundaries, and Admin People role management; evidence in `docs/evidence/2026-11-21_images-hosted-chat/`). `docs/evidence/2026-11-20_hosted/` holds the Caddy TLS compose check (`compose.check.yml` + `check.mjs`). Server tests live in `apps/server/test/hosted-signin.test.ts` and `apps/server/test/hosted-features.test.ts`.
+
+## On HyperForm
+
+Not built; what it would take (2026-12-14). HyperForm runs a container from a Dockerfile with a volume, which is
+what Foundation's server is (`deploy/Dockerfile`, the image `deploy/compose.yml` runs): Node, one SQLite file and
+the file archive under `/data`. So this is the full server, agents and all, unlike the Vercel one.
+
+- **One instance, one volume.** The server keeps grids in memory and SQLite on disk: it must never run as two
+  replicas, and its volume must survive a deploy. Back it up as "Backups" above says.
+- **Its address and sign-in.** A HyperForm app address is behind HyperForm's own sign-in by default; the desktop
+  app and agents (`/mcp`) can't pass that. The service needs public access with Foundation's Google sign-in as the
+  fence, which is an access decision for a person, plus a Google OAuth client whose redirect is that address
+  (`FOUNDATION_PUBLIC_URL`, `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, `FOUNDATION_ALLOWLIST`, `FOUNDATION_ADMIN_EMAILS`).
+- **WebSockets** must pass through HyperForm's proxy without an idle cut shorter than the 30 s heartbeat.
+- **Seeding** is `scripts/seed-server.mjs --snapshot-only` here and a copy into the volume there; that script's
+  container steps are written for the tailnet compose and would need a HyperForm path.
+- Then add it to the app's list (`VITE_FOUNDATION_SERVERS`, or `COMPANY_SERVERS_DEFAULT` in
+  `apps/client/src/server/model.ts`).
+
+A HyperForm project named `foundation-staging` exists; nothing in this repository describes or deploys it, so
+whose it is and what it runs is a question for a person before anything is put there.
+
+## What remains for the tailnet servers
+
+"On the tailnet" above is built and was never started. Each of these is a person's: the two machines (the office
+computer; `deploy/gcp-vm.sh` for the cloud one) on the **company** tailnet with HTTPS certificates on; a Tailscale
+auth key for each (`TS_AUTHKEY` in `deploy/tailnet.env`, never committed); a Google OAuth client with both names as
+redirects; then `docker compose -f deploy/compose.tailnet.yml up -d` and `scripts/seed-server.mjs`. Every
+teammate's computer must be on that same tailnet: a computer on another tailnet can't reach them, and the app's
+server panel then says "can't reach (on Tailscale?)".

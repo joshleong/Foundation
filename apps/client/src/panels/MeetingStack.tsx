@@ -19,6 +19,7 @@ type DockProps = {
   status: ReactNode;
   when?: string;
   privateRoom?: boolean;
+  liveOnly?: boolean;
   canEdit: boolean;
   canReview?: boolean;
   said: number;
@@ -53,7 +54,7 @@ export function MeetingStackSpecimen() {
 }
 
 /** Keep people and their immediate call controls on the grid. The rest opens from the pill. */
-export function MeetingDock({ portal, name, page, open, status, when, privateRoom, canEdit, canReview, said, children }: DockProps) {
+export function MeetingDock({ portal, name, page, open, status, when, privateRoom, liveOnly, canEdit, canReview, said, children }: DockProps) {
   const [expanded, expand] = useState(false);
   const id = useId();
   const trigger = useRef<HTMLButtonElement>(null);
@@ -106,6 +107,7 @@ export function MeetingDock({ portal, name, page, open, status, when, privateRoo
           <strong>{name}</strong>
           {when && <span>{when}</span>}
           <span>{privateRoom ? "Invite only" : "Open to this grid"}</span>
+          {liveOnly && <span>Notes last until the huddle ends.</span>}
         </div>
         {transcript && <button type="button" onClick={() => {
           close();
@@ -114,8 +116,8 @@ export function MeetingDock({ portal, name, page, open, status, when, privateRoo
         <button type="button" onClick={() => select("notes")}>
           <IconEdit />{transcript ? "Notes" : "Notes and transcript"}{said > 0 && <span>{said}</span>}
         </button>
-        <button type="button" onClick={() => select("archive")}><MeetingGlyph name="clock" />Archive</button>
-        {canEdit && <>
+        {!liveOnly && <button type="button" onClick={() => select("archive")}><MeetingGlyph name="clock" />Archive</button>}
+        {canEdit && !liveOnly && <>
           {canReview && <button type="button" onClick={() => select("review")}><MeetingGlyph name="review" />Agent review</button>}
           <button type="button" onClick={() => select("schedule")}><MeetingGlyph name="calendar" />Schedule</button>
           {portal ? <MeetingShare portal={portal} /> : <button type="button" disabled><IconLink />Copy link</button>}

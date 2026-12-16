@@ -33,6 +33,10 @@
 import { useEffect, useMemo, useState } from "react";
 import { api } from "../lib/api";
 import { FLOWFORM } from "../backend/line";
+import { useCapabilities } from "../lib/capabilities";
+import { isPageKind, useGrids } from "../lib/grids";
+import { placeOf } from "../lib/place";
+import { useActiveBoard } from "./Presence";
 import { refreshAvailable, useAvailable, type OfferedAgent } from "../lib/agentsAvailable";
 import { claudeModels, refreshClaude, useClaude, type ClaudeModel, type ClaudeStatus } from "../lib/claudeAgents";
 import { GRID_PLACE, postAgent, usePosted, type AvailableAgent } from "../lib/posted";
@@ -50,6 +54,7 @@ import { T3AddForm, type T3Agent, type T3Local, type T3Preset } from "./AgentsPa
 import { ClaudeKey, ClaudeModelPicker, Federation, McpConnect, OlderCard, Readiness, wayState, type ClaudeWayId } from "./AgentSetup";
 import { VendorConnect, VendorModelPicker } from "./VendorSetup";
 import { GuideCard } from "./GuideCard";
+import { AgentServers, COUNCIL_UPDATE, LOCAL_CLAUDE, SharedAgentForm } from "./SharedAgentForm";
 import { refreshVendors, useVendors, type VendorId } from "../lib/vendorAgents";
 import type { CouncilRole } from "@foundation/protocol";
 import { RolePicker } from "../characters/CouncilSession";
@@ -310,6 +315,31 @@ export function KindList({ kind, words, onPick }: { kind: KindId | null; words: 
   );
 }
 
+/** A ready seat still needs an explicit Add. Voice decisions are separate from the six council choices. */
+export function AssistantStart({ place, ready, onJev, children, mcp }: {
+  place: string;
+  ready?: { name: string; review: () => void };
+  onJev?: () => void;
+  children: React.ReactNode;
+  mcp?: React.ReactNode;
+}) {
+  return (
+    <>
+      <div className="setup-start">
+        <p className="add-lede">Choose an agent for the council of <b>{place}</b>.</p>
+        {ready && <button type="button" className="f-pill" onClick={ready.review} data-add-ready>Review {ready.name}</button>}
+        {onJev && (
+          <p className="add-note setup-start-voice">
+            <button type="button" className="setup-link" onClick={onJev} data-add-jev>Set up Jev</button> for voice commands on this grid or desktop.
+          </p>
+        )}
+      </div>
+      {children}
+      {mcp && <div className="setup-start">{mcp}</div>}
+    </>
+  );
+}
+
 /** the head of a kind's own page: its mark, its name, where it runs and who pays, and the way back to the grid */
 export function KindHead({ kind, what, onChange }: { kind: KindId; what?: string; onChange?: () => void }) {
   const k = KINDS.find((x) => x.id === kind)!;
@@ -420,28 +450,67 @@ export function StepFoot({ why, onBack, onNext, children }: { why?: string; onBa
 }
 
 /** the council the panel was opened for, kept while the panel is open even once the council is put away */
-function useAddScope(): CouncilScope | null {
+function useAddPlace() {
   const live = useCouncilOpen();
   const [kept, setKept] = useState<CouncilScope | null>(live);
   useEffect(() => {
     if (live) setKept(live);
   }, [live]);
-  return live ?? kept;
+  const scope = live ?? kept;
+  const sectionId = scope?.kind === "section" ? scope.id : null;
+  const place = sectionId ?? GRID_PLACE;
+  const placeName = sectionId ? (getState().allSections[sectionId]?.name ?? "this section") : "this grid";
+  return { sectionId, place, placeName };
 }
 
 export function AddAgent({ onDone }: { onDone(): void }) {
+  const caps = useCapabilities();
+  const target = useAddPlace();
+  if (!FLOWFORM && !caps.loaded) return <p className="agents-empty" role="status">Checking the server…</p>;
+  if (FLOWFORM || caps.grids !== "sync") return <LocalAddAgent target={target} onDone={onDone} />;
+  if (!caps.gridCouncil) return (
+    <div className="add-agent" data-add-agent>
+      <p className="add-lede">{COUNCIL_UPDATE}</p>
+      <p className="add-note">{LOCAL_CLAUDE}</p>
+      <div><AgentServers /></div>
+    </div>
+  );
+  return <SharedAddAgent key={`${activeBoard()?.boardId}/${target.place}`} target={target} onDone={onDone} />;
+}
+
+type AddProps = { target: ReturnType<typeof useAddPlace>; onDone(): void };
+
+function SharedAddAgent({ target: { place, placeName }, onDone }: AddProps) {
+  const { role } = useUi();
+  const { agents, loaded } = useAvailable();
+  if (role === "viewer") return <p className="agents-empty">Viewers can see this council. An editor can add agents.</p>;
+  if (!loaded) return <p className="agents-empty" role="status">Loading providers…</p>;
+  if (!agents.length) return <GuideCard guide={{ tone: "error", title: "Couldn’t load providers", body: "Check your connection to the shared server.", action: { label: "Try again", onPress: () => void refreshAvailable() } }} />;
+  return (
+    <SharedAgentForm
+      place={place}
+      placeName={placeName}
+      providers={agents}
+      onAdd={async (agent, details) => {
+        const seat = await postAgent(place, agent, undefined, details);
+        if (!seat) throw new Error("Open the grid and try again.");
+        toast(`${seat.alias ?? seat.name} joined the council of ${placeName}.`, "agent");
+        onDone();
+      }}
+    />
+  );
+}
+
+function LocalAddAgent({ target: { sectionId, place, placeName }, onDone }: AddProps) {
   const ui = useUi();
+  const board = useActiveBoard();
+  const grid = useGrids().find((g) => g.id === board?.boardId);
   const { agents, t3, host } = useAvailable();
   const claude = useClaude();
   const vendors = useVendors();
   const posted = usePosted();
   const roster = useRoster();
   const ready = readyCharacters(roster);
-  const scope = useAddScope();
-  const st = getState();
-  const sectionId = scope?.kind === "section" ? scope.id : null;
-  const place = sectionId ?? GRID_PLACE;
-  const placeName = sectionId ? (st.allSections[sectionId]?.name ?? "this section") : "this grid";
   const here = new Set((posted[place] ?? []).map((p) => p.key));
   const takenNames = new Set(Object.values(posted).flatMap((l) => l.map((p) => (p.alias ?? p.name).toLowerCase())));
   const admin = ui.role === "admin";
@@ -457,7 +526,7 @@ export function AddAgent({ onDone }: { onDone(): void }) {
   // Gemini on a Google Cloud project: the card that says it isn't built
   const [gcpOpen, setGcpOpen] = useState(false);
   const [avatar, setAvatar] = useState<string | null>(null);
-  const [session, setSession] = useState(true);
+  const [sessionKey, setSessionKey] = useState<string | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
   const [presets, setPresets] = useState<Record<string, T3Preset>>({});
   const [local, setLocal] = useState<T3Local | null>(null);
@@ -502,6 +571,7 @@ export function AddAgent({ onDone }: { onDone(): void }) {
   // T3's own agent for this one, even one it has switched off (it isn't offered as available until it's on)
   const t3Agent: T3Agent | undefined = kind !== "t3" || !tk ? undefined : found?.key.startsWith("t3:") ? host?.agents.find((a) => `t3:${a.id}` === found.key) : host?.agents.find((a) => a.driver === T3_DRIVER[tk.id]);
   const t3On = t3 === "running";
+  const session = found?.key === sessionKey;
   const connected = !!found && found.ready;
   const picked = ready.find((c) => c.id === avatar) ?? defaultAvatar(ready, roster.avatars);
   const needsForm = kind === "t3" && !!tk && (t3Way === "key" || t3Way === "local") && !found && t3On;
@@ -586,6 +656,7 @@ export function AddAgent({ onDone }: { onDone(): void }) {
     setKind(id);
     setStepPick(null);
     setFar(0);
+    setSessionKey(null);
     setFormError(null);
     setSeatModel(null);
     setGcpOpen(false);
@@ -608,7 +679,7 @@ export function AddAgent({ onDone }: { onDone(): void }) {
         ? !vendors.loaded
           ? "Asking the server…"
           : !vendor
-            ? "The server is older than this app"
+            ? vendors.older ? "The server is older than this app" : "Check the connection to Foundation"
             : vendor.configured
               ? (found?.why ?? `Checking the ${vendor.company} key…`)
               : `Store a ${vendor.company} key first`
@@ -693,7 +764,6 @@ export function AddAgent({ onDone }: { onDone(): void }) {
           {head}
           {line}
           <div className="add-field">
-            <span className="add-label">{status?.api.configured ? "The Anthropic key" : "Paste an Anthropic key"}</span>
             <ClaudeKey api={status?.api ?? null} admin={admin} onNext={() => go("model")} />
           </div>
         </>
@@ -871,7 +941,7 @@ export function AddAgent({ onDone }: { onDone(): void }) {
       };
     };
     if (kind === "claude") {
-      if (claudeWay === "api" && !older) rows.push(keyRow("https://console.anthropic.com/settings/keys"));
+      if (claudeWay === "api" && !older && connected) rows.push(keyRow("https://console.anthropic.com/settings/keys"));
       for (const w of CLAUDE_WAYS) {
         if (w.id === claudeWay) continue;
         const o = CLAUDE_OTHER[w.id];
@@ -881,7 +951,7 @@ export function AddAgent({ onDone }: { onDone(): void }) {
       // no T3 row here: nothing under Claude says T3 (Josh, 2026-11-24). A Claude in a T3 session is the T3 kind's own page
       rows.push({ id: "mcp", glyph: <PlugGlyph />, name: "Using Claude Code yourself?", line: "It connects as an MCP client and acts as you.", attr: "data-add-mcp-link", onPress: () => setMcpOpen(true) });
     } else if (vendorId) {
-      if (vendor) rows.push(keyRow(vendor.keyPage));
+      if (vendor && connected) rows.push(keyRow(vendor.keyPage));
       if (vendorId === "gemini") rows.push({ id: "gcp", glyph: <CloudGlyph />, name: "Use a Google Cloud project instead", line: "Vertex AI or workload identity. Not built in Foundation yet.", onPress: () => setGcpOpen(true) });
       rows.push(t3Row());
     }
@@ -952,7 +1022,11 @@ export function AddAgent({ onDone }: { onDone(): void }) {
     return (
       <div className="add-final">
         <p className="add-note">
-          It joins the council of <b>{placeName}</b>. Adding it starts nothing by itself: it sits there until it's spoken to.
+          <b>{found?.name}</b> joins the council of <b>{placeName}</b>. {session ? "Adding it will start a session and ask it to read the grid." : "It waits until someone asks."}
+        </p>
+        <p className="add-note">
+          {kind === "claude" ? claudeTitle : vendor ? (seatModelPick ?? vendor.model) : found?.service}
+          {picked && <> · {picked.name}</>}
         </p>
         {found && here.has(found.key) && (
           <p className="add-note" data-add-again-note>
@@ -977,9 +1051,9 @@ export function AddAgent({ onDone }: { onDone(): void }) {
         </div>
         {found?.key.startsWith("t3:") && (
           <label className="add-check">
-            <input type="checkbox" checked={session} onChange={(e) => setSession(e.target.checked)} />
+            <input type="checkbox" checked={session} onChange={(e) => setSessionKey(e.target.checked ? found.key : null)} />
             <span>
-              Open its own session in {sectionId ? placeName : "the first section"} (it reads the grid once, on {found.where === "local" ? "this computer" : "its plan"})
+              Start a session in {sectionId ? placeName : "the first section"} and ask it to read the grid once. {found.where === "local" ? "It runs on this computer." : "Your provider may charge for this request."}
             </span>
           </label>
         )}
@@ -1008,16 +1082,40 @@ export function AddAgent({ onDone }: { onDone(): void }) {
         : { ok: false, words: t3 === "starting" ? "T3 is starting" : "T3 is off" };
   };
 
-  if (!kind || !step)
+  if (!kind || !step) {
+    const review = (id: KindId) => {
+      pickKind(id);
+      setStepPick("name");
+    };
+    const unused = (a?: AvailableAgent) => a?.ready && !here.has(a.key);
+    const firstReady = () => {
+      for (const way of CLAUDE_WAYS) {
+        if (unused(claudeAgentFor(way.id, agents, older))) return { name: "Claude", review: () => { setClaudeWay(way.id); review("claude"); } };
+      }
+      for (const id of VENDOR_KINDS) {
+        const a = agents.find((x) => x.key === `api:${id}`);
+        if (a && unused(a)) return { name: a.name, review: () => review(id) };
+      }
+      if (t3On) for (const program of T3_KINDS) {
+        const way = program.ways.find((w) => unused(t3AgentFor(program, w.id, agents)));
+        if (way) return { name: `${program.label} in T3`, review: () => { setT3Pick(program.id); setT3Way(way.id); review("t3"); } };
+      }
+    };
+    const onJev = !FLOWFORM && board?.user.role === "admin" && grid && !isPageKind(grid.kind) && placeOf(window.location.hash).kind === "grid" && !ui.presenting ? () => {
+      if (activeBoard() !== board || !document.querySelector(".shell.is-place-grid [data-hud-right]")) {
+        toast("Return to an open grid to set up Jev.", "warn");
+        return;
+      }
+      setUi({ voice: { board: board.boardId, words: "", provider: "jev" } });
+    } : undefined;
     return (
       <div className="add-agent" data-add-agent data-add-place={place}>
-        <p className="add-lede">
-          An agent for the council of <b>{placeName}</b>. Adding it starts nothing by itself: it sits there until it's spoken to. {!mcpOpen && mcpLink}
-        </p>
-        {mcpOpen && <McpConnect onClose={() => setMcpOpen(false)} />}
-        <KindList kind={kind} words={kindWords} onPick={pickKind} />
+        <AssistantStart place={placeName} ready={firstReady()} onJev={onJev} mcp={mcpOpen ? <McpConnect onClose={() => setMcpOpen(false)} /> : mcpLink}>
+          <KindList kind={kind} words={kindWords} onPick={pickKind} />
+        </AssistantStart>
       </div>
     );
+  }
 
   const last = current === steps.length - 1;
   const serverRuns = kind === "claude" || kind === "t3" ? undefined : runsOf(`api:${kind}`);
@@ -1031,7 +1129,7 @@ export function AddAgent({ onDone }: { onDone(): void }) {
       <StepFoot why={last ? (found ? undefined : "Nothing to add yet") : step.met ? undefined : (step.why ?? "This step isn't done yet")} onBack={() => (current === 0 ? pickKind(null) : go(steps[current - 1].id))} onNext={() => go(steps[current + 1].id)}>
         {last && (
           <button type="button" className="f-pill is-accent" disabled={!found || busy === "add"} onClick={() => void add()} data-add-submit>
-            {busy === "add" ? "Adding…" : `${found && here.has(found.key) ? "Add another" : "Add"} ${found?.name ?? "it"}`}
+            {busy === "add" ? "Adding…" : session ? "Add and ask" : `${found && here.has(found.key) ? "Add another" : "Add"} ${found?.name ?? "it"}`}
           </button>
         )}
       </StepFoot>

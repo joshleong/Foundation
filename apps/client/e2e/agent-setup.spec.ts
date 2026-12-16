@@ -396,9 +396,11 @@ test("day and night, at 260, 400 and 560 px; Settings → Agents; #/design", asy
     await p.screenshot({ path: `${SHOTS}/setup-15_settings-agents-${day}.png`, fullPage: true });
     // #/design → Agent setup (tall enough that a row of specimens fits the window)
     await p.setViewportSize({ width: 1440, height: 1600 });
-    await p.goto("/#/design");
+    await p.goto("/?rafshim#/design/agents");
     const demo = p.locator('[data-design-section="Agent setup"]');
     await demo.scrollIntoViewIfNeeded();
+    await expect(demo.locator("[data-design-shared-add] [data-add-submit]")).toHaveCount(3);
+    await expect(demo.locator("[data-design-shared-council] [data-shared-place]")).toHaveCount(2);
     await expect(demo.locator("[data-add-way]")).toHaveCount(9);
     // 2026-12-09: the kind grid, the step index in two states, and a guide card of each tone
     await expect(demo.locator("[data-add-index]")).toHaveCount(2);

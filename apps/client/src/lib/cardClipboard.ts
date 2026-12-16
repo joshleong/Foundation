@@ -36,9 +36,9 @@
 import { parseYouTube } from "./youtube";
 import { openUrlAsPanel } from "../shell/CommandBar";
 import { activeBoard } from "../sync/board";
-import { getObject, getState, leafSection, putCards, sectionAtWorld, sectionById, sectionCardRect, sectionFit, uid, CONTENT_PAD, SECTION_HEADER, type AnyObject } from "../state/store";
+import { getObject, getState, leafSection, putCards, sectionAtWorld, sectionById, sectionCardRect, sectionFit, uid, CONTENT_PAD, SECTION_HEADER, type AnyObject, type MediaMeta } from "../state/store";
 import { getUi, toast } from "../state/ui";
-import { workbook } from "../engine/workbook";
+import { IMG_PREFIX, workbook } from "../engine/workbook";
 import { clipOf, markerOf, parseMarker, pasteCards, type Clip, type ClipCard } from "../state/cardClip";
 import { clipActs, kindWord, removeCard } from "../components/cardMenu";
 import { gridPointAt } from "./ingest";
@@ -155,7 +155,48 @@ function aimOf(t: EventTarget | null): EventTarget | null {
 }
 
 /** the type the marker rides in beside the plain text (WebKit and Chrome keep a page's own types for its origin) */
-const MARKER_TYPE = "application/x-foundation-cards";
+export const MARKER_TYPE = "application/x-foundation-cards";
+
+/**
+ * A picture copied out of a table's cell (2026-12-14, Josh: "be copyable so that I can copy an image and paste it in a
+ * table cell or in the section again"): held as a picture card, so ⌘V on the grid puts it in a section as one, while
+ * the cell's own text (`img::…`) goes beside it for another cell. Returns the marker for the OS clipboard.
+ */
+export function holdPicture(name: string, src: string, size: { w: number; h: number }): string {
+  const scale = Math.min(1, 560 / size.w, 460 / size.h);
+  const card: MediaMeta = {
+    id: "",
+    sectionId: "",
+    name,
+    x: 0,
+    y: 0,
+    w: Math.max(180, Math.round(size.w * scale)),
+    h: Math.max(120, Math.round(size.h * scale)),
+    src,
+    media: "image",
+    autoplay: false,
+    muted: true,
+    float: false,
+    bornAt: Date.now(),
+  };
+  const clip: Clip = { n: Date.now(), board: activeBoard()?.boardId ?? "", cards: [{ kind: "media", card }] };
+  held = clip;
+  superseded = false;
+  rounds = 0;
+  lastWords = null;
+  store(clip);
+  return markerOf(clip.n);
+}
+
+/** a copied picture card, as a table's cell holds it (`img::<name>::<src>`), when one picture is what's held under that marker */
+export function heldPictureRaw(marker: string | null | undefined): string | null {
+  const n = parseMarker(marker);
+  const clip = n === null ? null : clipFor(n);
+  const one = clip?.cards.length === 1 ? clip.cards[0] : null;
+  if (one?.kind !== "media" || one.card.media !== "image" || !/^(\/files\/|data:image\/)/.test(one.card.src)) return null;
+  if (clip!.board && clip!.board !== (activeBoard()?.boardId ?? "")) return null; // its file is that grid's
+  return `${IMG_PREFIX}${one.card.name.replace(/::/g, ":") || "picture"}::${one.card.src}`;
+}
 
 /** copy the selected card into Foundation's clipboard; the marker and the words to put on the OS clipboard, or null */
 function copySelected(cut: boolean): { marker: string; words: string } | null {

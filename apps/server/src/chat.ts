@@ -1764,7 +1764,7 @@ export function placeFrom(user: UserInfo, raw: unknown): ChatPlace {
   return place;
 }
 
-const channelNameFor = (c: ChatChannel, user: UserInfo) => (c.kind === "open" || c.kind === "private" ? `#${c.name}` : chatTitle(c, user.id) || "Direct message");
+export const channelNameFor = (c: ChatChannel, user: UserInfo) => (c.kind === "open" || c.kind === "private" ? `#${c.name}` : chatTitle(c, user.id) || "Direct message");
 
 /**
  * Pass a card or a message on to several conversations at once (ChatShareRequest), each posted as if this party

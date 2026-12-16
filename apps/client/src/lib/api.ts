@@ -199,6 +199,7 @@ export async function inviteSignIn(body: { code: string } | { email: string; sho
 }
 /** sign out: this device also forgets who you are and the board copies it kept for offline */
 export async function logout() {
+  if (typeof window !== "undefined") window.dispatchEvent(new Event("foundation-signout"));
   try {
     localStorage.removeItem(ME_KEY);
     localStorage.removeItem("foundation-boards");

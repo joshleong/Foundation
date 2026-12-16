@@ -61,19 +61,36 @@ test("only a server a person started and didn't stop starts again with the app",
   assert.equal(startsAtLaunch("other", true, false), null);
 });
 
-test("the company's servers: Office and Cloud on the tailnet by default; a build's own list when it's good", async () => {
+test("the company's servers: the team's on Vercel, then Office and Cloud on the tailnet by default; a build's own list when it's good", async () => {
   const { companyServers, COMPANY_SERVERS_DEFAULT } = await import("../src/server/model");
   assert.deepEqual(
     companyServers(undefined).map((c) => [c.id, c.url]),
     [
+      ["team", "https://foundation-chatserver.vercel.app"],
       ["office", "https://foundation-office.tailb45fad.ts.net"],
       ["cloud", "https://foundation-cloud.tailb45fad.ts.net"],
     ],
   );
+  // the team's server is the one ChatForm is already on: as the Foundation server, ChatForm rides its sign-in
+  const { FORM_CHAT_SERVER, isRemoteChat } = await import("../src/chat/serverLogic");
+  assert.equal(COMPANY_SERVERS_DEFAULT[0].url, FORM_CHAT_SERVER.origin);
+  assert.equal(isRemoteChat(FORM_CHAT_SERVER.origin, COMPANY_SERVERS_DEFAULT[0].url), false);
   assert.equal(companyServers(""), COMPANY_SERVERS_DEFAULT);
   assert.equal(companyServers("not json"), COMPANY_SERVERS_DEFAULT);
   assert.equal(companyServers("{}"), COMPANY_SERVERS_DEFAULT);
   const own = companyServers(JSON.stringify([{ name: "Lab", url: "https://lab.example.com/x/" }, { name: "Plain", url: "http://10.0.0.5:4410" }, { url: "https://nameless.example.com" }]));
   assert.deepEqual(own, [{ id: "lab", name: "Lab", url: "https://lab.example.com", about: "" }], "https only, an origin, a name each");
   assert.equal(companyServers(JSON.stringify([{ name: "x", url: "javascript:alert(1)" }])), COMPANY_SERVERS_DEFAULT);
+});
+
+test("a company server is offered for grids on its own word, not because something answered", async () => {
+  const { companyReachOf } = await import("../src/server/model");
+  // the team's server as it answered before it shared grids: reachable, and not a place for grids
+  assert.equal(companyReachOf({ ok: true, server: "chatform-rust", serves: ["chat"] }, true), "nogrids");
+  assert.equal(companyReachOf({ ok: true, server: "chatform-rust" }, true), "nogrids");
+  assert.equal(companyReachOf({ ok: true, server: "chatform-rust", serves: ["chat", "grids"] }, true), "up");
+  // a Foundation server's own health, or one this page may not read: as before
+  assert.equal(companyReachOf({ ok: true }, true), "up");
+  assert.equal(companyReachOf(null, true), "up");
+  assert.equal(companyReachOf(null, false), "down");
 });

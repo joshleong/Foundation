@@ -1,0 +1,35 @@
+Two Chromium clients on separate loopback Rust servers with one disposable Postgres database.
+The camera and microphone tracks come from Chromium test devices.
+
+Separate accounts
+Ada huddle ticket 200
+Kai huddle ticket 200
+Watch-only preview before joining
+Kai huddle ticket 200
+Audio and video both ways
+Camera off and back on
+Ada huddle ticket 200
+New socket, same video and audio after disconnect
+Live notes reached the other client
+Remote portal restored on Grid
+Kai huddle ticket 200
+Grid cleared after both left
+
+One account on two devices
+Ada huddle ticket 200
+Ada huddle ticket 200
+Second sign-in under the same account, live zoomed-out preview
+Watch-only preview before joining
+Ada huddle ticket 200
+Other-device audio muted by default, Listen toggles it
+Audio and video both ways
+Camera off and back on
+Ada huddle ticket 200
+Ada huddle ticket 200
+Same peer IDs and continuous media after five minutes (wall time)
+Ada huddle ticket 200
+New socket, same video and audio after disconnect
+Live notes reached the other client
+Remote portal restored on Grid
+Ada huddle ticket 200
+Grid cleared after both left

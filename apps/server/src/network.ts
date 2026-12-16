@@ -432,6 +432,7 @@ function buildPage(by: UserInfo) {
 export const LOCAL_ONLY: Array<[string | null, RegExp, string]> = [
   [null, /^\/api\/host-terminal$/, "The built-in terminal"],
   [null, /^\/api\/host-browser$/, "The built-in browser"],
+  [null, /^\/api\/boards\/[^/]+\/voice(\/|$)/, "Voice controls on this computer"],
   [null, /^\/api\/places(\/|$)/, "Folders on this computer (Places)"],
   [null, /^\/api\/vision\/modelform(\/|$)/, "Vision's Model Library on this computer"],
   [null, /^\/api\/chat\/attach\/place$/, "Attaching from a folder on this computer"],
@@ -544,7 +545,7 @@ function shortCode(): string {
 }
 
 /** an admin, in person, at this computer (the front door has already checked the computer) */
-function requireAdminHere(req: Req, what: string): UserInfo {
+export function requireAdminHere(req: Req, what: string): UserInfo {
   const u = requirePerson(req, what);
   if (u.role !== "admin") throw new HttpError(403, `${what} is for an admin.`);
   if (!isLocalRequest(req)) throw new HttpError(403, `${what} works only at the computer this server runs on.`);

@@ -23,13 +23,13 @@ fn asset(mime: &'static str, body: &'static str) -> Response {
 }
 
 pub async fn client() -> Response {
-    asset("text/javascript; charset=utf-8", include_str!("sectionClient.js"))
+    asset("text/javascript; charset=utf-8", concat!(include_str!("sectionClient.js"), "\n", include_str!("transcriptScroll.js")))
 }
 pub async fn peer() -> Response {
     asset("text/javascript; charset=utf-8", include_str!("sectionPeer.js"))
 }
 pub async fn css() -> Response {
-    asset("text/css; charset=utf-8", include_str!("section.css"))
+    asset("text/css; charset=utf-8", concat!(include_str!("section.css"), "\n", include_str!("transcriptScroll.css")))
 }
 pub async fn tokens() -> Response {
     asset("text/css; charset=utf-8", include_str!("sectionTokens.css"))

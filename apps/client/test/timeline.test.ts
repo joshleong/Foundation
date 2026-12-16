@@ -6,6 +6,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import type { TimelineEvent } from "@foundation/protocol";
+import { aroundPlayhead, chipOverlays, matchingEvents, messageSource, timelineOptions } from "../src/timeline/logic";
 import { clampT, densityLevels, faceOverlays, FACE_LANES, hitMark, hitOverlay, madeGlyph, madeOverlays, stepEvent, layoutLanes, LEAD, marksOf, MAX_UNKNOWN, MIN_SPAN, momentAround, openingRange, playRate, rangeBounds, rangeClipped, RANGE_MS, sampleAt, sectionMoment, spanWords, stepMs, tickLabel, tOf, ticks, whenWords, xOf } from "../src/timeline/logic";
 
 const NOW = Date.UTC(2026, 10, 25, 14, 0);
@@ -173,6 +174,55 @@ test("a section follows the grid until its own bar is scrubbed, then keeps its o
   assert.deepEqual(sectionMoment({ gridOpen: true, gridT: null, sectionOpen: true, sectionT: null, detached: true }), { t: null, source: null }, "detached at now is now");
   assert.deepEqual(sectionMoment({ gridOpen: false, gridT: null, sectionOpen: true, sectionT: T, detached: false }), { t: T, source: "section" }, "alone, its own");
   assert.deepEqual(sectionMoment({ gridOpen: false, gridT: null, sectionOpen: false, sectionT: null, detached: false }), { t: null, source: null });
+});
+
+test("channels use the reader's message references, never words inferred from an old event or a withheld answer", () => {
+  const message = (id: string) => ev("chat.message", NOW, {
+    ref: { type: "chat", within: id, id: "m" }, data: { body: "ready", channelName: "Kai", seq: 8, root: "question" },
+  });
+  const a = message("a"), b = message("b");
+  const hidden = { ...message("hidden"), withheld: "Only the author sees it" };
+  const old = ev("chat.message", NOW, { text: "wrote in #old", ref: { type: "chat", id: "m", within: "old" } });
+  const work = ev("agent.run", NOW);
+  const events = [a, b, hidden, old, work];
+  assert.deepEqual(messageSource(a), { channel: "a", name: "Kai", at: 8, thread: "question" });
+  assert.deepEqual(timelineOptions(events), { lanes: ["agents", "chat"], channels: [["a", "Kai"], ["b", "Kai"]] });
+  assert.deepEqual(matchingEvents(events, "channel:b"), [b]);
+  assert.deepEqual(matchingEvents(events, "channel:hidden"), []);
+  assert.deepEqual(matchingEvents(events, "agents"), [work]);
+  assert.equal(matchingEvents(events, ""), events);
+  assert.deepEqual(layoutLanes([b], { hideEmpty: true }).lanes.map(l => l.lane), ["chat"]);
+});
+
+test("a burst has a small first page around the head and still offers the latest replay", () => {
+  const call = ev("huddle", 1, { end: 2, ref: { type: "huddle", id: "meeting" } });
+  const events = [call, ...Array.from({ length: 2000 }, (_, i) => ev("chat.message", 100 + i))];
+  const end = momentAround(events, 2100, Infinity, true, 12);
+  assert.equal(end.said.length, 13);
+  assert.equal(end.said[0].id, call.id);
+  assert.equal(end.nearest, events.at(-1)!.id);
+  assert.ok(end.earlier && !end.later);
+  const mid = momentAround(events, 1000, Infinity, false, 12);
+  assert.equal(mid.said.length, 12);
+  assert.ok(mid.earlier && mid.later);
+  assert.equal(mid.nearest, events[901].id);
+  assert.equal(momentAround(events, 1000, Infinity, false, 24).said.length, 24);
+  const notes = Array.from({ length: 40 }, (_, i) => ev("note.video", i));
+  assert.deepEqual(aroundPlayhead(notes, 0), notes.slice(0, 12));
+  assert.equal(momentAround(notes, 50, Infinity, true, 12).nearest, notes.at(-1)!.id);
+  assert.equal(momentAround(notes, 20, Infinity, false, 12).nearest, notes[20].id);
+});
+
+test("conversation chips pack close neighbours and portraits stay inside the right edge", () => {
+  const events = [ev("chat.message", 5), ev("chat.ask", 6), ev("huddle", 60, { end: 90 }), ev("agent.run", 99, { end: null })];
+  const marks = marksOf(events, layoutLanes(events, { row: 28 }).lanes, 0, 100, 100, 100);
+  const chat = chipOverlays(marks, "chat", 100);
+  assert.deepEqual(chat.map(o => [o.x, o.glyph, o.hidden]), [[0, "chat", 1], [50, "video", 0]]);
+  assert.equal(faceOverlays(marks, 24, 3, 100)[0].x, 76);
+  const event = ev("chat.message", 20, { ref: { type: "chat", within: "c", id: "m" }, data: { channelName: "#shroud", seq: 5 } });
+  const labels = chipOverlays(marksOf([event], layoutLanes([event]).lanes, 0, 100, 200, 100), "chat", 200);
+  assert.equal(labels[0].label?.name, "#shroud");
+  assert.equal(hitOverlay(labels, 80, labels[0].y + 10)?.event, event);
 });
 
 test("the moment: what was said near t, the nearest marked, withheld kept as its own line, notes beside", () => {

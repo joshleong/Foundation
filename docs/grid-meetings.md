@@ -1,5 +1,24 @@
 # Grid meetings
 
+## Two desktops on the shared server
+
+1. On both desktops, select **foundation-chatserver.vercel.app**. Sign in, open **Form Industries** and go to the same section. Both people need edit access to join. Two devices can use the same account.
+2. On the first desktop, add **Huddle** or open an existing Huddle. Choose devices and **Start the huddle**. People who can view this Grid can see the live video. Use headphones, or keep the second mic muted if both devices are together.
+3. On the second desktop, open that same card and choose **Join**. A second card creates a different room. Drag a video onto the Grid, share a screen, or type a note to check both directions.
+4. Leave on each device. Live notes and supported browser captions are available during the call. The server clears them when the last participant leaves. This server does not record the call or add a replay to the timeline.
+
+For two devices signed into one account, the tile labeled **other device** gets its own video and counts as a second seat. Its audio starts muted here to avoid echo. Use headphones and choose **Listen** in the floating call controls to hear it. Updates to the signaling connection keep both videos playing.
+
+### Invite a helper
+
+Before you join, select **Local Whisper · English** in **Transcription** if you want this computer to turn your speech into live notes. The shared lobby starts with transcription off. A browser transcription service may send speech off-device. You can leave transcription off and type instead.
+
+In the call, choose **Invite an agent** and invite **Sage** for decisions or **Piper** for follow-ups. Each gets a tile. They work from spoken captions and typed notes. Try “We decided to test Torotron today” followed by “Sage, what did we decide?” or “I will check the microphone” followed by “Piper, what are the next steps?” A helper can also flag a commitment or decision as you speak. These two helpers use phrase matching. They have no Grid tools or general question-answering model on this server.
+
+The voice selector applies to your device. A desktop with the Foundation voice models installed can run `node scripts/meeting-voice/companion.mjs` from its checkout to use local Kokoro and Whisper. Keep it running during the meeting. After a restart, launch it again. Otherwise the app can use an installed natural device voice or text. Read replies in Notes. **Stop** silences a spoken response for the room. **Let go** removes the helper.
+
+If an older window still says **Couldn't reach the server**, leave the failed call, update Foundation on both devices, then reopen the card. If people appear but the video stays blank, check device settings and network access for peer-to-peer media. The separate web team room below has its own participants.
+
 ## Form Industries team section
 
 Choose **Meetings** in Form Industries ChatForm or open [Form Industries / Meetings](https://foundation-chatserver.vercel.app/grid/company/meetings). Sign in with your company Google account. The web page shows the shared section, including its discussion and team transcript. The rest of your Grid stays in Foundation.
@@ -10,7 +29,9 @@ Turn on **Camera** to preview your video. This does not join the room. Choose th
 
 Members of Form Industries ChatForm can read the team notes and completed captions. The view shows the latest 200 entries. Up to six people can connect directly using WebRTC. Some networks block these connections. Video and audio in this shared room have no archive. To record a call, invite agents, play their voices back or limit access to specific people, use the Grid meeting below.
 
-## Meet in a section
+## Meet in a section on the full Foundation server
+
+In a Windows or Mac browser, **Get the desktop app** opens the [latest release](https://github.com/joshleong/Foundation/releases/latest) in a new tab. Look beside the access note before joining, or beside **Open room** on a linked team card. The installers are for Windows x64 and Apple silicon Macs. You can keep using the browser. Opening the download page leaves your meeting where it is.
 
 Add **Huddle** to a section. A meeting starts open to this Grid. Anyone who can open the Grid can see a live room, listen, join and drag their own video onto the Grid. The compact pill stays beside the videos. Click **…** for **Schedule**, **Copy link**, **Notes** and **Archive**. **Transcript** moves the view to the linked transcript card. Escape folds the menu. A scheduled meeting has a transcript card even when no one is there yet.
 
@@ -24,13 +45,21 @@ Use the **Device settings** gear to choose a camera, microphone and, when suppor
 
 ## Live portals and playback
 
+As you pan, nearby live previews start one at a time after the Grid settles. Once you join, you can move away without leaving the call. The Grid stops drawing the offscreen stage while the call pill keeps playing audio. Choose **Back to the huddle** to see the current cameras and shared screen again.
+
 Drag directly from your own camera onto the grid. The **Drag to grid** handle also opens the placement menu. Escape cancels a drag. The in-call and replay views use the same character roster as the grid. A fallback appears while an avatar loads or when the host has no character for that seat.
+
+Drag an agent from its seat onto the Grid. Its seat says **On grid** until you choose **Return to room**. In a call, a joined editor can move agents. In a recorded agent review the organizer moves them. The starter roster uses the animated version of Ember for Sage. Its mouth moves during speech. An avatar chosen explicitly keeps its own animation.
+
+Put a supported CAD file in the meeting section before the review starts. Choose **Show CAD**, then choose a model if the section has several. People watching on the Grid see the same model. Each person can rotate and zoom their view. **Hide CAD** clears the presentation.
 
 **Move my portal** is beside the in-call controls. **Place on grid** puts your video beside the call. Drag it or use the arrow keys. Shift moves it farther. **Follow my cursor** tracks your pointer on the grid. **Return to room** removes the floating face. Each participant controls their own placement. Other joined people in the same room see its position. The floating video is muted because the call already carries the audio.
 
 Choose **Record → Record everyone** to start a recording. Everyone sees REC and can opt out with **Don't record me**. Opting out stops future media and portal samples for that person. It does not erase earlier clips, turn off transcription or hide your contributions to the grid. Choose **Off** for mic transcription before joining if you want to speak without transcribing your mic.
 
-Stop recording and let each browser finish uploading before closing it. When everyone leaves, the meeting becomes a single card in **Around this moment** on the Grid timeline. Choose **Play on timeline** in the meeting pill or its **Archive**. **Play review** uses the same timeline for an agent-only review. These buttons start playback at the first recording or stored voice. You can still scrub back to the beginning. Selecting the meeting on the timeline brings its location into view and waits for Play. To leave a shared clock in the section, editors can choose **Archive → Add clock to section**. The timeline stays beside the Grid and plays at the pace of the recording. Press **Play**, drag the time marker or choose a transcript line. **Recorded Grid** shows the section as it was then, with portrait markers for recorded portal positions. Switch back to **Transcript** to follow the words. **Sound** controls recorded microphones, screen shares and stored agent voices. Unrecorded stretches can still have notes. Seek outside the meeting or return to now to leave the recording. Private sessions stay in their access-controlled archive.
+Stop recording and let each browser finish uploading before closing it. When everyone leaves, the meeting becomes a single card in **Around this moment** on the Grid timeline. Choose **Play on timeline** in the meeting pill or its **Archive**. **Play review** uses the same timeline for an agent-only review. These buttons start playback at the first recording or stored voice. You can still scrub back to the beginning. Selecting the meeting on the timeline brings its location into view and waits for Play. To leave a shared clock in the section, editors can choose **Archive → Add clock to section**. The timeline stays beside the Grid and plays at the pace of the recording. Press **Play**, drag the time marker or choose a transcript line. **Recorded Grid** shows the section as it was then. A camera keeps playing as its tile moves and returns. A presented CAD model stays visible until the presenter hides it. The recorder samples positions and model visibility five times per second. Rotation and zoom stay local. Switch back to **Transcript** to follow the words. **Sound** controls recorded microphones, screen shares and stored agent voices. Unrecorded stretches can still have notes. Seek outside the meeting or return to now to leave the recording. Private sessions stay in their access-controlled archive.
+
+In the section header, open the clock and drag the playhead into the conversation. **Replay meeting** opens at that point. At the live edge it offers the latest finished meeting in the range. The section snapshot shows only the lines reached by the replay clock.
 
 ## Agents
 

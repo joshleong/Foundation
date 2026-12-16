@@ -18,7 +18,7 @@
 
 import * as Y from "yjs";
 import { CAD_NOTES_SHOWN, cadNoteFiles, cadNoteFrom, cadNotesByCard, setCadNote, type CadNote } from "./cadnotes.ts";
-import { gridPlaceFrom, sectionLayoutFrom, sectionModeFields, sectionModeFrom } from "./layout.ts";
+import { gridPlaceFrom, modePlacesFrom, sectionLayoutFrom, sectionModeFields, sectionModeFrom } from "./layout.ts";
 import { boardMaps, noteTextOf, readTracks, setNoteText, tableCellMap, tableCellsOf, type GridTracks, type LinkDoc, type MapDoc, type MediaDoc, type NoteDoc, type PanelDoc, type PanelKind, type Port, type SectionDoc, type TableDoc } from "./index.ts";
 
 export const KEPT_GRID_FORMAT = "foundation.kept-grid";
@@ -145,6 +145,7 @@ function baseOf(v: Rec) {
     free: bool(v.free),
     flowAt: num(v.flowAt) ? v.flowAt : undefined,
     cell: gridPlaceFrom(v.cell),
+    modePlace: modePlacesFrom(v.modePlace),
     z: num(v.z) && Math.abs(v.z) < 1e9 ? v.z : undefined,
   });
 }
@@ -196,6 +197,9 @@ function tableFrom(v: Rec): KeptTable | null {
     header: bool(v.header),
     colWidths: json(v.colWidths),
     rowHeights: json(v.rowHeights),
+    merges: json(v.merges),
+    // how its cells look (cellformat.ts): read card by card, as anything else in the file
+    cellFormat: json(v.cellFormat, 200_000),
   });
 }
 

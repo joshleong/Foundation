@@ -37,7 +37,7 @@ import { toggleTalk } from "./Talk";
 import { Present } from "./Present";
 import { RepoDrawer } from "./RepoDrawer";
 import { TeamSectionHost } from "../panels/TeamSectionLive";
-import { HuddlePip } from "./HuddlePip";
+import { HuddleSound, HuddleTray } from "./HuddleTray";
 import { UploadTray } from "./UploadTray";
 import { SidePane, isSystemGrid } from "./SidePane";
 import { PlanTellLine } from "../panels/PlanCardView";
@@ -187,9 +187,9 @@ export function Shell({ user, route, titleActive = true }: { user: UserInfo; rou
   }, [board?.boardId]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const switchBoard = (id: string) => {
-    // a grid note open full size belongs to its own grid
-    if (getUi().noteOpen && getUi().noteOpen!.board !== id) setUi({ noteOpen: null });
-    if (getUi().tableOpen && getUi().tableOpen!.board !== id) setUi({ tableOpen: null });
+    // picking a grid shows the grid (2026-12-15, Josh: "when I select a grid again it doesn't go away"): a note or
+    // sheet open full size over it closes, its own grid included. openGridNote and openSheet open theirs after this
+    if (getUi().noteOpen || getUi().tableOpen) setUi({ noteOpen: null, tableOpen: null });
     goGrid();
     localStorage.setItem("foundation-board", id);
     const url = new URL(window.location.href);
@@ -238,7 +238,7 @@ export function Shell({ user, route, titleActive = true }: { user: UserInfo; rou
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       // the caret is in a machine's shell or desktop: every key is the machine's (lib/keysHeld.ts)
-      if (holdsKeys(e.target)) return;
+      if (holdsKeys(e.target) || getUi().voice) return;
       const mod = e.metaKey || e.ctrlKey;
       // in a text box, ⌘I and ⌘U are italic and underline, as in any word processor (a note's markdown too: ⌘I wraps *)
       const writing = !!(e.target as HTMLElement | null)?.closest?.(".rich-text, .chat-compose, .cm-editor");
@@ -300,6 +300,8 @@ export function Shell({ user, route, titleActive = true }: { user: UserInfo; rou
     const off = (e: PointerEvent) => {
       // a ⌘/Ctrl press on another card moves the use there (lib/cardUse.ts); full screen keeps it
       if (modHeld(e) || fullscreenCard()) return;
+      // A note's pickers and menu open outside its slot. Keep its editor through the click.
+      if (ui.engaged && getState().notes[ui.engaged] && e.target instanceof Element && e.target.closest(".rich-emoji, .rich-kinds, .context-menu, .menu-backdrop")) return;
       if (cardOf(e.target) !== ui.engaged) setUi({ engaged: null });
     };
     window.addEventListener("pointerdown", off, true);
@@ -341,7 +343,11 @@ export function Shell({ user, route, titleActive = true }: { user: UserInfo; rou
   const MainWrap = place.kind === "today" ? "div" : "main";
 
   return (
-    <div className={`app shell is-place-${place.kind}${away ? " is-away" : ""}${isPageKind(space?.kind) ? " is-page-space" : ""}${ui.presenting ? " presenting" : ""}`} onContextMenu={(e) => e.preventDefault()}>
+    <div
+      className={`app shell is-place-${place.kind}${away ? " is-away" : ""}${isPageKind(space?.kind) ? " is-page-space" : ""}${ui.presenting ? " presenting" : ""}`}
+      style={onGrid ? { ["--grid-foot" as string]: `${ui.timelineH + Math.max(76, ui.councilH)}px` } : undefined}
+      onContextMenu={(e) => e.preventDefault()}
+    >
       {!ui.presenting && (
         <a
           href="#main-content"
@@ -399,7 +405,9 @@ export function Shell({ user, route, titleActive = true }: { user: UserInfo; rou
       <PlanTellLine />
       <Present />
       <RepoDrawer />
-      <HuddlePip />
+      {/* the call: its sound wherever you are; its tray grows out of the grid's bottom bar (GridViewport), else here */}
+      <HuddleSound />
+      <HuddleTray docked={false} gridShows={onGrid || !!systemGrid} />
       <TeamSectionHost />
       <UploadTray />
       <Toast />

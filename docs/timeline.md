@@ -77,6 +77,12 @@ A section that hosts a `grid` card **is** that grid: its timeline is the child g
 
 ## 3. What a person sees
 
+Choose **Timeline** at the beginning of the controls to see activity types and conversations in the current range. The Grid also has a button for each occupied lane. Press a button again or choose **All activity** to clear the filter. The filter changes the marks, the moment and stepping with `[` and `]`. The time and the board shown at that time stay the same.
+
+For a readable local message, the server returns its channel name for this reader, message sequence and optional thread root alongside the body. The conversation key is the channel ID in the chat reference. A name alone cannot establish a link. Select a message to seek, or use its open button to go to the original message in the local ChatForm. A chat card on a separate server still asks that server for its conversation.
+
+Portraits and small pictures share the track with icons for calls, messages and recordings. Marks close together share an icon. Hover for the name and time. Around the playhead the first page has up to 12 messages and 12 recordings, plus the latest completed meeting at Now if needed. **Show earlier activity** and **Show later activity** expand the list. When nobody spoke, the sidebar can show the nearby work instead.
+
 - **A clock** in the grid's tab (beside ⓘ) and in every section's header. `H` opens the grid's.
 - **The grid's timeline** is a band along the foot of the grid, on the floor (a hairline above it, the grid's paper under it): the transport (back to now, play, speed, the moment in words, the range: hour, day, week, all), then the lanes, with one playhead through all of them. Agents are violet, as everywhere. Behind-the-scenes work is drawn hollow, under the agents' own lane: it happened, and no cursor showed it.
 - **Scrubbing** shows the grid as it was: every section draws its cards from history, for this person only, with a banner that says when, and *Back to now*. People's pointers are drawn where they were, and an agent's on the card it was aimed at (what it was doing then is in its lane, not on its pointer). Nothing can be edited in the past.

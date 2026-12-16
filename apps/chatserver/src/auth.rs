@@ -91,6 +91,24 @@ pub async fn user_from(st: &St, headers: &HeaderMap) -> Result<Option<(User, Aut
     Ok(None)
 }
 
+/// the session this request presents, as `sessions` keeps it (its hash): what a socket opened by it lives under
+pub fn session_hash(headers: &HeaderMap) -> Option<String> {
+    bearer(headers).or_else(|| cookie_value(headers, COOKIE)).map(|t| hash_token(&t))
+}
+
+/// Is a socket's person still who they were when it opened: the account as it is now, or `None` when the session
+/// the socket was opened with has ended (signed out, expired) or the account is gone. A socket is asked this as it
+/// lives (ws.rs, grids.rs): what it was allowed when it opened is not what it is allowed for good.
+pub async fn still_signed_in(st: &St, user_id: &str, session: Option<&str>) -> Result<Option<User>> {
+    let Some(session) = session else { return Ok(None) };
+    Ok(sqlx::query_as::<_, User>("select u.id, u.email, u.name, u.color, u.role from sessions s join users u on u.id = s.user_id where s.token_hash = $1 and s.user_id = $2 and s.expires_at > $3")
+        .bind(session)
+        .bind(user_id)
+        .bind(now_ms())
+        .fetch_optional(&st.db)
+        .await?)
+}
+
 pub async fn require_user(st: &St, headers: &HeaderMap) -> Result<User> {
     match user_from(st, headers).await? {
         Some((u, _)) => Ok(u),
@@ -389,7 +407,10 @@ pub async fn dev_login(State(st): State<St>, req: Request) -> Result<Response> {
 
 pub async fn logout(State(st): State<St>, headers: HeaderMap) -> Result<Response> {
     if let Some(t) = bearer(&headers).or_else(|| cookie_value(&headers, COOKIE)) {
-        sqlx::query("delete from sessions where token_hash = $1").bind(hash_token(&t)).execute(&st.db).await?;
+        let hash = hash_token(&t);
+        sqlx::query("delete from sessions where token_hash = $1").bind(&hash).execute(&st.db).await?;
+        // the sockets this session opened close now, on every instance (the hash of a session that no longer exists)
+        crate::hub::publish(&st, json!({ "t": "session-ended", "s": hash })).await;
     }
     let mut res = Json(json!({ "ok": true })).into_response();
     res.headers_mut().append(header::SET_COOKIE, session_cookie(&st, "", 0));
@@ -410,20 +431,23 @@ pub struct TicketAsk {
 pub async fn ws_ticket(State(st): State<St>, headers: HeaderMap, Json(ask): Json<TicketAsk>) -> Result<Json<Value>> {
     let u = require_user(&st, &headers).await?;
     let path = ask.path.unwrap_or_default();
-    if path != "/chat" {
-        return Err(bad("path: the socket's path (/chat)"));
+    // The socket checks access to the grid and its huddle again when the ticket is spent.
+    let grid = path.strip_prefix("/sync/").is_some_and(|b| !b.is_empty() && b.len() <= 80 && !b.contains('/'));
+    if path != "/chat" && !grid && !crate::grids::huddles::ticket_path(&path) {
+        return Err(bad("path: the socket's path (/chat, /sync/<grid>, or /huddle/<grid>/<panel>)"));
     }
     let ticket = random_token();
     let now = now_ms();
     sqlx::query("delete from ws_tickets where expires_at <= $1").bind(now).execute(&st.db).await?;
-    sqlx::query("insert into ws_tickets (ticket_hash, user_id, path, expires_at) values ($1, $2, $3, $4)").bind(hash_token(&ticket)).bind(&u.id).bind(&path).bind(now + TICKET_MS).execute(&st.db).await?;
+    sqlx::query("insert into ws_tickets (ticket_hash, user_id, path, expires_at, session_hash) values ($1, $2, $3, $4, $5)").bind(hash_token(&ticket)).bind(&u.id).bind(&path).bind(now + TICKET_MS).bind(session_hash(&headers)).execute(&st.db).await?;
     Ok(Json(json!({ "ticket": ticket, "expiresIn": TICKET_MS / 1000 })))
 }
 
-/// spend a ticket for `path`: who it was for, once, within its 30 seconds
-pub async fn spend_ticket(st: &St, ticket: &str, path: &str) -> Result<Option<User>> {
-    let row: Option<(String,)> = sqlx::query_as("delete from ws_tickets where ticket_hash = $1 and path = $2 and expires_at > $3 returning user_id").bind(hash_token(ticket)).bind(path).bind(now_ms()).fetch_optional(&st.db).await?;
-    let Some((id,)) = row else { return Ok(None) };
-    Ok(sqlx::query_as::<_, User>("select id, email, name, color, role from users where id = $1").bind(id).fetch_optional(&st.db).await?)
+/// spend a ticket for `path`: who it was for and the session it was made with, once, within its 30 seconds
+pub async fn spend_ticket(st: &St, ticket: &str, path: &str) -> Result<Option<(User, Option<String>)>> {
+    let row: Option<(String, Option<String>)> = sqlx::query_as("delete from ws_tickets where ticket_hash = $1 and path = $2 and expires_at > $3 returning user_id, session_hash").bind(hash_token(ticket)).bind(path).bind(now_ms()).fetch_optional(&st.db).await?;
+    let Some((id, session)) = row else { return Ok(None) };
+    // the session may have ended in the ticket's 30 seconds
+    still_signed_in(st, &id, session.as_deref()).await.map(|u| u.map(|u| (u, session)))
 }
 

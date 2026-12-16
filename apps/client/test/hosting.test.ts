@@ -8,6 +8,8 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { addMedia, addNote, addPanel, applyRemote, createMap, createTable, getState, type PanelMeta } from "../src/state/store";
 
+import { gridTargets } from "../src/shell/voiceTargets";
+
 const app: PanelMeta = { id: "app", sectionId: "S", name: "FactoryForm", panel: "connector", x: 0, y: 0, w: 460, h: 320, ports: [], float: false, bornAt: 1 } as PanelMeta;
 function hostedBoard() {
   applyRemote({
@@ -21,6 +23,14 @@ function hostedBoard() {
     links: {},
   });
 }
+
+test("one hosted app is one voice target, separate matching cards stay distinct", () => {
+  hostedBoard();
+  const matches = () => gridTargets().filter(t => t.name === app.name);
+  assert.deepEqual(matches(), [{ id: "S", kind: "section", name: app.name }]);
+  addNote("S", "hi", { focus: false });
+  assert.equal(matches().length, 2);
+});
 
 const adds: Array<[string, () => { id: string }]> = [
   ["a table (⌘K, the section's ⊞)", () => createTable("S")],

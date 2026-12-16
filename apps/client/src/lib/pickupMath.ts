@@ -9,7 +9,7 @@
  * stack trails behind the hand and gathers when it stops. Let go over the grid
  * and they're dealt out, each a step down and to the right of the last.
  */
-import type { SpringConfig } from "../physics/spring";
+import { presets, type SpringConfig } from "../physics/spring";
 
 /** how far a held card leans into its motion, at most (degrees): the same as a carried card's */
 export const MAX_LEAN = 2.5;
@@ -20,10 +20,17 @@ export const PAPER = { w: 232, h: 56 };
 /** a picture card's width; its height follows the picture, within reason */
 export const PICTURE_W = 176;
 
+const leanAt = (vx: number) => Math.max(-MAX_LEAN, Math.min(MAX_LEAN, vx * 2));
+
+/** At steady speed the spring's pull balances damping. Its lag in screen px gives a speed
+ * in px/ms that falls to zero when the card catches up, even without another pointer event. */
+export function dragLean(lag: number, scale = 1): number {
+  return leanAt((lag * scale * presets.drag.stiffness) / (1000 * presets.drag.damping));
+}
+
 /** the next lean, eased toward the pointer's sideways speed (px/ms) */
 export function leanToward(lean: number, vx: number): number {
-  const want = Math.max(-MAX_LEAN, Math.min(MAX_LEAN, vx * 2));
-  return lean * 0.8 + want * 0.2;
+  return lean * 0.8 + leanAt(vx) * 0.2;
 }
 
 /** how card `i` of a stack sits under the top one: turned a little, a few px down and across */

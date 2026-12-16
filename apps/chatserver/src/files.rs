@@ -206,12 +206,14 @@ struct Meta {
     archived_at: Option<i64>,
     width: Option<i32>,
     height: Option<i32>,
+    /// the grid it was put on (grids.rs); none for a ChatForm file
+    board_id: Option<String>,
 }
-const META_COLS: &str = "id, name, mime, size, sha256, uploaded_by, created_at, archived_at, width, height";
+const META_COLS: &str = "id, name, mime, size, sha256, uploaded_by, created_at, archived_at, width, height, board_id";
 
 fn file_json(m: &Meta) -> Value {
     json!({
-        "id": m.id, "board_id": "chat", "name": m.name, "mime": m.mime, "size": m.size, "sha256": m.sha256,
+        "id": m.id, "board_id": m.board_id.as_deref().unwrap_or("chat"), "name": m.name, "mime": m.mime, "size": m.size, "sha256": m.sha256,
         "uploaded_by": m.uploaded_by, "created_at": m.created_at, "archived_at": m.archived_at, "about": null,
         "width": m.width, "height": m.height, "url": format!("/files/{}", m.id),
     })
@@ -230,9 +232,16 @@ fn too_big() -> Error {
 /// POST /api/files?board=chat&name=<name>, the raw bytes as the body, their type as Content-Type
 pub async fn upload(State(st): State<St>, headers: HeaderMap, Query(q): Query<UploadQuery>, req: Request) -> Result<Json<Value>> {
     let user = require_user(&st, &headers).await?;
-    if q.board.as_deref() != Some("chat") {
-        return Err(bad("board: chat (this server keeps ChatForm's files only)"));
-    }
+    // ChatForm's files, or a grid's: on a grid, only someone who may change that grid adds to it
+    let grid: Option<String> = match q.board.as_deref() {
+        Some("chat") => None,
+        Some(b) => match crate::grids::may_write(&st, &user, b).await? {
+            Some(true) => Some(b.to_string()),
+            Some(false) => return Err(forbidden("View only: you can read that grid but not add files to it.")),
+            None => return Err(bad("board: chat, or a grid on this server that you can see")),
+        },
+        None => return Err(bad("board: chat, or the grid the file is for")),
+    };
     if user.role == "viewer" {
         return Err(forbidden("View only: your account can't add files"));
     }
@@ -249,13 +258,13 @@ pub async fn upload(State(st): State<St>, headers: HeaderMap, Query(q): Query<Up
     let mime = stored_mime(headers.get(header::CONTENT_TYPE).and_then(|v| v.to_str().ok()).unwrap_or(""));
     let sha: String = Sha256::digest(&body).iter().map(|b| format!("{b:02x}")).collect();
     // the same bytes from the same person are one file; from someone else, their own
-    let same: Option<Meta> = sqlx::query_as(&format!("select {META_COLS} from chat_files where sha256 = $1 and uploaded_by = $2 and archived_at is null order by created_at limit 1")).bind(&sha).bind(&user.id).fetch_optional(&st.db).await?;
+    let same: Option<Meta> = sqlx::query_as(&format!("select {META_COLS} from chat_files where sha256 = $1 and uploaded_by = $2 and board_id is not distinct from $3 and archived_at is null order by created_at limit 1")).bind(&sha).bind(&user.id).bind(&grid).fetch_optional(&st.db).await?;
     if let Some(m) = same {
         return Ok(Json(json!({ "file": file_json(&m) })));
     }
     let dims = if mime.starts_with("image/") { probe(&body) } else { None };
     let id = new_id("f");
-    let m: Meta = sqlx::query_as(&format!("insert into chat_files (id, name, mime, size, sha256, uploaded_by, created_at, width, height, bytes) values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10) returning {META_COLS}"))
+    let m: Meta = sqlx::query_as(&format!("insert into chat_files (id, name, mime, size, sha256, uploaded_by, created_at, width, height, bytes, board_id) values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11) returning {META_COLS}"))
         .bind(&id)
         .bind(&name)
         .bind(&mime)
@@ -266,27 +275,42 @@ pub async fn upload(State(st): State<St>, headers: HeaderMap, Query(q): Query<Up
         .bind(dims.map(|d| d.0 as i32))
         .bind(dims.map(|d| d.1 as i32))
         .bind(body.as_ref())
+        .bind(&grid)
         .fetch_one(&st.db)
         .await?;
     Ok(Json(json!({ "file": file_json(&m) })))
 }
 
-/// may this person open this file: they uploaded it, or they can read a message (not removed) that carries it
+/// May this person open this file (files.ts canSeeFile, chat.ts canSeeChatFile).
+///
+/// A grid's file: whoever may see that grid now, and nobody else. Being carried by a chat message does not open it:
+/// a member who put it on a message in a channel others read has shown them its name, not handed them the grid's
+/// file, and someone taken off a restricted grid opens nothing of it afterwards, whatever messages (their own
+/// included) carry it. (Foundation's server has one exception, a card copy passed into chat; this server has no
+/// card copies.)
+///
+/// ChatForm's own file: whoever uploaded it, and whoever can read a message, not removed, that carries it.
 pub async fn can_see_file(st: &St, user: &User, file_id: &str) -> Result<bool> {
-    let row: Option<(bool,)> = sqlx::query_as(
-        "select f.uploaded_by = $2 or exists (
+    let row: Option<(bool, Option<String>)> = sqlx::query_as(
+        "select f.board_id is null and (f.uploaded_by = $2 or exists (
            select 1 from chat_file_uses fu
              join chat_messages m on m.id = fu.message_id
              join chat_channels c on c.id = m.channel_id
             where fu.file_id = f.id and m.deleted_at is null
-              and (c.kind = 'open' or exists (select 1 from chat_members x where x.channel_id = c.id and x.user_id = $2)))
+              and ((c.kind = 'open' and not $3) or exists (select 1 from chat_members x where x.channel_id = c.id and x.user_id = $2)))),
+           f.board_id
          from chat_files f where f.id = $1",
     )
     .bind(file_id)
     .bind(&user.id)
+    .bind(crate::chat::is_viewer(user))
     .fetch_optional(&st.db)
     .await?;
-    Ok(row.is_some_and(|r| r.0))
+    Ok(match row {
+        Some((_, Some(board))) => crate::grids::sees(st, user, &board).await?,
+        Some((mine_or_carried, None)) => mine_or_carried,
+        None => false,
+    })
 }
 
 /// The files a person may put on a message, as the message names them (`ChatFile`): their own uploads and files

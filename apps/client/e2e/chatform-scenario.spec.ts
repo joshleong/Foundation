@@ -226,8 +226,8 @@ test("CAD in a channel, a recorded huddle on a grid with an agent, its replay, a
   await ada.page.getByRole("button", { name: "Record", exact: true }).click();
   await ada.page.getByRole("button", { name: "Stop recording" }).click();
   await settle(ada.page, 800);
-  await kai.page.locator(".huddle-pip .huddle-leave").click();
-  await ada.page.locator(".hdock .huddle-leave, .huddle-pip .huddle-leave").first().click();
+  await kai.page.locator(".huddle-tray .huddle-leave").click();
+  await ada.page.locator(".hdock .huddle-leave, .huddle-tray .huddle-leave").first().click();
   const adaCard = ada.page.locator(`.hcard[data-huddle="${huddleId}"]`);
   await expect(adaCard).toHaveAttribute("data-huddle-state", "ended", { timeout: 20_000 });
   await expect(adaCard.locator(".huddle-rec")).toBeVisible();

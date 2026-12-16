@@ -145,7 +145,7 @@ test("a grid tag names its card and the section it sits in, and opens there", as
     const sec = appendSection(doc, "Rim drive");
     secId = sec.id;
     noteId = uid("note");
-    putNote(doc, { id: noteId, kind: "note", sectionId: sec.id, x: 0, y: 0, w: 300, h: 200, float: false, bornAt: Date.now(), text: "@Bob can you sign off the loads?" } as never);
+    putNote(doc, { id: noteId, kind: "note", name: "Load review", sectionId: sec.id, x: 0, y: 0, w: 300, h: 200, float: false, bornAt: Date.now(), text: "@Bob can you sign off the loads?" });
   });
   const item = (await today(C.bob)).find((f) => f.id === `mention:motors:${noteId}`);
   assert.ok(item, "the tag is on Bob's Today");

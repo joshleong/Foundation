@@ -35,7 +35,17 @@ export function SectionEmpty({ name, onUpload, onNote, onAsk, onFocus, onChannel
   }, []);
 
   return (
-    <div className="section-empty" onPointerDown={(e) => e.stopPropagation()}>
+    <div
+      className="section-empty"
+      // Shift picks the section with others, empty or filled (SectionView, store pickSection): that press goes through
+      // to the section, and the click it makes opens none of the actions here
+      onPointerDown={(e) => !e.shiftKey && e.stopPropagation()}
+      onClickCapture={(e) => {
+        if (!e.shiftKey) return;
+        e.preventDefault();
+        e.stopPropagation();
+      }}
+    >
       <div className="empty-card">
         <div className="f-eyebrow">{name}</div>
         <div className="empty-title">Bring work here</div>

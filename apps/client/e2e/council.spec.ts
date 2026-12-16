@@ -73,12 +73,14 @@ async function lineOnTop(seat: Locator) {
     const left = at(r.left + 14);
     stages.forEach((c) => (c.style.pointerEvents = ""));
     const cs = getComputedStyle(form);
-    return { opacity: Number(cs.opacity), drawn, alpha: alpha(cs.backgroundColor), background: cs.backgroundColor, centre: !!mid && form.contains(mid), left: !!left && form.contains(left), hit: mid ? `${mid.tagName}.${mid.className}` : "nothing", rect: [Math.round(r.left), Math.round(r.top), Math.round(r.width), Math.round(r.height)], window: [innerWidth, innerHeight] };
+    return { opacity: Number(cs.opacity), drawn, alpha: alpha(cs.backgroundColor), blur: cs.backdropFilter.includes("blur"), background: cs.backgroundColor, centre: !!mid && form.contains(mid), left: !!left && form.contains(left), hit: mid ? `${mid.tagName}.${mid.className}` : "nothing", rect: [Math.round(r.left), Math.round(r.top), Math.round(r.width), Math.round(r.height)], window: [innerWidth, innerHeight] };
   });
 }
 async function expectLineOnTop(seat: Locator, when: string) {
   const m = await lineOnTop(seat);
-  expect(m, `${when}: ${JSON.stringify(m)}`).toMatchObject({ opacity: 1, drawn: 1, alpha: 1, centre: true, left: true });
+  // quiet glass since 2026-12-15: drawn whole and on top, its back half through and blurred (no longer opaque paper)
+  expect(m, `${when}: ${JSON.stringify(m)}`).toMatchObject({ opacity: 1, drawn: 1, blur: true, centre: true, left: true });
+  expect(m.alpha, `${when}: a back you can read on`).toBeGreaterThanOrEqual(0.4);
 }
 
 /**
@@ -147,12 +149,16 @@ async function oneBar(seat: Locator) {
     // 2026-12-10 (Josh: "move his tag to the top right of his head"): the tag's left edge 56 % across the figure (a helper
     // facing its lead: its right edge 56 % in from the figure's right), its foot 30 px (at the council's scale) into the
     // window the figure shows through
+    // 2026-12-15 (Josh: "right above the heads"): an agent alone wears it centred over its head, its foot 18 px into the
+    // window; a pair keeps the facing tags above
     const mirrored = el.classList.contains("is-facing-left");
-    const tagAt = mirrored ? crop.right - crop.width * 0.56 : crop.left + crop.width * 0.56;
-    const foot = crop.top + (crop.height / 148) * 30;
+    const centred = !mirrored && !el.classList.contains("is-facing-right");
+    const mid = crop.left + crop.width / 2;
+    const tagAt = centred ? mid : mirrored ? crop.right - crop.width * 0.56 : crop.left + crop.width * 0.56;
+    const foot = crop.top + (crop.height / 148) * (centred ? 18 : 30);
     return {
       bars: bars.length,
-      off: bar ? Math.abs((mirrored ? bar.right : bar.left) - tagAt) : 99,
+      off: bar ? Math.abs((centred ? (bar.left + bar.right) / 2 : mirrored ? bar.right : bar.left) - tagAt) : 99,
       says: el.querySelectorAll("[data-council-say]").length,
       saysInBar: el.querySelectorAll(".council-bar [data-council-say]").length,
       // at work, the line is a pill of its own right under the bar (2026-11-26), with no box around the two
@@ -169,7 +175,7 @@ async function oneBar(seat: Locator) {
         const cs = getComputedStyle(wrap);
         return cs.boxShadow !== "none" || cs.backgroundColor !== "rgba(0, 0, 0, 0)";
       })(),
-      // worn on the head's top right: its foot inside the window, over the crown
+      // worn right over the head (or a pair's, on its top right): its foot inside the window, over the crown
       barAboveHead: bar ? Math.abs(bar.bottom - foot) <= 2 : false,
       tuck: bar ? Math.round(bar.bottom - crop.top) : null,
       figTop: (() => {
@@ -502,8 +508,8 @@ test("the grid's council stands on the window's bottom edge, no panel; with nobo
   await expect(headBar.locator('.provider-mark[data-provider="claude"]')).toBeVisible();
   await expect(headBar.locator('[data-council-where="cloud"]')).toBeVisible();
   await expect(seat.locator("[data-council-offline]")).toHaveCount(0);
-  // the bar is paper, not glass
-  expect(await headBar.evaluate((el) => getComputedStyle(el).backdropFilter)).toBe("none");
+  // the bar is quiet glass (2026-12-15, Josh: "all the agent council ui should be glass morphism"): it blurs what's behind it
+  expect(await headBar.evaluate((el) => getComputedStyle(el).backdropFilter)).toContain("blur");
   // nothing to type into until it's pressed: rolling over only lifts it
   await seat.locator(".council-crop").hover();
   await expect(seat.locator("[data-council-say]")).toHaveCount(0);

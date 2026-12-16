@@ -53,6 +53,7 @@ import { handleMcp } from "./mcp.ts";
 import { seedCompanyBoard } from "./seed.ts";
 import { meetingRoutes } from "./meetings.ts";
 import { registerAgentReview } from "./agentReview.ts";
+import { registerVoiceDesk } from "./voiceDesk.ts";
 import { isPrivateMeeting } from "./meetingAccess.ts";
 import { meetingInviteRoutes } from "./meetingInvites.ts";
 import { huddleArchive, huddleForInvite, huddleRoutes, transcriptText, type NewHuddle } from "./huddles.ts";
@@ -94,7 +95,7 @@ import { addMachineStep, functionWiring, installExamples, readFunctions, runFunc
 import { addDesktop, setAgentsMay, stopDesktopInstall } from "./machinedesktop.ts";
 import { startMachineIo, tryOut } from "./machineio.ts";
 import { hostedMenu, prepareHosted, startHostedIo } from "./hostedapps.ts";
-import { listPrefsOf, prefsOf, setPref } from "./prefs.ts";
+import { listPrefsOf, mapPrefsOf, prefsOf, setPref } from "./prefs.ts";
 import { cookieOriginRefusal, desktopBearerAllowed, hostRefusal, originAllowed, originAllowedFor } from "./origins.ts";
 import { attachNetwork, isLocalRequest, networkFront, networkRoutes, networkUpgradeRefusal, signInDoors } from "./network.ts";
 import { serveClient } from "./clientfiles.ts";
@@ -870,6 +871,7 @@ function huddleOn(boardId: string, id: string) {
 huddleRoutes(r);
 meetingRoutes(r);
 registerAgentReview(r);
+registerVoiceDesk(r);
 meetingInviteRoutes(r);
 (await import("./replay.ts")).replayRoutes(r); // replay: a recorded session's timeline and takes (the grid as it was); attaching from Vision and approved places in chat
 timelineRoutes(r); // a grid's timeline and its history (timeline.ts): reads only, for anyone who can see the grid
@@ -1258,7 +1260,7 @@ r.post("/api/boards/:id/machines/load", async (req) => {
 
 // ---------- a person's own preferences (prefs.ts) ----------
 
-r.get("/api/prefs", (req) => ({ prefs: prefsOf(requireUser(req).id), lists: listPrefsOf(requireUser(req).id) }));
+r.get("/api/prefs", (req) => ({ prefs: prefsOf(requireUser(req).id), lists: listPrefsOf(requireUser(req).id), maps: mapPrefsOf(requireUser(req).id) }));
 // theirs to change, from their own browser: an agent's token reads them and can't set them
 r.post("/api/prefs", async (req) => {
   const u = requirePerson(req, "Changing your preferences");

@@ -1847,6 +1847,8 @@ body.is-carrying * {
   container: hud / inline-size;
 }
 .hud {
+  --hud-extra-row: 0px;
+  --hud-panel-height: calc(100dvh - var(--hud-top) - var(--hud-bottom) - var(--hud-rise) - var(--hud-extra-row) - 88px);
   position: absolute;
   left: var(--space-5);
   right: var(--space-5);
@@ -1863,6 +1865,7 @@ body.is-carrying * {
 .hud-left,
 .hud-right {
   display: flex;
+  width: max-content;
   align-items: center;
   gap: var(--space-2);
 }
@@ -1918,6 +1921,8 @@ body.is-carrying * {
 }
 /* the tool pill */
 .tool-pill {
+  /* The two separators, context tray, padding and border together. ToolStrip measures the buttons. */
+  --tool-chrome: var(--space-6);
   height: 44px;
   display: flex;
   align-items: center;
@@ -1985,22 +1990,24 @@ body.is-carrying * {
 .tool-btn.is-empty {
   color: var(--color-dim);
 }
-/* the room narrows (a council or a pane at the right, a small window): the favourites go first; then a section's
-   three layout picks fold to the one in force (the others are a right-click on the section away); then the zoom-out
-   mark goes and the tools draw closer; last, the pick in force goes too. The bar never runs under what is beside it. */
+/* Only the hint and the decorative mark can disappear. ToolStrip keeps folded actions in More tools. */
 @container hud (max-width: 760px) {
-  .hud .tool-run.is-favs,
-  .hud .tool-run.is-favs + .tool-sep,
-  .hud .tool-sep:has(+ .tool-run.is-favs) {
+  .hud .hud-talk .f-kbd {
     display: none;
   }
-}
-@container hud (max-width: 740px) {
-  .hud [data-place-tool^="lay-"]:not(.is-on) {
-    display: none;
+  .hud .hud-talk {
+    width: 40px;
+    height: 40px;
+    padding: 0;
+    justify-content: center;
   }
 }
-@container hud (max-width: 664px) {
+@container hud (max-width: 600px) {
+  .hud {
+    left: var(--space-3);
+    right: var(--space-3);
+    gap: var(--space-3);
+  }
   .hud .rune-mark {
     display: none;
   }
@@ -2008,9 +2015,49 @@ body.is-carrying * {
     width: 32px;
   }
 }
-@container hud (max-width: 624px) {
-  .hud [data-place-tool^="lay-"] {
-    display: none;
+@container hud (width < 320px) {
+  .hud {
+    gap: var(--space-2);
+  }
+}
+/* A wide pane can leave less than a phone's width of paper. Give the right buttons a second row. */
+@container hud (width < 260px) {
+  .hud {
+    grid-template-columns: 1fr auto;
+    --hud-extra-row: calc(2 * var(--space-6));
+    --hud-rise: max(0px, calc(var(--council-clearance) - var(--hud-extra-row)));
+  }
+  .hud-right {
+    grid-column: 1 / -1;
+  }
+  .hud-room[data-with-council] .hud {
+    right: calc(var(--space-7) + var(--space-6));
+    justify-content: center;
+    grid-template-columns: auto auto;
+  }
+  .hud-room[data-with-council] .hud-right {
+    justify-self: center;
+  }
+  .hud-room[data-with-council] .hud-search-slot {
+    position: static;
+  }
+  .hud-room[data-with-council] .talk-sheet {
+    left: calc(50% + var(--space-6));
+  }
+}
+/* When the pane effectively fills the window, return the controls when the pane closes. */
+@container hud (width < 160px) {
+  .hud, .picked-bar {
+    visibility: hidden;
+  }
+}
+/* A short window can only hold one open layer above the bar. Keep the draft and scroll position. */
+@media (max-height: 560px) {
+  .shell:has(.hud .search-pop, .hud .talk-sheet.is-open) .council-place.above-hud {
+    visibility: hidden;
+  }
+  .hud:has(.search-pop, .talk-sheet.is-open) {
+    --hud-rise: 0px;
   }
 }
 /* search as a window right above the bar's search pill (SearchPane.tsx, mode "pop"); the pin moves it to the right */
@@ -2022,9 +2069,9 @@ body.is-carrying * {
   position: absolute;
   z-index: 50;
   left: 0;
-  bottom: calc(100% + var(--space-3));
-  width: min(440px, calc(100vw - 32px));
-  height: min(560px, calc(100dvh - 140px));
+  bottom: calc(100% + var(--space-3) + var(--hud-rise));
+  width: min(440px, calc(100cqi - 2 * var(--space-5)));
+  height: min(560px, var(--hud-panel-height));
   display: flex;
   flex-direction: column;
   padding: 0;
@@ -2153,6 +2200,8 @@ body.is-presenting .track-label,
 body.is-presenting .gutter,
 body.is-presenting .gutter-trace,
 body.is-presenting .add-btn,
+body.is-presenting .table-bump,
+body.is-presenting .table-insert,
 body.is-presenting .empty-cell {
   opacity: 0 !important;
   pointer-events: none !important;
@@ -5392,9 +5441,8 @@ body.is-viewer .port {
   bottom: 16px;
   width: min(340px, calc(100% - 32px));
 }
-/* above the call chip while you're in a huddle */
-.huddle-pip ~ .upload-tray-place {
-  bottom: 76px;
+.shell.is-place-grid :is(.toast, .upload-tray-place) {
+  bottom: var(--grid-foot);
 }
 .upload-tray {
   border-radius: var(--radius-pane);
@@ -6277,8 +6325,10 @@ body.is-viewer .port {
 
 /* #/design: the bottom bar on its own, in the page's flow */
 .design-hud {
-  display: flex;
-  justify-content: center;
+  container: hud / inline-size;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-4);
   margin-top: var(--space-6);
   padding: var(--space-6) var(--space-5);
   border: 1px solid var(--color-line);

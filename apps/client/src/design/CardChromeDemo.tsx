@@ -79,7 +79,8 @@ function Card({ state, name, glyph, cardClass = "", extras, children, after, sty
 /**
  * a table as it is on the grid (TableView's classes): its head is its carrier, the grey bar with its name and icons
  * at rest too, the rim joining it forward; its row and column headers white (2026-12-09); column B a number column,
- * C a checkbox column (tablecells.ts)
+ * C a checkbox column (tablecells.ts). Forward, it shows what the pointer finds (2026-12-14): the insert told on the
+ * line between A and B, and the grey bumps that add a column and a row
  */
 function TableCard({ forward }: { forward: boolean }) {
   const rows = [
@@ -110,13 +111,19 @@ function TableCard({ forward }: { forward: boolean }) {
             </button>
           </div>
         </div>
-        <div className="sheet" style={{ gridTemplateColumns: "44px repeat(3, 1fr)", gridTemplateRows: "28px repeat(3, 34px)" }}>
+        <div className="sheet-wrap">
+        <div className="sheet" style={{ gridTemplateColumns: "44px repeat(3, 1fr)", gridTemplateRows: "28px repeat(3, 34px)", ["--sheet-w" as string]: "298px", ["--sheet-h" as string]: "130px" }}>
           <div className="corner" style={{ gridColumn: 1, gridRow: 1 }} />
           {["A", "B", "C"].map((c, i) => (
             <div key={c} className="colhead" style={{ gridColumn: i + 2, gridRow: 1 }} data-col-type={types[i]}>
               {types[i] === "number" && <span className="colhead-type">#</span>}
               {types[i] === "checkbox" && <span className="colhead-type">☑</span>}
               <span>{c}</span>
+              {forward && i === 1 && (
+                <span className="table-insert is-col is-shown" aria-hidden>
+                  <span className="table-insert-pip">+</span>
+                </span>
+              )}
             </div>
           ))}
           {rows.map((_, r) => (
@@ -137,6 +144,9 @@ function TableCard({ forward }: { forward: boolean }) {
               </div>
             )),
           )}
+        </div>
+        <span className="table-bump is-col" style={{ height: 28 }} aria-hidden>+</span>
+        <span className="table-bump is-row" style={{ width: 44 }} aria-hidden>+</span>
         </div>
         <div className={`map-resize table-resize${forward ? " is-grab-demo" : ""}`} />
       </div>

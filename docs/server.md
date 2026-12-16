@@ -106,3 +106,11 @@ and each answer cut to name, address, lat and lng. `FOUNDATION_GEOCODER=off` tur
 5. The page: serve `apps/client/dist` from the proxy at the same origin, or point everyone's app at the address
    (Server line on the sign-in page).
 6. Backups: `data/` (the SQLite file and `files/`) nightly; `data/secret.key` with them, kept apart.
+
+## The team's shared server on Vercel
+
+2026-12-14. `apps/chatserver` (ChatForm's server on Vercel) also shares grids, and is first under **Company
+servers** in the server panel ("Form Industries"). It is a share-only server: grids, their files and ChatForm, no
+agents, search, timeline or Today; the app says so on Today and in the panel (`capabilities.grids === "sync"`).
+[`docs/shared-grids.md`](shared-grids.md) has the routes, the rules, the limits and the steps to make it live.
+Built and tested locally; not deployed.

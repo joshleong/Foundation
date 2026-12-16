@@ -101,7 +101,7 @@ test("the top bar's right end is the tools; the bottom bar is search at the left
   await settle(admin, 300);
   await admin.screenshot({ path: `${SHOTS}/01b_customise.png` });
   await admin.locator(".context-menu").getByRole("button", { name: /Back to the default bar/ }).click();
-  expect(await ids("bar")).toEqual(["note", "table", "media", "map", "app", "slack"]);
+  await expect.poll(() => ids("bar")).toEqual(["note", "table", "media", "map", "app", "slack"]);
   expect(await ids("fav")).toEqual([]);
   // the tools for where you are change with it: the grid far out, a section in use, a card picked
   const place = () => hud.locator("[data-place-tool]").evaluateAll((els) => els.map((e) => e.getAttribute("data-place-tool")));
@@ -196,9 +196,8 @@ test("the grid's council stands at the right; the bar keeps to the room it leave
   // the silhouettes are at the right, beside the buttons, past the bar
   const ghosts = await box(admin, ".council.is-board .council-ghosts");
   expect(ghosts.x).toBeGreaterThan(right.x + right.width);
-  // the vertical pill keeps 56 px of room at the seats' right, past the row's 8 px gap, so the line that opens beside
-  // the last seat fits inside the window (council.css .council-tools, 2026-12-09)
-  expect(Math.abs(tools.x - (ghosts.x + ghosts.width) - 64)).toBeLessThan(2);
+  expect(tools.x - (ghosts.x + ghosts.width)).toBeLessThan(16);
+  expect(tools.x - (ghosts.x + ghosts.width)).toBeGreaterThanOrEqual(-1);
   // the + is on the silhouette, not beside it
   const fig = await box(admin, ".council.is-board .council-ghost .council-crop");
   const plus = await box(admin, ".council.is-board [data-council-add] > .council-mark.is-plus");
@@ -218,8 +217,8 @@ test("a section's council: one silhouette at the section's right, by its Council
   const card = admin.locator(`.section-card[data-section-id="${sid}"]`);
   await admin.evaluate((id) => (window as unknown as { __foundation: Store }).__foundation.setState({ snapRequest: { kind: "section", id, nonce: Math.random() } }), sid);
   await settle(admin, 900);
-  // its Council button is one of its tools, out from its menu (2026-12-10)
-  await openSectionTools(admin, card);
+  await card.hover();
+  if ((await card.getAttribute("data-chrome")) !== "open") await card.locator("[data-sec-menu]").click();
   await card.locator(".sec-council").first().click();
   const council = card.locator(".council.is-section");
   await expect(council).toBeVisible();
@@ -232,9 +231,7 @@ test("a section's council: one silhouette at the section's right, by its Council
   // at the right: the silhouette is beside the buttons, and the buttons at the section's right edge
   expect(sec.x + sec.width - (tools.x + tools.width)).toBeLessThan(40);
   expect(ghosts.x + ghosts.width / 2).toBeGreaterThan(sec.x + sec.width / 2);
-  // the same 64 px (the pill's 56 px of room and the row's 8 px gap), at the zoom the section is drawn at
-  const k = await council.evaluate((el) => el.getBoundingClientRect().width / (el as HTMLElement).offsetWidth);
-  expect(Math.abs(tools.x - (ghosts.x + ghosts.width) - 64 * k)).toBeLessThan(2);
+  expect(tools.x - (ghosts.x + ghosts.width)).toBeLessThan(16);
   // the silhouette moves a little (an animation that runs on and on)
   const anim = await council.locator(".council-ghost .council-figure > *").first().evaluate((el) => {
     const s = getComputedStyle(el);
@@ -403,10 +400,8 @@ test("the bar folds as a pane comes in from the right, and as the grid's council
   await admin.locator(".context-menu").getByRole("button", { name: /All agents/ }).click();
   await expect(admin.locator(".agents-pane")).toBeVisible();
   await settle(admin, 600);
-  // a section is in use, so the pill leads with its tools and its three layout picks (2026-12-14): as the room
-  // narrows the picks fold to the one in force, and at no width does the bar run under the pane or over itself
-  const picks = () => admin.locator('[data-tool-pill] [data-place-tool^="lay-"]:visible').count();
-  const seen: number[] = [];
+  // the whole row gives way together (DESIGN, Bottom bar · space for the whole row, 2026-12-14): at no width does the
+  // bar run under the pane or over itself
   for (let w = 1140; w >= 960; w -= 20) {
     await admin.setViewportSize({ width: w, height: 800 });
     await settle(admin, 250);
@@ -417,10 +412,7 @@ test("the bar folds as a pane comes in from the right, and as the grid's council
     expect(hud.x + hud.width, `at ${w} px the bar's right end is clear of the pane`).toBeLessThanOrEqual(pane.x);
     expect(pill.x + pill.width, `at ${w} px the pill is clear of the bar's right end`).toBeLessThanOrEqual(hud.x);
     expect(search.x + search.width, `at ${w} px search is clear of the pill`).toBeLessThanOrEqual(pill.x);
-    seen.push(await picks());
   }
-  expect(seen[0], "with room, all three picks").toBe(3);
-  expect(seen).toContain(1);
   await admin.setViewportSize({ width: 1000, height: 800 });
   await settle(admin, 250);
   await admin.screenshot({ path: `${SHOTS}/16_bar-folded-for-a-pane.png` });

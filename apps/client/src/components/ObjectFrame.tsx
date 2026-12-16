@@ -11,7 +11,8 @@ import { openContextMenu } from "./ContextMenu";
 import type { MenuItem } from "./menuLayout";
 import { Spring2D, presets } from "../physics/spring";
 import { countRender } from "../state/renders";
-import { LIFT, MAX_LEAN, startCarry, type Carry } from "../lib/carry";
+import { LIFT, startCarry, type Carry } from "../lib/carry";
+import { dragLean } from "../lib/pickupMath";
 import { FullscreenBar, FullscreenButton, useFullscreenCard } from "./Fullscreen";
 import { CardTrail } from "../shell/TrailMarks";
 import "../lib/rimGlow";
@@ -159,6 +160,7 @@ export function ObjectFrame({
   countRender("ObjectFrame");
   const fullscreen = useFullscreenCard() === id;
   const rootRef = useRef<HTMLDivElement>(null);
+  const cardRef = useRef<HTMLDivElement>(null);
   const rise = chrome === "bar";
   // a picture has no bar, but its tray slides out all the same: it lifts and lingers as a bar does
   const lifts = rise || !!tray;
@@ -225,6 +227,10 @@ export function ObjectFrame({
     const apply = (x: number, y: number) => {
       el.style.transform = `translate3d(${x}px, ${y}px, 0)`;
       liveObjPos.set(id, { x, y });
+      const d = dragRef.current;
+      if (d.active && d.moved && cardRef.current) {
+        cardRef.current.style.rotate = `${dragLean(spring.x.goal - x, d.scale).toFixed(2)}deg`;
+      }
     };
     apply(spring.x.value, spring.y.value);
     const unsub = spring.onChange(apply);
@@ -238,15 +244,7 @@ export function ObjectFrame({
     if (!dragRef.current.active) spring.to(pos.x, pos.y);
   }, [pos.x, pos.y, spring]);
 
-  const dragRef = useRef({ active: false, moved: false, startX: 0, startY: 0, origX: 0, origY: 0, lastX: 0, lastT: 0, lean: 0, carry: null as Carry | null, dragged: false, fromFlow: false });
-
-  /** the held card lifts and leans into its motion: a little physicality, not a ton (DESIGN.md §6: lean ≤ 2.5°) */
-  const setLean = (deg: number, lifted: boolean) => {
-    const card = rootRef.current?.querySelector<HTMLElement>(".frame-card");
-    if (!card) return;
-    card.style.rotate = `${deg.toFixed(2)}deg`;
-    card.style.scale = lifted ? String(LIFT) : "";
-  };
+  const dragRef = useRef({ active: false, moved: false, startX: 0, startY: 0, origX: 0, origY: 0, scale: 1, carry: null as Carry | null, dragged: false, fromFlow: false });
 
   const onHeaderDown = useCallback(
     (e: React.PointerEvent) => {
@@ -265,11 +263,8 @@ export function ObjectFrame({
       d.startY = e.clientY;
       d.origX = spring.x.goal;
       d.origY = spring.y.goal;
-      d.lastX = e.clientX;
-      d.lastT = performance.now();
-      d.lean = 0;
       rootRef.current?.classList.add("dragging");
-      setLean(0, true);
+      if (cardRef.current) cardRef.current.style.scale = String(LIFT);
       try {
         (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
       } catch { /* synthetic */ }
@@ -302,12 +297,13 @@ export function ObjectFrame({
         // where cards lie over each other, the one picked up comes to the front (2026-12-13, Josh)
         if (!d.fromFlow) liftToFront(id);
         const anchor = rootRef.current;
-        const card = anchor?.querySelector<HTMLElement>(".frame-card");
+        const card = cardRef.current;
         // out of its section, it lifts out and can land in another (lib/carry.ts)
         if (anchor && card) d.carry = startCarry(id, anchor, card, e.clientX, e.clientY);
       }
       // out of its section the carry says where it lands (lib/carry.ts sets the cells it would take in another)
       if (d.carry?.move(e.clientX, e.clientY)) {
+        d.scale = 0; // only the copy in the hand leans outside the section
         dropRef.current?.clear();
         return dockClear();
       }
@@ -326,13 +322,8 @@ export function ObjectFrame({
       if (dockHover(id, e.clientX, e.clientY, rootRef.current) || !d.fromFlow) {
         if (d.fromFlow) setFlowCarry(id, null);
       } else flowHover(id, nx, ny, pointerIn(rootRef.current, e.clientX, e.clientY));
+      d.scale = s;
       spring.to(nx, ny);
-      const now = performance.now();
-      const vx = (e.clientX - d.lastX) / Math.max(1, now - d.lastT); // px/ms
-      d.lastX = e.clientX;
-      d.lastT = now;
-      d.lean = d.lean * 0.8 + Math.max(-MAX_LEAN, Math.min(MAX_LEAN, vx * 2)) * 0.2;
-      setLean(d.lean, true);
     },
     [spring, getScale, float, id],
   );
@@ -342,7 +333,10 @@ export function ObjectFrame({
     if (!d.active) return;
     d.active = false;
     rootRef.current?.classList.remove("dragging");
-    setLean(0, false);
+    if (cardRef.current) {
+      cardRef.current.style.rotate = "";
+      cardRef.current.style.scale = "";
+    }
     const carry = d.carry;
     d.carry = null;
     // where it was carried to in its flow (if it was), and the flow stops making room
@@ -468,6 +462,7 @@ export function ObjectFrame({
       {...Object.fromEntries(Object.entries(data ?? {}).map(([k, v]) => [`data-${k}`, v]))}
     >
       <motion.div
+        ref={cardRef}
         className={"frame-card fs-able" + (isActive ? " ctx-active" : "") + (cardClass ? ` ${cardClass}` : "")}
         initial={{ scale: 0.94, opacity: 0, y: 8 }}
         animate={{ scale: 1, opacity: 1, y: 0 }}

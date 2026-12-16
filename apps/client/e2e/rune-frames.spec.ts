@@ -28,6 +28,7 @@
 
 import { test, expect, type Page } from "@playwright/test";
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { dragNote } from "./dragNote";
 import { CLIENT, FRAME as FRAME_PAGE, settle, waitLive } from "./helpers";
 
 const GPU = !!process.env.PERF_GPU;
@@ -147,6 +148,8 @@ test("frame times: Rune beside the web renderer, on 300 notes and on the heavy b
   const login = await context.request.post(`${CLIENT}/auth/dev`, { data: { name: "Ada Frames", email: "ada.frames@normal.dev" } });
   if (!login.ok()) throw new Error(`dev login: ${login.status()}`);
   await context.addInitScript(instrument);
+  // A plain wheel zooms by default. Use the pan setting for the pan trace.
+  await context.addInitScript(() => localStorage.setItem("foundation-wheel", "pan"));
   await context.addInitScript(() => {
     localStorage.setItem("foundation-floor", JSON.stringify({ pane: false, tabs: [], tab: null, search: false }));
     localStorage.setItem("foundation-night", "1");
@@ -187,8 +190,8 @@ test("frame times: Rune beside the web renderer, on 300 notes and on the heavy b
   // 300 notes: 25 across, 12 down, on the heavy board's own plane
   const notes: Obj[] = Array.from({ length: 300 }, (_, i) => ({ k: "note", x: 120 + (i % 25) * 610, y: 120 + Math.floor(i / 25) * 420, w: 540, h: 360 }));
   const boards = [
-    { name: "300 notes", id: await make("Notes", notes, NOTE), first: 137 },
-    { name: "heavy board (56 cards, 15 live apps)", id: await make("Heavy", HEAVY.objects, () => "## A note\n\nSome words on the plane."), first: HEAVY.objects.findIndex((o) => o.k === "note") },
+    { name: "300 notes", create: () => make("Notes", notes, NOTE), first: 137 },
+    { name: "heavy board (56 cards, 15 live apps)", create: () => make("Heavy", HEAVY.objects, () => "## A note\n\nSome words on the plane."), first: HEAVY.objects.findIndex((o) => o.k === "note") },
   ];
 
   const results: Result[] = [];
@@ -198,7 +201,10 @@ test("frame times: Rune beside the web renderer, on 300 notes and on the heavy b
   const quick = process.env.RUNE_FRAMES_QUICK === "1";
   for (const b of quick ? boards.slice(0, 1) : boards) {
     for (const engine of quick ? ([process.env.RUNE_FRAMES_ENGINE === "web" ? "web" : "rune"] as const) : (["web", "rune"] as const)) {
-      await page.goto(`/?board=${b.id}&engine=${engine}`);
+      // A Web drop writes explicit cells, which hand the whole section to Web on reload.
+      // Start each engine from the same original geometry so Rune really draws its own notes.
+      const board = await b.create();
+      await page.goto(`/?board=${board}&engine=${engine}`);
       await waitLive(page);
       if (engine === "rune") await page.waitForSelector(".rune-mark.is-ready", { timeout: 30_000 });
       await settle(page, 2500);
@@ -254,16 +260,32 @@ test("frame times: Rune beside the web renderer, on 300 notes and on the heavy b
         await settle(page, 2000);
         await pan("framed on a note: pan (3 s)");
         await pinch("framed on a note: pinch (3 s)");
-        // a note in the hand, carried round for two seconds
-        await run("a note dragged (2 s)", async () => {
-          await page.mouse.move(mx, my);
-          await page.mouse.down();
-          for (let i = 0; i < 120; i++) {
-            await page.mouse.move(mx + Math.sin(i / 10) * 120, my + Math.cos(i / 10) * 80);
-            await page.waitForTimeout(16);
-          }
-          await page.mouse.up();
+        // A busy frame can leave the camera catching up to the last gesture.
+        // Measure the drag only once the view has stopped under the pointer.
+        await page.waitForFunction(async () => {
+          const world = document.querySelector<HTMLElement>(".grid-viewport:not(.wheeling) .world");
+          if (!world) return false;
+          const start = world.style.transform;
+          await new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)));
+          return world.isConnected && world.style.transform === start;
         });
+        const id = `o${b.first}`;
+        const notePosition = () => page.evaluate((id) => {
+          type Point = { x: number; y: number };
+          const f = (window as unknown as { __foundation: {
+            getState(): { notes: Record<string, Point & { sectionId: string; cell?: { c: number; r: number } }> };
+            sectionFlow(id: string): { pos: Map<string, Point> };
+          } }).__foundation;
+          const note = f.getState().notes[id];
+          // Web stores a cell on drop. A Rune move writes x/y, from which the grid derives the cell.
+          // Both must commit a change and land somewhere visibly different in section coordinates.
+          const { x, y } = f.sectionFlow(note.sectionId).pos.get(id) ?? note;
+          return { stored: note.cell ?? { x: note.x, y: note.y }, placed: { x, y } };
+        }, id);
+        const before = await notePosition();
+        await run("a note dragged (2 s)", () => dragNote(page, id, engine));
+        await expect.poll(async () => (await notePosition()).stored, { message: `${engine} saved the note's new position` }).not.toEqual(before.stored);
+        await expect.poll(async () => (await notePosition()).placed, { message: `${engine} moved the measured note` }).not.toEqual(before.placed);
         await page.screenshot({ path: `${OUT}/${b.name.split(" ")[0]}-${engine}.png` });
       }
     }

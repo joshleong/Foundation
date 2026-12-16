@@ -20,3 +20,14 @@ export function CouncilGlyph({ size = 16 }: { size?: number }) {
     </svg>
   );
 }
+
+/** what the council is (2026-12-15): an i in a ring, in the box beside the council's mark; pressed, a short line says it */
+export function AboutGlyph({ size = 16 }: { size?: number }) {
+  return (
+    <svg width={size} height={size} viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round" aria-hidden>
+      <circle cx="8" cy="8" r="6.3" />
+      <path d="M8 7.2v4" />
+      <circle cx="8" cy="4.9" r="0.4" fill="currentColor" />
+    </svg>
+  );
+}

@@ -49,7 +49,8 @@ import { ROOT, applyRemote, getState, setSyncHook, type AnyObject, type AppState
 import { workbook } from "../engine/workbook";
 // schema 7: a section's fields this client doesn't draw (legacy, frame, …) survive its rewrites
 import { toSectionDoc } from "./records";
-import { api, openSocket } from "../lib/api";
+import { BUILT_SERVER, SERVER, api, openSocket } from "../lib/api";
+import { offlineCopyKey } from "./copyKey";
 import { toast } from "../state/ui";
 import { FLOWFORM_REMOTE, FlowformRoomLink, tauriOpenRoom, type OpenRoom, type RoomState } from "../flowform/roomBridge";
 import { inDesktopApp } from "../backend/native";
@@ -168,6 +169,11 @@ class BoardSync {
   private link: FlowformRoomLink | null = null;
   private keepLink = false;
 
+  /** which offline copy on this device is this grid's (sync/copyKey.ts): its server's and its account's own */
+  private get copyKey() {
+    return offlineCopyKey(this.boardId, SERVER, BUILT_SERVER, this.user.id);
+  }
+
   constructor(
     public boardId: string,
     public user: UserInfo,
@@ -248,8 +254,8 @@ class BoardSync {
   private setPending(on: boolean) {
     this.pending = on;
     try {
-      if (on) localStorage.setItem(`foundation-pending:${this.boardId}`, "1");
-      else localStorage.removeItem(`foundation-pending:${this.boardId}`);
+      if (on) localStorage.setItem(`foundation-pending:${this.copyKey}`, "1");
+      else localStorage.removeItem(`foundation-pending:${this.copyKey}`);
     } catch { /* private window */ }
     this.notify();
   }
@@ -305,9 +311,9 @@ class BoardSync {
 
   private async start() {
     if (this.flowform) return this.startFlowform();
-    const name = `foundation-board:${this.boardId}`;
+    const name = `foundation-board:${this.copyKey}`;
     try {
-      this.pending = localStorage.getItem(`foundation-pending:${this.boardId}`) === "1";
+      this.pending = localStorage.getItem(`foundation-pending:${this.copyKey}`) === "1";
     } catch { /* private window */ }
     try {
       // look at this device's copy before it touches the live doc
@@ -404,6 +410,9 @@ class BoardSync {
       if (ev.code === 4001) window.dispatchEvent(new Event("foundation:boards"));
       // the server's board was made again since ours: don't keep offering the old one
       if (ev.code === 4002) return void this.setAside();
+      // the server could not read the grid or keep a change (1011): what this window sent may not be there, so it
+      // is waiting again until the next handshake hands it over
+      if (ev.code === 1011 && !this.readOnly && !this.pending) this.setPending(true);
       // this client is older than the server still works with: the update card says so; there's no point knocking again
       if (ev.code === 4426) {
         window.dispatchEvent(new CustomEvent("foundation:client-too-old"));

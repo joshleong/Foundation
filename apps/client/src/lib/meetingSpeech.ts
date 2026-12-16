@@ -1,8 +1,9 @@
 import { fetchFile } from "./api";
+import { transcribeLocal } from "./sharedVoice";
 import worklet from "./meeting-pcm.js?url";
 
-/** Short, ordered microphone phrases, sent only to the signed-in Foundation host. */
-export function startWhisper(stream: MediaStream, board: string, portal: string, say: (text: string) => void, fail: () => void) {
+/** Shared Grid audio stays on this computer. Never retry a phrase on another host. */
+export function startWhisper(stream: MediaStream, board: string, portal: string, say: (text: string) => void, fail: () => void, local = false) {
   const controller = new AbortController();
   const { signal } = controller;
   let ctx: AudioContext | undefined;
@@ -32,7 +33,7 @@ export function startWhisper(stream: MediaStream, board: string, portal: string,
       pending++;
       queue = queue.then(async () => {
         if (signal.aborted) return;
-        const res = await fetchFile("/api/meeting-speech/" + encodeURIComponent(board) + "/" + encodeURIComponent(portal), {
+        const res = local ? await transcribeLocal(e.data, signal) : await fetchFile("/api/meeting-speech/" + encodeURIComponent(board) + "/" + encodeURIComponent(portal), {
           method: "POST", headers: { "Content-Type": "audio/pcm" }, body: e.data, signal,
         });
         if (!res.ok) throw new Error("Transcription unavailable");

@@ -5,9 +5,11 @@
  * run yourself (default and code mode). At 260, 400 and 560 px (DESIGN principle 7).
  */
 
-import { CLAUDE_WAYS, CloudGlyph, KeyGlyph, KindHead, KindList, OtherWays, SessionGlyph, StepFoot, StepIndex, WayCard, kindSteps, type KindId } from "../shell/AddAgent";
-import { ClaudeKeyView, ClaudeModelPickerView, FederationView, McpConnectView, OLDER_WORDS, OlderCard, Readiness, wayState } from "../shell/AgentSetup";
+import { AssistantStart, CLAUDE_WAYS, CloudGlyph, KindHead, KindList, OtherWays, SessionGlyph, StepFoot, StepIndex, WayCard, kindSteps, type KindId } from "../shell/AddAgent";
+import { ApiKeyForm, ClaudeKeyView, ClaudeModelPickerView, FederationView, McpConnectView, OLDER_WORDS, OlderCard, Readiness, wayState } from "../shell/AgentSetup";
 import { GuideCard } from "../shell/GuideCard";
+import { SharedAgentForm } from "../shell/SharedAgentForm";
+import { SharedCouncilView } from "../shell/SharedCouncil";
 import { guideForKeyError } from "../lib/keyGuides";
 import type { ClaudeModels, ClaudeStatus, FederationState } from "../lib/claudeAgents";
 
@@ -42,7 +44,6 @@ const GEMINI_STEPS = kindSteps("gemini", { wayPicked: false, connected: false, c
 const CLAUDE_STEPS = kindSteps("claude", { wayPicked: true, connected: true, connectWhy: "", onApi: true });
 const noop = () => {};
 const OTHERS = [
-  { id: "key-page", glyph: <KeyGlyph />, name: "Get a key", line: "Opens aistudio.google.com. Make one there and copy it.", out: true },
   { id: "gcp", glyph: <CloudGlyph />, name: "Use a Google Cloud project instead", line: "Vertex AI or workload identity. Not built in Foundation yet." },
   { id: "t3", glyph: <SessionGlyph />, name: "Run it as a T3 session instead", line: "T3 runs no Amazon model.", off: true },
 ];
@@ -60,6 +61,7 @@ function Guided({ kind, width }: { kind: KindId; width: number }) {
             <div className="add-connect">
               <div className="add-main">
                 <Readiness ok={false} warn={false} words="No Google key yet" />
+                <ApiKeyForm company={GEMINI.company} keyPage={GEMINI.keyPage} uses="Gemini seats" hint="AIza…" />
                 <GuideCard guide={guideForKeyError(GEMINI, { message: "Google doesn't know that key. Copy it again from aistudio.google.com (the whole key, with the copy button) and paste it here.", code: "key-refused", status: 400 }, { open: noop })} onDismiss={noop} />
               </div>
               <OtherWays ways={OTHERS} />
@@ -124,16 +126,45 @@ function Flow({ open }: { open: "api" | "federated" }) {
 export function AgentSetupDemo() {
   return (
     <div className="sec-crew-demo">
+      <div className="agents-pane-specimen" style={{ width: 260 }} data-design-shared-council>
+        <SharedCouncilView groups={[
+          { id: "*", name: "Whole grid", seats: [{ id: "one", name: "Maple", role: "builder" }, { id: "two", name: "Aster", role: "lead" }] },
+          { id: "section", name: "Design review", seats: [{ id: "three", name: "Wren", role: "reviewer" }] },
+        ]} />
+      </div>
+      <div className="adapt-row">
+        {[260, 400, 560].map((width) => (
+          <div key={width} className="agents-pane-specimen is-tall" style={{ width }} data-design-shared-add={width}>
+            <div className="agents-scroll">
+              <SharedAgentForm place={width === 400 ? "review" : "*"} placeName={width === 400 ? "the Design review section" : "this grid"} providers={[{ key: "claude", name: "Claude" }, { key: "api:openai", name: "ChatGPT" }]} />
+            </div>
+          </div>
+        ))}
+      </div>
       <div className="adapt-row" data-design-guided-row>
-        {[260, 400].map((w) => (
-          <div key={w} className="agents-pane-specimen is-tall" style={{ width: w }}>
+        {[260, 400, 560].map((w) => (
+          <div key={w} className="agents-pane-specimen is-tall" style={{ width: w }} data-design-assistant-setup={w}>
             <div className="agents-scroll">
               <div className="add-agent">
-                <KindList kind={null} words={kindWords} />
+                <AssistantStart place="this grid" ready={{ name: "Claude", review: noop }} onJev={noop} mcp={<button type="button" className="setup-link">Using Claude Code yourself?</button>}>
+                  <KindList kind={null} words={kindWords} />
+                </AssistantStart>
               </div>
             </div>
           </div>
         ))}
+      </div>
+      <div className="adapt-row">
+        {[260, 400, 560].map((w) => (
+          <div key={w} className="agents-pane-specimen" style={{ width: w }} data-design-openai={w}>
+            <div className="agents-scroll add-agent">
+              <p className="add-note">OpenAI for voice · Offline example</p>
+              <ApiKeyForm company="OpenAI" keyPage="https://platform.openai.com/api-keys" uses="voice previews and ChatGPT seats" hint="sk-…" />
+            </div>
+          </div>
+        ))}
+      </div>
+      <div className="adapt-row">
         <Guided kind="gemini" width={400} />
         <Guided kind="claude" width={260} />
       </div>

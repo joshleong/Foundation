@@ -181,6 +181,9 @@
   /* glass */
   --glass-fill: color-mix(in srgb, var(--color-abyss) 72%, transparent);
   --glass-fill-strong: color-mix(in srgb, var(--color-abyss) 86%, transparent);
+  /* quiet glass (2026-12-15, Josh: the council "glass morphism … more transparent for the backs"): what stands over
+     the grid without taking the eye, the paper half through; the blur keeps its words on a calm ground */
+  --glass-fill-quiet: color-mix(in srgb, var(--color-abyss) 48%, transparent);
   --glass-edge: color-mix(in srgb, var(--color-frost) 14%, transparent);
   --glass-blur: blur(18px) saturate(1.4);
   /* light glass over a room (a picture, Today's Shiba): a white veil, a white edge, a lit top; white words on it.
@@ -329,6 +332,7 @@ html[data-theme="room"] .window-controls:not(.f-day, .is-demo) {
   /* glass is mixed from the tokens, so it is mixed again wherever they change */
   --glass-fill: color-mix(in srgb, var(--color-abyss) 72%, transparent);
   --glass-fill-strong: color-mix(in srgb, var(--color-abyss) 86%, transparent);
+  --glass-fill-quiet: color-mix(in srgb, var(--color-abyss) 48%, transparent);
   --glass-edge: color-mix(in srgb, var(--color-frost) 14%, transparent);
 }
 

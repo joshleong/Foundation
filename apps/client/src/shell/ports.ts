@@ -12,6 +12,7 @@
  */
 
 import { CHARACTER_TYPE, SECTION_COLLECT_PORT, SECTION_PORT, type LinkDoc } from "@foundation/protocol";
+import { FLOWFORM } from "../backend/line";
 import { SECTION_HEADER, allObjects, getState, objectWorldRect, sectionBodyRect, sectionCardRect, sharedSection, type PanelMeta } from "../state/store";
 import type { P, Rect, Side } from "./wireGeometry";
 import { anchorsOf } from "./portAnchors";
@@ -196,13 +197,7 @@ export function endRect(rects: Map<string, Rect>, panelId: string): Rect | undef
   return rects.get(panelId);
 }
 
-/**
- * What a wire between `from` and `to` must go round: every other card, and
- * every section neither end lives in — so wires between apps run section to
- * section through the gaps, never across another app. A wire inside one
- * section is only seen through that section's body, so it goes round that
- * section's cards alone.
- */
+/** In one section a wire stays inside its walls. Across sections it runs underneath the intervening cards. */
 export function obstaclesFor(rects: Map<string, Rect>, from: string, to: string): Rect[] {
   const st = getState();
   const objects = allObjects();
@@ -224,6 +219,7 @@ export function obstaclesFor(rects: Map<string, Rect>, from: string, to: string)
     ].filter((wall) => !ends.some((r) => overlaps(r, wall)));
     return [...objects.filter((o) => o.sectionId === home.id && o.id !== from && o.id !== to && rects.has(o.id)).map((o) => rects.get(o.id)!), ...walls];
   }
+  if (!FLOWFORM) return [];
   const out: Rect[] = [];
   for (const [id, r] of rects) if (id !== from && id !== to) out.push(r);
   // a section a wire leaves from is its end, not something in its way

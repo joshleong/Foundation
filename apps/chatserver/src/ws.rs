@@ -21,7 +21,7 @@ use tokio::sync::mpsc;
 
 use crate::{
     St,
-    auth::{User, require_user, spend_ticket},
+    auth::{User, require_user, session_hash, spend_ticket},
     chat::{can_see, channel_row},
     error::{Result, http},
     hub::{self, Conn},
@@ -33,21 +33,24 @@ const TYPING_EVERY_MS: i64 = 3_000;
 pub async fn upgrade(State(st): State<St>, headers: HeaderMap, Query(q): Query<HashMap<String, String>>, ws: WebSocketUpgrade) -> Result<Response> {
     // a ticket (a socket from another origin: the bearer can't ride it), else the cookie or a bearer header;
     // the cookie's Origin is checked before this (auth::cookie_origin_guard)
-    let user = match q.get("ticket") {
+    let (user, session) = match q.get("ticket") {
         Some(t) => spend_ticket(&st, t, "/chat").await?.ok_or_else(|| http(StatusCode::UNAUTHORIZED, "This socket's ticket is used or expired."))?,
-        None => require_user(&st, &headers).await?,
+        None => (require_user(&st, &headers).await?, session_hash(&headers)),
     };
-    Ok(ws.on_upgrade(move |socket| run(st, user, socket)))
+    Ok(ws.on_upgrade(move |socket| run(st, user, session, socket)))
 }
 
-async fn run(st: St, user: User, socket: WebSocket) {
+/// how often a socket's person is asked for again as it lives
+const RECHECK: std::time::Duration = std::time::Duration::from_secs(25);
+
+async fn run(st: St, user: User, session: Option<String>, socket: WebSocket) {
     let (mut sink, mut stream) = socket.split();
     let hello = json!({ "t": "hello", "rev": 0, "you": user.id, "at": now_ms() });
     if sink.send(Message::Text(hello.to_string().into())).await.is_err() {
         return;
     }
     let (tx, mut rx) = mpsc::unbounded_channel::<String>();
-    let conn = Arc::new(Conn::new(new_id("cc"), user, tx));
+    let conn = Arc::new(Conn::with_session(new_id("cc"), user, session, tx));
     st.hub.add(conn.clone());
     let _ = sqlx::query("insert into chat_online (conn_id, user_id, seen_at) values ($1, $2, $3) on conflict (conn_id) do update set seen_at = excluded.seen_at").bind(&conn.id).bind(&conn.user.id).bind(now_ms()).execute(&st.db).await;
     conn.send(json!({ "t": "presence", "online": hub::online(&st).await.unwrap_or_default() }));
@@ -65,7 +68,34 @@ async fn run(st: St, user: User, socket: WebSocket) {
     let mut meeting = crate::meet::Budget::default();
     // the grid this window last said it has open (None: none)
     let mut here: Option<(String, Option<String>)> = None;
-    while let Some(Ok(msg)) = stream.next().await {
+    // The socket lives under the session it was opened with and the account as it was then. It is asked again
+    // every 25 s whether it hears from the window or not, and told at once when the session ends (hub.rs): signed
+    // out, expired, the account gone or its role changed, it closes, and the app comes back as who it now is.
+    let mut recheck = tokio::time::interval_at(tokio::time::Instant::now() + RECHECK, RECHECK);
+    let mut unknown = 0;
+    loop {
+        let msg = tokio::select! {
+            m = stream.next() => match m { Some(Ok(m)) => m, _ => break },
+            _ = conn.end.notified() => break,
+            _ = async { tokio::select! { _ = recheck.tick() => {}, _ = conn.ask.notified() => {} } } => {
+                match crate::auth::still_signed_in(&st, &conn.user.id, conn.session.as_deref()).await {
+                    Ok(Some(now)) if now.role == conn.user.role => {
+                        unknown = 0;
+                        continue;
+                    }
+                    Ok(_) => break,
+                    // not known is not a yes for long: twice running, the socket closes and the app comes back
+                    // through the door, where it is asked properly
+                    Err(_) => {
+                        unknown += 1;
+                        if unknown >= 2 {
+                            break;
+                        }
+                        continue;
+                    }
+                }
+            }
+        };
         match msg {
             Message::Text(t) => {
                 let Ok(m) = serde_json::from_str::<Value>(t.as_str()) else { continue };

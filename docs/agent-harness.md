@@ -19,6 +19,10 @@ What a seat is comes from the server's own knowledge of it, never from a request
 
 A Claude Code session a person runs themselves (a terminal, the desktop app) is none of these: it is an **MCP client**. It connects with a token the person mints (§4) and acts as that person's agent.
 
+The desktop checks Claude Code on the computer running Foundation’s local server. On Windows the default
+command looks on PATH, then in `%USERPROFILE%\.local\bin\claude.exe`. A failed check expires after 15 seconds.
+A [shared council](shared-grids.md#shared-councils) cannot check that installation or use its sign-in.
+
 ### Routes (all need a signed-in person; changes need an admin)
 
 - `GET /api/agents/claude` → `{ account: { installed, version?, signedIn: true | false | "unknown", why? }, api: { configured, source: "stored" | "env" | null, last4?, model }, federated: { configured, why? } }`
@@ -124,3 +128,37 @@ An app shown by the built-in browser (PartForm, DeployForm …) has no API for m
 - what isn't a table (`PageTable.kind`): **fields** (`<dl>` and "Label: value" lines, with the heading they sit under), each **list of like things** (three or more siblings of one shape: `cards`, or `list` for list items; the labels most of them carry become columns beside Title and Text, and a picture becomes a Picture cell) and **sections** (each heading, the headings above it, and the text under it). These are known by what they are, their heading and the page's path, so a certification page's lists never answer for a parts page's port.
 
 `pull_outlet` puts one into a table in a named section, wired to the card; `refresh_outlets` reads it again. The system prompt's bullet "Pulling information out of an app's page" is the agent's recipe: go to the page that holds it (`browser_tabs`, `browser_read`, `browser_click`), `card_outlets`, pull each list of records into its own table in its own section, and put rules, requirements and certification criteria in a checklist (`add_checklist`: one item per rule or check, grouped by standard, each with what it applies to and its source page), saying they were copied from the page. Since 2026-12-11 a checklist reads the parts it is about: `rows_from` wires a table into its `parts` port, a rule's `scope` picks its rows and a check's `test` (with `verifies`, the rule's key) runs on each of them, live (SPEC §0.67). A checklist's `rows` port still wires into a table. Tested against a stand-in certification page in `apps/server/test/outlets.test.ts`.
+
+## 8. Voice control (2026-12-14)
+
+On a grid, open **Agents → Add**. **Review** takes you to a ready assistant when there is one. The six choices stay available, including T3. Review who runs the model and who pays before adding the seat. A new T3 session starts on add only if you choose that option.
+
+For voice, use **Set up Jev** on the same panel or pick **Jev · TypeSafe** under **Decision model** in Voice control. Jev selects a step. It does not take a seat. A local server admin can open [TypeSafe keys](https://console.typesafe.ai/keys), create a key, paste it into the password field and press **Save key**. This saves an encrypted key for this server. **Manage key** offers replacement or confirmed removal. For **OpenAI Decisions**, connect the shared OpenAI key in the voice panel or in Agents. Changing models keeps the request draft.
+
+**Test Jev with sample** or **Test OpenAI with sample** makes one potentially billable request with “Fit the grid” and an empty target list. It sends no card names, draft text or picture, and never moves the grid. If access is declined, check the key. If a limit is reached, check the provider plan or try later.
+
+Choose **More → Voice control** on a grid or right-click the mic on the bottom bar or in the grid council’s line to all agents. **Preview in voice control** takes the current words out of the listening sheet and cancels the direct send. Regular push-to-talk still sends on release. Type a request or press **Speak** in a browser with speech recognition. The browser may use a remote speech service. Cancel drops the transcript and ignores late results.
+
+The unit of work is a single `VoiceChoice` in `packages/protocol/src/voice.ts`. The interaction borrows one-step previews and visual pointing from [Freefall](https://github.com/walidboulanouar/freefall) (MIT). Foundation implements them with its own board, council, authentication and Windows helper.
+
+- **Local rules** are the default unless you came from **Set up Jev**. Try “fit the grid” or “show Suppliers”. A unique section or card name resolves against the live board. The camera checks the name and id again before it moves. Ambiguous names stop the action. For other work, **Ask the council** passes the original words to the grid’s existing seats and tools, with the usual fallback when no one is seated. A council run can cost money. The voice panel keeps the image out of this handoff.
+- **Decision model** offers [Jev](https://docs.typesafe.ai/primitives/choice) and [OpenAI Decisions](https://developers.openai.com/api/docs/guides/decisions). These pick from the allowed steps before a run. Select Jev to save, replace or forget a server-wide TypeSafe key. It uses the server’s encrypted settings. OpenAI uses the key from Agents. A paid preview requires a press of **Preview** or Enter. It sends the request and up to 50 names from this grid. **Add screen image** uses the browser’s chooser for a single still and stops capture. Review or remove the picture before sending it.
+- **Desktop window** lists supported Windows apps. Pick one to capture just its client area. With local rules, try “scroll down”, “click 25 40” (percentages from the top left), “double click 30 50” or “type Hello”. Typing is literal, single-line and limited to a focused, writable, non-password Windows Edit field. With a paid model, try “click the search field”. The preview sends the request and this window image. Check the marked point, then press **Apply once**. A click can have lasting effects. Check the app before repeating any step. **Capture again** gets the next still.
+- Model calls use one batch per preview. Jev uses `jev-latest` with Choice, Noul and experimental [Box](https://docs.typesafe.ai/primitives/box) for a window. OpenAI uses `gpt-6-luna` with a choice, a predicate and two percentage choices. Unrecognized or low-confidence answers stop. The provisional cutoffs are 0.7 for each choice or box and 0.1 maximum predicted risk. These need calibration on real tasks. No model authorizes an action or supplies text to type.
+
+### Access and routes
+
+Local grid navigation runs in the client. The server routes require a local admin’s own session, write access to the named grid, a local server with dev login off and a loopback connection. Setting computer use to **Never** also blocks screenshots and window access. No agent tool is registered. Foundation Beta keeps its own transport and controls.
+
+All paths below start at `/api/boards/:id/voice`. Each change requires a fresh `request_id`. Retries reuse the same id and body for up to five minutes in the running server. A mismatched retry fails. The audit records step metadata only.
+
+| Method and path | Input and result |
+|---|---|
+| GET | Returns availability for Jev, OpenAI, screenshots and desktop control. Keys stay on the server. |
+| PUT or DELETE `/key` | PUT takes `key`. DELETE requires `confirm: true`. Both return availability. |
+| POST `/windows` | Returns window ids and titles. Requires Windows PowerShell. |
+| POST `/capture` | Takes `windowId`. Returns one JPEG, title, dimensions and `frameId`. One frame per session and grid, held in memory for at most two minutes. |
+| POST `/preview` | Takes `provider`, `text` and either grid `targets` with an optional JPEG or a captured `frameId`. Returns a choice and, only for actionable window steps, a single-use approval valid up to 30 seconds. |
+| POST `/apply` | Takes only `approval` and `confirm: true` alongside the request id. Consumes the frame before attempting input. The server checks the window identity, title, focus and pixels again. |
+
+The Windows helper starts on demand through `child.ts`, waits on stdin between presses and exits after 45 idle seconds. Each request has an eight-second deadline. It sends messages only to the chosen window or a child in that process. Apps can ignore input or refuse capture. The first request may take several seconds to compile the helper. No continuous watching, arbitrary commands, global keyboard or cursor input, or unattended retries.

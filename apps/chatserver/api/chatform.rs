@@ -5,6 +5,11 @@ use chatserver::{Config, app, state};
 
 #[tokio::main]
 async fn main() -> Result<(), vercel_runtime::Error> {
+    // before anything is connected to or migrated: a preview on a database nobody said is its own does not start
+    if let Some(why) = Config::preview_refusal_here() {
+        eprintln!("ChatForm server: {why}");
+        return Err(why.into());
+    }
     let config = Config::from_env();
     let st = state(config.clone()).await.map_err(|e| -> vercel_runtime::Error { e.to_string().into() })?;
     let router = app(st);
