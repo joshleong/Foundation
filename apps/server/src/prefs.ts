@@ -63,6 +63,8 @@ export const LIST_PREFS = {
   "chat.pinned": { max: 100, maxLength: 120 },
   /** the kinds folded in the side menu's All Grids (grid, deck, app, page): client lib/gridOrder.ts */
   "menu.kinds-folded": { max: 10, maxLength: 20 },
+  /** how the side menu's All Grids is sorted: a sort ("manual", "name", "changed") and "flat" when not in kind groups */
+  "menu.sort": { max: 4, maxLength: 20 },
 } as const satisfies Record<string, { max: number; maxLength: number }>;
 
 export type ListPrefKey = keyof typeof LIST_PREFS;

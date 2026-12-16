@@ -14,7 +14,8 @@ import { useSyncExternalStore } from "react";
 import { api } from "./api";
 import { FLOWFORM } from "../backend/line";
 
-export { ordered, placeBeside, zoneOf, type Beside } from "./gridOrderLogic";
+export { ordered, orderedIds, orderedPaths, parentPath, placeBeside, placePath, sortedRows, zoneOf, MENU_SORTS, type Beside, type MenuSort } from "./gridOrderLogic";
+import { MENU_SORTS, type MenuSort } from "./gridOrderLogic";
 
 export type GridOrder = Record<string, string[]>;
 
@@ -22,6 +23,9 @@ const ORDER_KEY = "foundation-grid-order";
 const FOLD_KEY = "foundation-grid-kinds-folded";
 const ORDER_PREF = "menu.grid-order";
 const FOLD_PREF = "menu.kinds-folded";
+const SORT_KEY = "foundation-grid-sort";
+/** how All Grids is sorted, and whether it stands in kind groups: ["name"], ["changed", "flat"]; none is your order, by kind */
+const SORT_PREF = "menu.sort";
 
 // ---------- kept on this device ----------
 
@@ -36,6 +40,7 @@ function read<T>(key: string, fallback: T): T {
 
 let order: GridOrder = typeof localStorage === "undefined" ? {} : read<GridOrder>(ORDER_KEY, {});
 let folded: string[] = typeof localStorage === "undefined" ? [] : read<string[]>(FOLD_KEY, []);
+let sortWords: string[] = typeof localStorage === "undefined" ? [] : read<string[]>(SORT_KEY, []);
 const subs = new Set<() => void>();
 const ping = () => subs.forEach((f) => f());
 const subscribe = (f: () => void) => {
@@ -47,6 +52,10 @@ const subscribe = (f: () => void) => {
 const keepOrder = (next: GridOrder) => {
   order = next;
   localStorage.setItem(ORDER_KEY, JSON.stringify(order));
+};
+const keepSort = (next: string[]) => {
+  sortWords = next;
+  localStorage.setItem(SORT_KEY, JSON.stringify(sortWords));
 };
 const keepFolded = (next: string[]) => {
   folded = next;
@@ -73,6 +82,8 @@ export function loadMenuOrder(force = false): Promise<void> {
       const kinds = strings(r.lists?.[FOLD_PREF]);
       if (!kinds.length && folded.length) save(FOLD_PREF, folded);
       else keepFolded(kinds);
+      // an older server keeps no sort: this device's stands
+      if (r.lists && SORT_PREF in r.lists) keepSort(strings(r.lists[SORT_PREF]));
       ping();
     })
     .catch(() => undefined);
@@ -101,6 +112,17 @@ export function setOrder(parent: string, ids: string[]) {
   ping();
   save(ORDER_PREF, order);
 }
+/** several parents at once, one save (a sort frozen into your order when you drag while sorted) */
+export function setOrders(lists: Record<string, string[]>) {
+  const next = { ...order };
+  for (const [parent, ids] of Object.entries(lists)) {
+    if (ids.length) next[parent] = ids;
+    else delete next[parent];
+  }
+  keepOrder(next);
+  ping();
+  save(ORDER_PREF, order);
+}
 export const useGridOrder = () => useSyncExternalStore(subscribe, () => order);
 
 export function flipKind(kind: string) {
@@ -109,3 +131,23 @@ export function flipKind(kind: string) {
   save(FOLD_PREF, folded);
 }
 export const useFoldedKinds = () => useSyncExternalStore(subscribe, () => folded);
+
+export interface MenuSorting {
+  sort: MenuSort;
+  /** in groups by kind (Grids, Presentations, Apps, Web pages) */
+  byKind: boolean;
+}
+let sorting: MenuSorting = { sort: "manual", byKind: true };
+const readSorting = (): MenuSorting => {
+  const sort = (MENU_SORTS as readonly string[]).includes(sortWords[0] ?? "") ? (sortWords[0] as MenuSort) : "manual";
+  const byKind = !sortWords.includes("flat");
+  if (sort !== sorting.sort || byKind !== sorting.byKind) sorting = { sort, byKind };
+  return sorting;
+};
+export function setSorting(next: Partial<MenuSorting>) {
+  const s = { ...readSorting(), ...next };
+  keepSort([s.sort, ...(s.byKind ? [] : ["flat"])]);
+  ping();
+  save(SORT_PREF, sortWords);
+}
+export const useMenuSorting = () => useSyncExternalStore(subscribe, readSorting);

@@ -20,7 +20,7 @@ const ada = upsertUser("ada@formindustries.com", "Ada Lovelace");
 const kai = upsertUser("kai@formindustries.com", "Kai");
 
 test("chat.pinned: empty until set, then the person's own order, each person their own", () => {
-  assert.deepEqual(listPrefsOf(ada.id), { "chat.pinned": [], "menu.kinds-folded": [] });
+  assert.deepEqual(listPrefsOf(ada.id), { "chat.pinned": [], "menu.kinds-folded": [], "menu.sort": [] });
   setPref(ada.id, "chat.pinned", ["ch_general", "ch_design"]);
   assert.deepEqual(listPrefsOf(ada.id)["chat.pinned"], ["ch_general", "ch_design"]);
   setPref(ada.id, "chat.pinned", ["ch_design", "ch_general"]);

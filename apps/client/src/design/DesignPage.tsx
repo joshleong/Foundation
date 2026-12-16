@@ -4,6 +4,7 @@
  * from the real tokens so it can't drift. New UI behaviour lands here first.
  */
 
+import { MenuArrangeDemo } from "./MenuArrangeDemo";
 import { ErrorCard } from "../components/ErrorCard";
 import { CouncilTalkView } from "../shell/CouncilTalk";
 import { CouncilDialogSpecimen } from "./CouncilDialogSpecimen";
@@ -1083,6 +1084,10 @@ function DesignSections() {
         {/* the bottom bar (2026-12-10): search bottom left, the tool pill in the middle, talk, ⋯ and the council bottom right */}
         <ToolbarSpecimens />
         <div className="floor-demo-caption">The bottom bar, in three places (2026-12-10, Josh: "the bottom bar that floats can be contextually relevant to the grid"): search an icon at the bottom left (its window opens over it); the tool pill in the middle, its tools for where you are in a faint tray (far out: a new section, the whole grid, present · a section: its tools, its neuron view, fill the screen · a card: Grid or Free float, its neuron view, full screen), then the bar of what you add (a default, each person's own: right-click a tool, or ⋯ → Customise), then their favourites (☆ until they pick some); at the bottom right, talk, ⋯ (present, commands, the zoom, all agents, the bar's settings) and the council, whose "speak to all" is the Ask line now (a tap of Space opens it with the caret in it)</div>
+      </Section>
+
+      <Section title="All Grids, arranged by hand and sorted" note="2026-12-15, Josh: “I also don't see the left panel all grids section as movable or re-arrangle or re-sortable by different types.” Every row of All Grids that can move shows a grip under the pointer: six dim dots in its left gutter. A grid, a kind group by its name (Grids, Presentations, Apps, Web pages) and a section under a grid (Apps, Design…) are picked up whole; what's held fades to 40 %, a pulse line with a dot at its start draws out where it lands (above or below, at its depth), and on the drop the rows spring to their places (springs.drag). A grid's middle still takes it inside. Over the first group, a quiet line says how the list is sorted (Your order, Name or Recently changed; by kind or one list) and opens a menu to change it. Sorting never rewrites your order; moving a row while sorted makes what showed your order, and says so. All of it is yours, on every device, and writes no grid.">
+        <MenuArrangeDemo />
       </Section>
 
       <Section title="Your profile" note="2026-12-04, Josh: “I can't click on my sign in account at the bottom and go to my profile to see if I have the right account, or upload a photo.” You, at the side menu's foot, are one button: your photo (or initials on your colour), your name and your email under it in dim. Pressed, the profile rises above it on the spring, raised paper on the pane radius: your photo large (press it to add or change one: PNG, JPEG, WebP or GIF; a veil says Change), your name, your email in full, and your role and the server you are on in dim. Remove photo and Sign out are plain pills. Esc or a press elsewhere closes it. A photo is yours alone to set, and everyone on the server sees it where they see your name.">
