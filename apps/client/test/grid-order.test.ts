@@ -1,10 +1,10 @@
 /**
- * The side menu's own order for grids (lib/gridOrder.ts, 2026-12-15): kept ids first as kept, the rest by name;
+ * The side menu's own order for grids (lib/gridOrderLogic.ts, 2026-12-15): kept ids first as kept, the rest by name;
  * a grid placed before or after another; and where a pointer over a row would drop what's held.
  */
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { ordered, placeBeside, zoneOf } from "../src/lib/gridOrder";
+import { ordered, placeBeside, zoneOf } from "../src/lib/gridOrderLogic";
 
 const rows = [
   { id: "a", name: "Alpha" },

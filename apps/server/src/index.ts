@@ -94,7 +94,7 @@ import { addMachineStep, functionWiring, installExamples, readFunctions, runFunc
 import { addDesktop, setAgentsMay, stopDesktopInstall } from "./machinedesktop.ts";
 import { startMachineIo, tryOut } from "./machineio.ts";
 import { hostedMenu, prepareHosted, startHostedIo } from "./hostedapps.ts";
-import { listPrefsOf, prefsOf, setPref } from "./prefs.ts";
+import { listPrefsOf, mapPrefsOf, prefsOf, setPref } from "./prefs.ts";
 import { cookieOriginRefusal, desktopBearerAllowed, hostRefusal, originAllowed, originAllowedFor } from "./origins.ts";
 import { attachNetwork, isLocalRequest, networkFront, networkRoutes, networkUpgradeRefusal, signInDoors } from "./network.ts";
 import { serveClient } from "./clientfiles.ts";
@@ -1258,7 +1258,7 @@ r.post("/api/boards/:id/machines/load", async (req) => {
 
 // ---------- a person's own preferences (prefs.ts) ----------
 
-r.get("/api/prefs", (req) => ({ prefs: prefsOf(requireUser(req).id), lists: listPrefsOf(requireUser(req).id) }));
+r.get("/api/prefs", (req) => ({ prefs: prefsOf(requireUser(req).id), lists: listPrefsOf(requireUser(req).id), maps: mapPrefsOf(requireUser(req).id) }));
 // theirs to change, from their own browser: an agent's token reads them and can't set them
 r.post("/api/prefs", async (req) => {
   const u = requirePerson(req, "Changing your preferences");

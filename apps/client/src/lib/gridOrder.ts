@@ -3,46 +3,25 @@
  * re-arrange the grids on the left panel in all grids, and also organize and collapse by type").
  *
  * The shape: for each parent (a grid's id, or "" for the top of a list), the ids in the order the person put them.
- * It is this person's, on this device: arranging your menu writes no board and changes no one else's. A grid the
- * order doesn't name yet (a new one, one filed in from elsewhere) stands after the named ones, by name.
+ * It is this person's and follows them from device to device (Josh: "sync it"): kept on the server among their
+ * own preferences (`menu.grid-order`, `menu.kinds-folded`; apps/server/src/prefs.ts, GET/POST /api/prefs), with
+ * this device's copy drawn first so the menu never waits. Arranging your menu writes no board and changes no one
+ * else's. A grid the order doesn't name yet (a new one, one filed in from elsewhere) stands after the named ones,
+ * by name. The Beta line's server keeps no preferences: there the order stays on the device.
  */
 
 import { useSyncExternalStore } from "react";
+import { api } from "./api";
+import { FLOWFORM } from "../backend/line";
+
+export { ordered, placeBeside, zoneOf, type Beside } from "./gridOrderLogic";
 
 export type GridOrder = Record<string, string[]>;
-export type Beside = "before" | "after";
 
 const ORDER_KEY = "foundation-grid-order";
 const FOLD_KEY = "foundation-grid-kinds-folded";
-
-/** rows in the order kept for their parent: named ones first as kept, the rest after by name */
-export function ordered<T extends { id: string; name: string }>(rows: T[], kept: string[] | undefined): T[] {
-  const at = new Map((kept ?? []).map((id, i) => [id, i]));
-  return [...rows].sort((a, b) => {
-    const ia = at.get(a.id);
-    const ib = at.get(b.id);
-    if (ia !== undefined && ib !== undefined) return ia - ib;
-    if (ia !== undefined) return -1;
-    if (ib !== undefined) return 1;
-    return a.name.localeCompare(b.name);
-  });
-}
-
-/** the ids of a parent's rows once `id` stands before or after `target` (`id` may come from another parent) */
-export function placeBeside(siblings: string[], id: string, target: string, at: Beside): string[] {
-  const out = siblings.filter((s) => s !== id);
-  const i = out.indexOf(target);
-  if (i < 0) return [...out, id];
-  out.splice(at === "before" ? i : i + 1, 0, id);
-  return out;
-}
-
-/** where a pointer over a row would put what's held: above it, inside it, or below it */
-export function zoneOf(y: number, top: number, height: number, canInside: boolean): Beside | "inside" {
-  const f = height > 0 ? (y - top) / height : 0.5;
-  if (!canInside) return f < 0.5 ? "before" : "after";
-  return f < 0.28 ? "before" : f > 0.72 ? "after" : "inside";
-}
+const ORDER_PREF = "menu.grid-order";
+const FOLD_PREF = "menu.kinds-folded";
 
 // ---------- kept on this device ----------
 
@@ -59,18 +38,74 @@ let order: GridOrder = typeof localStorage === "undefined" ? {} : read<GridOrder
 let folded: string[] = typeof localStorage === "undefined" ? [] : read<string[]>(FOLD_KEY, []);
 const subs = new Set<() => void>();
 const ping = () => subs.forEach((f) => f());
-const subscribe = (f: () => void) => (subs.add(f), () => void subs.delete(f));
+const subscribe = (f: () => void) => {
+  subs.add(f);
+  if (!loading) void loadMenuOrder();
+  return () => void subs.delete(f);
+};
+
+const keepOrder = (next: GridOrder) => {
+  order = next;
+  localStorage.setItem(ORDER_KEY, JSON.stringify(order));
+};
+const keepFolded = (next: string[]) => {
+  folded = next;
+  localStorage.setItem(FOLD_KEY, JSON.stringify(folded));
+};
+
+/** the server's order is the person's; a lone device's order from before it was kept there goes up once */
+const isEmpty = (o: GridOrder) => !Object.values(o).some((ids) => ids.length);
+const strings = (v: unknown) => (Array.isArray(v) ? v.filter((x): x is string => typeof x === "string") : []);
+let loading: Promise<void> | null = null;
+let loadedAt = 0;
+export function loadMenuOrder(force = false): Promise<void> {
+  if (FLOWFORM) return (loading ??= Promise.resolve());
+  if (loading && !force) return loading;
+  loadedAt = Date.now();
+  loading = api<{ lists?: Record<string, unknown>; maps?: Record<string, unknown> }>("/api/prefs")
+    .then((r) => {
+      const m = r.maps?.[ORDER_PREF];
+      const theirs: GridOrder = {};
+      if (m && typeof m === "object" && !Array.isArray(m)) for (const [k, ids] of Object.entries(m)) theirs[k] = strings(ids);
+      if (!r.maps || !(ORDER_PREF in r.maps)) return; // an older server: this device's copy stands
+      if (isEmpty(theirs) && !isEmpty(order)) save(ORDER_PREF, order);
+      else keepOrder(theirs);
+      const kinds = strings(r.lists?.[FOLD_PREF]);
+      if (!kinds.length && folded.length) save(FOLD_PREF, folded);
+      else keepFolded(kinds);
+      ping();
+    })
+    .catch(() => undefined);
+  return loading;
+}
+
+let saving = Promise.resolve();
+/** saved in order; a refused save puts back what the server has */
+function save(key: string, value: unknown) {
+  if (FLOWFORM) return;
+  saving = saving.then(() =>
+    api("/api/prefs", { method: "POST", json: { key, value } }).then(
+      () => undefined,
+      () => void loadMenuOrder(true),
+    ),
+  );
+}
+
+// back on this window after a while, the menu takes up what was arranged on another device
+if (typeof window !== "undefined") window.addEventListener("focus", () => subs.size && Date.now() - loadedAt > 30_000 && void loadMenuOrder(true));
 
 export function setOrder(parent: string, ids: string[]) {
-  order = { ...order, [parent]: ids };
-  localStorage.setItem(ORDER_KEY, JSON.stringify(order));
+  const next = { ...order, [parent]: ids };
+  if (!ids.length) delete next[parent];
+  keepOrder(next);
   ping();
+  save(ORDER_PREF, order);
 }
 export const useGridOrder = () => useSyncExternalStore(subscribe, () => order);
 
 export function flipKind(kind: string) {
-  folded = folded.includes(kind) ? folded.filter((k) => k !== kind) : [...folded, kind];
-  localStorage.setItem(FOLD_KEY, JSON.stringify(folded));
+  keepFolded(folded.includes(kind) ? folded.filter((k) => k !== kind) : [...folded, kind]);
   ping();
+  save(FOLD_PREF, folded);
 }
 export const useFoldedKinds = () => useSyncExternalStore(subscribe, () => folded);
