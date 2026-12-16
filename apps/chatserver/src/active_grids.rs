@@ -9,22 +9,51 @@ pub async fn list(State(st): State<St>, headers: HeaderMap) -> Result<Response> 
     let user = require_user(&st, &headers).await?;
     // Same access rule as visible_on, inside the query so a membership change and the
     // roster are read at the same snapshot. A stale function can leave a row behind.
+    // Pick the destination before looking up its recap. Apply the same 30-save
+    // window as huddle_history::list *before* filtering to that live session, so
+    // every recap we advertise can be opened. Only expand the chosen save's lines.
     let rows: Vec<(Value,)> = sqlx::query_as(
         "with live as materialized (
-            select b.id, b.name, h.portal, h.started_at, jsonb_array_length(h.helpers) agents,
+            select b.id, b.name, h.epoch, h.portal, h.session_id, h.started_at,
+                   jsonb_array_length(h.helpers) agents,
                    (select count(*) from jsonb_array_elements(h.peers) p
                     where p->'wire'->'sending' = 'true'::jsonb and (p->>'seen')::bigint > $3) devices
             from grid_huddles h join grid_boards b on b.id=h.board_id and b.epoch=h.epoch
             where h.session_id is not null and b.archived_at is null
               and ($1 or not b.restricted or exists (
                     select 1 from grid_members m where m.board_id=b.id and m.email=$2))
+        ), featured as (
+            select distinct on (id) id, name, epoch, portal, session_id,
+                   count(*) over w huddles, sum(agents) over w total_agents, sum(devices) over w total_devices
+            from live where devices > 0
+            window w as (partition by id)
+            order by id, agents desc, devices desc, started_at desc, portal
         )
         select jsonb_build_object(
-            'board', id, 'name', name,
-            'portal', (array_agg(portal order by agents desc, devices desc, started_at desc, portal))[1],
-            'huddles', count(*), 'devices', sum(devices), 'agents', sum(agents))
-        from live where devices > 0 group by id, name
-        order by sum(agents) desc, sum(devices) desc, name, id",
+            'board', g.id, 'name', g.name, 'portal', g.portal,
+            'huddles', g.huddles, 'devices', g.total_devices, 'agents', g.total_agents)
+            || case when r.id is null then '{}'::jsonb else jsonb_build_object('review', (
+                select jsonb_build_object(
+                    'id', r.id, 'savedAt', r.saved_at,
+                    'at', case when r.lines #>> '{-1,source}' = 'agent'
+                                and r.lines #>> '{-2,source}' <> 'agent'
+                               then r.lines #> '{-2,at}' else r.lines #> '{-1,at}' end,
+                    'replies', count(*), 'cards', count(distinct line->>'cardId'))
+                from jsonb_array_elements(r.lines) line where line->>'source' = 'agent'
+            )) end
+        from featured g
+        left join lateral (
+            select review->>'id' id, saved_at, review->'lines' as lines
+            from (
+                select session_id, saved_by, saved_at, review from grid_huddle_history
+                where board_id=g.id and epoch=g.epoch
+                order by saved_at desc, session_id, saved_by limit 30
+            ) recent
+            where session_id=g.session_id and review->>'huddle_id'=g.portal
+              and review->'lines'->0 is not null
+            order by saved_at desc, saved_by limit 1
+        ) r on true
+        order by g.total_agents desc, g.total_devices desc, g.name, g.id",
     )
     .bind(user.role == "admin")
     .bind(user.email.to_lowercase())

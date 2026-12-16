@@ -2,7 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { savedHistory, type SavedHuddles } from "../src/timeline/savedHuddles";
 import { spokenRows } from "../src/lib/spokenRows";
-import { savedPauses, savedVoice } from "../src/timeline/savedVoice";
+import { savedLineOffset, savedPauses, savedVoice } from "../src/timeline/savedVoice";
 
 const start = Date.UTC(2026, 11, 15);
 const now = start + 20_000;
@@ -30,6 +30,37 @@ test("shared meeting history fits the Grid or section without inventing recorded
   assert.deepEqual([t.media, t.recordings, t.takes], [[], [], []]);
   assert.equal(savedHistory(data, "b", null, undefined, sections).saved.size, 3);
   assert.equal(savedHistory(data, "b", "none", undefined, sections).saved.size, 0);
+});
+
+test("a last-line jump waits at the final answer for a cold local voice, without reading earlier replies", () => {
+  const t = savedHistory({ now, sessions: [session] }, "b", null, "all", {}).saved.get("review")!;
+  const duration = session.ended_at - session.started_at;
+  const offset = savedLineOffset(t.lines.at(-1)!.at - session.started_at, duration);
+  assert.equal(offset, duration - 1);
+  const waiting = savedVoice(t, duration, undefined);
+  waiting.reset(offset);
+  assert.equal(waiting.advance(duration), offset);
+  assert.equal(waiting.advance(duration), offset);
+  assert.equal(waiting.speaking, undefined);
+  const played: string[] = [];
+  const ready = savedVoice(t, duration, who => {
+    played.push(who);
+    return () => {};
+  });
+  ready.reset(offset);
+  assert.equal(ready.advance(duration), offset);
+  assert.deepEqual(played, ["Piper"]);
+});
+
+test("voice discovery lets the prompt run, holds only at an agent and respects seeks", () => {
+  const t = savedHistory({ now, sessions: [session] }, "b", null, "all", {}).saved.get("review")!;
+  const waiting = savedVoice(t, 5_000, undefined);
+  assert.equal(waiting.advance(16), 0);
+  waiting.reset(savedLineOffset(800, 5_000));
+  assert.equal(waiting.advance(1_500), 1_500);
+  assert.equal(waiting.advance(5_000), 4_999);
+  waiting.reset(0);
+  assert.equal(waiting.advance(50), 0);
 });
 
 test("a slow local voice finishes before the next starts, even at the last timestamp", () => {

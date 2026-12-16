@@ -935,6 +935,23 @@ b.is-agent,
   padding: var(--space-2);
   overflow-wrap: anywhere;
 }
+.rp-work-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  flex: none;
+  border-radius: var(--radius-card);
+  padding-bottom: var(--space-2);
+}
+.rp-work-row:has(.rp-line.is-now) {
+  background: var(--color-pulse-dim);
+}
+.rp-work-row .rp-line.is-now {
+  background: transparent;
+}
+.rp-work-row .huddle-work {
+  justify-self: start;
+  margin-left: calc(40px + var(--space-3));
+}
 .tl-meeting-content .rp-line:hover:not(.is-now) {
   background: color-mix(in srgb, var(--color-frost) 7%, transparent);
 }
@@ -978,6 +995,7 @@ b.is-agent,
   }
 }
 @container recording (max-width: 390px) {
+  .rp-work-row .huddle-work { margin-left: var(--space-2); }
   .tl-meeting-player > header time,
   .tl-meeting-content .rp-line time {
     display: none;

@@ -23,6 +23,7 @@ import { activeBoard, onBoardChange } from "../sync/board";
 import { getState, hostOf } from "../state/store";
 import { fetchCapabilities } from "../lib/capabilities";
 import { savedHistory, type SavedHuddles } from "./savedHuddles";
+import { savedLineOffset } from "./savedVoice";
 import { clampT, openingRange, playRate, rangeBounds, sectionMoment, type Range } from "./logic";
 
 // ---------- the playhead ----------
@@ -99,6 +100,7 @@ export class Playhead {
     this.recording = { clock, timeline, detach, leave };
     // Skip an unrecorded lead-in only on entry. Subsequent seeks can still reach the whole session.
     let offset = this.t === null ? 0 : this.t - start;
+    if (clock.notesOnly && offset === clock.duration) offset = savedLineOffset(offset, clock.duration);
     if (offset <= 0 || offset >= clock.duration) {
       let first = clock.duration;
       for (const m of timeline.media) {
@@ -219,7 +221,7 @@ export interface Timeline {
   auto?: boolean;
   /** Present only on shared servers with saved Huddle notes. The Grid itself stays live. */
   saved?: Map<string, ReplayTimeline>;
-  requestedMeeting?: { session: string; at: number; autoPlay: boolean };
+  requestedMeeting?: { session: string; at: number; autoPlay: boolean; accept?: (loaded: Timeline) => boolean };
 }
 
 const open = new Map<string, Timeline>();
@@ -482,20 +484,25 @@ export function openGridTimeline() {
 }
 /** A meeting can predate Grid history or fall outside the 2,000 visible events.
  * Its own replay endpoint still checks the viewer's access to the archive. */
-export function openMeetingTimeline(board: string, session: string, at: number, autoPlay = true) {
+export function openMeetingTimeline(board: string, session: string, at: number, autoPlay = true, accept?: (loaded: Timeline) => boolean) {
   if (activeBoard()?.boardId !== board || !session || !Number.isFinite(at)) return;
   const now = Date.now();
   const range = (["hour", "day", "week"] as const).find((r) => rangeBounds(r, now).from <= at) ?? "all";
   if (open.has(GRID)) closeTimeline(GRID);
   const tl = make(GRID, { scope: "grid", sectionId: null, board, section: null, childName: null }, range);
-  tl.requestedMeeting = { session, at, autoPlay };
+  tl.requestedMeeting = { session, at, autoPlay, accept };
   start(tl);
+  return tl.requestedMeeting;
 }
 
 export function takeMeetingRequest(tl: Timeline) {
   const request = tl.requestedMeeting;
   if (!request || open.get(GRID)?.requestedMeeting !== request || tl.sliceState === "loading") return null;
+  // Today can play only the saved exchange it advertised. Check this response
+  // before seeking or falling through to the unrelated recording endpoint.
+  const accepted = request.accept?.(tl) ?? true;
   patch(GRID, { requestedMeeting: undefined });
+  if (!accepted) return null;
   tl.head.pause();
   tl.head.seek(request.at);
   return request;

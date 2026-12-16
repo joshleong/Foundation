@@ -3,8 +3,12 @@ import { api } from "../lib/api";
 import { plainPress } from "../lib/goPlace";
 import { placeHref } from "./noticesLogic";
 
+/** Only the latest save for the featured live Huddle. Transcript access stays in the timeline. */
+type Review = { id: string; at: number; savedAt: number; replies: number; cards: number };
+type Replay = (board: string, portal: string, review: Review) => void;
+
 /** One aggregate per readable Grid. Devices are joined seats, including two on one account. */
-type ActiveGrid = { board: string; name: string; portal: string; huddles: number; devices: number; agents: number };
+type ActiveGrid = { board: string; name: string; portal: string; huddles: number; devices: number; agents: number; review?: Review };
 type Snapshot = ActiveGrid[] | "loading" | "unavailable";
 
 export function useActiveGrids(enabled: boolean) {
@@ -48,7 +52,31 @@ export function useActiveGrids(enabled: boolean) {
 
 const count = (n: number, noun: string) => n === 1 ? "1 " + noun : n + " " + noun + "s";
 
-export function ActiveGridsPanel({ grids, onOpen }: { grids: Snapshot; onOpen?(board: string, portal: string): void }) {
+function ReviewButton({ grid, review, replay }: { grid: ActiveGrid; review: Review; replay?: Replay }) {
+  const { replies, cards, savedAt } = review;
+  const when = new Date(savedAt);
+  if (!Number.isFinite(when.getTime()) || !Number.isFinite(review.at) || !review.id) return null;
+  const today = when.toDateString() === new Date().toDateString();
+  const label = today ? when.toLocaleTimeString(undefined, { hour: "numeric", minute: "2-digit" })
+    : when.toLocaleDateString(undefined, { month: "short", day: "numeric" });
+  const work = [replies === 1 ? "1 reply" : replies > 1 && replies + " replies", cards > 0 && count(cards, "card")].filter(Boolean).join(" · ");
+  const description = "Replay the latest exchange in " + grid.name + " on the timeline";
+  return <button type="button" className="today-replay" disabled={!replay}
+    aria-label={description + ". Saved " + when.toLocaleString() + (work ? ". " + work : "")}
+    data-tip={"Play the last saved exchange · " + when.toLocaleString()}
+    onClick={() => replay?.(grid.board, grid.portal, review)}>
+    <svg width="16" height="16" viewBox="0 0 16 16" fill="none" aria-hidden>
+      <circle cx="8" cy="8" r="6.25" stroke="currentColor" strokeWidth="1.25" />
+      <path d="M6.5 5.25 11 8l-4.5 2.75z" fill="currentColor" />
+    </svg>
+    <span className="today-replay-work"><strong>Replay</strong> {work || "Saved notes"}</span>
+    <time dateTime={when.toISOString()}>{label}</time>
+  </button>;
+}
+
+export function ActiveGridsPanel({ grids, onOpen, onReplay }: {
+  grids: Snapshot; onOpen?(board: string, portal: string): void; onReplay?: Replay;
+}) {
   return (
     <section className="today-group today-active" aria-label="Active Grids">
       <h2 className="f-eyebrow">
@@ -58,31 +86,34 @@ export function ActiveGridsPanel({ grids, onOpen }: { grids: Snapshot; onOpen?(b
       {grids === "loading" ? <p className="today-empty">Looking for live Huddles…</p>
         : grids === "unavailable" ? <p className="today-empty" role="status">Couldn’t check live Huddles. Trying again shortly.</p>
         : !grids.length ? <p className="today-empty">No live Huddles right now.</p>
-        : grids.map(({ board, name, portal, huddles, devices, agents }) => (
-          <a
-            key={board}
-            className="today-row"
-            href={onOpen ? placeHref(board, portal) : undefined}
-            onClick={(event) => {
-              if (!onOpen || !plainPress(event)) return;
-              event.preventDefault();
-              onOpen(board, portal);
-            }}
-            data-tip={huddles > 1 ? "Open the busiest Huddle" : "Open Huddle"}
-          >
-            <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.4" strokeLinejoin="round" aria-hidden>
-              <rect x="1.5" y="3.5" width="9" height="9" rx="2" />
-              <path d="m10.5 7 4-2.5v7l-4-2.5" />
-            </svg>
-            <span className="today-row-text">
-              <span className="today-row-title" dir="auto">{name}</span>
-              <span className="today-row-why">
-                {[agents && count(agents, "agent"), count(devices, "device"), count(huddles, "Huddle")].filter(Boolean).join(" · ")}
+        : grids.map(grid => {
+          const { board, name, portal, huddles, devices, agents, review } = grid;
+          return <div className="today-active-grid" key={board}>
+            <a
+              className="today-row"
+              href={onOpen ? placeHref(board, portal) : undefined}
+              onClick={(event) => {
+                if (!onOpen || !plainPress(event)) return;
+                event.preventDefault();
+                onOpen(board, portal);
+              }}
+              data-tip={huddles > 1 ? "Open the busiest Huddle" : "Open Huddle"}
+            >
+              <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.4" strokeLinejoin="round" aria-hidden>
+                <rect x="1.5" y="3.5" width="9" height="9" rx="2" />
+                <path d="m10.5 7 4-2.5v7l-4-2.5" />
+              </svg>
+              <span className="today-row-text">
+                <span className="today-row-title" dir="auto">{name}</span>
+                <span className="today-row-why">
+                  {[agents && count(agents, "agent"), count(devices, "device"), count(huddles, "Huddle")].filter(Boolean).join(" · ")}
+                </span>
               </span>
-            </span>
-            <span className="today-card-more" aria-hidden>›</span>
-          </a>
-        ))}
+              <span className="today-card-more" aria-hidden>›</span>
+            </a>
+            {review && <ReviewButton grid={grid} review={review} replay={onReplay} />}
+          </div>;
+        })}
     </section>
   );
 }

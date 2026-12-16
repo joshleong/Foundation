@@ -92,18 +92,20 @@ export function TimelineMeeting({ session, sample, saved, head, autoPlay, close 
 function SavedVoices({ clock, timeline }: { clock: Clock; timeline: ReplayTimeline }) {
   const [on, setOn] = useState(true);
   const voice = useSharedVoice(timeline.agents.length > 0);
+  const ready = voice.current !== "text";
+  const enabled = on && (ready || voice.pending);
   useLayoutEffect(() => {
-    if (!on || voice.current === "text" || !timeline.agents.length) return;
-    const cues = savedVoice(timeline, clock.duration, playSharedVoice);
+    if (!enabled || !timeline.agents.length) return;
+    const cues = savedVoice(timeline, clock.duration, ready ? playSharedVoice : undefined);
     cues.reset(clock.t);
     clock.cues = cues;
     return () => {
       clock.cues = undefined;
       cues.reset(0);
     };
-  }, [clock, timeline, on, voice.current]);
+  }, [clock, timeline, enabled, ready]);
   if (!timeline.agents.length) return <span className="tl-quiet">Saved notes only</span>;
-  if (voice.current === "text") return <span className="tl-quiet">{voice.checking ? "Checking local voices…" : "Text only"}</span>;
+  if (!ready) return <span className="tl-quiet">{voice.pending ? "Checking local voices…" : "Text only"}</span>;
   return <label className="rp-check" data-tip={voice.current === "kokoro" ? "Kokoro on this device" : "Natural voice on this device"}>
     <input type="checkbox" checked={on} onChange={e => setOn(e.target.checked)} /> Re-synthesized agent voices
   </label>;
@@ -117,7 +119,7 @@ function SkipPauses({ active, onChange }: { active: boolean; onChange: (value: b
 
 function Recording({ data, head, autoPlay, close, notesOnly }: Pick<InlineProps, "head" | "autoPlay" | "close"> & { data: ReplayData; notesOnly: boolean }) {
   const { timeline, players } = data;
-  const clock = useMemo(() => new Clock(durationOf(timeline)), [timeline]);
+  const clock = useMemo(() => new Clock(durationOf(timeline), 0, notesOnly), [timeline, notesOnly]);
   useLayoutEffect(() => {
     const detach = head.followRecording(clock, timeline, close);
     if (autoPlay && timeline.session.endedAt !== null) clock.play();

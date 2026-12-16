@@ -26,7 +26,9 @@ import { FLOWFORM } from "../backend/line";
 import { api, ApiError, fetchFile } from "../lib/api";
 import { useFileSrc } from "../lib/fileSrc";
 import { meetingAudio } from "../lib/meetingAudio";
-import type { savedVoice } from "../timeline/savedVoice";
+import { HuddleWork } from "./HuddleWork";
+import { spokenRows } from "../lib/spokenRows";
+import { savedLineOffset, type savedVoice } from "../timeline/savedVoice";
 import { MeetingAvatar } from "./MeetingAgents";
 import { MeetingCad } from "./MeetingPortals";
 import { agentsAt, sceneTiles, type ReplayScene } from "./replayScene";
@@ -107,7 +109,7 @@ export class Clock {
   private raf = 0;
   private last = 0;
   version = 0;
-  constructor(duration: number, t = 0) {
+  constructor(duration: number, t = 0, readonly notesOnly = false) {
     this.duration = duration;
     this.t = Math.min(duration, Math.max(0, t));
   }
@@ -133,7 +135,7 @@ export class Clock {
   };
   play() {
     if (this.playing) return;
-    if (this.t >= this.duration - (this.cues ? 0 : 50)) {
+    if (this.t >= this.duration - (this.notesOnly ? 0 : 50)) {
       this.t = 0;
       this.cues?.reset(0);
     }
@@ -492,16 +494,20 @@ export function ReplayTranscript({ clock, timeline }: { clock: Clock; timeline: 
   const rows = useMemo(
     () =>
       [
-        ...timeline.lines.map((l) => ({ id: l.id, at: l.at, who: l.speaker, text: l.text, kind: l.source })),
-        ...timeline.messages.filter((m) => m.type !== "huddle").map((m) => ({ id: m.id, at: m.createdAt, who: m.author, text: m.text || m.files.map((f) => f.name).join(", "), kind: "chat" as const })),
+        ...timeline.lines.map((l) => ({
+          id: l.id, at: l.at, who: l.speaker, kind: l.source, text: l.text,
+          card: clock.notesOnly && l.source === "agent" ? l.cardId : null,
+        })),
+        ...timeline.messages.filter((m) => m.type !== "huddle").map((m) => ({ id: m.id, at: m.createdAt, who: m.author, text: m.text || m.files.map((f) => f.name).join(", "), kind: "chat" as const, card: null })),
       ].sort((a, b) => a.at - b.at),
-    [timeline],
+    [timeline, clock.notesOnly],
   );
   const now = t0 + clock.t;
   const current = clock.cues?.speaking ?? rows.filter((r) => r.at <= now).at(-1)?.id;
   const box = useRef<HTMLDivElement>(null);
   useEffect(() => {
-    const el = box.current?.querySelector<HTMLElement>(`[data-rp-line="${current}"]`);
+    const line = box.current?.querySelector<HTMLElement>(`[data-rp-line="${CSS.escape(current ?? "")}"]`);
+    const el = line?.closest<HTMLElement>(".rp-work-row") ?? line;
     const b = box.current;
     if (!el || !b) return;
     const top = el.offsetTop - b.offsetTop;
@@ -510,8 +516,8 @@ export function ReplayTranscript({ clock, timeline }: { clock: Clock; timeline: 
   return (
     <div ref={box} className="rp-lines wheel-own" data-rp-transcript>
       {rows.length === 0 && <p className="rp-note">Nothing was said or typed.</p>}
-      {rows.map((r) => (
-        <button key={r.id} className={`rp-line is-${r.kind}${r.id === current ? " is-now" : ""}${r.at > now ? " is-later" : ""}`} onClick={() => clock.seek(Math.min(r.at - t0, clock.duration - (clock.cues ? 1 : 0)))} data-rp-line={r.id}>
+      {rows.map((r) => {
+        const seek = <button key={r.id} className={`rp-line is-${r.kind}${r.id === current ? " is-now" : ""}${r.at > now ? " is-later" : ""}`} onClick={() => clock.seek(clock.notesOnly ? savedLineOffset(r.at - t0, clock.duration) : r.at - t0)} data-rp-line={r.id}>
           <time>{clockText(r.at - t0)}</time>
           {r.kind === "system" ? (
             <span className="rp-line-text">{r.text}</span>
@@ -522,11 +528,15 @@ export function ReplayTranscript({ clock, timeline }: { clock: Clock; timeline: 
                 {r.kind === "agent" && <i className="rp-agent-mark">Agent</i>}
                 {r.kind === "chat" && <i className="rp-chat-mark">in the channel</i>}
               </b>
-              <span className="rp-line-text">{r.text}</span>
+              <span className="rp-line-text">{r.card?.startsWith("tbl_") ? spokenRows(r.text) : r.text}</span>
             </>
           )}
-        </button>
-      ))}
+        </button>;
+        return r.card ? <div className="rp-work-row" key={r.id}>
+          {seek}
+          <HuddleWork card={r.card} board={timeline.session.board} />
+        </div> : seek;
+      })}
     </div>
   );
 }

@@ -11,6 +11,14 @@ For two devices signed into one account, the tile labeled **other device** gets 
 
 A shared server confirms each renewable seat every 25 seconds after checking access. If those confirmations stop for 45 seconds, Foundation opens a replacement connection while keeping the call and video in place. After 65 seconds without confirmation the desktop releases the camera and microphone. Open the same card and choose **Join** to try again. Loss of access ends the call immediately. Older servers continue using scheduled connection renewal.
 
+### Catch up from Today
+
+**Active Grids** shows the live agent, device and Huddle counts in each Grid you can read. Choose the Grid name to visit its busiest Huddle. The row below it shows the latest save from that call, with the local save time, agent replies and distinct cards linked in those replies. Replies include agent greetings. The server leaves private text and participant names out of this list.
+
+Choose **Replay** to start at the last saved exchange on the Grid timeline. The Grid stays live and your camera and mic stay off. If you are already in a call, finish it before replaying. A natural local voice can read agent lines when available. Use **Show note on Grid** or **Show table on Grid** under a reply to see the current card without closing playback. A removed card can still be mentioned in the transcript.
+
+The shortcut appears only after someone saves. When that Huddle ends, use the Grid timeline to revisit saved reviews. The shared server lists up to 30 recent saves per Grid.
+
 ### Send someone to the same card
 
 1. In a section, use an existing Huddle or open the command menu and choose **Add a Huddle**. On the shared Foundation service, editors can choose **Meeting actions → Share and schedule**. Check the Grid and section, then copy the link. The address stays with the card between calls.

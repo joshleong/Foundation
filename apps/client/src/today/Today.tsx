@@ -24,6 +24,7 @@ import { deployTone, deployWords, hyperformLine, shouldRead, type HyperFormState
 import { connectHyperForm } from "./hyperformConnect";
 import { goToPlace, plainPress } from "../lib/goPlace";
 import { goChat } from "../lib/place";
+import { replayActiveReview } from "../lib/replayActiveReview";
 import { useChat } from "../chat/model";
 import { openNotice, seeAllNotices, useNotices as useChatNotices } from "../chat/notify";
 import { unseenCount } from "../chat/notifyLogic";
@@ -401,7 +402,9 @@ export function Today({ user }: { user: UserInfo }) {
     line = `Hello, ${first}.`;
     sub = !caps.activeGrids ? "Your Grids and ChatForm are here."
       : Array.isArray(active) && active.length
-        ? "Open an active Grid to watch a Huddle or join the conversation."
+        ? active.some(g => g.review)
+          ? "Open a live Huddle or replay its last saved exchange on the Grid timeline."
+          : "Open an active Grid to watch a Huddle or join the conversation."
         : "Start a Huddle in a Grid section to bring people and agents together.";
   } else if (t.heard !== null) {
     eyebrow = "Listening";
@@ -496,7 +499,7 @@ export function Today({ user }: { user: UserInfo }) {
         <h2 className="today-panel-title">Today</h2>
         {shared ? (
           <>
-            {caps.activeGrids && <ActiveGridsPanel grids={active} onOpen={goToPlace} />}
+            {caps.activeGrids && <ActiveGridsPanel grids={active} onOpen={goToPlace} onReplay={replayActiveReview} />}
             {listed && <NoticeList {...inbox} empty="No new mentions or direct messages." />}
           </>
         ) : (

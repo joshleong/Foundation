@@ -67,18 +67,30 @@ export function transcribeLocal(pcm: ArrayBuffer, signal: AbortSignal) {
 
 export function useSharedVoice(active: boolean) {
   const [, update] = useState(0);
+  // Autoplay mounts before this effect. Chromium can also publish its first voice list asynchronously.
+  const [waitingForList, setWaitingForList] = useState(active);
   useEffect(() => {
     if (!active) return;
-    const refresh = () => update((i) => i + 1);
+    const synth = window.speechSynthesis;
+    const refresh = () => {
+      if (synth?.getVoices().length) setWaitingForList(false);
+      update((i) => i + 1);
+    };
     listeners.add(refresh);
-    window.speechSynthesis?.addEventListener("voiceschanged", refresh);
+    synth?.addEventListener("voiceschanged", refresh);
     void probe();
+    const empty = !!synth && !synth.getVoices().length;
+    setWaitingForList(empty);
+    // A device with no installed voices may never fire voiceschanged.
+    const timer = empty ? setTimeout(() => setWaitingForList(false), 350) : undefined;
     return () => {
+      clearTimeout(timer);
       listeners.delete(refresh);
-      window.speechSynthesis?.removeEventListener("voiceschanged", refresh);
+      synth?.removeEventListener("voiceschanged", refresh);
     };
   }, [active]);
   return { current: active ? choice() : "text" as SharedVoice, checking: Boolean(probing), select,
+    pending: active && preference !== "text" && (waitingForList || Boolean(probing)),
     kokoro, system: active && localVoices().length > 0 };
 }
 

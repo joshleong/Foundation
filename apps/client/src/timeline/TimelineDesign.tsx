@@ -178,7 +178,8 @@ function TimelineExamples() {
     const history = savedHistory({ now, sessions: [{
       id: "sample-notes", huddle_id: session.huddleId, board_id: "b_demo", sectionId: "s1",
       name: "Shroud review", started_at: session.startedAt - 120_000, ended_at: session.endedAt!, people,
-      lines: [{ id: "request", at: session.startedAt - 120_000, speaker: "Ada", source: "typed", text: "Let’s review the shroud." }, ...lines],
+      lines: [{ id: "request", at: session.startedAt - 120_000, speaker: "Ada", source: "typed", text: "Let’s review the shroud." },
+        ...lines.map(l => l.source === "agent" ? { ...l, cardId: "tbl_sample", text: "- [ ] Measure the root.\n- [ ] Compare both samples under the same load." } : l)],
     }] }, "b_demo", null, "hour", {});
     return { ...fixture("design:saved", { range: "hour", events: history.slice.events }), ...history };
   }, [now, recording]);
@@ -207,7 +208,7 @@ function TimelineExamples() {
         <TimelineBand tl={meeting} still sampleReplay={recording} />
       </div>
       <div data-tl-saved-demo>
-        <p className="tldemo-cap">Shared Grid · Saved notes with agent voices re-created on this device.</p>
+        <p className="tldemo-cap">Shared Grid · Replay the conversation or follow a reply to the work it created.</p>
         <TimelineBand tl={saved} still />
       </div>
       <div>

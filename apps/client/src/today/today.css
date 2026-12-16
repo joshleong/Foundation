@@ -862,6 +862,55 @@ a.today-chip:not(:disabled):active {
   color: var(--color-frost);
   transform: translateX(var(--space-1));
 }
+/* The live destination and its last saved exchange have separate focus targets.
+   Keep the play control in the same gutter as the live camera. */
+.today-active-grid + .today-active-grid {
+  border-top: 1px solid var(--color-line);
+  padding-top: var(--space-2);
+}
+.today-replay {
+  display: grid;
+  width: 100%;
+  grid-template-columns: 24px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: var(--space-3);
+  min-height: var(--h-pill);
+  padding: var(--space-2);
+  text-align: start;
+  color: var(--color-mist);
+  background: transparent;
+  border: 0;
+  border-radius: var(--radius-card);
+  cursor: pointer;
+  font: 400 var(--text-12) / 1.45 var(--font-sans);
+  font-variant-numeric: tabular-nums;
+}
+.today-replay svg {
+  justify-self: center;
+}
+.today-replay-work {
+  text-wrap: pretty;
+}
+.today-replay strong {
+  font-weight: 600;
+  margin-right: var(--space-2);
+}
+.today-replay strong, .today-replay svg {
+  color: var(--color-frost);
+}
+.today-replay time {
+  font-size: var(--text-11);
+}
+.today-replay:disabled {
+  cursor: default;
+}
+.today-replay:enabled:is(:hover, :focus-visible) {
+  background: var(--color-raise);
+}
+.today-active-grid :is(.today-replay, .today-row):focus-visible {
+  outline: 2px solid var(--color-pulse);
+  outline-offset: 1px;
+}
 .today-state .today-row-board {
   font-size: var(--text-11);
   line-height: 1.83;

@@ -22,6 +22,11 @@ export function savedPauses(timeline: ReplayTimeline) {
 
 type Speak = (speaker: string, text: string, ended: () => void) => () => void;
 
+/** Saved notes end at the last line. Leave one tick to play it before the clock rewinds. */
+export function savedLineOffset(offset: number, duration: number) {
+  return Math.min(offset, duration - 1);
+}
+
 // Kokoro accepts 600 UTF-16 code units per request. Keep long Council replies intact.
 function phrases(text: string) {
   const parts: string[] = [];
@@ -36,10 +41,10 @@ function phrases(text: string) {
 
 /** Reading saved notes is local. Let the clock advance during a reply, holding at the
  * next agent or the end if synthesis takes longer. A seek never speaks skipped lines. */
-export function savedVoice(timeline: ReplayTimeline, duration: number, speak: Speak) {
+export function savedVoice(timeline: ReplayTimeline, duration: number, speak: Speak | undefined) {
   const cues = timeline.lines.filter(l => l.source === "agent" && l.text.trim())
     .flatMap(line => phrases(spokenRows(line.text.trim())).map(text => ({
-      line, text, offset: Math.min(line.at - timeline.session.startedAt, duration - 1),
+      line, text, offset: savedLineOffset(line.at - timeline.session.startedAt, duration),
     })));
   let index = 0;
   let generation = 0;
@@ -59,6 +64,8 @@ export function savedVoice(timeline: ReplayTimeline, duration: number, speak: Sp
   const advance = (next: number) => {
     const cue = cues[index];
     if (!stop && cue && next >= cue.offset) {
+      // Local voice discovery can finish after autoplay starts. Wait only at a spoken line.
+      if (!speak) return cue.offset;
       const token = ++generation;
       index++;
       stop = speak(cue.line.speaker, cue.text, () => {

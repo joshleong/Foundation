@@ -11,7 +11,8 @@ pub async fn list(
     seen_board(&st, &user, &board).await?;
     let sessions: Vec<Value> = sqlx::query_scalar(
         "select h.review from grid_huddle_history h join grid_boards b on (h.board_id=b.id and b.epoch=h.epoch)
-         where h.board_id=$1 and b.archived_at is null order by h.saved_at desc limit 30")
+         where h.board_id=$1 and b.archived_at is null
+         order by h.saved_at desc, h.session_id, h.saved_by limit 30")
         .bind(&board).fetch_all(&st.db).await?;
     Ok(Json(json!({"sessions":sessions,"now":now_ms()})))
 }

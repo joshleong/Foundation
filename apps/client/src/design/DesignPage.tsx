@@ -190,7 +190,8 @@ function TodayDemo() {
             super admins), Todos (yours, and the ones given you; a super admin assigns), My goals (each may link a note),
             Notifications, Apps. Press a tab: the actions here change nothing */}
         <ActiveGridsPanel grids={[
-          { board: "studio", name: "Heat exchangers", portal: "pnl_review", huddles: 2, devices: 3, agents: 4 },
+          { board: "studio", name: "Heat exchangers", portal: "pnl_review", huddles: 2, devices: 3, agents: 4,
+            review: { id: "recap_demo", at: Date.now() - 600000, savedAt: Date.now() - 540000, replies: 4, cards: 2 } },
           { board: "samples", name: "Material samples", portal: "pnl_samples", huddles: 1, devices: 1, agents: 0 },
         ]} />
         <div data-design-today-panel>

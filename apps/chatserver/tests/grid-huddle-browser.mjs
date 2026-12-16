@@ -4,6 +4,7 @@
 // CHATFORM_PORT=26555 CHATFORM_PEER_PORT=26556 FOUNDATION_CLIENT_PORT=26741 node apps/chatserver/tests/grid-huddle-browser.mjs
 // HUDDLE_SAME_ACCOUNT=1 signs in again after the first device goes live and advances both
 // browser clocks past five minutes. Add HUDDLE_REAL_TIME=1 to wait the full five minutes.
+// HUDDLE_TODAY=1 tests last-exchange replay from a third window on another Grid, then on the same Grid.
 // HUDDLE_KOKORO=1 also checks live helper invitations, replies and playback through the local voice companion.
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
@@ -252,6 +253,89 @@ async function localCouncil(page, host, guest, board, session) {
   console.log("Council answers created a note and an editable table and reached Grid history");
 }
 
+async function todayReview(host, person, board) {
+  // With no model, two greetings put the last line exactly at the end of the review.
+  if (!kokoro && process.env.HUDDLE_COUNCIL !== "1") {
+    for (const name of ["Sage", "Piper"]) {
+      await host.getByRole("button", { name: "Invite an agent" }).click();
+      await host.getByRole("button", { name: "Invite " + name }).click();
+      await expect(host.locator('[data-huddle-agent="' + name + '"]')).toBeVisible(wait);
+    }
+  }
+  if (process.env.HUDDLE_COUNCIL !== "1") {
+    await host.getByRole("button", { name: "Meeting actions" }).click();
+    await host.getByRole("button", { name: "Save to timeline" }).click();
+  }
+  const snapshot = async () => (await api(person.base, "/api/grids/active", undefined, person.session)).grids.find(g => g.board === board);
+  await expect.poll(async () => (await snapshot())?.review?.replies, wait).toBeGreaterThan(0);
+  const grid = await snapshot();
+  const { sessions } = await api(person.base, "/api/grids/" + board + "/huddle-history", undefined, person.session);
+  const saved = sessions.find(s => s.id === grid.review.id);
+  const last = saved.lines.at(-1);
+  assert.equal(last.source, "agent");
+  assert.equal(saved.huddle_id, grid.portal);
+  assert.equal(grid.review.cards, new Set(saved.lines.map(l => l.cardId).filter(Boolean)).size);
+  const viewer = await open(browser, person, "company");
+  let reads = 0;
+  viewer.on("request", req => { if (new URL(req.url()).pathname.endsWith("/huddle-history")) reads++; });
+  const spoken = [];
+  if (kokoro) await viewer.route("http://127.0.0.1:31441/voice", async route => {
+    // The first local voice check can complete after the saved exchange has reached its last line.
+    const body = route.request().postDataJSON();
+    if (body?.probe) await pause(650);
+    else if (body?.name) spoken.push(body.name);
+    await route.continue();
+  });
+  const panel = viewer.getByRole("region", { name: "Active Grids" });
+  const row = panel.locator(".today-active-grid").filter({ hasText: grid.name });
+  const play = row.getByRole("button", { name: /Replay the latest exchange/ });
+  const band = viewer.locator("[data-tl-band]");
+  const player = band.locator("[data-tl-meeting-player]");
+  for (const pass of [0, 1]) {
+    await viewer.locator(".top-today").first().click();
+    await expect(play).toBeVisible(wait);
+    await expect(play).toContainText(grid.review.replies + (grid.review.replies === 1 ? " reply" : " replies"));
+    await expect(row).not.toContainText(last.text);
+    if (grid.review.cards) await expect(play).toContainText(grid.review.cards + " card");
+    if (!pass && evidence) await panel.screenshot({ path: evidence + "/today.png" });
+    const before = reads;
+    await play.focus();
+    await viewer.keyboard.press("Enter");
+    await expect(player.locator("[data-rp-line]")).toHaveCount(saved.lines.length, wait);
+    assert.equal(reads, before + 1);
+    await expect(viewer.locator('[data-huddle-tile="self"]')).toHaveCount(0);
+    await expect(host.locator('[data-huddle-tile="self"]')).toBeVisible(wait);
+    if (kokoro) {
+      await viewer.waitForFunction(n => window.helperAudio.length > n, pass, { timeout: 45000 });
+      assert.equal(spoken.at(-1), last.speaker, "local speech starts at the saved exchange");
+    }
+    await expect(player.locator(".rp-line.is-now")).toHaveAttribute("data-rp-line", last.id, wait);
+    if (!pass && evidence) {
+      await viewer.mouse.move(360, 220);
+      await band.screenshot({ path: evidence + "/today-replay.png" });
+    }
+    if (grid.review.cards) {
+      const card = pass ? "note" : "tbl";
+      const target = saved.lines.find(l => l.cardId?.startsWith(card + "_")).cardId;
+      await player.getByRole("button", { name: pass ? "Show note on Grid" : "Show table on Grid" }).click();
+      // Framing a card keeps focus on the timeline. It must not select the card for editing.
+      await viewer.waitForFunction(id => window.__foundation.getState().snapRequest?.id === id, target);
+      const slot = viewer.locator('[data-obj-id="' + target + '"]').first();
+      await expect(slot).toBeInViewport({ ...wait, ratio: 0.8 });
+      await expect(player).toBeVisible(wait);
+      if (evidence) {
+        await viewer.mouse.move(360, 220);
+        await pause(700); // include the settled Grid and timeline together
+        await viewer.screenshot({ path: evidence + "/follow-" + card + ".png" });
+      }
+    }
+    await player.locator("[data-tl-meeting-close]").click();
+    await band.locator("[data-tl-close]").click();
+    console.log(pass ? "Same Grid replay" : "Cross-Grid replay", grid.review.replies, "agent lines,", grid.review.cards, "cards");
+  }
+  await viewer.close();
+}
+
 const ada = await signIn(server, "Ada");
 const kai = sameAccount ? null : await signIn(other, "Kai");
 const { id } = await api(server, "/api/boards", { name: "Huddle " + randomUUID().slice(0, 6), request_id: randomUUID() }, ada.session);
@@ -394,6 +478,7 @@ try {
   if (evidence) await b.screenshot({ path: evidence + "/portal.png" });
   if (kokoro) await helpers(a, host, guest);
   if (process.env.HUDDLE_COUNCIL === "1") await localCouncil(a, host, guest, id, ada.session);
+  if (process.env.HUDDLE_TODAY === "1") await todayReview(host, second, id);
   await guest.locator(".huddle-leave").click();
   await host.locator(".huddle-leave").click();
   for (const card of [host, guest]) {

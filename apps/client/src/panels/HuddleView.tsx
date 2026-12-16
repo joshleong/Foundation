@@ -26,6 +26,7 @@ import type { PanelMeta } from "../state/store";
 import { HuddleRoom, joinHuddle, leaveHuddle, roomOfCard, useJoinedRoom, useRoom, type RoomView } from "../lib/huddle";
 import { api, ApiError, SERVER } from "../lib/api";
 import { fetchCapabilities, useCapabilities } from "../lib/capabilities";
+import { HuddleWork } from "./HuddleWork";
 import { spokenRows } from "../lib/spokenRows";
 import { useFileSrc } from "../lib/fileSrc";
 import { goChat } from "../lib/place";
@@ -533,9 +534,7 @@ export function Transcript({ lines, faces }: { lines: HuddleLine[]; faces?: bool
               {t.source === "typed" && <i>note</i>}
             </div>
             <p>{t.cardId?.startsWith("tbl_") ? spokenRows(t.texts[0]) : t.texts.join(" ")}</p>
-            {t.cardId && <button type="button" className="f-pill huddle-work" onClick={() => requestSnap({kind:"object", id:t.cardId!})}>
-              {t.cardId.startsWith("tbl_") ? "Show table on Grid" : "Show note on Grid"}<MeetingGlyph name="next" />
-            </button>}
+            {t.cardId && <HuddleWork card={t.cardId} />}
           </div>
         ),
       )}
