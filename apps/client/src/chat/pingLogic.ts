@@ -149,3 +149,16 @@ export function addRecent(list: RecentPing[], who: PingWho, at = Date.now()): Re
 export function pingText(handle: string, label?: string): string {
   return `@${handle} 👋 ${label ? `pinged you about “${label}”` : "pinged you"}`;
 }
+
+/**
+ * Whom the call tray offers to invite into a huddle (2026-12-15, Josh: "the middle as a place with profile silhouettes
+ * of recent people to invite"): the groups' rows in their order, people only (a huddle seats people), none already
+ * in the call (by name, as the call knows them), `max` at most.
+ */
+export function inviteRows(groups: PingGroup[], inCall: string[], max = 6): PingRow[] {
+  const there = new Set(inCall.map((n) => n.trim().toLowerCase()));
+  return groups
+    .flatMap((g) => g.rows)
+    .filter((r) => r.kind === "person" && !there.has(r.name.trim().toLowerCase()))
+    .slice(0, max);
+}

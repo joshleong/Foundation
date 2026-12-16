@@ -44,6 +44,7 @@ import { escapeText } from "../utils/markdown";
 import { useSlackSection } from "./SlackMark";
 import { EmojiPicker } from "../chat/EmojiPicker";
 import { shortcodeAt } from "../chat/emoji";
+import { useFormatBarOpen } from "../lib/formatBar";
 
 // ---------- formatted text → markdown ----------
 
@@ -984,7 +985,10 @@ export function RichNote({ note, words, page }: { note: NoteMeta; /** a card sho
       card.removeEventListener("pointerleave", off);
     };
   }, [slack, card]);
-  const barShown = focused && canWrite && (!slack || over);
+  // folded (2026-12-15, Josh: "make that menu collapsible to maintain the minimal look"; lib/formatBar.ts), the words
+  // are written with no row under them: the keys and the right-click menu still format
+  const barOpen = useFormatBarOpen();
+  const barShown = focused && canWrite && barOpen && (!slack || over);
   // the card knows its formatting is out from the moment it is asked for until it is put away, so its one ring and
   // its square corners move on the slide's own clock (App.css .is-writing-bar), not when the slide has finished
   useLayoutEffect(() => {

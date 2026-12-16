@@ -18,9 +18,10 @@
  * Keys and tokens are a person's: nothing here is violet (DESIGN.md principle 2).
  */
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { toast } from "../state/ui";
 import { activeBoard } from "../sync/board";
+import { openExternal } from "../utils/media";
 import { useAvailable } from "../lib/agentsAvailable";
 import { claudeFederation, claudeModels, forgetClaudeKey, forgetFederation, mcpCommand, mintAgentToken, saveFederation, setClaudeModel, storeClaudeKey, type ClaudeModels, type ClaudeStatus, type FederationInput, type FederationState } from "../lib/claudeAgents";
 import { errorGuide } from "../lib/keyGuides";
@@ -77,6 +78,64 @@ export function Readiness({ ok, warn, words, attr }: { ok: boolean; warn: boolea
 
 // ---------- the API key ----------
 
+/** The password belongs only to this form. The owner gets it once, on submit. */
+export function ApiKeyForm({ company, keyPage, uses, hint, region, checking, onStore, onCancel, inputRef }: {
+  company: string;
+  keyPage: string;
+  uses: string;
+  hint: string;
+  region?: string;
+  checking?: boolean;
+  onStore?: (key: string, region?: string) => void;
+  onCancel?: () => void;
+  inputRef?: React.RefObject<HTMLInputElement | null>;
+}) {
+  const ownField = useRef<HTMLInputElement>(null);
+  const field = inputRef ?? ownField;
+  const [hasKey, setHasKey] = useState(false);
+  const [area, setArea] = useState(region ?? "");
+  return (
+    <form
+      className="setup-key-form"
+      onSubmit={(e) => {
+        e.preventDefault();
+        const input = field.current;
+        if (!input || !onStore || checking) return;
+        const value = input.value.trim();
+        input.value = "";
+        setHasKey(false);
+        if (!value) return;
+        onStore(value, region === undefined ? undefined : area.trim() || undefined);
+      }}
+      onKeyDown={(e) => e.stopPropagation()}
+    >
+      <div className="setup-key-guide" data-setup-key-guide>
+        <button type="button" className="setup-link" disabled={!onStore} onClick={() => void openExternal(keyPage)} data-setup-get-key>
+          Get a key from {company}
+        </button>
+        <p className="add-note">Create a key, copy it and paste it below. {company} bills the API account for {uses} on this server.</p>
+      </div>
+      <label className="t3-field">
+        <span>API key</span>
+        <input ref={field} type="password" autoComplete="off" spellCheck={false} disabled={!onStore || checking} onChange={(e) => setHasKey(!!e.target.value.trim())} placeholder={hint} aria-label={`${company} API key`} data-setup-key-input />
+      </label>
+      {region !== undefined && (
+        <label className="t3-field">
+          <span>Region</span>
+          <input autoComplete="off" spellCheck={false} disabled={checking} value={area} onChange={(e) => setArea(e.target.value)} placeholder="us-east-1" aria-label="AWS region" data-setup-region />
+        </label>
+      )}
+      <span className="setup-key-acts">
+        {onCancel && <button type="button" className="crew-row-btn" disabled={checking} onClick={onCancel}>Cancel</button>}
+        <button type="submit" className="f-pill is-accent" disabled={!hasKey || checking || !onStore} data-setup-key-store>
+          {checking ? `Checking with ${company}…` : "Check and store"}
+        </button>
+      </span>
+      <p className="add-note">Foundation checks the key with {company}, then encrypts it on this server. Only the last four characters stay visible.</p>
+    </form>
+  );
+}
+
 export interface ClaudeKeyViewProps {
   api: ClaudeStatus["api"] | null;
   admin: boolean;
@@ -96,13 +155,8 @@ export function ClaudeKeyView({ api, admin, busy, error, askingForget = false, o
   const stored = !!api?.configured;
   const [replacing, setReplacing] = useState(false);
   const [asking, setAsking] = useState(askingForget);
-  const [key, setKey] = useState("");
-  const store = async () => {
-    const k = key.trim();
-    if (!k || busy) return;
-    // the field is emptied before the answer comes back: the key lives in this page for one request, never longer
-    setKey("");
-    const ok = await onStore?.(k);
+  const store = async (key: string) => {
+    const ok = await onStore?.(key);
     if (ok !== false) setReplacing(false);
   };
   if (!admin)
@@ -162,30 +216,15 @@ export function ClaudeKeyView({ api, admin, busy, error, askingForget = false, o
           )}
         </>
       ) : (
-        <form
-          className="setup-key-form"
-          onSubmit={(e) => {
-            e.preventDefault();
-            void store();
-          }}
-          onKeyDown={(e) => e.stopPropagation()}
-        >
-          <label className="t3-field">
-            <span>API key</span>
-            <input type="password" autoComplete="off" spellCheck={false} value={key} onChange={(e) => setKey(e.target.value)} placeholder="sk-ant-…" aria-label="Anthropic API key" data-setup-key-input />
-          </label>
-          <span className="setup-key-acts">
-            {replacing && (
-              <button type="button" className="crew-row-btn" onClick={() => (onReset?.(), setReplacing(false))}>
-                Cancel
-              </button>
-            )}
-            <button type="submit" className="f-pill is-accent" disabled={!key.trim() || busy === "store"} data-setup-key-store>
-              {busy === "store" ? "Checking with Anthropic…" : "Check and store"}
-            </button>
-          </span>
-          <p className="way-fine">The server checks it with Anthropic before keeping it, encrypted. It is never shown again, only its last four.</p>
-        </form>
+        <ApiKeyForm
+          company="Anthropic"
+          keyPage="https://console.anthropic.com/settings/keys"
+          uses="Claude API seats"
+          hint="sk-ant-…"
+          checking={busy === "store"}
+          onStore={onStore && store}
+          onCancel={replacing ? () => (onReset?.(), setReplacing(false)) : undefined}
+        />
       )}
       {error && <GuideCard data-setup-key-error guide={errorGuide("The key wasn't changed", error)} onDismiss={onReset} />}
     </div>

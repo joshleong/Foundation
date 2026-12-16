@@ -8,7 +8,11 @@
  * own colour, which is the server's to say, stands in for theirs.
  */
 
-import type { TimelineActor, TimelineEvent } from "@foundation/protocol";
+import { createContext, useContext, useMemo, useState, type ReactNode } from "react";
+import type { TimelineActor, TimelineEvent, TimelineLane } from "@foundation/protocol";
+import { AgentFigure } from "../chat/AgentFigure";
+import { seats, useRoster } from "../characters/roster";
+import { AgentGlyph, ChangesGlyph, MicGlyph, PersonGlyph, TerminalGlyph } from "../shell/glyphs";
 import { Face } from "../components/Face";
 import { useFace } from "../lib/faces";
 import { useFileSrc } from "../lib/fileSrc";
@@ -16,9 +20,39 @@ import { initials } from "../shell/Presence";
 import { getState } from "../state/store";
 import type { MadeGlyph } from "./logic";
 
-export function TlFace({ actor, size = 18 }: { actor: TimelineActor; size?: number }) {
+export const TimelineSamples = createContext<{ agent: string; picture: string } | null>(null);
+const Crew = createContext<ReturnType<typeof seats>>({});
+
+/** Assign portraits once for the whole range. Filtering the view must not change who wears one. */
+export function TimelineCrew({ events, children }: { events?: TimelineEvent[]; children: ReactNode }) {
+  const roster = useRoster();
+  const crew = useMemo(() => {
+    const names = new Set<string>();
+    for (const e of events ?? []) if (e.actor.kind === "agent") names.add(e.actor.name);
+    return seats(roster, [...names]);
+  }, [roster, events]);
+  return <Crew.Provider value={crew}>{children}</Crew.Provider>;
+}
+
+export function LaneIcon({ lane }: { lane: TimelineLane }) {
+  switch (lane) {
+    case "people": return <PersonGlyph size={15} />;
+    case "agents": return <AgentGlyph size={15} />;
+    case "behind": return <TerminalGlyph size={15} />;
+    case "changes": return <ChangesGlyph size={15} />;
+    case "chat": return <MadeDrawing glyph="chat" size={15} />;
+    case "notes": return <MicGlyph size={15} />;
+  }
+}
+
+export function TlFace({ actor, size = 24 }: { actor: TimelineActor; size?: number }) {
+  const sample = useContext(TimelineSamples);
+  const crew = useContext(Crew);
   const person = actor.kind === "person";
   const f = useFace(person ? actor.id : null, person ? actor.name : null);
+  if (actor.kind === "agent") {
+    return <AgentFigure name={actor.name} character={crew[actor.name]} size={size} className="face is-agent" still={sample ? { src: sample.agent } : undefined} />;
+  }
   if (person && !f && actor.color)
     return (
       <span className="face is-person" style={{ width: size, height: size, fontSize: Math.max(8, Math.round(size * 0.42)), background: actor.color }} role="img" aria-label={actor.name}>
@@ -30,12 +64,16 @@ export function TlFace({ actor, size = 18 }: { actor: TimelineActor; size?: numb
 
 /** a card that was made: its picture when it is a picture still on the grid, else the drawing for its kind */
 export function MadeChip({ e, glyph, size = 18 }: { e: TimelineEvent; glyph: MadeGlyph; size?: number }) {
-  const card = e.object ? getState().media[e.object] : undefined;
-  const pic = glyph === "picture" && card && card.media === "image" ? card.src : null;
-  const src = useFileSrc(pic, !!pic, { width: Math.max(64, size * 3) });
+  const sample = useContext(TimelineSamples);
+  const card = e.object && !sample ? getState().media[e.object] : undefined;
+  const pic = glyph === "picture" && !e.withheld && card?.media === "image" ? card.src : null;
+  const file = useFileSrc(pic, !!pic, { width: Math.max(64, size * 3) });
+  const [broken, setBroken] = useState<string>();
+  const src = glyph === "picture" && sample ? sample.picture : file;
+  const show = src && src !== broken;
   return (
-    <span className={`tl-made${e.actor.kind === "agent" ? " is-agent" : ""}${src ? " has-pic" : ""}`} style={{ width: size, height: size }} data-tl-made-glyph={glyph}>
-      {src ? <img src={src} alt="" draggable={false} /> : <MadeDrawing glyph={glyph} size={Math.round(size * 0.68)} />}
+    <span className={`tl-made${e.actor.kind === "agent" ? " is-agent" : ""}${show ? " has-pic" : ""}`} style={{ width: size, height: size }} data-tl-made-glyph={glyph}>
+      {show ? <img src={src} alt="" draggable={false} decoding="async" onError={() => setBroken(src)} /> : <MadeDrawing glyph={glyph} size={Math.round(size * 0.68)} />}
     </span>
   );
 }

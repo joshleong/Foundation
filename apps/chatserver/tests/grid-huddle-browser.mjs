@@ -209,7 +209,7 @@ try {
   const [firstPeer, secondPeer] = await Promise.all([a, b].map(p => p.evaluate(() => window.huddleWelcomes[0].you)));
   assert.notEqual(firstPeer, secondPeer, "each client has a distinct seat");
   for (const card of [host, guest]) await expect(card.locator(".huddle-status")).toHaveText("Live · 2", wait);
-  const remoteAudio = a.locator("[data-huddle-pip] audio");
+  const remoteAudio = a.locator("[data-huddle-audio]");
   await expect(remoteAudio).toHaveJSProperty("muted", sameAccount, wait);
   if (sameAccount) {
     for (const card of [host, guest]) await expect(card.getByText("Ada (other device)", { exact: true })).toBeVisible(wait);

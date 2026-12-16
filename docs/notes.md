@@ -10,6 +10,8 @@ This is the plan written before building (the data model, the editor, the migrat
 - The card is written as formatted text: one `contenteditable` surface (`components/RichText.tsx` `RichNote`). Markdown is drawn to HTML (`utils/markdown.ts` `renderMarkdown`), and after each change the surface is read back as markdown (`htmlToMarkdown`) and written as the smallest edit to the `Y.Text` (`setNoteText`). The card's **Markdown** button shows the same text in CodeMirror (`noteEditor.ts`).
 - There is one note kind since 2026-11-24 (`rich` is retired). That is the primitive this extends.
 
+Full screen on a card and Ctrl/Cmd+Enter use the same navigation as the side menu. A grid note opens over its grid. Escape or the grid name takes you back. A linked card opens the original page.
+
 ## 2. Data model
 
 **A note's home is a space of kind `note`.** Spaces are already board rows (`boards`: grid, deck, page, app), each with its own board document, sync socket, roles, members, timeline and search. A note page is one more kind:

@@ -11,29 +11,57 @@
  * Sections that were on the grid then and are gone now are listed: the grid draws only the sections it has.
  */
 
-import { useEffect, useMemo, useRef, useState } from "react";
-import { PlayGlyph } from "../shell/glyphs";
+import { useContext, useEffect, useMemo, useRef, useState } from "react";
+import { PlayGlyph, PopOutGlyph } from "../shell/glyphs";
 import { clockText } from "../panels/ReplayView";
 import { FLOWFORM } from "../backend/line";
-import { boardMaps, type ChatMessage, type ChatPage, type MediaNoteInfo, type ObjectDoc, type TimelineEvent } from "@foundation/protocol";
+import { boardMaps, timelineLane, type ChatMessage, type ChatPage, type MediaNoteInfo, type ObjectDoc, type TimelineEvent } from "@foundation/protocol";
 import { useFileSrc } from "../lib/fileSrc";
 import { getState } from "../state/store";
 import { goChat } from "../lib/place";
+import { PartyAvatar } from "../chat/Avatar";
 import { restOf } from "../chat/logic";
 import { CHAT_SERVER, chatApi } from "../chat/server";
 import { chatServerName } from "../chat/serverLogic";
-import { count, momentAround, whenWords } from "./logic";
+import { aroundPlayhead, count, madeGlyph, messageSource, momentAround, whenWords, type Said, type TimelineFilter } from "./logic";
 import { frameEvent } from "./Lanes";
 import { usePlayhead, type Timeline } from "./model";
-import { TlFace } from "./Who";
+import { MadeChip, TimelineSamples, TlFace } from "./Who";
 
-const KIND_WORD: Record<string, string> = { "chat.ask": "asked", "chat.answer": "answered", "chat.message": "said" };
+const KIND_WORD: Record<string, string> = { "chat.ask": "asked", "chat.answer": "answered" };
+
+function MessageRow({ s, nearest, later, seek }: { s: Said; nearest: boolean; later: boolean; seek: (t: number) => void }) {
+  const sample = useContext(TimelineSamples);
+  const source = messageSource(s.event);
+  const kind = s.body || s.withheld ? KIND_WORD[s.kind] ?? s.text : s.text;
+  return (
+    <div className="tl-message">
+      <button type="button" className={`tl-said is-${s.kind.replace(".", "-")}${nearest ? " is-now" : ""}${later ? " is-later" : ""}`}
+        onClick={() => (seek(s.at), frameEvent(s.event))} data-tl-said={s.kind}>
+        <time>{clock(s.at)}</time>
+        <TlFace actor={s.event.actor} />
+        <span className="tl-said-main">
+          {source && <span className="tl-channel" title={source.name}>{source.name}</span>}
+          <b className={s.agent ? "is-agent" : undefined}>{s.who}</b> {!source && <span className="tl-said-kind">{kind}</span>}
+          {!s.withheld && s.body && <span className="tl-said-body">{s.body}</span>}
+          {s.withheld && <span className="tl-withheld" data-tl-withheld>{s.withheld}</span>}
+        </span>
+      </button>
+      {source && !CHAT_SERVER && !sample && (
+        <button type="button" className="tl-source" data-tip="Open in ChatForm"
+          aria-label={`Open ${s.who}’s message in ${source.name}`} onClick={() => goChat("chat", restOf(source))}>
+          <PopOutGlyph size={14} />
+        </button>
+      )}
+    </div>
+  );
+}
 
 export function replayable(e: TimelineEvent) {
   return !FLOWFORM && e.kind === "huddle" && !!e.end && e.data?.endedAt !== null && !e.withheld && e.ref?.type === "huddle";
 }
 
-export function Moment({ tl, seek, compact = false, onReplay }: { tl: Timeline; seek: (t: number | null) => void; compact?: boolean; onReplay?: (event: TimelineEvent) => void }) {
+export function Moment({ tl, seek, filter = "", compact = false, onReplay }: { tl: Timeline; filter?: TimelineFilter; seek: (t: number | null) => void; compact?: boolean; onReplay?: (event: TimelineEvent) => void }) {
   const span = Math.max(60_000, tl.to - tl.from);
   // a step of the range's 1/240: the list follows a scrub without redrawing on every pixel
   usePlayhead(tl.head, Math.max(1000, span / 240));
@@ -41,19 +69,30 @@ export function Moment({ tl, seek, compact = false, onReplay }: { tl: Timeline; 
   const events = tl.slice?.events ?? [];
   const window = Math.max(5 * 60_000, span / 24);
   const now = tl.head.t === null;
-  const m = useMemo(() => momentAround(events, t, window, now), [events, t, window, now]);
+  const [limit, setLimit] = useState(12);
+  useEffect(() => setLimit(12), [filter, tl.head, tl.range]);
+  const m = useMemo(() => momentAround(events, t, filter ? Infinity : window, now, limit), [events, t, window, now, filter, limit]);
+  const activity = useMemo(() => {
+    if (m.said.length || m.notes.length) return [];
+    return aroundPlayhead(events, t).filter(e => {
+      const lane = timelineLane(e.kind);
+      return lane !== "chat" && lane !== "notes" && (!!filter || Math.abs(e.at - t) <= window);
+    });
+  }, [events, m, t, window, filter]);
+  const nearest = activity.reduce<TimelineEvent | undefined>((best, e) =>
+    !best || Math.abs(e.at - t) <= Math.abs(best.at - t) ? e : best, undefined)?.id ?? m.nearest;
   const list = useRef<HTMLDivElement>(null);
   useEffect(() => {
-    const el = list.current?.querySelector<HTMLElement>("[data-tl-said].is-now");
+    const el = list.current?.querySelector<HTMLElement>(".is-now");
     const box = list.current;
     if (!el || !box) return;
-    const top = el.offsetTop - box.offsetTop;
+    const top = el.getBoundingClientRect().top - box.getBoundingClientRect().top + box.scrollTop;
     if (top < box.scrollTop || top > box.scrollTop + box.clientHeight - el.offsetHeight) box.scrollTo({ top: Math.max(0, top - box.clientHeight / 3) });
-  }, [m.nearest]);
+  }, [nearest, filter]);
   const doc = tl.head.t !== null && tl.player ? tl.player.docAt(tl.head.t) : null;
-  const remote = useMemo(() => remoteChats(doc ? [...boardMaps(doc).objects.values()] : null, tl.sectionId && !tl.childName ? tl.sectionId : null), [doc, tl.player?.version, tl.sectionId, tl.childName]); // eslint-disable-line react-hooks/exhaustive-deps
-  const gone = useMemo(() => (doc ? goneAt(doc, tl.slice?.sections ?? []) : []), [doc, tl.player?.version, tl.slice]); // eslint-disable-line react-hooks/exhaustive-deps
-  const nothing = !m.said.length && !m.notes.length && !remote.length;
+  const remote = useMemo(() => filter && filter !== "chat" ? [] : remoteChats(doc ? [...boardMaps(doc).objects.values()] : null, tl.sectionId && !tl.childName ? tl.sectionId : null), [doc, tl.player?.version, tl.sectionId, tl.childName, filter]); // eslint-disable-line react-hooks/exhaustive-deps
+  const gone = useMemo(() => (doc && !filter ? goneAt(doc, tl.slice?.sections ?? []) : []), [doc, tl.player?.version, tl.slice, filter]); // eslint-disable-line react-hooks/exhaustive-deps
+  const nothing = !m.said.length && !m.notes.length && !remote.length && !activity.length;
   return (
     <section className={`tl-moment${compact ? " is-compact" : ""}`} aria-label="Around this moment" data-tl-moment={tl.key}>
       <header className="tl-moment-head">
@@ -62,7 +101,19 @@ export function Moment({ tl, seek, compact = false, onReplay }: { tl: Timeline; 
       </header>
       <div ref={list} className="tl-moment-list wheel-own">
         {tl.sliceState === "loading" && !tl.slice && <p className="tl-quiet">Reading what was said…</p>}
-        {tl.slice && nothing && <p className="tl-quiet">Nothing was said or left here within {spanWords(window)} of this moment.</p>}
+        {tl.slice && nothing && <p className="tl-quiet">No activity within {spanWords(window)} of this moment.</p>}
+        {m.earlier && <button type="button" className="tl-more" onClick={() => setLimit(n => n + 12)}>Show earlier activity</button>}
+        {activity.map(e => (
+          <button key={e.id} type="button" className={`tl-said${e.id === nearest ? " is-now" : ""}`}
+            onClick={() => (seek(e.at), frameEvent(e))} data-tl-said={e.kind}>
+            <time>{clock(e.at)}</time>
+            {e.kind === "card.add" ? <MadeChip e={e} glyph={madeGlyph(e.data?.card, e.data?.name)} size={32} /> : <TlFace actor={e.actor} />}
+            <span className="tl-said-main">
+              <b className={e.actor.kind === "agent" ? "is-agent" : undefined}>{e.actor.name}</b> {e.text}
+              {e.withheld && <span className="tl-withheld">{e.withheld}</span>}
+            </span>
+          </button>
+        ))}
         {m.said.map((s) => onReplay && replayable(s.event) ? (
           <button
             key={s.id}
@@ -87,19 +138,12 @@ export function Moment({ tl, seek, compact = false, onReplay }: { tl: Timeline; 
             </span>
           </button>
         ) : (
-          <button key={s.id} type="button" className={`tl-said is-${s.kind.replace(".", "-")}${s.id === m.nearest ? " is-now" : ""}${s.at > t ? " is-later" : ""}`} onClick={() => (seek(s.at), frameEvent(s.event))} data-tl-said={s.kind}>
-            <time>{clock(s.at)}</time>
-            <TlFace actor={s.event.actor} size={16} />
-            <span className="tl-said-main">
-              <b className={s.agent ? "is-agent" : undefined}>{s.who}</b> <span className="tl-said-kind">{KIND_WORD[s.kind] ?? s.text}</span>
-              {s.body ? <span className="tl-said-body">{s.body}</span> : s.kind in KIND_WORD && !s.withheld ? <span className="tl-said-body is-plain">{s.text}</span> : null}
-              {s.withheld && <span className="tl-withheld" data-tl-withheld>{s.withheld}</span>}
-            </span>
-          </button>
+          <MessageRow key={s.id} s={s} nearest={s.id === m.nearest} later={s.at > t} seek={seek} />
         ))}
         {m.notes.map((n) => (
-          <NoteMark key={n.id} e={n} onPick={() => (seek(n.at), frameEvent(n))} />
+          <NoteMark key={n.id} e={n} nearest={n.id === nearest} onPick={() => (seek(n.at), frameEvent(n))} />
         ))}
+        {m.later && <button type="button" className="tl-more" onClick={() => setLimit(n => n + 12)}>Show later activity</button>}
         {remote.map((c) => (
           <RemoteChat key={c.id} card={c} at={t} />
         ))}
@@ -199,6 +243,7 @@ function RemoteChat({ card, at }: { card: ChatCard; at: number }) {
       {s?.messages.map((msg) => (
         <span key={msg.id} className="tl-said is-chat-message is-remote">
           <time>{clock(msg.createdAt)}</time>
+          <PartyAvatar party={msg.author} size={24} />
           <span className="tl-said-main">
             <b className={msg.author.kind === "agent" ? "is-agent" : undefined}>{msg.author.name}</b> <span className="tl-said-body">{msg.text}</span>
           </span>
@@ -214,7 +259,7 @@ function RemoteChat({ card, at }: { card: ChatCard; at: number }) {
 }
 
 /** a voice or video note, playable where it's listed */
-export function NoteMark({ e, onPick }: { e: TimelineEvent; onPick?: () => void }) {
+export function NoteMark({ e, onPick, nearest }: { e: TimelineEvent; onPick?: () => void; nearest?: boolean }) {
   const note = (e.data?.note ?? null) as MediaNoteInfo | null;
   const video = e.kind === "note.video";
   const src = useFileSrc(note ? `/files/${note.fileId}` : null);
@@ -228,7 +273,7 @@ export function NoteMark({ e, onPick }: { e: TimelineEvent; onPick?: () => void 
   };
   const secs = note ? Math.round(note.ms / 1000) : 0;
   return (
-    <div className={`tl-note${video ? " is-video" : ""}`} data-tl-note={e.kind}>
+    <div className={`tl-note${video ? " is-video" : ""}${nearest ? " is-now" : ""}`} data-tl-note={e.kind}>
       <button type="button" className="tl-note-play" onClick={toggle} disabled={!note} aria-label={playing ? "Pause" : `Play ${e.actor.name}'s ${video ? "video" : "voice"} note`} data-tip={note ? (playing ? "Pause" : "Play it here") : (e.withheld ?? "Not yours to play")}>
         {playing ? (
           <svg width="12" height="12" viewBox="0 0 14 14" aria-hidden>
@@ -243,7 +288,7 @@ export function NoteMark({ e, onPick }: { e: TimelineEvent; onPick?: () => void 
       </button>
       <button type="button" className="tl-note-main" onClick={onPick}>
         <span className="tl-note-head">
-          <TlFace actor={e.actor} size={16} />
+          <TlFace actor={e.actor} size={20} />
           <b>{e.actor.name}</b> {video ? "left a video note" : "left a voice note"} <time>{clock(e.at)}</time>
         </span>
         {video ? null : <Wave peaks={note?.peaks} />}

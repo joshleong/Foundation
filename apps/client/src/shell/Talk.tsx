@@ -150,7 +150,7 @@ function useSpaceToTalk() {
     let downAt = 0;
     let panned = false;
     let timer: ReturnType<typeof setTimeout> | null = null;
-    const blocked = () => getUi().command || getUi().presenting;
+    const blocked = () => getUi().command || getUi().presenting || getUi().voice;
     const down = (e: KeyboardEvent) => {
       if (e.code !== "Space" || e.repeat || e.metaKey || e.ctrlKey || e.altKey || typingTarget(e.target) || blocked()) return;
       if (mode === "listening") return; // V started it: Space doesn't stop it
@@ -254,7 +254,7 @@ function useMicLevel(on: boolean, bars: React.RefObject<HTMLSpanElement | null>[
   }, [on]); // eslint-disable-line react-hooks/exhaustive-deps
 }
 
-export function TalkButton() {
+export function TalkButton({ openVoice }: { openVoice?: (words?: string) => void }) {
   const { mode: m, heard: words } = useTalk();
   const board = useBoardTick();
   useSpaceToTalk();
@@ -294,8 +294,9 @@ export function TalkButton() {
         type="button"
         className={`hud-talk f-glass${m === "listening" ? " is-on" : ""}`}
         onClick={toggleTalk}
+        onContextMenu={openVoice ? e => { e.preventDefault(); e.stopPropagation(); openVoice(words); } : undefined}
         aria-label={m === "listening" ? "Send voice prompt" : "Talk to this grid's agents"}
-        data-tip={m === "listening" ? "Send · Esc drops it" : "Talk to this grid's agents"}
+        data-tip={m === "listening" ? "Send · Esc drops it" : openVoice ? "Talk to this grid’s agents · Right-click for voice control" : "Talk to this grid’s agents"}
         data-kbd={m === "listening" ? "V" : "hold Space"}
         aria-pressed={m === "listening"}
       >
@@ -358,6 +359,7 @@ export function TalkButton() {
             )}
             {open && (
               <div className="talk-hints">
+                {openVoice && words && <button type="button" className="f-pill" onClick={() => openVoice(words)}>Preview in voice control</button>}
                 <span>
                   Let go of <span className="f-kbd">Space</span> to send
                 </span>

@@ -4,34 +4,31 @@
  *
  * Everything is already laid out by the store's own geometry — the same
  * functions the web renderer, the wires and the cursors read — so the two
- * engines can't disagree about where a section or a card is. Colours arrive
+ * engines share a card's position and snapped size. Colours arrive
  * resolved from the design tokens. Rune decides neither.
  *
  * Not every card is Rune's. Live apps, pages, machines, huddles, Slack,
  * connectors, maps and video are web content: they stay the web's own
  * components, placed over Rune's canvas as **islands** (RuneIslands.tsx) at
  * the same rects. A table is Rune's at rest and the web's while it's the card
- * in hand, so cells, formulas, ranges and menus all work. `isIsland` is the
- * one rule both sides read: a card is drawn by exactly one of them.
+ * in hand, so cells, formulas, ranges and menus all work. `isIsland` is
+ * shared by both sides. Layouts needing SectionView leave Rune as a whole.
  */
 
 import {
-  CONTENT_PAD,
-  SECTION_HEADER,
   SECTION_INSET,
-  childrenOf,
   emptyCells,
   gridCellRect,
   gridSize,
   isPanel,
-  objectPixelSize,
   objectWorldRect,
-  objectsInSection,
-  sectionFlow,
+  sectionSnap,
   sectionRestRect,
   trackOffsets,
   type AnyObject,
   type AppState,
+  type Section,
+  type SectionSnap,
 } from "../state/store";
 import { workbook } from "../engine/workbook";
 import { colName, gutterRuns } from "../lib/gridLines";
@@ -142,27 +139,41 @@ export interface SceneOptions {
   paper: boolean;
   /** the camera is past FAR_ZOOM (host.ts says so as it crosses) */
   far?: boolean;
+  /** The card put in use, released on Escape or a press elsewhere. */
+  engaged?: string | null;
   /** the address Rune can fetch an image from, or "" when it can't (a blob: the web renderer made, a file behind a bearer) */
   imageSrc?(src: string): string;
 }
 
 const imageSrcOf = (o: AnyObject, opts: Pick<SceneOptions, "imageSrc">) => ("src" in o && "media" in o && o.media === "image" ? (opts.imageSrc ? opts.imageSrc(o.src) : o.src) : "");
 
-/**
- * Is this card the web's to draw, over Rune's canvas? Everything Rune doesn't
- * draw itself: panels (apps, pages, machines, huddles, Slack, connectors,
- * files, asks), maps, video, an image Rune can't fetch, and the table that's
- * the card in hand (the live sheet takes its place while it's being worked on).
- */
-export function isIsland(st: AppState, o: AnyObject, opts: Pick<SceneOptions, "imageSrc"> = {}): boolean {
-  if (isPanel(o)) return true;
-  if ("sourceTableId" in o) return true;
-  if ("cols" in o) return st.focusLevel === "object" && st.activeObjectId === o.id;
-  // Rune draws pictures: a video, a sound and a voice or video note (players, 2026-11-25) are the page's
-  if ("media" in o) return o.media !== "image" || !!o.note || !imageSrcOf(o, opts);
-  // a note made as a text box, set at a size of its own or left without its paper: the page's to draw (Rune draws a plain note itself)
-  if ("text" in o) return !!o.line || !!o.rich || !!o.bare || (!!o.size && o.size !== "m");
-  return false;
+type IslandOptions = Pick<SceneOptions, "imageSrc" | "engaged"> & Partial<Pick<SceneOptions, "readOnly">>;
+
+/** The section and its cards move together when the web renderer owns the layout. */
+export function webSection(section: Section, view: SectionSnap, parents: Set<string | undefined>): boolean {
+  return !!section.mode || !!section.layout || !!view.pinned || parents.has(section.id)
+    || view.objects.some((o) => !!o.cell || !!o.free || o.z !== undefined);
+}
+
+export function sectionParents(all: AppState["allSections"]) {
+  return new Set(Object.values(all).map((s) => s.parent));
+}
+
+/** One owner per card. A press can start a drag, so only a note explicitly opened for writing leaves Rune. */
+export function isIsland(st: AppState, o: AnyObject, opts: IslandOptions = {}): boolean {
+  if (o.folded || isPanel(o) || "sourceTableId" in o) return true;
+  const active = st.focusLevel === "object" && st.activeObjectId === o.id;
+  if ("cols" in o) return active || !!o.filters?.some(Boolean) || !!o.marks?.length || !!o.colWidths?.some(Boolean) || !!o.rowHeights?.some(Boolean);
+  if ("media" in o) return o.media !== "image" || !!o.note || !!o.invert || !!o.crop || !!o.stack?.length || (!!o.fit && o.fit !== "cover") || !imageSrcOf(o, opts);
+  return !!o.line || !!o.ref || !!o.rich || !!o.bare || (!!o.size && o.size !== "m")
+    || (active && !opts.readOnly && opts.engaged === o.id);
+}
+
+/** An overflowing section leaves whole cards for Expand. Hidden cards cannot take presses. */
+function visibleCard(o: AnyObject, view: SectionSnap, section: ReturnType<typeof sectionRestRect>) {
+  const r = objectWorldRect(o);
+  if (!r || (view.clipped && (r.x + r.w > section.x + section.w || r.y + r.h > section.y + section.h))) return null;
+  return r;
 }
 
 function tableCells(id: string, cols: number, rows: number): SceneCell[] {
@@ -195,47 +206,31 @@ export function buildScene(st: AppState, opts: SceneOptions): Scene {
 
   const cards: SceneCard[] = [];
   const outSections: Scene["sections"] = [];
+  const parents = sectionParents(st.allSections);
   for (const s of sections) {
+    const view = sectionSnap(s.id);
+    if (webSection(s, view, parents)) continue;
     const rect = sectionRestRect(st.grid, s);
-    const kids = s.virtual ? [] : childrenOf(s.id, st.allSections);
-    const objects = objectsInSection(s.id);
-    // a section's body never scrolls: below its smallest fit it shows what fits (the rest is one Expand away)
-    const flow = sectionFlow(s.id);
-    const bodyW = rect.w - 2;
-    const bodyH = rect.h - 2 - SECTION_HEADER;
-    const fits = (o: AnyObject) => {
-      if (!flow.clipped || s.host === o.id) return true;
-      const p = flow.pos.get(o.id) ?? { x: o.x, y: o.y };
-      const px = objectPixelSize(o);
-      return (CONTENT_PAD + p.x + px.w) * flow.fit <= bodyW + 1 && (CONTENT_PAD + p.y + px.h) * flow.fit <= bodyH + 1;
-    };
-    outSections.push({
-      id: s.id,
-      name: s.name,
-      ...rect,
-      coords: `${colName(s.c0)}${s.r0 + 1}${s.c1 !== s.c0 || s.r1 !== s.r0 ? `:${colName(s.c1)}${s.r1 + 1}` : ""}`,
-      count: kids.length ? `▦ ${kids.length}` : objects.length ? String(objects.length) : "",
-      active: st.activeSectionId === s.id,
-      tools: sectionTools(st, s, opts.readOnly),
-      movable: !opts.readOnly && !s.virtual,
-      confirm: removeQuestion(st, s),
-      more: objects.filter((o) => !fits(o)).length,
-    });
-    for (const o of objects) {
-      if (isIsland(st, o, opts)) continue; // the web's, over the canvas
-      const r = objectWorldRect(o);
-      if (!r) continue;
-      const px = objectPixelSize(o);
-      if (!fits(o)) continue;
+    const count = view.objects.length + (view.host ? 1 : 0);
+    let more = 0;
+    for (const o of view.objects) {
+      const island = isIsland(st, o, opts);
+      if (island && !view.clipped) continue;
+      const r = visibleCard(o, view, rect);
+      if (!r) {
+        more++;
+        continue;
+      }
+      if (island) continue;
       const table = "cols" in o ? o : null;
       cards.push({
         id: o.id,
         kind: table ? "table" : "media" in o ? "image" : "note",
         x: r.x,
         y: r.y,
-        // its own size, drawn at the section's fit
-        w: px.w,
-        h: px.h,
+        // The wire, the hit area and the editor share the same fitted world rect.
+        w: r.w / r.s,
+        h: r.h / r.s,
         s: r.s,
         name: o.name,
         text: "text" in o && typeof o.text === "string" ? o.text : "",
@@ -249,6 +244,18 @@ export function buildScene(st: AppState, opts: SceneOptions): Scene {
         cells: table ? tableCells(table.id, table.cols, table.rows) : [],
       });
     }
+    outSections.push({
+      id: s.id,
+      name: s.name,
+      ...rect,
+      coords: `${colName(s.c0)}${s.r0 + 1}${s.c1 !== s.c0 || s.r1 !== s.r0 ? `:${colName(s.c1)}${s.r1 + 1}` : ""}`,
+      count: count ? String(count) : "",
+      active: st.activeSectionId === s.id,
+      tools: sectionTools(st, s, opts.readOnly),
+      movable: !opts.readOnly && !s.virtual,
+      confirm: removeQuestion(st, s),
+      more,
+    });
   }
 
   return {
@@ -299,14 +306,19 @@ function dropTarget(st: AppState): Scene["drop"] {
  * gestures stay in the client for both engines, and ask this where the web
  * renderer asks the DOM. (An island answers for itself: it's in the DOM.)
  */
-export function hitWorld(st: AppState, x: number, y: number): { section: string | null; object: string | null } {
+export function hitWorld(st: AppState, x: number, y: number, opts: IslandOptions = {}): { section: string | null; object: string | null } {
   const inside = (r: { x: number; y: number; w: number; h: number }) => x >= r.x && x <= r.x + r.w && y >= r.y && y <= r.y + r.h;
+  const parents = sectionParents(st.allSections);
   for (const s of Object.values(st.sections)) {
-    if (!inside(sectionRestRect(st.grid, s))) continue;
-    const objects = objectsInSection(s.id);
-    for (let i = objects.length - 1; i >= 0; i--) {
-      const r = objectWorldRect(objects[i]);
-      if (r && inside(r)) return { section: s.id, object: objects[i].id };
+    const rect = sectionRestRect(st.grid, s);
+    if (!inside(rect)) continue;
+    const view = sectionSnap(s.id);
+    if (webSection(s, view, parents)) continue;
+    for (let i = view.objects.length - 1; i >= 0; i--) {
+      const o = view.objects[i];
+      if (isIsland(st, o, opts)) continue;
+      const r = visibleCard(o, view, rect);
+      if (r && inside(r)) return { section: s.id, object: o.id };
     }
     return { section: s.id, object: null };
   }

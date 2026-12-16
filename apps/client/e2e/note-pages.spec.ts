@@ -143,6 +143,8 @@ test("a grid's own note becomes a page from its card's menu: the card stays, sho
   const slot = a.locator(`.obj-slot[data-obj-id="${id}"]`);
   await expect(slot.locator(".note-rendered strong")).toHaveText("Kept");
   // the card's own menu is on its bar (the words' right-click is their formatting: DESIGN §5 Card chrome rule 9)
+  await slot.locator(".frame-card").click({ position: { x: 60, y: 60 } });
+  await a.keyboard.press("Escape");
   await slot.locator(".frame-card").hover();
   await slot.locator(".frame-header .frame-title").click({ button: "right" });
   await a.locator(".context-menu").getByRole("button", { name: /Make it a page/ }).click();
@@ -151,6 +153,10 @@ test("a grid's own note becomes a page from its card's menu: the card stays, sho
   expect(await markdownOf(ada, page)).toBe(words);
   await expect(slot.locator(".note-rendered strong")).toHaveText("Kept", { timeout: 8000 });
   await expect(a.locator(`.side-pane [data-space-drop="${page}"]`)).toBeVisible({ timeout: 8000 });
+  await slot.locator(".note-rendered").hover();
+  await a.keyboard.press("ControlOrMeta+Enter");
+  await expect(a.locator(`[data-note-page="${page}"]`)).toBeVisible();
+  await expect(pageWords(a).locator("strong")).toHaveText("Kept");
   await ada.close();
 });
 
@@ -189,5 +195,53 @@ test("every grid's notes are in Notes under their grid and section; one opens fu
   await full.locator(".note-page-crumb").first().click();
   await expect(full).toBeHidden();
   await expect(a.locator(`.obj-slot[data-obj-id="${id}"] .note-rendered`)).toContainText("and checked");
+  await ada.close();
+});
+
+test("a note card's full screen is the notes view, the same as opening it from Notes", async ({ browser }) => {
+  const ada = await signIn(browser, "Ada Notes", "ada-notes@normal.dev");
+  const stamp = Date.now().toString(36);
+  const gridName = `Full note ${stamp}`;
+  const grid = ((await (await ada.request.post(`${CLIENT}/api/boards`, { data: { name: gridName } })).json()) as { id: string }).id;
+  await ada.request.post(`${CLIENT}/api/boards/${grid}/tools/add_section`, { data: { name: "Motors" } });
+  const r = await ada.request.post(`${CLIENT}/api/boards/${grid}/tools/add_note`, { data: { title: `Torque ${stamp}`, section: "Motors", markdown: "**12 Nm** at the hub" } });
+  const id = ((await r.json()) as { result: { id: string } }).result.id;
+  const a = await ada.newPage();
+  await a.goto(`/?board=${grid}`);
+  await waitLive(a);
+  const sec = await a.evaluate((nid) => (window as unknown as { __foundation: { getState(): { notes: Record<string, { sectionId: string }> } } }).__foundation.getState().notes[nid]?.sectionId, id);
+  await frame(a, "section", sec);
+  const slot = a.locator(`.obj-slot[data-obj-id="${id}"]`);
+  await expect(slot.locator(".note-rendered strong")).toHaveText("12 Nm");
+  await slot.locator(".frame-card").click({ position: { x: 60, y: 60 } });
+  await a.keyboard.press("Escape");
+  await slot.locator(".frame-card").hover();
+  await slot.locator(".frame-header .fs-open").click();
+  const full = a.locator(`.note-page.is-grid-note[data-grid-note="${id}"]`);
+  await expect(full).toBeVisible();
+  expect(await a.evaluate(() => !!document.fullscreenElement)).toBe(false);
+  await expect(full.locator(".note-page-crumb").first()).toHaveText(gridName);
+  await expect(full.locator(".note-page-crumb").nth(1)).toHaveText("Motors");
+  await expect(a.locator(`.side-pane [data-grid-note-row="${id}"] .is-current`)).toBeVisible();
+  await full.screenshot({ path: "../../docs/evidence/2026-12-14_note-full-screen/night.png" });
+  await full.locator(".note-page-crumb").first().click();
+  await expect(full).toBeHidden();
+  await a.locator(".side-pane .night-orb").first().click();
+  await expect(a.locator("html")).not.toHaveClass(/is-night/);
+  await settle(a, 1500);
+  await slot.locator(".note-rendered").hover();
+  await a.keyboard.press("ControlOrMeta+Enter");
+  await expect(full).toBeVisible();
+  await full.screenshot({ path: "../../docs/evidence/2026-12-14_note-full-screen/day.png" });
+  await a.keyboard.press("Escape");
+  await expect(full).toBeHidden();
+
+  const text = await ada.request.post(`${CLIENT}/api/boards/${grid}/tools/add_text`, { data: { section: "Motors", text: "Heading", request_id: stamp } });
+  const heading = ((await text.json()) as { result: { id: string } }).result.id;
+  await frame(a, "section", sec);
+  await a.locator(`.obj-slot[data-obj-id="${heading}"] .frame-card`).hover();
+  await a.keyboard.press("ControlOrMeta+Enter");
+  await expect.poll(() => a.evaluate(() => !!document.fullscreenElement)).toBe(true);
+  await expect(a.locator(".note-page")).toHaveCount(0);
   await ada.close();
 });

@@ -170,11 +170,12 @@ const leave = async (h: { socks: Array<{ ws: WebSocket }>; card: string }) => {
   await until(() => Boolean(chat.getMessage(h.card)?.huddle?.endedAt), 4000);
 };
 
-test("a take: placed while recording starts it, bursts merge, recording off stops it; the wire rebuilds the exact board at chosen times", async () => {
+test("a take: placed while recording starts it, bursts merge, recording off stops it; the wire rebuilds the exact board at chosen times", async (t) => {
   const general = chat.ensureGeneral();
   const g = grid("Bracket review");
   const before = addNote(g.id, g.section, "Before the call");
   const h = await liveHuddle(general.id);
+  t.after(() => leave(h));
   // recording first, then taken to the grid: the take starts at the placement
   h.socks[0].say({ t: "recording", on: true });
   await until(() => chat.getChannel(general.id)!.huddle?.recording === true);
@@ -219,12 +220,12 @@ test("a take: placed while recording starts it, bursts merge, recording off stop
   assert.equal(frames.updates.length, 3);
   assert.deepEqual(decodeTake(encodeTake(frames)).updates.map((u) => [u.at, u.update.length]), frames.updates.map((u) => [u.at, u.update.length]));
   const player = new TakePlayer(frames, 2);
+  assert.equal(boardMaps(player.docAt(frames.head.from)).huddles.get(h.id)?.people.length, 2, "the opening frame includes the live room");
   for (const s of snaps) assert.equal(stateOf(player.docAt(s.at)), s.state, `the board at +${s.at - frames.head.from} ms`);
   // backwards (from a checkpoint) and forwards again agree
   assert.equal(stateOf(player.docAt(snaps[0].at)), snaps[0].state);
   assert.equal(stateOf(player.docAt(snaps[3].at)), snaps[3].state);
   assert.equal(stateOf(player.docAt(snaps[1].at)), snaps[1].state);
-  await leave(h);
 });
 
 test("a grid's own huddle records its board; the end stops the take; the timeline and the agents' text say what changed", async () => {

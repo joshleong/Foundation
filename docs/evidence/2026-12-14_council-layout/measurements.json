@@ -1,0 +1,318 @@
+{
+  "council": {
+    "browser": "Edge 159.0.4402.55",
+    "description": "Four seats on the live grid. Toggle Speak to all eight times at 600 ms intervals. Measure consecutive requestAnimationFrame timestamps for 4.8 seconds.",
+    "measures": [
+      {
+        "width": 1440,
+        "height": 900,
+        "ratio": 2,
+        "frames": 279,
+        "toggles": 8,
+        "p50": 16.7,
+        "p95": 16.8,
+        "max": 50,
+        "overPct": 3.2,
+        "closed": true
+      },
+      {
+        "width": 400,
+        "height": 900,
+        "ratio": 2,
+        "frames": 281,
+        "toggles": 8,
+        "p50": 16.6,
+        "p95": 16.8,
+        "max": 33.3,
+        "overPct": 2.8,
+        "closed": true
+      }
+    ]
+  },
+  "board": {
+    "browser": "chromium 159.0.4402.55 (headed)",
+    "viewport": "1440×900 @2x",
+    "budget": "p95 ≤ 16.7 ms × 1.25; ≤ 5 % of frames over; the wind at ≥ 55 fps while it runs",
+    "first": [
+      {
+        "label": "sign-in: arriving (frame opens, wind reveals, 2.5 s)",
+        "frames": 158,
+        "p50": 16.7,
+        "p95": 49.9,
+        "max": 116.5,
+        "overPct": 7
+      },
+      {
+        "label": "sign-in: at rest (4 s)",
+        "frames": 242,
+        "p50": 16.6,
+        "p95": 16.7,
+        "max": 49.8,
+        "overPct": 0.8
+      },
+      {
+        "label": "sign-in: the cursor stirs the wind (3 s)",
+        "frames": 680,
+        "p50": 16.6,
+        "p95": 16.8,
+        "max": 66.6,
+        "overPct": 0.4
+      },
+      {
+        "label": "sign-in: presses ripple (3 s)",
+        "frames": 186,
+        "p50": 16.6,
+        "p95": 16.7,
+        "max": 18.1,
+        "overPct": 0
+      },
+      {
+        "label": "sign-in: typing stirs the wind (name + email)",
+        "frames": 131,
+        "p50": 16.6,
+        "p95": 16.7,
+        "max": 18.1,
+        "overPct": 0
+      },
+      {
+        "label": "sign-in: the board loads behind the page (wind keeps turning)",
+        "frames": 40,
+        "p50": 16.7,
+        "p95": 232.9,
+        "max": 632.5,
+        "overPct": 15
+      },
+      {
+        "label": "sign-in: the page dissolves into the board",
+        "frames": 47,
+        "p50": 16.6,
+        "p95": 17,
+        "max": 116.5,
+        "overPct": 2.1
+      },
+      {
+        "label": "board: at rest (3 s)",
+        "frames": 179,
+        "p50": 16.6,
+        "p95": 16.8,
+        "max": 17.6,
+        "overPct": 0
+      },
+      {
+        "label": "board: pan (trackpad scroll, 3 s)",
+        "frames": 576,
+        "p50": 16.6,
+        "p95": 16.8,
+        "max": 116.6,
+        "overPct": 3.8
+      },
+      {
+        "label": "board: pinch zoom (ctrl + wheel, 3 s)",
+        "frames": 591,
+        "p50": 16.6,
+        "p95": 16.7,
+        "max": 99.9,
+        "overPct": 0.8
+      },
+      {
+        "label": "board: drag a card (2 s)",
+        "frames": 387,
+        "p50": 16.6,
+        "p95": 33.3,
+        "max": 2463.2,
+        "overPct": 7.5
+      },
+      {
+        "label": "board: pan with live frames running (3 s)",
+        "frames": 560,
+        "p50": 16.6,
+        "p95": 16.8,
+        "max": 99.9,
+        "overPct": 1.8
+      },
+      {
+        "label": "board: side pane, search and ⌘K open and close",
+        "frames": 210,
+        "p50": 16.7,
+        "p95": 83.2,
+        "max": 283,
+        "overPct": 17.1
+      },
+      {
+        "label": "board: framing glides (0, ⇧1, F)",
+        "frames": 194,
+        "p50": 16.7,
+        "p95": 33.4,
+        "max": 100,
+        "overPct": 9.8
+      }
+    ],
+    "isolated": [
+      {
+        "label": "sign-in: arriving (frame opens, wind reveals, 2.5 s)",
+        "frames": 158,
+        "p50": 16.7,
+        "p95": 16.8,
+        "max": 99.7,
+        "overPct": 3.2
+      },
+      {
+        "label": "sign-in: at rest (4 s)",
+        "frames": 240,
+        "p50": 16.6,
+        "p95": 16.8,
+        "max": 16.8,
+        "overPct": 0
+      },
+      {
+        "label": "sign-in: the cursor stirs the wind (3 s)",
+        "frames": 359,
+        "p50": 16.6,
+        "p95": 16.7,
+        "max": 16.8,
+        "overPct": 0
+      },
+      {
+        "label": "sign-in: presses ripple (3 s)",
+        "frames": 177,
+        "p50": 16.6,
+        "p95": 16.8,
+        "max": 16.8,
+        "overPct": 0
+      },
+      {
+        "label": "sign-in: typing stirs the wind (name + email)",
+        "frames": 122,
+        "p50": 16.6,
+        "p95": 16.8,
+        "max": 16.8,
+        "overPct": 0
+      },
+      {
+        "label": "sign-in: the board loads behind the page (wind keeps turning)",
+        "frames": 32,
+        "p50": 16.7,
+        "p95": 316.2,
+        "max": 499.3,
+        "overPct": 12.5
+      },
+      {
+        "label": "sign-in: the page dissolves into the board",
+        "frames": 51,
+        "p50": 16.7,
+        "p95": 16.8,
+        "max": 66.6,
+        "overPct": 2
+      },
+      {
+        "label": "board: at rest (3 s)",
+        "frames": 179,
+        "p50": 16.6,
+        "p95": 16.8,
+        "max": 16.8,
+        "overPct": 0
+      },
+      {
+        "label": "board: pan (trackpad scroll, 3 s)",
+        "frames": 665,
+        "p50": 16.6,
+        "p95": 33.3,
+        "max": 149.7,
+        "overPct": 5.1
+      },
+      {
+        "label": "board: pinch zoom (ctrl + wheel, 3 s)",
+        "frames": 558,
+        "p50": 16.6,
+        "p95": 16.8,
+        "max": 182.9,
+        "overPct": 1.3
+      },
+      {
+        "label": "board: drag a card (2 s)",
+        "frames": 610,
+        "p50": 16.6,
+        "p95": 33.3,
+        "max": 183.1,
+        "overPct": 7.2
+      },
+      {
+        "label": "board: pan with live frames running (3 s)",
+        "frames": 580,
+        "p50": 16.6,
+        "p95": 16.8,
+        "max": 116.5,
+        "overPct": 2.8
+      },
+      {
+        "label": "board: side pane, search and ⌘K open and close",
+        "frames": 247,
+        "p50": 16.7,
+        "p95": 66.6,
+        "max": 166.5,
+        "overPct": 12.6
+      },
+      {
+        "label": "board: framing glides (0, ⇧1, F)",
+        "frames": 146,
+        "p50": 16.7,
+        "p95": 83.1,
+        "max": 83.2,
+        "overPct": 20.5
+      }
+    ]
+  },
+  "webkitOnWindows": {
+    "browser": "webkit 27.2",
+    "viewport": "1440×900",
+    "characters": 11,
+    "pictures": 12,
+    "results": [
+      {
+        "label": "at rest (3 s)",
+        "frames": 48,
+        "fps": 15.9,
+        "p50": 59,
+        "p95": 78,
+        "max": 83,
+        "longPct": 100
+      },
+      {
+        "label": "pan at the opening zoom (3 s)",
+        "frames": 163,
+        "fps": 2.5,
+        "p50": 95,
+        "p95": 1606,
+        "max": 2847,
+        "longPct": 100
+      },
+      {
+        "label": "zoom out and in (2 s)",
+        "frames": 247,
+        "fps": 11.8,
+        "p50": 16,
+        "p95": 256,
+        "max": 664,
+        "longPct": 43.3
+      },
+      {
+        "label": "pan after the zoom (3 s)",
+        "frames": 151,
+        "fps": 14.9,
+        "p50": 64,
+        "p95": 91,
+        "max": 199,
+        "longPct": 100
+      },
+      {
+        "label": "pan far out, the board fitted (3 s)",
+        "frames": 216,
+        "fps": 21.5,
+        "p50": 41,
+        "p95": 78,
+        "max": 227,
+        "longPct": 94.9
+      }
+    ]
+  }
+}

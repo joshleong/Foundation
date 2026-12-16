@@ -231,7 +231,7 @@ export function TopBar({ boards, current, place, onSwitch, onNew, onClose, onRen
                   <button
                     type="button"
                     className="tab-main"
-                    onClick={() => (!on || place.kind !== "grid") && onSwitch(b.id)}
+                    onClick={() => (!on || place.kind !== "grid" || ui.noteOpen?.board === b.id || ui.tableOpen?.board === b.id) && onSwitch(b.id)}
                     onDoubleClick={() => !viewer && on && setRenaming(b.id)}
                     data-tip={on ? `${b.name} · ${KIND_NAME[kind]} · double-click to rename` : `${b.name} · ${KIND_NAME[kind]}`}
                     data-kbd={i < 9 ? keys(`mod+${i + 1}`) : undefined}

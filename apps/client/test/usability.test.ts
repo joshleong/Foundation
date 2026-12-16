@@ -14,6 +14,7 @@ import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { paper as tsPaper, night as tsNight } from "@foundation/ui";
 import { Spring, Spring2D, prefersReducedMotion, presets } from "../src/physics/spring.ts";
+import { dragLean, MAX_LEAN } from "../src/lib/pickupMath.ts";
 
 const TOKENS_PATH = fileURLToPath(new URL("../../../packages/ui/src/tokens.css", import.meta.url));
 const TOKENS_CSS = readFileSync(TOKENS_PATH, "utf8").replace(/\r\n/g, "\n");
@@ -226,6 +227,70 @@ test("Spring steps smoothly when reduced motion is not active", () => {
   });
 });
 
+test("Spring2D publishes one complete position per tick, through the final tick with the hand still", () => {
+  const original = Object.getOwnPropertyDescriptor(globalThis, "requestAnimationFrame");
+  const frames: FrameRequestCallback[] = [];
+  const p = new Spring2D(0, 0, presets.drag);
+  const coords: number[][] = [];
+  const leans: number[] = [];
+  p.onChange((x, y) => {
+    coords.push([x, y]);
+    leans.push(dragLean(p.x.goal - x));
+  });
+  Object.defineProperty(globalThis, "requestAnimationFrame", {
+    configurable: true,
+    value: (cb: FrameRequestCallback) => frames.push(cb),
+  });
+  try {
+    p.to(320, -160);
+    assert.equal(coords.length, 0);
+    // Advance the shared clock directly. No pointer events arrive after the initial move.
+    let now = performance.now() + 50;
+    for (let i = 0; i < 180 && (p.x.restless || p.y.restless); i++) {
+      assert.equal(frames.length, 1);
+      frames.shift()!(now);
+      now += 1000 / 60;
+      assert.equal(coords.length, i + 1);
+      assert.deepEqual(coords[i], [p.x.value, p.y.value]);
+    }
+    assert.equal(frames.length, 0);
+    assert.deepEqual(coords.at(-1), [320, -160]);
+    assert.equal(leans[0], MAX_LEAN);
+    assert.ok(leans.some((lean) => lean > 0 && lean < MAX_LEAN));
+    assert.equal(leans.at(-1), 0);
+
+    // A single moving axis still drives the pair.
+    p.y.to(20);
+    const count = coords.length;
+    frames.shift()!(now);
+    assert.equal(coords.length, count + 1);
+    assert.deepEqual(coords.at(-1), [320, p.y.value]);
+    assert.equal(leans.at(-1), 0);
+  } finally {
+    p.set(0, 0);
+    if (original) Object.defineProperty(globalThis, "requestAnimationFrame", original);
+    else Reflect.deleteProperty(globalThis, "requestAnimationFrame");
+  }
+});
+
+test("direct pair and axis changes are visible before the call returns", () => {
+  const p = new Spring2D(0, 0);
+  const coords: number[][] = [];
+  p.onChange((x, y) => coords.push([x, y]));
+  p.set(10, 20);
+  assert.deepEqual(coords, [[10, 20]]);
+  p.x.set(30);
+  assert.deepEqual(coords, [[10, 20], [30, 20]]);
+
+  const other = new Spring2D(0, 0);
+  other.x.onChange(() => {
+    p.set(40, 50);
+    assert.deepEqual(coords.at(-1), [40, 50], "a jump inside another pair's update is synchronous");
+  });
+  other.set(5, 6);
+  assert.equal(coords.length, 3);
+});
+
 test("Spring and Spring2D settle synchronously to exact targets under prefers-reduced-motion: reduce", () => {
   withReducedMotionMock(true, () => {
     assert.equal(prefersReducedMotion(), true);
@@ -257,7 +322,8 @@ test("Spring and Spring2D settle synchronously to exact targets under prefers-re
     assert.equal(p.y.value, -40);
     assert.equal(p.x.restless, false);
     assert.equal(p.y.restless, false);
-    assert.deepEqual(coords[coords.length - 1], [120, -40]);
+    assert.deepEqual(coords, [[120, -40]]);
+    assert.equal(dragLean(p.x.goal - p.x.value), 0);
 
     const expectedX = 120 + 300 / (presets.drag.damping * 0.9);
     const expectedY = -40 + -150 / (presets.drag.damping * 0.9);
@@ -266,6 +332,7 @@ test("Spring and Spring2D settle synchronously to exact targets under prefers-re
     assert.equal(p.y.value, expectedY);
     assert.equal(p.x.restless, false);
     assert.equal(p.y.restless, false);
-    assert.deepEqual(coords[coords.length - 1], [expectedX, expectedY]);
+    assert.deepEqual(coords, [[120, -40], [expectedX, expectedY]]);
+    assert.equal(dragLean(p.x.goal - p.x.value), 0);
   });
 });

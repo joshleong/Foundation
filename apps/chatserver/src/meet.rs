@@ -26,13 +26,13 @@ pub async fn landing() -> Response {
 pub async fn script() -> impl IntoResponse {
     (
         [(header::CONTENT_TYPE, "text/javascript; charset=utf-8")],
-        include_str!("meet.js"),
+        concat!(include_str!("meet.js"), "\n", include_str!("transcriptScroll.js")),
     )
 }
 pub async fn style() -> impl IntoResponse {
     (
         [(header::CONTENT_TYPE, "text/css; charset=utf-8")],
-        include_str!("meet.css"),
+        concat!(include_str!("meet.css"), "\n", include_str!("transcriptScroll.css")),
     )
 }
 

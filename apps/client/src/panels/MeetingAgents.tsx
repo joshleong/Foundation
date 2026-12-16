@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { GRID_PLACE, meetingHelpers, postedAgentsOf, type MeetingSeat, type MeetingVoice, type Mood } from "@foundation/protocol";
 import { Avatar } from "../characters/Avatar";
-import { seats, useRoster, type RosterCharacter } from "../characters/roster";
+import { meetingSeats, useRoster, type RosterCharacter } from "../characters/roster";
 import { playVoice } from "../lib/meetingAudio";
 import { api } from "../lib/api";
 import { PROVIDER_NAME, ProviderMark, providerOf } from "../characters/providers";
@@ -82,7 +82,7 @@ export function VoiceChoice({ choice }: { choice?: ReturnType<typeof useVoiceCho
 
 /** Design specimen uses the same paired seats as a room with both helpers. */
 export function HelperFace({ name, talking }: { name: string; talking: boolean }) {
-  const chars = seats(useRoster(), Object.keys(meetingHelpers));
+  const chars = meetingSeats(useRoster(), Object.keys(meetingHelpers));
   return <MeetingAvatar name={name} character={chars[name]} mood={talking ? "talking" : "idle"} />;
 }
 
@@ -188,7 +188,7 @@ function MeetingCouncil({ room, section, present, invite, close }: {
 }
 
 function CouncilRows({ rows, ask, show }: { rows: Rows; ask?: (row: Rows[number]) => void; show?: (place: string, id: string) => void }) {
-  const faces = seats(useRoster(), rows.map((row) => row.name));
+  const faces = meetingSeats(useRoster(), rows.map((row) => row.name));
   return <>
     <p className="huddle-pop-note">Start with the agent’s name. Only your requests can edit this section or Grid. Its configured model may use credits.</p>
     {rows.map((row) => {

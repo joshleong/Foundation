@@ -1,7 +1,7 @@
 {
   "about": "Foundation's plan as a kanban. GitHub issues are where the team moves cards; this file is the local copy the app shows in Settings → Plan. `npm run plan:push` writes it to GitHub, `npm run plan:pull` reads the issues back. Columns: needs-you (waits on a person: a key, an install, a decision), backlog, next, doing, review (built, waiting to merge or to be checked by a person), done.",
   "repo": "joshleong/Foundation",
-  "syncedAt": "2026-12-11T07:14:32.902Z",
+  "syncedAt": "2026-12-16T02:54:28.422Z",
   "columns": [
     {
       "id": "needs-you",
@@ -108,6 +108,66 @@
   ],
   "cards": [
     {
+      "id": "meeting-pan",
+      "title": "Keep the grid smooth during video calls and screen sharing",
+      "kind": "plan",
+      "milestone": "huddles",
+      "area": "huddles",
+      "status": "review",
+      "body": "Large Grid pans now handle the wheel in one place. Previews start after movement settles, joined audio continues offscreen and the same screen share returns. The lobby and linked team room offer the desktop app before joining. On a local 200-note Grid with two test cameras and a shared screen, the first scripted frame fell from 66.6 to 33.3 ms across five pairs. Browser wheel and drag averaged 58–60 fps on the test GPU. Some frames still ran long. The wider GPU check missed its 60 fps target. Verify on the company Grid across devices. See docs/evidence/2026-12-15_meeting-pan/README.md.",
+      "issue": 385
+    },
+    {
+      "id": "timeline-channels",
+      "title": "Find channels, agents and images on the Grid timeline",
+      "kind": "plan",
+      "milestone": "company",
+      "area": "grid",
+      "status": "review",
+      "body": "Grid and section timelines filter by activity or readable conversation. Lane icons, channel labels, agent portraits and picture previews identify work. Open local replies in their threads. A 2,000-event browser check verified a first page of 12 messages and 12 recordings with more available. Transcript scrollbars use a 2 px line in Chromium and disappear after 700 ms off hover. Checked in day and night, including replay and a simulated camera. Hosted pages used local fixtures. See docs/evidence/2026-12-15_timeline-channels/README.md.",
+      "issue": 386
+    },
+    {
+      "id": "council-layout",
+      "title": "Keep the council and bottom toolbar clear of each other",
+      "kind": "bug",
+      "milestone": "crew",
+      "area": "crew",
+      "status": "review",
+      "body": "Keep each name over its portrait. Set the shared input along their lower edge, with the council controls beside it. Fit the toolbar between search, voice and open panes, fold extra actions into More tools, and stack the council above it when needed. Check narrow and wide windows, touch, day and night.",
+      "issue": 379
+    },
+    {
+      "id": "voice-desk",
+      "title": "Preview a spoken step on this grid or in a Windows app",
+      "kind": "hookup",
+      "milestone": "crew",
+      "area": "crew",
+      "status": "review",
+      "body": "From the grid or council mic, preview one spoken or typed step using local rules, Jev or OpenAI Decisions. Navigate the grid by name, share one still, or hand the words to the council. A local admin can approve a single input in a selected Windows window. Day and night browser checks used synthetic speech and model replies. A disposable Windows test window received one click and rejected a repeat against changed pixels. Review with a real microphone, provider keys and the packaged app.",
+      "issue": 380
+    },
+    {
+      "id": "object-motion-parity",
+      "title": "Keep objects responsive and editable across the grid renderers",
+      "kind": "plan",
+      "milestone": "polish",
+      "area": "grid",
+      "status": "review",
+      "body": "Reduce wire routing and motion work on crowded grids. Let Rune draw supported objects and keep the regular editors and layouts available wherever the GPU layer cannot match them. Compare movement, performance and editing in both renderers.",
+      "issue": 384
+    },
+    {
+      "id": "assistant-guide",
+      "title": "Connect Jev and find a council assistant from the grid",
+      "kind": "hookup",
+      "milestone": "crew",
+      "area": "crew",
+      "status": "review",
+      "body": "Guide people from an API key to the first preview. Make the billing and key storage clear. Keep assistant setup and voice decisions easy to find without starting paid work. Check both themes with stand-ins.",
+      "issue": 383
+    },
+    {
       "id": "shared-council",
       "title": "Bring the council to a shared grid and add an agent in one step",
       "kind": "plan",
@@ -133,7 +193,7 @@
       "milestone": "huddles",
       "area": "huddles",
       "status": "review",
-      "body": "Open a video stack on a Grid, use the pill to share its section, and preview the topic and destination. The same link was tested with three accounts, including a Grid member blocked from a private recording. Two browsers exchanged media, recorded, moved video and replayed agent voices. Four and then six browsers exchanged media across two local ChatForm servers. The call survived a signaling reconnect and a participant rejoined with all feeds. The deployed link reached Google sign-in on the company meeting page. Verify a call on separate team devices. The meeting card can now link an existing Calendar event. A recorded agent review played both stored voices from the timeline without opening a device. The team section now has a local camera preview and desktop link. A browser seat and shared transcript appeared on the linked Grid card. Tested leaving the browser, joining on the Grid and docking the call beside the transcript. The Grid timeline now plays one card per meeting, synchronized with video, agent voices and transcript. Device settings work before and during calls. The Council composer folds into an icon. Editors can invite Sage or a posted Council member to build on the Grid. Verified with temporary data and real board tools. Shared Rust server update, December 15. Two desktops can join the same open Huddle card. Verified with two Chromium clients, synthetic cameras and microphones, separate Rust processes and one Postgres database. Both clients received video and audio after a forced reconnect. A pinned portal returned and live notes crossed the Grid. Verify on separate team networks. Shared Grid calls have no recording or replay. Shared calls now renew their signaling socket without replacing cameras, count each device, and offer local Whisper and Kokoro with Sage and Piper. Two same-account Chromium clients stayed connected past five minutes on two Rust processes. Verify on the team’s networks.",
+      "body": "Open a video stack on a Grid, use the pill to share its section, and preview the topic and destination. The same link was tested with three accounts, including a Grid member blocked from a private recording. Two browsers exchanged media, recorded, moved video and replayed agent voices. Four and then six browsers exchanged media across two local ChatForm servers. The call survived a signaling reconnect and a participant rejoined with all feeds. The deployed link reached Google sign-in on the company meeting page. Verify a call on separate team devices. The meeting card can now link an existing Calendar event. A recorded agent review played both stored voices from the timeline without opening a device. The team section now has a local camera preview and desktop link. A browser seat and shared transcript appeared on the linked Grid card. Tested leaving the browser, joining on the Grid and docking the call beside the transcript. The Grid timeline now plays one card per meeting, synchronized with video, agent voices and transcript. Device settings work before and during calls. The Council composer folds into an icon. Editors can invite Sage or a posted Council member to build on the Grid. Verified with temporary data and real board tools. Shared Rust server update, December 15. Two desktops can join the same open Huddle card. Verified with two Chromium clients, synthetic cameras and microphones, separate Rust processes and one Postgres database. Both clients received video and audio after a forced reconnect. A pinned portal returned and live notes crossed the Grid. Verify on separate team networks. Shared Grid calls have no recording or replay. Shared calls now renew their signaling socket without replacing cameras, count each device, and offer local Whisper and Kokoro with Sage and Piper. Two same-account Chromium clients stayed connected past five minutes on two Rust processes. Verify on the team’s networks. The section clock now opens the discussion at the selected time. The bracket review verified moving avatars, Ember’s speaking mouth and CAD presentation. Two synthetic cameras verified that video keeps playing as the tile moves and returns. The call tray now keeps the second device quiet until Listen is pressed. Tested with two local Rust servers, separate Chromium sessions, a five-minute call, a forced reconnect and camera toggles. The first replay frame includes everyone already in a channel call when it moves to a Grid. Verify real audio and video across two networks.",
       "issue": 377
     },
     {
@@ -3153,7 +3213,7 @@
       "milestone": "ship",
       "area": "design",
       "status": "review",
-      "body": "Josh, 2026-11-26 (docs/notes.md; SPEC 3 and 7). One Note primitive: a note page is a space of kind note (its board holds the note), listed in the side menu's Notes as a tree, open full size; the same page goes on any grid as a note card with ref (drag it from Notes onto a section, or Put on a grid), and an edit in either place is in both, live. A grid's own note is the same primitive and becomes a page from its card's menu; every grid's notes are listed in Notes under On grids, in All Grids' tree and their section, and open full size over their grid with a path back (Josh: list them all, their hierarchy referring back to their grids). The editor has blocks: slash menu, markdown shortcuts, to-dos, nested items, callouts, toggles, code, divider, pictures, link cards, sub-pages, a handle to drag or turn a block. Kept as readable markdown. Tools add_note_page, place_note, make_note_page, archive_note_page (confirm). Checked: server notepages.test.ts (11), client note-blocks.test.ts (7), e2e note-pages.spec.ts (3: two people, grid card and page; a grid note listed and opened full size), #/design day and night; evidence docs/evidence/2026-11-26_note-pages. Josh's call left: a new page open to everyone or private by default (built: open, like a grid). A person checks it in the desktop app.",
+      "body": "Josh, 2026-11-26 (docs/notes.md; SPEC 3 and 7). One Note primitive: a note page is a space of kind note (its board holds the note), listed in the side menu's Notes as a tree, open full size; the same page goes on any grid as a note card with ref (drag it from Notes onto a section, or Put on a grid), and an edit in either place is in both, live. A grid's own note is the same primitive and becomes a page from its card's menu; every grid's notes are listed in Notes under On grids, in All Grids' tree and their section, and open full size over their grid with a path back (Josh: list them all, their hierarchy referring back to their grids). The editor has blocks: slash menu, markdown shortcuts, to-dos, nested items, callouts, toggles, code, divider, pictures, link cards, sub-pages, a handle to drag or turn a block. Kept as readable markdown. Tools add_note_page, place_note, make_note_page, archive_note_page (confirm). Checked: server notepages.test.ts (11), client note-blocks.test.ts (7), e2e note-pages.spec.ts (4 checks covering shared edits, turning a card into a page, the side menu, and Full screen from the card or Ctrl/Cmd+Enter), #/design day and night; evidence docs/evidence/2026-11-26_note-pages and docs/evidence/2026-12-14_note-full-screen. Josh's call left: a new page open to everyone or private by default (built: open, like a grid). A person checks it in the desktop app.",
       "issue": 265
     },
     {
@@ -3587,7 +3647,8 @@
       "milestone": "primitives",
       "area": "wires",
       "status": "review",
-      "body": "Josh, 2026-12-11: \"improve the visualization of data connections across the Grid, have them go in between the sections, visualize them more distinctly as a highway, reduce the view of them if we aren't selecting the objects, but make them more apparent and animate the live data going through them, don't used the dotted lines, use solid light lines that have solid lines flowing through them … when rolling over the lines have context menus that show up to indicate the data that is flowing through them.\"\n\nBuilt (DESIGN §5.1 rules 7, 7a, 13): a light solid road (11 px) and a light solid line (2 px); at rest 30 %; under the pointer, picked, or into or out of the picked card, whole, with solid segments in the wire's tone running along it while it holds a value. No dots, no dashes: the route (on the grid, on a timer, from outside) is said in the tooltip. A wire under a section's paper is found by its route (routeRegistry routeNear), so rolling over it anywhere off a card lifts it and opens its card (what flows, out of what into what, the rows on it). Checked in Chromium on a stage grid, day and night, with videos (docs/evidence/2026-12-11_cert-highway); number-route.spec updated for solid lines. Not yet: the frames spec on the GPU with every wire of a picked card running.\n\nLater on 2026-12-11, Josh: \"instead of dashed lines, just send one long line that ends up terminating at the last point\" and \"when showing data lines on the section have them be more faint and in the background as well\": the data is one long line (36 % of the wire, pathLength 100) from source to terminal; a picked card's wires and a wire found through a section's paper brighten under the sections instead of coming over them; the checklist's lanes are fainter."
+      "body": "Josh, 2026-12-11: \"improve the visualization of data connections across the Grid, have them go in between the sections, visualize them more distinctly as a highway, reduce the view of them if we aren't selecting the objects, but make them more apparent and animate the live data going through them, don't used the dotted lines, use solid light lines that have solid lines flowing through them … when rolling over the lines have context menus that show up to indicate the data that is flowing through them.\"\n\nBuilt (DESIGN §5.1 rules 7, 7a, 13): a light solid road (11 px) and a light solid line (2 px); at rest 30 %; under the pointer, picked, or into or out of the picked card, whole, with solid segments in the wire's tone running along it while it holds a value. No dots, no dashes: the route (on the grid, on a timer, from outside) is said in the tooltip. A wire under a section's paper is found by its route (routeRegistry routeNear), so rolling over it anywhere off a card lifts it and opens its card (what flows, out of what into what, the rows on it). Checked in Chromium on a stage grid, day and night, with videos (docs/evidence/2026-12-11_cert-highway); number-route.spec updated for solid lines. Not yet: the frames spec on the GPU with every wire of a picked card running.\n\nLater on 2026-12-11, Josh: \"instead of dashed lines, just send one long line that ends up terminating at the last point\" and \"when showing data lines on the section have them be more faint and in the background as well\": the data is one long line (36 % of the wire, pathLength 100) from source to terminal; a picked card's wires and a wire found through a section's paper brighten under the sections instead of coming over them; the checklist's lanes are fainter.\n\n2026-12-14. Wires pass under the sections between their ends. Hover over the first or last 96 grid pixels to see the whole path. A crossing picks a single visible wire. The middle stays behind the section. See DESIGN §5.1 and docs/evidence/2026-12-14_data-paths.",
+      "issue": 378
     },
     {
       "id": "primitive-control",
@@ -3628,6 +3689,16 @@
       "status": "next",
       "body": "Left open by `table-spreadsheet` (SPEC §7, 2026-12-09): the full-size sheet (`sheets/SheetPage.tsx`) does not hide filtered rows, show marks or have the row and column menus; a filtered table keeps its full height in the section; after a sort, a reference from another cell or table points at the same cell, not the value that moved; a filter is shared by everyone on the grid.\n\nName the shape first: one module for a table's view (order, hidden rows, marks) used by both `TableView.tsx` and `SheetPage.tsx`, so the sheet gets the features by using it and not by a second copy. Decide and write down whether a filter is the table's (shared) or the person's (kept by the client); Josh has not said, so default to the person's and say so in the reply. References name a row by its identity, not its position.\n\nCheck: `e2e/table-sheet.spec.ts` grows the sheet cases; a server test that a formula across tables gives the same value before and after a sort, from client and server. Run it with the jstack skill (`.claude/skills/jstack/`).",
       "issue": 336
+    },
+    {
+      "id": "table-scale-merge-pictures",
+      "title": "A table scales whole, tells an insert on its lines, adds by grey bumps, merges cells, holds $ references, and moves and copies its pictures",
+      "kind": "plan",
+      "milestone": "primitives",
+      "area": "tables",
+      "status": "review",
+      "body": "Josh, 2026-12-14: \"Resizing the table should resize the whole table, not reveal more columns and rows or empty space, hovering over the edges between rows and columns should have a small insert telegraph animation if you want to create a column or row in between. The add row or add column should extend from the grey interface as a bump. I'd like the ability to merge rows and have traditional spreadsheet functions, and the right coordinate system to back that up for references, I'd like to have the ability to move an image from one row to the other, right now when you move an image into the table it copies, it should just move it in there, and be copyable so that I can copy and image and past it in a table cell or in the section again.\"\n\nDone 2026-12-14 (SPEC §0.71): the corner scales every column and row; a pip and line telegraph an insert on the line between letters or numbers; grey bumps out of the rim add a column and a row; TableDoc.merges with Merge all, rows, across and Unmerge; $A$1 held in copies, fills and sorts; ROW, COLUMN, ADDRESS; a picture card dropped on a cell moves in; a cell's picture carried to another cell or onto a section; copied to a cell or pasted on a section as a card. Held by test/table-merge-scale.test.ts, e2e/table-size.spec.ts and e2e/table-merge.spec.ts.\n\nOpen (SPEC §7): the full-size sheet does not draw merges or offer Merge; touch, WebKit and the packaged app not checked.",
+      "issue": 389
     },
     {
       "id": "hosted-app-data-room",
@@ -3931,7 +4002,8 @@
       "milestone": "primitives",
       "area": "design",
       "status": "review",
-      "body": "Josh, 2026-12-14: \"I think there might be three modes here that we can experiment with, all views of the content of a section, one being grid mode which is implemented now ... one being flow mode that like a website continues to wrap things in the section ... this mode has the pin to right side or left side function, remove that from grid mode and free mode, and then finally free mode which is truly where you can place things anywhere. let's make that a three mode option, show exactly which mode is selected ... There are some issues with clipping, dropping things, moving things between sections ... Always visualize what is about to happen ... show the affordance for ctrl+scroll if there are items off section, and show a custom scroll bar as well.\"\n\nBuilt 2026-12-14 (SPEC 0.78, DESIGN 5 A section's three modes). One field, SectionDoc.mode. Flow wraps, scrolls under Ctrl + wheel and its own bar, and says how many cards are below; pins are Flow's alone; Free draws every card inside it; a carried card's landing is drawn in the section it is over and it lands there. Held by apps/client/test/section-modes.test.ts and e2e/section-modes.spec.ts. Evidence in docs/evidence/2026-12-14_section-modes/. Example: scripts/section-modes-example.mjs and docs/grids/section-modes.grid.json.\n\nSettled 2026-12-14: Ctrl + wheel scrolls a Flow section that has more than it shows, narrowing the 2026-11-17 rule that Ctrl always zooms (Josh: \"Keep Ctrl + scroll\").\n\nOpen: a look by Josh in the desktop app and on a trackpad; Rune draws no Flow; the frames run for a scrolling section; the example opened in the company's own workspace."
+      "body": "Josh, 2026-12-14: \"I think there might be three modes here that we can experiment with, all views of the content of a section, one being grid mode which is implemented now ... one being flow mode that like a website continues to wrap things in the section ... this mode has the pin to right side or left side function, remove that from grid mode and free mode, and then finally free mode which is truly where you can place things anywhere. let's make that a three mode option, show exactly which mode is selected ... There are some issues with clipping, dropping things, moving things between sections ... Always visualize what is about to happen ... show the affordance for ctrl+scroll if there are items off section, and show a custom scroll bar as well.\"\n\nBuilt 2026-12-14 (SPEC 0.78, DESIGN 5 A section's three modes). One field, SectionDoc.mode. Flow wraps, scrolls under Ctrl + wheel and its own bar, and says how many cards are below; pins are Flow's alone; Free draws every card inside it; a carried card's landing is drawn in the section it is over and it lands there. Held by apps/client/test/section-modes.test.ts and e2e/section-modes.spec.ts. Evidence in docs/evidence/2026-12-14_section-modes/. Example: scripts/section-modes-example.mjs and docs/grids/section-modes.grid.json.\n\nSettled 2026-12-14: Ctrl + wheel scrolls a Flow section that has more than it shows, narrowing the 2026-11-17 rule that Ctrl always zooms (Josh: \"Keep Ctrl + scroll\").\n\nOpen: a look by Josh in the desktop app and on a trackpad; Rune draws no Flow; the frames run for a scrolling section; the example opened in the company's own workspace. Added 2026-12-14, on Josh's word: the landing outline starts from the card in the hand (\"it should animate from the object that i'm lifting up\"); each mode keeps its own places and switching never re-arranges, Tidy in the section's menu is the re-organize (\"Free should remember the positions in free, flow should remember the positions in flow, and grid should remember it's positions respectively, if we need to re-organize then that should be a feature\"). Checked: section-modes.test.ts 21 of 21, crew and kept-grids tests 25 of 25, e2e/section-modes.spec.ts 9 of 9.",
+      "issue": 390
     },
     {
       "id": "people-timeline",

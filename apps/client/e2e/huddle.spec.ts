@@ -101,7 +101,7 @@ test("the second person joins; both see two, and leaving shows one", async () =>
   await ada.screenshot({ path: `${SHOTS}/02_ada-two-in-the-huddle.png` });
   await kai.screenshot({ path: `${SHOTS}/03_kai-two-in-the-huddle.png` });
 
-  await kai.locator(".huddle-pip .huddle-leave").click();
+  await kai.locator(".huddle-tray .huddle-leave").click();
   await settle(ada, 1500);
   expect((await seen(ada, huddle)).people).toEqual(["Ada Test"]);
   await expect(ada.locator(`[data-obj-id="${huddle}"] .huddle-status`)).toHaveText(/Live · 1/);

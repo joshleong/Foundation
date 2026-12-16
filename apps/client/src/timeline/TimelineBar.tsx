@@ -14,13 +14,13 @@
  */
 
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
-import type { TimelineEvent } from "@foundation/protocol";
+import { TIMELINE_LANE_NAMES, type TimelineEvent } from "@foundation/protocol";
 import type { ReplayData } from "../panels/ReplayView";
 import { TimelineMeeting } from "../panels/MeetingReplay";
 import { floorInsets, setUi, toast, useUi } from "../state/ui";
 import { CloseGlyph, TimeGlyph } from "../shell/glyphs";
-import { RANGE_NAMES, RANGES, SPEEDS, momentAround, rangeClipped, spanWords, stepEvent, whenWords } from "./logic";
-import { NextIcon, PauseIcon, PlayIcon, PrevIcon, ReplayIcon } from "./Who";
+import { RANGE_NAMES, RANGES, SPEEDS, matchingEvents, messageSource, momentAround, rangeClipped, spanWords, stepEvent, timelineOptions, whenWords, type TimelineFilter } from "./logic";
+import { NextIcon, PauseIcon, PlayIcon, PrevIcon, ReplayIcon, TimelineCrew } from "./Who";
 import { Lanes } from "./Lanes";
 import { Moment, replayable } from "./Moment";
 import { GRID, allBackToNow, anyPast, closeTimeline, openTimelines, setRange, subscribeAllHeads, takeMeetingRequest, useTimeline, useTimelines, usePlayhead, type Timeline } from "./model";
@@ -109,8 +109,28 @@ function sayLookingBack(words: string) {
   banner.classList.add("is-pulse");
 }
 
+/** Filter the marks and navigation together. History, the playhead and the underlying slice stay intact. */
+export function useTimelineFilter(tl: Timeline) {
+  const [selection, setSelection] = useState<{ head: Timeline["head"]; value: TimelineFilter }>();
+  const picked = selection?.head === tl.head ? selection.value : "";
+  const options = useMemo(() => timelineOptions(tl.slice?.events ?? []), [tl.slice]);
+  const channel = options.channels.find(([id]) => picked === `channel:${id}`);
+  const lane = options.lanes.find(l => l === picked);
+  const filter = channel || lane ? picked : "";
+  const slice = useMemo(() => tl.slice && filter
+    ? { ...tl.slice, events: matchingEvents(tl.slice.events, filter), density: [] }
+    : tl.slice, [tl.slice, filter]);
+  useEffect(() => {
+    if (selection && !filter && tl.sliceState === "ok") setSelection(undefined);
+  }, [selection, filter, tl.sliceState]);
+  const choose = (value: TimelineFilter) => setSelection(value && value !== filter ? { head: tl.head, value } : undefined);
+  return { view: slice === tl.slice ? tl : { ...tl, slice }, options, filter, choose, label: channel?.[1] ?? (lane ? TIMELINE_LANE_NAMES[lane] : undefined) };
+}
+
 export function TimelineBand({ tl, still = false, sampleReplay }: { tl: Timeline; still?: boolean; sampleReplay?: ReplayData }) {
   const ui = useUi();
+  const selection = useTimelineFilter(tl);
+  const { view, filter, choose } = selection;
   const band = useRef<HTMLDivElement>(null);
   const [selected, setSelected] = useState<{ head: Timeline["head"]; session: string; autoPlay: boolean }>();
   const session = selected?.head === tl.head ? selected.session : undefined;
@@ -173,19 +193,21 @@ export function TimelineBand({ tl, still = false, sampleReplay }: { tl: Timeline
   const style = still ? undefined : { left: f.left, right: f.right };
   return (
     <div ref={band} className={`tl-band${still ? " is-still" : ""}${short ? " is-short" : ""}`} style={style} role="region" aria-label="This grid's timeline" data-tl-band data-tl-state={tl.sliceState}>
-      <Transport tl={tl} seek={seek} onClose={() => closeTimeline(tl.key)} title={tl.childName ? `${tl.childName}'s own timeline` : "Timeline"} />
-      <div className="tl-body">
-        <div className="tl-main">
-          {tl.sliceState === "loading" && !tl.slice && <p className="tl-state">Reading this grid's past…</p>}
-          {(tl.sliceState === "missing" || tl.sliceState === "error") && (
-            <p className={`tl-state is-${tl.sliceState}`} data-tl-why>
-              {tl.sliceWhy}
-            </p>
-          )}
-          {tl.slice && <Lanes tl={tl} rows={short ? 2 : 0} names={!short} seek={seek} markers={markers} label="Time on this grid" onPick={allowReplay ? openMeeting : undefined} />}
+      <Transport tl={view} selection={selection} seek={seek} onClose={() => closeTimeline(tl.key)} title={tl.childName ? `${tl.childName}'s own timeline` : "Timeline"} />
+      <TimelineCrew events={tl.slice?.events}>
+        <div className={`tl-body${filter ? " is-filtered" : ""}`}>
+          <div className="tl-main">
+            {tl.sliceState === "loading" && !tl.slice && <p className="tl-state">Reading this grid's past…</p>}
+            {(tl.sliceState === "missing" || tl.sliceState === "error") && (
+              <p className={`tl-state is-${tl.sliceState}`} data-tl-why>
+                {tl.sliceWhy}
+              </p>
+            )}
+            {tl.slice && <Lanes tl={view} rows={short ? 2 : 0} names={!short} seek={seek} markers={markers} label="Time on this grid" onPick={allowReplay ? openMeeting : undefined} filter={filter} onLane={choose} />}
+          </div>
+          {session ? <TimelineMeeting key={session} session={session} sample={sampleReplay} head={tl.head} autoPlay={selected?.autoPlay} close={closeMeeting} /> : tl.requestedMeeting ? <p role="status" className="tl-quiet">Finding the meeting in history…</p> : tl.slice && <Moment tl={view} filter={filter} seek={seek} onReplay={allowReplay ? openMeeting : undefined} />}
         </div>
-        {session ? <TimelineMeeting key={session} session={session} sample={sampleReplay} head={tl.head} autoPlay={selected?.autoPlay} close={closeMeeting} /> : tl.requestedMeeting ? <p role="status" className="tl-quiet">Finding the meeting in history…</p> : tl.slice && <Moment tl={tl} seek={seek} onReplay={allowReplay ? openMeeting : undefined} />}
-      </div>
+      </TimelineCrew>
     </div>
   );
 }
@@ -196,7 +218,7 @@ function sectionName(id: string): string | null {
 }
 
 /** play, speed, the moment in words, the range, Back to now and close */
-export function Transport({ tl, seek, onClose, title, compact = false, follow }: { tl: Timeline; seek: (t: number | null) => void; onClose: () => void; title: string; compact?: boolean; follow?: () => void }) {
+export function Transport({ tl, selection, seek, onClose, title, compact = false, follow }: { tl: Timeline; selection: ReturnType<typeof useTimelineFilter>; seek: (t: number | null) => void; onClose: () => void; title: string; compact?: boolean; follow?: () => void }) {
   const head = usePlayhead(tl.head, 1000)!;
   const words = useRef<HTMLSpanElement>(null);
   // the time in words follows a scrub on every move, without React
@@ -224,9 +246,20 @@ export function Transport({ tl, seek, onClose, title, compact = false, follow }:
   };
   return (
     <div className={`tl-transport${compact ? " is-compact" : ""}`} data-tl-transport={tl.key}>
-      <span className="tl-title">
+      <span className={`tl-title${selection.filter ? " is-filtered" : ""}`} data-tip={selection.label ?? "Filter by activity or channel"}>
         <TimeGlyph size={14} />
-        <span className="tl-title-words">{title}</span>
+        <span className="tl-title-words">{selection.label ?? title}</span>
+        <svg width="10" height="10" viewBox="0 0 10 10" aria-hidden><path d="m2 4 3 3 3-3" stroke="currentColor" strokeWidth="1.3" fill="none" /></svg>
+        <select data-tl-filter aria-label="Filter timeline" value={selection.filter} disabled={!tl.slice}
+          onChange={e => selection.choose(e.target.value as TimelineFilter)}>
+          <option value="">All activity</option>
+          <optgroup label="Activity">
+            {selection.options.lanes.map(l => <option key={l} value={l}>{TIMELINE_LANE_NAMES[l]}</option>)}
+          </optgroup>
+          {!!selection.options.channels.length && <optgroup label="Channels">
+            {selection.options.channels.map(([id, name]) => <option key={id} value={`channel:${id}`}>{name}</option>)}
+          </optgroup>}
+        </select>
       </span>
       <span className="tl-deck" role="group" aria-label="Play">
         {!compact && (
@@ -272,7 +305,7 @@ export function Transport({ tl, seek, onClose, title, compact = false, follow }:
       )}
       {nearest && (
         <span className="tl-nearest" data-tl-nearest>
-          <b className={nearest.agent ? "is-agent" : undefined}>{nearest.who}</b> {nearest.body ?? nearest.text}
+          <b className={nearest.agent ? "is-agent" : undefined}>{nearest.who}</b> {messageSource(nearest.event)?.name} {nearest.body ?? nearest.text}
         </span>
       )}
       <span className="tl-gap" />
@@ -307,7 +340,7 @@ function useNearest(tl: Timeline) {
   const t = tl.head.t;
   return useMemo(() => {
     if (!events || t === null) return null;
-    const m = momentAround(events, t, Math.max(5 * 60_000, (tl.to - tl.from) / 24));
+    const m = momentAround(events, t, Math.max(5 * 60_000, (tl.to - tl.from) / 24), false, 12);
     return m.said.find((s) => s.id === m.nearest && !s.withheld) ?? null;
   }, [events, t, tl.from, tl.to]);
 }

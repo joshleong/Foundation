@@ -67,17 +67,26 @@ export function fromTsv(text: string): string[][] {
 
 function shiftNode(n: AstNode, dc: number, dr: number): AstNode {
   switch (n.kind) {
+    // a $ holds its column or row where it is
     case "ref": {
       if (n.ref.col < 0) return n;
-      const col = n.ref.col + dc;
-      const row = n.ref.row + dr;
-      return { kind: "ref", ref: col < 0 || row < 0 ? { table: n.ref.table, col: -1, row: -1 } : { table: n.ref.table, col, row } };
+      const col = n.ref.col + (n.ref.colAbs ? 0 : dc);
+      const row = n.ref.row + (n.ref.rowAbs ? 0 : dr);
+      return { kind: "ref", ref: col < 0 || row < 0 ? { table: n.ref.table, col: -1, row: -1 } : { ...n.ref, col, row } };
     }
     case "range": {
       const g = n.range;
       if (g.c0 < 0) return n;
-      const off = g.c0 + dc < 0 || g.r0 + dr < 0;
-      return { kind: "range", range: off ? { table: g.table, c0: -1, r0: -1, c1: -1, r1: -1 } : { table: g.table, c0: g.c0 + dc, r0: g.r0 + dr, c1: g.c1 + dc, r1: g.r1 + dr } };
+      const c0 = g.c0 + (g.c0Abs ? 0 : dc);
+      const r0 = g.r0 + (g.r0Abs ? 0 : dr);
+      const c1 = g.c1 + (g.c1Abs ? 0 : dc);
+      const r1 = g.r1 + (g.r1Abs ? 0 : dr);
+      const off = Math.min(c0, c1) < 0 || Math.min(r0, r1) < 0;
+      if (off) return { kind: "range", range: { table: g.table, c0: -1, r0: -1, c1: -1, r1: -1 } };
+      // a corner held by a $ can be passed by the other one: the corners swap, each with its mark
+      const cs = c0 <= c1 ? { c0, c1, c0Abs: g.c0Abs, c1Abs: g.c1Abs } : { c0: c1, c1: c0, c0Abs: g.c1Abs, c1Abs: g.c0Abs };
+      const rs = r0 <= r1 ? { r0, r1, r0Abs: g.r0Abs, r1Abs: g.r1Abs } : { r0: r1, r1: r0, r0Abs: g.r1Abs, r1Abs: g.r0Abs };
+      return { kind: "range", range: { table: g.table, ...cs, ...rs } };
     }
     case "unary":
       return { ...n, operand: shiftNode(n.operand, dc, dr) };

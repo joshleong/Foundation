@@ -28,7 +28,7 @@ import { activeBoard } from "../sync/board";
 import { getState, requestSnap } from "../state/store";
 import { toast } from "../state/ui";
 import { Avatar } from "../characters/Avatar";
-import { readyCharacters, seats, useRoster } from "../characters/roster";
+import { meetingSeats, readyCharacters, useRoster } from "../characters/roster";
 import { initials } from "../shell/Presence";
 import "./huddlecall.css";
 
@@ -47,10 +47,21 @@ interface Tile {
   state: RTCPeerConnectionState | "new";
 }
 
-export function CallStage({ view, me, inThis, listen, live = [], onScreen = true, portalHandle }: { view: RoomView; me: string; inThis: boolean; listen: boolean; live?: string[]; onScreen?: boolean; portalHandle?: React.ReactNode }) {
+export function meetingMood(seat: AgentSeat, talking: string | null): Mood {
+  return talking === seat.name || seat.state === "talking" ? "talking" : seat.state === "thinking" ? "thinking" : "idle";
+}
+
+export function CallStage({ view, me, inThis, listen, live = [], onScreen = true, portalHandle, agentOnGrid, cad }: {
+  view: RoomView; me: string; inThis: boolean; listen: boolean; live?: string[]; onScreen?: boolean;
+  portalHandle?: (agent?: string) => React.ReactNode;
+  agentOnGrid?: (name: string) => boolean;
+  cad?: React.ReactNode;
+}) {
   const roster = useRoster();
   const agentNames = useMemo(() => view.agents.map((a) => a.name), [view.agents]);
-  const chars = useMemo(() => seats(roster, agentNames), [roster, agentNames]);
+  const chars = useMemo(() => meetingSeats(roster, agentNames), [roster, agentNames]);
+  // Joined audio belongs to HuddlePip. A listener's audio still comes from the tiles.
+  if (inThis && !onScreen && !FLOWFORM) return <div className="huddle-stage" />;
   const senders = view.peers.filter((p) => p.sending);
   const tiles: Tile[] = [
     ...(inThis && view.local ? [{ id: "self", name: me, stream: view.local, self: true, muted: view.muted, camOff: view.camOff, noRec: view.noRec, state: "connected" as const }] : []),
@@ -86,10 +97,10 @@ export function CallStage({ view, me, inThis, listen, live = [], onScreen = true
     <>
       {tiles.map((t) => (
         <div key={t.id} className={`huddle-tile${t.self ? " is-self" : ""}${t.camOff ? " is-cam-off" : ""}`} data-huddle-tile={t.self ? "self" : t.name}>
-          {t.stream && !t.camOff ? <CallVideo stream={t.stream} muted={t.self || inThis || !listen} /> : <Portrait name={t.name} color={t.color} size={sharer ? 36 : 64} />}
+          {t.stream && !t.camOff ? <CallVideo stream={t.stream} muted={t.self || inThis || !listen} /> : <Portrait name={t.name} color={t.color} size={sharer || cad ? 36 : 64} />}
           {!t.self && !t.camOff && t.state !== "connected" && (
             <div className="meeting-connecting" role="status">
-              <Portrait name={t.name} color={t.color} size={sharer ? 36 : 64} />
+              <Portrait name={t.name} color={t.color} size={sharer || cad ? 36 : 64} />
               <span>{t.state === "failed" || t.state === "disconnected" ? "Video interrupted" : "Connecting video…"}</span>
             </div>
           )}
@@ -99,11 +110,13 @@ export function CallStage({ view, me, inThis, listen, live = [], onScreen = true
             {t.noRec && <i> · not recorded</i>}
             {!t.self && t.state !== "connected" && t.state !== "new" && <i> · {t.state}</i>}
           </span>
-          {t.self && portalHandle}
+          {t.self && portalHandle?.()}
         </div>
       ))}
       {view.agents.map((a) => (
-        <AgentTile key={a.name} seat={a} character={chars[a.name]} talking={view.talking === a.name || a.state === "talking"} />
+        <AgentTile key={a.name} seat={a} character={chars[a.name]} mood={meetingMood(a, view.talking)} onGrid={agentOnGrid?.(a.name)}>
+          {portalHandle?.(a.name)}
+        </AgentTile>
       ))}
     </>
   );
@@ -116,13 +129,13 @@ export function CallStage({ view, me, inThis, listen, live = [], onScreen = true
       ))}
     </div>
   );
-  if (sharer) {
+  if (sharer || cad) {
     return (
-      <div className="huddle-stage is-sharing" data-huddle-sharing={sharer.name}>
-        <div className="huddle-screen">
+      <div className="huddle-stage is-sharing" data-huddle-sharing={sharer?.name}>
+        {sharer ? <div className="huddle-screen">
           {sharer.stream ? <CallVideo stream={sharer.stream} muted /> : <div className="huddle-empty-note">{sharer.name}'s screen is on its way…</div>}
           <span className="huddle-name">{sharer.self ? "You're sharing your screen" : `${sharer.name}'s screen`}</span>
-        </div>
+        </div> : cad}
         <div className="huddle-strip">{faces}</div>
         {captions}
       </div>
@@ -137,18 +150,22 @@ export function CallStage({ view, me, inThis, listen, live = [], onScreen = true
   );
 }
 
-function AgentTile({ seat, character, talking }: { seat: AgentSeat; character: Parameters<typeof Avatar>[0]["character"]; talking: boolean }) {
-  const mood: Mood = talking ? "talking" : seat.state === "thinking" ? "thinking" : "idle";
+function AgentTile({ seat, character, mood, onGrid, children }: {
+  seat: AgentSeat; character: Parameters<typeof Avatar>[0]["character"]; mood: Mood; onGrid?: boolean; children?: React.ReactNode;
+}) {
   return (
-    <div className={`huddle-tile is-agent${talking ? " is-talking" : ""}`} data-huddle-agent={seat.name} data-mood={mood}>
-      <div className="huddle-agent-figure">
-        <MeetingAvatar name={seat.name} character={character} mood={mood} />
-      </div>
-      <span className="huddle-name">
-        <span className="huddle-agent-mark">{seat.gridWork ? "Grid" : seat.helper ? meetingHelpers[seat.helper].role : "Agent"}</span>
-        {seat.name}
-        {seat.state === "thinking" && <i> · thinking</i>}
-      </span>
+    <div className={`huddle-tile is-agent${onGrid ? " is-on-grid" : ""}${mood === "talking" ? " is-talking" : ""}`} data-huddle-agent={seat.name} data-mood={mood}>
+      {onGrid ? <span className="meeting-grid-seat"><b>{seat.name}</b>On grid</span> : <>
+        <div className="huddle-agent-figure">
+          <MeetingAvatar name={seat.name} character={character} mood={mood} />
+        </div>
+        <span className="huddle-name">
+          <span className="huddle-agent-mark">{seat.gridWork ? "Grid" : seat.helper ? meetingHelpers[seat.helper].role : "Agent"}</span>
+          {seat.name}
+          {seat.state === "thinking" && <i> · thinking</i>}
+        </span>
+      </>}
+      {children}
     </div>
   );
 }
@@ -189,6 +206,7 @@ export function CallVideo({ stream, muted }: { stream: MediaStream; muted: boole
     return () => {
       stream.removeEventListener("addtrack", again);
       stream.removeEventListener("removetrack", again);
+      v.srcObject = null;
     };
   }, [stream]);
   // the sound plays on the speaker chosen in the device chip

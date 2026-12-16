@@ -224,3 +224,28 @@ test("landings on one edge keep a pitch apart and stay on the edge at both ends"
     if (i) assert.ok(many[i] - many[i - 1] >= 18 - 1e-9);
   }
 });
+
+test("hover follows a wire's ends around bends and picks just the nearest visible wire", async () => {
+  const { publishRoutes, routeNear, unpublishRoutes } = await import("../src/shell/routeRegistry.ts");
+  const pts = [{ x: 0, y: 0 }, { x: 70, y: 0 }, { x: 70, y: 800 }];
+  const end = (x: number, y: number) => routeNear({ x, y }, 10, "ends");
+  publishRoutes("ports", new Map([["turn", { pts, d: polyline(pts), clip: null }]]));
+  try {
+    assert.equal(end(0, 4)?.id, "turn");
+    assert.equal(end(70, 797)?.id, "turn");
+    assert.equal(end(70, 20)?.id, "turn");
+    assert.equal(end(70, 60), null, "reach follows the bend");
+    assert.equal(end(70, 400), null);
+    assert.equal(end(0, 30), null);
+    assert.equal(routeNear({ x: 70, y: 400 }, 10, "ports")?.id, "turn");
+    const sheet = [{ x: 0, y: 5 }, { x: 500, y: 5 }];
+    const route = { pts: sheet, d: polyline(sheet) };
+    publishRoutes("sheet", new Map([["cells", { ...route, clip: null }]]));
+    assert.deepEqual(end(5, 4), { id: "cells", layer: "sheet" });
+    publishRoutes("sheet", new Map([["cells", { ...route, clip: { x: 50, y: 0, w: 400, h: 100 } }]]));
+    assert.deepEqual(end(5, 4), { id: "turn", layer: "ports" });
+  } finally {
+    unpublishRoutes("ports");
+    unpublishRoutes("sheet");
+  }
+});

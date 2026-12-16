@@ -1,12 +1,16 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
+import { FLOWFORM } from "../backend/line";
 import { CloseGlyph } from "../shell/glyphs";
 import type { Playhead } from "../timeline/model";
-import { Clock, ReplayTranscript, SessionReplay, Stage, TakeView, Transport, clockText, durationOf, useReplay, type ReplayData } from "./ReplayView";
+import { Clock, GridPlayback, ReplayTranscript, SessionReplay, Stage, TakeView, Transport, clockText, durationOf, useReplay, type ReplayData } from "./ReplayView";
 import "./meeting.css";
 
-export function MeetingReplay({ session, sample = false, review = false }: { session: string; sample?: boolean; review?: boolean }) {
+export function MeetingReplay({ session, sample = false, review = false, fromTimeline }: {
+  session: string; sample?: boolean; review?: boolean; fromTimeline?: () => number | null;
+}) {
   const [open, setOpen] = useState(false);
+  const [start, setStart] = useState<number | null>(null);
   const dialog = useRef<HTMLDialogElement>(null);
   useEffect(() => {
     if (!open) return;
@@ -15,7 +19,10 @@ export function MeetingReplay({ session, sample = false, review = false }: { ses
     return () => el.close();
   }, [open]);
   return <>
-    <button type="button" className="f-pill" disabled={sample} onClick={() => setOpen(true)} data-meeting-replay={session}>{review ? "Play review" : "Replay meeting"}</button>
+    <button type="button" className="f-pill" disabled={sample} onClick={() => {
+      setStart(fromTimeline?.() ?? null);
+      setOpen(true);
+    }} data-meeting-replay={session}>{review ? "Play review" : "Replay meeting"}</button>
     {open && createPortal(
       <dialog ref={dialog} aria-label="Meeting replay" className="meeting-replay f-paper wheel-own"
         onClose={() => setOpen(false)} onPointerDown={(e) => e.stopPropagation()} onClick={(e) => e.stopPropagation()} onKeyDown={(e) => e.stopPropagation()}>
@@ -23,7 +30,7 @@ export function MeetingReplay({ session, sample = false, review = false }: { ses
           <strong>Meeting replay</strong>
           <button type="button" className="f-pill" onClick={() => dialog.current?.close()}>Close</button>
         </header>
-        <SessionReplay sessionId={session} readOnly autoPlay={review} />
+        <SessionReplay sessionId={session} readOnly autoPlay={review} startAt={start} />
       </dialog>, document.body)}
   </>;
 }
@@ -91,6 +98,7 @@ function Recording({ data, head, autoPlay, close }: Pick<InlineProps, "head" | "
   const [sound, setSound] = useState(true);
   const [grid, setGrid] = useState(false);
   const takes = timeline.takes.filter((t) => t.section && players.has(t.id));
+  const playGrid = grid && !FLOWFORM && timeline.session.home === "board" && takes.length > 0;
   const hasAudio = timeline.media.length > 0 || timeline.lines.some((l) => l.audio);
   return (
     <>
@@ -107,11 +115,12 @@ function Recording({ data, head, autoPlay, close }: Pick<InlineProps, "head" | "
         )}
       </div>
       <div className="tl-meeting-content">
-        <Stage clock={clock} timeline={timeline} sound={sound} small />
+        {!playGrid && <Stage clock={clock} timeline={timeline} sound={sound} small />}
         {grid ? (
-          <div className="tl-meeting-takes wheel-own">
+          <div className="tl-meeting-takes wheel-own" style={playGrid ? { gridColumn: "1 / -1" } : undefined}>
             {timeline.gridHidden && <p className="tl-quiet">{timeline.gridHidden}</p>}
-            {takes.map((t) => <TakeView key={t.id} clock={clock} timeline={timeline} takeId={t.id} player={players.get(t.id)!} data={data} />)}
+            {playGrid ? <GridPlayback data={data} clock={clock} sound={sound} small />
+              : takes.map((t) => <TakeView key={t.id} clock={clock} timeline={timeline} takeId={t.id} player={players.get(t.id)!} />)}
           </div>
         ) : <ReplayTranscript clock={clock} timeline={timeline} />}
       </div>

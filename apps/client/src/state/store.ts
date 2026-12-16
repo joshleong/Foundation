@@ -11,15 +11,16 @@
  */
 
 import { useSyncExternalStore } from "react";
-import { gridPlaceFrom, cellRef, LAYOUT_GAP_DEFAULT, NODE_H, NODE_W, sameLayout, sectionLayoutFrom, type GridPlace, type SectionLayout, type SectionMode } from "@foundation/protocol";
+import { gridPlaceFrom, cellRef, LAYOUT_GAP_DEFAULT, modePlacesFrom, modeSwitch, NODE_H, NODE_W, sameLayout, sectionLayoutFrom, type GridPlace, type ModePlaces, type SectionLayout, type SectionMode } from "@foundation/protocol";
 import { moved, orderBetween, slotAt, wrap, type FlowItem } from "../lib/flowWrap";
 import { flowScrollGoal, flowScrollOf, setFlowScroll } from "../lib/flowScroll";
 import { FLOWFORM } from "../backend/line";
 import { arrange, carryTo, cellAtPx, cellsUnder, firstFree, gridSpec, rectOf, spanOf, spanPx, tidy, type Cell, type GridSpec, type Item } from "../lib/cellGrid";
 import type { TableCopiedFrom } from "@foundation/protocol";
+import { patchCellFormats, remapCellFormats, type CellFormatPatch, type CellFormats } from "@foundation/protocol";
 import { CHECKLIST_H, CHECKLIST_W, REVIEW_H, REVIEW_W, TOOL_H, TOOL_W } from "@foundation/protocol";
-import type { CellMark, CellTest, ColumnType, MapPlace } from "@foundation/protocol";
-import { compareForSort, looksLikeHeader, passesTest, readMarks } from "@foundation/protocol";
+import type { CellMark, CellMerge, CellTest, ColumnType, MapPlace } from "@foundation/protocol";
+import { compareForSort, looksLikeHeader, passesTest, readMarks, readMerges, shiftMerges, withMerge, withoutMerges } from "@foundation/protocol";
 import { shiftRaw } from "../sheets/sheetOps";
 import { isHostable, TEXT_PX, TEXT_PX_MAX, TEXT_PX_MIN, type GridTracks, type HuddleState, type LinkDoc, type MediaDoc, type NoteSize, type PanelDoc, type TableFeed, type TextFx } from "@foundation/protocol";
 import { workbook } from "../engine/workbook";
@@ -57,6 +58,8 @@ interface ObjectBase {
   flowAt?: number;
   /** its cell in a Grid section, where a person put it (protocol ObjectBaseDoc.cell; read through gridPlaceFrom) */
   cell?: GridPlace;
+  /** where it stood in the other modes of its section (protocol ObjectBaseDoc.modePlace; written by modeSwitch) */
+  modePlace?: ModePlaces;
   /** in front of the cards with a lower one, where cards lie over each other (protocol ObjectBaseDoc.z) */
   z?: number;
 }
@@ -64,9 +67,11 @@ interface ObjectBase {
 export interface TableMeta extends ObjectBase {
   cols: number;
   rows: number;
-  /** the card's drawn size, when its corner was pulled (protocol TableDoc.w/h); its cells scroll inside */
+  /** written by older builds (protocol TableDoc.w/h); not read: a table is as large as its cells */
   w?: number;
   h?: number;
+  /** blocks of cells drawn as one (protocol TableDoc.merges; read them with readMerges) */
+  merges?: CellMerge[];
   /** the lens on what's wired into it (protocol TableDoc.feed; the server fills the table through it, flows.ts) */
   feed?: TableFeed;
   /** what each column holds, by index (protocol TableDoc.colTypes; unset or null: text) */
@@ -82,6 +87,8 @@ export interface TableMeta extends ObjectBase {
   copiedFrom?: TableCopiedFrom;
   /** whether row 1 is the header; unset, read from what it holds (protocol TableDoc.headerRow) */
   headerRow?: boolean;
+  /** how its cells look, by "c,r" (protocol cellformat.ts; read with cellFormatAt) */
+  cellFormat?: CellFormats;
 }
 
 export interface MapMeta extends ObjectBase {
@@ -280,40 +287,63 @@ export function colLeft(t: { colWidths?: (number | null)[] }, c: number): number
   return x;
 }
 
-/** a table's cells, whole */
+/** a table card's rim: its 1 px edge on either side, around its cells (App.css .table-card) */
+export const TABLE_RIM = 2;
+
+/** a table's cells, whole, in their card's rim: the last column and row are never cut by the card's edge */
 export function tableCellsSize(t: { cols: number; rows: number; colWidths?: (number | null)[]; rowHeights?: (number | null)[] }) {
   let h = 0;
   for (let r = 0; r < t.rows; r++) h += rowHeightOf(t, r);
   return {
-    w: ROWNUM_W + colLeft(t, t.cols),
-    h: HEADER_H + COLHEAD_H + h,
+    w: ROWNUM_W + colLeft(t, t.cols) + TABLE_RIM,
+    h: HEADER_H + COLHEAD_H + h + TABLE_RIM,
   };
 }
 
-/** a table card's size on the grid: the size its corner was pulled to, else its cells whole */
-export function tablePixelSize(t: { cols: number; rows: number; w?: number; h?: number }) {
-  const cells = tableCellsSize(t);
-  return { w: t.w ?? cells.w, h: t.h ?? cells.h };
+/** a table card's size on the grid: its cells, whole (a pulled corner scales them: scaleTable) */
+export const tablePixelSize = tableCellsSize;
+
+/** every column's width and every row's height, as drawn now */
+export function tableTracks(t: { cols: number; rows: number; colWidths?: (number | null)[]; rowHeights?: (number | null)[] }) {
+  return {
+    cols: Array.from({ length: t.cols }, (_, c) => colWidthOf(t, c)),
+    rows: Array.from({ length: t.rows }, (_, r) => rowHeightOf(t, r)),
+  };
 }
 
-/** the smallest a table card is pulled to: a row number, a column and a row under its header */
-export const TABLE_MIN = { w: ROWNUM_W + CELL_W, h: HEADER_H + COLHEAD_H + CELL_H * 2 };
-
 /**
- * A table card pulled by its corner (2026-12-06). It keeps the size, its cells scrolling inside; pulled back out
- * to its cells' own size (within 12 px) it goes back to following them.
+ * A table card pulled by its corner (2026-12-14, Josh: "Resizing the table should resize the whole table, not reveal
+ * more columns and rows or empty space"): every column and row grows or shrinks by the same share from where they
+ * were when the pull began (`from`), so the card is always its cells, with nothing hidden and nothing blank. Each
+ * keeps its column or row bounds; a size that lands on the standard one is stored as standard.
  */
-export function sizeTable(id: string, w: number, h: number) {
+export function scaleTable(id: string, from: { cols: number[]; rows: number[] }, w: number, h: number) {
+  const t = state.tables[id];
+  if (!t || from.cols.length !== t.cols || from.rows.length !== t.rows) return;
+  const sum = (xs: number[]) => xs.reduce((a, b) => a + b, 0);
+  const kx = Math.max(0, w - ROWNUM_W - TABLE_RIM) / Math.max(1, sum(from.cols));
+  const ky = Math.max(0, h - HEADER_H - COLHEAD_H - TABLE_RIM) / Math.max(1, sum(from.rows));
+  const scaled = (xs: number[], k: number, lo: number, hi: number, std: number) => {
+    const out = xs.map((x) => {
+      const v = Math.round(Math.max(lo, Math.min(hi, x * k)));
+      return v === std ? null : v;
+    });
+    while (out.length && out[out.length - 1] === null) out.pop();
+    return out;
+  };
+  const colWidths = scaled(from.cols, kx, COL_MIN, COL_MAX, CELL_W);
+  const rowHeights = scaled(from.rows, ky, ROW_MIN, ROW_MAX, CELL_H);
+  if (JSON.stringify(colWidths) === JSON.stringify(t.colWidths ?? []) && JSON.stringify(rowHeights) === JSON.stringify(t.rowHeights ?? []) && t.w === undefined && t.h === undefined) return;
+  const { colWidths: _c, rowHeights: _r, w: _w, h: _h, ...rest } = t;
+  set({ tables: { ...state.tables, [id]: { ...rest, ...(colWidths.length ? { colWidths } : {}), ...(rowHeights.length ? { rowHeights } : {}) } } });
+}
+
+/** every column and row back to the standard size */
+export function standardTableSize(id: string) {
   const t = state.tables[id];
   if (!t) return;
-  const cells = tableCellsSize(t);
-  const nw = Math.round(Math.max(TABLE_MIN.w, Math.min(2400, w)));
-  const nh = Math.round(Math.max(TABLE_MIN.h, Math.min(1800, h)));
-  const next = { ...t, w: Math.abs(nw - cells.w) < 12 ? undefined : nw, h: Math.abs(nh - cells.h) < 12 ? undefined : nh };
-  if (next.w === t.w && next.h === t.h) return;
-  if (next.w === undefined) delete next.w;
-  if (next.h === undefined) delete next.h;
-  set({ tables: { ...state.tables, [id]: next } });
+  const { colWidths: _c, rowHeights: _r, w: _w, h: _h, ...rest } = t;
+  set({ tables: { ...state.tables, [id]: rest } });
 }
 
 /** height of a card's hover bar (it overlays the card; it adds nothing to the size) */
@@ -520,23 +550,32 @@ function computeSectionFlow(st: AppState, sectionId: string): SectionFlow {
     return { pos: new Map(), fit: 1, clipped: false, extent: { w: 0, h: 0 }, availW: 0, scale: new Map(), tall: new Map(), wide: new Map(), grid, cells: new Map(), size: new Map(), lattice: { mode: "grid", grid, carry: null, next: null }, mode: "grid", room: { x0: 0, w: 360 }, flowH: 0, viewH: 0, overflow: 0 };
   }
   const card = sectionBaseRect(sec.virtual ? st.grid : (st.grids[sec.parent ?? ROOT] ?? DEFAULT_GRID), sec);
+  return fitSection(sec, card, st.expandedSection === sectionId, fitHolds.get(sectionId));
+}
+
+/** Recordings use the same wrapping, grid cells, and fit as the live section, without its drag or resize. */
+export function recordedSectionFlow(sec: Section, card: { w: number; h: number }, objects: AnyObject[]) {
+  return fitSection(sec, card, false, undefined, objects);
+}
+
+function fitSection(sec: Section, card: { w: number; h: number }, expanded: boolean,
+  held?: { fit: number; availW: number }, recorded?: AnyObject[]): SectionFlow {
+  const layout = (w: number, h?: number) => flowAt(sec, w, h, undefined, recorded);
   if (!Number.isFinite(card.w) || !Number.isFinite(card.h)) {
     // a section whose tracks haven't arrived yet: lay out plainly, at full size
-    const flow = flowAt(sec, 360);
+    const flow = layout(360);
     return { ...flow, fit: 1, clipped: false, availW: 360, viewH: 0, overflow: 0 };
   }
   const bodyW = card.w - 2;
   const bodyH = card.h - 2 - SECTION_HEADER;
   const fitOf = (ext: { w: number; h: number }) => Math.min(1, bodyW / Math.max(1, ext.w), bodyH / Math.max(1, ext.h));
-  const expanded = st.expandedSection === sectionId;
-  const held = fitHolds.get(sectionId);
   const mode = sec.host ? "grid" : modeOf(sec);
   if (mode === "flow") {
     // like a page: the cards wrap at the section's own width and the section scrolls. It draws smaller only when a
     // card is wider than the room (never because the flow is long)
     const at = (fit: number, availW: number): SectionFlow => {
       const viewH = bodyH / fit;
-      const flow = flowAt(sec, availW, viewH - CONTENT_PAD * 2);
+      const flow = layout(availW, viewH - CONTENT_PAD * 2);
       return { ...flow, fit, clipped: false, availW, viewH, overflow: Math.max(0, Math.ceil(flow.flowH + CONTENT_PAD * 2 - viewH)) };
     };
     if (held) return at(expanded ? 1 : held.fit, held.availW);
@@ -549,26 +588,26 @@ function computeSectionFlow(st: AppState, sectionId: string): SectionFlow {
     // every card stands where it was put, and the section draws them all: smaller when one is past its edge
     // (2026-12-14: a card let go past the edge was cut there, with nothing to say so)
     const availW = held?.availW ?? Math.max(360, bodyW - CONTENT_PAD * 2);
-    const flow = flowAt(sec, availW, bodyH - CONTENT_PAD * 2);
+    const flow = layout(availW, bodyH - CONTENT_PAD * 2);
     const raw = fitOf(flow.extent);
     if (held) return { ...flow, fit: expanded ? 1 : held.fit, clipped: !expanded && raw < held.fit - 1e-3, availW, viewH: 0, overflow: 0 };
     return { ...flow, fit: expanded ? 1 : Math.max(MIN_FIT, raw), clipped: !expanded && raw < MIN_FIT, availW, viewH: 0, overflow: 0 };
   }
   if (held) {
-    const flow = flowAt(sec, held.availW, bodyH / (expanded ? 1 : held.fit) - CONTENT_PAD * 2);
+    const flow = layout(held.availW, bodyH / (expanded ? 1 : held.fit) - CONTENT_PAD * 2);
     return { ...flow, fit: expanded ? 1 : held.fit, clipped: !expanded && fitOf(flow.extent) < held.fit - 1e-3, availW: held.availW, viewH: 0, overflow: 0 };
   }
   if (expanded) {
     // opened as its own grid: its own width, at full size, as long as it needs (the wheel reads on down)
     const availW = Math.max(360, card.w - CONTENT_PAD * 2);
-    return { ...flowAt(sec, availW, bodyH - CONTENT_PAD * 2), fit: 1, clipped: false, availW, viewH: 0, overflow: 0 };
+    return { ...layout(availW, bodyH - CONTENT_PAD * 2), fit: 1, clipped: false, availW, viewH: 0, overflow: 0 };
   }
   let best: (ReturnType<typeof flowAt> & { fit: number; availW: number }) | null = null;
   // a set number of columns is cut from the section's own width: its cells don't change size with the fit
   for (const step of sec.layout?.columns ? [1] : FIT_STEPS) {
     const availW = Math.max(360, card.w / step - CONTENT_PAD * 2);
     // the room a side's column stands in at this scale: the body's height, in content px
-    const flow = flowAt(sec, availW, bodyH / step - CONTENT_PAD * 2);
+    const flow = layout(availW, bodyH / step - CONTENT_PAD * 2);
     const fit = fitOf(flow.extent);
     // a wider flow has to earn it: only take it when the cards come out clearly larger
     if (!best || fit > best.fit + 0.02) best = { ...flow, fit, availW };
@@ -580,7 +619,7 @@ function computeSectionFlow(st: AppState, sectionId: string): SectionFlow {
   if (!sec.layout?.columns && b.fit < 1 - 1e-3) {
     const wide = card.w / Math.max(MIN_FIT, b.fit) - CONTENT_PAD * 2;
     if (wide > b.availW + 1) {
-      const flow = flowAt(sec, wide, bodyH / Math.max(MIN_FIT, b.fit) - CONTENT_PAD * 2);
+      const flow = layout(wide, bodyH / Math.max(MIN_FIT, b.fit) - CONTENT_PAD * 2);
       if (fitOf(flow.extent) >= b.fit - 1e-3) b = { ...flow, fit: b.fit, availW: wide };
     }
   }
@@ -601,6 +640,7 @@ function flowAt(
   availW: number,
   availH = Infinity,
   as?: { id: string; float: boolean; side?: "left" | "right" },
+  recorded?: AnyObject[],
 ): Omit<SectionFlow, "fit" | "clipped" | "availW" | "viewH" | "overflow"> {
   const sectionId = sec.id;
   const mode = sec.host ? "grid" : modeOf(sec);
@@ -611,8 +651,8 @@ function flowAt(
   let extW = 0;
   let extH = 0;
   // the hosted app isn't in the flow, and neither is the card pinned to the section (it is the ground the flow lies on)
-  const pin = pinnedOf(sectionId)?.id;
-  let all = objectsInSection(sectionId).filter((o) => o.id !== sec.host && o.id !== pin);
+  const pin = recorded ? recorded.find(o => o.pinned)?.id : pinnedOf(sectionId)?.id;
+  let all = (recorded ?? objectsInSection(sectionId)).filter((o) => o.id !== sec.host && o.id !== pin);
   if (as) all = all.map((o) => (o.id === as.id ? ({ ...o, float: as.float, side: as.side } as AnyObject) : o));
   // the two sides first: each a column from the top, the section's height shared between its cards
   let x0 = 0;
@@ -652,7 +692,7 @@ function flowAt(
     else limit = Math.max(x0 + 120, availW - colW - gap);
   }
   const roomW = Math.max(120, limit - x0);
-  const landing = !as && state.flowCarry?.sectionId === sectionId ? state.flowCarry : null;
+  const landing = !recorded && !as && state.flowCarry?.sectionId === sectionId ? state.flowCarry : null;
   if (mode === "flow") {
     // the cards wrap in the room between the sides, in their order; a carried one stands at the slot it is over, so
     // the others are already where they will be when it is let go
@@ -721,7 +761,7 @@ function flowAt(
   let cells = arrange(items, grid.cols, fixed);
   let carry: FlowLattice["carry"] = null;
   // a card being resized: the cells it will snap to when let go
-  const sizing = !as && state.resizing && cells.has(state.resizing) ? state.resizing : null;
+  const sizing = !recorded && !as && state.resizing && cells.has(state.resizing) ? state.resizing : null;
   if (sizing) carry = rectOf(cells.get(sizing)!, grid);
   if (carried) {
     const me = items.find((i) => i.id === carried.id);
@@ -977,12 +1017,39 @@ function writeCells(sectionId: string, cells: Map<string, Cell>, carried?: strin
   set({ flowCarry: null, ...patch } as Partial<AppState>);
 }
 
-/** Tidy: a Grid section's cards packed up in reading order, nothing left between them (a person's press) */
+/**
+ * Tidy, a person's press (never a side effect of switching modes: 2026-12-14, Josh: "if we need to re-organize then
+ * that should be a feature"). Grid: the cards packed up in reading order, nothing left between them. Free: each
+ * card stood on the cells in reading order, none over another. Flow: the order they read in now, top to bottom.
+ */
 export function tidySection(sectionId: string) {
   const sec = sectionById(sectionId);
-  if (!sec || modeOf(sec) !== "grid") return;
+  if (!sec || sec.host) return;
   const f = sectionFlow(sectionId);
-  writeCells(sectionId, tidy(f.cells, f.grid.cols));
+  const mode = modeOf(sec);
+  if (mode === "grid") return writeCells(sectionId, tidy(f.cells, f.grid.cols));
+  const cards = objectsInSection(sectionId)
+    .filter((o) => o.id !== sec.host && !o.pinned && !sideOf(o, sec))
+    .map((o) => ({ o, p: effectivePos(o), s: objectPixelSize(o) }))
+    .sort((a, b) => (Math.abs(a.p.y - b.p.y) > NOTE_H / 3 ? a.p.y - b.p.y : a.p.x - b.p.x));
+  const patch: Partial<Record<string, Record<string, AnyObject>>> = {};
+  const write = (o: AnyObject, next: Partial<AnyObject>) => {
+    const k = findObject(o.id);
+    if (!k) return;
+    const bag = (patch[k.key] ??= { ...(state[k.key] as Record<string, AnyObject>) });
+    bag[o.id] = { ...o, ...next } as AnyObject;
+  };
+  if (mode === "flow") cards.forEach(({ o }, i) => write(o, { flowAt: i }));
+  else {
+    const pitch = f.grid.cell + f.grid.gap;
+    const reach = (px: number) => Math.max(1, Math.ceil((px + f.grid.gap) / pitch - 1e-6));
+    const found = arrange(cards.map(({ o, s }) => ({ id: o.id, w: Math.min(f.grid.cols, reach(s.w)), h: reach(s.h) })), f.grid.cols, []);
+    for (const { o } of cards) {
+      const c = found.get(o.id);
+      if (c) write(o, { float: true, x: rectOf(c, f.grid).x, y: rectOf(c, f.grid).y });
+    }
+  }
+  set(patch as Partial<AppState>);
 }
 
 /** the scale a card docked to a side of its section is drawn at there (1 for any other card) */
@@ -1284,7 +1351,7 @@ export function objectWorldRect(obj: AnyObject) {
   const s = sectionFit(sec.id);
   // docked to a side: where the flow puts it, at the scale that makes it the section's height
   const k = sideScale(obj);
-  const size = objectPixelSize(sideSized(obj));
+  const size = objectPixelSize(sideSized(gridSized(obj)));
   const w = size.w * k;
   const h = size.h * k;
   const pos = sideOf(obj, sec) ? effectivePos(obj) : (liveObjPos.get(obj.id) ?? effectivePos(obj));
@@ -2489,6 +2556,13 @@ export function setSectionMode(id: string, mode: SectionMode) {
     .map((o) => ({ id: o.id, ...effectivePos(o) }))
     .sort((a, b) => (Math.abs(a.y - b.y) > NOTE_H / 3 ? a.y - b.y : a.x - b.x));
   const place = new Map(reading.map((r, i) => [r.id, i]));
+  const from = modeOf(s);
+  const cellsNow = sectionFlow(id).cells;
+  // has the section been in this mode before? Then each card goes back where it was in it, and one that is new
+  // since takes a place of its own; the first time, they start from where they stand (2026-12-14, Josh: "Free
+  // should remember the positions in free, flow … in flow, and grid … respectively")
+  const been = objectsInSection(id).some((o) => { const k = modePlacesFrom(o.modePlace); return k?.sec === id && !!k[mode]; });
+  let last = objectsInSection(id).reduce((m, o) => Math.max(m, flowKey(o)), 0);
   const fix = <T extends AnyObject>(rec: Record<string, T>): Record<string, T> => {
     let out = rec;
     for (const o of Object.values(rec)) {
@@ -2496,10 +2570,24 @@ export function setSectionMode(id: string, mode: SectionMode) {
       if (out === rec) out = { ...rec };
       const p = effectivePos(o);
       const y = inFlow(o, s) ? Math.max(0, p.y - up) : p.y;
-      const { side: _side, free: _free, ...rest } = o;
-      if (mode === "free") out[o.id] = { ...rest, float: true, x: p.x, y } as T;
-      else if (mode === "grid") out[o.id] = { ...rest, float: false, cell: cellAtPx(p.x, y, g) } as T;
-      else out[o.id] = { ...rest, float: false, flowAt: place.get(o.id) ?? 0 } as T;
+      const c = cellsNow.get(o.id);
+      const sw = modeSwitch(o, id, from, mode, { x: p.x, y, ...(c ? { cell: { c: c.c, r: c.r } } : {}) });
+      if (sw.had) {
+        out[o.id] = sw.card;
+        continue;
+      }
+      const { side: _side, free: _free, ...rest } = sw.card;
+      if (!been) {
+        // the first time in this mode: from where it stands now
+        if (mode === "free") out[o.id] = { ...rest, float: true, x: p.x, y } as T;
+        else if (mode === "grid") out[o.id] = { ...rest, float: false, cell: cellAtPx(p.x, y, g) } as T;
+        else out[o.id] = { ...rest, float: false, flowAt: place.get(o.id) ?? 0 } as T;
+      } else if (mode === "grid") {
+        // new since: the first free cells, the end of the flow, the first open place
+        const { cell: _cell, ...bare } = rest;
+        out[o.id] = { ...bare, float: false } as T;
+      } else if (mode === "flow") out[o.id] = { ...rest, float: false, flowAt: ++last } as T;
+      else out[o.id] = { ...rest, float: false } as T;
     }
     return out;
   };
@@ -3412,28 +3500,109 @@ export function insertTableRows(id: string, at: number, count = 1) {
   const t = state.tables[id];
   if (!t || t.rows + count > 200) return;
   workbook.insertRows(id, at, count);
-  set({ tables: { ...state.tables, [id]: { ...t, rows: t.rows + count } } });
+  set({ tables: { ...state.tables, [id]: withMergesOf(remapRows({ ...t, rows: t.rows + count }, (r) => (r < at ? r : r + count)), shiftMerges(readMerges(t.merges), "row", at, count)) } });
 }
 
 export function deleteTableRows(id: string, at: number, count = 1) {
   const t = state.tables[id];
   if (!t || t.rows - count < 1) return;
   workbook.deleteRows(id, at, count);
-  set({ tables: { ...state.tables, [id]: { ...t, rows: t.rows - count } } });
+  set({ tables: { ...state.tables, [id]: withMergesOf(remapRows({ ...t, rows: t.rows - count }, (r) => (r < at ? r : r < at + count ? null : r - count)), shiftMerges(readMerges(t.merges), "row", at, -count)) } });
 }
 
 export function insertTableCols(id: string, at: number, count = 1) {
   const t = state.tables[id];
   if (!t || t.cols + count > 26) return;
   workbook.insertCols(id, at, count);
-  set({ tables: { ...state.tables, [id]: remapCols({ ...t, cols: t.cols + count }, (c) => (c < at ? c : c + count)) } });
+  set({ tables: { ...state.tables, [id]: withMergesOf(remapCols({ ...t, cols: t.cols + count }, (c) => (c < at ? c : c + count)), shiftMerges(readMerges(t.merges), "col", at, count)) } });
 }
 
 export function deleteTableCols(id: string, at: number, count = 1) {
   const t = state.tables[id];
   if (!t || t.cols - count < 1) return;
   workbook.deleteCols(id, at, count);
-  set({ tables: { ...state.tables, [id]: remapCols({ ...t, cols: t.cols - count }, (c) => (c < at ? c : c < at + count ? null : c - count)) } });
+  set({ tables: { ...state.tables, [id]: withMergesOf(remapCols({ ...t, cols: t.cols - count }, (c) => (c < at ? c : c < at + count ? null : c - count)), shiftMerges(readMerges(t.merges), "col", at, -count)) } });
+}
+
+/** a table with these merges (none: the field goes) */
+function withMergesOf(t: TableMeta, merges: CellMerge[]): TableMeta {
+  const { merges: _m, ...rest } = t;
+  return merges.length ? { ...rest, merges } : rest;
+}
+
+/** the heights a table keeps by row, moved with its rows: `to(r)` says where row `r` went, null when it went away */
+function remapRows(t: TableMeta, to: (r: number) => number | null): TableMeta {
+  if (t.cellFormat) t = withCellFormatsOf(t, remapCellFormats(t.cellFormat, "row", (r) => { const n = to(r); return n !== null && n < t.rows ? n : null; }));
+  if (!t.rowHeights) return t;
+  const out: (number | null)[] = Array.from({ length: t.rows }, () => null);
+  t.rowHeights.forEach((x, r) => {
+    const n = to(r);
+    if (n !== null && n < t.rows) out[n] = x ?? null;
+  });
+  while (out.length && out[out.length - 1] === null) out.pop();
+  const { rowHeights: _h, ...rest } = t;
+  return out.length ? { ...rest, rowHeights: out } : rest;
+}
+
+/**
+ * Cells merged into one (2026-12-14, Josh: "I'd like the ability to merge rows"). `each` "rows" merges each column's
+ * cells down the block (rows into one), "cols" each row's across it, "all" the whole block. The top-left cell of
+ * each new block keeps its words; the others are emptied, as a spreadsheet does. Returns how many filled cells were
+ * emptied, so the person can be told.
+ */
+export function mergeTableCells(id: string, g: CellMerge, each: "all" | "rows" | "cols" = "all"): number {
+  const t = state.tables[id];
+  if (!t) return 0;
+  const blocks: CellMerge[] =
+    each === "rows"
+      ? Array.from({ length: g.c1 - g.c0 + 1 }, (_, i) => ({ c0: g.c0 + i, c1: g.c0 + i, r0: g.r0, r1: g.r1 }))
+      : each === "cols"
+        ? Array.from({ length: g.r1 - g.r0 + 1 }, (_, i) => ({ c0: g.c0, c1: g.c1, r0: g.r0 + i, r1: g.r0 + i }))
+        : [g];
+  let merges = withoutMerges(readMerges(t.merges), g);
+  let emptied = 0;
+  for (const b of blocks) {
+    merges = withMerge(merges, b);
+    for (let r = b.r0; r <= b.r1; r++)
+      for (let c = b.c0; c <= b.c1; c++) {
+        if (c === b.c0 && r === b.r0) continue;
+        if ((workbook.getCell(id, c, r)?.raw ?? "") !== "") {
+          workbook.setCell(id, c, r, "");
+          emptied++;
+        }
+      }
+  }
+  set({ tables: { ...state.tables, [id]: withMergesOf(t, merges) } });
+  return emptied;
+}
+
+/** every merge the block touches, taken apart (their cells come back empty, the words staying in the top-left one) */
+export function unmergeTableCells(id: string, g: CellMerge) {
+  const t = state.tables[id];
+  if (!t) return;
+  const merges = readMerges(t.merges);
+  const left = withoutMerges(merges, g);
+  if (left.length !== merges.length) set({ tables: { ...state.tables, [id]: withMergesOf(t, left) } });
+}
+
+/**
+ * Merges after lines are put in a new order: `where(i)` is the new place of line `i`. One that lies on a single line
+ * goes with it; one that spans lines stays only if each of its lines keeps its place (a caller asks `splitsMerges`
+ * first and refuses the move otherwise).
+ */
+function reorderMerges(merges: CellMerge[], axis: "row" | "col", where: (i: number) => number): CellMerge[] {
+  const [lo, hi] = axis === "row" ? (["r0", "r1"] as const) : (["c0", "c1"] as const);
+  return merges.map((m) => (m[lo] === m[hi] ? { ...m, [lo]: where(m[lo]), [hi]: where(m[hi]) } : m));
+}
+
+/** whether putting lines in a new order would pull a merge spanning several of them apart */
+function splitsMerges(t: TableMeta, axis: "row" | "col", where: (i: number) => number): boolean {
+  const [lo, hi] = axis === "row" ? (["r0", "r1"] as const) : (["c0", "c1"] as const);
+  return readMerges(t.merges).some((m) => {
+    if (m[lo] === m[hi]) return false;
+    for (let i = m[lo]; i <= m[hi]; i++) if (where(i) !== i) return true;
+    return false;
+  });
 }
 
 /**
@@ -3451,6 +3620,7 @@ function remapCols(t: TableMeta, to: (c: number) => number | null): TableMeta {
     while (out.length && out[out.length - 1] === null) out.pop();
     return out.length ? out : undefined;
   };
+  if (t.cellFormat) t = withCellFormatsOf(t, remapCellFormats(t.cellFormat, "col", (c) => { const n = to(c); return n !== null && n < t.cols ? n : null; }));
   const { colTypes: _t, filters: _f, marks: _m, colWidths: _w, ...rest } = t;
   const colTypes = byCol(t.colTypes);
   const filters = byCol(t.filters);
@@ -3460,6 +3630,23 @@ function remapCols(t: TableMeta, to: (c: number) => number | null): TableMeta {
     return col === null || col >= t.cols ? [] : [{ ...m, col }];
   });
   return { ...rest, ...(colTypes ? { colTypes } : {}), ...(filters ? { filters } : {}), ...(colWidths ? { colWidths } : {}), ...(marks.length ? { marks } : {}) };
+}
+
+/** a table with these cell formats (none: the field goes) */
+function withCellFormatsOf(t: TableMeta, f: CellFormats | null): TableMeta {
+  const { cellFormat: _f, ...rest } = t;
+  return f ? { ...rest, cellFormat: f } : rest;
+}
+
+/**
+ * How a block of a table's cells looks (2026-12-15, Josh: "top level formatting options … as well as the tables"; protocol
+ * cellformat.ts): the patch goes on every cell in it, and keys an older tool wrote there stay. A viewer's board refuses
+ * the write, as any other.
+ */
+export function setCellFormat(id: string, block: { c0: number; c1: number; r0: number; r1: number }, patch: CellFormatPatch) {
+  const t = state.tables[id];
+  if (!t) return;
+  set({ tables: { ...state.tables, [id]: withCellFormatsOf(t, patchCellFormats(t.cellFormat, block, patch)) } });
 }
 
 /** whether row 1 is the table's header: as a person said, else as it reads (words, no numbers) */
@@ -3493,11 +3680,15 @@ export function visibleRows(t: Pick<TableMeta, "id" | "cols" | "rows" | "filters
 /**
  * Rows put in a new order: `order[i]` is the row that goes to place `from + i`. Each cell's words move with their
  * row; a formula moving with them keeps pointing at the same neighbours, as a spreadsheet's sort does. References
- * from elsewhere keep their place.
+ * from elsewhere keep their place. A row's height and a merge along one row go with it; a merge down several rows
+ * can't be pulled apart, so the order is refused (false) when it would be.
  */
-function reorderRows(id: string, from: number, order: number[]) {
+function reorderRows(id: string, from: number, order: number[]): boolean {
   const t = state.tables[id];
-  if (!t) return;
+  if (!t) return false;
+  const where = new Map(order.map((was, i) => [was, from + i]));
+  const at = (r: number) => where.get(r) ?? r;
+  if (splitsMerges(t, "row", at)) return false;
   const raws = order.map((r) => Array.from({ length: t.cols }, (_, c) => workbook.getCell(id, c, r)?.raw ?? ""));
   order.forEach((was, i) => {
     const to = from + i;
@@ -3508,12 +3699,16 @@ function reorderRows(id: string, from: number, order: number[]) {
       if ((workbook.getCell(id, c, to)?.raw ?? "") !== next) workbook.setCell(id, c, to, next);
     }
   });
+  const merges = readMerges(t.merges);
+  const now = state.tables[id] ?? t;
+  if (now.rowHeights || now.cellFormat || merges.length) set({ tables: { ...state.tables, [id]: withMergesOf(remapRows(now, at), reorderMerges(merges, "row", at)) } });
+  return true;
 }
 
-/** sort the table's rows by a column (the header stays at the top; empty cells go last either way) */
-export function sortTableRows(id: string, col: number, dir: "asc" | "desc") {
+/** sort the table's rows by a column (the header stays at the top; empty cells go last either way); false when a merge down several rows is in the way */
+export function sortTableRows(id: string, col: number, dir: "asc" | "desc"): boolean {
   const t = state.tables[id];
-  if (!t || col < 0 || col >= t.cols) return;
+  if (!t || col < 0 || col >= t.cols) return false;
   const from = firstBodyRow(t);
   const rows = Array.from({ length: t.rows - from }, (_, i) => from + i);
   const key = new Map(rows.map((r) => [r, cellShown(id, col, r)]));
@@ -3525,28 +3720,31 @@ export function sortTableRows(id: string, col: number, dir: "asc" | "desc") {
     const c = compareForSort(ka, kb);
     return (dir === "asc" ? c : -c) || a - b;
   });
-  reorderRows(id, from, sorted);
+  return reorderRows(id, from, sorted);
 }
 
-/** move `count` rows starting at `at` so they start at `to` (counted once they are taken out) */
-export function moveTableRows(id: string, at: number, count: number, to: number) {
+/** move `count` rows starting at `at` so they start at `to` (counted once they are taken out); false when a merge is in the way */
+export function moveTableRows(id: string, at: number, count: number, to: number): boolean {
   const t = state.tables[id];
-  if (!t || at < 0 || count < 1 || at + count > t.rows) return;
+  if (!t || at < 0 || count < 1 || at + count > t.rows) return false;
   to = Math.max(0, Math.min(t.rows - count, to));
-  if (to === at) return;
+  if (to === at) return true;
   const all = Array.from({ length: t.rows }, (_, r) => r);
   all.splice(to, 0, ...all.splice(at, count));
-  reorderRows(id, 0, all);
+  return reorderRows(id, 0, all);
 }
 
-/** move `count` columns starting at `at` so they start at `to`; their types, filters and marks go with them */
-export function moveTableCols(id: string, at: number, count: number, to: number) {
+/** move `count` columns starting at `at` so they start at `to`; their types, filters, marks and widths go with them; false when a merge is in the way */
+export function moveTableCols(id: string, at: number, count: number, to: number): boolean {
   const t = state.tables[id];
-  if (!t || at < 0 || count < 1 || at + count > t.cols) return;
+  if (!t || at < 0 || count < 1 || at + count > t.cols) return false;
   to = Math.max(0, Math.min(t.cols - count, to));
-  if (to === at) return;
+  if (to === at) return true;
   const all = Array.from({ length: t.cols }, (_, c) => c);
   all.splice(to, 0, ...all.splice(at, count));
+  const where = new Map(all.map((was, i) => [was, i]));
+  const place = (c: number) => where.get(c) ?? c;
+  if (splitsMerges(t, "col", place)) return false;
   const raws = all.map((c) => Array.from({ length: t.rows }, (_, r) => workbook.getCell(id, c, r)?.raw ?? ""));
   all.forEach((was, i) => {
     if (was === i) return;
@@ -3556,8 +3754,8 @@ export function moveTableCols(id: string, at: number, count: number, to: number)
       if ((workbook.getCell(id, i, r)?.raw ?? "") !== next) workbook.setCell(id, i, r, next);
     }
   });
-  const where = new Map(all.map((was, i) => [was, i]));
-  set({ tables: { ...state.tables, [id]: remapCols(t, (c) => where.get(c) ?? c) } });
+  set({ tables: { ...state.tables, [id]: withMergesOf(remapCols(t, place), reorderMerges(readMerges(t.merges), "col", place)) } });
+  return true;
 }
 
 /** a column's filter (null: none) */

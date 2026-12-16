@@ -57,3 +57,230 @@
   padding-top: var(--space-2);
   line-height: 1.4;
 }
+
+/* An insert, told before it is made (2026-12-14, Josh: "hovering over the edges between rows and columns should have
+   a small insert telegraph animation if you want to create a column or row in between"; TableView.tsx insertHint).
+   The line between two letters, near its top, or between two numbers, near its left end: a pip in the pulse colour
+   comes up out of the line, then a 2 px line runs across the sheet where the new column or row goes. The rest of the
+   line between letters still pulls a width (.table-edge). The line's length is the sheet's, --sheet-w and --sheet-h. */
+.table-insert {
+  position: absolute;
+  z-index: 3;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  cursor: copy;
+  -webkit-tap-highlight-color: transparent;
+}
+.table-insert.is-col {
+  top: 0;
+  left: -9px;
+  width: 18px;
+  height: 14px;
+}
+.table-insert.is-row {
+  left: 0;
+  top: -9px;
+  width: 18px;
+  height: 18px;
+}
+.table-insert-pip {
+  position: absolute;
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  background: var(--select);
+  color: var(--paper-raised);
+  opacity: 0;
+  scale: 0.3;
+  transition:
+    scale var(--dur-quick) var(--ease-spring),
+    opacity var(--dur-press) var(--ease-out-soft);
+  pointer-events: none;
+}
+.table-insert-pip svg {
+  width: 8px;
+  height: 8px;
+}
+.table-insert.is-col .table-insert-pip {
+  left: 2px;
+  top: 0;
+}
+.table-insert.is-row .table-insert-pip {
+  left: 2px;
+  top: 2px;
+}
+.table-insert::after {
+  content: "";
+  position: absolute;
+  background: var(--select);
+  opacity: 0;
+  pointer-events: none;
+  transition:
+    scale var(--dur-quick) var(--ease-out-soft),
+    opacity var(--dur-press) var(--ease-out-soft);
+}
+.table-insert.is-col::after {
+  left: 8px;
+  top: 14px;
+  width: 2px;
+  height: calc(var(--sheet-h, 0px) - 14px);
+  scale: 1 0;
+  transform-origin: top;
+}
+.table-insert.is-row::after {
+  top: 8px;
+  left: 16px;
+  height: 2px;
+  width: calc(var(--sheet-w, 0px) - 16px);
+  scale: 0 1;
+  transform-origin: left;
+}
+.table-insert:is(:hover, :focus-visible, .is-shown) .table-insert-pip {
+  opacity: 1;
+  scale: 1;
+}
+.table-insert:is(:hover, :focus-visible, .is-shown)::after {
+  opacity: 1;
+  scale: 1;
+  transition-delay: 50ms;
+}
+.table-insert:active .table-insert-pip {
+  scale: 0.85;
+}
+.table-insert:focus-visible {
+  outline: 2px solid transparent;
+}
+@media (prefers-reduced-motion: reduce) {
+  .table-insert-pip,
+  .table-insert::after {
+    transition-duration: 0s;
+    transition-delay: 0s;
+  }
+}
+
+/* A column or a row more, as a bump (2026-12-14, Josh: "The add row or add column should extend from the grey
+   interface as a bump"). The grey is the rim the card wears while it is under the pointer or has the keys
+   (App.css --carrier, --ring-x): the rim bulges out beside the letters' strip at its end, and under the numbers' strip
+   at its foot, rounded on its outer side, a plus in ink in it. At rest the bump is tucked under the sheet's edge; it
+   slides out with the rim, and swells a little under the pointer. Its words never fade in colour (they'd lag the
+   night fade): only its place and size move. */
+.sheet-wrap {
+  position: relative;
+}
+.sheet-wrap[hidden] {
+  display: none;
+}
+/* the sheet lies over the bumps, so they slide out from under its edge */
+.sheet-wrap > .sheet {
+  position: relative;
+  z-index: 1;
+}
+.table-bump {
+  position: absolute;
+  z-index: 0;
+  display: grid;
+  place-items: center;
+  padding: 0;
+  border: 0;
+  background: var(--carrier);
+  color: var(--ink);
+  cursor: pointer;
+  opacity: 0;
+  box-sizing: border-box;
+  transition:
+    translate var(--dur-quick) var(--ease-spring),
+    width var(--dur-quick) var(--ease-spring),
+    height var(--dur-quick) var(--ease-spring),
+    opacity var(--dur-press) var(--ease-out-soft);
+  -webkit-tap-highlight-color: transparent;
+}
+/* from the sheet's edge, across the card's 1 px edge and its 4 px rim, and 20 px out */
+.table-bump.is-col {
+  top: 0;
+  left: 100%;
+  width: 25px;
+  padding-left: 5px;
+  border-radius: 0 var(--radius-paper) var(--radius-paper) 0;
+  translate: -100% 0;
+}
+.table-bump.is-row {
+  left: 0;
+  top: 100%;
+  height: 23px;
+  padding-top: 5px;
+  border-radius: 0 0 var(--radius-paper) var(--radius-paper);
+  translate: 0 -100%;
+}
+.table-anchor:not(.is-pinned):is(.is-hover, :focus-within) .table-bump {
+  opacity: 1;
+  translate: 0 0;
+}
+@media (hover: hover) {
+  .table-anchor:not(.is-pinned):hover .table-bump {
+    opacity: 1;
+    translate: 0 0;
+  }
+  .table-bump.is-col:hover {
+    width: 29px;
+  }
+  .table-bump.is-row:hover {
+    height: 27px;
+  }
+}
+.table-bump:active {
+  scale: 0.96;
+}
+.table-bump:disabled {
+  display: none;
+}
+.table-bump:focus-visible {
+  opacity: 1;
+  translate: 0 0;
+  outline: 2px solid var(--select);
+  outline-offset: 1px;
+}
+@media (prefers-reduced-motion: reduce) {
+  .table-bump {
+    transition-duration: 0s;
+  }
+}
+
+/* A picture carried out of a cell (cellPictureDrag.ts): a small copy of it on the pointer, lifted on the pick shadow;
+   over nowhere it fades a little; let go there, it slides back to its cell */
+.cell-pic-ghost {
+  position: fixed;
+  top: 0;
+  left: 0;
+  z-index: 9000;
+  pointer-events: none;
+  border-radius: var(--radius-paper);
+  overflow: hidden;
+  background: var(--paper-raised);
+  box-shadow: var(--shadow-picked);
+  scale: 1;
+  transition:
+    scale var(--dur-quick) var(--ease-spring),
+    opacity var(--dur-quick) var(--ease-out-soft);
+}
+.cell-pic-ghost img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+.cell-pic-ghost.is-lifted {
+  scale: 1.08;
+}
+.cell-pic-ghost.is-nowhere {
+  opacity: 0.6;
+}
+.cell-pic-ghost.is-returning {
+  transition: transform var(--dur-quick) var(--ease-out-soft), opacity var(--dur-quick) var(--ease-out-soft);
+  opacity: 0;
+}
+.cell.has-img .cell-img {
+  cursor: grab;
+}

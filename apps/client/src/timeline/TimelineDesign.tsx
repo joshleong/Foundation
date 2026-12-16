@@ -10,6 +10,8 @@ import * as Y from "yjs";
 import { boardMaps, setNoteText, TakePlayer, type ObjectDoc, type TakeFrames, type TimelineEvent, type TimelineSlice } from "@foundation/protocol";
 import { OldCards } from "../panels/ReplayView";
 import { replayFixture } from "../panels/ReplayDesign";
+import { DEMO_FIGURE } from "../chat/SideMenuDesign";
+import { TimelineSamples } from "./Who";
 import { Moment } from "./Moment";
 import { SectionTimelineBar } from "./SectionTimeline";
 import { TimelineBand } from "./TimelineBar";
@@ -34,7 +36,7 @@ function busyEvents(now: number): TimelineEvent[] {
     e("person.here", at(5), ada, "was on the grid", { end: at(1.2) }),
     e("person.here", at(7.5), kai, "was on the grid", { end: at(3) }),
     e("person.here", at(0.6), kai, "is on the grid", { end: null }),
-    e("agent.seat", at(8.2), kai, "put Wren on Shroud's council"),
+    e("agent.seat", at(8.2), wren, "joined Shroud's council"),
     e("agent.run", at(7.2), wren, "worked on the shroud's wall", { end: at(6.4), ref: { type: "run", id: "r1" } }),
     e("agent.run", at(2.4), wren, "laid out the test results", { end: at(1.9) }),
     e("agent.run", at(0.3), wren, "is checking the clearance", { end: null }),
@@ -56,11 +58,12 @@ function busyEvents(now: number): TimelineEvent[] {
     e("wire.add", at(2.1), wren, "wired Results to the chart"),
     e("chat.ask", at(7.25), kai, "asked Wren", { data: { body: "Would 3 mm at the root be enough?" }, ref: { type: "chat", id: "m1", within: "c1" } }),
     e("chat.answer", at(7.0), wren, "answered", { withheld: "Wren's answer read files beyond this grid: only Kai sees it" }),
-    e("chat.message", at(6.45), ada, "said in #fan-shroud", { data: { body: "Decision's on the grid. Rev D next." } }),
+    e("chat.message", at(6.45), ada, "wrote in #fan-shroud", { ref: { type: "chat", id: "msg1", within: "c1" }, data: { channelName: "#fan-shroud", seq: 11, body: "Decision's on the grid. Rev D next." } }),
+    e("chat.message", at(6.83), wren, "wrote in #fan-shroud", { ref: { type: "chat", id: "msg0", within: "c1" }, data: { channelName: "#fan-shroud", seq: 10, body: "The 3 mm root leaves 1.5 mm of clearance." } }),
     e("huddle", at(4.6), ada, "huddled with Kai", { end: at(4.1), ref: { type: "huddle", id: "sample" } }),
     e("chat.ask", at(4.13), ada, "asked Wren", { data: { body: "What does the rig say about the root at 3 mm?" } }),
     e("chat.answer", at(4.11), wren, "answered", { withheld: "Wren's answer read files beyond this grid: only Ada sees it" }),
-    e("chat.message", at(1.5), kai, "said in #fan-shroud", { data: { body: "Rig numbers look right; Wren is checking clearance." } }),
+    e("chat.message", at(1.5), kai, "wrote in #test-rig", { ref: { type: "chat", id: "msg2", within: "c2" }, data: { channelName: "#test-rig", seq: 15, body: "Rig numbers look right. Wren is checking clearance." } }),
     e("note.audio", at(4.05), ada, "left a voice note", { data: { note: { fileId: "demo-voice", mime: "audio/webm", ms: 23_000, peaks: Array.from({ length: 40 }, (_, k) => 0.25 + 0.7 * Math.abs(Math.sin(k / 3.1))) } } }),
     e("note.video", at(3.95), kai, "left a video note", { data: { note: { fileId: "demo-video", mime: "video/webm", ms: 41_000 } } }),
     e("note.video", at(1.1), kai, "left a video note", { data: { note: { fileId: "demo-video-2", mime: "video/webm", ms: 18_000 } } }),
@@ -149,9 +152,17 @@ function fixture(key: string, opts: { events: TimelineEvent[]; range?: Range; st
 }
 
 export function TimelineDemo() {
+  return (
+    <TimelineSamples.Provider value={{ agent: DEMO_FIGURE, picture: DEMO_PICTURE }}>
+      <TimelineExamples />
+    </TimelineSamples.Provider>
+  );
+}
+
+function TimelineExamples() {
   const now = useMemo(() => Date.now(), []);
   const player = useMemo(() => take(now), [now]);
-  const busy = useMemo(() => fixture("design:busy", { events: busyEvents(now), t: now - 6.45 * HOUR, player }), [now, player]);
+  const busy = useMemo(() => fixture("design:busy", { events: busyEvents(now), start: now - 9.5 * HOUR, t: now - 6.45 * HOUR, player }), [now, player]);
   const recording = useMemo(() => replayFixture(now - 10 * 60_000), [now]);
   const meeting = useMemo(() => {
     const session = recording.timeline.session;
@@ -165,12 +176,12 @@ export function TimelineDemo() {
   const begins = useMemo(() => fixture("design:begins", { events: busyEvents(now).filter((e) => e.at > now - 3 * HOUR), range: "day", start: now - 3.5 * HOUR }), [now]);
   const sections = useMemo(() => [260, 400, 560].map((w, k) => ({ w, tl: fixture(`design:sec${w}`, { events: busyEvents(now), scope: "section", t: k ? now - (3 + k) * HOUR : null, detached: k === 2 }) })), [now]);
   const moment = useMemo(() => fixture("design:moment", { events: busyEvents(now), t: now - 4.08 * HOUR, range: "day" }), [now]);
-  const night = useMemo(() => fixture("design:night", { events: busyEvents(now), t: now - 4.1 * HOUR, player }), [now, player]);
+  const night = useMemo(() => fixture("design:night", { events: busyEvents(now), start: now - 9.5 * HOUR, t: now - 4.1 * HOUR, player }), [now, player]);
   const at = now - 6.45 * HOUR;
   return (
     <div className="tldemo" data-tl-demo>
       <div>
-        <p className="tldemo-cap">The grid's band, every lane busy, scrubbed back to the moment Ada wrote the decision down (drag it, arrows, Space). Wren's work in the open is violet; behind the scenes, hollow</p>
+        <p className="tldemo-cap">Choose a lane or a conversation from the clock. Drag the playhead, step with the arrows or play with Space.</p>
         <TimelineBand tl={busy} still />
       </div>
       <div>
@@ -223,3 +234,7 @@ export function TimelineDemo() {
     </div>
   );
 }
+
+const DEMO_PICTURE = "data:image/svg+xml," + encodeURIComponent(
+  `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 80 80"><rect width="80" height="80" fill="silver"/><circle cx="40" cy="40" r="35" fill="dimgray"/><g fill="whitesmoke">${Array.from({ length: 7 }, (_, i) => `<path transform="rotate(${360 * i / 7} 40 40)" d="M39 36Q23 22 35 10Q49 7 50 12Q38 21 43 36Z"/>`).join("")}<circle cx="40" cy="40" r="6"/></g></svg>`
+);

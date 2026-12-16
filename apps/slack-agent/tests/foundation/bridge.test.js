@@ -40,7 +40,14 @@ function fakeApp() {
   };
 }
 const TOKEN = 'a'.repeat(40);
-const settle = () => new Promise((r) => setTimeout(r, 200));
+// The bridge posts in the background. Observe the loopback receiver before checking
+// its payload, bounded by the same five seconds the bridge gives each request.
+/** @param {() => boolean} ready */
+async function waitForDelivery(ready) {
+  const end = Date.now() + 5000;
+  while (!ready() && Date.now() < end) await new Promise((r) => setTimeout(r, 10));
+  assert.ok(ready(), 'the loopback bridge delivered its requests');
+}
 
 test('only the kind and the channel of an event leave this process', () => {
   const sent = slim({
@@ -68,7 +75,7 @@ test('it checks in, forwards what Foundation follows, and lets the app’s own l
     checkInMs: 30,
   });
   assert.ok(line);
-  await settle();
+  await waitForDelivery(() => heard.some((h) => h.body.type === 'heartbeat') && heard.some((h) => h.body.type === 'hello'));
   assert.equal(heard[0].body.type, 'hello');
   assert.equal(heard[0].auth, `Bearer ${TOKEN}`);
   assert.equal(heard[0].body.bot_token, 'xoxb-test-token', 'Foundation on this computer is lent the bot token');
@@ -86,7 +93,7 @@ test('it checks in, forwards what Foundation follows, and lets the app’s own l
   await app.middleware[0]({ body: { event: { type: 'reaction_added', item: { channel: 'C1' } } }, next });
   await app.middleware[0]({ body: { type: 'block_actions' }, next });
   line.stop();
-  await settle();
+  await waitForDelivery(() => heard.filter((h) => h.body.type === 'event').length >= 2);
   assert.equal(ran, 3, 'every event still reaches the app');
   const events = heard
     .filter((h) => h.body.type === 'event')
@@ -118,7 +125,7 @@ test('the bot token never goes to another host', async () => {
       }
     ),
   });
-  await settle();
+  await waitForDelivery(() => bodies.length > 0);
   line?.stop();
   assert.equal(bodies[0].type, 'hello');
   assert.equal(bodies[0].bot_token, undefined);

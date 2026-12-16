@@ -186,6 +186,7 @@ test("motion has an owner: a pane and another board land, a look eases, a let-go
 
 test("presses, the wheel, a drag and writing a note reach the board", async ({ page }) => {
   await open(page, "rune");
+  await page.evaluate(() => localStorage.setItem("foundation-wheel", "pan"));
   await page.keyboard.press("0"); // the whole board in view
   await settle(page, 1400);
   const sc = await scene(page);
@@ -220,7 +221,12 @@ test("presses, the wheel, a drag and writing a note reach the board", async ({ p
   await page.mouse.click(at.x, at.y);
   await expect.poll(async () => (await state(page)).activeObjectId).toBe(id);
 
-  // drag it 90 × 60 px: it floats where it was let go
+  // The drop records the pointer's travel. Grid draws that same card at its assigned cell.
+  const gridPosition = () => page.evaluate(({ section, id }) => {
+    type Grid = { sectionFlow(id: string): { pos: Map<string, { x: number; y: number }> } };
+    return (window as unknown as { __foundation: Grid }).__foundation.sectionFlow(section).pos.get(id)!;
+  }, { section: other.id, id });
+  const start = await gridPosition();
   const sceneBefore = (await scene(page)).cards.find((c) => c.id === id)!;
   at = await cardPoint(page, id);
   await page.mouse.move(at.x, at.y);
@@ -232,10 +238,14 @@ test("presses, the wheel, a drag and writing a note reach the board", async ({ p
   await settle(page, 500);
   const sceneAfter = (await scene(page)).cards.find((c) => c.id === id)!;
   const cam = await camera(page);
-  expect(Math.abs((sceneAfter.x - sceneBefore.x) * cam.scale - 90)).toBeLessThan(3);
-  expect(Math.abs((sceneAfter.y - sceneBefore.y) * cam.scale - 60)).toBeLessThan(3);
+  const drop = (await state(page)).notes.find((n) => n.id === id)!;
+  expect(Math.abs((drop.x - start.x) * at.k - 90)).toBeLessThan(3);
+  expect(Math.abs((drop.y - start.y) * at.k - 60)).toBeLessThan(3);
+  const snapped = await gridPosition();
+  expect(Math.abs((sceneAfter.x - sceneBefore.x) * cam.scale - (snapped.x - start.x) * at.k)).toBeLessThan(3);
+  expect(Math.abs((sceneAfter.y - sceneBefore.y) * cam.scale - (snapped.y - start.y) * at.k)).toBeLessThan(3);
 
-  // a double-click on a note that's framed opens it for writing in Rune's own field, and typing reaches the board
+  // a double-click on a note that's framed opens it in the shared editor, and typing reaches the board
   at = await cardPoint(page, id);
   await page.mouse.dblclick(at.x, at.y);
   await settle(page, 800);
@@ -293,7 +303,7 @@ test("Settings → Renderer switches engines on this device and shows where Rune
 test("the design page shows the mark and the ledger, day and night", async ({ page }) => {
   await open(page, "web");
   for (const night of [true, false]) {
-    await page.goto("/#/design");
+    await page.goto("/#/design/own");
     await page.evaluate((n) => document.documentElement.classList.toggle("is-night", n), night);
     const section = page.locator(".design-section", { hasText: "Rune renderer" });
     await section.scrollIntoViewIfNeeded();
@@ -390,7 +400,14 @@ test("a section's tools, rename, drag, right-click menu and remove; a note's bar
     let x = s.w - 8 - 4;
     for (let i = tools.length - 1; i >= 0; i--) {
       x -= 13;
-      if (tools[i].id === id) return at(s, x, 21);
+      if (tools[i].id === id) {
+        // Dismissing the web menu leaves Rune's hover group. Re-enter the section
+        // and wait for Rune to hit the button before pressing it.
+        const point = await at(s, x, 21);
+        await page.mouse.move(point.x, point.y);
+        await expect.poll(() => page.evaluate(() => document.getElementById("foundation-rune")!.style.cursor)).toBe("pointer");
+        return point;
+      }
       x -= 13 + 1 + (tools[i].gap ? 7 + 1 : 0);
     }
     throw new Error(`no tool ${id}`);
@@ -398,27 +415,29 @@ test("a section's tools, rename, drag, right-click menu and remove; a note's bar
 
   // the Design section is big enough on screen to work on: frame it
   let design = await sectionOf("Design");
-  let p = await at(design, design.w / 2, 300);
+  let p = await at(design, design.w - 36, design.h - 36);
   await page.mouse.dblclick(p.x, p.y);
   await settle(page, 1500);
   design = await sectionOf("Design");
 
   // the toolbar: ▤ adds a note to this section
-  const notes0 = (await full()).notes.length;
-  p = await at(design, design.w / 2, 300);
+  const notes0 = (await full()).notes;
+  p = await at(design, design.w - 36, design.h - 36);
   await page.mouse.move(p.x, p.y);
   await settle(page, 400);
   await page.screenshot({ path: `${OUT}/section-tools-rune.png` });
   p = await toolPoint(design, "note");
   await page.mouse.click(p.x, p.y);
-  await expect.poll(async () => (await full()).notes.length).toBe(notes0 + 1);
+  await expect.poll(async () => (await full()).notes.length).toBe(notes0.length + 1);
+  const target = (await full()).notes.find((n) => n.sectionId === design.id && !notes0.some((old) => old.id === n.id))!;
   await settle(page, 1500);
 
-  // rename: a press on the name opens Rune's field; typing and Enter names it
+  // Frame the section from its bottom margin. The new note can fill the old centre target.
+  // A press on the name opens Rune's field. Typing and Enter names it.
   await page.keyboard.press("0");
   await settle(page, 1400);
   design = await sectionOf("Design");
-  p = await at(design, design.w / 2, 300);
+  p = await at(design, design.w - 36, design.h - 36);
   await page.mouse.dblclick(p.x, p.y);
   await settle(page, 1500);
   design = await sectionOf("Design");
@@ -434,7 +453,8 @@ test("a section's tools, rename, drag, right-click menu and remove; a note's bar
 
   // the right-click menu is the web section's own list
   let studio = await sectionOf("Studio work");
-  p = await at(studio, studio.w - 200, 500);
+  // Framing the contents can leave the bottom margin below the viewport.
+  p = await at(studio, studio.w - 36, studio.h / 2);
   await page.mouse.click(p.x, p.y, { button: "right" });
   // (the grid's own actions are a row of icons since 2026-11-17: each is named by its label, not by words beside it)
   await expect(page.locator('.context-menu .menu-iconrow button[aria-label="Insert section left"]')).toBeVisible();
@@ -444,7 +464,10 @@ test("a section's tools, rename, drag, right-click menu and remove; a note's bar
   await expect(page.locator(".context-menu")).toHaveCount(0);
 
   // remove asks first: Cancel keeps it, Remove takes it
+  // Wait for the menu to leave and the section toolbar to rise again.
+  await settle(page, 800);
   p = await toolPoint(studio, "remove");
+  await settle(page, 350);
   await page.mouse.click(p.x, p.y);
   await expect.poll(async () => (await full()).pendingRemoval).toBe(studio.id);
   await settle(page, 400);
@@ -478,14 +501,11 @@ test("a section's tools, rename, drag, right-click menu and remove; a note's bar
   expect(cellOf((await full()).sections, "BomForm")).toBe(cellOf(before, "Vision"));
 
   // a note: its corner resizes it, its bar's ✕ removes it
-  const note = (await full()).notes.find((n) => n.sectionId === studio.id && !["Drawn"].includes(n.id))!;
-  const added = (await full()).notes[(await full()).notes.length - 1];
-  const target = added ?? note;
-  let cp = await cardPoint(page, target.id);
+  const cp = await cardPoint(page, target.id);
   await page.mouse.dblclick(cp.x, cp.y);
+  // From the board this frames the note. Escape would move the camera again during resize.
+  await expect.poll(async () => (await camera(page)).scale).toBeCloseTo(1.05, 4);
   await settle(page, 1500);
-  await page.keyboard.press("Escape");
-  await settle(page, 300);
   const card = (await scene(page)).cards.find((c) => c.id === target.id)!;
   const cam = await camera(page);
   const corner = { x: cam.left + cam.x + (card.x + (card.w - 8) * card.s) * cam.scale, y: cam.top + cam.y + (card.y + (card.h - 8) * card.s) * cam.scale };
@@ -510,7 +530,7 @@ test("a section's tools, rename, drag, right-click menu and remove; a note's bar
   await page.keyboard.press("0");
   await settle(page, 1400);
   studio = await sectionOf("Studio work");
-  p = await at(studio, studio.w / 2, 400);
+  p = await at(studio, studio.w - 36, studio.h - 36);
   await page.mouse.dblclick(p.x, p.y);
   await settle(page, 1500);
   studio = await sectionOf("Studio work");
@@ -644,11 +664,14 @@ test("the paper, the face and a note in markdown are the web renderer's own", as
     await settle(page, 1500);
     const paper = await page.screenshot({ clip: bare });
     await page.screenshot({ path: `${OUT}/paper-${engine}-night.png` });
-    // the note, framed
-    const p = await cardPoint(page, noteId);
-    await page.mouse.dblclick(p.x, p.y);
-    await settle(page, 1600);
-    await page.keyboard.press("Escape");
+    // Frame both shots with the same camera request. A double-click inside the
+    // web editor selects words, so the engines could be at different scales.
+    await page.evaluate((id) => {
+      const grid = (window as unknown as { __foundation: { setState(p: object): void } }).__foundation;
+      grid.setState({ snapRequest: { kind: "object", id, nonce: Math.random() } });
+    }, noteId);
+    // No editor was opened. Escape would ask the grid to frame its parent again.
+    await expect.poll(async () => (await camera(page)).scale).toBeCloseTo(1.05, 4);
     await page.mouse.move(700, 20);
     await settle(page, 900);
     const card = (await scene(page)).cards.find((c) => c.id === noteId)!;

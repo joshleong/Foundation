@@ -3,7 +3,7 @@
  *
  * Supported:
  *   numbers, strings ("..."), + - * / ^ %, unary minus, parentheses
- *   cell refs        A1, BC23
+ *   cell refs        A1, BC23; $A$1, A$1, $A1 keep their column or row when the formula is copied or filled
  *   ranges           A1:B3            (inside function args)
  *   cross-table refs Revenue!A1, 'My Table'!A1:B2
  *   columns by name  [Qty] (this table), Parts!Qty, Parts![Unit cost]: the rows under that header
@@ -22,6 +22,9 @@ export interface CellRef {
   table: string | null; // null = same table
   col: number; // 0-based
   row: number; // 0-based
+  /** a $ before the column or the row: it stays put when the formula is copied or filled (a structural edit still moves it) */
+  colAbs?: boolean;
+  rowAbs?: boolean;
 }
 
 export interface RangeRef {
@@ -30,6 +33,11 @@ export interface RangeRef {
   r0: number;
   c1: number;
   r1: number;
+  /** a $ on each corner's column or row, as typed (CellRef's colAbs and rowAbs) */
+  c0Abs?: boolean;
+  r0Abs?: boolean;
+  c1Abs?: boolean;
+  r1Abs?: boolean;
 }
 
 /** a name after `!` that isn't a cell: a column by its header, or a field of a card on the grid (and a path into it) */
@@ -143,6 +151,13 @@ function tokenize(src: string): Token[] {
       i = j + 1;
       continue;
     }
+    // a cell with a $ in it ($A$1, A$1, $A1) is one token, as a cell is
+    const fixed = /^\$?[A-Za-z]+\$?[0-9]+(?![A-Za-z0-9_])/.exec(src.slice(i));
+    if (fixed && fixed[0].includes("$")) {
+      tokens.push({ t: "ident", v: fixed[0] });
+      i += fixed[0].length;
+      continue;
+    }
     if (/[A-Za-z_]/.test(c)) {
       let j = i;
       while (j < n && /[A-Za-z0-9_]/.test(src[j])) j++;
@@ -229,6 +244,8 @@ function tokenize(src: string): Token[] {
 // ---------- parser ----------
 
 const CELL_RE = /^([A-Z]+)([0-9]+)$/;
+/** a cell as typed, with its $ marks */
+const ABS_RE = /^(\$?)([A-Z]+)(\$?)([0-9]+)$/;
 
 class Parser {
   private tokens: Token[];
@@ -386,8 +403,7 @@ class Parser {
       if (upper === "PI") return { kind: "num", value: Math.PI };
 
       // plain cell ref / range
-      const m = CELL_RE.exec(upper);
-      if (m) return this.refOrRange(null, upper);
+      if (ABS_RE.test(upper)) return this.refOrRange(null, upper);
 
       throw new FormulaError("#NAME", `unknown name ${tok.v}`);
     }
@@ -401,7 +417,7 @@ class Parser {
     if (!cellTok || cellTok.t !== "ident") throw new FormulaError("#REF", "expected a cell or a name after !");
     const upper = cellTok.v.toUpperCase();
     // a cell (Parts!B2) unless a path follows it (Card!a1.total is a port named a1)
-    if (CELL_RE.test(upper) && this.peek()?.t !== "dot") return this.refOrRange(table, upper);
+    if (ABS_RE.test(upper) && this.peek()?.t !== "dot") return this.refOrRange(table, upper);
     return { kind: "name", ref: { table, path: [cellTok.v, ...this.pathTail()] } };
   }
 
@@ -419,18 +435,23 @@ class Parser {
   }
 
   private refOrRange(table: string | null, first: string): AstNode {
-    const m1 = CELL_RE.exec(first)!;
-    const c0 = nameToCol(m1[1]);
-    const r0 = parseInt(m1[2], 10) - 1;
+    const m1 = ABS_RE.exec(first)!;
+    const c0 = nameToCol(m1[2]);
+    const r0 = parseInt(m1[4], 10) - 1;
+    const a0 = { col: !!m1[1], row: !!m1[3] };
 
     if (this.peek()?.t === "colon") {
       this.next();
       const endTok = this.next();
       if (!endTok || endTok.t !== "ident") throw new FormulaError("#REF", "bad range end");
-      const m2 = CELL_RE.exec(endTok.v.toUpperCase());
+      const m2 = ABS_RE.exec(endTok.v.toUpperCase());
       if (!m2) throw new FormulaError("#REF", "bad range end");
-      const c1 = nameToCol(m2[1]);
-      const r1 = parseInt(m2[2], 10) - 1;
+      const c1 = nameToCol(m2[2]);
+      const r1 = parseInt(m2[4], 10) - 1;
+      const a1 = { col: !!m2[1], row: !!m2[3] };
+      // the corners are put in order, and each keeps its own $ marks
+      const [lc, hc] = c0 <= c1 ? [a0.col, a1.col] : [a1.col, a0.col];
+      const [lr, hr] = r0 <= r1 ? [a0.row, a1.row] : [a1.row, a0.row];
       return {
         kind: "range",
         range: {
@@ -439,10 +460,14 @@ class Parser {
           r0: Math.min(r0, r1),
           c1: Math.max(c0, c1),
           r1: Math.max(r0, r1),
+          ...(lc ? { c0Abs: true } : {}),
+          ...(lr ? { r0Abs: true } : {}),
+          ...(hc ? { c1Abs: true } : {}),
+          ...(hr ? { r1Abs: true } : {}),
         },
       };
     }
-    return { kind: "ref", ref: { table, col: c0, row: r0 } };
+    return { kind: "ref", ref: { table, col: c0, row: r0, ...(a0.col ? { colAbs: true } : {}), ...(a0.row ? { rowAbs: true } : {}) } };
   }
 }
 
@@ -465,9 +490,14 @@ function tablePrefix(table: string | null): string {
   return /^[A-Za-z_][A-Za-z0-9_]*$/.test(table) ? `${table}!` : `'${table}'!`;
 }
 
-function refText(table: string | null, col: number, row: number): string {
+function refText(table: string | null, col: number, row: number, colAbs?: boolean, rowAbs?: boolean): string {
   if (col < 0 || row < 0) return "#REF!";
-  return `${tablePrefix(table)}${colToName(col)}${row + 1}`;
+  return `${tablePrefix(table)}${cellText(col, row, colAbs, rowAbs)}`;
+}
+
+/** A1, with its $ marks */
+function cellText(col: number, row: number, colAbs?: boolean, rowAbs?: boolean): string {
+  return `${colAbs ? "$" : ""}${colToName(col)}${rowAbs ? "$" : ""}${row + 1}`;
 }
 
 const PLAIN = /^[A-Za-z_][A-Za-z0-9_]*$/;
@@ -488,11 +518,11 @@ export function serializeAst(node: AstNode, parentPrec = 0): string {
     case "name":
       return nameText(node.ref);
     case "ref":
-      return refText(node.ref.table, node.ref.col, node.ref.row);
+      return refText(node.ref.table, node.ref.col, node.ref.row, node.ref.colAbs, node.ref.rowAbs);
     case "range": {
-      const { table, c0, r0, c1, r1 } = node.range;
-      if (c0 < 0 || r0 < 0 || c1 < 0 || r1 < 0) return "#REF!";
-      return `${tablePrefix(table)}${colToName(c0)}${r0 + 1}:${colToName(c1)}${r1 + 1}`;
+      const g = node.range;
+      if (g.c0 < 0 || g.r0 < 0 || g.c1 < 0 || g.r1 < 0) return "#REF!";
+      return `${tablePrefix(g.table)}${cellText(g.c0, g.r0, g.c0Abs, g.r0Abs)}:${cellText(g.c1, g.r1, g.c1Abs, g.r1Abs)}`;
     }
     case "unary": {
       const s = `${node.op === "-" ? "-" : "+"}${serializeAst(node.operand, 6)}`;

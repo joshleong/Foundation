@@ -5,6 +5,7 @@ import { AgentPill } from "../characters/AgentPill";
 import { Face } from "./Face";
 import { usePlacedBy } from "../lib/placedBy";
 import { ChannelNubs } from "./ChannelNubs";
+import { FormatToggle } from "./FormatToggle";
 import {
   NoteMeta,
   moveNote,
@@ -134,7 +135,15 @@ export const NoteView = memo(function NoteView({ note, pos, isActive, getScale }
       onResize={(dw, dh) => resizeNote(note.id, note.w + dw, note.h + dh)}
       onRemove={() => removeNote(note.id)}
       barMenu={barMenu}
-      headerExtras={canWrite ? <BareButton bare={!!note.bare} onClick={() => setNoteBare(note.id, !note.bare)} /> : undefined}
+      // its formatting, folded to one button (2026-12-15, Josh: "make that menu collapsible"; lib/formatBar.ts), beside the eye
+      headerExtras={
+        canWrite ? (
+          <>
+            {!source && (!note.ref || !pageReadOnly) && <FormatToggle onOpen={writeIn} />}
+            <BareButton bare={!!note.bare} onClick={() => setNoteBare(note.id, !note.bare)} />
+          </>
+        ) : undefined
+      }
       onRename={rename}
       bodyClass="note-body"
       // schema 7: a card the migration kept but no client draws yet (floor plan, camera feed, board jump, …) is a
@@ -297,6 +306,16 @@ function boardCarets(board: BoardSync, noteId: string): CaretSource {
     subscribe: (fn) => board.onNoteCarets(noteId, fn),
     publish: (sel) => (sel ? board.setCaret(noteId, sel.anchor, sel.head) : board.setCaret(null)),
   };
+}
+
+/** the caret into a note's words, at their end, if it isn't there already (opening the formatting shows it there) */
+function writeIn(button: HTMLElement) {
+  const words = button.closest(".frame-card")?.querySelector<HTMLElement>(".rich-text[contenteditable=\"true\"]");
+  if (!words || words.contains(document.activeElement)) return;
+  words.focus({ preventScroll: true });
+  const sel = window.getSelection();
+  sel?.selectAllChildren(words);
+  sel?.collapseToEnd();
 }
 
 /** other people's carets in this note; re-renders only when one moves or the text changes */

@@ -145,6 +145,50 @@ export function whenWords(t: number | null, now = Date.now()): string {
 
 // ---------- lanes ----------
 
+/** Only the server's projection of a readable message can name a conversation. */
+export function messageSource(e: TimelineEvent) {
+  if (e.kind !== "chat.message" || e.withheld || e.ref?.type !== "chat" || !e.ref.within) return null;
+  const { channelName, seq, root } = e.data ?? {};
+  if (typeof channelName !== "string" || !channelName.trim() || typeof seq !== "number" || !Number.isSafeInteger(seq)) return null;
+  return { name: channelName, channel: e.ref.within, at: seq, thread: typeof root === "string" ? root : null };
+}
+
+export type TimelineFilter = "" | TimelineLane | `channel:${string}`;
+
+/** The menu is always built from the full slice, including while one channel is selected. */
+export function timelineOptions(events: TimelineEvent[]) {
+  const lanes = new Set<TimelineLane>();
+  const channels = new Map<string, string>();
+  for (const e of events) {
+    lanes.add(timelineLane(e.kind));
+    const source = messageSource(e);
+    if (source) channels.set(source.channel, source.name);
+  }
+  return { lanes: TIMELINE_LANES.filter(l => lanes.has(l)), channels: [...channels].sort((a, b) => a[1].localeCompare(b[1])) };
+}
+
+export function matchingEvents(events: TimelineEvent[], filter: TimelineFilter) {
+  if (!filter) return events;
+  if (filter.startsWith("channel:")) {
+    const id = filter.slice("channel:".length);
+    return events.filter(e => messageSource(e)?.channel === id);
+  }
+  return events.filter(e => timelineLane(e.kind) === filter);
+}
+
+/** The server sorts by time. Keep a bounded set of previews around the playhead, including at Now. */
+export function aroundPlayhead<T extends { at: number }>(events: T[], t: number, limit = 12) {
+  if (events.length <= limit) return events;
+  let lo = 0, hi = events.length;
+  while (lo < hi) {
+    const mid = (lo + hi) >>> 1;
+    if (events[mid].at <= t) lo = mid + 1;
+    else hi = mid;
+  }
+  const start = Math.max(0, Math.min(lo - Math.ceil(limit / 2), events.length - limit));
+  return events.slice(start, start + limit);
+}
+
 export interface LaneBox {
   lane: TimelineLane;
   y: number;
@@ -158,7 +202,7 @@ export interface LaneBox {
  * (a short window, or a section's bar): everything in `rows` rows, the open work (people, agents, behind the
  * scenes) in the first and what was made and said (changes, chat, notes) in the second.
  */
-export function layoutLanes(events: TimelineEvent[], opts: { row?: number; line?: number; gap?: number; rows?: 0 | 1 | 2; tall?: number } = {}): { lanes: LaneBox[]; height: number } {
+export function layoutLanes(events: TimelineEvent[], opts: { row?: number; line?: number; gap?: number; rows?: 0 | 1 | 2; tall?: number; hideEmpty?: boolean } = {}): { lanes: LaneBox[]; height: number } {
   const row = opts.row ?? 16;
   const line = opts.line ?? 5;
   const gap = opts.gap ?? 3;
@@ -174,7 +218,7 @@ export function layoutLanes(events: TimelineEvent[], opts: { row?: number; line?
     return { lanes, height: rows * row + (rows - 1) * gap };
   }
   let y = 0;
-  const lanes = TIMELINE_LANES.map((lane) => {
+  const lanes = TIMELINE_LANES.filter(lane => !opts.hideEmpty || has.has(lane)).map((lane) => {
     const empty = !has.has(lane);
     const h = empty ? line : FACE_LANES.has(lane) ? tall : row;
     const box = { lane, y, h, empty };
@@ -253,7 +297,7 @@ export const FACE_LANES: ReadonlySet<TimelineLane> = new Set<TimelineLane>(["peo
 /** a face or a made-chip drawn over the lanes: where its box is in the track, and what it stands for */
 export interface Overlay {
   key: string;
-  kind: "face" | "made";
+  kind: "face" | "made" | "conversation";
   lane: TimelineLane;
   /** px, in the track: its box */
   x: number;
@@ -264,6 +308,8 @@ export interface Overlay {
   hidden: number;
   /** a made-chip's drawing */
   glyph?: MadeGlyph;
+  /** Space to name a channel without obscuring the next mark. */
+  label?: { name: string; width: number };
 }
 
 const actorKey = (e: TimelineEvent) => `${e.actor.kind}:${e.actor.id ?? e.actor.name}`;
@@ -274,7 +320,7 @@ const actorKey = (e: TimelineEvent) => `${e.actor.kind}:${e.actor.id ?? e.actor.
  * run is a spray of steps) joins its cluster; any other that would overlap is counted into the face before it
  * (`hidden`), never drawn on top of it.
  */
-export function faceOverlays(marks: Mark[], size = 18, gap = 3): Overlay[] {
+export function faceOverlays(marks: Mark[], size = 18, gap = 3, width = Infinity): Overlay[] {
   const out: Overlay[] = [];
   for (const lane of ["people", "agents", "behind"] as const) {
     const ms = marks.filter((m) => m.lane === lane).sort((a, b) => a.x0 - b.x0);
@@ -289,7 +335,7 @@ export function faceOverlays(marks: Mark[], size = 18, gap = 3): Overlay[] {
       // the same person or agent again, within a face of where they were: one cluster, one face
       if (last !== undefined && m.x0 - last < near) continue;
       // a span's face stands at its start; an instant's is centred on it (and stands in for its mark)
-      const x = Math.max(0, m.x1 > m.x0 + 2 ? m.x0 : m.x0 - size / 2);
+      const x = clamp(m.x1 > m.x0 + 2 ? m.x0 : m.x0 - size / 2, 0, Math.max(0, width - size));
       if (x < right + gap) {
         if (prev) prev.hidden++;
         continue;
@@ -304,18 +350,31 @@ export function faceOverlays(marks: Mark[], size = 18, gap = 3): Overlay[] {
 
 /** what was made (`card.add` in Changes) as small chips centred on their mark, thinned by width the same way */
 export function madeOverlays(marks: Mark[], w: number, size = 18, gap = 3): Overlay[] {
+  return chipOverlays(marks, "changes", w, size, gap);
+}
+
+/** A conversation or recording gets the same bounded space as a card. Keep spans visible underneath. */
+export function chipOverlays(marks: Mark[], lane: "changes" | "chat" | "notes", w: number, size = 20, gap = 3): Overlay[] {
   const out: Overlay[] = [];
-  const ms = marks.filter((m) => m.lane === "changes" && m.event.kind === "card.add").sort((a, b) => a.x0 - b.x0);
+  const ms = marks.filter(m => m.lane === lane && (lane !== "changes" || m.event.kind === "card.add")).sort((a, b) => a.x0 - b.x0);
   let right = -Infinity;
   let prev: Overlay | null = null;
-  for (const m of ms) {
+  for (const [i, m] of ms.entries()) {
     const x = clamp(m.x0 - size / 2, 0, Math.max(0, w - size));
     if (x < right + gap) {
       if (prev) prev.hidden++;
       continue;
     }
-    const d = m.event.data ?? {};
-    prev = { key: `m:${m.id}`, kind: "made", lane: "changes", x, y: m.y + (m.h - size) / 2, size, event: m.event, hidden: 0, glyph: madeGlyph(d.card, d.name) };
+    const { data, kind } = m.event;
+    const glyph = lane === "changes" ? madeGlyph(data?.card, data?.name)
+      : lane === "notes" ? (kind === "note.video" ? "video" : "sound")
+      : kind === "huddle" ? "video" : "chat";
+    prev = { key: `m:${m.id}`, kind: lane === "changes" ? "made" : "conversation", lane, x, y: m.y + (m.h - size) / 2, size, event: m.event, hidden: 0, glyph };
+    const source = messageSource(m.event);
+    if (source) {
+      const room = Math.min(w, (ms[i + 1]?.x0 ?? Infinity) - size / 2 - gap) - x;
+      if (room >= 64) prev.label = { name: source.name, width: Math.min(room, 132, 12 + source.name.length * 7) };
+    }
     out.push(prev);
     right = x + size;
   }
@@ -326,7 +385,7 @@ export function madeOverlays(marks: Mark[], w: number, size = 18, gap = 3): Over
 export function hitOverlay(items: Overlay[], x: number, y: number, pad = 1): Overlay | null {
   for (let i = items.length - 1; i >= 0; i--) {
     const o = items[i];
-    if (x >= o.x - pad && x <= o.x + o.size + pad && y >= o.y - pad && y <= o.y + o.size + pad) return o;
+    if (x >= o.x - pad && x <= o.x + (o.label?.width ?? o.size) + pad && y >= o.y - pad && y <= o.y + o.size + pad) return o;
   }
   return null;
 }
@@ -398,7 +457,7 @@ export interface Said {
 }
 
 /** what was said and the notes left within `window` ms of t (oldest first), and the one nearest t */
-export function momentAround(events: TimelineEvent[], t: number, window = 30 * 60_000, latestMeeting = false): { said: Said[]; notes: TimelineEvent[]; nearest: string | null } {
+export function momentAround(events: TimelineEvent[], t: number, window = 30 * 60_000, latestMeeting = false, limit = Infinity) {
   const said: Said[] = [];
   const notes: TimelineEvent[] = [];
   // The lanes describe each section visit. The conversation and recording
@@ -429,16 +488,26 @@ export function momentAround(events: TimelineEvent[], t: number, window = 30 * 6
   }
   said.sort((a, b) => a.at - b.at);
   notes.sort((a, b) => a.at - b.at);
+  const messages = aroundPlayhead(said, t, limit);
+  const recordings = aroundPlayhead(notes, t, limit);
+  const earlier = messages[0] !== said[0] || recordings[0] !== notes[0];
+  const later = messages.at(-1) !== said.at(-1) || recordings.at(-1) !== notes.at(-1);
+  // A long burst of messages must never displace the latest replay at Now.
+  if (latest && messages !== said) {
+    const id = latest.ref?.id;
+    const pinned = said.find(s => s.event.ref?.type === "huddle" && s.event.ref.id === id);
+    if (pinned && !messages.includes(pinned)) messages.unshift(pinned);
+  }
   let nearest: string | null = null;
   let d = Infinity;
-  for (const s of said) {
+  for (const s of messages.length ? messages : recordings) {
     const dd = Math.abs(s.at - t);
     if (s.at <= t + 60_000 && dd < d) {
       d = dd;
       nearest = s.id;
     }
   }
-  return { said, notes, nearest };
+  return { said: messages, notes: recordings, nearest, earlier, later };
 }
 
 /** which cursor sample t falls on (-1: none within 2 s, as TakePlayer.cursorsAt reads them): the past redraws only when it changes */

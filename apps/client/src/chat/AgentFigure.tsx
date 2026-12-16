@@ -20,15 +20,15 @@ import { useState } from "react";
 import { useFileSrc } from "../lib/fileSrc";
 import { stillRole } from "../characters/Avatar";
 import { useCutout } from "../characters/cutout";
-import { characterFilePath, readyCharacters, useRoster } from "../characters/roster";
+import { characterFilePath, readyCharacters, useRoster, type RosterCharacter } from "../characters/roster";
 import { figureForm, figureFrame } from "./sideMenuLogic";
 import "./figure.css";
 
 /** the still an agent name wears (the one chosen for it, else, for one of the server's crew, Claude's), cut out */
-export function useAgentStill(name: string): { src?: string; role: string; cut: boolean } {
+export function useAgentStill(name: string, character?: RosterCharacter): { src?: string; role: string; cut: boolean } {
   const roster = useRoster();
   const id = roster.avatars[name] ?? roster.avatars[name.replace(/\s+\d+$/, "")] ?? roster.avatars.Claude;
-  const worn = id ? readyCharacters(roster).find((c) => c.id === id) : undefined;
+  const worn = character ?? (id ? readyCharacters(roster).find((c) => c.id === id) : undefined);
   const role = worn ? stillRole(worn, "bust") : null;
   const file = useFileSrc(worn && role ? characterFilePath(worn.id, role) : null);
   const src = useCutout(file);
@@ -37,6 +37,7 @@ export function useAgentStill(name: string): { src?: string; role: string; cut: 
 
 export interface AgentFigureProps {
   name: string;
+  character?: RosterCharacter;
   /** the window's height (px); its width is the same unless `width` says otherwise */
   size: number;
   width?: number;
@@ -47,7 +48,7 @@ export interface AgentFigureProps {
   still?: { src: string; role?: string; cut?: boolean };
 }
 
-export function AgentFigure({ name, size, width, online, className = "", still }: AgentFigureProps) {
+export function AgentFigure({ name, size, width, online, className = "", still, character }: AgentFigureProps) {
   const dot = online !== undefined && <span className={`chat-presence${online ? " is-on" : ""}`} aria-label={online ? "online" : "away"} />;
   if (figureForm(size) === "spark") {
     return (
@@ -56,11 +57,11 @@ export function AgentFigure({ name, size, width, online, className = "", still }
       </span>
     );
   }
-  return <FigureWindow name={name} w={width ?? size} h={size} dot={dot} className={className} still={still} />;
+  return <FigureWindow name={name} w={width ?? size} h={size} dot={dot} className={className} still={still} character={character} />;
 }
 
-function FigureWindow({ name, w, h, dot, className, still }: { name: string; w: number; h: number; dot: React.ReactNode; className: string; still?: AgentFigureProps["still"] }) {
-  const worn = useAgentStill(name);
+function FigureWindow({ name, w, h, dot, className, still, character }: { name: string; w: number; h: number; dot: React.ReactNode; className: string; still?: AgentFigureProps["still"]; character?: RosterCharacter }) {
+  const worn = useAgentStill(name, character);
   const { src, role, cut } = still ? { src: still.src, role: still.role ?? "portrait", cut: still.cut ?? true } : worn;
   const [aspect, setAspect] = useState<number | undefined>(undefined);
   const [broken, setBroken] = useState<string | null>(null);
