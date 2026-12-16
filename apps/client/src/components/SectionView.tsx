@@ -861,7 +861,7 @@ export const SectionView = memo(function SectionView({
         )}
         <div ref={contentRef} className={`section-content${dock ? " is-docking" : ""}${view.carry ? " is-carrying" : ""}`}>
           {/* a Grid section's cells; a Free one draws only where a card carried in from another section will stand */}
-          {lattice && (mode === "grid" || (mode === "free" && lattice.carry)) && <FlowLattice lattice={lattice} height={(rect.h - SECTION_HEADER) / Math.max(0.01, fit)} />}
+          {lattice && (mode === "grid" || (mode === "free" && lattice.carry)) && <FlowLattice lattice={lattice} height={(rect.h - SECTION_HEADER) / Math.max(0.01, fit)} width={rect.w / Math.max(0.01, fit)} />}
           {/* what letting go here does, said while a card is carried over the section (2026-12-13, Josh: "It could be more
               clear as to when something is in grid mode or free mode") */}
           {!mini && !host && !isGrid && (

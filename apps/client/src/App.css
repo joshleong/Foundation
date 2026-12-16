@@ -350,43 +350,12 @@ body.is-connecting .section-card {
 .section-card:has(.sec-face-lay-opt[data-sec-lay="grid"]:hover) .flow-lattice {
   opacity: 1;
 }
-.flow-shelf {
-  position: absolute;
-  border-radius: var(--radius-card);
-  background: color-mix(in srgb, var(--color-frost) 4%, transparent);
-  box-shadow: inset 0 0 0 1.5px color-mix(in srgb, var(--color-frost) 7%, transparent);
-}
-/* where the cards after the next one go: the rest of the row and the rows below, numbered in the order they fill */
-.flow-slot {
-  position: absolute;
-  border: 1.5px dashed var(--line);
-  border-radius: var(--radius-card);
-}
-.flow-slot-n {
-  position: absolute;
-  top: var(--space-2);
-  left: var(--space-3);
-  font: 600 var(--text-12) / 1.4 var(--font-sans);
-  font-variant-numeric: tabular-nums;
-  color: var(--color-dim);
-  opacity: 0.8;
-}
-/* the thread the flow reads along: seen in the gaps between the cards it runs under */
-.flow-thread {
-  position: absolute;
-  overflow: visible;
-}
-.flow-thread path {
-  fill: none;
-  stroke: var(--line);
-  stroke-width: 1.5;
-  stroke-dasharray: 1.5 7;
-  stroke-linecap: round;
-}
-.flow-edge {
-  position: absolute;
-  width: 0;
-  border-left: 2px dashed var(--line);
+/* cut at the section's body: nothing of the lattice, the landing included, is drawn outside the section (2026-12-15) */
+.flow-lattice.is-cut {
+  inset: auto;
+  left: 0;
+  top: 0;
+  overflow: clip;
 }
 /* where the carried card will land: the others have made room for it */
 .flow-carry {
@@ -399,6 +368,26 @@ body.is-connecting .section-card {
   border-radius: var(--radius-card);
   background: color-mix(in srgb, var(--color-pulse) 8%, transparent);
   transition: transform var(--dur-quick) var(--ease-out-soft);
+}
+/* in a Grid section: the cells it takes, each filled, under the card's ghost (its outline at the size it will have) */
+.flow-lattice.is-grid .flow-carry:has(.flow-carry-cell) {
+  display: block;
+  border: 0;
+  border-radius: var(--radius-card);
+  background: color-mix(in srgb, var(--color-pulse) 5%, transparent);
+  overflow: clip;
+}
+.flow-lattice.is-grid .flow-carry:has(.flow-carry-cell)::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: var(--radius-card);
+  box-shadow: inset 0 0 0 1.5px color-mix(in srgb, var(--color-pulse) 60%, transparent);
+}
+.flow-carry-cell {
+  position: absolute;
+  border-radius: var(--radius-paper);
+  background: color-mix(in srgb, var(--color-pulse) 14%, transparent);
 }
 .flow-next {
   position: absolute;

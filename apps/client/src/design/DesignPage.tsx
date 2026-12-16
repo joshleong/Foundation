@@ -1301,7 +1301,7 @@ function DesignSections() {
                 </div>
               </div>
             </div>
-            <div className="effect-label">Grid, a card carried in it: Lands here is the cells it will take, under it as it goes; a card no bigger than it moves straight down out of them, just clear, and a bigger one never moves (the carried card lands in the nearest cells that cover none bigger). Letting go puts it there for everyone. Both docking bands show at the section's edges, and a chip says what letting go here does</div>
+            <div className="effect-label">Grid, a card carried in it: the cells it will take are filled under its ghost as it goes, over grid lines a light runs along, all of it inside the section; a card no bigger than it moves straight down out of them, just clear, and a bigger one never moves (the carried card lands in the nearest cells that cover none bigger). Letting go puts it there for everyone. Both docking bands show at the section's edges, and a chip says what letting go here does</div>
           </div>
           {SPEC_LAYOUTS.map((s) => (
             <div className="oncall-cell" key={s.label} data-design-section-layout>

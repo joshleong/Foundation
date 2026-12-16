@@ -1554,7 +1554,7 @@ Josh: "It should not push down the cad, when rolling over, and the functionality
 
 **What was built.**
 
-- **The cells, drawn** (`FlowLattice`): rounded squares down to the foot, *Lands here* while carrying, *Next card* at rest; shown while a card is carried, the cells card is open or the pointer is on Grid.
+- **The cells, drawn** (`FlowLattice`): since 2026-12-15 (Josh: "the grid ghost for the grid mode extends beyond the section … ephemeral shimmering grid lines") 1 px lines in the gaps with a light running along them (a mask over a band moved on `transform`), cut at the section's body with the landing (it ran past the foot); carrying, the cells it takes filled under the card's ghost outline; *Next card* at rest; shown while a card is carried, the cells card is open or the pointer is on Grid. Checked in `e2e/section-layout.spec.ts` (8 of 8) and `section-modes.spec.ts` (7 of 7), close-ups day and night in `docs/evidence/2026-12-15_grid-ghost/`.
 - **Carrying** (`lib/flowCarry.ts` for ObjectFrame, TableView, MapView; `lib/carry.ts` across sections): the cards in the way move as it goes; carried over another Grid section its landing cells show there and it lands in them (`moveObjectToSection` takes it into the cells); into a Free section it stands where it was let go, in front. A carried picture over another picture's face moves nothing, so piles still form.
 - **Docking at the edges**: both side bands show while a card is carried, in the section's margin outside the cells (`lib/dockGuide.ts`); before, a band drawn over the cells caught a card put in the first column by its grip.
 - **Mode said while carrying**: *Grid: lands in the cells* / *Free: stays where you let go, in front* on the section being carried in or over.
