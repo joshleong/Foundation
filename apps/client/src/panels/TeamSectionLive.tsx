@@ -75,27 +75,37 @@ function useSharedFeed(account?: string) {
   useEffect(() => {
     show({});
     if (!account) return;
-    let stopped = false, pending = false, last = 0;
+    let stopped = false, pending = false, last = 0, timer = 0;
     const read = async () => {
-      if (!listeners.size || pending || document.hidden || view.clientId || window.navigator.onLine === false || Date.now() - last < 2200) return;
-      pending = true;
+      if (stopped || pending) return;
+      // A newly visible card can read between ticks. Count the next three seconds
+      // from that read so the cooldown cannot skip an entire polling cycle.
+      window.clearTimeout(timer);
       try {
+        if (!listeners.size || document.hidden || view.clientId || !navigator.onLine) return;
+        pending = true;
         const snapshot = await chatApi<SectionSnapshot>(sectionPath, { cache:"no-store", signal:AbortSignal.timeout(7500) });
         if (!stopped && !view.clientId && snapshot.me.id === account) show({snapshot, clientId:view.clientId});
       } catch (e) {
         if (!stopped) show({problem:e instanceof ApiError && [401,403].includes(e.status) ?
           "Use a Form Industries account" : "Reconnecting…"});
-      } finally { pending = false; last = Date.now(); }
+      } finally {
+        if (pending) last = Date.now();
+        pending = false;
+        if (!stopped) timer = window.setTimeout(read, 3000);
+      }
+    };
+    const visible = () => {
+      if (!document.hidden && Date.now() - last >= 2200) void read();
     };
     void read();
-    const timer = setInterval(read, 3000);
-    window.addEventListener("foundation:team-visible", read);
-    document.addEventListener("visibilitychange", read);
+    window.addEventListener("foundation:team-visible", visible);
+    document.addEventListener("visibilitychange", visible);
     return () => {
       stopped = true;
-      clearInterval(timer);
-      window.removeEventListener("foundation:team-visible", read);
-      document.removeEventListener("visibilitychange", read);
+      window.clearTimeout(timer);
+      window.removeEventListener("foundation:team-visible", visible);
+      document.removeEventListener("visibilitychange", visible);
     };
   }, [account]);
 }

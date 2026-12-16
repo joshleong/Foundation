@@ -33,3 +33,15 @@ Live notes reached the other client
 Remote portal restored on Grid
 Ada huddle ticket 200
 Grid cleared after both left
+
+Production on 2026-12-15, build 619f2ba3
+Health, database and listener OK. The server reports gridHuddles live.
+The four JavaScript and CSS files for the team and guest pages matched the build after line ending normalization.
+Signed-out team pages at 390 and 1440 px and the guest page at 1280 px required Google sign-in. No media loaded.
+The signed-in team room was empty. With microphone and camera off, the first tab joined and both tabs showed one live seat.
+The second tab could join after the first left. Both showed an empty room after the second left.
+This checks web presence on one account. Audio and video were tested separately on the local Grid servers above.
+
+Grid transcript refresh, production browser build and a local Rust server
+Before the fix, the five-second assertion in meeting-review.spec.ts failed on three fresh databases. The server had saved the note. A diagnostic run observed it after 5.3 seconds.
+With the new timer, the unchanged check passed twice on fresh databases. The first screenshot after the note appeared came 3.12 and 3.25 seconds after insertion. A browser seat and its note reached the Grid, the room moved to the Grid with camera preview, a note came back to the browser and the user left.
