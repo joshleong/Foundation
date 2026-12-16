@@ -162,6 +162,7 @@ export class HuddleRoom {
   /** A public identifier for this room in this tab. Every socket still needs its own ticket. */
   private readonly instance?: string;
   private renewable = false;
+  private lease?: { delay: number; renew: ReturnType<typeof setTimeout>; expire: ReturnType<typeof setTimeout> };
   private disconnectedTimer?: ReturnType<typeof setTimeout>;
   private reconnectTimer?: ReturnType<typeof setTimeout>;
   private joinTimeout?: ReturnType<typeof setTimeout>;
@@ -331,6 +332,21 @@ export class HuddleRoom {
     this.emit({ status: "connecting", error: "Reconnecting…", you: undefined, sharing: null, captions: [], lines: [] });
   }
 
+  // An open socket can go silent while the server expires our seat. Only the active
+  // socket's welcome or a confirmed lease extends these deadlines. Keep media through
+  // the handoff, but stop before the server's 75s expiry even if every retry stalls.
+  private watchLease(delay?: number) {
+    clearTimeout(this.lease?.renew);
+    clearTimeout(this.lease?.expire);
+    this.lease = undefined;
+    if (!this.renewable || delay === undefined || !Number.isInteger(delay) || delay < 30_000 || delay > 50_000) return;
+    this.lease = {
+      delay,
+      renew: setTimeout(() => void this.connect(), delay),
+      expire: setTimeout(() => this.fail("Connection lost. Try joining again."), delay + 20_000),
+    };
+  }
+
   private reconnect() {
     clearTimeout(this.joinTimeout);
     clearTimeout(this.reconnectTimer);
@@ -391,7 +407,10 @@ export class HuddleRoom {
     ws.onclose = (e) => {
       if (this.closed || (this.ws !== ws && this.opening !== attempt)) return;
       if (this.opening === attempt) this.opening = undefined;
-      if (this.ws === ws) this.ws = null;
+      if (this.ws === ws) {
+        this.ws = null;
+        this.watchLease();
+      }
       if (this.meta.liveOnly && !this.view.ended && ((e.code < 4000 && e.code !== 1008) || (e.code === 4411 && this.opening))) {
         // Bound media lifetime without a live signaling connection to less than
         // the server's seat grace period. Access denials never take this path.
@@ -415,6 +434,7 @@ export class HuddleRoom {
   stop() {
     if (this.closed) return;
     this.closed = true;
+    this.watchLease();
     clearTimeout(this.reconnectTimer);
     clearTimeout(this.joinTimeout);
     clearTimeout(this.disconnectedTimer);
@@ -584,6 +604,9 @@ export class HuddleRoom {
         p.receiver.push(m.packet);
         break;
       }
+      case "lease":
+        if (this.lease) this.watchLease(this.lease.delay);
+        break;
       case "welcome": {
         clearTimeout(this.joinTimeout);
         clearTimeout(this.reconnectTimer);
@@ -599,8 +622,11 @@ export class HuddleRoom {
           const present = new Set(m.peers.map((p) => p.id));
           for (const id of this.peers.keys()) if (!present.has(id)) this.removePeer(id);
         }
-        this.renewable = Boolean(this.instance && m.rotateAfterMs && m.rotateAfterMs >= 10_000);
-        if (this.renewable) this.reconnectTimer = setTimeout(() => void this.connect(), m.rotateAfterMs);
+        // Larger delays overflow a browser timer and can rotate the socket immediately.
+        const rotate = m.rotateAfterMs ?? 0;
+        this.renewable = !!this.instance && Number.isInteger(rotate) && rotate >= 10_000 && rotate <= 2_147_483_647;
+        this.watchLease(m.leaseAfterMs);
+        if (this.renewable) this.reconnectTimer = setTimeout(() => void this.connect(), rotate);
         this.ice = m.ice as RTCIceServer[];
         this.emit({ status: "live", error: undefined, you: m.you, userId: m.userId });
         // A text-only review has agent tiles and no WebRTC endpoint.

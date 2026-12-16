@@ -59,13 +59,31 @@ test("rotation, interruption, lost echoes and restart keep one card and one Chat
     server.close();
   });
 
+  // Drive the 45s silence timer and shorten regular rotation. Keep real sockets.
+  const leases = new Map();
+  const schedule = globalThis.setTimeout, cancel = globalThis.clearTimeout;
+  t.mock.method(globalThis,"setTimeout",(fn,delay,...args)=>{
+    const timer = schedule(fn,delay===10000 ? 300 : delay,...args);
+    if (delay===45000) leases.set(timer,fn);
+    return timer;
+  });
+  t.mock.method(globalThis,"clearTimeout",timer=>{
+    leases.delete(timer);
+    cancel(timer);
+  });
   const transcript=[], archive=[], chat=[], sends=[], history=[], chatIds=[];
+  let identity;
   let connections=0, member, activeSocket, inferences=0, prompts=0, invitations=0;
   server.on("connection",(ws,req)=>{
     assert.ok(req.url.includes("review=1&instance="));
+    const instance=new URL(req.url,base).searchParams.get("instance");
+    if (member) assert.equal(instance,identity,"renewals must request the existing seat");
+    else identity=instance;
     activeSocket=ws;
     const send = msg=>ws.send(JSON.stringify(msg));
-    send({t:"welcome",you:"host",rotateAfterMs:++connections===1 ? 300 : 235000});
+    connections++;
+    send({t:"welcome",you:"host",rotateAfterMs:connections===2 ? 10000 : -1, // Malformed intervals must not cause a loop.
+      ...(connections===1 ? { leaseAfterMs:45000 } : {})});
     if (member) send({t:"agents",agents:[member]});
     ws.on("message",raw=>{
       const msg=JSON.parse(raw);
@@ -73,6 +91,18 @@ test("rotation, interruption, lost echoes and restart keep one card and one Chat
         invitations++;
         if (invitations===2) return; // Restart overlaps an expiring seat lease.
         member = {invitation:msg.request_id,council:msg.council,hostPeer:"host"};
+        if (connections===1) {
+          assert.equal(leases.size,1,"renewable seat watches for a silent socket");
+          const initial = [...leases.keys()][0];
+          send({t:"lease"});
+          ws.once("message",()=>{
+            assert.ok(!leases.has(initial),"confirmed seat renews the watchdog");
+            assert.equal(leases.size,1);
+            const [[timer,expire]] = leases;
+            clearTimeout(timer);
+            expire(); // No further leases, no close frame. The first socket still looks live.
+          });
+        }
         send({t:"agents",agents:[member]});
       } else if (msg.t==="line") {
         prompts++;
@@ -132,7 +162,8 @@ test("rotation, interruption, lost echoes and restart keep one card and one Chat
   await import("./review-host.mjs?first");
   assert.deepEqual(sends,["hl_q","hl_q"]);
   assert.deepEqual(history,["hl_a","hl_a"]);
-  assert.equal(connections,3);
+  assert.equal(connections,4,"silent replacement, regular rotation and interrupted inference");
+  assert.equal(leases.size,0);
   assert.equal(invitations,1);
   assert.equal(chatIds.length,1);
   member=undefined;

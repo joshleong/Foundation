@@ -57,8 +57,9 @@ async function open(browser, person, board) {
         if (!url.pathname.startsWith("/huddle/") || url.searchParams.get("send") !== "1") return;
         window.huddleSockets.push(this);
         this.addEventListener("message", event => {
-          const { t, you, rotateAfterMs, resumed } = JSON.parse(event.data);
-          if (t === "welcome") window.huddleWelcomes.push({ you, rotateAfterMs, resumed });
+          const { t, you, rotateAfterMs, leaseAfterMs, resumed } = JSON.parse(event.data);
+          if (t === "welcome") window.huddleWelcomes.push({ you, rotateAfterMs, leaseAfterMs, resumed });
+          if (t === "lease") window.lastHuddleLease = event.data;
         });
       }
     };
@@ -282,16 +283,42 @@ try {
     }), wait).toBe(1);
   }
   await Promise.all([a, b].map(saveMedia));
+  let handoffs = 0;
   if (sameAccount) {
+    // Observe a real post-commit lease from each Rust process first.
+    for (const page of [a, b]) {
+      assert.equal(await page.evaluate(() => window.huddleWelcomes[0].leaseAfterMs), 45000);
+      await page.waitForFunction(() => window.lastHuddleLease, undefined, { timeout: 35_000 });
+    }
     if (realTime) await pause(305_000);
-    else await Promise.all([a, b].map(p => p.clock.fastForward(305_000)));
-    await Promise.all([a, b].map(p => checkHandoff(p, 2)));
+    else {
+      // Advance only the browsers. Both transports remain open and stop receiving
+      // confirmations for 46 simulated seconds, well before the regular 235s rotation.
+      await Promise.all([a, b].map(p => p.clock.fastForward(46_000)));
+      await Promise.all([a, b].map(p => checkHandoff(p, 2)));
+      await connected();
+      handoffs++;
+      console.log("Missed lease on open sockets, same peer IDs and media after early renewal");
+      await Promise.all([a, b].map(saveMedia));
+      // Replay the observed confirmations at their real cadence on the fast clock
+      // to exercise normal rotation independently of the silent-socket recovery.
+      for (let tick = 1; tick <= 10; tick++) {
+        await Promise.all([a, b].map(async p => {
+          await p.clock.fastForward(25_000);
+          if (tick < 10) await p.evaluate(() => {
+            window.huddleSockets.at(-1).dispatchEvent(new MessageEvent("message", { data: window.lastHuddleLease }));
+          });
+        }));
+      }
+    }
+    await Promise.all([a, b].map(p => checkHandoff(p, 2 + handoffs)));
+    handoffs++;
     await connected();
     console.log("Same peer IDs and continuous media after five minutes", realTime ? "(wall time)" : "(browser clocks)");
     await saveMedia(a);
   }
   await a.evaluate(() => window.huddleSockets.at(-1).close());
-  await checkHandoff(a, sameAccount ? 3 : 2);
+  await checkHandoff(a, 2 + handoffs);
   await connected();
   await expect(remoteAudio).toHaveJSProperty("muted", sameAccount);
   console.log("New socket, same video and audio after disconnect");

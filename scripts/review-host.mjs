@@ -106,8 +106,12 @@ async function runRoom(spec) {
   const started = config.startedAt ? Date.parse(config.startedAt) : Date.now();
   let socket, pending, peer, members = [], hostClosed = false, renew, retry, lastAsk = 0, generation = 0;
   const active = () => !hostClosed && !stopping && Date.now()<until && !existsSync(file+".stop");
-  const ready = seat => socket?.readyState === WebSocket.OPEN && members.some(m =>
+  // A roster change is distinct from a transport handoff. A pending connection
+  // must not be mistaken for a deliberate dismissal of an invited member.
+  const hasSeat = seat => members.some(m =>
     m.invitation === seat.invitation && m.hostPeer === peer && m.council?.seatId === seat.seatId);
+  let silent = false;
+  const ready = seat => !silent && !pending && socket?.readyState === WebSocket.OPEN && hasSeat(seat);
   const send = data => {
     if (socket?.readyState !== WebSocket.OPEN) throw new ReviewError("Review room is reconnecting");
     socket.send(JSON.stringify(data));
@@ -181,7 +185,7 @@ async function runRoom(spec) {
     if (packet.t === "agents") {
       members=packet.agents;
       for (const seat of invites) {
-        if (ready(seat)) confirmed.add(seat);
+        if (hasSeat(seat)) confirmed.add(seat);
         else if (confirmed.has(seat)) dismissed.add(seat);
       }
     }
@@ -206,7 +210,7 @@ async function runRoom(spec) {
   function inviteMissing(attempt=0) {
     const missing = invites.filter(a=>!confirmed.has(a) && !dismissed.has(a));
     if (!active() || !missing.length) return;
-    if (socket?.readyState===WebSocket.OPEN) for (const a of missing) {
+    if (!silent && !pending && socket?.readyState===WebSocket.OPEN) for (const a of missing) {
       send({t:"invite-council",board,council:a.council,request_id:a.invitation});
     }
     const delay = [2500,8000,20000,48000][attempt];
@@ -222,9 +226,24 @@ async function runRoom(spec) {
     const ws=new WebSocket(link,{headers:{Authorization:"Bearer "+session},handshakeTimeout:20000,maxPayload:1024*1024});
     pending=ws;
     const handshake=setTimeout(()=>ws.terminate(),25000);
+    // The shared server confirms each successful membership check and seat
+    // renewal. An open TCP connection alone cannot prove the review is live.
+    let lease, delay;
+    function watchLease() {
+      clearTimeout(lease);
+      if (!Number.isInteger(delay) || delay<30000 || delay>50000) return;
+      silent=false;
+      lease=setTimeout(()=>{
+        if (socket!==ws || !active()) return;
+        silent=true;
+        console.log(label,"missed seat renewal, reconnecting");
+        connect();
+      },delay);
+    }
     ws.on("error",()=>{ /* close schedules a bounded retry */ });
     ws.on("close",code=>{
       clearTimeout(handshake);
+      clearTimeout(lease);
       if (hostClosed || (socket!==ws && pending!==ws)) return;
       if (pending===ws) pending=undefined;
       if (socket===ws) socket=undefined;
@@ -241,18 +260,25 @@ async function runRoom(spec) {
         const fresh=peer!==m.you;
         const prior=socket;
         socket=ws;
+        silent=false;
+        delay=m.leaseAfterMs;
+        watchLease();
         peer=m.you;
         members=[];
         prior?.close();
         clearTimeout(renew);
         clearTimeout(retry);
-        renew=setTimeout(connect,Math.min(235000,m.rotateAfterMs || 235000));
+        const rotate=m.rotateAfterMs;
+        renew=setTimeout(connect,Number.isInteger(rotate) && rotate>=10000 ? Math.min(235000,rotate) : 235000);
         if (fresh) {
           confirmed.clear();
           clearTimeout(retrySeats);
           inviteMissing();
         }
-      } else if (socket===ws) receive(m);
+      } else if (socket===ws) {
+        if (m.t==="lease") watchLease();
+        else receive(m);
+      }
     });
   }
   const timers=[];

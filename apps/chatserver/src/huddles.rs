@@ -19,6 +19,8 @@ const MAX_FRAME: usize = 128 * 1024;
 pub(super) const EXPIRED_MS: i64 = 75_000;
 const MAX_PEERS: usize = 64;
 const ROTATE_AFTER_MS: u64 = 235_000;
+// Allow 20s of jitter after the 25s check and 30s for handoff before the 75s seat expiry.
+const LEASE_AFTER_MS: u64 = 45_000;
 const REJOIN_GRACE: std::time::Duration = std::time::Duration::from_secs(8);
 const REMOVED: &str = "This huddle was removed.";
 const PRIVATE: &str = "Open this meeting on its original Foundation server.";
@@ -733,6 +735,7 @@ async fn connected(st: &St, seat: &mut Seat, ws: &mut WebSocket, mut rx: mpsc::R
     let mut welcome = json!({"t":"welcome","you":seat.id,"userId":seat.user.id,"peers":peers,"ice":ice_servers()});
     if seat.binding.is_some() {
         welcome["rotateAfterMs"] = json!(ROTATE_AFTER_MS);
+        welcome["leaseAfterMs"] = json!(LEASE_AFTER_MS);
         welcome["resumed"] = json!(seat.id != seat.owner);
     }
     send(ws, welcome).await?;
@@ -758,6 +761,10 @@ async fn connected(st: &St, seat: &mut Seat, ws: &mut WebSocket, mut rx: mpsc::R
             _ = tick.tick() => {
                 check(st,seat).await?;
                 change(st,&seat.room,&seat.owner,Change::Tick).await?;
+                // Browsers cannot observe Ping. Confirm only this socket's committed lease.
+                if seat.binding.is_some() {
+                    send(ws, json!({"t":"lease"})).await?;
+                }
                 if ws.send(Message::Ping(Default::default())).await.is_err() { break; }
             }
             event = rx.recv() => {

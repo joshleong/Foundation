@@ -1,0 +1,17 @@
+Ada huddle ticket 200
+Ada huddle ticket 200
+Second sign-in under the same account, live zoomed-out preview
+Watch-only preview before joining
+Ada huddle ticket 200
+Other-device audio muted by default, Listen toggles it
+Audio and video both ways
+Camera off and back on
+Ada huddle ticket 200
+Ada huddle ticket 200
+Same peer IDs and continuous media after five minutes (wall time)
+Ada huddle ticket 200
+New socket, same video and audio after disconnect
+Live notes reached the other client
+Remote portal restored on Grid
+Ada huddle ticket 200
+Grid cleared after both left

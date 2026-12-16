@@ -1050,7 +1050,10 @@ export type HuddleWire =
   | { t: "media"; from: string; packet: { kind: "video" | "audio"; key: boolean; time: number; data: string } }
   | { t: "welcome"; you: string; userId?: string; peers: Array<{ id: string; userId?: string; name: string; color: string; reviewHost?: boolean; sending: boolean; noRec?: boolean; muted?: boolean; camOff?: boolean }>; ice: unknown[];
       /** A shared server can renew signaling while keeping the same authorized WebRTC peer. */
-      rotateAfterMs?: number; resumed?: boolean }
+      rotateAfterMs?: number; resumed?: boolean;
+      /** Renew early if the server stops confirming the seat, even while the socket is open. */
+      leaseAfterMs?: number }
+  | { t: "lease" }
   | { t: "peer-joined"; id: string; userId?: string; reviewHost?: boolean; name: string; color: string; sending: boolean }
   | { t: "peer-left"; id: string }
   | { t: "peer-state"; id: string; sending: boolean; muted?: boolean; camOff?: boolean; /** "don't record me": their recorder never starts */ noRec?: boolean }

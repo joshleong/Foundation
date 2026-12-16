@@ -198,6 +198,81 @@ test("a scheduled handoff retains WebRTC, notes, portal and camera settings, and
   assert.equal(connections[0].closed, true);
 });
 
+const leased = { ...renewable, leaseAfterMs: 45_000 };
+
+test("an open but silent socket renews its seat before expiry and keeps the same camera and WebRTC", async (t) => {
+  const { room, sockets, devices, connections, tick } = await sharedRoom(t);
+  await room.start({ devices: { mic: true, cam: true } });
+  sockets[0].welcome("me", leased);
+  const local = room.snapshot().local;
+  for (let i = 0; i < 3; i++) {
+    await tick(25_000);
+    sockets[0].receive({ t: "lease" });
+  }
+  await tick(30_000);
+  sockets[0].receive({ t: "line", line: { id: "one", text: "Notes" } });
+  await tick(14_999);
+  assert.equal(sockets.length, 1);
+  await tick(1);
+  assert.equal(sockets.length, 2);
+  assert.equal(sockets[0].readyState, 1);
+  assert.equal(sockets[0].query, sockets[1].query);
+  sockets[1].welcome("me", { ...leased, resumed: true });
+  await tick(25_000);
+  sockets[0].receive({ t: "lease" }); // Too late to extend the new seat.
+  assert.equal(sockets[0].readyState, 3);
+  assert.equal(room.snapshot().status, "live");
+  assert.equal(room.snapshot().local, local);
+  assert.equal(room.snapshot().lines[0].id, "one");
+  assert.equal(devices.calls.length, 1);
+  assert.deepEqual(connections.map((p) => p.closed), [false]);
+  await tick(20_000);
+  assert.equal(sockets.length, 3);
+  room.stop();
+  await tick(300_000);
+  assert.equal(room.snapshot().status, "closed");
+  assert.equal(sockets.length, 3);
+});
+
+test("a silent seat releases media after failed renewals even when its original socket stays open", async (t) => {
+  const { room, sockets, connections, tick } = await sharedRoom(t);
+  await room.start({ devices: { mic: true, cam: true } });
+  sockets[0].welcome("me", leased);
+  await tick(45_000);
+  assert.equal(sockets.length, 2);
+  sockets[1].close();
+  await tick(5_000);
+  sockets[2].receive({ t: "lease" }); // A pending socket cannot confirm the current seat.
+  await tick(14_999);
+  assert.equal(connections[0].closed, false);
+  await tick(1);
+  assert.equal(connections[0].closed, true);
+  assert.equal(room.snapshot().local, null);
+  assert.equal(room.snapshot().status, "error");
+  assert.ok(sockets.every(s => s.readyState === 3));
+  await tick(300_000);
+  assert.equal(sockets.length, 3);
+});
+
+test("legacy, malformed and unsolicited lease messages cannot schedule a handoff", async (t) => {
+  const { room, sockets, tick } = await sharedRoom(t, false);
+  await room.start();
+  sockets[0].welcome("viewer", renewable);
+  sockets[0].receive({ t: "lease" });
+  await tick(235_000);
+  assert.equal(sockets.length, 2);
+  sockets[1].welcome("viewer", { ...renewable, resumed: true, leaseAfterMs: 1 });
+  await tick(60_000);
+  assert.equal(sockets.length, 2);
+  sockets[1].close();
+  await tick(500);
+  sockets[2].welcome("viewer", { userId: "ada", leaseAfterMs: 45_000, rotateAfterMs: 2 ** 31 });
+  sockets[2].receive({ t: "lease" });
+  await tick(75_000);
+  assert.equal(sockets.length, 3);
+  assert.equal(room.snapshot().status, "live");
+});
+
 test("a viewer renews with no device requests and a fresh seat drops stale WebRTC peers", async (t) => {
   const { room, devices, sockets, connections, tick } = await sharedRoom(t, false);
   await room.start();

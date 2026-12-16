@@ -50,6 +50,7 @@ async fn join(base: &str, who: &Who, id: &str, send: bool) -> (Sock, Value) {
     let key = ticket(base, who, id).await;
     let (mut ws, _) = tokio_tungstenite::connect_async(address(base, id, &key, send)).await.expect("socket");
     let welcome = event(&mut ws, "welcome").await;
+    assert!(welcome.get("leaseAfterMs").is_none(), "legacy seats have no renewal watchdog");
     (ws, welcome)
 }
 
@@ -139,6 +140,7 @@ async fn join_device(base: &str, who: &Who) -> (Sock, Value) {
     let (mut ws, _) = tokio_tungstenite::connect_async(url).await.expect("device socket");
     let welcome = event(&mut ws, "welcome").await;
     assert_eq!(welcome["userId"], who.id);
+    assert_eq!(welcome["leaseAfterMs"], 45_000, "each renewable socket negotiates the watchdog");
     (ws, welcome)
 }
 
