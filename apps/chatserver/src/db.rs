@@ -247,6 +247,7 @@ create table if not exists grid_huddles (
   lines jsonb not null default '[]',
   primary key (board_id, epoch, portal)
 );
+alter table grid_huddles add column if not exists helpers jsonb not null default '[]';
 create table if not exists grid_online (
   conn_id text primary key,
   board_id text not null,

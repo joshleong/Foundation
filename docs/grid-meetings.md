@@ -7,6 +7,16 @@
 3. On the second desktop, open that same card and choose **Join**. A second card creates a different room. Drag a video onto the Grid, share a screen, or type a note to check both directions.
 4. Leave on each device. Live notes and supported browser captions are available during the call. The server clears them when the last participant leaves. This server does not record the call or add a replay to the timeline.
 
+For two devices signed into one account, the tile labeled **other device** gets its own video and counts as a second seat. Its audio starts muted here to avoid echo. Use headphones and choose **Listen** in the floating call controls to hear it. Updates to the signaling connection keep both videos playing.
+
+### Invite a helper
+
+Before you join, select **Local Whisper · English** in **Transcription** if you want this computer to turn your speech into live notes. The shared lobby starts with transcription off. A browser transcription service may send speech off-device. You can leave transcription off and type instead.
+
+In the call, choose **Invite an agent** and invite **Sage** for decisions or **Piper** for follow-ups. Each gets a tile. They work from spoken captions and typed notes. Try “We decided to test Torotron today” followed by “Sage, what did we decide?” or “I will check the microphone” followed by “Piper, what are the next steps?” A helper can also flag a commitment or decision as you speak. These two helpers use phrase matching. They have no Grid tools or general question-answering model on this server.
+
+The voice selector applies to your device. A desktop with the Foundation voice models installed can run `node scripts/meeting-voice/companion.mjs` from its checkout to use local Kokoro and Whisper. Keep it running during the meeting. After a restart, launch it again. Otherwise the app can use an installed natural device voice or text. Read replies in Notes. **Stop** silences a spoken response for the room. **Let go** removes the helper.
+
 If an older window still says **Couldn't reach the server**, leave the failed call, update Foundation on both devices, then reopen the card. If people appear but the video stays blank, check device settings and network access for peer-to-peer media. The separate web team room below has its own participants.
 
 ## Form Industries team section

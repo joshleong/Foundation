@@ -16,7 +16,33 @@
   gap: var(--space-2);
   grid-auto-rows: minmax(0, 1fr);
 }
-.meeting-stack .huddle-stage.n-3 > .huddle-tile:first-child,
+/* Let the stage grow to two landscape rows in a tall card, without moving nearby Grid items. */
+@container meeting (max-aspect-ratio: 6 / 5) {
+  .meeting-stack .huddle-stage.n-2 { grid-template-columns: minmax(0, 1fr); }
+  .meeting-stack .huddle-stage.n-3 > .huddle-tile:first-child { grid-row: auto; grid-column: span 2; }
+}
+.shared-helpers { gap: var(--space-3); }
+.shared-helpers .meeting-agent-portrait { position: relative; }
+.shared-helpers .meeting-agent-portrait :is(.meeting-avatar, .meeting-face) {
+  width: 100%;
+  height: 100%;
+}
+.shared-helpers .meeting-agent-choice small {
+  display: block;
+  font: 400 var(--text-12) / 1.4 var(--font-sans);
+  color: var(--color-dim);
+}
+.shared-helpers > label {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  align-items: center;
+  justify-content: space-between;
+  font: 500 var(--text-12) / 1.4 var(--font-sans);
+}
+@container meeting (aspect-ratio > 6 / 5) {
+  .meeting-stack .huddle-stage.n-3 > .huddle-tile:first-child { grid-row: span 2; }
+}
 .meeting-stack .huddle-stage.n-5 > .huddle-tile:first-child {
   grid-row: span 2;
 }

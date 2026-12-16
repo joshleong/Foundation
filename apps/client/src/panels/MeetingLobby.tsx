@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { api } from "../lib/api";
+import { localWhisperAvailable } from "../lib/sharedVoice";
 import type { DeviceChoiceOnJoin, HuddleRoom, RoomView } from "../lib/huddle";
 import { MeetingGlyph } from "./MeetingGlyph";
 import { canRelay } from "../lib/meetingRelay";
@@ -11,15 +12,21 @@ export function MeetingLobby({ name, me, devices, change, compact = false, sampl
 }) {
   const [whisper, setWhisper] = useState(sample);
   useEffect(() => {
+    if (liveOnly) {
+      let mounted = true;
+      void localWhisperAvailable().then((available) => { if (mounted) setWhisper(available); });
+      return () => { mounted = false; };
+    }
     if (!sample && !liveOnly) void api<{ whisper: boolean }>("/api/meeting-voice").then((v) => setWhisper(v.whisper)).catch(() => {});
   }, [sample, liveOnly]);
   useEffect(() => {
-    if (whisper && !devices.transcription && navigator.language.toLowerCase().startsWith("en"))
+    if (!liveOnly && whisper && !devices.transcription && navigator.language.toLowerCase().startsWith("en"))
       change({ ...devices, transcription: "whisper" });
-  }, [whisper, devices, change]);
+  }, [whisper, devices, change, liveOnly]);
+  const mode = devices.transcription ?? (liveOnly ? "off" : "browser");
   const speech = !devices.mic ? "Paused while muted." :
-    devices.transcription === "whisper" ? "Runs on the Foundation host." :
-    devices.transcription === "off" ? "You can still type notes." : "Your browser may send speech off-device.";
+    mode === "whisper" ? (liveOnly ? "English on this computer. Only text goes to notes." : "Runs on the Foundation host.") :
+    mode === "off" ? "You can still type notes." : "Your browser may send speech off-device.";
 
   return (
     <div className={"meeting-lobby wheel-own" + (compact ? " is-compact" : "")}>
@@ -47,9 +54,9 @@ export function MeetingLobby({ name, me, devices, change, compact = false, sampl
         <label className="meeting-option">
           <MeetingGlyph name="transcript" />
           <span>Transcription<small>{speech}</small></span>
-          <select className="meeting-topics" aria-label="Transcription" value={devices.transcription ?? "browser"}
+          <select className="meeting-topics" aria-label="Transcription" value={mode}
             onChange={(e) => change({ ...devices, transcription: e.target.value as DeviceChoiceOnJoin["transcription"] })}>
-            {!liveOnly && <option value="whisper" disabled={!whisper}>Whisper · English</option>}
+            {(!liveOnly || whisper || mode === "whisper") && <option value="whisper" disabled={!whisper}>{liveOnly ? "Local Whisper · English" : "Whisper · English"}</option>}
             <option value="browser">Browser</option>
             <option value="off">Off</option>
           </select>

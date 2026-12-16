@@ -17,6 +17,7 @@ import { meetingHelpers, type Mood } from "@foundation/protocol";
 import { MeetingAgents, MeetingAvatar, useVoiceChoice, VoiceChoice, type MeetingInvite } from "./MeetingAgents";
 import { leaveHuddle, type AgentSeat, type HuddleRoom, type RoomView } from "../lib/huddle";
 import { applySpeaker, onSpeaker } from "../lib/media";
+import { SharedHelperPicker } from "./SharedHelperPicker";
 import { DeviceChip } from "./DeviceChip";
 import { api } from "../lib/api";
 import { FLOWFORM } from "../backend/line";
@@ -34,6 +35,7 @@ import "./huddlecall.css";
 // ---------- the stage ----------
 
 interface Tile {
+  userId?: string;
   id: string;
   name: string;
   color?: string;
@@ -52,7 +54,7 @@ export function CallStage({ view, me, inThis, listen, live = [], onScreen = true
   const senders = view.peers.filter((p) => p.sending);
   const tiles: Tile[] = [
     ...(inThis && view.local ? [{ id: "self", name: me, stream: view.local, self: true, muted: view.muted, camOff: view.camOff, noRec: view.noRec, state: "connected" as const }] : []),
-    ...senders.map((p) => ({ id: p.id, name: p.name, color: p.color, stream: p.stream, self: false, muted: p.muted, camOff: p.camOff, noRec: p.noRec, state: p.state })),
+    ...senders.map((p) => ({ id: p.id, userId: p.userId, name: p.name, color: p.color, stream: p.stream, self: false, muted: p.muted, camOff: p.camOff, noRec: p.noRec, state: p.state })),
   ];
   const sharer = view.sharing ? (view.sharing.id === view.you ? { name: me, stream: view.screen, self: true } : { name: view.sharing.by, stream: view.peers.find((p) => p.id === view.sharing!.id)?.screen ?? null, self: false }) : null;
 
@@ -93,7 +95,7 @@ export function CallStage({ view, me, inThis, listen, live = [], onScreen = true
           )}
           <span className="huddle-name">
             {t.muted && <MicOffGlyph />}
-            {t.self ? `${t.name} (you)` : t.name}
+            {t.self ? `${t.name} (you)` : inThis && view.userId && t.userId === view.userId ? `${t.name} (other device)` : t.name}
             {t.noRec && <i> · not recorded</i>}
             {!t.self && t.state !== "connected" && t.state !== "new" && <i> · {t.state}</i>}
           </span>
@@ -227,7 +229,7 @@ export function CallControls({ room, view, agentChoices = [], onPlace, extra }: 
   const [agentName, setAgentName] = useState("");
   const [topics, setTopics] = useState("");
   const grid = !FLOWFORM && room.board !== "chat";
-  const choice = useVoiceChoice(grid && pop === "agent");
+  const choice = useVoiceChoice(grid && !room.meta.liveOnly && pop === "agent");
   const active = useRef<HTMLDivElement>(null);
   useEffect(() => {
     if (!grid || !pop) return;
@@ -254,11 +256,11 @@ export function CallControls({ room, view, agentChoices = [], onPlace, extra }: 
   };
   const invite = (name: string, options?: MeetingInvite) => {
     if (!name.trim()) return;
-    if (grid && !choice.options) return toast("Checking available voices…");
-    if (grid && choice.voice === "elevenlabs" && !choice.confirmed) return toast("Confirm ElevenLabs usage for this invitation.");
+    if (grid && !room.meta.sharedHelpers && !choice.options) return toast("Checking available voices…");
+    if (grid && !room.meta.sharedHelpers && choice.voice === "elevenlabs" && !choice.confirmed) return toast("Confirm ElevenLabs usage for this invitation.");
     const cues = topics.split(",").map((s) => s.trim()).filter(Boolean);
     room
-      .inviteAgent(name.trim(), grid ? {
+      .inviteAgent(name.trim(), grid && !room.meta.sharedHelpers ? {
         ...(options ?? (cues.length ? { topics: cues } : {})), voice: choice.voice, confirmVoice: choice.confirmed,
       } : undefined)
       .then(() => { setPop(null); setTopics(""); setAgentName(""); })
@@ -332,14 +334,14 @@ export function CallControls({ room, view, agentChoices = [], onPlace, extra }: 
       <button className={`huddle-ctl huddle-ctl-text${view.captionsOn ? " is-on" : ""}`} data-tip={view.captionsOn ? "Hide captions" : "Show captions"} aria-label="Captions" aria-pressed={view.captionsOn} onClick={() => room.setCaptions(!view.captionsOn)}>
         CC
       </button>
-      {!room.meta.liveOnly && <div ref={pop === "agent" ? active : undefined} className="huddle-ctl-anchor">
+      {(!room.meta.liveOnly || room.meta.sharedHelpers) && <div ref={pop === "agent" ? active : undefined} className="huddle-ctl-anchor">
         <button className={`huddle-ctl${view.agents.length ? " is-agent" : ""}`} data-tip="Invite an agent" aria-label="Invite an agent" aria-expanded={pop === "agent"} onClick={() => toggle("agent")}>
           ✦
         </button>
         <AnimatePresence>
           {pop === "agent" && (
             <motion.div className={`huddle-pop f-glass${grid ? " meeting-seats wheel-own" : ""}`} role="dialog" aria-label="Agents in the huddle" initial={{ opacity: 0, y: 6, scale: 0.97 }} animate={{ opacity: 1, y: 0, scale: 1 }} exit={{ opacity: 0, y: 4, scale: 0.98 }} transition={{ type: "spring", ...springs.pop }}>
-              {grid && view.agents.length < 3 && <>
+              {room.meta.sharedHelpers ? <SharedHelperPicker seats={view.agents} invite={view.status === "live" ? invite : undefined} /> : grid && view.agents.length < 3 && <>
                 <VoiceChoice choice={choice} />
                 <MeetingAgents room={room} seats={view.agents} close={() => setPop(null)}
                   invite={choice.options && (choice.voice !== "elevenlabs" || choice.confirmed) ? invite : undefined}>

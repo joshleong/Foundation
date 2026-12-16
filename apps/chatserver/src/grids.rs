@@ -484,6 +484,7 @@ pub async fn capabilities() -> Json<Value> {
         "images": { "serverLevels": true, "widths": [64, 256, 512, 1024, 2048] },
         "grids": "sync",
         "gridHuddles": "live",
+        "gridHuddleHelpers": true,
         "agents": false,
         "search": false,
         "timeline": false,

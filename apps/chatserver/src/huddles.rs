@@ -8,9 +8,14 @@ use base64::engine::general_purpose::STANDARD;
 use serde::Serialize;
 use sqlx::types::Json as DbJson;
 
+#[path = "huddle_agents.rs"]
+mod agents;
+
 const MAX_FRAME: usize = 128 * 1024;
 const EXPIRED_MS: i64 = 75_000;
 const MAX_PEERS: usize = 64;
+const ROTATE_AFTER_MS: u64 = 235_000;
+const REJOIN_GRACE: std::time::Duration = std::time::Duration::from_secs(8);
 const REMOVED: &str = "This huddle was removed.";
 const PRIVATE: &str = "Open this meeting on its original Foundation server.";
 const READ_ONLY: &str = "You need edit access to join this Grid huddle.";
@@ -60,6 +65,10 @@ fn panel(doc: &Doc, portal: &str) -> Result<Value> {
 #[derive(Serialize, Deserialize)]
 struct Peer {
     wire: Value, // only the public properties of a welcome peer
+    // A socket is a short lease on a peer. Neither field travels to clients.
+    #[serde(default)]
+    owner: String,
+    binding: Option<String>,
     seen: i64,
     position: Option<Value>,
     share: Option<String>,
@@ -68,6 +77,10 @@ struct Peer {
 impl Peer {
     fn id(&self) -> &str {
         self.wire["id"].as_str().unwrap_or("")
+    }
+    fn owner(&self) -> &str {
+        // A row from a deployment before handoff support.
+        if self.owner.is_empty() { self.id() } else { &self.owner }
     }
     fn sending(&self) -> bool {
         self.wire["sending"] == true
@@ -92,6 +105,17 @@ struct Roster {
 }
 
 impl Roster {
+    /// Atomically transfer the seat. In particular, do not start a session, reset the portal or tell
+    /// the remote ends to establish new WebRTC connections when only the signaling socket rotated.
+    fn take_over(&mut self, arriving: &Peer) -> Option<(String, String)> {
+        let binding = arriving.binding.as_deref()?;
+        let previous = self.peers.iter_mut().find(|p| p.binding.as_deref() == Some(binding))?;
+        let old_owner = previous.owner().to_owned();
+        previous.owner = arriving.owner.clone();
+        previous.seen = arriving.seen;
+        Some((old_owner, previous.id().to_owned()))
+    }
+
     fn state(&self) -> Value {
         let mut people = Vec::new();
         for p in self.peers.iter().filter(|p| p.sending()) {
@@ -148,6 +172,7 @@ pub async fn details(State(st): State<St>, headers: HeaderMap, Path(portal): Pat
 // Limit the queue per socket. A slow or interrupted consumer rejoins with a fresh welcome.
 pub(super) type Sockets = Mutex<HashMap<String, Socket>>;
 pub(super) struct Socket {
+    peer: String,
     room: String,
     board: String,
     user: String,
@@ -166,7 +191,9 @@ pub fn deliver(st: &St, v: &Value) {
             Some("session-ended") => c.session.is_some() && c.session.as_deref() == v["s"].as_str(),
             Some("grid-role") => v["board"] == c.board && v["user"] == c.user,
             Some("grid-members" | "grid-reset") => v["board"] == c.board,
-            Some("huddle") => v["room"] == c.room && v["skip"] != *id && (v["to"].is_null() || v["to"] == *id),
+            Some("huddle") => {
+                v["room"] == c.room && v["skip"] != c.peer && (v["to"].is_null() || v["to"] == c.peer) && (v["owner"].is_null() || v["owner"] == *id)
+            }
             _ => false,
         };
         !send || c.tx.try_send(event.clone()).is_ok()
@@ -205,10 +232,45 @@ async fn notify(ex: &mut sqlx::PgConnection, parts: &[String]) -> Result<()> {
     Ok(())
 }
 
-async fn announce(st: &St, v: Value) -> Result<()> {
+/// A handoff must not come between saving an accepted change and broadcasting it to the room.
+async fn commit_events(st: &St, mut tx: sqlx::Transaction<'_, sqlx::Postgres>, events: Vec<Value>) -> Result<()> {
     let local = !st.hub.listening();
-    let mut db = st.db.acquire().await?;
-    notify(&mut db, &packets(&v)).await?;
+    notify(&mut tx, &events.iter().flat_map(packets).collect::<Vec<_>>()).await?;
+    tx.commit().await?;
+    if local {
+        for event in events {
+            deliver(st, &event);
+        }
+    }
+    Ok(())
+}
+
+fn replaced() -> Error {
+    http(StatusCode::CONFLICT, "Reconnected on another socket.")
+}
+
+async fn announce(st: &St, seat: &Seat, v: Value) -> Result<()> {
+    let local = !st.hub.listening();
+    // The old socket might still be running on another instance. Fence even transient offers and
+    // captions against the handoff, in the same statement that sends the notification.
+    let accepted = sqlx::query(
+        "with current_seat as (
+          select 1 from grid_huddles where board_id=$3 and epoch=$4 and portal=$5
+          and peers @> jsonb_build_array(jsonb_build_object('owner',$6::text)) for share
+        )
+        select pg_notify($1, packet) from current_seat cross join unnest($2::text[]) with ordinality as x(packet, n) order by n",
+    )
+    .bind(hub::CHANNEL)
+    .bind(packets(&v))
+    .bind(&seat.room.board)
+    .bind(&seat.room.epoch)
+    .bind(&seat.room.portal)
+    .bind(&seat.owner)
+    .execute(&st.db)
+    .await?;
+    if accepted.rows_affected() == 0 {
+        return Err(replaced());
+    }
     if local {
         deliver(st, &v);
     }
@@ -304,7 +366,7 @@ fn sharing_off() -> Value {
 
 /// Serialize membership changes against joins on *other* functions, and against Grid edits. Commit the
 /// peer announcement with the new roster, so a new peer can't send its offer before others know its id.
-async fn change(st: &St, room: &Room, id: &str, op: Change) -> Result<Roster> {
+async fn change(st: &St, room: &Room, owner: &str, op: Change) -> Result<Roster> {
     let mut tx = st.db.begin().await?;
     let epoch: Option<String> = sqlx::query_scalar("select epoch from grid_boards where id=$1 and archived_at is null for update")
         .bind(&room.board)
@@ -335,7 +397,7 @@ async fn change(st: &St, room: &Room, id: &str, op: Change) -> Result<Roster> {
     let peers = &mut roster.peers;
     let old_size = peers.len();
     peers.retain(|p| {
-        if p.seen > now - EXPIRED_MS && !(matches!(op, Change::Leave) && p.id() == id) {
+        if p.seen > now - EXPIRED_MS && !(matches!(op, Change::Leave) && p.owner() == owner) {
             return true;
         }
         if p.share.is_some() {
@@ -354,19 +416,26 @@ async fn change(st: &St, room: &Room, id: &str, op: Change) -> Result<Roster> {
     let closing = matches!(op, Change::Leave | Change::Reap);
     match op {
         Change::Join(peer) => {
-            if peers.len() >= MAX_PEERS {
-                return Err(forbidden("This huddle is full."));
+            if let Some((old_owner, id)) = roster.take_over(&peer) {
+                if let Some(socket) = st.grids.huddles.lock().expect("huddles").get_mut(owner) {
+                    socket.peer = id.clone();
+                }
+                let mut replace = room.packet(json!({"t":"replaced"}), None);
+                replace["owner"] = json!(old_owner);
+                replace["to"] = json!(id);
+                events.push(replace);
+            } else {
+                if roster.peers.len() >= MAX_PEERS {
+                    return Err(forbidden("This huddle is full."));
+                }
+                events.push(room.packet(peer.event("peer-joined"), Some(peer.id())));
+                roster.peers.push(peer);
             }
-            events.push(room.packet(peer.event("peer-joined"), Some(id)));
-            peers.push(peer);
         }
         Change::Leave | Change::Reap => {}
         _ => {
-            let sharing = peers.iter().filter(|p| p.id() != id).find_map(Peer::sharing);
-            let peer = peers
-                .iter_mut()
-                .find(|p| p.id() == id)
-                .ok_or_else(|| Error::Other("huddle seat expired".into()))?;
+            let sharing = peers.iter().filter(|p| p.owner() != owner).find_map(Peer::sharing);
+            let peer = peers.iter_mut().find(|p| p.owner() == owner).ok_or_else(replaced)?;
             peer.seen = now;
             match op {
                 Change::State { sending, muted, cam_off } => {
@@ -379,7 +448,7 @@ async fn change(st: &St, room: &Room, id: &str, op: Change) -> Result<Roster> {
                             events.push(room.packet(sharing_off(), None));
                         }
                     }
-                    events.push(room.packet(peer.event("peer-state"), Some(id)));
+                    events.push(room.packet(peer.event("peer-state"), Some(peer.id())));
                 }
                 Change::OptOut(on) => {
                     peer.wire["noRec"] = json!(on);
@@ -388,7 +457,7 @@ async fn change(st: &St, room: &Room, id: &str, op: Change) -> Result<Roster> {
                 Change::Share(stream) => {
                     if let Some(active) = sharing {
                         let mut msg = room.packet(active, None);
-                        msg["to"] = json!(id);
+                        msg["to"] = json!(peer.id());
                         events.push(msg);
                     } else {
                         peer.share = stream;
@@ -399,7 +468,7 @@ async fn change(st: &St, room: &Room, id: &str, op: Change) -> Result<Roster> {
             }
         }
     }
-    if peers.iter().any(Peer::sending) {
+    if roster.peers.iter().any(Peer::sending) {
         roster.session_id.get_or_insert_with(|| new_id("hs"));
         roster.started_at.get_or_insert(now);
     } else {
@@ -433,7 +502,8 @@ async fn change(st: &St, room: &Room, id: &str, op: Change) -> Result<Roster> {
         sqlx::query(
             "insert into grid_huddles(board_id,epoch,portal,peers,started_at,session_id) values($1,$2,$3,$4,$5,$6)
              on conflict(board_id,epoch,portal) do update set peers=excluded.peers,started_at=excluded.started_at,session_id=excluded.session_id,
-             lines=case when grid_huddles.session_id=excluded.session_id then grid_huddles.lines else '[]'::jsonb end",
+             lines=case when grid_huddles.session_id=excluded.session_id then grid_huddles.lines else '[]'::jsonb end,
+             helpers=case when grid_huddles.session_id=excluded.session_id then grid_huddles.helpers else '[]'::jsonb end",
         )
         .bind(&room.board)
         .bind(&room.epoch)
@@ -444,14 +514,7 @@ async fn change(st: &St, room: &Room, id: &str, op: Change) -> Result<Roster> {
         .execute(&mut *tx)
         .await?;
     }
-    let local = !st.hub.listening();
-    notify(&mut tx, &events.iter().flat_map(packets).collect::<Vec<_>>()).await?;
-    tx.commit().await?;
-    if local {
-        for event in events {
-            deliver(st, &event);
-        }
-    }
+    commit_events(st, tx, events).await?;
     if let Some(seq) = seq {
         hub::publish(st, json!({"t":"grid","board":room.board,"seq":seq})).await;
     }
@@ -488,10 +551,23 @@ pub(super) async fn reap(st: &St, board: &str) -> Result<()> {
 pub struct JoinQuery {
     ticket: Option<String>,
     send: Option<String>,
+    instance: Option<String>,
+}
+
+/// A per-HuddleRoom random instance name is public and confers no access. A fresh path-bound ticket
+/// or signed-in socket and a current Grid role are still required every time. Only a digest of the
+/// complete binding lives in the room row; a second device signing into the same account stays distinct.
+fn binding(room: &Room, user: &str, session: Option<&str>, instance: Option<&str>, joined: bool) -> Option<String> {
+    let instance = instance.filter(|s| (16..=64).contains(&s.len()) && id_ok(s))?;
+    Some(crate::util::hash_token(
+        &json!([room.board, room.epoch, room.portal, user, session?, instance, joined]).to_string(),
+    ))
 }
 
 struct Seat {
     id: String,
+    owner: String,
+    binding: Option<String>,
     room: Room,
     user: User,
     session: Option<String>,
@@ -524,9 +600,14 @@ pub async fn upgrade(
         .fetch_one(&st.db)
         .await?;
     let joined = q.send.as_deref() == Some("1");
+    let room = Room { board, portal, epoch };
+    let binding = binding(&room, &user.id, session.as_deref(), q.instance.as_deref(), joined);
+    let owner = new_id("c");
     let seat = Seat {
-        id: new_id("c"),
-        room: Room { board, portal, epoch },
+        id: owner.clone(),
+        owner,
+        binding,
+        room,
         user,
         session,
         joined,
@@ -551,8 +632,9 @@ fn ice_servers() -> Value {
 async fn run(st: St, mut seat: Seat, mut ws: WebSocket) {
     let (tx, rx) = mpsc::channel(192);
     st.grids.huddles.lock().expect("huddles").insert(
-        seat.id.clone(),
+        seat.owner.clone(),
         Socket {
+            peer: seat.id.clone(),
             room: seat.room.key(),
             board: seat.room.board.clone(),
             user: seat.user.id.clone(),
@@ -561,16 +643,24 @@ async fn run(st: St, mut seat: Seat, mut ws: WebSocket) {
         },
     );
     let result = connected(&st, &mut seat, &mut ws, rx).await;
-    st.grids.huddles.lock().expect("huddles").remove(&seat.id);
+    st.grids.huddles.lock().expect("huddles").remove(&seat.owner);
+    let grace = seat.binding.is_some() && !matches!(result, Err(Error::Http(_, _)) | Ok(true));
     if let Err(e) = result {
         let (code, reason) = match e {
+            Error::Http(StatusCode::CONFLICT, reason) => (4411, reason),
             Error::Http(StatusCode::NOT_FOUND, _) => (4404, REMOVED.to_string()),
             Error::Http(StatusCode::FORBIDDEN, reason) => (4403, reason),
             _ => (1011, "Huddle connection interrupted.".to_string()),
         };
         let _ = ws.send(Message::Close(Some(CloseFrame { code, reason: reason.into() }))).await;
     }
-    let _ = change(&st, &seat.room, &seat.id, Change::Leave).await;
+    drop(ws);
+    // No database lock, connection or socket is held during the grace period. The lease check means
+    // late cleanup of an interrupted socket cannot evict the new socket on another instance.
+    if grace {
+        tokio::time::sleep(REJOIN_GRACE).await;
+    }
+    let _ = change(&st, &seat.room, &seat.owner, Change::Leave).await;
 }
 
 async fn send(ws: &mut WebSocket, v: Value) -> Result<()> {
@@ -588,19 +678,22 @@ async fn check(st: &St, seat: &Seat) -> Result<()> {
     }
 }
 
-async fn connected(st: &St, seat: &mut Seat, ws: &mut WebSocket, mut rx: mpsc::Receiver<Arc<Value>>) -> Result<()> {
+/// True on an intentional leave. A transport drop may reconnect without disrupting the media.
+async fn connected(st: &St, seat: &mut Seat, ws: &mut WebSocket, mut rx: mpsc::Receiver<Arc<Value>>) -> Result<bool> {
     check(st, seat).await?;
     // A newly placed card may still be crossing the separate /sync socket. Do not create a room
     // from a URL: wait briefly for the actual panel to reach the Grid.
     let mut retry = 0;
     let roster = loop {
         let peer = Peer {
-            wire: json!({"id":seat.id,"name":seat.user.name,"color":seat.user.color,"sending":seat.joined}),
+            wire: json!({"id":seat.id,"userId":seat.user.id,"name":seat.user.name,"color":seat.user.color,"sending":seat.joined}),
+            owner: seat.owner.clone(),
+            binding: seat.binding.clone(),
             seen: now_ms(),
             position: None,
             share: None,
         };
-        match change(st, &seat.room, &seat.id, Change::Join(peer)).await {
+        match change(st, &seat.room, &seat.owner, Change::Join(peer)).await {
             Err(Error::Http(StatusCode::NOT_FOUND, _)) if retry < 4 => {
                 retry += 1;
                 tokio::time::sleep(std::time::Duration::from_millis(150)).await;
@@ -608,9 +701,22 @@ async fn connected(st: &St, seat: &mut Seat, ws: &mut WebSocket, mut rx: mpsc::R
             result => break result?,
         }
     };
+    let me = roster.peers.iter().find(|p| p.owner() == seat.owner).ok_or_else(replaced)?;
+    seat.id = me.id().to_owned();
+    seat.sending = me.sending();
+    seat.pinned = me.position.is_some();
     let others: Vec<_> = roster.peers.iter().filter(|p| p.id() != seat.id).collect();
     let peers: Vec<_> = others.iter().map(|p| &p.wire).collect();
-    send(ws, json!({"t":"welcome","you":seat.id,"peers":peers,"ice":ice_servers()})).await?;
+    let mut welcome = json!({"t":"welcome","you":seat.id,"userId":seat.user.id,"peers":peers,"ice":ice_servers()});
+    if seat.binding.is_some() {
+        welcome["rotateAfterMs"] = json!(ROTATE_AFTER_MS);
+        welcome["resumed"] = json!(seat.id != seat.owner);
+    }
+    send(ws, welcome).await?;
+    agents::welcome(st, &seat.room, ws).await?;
+    if let Some(share) = me.sharing() {
+        send(ws, share).await?;
+    }
     for peer in others {
         if let Some(share) = peer.sharing() {
             send(ws, share).await?;
@@ -628,7 +734,7 @@ async fn connected(st: &St, seat: &mut Seat, ws: &mut WebSocket, mut rx: mpsc::R
         tokio::select! {
             _ = tick.tick() => {
                 check(st,seat).await?;
-                change(st,&seat.room,&seat.id,Change::Tick).await?;
+                change(st,&seat.room,&seat.owner,Change::Tick).await?;
                 if ws.send(Message::Ping(Default::default())).await.is_err() { break; }
             }
             event = rx.recv() => {
@@ -639,6 +745,7 @@ async fn connected(st: &St, seat: &mut Seat, ws: &mut WebSocket, mut rx: mpsc::R
                     Some("huddle") => {
                         if let Some(body) = parts.receive(&v) {
                             if body["t"] == "portal" && !seat.sending { continue; }
+                            if body["t"] == "replaced" { return Err(replaced()); }
                             if body["t"] == "room-closed" { return Err(not_found(REMOVED)); }
                             send(ws,body).await?;
                         }
@@ -654,7 +761,10 @@ async fn connected(st: &St, seat: &mut Seat, ws: &mut WebSocket, mut rx: mpsc::R
                         if now >= until { until = now+1000; budget = 256; }
                         budget -= 1 + raw.len() as i32/4096;
                         if budget < 0 { return Err(forbidden("Too many messages in this huddle.")); }
-                        if let Ok(m)=serde_json::from_str::<Value>(&raw) { receive(st,seat,m,now).await?; }
+                        if let Ok(m)=serde_json::from_str::<Value>(&raw) {
+                            if m["t"] == "leave" { return Ok(true); }
+                            receive(st,seat,m,now).await?;
+                        }
                     }
                     Message::Close(_) => break,
                     _ => {}
@@ -662,7 +772,7 @@ async fn connected(st: &St, seat: &mut Seat, ws: &mut WebSocket, mut rx: mpsc::R
             }
         }
     }
-    Ok(())
+    Ok(false)
 }
 
 fn position(v: &Value) -> Option<Value> {
@@ -686,14 +796,14 @@ async fn receive(st: &St, seat: &mut Seat, m: Value, now: i64) -> Result<()> {
             };
             let mut packet = room.packet(json!({"t":"signal","from":id,"to":to,"data":m["data"]}), None);
             packet["to"] = json!(to);
-            announce(st, packet).await?;
+            announce(st, seat, packet).await?;
         }
         Some("state") if seat.joined => {
             seat.sending = m["sending"] == true;
             change(
                 st,
                 room,
-                id,
+                &seat.owner,
                 Change::State {
                     sending: seat.sending,
                     muted: m["muted"] == true,
@@ -703,12 +813,14 @@ async fn receive(st: &St, seat: &mut Seat, m: Value, now: i64) -> Result<()> {
             .await?;
         }
         _ if !seat.sending => {}
+        Some("invite-helper" | "dismiss-helper" | "agent-stop") => agents::manage(st, seat, &m).await?,
         Some("caption" | "line") => {
             let Some(raw) = m["text"].as_str() else { return Ok(()) };
             if m["t"] == "caption" {
                 let text: String = raw.chars().take(400).collect();
                 announce(
                     st,
+                    seat,
                     room.packet(json!({"t":"caption","from":id,"name":seat.user.name,"text":text}), Some(id)),
                 )
                 .await?;
@@ -719,19 +831,22 @@ async fn receive(st: &St, seat: &mut Seat, m: Value, now: i64) -> Result<()> {
                 }
                 let source = if m["source"] == "speech" { "speech" } else { "typed" };
                 let line = json!({"id":new_id("hl"),"at":now,"speaker":seat.user.name,"source":source,"text":text});
+                let mut tx = st.db.begin().await?;
                 let sent = sqlx::query("update grid_huddles set lines=(case when jsonb_array_length(lines)>=120 then lines - 0 else lines end) || jsonb_build_array($4::jsonb)
-                    where board_id=$1 and epoch=$2 and portal=$3 and session_id is not null and peers @> jsonb_build_array(jsonb_build_object('wire',jsonb_build_object('id',$5::text,'sending',true)))")
-                    .bind(&room.board).bind(&room.epoch).bind(&room.portal).bind(&line).bind(id).execute(&st.db).await?;
-                if sent.rows_affected() > 0 {
-                    announce(st, room.packet(json!({"t":"line","line":line}), None)).await?;
+                    where board_id=$1 and epoch=$2 and portal=$3 and session_id is not null and peers @> jsonb_build_array(jsonb_build_object('owner',$5::text,'wire',jsonb_build_object('sending',true)))")
+                    .bind(&room.board).bind(&room.epoch).bind(&room.portal).bind(&line).bind(&seat.owner).execute(&mut *tx).await?;
+                if sent.rows_affected() == 0 {
+                    return Err(replaced());
                 }
+                commit_events(st, tx, vec![room.packet(json!({"t":"line","line":line}), None)]).await?;
+                agents::respond(st, room, &line).await?;
             }
         }
         Some("portal") => {
             let Some(pos) = m.get("position").and_then(position) else {
                 return Ok(());
             };
-            if pos["mode"] == "follow" && now - seat.last_position < 25 {
+            if !seat.pinned && pos["mode"] == "follow" && now - seat.last_position < 25 {
                 return Ok(());
             }
             seat.last_position = now;
@@ -739,18 +854,18 @@ async fn receive(st: &St, seat: &mut Seat, m: Value, now: i64) -> Result<()> {
             let pinned = if pos["mode"] == "pin" { pos.clone() } else { Value::Null };
             if pinned.is_object() || seat.pinned {
                 seat.pinned = pinned.is_object();
-                sqlx::query("update grid_huddles set peers=jsonb_set(peers,array[(select (n-1)::text from jsonb_array_elements(peers) with ordinality as a(p,n) where p->'wire'->>'id'=$4),'position'],$5)
-                    where board_id=$1 and epoch=$2 and portal=$3 and peers @> jsonb_build_array(jsonb_build_object('wire',jsonb_build_object('id',$4::text)))")
-                    .bind(&room.board).bind(&room.epoch).bind(&room.portal).bind(id).bind(pinned).execute(&st.db).await?;
+                sqlx::query("update grid_huddles set peers=jsonb_set(peers,array[(select (n-1)::text from jsonb_array_elements(peers) with ordinality as a(p,n) where p->>'owner'=$4),'position'],$5)
+                    where board_id=$1 and epoch=$2 and portal=$3 and peers @> jsonb_build_array(jsonb_build_object('owner',$4::text))")
+                    .bind(&room.board).bind(&room.epoch).bind(&room.portal).bind(&seat.owner).bind(pinned).execute(&st.db).await?;
             }
-            announce(st, room.packet(json!({"t":"portal","id":id,"position":pos}), Some(id))).await?;
+            announce(st, seat, room.packet(json!({"t":"portal","id":id,"position":pos}), Some(id))).await?;
         }
         Some("share") => {
             let stream = (m["on"] == true).then(|| m["stream"].as_str().unwrap_or("").chars().filter(|c| !c.is_control()).take(100).collect());
-            change(st, room, id, Change::Share(stream)).await?;
+            change(st, room, &seat.owner, Change::Share(stream)).await?;
         }
         Some("optout") => {
-            change(st, room, id, Change::OptOut(m["on"] == true)).await?;
+            change(st, room, &seat.owner, Change::OptOut(m["on"] == true)).await?;
         }
         _ => {}
     }
@@ -760,6 +875,93 @@ async fn receive(st: &St, seat: &mut Seat, m: Value, now: i64) -> Result<()> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_room_instance_is_not_a_credential() {
+        let room = Room {
+            board: "work".into(),
+            epoch: "v1".into(),
+            portal: "panel".into(),
+        };
+        let instance = Some("23024bb7-ccf1-40c6-8903-10473f58a765");
+        let session = Some("session-hash-a");
+        let original = binding(&room, "person", session, instance, true).unwrap();
+        assert!(binding(&room, "person", None, instance, true).is_none());
+        assert!(binding(&room, "person", session, None, true).is_none());
+        assert!(binding(&room, "person", session, Some("short"), true).is_none());
+        let different = [
+            binding(&room, "person", Some("session-hash-b"), instance, true),
+            binding(&room, "person", session, instance, false),
+            binding(&room, "other", session, instance, true),
+            binding(
+                &Room {
+                    board: "other".into(),
+                    ..room.clone()
+                },
+                "person",
+                session,
+                instance,
+                true,
+            ),
+            binding(
+                &Room {
+                    portal: "other".into(),
+                    ..room.clone()
+                },
+                "person",
+                session,
+                instance,
+                true,
+            ),
+            binding(
+                &Room {
+                    epoch: "v2".into(),
+                    ..room.clone()
+                },
+                "person",
+                session,
+                instance,
+                true,
+            ),
+            binding(&room, "person", session, Some("23024bb7-ccf1-40c6-8903-10473f58a760"), true),
+        ];
+        for digest in different {
+            assert_ne!(digest.unwrap(), original);
+        }
+    }
+
+    #[test]
+    fn handoff_preserves_one_seat_and_revokes_the_old_socket() {
+        let mut roster = Roster::default();
+        let fresh = |id: &str, binding: &str| Peer {
+            wire: json!({"id":id,"sending":true,"userId":"u1","name":"Kai"}),
+            owner: id.to_string(),
+            binding: Some(binding.to_string()),
+            seen: 25,
+            position: None,
+            share: None,
+        };
+        let mut first = fresh("c_a", "digest");
+        first.position = Some(json!({"mode":"pin","x":12,"y":10}));
+        first.share = Some("screen".into());
+        first.wire["muted"] = json!(true);
+        roster.peers.push(first);
+        roster.session_id = Some("hs_1".into());
+        roster.started_at = Some(20);
+        let before = roster.state();
+        assert!(roster.take_over(&fresh("c_b", "different")).is_none());
+        assert_eq!(roster.take_over(&fresh("c_c", "digest")), Some(("c_a".into(), "c_a".into())));
+        assert_eq!(roster.take_over(&fresh("c_d", "digest")), Some(("c_c".into(), "c_a".into())));
+        assert_eq!(roster.peers.len(), 1);
+        assert_eq!(roster.state(), before);
+        let me = &roster.peers[0];
+        assert_eq!(me.owner(), "c_d");
+        assert_eq!(me.id(), "c_a");
+        assert_eq!(me.wire["muted"], true);
+        assert_eq!(me.sharing().unwrap()["stream"], "screen");
+        assert_eq!(me.position.as_ref().unwrap()["x"], 12);
+        assert!(me.wire.get("binding").is_none() && me.wire.get("owner").is_none());
+    }
 
     #[test]
     fn ticket_and_portal_boundaries() {

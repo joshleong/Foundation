@@ -15,6 +15,7 @@ import { CalendarSpecimen } from "../settings/CalendarConnect";
 import { PortalSpecimen } from "./MeetingPortals";
 import { MeetingStackSpecimen } from "./MeetingStack";
 import { HuddleCard } from "../chat/HuddleCard";
+import { SharedHelperPicker } from "./SharedHelperPicker";
 import { CallStage, MicGlyph, CamGlyph, ScreenGlyph } from "./HuddleCall";
 import { DeviceRow, SettingsGear } from "./DeviceChip";
 
@@ -79,6 +80,12 @@ export function HuddleDemo() {
         <LobbySpecimen />
         <p className="chat-demo-cap">Live meeting · open the pill for the transcript and invitations</p>
         <MeetingStackSpecimen />
+        <p className="chat-demo-cap">Shared Grid · invite a meeting helper</p>
+        <div className="meeting-example"><SharedHelperPicker seats={[]} sample /></div>
+        <p className="chat-demo-cap">Shared Grid · two devices and one helper</p>
+        <div className="meeting-stack-sample"><div className="huddle-body meeting-room meeting-stack">
+          <CallStage view={{ ...VIEW, captions: [], agents: [{ name: "Sage", by: "Ada", state: "listening", helper: "Sage" }] }} me="Josh" inThis={false} listen={false} />
+        </div></div>
         <p className="chat-demo-cap">Live transcript · speakers and notes</p>
         <TranscriptSpecimen />
         <MeetingSpecimen />

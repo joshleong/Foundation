@@ -1023,8 +1023,10 @@ export type HuddleWire =
   | { t: "portal"; id: string; position: MeetingPortal | null }
   | { t: "relay"; id: string; on: boolean }
   | { t: "media"; from: string; packet: { kind: "video" | "audio"; key: boolean; time: number; data: string } }
-  | { t: "welcome"; you: string; peers: Array<{ id: string; name: string; color: string; sending: boolean; noRec?: boolean; muted?: boolean; camOff?: boolean }>; ice: unknown[] }
-  | { t: "peer-joined"; id: string; name: string; color: string; sending: boolean }
+  | { t: "welcome"; you: string; userId?: string; peers: Array<{ id: string; userId?: string; name: string; color: string; sending: boolean; noRec?: boolean; muted?: boolean; camOff?: boolean }>; ice: unknown[];
+      /** A shared server can renew signaling while keeping the same authorized WebRTC peer. */
+      rotateAfterMs?: number; resumed?: boolean }
+  | { t: "peer-joined"; id: string; userId?: string; name: string; color: string; sending: boolean }
   | { t: "peer-left"; id: string }
   | { t: "peer-state"; id: string; sending: boolean; muted?: boolean; camOff?: boolean; /** "don't record me": their recorder never starts */ noRec?: boolean }
   | { t: "signal"; from: string; to: string; data: unknown }

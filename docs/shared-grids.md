@@ -168,7 +168,7 @@ where it matters (Today, the server panel):
   bridges.** Cards for these show as they would on a server that has them turned off.
 - **Grid huddles** support live audio, video, screen sharing, portal movement and live notes. See
   [two desktops on the shared server](grid-meetings.md#two-desktops-on-the-shared-server). Private meetings,
-  ChatForm channel huddles, recording, playback and agent participation require the full Foundation server.
+  ChatForm channel huddles, recording, playback and agents that use Grid tools require the full Foundation server.
 - **Who placed a card** is not recorded. The server updates the live huddle roster. Other server-owned maps
   such as a machine's asks are preserved without updates.
 - **Files**: 4 MB each, in Postgres. Most video and CAD is too big. A grid brought in arrives without its files.

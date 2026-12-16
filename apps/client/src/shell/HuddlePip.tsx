@@ -8,7 +8,7 @@
  * on a grid that holds its card (then the card); a grid's huddle, to its card.
  */
 
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, useState } from "react";
 import { AnimatePresence, motion } from "motion/react";
 import { leaveHuddle, useJoinedRoom, useRoom } from "../lib/huddle";
 import { getState, requestSnap } from "../state/store";
@@ -21,6 +21,11 @@ export function HuddlePip() {
   const view = useRoom(room);
   const name = room ? (room.meta.name ?? getState().panels[room.huddleId]?.name ?? "Huddle") : "";
   const others = view.peers.filter((p) => p.sending);
+  const otherNames = [...others.map(p => view.userId && p.userId === view.userId ? "Your other device" : p.name), ...view.agents.map(a => a.name)];
+  const [listenHere, setListenHere] = useState<typeof room>(null);
+  const anotherDevice = !!view.userId && others.some(p => p.userId === view.userId);
+  const hearSelf = anotherDevice && listenHere === room;
+  useEffect(() => { if (!anotherDevice) setListenHere(null); }, [anotherDevice, room]);
   const lead = others.find((p) => p.stream && !p.camOff);
   const back = () => {
     if (!room) return;
@@ -45,8 +50,13 @@ export function HuddlePip() {
           </button>
           <div className="huddle-pip-text">
             <b>{name}</b>
-            <span>{view.status === "error" || view.ended ? (view.error ?? "This huddle has ended") : others.length ? others.map((p) => p.name).join(", ") : "Waiting for others"}</span>
+            <span>{view.status === "error" || view.ended ? (view.error ?? "This huddle has ended") : view.status === "connecting" ? view.error || "Connecting…" : otherNames.length ? otherNames.join(", ") : "Waiting for others"}</span>
           </div>
+          {anotherDevice && <button className="f-pill" aria-pressed={hearSelf} aria-label="Hear my other device"
+            data-tip={hearSelf ? "Mute your other device here" : "Use headphones to hear your other device without echo"}
+            onClick={() => setListenHere(hearSelf ? null : room)}>
+            {hearSelf ? "Listening" : "Listen"}
+          </button>}
           {view.recording && <span className="huddle-rec-dot" data-tip={view.noRec ? "Recording — not you" : "Recording"} />}
           <button className={`huddle-ctl${view.muted ? " is-off" : ""}`} data-tip={view.muted ? "Unmute" : "Mute"} aria-label={view.muted ? "Unmute" : "Mute"} onClick={() => room.setMuted(!view.muted)}>
             {view.muted ? <MicOff /> : <Mic />}
@@ -55,14 +65,14 @@ export function HuddlePip() {
             Leave
           </button>
           {/* the call's sound lives here, not on the portal's tiles, so it carries on wherever you are */}
-          {others.map((p) => p.stream && <PeerAudio key={p.id} stream={p.stream} />)}
+          {others.map((p) => p.stream && <PeerAudio key={p.id} stream={p.stream} muted={anotherDevice && !hearSelf && p.userId === view.userId} />)}
         </motion.div>
       )}
     </AnimatePresence>
   );
 }
 
-function PeerAudio({ stream }: { stream: MediaStream }) {
+function PeerAudio({ stream, muted }: { stream: MediaStream; muted: boolean }) {
   const ref = useRef<HTMLAudioElement>(null);
   useEffect(() => {
     const a = ref.current;
@@ -70,7 +80,7 @@ function PeerAudio({ stream }: { stream: MediaStream }) {
     if (a.srcObject !== stream) a.srcObject = stream;
     void a.play().catch(() => {});
   }, [stream]);
-  return <audio ref={ref} autoPlay />;
+  return <audio ref={ref} autoPlay muted={muted} />;
 }
 
 function PipVideo({ stream }: { stream: MediaStream }) {

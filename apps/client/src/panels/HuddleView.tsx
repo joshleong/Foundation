@@ -166,7 +166,8 @@ function GridTranscript({ portal }: { portal: string }) {
 
 function Portal({ panel, liveOnly }: { panel: PanelMeta; liveOnly: boolean }) {
   const host = useRef<HTMLDivElement>(null);
-  const onScreen = useOnScreen(host, 0.25);
+  const onScreen = useOnScreen(host, liveOnly ? 0 : 0.25);
+  const sharedHelpers = useCapabilities().gridHuddleHelpers === true && liveOnly;
   const board = activeBoard();
   const boardId = board?.boardId ?? "company";
   const me = board?.user.name ?? "me";
@@ -207,7 +208,7 @@ function Portal({ panel, liveOnly }: { panel: PanelMeta; liveOnly: boolean }) {
   const shouldWatch = onScreen && !inThis && (previewLive || !!startedReview) && !locked;
   useEffect(() => {
     if (!shouldWatch) return;
-    const r = new HuddleRoom(where.board, where.huddleId, false, { name: me }, { liveOnly });
+    const r = new HuddleRoom(where.board, where.huddleId, false, { name: me }, { liveOnly, sharedHelpers });
     setWatch(r);
     void r.start();
     return () => {
@@ -215,7 +216,7 @@ function Portal({ panel, liveOnly }: { panel: PanelMeta; liveOnly: boolean }) {
       setWatch(null);
       setListen(false);
     };
-  }, [shouldWatch, where.board, where.huddleId, me, privateRoom, liveOnly]);
+  }, [shouldWatch, where.board, where.huddleId, me, privateRoom, liveOnly, sharedHelpers]);
   useEffect(() => watch?.setVoice(listen), [watch, listen]);
 
   const room = inThis ? joined : watch;
@@ -236,7 +237,12 @@ function Portal({ panel, liveOnly }: { panel: PanelMeta; liveOnly: boolean }) {
   const people = (connected && privateRoom) || !preview?.people.length
     ? [...new Set([...(inThis && view.sending ? [me] : []), ...view.peers.filter((p) => p.sending).map((p) => p.name)])]
     : preview.people;
-  const isLive = privateCall || !!review || view.agents.length > 0 || (privateRoom && connected ? people.length > 0 : previewLive);
+  // The public Grid roster lists unique names. A joined device has its own seat, even on one account.
+  const liveSeats = liveOnly && connected
+    ? Number(inThis && view.sending) + view.peers.filter(p => p.sending).length + view.agents.length
+    : people.length;
+  const isLive = liveOnly && connected ? liveSeats > 0
+    : privateCall || !!review || view.agents.length > 0 || (privateRoom && connected ? people.length > 0 : previewLive);
   const recording = view.recording ?? (connected && privateRoom ? null : preview?.recording);
 
   const join = async () => {
@@ -245,7 +251,7 @@ function Portal({ panel, liveOnly }: { panel: PanelMeta; liveOnly: boolean }) {
     const r = await joinHuddle(where.board, where.huddleId, { name: me }, {
       devices: grid ? inputs : undefined,
       recording: Boolean(recording),
-      meta: { name: panel.name, liveOnly, ...(fromChat && panel.channel ? { channel: panel.channel } : {}) },
+      meta: { name: panel.name, liveOnly, sharedHelpers, ...(fromChat && panel.channel ? { channel: panel.channel } : {}) },
     });
     const v = r.snapshot();
     if (v.status === "error") {
@@ -312,10 +318,12 @@ function Portal({ panel, liveOnly }: { panel: PanelMeta; liveOnly: boolean }) {
     : undefined;
   const status = (
     <>
-      {isLive ? (
-        <span className="huddle-status is-live">
+      {liveOnly && room && (view.status === "error" || view.status === "connecting") ? (
+        <span className="huddle-status" role="status">{view.status === "error" ? "Disconnected" : view.error || "Connecting…"}</span>
+      ) : isLive ? (
+        <span className="huddle-status is-live" role="status">
           <span className="f-dot is-ok is-live" />
-          {review ? "Agent review" : people.length ? `Live · ${people.length}` : "Live"}
+          {review ? "Agent review" : liveSeats ? `Live · ${liveSeats}` : "Live"}
         </span>
       ) : (
         <span className="huddle-status">

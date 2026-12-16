@@ -34,6 +34,7 @@ export interface ServerCapabilities {
   grids: "all" | "sync";
   /** A shared server must explicitly support live Grid calls. */
   gridHuddles?: "live";
+  gridHuddleHelpers?: boolean;
   images: {
     serverLevels: boolean;
     widths: number[];
@@ -83,6 +84,7 @@ export async function fetchCapabilities(force = false): Promise<ServerCapabiliti
       chat: raw.chat ?? true,
       grids: raw.grids === "sync" ? "sync" : "all",
       gridHuddles: raw.gridHuddles === "live" ? "live" : undefined,
+      gridHuddleHelpers: raw.gridHuddleHelpers === true,
       images: {
         serverLevels: raw.images?.serverLevels ?? true,
         widths: Array.isArray(raw.images?.widths) && raw.images!.widths.length > 0 ? raw.images!.widths : DEFAULT_CAPABILITIES.images.widths,

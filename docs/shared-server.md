@@ -49,7 +49,7 @@ The app learns this from the server, never from its address: `/api/capabilities`
 | Sign-in | Google (browser and the app's code-and-press flow), sessions hashed, one-time socket tickets; grids and ChatForm share the one sign-in | invitations, Flowform sign-in, agent tokens |
 | Grids | live Yjs sync across instances, list/create/rename/file, per-grid roles, restricted grids, files ≤ 4 MB, archive/restore, export, an admin's import | sub-grid kinds other than grid and deck, kept grids, the plan grid |
 | ChatForm | channels, DMs, threads, reactions, search, files, pins, link previews, mentions, who-is-where | huddles, agents, share/saved/files lists, export, bridges (Slack, WhatsApp) |
-| Grid huddles | open Grid panels, live roster, camera and mic, screen share, portal positions and live notes across instances | private and guest meetings, agents, media relay, recording, history |
+| Grid huddles | open Grid panels, live roster, camera and mic, screen share, portal positions, Sage and Piper, and live notes across instances | private and guest meetings, tool-using agents, media relay, recording, history |
 | Team section | ChatForm knock page, WebRTC negotiation, section presence across instances, one reviewed calendar invitation | a media relay (TURN/SFU), recording |
 | Timeline | nothing | the whole of `docs/timeline.md` (it reads the Node server's audit and transactions) |
 | Agents, machines, terminals, browser, Vision, Places, jobs, T3 | nothing, and capabilities say so | all of it: these need a computer, not a function |
@@ -197,9 +197,16 @@ Nothing has been added at the hook; the shape of the event row is the timeline w
   live lines. The key includes the Grid epoch. The last sender leaving clears the lines. A crashed
   connection ages out as other peers check in or someone next opens the Grid. The server updates the
   protected Yjs roster. Video, audio and negotiation messages stay out of the Grid document.
+- On a shared call, a member can invite Sage or Piper to respond to live notes. These helpers recognize
+  specific phrases and read back recent lines. They have no general model access, tools or Grid permissions.
+  A client can render a voice on its own computer. No speech synthesis requests go to Vercel.
 - The database listener delivers ordered notifications to matching sockets across instances. Large WebRTC
-  messages travel in parts. After an interruption the desktop asks for a fresh ticket, reconnects the
-  peers and restores its mic, camera and portal choices. Share the screen again if needed.
+  messages travel in parts. The Rust function requests 800 seconds in `vercel.json`. At 235 seconds the
+  desktop requests a new one-use ticket while the old socket still carries the call. The server associates a
+  random device instance with its authenticated session, Grid, epoch, card and send mode. The new socket
+  takes ownership of that seat. Direct WebRTC tracks, shared screen, pinned portal, helpers and notes remain.
+  A short unexpected drop has an eight-second server grace period. The desktop stops media if it cannot
+  regain authorization within six seconds. Leave and sign-out end participation immediately.
 - Direct WebRTC uses the same default STUN service as the full host. Set `FOUNDATION_ICE_SERVERS`
   to a JSON array of RTCIceServer entries to use an external service on restrictive networks.
   Joined clients can read those entries. Only provide credentials intended for distribution to clients.

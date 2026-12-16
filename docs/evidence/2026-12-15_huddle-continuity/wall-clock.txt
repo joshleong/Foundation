@@ -1,0 +1,21 @@
+Local Chromium clients with simulated devices on two Rust instances
+Same-account run with HUDDLE_REAL_TIME=1 and HUDDLE_SAME_ACCOUNT=1
+2026-12-15 15:48:49–15:54:38 HST, exit code 0
+
+Ada huddle ticket 200
+Ada huddle ticket 200
+Second sign-in under the same account, live zoomed-out preview
+Watch-only preview before joining
+Ada huddle ticket 200
+Audio and video both ways
+Camera off and back on
+Ada huddle ticket 200
+Ada huddle ticket 200
+Same peer IDs and continuous media after five minutes (wall time)
+Ada huddle ticket 200
+New socket, same video and audio after disconnect
+Live notes reached the other client
+Remote portal restored on Grid
+Ada huddle ticket 200
+Ada huddle ticket 200
+Grid cleared after both left

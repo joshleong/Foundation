@@ -5,7 +5,7 @@
  * was refused; a busy camera keeps the microphone; a remembered device that's gone falls back to
  * the default; and each refusal is said in words a person can act on.
  */
-import { test } from "node:test";
+import { test, type TestContext } from "node:test";
 import assert from "node:assert/strict";
 import { register } from "node:module";
 import { deviceError, loadChoice, openLocal, openOne, saveChoice } from "../src/lib/media";
@@ -83,37 +83,56 @@ test("pre-join settings remember the two inputs without opening either one", asy
 register("data:text/javascript," + encodeURIComponent(`
     export async function load(url, ctx, next) {
       if (url.endsWith("/src/lib/api.ts")) return { format: "module", shortCircuit: true,
-        source: "export class ApiError extends Error {}; export const api = async () => ({ sessions: [] }), openSocket = async () => new WebSocket(), uploadFile = null, fetchFile = null" };
+        source: "export class ApiError extends Error {}; export const api = async () => ({ sessions: [] }), openSocket = async (path, query) => new WebSocket(path, query), uploadFile = null, fetchFile = null" };
       if (url.endsWith("meeting-pcm.js?url")) return { format: "module", shortCircuit: true, source: "export default ''" };
       return next(url, ctx);
     }
   `), import.meta.url);
 
-async function deviceRoom(liveOnly = false) {
+async function deviceRoom(liveOnly = false, sending = true) {
   const { HuddleRoom } = await import("../src/lib/huddle");
-  return new HuddleRoom("company", "test", true, { name: "Ada Test" }, { liveOnly });
+  return new HuddleRoom("company", "test", sending, { name: "Ada Test" }, { liveOnly });
 }
 
-test("a shared Grid reconnects with the same inputs, mute and portal, then releases them on denial", async (t) => {
+async function sharedRoom(t: TestContext, sending = true) {
   deviceStorage();
   const devices = fake({});
-  const room = await deviceRoom(true);
+  const room = await deviceRoom(true, sending);
   const sockets: Socket[] = [];
+  const connections: Peer[] = [];
+  class Peer {
+    closed = false;
+    tracks: MediaStreamTrack[] = [];
+    constructor() { connections.push(this); }
+    addTrack(track: MediaStreamTrack) { this.tracks.push(track); }
+    addTransceiver() {}
+    close() { this.closed = true; }
+  }
   class Socket {
     static OPEN = 1;
     readyState = 1;
     sent: unknown[] = [];
     onclose!: (e: { code: number }) => void;
     onmessage!: (e: { data: string }) => void;
-    constructor() { sockets.push(this); }
+    constructor(_path: string, readonly query: string) { sockets.push(this); }
     send(data: string) { this.sent.push(JSON.parse(data)); }
-    welcome(you: string) { this.onmessage({ data: JSON.stringify({ t: "welcome", you, ice: [], peers: [] }) }); }
+    receive(m: unknown) { this.onmessage({ data: JSON.stringify(m) }); }
+    welcome(you: string, extra = {}) { this.receive({ t: "welcome", you, ice: [], peers: [], ...extra }); }
     close(code = 1006) { this.readyState = 3; this.onclose({ code }); }
   }
-  const original = globalThis.WebSocket;
-  t.after(() => { room.stop(); globalThis.WebSocket = original; });
-  Object.assign(globalThis, { WebSocket: Socket });
+  const original = { WebSocket: globalThis.WebSocket, RTCPeerConnection: globalThis.RTCPeerConnection, window: globalThis.window };
+  t.after(() => { room.stop(); Object.assign(globalThis, original); });
+  Object.assign(globalThis, { WebSocket: Socket, RTCPeerConnection: Peer, window: new EventTarget() });
   t.mock.timers.enable({ apis: ["setTimeout"] });
+  const tick = async (ms: number) => { t.mock.timers.tick(ms); await Promise.resolve(); };
+  return { room, devices, sockets, connections, tick };
+}
+
+const peer = { id: "remote", userId: "ada", name: "Ada", sending: true, color: "blue" };
+const renewable = { rotateAfterMs: 235_000, userId: "ada", peers: [peer] };
+
+test("a shared Grid reconnects with the same inputs, mute and portal, then releases them on denial", async (t) => {
+  const { room, devices, sockets } = await sharedRoom(t);
   await room.start({ devices: { mic: true, cam: true, transcription: "off" } });
   sockets[0].welcome("first");
   const local = room.snapshot().local!;
@@ -140,6 +159,112 @@ test("a shared Grid reconnects with the same inputs, mute and portal, then relea
   assert.equal(sockets.length, 2);
   assert.equal(room.snapshot().status, "error");
   assert.equal(stopped, true);
+});
+
+test("a scheduled handoff retains WebRTC, notes, portal and camera settings, and prunes absent peers", async (t) => {
+  const { room, devices, sockets, connections, tick } = await sharedRoom(t);
+  await room.start({ devices: { mic: false, cam: false, transcription: "off" } });
+  sockets[0].welcome("me", renewable);
+  sockets[0].receive({ ...peer, t: "peer-joined", id: "observer", sending: false });
+  assert.equal(devices.calls.length, 0);
+  await room.retryDevice("cam");
+  assert.equal(devices.calls.length, 1);
+  assert.deepEqual(connections.map((p) => p.tracks.length), [1, 1]);
+  const local = room.snapshot().local;
+  room.setPortal({ mode: "pin", x: 40, y: 15 });
+  sockets[0].receive({ t: "line", line: { id: "one", text: "Live" } });
+  await tick(235_000);
+  assert.equal(sockets.length, 2);
+  assert.equal(sockets[0].readyState, 1);
+  assert.match(sockets[0].query, /&instance=[a-f0-9-]{36}$/);
+  assert.equal(sockets[0].query, sockets[1].query);
+  sockets[0].close(4411);
+  sockets[1].welcome("me", { ...renewable, resumed: true });
+  assert.equal(room.snapshot().status, "live");
+  assert.equal(room.snapshot().userId, "ada");
+  assert.equal(room.snapshot().peers[0].userId, "ada");
+  assert.equal(room.snapshot().local, local);
+  assert.equal(room.snapshot().lines[0].id, "one");
+  assert.equal(room.portalOf()?.mode, "pin");
+  assert.deepEqual(connections.map((p) => p.closed), [false, true]);
+  assert.equal(room.snapshot().peers.length, 1);
+  assert.equal(devices.calls.length, 1);
+  await tick(235_000);
+  sockets[2].welcome("me", { ...renewable, resumed: true });
+  assert.equal(sockets[1].readyState, 3);
+  assert.equal(connections.length, 2);
+  room.stop();
+  assert.deepEqual(sockets[2].sent.at(-1), { t: "leave" });
+  assert.equal(connections[0].closed, true);
+});
+
+test("a viewer renews with no device requests and a fresh seat drops stale WebRTC peers", async (t) => {
+  const { room, devices, sockets, connections, tick } = await sharedRoom(t, false);
+  await room.start();
+  sockets[0].welcome("viewer", renewable);
+  await tick(235_000);
+  assert.match(sockets[1].query, /^send=0&/);
+  sockets[1].welcome("viewer", { ...renewable, resumed: true });
+  assert.equal(connections.length, 1);
+  sockets[1].close();
+  await tick(500);
+  sockets[2].welcome("new", { ...renewable, resumed: false });
+  assert.deepEqual(connections.map((p) => p.closed), [true, false]);
+  assert.equal(devices.calls.length, 0);
+  window.dispatchEvent(new Event("pagehide"));
+  assert.equal(connections[1].closed, true);
+});
+
+for (const reason of ["signout", "denied", "lost"] as const) {
+  test(`a pending handoff cannot keep media after ${reason}`, async (t) => {
+    const { room, sockets, connections, tick } = await sharedRoom(t);
+    await room.start({ devices: { mic: true, cam: true, transcription: "off" } });
+    sockets[0].welcome("me", renewable);
+    await tick(235_000);
+    if (reason === "signout") window.dispatchEvent(new Event("foundation-signout"));
+    if (reason === "denied") sockets[1].close(4403);
+    if (reason === "lost") sockets[0].close();
+    await tick(6_000);
+    sockets[1].welcome("me", { ...renewable, resumed: true });
+    await tick(300_000);
+    assert.equal(sockets.length, 2);
+    assert.equal(room.snapshot().local, null);
+    assert.equal(room.snapshot().peers.length, 0);
+    assert.equal(connections[0].closed, true);
+    assert.ok(sockets.every((s) => s.readyState === 3));
+  });
+}
+
+test("shared helpers use only local natural voices and stop pending speech on leave", async (t) => {
+  const { room, sockets } = await sharedRoom(t);
+  room.meta.sharedHelpers = true;
+  await room.start({ devices: { mic: false, cam: false, transcription: "off" } });
+  sockets[0].welcome("me", renewable);
+  const original = globalThis.SpeechSynthesisUtterance;
+  t.after(() => { globalThis.SpeechSynthesisUtterance = original; });
+  Object.assign(globalThis, { SpeechSynthesisUtterance: class { constructor(readonly text: string) {} } });
+  const local = { name: "Natural", localService: true, lang: "en-US" };
+  const spoken: SpeechSynthesisUtterance[] = [];
+  let stopped = false;
+  Object.assign(window, { speechSynthesis: {
+    getVoices: () => [{ ...local, localService: false }, local],
+    speak: (line: SpeechSynthesisUtterance) => spoken.push(line),
+    cancel: () => { stopped = true; },
+  } });
+  await room.inviteAgent("Sage");
+  assert.deepEqual(sockets[0].sent.at(-1), { t: "invite-helper", name: "Sage" });
+  sockets[0].receive({ t: "agent-says", name: "Sage", text: "A local response" });
+  sockets[0].receive({ t: "agent-says", name: "Piper", text: "Next in line" });
+  await Promise.resolve();
+  await Promise.resolve();
+  assert.equal(spoken.length, 1);
+  assert.equal(spoken[0].voice, local);
+  room.stop();
+  spoken[0].onend?.call(spoken[0], {} as SpeechSynthesisEvent);
+  await Promise.resolve();
+  assert.equal(stopped, true);
+  assert.equal(spoken.length, 1);
+  await assert.rejects(room.inviteAgent("Piper"));
 });
 
 test("a live switch preserves mute, stops the previous track and keeps good inputs after failure", async () => {
