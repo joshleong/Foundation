@@ -188,7 +188,8 @@ function overlaps(page: Page, scope: string): Promise<string[]> {
           const a = els[i].getBoundingClientRect(), b = els[j].getBoundingClientRect();
           // a tab scrolled under the strip's edge is clipped by the strip, not lying over its neighbour
           const clip = (el: HTMLElement, r: DOMRect) => {
-            const nav = el.closest<HTMLElement>(".tabs");
+            // (and a tool scrolled under the tool pill's edge by the pill: on a phone it scrolls sideways, 2026-12-10, phone.css)
+            const nav = el.closest<HTMLElement>(".tabs, [data-floor=compact] .hud .tool-pill");
             if (!nav) return r;
             const n = nav.getBoundingClientRect();
             return new DOMRect(Math.max(r.left, n.left), r.top, Math.max(0, Math.min(r.right, n.right) - Math.max(r.left, n.left)), r.height);
@@ -559,19 +560,23 @@ for (const size of CHECKED) {
     expect(s1.y - s0.y).toBeGreaterThan(35);
     expect(Math.abs(s1.width - s0.width)).toBeLessThan(2);
 
-    // two fingers apart: it grows
-    await f.pinch(mid, 80, 240);
+    // two fingers apart: it grows. Both fingers come down in the middle of the sections' height, clear of the lines
+    // between them: a gutter is a handle and keeps its own drag (lib/touch.ts OWN), and a phone's browser gives a
+    // finger within a few px of one to it (at 393 the whole grid's top line sat 3 px above the screen's middle,
+    // so the first finger was the gutter's and the second one panned)
+    const two = { x: mid.x, y: Math.max(100, Math.min(size.height - 120, s1.y + s1.height / 2)) };
+    await f.pinch(two, 80, 240);
     await settle(page, 900);
     const s2 = await firstSection(page);
     expect(s2.width / s1.width).toBeGreaterThan(2);
     // and together: it shrinks again
-    await f.pinch(mid, 240, 120);
+    await f.pinch(two, 240, 120);
     await settle(page, 900);
     const s3 = await firstSection(page);
     expect(s3.width / s2.width).toBeLessThan(0.7);
 
     // a held finger on a card: its menu, and the lift presses nothing in it
-    await f.pinch(mid, 80, 260);
+    await f.pinch(two, 80, 260);
     await settle(page, 900);
     const card = page.locator("[data-obj-id]").first();
     const c = (await card.boundingBox())!;
@@ -673,7 +678,10 @@ test("393x852: a card under a finger: a tap puts a note in use and it is typed i
     for (let y = Math.max(t, 60) + 6; y < Math.min(b, innerHeight - 90); y += 10)
       for (let x = Math.max(l, 0) + 6; x < Math.min(r, innerWidth) - 6; x += 10) {
         const el = document.elementFromPoint(x, y);
-        if (el?.closest(".section-card") && !el.closest("[data-obj-id], button, a, input, .section-header")) return { x, y };
+        // clear of every card by half a finger: a picked note wears its bar (2026-12-09), and a phone's browser
+        // gives a finger a few px off a bar to the bar, which is the card's own (the first bare point was 6 px from it)
+        const clear = [[-24, 0], [24, 0], [0, -24], [0, 24], [-24, -24], [24, -24], [-24, 24], [24, 24]].every(([dx, dy]) => !document.elementFromPoint(x + dx, y + dy)?.closest("[data-obj-id]"));
+        if (clear && el?.closest(".section-card") && !el.closest("[data-obj-id], button, a, input, .section-header")) return { x, y };
       }
     return null;
   }, [sec.x, sec.y, sec.x + sec.width, sec.y + sec.height]);

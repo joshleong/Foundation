@@ -108,6 +108,9 @@ async function endVideo(browser: Browser) {
   ctx = a.context;
 }
 
+/** the caret to the end of the text: ⌘↓ on a Mac, Ctrl+End elsewhere */
+const DOC_END = process.platform === "darwin" ? "Meta+ArrowDown" : "Control+End";
+
 test("1 · a split and a filter from the section's Logic column; the filter's clause typed in place", async () => {
   for (const [label, x] of [
     ["Split", 300],
@@ -119,10 +122,28 @@ test("1 · a split and a filter from the section's Logic column; the filter's cl
     await expect.poll(() => bareSpot(SEC, x), { message: "a bare spot in the section" }).not.toBeNull();
     const at = await bareSpot(SEC, x);
     await ada.mouse.click(at!.x, at!.y, { button: "right" });
-    const col = ada.locator('.context-menu [data-menu-col="logic"]');
-    await expect(col).toBeVisible();
-    await expect(col.locator("button.menu-item")).toHaveCount(10);
-    if (label === "Split") await ada.screenshot({ path: `${SHOTS}/01_menu-logic-column-night.jpg`, type: "jpeg", quality: 80 });
+    // the menu is paged (2026-12-09/10, menuLayout.ts: one panel at a time, eight rows to a page): Logic on the wires
+    // is a panel of its own over two pages, ten nodes between them
+    const menu = ada.locator(".context-menu");
+    const pages = menu.locator(".menu-pages");
+    await expect(pages).toBeVisible();
+    const col = menu.locator('[data-menu-col="logic"]');
+    const turn = async (i: number) => {
+      await menu.locator(`[data-menu-dot="${i}"]`).click();
+      await expect(pages).toHaveAttribute("data-menu-page", String(i));
+    };
+    let nodes = 0;
+    let on = -1;
+    for (let i = 0; i < Number(await pages.getAttribute("data-menu-pages")); i++) {
+      await turn(i);
+      if (!(await col.count())) continue;
+      if (!nodes && label === "Split") await ada.screenshot({ path: `${SHOTS}/01_menu-logic-column-night.jpg`, type: "jpeg", quality: 80 });
+      nodes += await col.locator("button.menu-item").count();
+      if (await col.locator("button.menu-item", { hasText: label }).count()) on = i;
+    }
+    expect(nodes).toBe(10);
+    expect(on, `${label} is on a Logic page`).toBeGreaterThanOrEqual(0);
+    await turn(on);
     await col.locator("button.menu-item", { hasText: label }).click();
     await expect.poll(async () => Boolean(await nodeOf(label.toLowerCase()))).toBe(true);
     await settle(ada, 500);
@@ -193,7 +214,7 @@ test("3 · typing in the note: only the urgent line reaches the table; the first
   await settle(ada, 2800);
   expect(await pipeSending(first.id), "at rest, the note's wire is still").toBe(false);
   await card(NOTE).locator(".note-rendered").click();
-  await ada.keyboard.press("Control+End");
+  await ada.keyboard.press(DOC_END);
   await ada.keyboard.press("Enter");
   await ada.keyboard.type("URGENT: chamber 3 door seal is leaking", { delay: 25 });
   expect(await pipeSending(first.id), "typing: the note's wire carries it").toBe(true);
@@ -218,7 +239,7 @@ test("4 · paused, nothing arrives; resumed, it does", async () => {
   await expect(card(filter.id).locator(".node-card")).toHaveAttribute("data-node-status", "paused");
   const before = await sheetText(TABLE);
   await card(NOTE).locator(".note-rendered").click();
-  await ada.keyboard.press("Control+End");
+  await ada.keyboard.press(DOC_END);
   await ada.keyboard.press("Enter");
   await ada.keyboard.type("URGENT: second leak", { delay: 20 });
   await ada.keyboard.press("Escape");

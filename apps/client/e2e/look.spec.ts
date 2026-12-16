@@ -10,7 +10,7 @@
  */
 
 import { test, expect, type Page, type BrowserContext } from "@playwright/test";
-import { person, settle, waitLive } from "./helpers";
+import { openSectionTools, person, settle, waitLive } from "./helpers";
 
 const SHOTS = "../../docs/evidence/2026-11-18_themes";
 let admin: Page;
@@ -66,7 +66,9 @@ test("Today wears the room: the Changes pane is a release page drawn in white; b
   await settle(admin, 1200);
   expect((await root(admin)).theme).toBe("room");
   await admin.locator('[data-tool-open="changes"]').click();
-  const card = admin.locator(".tool-pane .release-card").first();
+  // the pane opens on the release history (2026-11-27): a release that has notes opens into its page
+  await admin.locator(".tool-pane .history-row:has(.history-has-post) .history-row-head").first().click();
+  const card = admin.locator(".tool-pane .history-row .release-card").first();
   await expect(card).toBeVisible();
   // a cover, a title, the description, the bar, and a tile per part of the post
   await expect(card.locator(".release-cover .release-version")).toBeVisible();
@@ -157,13 +159,21 @@ test("the wheel zooms the grid around the pointer; Shift+wheel slides the paper;
   await settle(admin, 500);
   expect(await zoom(admin)).toBe(z);
   expect(await cam()).not.toBe(c0);
-  // small, fractional steps (a wheel on a scaled display, a high-resolution wheel, fingers): a zoom all the same
+  // small, fractional steps (a wheel on a scaled display, a high-resolution wheel, fingers): a zoom all the same.
+  // Measured from above the camera's floor (12 %, GridViewport MIN_SCALE): the company grid's fit sits near it once
+  // the checks that ran before this one have added sections, and two notches out had reached it, so nothing was
+  // left to zoom out into. Two notches in first, and the small steps are held against that
+  await admin.mouse.wheel(0, -100);
+  await admin.mouse.wheel(0, -100);
+  await settle(admin, 900);
+  const above = parseInt(await zoom(admin), 10);
+  expect(above).toBeGreaterThan(parseInt(z, 10));
   await admin.evaluate(() => {
     const vp = document.querySelector(".grid-viewport")!;
     for (const d of [{ deltaX: 1, deltaY: 4.5 }, { deltaX: 0, deltaY: 9 }, { deltaX: 0, deltaY: 66.67 }, { deltaX: 0, deltaY: 66.67 }]) vp.dispatchEvent(new WheelEvent("wheel", { bubbles: true, cancelable: true, clientX: 700, clientY: 450, ...d }));
   });
   await settle(admin, 900);
-  expect(parseInt(await zoom(admin), 10)).toBeLessThan(parseInt(z, 10));
+  expect(parseInt(await zoom(admin), 10)).toBeLessThan(above);
   // Settings → General has the other choice
   await admin.goto("/#/settings/general");
   await expect(admin.getByText("The wheel on a grid").first()).toBeVisible();
@@ -228,7 +238,8 @@ test("a section a person adds as a table has it pinned: on the section's paper, 
   await admin.screenshot({ path: `${SHOTS}/05-new-section-sheet.png` });
 
   // a card added there lies over the sheet, in the flow
-  await admin.locator(`.section-card[data-section-id="${sec.id}"]`).hover();
+  // a section's tools come out from its menu, not with the pointer (2026-12-09/10; section-chrome.spec.ts)
+  await openSectionTools(admin, admin.locator(`.section-card[data-section-id="${sec.id}"]`));
   await admin.locator(`.section-card[data-section-id="${sec.id}"] .sec-tool[aria-label="Add a note"]`).click();
   await settle(admin, 1400);
   expect((await state(admin)).tables[tables[0].id].pinned).toBe(true);
@@ -240,9 +251,13 @@ test("right-click a card: minimize and restore it, unpin and pin a table, see wh
   const menu = async (sel: string) => {
     await admin.locator(sel).first().click({ button: "right", position: { x: 24, y: 12 } });
     await expect(admin.locator(".context-menu")).toBeVisible();
-    return admin.locator(".context-menu .menu-item").allInnerTexts();
+    // a menu's choices are rows of words or, in a line of buttons, icons that name themselves (2026-12-04)
+    return admin.locator(".context-menu").evaluate((m) => [...m.querySelectorAll<HTMLElement>(".menu-item, .menu-iconbtn")].map((b) => b.getAttribute("aria-label") ?? b.innerText));
   };
-  const pick = (label: string) => admin.locator(".context-menu .menu-item", { hasText: label }).click();
+  const pick = async (label: string) => {
+    const icon = admin.locator(`.context-menu .menu-iconbtn[aria-label*="${label}"]`);
+    await ((await icon.count()) ? icon.first() : admin.locator(".context-menu .menu-item", { hasText: label })).click();
+  };
   const st0 = await state(admin);
   const noteId = Object.keys(st0.notes)[0];
   const tableId = Object.keys(st0.tables)[0];
@@ -250,9 +265,23 @@ test("right-click a card: minimize and restore it, unpin and pin a table, see wh
   // the note: its menu (from its bar: a right-click in its words is the words' own, plan note-format-menu), then Minimize
   await admin.evaluate((i) => (window as any).__foundation.setState({ snapRequest: { kind: "object", id: i, nonce: Math.random() } }), noteId);
   await settle(admin, 1500);
-  await admin.locator(`[data-obj-id="${noteId}"] .frame-card`).first().hover({ force: true });
+  // a note's bar comes with its selection, not the pointer (2026-12-09, App.css "A note's chrome comes with its
+  // selection"): a press on the card picks it, and then its bar is there to right-click
+  // (a press in its words puts the caret there and brings the bar; a press on the bar then picks the card itself, so
+  // the bar stays when the caret leaves the words)
+  const noteBar = async () => {
+    const bar = admin.locator(`[data-obj-id="${noteId}"] .frame-header`).first();
+    const card = admin.locator(`[data-obj-id="${noteId}"] .frame-card`).first();
+    if (!(await bar.isVisible())) await card.click({ position: { x: 24, y: 24 } });
+    await expect(bar).toBeVisible();
+    await bar.locator(".grip").click();
+    await expect(card).toHaveClass(/ctx-active/);
+    await settle(admin, 400);
+  };
+  await noteBar();
   const items = await menu(`[data-obj-id="${noteId}"] .frame-header`);
-  for (const want of ["Grid", "Free float", "Full screen", "Minimize", "Copy a link to it", "Remove this note"]) expect(items.some((i) => i.includes(want)), want).toBe(true);
+  // the menu's words were shortened (9e266fe1, "shorter menus"): Copy link, Remove
+  for (const want of ["Grid", "Free float", "Full screen", "Minimize", "Copy link", "Remove"]) expect(items.some((i) => i.includes(want)), want).toBe(true);
   await admin.screenshot({ path: `${SHOTS}/07-card-menu.png` });
   await pick("Minimize");
   await settle(admin, 900);
@@ -274,14 +303,15 @@ test("right-click a card: minimize and restore it, unpin and pin a table, see wh
   await expect(admin.locator(`.section-content [data-obj-id="${tableId}"] .table-card`)).toBeVisible();
   await admin.screenshot({ path: `${SHOTS}/09-unpinned.png` });
   await menu(`[data-obj-id="${tableId}"] .table-header`);
-  await pick("Pin to the section");
+  await pick("Pin to section");
   await settle(admin, 1200);
   expect((await state(admin)).tables[tableId].pinned).toBe(true);
   await expect(admin.locator(".pinned-slot")).toHaveCount(1);
 
   // Remove: the note goes
-  await menu(`[data-obj-id="${noteId}"] .frame-card`);
-  await pick("Remove this note");
+  await noteBar();
+  await menu(`[data-obj-id="${noteId}"] .frame-header`);
+  await pick("Remove");
   await settle(admin, 700);
   expect((await state(admin)).notes[noteId]).toBeUndefined();
 });
@@ -331,7 +361,7 @@ test("a grid can pin its own look: Always night for this grid, paper again on th
   await admin.goto(`/?board=${id}#/board`);
   await waitLive(admin);
   expect(await root(admin)).toEqual({ theme: "paper", night: false });
-  await admin.locator(".tab.is-current .tab-info").click();
+  await admin.locator(".tab.is-current .tab-info:not(.tab-time)").click();
   await admin.locator("[data-grid-theme]").selectOption("night");
   await expect.poll(async () => (await root(admin)).theme).toBe("night");
   expect((await root(admin)).night).toBe(true);

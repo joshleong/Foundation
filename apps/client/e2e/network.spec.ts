@@ -159,7 +159,7 @@ test("the server panel at this computer, and its chapter on #/design, day and ni
     const c = await browser.newContext({ viewport: { width: 1440, height: 1600 }, colorScheme: scheme });
     const p = await c.newPage();
     await p.goto("/#/design");
-    const demo = p.locator(".server-switch-demo");
+    const demo = p.locator(".server-switch-demo:not([data-backend-demo])");
     await demo.scrollIntoViewIfNeeded();
     await expect(demo.locator("[data-server-demo]").first()).toBeVisible();
     // each state on its own (the page scrolls inside its own pane, so a picture of the whole chapter is clipped)

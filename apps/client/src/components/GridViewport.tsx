@@ -36,7 +36,7 @@ import {
 } from "../state/store";
 import { SectionView } from "./SectionView";
 import { WireLayers } from "./WireLayer";
-import { camera as viewport, FAR_ZOOM, publishCamera, publishPointer, toWorld } from "../state/camera";
+import { camera as viewport, FAR_ZOOM, paintsScaledLayersInFull, publishCamera, publishPointer, rasterStep, toWorld } from "../state/camera";
 import { publishGoal } from "../lib/viewAhead";
 import { isNight, onNight } from "@foundation/ui";
 import { TOP_BAR, floorInsets, getUi, useUi } from "../state/ui";
@@ -161,6 +161,8 @@ interface Rect {
  * alone, never the viewport: a mark on the viewport restyles every card under it. Written only when one flips.
  */
 const MOVING_REST_MS = 240;
+/** WebKit alone paints a scaled-down board in full: there it is painted at a step (camera.ts rasterStep) */
+const STEPS_RASTER = paintsScaledLayersInFull();
 let movingTimer = 0;
 let marked = { far: false, moving: false };
 function markLayers(el: HTMLElement, m: { far: boolean; moving: boolean }) {
@@ -225,21 +227,41 @@ export function GridViewport({ boardName }: { boardName?: string } = {}) {
   const camera = useMemo(() => new Spring2D(0, 0, presets.camera), []);
   const zoom = useMemo(() => new Spring(0.5, presets.camera), []);
   const holdCamera = useRef(false);
-  const applyCamera = useCallback(() => {
-    const el = worldRef.current;
-    if (el) {
-      el.style.transform = `translate3d(${camera.x.value}px, ${camera.y.value}px, 0) scale(${zoom.value})`;
-    }
-    const bg = bgRef.current;
-    if (bg) {
-      bg.uniforms.offsetX = camera.x.value;
-      bg.uniforms.offsetY = camera.y.value;
-      bg.uniforms.scale = zoom.value;
-    }
-    publishCamera(camera.x.value, camera.y.value, zoom.value, containerRef.current);
-    publishGoal(camera.x.goal, camera.y.goal, zoom.goal);
-    markCamera(containerRef.current, zoom.value);
-  }, [camera, zoom]);
+  /** the step the board is painted at (1 until it is drawn under 45 %) */
+  const raster = useRef(1);
+  const rasterRest = useRef(0);
+  const paintCamera = useCallback(
+    (moving: boolean) => {
+      if (holdCamera.current) return;
+      const el = worldRef.current;
+      if (el) {
+        // drawn small, the board is painted small: CSS zoom at a step, the transform for the rest (camera.ts rasterStep).
+        // A length in a zoomed element's own transform is zoomed too, so the offset is divided back
+        const q = STEPS_RASTER ? rasterStep(zoom.value, raster.current, moving) : 1;
+        if (q !== raster.current) {
+          raster.current = q;
+          el.style.zoom = q === 1 ? "" : String(q);
+        }
+        el.style.transform = q === 1 ? `translate3d(${camera.x.value}px, ${camera.y.value}px, 0) scale(${zoom.value})` : `translate3d(${camera.x.value / q}px, ${camera.y.value / q}px, 0) scale(${zoom.value / q})`;
+        // zoomed in past what it's painted at: it sharpens once the camera rests
+        clearTimeout(rasterRest.current);
+        if (moving && q < 1 && zoom.value > q) rasterRest.current = window.setTimeout(() => paintCamera(false), MOVING_REST_MS);
+      }
+      if (!moving) return;
+      const bg = bgRef.current;
+      if (bg) {
+        bg.uniforms.offsetX = camera.x.value;
+        bg.uniforms.offsetY = camera.y.value;
+        bg.uniforms.scale = zoom.value;
+      }
+      publishCamera(camera.x.value, camera.y.value, zoom.value, containerRef.current);
+      publishGoal(camera.x.goal, camera.y.goal, zoom.goal);
+      markCamera(containerRef.current, zoom.value);
+    },
+    [camera, zoom],
+  );
+  const applyCamera = useCallback(() => paintCamera(true), [paintCamera]);
+  useEffect(() => () => clearTimeout(rasterRest.current), []);
 
   // Publish one complete position to the grid and its video portals, never an intermediate X-only move.
   const setView = useCallback((x: number, y: number, scale = zoom.value) => {
@@ -956,8 +978,20 @@ export function GridViewport({ boardName }: { boardName?: string } = {}) {
   const getScale = useCallback(() => zoom.value, [zoom]);
 
   // far out or not, for the tool pill's tools for the place (shell/gridTools.ts): a render only when it crosses
+  // (setting the value it already has still runs this component once more before React lets go, so the crossing is
+  // told here: a press, which settles the zoom where it was, costs no render)
   const [far, setFar] = useState(() => zoom.goal < FAR_ZOOM);
-  useEffect(() => zoom.onChange((v: number) => setFar(v < FAR_ZOOM)), [zoom]);
+  const farNow = useRef(far);
+  useEffect(
+    () =>
+      zoom.onChange((v: number) => {
+        const next = v < FAR_ZOOM;
+        if (next === farNow.current) return;
+        farNow.current = next;
+        setFar(next);
+      }),
+    [zoom],
+  );
 
   const zoomAroundCenter = useCallback(
     (factor: number) => {

@@ -187,7 +187,7 @@ test("Flow wraps at 100 % and scrolls: its own bar, what is below, Ctrl + wheel,
   await expect(bar).toBeVisible();
   await expect(more).toBeVisible();
   await expect(more).toContainText(/\d+ more below/);
-  await expect(more).toContainText("Ctrl");
+  await expect(more).toContainText(process.platform === "darwin" ? "⌃" : "Ctrl"); // the key as this computer prints it (lib/keys.ts)
   await shot(ada, "03_flow-pinned-right-at-rest-night", card(ada, A));
 
   // Ctrl + wheel moves through the section and the grid does not zoom

@@ -8,7 +8,7 @@
  */
 
 import { test, expect, type Page, type BrowserContext } from "@playwright/test";
-import { CLIENT, FRAME, person, settle } from "./helpers";
+import { CLIENT, FRAME, openSectionTools, person, settle } from "./helpers";
 
 const SHOTS = "../../docs/evidence/2026-11-17_bottom-bar";
 let admin: Page;
@@ -242,7 +242,7 @@ test("a section's council: one silhouette at the section's right, by its Council
   await admin.keyboard.press("Escape");
 });
 
-test("the side menu's foot: the server a small pill right of Settings in its band, day and night left of you, in line with the Settings icon", async () => {
+test("the side menu's foot: the server a small pill right of Settings in its band, you in line with the Settings icon, day and night at the foot's right end", async () => {
   await admin.locator(".pane-fold").click();
   const pane = admin.locator(".side-pane");
   await expect(pane.locator('[data-server-where="pane"]')).toBeVisible();
@@ -257,10 +257,11 @@ test("the side menu's foot: the server a small pill right of Settings in its ban
   expect(Math.abs(pill.y + pill.height / 2 - (settings.y + settings.height / 2))).toBeLessThan(3);
   expect(pill.height).toBeLessThanOrEqual(24);
   expect(pill.x + pill.width).toBeLessThanOrEqual(paneBox.x + paneBox.width);
-  // the orb's left edge in line with the Settings icon
-  expect(Math.abs(orb.x - settings.x)).toBeLessThan(3);
-  // the orb is left of you
-  expect(orb.x + orb.width).toBeLessThanOrEqual(me.x);
+  // you and day and night (DESIGN, Side menu, 2026-11-18, Josh: "to the right of the profile button … on the other
+  // side"): your avatar's left edge on the Settings icon's, the orb at the foot's right end, 16 px in
+  expect(Math.abs(me.x - settings.x)).toBeLessThan(3);
+  expect(orb.x).toBeGreaterThanOrEqual(me.x + me.width);
+  expect(Math.abs(paneBox.x + paneBox.width - (orb.x + orb.width) - 16)).toBeLessThan(3);
   await admin.screenshot({ path: `${SHOTS}/06_side-menu-foot.png` });
   // pressed, its panel opens in the menu's own flow (2026-11-18): inside the menu, right above the band, on no glass
   await admin.locator('.side-pane [data-server-where="pane"] .server-switch-pill').click();
@@ -364,11 +365,18 @@ test("the tools: a terminal that runs a line for an admin, the change log, the f
   // files and the browser
   await admin.locator('[data-tool-open="files"]').click();
   await expect(pane.locator(".tool-files")).toBeVisible();
+  // the browser is a real one on the server's computer, drawn here (2026-11-27): opening the tool starts it
   await admin.locator('[data-tool-open="browser"]').click();
-  await pane.locator("[data-browser-addr]").fill(FRAME.replace(/^http:\/\//, ""));
-  await pane.locator("[data-browser-addr]").press("Enter");
-  await expect(pane.locator("[data-browser-frame]")).toBeVisible();
-  await admin.screenshot({ path: `${SHOTS}/11_browser.png` });
+  await expect(pane.locator(".tool-browser")).toBeVisible();
+  // is there a browser for the server to drive? (asking starts nothing)
+  if ((await ctx.request.post("/api/host-browser", { data: {} })).ok()) {
+    await expect(pane.locator(".tool-browser")).toHaveAttribute("data-browser-state", "open", { timeout: 60_000 });
+    await pane.locator("[data-browser-addr]").fill(FRAME.replace(/^http:\/\//, ""));
+    await pane.locator("[data-browser-addr]").press("Enter");
+    await expect(pane.locator("canvas[data-browser-painted]")).toBeVisible({ timeout: 30_000 });
+    await expect(pane.locator("iframe")).toHaveCount(0);
+    await admin.screenshot({ path: `${SHOTS}/11_browser.png` });
+  }
 
   // T3: the stand-in starts on a person's press, and its page opens here
   await admin.locator('[data-tool-open="t3"]').click();
@@ -392,11 +400,21 @@ test("the bar folds as a pane comes in from the right, and as the grid's council
   await admin.locator(".context-menu").getByRole("button", { name: /All agents/ }).click();
   await expect(admin.locator(".agents-pane")).toBeVisible();
   await settle(admin, 600);
-  const hud = await box(admin, "[data-hud] [data-hud-right]");
-  const pane = await box(admin, ".agents-pane");
-  expect(hud.x + hud.width).toBeLessThanOrEqual(pane.x);
-  const pill = await box(admin, "[data-tool-pill]");
-  expect(pill.x + pill.width).toBeLessThanOrEqual(hud.x);
+  // the whole row gives way together (DESIGN, Bottom bar · space for the whole row, 2026-12-14): at no width does the
+  // bar run under the pane or over itself
+  for (let w = 1140; w >= 960; w -= 20) {
+    await admin.setViewportSize({ width: w, height: 800 });
+    await settle(admin, 250);
+    const hud = await box(admin, "[data-hud] [data-hud-right]");
+    const pane = await box(admin, ".agents-pane");
+    const pill = await box(admin, "[data-tool-pill]");
+    const search = await box(admin, "[data-hud] .hud-search");
+    expect(hud.x + hud.width, `at ${w} px the bar's right end is clear of the pane`).toBeLessThanOrEqual(pane.x);
+    expect(pill.x + pill.width, `at ${w} px the pill is clear of the bar's right end`).toBeLessThanOrEqual(hud.x);
+    expect(search.x + search.width, `at ${w} px search is clear of the pill`).toBeLessThanOrEqual(pill.x);
+  }
+  await admin.setViewportSize({ width: 1000, height: 800 });
+  await settle(admin, 250);
   await admin.screenshot({ path: `${SHOTS}/16_bar-folded-for-a-pane.png` });
   await admin.locator("[data-hud-more]").click();
   await admin.locator(".context-menu").getByRole("button", { name: /Close the agents panel/ }).click();

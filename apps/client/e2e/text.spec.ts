@@ -14,7 +14,7 @@
  */
 
 import { test, expect, type Browser, type BrowserContext, type Page } from "@playwright/test";
-import { CLIENT, settle, waitLive } from "./helpers";
+import { CLIENT, openSectionTools, settle, waitLive } from "./helpers";
 
 const SHOTS = "../../docs/evidence/2026-12-04_text";
 
@@ -35,6 +35,8 @@ async function addTextFromTools(p: Page) {
   const tool = p.locator('.sec-tool[aria-label="Add a line of text"]').first();
   const sec = p.locator(".section-card").first();
   await sec.hover();
+  // a section's tools come out only from its menu, top right (2026-12-10, helpers.ts openSectionTools)
+  await openSectionTools(p, sec);
   if (await tool.isVisible().catch(() => false)) return tool.click();
   await p.locator("[data-sec-more]").first().click();
   await p.locator(".tool-sheet").getByText("Text", { exact: true }).click();
@@ -67,7 +69,7 @@ for (const scheme of ["dark", "light"] as const) {
     await a.locator(".chat-emoji-search").fill("rocket");
     await a.locator(".chat-emoji-cell").first().click();
     await expect(field).toHaveValue(/^Launch day \p{Extended_Pictographic}/u);
-    await field.press("End");
+    await field.press(process.platform === "darwin" ? "Meta+ArrowRight" : "End"); // a Mac's End does not move the caret
     await a.keyboard.type(" Q1");
     await a.keyboard.press("Enter");
     await expect(a.locator(".text-card .text-field")).toHaveCount(0);

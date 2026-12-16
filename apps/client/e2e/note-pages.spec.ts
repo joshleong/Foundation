@@ -168,6 +168,10 @@ test("every grid's notes are in Notes under their grid and section; one opens fu
   await ada.request.post(`${CLIENT}/api/boards/${grid}/tools/add_section`, { data: { name: "Motors" } });
   const r = await ada.request.post(`${CLIENT}/api/boards/${grid}/tools/add_note`, { data: { title: `Torque ${stamp}`, section: "Motors", markdown: "**12 Nm** at the hub" } });
   const id = ((await r.json()) as { result: { id: string } }).result.id;
+  // the server lists a grid's notes a beat (800 ms) after its edits settle (boards.ts scheduleIndex), and the menu
+  // reads the list when Notes is shown and then every 20 s (notes/gridNotes.ts): the page is opened once the note
+  // is in the server's list, so what is checked below is the menu's first read (this Mac opens the page sooner)
+  await expect.poll(async () => ((await (await ada.request.get(`${CLIENT}/api/notes`)).json()) as { grids: Record<string, { id: string }[]> }).grids[grid]?.some((n) => n.id === id) ?? false, { timeout: 8000 }).toBe(true);
   const a = await ada.newPage();
   await a.goto(`/?board=${grid}`);
   await waitLive(a);

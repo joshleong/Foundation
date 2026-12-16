@@ -725,7 +725,7 @@ const KIND_WORD: Record<string, string> = { note: "a note", table: "a table", ma
 const kindWord = (k: string) => KIND_WORD[k] ?? `a ${k} card`;
 const q = (s: unknown) => `“${clip(s, 60) || "untitled"}”`;
 /** what about a card counts as an edit of its settings (not where it sits, its size, its name or section) */
-const LAYOUT = new Set(["x", "y", "w", "h", "float", "bornAt", "name", "sectionId", "z"]);
+const LAYOUT = new Set(["x", "y", "w", "h", "float", "cell", "bornAt", "name", "sectionId", "z"]);
 function settingsChanged(a: Record<string, unknown>, b: Record<string, unknown>) {
   for (const k of new Set([...Object.keys(a), ...Object.keys(b)])) {
     if (LAYOUT.has(k)) continue;
@@ -823,8 +823,8 @@ function eventFromChange(l: Live, c: Change, live: ReturnType<typeof boardMaps> 
   } else if (c.t === "asks") askEvents(l, c, live);
 }
 
-/** where a card sits and how big it is, inside its section (a move to another section is card.move) */
-const PLACE = ["x", "y", "w", "h", "float"] as const;
+/** where a card sits and how big it is, inside its section (a move to another section is card.move); `cell` is its place in a Grid section */
+const PLACE = ["x", "y", "w", "h", "float", "cell"] as const;
 function placeChanged(a: Record<string, unknown>, b: Record<string, unknown>) {
   return PLACE.some((k) => JSON.stringify(a[k]) !== JSON.stringify(b[k]));
 }

@@ -83,8 +83,9 @@ test("what a person does with the band open is on it within seconds, and plays b
   await p.mouse.down();
   await p.mouse.move(x + 160, y, { steps: 12 });
   await p.mouse.up();
-  await expect.poll(async () => (await state(p)).notes[note].x, { timeout: 5000 }).not.toBe(before.x);
-  const after = (await state(p)).notes[note];
+  await expect.poll(async () => Math.abs((await drawnX()) - before.drawn), { timeout: 5000 }).toBeGreaterThan(40);
+  await settle(p, 500);
+  const after = { ...(await state(p)).notes[note], drawn: await drawnX() };
   await expect.poll(async () => (await mine("card.place", note)).length, { timeout: 8000 }).toBe(1);
   await settle(p, 600);
   await p.locator("[data-tl-band]").screenshot({ path: `${SHOTS}/01_band-with-edit-cell-and-drag-night.png` });
@@ -110,7 +111,7 @@ test("what a person does with the band open is on it within seconds, and plays b
   const head = () => p.evaluate(() => (window as unknown as { __timeline: { get(k: string): { head: { t: number | null } } | null } }).__timeline.get("grid")?.head.t ?? null);
   expect(await head()).toBeLessThan(placed);
   await expect.poll(pastX, { timeout: 8000 }).toBeLessThan(xAfter - 40);
-  expect(after.x - before.x).toBeGreaterThan(40);
+  expect(after.drawn - before.drawn).toBeGreaterThan(40);
   await p.keyboard.press("Escape");
   await context.close();
 });
@@ -134,6 +135,7 @@ test("a note being written is one box: its bar on its top edge, its toolbar on i
     await words.locator("p").hover();
     await settle(p, 500);
     const y0 = await firstLine();
+    const k = await slot.locator(".frame-card").evaluate((el) => el.getBoundingClientRect().width / (el as HTMLElement).offsetWidth);
     await words.locator("p").click();
     const card = slot.locator(".frame-card");
     const head = slot.locator(".frame-header");

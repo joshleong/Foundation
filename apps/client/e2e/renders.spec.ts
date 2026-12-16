@@ -81,16 +81,28 @@ test("renders per gesture: the whole-board layers stay still while one card chan
     await page.mouse.down();
     await page.mouse.up();
   });
+  // a note's bar comes with its selection (2026-12-09, App.css "A note's chrome comes with its selection"): the press
+  // above picked the note, so its bar is out now, and the drag takes the card by it (12 px into the card is its words)
+  const grip = (await page.locator(`[data-obj-id="${note}"] .frame-header`).boundingBox())!;
+  expect(grip, "the picked note's bar is out").toBeTruthy();
+  const placeOf = () => page.evaluate((i) => { const r = document.querySelector(`[data-obj-id="${i}"] .frame-card`)!.getBoundingClientRect(); return { x: r.x, y: r.y }; }, note);
+  const rest = await placeOf();
+  let carried = rest;
   await count("drag a card (60 moves)", async () => {
-    await page.mouse.move(bar.x + bar.width / 2, bar.y + 12);
+    await page.mouse.move(grip.x + grip.width / 2, grip.y + grip.height / 2);
     await page.waitForTimeout(250);
     await page.mouse.down();
     for (let i = 0; i < 60; i++) {
-      await page.mouse.move(bar.x + bar.width / 2 + Math.sin(i / 8) * 160, bar.y + 12 + Math.cos(i / 10) * 90);
+      // side to side and down, inside its section: carried up to the board's edge a card offers a new section there
+      // (lib/carry.ts), and that offer is the grid's to draw
+      await page.mouse.move(grip.x + grip.width / 2 + Math.sin(i / 8) * 160, grip.y + grip.height / 2 + (1 - Math.cos(i / 10)) * 90);
       await page.waitForTimeout(16);
+      if (i === 12) carried = await placeOf();
     }
     await page.mouse.up();
   });
+  // it was a drag: the card went with the pointer (160 px × sin(1.5) to the right by the 12th move)
+  expect(Math.hypot(carried.x - rest.x, carried.y - rest.y), "the card follows the pointer").toBeGreaterThan(60);
   const typed = await idOf("Notes A 3");
   await frame(typed);
   await noteMenuPick(page, page.locator(`[data-obj-id="${typed}"]`), /markdown/i);
@@ -148,5 +160,9 @@ test("renders per gesture: the whole-board layers stay still while one card chan
     expect(r.PortWires ?? 0, `PortWires renders on ${action}`).toBeLessThanOrEqual(action === "10 edits" ? 20 : 0);
   }
   expect(of("press").GridViewport ?? 0).toBeLessThanOrEqual(2);
-  for (const layer of ["WireLayer", "PortWires", "MapView"]) expect(of("press")[layer] ?? 0, `${layer} renders on a press`).toBe(0);
+  // a press that picks a card brings its wires forward (DESIGN §5.1 rule 7; 3659afa9, 2026-12-11: both wire layers
+  // read which card is picked, slices.ts pickedCardOf): one render each when the pick changes, two under StrictMode,
+  // and none of the map
+  for (const layer of ["WireLayer", "PortWires"]) expect(of("press")[layer] ?? 0, `${layer} renders on a press`).toBeLessThanOrEqual(2);
+  expect(of("press").MapView ?? 0, "MapView renders on a press").toBe(0);
 });

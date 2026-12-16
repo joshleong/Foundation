@@ -595,7 +595,9 @@ html[data-theme="room"] .window-controls:not(.f-day, .is-demo) .win-btn.is-close
   gap: var(--space-3);
   width: 100%;
   min-width: 0;
-  margin: calc(-1 * var(--space-2)) 0;
+  /* its padding is outside the foot's inset on the left too, so the avatar's edge stays on the Settings icon's
+     (DESIGN, Side menu, 2026-11-18) */
+  margin: calc(-1 * var(--space-2)) 0 calc(-1 * var(--space-2)) calc(-1 * var(--space-2));
   padding: var(--space-2);
   border: 0;
   border-radius: var(--radius-pane);

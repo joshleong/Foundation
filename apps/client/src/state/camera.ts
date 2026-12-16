@@ -18,6 +18,40 @@ export interface Camera {
 /** below this zoom the board is drawn small: a wire's pulse rests (GridViewport markCamera, shell.css) */
 export const FAR_ZOOM = 0.35;
 
+/**
+ * The resolution the board is painted at when it is drawn small (plan webkit-frames, 2026-12-07). A scaled-down
+ * layer is still painted at full size: fitted at 18 % on a Retina screen, a studio's sections were some thirty times
+ * the pixels shown, and WebKit (the Mac app's engine) dropped to 40–50 fps painting them as they came into view.
+ * So the board's zoom is split in two: CSS `zoom` at one of these steps, which paints at that size, and the
+ * transform's scale for the rest (GridViewport paintCamera).
+ *
+ * At rest the step is never below the zoom (the board is never left painted smaller than shown), and it falls only
+ * once the zoom is under 45 % of it: a step is a layout and a repaint of the whole board (~240 ms on a studio in
+ * WebKit), and a zoom resting near a boundary must not flip it back and forth. While the camera moves the step
+ * rises only when the board would be shown at more than twice what it is painted at: zooming in, the board is
+ * soft for a moment and sharpens when the camera rests, as a map does, and the gesture keeps its frames. At 50 %
+ * and above it is 1, and nothing differs from before.
+ */
+export const RASTER_STEPS = [1, 0.5, 0.25, 0.125] as const;
+const RASTER_FALL = 0.45;
+const RASTER_SOFT = 2;
+export function rasterStep(scale: number, current: number, moving = false): number {
+  let step = current;
+  // up: the smallest step that still covers the zoom
+  if (scale > step * (moving ? RASTER_SOFT : 1)) step = [...RASTER_STEPS].reverse().find((s) => s >= scale) ?? 1;
+  // down: a step at a time, while the zoom is well under the next one
+  for (const s of RASTER_STEPS) if (s < step && scale < step * RASTER_FALL && s >= scale) step = s;
+  return step;
+}
+
+/**
+ * Only WebKit needs the step: Chromium already paints a scaled-down layer at the size it's shown, and a step there
+ * is a layout it has no use for (an 80 ms frame in a pinch, measured 2026-12-07). WebKit is the Mac app and Safari.
+ */
+export function paintsScaledLayersInFull(ua: string = typeof navigator === "undefined" ? "" : navigator.userAgent): boolean {
+  return /AppleWebKit\//.test(ua) && !/Chrome\/|Chromium\/|Edg\//.test(ua);
+}
+
 export const camera: Camera = { x: 0, y: 0, scale: 0.5, left: 0, top: 0, width: 0, height: 0 };
 const camListeners = new Set<(c: Camera) => void>();
 

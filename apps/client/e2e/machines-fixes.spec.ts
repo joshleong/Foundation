@@ -175,17 +175,33 @@ test("the in-use ring is the well's: inside the section, 2 px at any zoom, day a
         await frameSection(page, card);
         await settle(page, 1500);
         if (label === "card-among-others") {
-          await page.locator(`[data-obj-id="${card}"] .machine-head .machine-engine`).click();
+          // the head was redrawn (DESIGN.md, Machine card: "The head, redrawn"; a5a05b50): the title row carries the
+          // machine's name, and a press on it is a press on the card
+          await page.locator(`[data-obj-id="${card}"] .machine-title-row .machine-title`).click();
           await settle(page, 400);
           const picked = await ringOf(page, card);
           expect(picked.cardActive, `${time}: a press on the card selects it`).toBe(true);
-          expect(picked.cardShadow, `${time}: and it wears the selection ring`).toMatch(/0px 0px 0px 2\.5px/);
+          // a picked card lifts off the paper instead of wearing a line (2026-12-11, 1ae3a80c; App.css "interaction
+          // context": --shadow-picked). Each token is read as the browser resolves it, on a probe beside the card
+          const [pickedShadow, cardShadow] = await page.evaluate((id) => {
+            const slot = document.querySelector<HTMLElement>(`[data-obj-id="${id}"]`)!;
+            return ["--shadow-picked", "--shadow-card"].map((t) => {
+              const probe = document.createElement("div");
+              probe.style.boxShadow = `var(${t})`;
+              slot.appendChild(probe);
+              const v = getComputedStyle(probe).boxShadow;
+              probe.remove();
+              return v;
+            });
+          }, card);
+          expect(pickedShadow, "the picked shadow is its own").not.toBe(cardShadow);
+          expect(picked.cardShadow, `${time}: and it wears the picked card's lift`).toBe(pickedShadow);
           await clickWell(page, card);
           await expect(page.locator(`[data-obj-id="${card}"] .machine-keys`)).toHaveCount(1);
           await settle(page, 500);
           const typing = await ringOf(page, card);
           expect(typing.shown).toBe(true);
-          expect(typing.cardShadow, `${time}: one ring: the selection ring stands down while the machine has the keys`).not.toMatch(/0px 0px 0px 2\.5px/);
+          expect(typing.cardShadow, `${time}: one ring: the card's selection stands down while the machine has the keys`).toBe(cardShadow);
           await page.keyboard.press("Escape");
           await page.keyboard.press("Escape");
           await page.mouse.click(8, 500);
