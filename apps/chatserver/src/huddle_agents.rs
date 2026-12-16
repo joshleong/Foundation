@@ -48,6 +48,23 @@ pub(super) async fn manage(st: &St, seat: &Seat, m: &Value) -> Result<()> {
     .await?;
     let Some((DbJson(mut helpers), DbJson(mut lines))) = row else { return Ok(()) };
     if m["t"] == "agent-stop" {
+        // A second sender already cancelled a pending restore when joining. A review host
+        // can also stop directly. Retire its request before notifying the room.
+        if seat.review {
+            sqlx::query(
+                "update grid_huddles set peers=jsonb_set(peers, array[
+                    (select (n-1)::text from jsonb_array_elements(peers) with ordinality as x(p,n)
+                     where p->>'owner'=$4), 'restore_review'], 'false'::jsonb)
+                 where board_id=$1 and epoch=$2 and portal=$3
+                   and peers @> jsonb_build_array(jsonb_build_object('owner',$4::text,'restore_review',true))",
+            )
+            .bind(&room.board)
+            .bind(&room.epoch)
+            .bind(&room.portal)
+            .bind(&seat.owner)
+            .execute(&mut *tx)
+            .await?;
+        }
         return commit_events(st, tx, vec![room.packet(json!({"t":"agent-hush"}), None)]).await;
     }
     let Some(name) = m["name"].as_str() else { return Ok(()) };

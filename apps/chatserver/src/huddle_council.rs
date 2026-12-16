@@ -255,6 +255,10 @@ fn place_card(
     Some((id, t.encode_update_v1()))
 }
 
+pub(super) fn greeting(name: &str) -> String {
+    format!("I’m {name}. Say my name first to ask a question or create a note, checklist or table.")
+}
+
 type Current = (DbJson<Vec<Value>>, DbJson<Vec<Value>>);
 pub(super) async fn turn(st: &St, seat: &Seat, m: &Value) -> Result<()> {
     let room = &seat.room;
@@ -319,9 +323,7 @@ pub(super) async fn turn(st: &St, seat: &Seat, m: &Value) -> Result<()> {
             &mut lines,
             &mut events,
             name,
-            &format!(
-                "I’m {name}. Say my name first to ask a question or create a note, checklist or table."
-            ),
+            &greeting(name),
         );
     } else {
         let Some(member) = helpers.iter().find(|a| {

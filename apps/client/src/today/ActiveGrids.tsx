@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { api } from "../lib/api";
 import { plainPress } from "../lib/goPlace";
 import { placeHref } from "./noticesLogic";
@@ -11,6 +11,7 @@ type Replay = (board: string, portal: string, review: Review) => void;
 type ActiveGrid = {
   board: string; name: string; portal: string; huddles: number; devices: number; agents: number;
   review?: Review; previousReview?: Review;
+  restore?: { id: string; pending: boolean };
 };
 type Snapshot = ActiveGrid[] | "loading" | "unavailable";
 
@@ -81,8 +82,72 @@ function ReviewButton({ grid, replay }: { grid: ActiveGrid; replay?: Replay }) {
   </button>;
 }
 
-export function ActiveGridsPanel({ grids, onOpen, onReplay }: {
-  grids: Snapshot; onOpen?(board: string, portal: string): void; onReplay?: Replay;
+type Restore = (board: string, portal: string, id: string) => Promise<void>;
+
+export const restoreReview: Restore = async (board, portal, id) => {
+  const result = await api<{ pending: boolean }>("/api/grids/" + encodeURIComponent(board) + "/restore-review", {
+    method: "POST", json: { portal, request_id: id }, signal: AbortSignal.timeout(10_000),
+  });
+  if (!result.pending) throw new Error("The review changed.");
+};
+
+function RestoreCouncil({ board, portal, name, offer, restore }: {
+  board: string; portal: string; name: string; offer: NonNullable<ActiveGrid["restore"]>; restore: Restore;
+}) {
+  const [phase, setPhase] = useState<"idle" | "confirm" | "sending" | "failed">("idle");
+  const [accepted, setAccepted] = useState<typeof offer>();
+  const button = useRef<HTMLButtonElement>(null);
+  const pending = offer.pending || accepted === offer;
+  const sending = phase === "sending";
+  const open = !pending && phase !== "idle";
+  function cancel() {
+    setPhase("idle");
+    button.current?.focus();
+  }
+  async function confirm() {
+    if (sending || pending) return;
+    setPhase("sending");
+    try {
+      await restore(board, portal, offer.id);
+      // The next poll owns the status. A participant joining can cancel the request.
+      setAccepted(offer);
+      setPhase("idle");
+    } catch {
+      setPhase("failed");
+    }
+  }
+  const action = pending ? "Waiting for host" : "Restore Council";
+  return <div onKeyDown={event => {
+    if (open && !sending && event.key === "Escape") {
+      event.stopPropagation();
+      cancel();
+    }
+  }}>
+    <button ref={button} type="button" className="today-replay today-restore" disabled={pending || sending}
+      aria-expanded={open} aria-label={action + " in " + name} onClick={() => open ? cancel() : setPhase("confirm")}>
+      <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor"
+        strokeWidth="1.35" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+        <path d="M2.25 7a5.8 5.8 0 1 1 1 4.5M2.25 3v4h4" />
+      </svg>
+      <span className="today-replay-work" role="status">
+        <strong>{action}</strong>{pending && <span>Next connection</span>}
+      </span>
+    </button>
+    {open && <div className="today-restore-confirm" role="group" aria-label={"Restore Council in " + name}>
+      <p>The host will retry missing invitations within four minutes. If anyone joins first, the request is canceled.</p>
+      {phase === "failed" && <p role="alert">Couldn’t confirm. Check the live list before trying again.</p>}
+      <div>
+        <button type="button" className="f-pill" disabled={sending} onClick={cancel}>Cancel</button>
+        <button type="button" className="f-pill is-primary" disabled={sending} onClick={() => void confirm()}>
+          {sending ? "Requesting…" : "Invite again"}
+        </button>
+      </div>
+    </div>}
+  </div>;
+}
+
+export function ActiveGridsPanel({ grids, onOpen, onReplay, onRestore }: {
+  grids: Snapshot; onOpen?(board: string, portal: string): void; onReplay?: Replay; onRestore?: Restore;
 }) {
   return (
     <section className="today-group today-active" aria-label="Active Grids">
@@ -119,6 +184,8 @@ export function ActiveGridsPanel({ grids, onOpen, onReplay }: {
               <span className="today-card-more" aria-hidden>›</span>
             </a>
             <ReviewButton grid={grid} replay={onReplay} />
+            {grid.restore?.id && onRestore && <RestoreCouncil key={grid.restore.id} board={board} portal={portal}
+              name={name} offer={grid.restore} restore={onRestore} />}
           </div>;
         })}
     </section>

@@ -14,6 +14,9 @@ mod agents;
 mod council_turn;
 #[path = "huddle_history.rs"]
 pub mod history;
+#[path = "huddle_restore.rs"]
+pub mod restore;
+pub(super) use restore::restore_offer;
 
 const MAX_FRAME: usize = 128 * 1024;
 pub(super) const EXPIRED_MS: i64 = 75_000;
@@ -75,6 +78,10 @@ struct Peer {
     #[serde(default)]
     owner: String,
     binding: Option<String>,
+    // Private, per review peer. Absent before the owner's request, true until renewal,
+    // false if another sender joined in the meantime and retired this request.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    restore_review: Option<bool>,
     seen: i64,
     position: Option<Value>,
     share: Option<String>,
@@ -357,7 +364,7 @@ fn grid_update(doc: &Doc, portal: &str, mut state: Value, now: i64) -> Option<Ve
 }
 
 enum Change {
-    Join(Peer),
+    Join(Peer, User),
     State { sending: bool, muted: bool, cam_off: bool },
     Share(Option<String>),
     OptOut(bool),
@@ -421,15 +428,17 @@ async fn change(st: &St, room: &Room, owner: &str, op: Change) -> Result<Roster>
     }
     let closing = matches!(op, Change::Leave | Change::Reap);
     match op {
-        Change::Join(peer) => {
+        Change::Join(peer, user) => {
             if let Some((old_owner, id)) = roster.take_over(&peer) {
-                if let Some(socket) = st.grids.huddles.lock().expect("huddles").get_mut(owner) {
-                    socket.peer = id.clone();
-                }
                 let mut replace = room.packet(json!({"t":"replaced"}), None);
                 replace["owner"] = json!(old_owner);
                 replace["to"] = json!(id);
                 events.push(replace);
+                let restored = peer.wire["reviewHost"] == true &&
+                    restore::renew(&mut tx, room, &mut roster, &peer, &user, &mut events).await?;
+                if let Some(socket) = st.grids.huddles.lock().expect("huddles").get_mut(owner) {
+                    socket.peer = if restored { peer.id().to_owned() } else { id };
+                }
             } else {
                 if roster.peers.len() >= MAX_PEERS {
                     return Err(forbidden("This huddle is full."));
@@ -471,6 +480,13 @@ async fn change(st: &St, room: &Room, owner: &str, op: Change) -> Result<Roster>
                     }
                 }
                 _ => {}
+            }
+        }
+    }
+    if roster.peers.iter().filter(|p| p.sending()).nth(1).is_some() {
+        for peer in &mut roster.peers.0 {
+            if peer.restore_review == Some(true) {
+                peer.restore_review = Some(false);
             }
         }
     }
@@ -714,11 +730,12 @@ async fn connected(st: &St, seat: &mut Seat, ws: &mut WebSocket, mut rx: mpsc::R
             },
             owner: seat.owner.clone(),
             binding: seat.binding.clone(),
+            restore_review: None,
             seen: now_ms(),
             position: None,
             share: None,
         };
-        match change(st, &seat.room, &seat.owner, Change::Join(peer)).await {
+        match change(st, &seat.room, &seat.owner, Change::Join(peer, seat.user.clone())).await {
             Err(Error::Http(StatusCode::NOT_FOUND, _)) if retry < 4 => {
                 retry += 1;
                 tokio::time::sleep(std::time::Duration::from_millis(150)).await;
@@ -969,6 +986,7 @@ mod tests {
             wire: json!({"id":id,"sending":true,"userId":"u1","name":"Kai"}),
             owner: id.to_string(),
             binding: Some(binding.to_string()),
+            restore_review: None,
             seen: 25,
             position: None,
             share: None,

@@ -163,3 +163,165 @@ async fn today_links_only_the_latest_replayable_save_of_the_featured_call() {
     expected[0].as_object_mut().unwrap().remove("previousReview");
     assert_eq!(active(&one, &member).await, expected);
 }
+
+const RESTORE: &str = "/api/grids/company/restore-review";
+
+async fn review_host(base: &str, who: &Who) -> (Sock, Value) {
+    let url = address(base, ROOM, &ticket(base, who, ROOM).await, true);
+    let url = format!("{url}&review=1&instance=335b3620-6cde-4470-8857-183e9bfea476");
+    let (mut ws, _) = tokio_tungstenite::connect_async(url).await.expect("review host");
+    let welcome = event(&mut ws, "welcome").await;
+    assert!(welcome["you"].is_string() && welcome["rotateAfterMs"].is_number());
+    (ws, welcome)
+}
+
+#[tokio::test]
+async fn restore_review_on_renewal_keeps_the_session_and_only_adds_missing_seats() {
+    let Some(db) = fresh_db().await else { return };
+    let one = instance(&db).await;
+    let two = instance(&db).await;
+    let host = sign_in(&one, "ada@formindustries.co", "Ada").await;
+    let desktop = sign_in(&two, "ada@formindustries.co", "Ada").await;
+    let _grid = place_cards(&one, &host).await;
+    let mut invites = Vec::new();
+    for name in ["Rowan", "Lee", "Mira"] {
+        let add = json!({"place":"*", "agent":"claude", "role":"reviewer", "alias":name, "request_id":name});
+        let (code, added) = call("POST", &one, "/api/boards/company/agents", &host, Some(add)).await;
+        assert_eq!(code, 200, "{added}");
+        invites.push(json!({"t":"invite-council", "board":"company", "request_id":format!("invite-{name}"),
+            "council":{"place":"*", "seatId":added["seat"]["id"]}}));
+    }
+    let (mut original, first) = review_host(&one, &host).await;
+    for invite in &invites[..2] {
+        say(&mut original, invite.clone()).await;
+        event(&mut original, "line").await;
+        assert!(active(&two, &desktop).await[0]["restore"]["id"].is_string());
+    }
+    let before = call("GET", &one, DETAILS, &host, None).await.1;
+    let session = &before["sessions"][0];
+    assert!(session["id"].is_string());
+    assert_eq!(session["lines"].as_array().unwrap().len(), 2);
+
+    // A retry from another instance cannot schedule a second rotation.
+    let id = active(&two, &desktop).await[0]["restore"]["id"].clone();
+    let body = json!({"portal":ROOM, "request_id":id});
+    let (a, b) = tokio::join!(
+        call("POST", &one, RESTORE, &desktop, Some(body.clone())),
+        call("POST", &two, RESTORE, &desktop, Some(body.clone()))
+    );
+    assert_eq!(a, (200, json!({"pending":true})));
+    assert_eq!(b, a);
+    assert_eq!(active(&one, &desktop).await[0]["restore"], json!({"id":id, "pending":true}));
+    assert_eq!(call("GET", &two, DETAILS, &desktop, None).await.1, before);
+
+    let (mut next, fresh) = review_host(&two, &host).await;
+    assert_ne!(fresh["you"], first["you"]);
+    assert_eq!(fresh["resumed"], false);
+    assert_eq!(chat_until(&mut original, 3500, |_| false).await, Err(true));
+    let retained = event(&mut next, "agents").await;
+    for (i, invite) in invites[..2].iter().enumerate() {
+        let seat = &retained["agents"][i];
+        assert_eq!(seat["hostPeer"], fresh["you"]);
+        assert_eq!(seat["invitation"], invite["request_id"]);
+        assert_eq!(seat["council"], invite["council"]);
+    }
+    let offered = active(&one, &desktop).await;
+    assert_ne!(offered[0]["restore"]["id"].as_str().unwrap(), id.as_str().unwrap());
+    assert_eq!(call("POST", &one, RESTORE, &desktop, Some(body)).await.0, 409);
+
+    // Older hosts resend the original invitation IDs only after a fresh welcome.
+    for invite in invites {
+        say(&mut next, invite).await;
+    }
+    assert_eq!(event(&mut next, "agents").await["agents"].as_array().unwrap().len(), 3);
+    let third = event(&mut next, "line").await;
+    assert_eq!(third["line"]["speaker"], "Mira");
+    assert!(active(&two, &desktop).await[0].get("restore").is_none());
+    let (_socket, normal) = review_host(&one, &host).await;
+    assert_eq!(normal["you"], fresh["you"]);
+    assert_eq!(normal["resumed"], true);
+    let after = call("GET", &two, DETAILS, &desktop, None).await.1;
+    assert_eq!(after["sessions"][0]["id"], session["id"]);
+    assert_eq!(after["sessions"][0]["lines"], json!([session["lines"][0], session["lines"][1], third["line"]]));
+}
+
+#[tokio::test]
+async fn restore_review_requires_the_owner_and_a_quiet_room_until_renewal() {
+    let Some(db) = fresh_db().await else { return };
+    let one = instance(&db).await;
+    let host = sign_in(&one, "ada@formindustries.co", "Ada").await;
+    let boss = sign_in(&one, "boss@formindustries.co", "Boss").await;
+    let kai = sign_in(&one, "kai@formindustries.co", "Kai").await;
+    let _grid = place_cards(&one, &host).await;
+    let (mut original, first) = review_host(&one, &host).await;
+    let today = active(&one, &host).await;
+    let id = today[0]["restore"]["id"].as_str().unwrap();
+    assert_ne!(id, first["you"].as_str().unwrap());
+    let request = |portal: &str| Some(json!({"portal":portal, "request_id":id}));
+    for other in [&boss, &kai] {
+        assert!(active(&one, other).await[0].get("restore").is_none());
+        assert_eq!(call("POST", &one, RESTORE, other, request(ROOM)).await.0, 409);
+    }
+    let role = json!({"userId":kai.id, "role":"viewer"});
+    assert_eq!(call("POST", &one, "/api/boards/company/people", &boss, Some(role)).await.0, 200);
+    assert!(active(&one, &kai).await[0].get("restore").is_none());
+    assert_eq!(call("POST", &one, RESTORE, &kai, request(ROOM)).await.0, 403);
+    assert_eq!(call("POST", &one, RESTORE, &host, request("pnl_other")).await.0, 409);
+    assert_eq!(active(&one, &host).await, today);
+
+    assert_eq!(call("POST", &one, RESTORE, &host, request(ROOM)).await.0, 200);
+    let (mut guest, _) = join(&one, &boss, ROOM, true).await;
+    event(&mut original, "peer-joined").await;
+    assert!(active(&one, &host).await[0].get("restore").is_none());
+    assert_eq!(call("POST", &one, RESTORE, &host, request(ROOM)).await.0, 409);
+    say(&mut guest, json!({"t":"leave"})).await;
+    event(&mut original, "peer-left").await;
+    assert!(active(&one, &host).await[0].get("restore").is_none());
+    assert_eq!(call("POST", &one, RESTORE, &host, request(ROOM)).await.0, 409, "a retry cannot undo cancellation");
+    let (_next, normal) = review_host(&one, &host).await;
+    assert_eq!(normal["you"], first["you"]);
+    assert_eq!(normal["resumed"], true);
+}
+
+#[tokio::test]
+async fn restore_review_rechecks_the_transcript_at_renewal() {
+    let Some(db) = fresh_db().await else { return };
+    let one = instance(&db).await;
+    let host = sign_in(&one, "ada@formindustries.co", "Ada").await;
+    let _grid = place_cards(&one, &host).await;
+    let (mut original, first) = review_host(&one, &host).await;
+    let id = active(&one, &host).await[0]["restore"]["id"].clone();
+    let body = json!({"portal":ROOM, "request_id":id});
+    assert_eq!(call("POST", &one, RESTORE, &host, Some(body.clone())).await.0, 200);
+    say(&mut original, json!({"t":"line", "text":"Check the mount"})).await;
+    let note = event(&mut original, "line").await;
+    assert!(active(&one, &host).await[0].get("restore").is_none());
+    assert_eq!(call("POST", &one, RESTORE, &host, Some(body)).await.0, 409);
+    let (_next, normal) = review_host(&one, &host).await;
+    assert_eq!(normal["you"], first["you"]);
+    assert_eq!(normal["resumed"], true);
+    let details = call("GET", &one, DETAILS, &host, None).await.1;
+    assert_eq!(details["sessions"][0]["lines"], json!([note["line"]]));
+}
+
+#[tokio::test]
+async fn restore_review_is_retired_by_stop_before_the_next_handoff() {
+    let Some(db) = fresh_db().await else { return };
+    let one = instance(&db).await;
+    let host = sign_in(&one, "ada@formindustries.co", "Ada").await;
+    let _grid = place_cards(&one, &host).await;
+    // A passive window can precede the review peer in the roster.
+    let (mut watcher, _) = join(&one, &host, ROOM, false).await;
+    let (mut original, first) = review_host(&one, &host).await;
+    let id = active(&one, &host).await[0]["restore"]["id"].clone();
+    let body = json!({"portal":ROOM, "request_id":id});
+    assert_eq!(call("POST", &one, RESTORE, &host, Some(body.clone())).await.0, 200);
+    assert_eq!(active(&one, &host).await[0]["restore"]["pending"], true);
+    say(&mut original, json!({"t":"agent-stop"})).await;
+    event(&mut watcher, "agent-hush").await;
+    assert!(active(&one, &host).await[0].get("restore").is_none());
+    assert_eq!(call("POST", &one, RESTORE, &host, Some(body)).await.0, 409);
+    let (_next, normal) = review_host(&one, &host).await;
+    assert_eq!(normal["you"], first["you"]);
+    assert_eq!(normal["resumed"], true);
+}

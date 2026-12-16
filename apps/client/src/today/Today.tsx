@@ -31,7 +31,7 @@ import { unseenCount } from "../chat/notifyLogic";
 import { setListFolded } from "../chat/pins";
 import { restOf } from "../chat/logic";
 import { NoticeList, placeHref, todayNotices, type TodayNotice } from "./TodayNotices";
-import { ActiveGridsPanel, useActiveGrids } from "./ActiveGrids";
+import { ActiveGridsPanel, restoreReview, useActiveGrids } from "./ActiveGrids";
 import "./today.css";
 
 // ---------- the Shiba ----------
@@ -499,7 +499,7 @@ export function Today({ user }: { user: UserInfo }) {
         <h2 className="today-panel-title">Today</h2>
         {shared ? (
           <>
-            {caps.activeGrids && <ActiveGridsPanel grids={active} onOpen={goToPlace} onReplay={replayActiveReview} />}
+            {caps.activeGrids && <ActiveGridsPanel grids={active} onOpen={goToPlace} onReplay={replayActiveReview} onRestore={restoreReview} />}
             {listed && <NoticeList {...inbox} empty="No new mentions or direct messages." />}
           </>
         ) : (

@@ -189,12 +189,14 @@ function TodayDemo() {
         {/* the panel's tabs (2026-12-03): Overview, then Company (a super admin sets the goals and keeps the list of
             super admins), Todos (yours, and the ones given you; a super admin assigns), My goals (each may link a note),
             Notifications, Apps. Press a tab: the actions here change nothing */}
-        <ActiveGridsPanel grids={[
+        <ActiveGridsPanel onRestore={async () => {}} grids={[
           { board: "studio", name: "Heat exchangers", portal: "pnl_review", huddles: 2, devices: 3, agents: 4,
             review: { id: "recap_demo", at: Date.now() - 600000, savedAt: Date.now() - 540000, replies: 4, cards: 2 } },
           { board: "samples", name: "Material samples", portal: "pnl_samples", huddles: 1, devices: 1, agents: 2,
+            restore: { id: "restore_sample", pending: false },
             previousReview: { id: "recap_earlier", at: Date.now() - 90060000, savedAt: Date.now() - 90000000, replies: 8, cards: 3 } },
-          { board: "layout", name: "Studio layout", portal: "pnl_layout", huddles: 1, devices: 2, agents: 0 },
+          { board: "layout", name: "Studio layout", portal: "pnl_layout", huddles: 1, devices: 1, agents: 0,
+            restore: { id: "restore_wait", pending: true } },
         ]} />
         <div data-design-today-panel>
           <TodayPanel data={SAMPLE_PANEL} actions={DEMO_ACTIONS} initialTab="today" />

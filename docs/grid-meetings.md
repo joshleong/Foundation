@@ -58,6 +58,12 @@ Run `node scripts/review-host.mjs <private-manifest.json> --run` on the host. On
 
 The standalone review host uses the prepared brief and selected rows from the manifest. Live section excerpts apply to seats invited from the desktop. The review publishes labelled model drafts in that conversation and saves the generated discussion to the Grid. The requesting account and server administrators can access the restricted Grid. The host never acquires a camera or microphone. Someone joining under that account may request a note, checklist or table. After an interruption, keep the private manifest and its adjacent `.round-*` files together. These files contain opaque line IDs. The host checks the live room and saved history before retrying delivery. An ambiguous write stops that round. Give the manifest an ISO `startedAt` to keep the original schedule across restarts. To end early create a file with `.stop` appended to the manifest path. The host leaves and signs out its session at the deadline. The host computer must stay awake. The host watches for the same seat confirmations as a desktop. Scheduled prompts wait for the handoff and a confirmed Council roster. A timed-out prompt with uncertain delivery is never resubmitted automatically.
 
+#### Recover missing Council members
+
+If the host reconnects after an outage and some members are missing, open **Today** with the same account. In **Active Grids**, check the Grid name and agent count. Choose **Restore Council** then **Invite again**. Leave the original host running. **Waiting for host** lasts until its next connection, normally within four minutes. Check the count again. An existing member keeps their seat and opening greeting. The retry leaves the timeline intact and sends no messages to people.
+
+The control only appears for an editor who owns the running review, with a single sending device, fewer than three agents and no discussion beyond their opening greetings. It can also appear when the original roster has only one or two members. The host can only retry the invitations it already had. If someone joins, starts a discussion or stops the agents first, the request lapses. A stopped host cannot be restored from Today.
+
 ## Form Industries team section
 
 Choose **Meetings** in Form Industries ChatForm or open [Form Industries / Meetings](https://foundation-chatserver.vercel.app/grid/company/meetings). Sign in with your company Google account. The web page shows the shared section, including its discussion and team transcript. The rest of your Grid stays in Foundation.

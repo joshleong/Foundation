@@ -162,6 +162,7 @@ pub fn app(st: St) -> Router {
         .route("/api/grids/archived", get(grids::archived))
         .route("/api/grids/active", get(grids::active_grids::list))
         .route("/api/grids/{board}/huddle-history", get(grids::huddles::history::list).post(grids::huddles::history::save))
+        .route("/api/grids/{board}/restore-review", post(grids::huddles::restore::request))
         .route("/sync/{board}", get(grids::upgrade))
         .route("/huddle/{board}/{id}", get(grids::huddles::upgrade))
         .route("/api/huddles/{id}", get(grids::huddles::details))
