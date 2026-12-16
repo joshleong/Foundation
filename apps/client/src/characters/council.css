@@ -301,7 +301,8 @@
 }
 
 /* ---------- over each head: one bar (2026-11-24, Josh: "one unified bar above the agent's head") ----------
-   Opaque paper, a hairline and the lift shadow, never glass; over the stage canvas (z 2) and every figure */
+   Quiet glass since 2026-12-15 (Josh: "all the agent council ui should be glass morphism and more transparent for the
+   backs"): the paper half through, blurred, a glass edge and a soft pill shade; over the stage canvas (z 2) and every figure */
 /* 2026-12-10 (Josh: "move his tag to the top right of his head"): the tag stands on the head's top right, its left edge
    56 % across the figure and its foot 30 px down into the window the figure shows through (where a bust's crown is), so it
    reads as worn, not floating. A helper facing its lead wears it mirrored, on the top left (Council.tsx TAG_AT) */
@@ -313,13 +314,61 @@
   bottom: calc(var(--crop-h) - 30px * var(--council-scale, 1));
   display: flex;
   justify-content: flex-start;
-  animation: council-marks-in var(--dur-pane) var(--ease-out-soft) both;
+  animation: council-marks-in var(--dur-pane) var(--ease-out-soft) backwards;
+  /* backwards, never both: a held fade keeps the head a group of its own, and the glass in it then blurs nothing behind */
   animation-delay: calc(var(--i) * 55ms + 260ms);
 }
 .council-seat.is-facing-left .council-head {
   left: auto;
   right: calc(var(--fig-w) * 0.56);
   justify-content: flex-end;
+}
+/* 2026-12-15 (Josh: "place them right above the heads of the agent avatars"): an agent on its own wears its tag centred
+   right over its head, its foot just inside the top of the window the figure shows through, and its thoughts stacked
+   centred over the tag. The head is a zero-wide column at the figure's middle, so whatever it holds spreads evenly both
+   ways; where that would run under a bar or a pane, the whole head steps clear (Council.tsx clearOf) */
+.council-head.is-centred {
+  left: 50%;
+  width: 0;
+  justify-content: center;
+  bottom: calc(var(--crop-h) - 18px * var(--council-scale, 1));
+}
+.council-head.is-centred > * {
+  flex: none;
+}
+.council-head.is-centred .council-bar-wrap {
+  align-items: center;
+}
+.council-head.is-centred .thought-chain {
+  left: 50%;
+  translate: -50% 0;
+  align-items: center;
+}
+.council-head.is-centred .thought {
+  transform-origin: 50% 100%;
+}
+.council-head.is-centred .thought-history-row {
+  align-self: center;
+}
+.council-head.is-centred .thought.is-newest::before {
+  left: calc(50% - 4px);
+}
+.council-head.is-centred .thought.is-newest::after {
+  left: calc(50% - 2px);
+  bottom: -14px;
+}
+/* pressed at rest, the line opens from where the pill's left edge stood; at work it hangs centred under the tag */
+.council-head.is-centred .council-bar-wrap.is-saying.is-morph {
+  left: calc(var(--pill-w, 0px) / -2);
+}
+.council-head.is-centred .council-bar-wrap.is-saying:not(.is-morph) {
+  left: 0;
+  translate: -50% 0;
+}
+/* what moved to keep clear glides there rather than jumping (Council.tsx sets the translate) */
+.council-head,
+.council-tools {
+  transition: translate var(--dur-pane) var(--ease-out-soft);
 }
 @keyframes council-marks-in {
   from {
@@ -332,10 +381,12 @@
   align-items: center;
   max-width: 300px;
   border-radius: var(--radius-pill);
-  background: var(--color-raise);
+  background: var(--glass-fill-quiet);
+  -webkit-backdrop-filter: var(--glass-blur);
+  backdrop-filter: var(--glass-blur);
   box-shadow:
-    var(--shadow-lift),
-    0 0 0 1px var(--color-line);
+    var(--shadow-pill),
+    0 0 0 1px var(--glass-edge);
   color: var(--color-frost);
   overflow: hidden;
 }
@@ -345,7 +396,7 @@
 }
 .council-bar.is-working {
   box-shadow:
-    var(--shadow-lift),
+    var(--shadow-pill),
     0 0 0 1.5px var(--crew);
 }
 /* room for the mark, the name and the marks after it (2026-12-02: "more padding in it") */
@@ -379,7 +430,7 @@
 }
 .council-seat:focus-within .council-bar {
   box-shadow:
-    var(--shadow-lift),
+    var(--shadow-pill),
     0 0 0 2px var(--color-agent);
 }
 .council-mark {
@@ -416,6 +467,31 @@
     var(--shadow-sheet),
     0 0 0 1px color-mix(in srgb, var(--color-agent) 50%, var(--color-line));
   color: var(--color-agent);
+}
+/* the light at a tag's end (2026-12-15): one 16 px round that turns between the model's mark, where it runs and how it
+   stands; each face is stacked in it and the one showing springs up as the last one shrinks away */
+.council-light {
+  position: relative;
+  flex: none;
+  width: 16px;
+  height: 16px;
+}
+.council-light-face {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  width: 16px;
+  height: 16px;
+  opacity: 0;
+  scale: 0.5;
+  transition:
+    opacity var(--dur-pane) var(--ease-out-soft),
+    scale var(--dur-pane) var(--ease-spring);
+}
+.council-light-face.is-on {
+  opacity: 1;
+  scale: 1;
 }
 .run-dots {
   flex: none;
@@ -497,7 +573,7 @@
 /* ---------- the line to an agent: a pill under its bar (2026-11-26, Josh: "don't love the box … just show the pill") ----------
    Pressed, the bar stays as it is (its mark, name and marks where they were) and the line is a pill of its own right
    under it: the two centred over the head, growing upward and outward from where the bar stood (the head keeps its old
-   size, so nothing beside it moves). No box around them; the pill is opaque paper in any room (.f-paper), over the
+   size, so nothing beside it moves). No box around them; the pill is quiet glass on paper's tokens in any room (.f-paper), over the
    stage and every figure */
 .council-bar-wrap {
   display: flex;
@@ -522,7 +598,7 @@
 .council-bar-say {
   width: 100%;
   border-radius: var(--radius-pill);
-  animation: council-say-in var(--dur-quick) var(--ease-out-soft) both;
+  animation: council-say-in var(--dur-quick) var(--ease-out-soft) backwards;
 }
 /* the pill become the line: no fade of its own, the clip opening from the pill's outline is the motion (SeatBar) */
 .council-bar-say.is-morph {
@@ -547,28 +623,32 @@
 .council-bar-say .council-say {
   height: 38px;
   padding: 0 var(--space-2) 0 var(--space-4);
-  background: var(--color-raise);
+  background: var(--glass-fill-quiet);
+  -webkit-backdrop-filter: var(--glass-blur);
+  backdrop-filter: var(--glass-blur);
   box-shadow:
-    var(--shadow-lift),
-    0 0 0 1px var(--color-line-strong);
+    var(--shadow-pill),
+    0 0 0 1px var(--glass-edge);
 }
 .council-bar-say .council-say:focus-within {
   box-shadow:
-    var(--shadow-lift),
+    var(--shadow-pill),
     0 0 0 2px var(--color-agent),
     0 0 0 5px var(--color-agent-dim);
 }
 .council-tools-say .council-say {
   height: 40px;
   padding: 0 var(--space-2) 0 var(--space-4);
-  background: var(--color-raise);
+  background: var(--glass-fill-quiet);
+  -webkit-backdrop-filter: var(--glass-blur);
+  backdrop-filter: var(--glass-blur);
   box-shadow:
-    var(--shadow-lift),
-    0 0 0 1px var(--color-line-strong);
+    var(--shadow-pill),
+    0 0 0 1px var(--glass-edge);
 }
 .council-tools-say .council-say:focus-within {
   box-shadow:
-    var(--shadow-lift),
+    var(--shadow-pill),
     0 0 0 2px var(--color-agent),
     0 0 0 5px var(--color-agent-dim);
 }
@@ -826,7 +906,7 @@
   cursor: default;
 }
 
-/* at the council's right, on its edge: everyone at once, the panel, close (opaque paper, 2026-11-24) */
+/* at the council's right, on its edge: everyone at once, the panel, close (quiet glass, 2026-12-15; folded to the mark until pressed) */
 .council-tools {
   position: relative;
   z-index: 6;
@@ -843,12 +923,14 @@
   margin-left: calc(var(--space-7) + var(--space-6));
   padding: var(--space-1);
   border-radius: var(--radius-pill);
-  background: var(--color-raise);
+  background: var(--glass-fill-quiet);
+  -webkit-backdrop-filter: var(--glass-blur);
+  backdrop-filter: var(--glass-blur);
   box-shadow:
-    var(--shadow-sheet),
-    0 0 0 1px var(--color-line);
+    var(--shadow-pill),
+    0 0 0 1px var(--glass-edge);
   pointer-events: auto;
-  animation: council-marks-in var(--dur-pane) var(--ease-out-soft) both;
+  animation: council-marks-in var(--dur-pane) var(--ease-out-soft) backwards;
 }
 .council.is-board .council-tools {
   margin-bottom: var(--space-4);
@@ -902,7 +984,62 @@
   background: var(--color-agent-dim);
   color: var(--color-agent);
 }
-/* the line to all of them: a pill of its own over the stage, opaque, with no box around it (2026-11-26) */
+/* 2026-12-15 (Josh: "collapsed into an icon by default"): folded, the box is the council's mark alone, a round of quiet
+   glass; pressed, the rest of it springs out under the mark one after another, and folds back the same way */
+.council-tools.is-folded .council-tool.is-head::after {
+  opacity: 0;
+}
+.council-tools.is-open > .council-tool:not(.is-head) {
+  animation: council-tool-in var(--dur-pane) var(--ease-spring) backwards;
+}
+.council-tools.is-open > .council-tool:nth-child(3) {
+  animation-delay: 30ms;
+}
+.council-tools.is-open > .council-tool:nth-child(n + 4) {
+  animation-delay: 60ms;
+}
+@keyframes council-tool-in {
+  from {
+    opacity: 0;
+    transform: translateY(-6px) scale(0.7);
+  }
+}
+/* what the council is, in a line from the box (ⓘ): under it on a section (over the section's own paper, never over the
+   tags beside the box), over it at the window's foot; quiet glass like the rest, and outside the box (a glass inside
+   another blurs nothing behind it) */
+.council-about {
+  position: absolute;
+  z-index: 9;
+  right: var(--space-4);
+  top: calc(100% + var(--space-3));
+  pointer-events: auto;
+  width: 264px;
+  margin: 0;
+  padding: var(--space-4) var(--space-5);
+  border-radius: var(--radius-card);
+  background: var(--glass-fill-quiet);
+  -webkit-backdrop-filter: var(--glass-blur);
+  backdrop-filter: var(--glass-blur);
+  box-shadow:
+    var(--shadow-pill),
+    0 0 0 1px var(--glass-edge);
+  color: var(--color-frost);
+  font: 400 var(--text-12) / 1.45 var(--font-sans);
+  text-wrap: pretty;
+  transform-origin: top right;
+  animation: council-say-in var(--dur-quick) var(--ease-out-soft) backwards;
+}
+.council-about > svg {
+  vertical-align: -2px;
+  color: var(--color-agent);
+}
+/* the grid's box stands at the window's foot: its line opens upward from the box's foot */
+.council.is-board .council-about {
+  top: auto;
+  bottom: calc(var(--space-4) + var(--box-h, 40px) + var(--space-3));
+  transform-origin: bottom right;
+}
+/* the line to all of them: a pill of its own over the stage, quiet glass, with no box around it (2026-11-26) */
 .council-tools-say {
   position: absolute;
   z-index: 9;
@@ -912,7 +1049,7 @@
   border-radius: var(--radius-pill);
   pointer-events: auto;
   transform-origin: top right;
-  animation: council-say-in var(--dur-quick) var(--ease-out-soft) both;
+  animation: council-say-in var(--dur-quick) var(--ease-out-soft) backwards;
 }
 .council.is-board .council-tools-say {
   top: auto;
@@ -1173,7 +1310,7 @@
 }
 .thought {
   transform-origin: 16px 100%;
-  animation: thought-pop 620ms var(--ease-spring) both;
+  animation: thought-pop 620ms var(--ease-spring) backwards;
 }
 .thought.is-from-left {
   transform-origin: calc(100% - 16px) 100%;
@@ -1224,10 +1361,12 @@
   padding: 7px var(--space-5) 7px var(--space-3);
   border: 0;
   border-radius: var(--radius-bubble);
-  background: var(--color-raise);
+  background: var(--glass-fill-quiet);
+  -webkit-backdrop-filter: var(--glass-blur);
+  backdrop-filter: var(--glass-blur);
   box-shadow:
-    var(--shadow-lift),
-    0 0 0 1px var(--color-line);
+    var(--shadow-pill),
+    0 0 0 1px var(--glass-edge);
   color: var(--color-frost);
   font: 400 var(--text-12) / 1.35 var(--font-sans);
   text-align: left;
@@ -1242,7 +1381,7 @@ button.thought-face {
   button.thought-face:hover {
     translate: 0 -2px;
     box-shadow:
-      var(--shadow-lift),
+      var(--shadow-pill),
       0 0 0 1px var(--color-line-strong);
   }
 }
@@ -1271,10 +1410,12 @@ button.thought-face:focus-visible,
   content: "";
   position: absolute;
   border-radius: var(--radius-pill);
-  background: var(--color-raise);
+  background: var(--glass-fill-quiet);
+  -webkit-backdrop-filter: var(--glass-blur);
+  backdrop-filter: var(--glass-blur);
   box-shadow:
     var(--shadow-sheet),
-    0 0 0 1px var(--color-line);
+    0 0 0 1px var(--glass-edge);
   pointer-events: none;
 }
 .thought.is-newest::before {
@@ -1501,15 +1642,17 @@ button.thought-face:focus-visible,
   padding: 0 var(--space-4) 0 var(--space-3);
   border: 0;
   border-radius: var(--radius-pill);
-  background: var(--color-raise);
+  background: var(--glass-fill-quiet);
+  -webkit-backdrop-filter: var(--glass-blur);
+  backdrop-filter: var(--glass-blur);
   box-shadow:
     var(--shadow-sheet),
-    0 0 0 1px var(--color-line);
+    0 0 0 1px var(--glass-edge);
   color: var(--color-mist);
   font: 600 var(--text-11) / 1 var(--font-sans);
   font-variant-numeric: tabular-nums;
   cursor: pointer;
-  animation: thought-pop 620ms var(--ease-spring) both;
+  animation: thought-pop 620ms var(--ease-spring) backwards;
   transition: translate var(--dur-quick) var(--ease-spring);
 }
 .thought-chain.is-left .thought-history-row {
@@ -1878,6 +2021,20 @@ button.run-card:focus-visible {
 .design-council-run > * {
   width: 260px;
 }
+/* the design page's council over something busy, so its glass reads as glass: the grid's dots and two washes of crew
+   colour where cards would be */
+.design-council-over {
+  border-radius: var(--radius-card);
+  background-color: var(--color-void);
+  background-image:
+    radial-gradient(38% 46% at 62% 34%, color-mix(in srgb, var(--color-crew-2) 34%, transparent), transparent),
+    radial-gradient(30% 40% at 84% 58%, color-mix(in srgb, var(--color-crew-0) 30%, transparent), transparent),
+    radial-gradient(circle, var(--color-line-strong) 1px, transparent 1.5px);
+  background-size:
+    auto,
+    auto,
+    14px 14px;
+}
 /* in the agents panel's "at work" rows (shell/AgentsPane.tsx AgentRow): under the name, in the row's text column */
 .agent-row-run {
   grid-column: 2;
@@ -2121,4 +2278,4 @@ button.run-card:focus-visible {
 }
 
 /* what an agent said back to the council's last line, under its bar while it rests (2026-11-27): two lines, the rest
-   in the agents panel. Paper like the bar, never glass */
+   in the agents panel. It rides in the thought chain now: quiet glass like the bar (2026-12-15) */

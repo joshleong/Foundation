@@ -3143,7 +3143,12 @@ function CouncilDemo() {
   return (
     <div data-design-council style={{ display: "flow-root" }}>
       <div data-design-council-main style={{ display: "flow-root" }}>
-        <CouncilView title="Supply" kind="section" seats={seats} ghost={others[3]} canAsk onSay={() => {}} onAdd={() => {}} onAbout={() => {}} onPanel={() => {}} onClose={() => {}} inline />
+        <CouncilView title="Supply" kind="section" seats={seats} ghost={others[3]} canAsk onSay={() => {}} onAdd={() => {}} onAbout={() => {}} onPanel={() => {}} onClose={() => {}} inline box="folded" />
+      </div>
+      {/* 2026-12-15 (Josh): quiet glass over the grid, the tag right above the head, the box folded to the council's mark until pressed */}
+      <div className="f-eyebrow update-demo-label">Over the grid: every piece is quiet glass (the paper half through, blurred, a glass edge), so the work under it still shows and the council doesn't take the eye. Each tag stands centred right above its head, its thoughts over it; where a bar, a pane or the window's edge is in the way the whole head steps clear. The box is the council's mark until pressed (kept per window); open, it says what the council is (ⓘ), opens the conversation, speaks to all, closes</div>
+      <div className="design-council-over" data-design-council-box style={{ display: "flow-root" }}>
+        <CouncilView title="Supply" kind="section" seats={seats.slice(0, 3)} ghost={others[3]} canAsk onSay={() => {}} onAdd={() => {}} onAbout={() => {}} onPanel={() => {}} onClose={() => {}} inline box="about" />
       </div>
       {/* 2026-12-10 (Josh): two agents working together face each other, their thoughts one conversation between them */}
       {/* the step's act, from the tool: an eye and a thinking figure for a read, a pen and a working one for a write (2026-12-04) */}

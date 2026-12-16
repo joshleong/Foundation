@@ -12,7 +12,10 @@
  * different kinds. Press one to add an agent; when every place is taken there is always one more.
  * The grid's council stands the same way on the window's bottom edge.
  *
- * Above each head (2026-11-24, Josh: one bar): one opaque bar with its model's mark, its name, whether
+ * 2026-12-15 (Josh): every piece of it is quiet glass, each tag and its thoughts stand centred right over the head, and
+ * all of it keeps clear of the bars and panes around it (clearOf); the council's box folds to its mark until pressed.
+ *
+ * Above each head (2026-11-24, Josh: one bar): one bar with its model's mark, its name, whether
  * it runs in the cloud or on this computer, and how it stands (a pulled plug when it can't be reached;
  * it also looks the part: grey, head down). While it works, the same bar says what it's doing, alive,
  * with Follow, and Open and Stop for the one who asked; beside its head, the run card (RunCard.tsx):
@@ -38,8 +41,8 @@ import { crewIsIn, sectionOfCrew } from "../lib/sectionCrew";
 import { GRID_PLACE, usePosted, type PostedAgent } from "../lib/posted";
 import { useAvailable } from "../lib/agentsAvailable";
 import { listen, type Listening } from "../lib/voice";
-import { AllGlyph, CloseGlyph, CloudGlyph, ComputerGlyph, MicGlyph, OfflineGlyph, PlusGlyph, PopOutGlyph, SendGlyph, StopGlyph } from "../shell/glyphs";
-import { CouncilGlyph } from "./CouncilGlyph";
+import { AllGlyph, CloseGlyph, CloudGlyph, ComputerGlyph, MicGlyph, OfflineGlyph, PanelGlyph, PlusGlyph, PopOutGlyph, SendGlyph, StopGlyph } from "../shell/glyphs";
+import { AboutGlyph, CouncilGlyph } from "./CouncilGlyph";
 import { api } from "../lib/api";
 import { activeBoard } from "../sync/board";
 import { useActiveBoard } from "../shell/Presence";
@@ -51,10 +54,11 @@ import { floorInsets, getUi, openSession, setUi, toast, useUi } from "../state/u
 import { Avatar, StageContext, Still, stillRole } from "./Avatar";
 import { AvatarStage } from "./actor";
 import { useMoods } from "./mood";
-import { ProviderMark, providerOf, type Provider } from "./providers";
+import { PROVIDER_NAME, ProviderMark, providerOf, type Provider } from "./providers";
 import { AgentIcon } from "./AgentIcon";
 import { characterBytes, readyCharacters, seats as seatCharacters, useRoster, type Roster, type RosterCharacter } from "./roster";
 import { RUN_DONE_MS } from "./RunCard";
+import { clearOf, lightFacets, type Facet } from "./councilClear";
 import { ThoughtChain } from "./ThoughtChain";
 import { chainOf, emptyLog, noteRun, pairsOf, talkOf, type RunSnap, type Thought, type ThoughtLog } from "./thoughts";
 import "./council.css";
@@ -113,6 +117,8 @@ export interface CouncilSeat {
 export { COUNCIL_PLACES } from "./places";
 /** the room a council takes above its edge: the figures and the marks over their heads */
 export const COUNCIL_ROOM = 170;
+/** the room its box takes above the edge once open: five buttons on a vertical pill and the air under it (council.css) */
+const BOX_ROOM = 220;
 
 export const SEAT_STATUS: Record<CouncilSeat["status"], string> = { idle: "at rest", working: "at work", done: "done", stopped: "stopped", error: "hit an error" };
 const hash = (s: string) => [...s].reduce((h, c) => (h * 31 + c.charCodeAt(0)) >>> 0, 7);
@@ -349,6 +355,43 @@ export function useCrewOnCouncil(): ReadonlySet<string> {
   );
 }
 
+/**
+ * The council's box (2026-12-15, Josh: "collapsed into an icon by default"): folded, it is the council's mark alone; pressed
+ * it opens to what it is (ⓘ), the conversation, everyone at once and close. Folded or open is this window's, kept.
+ */
+const BOX_KEY = "foundation-council-box";
+let boxOpen = (() => {
+  try {
+    return localStorage.getItem(BOX_KEY) === "open";
+  } catch {
+    return false;
+  }
+})();
+const boxSubs = new Set<() => void>();
+export function setCouncilBox(open: boolean) {
+  if (open === boxOpen) return;
+  boxOpen = open;
+  try {
+    localStorage.setItem(BOX_KEY, open ? "open" : "folded");
+  } catch {
+    /* a window that keeps nothing still folds and opens */
+  }
+  boxSubs.forEach((f) => f());
+}
+export const useCouncilBox = () =>
+  useSyncExternalStore(
+    (f) => {
+      boxSubs.add(f);
+      return () => boxSubs.delete(f);
+    },
+    () => boxOpen,
+  );
+
+/** what the council keeps clear of besides the panes: the bottom bar's pills */
+const AWAY = "[data-hud] > *, [data-hud-search], [data-hud-right]";
+/** the pieces that move on their own: each head's tag with its thoughts, and the box */
+const MOVERS = ".council-head, .council-tools, .council-about";
+
 /** a person's own ask that started on the grid opens the grid's council, once per agent (2026-11-24) */
 const seenCrew = new Set<string>();
 
@@ -570,11 +613,67 @@ const GHOST_PEEK = 0.5;
 
 type BarSeat = Pick<CouncilSeat, "name" | "provider" | "where" | "offline" | "why" | "status" | "doing" | "crewId" | "mine" | "session" | "pending">;
 
+/** one clock for every light, so the tags turn together rather than flicker apart */
+export const LIGHT_MS = 2600;
+let lightTick = 0;
+let lightTimer = 0;
+const lightSubs = new Set<() => void>();
+const subLight = (f: () => void) => {
+  lightSubs.add(f);
+  if (!lightTimer) lightTimer = window.setInterval(() => {
+    lightTick++;
+    lightSubs.forEach((g) => g());
+  }, LIGHT_MS);
+  return () => {
+    lightSubs.delete(f);
+    if (!lightSubs.size) {
+      window.clearInterval(lightTimer);
+      lightTimer = 0;
+    }
+  };
+};
+
+/**
+ * The small light at a tag's end (2026-12-15): one round, 16 px, that turns every 2.6 s between the agent's model mark,
+ * a cloud or a computer, and its state (a dot: ok, breathing in its colour at work, red on an error; a pulled plug when it
+ * can't be reached, which it then keeps). All three are always in it, stacked, so each can be named and pointed at; with
+ * reduced motion it rests on the state.
+ */
+function SeatLight({ seat, state }: { seat: BarSeat; state: string }) {
+  const tick = useSyncExternalStore(subLight, () => lightTick);
+  const facets = lightFacets(seat);
+  const still = typeof matchMedia === "function" && matchMedia("(prefers-reduced-motion: reduce)").matches;
+  const on: Facet = still ? "state" : facets[tick % facets.length]!;
+  const where = seat.where === "local" ? "Runs on this computer" : seat.where ? "Remote: runs in the cloud" : "";
+  const tip = [PROVIDER_NAME[seat.provider] ?? seat.provider, where, seat.offline ? `Not connected${seat.why ? `: ${seat.why}` : ""}` : `Connected · ${state}`].filter(Boolean).join(" · ");
+  return (
+    <span className={`council-light${seat.offline ? " is-off" : ""}`} role="img" aria-label={tip} data-tip={tip} data-council-light={on}>
+      <span className={`council-light-face${on === "source" ? " is-on" : ""}`} aria-hidden>
+        <ProviderMark provider={seat.provider} size={16} />
+      </span>
+      {seat.where && (
+        <span className={`council-light-face council-mark${on === "where" ? " is-on" : ""}`} aria-hidden data-council-where={seat.where}>
+          {seat.where === "local" ? <ComputerGlyph size={12} /> : <CloudGlyph size={12} />}
+        </span>
+      )}
+      {seat.offline ? (
+        <span className={`council-light-face council-mark is-off${on === "state" ? " is-on" : ""}`} aria-hidden data-council-offline>
+          <OfflineGlyph size={12} />
+        </span>
+      ) : (
+        <span className={`council-light-face${on === "state" ? " is-on" : ""}`} aria-hidden>
+          <span className={`council-mark is-state is-${seat.pending ? "working" : seat.status}`} />
+        </span>
+      )}
+    </span>
+  );
+}
+
 /**
  * Over each head, one bar (2026-11-24, Josh: "one unified bar above the agent's head"): its model's mark, its name in full,
  * where it runs and how it stands. While it works the same bar says what it is doing, alive, with Follow, and Open and
- * Stop for the one who asked. Opaque paper, never glass. Pressed, the line to it is a pill under the bar, with no box
- * around the two (2026-11-26).
+ * Stop for the one who asked. Quiet glass (2026-12-15, Josh: "all the agent council ui should be glass morphism and
+ * more transparent for the backs"). Pressed, the line to it is a pill under the bar, with no box around the two (2026-11-26).
  */
 export function SeatBar({ seat, onAbout, say, onLeave }: { seat: BarSeat; onAbout?: () => void; say?: React.ReactNode; onLeave?: () => void }) {
   const following = useFollowing();
@@ -596,20 +695,25 @@ export function SeatBar({ seat, onAbout, say, onLeave }: { seat: BarSeat; onAbou
   const boxRef = useRef<HTMLDivElement>(null);
   const pill = useRef<{ w: number; h: number } | null>(null);
   useLayoutEffect(() => {
-    if (!morph && barRef.current) pill.current = { w: barRef.current.offsetWidth, h: barRef.current.offsetHeight };
+    if (!morph && barRef.current) {
+      pill.current = { w: barRef.current.offsetWidth, h: barRef.current.offsetHeight };
+      // a tag centred over its head: the line opens from where the pill's left edge stood (council.css)
+      wrapRef.current?.style.setProperty("--pill-w", `${pill.current.w}px`);
+    }
   });
   useLayoutEffect(() => {
     // the line grows to the right from the pill; where that would run under a pane (or off the window), it steps left
-    // just enough to stay on the paper the person sees
+    // just enough to stay on the paper the person sees (a margin: its place over the head is the stylesheet's)
     const wrap = wrapRef.current;
     let dx = 0;
+    // the step aside is the line's alone: closed, the tag stands where it is worn again
+    if (wrap) wrap.style.marginLeft = "";
     if (saying && wrap) {
-      wrap.style.left = "";
       const r = wrap.getBoundingClientRect();
       const inset = floorInsets(getUi());
       dx = Math.min(0, window.innerWidth - inset.right - 12 - r.right);
       dx = Math.max(dx, inset.left + 12 - r.left);
-      if (dx) wrap.style.left = `${Math.round(dx)}px`;
+      if (dx) wrap.style.marginLeft = `${Math.round(dx)}px`;
     }
     const box = boxRef.current;
     const from = pill.current;
@@ -645,23 +749,13 @@ export function SeatBar({ seat, onAbout, say, onLeave }: { seat: BarSeat; onAbou
       {!morph && (
         <div ref={barRef} className={`council-bar f-paper${working ? " is-working" : ""}${seat.pending ? " is-pending" : ""}`} data-council-bar>
           <button type="button" className="council-bar-who" onClick={onAbout} aria-label={`${seat.name}: ${state}. Open its details`}>
-            <ProviderMark provider={seat.provider} size={22} />
-            <AgentIcon name={seat.name} size={20} className="council-bar-icon" />
+            {/* 2026-12-15 (Josh: "just having a profile image and their name, and … a small light icon that cycles between
+                their agent source, cloud status and etc"): its picture, its name, and one light that turns through the rest */}
+            <AgentIcon name={seat.name} size={22} className="council-bar-icon" />
             <b className="council-mark-name" data-council-name data-tip={working && seat.doing ? `${seat.name} · ${seat.doing}` : seat.name}>
               {seat.name}
             </b>
-            {seat.where && (
-              <span className="council-mark" role="img" aria-label={seat.where === "local" ? "Runs on this computer" : "Runs in the cloud"} data-tip={seat.where === "local" ? "Runs on this computer" : "Remote: runs in the cloud"} data-council-where={seat.where}>
-                {seat.where === "local" ? <ComputerGlyph size={12} /> : <CloudGlyph size={12} />}
-              </span>
-            )}
-            {seat.offline ? (
-              <span className="council-mark is-off" role="img" aria-label={`Not connected: ${seat.why ?? ""}`} data-tip={`Not connected${seat.why ? `: ${seat.why}` : ""}`} data-council-offline>
-                <OfflineGlyph size={12} />
-              </span>
-            ) : (
-              <span className={`council-mark is-state is-${seat.pending ? "working" : seat.status}`} role="img" aria-label={state} data-tip={`Connected · ${state}`} />
-            )}
+            <SeatLight seat={seat} state={state} />
           </button>
           {working && (
             <>
@@ -722,16 +816,18 @@ interface ViewProps {
   hot?: string;
   /** what each seat said back to the last line, by name */
   answers?: Map<string, SeatAnswer>;
+  /** design page: the box held folded or open (and its line about the council out), whatever this window keeps */
+  box?: "folded" | "open" | "about";
 }
 
 /** what a seat's run is doing, for its thoughts */
 const statusOf = (s: CouncilSeat): RunSnap["status"] => (s.offline ? "idle" : s.pending && s.status !== "working" ? "pending" : s.status);
 
 /**
- * 2026-12-10 (Josh: "move his tag to the top right of his head"): the tag stands on the head's top right, its left edge
- * this far across the figure (a helper facing its lead: mirrored, on the top left). The tag and the thoughts over it
- * are laid over the seat, never in its flow: a seat is as wide as its figure, and keeps room to its right (seatRooms)
- * so its tag and its thoughts never cover the next one's.
+ * Two agents working together face each other (2026-12-10): the lead's tag stands on its head's top right, its left edge
+ * this far across the figure, and its helper's mirrored on the top left. Anyone else's tag is centred right over its
+ * head (2026-12-15). The tag and the thoughts over it are laid over the seat, never in its flow: a seat is as wide as
+ * its figure, and keeps room to its right (seatRooms) so its tag and its thoughts never cover the next one's.
  */
 const TAG_AT = 0.56;
 /** the widest a bubble is */
@@ -743,11 +839,18 @@ const TALK_W = 320;
 /** air between one seat's tag or thoughts and the next one's tag */
 const SEAT_AIR = 10;
 /** how wide a seat's tag stands: its mark, its name and its marks; at work, Follow, and Open and Stop for the asker */
-const tagW = (s: CouncilSeat) => 72 + s.name.length * 7 + (s.where ? 22 : 0) + (s.status === "working" && !s.offline ? 64 + (s.mine ? 60 : 0) : 0);
+const tagW = (s: CouncilSeat) => 60 + s.name.length * 7 + (s.status === "working" && !s.offline ? 64 + (s.mine ? 60 : 0) : 0);
 const figW = (s: CouncilSeat, scale: number) => FIG_H * figureAr(s.character, s.offline) * scale;
 
-/** the room each seat keeps to its right, at this scale: its tag's or its thoughts' reach past its figure, less what the next one's head leaves free */
+/**
+ * The room each seat keeps to its right, at this scale. 2026-12-15 (Josh: "place them right above the heads of the agent
+ * avatars"): an agent on its own wears its tag and its thoughts centred right over its head, so each reaches half its
+ * width past either side of its figure; the room between two seats is the first one's reach right plus the next one's
+ * reach left. A pair working together keeps the facing tags (TAG_AT) and their conversation between them.
+ */
 export function seatRooms(order: CouncilSeat[], face: Map<string, { side: "right" | "left"; with: string }>, chains: Map<string, number>, scale: number): number[] {
+  // how far a seat's tag or thoughts reach past one side of its figure, centred over it
+  const over = (s: CouncilSeat) => Math.max(tagW(s), chains.get(s.id) ?? 0) / 2 - figW(s, scale) / 2;
   return order.map((s, i) => {
     const fw = figW(s, scale);
     const next = order[i + 1];
@@ -757,8 +860,9 @@ export function seatRooms(order: CouncilSeat[], face: Map<string, { side: "right
     if (f?.side === "right" && next?.id === f.with) return Math.max(0, Math.max(TALK_W, tagW(s) + tagW(next) + 2 * SEAT_AIR) - (1 - TAG_AT) * fw - (1 - TAG_AT) * figW(next, scale));
     // a helper's tag and thoughts are on its left, in the conversation's room
     if (f?.side === "left") return 0;
-    const reach = Math.max(tagW(s), chains.get(s.id) ?? 0) - (1 - TAG_AT) * fw;
-    return Math.max(0, reach + SEAT_AIR - (next ? TAG_AT * figW(next, scale) : 0));
+    // the next one's reach to its left: its own overhang when it stands alone; a lead's tag starts inside its figure
+    const nextLeft = !next ? 0 : face.get(next.id) ? -TAG_AT * figW(next, scale) : over(next);
+    return Math.max(0, over(s) + SEAT_AIR + nextLeft);
   });
 }
 
@@ -773,11 +877,16 @@ export function fitScale(order: CouncilSeat[], face: Map<string, { side: "right"
   return scale;
 }
 
-export function CouncilView({ title, kind, seats, ghost, canAsk, onSay, onAdd, onAbout, onHover, onPanel, panelOpen, onClose, inline, hot, answers }: ViewProps) {
+export function CouncilView({ title, kind, seats, ghost, canAsk, onSay, onAdd, onAbout, onHover, onPanel, panelOpen, onClose, inline, hot, answers, box }: ViewProps) {
   const canvas = useRef<HTMLCanvasElement>(null);
   const root = useRef<HTMLDivElement>(null);
   const [stage, setStage] = useState<AvatarStage | null>(null);
   const [all, setAll] = useState(false);
+  // the box: folded to the council's mark unless this window opened it (the design page holds it either way)
+  const kept = useCouncilBox();
+  const open = box ? box !== "folded" : kept;
+  const [aboutOut, setAbout] = useState(box === "about");
+  const about = open && aboutOut;
   // a tap of Space on the grid (councilOpen.askAllOnCouncil): the line to all of them, out (the bar's Ask line was here)
   const askAll = useSayAllRequest();
   useEffect(() => {
@@ -789,6 +898,20 @@ export function CouncilView({ title, kind, seats, ghost, canAsk, onSay, onAdd, o
   const [saying, setSaying] = useState<string | null>(hot ?? null);
   // the head's size before it was pressed: the bar grows up and out from there, and nothing beside it moves
   const [headBox, setHeadBox] = useState<{ w: number; h: number } | null>(null);
+  // each tag's width as drawn, unscaled: the room between seats is made from it (an estimate until it's drawn)
+  const [tagWs, setTagWs] = useState<Record<string, number>>({});
+  useLayoutEffect(() => {
+    const el = root.current;
+    if (!el) return;
+    let next: Record<string, number> | null = null;
+    for (const seat of el.querySelectorAll<HTMLElement>("[data-seat-id]")) {
+      const w = seat.querySelector<HTMLElement>(".council-bar")?.offsetWidth;
+      const id = seat.dataset.seatId!;
+      if (!w || Math.abs((tagWs[id] ?? 0) - w) < 2) continue;
+      next = { ...(next ?? tagWs), [id]: w };
+    }
+    if (next) setTagWs(next);
+  });
   // the eyes found on the silhouette's picture (re-render when they are)
   useSyncExternalStore(subEyes, () => eyesV);
   // a still's own proportions, once its picture has loaded (the seat is as wide as its figure needs)
@@ -842,6 +965,73 @@ export function CouncilView({ title, kind, seats, ghost, canAsk, onSay, onAdd, o
     setAvail(el.clientWidth);
     return () => ro.disconnect();
   }, []);
+
+  // keep clear (2026-12-15): each head's tag and thoughts, and the box, step off the top bar, the side panes, the
+  // timeline and the bottom bar's pills, and back onto the paper you see; at most once a frame, while the grid moves.
+  // A section's council is drawn in the grid's space, so a move is divided by the grid's scale (read off the element)
+  const clearRaf = useRef(0);
+  const kickClear = useRef<() => void>(() => {});
+  useEffect(() => {
+    const el = root.current;
+    if (!el || inline) return;
+    // the grid moving: each step follows it at once; anything else (a pane, a line, the box) glides there
+    let calm = true;
+    const run = () => {
+      clearRaf.current = 0;
+      const glide = calm;
+      calm = true;
+      const ins = floorInsets(getUi());
+      const room = { left: ins.left, top: ins.top, right: window.innerWidth - ins.right, bottom: window.innerHeight - ins.bottom };
+      const away = [...document.querySelectorAll<HTMLElement>(AWAY)].map((n) => n.getBoundingClientRect()).filter((r) => r.width > 0 && r.height > 0);
+      const movers = [...el.querySelectorAll<HTMLElement>(MOVERS)];
+      // read every box first, then write: one layout a frame
+      const moves = movers.map((n) => {
+        const was = { x: Number(n.dataset.clearX ?? 0), y: Number(n.dataset.clearY ?? 0) };
+        const own = n.getBoundingClientRect();
+        const k = n.offsetWidth ? own.width / n.offsetWidth : n.offsetHeight ? own.height / n.offsetHeight : 1;
+        const parts = [own, ...[...n.querySelectorAll<HTMLElement>(".council-bar-wrap, .thought-chain")].map((c) => c.getBoundingClientRect())].filter((r) => r.width > 0 || r.height > 0);
+        if (!parts.length) return null;
+        // where it would stand unmoved
+        const r = { left: Math.min(...parts.map((p) => p.left)) - was.x * k, right: Math.max(...parts.map((p) => p.right)) - was.x * k, top: Math.min(...parts.map((p) => p.top)) - was.y * k, bottom: Math.max(...parts.map((p) => p.bottom)) - was.y * k };
+        const { dx, dy } = clearOf(r, room, away);
+        return { n, x: k ? Math.round(dx / k) : 0, y: k ? Math.round(dy / k) : 0, was };
+      });
+      for (const m of moves) {
+        if (!m || (m.x === m.was.x && m.y === m.was.y)) continue;
+        m.n.dataset.clearX = String(m.x);
+        m.n.dataset.clearY = String(m.y);
+        m.n.style.transitionDuration = glide ? "" : "0s";
+        m.n.style.translate = m.x || m.y ? `${m.x}px ${m.y}px` : "";
+        m.n.toggleAttribute("data-council-cleared", Boolean(m.x || m.y));
+      }
+    };
+    const kick = () => {
+      if (!clearRaf.current) clearRaf.current = requestAnimationFrame(run);
+    };
+    kickClear.current = kick;
+    kick();
+    const off = onCamera(() => {
+      calm = false;
+      kick();
+    });
+    const ro = new ResizeObserver(kick);
+    ro.observe(el);
+    window.addEventListener("resize", kick);
+    return () => {
+      off();
+      ro.disconnect();
+      window.removeEventListener("resize", kick);
+      cancelAnimationFrame(clearRaf.current);
+      clearRaf.current = 0;
+    };
+  }, [inline]);
+  // anything that changes what's drawn (a thought, a line opened, a pane, the box) is measured again; the box's height is
+  // where the line about the council stands at the window's foot (council.css)
+  useLayoutEffect(() => {
+    const h = root.current?.querySelector<HTMLElement>(".council-tools")?.offsetHeight;
+    if (h) root.current!.style.setProperty("--box-h", `${h}px`);
+    kickClear.current();
+  });
   const ghostSeen = ghost ? ghostEyes.get(ghost.id) : undefined;
   const ghostAr = ghost && ghostSeen ? figureAr(ghost, true) : PLAIN_AR;
 
@@ -856,8 +1046,8 @@ export function CouncilView({ title, kind, seats, ghost, canAsk, onSay, onAdd, o
   const seatLogs = new Map(seats.map((s) => [s.id, logOf(s)]));
   // agents working together stand side by side and face each other (2026-12-10, Josh)
   const { order, face } = pairsOf(seats);
-  // how wide each one's thoughts stand
-  const chains = new Map(seats.map((s) => [s.id, chainOf(seatLogs.get(s.id)!).shown.reduce((w, t) => Math.max(w, thoughtW(t)), 0)]));
+  // how wide each one's thoughts stand, or its tag as drawn when that's wider (a tag centred over its head reaches both ways)
+  const chains = new Map(seats.map((s) => [s.id, Math.max(tagWs[s.id] ?? 0, chainOf(seatLogs.get(s.id)!).shown.reduce((w, t) => Math.max(w, thoughtW(t)), 0))]));
 
   // the grid's leaves the bottom bar its room beside it; the buttons and the council's padding never shrink
   const room = Math.max(0, avail - (kind === "board" && !inline ? 380 : 0));
@@ -886,6 +1076,7 @@ export function CouncilView({ title, kind, seats, ghost, canAsk, onSay, onAdd, o
                 className={`council-seat is-${s.status}${s.offline ? " is-offline" : ""}${s.pending ? " is-pending" : ""}${say ? " is-saying" : ""}${f ? ` is-facing-${f.side}` : ""}`}
                 style={{ ["--crew" as string]: `var(--color-crew-${s.hue % 6})`, ["--i" as string]: i, ["--fig-ar" as string]: figureAr(s.character, s.offline).toFixed(4), ["--seat-room" as string]: `${Math.round(rooms[i])}px`, ...(talkW ? { ["--talk-w" as string]: `${Math.round(talkW)}px` } : {}) } as CSSProperties}
                 data-council-seat={s.name}
+                data-seat-id={s.id}
                 data-council-agent={s.agentKey}
                 data-mood={s.offline ? "sad" : s.mood}
                 data-facing={f ? f.with : undefined}
@@ -893,7 +1084,9 @@ export function CouncilView({ title, kind, seats, ghost, canAsk, onSay, onAdd, o
                 onPointerLeave={(e) => e.pointerType !== "touch" && onHover?.(s, false)}
               >
                 <div className="council-col">
-                  <div className="council-head" style={say && headBox ? { minWidth: headBox.w, minHeight: headBox.h } : undefined}>
+                  {/* on its own, its tag stands centred right over its head (the head is a zero-wide column at the figure's
+                      middle, so what's in it spreads evenly both ways); a pair keeps their facing tags */}
+                  <div className={`council-head${f ? "" : " is-centred"}`} style={say && headBox ? (f ? { minWidth: headBox.w, minHeight: headBox.h } : { minHeight: headBox.h }) : undefined}>
                     {/* at rest the pressed pill becomes the line, and what it said back steps aside; at work its thoughts stay over it */}
                     {chain && (!say || s.status === "working") && (
                       <ThoughtChain
@@ -979,19 +1172,39 @@ export function CouncilView({ title, kind, seats, ghost, canAsk, onSay, onAdd, o
           {!seats.length && !canAsk && <p className="council-none">No agents are on this council.</p>}
         </div>
 
-        <div className="council-tools" data-council-tools>
-          {/* the council's own mark heads the pill and opens its conversation in the agents panel */}
-          {onPanel && (
-            <button type="button" className={`council-tool is-head${panelOpen ? " is-on" : ""}`} aria-pressed={panelOpen} aria-label={panelOpen ? "Close agents panel" : "Open agents panel"} data-tip={`The council of ${title}: its conversation, in the agents panel`} data-council-panel onClick={onPanel}>
-              <CouncilGlyph size={18} />
-              {seats.length > 1 && (
-                <span className="council-tool-n" aria-hidden>
-                  {seats.length}
-                </span>
-              )}
+        <div className={`council-tools${open ? " is-open" : " is-folded"}`} data-council-tools data-council-box={open ? "open" : "folded"}>
+          {/* the council's own mark heads the box: folded, it is all there is; pressed, the box opens or folds again */}
+          <button
+            type="button"
+            className="council-tool is-head"
+            aria-expanded={open}
+            aria-label={open ? `Fold the council of ${title}` : `The council of ${title}: open its box`}
+            data-tip={open ? "Fold to its mark" : `Council of ${title}${seats.length ? ` · ${seats.length} agent${seats.length === 1 ? "" : "s"}` : ""}`}
+            data-council-box-toggle
+            onClick={() => {
+              if (box) return;
+              setCouncilBox(!open);
+              if (open) setAbout(false);
+            }}
+          >
+            <CouncilGlyph size={18} />
+            {seats.length > 1 && (
+              <span className="council-tool-n" aria-hidden>
+                {seats.length}
+              </span>
+            )}
+          </button>
+          {open && (
+            <button type="button" className={`council-tool${about ? " is-on" : ""}`} aria-pressed={about} aria-label="What the council is" data-tip="What is the council?" data-council-about onClick={() => setAbout((a) => !a)}>
+              <AboutGlyph size={16} />
             </button>
           )}
-          {canAsk && onSay && (
+          {open && onPanel && (
+            <button type="button" className={`council-tool${panelOpen ? " is-on" : ""}`} aria-pressed={panelOpen} aria-label={panelOpen ? "Close agents panel" : "Open agents panel"} data-tip={`The council of ${title}: its conversation, in the agents panel`} data-council-panel onClick={onPanel}>
+              <PanelGlyph />
+            </button>
+          )}
+          {open && canAsk && onSay && (
             <button type="button" className={`council-tool${all ? " is-on" : ""}`} aria-pressed={all} aria-label={seats.length ? `Speak to all ${seats.length} at once` : "Ask an agent"} data-tip={seats.length > 1 ? `Speak to all ${seats.length} at once` : seats.length ? `Speak to ${seats[0].name}` : `Ask an agent ${where}`} data-council-all onClick={() => {
                 setAll((a) => !a);
                 setSaying(null);
@@ -999,12 +1212,18 @@ export function CouncilView({ title, kind, seats, ghost, canAsk, onSay, onAdd, o
               <AllGlyph />
             </button>
           )}
-          {onClose && (
+          {open && onClose && (
             <button type="button" className="council-tool" aria-label="Close council" data-tip="Close" data-kbd="Esc" data-council-close onClick={onClose}>
               <CloseGlyph />
             </button>
           )}
         </div>
+        {/* what it is, said once in a line by the box: outside it, as the line to all is (glass inside glass can't blur the grid) */}
+        {about && (
+          <p className="council-about f-paper" role="note" data-council-about-line>
+            <b>The council</b> is the agents that belong {kind === "board" ? "to this grid" : `to ${title}`}, standing on its edge. Press one to talk to it alone, or <AllGlyph size={12} /> to speak to all of them; what they say comes up over their heads, and the whole conversation is in the agents panel.
+          </p>
+        )}
         {all && canAsk && onSay && (
           // outside the buttons' own box (2026-11-24): opaque paper over the stage, not under it
           <div className="council-tools-say f-paper">
@@ -1172,6 +1391,7 @@ function CouncilLive({ scope }: { scope: CouncilScope }) {
     return () => window.removeEventListener("keydown", onKey, true);
   }, []);
 
+  const boxOpen = useCouncilBox();
   // a section's council stands on its section's card (which comes forward so the figures cover what's above it)
   const [card, setCard] = useState<HTMLElement | null>(null);
   useEffect(() => {
@@ -1181,15 +1401,17 @@ function CouncilLive({ scope }: { scope: CouncilScope }) {
     // an attribute, not a class: the section's own render rewrites its class list (active, picked, confirming …) and a
     // class added here went with it, which left the row line's grab strip over the council's buttons
     node?.setAttribute("data-council", "");
-    // they stand above the section: if that's off the top of the paper, the grid moves down to show them
+    // they stand above the section: if that's off the top of the paper, the grid moves down to show them (the open box
+    // stands taller than the figures, so opening it there makes room too, rather than its keeping clear of the top bar
+    // pushing it down onto the section's edge)
     if (node) {
       const cam = camera;
-      const need = floorInsets(getUi()).top + (COUNCIL_ROOM + 12) * cam.scale;
+      const need = floorInsets(getUi()).top + ((boxOpen ? BOX_ROOM : COUNCIL_ROOM) + 12) * cam.scale;
       const top = node.getBoundingClientRect().top;
       if (top < need) requestSnap({ kind: "view", x: cam.x, y: cam.y + (need - top), scale: cam.scale });
     }
     return () => node?.removeAttribute("data-council");
-  }, [scope, section?.id]);
+  }, [scope, section?.id, boxOpen]);
 
   // a section wider than the window: its buttons keep to the part of its top edge you can see
   const standEl = useRef<HTMLDivElement>(null);

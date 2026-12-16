@@ -80,7 +80,9 @@ test("three agents on a section; the council's buttons are a vertical pill that 
 
   const tools = council.locator(".council-tools");
   expect(await tools.evaluate((el) => getComputedStyle(el).flexDirection)).toBe("column");
-  await expect(tools.locator("button").first()).toHaveAttribute("data-council-panel", "true");
+  // the council's mark heads the box (2026-12-15: it folds to the mark alone; these people keep it open, helpers.ts)
+  await expect(tools.locator("button").first()).toHaveAttribute("data-council-box-toggle", "true");
+  await expect(tools.locator("button").first()).toHaveAttribute("aria-expanded", "true");
   await expect(tools.locator("button").first().locator(".council-glyph")).toBeVisible();
   // every button is what is on top at its own middle (not the row line's grab strip), and big enough to press
   const hits = await tools.locator("button").evaluateAll((bs) =>
@@ -90,7 +92,8 @@ test("three agents on a section; the council's buttons are a vertical pill that 
       return { label: b.getAttribute("aria-label"), hit: b.contains(top), w: r.width, h: r.height };
     }),
   );
-  expect(hits.length).toBe(3);
+  // the mark, what the council is, the conversation, all of them, close
+  expect(hits.length).toBe(5);
   for (const h of hits) {
     expect(h.hit, `${h.label} takes the press`).toBe(true);
     expect(Math.min(h.w, h.h), `${h.label} is big enough`).toBeGreaterThanOrEqual(24);
