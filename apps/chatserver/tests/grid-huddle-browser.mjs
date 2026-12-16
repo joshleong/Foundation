@@ -180,6 +180,11 @@ async function localCouncil(page, host, guest, board, session) {
   assert.ok(generated.length>25 && /camera|mic|audio|video/i.test(generated), "model response addresses the request");
   console.log("Council member replied on both clients", generated.length, "characters");
   if (evidence) await page.screenshot({path:evidence+"/model.png"});
+  await input.fill("Rowan, create a checklist for checking two different camera angles before a call.");
+  await input.press("Enter");
+  await expect(answers).toHaveCount(3, {timeout:100000});
+  await expect(answers.last().getByRole("button", { name: "Show table on Grid" })).toBeVisible(wait);
+  if (evidence) await page.screenshot({path:evidence+"/checklist.png"});
   for (const card of [host,guest]) await card.getByRole("button",{name:"Back to room"}).click();
   await host.getByRole("button", {name:"Meeting actions"}).click();
   await host.getByRole("button", {name:"Save to timeline"}).click();
@@ -187,7 +192,9 @@ async function localCouncil(page, host, guest, board, session) {
   await expect.poll(async () => (await read()).sessions.length, wait).toBe(1);
   const reply = (await read()).sessions[0].lines.find(l=>l.replyTo || l.cardId);
   assert.ok(reply?.cardId, "the note is saved with the answer");
-  console.log("A real Council answer created a note and reached Grid history");
+  const ids = (await read()).sessions[0].lines.map(l => l.cardId).filter(Boolean);
+  assert.deepEqual(ids.map(id => id.split("_")[0]), ["note", "tbl"]);
+  console.log("Council answers created a note and an editable table and reached Grid history");
 }
 
 const ada = await signIn(server, "Ada");

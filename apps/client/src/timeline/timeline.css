@@ -852,6 +852,7 @@ b.is-agent,
 .tl-meeting-player > header,
 .tl-meeting-tools {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   min-width: 0;
   gap: var(--space-3);

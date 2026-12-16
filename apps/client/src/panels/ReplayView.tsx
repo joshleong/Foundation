@@ -102,6 +102,7 @@ export class Clock {
   readonly duration: number;
   /** Only saved notes can wait for a generated voice. Recordings always run at media speed. */
   cues?: ReturnType<typeof savedVoice>;
+  skipPause?: (next: number) => number;
   private subs = new Set<() => void>();
   private raf = 0;
   private last = 0;
@@ -123,7 +124,8 @@ export class Clock {
     const at = this.t;
     const speaking = this.cues?.speaking;
     const next = Math.min(this.duration, this.t + (now - this.last) * this.speed);
-    this.t = this.cues?.advance(next) ?? next;
+    const target = speaking ? next : this.skipPause?.(next) ?? next;
+    this.t = this.cues?.advance(target) ?? target;
     this.last = now;
     if (this.t >= this.duration) this.playing = false;
     if (at !== this.t || speaking !== this.cues?.speaking || !this.playing) this.emit();

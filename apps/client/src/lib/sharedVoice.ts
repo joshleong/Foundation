@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { spokenRows } from "./spokenRows";
 import { applySpeaker, onSpeaker } from "./media";
 
 /** Voice selection lasts only in this client. Never send a room's text to a cloud voice. */
@@ -83,6 +84,7 @@ export function useSharedVoice(active: boolean) {
 
 /** Cancel pending synthesis or current playback synchronously when the listener stops or leaves. */
 export function playSharedVoice(name: string, text: string, ended: () => void) {
+  text = spokenRows(text);
   const controller = new AbortController();
   const { signal } = controller;
   let release: (() => void) | undefined;

@@ -193,7 +193,7 @@ function CouncilRows({ rows, ask, show, local }: { rows: Rows; local?: string; a
   const faces = meetingSeats(useRoster(), rows.map((row) => row.name));
   return <>
     <p className="huddle-pop-note">{local ?
-      "Use a name first. These seats use this computer’s model, recent call lines and notes in this section. Only you can ask them to create a note." :
+      "Start with a name. Ask for a note, checklist or table. This computer’s model uses recent conversation and notes in this section." :
       "Start with the agent’s name. Only your requests can edit this section or Grid. Its configured model may use credits."}</p>
     {rows.map((row) => {
       const { name, agent, place, seatId, status } = row;

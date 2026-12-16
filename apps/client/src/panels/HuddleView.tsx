@@ -25,6 +25,7 @@ import type { PanelMeta } from "../state/store";
 import { HuddleRoom, joinHuddle, leaveHuddle, roomOfCard, useJoinedRoom, useRoom, type RoomView } from "../lib/huddle";
 import { api, ApiError } from "../lib/api";
 import { fetchCapabilities, useCapabilities } from "../lib/capabilities";
+import { spokenRows } from "../lib/spokenRows";
 import { useFileSrc } from "../lib/fileSrc";
 import { goChat } from "../lib/place";
 import { activeBoard } from "../sync/board";
@@ -87,7 +88,7 @@ export function TranscriptSpecimen() {
     <Notes faces canType={false} onSay={() => {}} speech={null} lines={[
       { id: "a", speaker: "Ada Lovelace", at: start, source: "speech", text: "Let’s compare the two samples in daylight before choosing a finish." },
       { id: "b", speaker: "Kai Moreno", at: start + 21000, source: "typed", text: "I’ll bring the blue sample tomorrow." },
-      { id: "c", speaker: "Piper", at: start + 29000, source: "agent", text: "Kai, when should we check back?" },
+      { id: "c", speaker: "Wren", at: start + 29000, source: "agent", text: "- [ ] Photograph each sample in daylight.\n- [ ] Compare the finish.", cardId: "tbl_sample" },
     ]} />
   </div></div>;
 }
@@ -524,9 +525,9 @@ export function Transcript({ lines, faces }: { lines: HuddleLine[]; faces?: bool
               <time>{clock(t.at)}</time>
               {t.source === "typed" && <i>note</i>}
             </div>
-            <p>{t.texts.join(" ")}</p>
-            {t.cardId && <button type="button" className="f-pill" onClick={() => requestSnap({kind:"object", id:t.cardId!})}>
-              Show note on Grid
+            <p>{t.cardId?.startsWith("tbl_") ? spokenRows(t.texts[0]) : t.texts.join(" ")}</p>
+            {t.cardId && <button type="button" className="f-pill huddle-work" onClick={() => requestSnap({kind:"object", id:t.cardId!})}>
+              {t.cardId.startsWith("tbl_") ? "Show table on Grid" : "Show note on Grid"}<MeetingGlyph name="next" />
             </button>}
           </div>
         ),

@@ -177,7 +177,8 @@ function TimelineExamples() {
     const { session, lines, people } = recording.timeline;
     const history = savedHistory({ now, sessions: [{
       id: "sample-notes", huddle_id: session.huddleId, board_id: "b_demo", sectionId: "s1",
-      name: "Shroud review", started_at: session.startedAt, ended_at: session.endedAt!, people, lines,
+      name: "Shroud review", started_at: session.startedAt - 120_000, ended_at: session.endedAt!, people,
+      lines: [{ id: "request", at: session.startedAt - 120_000, speaker: "Ada", source: "typed", text: "Let’s review the shroud." }, ...lines],
     }] }, "b_demo", null, "hour", {});
     return { ...fixture("design:saved", { range: "hour", events: history.slice.events }), ...history };
   }, [now, recording]);

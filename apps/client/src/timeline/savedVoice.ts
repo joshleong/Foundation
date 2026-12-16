@@ -1,4 +1,24 @@
 import type { ReplayTimeline } from "@foundation/protocol";
+import { spokenRows } from "../lib/spokenRows";
+
+/** Keep the real time axis. At natural speed a reader still gets a few seconds on
+ * the preceding line. Seeking across a pause does not replay earlier dialogue. */
+export function savedPauses(timeline: ReplayTimeline) {
+  const pauses: Array<{ from: number; to: number }> = [];
+  let last = 0;
+  for (const line of timeline.lines) {
+    const offset = line.at - timeline.session.startedAt;
+    if (offset - last > 15_000) pauses.push({ from: last + 4_000, to: offset });
+    last = offset;
+  }
+  if (!pauses.length) return;
+  let i = 0;
+  return (next: number) => {
+    if (i && next < pauses[i - 1].to) i = 0;
+    while (i < pauses.length && next >= pauses[i].to) i++;
+    return i < pauses.length && next >= pauses[i].from ? pauses[i].to : next;
+  };
+}
 
 type Speak = (speaker: string, text: string, ended: () => void) => () => void;
 
@@ -18,7 +38,7 @@ function phrases(text: string) {
  * next agent or the end if synthesis takes longer. A seek never speaks skipped lines. */
 export function savedVoice(timeline: ReplayTimeline, duration: number, speak: Speak) {
   const cues = timeline.lines.filter(l => l.source === "agent" && l.text.trim())
-    .flatMap(line => phrases(line.text.trim()).map(text => ({
+    .flatMap(line => phrases(spokenRows(line.text.trim())).map(text => ({
       line, text, offset: Math.min(line.at - timeline.session.startedAt, duration - 1),
     })));
   let index = 0;

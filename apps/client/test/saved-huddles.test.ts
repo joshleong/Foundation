@@ -1,7 +1,8 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { savedHistory, type SavedHuddles } from "../src/timeline/savedHuddles";
-import { savedVoice } from "../src/timeline/savedVoice";
+import { spokenRows } from "../src/lib/spokenRows";
+import { savedPauses, savedVoice } from "../src/timeline/savedVoice";
 
 const start = Date.UTC(2026, 11, 15);
 const now = start + 20_000;
@@ -85,4 +86,27 @@ test("pausing a long answer cancels synthesis and resuming restarts only the unf
   end();
   voice.advance(120);
   assert.equal(heard.filter((_, i) => i !== 1).join(" "), text);
+});
+
+test("saved notes shorten quiet gaps, keep the time axis and respect seeks in either direction", () => {
+  const data = { now, sessions: [session] };
+  const original = savedHistory(data, "b", null, "all", {}).saved.get("review")!;
+  assert.equal(savedPauses(original), undefined);
+  const hour = 3_600_000;
+  const lines = original.lines.map((l, i) => ({ ...l, at: start + i * hour }));
+  const jump = savedPauses({ ...original, lines })!;
+  assert.equal(jump(3_999), 3_999);
+  assert.equal(jump(4_000), hour);
+  assert.equal(jump(hour + 1_000), hour + 1_000);
+  assert.equal(jump(hour + 40_000), 2 * hour);
+  assert.equal(jump(2 * hour), 2 * hour);
+  assert.equal(jump(0), 0);
+  assert.equal(jump(35_000), hour);
+  assert.deepEqual(lines.map(l => l.at), [start, start + hour, start + hour * 2]);
+});
+
+test("agent speech reads the cells without spelling out Markdown separators", () => {
+  assert.equal(spokenRows("- [ ] Compare the two views.\n- [ ] Mark the hinge"), "Compare the two views. Mark the hinge.");
+  assert.equal(spokenRows("| Part | Status |\n| --- | :---: |\n| Hinge | Open |"), "Part, Status. Hinge, Open.");
+  assert.equal(spokenRows("What does A | B mean?"), "What does A | B mean?");
 });

@@ -5,7 +5,7 @@ import { CloseGlyph } from "../shell/glyphs";
 import type { Playhead } from "../timeline/model";
 import type { ReplayTimeline } from "@foundation/protocol";
 import { playSharedVoice, useSharedVoice } from "../lib/sharedVoice";
-import { savedVoice } from "../timeline/savedVoice";
+import { savedPauses, savedVoice } from "../timeline/savedVoice";
 import { Clock, GridPlayback, ReplayTranscript, SessionReplay, Stage, TakeView, Transport, clockText, durationOf, useReplay, type ReplayData } from "./ReplayView";
 import "./meeting.css";
 
@@ -109,6 +109,12 @@ function SavedVoices({ clock, timeline }: { clock: Clock; timeline: ReplayTimeli
   </label>;
 }
 
+function SkipPauses({ active, onChange }: { active: boolean; onChange: (value: boolean) => void }) {
+  return <label className="rp-check" data-tip="Skip silences longer than 15 seconds. Keep the original timestamps.">
+    <input type="checkbox" checked={active} onChange={e => onChange(e.target.checked)} /> Skip pauses
+  </label>;
+}
+
 function Recording({ data, head, autoPlay, close, notesOnly }: Pick<InlineProps, "head" | "autoPlay" | "close"> & { data: ReplayData; notesOnly: boolean }) {
   const { timeline, players } = data;
   const clock = useMemo(() => new Clock(durationOf(timeline)), [timeline]);
@@ -120,6 +126,12 @@ function Recording({ data, head, autoPlay, close, notesOnly }: Pick<InlineProps,
       clock.destroy();
     };
   }, [clock, head, close, timeline, autoPlay]);
+  const skipPause = useMemo(() => notesOnly ? savedPauses(timeline) : undefined, [timeline, notesOnly]);
+  const [skip, setSkip] = useState(true);
+  useLayoutEffect(() => {
+    clock.skipPause = skip ? skipPause : undefined;
+    return () => { clock.skipPause = undefined; };
+  }, [clock, skip, skipPause]);
   const [sound, setSound] = useState(true);
   const [grid, setGrid] = useState(false);
   const takes = timeline.takes.filter((t) => t.section && players.has(t.id));
@@ -129,6 +141,7 @@ function Recording({ data, head, autoPlay, close, notesOnly }: Pick<InlineProps,
     <>
       <div className="tl-meeting-tools">
         {notesOnly && <SavedVoices clock={clock} timeline={timeline} />}
+        {skipPause && <SkipPauses active={skip} onChange={setSkip} />}
         {takes.length > 0 && (
           <button type="button" className="tl-link" onClick={() => setGrid(!grid)} data-tl-meeting-grid>
             {grid ? "Transcript" : "Recorded Grid"}

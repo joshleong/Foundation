@@ -1,7 +1,7 @@
 //! One named Council seat, one inviting device. A local model returns text only. A fresh
-//! check of the posted seat and the original, addressed line determines whether it becomes a note.
+//! check of the posted seat and the original, addressed line determines whether it becomes a note or an editable table.
 use super::*;
-use yrs::TextPrelim;
+use yrs::{MapPrelim, TextPrelim};
 
 fn posted(doc: &Doc, card: &Value, key: &Value) -> Option<Value> {
     let place = key["place"].as_str()?;
@@ -15,61 +15,243 @@ fn posted(doc: &Doc, card: &Value, key: &Value) -> Option<Value> {
     list.as_array()?.iter().find(|a| a["id"] == id).cloned()
 }
 
-fn directed(text: &str, name: &str) -> bool {
+fn addressed_task(text: &str, name: &str) -> Option<String> {
     let normalized = text.trim().trim_start_matches('@').to_lowercase();
     let start = normalized.strip_prefix("hey ").unwrap_or(&normalized);
     start
         .strip_prefix(&name.to_lowercase())
-        .is_some_and(|s| s.starts_with(|c: char| !c.is_alphanumeric()))
+        .filter(|s| s.starts_with(|c: char| !c.is_alphanumeric()))
+        .map(str::to_owned)
 }
 
-fn asks_for_note(text: &str) -> bool {
-    let parts: Vec<_> = text
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Request {
+    Note,
+    Checklist,
+    Table,
+}
+
+// Only the original human line can request a card. The first named destination wins:
+// "make a note with a checklist" stays a note, "make a checklist of notes" is a table.
+fn requested_card(text: &str) -> Option<Request> {
+    let words: Vec<_> = text
         .split(|c: char| !c.is_alphanumeric())
-        .filter(|s| !s.is_empty())
-        .map(str::to_lowercase)
+        .filter(|s| !s.is_empty() && *s != "please")
         .collect();
-    let has = |terms: &[&str]| parts.iter().any(|s| terms.contains(&s.as_str()));
-    !has(&[
-        "not", "don", "never", "stop", "cancel", "avoid", "without", "instead", "no",
-    ]) && has(&[
-        "make", "create", "build", "add", "write", "draft", "put", "capture", "save", "post",
-        "leave",
-    ]) && has(&[
-        "note",
-        "notes",
-        "card",
-        "report",
-        "checklist",
-        "brief",
-        "summary",
-        "plan",
-        "grid",
-    ])
+    if words.iter().any(|s| {
+        matches!(
+            *s,
+            "not" | "don" | "never" | "stop" | "cancel" | "avoid" | "without" | "instead" | "no"
+        )
+    }) {
+        return None;
+    }
+    // Referring to a possible action ("Should I create a table?") is not a command.
+    let task = match words.as_slice() {
+        ["can" | "could" | "would" | "will", "you", rest @ ..] | ["let", "s", rest @ ..] => rest,
+        ["i", "d", "like", "you", "to", rest @ ..] | ["i", "need", "you", "to", rest @ ..] => rest,
+        rest => rest,
+    };
+    let [verb, target @ ..] = task else {
+        return None;
+    };
+    if !matches!(
+        *verb,
+        "make"
+            | "create"
+            | "build"
+            | "add"
+            | "write"
+            | "draft"
+            | "put"
+            | "capture"
+            | "save"
+            | "post"
+            | "leave"
+    ) {
+        return None;
+    }
+    let mut fallback = None;
+    for (i, word) in target.iter().enumerate() {
+        match *word {
+            "note" | "notes" | "card" | "report" | "brief" | "summary" | "plan" => {
+                return Some(Request::Note);
+            }
+            "table" | "spreadsheet" => return Some(Request::Table),
+            "checklist" => return Some(Request::Checklist),
+            "check" if target.get(i + 1) == Some(&"list") => {
+                return Some(Request::Checklist);
+            }
+            "grid" => fallback = Some(Request::Note),
+            _ => {}
+        }
+    }
+    fallback
 }
 
-fn place_note(doc: &Doc, card: &Value, name: &str, text: &str) -> Option<(String, Vec<u8>)> {
+fn item(line: &str) -> (bool, &str) {
+    let rest = line.trim_start_matches(|c: char| c.is_ascii_digit());
+    let line = if rest.len() < line.len() {
+        rest.strip_prefix(". ")
+            .or_else(|| rest.strip_prefix(") "))
+            .unwrap_or(line)
+    } else {
+        line.strip_prefix("- ")
+            .or_else(|| line.strip_prefix("* "))
+            .or_else(|| line.strip_prefix("• "))
+            .unwrap_or(line)
+    }
+    .trim();
+    if let Some(value) = line
+        .strip_prefix("[x]")
+        .or_else(|| line.strip_prefix("[X]"))
+    {
+        (true, value.trim())
+    } else {
+        (false, line.strip_prefix("[ ]").unwrap_or(line).trim())
+    }
+}
+
+// A small Markdown/TSV result is data, never a formula, file or embedded image. A prose
+// answer is useful too: keep one task per line and leave a column for follow-up notes.
+fn table_rows(text: &str, checklist: bool) -> Vec<Vec<&str>> {
+    let lines: Vec<_> = text
+        .lines()
+        .map(str::trim)
+        .filter(|s| !s.is_empty() && !s.starts_with("```"))
+        .collect();
+    if !checklist {
+        let rows: Vec<Vec<_>> = lines
+            .iter()
+            .filter_map(|line| {
+                let body = line.strip_prefix('|').unwrap_or(line);
+                let body = body.strip_suffix('|').unwrap_or(body);
+                let sep = if body.contains('\t') { '\t' } else { '|' };
+                if !body.contains(sep)
+                    || body
+                        .chars()
+                        .all(|c| matches!(c, '-' | ' ' | ':' | '|' | '\t'))
+                {
+                    return None;
+                }
+                Some(body.splitn(8, sep).map(str::trim).collect())
+            })
+            .take(32)
+            .collect();
+        if rows.len() > 1 {
+            return rows;
+        }
+    }
+    let mut rows = Vec::new();
+    if !checklist {
+        rows.push(vec!["Item", "Notes"]);
+    }
+    let items: Vec<_> = lines
+        .into_iter()
+        .map(item)
+        .filter(|(_, s)| !s.is_empty())
+        .collect();
+    for (done, words) in items.iter().take(32) {
+        if items.len() > 1 && words.ends_with(':') {
+            continue;
+        }
+        rows.push(if checklist {
+            vec![if *done { "TRUE" } else { "FALSE" }, *words]
+        } else {
+            vec![*words, ""]
+        });
+    }
+    if rows.len() == usize::from(!checklist) {
+        rows.push(if checklist {
+            vec!["FALSE", text]
+        } else {
+            vec![text, ""]
+        });
+    }
+    rows
+}
+
+fn place_card(
+    doc: &Doc,
+    card: &Value,
+    name: &str,
+    text: &str,
+    request: Request,
+) -> Option<(String, Vec<u8>)> {
     let section = card["sectionId"].as_str()?;
     let sections = doc.get_or_insert_map("sections");
     let objects = doc.get_or_insert_map("objects");
     let notes = doc.get_or_insert_map("noteText");
+    let cells = doc.get_or_insert_map("cells");
     let mut t = doc.transact_mut();
     let owner = json!(sections.get(&t, section)?.to_json(&t));
     if owner["archived"] == true || !owner["archivedAt"].is_null() {
         return None;
     }
-    let mut x = 0.0_f64;
-    for (_, object) in objects.iter(&t) {
-        let o = json!(object.to_json(&t));
-        if o["sectionId"] == section {
-            x = x.max(o["x"].as_f64().unwrap_or(0.) + o["w"].as_f64().unwrap_or(0.) + 24.);
+    let (kind, prefix, label) = match request {
+        Request::Note => ("note", "note", "Review"),
+        Request::Checklist => ("table", "tbl", "Checklist"),
+        Request::Table => ("table", "tbl", "Table"),
+    };
+    let id = new_id(prefix);
+    // No fixed cell or floating position: Grid, Flow and Free all find the first open
+    // space at the card's actual size. Scanning right of every card misses table widths.
+    let mut obj = json!({"kind":kind,"id":id,"sectionId":section,"name":format!("{name} · {label}"),
+        "createdBy":name,"x":0,"y":0,"bornAt":now_ms(),"float":false});
+    if request == Request::Note {
+        obj["w"] = json!(360);
+        obj["h"] = json!(300);
+        notes.insert(&mut t, id.as_str(), TextPrelim::new(text));
+    } else {
+        let check = request == Request::Checklist;
+        let rows = table_rows(text, check);
+        let cols = rows.iter().map(Vec::len).max()?;
+        let widths = if check {
+            vec![56, 396]
+        } else {
+            (0..cols)
+                .map(|c| {
+                    rows.iter()
+                        .filter_map(|row| row.get(c))
+                        .map(|s| 32 + 8 * s.chars().count())
+                        .max()
+                        .unwrap_or(0)
+                        .clamp(144, 320)
+                })
+                .collect()
+        };
+        if check {
+            obj["colTypes"] = json!(["checkbox", "text"]);
         }
+        obj["headerRow"] = json!(!check);
+        obj["cols"] = json!(cols);
+        obj["rows"] = json!(rows.len());
+        obj["colWidths"] = json!(widths);
+        // Schema 5: create the nested Y.Map in the same update as the card. Two editors
+        // can immediately type in different cells without replacing each other's map.
+        let map = cells.insert(&mut t, id.as_str(), MapPrelim::default());
+        let mut heights = vec![40; rows.len()];
+        for (r, row) in rows.iter().enumerate() {
+            for (c, &raw) in row.iter().enumerate() {
+                if raw.is_empty() {
+                    continue;
+                }
+                let wrapped = (raw.chars().count() * 8).div_ceil(widths[c] - 20);
+                heights[r] = heights[r].max((20 * wrapped + 16).min(180));
+                let literal = if ["=", "img::", "file::", "place::"]
+                    .iter()
+                    .any(|p| raw.starts_with(p))
+                {
+                    format!("'{raw}")
+                } else {
+                    raw.to_owned()
+                };
+                map.insert(&mut t, format!("{c},{r}"), literal);
+            }
+        }
+        obj["rowHeights"] = json!(heights);
     }
-    let id = new_id("note");
-    let note = json!({"kind":"note","id":id,"sectionId":section,"name":format!("{name} · Review"),
-        "x":x,"y":card["y"].as_f64().unwrap_or(0.),"w":360,"h":300,"ports":[],"bornAt":now_ms(),"float":false});
-    objects.insert(&mut t, id.as_str(), Any::from_json(&note.to_string()).ok()?);
-    notes.insert(&mut t, id.as_str(), TextPrelim::new(text));
+    objects.insert(&mut t, id.as_str(), Any::from_json(&obj.to_string()).ok()?);
     Some((id, t.encode_update_v1()))
 }
 
@@ -137,7 +319,9 @@ pub(super) async fn turn(st: &St, seat: &Seat, m: &Value) -> Result<()> {
             &mut lines,
             &mut events,
             name,
-            &format!("I’m {name}. Say my name first to ask me a question or ask for a note here."),
+            &format!(
+                "I’m {name}. Say my name first to ask a question or create a note, checklist or table."
+            ),
         );
     } else {
         let Some(member) = helpers.iter().find(|a| {
@@ -156,8 +340,10 @@ pub(super) async fn turn(st: &St, seat: &Seat, m: &Value) -> Result<()> {
             return Ok(());
         };
         let prompt = source["text"].as_str().unwrap_or_default();
-        if !directed(prompt, name)
-            || lines.iter().any(|l| l["replyTo"] == req)
+        let Some(task) = addressed_task(prompt, name) else {
+            return Ok(());
+        };
+        if lines.iter().any(|l| l["replyTo"] == req)
             || source["at"].as_i64().unwrap_or(0) < member["since"].as_i64().unwrap_or(0)
         {
             return Ok(());
@@ -180,8 +366,9 @@ pub(super) async fn turn(st: &St, seat: &Seat, m: &Value) -> Result<()> {
               and p->'wire'->'sending'='true'::jsonb)")
             .bind(&room.board).bind(&room.epoch).bind(&room.portal).bind(source["peerId"].as_str().unwrap_or(""))
             .bind(&seat.user.id).fetch_one(&mut *tx).await?);
-        if own_device && asks_for_note(prompt) {
-            let Some((id, bytes)) = place_note(&doc, &card, name, &answer) else {
+        let request = requested_card(&task).filter(|_| own_device);
+        if let Some(request) = request {
+            let Some((id, bytes)) = place_card(&doc, &card, name, &answer, request) else {
                 return Ok(());
             };
             seq = Some(sqlx::query_scalar("insert into grid_updates(board_id,conn_id,user_id,data,at) values ($1,'',null,$2,$3) returning seq")
@@ -190,10 +377,22 @@ pub(super) async fn turn(st: &St, seat: &Seat, m: &Value) -> Result<()> {
                 .bind(&room.board).bind(now_ms()).execute(&mut *tx).await?;
             card_id = Some(id);
         }
-        let mut spoken: String = answer.chars().take(500).collect();
-        if card_id.is_some() {
-            spoken = format!("I added a note to this section. {spoken}");
+        let spoken: String = match request {
+            Some(Request::Checklist) => format!(
+                "I added a checklist to this section. {}",
+                answer
+                    .lines()
+                    .map(|s| item(s.trim()).1)
+                    .collect::<Vec<_>>()
+                    .join(". ")
+            ),
+            Some(Request::Table) => "I added an editable table to this section.".to_owned(),
+            Some(Request::Note) => format!("I added a note to this section. {answer}"),
+            None => answer.clone(),
         }
+        .chars()
+        .take(500)
+        .collect();
         let line = json!({"id":new_id("hl"),"source":"agent","at":now_ms(),"speaker":name,
             "text":answer,"replyTo":req,"cardId":card_id});
         events.push(room.packet(json!({"t":"line","line":line}), None));
@@ -225,9 +424,61 @@ pub(super) async fn turn(st: &St, seat: &Seat, m: &Value) -> Result<()> {
 
 #[test]
 fn requires_direct_address_and_an_explicit_build_request() {
-    assert!(directed("Hey Rowan, what should we try?", "Rowan"));
-    assert!(!directed("Rowanberry, add a note", "Rowan"));
-    assert!(asks_for_note("Rowan, could you draft a short checklist?"));
-    assert!(!asks_for_note("Rowan, don't add a note."));
-    assert!(!asks_for_note("Rowan, what is in this note?"));
+    assert!(addressed_task("Hey Rowan, what should we try?", "Rowan").is_some());
+    assert!(addressed_task("Rowanberry, add a note", "Rowan").is_none());
+    let requested_card = |line: &str| requested_card(&addressed_task(line, "Rowan").unwrap());
+    for text in [
+        "Rowan, don't add a note.",
+        "Rowan, what is in this note?",
+        "Rowan, how do I create a table?",
+        "Rowan, never add a checklist.",
+        "Rowan, should I make a table?",
+        "Rowan, explain how to build a checklist.",
+        "Rowan, I can create a table later.",
+    ] {
+        assert_eq!(requested_card(text), None);
+    }
+    assert_eq!(
+        requested_card("Rowan, could you draft a short checklist?"),
+        Some(Request::Checklist)
+    );
+    assert_eq!(
+        requested_card("Rowan, make a check list of notes."),
+        Some(Request::Checklist)
+    );
+    assert_eq!(
+        requested_card("Hey Rowan, could you please build a table of reports"),
+        Some(Request::Table)
+    );
+    assert_eq!(
+        requested_card("Rowan, create a note with a two point checklist"),
+        Some(Request::Note)
+    );
+    assert_eq!(
+        requested_card("Rowan, write a report on the table"),
+        Some(Request::Note)
+    );
+}
+
+#[test]
+fn reads_structured_rows_or_keeps_an_editable_list() {
+    assert_eq!(
+        table_rows(
+            "Tasks:\n1. [x] Check fixture\n- [ ] Ask team\n3) Plan",
+            true
+        ),
+        [
+            ["TRUE", "Check fixture"],
+            ["FALSE", "Ask team"],
+            ["FALSE", "Plan"]
+        ]
+    );
+    assert_eq!(
+        table_rows("Item\tTest\nPanel\tLoad", false),
+        [["Item", "Test"], ["Panel", "Load"]]
+    );
+    assert_eq!(
+        table_rows("Look for loose wires.", false),
+        [["Item", "Notes"], ["Look for loose wires.", ""]]
+    );
 }
