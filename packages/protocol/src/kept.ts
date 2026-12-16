@@ -196,6 +196,8 @@ function tableFrom(v: Rec): KeptTable | null {
     header: bool(v.header),
     colWidths: json(v.colWidths),
     rowHeights: json(v.rowHeights),
+    // how its cells look (cellformat.ts): read card by card, as anything else in the file
+    cellFormat: json(v.cellFormat, 200_000),
   });
 }
 

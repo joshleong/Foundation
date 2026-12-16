@@ -17,6 +17,7 @@ import { flowScrollGoal, flowScrollOf, setFlowScroll } from "../lib/flowScroll";
 import { FLOWFORM } from "../backend/line";
 import { arrange, carryTo, cellAtPx, cellsUnder, firstFree, gridSpec, rectOf, spanOf, spanPx, tidy, type Cell, type GridSpec, type Item } from "../lib/cellGrid";
 import type { TableCopiedFrom } from "@foundation/protocol";
+import { patchCellFormats, remapCellFormats, type CellFormatPatch, type CellFormats } from "@foundation/protocol";
 import { CHECKLIST_H, CHECKLIST_W, REVIEW_H, REVIEW_W, TOOL_H, TOOL_W } from "@foundation/protocol";
 import type { CellMark, CellTest, ColumnType, MapPlace } from "@foundation/protocol";
 import { compareForSort, looksLikeHeader, passesTest, readMarks } from "@foundation/protocol";
@@ -82,6 +83,8 @@ export interface TableMeta extends ObjectBase {
   copiedFrom?: TableCopiedFrom;
   /** whether row 1 is the header; unset, read from what it holds (protocol TableDoc.headerRow) */
   headerRow?: boolean;
+  /** how its cells look, by "c,r" (protocol cellformat.ts; read with cellFormatAt) */
+  cellFormat?: CellFormats;
 }
 
 export interface MapMeta extends ObjectBase {
@@ -3451,6 +3454,7 @@ function remapCols(t: TableMeta, to: (c: number) => number | null): TableMeta {
     while (out.length && out[out.length - 1] === null) out.pop();
     return out.length ? out : undefined;
   };
+  if (t.cellFormat) t = withCellFormatsOf(t, remapCellFormats(t.cellFormat, "col", (c) => { const n = to(c); return n !== null && n < t.cols ? n : null; }));
   const { colTypes: _t, filters: _f, marks: _m, colWidths: _w, ...rest } = t;
   const colTypes = byCol(t.colTypes);
   const filters = byCol(t.filters);
@@ -3460,6 +3464,23 @@ function remapCols(t: TableMeta, to: (c: number) => number | null): TableMeta {
     return col === null || col >= t.cols ? [] : [{ ...m, col }];
   });
   return { ...rest, ...(colTypes ? { colTypes } : {}), ...(filters ? { filters } : {}), ...(colWidths ? { colWidths } : {}), ...(marks.length ? { marks } : {}) };
+}
+
+/** a table with these cell formats (none: the field goes) */
+function withCellFormatsOf(t: TableMeta, f: CellFormats | null): TableMeta {
+  const { cellFormat: _f, ...rest } = t;
+  return f ? { ...rest, cellFormat: f } : rest;
+}
+
+/**
+ * How a block of a table's cells looks (2026-12-15, Josh: "top level formatting options … as well as the tables"; protocol
+ * cellformat.ts): the patch goes on every cell in it, and keys an older tool wrote there stay. A viewer's board refuses
+ * the write, as any other.
+ */
+export function setCellFormat(id: string, block: { c0: number; c1: number; r0: number; r1: number }, patch: CellFormatPatch) {
+  const t = state.tables[id];
+  if (!t) return;
+  set({ tables: { ...state.tables, [id]: withCellFormatsOf(t, patchCellFormats(t.cellFormat, block, patch)) } });
 }
 
 /** whether row 1 is the table's header: as a person said, else as it reads (words, no numbers) */

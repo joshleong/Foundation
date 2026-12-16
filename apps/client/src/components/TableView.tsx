@@ -81,6 +81,11 @@ import { openContextMenu } from "./ContextMenu";
 import type { MenuItem } from "./menuLayout";
 import { formatValue } from "../lib/cellText";
 import { setTableRowPick } from "../state/tablePick";
+import { cellFormatAt, formatCellNumber } from "@foundation/protocol";
+import { FormatToggle } from "./FormatToggle";
+import { TableFormatBar, toggleCellFormat } from "./TableFormatBar";
+import { useFormatBarOpen } from "../lib/formatBar";
+import { formatKey } from "../lib/keys";
 
 interface Props {
   table: TableMeta;
@@ -147,6 +152,8 @@ export const TableView = memo(function TableView({ table, framePos, isActive, ge
   /** cells of a place column whose words found nothing (coord -> why), said on the cell */
   const placeMiss = useRef(new Map<string, string>());
   const canWrite = getUi().role !== "viewer";
+  /** the formatting row is out for this person (lib/formatBar.ts): it shows under the table while cells are picked */
+  const fmtOpen = useFormatBarOpen();
   const typeOf = (c: number): ColumnType => columnTypeOf(table.colTypes, c);
   /** the rows it shows (a column's filter hides the rest) and the grid line each is drawn on */
   const vis = visibleRows(table);
@@ -441,6 +448,13 @@ export const TableView = memo(function TableView({ table, framePos, isActive, ge
     if (editing || renaming) return;
     if (!picked || !sel || !range) return;
     const mod = e.ctrlKey || e.metaKey;
+    // ⌘B / ⌘I: the picked cells' look, whether the formatting row is out or not (TableFormatBar.tsx)
+    const fk = canWrite ? formatKey(e) : null;
+    if (fk === "bold" || fk === "italic") {
+      e.preventDefault();
+      toggleCellFormat(table, range, fk);
+      return;
+    }
     const move = (dc: number, dr: number) => {
       e.preventDefault();
       if (e.shiftKey && e.key !== "Tab") {
@@ -829,6 +843,8 @@ export const TableView = memo(function TableView({ table, framePos, isActive, ge
       const selected = picked?.kind === "cells" && sel?.col === c && sel?.row === r;
       const inPick = !!range && !isOne(range) && inRange(range, c, r);
       const mark = markOf(c, r);
+      /** how a person formatted it (protocol cellformat.ts) */
+      const fmt = cellFormatAt(table.cellFormat, c, r);
       const isEditing = editing?.col === c && editing?.row === r;
       const pulseUntil = pulses.current.get(coord) ?? 0;
       const pulsing = pulseUntil > now;
@@ -971,7 +987,7 @@ export const TableView = memo(function TableView({ table, framePos, isActive, ge
           </motion.button>
         );
       } else {
-        content = <span className="cell-text">{display}</span>;
+        content = <span className="cell-text">{(fmt.num && cell && !cell.error && formatCellNumber(cell.value, fmt.num)) || display}</span>;
       }
 
       cells.push(
@@ -993,6 +1009,14 @@ export const TableView = memo(function TableView({ table, framePos, isActive, ge
           style={{ gridColumn: c + 2, gridRow: lineOf.get(r) }}
           data-col-type={type === "text" ? undefined : type}
           data-mark={mark?.tone}
+          data-bold={fmt.bold || undefined}
+          data-italic={fmt.italic || undefined}
+          data-align={fmt.align}
+          data-ink={fmt.ink}
+          data-fill={fmt.fill}
+          data-num={fmt.num}
+          data-wrap={fmt.wrap || undefined}
+          data-border={fmt.border || undefined}
           data-cell-drop={canWrite ? `${table.id}:${c}:${r}` : undefined}
           title={miss}
           onMouseDown={(e) => onCellMouseDown(e, c, r)}
@@ -1234,6 +1258,8 @@ export const TableView = memo(function TableView({ table, framePos, isActive, ge
                 ▢
               </button>
             )}
+            {/* its formatting, folded to one button (2026-12-15, Josh: "make that menu collapsible"; lib/formatBar.ts) */}
+            {canWrite && !table.folded && <FormatToggle onOpen={() => sheetRef.current?.focus({ preventScroll: true })} />}
             {/* full size, as a sheet: the formula bar, many cells at once, what it reads and feeds (sheets/SheetPage.tsx) */}
             <button className="icon-btn sheet-open-btn" data-tip="Open as a sheet" aria-label={`Open ${table.name} as a sheet`} onClick={() => openSheetHere(table.id)} data-table-sheet>
               <SheetGlyph />
@@ -1315,6 +1341,8 @@ export const TableView = memo(function TableView({ table, framePos, isActive, ge
         />
 
         {/* add row / add column controls (a pinned table's width is its section's: its cells' menu adds to it) */}
+        {/* its formatting, under its foot on the carrier, while cells are picked and the row is open (TableFormatBar.tsx) */}
+        <TableFormatBar table={table} block={range} shown={fmtOpen && canWrite && isActive && !table.folded && !!range} />
         {/* the rim's glow where the pointer is on its corner (lib/rimGlow.ts) */}
         {!table.pinned && !table.folded && <i className="rim-glow" aria-hidden />}
         {/* its corner: pull to size the card on the grid (its cells scroll inside) */}

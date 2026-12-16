@@ -24,6 +24,9 @@ export async function person(browser: Browser, name: string, email: string, boar
   await context.addInitScript(() => localStorage.getItem("foundation-wheel") ?? localStorage.setItem("foundation-wheel", "pan"));
   // and when the council's box was always open (2026-12-15 it folds to its mark until pressed): they keep it open
   await context.addInitScript(() => localStorage.getItem("foundation-council-box") ?? localStorage.setItem("foundation-council-box", "open"));
+  // and when a note's formatting showed whenever it was written in (2026-12-15 it folds to one button on its bar until
+  // opened, lib/formatBar.ts): they keep it open. format-bar.spec.ts starts from folded
+  await context.request.post(`${CLIENT}/api/prefs`, { headers: { origin: CLIENT }, data: { key: "format.bar", value: "open" } });
   const page = await context.newPage();
   await page.goto(`/?board=${encodeURIComponent(board)}`);
   await waitLive(page);
