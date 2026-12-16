@@ -42,7 +42,7 @@ async fn member(st: &St, headers: &HeaderMap, room: &str) -> Result<User> {
         && !st.cfg.on_vercel
         && url::Url::parse(&st.cfg.public_url)
             .is_ok_and(|u| matches!(u.host_str(), Some("localhost" | "127.0.0.1" | "[::1]")));
-    if !st.cfg.allowed(&user.email) || !team(&user.email, local) {
+    if !team(&user.email, local) || !crate::access::allowed(st, &user.email).await {
         return Err(forbidden(
             "Sign in with a Form Industries account to open this section.",
         ));

@@ -31,6 +31,17 @@ create table if not exists users (
   created_at bigint not null
 );
 alter table users add column if not exists meeting_picture text;
+-- An admin's last decision for an address controls its individual grant. Keep earlier requests for retries.
+create table if not exists sign_in_decisions (
+  id bigserial primary key,
+  email text not null,
+  approved boolean not null,
+  actor text not null references users(id),
+  request_id text not null,
+  created_at bigint not null,
+  unique(actor, request_id)
+);
+create index if not exists sign_in_decisions_latest on sign_in_decisions(email, id desc);
 create table if not exists sessions (
   token_hash text primary key,
   user_id text not null references users(id) on delete cascade,

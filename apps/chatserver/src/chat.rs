@@ -6,8 +6,8 @@ use std::collections::HashMap;
 use axum::{
     Json,
     extract::{Path, Query, State},
-    http::{HeaderMap, StatusCode, header},
-    response::{IntoResponse, Response},
+    http::{HeaderMap, StatusCode},
+    response::Response,
 };
 use serde::Deserialize;
 use serde_json::{Value, json};
@@ -348,12 +348,20 @@ pub async fn post(st: &St, c: &ChannelRow, author: Author<'_>, p: NewPost<'_>) -
 
 // ---------------------------------------------------------------- routes
 
-pub async fn home(State(st): State<St>) -> Response {
+pub async fn home(State(st): State<St>, headers: HeaderMap) -> Result<Response> {
+    let action = match crate::auth::user_from(&st, &headers).await? {
+        Some((user, _)) if user.role == "admin" => r#"<a href="/admin/access">Manage sign-in access</a>"#,
+        Some(_) => "Signed in",
+        None => r#"<a href="/auth/google/start">Sign in with Google</a>"#,
+    };
     let html = format!(
-        "<!doctype html><meta charset=utf-8><meta name=viewport content='width=device-width,initial-scale=1'><title>ChatForm server</title><body style=\"font:15px/1.5 system-ui;max-width:34rem;margin:15vh auto;padding:0 1rem;color:#222\"><h1 style=\"font-size:20px\">ChatForm's server</h1><p>This is where Form Industries' ChatForm keeps its conversations. Open ChatForm in the Foundation app and point it at <code>{}</code>.</p><p><a href=\"/auth/google/start\">Sign in with Google</a> · <a href=\"/api/health\">health</a></p></body>",
-        st.cfg.public_url
+        r#"<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+        <title>Foundation server</title><link rel="stylesheet" href="/grid/assets/tokens.css"><link rel="stylesheet" href="/admin/access.css">
+        <main><h1>Foundation server</h1><p>Open Foundation and connect to <code>{}</code> to use this server's shared grids and conversations.</p>
+        <p>{action} · <a href="/api/health">Server health</a></p></main></html>"#,
+        crate::auth::html_escape(&st.cfg.public_url)
     );
-    ([(header::CONTENT_TYPE, "text/html; charset=utf-8")], html).into_response()
+    Ok(crate::access::server_page(html))
 }
 
 pub async fn health(State(st): State<St>) -> Json<Value> {

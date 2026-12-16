@@ -74,6 +74,29 @@ I can't sign in to Vercel, Google or Neon for you; these are the steps, about fi
    server's page shows the same code and asks *This is me*. (A build can name the server for everyone with
    `VITE_CHATFORM_SERVER`.)
 
+## Approve a Google account
+
+Sign in to the shared server as an admin and choose **Manage sign-in access** on its home page
+(`/admin/access`). Enter one email address and choose **Approve**. Google must verify that exact address
+when the person signs in. New accounts join as members. They can edit open grids and participate in
+open channels. Restricted grids, private conversations and staff meetings keep their own access checks.
+No invitation is sent. Choose **Revoke** and confirm to end the account's sessions across devices.
+
+Domain rules and configured accounts stay in `CHATFORM_ALLOWLIST`. Configure admins with
+`CHATFORM_ADMIN_EMAILS` and include their address or domain in `CHATFORM_ALLOWLIST` too. A member added
+to the admin list becomes an admin on their next sign-in. Individual approval never grants an admin role
+or enables local email-only login.
+
+An admin session can read `GET /api/admin/access` for the list of individually approved addresses
+(`{"emails":[...]}`). `POST /api/admin/access` accepts `{"action":"approve","email":"guest@example.org","request_id":"..."}`
+or `"action":"revoke"` with `"confirm":true`. Reuse a request ID only to retry the same decision.
+Postgres retains the decision, admin ID and timestamp. These changes take effect without redeploying.
+
+Run `cargo test --test flow only_an_admin_grants` with a disposable Postgres server as below. To exercise
+the page, start a local server on an empty test database with `CHATFORM_DEV_LOGIN=1`,
+`CHATFORM_PORT=26556`, `CHATFORM_PUBLIC_URL=http://127.0.0.1:26556`, `CHATFORM_ALLOWLIST=@formindustries.co`
+and `CHATFORM_ADMIN_EMAILS=boss@formindustries.co`. Run `node tests/access-browser.mjs` in this directory.
+
 ## An app signs in
 
 As Foundation's own desktop sign-in does, like a device (`src/app_signin.rs`):

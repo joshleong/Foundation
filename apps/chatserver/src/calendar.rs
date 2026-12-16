@@ -198,7 +198,7 @@ pub async fn complete(st: &St, state: &str, code: Option<&str>) -> Result<Respon
         .await?;
     tx.commit().await?;
     let result = match code {
-        Some(c) if st.cfg.allowed(&email) => insert(st, c, state, &email, &event)
+        Some(c) if crate::access::allowed(st, &email).await => insert(st, c, state, &email, &event)
             .await
             .unwrap_or("failed"),
         _ => "declined",
