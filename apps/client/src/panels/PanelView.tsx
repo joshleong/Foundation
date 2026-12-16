@@ -10,6 +10,7 @@
  * once engaged (click), so panning the grid over them stays smooth.
  */
 
+import { useStoreSlice } from "../state/slices";
 import { usePaperColor } from "../lib/cardPaper";
 import { assetSrc, useFlowformSrc } from "../flowform/media";
 import { openNeuron } from "../neuron/open";
@@ -552,17 +553,21 @@ function LiveFrame({ panel }: { panel: PanelMeta }) {
     return () => window.removeEventListener("message", onMsg);
   }, [panel.id]);
 
-  // deliver inputs whenever an upstream value changes
-  const inputs = panel.ports.filter((p) => p.dir === "in").map((p) => [p, inputValue(panel.id, p.id)] as const);
-  const inputKey = JSON.stringify(inputs.map(([p, v]) => [p.name, v]));
+  // A wire changes its source, not this card. Subscribe to the arriving values even while the Grid is idle.
+  // An opaque frame has no origin to name. Only read inputs for a loaded, trusted app.
+  const target = decision ? bridgeTarget(decision) : null;
+  const inputs = useStoreSlice(
+    () => !loaded || !target ? [] : panel.ports.filter((p) => p.dir === "in").map((p) => ({ port: p.name, value: inputValue(panel.id, p.id) })),
+    // Tables return fresh rows on each read. Equal data should not cause another delivery.
+    (a, b) => a.length === b.length && a.every(({ port, value }, i) =>
+      port === b[i].port && (Object.is(value, b[i].value) || JSON.stringify(value) === JSON.stringify(b[i].value))),
+  );
   useEffect(() => {
     const w = frame.current?.contentWindow;
-    // an opaque frame (not a saved app) has no origin to name, so it is sent nothing
-    const target = decision ? bridgeTarget(decision) : null;
     if (!w || !loaded || !target) return;
     w.postMessage({ type: "foundation:hello", panel: panel.id, ports: panel.ports.map(({ name, dir, type }) => ({ name, dir, type })) }, target);
-    for (const [p, v] of inputs) if (v !== undefined) w.postMessage({ type: "foundation:input", port: p.name, value: v }, target);
-  }, [inputKey, loaded, decision]); // eslint-disable-line react-hooks/exhaustive-deps
+    for (const { port, value } of inputs) if (value !== undefined) w.postMessage({ type: "foundation:input", port, value }, target);
+  }, [inputs, loaded, target, panel.id, panel.ports]);
 
   const shown = url ?? panel.url ?? "";
   const [domain, favicon] = useMemo(() => {

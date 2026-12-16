@@ -112,6 +112,24 @@ fn item(line: &str) -> (bool, &str) {
     }
 }
 
+// An older local companion may wrap an apology as a checkbox. Keep the
+// response in the transcript, but never announce or write it as a draft.
+fn declined_draft(answer: &str) -> bool {
+    answer.lines().any(|line| {
+        let text = item(line.trim()).1.to_lowercase().replace('’', "'");
+        ["i apologize", "i apologise", "i'm unable", "i cannot ", "i can't ", "i'm sorry", "sorry, i "]
+            .iter()
+            .any(|prefix| text.starts_with(prefix))
+    })
+}
+
+#[test]
+fn a_refusal_is_not_a_draft_even_in_checklist_format() {
+    assert!(declined_draft("- [ ] I apologize, but I'm unable to generate content."));
+    assert!(declined_draft("1. I can’t do that."));
+    assert!(!declined_draft("- [ ] Request the missing report.\n- [ ] Verify the revision."));
+}
+
 // A small Markdown/TSV result is data, never a formula, file or embedded image. A prose
 // answer is useful too: keep one task per line and leave a column for follow-up notes.
 fn table_rows(text: &str, checklist: bool) -> Vec<Vec<&str>> {
@@ -368,7 +386,7 @@ pub(super) async fn turn(st: &St, seat: &Seat, m: &Value) -> Result<()> {
               and p->'wire'->'sending'='true'::jsonb)")
             .bind(&room.board).bind(&room.epoch).bind(&room.portal).bind(source["peerId"].as_str().unwrap_or(""))
             .bind(&seat.user.id).fetch_one(&mut *tx).await?);
-        let request = requested_card(&task).filter(|_| own_device);
+        let request = requested_card(&task).filter(|_| own_device && !declined_draft(&answer));
         if let Some(request) = request {
             let Some((id, bytes)) = place_card(&doc, &card, name, &answer, request) else {
                 return Ok(());

@@ -57,6 +57,34 @@ test("unsupported measurements, citations and first-person claims request eviden
   assert.equal(councilText("Review the drawing. Unfinished", p), "Review the drawing.");
 });
 
+test("a supplied checklist preserves coordinated details and respects the requested count", () => {
+  assert.equal(prompt("Rowan, write a checklist of two tasks. Obtain a quote and the drawing.").supplied,
+    "- [ ] Obtain a quote\n- [ ] Obtain the drawing");
+  assert.equal(prompt("Rowan, write a checklist of two tasks. Obtain a quote, the invoice and the drawing.").supplied, undefined);
+  const checklist = prompt("Rowan, create a checklist for the lab handoff. Three short tasks only. Request the sample ID and hardware revision, the firmware version, and a dated lab report ID. All evidence is pending.");
+  assert.equal(councilText(checklist.supplied, checklist),
+    "- [ ] Request the sample ID and hardware revision\n- [ ] Request the firmware version\n- [ ] Request a dated lab report ID");
+  assert.equal(prompt("Rowan, write a checklist of 3 items: Gather the key, a pass, and an umbrella.").supplied,
+    "- [ ] Gather the key\n- [ ] Gather a pass\n- [ ] Gather an umbrella");
+  assert.equal(prompt("Rowan, write a checklist of 3 items: Gather the key, book a ride, and pack lunch.").supplied, undefined);
+});
+
+test("failed checklist drafts never reach the Grid as tasks", async (t) => {
+  const request = "Rowan, make a checklist for the lab handoff.";
+  const refusal = "I apologize, but I'm unable to generate any content based on your request. Could you please clarify your question or provide more details?";
+  const checklist = prompt(request);
+  assert.equal(councilText("1. Check the seal.\n2. **Check", checklist), "- [ ] Check the seal.");
+  const { post } = await fixture(t, (data) => councilText([{ role: "assistant", content: refusal }], councilPrompt(data)));
+  const res = await post({ ...example, request });
+  assert.equal(res.status, 503);
+  assert.deepEqual(await res.json(), {});
+  for (const raw of ["- [ ] Sorry, I can't do that.", "1. Could you please clarify your question?", "Checklist:", "# Checklist", "Here is your checklist."]) {
+    assert.equal(councilText(raw, checklist), undefined, raw);
+  }
+  assert.equal(councilText("Here is the checklist.\n1. Request the sample ID and hardware revision.\n2. Request the firmware version.\n3. Request a dated lab report ID.", checklist),
+    "- [ ] Request the sample ID and hardware revision.\n- [ ] Request the firmware version.\n- [ ] Request a dated lab report ID.");
+});
+
 async function fixture(t, respond) {
   const server = councilServer(respond);
   server.listen(0, "127.0.0.1");

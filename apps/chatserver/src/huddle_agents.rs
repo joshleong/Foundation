@@ -110,7 +110,13 @@ fn has(text: &str, phrases: &[&str]) -> bool {
 }
 
 fn topic(text: &str) -> Option<&'static str> {
-    if has(text, &["we decided", "we agreed", "decided to", "let's go with", "we chose", "our decision", "settled on", "approved the"]) {
+    // A typed heading such as “Decision for the prototype: keep the mount” is
+    // a decision too. A passing mention or an empty heading isn't one.
+    let labeled = text.trim().split_once(':').is_some_and(|(label, body)| {
+        let label = label.trim_end();
+        !body.trim().is_empty() && (label == "decision" || label == "decisions" || label.starts_with("decision for "))
+    });
+    if labeled || has(text, &["we decided", "we agreed", "decided to", "let's go with", "we chose", "our decision", "settled on", "approved the"]) {
         Some(SAGE)
     } else if has(text, &["i will ", "i'll ", " will ", "next step is", "follow up on", "action item", "i can take", "i'm going to"]) {
         Some(PIPER)
@@ -171,6 +177,22 @@ fn answer(helpers: &[Value], lines: &[Value], text: &str) -> Option<(String, Str
         "There’s no commitment in the notes yet. Who will take the next step, and by when?".into()
     };
     Some((name.to_owned(), response))
+}
+
+#[test]
+fn sage_reads_labeled_decisions_and_ignores_questions_and_empty_labels() {
+    let helpers = [json!({"name":SAGE,"helper":SAGE})];
+    let ask = "Sage, what did we decide?";
+    let lines = [
+        json!({"speaker":"Ada","source":"typed","text":"Decision: keep the wall mount."}),
+        json!({"speaker":"Kai","source":"typed","text":"Decision for the demo: collect the report."}),
+        json!({"speaker":"Kai","source":"typed","text":"Decision: is that right?"}),
+        json!({"speaker":"Kai","source":"typed","text":"We need a decision: pending."}),
+        json!({"speaker":"Kai","source":"typed","text":"Decision:   "}),
+        json!({"speaker":"Ada","source":"typed","text":ask}),
+    ];
+    let (_, reply) = answer(&helpers, &lines, ask).unwrap();
+    assert_eq!(reply, "From our decisions so far. Ada said “Decision: keep the wall mount.”. Kai said “Decision for the demo: collect the report.”");
 }
 
 // Never feed a helper's own answer back into the detector. One inbound line, at most one reply.

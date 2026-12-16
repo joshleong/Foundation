@@ -99,10 +99,22 @@ body.resizing-v {
 
 /* ============ sections — cells of the outer Grid ============ */
 
+/* Mask dots below the channels (−1), then quiet the wires with translucent paper.
+   Both layers use the same tone so lifting a section into its own stacking
+   context, where ::before paints above the face, keeps its paper unchanged. */
+.section-card:not(.expanded)::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  background: var(--section-paper);
+  pointer-events: none;
+  z-index: -2;
+}
 .section-card {
   position: absolute;
-  /* Keep the section's paper tone opaque so the grid's dots stop at its edge. */
-  background: color-mix(in srgb, var(--color-raise) 72%, var(--color-void));
+  --section-paper: color-mix(in srgb, var(--color-raise) 72%, var(--color-void));
+  background: color-mix(in srgb, var(--section-paper) 72%, transparent);
   /* a section's line is the face's hairline (2026-12-08, Josh: "make the section lines a little more subtle and
      clean"), and its one soft shadow. --sec-rim is its carrier's rim (below, with its head) */
   border: 1px solid var(--face-line);

@@ -19,7 +19,7 @@ import { test, expect, type BrowserContext, type Page } from "@playwright/test";
 import { mkdirSync } from "node:fs";
 import { CLIENT, frame, person, sectionBox, settle } from "./helpers";
 
-const SHOTS = "../../docs/evidence/2026-12-03_channels-sheets";
+const SHOTS = process.env.CHANNEL_SHOTS ?? "../../docs/evidence/2026-12-03_channels-sheets";
 
 let ada: Page;
 let ctx: BrowserContext;
@@ -137,6 +137,15 @@ test("every reference is a channel on the one wire system, and both layers rest 
   expect(at.app).toBe(1);
   expect(at.sheetZ).toBe("-1");
   expect(at.portZ).toBe("-1");
+  // Both roads cross the bare paper just inside Inventory's right edge.
+  // An opaque section hid both even when their SVGs had the right z-index.
+  const box = await sectionBox(ada, "Inventory");
+  const clip = { x: Math.floor(box.x + box.width) - 14, y: Math.ceil(box.y) + 8, width: 8, height: Math.floor(box.height) - 16 };
+  const resting = await ada.screenshot({ clip });
+  for (const layer of [".port-layer", ".wire-layer"]) {
+    const hidden = await ada.screenshot({ clip, style: `${layer} { opacity: 0 !important; }` });
+    expect(resting.equals(hidden), `${layer} should leave a visible trace inside the section`).toBe(false);
+  }
   expect(at.lit).toEqual([]);
   // a channel's end at the reading table is under that table: the card, not the wire, is what's there
   const top = await ada.evaluate((id) => {
@@ -191,11 +200,12 @@ test("an app's port does the same for its wire", async () => {
 
 test("#/design shows the sheet and the channels, by day and by night", async () => {
   await ada.setViewportSize({ width: 1440, height: 900 });
+  // Search from a single chapter to avoid rendering the entire gallery.
+  await ada.goto("/?rafshim#/design/floor");
+  await ada.getByRole("searchbox", { name: "Search the design language" }).fill("Sheet and channels");
   for (const when of ["day", "night"] as const) {
-    await ada.evaluate((n) => localStorage.setItem("foundation-night", n), when === "day" ? "0" : "1");
-    await ada.goto("/#/design");
-    await ada.reload();
-    expect(await ada.evaluate(() => document.documentElement.classList.contains("is-night"))).toBe(when === "night");
+    await ada.locator(".design-head").getByRole("button", { name: `Switch to ${when}` }).click();
+    await expect.poll(() => ada.evaluate(() => document.documentElement.classList.contains("is-night"))).toBe(when === "night");
     const section = ada.locator('[data-design-section="Sheet and channels"]');
     await expect(section.locator("[data-design-sheet] .sheet-reads")).toHaveCount(1);
     // at rest the wires are under the section's paper; lit, over the cards

@@ -62,7 +62,15 @@ for (const colorScheme of ["light", "dark"] as const) {
       expect(grid.base > 128).toBe(light);
       expect(grid.area).toBeGreaterThan(5);
       expect(grid.area).toBeLessThan(40);
-      expect((await paper(page, edge + 24)).area).toBe(0);
+      const resting = await paper(page, edge + 24);
+      expect(resting.area).toBe(0);
+      // Dragging lifts the paper into its own stacking context at 92% opacity.
+      // Allow slight blending with the floor, but keep the section's tone.
+      const section = page.locator(".section-card").first();
+      await section.evaluate(el => el.classList.add("section-dragging"));
+      const raised = await paper(page, edge + 24);
+      expect(Math.abs(raised.base - resting.base)).toBeLessThanOrEqual(2);
+      await section.evaluate(el => el.classList.remove("section-dragging"));
       await body.locator(":scope > .section-content").evaluate((el) => el.classList.add("is-docking"));
       await expect(body).toHaveCSS("background-image", "none");
       await context.close();
