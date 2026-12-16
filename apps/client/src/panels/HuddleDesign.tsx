@@ -83,7 +83,7 @@ export function HuddleDemo() {
         <LobbySpecimen />
         <p className="chat-demo-cap">Live meeting · open the pill for the transcript and invitations</p>
         <MeetingStackSpecimen />
-        <p className="chat-demo-cap">Shared Grid · invite a meeting helper</p>
+        <p className="chat-demo-cap">Shared Grid · invite a Council member or meeting helper</p>
         <div className="meeting-example"><SharedHelperPicker seats={[]} sample /></div>
         <p className="chat-demo-cap">Shared Grid · one camera on the Grid, one in the room and a helper</p>
         <div className="meeting-stack-sample"><div className="huddle-body meeting-room meeting-stack">

@@ -229,7 +229,8 @@ async function localCouncil(page, host, guest, board, session) {
   const input = host.locator(".huddle-say input");
   await input.fill("Rowan, create a note with a two point checklist to verify a camera and microphone.");
   await input.press("Enter");
-  const answers = guest.locator(".huddle-line.is-agent").filter({hasText:name});
+  const rowan = card => card.locator(".huddle-line.is-agent").filter({ has: card.page().locator(".huddle-line-head b", { hasText: name }) });
+  const answers = rowan(guest);
   await expect(answers).toHaveCount(2, {timeout:100000});
   await expect(answers.last().getByRole("button", { name: "Show note on Grid" })).toBeVisible(wait);
   const generated = await answers.last().locator("p").innerText();
@@ -241,15 +242,58 @@ async function localCouncil(page, host, guest, board, session) {
   await expect(answers).toHaveCount(3, {timeout:100000});
   await expect(answers.last().getByRole("button", { name: "Show table on Grid" })).toBeVisible(wait);
   if (evidence) await page.screenshot({path:evidence+"/checklist.png"});
+  const ask = "Rowan, what is the first task on the current checklist?";
+  let followUp;
+  if (!sameAccount) {
+    // Edit B1 from the other participant's workbook. The two clients use different Rust servers.
+    const task = "Inspect the violet camera mount before the call.";
+    const participant = guest.page();
+    const table = await participant.waitForFunction(() =>
+      Object.values(window.__foundation.getState().tables).find(t => t.name === "Rowan · Checklist")?.id);
+    const id = await table.jsonValue();
+    await participant.evaluate(({ id, task }) => window.__foundation.workbook.setCell(id, 1, 0, task), { id, task });
+    await page.waitForFunction(({ id, task }) =>
+      window.__foundation.workbook.getCell(id, 1, 0)?.raw === task, { id, task });
+
+    // Observe the actual local turn on the inviting device. Neither the question nor the
+    // original spoken checklist can supply the new words.
+    const guestInput = guest.getByLabel("Transcript note");
+    await guestInput.fill(ask);
+    const [response] = await Promise.all([
+      page.waitForResponse(res => res.url() === "http://127.0.0.1:31442/turn" &&
+        res.request().method() === "POST" && res.request().postDataJSON()?.request === ask, { timeout: 100000 }),
+      guestInput.press("Enter"),
+    ]);
+    assert.ok(response.ok());
+    const turn = response.request().postDataJSON();
+    assert.equal(turn.name, name);
+    assert.ok(turn.section.includes(task), "the local Council sees the participant’s latest checklist edit");
+    assert.doesNotMatch(turn.request + turn.history, /violet/i);
+    followUp = (await response.json()).text.trim();
+    assert.match(followUp, /violet/i, "the answer identifies the newly edited mount");
+    for (const card of [host, guest]) {
+      await expect(rowan(card)).toHaveCount(4, wait);
+      await expect(rowan(card).last().locator("p")).toHaveText(followUp, wait);
+      await expect(rowan(card).last().locator(".huddle-work")).toHaveCount(0);
+    }
+    if (evidence) await participant.screenshot({ path: evidence + "/checklist-follow-up.png" });
+    console.log("Participant's checklist edit reached the local Council. Both clients received the answer.");
+  }
   for (const card of [host,guest]) await card.getByRole("button",{name:"Back to room"}).click();
   await host.getByRole("button", {name:"Meeting actions"}).click();
   await host.getByRole("button", {name:"Save to timeline"}).click();
   const read = () => api(server,"/api/grids/"+board+"/huddle-history",undefined,session);
   await expect.poll(async () => (await read()).sessions.length, wait).toBe(1);
-  const reply = (await read()).sessions[0].lines.find(l=>l.replyTo || l.cardId);
+  const { lines } = (await read()).sessions[0];
+  const reply = lines.find(l=>l.replyTo || l.cardId);
   assert.ok(reply?.cardId, "the note is saved with the answer");
-  const ids = (await read()).sessions[0].lines.map(l => l.cardId).filter(Boolean);
+  const ids = lines.map(l => l.cardId).filter(Boolean);
   assert.deepEqual(ids.map(id => id.split("_")[0]), ["note", "tbl"]);
+  if (followUp) {
+    assert.ok(!lines.some(l => l.text === ask), "the host's save excludes the guest's question");
+    assert.equal(lines.at(-1).speaker, name);
+    assert.equal(lines.at(-1).text, followUp);
+  }
   console.log("Council answers created a note and an editable table and reached Grid history");
 }
 

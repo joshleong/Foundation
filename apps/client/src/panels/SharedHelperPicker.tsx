@@ -1,6 +1,6 @@
 import { useSharedVoice } from "../lib/sharedVoice";
 import type { MeetingSeat } from "@foundation/protocol";
-import { HelperFace, MeetingCouncil, type MeetingInvite } from "./MeetingAgents";
+import { HelperFace, LocalCouncilSample, MeetingCouncil, type MeetingInvite } from "./MeetingAgents";
 import { useEffect, useState } from "react";
 import { useActiveBoard } from "../shell/Presence";
 import { usePanel } from "../state/store";
@@ -22,6 +22,7 @@ export function SharedHelperPicker({ room, seats, invite, sample }: {
 }) {
   const voice = useSharedVoice(!sample);
   return <div className="meeting-agents meeting-picker shared-helpers">
+    {sample && <><strong>Council</strong><LocalCouncilSample /></>}
     {room && <SharedCouncil room={room} seats={seats} invite={invite} />}
     <strong>Meeting helpers</strong>
     <p className="huddle-pop-note">Say a name with transcription on, or ask in Notes. Helpers use this call’s live notes and can’t edit the Grid.</p>

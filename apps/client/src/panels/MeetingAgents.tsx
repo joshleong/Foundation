@@ -160,6 +160,10 @@ const exampleSeats = meetingCouncil("sample", {
   [GRID_PLACE]: [{ ...sample, alias: "Rowan", key: "api:openai", provider: "chatgpt" }],
 }, { loaded: true, agents: [{ key: "claude", ready: true }, { key: "api:openai", ready: true }] }, []);
 
+export function LocalCouncilSample() {
+  return <CouncilRows rows={exampleSeats} local="Qwen 2.5 · local" />;
+}
+
 export function MeetingCouncil({ room, section, present, invite, close, local }: {
   room: Room; section: string; present: MeetingSeat[]; invite?: Invite; close?: () => void; local?: string;
 }) {
@@ -193,7 +197,7 @@ function CouncilRows({ rows, ask, show, local }: { rows: Rows; local?: string; a
   const faces = meetingSeats(useRoster(), rows.map((row) => row.name));
   return <>
     <p className="huddle-pop-note">{local ?
-      "Start with a name. Ask for a note, checklist or table. This computer’s model uses recent conversation and notes in this section." :
+      "Say a name to ask about a note, table or checklist. The local model uses recent discussion and excerpts from this section. Only you can ask it to add a card." :
       "Start with the agent’s name. Only your requests can edit this section or Grid. Its configured model may use credits."}</p>
     {rows.map((row) => {
       const { name, agent, place, seatId, status } = row;
