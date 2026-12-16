@@ -1,0 +1,5 @@
+# Vercel's build image ships an older Rust than yrs needs (its `if let` guards are stable from 1.95);
+# rustup reads this file and builds with the Rust named here, on Vercel and on every desk alike
+[toolchain]
+channel = "1.99.1"
+profile = "minimal"
