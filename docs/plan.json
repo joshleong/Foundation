@@ -1,7 +1,7 @@
 {
   "about": "Foundation's plan as a kanban. GitHub issues are where the team moves cards; this file is the local copy the app shows in Settings → Plan. `npm run plan:push` writes it to GitHub, `npm run plan:pull` reads the issues back. Columns: needs-you (waits on a person: a key, an install, a decision), backlog, next, doing, review (built, waiting to merge or to be checked by a person), done.",
   "repo": "joshleong/Foundation",
-  "syncedAt": "2026-12-16T02:54:28.422Z",
+  "syncedAt": "2026-12-16T21:33:34.035Z",
   "columns": [
     {
       "id": "needs-you",
@@ -4180,6 +4180,16 @@
       "area": "primitives",
       "status": "backlog",
       "body": "In a checklist's model pane (SPEC §0.76) labels stack down each side by where their parts project; two parts close together can cross their leader lines. Lay the labels out so leaders don't cross (order by angle round the part's middle, or a small force pass), and check on #/design with the drawn outdoor unit, day and night."
+    },
+    {
+      "id": "archive-same-bytes",
+      "title": "Keep one file when two uploads finish together",
+      "kind": "bug",
+      "milestone": "polish",
+      "area": "files",
+      "body": "Two simultaneous imports of the same CAD revision can produce a Windows rename error or duplicate archive entries. Publish the bytes once and preserve the existing per-board and chat access rules. Verify concurrent retries, separate boards and cleanup of unfinished writes.",
+      "status": "review",
+      "issue": 400
     }
   ]
 }

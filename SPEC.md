@@ -1802,6 +1802,8 @@ An app can also publish `/.well-known/foundation.json` (`{name, description, mcp
 
 ## 3. Feature status
 
+**Concurrent file uploads (2026-12-16, #400, Review).** When several uploads or Vision imports bring in the same bytes, the server writes the archive file once. It checks each caller’s Grid or chat uploader separately before assigning a file ID. A retry with an existing import ID returns without replacing the original. [The parallel Vision and file tests](docs/evidence/2026-12-16_archive-concurrency/checks.txt) cover CAD, recordings, streamed files, imports and ISO uploads.
+
 **Card paper (2026-12-16, Review).** In Settings, choose a paper under Cards. Grey follows day and night. Blue uses white ink and yellow uses burnt orange. The device preference reaches notes, tables, checklists, text with a background and CAD. Each CAD card can override it or follow the device. The [previews](docs/evidence/2026-12-16_card-paper/) are interactive on the design page. No Grid document changes.
 
 **One toolbar for tools and calls (2026-12-16, #377, Review).** Portraits, Invite and five equal icon targets extend the toolbar horizontally. The lobby shows device access, suggestions, a quiet path into the shared agent picker and earlier saves from this card. Resizable pins keep one camera surface and signal a drop back into their Huddle. Local Council can name CAD files, drawing cards and tables in the current section. Legacy ChatForm speech uses the local player too. Sound mutes both speech and people. Sections are solid, the Grid holds dot size through zoom, and CAD chrome fades over a lifted grey, blue or yellow card. See the [guide](docs/grid-meetings.md) and [day and night checks](docs/evidence/2026-12-16_huddle-pill/).
@@ -2259,6 +2261,8 @@ Every integration is off until its key exists; the server always starts. Copy `.
 ---
 
 ## 7. Known issues
+
+**File archive (2026-12-16, #400).** Two simultaneous imports of a Vision revision could fail on Windows while renaming a staging file or leave two active file records for one Grid. The fix protects new writes in the running server. Existing records and archived uploads are left intact so previous card references still work.
 
 **Grid and call checks (2026-12-16).** WebKit and Chromium at 1× and 2× covered dots on Windows. The Rune shader passed a WebGPU check. Physical Mac and native Rune remain unverified. Pin sizes travel live. Replay preserves position and mode only. Shared history is explicitly saved text, with local speech when available. It contains no original camera or microphone recording. Card paper color is local to each device. Bare text and notes, pinned tables, media and author-colored cells keep their original appearance. On this Windows GPU, pan, zoom and drag measured 16.7–16.8 ms at p95. Live-frame panning, opening side panels and framing exceeded the frame budget. A legacy media clock can advance past a line before local speech is ready.
 

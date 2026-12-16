@@ -189,6 +189,32 @@ export async function uploadFile(req: Req, userId: string): Promise<FileRow> {
   return sameFile(sha, boardId, userId) ?? recordFile(sha, size, head, { name, mime, boardId, userId });
 }
 
+// A digest identifies the bytes only. Each caller still checks its own board,
+// chat uploader or imported id after the shared write finishes.
+const publishing = new Map<string, Promise<void>>();
+function publishOnce(sha: string, write: (dest: string) => Promise<void>) {
+  const pending = publishing.get(sha);
+  if (pending) return pending;
+  const dest = filePath(sha);
+  if (existsSync(dest)) return;
+  const job = write(dest).finally(() => publishing.delete(sha));
+  publishing.set(sha, job);
+  return job;
+}
+
+function archiveBuffer(sha: string, body: Buffer) {
+  return publishOnce(sha, async dest => {
+    const tmp = join(config.dataDir, "files", randomBytes(16).toString("hex") + ".part");
+    try {
+      await writeFile(tmp, body, { flag: "wx" });
+      await rename(tmp, dest);
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code !== "EEXIST") await unlink(tmp).catch(() => {});
+      throw error;
+    }
+  });
+}
+
 /** Keep the bytes, without publishing a Grid file. Private recordings belong only to their session. */
 export async function archiveStream(req: Req, limit = uploadLimit()) {
   const tmp = join(config.dataDir, "files", `${randomBytes(16).toString("hex")}.part`);
@@ -209,11 +235,7 @@ export async function archiveStream(req: Req, limit = uploadLimit()) {
     await pipeline(req, meter, createWriteStream(tmp, { flags: "wx" }));
     if (!size) throw new HttpError(400, "empty file");
     const sha = hash.digest("hex");
-    const dest = filePath(sha);
-    if (!existsSync(dest)) {
-      await rename(tmp, dest);
-      published = true;
-    }
+    await publishOnce(sha, async dest => { await rename(tmp, dest); published = true; });
     return { sha, size, head: head.subarray(0, Math.min(size, head.length)) };
   } finally {
     // only the staging bytes of an unfinished (or already kept) upload go; an archived upload is never deleted
@@ -250,10 +272,9 @@ export async function uploadVmIso(req: Req, boardId: string, userId: string): Pr
     await pipeline(req, meter, createWriteStream(tmp, { flags: "wx" }));
     if (size < 32774 || (!head.includes(Buffer.from("CD001"), 32768) && !head.includes(Buffer.from("NSR02"), 32768) && !head.includes(Buffer.from("NSR03"), 32768))) throw new HttpError(400, "This file does not look like an ISO/UDF image");
     const sha = hash.digest("hex");
-    const same = one<FileRow>("select * from files where board_id = ? and sha256 = ? and archived_at is null", boardId, sha);
+    await publishOnce(sha, async dest => { await rename(tmp, dest); published = true; });
+    const same = sameFile(sha, boardId, userId);
     if (same) return same;
-    const dest = filePath(sha);
-    if (!existsSync(dest)) { await rename(tmp, dest); published = true; }
     const id = `f_${randomBytes(8).toString("hex")}`;
     run("insert into files (id,board_id,name,mime,size,sha256,uploaded_by,created_at) values (?,?,?,?,?,?,?,?)", id, boardId, name, OCTET, size, sha, userId, Date.now());
     const row = one<FileRow>("select * from files where id = ?", id)!;
@@ -276,15 +297,8 @@ export async function storeFile(body: Buffer, f: { name: string; mime: string; b
   const mime = storedMime(f.mime);
   const sha = createHash("sha256").update(body).digest("hex");
   // a chat upload ("chat", ChatForm's reserved board) is its uploader's until a message carries it: the same bytes from someone else are their own file
-  const same = sameFile(sha, boardId, userId);
-  if (same) return same;
-  const dest = filePath(sha);
-  if (!existsSync(dest)) {
-    const tmp = `${dest}.${randomBytes(4).toString("hex")}.part`;
-    await writeFile(tmp, body);
-    await rename(tmp, dest);
-  }
-  return recordFile(sha, body.length, body, { name, mime, boardId, userId, about: f.about });
+  await archiveBuffer(sha, body);
+  return sameFile(sha, boardId, userId) ?? recordFile(sha, body.length, body, { name, mime, boardId, userId, about: f.about });
 }
 
 /** a file's row, once its bytes are in the archive: `head` is all of it, or (a large upload) its first bytes */
@@ -328,12 +342,7 @@ export function shareFileWith(fileId: string, boardId: string, userId: string): 
   return id;
 }
 
-/**
- * Store bytes that came from elsewhere (the flowform importer) under a known
- * id. Content-addressed like an upload; an id that already exists is left as
- * it is (its bytes never change), and an archived source stays archived.
- */
-export async function storeImportedFile(f: {
+type ImportedFile = {
   id: string;
   boardId: string | null;
   name: string;
@@ -342,28 +351,39 @@ export async function storeImportedFile(f: {
   uploadedBy: string | null;
   createdAt: number;
   archivedAt: number | null;
-}): Promise<{ created: boolean }> {
-  if (one("select id from files where id = ?", f.id)) return { created: false };
-  const sha = createHash("sha256").update(f.body).digest("hex");
-  const dest = filePath(sha);
-  if (!existsSync(dest)) {
-    const tmp = `${dest}.${randomBytes(4).toString("hex")}.part`;
-    await writeFile(tmp, f.body);
-    await rename(tmp, dest);
+};
+
+// An imported id is immutable, even if a retry brings different bytes.
+const importing = new Map<string, Promise<{ created: boolean }>>();
+export async function storeImportedFile(f: ImportedFile): Promise<{ created: boolean }> {
+  const active = importing.get(f.id);
+  if (active) {
+    await active;
+    return { created: false };
   }
+  if (one("select id from files where id = ?", f.id)) return { created: false };
+  const job = importNewFile(f).finally(() => importing.delete(f.id));
+  importing.set(f.id, job);
+  return job;
+}
+
+async function importNewFile(f: ImportedFile) {
+  const sha = createHash("sha256").update(f.body).digest("hex");
+  await archiveBuffer(sha, f.body);
   const mime = storedMime(f.mime);
   const probed = probeImage(f.body, mime);
   const width = probed?.width ?? null;
   const height = probed?.height ?? null;
-  run(
-    "insert into files (id, board_id, name, mime, size, sha256, uploaded_by, created_at, archived_at, width, height) values (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+  const inserted = run(
+    "insert into files (id, board_id, name, mime, size, sha256, uploaded_by, created_at, archived_at, width, height) values (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) on conflict(id) do nothing",
     f.id, f.boardId, f.name.slice(0, 240), mime, f.body.length, sha, f.uploadedBy, f.createdAt, f.archivedAt, width, height,
   );
+  if (!inserted.changes) return { created: false };
   if (!f.archivedAt) {
     const row = one<FileRow>("select * from files where id = ?", f.id)!;
     indexFile(row, f.body);
     if (isDocument(row.name, row.mime)) void queueFileText(row);
-    if (mime === "image/jpeg" || mime === "image/png") warmImageLevels(sha, dest, mime);
+    if (mime === "image/jpeg" || mime === "image/png") warmImageLevels(sha, filePath(sha), mime);
   }
   return { created: true };
 }
