@@ -402,8 +402,8 @@ export function Today({ user }: { user: UserInfo }) {
     line = `Hello, ${first}.`;
     sub = !caps.activeGrids ? "Your Grids and ChatForm are here."
       : Array.isArray(active) && active.length
-        ? active.some(g => g.review)
-          ? "Open a live Huddle or replay its last saved exchange on the Grid timeline."
+        ? active.some(g => g.review || g.previousReview)
+          ? "Open a live Huddle or replay a saved exchange on the Grid timeline."
           : "Open an active Grid to watch a Huddle or join the conversation."
         : "Start a Huddle in a Grid section to bring people and agents together.";
   } else if (t.heard !== null) {

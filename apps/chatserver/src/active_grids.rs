@@ -10,8 +10,9 @@ pub async fn list(State(st): State<St>, headers: HeaderMap) -> Result<Response> 
     // Same access rule as visible_on, inside the query so a membership change and the
     // roster are read at the same snapshot. A stale function can leave a row behind.
     // Pick the destination before looking up its recap. Apply the same 30-save
-    // window as huddle_history::list *before* filtering to that live session, so
-    // every recap we advertise can be opened. Only expand the chosen save's lines.
+    // window as huddle_history::list before filtering to the featured portal.
+    // Prefer the live session. Keep an earlier save under a separate key so older
+    // desktops never show it as current. Only expand the chosen save's lines.
     let rows: Vec<(Value,)> = sqlx::query_as(
         "with live as materialized (
             select b.id, b.name, h.epoch, h.portal, h.session_id, h.started_at,
@@ -32,7 +33,8 @@ pub async fn list(State(st): State<St>, headers: HeaderMap) -> Result<Response> 
         select jsonb_build_object(
             'board', g.id, 'name', g.name, 'portal', g.portal,
             'huddles', g.huddles, 'devices', g.total_devices, 'agents', g.total_agents)
-            || case when r.id is null then '{}'::jsonb else jsonb_build_object('review', (
+            || case when r.id is null then '{}'::jsonb else jsonb_build_object(
+                case when r.current_call then 'review' else 'previousReview' end, (
                 select jsonb_build_object(
                     'id', r.id, 'savedAt', r.saved_at,
                     'at', case when r.lines #>> '{-1,source}' = 'agent'
@@ -43,15 +45,14 @@ pub async fn list(State(st): State<St>, headers: HeaderMap) -> Result<Response> 
             )) end
         from featured g
         left join lateral (
-            select review->>'id' id, saved_at, review->'lines' as lines
+            select review->>'id' id, saved_at, review->'lines' as lines, session_id=g.session_id as current_call
             from (
                 select session_id, saved_by, saved_at, review from grid_huddle_history
                 where board_id=g.id and epoch=g.epoch
                 order by saved_at desc, session_id, saved_by limit 30
             ) recent
-            where session_id=g.session_id and review->>'huddle_id'=g.portal
-              and review->'lines'->0 is not null
-            order by saved_at desc, saved_by limit 1
+            where review->>'huddle_id'=g.portal and review->'lines'->0 is not null
+            order by current_call desc, saved_at desc, session_id, saved_by limit 1
         ) r on true
         order by g.total_agents desc, g.total_devices desc, g.name, g.id",
     )

@@ -74,6 +74,11 @@ async fn today_excludes_restricted_archived_expired_and_replaced_grids() {
         "review":{"id":"recap_one","at":7,"savedAt":10,"replies":1,"cards":0}}]);
     assert_eq!(active(&one, &member).await, visible);
     assert_eq!(active(&one, &boss).await, visible);
+    sqlx::query("update grid_huddles set session_id='again' where portal='live'").execute(&pool).await.unwrap();
+    let earlier = active(&one, &member).await;
+    assert_eq!(earlier[0]["previousReview"], visible[0]["review"]);
+    assert!(earlier[0].get("review").is_none());
+    assert_eq!(active(&one, &outsider).await, json!([]));
     sqlx::query("delete from grid_members where board_id='company'").execute(&pool).await.unwrap();
     assert_eq!(active(&one, &member).await, json!([]));
     sqlx::query("update grid_boards set archived_at=$1 where id='company'").bind(now).execute(&pool).await.unwrap();
@@ -117,12 +122,19 @@ async fn today_links_only_the_latest_replayable_save_of_the_featured_call() {
         "review":{"id":"recap_20","at":4,"savedAt":20,"replies":4,"cards":2}}]);
     assert_eq!(active(&one, &member).await, expected);
     sqlx::query("update grid_huddles set session_id='restarted' where portal='live'").execute(&pool).await.unwrap();
-    assert!(active(&one, &member).await[0].get("review").is_none());
+    let restarted = active(&one, &member).await;
+    assert!(restarted[0].get("review").is_none());
+    assert_eq!(restarted[0]["previousReview"], expected[0]["review"]);
+
+    // A current save wins even if the clock on the earlier writer was ahead.
+    sqlx::query("update grid_huddle_history set session_id='earlier',saved_at=25 where saved_by='user_10'")
+        .execute(&pool).await.unwrap();
+    sqlx::query("update grid_huddles set session_id='current' where portal='live'").execute(&pool).await.unwrap();
+    assert_eq!(active(&one, &member).await, expected);
 
     // Two people saved at the same millisecond. Today and history break the tie
     // by saver within the call, including when only one fits in slot 30.
-    sqlx::query("update grid_huddles set session_id='current' where portal='live'").execute(&pool).await.unwrap();
-    sqlx::query("update grid_huddle_history set saved_at=20 where board_id='company' and saved_at=10")
+    sqlx::query("update grid_huddle_history set session_id='current',saved_at=20 where saved_by='user_10'")
         .execute(&pool).await.unwrap();
     expected[0]["review"] = json!({"id":"recap_10","at":1,"savedAt":20,"replies":0,"cards":0});
     assert_eq!(active(&one, &member).await, expected);
@@ -141,5 +153,13 @@ async fn today_links_only_the_latest_replayable_save_of_the_featured_call() {
         .execute(&pool).await.unwrap();
     assert_eq!(call("GET", &one, path, &member, None).await.1["sessions"][29]["id"], "recap_20");
     expected[0].as_object_mut().unwrap().remove("review");
+    expected[0]["previousReview"] = json!({"id":"recap_20","at":4,"savedAt":20,"replies":4,"cards":2});
+    assert_eq!(active(&one, &member).await, expected);
+
+    // At slot 31 even the earlier call can no longer be opened from history.
+    sqlx::query("insert into grid_huddle_history(board_id,epoch,session_id,saved_by,review,saved_at,requests)
+                 values ('company',$1,'new','user','{}',56,'{}')")
+        .bind(&epoch).execute(&pool).await.unwrap();
+    expected[0].as_object_mut().unwrap().remove("previousReview");
     assert_eq!(active(&one, &member).await, expected);
 }

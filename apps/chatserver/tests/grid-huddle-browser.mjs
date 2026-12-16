@@ -4,7 +4,7 @@
 // CHATFORM_PORT=26555 CHATFORM_PEER_PORT=26556 FOUNDATION_CLIENT_PORT=26741 node apps/chatserver/tests/grid-huddle-browser.mjs
 // HUDDLE_SAME_ACCOUNT=1 signs in again after the first device goes live and advances both
 // browser clocks past five minutes. Add HUDDLE_REAL_TIME=1 to wait the full five minutes.
-// HUDDLE_TODAY=1 tests last-exchange replay from a third window on another Grid, then on the same Grid.
+// HUDDLE_TODAY=1 tests replay from a third window across Grids, on the same Grid and after a new call starts.
 // HUDDLE_KOKORO=1 also checks live helper invitations, replies and playback through the local voice companion.
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
@@ -253,7 +253,16 @@ async function localCouncil(page, host, guest, board, session) {
   console.log("Council answers created a note and an editable table and reached Grid history");
 }
 
-async function todayReview(host, person, board) {
+async function leave(...cards) {
+  for (const card of cards) await card.locator(".huddle-leave").click();
+  for (const card of cards) {
+    await expect(card.getByRole("button", { name: "Start the huddle" })).toBeVisible(wait);
+    await expect(card.locator("video")).toHaveCount(0, wait);
+  }
+  console.log("Grid cleared after everyone left");
+}
+
+async function todayReview(host, guest, person, board) {
   // With no model, two greetings put the last line exactly at the end of the review.
   if (!kokoro && process.env.HUDDLE_COUNCIL !== "1") {
     for (const name of ["Sage", "Piper"]) {
@@ -262,17 +271,17 @@ async function todayReview(host, person, board) {
       await expect(host.locator('[data-huddle-agent="' + name + '"]')).toBeVisible(wait);
     }
   }
-  if (process.env.HUDDLE_COUNCIL !== "1") {
+  const save = async () => {
     await host.getByRole("button", { name: "Meeting actions" }).click();
     await host.getByRole("button", { name: "Save to timeline" }).click();
-  }
+  };
+  if (process.env.HUDDLE_COUNCIL !== "1") await save();
   const snapshot = async () => (await api(person.base, "/api/grids/active", undefined, person.session)).grids.find(g => g.board === board);
+  const history = async () => (await api(person.base, "/api/grids/" + board + "/huddle-history", undefined, person.session)).sessions;
   await expect.poll(async () => (await snapshot())?.review?.replies, wait).toBeGreaterThan(0);
   const grid = await snapshot();
-  const { sessions } = await api(person.base, "/api/grids/" + board + "/huddle-history", undefined, person.session);
-  const saved = sessions.find(s => s.id === grid.review.id);
-  const last = saved.lines.at(-1);
-  assert.equal(last.source, "agent");
+  const saved = (await history()).find(s => s.id === grid.review.id);
+  assert.equal(saved.lines.at(-1).source, "agent");
   assert.equal(saved.huddle_id, grid.portal);
   assert.equal(grid.review.cards, new Set(saved.lines.map(l => l.cardId).filter(Boolean)).size);
   const viewer = await open(browser, person, "company");
@@ -288,36 +297,42 @@ async function todayReview(host, person, board) {
   });
   const panel = viewer.getByRole("region", { name: "Active Grids" });
   const row = panel.locator(".today-active-grid").filter({ hasText: grid.name });
-  const play = row.getByRole("button", { name: /Replay the latest exchange/ });
+  const latest = row.getByRole("button", { name: /Replay the latest exchange/ });
+  const earlier = row.getByRole("button", { name: /Replay earlier call/ });
   const band = viewer.locator("[data-tl-band]");
   const player = band.locator("[data-tl-meeting-player]");
-  for (const pass of [0, 1]) {
+  const replay = async (review, session, { previous = false, card, capture } = {}) => {
+    const last = session.lines.at(-1);
+    const play = previous ? earlier : latest;
     await viewer.locator(".top-today").first().click();
     await expect(play).toBeVisible(wait);
-    await expect(play).toContainText(grid.review.replies + (grid.review.replies === 1 ? " reply" : " replies"));
+    await expect(previous ? latest : earlier).toHaveCount(0);
+    if (previous) await expect(play).toContainText("Replay earlier call");
+    if (review.replies) await expect(play).toContainText(review.replies + (review.replies === 1 ? " reply" : " replies"));
     await expect(row).not.toContainText(last.text);
-    if (grid.review.cards) await expect(play).toContainText(grid.review.cards + " card");
-    if (!pass && evidence) await panel.screenshot({ path: evidence + "/today.png" });
+    if (review.cards) await expect(play).toContainText(review.cards + " card");
+    if (capture && evidence) await panel.screenshot({ path: evidence + "/" + capture + ".png" });
     const before = reads;
+    const heard = kokoro && await viewer.evaluate(() => window.helperAudio.length);
     await play.focus();
     await viewer.keyboard.press("Enter");
-    await expect(player.locator("[data-rp-line]")).toHaveCount(saved.lines.length, wait);
+    await expect(player).toHaveAttribute("data-tl-meeting-player", session.id, wait);
+    await expect(player.locator("[data-rp-line]")).toHaveCount(session.lines.length, wait);
     assert.equal(reads, before + 1);
     await expect(viewer.locator('[data-huddle-tile="self"]')).toHaveCount(0);
     await expect(host.locator('[data-huddle-tile="self"]')).toBeVisible(wait);
-    if (kokoro) {
-      await viewer.waitForFunction(n => window.helperAudio.length > n, pass, { timeout: 45000 });
+    if (kokoro && last.source === "agent") {
+      await viewer.waitForFunction(n => window.helperAudio.length > n, heard, { timeout: 45000 });
       assert.equal(spoken.at(-1), last.speaker, "local speech starts at the saved exchange");
     }
     await expect(player.locator(".rp-line.is-now")).toHaveAttribute("data-rp-line", last.id, wait);
-    if (!pass && evidence) {
+    if (capture && evidence) {
       await viewer.mouse.move(360, 220);
-      await band.screenshot({ path: evidence + "/today-replay.png" });
+      await band.screenshot({ path: evidence + "/" + capture + "-replay.png" });
     }
-    if (grid.review.cards) {
-      const card = pass ? "note" : "tbl";
-      const target = saved.lines.find(l => l.cardId?.startsWith(card + "_")).cardId;
-      await player.getByRole("button", { name: pass ? "Show note on Grid" : "Show table on Grid" }).click();
+    if (card && review.cards) {
+      const target = session.lines.find(l => l.cardId?.startsWith(card + "_")).cardId;
+      await player.getByRole("button", { name: card === "note" ? "Show note on Grid" : "Show table on Grid" }).click();
       // Framing a card keeps focus on the timeline. It must not select the card for editing.
       await viewer.waitForFunction(id => window.__foundation.getState().snapRequest?.id === id, target);
       const slot = viewer.locator('[data-obj-id="' + target + '"]').first();
@@ -331,9 +346,42 @@ async function todayReview(host, person, board) {
     }
     await player.locator("[data-tl-meeting-close]").click();
     await band.locator("[data-tl-close]").click();
-    console.log(pass ? "Same Grid replay" : "Cross-Grid replay", grid.review.replies, "agent lines,", grid.review.cards, "cards");
-  }
+  };
+  await replay(grid.review, saved, { card: "tbl", capture: "today" });
+  await replay(grid.review, saved, { card: "note" });
+  console.log("Cross-Grid and same Grid replay", grid.review.replies, "agent lines,", grid.review.cards, "cards");
+
+  await leave(guest, host);
+  await expect.poll(snapshot, wait).toBeUndefined();
+  await host.getByRole("button", { name: "Start the huddle" }).click();
+  await expect.poll(async () => (await snapshot())?.previousReview?.id, wait).toBe(saved.id);
+  const restarted = await snapshot();
+  assert.equal(restarted.portal, grid.portal);
+  assert.equal(restarted.review, undefined);
+  assert.deepEqual(restarted.previousReview, grid.review);
+  await replay(restarted.previousReview, saved, { previous: true, capture: "today-earlier" });
+  console.log("Earlier call replay after the same Huddle restarted");
+
+  await notes(host);
+  const line = "First note in the new call.";
+  const input = host.locator(".huddle-say input");
+  await input.fill(line);
+  await input.press("Enter");
+  await expect(host.locator(".huddle-lines")).toContainText(line, wait);
+  await host.getByRole("button", { name: "Back to room" }).click();
+  await save();
+  await expect.poll(async () => (await snapshot())?.review?.replies, wait).toBe(0);
+  const current = await snapshot();
+  assert.equal(current.previousReview, undefined);
+  assert.notEqual(current.review.id, saved.id);
+  const sessions = await history();
+  assert.ok(sessions.some(s => s.id === saved.id));
+  const fresh = sessions.find(s => s.id === current.review.id);
+  assert.deepEqual(fresh.lines.map(l => l.text), [line]);
+  await replay(current.review, fresh);
+  console.log("New save replaced the earlier shortcut and kept both calls on the timeline");
   await viewer.close();
+  await leave(host);
 }
 
 const ada = await signIn(server, "Ada");
@@ -478,14 +526,8 @@ try {
   if (evidence) await b.screenshot({ path: evidence + "/portal.png" });
   if (kokoro) await helpers(a, host, guest);
   if (process.env.HUDDLE_COUNCIL === "1") await localCouncil(a, host, guest, id, ada.session);
-  if (process.env.HUDDLE_TODAY === "1") await todayReview(host, second, id);
-  await guest.locator(".huddle-leave").click();
-  await host.locator(".huddle-leave").click();
-  for (const card of [host, guest]) {
-    await expect(card.getByRole("button", { name: "Start the huddle" })).toBeVisible(wait);
-    await expect(card.locator("video")).toHaveCount(0, wait);
-  }
-  console.log("Grid cleared after both left");
+  if (process.env.HUDDLE_TODAY === "1") await todayReview(host, guest, second, id);
+  else await leave(guest, host);
 } catch (error) {
   for (const [i, ctx] of browser.contexts().entries()) {
     const page = ctx.pages()[0];

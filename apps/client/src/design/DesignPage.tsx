@@ -192,7 +192,9 @@ function TodayDemo() {
         <ActiveGridsPanel grids={[
           { board: "studio", name: "Heat exchangers", portal: "pnl_review", huddles: 2, devices: 3, agents: 4,
             review: { id: "recap_demo", at: Date.now() - 600000, savedAt: Date.now() - 540000, replies: 4, cards: 2 } },
-          { board: "samples", name: "Material samples", portal: "pnl_samples", huddles: 1, devices: 1, agents: 0 },
+          { board: "samples", name: "Material samples", portal: "pnl_samples", huddles: 1, devices: 1, agents: 2,
+            previousReview: { id: "recap_earlier", at: Date.now() - 90060000, savedAt: Date.now() - 90000000, replies: 8, cards: 3 } },
+          { board: "layout", name: "Studio layout", portal: "pnl_layout", huddles: 1, devices: 2, agents: 0 },
         ]} />
         <div data-design-today-panel>
           <TodayPanel data={SAMPLE_PANEL} actions={DEMO_ACTIONS} initialTab="today" />

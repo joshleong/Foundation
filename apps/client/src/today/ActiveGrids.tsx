@@ -3,12 +3,15 @@ import { api } from "../lib/api";
 import { plainPress } from "../lib/goPlace";
 import { placeHref } from "./noticesLogic";
 
-/** Only the latest save for the featured live Huddle. Transcript access stays in the timeline. */
+/** A single explicit save from the featured Huddle. Its contents stay in the timeline. */
 type Review = { id: string; at: number; savedAt: number; replies: number; cards: number };
 type Replay = (board: string, portal: string, review: Review) => void;
 
 /** One aggregate per readable Grid. Devices are joined seats, including two on one account. */
-type ActiveGrid = { board: string; name: string; portal: string; huddles: number; devices: number; agents: number; review?: Review };
+type ActiveGrid = {
+  board: string; name: string; portal: string; huddles: number; devices: number; agents: number;
+  review?: Review; previousReview?: Review;
+};
 type Snapshot = ActiveGrid[] | "loading" | "unavailable";
 
 export function useActiveGrids(enabled: boolean) {
@@ -52,7 +55,10 @@ export function useActiveGrids(enabled: boolean) {
 
 const count = (n: number, noun: string) => n === 1 ? "1 " + noun : n + " " + noun + "s";
 
-function ReviewButton({ grid, review, replay }: { grid: ActiveGrid; review: Review; replay?: Replay }) {
+function ReviewButton({ grid, replay }: { grid: ActiveGrid; replay?: Replay }) {
+  const review = grid.review ?? grid.previousReview;
+  if (!review) return null;
+  const earlier = !grid.review;
   const { replies, cards, savedAt } = review;
   const when = new Date(savedAt);
   if (!Number.isFinite(when.getTime()) || !Number.isFinite(review.at) || !review.id) return null;
@@ -60,16 +66,17 @@ function ReviewButton({ grid, review, replay }: { grid: ActiveGrid; review: Revi
   const label = today ? when.toLocaleTimeString(undefined, { hour: "numeric", minute: "2-digit" })
     : when.toLocaleDateString(undefined, { month: "short", day: "numeric" });
   const work = [replies === 1 ? "1 reply" : replies > 1 && replies + " replies", cards > 0 && count(cards, "card")].filter(Boolean).join(" · ");
-  const description = "Replay the latest exchange in " + grid.name + " on the timeline";
+  const action = earlier ? "Replay earlier call" : "Replay";
+  const description = (earlier ? action : "Replay the latest exchange") + " in " + grid.name + " on the timeline";
   return <button type="button" className="today-replay" disabled={!replay}
     aria-label={description + ". Saved " + when.toLocaleString() + (work ? ". " + work : "")}
-    data-tip={"Play the last saved exchange · " + when.toLocaleString()}
+    data-tip={(earlier ? "Earlier call · " : "") + "Last saved exchange · " + when.toLocaleString()}
     onClick={() => replay?.(grid.board, grid.portal, review)}>
     <svg width="16" height="16" viewBox="0 0 16 16" fill="none" aria-hidden>
       <circle cx="8" cy="8" r="6.25" stroke="currentColor" strokeWidth="1.25" />
       <path d="M6.5 5.25 11 8l-4.5 2.75z" fill="currentColor" />
     </svg>
-    <span className="today-replay-work"><strong>Replay</strong> {work || "Saved notes"}</span>
+    <span className="today-replay-work"><strong>{action}</strong> <span>{work || "Saved notes"}</span></span>
     <time dateTime={when.toISOString()}>{label}</time>
   </button>;
 }
@@ -87,7 +94,7 @@ export function ActiveGridsPanel({ grids, onOpen, onReplay }: {
         : grids === "unavailable" ? <p className="today-empty" role="status">Couldn’t check live Huddles. Trying again shortly.</p>
         : !grids.length ? <p className="today-empty">No live Huddles right now.</p>
         : grids.map(grid => {
-          const { board, name, portal, huddles, devices, agents, review } = grid;
+          const { board, name, portal, huddles, devices, agents } = grid;
           return <div className="today-active-grid" key={board}>
             <a
               className="today-row"
@@ -111,7 +118,7 @@ export function ActiveGridsPanel({ grids, onOpen, onReplay }: {
               </span>
               <span className="today-card-more" aria-hidden>›</span>
             </a>
-            {review && <ReviewButton grid={grid} review={review} replay={onReplay} />}
+            <ReviewButton grid={grid} replay={onReplay} />
           </div>;
         })}
     </section>
