@@ -113,8 +113,8 @@
       "kind": "plan",
       "milestone": "hosted",
       "area": "server",
-      "status": "review",
-      "body": "Editors can add a seat to a grid or section, change its role and confirm removal. The roster shares built-in portraits. The desktop distinguishes shared seats from local agent runs and checks the Windows native install path for Claude. Checked on a scratch shared server with two browsers, both themes, an older server response, permission checks and repeated requests. Roster editing needs the client and server release. See docs/shared-grids.md.",
+      "status": "done",
+      "body": "Editors can add a seat to a grid or section, change its role and confirm removal. The roster shares built-in portraits. The desktop distinguishes shared seats from local agent runs and checks the Windows native install path for Claude. Checked on a scratch shared server with two browsers, both themes, an older server response, permission checks and repeated requests. The live server advertises roster editing. Available from Foundation v0.3.173. See docs/shared-grids.md.",
       "issue": 388
     },
     {

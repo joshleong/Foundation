@@ -5,7 +5,8 @@ so people on different computers can work on one grid before a Foundation server
 whoever builds on it next: what it is, how a client connects, where to plug in, and what it does not do.
 
 **Status on 2026-12-15.** The [live server](https://foundation-chatserver.vercel.app/api/capabilities)
-advertises shared grids and live Grid huddles. Council editing has been tested locally and needs a release.
+advertises shared grids, live Grid huddles and `gridCouncil: "roster"`. Use Foundation
+[v0.3.173](https://github.com/joshleong/Foundation/releases/tag/v0.3.173) or later to edit the roster.
 
 ## What it is
 
