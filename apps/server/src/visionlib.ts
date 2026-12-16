@@ -9,11 +9,12 @@
  */
 
 import { createHash } from "node:crypto";
-import { existsSync, readFileSync, statSync } from "node:fs";
-import { readFile } from "node:fs/promises";
+import { existsSync, readFileSync } from "node:fs";
+import { lstat, readFile } from "node:fs/promises";
 import { homedir } from "node:os";
 import { join } from "node:path";
 import { z } from "zod";
+import { VISION_CAD_EXT } from "@foundation/protocol";
 import { MAX_FILE, PROJECT_FORMAT, packageFromMemory, type ProjectManifest, type ProjectPackage } from "./projectpack.ts";
 
 /** where Vision keeps its Model Library (VISION_MODELFORM_DIR moves it) */
@@ -64,8 +65,19 @@ export function readLibrary(dir = modelformDir()): { dir: string; designs: Libra
   return { dir, designs: designs.sort((a, b) => b.updatedMs - a.updatedMs) };
 }
 
-/** what a CAD card draws (the rest goes under Files) */
-const DRAWN = new Set([".stl", ".step", ".stp", ".iges", ".igs", ".obj", ".glb", ".3mf"]);
+/** The library is an index, never an authority for a path on disk. */
+export async function revisionBytes(root: string, stored: string): Promise<Buffer | null> {
+  if (!/^[a-f0-9]{64}\.[a-z0-9_-]{1,32}$/.test(stored)) return null;
+  const abs = join(root, "files", stored);
+  try {
+    const file = await lstat(abs);
+    if (!file.isFile() || file.size > MAX_FILE) return null;
+    const body = await readFile(abs);
+    return createHash("sha256").update(body).digest("hex") === stored.slice(0, 64) ? body : null;
+  } catch {
+    return null;
+  }
+}
 
 /**
  * A package of one or more designs: each design's newest drawable revision is a part (its older revisions and
@@ -81,7 +93,7 @@ export function packageFromLibrary(designIds: string[], opts: { name?: string; d
   const files: ProjectManifest["files"] = [];
   const name = (opts.name ?? (picked.length === 1 ? picked[0].title : `${picked[0].title} and ${picked.length - 1} more`)).slice(0, 120);
   for (const d of picked) {
-    const main = d.revisions.find((r) => DRAWN.has(r.ext));
+    const main = d.revisions.find((r) => VISION_CAD_EXT.includes(r.ext));
     for (const r of d.revisions) {
       const path = `${d.id.slice(0, 8)}/r${r.n}-${r.name.replace(/[\\/:*?"<>|]+/g, "_")}`;
       paths.set(path, `${r.sha256}${r.ext}`);
@@ -103,11 +115,6 @@ export function packageFromLibrary(designIds: string[], opts: { name?: string; d
   const root = lib.dir;
   return packageFromMemory(manifest, async (path) => {
     const stored = paths.get(path);
-    if (!stored) return null;
-    const abs = join(root, "files", stored);
-    if (!existsSync(abs) || statSync(abs).size > MAX_FILE) return null;
-    const body = await readFile(abs);
-    // the name is its content's hash: bytes that don't match are not that revision
-    return createHash("sha256").update(body).digest("hex") === stored.slice(0, 64) ? body : null;
+    return stored ? revisionBytes(root, stored) : null;
   }, `Vision Model Library (${root})`);
 }

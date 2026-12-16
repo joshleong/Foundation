@@ -38,6 +38,7 @@ export * from "./council.ts";
 export * from "./voice.ts";
 export * from "./plan.ts";
 export * from "./formtools.ts";
+export * from "./vision.ts";
 export * from "./reviews.ts";
 export * from "./checklists.ts";
 export * from "./cadnotes.ts";

@@ -18,6 +18,7 @@ import { CollectionBody } from "./CollectionView";
 import { LocalBody } from "./LocalView";
 import { NodeBody } from "./NodeView";
 import { ToolBody } from "./ToolView";
+import { VisionBody } from "./VisionView";
 import { ReviewBody } from "./ReviewView";
 import { ChecklistBody } from "./ChecklistView";
 import { UploaderBody } from "./UploaderView";
@@ -36,7 +37,7 @@ import { drawnScaleOf } from "./scaledMouse";
 import { ObjectFrame } from "../components/ObjectFrame";
 import { beginConnect, beginDetach, beginGather, usePortLayout } from "../shell/AgentLayer";
 import { landingsOf, toneOf } from "../shell/ports";
-import { CHARACTER_TYPE, pageInBrowser } from "@foundation/protocol";
+import { CHARACTER_TYPE, pageInBrowser, VISION_NATIVE } from "@foundation/protocol";
 import { api, fetchFile, uploadFile } from "../lib/api";
 import { fileLink, useFileSrc } from "../lib/fileSrc";
 import { ProgressiveImage } from "../components/ProgressiveImage";
@@ -152,6 +153,8 @@ export const PanelView = memo(function PanelView({ panel, pos, isActive, getScal
       <FilePreview panel={panel} />
     ) : panel.panel === "connector" && panel.connector === TWIN_CONNECTOR ? (
       <TwinConnectorBody panel={panel} />
+    ) : panel.panel === "connector" && panel.connector === VISION_NATIVE ? (
+      <VisionBody panel={panel} />
     ) : panel.panel === "connector" ? (
       <ConnectorBody panel={panel} />
     ) : panel.panel === "ask" ? (

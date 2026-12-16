@@ -108,6 +108,36 @@
   ],
   "cards": [
     {
+      "id": "vision-native",
+      "title": "See a running Vision project in a section and share its lists with Code Mode",
+      "kind": "hookup",
+      "milestone": "vision",
+      "area": "vision",
+      "status": "review",
+      "body": "Preview a running native window in a section. Read saved Lab projects and SystemForm summaries from Vision and import Model Library CAD. A person chooses the window and which lists or files to share with the grid. The browser test reads a published system through Code Mode and imports a sample model. Check the window picker and native sharing confirmation together on the desktop before release.",
+      "issue": 391
+    },
+    {
+      "id": "external-approvals",
+      "title": "An admin can approve a single outside address for Google sign-in",
+      "kind": "plan",
+      "milestone": "hosted",
+      "area": "server",
+      "status": "review",
+      "body": "Allow a server admin to approve or revoke one verified Google address. Keep the decisions in Postgres. Check exact matches, idempotency, active sessions and refusal for non-admins. Individual grants leave meeting restrictions and admin roles in place. Verify a real Google sign-in after the shared server is updated.",
+      "issue": 392
+    },
+    {
+      "id": "foundation-organizations",
+      "title": "An organization can try Foundation and connect its own server from the website",
+      "kind": "plan",
+      "milestone": "ship",
+      "area": "server",
+      "status": "backlog",
+      "body": "Build on the desktop installer work in #78. Show the grid, apps, agents and huddles on the website with a signed download. Let an organization connect its own server URL and verify its first owner. Follow docs/shared-server.md. Check a clean install and two independent test organizations with separate data, credentials and sessions.",
+      "issue": 393
+    },
+    {
       "id": "meeting-pan",
       "title": "Keep the grid smooth during video calls and screen sharing",
       "kind": "plan",

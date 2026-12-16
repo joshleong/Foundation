@@ -5,9 +5,11 @@
  */
 
 import { useEffect, useSyncExternalStore } from "react";
-import { TOOL_H, TOOL_W, toolPorts, uid, type ToolCatalog, type ToolRunState, type ToolSpec } from "@foundation/protocol";
+import { TOOL_H, TOOL_W, toolPorts, uid, VISION_NATIVE, visionPorts, type ToolCatalog, type ToolRunState, type ToolSpec } from "@foundation/protocol";
+import { FLOWFORM } from "../backend/line";
+import { getUi } from "../state/ui";
 import { api, SERVER } from "./api";
-import { addPanel, type PanelMeta } from "../state/store";
+import { addPanel, getState, type PanelMeta } from "../state/store";
 import { activeBoard } from "../sync/board";
 import { isLocalServer } from "../server/model";
 import type { MenuItem } from "../components/menuLayout";
@@ -57,13 +59,23 @@ export function addToolCard(sectionId: string, spec: ToolSpec, at: Partial<Pick<
 
 /** the section menu's Vision tools column: each tool, its about on roll-over; why there are none, when there are none */
 export function toolMenuItems(sectionId: string, at: (w: number, h: number) => Partial<Pick<PanelMeta, "float" | "x" | "y">>): MenuItem[] {
-  const head: MenuItem = { heading: "Vision tools", group: "tools" };
+  const items: MenuItem[] = [{ heading: "Vision tools", group: "tools" }];
+  const board = activeBoard();
+  if (!FLOWFORM && atServerComputer() && board && !board.isReadOnly && getUi().role !== "viewer") {
+    items.push({
+      icon: "◎", label: "Vision desktop", group: "tools", hint: "Preview a window and bring in projects, systems and CAD from this computer",
+      action: () => {
+        if (activeBoard() !== board || board.isReadOnly || getUi().role === "viewer" || !getState().sections[sectionId]) return;
+        addPanel(sectionId, { panel: "connector", connector: VISION_NATIVE, name: "Vision desktop", ports: visionPorts(), w: 560, h: 400, ...at(560, 400) });
+      },
+    });
+  }
   if (!catalog) {
     void loadFormTools().catch(() => {});
-    return [head, { icon: "⚒", label: "Reading Vision's tools…", group: "tools", disabled: true }];
+    return [...items, { icon: "⚒", label: "Reading Vision's tools…", group: "tools", disabled: true }];
   }
-  if (!catalog.tools.length) return [head, { icon: "⚒", label: "No Vision tools here", hint: catalog.reason, group: "tools", disabled: true }];
-  return [head, ...catalog.tools.map((t): MenuItem => ({ icon: "⚒", label: t.name, hint: t.about, group: "tools", action: () => addToolCard(sectionId, t, at(TOOL_W, TOOL_H)) }))];
+  if (!catalog.tools.length) return [...items, { icon: "⚒", label: "No design tools here", hint: catalog.reason, group: "tools", disabled: true }];
+  return [...items, ...catalog.tools.map((t): MenuItem => ({ icon: "⚒", label: t.name, hint: t.about, group: "tools", action: () => addToolCard(sectionId, t, at(TOOL_W, TOOL_H)) }))];
 }
 
 /** this device talks to a server on its own computer (where Run is answered: network.ts LOCAL_ONLY) */

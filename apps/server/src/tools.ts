@@ -1370,7 +1370,10 @@ export const TOOLS: BoardTool[] = [
   def({
     name: "card_outlets",
     description:
-      "What a card could give: the lists it can put on a port. A connector card (BomForm, FactoryForm …) gives each list its system answers now; an app's page shown by the built-in browser (PartForm) gives the tables on its live page, what isn't a table there too (its label/value fields, each list of like things such as programme cards or rule list items, and each heading with the text under it: certification, rules, requirements), and the CSVs it exported or links to, as the person who has it open sees them (so only while that page is live, for that person or, with their leave, their agent); a CSV file card gives its rows; a machine hosting one of the company's apps (hosted/<name>, docs/hosted-apps.md) gives the lists its recipe names, while it runs (its exporter runs in it to write them). Each outlet has an id, its columns, how many rows, and the first few; name one in `outlet` for all of its rows. pull_outlet puts one into a table. Reads only: it starts no browser and presses nothing.",
+      "List the tables a card can provide. Each outlet gives its id, columns, row count and first few rows. Pass its id in `outlet` for all rows, or use pull_outlet to make a wired table. " +
+      "Vision desktop provides only the `projects`, `systems` and `cad` lists a person has published on this grid. Ask them to publish again for newer data. " +
+      "Other connectors such as BomForm and FactoryForm return current lists. A CSV card returns its rows. A running machine (hosted/<name>, docs/hosted-apps.md) runs its recipe's exporter. " +
+      "A live built-in browser page such as PartForm provides tables, labelled fields, lists of similar items, headings with their text and exported or linked CSVs. Only its viewer or their authorized agent can read that page. This tool starts no browser and presses nothing.",
     schema: z.object({ card: z.string().describe("the card's id (read_board lists them)"), outlet: z.string().optional().describe("one outlet's id: its rows in full come back too, as `rows`") }),
     sends: COMPANY_SYSTEMS,
     run: (ctx, { card, outlet }) => cardOutlets(ctx.boardId, card, { userId: ctx.userId, person: Boolean(ctx.person) }, outlet),

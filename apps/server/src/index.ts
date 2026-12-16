@@ -708,9 +708,20 @@ r.post("/api/projects/import", async (req) => {
     throw e;
   }
 });
+// Both routes are LOCAL_ONLY. No token or private library data goes into a tool call.
+for (const action of ["live", "cad"]) {
+  r.post(`/api/boards/:id/vision/${action}`, async (req) => {
+    const user = requirePerson(req, "Connecting to Vision");
+    const { checkVisionAccess, liveVision, addVisionCad } = await import("./visionnative.ts");
+    checkVisionAccess(user, req.params.id);
+    const body = await readJson(req);
+    return action === "live" ? liveVision(body) : addVisionCad(user, req.params.id, body);
+  });
+}
 /** Vision's Model Library on this computer (visionlib.ts; LOCAL_ONLY): its designs, to pick from */
 r.get("/api/vision/modelform", async (req) => {
-  requireUser(req);
+  requirePerson(req, "Reading the Model Library");
+  requireLocalFeature("vision", "Vision desktop");
   const { readLibrary } = await import("./visionlib.ts");
   const { boardIdForProject } = await import("./projectpack.ts");
   const lib = readLibrary();
@@ -720,6 +731,7 @@ r.get("/api/vision/modelform", async (req) => {
 /** designs from Vision's Model Library as a grid: { designs: [id…], name? } */
 r.post("/api/vision/modelform/import", async (req) => {
   const u = requirePerson(req, "Importing from Vision");
+  requireLocalFeature("vision", "Vision desktop");
   const body = await readJson<{ designs?: unknown; name?: unknown }>(req);
   const ids = Array.isArray(body.designs) ? body.designs.filter((x): x is string => typeof x === "string").slice(0, 100) : [];
   if (!ids.length) throw new HttpError(400, "which designs?");

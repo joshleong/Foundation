@@ -20,6 +20,7 @@
  */
 
 import type * as Y from "yjs";
+import { VISION_NATIVE } from "@foundation/protocol";
 import { appendSection, applyLens, boardMaps, NODE_H, NODE_W, nodeParams, nodePorts, NOTE_PORT, putNote, recordList, recordLists, recordsToRows, setTableCells, TABLE_PORT, uid, type FlowState, type LinkDoc, type MapDoc, type NodeDoc, type NoteDoc, type PanelDoc, type TableDoc } from "@foundation/protocol";
 import { editBoard, getBoard, onBoardOpen, type Board } from "./boards.ts";
 import { connectorEvents, readConnector, type ConnectorState } from "./connectors.ts";
@@ -46,7 +47,7 @@ export function connectorValue(s: ConnectorState, outlet?: string): { from: stri
 
 const isConnector = (o: unknown): o is PanelDoc & { connector: string } => {
   const p = o as PanelDoc | undefined;
-  return p?.kind === "panel" && p.panel === "connector" && typeof (p as { connector?: unknown }).connector === "string";
+  return p?.kind === "panel" && p.panel === "connector" && typeof p.connector === "string" && p.connector !== VISION_NATIVE;
 };
 const outPort = (p: PanelDoc) => p.ports.find((x) => x.dir === "out");
 

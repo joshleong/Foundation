@@ -273,6 +273,7 @@ import { WAY_WORDS, wayOf } from "../shell/wireWay";
 import "../panels/tool.css";
 import { NodeSpecimens } from "./NodeSpecimens";
 import { ToolSpecimens } from "./ToolSpecimens";
+import { VisionFace } from "../panels/VisionView";
 import { PageOpeningDemo } from "./PageOpeningDemo";
 import { ChecklistDemo, ChecklistFlowDemo } from "./ChecklistDemo";
 import { ReviewSpecimens } from "./ReviewSpecimens";
@@ -359,7 +360,7 @@ export const CHAPTER_SECTIONS: Record<DesignChapter, string[]> = {
   search: ["Out of search, into the hand"],
   live: ["Huddles and Slack", "The Slack board"],
   chat: ["ChatForm"],
-  machines: ["Machines"],
+  machines: ["Machines", "Vision desktop"],
   agents: ["Running a job", "The crew", "Voice control", "Agents in a section", "Agents in the section", "Agent setup"],
   council: ["The council", "Behind the grid", "Trail on the grid", "Collections", "Foundation's avatars"],
   today: ["Today and the Shiba", "Today's row, what the Shiba says, adding an agent"],
@@ -857,6 +858,20 @@ function DesignSections() {
 
       <Section title="Vision tools" note="One of Vision's design tools as a card a person runs: WoodForm's organiser with its CNC G-code, ShapeForm's surfboard, the PEO power stage, SystemForm's day, ComputeForm's node. A logic node's language a size up: the tool and what it does, its values as a compact form (a number with its unit, a choice, words; a field the params wire sets shows the wire's value, marked), one accent Run (only a person presses it, at the server's computer), the server's line (running with its seconds, then who ran it and how long it took, or the tool's own reason it failed), the tool's one sentence with its numbers, its figures in tabular type, and its files: a .nc or .dxf opens as text in the card, an .svg as a picture, a model goes on a CAD card. Changed values after a run say the results are for other values until the next. Open in Vision is a plain link. An agent that set one up is named in violet. Here: WoodForm idle, ShapeForm ok with its files, the PEO stage failed, SystemForm stale with a field from the wire, at 360, 260 and 560; then Vision missing, and a viewer's.">
         <ToolSpecimens />
+      </Section>
+
+      <Section title="Vision desktop" note="The window stays on this computer. Projects, systems and CAD reach the grid only when someone publishes a list or adds a model. These examples use sample rows and never open Vision.">
+        <div data-design-vision-native style={{ display: "flex", flexWrap: "wrap", gap: "var(--space-4)" }}>
+          {([["window", 260], ["systems", 400], ["cad", 560]] as const).map(([tab, width]) => (
+            <div key={tab} style={{ width, height: 260, background: "var(--color-raise)", borderRadius: "var(--radius-card)", boxShadow: "var(--shadow-sheet)" }}>
+              <VisionFace initial={tab} title="Vision desktop" outputs={{
+                projects: [["id", "title"], ["p1", "Workshop gantry"]],
+                systems: [["id", "title", "components", "connections"], ["s1", "Gantry drive", 6, 8], ["s2", "Dust collection", 4, 3]],
+                cad: [["id", "title", "revisionNumber", "file"], ["d1", "Guide rail", 3, "rail.step"], ["d2", "Bearing block", 1, "bearing-block.stl"]],
+              }} />
+            </div>
+          ))}
+        </div>
       </Section>
 
       <Section title="Review films" note="A review film made by Creation, shared to a grid so the creative team works through its timed notes. The film plays in a well at 16:9 (the deepest ground, day or night); under it, the film's length as its shots, each note a tick in its status tone and the playhead. Counts of open, to fix and resolved in tabular figures. The notes in film order: a press on a note's timecode plays the film from there; its shot, its words and who left it (here, when it was left on Foundation). Its status is one of three, Open, To fix and Resolved, pressed in place, and the tone is the note's edge (warn to fix, ok resolved, plain open), never a fill behind words; who set it and when follows. The note at the playhead is lifted. At the foot, a note at the current time with the shot it falls in. A viewer sees the status as a word and no controls. Here at 680 and 380, then a viewer's.">
