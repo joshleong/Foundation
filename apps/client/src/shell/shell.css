@@ -5378,10 +5378,6 @@ body.is-viewer .port {
   bottom: 16px;
   width: min(340px, calc(100% - 32px));
 }
-/* above the call chip while you're in a huddle */
-.huddle-pip ~ .upload-tray-place {
-  bottom: 76px;
-}
 .upload-tray {
   border-radius: var(--radius-pane);
   overflow: hidden;

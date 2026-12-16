@@ -50,6 +50,7 @@ import { PortWires } from "../shell/AgentLayer";
 import { TrailLayer } from "../shell/TrailMarks";
 import { onContextMenuOpen, openContextMenu } from "./ContextMenu";
 import { PickedSections } from "./PickedSections";
+import { HuddleTray } from "../shell/HuddleTray";
 import { installTouchGrid } from "../lib/touch";
 import { activeBoard } from "../sync/board";
 
@@ -1240,6 +1241,8 @@ export function GridViewport({ boardName }: { boardName?: string } = {}) {
       <div className="hud-room" style={{ left: insets.left, right: insets.right + (councilBoard ? ui.councilW : 0), bottom: insets.bottom }}>
       {/* sections picked together with Shift: merge or split them (PickedSections.tsx) */}
       <PickedSections />
+      {/* while you're in a huddle, its tray grows up out of the tool pill (shell/HuddleTray.tsx) */}
+      <HuddleTray docked />
       <motion.div
         className="hud"
         initial={{ y: 40, opacity: 0 }}

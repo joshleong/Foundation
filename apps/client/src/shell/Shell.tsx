@@ -37,7 +37,7 @@ import { toggleTalk } from "./Talk";
 import { Present } from "./Present";
 import { RepoDrawer } from "./RepoDrawer";
 import { TeamSectionHost } from "../panels/TeamSectionLive";
-import { HuddlePip } from "./HuddlePip";
+import { HuddleSound, HuddleTray } from "./HuddleTray";
 import { UploadTray } from "./UploadTray";
 import { SidePane, isSystemGrid } from "./SidePane";
 import { PlanTellLine } from "../panels/PlanCardView";
@@ -399,7 +399,9 @@ export function Shell({ user, route, titleActive = true }: { user: UserInfo; rou
       <PlanTellLine />
       <Present />
       <RepoDrawer />
-      <HuddlePip />
+      {/* the call: its sound wherever you are; its tray grows out of the grid's bottom bar (GridViewport), else here */}
+      <HuddleSound />
+      <HuddleTray docked={false} gridShows={onGrid || !!systemGrid} />
       <TeamSectionHost />
       <UploadTray />
       <Toast />

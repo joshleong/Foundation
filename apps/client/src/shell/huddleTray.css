@@ -1,0 +1,248 @@
+/* The call tray (2026-12-15, Josh; shell/HuddleTray.tsx, DESIGN.md "Call tray"): it grows up out of the tool pill,
+   centred on it, the pill's own glass, standing on it with --space-1 between (the pill is 44 tall, from the bar's
+   --space-5 foot). Three rows --space-3 apart: the head, the people (in the call, then silhouettes to invite), the
+   devices as small pills with Leave at the end. Off a grid it keeps to the bottom-right corner, head and devices only. */
+.huddle-tray {
+  z-index: 31;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  width: min(max(360px, var(--huddle-pill-w, 0px)), calc(100cqw - 2 * var(--space-5)));
+  padding: var(--space-3);
+  border-radius: var(--radius-pane);
+  pointer-events: auto;
+  transform-origin: 50% 100%;
+}
+.huddle-tray.is-docked {
+  position: absolute;
+  left: 50%;
+  bottom: calc(var(--space-5) + 44px + var(--space-1));
+  translate: -50% 0;
+}
+/* off a grid there is no bar and no council: the tray keeps to the corner the call chip had, head and devices only */
+.huddle-tray.is-floating {
+  position: fixed;
+  right: var(--space-4);
+  bottom: var(--space-4);
+  width: min(360px, calc(100vw - 2 * var(--space-4)));
+  gap: var(--space-2);
+  padding: var(--space-2) var(--space-3);
+  transform-origin: 100% 100%;
+  z-index: 60;
+}
+.presenting .huddle-tray {
+  opacity: 0;
+  pointer-events: none;
+}
+
+/* the head: face, name and who, REC, back */
+.huddle-tray-head {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-width: 0;
+}
+.huddle-tray-face {
+  flex: none;
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  overflow: hidden;
+  border: 0;
+  padding: 0;
+  background: var(--color-panel);
+  color: var(--color-frost);
+  font: 600 var(--text-11) / 1 var(--font-sans);
+  cursor: pointer;
+  display: grid;
+  place-items: center;
+}
+.huddle-tray-face video {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+.huddle-tray-text {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.huddle-tray-text b {
+  color: var(--color-frost);
+  font: 600 var(--text-13) / 1.2 var(--font-sans);
+}
+.huddle-tray-text span {
+  color: var(--color-mist);
+  font: 400 var(--text-11) / 1.2 var(--font-sans);
+}
+.huddle-tray-text b,
+.huddle-tray-text span {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.huddle-tray-back {
+  flex: none;
+  width: 28px;
+  height: 28px;
+  display: grid;
+  place-items: center;
+  border: 0;
+  border-radius: var(--radius-pill);
+  background: transparent;
+  color: var(--color-mist);
+  cursor: pointer;
+}
+@media (hover: hover) {
+  .huddle-tray-back:hover {
+    background: var(--color-raise);
+    color: var(--color-frost);
+  }
+}
+
+/* the middle: who's in the call, a hairline, then the people to invite as silhouettes */
+.huddle-tray-people {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-2);
+  min-height: 56px;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+.huddle-tray-person {
+  flex: none;
+  width: 44px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--space-1);
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--color-frost);
+}
+.huddle-tray-name {
+  max-width: 100%;
+  font: 400 var(--text-11) / 1.2 var(--font-sans);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.huddle-tray-sep {
+  flex: none;
+  align-self: stretch;
+  width: 1px;
+  margin: var(--space-1) 0 var(--space-4);
+  background: var(--color-line);
+}
+.huddle-tray-sep:first-child {
+  display: none;
+}
+.huddle-tray-note {
+  align-self: center;
+  color: var(--color-mist);
+  font: 400 var(--text-12) / 1.3 var(--font-sans);
+}
+
+.huddle-tray-person.is-invite {
+  cursor: pointer;
+  color: var(--color-mist);
+}
+.huddle-tray-silhouette {
+  position: relative;
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+  outline: 1px dashed var(--color-line-strong);
+  outline-offset: 2px;
+  transition: outline-color var(--dur-quick) var(--ease-out-soft);
+}
+.huddle-tray-silhouette > .huddle-portrait {
+  filter: grayscale(1);
+  opacity: 0.45;
+  transition:
+    opacity var(--dur-quick) var(--ease-out-soft),
+    filter var(--dur-quick) var(--ease-out-soft);
+}
+.huddle-tray-badge {
+  position: absolute;
+  right: -3px;
+  bottom: -3px;
+  width: 16px;
+  height: 16px;
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+  background: var(--color-frost);
+  color: var(--color-void);
+  font: 700 var(--text-11) / 1 var(--font-sans);
+}
+@media (hover: hover) {
+  .huddle-tray-person.is-invite:not(:disabled):hover {
+    color: var(--color-frost);
+  }
+  .huddle-tray-person.is-invite:not(:disabled):hover .huddle-tray-silhouette {
+    outline-color: var(--color-frost);
+  }
+  .huddle-tray-person.is-invite:not(:disabled):hover .huddle-portrait {
+    filter: none;
+    opacity: 1;
+  }
+}
+.huddle-tray-person.is-invite:focus-visible {
+  outline: none;
+}
+.huddle-tray-person.is-invite:focus-visible .huddle-tray-silhouette {
+  outline: 2px solid var(--color-pulse);
+}
+.huddle-tray-person.is-invite:not(:disabled):active .huddle-tray-silhouette {
+  scale: 0.94;
+}
+.huddle-tray-person.is-invited {
+  cursor: default;
+}
+.huddle-tray-person.is-invited .huddle-tray-silhouette {
+  outline-style: solid;
+  outline-color: var(--color-line);
+}
+.huddle-tray-person.is-invited .huddle-tray-badge {
+  background: var(--color-ok);
+  color: var(--color-on-fill);
+}
+
+/* the foot: the devices as small pills (on wears frost), then Leave */
+.huddle-tray-foot {
+  display: flex;
+  align-items: center;
+  gap: var(--space-1);
+}
+.huddle-tray-foot > .f-pill {
+  flex: none;
+  white-space: nowrap;
+}
+.huddle-tray-device {
+  padding: 0 var(--space-2);
+  gap: var(--space-1);
+  font-size: var(--text-11);
+}
+.huddle-tray-device.is-off {
+  color: var(--color-mist);
+}
+.huddle-tray-foot .huddle-leave {
+  margin-left: auto;
+  padding: 0 var(--space-3);
+  color: var(--color-bad);
+  font-size: var(--text-11);
+}
+
+/* the picked sections' bar rises above the tray (components/PickedSections.tsx) */
+.hud-room:has(.huddle-tray) .picked-bar {
+  bottom: calc(var(--space-5) + 44px + var(--space-1) + var(--huddle-tray-h, 0px) + var(--space-2));
+}
+
+/* off a grid the upload tray, which shares the corner, stands above the call */
+body:has(.huddle-tray.is-floating) .upload-tray-place {
+  bottom: calc(var(--space-4) + 96px);
+}
