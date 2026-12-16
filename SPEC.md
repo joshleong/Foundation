@@ -1802,7 +1802,7 @@ An app can also publish `/.well-known/foundation.json` (`{name, description, mcp
 
 ## 3. Feature status
 
-**Huddle lobby (2026-12-16, #377, Review).** The bottom bar holds Grid access, mic, camera, transcription and device settings before starting or joining a call. The shield explains the room and reports blocked devices. Public rooms show up to six suggested people as [silhouette seats](docs/evidence/2026-12-16_huddle-lobby/). A press invites one person through ChatForm. Private meetings keep their invitation list out of the lobby.
+**Huddle lobby (2026-12-16, #377, Review).** The bottom bar holds Grid access, mic, camera, transcription and device settings before starting or joining a call. The shield explains the room and reports blocked devices. Open rooms show up to six [raised silhouette cards](docs/evidence/2026-12-16_huddle-lobby/) at first. Show all reveals more people and agents. A person’s plus sends a ChatForm invitation. An agent’s waveform starts muted with camera and transcription off and points to that agent in the picker. Inviting the agent still takes a separate press. Private meetings keep their invitation list out of the lobby.
 
 **Concurrent file uploads (2026-12-16, #400, Review).** When several uploads or Vision imports bring in the same bytes, the server writes the archive file once. It checks each caller’s Grid or chat uploader separately before assigning a file ID. A retry with an existing import ID returns without replacing the original. [The parallel Vision and file tests](docs/evidence/2026-12-16_archive-concurrency/checks.txt) cover CAD, recordings, streamed files, imports and ISO uploads.
 
@@ -2266,7 +2266,7 @@ Every integration is off until its key exists; the server always starts. Copy `.
 
 ## 7. Known issues
 
-**Huddle suggestions (2026-12-16).** Recency comes from the signed-in person’s ChatForm pings on this device. The remaining seats use Grid activity and ChatForm contacts. They do not imply that somebody is watching or was in an earlier call. Some hosts only report camera or microphone access when joining. The shield shows “Check on join” in that case.
+**Huddle suggestions (2026-12-16).** Recency comes from the signed-in person’s ChatForm pings on this device. Other people come from Grid activity and ChatForm contacts. Suggestions do not imply attendance. Agent portraits use roster stills with a fallback mark while loading or when no portrait exists. On shared Grids a Council invitation needs the local desktop companion. If unavailable, pressing the card explains what is missing and leaves the room quiet. Some hosts only report camera or microphone access when joining. The shield shows “Check on join” in that case.
 
 **File archive (2026-12-16, #400).** Two simultaneous imports of a Vision revision could fail on Windows while renaming a staging file or leave two active file records for one Grid. The fix protects new writes in the running server. Existing records and archived uploads are left intact so previous card references still work.
 

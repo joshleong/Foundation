@@ -25,6 +25,17 @@ test("the meeting picker uses posted seats and Sage adds a note in the meetingâ€
     await waitLive(page);
     const card = page.locator('[data-obj-id="' + result.id + '"]');
     const transcript = page.locator('[data-obj-id="' + result.transcript + '"]');
+    const lobby = card.locator(".meeting-lobby");
+    const wren = lobby.getByRole("button", { name: "Start muted to invite Wren" });
+    await expect(wren).toContainText("Section Council");
+    await expect(lobby.getByRole("button", { name: "Start muted to invite Rowan" })).toContainText("Grid Council");
+    if (process.env.E2E_STARTER) {
+      await expect(wren.locator(".meeting-agent-shadow .avatar-still")).toBeVisible();
+      if (process.env.LOBBY_SHOTS) await card.locator(".huddle-body").screenshot({
+        path: process.env.LOBBY_SHOTS + "/council.png", animations: "disabled",
+      });
+    }
+    await expect(lobby.locator("canvas, video")).toHaveCount(0);
     const gear = card.getByRole("button", { name: "Device settings" });
     const devices = card.getByRole("dialog", { name: "Devices" });
     await gear.click();
@@ -73,6 +84,12 @@ test("the meeting picker uses posted seats and Sage adds a note in the meetingâ€
       return Object.values(state.notes).filter((n) => n.name === "Test plan" && n.sectionId === section).length;
     }, result.section)).toBe(1);
     await capture(transcript, "sage-note");
+    await card.locator(".huddle-leave").click();
+    await wren.click();
+    await expect(picker.getByRole("button", { name: "Council", exact: true })).toHaveAttribute("aria-pressed", "true");
+    await expect(picker.locator("[data-preferred]")).toContainText("Wren");
+    await expect(card.locator('[data-huddle-agent="Wren"]')).toHaveCount(0);
+    await page.keyboard.press("Escape");
     await card.locator(".huddle-leave").click();
   } finally {
     await context.close();

@@ -1,3 +1,11 @@
+import { useActiveBoard } from "../shell/Presence";
+import { meetingSeats, useRoster, type RosterCharacter } from "../characters/roster";
+import { usePosted } from "../lib/posted";
+import { useAvailable } from "../lib/agentsAvailable";
+import { useCapabilities } from "../lib/capabilities";
+import { usePanel } from "../state/store";
+import { MeetingAvatar } from "./MeetingAgents";
+import { councilKey, meetingCouncil, workSection } from "./meetingCouncil";
 import { useEffect, useId, useRef, useState } from "react";
 import { InviteButtons, useInvite, type TrayInvite } from "../shell/HuddleTray";
 import { FLOWFORM } from "../backend/line";
@@ -40,23 +48,60 @@ function useAccess(device: "camera" | "microphone", sample: boolean) {
 }
 
 type Place = { board: string; portal: string };
-function Suggestions({ board, portal }: Place) {
+type Agent = { key: string; name: string; detail: string; face?: RosterCharacter };
+const helpers = ["Sage", "Piper"].map(name => ({ key: name, name, detail: "Meeting helper" }));
+
+function Suggestions({ board, portal, liveOnly, start }: Place & { liveOnly?: boolean; start?: (key: string) => void }) {
   const invite = useInvite(board, portal, []);
-  if (typeof invite === "string" || !invite) return null;
-  return <InviteGrid invite={invite} />;
+  const section = workSection(board, useActiveBoard(), usePanel(portal));
+  const posted = usePosted();
+  const available = useAvailable();
+  const caps = useCapabilities();
+  const roster = useRoster();
+  const rows = section && start && (!liveOnly || caps.gridHuddleCouncil)
+    ? meetingCouncil(section, posted, available, []) : [];
+  const council = rows.filter(r => liveOnly ? r.agent.id && !helpers.some(h => h.name === r.name) : r.status === "Ready")
+    .map(r => ({ key: councilKey(r), name: r.name, detail: r.place === section ? "Section Council" : "Grid Council" }));
+  const choices = start && section ? [...council, ...helpers] : [];
+  const faces = meetingSeats(roster, choices.map(h => h.name));
+  const agents = choices.map(h => ({ ...h, face: faces[h.name] }));
+  return <InviteGrid invite={invite && typeof invite !== "string" ? invite : undefined} agents={agents} start={start} />;
 }
 
-function InviteGrid({ invite }: { invite: TrayInvite }) {
+function InviteGrid({ invite, agents, start }: { invite?: TrayInvite; agents: Agent[]; start?: (key: string) => void }) {
+  const [expanded, expand] = useState(false);
+  const people = invite?.rows ?? [];
+  const total = people.length + agents.length;
+  if (!total) return null;
+  const count = expanded ? people.length : Math.min(people.length, Math.max(3, 6 - agents.length));
+  const visibleAgents = expanded ? agents : agents.slice(0, 6 - count);
   return <div className="meeting-suggestions">
-    <div className="meeting-suggestions-title">Invite via ChatForm</div>
+    <div className="meeting-suggestions-title">
+      <span>{agents.length ? people.length ? "People and agents" : "Agents" : "Invite via ChatForm"}</span>
+      {total > 6 && <button type="button" className="huddle-link" aria-expanded={expanded}
+        onClick={() => expand(!expanded)}>{expanded ? "Show fewer" : "Show all " + total}</button>}
+    </div>
     <div className="meeting-people" aria-label="Suggested people" role="group">
-      <InviteButtons invite={invite} seats />
+      {invite && <InviteButtons invite={{ ...invite, rows: people.slice(0, count) }} seats />}
+      {visibleAgents.map(({ key, name, detail, face }) =>
+        <button className="meeting-seat is-agent" type="button" key={key} data-meeting-suggestion={name}
+          aria-label={"Start muted to invite " + name}
+          data-tip={name + " · Start with mic and camera off, then confirm the invitation"}
+          onClick={() => start?.(key)}>
+          <span className="meeting-seat-image">
+            <MeetingAvatar name={name} character={face} mood="idle" silhouette />
+            <span className="huddle-tray-badge" aria-hidden><MeetingGlyph name="review" /></span>
+          </span>
+          <span className="meeting-seat-name">{name}</span>
+          <span className="meeting-seat-detail">{detail}</span>
+        </button>)}
     </div>
   </div>;
 }
 
-export function MeetingLobby({ previous, council, place, invite, name, me, sample, privateRoom, invitation, liveOnly }: {
+export function MeetingLobby({ previous, council, start, place, invite, name, me, sample, privateRoom, invitation, liveOnly }: {
   liveOnly?: boolean;
+  start?: (key: string) => void;
   previous?: () => void;
   council?: () => void;
   place?: Place;
@@ -77,7 +122,8 @@ export function MeetingLobby({ previous, council, place, invite, name, me, sampl
           {invitation}
         </div>
       </div>
-      {!privateRoom && (invite ? <InviteGrid invite={invite} /> : place && <Suggestions {...place} />)}
+      {!privateRoom && (invite ? <InviteGrid invite={invite} agents={[{ key: "wren", name: "Wren", detail: "Grid Council" }, ...helpers]} /> :
+        place && <Suggestions {...place} start={start} liveOnly={liveOnly} />)}
       <div className="meeting-quick" role="group" aria-label="Huddle options">
         {council && <button className="f-pill is-agent" onClick={council} data-tip={liveOnly ?
           "Start with mic and camera off, then choose agents" : "Set up an agent review"}>
@@ -212,8 +258,8 @@ export function LobbySpecimen() {
     <div className="huddle-body meeting-room meeting-stack">
       <MeetingLobby name={name} me="Ada Lovelace" sample
         previous={() => {}} council={() => {}} liveOnly invite={{
-          rows: ["Kai Moreno", "Ivo Sato", "Lea Okafor", "Noa Berg", "Mina Chen", "Paz Luna"].map((name, i) =>
-            ({ id: String(i), name, kind: "person", detail: ["pinged 5m ago", "made this", "here now", "worked here yesterday", "online", "in ChatForm"][i] })),
+          rows: ["Kai Moreno", "Ivo Sato", "Lea Okafor"].map((name, i) =>
+            ({ id: String(i), name, kind: "person", detail: ["pinged 5m ago", "made this", "here now"][i] })),
           invited, onInvite: r => setInvited(new Set(invited).add(r.id)),
         }} />
       <MeetingDock name={name} page="room" open={() => {}} canEdit said={0} liveOnly

@@ -27,7 +27,7 @@ export function SharedHelperPicker({ room, seats, invite, sample }: {
     <strong>Meeting helpers</strong>
     <p className="huddle-pop-note">Say a name with transcription on, or ask in Notes. Helpers use this call’s live notes and can’t edit the Grid.</p>
     {helpers.filter(h => !seats.some(s => s.name === h.name)).map(h =>
-      <div className="meeting-agent-choice" key={h.name}>
+      <div className="meeting-agent-choice" key={h.name} data-agent-choice={h.name}>
         <div className="meeting-agent-portrait" aria-hidden="true"><HelperFace name={h.name} talking={false} /></div>
         <div><strong>{h.name}</strong><small>{h.task}</small></div>
         <button type="button" aria-label={"Invite " + h.name} className="f-pill" disabled={sample || !invite} onClick={() => invite?.(h.name)}>Invite</button>

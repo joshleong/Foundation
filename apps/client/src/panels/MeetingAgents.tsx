@@ -13,7 +13,7 @@ import { useActiveBoard } from "../shell/Presence";
 import { getState, usePanel } from "../state/store";
 import { toast } from "../state/ui";
 import { activeBoard } from "../sync/board";
-import { meetingCouncil, workSection } from "./meetingCouncil";
+import { councilKey, meetingCouncil, workSection } from "./meetingCouncil";
 import "./meeting.css";
 
 type Options = { kokoro: boolean; elevenlabs: boolean };
@@ -87,18 +87,19 @@ export function HelperFace({ name, talking }: { name: string; talking: boolean }
 }
 
 /** The roster owns the face. Keep the local animation until the canvas or its portrait can take over. */
-export function MeetingAvatar({ name, character, mood }: { name: string; character?: RosterCharacter; mood: Mood }) {
-  return <div className="meeting-avatar" data-meeting-avatar={name} data-mood={mood} aria-hidden="true">
-    {character && <Avatar key={character.id} character={character} mood={mood} framing="bust" />}
+export function MeetingAvatar({ name, character, mood, silhouette }: { name: string; character?: RosterCharacter; mood: Mood; silhouette?: boolean }) {
+  return <span className={"meeting-avatar" + (silhouette ? " meeting-agent-shadow" : "")} data-meeting-avatar={name} data-mood={mood} aria-hidden="true">
+    {character && <Avatar key={character.id} character={character} mood={mood} framing="bust" still={silhouette} />}
     <FallbackFace name={name} talking={mood === "talking"} />
-  </div>;
+  </span>;
 }
 
 function FallbackFace({ name, talking }: { name: string; talking: boolean }) {
   const sage = name === "Sage";
   const color = sage ? "var(--color-crew-2)" : name === "Piper" ? "var(--color-crew-1)" : "var(--color-agent)";
   return <svg className="meeting-face" viewBox="0 0 100 88" aria-hidden="true" fill={color}>
-    {sage ? <path d="M47 18Q35 3 23 9Q21 23 47 22M52 22Q57 2 77 5Q75 23 52 22" /> :
+    {sage ? <path d="M47 18Q35 3 23 9Q21 23 47 22M52 22Q57 2 77 5Q75 23 52 22" /> : name !== "Piper" ?
+      <path d="M10 44V10Q10 4 16 8L40 23H60L84 8Q90 4 90 10V44Z" /> :
       <><rect x="47" y="8" width="6" height="20" /><circle cx="50" cy="8" r="6" /><rect x="3" y="37" width="94" height="24" rx="10" /></>}
     <rect x="10" y="18" width="80" height="62" rx={sage ? 30 : 20} />
     <rect x="18" y="27" width="64" height="42" rx="18" fill="var(--color-panel)" />
@@ -114,13 +115,13 @@ type Room = Pick<HuddleRoom, "board" | "huddleId">;
 
 type Group = "Helpers" | "Council" | "Transcript";
 
-export function MeetingAgents({ room, seats, invite, close, children }: {
-  room?: Room; seats: MeetingSeat[]; invite?: Invite; close?: () => void; children?: React.ReactNode;
+export function MeetingAgents({ room, seats, invite, close, children, preferCouncil }: {
+  room?: Room; seats: MeetingSeat[]; invite?: Invite; close?: () => void; children?: React.ReactNode; preferCouncil?: boolean;
 }) {
   const board = useActiveBoard();
   const panel = usePanel(room?.huddleId);
   const section = room ? workSection(room.board, board, panel) : "sample";
-  const [group, choose] = useState<Group>("Helpers");
+  const [group, choose] = useState<Group>(preferCouncil ? "Council" : "Helpers");
   if (seats.length >= 3) return null;
   const selected = !section && group === "Council" ? "Helpers" : group;
   const free = (name: string) => !seats.some((s) => s.name.toLowerCase() === name.toLowerCase());
@@ -141,7 +142,7 @@ export function MeetingAgents({ room, seats, invite, close, children }: {
       {helpers.length > 0 && <>
         <p className="huddle-pop-note">Local helpers flag decisions and follow-ups as you speak.</p>
         <div className="huddle-pop-choices">
-          {helpers.map((name) => <button key={name} type="button" className="f-pill" disabled={!invite}
+          {helpers.map((name) => <button key={name} data-agent-choice={name} type="button" className="f-pill" disabled={!invite}
             onClick={() => invite?.(name, { helper: name })}>{name} · {meetingHelpers[name].role}</button>)}
         </div>
       </>}
@@ -203,7 +204,7 @@ function CouncilRows({ rows, ask, show, local }: { rows: Rows; local?: string; a
       const { name, agent, place, seatId, status } = row;
       const provider = providerOf(agent);
       const face = faces[name];
-      return <div key={place + ":" + seatId} className="meeting-agent-choice">
+      return <div key={councilKey(row)} data-agent-choice={councilKey(row)} className="meeting-agent-choice">
         <div className="meeting-agent-portrait" aria-hidden="true">
           {face ? <Avatar character={face} mood="idle" framing="bust" still /> : <ProviderMark provider={provider} />}
         </div>

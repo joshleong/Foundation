@@ -22,7 +22,8 @@ import { sharedHuddleLink } from "../lib/sharedMeeting";
 import { MeetingSchedule, SharedSchedule, meetingTime } from "./MeetingSchedule";
 import { requestSnap, usePanel } from "../state/store";
 import type { PanelMeta } from "../state/store";
-import { HuddleRoom, joinHuddle, leaveHuddle, roomOfCard, useJoinedRoom, useRoom, type RoomView } from "../lib/huddle";
+import { HuddleRoom, joinedRoom, joinHuddle, leaveHuddle, roomOfCard, useJoinedRoom, useRoom, type RoomView } from "../lib/huddle";
+import { localCouncilName } from "../lib/sharedCouncil";
 import { api, ApiError, SERVER } from "../lib/api";
 import { fetchCapabilities, useCapabilities } from "../lib/capabilities";
 import { HuddleWork } from "./HuddleWork";
@@ -192,7 +193,7 @@ function Portal({ panel, liveOnly }: { panel: PanelMeta; liveOnly: boolean }) {
   const [tab, setTab] = useState<Tab>("room");
   const [devices, setDevices] = useState({ mic: true, cam: true });
   const [listen, setListen] = useState(false);
-  const [chooseAgents, setChooseAgents] = useState(false);
+  const [chooseAgents, setChooseAgents] = useState<boolean | string>(false);
   // Acknowledgement can arrive before the grid's live pin. Begin watching right away.
   const [startedReview, setStartedReview] = useState<string>();
   // Wait for the server before exposing private controls or opening a receive-only stream.
@@ -259,7 +260,16 @@ function Portal({ panel, liveOnly }: { panel: PanelMeta; liveOnly: boolean }) {
     : privateCall || !!review || view.agents.length > 0 || (privateRoom && connected ? people.length > 0 : previewLive);
   const recording = view.recording ?? (connected && privateRoom ? null : preview?.recording);
 
-  const join = async (agents = false) => {
+  const join = async (agents: boolean | string = false) => {
+    if (typeof agents === "string") {
+      // Check on the press only. An unavailable seat must not start a room or replace an active call.
+      if (liveOnly && agents.startsWith("council:")) {
+        const model = await localCouncilName().catch(() => undefined);
+        if (!host.current?.querySelector(".meeting-lobby") || activeBoard()?.boardId !== where.board) return;
+        if (!model) return toast("Start the local Council companion in Foundation desktop to invite this agent.");
+      }
+      if (joinedRoom()) return toast("Leave your current huddle before starting another one with an agent.");
+    }
     setChooseAgents(agents);
     // A retry must respect mic and camera changes made since entering the room.
     const inputs = inThis ? { ...devices, mic: !view.muted, cam: !view.camOff } : devices;
@@ -433,6 +443,7 @@ function Portal({ panel, liveOnly }: { panel: PanelMeta; liveOnly: boolean }) {
             privateRoom={privateRoom} liveOnly={liveOnly}
             previous={!liveOnly || (canSave && !privateRoom) ? () => setTab("archive") : undefined}
             place={onScreen && !privateRoom ? { board: boardId, portal: panel.id } : undefined}
+            start={sharedHelpers || !liveOnly ? key => void join(key) : undefined}
             council={sharedHelpers ? () => void join(true) : !liveOnly ? () => setTab("review") : undefined}
             invitation={!liveOnly && panel.meeting && onScreen && board && !board.isReadOnly ?
               <InvitationStatus board={boardId} portal={panel.id} open={() => setTab("schedule")} /> : undefined} />)}

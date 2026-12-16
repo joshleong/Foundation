@@ -273,13 +273,27 @@ function CodexInvite({ invite }: { invite: (name: string) => void }) {
   );
 }
 
-export function CallControls({ room, view, agentChoices = [], onPlace, extra, chooseAgents }: { chooseAgents?: boolean; room: HuddleRoom; view: RoomView; agentChoices?: string[]; onPlace?: () => void; extra?: React.ReactNode }) {
+export function CallControls({ room, view, agentChoices = [], onPlace, extra, chooseAgents }: { chooseAgents?: boolean | string; room: HuddleRoom; view: RoomView; agentChoices?: string[]; onPlace?: () => void; extra?: React.ReactNode }) {
   const [pop, setPop] = useState<"rec" | "agent" | null>(chooseAgents ? "agent" : null);
   const [agentName, setAgentName] = useState("");
   const [topics, setTopics] = useState("");
   const grid = !FLOWFORM && room.board !== "chat";
   const choice = useVoiceChoice(grid && !room.meta.liveOnly && pop === "agent");
   const active = useRef<HTMLDivElement>(null);
+  // A lobby suggestion points to the existing confirmation row. Only scroll the picker, never the Grid.
+  const preferred = typeof chooseAgents === "string" ? chooseAgents : undefined;
+  useEffect(() => {
+    if (pop !== "agent" || !preferred) return;
+    const sheet = active.current?.querySelector<HTMLElement>(".meeting-seats");
+    if (!sheet) return;
+    const row = Array.from(sheet.querySelectorAll<HTMLElement>("[data-agent-choice]"))
+      .find(el => el.dataset.agentChoice === preferred);
+    if (!row) return;
+    row.dataset.preferred = "";
+    const bounds = sheet.getBoundingClientRect();
+    if (bounds.height) sheet.scrollTop += sheet.offsetHeight * ((row.getBoundingClientRect().top - bounds.top) / bounds.height - .35);
+    return () => { delete row.dataset.preferred; };
+  }, [pop, preferred]);
   useEffect(() => {
     if (!grid || !pop) return;
     const away = (e: Event) => {
@@ -392,7 +406,7 @@ export function CallControls({ room, view, agentChoices = [], onPlace, extra, ch
           <motion.div className={`huddle-pop f-glass${grid ? " meeting-seats wheel-own" : ""}`} role="dialog" aria-label="Agents in the huddle" initial={{ opacity: 0, y: 6, scale: 0.97 }} animate={{ opacity: 1, y: 0, scale: 1 }} transition={{ type: "spring", ...springs.pop }}>
             {room.meta.sharedHelpers ? <SharedHelperPicker room={room} seats={view.agents} invite={view.status === "live" ? invite : undefined} /> : grid && view.agents.length < 3 && <>
               <VoiceChoice choice={choice} />
-              <MeetingAgents room={room} seats={view.agents} close={() => setPop(null)}
+              <MeetingAgents room={room} seats={view.agents} close={() => setPop(null)} preferCouncil={preferred?.startsWith("council:")}
                 invite={choice.options && (choice.voice !== "elevenlabs" || choice.confirmed) ? invite : undefined}>
                 {transcript}
               </MeetingAgents>

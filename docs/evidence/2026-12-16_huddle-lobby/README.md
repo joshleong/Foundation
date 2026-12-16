@@ -15,6 +15,8 @@ Before joining, the question is who to invite. The old setup stretched switches 
 
 The images above use synthetic contacts on `/?rafshim#/design/chat`. Start is disabled in the specimen. Chromium and WebKit on Windows showed zero horizontal or vertical overflow in the lobby and dock at all four sizes in both themes. The narrowest bar uses two lines to keep the controls reachable.
 
+The [Council and helpers](council.png) use Foundation’s starter characters. Compare their outlines with the fallback faces in the design specimen. The larger card holds the portrait, name and reason on one surface and lifts on hover. Reduced motion keeps the highlight without moving the card. The lobby creates no video or canvas for these suggestions. To check roster stills, set `E2E_STARTER` to the absolute path of `apps/server/starter/characters` and run `huddle-lobby.spec.ts` and `meeting-work.spec.ts` together.
+
 The [blocked camera](blocked-2x.png) and [invited person](invited-2x.png) are 2× views from the running Grid on an isolated server. The test simulates a denied camera permission. It checks that the guest gets exactly one message linking back to the Huddle and that media stays closed. Run `npm run e2e -w @foundation/client -- huddle-lobby.spec.ts section-meeting.spec.ts` with fresh capture paths in `LOBBY_SHOTS` and `MEETING_SHOTS`.
 
 The design review moved the access sheet above its shield, shortened the reason for earlier Grid activity and clarified when transcription is off. Subjective review scores for hierarchy and clarity rose from 5/10 and 6/10 to 9/10 and 8/10. The smallest cards rely on the tooltip to explain a suggestion. A physical Mac was not used.
