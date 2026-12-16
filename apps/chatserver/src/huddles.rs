@@ -666,6 +666,30 @@ fn ice_servers() -> Value {
 }
 
 async fn run(st: St, mut seat: Seat, mut ws: WebSocket) {
+    // A new Vercel worker can accept a socket before LISTEN is up. Publishing a seat
+    // then can lose the first remote offer or displace a working socket during renewal.
+    // Wait outside the roster, without a pool connection. connected rechecks access.
+    if st.cfg.on_vercel && !st.hub.listening() {
+        let ready = tokio::time::timeout(std::time::Duration::from_secs(2), st.hub.wait_until_listening());
+        tokio::pin!(ready);
+        loop {
+            tokio::select! {
+                // A client that left while waiting must never take over its old seat.
+                frame = ws.recv() => match frame {
+                    Some(Ok(Message::Ping(_) | Message::Pong(_))) => continue,
+                    _ => return,
+                },
+                result = &mut ready => {
+                    if result.is_err() {
+                        let frame = CloseFrame { code: 1013, reason: "Huddle signaling is starting. Retry shortly.".into() };
+                        let _ = ws.send(Message::Close(Some(frame))).await;
+                        return;
+                    }
+                    break;
+                }
+            }
+        }
+    }
     let (tx, rx) = mpsc::channel(192);
     st.grids.huddles.lock().expect("huddles").insert(
         seat.owner.clone(),

@@ -177,9 +177,13 @@ async fn two_devices_one_account_and_signing_out_on_one() {
 }
 
 // All these sockets ask for the same device id. Only the same session can reclaim the seat.
+fn device_address(base: &str, key: &str) -> String {
+    let url = address(base, ROOM, key, true);
+    format!("{url}&instance=335b3620-6cde-4470-8857-183e9bfea476")
+}
+
 async fn join_device(base: &str, who: &Who) -> (Sock, Value) {
-    let url = address(base, ROOM, &ticket(base, who, ROOM).await, true);
-    let url = format!("{url}&instance=335b3620-6cde-4470-8857-183e9bfea476");
+    let url = device_address(base, &ticket(base, who, ROOM).await);
     let (mut ws, _) = tokio_tungstenite::connect_async(url).await.expect("device socket");
     let welcome = event(&mut ws, "welcome").await;
     assert_eq!(welcome["userId"], who.id);
@@ -289,6 +293,8 @@ async fn tickets_and_grid_permissions_apply_to_the_call() {
     assert_eq!(call("GET", &one, DETAILS, &boss, None).await.0, 404);
 }
 
+#[path = "cold_start.rs"]
+mod cold_start;
 #[path = "active_grids.rs"]
 mod active_grids;
 #[path = "council_call.rs"]

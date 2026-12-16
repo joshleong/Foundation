@@ -10,14 +10,14 @@ use std::{
     collections::HashMap,
     sync::{
         Arc, Mutex,
-        atomic::{AtomicBool, Ordering},
+        atomic::AtomicBool,
     },
     time::Duration,
 };
 
 use serde_json::{Value, json};
 use sqlx::postgres::PgListener;
-use tokio::sync::mpsc;
+use tokio::sync::{mpsc, watch};
 
 use crate::{
     St,
@@ -72,7 +72,7 @@ impl Conn {
 #[derive(Default)]
 pub struct Hub {
     conns: Mutex<HashMap<String, Arc<Conn>>>,
-    listening: AtomicBool,
+    listening: watch::Sender<bool>,
     /// who is where as this instance's sockets were last told (whereabouts.rs), and whether a look is already waiting
     pub where_last: Mutex<Option<String>>,
     pub where_pending: AtomicBool,
@@ -89,7 +89,11 @@ impl Hub {
         self.conns.lock().expect("conns").values().cloned().collect()
     }
     pub fn listening(&self) -> bool {
-        self.listening.load(Ordering::Relaxed)
+        *self.listening.borrow()
+    }
+    pub(crate) async fn wait_until_listening(&self) {
+        // Subscribe before checking. LISTEN can finish between the caller's check and this one.
+        let _ = self.listening.subscribe().wait_for(|ready| *ready).await;
     }
     pub fn count(&self) -> usize {
         self.conns.lock().expect("conns").len()
@@ -147,10 +151,10 @@ pub fn start_listener(st: St) {
                     if let Err(e) = l.listen(CHANNEL).await {
                         eprintln!("listen: {e}");
                     } else {
-                        st.hub.listening.store(true, Ordering::Relaxed);
                         wait = Duration::from_millis(500);
                         if reconnect { crate::grids::huddles::reconnect(&st); }
                         reconnect = true;
+                        st.hub.listening.send_replace(true);
                         caught_up(&st).await;
                         // `try_recv`, not `recv`: `recv` mends a dropped line by itself and says nothing, and what
                         // was announced meanwhile is gone. Here a dropped line ends the loop, and the line made
@@ -178,7 +182,7 @@ pub fn start_listener(st: St) {
                                 }
                             }
                         }
-                        st.hub.listening.store(false, Ordering::Relaxed);
+                        st.hub.listening.send_replace(false);
                     }
                 }
                 Err(e) => eprintln!("listener connect: {e}"),

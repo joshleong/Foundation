@@ -270,9 +270,7 @@ For a new deployment, follow these steps in order.
    panel, on one grid for longer than one time limit (over five minutes), editing throughout, then a third
    opening it fresh; every edit must be on all three. A preview's database, its sign-in (a Google client that
    allows its address), its CORS origin and its protection settings are a person's to set.
-1. **Deploy the server.** If the Vercel project builds from `main` (its README says a push to `main` deploys), the
-   push that releases the app also deploys the server. Otherwise *Redeploy* in Vercel after the push. At start
-   the server adds its new tables (`grid_boards`, `grid_updates`, `grid_roles`, `grid_members`, `grid_online`) and
+1. **Deploy the server.** Server changes on `main` deploy to the team’s Vercel project. [Desktop-only changes](../apps/chatserver/README.md#keeping-a-huddle-live-during-releases) can leave the current server running. For environment changes, use *Redeploy* on the active server build. On the first start with a new schema the server adds its new tables (`grid_boards`, `grid_updates`, `grid_roles`, `grid_members`, `grid_online`) and
    one column (`chat_files.board_id`); nothing existing is changed.
 2. **Check it**: `https://foundation-chatserver.vercel.app/api/health` says `"serves": ["chat", "grids"]`, and
    `/api/capabilities` answers.

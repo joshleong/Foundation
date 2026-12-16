@@ -1,4 +1,4 @@
-//! Postgres: the pool, and the tables (made if missing at start; additive only, so an older instance still running
+//! Postgres: the pool, and the tables (migrated once per schema; additive only, so an older instance still running
 //! beside a newer one keeps working).
 
 use sqlx::postgres::{PgPool, PgPoolOptions};
@@ -229,6 +229,11 @@ create table if not exists grid_boards (
   updated_at bigint not null,
   archived_at bigint
 );
+-- Lock the Grid before its Huddles, in the same order as a live call.
+-- restricted: only the people in grid_members (and admins) see the grid, however many of them are left
+alter table grid_boards add column if not exists restricted boolean not null default false;
+-- when someone first wrote to it (null: as the server made it)
+alter table grid_boards add column if not exists written_at bigint;
 create table if not exists grid_updates (
   seq bigserial primary key,
   board_id text not null,
@@ -288,10 +293,6 @@ create table if not exists grid_members (
   added_at bigint not null,
   primary key (board_id, email)
 );
--- restricted: only the people in grid_members (and admins) see the grid, however many of them are left
-alter table grid_boards add column if not exists restricted boolean not null default false;
--- when someone first wrote to it (null: as the server made it)
-alter table grid_boards add column if not exists written_at bigint;
 -- a person's role on one grid by the address they sign in with, set when a grid is brought in (they may not have
 -- signed in here yet): 'viewer' reads only. An admin's own setting for that person (grid_roles) comes first.
 create table if not exists grid_email_roles (
@@ -306,7 +307,16 @@ pub async fn migrate(db: &PgPool) -> Result<(), sqlx::Error> {
     // two instances starting at once mustn't race on the same create
     let mut tx = db.begin().await?;
     sqlx::query("select pg_advisory_xact_lock(4420)").execute(&mut *tx).await?;
-    sqlx::raw_sql(SCHEMA).execute(&mut *tx).await?;
+    // Even ALTER TABLE ... IF NOT EXISTS locks a live room. The receipt and its schema
+    // commit together, so a failed migration can be retried and old builds can coexist.
+    sqlx::query("create table if not exists chat_schema_migrations (digest text primary key)").execute(&mut *tx).await?;
+    let receipt = sqlx::query("insert into chat_schema_migrations(digest) values ($1) on conflict do nothing")
+        .bind(crate::util::hash_token(SCHEMA))
+        .execute(&mut *tx)
+        .await?;
+    if receipt.rows_affected() == 1 {
+        sqlx::raw_sql(SCHEMA).execute(&mut *tx).await?;
+    }
     tx.commit().await?;
     Ok(())
 }

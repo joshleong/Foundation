@@ -78,12 +78,9 @@ by the author of this file):
 - The server reads `<prefix>_DATABASE_URL` and `<prefix>_DATABASE_URL_UNPOOLED` where `<prefix>` is
   `CHATFORM_DATABASE_PREFIX` (or the plain names without one).
 
-**What starting this branch does to a database** (`db.rs` `migrate`, run at every cold start, in one transaction,
-all `if not exists`): creates `grid_boards`, `grid_updates`, `grid_roles`, `grid_online`, `grid_members`,
-`grid_email_roles`; adds `chat_files.board_id` and `chat_messages.updated_at` (both nullable, with one partial
-index). Nothing is dropped, rewritten or backfilled, and the code on `main` today ignores all of it, so rolling
-the deployment back leaves a working server with some unused tables. The first signed-in request for the grid
-list then creates one `company` grid row. Existing ChatForm rows are not touched.
+**Startup and migrations.** After any required preview database check, `db.rs` serializes startup with a Postgres advisory lock. The first instance records the exact schema’s SHA-256 in `chat_schema_migrations` and applies its additive SQL in one transaction. If the migration fails, the receipt rolls back with it. Later instances with the same SQL skip the schema work so they can start while a Huddle holds Grid and room locks. The first migration of a new schema can still wait for those locks. Keep the receipts with the corresponding schema when restoring backups. A receipt cannot detect a table removed by hand.
+
+The [deployment rule](../apps/chatserver/README.md#keeping-a-huddle-live-during-releases) can keep production running unchanged for desktop releases. It leaves preview handling intact.
 
 **Consequence**: pushing this branch (or any branch containing it) to GitHub would, with the project as it is,
 start a preview that runs that migration on the production database and serves production's conversations at a
