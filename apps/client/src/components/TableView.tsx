@@ -7,6 +7,7 @@ import {
   useRef,
   useState,
 } from "react";
+import { usePaperColor } from "../lib/cardPaper";
 import { TableFeed } from "./TableFeed";
 import { ChannelNubs } from "./ChannelNubs";
 import { CardTrail } from "../shell/TrailMarks";
@@ -122,6 +123,7 @@ interface Picked {
 let copied: { text: string; from: Pos } | null = null;
 
 export const TableView = memo(function TableView({ table, framePos, isActive, getScale }: Props) {
+  const paper = usePaperColor(!table.pinned);
   const rootRef = useRef<HTMLDivElement>(null);
   const sheetRef = useRef<HTMLDivElement>(null);
   const [, force] = useState(0);
@@ -1307,6 +1309,7 @@ export const TableView = memo(function TableView({ table, framePos, isActive, ge
   return (
     <div
       ref={rootRef}
+      data-card-paper={paper}
       className={"table-anchor" + (table.pinned ? " is-pinned" : "") + (table.folded ? " is-folded" : "")}
       style={{ width: table.pinned ? ROWNUM_W + colLeft(table, table.cols) : box.w }}
     >

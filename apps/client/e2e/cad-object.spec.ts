@@ -420,6 +420,8 @@ test("cad object · the paper stays on this device and the bars fade without mov
     await expect(c.locator(bar)).toHaveCSS("clip-path", "none");
   }
   const picker = c.getByRole("radiogroup", { name: "CAD paper on this device" });
+  const follow = picker.getByRole("radio", { name: "Follow device" });
+  await expect(follow).toBeChecked();
   await picker.getByRole("radio", { name: "Deep blue" }).check();
   await expect(anchor).toHaveAttribute("data-cad-paper", "blue");
   await c.locator(".cad-stage").hover();
@@ -431,6 +433,8 @@ test("cad object · the paper stays on this device and the bars fade without mov
   expect(await viewOf(ada, block)).toEqual(view);
   expect(await snapshot()).toEqual(original);
   expect(await cutOff(c)).toEqual([]);
+  // A change in Settings on this device must not overwrite a card's explicit choice.
+  await ada.evaluate(() => localStorage.setItem("foundation.card-paper", "blue"));
   await ada.reload();
   await waitLive(ada);
   await frameCard(ada, block);
@@ -447,6 +451,24 @@ test("cad object · the paper stays on this device and the bars fade without mov
   await expect(anchor).toHaveAttribute("data-cad-paper", "grey");
   await ada.evaluate(() => document.exitFullscreen());
   await ada.emulateMedia({ reducedMotion: "no-preference" });
+  await ada.reload();
+  await waitLive(ada);
+  await frameCard(ada, block);
+  await point(ada, block);
+  await expect(anchor).toHaveAttribute("data-cad-paper", "grey");
+  await expect(picker.getByRole("radio", { name: "Grey" })).toBeChecked();
+  await follow.check();
+  await expect(anchor).toHaveAttribute("data-cad-paper", "blue");
+  // Another window changes the device preference. This card follows it again.
+  const other = await ctx.newPage();
+  try {
+    await other.goto("/foundation.svg");
+    await other.evaluate(() => localStorage.removeItem("foundation.card-paper"));
+    await expect(anchor).toHaveAttribute("data-cad-paper", "grey");
+    await expect(follow).toBeChecked();
+  } finally {
+    await other.close();
+  }
 });
 
 for (const scheme of ["light", "dark"] as const) {

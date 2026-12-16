@@ -10,6 +10,7 @@
  * once engaged (click), so panning the grid over them stays smooth.
  */
 
+import { usePaperColor } from "../lib/cardPaper";
 import { assetSrc, useFlowformSrc } from "../flowform/media";
 import { openNeuron } from "../neuron/open";
 import { JobWhat, type JobShown } from "./JobWhat";
@@ -109,6 +110,7 @@ export const PanelView = memo(function PanelView({ panel, pos, isActive, getScal
   const layout = usePortLayout(panel);
   const fullscreen = useFullscreenCard() === panel.id;
   const cad = panel.panel === "file" && panel.status !== "running" && CAD.test(fileOf(panel).name);
+  const tint = usePaperColor(panel.panel === "checklist");
   const paper = useCadPaper(cad ? activeBoard()?.boardId : undefined, panel.id);
   const ports = (
     <>
@@ -282,7 +284,7 @@ export const PanelView = memo(function PanelView({ panel, pos, isActive, getScal
       cardClass={`panel-card kind-${panel.panel}${panel.status ? ` status-${panel.status}` : ""}${chat && panel.bare ? " is-bare" : ""}`}
       // a file's details appear under it (FileTray.tsx); nothing in the card moves
       tray={panel.panel === "file" && panel.status !== "running" ? <FileTray panel={panel} paper={paper} /> : undefined}
-      data={{ "panel-id": panel.id, ...(paper && { "cad-paper": paper.value }) }}
+      data={{ "panel-id": panel.id, ...(tint && { "card-paper": tint }), ...(paper && { "cad-paper": paper.value }) }}
       openUrl={panel.url}
       overlay={panel.ports.length ? <div className="port-rail">{ports}</div> : null}
     >

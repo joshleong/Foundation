@@ -1,44 +1,58 @@
 import { useId, useMemo, useState } from "react";
+import { useCardPaper, type CardPaper } from "../lib/cardPaper";
 
 const papers = { grey: "Grey", blue: "Deep blue", yellow: "Yellow" };
-export type CadPaper = keyof typeof papers;
-export type PaperChoice = { value: CadPaper; choose: (paper: CadPaper) => void };
+export type CadPaper = CardPaper;
+export type PaperChoice = {
+  value: CadPaper;
+  choose: (paper: CadPaper) => void;
+  /** The isolated specimens on the design page have no device preference. */
+  following?: boolean;
+  reset?: () => void;
+};
 
 /** Like the view angle, the paper belongs to this device. Never write a change to the model or Grid. */
 export function useCadPaper(board: string | undefined, card: string): PaperChoice | undefined {
   const key = board && "foundation.cad-paper." + JSON.stringify([board, card]);
-  const [picked, setPicked] = useState<{ key: string; value: CadPaper }>();
+  const device = useCardPaper(!!key);
+  const [picked, setPicked] = useState<{ key: string; value?: CadPaper }>();
   return useMemo(() => {
     if (!key) return;
-    let value: CadPaper = "grey";
+    let value: CadPaper | undefined;
     if (picked?.key === key) value = picked.value;
     else {
       try {
         const saved = localStorage.getItem(key);
-        if (saved === "blue" || saved === "yellow") value = saved;
+        if (saved === "grey" || saved === "blue" || saved === "yellow") value = saved;
       } catch { /* Private storage. */ }
     }
-    return {
-      value,
-      choose(next: CadPaper) {
-        setPicked({ key, value: next });
-        try {
-          if (next === "grey") localStorage.removeItem(key);
-          else localStorage.setItem(key, next);
-        } catch { /* The open card keeps its paper. */ }
-      },
+    const choose = (next?: CadPaper) => {
+      setPicked({ key, value: next });
+      try {
+        if (next) localStorage.setItem(key, next);
+        else localStorage.removeItem(key);
+      } catch { /* The open card keeps its paper. */ }
     };
-  }, [key, picked]);
+    return { value: value ?? device, following: !value, choose, reset: () => choose() };
+  }, [key, picked, device]);
 }
 
 /** One tab stop, arrow keys to change paper. Each fullscreen dock has its own radio group. */
-export function CadPaperPicker({ value, choose }: PaperChoice) {
+export function CadPaperPicker({ value, choose, following, reset }: PaperChoice) {
   const name = useId();
   return (
     <span className="cad-papers" role="radiogroup" aria-label="CAD paper on this device">
+      {reset && (
+        <label className="cad-paper-default" data-tip="Follow the device’s card paper">
+          <input type="radio" name={name} value="device" aria-label="Follow device" checked={following} onChange={reset} />
+          <svg width="15" height="15" viewBox="0 0 16 16" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round" strokeLinejoin="round">
+            <path d="M2.5 6a5.8 5.8 0 1 1 .5 5M2.5 2.5V6H6" />
+          </svg>
+        </label>
+      )}
       {(Object.keys(papers) as CadPaper[]).map(id => (
         <input key={id} type="radio" name={name} value={id} aria-label={papers[id]} data-tip={papers[id] + " paper on this device"}
-          checked={id === value} onChange={() => choose(id)} />
+          checked={!following && id === value} onChange={() => choose(id)} />
       ))}
     </span>
   );

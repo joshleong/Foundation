@@ -14,6 +14,7 @@
  *  - **Remote** — the JetKVMs on the company tailnet, and how to put one there (RemoteSetupTab).
  */
 
+import { CardPaperSetting } from "./CardPaperPicker";
 import { setWheelMode, wheelMode } from "../lib/wheel";
 import { setEmptyCardWhere, useEmptyCardWhere } from "../lib/sectionStart";
 import { useEffect, useState } from "react";
@@ -222,6 +223,10 @@ function GeneralTab({ user }: { user: UserInfo }) {
             }}
           />
         </Row>
+      </Group>
+
+      <Group title="Cards" note="Paper for notes, tables, checklists, text with a background and CAD on this device. Choose Grey to follow day and night. Individual CAD choices take priority.">
+        <CardPaperSetting />
       </Group>
 
       {!FLOWFORM && <CalendarConnect />}

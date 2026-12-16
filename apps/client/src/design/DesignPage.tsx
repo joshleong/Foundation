@@ -324,6 +324,8 @@ import { snippetHtml } from "../lib/snippet";
 import { RuneDesign } from "../rune/RendererTab";
 import { CardChromeDemo } from "./CardChromeDemo";
 import { FormatBarDemo } from "./FormatBarDemo";
+import { CardPaperPicker } from "../settings/CardPaperPicker";
+import type { CardPaper } from "../lib/cardPaper";
 import { CadLooksDemo } from "./CadLooksDemo";
 import { MediaStackDemo } from "./MediaStackDemo";
 import { SubGridDemo } from "./SubGridDemo";
@@ -3101,6 +3103,7 @@ function TodayPartsDemo() {
 /** Settings' rows, a grid that stands for a child grid, and the provider beads */
 function SettingsDemo() {
   const [scheme, setScheme] = useState("system");
+  const [paper, setPaper] = useState<CardPaper>("grey");
   const [use, setUse] = useState("ask");
   return (
     <div className="design-settings" data-design-settings>
@@ -3118,6 +3121,9 @@ function SettingsDemo() {
               onChange={setScheme}
             />
           </Row>
+        </Group>
+        <Group title="Cards" note="Preview paper and ink in this light.">
+          <CardPaperPicker value={paper} select={setPaper} />
         </Group>
         <Group title="Agents on this computer" note="Nothing that runs code or spends money starts without a person.">
           <Row name="Using a machine's desktop" detail="An agent can drive a machine's desktop only after you allow it on that machine's card.">

@@ -1,3 +1,5 @@
+@import "./panels/cardPaper.css";
+
 /* ============ Foundation — the grid (tokens: packages/ui/src/tokens.css, contract: DESIGN.md) ============ */
 
 /* the grid's own names for the tokens (--ink, --paper, --line…) are declared with the themes, in tokens.css */

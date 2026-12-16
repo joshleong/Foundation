@@ -8,11 +8,11 @@
 }
 [data-cad-paper="blue"] {
   --cad-paper: var(--cad-blue);
-  --cad-print: var(--color-over-room);
+  --cad-print: var(--card-on-blue);
 }
 [data-cad-paper="yellow"] {
   --cad-paper: var(--cad-yellow);
-  --cad-print: var(--color-room-shade);
+  --cad-print: var(--card-on-yellow);
 }
 .frame-anchor[data-cad-paper] > .frame-card:not(:fullscreen) {
   --shadow-card: var(--shadow-cad);
@@ -62,7 +62,7 @@
 }
 [data-cad-paper]:not([data-cad-paper="grey"]) :is(.frame-header, .file-tray, .cad-gizmo-tools) {
   --color-frost: var(--cad-print);
-  --color-mist: color-mix(in srgb, var(--cad-print) 86%, var(--cad-paper));
+  --color-mist: var(--cad-print);
   --color-dim: var(--color-mist);
   --color-face-line: color-mix(in srgb, var(--cad-print) 22%, transparent);
   --color-raise: color-mix(in srgb, var(--cad-print) 15%, var(--cad-paper));
@@ -112,7 +112,23 @@
   border-radius: var(--radius-paper);
   background: transparent;
 }
-.cad-papers input::before {
+.cad-paper-default {
+  display: grid;
+  place-items: center;
+  color: var(--cad-print);
+}
+.cad-paper-default > * {
+  grid-area: 1 / 1;
+}
+.cad-paper-default svg {
+  pointer-events: none;
+  position: relative;
+}
+.cad-paper-default input:checked {
+  background: var(--color-raise);
+  box-shadow: inset 0 0 0 1px var(--color-face-line);
+}
+.cad-papers > input::before {
   content: "";
   width: 14px;
   height: 14px;
@@ -123,11 +139,11 @@
 .cad-papers [value="grey"] { --swatch: var(--cad-grey); }
 .cad-papers [value="blue"] { --swatch: var(--cad-blue); }
 .cad-papers [value="yellow"] { --swatch: var(--cad-yellow); }
-.cad-papers input:checked::before {
+.cad-papers > input:checked::before {
   outline: 1.5px solid var(--cad-print);
   outline-offset: 2px;
 }
-.cad-papers input:checked::after {
+.cad-papers > input:checked::after {
   content: "";
   position: absolute;
   width: var(--space-2);
@@ -146,10 +162,16 @@
   .cad-papers input {
     appearance: auto;
   }
+  .cad-paper-default svg {
+    display: none;
+  }
 }
 @container tray (max-width: 360px) {
   .cad-papers {
     margin: 0;
+  }
+  [data-cad-paper] .file-tray .tray-tools {
+    gap: var(--space-1);
   }
   [data-cad-paper] .file-tray .tray-line.tray-tools .tray-tool {
     padding: 0;

@@ -1,4 +1,5 @@
 import { memo, useEffect, useMemo, useRef, useState } from "react";
+import { usePaperColor } from "../lib/cardPaper";
 import type { MenuItem } from "./menuLayout";
 import type { Placeholder } from "@foundation/protocol";
 import { AgentPill } from "../characters/AgentPill";
@@ -80,6 +81,7 @@ export const NoteView = memo(function NoteView({ note, pos, isActive, getScale }
   countRender("NoteView");
   const [source, setSource] = useState(false);
   const carets = useNoteCarets(note.id, note.text);
+  const paper = usePaperColor(!note.bare);
   const canWrite = getUi().role !== "viewer";
   // a card showing a note page (docs/notes.md): the words are the page's, under the page's own role
   const pageRow = useGrids().find((b) => b.id === note.ref);
@@ -145,6 +147,7 @@ export const NoteView = memo(function NoteView({ note, pos, isActive, getScale }
         ) : undefined
       }
       onRename={rename}
+      data={paper ? { "card-paper": paper } : undefined}
       bodyClass="note-body"
       // schema 7: a card the migration kept but no client draws yet (floor plan, camera feed, board jump, …) is a
       // grayed-out note that says "To be implemented"; its original data stays on the card (protocol schema7.ts)

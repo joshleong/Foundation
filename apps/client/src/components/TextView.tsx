@@ -1,4 +1,5 @@
 import { memo, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { usePaperColor } from "../lib/cardPaper";
 import { createPortal } from "react-dom";
 import { onLook } from "@foundation/ui";
 import { TEXT_PX, type TextFx } from "@foundation/protocol";
@@ -89,6 +90,7 @@ const reducedMotion = () => typeof matchMedia !== "undefined" && matchMedia("(pr
  */
 export const TextView = memo(function TextView({ note, pos, isActive, getScale }: Props) {
   countRender("TextView");
+  const paper = usePaperColor(!!note.paper);
   const canWrite = getUi().role !== "viewer";
   const px = note.px ?? TEXT_PX;
   const [editing, setEditing] = useState(false);
@@ -223,7 +225,7 @@ export const TextView = memo(function TextView({ note, pos, isActive, getScale }
       icons={icons}
       bodyClass="text-body"
       cardClass={"text-card" + (note.paper ? " has-paper" : "") + (editing ? " is-editing" : "") + (!note.text && !editing ? " is-empty" : "")}
-      data={{ text: note.id }}
+      data={{ text: note.id, ...(paper && { "card-paper": paper }) }}
     >
       <div
         className="text-inner"
