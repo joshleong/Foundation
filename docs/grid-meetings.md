@@ -94,7 +94,9 @@ As you pan, nearby live previews start one at a time after the Grid settles. Onc
 
 Drag directly from your own camera onto the grid. The **Drag to grid** handle also opens the placement menu. Escape cancels a drag. The in-call and replay views use the same character roster as the grid. A fallback appears while an avatar loads or when the host has no character for that seat.
 
-Drag an agent from its seat onto the Grid. Its seat says **On grid** until you choose **Return to room**. In a call, a joined editor can move agents. In a recorded agent review the organizer moves them. The starter roster uses the animated version of Ember for Sage. Its mouth moves during speech. An avatar chosen explicitly keeps its own animation.
+After joining, select a teammate’s silhouette to find their camera on the Grid. For your own video, use **Find on grid** in the corner of your seat. The portal gets a brief outline. If it is out of view or behind the side menu, your Grid pans to show it at your current zoom. A teammate’s cursor can keep moving independently. Choose **Back to the huddle** in the call tray to return.
+
+In meetings that support moving agents, drag an agent from its seat onto the Grid. The target beside its name finds the avatar. To bring it back, open the avatar’s menu and choose **Return to room**. In a call, a joined editor can move agents. In a recorded agent review the organizer moves them. The starter roster uses the animated version of Ember for Sage. Its mouth moves during speech. An avatar chosen explicitly keeps its own animation.
 
 Put a supported CAD file in the meeting section before the review starts. Choose **Show CAD**, then choose a model if the section has several. People watching on the Grid see the same model. Each person can rotate and zoom their view. **Hide CAD** clears the presentation.
 

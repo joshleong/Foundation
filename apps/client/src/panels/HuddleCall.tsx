@@ -11,7 +11,7 @@
  */
 
 import { useEffect, useMemo, useRef, useState } from "react";
-import { AnimatePresence, motion } from "motion/react";
+import { motion } from "motion/react";
 import { springs } from "@foundation/ui";
 import { meetingHelpers, type Mood } from "@foundation/protocol";
 import { MeetingAgents, MeetingAvatar, useVoiceChoice, VoiceChoice, type MeetingInvite } from "./MeetingAgents";
@@ -51,10 +51,10 @@ export function meetingMood(seat: AgentSeat, talking: string | null): Mood {
   return talking === seat.name || seat.state === "talking" ? "talking" : seat.state === "thinking" ? "thinking" : "idle";
 }
 
-export function CallStage({ view, me, inThis, listen, live = [], onScreen = true, portalHandle, onGrid, cad }: {
+export function CallStage({ view, me, inThis, listen, live = [], onScreen = true, portalHandle, findPortal, cad }: {
   view: RoomView; me: string; inThis: boolean; listen: boolean; live?: string[]; onScreen?: boolean;
   portalHandle?: (agent?: string) => React.ReactNode;
-  onGrid?: (peerId: string) => boolean;
+  findPortal?: (peerId: string) => (() => void) | undefined;
   cad?: React.ReactNode;
 }) {
   const roster = useRoster();
@@ -96,16 +96,17 @@ export function CallStage({ view, me, inThis, listen, live = [], onScreen = true
   const faces = (
     <>
       {tiles.map((t) => {
-        const moved = inThis && view.you && onGrid?.(t.self ? view.you : t.id);
+        const name = t.self ? `${t.name} (you)` : inThis && view.userId && t.userId === view.userId ? `${t.name} (other device)` : t.name;
+        const find = inThis && view.you && findPortal?.(t.self ? view.you : t.id);
         return (
           <div key={t.id} className={`huddle-tile${t.self ? " is-self" : ""}${t.camOff ? " is-cam-off" : ""}`} data-huddle-tile={t.self ? "self" : t.name}>
-            {moved ? <span className="meeting-silhouette">
+            {find ? <span className="meeting-silhouette">
               <svg viewBox="0 0 96 96" preserveAspectRatio="xMidYMax" fill="currentColor" aria-hidden>
                 <path d="M48 5c-13 0-21 9-21 24s8 26 21 26 21-11 21-26S61 5 48 5ZM3 96c0-22 15-34 45-34s45 12 45 34Z" />
               </svg>
-              <span>On grid</span>
+              <FindOnGrid name={t.self ? "my portal" : name} find={find} />
             </span> : t.stream && !t.camOff ? <CallVideo stream={t.stream} muted={t.self || inThis || !listen} /> : <Portrait name={t.name} color={t.color} size={sharer || cad ? 36 : 64} />}
-            {!moved && !t.self && !t.camOff && t.state !== "connected" && (
+            {!find && !t.self && !t.camOff && t.state !== "connected" && (
               <div className="meeting-connecting" role="status">
                 <Portrait name={t.name} color={t.color} size={sharer || cad ? 36 : 64} />
                 <span>{t.state === "failed" || t.state === "disconnected" ? "Video interrupted" : "Connecting video…"}</span>
@@ -113,7 +114,7 @@ export function CallStage({ view, me, inThis, listen, live = [], onScreen = true
             )}
             <span className="huddle-name">
               {t.muted && <MicOffGlyph />}
-              <span className="meeting-person-name">{t.self ? `${t.name} (you)` : inThis && view.userId && t.userId === view.userId ? `${t.name} (other device)` : t.name}</span>
+              <span className="meeting-person-name">{name}</span>
               {t.noRec && <i className="meeting-no-record" data-tip="Not recorded" role="img" aria-label="Not recorded">
                 <span> · not recorded</span>
                 <svg {...svg}>
@@ -127,7 +128,7 @@ export function CallStage({ view, me, inThis, listen, live = [], onScreen = true
         );
       })}
       {view.agents.map((a) => (
-        <AgentTile key={a.name} seat={a} character={chars[a.name]} mood={meetingMood(a, view.talking)} onGrid={onGrid?.(agentPortalId(a.name))}>
+        <AgentTile key={a.name} seat={a} character={chars[a.name]} mood={meetingMood(a, view.talking)} find={findPortal?.(agentPortalId(a.name))}>
           {portalHandle?.(a.name)}
         </AgentTile>
       ))}
@@ -163,12 +164,25 @@ export function CallStage({ view, me, inThis, listen, live = [], onScreen = true
   );
 }
 
-function AgentTile({ seat, character, mood, onGrid, children }: {
-  seat: AgentSeat; character: Parameters<typeof Avatar>[0]["character"]; mood: Mood; onGrid?: boolean; children?: React.ReactNode;
+function FindOnGrid({ name, find }: { name: string; find: () => void }) {
+  const label = `Find ${name} on the grid`;
+  return <button type="button" className="meeting-find" data-touch-own aria-label={label} data-tip={label}
+    onPointerDown={(e) => e.stopPropagation()} onKeyDown={(e) => { if (e.key === " ") e.stopPropagation(); }} onClick={find}>
+    <span>
+      <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round" aria-hidden>
+        <circle cx="8" cy="8" r="5" /><path d="M8 1v3m0 8v3M1 8h3m8 0h3" /><circle cx="8" cy="8" r="1" fill="currentColor" stroke="none" />
+      </svg>
+      <span>Find on grid</span>
+    </span>
+  </button>;
+}
+
+function AgentTile({ seat, character, mood, find, children }: {
+  seat: AgentSeat; character: Parameters<typeof Avatar>[0]["character"]; mood: Mood; find?: () => void; children?: React.ReactNode;
 }) {
   return (
-    <div className={`huddle-tile is-agent${onGrid ? " is-on-grid" : ""}${mood === "talking" ? " is-talking" : ""}`} data-huddle-agent={seat.name} data-mood={mood}>
-      {onGrid ? <span className="meeting-grid-seat"><b>{seat.name}</b>On grid</span> : <>
+    <div className={`huddle-tile is-agent${find ? " is-on-grid" : ""}${mood === "talking" ? " is-talking" : ""}`} data-huddle-agent={seat.name} data-mood={mood}>
+      {find ? <span className="meeting-grid-seat"><b>{seat.name}</b><FindOnGrid name={seat.name} find={find} /></span> : <>
         <div className="huddle-agent-figure">
           <MeetingAvatar name={seat.name} character={character} mood={mood} />
         </div>
@@ -264,7 +278,7 @@ export function CallControls({ room, view, agentChoices = [], onPlace, extra }: 
   const active = useRef<HTMLDivElement>(null);
   useEffect(() => {
     if (!grid || !pop) return;
-    const away = (e: PointerEvent) => {
+    const away = (e: Event) => {
       if (!active.current?.contains(e.target as Node)) setPop(null);
     };
     const esc = (e: KeyboardEvent) => {
@@ -273,13 +287,16 @@ export function CallControls({ room, view, agentChoices = [], onPlace, extra }: 
       setPop(null);
     };
     document.addEventListener("pointerdown", away, true);
+    document.addEventListener("focusin", away, true);
     document.addEventListener("keydown", esc);
     return () => {
       document.removeEventListener("pointerdown", away, true);
+      document.removeEventListener("focusin", away, true);
       document.removeEventListener("keydown", esc);
     };
   }, [grid, pop]);
   const recording = view.recording;
+  // Release the previous sheet immediately so it cannot cover the next action in the pill.
   const toggle = (k: typeof pop) => setPop((p) => (p === k ? null : k));
   const share = () => {
     if (view.screen) return room.stopShare();
@@ -347,20 +364,18 @@ export function CallControls({ room, view, agentChoices = [], onPlace, extra }: 
         <button className={`huddle-ctl${recording ? " is-rec" : ""}`} data-tip={recording ? `Recording — started by ${recording.by}` : "Record"} aria-label="Record" aria-expanded={pop === "rec"} onClick={() => toggle("rec")}>
           <span className="huddle-rec-glyph" />
         </button>
-        <AnimatePresence>
-          {pop === "rec" && (
-            <motion.div className="huddle-pop f-glass" role="dialog" aria-label="Recording" initial={{ opacity: 0, y: 6, scale: 0.97 }} animate={{ opacity: 1, y: 0, scale: 1 }} exit={{ opacity: 0, y: 4, scale: 0.98 }} transition={{ type: "spring", ...springs.pop }}>
-              <p className="huddle-pop-note">{recording ? `Recording since ${recording.by} pressed it. Everyone sees REC.` : "Each person's camera and mic go to the archive, recorded on their own device."}</p>
-              <button className={`f-pill${recording ? "" : " is-accent"}`} onClick={() => (room.setRecording(!recording), setPop(null))}>
-                {recording ? "Stop recording" : "Record everyone"}
-              </button>
-              <label className="huddle-pop-check">
-                <input type="checkbox" checked={view.noRec} onChange={(e) => room.setNoRec(e.target.checked)} />
-                Don't record me
-              </label>
-            </motion.div>
-          )}
-        </AnimatePresence>
+        {pop === "rec" && (
+          <motion.div className="huddle-pop f-glass" role="dialog" aria-label="Recording" initial={{ opacity: 0, y: 6, scale: 0.97 }} animate={{ opacity: 1, y: 0, scale: 1 }} transition={{ type: "spring", ...springs.pop }}>
+            <p className="huddle-pop-note">{recording ? `Recording since ${recording.by} pressed it. Everyone sees REC.` : "Each person's camera and mic go to the archive, recorded on their own device."}</p>
+            <button className={`f-pill${recording ? "" : " is-accent"}`} onClick={() => (room.setRecording(!recording), setPop(null))}>
+              {recording ? "Stop recording" : "Record everyone"}
+            </button>
+            <label className="huddle-pop-check">
+              <input type="checkbox" checked={view.noRec} onChange={(e) => room.setNoRec(e.target.checked)} />
+              Don't record me
+            </label>
+          </motion.div>
+        )}
       </div>}
       <button className={`huddle-ctl huddle-ctl-text${view.captionsOn ? " is-on" : ""}`} data-tip={view.captionsOn ? "Hide captions" : "Show captions"} aria-label="Captions" aria-pressed={view.captionsOn} onClick={() => room.setCaptions(!view.captionsOn)}>
         CC
@@ -369,36 +384,34 @@ export function CallControls({ room, view, agentChoices = [], onPlace, extra }: 
         <button className={`huddle-ctl${view.agents.length ? " is-agent" : ""}`} data-tip="Invite an agent" aria-label="Invite an agent" aria-expanded={pop === "agent"} onClick={() => toggle("agent")}>
           ✦
         </button>
-        <AnimatePresence>
-          {pop === "agent" && (
-            <motion.div className={`huddle-pop f-glass${grid ? " meeting-seats wheel-own" : ""}`} role="dialog" aria-label="Agents in the huddle" initial={{ opacity: 0, y: 6, scale: 0.97 }} animate={{ opacity: 1, y: 0, scale: 1 }} exit={{ opacity: 0, y: 4, scale: 0.98 }} transition={{ type: "spring", ...springs.pop }}>
-              {room.meta.sharedHelpers ? <SharedHelperPicker room={room} seats={view.agents} invite={view.status === "live" ? invite : undefined} /> : grid && view.agents.length < 3 && <>
-                <VoiceChoice choice={choice} />
-                <MeetingAgents room={room} seats={view.agents} close={() => setPop(null)}
-                  invite={choice.options && (choice.voice !== "elevenlabs" || choice.confirmed) ? invite : undefined}>
-                  {transcript}
-                </MeetingAgents>
-              </>}
-              {view.agents.map((a) => (
-                <div key={a.name} className="huddle-pop-row">
-                  <span>
-                    <b>{a.name}</b> · {a.state}
-                    {a.voice === "kokoro" ? " · Kokoro" : a.voice === "elevenlabs" ? " · ElevenLabs" : ""}
-                    {a.gridWork ? " · Grid requests from " + a.by : a.helper ? " · " + meetingHelpers[a.helper].role : a.topics && " for " + a.topics.join(", ")}
-                  </span>
-                  <button className="huddle-link" onClick={() => void room.dismissAgent(a.name).catch((e: Error) => toast(e.message, "bad"))}>
-                    Let go
-                  </button>
-                </div>
-              ))}
-              {!grid && transcript}
-              <label className="huddle-pop-check">
-                <input type="checkbox" checked={view.voice} onChange={(e) => room.setVoice(e.target.checked)} />
-                Speak agents' answers aloud here
-              </label>
-            </motion.div>
-          )}
-        </AnimatePresence>
+        {pop === "agent" && (
+          <motion.div className={`huddle-pop f-glass${grid ? " meeting-seats wheel-own" : ""}`} role="dialog" aria-label="Agents in the huddle" initial={{ opacity: 0, y: 6, scale: 0.97 }} animate={{ opacity: 1, y: 0, scale: 1 }} transition={{ type: "spring", ...springs.pop }}>
+            {room.meta.sharedHelpers ? <SharedHelperPicker room={room} seats={view.agents} invite={view.status === "live" ? invite : undefined} /> : grid && view.agents.length < 3 && <>
+              <VoiceChoice choice={choice} />
+              <MeetingAgents room={room} seats={view.agents} close={() => setPop(null)}
+                invite={choice.options && (choice.voice !== "elevenlabs" || choice.confirmed) ? invite : undefined}>
+                {transcript}
+              </MeetingAgents>
+            </>}
+            {view.agents.map((a) => (
+              <div key={a.name} className="huddle-pop-row">
+                <span>
+                  <b>{a.name}</b> · {a.state}
+                  {a.voice === "kokoro" ? " · Kokoro" : a.voice === "elevenlabs" ? " · ElevenLabs" : ""}
+                  {a.gridWork ? " · Grid requests from " + a.by : a.helper ? " · " + meetingHelpers[a.helper].role : a.topics && " for " + a.topics.join(", ")}
+                </span>
+                <button className="huddle-link" onClick={() => void room.dismissAgent(a.name).catch((e: Error) => toast(e.message, "bad"))}>
+                  Let go
+                </button>
+              </div>
+            ))}
+            {!grid && transcript}
+            <label className="huddle-pop-check">
+              <input type="checkbox" checked={view.voice} onChange={(e) => room.setVoice(e.target.checked)} />
+              Speak agents' answers aloud here
+            </label>
+          </motion.div>
+        )}
       </div>}
       {speaking && (
         <button className="f-pill huddle-stop" onClick={() => room.stopAgents()} data-tip="Stop the agent talking, for everyone">

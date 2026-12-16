@@ -86,7 +86,12 @@ test("a camera on the Grid leaves a named silhouette in the room at every width"
           const status = card.locator(".meeting-no-record");
           await expect(status).toBeVisible();
           expect(await status.evaluate(el => el.parentElement!.scrollWidth <= el.parentElement!.clientWidth)).toBe(true);
+          const find = away.getByRole("button", { name: "Find Ada Lovelace on the grid" });
+          const hit = (await find.boundingBox())!;
+          expect(Math.min(hit.width, hit.height)).toBeGreaterThanOrEqual(24);
+          const action = (await find.locator(":scope > span").boundingBox())!;
           const label = (await away.locator(".huddle-name").boundingBox())!;
+          expect(action.y + action.height).toBeLessThan(label.y);
           const tile = (await away.boundingBox())!;
           expect(label.x + label.width).toBeLessThanOrEqual(tile.x + tile.width);
           expect(label.y + label.height).toBeLessThanOrEqual(tile.y + tile.height);
@@ -220,6 +225,9 @@ test("two people record a section, talk to agents, then play the meeting from hi
     await expect.poll(() => remoteStream.evaluate(stream =>
       [...document.querySelectorAll("video")].filter(v => v.srcObject === stream).length)).toBe(1);
     expect(await audio.evaluate((a: HTMLAudioElement, stream) => a.srcObject === stream && !a.muted && !a.paused, remoteStream)).toBe(true);
+    await localSeat.getByRole("button", { name: "Find my portal on the grid" }).press("Enter");
+    await expect(mine).toBeFocused();
+    await expect(mine).toHaveAttribute("data-found", "");
     await expect(mine.locator("video")).toHaveJSProperty("muted", true);
     await expect(peer).toHaveAttribute("data-mode", "pin");
     await expect.poll(() => peer.locator("video").evaluate((v: HTMLVideoElement) => v.videoWidth)).toBeGreaterThan(0);
@@ -245,9 +253,14 @@ test("two people record a section, talk to agents, then play the meeting from hi
     await expect(peer).toHaveAttribute("data-mode", "follow");
     // Wait for the sample and peer transition, not just the first mode packet.
     await expect.poll(async () => Math.abs((await peer.boundingBox())!.x - (await mine.boundingBox())!.x)).toBeLessThan(4);
+    await remoteSeat.getByRole("button", { name: "Find Ada Test on the grid" }).click();
+    await expect(peer).toHaveAttribute("data-found", "");
+    await expect(peer).toHaveAttribute("data-mode", "follow");
+    const stationary = (await remoteSeat.boundingBox())!.x;
     const x1 = (await peer.boundingBox())!.x;
     await page.mouse.move(342, 371, { steps: 16 });
     await expect.poll(async () => (await peer.boundingBox())!.x - x1).toBeGreaterThan(100);
+    expect(Math.abs((await remoteSeat.boundingBox())!.x - stationary)).toBeLessThan(1);
     await expect(remoteSeat.locator(".meeting-silhouette")).toBeVisible();
     expect(await peer.locator("video").evaluate((v: HTMLVideoElement, stream) => v.srcObject === stream, remoteStream)).toBe(true);
     await capture(kai.page, "portal-follow");

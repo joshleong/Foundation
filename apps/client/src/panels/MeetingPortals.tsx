@@ -9,7 +9,7 @@ import { openContextMenu } from "../components/ContextMenu";
 import { agentPortalId, type HuddleRoom, useJoinedRoom, useRoom } from "../lib/huddle";
 import { useActiveBoard } from "../shell/Presence";
 import { camera, onCamera, toWorld } from "../state/camera";
-import { isPanel, useSection, type PanelMeta } from "../state/store";
+import { isPanel, requestSnap, useSection, type PanelMeta } from "../state/store";
 import { floorInsets } from "../state/ui";
 import { CallVideo, meetingMood, MicOffGlyph, Portrait } from "./HuddleCall";
 import { MeetingAvatar } from "./MeetingAgents";
@@ -209,6 +209,36 @@ function usePortalDrag(room: HuddleRoom, from: "tile" | "pin" | null, agent?: st
   };
 }
 
+/** Read the rendered face once on demand. This includes the cursor offset at the
+ * viewer's zoom. Never move the shared pin or subscribe the camera to a peer. */
+export function findPortal(room: HuddleRoom, id: string) {
+  if (!room.portalOf(id)) return;
+  return () => {
+    const el = document.querySelector<HTMLButtonElement>(
+      `.meeting-floating[data-room="${CSS.escape(room.huddleId)}"][data-portal-id="${CSS.escape(id)}"]`,
+    );
+    if (!el) return;
+    const r = el.getBoundingClientRect();
+    const f = floorInsets();
+    const left = camera.left + f.left, right = camera.left + camera.width - f.right;
+    const top = camera.top + f.top, bottom = camera.top + camera.height - f.bottom;
+    const tray = document.querySelector(".huddle-tray")?.getBoundingClientRect();
+    const covered = tray && r.left < tray.right && r.right > tray.left && r.top < tray.bottom && r.bottom > tray.top;
+    // Our own follower is already beside the pointer. Panning would move it again.
+    const following = el.dataset.meetingPortal === "me" && el.dataset.mode === "follow";
+    if (!following && (covered || r.left < left || r.right > right || r.top < top || r.bottom > bottom)) {
+      const floor = tray && tray.top - top > r.height ? Math.min(tray.top, bottom) : bottom;
+      requestSnap({
+        kind: "view", scale: camera.scale,
+        x: camera.x + (left + right - r.left - r.right) / 2,
+        y: camera.y + (top + floor - r.top - r.bottom) / 2,
+      });
+    }
+    if (!el.disabled) el.focus({ preventScroll: true });
+    el.dataset.found = "";
+  };
+}
+
 function FloatingFace({ room, id, mode, face, canMove = face.self }: { room: HuddleRoom; id: string; mode: Mode; face: Face; canMove?: boolean }) {
   const ref = useRef<HTMLButtonElement>(null);
   const movable = canMove && mode === "pin";
@@ -256,7 +286,8 @@ function FloatingFace({ room, id, mode, face, canMove = face.self }: { room: Hud
 
   return (
     <button ref={ref} type="button" className="meeting-floating" data-meeting-portal={agent ? "agent" : face.self ? "me" : "peer"} data-mode={mode}
-      data-room={room.huddleId} data-agent={agent} data-touch-own disabled={!movable}
+      data-room={room.huddleId} data-portal-id={id} data-agent={agent} data-touch-own disabled={!movable}
+      onAnimationEnd={(e) => { if (e.animationName === "meeting-found") delete e.currentTarget.dataset.found; }}
       aria-label={movable ? agent ? `Move ${agent} on the grid` : "Move my pinned portal" : face.name}
       data-tip={movable ? "Drag or use the arrow keys to move · Click for options" : undefined}
       {...handlers}

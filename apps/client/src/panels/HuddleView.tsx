@@ -40,7 +40,7 @@ import { MeetingReplay } from "./MeetingReplay";
 import { openMeetingTimeline } from "../timeline/model";
 import { MeetingDock, type MeetingPage as Tab } from "./MeetingStack";
 import { MeetingGlyph } from "./MeetingGlyph";
-import { AgentPortals, CadControl, MeetingCad, PortalControls, PortalHandle } from "./MeetingPortals";
+import { AgentPortals, CadControl, findPortal, MeetingCad, PortalControls, PortalHandle } from "./MeetingPortals";
 
 export function HuddleBody({ panel }: { panel: PanelMeta }) {
   const { grids, gridHuddles, loaded } = useCapabilities();
@@ -419,7 +419,7 @@ function Portal({ panel, liveOnly }: { panel: PanelMeta; liveOnly: boolean }) {
             review && !view.agents.length ? <div className="huddle-portal meeting-unavailable" role="status">Connecting to the review…</div> :
             (!grid || inThis || isLive) && <CallStage view={view} inThis={inThis} me={me} live={privateRoom && view.status !== "live" ? [] : people} listen={listen} onScreen={onScreen}
             cad={cad?.sectionId === panel.sectionId && cad.panel === "file" && cad.fileId && MODEL_EXT.test(cad.name) && <MeetingCad card={cad} />}
-            onGrid={grid && connected && room ? (id) => !!room.portalOf(id) : undefined}
+            findPortal={grid && connected && room ? (id) => findPortal(room, id) : undefined}
             portalHandle={grid && room ? (agent) => (agent ? canPresent : inThis) && <PortalHandle room={room} agent={agent} /> : undefined} />}
           {review && view.agents.length > 0 && <div className="meeting-review-caption wheel-own" role="status">
             {[...view.lines].reverse().find((l) => l.source === "agent")?.text ?? "Preparing the agents’ voices…"}

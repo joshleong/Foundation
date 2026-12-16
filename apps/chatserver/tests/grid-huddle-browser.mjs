@@ -117,6 +117,41 @@ async function saveMedia(page) {
   });
 }
 
+// A pin can be behind a different client's side menu. One explicit action
+// should reveal that peer locally without replacing its stream or moving the pin.
+async function findPeer(a, b, portal) {
+  const mine = a.locator('[data-meeting-portal="me"]');
+  const original = await mine.boundingBox();
+  const room = b.locator(".huddle-body");
+  const initial = await room.boundingBox();
+  const find = room.getByRole("button", { name: sameAccount ? "Find Ada (other device) on the grid" : "Find Ada on the grid" });
+  const stream = await portal.locator("video").evaluateHandle(v => v.srcObject);
+  const edge = await b.locator(".side-pane.floor-pane").evaluate(el => el.getBoundingClientRect().right);
+  const width = b.viewportSize().width;
+  const before = await portal.boundingBox();
+  const left = before.x < initial.x;
+  await b.mouse.move(1200, 170);
+  await b.mouse.wheel(before.x + before.width / 2 - (left ? edge - 8 : width + 8), 0);
+  const inside = async () => {
+    const r = await portal.boundingBox();
+    return r.x >= edge && r.x + r.width <= width;
+  };
+  await expect.poll(inside, wait).toBe(false);
+  await expect(find).toBeInViewport();
+  if (sameAccount) await find.press("Space");
+  else await find.click();
+  await expect(portal).toHaveAttribute("data-found", "");
+  await expect.poll(inside, wait).toBe(true);
+  await expect.poll(async () => Math.abs((await portal.boundingBox()).x + before.width / 2 - (edge + width) / 2), wait).toBeLessThan(1);
+  assert.ok(Math.abs((await room.boundingBox()).width - initial.width) < 1, "viewer kept their zoom");
+  assert.ok(await portal.locator("video").evaluate((v, stream) => v.srcObject === stream &&
+    [...document.querySelectorAll("video")].filter(el => el.srcObject === stream).length === 1, stream));
+  await stream.dispose();
+  assert.deepEqual(await mine.boundingBox(), original, "host view stayed put");
+  await expect(mine).toHaveAttribute("data-mode", "pin");
+  console.log("Found the hidden peer from the seat, one live video and no change to the host view");
+}
+
 // A shared Huddle link is stable across sessions. Inspect only synthetic calendar
 // drafts. Intercept clipboard and window.open so nothing leaves the test browser.
 async function share(page, host, board) {
@@ -380,6 +415,7 @@ async function todayReview(host, guest, person, board) {
       await host.getByRole("button", { name: "Invite an agent" }).click();
       await host.getByRole("button", { name: "Invite " + name }).click();
       await expect(host.locator('[data-huddle-agent="' + name + '"]')).toBeVisible(wait);
+      await expect(host.getByRole("dialog", { name: "Agents in the huddle" })).toHaveCount(0);
     }
   }
   const save = async () => {
@@ -582,6 +618,7 @@ try {
       return stream && [...document.querySelectorAll("video")].filter(v => v.srcObject === stream).length;
     }), wait).toBe(1);
   }
+  await findPeer(a, b, portal);
   await Promise.all([a, b].map(saveMedia));
   let handoffs = 0;
   if (sameAccount) {

@@ -65,6 +65,9 @@ test("pull the speakers onto the grid, present the model and replay the discussi
     await expect(agent("Sage")).toBeVisible();
     await drag(page, handle("Piper"), 1250, 344);
     await expect(agent("Piper")).toBeVisible();
+    await room.getByRole("button", { name: "Find Sage on the grid" }).click();
+    await expect(agent("Sage")).toBeFocused();
+    await expect(agent("Piper")).not.toHaveAttribute("data-found", "");
     await expect(agent("Sage").locator('[data-mood="talking"]').first()).toBeVisible({ timeout: 35000 });
     await capture(page, "02-on-grid");
     await room.getByRole("button", { name: "Show CAD" }).click();

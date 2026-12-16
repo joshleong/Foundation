@@ -71,6 +71,16 @@
   outline: var(--space-1) solid var(--color-pulse);
   outline-offset: var(--space-1);
 }
+.meeting-floating[data-found] {
+  z-index: 1;
+  outline: var(--space-1) solid var(--color-pulse);
+  outline-offset: var(--space-1);
+  animation: meeting-found var(--dur-lift) var(--ease-out-soft) var(--dur-rise);
+}
+@keyframes meeting-found {
+  from { outline-color: var(--color-pulse); }
+  to { outline-color: transparent; }
+}
 @media (prefers-reduced-motion: no-preference) {
   .meeting-floating[data-meeting-portal="peer"] {
     transition: transform var(--dur-press) linear;
@@ -106,24 +116,70 @@
   color: var(--color-mist);
   pointer-events: none;
 }
-.meeting-silhouette svg {
+.meeting-silhouette > svg {
   position: absolute;
   bottom: 0;
   width: 100%;
   height: 78%;
   color: var(--color-line);
 }
-.meeting-silhouette span {
+/* Keep Find above the drag handle but below the open meeting menu. */
+.meeting-stack .huddle-stage { isolation: isolate; }
+/* The whole remote seat finds the face. On a movable seat leave its grip clear. */
+.meeting-find {
+  position: relative;
+  z-index: 1;
+  pointer-events: auto;
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-pill);
+  color: var(--color-mist);
+  background: none;
+  cursor: pointer;
+}
+.meeting-silhouette .meeting-find {
   position: absolute;
-  top: var(--space-3);
-  right: var(--space-4);
-  font: 500 var(--text-12) / 1.4 var(--font-sans);
+  inset: 0;
+  display: flex;
+  align-items: start;
+  justify-content: end;
+  padding: var(--space-2);
+  border-radius: inherit;
+}
+.is-self .meeting-find {
+  inset: 0 0 auto auto;
+}
+.meeting-find > span {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-2);
+  min-height: var(--h-pill);
+  min-width: var(--h-pill);
+  padding-inline: var(--space-3);
+  border-radius: var(--radius-pill);
+  font: 500 var(--text-12) / 1 var(--font-sans);
+  white-space: nowrap;
+}
+.meeting-find:is(:hover, :focus-visible) > span {
+  color: var(--color-frost);
+  background: var(--color-raise);
+  box-shadow: var(--shadow-sheet);
+}
+.meeting-find:focus-visible { outline: none; }
+.meeting-find:focus-visible > span { outline: var(--space-1) solid var(--color-pulse); }
+.meeting-find:active > span { background: var(--color-pulse-dim); }
+@media (pointer: coarse) {
+  .meeting-find > span { min-width: var(--touch-min); min-height: var(--touch-min); }
+  .meeting-stack .huddle-stage .huddle-tile.is-on-grid,
+  .meeting-stack .huddle-stage .huddle-strip:not(:has(.huddle-tile:not(.is-on-grid))) { min-height: var(--touch-min); }
 }
 .meeting-silhouette ~ .meeting-drag-handle .meeting-drag-hint {
   display: none;
 }
-@container face (max-height: 88px) or (max-width: 96px) {
-  .meeting-silhouette span { display: none; }
+@container face (max-height: 88px) or (max-width: 128px) {
+  .meeting-find > span { padding: 0; }
+  .meeting-find > span > span { display: none; }
 }
 .meeting-person-name {
   overflow: hidden;
@@ -138,8 +194,8 @@
 }
 .meeting-grid-seat {
   display: flex;
-  align-items: baseline;
-  gap: var(--space-3);
+  align-items: center;
+  gap: var(--space-2);
   white-space: nowrap;
   max-width: 100%;
   padding-inline: var(--space-3);

@@ -87,7 +87,8 @@ export function HuddleDemo() {
         <div className="meeting-example"><SharedHelperPicker seats={[]} sample /></div>
         <p className="chat-demo-cap">Shared Grid · one camera on the Grid, one in the room and a helper</p>
         <div className="meeting-stack-sample"><div className="huddle-body meeting-room meeting-stack">
-          <CallStage view={{ ...VIEW, captions: [], agents: [{ name: "Sage", by: "Ada", state: "listening", helper: "Sage" }] }} me="Josh" inThis listen={false} onGrid={(id) => id === "p1"} />
+          <CallStage view={{ ...VIEW, captions: [], agents: [{ name: "Sage", by: "Ada", state: "listening", helper: "Sage" }] }} me="Josh" inThis listen={false}
+            findPortal={(id) => id === "p1" ? () => document.querySelector(".meeting-portal-example [data-size=pin]")?.scrollIntoView({ block: "center" }) : undefined} />
         </div></div>
         <p className="chat-demo-cap">Live transcript · speakers and notes</p>
         <TranscriptSpecimen />
