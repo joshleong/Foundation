@@ -108,6 +108,16 @@
   ],
   "cards": [
     {
+      "id": "development-checkout",
+      "title": "Continue work from a fresh copy of main",
+      "kind": "plan",
+      "milestone": "ship",
+      "area": "repo",
+      "status": "review",
+      "body": "Collect outstanding work on main, verify a clean GitHub checkout with the lockfile and document the local setup. Keep stored sessions, keys and local grids on their original computer.",
+      "issue": 394
+    },
+    {
       "id": "localhost-team-chat",
       "title": "Connect localhost to Form Industries ChatForm and video meetings",
       "kind": "hookup",
@@ -3866,7 +3876,8 @@
       "milestone": "polish",
       "area": "grid",
       "status": "next",
-      "body": "Found 2026-12-14 on the Mac suite. `ReplayView.tsx` `flowOf` lays a past section out by the flow the grid had before the three modes (2026-12-14, SPEC §0.78), so a card carried to another cell of a Grid section is drawn in the same place before and after on the timeline's band. `timeline-live.spec.ts:26` fails on it at its last step (the past card's x does not change). The event itself is right since c25809c5 (\"moved\", not \"edited\"). Done when the replay places cards with the same function the live grid uses, per mode, and that check passes."
+      "body": "Found 2026-12-14 on the Mac suite. `ReplayView.tsx` `flowOf` lays a past section out by the flow the grid had before the three modes (2026-12-14, SPEC §0.78), so a card carried to another cell of a Grid section is drawn in the same place before and after on the timeline's band. `timeline-live.spec.ts:26` fails on it at its last step (the past card's x does not change). The event itself is right since c25809c5 (\"moved\", not \"edited\"). Done when the replay places cards with the same function the live grid uses, per mode, and that check passes.",
+      "issue": 395
     },
     {
       "id": "wire-under-card",
@@ -3875,7 +3886,8 @@
       "milestone": "polish",
       "area": "wires",
       "status": "backlog",
-      "body": "Found 2026-12-14. `flows.spec.ts:127` fails: a wire whose path lies under a card takes no press, so its menu and Disconnect cannot be reached with the pointer (since 3659afa9). Done when the wire can be picked from its visible part or its ports, and the check passes."
+      "body": "Found 2026-12-14. `flows.spec.ts:127` fails: a wire whose path lies under a card takes no press, so its menu and Disconnect cannot be reached with the pointer (since 3659afa9). Done when the wire can be picked from its visible part or its ports, and the check passes.",
+      "issue": 396
     },
     {
       "id": "trail-from-settings",
@@ -3884,7 +3896,8 @@
       "milestone": "polish",
       "area": "agents",
       "status": "backlog",
-      "body": "Found 2026-12-14. T3's block moved to Settings → Agents on 2026-12-09 (SPEC §0.54), but `TrailGrid` mounts only on a grid (`Shell.tsx`), so the button there shows nothing. `trail.spec.ts:61` fails on it. Done when the press opens the trail (or takes the person to the grid with it open) and the check passes."
+      "body": "Found 2026-12-14. T3's block moved to Settings → Agents on 2026-12-09 (SPEC §0.54), but `TrailGrid` mounts only on a grid (`Shell.tsx`), so the button there shows nothing. `trail.spec.ts:61` fails on it. Done when the press opens the trail (or takes the person to the grid with it open) and the check passes.",
+      "issue": 397
     },
     {
       "id": "phone-suite-faults",
@@ -3893,7 +3906,8 @@
       "milestone": "phone",
       "area": "client",
       "status": "backlog",
-      "body": "Found 2026-12-14, four checks in `phone.spec.ts` fail on them: the place tools' tray is clipped away on a phone (`.tool-run.is-place { overflow: hidden }`); the \"Archived grids\" row is 28 px tall, under the 44 px touch floor; at 393 and 720 px the bottom bar loses its room to the council. Done when the four pass at every size the spec walks."
+      "body": "Found 2026-12-14, four checks in `phone.spec.ts` fail on them: the place tools' tray is clipped away on a phone (`.tool-run.is-place { overflow: hidden }`); the \"Archived grids\" row is 28 px tall, under the 44 px touch floor; at 393 and 720 px the bottom bar loses its room to the council. Done when the four pass at every size the spec walks.",
+      "issue": 398
     },
     {
       "id": "grid-section-card-chrome",
@@ -3902,7 +3916,8 @@
       "milestone": "polish",
       "area": "grid",
       "status": "backlog",
-      "body": "Found 2026-12-14 while bringing the card checks up to date. (1) A card's comment pill hangs below its foot and the card in the next cell draws over it. (2) After Esc a picked note's bar takes no pointer until the card is hovered, and a right-click on the bar with the caret in the note opens the menu of the card underneath. (3) The pointer specimens on `#/design` (`PointerDemo.tsx`) show the bar on hover, which is no longer the rule (2026-12-09). (4) In a bridged chat the Slack nudge card covers the newest message's hover bar. The checks work around each and say so in a comment."
+      "body": "Found 2026-12-14 while bringing the card checks up to date. (1) A card's comment pill hangs below its foot and the card in the next cell draws over it. (2) After Esc a picked note's bar takes no pointer until the card is hovered, and a right-click on the bar with the caret in the note opens the menu of the card underneath. (3) The pointer specimens on `#/design` (`PointerDemo.tsx`) show the bar on hover, which is no longer the rule (2026-12-09). (4) In a bridged chat the Slack nudge card covers the newest message's hover bar. The checks work around each and say so in a comment.",
+      "issue": 399
     },
     {
       "id": "whole-app-journeys",

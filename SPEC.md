@@ -1802,6 +1802,8 @@ An app can also publish `/.well-known/foundation.json` (`{name, description, mcp
 
 ## 3. Feature status
 
+**Starting on a second computer (2026-12-15, Review).** The [checkout guide](README.md#run-it-locally) covers a full copy and a smaller checkout that keeps the history. A fresh GitHub checkout installed from the lockfile and reached Google sign-in. Chromium checked the optional ChatForm sign-in through Meetings and selected-list sharing from Vision with stand-ins. Agent and service queries to Docker Hub now use the board’s outgoing permissions. The audit log records results for ten machine, cluster, pod and public-link actions and hashes their arguments.
+
 **ChatForm and team video on localhost (2026-12-15, Review).** On the local sign-in page, choose **Team chat and video** to use the Form Industries ChatForm server on Vercel. The browser keeps the choice in the existing ChatForm setting. Foundation signs in through Flowform. If ChatForm needs its own Google confirmation, match the two codes before approving. In ChatForm, **Meetings** opens the team room with the same ChatForm account. The room starts with camera and mic off. Local Grids and files stay on the Foundation server. [Browser checks](docs/evidence/2026-12-15_localhost-chat/NOTES.md).
 
 **Vision desktop (2026-12-15, Review).** A local editor can put a running application's window in a section, read saved Lab projects and SystemForm systems through Vision's Rust listener, publish individual tables and add a verified Model Library revision as a CAD card. Code Mode reads the published tables with `card_outlets` and can wire them with `pull_outlet`. The [native connection](docs/hosted-apps.md#vision-desktop) is separate from the WoodForm VM.
@@ -2249,6 +2251,8 @@ Every integration is off until its key exists; the server always starts. Copy `.
 ---
 
 ## 7. Known issues
+
+**Changing computers (2026-12-15).** Signing in to ChatForm does not transfer local grids. A checkout excludes local databases, uploads, credentials and desktop profiles. Keep the original data and use the same Foundation server for shared work. The change-log test needs at least three commits. With a shallow copy, run `git fetch --unshallow origin` before checking the project.
 
 **Testing the shared room from localhost (2026-12-15).** The deployed Google handoff and pending response worked from localhost. Confirmation and the room roster used test accounts in the browser check. The hosted room rendered a simulated camera preview. One later health check found the database connected and the event listener offline. Five consecutive checks from the localhost origin then reported both connected. A signed-in team member still needs to check message delivery and a video call with a colleague on another network. See [the team room](https://foundation-chatserver.vercel.app/grid/company/meetings).
 
