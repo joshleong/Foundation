@@ -15,16 +15,16 @@
 import { after, test } from "node:test";
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
-import { mkdtempSync } from "node:fs";
+import { mkdtempSync, readFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { join, resolve } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 
 const dataDir = mkdtempSync(join(tmpdir(), "foundation-audit-"));
 process.env.FOUNDATION_DATA_DIR = dataDir;
 process.env.FOUNDATION_SERVICE_TOKEN = "s".repeat(40);
 
-const { audit, canonical, ensureAuditSchema, readAudit, verifyAudit } = await import("../src/audit.ts");
+const { audit, auditPress, canonical, ensureAuditSchema, readAudit, verifyAudit } = await import("../src/audit.ts");
 const { runTool, httpToolCtx } = await import("../src/tools.ts");
 const { upsertUser, createSession, requirePerson, isPerson } = await import("../src/auth.ts");
 const { setBoardRole } = await import("../src/roles.ts");
@@ -100,6 +100,46 @@ test("a person-gate refusal is recorded with its route; isPerson only asks and r
   assert.throws(() => setBoardRole(ada, "company", vic.id, "member"), /Only an admin/);
   r = last();
   assert.deepEqual([r.action, r.decision, r.actor_id], ["board_role.set", "refused", ada.id]);
+});
+
+test("auditPress records approval and the outcome and hashes the arguments", async () => {
+  const out = await auditPress(ada, { board_id: "company", action: "cluster.pod.run", target: "pnl_srv", service: "Kubernetes (k3s)", args: { image: `busybox ${SECRET}` } }, () => "ran");
+  assert.equal(out, "ran");
+  let r = last();
+  assert.deepEqual(
+    [r.actor_kind, r.actor_id, r.actor_name, r.board_id, r.door, r.action, r.target, r.provenance, r.service, r.decision, r.approved_by, r.result],
+    ["person", ada.id, "Ada", "company", "route", "cluster.pod.run", "pnl_srv", "ours-local", "Kubernetes (k3s)", "allowed", ada.id, "ok"],
+  );
+  assert.ok(r.args_hash);
+  await assert.rejects(
+    auditPress(ada, { board_id: "company", action: "machine_link.public.open", target: "pnl_m:8080", provenance: "external", service: "Cloudflare tunnel" }, () => {
+      throw new Error(`cloudflared isn't here ${SENTENCE}`);
+    }),
+    /cloudflared/,
+  );
+  r = last();
+  assert.deepEqual([r.action, r.provenance, r.service, r.result, r.reason], ["machine_link.public.open", "external", "Cloudflare tunnel", "error", null]);
+  const all = everything();
+  assert.ok(!all.includes(SECRET) && !all.includes(SENTENCE), "neither an argument nor an error's words are stored");
+});
+
+test("clusters, pods, kubeconfig, functions and public links each use auditPress once", () => {
+  const src = readFileSync(resolve(import.meta.dirname, "../src/index.ts"), "utf8");
+  const recorded = [...src.matchAll(/auditPress\(u, \{ board_id: req\.params\.id, action: "([a-z_.]+)"/g)].map((m) => m[1]).sort();
+  assert.deepEqual(recorded, [
+    "cluster.kubeconfig.read",
+    "cluster.lay",
+    "cluster.pod.delete",
+    "cluster.pod.run",
+    "cluster.start",
+    "cluster.worker.add",
+    "machine_function.run",
+    "machine_functions.install",
+    "machine_link.public.close",
+    "machine_link.public.open",
+  ]);
+  // the public link's rows name the outside service
+  for (const a of ["machine_link.public.open", "machine_link.public.close"]) assert.match(src, new RegExp(`action: "${a.replace(/\./g, "\\.")}", target: [^\\n]*?provenance: "external", service: "Cloudflare tunnel"`));
 });
 
 test("the database refuses to change or remove a row", () => {

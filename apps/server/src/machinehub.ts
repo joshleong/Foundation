@@ -7,6 +7,7 @@
  */
 
 import { HttpError } from "./http.ts";
+import { guardEgress } from "./egressguard.ts";
 
 export interface HubRepo {
   /** what Start takes: "postgres" for an official image, "grafana/grafana" otherwise */
@@ -29,6 +30,8 @@ const cache = new Map<string, { at: number; value: unknown }>();
 const TTL = 60_000;
 
 async function hubJson<T>(path: string): Promise<T> {
+  // an agent's request goes out only where a person allowed searching Docker Hub from the board (egress.ts)
+  guardEgress("Docker Hub");
   const hit = cache.get(path);
   if (hit && Date.now() - hit.at < TTL) return hit.value as T;
   const ctl = new AbortController();
