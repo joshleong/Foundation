@@ -1,19 +1,8 @@
-/**
- * The call tray (2026-12-15, Josh: "The huddle interface overlays the council interface which I don't like … the huddle
- * interface should extend the bottom tool bar instead … with the devices in the bottom portion as small pills to turn
- * on and the middle as a place with profile silhouettes of recent people to invite to the huddle"). While you're in a
- * huddle it grows up out of the tool pill (GridViewport mounts it in the bar's room, which already ends where the
- * council stands); off a grid it keeps to the corner the call chip had, head and devices only. DESIGN.md, "Call tray".
- *
- *   head     the face (the first person with video), the huddle's name, who's in it, REC, Back
- *   middle   who's in the call, then up to six people to invite, drawn as silhouettes (chat/pingLogic.ts inviteRows);
- *            a press sends that person a ChatForm ping linking the huddle's card, and only that press does
- *   foot     Mic, Camera, Screen, Sound as small pills, Leave
- *
- * The call's sound is HuddleSound's, mounted once by the shell, so it carries on wherever you go; Sound mutes it here.
+/** The live call extends the tool pill. Off a Grid, the tray follows the call.
+ * Sound belongs to the shell and each moved video has just one playback surface.
  */
 
-import { useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
+import { useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
 import { AnimatePresence, motion } from "motion/react";
 import { springs } from "@foundation/ui";
 import { leaveHuddle, useJoinedRoom, useRoom, type HuddleRoom, type RoomView } from "../lib/huddle";
@@ -27,7 +16,7 @@ import { useChat } from "../chat/model";
 import { reachable, recentPings, sendPing } from "../chat/ping";
 import { inviteRows, pingGroups, type PingRow } from "../chat/pingLogic";
 import { othersOn, useWhereabouts } from "../lib/whereabouts";
-import { CallVideo, CamGlyph, CamOffGlyph, MicGlyph, MicOffGlyph, Portrait, ScreenGlyph } from "../panels/HuddleCall";
+import { CallVideo, LeaveGlyph, CamGlyph, CamOffGlyph, MicGlyph, MicOffGlyph, Portrait, ScreenGlyph } from "../panels/HuddleCall";
 import "./huddleTray.css";
 
 // ---------------------------------------------------------------- the call's sound, here
@@ -56,6 +45,7 @@ export function HuddleSound() {
   const { on, listenHere } = useSound();
   const another = otherDevice(view);
   useEffect(() => {
+    room?.setQuiet(!on);
     if (!room) setSound(defaultSound);
     else if (listenHere && (room !== listenHere || !another)) setSound({ on, listenHere: null });
   }, [room, another, listenHere, on]);
@@ -89,6 +79,7 @@ export interface TrayPerson {
 export interface TrayInvite {
   rows: PingRow[];
   invited: Set<string>;
+  pending?: Set<string>;
   onInvite(r: PingRow): void;
 }
 
@@ -96,6 +87,7 @@ export interface CallTrayProps {
   name: string;
   status: string;
   face: ReactNode;
+  self?: string;
   rec?: string | null;
   inCall: TrayPerson[];
   /** people to invite; a note in their place when there's nobody to offer, or none for a channel's huddle */
@@ -120,32 +112,30 @@ export interface CallTrayProps {
 
 export function CallTray(p: CallTrayProps) {
   const ref = useRef<HTMLDivElement>(null);
-  // the picked sections' bar rises above the tray (the bar's room knows how tall it is), and the tray is never
-  // narrower than the pill it stands on, so the two read as one
-  useLayoutEffect(() => {
-    const el = ref.current;
-    const room = el?.closest<HTMLElement>(".hud-room");
-    if (!el || !room) return;
-    const shell = room.closest<HTMLElement>(".shell") ?? room;
-    const pill = room.querySelector<HTMLElement>("[data-tool-pill], .tool-pill");
-    const ro = new ResizeObserver(() => {
-      shell.style.setProperty("--huddle-tray-h", `${el.offsetHeight}px`);
-      if (pill) room.style.setProperty("--huddle-pill-w", `${pill.offsetWidth}px`);
-    });
-    ro.observe(el);
-    if (pill) ro.observe(pill);
+  const [expanded, expand] = useState(false);
+  useEffect(() => {
+    if (!expanded) return;
+    const close = (e: Event) => { if (!ref.current?.contains(e.target as Node)) expand(false); };
+    document.addEventListener("pointerdown", close, true);
+    document.addEventListener("focusin", close, true);
     return () => {
-      ro.disconnect();
-      shell.style.removeProperty("--huddle-tray-h");
-      room.style.removeProperty("--huddle-pill-w");
+      document.removeEventListener("pointerdown", close, true);
+      document.removeEventListener("focusin", close, true);
     };
-  }, []);
+  }, [expanded]);
+  const faces = p.self ? [{ name: p.self, id: "self" }, ...p.inCall] : p.inCall;
   return (
     <motion.div
       ref={ref}
-      className={"huddle-tray f-glass" + (p.docked ? " is-docked" : " is-floating")}
+      className={"huddle-tray" + (p.docked ? " is-docked" : " f-glass is-floating")}
       role="region"
-      aria-label={`In the huddle: ${p.name}`}
+      aria-label={"In the huddle: " + p.name}
+      onKeyDown={e => {
+        if (!expanded || e.key !== "Escape") return;
+        e.stopPropagation();
+        expand(false);
+        ref.current?.querySelector<HTMLButtonElement>(".huddle-tray-toggle")?.focus();
+      }}
       data-huddle-tray
       initial={{ opacity: 0, y: 12, scale: 0.96 }}
       animate={{ opacity: 1, y: 0, scale: 1 }}
@@ -153,9 +143,10 @@ export function CallTray(p: CallTrayProps) {
       transition={{ type: "spring", ...springs.pop }}
       onPointerDown={(e) => e.stopPropagation()}
     >
+      {(!p.docked || expanded) && <div className={p.docked ? "f-glass huddle-tray-list" : "huddle-tray-summary"}>
       <div className="huddle-tray-head">
         <button type="button" className="huddle-tray-face" data-tip="Back to the huddle" aria-label={"Return to " + p.name} onClick={p.on.back}>
-          {p.face}
+          {p.docked ? <span>{p.inCall.length + 1}</span> : p.face}
         </button>
         <div className="huddle-tray-text">
           <b>{p.name}</b>
@@ -191,37 +182,29 @@ export function CallTray(p: CallTrayProps) {
             </span>
           ))}
           {p.invite !== null && <span className="huddle-tray-sep" aria-hidden />}
-          {typeof p.invite === "string" ? (
-            <span className="huddle-tray-note">{p.invite}</span>
-          ) : (
-            p.invite?.rows.map((r) => {
-              const done = p.invite !== null && typeof p.invite !== "string" && p.invite.invited.has(r.id);
-              return (
-                <button
-                  key={r.id}
-                  type="button"
-                  className={"huddle-tray-person is-invite" + (done ? " is-invited" : "")}
-                  aria-label={done ? `${r.name}: invited` : `Invite ${r.name}`}
-                  data-tip={done ? `Invited: ${r.name} has a ping that links here` : `Invite ${r.name} (${r.detail})`}
-                  data-huddle-invite={r.id}
-                  disabled={done}
-                  onClick={() => typeof p.invite !== "string" && p.invite?.onInvite(r)}
-                >
-                  <span className="huddle-tray-silhouette">
-                    <Portrait name={r.name} size={36} />
-                    <span className="huddle-tray-badge" aria-hidden>
-                      {done ? "✓" : "+"}
-                    </span>
-                  </span>
-                  <span className="huddle-tray-name">{done ? "Invited" : first(r.name)}</span>
-                </button>
-              );
-            })
-          )}
+          <InviteButtons invite={p.invite} />
         </div>
       )}
+      </div>}
 
       <div className="huddle-tray-foot" role="toolbar" aria-label="Devices">
+        {p.docked && <>
+          <button type="button" className="huddle-faces" data-tip={p.name + " · " + p.status + " · Return to huddle"}
+            aria-label={"Go to " + p.name} onClick={p.on.back}>
+            {faces.slice(0, 4).map((who, i) =>
+              <span key={who.id ?? i}><Portrait name={who.name} color={who.color} size={28} /></span>)}
+            {faces.length > 4 && <span className="huddle-rest">+{faces.length - 4}</span>}
+            {p.rec && <span className="huddle-rec-dot" data-tip={p.rec} />}
+          </button>
+          <button type="button" className="f-pill huddle-tray-toggle" aria-label="Invite people"
+            aria-expanded={expanded} data-tip={expanded ? "Hide people" : p.name + " · " + p.status + " · People and invitations"}
+            onClick={() => expand(!expanded)}>
+            <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.35" strokeLinecap="round" aria-hidden>
+              <circle cx="6" cy="5" r="2.6"/><path d="M1.5 13c0-4.8 9-4.8 9 0M11 6h4m-2-2v4"/>
+            </svg>
+            <span>Invite</span>
+          </button>
+        </>}
         <Device on={p.mic} label="Mic" tip={p.mic ? "Mute" : "Unmute"} glyph={p.mic ? <MicGlyph /> : <MicOffGlyph />} onPress={p.on.mic} id="mic" />
         <Device on={p.cam} label="Camera" tip={p.cam ? "Camera off" : "Camera on"} glyph={p.cam ? <CamGlyph /> : <CamOffGlyph />} onPress={p.on.cam} id="cam" />
         <Device
@@ -241,12 +224,45 @@ export function CallTray(p: CallTrayProps) {
           onPress={p.on.sound}
           id="sound"
         />
-        <button type="button" className="f-pill huddle-leave" onClick={p.on.leave}>
-          Leave
+        <button type="button" className="f-pill huddle-leave" onClick={p.on.leave} aria-label="Leave" data-tip="Leave huddle">
+          <LeaveGlyph />
         </button>
       </div>
     </motion.div>
   );
+}
+
+export function InviteButtons({ invite }: { invite: CallTrayProps["invite"] }) {
+  return <>
+    {typeof invite === "string" ? (
+      <span className="huddle-tray-note">{invite}</span>
+    ) : (
+      invite?.rows.map((r) => {
+        const done = invite.invited.has(r.id);
+        const pending = invite.pending?.has(r.id);
+        return (
+          <button
+            key={r.id}
+            type="button"
+            className={"huddle-tray-person is-invite" + (done ? " is-invited" : "")}
+            aria-label={done ? `${r.name}: invited` : `Invite ${r.name}`}
+            data-tip={done ? `Invited: ${r.name} has a ping that links here` : `Invite ${r.name} (${r.detail})`}
+            data-huddle-invite={r.id}
+            disabled={done || pending}
+            onClick={() => invite.onInvite(r)}
+          >
+            <span className="huddle-tray-silhouette">
+              <Portrait name={r.name} size={36} />
+              <span className="huddle-tray-badge" aria-hidden>
+                {pending ? "…" : done ? "✓" : "+"}
+              </span>
+            </span>
+            <span className="huddle-tray-name">{pending ? "Sending…" : done ? "Invited" : first(r.name)}</span>
+          </button>
+        );
+      })
+    )}
+  </>;
 }
 
 function Device({
@@ -278,7 +294,6 @@ function Device({
       onClick={onPress}
     >
       {glyph}
-      <span>{label}</span>
     </button>
   );
 }
@@ -346,10 +361,10 @@ function LiveTray({ room, docked }: { room: HuddleRoom; docked: boolean }) {
   const view = useRoom(room);
   const { on, listenHere } = useSound();
   const listening = listenHere === room;
-  const invite = useInvite(room, view);
+  const invite = useInvite(room.board, room.huddleId, view.peers.filter(p => p.sending).map(p => p.name), !!room.meta.channel);
   const name = room.meta.name ?? getState().panels[room.huddleId]?.name ?? "Huddle";
   const others = view.peers.filter((p) => p.sending);
-  const inCall = others.map(({ id, name, color }) => ({ id, name, color }));
+  const inCall = [...others.map(({ id, name, color }) => ({ id, name, color })), ...view.agents.map(a => ({ name: a.name }))];
   const names = [
     ...others.map(p => view.userId && p.userId === view.userId ? "Your other device" : p.name),
     ...view.agents.map(a => a.name),
@@ -368,6 +383,7 @@ function LiveTray({ room, docked }: { room: HuddleRoom; docked: boolean }) {
   return (
     <CallTray
       docked={docked}
+      self={room.localName}
       name={name}
       status={
         view.status === "error" || view.ended
@@ -375,7 +391,7 @@ function LiveTray({ room, docked }: { room: HuddleRoom; docked: boolean }) {
           : view.status === "connecting" ? view.error || "Connecting…"
           : names.length ? names.join(", ") : "Waiting for others"
       }
-      face={lead?.stream ? <CallVideo stream={lead.stream} muted /> : <span>{others.length ? others.length : "…"}</span>}
+      face={!docked && lead?.stream ? <CallVideo stream={lead.stream} muted /> : <span>{inCall.length ? inCall.length + 1 : "…"}</span>}
       rec={view.recording ? (view.noRec ? "Recording — not you" : `Recording — started by ${view.recording.by}`) : null}
       inCall={inCall}
       invite={invite}
@@ -389,7 +405,7 @@ function LiveTray({ room, docked }: { room: HuddleRoom; docked: boolean }) {
         mic: () => room.setMuted(!view.muted),
         cam: () => room.setCamOff(!view.camOff),
         screen: share,
-        sound: () => setSound({ on: !on, listenHere: null }),
+        sound: () => { room.setQuiet(on); setSound({ on: !on, listenHere: null }); },
         leave: leaveHuddle,
         back,
       }}
@@ -398,14 +414,14 @@ function LiveTray({ room, docked }: { room: HuddleRoom; docked: boolean }) {
 }
 
 /** whom to offer: a grid's huddle only (a channel's already sees it), and only while its card is on the grid in view */
-function useInvite(room: HuddleRoom, view: RoomView): TrayInvite | string | null {
+export function useInvite(grid: string, portal: string, inCall: string[], channel = false): TrayInvite | string | null {
   const s = useChat();
   const where = useWhereabouts();
   const [invited, setInvited] = useState<Set<string>>(() => new Set());
+  const [pending, setPending] = useState<Set<string>>(() => new Set());
   const board = activeBoard()?.boardId;
-  const card = getState().panels[room.huddleId];
-  const place: ChatPlace | null = !room.meta.channel && card && board && board === room.board ? placeOf(card, board, boardName(board)) : null;
-  const inCall = view.peers.map((p) => p.name);
+  const card = getState().panels[portal];
+  const place: ChatPlace | null = !channel && card && board && board === grid ? placeOf(card, board, boardName(board)) : null;
   const rows = useMemo(() => {
     if (!place || !s.me) return [];
     const groups = pingGroups({
@@ -423,27 +439,28 @@ function useInvite(room: HuddleRoom, view: RoomView): TrayInvite | string | null
       inCall,
     );
   }, [place?.board, place?.object, s.me?.id, s.people, s.online, where, inCall.join("|")]); // eslint-disable-line react-hooks/exhaustive-deps
-  if (room.meta.channel || card?.meeting?.private) return null;
+  if (channel || card?.meeting?.private) return null;
   if (!place) return "Back on its grid to invite people";
   if (!s.me || s.status === "signin" || s.status === "off") return "Sign in to ChatForm to invite people";
   if (s.status === "unavailable") return "ChatForm isn't on this server yet";
   if (!rows.length) return "Nobody else to invite yet";
   return {
     rows,
-    invited,
+    invited, pending,
     onInvite: (r) => {
-      setInvited((was) => new Set(was).add(r.id));
+      if (invited.has(r.id) || pending.has(r.id)) return;
+      setPending((was) => new Set(was).add(r.id));
       sendPing(r, { ...place, label: card?.name || "a huddle" }).then(
-        () => toast(`Invited ${r.name}: a ping that links this huddle`, "ok"),
-        (e: Error) => {
-          setInvited((was) => {
-            const next = new Set(was);
-            next.delete(r.id);
-            return next;
-          });
-          toast(e.message, "bad");
+        () => {
+          setInvited((was) => new Set(was).add(r.id));
+          toast("Invited " + r.name + " through ChatForm", "ok");
         },
-      );
+        (e: Error) => toast(e.message, "bad"),
+      ).finally(() => setPending(was => {
+        const next = new Set(was);
+        next.delete(r.id);
+        return next;
+      }));
     },
   };
 }

@@ -552,7 +552,25 @@ async function todayReview(host, guest, person, board) {
   await band.locator("[data-tl-close]").click();
   console.log("After everyone left, Today opened the Grid archive and Play loaded the saved transcript");
 
-  await host.getByRole("button", { name: "Start the huddle" }).click();
+  await host.getByRole("button", { name: "Previous huddles" }).click();
+  const past = host.locator(".meeting-saved");
+  await expect(past).toHaveCount(1, wait);
+  await expect(past).toContainText(saved.lines.at(-1).text);
+  await past.getByRole("button", { name: "Open on timeline" }).click();
+  const localPlayer = host.page().locator("[data-tl-meeting-player]");
+  await expect(localPlayer).toHaveAttribute("data-tl-meeting-player", saved.id, wait);
+  await expect(localPlayer.locator("[data-rp-play]")).toHaveAccessibleName("Play");
+  await localPlayer.locator("[data-tl-meeting-close]").click();
+  await host.page().locator("[data-tl-close]").click();
+  await host.getByRole("button", { name: "Back to room" }).click();
+  await host.getByRole("button", { name: "Start with agents" }).click();
+  const seats = host.getByRole("dialog", { name: "Agents in the huddle" });
+  await expect(seats).toBeVisible(wait);
+  const tray = host.page().locator("[data-huddle-tray]");
+  for (const device of ["mic", "cam"]) await expect(tray.locator('[data-huddle-device="' + device + '"]')).toHaveAttribute("aria-pressed", "false");
+  await host.page().keyboard.press("Escape");
+  await expect(seats).toHaveCount(0);
+  console.log("Past Huddle on the card opened paused. Start with agents opened seats without camera or microphone.");
   await expect.poll(async () => (await snapshot())?.previousReview?.id, wait).toBe(saved.id);
   const restarted = await snapshot();
   assert.equal(restarted.portal, grid.portal);
@@ -707,15 +725,29 @@ try {
   const [firstPeer, secondPeer] = await Promise.all([a, b].map(p => p.evaluate(() => window.huddleWelcomes[0].you)));
   assert.notEqual(firstPeer, secondPeer, "each client has a distinct seat");
   for (const card of [host, guest]) await expect(card.locator(".huddle-status")).toHaveText("Live · 2", wait);
+  const tools = a.locator(".tool-dock");
+  await expect(tools.locator(".huddle-faces .huddle-portrait")).toHaveCount(2, wait);
+  await expect.poll(() => tools.evaluate(dock => {
+    const rect = el => el.getBoundingClientRect();
+    const pill = rect(dock.querySelector(".tool-pill"));
+    const buttons = [...dock.querySelectorAll(".huddle-tray-device,.huddle-leave")].map(rect);
+    const centers = buttons.map(b => b.x + b.width / 2);
+    return buttons.length === 5 && buttons[0].x > pill.right
+      && buttons.every(b => Math.abs(b.y + b.height / 2 - pill.y - pill.height / 2) < 1)
+      && centers.slice(1).every((x, i) => Math.abs(x - centers[i] - (centers[1] - centers[0])) < 1)
+      && buttons.at(-1).right <= rect(dock).right;
+  }), wait).toBe(true);
   const remoteAudio = a.locator("[data-huddle-audio]");
   await expect(remoteAudio).toHaveJSProperty("muted", sameAccount, wait);
   if (sameAccount) {
     for (const card of [host, guest]) await expect(card.getByText("Ada (other device)", { exact: true })).toBeVisible(wait);
+    await a.getByRole("button", { name: "Invite people", exact: true }).click();
     const listen = a.getByRole("button", { name: "Hear my other device" });
     await listen.click();
     await expect(remoteAudio).toHaveJSProperty("muted", false);
     await listen.click();
     await expect(remoteAudio).toHaveJSProperty("muted", true);
+    await a.keyboard.press("Escape");
     console.log("Other-device audio muted by default, Listen toggles it");
   }
   await a.mouse.move(320, 175);

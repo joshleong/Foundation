@@ -7,9 +7,19 @@
 3. On the second desktop, open that same card and choose **Join**. A second card creates a different room. Drag a video onto the Grid, share a screen, or type a note to check both directions.
 4. Leave on each device. Live notes and supported browser captions are available during the call. The server clears unsaved lines when the last participant leaves. Use **Meeting actions → Save to timeline** before leaving to keep your notes and agent replies. The shared server does not record camera or microphone media.
 
-For two devices signed into one account, the tile labeled **other device** gets its own video and counts as a second seat. Its audio starts muted here to avoid echo. Use headphones and choose **Listen** in the floating call controls to hear it. Updates to the signaling connection keep both videos playing.
+For two devices signed into one account, the tile labeled **other device** gets its own video and counts as a second seat. Its audio starts muted here to avoid echo. Use headphones and open **Invite** in the toolbar, then choose **Listen** to hear it. Updates to the signaling connection keep both videos playing.
 
 A shared server confirms each renewable seat every 25 seconds after checking access. If those confirmations stop for 45 seconds, Foundation opens a replacement connection while keeping the call and video in place. After 65 seconds without confirmation the desktop releases the camera and microphone. Open the same card and choose **Join** to try again. Loss of access ends the call immediately. Older servers continue using scheduled connection renewal.
+
+### Start from a Huddle card
+
+**Grid access** shows who can join. On the shared server, viewers can watch and editors can join. Press a suggested person to send a ChatForm ping. An invitation alone does not grant Grid access. Mic and camera show the browser’s permission state when available. Neither opens in setup.
+
+**Start with agents** joins quietly with the camera, mic and transcription off. Pick a posted Council member and address them by name in Notes. Try “Rowan, what CAD files are in this section?” or “Rowan, list the table names” with the seat’s actual name. The list uses up to eight safe titles from that section. It does not inspect models. For a spoken question, choose transcription before a regular join.
+
+Select the overlapping portraits to return to the call. **Invite** opens suggestions. Sound mutes incoming participants and agent speech together. The phone icon leaves. Drag your video by its grip and resize a pinned video from a corner or with + and −. The return preview appears over the original Huddle before release. Escape cancels.
+
+**Previous huddles** lists this card’s saves. Open one on the timeline to read it paused. During a call, open **Meeting actions → Archive** to check earlier notes. Leave before playing an earlier save.
 
 ### Catch up from Today
 
@@ -37,7 +47,7 @@ Before you join, select **Local Whisper · English** in **Transcription** if you
 
 In the call, choose **Invite an agent** and invite **Sage** for decisions or **Piper** for follow-ups. Each gets a tile. They work from spoken captions and typed notes. Try “We decided to test Torotron today” followed by “Sage, what did we decide?” or “I will check the microphone” followed by “Piper, what are the next steps?” A helper can also flag a commitment or decision as you speak. These two helpers use phrase matching. They have no Grid tools or general question-answering model on this server.
 
-The voice selector applies to your device. A desktop with the Foundation voice models installed can run `node scripts/meeting-voice/companion.mjs` from its checkout to use local Kokoro and Whisper. Keep it running during the meeting. After a restart, launch it again. Otherwise the app can use an installed natural device voice or text. Read replies in Notes. **Stop** silences a spoken response for the room. **Let go** removes the helper.
+The voice selector applies to your device. A desktop with the Foundation voice models installed can run `node scripts/meeting-voice/companion.mjs` from its checkout to use local Kokoro and Whisper. Keep it running during the meeting. After a restart, launch it again. Local Kokoro is the default for new speech, including older ChatForm replies without audio. If unavailable the text stays visible. Choose **Natural device voice** explicitly to use a qualifying installed voice. A failed synthesis request never switches voices automatically. Read replies in Notes. **Stop** silences a spoken response for the room. **Let go** removes the helper.
 
 If an older window still says **Couldn't reach the server**, leave the failed call, update Foundation on both devices, then reopen the card. If people appear but the video stays blank, check device settings and network access for peer-to-peer media. The separate web team room below has its own participants.
 

@@ -77,7 +77,7 @@ export function HuddleDemo() {
   return (
     <div className="chat-demo-row hdemo">
       <div>
-        <p className="chat-demo-cap">The call tray · it grows up out of the bottom bar's tool pill: in the call, then people to invite, then the devices</p>
+        <p className="chat-demo-cap">The call extends the toolbar · select Invite to see people</p>
         <TraySpecimen />
         <p className="chat-demo-cap">Joining a meeting · device choices</p>
         <LobbySpecimen />
@@ -199,7 +199,7 @@ export function HuddleDemo() {
 function TraySpecimen() {
   const none = () => {};
   const on = { mic: none, cam: none, screen: none, sound: none, leave: none, back: none };
-  const base: Omit<CallTrayProps, "name" | "status" | "inCall" | "invite"> = { face: <span>2</span>, mic: true, cam: false, screen: false, sound: true, on, docked: true };
+  const base: Omit<CallTrayProps, "name" | "status" | "inCall" | "invite"> = { face: <span>2</span>, self: "Ari", mic: true, cam: false, screen: false, sound: true, on, docked: true };
   const rows = [
     { id: "u_noa", name: "Noa Berg", kind: "person" as const, detail: "pinged 2h ago" },
     { id: "u_ivo", name: "Ivo Sato", kind: "person" as const, detail: "here now" },
@@ -215,17 +215,19 @@ function TraySpecimen() {
   return (
     <div style={{ display: "grid", gap: 12 }} data-design-call-tray>
       {states.map(([label, s]) => (
-        <div key={label} className="hud-room" aria-label={`Call tray: ${label} (design)`} style={{ position: "relative", inset: "auto", height: s.invite === null ? 210 : 230, pointerEvents: "auto" }}>
+        <div key={label} className="hud-room" aria-label={`Call tray: ${label} (design)`} style={{ position: "relative", inset: "auto", height: s.invite === null ? 165 : 196, pointerEvents: "auto" }}>
           <div className="hud" style={{ left: 0, right: 0 }}>
             <span />
-            <div className="tool-pill f-glass">
-              {["¶", "⊞", "⇪", "◍", "◳", "#"].map((g) => (
+            <div className="tool-dock">
+              <div className="tool-pill f-glass">
+              {["⊞"].map((g) => (
                 <span key={g} className="tool-btn"><span className="tool-glyph" aria-hidden>{g}</span></span>
               ))}
+              </div>
+              <CallTray {...s} />
             </div>
             <span />
           </div>
-          <CallTray {...s} />
         </div>
       ))}
     </div>

@@ -15,6 +15,7 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode }
 import { isNight, onLook } from "@foundation/ui";
 import type { CadNote } from "@foundation/protocol";
 import { loadModel, type Model } from "./model";
+import type { CadPaper } from "./CadPaper";
 import { facingShare, stage, type Picked, type Stage, type StageView } from "./stage";
 import { sizeText, usualUp, type CadFacts, type CadLook } from "./look";
 import { eyeOf, frameWidth, lookFrom, project, type AxisEnd, type Vec3 } from "./camera";
@@ -46,6 +47,7 @@ export function CadPreview({
   url,
   name,
   look = "cad",
+  paper = "grey",
   onFacts,
   card,
   model: given,
@@ -54,6 +56,7 @@ export function CadPreview({
   url: string;
   name: string;
   look?: CadLook;
+  paper?: CadPaper;
   onFacts?(f: CadFacts): void;
   /** the grid card it is on: it gets the gizmo, the cut and the pen */
   card?: string;
@@ -69,6 +72,8 @@ export function CadPreview({
   fullRef.current = full;
   const lookRef = useRef(look);
   lookRef.current = look;
+  const paperRef = useRef(paper);
+  paperRef.current = paper;
   const box = useRef<HTMLDivElement>(null);
   const pins = useRef<HTMLDivElement>(null);
   const [model, setModel] = useState<Model | null>(given ?? null);
@@ -115,7 +120,8 @@ export function CadPreview({
   const upOf = (m: Model): AxisEnd => cadView(id).up ?? usualUp(m.units);
   const seen = (m: Model): StageView => {
     const v = cadView(id);
-    return { look: lookRef.current, dark: isNight(), cam: v.cam, up: upOf(m), cut: v.cut, notes: v.notesOff ? NONE : notesNow(), picked: pickedRef.current?.id ?? null };
+    const dark = paperRef.current === "grey" ? isNight() : paperRef.current === "blue";
+    return { look: lookRef.current, dark, cam: v.cam, up: upOf(m), cut: v.cut, notes: v.notesOff ? NONE : notesNow(), picked: pickedRef.current?.id ?? null };
   };
 
   // ---------- at rest, and awake ----------
@@ -201,7 +207,7 @@ export function CadPreview({
   useEffect(() => {
     if (model) redraw();
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [look, notes, model, picked?.id]);
+  }, [look, paper, notes, model, picked?.id]);
   useEffect(() => {
     let t = 0;
     const off = onLook(() => {

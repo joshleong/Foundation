@@ -17,6 +17,7 @@ import { fileLink } from "../lib/fileSrc";
 import { boardTool } from "../lib/collectionDrag";
 import { askAgent, toast, useUi } from "../state/ui";
 import { useCadFacts, type CadFacts } from "../cad/look";
+import { CadPaperPicker, type PaperChoice } from "../cad/CadPaper";
 import { isFed } from "../cad/CadFeedStrip";
 import { CadKind, CadLine, DownloadGlyph, FeedTool, FileGlyph, Pill, RowsGlyph, SparkGlyph, WireGlyph } from "../cad/CadTools";
 import { MODEL_EXT } from "../cad/model";
@@ -26,7 +27,7 @@ import "./filetray.css";
 /** the port a file card is wired out by */
 const OUT_NAME = "data";
 
-export function FileTray({ panel }: { panel: PanelMeta }) {
+export function FileTray({ panel, paper }: { panel: PanelMeta; paper?: PaperChoice }) {
   const f = fileOf(panel);
   const cad = CAD.test(f.name);
   const model = cad && MODEL_EXT.test(f.name);
@@ -79,6 +80,7 @@ export function FileTray({ panel }: { panel: PanelMeta }) {
             <b>Ask</b>
           </button>
         )}
+        {paper && <CadPaperPicker {...paper} />}
         <span className="tray-gap" />
         {model ? (
           <CadKind panel={panel} ext={f.ext} />

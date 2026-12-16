@@ -5136,15 +5136,17 @@ body.is-connecting .port-in.is-snap {
 
 /* ---------- design page: the floor, composed from the real parts ---------- */
 
+/* Still views of the grid at 100%: same spacing and dot size as gl/background.ts. */
+.floor-demo,
+.crew-demo-board {
+  background: radial-gradient(circle, var(--color-line) 0.45px, transparent 1.05px) 0 0 / 28px 28px var(--color-void);
+}
 .floor-demo {
   position: relative;
   isolation: isolate;
   height: 380px;
   border-radius: var(--radius-pane);
   overflow: hidden;
-  background-color: var(--color-void);
-  background-image: radial-gradient(circle at 1px 1px, var(--color-line-strong) 1px, transparent 1.2px);
-  background-size: 24px 24px;
   box-shadow: 0 0 0 1px var(--color-line);
 }
 .floor-demo .floor-pane {

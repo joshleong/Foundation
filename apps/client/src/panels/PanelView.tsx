@@ -26,6 +26,7 @@ import { PortLabel, portHoverProps } from "../shell/portHover";
 import { DesignBody, GridLinkBody, KanbanBody } from "./SystemCards";
 import { PlanCardBody } from "./PlanCardView";
 import { CadPreview } from "../cad/CadPreview";
+import { useCadPaper, type PaperChoice } from "../cad/CadPaper";
 import { CadFeedStrip, isFed } from "../cad/CadFeedStrip";
 import { MODEL_EXT } from "../cad/model";
 import { setCadFacts, useCadLook } from "../cad/look";
@@ -107,6 +108,8 @@ export const PanelView = memo(function PanelView({ panel, pos, isActive, getScal
   countRender("PanelView");
   const layout = usePortLayout(panel);
   const fullscreen = useFullscreenCard() === panel.id;
+  const cad = panel.panel === "file" && panel.status !== "running" && CAD.test(fileOf(panel).name);
+  const paper = useCadPaper(cad ? activeBoard()?.boardId : undefined, panel.id);
   const ports = (
     <>
       {panel.ports.map((p) => {
@@ -150,7 +153,7 @@ export const PanelView = memo(function PanelView({ panel, pos, isActive, getScal
     ) : panel.panel === "app" || panel.panel === "link" || panel.panel === "machine" ? (
       <LiveFrame panel={panel} />
     ) : panel.panel === "file" ? (
-      <FilePreview panel={panel} />
+      <FilePreview panel={panel} paper={paper} />
     ) : panel.panel === "connector" && panel.connector === TWIN_CONNECTOR ? (
       <TwinConnectorBody panel={panel} />
     ) : panel.panel === "connector" && panel.connector === VISION_NATIVE ? (
@@ -277,9 +280,9 @@ export const PanelView = memo(function PanelView({ panel, pos, isActive, getScal
       headerExtras={extras}
       bodyClass={`panel-body panel-${panel.panel}`}
       cardClass={`panel-card kind-${panel.panel}${panel.status ? ` status-${panel.status}` : ""}${chat && panel.bare ? " is-bare" : ""}`}
-      // a file's details and what can be done with it slide out under it (FileTray.tsx); nothing in the card moves
-      tray={panel.panel === "file" && panel.status !== "running" ? <FileTray panel={panel} /> : undefined}
-      data={{ "panel-id": panel.id }}
+      // a file's details appear under it (FileTray.tsx); nothing in the card moves
+      tray={panel.panel === "file" && panel.status !== "running" ? <FileTray panel={panel} paper={paper} /> : undefined}
+      data={{ "panel-id": panel.id, ...(paper && { "cad-paper": paper.value }) }}
       openUrl={panel.url}
       overlay={panel.ports.length ? <div className="port-rail">{ports}</div> : null}
     >
@@ -732,7 +735,7 @@ function MachineHold({ page, from, viewer }: { page: Exclude<MachinePage, { kind
 // ---------- files ----------
 
 /** the file itself: what it can be done with is in its tray (FileTray.tsx), under the card, not in it */
-function FilePreview({ panel }: { panel: PanelMeta }) {
+function FilePreview({ panel, paper }: { panel: PanelMeta; paper?: PaperChoice }) {
   const file = fileOf(panel);
   const { name, mime } = file;
   // flowform-server (the Beta line): the room's file, presigned (flowform/media.ts); else the file's own address
@@ -795,7 +798,7 @@ function FilePreview({ panel }: { panel: PanelMeta }) {
           {isFed(panel) && <CadFeedStrip panel={panel} />}
           {MODEL_EXT.test(name) && url && (live || seenLive) ? (
             // the part itself (OpenCascade for STEP/IGES, as Vision reads it)
-            <CadPreview url={url} name={name} look={look} card={panel.id} onFacts={(f) => setCadFacts(panel.id, f)} dock={<FileTray panel={panel} />} />
+            <CadPreview url={url} name={name} look={look} paper={paper?.value} card={panel.id} onFacts={(f) => setCadFacts(panel.id, f)} dock={<FileTray panel={panel} paper={paper} />} />
           ) : (
             <>
               <div className="cad-glyph">

@@ -6,7 +6,7 @@
  *    1× 1.5× 2×; Space, ← → 5 s, J K L), every recording as a tile kept in sync with the transport's clock
  *    (each <video> seeks to t − its offset; a person with no recording at t is their portrait, pulsing while
  *    their line is said), a shared screen large, agents' avatars talking while their lines are said (and,
- *    when asked, said again by speechSynthesis), the transcript following and clickable, and the grid as it
+ *    when asked, read aloud by a local voice), the transcript following and clickable, and the grid as it
  *    was: each take's section drawn read-only at the transport's time.
  *  - ReplayBody: the clock card on a grid (`panel: "replay"`). Its transport off "now" rewinds the section
  *    it sits in, for this viewer only: SectionRewind draws the section as it was over the live one (whose
@@ -28,6 +28,7 @@ import { useFileSrc } from "../lib/fileSrc";
 import { meetingAudio } from "../lib/meetingAudio";
 import { HuddleWork } from "./HuddleWork";
 import { spokenRows } from "../lib/spokenRows";
+import { playSharedVoice, useSharedVoice, type SharedVoice } from "../lib/sharedVoice";
 import { savedLineOffset, type savedVoice } from "../timeline/savedVoice";
 import { MeetingAvatar } from "./MeetingAgents";
 import { MeetingCad } from "./MeetingPortals";
@@ -109,6 +110,7 @@ export class Clock {
   private raf = 0;
   private last = 0;
   version = 0;
+  seekVersion = 0; // a forward seek can cross cues just like a tick, even at the same speed
   constructor(duration: number, t = 0, readonly notesOnly = false) {
     this.duration = duration;
     this.t = Math.min(duration, Math.max(0, t));
@@ -155,6 +157,7 @@ export class Clock {
     else this.play();
   }
   seek(t: number) {
+    this.seekVersion++;
     this.t = Math.min(this.duration, Math.max(0, t));
     this.cues?.reset(this.t);
     this.last = performance.now();
@@ -457,33 +460,57 @@ export function Stage({ clock, timeline, sound, small = false, srcFor, scene }: 
   );
 }
 
-/** say an agent's line again as it comes round, when asked (speechSynthesis, here only) */
-function useSpeakAgents(clock: Clock, timeline: ReplayTimeline, on: boolean) {
-  const said = useRef(new Set<string>());
-  useEffect(() => {
-    if (!on || typeof speechSynthesis === "undefined") return;
-    let lastT = clock.t;
-    const off = clock.subscribe(() => {
-      const t = clock.t;
-      if (clock.playing && t > lastT) {
-        for (const l of timeline.lines) {
-          const o = l.at - timeline.session.startedAt;
-          if (l.source === "agent" && o > lastT && o <= t && !said.current.has(l.id)) {
-            said.current.add(l.id);
-            const u = new SpeechSynthesisUtterance(l.text);
-            u.rate = clock.speed;
-            speechSynthesis.speak(u);
-          }
-        }
-      } else if (!clock.playing) speechSynthesis.cancel();
-      if (t < lastT) said.current.clear();
-      lastT = t;
-    });
+// Older ChatForm sessions have no recorded voices. Their media clock must never wait for synthesis.
+function useSpeakAgents(clock: Clock, timeline: ReplayTimeline, voice: SharedVoice) {
+  useLayoutEffect(() => {
+    if (voice === "text") return;
+    const lines = timeline.lines.filter(l => l.source === "agent" && !l.audio && l.text.trim());
+    let next = 0;
+    let last = Infinity;
+    let seek = clock.seekVersion;
+    let speed = clock.speed;
+    let deadline = 0;
+    let stop: (() => void) | undefined;
+    const cancel = () => {
+      stop?.();
+      stop = undefined;
+    };
+    const sync = () => {
+      const now = timeline.session.startedAt + clock.t;
+      if (clock.seekVersion !== seek || clock.t < last) {
+        // The first tick, a scrub or a replay. Include an exact transcript click, skip crossed lines.
+        cancel();
+        next = 0;
+        while (next < lines.length && lines[next].at < now) next++;
+      } else if (stop && (!clock.playing || speed !== clock.speed)) {
+        cancel();
+        next--; // restart only the interrupted line on resume or a rate change
+      }
+      last = clock.t;
+      seek = clock.seekVersion;
+      speed = clock.speed;
+      if (!clock.playing) return;
+      const before = next;
+      while (next < lines.length && lines[next].at <= now) next++;
+      // A slow local request or a backgrounded tab must not queue old dialogue.
+      if (stop && now >= deadline) cancel();
+      if (next === before) return;
+      cancel();
+      const line = lines[next - 1];
+      deadline = line.at + sayMs(line);
+      if (now >= deadline) return;
+      const release = playSharedVoice(line.speaker, line.text, () => {
+        if (stop === release) stop = undefined;
+      }, speed);
+      stop = release;
+    };
+    const off = clock.subscribe(sync);
+    sync();
     return () => {
       off();
-      speechSynthesis.cancel();
+      cancel();
     };
-  }, [clock, timeline, on]);
+  }, [clock, timeline, voice]);
 }
 
 // ---------- the transcript, following ----------
@@ -857,8 +884,10 @@ export function SessionReplayView({ data, srcFor, onClock, still, autoPlay, star
   const [sound, setSound] = useState(true);
   const spoken = timeline.lines.filter(l => l.audio).length;
   const [speak, setSpeak] = useState(false);
-  const legacySpeech = timeline.session.home === "chat" && !timeline.lines.some((l) => l.audio);
-  useSpeakAgents(clock, timeline, legacySpeech && speak && sound);
+  const legacySpeech = timeline.session.home === "chat" && !spoken && timeline.lines.some(l => l.source === "agent" && l.text.trim());
+  const voice = useSharedVoice(legacySpeech);
+  const canSpeak = sound && !voice.pending && voice.current !== "text";
+  useSpeakAgents(clock, timeline, speak && canSpeak ? voice.current : "text");
   const ui = useUi();
   const [putting, setPutting] = useState(false);
   const putClock = async (board: string, section: string | null) => {
@@ -887,7 +916,8 @@ export function SessionReplayView({ data, srcFor, onClock, still, autoPlay, star
           <input type="checkbox" checked={sound} onChange={(e) => setSound(e.target.checked)} /> Sound
         </label>
         {legacySpeech && <label className="rp-check">
-          <input type="checkbox" checked={speak} onChange={(e) => setSpeak(e.target.checked)} /> Say agents' lines aloud
+          <input type="checkbox" disabled={!canSpeak} checked={canSpeak && speak} onChange={(e) => setSpeak(e.target.checked)} />
+          {voice.pending ? "Checking local voices…" : voice.current === "text" ? "Agent lines · text only" : "Say agents' lines aloud"}
         </label>}
         {!still && ui.role !== "viewer" && grids.map(([board, section]) => (
           <button key={board} className="f-pill is-accent" disabled={putting} onClick={() => void putClock(board, section)} data-rp-put={board}>

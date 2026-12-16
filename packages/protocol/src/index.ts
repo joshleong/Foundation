@@ -1012,11 +1012,16 @@ export interface HuddleLine {
   audio?: boolean;
 }
 
+/** A pin stays the same size on screen as the Grid zooms. Follow is always compact. */
+export const PORTAL_WIDTH = { min: 120, initial: 144, max: 480 } as const;
+
 /** Grid world coordinates. A pin names the face's centre, follow names the pointer tip. */
 export interface MeetingPortal {
   mode: "pin" | "follow";
   x: number;
   y: number;
+  /** Whole CSS pixels, only on a resized pin. Height follows at 3:2. */
+  width?: number;
 }
 
 /** Files the CAD preview can render on a card or in a meeting. */

@@ -269,8 +269,8 @@ function CodexInvite({ invite }: { invite: (name: string) => void }) {
   );
 }
 
-export function CallControls({ room, view, agentChoices = [], onPlace, extra }: { room: HuddleRoom; view: RoomView; agentChoices?: string[]; onPlace?: () => void; extra?: React.ReactNode }) {
-  const [pop, setPop] = useState<"rec" | "agent" | null>(null);
+export function CallControls({ room, view, agentChoices = [], onPlace, extra, chooseAgents }: { chooseAgents?: boolean; room: HuddleRoom; view: RoomView; agentChoices?: string[]; onPlace?: () => void; extra?: React.ReactNode }) {
+  const [pop, setPop] = useState<"rec" | "agent" | null>(chooseAgents ? "agent" : null);
   const [agentName, setAgentName] = useState("");
   const [topics, setTopics] = useState("");
   const grid = !FLOWFORM && room.board !== "chat";
@@ -425,8 +425,8 @@ export function CallControls({ room, view, agentChoices = [], onPlace, extra }: 
           Take to a grid…
         </button>
       )}
-      <button className="f-pill huddle-leave" onClick={leaveHuddle}>
-        Leave
+      <button className="f-pill huddle-leave" onClick={leaveHuddle} aria-label="Leave" data-tip="Leave huddle">
+        <LeaveGlyph />
       </button>
     </div>
   );
@@ -539,6 +539,12 @@ export function goToCard(board: string, card: string) {
 // ---------- glyphs ----------
 
 const svg = { width: 16, height: 16, viewBox: "0 0 16 16", fill: "none", stroke: "currentColor", strokeWidth: 1.5, strokeLinecap: "round" as const, strokeLinejoin: "round" as const, "aria-hidden": true };
+export function LeaveGlyph() {
+  return <svg width="18" height="18" viewBox="0 0 20 20" fill="currentColor" aria-hidden>
+    <path d="M1.3 10.2C2.8 7.7 6.5 6.5 10 6.5s7.2 1.2 8.7 3.7c.5.8.3 1.7-.5 2.1l-2.7 1.1c-.7.3-1.5-.1-1.7-.9l-.4-1.9a11.2 11.2 0 0 0-6.8 0l-.4 1.9c-.2.8-1 1.2-1.7.9l-2.7-1.1c-.8-.4-1-1.3-.5-2.1Z"/>
+  </svg>;
+}
+
 export function MicGlyph() {
   return (
     <svg {...svg}>

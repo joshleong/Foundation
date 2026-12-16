@@ -4,6 +4,7 @@ import {
   type HuddleLine, type MeetingSeat, type ObjectDoc, type TableDoc,
 } from "@foundation/protocol";
 import { workSection } from "../panels/meetingCouncil";
+import { CAD, fileOf } from "../panels/fileCard";
 
 type Board = { boardId: string; isReadOnly: boolean; status: string; fromDevice: boolean; doc: Y.Doc };
 
@@ -92,10 +93,68 @@ function rowRequest(question: string) {
 const unavailable = "I can’t read that entry in full. Please check the table on the Grid.";
 const spokenName = (s: string) => s.toLowerCase().replace(/\s+·\s+/g, " ");
 
-// Only literal, single-position requests bypass the model. Keep commentary,
+// Match a complete request. A question about what a model contains or what
+// changed in the last review still belongs to the conversation.
+function inventoryRequest(question: string) {
+  const q = question.replace(/^(?:(?:can|could|would|will) you )?(?:please )?/, "").replace(/,? please$/, "")
+    .replace(/ (?:here|in (?:this|the current) section)$/, "");
+  const item = /^(?:list|read(?: out)?|name|what are|which are) (?:the )?(?:names of the )?(.+)$/.exec(q)?.[1]
+    ?? /^(?:what|which) (.+) (?:are(?: there)?|do we have|can you see)$/.exec(q)?.[1];
+  if (!item) return;
+  if (/^(?:tables|table names|sheets|spreadsheets)$/.test(item)) return "table";
+  if (/^(?:cad )?(?:drawings|drawing (?:cards|names|files))$/.test(item)) return "drawing card";
+  if (/^cad models?$/.test(item)) return "CAD model";
+  if (/^cad (?:cards|files|file names|card names|files and drawings)$/.test(item)) return "CAD card";
+}
+
+// Titles only. Strip a recognized extension for the safety check, never for
+// speech. Reject paths, addresses, IDs and incomplete names rather than
+// guessing what an abbreviation or truncated revision number means.
+function readableTitle(obj: ObjectDoc) {
+  const name = obj.name;
+  if (typeof name !== "string" || name.length > 80 || unsafeText.test(name)) return;
+  const title = name.trim().replace(/\s+/g, " ");
+  const stem = obj.kind === "panel" ? title.replace(CAD, "") : title;
+  if (!stem || stem === obj.id || stem === obj.sectionId || (obj.kind === "panel" && stem === obj.fileId)) return;
+  if (!/^[\p{L}\p{M}\p{N} ._·&(),+’'–—-]+$/u.test(stem)) return;
+  if (/\.\p{L}{2}|(?:\d+\.){3}\d+|\b(?:file|pnl|tbl|sec|brd|obj|usr|note)_|[a-f\d]{8}-[a-f\d]{4}-|[a-z\d]{24}/iu.test(stem)) return;
+  return title;
+}
+
+function inventory(doc: Y.Doc, section: string, kind: NonNullable<ReturnType<typeof inventoryRequest>>) {
+  const names: string[] = [];
+  let omitted = false;
+  for (const [id, obj] of boardMaps(doc).objects) {
+    if (!obj || obj.sectionId !== section || obj.id !== id) continue;
+    if (kind === "table") {
+      if (obj.kind !== "table") continue;
+    } else {
+      if (obj.kind !== "panel" || obj.panel !== "file" || obj.home === "chat" || typeof obj.name !== "string" ||
+          (obj.mime != null && typeof obj.mime !== "string")) continue;
+      // Use the file card’s classification, including a STEP model renamed for its part.
+      const { name, ext } = fileOf(obj);
+      const drawing = ext === "DXF" || ext === "DWG";
+      if (!CAD.test(name) || (kind === "drawing card" && !drawing) || (kind === "CAD model" && drawing)) continue;
+    }
+    if (names.length === 8) { omitted = true; break; }
+    const name = readableTitle(obj);
+    if (name) names.push("“" + name + "”");
+    else omitted = true;
+  }
+  if (!names.length) return omitted ? `I can’t read the ${kind} names here.` : `I don’t see any ${kind}s in this section.`;
+  if (!omitted && names.length === 1) return `I see one ${kind} in this section, ${names[0]}.`;
+  names.sort((a, b) => a.localeCompare(b));
+  // Leave room for the qualification within the 500-character voice limit.
+  while (names.join(", ").length > 400) { names.pop(); omitted = true; }
+  return `I see these ${kind}s in this section. ${names.join(", ")}.` + (omitted ? " I’ve left out some other names." : "");
+}
+
+// Only literal inventory and single-position requests bypass the model. Keep commentary,
 // creative work and comparisons on the usual turn. Never guess from history.
 export function councilReadback(doc: Y.Doc, section: string, task: string): string | undefined {
   const question = task.trim().toLowerCase().replace(/\s+/g, " ").replace(/[?.!]+$/, "");
+  const inventoryKind = inventoryRequest(question);
+  if (inventoryKind) return inventory(doc, section, inventoryKind);
   const wanted = rowRequest(question);
   if (!wanted || !/^(?:(?:can|could|would|will) you )?(?:please )?(?:read(?: me| out)?|quote|what(?: is|['’]s)(?: in| on)?) (?:the )?$/.test(wanted.before)) return;
   const suffix = /^(?: (?:on|in|of|from) (?:the )?(.+))?$/.exec(wanted.after);

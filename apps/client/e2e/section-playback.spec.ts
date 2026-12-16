@@ -73,7 +73,13 @@ test("pull the speakers onto the grid, present the model and replay the discussi
     await room.getByRole("button", { name: "Show CAD" }).click();
     await expect(room.locator("[data-meeting-cad] img")).toBeVisible();
     await page.waitForTimeout(500);
-    await drag(page, agent("Sage"), 172, 505);
+    // The room and transcript can trade places. Dropping onto the room would return Sage to its seat.
+    const transcript = (await page.locator(`[data-obj-id="${result.transcript}"] .huddle-body`).boundingBox())!;
+    const across = transcript.x + transcript.width / 2;
+    await drag(page, agent("Sage"), across, transcript.y + transcript.height * 0.65);
+    await expect(agent("Sage")).toBeVisible();
+    const moved = (await agent("Sage").boundingBox())!;
+    expect(Math.abs(moved.x + moved.width / 2 - across)).toBeLessThan(2);
     await agent("Piper").press("Shift+ArrowRight");
     await page.mouse.move(30, 580);
     await expect(agent("Piper").locator('[data-mood="talking"]').first()).toBeVisible({ timeout: 25000 });

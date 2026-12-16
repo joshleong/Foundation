@@ -64,6 +64,12 @@
   --color-carrier-picked: color-mix(in srgb, #36363a calc(var(--night) * 100%), #e0dcd3);
   /* the carrier while the interface is hidden (presenting): half way back to the face ("a more faded out version") */
   --color-carrier-faint: color-mix(in srgb, var(--color-carrier) 45%, var(--color-raise));
+  /* CAD paper. The two dyes keep the same ink in either light. */
+  --cad-grey: color-mix(in srgb, #242528 calc(var(--night) * 100%), #efefee);
+  --cad-blue: #163b88;
+  --cad-yellow: #ffc324;
+  --shadow-cad: 0 21px 30px -15px rgb(0 0 0 / 0.38), 0 4px 8px -4px rgb(0 0 0 / 0.16);
+  --shadow-cad-lift: 0 26px 34px -16px rgb(0 0 0 / 0.45), 0 6px 12px -6px rgb(0 0 0 / 0.16);
 
   /* ink, lines and accents flip hard at the midpoint so contrast holds */
   --color-line: color-mix(in srgb, rgb(255 255 255 / 0.12) calc(var(--night-hard) * 100%), rgb(32 30 25 / 0.14));

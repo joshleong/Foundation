@@ -1802,6 +1802,8 @@ An app can also publish `/.well-known/foundation.json` (`{name, description, mcp
 
 ## 3. Feature status
 
+**One toolbar for tools and calls (2026-12-16, #377, Review).** Portraits, Invite and five equal icon targets extend the toolbar horizontally. The lobby shows device access, suggestions, a quiet path into the shared agent picker and earlier saves from this card. Resizable pins keep one camera surface and signal a drop back into their Huddle. Local Council can name CAD files, drawing cards and tables in the current section. Legacy ChatForm speech uses the local player too. Sound mutes both speech and people. Sections are solid, the Grid holds dot size through zoom, and CAD chrome fades over a lifted grey, blue or yellow card. See the [guide](docs/grid-meetings.md) and [day and night checks](docs/evidence/2026-12-16_huddle-pill/).
+
 **Starting on a second computer (2026-12-15, Review).** The [checkout guide](README.md#run-it-locally) covers a full copy and a smaller checkout that keeps the history. A fresh GitHub checkout installed from the lockfile and reached Google sign-in. Chromium checked the optional ChatForm sign-in through Meetings and selected-list sharing from Vision with stand-ins. Agent and service queries to Docker Hub now use the board’s outgoing permissions. The audit log records results for ten machine, cluster, pod and public-link actions and hashes their arguments.
 
 **ChatForm and team video on localhost (2026-12-15, Review).** On the local sign-in page, choose **Team chat and video** to use the Form Industries ChatForm server on Vercel. The browser keeps the choice in the existing ChatForm setting. Foundation signs in through Flowform. If ChatForm needs its own Google confirmation, match the two codes before approving. In ChatForm, **Meetings** opens the team room with the same ChatForm account. The room starts with camera and mic off. Local Grids and files stay on the Foundation server. [Browser checks](docs/evidence/2026-12-15_localhost-chat/NOTES.md).
@@ -2255,6 +2257,8 @@ Every integration is off until its key exists; the server always starts. Copy `.
 ---
 
 ## 7. Known issues
+
+**Grid and call checks (2026-12-16).** WebKit and Chromium at 1× and 2× covered dots on Windows. The Rune shader passed a WebGPU check. Physical Mac and native Rune remain unverified. Pin sizes travel live. Replay preserves position and mode only. Shared history is explicitly saved text, with local speech when available. It contains no original camera or microphone recording. CAD paper color is local to each device. A legacy media clock can advance past a line before local speech is ready.
 
 **Changing computers (2026-12-15).** Signing in to ChatForm does not transfer local grids. A checkout excludes local databases, uploads, credentials and desktop profiles. Keep the original data and use the same Foundation server for shared work. The change-log test needs at least three commits. With a shallow copy, run `git fetch --unshallow origin` before checking the project.
 

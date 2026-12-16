@@ -26,7 +26,7 @@
  * its own MediaStream, announced first so receivers know which stream is the
  * screen. Agents seated in the room answer what's said to them: every client
  * plays the same generated clip for a voiced grid seat. Legacy ChatForm
- * seats without a voice setting use the browser's speech synthesis.
+ * seats without recorded clips join the same local queue as shared helpers.
  *
  * One joined room at a time (module singleton), so a call survives moving
  * around Foundation; watch rooms belong to whatever is on screen.
@@ -324,7 +324,7 @@ export class HuddleRoom {
   // A new seat must negotiate from scratch. Never transfer a screen share to a new seat.
   private resetSeat() {
     this.stopSpeech();
-    if (this.meta.sharedHelpers) this.hush();
+    this.hush();
     this.shareWait?.reject(new Error("Connection lost while sharing."));
     this.stopShare();
     this.resumePortal ??= this.portalOf();
@@ -697,16 +697,14 @@ export class HuddleRoom {
         this.emit({ agents: m.agents });
         break;
       case "agent-says":
-        if (this.meta.sharedHelpers) {
-          if (this.view.voice && this.pendingSpeech.length < 4) {
+        if (this.meta.sharedHelpers || (!m.voice && this.board === "chat")) {
+          if (!this.quiet && this.view.voice && this.pendingSpeech.length < 4) {
             this.pendingSpeech.push({ name: m.name, text: m.text });
             this.speakNext();
           }
           return;
         }
-        if (!m.voice) {
-          if (this.board === "chat") this.speakAloud(m.name, m.text);
-        } else if (this.view.voice && m.voice !== "text") {
+        if (!this.quiet && this.view.voice && m.voice && m.voice !== "text") {
           this.playAgent(m.id, m.name);
         }
         break;
@@ -952,6 +950,16 @@ export class HuddleRoom {
     this.emit({ captionsOn: on });
   }
 
+  get localName() { return this.me.name; }
+
+  private quiet = false;
+
+  /** The master Sound control also silences generated audio, preserving the separate agent preference. */
+  setQuiet(quiet: boolean) {
+    this.quiet = quiet;
+    if (quiet) this.hush();
+  }
+
   /** agents' answers, spoken aloud in this browser (or not) */
   setVoice(on: boolean) {
     if (!on) this.hush();
@@ -961,7 +969,7 @@ export class HuddleRoom {
 
   /** Listen in partway through the current recording, even in a one-line review. */
   private resumeReviewVoice() {
-    if (this.closed || !this.view.review || !this.view.voice || this.stopVoice) return;
+    if (this.closed || this.quiet || !this.view.review || !this.view.voice || this.stopVoice) return;
     const line = this.view.lines[this.view.lines.length - 1];
     if (line?.audio && this.view.agents.some((a) => a.name === line.speaker && a.state === "talking"))
       this.playAgent(line.id, line.speaker, line.at);
@@ -1101,35 +1109,11 @@ export class HuddleRoom {
     this.send({ t: "agent-stop" });
   }
 
-  private speakAloud(name: string, text: string) {
-    const synth = typeof window !== "undefined" ? window.speechSynthesis : undefined;
-    if (!this.view.voice || !synth || typeof SpeechSynthesisUtterance === "undefined") {
-      // no voice here: the avatar still talks for as long as it would take to say
-      this.emit({ talking: name });
-      const ms = Math.min(20_000, 800 + (text.split(/\s+/).length / 2.6) * 1000);
-      setTimeout(() => this.view.talking === name && this.emit({ talking: null }), ms);
-      return;
-    }
-    const u = new SpeechSynthesisUtterance(text);
-    const voices = synth.getVoices();
-    if (voices.length) {
-      // each agent its own voice, the same one every time
-      let h = 0;
-      for (const ch of name) h = (h * 31 + ch.charCodeAt(0)) >>> 0;
-      const local = voices.filter((v) => v.lang?.startsWith((navigator.language || "en").slice(0, 2)));
-      const pool = local.length ? local : voices;
-      u.voice = pool[h % pool.length];
-    }
-    u.onstart = () => this.emit({ talking: name });
-    u.onend = u.onerror = () => this.view.talking === name && this.emit({ talking: null });
-    synth.speak(u);
-  }
-
   private stopVoice?: () => void;
   private pendingSpeech: Array<{ name: string; text: string }> = [];
 
   private speakNext() {
-    if (this.closed || this.stopVoice) return;
+    if (this.closed || this.quiet || !this.view.voice || this.stopVoice) return;
     const line = this.pendingSpeech.shift();
     if (!line) return;
     this.emit({ talking: line.name });
@@ -1144,11 +1128,6 @@ export class HuddleRoom {
     this.pendingSpeech = [];
     this.stopVoice?.();
     this.stopVoice = undefined;
-    try {
-      window.speechSynthesis?.cancel();
-    } catch {
-      /* no voice */
-    }
     if (this.view.talking) this.emit({ talking: null });
   }
 

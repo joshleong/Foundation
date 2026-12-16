@@ -1,23 +1,90 @@
-/* The call tray (2026-12-15, Josh; shell/HuddleTray.tsx, DESIGN.md "Call tray"): it grows up out of the tool pill,
-   centred on it, the pill's own glass, standing on it with --space-1 between (the pill is 44 tall, from the bar's
-   --space-5 foot). Three rows --space-3 apart: the head, the people (in the call, then silhouettes to invite), the
-   devices as small pills with Leave at the end. Off a grid it keeps to the bottom-right corner, head and devices only. */
+/* The call shares one horizontal glass with the tools. ToolStrip gives up
+   optional tools first, then the controls scroll within a narrow split pane. */
+.tool-dock { width: max-content; }
+.tool-dock:has(.huddle-tray) {
+  display: flex;
+  align-items: center;
+  border-radius: var(--radius-pill);
+  background: var(--glass-fill);
+  -webkit-backdrop-filter: var(--glass-blur);
+  backdrop-filter: var(--glass-blur);
+  box-shadow: var(--shadow-glass), inset 0 0 0 1px var(--glass-edge);
+}
+.tool-dock:has(.huddle-tray) .tool-pill {
+  border-color: transparent;
+  background: transparent;
+  box-shadow: none;
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+}
 .huddle-tray {
   z-index: 31;
   display: flex;
   flex-direction: column;
   gap: var(--space-3);
-  width: min(max(360px, var(--huddle-pill-w, 0px)), calc(100cqw - 2 * var(--space-5)));
-  padding: var(--space-3);
-  border-radius: var(--radius-pane);
   pointer-events: auto;
   transform-origin: 50% 100%;
 }
 .huddle-tray.is-docked {
+  position: relative;
+  max-width: max(80px, calc(var(--tool-room, 100cqw) - 56px));
+}
+.huddle-tray-list {
   position: absolute;
-  left: 50%;
-  bottom: calc(var(--space-5) + 44px + var(--space-1));
-  translate: -50% 0;
+  right: 0;
+  bottom: calc(100% + var(--space-4));
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  width: min(360px, calc(100cqw - 2 * var(--space-4)));
+  padding: var(--space-4);
+  gap: var(--space-4);
+  border-radius: var(--radius-bubble);
+}
+.huddle-tray.is-docked .huddle-tray-foot {
+  min-width: 0;
+  padding-inline: var(--space-3);
+  overflow-x: auto;
+  scrollbar-width: none;
+  scroll-snap-type: x proximity;
+}
+.huddle-tray.is-docked .huddle-tray-foot::before {
+  content: "";
+  flex: none;
+  width: 1px;
+  height: var(--text-20);
+  background: var(--color-line-strong);
+}
+.huddle-tray-toggle {
+  height: var(--h-control);
+  padding-inline: var(--space-4);
+  gap: var(--space-2);
+  font-size: var(--text-12);
+}
+.huddle-tray-toggle[aria-expanded="true"] { color: var(--color-pulse); }
+.huddle-faces {
+  display: flex;
+  align-items: center;
+  flex: none;
+  border: 0;
+  position: relative;
+  background: transparent;
+  color: var(--color-frost);
+  padding: var(--space-1);
+  cursor: pointer;
+}
+.huddle-faces > span:not(.huddle-rec-dot) {
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+  box-shadow: 0 0 0 2px var(--color-panel);
+}
+.huddle-faces > span + span:not(.huddle-rec-dot) { margin-left: calc(-1 * var(--space-3)); }
+.huddle-faces .huddle-rec-dot { position: absolute; top: var(--space-1); right: 0; }
+.huddle-rest {
+  width: var(--h-pill);
+  height: var(--h-pill);
+  font: 600 var(--text-11) / 1 var(--font-sans);
+  background: var(--color-raise);
 }
 /* off a grid there is no bar and no council: the tray keeps to the corner the call chip had, head and devices only */
 .huddle-tray.is-floating {
@@ -212,32 +279,32 @@
   color: var(--color-on-fill);
 }
 
-/* the foot: the devices as small pills (on wears frost), then Leave */
+/* Identical centers for the five actions. Invite alone has a label. */
 .huddle-tray-foot {
   display: flex;
   align-items: center;
-  gap: var(--space-1);
+  gap: var(--space-3);
 }
-.huddle-tray-foot > .f-pill {
+.huddle-tray-foot > button {
   flex: none;
+  scroll-snap-align: center;
   white-space: nowrap;
 }
-.huddle-tray-device {
-  padding: 0 var(--space-2);
-  gap: var(--space-1);
-  font-size: var(--text-11);
-}
-.huddle-tray-device.is-off {
-  color: var(--color-mist);
-}
+.huddle-tray-foot .huddle-tray-device,
 .huddle-tray-foot .huddle-leave {
-  margin-left: auto;
-  padding: 0 var(--space-3);
-  color: var(--color-bad);
-  font-size: var(--text-11);
+  width: var(--h-control);
+  height: var(--h-control);
+  padding: 0;
+  justify-content: center;
 }
+.huddle-tray-device.is-off { color: var(--color-mist); }
+.huddle-tray-foot .huddle-leave {
+  background: var(--color-bad);
+  border-color: transparent;
+  color: var(--color-on-fill);
+}
+.huddle-tray.is-floating .huddle-tray-foot { justify-content: center; }
 
-/* the picked sections' bar rises above the tray (components/PickedSections.tsx) */
-.hud-room:has(.huddle-tray) .picked-bar {
-  bottom: calc(var(--space-5) + 44px + var(--space-1) + var(--huddle-tray-h, 0px) + var(--space-2));
+@container hud (width < 475px) {
+  .huddle-tray-list { width: min(320px, max(180px, var(--tool-room, 75cqw))); }
 }

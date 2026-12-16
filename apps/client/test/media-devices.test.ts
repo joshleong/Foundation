@@ -9,6 +9,7 @@ import { test, type TestContext } from "node:test";
 import assert from "node:assert/strict";
 import { register } from "node:module";
 import { deviceError, loadChoice, openLocal, openOne, saveChoice } from "../src/lib/media";
+import { selectSharedVoice } from "../src/lib/sharedVoice";
 
 type Fail = { audio?: string; video?: string; both?: string };
 interface Fake {
@@ -89,15 +90,15 @@ register("data:text/javascript," + encodeURIComponent(`
     }
   `), import.meta.url);
 
-async function deviceRoom(liveOnly = false, sending = true) {
+async function deviceRoom(liveOnly = false, sending = true, board = "company") {
   const { HuddleRoom } = await import("../src/lib/huddle");
-  return new HuddleRoom("company", "test", sending, { name: "Ada Test" }, { liveOnly });
+  return new HuddleRoom(board, "test", sending, { name: "Ada Test" }, { liveOnly });
 }
 
-async function sharedRoom(t: TestContext, sending = true) {
+async function sharedRoom(t: TestContext, sending = true, board = "company") {
   deviceStorage();
   const devices = fake({});
-  const room = await deviceRoom(true, sending);
+  const room = await deviceRoom(true, sending, board);
   const sockets: Socket[] = [];
   const connections: Peer[] = [];
   class Peer {
@@ -310,36 +311,144 @@ for (const reason of ["signout", "denied", "lost"] as const) {
   });
 }
 
-test("shared helpers use only local natural voices and stop pending speech on leave", async (t) => {
-  const { room, sockets } = await sharedRoom(t);
-  room.meta.sharedHelpers = true;
+const settleVoice = () => new Promise<void>(resolve => setImmediate(resolve));
+
+async function voiceRoom(t: TestContext, board = "company") {
+  const { room, sockets } = await sharedRoom(t, true, board);
+  room.meta.sharedHelpers = board !== "chat";
   await room.start({ devices: { mic: false, cam: false, transcription: "off" } });
   sockets[0].welcome("me", renewable);
   const original = globalThis.SpeechSynthesisUtterance;
-  t.after(() => { globalThis.SpeechSynthesisUtterance = original; });
+  t.after(() => {
+    selectSharedVoice(undefined);
+    globalThis.SpeechSynthesisUtterance = original;
+  });
   Object.assign(globalThis, { SpeechSynthesisUtterance: class { constructor(readonly text: string) {} } });
   const local = { name: "Natural", localService: true, lang: "en-US" };
+  const voices = [{ ...local, name: "Basic" }, { ...local, localService: false }, { ...local, name: "Natural online" }, local];
   const spoken: SpeechSynthesisUtterance[] = [];
-  let stopped = false;
+  const cancel = t.mock.fn();
   Object.assign(window, { speechSynthesis: {
-    getVoices: () => [{ ...local, localService: false }, local],
+    getVoices: () => voices,
     speak: (line: SpeechSynthesisUtterance) => spoken.push(line),
-    cancel: () => { stopped = true; },
+    cancel,
   } });
+  const says = (name: string, text: string) => sockets[0].receive({ t: "agent-says", name, text });
+  return { room, socket: sockets[0], says, local, voices, spoken, cancel };
+}
+
+test("shared helpers use only opted-in local natural voices and stop pending speech on leave", async (t) => {
+  const { room, socket, says, local, spoken, cancel } = await voiceRoom(t);
+  selectSharedVoice("system");
   await room.inviteAgent("Sage");
-  assert.deepEqual(sockets[0].sent.at(-1), { t: "invite-helper", name: "Sage" });
-  sockets[0].receive({ t: "agent-says", name: "Sage", text: "A local response" });
-  sockets[0].receive({ t: "agent-says", name: "Piper", text: "Next in line" });
-  await Promise.resolve();
-  await Promise.resolve();
+  assert.deepEqual(socket.sent.at(-1), { t: "invite-helper", name: "Sage" });
+  says("Sage", "A local response");
+  says("Piper", "Next in line");
+  await settleVoice();
   assert.equal(spoken.length, 1);
   assert.equal(spoken[0].voice, local);
   room.stop();
   spoken[0].onend?.call(spoken[0], {} as SpeechSynthesisEvent);
-  await Promise.resolve();
-  assert.equal(stopped, true);
+  await settleVoice();
+  assert.equal(cancel.mock.callCount(), 1);
   assert.equal(spoken.length, 1);
   await assert.rejects(room.inviteAgent("Piper"));
+});
+
+test("a legacy ChatForm line without a voice never starts a system voice by default or substitutes a basic one", async (t) => {
+  const { room, says, voices, local, spoken } = await voiceRoom(t, "chat");
+  says("Sage", "No voice selected");
+  await settleVoice();
+  assert.equal(room.snapshot().talking, null);
+  assert.equal(spoken.length, 0);
+  selectSharedVoice("system");
+  voices.pop();
+  says("Sage", "No eligible voices");
+  await settleVoice();
+  assert.equal(spoken.length, 0);
+  voices.push(local);
+  says("Sage", "Now opted in");
+  await settleVoice();
+  assert.equal(spoken[0].voice, local);
+  spoken[0].onend?.call(spoken[0], {} as SpeechSynthesisEvent);
+  selectSharedVoice(undefined);
+  says("Sage", "Back to automatic");
+  await settleVoice();
+  assert.deepEqual(spoken.map(s => s.text), ["Now opted in"]);
+});
+
+test("quiet stops active speech, drops the queue and preserves the listener’s agent setting", async (t) => {
+  const { room, says, spoken, cancel } = await voiceRoom(t);
+  selectSharedVoice("system");
+  says("Sage", "Speaking");
+  says("Piper", "Queued");
+  await settleVoice();
+  assert.equal(room.snapshot().talking, "Sage");
+  room.setQuiet(true);
+  assert.equal(room.snapshot().talking, null);
+  assert.equal(room.snapshot().voice, true);
+  assert.equal(cancel.mock.callCount(), 1);
+  says("Sage", "While silent");
+  room.setQuiet(false);
+  spoken[0].onend?.call(spoken[0], {} as SpeechSynthesisEvent);
+  says("Piper", "Fresh answer");
+  await settleVoice();
+  assert.deepEqual(spoken.map(s => s.text), ["Speaking", "Fresh answer"]);
+  room.setVoice(false);
+  room.setQuiet(true);
+  room.setQuiet(false);
+  says("Sage", "Agents disabled");
+  await settleVoice();
+  assert.equal(spoken.length, 2);
+  assert.equal(room.snapshot().voice, false);
+});
+
+test("automatic voice uses local Kokoro, quiet aborts synthesis and a failure never falls back to system speech", async (t) => {
+  const { room, says, spoken } = await voiceRoom(t);
+  const original = { location: globalThis.location, Audio: globalThis.Audio };
+  t.after(() => { Object.assign(globalThis, original); });
+  const play = t.mock.fn();
+  const pause = t.mock.fn();
+  Object.assign(globalThis, {
+    location: { origin: "http://localhost:31440" },
+    Audio: class { play = play; pause = pause; removeAttribute() {} },
+  });
+  const requests: object[] = [];
+  const wav = () => new Response("stand-in", { headers: { "Content-Type": "audio/wav" } });
+  let resume!: (response: Response) => void;
+  let pending!: AbortSignal;
+  const fetch = t.mock.method(globalThis, "fetch", async (_url: string, init: RequestInit) => {
+    const body = JSON.parse(String(init.body));
+    requests.push(body);
+    if (body.probe) return Response.json({ kokoro: true });
+    if (body.text === "Pending") {
+      pending = init.signal!;
+      return new Promise<Response>(resolve => { resume = resolve; });
+    }
+    return body.text === "Unavailable" ? new Response(null, { status: 503 }) : wav();
+  });
+  says("Sage", "Hello");
+  await settleVoice();
+  assert.deepEqual(requests, [{ probe: true }, { name: "Sage", text: "Hello" }]);
+  assert.equal(play.mock.callCount(), 1);
+  room.setQuiet(true);
+  assert.equal(pause.mock.callCount(), 1);
+  room.setQuiet(false);
+  says("Piper", "Pending");
+  await settleVoice();
+  assert.equal(pending.aborted, false);
+  room.setQuiet(true);
+  assert.equal(pending.aborted, true);
+  resume(wav());
+  await settleVoice();
+  assert.equal(play.mock.callCount(), 1);
+  room.setQuiet(false);
+  says("Sage", "Unavailable");
+  await settleVoice();
+  assert.equal(requests.length, 4);
+  for (const call of fetch.mock.calls) assert.equal(call.arguments[0], "http://127.0.0.1:31441/voice");
+  assert.equal(room.snapshot().talking, null);
+  assert.equal(spoken.length, 0);
 });
 
 test("a live switch preserves mute, stops the previous track and keeps good inputs after failure", async () => {

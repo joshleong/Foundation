@@ -33,7 +33,7 @@
 import { randomBytes } from "node:crypto";
 import type { WebSocket } from "ws";
 import { boardMaps, huddleStateOf, logActivity, setHuddleState, type ChatHuddleState, type ChatMessage, type HuddleLine, type HuddleState, type HuddleWire, type PanelDoc } from "@foundation/protocol";
-import { MODEL_EXT, type CursorSample, type MeetingPortal, type ObjectDoc, type UserInfo } from "@foundation/protocol";
+import { MODEL_EXT, PORTAL_WIDTH, type CursorSample, type MeetingPortal, type ObjectDoc, type UserInfo } from "@foundation/protocol";
 import { all, db, indexDoc, one, run } from "./db.ts";
 import { editBoard, getBoard, listBoards } from "./boards.ts";
 import { HttpError, readBody, readJson, type Router } from "./http.ts";
@@ -342,9 +342,13 @@ function withinPortalBudget(conn: Conn) {
 function readPortal(raw: unknown): MeetingPortal | null | undefined {
   if (raw === null) return null;
   if (!raw || typeof raw !== "object") return;
-  const { mode, x, y } = raw as Record<string, unknown>;
+  const { mode, x, y, width } = raw as Record<string, unknown>;
   if (mode !== "pin" && mode !== "follow") return;
   if (typeof x !== "number" || typeof y !== "number" || !(Math.abs(x) <= 1e7 && Math.abs(y) <= 1e7)) return;
+  if (width !== undefined) {
+    if (mode !== "pin" || typeof width !== "number" || !Number.isInteger(width) || width < PORTAL_WIDTH.min || width > PORTAL_WIDTH.max) return;
+    return { mode, x, y, width };
+  }
   return { mode, x, y };
 }
 

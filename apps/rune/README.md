@@ -57,7 +57,7 @@ camera.ts (one camera, both engines) ──▶ setCamera ──▶ two Live valu
   holds each rule.
 - **The paper is Rune's.** Rune's web canvas can't be see-through, so `paper.rs` draws the web
   paper's own shader (`apps/client/src/gl/background.ts`, in WGSL) through Rune's compositor
-  hook, and a section's dots with it. The page tells it where the pointer is, whether it's
+  hook. Sections use solid paper. The page tells it where the pointer is, whether it's
   night, and the time twice a second (the grain); a frame is asked for by moving a live value
   a hair (`lib.rs` `redraw`), because Rune's own clock only runs while it draws.
 - **The face is the app's.** `fonts/` holds Hanken Grotesk as TrueType (`scripts/rune-fonts.py`

@@ -20,12 +20,11 @@ function localVoices() {
 }
 
 function choice(): SharedVoice {
-  if (preference === "text") return "text";
-  if (kokoro && preference !== "system") return "kokoro";
-  return localVoices().length ? "system" : "text";
+  if (preference === "system" && localVoices().length) return "system";
+  return preference !== "text" && kokoro ? "kokoro" : "text";
 }
 
-function select(voice: SharedVoice) {
+export function selectSharedVoice(voice: SharedVoice | undefined) {
   preference = voice;
   changed();
 }
@@ -89,13 +88,13 @@ export function useSharedVoice(active: boolean) {
       synth?.removeEventListener("voiceschanged", refresh);
     };
   }, [active]);
-  return { current: active ? choice() : "text" as SharedVoice, checking: Boolean(probing), select,
+  return { current: active ? choice() : "text" as SharedVoice, checking: Boolean(probing), select: selectSharedVoice,
     pending: active && preference !== "text" && (waitingForList || Boolean(probing)),
     kokoro, system: active && localVoices().length > 0 };
 }
 
 /** Cancel pending synthesis or current playback synchronously when the listener stops or leaves. */
-export function playSharedVoice(name: string, text: string, ended: () => void) {
+export function playSharedVoice(name: string, text: string, ended: () => void, rate = 1) {
   text = spokenRows(text);
   const controller = new AbortController();
   const { signal } = controller;
@@ -134,6 +133,7 @@ export function playSharedVoice(name: string, text: string, ended: () => void) {
         audio.onended = audio.onerror = done;
         applySpeaker(audio);
         audio.src = url;
+        audio.playbackRate = rate;
         await audio.play();
         return;
       } catch {
@@ -142,11 +142,13 @@ export function playSharedVoice(name: string, text: string, ended: () => void) {
         release = undefined;
         kokoro = false;
         changed();
+        return done();
       }
     }
     const voices = localVoices();
-    if (!voices.length || preference === "text") return done();
+    if (!voices.length || preference !== "system") return done();
     const line = new SpeechSynthesisUtterance(text);
+    line.rate = rate;
     line.voice = voices[(name === "Sage" ? 0 : name === "Piper" ? 1 : 2) % voices.length];
     line.onend = line.onerror = () => { release = undefined; done(); };
     release = () => window.speechSynthesis.cancel();

@@ -37,6 +37,7 @@ import { useCalmAdmit } from "../lib/calm";
 import { CallControls, CallStage, MicGlyph, MicOffGlyph } from "./HuddleCall";
 import { LatestReplay, ReplayClockButton } from "./ReplayView";
 import { MeetingReplay } from "./MeetingReplay";
+import { savedHistory, type SavedHuddles } from "../timeline/savedHuddles";
 import { openMeetingTimeline } from "../timeline/model";
 import { MeetingDock, type MeetingPage as Tab } from "./MeetingStack";
 import { MeetingGlyph } from "./MeetingGlyph";
@@ -192,6 +193,7 @@ function Portal({ panel, liveOnly }: { panel: PanelMeta; liveOnly: boolean }) {
   const [tab, setTab] = useState<Tab>("room");
   const [devices, setDevices] = useState({ mic: true, cam: true });
   const [listen, setListen] = useState(false);
+  const [chooseAgents, setChooseAgents] = useState(false);
   // Acknowledgement can arrive before the grid's live pin. Begin watching right away.
   const [startedReview, setStartedReview] = useState<string>();
   // Wait for the server before exposing private controls or opening a receive-only stream.
@@ -258,11 +260,12 @@ function Portal({ panel, liveOnly }: { panel: PanelMeta; liveOnly: boolean }) {
     : privateCall || !!review || view.agents.length > 0 || (privateRoom && connected ? people.length > 0 : previewLive);
   const recording = view.recording ?? (connected && privateRoom ? null : preview?.recording);
 
-  const join = async () => {
+  const join = async (agents = false) => {
+    setChooseAgents(agents);
     // A retry must respect mic and camera changes made since entering the room.
     const inputs = inThis ? { ...devices, mic: !view.muted, cam: !view.camOff } : devices;
     const r = await joinHuddle(where.board, where.huddleId, { name: me }, {
-      devices: grid ? inputs : undefined,
+      devices: agents ? { cam: false, mic: false, transcription: "off" } : grid ? inputs : undefined,
       recording: Boolean(recording),
       meta: { name: panel.name, liveOnly, sharedHelpers, ...(fromChat && panel.channel ? { channel: panel.channel } : {}) },
     });
@@ -373,7 +376,7 @@ function Portal({ panel, liveOnly }: { panel: PanelMeta; liveOnly: boolean }) {
       <button className="f-pill huddle-leave" onClick={leaveHuddle}>Leave</button>
     </div>
   ) : inThis && joined ? (
-    <CallControls room={joined} view={view} extra={<>{grid && <PortalControls room={joined} />}{cadControl}{tabs}</>} />
+    <CallControls chooseAgents={chooseAgents} room={joined} view={view} extra={<>{grid && <PortalControls room={joined} />}{cadControl}{tabs}</>} />
   ) : grid && tab !== "room" ? null : (
     <div className="huddle-controls">
       {fromChat && !isLive ? (
@@ -427,6 +430,10 @@ function Portal({ panel, liveOnly }: { panel: PanelMeta; liveOnly: boolean }) {
           {readOnly && !isLive && <div className="huddle-portal">You can watch when someone starts the huddle.</div>}
           {grid && !inThis && !review && !readOnly && view.status !== "error" && <MeetingLobby name={panel.name} me={me} devices={devices} change={setDevices}
             compact={isLive} privateRoom={privateRoom} liveOnly={liveOnly}
+            previous={!liveOnly || (canSave && !privateRoom) ? () => setTab("archive") : undefined}
+            place={onScreen && !isLive && !privateRoom ? { board: boardId, portal: panel.id } : undefined}
+            access={!liveOnly || sharedLink ? () => setTab("schedule") : undefined}
+            council={sharedHelpers ? () => void join(true) : !liveOnly ? () => setTab("review") : undefined}
             invitation={!liveOnly && panel.meeting && onScreen && board && !board.isReadOnly && !isLive ?
               <InvitationStatus board={boardId} portal={panel.id} open={() => setTab("schedule")} /> : undefined} />}
           {grid && inThis && joined && view.status !== "error" && <MeetingConnection room={joined} view={view} />}
@@ -434,11 +441,13 @@ function Portal({ panel, liveOnly }: { panel: PanelMeta; liveOnly: boolean }) {
       ) : tab === "notes" ? (
         <Notes faces={grid} lines={view.lines} canType={!review && (!liveOnly || inThis) && (room ? view.status === "live" : Boolean(panel.huddle?.lastEndedAt))} onSay={(t) => (room ? room.say(t) : void api(`/api/huddles/${where.huddleId}/lines`, { method: "POST", json: { board: where.board, text: t } }).catch((e) => toast((e as Error).message, "bad")))} speech={inThis ? view.speech : null} />
       ) : (
-        <Archive panel={panel} boardId={boardId} />
+        liveOnly ? canSave && !privateRoom && <SavedArchive key={JSON.stringify([boardId, panel.id])} board={boardId} portal={panel.id} joined={!!joined} />
+          : <Archive panel={panel} boardId={boardId} />
       )}
 
       {grid ? (
         <MeetingDock portal={panel.id} name={panel.name} page={tab} open={setTab} status={status} said={said} liveOnly={liveOnly} sharedSchedule={!!sharedLink}
+          savedArchive={canSave && !privateRoom}
           save={canSave && inThis && room ? {room, view} : undefined}
           privateRoom={privateRoom} when={tab === "room" ? when : undefined} canEdit={!!board && !board.isReadOnly} canReview={!isLive && !inThis}>
           {controls}
@@ -543,6 +552,45 @@ export function Transcript({ lines, faces }: { lines: HuddleLine[]; faces?: bool
 }
 
 // ---------- archive ----------
+
+/** Load only while a person is reading this card. Never fall through to the
+ * recording server when another client has changed the shared archive. */
+function SavedArchive({ board, portal, joined }: { board: string; portal: string; joined: boolean }) {
+  const [data, set] = useState<ReturnType<typeof savedHistory> | null>();
+  const [attempt, retry] = useState(0);
+  useEffect(() => {
+    const ctrl = new AbortController();
+    set(undefined);
+    void api<SavedHuddles>("/api/grids/" + encodeURIComponent(board) + "/huddle-history",
+      { signal: ctrl.signal, cache: "no-store" }).then(response => {
+      if (ctrl.signal.aborted) return;
+      set(savedHistory({ ...response, sessions: response.sessions.filter(s => s.huddle_id === portal) }, board, null, "all", {}));
+    }).catch(() => { if (!ctrl.signal.aborted) set(null); });
+    return () => ctrl.abort();
+  }, [board, portal, attempt]);
+
+  return <div className="huddle-archive wheel-own" data-saved-huddles={portal}>
+    {!data?.saved.size && <div className="huddle-empty-note" role="status">
+      {data === undefined ? "Looking for saved huddles…" : data === null ?
+        <>Couldn’t load saved huddles. <button className="f-pill" onClick={() => retry(n => n + 1)}>Retry</button></> :
+        "No saved huddles here yet. Save notes during a call to revisit them here."}
+    </div>}
+    {data && [...data.saved.values()].reverse().map(({ session, lines, agents }) => {
+      const last = [...lines].reverse().find(l => l.source !== "system");
+      return <div key={session.id} className="meeting-saved">
+        <strong>{day(session.startedAt)}</strong>
+        <span>{[lines.length === 1 ? "1 saved line" : lines.length + " saved lines", ...agents].join(" · ")}</span>
+        {last && <p>{last.speaker} · {last.text}</p>}
+        {joined ? <span>Leave the call to replay</span> :
+          <button className="f-pill" onClick={() => openMeetingTimeline(board, session.id, session.startedAt, false, tl => {
+            if (tl.saved?.get(session.id)?.session.huddleId === portal) return true;
+            toast("This saved huddle is no longer available.", "bad");
+            return false;
+          })}><MeetingGlyph name="clock" />Open on timeline</button>}
+      </div>;
+    })}
+  </div>;
+}
 
 function PlayOnTimeline({ board, session, at, review }: { board: string; session: string; at: number; review?: boolean }) {
   return <button type="button" className="f-pill" data-open-meeting-timeline={session}

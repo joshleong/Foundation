@@ -853,7 +853,16 @@ fn position(v: &Value) -> Option<Value> {
     if !matches!(v["mode"].as_str(), Some("pin" | "follow")) || v["x"].as_f64()?.abs() > 1e7 || v["y"].as_f64()?.abs() > 1e7 {
         return None;
     }
-    Some(json!({"mode":v["mode"],"x":v["x"],"y":v["y"]}))
+    let mut p = json!({"mode":v["mode"],"x":v["x"],"y":v["y"]});
+    // Match PORTAL_WIDTH in @foundation/protocol. Follow always stays compact.
+    if let Some(width) = v.get("width") {
+        let w = width.as_f64()?;
+        if v["mode"] != "pin" || w.fract() != 0. || !(120.0..=480.0).contains(&w) {
+            return None;
+        }
+        p["width"] = json!(w as u32);
+    }
+    Some(p)
 }
 
 async fn receive(st: &St, seat: &mut Seat, m: Value, now: i64) -> Result<()> {
@@ -1046,6 +1055,14 @@ mod tests {
         assert_eq!(position(&Value::Null), Some(Value::Null));
         assert!(position(&json!({"mode":"follow","x":1e9,"y":0})).is_none());
         assert!(position(&json!({"mode":"pin","x":"1","y":0})).is_none());
+        for w in [120, 240, 480] {
+            let pin = json!({"mode":"pin","x":-4,"y":12,"width":w});
+            assert_eq!(position(&pin), Some(pin));
+        }
+        for w in [json!(119), json!(481), json!(128.5), json!("128"), Value::Null] {
+            assert!(position(&json!({"mode":"pin","x":4,"y":8,"width":w})).is_none());
+        }
+        assert!(position(&json!({"mode":"follow","x":0,"y":0,"width":160})).is_none());
         assert_eq!(
             position(&json!({"mode":"pin","x":-4,"y":12,"id":"other"})),
             Some(json!({"mode":"pin","x":-4,"y":12}))

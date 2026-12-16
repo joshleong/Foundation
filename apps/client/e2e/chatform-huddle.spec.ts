@@ -55,7 +55,9 @@ const watchFrames = (p: Page) =>
     let last = -1;
     const tick = () => {
       if (w.__hgap!.stop) return;
-      const v = document.querySelector<HTMLVideoElement>(".huddle-tray-face video");
+      // Once on the Grid the tool strip uses portraits. Follow the same peer's
+      // video on the card instead of requiring a second decoder in the tray.
+      const v = document.querySelector<HTMLVideoElement>('.huddle-tray-face video, [data-huddle-tile]:not([data-huddle-tile="self"]) video');
       const n = v?.getVideoPlaybackQuality?.().totalVideoFrames ?? -1;
       if (n !== last && n > 0) w.__hgap!.stamps.push(performance.now());
       last = n;

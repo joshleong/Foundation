@@ -265,10 +265,53 @@ test("unknown dimensions and hidden headers never change the numbered position s
   assert.match(read("Read row 2 in the table")!, /can’t read/);
 });
 
+test("a spoken inventory reads only this section’s live CAD, drawing or table titles", () => {
+  const { doc, m } = fixture();
+  const read = (task: string) => councilReadback(doc, "here", task);
+  const file: PanelDoc = { ...call, id: "model", panel: "file", name: "Housing.STEP", fileId: "secret-id", url: "https://hidden.test" };
+  m.objects.set(file.id, file);
+  m.objects.set("named", { ...file, id: "named", name: "Fan hub", mime: "model/step" });
+  m.objects.set("drawing", { ...file, id: "drawing", name: "Bracket.dxf" });
+  m.objects.set("extra", { ...file, id: "extra", name: "Instructions.pdf" });
+  m.objects.set("chat", { ...file, id: "chat", name: "Private.dwg", home: "chat" });
+  m.objects.set("forged", { ...file, name: "Wrong ID.step" });
+  m.objects.set("away", { ...file, id: "away", name: "Elsewhere.stp", sectionId: "other" });
+  setTableCells(doc, "list", { "1,0": "Do not read the cells" });
+  const before = Y.encodeStateAsUpdate(doc);
+  assert.equal(read("What CAD files are in this section?"), "I see these CAD cards in this section. “Bracket.dxf”, “Fan hub”, “Housing.STEP”.");
+  assert.equal(read("Please list the drawing names."), "I see one drawing card in this section, “Bracket.dxf”.");
+  assert.equal(read("What CAD models are there in this section?"), "I see these CAD models in this section. “Fan hub”, “Housing.STEP”.");
+  assert.equal(read("Could you name the tables here?"), "I see one table in this section, “Rowan · Checklist”.");
+  assert.deepEqual(Y.encodeStateAsUpdate(doc), before);
+  m.objects.delete("drawing");
+  assert.match(read("Which drawings do we have?")!, /don’t see any drawing cards/);
+  m.objects.set("list", { ...checklist, name: "Current tests" });
+  assert.match(read("Read the table names")!, /Current tests/);
+});
+
+test("spoken inventories omit unsafe titles and never cut a file name at the voice limit", () => {
+  const { doc, m } = fixture();
+  const read = () => councilReadback(doc, "here", "List the tables in this section")!;
+  for (const name of ["https://private.test", "www.private.test", "private.local", "127.0.0.1", "/files/secret", "C:\\secret", "file_secret",
+    "43a8b1ea-5afb-4c50-ae23-4cbcc2ee12cf", "secret@private.test", "secret\u202e", "x".repeat(81), "list"]) {
+    m.objects.set("list", { ...checklist, name });
+    assert.match(read(), /can’t read/, name);
+  }
+  for (let i = 0; i < 10; i++) {
+    const id = "table-" + i;
+    m.objects.set(id, { ...checklist, id, name: "Group " + i + " " + "Draft ".repeat(10) + "review" });
+  }
+  assert.ok(read().length <= 500);
+  assert.match(read(), /review”/);
+  assert.match(read(), /other names/);
+});
+
 test("discussion, comparisons and drafting still reach the local model", () => {
   const { doc } = fixture();
   for (const task of ["What should we change about the first task on the checklist?", "What did the first item say earlier?",
     "What is the first task in preparing a design review?", "What is the first item on our agenda?",
+    "Which CAD files did we discuss earlier?", "List the tables and create a note", "Which tables need updating?",
+    "List the CAD files from another Grid", "Compare the drawings", "What CAD files should I bring?",
     "What is the first task and how would you improve it?", "Compare the first and second rows", "Read rows 1 through 3",
     "Read row 2 in Bays and draft a plan", "Read row 1 from the previous table", "Read row 1 in the table we discussed earlier",
     "Could you create a note with the first item?", "What is the first task on the checklist about?", "Read row 1, then read row 3"])

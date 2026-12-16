@@ -1293,8 +1293,6 @@ export function GridViewport({ boardName }: { boardName?: string } = {}) {
       } as CSSProperties}>
       {/* sections picked together with Shift: merge or split them (PickedSections.tsx) */}
       <PickedSections />
-      {/* while you're in a huddle, its tray grows up out of the tool pill (shell/HuddleTray.tsx) */}
-      <HuddleTray docked />
       <motion.div
         className="hud"
         initial={{ y: 40, opacity: 0 }}
@@ -1306,7 +1304,10 @@ export function GridViewport({ boardName }: { boardName?: string } = {}) {
           <HudSearch />
           <RuneMark />
         </div>
-        <ToolPill far={far} />
+        <div className="tool-dock">
+          <ToolPill far={far} />
+          <HuddleTray docked />
+        </div>
         <HudRight zoomNow={() => zoom.goal} zoomTo100={() => zoomAroundCenter(1 / zoom.goal)} />
       </motion.div>
       </div>

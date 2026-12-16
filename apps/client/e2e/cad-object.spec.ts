@@ -54,7 +54,7 @@ async function point(p: Page, id: string) {
 const cutOff = (c: Locator) =>
   c.locator(".file-tray").evaluate((tray) => {
     const r = tray.getBoundingClientRect();
-    return [...tray.querySelectorAll<HTMLElement>(".tray-pill, .tray-tool, .tray-seg, .tray-slide, .tray-read, .tray-inks")].flatMap((el) => {
+    return [...tray.querySelectorAll<HTMLElement>(".tray-pill, .tray-tool, .tray-seg, .tray-slide, .tray-read, .tray-inks, .cad-papers")].flatMap((el) => {
       const b = el.getBoundingClientRect();
       const line = el.closest(".tray-line")!.getBoundingClientRect();
       // a fact that wrapped to the hidden second line is absent, which is allowed
@@ -399,6 +399,54 @@ test("cad object · full screen has the gizmo, the cut and the pen too", async (
   await ada.screenshot({ path: `${SHOTS}/full-screen-cut-night.png` });
   await c.locator('.cad-dock [data-cad-act="cut-off"]').click();
   await ada.evaluate(() => document.exitFullscreen());
+});
+
+test("cad object · the paper stays on this device and the bars fade without moving the part", async ({}, info) => {
+  await frameCard(ada, block);
+  const c = card(ada, block);
+  const anchor = c.locator(".frame-anchor");
+  const size = () => c.locator(".cad-stage").evaluate(el => [el.clientWidth, el.clientHeight]);
+  await expect(c.locator(".cad-stage img")).toHaveCount(1);
+  await ada.mouse.move(10, 10);
+  await expect(c.locator(".frame-tray")).toHaveCSS("opacity", "0");
+  const atRest = await size();
+  const view = await viewOf(ada, block);
+  const snapshot = () => ada.evaluate(id => (window as unknown as Win).__foundation.getState().panels[id], block);
+  const original = await snapshot();
+  await point(ada, block);
+  for (const bar of [".frame-header", ".frame-tray"]) {
+    await expect(c.locator(bar)).toHaveCSS("opacity", "1");
+    await expect(c.locator(bar)).toHaveCSS("translate", "none");
+    await expect(c.locator(bar)).toHaveCSS("clip-path", "none");
+  }
+  const picker = c.getByRole("radiogroup", { name: "CAD paper on this device" });
+  await picker.getByRole("radio", { name: "Deep blue" }).check();
+  await expect(anchor).toHaveAttribute("data-cad-paper", "blue");
+  await c.locator(".cad-stage").hover();
+  await shoot(c, info.outputPath("blue.png"));
+  await ada.keyboard.press("ArrowRight");
+  await expect(anchor).toHaveAttribute("data-cad-paper", "yellow");
+  await shoot(c, info.outputPath("yellow.png"));
+  expect(await size()).toEqual(atRest);
+  expect(await viewOf(ada, block)).toEqual(view);
+  expect(await snapshot()).toEqual(original);
+  expect(await cutOff(c)).toEqual([]);
+  await ada.reload();
+  await waitLive(ada);
+  await frameCard(ada, block);
+  await expect(anchor).toHaveAttribute("data-cad-paper", "yellow");
+  await ada.mouse.move(10, 10);
+  await expect(c.locator(".frame-tray")).toHaveCSS("opacity", "0");
+  await shoot(c, info.outputPath("yellow-rest.png"));
+  await ada.emulateMedia({ reducedMotion: "reduce" });
+  await point(ada, block);
+  await expect(c.locator(".frame-tray")).toHaveCSS("transition-property", "none");
+  await c.locator(".frame-header .fs-open").click();
+  await expect(c.locator(".cad-dock .cad-papers")).toBeVisible();
+  await picker.getByRole("radio", { name: "Grey" }).check();
+  await expect(anchor).toHaveAttribute("data-cad-paper", "grey");
+  await ada.evaluate(() => document.exitFullscreen());
+  await ada.emulateMedia({ reducedMotion: "no-preference" });
 });
 
 for (const scheme of ["light", "dark"] as const) {

@@ -419,8 +419,6 @@
   border: 1px solid var(--color-line);
   border-radius: var(--radius-card);
   background-color: var(--color-abyss);
-  background-image: radial-gradient(circle, color-mix(in srgb, var(--color-frost) 13%, transparent) 1.1px, transparent 1.4px);
-  background-size: 28px 28px;
 }
 .rp-take-content {
   position: absolute;
@@ -715,8 +713,6 @@
   width: 20000px;
   height: 20000px;
   background-color: color-mix(in srgb, var(--color-abyss) 88%, var(--color-pulse));
-  background-image: radial-gradient(circle, color-mix(in srgb, var(--color-pulse) 26%, transparent) 1.1px, transparent 1.4px);
-  background-size: 28px 28px;
   animation: rp-in var(--dur-pane) var(--ease-out-soft);
 }
 .rp-rewind-cards {

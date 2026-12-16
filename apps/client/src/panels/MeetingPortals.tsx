@@ -1,12 +1,14 @@
 import { memo, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
-import type { MeetingPortal, Mood } from "@foundation/protocol";
+import { PORTAL_WIDTH, type MeetingPortal, type Mood } from "@foundation/protocol";
 import { FLOWFORM } from "../backend/line";
 import { CadPreview } from "../cad/CadPreview";
 import { MODEL_EXT, type Model } from "../cad/model";
 import { meetingSeats, useRoster, type RosterCharacter } from "../characters/roster";
 import { openContextMenu } from "../components/ContextMenu";
 import { agentPortalId, type HuddleRoom, useJoinedRoom, useRoom } from "../lib/huddle";
+import { dragLean } from "../lib/pickupMath";
+import { prefersReducedMotion, presets, Spring2D } from "../physics/spring";
 import { useActiveBoard } from "../shell/Presence";
 import { camera, onCamera, toWorld } from "../state/camera";
 import { isPanel, requestSnap, useSection, type PanelMeta } from "../state/store";
@@ -45,7 +47,10 @@ export function PortalSpecimen() {
           <Portrait name="Ada Lovelace" color="var(--color-pulse)" size={48} />
           <DragHint />
         </span>
-        <PortalFace mode="pin" face={{ name: "Ada Lovelace", color: "var(--color-pulse)" }} />
+        <span className="meeting-flight is-example">
+          <PortalFace mode="pin" face={{ name: "Ada Lovelace", color: "var(--color-pulse)" }} />
+          <ResizeGrips label="Ada Lovelace" />
+        </span>
         <PortalFace mode="pin" face={{ name: "Sage", agent: { character: chars.Sage, mood: "talking" } }} />
         <PortalFace mode="follow" face={{ name: "Kai Moreno", muted: true, color: "var(--color-moss)" }} />
       </div>
@@ -80,6 +85,9 @@ export function CadControl({ room, section }: { room: HuddleRoom; section: strin
     }}>Show CAD</button>;
 }
 
+const ownerOf = (room: HuddleRoom, agent?: string) =>
+  `[data-room="${CSS.escape(room.huddleId)}"]${agent ? `[data-agent="${CSS.escape(agent)}"]` : ":not([data-agent])"}`;
+
 function placementMenu(room: HuddleRoom, el: HTMLButtonElement, agent?: string) {
   const b = el.getBoundingClientRect();
   const stage = el.closest(".huddle-body")?.getBoundingClientRect() ?? b;
@@ -93,11 +101,11 @@ function placementMenu(room: HuddleRoom, el: HTMLButtonElement, agent?: string) 
   const y = Math.max(f.top + 64, Math.min(camera.height - f.bottom - 64, stage.top - camera.top + stage.height / 2 + row * 112));
   const mode = room.portalOf(agent ? agentPortalId(agent) : undefined)?.mode;
   const focus = () => el.focus({ preventScroll: true });
-  const owner = `[data-room="${CSS.escape(room.huddleId)}"]${agent ? `[data-agent="${CSS.escape(agent)}"]` : ":not([data-agent])"}`;
+  const owner = ownerOf(room, agent);
   const focusFace = (selector: string) => requestAnimationFrame(() =>
     document.querySelector<HTMLButtonElement>(selector + owner)?.focus({ preventScroll: true }));
   openContextMenu(b.left, b.bottom, [
-    { label: "Place on grid", hint: "Drag or use the arrow keys", action: () => {
+    { label: "Place on grid", hint: "Arrows move · + / − resize", action: () => {
       room.setPortal({ mode: "pin", ...toWorld(x, y) }, agent);
       focusFace(agent ? '[data-meeting-portal="agent"]' : '[data-meeting-portal="me"]');
     } },
@@ -149,17 +157,99 @@ export function PortalHandle({ room, agent }: { room: HuddleRoom; agent?: string
 type PortalDrag = {
   id: number; x: number; y: number; dx: number; dy: number;
   start: MeetingPortal | null;
-  source?: DOMRect;
+  corner?: string;
+  origin: HTMLElement | null;
+  bounds?: DOMRect;
+  seat?: HTMLElement | null;
+  held?: HTMLElement | null;
+  lift?: Spring2D;
 };
 
+const limitWidth = (width: number) => Math.max(PORTAL_WIDTH.min, Math.min(PORTAL_WIDTH.max, Math.round(width)));
+
+/** Pin size is measured on glass. Keep the opposite corner stationary at any Grid zoom. */
+function stretch(p: MeetingPortal, corner: string, dx: number, dy: number): MeetingPortal {
+  const before = p.width ?? PORTAL_WIDTH.initial;
+  const sign = corner === "se" ? 1 : -1;
+  // Project the drag onto the 3:2 diagonal.
+  const width = limitWidth(before + sign * (dx * 3 + dy * 2) * 3 / 13);
+  const delta = sign * (width - before) / camera.scale;
+  return { ...p, x: p.x + delta / 2, y: p.y + delta / 3, width };
+}
+
+type Gestures = React.ButtonHTMLAttributes<HTMLButtonElement>;
+
+function ResizeGrips({ label, handlers }: { label: string; handlers?: Gestures }) {
+  return (["se", "nw"] as const).map(corner =>
+    <button key={corner} type="button" className="meeting-resize" data-corner={corner} data-touch-own
+      role="slider" aria-label={`Resize ${label}${corner === "nw" ? " from top left" : ""}`} aria-valuemin={PORTAL_WIDTH.min} aria-valuemax={PORTAL_WIDTH.max}
+      aria-valuenow={PORTAL_WIDTH.initial} tabIndex={corner === "se" ? 0 : -1} disabled={!handlers}
+      data-tip="Resize · Drag or use the arrow keys" {...handlers}>
+      <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" aria-hidden>
+        <path d="M4 9V4h5m3 3v5H7M4 4l8 8" />
+      </svg>
+    </button>);
+}
+
+function overRoom(d: PortalDrag, x: number, y: number) {
+  const r = d.bounds;
+  return !!r && x >= r.left && x <= r.right && y >= r.top && y <= r.bottom;
+}
+
+// Re-grabbing a settling face takes over its spring. The pointer always owns the centre.
+const lifts = new WeakMap<HTMLElement, Spring2D>();
+
+function preview(d: PortalDrag, owner: string, x: number, y: number) {
+  if (!d.held) {
+    d.held = document.querySelector<HTMLElement>(`.meeting-floating${owner}:enabled`)?.parentElement;
+    if (!d.held) return;
+    d.seat = d.origin?.querySelector<HTMLElement>(".meeting-drag-handle" + owner)?.closest<HTMLElement>(".huddle-tile");
+    d.held.dataset.held = "";
+    const tile = d.held.querySelector<HTMLElement>(".meeting-portal")!;
+    const current = lifts.get(tile);
+    if (prefersReducedMotion()) current?.set(x, 1);
+    else if (current) {
+      current.set(d.x, current.y.value);
+      d.lift = current;
+    } else {
+      const lift = new Spring2D(d.x, 1, presets.drag);
+      lift.onChange((at, scale) => {
+        tile.style.transform = scale === 1 && at === lift.x.goal ? "" : `scale(${scale}) rotate(${dragLean(lift.x.goal - at)}deg)`;
+      });
+      lifts.set(tile, lift);
+      d.lift = lift;
+    }
+  }
+  const dock = overRoom(d, x, y);
+  d.origin?.toggleAttribute("data-portal-drop", dock);
+  d.seat?.toggleAttribute("data-portal-seat", dock);
+  d.held.toggleAttribute("data-docking", dock);
+  d.lift?.to(x, dock ? 0.82 : 1.025);
+}
+
+function release(d: PortalDrag) {
+  d.origin?.removeAttribute("data-portal-drop");
+  d.seat?.removeAttribute("data-portal-seat");
+  d.held?.removeAttribute("data-docking");
+  d.held?.removeAttribute("data-held");
+  d.lift?.to(d.lift.x.goal, 1);
+}
+
 /** A new portal centres on the pointer. A pinned one keeps its original grab point. */
-function usePortalDrag(room: HuddleRoom, from: "tile" | "pin" | null, agent?: string): React.ButtonHTMLAttributes<HTMLButtonElement> {
+function usePortalDrag(room: HuddleRoom, from: "tile" | "pin" | null, agent?: string): Gestures {
   const drag = useRef<PortalDrag | null>(null);
   const moved = useRef(false);
+  useLayoutEffect(() => () => {
+    if (drag.current) release(drag.current);
+    drag.current = null;
+  }, [room, from]);
   const cancel = () => {
     const d = drag.current;
     drag.current = null;
-    if (d && moved.current) room.setPortal(d.start, agent);
+    if (d && moved.current) {
+      release(d);
+      room.setPortal(d.start, agent);
+    }
   };
   if (!from) return {};
   return {
@@ -171,40 +261,77 @@ function usePortalDrag(room: HuddleRoom, from: "tile" | "pin" | null, agent?: st
       e.currentTarget.focus({ preventScroll: true });
       e.currentTarget.setPointerCapture(e.pointerId);
       moved.current = false;
+      const origin = document.querySelector<HTMLElement>(`[data-panel-id="${CSS.escape(room.huddleId)}"] .meeting-stack`);
       drag.current = {
         id: e.pointerId, x: e.clientX, y: e.clientY, start,
         dx: pos ? e.clientX - camera.left - camera.x - pos.x * camera.scale : 0,
         dy: pos ? e.clientY - camera.top - camera.y - pos.y * camera.scale : 0,
-        source: from === "tile" ? e.currentTarget.closest(".huddle-body")?.getBoundingClientRect() : undefined,
+        corner: e.currentTarget.dataset.corner,
+        origin, bounds: origin?.getBoundingClientRect(),
       };
     },
     onPointerMove(e) {
       const d = drag.current;
       if (!d || d.id !== e.pointerId) return;
-      if (!moved.current && Math.hypot(e.clientX - d.x, e.clientY - d.y) < 4) return;
+      const dx = e.clientX - d.x, dy = e.clientY - d.y;
+      if (!moved.current && Math.hypot(dx, dy) < 4) return;
       moved.current = true;
-      room.setPortal({ mode: "pin", ...toWorld(e.clientX - camera.left - d.dx, e.clientY - camera.top - d.dy) }, agent);
+      if (d.corner && d.start) return room.setPortal(stretch(d.start, d.corner, dx, dy), agent);
+      room.setPortal({ mode: "pin", ...toWorld(e.clientX - camera.left - d.dx, e.clientY - camera.top - d.dy), width: d.start?.width }, agent);
+      preview(d, ownerOf(room, agent), e.clientX, e.clientY);
     },
     onPointerUp(e) {
       const d = drag.current;
       if (!d || d.id !== e.pointerId) return;
-      const r = d.source;
       const f = floorInsets();
       const x = e.clientX - camera.left, y = e.clientY - camera.top;
-      const inside = r && e.clientX >= r.left && e.clientX <= r.right && e.clientY >= r.top && e.clientY <= r.bottom;
-      if (inside || x < f.left || x > camera.width - f.right || y < f.top || y > camera.height - f.bottom) cancel();
-      else drag.current = null;
+      if (!d.corner && (x < f.left || x > camera.width - f.right || y < f.top || y > camera.height - f.bottom)) return cancel();
+      drag.current = null;
+      if (!moved.current || d.corner) return;
+      release(d);
+      d.bounds = d.origin?.getBoundingClientRect();
+      if (overRoom(d, e.clientX, e.clientY)) {
+        room.setPortal(null, agent);
+        d.origin?.querySelector<HTMLButtonElement>(".meeting-drag-handle" + ownerOf(room, agent))?.focus({ preventScroll: true });
+      }
     },
     onLostPointerCapture: cancel,
     onPointerCancel: cancel,
     onKeyDown(e) {
-      if (e.key !== "Escape" || !drag.current) return;
-      e.stopPropagation();
-      e.preventDefault();
-      cancel();
+      if (e.key === "Escape" && drag.current) {
+        e.stopPropagation();
+        e.preventDefault();
+        cancel();
+        return;
+      }
+      if (from !== "pin" || e.ctrlKey || e.metaKey || e.altKey) return;
+      const p = room.portalOf(agent ? agentPortalId(agent) : undefined);
+      if (!p || drag.current) return;
+      const step = e.shiftKey ? 32 : 8;
+      const width = p.width ?? PORTAL_WIDTH.initial;
+      const more = e.key === "+" || e.key === "=";
+      const less = e.key === "-" || e.key === "_";
+      if (more || less || e.currentTarget.dataset.corner) {
+        let next: number;
+        if (more || e.key === "ArrowRight" || e.key === "ArrowUp") next = width + step;
+        else if (less || e.key === "ArrowLeft" || e.key === "ArrowDown") next = width - step;
+        else if (e.key === "Home") next = PORTAL_WIDTH.min;
+        else if (e.key === "End") next = PORTAL_WIDTH.max;
+        else return;
+        e.preventDefault();
+        e.stopPropagation();
+        room.setPortal({ ...p, width: limitWidth(next) }, agent);
+      } else if (e.key.startsWith("Arrow")) {
+        e.preventDefault();
+        e.stopPropagation();
+        const dist = step / camera.scale;
+        const x = p.x + (e.key === "ArrowRight" ? dist : e.key === "ArrowLeft" ? -dist : 0);
+        const y = p.y + (e.key === "ArrowDown" ? dist : e.key === "ArrowUp" ? -dist : 0);
+        room.setPortal({ ...p, x, y }, agent);
+      }
     },
     onClick(e) {
-      if (!e.detail || !moved.current) placementMenu(room, e.currentTarget, agent);
+      if (!e.currentTarget.dataset.corner && (!e.detail || !moved.current)) placementMenu(room, e.currentTarget, agent);
     },
   };
 }
@@ -240,17 +367,24 @@ export function findPortal(room: HuddleRoom, id: string) {
 }
 
 function FloatingFace({ room, id, mode, face, canMove = face.self }: { room: HuddleRoom; id: string; mode: Mode; face: Face; canMove?: boolean }) {
-  const ref = useRef<HTMLButtonElement>(null);
+  const ref = useRef<HTMLDivElement>(null);
   const movable = canMove && mode === "pin";
   const agent = face.agent ? face.name : undefined;
   const handlers = usePortalDrag(room, movable ? "pin" : null, agent);
   useLayoutEffect(() => {
     const el = ref.current!;
     const viewport = el.closest(".grid-viewport")!;
+    const grips = el.querySelectorAll<HTMLElement>(".meeting-resize");
+    let width = 0;
     let pointer: { x: number; y: number } | null = null;
     const draw = () => {
       const p = room.portalOf(id);
       if (!p) return;
+      if (mode === "pin" && width !== (p.width ?? PORTAL_WIDTH.initial)) {
+        width = p.width ?? PORTAL_WIDTH.initial;
+        el.style.setProperty("--portal-width", `${width}px`);
+        grips.forEach(grip => grip.setAttribute("aria-valuenow", String(width)));
+      }
       let offset = "translate(-50%, -50%)";
       if (mode === "follow") {
         const f = floorInsets();
@@ -282,28 +416,20 @@ function FloatingFace({ room, id, mode, face, canMove = face.self }: { room: Hud
       viewport.removeEventListener("pointermove", move, true);
       viewport.removeEventListener("pointerleave", leave);
     };
-  }, [room, id, mode, face.self]);
+  }, [room, id, mode, face.self, movable]);
 
   return (
-    <button ref={ref} type="button" className="meeting-floating" data-meeting-portal={agent ? "agent" : face.self ? "me" : "peer"} data-mode={mode}
-      data-room={room.huddleId} data-portal-id={id} data-agent={agent} data-touch-own disabled={!movable}
-      onAnimationEnd={(e) => { if (e.animationName === "meeting-found") delete e.currentTarget.dataset.found; }}
-      aria-label={movable ? agent ? `Move ${agent} on the grid` : "Move my pinned portal" : face.name}
-      data-tip={movable ? "Drag or use the arrow keys to move · Click for options" : undefined}
-      {...handlers}
-      onKeyDown={(e) => {
-        handlers.onKeyDown?.(e);
-        const p = room.portalOf(id);
-        if (!p || !movable || !e.key.startsWith("Arrow")) return;
-        e.preventDefault();
-        e.stopPropagation();
-        const step = (e.shiftKey ? 32 : 8) / camera.scale;
-        const x = p.x + (e.key === "ArrowRight" ? step : e.key === "ArrowLeft" ? -step : 0);
-        const y = p.y + (e.key === "ArrowDown" ? step : e.key === "ArrowUp" ? -step : 0);
-        room.setPortal({ mode, x, y }, agent);
-      }}>
-      <PortalFace mode={mode} face={face} />
-    </button>
+    <div className="meeting-flight" ref={ref}>
+      <button type="button" className="meeting-floating" data-meeting-portal={agent ? "agent" : face.self ? "me" : "peer"} data-mode={mode}
+        data-room={room.huddleId} data-portal-id={id} data-agent={agent} data-touch-own disabled={!movable}
+        onAnimationEnd={(e) => { if (e.animationName === "meeting-found") delete e.currentTarget.dataset.found; }}
+        aria-label={movable ? agent ? `Move ${agent} on the grid` : "Move my pinned portal" : face.name}
+        data-tip={movable ? "Drag or use arrows to move · + / − resize · Drop on the huddle to return" : undefined}
+        {...handlers}>
+        <PortalFace mode={mode} face={face} />
+      </button>
+      {movable && <ResizeGrips label={agent ?? "my portal"} handlers={handlers} />}
+    </div>
   );
 }
 

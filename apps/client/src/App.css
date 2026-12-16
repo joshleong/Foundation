@@ -99,7 +99,8 @@ body.resizing-v {
 
 .section-card {
   position: absolute;
-  background: color-mix(in srgb, var(--color-raise) 72%, transparent);
+  /* Keep the section's paper tone opaque so the grid's dots stop at its edge. */
+  background: color-mix(in srgb, var(--color-raise) 72%, var(--color-void));
   /* a section's line is the face's hairline (2026-12-08, Josh: "make the section lines a little more subtle and
      clean"), and its one soft shadow. --sec-rim is its carrier's rim (below, with its head) */
   border: 1px solid var(--face-line);
@@ -108,7 +109,7 @@ body.resizing-v {
     0 0 0 var(--sec-rim, 0px) var(--carrier),
     0 10px 30px color-mix(in srgb, var(--color-frost) 5%, transparent);
   /* geometry settles; border and shadow change at once — a 0.3 s box-shadow
-     transition repainted the whole (huge, translucent) section every frame and
+     transition repainted the whole (huge) section every frame and
      read as flicker on select. The selection ring fades on ::after instead. */
   transition:
     left 0.5s var(--ease-settle),
@@ -781,7 +782,7 @@ body.is-connecting .sec-face-tools,
   outline-offset: 1px;
 }
 
-/* nested grid inside a section: scrollable content plane with its own dots */
+/* The section clips its content plane. Only the grid underneath draws dots. */
 .section-body {
   position: absolute;
   inset: 42px 0 0 0;
@@ -791,8 +792,6 @@ body.is-connecting .sec-face-tools,
      flow off its place). The flow's own scroll is components/FlowScroll.tsx */
   overflow: clip;
   border-radius: 0 0 var(--radius-pane) var(--radius-pane);
-  background-image: radial-gradient(circle, color-mix(in srgb, var(--color-frost) 13%, transparent) 1.1px, transparent 1.4px);
-  background-size: 28px 28px;
 }
 
 /* A section that is a grid of sections draws that grid in miniature in its
@@ -809,10 +808,6 @@ body.is-connecting .sec-face-tools,
 }
 .section-card.is-mini .section-header {
   cursor: zoom-in;
-}
-.section-card.is-grid > .section-body {
-  /* the inner sections carry the dots; between them, the section's paper is plain */
-  background-image: none;
 }
 
 .section-content {
@@ -5081,8 +5076,7 @@ body.is-connecting :is(.table-card, .map-card) {
 .section-content {
   z-index: 1;
 }
-/* a table on the paper: no card under it (no fill, edge, corner or shadow); the section's dots show through
-   its cells, and only its rules are drawn */
+/* A table on the paper draws just its rules. */
 .table-anchor.is-pinned .table-card {
   background: transparent;
   border: 0;
@@ -5440,7 +5434,7 @@ input.frame-title.frame-rename {
 }
 /* Where a carried card can dock (components/DockGuides.tsx, lib/dockGuide.ts): each place drawn the size the card
    would be there, a dashed outline on a faint wash; the one under the pointer is the pulse, filled a little, its
-   name showing. While they show, the section's dots are stronger, so the places read against the paper. */
+   name showing. */
 .dock-guides {
   position: absolute;
   left: 0;
@@ -5474,9 +5468,6 @@ input.frame-title.frame-rename {
 .dock-guide.is-over .dock-guide-name {
   opacity: 1;
   box-shadow: 0 0 0 1px var(--color-pulse);
-}
-.section-body:has(> .section-content.is-docking) {
-  background-image: radial-gradient(circle, color-mix(in srgb, var(--color-frost) 34%, transparent) 1.3px, transparent 1.6px);
 }
 
 /* A file in the air over the window (lib/fileDrag.ts): every frame stands down from the pointer, so a section that

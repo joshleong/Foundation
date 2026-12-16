@@ -235,6 +235,19 @@ test("grid portals move only as their owner, clear on leaving, and reach just th
   assert.deepEqual(positions(connect(t, board)), []);
 });
 
+test("only pins have a width and a late join sees the last valid size", (t) => {
+  const board = grid();
+  const a = connect(t, board);
+  const b = connect(t, board, ben);
+  const pin = { mode: "pin", x: 20, y: 30 };
+  const positions = (peer: ReturnType<typeof connect>) => peer.messages.filter((m) => m.t === "portal");
+  for (const width of [120, 240, 480]) a.send({ t: "portal", position: { ...pin, width, height: 900 } });
+  for (const width of [119, 481, 128.5, "128", null]) a.send({ t: "portal", position: { ...pin, width } });
+  a.send({ t: "portal", position: { ...pin, mode: "follow", width: 240 } });
+  assert.deepEqual(positions(b), [120, 240, 480].map(width => ({ t: "portal", id: a.id, position: { ...pin, width } })));
+  assert.deepEqual(positions(connect(t, board)), positions(b).slice(-1));
+});
+
 test("a joined editor can move a seated agent, with bounded updates and no pin after dismissal", async (t) => {
   const { run } = await import("../src/db.ts");
   const board = grid();

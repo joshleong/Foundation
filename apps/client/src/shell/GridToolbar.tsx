@@ -93,11 +93,16 @@ export function ToolStrip({ here, place, placeKey = place, bar, favs, viewer, ad
   const [slots, setSlots] = useState(1);
   useLayoutEffect(() => {
     const pill = strip.current!;
-    const hud = pill.parentElement!;
+    const hud = pill.closest<HTMLElement>(".hud")!;
     const left = hud.querySelector<HTMLElement>(".hud-left")!;
     const right = hud.querySelector<HTMLElement>(".hud-right")!;
+    const dock = pill.closest<HTMLElement>(".tool-dock");
     const measure = () => {
-      const room = hud.clientWidth - left.offsetWidth - right.offsetWidth - 2 * parseFloat(getComputedStyle(hud).columnGap);
+      const gap = parseFloat(getComputedStyle(hud).columnGap);
+      const available = hud.clientWidth - left.offsetWidth - right.offsetWidth - 2 * gap;
+      // Width of the extension only. Folding tools cannot change its allocation.
+      if (dock) dock.style.setProperty("--tool-room", Math.max(0, available) + "px");
+      const room = available - (dock ? dock.offsetWidth - pill.offsetWidth : 0);
       const style = getComputedStyle(pill);
       const step = pill.querySelector<HTMLElement>(".tool-btn")!.offsetWidth + parseFloat(style.columnGap);
       // Allow the tray, both dividers and the pill's own padding. The count is independent of which tools folded.
@@ -105,7 +110,7 @@ export function ToolStrip({ here, place, placeKey = place, bar, favs, viewer, ad
       setSlots(Math.max(1, Math.floor((room - chrome) / step)));
     };
     const ro = new ResizeObserver(measure);
-    for (const el of [hud, left, right]) ro.observe(el);
+    for (const el of [hud, left, right, dock, pill]) if (el) ro.observe(el);
     measure();
     return () => ro.disconnect();
   }, []);

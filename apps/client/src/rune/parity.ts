@@ -28,7 +28,7 @@ export const PARITY: ParityGroup[] = [
   {
     name: "The grid",
     rows: [
-      { what: "Paper: grain, dot grid, the light that follows the pointer, vignette, night", status: "same", note: "The web paper's own shader, drawn inside Rune's frame (its canvas can't be see-through on the web); a section's dots too" },
+      { what: "Paper: grain, dot grid, the light that follows the pointer, vignette, night", status: "same", note: "The grid draws one field of dots. Section paper is solid." },
       { what: "Camera: pan, wheel, pinch, throw, zoom keys, framing (0, F, arrows), double-click zoom", status: "same", note: "One camera for both engines: the same springs and the same code" },
       { what: "The floor: cards cut clean at a pane's edge and under the top bar", status: "partial", note: "The edge moves at once when a pane opens; the web's glides 0.42 s" },
       { what: "Grid frame, track labels", status: "same" },
