@@ -1762,6 +1762,10 @@ body.is-dragging-hit * {
 /* A card carried out of its section (lib/carry.ts): a copy of it in screen
    space, lifted a little and leaning into the move, the card itself hidden
    where it was until it lands. Over a space's tab it shrinks toward it. */
+/* Card handles capture the pointer. Keep their cursor local as the card
+   crosses sections. Collection tiles and cell pictures use window listeners. */
+.is-carried,
+.is-carried *,
 body.is-carrying,
 body.is-carrying * {
   cursor: grabbing !important;

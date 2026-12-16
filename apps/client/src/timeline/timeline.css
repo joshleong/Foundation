@@ -977,16 +977,17 @@ b.is-agent,
   .tl-body:has(.tl-meeting-player) {
     grid-template-columns: minmax(0, 1fr);
   }
-  .tl-band .tl-moment:has(.tl-meeting-card) {
+  /* Combining :has() with a descendant :not() made Edge restyle the whole grid even with the timeline closed. */
+  .tl-band .tl-moment.has-meeting {
     display: flex;
     border: 0;
     padding: 0;
   }
-  .tl-band .tl-moment:has(.tl-meeting-card) .tl-moment-head,
-  .tl-band .tl-body:not(.is-filtered) .tl-moment:has(.tl-meeting-card) .tl-moment-list > :not(.tl-meeting-card) {
+  .tl-band .tl-moment.has-meeting .tl-moment-head,
+  .tl-band .tl-body:not(.is-filtered) .tl-moment.has-meeting .tl-moment-list > :not(.tl-meeting-card) {
     display: none;
   }
-  .tl-moment:has(.tl-meeting-card) .tl-moment-list {
+  .tl-moment.has-meeting .tl-moment-list {
     max-height: 76px;
   }
   .tl-meeting-player {

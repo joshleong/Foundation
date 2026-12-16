@@ -1,7 +1,7 @@
 import { expect, test } from "@playwright/test";
-import { CLIENT } from "./helpers";
+import { CLIENT, person } from "./helpers";
 
-const shots = "../../docs/evidence/2026-12-15_meeting-work/";
+const shots = process.env.TIMELINE_SHOTS ?? "../../docs/evidence/2026-12-15_meeting-work/";
 
 for (const scheme of ["light", "dark"] as const) {
   test("Meeting replay stays in the Grid timeline and follows both scrubbers in " + scheme, async ({ page }) => {
@@ -50,3 +50,43 @@ for (const scheme of ["light", "dark"] as const) {
     await expect(band.locator("[data-tl-play]")).toHaveAccessibleName("Play");
   });
 }
+
+test("a narrow timeline keeps the latest Huddle at Now and shows messages when filtered", async ({ browser }) => {
+  const { context, page } = await person(browser, "Kai West", "kai-moment@normal.dev", "company");
+  try {
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await page.route("**/api/boards/*/timeline?*", async route => {
+      const url = new URL(route.request().url());
+      const board = url.pathname.split("/")[3];
+      const now = Date.now();
+      const shared = { board, section: null, actor: { kind: "person", name: "Kai West" } };
+      const events = [
+        { ...shared, id: "one", kind: "huddle", at: now - 60_000, end: now - 3000, text: "Reviewed the model",
+          ref: { type: "huddle", id: "session" }, data: { name: "Review", startedAt: now - 60_000, endedAt: now - 3000 } },
+        { ...shared, id: "two", kind: "chat.message", at: now - 1000, text: "shared an update",
+          ref: { type: "chat", id: "msg", within: "work" }, data: { channelName: "#work", seq: 1, body: "Ready" } },
+      ];
+      await route.fulfill({ json: { board, section: null, from: Number(url.searchParams.get("from")),
+        to: now, start: now - 240_000, now, events, density: [], sections: [] } });
+    });
+    await page.keyboard.press("h");
+    const band = page.locator("[data-tl-band]");
+    const message = band.locator(".tl-message");
+    const replay = band.locator("[data-meeting-replay]");
+    const filter = band.locator("[data-tl-filter]");
+    await expect(message).toBeVisible();
+    await expect(replay).toBeVisible();
+    await band.evaluate(el => { el.style.width = "368px"; });
+    await expect(message).toBeHidden();
+    await expect(replay).toBeVisible();
+    await filter.selectOption("chat");
+    await expect(message).toBeVisible();
+    await expect(replay).toBeVisible();
+    await filter.selectOption({ label: "#work" });
+    await expect(message).toBeVisible();
+    await expect(replay).toHaveCount(0);
+    await expect(band.locator(".tl-moment-head")).toBeVisible();
+  } finally {
+    await context.close();
+  }
+});

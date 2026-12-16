@@ -19,7 +19,7 @@ import { test, expect, type Locator, type Page } from "@playwright/test";
 import { mkdirSync } from "node:fs";
 import { CLIENT, frame, noteMenuPick, person, settle, waitLive } from "./helpers";
 
-const SHOTS = "../../docs/evidence/2026-12-14_section-modes";
+const SHOTS = process.env.SECTION_MODE_SHOTS ?? "../../docs/evidence/2026-12-14_section-modes";
 let ada: Page;
 let close: Page;
 let A = "";
@@ -338,7 +338,14 @@ test("between sections in different modes, the landing is drawn in the section a
   // Free (B) into Flow (A): its slot
   let moving = (await notesIn(ada, B))[0];
   const second = (await body(ada, (await wrapped(ada, A))[1].id).boundingBox())!;
+  await ada.evaluate(() => document.addEventListener("gotpointercapture", e => {
+    (e.target as HTMLElement).dataset.heldPointer = String(e.pointerId);
+  }, { once: true }));
   await lift(ada, moving.id, { x: second.x + 4, y: second.y + 4 });
+  const held = ada.locator(".is-carried [data-held-pointer]");
+  await expect(held).toHaveCSS("cursor", "grabbing");
+  expect(await held.evaluate(el => el.hasPointerCapture(Number(el.dataset.heldPointer)))).toBe(true);
+  await expect(card(ada, A)).not.toHaveCSS("cursor", "grabbing");
   let landing = card(ada, A).locator("[data-flow-carry]");
   await expect(landing).toHaveCount(1);
   expect(await H(ada, (h) => h.getState().flowCarry?.kind, null)).toBe("slot");
@@ -346,6 +353,7 @@ test("between sections in different modes, the landing is drawn in the section a
   await ada.screenshot({ path: `${SHOTS}/${"10_free-into-flow-held-night"}.png`, clip: { x: 200, y: 60, width: 1040, height: 760 } });
   await ada.mouse.up();
   await settle(ada, 1000);
+  await expect(ada.locator(".is-carried, .carry-ghost")).toHaveCount(0);
   expect((await notesIn(ada, A)).some((n) => n.id === moving.id)).toBe(true);
   expect(near((await body(ada, moving.id).boundingBox())!, shown, 3)).toBe(true);
 

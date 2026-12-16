@@ -125,7 +125,7 @@ export function startCarry(id: string, anchor: HTMLElement, card: HTMLElement, c
       v.currentTime = vids[i]?.currentTime ?? 0;
     });
     document.body.appendChild(g);
-    document.body.classList.add("is-carrying");
+    document.body.classList.add("is-carrying-card");
     anchor.classList.add("is-carried");
     const follow = new Spring2D(r.left, r.top, presets.drag);
     spring = follow;
@@ -145,7 +145,7 @@ export function startCarry(id: string, anchor: HTMLElement, card: HTMLElement, c
     spring = null;
     ghost?.remove();
     ghost = null;
-    document.body.classList.remove("is-carrying");
+    document.body.classList.remove("is-carrying-card");
   };
 
   const show = (t: Target) => {

@@ -1862,8 +1862,8 @@
       "kind": "plan",
       "milestone": "polish",
       "area": "perf",
-      "status": "backlog",
-      "body": "About 5 % of frames drop to 30 fps with live apps on screen in headless Chromium. Measure on the Mac and Windows GPUs, then choose: a still in their place while the camera moves, or live.",
+      "status": "review",
+      "body": "About 5 % of frames drop to 30 fps with live apps on screen in headless Chromium. Measure on the Mac and Windows GPUs, then choose: a still in their place while the camera moves, or live. Windows checks on December 16 keep the pages live. Drag and keyboard framing now meet budget. Panning over live pages still reaches 33.3 ms p95. Mac verification is open. See docs/evidence/2026-12-16_grid-frames/README.md.",
       "issue": 70
     },
     {

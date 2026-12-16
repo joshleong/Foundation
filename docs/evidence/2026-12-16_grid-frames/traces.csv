@@ -1,0 +1,11 @@
+run,gesture,long,large,peak,html
+baseline,drag,22,19,11670,19
+baseline,framing,10,9,11571,9
+timeline,drag,18,3,11669,0
+timeline,framing,13,0,4580,0
+machine,drag,22,4,11668,0
+machine,framing,17,0,1125,0
+machine+timeline,drag,23,4,11668,0
+machine+timeline,framing,12,0,486,0
+final,drag,21,0,1152,0
+final,framing,16,0,487,0

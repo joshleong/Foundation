@@ -2065,8 +2065,9 @@
 }
 
 /* ---------- a machine in a window of its own (machine.html) ---------- */
-html:has(.machine-window),
-html:has(.machine-window) body {
+/* The page is known at entry. A :has() on html made unrelated Grid gestures restyle every card. */
+html.machine-page,
+html.machine-page body {
   margin: 0;
   height: 100%;
   background: var(--color-void);

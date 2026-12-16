@@ -93,8 +93,9 @@ export function Moment({ tl, seek, filter = "", compact = false, onReplay }: { t
   const remote = useMemo(() => filter && filter !== "chat" ? [] : remoteChats(doc ? [...boardMaps(doc).objects.values()] : null, tl.sectionId && !tl.childName ? tl.sectionId : null), [doc, tl.player?.version, tl.sectionId, tl.childName, filter]); // eslint-disable-line react-hooks/exhaustive-deps
   const gone = useMemo(() => (doc && !filter ? goneAt(doc, tl.slice?.sections ?? []) : []), [doc, tl.player?.version, tl.slice, filter]); // eslint-disable-line react-hooks/exhaustive-deps
   const nothing = !m.said.length && !m.notes.length && !remote.length && !activity.length;
+  const hasMeeting = onReplay && m.said.some((s) => replayable(s.event));
   return (
-    <section className={`tl-moment${compact ? " is-compact" : ""}`} aria-label="Around this moment" data-tl-moment={tl.key}>
+    <section className={`tl-moment${compact ? " is-compact" : ""}${hasMeeting ? " has-meeting" : ""}`} aria-label="Around this moment" data-tl-moment={tl.key}>
       <header className="tl-moment-head">
         <span className="tl-eyebrow">{tl.saved ? "Saved Huddles" : tl.head.t === null ? "Lately" : "Around then"}</span>
         <span className="tl-moment-when">{whenWords(tl.head.t)}</span>
