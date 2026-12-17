@@ -54,11 +54,13 @@ let rows: BoardRow[] = (() => {
 })();
 const subs = new Set<() => void>();
 const emit = () => subs.forEach((f) => f());
+let revision = 0;
 
 export function grids(): BoardRow[] {
   return rows;
 }
 export function setGrids(next: BoardRow[]) {
+  revision++;
   rows = next;
   try {
     localStorage.setItem(KEY, JSON.stringify(next));
@@ -76,9 +78,12 @@ export function useGrids(): BoardRow[] {
 }
 
 export async function loadGrids() {
+  const read = ++revision;
   try {
-    const r = await api<{ boards: BoardRow[] }>("/api/boards");
-    setGrids(r.boards);
+    const r = await api<{ boards: BoardRow[] }>("/api/boards", { cache: "no-store", signal: AbortSignal.timeout(10_000) });
+    // Ignore replies overtaken by a move or a newer read. Retain the list
+    // identity on an unchanged poll so the side menu doesn't reflow.
+    if (read === revision && JSON.stringify(rows) !== JSON.stringify(r.boards)) setGrids(r.boards);
   } catch { /* offline: the device's list stands */ }
 }
 

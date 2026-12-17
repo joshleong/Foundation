@@ -121,12 +121,35 @@ export function Shell({ user, route, titleActive = true }: { user: UserInfo; rou
     };
   }, [user]); // eslint-disable-line react-hooks/exhaustive-deps
 
+  // Other clients don't send this window a foundation:boards event. Catch up on
+  // return, and while Today is visible, without switching the open board.
+  const onToday = TODAY_LIVE && place.kind === "today";
   useEffect(() => {
-    const load = () => void loadGrids();
+    if (!board?.boardId) return;
+    let timer: number | undefined;
+    const load = () => {
+      clearTimeout(timer);
+      void loadGrids();
+      if (onToday && !document.hidden) timer = window.setTimeout(load, 30_000);
+    };
+    const resume = () => {
+      clearTimeout(timer);
+      // Bringing a window forward can fire both visibilitychange and focus.
+      if (!document.hidden) timer = window.setTimeout(load, 150);
+    };
     load();
     window.addEventListener("foundation:boards", load);
-    return () => window.removeEventListener("foundation:boards", load);
-  }, [board?.boardId]);
+    if (!FLOWFORM) {
+      window.addEventListener("focus", resume);
+      document.addEventListener("visibilitychange", resume);
+    }
+    return () => {
+      clearTimeout(timer);
+      window.removeEventListener("foundation:boards", load);
+      window.removeEventListener("focus", resume);
+      document.removeEventListener("visibilitychange", resume);
+    };
+  }, [board?.boardId, onToday]);
 
   // Settings → Plan / Design language: Foundation's own grid takes the canvas (the server makes it the first
   // time), and the grid that was open comes back when the tab is left. It gets no tab and isn't remembered.

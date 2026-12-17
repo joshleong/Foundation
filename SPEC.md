@@ -1802,6 +1802,8 @@ An app can also publish `/.well-known/foundation.json` (`{name, description, mcp
 
 ## 3. Feature status
 
+**All Grids on a second computer (2026-12-17, #405, Review).** Foundation refreshes the list when the window returns to the foreground and every 30 seconds while Today is visible. Another client can import a Grid without interrupting an open Grid or a rename. [Two-client check](docs/evidence/2026-12-17_grid-list-refresh/).
+
 **Shared Grid history and offline edits (2026-12-17, #404, Review).** The selected Foundation server holds the live Grid. The shared Rust server keeps a replayable edit history with each Grid and shows saved Huddles beside the edits. Open the same Grid on another computer to pick up the saved work. On reconnect the client checks the account, role and Grid version before merging offline changes. An admin can [preview and transfer a local Grid](docs/shared-grids.md) with its referenced files and recorded edits, including media used only in the past. No real data was transferred. [Day and night, fresh account, transfer and reconnect checks](docs/evidence/2026-12-17_shared-grid-history/).
 
 **Finding and calling Council members (2026-12-17, #330 and #377, Review).** [Council and Huddle checks](docs/evidence/2026-12-17_council-huddle/). The shared Grid Council shows Grid and section members in one place. An existing name leads to its profile. The creation form previews a portrait and illustrates provider and role choices. Huddles use animated silhouettes, a plus per person or agent, optional live UTC offsets and public activity labels. With `gridHuddleCouncilSections`, a shared Huddle can call a named member of another live section on this Grid. The invitation keeps the original seat ID. Only the meeting section supplies Grid context and receives requested cards. On the packaged desktop, inviting a member can start explicitly registered offline models. If local speech is still starting, the invitation retries within its existing time limit. Asking which notes are here reads the current section’s note card titles and groups repeated names. See [setup](docs/grid-meetings.md#shared-council-and-review-history).
@@ -2279,6 +2281,8 @@ Every integration is off until its key exists; the server always starts. Copy `.
 ---
 
 ## 7. Known issues
+
+**Shared Grid list (2026-12-17, #405).** While working continuously in an open Grid, a new Grid on another computer appears on return to the window or the next visit to Today. The list uses the last successful read while offline. Board contents continue to sync separately.
 
 **Device history (2026-12-16, #377).** A previous unsaved call has no recoverable audio or video. Where the portal retained an end time the timeline can show that marker. The private take belongs to this desktop or browser profile, signed-in editor and Grid epoch. Recording ends on Grid change or the 512 MB limit. Storage loss or a crash can leave only the last checkpoint. Watchers, private rooms, ChatForm channels and other participants’ media are excluded. The .frt export includes the entire Grid document and edits and omits audio and video. Only document mutations and selected Huddle events can be reconstructed. Transient interface actions, outside services and uncommitted tool attempts are outside this history. Compact replay can move a pin beside a face to keep both visible when space allows. The export retains recorded coordinates.
 

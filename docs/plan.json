@@ -4200,6 +4200,16 @@
       "body": "Two simultaneous imports of the same CAD revision can produce a Windows rename error or duplicate archive entries. Publish the bytes once and preserve the existing per-board and chat access rules. Verify concurrent retries, separate boards and cleanup of unfinished writes.",
       "status": "review",
       "issue": 400
+    },
+    {
+      "id": "shared-grid-index-freshness",
+      "title": "Show Grids created on another computer in All Grids",
+      "kind": "bug",
+      "milestone": "polish",
+      "area": "shell",
+      "body": "When a teammate imports a Grid, a person on Today should see it in All Grids without reloading the app. Check the list on return to the window as well. Keep the current Grid, ordering and unsaved work intact. Verify with a second client.",
+      "status": "review",
+      "issue": 405
     }
   ]
 }
