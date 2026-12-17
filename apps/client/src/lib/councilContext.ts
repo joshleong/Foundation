@@ -99,6 +99,8 @@ function inventoryRequest(question: string) {
   const item = /^(?:list|read(?: out)?|name|what are|which are) (?:the )?(?:names of the )?(.+)$/.exec(q)?.[1]
     ?? /^(?:what|which) (.+) (?:are(?: there)?|do we have|can you see)$/.exec(q)?.[1];
   if (!item) return;
+  // "Read the notes" asks for their contents. Only a list or a request for names is a title lookup.
+  if (/^note (?:titles|names)$/.test(item) || (item === "notes" && !/^read (?:out )?(?:the )?notes$/.test(q))) return "note";
   if (/^(?:tables|table names|sheets|spreadsheets)$/.test(item)) return "table";
   if (/^(?:cad )?(?:drawings|drawing (?:cards|names|files))$/.test(item)) return "drawing card";
   if (/^cad models?$/.test(item)) return "CAD model";
@@ -124,7 +126,10 @@ function inventory(doc: Y.Doc, section: string, kind: NonNullable<ReturnType<typ
   let omitted = false;
   for (const [id, obj] of boardMaps(doc).objects) {
     if (!obj || obj.sectionId !== section || obj.id !== id) continue;
-    if (kind === "table") {
+    if (kind === "note") {
+      // Pages belong to another board. Margin titles are excerpts of the comment itself.
+      if (obj.kind !== "note" || obj.ref || obj.line || obj.about || obj.placeholder) continue;
+    } else if (kind === "table") {
       if (obj.kind !== "table") continue;
     } else {
       if (obj.kind !== "panel" || obj.panel !== "file" || obj.home === "chat" || typeof obj.name !== "string" ||
@@ -142,6 +147,16 @@ function inventory(doc: Y.Doc, section: string, kind: NonNullable<ReturnType<typ
   if (!names.length) return omitted ? `I can’t read the ${kind} names here.` : `I don’t see any ${kind}s in this section.`;
   if (!omitted && names.length === 1) return `I see one ${kind} in this section, ${names[0]}.`;
   names.sort((a, b) => a.localeCompare(b));
+  if (kind === "note" && !omitted) {
+    // Agent reviews often share a title. Count the cards, then speak each distinct name once.
+    const counts = new Map<string, number>();
+    for (const name of names) counts.set(name, (counts.get(name) ?? 0) + 1);
+    const summary = `I see ${names.length} notes in this section`;
+    if (counts.size === 1) return `${summary}, ${names.length === 2 ? "both" : "all"} named ${names[0]}.`;
+    const labels = Array.from(counts, ([name, n]) => n > 1 ? `${n} named ${name}` : name);
+    const answer = `${summary}. ${labels.slice(0, -1).join(", ")} and ${labels[labels.length - 1]}.`;
+    if (answer.length <= 500) return answer;
+  }
   // Leave room for the qualification within the 500-character voice limit.
   while (names.join(", ").length > 400) { names.pop(); omitted = true; }
   return `I see these ${kind}s in this section. ${names.join(", ")}.` + (omitted ? " I’ve left out some other names." : "");

@@ -9,6 +9,20 @@ export function canStartLocalCouncil() {
 
 const wait = (ms: number) => new Promise<void>(resolve => setTimeout(resolve, ms));
 
+// The Council can answer before the speech service has bound its port.
+// A refused connection leaves time to try again within the same startup budget.
+async function whisperReady() {
+  const until = performance.now() + 1250;
+  for (const delay of [0, 150, 300, 500]) {
+    if (performance.now() + delay >= until) break;
+    if (delay) await wait(delay);
+    const remaining = until - performance.now();
+    if (remaining <= 0) break;
+    if (await Promise.race([localWhisperAvailable(true), wait(remaining)])) return true;
+  }
+  return false;
+}
+
 /** Only from a person's invitation or retry. Merely showing the roster never launches a process. */
 export async function ensureLocalCouncil() {
   const starting = canStartLocalCouncil() &&
@@ -19,10 +33,7 @@ export async function ensureLocalCouncil() {
   for (const delay of starting ? [0, 250, 500, 1000, 1500, 2000] : [0]) {
     if (delay) await wait(delay);
     const model = await localCouncilName().catch(() => undefined);
-    if (model) {
-      const whisper = await Promise.race([localWhisperAvailable(true), wait(1250).then(() => false)]);
-      return { model, whisper };
-    }
+    if (model) return { model, whisper: await whisperReady() };
     if (Date.now() >= until) break;
   }
 }

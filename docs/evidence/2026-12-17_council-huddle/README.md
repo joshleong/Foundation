@@ -31,3 +31,16 @@ All eight production-build Playwright tests passed across `huddle-lobby`, `meeti
 **Local speech round trip.** Kokoro spoke “Hey Mira, when is our next design review?” into a test buffer, resampled to 16 kHz. Whisper recovered that line verbatim. The small language model originally answered with the topic. A scheduling question now reads a short matching source statement or flags missing and conflicting times. On the repeat, Kokoro spoke “The notes say, ‘Design review: Thursday morning.’” This check used synthetic section notes, no microphone and no actual calendar.
 
 A Council belongs to its Grid. Calling someone in a different section does not copy them or the contents of their home section. A cross-Grid directory would require a separate visibility and permission model.
+
+### Desktop follow-up
+
+On Windows 0.3.199, a shared Grid showed the posted members and opened the existing profile on a duplicate name. Quick Add started a muted Huddle with the selected member and the camera off. The device timeline kept the greeting, a typed question and a reply. Playback advanced and seeking to both transcript lines worked. That session also exposed two issues.
+
+| Check | Before | After |
+| --- | --- | --- |
+| Start speech just after the chat model | A refused first connection left transcription off. | The browser test in `meeting-visitor.spec.ts` refuses that connection, then accepts the retry. The agent displays “Unmute to talk”. Choosing Off still works. |
+| Ask “What notes are in this section?” | The model talked about the subject of a note. | `council-context.test.ts` counts four sample cards under two names, then picks up removal and renaming. The response excludes linked pages and comments. `meeting-hearing.spec.ts` verifies that a spoken request lists two identically named cards without a generation request. |
+
+The three production browser tests in `meeting-visitor`, `meeting-hearing` and `shared-council-visibility` passed. The speech test uses a synthetic microphone and stand-ins for local transcription and call signaling. No live Grid content or recordings are included here.
+
+In a separate offline test the installed Kokoro model synthesized “Hey Mira, what notes are in this section?” Whisper recognized the sentence exactly. The shared seat matcher picked Mira. The lookup found four sample notes. Kokoro produced 6.2 seconds of audio, which Whisper transcribed as “I see four notes in this section. Two named Design Review and two named Pump Tests.” The audio stayed in memory.
