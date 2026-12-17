@@ -13,7 +13,7 @@ for (const scheme of ["light", "dark"] as const) {
     const head = band.locator("[data-tl-track]");
     const player = band.locator("[data-tl-meeting-player]");
     await expect(toggle).toBeVisible();
-    await expect(toggle).toContainText("Huddle in #fan-shroud");
+    await expect(toggle).toContainText("Fan shroud review");
     await band.screenshot({ path: shots + "timeline-card-" + scheme + ".png" });
     const start = Number(await head.getAttribute("aria-valuenow"));
     await toggle.click();
@@ -37,6 +37,11 @@ for (const scheme of ["light", "dark"] as const) {
     await expect(player.locator("[data-rp-play]")).toHaveAccessibleName("Play");
     await player.locator("[data-tl-meeting-grid]").click();
     await expect(player.locator("[data-rp-take]")).toBeVisible();
+    await band.evaluate(el => { el.style.width = "800px"; });
+    await expect(player.locator("[data-rp-transcript]")).toBeVisible();
+    await expect(player.locator(".rp-scene")).toBeVisible();
+    await page.mouse.move(0, 0);
+    await player.screenshot({ path: shots + "framing-" + scheme + ".png" });
     await player.locator("[data-tl-meeting-grid]").click();
     await player.locator("[data-tl-meeting-close]").press("Escape");
     await expect(toggle).toBeFocused();
@@ -45,6 +50,10 @@ for (const scheme of ["light", "dark"] as const) {
     await expect(player.locator("[data-rp-transcript]")).toBeVisible();
     expect(await player.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
     await band.screenshot({ path: shots + "timeline-narrow-" + scheme + ".png" });
+    await player.locator("[data-tl-meeting-grid]").click();
+    await expect(player.locator("[data-rp-take]")).toBeVisible();
+    await expect(player.locator("[data-rp-transcript]")).toBeHidden();
+    expect(await player.evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true);
     await band.locator("[data-tl-now]").click();
     await expect(player).toHaveCount(0);
     await expect(band.locator("[data-tl-play]")).toHaveAccessibleName("Play");

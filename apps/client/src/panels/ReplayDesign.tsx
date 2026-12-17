@@ -15,10 +15,14 @@ import "./replay.css";
 
 const MIN = 60_000;
 
-export function replayFixture(t0 = Date.now() - 3 * 60 * MIN): ReplayData {
+export function replayFixture(t0 = Date.now() - 3 * 60 * MIN, home: "chat" | "board" = "chat"): ReplayData {
   const doc = new Y.Doc();
   const m = boardMaps(doc);
   m.sections.set("s1", { id: "s1", name: "Shroud", c0: 0, r0: 0, c1: 0, r1: 0 });
+  if (home === "board") m.objects.set("hd_demo", {
+    id: "hd_demo", kind: "panel", panel: "huddle", sectionId: "s1", name: "Fan shroud review",
+    x: 0, y: 0, float: false, bornAt: t0 - 1, w: 560, h: 384, ports: [],
+  });
   m.objects.set("n1", { id: "n1", kind: "note", sectionId: "s1", name: "Brief", x: 0, y: 0, float: false, bornAt: t0, w: 300, h: 180 });
   setNoteText(doc, "n1", "Fan shroud, rev C\nWall 2 mm, PETG\nClearance to blade tip: 1.5 mm");
   m.objects.set("f1", { id: "f1", kind: "panel", panel: "file", sectionId: "s1", name: "shroud-revC.3mf", x: 0, y: 0, float: false, bornAt: t0 + 1, w: 300, h: 220, ports: [] });
@@ -43,7 +47,10 @@ export function replayFixture(t0 = Date.now() - 3 * 60 * MIN): ReplayData {
     cursors: [{ at: t0 + 2 * MIN, who: [{ n: "Wren", t: "n2", a: 1 }] }],
   };
   const timeline: ReplayTimeline = {
-    session: { id: "hs_demo", huddleId: "hd_demo", home: "chat", name: "Huddle in #fan-shroud", startedAt: t0, endedAt: t0 + 4 * MIN, channel: { id: "ch_shroud", name: "fan-shroud", kind: "open" } },
+    session: { id: "hs_demo", huddleId: "hd_demo", home, startedAt: t0, endedAt: t0 + 4 * MIN,
+      ...home === "board" ? { name: "Fan shroud review", board: "b_demo" } :
+        { name: "Huddle in #fan-shroud", channel: { id: "ch_shroud", name: "fan-shroud", kind: "open" } },
+    },
     people: ["Ada Lovelace", "Kai Moreno"],
     agents: ["Wren"],
     lines: [

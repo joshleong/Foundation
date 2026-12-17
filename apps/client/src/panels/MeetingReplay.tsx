@@ -174,7 +174,10 @@ function Recording({ data, head, autoPlay, close, notesOnly }: Pick<InlineProps,
         {skipPause && <SkipPauses active={skip} onChange={setSkip} />}
         {takes.length > 0 && (
           <button type="button" className="tl-link" onClick={() => setGrid(!grid)} data-tl-meeting-grid>
-            {grid ? "Transcript" : "Recorded Grid"}
+            {playGrid && timeline.lines.length > 0 ? <>
+              <span className="tl-just-lines">Transcript</span>
+              <span className="tl-just-faces">Speakers</span>
+            </> : grid ? "Transcript" : "Recorded Grid"}
           </button>
         )}
         {hasAudio && (
@@ -186,12 +189,13 @@ function Recording({ data, head, autoPlay, close, notesOnly }: Pick<InlineProps,
       <div className="tl-meeting-content">
         {!notesOnly && !playGrid && <Stage clock={clock} timeline={timeline} sound={sound} small />}
         {grid ? (
-          <div className="tl-meeting-takes wheel-own" style={playGrid ? { gridColumn: "1 / -1" } : undefined}>
+          <div className="tl-meeting-takes wheel-own" data-room={playGrid || undefined}>
             {timeline.gridHidden && <p className="tl-quiet">{timeline.gridHidden}</p>}
             {playGrid ? <GridPlayback data={data} clock={clock} sound={sound} small />
               : takes.map((t) => <TakeView key={t.id} clock={clock} timeline={timeline} takeId={t.id} player={players.get(t.id)!} />)}
           </div>
         ) : <ReplayTranscript clock={clock} timeline={timeline} />}
+        {playGrid && timeline.lines.length > 0 && <ReplayTranscript clock={clock} timeline={timeline} />}
       </div>
       <Transport clock={clock} timeline={timeline} compact />
     </>

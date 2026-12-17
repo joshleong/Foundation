@@ -893,6 +893,22 @@ b.is-agent,
 .tl-meeting-content > .rp-lines:only-child {
   grid-column: 1 / -1;
 }
+.tl-meeting-takes[data-room] {
+  grid-column: 1 / -1;
+  min-width: 0;
+}
+.tl-meeting-takes[data-room] + .rp-lines,
+.tl-just-faces { display: none; }
+.tl-meeting-content .rp-stage.rp-scene { overflow: clip; }
+@container recording (min-width: 580px) {
+  .tl-just-lines { display: none; }
+  .tl-just-faces { display: inline; }
+  .tl-meeting-content:has(.tl-meeting-takes[data-room] + .rp-lines) {
+    grid-template-columns: 56% minmax(0, 1fr);
+  }
+  .tl-meeting-takes[data-room]:has(+ .rp-lines) { grid-column: 1; }
+  .tl-meeting-takes[data-room] + .rp-lines { display: flex; }
+}
 .tl-meeting-content .rp-stage,
 .tl-meeting-content .rp-lines,
 .tl-meeting-takes {

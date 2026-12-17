@@ -426,6 +426,15 @@
   top: 0;
   transform-origin: 0 0;
 }
+.rp-take-box .rp-fit-section {
+  position: absolute;
+  z-index: 2;
+  inset: var(--space-2) var(--space-2) auto auto;
+  width: var(--h-pill);
+  padding: 0;
+  justify-content: center;
+  box-shadow: var(--shadow-sheet);
+}
 .rp-scene {
   position: absolute;
   inset: 0;

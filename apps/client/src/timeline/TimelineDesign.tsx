@@ -164,7 +164,7 @@ function TimelineExamples() {
   const now = useMemo(() => Date.now(), []);
   const player = useMemo(() => take(now), [now]);
   const busy = useMemo(() => fixture("design:busy", { events: busyEvents(now), start: now - 9.5 * HOUR, t: now - 6.45 * HOUR, player }), [now, player]);
-  const recording = useMemo(() => replayFixture(now - 10 * 60_000), [now]);
+  const recording = useMemo(() => replayFixture(now - 10 * 60_000, "board"), [now]);
   const meeting = useMemo(() => {
     const session = recording.timeline.session;
     const event = busyEvents(now).find((e) => e.kind === "huddle")!;

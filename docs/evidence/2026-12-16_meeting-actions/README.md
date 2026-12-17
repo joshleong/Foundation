@@ -22,6 +22,10 @@ The installed companions also ran a separate audio round trip, without opening a
 
 [Two local clients](two-clients.png) · [Previous huddles](previous.png) · [Replay](replay.png)
 
+[Focused replay in day](framing-light.png) · [Night](framing-dark.png) · [Fit section](overview.png) · [Shared screen and portal](screen-portal.png)
+
+In the Grid timeline the camera centers the Huddle when the rest of the section would shrink its faces. Fit section reveals the surrounding cards. Focus Huddle returns to the call at the same time. The design page checks the transcript alongside the Grid and its separate view in a narrow player. The placement tests check a tall section, a pin over a seated participant and two portals near the same corner. Only the compact player adjusts an overlapping portal. The recorded coordinates stay intact.
+
 Two local Rust instances shared a disposable PostgreSQL database. Ada and Kai exchanged synthetic video and audio, resized a pinned camera, reconnected and left. Ada enabled local media capture. Each client found its own notes after leaving. Ada’s recording contained only her tracks. No transcript was published. After reload the player reconstructed the pin and its resized width.
 
 The browser test in `device-timeline.spec.ts` added a note through the Grid harness, moved the portal, shared the simulated screen and returned the camera to the room. It replayed both streams after reload, sought backward and forward and checked the exported Grid at two offsets with `scripts/replay-huddle.mjs`. The host’s typed line survived. A second person’s line was excluded. The export contains no recorded audio or video. Grid exports are sensitive because they include the entire Grid snapshot and updates.

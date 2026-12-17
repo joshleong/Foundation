@@ -182,10 +182,10 @@ export function T3Glyph({ size = 16 }: { size?: number }) {
 }
 
 /** open it whole, as a tab of its own: two arrows to opposite corners */
-export function ExpandGlyph({ size = 16 }: { size?: number }) {
+export function ExpandGlyph({ size = 16, inward = false }: { size?: number; inward?: boolean }) {
   return (
     <svg width={size} height={size} viewBox="0 0 16 16" aria-hidden {...S}>
-      <path d="M9.5 3h3.5v3.5M13 3L9 7M6.5 13H3V9.5M3 13l4-4" />
+      <path d={inward ? "M9 3.5V7h3.5M13 3L9 7M3.5 9H7v3.5M3 13l4-4" : "M9.5 3h3.5v3.5M13 3L9 7M6.5 13H3V9.5M3 13l4-4"} />
     </svg>
   );
 }

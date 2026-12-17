@@ -37,6 +37,8 @@ IndexedDB keeps each take in this app or browser profile, scoped to the server, 
 
 **Previous huddles** lists this Huddle’s sessions. Choose **Open on timeline** after leaving. The Grid timeline (`H`) covers the board. A section clock filters to that section and its descendants. Playback reconstructs the recorded section while the live Grid stays editable. Agent speech can be synthesized again from saved replies.
 
+**Fit section** shows the surrounding work if the Huddle would otherwise look small in the timeline. **Focus Huddle** returns to the room without seeking. On wide timelines select a line next to the recording to jump to that moment. On narrow timelines choose **Transcript** first. **Recorded Grid** brings back the section. The compact view fits portals to the available space and may nudge them away from other faces. Export retains the original positions.
+
 **Save to timeline** publishes [your lines and agent replies](chatform.md#3-the-place) to Grid members. After an authorized history read, `savedHistory` combines the latest 30 published reviews with local takes, preferring the device copy for a linked review.
 
 #### Inspect an exported take

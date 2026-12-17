@@ -68,7 +68,25 @@ test("a shared Huddle replays its section, camera, screen and pin after leaving 
     await card.getByRole("button", { name: "Open on timeline" }).click();
     const replay = page.locator("[data-tl-meeting-player]");
     await expect(replay.locator("[data-rp-take]")).toBeVisible();
+    const seat = replay.locator('[data-rp-tile="Lee"]');
+    await expect(seat).toBeVisible();
     const bar = replay.locator("[data-rp-bar]");
+    const playhead = await bar.getAttribute("aria-valuenow");
+    const room = replay.locator(".rp-take-box");
+    await expect.poll(async () => {
+      const tile = (await seat.boundingBox())!;
+      const view = (await room.boundingBox())!;
+      return Math.abs(tile.x + tile.width / 2 - view.x - view.width / 2)
+        + Math.abs(tile.y + tile.height / 2 - view.y - view.height / 2);
+    }).toBeLessThan(2);
+    const focused = (await seat.boundingBox())!.height;
+    if (process.env.TAKE_SHOTS) await replay.screenshot({ path: process.env.TAKE_SHOTS + "/focused.png" });
+    await replay.getByRole("button", { name: "Fit section" }).click();
+    await expect.poll(async () => (await seat.boundingBox())!.height).toBeLessThan(focused);
+    if (process.env.TAKE_SHOTS) await replay.screenshot({ path: process.env.TAKE_SHOTS + "/overview.png" });
+    await replay.getByRole("button", { name: "Focus Huddle" }).click();
+    await expect.poll(async () => (await seat.boundingBox())!.height).toBeCloseTo(focused, 0);
+    await expect(bar).toHaveAttribute("aria-valuenow", playhead!);
     await replay.locator("[data-rp-play]").click();
     await expect(replay.locator('[data-rp-portal="Lee"][data-mode="pin"]')).toBeVisible();
     await expect(replay.locator('[data-rp-video="Lee"]').first()).toBeVisible();

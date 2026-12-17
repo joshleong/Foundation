@@ -32,7 +32,8 @@ import { playSharedVoice, useSharedVoice, type SharedVoice } from "../lib/shared
 import { savedLineOffset, type savedVoice } from "../timeline/savedVoice";
 import { MeetingAvatar } from "./MeetingAgents";
 import { MeetingCad } from "./MeetingPortals";
-import { agentsAt, sceneTiles, type ReplayScene } from "./replayScene";
+import { agentsAt, frameTake, sceneTiles, type ReplayScene } from "./replayScene";
+import { ExpandGlyph } from "../shell/glyphs";
 import { CONTENT_PAD, SECTION_HEADER, sectionBaseRect, getState, objectPixelSize, recordedSectionFlow, sectionFlow, liveFit, type PanelMeta, type SectionFlow, type AnyObject } from "../state/store";
 import { activeBoard } from "../sync/board";
 import { toast, useUi } from "../state/ui";
@@ -668,10 +669,10 @@ function OldNote({ o }: { o: Extract<ObjectDoc, { kind: "media" }> }) {
   );
 }
 
-type MeetingMoment = { timeline: ReplayTimeline; at: number; stage?: boolean };
+type MeetingMoment = { timeline: ReplayTimeline; at: number; stage?: boolean; focused?: boolean };
 
 /** A recording never subscribes to the live room or today's transcript. */
-function PastMeeting({ moment: { timeline, at, stage }, transcript }: { moment: MeetingMoment; transcript: boolean }) {
+function PastMeeting({ moment: { timeline, at, stage, focused }, transcript }: { moment: MeetingMoment; transcript: boolean }) {
   const lines = timeline.lines.filter((l) => l.at <= at && l.source !== "system");
   if (transcript) return <div className="rp-card meeting-past">
     <strong>Transcript · {timeline.session.name}</strong>
@@ -679,7 +680,7 @@ function PastMeeting({ moment: { timeline, at, stage }, transcript }: { moment: 
     {!lines.length && <p>Waiting for the first line…</p>}
   </div>;
   return <div className="rp-card meeting-past">
-    <strong>{timeline.session.name}</strong>
+    {!focused && <strong>{timeline.session.name}</strong>}
     {!stage && <PastSeats timeline={timeline} at={at} line={lines.at(-1)} />}
   </div>;
 }
@@ -764,12 +765,17 @@ export function TakeView({ clock, timeline, takeId, player, playback }: { clock:
   const take = timeline.takes.find((t) => t.id === takeId)!;
   const at = useDocAt(clock, player, timeline.session.startedAt);
   const box = useRef<HTMLDivElement>(null);
+  const [overview, setOverview] = useState(false);
   const [{ w, h }, setSize] = useState({ w: 640, h: 480 });
   useLayoutEffect(() => {
     const el = box.current;
     if (!el) return;
     const bounds = playback?.small && el.closest<HTMLElement>(".tl-meeting-takes");
-    const measure = () => setSize({ w: el.clientWidth, h: bounds ? bounds.clientHeight - 2 : 480 });
+    const measure = () => {
+      if (el.clientWidth && (!bounds || bounds.clientHeight > 2)) {
+        setSize({ w: el.clientWidth, h: bounds ? bounds.clientHeight - 2 : 480 });
+      }
+    };
     const ro = new ResizeObserver(measure);
     ro.observe(el);
     if (bounds) ro.observe(bounds);
@@ -792,7 +798,11 @@ export function TakeView({ clock, timeline, takeId, player, playback }: { clock:
   const origin = rect && rect.w > 2 && rect.h > SECTION_HEADER + 2
     ? { x: rect.x + 1, y: rect.y + SECTION_HEADER + 1, fit: flow?.fit ?? 1 }
     : undefined;
-  const scene = playback && meetingScene(cards, section, timeline.session.huddleId, flow, origin, at.cursors, fit, w, height);
+  const frame = playback?.small ? frameTake({ w, h: height }, { w: extW, h: extH },
+    meetingScene(cards, section, timeline.session.huddleId, flow, origin, at.cursors, 1, extW, extH), overview) : undefined;
+  const scene = frame?.scene ?? (playback && meetingScene(cards, section, timeline.session.huddleId, flow, origin, at.cursors, fit, w, height));
+  const transform = frame ? `translate(${frame.x}px, ${frame.y}px) scale(${frame.scale})` : `scale(${fit})`;
+  const switchView = overview ? "Focus Huddle" : "Fit section";
   const sectionName = sec?.name ?? take.sectionName;
   return (
     <section className="rp-take" aria-label={`${take.boardName} as it was`} data-rp-take={take.id}>
@@ -814,11 +824,15 @@ export function TakeView({ clock, timeline, takeId, player, playback }: { clock:
       </header>}
       {take.truncated && <p className="rp-note is-warn">{take.truncated}.</p>}
       <div ref={box} className="rp-take-box" style={{ height: height + 2 }} data-rp-section={section} data-rp-count={objects.length}>
-        <div className="rp-take-content" style={{ transform: `scale(${fit})` }}>
+        <div className="rp-take-content" style={{ transform }}>
           <OldCards doc={at.doc} sectionId={section} layout={layout} availW={extW} cursors={at.cursors} origin={origin}
-            moment={{ timeline, at: timeline.session.startedAt + clock.t, stage: !!playback }} />
+            moment={{ timeline, at: timeline.session.startedAt + clock.t, stage: !!playback, focused: frame?.canFocus && !overview }} />
         </div>
         {playback && <Stage clock={clock} timeline={timeline} {...playback} scene={scene} />}
+        {frame?.canFocus && <button type="button" aria-label={switchView} data-tip={switchView}
+          className="rp-fit-section f-pill" onClick={() => setOverview(v => !v)}>
+          <ExpandGlyph size={14} inward={overview} />
+        </button>}
       </div>
     </section>
   );
