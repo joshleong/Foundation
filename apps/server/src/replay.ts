@@ -25,7 +25,7 @@ import { randomBytes } from "node:crypto";
 import { boardMaps, encodeTake, logActivity, noteTextOf, REPLAY_CARD, tableCellsOf, uid, type ObjectDoc, type PanelDoc, type ReplayTimeline, type TakeFrames, type UserInfo, type CursorSample } from "@foundation/protocol";
 import { all, db, one, run } from "./db.ts";
 import { editBoard, getBoard, listBoards, onBoardUpdate, socketUserId } from "./boards.ts";
-import { onHuddleSession, readSession, recordedPortals, sessionFor, type HuddleSession } from "./huddles.ts";
+import { onHuddleSession, onPresentationBoundary, readSession, recordedPortals, sessionFor, type HuddleSession } from "./huddles.ts";
 import { isPrivateMeeting } from "./meetingAccess.ts";
 import { HttpError, readJson, type Router } from "./http.ts";
 import { requireUser } from "./auth.ts";
@@ -246,6 +246,10 @@ function gridsOf(s: HuddleSession, e?: { board?: string; section?: string }): Ar
 }
 
 const isRecording = (s: HuddleSession) => (s.recordings ?? []).some((r) => r.stoppedAt === null);
+
+onPresentationBoundary((session, review) => {
+  for (const c of captures.values()) if (c.session === session) sampleCursors(c, review);
+});
 
 onHuddleSession((e) => {
   try {

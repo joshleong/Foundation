@@ -8,6 +8,7 @@ import { toast } from "../state/ui";
 import { HelperFace } from "./MeetingAgents";
 import { DeviceChip } from "./DeviceChip";
 import { MeetingGlyph } from "./MeetingGlyph";
+import { TranscriptionControl } from "./MeetingTranscription";
 import { MeetingShare } from "./MeetingShare";
 import { MeetingReview } from "./MeetingReview";
 import "./meetingStack.css";
@@ -35,6 +36,7 @@ type DockProps = {
 /** The design book can exercise the disclosure without opening a connection or copying a real address. */
 export function MeetingStackSpecimen() {
   const [page, open] = useState<MeetingPage>("room");
+  const [mode, change] = useState<RoomView["transcription"]>("whisper");
   return <div className="meeting-stack-sample">
     <div className="huddle-body meeting-room meeting-stack">
       {page === "room" ? <div className="huddle-stage n-2">
@@ -52,6 +54,7 @@ export function MeetingStackSpecimen() {
         status={<span className="huddle-status is-live"><span className="f-dot is-ok" />Live · 2</span>}>
         <button className="huddle-ctl" disabled aria-label="Mute"><MicGlyph /></button>
         <button className="huddle-ctl" disabled aria-label="Camera off"><CamGlyph /></button>
+        <TranscriptionControl mode={mode} muted={false} whisper liveOnly change={change} />
         <DeviceChip sample />
         <button className="f-pill huddle-leave" disabled>Leave</button>
       </MeetingDock>
@@ -113,8 +116,8 @@ export function MeetingDock({ portal, name, page, open, status, when, privateRoo
           <strong>{name}</strong>
           {when && <span>{when}</span>}
           <span>{privateRoom ? "Invite only" : "Open to this grid"}</span>
-          {liveOnly && <span>{save ? "Save your notes and agent replies for Grid members. Audio and video stay out of the archive." :
-            "Unsaved notes last until the huddle ends."}</span>}
+          {liveOnly && <span>{save ? "Save your notes and agent replies for Grid members. Device recordings stay private." :
+            savedArchive ? "Joining saves section changes and your notes on this device." : "Notes are live during this call."}</span>}
         </div>
         {transcript && <button type="button" onClick={() => {
           close();
@@ -147,16 +150,17 @@ function SaveReview({ room, view, close }: { room: HuddleRoom; view: RoomView; c
     if (!last || !view.you || busy) return;
     setBusy(true);
     try {
-      await api("/api/grids/" + encodeURIComponent(board) + "/huddle-history", {
+      const result = await api<{ id: string }>("/api/grids/" + encodeURIComponent(board) + "/huddle-history", {
         method: "POST", json: { portal: room.huddleId, peer: view.you, last, request_id: view.you + "_" + last },
       });
+      room.linkReview(result.id);
       window.dispatchEvent(new CustomEvent("foundation:huddle-saved", {detail: {board}}));
       toast("Saved to the Grid timeline. Press H to replay.");
       close();
     } catch (e) { toast(e instanceof Error ? e.message : "Couldn’t save this review.", "bad"); }
     finally { setBusy(false); }
   }
-  return <button type="button" disabled={busy || !last || view.status !== "live"} onClick={save}>
+  return <button type="button" data-tip="Share your notes and agent replies with the Grid" disabled={busy || !last || view.status !== "live"} onClick={save}>
     <MeetingGlyph name="clock" />{busy ? "Saving…" : "Save to timeline"}
   </button>;
 }

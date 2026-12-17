@@ -352,11 +352,24 @@ function readPortal(raw: unknown): MeetingPortal | null | undefined {
   return { mode, x, y };
 }
 
+/** A return or the end of a recording can both fall between cursor ticks. */
+const presentationListeners = new Set<(session: string, review: boolean) => void>();
+export function onPresentationBoundary(fn: (session: string, review: boolean) => void) {
+  presentationListeners.add(fn);
+  return () => presentationListeners.delete(fn);
+}
+
+function keepPresentation(room: Room) {
+  if (!room.sessionId || !room.recording || room.home !== "board") return;
+  for (const fn of presentationListeners) fn(room.sessionId, !!room.review);
+}
+
 /** A portal belongs to the joining socket. Never trust an id, name or media on a move. */
 function movePortal(room: Room, conn: Conn, raw: unknown) {
   if (!conn.gridParticipant || !conn.sending) return;
   const position = readPortal(raw);
   if (position === undefined || (position ? !withinPortalBudget(conn) : !conn.portal)) return;
+  if (conn.portal && !conn.noRec && conn.portal.mode !== position?.mode) keepPresentation(room);
   conn.portal = position ?? undefined;
   for (const peer of room.conns.values()) {
     if (peer !== conn && peer.gridParticipant && peer.sending)
@@ -392,6 +405,7 @@ function setCad(room: Room, card: string | null) {
 
 function pinAgent(room: Room, seat: Seat, position: MeetingPortal | null, sender?: Conn) {
   if (!position && !seat.portal) return;
+  if (!position) keepPresentation(room);
   seat.portal = position ?? undefined;
   for (const c of room.conns.values()) {
     if (c !== sender && seesPresentation(room, c)) send(c.ws, { t: "agent-portal", name: seat.name, position });
@@ -426,10 +440,10 @@ export function recordedPortals(session: string): CursorSample["who"] {
     if (room.sessionId !== session || !room.recording) continue;
     const who: CursorSample["who"] = [];
     if (!room.review) for (const c of room.conns.values()) {
-      if (c.portal && !c.noRec) who.push({ n: c.user.name, portal: c.portal.mode, x: Math.round(c.portal.x), y: Math.round(c.portal.y) });
+      if (c.portal && !c.noRec) who.push({ n: c.user.name, portal: c.portal.mode, x: Math.round(c.portal.x), y: Math.round(c.portal.y), width: c.portal.width });
     }
     for (const { name, portal } of room.agents.values()) {
-      if (portal) who.push({ n: name, a: 1, portal: "pin", x: Math.round(portal.x), y: Math.round(portal.y) });
+      if (portal) who.push({ n: name, a: 1, portal: "pin", x: Math.round(portal.x), y: Math.round(portal.y), width: portal.width });
     }
     if (room.cad) who.push({ n: "", cad: room.cad });
     return who;
@@ -544,6 +558,7 @@ function settle(room: Room) {
 
 function endSession(room: Room) {
   if (!room.sessionId) return;
+  keepPresentation(room);
   const id = room.sessionId;
   room.sessionId = null;
   room.turn?.ctrl.abort();
@@ -869,6 +884,7 @@ export function attachHuddle(boardId: string, huddleId: string, ws: WebSocket, u
 
 function setRecording(room: Room, on: boolean, by: string) {
   const was = room.recording;
+  if (!on) keepPresentation(room);
   room.recording = on ? (was ?? { by, since: Date.now() }) : null;
   if (room.home === "board" && !isPrivateMeeting(room.boardId, room.huddleId)) {
     editBoard(room.boardId, "huddle", (doc) => {

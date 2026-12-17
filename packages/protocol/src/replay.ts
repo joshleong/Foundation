@@ -36,7 +36,7 @@ export interface TakeHead {
 /** World points, pinned faces and the CAD card being presented in this take. */
 export interface CursorSample {
   at: number;
-  who: Array<{ n: string; c?: string; x?: number; y?: number; a?: 1; t?: string; portal?: MeetingPortal["mode"]; cad?: string }>;
+  who: Array<{ n: string; c?: string; x?: number; y?: number; a?: 1; t?: string; portal?: MeetingPortal["mode"]; width?: number; cad?: string }>;
 }
 
 export interface TakeFrames {

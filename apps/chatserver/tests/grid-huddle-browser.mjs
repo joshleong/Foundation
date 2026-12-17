@@ -724,7 +724,7 @@ try {
   await connected();
   const [firstPeer, secondPeer] = await Promise.all([a, b].map(p => p.evaluate(() => window.huddleWelcomes[0].you)));
   assert.notEqual(firstPeer, secondPeer, "each client has a distinct seat");
-  for (const card of [host, guest]) await expect(card.locator(".huddle-status")).toHaveText("Live · 2", wait);
+  for (const card of [host, guest]) await expect(card.locator(".huddle-status")).toContainText("Live · 2", wait);
   const tools = a.locator(".tool-dock");
   await expect(tools.locator(".huddle-faces .huddle-portrait")).toHaveCount(2, wait);
   await expect.poll(() => tools.evaluate(dock => {

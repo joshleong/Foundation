@@ -23,6 +23,7 @@ import { activeBoard, onBoardChange } from "../sync/board";
 import { getState, hostOf } from "../state/store";
 import { fetchCapabilities } from "../lib/capabilities";
 import { savedHistory, type SavedHuddles } from "./savedHuddles";
+import { deviceSessions } from "./deviceHistory";
 import { savedLineOffset } from "./savedVoice";
 import { clampT, openingRange, playRate, rangeBounds, sectionMoment, type Range } from "./logic";
 
@@ -220,7 +221,7 @@ export interface Timeline {
   /** opening: the range is chosen once the grid's age is known (logic.ts openingRange) */
   auto?: boolean;
   /** Present only on shared servers with saved Huddle notes. The Grid itself stays live. */
-  saved?: Map<string, ReplayTimeline>;
+  saved?: Map<string, ReplayTimeline & { deviceId?: string }>;
   requestedMeeting?: { session: string; at: number; autoPlay: boolean; accept?: (loaded: Timeline) => boolean };
 }
 
@@ -303,7 +304,13 @@ async function load(key: string, quiet = false, history = true) {
     if (caps.grids === "sync" && caps.gridHuddleHistory) {
       const data = await api<SavedHuddles>(`/api/grids/${enc(tl0.board)}/huddle-history`, { signal: ctrl.signal, cache: "no-store" });
       if (ctrl.signal.aborted || !open.has(key)) return;
-      const history = savedHistory(data, tl0.board, tl0.section, tl0.auto ? undefined : tl0.range, tl0.childName ? {} : getState().allSections);
+      const local = await deviceSessions(tl0.board).catch(() => []);
+      if (ctrl.signal.aborted || !open.has(key)) return;
+      const ended = tl0.childName ? [] : Object.values(getState().panels).flatMap(p =>
+        p.panel === "huddle" && !p.transcriptOf && p.home !== "chat" && !p.meeting?.private && p.sectionId && p.huddle?.lastEndedAt
+          ? [{ portal: p.id, section: p.sectionId, name: p.name, at: p.huddle.lastEndedAt }] : []);
+      const history = savedHistory(data, tl0.board, tl0.section, tl0.auto ? undefined : tl0.range,
+        tl0.childName ? {} : getState().allSections, Date.now(), local, ended);
       tl0.head.window = { from: history.from, to: history.to, start: history.slice.start };
       patch(key, { ...history, auto: false, skew: history.slice.now - Date.now(), sliceState: "ok", sliceWhy: null, historyState: "idle" });
       return;

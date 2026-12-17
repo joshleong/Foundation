@@ -15,14 +15,18 @@ async function grab(page: Page, el: Locator) {
   return { x, y };
 }
 
-test("the Grid pin specimen shows a grip and keeps cursor followers compact", async ({ browser }) => {
+test("Grid pins use the card rim without resize icons and keep cursor followers compact", async ({ browser }) => {
   for (const colorScheme of ["light", "dark"] as const) {
     const page = await browser.newPage({ colorScheme });
     try {
       await page.goto(CLIENT + "/?rafshim#/design/chat");
       const example = page.locator(".meeting-portal-example");
       await example.scrollIntoViewIfNeeded({ timeout: 30_000 });
-      await expect(example.locator('[data-corner="se"]')).toBeVisible();
+      await expect(example.locator(".meeting-resize svg")).toHaveCount(0);
+      const rim = example.locator(".rim-glow");
+      await expect(rim).toHaveCSS("opacity", "0");
+      await example.locator(".frame-edge.is-e").hover();
+      await expect(rim).toHaveCSS("opacity", "1");
       await expect(example.locator('[data-size="follow"]')).toHaveCSS("width", "96px");
       if (shots) await example.screenshot({ path: shots + "/portal-specimen-" + colorScheme + ".jpg", quality: 88 });
     } finally {
@@ -44,6 +48,8 @@ test("a pin resizes across clients and returns to its own huddle", async ({ brow
     await Promise.all([page.goto(link + "&fakecam"), kai.page.goto(link)]);
     await Promise.all([waitLive(page), waitLive(kai.page)]);
     const room = (p: Page) => p.locator(`[data-obj-id="${result.id}"] .meeting-stack`);
+    const dock = kai.page.locator(".tool-dock");
+    const resting = (await dock.boundingBox())!.width;
     await room(page).getByRole("button", { name: "Start the huddle" }).click();
     await room(kai.page).getByRole("button", { name: "Join", exact: true }).click();
     const remote = room(kai.page).locator('[data-huddle-tile="Ada"]');
@@ -51,13 +57,15 @@ test("a pin resizes across clients and returns to its own huddle", async ({ brow
     const stream = await remote.locator("video").evaluateHandle((el: HTMLVideoElement) => el.srcObject);
     const mine = page.locator('[data-meeting-portal="me"]');
     const peer = kai.page.locator('[data-meeting-portal="peer"]');
-    const grip = page.locator('.meeting-resize[data-corner="se"]');
-    const nw = page.locator('.meeting-resize[data-corner="nw"]');
+    const flight = page.locator('.meeting-flight').filter({ has: mine });
+    const grip = flight.locator('.map-resize[data-dir="se"]');
+    const nw = flight.locator('.map-resize[data-dir="nw"]');
     const handle = room(page).getByRole("button", { name: "Drag my video to the grid" });
     await handle.press("Enter");
     await page.getByText("Place on grid", { exact: true }).click();
     await expect(mine).toBeFocused();
     await expect(peer).toBeDisabled();
+    await expect(flight.locator(".meeting-resize svg")).toHaveCount(0);
     await expect(kai.page.locator(".meeting-resize")).toHaveCount(0);
     const size = async (w: number) => {
       for (const pin of [mine, peer]) {
@@ -68,10 +76,26 @@ test("a pin resizes across clients and returns to its own huddle", async ({ brow
     };
     await size(144);
     const after = (await mine.boundingBox())!;
+    for (const [edge, dx, dy] of [["e", 30, 8], ["w", -30, 8], ["s", 8, 20], ["n", 8, -20]] as const) {
+      const at = await grab(page, flight.locator(".frame-edge.is-" + edge));
+      await page.mouse.move(at.x + dx, at.y + dy, { steps: 4 });
+      await page.mouse.up();
+      await size(174);
+      const grown = (await mine.boundingBox())!;
+      expect(Math.abs(grown.x - after.x - (edge === "w" ? -30 : edge === "e" ? 0 : -15))).toBeLessThan(1);
+      expect(Math.abs(grown.y - after.y - (edge === "n" ? -20 : edge === "s" ? 0 : -10))).toBeLessThan(1);
+      const undo = await grab(page, flight.locator(".frame-edge.is-" + edge));
+      await page.mouse.move(undo.x - dx, undo.y - dy, { steps: 4 });
+      await page.mouse.up();
+      await size(144);
+    }
+    await mine.hover();
+    await expect(flight.locator(".rim-glow")).toHaveCSS("opacity", "0");
     const p = await grab(page, grip);
     await page.mouse.move(p.x + 72, p.y + 48, { steps: 8 });
     await page.mouse.up();
     await size(216);
+    await expect(flight.locator(".rim-glow")).toHaveCSS("opacity", "1");
     const enlarged = (await mine.boundingBox())!;
     expect(Math.abs(enlarged.x - after.x)).toBeLessThan(1);
     expect(Math.abs(enlarged.y - after.y)).toBeLessThan(1);
@@ -127,6 +151,23 @@ test("a pin resizes across clients and returns to its own huddle", async ({ brow
     await expect.poll(() => remote.locator("video").evaluate((v: HTMLVideoElement, original) =>
       v.srcObject === original && v.videoWidth > 0, stream)).toBe(true);
     await stream.dispose();
+
+    // The tray shrinks into the tool pill. A fade at full width would leave an empty extension.
+    const collapse = await dock.evaluate(async el => {
+      const tray = el.querySelector<HTMLElement>(".huddle-tray")!;
+      const width = tray.offsetWidth;
+      const frames: { width: number; opacity: number }[] = [];
+      tray.querySelector<HTMLButtonElement>(".huddle-leave")!.click();
+      while (tray.isConnected && frames.length < 90) {
+        await new Promise(requestAnimationFrame);
+        if (tray.isConnected) frames.push({ width: tray.offsetWidth, opacity: Number(getComputedStyle(tray).opacity) });
+      }
+      return { width, frames };
+    });
+    expect(collapse.frames.some(f => f.width > 0 && f.width < collapse.width)).toBe(true);
+    expect(collapse.frames.every(f => f.opacity === 1)).toBe(true);
+    await expect(dock.locator(".huddle-tray")).toHaveCount(0);
+    await expect.poll(async () => (await dock.boundingBox())!.width).toBe(resting);
   } finally {
     await Promise.all([ada.context.close(), kai.context.close()]);
   }

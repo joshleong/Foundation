@@ -11,7 +11,8 @@
  */
 
 import { useEffect, useMemo, useRef, useState } from "react";
-import { MODEL_EXT, type HuddleLine, type HuddleState } from "@foundation/protocol";
+import { MODEL_EXT, postedAgentsOf, type HuddleLine, type HuddleState } from "@foundation/protocol";
+import type { QuickAgent } from "./MeetingLobby";
 import { IconLock, IconSend } from "../chat/Icons";
 import { Face } from "../components/Face";
 import { FLOWFORM } from "../backend/line";
@@ -38,6 +39,8 @@ import { CallControls, CallStage, MicGlyph, MicOffGlyph } from "./HuddleCall";
 import { LatestReplay, ReplayClockButton } from "./ReplayView";
 import { MeetingReplay } from "./MeetingReplay";
 import { savedHistory, type SavedHuddles } from "../timeline/savedHuddles";
+import { deviceSessions } from "../timeline/deviceHistory";
+import { recordHuddle } from "../timeline/recordHuddle";
 import { openMeetingTimeline } from "../timeline/model";
 import { MeetingDock, type MeetingPage as Tab } from "./MeetingStack";
 import { MeetingGlyph } from "./MeetingGlyph";
@@ -169,11 +172,58 @@ function GridTranscript({ portal }: { portal: string }) {
   );
 }
 
+// The WebSocket welcome can arrive after joinHuddle returns. Consume this press only once,
+// including when the server renews the same seat, and never send it to a different room.
+function quickAdd(room: HuddleRoom, { name, council }: QuickAgent) {
+  const ready = async () => {
+    const view = room.snapshot();
+    if (view.status === "connecting") return;
+    off();
+    if (view.status !== "live" || !view.sending || joinedRoom() !== room) return;
+    if (view.agents.some(a => a.name === name)) return;
+    const localVoice = !room.meta.sharedHelpers &&
+      await api<{ kokoro: boolean }>("/api/meeting-voice").then(v => v.kokoro, () => false);
+    if (joinedRoom() !== room || room.snapshot().status !== "live") return;
+    const board = activeBoard();
+    if (board?.boardId !== room.board || board.isReadOnly) return;
+    if (council) {
+      const seat = postedAgentsOf(board.doc, council.place).find(a => (a.id ?? a.key) === council.seatId);
+      if (!seat || (seat.alias?.trim() || seat.name) !== name) return toast("That Council seat changed. Choose it again.");
+    } else if (name !== "Sage" && name !== "Piper") return;
+    try {
+      await room.inviteAgent(name, {
+        ...(council ? { council, gridWork: true } : { helper: name === "Sage" ? "Sage" : "Piper" }),
+        voice: localVoice ? "kokoro" : "text",
+      });
+      // Shared invites resolve on send. The roster is the acknowledgement, even if the agent leaves soon after.
+      if (!room.meta.sharedHelpers) return;
+      const pending = () => {
+        const current = room.snapshot();
+        return joinedRoom() === room && current.status === "live" && current.sending &&
+          !current.agents.some(a => a.name === name);
+      };
+      if (!pending()) return;
+      const timer = window.setTimeout(() => {
+        unsubscribe();
+        if (pending()) toast(name + " hasn’t joined yet. Try inviting them again from the call bar.", "warn");
+      }, 6000);
+      const unsubscribe = room.subscribe(() => {
+        if (pending()) return;
+        window.clearTimeout(timer);
+        unsubscribe();
+      });
+    } catch (e) { toast(e instanceof Error ? e.message : "Couldn’t add " + name, "bad"); }
+  };
+  const off = room.subscribe(ready);
+  void ready();
+}
+
 function Portal({ panel, liveOnly }: { panel: PanelMeta; liveOnly: boolean }) {
   const host = useRef<HTMLDivElement>(null);
   const caps = useCapabilities();
   const sharedHelpers = caps.gridHuddleHelpers === true && liveOnly;
   const canSave = caps.gridHuddleHistory === true && liveOnly;
+  const [recordMedia, setRecordMedia] = useState(false);
   const board = activeBoard();
   const boardId = board?.boardId ?? "company";
   const sharedLink = liveOnly && caps.gridHuddleLinks && board && !board.isReadOnly
@@ -193,7 +243,7 @@ function Portal({ panel, liveOnly }: { panel: PanelMeta; liveOnly: boolean }) {
   const [tab, setTab] = useState<Tab>("room");
   const [devices, setDevices] = useState({ mic: true, cam: true });
   const [listen, setListen] = useState(false);
-  const [chooseAgents, setChooseAgents] = useState<boolean | string>(false);
+  const [chooseAgents, setChooseAgents] = useState(false);
   // Acknowledgement can arrive before the grid's live pin. Begin watching right away.
   const [startedReview, setStartedReview] = useState<string>();
   // Wait for the server before exposing private controls or opening a receive-only stream.
@@ -260,25 +310,32 @@ function Portal({ panel, liveOnly }: { panel: PanelMeta; liveOnly: boolean }) {
     : privateCall || !!review || view.agents.length > 0 || (privateRoom && connected ? people.length > 0 : previewLive);
   const recording = view.recording ?? (connected && privateRoom ? null : preview?.recording);
 
-  const join = async (agents: boolean | string = false) => {
-    if (typeof agents === "string") {
+  const checkingAgent = useRef(false);
+  const join = async (agents: boolean | QuickAgent = false) => {
+    if (checkingAgent.current || (inThis && view.status === "connecting")) return;
+    if (typeof agents === "object") {
       // Check on the press only. An unavailable seat must not start a room or replace an active call.
-      if (liveOnly && agents.startsWith("council:")) {
-        const model = await localCouncilName().catch(() => undefined);
-        if (!host.current?.querySelector(".meeting-lobby") || activeBoard()?.boardId !== where.board) return;
+      if (joinedRoom()) return toast("Leave your current huddle before starting another one with an agent.");
+      if (liveOnly && agents.council) {
+        checkingAgent.current = true;
+        const model = await localCouncilName().catch(() => undefined).finally(() => { checkingAgent.current = false; });
+        if (joinedRoom() || !host.current?.querySelector(".meeting-lobby") || activeBoard()?.boardId !== where.board) return;
         if (!model) return toast("Start the local Council companion in Foundation desktop to invite this agent.");
       }
-      if (joinedRoom()) return toast("Leave your current huddle before starting another one with an agent.");
     }
-    setChooseAgents(agents);
-    // A retry must respect mic and camera changes made since entering the room.
-    const inputs = inThis ? { ...devices, mic: !view.muted, cam: !view.camOff } : devices;
+    setChooseAgents(agents === true);
+    // A retry must respect device and transcription changes made since entering the room.
+    const inputs = inThis ? { mic: !view.muted, cam: !view.camOff, transcription: view.transcription } : devices;
     const r = await joinHuddle(where.board, where.huddleId, { name: me }, {
-      devices: agents ? { cam: false, mic: false, transcription: "off" } : grid ? inputs : undefined,
+      devices: agents ? { ...inputs, cam: false, mic: false } : grid ? inputs : undefined,
       recording: Boolean(recording),
-      meta: { name: panel.name, liveOnly, sharedHelpers, ...(fromChat && panel.channel ? { channel: panel.channel } : {}) },
+      meta: { name: panel.name, liveOnly, sharedHelpers,
+        deviceHistory: grid && canSave && !privateRoom ? recordMedia ? "media" : "actions" : undefined,
+        startTake: recordHuddle,
+        ...(fromChat && panel.channel ? { channel: panel.channel } : {}) },
     });
     const v = r.snapshot();
+    if (typeof agents === "object") quickAdd(r, agents);
     if (v.status === "error") {
       toast(v.error ?? "Couldn't join", "bad");
       leaveHuddle();
@@ -349,6 +406,9 @@ function Portal({ panel, liveOnly }: { panel: PanelMeta; liveOnly: boolean }) {
         <span className="huddle-status is-live" role="status">
           <span className="f-dot is-ok is-live" />
           {review ? "Agent review" : liveSeats ? `Live · ${liveSeats}` : "Live"}
+          {inThis && view.deviceHistory && <span className="meeting-local-status" data-tip="Only this device keeps the section replay. Save to timeline shares your notes and agent replies.">
+            {view.deviceHistory === "media" ? " · REC on device" : " · Device timeline"}
+          </span>}
         </span>
       ) : (
         <span className="huddle-status">
@@ -443,7 +503,8 @@ function Portal({ panel, liveOnly }: { panel: PanelMeta; liveOnly: boolean }) {
             privateRoom={privateRoom} liveOnly={liveOnly}
             previous={!liveOnly || (canSave && !privateRoom) ? () => setTab("archive") : undefined}
             place={onScreen && !privateRoom ? { board: boardId, portal: panel.id } : undefined}
-            start={sharedHelpers || !liveOnly ? key => void join(key) : undefined}
+            start={sharedHelpers || !liveOnly ? agent => void join(agent) : undefined}
+            capture={canSave && !privateRoom ? { media: recordMedia, change: setRecordMedia } : undefined}
             council={sharedHelpers ? () => void join(true) : !liveOnly ? () => setTab("review") : undefined}
             invitation={!liveOnly && panel.meeting && onScreen && board && !board.isReadOnly ?
               <InvitationStatus board={boardId} portal={panel.id} open={() => setTab("schedule")} /> : undefined} />)}
@@ -452,7 +513,7 @@ function Portal({ panel, liveOnly }: { panel: PanelMeta; liveOnly: boolean }) {
       ) : tab === "notes" ? (
         <Notes faces={grid} lines={view.lines} canType={!review && (!liveOnly || inThis) && (room ? view.status === "live" : Boolean(panel.huddle?.lastEndedAt))} onSay={(t) => (room ? room.say(t) : void api(`/api/huddles/${where.huddleId}/lines`, { method: "POST", json: { board: where.board, text: t } }).catch((e) => toast((e as Error).message, "bad")))} speech={inThis ? view.speech : null} />
       ) : (
-        liveOnly ? canSave && !privateRoom && <SavedArchive key={JSON.stringify([boardId, panel.id])} board={boardId} portal={panel.id} joined={!!joined} />
+        liveOnly ? canSave && !privateRoom && <SavedArchive key={JSON.stringify([boardId, panel.id])} board={boardId} portal={panel.id} endedAt={panel.huddle?.lastEndedAt} joined={!!joined} />
           : <Archive panel={panel} boardId={boardId} />
       )}
 
@@ -504,7 +565,7 @@ function Notes({ lines, canType, onSay, speech, faces }: { faces?: boolean; line
       </button>}
       {speech && speech !== "on" && (
         <div className="huddle-speech-note">
-          {speech === "disabled" ? "Mic transcription is off. Type notes any time." : speech === "unavailable" ? "Whisper couldn’t transcribe. Unmute again to retry." : speech === "test" ? "Test camera · type notes here" : speech === "unsupported" ? "This browser can’t transcribe. Type notes here." : speech === "blocked" ? "Speech recognition is blocked for this site" : "Transcription is paused while you’re muted"}
+          {speech === "disabled" ? "Turn on transcription in the call bar to speak to agents, or type a note." : speech === "unavailable" ? "Transcription paused. Retry from the call bar." : speech === "test" ? "Test camera · type notes here" : speech === "unsupported" ? "This browser can’t transcribe. Type notes here." : speech === "blocked" ? "Speech recognition is blocked for this site" : "Transcription is paused while you’re muted"}
         </div>
       )}
       {canType && (
@@ -566,16 +627,22 @@ export function Transcript({ lines, faces }: { lines: HuddleLine[]; faces?: bool
 
 /** Load only while a person is reading this card. Never fall through to the
  * recording server when another client has changed the shared archive. */
-function SavedArchive({ board, portal, joined }: { board: string; portal: string; joined: boolean }) {
+function SavedArchive({ board, portal, joined, endedAt }: { board: string; portal: string; joined: boolean; endedAt?: number | null }) {
   const [data, set] = useState<ReturnType<typeof savedHistory> | null>();
   const [attempt, retry] = useState(0);
   useEffect(() => {
+    const refresh = () => retry(n => n + 1);
+    window.addEventListener("foundation:huddle-saved", refresh);
+    return () => window.removeEventListener("foundation:huddle-saved", refresh);
+  }, []);
+  useEffect(() => {
     const ctrl = new AbortController();
-    set(undefined);
     void api<SavedHuddles>("/api/grids/" + encodeURIComponent(board) + "/huddle-history",
-      { signal: ctrl.signal, cache: "no-store" }).then(response => {
+      { signal: ctrl.signal, cache: "no-store" }).then(async response => {
+      const local = await deviceSessions(board).catch(() => []);
       if (ctrl.signal.aborted) return;
-      set(savedHistory({ ...response, sessions: response.sessions.filter(s => s.huddle_id === portal) }, board, null, "all", {}));
+      set(savedHistory({ ...response, sessions: response.sessions.filter(s => s.huddle_id === portal) },
+        board, null, "all", {}, Date.now(), local.filter(s => s.huddle_id === portal)));
     }).catch(() => { if (!ctrl.signal.aborted) set(null); });
     return () => ctrl.abort();
   }, [board, portal, attempt]);
@@ -584,13 +651,15 @@ function SavedArchive({ board, portal, joined }: { board: string; portal: string
     {!data?.saved.size && <div className="huddle-empty-note" role="status">
       {data === undefined ? "Looking for saved huddles…" : data === null ?
         <>Couldn’t load saved huddles. <button className="f-pill" onClick={() => retry(n => n + 1)}>Retry</button></> :
-        "No saved huddles here yet. Save notes during a call to revisit them here."}
+        endedAt ? `Last Huddle ended ${day(endedAt)}. There’s no recording on this device.` :
+        "No saved huddles here yet. Your next section Huddle will appear here."}
     </div>}
-    {data && [...data.saved.values()].reverse().map(({ session, lines, agents }) => {
+    {data && [...data.saved.values()].reverse().map(({ session, lines, agents, deviceId }) => {
       const last = [...lines].reverse().find(l => l.source !== "system");
       return <div key={session.id} className="meeting-saved">
         <strong>{day(session.startedAt)}</strong>
-        <span>{[lines.length === 1 ? "1 saved line" : lines.length + " saved lines", ...agents].join(" · ")}</span>
+        <span>{deviceId ? data.slice.events.find(e => e.id === session.id)?.text :
+          [lines.length === 1 ? "1 saved line" : lines.length + " saved lines", ...agents].join(" · ")}</span>
         {last && <p>{last.speaker} · {last.text}</p>}
         {joined ? <span>Leave the call to replay</span> :
           <button className="f-pill" onClick={() => openMeetingTimeline(board, session.id, session.startedAt, false, tl => {

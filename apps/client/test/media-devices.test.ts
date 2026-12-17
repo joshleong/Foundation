@@ -132,6 +132,62 @@ async function sharedRoom(t: TestContext, sending = true, board = "company") {
 const peer = { id: "remote", userId: "ada", name: "Ada", sending: true, color: "blue" };
 const renewable = { rotateAfterMs: 235_000, userId: "ada", peers: [peer] };
 
+test("switching live transcription respects mute, explicit off, recognizer failures and stale results", async t => {
+  const { room, sockets, devices } = await sharedRoom(t);
+  room.meta.sharedHelpers = true;
+  const engines: Recognizer[] = [];
+  class Recognizer {
+    onresult!: (e: object) => void;
+    onerror!: (e: object) => void;
+    onend!: () => void;
+    start() { engines.push(this); }
+    abort() { this.onerror({ error: "aborted" }); }
+    say(transcript: string) { this.onresult({ resultIndex: 0, results: [{ isFinal: true, 0: { transcript } }] }); }
+  }
+  Object.assign(window, { SpeechRecognition: Recognizer });
+  await room.start({ devices: { mic: false, cam: false, transcription: "off" } });
+  sockets[0].welcome("lee");
+  sockets[0].receive({ t: "agents", agents: [{ name: "Mira", council: { place: "*", seatId: "m" }, state: "listening" }] });
+  room.setTranscription("browser");
+  assert.equal(devices.calls.length, 0);
+  assert.equal(engines.length, 0);
+  await room.retryDevice("mic");
+  assert.equal(room.snapshot().speech, "on");
+  assert.equal(engines.length, 1);
+  engines[0].say("Hey, Mira, which part?");
+  engines[0].say("Mira");
+  engines[0].say("Hey, Mira");
+  engines[0].say("Hi Mira, can you hear me?");
+  engines[0].say("Hey, Mirabelle, can you ask Mira?");
+  room.setTranscription("off");
+  engines[0].say("Mira, stale");
+  assert.equal(room.snapshot().speech, "disabled");
+  assert.equal(room.snapshot().muted, false);
+  room.setMuted(true);
+  room.setMuted(false);
+  assert.equal(engines.length, 1);
+  room.setTranscription("browser");
+  engines[1].onerror({ error: "network" });
+  engines[1].onend();
+  t.mock.timers.tick(500);
+  assert.equal(engines.length, 2);
+  assert.equal(room.snapshot().speech, "unavailable");
+  room.setTranscription("browser");
+  engines[1].onerror({ error: "not-allowed" });
+  assert.equal(room.snapshot().speech, "on");
+  room.setMuted(true);
+  engines[2].say("Mira, muted");
+  room.stop();
+  engines[2].say("Mira, after leaving");
+  assert.deepEqual(sockets[0].sent.filter(m => (m as { t: string }).t === "line"), [
+    { t: "line", source: "speech", text: "Hey Mira, which part?" },
+    { t: "line", source: "speech", text: "Mira?" },
+    { t: "line", source: "speech", text: "Hey Mira?" },
+    { t: "line", source: "speech", text: "Mira, can you hear me?" },
+    { t: "line", source: "speech", text: "Hey, Mirabelle, can you ask Mira?" },
+  ]);
+});
+
 test("a shared Grid reconnects with the same inputs, mute and portal, then releases them on denial", async (t) => {
   const { room, devices, sockets } = await sharedRoom(t);
   await room.start({ devices: { mic: true, cam: true, transcription: "off" } });
@@ -383,6 +439,9 @@ test("quiet stops active speech, drops the queue and preserves the listener’s 
   says("Sage", "Speaking");
   says("Piper", "Queued");
   await settleVoice();
+  assert.equal(room.snapshot().talking, null);
+  assert.equal(room.snapshot().voicePending, true);
+  spoken[0].onstart?.call(spoken[0], {} as SpeechSynthesisEvent);
   assert.equal(room.snapshot().talking, "Sage");
   room.setQuiet(true);
   assert.equal(room.snapshot().talking, null);
@@ -393,6 +452,8 @@ test("quiet stops active speech, drops the queue and preserves the listener’s 
   spoken[0].onend?.call(spoken[0], {} as SpeechSynthesisEvent);
   says("Piper", "Fresh answer");
   await settleVoice();
+  spoken[0].onstart?.call(spoken[0], {} as SpeechSynthesisEvent);
+  assert.equal(room.snapshot().talking, null, "A cancelled line cannot animate over the next one");
   assert.deepEqual(spoken.map(s => s.text), ["Speaking", "Fresh answer"]);
   room.setVoice(false);
   room.setQuiet(true);
@@ -409,12 +470,30 @@ test("automatic voice uses local Kokoro, quiet aborts synthesis and a failure ne
   t.after(() => { Object.assign(globalThis, original); });
   const play = t.mock.fn();
   const pause = t.mock.fn();
+  let clock = 0;
   Object.assign(globalThis, {
     location: { origin: "http://localhost:31440" },
-    Audio: class { play = play; pause = pause; removeAttribute() {} },
+    Audio: class { play = play; pause = pause; removeAttribute() {} get currentTime() { return clock; } },
   });
   const requests: object[] = [];
-  const wav = () => new Response("stand-in", { headers: { "Content-Type": "audio/wav" } });
+  // Two 40 ms blocks in the local companion's float WAV format, first quiet and then voiced.
+  const wav = () => {
+    const samples = Buffer.alloc(44 + 1920 * 4);
+    samples.write("RIFF");
+    samples.writeUInt32LE(samples.length - 8, 4);
+    samples.write("WAVEfmt ", 8);
+    samples.writeUInt32LE(16, 16);
+    samples.writeUInt16LE(3, 20);
+    samples.writeUInt16LE(1, 22);
+    samples.writeUInt32LE(24000, 24);
+    samples.writeUInt32LE(96000, 28);
+    samples.writeUInt16LE(4, 32);
+    samples.writeUInt16LE(32, 34);
+    samples.write("data", 36);
+    samples.writeUInt32LE(1920 * 4, 40);
+    for (let i = 960; i < 1920; i++) samples.writeFloatLE(0.1, 44 + i * 4);
+    return new Response(samples, { headers: { "Content-Type": "audio/wav" } });
+  };
   let resume!: (response: Response) => void;
   let pending!: AbortSignal;
   const fetch = t.mock.method(globalThis, "fetch", async (_url: string, init: RequestInit) => {
@@ -431,11 +510,20 @@ test("automatic voice uses local Kokoro, quiet aborts synthesis and a failure ne
   await settleVoice();
   assert.deepEqual(requests, [{ probe: true }, { name: "Sage", text: "Hello" }]);
   assert.equal(play.mock.callCount(), 1);
+  assert.equal(room.snapshot().talking, "Sage");
+  assert.equal(room.snapshot().voiceLevel?.(), 0);
+  clock = 0.045;
+  assert.ok(room.snapshot().voiceLevel!() > 0.5);
+  clock = 0.085;
+  assert.equal(room.snapshot().voiceLevel?.(), 0);
   room.setQuiet(true);
+  assert.equal(room.snapshot().voiceLevel, undefined);
   assert.equal(pause.mock.callCount(), 1);
   room.setQuiet(false);
   says("Piper", "Pending");
   await settleVoice();
+  assert.equal(room.snapshot().talking, null);
+  assert.equal(room.snapshot().voicePending, true);
   assert.equal(pending.aborted, false);
   room.setQuiet(true);
   assert.equal(pending.aborted, true);

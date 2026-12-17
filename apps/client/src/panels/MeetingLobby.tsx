@@ -1,17 +1,16 @@
 import { useActiveBoard } from "../shell/Presence";
-import { meetingSeats, useRoster, type RosterCharacter } from "../characters/roster";
+import { meetingSeats, starterCharacters, useRoster, type RosterCharacter } from "../characters/roster";
+import { CouncilSilhouette } from "../characters/Council";
 import { usePosted } from "../lib/posted";
 import { useAvailable } from "../lib/agentsAvailable";
 import { useCapabilities } from "../lib/capabilities";
 import { usePanel } from "../state/store";
-import { MeetingAvatar } from "./MeetingAgents";
-import { councilKey, meetingCouncil, workSection } from "./meetingCouncil";
+import { meetingCouncil, workSection } from "./meetingCouncil";
 import { useEffect, useId, useRef, useState } from "react";
 import { InviteButtons, useInvite, type TrayInvite } from "../shell/HuddleTray";
 import { FLOWFORM } from "../backend/line";
 import { inDesktopApp } from "../backend/native";
-import { api } from "../lib/api";
-import { localWhisperAvailable } from "../lib/sharedVoice";
+import { speechHint, TranscriptionControl, useWhisper } from "./MeetingTranscription";
 import type { DeviceChoiceOnJoin, HuddleRoom, RoomView } from "../lib/huddle";
 import { MeetingDock } from "./MeetingStack";
 import { IconLock } from "../chat/Icons";
@@ -48,10 +47,11 @@ function useAccess(device: "camera" | "microphone", sample: boolean) {
 }
 
 type Place = { board: string; portal: string };
-type Agent = { key: string; name: string; detail: string; face?: RosterCharacter };
-const helpers = ["Sage", "Piper"].map(name => ({ key: name, name, detail: "Meeting helper" }));
+export type QuickAgent = { name: string; council?: { place: string; seatId: string } };
+type Agent = QuickAgent & { detail: string; face?: RosterCharacter };
+const helpers: Agent[] = ["Sage", "Piper"].map(name => ({ name, detail: "Meeting helper" }));
 
-function Suggestions({ board, portal, liveOnly, start }: Place & { liveOnly?: boolean; start?: (key: string) => void }) {
+function Suggestions({ board, portal, liveOnly, start }: Place & { liveOnly?: boolean; start?: (agent: QuickAgent) => void }) {
   const invite = useInvite(board, portal, []);
   const section = workSection(board, useActiveBoard(), usePanel(portal));
   const posted = usePosted();
@@ -61,20 +61,26 @@ function Suggestions({ board, portal, liveOnly, start }: Place & { liveOnly?: bo
   const rows = section && start && (!liveOnly || caps.gridHuddleCouncil)
     ? meetingCouncil(section, posted, available, []) : [];
   const council = rows.filter(r => liveOnly ? r.agent.id && !helpers.some(h => h.name === r.name) : r.status === "Ready")
-    .map(r => ({ key: councilKey(r), name: r.name, detail: r.place === section ? "Section Council" : "Grid Council" }));
+    .map(r => ({ council: { place: r.place, seatId: r.seatId }, name: r.name, detail: r.place === section ? "Section Council" : "Grid Council" }));
   const choices = start && section ? [...council, ...helpers] : [];
   const faces = meetingSeats(roster, choices.map(h => h.name));
   const agents = choices.map(h => ({ ...h, face: faces[h.name] }));
   return <InviteGrid invite={invite && typeof invite !== "string" ? invite : undefined} agents={agents} start={start} />;
 }
 
-function InviteGrid({ invite, agents, start }: { invite?: TrayInvite; agents: Agent[]; start?: (key: string) => void }) {
+function InviteGrid({ invite, agents, start }: { invite?: TrayInvite; agents: Agent[]; start?: (agent: QuickAgent) => void }) {
   const [expanded, expand] = useState(false);
   const people = invite?.rows ?? [];
   const total = people.length + agents.length;
-  if (!total) return null;
   const count = expanded ? people.length : Math.min(people.length, Math.max(3, 6 - agents.length));
   const visibleAgents = expanded ? agents : agents.slice(0, 6 - count);
+  const [fallback, setFallback] = useState<RosterCharacter[]>([]);
+  const needsFaces = agents.some(a => !a.face);
+  useEffect(() => {
+    if (needsFaces) void starterCharacters().then(setFallback, () => {});
+  }, [needsFaces]);
+  const spares = meetingSeats({ characters: fallback, avatars: {}, loaded: true }, agents.map(a => a.name));
+  if (!total) return null;
   return <div className="meeting-suggestions">
     <div className="meeting-suggestions-title">
       <span>{agents.length ? people.length ? "People and agents" : "Agents" : "Invite via ChatForm"}</span>
@@ -83,13 +89,13 @@ function InviteGrid({ invite, agents, start }: { invite?: TrayInvite; agents: Ag
     </div>
     <div className="meeting-people" aria-label="Suggested people" role="group">
       {invite && <InviteButtons invite={{ ...invite, rows: people.slice(0, count) }} seats />}
-      {visibleAgents.map(({ key, name, detail, face }) =>
-        <button className="meeting-seat is-agent" type="button" key={key} data-meeting-suggestion={name}
+      {visibleAgents.map(({ council, name, detail, face }) =>
+        <button className="meeting-seat is-agent" type="button" key={JSON.stringify([council?.place, council?.seatId, name])} data-meeting-suggestion={name}
           aria-label={"Start muted to invite " + name}
-          data-tip={name + " · Start with mic and camera off, then confirm the invitation"}
-          onClick={() => start?.(key)}>
+          data-tip={"Add " + name + " · Join with mic and camera off" + (council ? " · Requests can edit this Grid and use configured model credits" : "")}
+          onClick={() => start?.({ name, council })}>
           <span className="meeting-seat-image">
-            <MeetingAvatar name={name} character={face} mood="idle" silhouette />
+            <CouncilSilhouette character={face ?? spares[name]} />
             <span className="huddle-tray-badge" aria-hidden><MeetingGlyph name="review" /></span>
           </span>
           <span className="meeting-seat-name">{name}</span>
@@ -99,9 +105,10 @@ function InviteGrid({ invite, agents, start }: { invite?: TrayInvite; agents: Ag
   </div>;
 }
 
-export function MeetingLobby({ previous, council, start, place, invite, name, me, sample, privateRoom, invitation, liveOnly }: {
+export function MeetingLobby({ previous, council, start, place, invite, name, me, sample, privateRoom, invitation, liveOnly, capture }: {
+  capture?: { media: boolean; change: (on: boolean) => void };
   liveOnly?: boolean;
-  start?: (key: string) => void;
+  start?: (agent: QuickAgent) => void;
   previous?: () => void;
   council?: () => void;
   place?: Place;
@@ -122,13 +129,17 @@ export function MeetingLobby({ previous, council, start, place, invite, name, me
           {invitation}
         </div>
       </div>
-      {!privateRoom && (invite ? <InviteGrid invite={invite} agents={[{ key: "wren", name: "Wren", detail: "Grid Council" }, ...helpers]} /> :
+      {!privateRoom && (invite ? <InviteGrid invite={invite} agents={[{ name: "Wren", detail: "Grid Council" }, ...helpers]} /> :
         place && <Suggestions {...place} start={start} liveOnly={liveOnly} />)}
       <div className="meeting-quick" role="group" aria-label="Huddle options">
         {council && <button className="f-pill is-agent" onClick={council} data-tip={liveOnly ?
           "Start with mic and camera off, then choose agents" : "Set up an agent review"}>
           <MeetingGlyph name="review" />{liveOnly ? "Start with agents" : "Set up review"}</button>}
         {previous && <button className="f-pill" onClick={previous}><MeetingGlyph name="clock" />Previous huddles</button>}
+        {capture && <label className="meeting-record-choice" data-tip="Section changes, your notes and agent replies stay on this device. Include your own camera, mic and shared screen too.">
+          <input type="checkbox" checked={capture.media} onChange={e => capture.change(e.target.checked)} />
+          Record my media locally
+        </label>}
         {!sample && <DesktopDownload />}
       </div>
     </div>
@@ -150,24 +161,13 @@ export function JoinControls({ devices, change, liveOnly, privateRoom, access, s
   const permission = (state: PermissionState | undefined, enabled: boolean) =>
     !enabled ? "Off" : state === "denied" ? "Blocked" : state === "prompt" ? "Ask on join" :
       state === "granted" ? "Allowed" : "Check on join";
-  const [whisper, setWhisper] = useState(sample);
+  const whisper = useWhisper(liveOnly, sample);
   useEffect(() => {
-    if (sample) return;
-    if (liveOnly) {
-      let mounted = true;
-      void localWhisperAvailable().then((available) => { if (mounted) setWhisper(available); });
-      return () => { mounted = false; };
-    }
-    void api<{ whisper: boolean }>("/api/meeting-voice").then((v) => setWhisper(v.whisper)).catch(() => {});
-  }, [sample, liveOnly]);
-  useEffect(() => {
-    if (!liveOnly && whisper && !devices.transcription && navigator.language.toLowerCase().startsWith("en"))
+    if (!sample && whisper && !devices.transcription && navigator.language.toLowerCase().startsWith("en"))
       change({ ...devices, transcription: "whisper" });
-  }, [whisper, devices, change, liveOnly]);
+  }, [whisper, devices, change, sample]);
   const mode = devices.transcription ?? (liveOnly ? "off" : "browser");
-  const speech = mode === "off" ? "You can still type notes." : !devices.mic ? "Transcription pauses while muted." :
-    mode === "whisper" ? (liveOnly ? "Whisper runs on this computer. Only text goes to notes." : "Whisper runs on the Foundation host.") :
-    "Your browser may send speech off-device.";
+  const speech = speechHint(mode, !devices.mic, liveOnly);
   const modeName = mode === "off" ? "Off" : mode === "whisper" ? "Whisper" : "Browser";
 
   const visibility = privateRoom ? "Invite only" : "Grid access";
@@ -209,7 +209,7 @@ export function JoinControls({ devices, change, liveOnly, privateRoom, access, s
       {open && <div className="meeting-actions-sheet meeting-permissions wheel-own" role="group" aria-label="Huddle permissions" id={panel}>
         <div className="meeting-info">
           <strong>{visibility}</strong>
-          <span>{privateRoom ? "Only invited people can join." : liveOnly ? "Grid members can watch. Editors can join. Save notes before leaving." : "Anyone on this Grid can watch and join."}</span>
+          <span>{privateRoom ? "Only invited people can join." : liveOnly ? "Grid members can watch. Editors can join. To share notes, save them before leaving." : "Anyone on this Grid can watch and join."}</span>
         </div>
         <div className="meeting-permission-list">
           <span>Microphone</span><b>{permission(mic, devices.mic)}</b>
@@ -236,27 +236,20 @@ export function JoinControls({ devices, change, liveOnly, privateRoom, access, s
       {devices.cam ? <CamGlyph /> : <CamOffGlyph />}
       {devices.cam && camera === "denied" && <span className="meeting-blocked" role="status" aria-label="Camera blocked">!</span>}
     </button>
-    <label className={"huddle-ctl meeting-transcription" + (mode !== "off" ? " is-on" : "")}
-      data-tip={"Transcription · " + modeName + " · " + speech}>
-      <MeetingGlyph name="transcript" />
-      <select aria-label="Transcription" value={mode}
-        onChange={e => change({ ...devices, transcription: e.target.value as DeviceChoiceOnJoin["transcription"] })}>
-        {(!liveOnly || whisper || mode === "whisper") && <option value="whisper" disabled={!whisper}>{liveOnly ? "Local Whisper · English" : "Whisper · English"}</option>}
-        <option value="browser">Browser · may send speech off device</option>
-        <option value="off">Off</option>
-      </select>
-    </label>
+    <TranscriptionControl mode={mode} muted={!devices.mic} whisper={whisper} liveOnly={liveOnly}
+      change={transcription => change({ ...devices, transcription })} />
     <DeviceChip sample={sample} />
   </div>;
 }
 
 export function LobbySpecimen() {
+  const [media, setMedia] = useState(false);
   const [devices, change] = useState<DeviceChoiceOnJoin>({ mic: false, cam: true });
   const [invited, setInvited] = useState(new Set(["1"]));
   const name = "Airform design review";
   return <div className="meeting-stack-sample meeting-example-lobby">
     <div className="huddle-body meeting-room meeting-stack">
-      <MeetingLobby name={name} me="Ada Lovelace" sample
+      <MeetingLobby name={name} me="Ada Lovelace" sample capture={{ media, change: setMedia }}
         previous={() => {}} council={() => {}} liveOnly invite={{
           rows: ["Kai Moreno", "Ivo Sato", "Lea Okafor"].map((name, i) =>
             ({ id: String(i), name, kind: "person", detail: ["pinged 5m ago", "made this", "here now"][i] })),

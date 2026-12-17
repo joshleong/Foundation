@@ -1,6 +1,6 @@
 # The timeline
 
-Grid meetings (2026-12-13) use server-observed huddle events. Starting a call records its section. Changing sections closes one interval and starts the next, so a later move leaves earlier visits intact. Each interval points to the portal and the original session and carries the count of non-system lines, with no transcript text. Old calls fall back to the current section. Channel sessions still require channel membership. See [grid meetings](grid-meetings.md).
+On the full Foundation server, [Grid meetings](grid-meetings.md) create a timeline interval for each section they visit. Each interval points to the original session and counts non-system lines without copying the transcript. Older calls use the current section. Channel sessions require channel membership. Shared Grids on ChatForm use [Huddle history](#shared-grid-huddles) instead.
 
 > Josh, 2026-11-25: "a timeline feature to every grid that also maintains its history of adding and deleting things, and chats that were had during that time frame. So as you move through the past you also see the chat associated with that moment of time in the section, this should be connected to a larger timeline of the whole grid, but you can temporarily scrub the timeline of a section. You should also see the agents that are working on the grid, and people's interaction with the grid, you should see video notes that people leave, and audio notes. There may in fact be agent work that is done behind the scenes of a section, not all agent work must be represented by cursors … terminal level commands … harness prompt, or agent council which should be a top meta level header for every section and every grid. Remember a section is a grid or a view and link to a grid."
 
@@ -29,7 +29,23 @@ A **place** is a section's id, or `*` for the grid itself (`GRID_PLACE`, the wor
 
 A section that hosts a `grid` card **is** that grid: its timeline is the child grid's own, asked by that grid's id. A plain section's timeline is the grid's, filtered to that section and the sections inside it. So there is one timeline per board, and a section's is always a part of some grid's.
 
-### Two records, both the server's
+### Shared Grid Huddles
+
+Joining an open section Huddle as an editor starts a **Device timeline**. Watching, private meetings and channel calls are excluded. The client checkpoints the **whole Grid** and its edits, portal movements and sizes, call events, your own notes and transcription, and agent replies. **Record my media locally** also saves your camera, microphone and screen share. Other participants’ streams and Huddle notes stay out of your recording.
+
+IndexedDB keeps each take in this app or browser profile, scoped to the server, account, Grid and Grid version (`epoch`). Switching Grids ends capture. The 512 MiB budget or available storage can cut a take short. Clearing site data removes local history.
+
+**Previous huddles** lists this Huddle’s sessions. Choose **Open on timeline** after leaving. The Grid timeline (`H`) covers the board. A section clock filters to that section and its descendants. Playback reconstructs the recorded section while the live Grid stays editable. Agent speech can be synthesized again from saved replies.
+
+**Save to timeline** publishes [your lines and agent replies](chatform.md#3-the-place) to Grid members. After an authorized history read, `savedHistory` combines the latest 30 published reviews with local takes, preferring the device copy for a linked review.
+
+#### Inspect an exported take
+
+In a device replay, choose **Export Grid history** → **Download .frt**. Treat the file as a copy of the **entire Grid**, including edits outside the recorded section, notes and clip metadata. It excludes recorded audio and video.
+
+From the repository root, inspect a moment offline with `node scripts/replay-huddle.mjs path.frt 1500`. Use whole milliseconds from zero through the take’s duration, or omit the offset for the end. JSON shows cards directly in the original section, portal positions, events, lines and clip metadata through that moment. The command requires a completed section take. It never fetches media, runs recorded actions or changes a live Grid.
+
+### Two records on the full Foundation server
 
 **History** is the board document over time.
 

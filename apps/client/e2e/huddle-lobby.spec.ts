@@ -18,8 +18,9 @@ test("three people and three agent silhouettes fit above the join controls in da
         await card.scrollIntoViewIfNeeded();
         const lobby = card.locator(".meeting-lobby");
         const dock = card.locator(".meeting-footbar");
-        await expect(seats.locator("[data-huddle-invite] .meeting-seat-image > svg:visible")).toHaveCount(3);
-        await expect(seats.locator("[data-meeting-suggestion] .meeting-seat-image .meeting-agent-shadow:has(> :visible)")).toHaveCount(3);
+        await expect(seats.locator("[data-huddle-invite] .meeting-person-portrait:visible")).toHaveCount(3);
+        await expect(seats.locator('[data-meeting-suggestion] .council-ghost [data-ghost="picture"] .avatar-still:visible')).toHaveCount(3);
+        await expect(seats.locator("[data-meeting-suggestion] [data-council-eye]")).toHaveCount(6);
         for (const area of [lobby, dock]) {
           expect(await area.evaluate(el => el.scrollWidth <= el.clientWidth && el.scrollHeight <= el.clientHeight + 1)).toBe(true);
         }
@@ -42,7 +43,7 @@ test("three people and three agent silhouettes fit above the join controls in da
   }
 });
 
-test("the lobby invites a recent person and opens the agent picker muted without inviting an agent", async ({ browser }) => {
+test("the lobby invites a recent person and adds one helper muted without opening a picker", async ({ browser }) => {
   const host = await person(browser, "River Day", "river-lobby@normal.dev", "company", { deviceScaleFactor: 2 });
   const guest = await person(browser, "Zoe Grove", "zoe-lobby@normal.dev");
   try {
@@ -108,21 +109,22 @@ test("the lobby invites a recent person and opens the agent picker muted without
     let agentInvites = 0;
     await page.route("**/api/huddles/*/agents", route => {
       agentInvites++;
-      return route.abort();
+      return route.continue();
     });
     await dock.getByRole("button", { name: "Mic off" }).click();
     await dock.getByRole("button", { name: "Camera off" }).click();
     await sage.click();
     await expect(card.locator(".huddle-status")).toContainText("Live");
     const picker = card.locator(".meeting-picker");
-    await expect(picker.getByRole("button", { name: "Sage · Decisions", exact: true })).toBeEnabled();
+    await expect(card.locator('[data-huddle-agent="Sage"]')).toBeVisible();
+    await expect(picker).toHaveCount(0);
     await expect(dock.getByRole("button", { name: "Unmute", exact: true })).toBeVisible();
     await expect(dock.getByRole("button", { name: "Camera on", exact: true })).toBeVisible();
-    await expect(card.locator("[data-huddle-agent]")).toHaveCount(0);
+    await expect(card.locator("[data-huddle-agent]")).toHaveCount(1);
     await expect(page.locator("html")).not.toHaveAttribute("data-media-opened");
     await page.keyboard.press("Escape");
     await dock.getByRole("button", { name: "Leave", exact: true }).click();
-    expect(agentInvites).toBe(0);
+    expect(agentInvites).toBe(1);
   } finally { await Promise.all([host.context.close(), guest.context.close()]); }
 });
 

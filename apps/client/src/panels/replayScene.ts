@@ -1,4 +1,4 @@
-import type { CursorSample, ReplayTimeline } from "@foundation/protocol";
+import { PORTAL_WIDTH, type CursorSample, type ReplayTimeline } from "@foundation/protocol";
 
 type Rect = { x: number; y: number; w: number; h: number };
 export type ReplayScene = {
@@ -37,7 +37,7 @@ export function sceneTiles(scene: ReplayScene, faces: { name: string; agent: boo
   let seat = 0;
   const tiles = pins.map(p => {
     if (p?.portal && p.x !== undefined && p.y !== undefined) {
-      const width = Math.min(p.portal === "pin" ? 144 : 96, w / 3, h * 0.6);
+      const width = Math.min(p.portal === "pin" ? p.width ?? PORTAL_WIDTH.initial : 96, w / 3, h * 0.6);
       const height = width * 2 / 3;
       const x = p.portal === "pin" ? p.x - width / 2 : p.x + 24;
       const y = p.portal === "pin" ? p.y - height / 2 : p.y - height;

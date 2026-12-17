@@ -27,7 +27,13 @@
 }
 .huddle-tray.is-docked {
   position: relative;
+  min-width: 0;
   max-width: max(80px, calc(var(--tool-room, 100cqw) - 56px));
+}
+/* The call leaves through the same edge it opened from. Let the tool strip reclaim the width. */
+.huddle-tray.is-docked[inert] {
+  overflow: clip;
+  pointer-events: none;
 }
 .huddle-tray-list {
   position: absolute;

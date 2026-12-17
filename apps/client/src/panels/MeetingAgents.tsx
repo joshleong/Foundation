@@ -13,7 +13,7 @@ import { useActiveBoard } from "../shell/Presence";
 import { getState, usePanel } from "../state/store";
 import { toast } from "../state/ui";
 import { activeBoard } from "../sync/board";
-import { councilKey, meetingCouncil, workSection } from "./meetingCouncil";
+import { meetingCouncil, workSection } from "./meetingCouncil";
 import "./meeting.css";
 
 type Options = { kokoro: boolean; elevenlabs: boolean };
@@ -83,13 +83,17 @@ export function VoiceChoice({ choice }: { choice?: ReturnType<typeof useVoiceCho
 /** Design specimen uses the same paired seats as a room with both helpers. */
 export function HelperFace({ name, talking }: { name: string; talking: boolean }) {
   const chars = meetingSeats(useRoster(), Object.keys(meetingHelpers));
-  return <MeetingAvatar name={name} character={chars[name]} mood={talking ? "talking" : "idle"} />;
+  return <MeetingAvatar name={name} character={chars[name]} mood={talking ? "talking" : "idle"} still={!talking} />;
 }
 
 /** The roster owns the face. Keep the local animation until the canvas or its portrait can take over. */
-export function MeetingAvatar({ name, character, mood, silhouette }: { name: string; character?: RosterCharacter; mood: Mood; silhouette?: boolean }) {
-  return <span className={"meeting-avatar" + (silhouette ? " meeting-agent-shadow" : "")} data-meeting-avatar={name} data-mood={mood} aria-hidden="true">
-    {character && <Avatar key={character.id} character={character} mood={mood} framing="bust" still={silhouette} />}
+export function MeetingAvatar({ name, character, mood, still, voiceLevel }: {
+  name: string; character?: RosterCharacter; mood: Mood; still?: boolean; voiceLevel?: () => number;
+}) {
+  const face = character?.meetingRig && !still
+    ? { ...character, files: { ...character.files, mavatar: character.meetingRig } } : character;
+  return <span className="meeting-avatar" data-meeting-avatar={name} data-mood={mood} aria-hidden="true">
+    {face && <Avatar key={face.id} character={face} mood={mood} framing="bust" still={still} voiceLevel={voiceLevel} />}
     <FallbackFace name={name} talking={mood === "talking"} />
   </span>;
 }
@@ -115,13 +119,13 @@ type Room = Pick<HuddleRoom, "board" | "huddleId">;
 
 type Group = "Helpers" | "Council" | "Transcript";
 
-export function MeetingAgents({ room, seats, invite, close, children, preferCouncil }: {
-  room?: Room; seats: MeetingSeat[]; invite?: Invite; close?: () => void; children?: React.ReactNode; preferCouncil?: boolean;
+export function MeetingAgents({ room, seats, invite, close, children }: {
+  room?: Room; seats: MeetingSeat[]; invite?: Invite; close?: () => void; children?: React.ReactNode;
 }) {
   const board = useActiveBoard();
   const panel = usePanel(room?.huddleId);
   const section = room ? workSection(room.board, board, panel) : "sample";
-  const [group, choose] = useState<Group>(preferCouncil ? "Council" : "Helpers");
+  const [group, choose] = useState<Group>("Helpers");
   if (seats.length >= 3) return null;
   const selected = !section && group === "Council" ? "Helpers" : group;
   const free = (name: string) => !seats.some((s) => s.name.toLowerCase() === name.toLowerCase());
@@ -142,7 +146,7 @@ export function MeetingAgents({ room, seats, invite, close, children, preferCoun
       {helpers.length > 0 && <>
         <p className="huddle-pop-note">Local helpers flag decisions and follow-ups as you speak.</p>
         <div className="huddle-pop-choices">
-          {helpers.map((name) => <button key={name} data-agent-choice={name} type="button" className="f-pill" disabled={!invite}
+          {helpers.map((name) => <button key={name} type="button" className="f-pill" disabled={!invite}
             onClick={() => invite?.(name, { helper: name })}>{name} · {meetingHelpers[name].role}</button>)}
         </div>
       </>}
@@ -204,7 +208,7 @@ function CouncilRows({ rows, ask, show, local }: { rows: Rows; local?: string; a
       const { name, agent, place, seatId, status } = row;
       const provider = providerOf(agent);
       const face = faces[name];
-      return <div key={councilKey(row)} data-agent-choice={councilKey(row)} className="meeting-agent-choice">
+      return <div key={JSON.stringify([place, seatId])} className="meeting-agent-choice">
         <div className="meeting-agent-portrait" aria-hidden="true">
           {face ? <Avatar character={face} mood="idle" framing="bust" still /> : <ProviderMark provider={provider} />}
         </div>

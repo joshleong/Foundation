@@ -18,6 +18,8 @@ import { activeBoard, onBoardChange } from "../sync/board";
 export interface RosterCharacter extends CharacterState {
   boardId: string;
   panelId: string;
+  /** Shared starter face. Keep it out of files so the Council never preloads every meeting rig. */
+  meetingRig?: string;
 }
 
 export interface Roster {
@@ -29,6 +31,12 @@ export interface Roster {
 
 let roster: Roster = { characters: [], avatars: {}, loaded: false };
 let starters: RosterCharacter[] | undefined;
+const bundledPortraits = new Map<string, string>();
+export async function starterCharacters() {
+  const { starters } = await import("./sharedPortraits");
+  for (const c of starters) if (c.files.portrait) bundledPortraits.set(c.id, c.files.portrait);
+  return starters;
+}
 const subs = new Set<() => void>();
 let loading: Promise<void> | null = null;
 let watched: ReturnType<typeof activeBoard> = null;
@@ -55,7 +63,7 @@ function sharedRoster() {
 
 async function loadRoster() {
   if (!FLOWFORM && (await fetchCapabilities()).grids === "sync") {
-    starters = (await import("./sharedPortraits")).starters;
+    starters = await starterCharacters();
     return sharedRoster();
   }
   const { characters, avatars } = await api<Omit<Roster, "loaded">>("/api/characters");
@@ -126,7 +134,7 @@ export async function chooseAvatar(name: string, character: string | null) {
  * (lib/imageCache.ts withVersion). Pictures that are cached should always say it.
  */
 export const characterFilePath = (id: string, role: string, version?: string | null) =>
-  starters?.find((c) => c.id === id)?.files.portrait ?? withVersion(`/api/characters/${encodeURIComponent(id)}/files/${role}`, version);
+  (role === "portrait" && bundledPortraits.get(id) === version && version) || withVersion(`/api/characters/${encodeURIComponent(id)}/files/${role}`, version);
 
 // one download per file, however many seats and cards show it
 const bytes = new Map<string, Promise<ArrayBuffer>>();
@@ -135,12 +143,13 @@ export function characterBytes(id: string, role: string, fileId: string): Promis
   let p = bytes.get(key);
   if (!p) {
     // and kept between launches (lib/byteCache.ts): the key names the file, so a new one is fetched anew
-    p = cachedBytes(`character/${key}`, () =>
-      fetchFile(characterFilePath(id, role)).then((r) => {
-        if (!r.ok) throw new Error(`the character's ${role} didn't load (${r.status})`);
-        return r.arrayBuffer();
-      }),
-    );
+    const rig = role === "mavatar" && starters?.find(c => c.id === id)?.meetingRig;
+    p = cachedBytes(`character/${key}`, async () => {
+      // App assets live on the local client origin. Never route them through the shared server or attach its credentials.
+      const r = await (rig ? fetch(rig, { mode: "same-origin", credentials: "omit" }) : fetchFile(characterFilePath(id, role)));
+      if (!r.ok) throw new Error(`the character's ${role} didn't load (${r.status})`);
+      return r.arrayBuffer();
+    });
     p.catch(() => bytes.delete(key));
     bytes.set(key, p);
   }

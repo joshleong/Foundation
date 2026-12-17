@@ -20,6 +20,13 @@ test("a pinned agent moves independently of a person with the same name, includi
   assert.equal(sceneTiles(scene, faces, false).tiles[1].mode, undefined);
 });
 
+test("a resized portal keeps its recorded size until it returns to the room", () => {
+  const moved: ReplayScene = { ...scene, portals: [{ n: "Sage", portal: "pin", width: 210, x: 500, y: 160 }] };
+  assert.deepEqual(sceneTiles(moved, faces, false).tiles[0], { x: 395, y: 90, width: 210, height: 140, mode: "pin" });
+  assert.equal(sceneTiles({ ...moved, w: 360 }, faces, false).tiles[0].width, 120);
+  assert.equal(sceneTiles(scene, faces, false).tiles[0].mode, undefined);
+});
+
 test("pointer followers and outlying pins stay visible in a narrow replay", () => {
   const narrow: ReplayScene = { ...scene, w: 258, portals: [
     { n: "Sage", portal: "follow", x: -50, y: 1 },

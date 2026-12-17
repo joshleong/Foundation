@@ -307,6 +307,35 @@ test("recorded takes keep a stationary portal, sample moves and clears, and omit
   player.destroy();
 });
 
+test("a recorded portal keeps the last resize and return even just before recording stops", async (t) => {
+  const { liveTakes, readTake } = await import("../src/replay.ts");
+  const { TakePlayer } = await import("@foundation/protocol");
+  const board = grid();
+  const a = connect(t, board);
+  const b = connect(t, board, ben);
+  b.send({ t: "optout", on: true });
+  seatAgent(ada, board, id, "Sage");
+  t.mock.timers.enable({ apis: ["Date", "setInterval"], now: Date.now() });
+  a.send({ t: "recording", on: true });
+  const [take] = liveTakes();
+  const start = Date.now();
+  a.send({ t: "portal", position: { mode: "pin", x: 15, y: 20 } });
+  b.send({ t: "portal", position: { mode: "pin", x: 150, y: 200, width: 360 } });
+  t.mock.timers.tick(200);
+  a.send({ ...pinSage, position: { ...pinSage.position, width: 240 } });
+  a.send({ t: "portal", position: { mode: "pin", x: 50, y: 40, width: 216 } });
+  t.mock.timers.tick(50);
+  a.send({ t: "portal", position: null });
+  t.mock.timers.tick(50);
+  a.send({ t: "recording", on: false });
+  const player = new TakePlayer(readTake(take)!);
+  const sage = { n: "Sage", a: 1, portal: "pin", x: 120, y: 65, width: 240 };
+  assert.deepEqual(player.cursorsAt(start + 200), [{ n: "Ada", portal: "pin", x: 15, y: 20 }]);
+  assert.deepEqual(player.cursorsAt(start + 250), [{ n: "Ada", portal: "pin", x: 50, y: 40, width: 216 }, sage]);
+  assert.deepEqual(player.cursorsAt(start + 300), [sage]);
+  player.destroy();
+});
+
 test("a recorded call can present a new model until it leaves the section", async (t) => {
   const { liveTakes, readTake } = await import("../src/replay.ts");
   const { storeFile } = await import("../src/files.ts");

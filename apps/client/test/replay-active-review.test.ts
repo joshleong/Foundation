@@ -13,7 +13,7 @@ register("data:text/javascript," + encodeURIComponent(`
       "lib/huddle": "export const joinedRoom=()=>window.room, onJoinedChange=window.watch('joined')",
       "lib/grids": "export const openGrid=board=>window.openGrid(board)",
       "lib/capabilities": "export const fetchCapabilities=async()=>({grids:'sync',gridHuddleHistory:true})",
-      "lib/api": "export class ApiError extends Error {}; export const api=path=>window.api(path), fetchFile=()=>{throw Error('unexpected media read')}",
+      "lib/api": "export class ApiError extends Error {}; export const SERVER='local', api=path=>window.api(path), fetchFile=()=>{throw Error('unexpected media read')}",
     };
     const id = Object.keys(mocks).find(id => url.endsWith('/src/'+id+'.ts'));
     return id ? {format:'module',source:mocks[id],shortCircuit:true} : next(url,ctx);
@@ -32,7 +32,7 @@ test("Play follows one synced Huddle and consumes the requested exchange exactly
     listeners.addEventListener(event, fn);
     return () => listeners.removeEventListener(event, fn);
   };
-  const board = (boardId: string) => ({ boardId, status: "live", subscribe: watch("sync") });
+  const board = (boardId: string) => ({ boardId, user: { id: "" }, status: "live", subscribe: watch("sync") });
   const host = Object.assign(new EventTarget(), {
     watch, location: { hash: "#/today" }, room: null as unknown, board: board("lab"),
     state: { panels: { portal: { panel: "huddle" } }, allSections: {} },

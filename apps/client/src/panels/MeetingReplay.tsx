@@ -6,6 +6,7 @@ import type { Playhead } from "../timeline/model";
 import type { ReplayTimeline } from "@foundation/protocol";
 import { playSharedVoice, useSharedVoice } from "../lib/sharedVoice";
 import { savedPauses, savedVoice } from "../timeline/savedVoice";
+import { exportGridTake, openDeviceReplay } from "../timeline/deviceHistory";
 import { Clock, GridPlayback, ReplayTranscript, SessionReplay, Stage, TakeView, Transport, clockText, durationOf, useReplay, type ReplayData } from "./ReplayView";
 import "./meeting.css";
 
@@ -41,7 +42,7 @@ export function MeetingReplay({ session, sample = false, review = false, fromTim
 interface InlineProps {
   session: string;
   sample?: ReplayData;
-  saved?: ReplayTimeline | null;
+  saved?: (ReplayTimeline & { deviceId?: string }) | null;
   autoPlay?: boolean;
   head: Playhead;
   close: () => void;
@@ -50,7 +51,20 @@ interface InlineProps {
 /** The Grid keeps its own history visible. Only the "around then" column becomes a player. */
 export function TimelineMeeting({ session, sample, saved, head, autoPlay, close }: InlineProps) {
   const { data, why, locked } = useReplay(sample || saved !== undefined ? undefined : session, true);
-  const recording = saved ? { timeline: saved, players: new Map() } : sample ?? data;
+  const [take, setTake] = useState<Awaited<ReturnType<typeof openDeviceReplay>> | null>();
+  useEffect(() => {
+    setTake(undefined);
+    if (!saved?.deviceId || !saved.session.board) return;
+    let active = true;
+    let release: (() => void) | undefined;
+    void openDeviceReplay(saved.session.board, saved.deviceId, saved).then(local => {
+      if (!active) return local.dispose();
+      release = local.dispose;
+      setTake(local);
+    }, () => { if (active) setTake(null); });
+    return () => { active = false; release?.(); };
+  }, [saved]);
+  const recording = saved?.deviceId ? take : saved ? { timeline: saved, players: new Map() } : sample ?? data;
   const button = useRef<HTMLButtonElement>(null);
   useEffect(() => {
     button.current?.focus({ preventScroll: true });
@@ -80,9 +94,9 @@ export function TimelineMeeting({ session, sample, saved, head, autoPlay, close 
         {recording && <time>{clockText(durationOf(recording.timeline))}</time>}
       </header>
       {recording ? (
-        <Recording data={recording} notesOnly={!!saved} head={head} autoPlay={autoPlay} close={close} />
+        <Recording data={recording} notesOnly={!!saved && !saved.deviceId} head={head} autoPlay={autoPlay} close={close} />
       ) : (
-        <p role="status" className="tl-quiet">{locked || saved === null ? "This meeting isn't available to replay." : why || "Opening the recording…"}</p>
+        <p role="status" className="tl-quiet">{locked || saved === null || take === null ? "This meeting isn't available to replay." : why || "Opening the recording…"}</p>
       )}
     </section>
   );
@@ -104,10 +118,10 @@ function SavedVoices({ clock, timeline }: { clock: Clock; timeline: ReplayTimeli
       cues.reset(0);
     };
   }, [clock, timeline, enabled, ready]);
-  if (!timeline.agents.length) return <span className="tl-quiet">Saved notes only</span>;
-  if (!ready) return <span className="tl-quiet">{voice.pending ? "Checking local voices…" : "Text only"}</span>;
+  if (!timeline.agents.length) return timeline.takes.length ? null : <span className="tl-quiet">Saved notes only</span>;
+  if (!ready) return <span className="tl-quiet">{voice.pending ? "Checking local voices…" : timeline.takes.length ? "Agent text only" : "Text only"}</span>;
   return <label className="rp-check" data-tip={voice.current === "kokoro" ? "Kokoro on this device" : "Natural voice on this device"}>
-    <input type="checkbox" checked={on} onChange={e => setOn(e.target.checked)} /> Re-synthesized agent voices
+    <input type="checkbox" checked={on} onChange={e => setOn(e.target.checked)} /> {timeline.takes.length ? "Generated voices" : "Re-synthesized agent voices"}
   </label>;
 }
 
@@ -139,14 +153,24 @@ function Recording({ data, head, autoPlay, close, notesOnly }: Pick<InlineProps,
     return () => { clock.skipPause = undefined; };
   }, [clock, skip, skipPause]);
   const [sound, setSound] = useState(true);
-  const [grid, setGrid] = useState(false);
+  const device = timeline.takes.find(t => t.id.startsWith("device_") && players.has(t.id));
+  const [grid, setGrid] = useState(!!device);
+  const [exporting, setExporting] = useState(false);
   const takes = timeline.takes.filter((t) => t.section && players.has(t.id));
   const playGrid = grid && !FLOWFORM && timeline.session.home === "board" && takes.length > 0;
   const hasAudio = timeline.media.length > 0 || timeline.lines.some((l) => l.audio);
   return (
     <>
       <div className="tl-meeting-tools">
-        {notesOnly && <SavedVoices clock={clock} timeline={timeline} />}
+        {(notesOnly || device) && <SavedVoices clock={clock} timeline={timeline} />}
+        {device && (exporting ? <>
+          <span data-export-take>Includes the entire Grid, edits and notes. No audio or video.</span>
+          <button type="button" className="tl-link" onClick={() => {
+            exportGridTake(players.get(device.id)!, timeline);
+            setExporting(false);
+          }}>Download .frt</button>
+          <button type="button" className="tl-link" onClick={() => setExporting(false)}>Cancel</button>
+        </> : <button type="button" className="tl-link" onClick={() => setExporting(true)}>Export Grid history</button>)}
         {skipPause && <SkipPauses active={skip} onChange={setSkip} />}
         {takes.length > 0 && (
           <button type="button" className="tl-link" onClick={() => setGrid(!grid)} data-tl-meeting-grid>

@@ -3,8 +3,8 @@
  */
 
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
-import { AnimatePresence, motion } from "motion/react";
-import { springs } from "@foundation/ui";
+import { AnimatePresence, motion, useIsPresent, useReducedMotion } from "motion/react";
+import { durations, easings, springs } from "@foundation/ui";
 import { IconPlus } from "../chat/Icons";
 import { MeetingGlyph } from "../panels/MeetingGlyph";
 import { leaveHuddle, useJoinedRoom, useRoom, type HuddleRoom, type RoomView } from "../lib/huddle";
@@ -18,7 +18,7 @@ import { useChat } from "../chat/model";
 import { reachable, recentPings, sendPing } from "../chat/ping";
 import { inviteRows, pingGroups, type PingRow } from "../chat/pingLogic";
 import { othersOn, useWhereabouts } from "../lib/whereabouts";
-import { CallVideo, LeaveGlyph, CamGlyph, CamOffGlyph, MicGlyph, MicOffGlyph, Portrait, ScreenGlyph, SeatSilhouette } from "../panels/HuddleCall";
+import { CallVideo, LeaveGlyph, CamGlyph, CamOffGlyph, MicGlyph, MicOffGlyph, Portrait, ScreenGlyph } from "../panels/HuddleCall";
 import "./huddleTray.css";
 
 // ---------------------------------------------------------------- the call's sound, here
@@ -114,6 +114,9 @@ export interface CallTrayProps {
 
 export function CallTray(p: CallTrayProps) {
   const ref = useRef<HTMLDivElement>(null);
+  const present = useIsPresent();
+  const reduce = useReducedMotion();
+  const closed = p.docked ? { width: 0 } : { opacity: 0, y: 12, scale: 0.96 };
   const [expanded, expand] = useState(false);
   useEffect(() => {
     if (!expanded) return;
@@ -139,13 +142,16 @@ export function CallTray(p: CallTrayProps) {
         ref.current?.querySelector<HTMLButtonElement>(".huddle-tray-toggle")?.focus();
       }}
       data-huddle-tray
-      initial={{ opacity: 0, y: 12, scale: 0.96 }}
-      animate={{ opacity: 1, y: 0, scale: 1 }}
-      exit={{ opacity: 0, y: 12, scale: 0.96 }}
-      transition={{ type: "spring", ...springs.pop }}
+      inert={!present}
+      initial={reduce ? false : closed}
+      animate={p.docked ? { width: "auto" } : { opacity: 1, y: 0, scale: 1 }}
+      exit={closed}
+      transition={reduce ? { duration: 0 } : p.docked
+        ? { duration: durations.pane / 1000, ease: easings.move }
+        : { type: "spring", ...springs.pop }}
       onPointerDown={(e) => e.stopPropagation()}
     >
-      {(!p.docked || expanded) && <div className={p.docked ? "f-glass huddle-tray-list" : "huddle-tray-summary"}>
+      {(!p.docked || (expanded && present)) && <div className={p.docked ? "f-glass huddle-tray-list" : "huddle-tray-summary"}>
       <div className="huddle-tray-head">
         <button type="button" className="huddle-tray-face" data-tip="Back to the huddle" aria-label={"Return to " + p.name} onClick={p.on.back}>
           {p.docked ? <span>{p.inCall.length + 1}</span> : p.face}
@@ -255,7 +261,7 @@ export function InviteButtons({ invite, seats = false }: { invite: CallTrayProps
             onClick={() => invite.onInvite(r)}
           >
             <span className={seats ? "meeting-seat-image" : "huddle-tray-silhouette"}>
-              {seats ? <SeatSilhouette /> : <Portrait name={r.name} size={36} />}
+              <Portrait name={r.name} size={seats ? "seat" : 36} />
               <span className="huddle-tray-badge" aria-hidden>
                 {pending ? "…" : done ? <MeetingGlyph name="check" /> : <IconPlus />}
               </span>

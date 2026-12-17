@@ -16,6 +16,22 @@ export async function localCouncilName() {
 }
 
 const address = (line: HuddleLine) => line.text.trim().replace(/^@|^hey /i, "").toLowerCase();
+const startsWithName = (text: string, name: string) =>
+  text.startsWith(name) && /^[^\p{L}\p{N}]/u.test(text.slice(name.length));
+
+/** Whisper may punctuate a spoken salutation. Only normalize a direct address to a present Council seat.
+ * Both the inviting client and the server verify this same line before accepting any reply or Grid edit. */
+export function spokenAddress(text: string, seats: MeetingSeat[]) {
+  const greeting = /^\s*(hey|hi|hello)[,!.?\s]+/i.exec(text);
+  const rest = text.slice(greeting?.[0].length ?? 0).trim();
+  const lower = rest.toLowerCase();
+  const seat = seats.find(({ name, council }) => council &&
+    (lower === name.toLowerCase() || startsWithName(lower, name.toLowerCase())));
+  if (!seat) return text;
+  // A name on its own is a call for attention. The shared server requires a word boundary after it.
+  const question = lower === seat.name.toLowerCase() ? rest + "?" : rest;
+  return greeting?.[1].toLowerCase() === "hey" ? greeting[1] + " " + question : question;
+}
 
 /** Only a deliberate invitation on this client may run inference. Never react to another agent or replay. */
 export function addressedMember(line: HuddleLine, seats: MeetingSeat[], peer: string | undefined,
@@ -24,8 +40,7 @@ export function addressedMember(line: HuddleLine, seats: MeetingSeat[], peer: st
   const text = address(line);
   return seats.find(s => {
     if (!s.council || s.hostPeer !== peer || !s.invitation || !invitations.has(s.invitation)) return false;
-    const name = s.name.toLowerCase();
-    return text.startsWith(name) && /^[^\p{L}\p{N}]/u.test(text.slice(name.length));
+    return startsWithName(text, s.name.toLowerCase());
   });
 }
 

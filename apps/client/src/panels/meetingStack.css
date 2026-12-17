@@ -206,6 +206,7 @@
   color: var(--color-on-fill);
   background: var(--color-bad);
 }
+.meeting-transcription { position: relative; }
 .meeting-transcription select {
   position: absolute;
   inset: 0;

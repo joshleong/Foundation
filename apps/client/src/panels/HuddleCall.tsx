@@ -19,6 +19,7 @@ import { agentPortalId, leaveHuddle, type AgentSeat, type HuddleRoom, type RoomV
 import { applySpeaker, onSpeaker } from "../lib/media";
 import { SharedHelperPicker } from "./SharedHelperPicker";
 import { DeviceChip } from "./DeviceChip";
+import { hearingStatus, LiveTranscription } from "./MeetingTranscription";
 import { api } from "../lib/api";
 import { FLOWFORM } from "../backend/line";
 import { refreshAvailable, useAvailable } from "../lib/agentsAvailable";
@@ -101,7 +102,7 @@ export function CallStage({ view, me, inThis, listen, live = [], onScreen = true
         return (
           <div key={t.id} className={`huddle-tile${t.self ? " is-self" : ""}${t.camOff ? " is-cam-off" : ""}`} data-huddle-tile={t.self ? "self" : t.name}>
             {find ? <span className="meeting-silhouette">
-              <SeatSilhouette />
+              <Portrait name={t.name} size="seat" />
               <FindOnGrid name={t.self ? "my portal" : name} find={find} />
             </span> : t.stream && !t.camOff ? <CallVideo stream={t.stream} muted={t.self || inThis || !listen} /> : <Portrait name={t.name} color={t.color} size={sharer || cad ? 36 : 64} />}
             {!find && !t.self && !t.camOff && t.state !== "connected" && (
@@ -126,7 +127,9 @@ export function CallStage({ view, me, inThis, listen, live = [], onScreen = true
         );
       })}
       {view.agents.map((a) => (
-        <AgentTile key={a.name} seat={a} character={chars[a.name]} mood={meetingMood(a, view.talking)} find={findPortal?.(agentPortalId(a.name))}>
+        <AgentTile key={a.name} seat={a} character={chars[a.name]} mood={meetingMood(a, view.talking)} find={findPortal?.(agentPortalId(a.name))}
+          voiceLevel={a.name === view.talking ? view.voiceLevel : undefined}
+          hearing={inThis && a.council && !FLOWFORM ? hearingStatus(view) : undefined}>
           {portalHandle?.(a.name)}
         </AgentTile>
       ))}
@@ -175,19 +178,21 @@ function FindOnGrid({ name, find }: { name: string; find: () => void }) {
   </button>;
 }
 
-function AgentTile({ seat, character, mood, find, children }: {
-  seat: AgentSeat; character: Parameters<typeof Avatar>[0]["character"]; mood: Mood; find?: () => void; children?: React.ReactNode;
+function AgentTile({ seat, character, mood, find, children, hearing, voiceLevel }: {
+  voiceLevel?: () => number;
+  seat: AgentSeat; character: Parameters<typeof Avatar>[0]["character"]; mood: Mood; find?: () => void; children?: React.ReactNode; hearing?: string;
 }) {
   return (
     <div className={`huddle-tile is-agent${find ? " is-on-grid" : ""}${mood === "talking" ? " is-talking" : ""}`} data-huddle-agent={seat.name} data-mood={mood}>
       {find ? <span className="meeting-grid-seat"><b>{seat.name}</b><FindOnGrid name={seat.name} find={find} /></span> : <>
         <div className="huddle-agent-figure">
-          <MeetingAvatar name={seat.name} character={character} mood={mood} />
+          <MeetingAvatar name={seat.name} character={character} mood={mood} voiceLevel={voiceLevel} />
         </div>
         <span className="huddle-name">
           <span className="huddle-agent-mark">{seat.gridWork ? "Grid" : seat.helper ? meetingHelpers[seat.helper].role : "Agent"}</span>
           {seat.name}
           {seat.state === "thinking" && <i> · thinking</i>}
+          {hearing && mood === "idle" && <i role="status"> · {hearing}</i>}
         </span>
       </>}
       {children}
@@ -195,16 +200,13 @@ function AgentTile({ seat, character, mood, find, children }: {
   );
 }
 
-export function SeatSilhouette() {
-  return <svg viewBox="0 0 96 96" preserveAspectRatio="xMidYMax" fill="currentColor" aria-hidden>
-    <path d="M48 5c-13 0-21 9-21 24s8 26 21 26 21-11 21-26S61 5 48 5ZM3 96c0-22 15-34 45-34s45 12 45 34Z" />
-  </svg>;
-}
-
 /** a person's face when their camera is off: the character they wear, else their initials on their colour */
-export function Portrait({ name, color, size = 32 }: { name: string; color?: string; size?: number }) {
+export function Portrait({ name, color, size = 32 }: { name: string; color?: string; size?: number | "seat" }) {
   const roster = useRoster();
   const worn = roster.avatars[name] ? readyCharacters(roster).find((c) => c.id === roster.avatars[name]) : undefined;
+  if (size === "seat") return <span className="meeting-person-portrait" aria-hidden>
+    {worn ? <Avatar character={worn} mood="idle" framing="bust" still /> : <span>{initials(name) || "?"}</span>}
+  </span>;
   if (worn) {
     return (
       <span className="huddle-portrait is-character" style={{ width: size, height: size }} aria-label={name}>
@@ -273,27 +275,13 @@ function CodexInvite({ invite }: { invite: (name: string) => void }) {
   );
 }
 
-export function CallControls({ room, view, agentChoices = [], onPlace, extra, chooseAgents }: { chooseAgents?: boolean | string; room: HuddleRoom; view: RoomView; agentChoices?: string[]; onPlace?: () => void; extra?: React.ReactNode }) {
+export function CallControls({ room, view, agentChoices = [], onPlace, extra, chooseAgents }: { chooseAgents?: boolean; room: HuddleRoom; view: RoomView; agentChoices?: string[]; onPlace?: () => void; extra?: React.ReactNode }) {
   const [pop, setPop] = useState<"rec" | "agent" | null>(chooseAgents ? "agent" : null);
   const [agentName, setAgentName] = useState("");
   const [topics, setTopics] = useState("");
   const grid = !FLOWFORM && room.board !== "chat";
   const choice = useVoiceChoice(grid && !room.meta.liveOnly && pop === "agent");
   const active = useRef<HTMLDivElement>(null);
-  // A lobby suggestion points to the existing confirmation row. Only scroll the picker, never the Grid.
-  const preferred = typeof chooseAgents === "string" ? chooseAgents : undefined;
-  useEffect(() => {
-    if (pop !== "agent" || !preferred) return;
-    const sheet = active.current?.querySelector<HTMLElement>(".meeting-seats");
-    if (!sheet) return;
-    const row = Array.from(sheet.querySelectorAll<HTMLElement>("[data-agent-choice]"))
-      .find(el => el.dataset.agentChoice === preferred);
-    if (!row) return;
-    row.dataset.preferred = "";
-    const bounds = sheet.getBoundingClientRect();
-    if (bounds.height) sheet.scrollTop += sheet.offsetHeight * ((row.getBoundingClientRect().top - bounds.top) / bounds.height - .35);
-    return () => { delete row.dataset.preferred; };
-  }, [pop, preferred]);
   useEffect(() => {
     if (!grid || !pop) return;
     const away = (e: Event) => {
@@ -358,7 +346,7 @@ export function CallControls({ room, view, agentChoices = [], onPlace, extra, ch
       {grid && <button className="f-pill is-agent" disabled={!agentName.trim()}>Invite</button>}
     </form>
   </>;
-  const speaking = view.agents.some((a) => a.state !== "listening") || Boolean(view.talking);
+  const speaking = view.voicePending || view.agents.some((a) => a.state !== "listening") || Boolean(view.talking);
   return (
     <div className={`huddle-controls huddle-call-controls${grid ? " is-grid-call" : ""}`}>
       <button className={`huddle-ctl${view.muted ? " is-off" : ""}`} data-tip={view.muted ? "Unmute" : "Mute"} aria-label={view.muted ? "Unmute" : "Mute"} onClick={() => room.setMuted(!view.muted)}>
@@ -367,6 +355,7 @@ export function CallControls({ room, view, agentChoices = [], onPlace, extra, ch
       <button className={`huddle-ctl${view.camOff ? " is-off" : ""}`} data-tip={view.camOff ? "Camera on" : "Camera off"} aria-label={view.camOff ? "Camera on" : "Camera off"} onClick={() => room.setCamOff(!view.camOff)}>
         {view.camOff ? <CamOffGlyph /> : <CamGlyph />}
       </button>
+      {grid && <LiveTranscription room={room} view={view} />}
       <DeviceChip room={room} view={view} />
       <button
         className={`huddle-ctl${view.screen ? " is-on" : ""}`}
@@ -406,7 +395,7 @@ export function CallControls({ room, view, agentChoices = [], onPlace, extra, ch
           <motion.div className={`huddle-pop f-glass${grid ? " meeting-seats wheel-own" : ""}`} role="dialog" aria-label="Agents in the huddle" initial={{ opacity: 0, y: 6, scale: 0.97 }} animate={{ opacity: 1, y: 0, scale: 1 }} transition={{ type: "spring", ...springs.pop }}>
             {room.meta.sharedHelpers ? <SharedHelperPicker room={room} seats={view.agents} invite={view.status === "live" ? invite : undefined} /> : grid && view.agents.length < 3 && <>
               <VoiceChoice choice={choice} />
-              <MeetingAgents room={room} seats={view.agents} close={() => setPop(null)} preferCouncil={preferred?.startsWith("council:")}
+              <MeetingAgents room={room} seats={view.agents} close={() => setPop(null)}
                 invite={choice.options && (choice.voice !== "elevenlabs" || choice.confirmed) ? invite : undefined}>
                 {transcript}
               </MeetingAgents>
@@ -414,7 +403,7 @@ export function CallControls({ room, view, agentChoices = [], onPlace, extra, ch
             {view.agents.map((a) => (
               <div key={a.name} className="huddle-pop-row">
                 <span>
-                  <b>{a.name}</b> · {a.state}
+                  <b>{a.name}</b> · {grid && a.state === "listening" ? hearingStatus(view) : a.state}
                   {a.voice === "kokoro" ? " · Kokoro" : a.voice === "elevenlabs" ? " · ElevenLabs" : ""}
                   {a.gridWork ? " · Grid requests from " + a.by : a.helper ? " · " + meetingHelpers[a.helper].role : a.topics && " for " + a.topics.join(", ")}
                 </span>

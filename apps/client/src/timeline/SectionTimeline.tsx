@@ -66,7 +66,7 @@ function SectionMeeting({ tl, still }: { tl: Timeline; still: boolean }) {
     {tl.saved ? <button type="button" className="f-pill" data-meeting-replay={id} disabled={still} onClick={() => {
       tl.head.pause();
       openMeetingTimeline(tl.board, id, t >= event.at && t < event.end! ? t : event.at, false);
-    }}>Replay notes</button> : <MeetingReplay session={id} sample={still} fromTimeline={() => {
+    }}>{tl.saved.get(id)?.deviceId ? "Replay Huddle" : "Replay notes"}</button> : <MeetingReplay session={id} sample={still} fromTimeline={() => {
       tl.head.pause();
       const at = tl.head.t;
       return at && event.end && at >= event.at && at < event.end ? at : null;

@@ -41,14 +41,16 @@ import type { HuddleLine, HuddleWire, MeetingPortal, MeetingSeat } from "@founda
 import { toast } from "../state/ui";
 import { api, ApiError, openSocket, uploadFile } from "./api";
 import { playVoice } from "./meetingAudio";
-import { addressedMember, councilAnswer } from "./sharedCouncil";
+import { addressedMember, councilAnswer, spokenAddress } from "./sharedCouncil";
 import { playSharedVoice } from "./sharedVoice";
 import { startWhisper } from "./meetingSpeech";
 import { withWebmDuration } from "../utils/webmDuration";
+import type { recordHuddle } from "../timeline/recordHuddle";
 import { canRelay, receiveRelay, sendRelay } from "./meetingRelay";
 import { loadChoice, openLocal, openOne, saveChoice, type DeviceKind, type DeviceState } from "./media";
 
-export type DeviceChoiceOnJoin = { mic: boolean; cam: boolean; transcription?: "browser" | "whisper" | "off" };
+export type Transcription = "browser" | "whisper" | "off";
+export type DeviceChoiceOnJoin = { mic: boolean; cam: boolean; transcription?: Transcription };
 
 export interface PeerView {
   userId?: string;
@@ -74,6 +76,7 @@ export type AgentSeat = MeetingSeat;
 export const agentPortalId = (name: string) => "agent:" + name;
 
 export interface RoomView {
+  deviceHistory?: "actions" | "media";
   relay?: boolean;
   relayError?: string;
   status: "connecting" | "live" | "closed" | "error";
@@ -93,6 +96,7 @@ export interface RoomView {
   recording: { by: string } | null;
   recordingSelf: boolean;
   uploads: number;
+  transcription: Transcription;
   speech: "on" | "off" | "unsupported" | "blocked" | "test" | "disabled" | "unavailable";
   /** who shares a screen now (one at a time) */
   sharing: { id: string; by: string; stream?: string } | null;
@@ -107,6 +111,9 @@ export interface RoomView {
   review?: { sessionId: string; canStop: boolean } | null;
   /** the agent this browser is speaking aloud right now */
   talking: string | null;
+  /** Local playback only. Keep Stop available while the voice is being synthesized. */
+  voicePending?: boolean;
+  voiceLevel?: () => number;
   /** agents' answers spoken aloud here */
   voice: boolean;
   captionsOn: boolean;
@@ -116,6 +123,9 @@ export interface RoomView {
 
 /** what a call is called and where it lives, for the chip that follows you (and Back) */
 export interface HuddleMeta {
+  /** Open shared Grid, recording only this editor's own device. */
+  deviceHistory?: "actions" | "media";
+  startTake?: typeof recordHuddle;
   name?: string;
   /** Shared Grid rooms have live media and notes, without host services or archives. */
   liveOnly?: boolean;
@@ -176,7 +186,6 @@ export class HuddleRoom {
   private view: RoomView;
   private ice: RTCIceServer[] = [];
   private speechRec: SpeechRec | null = null;
-  private transcription: DeviceChoiceOnJoin["transcription"];
   private stopWhisper?: () => void;
   private captionTimers = new Map<string, ReturnType<typeof setTimeout>>();
   private lastCaption = 0;
@@ -188,6 +197,8 @@ export class HuddleRoom {
   private screenSenders = new Map<string, RTCRtpSender[]>();
   private signals: Promise<void> = Promise.resolve();
   private closed = false;
+  private deviceTake?: ReturnType<typeof recordHuddle>;
+  linkReview(id: string) { this.deviceTake?.saved(id); }
   private relayRequested = false;
   private stopRelay?: () => void;
   /** the stream peers receive my tracks on: one id for the whole call, so a track added later joins the same stream on their side */
@@ -219,6 +230,7 @@ export class HuddleRoom {
       recording: null,
       recordingSelf: false,
       uploads: 0,
+      transcription: "off",
       speech: "off",
       sharing: null,
       screen: null,
@@ -276,7 +288,7 @@ export class HuddleRoom {
       let mic: DeviceState;
       let cam: DeviceState;
       const devices = opts.devices ?? { mic: true, cam: true };
-      this.transcription = devices.transcription ?? (this.meta.liveOnly ? "off" : "browser");
+      const transcription = devices.transcription ?? (this.meta.liveOnly ? "off" : "browser");
       if (fakeCam) {
         tracks = this.fakeStream().getTracks();
         mic = { state: "on", label: "Test tone" };
@@ -292,7 +304,7 @@ export class HuddleRoom {
       }
       this.sendStream = new MediaStream(tracks);
       for (const t of tracks) this.watchTrack(t.kind === "audio" ? "mic" : "cam", t);
-      this.emit({ local: new MediaStream(tracks), mic, cam, muted: !devices.mic || mic.state !== "on", camOff: !devices.cam || cam.state !== "on" });
+      this.emit({ local: new MediaStream(tracks), mic, cam, transcription, muted: !devices.mic || mic.state !== "on", camOff: !devices.cam || cam.state !== "on" });
     }
     void this.connect();
     if (!this.meta.liveOnly) {
@@ -433,6 +445,8 @@ export class HuddleRoom {
 
   stop() {
     if (this.closed) return;
+    this.deviceTake?.stop();
+    this.deviceTake = undefined;
     this.closed = true;
     this.watchLease();
     clearTimeout(this.reconnectTimer);
@@ -495,6 +509,7 @@ export class HuddleRoom {
 
   private updatePortal(id: string, position: MeetingPortal | null) {
     const before = this.portals.get(id);
+    if (before && before.mode !== position?.mode) this.deviceTake?.capturePosition();
     if (position) this.portals.set(id, position);
     else this.portals.delete(id);
     if (before?.mode !== position?.mode) this.emit();
@@ -634,6 +649,14 @@ export class HuddleRoom {
         this.send({ t: "state", sending: this.sending, muted: this.view.muted, camOff: this.view.camOff });
         if (this.view.noRec) this.send({ t: "optout", on: true });
         if (this.meta.liveOnly) {
+          if (!this.deviceTake && this.meta.deviceHistory && this.sending) {
+            try {
+              this.deviceTake = this.meta.startTake?.(this, this.meta.deviceHistory === "media", deviceHistory => {
+                if (!this.closed && this.view.deviceHistory !== deviceHistory) this.emit({ deviceHistory });
+              });
+            }
+            catch { toast("Couldn’t start the device recording.", "warn"); }
+          }
           this.readTranscript();
           if (this.sending) this.startSpeech();
           if (this.resumePortal) this.setPortal(this.resumePortal);
@@ -1116,19 +1139,19 @@ export class HuddleRoom {
     if (this.closed || this.quiet || !this.view.voice || this.stopVoice) return;
     const line = this.pendingSpeech.shift();
     if (!line) return;
-    this.emit({ talking: line.name });
+    this.emit({ voicePending: true });
     this.stopVoice = playSharedVoice(line.name, line.text, () => {
       this.stopVoice = undefined;
-      this.emit({ talking: null });
+      this.emit({ talking: null, voicePending: false, voiceLevel: undefined });
       this.speakNext();
-    });
+    }, 1, voiceLevel => this.emit({ talking: line.name, voicePending: false, voiceLevel }));
   }
 
   private hush() {
     this.pendingSpeech = [];
     this.stopVoice?.();
     this.stopVoice = undefined;
-    if (this.view.talking) this.emit({ talking: null });
+    if (this.view.talking || this.view.voicePending) this.emit({ talking: null, voicePending: false, voiceLevel: undefined });
   }
 
   // ---------- captions and transcript (this browser's own mic) ----------
@@ -1143,17 +1166,31 @@ export class HuddleRoom {
     );
   }
 
+  /** Select a recognizer without opening a device. A muted participant must still press Unmute. */
+  setTranscription(transcription: Transcription) {
+    if (!this.sending || this.closed || this.view.status !== "live") return;
+    this.stopSpeech();
+    this.emit({ transcription, speech: "off" });
+    this.startSpeech();
+  }
+
+  private spokenLine(text: string) {
+    if (this.closed || !this.sending || this.view.muted || this.view.speech !== "on") return;
+    this.send({ t: "line", source: "speech", text: this.meta.sharedHelpers ? spokenAddress(text, this.view.agents) : text });
+  }
+
   private startSpeech() {
     if (this.meta.liveOnly && this.view.status !== "live") return;
-    if (this.transcription === "off") return this.emit({ speech: "disabled" });
+    if (this.view.transcription === "off") return this.emit({ speech: "disabled" });
     if (this.speechRec || this.stopWhisper || this.view.muted || this.closed || fakeCam) {
       if (fakeCam) this.emit({ speech: "test" });
       return;
     }
-    if (this.transcription === "whisper" && this.view.local) {
+    if (this.view.transcription === "whisper") {
+      if (!this.view.local?.getAudioTracks().length) return this.emit({ speech: "unavailable" });
       this.emit({ speech: "on" });
       this.stopWhisper = startWhisper(this.view.local, this.board, this.huddleId,
-        (text) => this.send({ t: "line", text, source: "speech" }),
+        (text) => this.spokenLine(text),
         () => { this.stopWhisper = undefined; this.emit({ speech: "unavailable" }); }, this.meta.liveOnly);
       return;
     }
@@ -1174,7 +1211,7 @@ export class HuddleRoom {
         const text = r[0].transcript.trim();
         if (!text) continue;
         if (r.isFinal) {
-          this.send({ t: "line", text, source: "speech" });
+          this.spokenLine(text);
           this.showCaption(this.view.you ?? "me", this.me.name, "");
         } else interim += `${text} `;
       }
@@ -1185,10 +1222,9 @@ export class HuddleRoom {
       }
     };
     rec.onerror = (e) => {
-      if (e.error === "not-allowed" || e.error === "service-not-allowed") {
-        this.speechRec = null;
-        this.emit({ speech: "blocked" });
-      }
+      if (this.speechRec !== rec || e.error === "no-speech") return;
+      this.speechRec = null;
+      this.emit({ speech: e.error === "not-allowed" || e.error === "service-not-allowed" ? "blocked" : "unavailable" });
     };
     rec.onend = () => {
       // the engine stops after silence; keep listening while joined and unmuted
@@ -1430,6 +1466,7 @@ const closedView: RoomView = {
   recording: null,
   recordingSelf: false,
   uploads: 0,
+  transcription: "off",
   speech: "off",
   sharing: null,
   screen: null,

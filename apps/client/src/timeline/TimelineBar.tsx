@@ -333,7 +333,7 @@ export function Transport({ tl, selection, seek, onClose, title, compact = false
       ) : null}
       {tl.slice && (tl.range === "all" || rangeClipped(tl.range, tl.from, tl.to)) && (
         <span className="tl-span" data-tl-span data-tip={tl.saved ? "The latest 30 saved Huddles on this Grid" : "What this grid's history holds: the band shows that, not empty time before it"}>
-          {tl.saved ? "Saved notes · Grid stays live" : <>{spanWords(tl.to - Math.max(tl.from, tl.slice.start ?? tl.from))} of history</>}
+          {tl.saved ? "Huddles · Grid stays live" : <>{spanWords(tl.to - Math.max(tl.from, tl.slice.start ?? tl.from))} of history</>}
         </span>
       )}
       <span className="tl-ranges" role="radiogroup" aria-label="Range">

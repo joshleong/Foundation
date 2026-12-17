@@ -32,6 +32,23 @@ test("shared meeting history fits the Grid or section without inventing recorded
   assert.equal(savedHistory(data, "b", "none", undefined, sections).saved.size, 0);
 });
 
+test("a personal take and an explicit Grid save have one replay on this device only", () => {
+  const device = { ...session, sectionId: "child", id: "device_1", scope: "editor", owner: "Ada",
+    sharedId: session.id, agents: ["Sage"], changes: 1, clips: 1, finished: true };
+  const ended = [{ portal: "h", section: "child", name: "Design review", at: session.ended_at }];
+  const history = savedHistory({ now, sessions: [session] }, "b", "child", "all", {}, now, [device], ended);
+  assert.equal(history.slice.events.length, 1);
+  assert.match(history.slice.events[0].text, /Device recording · 1 Grid change ·/);
+  assert.equal(history.saved.get("review")?.deviceId, "device_1");
+  assert.equal(savedHistory({ now, sessions: [session] }, "b", null, "all", {}).saved.get("review")?.deviceId, undefined);
+  const past = savedHistory({ now, sessions: [] }, "b", "child", "all", {}, now, [], ended);
+  assert.equal(past.saved.size, 0);
+  assert.equal(past.slice.events.length, 1);
+  assert.equal(past.slice.events[0].ref, undefined);
+  assert.match(past.slice.events[0].text, /Ended without a recording/);
+  assert.equal(savedHistory({ now, sessions: [] }, "b", "other", "all", {}, now, [device], ended).slice.events.length, 0);
+});
+
 test("a saved call identifies its day and distinct agent cards without quoting its contents", () => {
   const lines = [
     { ...session.lines[0], cardId: "tbl_sample" },

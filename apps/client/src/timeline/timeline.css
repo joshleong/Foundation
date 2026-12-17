@@ -876,6 +876,9 @@ b.is-agent,
   color: var(--color-pulse);
   text-decoration: none;
 }
+.tl-meeting-player > .tl-meeting-tools:has([data-export-take]) {
+  grid-column: 1 / -1;
+}
 .tl-meeting-content,
 .tl-meeting-player > .rp-transport,
 .tl-meeting-player > p {

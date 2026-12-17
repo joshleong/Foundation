@@ -93,8 +93,27 @@ export function useSharedVoice(active: boolean) {
     kokoro, system: active && localVoices().length > 0 };
 }
 
+/** The local companion exports 24 kHz mono float WAV. Keep only a small loudness envelope,
+ * read on the audio clock so the avatar follows pauses without opening a second audio graph. */
+function kokoroLevel(wav: ArrayBuffer, audio: HTMLAudioElement) {
+  const header = new DataView(wav);
+  if (wav.byteLength <= 44 || wav.byteLength % 4 || header.getUint16(20, true) !== 3 ||
+      header.getUint16(22, true) !== 1 || header.getUint32(24, true) !== 24000 ||
+      header.getUint16(34, true) !== 32 || header.getUint32(36) !== 0x64617461) return;
+  const samples = new Float32Array(wav, 44);
+  const hz = 25, window = 24000 / hz;
+  const levels = new Float32Array(Math.ceil(samples.length / window));
+  for (let i = 0; i < levels.length; ++i) {
+    let energy = 0;
+    const end = Math.min((i + 1) * window, samples.length);
+    for (let j = i * window; j < end; ++j) energy += samples[j] * samples[j];
+    levels[i] = Math.min(1, Math.sqrt(energy / window) * 8);
+  }
+  return () => levels[Math.floor(audio.currentTime * hz)] ?? 0;
+}
+
 /** Cancel pending synthesis or current playback synchronously when the listener stops or leaves. */
-export function playSharedVoice(name: string, text: string, ended: () => void, rate = 1) {
+export function playSharedVoice(name: string, text: string, ended: () => void, rate = 1, started?: (level?: () => number) => void) {
   text = spokenRows(text);
   const controller = new AbortController();
   const { signal } = controller;
@@ -118,10 +137,11 @@ export function playSharedVoice(name: string, text: string, ended: () => void, r
       try {
         const response = await companion({ name, text: text.slice(0, 600) }, AbortSignal.any([signal, AbortSignal.timeout(45_000)]));
         if (!response.ok || response.headers.get("Content-Type") !== "audio/wav") throw new Error("Voice unavailable");
-        const wav = await response.blob();
+        const wav = await response.arrayBuffer();
         if (signal.aborted) return;
         const audio = new Audio();
-        const url = URL.createObjectURL(wav);
+        const level = started && kokoroLevel(wav, audio);
+        const url = URL.createObjectURL(new Blob([wav], { type: "audio/wav" }));
         const off = onSpeaker(() => applySpeaker(audio));
         release = () => {
           off();
@@ -135,6 +155,7 @@ export function playSharedVoice(name: string, text: string, ended: () => void, r
         audio.src = url;
         audio.playbackRate = rate;
         await audio.play();
+        if (!signal.aborted) started?.(level);
         return;
       } catch {
         if (signal.aborted) return;
@@ -149,6 +170,7 @@ export function playSharedVoice(name: string, text: string, ended: () => void, r
     if (!voices.length || preference !== "system") return done();
     const line = new SpeechSynthesisUtterance(text);
     line.rate = rate;
+    line.onstart = () => { if (!signal.aborted) started?.(); };
     line.voice = voices[(name === "Sage" ? 0 : name === "Piper" ? 1 : 2) % voices.length];
     line.onend = line.onerror = () => { release = undefined; done(); };
     release = () => window.speechSynthesis.cancel();

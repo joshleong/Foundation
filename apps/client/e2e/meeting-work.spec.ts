@@ -86,10 +86,8 @@ test("the meeting picker uses posted seats and Sage adds a note in the meetingâ€
     await capture(transcript, "sage-note");
     await card.locator(".huddle-leave").click();
     await wren.click();
-    await expect(picker.getByRole("button", { name: "Council", exact: true })).toHaveAttribute("aria-pressed", "true");
-    await expect(picker.locator("[data-preferred]")).toContainText("Wren");
-    await expect(card.locator('[data-huddle-agent="Wren"]')).toHaveCount(0);
-    await page.keyboard.press("Escape");
+    await expect(card.locator('[data-huddle-agent="Wren"]')).toContainText("Grid");
+    await expect(picker).toHaveCount(0);
     await card.locator(".huddle-leave").click();
   } finally {
     await context.close();

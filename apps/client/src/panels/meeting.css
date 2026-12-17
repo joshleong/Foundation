@@ -46,11 +46,6 @@
   border-bottom: 1px solid var(--color-line);
 }
 .meeting-picker > .f-pill { justify-self: start; }
-.meeting-picker [data-preferred] {
-  outline: var(--space-1) solid var(--color-agent);
-  outline-offset: var(--space-1);
-}
-.meeting-agent-choice[data-preferred] { border-radius: var(--radius-card); }
 .meeting-agent-choice {
   display: grid;
   grid-template-columns: var(--h-pill) minmax(0, 1fr) auto;
@@ -485,38 +480,27 @@ button.meeting-option:enabled:hover { background: var(--color-abyss); }
   color: color-mix(in srgb, var(--color-mist) 40%, var(--color-raise));
   background: color-mix(in srgb, var(--color-carrier) 32%, var(--color-raise));
 }
-.meeting-seat-image > svg {
-  position: absolute;
-  bottom: 0;
-  width: 100%;
-  height: 84%;
-}
 .meeting-seat.is-agent .meeting-seat-image {
   background: color-mix(in srgb, var(--color-agent) 8%, var(--color-raise));
   color: color-mix(in srgb, var(--color-agent) 42%, var(--color-raise));
 }
 .meeting-seat .meeting-agent-shadow {
-  inset: 12% 0 0;
-  grid-template-rows: minmax(0, 1fr);
-  grid-template-columns: minmax(0, 1fr);
+  position: absolute;
+  bottom: 0;
+  height: 91%;
+  max-width: 100%;
+  opacity: .34;
+  --i: 0;
+  --fig-h: 100%;
+  transition: opacity var(--dur-quick) var(--ease-out-soft);
 }
-.meeting-seat .meeting-agent-shadow .avatar-still {
-  width: 100%;
-  height: 100%;
-  object-fit: contain;
-  object-position: center bottom;
-  filter: brightness(0) invert(var(--night));
-  opacity: .36;
+.meeting-seat:enabled:is(:hover, :focus-visible) .meeting-agent-shadow {
+  opacity: .54;
+}
+.meeting-seat .meeting-agent-shadow .council-figure {
   animation: none;
 }
-.meeting-seat .meeting-agent-shadow .meeting-face {
-  height: 92%;
-  width: 100%;
-  fill: currentColor;
-  animation: none;
-}
-.meeting-agent-shadow .meeting-face rect[fill] { fill: var(--color-raise); }
-.meeting-agent-shadow .meeting-face path[stroke] { stroke: currentColor; }
+.meeting-seat .meeting-agent-shadow .council-ghost-eye { stroke: var(--color-raise); }
 .meeting-seat.is-agent .huddle-tray-badge { color: var(--color-agent); background: var(--color-raise); }
 .meeting-seat-image .huddle-tray-badge {
   inset: var(--space-2) var(--space-2) auto auto;
@@ -554,6 +538,21 @@ button.meeting-option:enabled:hover { background: var(--color-abyss); }
 .meeting-seat-detail { color: var(--color-mist); font: 400 var(--text-12) / 1.35 var(--font-sans); }
 .meeting-seat.is-invited .meeting-seat-detail { color: var(--color-ok); font-weight: 600; }
 .meeting-quick { display: flex; gap: var(--space-3); flex-wrap: wrap; align-items: center; }
+.meeting-record-choice {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  cursor: pointer;
+  color: var(--color-frost);
+  font: 500 var(--text-12) / 1.35 var(--font-sans);
+}
+.meeting-record-choice input { margin: 0; accent-color: var(--color-pulse); }
+.meeting-local-status { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+@container meeting (max-height: 440px) and (max-width: 480px) {
+  .meeting-quick { gap: var(--space-2); }
+  .meeting-record-choice { font-size: var(--text-11); }
+  .meeting-lobby .meeting-lobby-content { gap: var(--space-2); }
+}
 .meeting-quick .f-pill { font: 500 var(--text-12) / 1 var(--font-sans); gap: var(--space-2); padding-inline: var(--space-3); }
 .meeting-download {
   display: inline-flex;
@@ -590,7 +589,7 @@ button.meeting-option:enabled:hover { background: var(--color-abyss); }
 }
 @container meeting (max-width: 340px) and (max-height: 440px) {
   .meeting-lobby { padding-block: var(--space-2); }
-  .meeting-people:has(> :nth-child(4)) .meeting-seat-image { height: var(--h-bar); }
+  .meeting-people:has(> :nth-child(4)) .meeting-seat-image { height: calc(var(--h-bar) - var(--space-2)); }
   .meeting-people, .meeting-people:has(> :nth-child(4):last-child) { grid-template-columns: repeat(3, minmax(0, 1fr)); }
   .meeting-seat-image .huddle-tray-badge { width: var(--text-16); height: var(--text-16); font-size: var(--text-12); }
   .meeting-seat-name { font-size: var(--text-11); }

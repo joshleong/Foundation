@@ -648,6 +648,31 @@ function PlainGhost() {
   );
 }
 
+/** The same character cutout, resting eyes and neutral fallback in Council and Quick Add. */
+function GhostFigure({ ghost, seen }: { ghost?: RosterCharacter; seen?: Eyes | null }) {
+  return <span className={`council-figure${ghost && !seen ? " is-reading" : ""}`} data-fig-id={ghost?.id} data-ghost={seen ? "picture" : "plain"}>
+    {ghost && seen !== null && <Still character={ghost} role={stillRole(ghost, "bust") ?? "thumb"} />}
+    {!seen && <PlainGhost />}
+    <SleepingEyes eyes={seen ?? PLAIN_EYES} />
+  </span>;
+}
+
+/** Standalone version for a seat outside the Council row. No canvas or speaking rig. */
+export function CouncilSilhouette({ character }: { character?: RosterCharacter }) {
+  useSyncExternalStore(subEyes, () => eyesV);
+  const seen = character && ghostEyes.get(character.id);
+  const ratio = seen && character ? figureAr(character, true) : PLAIN_AR;
+  return <span className="council-ghost meeting-agent-shadow" aria-hidden style={{ aspectRatio: ratio }}
+    onLoadCapture={e => {
+      const img = e.target;
+      if (!character || !(img instanceof HTMLImageElement) || !img.naturalHeight || ghostEyes.has(character.id)) return;
+      stillAr.set(character.id, img.naturalWidth / img.naturalHeight);
+      setGhostEyes(character.id, eyesOf(img));
+    }}>
+    <GhostFigure ghost={character} seen={seen} />
+  </span>;
+}
+
 /** the width a figure takes for its height: a mesh avatar's picture, a 3D figure's frame, a still's own picture */
 const MESH_AR = 896 / 1200;
 const MODEL_AR = 0.72;
@@ -1160,12 +1185,7 @@ export function CouncilView({ title, kind, seats, ghost, canAsk, onSay, onVoice,
                 <span className="council-ghost-fade" role="none">
                   <span className="council-seat council-ghost" role="none">
                     <span className="council-crop">
-                      <span className={`council-figure${ghost && !ghostSeen ? " is-reading" : ""}`} data-fig-id={ghost?.id} data-ghost={ghostSeen ? "picture" : "plain"}>
-                        {/* a picture whose head can't be found stands as the plain figure, which has eyes */}
-                        {ghost && ghostEyes.get(ghost.id) !== null && <Still character={ghost} role={stillRole(ghost, "bust") ?? "thumb"} />}
-                        {!ghostSeen && <PlainGhost />}
-                        <SleepingEyes eyes={ghostSeen ?? PLAIN_EYES} />
-                      </span>
+                      <GhostFigure ghost={ghost} seen={ghostSeen} />
                     </span>
                   </span>
                 </span>

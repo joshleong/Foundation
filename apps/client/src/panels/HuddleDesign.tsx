@@ -63,6 +63,7 @@ const VIEW: RoomView = {
   recordingSelf: false,
   uploads: 0,
   speech: "off",
+  transcription: "off",
   sharing: null,
   screen: null,
   noRec: false,

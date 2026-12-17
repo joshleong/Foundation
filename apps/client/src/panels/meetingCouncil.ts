@@ -2,10 +2,6 @@ import { GRID_PLACE, type MeetingSeat, type PanelDoc, type PostedAgent } from "@
 
 type Availability = { loaded: boolean; agents: { key: string; ready: boolean }[] };
 
-export function councilKey(row: { place: string; seatId: string }) {
-  return "council:" + JSON.stringify([row.place, row.seatId]);
-}
-
 /** A call can outlive the open Grid. Never offer agents from the Grid the user switched to. */
 export function workSection(board: string, active: { boardId: string; isReadOnly: boolean } | null,
   panel?: Pick<PanelDoc, "home" | "panel" | "meeting" | "sectionId" | "transcriptOf">) {
