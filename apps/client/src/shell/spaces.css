@@ -416,10 +416,6 @@
 
 /* ---------- the side menu (2026-11-15): Today, grids (recent, or the tree of grids inside grids), Settings ---------- */
 
-.pane-place.is-current {
-  background: var(--color-raise);
-  box-shadow: 0 0 0 1px var(--color-line);
-}
 .pane-glyph.is-agent,
 .tab-glyph.is-agent {
   color: var(--color-agent);
@@ -846,32 +842,34 @@
   flex: 1 0 auto;
   width: auto;
 }
-/* the row is still the band's whole width under the pointer and when it's the place you're in: its wash (and the
-   2 px bar) is drawn across the band, behind the pill, and pressing beside the pill is pressing Settings (2026-11-19) */
+/* Only extend the hit target here. An opaque layer would hide Settings. */
 .side-pane .pane-low-row .pane-row::before {
   content: "";
   position: absolute;
-  inset: var(--space-2) 0;
+  inset: 0;
 }
-.side-pane .pane-low-row .pane-row:hover,
-.side-pane .pane-low-row .pane-place.is-current,
-.side-pane .pane-low-row .pane-place.is-current:hover {
+.side-pane .pane-low-row .pane-row:is(:hover, .is-current) {
   background: transparent;
   box-shadow: none;
 }
-.side-pane .pane-low-row .pane-row:hover::before {
+.side-pane .pane-low-row:has(> .pane-row:hover) {
   background: color-mix(in srgb, var(--color-frost) 6%, transparent);
 }
-.side-pane .pane-low-row .pane-place.is-current::before {
-  background: var(--color-pulse);
+.side-pane .pane-low-row:has(> .is-current) :is(.pane-place, .pane-glyph, .server-switch-caret) {
+  color: inherit;
 }
-.side-pane .pane-low-row .pane-place.is-current {
-  color: var(--color-on-fill);
+.side-pane .pane-low-row:has(> .is-current) .server-switch-pill {
+  background: var(--color-on-fill);
+  color: var(--color-pulse);
+  box-shadow: none;
+  backdrop-filter: none;
 }
-.side-pane .pane-low-row .pane-place.is-current:hover::before {
-  background: color-mix(in srgb, var(--color-pulse) 18%, transparent);
+.side-pane .pane-low-row:has(> .is-current) :focus-visible {
+  outline-color: var(--color-on-fill);
 }
-/* the pill stays over the wash (a flex item takes a z-index without becoming what its panel is placed against) */
+.side-pane .pane-place.is-current:focus-visible {
+  outline-offset: calc(-1 * var(--space-1));
+}
 .side-pane .pane-low-row .server-switch-place {
   z-index: 1;
   /* its padding is Settings' to press; the pill inside takes the pointer itself (server.css) */
@@ -1072,9 +1070,8 @@
     background: color-mix(in srgb, var(--color-frost) 6%, transparent);
   }
 }
-/* The current grid keeps its solid fill when the pointer crosses its controls. */
 .side-pane .space-row.is-current .space-open,
-.side-pane .pane-place.is-current {
+.side-pane .pane-low-row:has(> .pane-place.is-current) {
   background: var(--color-pulse);
   color: var(--color-on-fill);
 }
@@ -1103,8 +1100,7 @@
   .side-pane .space-row.is-current:not(.chat-pin) > .space-move:hover {
     background: color-mix(in srgb, var(--color-on-fill) 12%, transparent);
   }
-  .side-pane .space-row.is-current.chat-pin .space-open:hover,
-  .side-pane .pane-place.is-current:hover {
+  .side-pane .space-row.is-current.chat-pin .space-open:hover {
     background: color-mix(in srgb, var(--color-pulse) 18%, transparent);
   }
 }
