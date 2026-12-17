@@ -1,31 +1,24 @@
-/* A file card's tray (panels/FileTray.tsx, cad/CadTools.tsx): two lines on the carrier under the face. What the file is,
-   as pills, then what can be done with it, in the bar's button colour (DESIGN §5 File tray). Its height never changes:
-   the cut's and the pen's controls stand on the first line, in the pills' place. */
-
-.frame-anchor.has-tray:has(> .frame-card > .frame-tray > .file-tray) {
-  --tray-h: 76px;
-}
+/* The frame reserves a single row for every file, including while a CAD tool is active. */
 .file-tray {
   height: 100%;
   box-sizing: border-box;
-  display: flex;
-  flex-direction: column;
-  justify-content: center;
-  gap: var(--space-2);
-  padding: var(--space-2) var(--space-2) var(--space-3);
+  display: grid;
+  align-items: center;
+  padding-inline: var(--space-3);
   container: tray / inline-size;
   user-select: none;
 }
+/* Leave the resize corner entirely clear, including the last colour or tool. */
+.frame-tray .file-tray {
+  padding-inline: var(--space-2) var(--space-6);
+}
 .tray-line {
-  flex: none;
   display: flex;
   align-items: center;
   gap: var(--space-2);
-  height: 28px;
   min-width: 0;
 }
-/* the specs stand at a line's right: a pill that doesn't fit goes to a line nobody sees, so a fact is whole or absent,
-   never cut; the most telling first (the size), so it is the last to go */
+/* Keep each file fact whole. A column count that doesn't fit gives way first. */
 .tray-specs {
   flex: 0 1 auto;
   min-width: 0;
@@ -41,16 +34,6 @@
 .tray-specs .tray-pill {
   background: transparent;
   box-shadow: inset 0 0 0 1px var(--color-face-line);
-}
-/* the second line's kind and feed: quieter, as what the file is rather than what it measures */
-.tray-specs.is-kind .tray-pill {
-  box-shadow: none;
-  padding: 0 var(--space-2);
-  color: var(--color-mist);
-}
-/* full screen says the specs whole on the part (cad.css .cad-specs) */
-.cad-dock .tray-top .tray-specs {
-  display: none;
 }
 
 /* ---------- a fact ---------- */
@@ -95,13 +78,13 @@
   color: var(--color-mist);
   font-style: normal;
 }
-.file-tray .is-x {
+:is(.file-tray, .cad-details) .is-x {
   --axis: var(--axis-x);
 }
-.file-tray .is-y {
+:is(.file-tray, .cad-details) .is-y {
   --axis: var(--axis-y);
 }
-.file-tray .is-z {
+:is(.file-tray, .cad-details) .is-z {
   --axis: var(--axis-z);
 }
 
@@ -157,6 +140,7 @@
   flex: none;
 }
 .tray-tool b {
+  display: none;
   font-weight: 500;
 }
 @media (hover: hover) {
@@ -166,7 +150,7 @@
     color: var(--color-frost);
   }
 }
-.tray-tool:active,
+.tray-tool:active:not(:disabled),
 .tray-seg button:active,
 .tray-inks button:active {
   transform: scale(0.94);
@@ -271,64 +255,87 @@
   white-space: nowrap;
 }
 
-/* ---------- narrower ---------- */
-
-/* the names go first (the cut and the pen keep theirs longest), then every look but the one worn */
-@container tray (max-width: 580px) {
-  .tray-tool:is(a, .is-wire, .is-agent) b {
-    display: none;
+/* Keep tool names only where the whole group fits. The file actions always retain their tips. */
+@container tray (min-width: 512px) {
+  .tray-tool:not([data-tray-act]):has(b),
+  .file-tray:not([data-file-tray="model"]) .tray-tool {
+    padding-inline: var(--space-2) var(--space-3);
   }
+  .tray-tool:not([data-tray-act]) b,
+  .file-tray:not([data-file-tray="model"]) .tray-tool b {
+    display: inline;
+  }
+}
+@container tray (min-width: 680px) {
+  .tray-tool[data-tray-act] {
+    padding-inline: var(--space-2) var(--space-3);
+  }
+  .tray-tool[data-tray-act] b {
+    display: inline;
+  }
+}
+@container tray (max-width: 580px) {
   .tray-hint {
     display: none;
   }
 }
-@container tray (min-width: 360.1px) {
-  .tray-tool:has(> b) {
-    padding: 0 var(--space-3) 0 var(--space-2);
-  }
-}
-@container tray (min-width: 360.1px) and (max-width: 580px) {
-  .tray-tool:is(a, .is-wire, .is-agent) {
-    padding: 0;
-  }
-}
-@container tray (max-width: 360px) {
-  .tray-tool b,
-  .tray-tool.is-wide,
-  .tray-read {
-    display: none;
-  }
-  /* the tools want the line first: the specs give way */
-  .tray-top .tray-specs .tray-pill:not([data-tray-fact="size"]) {
-    display: none;
-  }
+@container tray (max-width: 424px) {
   .tray-looks {
     display: none;
   }
   .tray-tool.is-look-next {
     display: inline-flex;
   }
-  .tray-tool:has(> .tray-count) {
-    padding: 0 var(--space-2);
+}
+@container tray (max-width: 511px) {
+  .tray-line {
+    gap: var(--space-1);
   }
-  /* the pen's line: the inks closer together (the dots keep their size) */
+}
+@container tray (max-width: 360px) {
+  .tray-tool.is-wide,
+  .tray-read,
+  .tray-seg [data-cad-tool="turn"] {
+    display: none;
+  }
   .tray-inks {
     margin: 0;
   }
-  .tray-inks button {
-    width: 17px;
+  .tray-specs .tray-pill {
+    padding-inline: var(--space-2);
+    box-shadow: none;
+    font-size: var(--text-11);
   }
-  /* the Move tool turns the part where no note is under it: on a narrow card Turn gives it the room */
-  [data-cad-tool="turn"] {
+}
+@container tray (max-width: 246px) {
+  .tray-tools,
+  .is-note {
+    gap: 0;
+  }
+  .tray-tools .tray-sep,
+  .tray-tools:has(.cad-feed-refresh) .tray-count {
     display: none;
   }
 }
-/* a plain file has one or two things to do with it: they keep their names */
-.file-tray:not([data-file-tray="model"]) .tray-tool {
-  padding: 0 var(--space-3) 0 var(--space-2);
+@container tray (max-width: 215px) {
+  .is-note {
+    margin-inline: calc(-1 * var(--space-2));
+  }
 }
-.file-tray:not([data-file-tray="model"]) .tray-tool b {
-  display: inline;
+@container tray (max-width: 278px) {
+  .tray-tool,
+  .tray-seg button {
+    min-width: var(--space-6);
+  }
+  .tray-seg button {
+    width: var(--space-6);
+  }
+  .tray-seg {
+    gap: 0;
+  }
+  .tray-specs .tray-glyph {
+    display: none;
+  }
 }
 .tray-tool.is-busy .tray-glyph {
   animation: tray-round 0.9s linear infinite;

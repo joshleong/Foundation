@@ -114,7 +114,7 @@ export function MediaStackDemo() {
       </div>
       <div className="oncall-cell">
         <PictureCard w={260} h={170} pics={[0]} hover />
-        <div className="effect-label">The pointer on it: a small glass pill under its bottom right, its neuron view and More; the picture is the handle</div>
+        <div className="effect-label">Full screen and More fade into the corner of the picture. Drag the picture to move it.</div>
       </div>
       <div className="oncall-cell">
         <PictureCard w={200} h={200} pics={[3]} />

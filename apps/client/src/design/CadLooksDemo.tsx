@@ -101,11 +101,11 @@ interface Shown {
   name?: string;
 }
 const CARDS: Shown[] = [
-  { id: "design-cad-560", w: 560, h: 340, paper: "yellow", label: "Choose grey, deep blue or yellow paper below the part. The bars fade in while the model holds its size and position." },
+  { id: "design-cad-560", w: 560, h: 340, paper: "yellow", label: "Read the file type, size and triangle count in the viewer. Choose how the part is drawn and the colour of its paper at the lower right." },
   { id: "design-cad-cut", w: 400, h: 300, paper: "blue", label: "A cut across X at 400 px. Drag the slider to move the cut or turn the part to inspect the hatched face.", cut: { axis: "x", at: 0.5, flip: false, fill: true }, cam: { yaw: -0.95, pitch: 0.4 }, hand: { open: "cut" } },
   { id: "design-cad-note", w: 400, h: 300, label: "Drawn on. The pen's line: draw, write at a point, move, rub out, turn; four inks. A stroke lies on the part and goes behind it as it turns; everyone on the grid sees it", notes: NOTES, cam: { ...ISO }, hand: { open: "note" } },
   { id: "design-cad-move", w: 480, h: 340, label: "A note picked with Move: drag it across at its depth, or Closer, Farther, Onto the part; give it words or a voice note (recorded on a press of Record, kept as an archived upload); rub it out. The stroke wears a rim of the accent while it is picked", notes: SAID, cam: { ...ISO }, hand: { open: "note", tool: "move", picked: "a" } },
-  { id: "design-cad-260", w: 260, h: 220, label: "260 px: icons alone, names in their tips. A fact that doesn't fit is absent, never cut", notes: NOTES, cam: { ...ISO } },
+  { id: "design-cad-260", w: 260, h: 220, label: "At 260 px, press the block to switch looks. The tools stay on one line.", notes: NOTES, cam: { ...ISO } },
   { id: "design-cad-260-cut", w: 260, h: 220, label: "260 px, cut across Z, in parallel: the turn and tilt steps wait for full screen, the rest of the gizmo stays", cut: { axis: "z", at: 0.62, flip: false, fill: true }, cam: { yaw: -0.6, pitch: 0.7, lens: 0 }, hand: { open: "cut" } },
 ];
 
@@ -141,10 +141,10 @@ function Card({ s, model }: { s: Shown; model: Model }) {
             </div>
           </div>
           <div className="frame-body panel-body panel-file">
-            <div className="panel-inner" style={{ height: s.h }}>
+            <div className="panel-inner card-fill" style={{ ["--h" as string]: `${s.h}px` }}>
               <div className="file-preview">
                 <div className="cad-card is-model">
-                  {near && <CadPreview url="" name="Rim hub.step" card={s.id} look={look} paper={value} model={model} onFacts={(f) => setCadFacts(s.id, f)} />}
+                  {near && <CadPreview url="" name={panel.name} panel={panel} look={look} paper={value} model={model} onFacts={(f) => setCadFacts(s.id, f)} />}
                 </div>
               </div>
             </div>

@@ -282,7 +282,7 @@
       "kind": "plan",
       "milestone": "polish",
       "area": "design",
-      "status": "next",
+      "status": "review",
       "body": "Josh, 2026-12-10: \"I'd like to do a comprehensive look at our design language. I think we're not in a bad place with the overall design of foundation, but it's required multiple hand smithing to get it in the right place.\"\n\nFrom the audit of the design language of 2026-12-10 (counts measured by script over `apps/client/src` and `packages/ui/src`; 132 of his corrections read from the commit log and DESIGN.md and sorted into classes).\n\nChrome drawn per primitive is the largest class of hand correction (26 of 132). Today there are 18 button heights for two height tokens and 41 chrome combinations over 59 card rules, and the standard's measures (36, 30, 40, 104 px, 140 ms) are not tokens.\n\nDone when every card renders its bar and tray through the shared parts on tokens for those measures, and a browser check holds each primitive's bar and tray to the note's in day and night.",
       "issue": 365
     },

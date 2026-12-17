@@ -927,10 +927,7 @@
   pointer-events: none;
   z-index: 3;
 }
-/* one ring: while a machine has the keys, the section's own ring and the card's selection ring stand down */
-.section-card.ctx-active:has(.machine-term-wrap.has-keys, .machine-desk-ring)::after {
-  opacity: 0;
-}
+/* A machine in use keeps its own focus ring. */
 .frame-card.ctx-active:has(.machine-term-wrap.has-keys, .machine-desk-ring) {
   box-shadow: var(--shadow-card);
 }

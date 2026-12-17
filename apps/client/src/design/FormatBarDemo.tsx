@@ -36,7 +36,7 @@ function Bar({ open }: { open: boolean }) {
           </div>
         </div>
         <div className="frame-body note-body">
-          <div className="note-inner card-fill" style={{ ["--h" as string]: "64px" }}>
+          <div className="note-inner card-fill" style={{ ["--h" as string]: "100px" }}>
             <div className="note-rendered rich-text">
               <p>
                 Ship the <b>desktop app</b> this week.

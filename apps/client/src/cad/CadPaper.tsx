@@ -40,20 +40,33 @@ export function useCadPaper(board: string | undefined, card: string): PaperChoic
 /** One tab stop, arrow keys to change paper. Each fullscreen dock has its own radio group. */
 export function CadPaperPicker({ value, choose, following, reset }: PaperChoice) {
   const name = useId();
+  const options = Object.keys(papers) as CadPaper[];
   return (
-    <span className="cad-papers" role="radiogroup" aria-label="CAD paper on this device">
-      {reset && (
-        <label className="cad-paper-default" data-tip="Follow the device’s card paper">
-          <input type="radio" name={name} value="device" aria-label="Follow device" checked={following} onChange={reset} />
-          <svg width="15" height="15" viewBox="0 0 16 16" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round" strokeLinejoin="round">
-            <path d="M2.5 6a5.8 5.8 0 1 1 .5 5M2.5 2.5V6H6" />
-          </svg>
-        </label>
-      )}
-      {(Object.keys(papers) as CadPaper[]).map(id => (
-        <input key={id} type="radio" name={name} value={id} aria-label={papers[id]} data-tip={papers[id] + " paper on this device"}
-          checked={!following && id === value} onChange={() => choose(id)} />
-      ))}
-    </span>
+    <>
+      <label className="cad-paper-compact" data-tip={`Paper · ${following ? "Follow device" : papers[value]}`}>
+        <select aria-label="CAD paper on this device" value={following ? "device" : value} onChange={e => {
+          const selected = options.find(id => id === e.target.value);
+          if (selected) choose(selected);
+          else reset?.();
+        }}>
+          {reset && <option value="device">Follow device</option>}
+          {options.map(id => <option key={id} value={id}>{papers[id]}</option>)}
+        </select>
+      </label>
+      <span className="cad-papers" role="radiogroup" aria-label="CAD paper on this device">
+        {reset && (
+          <label className="cad-paper-default" data-tip="Follow the device’s card paper">
+            <input type="radio" name={name} value="device" aria-label="Follow device" checked={following} onChange={reset} />
+            <svg width="15" height="15" viewBox="0 0 16 16" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round" strokeLinejoin="round">
+              <path d="M2.5 6a5.8 5.8 0 1 1 .5 5M2.5 2.5V6H6" />
+            </svg>
+          </label>
+        )}
+        {options.map(id => (
+          <input key={id} type="radio" name={name} value={id} aria-label={papers[id]} data-tip={papers[id] + " paper on this device"}
+            checked={!following && id === value} onChange={() => choose(id)} />
+        ))}
+      </span>
+    </>
   );
 }

@@ -283,13 +283,13 @@ export const PanelView = memo(function PanelView({ panel, pos, isActive, getScal
       headerExtras={extras}
       bodyClass={`panel-body panel-${panel.panel}`}
       cardClass={`panel-card kind-${panel.panel}${panel.status ? ` status-${panel.status}` : ""}${chat && panel.bare ? " is-bare" : ""}`}
-      // a file's details appear under it (FileTray.tsx); nothing in the card moves
+      // FileTray uses the reserved bottom row.
       tray={panel.panel === "file" && panel.status !== "running" ? <FileTray panel={panel} paper={paper} /> : undefined}
       data={{ "panel-id": panel.id, ...(tint && { "card-paper": tint }), ...(paper && { "cad-paper": paper.value }) }}
       openUrl={panel.url}
       overlay={panel.ports.length ? <div className="port-rail">{ports}</div> : null}
     >
-      <div style={{ height: panel.h }} className="panel-inner">
+      <div style={{ ["--h" as string]: `${panel.h}px` }} className="panel-inner card-fill">
         {body}
       </div>
     </ObjectFrame>
@@ -805,7 +805,7 @@ function FilePreview({ panel, paper }: { panel: PanelMeta; paper?: PaperChoice }
           {isFed(panel) && <CadFeedStrip panel={panel} />}
           {MODEL_EXT.test(name) && url && (live || seenLive) ? (
             // the part itself (OpenCascade for STEP/IGES, as Vision reads it)
-            <CadPreview url={url} name={name} look={look} paper={paper?.value} card={panel.id} onFacts={(f) => setCadFacts(panel.id, f)} dock={<FileTray panel={panel} paper={paper} />} />
+            <CadPreview url={url} name={name} look={look} paper={paper?.value} panel={panel} onFacts={(f) => setCadFacts(panel.id, f)} dock={<FileTray panel={panel} paper={paper} />} />
           ) : (
             <>
               <div className="cad-glyph">

@@ -1,7 +1,7 @@
 import { ReactNode, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { AnimatePresence, motion } from "motion/react";
 import { getUi } from "../state/ui";
-import { MINI_HEADER, effectivePos, getObject, liveObjPos, requestSnap, setActiveObject, setFlowCarry, setObjectFloat, setObjectFolded, setObjectSide, setResizing, sideOf } from "../state/store";
+import { effectivePos, getObject, liveObjPos, requestSnap, setActiveObject, setFlowCarry, setObjectFloat, setObjectFolded, setObjectSide, setResizing, sideOf } from "../state/store";
 import { carriesInFlow, flowCarryEnd, flowHover, flowLand, liftToFront, pointerIn } from "../lib/flowCarry";
 import { openNeuron } from "../neuron/open";
 import { NeuronGlyph } from "../neuron/NeuronGlyph";
@@ -24,7 +24,7 @@ import "./rim-glow.css";
  * handle, remove button, springy entrance.
  *
  * Cards rest clean — no menu bar. Their chrome is called by the pointer:
- * `bar` (default) slides the card's bar out above its top edge on hover;
+ * `bar` (default) shows tools in the reserved top row;
  * `icons` (images, video) shows a few round buttons in the card's top-right
  * corner, full screen last (2026-11-24, Josh: "The expansion icon should be in
  * the top right of the card"). There's no ✕ on them: an image or a video goes
@@ -40,17 +40,8 @@ import "./rim-glow.css";
  * movable around the grid"); a tap on a video, without moving, still plays or
  * pauses it.
  *
- * Nothing in a card moves for its chrome (DESIGN §5 "Card chrome"; 2026-11-25,
- * Josh: "should actually animate up, not moving the text down, keep it
- * steady"; 2026-12-05: "It should not push down the cad, when rolling over"):
- * the bar slides up out of the card's top edge, its `tray` (a file's details
- * and what can be done with it) slides down out of its foot, and a note's
- * formatting does the same while it is written in (RichText.tsx). Each slides
- * on --dur-quick with no fade, and goes back the same way after a 140 ms
- * linger. The card is lifted over its neighbours while either shows
- * (`bar-linger` holds it through the slide back), and one selection ring
- * (`.frame-card::after`) goes round the card and whatever is out, on the same
- * clock.
+ * A header and optional file tools share the card's fixed height with its
+ * content. App.css fades them in place without changing the body on hover.
  */
 /** which edge or corner is pulled: east, south, west, and the two bottom corners */
 type ResizeDir = "e" | "s" | "w" | "sw" | "se";
@@ -102,7 +93,7 @@ interface Props {
   openUrl?: string;
   /** removing it loses something a person paid for or made: ✕ asks first, saying this (deletes need confirm) */
   confirmRemove?: { name: string; note: string };
-  /** what slides out under the card's foot on hover (a file's details and actions, a picture's fit, crop and stack; see above) */
+  /** file actions in the bottom row */
   tray?: ReactNode;
   /** dropped onto another card's face, it goes into that card (a picture onto a picture: a stack; MediaView.tsx) */
   dropOnto?: DropOnto;
@@ -119,9 +110,6 @@ export interface DropOnto {
   drop(): boolean;
   clear(): void;
 }
-
-/** how long a risen bar's lift outlasts the pointer: its 140 ms linger and its fade (App.css) */
-const RISE_LINGER = 340;
 
 export function ObjectFrame({
   id,
@@ -162,22 +150,8 @@ export function ObjectFrame({
   const rootRef = useRef<HTMLDivElement>(null);
   const cardRef = useRef<HTMLDivElement>(null);
   const rise = chrome === "bar";
-  // a picture has no bar, but its tray slides out all the same: it lifts and lingers as a bar does
-  const lifts = rise || !!tray;
   const dropRef = useRef(dropOnto);
   dropRef.current = dropOnto;
-
-  // its chrome slides back a moment after the pointer leaves: the card stays lifted (over its neighbours, its
-  // section's header) until it has gone, so it doesn't drop under them mid-slide
-  const lingerRef = useRef(0);
-  useEffect(() => () => window.clearTimeout(lingerRef.current), []);
-  const linger = (on: boolean) => {
-    const el = rootRef.current;
-    if (!lifts || !el) return;
-    window.clearTimeout(lingerRef.current);
-    if (on) el.classList.add("bar-linger");
-    else lingerRef.current = window.setTimeout(() => el.classList.remove("bar-linger"), RISE_LINGER);
-  };
 
   // ----- remove: a card that would lose something asks first -----
   const [confirming, setConfirming] = useState(false);
@@ -451,14 +425,10 @@ export function ObjectFrame({
       className={`frame-anchor chrome-${chrome}${rise ? " bar-rise" : ""}${tray && !folded ? " has-tray" : ""}${confirming ? " is-confirming" : ""}${folded ? " is-folded" : ""}`}
       style={{ width }}
       // how small this card is drawn right now (the grid's zoom times its section's fit), for the ✕'s press area (App.css)
-      onPointerEnter={(e) => {
+      onPointerEnter={chrome === "icons" ? (e) => {
         const el = e.currentTarget;
         if (el.offsetWidth) el.style.setProperty("--view-scale", (el.getBoundingClientRect().width / el.offsetWidth).toFixed(3));
-        linger(true);
-      }}
-      onPointerLeave={lifts ? () => linger(false) : undefined}
-      onFocus={lifts ? () => linger(true) : undefined}
-      onBlur={lifts ? () => linger(false) : undefined}
+      } : undefined}
       {...Object.fromEntries(Object.entries(data ?? {}).map(([k, v]) => [`data-${k}`, v]))}
     >
       <motion.div
@@ -502,7 +472,6 @@ export function ObjectFrame({
         {chrome === "bar" && (
           <div
             className="frame-header"
-            style={rise ? undefined : { height: MINI_HEADER - 4 }}
             {...dragHandlers}
             // a press on the bar is the bar's (it holds the pointer to drag by), so the double-click on the name arrives here
             onDoubleClick={

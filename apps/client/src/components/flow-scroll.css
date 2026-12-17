@@ -10,20 +10,6 @@
   will-change: transform;
 }
 
-/* While a card's chrome shows, a section's body lets it out over the header and past the foot (App.css). A Flow
-   section has cards beyond its foot, and above its top once it is scrolled: it lets a bar out over the header only
-   while it is at its top, and never anything past the foot */
-.section-card.is-flow > .section-body:has(> .section-content > :is(.obj-slot, .flow-scroller > .obj-slot) > .frame-anchor.bar-rise:is(:hover, .is-hover, :focus-within, .dragging, .is-confirming, .bar-linger)),
-.section-card.is-flow > .section-body:has(> .section-content > :is(.obj-slot, .flow-scroller > .obj-slot) > .frame-anchor > .frame-card.is-writing-bar) {
-  overflow: visible;
-  clip-path: inset(-42px 0 0 0 round 0 0 var(--radius-pane) var(--radius-pane));
-  z-index: 4;
-}
-.section-card.is-flow[data-flow-scrolled] > .section-body:has(> .section-content > :is(.obj-slot, .flow-scroller > .obj-slot) > .frame-anchor.bar-rise:is(:hover, .is-hover, :focus-within, .dragging, .is-confirming, .bar-linger)),
-.section-card.is-flow[data-flow-scrolled] > .section-body:has(> .section-content > :is(.obj-slot, .flow-scroller > .obj-slot) > .frame-anchor > .frame-card.is-writing-bar) {
-  clip-path: inset(0 round 0 0 var(--radius-pane) var(--radius-pane));
-}
-
 /* the section's own scroll bar, at the flow's right edge: a 4 px thumb on no track, wider under the pointer */
 .flow-bar {
   position: absolute;

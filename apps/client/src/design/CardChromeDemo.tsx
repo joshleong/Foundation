@@ -10,7 +10,7 @@ import { RichToolbar } from "../components/RichText";
 
 /**
  * A card's chrome, on `#/design` ("Using a card"; DESIGN §5 Card chrome): the
- * bar of every card sliding up out of its top edge while what's in it holds
+ * bar fading into the reserved top row while the content holds
  * still, the note's formatting sliding down out of its foot while it's written
  * in, picked and lifted as one, the chat card with its paper taken away, the
  * 2 px scroll line, the resize gleam, and a removal that asks first. A file's
@@ -180,7 +180,7 @@ function ChatCard({ bare }: { bare: boolean }) {
     <Card
       name={shroud.name ?? "fan-shroud"}
       glyph="#"
-      state="is-hover"
+      state={bare ? "is-hover" : undefined}
       cardClass={`panel-card kind-chat${bare ? " is-bare" : ""}`}
       style={{ width: 360 }}
       extras={
@@ -210,7 +210,7 @@ export function CardChromeDemo() {
         <Card name="Rim drive" cardClass="note-card" extras={noteButtons}>
           <Note />
         </Card>
-        <div className="effect-label">At rest, and rolled over: the face alone (its paper, hairline and corners); no bar, no scroll line, no corner. A note's chrome comes with its selection, not the pointer (2026-12-09)</div>
+        <div className="effect-label">The first line stays put. Select the note to show its tools in the space above the text.</div>
       </div>
       {/* the carrier (2026-12-06): the chrome and a 4 px rim are one light grey carrier the white face sits on */}
       <div className="oncall-cell" data-carrier-demo>
@@ -266,11 +266,11 @@ export function CardChromeDemo() {
         >
           <Note writing />
         </Card>
-        <div className="effect-label">Writing: the bar above, the formatting (40 tall) slid down out of the foot, all one carrier and lifted together; the words keep their place in it</div>
+        <div className="effect-label">Writing: the bar inside the top edge, the formatting (40 tall) slid down out of the foot, all one carrier and lifted together; the words keep their place in it</div>
       </div>
       <div className="oncall-cell is-chat-demo">
         <ChatCard bare={false} />
-        <div className="effect-label">A chat card, pointer on it: its bar slides out the same way; the conversation holds still</div>
+        <div className="effect-label">Move over a chat card to see its controls. The conversation stays in place.</div>
       </div>
       <div className="oncall-cell is-chat-demo">
         <ChatCard bare />

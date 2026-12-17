@@ -211,7 +211,7 @@
   /* What is selected on the canvas (2026-12-11, Josh: "remove blue stroke selection from primitive outlines. Need to
      lift primitives a bit when selected, provide some nuanced shadow, and potentially darken grey a bit"): a picked
      card comes up off the paper by --lift-picked on --shadow-picked (a contact shade, a near one and a wide soft one)
-     and its carrier takes --color-carrier-picked. Nothing is drawn round it. A section, a tab and a plan card lie in
+     and its carrier takes --color-carrier-picked. Nothing is drawn round it. A section lifts on the same shadow. A tab and a plan card lie in
      the paper and can't come up off it: theirs is one hairline in ink (--ring-ink), never the accent. */
   --lift-picked: -2px;
   /* the card under the pointer comes up as far, on a lighter shade, so the eye rests on it for a moment (2026-12-13, Josh:
@@ -225,6 +225,13 @@
   /* a small floating pill (a pile's menu): its glass edge, a contact shade under it and a soft one round it */
   --shadow-pill: inset 0 1px 0 rgb(255 255 255 / 0.12), 0 1px 1px color-mix(in srgb, var(--color-room-shade) 12%, transparent), 0 10px 26px -12px color-mix(in srgb, var(--color-room-shade) 34%, transparent);
   --shadow-pile: 0 1px 1px color-mix(in srgb, var(--color-room-shade) 12%, transparent), 0 10px 24px -10px color-mix(in srgb, var(--color-room-shade) 36%, transparent);
+  /* Controls that fade into the reserved rows of a grid card. */
+  --card-bar-h: 36px;
+  --card-button: 30px;
+  --card-tools-h: 40px;
+  --card-linger: 140ms;
+  --section-header-rest: 0.9;
+
   --dur-press: 80ms;
   --dur-quick: 160ms;
   --dur-pane: 280ms;

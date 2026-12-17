@@ -14,53 +14,24 @@
   --cad-paper: var(--cad-yellow);
   --cad-print: var(--card-on-yellow);
 }
-.frame-anchor[data-cad-paper] > .frame-card:not(:fullscreen) {
+.frame-anchor[data-cad-paper] > .frame-card {
   --shadow-card: var(--shadow-cad);
   --shadow-picked: var(--shadow-cad-lift);
   --shadow-hover: var(--shadow-cad-lift);
-  background: var(--cad-paper);
-}
-[data-cad-paper] .frame-card > .frame-body {
-  background: var(--cad-paper);
-}
-[data-cad-paper] .panel-inner {
   background: var(--cad-paper) url("./paper.svg");
 }
+[data-cad-paper] .frame-card > .frame-body,
+[data-cad-paper] .panel-inner,
 [data-cad-paper] .cad-stage,
 [data-cad-paper] .file-preview .cad-stage img {
   background: transparent;
 }
-/* The bars stay outside the face. Only their opacity changes. Keep the common
-   frame's hover, focus, dragging and connection rules for visibility. */
-.frame-anchor.bar-rise.has-tray[data-cad-paper]:not(.is-folded) > .frame-card > :is(.frame-header, .frame-tray) {
-  translate: none;
-  clip-path: none;
-  opacity: 0;
-  transition: opacity var(--dur-quick) var(--ease-out-soft), visibility 0s linear var(--dur-quick);
-}
-.frame-anchor.bar-rise.has-tray[data-cad-paper]:not(.is-folded):is(:hover, .is-hover, .is-confirming, :focus-within, .dragging) > .frame-card > .frame-header,
-.frame-anchor.bar-rise.has-tray[data-cad-paper]:not(.dragging):is(:hover, .is-hover, .is-confirming, :focus-within) > .frame-card > .frame-tray {
-  opacity: 1;
-  transition-delay: 0s;
-}
-.frame-anchor.bar-rise.has-tray[data-cad-paper] > .frame-card > .frame-tray {
-  box-shadow: var(--shadow-cad-lift);
-}
-.frame-anchor.bar-rise[data-cad-paper] > .frame-card::before {
-  transition: box-shadow var(--dur-quick) var(--ease-out-soft);
-}
-@media (prefers-reduced-motion: reduce) {
-  .frame-anchor.bar-rise.has-tray[data-cad-paper]:not(.is-folded) > .frame-card > :is(.frame-header, .frame-tray) {
-    transition: none;
-  }
-}
-
 /* Colour runs through the whole carrier. Keep independent ink and annotation
    colours on the part itself. */
 .frame-anchor[data-cad-paper]:not([data-cad-paper="grey"]) > .frame-card {
   --carrier: color-mix(in srgb, var(--cad-paper) 94%, var(--color-room-shade));
 }
-[data-cad-paper]:not([data-cad-paper="grey"]) :is(.frame-header, .file-tray, .cad-gizmo-tools) {
+[data-cad-paper]:not([data-cad-paper="grey"]) :is(.frame-header, .file-tray, .cad-gizmo-tools, .cad-details) {
   --color-frost: var(--cad-print);
   --color-mist: var(--cad-print);
   --color-dim: var(--color-mist);
@@ -166,18 +137,51 @@
     display: none;
   }
 }
-@container tray (max-width: 360px) {
+.cad-paper-compact {
+  display: none;
+  position: relative;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-2);
+  width: var(--card-tools-h);
+  height: var(--card-button);
+  color: var(--cad-print);
+  border-radius: var(--radius-paper);
+}
+.cad-paper-compact::before {
+  content: "";
+  width: 14px;
+  height: 14px;
+  background: var(--cad-paper);
+  border-radius: var(--radius-pill);
+  box-shadow: 0 0 0 1px var(--color-face-line), 0 0 0 3px var(--color-raise);
+}
+.cad-paper-compact::after {
+  content: "";
+  width: var(--space-2);
+  height: var(--space-2);
+  border: solid currentColor;
+  border-width: 0 1px 1px 0;
+  rotate: 45deg;
+}
+.cad-paper-compact select {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  opacity: 0;
+  cursor: pointer;
+}
+.cad-paper-compact:focus-within {
+  outline: 2px solid var(--cad-print);
+  outline-offset: -2px;
+}
+@container tray (max-width: 338px) {
   .cad-papers {
-    margin: 0;
-  }
-  [data-cad-paper] .file-tray .tray-tools {
-    gap: var(--space-1);
-  }
-  [data-cad-paper] .file-tray .tray-line.tray-tools .tray-tool {
-    padding: 0;
-  }
-  [data-cad-paper] .file-tray .tray-tools .tray-tool b {
     display: none;
+  }
+  .cad-paper-compact {
+    display: flex;
   }
 }
 
@@ -199,7 +203,7 @@
   overflow: hidden;
   touch-action: none;
   user-select: none;
-  container: cad / inline-size;
+  container: cad / size;
 }
 .cad-stage.is-turn:active {
   cursor: grabbing;
@@ -245,12 +249,12 @@
   text-align: center;
 }
 
-/* full screen has no foot for the tray to slide out of: it stands under the part, on the same carrier */
+/* In full screen the tools stay centred below the viewer. */
 .cad-dock {
   flex: none;
   align-self: center;
   width: min(680px, 100%);
-  height: 76px;
+  height: var(--card-tools-h);
   margin: var(--space-3) 0 var(--space-4);
   border-radius: var(--radius-pane);
   background: var(--carrier);
@@ -406,6 +410,10 @@ body.is-connecting .cad-gizmo {
     width: 66px;
     height: 66px;
   }
+  .cad-gizmo-tools {
+    display: grid;
+    grid-template-columns: auto auto;
+  }
 }
 @container cad (min-width: 900px) {
   .cad-gizmo {
@@ -420,6 +428,31 @@ body.is-connecting .cad-gizmo {
   .cad-gizmo-tools button {
     width: 28px;
     height: 28px;
+  }
+}
+
+/* A short viewer fits the axes beside the four essential camera controls. */
+@container cad (max-height: 124px) {
+  .cad-gizmo {
+    grid-auto-flow: column;
+    align-items: center;
+    top: var(--space-2);
+    right: var(--space-2);
+  }
+  .cad-gizmo-axes {
+    width: 48px;
+    height: 48px;
+  }
+  .cad-gizmo-tools {
+    display: grid;
+    grid-template-columns: auto auto;
+  }
+  .cad-gizmo-tools .is-wide {
+    display: none;
+  }
+  .cad-gizmo-tools button {
+    width: var(--space-6);
+    height: var(--space-6);
   }
 }
 
@@ -658,6 +691,76 @@ body.is-connecting .cad-gizmo {
   font-size: var(--text-12);
 }
 
+/* File facts share the viewer with the gizmo. Keep clear of its controls and the note editor. */
+.cad-details {
+  position: absolute;
+  pointer-events: none;
+  inset-block-start: var(--space-2);
+  inset-inline-start: var(--space-2);
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-1) var(--space-3);
+  max-width: calc(100% - 112px);
+}
+.cad-details .tray-pill {
+  pointer-events: auto;
+  cursor: default;
+  max-width: 100%;
+  overflow: hidden;
+  height: 20px;
+  padding: 0;
+  margin: 0;
+  border-radius: 0;
+  color: var(--color-mist);
+  background: none;
+  box-shadow: none;
+}
+.cad-details .tray-glyph {
+  margin: 0;
+}
+.cad-lengths {
+  display: contents;
+}
+.cad-details [data-tray-fact="kind"] {
+  color: var(--color-frost);
+  font-weight: 600;
+}
+@container cad (max-width: 336px) {
+  .cad-details {
+    row-gap: 0;
+  }
+  .cad-details .tray-pill {
+    font-size: var(--text-11);
+  }
+  .cad-details [data-tray-fact="size"] {
+    order: 1;
+  }
+  .cad-details .is-long .cad-lengths {
+    display: none;
+  }
+  .cad-details .is-size.is-long::before {
+    content: "Size X × Y × Z";
+  }
+  .cad-details [data-tray-fact="feed"] {
+    order: 2;
+  }
+}
+@container cad (max-height: 76px) {
+  .cad-details {
+    row-gap: 0;
+    max-height: var(--card-tools-h);
+    overflow: hidden;
+  }
+}
+@container cad (min-width: 900px) {
+  .cad-details {
+    inset-block-start: var(--space-4);
+    inset-inline-start: var(--space-4);
+    max-width: calc(100% - 264px);
+  }
+}
+
 /* ---------- the part's specs, in full screen (CadTools.tsx CadSpecSheet) ---------- */
 
 .cad-specs {
@@ -685,6 +788,8 @@ body.is-connecting .cad-gizmo {
 }
 .cad-specs dd {
   margin: 0;
+  max-width: 24ch;
+  overflow-wrap: anywhere;
   color: var(--color-frost);
   text-align: right;
 }

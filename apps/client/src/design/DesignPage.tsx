@@ -1221,7 +1221,7 @@ function DesignSections() {
                 </div>
               </div>
             </div>
-            <div className="effect-label">Section at rest: its panel. The name (press to rename), its place and count; top right, Grid, Flow or Free (its mode) and the section's menu. No grey, no tools</div>
+            <div className="effect-label">At rest the line separates the section name from the work below.</div>
           </div>
           <div className="oncall-cell" data-design-section-modes>
             <div className="section-card oncall-static oncall-section" style={{ width: 800, height: 44, marginBottom: 8 }} data-chrome="rest">
@@ -1267,7 +1267,7 @@ function DesignSections() {
             <div className="effect-label">A section's mode (2026-12-14): Grid, Flow, Free, three picks in one hairline. The one in force is filled with the select colour, its glyph and word in the ink that goes on a fill, and keeps its word at every width; the other two lose theirs under 620 (the last is 360 wide)</div>
           </div>
           <div className="oncall-cell" data-design-section-flow>
-            <div className="section-card oncall-static oncall-section active is-flow" style={{ width: 800, height: 420 }} data-chrome="rest">
+            <div className="section-card oncall-static oncall-section active ctx-active is-flow" style={{ width: 800, height: 420 }} data-chrome="rest">
               <div className="section-header" style={{ height: 42 }}>
                 <span className="section-name">Reading room</span>
                 <span className="section-count">9</span>
@@ -1417,7 +1417,7 @@ function DesignSections() {
 
       <Section
         title="Using a card"
-        note={`No card takes the wheel: over a live app, a map, a terminal or a list, the wheel pans the grid and ${IS_MAC ? "⌘" : "Ctrl"}-wheel always zooms it. ${IS_MAC ? "⌥" : "Alt"}-wheel scrolls through a card with more in it than fits (a small mark on the card says so until you dismiss it). ${keys("mod+click")} puts a card in use (a 2 px blue ring; it alone takes the pointer and the wheel until Esc, a click elsewhere, or a pan). Holding ${IS_MAC ? "⌘" : "Ctrl"} rings the card a click would use. ${keys("mod+enter")} or ⤢ opens it full screen: the card itself, not a copy (an app doesn't reload), under a 44 px bar with its name and the way back. A card's bar (30 px, on hover) is given room: what's in the card moves down 38 px for it and nothing else moves. Scroll bars are a 2 px light line, 1 px in from the edge, there while the pointer is on the pane or it scrolls. A resize is said by the carrier: the side or corner of the rim under the pointer takes a darker step of its tone; nothing at rest, no gleam or handle on the face. A card that would lose something (a character) asks before it's removed.`}
+        note={`No card takes the wheel: over a live app, a map, a terminal or a list, the wheel pans the grid and ${IS_MAC ? "⌘" : "Ctrl"}-wheel always zooms it. ${IS_MAC ? "⌥" : "Alt"}-wheel scrolls through a card with more in it than fits (a small mark on the card says so until you dismiss it). ${keys("mod+click")} puts a card in use (a 2 px blue ring; it alone takes the pointer and the wheel until Esc, a click elsewhere, or a pan). Holding ${IS_MAC ? "⌘" : "Ctrl"} rings the card a click would use. ${keys("mod+enter")} or ⤢ opens it full screen: the card itself, not a copy (an app doesn't reload), under a 44 px bar with its name and the way back. A card keeps 36 px at the top for its controls. File tools use one 40 px row at the bottom. Both fade in without moving the content or covering nearby cards. Scroll bars are a 2 px light line, 1 px in from the edge, there while the pointer is on the pane or it scrolls. A resize is said by the carrier: the side or corner of the rim under the pointer takes a darker step of its tone; nothing at rest, no gleam or handle on the face. A card that would lose something (a character) asks before it's removed.`}
       >
         <div className="adapt-row">
           <div className="oncall-cell">
@@ -2505,10 +2505,10 @@ function NoteDemo() {
       )}
     </div>
   );
-  /** a note with its bar showing (risen above the card, 2026-11-25): which of its two buttons is on */
+  /** a note with its bar showing: which of its two buttons is on */
   const barred = (on: "markdown" | "bare", body: React.ReactNode, size = "m") => (
     <div className="frame-anchor chrome-bar bar-rise oncall-static is-hover" style={{ width: 400, marginTop: "var(--space-6)" }}>
-      <div className={`frame-card note-card${on === "bare" ? " is-bare" : ""}`}>
+      <div className={`frame-card note-card ctx-active${on === "bare" ? " is-bare" : ""}`}>
         <div className="frame-header">
           <div className="grip mini">
             <span />
