@@ -131,34 +131,54 @@ An app shown by the built-in browser (PartForm, DeployForm …) has no API for m
 
 ## 8. Voice control (2026-12-14)
 
-On a grid, open **Agents → Add**. **Review** takes you to a ready assistant when there is one. The six choices stay available, including T3. Review who runs the model and who pays before adding the seat. A new T3 session starts on add only if you choose that option.
+### Ask about this grid
 
-For voice, use **Set up Jev** on the same panel or pick **Jev · TypeSafe** under **Decision model** in Voice control. Jev selects a step. It does not take a seat. A local server admin can open [TypeSafe keys](https://console.typesafe.ai/keys), create a key, paste it into the password field and press **Save key**. This saves an encrypted key for this server. **Manage key** offers replacement or confirmed removal. For **OpenAI Decisions**, connect the shared OpenAI key in the voice panel or in Agents. Changing models keeps the request draft.
+On a local grid, choose **Agents → Add**. Each council card says how the assistant connects. Review the model, key and who pays before adding a seat. Starting a new T3 session is a separate choice. **Settings → Agents** keeps the model and key controls under the corresponding provider.
 
-**Test Jev with sample** or **Test OpenAI with sample** makes one potentially billable request with “Fit the grid” and an empty target list. It sends no card names, draft text or picture, and never moves the grid. If access is declined, check the key. If a limit is reached, check the provider plan or try later.
+Select a card or some cells, then ask the council “What does this show?” or “Bring the note on the left into view.” A Foundation agent gets the active section, selection, selected table range, zoom and approximate positions of up to 24 visible items at send time, including for a queued request. The server resolves the IDs on that grid. It can use `read_card`, `point_at`, `bring_view` and permitted editing tools. The grid view carries no screen pixels. A section council stays scoped to its section. T3 and Foundation Beta keep their own transports.
 
-Choose **More → Voice control** on a grid or right-click the mic on the bottom bar or in the grid council’s line to all agents. **Preview in voice control** takes the current words out of the listening sheet and cancels the direct send. Regular push-to-talk still sends on release. Type a request or press **Speak** in a browser with speech recognition. The browser may use a remote speech service. Cancel drops the transcript and ignores late results.
+**More → Voice control** or a right-click on the mic previews a single `VoiceChoice` from `packages/protocol/src/voice.ts`. This interaction borrows one-step previews and visual pointing from [Freefall](https://github.com/walidboulanouar/freefall) (MIT). Type a request or press **Speak**. Browser speech recognition may use a remote service. Ordinary push-to-talk sends on release. **Preview in voice control** takes the words out of the listening sheet and cancels that direct send.
 
-The unit of work is a single `VoiceChoice` in `packages/protocol/src/voice.ts`. The interaction borrows one-step previews and visual pointing from [Freefall](https://github.com/walidboulanouar/freefall) (MIT). Foundation implements them with its own board, council, authentication and Windows helper.
+**Local rules** match a unique section or card by name. Try “fit the grid” or “show Suppliers”. The camera rechecks the name and ID before moving. **Ask the council** sends the words with the current grid context to the existing seats and tools, with the usual fallback when no one is seated. Runs can cost money. An attached picture stays out of this handoff.
 
-- **Local rules** are the default unless you came from **Set up Jev**. Try “fit the grid” or “show Suppliers”. A unique section or card name resolves against the live board. The camera checks the name and id again before it moves. Ambiguous names stop the action. For other work, **Ask the council** passes the original words to the grid’s existing seats and tools, with the usual fallback when no one is seated. A council run can cost money. The voice panel keeps the image out of this handoff.
-- **Decision model** offers [Jev](https://docs.typesafe.ai/primitives/choice) and [OpenAI Decisions](https://developers.openai.com/api/docs/guides/decisions). These pick from the allowed steps before a run. Select Jev to save, replace or forget a server-wide TypeSafe key. It uses the server’s encrypted settings. OpenAI uses the key from Agents. A paid preview requires a press of **Preview** or Enter. It sends the request and up to 50 names from this grid. **Add screen image** uses the browser’s chooser for a single still and stops capture. Review or remove the picture before sending it.
-- **Desktop window** lists supported Windows apps. Pick one to capture just its client area. With local rules, try “scroll down”, “click 25 40” (percentages from the top left), “double click 30 50” or “type Hello”. Typing is literal, single-line and limited to a focused, writable, non-password Windows Edit field. With a paid model, try “click the search field”. The preview sends the request and this window image. Check the marked point, then press **Apply once**. A click can have lasting effects. Check the app before repeating any step. **Capture again** gets the next still.
-- Model calls use one batch per preview. Jev uses `jev-latest` with Choice, Noul and experimental [Box](https://docs.typesafe.ai/primitives/box) for a window. OpenAI uses `gpt-6-luna` with a choice, a predicate and two percentage choices. Unrecognized or low-confidence answers stop. The provisional cutoffs are 0.7 for each choice or box and 0.1 maximum predicted risk. These need calibration on real tasks. No model authorizes an action or supplies text to type.
+### Set up a decision API
+
+Choose **Decision APIs** in Agents or **Decision model** in Voice control. A decision selects one allowed step. Only a person can apply it. Saving a key never starts a paid preview. The optional sample sends “Fit the grid” with no grid names or picture and makes one potentially billable request. Switching providers preserves the draft.
+
+| Choice | Credentials and model |
+|---|---|
+| Claude | The server’s Anthropic API key. [Structured outputs](https://platform.claude.com/docs/en/build-with-claude/structured-outputs) on `claude-haiku-5-5` return an action and estimates of risk and confidence. A subscription does not supply this key. |
+| OpenAI Decisions | Reuses the OpenAI key from ChatGPT setup. **Use a separate key** overrides it for [Decisions](https://developers.openai.com/api/docs/guides/decisions) only. Removing the override restores the shared key if present. `gpt-6-luna` uses choice and predicate questions. |
+| Jev | Save a [TypeSafe key](https://console.typesafe.ai/keys) for `jev-latest`. [Choice](https://docs.typesafe.ai/primitives/choice), Noul and experimental [Box](https://docs.typesafe.ai/primitives/box) select an action and locate a point. |
+
+A paid grid preview sends the request, up to 50 grid names and any chosen picture to the selected provider. A paid window preview sends the request and the pictured area. Ambiguous targets, low confidence and high risk stop the action. Cutoffs of 0.7 confidence and 0.1 risk are provisional. A provider can never supply text to type.
+
+### Choose what the council sees
+
+Press the frame beside the microphone in the grid council’s message box. It moves your draft into the preview without sending it.
+
+- **Draw on desktop** on Windows. Drag inside the client area of one supported app, leaving the title bar and borders out. Esc cancels. The helper captures that app’s pixels, excluding Foundation itself. A partially covered window can show different content from what was on the monitor. Always check the resulting picture.
+- **Desktop window** lets you capture a supported app first, then **Draw a box** in its preview. Drag the middle to move, pull a corner to resize or use arrows to move and Shift + arrows to resize. Alt uses one-pixel steps. **Use area** replaces the original frame. Check the isolated crop before sending it.
+- **Add screen image** takes a single read-only still with the browser’s chooser and stops the stream. Crop it locally with **Draw a box**. This path never sends input to the desktop.
+- **Ask a council member about this picture** sends one private question and the visible picture to the selected Claude or ChatGPT API seat, using its own model and key. It cannot run tools. The answer stays out of council history. **Draft a grid request** copies text into an editable draft. Review what you want to share before asking the grid.
+- For Windows input, preview “scroll down”, “click 25 40” or “double click 30 50” with Local rules. Positions are percentages of the displayed area. “Type Hello” needs a focused writable Windows Edit field fully inside the area. Password fields are excluded. With a decision model, try “click the search field”. Check the ring and press **Apply once**. A click may have lasting effects. Capture again to verify the result.
 
 ### Access and routes
 
-Local grid navigation runs in the client. The server routes require a local admin’s own session, write access to the named grid, a local server with dev login off and a loopback connection. Setting computer use to **Never** also blocks screenshots and window access. No agent tool is registered. Foundation Beta keeps its own transport and controls.
+Local grid navigation runs in the client. Voice routes need a local admin’s own session, write access to the named active grid, loopback and dev login off. Setting computer use to **Never** blocks pictures and window input. The desktop helper is unavailable to agent tools.
 
-All paths below start at `/api/boards/:id/voice`. Each change requires a fresh `request_id`. Retries reuse the same id and body for up to five minutes in the running server. A mismatched retry fails. The audit records step metadata only.
+Paths start at `/api/boards/:id/voice`. Each change requires a fresh `request_id`. Retries reuse the same ID and body for up to five minutes on that server. Mismatched retries fail. The audit records metadata only.
 
 | Method and path | Input and result |
 |---|---|
-| GET | Returns availability for Jev, OpenAI, screenshots and desktop control. Keys stay on the server. |
-| PUT or DELETE `/key` | PUT takes `key`. DELETE requires `confirm: true`. Both return availability. |
-| POST `/windows` | Returns window ids and titles. Requires Windows PowerShell. |
-| POST `/capture` | Takes `windowId`. Returns one JPEG, title, dimensions and `frameId`. One frame per session and grid, held in memory for at most two minutes. |
-| POST `/preview` | Takes `provider`, `text` and either grid `targets` with an optional JPEG or a captured `frameId`. Returns a choice and, only for actionable window steps, a single-use approval valid up to 30 seconds. |
-| POST `/apply` | Takes only `approval` and `confirm: true` alongside the request id. Consumes the frame before attempting input. The server checks the window identity, title, focus and pixels again. |
+| GET | Availability for Jev, OpenAI, the Decisions override, Claude, screen images and Windows. No key values. |
+| PUT or DELETE `/key` | `provider` is `jev` (default) or `openai` (override). PUT takes `key`, DELETE needs `confirm: true`. |
+| POST `/windows` | Supported window IDs and titles. |
+| POST `/capture` | `windowId` returns one JPEG, title, dimensions and `frameId`. One frame per session and grid, in memory for up to two minutes. |
+| POST `/pick` | Start the Windows area picker. Return just the selected picture as a new frame. |
+| POST `/region` | `frameId` plus `region` with integer x, y, width and height in preview pixels. The helper checks the stamp, rounds inward and clips before encoding. |
+| POST `/inspect` | Selected `seat`, expected `provider`, `text`, `confirm: true` and either a frame ID or a JPEG. Returns a private answer. |
+| POST `/preview` | `provider`, `text`, and grid `targets` with an optional JPEG or a captured `frameId`. Actionable window choices include a single-use approval valid up to 30 seconds. |
+| POST `/apply` | Takes only the approval and `confirm: true` alongside the request ID. Consumes the frame before attempting input. Rechecks window identity, title, focus and pixels. |
 
-The Windows helper starts on demand through `child.ts`, waits on stdin between presses and exits after 45 idle seconds. Each request has an eight-second deadline. It sends messages only to the chosen window or a child in that process. Apps can ignore input or refuse capture. The first request may take several seconds to compile the helper. No continuous watching, arbitrary commands, global keyboard or cursor input, or unattended retries.
+The native helper starts through `child.ts` on demand, waits on stdin and exits after 45 idle seconds. Desktop selection has a 60-second limit. Other native requests get eight seconds. Input goes only to the chosen window or a child in the same process. Some apps refuse capture or ignore input. The first call compiles the helper. There is no continuous watching, global cursor input or unattended retry.

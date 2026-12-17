@@ -1563,6 +1563,15 @@ export function describeBoard(doc: Y.Doc): string {
   return lines.join("\n") || "(empty board)";
 }
 
+/** A snapshot of the grid camera at the time of an ask. Only board ids and positions
+ * travel from the client. The server supplies names and contents from the active grid. */
+export const AGENT_VIEW_LIMIT = 24;
+export interface AgentGridView {
+  zoom: number; // percent
+  visible: Array<{ id: string; x: number; y: number }>; // visible centres, percent across and down the viewport
+  cells?: { table: string; c0: number; r0: number; c1: number; r1: number }; // inclusive, zero-based
+}
+
 // ---------- wire messages (agent stream, server → client) ----------
 
 export type AgentEvent =

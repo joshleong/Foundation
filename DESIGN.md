@@ -75,6 +75,21 @@ Full OS machines (2026-11-20): a new machine's **Container / Full OS / WildOS VM
 
 **The capture clipboard (2026-12-17, Josh: "Please do it in the foundation style. make it integrated into windows").** The stage is the screen itself, held still under one dim sheet (`--color-room-shade` at 52 %); the pick is cut out of the sheet at full light with a 1 px hairline and its size in tabular figures. Its bar is glass (`--glass-fill-strong`), top centre, and leaves while a region is pulled. The reticle is two hairlines through the pointer. Marks are drawn in six fixed inks (`--axis-x`, `--cad-yellow`, `--axis-y`, `--axis-z`, `--color-over-room`, `--color-room-shade`): the same by day and night, because they are part of the picture. Their weight follows the capture's long side. A clip on the board is the picture at its own shape on panel paper; pulled off, it stays faint where it was. New capture is the one filled action on the board. `#/design` → The capture clipboard; `docs/capture.md`.
 
+### Council setup and desktop regions (2026-12-17)
+
+Use an ink line drawing beside a 600-weight `--text-16` heading to distinguish an assistant at work on
+the grid from a pointer in a bounded window. Give seats two columns of raised cards where they fit.
+Give decisions a row per provider with its next action. Keep key and model details folded until needed.
+Use `--text-12` for guidance and `--space-3` between related controls. In the voice sheet the chosen
+picture is the work surface. A `--color-pulse` rectangle marks the part to keep. Show the isolated
+crop before sharing, a ring at a proposed point, and one filled pill to advance. Resizing the sheet
+keeps the selection attached to the picture. All controls wrap at 260 px.
+
+Josh, 2026-12-17, “add physicality”. Give choices a resting face on `--shadow-sheet`. A pointer
+lifts the card by `--lift-picked` onto `--shadow-hover`, then presses it back down in `--dur-press`.
+The selection has four corner grips you can pull, and its middle moves the whole box. Keep the pointer
+and the edge together without a transition. Under reduced motion, change only the shade and ink.
+
 **Vision desktop and server access (2026-12-15).** A Vision section shows the chosen window or one list at a time. A local preview stays private. A separate, named action shares a list or a CAD file with the grid. The grid keeps its last published rows when Vision disconnects. On the shared server, an admin sees one email field above the list of individual sign-in approvals. Revocation names the address and asks for confirmation. Domain and admin settings stay with the server operator.
 
 ### Shared council (2026-12-15)

@@ -956,32 +956,84 @@ body.is-connecting .sec-crew,
   color: var(--color-dim);
   font: 400 var(--text-11) / 1 var(--font-sans);
 }
-/* the kind grid (2026-12-09): two columns of tiles. A tile is a flat face with a hairline: the mark, the name,
-   one muted line, and how it stands as a quiet chip at its foot. A tone step under the pointer; the picked one
-   is marked once, by its ring. */
+/* Two columns of paper cards. The ready card holds its own separate Review button. */
 .add-kinds {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: var(--space-3);
 }
-.add-kind {
+.add-kind-card {
   display: flex;
   flex-direction: column;
-  align-items: flex-start;
-  gap: var(--space-3);
   min-width: 0;
-  padding: var(--space-4);
-  border: 0;
-  border-radius: var(--radius-card);
+  border-radius: var(--radius-pane);
   background: var(--color-abyss);
-  box-shadow: inset 0 0 0 1px var(--color-line);
+  box-shadow: inset 0 0 0 1px var(--color-line), var(--shadow-sheet);
+}
+.add-kind-card:has([data-add-ready]) {
+  background: var(--color-raise);
+  box-shadow: var(--shadow-hover);
+}
+.add-kind-card [data-add-ready] {
+  align-self: stretch;
+  justify-content: space-between;
+  height: auto;
+  min-height: var(--h-pill);
+  margin: 0 var(--space-2) var(--space-2);
+  padding: var(--space-2) var(--space-3);
+  border-radius: var(--radius-card);
+  line-height: 1.25;
+  text-align: start;
+  text-wrap: balance;
+}
+.add-kind-card [data-add-ready] svg {
+  flex: none;
+}
+.add-kind {
+  flex: 1;
+  display: grid;
+  grid-template-columns: var(--h-pill) minmax(0, 1fr);
+  grid-template-rows: 1fr auto;
+  align-items: start;
+  gap: var(--space-2) var(--space-3);
+  min-width: 0;
+  padding: var(--space-3);
+  border: 0;
+  border-radius: inherit;
+  background: transparent;
   color: var(--color-frost);
   text-align: left;
-  cursor: pointer;}
-.add-kind:hover {
+  cursor: pointer;
+}
+.add-kind:has(+ [data-add-ready]) {
+  grid-template-rows: auto;
+}
+@media (hover: hover) {
+  .add-kind-card:hover {
+    background: var(--color-raise);
+    box-shadow: var(--shadow-hover);
+  }
+}
+.add-kind-card:has(.add-kind:active) {
   background: var(--color-panel);
+  box-shadow: inset 0 0 0 1px var(--color-line);
+}
+@media (prefers-reduced-motion: no-preference) {
+  .add-kind-card {
+    transition: transform var(--dur-quick) var(--ease-land), box-shadow var(--dur-quick) var(--ease-out-soft);
+  }
+  @media (hover: hover) {
+    .add-kind-card:hover {
+      transform: translateY(var(--lift-picked));
+    }
+  }
+  .add-kind-card:has(.add-kind:active:not(:focus-visible)) {
+    transform: scale(.97);
+    transition-duration: var(--dur-press);
+  }
 }
 .add-kind:focus-visible,
+.add-kind-card [data-add-ready]:focus-visible,
 .add-avatar:focus-visible,
 .add-way-head:focus-visible,
 .add-other:focus-visible,
@@ -1007,8 +1059,18 @@ body.is-connecting .sec-crew,
   font: 600 var(--text-13) / 20px var(--font-sans);
 }
 .add-kind > .add-chip {
-  margin-top: auto;
+  grid-column: 2;
   max-width: 100%;
+  color: var(--color-mist);
+}
+@container agent-setup (max-width: 330px) {
+  .add-kind, .add-kind:has(+ [data-add-ready]) {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: auto 1fr auto;
+  }
+  .add-kind > .add-chip {
+    grid-column: 1;
+  }
 }
 
 /* how a thing stands, quietly: a 6 px dot and a word. The state's colour is on the dot only. */

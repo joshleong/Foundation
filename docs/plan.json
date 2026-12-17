@@ -127,6 +127,16 @@
       "issue": 404
     },
     {
+      "id": "council-sight",
+      "issue": 401,
+      "title": "Ask about the current grid view and draw a box around a desktop task",
+      "kind": "hookup",
+      "milestone": "crew",
+      "area": "crew",
+      "status": "review",
+      "body": "Give the council the live selection and visible grid objects. Preview a single step inside a chosen desktop region or ask a vision seat about it. Separate council setup from decision APIs with illustrated cards, Claude, OpenAI and Jev. Check the access boundaries, provider requests and day and night flows."
+    },
+    {
       "id": "development-checkout",
       "title": "Continue work from a fresh copy of main",
       "kind": "plan",

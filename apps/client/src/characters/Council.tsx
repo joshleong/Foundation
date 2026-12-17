@@ -468,6 +468,13 @@ export function SayBox({ label, placeholder, onSay, focus, onClose, lead, compos
   const setText = composer?.setDraft ?? setLine;
   const [hearing, setHearing] = useState<Listening | null>(null);
   useEffect(() => () => hearing?.cancel(), [hearing]);
+  const preview = () => {
+    if (!onVoice) return;
+    hearing?.cancel();
+    setHearing(null);
+    onVoice(text);
+    setText("");
+  };
   const send = (raw: string) => {
     const t = raw.trim();
     if (!t) return;
@@ -533,13 +540,16 @@ export function SayBox({ label, placeholder, onSay, focus, onClose, lead, compos
       ) : (
         <input {...field} />
       )}
+      {onVoice && <button type="button" className="council-say-btn" data-council-sight
+        aria-label="Preview grid and desktop actions" data-tip="Preview a grid action or choose a desktop area" onClick={preview}>
+        <svg aria-hidden width="16" height="16" viewBox="0 0 18 18" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round">
+          <path d="M2 6V3a1 1 0 011-1h3m6 0h3a1 1 0 011 1v3M2 12v3a1 1 0 001 1h3M8 8l8 3-3.6 1.4L11 16Z"/>
+        </svg>
+      </button>}
       <button type="button" className={`council-say-btn${hearing ? " is-live" : ""}`} aria-pressed={Boolean(hearing)} aria-label={hearing ? "Stop listening" : `Talk: ${label}`} data-tip={hearing ? "Stop and send" : onVoice ? "Talk · Right-click for voice control" : "Talk instead"} data-council-mic onClick={mic}
         onContextMenu={onVoice ? e => {
           e.preventDefault();
-          hearing?.cancel();
-          setHearing(null);
-          onVoice(text);
-          setText("");
+          preview();
         } : undefined}>
         <MicGlyph size={14} />
       </button>

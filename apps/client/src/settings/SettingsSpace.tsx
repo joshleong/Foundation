@@ -39,6 +39,7 @@ import { CLAUDE_WAYS, claudeAgentFor } from "../shell/AddAgent";
 import { AgentServers, COUNCIL_UPDATE, LOCAL_CLAUDE } from "../shell/SharedAgentForm";
 import { ClaudeKey, ClaudeModelPicker, Federation, McpConnect, Readiness, wayState } from "../shell/AgentSetup";
 import { VendorKey, VendorModelPicker } from "../shell/VendorSetup";
+import { Connection, DecisionSetup, SetupHeading } from "../shell/SetupChoices";
 import { setVendorModel, useVendors } from "../lib/vendorAgents";
 import { useAvailable } from "../lib/agentsAvailable";
 import { FLOORPLAN_URL } from "../shell/SidePane";
@@ -371,47 +372,46 @@ function AgentsTab({ user, t3 }: { user: UserInfo; t3: boolean }) {
   const st = claude.status;
   return (
     <div className="set-page">
-      <section className="set-group setup-claude" data-settings-claude>
-        <div className="set-group-head">
-          <h2>Claude, run by Foundation</h2>
-          <p>Three ways, and only three. Add one to a council from that council's ＋ (the agents panel → Add); it's set up here.</p>
-        </div>
-        {claude.older ? (
-          <div className="set-rows">
-            <p className="setup-older" data-settings-older>
-              The Foundation server is older than this app: it has one Claude, on whatever this computer has. Restart it for the three ways, the stored key and the model list.
-            </p>
-            <Row name="Claude account on this computer" detail={!s ? "Asking the server…" : s.agent.subscription ? "Claude Code is installed on the server's computer." : (s.agent.subscriptionNote ?? "Claude Code isn't on the server's PATH. Install it and sign in (`claude`).")}>
-              <span className={`f-dot ${s?.agent.subscription ? "is-ok" : "is-warn"}`} />
-            </Row>
-            <Row name="API key" detail={!s ? "Asking the server…" : s.agent.api ? `On credits, ${s.agent.model}.` : "No API key. Set ANTHROPIC_API_KEY on the server."}>
-              <span className={`f-dot ${s?.agent.api ? "is-ok" : "is-warn"}`} />
-            </Row>
+      <div className="setup-preferences">
+        <section className="setup-claude setup-agents">
+          <SetupHeading>Manage connections and default models. Add a seat from Agents on your grid.</SetupHeading>
+          <div className="set-rows" data-settings-claude>
+            {claude.older ? (
+              <>
+                <p className="setup-older" data-settings-older>
+                  The Foundation server is older than this app: it has one Claude, on whatever this computer has. Restart it for the three ways, the stored key and the model list.
+                </p>
+                <Row name="Claude account on this computer" detail={!s ? "Asking the server…" : s.agent.subscription ? "Claude Code is installed on the server's computer." : (s.agent.subscriptionNote ?? "Claude Code isn't on the server's PATH. Install it and sign in (`claude`).")}>
+                  <span className={`f-dot ${s?.agent.subscription ? "is-ok" : "is-warn"}`} />
+                </Row>
+                <Row name="API key" detail={!s ? "Asking the server…" : s.agent.api ? `On credits, ${s.agent.model}.` : "No API key. Set ANTHROPIC_API_KEY on the server."}>
+                  <span className={`f-dot ${s?.agent.api ? "is-ok" : "is-warn"}`} />
+                </Row>
+              </>
+            ) : CLAUDE_WAYS.map((w) => {
+                const state = wayState(w.id, claudeAgentFor(w.id, available.agents, false), st);
+                const title = { api: "Claude API", account: "Claude Code", federated: "Claude · Organization" }[w.id];
+                return (
+                  <div key={w.id} className="setup-way" data-settings-way={w.id}>
+                    <Connection title={title} provider="claude" ready={state.ok} status={state.ok ? "Ready" : !state.short ? "Checking…" : admin || w.id === "account" ? "Set up" : "Not connected"}>
+                      <Readiness {...state} attr={w.id} />
+                      {w.id === "account" && <span className="set-row-detail">Run Claude Code on this computer and sign in. Foundation starts its own sessions on your Claude plan.</span>}
+                      {w.id === "api" && (
+                        <>
+                          <ClaudeKey api={st?.api ?? null} admin={admin} />
+                          <ClaudeModelPicker status={st} admin={admin} />
+                        </>
+                      )}
+                      {w.id === "federated" && <Federation admin={admin} configured={!!st?.federated.configured} />}
+                    </Connection>
+                  </div>
+                );
+              })}
           </div>
-        ) : (
-          <div className="set-rows">
-            {CLAUDE_WAYS.map((w) => (
-              <div key={w.id} className="set-row setup-way" data-settings-way={w.id}>
-                <div className="set-row-text">
-                  <span className="set-row-name">{w.title}</span>
-                  <span className="set-row-detail">{w.what}</span>
-                  <Readiness {...wayState(w.id, claudeAgentFor(w.id, available.agents, false), st)} attr={w.id} />
-                  {w.id === "account" && <span className="set-row-detail">The same sign-in Claude Code uses on this computer; not a connection to any Claude Code window you have open.</span>}
-                  {w.id === "api" && (
-                    <>
-                      <ClaudeKey api={st?.api ?? null} admin={admin} />
-                      <ClaudeModelPicker status={st} admin={admin} />
-                    </>
-                  )}
-                  {w.id === "federated" && <Federation admin={admin} configured={!!st?.federated.configured} />}
-                </div>
-              </div>
-            ))}
-          </div>
-        )}
-      </section>
-
-      <VendorsGroup admin={admin} />
+          <VendorsGroup admin={admin} />
+        </section>
+        {!FLOWFORM && <DecisionSetup settings />}
+      </div>
 
       <section className="set-group setup-claude" data-settings-mcp>
         <McpConnect viewer={user.role === "viewer"} />
@@ -419,8 +419,8 @@ function AgentsTab({ user, t3 }: { user: UserInfo; t3: boolean }) {
 
       <section className="set-group">
         <div className="set-group-head">
-          <h2>T3, a harness of its own</h2>
-          <p>T3 Code, a program on this computer, runs agent programs (Claude Code, Codex, Antigravity, or Kimi, DeepSeek and local models on keys T3 keeps) in sessions Foundation starts, each on its own sign-in or key. Assign any of them to a section from that section's council.</p>
+          <h2>T3 sessions</h2>
+          <p>Run Claude Code, Codex or a local model with T3 on this computer. Each uses its own sign-in or key.</p>
         </div>
         {!t3 ? (
           <div className="set-rows">
@@ -442,26 +442,17 @@ function VendorsGroup({ admin }: { admin: boolean }) {
   const toastErr = (e: Error) => toast(e.message, "bad");
   if (vendors.older) return null;
   return (
-    <section className="set-group setup-claude" data-settings-vendors>
-      <div className="set-group-head">
-        <h2>Models from other labs, by API</h2>
-        <p>ChatGPT, Gemini, Kimi and Amazon's open-weight models, run by Foundation itself on each vendor's API with the same board tools as Claude. A key an admin stores here pays; nothing goes through T3.</p>
-      </div>
-      <div className="set-rows">
-        {vendors.list.map((v) => (
-          <div key={v.vendor} className="set-row setup-way" data-settings-vendor={v.vendor}>
-            <div className="set-row-text">
-              <span className="set-row-name">
-                <ProviderMark provider={v.vendor === "openai" ? "chatgpt" : v.vendor} size={20} /> {v.label} <span className="set-row-detail">· {v.company}</span>
-              </span>
-              <Readiness ok={v.configured} warn={!v.configured} words={v.configured ? `Ready, on ${v.model || "its default model"}` : "No key yet"} attr={`vendor-${v.vendor}`} />
-              <VendorKey vendor={v} admin={admin} />
-              {v.configured && admin && <VendorModelPicker vendor={v} value={null} onPick={(m) => void setVendorModel(v.vendor, m).catch(toastErr)} />}
-            </div>
-          </div>
-        ))}
-      </div>
-    </section>
+    <div className="set-rows" data-settings-vendors>
+      {vendors.list.map((v) => (
+        <div key={v.vendor} className="setup-way" data-settings-vendor={v.vendor}>
+          <Connection title={v.label} provider={v.vendor === "openai" ? "chatgpt" : v.vendor} ready={v.configured} status={v.configured ? "Key saved" : admin ? "Set up" : "No key"}>
+            {v.configured && <Readiness ok warn={false} words={`${v.company} · ${v.model || "Default model"}`} attr={`vendor-${v.vendor}`} />}
+            <VendorKey vendor={v} admin={admin} />
+            {v.configured && admin && <VendorModelPicker vendor={v} value={null} onPick={(m) => void setVendorModel(v.vendor, m).catch(toastErr)} />}
+          </Connection>
+        </div>
+      ))}
+    </div>
   );
 }
 

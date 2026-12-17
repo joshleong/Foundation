@@ -1,7 +1,7 @@
 import { existsSync } from "node:fs";
 import { join } from "node:path";
 import { z } from "zod";
-import type { DesktopStep } from "@foundation/protocol";
+import type { DesktopStep, VoiceRegion } from "@foundation/protocol";
 import { childOptions, spawnChild } from "./child.ts";
 import { HttpError } from "./http.ts";
 import { windowBridge } from "./voiceWindowBridge.ts";
@@ -18,14 +18,23 @@ const frame = z.object({
   height: side,
 });
 
-type Command = { op: "list" } | { op: "capture"; id: string } | { op: "act"; id: string; stamp: string; step: DesktopStep };
+const extent = z.number().int().min(8).max(8192);
+const offset = z.number().int().min(0).max(8192);
+export const voiceRegion = z.object({ x: offset, y: offset, width: extent, height: extent }).strict();
+const selection = z.object({ windowId: voiceWindowId, frame, bounds: voiceRegion });
+type Command = { op: "list" | "pick" } | { op: "capture"; id: string }
+  | { op: "region"; id: string; stamp: string; bounds: VoiceRegion; width: number; height: number }
+  | { op: "act"; id: string; stamp: string; step: DesktopStep; bounds?: VoiceRegion };
 
 export const voiceWindows = {
   available: process.platform === "win32" && existsSync(powershell),
   list: () => run({ op: "list" }, target.array()),
   capture: (id: string) => run({ op: "capture", id }, frame),
-  async act(id: string, stamp: string, step: DesktopStep): Promise<void> {
-    await run({ op: "act", id, stamp, step }, z.literal("ok"));
+  pick: () => run({ op: "pick" }, selection),
+  region: (id: string, stamp: string, bounds: VoiceRegion, width: number, height: number) =>
+    run({ op: "region", id, stamp, bounds, width, height }, selection),
+  async act(id: string, stamp: string, step: DesktopStep, bounds?: VoiceRegion): Promise<void> {
+    await run({ op: "act", id, stamp, step, bounds }, z.literal("ok"));
   },
 };
 
@@ -71,7 +80,7 @@ function startBridge() {
   function send(command: Command) {
     if (pending) throw new HttpError(409, "Wait for the current window step to finish.");
     clearTimeout(timer);
-    timer = setTimeout(stop, 8000).unref();
+    timer = setTimeout(stop, command.op === "pick" ? 60_000 : 8000).unref();
     return new Promise<unknown>((resolve, reject) => {
       pending = { resolve, reject };
       child.stdin!.write(JSON.stringify(command) + "\n");
@@ -88,7 +97,9 @@ async function run<T>(command: Command, schema: z.ZodType<T>): Promise<T> {
   const value = await bridge.send(command);
   if (value === "changed") throw new HttpError(409, "The window changed. Preview it again before acting.");
   if (value === "blocked") throw new HttpError(409, "Choose another visible window. This app cannot share its contents.");
-  if (value === "field") throw new HttpError(409, "Click a writable Windows text field and preview again. Password fields are excluded.");
+  if (value === "outside") throw new HttpError(409, "Draw inside one visible app window. Leave its borders and title bar outside the box.");
+  if (value === "cancel") throw new HttpError(409, "Selection cancelled. Draw a new box when ready.");
+  if (value === "field") throw new HttpError(409, "Click a writable Windows text field and include it fully in the box. Password fields are excluded.");
   const parsed = schema.safeParse(value);
   if (!parsed.success) {
     bridge.stop();

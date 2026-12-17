@@ -99,6 +99,10 @@ if (-not [VoiceWindow]::CanType('Edit', $child, 'two words')) { throw 'literal' 
 $refused = $false
 try { [void][VoiceWindow]::Pixel($bitmap.Size, -0.1, 0.5) } catch { $refused = $true }
 if (-not $refused) { throw 'outside' }
+$crop = [VoiceWindow]::Crop([Drawing.Size]::new(1921,1081), [Drawing.Size]::new(1280,720), [Drawing.Rectangle]::new(100,90,800,300))
+if ($crop.Left -ne 151 -or $crop.Top -ne 136 -or $crop.Right -ne 1350 -or $crop.Bottom -ne 585) { throw 'region rounded outwards' }
+$outside = [VoiceWindow]::Crop($bitmap.Size, [Drawing.Size]::new(1280,640), [Drawing.Rectangle]::new(1220,60,61,108))
+if (-not $outside.IsEmpty) { throw 'region extends beyond the captured window' }
 @($view.width, $view.height, $view.image.Substring(0, 27), $point.X, $point.Y) | ConvertTo-Json -Compress
 `;
   const file = join(process.env.SystemRoot!, "System32", "WindowsPowerShell", "v1.0", "powershell.exe");
