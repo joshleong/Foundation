@@ -28,7 +28,15 @@ test("a shared Huddle can call another section’s member and retry the local mo
     grids: "sync", gridHuddles: "live", gridCouncil: "roster", gridHuddleHelpers: true,
     gridHuddleCouncil: true, gridHuddleCouncilSections: true,
   } }));
-  await page.route("http://127.0.0.1:31441/**", route => route.fulfill({ json: { whisper: online, kokoro: false } }));
+  // The local speech service may still be starting when the Council first answers its probe.
+  let speechStarting = true;
+  await page.route("http://127.0.0.1:31441/**", route => {
+    if (online && speechStarting) {
+      speechStarting = false;
+      return route.abort("connectionrefused");
+    }
+    return route.fulfill({ json: { whisper: online, kokoro: false } });
+  });
   await page.route("http://127.0.0.1:31442/turn", route => {
     expect(route.request().postDataJSON().probe).toBe(true);
     return online ? route.fulfill({ json: { model: "Fixture" } }) : route.abort();

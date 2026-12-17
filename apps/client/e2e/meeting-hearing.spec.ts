@@ -16,6 +16,11 @@ test("Mira receives local speech after a muted quick join and respects changes d
     name: "Talk to Mira", starts_at: new Date(Date.now() + 3600000).toISOString(), request_id: "hearing",
   } })).json();
   expect((await api.post(base + "/agents", { data: { place: result.section, agent: "claude", alias: "Mira" } })).ok()).toBeTruthy();
+  for (const request_id of ["first", "second"]) {
+    expect((await api.post(base + "/tools/add_note", { data: {
+      section: result.section, title: "Design review", markdown: "Check the housing.", request_id,
+    } })).ok()).toBeTruthy();
+  }
   await page.route("**/api/capabilities", route => route.fulfill({ json: {
     grids: "sync", gridHuddles: "live", gridCouncil: "roster", gridHuddleHelpers: true, gridHuddleCouncil: true,
   } }));
@@ -25,7 +30,7 @@ test("Mira receives local speech after a muted quick join and respects changes d
     if (route.request().url().endsWith("/speech")) {
       expect(route.request().postDataBuffer()!.length).toBeGreaterThan(6000);
       posts++;
-      return route.fulfill({ json: { text: posts === 1 ? "Hey, Mira, can you hear me?" : "Mira" } });
+      return route.fulfill({ json: { text: ["Hey, Mira, can you hear me?", "Mira", "Mira, what notes are in this section?"][posts - 1] } });
     }
     return route.fulfill({ json: { whisper: true, kokoro: false } });
   });
@@ -97,6 +102,9 @@ test("Mira receives local speech after a muted quick join and respects changes d
   await talk();
   await expect.poll(() => replies.length).toBe(2);
   expect(turns.at(-1)).toBe("Mira?");
+  await talk();
+  await expect.poll(() => replies.at(2)).toBe("I see 2 notes in this section, both named “Design review”.");
+  expect(turns).toHaveLength(2);
   await card.getByRole("button", { name: "Mute", exact: true }).click();
   await expect(mira).toContainText("Unmute to talk");
   await card.locator(".huddle-leave").click();

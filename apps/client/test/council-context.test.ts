@@ -318,6 +318,36 @@ test("a spoken inventory reads only this section’s live CAD, drawing or table 
   assert.match(read("Read the table names")!, /Current tests/);
 });
 
+test("Mira names the live section’s notes and counts distinct cards with matching titles", () => {
+  const { doc, m } = fixture();
+  const read = (task = "What notes are in this section?") => councilReadback(doc, "here", task);
+  const note = { ...base, kind: "note" as const, id: "a", name: "Build · Review", w: 300, h: 300 };
+  m.objects.set("away", { ...note, id: "away", sectionId: "elsewhere" });
+  m.objects.set("copy", note);
+  m.objects.set("page", { ...note, id: "page", ref: "another-board" });
+  m.objects.set("heading", { ...note, id: "heading", line: true });
+  m.objects.set("margin", { ...note, id: "margin", name: "Margin comment", about: "list" });
+  m.objects.set("legacy", { ...note, id: "legacy", placeholder: { kind: "other", reason: "unsupported_kind" } });
+  assert.equal(read(), "I don’t see any notes in this section.");
+  for (const id of ["a", "b", "c", "d"]) {
+    putNote(doc, { ...note, id, name: id < "c" ? note.name : "Design · Review", text: "Do not recite the body." });
+  }
+  const before = Y.encodeStateAsUpdate(doc);
+  assert.equal(read(), "I see 4 notes in this section. 2 named “Build · Review” and 2 named “Design · Review”.");
+  assert.equal(read("Which notes do we have here?"), read());
+  assert.equal(read("Please list the note titles."), read());
+  assert.deepEqual(Y.encodeStateAsUpdate(doc), before);
+  m.objects.delete("b");
+  m.objects.delete("c");
+  m.objects.delete("d");
+  m.objects.set("a", { ...note, name: "Renamed" });
+  assert.equal(read(), "I see one note in this section, “Renamed”.");
+  m.objects.set("a", { ...note, name: "https://private.test" });
+  assert.equal(read(), "I can’t read the note names here.");
+  for (const task of ["What notes are missing?", "Read the notes", "Which notes need updating?", "List the notes and make a table"])
+    assert.equal(read(task), undefined);
+});
+
 test("spoken inventories omit unsafe titles and never cut a file name at the voice limit", () => {
   const { doc, m } = fixture();
   const read = () => councilReadback(doc, "here", "List the tables in this section")!;
