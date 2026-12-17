@@ -11,13 +11,15 @@ import type { SpaceKind } from "../lib/grids";
  */
 const depth = (d: number) => ({ ["--depth" as string]: d }) as CSSProperties;
 
-function Row({ id, name, kind = "grid", d = 0, caret, held, at, grip, count }: { id: string; name: string; kind?: SpaceKind; d?: number; caret?: boolean; held?: boolean; at?: "before" | "after"; grip?: boolean; count?: number }) {
+function Row({ id, name, kind = "grid", d = 0, caret, current, held, at, grip, count }: { id: string; name: string; kind?: SpaceKind; d?: number; caret?: boolean; current?: boolean; held?: boolean; at?: "before" | "after"; grip?: boolean; count?: number }) {
   return (
-    <div className={`space-row${held ? " is-dragging" : ""}${at ? ` is-${at}` : ""}`} style={depth(d)} draggable>
+    <div className={`space-row${current ? " is-current" : ""}${held ? " is-dragging" : ""}${at ? ` is-${at}` : ""}`} style={depth(d)} draggable>
       <Grip shown={grip} />
-      <span className={`grid-caret${caret ? " is-open" : " is-none"}`} aria-hidden>
-        {caret ? "›" : ""}
-      </span>
+      {caret ? (
+        <button type="button" className="grid-caret is-open" tabIndex={-1} aria-label={`Fold ${name}`}>›</button>
+      ) : (
+        <span className="grid-caret is-none" aria-hidden />
+      )}
       <button type="button" className="pane-row space-open" tabIndex={-1}>
         <span className="pane-glyph" aria-hidden>
           <SpaceGlyph space={{ id, kind }} />
@@ -85,7 +87,7 @@ export function MenuArrangeDemo() {
           <section className="pane-group">
             <Sort by="Your order" kind />
             <Kind name="Grids" n={3}>
-              <Row id="supply" name="Supply" caret count={4} grip />
+              <Row id="supply" name="Supply" caret current count={4} grip />
               <Where name="Apps" d={1} />
               <Where name="Asks & agents" d={1} />
               <Row id="design" name="Design" />
@@ -96,7 +98,7 @@ export function MenuArrangeDemo() {
             </Kind>
           </section>
         </div>
-        <div className="floor-demo-caption">At rest: the grip out under the pointer (a row, a kind's name)</div>
+        <div className="floor-demo-caption">The selected grid keeps its arrow, icon, grip and count as clear as its name.</div>
       </div>
       <div>
         <div className="side-pane f-paper" style={pane}>

@@ -1072,14 +1072,38 @@
     background: color-mix(in srgb, var(--color-frost) 6%, transparent);
   }
 }
-/* selected: the accent's tint and a 2 px bar at the pane's edge. Never the same as hover */
+/* The current grid keeps its solid fill when the pointer crosses its controls. */
 .side-pane .space-row.is-current .space-open,
 .side-pane .pane-place.is-current {
   background: var(--color-pulse);
   color: var(--color-on-fill);
 }
+.side-pane .space-row.is-current:not(.chat-pin) :is(.grid-caret, .menu-grip, .pane-glyph, .pane-when, .here-more, .space-move) {
+  color: var(--color-on-fill);
+}
+.side-pane .space-row.is-current:not(.chat-pin) > :focus-visible {
+  outline-color: currentColor;
+  outline-offset: calc(-1 * var(--space-1));
+}
+/* The caret button rotates. Keep its focus ring square so it clears the grip and grid icon. */
+.side-pane .space-row.is-current > .grid-caret:focus-visible {
+  outline: none;
+}
+.side-pane .space-row.is-current > .grid-caret:focus-visible::after {
+  content: "";
+  box-sizing: border-box;
+  position: absolute;
+  inset: 0;
+  margin: auto;
+  height: var(--space-5);
+  border: var(--ring-w) solid currentColor;
+  border-radius: var(--radius-paper);
+}
 @media (hover: hover) {
-  .side-pane .space-row.is-current .space-open:hover,
+  .side-pane .space-row.is-current:not(.chat-pin) > .space-move:hover {
+    background: color-mix(in srgb, var(--color-on-fill) 12%, transparent);
+  }
+  .side-pane .space-row.is-current.chat-pin .space-open:hover,
   .side-pane .pane-place.is-current:hover {
     background: color-mix(in srgb, var(--color-pulse) 18%, transparent);
   }

@@ -73,6 +73,20 @@ for (const scheme of ["dark", "light"] as const) {
     await expect(page.locator(row("Alpha"))).toBeVisible({ timeout: 10_000 });
     expect(await names(page, tag)).toEqual(["Alpha", "Bravo", "Charlie"].map((n) => n + tag));
 
+    // The current grid keeps its solid fill and matching controls when the pointer crosses the row.
+    const current = page.locator(row("Bravo"));
+    await expect(current).toHaveClass(/is-current/);
+    const label = current.locator(".pane-label");
+    const ink = await label.evaluate((el) => getComputedStyle(el).color);
+    const fill = await current.locator(".space-open").evaluate((el) => getComputedStyle(el).backgroundColor);
+    for (const target of [null, label, current.locator(".grid-caret"), current.locator(".space-move")]) {
+      if (target) await target.hover();
+      await expect(current.locator(".space-open")).toHaveCSS("background-color", fill);
+      for (const part of [".pane-label", ".grid-caret", ".pane-glyph", ".pane-when", ".menu-grip", ".space-move"]) {
+        await expect(current.locator(part)).toHaveCSS("color", ink);
+      }
+    }
+
     // the grip comes out under the pointer
     await page.locator(row("Alpha")).hover();
     await settle(page, 300);
@@ -119,8 +133,9 @@ for (const scheme of ["dark", "light"] as const) {
     await pick(/By kind/);
     await expect.poll(() => names(page, tag)).toEqual(["Charlie", "Alpha", "Bravo"].map((n) => n + tag));
 
-    // moved while sorted by name: what showed becomes your order, with the move
+    // The rows spring to their sorted places. Get stable drag coordinates before aiming at the top edge.
     await pick(/^.{0,3}Name/);
+    for (const n of ["Charlie", "Alpha"]) await page.locator(row(n)).hover({ trial: true });
     await dragOnto(page, row("Charlie"), row("Alpha"), 0.1);
     await expect(page.locator(".side-pane .grid-sort")).toHaveAttribute("data-grid-sort", "manual");
     await expect.poll(() => names(page, tag)).toEqual(["Charlie", "Alpha", "Bravo"].map((n) => n + tag));
