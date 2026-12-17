@@ -1032,6 +1032,19 @@ for (const scheme of ["light", "dark"] as const) {
     near(hb.width, hc.width - 2, 0.75);
     const tb = (await demo.locator(".rich-bar-slot.is-under .rich-bar").boundingBox())!;
     near(tb.height, 40, 0.75);
+    const button = await held.locator(".frame-header .is-remove").evaluate((el) => el.clientHeight);
+    expect(button).toBe(30);
+    const bars = await demo.locator(".frame-header, .table-header").evaluateAll((els) =>
+      els.map((bar) => ({
+        height: bar.clientHeight,
+        button: bar.querySelector(".is-remove")?.clientHeight,
+        table: bar.classList.contains("table-header"),
+      })),
+    );
+    for (const bar of bars) {
+      if (!bar.table) expect(bar.height).toBe(hb.height);
+      expect(bar.button).toBe(button);
+    }
     await settle(p, 500);
     await demo.screenshot({ path: `${SHOTS}/20_design-${tone}.png` });
     await demo.locator("[data-carrier-demo]").scrollIntoViewIfNeeded();
@@ -1070,6 +1083,8 @@ for (const scheme of ["light", "dark"] as const) {
       await cell.scrollIntoViewIfNeeded();
       await expect(cell.locator(".cad-stage img")).toHaveCount(1, { timeout: 30_000 });
       await expect(cell.locator(".frame-tray .tray-line")).toHaveCount(1);
+      await expect(cell.locator(".frame-header")).toHaveCSS("height", `${hb.height}px`);
+      await expect(cell.locator(".frame-tray")).toHaveCSS("height", `${tb.height}px`);
     }
     await expect(cad.locator("[data-cad-cut]")).toHaveCount(2);
     await expect(cad.locator("[data-cad-pen]")).toHaveCount(2);

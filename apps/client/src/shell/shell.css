@@ -2573,11 +2573,46 @@ body.is-presenting .empty-cell {
 .icon-btn.panel-chip.is-mcp {
   color: var(--color-agent);
 }
-/* Save this app: quiet until pressed, then the question it asks (the second press is trust) */
-.icon-btn.panel-chip.is-save.is-asked {
+.icon-btn.app-connection {
+  height: var(--card-button);
+  gap: var(--space-2);
+  padding-inline: var(--space-3);
+  font: 600 var(--text-12) / 1 var(--font-sans);
+  letter-spacing: normal;
+  color: var(--ink-soft);
+  white-space: nowrap;
+}
+.icon-btn.app-connection:is(.is-waiting, [data-save-app=trust]) {
   color: var(--color-warn);
+  background: color-mix(in srgb, var(--color-warn) 10%, transparent);
+}
+.icon-btn.app-connection[data-save-app=trust] {
   background: color-mix(in srgb, var(--color-warn) 14%, transparent);
-  letter-spacing: 0.02em;
+}
+.f-tip.app-access-tip {
+  display: block;
+  line-height: 1.4;
+}
+.f-tip.app-access-tip strong {
+  display: block;
+  margin-bottom: var(--space-2);
+}
+[data-design-save-app] .app-access-tip {
+  position: static;
+  margin: var(--space-3) auto 0;
+  contain: inline-size;
+}
+@container cardhead (width < 310px) {
+  .icon-btn.app-connection {
+    font-size: var(--text-11);
+    padding-inline: var(--space-2);
+  }
+}
+[data-design-save-app] .frame-card {
+  height: calc(var(--card-bar-h) + var(--space-1));
+}
+[data-design-save-app] .frame-header {
+  border-radius: inherit;
 }
 .icon-btn.is-agent {
   color: var(--color-agent);

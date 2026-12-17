@@ -3,23 +3,25 @@
 
 /* ---------- a table's row: the carrier, grown down out of its foot (DESIGN §5 Card chrome 3, 11 and 12) ---------- */
 
+.table-card {
+  --table-tools-h: calc(var(--card-tools-h) + var(--space-2));
+}
 .table-card > .table-fmt-slot {
   z-index: 7;
   /* under the face's border, over the 7 px rim's foot, the rim's width either side: one carrier with the rim */
   top: calc(100% + 1px);
   bottom: auto;
-  left: calc(-1px - var(--table-rim, 7px));
-  right: calc(-1px - var(--table-rim, 7px));
+  inset-inline: calc(-1px - var(--table-rim, 7px));
   justify-content: stretch;
 }
 .table-card > .table-fmt-slot .table-fmt-bar {
   flex: 1 1 auto;
   max-width: none;
-  height: 44px;
+  height: var(--table-tools-h);
   /* the rim's 7 px are its top: the buttons sit on the 40 under it, as a note's do */
-  padding: var(--space-2) calc(var(--space-3) + 4px) 0;
+  padding: var(--space-2) var(--space-4) 0;
   border: 0;
-  border-radius: 0 0 calc(var(--radius-card) + 7px) calc(var(--radius-card) + 7px);
+  border-radius: 0 0 calc(var(--radius-card) + var(--table-rim, 7px)) calc(var(--radius-card) + var(--table-rim, 7px));
   background: var(--carrier);
   box-shadow: none;
   /* one line, never wrapped: a narrow table's row runs past its sides on the same carrier */
@@ -27,7 +29,7 @@
 }
 /* the resize corner goes down with the carrier's foot */
 .table-card:has(> .table-fmt-slot) > .table-resize {
-  bottom: -46px;
+  bottom: calc(-1 * var(--table-tools-h) - var(--space-1));
 }
 
 /* ---------- its controls ---------- */

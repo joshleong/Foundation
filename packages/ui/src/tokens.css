@@ -530,7 +530,8 @@ html[data-theme="room"] .window-controls:not(.f-day, .is-demo) {
   background: var(--color-frost);
   color: var(--color-void);
   font: 500 var(--text-12) / 1.2 var(--font-sans);
-  white-space: nowrap;
+  white-space: normal;
+  overflow-wrap: anywhere;
   box-shadow: 0 6px 16px -8px color-mix(in srgb, var(--color-frost) 60%, transparent);
   pointer-events: none;
   opacity: 0;

@@ -1,6 +1,7 @@
 import { memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { motion } from "motion/react";
 import { ChannelNubs } from "./ChannelNubs";
+import { CardBar, CardButton, CardDock, CardRemove, CardTray, isCardControl } from "./CardChrome";
 import maplibregl from "maplibre-gl";
 import "maplibre-gl/dist/maplibre-gl.css";
 import { workbook } from "../engine/workbook";
@@ -9,7 +10,6 @@ import { getUi } from "../state/ui";
 import { LOOKUP_SOURCE, LOOKUP_UNAVAILABLE, lookUpAddress, lookupAvailable } from "./geocode";
 import { PlaceGlyph } from "./TableView";
 import {
-  HEADER_H,
   MapMeta,
   addMapPlace,
   bindMap,
@@ -189,7 +189,7 @@ export const MapView = memo(function MapView({ map: meta, framePos, isActive, ge
   const onHeaderPointerDown = useCallback(
     (e: React.PointerEvent) => {
       if (e.button !== 0) return;
-      if ((e.target as HTMLElement).closest("button, select")) return;
+      if (isCardControl(e.target)) return;
       e.stopPropagation();
       const d = dragRef.current;
       // in an organized section it stays in the flow while carried (lib/flowCarry.ts); anywhere else grabbing undocks it
@@ -471,75 +471,53 @@ export const MapView = memo(function MapView({ map: meta, framePos, isActive, ge
       >
         <ChannelNubs id={meta.id} />
         {fullscreen && <FullscreenBar id={meta.id} title={meta.name} />}
-        <div
-          className="table-header map-header"
-          style={{ height: HEADER_H }}
+        <CardBar
+          kind="map"
+          title={
+            <>
+              <div className="table-name map-title">{meta.name}</div>
+              <select
+                className="map-bind"
+                value={meta.sourceTableId ?? ""}
+                onChange={(e) => bindMap(meta.id, e.target.value || null)}
+                onPointerDown={(e) => e.stopPropagation()}
+                title="Connect a table: its place column, or its Lat and Lng columns, become pins"
+                aria-label="Connect a table"
+                data-map-source
+              >
+                <option value="">No table</option>
+                {tables.map((t) => (
+                  <option key={t.id} value={t.id}>
+                    {t.name}
+                  </option>
+                ))}
+              </select>
+              <span className="map-count">
+                {meta.sourceTableId
+                  ? pointCount > 0
+                    ? `${pointCount} pin${pointCount === 1 ? "" : "s"}`
+                    : "no places in it"
+                  : ""}
+              </span>
+            </>
+          }
           onPointerDown={onHeaderPointerDown}
           onPointerMove={onHeaderPointerMove}
           onPointerUp={onHeaderPointerUp}
           onPointerCancel={onHeaderPointerUp}
         >
-          <div className="grip">
-            <span />
-            <span />
-            <span />
-          </div>
-          <div className="table-name map-title">{meta.name}</div>
-          <select
-            className="map-bind"
-            value={meta.sourceTableId ?? ""}
-            onChange={(e) => bindMap(meta.id, e.target.value || null)}
-            onPointerDown={(e) => e.stopPropagation()}
-            title="Connect a table: its place column, or its Lat and Lng columns, become pins"
-            aria-label="Connect a table"
-            data-map-source
+          <CardDock floating={meta.float} onClick={() => setObjectFloat(meta.id, !meta.float)} />
+          <FullscreenButton id={meta.id} />
+          <CardButton
+            className={"map-3d" + (meta.pitched ? " on" : "")}
+            label="Tilt into 3D"
+            aria-pressed={meta.pitched}
+            onClick={() => toggleMapPitch(meta.id)}
           >
-            <option value="">No table</option>
-            {tables.map((t) => (
-              <option key={t.id} value={t.id}>
-                {t.name}
-              </option>
-            ))}
-          </select>
-          <span className="map-count">
-            {meta.sourceTableId
-              ? pointCount > 0
-                ? `${pointCount} pin${pointCount === 1 ? "" : "s"}`
-                : "no places in it"
-              : ""}
-          </span>
-          <div className="header-actions">
-            <button
-              type="button"
-              className={"icon-btn float-btn" + (meta.float ? " floating" : "")}
-              data-tip={meta.float ? "Dock into the section" : "Float freely"}
-              aria-label={meta.float ? "Dock into the section" : "Float freely"}
-              onClick={() => setObjectFloat(meta.id, !meta.float)}
-            >
-              {meta.float ? "✥" : "⌗"}
-            </button>
-            <FullscreenButton id={meta.id} />
-            <button
-              type="button"
-              className={"icon-btn map-3d" + (meta.pitched ? " on" : "")}
-              data-tip="Tilt into 3D"
-              aria-label="Tilt into 3D"
-              aria-pressed={meta.pitched}
-              onClick={() => toggleMapPitch(meta.id)}
-            >
-              3D
-            </button>
-            <button
-              type="button"
-              className="icon-btn is-remove"
-              data-tip="Delete map"
-              aria-label="Delete map"
-              onClick={() => removeMap(meta.id)}
-            >
-              ✕
-            </button>
-          </div>
-        </div>
+            3D
+          </CardButton>
+          <CardRemove label="Delete map" onClick={() => removeMap(meta.id)} />
+        </CardBar>
 
         <div className="map-body-wrap" style={{ height: meta.h }}>
           <div ref={bodyRef} className="map-body" />
@@ -582,7 +560,7 @@ export const MapView = memo(function MapView({ map: meta, framePos, isActive, ge
         </div>
 
         {/* its tray (Card chrome 13): what you do with what it holds, sliding out below while in use */}
-        <div className={"map-tray" + (drawer || query || said ? " is-out" : "")} onPointerDown={(e) => e.stopPropagation()} data-map-tray>
+        <CardTray kind="map" className={drawer || query || said ? "is-out" : undefined} onPointerDown={(e) => e.stopPropagation()} data-map-tray>
           <PlaceGlyph />
           <input
             className="map-search"
@@ -615,29 +593,25 @@ export const MapView = memo(function MapView({ map: meta, framePos, isActive, ge
             </span>
           )}
           <span className="map-tray-sep" aria-hidden />
-          <button
-            type="button"
-            className="icon-btn"
-            aria-label="Frame every place"
-            data-tip="Frame every place"
+          <CardButton
+            label="Frame every place"
             data-map-frame
             disabled={!places.length && !pointCount}
             onClick={() => frame([...places, ...tablePts.current])}
           >
             <FrameGlyph />
-          </button>
-          <button
-            type="button"
-            className={"icon-btn map-places-btn" + (drawer ? " on" : "")}
+          </CardButton>
+          <CardButton
+            className={"map-places-btn" + (drawer ? " on" : "")}
             aria-pressed={drawer}
-            aria-label={`Places on this map: ${places.length}`}
-            data-tip="The places on this map"
+            label={`Places on this map: ${places.length}`}
+            tip="The places on this map"
             data-map-places
             onClick={() => (drawer ? (setDrawer(false), setPicked(null)) : setDrawer(true))}
           >
             <ListGlyph /> <span className="map-places-n">{places.length}</span>
-          </button>
-        </div>
+          </CardButton>
+        </CardTray>
 
         <i className="rim-glow" aria-hidden />
         <div

@@ -2110,29 +2110,22 @@ body.rewiring {
   justify-content: center;
   pointer-events: none;
 }
-/* A note's toolbar (2026-11-25, Josh: "about 20% larger … animate up"): drawn into the card under its foot, 6 px
-   below the edge, centred on the card; it rises 6 px into place as it fades in (RichText.tsx). 40 tall, with
-   32 px buttons, the picker and the link field 32, letters 16, words 14, glyphs a fifth larger. */
-/* and the formatting is the box, grown down (2026-11-26, Josh: "the formatting should be in the box at the
-   bottom"): flush on the card's foot, the card's paper and edge, a hairline over it; the words keep their place */
 /* Editing adds the formatting toolbar below the card. */
 .frame-card > .rich-bar-slot.is-under {
   z-index: 5;
   top: calc(100% + 1px);
   bottom: auto;
-  left: -5px;
-  right: -5px;
+  inset-inline: calc(-1px - var(--space-2));
   justify-content: stretch;
 }
 .frame-card > .rich-bar-slot.is-under .rich-bar {
   flex: 1 1 auto;
   max-width: none;
   /* one line: a narrow note's last buttons wait under More (RichText.tsx, useToolbarFit) */
-  height: 40px;
-  padding: 0 calc(var(--space-2) + 4px);
+  padding: 0 var(--space-3);
   overflow: visible;
   border: 0;
-  border-radius: 0 0 calc(var(--radius-card) + 4px) calc(var(--radius-card) + 4px);
+  border-radius: 0 0 calc(var(--radius-card) + var(--space-2)) calc(var(--radius-card) + var(--space-2));
   background: var(--carrier);
   box-shadow: none;
 }
@@ -2165,14 +2158,14 @@ body.rewiring {
   clip-path: none;
 }
 .rich-bar-slot .rich-bar {
-  height: 40px;
+  height: var(--card-tools-h);
   padding: 0 var(--space-2);
 }
 .rich-bar-slot :is(.rich-btn, .rich-style, .rich-link-field) {
-  height: 32px;
+  height: var(--space-7);
 }
 .rich-bar-slot .rich-btn {
-  min-width: 32px;
+  min-width: var(--space-7);
   font-size: var(--text-16);
 }
 .rich-bar-slot .rich-btn.is-word {
@@ -2749,33 +2742,45 @@ body.is-connecting .frame-card {
   inset: 1px;
   border-radius: var(--radius-card);
 }
-.frame-card:not(.media-card) > .frame-header {
+.frame-card:not(.media-card) > .frame-header,
+.table-header {
   container: cardhead / inline-size;
 }
-.frame-header .header-actions {
+.header-actions {
+  display: flex;
+  gap: var(--space-2);
+  margin-left: auto;
   min-width: 0;
   flex-shrink: 0;
 }
-/* Keep the grip and all actions in the card, even when Save expands to a long host name. */
+/* Leave room to grab the card and scroll its actions when the row is full. */
+.table-header > .header-actions {
+  max-width: max(var(--space-6), calc(100% - 2 * var(--space-7)));
+}
 .frame-card:not(.media-card) > .frame-header > .header-actions {
   max-width: calc(100% - var(--space-7) - var(--space-2));
+}
+.frame-card:not(.media-card) > .frame-header > .header-actions,
+.table-header > .header-actions {
   overflow-x: auto;
   scrollbar-width: none;
 }
 /* Keep separate hit areas at every zoom, especially for Remove next to Dock. */
-.frame-header .header-actions > .icon-btn {
+.header-actions > .icon-btn {
   flex-shrink: 0;
   white-space: nowrap;
 }
 @container cardhead (width < 260px) {
-  .frame-header .header-actions {
+  .header-actions {
     --card-button: var(--space-6);
     gap: var(--space-1);
   }
 }
-.frame-header .icon-btn:not(.panel-chip) {
+:is(.frame-header, .table-header) .icon-btn:not(.panel-chip) {
   width: var(--card-button);
   height: var(--card-button);
+}
+:is(.frame-header, .table-header) .icon-btn:not(.panel-chip, .map-3d) {
   font-size: var(--text-14);
 }
 .bar-rise .frame-header .icon-btn > svg {
@@ -3376,7 +3381,7 @@ body.is-viewer .chrome-icons .frame-card {
     box-shadow 0.3s ease,
     scale 0.3s var(--ease-spring),
     translate var(--dur-pane) var(--ease-spring),
-    border-color var(--dur-land) var(--ease-land) 140ms;
+    border-color var(--dur-land) var(--ease-land) var(--card-linger);
   /* no layer of its own at rest (2026-11-25): its anchor is already one, and a second per card doubled a
      board's layers (a studio: 432). It is lifted while it is carried, below, and while its lean eases.
      Still its own stacking context, as the layer made it */
@@ -3433,7 +3438,7 @@ body.is-viewer .chrome-icons .frame-card {
   box-shadow:
     0 0 0 var(--ring-x, 0px) var(--carrier),
     0 0 0 calc(var(--ring-x, 0px) + 1px) var(--table-edge, transparent);
-  transition: box-shadow var(--dur-land) var(--ease-land) 140ms;
+  transition: box-shadow var(--dur-land) var(--ease-land) var(--card-linger);
 }
 @media (hover: hover) {
   :is(.table-anchor:not(.is-pinned), .map-anchor):hover > :is(.table-card, .map-card) {
@@ -3502,9 +3507,18 @@ body.is-connecting :is(.table-card, .map-card) {
   background: var(--ink-faint);
 }
 
+.table-header :is(.table-name, .table-name-input, .table-pinned-tag, .map-bind, .map-count) {
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.map-count:empty {
+  display: none;
+}
 .table-name {
   font-family: var(--font);
-  font-size: 15px;
+  font-size: var(--text-14);
   font-weight: 650;
   color: var(--ink);
   background: none;
@@ -3521,7 +3535,7 @@ body.is-connecting :is(.table-card, .map-card) {
 
 .table-name-input {
   font-family: var(--font);
-  font-size: 15px;
+  font-size: var(--text-14);
   font-weight: 650;
   color: var(--ink);
   background: var(--color-raise);
@@ -3533,12 +3547,6 @@ body.is-connecting :is(.table-card, .map-card) {
 }
 .table-name-input:focus-visible {
   box-shadow: 0 0 0 2px var(--color-pulse-dim);
-}
-
-.header-actions {
-  margin-left: auto;
-  display: flex;
-  gap: 4px;
 }
 
 .icon-btn {
@@ -4196,7 +4204,6 @@ body.is-connecting :is(.table-card, .map-card) {
   font-size: var(--text-11);
   font-weight: 700;
   letter-spacing: 0.04em;
-  width: 32px;
 }
 
 .map-3d.on {
@@ -4204,30 +4211,26 @@ body.is-connecting :is(.table-card, .map-card) {
   color: var(--paper-raised);
 }
 
-/* A map's tray (DESIGN §5 Card chrome 13; 2026-12-09, Josh: "the maps object should also be able to put in an address
-   and have google maps like features"): one 40 px line on the carrier under the face, the carrier's width (the card
-   and its 4 px rim), sliding down out of the foot while the map is in use (pointer, focus, or something said or
-   open in it). It holds the search line, what the lookup said, Frame every place and the list of places. */
+/* Map search spans the same rim as the table's formatting row. */
 .map-tray {
   position: absolute;
   top: 100%;
-  left: -5px;
-  right: -5px;
+  inset-inline: calc(-1px - var(--table-rim));
   z-index: 6;
-  height: 40px;
+  height: var(--card-tools-h);
   display: flex;
   align-items: center;
   gap: var(--space-3);
   padding: 0 var(--space-3) 0 var(--space-4);
   background: var(--carrier);
-  border-radius: 0 0 calc(var(--radius-card) + 4px) calc(var(--radius-card) + 4px);
+  border-radius: 0 0 calc(var(--radius-card) + var(--table-rim)) calc(var(--radius-card) + var(--table-rim));
   color: var(--ink-soft);
   transform: translateY(-100%);
   clip-path: inset(100% 0 0 0);
   pointer-events: none;
   transition:
-    transform var(--dur-land) var(--ease-land) 140ms,
-    clip-path var(--dur-land) var(--ease-land) 140ms;
+    transform var(--dur-land) var(--ease-land) var(--card-linger),
+    clip-path var(--dur-land) var(--ease-land) var(--card-linger);
 }
 @media (hover: hover) {
   .map-anchor:hover .map-tray {
@@ -4244,8 +4247,8 @@ body.is-connecting :is(.table-card, .map-card) {
   pointer-events: auto;
   transition-delay: 0s;
 }
-.map-anchor:is(:focus-within, :has(.map-tray.is-out)) > .map-card {
-  --ring-x: 4px;
+.map-anchor:has(.map-tray.is-out) > .map-card {
+  --ring-x: var(--table-rim);
 }
 @media (hover: none) {
   .map-tray {
@@ -4296,6 +4299,8 @@ body.is-connecting :is(.table-card, .map-card) {
   flex-shrink: 0;
 }
 .map-tray .icon-btn {
+  min-width: var(--card-button);
+  height: var(--card-button);
   color: var(--ink-soft);
 }
 .map-tray .icon-btn:disabled {

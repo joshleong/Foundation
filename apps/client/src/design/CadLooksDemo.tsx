@@ -1,3 +1,5 @@
+import { CardBar, CardButton, CardRemove, CardTray } from "../components/CardChrome";
+import { ExpandGlyph } from "../components/Fullscreen";
 import { useEffect, useMemo, useRef, useState } from "react";
 import * as THREE from "three";
 import { cadNoteFrom, type CadNote } from "@foundation/protocol";
@@ -125,21 +127,10 @@ function Card({ s, model }: { s: Shown; model: Model }) {
     <div ref={ref} className="oncall-cell is-file-demo" style={{ width: "fit-content" }} data-cad-demo={s.id}>
       <div className="frame-anchor chrome-bar chrome-demo oncall-static bar-rise has-tray is-hover" data-cad-paper={value} style={{ width: s.w }}>
         <div className="frame-card panel-card kind-file ctx-active">
-          <div className="frame-header">
-            <div className="grip mini">
-              <span />
-              <span />
-            </div>
-            <span className="frame-title">▣  Rim hub</span>
-            <div className="header-actions">
-              <button className="icon-btn" aria-label="Full screen" data-tip="Full screen">
-                ⤢
-              </button>
-              <button className="icon-btn is-remove" aria-label="Remove" data-tip="Remove">
-                ✕
-              </button>
-            </div>
-          </div>
+          <CardBar title="▣  Rim hub">
+            <CardButton className="fs-open" label="Full screen"><ExpandGlyph /></CardButton>
+            <CardRemove />
+          </CardBar>
           <div className="frame-body panel-body panel-file">
             <div className="panel-inner card-fill" style={{ ["--h" as string]: `${s.h}px` }}>
               <div className="file-preview">
@@ -149,9 +140,9 @@ function Card({ s, model }: { s: Shown; model: Model }) {
               </div>
             </div>
           </div>
-          <div className="frame-tray">
+          <CardTray>
             <FileTray panel={panel} paper={{ value, choose }} />
-          </div>
+          </CardTray>
         </div>
       </div>
       <div className="effect-label" style={{ maxWidth: s.w }}>{s.label}</div>

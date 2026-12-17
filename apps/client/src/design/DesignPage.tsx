@@ -322,6 +322,9 @@ import { fan } from "../lib/pickupMath";
 import type { UploadItem } from "../lib/uploads";
 import { snippetHtml } from "../lib/snippet";
 import { RuneDesign } from "../rune/RendererTab";
+import { CardBar, CardButton, CardDock, CardMore, CardRemove } from "../components/CardChrome";
+import { ExpandGlyph } from "../components/Fullscreen";
+import { AppConnection, AppTrustTip } from "../panels/AppConnection";
 import { CardChromeDemo } from "./CardChromeDemo";
 import { FormatBarDemo } from "./FormatBarDemo";
 import { CardPaperPicker } from "../settings/CardPaperPicker";
@@ -1437,11 +1440,26 @@ function DesignSections() {
             <div className="effect-label">At rest: the pointer on it shows how to use it; the wheel still pans</div>
           </div>
           <div className="oncall-cell" data-design-save-app>
-            <div style={{ display: "flex", gap: 12, alignItems: "center", height: 30 }}>
-              <button type="button" className="icon-btn panel-chip is-save">Save</button>
-              <button type="button" className="icon-btn panel-chip is-save is-asked">Trust 127.0.0.1:4460?</button>
-            </div>
-            <div className="effect-label">An app nobody saved: Save on its bar, then the question it asks. The second press is trust: the app keeps its own sign-in, and the grid sends it what its wires bring. Nothing shows once saved, or to a viewer</div>
+            {[
+              { state: "save" as const, inputs: ["reorder at"] },
+              { state: "trust" as const, origin: "https://stock-count.warehouse.inventory.example:8443" },
+              { state: "saved" as const, wires: 2 },
+            ].map((connection) => (
+              <div key={connection.state}>
+                <div className="frame-anchor bar-rise is-hover oncall-static" style={{ width: 400 }}>
+                  <div className="frame-card panel-card kind-app">
+                    <CardBar title="Stock count">
+                      <AppConnection {...connection} />
+                      <CardButton label="Full screen"><ExpandGlyph /></CardButton>
+                      <CardMore />
+                      <CardRemove />
+                    </CardBar>
+                  </div>
+                </div>
+                {connection.state === "trust" && <AppTrustTip origin={connection.origin} />}
+              </div>
+            ))}
+            <div className="effect-label">Stock count can send rows to a table. To receive the reorder level, save the app and confirm the host. Open the wire count to inspect both connections.</div>
           </div>
           <div className="oncall-cell">
             <div className="frame-card live-specimen" style={{ width: 360, height: 220, position: "relative" }}>
@@ -2509,24 +2527,17 @@ function NoteDemo() {
   const barred = (on: "markdown" | "bare", body: React.ReactNode, size = "m") => (
     <div className="frame-anchor chrome-bar bar-rise oncall-static is-hover" style={{ width: 400, marginTop: "var(--space-6)" }}>
       <div className={`frame-card note-card ctx-active${on === "bare" ? " is-bare" : ""}`}>
-        <div className="frame-header">
-          <div className="grip mini">
-            <span />
-            <span />
-          </div>
-          <span className="frame-title">Launch plan</span>
-          <div className="header-actions">
-            <span className={`icon-btn note-bare-btn${on === "bare" ? " is-on" : ""}`}>
-              <BareGlyph off={on === "bare"} />
-            </span>
-            <span className={`icon-btn note-md-btn${on === "markdown" ? " is-on" : ""}`}>
-              <MarkdownGlyph />
-            </span>
-            <span className="icon-btn">⛶</span>
-            <span className="icon-btn">⌗</span>
-            <span className="icon-btn">✕</span>
-          </div>
-        </div>
+        <CardBar title="Launch plan">
+          <CardButton className={`note-bare-btn${on === "bare" ? " is-on" : ""}`} label="Paper">
+            <BareGlyph off={on === "bare"} />
+          </CardButton>
+          <CardButton className={`note-md-btn${on === "markdown" ? " is-on" : ""}`} label="Markdown">
+            <MarkdownGlyph />
+          </CardButton>
+          <CardButton label="Full screen"><ExpandGlyph /></CardButton>
+          <CardDock />
+          <CardRemove />
+        </CardBar>
         <div className="frame-body note-body">
           <div className="note-inner card-fill" style={{ ["--h" as string]: "300px" }} data-size={size}>
             {body}
@@ -2640,16 +2651,11 @@ function NotePagesDemo() {
       </div>
       <div className="oncall-cell">
         <div className="frame-card note-card is-page oncall-static" style={{ position: "relative", width: 360 }}>
-          <div className="frame-header">
-            <span className="frame-title">Rotor plan</span>
-            <div className="header-actions">
-              <span className="icon-btn note-open-btn">
-                <PageGlyph />
-              </span>
-              <span className="icon-btn">⛶</span>
-              <span className="icon-btn">✕</span>
-            </div>
-          </div>
+          <CardBar title="Rotor plan" grip={false}>
+            <CardButton className="note-open-btn" label="Open the page"><PageGlyph /></CardButton>
+            <CardButton label="Full screen"><ExpandGlyph /></CardButton>
+            <CardRemove />
+          </CardBar>
           <div className="note-inner" style={{ height: 160 }}>
             <div className="note-rendered rich-text" dangerouslySetInnerHTML={{ __html: renderNote("- [x] Balance the rotor\n- [ ] Ask Acme for a quote\n\n> [!NOTE] The same note as the page: edit it here or there.").replace(/>\n</g, "><") }} />
           </div>

@@ -89,8 +89,11 @@ for (const scheme of ["dark", "light"] as const) {
 
     // the grip comes out under the pointer
     await page.locator(row("Alpha")).hover();
-    await settle(page, 300);
-    expect(Number(await page.locator(`${row("Alpha")} > .menu-grip`).evaluate((el) => getComputedStyle(el).opacity))).toBe(1);
+    const tip = page.locator('.f-tip.is-on[role="tooltip"]');
+    await expect(tip).toContainText("Alpha" + tag);
+    await expect(tip).toHaveCSS("opacity", "1");
+    expect(await tip.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
+    await expect(page.locator(`${row("Alpha")} > .menu-grip`)).toHaveCSS("opacity", "1");
     await page.screenshot({ path: `${SHOTS}/01_grip-and-sort-line-${scheme}.png`, clip: { x: 0, y: 0, width: 360, height: 700 } });
 
     // a grid by its top edge: a line where it lands, then it stands there, kept on the server

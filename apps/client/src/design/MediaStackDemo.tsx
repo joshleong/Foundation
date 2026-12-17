@@ -1,4 +1,5 @@
 import { useState, type CSSProperties, type ReactNode } from "react";
+import { CardBar, CardButton } from "../components/CardChrome";
 import { FlipGlyph, MoreDots, Picture, StackPile } from "../components/MediaView";
 import { ExpandGlyph } from "../components/Fullscreen";
 import { pileUnder, WHOLE, type Crop, type Fit } from "../lib/mediaStack";
@@ -50,25 +51,22 @@ function PictureCard({ w, h, pics, fit, crop, hover, lift, state, at = 0, onFlip
   const top = PHOTOS[pics[0] % PHOTOS.length];
   const many = pics.length > 1;
   const pill: ReactNode = (
-    <div className="frame-header">
-      <div className="header-actions">
-        {many && (
-          <button type="button" className="media-stack-count media-flip" aria-label={`Picture ${at + 1} of ${pics.length}: flip to the next`} onClick={onFlip}>
-            <FlipGlyph key={at} />
-            <b key={`n${at}`}>{at + 1}</b>
-            <i>/</i>
-            {pics.length}
-          </button>
-        )}
-        {/* full screen: the picture, or the pile as a gallery; Neuron view is in More (2026-12-11) */}
-        <button type="button" className="icon-btn fs-open" aria-label={many ? "See them all" : "See the picture"} data-tip={many ? "See them all" : "See the picture"}>
-          <ExpandGlyph />
+    <CardBar grip={false}>
+      {many && (
+        <button type="button" className="media-stack-count media-flip" aria-label={`Picture ${at + 1} of ${pics.length}: flip to the next`} onClick={onFlip}>
+          <FlipGlyph key={at} />
+          <b key={`n${at}`}>{at + 1}</b>
+          <i>/</i>
+          {pics.length}
         </button>
-        <button type="button" className="icon-btn media-more" aria-label="More">
-          <MoreDots />
-        </button>
-      </div>
-    </div>
+      )}
+      <CardButton className="fs-open" label={many ? "See them all" : "See the picture"}>
+        <ExpandGlyph />
+      </CardButton>
+      <CardButton className="media-more" label="More">
+        <MoreDots />
+      </CardButton>
+    </CardBar>
   );
   return (
     <div className={`frame-anchor bar-rise oncall-static${hover ? " is-hover" : ""}${state ? ` ${state}` : ""}`} style={{ width: w }}>

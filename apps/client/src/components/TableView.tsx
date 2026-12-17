@@ -9,6 +9,7 @@ import {
 } from "react";
 import { usePaperColor } from "../lib/cardPaper";
 import { TableFeed } from "./TableFeed";
+import { CardBar, CardButton, CardDock, CardRemove, CardRestore, isCardControl } from "./CardChrome";
 import { ChannelNubs } from "./ChannelNubs";
 import { CardTrail } from "../shell/TrailMarks";
 import { SheetGlyph } from "../sheets/GridTablesTree";
@@ -39,7 +40,6 @@ import {
   setColWidth,
   setRowHeight,
   COLHEAD_H,
-  HEADER_H,
   ROWNUM_W,
   TableMeta,
   liveObjPos,
@@ -247,7 +247,7 @@ export const TableView = memo(function TableView({ table, framePos, isActive, ge
   const onHeaderPointerDown = useCallback(
     (e: React.PointerEvent) => {
       if (e.button !== 0) return;
-      if ((e.target as HTMLElement).closest("button, input")) return;
+      if (isCardControl(e.target)) return;
       e.stopPropagation();
       if (table.pinned) return; // pinned: it is the section's ground, and moves with the section
       const d = dragRef.current;
@@ -1323,96 +1323,74 @@ export const TableView = memo(function TableView({ table, framePos, isActive, ge
       >
         <ChannelNubs id={table.id} />
         <CardTrail id={table.id} />
-        {/* header / drag handle */}
-        <div
-          className="table-header"
-          style={{ height: HEADER_H }}
+        <CardBar
+          kind="table"
+          grip={!table.pinned}
+          title={
+            <>
+              {renaming ? (
+                <input
+                  className="table-name-input"
+                  defaultValue={table.name}
+                  autoFocus
+                  spellCheck={false}
+                  onKeyDown={(e) => {
+                    e.stopPropagation();
+                    if (e.key === "Enter") {
+                      renameTable(table.id, (e.target as HTMLInputElement).value);
+                      setRenaming(false);
+                    } else if (e.key === "Escape") setRenaming(false);
+                  }}
+                  onBlur={(e) => {
+                    renameTable(table.id, e.target.value);
+                    setRenaming(false);
+                  }}
+                />
+              ) : (
+                <button className="table-name" onClick={() => setRenaming(true)} data-tip="Rename table">
+                  {table.name}
+                </button>
+              )}
+              {table.createdBy && (
+                <AgentPill name={table.createdBy} tip={`Made by ${table.createdBy}, an agent`} className="is-inline" />
+              )}
+              {table.pinned && <span className="table-pinned-tag">{table.cols} × {table.rows} · pinned to the section</span>}
+              {hidden > 0 && (
+                <button
+                  type="button"
+                  className="f-pill is-quiet table-filtered"
+                  data-tip="A filter hides them; press to show every row"
+                  onClick={() => (table.filters ?? []).forEach((f, c) => f && setColumnFilter(table.id, c, null))}
+                  data-table-unfilter
+                >
+                  <FunnelGlyph /> {hidden} hidden
+                </button>
+              )}
+            </>
+          }
           onPointerDown={onHeaderPointerDown}
           onPointerMove={onHeaderPointerMove}
           onPointerUp={onHeaderPointerUp}
           onPointerCancel={onHeaderPointerUp}
           onDoubleClick={(e) => {
-            if ((e.target as HTMLElement).closest("button, input")) return;
+            if (isCardControl(e.target)) return;
             requestSnap({ kind: "object", id: table.id });
           }}
         >
-          {!table.pinned && (
-            <div className="grip">
-              <span /><span /><span />
-            </div>
-          )}
-          {renaming ? (
-            <input
-              className="table-name-input"
-              defaultValue={table.name}
-              autoFocus
-              spellCheck={false}
-              onKeyDown={(e) => {
-                e.stopPropagation();
-                if (e.key === "Enter") {
-                  renameTable(table.id, (e.target as HTMLInputElement).value);
-                  setRenaming(false);
-                } else if (e.key === "Escape") setRenaming(false);
-              }}
-              onBlur={(e) => {
-                renameTable(table.id, e.target.value);
-                setRenaming(false);
-              }}
-            />
-          ) : (
-            <button className="table-name" onClick={() => setRenaming(true)} data-tip="Rename table">
-              {table.name}
-            </button>
-          )}
-          {table.createdBy && (
-            <AgentPill name={table.createdBy} tip={`Made by ${table.createdBy}, an agent`} className="is-inline" />
-          )}
-          {table.pinned && <span className="table-pinned-tag">{table.cols} × {table.rows} · pinned to the section</span>}
-          {hidden > 0 && (
-            <button
-              type="button"
-              className="f-pill is-quiet table-filtered"
-              data-tip="A filter hides them; press to show every row"
-              onClick={() => (table.filters ?? []).forEach((f, c) => f && setColumnFilter(table.id, c, null))}
-              data-table-unfilter
-            >
-              <FunnelGlyph /> {hidden} hidden
-            </button>
-          )}
-          <div className="header-actions">
-            {table.folded && (
-              <button className="icon-btn" data-tip="Restore" aria-label="Restore" onClick={() => setObjectFolded(table.id, false)} data-card-restore>
-                ▢
-              </button>
-            )}
-            {/* its formatting, folded to one button (2026-12-15, Josh: "make that menu collapsible"; lib/formatBar.ts) */}
-            {canWrite && !table.folded && <FormatToggle onOpen={() => sheetRef.current?.focus({ preventScroll: true })} />}
-            {/* full size, as a sheet: the formula bar, many cells at once, what it reads and feeds (sheets/SheetPage.tsx) */}
-            <button className="icon-btn sheet-open-btn" data-tip="Open as a sheet" aria-label={`Open ${table.name} as a sheet`} onClick={() => openSheetHere(table.id)} data-table-sheet>
-              <SheetGlyph />
-            </button>
-            {/* pinned: it spans its section; unpinned, it is a card that docks or floats */}
-            <button className={"icon-btn pin-btn" + (table.pinned ? " is-on" : "")} data-tip={table.pinned ? "Unpin: back to a card" : "Pin to the section: span it"} aria-label={table.pinned ? "Unpin" : "Pin to the section"} aria-pressed={!!table.pinned} onClick={() => setObjectPinned(table.id, !table.pinned)} data-table-pin>
-              <PinGlyph />
-            </button>
-            {!table.pinned && (
-              <button
-                className={"icon-btn float-btn" + (table.float ? " floating" : "")}
-                data-tip={table.float ? "Dock into the section" : "Float freely"}
-                onClick={() => setObjectFloat(table.id, !table.float)}
-              >
-                {table.float ? "✥" : "⌗"}
-              </button>
-            )}
-            <button
-              className="icon-btn is-remove"
-              data-tip="Delete table"
-              onClick={() => removeTable(table.id)}
-            >
-              ✕
-            </button>
-          </div>
-        </div>
+          {table.folded && <CardRestore onClick={() => setObjectFolded(table.id, false)} />}
+          {/* its formatting, folded to one button (2026-12-15, Josh: "make that menu collapsible"; lib/formatBar.ts) */}
+          {canWrite && !table.folded && <FormatToggle onOpen={() => sheetRef.current?.focus({ preventScroll: true })} />}
+          {/* full size, as a sheet: the formula bar, many cells at once, what it reads and feeds (sheets/SheetPage.tsx) */}
+          <CardButton className="sheet-open-btn" tip="Open as a sheet" label={`Open ${table.name} as a sheet`} onClick={() => openSheetHere(table.id)} data-table-sheet>
+            <SheetGlyph />
+          </CardButton>
+          {/* pinned: it spans its section; unpinned, it is a card that docks or floats */}
+          <CardButton className={"pin-btn" + (table.pinned ? " is-on" : "")} tip={table.pinned ? "Unpin: back to a card" : "Pin to the section: span it"} label={table.pinned ? "Unpin" : "Pin to the section"} aria-pressed={!!table.pinned} onClick={() => setObjectPinned(table.id, !table.pinned)} data-table-pin>
+            <PinGlyph />
+          </CardButton>
+          {!table.pinned && <CardDock floating={table.float} onClick={() => setObjectFloat(table.id, !table.float)} />}
+          <CardRemove label="Delete table" onClick={() => removeTable(table.id)} />
+        </CardBar>
 
         {/* what's wired into it and its lens (shown only while it's fed) */}
         {!table.folded && <TableFeed table={table} />}

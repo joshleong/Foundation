@@ -15,7 +15,7 @@ import { test, expect, type BrowserContext, type Page } from "@playwright/test";
 import { mkdirSync } from "node:fs";
 import { CLIENT, STOCK, person, settle, waitLive } from "./helpers";
 
-const SHOTS = "../../docs/evidence/2026-12-04_app-bridge";
+const SHOTS = "../../docs/evidence/2026-12-16_app-controls";
 
 type Port = { id: string; name: string; dir: "in" | "out" };
 type Panel = { id: string; name: string; url?: string; sectionId: string; ports: Port[]; outputs?: Record<string, unknown> };
@@ -82,6 +82,15 @@ test("2 · opened by its address, unsaved: no origin of its own, and its counts 
   await expect.poll(async () => (await app())?.name, { timeout: 15_000 }).toBe("Stock count");
   APP = (await app())!.id;
   await frameSection(stock);
+  await expect(slot(APP).locator("[data-save-app]")).toHaveText("Save");
+  await slot(APP).locator(".frame-card").hover();
+  await slot(APP).locator("[data-card-more]").click();
+  const menu = ada.getByRole("menu");
+  for (const label of ["Open in a browser tab", "Frame it", "Neuron view"]) {
+    await expect(menu.locator(".menu-item", { hasText: label })).toBeVisible();
+  }
+  await ada.keyboard.press("Escape");
+  await expect(menu).toBeHidden();
   const iframe = slot(APP).locator(".live-frame iframe");
   await expect(iframe).toHaveCount(1, { timeout: 15_000 });
   expect(await iframe.getAttribute("sandbox"), "an address on this computer nobody saved runs opaque").not.toContain("allow-same-origin");
@@ -130,9 +139,23 @@ test("5 · Save, then trust: the app loads with its own origin, the grid's numbe
   await ada.mouse.click(30, 450); // out of use
   await slot(APP).locator(".frame-card").hover();
   const save = slot(APP).locator("[data-save-app]");
-  await expect(save).toHaveText("Save");
+  await expect(save).toHaveText("Save to receive");
+  await expect(save).toHaveAttribute("data-tip", /reorder at/);
   await save.click();
-  await expect(save).toHaveText(`Trust ${new URL(STOCK).host}?`);
+  const notice = ada.locator("[data-app-trust]");
+  await expect(save).toHaveText("Trust app?");
+  await expect(notice.locator("strong")).toHaveText(new URL(STOCK).origin);
+  await save.press("Escape");
+  await expect(notice).toHaveCount(0);
+  await expect(save).toHaveText("Save to receive");
+  await expect(inside().locator("#say")).toContainText("Press − or + as you count each bin.");
+  await save.press("Enter");
+  await expect(notice).toBeVisible();
+  await save.press("Tab");
+  await expect(notice).toHaveCount(0);
+  await expect(save).toHaveText("Save to receive");
+  await save.click();
+  await expect(notice).toBeInViewport({ ratio: 1 });
   await ada.screenshot({ path: `${SHOTS}/03_save-asks-for-trust-night.png` });
   await save.click();
   await expect(save).toHaveCount(0);
@@ -169,16 +192,60 @@ test("5 · Save, then trust: the app loads with its own origin, the grid's numbe
   await frameSection(await ada.evaluate(() => Object.values((window as unknown as { __foundation: Store }).__foundation.getState().sections).find((s) => s.name === "Stock")!.id));
   await expect(inside().locator("#say")).toHaveText("The grid says to reorder at 7 or fewer.", { timeout: 15_000 });
   await settle(ada, 1500);
+  await slot(APP).locator(".frame-card").hover();
+  const wires = slot(APP).locator("[data-app-wires]");
+  await expect(wires).toHaveText("2 wires");
   await ada.screenshot({ path: `${SHOTS}/05_saved-both-ways-day.png` });
+  await wires.click();
+  const view = ada.locator(".neuron:not(.is-inline)");
+  await expect(view).toHaveAttribute("data-neuron", "card");
+  await expect(view.locator('[data-neuron-side="in"] .neuron-node.is-lane')).toHaveCount(1);
+  await expect(view.locator('[data-neuron-side="out"] .neuron-node.is-lane')).toHaveCount(1);
+  await ada.keyboard.press("Escape");
+  await expect(view).toHaveCount(0);
+  await expect(inside().locator("#say")).toHaveText("The grid says to reorder at 7 or fewer.");
 });
 
 test("6 · #/design shows Save and the question it asks, day and night", async () => {
+  test.setTimeout(150_000);
   for (const when of ["day", "night"] as const) {
+    await ada.evaluate((t) => localStorage.setItem("foundation-night", t === "night" ? "1" : "0"), when);
     await ada.emulateMedia({ colorScheme: when === "day" ? "light" : "dark" });
-    await ada.goto("/#/design");
+    await ada.goto(`/?rafshim&look=${when}#/design`, { waitUntil: "domcontentloaded" });
     const cell = ada.locator("[data-design-save-app]");
+    await cell.waitFor({ state: "visible", timeout: 55_000 });
     await cell.scrollIntoViewIfNeeded();
+    expect(await ada.evaluate(() => document.documentElement.classList.contains("is-night"))).toBe(when === "night");
     await expect(cell.locator(".is-save")).toHaveCount(2);
-    await cell.screenshot({ path: `${SHOTS}/06_design-save-app-${when}.png` });
+    await expect(cell.locator("[data-app-wires]")).toHaveText("2 wires");
+    for (const width of [240, 260, 400, 560]) {
+      for (const zoom of [1, 0.5]) {
+        await cell.evaluate((el, { width, zoom }) => {
+          for (const card of el.querySelectorAll<HTMLElement>(".frame-anchor")) {
+            card.style.width = width + "px";
+            card.style.zoom = String(zoom);
+          }
+        }, { width, zoom });
+        await cell.scrollIntoViewIfNeeded();
+        const notice = cell.locator("[data-app-trust]");
+        await expect(notice.locator("strong")).toHaveText("https://stock-count.warehouse.inventory.example:8443");
+        expect(await notice.evaluate((el) => el.scrollWidth <= el.clientWidth && el.scrollHeight <= el.clientHeight)).toBe(true);
+        expect(await notice.locator("strong").evaluate((el) => {
+          const part = el.lastChild!;
+          const range = document.createRange();
+          range.selectNodeContents(part);
+          return range.getClientRects().length;
+        }), "Keep the last domain label and port together").toBe(1);
+        const misses = await cell.locator("button").evaluateAll((buttons) => buttons.filter((b) => {
+          const r = b.getBoundingClientRect();
+          const bar = b.closest(".frame-header")!.getBoundingClientRect();
+          return r.left < bar.left || r.right > bar.right || !b.contains(document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2));
+        }).map((b) => b.getAttribute("aria-label")));
+        expect(misses, `${when} · ${width} px · ${zoom}×`).toEqual([]);
+        if (zoom === 1 && (width === 240 || width === 400)) {
+          await cell.screenshot({ path: `${SHOTS}/06_design-save-app-${width}-${when}.png` });
+        }
+      }
+    }
   }
 });

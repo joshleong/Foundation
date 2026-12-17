@@ -1,5 +1,6 @@
 import { ReactNode, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { AnimatePresence, motion } from "motion/react";
+import { CardBar, CardButton, CardDock, CardMore, CardRemove, CardRestore, CardTray, isCardControl } from "./CardChrome";
 import { getUi } from "../state/ui";
 import { effectivePos, getObject, liveObjPos, requestSnap, setActiveObject, setFlowCarry, setObjectFloat, setObjectFolded, setObjectSide, setResizing, sideOf } from "../state/store";
 import { carriesInFlow, flowCarryEnd, flowHover, flowLand, liftToFront, pointerIn } from "../lib/flowCarry";
@@ -225,8 +226,7 @@ export function ObjectFrame({
       if (e.button !== 0) return;
       // full screen, nothing moves; a viewer's card stays where it is
       if (fullscreen || (chrome === "icons" && getUi().role === "viewer")) return;
-      // a button, and the row of them (a near miss between two isn't a grab)
-      if ((e.target as HTMLElement).closest("button, input, select, a, .header-actions")) return;
+      if (isCardControl(e.target)) return;
       e.stopPropagation();
       setActiveObject(id);
       const d = dragRef.current;
@@ -470,27 +470,8 @@ export function ObjectFrame({
       >
         {fullscreen ? <FullscreenBar id={id} title={title} url={openUrl} /> : <CardTrail id={id} />}
         {chrome === "bar" && (
-          <div
-            className="frame-header"
-            {...dragHandlers}
-            // a press on the bar is the bar's (it holds the pointer to drag by), so the double-click on the name arrives here
-            onDoubleClick={
-              onRename
-                ? (e) => {
-                    const r = titleRef.current?.getBoundingClientRect();
-                    if (!r || e.clientX < r.left - 4 || e.clientX > r.right + 4 || e.clientY < r.top - 6 || e.clientY > r.bottom + 6) return;
-                    e.stopPropagation();
-                    renameDropped.current = false;
-                    setRenaming(true);
-                  }
-                : undefined
-            }
-          >
-            <div className="grip mini">
-              <span />
-              <span />
-            </div>
-            {renaming && onRename ? (
+          <CardBar
+            title={renaming && onRename ? (
               <input
                 className="frame-title frame-rename"
                 aria-label={`Rename ${title}`}
@@ -521,71 +502,52 @@ export function ObjectFrame({
                 {title}
               </span>
             )}
-            <div className="header-actions">
-              {!folded && headerExtras}
-              {!folded && !barMenu && (
-                // what's about the card itself, on its bar (DESIGN §5 Card chrome rule 9; until 2026-12-06 in the
-                // right-click in a note's words, plan note-format-menu): the camera on it, and what flows in and out
-                <>
-                  <button type="button" className="icon-btn frame-it-btn" data-tip="Frame it" aria-label="Frame it" onClick={() => requestSnap({ kind: "object", id })}>
-                    <svg width="14" height="14" viewBox="0 0 14 14" aria-hidden fill="none" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round">
-                      <path d="M1.8 4.6V2.4c0-.3.3-.6.6-.6h2.2M9.4 1.8h2.2c.3 0 .6.3.6.6v2.2M12.2 9.4v2.2c0 .3-.3.6-.6.6H9.4M4.6 12.2H2.4c-.3 0-.6-.3-.6-.6V9.4" />
-                      <circle cx="7" cy="7" r="1.6" />
-                    </svg>
-                  </button>
-                  <button type="button" className="icon-btn neuron-btn" data-tip="Neuron view: what flows in and out" aria-label="Neuron view" onClick={() => openNeuron({ kind: "card", id })}>
-                    <NeuronGlyph size={14} />
-                  </button>
-                </>
-              )}
-              {folded ? (
-                <button type="button" className="icon-btn" data-tip="Restore" aria-label="Restore" onClick={() => setObjectFolded(id, false)} data-card-restore>
-                  ▢
-                </button>
-              ) : (
-                <FullscreenButton id={id} says={fullLabel} />
-              )}
-              {!folded && barMenu && (
-                <button
-                  type="button"
-                  className="icon-btn frame-more"
-                  aria-label="More"
-                  aria-haspopup="menu"
-                  data-tip="More"
-                  data-card-more
-                  onClick={(e) => {
-                    const r = e.currentTarget.getBoundingClientRect();
-                    const o = getObject(id);
-                                        openContextMenu(r.left, r.bottom + 6, [
-                      ...barMenu(),
-                      { divider: true },
-                      { icon: "⌬", label: "Neuron view", action: () => openNeuron({ kind: "card", id }) },
-                      // where it lies, and where it is among the cards it lies over (cardMenu placeItems)
-                      ...(o ? placeItems(o) : []),
-                    ]);
-                  }}
-                >
-                  <svg width="14" height="14" viewBox="0 0 16 16" aria-hidden fill="currentColor">
-                    <circle cx="3.5" cy="8" r="1.3" />
-                    <circle cx="8" cy="8" r="1.3" />
-                    <circle cx="12.5" cy="8" r="1.3" />
+            {...dragHandlers}
+            // a press on the bar is the bar's (it holds the pointer to drag by), so the double-click on the name arrives here
+            onDoubleClick={
+              onRename
+                ? (e) => {
+                    const r = titleRef.current?.getBoundingClientRect();
+                    if (!r || e.clientX < r.left - 4 || e.clientX > r.right + 4 || e.clientY < r.top - 6 || e.clientY > r.bottom + 6) return;
+                    e.stopPropagation();
+                    renameDropped.current = false;
+                    setRenaming(true);
+                  }
+                : undefined
+            }
+          >
+            {!folded && headerExtras}
+            {!folded && !barMenu && (
+              // what's about the card itself, on its bar (DESIGN §5 Card chrome rule 9; until 2026-12-06 in the
+              // right-click in a note's words, plan note-format-menu): the camera on it, and what flows in and out
+              <>
+                <CardButton className="frame-it-btn" label="Frame it" onClick={() => requestSnap({ kind: "object", id })}>
+                  <svg width="14" height="14" viewBox="0 0 14 14" aria-hidden fill="none" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round">
+                    <path d="M1.8 4.6V2.4c0-.3.3-.6.6-.6h2.2M9.4 1.8h2.2c.3 0 .6.3.6.6v2.2M12.2 9.4v2.2c0 .3-.3.6-.6.6H9.4M4.6 12.2H2.4c-.3 0-.6-.3-.6-.6V9.4" />
+                    <circle cx="7" cy="7" r="1.6" />
                   </svg>
-                </button>
-              )}
-              {!barMenu && <button
-                type="button"
-                className={"icon-btn float-btn" + (float ? " floating" : "")}
-                data-tip={float ? "Dock into the section" : "Float freely"}
-                aria-label={float ? "Dock into the section" : "Float freely"}
-                onClick={() => setObjectFloat(id, !float)}
-              >
-                {float ? "✥" : "⌗"}
-              </button>}
-              <button type="button" className="icon-btn is-remove" data-tip={confirmRemove ? "Remove…" : "Remove"} aria-label="Remove" onClick={askRemove}>
-                ✕
-              </button>
-            </div>
-          </div>
+                </CardButton>
+                <CardButton className="neuron-btn" tip="Neuron view: what flows in and out" label="Neuron view" onClick={() => openNeuron({ kind: "card", id })}>
+                  <NeuronGlyph size={14} />
+                </CardButton>
+              </>
+            )}
+            {folded ? <CardRestore onClick={() => setObjectFolded(id, false)} /> : <FullscreenButton id={id} says={fullLabel} />}
+            {!folded && barMenu && (
+              <CardMore onClick={(e) => {
+                const r = e.currentTarget.getBoundingClientRect();
+                const o = getObject(id);
+                openContextMenu(r.left, r.bottom + 6, [
+                  ...barMenu(),
+                  { divider: true },
+                  { icon: "⌬", label: "Neuron view", action: () => openNeuron({ kind: "card", id }) },
+                  ...(o ? placeItems(o) : []),
+                ]);
+              }} />
+            )}
+            {!barMenu && <CardDock floating={float} onClick={() => setObjectFloat(id, !float)} />}
+            <CardRemove tip={confirmRemove ? "Remove…" : "Remove"} onClick={askRemove} />
+          </CardBar>
         )}
         <AnimatePresence>
           {confirming && confirmRemove && (
@@ -632,7 +594,7 @@ export function ObjectFrame({
             <FullscreenButton id={id} round />
           </div>
         )}
-        {tray && !folded && !fullscreen && <div className="frame-tray">{tray}</div>}
+        {tray && !folded && !fullscreen && <CardTray>{tray}</CardTray>}
         {!folded && overlay}
         {onResize && !folded && !fullscreen && (
           <>

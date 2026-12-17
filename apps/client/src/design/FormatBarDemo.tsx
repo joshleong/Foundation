@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { CardBar, CardButton, CardRemove } from "../components/CardChrome";
 import { cellFormatAt, formatCellNumber, MARK_TONES, patchCellFormats, type CellFormats } from "@foundation/protocol";
 import { FormatGlyph } from "../components/FormatToggle";
 import { NUM_KINDS, TableFormatControls, TONE_NAMES } from "../components/TableFormatBar";
@@ -20,21 +21,14 @@ function Bar({ open }: { open: boolean }) {
   return (
     <div className="frame-anchor chrome-bar bar-rise oncall-static is-hover" style={{ width: 300, marginTop: "var(--space-7)" }}>
       <div className="frame-card note-card ctx-active">
-        <div className="frame-header">
-          <div className="grip mini">
-            <span />
-            <span />
-          </div>
-          <span className="frame-title">Launch plan</span>
-          <div className="header-actions">
-            <button type="button" className={"icon-btn format-toggle" + (open ? " is-on" : "")} aria-pressed={open} aria-label="Formatting" data-tip={open ? "Fold the formatting away" : "Formatting"}>
-              <FormatGlyph open={open} />
-            </button>
-            <button type="button" className="icon-btn note-bare-btn" aria-label="No background">
-              <BareGlyph off={false} />
-            </button>
-          </div>
-        </div>
+        <CardBar title="Launch plan">
+          <CardButton className={"format-toggle" + (open ? " is-on" : "")} aria-pressed={open} label="Formatting" tip={open ? "Fold the formatting away" : "Formatting"}>
+            <FormatGlyph open={open} />
+          </CardButton>
+          <CardButton className="note-bare-btn" label="No background">
+            <BareGlyph off={false} />
+          </CardButton>
+        </CardBar>
         <div className="frame-body note-body">
           <div className="note-inner card-fill" style={{ ["--h" as string]: "100px" }}>
             <div className="note-rendered rich-text">
@@ -77,22 +71,12 @@ function FormattedTable() {
   return (
     <div className="table-anchor carrier-demo-table is-hover" style={{ width: 420, marginBottom: 56 }}>
       <div className="table-card ctx-active">
-        <div className="table-header" style={{ height: 44 }}>
-          <div className="grip">
-            <span />
-            <span />
-            <span />
-          </div>
-          <span className="table-name">Parts</span>
-          <div className="header-actions">
-            <button type="button" className="icon-btn format-toggle is-on" aria-pressed aria-label="Formatting">
-              <FormatGlyph open />
-            </button>
-            <button className="icon-btn is-remove" aria-label="Delete table">
-              ✕
-            </button>
-          </div>
-        </div>
+        <CardBar kind="table" title="Parts">
+          <CardButton className="format-toggle is-on" aria-pressed label="Formatting">
+            <FormatGlyph open />
+          </CardButton>
+          <CardRemove label="Delete table" />
+        </CardBar>
         <div className="sheet-wrap">
           <div className="sheet" style={{ gridTemplateColumns: "44px repeat(4, 1fr)", gridTemplateRows: "28px repeat(4, 34px)", ["--sheet-w" as string]: "418px", ["--sheet-h" as string]: "164px" }}>
             <div className="corner" style={{ gridColumn: 1, gridRow: 1 }} />
