@@ -178,7 +178,11 @@ test("T3_CLI wins even when it's wrong: the card says it wouldn't start and what
   }
 });
 
-test("no Vision Code on this computer: Run's card lists where it looked and the env vars to set", async () => {
+// (an installed Vision is also looked for at a fixed place outside any home, /Applications or /usr/lib: on a computer
+// that has one there, no environment can make "nowhere", so this one is skipped there and says so)
+const { t3CliCandidates, here } = await import("../src/t3paths.ts");
+const systemVision = t3CliCandidates({ ...here(), env: {}, home: tmpdir() }).find((f) => existsSync(f));
+test("no Vision Code on this computer: Run's card lists where it looked and the env vars to set", { skip: systemVision ? `Vision is installed on this computer at ${systemVision}` : false }, async () => {
   const empty = mkdtempSync(join(tmpdir(), "no-vision-"));
   const names = ["T3_CLI", "T3CODE_HOME", "VISION_CODE_HOME", "HOME", "USERPROFILE", "APPDATA", "LOCALAPPDATA", "ProgramFiles", "SystemDrive", "XDG_DATA_HOME", "PATH"];
   const keep = Object.fromEntries(names.map((k) => [k, process.env[k]]));

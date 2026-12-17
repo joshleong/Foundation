@@ -4,7 +4,8 @@
 import { randomBytes, createHash } from "node:crypto";
 import { existsSync, mkdirSync, statSync, realpathSync } from "node:fs";
 import { join, delimiter, dirname } from "node:path";
-import { freemem, totalmem, availableParallelism } from "node:os";
+import { totalmem, availableParallelism } from "node:os";
+import { availableMemory } from "./hostmem.ts";
 import { createServer, connect, type Server, type Socket } from "node:net";
 import type { WebSocket } from "ws";
 import { boardMaps, logActivity, type LocalVmState, type PanelDoc, type UserInfo } from "@foundation/protocol";
@@ -62,7 +63,7 @@ export function vmTools() {
 }
 export function vmHost() {
   const tools = vmTools();
-  return { available: Boolean(tools.qemu && tools.image), platform: process.platform, maxMemoryMB: Math.max(512, Math.min(16384, Math.floor(totalmem() / 2 / 1048576))), freeMemoryMB: Math.floor(freemem() / 1048576), maxCpus: Math.min(16, availableParallelism()), note: tools.qemu && tools.image ? "Native QEMU; no WSL or Docker required" : "Install QEMU on the Foundation server's computer, or set FOUNDATION_QEMU and FOUNDATION_QEMU_IMG to its installed executables. Restart the server after installing." };
+  return { available: Boolean(tools.qemu && tools.image), platform: process.platform, maxMemoryMB: Math.max(512, Math.min(16384, Math.floor(totalmem() / 2 / 1048576))), freeMemoryMB: Math.floor(availableMemory() / 1048576), maxCpus: Math.min(16, availableParallelism()), note: tools.qemu && tools.image ? "Native QEMU; no WSL or Docker required" : "Install QEMU on the Foundation server's computer, or set FOUNDATION_QEMU and FOUNDATION_QEMU_IMG to its installed executables. Restart the server after installing." };
 }
 function card(board: string, panel: string): PanelDoc {
   const p = boardMaps(getBoard(board).doc).objects.get(panel);
@@ -160,7 +161,7 @@ async function start(r: Row) {
   const tools = vmTools();
   if (!tools.qemu || !tools.image) throw new HttpError(503, vmHost().note);
   const s: Settings = JSON.parse(r.settings), iso = isoOf(r);
-  if (s.memoryMB * 1048576 > freemem() - 512 * 1048576) throw new HttpError(409, "Not enough available host memory. Close other VMs/apps or configure a smaller VM.");
+  if (s.memoryMB * 1048576 > availableMemory() - 512 * 1048576) throw new HttpError(409, "Not enough available host memory. Close other VMs/apps or configure a smaller VM.");
   publish(r, "starting", "Preparing the VM disk");
   mkdirSync(join(root(), r.id), { recursive: true });
   const disk = diskOf(r);
