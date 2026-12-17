@@ -47,8 +47,8 @@ export function SectionTimelineBar({ tl, still = false }: { tl: Timeline; still?
           {tl.sliceWhy}
         </p>
       )}
-      {tl.saved && !tl.slice?.events.length && tl.slice && <p className="tl-state">No saved Huddles in this range.</p>}
-      {tl.slice && (!tl.saved || !!tl.slice.events.length) && <Lanes tl={selection.view} rows={2} names={false} axis={false} seek={seek} label={`Time in ${title}`} />}
+      {tl.huddlesOnly && !tl.slice?.events.length && tl.slice && <p className="tl-state">No saved Huddles in this range.</p>}
+      {tl.slice && (!tl.huddlesOnly || !!tl.slice.events.length) && <Lanes tl={selection.view} rows={2} names={false} axis={false} seek={seek} label={`Time in ${title}`} />}
       {!FLOWFORM && tl.slice && <SectionMeeting tl={selection.view} still={still} />}
       {tl.childName && tl.head.t !== null && <p className="tl-state is-quiet">Its cards stay as they are here: open the grid to see it as it was.</p>}
     </div>

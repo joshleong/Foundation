@@ -72,8 +72,8 @@ export function Moment({ tl, seek, filter = "", compact = false, onReplay }: { t
   const [limit, setLimit] = useState(12);
   useEffect(() => setLimit(12), [filter, tl.head, tl.range]);
   // Saved history already holds at most 30 sessions overlapping the range. Narrow bands hide paging controls.
-  const m = useMemo(() => momentAround(events, t, tl.saved || filter ? Infinity : window, now, tl.saved ? Infinity : limit),
-    [events, t, window, now, filter, limit, tl.saved]);
+  const m = useMemo(() => momentAround(events, t, tl.huddlesOnly || filter ? Infinity : window, now, tl.huddlesOnly ? Infinity : limit),
+    [events, t, window, now, filter, limit, tl.huddlesOnly]);
   const activity = useMemo(() => {
     if (m.said.length || m.notes.length) return [];
     return aroundPlayhead(events, t).filter(e => {
@@ -99,12 +99,12 @@ export function Moment({ tl, seek, filter = "", compact = false, onReplay }: { t
   return (
     <section className={`tl-moment${compact ? " is-compact" : ""}${hasMeeting ? " has-meeting" : ""}`} aria-label="Around this moment" data-tl-moment={tl.key}>
       <header className="tl-moment-head">
-        <span className="tl-eyebrow">{tl.saved ? "Saved Huddles" : tl.head.t === null ? "Lately" : "Around then"}</span>
+        <span className="tl-eyebrow">{tl.huddlesOnly ? "Saved Huddles" : tl.head.t === null ? "Lately" : "Around then"}</span>
         <span className="tl-moment-when">{whenWords(tl.head.t)}</span>
       </header>
       <div ref={list} className="tl-moment-list wheel-own">
         {tl.sliceState === "loading" && !tl.slice && <p className="tl-quiet">Reading what was said…</p>}
-        {tl.slice && !tl.saved && nothing && <p className="tl-quiet">No activity within {spanWords(window)} of this moment.</p>}
+        {tl.slice && !tl.huddlesOnly && nothing && <p className="tl-quiet">No activity within {spanWords(window)} of this moment.</p>}
         {m.earlier && <button type="button" className="tl-more" onClick={() => setLimit(n => n + 12)}>Show earlier activity</button>}
         {activity.map(e => (
           <button key={e.id} type="button" className={`tl-said${e.id === nearest ? " is-now" : ""}`}

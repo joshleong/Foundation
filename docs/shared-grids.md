@@ -8,26 +8,29 @@ whoever builds on it next: what it is, how a client connects, where to plug in, 
 advertises shared grids, live Grid huddles and `gridCouncil: "roster"`. Use Foundation
 [v0.3.173](https://github.com/joshleong/Foundation/releases/tag/v0.3.173) or later to edit the roster.
 
+**Shared Grid sync (2026-12-17, #404).** The server keeps Grid edits for replay. The client reconciles offline
+edits against the server copy. An admin can bring in a Grid with its retained history and referenced
+files. Check the destination's capabilities before relying on any of these changes on a deployed server.
+
 ## What it is
 
 ```
-the Foundation app (bearer) ──▶ https://foundation-chatserver.vercel.app      apps/chatserver
+the Foundation app (bearer) ──▶ chosen shared server                          apps/chatserver
                                    ├─ /auth/*            sign in (Google; the app's device-style flow)
-                                   ├─ /api/boards…       the list, a new grid, rename, roles, epoch, presence
+                                   ├─ /api/boards…       list, create, rename, roles, epoch, presence, history
                                    ├─ /sync/:board       the grid's live socket (y-protocols, as Foundation's)
-                                   ├─ /api/files, /files a grid's files (4 MB each), ChatForm's files
+                                   ├─ /api/files, /files a grid's files (4 MiB each), ChatForm's files
                                    ├─ /api/chat…, /chat  ChatForm, as before
                                    ▼
                                  Postgres: grid_boards (one merged Yjs copy per grid), grid_updates (the log since),
-                                           grid_roles, grid_members, grid_online
+                                           grid_roles, grid_members, grid_online, grid_history, chat_files
 ```
 
-The wire is the Node server's own (`apps/server/src/boards.ts`, `apps/client/src/sync/board.ts`), so the app needs
-no second transport: point its **Foundation server** at this address and it lists, opens and edits grids as on any
-Foundation server. With the two addresses the same, ChatForm rides the same sign-in (`chat/server.ts`).
+The app uses the same sync protocol as the Node server (`apps/server/src/boards.ts`,
+`apps/client/src/sync/board.ts`). When Foundation and ChatForm use the same address, they share a sign-in.
 
-It is **not a port of Foundation's server**. Everything a grid's server does beyond keeping and syncing the
-document stays on Foundation's own server (the list is under "What it does not do").
+The shared server keeps the Grid, access rules, files and edit history in Postgres. A full Foundation
+server also runs the tools and services listed under [What it does not do](#what-it-does-not-do).
 
 ## How a client connects
 
@@ -36,19 +39,20 @@ document stays on Foundation's own server (the list is under "What it does not d
    opens `url`, signs in with Google and presses **This is me** on this server's page if the code matches;
    `POST /auth/flowform/poll` with the poll secret as the bearer → `{ status: "ok", user, session }`. The session
    is the bearer from then on; it never goes in a URL. A local test server takes `POST /auth/dev` instead.
-3. `GET /api/capabilities` → `{ hosted: true, grids: "sync", agents: false, search: false, timeline: false,
-   tools: false, local: { …all false } }`. `grids: "sync"` is how a client knows this is a share-only server
-   (`apps/client/src/lib/capabilities.ts`).
+3. `GET /api/capabilities` identifies the shared server by `grids: "sync"`. In this checkout
+   `timeline: true` enables [Grid replay](timeline.md#shared-grid-history), `gridHuddleHistory` enables
+   saved reviews, and `gridImportHistory` and `gridImportMedia` enable their respective import formats.
 4. `GET /api/boards` → `{ boards: [{ id, name, kind, folder, parent, theme, updated_at, role }] }`. The company's
    grid, `company` ("Form Industries"), is always there.
-5. Open a grid: `GET /api/boards/:id/epoch`, then `POST /api/ws-ticket { path: "/sync/<id>" }` and a WebSocket to
-   `/sync/<id>?ticket=…&epoch=<the epoch this device holds, or empty>`. Binary frames, lib0-encoded:
-   - `[0, 0, stateVector]` sync step 1, `[0, 1, update]` step 2, `[0, 2, update]` an update;
-   - `[1, awarenessUpdate]` cursors and names.
-   The server sends its step 1 and the cursors it knows; it answers a client's step 1 with step 2. Close codes:
-   `4001` this person's role changed, or who the grid is for, or it was archived (reconnect; the copy is kept),
-   `4002` the grid was made again (set the device's copy aside), `1011` the server could not read the grid or
-   keep a change (reconnect; the next handshake hands over what the server lacks).
+5. When opening a cached Grid the client checks `GET /api/boards/:id/epoch`. A bearer client gets
+   a ticket from `POST /api/ws-ticket { path: "/sync/<id>" }` and opens
+   `/sync/<id>?ticket=…&epoch=<the epoch this device holds, or empty>`. The socket uses lib0 binary frames.
+   - `[0, 0, stateVector]` requests the missing changes. `[0, 1, update]` answers it. `[0, 2, update]` sends a change.
+   - `[1, awarenessUpdate]` carries cursors and names.
+   - `[2, time]` prompts a fresh timeline read.
+
+   On close, `4001` means access changed or the Grid was archived. `4002` means a different epoch,
+   so the client sets the device's copy aside. `1011` means the server could not read or save a change.
 6. A file: `POST /api/files?board=<grid>&name=<name>` with the raw bytes → `{ file: { id, url, … } }`; `GET /files/:id`.
 
 `apps/chatserver/tests/grids.mjs` is a complete client in 150 lines of the app's own libraries; start there.
@@ -86,27 +90,23 @@ Each is tested in `apps/chatserver/tests/grids.rs` (real HTTP and sockets, two i
   again changes nothing), read as untrusted (it must be a Yjs update with at least one section), and never over
   a grid that exists, archived or not. One exception: the `company` grid exactly as this server made it, with
   nothing ever written to it, gives way. Nothing is deleted: a grid is archived, and uploads are kept.
-- **A grid can be read out whole** (`GET /api/boards/:id/export`, anyone who can see it; it is what the socket
-  hands them): one Yjs update. Applied to the copy the grid came from, the two merge as two windows do.
+- **Export** gives anyone who can see the Grid its current document as one Yjs update
+  (`GET /api/boards/:id/export`). File bytes, history and roles are separate.
 - **A grid is archived, never deleted** (`POST /api/boards/:id/archive { confirm: true }`, `/restore`,
   `GET /api/grids/archived`, as `gridarchive.ts`): its row, document and files are kept, its windows close, and
-  it comes back as the same grid. The windows close with `4001`, never the reset code: a reset tells the app to
-  delete the device's copy, and a device that held the grid while it was away joins it again with what it never
-  got to send. Nothing is written into an archived grid. The company's grid is not archived.
+  it comes back with the same epoch and history. The windows close with `4001`. Editors can reconnect
+  after restore. Nothing is written into an archived Grid. The company's Grid cannot be archived.
 - **What only a server writes is not a socket's to change** (the Node rule, `boards.ts` `SERVER_MAPS`: who put a
   card on the grid, who is in a huddle, what an agent asked to run, and the rest), nor is which grid this is
   (`meta.epoch`). The Yjs wire has no per-map permissions, so a writer's change to one is put back in the same
   transaction, and everyone, the sender included, gets the correction; the rest of what they wrote stays. Writes
   to one grid go one at a time (its row is locked), so the check is against the grid exactly as it stands. This
-  server writes none of those maps itself: what a grid brought with it stays as it came.
+  server maintains the Huddle roster and Council seats.
 - **A grid is read from one moment**: its merged copy and its log come in one statement, so a fold of the log
   into the copy between two reads cannot leave a window, or an export, short of the rows being folded.
 - **A change that wasn't kept is never passed over**: if the server cannot keep an update, or cannot read the
   grid a window asks for, the socket closes with `1011` and its close frame goes out before the socket ends. The
-  app then shows the grid as not connected with changes waiting, and its next handshake sends what is missing.
-  What is left as it is on Foundation's own server: the app marks its waiting changes as sent when it answers the
-  server's step 1, before the server has stored them, so a line that drops in that instant shows nothing waiting
-  until the next handshake (which still sends them: they are in the device's copy).
+  app retries through the [offline reconnect](#on-a-device-offline-copies) path.
 - **Only an admin sets a person's role on a grid**; that person's sockets close and come back under it.
 - What isn't a Yjs update is never stored; a bad row in the log costs only itself.
 - **Who is on a restricted grid is told only to its people** (`whereabouts.rs`): who-is-where goes to each person
@@ -148,12 +148,13 @@ The plan for the server as a whole (portable core, what it lacks, production's b
 
 | To do this | Look here |
 |---|---|
-| A new grid route | `apps/chatserver/src/grids.rs`, routed in `src/lib.rs`. Every route asks `seen_board` first (it is the restricted-grid rule) and `require_writer` before a change |
+| A new grid route | `apps/chatserver/src/grids.rs`, routed in `src/lib.rs`. Check visibility with `seen_board` or `visible_on` inside the transaction. Check write access before a change. |
 | Something that must reach every instance's sockets | `hub::publish(&st, json!({ "t": "grid-…", "board": id, … }))`; handle it in `grids::deliver`. A payload must stay under Postgres's 8000 bytes: send an id and read the row |
 | Server-written parts of a grid | See `src/council.rs` for a server edit under the grid row lock. Use the board schema in `packages/protocol`. |
-| Meetings and video | Unchanged by this: signalling is `src/meet.rs` and the chat socket (`src/ws.rs`), media is WebRTC between browsers. A grid's socket carries only the document and cursors |
+| Grid replay | `src/grid_history.rs` records each committed edit. See [the timeline](timeline.md#shared-grid-history). |
+| Meetings and video | Grid Huddles use `src/huddles.rs`. Media travels over WebRTC between browsers. |
 | The app's side | `apps/client/src/server/model.ts` (`TEAM_SERVER`, first in the Company servers list), `lib/capabilities.ts` (`grids: "sync"`), `today/Today.tsx` and `server/ServerAbout.tsx` (what the app says on a share-only server) |
-| A grid from a computer onto the server | `scripts/seed-chatserver.mjs` |
+| A grid from a computer onto the server | `scripts/seed-chatserver.mjs`, `scripts/grid-history.mjs`, `scripts/grid-media.mjs` and `apps/chatserver/src/grid_media.rs` |
 | Tests | `cargo test` in `apps/chatserver` (needs the Postgres in its README); against a local server, `node apps/chatserver/tests/grids.mjs` (the app's own yjs) and `node apps/chatserver/tests/seed.mjs` (the seed script, on made-up data) |
 
 ## Shared councils
@@ -185,20 +186,20 @@ the design page and capture day and night screenshots using synthetic data.
 
 ## What it does not do
 
-A grid here is the document and the people on it. These stay on Foundation's own server, and the app says so
-where it matters (Today, the server panel):
+The shared server has these limits.
 
 - **Agent runs, the Shiba, tools and MCP, jobs.** Council seats share identities and roles. A model,
   its credentials and its conversations stay on the computer running it.
-- **Search, full document history, note pages, the plan board and kept grids.** Today lists active Grids. The shared timeline plays saved Huddle notes. The document log is folded into one copy.
+- **Grid search, note pages, the plan board and kept grids** need a full Foundation server. Its timeline
+  also has agent, chat and pointer history beyond the shared Grid's edit history and saved Huddles.
 - **Machines, terminals, the built-in browser, hosted apps, Places, T3, Slack and other
   bridges.** Cards for these show as they would on a server that has them turned off.
 - **Grid huddles** support live audio, video, screen sharing, portal movement and live notes. See
   [two desktops on the shared server](grid-meetings.md#two-desktops-on-the-shared-server). Private meetings,
-  ChatForm channel huddles, media recording and general Grid tools require the full Foundation server. Shared Council members can create notes and review checklists through the local companion.
+  ChatForm channel huddles, server-side call recording and general Grid tools require the full Foundation server. Shared Council members can create notes and review checklists through the local companion.
 - **Who placed a card** is not recorded. The server updates live huddles and council seats. Other server-owned maps
   such as a machine's asks are preserved without updates.
-- **Files**: 4 MB each, in Postgres. Most video and CAD is too big. A grid brought in arrives without its files.
+- **Files** are limited to 4 MiB each in Postgres, including files brought in with a Grid.
 - **Pages and apps as tabs, sub-grid cards**: a new space here is a grid or a presentation. Filing a grid inside
   another sets its parent; the card that stands for it on the parent is not drawn by this server.
 - **A browser on its own**: the server serves no Foundation page. People use the desktop app.
@@ -206,23 +207,37 @@ where it matters (Today, the server panel):
 
 Limits that come from Vercel and Postgres:
 
-- A socket closes at the function's time limit (300 s on Hobby, up to 800 s on Pro). The app reconnects within a
-  second and the handshake sends each side what the other lacks; an edit made in the gap is not lost.
+- A socket closes at the function's time limit (300 s on Hobby, up to 800 s on Pro). The app retries with
+  increasing delays and checks access again before sending pending work.
 - Every edit is a database write and a notification, and every cursor move a notification. Fine for a team; a
   grid many people drag on at once will be slower than on a server that holds the grid in memory.
 - A grid is read whole from Postgres when a window opens it. Grids of a few megabytes are fine; a very large one
-  is slow to open, and one over 3 MB cannot be brought in over HTTP.
+  is slow to open, and one over 3 MiB cannot be brought in over HTTP.
 
 The local council checks use dev login. They do not cover Vercel WebSockets under load, the packaged
 desktop app or Google sign-in end to end.
 
 ## On a device: offline copies
 
-The app keeps a copy of each grid it opens and a mark for edits waiting to go up. They were named by the grid's
-id alone, and every server has a `company` grid. Now a copy is its server's and its account's own
-(`apps/client/src/sync/copyKey.ts`): on the server the app was built for the name is unchanged, so nobody's
-existing copy or waiting edit is orphaned; on a server a person chose it carries that server and the account.
-Signing out still forgets them all.
+The server holds the shared copy. IndexedDB keeps a working copy and the original values of records edited
+offline, keyed by server, account and Grid, including on the built-in server. Earlier copies named by Grid
+ID alone have no verified owner and stay separate. A different Grid version (`epoch`) also gets a separate
+copy. Sign-out or clearing site data can lose unsent work.
+
+On reconnect the client rechecks the signed-in account and Grid role. Only an editor of that same Grid
+and epoch can send pending work. The client reads the server document first, then compares it with the
+original and edited records (`apps/client/src/sync/reconnect.ts`).
+
+- An offline rename and a teammate's resize can both survive. For two edits to the same field, a
+  deletion on the server, or conflicting moves, the server wins. A card's position and its section
+  move together. Yjs merges note text and shared cell maps.
+- The waiting mark clears after the server's reply includes the reconciled update and its deletions.
+  Older pending copies without original values cannot reliably merge independent fields.
+
+For local browser checks use a disposable Rust server with dev login for `@normal.dev` and its CORS
+allowlist set to the Vite origin. Set `CHATFORM_PORT` and `FOUNDATION_CLIENT_PORT`, then run
+`node apps/chatserver/tests/grid-reconnect.mjs` and `node apps/chatserver/tests/grid-history.mjs`
+from the repository root. `GRID_HISTORY_SHOTS` chooses a folder for synthetic screenshots.
 
 ## Moving a grid here, and back
 
@@ -233,23 +248,34 @@ run on a real grid or against the live server, and must not be until the list un
   consistent snapshot with SQLite's `vacuum into` on a read-only connection (everything committed, the `-wal`
   included; nothing of a transaction in flight), checks it whole, and reads that. The server there may be
   running. Its rows and its files are never written (tested while another process writes, with the WAL held).
-- **Destination**: the server named by `--to` (there is no default), as the grid id `--as` (default: the same
-  id). It makes a new grid there or is refused; it never writes over one.
-- **What goes**: the grid's document (sections, cards, notes, wires, tables), its identity (epoch), who it is
-  restricted to and who only reads it. **What doesn't**: its files (cards that show one will show it missing),
-  agents' conversations, the timeline and history, huddles, who placed a card. Over 3 MB is refused.
+- **Destination** is the server named by `--to`. The script keeps the Grid ID unless given `--as`.
+  Only the untouched `company` placeholder can give way to an import. Repeating a completed request
+  leaves the imported Grid unchanged.
+- **What goes** includes the document, epoch, membership and viewer restrictions, the retained Grid
+  history and files referenced by the current Grid or that history. The script checks structured
+  references such as media cards, file panels, table images and voice notes. A pasted URL gives no access.
+  Unfinished uploads, missing or archived files, files belonging to another Grid and failed size or SHA-256
+  checks stop the transfer.
+- **What stays behind** includes local Huddle recordings, private meeting data, chat and agent
+  conversations, cursor samples and the local timeline event log. Grid members can read past Grid
+  content, including removed cards. Review that history as well as the current Grid before sending.
+- **Limits** are 3 MiB for the current Yjs document, 3 MiB and 10,000 updates for the retained history,
+  and 4 MiB for the complete JSON request including base64 and the file list. Each file travels separately
+  and must fit in 4 MiB. The server allows 32 MiB of generated checkpoints per import. An oversized
+  transfer stops with an error.
 - **Who**: an admin of the destination, signed in for that run with Google as the app does. The session is held
   in memory and signed out at the end; nothing is written to disk but `--keep`.
-- **Before sending**: without `--confirm` it prints what would go and sends nothing. `--keep <file>` writes
-  exactly what is sent.
+- **Preview** without `--confirm` checks the source and prints sizes and counts locally. `--keep <file>`
+  writes just the current Yjs document. With `--confirm` the script checks the destination's import
+  capabilities before uploading. Files stay private until the Grid, roles, history and files commit together.
 - **After**: the source is untouched and still works. It is now a second copy: edits on one do not reach the
   other. People must be told which one to use.
-- **Back out before anyone has written there**: archive the grid there (nothing is deleted; it can be restored).
-  The `company` grid cannot be archived, so a first run goes in under a trial id.
-- **Back out after people have written there**: `--back <file> --to <server> --board <id>` reads the grid out
-  (read-only). Applied to the copy at home it merges with nothing lost on either side: tested at the document
-  level, in Rust and with the app's own yjs. **The last step, putting that file into a running Foundation
-  server, is not built or tested**, and files added there after the move, and roles set there, do not come back.
+- **Use a separate test server for a trial.** `--as` changes the destination Grid ID. File IDs stay
+  the same and cannot be claimed by a second Grid on that server, even after archive. The `company`
+  Grid cannot be archived.
+- **Reading back** with `--back <file> --to <server> --board <id>` saves only the current Yjs document.
+  A same-epoch copy can merge it at the document level. There is no tested way to apply it to a running
+  Foundation server. Files, roles and history do not come back.
 
 ### Blocked until
 
@@ -275,17 +301,14 @@ For a new deployment, follow these steps in order.
    panel, on one grid for longer than one time limit (over five minutes), editing throughout, then a third
    opening it fresh; every edit must be on all three. A preview's database, its sign-in (a Google client that
    allows its address), its CORS origin and its protection settings are a person's to set.
-1. **Deploy the server.** Server changes on `main` deploy to the team’s Vercel project. [Desktop-only changes](../apps/chatserver/README.md#keeping-a-huddle-live-during-releases) can leave the current server running. For environment changes, use *Redeploy* on the active server build. On the first start with a new schema the server adds its new tables (`grid_boards`, `grid_updates`, `grid_roles`, `grid_members`, `grid_online`) and
-   one column (`chat_files.board_id`); nothing existing is changed.
+1. **Deploy the server.** Server changes on `main` deploy to the team’s Vercel project. [Desktop-only changes](../apps/chatserver/README.md#keeping-a-huddle-live-during-releases) can leave the current server running. For environment changes, use *Redeploy* on the active server build. This checkout adds `grid_history` and `grid_import_media` at startup.
 2. **Check it**: `https://foundation-chatserver.vercel.app/api/health` says `"serves": ["chat", "grids"]`, and
-   `/api/capabilities` answers.
+   `/api/capabilities` reports `timeline`, `gridImportMedia` and `gridImportHistory` as true.
 3. **Settings on Vercel**: none new. It uses the Google client, allowlist, admins and CORS origin
    (`http://localhost:31440`, the app's window) that ChatForm already uses there.
 4. **Bring the Form Industries grid in** (only once "Blocked until" above is done), once, from the computer that holds the real one, as an admin:
    `node scripts/seed-chatserver.mjs --from <data folder> --to <the server>` to see what would go, then the same
-   with `--confirm`. Bring it in under a trial id first (`--as form-industries-trial`): that one can be archived
-   if it looks wrong, and the company's own grid cannot. The script reads a temporary copy of the computer's
-   database and changes nothing on that computer.
+   with `--confirm`. Run the trial on an isolated server with its own database first.
 5. **Everyone**: update the app, open the server panel (the pill beside Settings), **Company servers → Form
    Industries → Use**, and sign in with Google. Their own computer's grids stay on their computer's server; switch
    back with the same panel.

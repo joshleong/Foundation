@@ -108,6 +108,16 @@
   ],
   "cards": [
     {
+      "id": "shared-grid-source",
+      "title": "Keep shared Grids, their media and their timeline on the server",
+      "kind": "plan",
+      "milestone": "hosted",
+      "area": "grid",
+      "status": "review",
+      "body": "Use the shared server as the source of truth. Keep offline edits on the device and merge independent changes on reconnect. Preserve referenced media and Grid history when transferring a local Grid. Keep private recordings on their devices. Check with two people and a fresh browser.",
+      "issue": 404
+    },
+    {
       "id": "development-checkout",
       "title": "Continue work from a fresh copy of main",
       "kind": "plan",

@@ -22,13 +22,13 @@
 //   and whoever could only read it here only reads it there. Nobody gains anything by the move.
 // - The grid keeps its identity (its epoch), so a device that already holds it goes on with it.
 // - To undo: archive the grid there (the app's side menu, or POST /api/boards/<id>/archive). Archiving deletes
-//   nothing and it can be restored. The company's own grid ("company") can't be archived, so try a grid there
-//   under another id first (--as form-industries-trial) and bring it in as "company" once it has been looked at.
+//   nothing and it can be restored. The company's own grid ("company") can't be archived. Try a separate
+//   test server first: --as changes the Grid ID, but files keep their original IDs on this server.
 // - --back <file> --to <server> --board <id> is the other direction and only reads: it writes the grid as the
 //   shared server holds it now to a file here (see below).
-// - --keep <file> also writes exactly what is sent (the grid as one Yjs update) to a file on this computer.
-// - Not carried: files (pictures and CAD on the grid stay on this computer's server: their cards will show as
-//   missing there), agents' conversations, the timeline and history. A grid over 3 MB is refused by the server.
+// - --keep <file> writes the current Grid as one Yjs update, without history or file bytes.
+// - Carries the Grid's recorded history and its referenced files (4 MB each). A Grid over 3 MB, or an import
+//   body over 4 MB with history and metadata, needs a full Foundation server. Chat stays on its own server.
 import { createHash } from "node:crypto";
 import { existsSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -36,6 +36,8 @@ import { join, resolve } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { setTimeout as pause } from "node:timers/promises";
 import * as Y from "yjs";
+import { gridHistory } from "./grid-history.mjs";
+import { gridFiles, verifiedBytes } from "./grid-media.mjs";
 
 const args = process.argv.slice(2);
 const arg = (n) => (args.includes(n) ? args[args.indexOf(n) + 1] : undefined);
@@ -117,8 +119,13 @@ if (!from) {
   console.error("Say where from: --from <data folder> (see the top of this file).");
   process.exit(2);
 }
-if (as !== undefined && !/^[a-z0-9][a-z0-9_-]{0,79}$/.test(as)) {
+if (as !== undefined && !/^[a-z0-9][a-z0-9_-]{0,63}$/.test(as)) {
   console.error("--as: a short id (lowercase letters, digits, - and _).");
+  process.exit(2);
+}
+const targetId = as ?? board;
+if (board === "chat" || targetId === "chat" || !/^[A-Za-z0-9_-]{1,64}$/.test(targetId)) {
+  console.error("Name a Grid with a valid destination ID.");
   process.exit(2);
 }
 const file = join(resolve(from), "foundation.db");
@@ -133,7 +140,11 @@ if (!existsSync(file)) {
 // The source is never written: its tables, rows and main file stay as they are (SQLite may leave its own empty
 // -wal/-shm side files beside a database nobody else has open).
 const scratch = mkdtempSync(join(tmpdir(), "foundation-seed-"));
-process.on("exit", () => rmSync(scratch, { recursive: true, force: true }));
+let db;
+process.on("exit", () => {
+  if (db?.isOpen) db.close();
+  rmSync(scratch, { recursive: true, force: true });
+});
 const snap = join(scratch, "snapshot.db");
 try {
   const live = new DatabaseSync(file, { readOnly: true });
@@ -147,7 +158,7 @@ try {
   console.error(`Couldn't take a snapshot of that database: ${e.message}`);
   process.exit(1);
 }
-const db = new DatabaseSync(snap, { readOnly: true });
+db = new DatabaseSync(snap, { readOnly: true });
 if (Object.values(db.prepare("pragma integrity_check").get() ?? {})[0] !== "ok") {
   console.error("The snapshot of that database failed its integrity check. Nothing was sent.");
   process.exit(1);
@@ -179,12 +190,9 @@ const viewers = db
   )
   .all(board, board)
   .map((v) => v.email);
-db.close();
-
 const sections = doc.getMap("sections").size;
 const cards = doc.getMap("objects").size;
 const epoch = doc.getMap("meta").get("epoch");
-const targetId = as ?? board;
 console.log(`${row.name} (${board}): ${sections} section${sections === 1 ? "" : "s"}, ${cards} card${cards === 1 ? "" : "s"}, ${(update.length / 1024).toFixed(0)} KB`);
 console.log(members.length ? `Restricted here to ${members.length} ${members.length === 1 ? "person" : "people"}: it stays restricted to them there.` : "Open to everyone signed in here: it will be open to everyone signed in there.");
 console.log(`As of ${new Date().toISOString()} (a snapshot: anything written to it here after this is not in it).`);
@@ -194,44 +202,88 @@ if (update.length > LIMIT) {
   console.error(`That is over the ${LIMIT / 1024 / 1024} MB a grid brought in this way may be. It needs a Foundation server of its own (docs/hosting.md).`);
   process.exit(1);
 }
+let history, files;
+try {
+  const refs = gridFiles(doc);
+  history = gridHistory(db, board, doc, refs.watch);
+  files = refs.verify(db, resolve(from), board);
+} catch (error) {
+  console.error(error.message, error.message.includes("Nothing sent.") ? "" : "Nothing sent.");
+} finally {
+  db.close();
+}
+if (!files) process.exit(1);
+const media = files.map(({ id, sha256 }) => ({ id, sha256 }));
+const total = files.reduce((sum, file) => sum + file.size, 0);
+console.log(`${files.length} linked file${files.length === 1 ? "" : "s"} (${total} bytes), verified locally.`);
+console.log(history ? `History begins ${new Date(history.at).toISOString()} with ${history.updates.length} subsequent updates.` : "No recorded history.");
+if (files.length && as) console.log("File IDs stay the same. A trial under another Grid ID needs a separate server.");
+
+// Edits keep the epoch. Give only the same transfer the same request ID, including
+// the separately staged file metadata. The new prefix cannot match a prior
+// document-only import keyed just by destination and epoch.
+const transfer = {
+  id: targetId, name: row.name, kind: row.kind === "deck" ? "deck" : "grid", update: Buffer.from(update).toString("base64"),
+  members: members.sort(), viewers: viewers.sort(), history, media: history || media.length ? media : undefined,
+};
+const metadata = files.map(({ id, name, mime }) => [id, name, mime]);
+const request_id = "seed-v2-" + createHash("sha256").update(JSON.stringify([to, transfer, metadata])).digest("hex");
+const payload = { ...transfer, request_id };
+// Count the actual wire representation including base64 before contacting the server.
+const size = Buffer.byteLength(JSON.stringify(payload));
+console.log(`Grid, history and file list together use ${size} bytes of the 4 MB request limit.`);
+if (size > 4 * 1024 * 1024) {
+  console.error("The Grid, history and file list exceed the 4 MB request limit. Use a full Foundation server. Nothing sent.");
+  process.exit(1);
+}
 if (keep) {
   writeFileSync(resolve(keep), update, { flag: "wx" }); // never over a file that is there
-  console.log(`Kept what is sent in ${resolve(keep)}.`);
+  console.log(`Saved the current Grid document (Yjs) to ${resolve(keep)}. This copy excludes history and linked files.`);
 }
 if (!confirm) {
   console.log("Nothing sent. Run it again with --confirm to bring it in.");
   process.exit(0);
 }
 
-async function call(path, { token, body } = {}) {
+async function call(path, { token, body, mime } = {}) {
   const res = await fetch(to + path, {
     method: body === undefined && !path.startsWith("/auth/") ? "GET" : "POST",
     redirect: "error",
-    headers: { ...(body !== undefined && { "content-type": "application/json" }), ...(token && { authorization: `Bearer ${token}` }) },
-    body: body === undefined ? undefined : JSON.stringify(body),
+    headers: { ...(body !== undefined && { "content-type": mime ?? "application/json" }), ...(token && { authorization: `Bearer ${token}` }) },
+    body: Buffer.isBuffer(body) ? body : JSON.stringify(body),
   });
   return { status: res.status, data: await res.json().catch(() => ({})) };
 }
 
-const session = await signIn();
-
-// the same grid, sent the same way, is the same request: a second run changes nothing
-const request_id = "seed-" + createHash("sha256").update(`${to}\n${targetId}\n${epoch ?? ""}`).digest("hex").slice(0, 32);
-const sent = await call("/api/boards/import", {
-  token: session,
-  body: { id: targetId, name: row.name, kind: row.kind === "deck" ? "deck" : "grid", update: Buffer.from(update).toString("base64"), members, viewers, request_id },
-});
-if (sent.status !== 200) {
-  await call("/auth/logout", { token: session, body: {} });
-  console.error(`Not brought in (${sent.status}): ${sent.data.error ?? "the server refused"}`);
-  process.exit(1);
+let session;
+try {
+  if (history || media.length) {
+    const caps = await call("/api/capabilities");
+    if (caps.status !== 200 || (media.length && caps.data?.gridImportMedia !== true) || (history && caps.data?.gridImportHistory !== true)) {
+      throw new Error("This server cannot import all the linked files or history. Update it first. Nothing sent.");
+    }
+  }
+  session = await signIn();
+  for (const file of files) {
+    const query = new URLSearchParams({ request_id, file_id: file.id, name: file.name, sha256: file.sha256 });
+    const staged = await call(`/api/boards/${encodeURIComponent(targetId)}/import-media?${query}`, {
+      token: session, body: verifiedBytes(resolve(from), file), mime: file.mime || "application/octet-stream",
+    });
+    if (staged.status !== 200 || staged.data.id !== file.id) {
+      throw new Error(`File ${file.id} refused (${staged.status}): ${staged.data.error ?? "the server refused"}. The Grid was not imported.`);
+    }
+  }
+  const sent = await call("/api/boards/import", { token: session, body: payload });
+  if (sent.status !== 200) throw new Error(`Not brought in (${sent.status}): ${sent.data.error ?? "the server refused"}`);
+  const there = await call(`/api/boards/${encodeURIComponent(targetId)}/epoch`, { token: session });
+  if (sent.data.id !== targetId || there.status !== 200 || (epoch && there.data.epoch !== epoch)) {
+    throw new Error(`Brought in, but reading it back didn't match (${there.status}). Look at it in the app before anyone uses it.`);
+  }
+  console.log(sent.data.existing ? `Already there: "${row.name}" was brought in before. Nothing changed.` : `Brought in: "${row.name}" is on ${to}${sent.data.restricted ? ", restricted to its people" : ""}.`);
+  console.log("From now on, work on it there: edits made on this computer's own server don't reach it.");
+} catch (error) {
+  console.error(error.message);
+  process.exitCode = 1;
+} finally {
+  if (session) await call("/auth/logout", { token: session, body: {} }).catch(() => console.error("Could not confirm sign-out."));
 }
-// read it back: the grid there is the one sent
-const there = await call(`/api/boards/${encodeURIComponent(sent.data.id)}/epoch`, { token: session });
-await call("/auth/logout", { token: session, body: {} });
-if (there.status !== 200 || (epoch && there.data.epoch !== epoch)) {
-  console.error(`Brought in, but reading it back didn't match (${there.status}). Look at it in the app before anyone uses it.`);
-  process.exit(1);
-}
-console.log(sent.data.existing ? `Already there: "${row.name}" was brought in before. Nothing changed.` : `Brought in: "${row.name}" is on ${to}${sent.data.restricted ? ", restricted to its people" : ""}.`);
-console.log("From now on, work on it there: edits made on this computer's own server don't reach it.");

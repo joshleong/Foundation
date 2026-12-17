@@ -205,9 +205,11 @@ async fn change(st: &St, headers: &HeaderMap, board: &str, body: &Value, action:
     }
 
     let (doc, _) = read_grid(&mut *tx, board).await?.ok_or_else(|| not_found("No such grid"))?;
+    let capture = crate::grids::history::Capture::begin(&mut tx, board, &doc).await?;
     let (response, bytes) = edit(&doc, &user, place, action)?;
     let mut seq: Option<i64> = None;
     if let Some(bytes) = bytes {
+        capture.commit(&mut tx, board, &doc, Some(&user.id)).await?;
         let now = now_ms();
         seq = Some(
             sqlx::query_scalar("insert into grid_updates(board_id,conn_id,user_id,data,at) values ($1,'',null,$2,$3) returning seq")

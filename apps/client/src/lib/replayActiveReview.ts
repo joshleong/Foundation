@@ -22,7 +22,7 @@ export function openSavedHuddles(board: string) {
   openGrid(board);
   if (activeBoard()?.boardId !== board) return toast(unavailable, "warn");
   closeTimeline(GRID);
-  openGridTimeline();
+  openGridTimeline("huddles");
 }
 
 /** Only Today’s Play button calls this. Keep the request in this window while

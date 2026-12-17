@@ -16,6 +16,8 @@ import { fileURLToPath } from "node:url";
 import { setTimeout as pause } from "node:timers/promises";
 import * as encoding from "lib0/encoding";
 import * as Y from "yjs";
+import { mediaFixture, checkMedia } from "./seed-media.mjs";
+import "./seed-history.mjs";
 
 const base = `http://127.0.0.1:${process.env.CHATFORM_PORT ?? 4420}`;
 const script = resolve(fileURLToPath(import.meta.url), "../../../../scripts/seed-chatserver.mjs");
@@ -62,6 +64,7 @@ db.prepare("insert into board_members values (?, 'u1', 'owner')").run(closed);
 db.prepare("insert into board_members values (?, 'u2', 'viewer')").run(closed);
 db.prepare("insert into board_roles values (?, 'u2', 'viewer')").run(open);
 db.prepare("insert into board_roles values (?, 'u4', 'member')").run(open);
+const media = mediaFixture(db, dir, closed, tag);
 db.close();
 // what the source holds, row by row (read from a throwaway copy, so the check itself opens nothing in place)
 const contents = () => {
@@ -69,7 +72,7 @@ const contents = () => {
   for (const f of readdirSync(dir).filter((f) => f.startsWith("foundation.db"))) copyFileSync(join(dir, f), join(at, f));
   const look = new DatabaseSync(join(at, "foundation.db"));
   const out = createHash("sha256");
-  for (const t of ["boards", "board_updates", "users", "board_roles", "board_members"]) out.update(JSON.stringify(look.prepare(`select * from ${t} order by 1, 2`).all().map((row) => Object.values(row).map((v) => (v instanceof Uint8Array ? Buffer.from(v).toString("hex") : v)))));
+  for (const t of ["boards", "board_updates", "users", "board_roles", "board_members", "files", "timeline_base", "timeline_updates"]) out.update(JSON.stringify(look.prepare(`select * from ${t} order by 1, 2`).all().map((row) => Object.values(row).map((v) => (v instanceof Uint8Array ? Buffer.from(v).toString("hex") : v)))));
   look.close();
   rmSync(at, { recursive: true, force: true });
   return out.digest("hex");
@@ -116,6 +119,7 @@ const kept = join(dir, "sent.bin");
 r = run("--from", dir, "--board", open, "--to", base, "--keep", kept);
 assert.equal(r.code, 0, r.out);
 assert.match(r.out, /1 section, 2 cards/);
+assert.match(r.out, /current Grid document \(Yjs\).*excludes history and linked files/);
 assert.match(r.out, /Nothing sent/);
 assert.ok(!(await listed(boss)).includes(open), "a dry run makes nothing");
 const keptDoc = new Y.Doc();
@@ -142,12 +146,32 @@ assert.equal(r.code, 0);
 assert.match(r.out, /Already there/);
 
 // a restricted grid arrives restricted to the same people
+r = run("--from", dir, "--board", closed, "--to", "http://127.0.0.1:1");
+assert.equal(r.code, 0, "the preview works without a server: " + r.out);
+assert.match(r.out, /7 linked files/);
+assert.match(r.out, /2 subsequent updates/);
+// An older server might ignore fields it doesn't know. Even with --confirm
+// the importer must stop before signing in or uploading a single byte.
+for (const capability of ["gridImportMedia", "gridImportHistory"]) {
+  const stub = `globalThis.fetch = async url => {
+    if (!url.endsWith("/api/capabilities")) throw new Error("Unexpected network operation");
+    return Response.json({ ${capability}: true });
+  };`;
+  const result = spawnSync(process.execPath, ["--no-warnings", "--import", "data:text/javascript," + encodeURIComponent(stub),
+    script, "--from", dir, "--board", closed, "--to", base, "--confirm", "--dev-login", "boss@normal.dev"], { encoding: "utf8" });
+  assert.equal(result.status, 1);
+  assert.match(result.stderr, /cannot import all the linked files or history/);
+}
 r = run("--from", dir, "--board", closed, "--to", base, "--confirm", "--dev-login", "boss@normal.dev");
 assert.equal(r.code, 0, r.out);
 assert.match(r.out, /restricted to its people/);
 assert.ok((await listed(ada)).includes(closed) && (await listed(boss)).includes(closed));
 assert.ok(!(await listed(kai)).includes(closed), "not on an outsider's list");
 assert.equal((await get(kai, `/api/boards/${closed}/epoch`)).status, 404);
+await checkMedia({ media, base, boss, ada, kai, get, closed, tag });
+r = run("--from", dir, "--board", closed, "--to", base, "--confirm", "--dev-login", "boss@normal.dev");
+assert.equal(r.code, 0, r.out);
+assert.match(r.out, /Already there/);
 
 // whoever could only read a grid at home only reads it there, by the same address, and nobody gains anything
 const roleOn = async (email, id) => (await get(await signIn(email), "/api/boards")).data.boards.find((b) => b.id === id)?.role;
@@ -246,6 +270,38 @@ r = run("--from", dir, "--board", walOnly, "--to", base, "--keep", join(dir, "wa
 assert.equal(r.code, 0, r.out);
 assert.match(r.out, /In the WAL .*1 section/);
 assert.deepEqual(raw(), rawBefore, "neither the database nor its WAL is written by the script, with a server holding it open");
+
+// Edits leave a Grid's epoch alone. A changed local copy cannot be mistaken for
+// a retry, even if its destination has the same ID and epoch.
+const retry = (target) => run("--from", dir, "--board", open, "--as", target, "--to", base, "--confirm", "--dev-login", "boss@normal.dev");
+const changed = Y.encodeStateAsUpdate(home);
+server.prepare("insert into board_updates (board_id, update_blob, at) values (?, ?, 300)").run(open, changed);
+r = retry(open);
+assert.equal(r.code, 1, r.out);
+assert.match(r.out, /409/);
+assert.doesNotMatch(r.out, /Already there|Brought in:/);
+assert.ok(!Buffer.from((await exported()).update, "base64").includes("written at home after the move"));
+
+// An older importer sent just the document and used an epoch-only key. A new
+// attempt including history must report the collision instead of claiming success.
+server.prepare("insert into timeline_base values (?, 100, 0, ?)").run(open, sent);
+const legacy = `legacy-${tag}`;
+const oldKey = "seed-" + createHash("sha256").update(`${base}\n${legacy}\nep_${open}`).digest("hex").slice(0, 32);
+const previous = await get(boss, "/api/boards/import", {
+  method: "POST", body: JSON.stringify({ id: legacy, name: "Trial open", request_id: oldKey, update: Buffer.from(changed).toString("base64") }),
+});
+assert.equal(previous.status, 200);
+r = retry(legacy);
+assert.equal(r.code, 1, r.out);
+assert.match(r.out, /409/);
+assert.doesNotMatch(r.out, /Already there|Brought in:/);
+const complete = `complete-${tag}`;
+r = retry(complete);
+assert.equal(r.code, 0, r.out);
+r = retry(complete);
+assert.equal(r.code, 0, r.out);
+assert.match(r.out, /Already there/, "a recovered timeline tail is stable across retries");
+
 // (3) while another process writes: each transaction adds a pair of cards with a pause inside it. A snapshot
 // holds whole pairs only, never half of one, and each later snapshot holds at least what the one before did
 const busy = `busy-${tag}`;
@@ -294,7 +350,7 @@ assert.equal(r.code, 2, "an uncommitted grid is not there to send: " + r.out.sli
 server.exec("rollback");
 server.close();
 // and no session or scratch file is left behind by the script
-assert.ok(readdirSync(dir).every((f) => f.startsWith("foundation.db") || f.endsWith(".bin")));
+assert.ok(readdirSync(dir).every((f) => f.startsWith("foundation.db") || f.endsWith(".bin") || f === "files"));
 assert.equal(readdirSync(tmpdir()).filter((f) => f.startsWith("foundation-seed-")).length, scratchBefore, "its temporary snapshots are removed");
 
 rmSync(dir, { recursive: true, force: true });

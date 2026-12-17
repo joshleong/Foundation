@@ -396,9 +396,11 @@ pub(super) async fn turn(st: &St, seat: &Seat, m: &Value) -> Result<()> {
             .bind(&seat.user.id).fetch_one(&mut *tx).await?);
         let request = requested_card(&task).filter(|_| own_device && !declined_draft(&answer));
         if let Some(request) = request {
+            let capture = crate::grids::history::Capture::begin(&mut tx, &room.board, &doc).await?;
             let Some((id, bytes)) = place_card(&doc, &card, name, &answer, request) else {
                 return Ok(());
             };
+            capture.commit(&mut tx, &room.board, &doc, None).await?;
             seq = Some(sqlx::query_scalar("insert into grid_updates(board_id,conn_id,user_id,data,at) values ($1,'',null,$2,$3) returning seq")
                 .bind(&room.board).bind(bytes).bind(now_ms()).fetch_one(&mut *tx).await?);
             sqlx::query("update grid_boards set written_at=coalesce(written_at,$2),updated_at=$2 where id=$1")

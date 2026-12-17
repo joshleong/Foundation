@@ -3848,7 +3848,7 @@ const NET_STATES: Array<{ label: string; props: Partial<ServerSwitchViewProps> }
   {
     label: "On the team's shared server (Vercel: grids and ChatForm; what it leaves out, in its own words)",
     props: {
-      info: { ...INFO_BASE, kind: "hosted", you: "elsewhere", secure: true, version: "0.1.0", address: "https://foundation-chatserver.vercel.app", data: undefined, startedAt: undefined, network: undefined, canManage: false, people: 4, limits: "This server shares grids, their files (4 MB each) and ChatForm. Today, agents, search, the timeline, note pages and machines need a Foundation server of its own." },
+      info: { ...INFO_BASE, kind: "hosted", you: "elsewhere", secure: true, version: "0.1.0", address: "https://foundation-chatserver.vercel.app", data: undefined, startedAt: undefined, network: undefined, canManage: false, people: 4, limits: "This server shares Grids, live Huddles, saved reviews, Council seats, files (4 MB each) and ChatForm. A local companion runs invited Council members. Grid edits have a shared timeline. Search and machines need a full Foundation server." },
       current: "https://foundation-chatserver.vercel.app",
       network: NET_BASE,
       now: NET_NOW,

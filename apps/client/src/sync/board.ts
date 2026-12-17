@@ -49,8 +49,9 @@ import { ROOT, applyRemote, getState, setSyncHook, type AnyObject, type AppState
 import { workbook } from "../engine/workbook";
 // schema 7: a section's fields this client doesn't draw (legacy, frame, …) survive its rewrites
 import { toSectionDoc } from "./records";
-import { BUILT_SERVER, SERVER, api, openSocket } from "../lib/api";
-import { offlineCopyKey } from "./copyKey";
+import { SERVER, api, openSocket } from "../lib/api";
+import { scopedCopyKey } from "./copyKey";
+import { OfflineChanges, access, aheadOfServer, missingDeletes } from "./reconnect";
 import { toast } from "../state/ui";
 import { FLOWFORM_REMOTE, FlowformRoomLink, tauriOpenRoom, type OpenRoom, type RoomState } from "../flowform/roomBridge";
 import { inDesktopApp } from "../backend/native";
@@ -171,10 +172,10 @@ class BoardSync {
   private link: FlowformRoomLink | null = null;
   private keepLink = false;
 
-  /** which offline copy on this device is this grid's (sync/copyKey.ts): its server's and its account's own */
-  private get copyKey() {
-    return offlineCopyKey(this.boardId, SERVER, BUILT_SERVER, this.user.id);
-  }
+  private copyKey = "";
+  private changes = new OfflineChanges();
+  /** Live edits can follow the upload while we wait for proof of its receipt. */
+  private sending = false;
 
   constructor(
     public boardId: string,
@@ -184,12 +185,20 @@ class BoardSync {
   ) {
     if (this.flowform) this.readOnly = true;
     this.awareness.setLocalState({ user: { name: user.name, color: user.color, email: user.email }, cursor: null, focus: null });
+    const waiting = () => !this.sending || this.ws?.readyState !== WebSocket.OPEN;
+    if (!this.flowform) this.changes.track(this.doc, origin => origin !== this && origin !== this.idb && waiting());
     this.doc.on("update", (update: Uint8Array, origin: unknown) => {
       // a flowform-server board is read-only: nothing is ever sent
       if (this.flowform) return;
       if (origin === this) return; // came from the server
-      if (origin === this.idb) return; // this device's copy, loading: the handshake sends what the server lacks
-      if (this.status !== "live" && !this.pending) this.setPending(true);
+      if (origin === this.idb) return; // this device's copy, loading
+      if (this.readOnly) return;
+      if (waiting()) {
+        if (!this.pending) this.setPending(true);
+        const saved = this.changes.checkpoint(boardMaps(this.doc).meta.get("epoch") as string);
+        if (saved) void this.idb?.set("offline-v1", saved).catch(() => {});
+        return;
+      }
       const enc = encoding.createEncoder();
       encoding.writeVarUint(enc, MSG_SYNC);
       syncProtocol.writeUpdate(enc, update);
@@ -242,12 +251,10 @@ class BoardSync {
     void this.start();
   }
 
-  /** the server's board isn't the one we hold: forget ours (kept and offline copy) and start over from the server */
-  private async setAside() {
+  /** The server reset this board. Leave the old copy and its waiting edits in their own slot. */
+  private setAside() {
     this.closed = true;
-    try {
-      await this.idb?.clearData();
-    } catch { /* already gone */ }
+    this.ws?.close();
     toast("This board was reset on the server, so this device's copy was set aside. Reloading…", "warn");
     setTimeout(() => window.location.reload(), 1200);
   }
@@ -313,29 +320,41 @@ class BoardSync {
 
   private async start() {
     if (this.flowform) return this.startFlowform();
-    const name = `foundation-board:${this.copyKey}`;
+    const origin = SERVER || window.location.origin;
+    const base = scopedCopyKey(this.boardId, origin, this.user.id);
+    this.copyKey = base;
     try {
-      this.pending = localStorage.getItem(`foundation-pending:${this.copyKey}`) === "1";
+      const reset = localStorage.getItem("foundation-epoch:" + base);
+      if (reset) this.copyKey = scopedCopyKey(this.boardId, origin, this.user.id, reset);
     } catch { /* private window */ }
     try {
       // look at this device's copy before it touches the live doc
       const staging = new Y.Doc();
-      const peek = new IndexeddbPersistence(name, staging);
+      const peek = new IndexeddbPersistence("foundation-board:" + this.copyKey, staging);
       await peek.whenSynced;
       const copyEpoch = boardMaps(staging).meta.get("epoch") as string | undefined;
-      const hasCopy = boardMaps(staging).sections.size > 0;
+      const hasCopy = !!copyEpoch || boardMaps(staging).sections.size > 0;
       await peek.destroy();
       staging.destroy();
-      const serverEpoch = await fetchEpoch(this.boardId);
+      const serverEpoch = hasCopy ? await fetchEpoch(this.boardId) : null;
       if (this.closed) return;
       if (hasCopy && serverEpoch && copyEpoch !== serverEpoch) {
         // the server's board was made again since this copy: don't merge a different board into it
-        await new IndexeddbPersistence(name, new Y.Doc()).clearData();
+        this.copyKey = scopedCopyKey(this.boardId, origin, this.user.id, serverEpoch);
+        try { localStorage.setItem("foundation-epoch:" + base, serverEpoch); } catch { /* private window */ }
         toast("This board was reset on the server, so this device's older copy was set aside.", "warn");
       }
-      this.idb = new IndexeddbPersistence(name, this.doc);
+      this.idb = new IndexeddbPersistence("foundation-board:" + this.copyKey, this.doc);
       await this.idb.whenSynced;
+      const saved = await this.idb.get("offline-v1");
       if (this.closed) return;
+      const epoch = boardMaps(this.doc).meta.get("epoch") as string | undefined;
+      if (epoch) {
+        // IndexedDB may have been evicted while an older waiting mark survived.
+        try { this.pending = localStorage.getItem("foundation-pending:" + this.copyKey) === "1"; } catch { /* private window */ }
+        if (this.changes.restore(saved, epoch)) this.pending = true;
+        else if (this.pending) this.changes.legacy = true;
+      }
       if (boardMaps(this.doc).sections.size > 0) {
         this.fromDevice = true;
         this.wire(false);
@@ -351,16 +370,23 @@ class BoardSync {
   private async connect() {
     if (this.closed) return;
     this.setStatus("connecting");
-    // a board on screen only rejoins the board it came from: if the server's was made again, set ours aside
     const mine = boardMaps(this.doc).meta.get("epoch") as string | undefined;
-    if (this.ready) {
-      const theirs = await fetchEpoch(this.boardId);
-      if (this.closed) return;
-      if (theirs && theirs !== mine) return this.setAside();
-    }
     // say which board we hold (empty: none yet); the server refuses a copy of a board it has since made again
     let ws: WebSocket;
     try {
+      if (this.ready || this.pending || mine) {
+        const ctrl = new AbortController();
+        const t = setTimeout(() => ctrl.abort(), 5000);
+        const [{ user }, { boards }] = await Promise.all([
+          api<{ user: UserInfo | null }>("/api/me", { signal: ctrl.signal, cache: "no-store" }),
+          api<{ boards: { id: string; role: string }[] }>("/api/boards", { signal: ctrl.signal, cache: "no-store" }),
+        ]).finally(() => { clearTimeout(t); ctrl.abort(); });
+        if (this.closed) return;
+        if (!mine) return this.setAside();
+        const role = access(this.boardId, this.user.id, user, boards);
+        this.setReadOnly(role !== "write");
+        if (!role || (this.pending && this.readOnly)) throw new Error("Cannot rejoin as this editor");
+      }
       // with a bearer (the app on another site's server) this first fetches a one-time ticket for the socket
       ws = await openSocket(`/sync/${encodeURIComponent(this.boardId)}`, `epoch=${encodeURIComponent(mine ?? "")}`);
     } catch {
@@ -373,32 +399,82 @@ class BoardSync {
     if (this.closed) return void ws.close();
     ws.binaryType = "arraybuffer";
     this.ws = ws;
-    ws.onopen = () => {
-      this.retry = 0;
+    // The server asks for our state first. Hold our answer until we have
+    // its own Step 2. Only an unsent batch needs an independent, full copy.
+    let server: Y.Doc | null = null;
+    let sent: Uint8Array | null = null;
+    const ask = (doc: Y.Doc) => {
       const enc = encoding.createEncoder();
       encoding.writeVarUint(enc, MSG_SYNC);
-      syncProtocol.writeSyncStep1(enc, this.doc);
+      syncProtocol.writeSyncStep1(enc, doc);
       ws.send(encoding.toUint8Array(enc));
+    };
+    ws.onopen = () => {
+      if (this.pending) server = new Y.Doc();
+      ask(server ?? this.doc);
       const aw = encoding.createEncoder();
       encoding.writeVarUint(aw, MSG_AWARENESS);
       encoding.writeVarUint8Array(aw, awarenessProtocol.encodeAwarenessUpdate(this.awareness, [this.doc.clientID]));
       ws.send(encoding.toUint8Array(aw));
     };
     ws.onmessage = (ev) => {
+      if (this.closed || this.ws !== ws || ws.readyState !== WebSocket.OPEN) return;
       const dec = decoding.createDecoder(new Uint8Array(ev.data as ArrayBuffer));
       const type = decoding.readVarUint(dec);
       if (type === MSG_SYNC) {
-        const enc = encoding.createEncoder();
-        encoding.writeVarUint(enc, MSG_SYNC);
-        const kind = syncProtocol.readSyncMessage(dec, enc, this.doc, this);
-        if (encoding.length(enc) > 1) ws.send(encoding.toUint8Array(enc));
-        // our answer to the server's step 1 carried everything it lacked: offline changes included
-        if (kind === syncProtocol.messageYjsSyncStep1 && this.pending) this.setPending(false);
-        if (kind === syncProtocol.messageYjsSyncStep2) {
-          this.wire(true);
-          this.fromDevice = false;
-          this.setStatus("live");
-        } else if (this.ready && this.status !== "live") this.setStatus("live");
+        const kind = decoding.readVarUint(dec);
+        const body = decoding.readVarUint8Array(dec);
+        if (kind === syncProtocol.messageYjsSyncStep1) {
+          if (!this.pending && !this.readOnly && aheadOfServer(this.doc, body)) {
+            this.changes.legacy = true;
+            this.setPending(true);
+          }
+          return;
+        }
+        if (kind === syncProtocol.messageYjsUpdate) {
+          Y.applyUpdate(server ?? this.doc, body, this);
+          return;
+        }
+        if (kind !== syncProtocol.messageYjsSyncStep2) return;
+        if (mine && !server && !this.pending && !this.readOnly && missingDeletes(this.doc, body)) {
+          this.changes.legacy = true;
+          this.setPending(true);
+        }
+        if (this.pending && !server) {
+          // A local edit landed while the first (incremental) request was in flight.
+          server = new Y.Doc();
+          return ask(server);
+        }
+        if (server) {
+          Y.applyUpdate(server, body, this);
+          if (this.readOnly) return ws.close();
+          if (!mine || boardMaps(server).meta.get("epoch") !== mine) return this.setAside();
+          if (!sent) {
+            sent = this.changes.reconcile(this.doc, server, this);
+            const enc = encoding.createEncoder();
+            encoding.writeVarUint(enc, MSG_SYNC);
+            syncProtocol.writeUpdate(enc, sent);
+            ws.send(encoding.toUint8Array(enc));
+            // Both servers answer in socket order. Ask for what they kept,
+            // including delete sets, before removing the waiting mark.
+            ask(server);
+            this.sending = true;
+            return;
+          }
+          if (!Y.snapshotContainsUpdate(Y.snapshot(server), sent)) return ws.close();
+          Y.applyUpdate(this.doc, Y.encodeStateAsUpdate(server, Y.encodeStateVector(this.doc)), this);
+          server.destroy();
+          server = null;
+          sent = null;
+          this.changes.clear();
+          void this.idb?.del("offline-v1").catch(() => {});
+          this.setPending(false);
+        } else Y.applyUpdate(this.doc, body, this);
+        this.retry = 0;
+        this.fromDevice = false;
+        this.sending = true;
+        this.wire(true);
+        this.setStatus("live");
       } else if (type === MSG_AWARENESS) {
         awarenessProtocol.applyAwarenessUpdate(this.awareness, decoding.readVarUint8Array(dec), this);
       } else if (type === MSG_TIMELINE) {
@@ -406,7 +482,9 @@ class BoardSync {
       }
     };
     ws.onclose = (ev) => {
+      server?.destroy();
       this.ws = null;
+      this.sending = false;
       if (this.closed) return;
       // an admin changed my role here: the shell reads it again, the socket comes back under it
       if (ev.code === 4001) window.dispatchEvent(new Event("foundation:boards"));
@@ -414,7 +492,10 @@ class BoardSync {
       if (ev.code === 4002) return void this.setAside();
       // the server could not read the grid or keep a change (1011): what this window sent may not be there, so it
       // is waiting again until the next handshake hands it over
-      if (ev.code === 1011 && !this.readOnly && !this.pending) this.setPending(true);
+      if (ev.code === 1011 && this.ready && !this.readOnly && !this.pending) {
+        this.changes.legacy = true;
+        this.setPending(true);
+      }
       // this client is older than the server still works with: the update card says so; there's no point knocking again
       if (ev.code === 4426) {
         window.dispatchEvent(new CustomEvent("foundation:client-too-old"));
@@ -457,7 +538,7 @@ class BoardSync {
     this.ready = true;
     const m = boardMaps(this.doc);
     // the This computer grid is laid by the server as it finds projects: never seeded from the store's starter
-    if (m.sections.size === 0 && seed && this.boardId !== LOCAL_GRID_ID) {
+    if (m.sections.size === 0 && seed && !this.readOnly && this.boardId !== LOCAL_GRID_ID) {
       this.pushAll(getState());
     } else {
       this.pullGrid();
@@ -577,6 +658,8 @@ class BoardSync {
         }
         for (const id of Object.keys(b)) {
           if (a[id]) continue;
+          if ((slice === "notes" || slice === "tables") && (!this.sending || this.ws?.readyState !== WebSocket.OPEN))
+            this.changes.removing(this.doc, id);
           m.objects.delete(id);
           if (slice === "notes") m.noteText.delete(id);
           if (slice === "panels") dropCadNotes(this.doc, id);
@@ -593,7 +676,10 @@ class BoardSync {
     const t = workbook.getTable(tableId);
     const m = boardMaps(this.doc);
     if (!t) {
-      if (m.cells.has(tableId)) this.doc.transact(() => m.cells.delete(tableId), LOCAL);
+      if (m.cells.has(tableId)) {
+        if (!this.sending || this.ws?.readyState !== WebSocket.OPEN) this.changes.removing(this.doc, tableId);
+        this.doc.transact(() => m.cells.delete(tableId), LOCAL);
+      }
       return;
     }
     const raw: Record<string, string> = {};
@@ -1067,7 +1153,7 @@ let current: BoardSync | null = null;
 const boardListeners = new Set<() => void>();
 
 export function joinBoard(boardId: string, user: UserInfo): BoardSync {
-  if (current && current.boardId === boardId) return current;
+  if (current && current.boardId === boardId && current.user.id === user.id) return current;
   current?.destroy();
   current = new BoardSync(boardId, user, flowformBoards() ? {} : null);
   for (const fn of boardListeners) fn();

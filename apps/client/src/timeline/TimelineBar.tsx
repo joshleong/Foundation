@@ -37,7 +37,7 @@ export function TimelineLayer({ onGrid }: { onGrid: boolean }) {
   return (
     <>
       {show && <TimelineBand tl={tl!} />}
-      {show && !tl?.saved && <PastBanner tl={tl!} />}
+      {show && !tl?.huddlesOnly && <PastBanner tl={tl!} />}
     </>
   );
 }
@@ -148,13 +148,13 @@ export function TimelineBand({ tl, still = false, sampleReplay }: { tl: Timeline
     if (action && session === id && tl.head.inMeeting) return tl.head.play();
     setSelected({ head: tl.head, session: id, autoPlay: !!action });
   };
-  // The shared server has no Grid recording between calls. Play the selected
+  // In the Huddles archive the Grid stays live. Play the selected
   // moment or the next saved call instead of running an empty Grid clock.
-  const calls = view.saved && !tl.requestedMeeting
+  const calls = view.huddlesOnly && !tl.requestedMeeting
     ? view.slice?.events.filter(e => replayable(e) && view.saved?.has(e.ref!.id)) : undefined;
   const replaySaved = calls?.length ? () => openMeeting(calls[0], "restart") : undefined;
   const toggle = () => {
-    if (!tl.saved || tl.head.inMeeting || tl.head.playing) return tl.head.toggle();
+    if (!tl.huddlesOnly || tl.head.inMeeting || tl.head.playing) return tl.head.toggle();
     if (!calls?.length) return;
     const t = tl.head.t;
     const call = t === null ? calls[0] : calls.find(e => e.end! >= t) ?? calls[calls.length - 1];
@@ -207,9 +207,9 @@ export function TimelineBand({ tl, still = false, sampleReplay }: { tl: Timeline
   const f = floorInsets(ui);
   const style = still ? undefined : { left: f.left, right: f.right };
   return (
-    <div ref={band} className={`tl-band${still ? " is-still" : ""}${short ? " is-short" : ""}`} style={style} role="region" aria-label="This grid's timeline" data-tl-band data-saved-huddles={tl.saved ? true : undefined} data-tl-state={tl.sliceState}>
+    <div ref={band} className={`tl-band${still ? " is-still" : ""}${short ? " is-short" : ""}`} style={style} role="region" aria-label="This grid's timeline" data-tl-band data-saved-huddles={tl.huddlesOnly ? true : undefined} data-tl-state={tl.sliceState}>
       <Transport tl={view} selection={selection} seek={seek} onClose={() => closeTimeline(tl.key)}
-        replaySaved={replaySaved} onToggle={toggle} title={tl.saved ? "Saved Huddles" : tl.childName ? `${tl.childName}'s own timeline` : "Timeline"} />
+        replaySaved={replaySaved} onToggle={toggle} title={tl.huddlesOnly ? "Saved Huddles" : tl.childName ? `${tl.childName}'s own timeline` : "Timeline"} />
       <TimelineCrew events={tl.slice?.events}>
         <div className={`tl-body${filter ? " is-filtered" : ""}`}>
           <div className="tl-main">
@@ -219,8 +219,8 @@ export function TimelineBand({ tl, still = false, sampleReplay }: { tl: Timeline
                 {tl.sliceWhy}
               </p>
             )}
-            {tl.saved && !view.slice?.events.length && tl.slice && <p className="tl-state">No saved Huddles in this range.</p>}
-            {tl.slice && (!tl.saved || !!view.slice?.events.length) && <Lanes tl={view} rows={short ? 2 : 0} names={!short} seek={seek} markers={markers} label="Time on this grid" onToggle={toggle} onPick={allowReplay ? openMeeting : undefined} filter={filter} onLane={choose} />}
+            {tl.huddlesOnly && !view.slice?.events.length && tl.slice && <p className="tl-state">No saved Huddles in this range.</p>}
+            {tl.slice && (!tl.huddlesOnly || !!view.slice?.events.length) && <Lanes tl={view} rows={short ? 2 : 0} names={!short} seek={seek} markers={markers} label="Time on this grid" onToggle={toggle} onPick={allowReplay ? openMeeting : undefined} filter={filter} onLane={choose} />}
           </div>
           {session ? <TimelineMeeting key={session} session={session} sample={sampleReplay} saved={tl.saved ? tl.saved.get(session) ?? null : undefined} head={tl.head} autoPlay={selected?.autoPlay} close={closeMeeting} /> : tl.requestedMeeting ? <p role="status" className="tl-quiet">Finding the meeting in history…</p> : tl.slice && <Moment tl={view} filter={filter} seek={seek} onReplay={allowReplay ? openMeeting : undefined} />}
         </div>
@@ -280,7 +280,7 @@ export function Transport({ tl, selection, seek, onClose, title, compact = false
       </span>
       <span className="tl-deck" role="group" aria-label="Play">
         {!compact && (
-          <button type="button" className="tl-icon" onClick={replaySaved ?? replay} disabled={tl.saved ? !replaySaved : !tl.slice} aria-label="Replay from the start" data-tip={tl.saved ? "Replay from the first saved Huddle" : "Replay from the start: the grid built again, card by card"} data-tl-replay>
+          <button type="button" className="tl-icon" onClick={replaySaved ?? replay} disabled={tl.huddlesOnly ? !replaySaved : !tl.slice} aria-label="Replay from the start" data-tip={tl.huddlesOnly ? "Replay from the first saved Huddle" : "Replay from the start: the grid built again, card by card"} data-tl-replay>
             <ReplayIcon />
           </button>
         )}
@@ -289,7 +289,7 @@ export function Transport({ tl, selection, seek, onClose, title, compact = false
             <PrevIcon />
           </button>
         )}
-        <button type="button" className={`tl-play${head.playing ? " is-playing" : ""}`} onClick={onToggle ?? (() => head.toggle())} disabled={!tl.slice || (!compact && !!tl.saved && !replaySaved)} aria-label={head.playing ? "Pause" : "Play"} data-tip={head.playing ? "Pause (Space)" : past ? "Play on from here (Space)" : "Play this range from its start (Space)"} data-tl-play>
+        <button type="button" className={`tl-play${head.playing ? " is-playing" : ""}`} onClick={onToggle ?? (() => head.toggle())} disabled={!tl.slice || (!compact && tl.huddlesOnly && !replaySaved)} aria-label={head.playing ? "Pause" : "Play"} data-tip={head.playing ? "Pause (Space)" : past ? "Play on from here (Space)" : "Play this range from its start (Space)"} data-tl-play>
           {head.playing ? <PauseIcon /> : <PlayIcon />}
         </button>
         {!compact && (
@@ -326,14 +326,15 @@ export function Transport({ tl, selection, seek, onClose, title, compact = false
         </span>
       )}
       <span className="tl-gap" />
+      {tl.savedWhy && <span className="tl-warn" data-tip={tl.savedWhy} role="status">Saved Huddles unavailable</span>}
       {tl.historyState === "missing" || tl.historyState === "error" ? (
         <span className="tl-warn" data-tip={tl.historyWhy ?? undefined} data-tl-history-why>
           {compact ? "Can't draw the past" : (tl.historyWhy ?? "The past can't be drawn")}
         </span>
       ) : null}
       {tl.slice && (tl.range === "all" || rangeClipped(tl.range, tl.from, tl.to)) && (
-        <span className="tl-span" data-tl-span data-tip={tl.saved ? "The latest 30 saved Huddles on this Grid" : "What this grid's history holds: the band shows that, not empty time before it"}>
-          {tl.saved ? "Huddles · Grid stays live" : <>{spanWords(tl.to - Math.max(tl.from, tl.slice.start ?? tl.from))} of history</>}
+        <span className="tl-span" data-tl-span data-tip={tl.huddlesOnly ? "The latest 30 saved Huddles on this Grid" : "What this grid's history holds: the band shows that, not empty time before it"}>
+          {tl.huddlesOnly ? "Huddles · Grid stays live" : <>{spanWords(tl.to - Math.max(tl.from, tl.slice.start ?? tl.from))} of history</>}
         </span>
       )}
       <span className="tl-ranges" role="radiogroup" aria-label="Range">

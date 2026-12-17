@@ -84,5 +84,18 @@ export function savedHistory(
   }
   events.sort((a, b) => a.at - b.at);
   const slice: TimelineSlice = { board, section, from, to, now, start, events, density: [], sections: [] };
-  return { slice, saved, range, from, to };
+  return { slice, saved, range, from, to, huddlesOnly: true };
+}
+
+/** Only add calls that overlap the Grid's window. Its clock, retention and density describe Grid edits. */
+export function withSavedHuddles(grid: TimelineSlice, calls: ReturnType<typeof savedHistory>) {
+  const from = Math.max(grid.from, grid.start);
+  const events = calls.slice.events.filter(e => e.board === grid.board && e.at <= grid.to && (e.end ?? e.at) >= from);
+  const saved: typeof calls.saved = new Map();
+  for (const event of events) {
+    if (event.ref?.type !== "huddle") continue;
+    const replay = calls.saved.get(event.ref.id);
+    if (replay) saved.set(event.ref.id, replay);
+  }
+  return { slice: { ...grid, events: [...grid.events, ...events].sort((a, b) => a.at - b.at) }, saved };
 }

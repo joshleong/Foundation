@@ -4,6 +4,9 @@
 the architecture of the team's deployed Vercel server and a plan for other hosts. See the
 [server guide](../apps/chatserver/README.md) for its sign-in settings and the individual approvals in review.
 
+**Shared Grid sync (2026-12-17, #404).** Shared Grid history, offline reconciliation and imports with history
+and media are described below. The deployment notes do not establish that a running server has them.
+
 ## 1. Shape: one portable core, thin provider adapters
 
 **The core** is the `chatserver` library crate: an axum `Router` (`lib.rs` `app`), its state (`state`), and
@@ -18,7 +21,7 @@ bytes, because a function has no disk. Instances find each other through Postgre
 | Entry | `api/chatform.rs` wraps the router in `vercel_runtime`'s `VercelLayer`; `vercel.json` sends every path to it | the same file's other branch: a plain `axum::serve` |
 | Database | Neon Postgres; pooled address for queries, unpooled for `LISTEN` (`config.rs` `database_urls`, with `CHATFORM_DATABASE_PREFIX`) | any Postgres 14+; one address serves both |
 | Sockets | end at the function's time limit (300 s Hobby); the app reconnects, possibly to another instance | long-lived; the same reconnect path is simply used less |
-| Files | Postgres `bytea`, 4 MB a file (the function's request limit) | the same store works; a larger limit or an object store is an adapter choice |
+| Files | Postgres `bytea`, 4 MiB per file | the same store works with a larger limit or a separate object store |
 | Address and sign-in | `CHATFORM_PUBLIC_URL`, else Vercel's production address; Google's callback is `<public url>/auth/google/callback` | `CHATFORM_PUBLIC_URL` |
 
 **What is provider-specific in the core today**, and should move behind the adapter before a second host:
@@ -47,11 +50,11 @@ The app learns this from the server, never from its address: `/api/capabilities`
 | Area | On this branch | Not here |
 |---|---|---|
 | Sign-in | Google (browser and the app's code-and-press flow), sessions hashed, one-time socket tickets; grids and ChatForm share the one sign-in | invitations, Flowform sign-in, agent tokens |
-| Grids | live Yjs sync across instances, list/create/rename/file, per-grid roles, restricted grids, files ≤ 4 MB, archive/restore, export, an admin's import | sub-grid kinds other than grid and deck, kept grids, the plan grid |
+| Grids | Yjs sync across instances, offline reconciliation, per-grid roles and restrictions, files up to 4 MiB each, archive/restore, document export, admin import with history and files | kinds beyond grid and deck, kept grids, the plan grid |
 | ChatForm | channels, DMs, threads, reactions, search, files, pins, link previews, mentions, who-is-where | huddles, agents, share/saved/files lists, export, bridges (Slack, WhatsApp) |
-| Grid huddles | open Grid panels, live roster, camera and mic, screen share, portal positions, Sage and Piper, and live notes across instances | private and guest meetings, tool-using agents, media relay, recording, history |
+| Grid huddles | open Grid panels, live roster, camera and mic, screen share, portal positions, Sage and Piper, live notes and deliberately saved reviews | private and guest meetings, media relay, server-side call recordings |
 | Team section | ChatForm knock page, WebRTC negotiation, section presence across instances, one reviewed calendar invitation | a media relay (TURN/SFU), recording |
-| Timeline | nothing | the whole of `docs/timeline.md` (it reads the Node server's audit and transactions) |
+| Timeline | Grid and section edit history, read-only replay and saved Huddles | the full server's chat, agent and pointer history |
 | Grid councils | seats, roles and built-in portraits when `gridCouncil` is `"roster"` | model runs, accounts, sessions and tools |
 | Machines, terminals, browser, Vision, Places, jobs, T3 | capabilities mark these unavailable | these need a computer |
 
@@ -61,9 +64,9 @@ relay, a terminal, a VM, an agent's long run), or a socket that must not drop. F
 ordinary networks connect directly, and people behind strict firewalls need a relay that lives somewhere else.
 That relay, like the machine features, is a reason for the second host, not something to force onto Vercel.
 
-**Timeline on this server** is feasible in the same style as grids (events derived from `grid_updates` and chat
-rows, read-only routes, the same visibility checks) but is unbuilt, and its invariants
-(`apps/server/test/timeline.test.ts`) would have to be ported as tests first.
+Check `timeline` for [Grid replay](timeline.md#shared-grid-history) and `gridHuddleHistory` for saved
+reviews. Older servers can provide the latter alone. The [seed command](shared-grids.md#moving-a-grid-here-and-back)
+checks `gridImportMedia` and `gridImportHistory` when the source needs them.
 
 ## 3. Production as it is bound today
 
@@ -146,43 +149,46 @@ deployment" is **off for Preview** and on for Production.
    `CHATFORM_ADMIN_EMAILS` for Preview should name only the testers. The app's own origin must be in
    `CHATFORM_CORS_ORIGINS` for Preview if the desktop app is pointed at it.
 4. **Check before anyone signs in**: `GET <preview>/api/health` says `"serves": ["chat","grids"]`, and
-   `/api/capabilities` says `grids: "sync"`. Confirm in Neon that the new tables appeared in the preview
+   `/api/capabilities` says `grids: "sync"`. For this checkout also check `timeline`, `gridImportMedia` and
+   `gridImportHistory`. Confirm in Neon that the new tables appeared in the preview
    database and **not** in production's.
 5. **Sockets, by hand, two people on two computers** (the automated clients are loopback and dev-login only):
    both open the same trial grid; each sees the other's cursor and edits; leave both open past the function's
-   time limit and confirm the grid reconnects by itself with nothing lost and nothing duplicated; edit during
-   the reconnect; make one person view-only and confirm their window comes back read-only; restrict the grid and
-   confirm the other person's window closes. In ChatForm, confirm a message sent while the other window was
+   time limit. During a disconnect, rename a card while the other person resizes it. Both edits should
+   survive. Try competing renames and verify that the server's name wins. Open the Grid on a fresh
+   device and scrub back before the edits. Make one person view-only and confirm their window comes back
+   read-only. Restrict the Grid and confirm the other person's window closes. In ChatForm, confirm a message sent while the other window was
    reconnecting appears there, and that an edit and a reaction made meanwhile do too. Whether two instances were
    really involved shows in the function logs (two instance ids); it cannot be forced.
 6. **Cost.** The moving parts that bill: function time (a socket holds a function for its whole life, so two
    people on one grid for an hour is about two function-hours of active time, plus the same for ChatForm's
    socket), Neon compute (kept awake by the `LISTEN` connection and the 20 s heartbeats for as long as any
-   instance runs) and Neon storage (grid documents and file bytes). Read the real numbers from the two usage
+   instance runs) and Neon storage (Grid documents, history, checkpoints and staged or attached files). Read the real numbers from the two usage
    pages after the test; no figure here is measured. Hobby limits (300 s sockets, function-hours a month) are the
    first ceiling a team in daily use will meet.
 7. **Clean up.** Delete the preview deployment and its branch; delete the Neon preview branch or database;
    remove the Preview-only variables (or leave `CHATFORM_PREVIEW_ISOLATED` unset, which is the safe resting
    state); remove the redirect address from the Google client or delete the test client.
 
-## 5. Seams for the work happening beside this
+## 5. Grid writes, imports and meetings
 
-**Timeline and history (being built in another worktree).** The one place a grid changes is `grids.rs` `store`:
-one transaction that locks the grid's row, checks the update against the grid as it stands, inserts the row of
-`grid_updates` (`seq`, `board_id`, `conn_id`, `user_id`, `data`, `at`) and, when it had to put a server-kept map
-back, a second row with an empty `conn_id` and no `user_id`. That transaction is the write hook: an event row
-written inside it is there exactly when the change is. What a timeline may rely on, and must not:
+**History.** While holding the Grid row lock, socket, Council and Huddle writers use
+`Capture` in `grid_history.rs` around the edit. The first change keeps a baseline. Each committed
+change, including any server correction, produces one revision per Grid and epoch. A duplicate
+that changes nothing adds no revision. The session or server identifies the writer.
 
-- `user_id` is the socket's session's person, never anything the update says; a row with no `user_id` is the
-  server's own (the invariant "who did a thing is the session's or the transaction's to say").
-- `seq` orders one grid's changes (writes to a grid are one at a time). It is not a clock across grids.
-- Rows are folded into `grid_boards.doc` and **deleted** from `grid_updates` once settled (`compact`). History
-  cannot be read back from the log later: whatever a timeline needs must be written at the hook, in its own
-  table. Folding must not be changed to keep rows without a decision on storage.
-- The hook must not read the document a second time or call out: it runs under the row lock on every edit.
-- Chat's equivalents are `chat.rs` `post` (its own transaction) and the four `update chat_messages` statements.
+The server folds `grid_updates` into `grid_boards.doc` for live sync. The separate `grid_history` table
+keeps ordered deltas, marks and a checkpoint every 256 revisions. It has no automatic expiry.
+The read routes check current Grid access. The socket sends a timestamp to prompt a fresh read.
+An [offline client](shared-grids.md#on-a-device-offline-copies) reads the server copy before merging
+pending work and waits for a reply containing its reconciled changes.
 
-Nothing has been added at the hook; the shape of the event row is the timeline work's to propose.
+**Imports.** An admin stages each verified file privately through
+`POST /api/boards/:id/import-media`. `grid_import_media` keys the bytes by admin, Grid, request and
+file ID. `POST /api/boards/import` replays the supplied history and checks the epoch, final document
+and referenced file list. It attaches the staged bytes to `chat_files` under their original IDs in the
+transaction that creates the Grid, access rules and history. On failure staged bytes stay private for
+a retry. The transfer excludes private conversations, meeting archives and local recordings.
 
 **Meetings and portals.** A shared desktop advertises and checks `gridHuddles: "live"` alongside
 `grids: "sync"`. The ChatForm team section and a Grid Huddle are separate rooms.
@@ -219,15 +225,12 @@ Nothing has been added at the hook; the shape of the event row is the timeline w
 ## 6. Order of work from here
 
 1. Review and the isolated preview above. Fix what it finds.
-2. Merge to `main`: production takes the additive migration, the desktop app's server list gains the shared
-   server, and it is offered for grids once its own health says it serves them.
-3. The team switches (Company servers → Form Industries → Use). No grid is moved yet: each person's grids stay
-   on their own computer until a person decides which grid goes, under which id (`docs/shared-grids.md`,
-   "Blocked until").
+2. After deployment, check the server's capabilities and the additive migration before using Grid replay
+   or imports with history and media.
+3. Switching servers does not transfer any Grid. See [the migration prerequisites](shared-grids.md#blocked-until)
+   before bringing a Grid in.
 4. Split `on_vercel` and add the bind address (§1), then the second host.
-5. Meetings and live video: adopt the contract the other agents publish; this server keeps to negotiation and
-   presence, and a media relay goes on the second host.
-6. Timeline: port the invariants as tests, then the read-only routes.
+5. Keep call negotiation and presence here. A media relay requires a second host.
 
 ## 7. A website and independent organizations (planned)
 
