@@ -5,6 +5,7 @@
  */
 
 import { MenuArrangeDemo } from "./MenuArrangeDemo";
+import { GridOffsetChoice } from "../shell/Profile";
 import { ErrorCard } from "../components/ErrorCard";
 import { JevSetup } from "../shell/JevSetup";
 import { VoiceDesk } from "../shell/VoiceDesk";
@@ -1145,6 +1146,7 @@ function DesignSections() {
                   <span className="profile-email">josh@formindustries.co</span>
                   <span className="profile-meta">Admin · on localhost:4410</span>
                 </div>
+                <GridOffsetChoice initial={photo} minutes={345} />
                 <div className="profile-actions">
                   {photo && <span className="f-pill">Remove photo</span>}
                   <span className="f-pill">Sign out</span>

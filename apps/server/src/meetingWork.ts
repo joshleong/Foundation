@@ -33,7 +33,7 @@ export function workTarget(board: string, portal: string, user: UserInfo, seat: 
     throw new HttpError(409, "That agent is no longer on this Council.");
   const kind = kindOfKey(posted.key);
   if (!kind || kind === "t3" || !posted.tools) throw new HttpError(409, "Talk to this agent from its own Council thread.");
-  return { section, kind, model: posted.model };
+  return { section, kind, model: posted.model, seatId: posted.id };
 }
 
 export async function workReply(seat: MeetingSeat, ask: HuddleAgentAsk) {

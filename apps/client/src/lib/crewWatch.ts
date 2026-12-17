@@ -29,7 +29,7 @@ function keyOf(list: CrewPeer[]) {
   return list
     .map((p) => {
       const c = p.crew;
-      return [c.id, p.user.name, c.hue, c.status, c.doing, c.lead ?? "", c.leadName ?? "", c.asker, c.askerName, c.target?.kind ?? "", c.target?.id ?? ""].join("\u0001");
+      return [c.id, c.seatId ?? "", p.user.name, c.hue, c.status, c.act ?? "", c.doing, c.lead ?? "", c.leadName ?? "", c.asker, c.askerName, c.target?.kind ?? "", c.target?.id ?? ""].join("\u0001");
     })
     .join("\u0000");
 }

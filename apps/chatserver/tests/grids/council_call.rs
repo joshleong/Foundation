@@ -3,6 +3,83 @@ use yrs::types::ToJson;
 const SAVE: &str = "/api/grids/company/huddle-history";
 
 #[tokio::test]
+async fn a_visiting_member_writes_only_in_the_meeting_and_must_still_exist_to_reply() {
+    let Some(db) = fresh_db().await else { return };
+    let one = instance(&db).await;
+    let two = instance(&db).await;
+    let ada = sign_in(&one, "ada@formindustries.co", "Ada").await;
+    let (_, caps) = call("GET", &one, "/api/capabilities", &ada, None).await;
+    assert_eq!(caps["gridHuddleCouncilSections"], true);
+    let mut grid = place_cards(&one, &ada).await;
+    let before = grid.doc.transact().state_vector();
+    let sections = grid.doc.get_or_insert_map("sections");
+    let source = json!({"id":"studio","name":"Studio","c0":2,"c1":2,"r0":0,"r1":0});
+    sections.insert(
+        &mut grid.doc.transact_mut(),
+        "studio",
+        Any::from_json(&source.to_string()).unwrap(),
+    );
+    let update = grid.doc.transact().encode_diff_v1(&before);
+    grid.ws.send(sync(2, &update)).await.unwrap();
+    grid.pump(450).await;
+    let agents = "/api/boards/company/agents";
+    let add = json!({"place":"studio","agent":"claude","alias":"Mira","request_id":"seat"});
+    let (code, added) = call("POST", &two, agents, &ada, Some(add)).await;
+    assert_eq!(code, 200, "{added}");
+    let id = &added["seat"]["id"];
+    let key = json!({"place":"studio", "seatId":id});
+    let (mut host, _) = join(&one, &ada, ROOM, true).await;
+    let invitation = json!({"t":"invite-council","board":"company","request_id":"invite","council":key});
+    say(&mut host, invitation).await;
+    assert_eq!(event(&mut host, "agents").await["agents"][0]["council"], key);
+    assert_eq!(event(&mut host, "line").await["line"]["speaker"], "Mira");
+    let ask = json!({"t":"line","text":"Mira, create a note."});
+    let reply = |id: &Value| json!({"t":"council-answer","board":"company","council":key,
+        "invitation":"invite","request_id":id,"text":"Tag both ends."});
+    say(&mut host, ask.clone()).await;
+    let line = event(&mut host, "line").await;
+    say(&mut host, reply(&line["line"]["id"])).await;
+    let answer = event(&mut host, "line").await;
+    let note = answer["line"]["cardId"].as_str().unwrap();
+    grid.pump(700).await;
+    {
+        let objects = grid.doc.get_or_insert_map("objects");
+        let tx = grid.doc.transact();
+        let target = json!(objects.get(&tx, ROOM).unwrap().to_json(&tx));
+        assert_ne!(target["sectionId"], "studio");
+        assert_eq!(json!(objects.get(&tx, note).unwrap().to_json(&tx))["sectionId"], target["sectionId"]);
+    }
+    say(&mut host, ask).await;
+    let next = event(&mut host, "line").await;
+    let remove = json!({"place":"studio","agent":id,"confirm":true,"request_id":"remove"});
+    assert_eq!(call("POST", &two, &format!("{agents}/remove"), &ada, Some(remove)).await.0, 200);
+    say(&mut host, reply(&next["line"]["id"])).await;
+    assert_eq!(chat_until(&mut host, 600, |v| v["t"] == "line").await, Err(false));
+    grid.pump(500).await;
+    let notes = grid.doc.get_or_insert_map("noteText");
+    assert_eq!(notes.len(&grid.doc.transact()), 1);
+
+    // A seat still present in an archived section must also be refused.
+    let add = json!({"place":"studio","agent":"claude","alias":"Kit","request_id":"kit"});
+    let (code, added) = call("POST", &two, agents, &ada, Some(add)).await;
+    assert_eq!(code, 200, "{added}");
+    let before = grid.doc.transact().state_vector();
+    let mut archived = source;
+    archived["archivedAt"] = json!(123);
+    sections.insert(
+        &mut grid.doc.transact_mut(),
+        "studio",
+        Any::from_json(&archived.to_string()).unwrap(),
+    );
+    let update = grid.doc.transact().encode_diff_v1(&before);
+    grid.ws.send(sync(2, &update)).await.unwrap();
+    grid.pump(450).await;
+    let key = json!({"place":"studio", "seatId":added["seat"]["id"]});
+    say(&mut host, json!({"t":"invite-council","board":"company","request_id":"archived","council":key})).await;
+    assert_eq!(chat_until(&mut host, 600, |v| v["t"] == "agents").await, Err(false));
+}
+
+#[tokio::test]
 async fn a_posted_seat_takes_one_named_turn_writes_one_note_and_keeps_only_the_savers_lines() {
     let Some(db) = fresh_db().await else { return };
     let one = instance(&db).await;

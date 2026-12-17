@@ -165,6 +165,11 @@ seats on an older shared server and explains when editing needs an update.
 
 Open Council on the grid or a section, choose Add, then Add to council. The name and role are optional.
 Select a seat to change its role or remove it. Each council holds up to six seats.
+On a shared Grid the bottom-right Council includes members from every active section.
+The `gridHuddleCouncilSections` capability lets editors invite a named section member
+to a different section’s Huddle on this Grid. Invitations and replies recheck the source place,
+seat ID, name and destination. Meeting context and writes stay in the destination section.
+A provider selection identifies a member. Shared Huddle inference runs on the inviting desktop.
 
 - `GET /api/agents/available` lists choices for the roster. Each has `ready: false`.
 - `POST /api/boards/{id}/agents` takes `place`, `request_id`, `agent` (provider key), optional `alias` and `role`.

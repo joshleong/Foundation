@@ -6,6 +6,7 @@ import {
   type CheckItem, type HuddleLine, type MeetingSeat, type PanelDoc, type TableDoc,
 } from "@foundation/protocol";
 import { liveCouncilSection, councilContext, councilReadback } from "../src/lib/councilContext";
+import { meetingMember } from "../src/panels/meetingCouncil";
 
 const base = { sectionId: "here", bornAt: 1, float: false, x: 0, y: 0 };
 const call: PanelDoc = { ...base, id: "call", kind: "panel", panel: "huddle", ports: [], name: "Meeting", w: 500, h: 400 };
@@ -178,6 +179,34 @@ test("a local Council turn requires the same live, editable meeting and valid se
   m.sections.set("here", { ...m.sections.get("here")!, archived: undefined });
   m.agents.set("*", []);
   assert.equal(check(), undefined);
+});
+
+test("a visiting seat reads the meeting section only, and is rechecked at its original place", () => {
+  const { doc, m } = fixture();
+  const board = { doc, boardId: "studio", status: "live", isReadOnly: false, fromDevice: false };
+  const member: MeetingSeat = { name: "Mira", role: "reviewer", state: "listening", by: "Lee",
+    council: { place: "source", seatId: "m" } };
+  const live = () => liveCouncilSection(board, "studio", "call", member);
+  m.agents.set("source", [{ id: "m", key: "claude", name: "Claude", alias: "Mira", role: "reviewer",
+    where: "cloud", provider: "claude", service: "Claude", tools: false, at: 1, by: "a", byName: "Lee" }]);
+  assert.equal(live(), undefined);
+  const source = { id: "source", name: "Other", c0: 2, c1: 3, r0: 0, r1: 1 };
+  m.sections.set("source", source);
+  putNote(doc, { ...base, id: "secret", kind: "note", name: "Unrelated", w: 300, h: 300,
+    sectionId: "source", text: "Unrelated draft" });
+  assert.equal(live(), "here");
+  assert.equal(meetingMember(doc, "here", member.council!, member.name, false), undefined);
+  const context = councilContext(doc, live()!, question, [draft, question]);
+  assert.match(context.section, /Rowan · Checklist/);
+  assert.doesNotMatch(context.section, /Unrelated/);
+  assert.equal(liveCouncilSection(board, "studio", "call", { ...member, role: "lead" }), undefined);
+  assert.equal(liveCouncilSection(board, "studio", "call", { ...member, name: "Other" }), undefined);
+  m.sections.set("source", { ...source, archived: true });
+  assert.equal(live(), undefined);
+  m.sections.set("source", source);
+  m.agents.set("*", m.agents.get("source")!);
+  m.agents.delete("source");
+  assert.equal(live(), undefined);
 });
 
 test("a request to read one task quotes the live words and checkbox, without depending on the draft", () => {

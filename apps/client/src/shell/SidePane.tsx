@@ -800,7 +800,7 @@ export function SidePane({ user, boards, current, place, onSwitch, onNew, onRena
           </section>
           <footer className="pane-foot">
             {/* you: press for your profile (which account, your photo, sign out) — 2026-12-04 */}
-            <ProfileFoot user={user} />
+            <ProfileFoot user={user} grid={onGridNow} />
             {/* in ChatForm: back to the rail of icons */}
             {ui.inChat && (
               <button type="button" className="pane-new pane-to-rail" onClick={() => setUi({ chatRail: true })} aria-label="Fold the side menu to icons" data-tip="Fold to icons" data-rail-fold>

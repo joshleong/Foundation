@@ -4,7 +4,7 @@
  * and asks the server to put an agent on a place or take one off.
  */
 
-import { useSyncExternalStore } from "react";
+import { useCallback, useSyncExternalStore } from "react";
 import { GRID_PLACE, boardMaps, uid, type CouncilRole, type PostedAgent } from "@foundation/protocol";
 import { api } from "./api";
 import { activeBoard, onBoardChange } from "../sync/board";
@@ -66,6 +66,14 @@ function subscribe(fn: () => void) {
 /** place (a section id, or GRID_PLACE) → the agents assigned there */
 export function usePosted(): Posted {
   return useSyncExternalStore(subscribe, () => now);
+}
+
+/** An empty map before the first sync is not evidence that the roster is empty. */
+export function useCouncilNotice() {
+  const board = useSyncExternalStore(onBoardChange, activeBoard);
+  const listen = useCallback((fn: () => void) => board?.subscribe(fn) ?? (() => {}), [board]);
+  const status = useSyncExternalStore(listen, () => board?.status);
+  return status === "live" ? undefined : status === "offline" ? "Reconnect to check the Council." : "Loading Council…";
 }
 
 /** seat an agent on a council: a new seat each time (the same agent can sit twice), with its own name; the seat comes back.

@@ -1,9 +1,9 @@
 import * as Y from "yjs";
 import {
-  boardMaps, columnTypeOf, GRID_PLACE, isTicked, looksLikeHeader, noteTextOf, postedAgentsOf,
+  boardMaps, columnTypeOf, isTicked, looksLikeHeader, noteTextOf,
   type HuddleLine, type MeetingSeat, type ObjectDoc, type TableDoc,
 } from "@foundation/protocol";
-import { workSection } from "../panels/meetingCouncil";
+import { meetingMember, workSection } from "../panels/meetingCouncil";
 import { CAD, fileOf } from "../panels/fileCard";
 
 type Board = { boardId: string; isReadOnly: boolean; status: string; fromDevice: boolean; doc: Y.Doc };
@@ -11,16 +11,14 @@ type Board = { boardId: string; isReadOnly: boolean; status: string; fromDevice:
 /** The call can stay open when its host changes Grids. Check again after inference. */
 export function liveCouncilSection(board: Board, boardId: string, portal: string, member: MeetingSeat) {
   if (board.status !== "live" || board.fromDevice) return;
-  const { objects, sections } = boardMaps(board.doc);
+  const { objects } = boardMaps(board.doc);
   const call = objects.get(portal);
   if (call?.kind !== "panel" || call.id !== portal) return;
   const id = workSection(boardId, board, call);
   const seat = member.council;
-  if (!id || !seat || (seat.place !== GRID_PLACE && seat.place !== id)) return;
-  const section = sections.get(id);
-  if (!section || section.id !== id || section.archived || section.archivedAt != null) return;
-  const current = postedAgentsOf(board.doc, seat.place).find(a => a.id === seat.seatId);
-  if (current && (current.alias?.trim() || current.name) === member.name && current.role === member.role) return id;
+  if (!id || !seat) return;
+  const current = meetingMember(board.doc, id, seat, member.name, true);
+  if (current && current.role === member.role) return id;
 }
 
 const plain = (value: unknown, limit: number) => {

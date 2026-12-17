@@ -37,9 +37,9 @@ function companion(body: object, signal: AbortSignal) {
   });
 }
 
-function probe() {
+function probe(force = false) {
   if (probing) return probing;
-  if (kokoro && Date.now() - lastProbe < 30_000) return;
+  if (!force && kokoro && Date.now() - lastProbe < 30_000) return;
   if (typeof location === "undefined" || !["http://localhost:31440", "http://localhost:26741"].includes(location.origin)) return;
   probing = companion({ probe: true }, AbortSignal.timeout(8_000))
     .then(async (r) => {
@@ -54,8 +54,14 @@ function probe() {
   return probing;
 }
 
-export async function localWhisperAvailable() {
-  await probe();
+export function watchWhisper(update: (available: boolean) => void) {
+  const refresh = () => update(whisper);
+  listeners.add(refresh);
+  return () => { listeners.delete(refresh); };
+}
+
+export async function localWhisperAvailable(force = false) {
+  await probe(force);
   return whisper;
 }
 

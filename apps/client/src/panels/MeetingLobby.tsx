@@ -1,11 +1,13 @@
 import { useActiveBoard } from "../shell/Presence";
 import { meetingSeats, starterCharacters, useRoster, type RosterCharacter } from "../characters/roster";
 import { CouncilSilhouette } from "../characters/Council";
-import { usePosted } from "../lib/posted";
-import { useAvailable } from "../lib/agentsAvailable";
-import { useCapabilities } from "../lib/capabilities";
+import { GRID_PLACE, ROLES } from "@foundation/protocol";
+import { useCrew } from "../lib/crewWatch";
+import { useJoinedRoom, useLiveAgents } from "../lib/huddle";
+import { useMeetingCouncil } from "./useMeetingCouncil";
+import { agentActivity } from "./meetingActivity";
 import { usePanel } from "../state/store";
-import { meetingCouncil, workSection } from "./meetingCouncil";
+import { workSection } from "./meetingCouncil";
 import { useEffect, useId, useRef, useState } from "react";
 import { InviteButtons, useInvite, type TrayInvite } from "../shell/HuddleTray";
 import { FLOWFORM } from "../backend/line";
@@ -13,7 +15,7 @@ import { inDesktopApp } from "../backend/native";
 import { speechHint, TranscriptionControl, useWhisper } from "./MeetingTranscription";
 import type { DeviceChoiceOnJoin, HuddleRoom, RoomView } from "../lib/huddle";
 import { MeetingDock } from "./MeetingStack";
-import { IconLock } from "../chat/Icons";
+import { IconLock, IconPlus } from "../chat/Icons";
 import { DeviceChip } from "./DeviceChip";
 import { MeetingGlyph } from "./MeetingGlyph";
 import { canRelay } from "../lib/meetingRelay";
@@ -48,27 +50,34 @@ function useAccess(device: "camera" | "microphone", sample: boolean) {
 
 type Place = { board: string; portal: string };
 export type QuickAgent = { name: string; council?: { place: string; seatId: string } };
-type Agent = QuickAgent & { detail: string; face?: RosterCharacter };
+type Agent = QuickAgent & { detail: string; face?: RosterCharacter; active?: boolean; action?: string; home?: string };
 const helpers: Agent[] = ["Sage", "Piper"].map(name => ({ name, detail: "Meeting helper" }));
 
-function Suggestions({ board, portal, liveOnly, start }: Place & { liveOnly?: boolean; start?: (agent: QuickAgent) => void }) {
+function Suggestions({ board, portal, start, liveOnly }: Place & { start?: (agent: QuickAgent) => void; liveOnly?: boolean }) {
   const invite = useInvite(board, portal, []);
-  const section = workSection(board, useActiveBoard(), usePanel(portal));
-  const posted = usePosted();
-  const available = useAvailable();
-  const caps = useCapabilities();
+  const active = useActiveBoard();
+  const section = workSection(board, active, usePanel(portal));
+  const crew = useCrew();
+  const joined = useJoinedRoom();
+  const shared = workSection(board, active, usePanel(joined?.huddleId));
+  const live = useLiveAgents(shared && joined?.board === board ? joined : null);
   const roster = useRoster();
-  const rows = section && start && (!liveOnly || caps.gridHuddleCouncil)
-    ? meetingCouncil(section, posted, available, []) : [];
-  const council = rows.filter(r => liveOnly ? r.agent.id && !helpers.some(h => h.name === r.name) : r.status === "Ready")
-    .map(r => ({ council: { place: r.place, seatId: r.seatId }, name: r.name, detail: r.place === section ? "Section Council" : "Grid Council" }));
+  const rows = useMeetingCouncil(start ? section : undefined, []);
+  const council = rows.filter(r => r.status === "Ready").map(r => {
+    const home = r.place === section ? "Section Council" : r.place === GRID_PLACE ? "Grid Council" : r.placeName;
+    const role = ROLES[r.agent.role ?? "builder"].label;
+    const activity = agentActivity(r.agent, active?.status === "live" ? crew : [], live);
+    return { council: { place: r.place, seatId: r.seatId }, name: r.name, home, detail: role + " · " + home, ...activity };
+  });
   const choices = start && section ? [...council, ...helpers] : [];
   const faces = meetingSeats(roster, choices.map(h => h.name));
   const agents = choices.map(h => ({ ...h, face: faces[h.name] }));
-  return <InviteGrid invite={invite && typeof invite !== "string" ? invite : undefined} agents={agents} start={start} />;
+  return <InviteGrid invite={invite && typeof invite !== "string" ? invite : undefined} agents={agents} start={start} local={liveOnly} />;
 }
 
-function InviteGrid({ invite, agents, start }: { invite?: TrayInvite; agents: Agent[]; start?: (agent: QuickAgent) => void }) {
+function InviteGrid({ invite, agents, start, local }: { invite?: TrayInvite; agents: Agent[]; start?: (agent: QuickAgent) => void; local?: boolean }) {
+  const effect = local ? "Starts the local model on this computer. Your requests can add cards here." :
+    "Requests can edit this Grid and use configured model credits.";
   const [expanded, expand] = useState(false);
   const people = invite?.rows ?? [];
   const total = people.length + agents.length;
@@ -89,14 +98,16 @@ function InviteGrid({ invite, agents, start }: { invite?: TrayInvite; agents: Ag
     </div>
     <div className="meeting-people" aria-label="Suggested people" role="group">
       {invite && <InviteButtons invite={{ ...invite, rows: people.slice(0, count) }} seats />}
-      {visibleAgents.map(({ council, name, detail, face }) =>
+      {visibleAgents.map(({ council, name, detail, face, active, action, home }) =>
         <button className="meeting-seat is-agent" type="button" key={JSON.stringify([council?.place, council?.seatId, name])} data-meeting-suggestion={name}
           aria-label={"Start muted to invite " + name}
-          data-tip={"Add " + name + " · Join with mic and camera off" + (council ? " · Requests can edit this Grid and use configured model credits" : "")}
+          data-active={active || undefined} aria-description={[detail, action].filter(Boolean).join(" · ")}
+          data-tip={"Add " + name + " · " + (home || detail) + " · Join with mic and camera off" + (council ? " · " + effect : "")}
           onClick={() => start?.({ name, council })}>
           <span className="meeting-seat-image">
-            <CouncilSilhouette character={face ?? spares[name]} />
-            <span className="huddle-tray-badge" aria-hidden><MeetingGlyph name="review" /></span>
+            {action && <span key={action} className="meeting-work-echo" aria-hidden>{action}</span>}
+            <span className="meeting-figure"><CouncilSilhouette character={face ?? spares[name]} /></span>
+            <span className="huddle-tray-badge" aria-hidden><IconPlus /></span>
           </span>
           <span className="meeting-seat-name">{name}</span>
           <span className="meeting-seat-detail">{detail}</span>
@@ -129,7 +140,7 @@ export function MeetingLobby({ previous, council, start, place, invite, name, me
           {invitation}
         </div>
       </div>
-      {!privateRoom && (invite ? <InviteGrid invite={invite} agents={[{ name: "Wren", detail: "Grid Council" }, ...helpers]} /> :
+      {!privateRoom && (invite ? <InviteGrid invite={invite} agents={[{ name: "Wren", detail: "Working on this Grid", active: true, action: "Reading the Grid" }, ...helpers]} /> :
         place && <Suggestions {...place} start={start} liveOnly={liveOnly} />)}
       <div className="meeting-quick" role="group" aria-label="Huddle options">
         {council && <button className="f-pill is-agent" onClick={council} data-tip={liveOnly ?
@@ -252,7 +263,8 @@ export function LobbySpecimen() {
       <MeetingLobby name={name} me="Ada Lovelace" sample capture={{ media, change: setMedia }}
         previous={() => {}} council={() => {}} liveOnly invite={{
           rows: ["Kai Moreno", "Ivo Sato", "Lea Okafor"].map((name, i) =>
-            ({ id: String(i), name, kind: "person", detail: ["pinged 5m ago", "made this", "here now"][i] })),
+            ({ id: String(i), name, kind: "person", detail: ["pinged 5m ago", "made this", "On this Grid"][i],
+              active: i === 2, zone: i === 2 ? "UTC+2" : undefined })),
           invited, onInvite: r => setInvited(new Set(invited).add(r.id)),
         }} />
       <MeetingDock name={name} page="room" open={() => {}} canEdit said={0} liveOnly

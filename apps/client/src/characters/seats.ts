@@ -1,4 +1,4 @@
-import { avatarKey, characterChoosable, meetingHelpers, seatCrew } from "@foundation/protocol";
+import { avatarKey, characterChoosable, meetingHelpers, seatCrew, type PostedAgent } from "@foundation/protocol";
 import { FLOWFORM } from "../backend/line";
 import type { Roster, RosterCharacter } from "./roster";
 
@@ -14,6 +14,26 @@ export function seats(r: Roster, names: readonly string[]): Record<string, Roste
 }
 
 const helpers = Object.keys(meetingHelpers);
+
+type PortraitSeat = Pick<PostedAgent, "name" | "alias" | "at" | "avatarKey">;
+
+/** Assign shared portraits once across the Grid, independent of which subset appears in a
+ * Council, call or replay. Reserve the same helpers as the lobby and honor explicit choices. */
+export function sharedAvatars(starters: RosterCharacter[], lists: Iterable<PortraitSeat[]>) {
+  const members = Array.from(lists).filter(Array.isArray).flat().filter(s => s?.name);
+  members.sort((a, b) => {
+    const left = a.alias ?? a.name, right = b.alias ?? b.name;
+    return a.at - b.at || (left < right ? -1 : left > right ? 1 : 0);
+  });
+  const chosen: Record<string, string> = Object.create(null);
+  const names = new Set(helpers);
+  for (const seat of members) {
+    const name = seat.alias ?? seat.name;
+    names.add(name);
+    if (seat.avatarKey) chosen[name] = seat.avatarKey;
+  }
+  return seatCrew([...names], starters.filter(characterChoosable).map(c => c.id), chosen);
+}
 
 /** Reserve both helpers in preview order even if one leaves. A matching mesh has the speaking mouth. */
 export function meetingSeats(r: Roster, names: readonly string[]) {

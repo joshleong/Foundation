@@ -46,6 +46,7 @@ import { Today } from "../today/Today";
 import { SettingsSpace, SETTINGS_GRIDS } from "../settings/SettingsSpace";
 import { ChatForm } from "../chat/ChatForm";
 import { goGrid, placeOf } from "../lib/place";
+import { shareGridOffset } from "../lib/gridOffset";
 import { isPageKind, loadGrids, useGrids, type SpaceKind } from "../lib/grids";
 import { setTheme } from "@foundation/ui";
 import { AppCanvas } from "./AppCanvas";
@@ -316,6 +317,9 @@ export function Shell({ user, route, titleActive = true }: { user: UserInfo; rou
   const space = boards.find((b) => b.id === current) ?? null;
   // away from the grids (Today, a Settings page), no grid is "the open one": its tab isn't current and its tools rest
   const onGrid = place.kind === "grid";
+  useEffect(() => {
+    if (!onGrid && board && !FLOWFORM) shareGridOffset(board, null);
+  }, [onGrid, board]);
   const away = !onGrid && !systemGrid;
   // ChatForm keeps the side menu as a rail of icons (state/ui.ts isRail): the floor is told before it paints
   const inChat = place.kind === "chat";

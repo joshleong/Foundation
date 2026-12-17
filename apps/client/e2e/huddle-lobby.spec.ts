@@ -19,6 +19,10 @@ test("three people and three agent silhouettes fit above the join controls in da
         const lobby = card.locator(".meeting-lobby");
         const dock = card.locator(".meeting-footbar");
         await expect(seats.locator("[data-huddle-invite] .meeting-person-portrait:visible")).toHaveCount(3);
+        await expect(seats.locator("[data-huddle-invite] .meeting-person-portrait > svg")).toHaveCount(3);
+        await expect(seats.locator(".meeting-work-echo")).toHaveText("Reading the Grid");
+        expect(await seats.locator("button.meeting-seat").evaluateAll(items => items.every(item =>
+          getComputedStyle(item).boxShadow === "none" && item.clientWidth >= 44 && item.clientHeight >= 44))).toBeTruthy();
         await expect(seats.locator('[data-meeting-suggestion] .council-ghost [data-ghost="picture"] .avatar-still:visible')).toHaveCount(3);
         await expect(seats.locator("[data-meeting-suggestion] [data-council-eye]")).toHaveCount(6);
         for (const area of [lobby, dock]) {

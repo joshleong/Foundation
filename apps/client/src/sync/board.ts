@@ -108,6 +108,8 @@ export interface PeerState {
 
 export interface CrewPresence {
   id: string;
+  /** A public turn of a Council seat. Ordinary crew cursors can share the same name. */
+  seatId?: string;
   /** 0–5: which of the crew colours (--color-crew-n) */
   hue: number;
   /** the person who asked (user id) and their name */

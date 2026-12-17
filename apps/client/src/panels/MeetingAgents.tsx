@@ -1,19 +1,21 @@
 import { useEffect, useRef, useState } from "react";
-import { GRID_PLACE, meetingHelpers, postedAgentsOf, type MeetingSeat, type MeetingVoice, type Mood } from "@foundation/protocol";
+import { GRID_PLACE, meetingHelpers, type MeetingSeat, type MeetingVoice, type Mood } from "@foundation/protocol";
 import { Avatar } from "../characters/Avatar";
 import { meetingSeats, useRoster, type RosterCharacter } from "../characters/roster";
 import { playVoice } from "../lib/meetingAudio";
 import { api } from "../lib/api";
 import { PROVIDER_NAME, ProviderMark, providerOf } from "../characters/providers";
-import { refreshAvailable, useAvailable } from "../lib/agentsAvailable";
+import { refreshAvailable } from "../lib/agentsAvailable";
 import { openCouncil, selectSeat } from "../lib/councilOpen";
+import { selectSharedMember } from "../lib/openSharedMember";
+import { useCouncilNotice } from "../lib/posted";
 import type { HuddleRoom } from "../lib/huddle";
-import { usePosted } from "../lib/posted";
 import { useActiveBoard } from "../shell/Presence";
 import { getState, usePanel } from "../state/store";
 import { toast } from "../state/ui";
 import { activeBoard } from "../sync/board";
-import { meetingCouncil, workSection } from "./meetingCouncil";
+import { meetingCouncil, meetingMember, workSection } from "./meetingCouncil";
+import { useMeetingCouncil } from "./useMeetingCouncil";
 import "./meeting.css";
 
 type Options = { kokoro: boolean; elevenlabs: boolean };
@@ -169,52 +171,57 @@ export function LocalCouncilSample() {
   return <CouncilRows rows={exampleSeats} local="Qwen 2.5 · local" />;
 }
 
-export function MeetingCouncil({ room, section, present, invite, close, local }: {
-  room: Room; section: string; present: MeetingSeat[]; invite?: Invite; close?: () => void; local?: string;
+export function MeetingCouncil({ room, section, present, invite, close, local, prepare }: {
+  room: Room; section: string; present: MeetingSeat[]; invite?: Invite; close?: () => void; local?: string | null;
+  prepare?: () => Promise<boolean>;
 }) {
-  const posted = usePosted();
-  const available = useAvailable();
+  const rows = useMeetingCouncil(section, present);
+  const notice = useCouncilNotice();
   useEffect(() => { void refreshAvailable(); }, []);
-  const rows = meetingCouncil(section, posted, available, present).map(row =>
-    local && row.status !== "In call" ? { ...row, status: !row.agent.id || ["Piper", "Sage"].includes(row.name)
-      ? "Council only" : "Ready" } : row);
   function show(place: string, id?: string) {
     close?.();
+    if (local !== undefined && id) return selectSharedMember(place, id);
     openCouncil(place === GRID_PLACE ? { kind: "board" } : { kind: "section", id: place });
     if (id) selectSeat(place + ":" + id, true);
   }
-  function ask({ name, seatId, place }: Rows[number]) {
+  async function ask({ name, seatId, place }: Rows[number]) {
+    if (prepare && !await prepare()) return;
     const board = activeBoard();
     if (!board || workSection(room.board, board, getState().panels[room.huddleId]) !== section)
       return toast("Return to this meeting’s Grid to invite an agent.");
-    const current = postedAgentsOf(board.doc, place).find((a) => (a.id ?? a.key) === seatId);
-    if (!current || (current.alias?.trim() || current.name) !== name) return toast("That Council seat changed. Choose it again.");
+    if (!meetingMember(board.doc, section, { place, seatId }, name, local !== undefined))
+      return toast("That Council seat changed. Choose it again.");
     invite?.(name, { gridWork: true, council: { place, seatId } });
   }
+  if (!rows.length && notice) return <p className="huddle-pop-note" role="status">{notice}</p>;
   if (!rows.length) return <>
-    <p className="huddle-pop-note">No agents are assigned to this section or Grid yet.</p>
+    <p className="huddle-pop-note">No Council members are available for this Huddle.</p>
     <button type="button" className="f-pill" onClick={() => show(section)}>Open section Council</button>
   </>;
   return <CouncilRows rows={rows} ask={invite && ask} show={show} local={local} />;
 }
 
-function CouncilRows({ rows, ask, show, local }: { rows: Rows; local?: string; ask?: (row: Rows[number]) => void; show?: (place: string, id: string) => void }) {
+function CouncilRows({ rows, ask, show, local }: { rows: Rows; local?: string | null; ask?: (row: Rows[number]) => void; show?: (place: string, id: string) => void }) {
   const faces = meetingSeats(useRoster(), rows.map((row) => row.name));
   return <>
-    <p className="huddle-pop-note">{local ?
+    <p className="huddle-pop-note">{local !== undefined ?
       "Say a name to ask about a note, table or checklist. The local model uses recent discussion and excerpts from this section. Only you can ask it to add a card." :
       "Start with the agent’s name. Only your requests can edit this section or Grid. Its configured model may use credits."}</p>
     {rows.map((row) => {
-      const { name, agent, place, seatId, status } = row;
+      const { name, agent, place, placeName, seatId, status } = row;
       const provider = providerOf(agent);
       const face = faces[name];
+      const offline = local === null || local === "";
+      const model = local === undefined ? PROVIDER_NAME[provider] : local || "Local model";
       return <div key={JSON.stringify([place, seatId])} className="meeting-agent-choice">
         <div className="meeting-agent-portrait" aria-hidden="true">
           {face ? <Avatar character={face} mood="idle" framing="bust" still /> : <ProviderMark provider={provider} />}
         </div>
         <div>
           <strong>{name}</strong>
-          <p className="huddle-pop-note">{place === GRID_PLACE ? "Grid" : "Section"} · {local || PROVIDER_NAME[provider]} · {status}</p>
+          <p className="huddle-pop-note">{placeName} · {model} · {
+            status === "Ready" && offline ? local === null ? "Offline" : "Checking…" : status
+          }</p>
         </div>
         {status === "Council only" ? <button type="button" className="huddle-link" aria-label={"Open " + name + " in Council"}
           disabled={!show} onClick={() => show?.(place, seatId)}>Open Council</button> :

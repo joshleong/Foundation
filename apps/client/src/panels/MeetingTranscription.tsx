@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { api } from "../lib/api";
 import type { HuddleRoom, RoomView, Transcription } from "../lib/huddle";
-import { localWhisperAvailable } from "../lib/sharedVoice";
+import { localWhisperAvailable, watchWhisper } from "../lib/sharedVoice";
 import { MeetingGlyph } from "./MeetingGlyph";
 
 export function useWhisper(liveOnly?: boolean, sample = false) {
@@ -12,7 +12,8 @@ export function useWhisper(liveOnly?: boolean, sample = false) {
     const check = liveOnly ? localWhisperAvailable() :
       api<{ whisper: boolean }>("/api/meeting-voice").then(v => v.whisper).catch(() => false);
     void check.then(ready => { if (here) setAvailable(ready); });
-    return () => { here = false; };
+    const stop = liveOnly && watchWhisper(setAvailable);
+    return () => { here = false; if (stop) stop(); };
   }, [liveOnly, sample]);
   return available;
 }

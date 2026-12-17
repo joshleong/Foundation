@@ -201,9 +201,16 @@ function AgentTile({ seat, character, mood, find, children, hearing, voiceLevel 
 }
 
 /** a person's face when their camera is off: the character they wear, else their initials on their colour */
-export function Portrait({ name, color, size = 32 }: { name: string; color?: string; size?: number | "seat" }) {
+export function Portrait({ name, color, size = 32 }: { name: string; color?: string; size?: number | "seat" | "suggestion" }) {
   const roster = useRoster();
   const worn = roster.avatars[name] ? readyCharacters(roster).find((c) => c.id === roster.avatars[name]) : undefined;
+  if (size === "suggestion") return <span className="meeting-person-portrait" aria-hidden>
+    {worn ? <Avatar character={worn} mood="idle" framing="bust" still /> :
+      <svg viewBox="0 0 96 96" fill="currentColor">
+        <path d="M48 9c14 0 21 10 20 24-1 13-9 24-20 24S29 46 28 33C27 19 34 9 48 9Z" />
+        <path d="M9 84c1-12 11-19 24-24a33 33 0 0 0 30 0c13 5 23 12 24 24 0 4-3 6-7 6H16c-4 0-7-2-7-6Z" />
+      </svg>}
+  </span>;
   if (size === "seat") return <span className="meeting-person-portrait" aria-hidden>
     {worn ? <Avatar character={worn} mood="idle" framing="bust" still /> : <span>{initials(name) || "?"}</span>}
   </span>;

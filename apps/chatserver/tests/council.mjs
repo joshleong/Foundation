@@ -50,7 +50,7 @@ async function shot(selector, name) {
   await selector.screenshot({ path: `${out}/${name}.png` });
 }
 
-async function open(page) {
+async function open(page, members = 5) {
   page.on("request", (req) => {
     const path = new URL(req.url()).pathname;
     if (/^\/api\/(agent$|agents\/claude|t3host|boards\/[^/]+\/council)/.test(path)) failures.push(path);
@@ -58,9 +58,10 @@ async function open(page) {
   await page.goto(`/?rafshim&board=${board}`);
   await page.waitForFunction(() => window.__foundationBoard?.()?.status === "live");
   await page.locator("[data-council-open]").click();
-  await expect(page.locator('[data-council="4"] button.council-figure img')).toHaveCount(4, { timeout: 15000 });
+  await expect(page.locator(`[data-council="${members}"] button.council-figure img`)).toHaveCount(members, { timeout: 15000 });
+  await expect(page.locator('button.council-figure[aria-label^="Cedar,"]')).toBeVisible();
   await expect(page.locator('[data-fig-id="mesh:animals:mochi"]')).toHaveCount(2);
-  await expect(page.locator("[data-council-shared]")).toHaveCount(4);
+  await expect(page.locator("[data-council-shared]")).toHaveCount(members);
   await expect(page.locator("[data-council-offline], .hud-talk")).toHaveCount(0);
   await expect(page.locator("[data-council-say]")).toHaveCount(0);
 }
@@ -81,7 +82,7 @@ try {
     await open(page);
     await shot(page.locator("[data-council]"), "council-" + theme);
     await page.locator("[data-council-add]").click();
-    await expect(page.locator("[data-add-provider]")).toHaveValue("claude");
+    await expect(page.getByRole("radio", { name: "Claude", exact: true })).toBeChecked();
     await page.locator("[data-add-alias]").fill("Rowan");
     await page.locator('[data-add-role] [data-role-pick="reviewer"]').click();
     await shot(page.locator("[data-agents-pane]"), "add-" + theme);
@@ -108,12 +109,14 @@ try {
   await expect(day.locator('[data-agent-info="Cedar"]')).toBeVisible();
   await day.locator("[data-council-add]").click();
   await expect(day.locator("[data-shared-add]")).toHaveAttribute("data-add-place", "review");
-  await day.locator("[data-add-provider]").selectOption("api:gemini");
+  await day.getByRole("radio", { name: "Gemini", exact: true }).check();
   await day.locator("[data-add-submit]").click();
   await expect(day.locator('[data-shared-place="review"] .council-talk-seat')).toHaveCount(2);
   await day.reload();
   await day.waitForFunction(() => window.__foundationBoard?.()?.status === "live");
   await day.locator("[data-council-open]").click();
+  const tools = day.locator("[data-council-box-toggle]");
+  if (await tools.getAttribute("aria-expanded") === "false") await tools.click();
   await day.locator("[data-council-panel]").click();
   await expect(day.locator('[data-shared-place="review"] .council-talk-seat')).toHaveCount(2);
   await expect(day.locator('[data-shared-place="*"] .council-talk-seat')).toHaveCount(4);
@@ -128,7 +131,7 @@ try {
   await night.reload();
   await expect(night.locator("[data-settings-shared-agents]")).toContainText("This computer");
   await expect(night.locator("[data-settings-claude]")).toHaveCount(0);
-  await open(night);
+  await open(night, 6); // The four Grid members, Cedar and Gemini.
   await night.locator("[data-council-add]").click();
   await expect(night.locator("[data-add-agent]")).toContainText("needs an update");
   await expect(night.locator("[data-add-submit]")).toHaveCount(0);

@@ -498,6 +498,7 @@ pub async fn capabilities(State(st): State<St>) -> Json<Value> {
         "gridHuddleLinks": crate::section_page::huddle_links(&st.cfg),
         "gridHuddleHelpers": true,
         "gridHuddleCouncil": true,
+        "gridHuddleCouncilSections": true,
         "gridHuddleHistory": true,
         "activeGrids": true,
         "gridCouncil": "roster",

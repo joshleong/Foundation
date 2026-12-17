@@ -704,6 +704,15 @@ html[data-theme="room"] .window-controls:not(.f-day, .is-demo) .win-btn.is-close
   font-size: var(--text-11);
   color: var(--color-dim);
 }
+.profile-grid-offset {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-height: var(--h-pill);
+  font-size: var(--text-12);
+  accent-color: var(--color-pulse);
+  cursor: pointer;
+}
 .profile-actions {
   display: flex;
   flex-wrap: wrap;

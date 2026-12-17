@@ -65,6 +65,8 @@ export interface CrewState {
   user: { name: string; color: string; agent: true };
   crew: {
     id: string;
+    /** A public run of this Council seat. A cursor name alone can be recycled. */
+    seatId?: string;
     hue: number;
     /** the person who asked */
     asker: string;
@@ -174,7 +176,9 @@ function pickHue(boardId: string, seed: string) {
 }
 
 /** an agent arrives on the board: a name, a colour and a presence everyone sees */
-export function joinCrew(opts: { boardId: string; userId: string; userName: string; runId: string; task: string; lead?: CrewMember; /** its own name (a T3 agent: "Kimi"); a second one on the board is "Kimi 2" */ name?: string; /** the agent's key ("t3:<id>"); the server's own when absent */ via?: string }): CrewMember {
+export function joinCrew(opts: { boardId: string; userId: string; userName: string; runId: string; task: string; lead?: CrewMember;
+  seatId?: string; /** its own name (a T3 agent: "Kimi"); a second one on the board is "Kimi 2" */ name?: string;
+  /** the agent's key ("t3:<id>"); the server's own when absent */ via?: string }): CrewMember {
   if (opts.lead && opts.lead.left) throw new Error("the agent that called for help has finished");
   if (crewOn(opts.boardId).length >= MAX_CREW_PER_BOARD) throw new Error(`this board already has ${MAX_CREW_PER_BOARD} agents working; wait for one to finish`);
   const board = getBoard(opts.boardId);
@@ -205,6 +209,7 @@ export function joinCrew(opts: { boardId: string; userId: string; userName: stri
       user: { name, color: "#6b5bd6", agent: true },
       crew: {
         id,
+        ...(opts.seatId ? { seatId: opts.seatId } : {}),
         hue,
         asker: opts.userId,
         askerName: opts.userName,
@@ -336,6 +341,7 @@ export function onRunPrivate(fn: (m: CrewMember) => void) {
 export function markPrivate(m: CrewMember) {
   if (m.private) return;
   m.private = true;
+  delete m.state.crew.seatId;
   for (const fn of privateListeners) fn(m);
   m.state.crew.thought = null;
   if (m.state.crew.guide) m.state.crew.guide = { ...m.state.crew.guide, note: undefined };

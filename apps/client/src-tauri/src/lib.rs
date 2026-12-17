@@ -110,9 +110,11 @@ pub fn run() {
         .plugin(tauri_plugin_process::init())
         // the server switch, bottom right: a person can start Foundation's server from a checkout here
         .manage(local_server::LocalServer::default())
+        .manage(local_server::MeetingModels::default())
         .invoke_handler(tauri::generate_handler![
             take_team_link,
             local_server::local_server_status,
+            local_server::start_meeting_models,
             local_server::start_local_server,
             local_server::stop_local_server
         ]);

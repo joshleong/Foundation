@@ -11,7 +11,9 @@ import { leaveHuddle, useJoinedRoom, useRoom, type HuddleRoom, type RoomView } f
 import { applySpeaker, onSpeaker } from "../lib/media";
 import { getState, requestSnap } from "../state/store";
 import { toast } from "../state/ui";
-import { activeBoard } from "../sync/board";
+import { useActiveBoard } from "./Presence";
+import { useGridOffsets } from "../lib/gridOffset";
+import { inviteActivity, type InviteRow } from "../panels/meetingActivity";
 import { goChat, goGrid, placeOf as placeOfHash } from "../lib/place";
 import { boardName, placeOf, type ChatPlace } from "../chat/chatDrop";
 import { useChat } from "../chat/model";
@@ -79,7 +81,7 @@ export interface TrayPerson {
 }
 
 export interface TrayInvite {
-  rows: PingRow[];
+  rows: InviteRow[];
   invited: Set<string>;
   pending?: Set<string>;
   onInvite(r: PingRow): void;
@@ -248,6 +250,7 @@ export function InviteButtons({ invite, seats = false }: { invite: CallTrayProps
       invite?.rows.map((r) => {
         const done = invite.invited.has(r.id);
         const pending = invite.pending?.has(r.id);
+        const detail = r.detail.replace(/^worked here /, "Here ") + (r.zone ? " · " + r.zone : "");
         return (
           <button
             key={r.id}
@@ -255,20 +258,23 @@ export function InviteButtons({ invite, seats = false }: { invite: CallTrayProps
             className={(seats ? "meeting-seat" : "huddle-tray-person is-invite") + (done ? " is-invited" : "")}
             aria-label={done ? `${r.name}: invited` : pending ? `Inviting ${r.name}` : `Invite ${r.name}`}
             aria-busy={pending}
-            data-tip={done ? `Invited: ${r.name} has a ping that links here` : `Invite ${r.name} via ChatForm · ${r.detail}`}
+            data-tip={done ? `Invited: ${r.name} has a ping that links here` : `Invite ${r.name} via ChatForm${r.detail === "in ChatForm" ? "" : " · " + detail}`}
+            data-active={seats && r.active || undefined}
+            aria-description={seats ? detail : undefined}
             data-huddle-invite={r.id}
             disabled={done || pending}
             onClick={() => invite.onInvite(r)}
           >
             <span className={seats ? "meeting-seat-image" : "huddle-tray-silhouette"}>
-              <Portrait name={r.name} size={seats ? "seat" : 36} />
+              {seats ? <span className="meeting-figure"><Portrait name={r.name} size="suggestion" /></span>
+                : <Portrait name={r.name} size={36} />}
               <span className="huddle-tray-badge" aria-hidden>
                 {pending ? "…" : done ? <MeetingGlyph name="check" /> : <IconPlus />}
               </span>
             </span>
             {seats ? <>
               <span className="meeting-seat-name">{r.name}</span>
-              <span className="meeting-seat-detail">{pending ? "Sending…" : done ? "Invited" : r.detail.replace(/^worked here /, "Here ")}</span>
+              <span className="meeting-seat-detail" title={r.zone ? "Shared UTC offset" : undefined}>{pending ? "Sending…" : done ? "Invited" : detail}</span>
             </> : <span className="huddle-tray-name">{pending ? "Sending…" : done ? "Invited" : first(r.name)}</span>}
           </button>
         );
@@ -431,26 +437,31 @@ export function useInvite(grid: string, portal: string, inCall: string[], channe
   const where = useWhereabouts();
   const [invited, setInvited] = useState<Set<string>>(() => new Set());
   const [pending, setPending] = useState<Set<string>>(() => new Set());
-  const board = activeBoard()?.boardId;
+  const active = useActiveBoard();
+  const board = active?.boardId;
   const card = getState().panels[portal];
   const place: ChatPlace | null = !channel && card && board && board === grid ? placeOf(card, board, boardName(board)) : null;
+  const offsets = useGridOffsets(place && !card.meeting?.private && s.status === "live" &&
+    !s.remote && active?.user.id === s.me?.id ? active : null);
   const rows = useMemo(() => {
     if (!place || !s.me) return [];
+    const online = s.status === "live" ? s.online : [];
+    const here = othersOn(where, place.board, s.me.id);
     const groups = pingGroups({
       meId: s.me.id,
       recent: recentPings(),
       card: { createdBy: card?.createdBy, assignee: card?.assignee },
-      here: othersOn(where, place.board, s.me.id),
-      workers: activeBoard()?.workers() ?? [],
+      here: { people: offsets ? here.people.filter(p => online.includes(p.id)) : [], agents: [] },
+      workers: active?.workers() ?? [],
       people: s.people.map((p) => ({ id: p.id, name: p.name })),
       agents: [],
-      online: s.online,
+      online,
     });
     return inviteRows(
       groups.map((g) => ({ ...g, rows: g.rows.filter(reachable) })),
       inCall,
-    );
-  }, [place?.board, place?.object, s.me?.id, s.people, s.online, where, inCall.join("|")]); // eslint-disable-line react-hooks/exhaustive-deps
+    ).map(row => inviteActivity(row, online, here.people, offsets));
+  }, [active, place?.board, place?.object, s.me?.id, s.status, s.people, s.online, where, offsets, inCall.join("|")]); // eslint-disable-line react-hooks/exhaustive-deps
   if (channel || card?.meeting?.private) return null;
   if (!place) return "Back on its grid to invite people";
   if (!s.me || s.status === "signin" || s.status === "off") return "Sign in to ChatForm to invite people";

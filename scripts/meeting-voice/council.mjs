@@ -227,5 +227,6 @@ export function councilServer(respond) {
 
 if (process.argv[1] && pathToFileURL(process.argv[1]).href === import.meta.url) {
   const server = councilServer(await localResponder());
+  if (process.argv.includes("--desktop")) process.stdin.once("end", () => process.exit(0)).resume();
   server.listen(port, "127.0.0.1", () => console.log("Local Council ready on 127.0.0.1:" + port));
 }
