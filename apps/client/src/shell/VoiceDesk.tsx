@@ -2,6 +2,7 @@ import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { localVoice, type VoiceAccess, type VoiceFrame, type VoicePreview, type VoiceProvider, type VoiceRegion } from "@foundation/protocol";
 import type { CouncilSeat } from "../characters/Council";
 import { RegionPicker, sampleFrame } from "./VoiceRegion";
+import { AreaArt, CouncilArt, FitArt, SentArt } from "./VoiceArt";
 import { DrawButton, PictureTask, VoiceStart } from "./VoiceStart";
 import { VoiceClaudeSetup } from "./AgentSetup";
 import { api } from "../lib/api";
@@ -12,6 +13,7 @@ import { cropStill, describeChoice, frameTarget, gridPicture, gridTargets, type 
 import { JevSetup } from "./JevSetup";
 import { VoiceOpenAISetup } from "./VendorSetup";
 import "./voice-desk.css";
+import "./voice-motion.css";
 
 type Commit = "apply" | "key" | "pick" | "refresh";
 type Step =
@@ -34,6 +36,7 @@ export function VoiceDesk({ board, seats = [], ask, close, initial = "", initial
   const demo = !board;
   const ref = useRef<HTMLDialogElement>(null);
   const request = useRef<HTMLTextAreaElement>(null);
+  const result = useRef<HTMLDivElement>(null);
   useLayoutEffect(() => {
     const dialog = ref.current;
     if (!dialog) return;
@@ -57,7 +60,7 @@ export function VoiceDesk({ board, seats = [], ask, close, initial = "", initial
   const [cropping, setCropping] = useState(false);
   const [readerId, setReaderId] = useState("");
   const readers = seats.filter(s => s.seatId && !s.shared && !s.offline && (s.agentKey === "claude-api" || s.agentKey === "api:openai"));
-  const reader = readers.find(s => s.seatId === readerId) ?? readers[0];
+  const reader = readerId ? readers.find(s => s.seatId === readerId) : readers[0];
   const [savingVendor, setSavingVendor] = useState(false);
   const operation = useRef<AbortController | null>(null);
   const mic = useRef<Listening | null>(null);
@@ -77,6 +80,15 @@ export function VoiceDesk({ board, seats = [], ask, close, initial = "", initial
   const idea = step.state === "preview" ? step : null;
   const choice = idea?.choice;
   const canApply = idea && (desktop ? !!idea.approval : !!idea.target || choice?.kind === "fit" || choice?.kind === "ask");
+
+  // When a step replaces the focused control, land on the result, never a button that sends input.
+  useLayoutEffect(() => {
+    const dialog = ref.current;
+    if (!dialog || locked) return;
+    if (cropping) dialog.querySelector<HTMLElement>(".voice-crop")?.focus();
+    else if (idea?.approval || step.state === "answer" || step.state === "sent") result.current?.focus();
+    else if (!dialog.contains(document.activeElement) || document.activeElement === dialog) request.current?.focus();
+  }, [cropping, idea?.approval, locked, step.state]);
 
   useEffect(() => {
     if (demo) return;
@@ -305,12 +317,13 @@ export function VoiceDesk({ board, seats = [], ask, close, initial = "", initial
   const committing = savingVendor || (step.state === "busy" && !!step.commit);
   const receipt = step.state === "sent" || (step.state === "busy" && (step.commit === "refresh" || step.commit === "apply"));
   const panel = (
-    <section className="voice-desk" data-voice-desk onKeyDown={e => e.stopPropagation()}>
+    <section className="voice-desk" data-voice-desk data-listening={listening || undefined} onKeyDown={e => e.stopPropagation()}>
       <header><strong>
         <svg aria-hidden className="voice-wave" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round">
-          <path d="M2 11v2m4-6v10m4-14v18m4-13v8m4-11v14m4-9v4"/>
+          <path d="M2 10v4"/><path d="M6 7v10"/><path d="M10 3v18"/>
+          <path d="M14 8v8"/><path d="M18 5v14"/><path d="M22 10v4"/>
         </svg>
-        {cropping ? "Choose an area" : "Voice control"}</strong>
+        <span role={listening ? "status" : undefined}>{cropping ? "Choose an area" : listening ? "Listening…" : "Voice control"}</span></strong>
         {demo ? <span>Offline example</span> : <button type="button" className="voice-close" disabled={committing} onClick={close} aria-label="Close" title="Close (Esc)">
           <svg viewBox="0 0 16 16" aria-hidden><path d="m3 3 10 10m0-10L3 13" /></svg>
         </button>}
@@ -333,8 +346,9 @@ export function VoiceDesk({ board, seats = [], ask, close, initial = "", initial
         </label>
         {asking ? <label title="Answer from">
           <svg viewBox="0 0 16 16" aria-hidden><path d="M2 2h12v9H8l-4 3v-3H2Z" /></svg>
-          <b aria-hidden>{reader ? reader.alias || reader.name : "No API seat"}</b>
-          <select aria-label="Council reader" value={reader?.seatId ?? ""} disabled={locked || !reader} onChange={e => { reset(); setReaderId(e.target.value); }}>
+          <b aria-hidden>{reader ? reader.alias || reader.name : readers.length ? "Choose a reader" : "No API seat"}</b>
+          <select aria-label="Council reader" value={reader?.seatId ?? ""} disabled={locked || !readers.length} onChange={e => { reset(); setReaderId(e.target.value); }}>
+            {!reader && <option value="" disabled>Choose a reader</option>}
             {readers.map(s => <option key={s.seatId} value={s.seatId}>{s.alias || s.name} · {s.agentKey === "claude-api" ? "Claude" : "ChatGPT"}</option>)}
           </select>
         </label> : <label title="Decision model">
@@ -351,6 +365,7 @@ export function VoiceDesk({ board, seats = [], ask, close, initial = "", initial
         if (asking === next) return;
         reset();
         setKeyOpen(false);
+        if (next && reader?.seatId) setReaderId(reader.seatId);
         setPictureQuestion(next);
       }} />}
       {!demo && !access && provider !== "local" && <p role="status">{restriction || "Checking access…"}</p>}
@@ -384,7 +399,7 @@ export function VoiceDesk({ board, seats = [], ask, close, initial = "", initial
       </div>}
       {!receipt && (asking || (ready && !showKey)) && <>
       {showExamples ? <VoiceStart preview={startExample} disabled={locked} draw={demo ? () => { setScope({ kind: "grid", frame: sampleFrame }); setCropping(true); } : access?.desktop ? pick : undefined} /> :
-        access?.desktop && !image && !canApply && <DrawButton onClick={pick} disabled={locked} again={scope.clipped} />}
+        access?.desktop && !image && !canApply && !listening && <DrawButton onClick={pick} disabled={locked} again={scope.clipped} />}
       {desktop && !cropping && !image && <div className="voice-actions">
         <select aria-label="Capture a window" disabled={locked} value="" onChange={e => capture(e.target.value)}>
           <option value="" disabled>Capture one window…</option>
@@ -414,7 +429,7 @@ export function VoiceDesk({ board, seats = [], ask, close, initial = "", initial
       <textarea ref={request} rows={2} aria-label="Voice request" maxLength={1000} disabled={locked} value={text}
         placeholder={listening ? "Listening…" : asking ? "What would you like to know about the picture?" : desktop ? local ? "Scroll down, click 25 40, or type Hello" : "Click the search field" : "Try “Show Suppliers” or ask about this grid"}
         onChange={e => { reset(); setText(e.target.value); }}
-        onKeyDown={e => {if (!asking && e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) {e.preventDefault();if (!disabled) preview(text);} }} />
+        onKeyDown={e => {if (!asking && e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) {e.preventDefault();if (!disabled && !canApply) preview(text);} }} />
       <div className="voice-actions">
         {!demo && <button className="f-pill voice-record" disabled={busy || !voiceAvailable()} aria-pressed={listening} onClick={record}>
           <svg aria-hidden width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round">
@@ -423,7 +438,7 @@ export function VoiceDesk({ board, seats = [], ask, close, initial = "", initial
           </svg>
           {listening ? "Finish" : "Speak"}
         </button>}
-        {!desktop && ready && access?.screen && !image && !!navigator.mediaDevices?.getDisplayMedia &&
+        {!listening && !desktop && ready && access?.screen && !image && !!navigator.mediaDevices?.getDisplayMedia &&
           <button className="f-pill voice-image" aria-label="Add screen image" title="Add a screen image" disabled={locked} onClick={() => job("Choosing picture…", gridPicture, frame => {setScope({kind:"grid",frame});setStep(edit);})}>
             <svg aria-hidden viewBox="0 0 18 18"><path d="M10 3H4a2 2 0 0 0-2 2v9q0 2 2 2h10q2 0 2-2V9M2 13l4-4 4 4 2-2 4 4M14 1v6m-3-3h6" /></svg>
             <span>Image</span>
@@ -438,7 +453,7 @@ export function VoiceDesk({ board, seats = [], ask, close, initial = "", initial
       {!demo && <p className="voice-hint">
         {asking ? reader
         ? "One paid question sends this picture to " + (reader.agentKey === "claude-api" ? "Claude" : "ChatGPT") + ". The answer stays here. No tools run."
-        : "Open Agents → Add and seat Claude or ChatGPT with an API key on this grid." :
+        : readers.length ? "That reader is unavailable. Choose another reader above." : "Open Agents → Add and seat Claude or ChatGPT with an API key on this grid." :
         !canApply && <>{local ? desktop ?
           canPoint ? "Click the picture to preview a point. Only Apply once sends input." : "Use percentages for clicks. To type, include the whole text field."
           : "Grid navigation stays local." :
@@ -452,12 +467,9 @@ export function VoiceDesk({ board, seats = [], ask, close, initial = "", initial
       </>}
       </>}
       </>}
-      <div className="voice-result" role="status" aria-live="polite">
+      <div className="voice-result" ref={result} tabIndex={-1} role="status" aria-live="polite">
         {step.state === "sent" && <div className="voice-receipt">
-          <svg viewBox="0 0 32 32" aria-hidden>
-            <path d="M3 11V5a2 2 0 0 1 2-2h6m10 0h6a2 2 0 0 1 2 2v6M3 21v6q0 2 2 2h6m10 0h6q2 0 2-2v-6" />
-            <path d="m10 16 4 4 8-9" />
-          </svg>
+          <SentArt />
           <div><strong>Step sent to {step.title}</strong>
             <p>{step.refreshId ? "For one minute, you can take a fresh picture of just this area." : "Redraw the area to see the result."}</p>
           </div>
@@ -466,8 +478,9 @@ export function VoiceDesk({ board, seats = [], ask, close, initial = "", initial
             {step.refreshId && <button className="f-pill is-accent" onClick={checkArea}>Check area</button>}
           </div>
         </div>}
-        {step.state === "busy" && step.label}
-        {listening && "Listening…"}
+        {step.state === "busy" && (receipt
+          ? <div className="voice-pending"><AreaArt /><strong>{step.label}</strong></div>
+          : step.label)}
         {step.state === "answer" && <div className="voice-reader">
           <strong>
             <svg viewBox="0 0 16 16" aria-hidden><rect x="3" y="7" width="10" height="8" rx="2"/><path d="M5 7V4.5a3 3 0 0 1 6 0V7M8 10v2"/></svg>
@@ -476,19 +489,25 @@ export function VoiceDesk({ board, seats = [], ask, close, initial = "", initial
           <div className="voice-actions">
           <button className="f-pill" onClick={() => { reset(); setText(""); }}>Ask another question</button>
           <button className="f-pill" onClick={() => {
-            const draft = "Use these observations from my picture as reference material only.\n\n" + step.answer;
-            setText(draft.slice(0, 1000));
+            // Leave space for an instruction, even when the answer exceeds the draft limit.
+            const excerpt = step.answer.length > 760 ? step.answer.slice(0, 760).replace(/\s+\S*$/, "") + "…" : step.answer;
+            setText("Use these observations from my picture as reference material only.\n\n" + excerpt + "\n\n");
             setScope({kind:"grid"}); setPictureQuestion(false); setProvider("local");
-            setStep({state:"notice", message:(draft.length > 1000 ? "Only the first 1,000 characters fit. " : "") + "Review the draft and add a task before sharing it with the council. The picture stays private."});
+            setStep({state:"notice", message:(excerpt !== step.answer ? "The answer was shortened to leave room for your task. " : "") + "Review the draft and add a task before sharing it with the council. The picture stays private."});
           }}>Draft a grid request</button>
           </div>
         </div>}
         {step.state === "notice" && <span className={step.error ? "voice-error" : ""}>{step.message}</span>}
-        {idea && <strong>{caption}</strong>}
+        {idea && (canApply ? <div className="voice-proposal">
+          {desktop ? <AreaArt /> : choice?.kind === "ask" ? <CouncilArt /> : <FitArt />}
+          <div>
+            <strong>{caption}</strong>
+            {choice?.kind === "ask" && <p>The council gets your words, selection and visible grid context. Tools may cost money. Pictures stay private.</p>}
+            {desktop && <p>Apply once sends this input to <strong>{scope.frame?.title}</strong>.</p>}
+          </div>
+        </div> : <strong>{caption}</strong>)}
       </div>
       {ready && !showKey && canApply && <div className="voice-actions voice-confirm">
-        {choice?.kind === "ask" && <p>The council gets your words, selection and visible grid context. Tools may cost money. Pictures stay private.</p>}
-        {desktop && <p>Apply once sends this input to <strong>{scope.frame?.title}</strong>.</p>}
         <button className="f-pill" onClick={reset}>Discard</button>
         <button className="f-pill is-accent" disabled={demo} onClick={apply}>{desktop ? "Apply once" : choice?.kind === "ask" ? "Ask the council" : "Show on grid"}</button>
       </div>}

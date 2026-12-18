@@ -174,10 +174,14 @@
 .setup-start {
   justify-items: start;
 }
+.add-kind-card,
+.setup-options button {
+  --setup-edge: 0 0 0 var(--ring-w) var(--color-line), inset 0 var(--ring-w) 0 color-mix(in srgb, var(--color-highlight) 22%, transparent);
+}
 .setup-heading,
 .setup-key-guide {
   display: grid;
-  grid-template-columns: calc(var(--space-7) * 2) minmax(0, 1fr);
+  grid-template-columns: calc(var(--h-bar) + var(--space-6)) minmax(0, 1fr);
   gap: var(--space-4);
   align-items: center;
   font: 400 var(--text-12) / 1.45 var(--font-sans);
@@ -202,11 +206,40 @@
   color: var(--color-frost);
   font-weight: 600;
 }
+.setup-arrow { flex: none; }
+.setup-aim { opacity: .4; }
+/* Keep a single pose while crossing the spaces between choices. A keyboard focus
+   shows that pose immediately. With reduced motion only the target ink changes. */
+.setup-decisions:has(button:focus-visible) .setup-aim { opacity: 1; }
+@media (hover: hover) {
+  .setup-decisions:has(.setup-options:hover button:enabled) .setup-aim { opacity: 1; }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .setup-reply { --setup-pose: translateY(calc(-1 * var(--space-2))) rotate(4deg); }
+  .setup-question { --setup-pose: translateX(var(--space-2)); }
+  .setup-tip { --setup-pose: translate(calc(-1 * var(--space-3)), calc(var(--space-1) - var(--space-3))); }
+  .setup-art :is(.setup-reply, .setup-question, .setup-tip, .setup-aim) {
+    transform-box: fill-box;
+    transform-origin: center;
+    transition: transform var(--dur-pane) var(--ease-move), opacity var(--dur-quick) var(--ease-out-soft);
+  }
+  .setup-agents:has(.add-kind-card :focus-visible, summary:focus-visible) :is(.setup-reply, .setup-question),
+  .setup-decisions:has(button:focus-visible) :is(.setup-tip, .setup-aim) {
+    transition: none;
+    transform: var(--setup-pose, none);
+  }
+  @media (hover: hover) {
+    .setup-agents:has(.add-kinds:hover, summary:hover) :is(.setup-reply, .setup-question),
+    .setup-decisions:has(.setup-options:hover button:enabled) .setup-tip {
+      transform: var(--setup-pose);
+    }
+  }
+}
 .setup-options {
   padding: var(--space-2);
   border-radius: var(--radius-pane);
   background: var(--color-panel);
-  box-shadow: inset 0 0 0 1px var(--color-line);
+  box-shadow: inset 0 var(--ring-w) var(--space-2) var(--scrim);
 }
 .setup-options button {
   display: grid;
@@ -217,9 +250,9 @@
   min-height: calc(var(--h-control) + var(--space-3));
   border: 0;
   border-radius: var(--radius-card);
-  padding: var(--space-2) var(--space-3);
-  background: var(--color-abyss);
-  box-shadow: var(--shadow-sheet);
+  padding: var(--space-2) var(--space-4);
+  background: var(--color-raise);
+  box-shadow: var(--setup-edge), var(--shadow-sheet);
   color: var(--color-frost);
   font: 600 var(--text-13) / 1.4 var(--font-sans);
   text-align: left;
@@ -237,6 +270,7 @@
 }
 .setup-options button:disabled {
   cursor: default;
+  color: var(--color-mist);
 }
 .setup-connection[open] summary {
   background: var(--color-panel);
@@ -259,20 +293,25 @@
   outline: var(--space-1) solid var(--color-pulse);
   outline-offset: calc(-1 * var(--space-1));
 }
-.setup-options button:enabled:is(:focus-visible, :hover) :is(svg, .setup-source) {
+.setup-options button:enabled:is(:focus-visible, :hover) :is(.setup-arrow, .setup-source) {
   color: var(--color-pulse);
 }
 @media (prefers-reduced-motion: no-preference) {
   .setup-options button,
   .setup-connection summary,
   .setup-connection summary > svg:last-child,
-  .setup-options button > svg,
-  [data-add-ready] svg {
+  .setup-arrow {
     transition: transform var(--dur-quick) var(--ease-land);
   }
+  :focus-visible .setup-arrow {
+    transition: none;
+    transform: translateX(var(--space-1));
+  }
   @media (hover: hover) {
-    .setup-options button:enabled:hover > svg,
-    [data-add-ready]:hover svg {
+    .setup-options button:enabled:hover {
+      transform: translateY(var(--lift-picked));
+    }
+    button:enabled:hover .setup-arrow {
       transform: translateX(var(--space-1));
     }
   }
@@ -566,17 +605,12 @@
 /* narrow: the state words under the name, decoration out first (DESIGN principle 7) */
 @container agent-setup (max-width: 300px) {
   .setup-heading {
-    grid-template-columns: var(--h-bar) minmax(0, 1fr);
+    grid-template-columns: calc(var(--h-bar) + var(--space-3)) minmax(0, 1fr);
     gap: var(--space-3);
   }
   .setup-key-guide {
     grid-template-columns: var(--h-control) minmax(0, 1fr);
     gap: var(--space-3);
-  }
-  .add-kind > .add-chip > span {
-    white-space: normal;
-    overflow: visible;
-    text-wrap: balance;
   }
   .add-way-head {
     grid-template-columns: 16px minmax(0, 1fr);
@@ -684,7 +718,7 @@
 .setup-decisions {
   container: setup-decisions / inline-size;
 }
-@container setup-decisions (max-width: 290px) {
+@container setup-decisions (max-width: 310px) {
   .setup-options button {
     grid-template-columns: minmax(0, 1fr) auto;
     row-gap: 0;
@@ -693,7 +727,7 @@
   .setup-options .setup-source {
     grid-column: 1;
   }
-  .setup-options button > svg {
+  .setup-options .setup-arrow {
     grid-column: 2;
     grid-row: 1 / 3;
   }

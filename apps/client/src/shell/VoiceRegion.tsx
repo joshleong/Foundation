@@ -13,10 +13,15 @@ export function rectangle(a: Point, b: Point): VoiceRegion {
 }
 
 export function adjust(box: VoiceRegion, size: Size, dx: number, dy: number, resize: boolean): VoiceRegion {
-  const { x, y, width, height } = box;
-  return resize
-    ? { x, y, width: Math.max(min, limit(width + dx, size.width - x)), height: Math.max(min, limit(height + dy, size.height - y)) }
-    : { ...box, x: limit(x + dx, size.width - width), y: limit(y + dy, size.height - height) };
+  if (!resize) return { ...box, x: limit(box.x + dx, size.width - box.width), y: limit(box.y + dy, size.height - box.height) };
+  // A click near an edge may leave too little room for the minimum selection.
+  const x = limit(box.x, size.width - min);
+  const y = limit(box.y, size.height - min);
+  return {
+    x, y,
+    width: Math.min(size.width - x, Math.max(min, box.width + dx)),
+    height: Math.min(size.height - y, Math.max(min, box.height + dy)),
+  };
 }
 
 export function RegionPicker({ frame, onChange, disabled, initial }: {
@@ -73,26 +78,13 @@ export function RegionPicker({ frame, onChange, disabled, initial }: {
         left: box.x/width*100+"%", top: box.y/height*100+"%", width: box.width/width*100+"%", height: box.height/height*100+"%",
       }}>{["nw","ne","se","sw"].map(corner => <b key={corner} aria-hidden data-corner={corner} />)}</span>}
     </div>
-    <p>{box ? "Drag the box to move it. Pull a corner or use Shift + arrows to resize." : "Draw a box around the part you want to use."}</p>
+    <p>Drag to draw or move the box. Pull a corner or use Shift + arrows to resize.</p>
     <div className="voice-actions">
-      <span aria-live="polite">{box && (valid ? box.width+" × "+box.height+" px" : "Draw a larger box")}</span>
+      <span className="voice-size" aria-live="polite">{box && (valid ? box.width+" × "+box.height+" px" : "Draw a larger box")}</span>
       <button className="f-pill" disabled={disabled} onClick={() => onChange()}>Cancel crop</button>
       <button className="f-pill is-accent" disabled={disabled || !valid} onClick={() => onChange(box)}>Use area</button>
     </div>
   </>;
-}
-
-export function BoxIcon() {
-  return <svg className="voice-box-icon" viewBox="0 0 72 52" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinejoin="round" strokeLinecap="round" aria-hidden>
-    <rect x="7" y="9" width="52" height="35" rx="5" stroke="none" fill="var(--color-carrier-picked)" />
-    <rect x="7" y="6" width="52" height="35" rx="5" stroke="var(--color-dim)" fill="var(--color-abyss)" />
-    <path d="M8 15h50M13 10.5h.2m4 0h.2m4 0h.2M14 22h8m-8 6h5m-5 6h8" stroke="var(--color-dim)"/>
-    <rect x="28" y="20" width="24" height="16" rx="2" fill="var(--color-pulse-dim)" strokeDasharray="3 3" />
-    <g className="voice-pointer">
-      <path d="m45 27 21 8-10 3-3 10Z" fill="currentColor" stroke="var(--color-raise)" strokeWidth="4" />
-      <path d="m45 27 21 8-10 3-3 10Z" fill="currentColor" />
-    </g>
-  </svg>;
 }
 
 export const sampleFrame = { width: 440, height: 156, title: "Example stock list",

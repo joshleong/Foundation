@@ -1,7 +1,7 @@
 import { test, expect } from "@playwright/test";
 import { person, toggleAgentsPanel } from "./helpers";
 
-const shots = "../../docs/evidence/2026-12-17_council-sight";
+const shots = "../../docs/evidence/2026-12-18_voice-motion";
 
 // The account, keys and decision services are fixtures. Opening a provider never starts a model run.
 for (const colorScheme of ["light", "dark"] as const) {

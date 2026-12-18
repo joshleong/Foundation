@@ -34,7 +34,7 @@ import { useEffect, useMemo, useState, useSyncExternalStore } from "react";
 import { api } from "../lib/api";
 import { FLOWFORM } from "../backend/line";
 import { useCapabilities } from "../lib/capabilities";
-import { DecisionSetup, SetupHeading } from "./SetupChoices";
+import { DecisionSetup, SetupArrow, SetupHeading } from "./SetupChoices";
 import { refreshAvailable, useAvailable, type OfferedAgent } from "../lib/agentsAvailable";
 import { claudeModels, refreshClaude, useClaude, type ClaudeModel, type ClaudeStatus } from "../lib/claudeAgents";
 import { GRID_PLACE, postAgent, usePosted, type AvailableAgent } from "../lib/posted";
@@ -313,14 +313,17 @@ export function KindList({ kind, words, onPick, ready }: {
                 <b>{x.label}</b>
                 <span>{x.line}</span>
               </span>
-              {ready?.id !== x.id && <StateChip ok={s.ok} words={s.words} />}
+              {ready?.id !== x.id && (
+                <span className="add-kind-route">
+                  <StateChip ok={s.ok} words={s.words} />
+                  <SetupArrow />
+                </span>
+              )}
             </button>
             {ready?.id === x.id && (
               <button type="button" className="f-pill is-accent" onClick={ready.review} data-add-ready>
                 Review {ready.name}
-                <svg aria-hidden="true" width="14" height="14" viewBox="0 0 14 14" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round">
-                  <path d="M2 7h10m-4-4 4 4-4 4" />
-                </svg>
+                <SetupArrow />
               </button>
             )}
           </div>

@@ -1,7 +1,7 @@
 import { test, expect } from "@playwright/test";
 import { person, waitLive } from "./helpers";
 
-const shots = "../../docs/evidence/2026-12-17_voice-design";
+const shots = "../../docs/evidence/2026-12-18_voice-motion";
 for (const colorScheme of ["light", "dark"] as const) {
   const theme = colorScheme === "light" ? "day" : "night";
   test("isolate one area, ask a council seat and apply one reviewed pointer step by " + theme, async ({ browser }) => {
@@ -97,12 +97,14 @@ for (const colorScheme of ["light", "dark"] as const) {
       await press("Draw a box");
       const frame = box.locator(".voice-crop");
       await frame.locator("img").evaluate((img: HTMLImageElement) => img.decode());
+      await expect(frame).toBeFocused();
       await frame.hover();
       const bounds = (await frame.boundingBox())!;
       const position = (x:number, y:number) => [bounds.x+x*bounds.width/640, bounds.y+y*bounds.height/300] as const;
       await page.mouse.move(...position(620,216)); await page.mouse.down();
       await page.mouse.move(...position(20,120), {steps:8}); await page.mouse.up();
       await expect(box.locator(".voice-box")).toBeVisible();
+      expect((await frame.boundingBox())!.y).toBeCloseTo(bounds.y, 0);
       const grip = box.locator('[data-corner="se"]');
       // Move the corner and the whole box independently, then restore the original crop.
       const firstBox = (await box.locator(".voice-box").boundingBox())!;
@@ -136,6 +138,7 @@ for (const colorScheme of ["light", "dark"] as const) {
       await box.screenshot({path:shots+"/private-"+theme+".png"});
       await press("Draft a grid request");
       await expect(words).toHaveValue(/16 kg/);
+      await expect(words).toBeFocused();
       await expect(box.locator("img")).toHaveCount(0);
       await press("Draw on desktop");
       await expect(box).toContainText("Selected area");
@@ -147,10 +150,11 @@ for (const colorScheme of ["light", "dark"] as const) {
       await box.screenshot({path:shots+"/approve-"+theme+".png"});
       await press("Apply once");
       await expect(box).toContainText("Step sent");
+      await expect(box.locator(".voice-result")).toBeFocused();
       await expect(box.getByRole("button", { name:"Redraw area" })).toBeVisible();
       await expect(box.locator("img")).toHaveCount(0);
       await expect(box.getByRole("button", { name:"Apply once" })).toHaveCount(0);
-      await box.screenshot({path:shots+"/sent-"+theme+".png"});
+      await box.screenshot({path:shots+"/sent-"+theme+".png",animations:"disabled"});
       expect(steps.at(-1)).toBe("apply");
       await press("Check area");
       await expect(box.locator("img")).toHaveAttribute("src", changed);

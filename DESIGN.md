@@ -75,6 +75,16 @@ Full OS machines (2026-11-20): a new machine's **Container / Full OS / WildOS VM
 
 **The capture clipboard (2026-12-17, Josh: "Please do it in the foundation style. make it integrated into windows").** The stage is the screen itself, held still under one dim sheet (`--color-room-shade` at 52 %); the pick is cut out of the sheet at full light with a 1 px hairline and its size in tabular figures. Its bar is glass (`--glass-fill-strong`), top centre, and leaves while a region is pulled. The reticle is two hairlines through the pointer. Marks are drawn in six fixed inks (`--axis-x`, `--cad-yellow`, `--axis-y`, `--axis-z`, `--color-over-room`, `--color-room-shade`): the same by day and night, because they are part of the picture. Their weight follows the capture's long side. A clip on the board is the picture at its own shape on panel paper; pulled off, it stays faint where it was. New capture is the one filled action on the board. `#/design` → The capture clipboard; `docs/capture.md`.
 
+### Voice and agent illustrations (2026-12-18)
+
+| Part | Treatment |
+| --- | --- |
+| Voice sheet | A quiet `--color-abyss` surface with `--radius-bubble` outside. Keep the scope and model together in one `--color-panel` row. Give the draft and action keys a `--color-raise` face. |
+| Action keys | Three equal columns at `--space-3` gaps. Draw the grid fitting into fixed corners, a council reply and a selection following the cursor. Set the names in semibold `--text-12`. Reserve violet for the council. |
+| Motion | On hover animate the object inside a key with `--ease-move` over `--dur-pane`. A keyboard focus shows the destination immediately. Idle art stays still. A listening signal runs only while speech recognition is active. |
+| Approval | The switch slides toward the chosen use of a picture. Keep the image and its controls still during a drag. Mark a proposed point at its final coordinates immediately. Only a successful send draws the check. |
+| Setup | The council illustration shows a conversation. A decision preview shows a framed target. The provider and its next action stay legible without hover. Reduced motion keeps every control and result in place. |
+
 ### Council setup and desktop regions (2026-12-17)
 
 Keep the preview beside the bottom microphone. Direct talk and preview have separate press surfaces.
