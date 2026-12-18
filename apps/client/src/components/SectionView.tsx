@@ -72,6 +72,8 @@ import { isHostable } from "@foundation/protocol";
 import { getObject, isPanel } from "../state/store";
 import { ingest, ingestDrop } from "../lib/ingest";
 import "../lib/fileDrag";
+import { farFit, watchFar } from "../lib/farDetail";
+import "./far-detail.css";
 import { SectionEmpty } from "../panels/SectionEmpty";
 import { SectionStartPicker, addSectionAs, startAt, type AddSide } from "./SectionStartPicker";
 import { isFirstSection, sectionStartKind, useEmptyCardWhere, useSectionStartDefault, type SectionStart } from "../lib/sectionStart";
@@ -335,11 +337,15 @@ export const SectionView = memo(function SectionView({
     const apply = (f: number) => {
       el.style.transform = `scale(${f})`;
       liveFit.set(section.id, f);
+      farFit(section.id, f);
     };
+    // drawn too small to read, its cards are drawn as their shape (lib/farDetail.ts)
+    const unwatch = cardRef.current ? watchFar(section.id, cardRef.current, fitSpring.value) : undefined;
     apply(fitSpring.value);
     const off = fitSpring.onChange(apply);
     return () => {
       off();
+      unwatch?.();
       liveFit.delete(section.id);
     };
   }, [fitSpring, section.id]);

@@ -1,0 +1,96 @@
+/* A section drawn too small to read (lib/farDetail.ts; 2026-12-18, Josh: "the data does not need to be visible at
+   all zoom levels, keep it more spatial"). Its cards keep their place, size and paper and are drawn as their shape:
+   words as bars, names large enough to read, tools at rest. Paint only: nothing here changes a size, so no card,
+   wire or landing moves when the mark flips. Tokens only.
+
+   A bar is the text's own strike-through, thick, with the letters cleared: it runs as far as the words did on each
+   line, so a column of numbers stays a ragged right-aligned column and a paragraph keeps its last short line. */
+:is([data-far], [data-far-head]) {
+  --far-bar: color-mix(in srgb, var(--ink) 15%, transparent);
+  --far-bar-strong: color-mix(in srgb, var(--ink) 34%, transparent);
+}
+
+/* ---------- the section's own name row ---------- */
+[data-far-head] > .section-header > .section-name {
+  font-size: calc(14px * var(--far-hk, 1));
+  line-height: 1;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  min-width: 0;
+  max-width: 100%;
+  flex: 0 1 auto;
+}
+/* its place, count, clock, mode and menu rest: they come back with the zoom */
+[data-far-head] > .section-header > :not(.section-name, .section-name-input) {
+  display: none;
+}
+/* the name stands on the paper, so the line under it would cut through it */
+[data-far-head] > .section-header {
+  border-bottom-color: transparent;
+  overflow: visible;
+}
+
+/* ---------- a table: its name on its bar, its cells as bars ---------- */
+[data-far] :is(.cell-text, .cell) {
+  color: transparent;
+}
+[data-far] .cell-text {
+  text-decoration: line-through var(--far-bar);
+  text-decoration-thickness: 0.5em;
+}
+[data-far] .cell.is-head .cell-text {
+  text-decoration-color: var(--far-bar-strong);
+}
+/* a marked cell keeps its tint; an error keeps its colour */
+[data-far] .cell.err .cell-text {
+  text-decoration-color: color-mix(in srgb, var(--danger) 45%, transparent);
+}
+[data-far] :is(.colhead, .rownum, .corner) {
+  color: transparent;
+}
+[data-far] :is(.colhead-menu, .colhead-type, .table-bump) {
+  visibility: hidden;
+}
+/* the bar's name, drawn over the bar and its tools at a size that reads; it may cover a row or two of bars */
+[data-far] .table-anchor:not(.is-pinned) .table-header[data-far-name] {
+  z-index: 4;
+}
+[data-far] .table-anchor:not(.is-pinned) .table-header[data-far-name]::after {
+  content: attr(data-far-name);
+  position: absolute;
+  inset: -1px -1px auto -1px;
+  box-sizing: border-box;
+  min-height: calc(100% + 1px);
+  padding: calc(4px * var(--far-k, 1)) calc(6px * var(--far-k, 1));
+  border-radius: var(--radius-card) var(--radius-card) 0 0;
+  background: var(--carrier);
+  color: var(--ink);
+  font-size: calc(13px * var(--far-k, 1));
+  font-weight: 650;
+  line-height: 1.15;
+  letter-spacing: -0.01em;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  pointer-events: none;
+}
+
+/* ---------- a note: headings stay words (they are the largest thing on it), the rest is bars ---------- */
+[data-far] .note-rendered :is(p, li, td, th, blockquote, pre, h4, h5, h6) {
+  color: transparent;
+  text-decoration: line-through var(--far-bar);
+  text-decoration-thickness: 0.5em;
+}
+[data-far] .note-rendered :is(a, code, mark, s) {
+  color: transparent;
+  border-color: transparent;
+  background: none;
+}
+[data-far] .note-rendered :is(li)::marker {
+  color: transparent;
+}
+/* who made a card is a face 18 px across: it rests with the words */
+[data-far] .card-maker {
+  visibility: hidden;
+}

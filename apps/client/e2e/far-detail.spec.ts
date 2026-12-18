@@ -1,0 +1,103 @@
+/**
+ * A grid drawn small (lib/farDetail.ts): a table, a note and a panel too small to read are drawn as their shape,
+ * not as their words. Checked in WebKit (the Mac app's engine, where the board is painted at a step) and Chromium,
+ * by day and by night.
+ *
+ *   npm run e2e -w @foundation/client -- far-detail
+ */
+
+import { test, expect, chromium, webkit } from "@playwright/test";
+import { readFileSync } from "node:fs";
+import { CLIENT, frame, person, settle, waitLive } from "./helpers";
+
+const SHOTS = process.env.FAR_SHOTS ?? "../../docs/evidence/2026-12-18_far-detail";
+const KEPT = JSON.parse(readFileSync(new URL("../../../docs/grids/product-bom.grid.json", import.meta.url), "utf8"));
+
+for (const browserName of ["webkit", "chromium"] as const) {
+  test.describe(browserName, () => {
+    for (const colorScheme of ["light", "dark"] as const) {
+      test(`drawn small, cards keep their shape and drop their words (${colorScheme})`, async () => {
+        test.setTimeout(180_000);
+        const browser = await (browserName === "webkit" ? webkit : chromium).launch();
+        const tag = `${browserName}-${colorScheme}`;
+        const { context, page } = await person(browser, "Ada Far", `ada-far-${tag}@normal.dev`, "company", { colorScheme, deviceScaleFactor: 2 });
+        const made = await context.request.post(`${CLIENT}/api/grids`, { data: { grid: KEPT, name: `Far ${tag}`, request_id: `far-${tag}-${Date.now()}` } });
+        expect(made.ok(), await made.text()).toBe(true);
+        const id = ((await made.json()) as { board: string }).board;
+        await page.goto(`/?board=${id}`);
+        await waitLive(page);
+        await settle(page, 1500);
+        await frame(page, "all");
+        await settle(page, 1500);
+        await page.screenshot({ path: `${SHOTS}/${tag}_1-all.png` });
+        // far out: every section says so, its tables' words are cleared and struck as bars, and wire chips rest
+        const far = await page.evaluate(() => {
+          const secs = [...document.querySelectorAll<HTMLElement>(".section-card[data-section-id]")];
+          const cell = document.querySelector<HTMLElement>(".cell-text")!;
+          const cs = getComputedStyle(cell);
+          const name = getComputedStyle(document.querySelector(".section-name")!);
+          return {
+            sections: secs.length,
+            far: secs.filter((s) => s.dataset.far === "1" && s.dataset.farHead === "1").length,
+            ink: cs.color,
+            line: cs.textDecorationLine,
+            nameOnScreen: parseFloat(name.fontSize) * document.querySelector(".section-name")!.getBoundingClientRect().height / (document.querySelector<HTMLElement>(".section-name")!.offsetHeight || 1),
+            chips: [...document.querySelectorAll<HTMLElement>(".flow-chip")].filter((c) => getComputedStyle(c).visibility !== "hidden" && getComputedStyle(c).opacity !== "0").length,
+            rects: [...document.querySelectorAll<HTMLElement>(".cell, .obj-slot, .table-header")].slice(0, 400).map((e) => { const r = e.getBoundingClientRect(); return [r.left, r.top, r.width, r.height]; }),
+          };
+        });
+        expect(far.far, "every section drawn small is marked").toBe(far.sections);
+        expect(far.ink, "a cell's letters are cleared").toMatch(/rgba\(0, 0, 0, 0\)|transparent/);
+        expect(far.line).toContain("line-through");
+        expect(far.nameOnScreen, "a section's name still reads (px on screen)").toBeGreaterThan(7);
+        expect(far.chips, "wire chips rest").toBe(0);
+        // the mark is paint only: with it taken off, nothing has moved or changed size
+        const worst = await page.evaluate((before) => {
+          const secs = [...document.querySelectorAll<HTMLElement>(".section-card[data-far]")];
+          for (const s of secs) delete s.dataset.far;
+          const now = [...document.querySelectorAll<HTMLElement>(".cell, .obj-slot, .table-header")].slice(0, 400).map((e) => { const r = e.getBoundingClientRect(); return [r.left, r.top, r.width, r.height]; });
+          for (const s of secs) s.dataset.far = "1";
+          let w = 0;
+          for (let i = 0; i < now.length; i++) for (let k = 0; k < 4; k++) w = Math.max(w, Math.abs(now[i][k] - before[i][k]));
+          return w;
+        }, far.rects);
+        expect(worst, "no cell, card or bar moves with the mark").toBeLessThan(0.01);
+        // one section framed: read as it was written
+        const first = await page.evaluate(() => document.querySelector<HTMLElement>(".section-card")!.dataset.sectionId!);
+        await frame(page, "section", first);
+        await settle(page, 1200);
+        await page.screenshot({ path: `${SHOTS}/${tag}_2-section.png` });
+        const near = await page.evaluate((id) => {
+          const sec = document.querySelector<HTMLElement>(`.section-card[data-section-id="${id}"]`)!;
+          return { far: sec.dataset.far ?? "", head: sec.dataset.farHead ?? "", ink: getComputedStyle(sec.querySelector(".cell-text")!).color, tools: getComputedStyle(sec.querySelector(".sec-face-tools")!).display };
+        }, first);
+        expect(near.far + near.head, "framed, the section is read as written").toBe("");
+        expect(near.ink).not.toMatch(/rgba\(0, 0, 0, 0\)|transparent/);
+        expect(near.tools).not.toBe("none");
+        // half way out, with the wheel
+        await frame(page, "all");
+        await page.mouse.move(720, 450);
+        await page.keyboard.down("Control");
+        for (let i = 0; i < 6; i++) { await page.mouse.wheel(0, -120); await settle(page, 120); }
+        await page.keyboard.up("Control");
+        await settle(page, 1500);
+        await page.screenshot({ path: `${SHOTS}/${tag}_3-mid.png` });
+        await context.close();
+        await browser.close();
+      });
+    }
+  });
+}
+
+for (const colorScheme of ["light", "dark"] as const) {
+  test(`the specimen on the design page (${colorScheme})`, async ({ browser }) => {
+    const { context, page } = await person(browser, "Ada Far", `ada-far-design-${colorScheme}@normal.dev`, "company", { colorScheme, deviceScaleFactor: 2 });
+    await page.goto("/#/design");
+    const demo = page.locator("[data-far-demo]");
+    await demo.scrollIntoViewIfNeeded();
+    await settle(page, 600);
+    await expect(demo.locator(".cell-text").first()).toHaveCSS("text-decoration-line", "line-through");
+    await demo.screenshot({ path: `${SHOTS}/design-${colorScheme}.png` });
+    await context.close();
+  });
+}

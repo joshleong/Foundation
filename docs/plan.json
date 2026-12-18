@@ -108,6 +108,15 @@
   ],
   "cards": [
     {
+      "id": "grid-far-detail",
+      "title": "Draw a zoomed-out grid as shapes: bars for table cells and note lines, names kept readable",
+      "kind": "plan",
+      "milestone": "polish",
+      "area": "design",
+      "status": "review",
+      "body": "Josh, 2026-12-18: \"the tables are not rendering well here, the data does not need to be visible at all zoom levels, keep it more spatial\". Under half size a section draws its cards as their shape (lib/farDetail.ts, components/far-detail.css): cells and lines as bars, table and section names larger, tools and wire chips at rest. Checked: e2e/far-detail.spec.ts in WebKit and Chromium by day and night, test/far-detail.test.ts, the specimen on #/design. Evidence docs/evidence/2026-12-18_far-detail/. For a person: look at a real grid in the Mac app. Open: panels and text cards still draw small words; wire chips can overlap at middle zooms."
+    },
+    {
       "id": "grid-pane-glass",
       "title": "Keep grid cards visible behind the side menu and pinned chat",
       "kind": "plan",
