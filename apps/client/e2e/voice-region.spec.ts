@@ -112,8 +112,17 @@ for (const colorScheme of ["light", "dark"] as const) {
       await box.screenshot({path:shots+"/choose-"+theme+".png"});
       await press("Use area");
       await expect(box).toContainText("Selected area");
-      await box.locator(".voice-reader summary").click();
+      await expect(box.getByRole("button", { name:"Capture again" })).toHaveCount(0);
+      await expect(box.getByRole("button", { name:"Redraw area" })).toBeVisible();
+      await box.getByRole("combobox", {name:"Decision model"}).selectOption("claude");
       await press("Ask about picture");
+      await expect(box.getByRole("combobox", {name:"Council reader"})).toBeVisible();
+      await expect(box.getByRole("combobox", {name:"Decision model"})).toHaveCount(0);
+      await words.press("Enter");
+      await expect(box.getByRole("button", { name:"Preview",exact:true })).toHaveCount(0);
+      expect(steps).toEqual(["windows","capture","region"]);
+      await words.fill("How much stock?");
+      await press("Send question");
       await expect(box).toContainText("Aluminium weighs 16 kg.");
       expect(steps).toEqual(["windows","capture","region","inspect"]);
       await box.screenshot({path:shots+"/private-"+theme+".png"});
@@ -130,6 +139,7 @@ for (const colorScheme of ["light", "dark"] as const) {
       await box.screenshot({path:shots+"/approve-"+theme+".png"});
       await press("Apply once");
       await expect(box).toContainText("Step sent");
+      await expect(box.getByRole("button", { name:"Redraw area" })).toBeVisible();
       await model.selectOption("openai");
       await press("Use a separate key");
       await box.getByLabel("OpenAI Decisions API key").fill("mock-key-just-for-decisions");

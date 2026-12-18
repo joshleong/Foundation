@@ -254,6 +254,50 @@ function useMicLevel(on: boolean, bars: React.RefObject<HTMLSpanElement | null>[
   }, [on]); // eslint-disable-line react-hooks/exhaustive-deps
 }
 
+/** Left sends speech to the agents. The chevron opens a draft without starting the mic.
+ * No handlers in the offline specimen. */
+export function TalkLauncher({ talk, review, listening = false, count = 0, buttonRef }: {
+  talk?: () => void; review?: () => void; listening?: boolean; count?: number; buttonRef?: React.Ref<HTMLButtonElement>;
+}) {
+  const split = !!review || !talk;
+  const mic = (
+    <button
+      ref={buttonRef}
+      type="button"
+      className={`hud-talk${split ? "" : " f-glass"}${listening ? " is-on" : ""}`}
+      disabled={!talk}
+      onClick={talk}
+      onContextMenu={review ? e => { e.preventDefault(); e.stopPropagation(); review(); } : undefined}
+      aria-label={listening ? "Send voice prompt" : "Talk to this grid's agents"}
+      aria-description={listening ? "Press Escape to discard." : "Sends what you say when you finish speaking."}
+      data-tip={listening ? "Send · Esc drops it" : "Talk to this grid’s agents · Sends when you finish speaking"}
+      data-kbd={listening ? "V" : "hold Space"}
+      aria-pressed={listening}
+    >
+      <svg width="15" height="15" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.4" aria-hidden>
+        <rect x="5.5" y="1.5" width="5" height="9" rx="2.5" />
+        <path d="M3 7.5a5 5 0 0 0 10 0M8 12.5v2" strokeLinecap="round" />
+      </svg>
+      {!listening && <span className="f-kbd">Space</span>}
+      {count > 0 && !listening && <span className="hud-talk-count">{count}</span>}
+    </button>
+  );
+  if (!split) return mic;
+  return (
+    <div className="hud-voice f-glass" role="group" aria-label="Voice">
+      {mic}
+      <button type="button" className="hud-voice-open" data-voice-open disabled={!review} onClick={review}
+        aria-label="Open voice control" aria-haspopup="dialog"
+        data-tip={listening ? "Review these words in Voice control before sending" : "Voice control · Preview a step or choose a screen area"}
+        onKeyDown={e => { if (e.code === "Space") e.stopPropagation(); }}>
+        <svg aria-hidden width="14" height="14" viewBox="0 0 14 14" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round">
+          <path d="m3 9 4-4 4 4" />
+        </svg>
+      </button>
+    </div>
+  );
+}
+
 export function TalkButton({ openVoice }: { openVoice?: (words?: string) => void }) {
   const { mode: m, heard: words } = useTalk();
   const board = useBoardTick();
@@ -289,24 +333,8 @@ export function TalkButton({ openVoice }: { openVoice?: (words?: string) => void
 
   return (
     <>
-      <button
-        ref={btnRef}
-        type="button"
-        className={`hud-talk f-glass${m === "listening" ? " is-on" : ""}`}
-        onClick={toggleTalk}
-        onContextMenu={openVoice ? e => { e.preventDefault(); e.stopPropagation(); openVoice(words); } : undefined}
-        aria-label={m === "listening" ? "Send voice prompt" : "Talk to this grid's agents"}
-        data-tip={m === "listening" ? "Send · Esc drops it" : openVoice ? "Talk to this grid’s agents · Right-click for voice control" : "Talk to this grid’s agents"}
-        data-kbd={m === "listening" ? "V" : "hold Space"}
-        aria-pressed={m === "listening"}
-      >
-        <svg width="15" height="15" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.4" aria-hidden>
-          <rect x="5.5" y="1.5" width="5" height="9" rx="2.5" />
-          <path d="M3 7.5a5 5 0 0 0 10 0M8 12.5v2" strokeLinecap="round" />
-        </svg>
-        {m === "idle" && <span className="f-kbd">Space</span>}
-        {mine.length > 0 && m === "idle" && <span className="hud-talk-count">{mine.length}</span>}
-      </button>
+      <TalkLauncher buttonRef={btnRef} talk={toggleTalk} listening={open} count={mine.length}
+        review={openVoice ? () => openVoice(words) : undefined} />
       <AnimatePresence>
         {showRoster && (
           <motion.div

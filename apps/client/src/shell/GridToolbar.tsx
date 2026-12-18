@@ -246,7 +246,8 @@ export function HudRight({ zoomNow, zoomTo100, onLocalIcon = true }: { zoomNow()
     <div className="hud-right" data-hud-right>
       {!shared && <TalkButton openVoice={openVoice} />}
       {voice && voice.board === board?.boardId && openVoice && <VoiceDesk key={voice.board} board={voice.board} seats={seats} initial={voice.words} initialProvider={voice.provider} close={() => setUi({ voice: undefined })} ask={words => askGrid(words, seats)} />}
-      <button type="button" className="hud-round f-glass" aria-label="More: present, commands, zoom, agents" aria-haspopup="menu" data-tip="Present, commands, the zoom, all agents, the tool bar" data-hud-more onClick={more}>
+      <button type="button" className="hud-round f-glass" aria-label={`More: present, commands, zoom, agents${openVoice ? ", Voice control" : ""}`}
+        aria-haspopup="menu" data-tip={`Present, commands, zoom, ${openVoice ? "Voice control, " : ""}all agents, the tool bar`} data-hud-more onClick={more}>
         <svg width="16" height="16" viewBox="0 0 16 16" aria-hidden fill="currentColor">
           <circle cx="3.5" cy="8" r="1.3" />
           <circle cx="8" cy="8" r="1.3" />

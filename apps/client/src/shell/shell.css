@@ -2029,8 +2029,18 @@ body.is-carrying * {
   }
 }
 @container hud (width < 320px) {
-  .hud {
+  .hud-room .hud {
     gap: var(--space-2);
+  }
+}
+/* Four touch targets on the right. An open council takes its own button away. */
+@container hud (260px <= width < 320px) {
+  .hud-room:not([data-with-council]) .hud:has(.hud-voice) {
+    grid-template-columns: 1fr auto;
+    --hud-extra-row: calc(2 * var(--space-6));
+  }
+  .hud-room:not([data-with-council]) .hud-right:has(.hud-voice) {
+    grid-column: 1 / -1;
   }
 }
 /* A wide pane can leave less than a phone's width of paper. Give the right buttons a second row. */
@@ -5442,6 +5452,94 @@ body.is-viewer .port {
 }
 .hud-talk.is-on svg {
   animation: f-breathe 1.2s var(--ease-out-soft) infinite;
+}
+/* A single piece of glass. Talk sends speech directly. The second target reviews a draft. */
+.voice-launcher-demo > div {
+  display: flex;
+  justify-content: end;
+  background: var(--color-panel);
+  border-radius: var(--radius-pane);
+  padding: var(--space-5);
+}
+.hud-voice {
+  display: inline-flex;
+  align-items: stretch;
+  border-radius: var(--radius-pill);
+  color: var(--color-mist);
+}
+.hud-voice > button {
+  border: 0;
+  background: transparent;
+  color: inherit;
+  cursor: pointer;
+}
+.hud-voice .hud-talk {
+  border-radius: var(--radius-pill) 0 0 var(--radius-pill);
+}
+.hud-voice .hud-talk-count {
+  right: auto;
+  left: calc(-1 * var(--space-2));
+}
+.hud-voice-open {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: var(--h-control);
+  padding: 0;
+  border-radius: 0 var(--radius-pill) var(--radius-pill) 0;
+}
+.hud-voice-open::before {
+  content: "";
+  position: absolute;
+  left: 0;
+  top: var(--space-3);
+  bottom: var(--space-3);
+  width: 1px;
+  background: var(--color-line-strong);
+}
+@media (pointer: coarse) {
+  .hud-voice-open {
+    width: var(--touch-min);
+  }
+}
+@media (hover: hover) {
+  .hud-voice > button:enabled:hover {
+    color: var(--color-frost);
+    background: color-mix(in srgb, var(--color-frost) 8%, transparent);
+  }
+}
+.hud-voice > button:enabled:active {
+  background: color-mix(in srgb, var(--color-frost) 14%, transparent);
+}
+.hud-voice > button:focus-visible {
+  outline: var(--space-1) solid var(--color-pulse);
+  outline-offset: calc(-1 * var(--space-1));
+}
+.hud-voice .hud-talk.is-on {
+  color: var(--color-agent);
+  background: var(--color-agent-dim);
+  box-shadow: none;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .hud-voice > button {
+    transition: transform var(--dur-press) var(--ease-out-soft);
+  }
+  .hud-voice > button:enabled:active:not(:focus-visible) {
+    transform: scale(.97);
+  }
+  .hud-voice-open svg {
+    transition: transform var(--dur-quick) var(--ease-land);
+  }
+  @media (hover: hover) {
+    .hud-voice-open:enabled:hover svg {
+      transform: translateY(var(--lift-picked));
+    }
+  }
+}
+/* At the very edge of a wide pane the same action is in More and on right-click. */
+@container hud (width < 210px) {
+  .hud-voice-open { display: none; }
+  .hud-voice .hud-talk { border-radius: var(--radius-pill); }
 }
 .hud-heard {
   position: absolute;

@@ -9,6 +9,7 @@ import { GridOffsetChoice } from "../shell/Profile";
 import { ErrorCard } from "../components/ErrorCard";
 import { JevSetup } from "../shell/JevSetup";
 import { VoiceDesk } from "../shell/VoiceDesk";
+import { TalkLauncher } from "../shell/Talk";
 import { RegionDemo } from "../shell/VoiceRegion";
 import { CouncilTalkView } from "../shell/CouncilTalk";
 import { CouncilDialogSpecimen } from "./CouncilDialogSpecimen";
@@ -1875,6 +1876,10 @@ function DesignSections() {
       </Section>
 
       <Section title="Voice control" note="Preview one spoken or typed step. Draw around a detail to limit the next action to that area. These examples stay on the page.">
+        <div className="voice-specimens voice-launcher-demo">
+          <div className="f-day"><TalkLauncher /></div>
+          <div className="f-night"><TalkLauncher /></div>
+        </div>
         <div className="voice-specimens">
           <div className="f-day"><VoiceDesk /></div>
           <div className="f-night"><VoiceDesk /></div>

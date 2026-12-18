@@ -178,7 +178,10 @@ export function registerVoiceDesk(router: Router, windows = voiceWindows, decide
     return keep(owner, { windowId, frame: await windows.capture(windowId) });
   });
   route("POST", "pick", change, async ({ owner }) => {
-    frames.delete(owner);
+    // A cancelled redraw keeps only the existing crop, with its original expiry.
+    const previous = frames.get(owner);
+    if (previous?.bounds && previous.expires > Date.now()) previous.approval = undefined;
+    else frames.delete(owner);
     return keep(owner, await windows.pick());
   });
   route("POST", "region", crop, async ({ owner }, { frameId, region }) => {

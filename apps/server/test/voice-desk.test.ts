@@ -263,6 +263,43 @@ test("a desktop pick cannot be forged or repeated and the native box follows the
   assert.deepEqual(calls, ["pick", "capture"]);
 });
 
+test("cancelling a replacement keeps the last crop but requires fresh approval, even on retry", async () => {
+  const { call, windows, area, acted } = fixture();
+  const original = { request_id: "original" };
+  const frame = await call("/pick", original);
+  const preview = () => call("/preview", { frameId: frame.frameId, provider: "local", text: "click 25 50" });
+  const first = await preview();
+  let attempts = 0;
+  windows.pick = async () => { attempts++; throw new HttpError(409, "Selection cancelled."); };
+  const replace = () => call("/pick", { request_id: "replace" });
+  await assert.rejects(replace(), /cancelled/);
+  await assert.rejects(call("/apply", { approval: first.approval, confirm: true }), /Capture/);
+  assert.deepEqual(await call("/pick", original), frame);
+  const fresh = await preview();
+  assert.notEqual(fresh.approval, first.approval);
+  await assert.rejects(replace(), /cancelled/);
+  assert.equal(attempts, 1);
+  await call("/apply", { approval: fresh.approval, confirm: true });
+  assert.deepEqual(acted, [{ kind: "click", x: 0.25, y: 0.5 }]);
+  assert.deepEqual(area, [bounds]);
+});
+
+test("cancelling a redraw does not extend the original crop's lifetime", async t => {
+  const { call, windows } = fixture();
+  let now = Date.now();
+  t.mock.method(Date, "now", () => now);
+  const { frameId } = await call("/capture", { windowId });
+  const original = { frameId, region, request_id: "crop" };
+  const crop = await call("/region", original);
+  now += 110_000;
+  windows.pick = async () => { throw new HttpError(409, "Selection cancelled."); };
+  await assert.rejects(call("/pick"), /cancelled/);
+  assert.deepEqual(await call("/region", original), crop);
+  now += 10_000;
+  await assert.rejects(call("/region", original), /Capture/);
+  await assert.rejects(call("/preview", { frameId: crop.frameId, provider: "local", text: "scroll down" }), /Capture/);
+});
+
 function readers() {
   const agents = boardMaps(getBoard("company").doc).agents;
   const shared = { where: "cloud" as const, service: "stand-in", tools: true, by: admin.id, byName: admin.name, at: 1 };

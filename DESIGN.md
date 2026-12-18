@@ -77,6 +77,12 @@ Full OS machines (2026-11-20): a new machine's **Container / Full OS / WildOS VM
 
 ### Council setup and desktop regions (2026-12-17)
 
+Keep the preview beside the bottom microphone. Direct talk and preview have separate press surfaces.
+When the sheet is empty, offer illustrated examples that need no key to preview. With a picture,
+the raised half of a two-way switch identifies the task. Show only the recipient for that task.
+Changing the task never sends the picture. A target ring in the picture previews one click.
+Drawing again replaces the selection only when the person finishes a new box.
+
 Use an ink line drawing beside a 600-weight `--text-16` heading to distinguish an assistant at work on
 the grid from a pointer in a bounded window. Give seats two columns of raised cards where they fit.
 Give decisions a row per provider with its next action. Keep key and model details folded until needed.

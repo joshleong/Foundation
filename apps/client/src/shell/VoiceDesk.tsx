@@ -1,7 +1,8 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { localVoice, type VoiceAccess, type VoiceFrame, type VoicePreview, type VoiceProvider, type VoiceRegion } from "@foundation/protocol";
 import type { CouncilSeat } from "../characters/Council";
-import { BoxIcon, RegionPicker } from "./VoiceRegion";
+import { RegionPicker } from "./VoiceRegion";
+import { DrawButton, PictureTask, VoiceStart } from "./VoiceStart";
 import { VoiceClaudeSetup } from "./AgentSetup";
 import { api } from "../lib/api";
 import { listen, voiceAvailable, type Listening } from "../lib/voice";
@@ -30,17 +31,24 @@ const sample: GridTarget = { kind: "section", name: "Suppliers", id: "example" }
 export function VoiceDesk({ board, seats = [], ask, close, initial = "", initialProvider = "local" }: Props | { [K in keyof Props]?: never }) {
   const demo = !board;
   const ref = useRef<HTMLDialogElement>(null);
-  useEffect(() => {
+  const request = useRef<HTMLTextAreaElement>(null);
+  useLayoutEffect(() => {
     const dialog = ref.current;
     if (!dialog) return;
+    const opener = document.activeElement;
     dialog.showModal();
-    return () => dialog.close();
+    request.current?.focus({ preventScroll: true });
+    // Close while the dialog is still attached so Escape also returns the keyboard to the bar.
+    return () => {
+      dialog.close();
+      if (opener instanceof HTMLElement && opener.isConnected) opener.focus({ preventScroll: true });
+    };
   }, []);
   const [access, setAccess] = useState<VoiceAccess>();
   const [restriction, setRestriction] = useState("");
   const [scope, setScope] = useState<Scope>({ kind: "grid" });
   const [provider, setProvider] = useState<VoiceProvider>(initialProvider);
-  const [text, setText] = useState(demo ? "Show Suppliers" : initial.slice(0, 1000));
+  const [text, setText] = useState(initial.slice(0, 1000));
   const [step, setStep] = useState<Step>(edit);
   const [windows, setWindows] = useState<{id:string; title:string}[]>([]);
   const [keyOpen, setKeyOpen] = useState(false);
@@ -51,14 +59,19 @@ export function VoiceDesk({ board, seats = [], ask, close, initial = "", initial
   const [savingVendor, setSavingVendor] = useState(false);
   const operation = useRef<AbortController | null>(null);
   const mic = useRef<Listening | null>(null);
+  const beforeSpeech = useRef("");
+  const [pictureQuestion, setPictureQuestion] = useState(false);
   const base = "/api/boards/" + encodeURIComponent(board ?? "") + "/voice";
   const desktop = scope.kind === "window";
   const image = scope.frame?.image;
+  const asking = !!image && pictureQuestion;
   const busy = step.state === "busy" || savingVendor;
   const listening = step.state === "listening";
   const locked = busy || listening;
   const local = provider === "local";
   const ready = local || !!access?.[provider];
+  const canPoint = desktop && local && !asking && !!image && (!text.trim() || /^click \d+ \d+$/i.test(text));
+  const showExamples = local && !desktop && !image && !text.trim() && !locked;
   const idea = step.state === "preview" ? step : null;
   const choice = idea?.choice;
   const canApply = idea && (desktop ? !!idea.approval : !!idea.target || choice?.kind === "fit" || choice?.kind === "ask");
@@ -157,7 +170,8 @@ export function VoiceDesk({ board, seats = [], ask, close, initial = "", initial
 
   function pick() {
     reset();
-    setScope({kind:"window"});
+    // A cancelled redraw keeps the previous crop. Whole-window frames cannot be restored.
+    if (!scope.clipped || !desktop) setScope({kind:"window"});
     job("Drag inside one app. Press Esc to cancel.", signal => post<VoiceFrame>("pick", {}, signal),
       frame => { setScope({kind:"window", frame, clipped:true}); setStep(edit); }, "pick");
   }
@@ -182,7 +196,7 @@ export function VoiceDesk({ board, seats = [], ask, close, initial = "", initial
   }
 
   function inspect() {
-    if (!reader || !image || !text.trim()) return;
+    if (!asking || !reader || !image || !text.trim() || locked) return;
     const name = reader.alias || reader.name;
     const source = desktop ? { frameId: scope.frame!.frameId } : { image };
     job("Asking " + name + "…", signal => post<{ answer: string }>("inspect", {
@@ -191,7 +205,7 @@ export function VoiceDesk({ board, seats = [], ask, close, initial = "", initial
   }
 
   function preview(words: string) {
-    if (!words.trim() || busy) return;
+    if (asking || !words.trim() || busy) return;
     const start = performance.now();
     const items = desktop ? [] : demo ? [sample] : gridTargets();
     const targets = local ? items.map(t => t.name) : items.slice(0, 50).map(t => t.name.slice(0, 160));
@@ -205,9 +219,26 @@ export function VoiceDesk({ board, seats = [], ask, close, initial = "", initial
     job("Checking the next step…", signal => post<VoicePreview>("preview", { provider, text: words, ...data }, signal), show);
   }
 
+  function startExample(words: string) {
+    setText(words);
+    preview(words);
+    request.current?.focus();
+    request.current?.select();
+  }
+
+  function point(e: React.MouseEvent<HTMLButtonElement>) {
+    if (!canPoint || locked) return;
+    const rect = e.currentTarget.getBoundingClientRect();
+    const pct = (offset: number, size: number) => e.detail === 0 ? 50 : Math.max(0, Math.min(99, Math.round(offset * 100 / size)));
+    const words = "Click " + pct(e.clientX - rect.left, rect.width) + " " + pct(e.clientY - rect.top, rect.height);
+    setText(words);
+    preview(words);
+  }
+
   function record() {
     if (mic.current) return mic.current.stop();
     reset();
+    beforeSpeech.current = text;
     setText("");
     setStep({state:"listening"});
     mic.current = listen({
@@ -215,11 +246,11 @@ export function VoiceDesk({ board, seats = [], ask, close, initial = "", initial
       done: t => {
         mic.current = null;
         setStep(edit);
-        setText(t.slice(0, 1000));
+        setText(t && t.length <= 1000 ? t : beforeSpeech.current);
         if (t.length > 1000) return setStep({ state: "notice", message: "Try a shorter request.", error: true });
-        if (t && local && !desktop) preview(t);
+        if (t && !asking && local && !desktop) preview(t);
       },
-      failed: message => { mic.current = null; setStep({ state: "notice", message, error: true }); },
+      failed: message => { mic.current = null; setText(beforeSpeech.current); setStep({ state: "notice", message, error: true }); },
     });
   }
 
@@ -227,9 +258,9 @@ export function VoiceDesk({ board, seats = [], ask, close, initial = "", initial
     if (!idea || !board || activeBoard()?.boardId !== board) return;
     if (desktop) {
       if (!idea.approval) return;
-      setScope({kind:"window", windowId: scope.windowId});
+      setScope(scope.clipped ? {kind:"window", clipped:true} : {kind:"window", windowId: scope.windowId});
       job("Applying…", signal => post("apply", { approval: idea.approval, confirm: true }, signal), () => {
-        setStep({state:"notice",message:"Step sent. Capture the window again to check the result."});
+        setStep({state:"notice",message:scope.clipped ? "Step sent. Redraw the area to check the result." : "Step sent. Capture the window again to check the result."});
       }, "apply");
       return;
     }
@@ -240,9 +271,9 @@ export function VoiceDesk({ board, seats = [], ask, close, initial = "", initial
     close?.();
   }
 
-  const showKey = !demo && (provider === "jev" && !ready || keyOpen);
+  const showKey = !demo && !asking && (provider === "jev" && !ready || keyOpen);
   const Setup = provider === "claude" ? VoiceClaudeSetup : VoiceOpenAISetup;
-  const disabled = !ready || !text.trim() || locked || (desktop && !scope.frame);
+  const disabled = !(asking ? reader : ready) || !text.trim() || locked || (desktop && !scope.frame);
   const caption = choice && describeChoice(choice, idea?.target);
   const committing = savingVendor || (step.state === "busy" && !!step.commit);
   const panel = (
@@ -254,9 +285,17 @@ export function VoiceDesk({ board, seats = [], ask, close, initial = "", initial
         {cropping ? "Choose an area" : "Voice control"}</strong>
         {demo ? <span>Offline example</span> : <button type="button" className="f-pill" disabled={committing} onClick={close}>Close <span className="f-kbd">Esc</span></button>}
       </header>
+      {image && !cropping && <PictureTask asking={asking} disabled={locked} change={next => {
+        if (asking === next) return;
+        reset();
+        setKeyOpen(false);
+        setPictureQuestion(next);
+      }} />}
       {!cropping && <div className="voice-options">
         <label>Target<b aria-hidden>{desktop ? "Desktop window" : "This grid"}</b>
           <select aria-label="Target" value={scope.kind} disabled={locked || !access?.desktop} onChange={e => {
+            setPictureQuestion(false);
+            setKeyOpen(false);
             if (e.target.value === "window") chooseWindow();
             else { reset(); setWindows([]); setScope({kind:"grid"}); }
           }}>
@@ -264,25 +303,29 @@ export function VoiceDesk({ board, seats = [], ask, close, initial = "", initial
             {access?.desktop && <option value="window">Desktop window</option>}
           </select>
         </label>
-        <label>Decision model<b aria-hidden>{modelNames[provider]}</b>
+        {asking ? <label>Answer from<b aria-hidden>{reader ? reader.alias || reader.name : "No API seat"}</b>
+          <select aria-label="Council reader" value={reader?.seatId ?? ""} disabled={locked || !reader} onChange={e => { reset(); setReaderId(e.target.value); }}>
+            {readers.map(s => <option key={s.seatId} value={s.seatId}>{s.alias || s.name} · {s.agentKey === "claude-api" ? "Claude" : "ChatGPT"}</option>)}
+          </select>
+        </label> : <label>Decision model<b aria-hidden>{modelNames[provider]}</b>
           <select aria-label="Decision model" value={provider} disabled={locked || demo} onChange={e => {
             reset(); setProvider(e.target.value as VoiceProvider); setKeyOpen(false);
           }}>
             {Object.entries(modelNames).map(([id,label]) => <option key={id} value={id}>{label}{access && id !== "local" && !access[id as Exclude<VoiceProvider, "local">] ? " · Set up" : ""}</option>)}
           </select>
-        </label>
+        </label>}
       </div>}
       {!demo && !access && provider !== "local" && <p role="status">{restriction || "Checking access…"}</p>}
       {access && showKey && <JevSetup key={provider} locked={locked} dedicated={provider === "openai"}
         replacing={provider === "jev" ? ready : access.openaiOverride}
         save={key => setKey(key)} forget={() => setKey(null)} />}
-      {access && provider === "openai" && !cropping && <div className="voice-actions">
+      {access && !asking && provider === "openai" && !cropping && <div className="voice-actions">
         <strong>{access.openaiOverride ? "Dedicated key" : ready ? "Shared with ChatGPT" : "Council and decisions"}</strong>
         <button className="f-pill" disabled={locked} onClick={() => { reset(); setKeyOpen(!keyOpen); }}>
           {keyOpen ? "Cancel changes" : access.openaiOverride ? "Manage key" : "Use a separate key"}
         </button>
       </div>}
-      {access && !ready && !showKey && <Setup
+      {access && !asking && !ready && !showKey && <Setup
         onBusy={setSavingVendor}
         onStored={() => job("Checking access…", signal => api<VoiceAccess>(base, { signal }), next => {
           setAccess(next);
@@ -301,10 +344,9 @@ export function VoiceDesk({ board, seats = [], ask, close, initial = "", initial
           </div>
         </>}
       </div>}
-      {ready && !showKey && <>
-      {access?.desktop && !image && <button className="voice-pick" aria-label="Draw on desktop" aria-description="Drag inside one app. Esc cancels." disabled={locked} onClick={pick}>
-        <BoxIcon /><span><strong>Draw on desktop</strong><small>Drag inside one app. Esc cancels.</small></span>
-      </button>}
+      {(asking || (ready && !showKey)) && <>
+      {showExamples ? <VoiceStart preview={startExample} disabled={locked} draw={access?.desktop ? pick : undefined} /> :
+        access?.desktop && !image && <DrawButton onClick={pick} disabled={locked} again={scope.clipped} />}
       {desktop && !cropping && !image && <div className="voice-actions">
         <select aria-label="Capture a window" disabled={locked} value="" onChange={e => capture(e.target.value)}>
           <option value="" disabled>Capture one window…</option>
@@ -318,43 +360,48 @@ export function VoiceDesk({ board, seats = [], ask, close, initial = "", initial
       {image && <figure>
         <div className="voice-frame">
           <img src={image} alt={desktop ? scope.frame?.title : "Chosen screen image"} />
+          {canPoint && <button type="button" className="voice-point" aria-label="Preview a click in this picture" aria-description="Press Enter for the centre or click a point. Review before applying." disabled={locked} onClick={point} />}
           {choice && "x" in choice && <i aria-hidden style={{left: choice.x*100+"%",top: choice.y*100+"%"}} />}
         </div>
         <figcaption>{(scope.clipped ? "Selected area · " : "") + scope.frame?.title}
-          {desktop && scope.windowId && <button className="f-pill" disabled={locked} onClick={() => capture(scope.windowId!)}>Capture again</button>}
+          {desktop && scope.clipped && <button className="f-pill" disabled={locked} onClick={pick}>Redraw area</button>}
+          {desktop && !scope.clipped && scope.windowId && <button className="f-pill" disabled={locked} onClick={() => capture(scope.windowId!)}>Capture again</button>}
           {!scope.clipped && <button className="f-pill" disabled={locked} onClick={() => { reset(); setCropping(true); }}>Draw a box</button>}
-          <button className="f-pill" disabled={locked} onClick={() => {reset();setScope({kind:scope.kind})}}>Remove</button>
+          <button className="f-pill" disabled={locked} onClick={() => { reset(); setPictureQuestion(false); setScope({kind:scope.kind}); }}>Remove</button>
         </figcaption>
       </figure>}
-      <textarea rows={2} aria-label="Voice request" maxLength={1000} disabled={locked} value={text} autoFocus={!demo}
-        placeholder={listening ? "Listening…" : desktop ? local ? "Scroll down, click 25 40, or type Hello" : "Click the search field" : "Show Suppliers, fit the grid, or ask the council"}
+      {step.state !== "answer" && <>
+      <textarea ref={request} rows={2} aria-label="Voice request" maxLength={1000} disabled={locked} value={text}
+        placeholder={listening ? "Listening…" : asking ? "What would you like to know about the picture?" : desktop ? local ? "Scroll down, click 25 40, or type Hello" : "Click the search field" : "Say or type a request, like “Show Suppliers”"}
         onChange={e => { reset(); setText(e.target.value); }}
-        onKeyDown={e => {if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) {e.preventDefault();if (!disabled) preview(text);} }} />
+        onKeyDown={e => {if (!asking && e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) {e.preventDefault();if (!disabled) preview(text);} }} />
       <div className="voice-actions">
-        {!demo && <button className="f-pill" disabled={busy || !voiceAvailable()} aria-pressed={listening} onClick={record}>{listening ? "Finish" : "Speak"}</button>}
+        {!demo && <button className="f-pill voice-record" disabled={busy || !voiceAvailable()} aria-pressed={listening} onClick={record}>
+          <svg aria-hidden width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round">
+            {listening ? <rect x="4" y="4" width="8" height="8" rx="1" fill="currentColor"/> :
+              <><rect x="5.5" y="1.5" width="5" height="9" rx="2.5"/><path d="M3 7.5a5 5 0 0 0 10 0M8 12.5v2"/></>}
+          </svg>
+          {listening ? "Finish" : "Speak"}
+        </button>}
         {!desktop && ready && access?.screen && !image && !!navigator.mediaDevices?.getDisplayMedia &&
           <button className="f-pill" disabled={locked} onClick={() => job("Choosing picture…", gridPicture, frame => {setScope({kind:"grid",frame});setStep(edit);})}>Add screen image</button>}
-        {locked ? !committing && <button className="f-pill" onClick={() => {reset(); if (listening) setText("");}}>Cancel</button> :
+        {locked ? !committing && <button className="f-pill" onClick={() => {reset(); if (listening) setText(beforeSpeech.current);}}>Cancel</button> :
+          asking ? <button className="f-pill is-accent" disabled={disabled} onClick={inspect}>Send question</button> :
           <button className={"f-pill" + (canApply ? "" : " is-accent")} disabled={disabled} onClick={() => preview(text)}>{idea ? "Preview again" : "Preview"}</button>}
       </div>
-      {image && !idea?.approval && step.state !== "answer" && <details className="voice-reader">
-        <summary>Ask a council member about this picture</summary>
-        {reader ? <>
-          <div className="voice-actions">
-            <select aria-label="Council reader" value={reader.seatId} disabled={locked} onChange={e => { reset(); setReaderId(e.target.value); }}>
-              {readers.map(s => <option key={s.seatId} value={s.seatId}>{s.alias || s.name} · {s.agentKey === "claude-api" ? "Claude" : "ChatGPT"}</option>)}
-            </select>
-            <button className="f-pill" disabled={disabled} onClick={inspect}>Ask about picture</button>
-          </div>
-          <p>One paid request sends the picture above and your question to this seat. The answer stays here. No tools run.</p>
-        </> : <p>Open Agents → Add and seat Claude or ChatGPT with an API key on this grid.</p>}
-      </details>}
-      {!demo && !idea?.approval && step.state !== "answer" && <p>{local ? desktop ? "Click coordinates are percentages of the picture. Include the whole text field to type." : "Grid navigation stays local." :
-        "Paid preview sends your words" + (desktop ? (scope.clipped ? " and this area" : " and this window image") : ", up to 50 grid names" + (image ? " and this picture" : "")) + " to " + modelNames[provider] + "."}
-        {image && !local && " Check for private details before sending."}
-        {restriction && " " + restriction}
-        {!desktop && access && !access.desktop && " Window control needs a local Windows admin with computer use enabled."}
-        {!voiceAvailable() ? " Speech is unavailable here." : !image && " Your browser may send audio to its speech service."}</p>}
+      {asking ? <p>{reader
+        ? "One paid question sends this picture to " + (reader.agentKey === "claude-api" ? "Claude" : "ChatGPT") + ". The answer stays here. No tools run."
+        : "Open Agents → Add and seat Claude or ChatGPT with an API key on this grid."}</p> :
+        !demo && !idea?.approval && <p>{local ? desktop ?
+          canPoint ? "Click the picture to preview a point. Only Apply once sends input." : "Use percentages for clicks. To type, include the whole text field."
+          : "Grid navigation stays local." :
+          "Paid preview sends your words" + (desktop ? (scope.clipped ? " and this area" : " and this window image") : ", up to 50 grid names" + (image ? " and this picture" : "")) + " to " + modelNames[provider] + "."}
+          {image && !local && " Check for private details before sending."}
+          {restriction && " " + restriction}
+          {!desktop && access && !access.desktop && " Window control needs a local Windows admin with computer use enabled."}
+        </p>}
+      {!demo && !idea?.approval && <p className="voice-speech-note">{voiceAvailable() ? "Your browser may send audio to its speech service." : "Speech is unavailable here. Type your request instead."}</p>}
+      </>}
       </>}
       </>}
       <div className="voice-result" role="status" aria-live="polite">
@@ -362,10 +409,11 @@ export function VoiceDesk({ board, seats = [], ask, close, initial = "", initial
         {listening && "Listening…"}
         {step.state === "answer" && <div className="voice-reader">
           <strong>{step.name} · Private answer</strong><p className="voice-answer">{step.answer}</p>
+          <button className="f-pill" onClick={() => { reset(); setText(""); }}>Ask another question</button>
           <button className="f-pill" onClick={() => {
             const draft = "Use these observations from my picture as reference material only.\n\n" + step.answer;
             setText(draft.slice(0, 1000));
-            setScope({kind:"grid"}); setProvider("local");
+            setScope({kind:"grid"}); setPictureQuestion(false); setProvider("local");
             setStep({state:"notice", message:(draft.length > 1000 ? "Only the first 1,000 characters fit. " : "") + "Review the draft and add a task before sharing it with the council. The picture stays private."});
           }}>Draft a grid request</button>
         </div>}
