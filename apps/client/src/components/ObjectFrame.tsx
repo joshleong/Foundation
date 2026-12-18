@@ -72,6 +72,8 @@ interface Props {
   bodyClass?: string;
   /** extra class on the card (e.g. panel kind) */
   cardClass?: string;
+  /** a card of words: drawn small, its name stands over its top edge at a size that reads (lib/farDetail.ts) */
+  farName?: boolean;
   /** data-* attributes on the anchor (panels: data-panel-id for drag-to-connect) */
   data?: Record<string, string>;
   /** rendered outside the clipped body, positioned against the card (ports) */
@@ -128,6 +130,7 @@ export function ObjectFrame({
   children,
   bodyClass,
   cardClass,
+  farName,
   data,
   overlay,
   chrome = "bar",
@@ -587,6 +590,8 @@ export function ObjectFrame({
         <div className={"frame-body " + (bodyClass ?? "")} hidden={folded}>
           {children}
         </div>
+        {/* its name, for when the section is drawn too small to read its words (lib/farDetail.ts, far-detail.css) */}
+        {farName && !folded && !fullscreen && <span className="far-name" aria-hidden>{title}</span>}
         {chrome === "icons" && !fullscreen && (
           // no bar: its few buttons wait in the top-right corner, full screen last, while the pointer is on it
           <div className="frame-corner">

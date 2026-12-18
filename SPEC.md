@@ -1905,7 +1905,7 @@ Native full OS VMs (2026-11-20, Josh): **implemented / Review; real QEMU runs on
 
 | Area | Feature | Status | Notes |
 |---|---|---|---|
-| **A grid drawn small** | Under half size a section draws its cards as their shape: table cells and note lines as bars, names kept readable, wire chips at rest when far out | Review | 2026-12-18. `lib/farDetail.ts`, `components/far-detail.css`; `e2e/far-detail.spec.ts` in WebKit and Chromium by day and night (marks, cleared words, nothing moves with the mark, a framed section reads as written), `test/far-detail.test.ts`. Evidence `docs/evidence/2026-12-18_far-detail/`. Not seen in the packaged Mac app. Panels (connectors, machines, chat cards, logic nodes) still draw their words small |
+| **A grid drawn small** | Under half size a section draws its cards as their shape: table cells and note lines as bars, names kept readable, wire chips at rest when far out | Review | 2026-12-18. `lib/farDetail.ts`, `components/far-detail.css`; `e2e/far-detail.spec.ts` in WebKit and Chromium by day and night (marks, cleared words, nothing moves with the mark, a framed section reads as written), `test/far-detail.test.ts`. Evidence `docs/evidence/2026-12-18_far-detail/`. Not seen in the packaged Mac app. Panels draw their words as bars too, word panels under their name, and a text card under 28 px is a bar; the spec checks a logic panel, and the other panel kinds were not each looked at |
 | **Logic nodes** | Watch, split, filter, gate, timer, collect, merge, count, pick and template as cards on the wires; a note, a table and a section as ends; agents build them | Review | 2026-12-05 (§0.47, docs/flows.md). Run by the server in dependency order; each says why it fired or held; memory in SQLite; bounded. Not under Rune or in the desktop window |
 | **Agents' marks** | Every card an agent read, changed or made carries its mark, fading in steps over a week; a run's path; a margin note | Review | 2026-12-05 (§0.47, docs/timeline.md). Worked out from the timeline, per reader. No real model's turn seen |
 | **Council in dialog** | Roles on seats; Convene starts a bounded session: frame, challenge, revise, build, review against a named proof, one rework, consolidate | Review | 2026-12-05 (§0.47, docs/agent-harness.md §4). Scripted runs and a stand-in vendor only; T3 seats sit out; no real Astra or Neon yet |
@@ -2291,7 +2291,7 @@ Every integration is off until its key exists; the server always starts. Copy `.
 
 ## 7. Known issues
 
-**A grid drawn small (2026-12-18).** Tables and notes draw as bars under half size; panels (connectors, machines, chat cards, logic nodes) and text cards still draw their words at any size. At middle zooms two wire chips into one card can sit on each other and on the card. Checked in Playwright's WebKit, not in the packaged Mac app.
+**A grid drawn small (2026-12-18).** Tables, notes, panels and small text cards draw as bars under half size. Only logic panels were looked at on a grid: a connector, a chat card, a machine and the rest follow the same rule unseen, and an icon drawn in the text colour goes with the words. At middle zooms two wire chips into one card can sit on each other and on the card. Checked in Playwright's WebKit, not in the packaged Mac app.
 
 **Shared search (2026-12-17, #406).** Shared servers support Grid titles in the command bar. Full-text search across cards requires a full server. Title matches begin after the current account’s first successful list refresh and follow the same refresh schedule as All Grids.
 

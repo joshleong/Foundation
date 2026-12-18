@@ -229,12 +229,21 @@ export function CardChromeDemo() {
         <div style={{ width: 300, height: 190, overflow: "hidden" }}>
           <div data-far="1" style={{ ["--far-k" as string]: 2, width: 700, transform: "scale(0.43)", transformOrigin: "0 0", display: "flex", gap: 24, alignItems: "flex-start" }}>
             <TableCard forward={false} wide={340} />
-            <div className="frame-card note-card" style={{ width: 320, position: "relative" }}>
-              <Note />
+            <div style={{ display: "grid", gap: 24 }}>
+              <div className="frame-card note-card" style={{ width: 320, position: "relative" }}>
+                <Note />
+              </div>
+              <div className="frame-card panel-card kind-connector" style={{ width: 320, position: "relative" }}>
+                <div className="frame-body panel-body" style={{ padding: "48px 16px 16px" }}>
+                  <p>Live · 3 stations · checked 12 s ago</p>
+                  <p>Open alerts: 2</p>
+                </div>
+                <span className="far-name" aria-hidden>FactoryForm</span>
+              </div>
             </div>
           </div>
         </div>
-        <div className="effect-label">Drawn under half size, a section's cards are their shape: a table's name at a size that reads over its bar, its cells and a note's lines as bars the length of their words, headings kept. Nothing moves when the words come back.</div>
+        <div className="effect-label">Drawn under half size, a section's cards are their shape: a table's and a panel's name at a size that reads over its top edge, cells, a note's lines and a panel's words as bars their own length, headings kept. Nothing moves when the words come back.</div>
       </div>
       <div className="oncall-cell is-writing-demo">
         <Card

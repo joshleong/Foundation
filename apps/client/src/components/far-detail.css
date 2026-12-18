@@ -94,3 +94,51 @@
 [data-far] .card-maker {
   visibility: hidden;
 }
+
+/* ---------- a panel: its words as bars, whatever it is made of ----------
+   Panels are many kinds and each sets its own colours, so the words are cleared on everything inside (the one place
+   here that must win over a component's own rule) and struck once, from the panel's body: the strike runs through
+   every line that flows in it. A button or a chip keeps its fill as its shape; pictures, pages and screens are not
+   touched. */
+[data-far] .panel-body :is(*, *::before, *::after) {
+  color: transparent !important;
+  -webkit-text-fill-color: transparent !important;
+  caret-color: transparent;
+}
+[data-far] .panel-body {
+  color: transparent;
+  text-decoration: line-through var(--far-bar);
+  text-decoration-thickness: 0.5em;
+}
+/* a panel of words wears its name as a table does: over its top edge on the carrier, at a size that reads */
+.far-name {
+  display: none;
+}
+[data-far] .frame-card > .far-name {
+  display: block;
+  position: absolute;
+  z-index: 4;
+  inset: 0 0 auto 0;
+  box-sizing: border-box;
+  max-height: 100%;
+  padding: calc(4px * var(--far-k, 1)) calc(6px * var(--far-k, 1));
+  border-radius: var(--radius-card) var(--radius-card) 0 0;
+  background: var(--carrier);
+  color: var(--ink);
+  font-size: calc(13px * var(--far-k, 1));
+  font-weight: 650;
+  line-height: 1.15;
+  letter-spacing: -0.01em;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  pointer-events: none;
+}
+
+/* ---------- a text card: small type is a bar; large type is the label that still reads ---------- */
+[data-far] .text-inner[data-far-small] .text-words {
+  color: transparent;
+  -webkit-text-fill-color: transparent;
+  text-decoration: line-through var(--far-bar-strong);
+  text-decoration-thickness: 0.5em;
+}

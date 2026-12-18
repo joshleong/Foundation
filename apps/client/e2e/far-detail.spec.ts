@@ -51,6 +51,15 @@ for (const browserName of ["webkit", "chromium"] as const) {
         expect(far.line).toContain("line-through");
         expect(far.nameOnScreen, "a section's name still reads (px on screen)").toBeGreaterThan(7);
         expect(far.chips, "wire chips rest").toBe(0);
+        // a panel of words: its name over its top edge, its words cleared
+        const panel = await page.evaluate(() => {
+          const name = document.querySelector<HTMLElement>(".panel-card > .far-name");
+          const word = document.querySelector<HTMLElement>(".panel-body span, .panel-body p, .panel-body div");
+          return { name: name ? getComputedStyle(name).display : "none", text: name?.textContent ?? "", ink: word ? getComputedStyle(word).color : "" };
+        });
+        expect(panel.name, "a logic panel shows its name").toBe("block");
+        expect(panel.text.length).toBeGreaterThan(0);
+        expect(panel.ink).toMatch(/rgba\(0, 0, 0, 0\)|transparent/);
         // the mark is paint only: with it taken off, nothing has moved or changed size
         const worst = await page.evaluate((before) => {
           const secs = [...document.querySelectorAll<HTMLElement>(".section-card[data-far]")];
@@ -74,6 +83,12 @@ for (const browserName of ["webkit", "chromium"] as const) {
         expect(near.far + near.head, "framed, the section is read as written").toBe("");
         expect(near.ink).not.toMatch(/rgba\(0, 0, 0, 0\)|transparent/);
         expect(near.tools).not.toBe("none");
+        expect(await page.evaluate(() => [...document.querySelectorAll<HTMLElement>(".section-card:not([data-far]) .far-name")].every((n) => getComputedStyle(n).display === "none")), "read as written, no panel wears the label").toBe(true);
+        // the section with the most on it: its logic panels, small even when it is framed
+        const last = await page.evaluate(() => [...document.querySelectorAll<HTMLElement>(".section-card[data-section-id]")].at(-1)!.dataset.sectionId!);
+        await frame(page, "section", last);
+        await settle(page, 1200);
+        await page.screenshot({ path: `${SHOTS}/${tag}_4-panels.png` });
         // half way out, with the wheel
         await frame(page, "all");
         await page.mouse.move(720, 450);

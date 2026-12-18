@@ -11,6 +11,9 @@ import { ChannelNubs } from "./ChannelNubs";
 import { EmojiPicker } from "../chat/EmojiPicker";
 import "./text-view.css";
 
+/** text set under this is a bar once its section is drawn small; larger, it is the label that still reads (far-detail.css) */
+const FAR_SMALL_TEXT = 28;
+
 interface Props {
   note: NoteMeta;
   pos: { x: number; y: number };
@@ -229,6 +232,7 @@ export const TextView = memo(function TextView({ note, pos, isActive, getScale }
     >
       <div
         className="text-inner"
+        data-far-small={px < FAR_SMALL_TEXT ? "" : undefined}
         style={{ ["--text-px" as string]: `${px}px`, height: box.h - 2 }}
         data-tip={canWrite && !note.text && !editing ? "Double-click to write" : undefined}
       >
@@ -388,7 +392,7 @@ export function TextSpecimen({ text, px = TEXT_PX, fx, paper, state, editing }: 
     <div className={`frame-anchor chrome-icons chrome-demo oncall-static${state ? ` ${state}` : ""}`}>
       <div className={"frame-card text-card" + (paper ? " has-paper" : "") + (editing ? " is-editing" : "")}>
         <div className="frame-body text-body">
-          <div className="text-inner" style={{ ["--text-px" as string]: `${px}px` }}>
+          <div className="text-inner" data-far-small={px < FAR_SMALL_TEXT ? "" : undefined} style={{ ["--text-px" as string]: `${px}px` }}>
             {editing ? (
               <input className="text-field" readOnly value={text} aria-label="A Text's words" size={Math.max(1, letters.length)} />
             ) : (
