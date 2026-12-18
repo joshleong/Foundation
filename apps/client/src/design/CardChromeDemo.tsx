@@ -1,3 +1,4 @@
+import "../components/far-detail.css";
 import { useMemo, type CSSProperties, type ReactNode } from "react";
 import { CardBar, CardButton, CardDock, CardMore, CardRemove } from "../components/CardChrome";
 import { ExpandGlyph } from "../components/Fullscreen";
@@ -72,7 +73,7 @@ function Card({ state, name, glyph, cardClass = "", extras, children, after, sty
  * C a checkbox column (tablecells.ts). Forward, it shows what the pointer finds (2026-12-14): the insert told on the
  * line between A and B, and the grey bumps that add a column and a row
  */
-function TableCard({ forward }: { forward: boolean }) {
+function TableCard({ forward, wide = 300 }: { forward: boolean; wide?: number }) {
   const rows = [
     ["Rim", "2", "TRUE"],
     ["Hub", "1", "FALSE"],
@@ -80,9 +81,9 @@ function TableCard({ forward }: { forward: boolean }) {
   ];
   const types = ["text", "number", "checkbox"];
   return (
-    <div className={`table-anchor carrier-demo-table${forward ? " is-hover" : ""}`} style={{ width: 300 }}>
+    <div className={`table-anchor carrier-demo-table${forward ? " is-hover" : ""}`} style={{ width: wide }}>
       <div className="table-card">
-        <CardBar kind="table" title="Parts">
+        <CardBar kind="table" title="Parts" data-far-name="Parts">
           <CardButton label="Open as a sheet">▤</CardButton>
           <CardDock />
           <CardRemove label="Delete table" />
@@ -222,6 +223,27 @@ export function CardChromeDemo() {
       <div className="oncall-cell" data-carrier-table="forward">
         <TableCard forward />
         <div className="effect-label">Hovering reveals the table’s rim and resize corner. The cells stay in place.</div>
+      </div>
+      {/* drawn small (2026-12-18, lib/farDetail.ts): a section under half size draws its cards as their shape */}
+      <div className="oncall-cell" data-far-demo>
+        <div style={{ width: 300, height: 190, overflow: "hidden" }}>
+          <div data-far="1" style={{ ["--far-k" as string]: 2, width: 700, transform: "scale(0.43)", transformOrigin: "0 0", display: "flex", gap: 24, alignItems: "flex-start" }}>
+            <TableCard forward={false} wide={340} />
+            <div style={{ display: "grid", gap: 24 }}>
+              <div className="frame-card note-card" style={{ width: 320, position: "relative" }}>
+                <Note />
+              </div>
+              <div className="frame-card panel-card kind-connector" style={{ width: 320, position: "relative" }}>
+                <div className="frame-body panel-body" style={{ padding: "48px 16px 16px" }}>
+                  <p>Live · 3 stations · checked 12 s ago</p>
+                  <p>Open alerts: 2</p>
+                </div>
+                <span className="far-name" aria-hidden>FactoryForm</span>
+              </div>
+            </div>
+          </div>
+        </div>
+        <div className="effect-label">Drawn under half size, a section's cards are their shape: a table's and a panel's name at a size that reads over its top edge, cells, a note's lines and a panel's words as bars their own length, headings kept. Nothing moves when the words come back.</div>
       </div>
       <div className="oncall-cell is-writing-demo">
         <Card

@@ -78,6 +78,7 @@ class Qemu extends EventEmitter {
   kill() { this.exitCode = 1; this.emit("exit", 1); return true; }
 }
 const oldIo = { ...vmIo };
+vmIo.freemem = () => 1024 * 1048576; // 512 MiB guest plus the 512 MiB host reserve
 vmIo.reservePort = async () => 64100;
 vmIo.makeServer = () => new GuestListener() as never;
 const undo = setChildDeps({
@@ -119,6 +120,14 @@ test("configuration is board scoped and request-idempotent; client paths and res
   assert.equal((await api(p + "/configure", body)).body.vm.state, "ready");
   assert.equal((await api(p + "/configure", body)).status, 200);
   assert.equal((await api("/api/boards/vmboard/vms/vm2/configure", body)).status, 409);
+  assert.equal(launches, 0);
+});
+test("starting a VM preserves the host memory reserve before creating a disk or launching QEMU", async (t) => {
+  t.mock.method(vmIo, "freemem", () => 1023 * 1048576);
+  const r = await api(p + "/start", {});
+  assert.equal(r.status, 409);
+  assert.match(r.body.error, /Not enough available host memory/);
+  assert.equal(disk, "");
   assert.equal(launches, 0);
 });
 test("a person's start runs native QEMU once, boots its ISO, streams the console and executes commands only in the guest", { timeout: 15000 }, async () => {

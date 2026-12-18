@@ -70,6 +70,12 @@ import { FullscreenBar, useFullscreenCard } from "../components/Fullscreen";
 import { HostPage } from "./HostPage";
 import { FactoryTwinBody, RELOAD_FRAMES, TWIN_CONNECTOR } from "./FactoryTwinView";
 
+/**
+ * Panels that are words (a connector's numbers, a list, a conversation): drawn too small to read, their name stands
+ * over their top edge (lib/farDetail.ts). A panel that is a picture, a page or a screen keeps its whole face.
+ */
+const WORD_PANELS = new Set<string>(["node", "connector", "checklist", "chat", "tool", "slack", "review", "plancard", "local", "kanban", "crew", "ask"]);
+
 interface Props {
   panel: PanelMeta;
   pos: { x: number; y: number };
@@ -290,6 +296,7 @@ export const PanelView = memo(function PanelView({ panel, pos, isActive, getScal
         { icon: "⛶", label: "Frame it", action: () => requestSnap({ kind: "object", id: panel.id }) },
       ] : undefined}
       bodyClass={`panel-body panel-${panel.panel}`}
+      farName={WORD_PANELS.has(panel.panel)}
       cardClass={`panel-card kind-${panel.panel}${panel.status ? ` status-${panel.status}` : ""}${chat && panel.bare ? " is-bare" : ""}`}
       // FileTray uses the reserved bottom row.
       tray={panel.panel === "file" && panel.status !== "running" ? <FileTray panel={panel} paper={paper} /> : undefined}

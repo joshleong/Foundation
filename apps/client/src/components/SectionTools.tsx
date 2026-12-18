@@ -104,7 +104,7 @@ export function sectionTools(section: Section, { host, hostable, viewer, upload 
     { id: "table", group: "add", keep: 7, title: "Table", tip: "Add a table", desc: "Rows and columns you and the agents fill in together. Paste a list and it becomes one.", glyph: "⊞", art: "table", run: () => createTable(id) },
     { id: "map", group: "add", keep: 4, title: "Map", tip: "Add a map", desc: "A live map with places pinned on it: sites, people, deliveries.", glyph: "◍", art: "map", run: () => createMap(id) },
     { id: "note", group: "add", keep: 8, title: "Note", tip: "Add a note", desc: "A page of writing: headings, lists, links and pictures, edited by everyone at once.", glyph: "¶", art: "note", run: () => addNote(id) },
-    { id: "text", group: "add", keep: 8, title: "Text", tip: "Add a line of text", desc: "One line, set large, for showing: pull its corner to size it, add emoji, animate it or set particles around it.", glyph: "T", art: "text", run: () => addText(id) },
+    { id: "text", group: "add", keep: 8, title: "Text", tip: "Add text", desc: `Enter starts a line. ${keys("mod+Enter")} finishes. Drag a corner to resize the text or use its buttons to add emoji and effects.`, glyph: "T", art: "text", run: () => addText(id) },
   );
   // a voice or video note (notes/): never a viewer's; it opens the recorder, not the microphone
   if (!viewer)

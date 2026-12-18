@@ -1,4 +1,4 @@
-/* A Text (TextView.tsx): one line, set large, standing on the section's own paper. No fill, no edge, no shadow
+/* A Text (TextView.tsx): display type on the section's own paper. No fill, no edge, no shadow
    unless it's given paper; under the pointer, while it's written in and while it's carried, a dashed hairline shows
    its box. Its corner's buttons sit just above it, so they never cover the words. Tokens only (DESIGN.md §2). */
 .frame-card.text-card {
@@ -31,8 +31,13 @@
   box-shadow: var(--shadow-picked);
 }
 .frame-card.text-card > .frame-corner {
-  top: -40px;
+  top: auto;
+  bottom: calc(100% + 1px);
   right: 0;
+  max-width: 100%;
+}
+.frame-card.text-card > .frame-corner > * {
+  flex: none;
 }
 
 .text-inner {
@@ -79,6 +84,8 @@
   white-space: pre;
 }
 .text-field {
+  resize: none;
+  overflow: hidden;
   width: 100%;
   padding: 0;
   margin: 0;

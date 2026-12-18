@@ -20,7 +20,7 @@ export async function person(browser: Browser, name: string, email: string, boar
   // a clean floor: no side pane, no tabs, no search (what's remembered is per context anyway)
   await context.addInitScript(() => localStorage.setItem("foundation-floor", JSON.stringify({ pane: false, tabs: [], tab: null, search: false })));
   // these specs were written when the wheel moved the paper: they keep that setting (Settings → General).
-  // The default, a wheel that zooms, has its own spec (wheel-zoom.spec.ts)
+  // The default Auto mode has its own spec (grid-trackpad.spec.ts).
   await context.addInitScript(() => localStorage.getItem("foundation-wheel") ?? localStorage.setItem("foundation-wheel", "pan"));
   // and when the council's box was always open (2026-12-15 it folds to its mark until pressed): they keep it open
   await context.addInitScript(() => localStorage.getItem("foundation-council-box") ?? localStorage.setItem("foundation-council-box", "open"));

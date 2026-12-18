@@ -1324,6 +1324,7 @@ export const TableView = memo(function TableView({ table, framePos, isActive, ge
         <ChannelNubs id={table.id} />
         <CardTrail id={table.id} />
         <CardBar
+          data-far-name={table.name}
           kind="table"
           grip={!table.pinned}
           title={

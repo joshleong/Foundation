@@ -73,16 +73,8 @@ body {
 }
 
 /* ---------- the floor: chrome drawn on the paper (DESIGN.md → The floor) ----------
-   The top bar, side pane, an open session and search sit on the grid's own
-   paper — no glass, no card; the dots run underneath. The cards stop at the
-   floor's edge (.world-mask clips them) behind a hairline, like an editor's
-   panels, and the camera frames into what's left. */
+   The camera frames between panes even where cards show through the glass. */
 
-@property --floor-l {
-  syntax: "<length>";
-  inherits: false;
-  initial-value: 0px;
-}
 @property --floor-t {
   syntax: "<length>";
   inherits: false;
@@ -97,7 +89,6 @@ body {
    .grid-viewport restyled every card on the board on each frame of a pane opening (e2e/frames.spec.ts) */
 .world-mask {
   transition:
-    --floor-l 0.42s var(--ease-move),
     --floor-t 0.42s var(--ease-move),
     --floor-r 0.42s var(--ease-move);
 }
@@ -115,8 +106,7 @@ body.is-resizing-floor {
   pointer-events: none;
   /* its own compositor layer, so the clip moves without repainting the cards */
   will-change: transform;
-  /* the cards stop at a pane's edge, cut clean (no fade): the pane's own hairline marks the edge */
-  clip-path: inset(var(--floor-t) var(--floor-r) 0 var(--floor-l));
+  clip-path: inset(var(--floor-t) var(--floor-r) 0 0);
 }
 .world-mask > .world {
   pointer-events: auto;
@@ -5201,7 +5191,7 @@ body.is-connecting .port-in.is-snap {
 }
 .floor-demo-grid {
   position: absolute;
-  inset: 44px 0 0;
+  inset: 44px 210px 0 360px;
   display: flex;
   flex-direction: column;
   gap: var(--space-5);
@@ -5209,8 +5199,8 @@ body.is-connecting .port-in.is-snap {
   overflow: hidden;
 }
 .floor-demo-card {
-  margin-left: var(--space-5);
-  width: calc(100% - var(--space-6));
+  margin-left: 16px;
+  width: 260px;
   height: 96px;
   padding: var(--space-4);
   border-radius: var(--radius-card);
@@ -6562,14 +6552,20 @@ html[data-theme="room"] .tool-frame.is-themed {
   text-wrap: pretty;
 }
 
-/* Side panes share one glass surface; the grid continues beneath both edges. */
-:root:not([data-floor]) .world-mask {
-  clip-path: inset(var(--floor-t) 0 0 0);
-}
-:root:not([data-theme="room"]):not([data-floor]) .floor-pane:is(.side-pane, .session, .search-pane, .agents-pane, .tool-pane) {
-  background: var(--glass-panel-fill);
-  -webkit-backdrop-filter: var(--glass-panel-blur);
-  backdrop-filter: var(--glass-panel-blur);
+/* One layer per desktop pane. Sheets and the room keep their own surfaces. */
+:root:not([data-theme="room"]):not([data-floor]) .floor-pane:is(.side-pane, .session, .tool-pane[data-tool="chat"]) {
+  background: var(--color-void);
+  @supports (backdrop-filter: blur(0)) or (-webkit-backdrop-filter: blur(0)) {
+    @media not (prefers-reduced-transparency: reduce) {
+      background: var(--pane-fill);
+      -webkit-backdrop-filter: var(--pane-blur);
+      backdrop-filter: var(--pane-blur);
+      & .chat-pin:where(:not(.is-current, .is-agent, .is-unread)) :is(.pane-label, .chat-pin-mark),
+      & .chat-pinned :is(.chat-msg-time, .chat-msg-gutter-time, .chat-intro p) {
+        color: var(--pane-secondary);
+      }
+    }
+  }
 }
 /* The top bar is glass over the grid too (2026-12-11, Josh: "the top bar is actually glass blurring just the grid
    background, but it should be glass blurring the content of the grid, instead of creating a mask there"): the cards

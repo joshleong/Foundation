@@ -12,7 +12,7 @@ import { test, expect, type Page } from "@playwright/test";
 import { mkdirSync } from "node:fs";
 import { frame, person, sectionBox, settle } from "./helpers";
 
-const SHOTS = "../../docs/evidence/2026-12-12_grid-wysiwyg";
+const SHOTS = process.env.FLOW_SHOTS ?? "../../docs/evidence/2026-12-12_grid-wysiwyg";
 let page: Page;
 let sec = "";
 
@@ -74,7 +74,7 @@ test("a Text is on the section's right-click, not the bottom bar; its outline hu
   const made = page.locator(`.obj-slot[data-obj-id="${id}"] .frame-card.text-card`);
   const stored = (await cards()).find((o) => o.id === id)!;
   expect(Math.abs(stored.w - w2)).toBeLessThanOrEqual(1);
-  await page.keyboard.press("Enter");
+  await page.keyboard.press("ControlOrMeta+Enter");
   await settle(page, 300);
   // its outline hugs the ink: a little air on every side, not the line's leading
   const gaps = await made.evaluate((card) => {

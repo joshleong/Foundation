@@ -145,7 +145,7 @@ test("Text and a Flow section with a side dock keep their ordinary controls", as
   await expect(slot.locator("[data-rich-note]")).toHaveCount(0);
   await slot.locator(".text-words").dblclick();
   await slot.locator(".text-field").fill("Plan");
-  await page.keyboard.press("Enter");
+  await page.keyboard.press("ControlOrMeta+Enter");
   await expect(slot.locator(".text-words")).toHaveText("Plan");
   await slot.locator(".text-words").click({ button: "right" });
   await expect(page.locator(".context-menu")).toBeVisible();

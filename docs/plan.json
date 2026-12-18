@@ -108,13 +108,34 @@
   ],
   "cards": [
     {
-      "id": "panel-glass",
-      "title": "See the grid beneath both side panels while keeping controls legible",
+      "id": "grid-pan-edit",
+      "title": "Pan with two fingers, place pasted cards and write multiple lines in Text",
+      "kind": "bug",
+      "milestone": "polish",
+      "area": "grid",
+      "status": "review",
+      "body": "Auto pans with two fingers and zooms on a pinch or mouse notch. It waits 24 ms only for a coarse first step that could start a swipe. Pasted cards appear where requested and repeated pastes step apart. Enter adds a line in Text. Command or Ctrl with Enter finishes. Checked with WebKit and Chromium in day and night, including cut, paste, undo and blank lines. Verified Auto and an open grid in the rebuilt Apple silicon app. Physical trackpad feel and native Windows input still need a hands-on check. See docs/evidence/2026-12-18_grid-edit/.",
+      "issue": 409
+    },
+    {
+      "id": "grid-far-detail",
+      "title": "Draw a zoomed-out grid as shapes: bars for table cells and note lines, names kept readable",
       "kind": "plan",
       "milestone": "polish",
-      "area": "client",
+      "area": "design",
       "status": "review",
-      "body": "Both desktop side edges reveal real grid cards through shared 48% paper / 8 px blur tokens. Pinned ChatForm no longer hides the glass; header and composer keep stronger backing. Browser checks cover day/night, 260/400/560 px, 100% and approximately 51% grid scale, card-dependent pixels under both panes, the composer and close control. Evidence: docs/evidence/2026-12-14_panel-glass/NOTES.md. Local integration only; push and public plan sync paused for Josh. Full check has three pre-existing VM failures under low host memory."
+      "body": "Josh, 2026-12-18: \"the tables are not rendering well here, the data does not need to be visible at all zoom levels, keep it more spatial\". Under half size a section draws its cards as their shape (lib/farDetail.ts, components/far-detail.css): cells and lines as bars, table and section names larger, tools and wire chips at rest. Checked: e2e/far-detail.spec.ts in WebKit and Chromium by day and night, test/far-detail.test.ts, the specimen on #/design. Evidence docs/evidence/2026-12-18_far-detail/. Verified a zoomed-out grid in the rebuilt Mac app. Hover, focus and full screen restore detail in browser checks. Panels and small text cards follow (words as bars, a word panel under its name). Open: only logic panels were looked at on a grid; wire chips can overlap at middle zooms.",
+      "issue": 410
+    },
+    {
+      "id": "grid-pane-glass",
+      "title": "Keep grid cards visible behind the side menu and pinned chat",
+      "kind": "plan",
+      "milestone": "polish",
+      "area": "design",
+      "status": "review",
+      "body": "Cards show through both panes. Checked the active grid controls and channel names and times over black and white in Chromium, in day and night.",
+      "issue": 411
     },
     {
       "id": "capture-clipboard",

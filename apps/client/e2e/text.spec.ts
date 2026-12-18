@@ -16,7 +16,7 @@
 import { test, expect, type Browser, type BrowserContext, type Page } from "@playwright/test";
 import { CLIENT, openSectionTools, settle, waitLive } from "./helpers";
 
-const SHOTS = "../../docs/evidence/2026-12-04_text";
+const SHOTS = process.env.TEXT_SHOTS ?? "../../docs/evidence/2026-12-04_text";
 
 async function signIn(browser: Browser, name: string, email: string, scheme: "dark" | "light"): Promise<BrowserContext> {
   const context = await browser.newContext({ viewport: { width: 1440, height: 900 }, colorScheme: scheme });
@@ -32,7 +32,7 @@ const texts = (p: Page) => p.evaluate(() => Object.entries((window as unknown as
 
 /** the section's Text tool: in its bar, or under More when the bar is narrow */
 async function addTextFromTools(p: Page) {
-  const tool = p.locator('.sec-tool[aria-label="Add a line of text"]').first();
+  const tool = p.locator('.sec-tool[aria-label="Add text"]').first();
   const sec = p.locator(".section-card").first();
   await sec.hover();
   // a section's tools come out only from its menu, top right (2026-12-10, helpers.ts openSectionTools)
@@ -71,7 +71,7 @@ for (const scheme of ["dark", "light"] as const) {
     await expect(field).toHaveValue(/^Launch day \p{Extended_Pictographic}/u);
     await field.press(process.platform === "darwin" ? "Meta+ArrowRight" : "End"); // a Mac's End does not move the caret
     await a.keyboard.type(" Q1");
-    await a.keyboard.press("Enter");
+    await a.keyboard.press("ControlOrMeta+Enter");
     await expect(a.locator(".text-card .text-field")).toHaveCount(0);
     const [t] = await texts(a);
     expect(t.text).toMatch(/^Launch day \p{Extended_Pictographic} Q1$/u);

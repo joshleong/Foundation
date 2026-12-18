@@ -1,9 +1,10 @@
+import { keys } from "../lib/keys";
 import { FxRows, TextSpecimen } from "../components/TextView";
 import "../components/text-view.css";
 import "./text-demo.css";
 
 /**
- * A Text, on `#/design` ("Text"), 2026-12-04: one line set large, standing on a section's own paper. The grid's own
+ * A Text, on `#/design` ("Text"), 2026-12-04: words set large, standing on a section's own paper. The grid's own
  * markup and effects (components/TextView.tsx's TextSpecimen), held still; nothing here writes.
  *
  *  - at rest, no paper: only the words; under the pointer, a dashed hairline and its corner (emoji, effect, paper);
@@ -18,21 +19,21 @@ export function TextDemo() {
       <div className="adapt-row">
         <div className="oncall-cell">
           <div className="text-demo-stage">
-            <TextSpecimen text="Launch day 🚀" />
+            <TextSpecimen text={"Launch day\nFriday 🚀"} px={40} />
           </div>
-          <div className="effect-label">At rest: no fill, no edge, no shadow. Only the words, on the section's paper</div>
+          <div className="effect-label">At rest, the words sit on the section’s paper.</div>
         </div>
         <div className="oncall-cell">
           <div className="text-demo-stage">
-            <TextSpecimen text="Launch day 🚀" state="is-hover" />
+            <TextSpecimen text={"Launch day\nFriday 🚀"} px={40} state="is-hover" />
           </div>
-          <div className="effect-label">Under the pointer: a dashed hairline (line-strong) shows its box, and its corner comes in above it: ☺ emoji, ✦ effect, ▭ paper. Pick it up anywhere</div>
+          <div className="effect-label">Hover to add emoji, effects or paper. Drag the words to move them.</div>
         </div>
         <div className="oncall-cell">
           <div className="text-demo-stage">
-            <TextSpecimen text="Launch day 🚀" state="is-hover" editing />
+            <TextSpecimen text={"Launch day\nFriday 🚀"} px={40} state="is-hover" editing />
           </div>
-          <div className="effect-label">Double-click to write: the caret (pulse) in the same type. Enter, Esc or a click away is done; a pasted line break is a space</div>
+          <div className="effect-label">Enter starts a new line. Pasting keeps line breaks. Finish with {keys("mod+Enter")}, Esc or a click away.</div>
         </div>
       </div>
 

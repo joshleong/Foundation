@@ -11,6 +11,9 @@ import { ChannelNubs } from "./ChannelNubs";
 import { EmojiPicker } from "../chat/EmojiPicker";
 import "./text-view.css";
 
+/** text set under this is a bar once its section is drawn small; larger, it is the label that still reads (far-detail.css) */
+const FAR_SMALL_TEXT = 28;
+
 interface Props {
   note: NoteMeta;
   pos: { x: number; y: number };
@@ -40,8 +43,16 @@ function graphemes(s: string): string[] {
 /** an emoji letter: painted in its own colours even where the words' ink is a clipped gradient (shimmer) */
 const EMOJI = /\p{Extended_Pictographic}|\p{Regional_Indicator}/u;
 
-/** the words as runs, each emoji its own span, so shimmer's clipped gradient doesn't turn it into a silhouette */
-function Runs({ letters }: { letters: string[] }) {
+function Runs({ letters, fx }: { letters: string[]; fx: TextFx | null }) {
+  // Explicit breaks stay in the text flow, outside the animated inline blocks.
+  if (fx && fx !== "shimmer") return letters.map((g, i) =>
+    g === "\n" ? g : (
+      <span key={i} className="text-letter" style={{ ["--i" as string]: i, ["--n" as string]: letters.length }} aria-hidden>
+        {g === " " ? " " : g}
+      </span>
+    ),
+  );
+  // Each emoji gets its own span so shimmer's clipped gradient doesn't turn it into a silhouette.
   const out: (string | { e: string })[] = [];
   for (const g of letters) {
     if (EMOJI.test(g)) out.push({ e: g });
@@ -57,16 +68,22 @@ function Runs({ letters }: { letters: string[] }) {
  * box, whose leading would leave a band above the capitals and below the baseline.
  */
 let inkCtx: CanvasRenderingContext2D | null = null;
-function inkOf(text: string, el: HTMLElement): { ascent: number; descent: number; left: number; right: number } | null {
+function inkOf(lines: string[], el: HTMLElement) {
   inkCtx ??= document.createElement("canvas").getContext("2d");
   if (!inkCtx) return null;
   const cs = getComputedStyle(el);
   inkCtx.font = `${cs.fontStyle} ${cs.fontWeight} ${cs.fontSize} ${cs.fontFamily}`;
   if ("letterSpacing" in inkCtx) (inkCtx as unknown as { letterSpacing: string }).letterSpacing = cs.letterSpacing;
-  const m = inkCtx.measureText(text);
-  // never lower than a capital: a line of small letters keeps the height a capital would give it
-  const cap = inkCtx.measureText("H").actualBoundingBoxAscent;
-  return { ascent: Math.max(cap, m.actualBoundingBoxAscent), descent: Math.max(0, m.actualBoundingBoxDescent), left: Math.max(0, m.actualBoundingBoxLeft), right: m.actualBoundingBoxRight };
+  let ascent = inkCtx.measureText("H").actualBoundingBoxAscent;
+  let descent = 0, left = 0, right = 0;
+  for (const [i, line] of lines.entries()) {
+    const m = inkCtx.measureText(line);
+    if (i === 0) ascent = Math.max(ascent, m.actualBoundingBoxAscent);
+    if (i === lines.length - 1) descent = Math.max(0, m.actualBoundingBoxDescent);
+    left = Math.max(left, m.actualBoundingBoxLeft);
+    right = Math.max(right, m.actualBoundingBoxRight);
+  }
+  return { ascent, descent, left, right };
 }
 /** the air between the ink and its outline, as a share of the type's size */
 const TEXT_AIR = 0.1;
@@ -74,19 +91,8 @@ const TEXT_AIR = 0.1;
 const reducedMotion = () => typeof matchMedia !== "undefined" && matchMedia("(prefers-reduced-motion: reduce)").matches;
 
 /**
- * A Text (2026-12-04, Josh: "a general Text Primitive … just a single line, that can be increased in size more like a
- * powerpoint text tool than a note … that also doesn't show up as a note in the notes interface"; then "more
- * presentation focused, being able to apply particle effects or animations to the text, and have it interact with other
- * elements, also the ability to put emojis inside, it should be transparent background by default").
- *
- * One line of words on the section's own paper. It is picked up anywhere, like a picture; a double-click (or a new
- * Text) puts the caret in it, and Enter, Esc or a click away is done. Pulling its corner or its edge sets its size,
- * as a slide's text box does: the words grow and its box follows them. Its words are the card's shared text (a
- * note's `noteText`), so two people can type in it at once; it isn't listed in Notes.
- *
- * In its corner, under the pointer: an emoji (into the words at the caret), the effect (letters that wave, rise,
- * shimmer or type themselves out; particles that sparkle, rise as embers or fall as confetti, shying from the pointer
- * and bouncing off the cards around it), and paper (none by default).
+ * A Text shares its words through noteText. Explicit breaks set the lines. Pulling a corner or an edge
+ * scales the type while keeping those breaks in place.
  */
 export const TextView = memo(function TextView({ note, pos, isActive, getScale }: Props) {
   countRender("TextView");
@@ -95,9 +101,10 @@ export const TextView = memo(function TextView({ note, pos, isActive, getScale }
   const px = note.px ?? TEXT_PX;
   const [editing, setEditing] = useState(false);
   const [draft, setDraft] = useState(note.text);
-  const input = useRef<HTMLInputElement>(null);
+  const input = useRef<HTMLTextAreaElement>(null);
   const sizer = useRef<HTMLSpanElement>(null);
   const baseline = useRef<HTMLElement>(null);
+  const lastBaseline = useRef<HTMLElement>(null);
   const caret = useRef<number | null>(null);
   const [picker, setPicker] = useState<HTMLElement | null>(null);
   const [fxMenu, setFxMenu] = useState<HTMLElement | null>(null);
@@ -122,7 +129,8 @@ export const TextView = memo(function TextView({ note, pos, isActive, getScale }
     caret.current = null;
   }, [editing]);
 
-  const shown = editing ? draft : note.text;
+  const shown = (editing ? draft : note.text) || "Text";
+  const lines = useMemo(() => shown.split("\n"), [shown]);
   // its box hugs its words' ink (2026-12-12, Josh: "The text object doesn't outline the actual text well, and
   // doesn't grow when you add text"): the advance is measured from a twin set in the same type, the rise and fall
   // of the letters from the type itself (inkOf), and the line is set inside so its ink sits TEXT_AIR from each edge
@@ -130,18 +138,19 @@ export const TextView = memo(function TextView({ note, pos, isActive, getScale }
   useLayoutEffect(() => {
     const el = sizer.current;
     const base = baseline.current;
-    if (!el || !base) return;
+    const last = lastBaseline.current;
+    if (!el || !base || !last) return;
     const measure = () => {
-      const ink = inkOf(shown || "Text", el);
+      const ink = inkOf(lines, el);
       const air = Math.max(3, Math.round(px * TEXT_AIR));
       const adv = Math.ceil(el.offsetWidth);
-      // a zero-height mark on the baseline: its top is the baseline's depth in the line
+      // Marks on the first and last baselines keep even a trailing empty line in the box.
       const line = base.offsetTop;
       const ascent = ink ? ink.ascent : line;
-      const descent = ink ? ink.descent : Math.max(0, el.offsetHeight - line);
+      const descent = ink ? ink.descent : Math.max(0, el.offsetHeight - last.offsetTop);
       const left = ink ? ink.left : 0;
       const w = Math.ceil(left + Math.max(adv, ink ? ink.right : adv)) + air * 2;
-      const h = Math.ceil(ascent + descent) + air * 2;
+      const h = Math.ceil(ascent + last.offsetTop - line + descent) + air * 2;
       // set inside its 1 px edge
       const next = { w, h, top: Math.round(air - 1 + ascent - line), left: Math.round(air - 1 + left), adv };
       setBox((b) => (b.w === next.w && b.h === next.h && b.top === next.top && b.left === next.left && b.adv === next.adv ? b : next));
@@ -151,7 +160,7 @@ export const TextView = memo(function TextView({ note, pos, isActive, getScale }
     const fonts = typeof document !== "undefined" ? document.fonts : undefined;
     fonts?.addEventListener?.("loadingdone", measure);
     return () => fonts?.removeEventListener?.("loadingdone", measure);
-  }, [shown, px]);
+  }, [lines, px]);
   // the section's flow reads `w` and `h`: whoever is writing in it (or just sized it) keeps them up to date, so the
   // cards around it make room as it grows
   const mine = useRef(false);
@@ -162,10 +171,9 @@ export const TextView = memo(function TextView({ note, pos, isActive, getScale }
   }, [box, note.id, note.w, note.h, canWrite, editing]);
 
   const write = (text: string) => {
-    const one = text.replace(/[\r\n]+/g, " ");
-    setDraft(one);
+    setDraft(text);
     mine.current = true;
-    updateNoteText(note.id, one);
+    updateNoteText(note.id, text);
   };
   const done = () => setEditing(false);
 
@@ -229,20 +237,24 @@ export const TextView = memo(function TextView({ note, pos, isActive, getScale }
     >
       <div
         className="text-inner"
+        data-far-small={px < FAR_SMALL_TEXT ? "" : undefined}
         style={{ ["--text-px" as string]: `${px}px`, height: box.h - 2 }}
         data-tip={canWrite && !note.text && !editing ? "Double-click to write" : undefined}
       >
         <ChannelNubs id={note.id} />
         <span ref={sizer} className="text-sizer" aria-hidden>
-          {shown || "Text"}
           <i ref={baseline} className="text-baseline" />
+          {shown}
+          <i ref={lastBaseline} className="text-baseline" />
         </span>
         <div className="text-line" style={{ top: box.top, left: box.left }}>
         {editing ? (
-          <input
+          <textarea
             ref={input}
             className="text-field"
-            style={{ width: box.adv + Math.ceil(px * 0.1) }}
+            rows={lines.length}
+            wrap="off"
+            style={{ width: box.adv + Math.ceil(px * TEXT_AIR), height: `calc(${lines.length}lh + ${TEXT_AIR}em)` }}
             value={draft}
             aria-label={`${note.name}: its words`}
             spellCheck={false}
@@ -258,36 +270,19 @@ export const TextView = memo(function TextView({ note, pos, isActive, getScale }
             onKeyDown={(e) => {
               // the grid's one-key shortcuts stand down while typing
               e.stopPropagation();
-              if (e.key === "Enter" || e.key === "Escape") {
+              if (e.nativeEvent.isComposing) return;
+              if ((e.key === "Enter" && (e.metaKey || e.ctrlKey)) || e.key === "Escape") {
                 e.preventDefault();
                 done();
               }
-            }}
-            onPaste={(e) => {
-              const t = e.clipboardData.getData("text/plain");
-              if (!/[\r\n]/.test(t)) return;
-              e.preventDefault();
-              const el = e.currentTarget;
-              const a = el.selectionStart ?? draft.length;
-              const b = el.selectionEnd ?? a;
-              const one = t.replace(/[\r\n]+/g, " ");
-              write(draft.slice(0, a) + one + draft.slice(b));
-              caret.current = a + one.length;
-              requestAnimationFrame(() => el.setSelectionRange(a + one.length, a + one.length));
             }}
           />
         ) : (
           <span key={replay} className={"text-words" + (letterFx ? ` fx-${letterFx}` : "")} data-fx={note.fx} aria-label={note.text || undefined}>
             {!note.text ? (
               <span className="text-placeholder">{canWrite ? "Text" : ""}</span>
-            ) : letterFx && letterFx !== "shimmer" ? (
-              letters.map((g, i) => (
-                <span key={i} className="text-letter" style={{ ["--i" as string]: i, ["--n" as string]: letters.length }} aria-hidden>
-                  {g === " " ? " " : g}
-                </span>
-              ))
             ) : (
-              <Runs letters={letters} />
+              <Runs letters={letters} fx={letterFx} />
             )}
           </span>
         )}
@@ -388,18 +383,12 @@ export function TextSpecimen({ text, px = TEXT_PX, fx, paper, state, editing }: 
     <div className={`frame-anchor chrome-icons chrome-demo oncall-static${state ? ` ${state}` : ""}`}>
       <div className={"frame-card text-card" + (paper ? " has-paper" : "") + (editing ? " is-editing" : "")}>
         <div className="frame-body text-body">
-          <div className="text-inner" style={{ ["--text-px" as string]: `${px}px` }}>
+          <div className="text-inner" data-far-small={px < FAR_SMALL_TEXT ? "" : undefined} style={{ ["--text-px" as string]: `${px}px` }}>
             {editing ? (
-              <input className="text-field" readOnly value={text} aria-label="A Text's words" size={Math.max(1, letters.length)} />
+              <textarea className="text-field" readOnly value={text} aria-label="A Text's words" rows={text.split("\n").length} wrap="off" />
             ) : (
               <span className={"text-words" + (letterFx ? ` fx-${letterFx}` : "")} aria-label={text}>
-                {letterFx && letterFx !== "shimmer"
-                  ? letters.map((g, i) => (
-                      <span key={i} className="text-letter" style={{ ["--i" as string]: i, ["--n" as string]: letters.length }} aria-hidden>
-                        {g}
-                      </span>
-                    ))
-                  : <Runs letters={letters} />}
+                <Runs letters={letters} fx={letterFx} />
               </span>
             )}
             {particles && <Particles kind={particles} id="design" px={px} />}

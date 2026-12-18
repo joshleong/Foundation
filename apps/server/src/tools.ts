@@ -116,18 +116,22 @@ import { canSeeChannel, getChannel } from "./chat.ts";
 import { codeHash, codeTools, NO_REPLAY } from "./codemode.ts";
 import { keepBoard } from "./keptgrids.ts";
 
-/** a Text's words: one line (a line break is a space) */
 function oneLine(s: string): string {
   return s.replace(/[\r\n]+/g, " ").trim();
+}
+/** Match the editor's newline convention, including empty lines. */
+function textWords(s: string): string {
+  return s.replace(/\r\n?/g, "\n");
 }
 /** a Text's type size, held to its bounds */
 function textPx(px?: number): number {
   return Math.round(Math.min(TEXT_PX_MAX, Math.max(TEXT_PX_MIN, px ?? TEXT_PX)));
 }
-/** a Text's box, near enough for the section's flow (the first person to open it measures it exactly) */
+/** Estimate the box for the section until the editor measures it in the display face. */
 function textBox(words: string, px: number): { w: number; h: number } {
-  const n = [...(words || "Text")].length;
-  return { w: Math.round(n * px * 0.56 + px * 0.5), h: Math.round(px * 1.2) };
+  const lines = (words || "Text").split("\n");
+  const longest = lines.reduce((n, line) => Math.max(n, [...line].length), 0);
+  return { w: Math.round(longest * px * 0.56 + px * 0.5), h: Math.round(px * 1.2 * lines.length) };
 }
 
 /** the person a tool acts for (Today's tools are theirs, not the board's) */
@@ -669,11 +673,11 @@ export const TOOLS: BoardTool[] = [
   def({
     name: "add_text",
     description:
-      "Add a Text to a section (created if missing): one line of words set large, for showing, like a slide's text box (a title, a label, a headline over a section). It isn't a note: it never wraps, has no markdown, and isn't listed in Notes. Emoji are welcome in it. size_px is its type size (12 to 480, 48 when left out). effect animates it: wave, rise, shimmer or type (the letters), or sparkle, embers or confetti (particles around it). background: true gives it paper; it's transparent otherwise. Change its words later with update_card's markdown, its size or effect with update_card's size_px and effect.",
+      "Add a Text to a section (created if missing) for a title, label or headline. It keeps line breaks and emoji, never wraps automatically, has no markdown, and isn't listed in Notes. size_px is its type size (12 to 480, 48 when left out). effect animates it: wave, rise, shimmer or type (the letters), or sparkle, embers or confetti (particles around it). background: true gives it paper; it's transparent otherwise. Change its words later with update_card's markdown, its size or effect with update_card's size_px and effect.",
     schema: z.object({ section: z.string().optional(), text: z.string(), size_px: z.number().optional(), effect: z.enum(TEXT_FX).optional(), background: z.boolean().optional(), name: z.string().optional(), request_id: z.string().optional() }),
     write: true,
     run: (ctx, { section, text, size_px, effect, background, name }) => {
-      const words = oneLine(text);
+      const words = textWords(text);
       const px = textPx(size_px);
       const t = editBoard(ctx.boardId, "agent", (doc) => {
         const sec = cardSection(doc, section);
@@ -681,7 +685,7 @@ export const TOOLS: BoardTool[] = [
           id: uid("text"),
           kind: "note",
           sectionId: sec.id,
-          name: name?.trim() || words.slice(0, 40) || "Text",
+          name: name?.trim() || oneLine(words).slice(0, 40) || "Text",
           x: 0,
           y: 0,
           float: false,
@@ -697,7 +701,7 @@ export const TOOLS: BoardTool[] = [
         putNote(doc, n);
         return n;
       });
-      touch(ctx, t.id, `set “${words}”`);
+      touch(ctx, t.id, `set “${oneLine(words)}”`);
       return { id: t.id };
     },
   }),
@@ -757,7 +761,7 @@ export const TOOLS: BoardTool[] = [
         if (markdown !== undefined && o.kind === "note" && o.ref) throw new HttpError(400, `This card shows the note page “${o.ref}”: write its words with update_card on that board (board "${o.ref}", id "${NOTE_BODY}")`);
         const isText = o.kind === "note" && !!(o as NoteDoc).line;
         if ((size_px !== undefined || effect !== undefined) && !isText) throw new HttpError(400, "size_px and effect are a Text's (made with add_text); a note's size is its text_size");
-        if (isText && markdown !== undefined) markdown = oneLine(markdown);
+        if (isText && markdown !== undefined) markdown = textWords(markdown);
         if (isText && (size_px !== undefined || markdown !== undefined)) {
           const px = size_px !== undefined ? textPx(size_px) : ((o as NoteDoc).px ?? TEXT_PX);
           if (size_px !== undefined) next.px = px;

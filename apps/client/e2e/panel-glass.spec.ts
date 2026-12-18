@@ -1,95 +1,90 @@
 import { test, expect } from "@playwright/test";
-import { mkdirSync } from "node:fs";
-import { CLIENT, person, settle, waitLive } from "./helpers";
+import { waitLive, settle } from "./helpers";
 
-const evidence = "../../docs/evidence/2026-12-14_panel-glass";
-for (const scheme of ["light", "dark"] as const) {
-  test(`side panels reveal the grid and retain their controls (${scheme})`, async ({ browser }) => {
-    mkdirSync(evidence, { recursive: true });
-    const { context, page } = await person(browser, "Panel Test", "admin@normal.dev", "company", { colorScheme: scheme, deviceScaleFactor: 2, viewport: { width: 1720, height: 1000 } });
-    await page.goto(`${CLIENT}/?rafshim#/design`);
-    await expect(page.locator(".floor-demo")).toBeVisible();
-    await page.locator(".floor-demo").screenshot({ path: `${evidence}/specimen-${scheme}.png` });
-    await page.goto(`${CLIENT}/?board=company&rafshim`);
+for (const colorScheme of ["light", "dark"] as const) {
+  test(`grid behind the side menu and pinned chat in ${colorScheme}`, async ({ page }, info) => {
+    await page.emulateMedia({ colorScheme });
+    await page.request.post("/auth/dev", { data: { name: "Ada", email: "ada-glass@normal.dev" } });
+    const created = await page.request.post("/api/chat/channels", {
+      data: { kind: "open", name: "design-" + colorScheme, request_id: "panel-" + colorScheme },
+    });
+    expect(created.ok()).toBe(true);
+    await page.addInitScript(() => localStorage.setItem("foundation-floor", JSON.stringify({ pane: true, paneW: 260, toolW: 400 })));
+    await page.goto("/?rafshim#/design/floor");
+    await page.locator(".floor-demo").first().screenshot({ path: info.outputPath("floor.png") });
+    await page.goto("/?board=company&rafshim");
     await waitLive(page);
-    await page.waitForFunction(() => !!(window as unknown as { __foundation?: object }).__foundation);
-    const made = await context.request.post(`${CLIENT}/api/chat/channels`, { data: { kind: "open", name: "design/main", request_id: "panel-glass-conversation" } });
-    expect(made.ok()).toBe(true);
-    const { channel } = await made.json();
-    await context.request.post(`${CLIENT}/api/chat/channels/${channel.id}/messages`, { data: { text: "The design review is ready. Keep the grid visible beside this conversation.", request_id: "panel-glass-message" } });
-    await page.evaluate(async (channelId) => {
-      const { pinRight } = await import("/src/chat/pinRight.ts");
-      const { CHAT_SERVER } = await import("/src/chat/server.ts");
-      pinRight(channelId, CHAT_SERVER);
-      const { setUi } = await import("/src/state/ui.ts");
-      setUi({ pane: true, tool: "chat", search: false, agents: false });
-    }, channel.id);
-    await expect(page.locator("[data-chat-pinned]")).toHaveAttribute("data-chat-pinned", channel.id);
-    await expect(page.locator(".tool-pane")).toBeVisible();
-    for (const width of [260, 400, 560]) {
-      await page.evaluate(async (w) => {
-        const { setUi } = await import("/src/state/ui.ts");
-        setUi({ paneW: w, toolW: w });
-      }, width);
-      await settle(page);
-      const panes = page.locator(".floor-pane:is(.side-pane, .tool-pane)");
-      await expect(panes).toHaveCount(2);
-      for (const pane of await panes.all()) {
-        expect(await pane.evaluate((el) => getComputedStyle(el).backdropFilter)).toBe("blur(8px)");
-        expect(await pane.evaluate((el) => getComputedStyle(el).backgroundColor)).toContain("0.48");
-      }
-      const clip = await page.locator(".world-mask").evaluate((el) => getComputedStyle(el).clipPath);
-      expect(clip).toMatch(/^inset\((?:0px|[^ ]+ 0px 0px(?: 0px)?)\)$/);
-      const close = page.locator(".tool-pane .tool-close");
-      await expect(close).toBeVisible();
-      expect(await close.evaluate((el) => {
-        const r = el.getBoundingClientRect();
-        return el.contains(document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2));
-      })).toBe(true);
-      if (width === 400) {
-        const before = await page.addStyleTag({ content: `
-          :root:not([data-floor]) .world-mask { clip-path: inset(var(--floor-t) var(--floor-r) 0 0); }
-          :root:not([data-theme="room"]):not([data-floor]) .floor-pane.side-pane {
-            background: color-mix(in srgb, var(--color-void) 72%, transparent);
-            backdrop-filter: var(--glass-blur);
-          }
-          :root:not([data-theme="room"]):not([data-floor]) .floor-pane.tool-pane {
-            background: var(--color-void); backdrop-filter: none;
-          }` });
-        const oldChat = await page.addStyleTag({ content: ".chat-pinned { background: var(--color-void) !important; } .chat-pinned > :is(.chat-card-head, .chat-card-foot) { background: transparent !important; }" });
-        await settle(page, 300);
-        await page.screenshot({ path: `${evidence}/before-${scheme}.png` });
-        for (const [i, pane] of (await panes.all()).entries()) await pane.screenshot({ path: `${evidence}/before-${scheme}-${i === 0 ? "left" : "right"}.png` });
-        await oldChat.evaluate((el) => el.remove());
-        await before.evaluate((el) => el.remove());
-        await settle(page, 300);
-      }
-      await page.screenshot({ path: `${evidence}/panels-${scheme}-${width}.png` });
-      if (width === 400) {
-        for (const [i, pane] of (await panes.all()).entries()) await pane.screenshot({ path: `${evidence}/after-${scheme}-${i === 0 ? "left" : "right"}.png` });
-        const withCards = await Promise.all((await panes.all()).map((p) => p.screenshot()));
-        const hidden = await page.addStyleTag({ content: ".world { visibility: hidden !important; }" });
-        await settle(page, 200);
-        for (const [i, pane] of (await panes.all()).entries()) {
-          expect((await pane.screenshot()).equals(withCards[i]), "grid cards affect pixels beneath each panel").toBe(false);
-        }
-        await hidden.evaluate((el) => el.remove());
-        const composer = page.locator(".chat-pinned .chat-compose-field").first();
-        await composer.fill("Review the layout");
-        await expect(composer).toBeFocused();
-        await page.locator(".tool-pane").screenshot({ path: `${evidence}/composer-focused-${scheme}.png` });
-        await composer.fill("");
-        await composer.blur();
-        await page.keyboard.press("1");
-        await settle(page);
-        await page.screenshot({ path: `${evidence}/panels-${scheme}-100-percent.png` });
-        for (let i = 0; i < 3; i++) await page.keyboard.press("-");
-        await settle(page);
-        await page.screenshot({ path: `${evidence}/panels-${scheme}-half-scale.png` });
-      }
+    await page.locator('[data-pane-seg="all"]').click();
+    const grid = page.locator('.side-pane [data-grid-row="company"].is-current');
+    await grid.hover();
+    const gridInk = await grid.locator(".space-open").evaluate((el) => getComputedStyle(el).color);
+    for (const mark of await grid.locator(".pane-glyph, .pane-when, .grid-caret, .space-move").all()) {
+      if (await mark.isVisible()) expect.soft(await mark.evaluate((el) => getComputedStyle(el).color)).toBe(gridInk);
     }
-    await page.locator(".tool-pane .tool-close").click();
-    await expect(page.locator(".tool-pane")).toHaveCount(0);
-    await context.close();
+    await page.locator("[data-pane-more]").click();
+    await page.locator('[data-pane-pick="chats"]').click();
+    const chat = page.locator(".chat-pinned");
+    const field = chat.locator("textarea").first();
+    const row = page.locator(".chat-pin.is-current .space-open").first();
+    await row.hover();
+    const selectedInk = await row.evaluate((el) => getComputedStyle(el).color);
+    await expect(row.locator(".pane-label")).toHaveCSS("color", selectedInk);
+    await expect(row.locator(".chat-pin-mark")).toHaveCSS("color", selectedInk);
+    await page.mouse.move(720, 450);
+    await page.keyboard.down("Control");
+    await page.mouse.wheel(0, -225);
+    await page.keyboard.up("Control");
+    await field.fill("Check the spacing on the grid");
+    await field.press("Enter");
+    await expect(chat.locator(".chat-msg").first()).toBeVisible();
+    await field.fill("I can see the changes");
+    await settle(page);
+    await expect(page.locator(".world-mask")).toHaveCSS("clip-path", "inset(0px)");
+    for (const pane of [page.locator(".side-pane"), page.locator('.tool-pane[data-tool="chat"]')]) {
+      await expect(pane).toHaveCSS("backdrop-filter", /blur\(/);
+      await expect(pane).toHaveCSS("background-color", /[,/] 0\.[1-6]\d*\)$/);
+    }
+    await expect(chat).toHaveCSS("background-color", "rgba(0, 0, 0, 0)");
+    await expect(chat.locator(".chat-card-foot")).not.toHaveCSS("background-color", "rgba(0, 0, 0, 0)");
+    // Composite the glass over black in day and white at night, then measure both panes.
+    const contrast = await page.locator(".chat-pinned .chat-msg-time, .side-pane .chat-pin:not(.is-current) .pane-label").evaluateAll((labels, scheme) => {
+      const ctx = document.createElement("canvas").getContext("2d")!;
+      const luminance = () => {
+        const [r, g, b] = ctx.getImageData(0, 0, 1, 1).data.slice(0, 3);
+        const linear = (v: number) => v <= 10 ? v / 3294.6 : ((v / 255 + 0.055) / 1.055) ** 2.4;
+        return 0.2126 * linear(r) + 0.7152 * linear(g) + 0.0722 * linear(b);
+      };
+      return labels.map((label) => {
+        ctx.fillStyle = scheme === "light" ? "black" : "white";
+        ctx.fillRect(0, 0, 1, 1);
+        ctx.fillStyle = getComputedStyle(label.closest(".floor-pane")!).backgroundColor;
+        ctx.fillRect(0, 0, 1, 1);
+        const paper = luminance();
+        ctx.fillStyle = getComputedStyle(label).color;
+        ctx.fillRect(0, 0, 1, 1);
+        const ink = luminance();
+        return (Math.max(ink, paper) + 0.05) / (Math.min(ink, paper) + 0.05);
+      });
+    }, colorScheme);
+    await expect(chat.locator(".chat-msg-time").first()).toBeVisible();
+    await expect(page.locator(".side-pane .chat-pin:not(.is-current) .pane-label").first()).toBeVisible();
+    expect(Math.min(...contrast)).toBeGreaterThanOrEqual(4.5);
+    await page.screenshot({ path: info.outputPath(colorScheme + ".png") });
+
+    // Resize both panes and zoom back out. The draft stays available above the grid.
+    const edge = page.locator(".tool-pane .floor-edge");
+    await edge.press("Home");
+    await expect(edge).toHaveAttribute("aria-valuenow", "360");
+    await edge.press("Enter");
+    await expect(edge).toHaveAttribute("aria-valuenow", "560");
+    const menu = page.locator(".side-pane .floor-edge");
+    await menu.press("End");
+    await menu.press("ArrowLeft");
+    await page.keyboard.down("Control");
+    await page.mouse.wheel(0, 315);
+    await page.keyboard.up("Control");
+    await settle(page);
+    await expect(field).toHaveValue("I can see the changes");
+    await page.screenshot({ path: info.outputPath("wide.png") });
   });
 }

@@ -113,7 +113,7 @@ export interface NoteMeta extends ObjectBase {
   bare?: boolean;
   /** the note page this card shows (protocol NoteDoc.ref, docs/notes.md): its words are that page's, not `text` */
   ref?: string;
-  /** a Text, not a note: one line set large, not listed in Notes (protocol NoteDoc.line; components/TextView.tsx) */
+  /** a Text, excluded from Notes (protocol NoteDoc.line, components/TextView.tsx) */
   line?: boolean;
   /** a Text's type size in px (protocol NoteDoc.px) */
   px?: number;
@@ -3003,7 +3003,7 @@ export function addNote(sectionId: string, text?: string, opts: { focus?: boolea
   return meta;
 }
 /**
- * A Text (components/TextView.tsx): one line, set large, on the section's own paper, with its maker's caret in it.
+ * A Text (components/TextView.tsx) opens with its maker's caret in it.
  * Its box is sized by its words; `w` and `h` are kept for the section's flow and follow what it measures.
  */
 let textCount = 0;
@@ -3047,7 +3047,7 @@ export function setTextLook(id: string, look: { px?: number; w?: number; h?: num
     else next.px = px;
   }
   if (look.w !== undefined) next.w = Math.round(Math.max(24, Math.min(8000, look.w)));
-  if (look.h !== undefined) next.h = Math.round(Math.max(16, Math.min(1200, look.h)));
+  if (look.h !== undefined) next.h = Math.round(Math.max(16, Math.min(8000, look.h)));
   if (look.paper !== undefined) {
     if (look.paper) next.paper = true;
     else delete next.paper;

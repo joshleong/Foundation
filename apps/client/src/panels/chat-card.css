@@ -33,7 +33,7 @@
    you read and type keeps its own ground: the composer is raised paper either way, a locked or elsewhere well
    keeps its abyss, the picker's field its well. The faces' cut-out takes the section's paper instead of the
    void, and a thread opened over the timeline is a raised sheet, so the timeline doesn't show through it.
-   Only a card on a grid: the pinned conversation uses the floor pane's glass. */
+   Only a card on a grid: the right panel's pinned conversation (.chat-pinned) is never bare. */
 .frame-card.panel-card.kind-chat.is-bare {
   background: transparent;
   border-style: dashed;
@@ -433,16 +433,13 @@
 /* ---------- pinned in the right panel (chat/PinnedChat.tsx) ---------- */
 
 .chat-pinned {
+  background: transparent;
   position: relative;
   flex: 1;
   min-height: 0;
 }
-/* The floor pane owns the blur; an opaque chat face would hide the grid again. */
-:root:not([data-theme="room"]):not([data-floor]) .chat-pinned {
-  background: transparent;
-}
-:root:not([data-theme="room"]):not([data-floor]) .chat-pinned > :is(.chat-card-head, .chat-card-foot) {
-  background: var(--glass-fill-strong);
+.chat-pinned .chat-card-foot {
+  background: var(--color-void);
 }
 /* the panel is its own place: no in-use ring (that is a card's, on a grid) */
 .chat-pinned.is-in-use::after {

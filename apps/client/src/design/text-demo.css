@@ -1,5 +1,14 @@
 /* #/design's Text (TextDemo.tsx): each specimen stands on a section's own paper, so its transparency shows.
    Tokens only (DESIGN.md §2). */
+[data-text-demo] > .adapt-row:first-child {
+  align-items: stretch;
+}
+[data-text-demo] > .adapt-row:first-child .text-inner {
+  padding: var(--space-2);
+}
+[data-text-demo] .text-field {
+  width: 5.5em;
+}
 .text-demo-stage {
   position: relative;
   display: flex;

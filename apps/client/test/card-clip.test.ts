@@ -83,6 +83,21 @@ test("a paste never lands exactly on top", () => {
   assert.deepEqual(placeFor({ ...o, float: false }, { sectionId: "sec_a" }, 0, 1), { sectionId: "sec_a", x: 0, y: 0, float: false });
 });
 
+test("a pasted Text keeps its words and size and leaves its old section layout behind", () => {
+  const source: NoteMeta = {
+    ...base, id: "text_1", name: "Title", line: true, text: "First\nSecond", px: 42, w: 160, h: 100,
+    cell: { c: 3, r: 6 }, flowAt: 2, z: -1, modePlace: { sec: "sec_a", free: { x: 60, y: 90 } },
+  };
+  const [{ card }] = pasteCards([clipped(source)], { sectionId: "sec_b", at: { x: 90, y: 160 } }, { round: 1, now: 5, id: () => "new", tableNames: [] });
+  assert.deepEqual(card, { id: "new", sectionId: "sec_b", bornAt: 5, name: "Title", line: true, text: "First\nSecond", px: 42, w: 160, h: 100, x: 90, y: 160, float: true });
+  assert.deepEqual(source.cell, { c: 3, r: 6 });
+});
+
+test("pasting again under a stationary pointer steps away, even near the top left corner", () => {
+  const target = { sectionId: "sec_b", at: { x: -12, y: 10 } };
+  assert.deepEqual(placeFor(base, target, 0, 2), { sectionId: "sec_b", x: PASTE_STEP, y: 10 + PASTE_STEP, float: true });
+});
+
 test("the OS clipboard marker names one copy, and nothing else reads as one", () => {
   assert.equal(parseMarker(markerOf(1732540000000)), 1732540000000);
   assert.equal(parseMarker(" foundation-cards:7\n"), 7);

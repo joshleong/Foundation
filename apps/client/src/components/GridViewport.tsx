@@ -2,7 +2,7 @@ import { cardOf, fullscreenCard, inUse, putInUse, releaseCard } from "../lib/car
 import { cardWheel, wheelPixels } from "../lib/cardScroll";
 import { ctrlHeld, noteFlowWheel } from "../lib/flowScroll";
 import { installScrollHint, noteAltScroll } from "../lib/scrollHint";
-import { GESTURE_GAP_MS, gestureAction, newGesture, touchGesture, wheelMode } from "../lib/wheel";
+import { NOTCH_WAIT_MS, gestureAction, newGesture, touchGesture, wheelMode } from "../lib/wheel";
 import { type CSSProperties, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { motion } from "motion/react";
 import { ShaderBackground } from "../gl/background";
@@ -205,8 +205,9 @@ export function GridViewport({ boardName }: { boardName?: string } = {}) {
   // the grid's council stands at the bottom right: the bar steps aside to the bottom left
   const councilBoard = useCouncilOpen()?.kind === "board";
   const insets = floorInsets(ui);
-  // Cards pass under the glass top bar. A strip under the bar cuts them at its own foot.
-  const maskTop = insets.top && !ui.strip ? insets.top - TOP_BAR : insets.top;
+  // Cards pass under the bar and pinned chat. Keep the full insets for framing and the HUD.
+  const maskRight = ui.tool === "chat" ? 0 : insets.right;
+  const maskTop = insets.top && !ui.strip && !ui.councilH ? insets.top - TOP_BAR : insets.top;
   // Settings → Renderer: Rune draws the sections and cards on its own canvas (rune/); the camera, its
   // gestures and keys, and the layers above stay here for both engines. The handlers read it through a ref
   const rune = useRuneDrawing();
@@ -790,50 +791,43 @@ export function GridViewport({ boardName }: { boardName?: string } = {}) {
     if (wheelFrame.current?.raf) cancelAnimationFrame(wheelFrame.current.raf);
   }, []);
 
+  const pinchAt = useCallback((cx: number, cy: number, ratio: number, dx = 0, dy = 0) => {
+    const p = pendingWheel();
+    const s = Math.max(MIN_SCALE, Math.min(MAX_SCALE, p.s * ratio));
+    const k = s / p.s;
+    const x = cx - viewport.left;
+    const y = cy - viewport.top;
+    p.s = s;
+    p.x = x - (x - p.x) * k + dx;
+    p.y = y - (y - p.y) * k + dy;
+  }, [pendingWheel]);
+
   const onWheel = useCallback(
     (e: WheelEvent, action: "zoom" | "pan") => {
-      const container = containerRef.current;
-      if (!container) return;
-      // the wheel zooms (lib/wheel.ts): nothing guesses what kind of device it came from
-      const zooming = action === "zoom";
-      // panning the grid ends a card's use, so it can't catch the wheel as it slides under the pointer;
-      // a zoom keeps the card under the pointer, so a terminal or a desktop in use keeps the keys
-      if (!zooming) releaseCard();
-      if (zooming) {
-        const r = container.getBoundingClientRect();
-        const cx = e.clientX - r.left;
-        const cy = e.clientY - r.top;
-        // trackpad pinch arrives as small ctrl-wheel deltas: follow the fingers 1:1;
-        // a mouse wheel (with or without ⌘/ctrl) takes bigger steps on the spring
-        const pinch = (e.ctrlKey || e.metaKey) && e.deltaMode === 0 && Math.abs(e.deltaY) < 40;
-        // a wheel that counts in lines or pages: a notch is a notch
-        const dy = e.deltaMode === 1 ? e.deltaY * 33 : e.deltaMode === 2 ? Math.sign(e.deltaY) * 100 : e.deltaY;
-        if (pinch) {
-          const p = pendingWheel();
-          const newS = Math.max(MIN_SCALE, Math.min(MAX_SCALE, p.s * Math.exp(-dy * 0.011)));
-          const ratio = newS / p.s;
-          p.s = newS;
-          p.x = cx - (cx - p.x) * ratio;
-          p.y = cy - (cy - p.y) * ratio;
-        } else {
-          flushWheel(); // a step on the spring starts from where the fingers left it
-          const oldS = zoom.goal;
-          const newS = Math.max(MIN_SCALE, Math.min(MAX_SCALE, oldS * Math.exp(-dy * 0.0022)));
-          const ratio = newS / oldS;
-          zoom.to(newS);
-          camera.to(cx - (cx - camera.x.goal) * ratio, cy - (cy - camera.y.goal) * ratio);
-        }
-      } else {
-        // Shift+wheel, a sideways wheel, or a wheel set to pan (Settings → General): the paper moves.
-        // Shift turns a plain wheel sideways where the system hasn't already
+      if (action === "pan") {
+        releaseCard();
         const side = e.shiftKey && e.deltaX === 0;
         const k = e.deltaMode === 1 ? 33 : e.deltaMode === 2 ? 100 : 1;
         const p = pendingWheel();
         p.x -= (side ? e.deltaY : e.deltaX) * k;
         p.y -= (side ? 0 : e.deltaY) * k;
+        return;
       }
+      if ((e.ctrlKey || e.metaKey) && e.deltaMode === 0 && Math.abs(e.deltaY) < 40) {
+        pinchAt(e.clientX, e.clientY, Math.exp(-e.deltaY * 0.011));
+        return;
+      }
+      flushWheel();
+      const cx = e.clientX - viewport.left;
+      const cy = e.clientY - viewport.top;
+      const dy = e.deltaMode === 1 ? e.deltaY * 33 : e.deltaMode === 2 ? Math.sign(e.deltaY) * 100 : e.deltaY;
+      const oldS = zoom.goal;
+      const newS = Math.max(MIN_SCALE, Math.min(MAX_SCALE, oldS * Math.exp(-dy * 0.0022)));
+      const ratio = newS / oldS;
+      zoom.to(newS);
+      camera.to(cx - (cx - camera.x.goal) * ratio, cy - (cy - camera.y.goal) * ratio);
     },
-    [camera, zoom, pendingWheel, flushWheel],
+    [camera, zoom, pendingWheel, flushWheel, pinchAt],
   );
 
   // a finger (lib/touch.ts): one moves the paper from anywhere on it, two zoom it about their middle, and a tap is
@@ -864,17 +858,7 @@ export function GridViewport({ boardName }: { boardName?: string } = {}) {
         p.x += dx;
         p.y += dy;
       },
-      pinch: (cx, cy, ratio, dx, dy) => {
-        const r = el.getBoundingClientRect();
-        const p = pendingWheel();
-        const s = Math.max(MIN_SCALE, Math.min(MAX_SCALE, p.s * ratio));
-        const k = s / p.s;
-        const x = cx - r.left;
-        const y = cy - r.top;
-        p.s = s;
-        p.x = x - (x - p.x) * k + dx;
-        p.y = y - (y - p.y) * k + dy;
-      },
+      pinch: pinchAt,
       end: (vx, vy) => {
         flushWheel();
         el.classList.remove("panning");
@@ -884,7 +868,7 @@ export function GridViewport({ boardName }: { boardName?: string } = {}) {
         camera.y.nudgeVelocity(vy * 0.35);
       },
     });
-  }, [camera, pendingWheel, flushWheel]);
+  }, [camera, pendingWheel, flushWheel, pinchAt]);
 
   // a right-drag is a pan, not a menu; and the middle button never starts the browser's auto-scroll
   useEffect(() => {
@@ -911,7 +895,7 @@ export function GridViewport({ boardName }: { boardName?: string } = {}) {
     const el = containerRef.current;
     if (!el) return;
     // No card takes the wheel (lib/cardUse.ts): over an app, a map, a terminal or a list it is the grid's
-    // (it zooms: lib/wheel.ts), and ⌘/Ctrl-wheel always zooms it. Only the card in use (⌘/Ctrl-click, or full screen) has its own wheel.
+    // (lib/wheel.ts), and ⌘/Ctrl-wheel always zooms it. Only the card in use (⌘/Ctrl-click, or full screen) has its own wheel.
     // Caught on the way down, so a card's own scroller (xterm, maplibre, a list) never sees it.
     // Alt-wheel over a card with more in it than fits scrolls through that card (lib/cardScroll.ts);
     // ⌘/Ctrl-wheel always zooms (2026-11-17: the zoom key does one thing).
@@ -924,13 +908,35 @@ export function GridViewport({ boardName }: { boardName?: string } = {}) {
     // the pointer keeps going. While the grid has a stream, the cards on it take no pointer (`.wheeling`), so
     // nothing under the fingers lights, opens its bar, or catches the next event.
     const gesture = newGesture();
+    let mode = wheelMode();
     let calm = 0;
+    const unmask = () => el.classList.remove("wheeling");
+    const mask = () => {
+      el.classList.add("wheeling");
+      clearTimeout(calm);
+      // Let the next click through promptly. The stream keeps its owner beyond the hover mask.
+      calm = window.setTimeout(unmask, 48);
+    };
+
+    let first: { event: WheelEvent; timer: number } | null = null;
+    const finishFirst = (action: "pan" | "zoom") => {
+      if (!first) return;
+      clearTimeout(first.timer);
+      gesture.plain = action;
+      onWheel(first.event, action);
+      first = null;
+    };
     const keyed = (e: WheelEvent) => e.ctrlKey || e.metaKey;
     const h = (e: WheelEvent) => {
-      if (!keyed(e) && !e.altKey && e.target instanceof Element && e.target.closest(".section-uploads")) return;
-      const seats = e.target instanceof Element && e.target.closest(".council-row");
-      if (seats && seats.scrollWidth > seats.clientWidth && !keyed(e) && !e.altKey) return;
-      if (touchGesture(gesture, performance.now()) && inUse(e.target) && (!keyed(e) || fullscreenCard())) gesture.owner = "card";
+      if (!e.deltaX && !e.deltaY) return;
+      if (touchGesture(gesture, performance.now())) {
+        mode = wheelMode();
+        if (!keyed(e) && !e.altKey && e.target instanceof Element) {
+          const seats = e.target.closest(".council-row");
+          if (e.target.closest(".section-uploads") || (seats && seats.scrollWidth > seats.clientWidth)) gesture.owner = "card";
+        }
+        if (inUse(e.target) && (!keyed(e) || fullscreenCard())) gesture.owner = "card";
+      }
       if (gesture.owner === "card" && (!keyed(e) || fullscreenCard())) return;
       e.preventDefault();
       // Ctrl held on the keyboard, over a Flow section with more than it shows: the wheel moves through that section
@@ -957,20 +963,49 @@ export function GridViewport({ boardName }: { boardName?: string } = {}) {
         return;
       }
       if ((e.target as Element | null)?.closest?.(".frame-body, .panel-body, .map-body-wrap, .hosted-app")) e.stopPropagation();
-      if (!e.altKey) {
-        el.classList.add("wheeling");
-        clearTimeout(calm);
-        calm = window.setTimeout(() => el.classList.remove("wheeling"), GESTURE_GAP_MS + 40);
+      if (!e.altKey) mask();
+      if (first) {
+        // Two different pixel steps a frame apart are a swipe. Replay both, including the fast first step.
+        const sameNotch = e.deltaX === 0 && Math.abs(e.deltaY) === Math.abs(first.event.deltaY);
+        finishFirst(sameNotch || keyed(e) ? "zoom" : "pan");
       }
-      onWheel(e, gestureAction(gesture, e, wheelMode()));
+      const action = gestureAction(gesture, e, mode);
+      if (action === "wait") {
+        first = { event: e, timer: window.setTimeout(() => finishFirst("zoom"), NOTCH_WAIT_MS) };
+      } else onWheel(e, action);
     };
+
+    // Mac WebKit sends cumulative gesture scales. Touchscreens already use installTouchGrid.
+    let lastScale = 0;
+    const pinch = (event: Event) => {
+      if (navigator.maxTouchPoints > 0 || fullscreenCard()) return;
+      const e = event as MouseEvent & { scale: number };
+      e.preventDefault();
+      if (e.type === "gesturestart") {
+        lastScale = 1;
+        return;
+      }
+      if (e.type === "gestureend") {
+        lastScale = 0;
+        return;
+      }
+      if (!lastScale || !(e.scale > 0) || !Number.isFinite(e.scale)) return;
+      if (lastScale === 1 && Math.abs(e.scale - 1) < 0.01) return;
+      mask();
+      pinchAt(e.clientX, e.clientY, e.scale / lastScale);
+      lastScale = e.scale;
+    };
+    const pinches = ["gesturestart", "gesturechange", "gestureend"];
+    for (const name of pinches) el.addEventListener(name, pinch, { passive: false, capture: true });
     el.addEventListener("wheel", h, { passive: false, capture: true });
     return () => {
+      if (first) clearTimeout(first.timer);
       clearTimeout(calm);
-      el.classList.remove("wheeling");
+      unmask();
+      for (const name of pinches) el.removeEventListener(name, pinch, { capture: true });
       el.removeEventListener("wheel", h, { capture: true });
     };
-  }, [onWheel]);
+  }, [onWheel, pinchAt]);
 
   // the mark on a card with more than fits: "Alt + scroll" (lib/scrollHint.ts)
   useEffect(() => (containerRef.current ? installScrollHint(containerRef.current) : undefined), []);
@@ -1124,7 +1159,7 @@ export function GridViewport({ boardName }: { boardName?: string } = {}) {
           The floor's edges are set (and transition) on the mask alone: on the viewport, every card under
           it restyled on each frame of a pane opening */}
       {rune && <RuneSurface />}
-      <div className="world-mask" style={{ "--floor-l": `${insets.left}px`, "--floor-t": `${maskTop}px`, "--floor-r": `${insets.right}px`, "--floor-b": `${insets.bottom}px` } as CSSProperties}>
+      <div className="world-mask" style={{ "--floor-t": `${maskTop}px`, "--floor-r": `${maskRight}px`, "--floor-b": `${insets.bottom}px` } as CSSProperties}>
       <div ref={worldRef} className={"world" + (state.expandedSection && state.sections[state.expandedSection] ? " has-expanded" : "")}>
         {/* Rune draws the grid, its cells and sections on its own canvas; here the web renderer does */}
         {!rune && (<>

@@ -63,7 +63,7 @@ function pickFiles(sectionId: string) {
 
 export const GRID_TOOLS: Record<ToolId, GridTool> = {
   note: { id: "note", label: "Note", tip: "Add a note", glyph: "¶", run: (id) => void addNote(id) },
-  text: { id: "text", label: "Text", tip: "Add a line of text, set large", glyph: "T", run: (id) => void addText(id) },
+  text: { id: "text", label: "Text", tip: "Add text", glyph: "T", run: (id) => void addText(id) },
   table: { id: "table", label: "Table", tip: "Add a table", glyph: "⊞", run: (id) => void createTable(id) },
   map: { id: "map", label: "Map", tip: "Add a map", glyph: "◍", run: (id) => void createMap(id) },
   media: { id: "media", label: "Image or file", tip: "Upload an image, a video or a file", glyph: "⇪", run: pickFiles },

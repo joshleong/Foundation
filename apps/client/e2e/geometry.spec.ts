@@ -16,7 +16,8 @@ const KNOWN: Array<{ line: string; why: string }> = [];
 
 const READING = {
   // the council's specimens place their thoughts from a WebGL scene, which a headless browser does not draw
-  skip: ".design-page .council",
+  // and the CAD view's gizmo is a solid figure seen from the camera: one of its six ends passing behind another is the view
+  skip: ".design-page .council, .cad-gizmo",
   // in a narrow ChatForm an open thread lies over the conversation, with a pane's shadow (chat.css, container chat)
   sheets: ".chat-tab-chat .chat-thread",
 };
