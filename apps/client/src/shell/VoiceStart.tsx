@@ -8,24 +8,28 @@ export function VoiceStart({ preview, draw, disabled }: {
 }) {
   return <div className="voice-start" role="group" aria-label="Try a preview">
     <button type="button" className="voice-example" disabled={disabled} onClick={() => preview("Fit the grid")}>
-      <svg viewBox="0 0 52 40" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
-        <path d="M3 12V5h8m30 0h8v7M3 28v7h8m30 0h8v-7"/>
-        <g className="voice-map" stroke="var(--color-dim)">
-          <rect x="10" y="11" width="13" height="18" rx="2" fill="var(--color-panel)" />
-          <rect x="27" y="11" width="15" height="7" rx="2" fill="currentColor" stroke="currentColor" />
-          <rect x="27" y="22" width="15" height="7" rx="2" />
+      <svg viewBox="0 0 72 52" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+        <path d="M6 15V6h10m40 0h10v9M6 37v9h10m40 0h10v-9" />
+        <g className="voice-map" stroke="var(--color-dim)" strokeWidth="1.6" fill="var(--color-abyss)">
+          <path d="M15 16h42v26H15z" fill="var(--color-carrier-picked)" stroke="none"/>
+          <rect x="14" y="12" width="16" height="27" rx="2.5" />
+          <path d="M18 18h8m-8 5h5m-5 5h8" />
+          <rect x="35" y="12" width="23" height="12" rx="2.5" fill="currentColor" stroke="currentColor" />
+          <rect x="35" y="29" width="23" height="10" rx="2.5" />
         </g>
       </svg>
       <strong>Fit the grid</strong>
     </button>
     <button type="button" className="voice-example" disabled={disabled} onClick={() => preview("What can you tell me about the selection and the visible grid?")}>
-      <svg viewBox="0 0 52 40" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
-        <g transform="rotate(-5 20 24)" stroke="var(--color-dim)">
-          <rect x="5" y="11" width="29" height="23" rx="3" fill="var(--color-panel)" />
-          <path d="M10 17h7m-7 6h17m-17 5h9" />
+      <svg viewBox="0 0 72 52" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+        <g transform="rotate(-8 27 30)" stroke="var(--color-dim)">
+          <rect x="8" y="19" width="38" height="26" rx="4" fill="var(--color-carrier-picked)" stroke="none"/>
+          <rect x="8" y="16" width="38" height="26" rx="4" fill="var(--color-abyss)" />
+          <path d="M14 23h9m-9 6h23m-23 6h13" />
         </g>
-        <g className="voice-bubble"><path fill="var(--color-pulse)" d="M23 4h21q4 0 4 4v10q0 4-4 4h-9l-6 6v-6h-6q-4 0-4-4V8q0-4 4-4Z"/>
-          <path d="M26 13h.5m6.5 0h.5m6.5 0h.5" stroke="var(--color-on-fill)" strokeWidth="3" />
+        <g className="voice-bubble">
+          <path fill="currentColor" d="M34 5h25q6 0 6 6v10q0 6-6 6H47l-9 8v-8h-4q-6 0-6-6V11q0-6 6-6Z"/>
+          <path d="M38 16h.1m8 0h.1m8 0h.1" stroke="var(--color-on-fill)" strokeWidth="4" />
         </g>
       </svg>
       <strong>Ask about this grid</strong>

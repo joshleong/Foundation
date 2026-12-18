@@ -147,7 +147,7 @@ The sheet previews a single `VoiceChoice` from `packages/protocol/src/voice.ts`.
 
 ### Set up a decision API
 
-Choose **Decision APIs** in Agents or **Decision model** in Voice control. A decision selects one allowed step. Only a person can apply it. Saving a key never starts a paid preview. The optional sample sends “Fit the grid” with no grid names or picture and makes one potentially billable request. Switching providers preserves the draft.
+Choose **Decision APIs** in Agents or the model beside **This grid** in Voice control (initially **Local rules**). A decision selects one allowed step. Only a person can apply it. Saving a key never starts a paid preview. The optional sample sends “Fit the grid” with no grid names or picture and makes one potentially billable request. Switching providers preserves the draft.
 
 | Choice | Credentials and model |
 |---|---|
@@ -163,10 +163,11 @@ Press the frame beside the microphone in the grid council’s message box. It mo
 
 - **Draw on desktop** on Windows. Drag inside the client area of one supported app, leaving the title bar and borders out. Esc cancels. The helper captures that app’s pixels, excluding Foundation itself. A partially covered window can show different content from what was on the monitor. Always check the resulting picture.
 - **Desktop window** lets you capture a supported app first, then **Draw a box** in its preview. Drag the middle to move, pull a corner to resize or use arrows to move and Shift + arrows to resize. Alt uses one-pixel steps. **Use area** replaces the original frame. Check the isolated crop before sending it.
-- **Add screen image** takes a single read-only still with the browser’s chooser and stops the stream. Crop it locally with **Draw a box**. This path never sends input to the desktop.
+- **Image** beside **Speak** takes a single read-only still with the browser’s chooser and stops the stream. Crop it locally with **Draw a box**. This path never sends input to the desktop.
 - **Ask about picture** lets you choose a Claude or ChatGPT API seat. Only **Send question** sends the picture and your question to that seat. It uses its own model and key, without tools or shared history. **Draft a grid request** copies the answer into an editable draft. Review what you want to share before asking the grid.
 - **Preview action** shows the decision model again. With Local rules and an empty request, click inside the Windows picture to position the ring. Pressing Enter on the picture selects the centre. Check the ring before **Apply once**. **Redraw area** asks for a fresh box. Cancelling a redraw keeps the current crop until expiry and discards any approval.
-- For Windows input, preview “scroll down”, “click 25 40” or “double click 30 50” with Local rules. Positions are percentages of the displayed area. “Type Hello” needs a focused writable Windows Edit field fully inside the area. Password fields are excluded. With a decision model, try “click the search field”. Check the ring and press **Apply once**. A click may have lasting effects. Capture again to verify the result.
+- For Windows input, preview “scroll down”, “click 25 40” or “double click 30 50” with Local rules. Positions are percentages of the displayed area. “Type Hello” needs a focused writable Windows Edit field fully inside the area. Password fields are excluded. With a decision model, try “click the search field”. Check the ring and press **Apply once**. A click may have lasting effects. Use **Discard** to return to the draft.
+- After a cropped step, press **Check area** within a minute to take one new picture of that exact box. Nothing watches the desktop between presses. If the app changed its title or size, use **Redraw area**. For a whole window, choose **Capture again**. Any further input needs a new preview and approval.
 
 ### Access and routes
 
@@ -184,6 +185,7 @@ Paths start at `/api/boards/:id/voice`. Each change requires a fresh `request_id
 | POST `/region` | `frameId` plus `region` with integer x, y, width and height in preview pixels. The helper checks the stamp, rounds inward and clips before encoding. |
 | POST `/inspect` | Selected `seat`, expected `provider`, `text`, `confirm: true` and either a frame ID or a JPEG. Returns a private answer. |
 | POST `/preview` | `provider`, `text`, and grid `targets` with an optional JPEG or a captured `frameId`. Actionable window choices include a single-use approval valid up to 30 seconds. |
-| POST `/apply` | Takes only the approval and `confirm: true` alongside the request ID. Consumes the frame before attempting input. Rechecks window identity, title, focus and pixels. |
+| POST `/apply` | Takes only the approval and `confirm: true` alongside the request ID. Consumes the frame before attempting input. Rechecks window identity, title, focus and pixels. A successful cropped step issues a one-use `refreshId`. |
+| POST `/refresh` | `refreshId` within 60 seconds. Checks the same person’s session, grid, window, title, client size and crop. Returns a new frame without approval. |
 
 The native helper starts through `child.ts` on demand, waits on stdin and exits after 45 idle seconds. Desktop selection has a 60-second limit. Other native requests get eight seconds. Input goes only to the chosen window or a child in the same process. Some apps refuse capture or ignore input. The first call compiles the helper. There is no continuous watching, global cursor input or unattended retry.

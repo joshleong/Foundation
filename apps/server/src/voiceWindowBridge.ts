@@ -39,6 +39,7 @@ public static class VoiceWindow {
   [DllImport(U)] static extern bool GetWindowDisplayAffinity(IntPtr h, out uint affinity);
   [DllImport("dwmapi.dll")] static extern int DwmGetWindowAttribute(IntPtr h, int attribute, out int value, int size);
   [DllImport(U, CharSet=CharSet.Unicode)] static extern int GetWindowText(IntPtr h, StringBuilder s, int count);
+  [DllImport(U, CharSet=CharSet.Unicode)] static extern int GetWindowTextLength(IntPtr h);
   [DllImport(U, CharSet=CharSet.Unicode)] static extern int GetClassName(IntPtr h, StringBuilder s, int count);
   [DllImport(U)] static extern int GetWindowLong(IntPtr h, int index);
   [DllImport(U)] static extern bool GetClientRect(IntPtr h, out Rectangle rect);
@@ -63,18 +64,23 @@ public static class VoiceWindow {
     if (h == Zero || GetAncestor(h, GA_ROOT) != h || !IsWindowVisible(h) || !IsWindowEnabled(h) || IsIconic(h)
         || DwmGetWindowAttribute(h, 14, out cloaked, 4) != 0 || cloaked != 0
         || (GetWindowDisplayAffinity(h, out affinity) && affinity != 0)) return null;
-    var title = new StringBuilder(257);
-    if (GetWindowText(h, title, title.Capacity) == 0) return null;
+    int length = GetWindowTextLength(h);
+    if (length <= 0 || length > 32767) return null;
+    var title = new StringBuilder(length + 2);
+    int copied = GetWindowText(h, title, title.Capacity);
+    if (copied <= 0 || copied > length) return null;
     try {
       using(var proc = Process.GetProcessById(Pid(h))) {
         string name = proc.ProcessName;
         string label = name + " - " + title;
         if (name.StartsWith("tauri-app", StringComparison.OrdinalIgnoreCase)
             || label.IndexOf("foundation", StringComparison.OrdinalIgnoreCase) >= 0) return null;
-        return label.Length <= 320 ? label : label.Substring(0,320);
+        return label;
       }
     } catch (Exception) { return null; }
   }
+
+  static string DisplayTitle(string label) { return label.Length <= 320 ? label : label.Substring(0,320); }
 
   static IntPtr Focus(IntPtr root) {
     int pid;
@@ -102,9 +108,19 @@ public static class VoiceWindow {
     using(var view = new Bitmap(pixels, (int)(pixels.Width*scale), (int)(pixels.Height*scale)))
     using(var jpg = new MemoryStream()) {
       view.Save(jpg, ImageFormat.Jpeg);
-      return new { title, stamp, width = view.Width, height = view.Height,
+      return new { title = DisplayTitle(title), stamp, width = view.Width, height = view.Height,
         image = "data:image/jpeg;base64," + Convert.ToBase64String(jpg.GetBuffer(), 0, (int)jpg.Length) };
     }
+  }
+
+  // A check can see changed pixels, but only inside the original app and exact client rectangle.
+  public static string AreaIdentity(string id, string title, Size size, Rectangle box) {
+    var identity = String.Join(":", id, size.Width, size.Height, box.X, box.Y, box.Width, box.Height, title);
+    using(var hash = SHA256.Create())
+      return BitConverter.ToString(hash.ComputeHash(Encoding.UTF8.GetBytes(identity))).Replace("-", "");
+  }
+  public static object AreaPreview(Bitmap pixels, Rectangle box, string title, string stamp) {
+    using (var crop = pixels.Clone(box, pixels.PixelFormat)) return Preview(crop, title, stamp);
   }
 
   // The overlay reads no pixels. Only after release do we resolve one supported window.
@@ -171,7 +187,7 @@ public static class VoiceWindow {
       var list = new List<object>();
       EnumWindows(delegate(IntPtr h, IntPtr unused) {
         var title = Title(h);
-        if (title != null) list.Add(new { id = Id(h), title });
+        if (title != null) list.Add(new { id = Id(h), title = DisplayTitle(title) });
         return list.Count < 100;
       }, Zero);
       return list.ToArray();
@@ -200,8 +216,10 @@ public static class VoiceWindow {
     if (label == null || !GetClientRect(root, out area) || area.Width < 16 || area.Height < 16 ||
         area.Width > 8192 || area.Height > 8192 || area.Width * area.Height > 16777216) return "blocked";
     if (op == "region") box = Crop(area.Size, preview, box);
-    bool clipped = op == "pick" || op == "region" || !box.IsEmpty;
+    bool clipped = op == "pick" || op == "region" || op == "refresh" || !box.IsEmpty;
     if (clipped && (box.Width < 8 || box.Height < 8 || !area.Contains(box))) return "outside";
+    var identity = clipped ? AreaIdentity(id, label, area.Size, box) : "ok";
+    if (op == "refresh" && identity != expected) return "changed";
     var focus = Focus(root);
     using(var pixels = new Bitmap(area.Width, area.Height, PixelFormat.Format24bppRgb)) {
       using(var g = Graphics.FromImage(pixels)) {
@@ -214,12 +232,11 @@ public static class VoiceWindow {
       Rectangle now;
       if (Id(root) != id || Focus(root) != focus || !GetClientRect(root, out now) || now != area || Title(root) != label) return "changed";
       if (op == "capture") return Preview(pixels, label, stamp);
+      if (op == "refresh") return AreaPreview(pixels, box, label, stamp);
       if (op == "region" && stamp != expected) return "changed";
       if (op == "region" || op == "pick") {
-        using (var crop = pixels.Clone(box, pixels.PixelFormat)) {
-          return new { windowId = id, frame = Preview(crop, label, stamp),
-            bounds = new { x = box.X, y = box.Y, width = box.Width, height = box.Height } };
-        }
+        return new { windowId = id, frame = AreaPreview(pixels, box, label, stamp),
+          bounds = new { x = box.X, y = box.Y, width = box.Width, height = box.Height } };
       }
       if (op != "act" || stamp != expected) return "changed";
     }
@@ -237,7 +254,7 @@ public static class VoiceWindow {
       var ptr = Marshal.StringToHGlobalUni(text);
       try { Send(root, focus, EM_REPLACESEL, 1, ptr); }
       finally { Marshal.FreeHGlobal(ptr); }
-      return "ok";
+      return identity;
     }
     if (kind != "click" && kind != "double" && kind != "scrollUp" && kind != "scrollDown") return "blocked";
     var screen = Pixel(clipped ? box.Size : area.Size, x, y);
@@ -264,7 +281,7 @@ public static class VoiceWindow {
         Send(root, target, WM_UP, 0, point);
       }
     }
-    return "ok";
+    return identity;
   }
 
   public static bool CanType(string name, int style, string value) {

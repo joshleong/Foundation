@@ -60,6 +60,20 @@ test("a window step reaches one fixed helper through stdin, without inheriting s
   output = '"ok"';
   await voiceWindows.act(target.id, frame.stamp, step);
   assert.deepEqual(commands, [{ op: "list" }, { op: "capture", id: target.id }, { op: "act", id: target.id, stamp: frame.stamp, step }]);
+  const bounds = { x: 22, y: 28, width: 640, height: 480 };
+  const identity = "A".repeat(64);
+  output = JSON.stringify(identity);
+  assert.equal(await voiceWindows.act(target.id, frame.stamp, step, bounds), identity);
+  assert.equal(commands.length, 4);
+  const fresh = { ...frame, stamp: "B".repeat(64) };
+  output = JSON.stringify(fresh);
+  assert.deepEqual(await voiceWindows.refresh(target.id, identity, bounds), fresh);
+  assert.deepEqual(commands.slice(3), [
+    { op: "act", id: target.id, stamp: frame.stamp, step, bounds },
+    { op: "refresh", id: target.id, stamp: identity, bounds },
+  ]);
+  output = '"changed"';
+  await assert.rejects(voiceWindows.refresh(target.id, identity, bounds), { status: 409 });
   assert.equal(calls.length, 1, "a single helper handles successive commands");
   assert.ok(!calls[0].join("").includes(step.text));
 
@@ -103,6 +117,21 @@ $crop = [VoiceWindow]::Crop([Drawing.Size]::new(1921,1081), [Drawing.Size]::new(
 if ($crop.Left -ne 151 -or $crop.Top -ne 136 -or $crop.Right -ne 1350 -or $crop.Bottom -ne 585) { throw 'region rounded outwards' }
 $outside = [VoiceWindow]::Crop($bitmap.Size, [Drawing.Size]::new(1280,640), [Drawing.Rectangle]::new(1220,60,61,108))
 if (-not $outside.IsEmpty) { throw 'region extends beyond the captured window' }
+$box = [Drawing.Rectangle]::new(10,20,64,48)
+$name = 'Editor' + ('a' * 320)
+$identity = [VoiceWindow]::AreaIdentity('42-123', $name, $bitmap.Size, $box)
+if ($identity -eq [VoiceWindow]::AreaIdentity('42-124', $name, $bitmap.Size, $box)) { throw 'handle changed' }
+if ($identity -eq [VoiceWindow]::AreaIdentity('43-123', $name, $bitmap.Size, $box)) { throw 'process changed' }
+if ($identity -eq [VoiceWindow]::AreaIdentity('42-123', $name+'b', $bitmap.Size, $box)) { throw 'title changed beyond display limit' }
+if ($identity -eq [VoiceWindow]::AreaIdentity('42-123', $name, [Drawing.Size]::new(1536,769), $box)) { throw 'resized' }
+if ($identity -eq [VoiceWindow]::AreaIdentity('42-123', $name, $bitmap.Size, [Drawing.Rectangle]::new(11,20,64,48))) { throw 'shifted' }
+$before = [VoiceWindow]::AreaPreview($bitmap, $box, $name, $stamp)
+if ($before.width -ne 64 -or $before.height -ne 48) { throw 'outside area' }
+$bitmap.SetPixel(9,20,[Drawing.Color]::White)
+if ($before.image -ne [VoiceWindow]::AreaPreview($bitmap, $box, $name, $stamp).image) { throw 'outside pixel' }
+$bitmap.SetPixel(10,20,[Drawing.Color]::White)
+if ($before.image -eq [VoiceWindow]::AreaPreview($bitmap, $box, $name, $stamp).image) { throw 'missing new pixel' }
+if ($identity -ne [VoiceWindow]::AreaIdentity('42-123', $name, $bitmap.Size, $box)) { throw 'pixels changed area identity' }
 @($view.width, $view.height, $view.image.Substring(0, 27), $point.X, $point.Y) | ConvertTo-Json -Compress
 `;
   const file = join(process.env.SystemRoot!, "System32", "WindowsPowerShell", "v1.0", "powershell.exe");

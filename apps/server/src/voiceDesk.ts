@@ -1,6 +1,6 @@
 import { createHash, randomUUID } from "node:crypto";
 import type { ServerResponse } from "node:http";
-import { localVoice, type DesktopStep, type VoiceAccess, type VoiceFrame, type VoicePreview } from "@foundation/protocol";
+import { localVoice, type DesktopStep, type VoiceAccess, type VoiceFrame, type VoicePreview, type VoiceRegion } from "@foundation/protocol";
 import { z } from "zod";
 import { apiKey, store, stored } from "./agentkinds.ts";
 import { audit } from "./audit.ts";
@@ -40,6 +40,7 @@ const grid = command.extend({
 });
 const preview = z.union([grid, command.extend({ frameId: z.string().uuid() })]);
 const apply = forget.extend({ approval: z.string().uuid() });
+const refresh = change.extend({ refreshId: z.string().uuid() });
 const crop = change.extend({ frameId: z.string().uuid(), region: voiceRegion });
 const question = forget.extend({
   seat: z.string().min(1).max(200), provider: z.enum(["openai", "claude"]), text: command.shape.text,
@@ -47,7 +48,7 @@ const question = forget.extend({
 const inspect = z.union([question.extend({ frameId: z.string().uuid() }), question.extend({ image: grid.shape.image.unwrap() })]);
 
 type Frame = VoiceFrame & {
-  bounds?: import("@foundation/protocol").VoiceRegion;
+  bounds?: VoiceRegion;
   stamp: string;
   windowId: string;
   expires: number;
@@ -72,6 +73,7 @@ type Context = ReturnType<typeof access>;
 const stale = () => new HttpError(409, "Capture the window again and preview a new step.");
 const frameLifetime = 120_000;
 const stepLifetime = 30_000;
+const refreshLifetime = 60_000;
 
 export function registerVoiceDesk(router: Router, windows = voiceWindows, decide = decideVoice) {
   const status = ({ screen }: Context): VoiceAccess => ({
@@ -82,6 +84,11 @@ export function registerVoiceDesk(router: Router, windows = voiceWindows, decide
 
   // A new capture replaces the old one. The retry cache keeps only the frame id.
   const frames = new Map<string, Frame>();
+  // An applied crop leaves only a single-use reference. No picture or approval survives.
+  const checks = new Map<string, { owner: string; windowId: string; bounds: VoiceRegion; identity: string; expires: number }>();
+  function discardCheck(owner: string) {
+    for (const [id, check] of checks) if (check.owner === owner) checks.delete(id);
+  }
   function current(owner: string, id: unknown) {
     const frame = frames.get(owner);
     if (!frame || frame.frameId !== id || frame.expires <= Date.now()) throw stale();
@@ -97,7 +104,7 @@ export function registerVoiceDesk(router: Router, windows = voiceWindows, decide
     setTimeout(() => requests.delete(key), 300_000).unref();
   }
   function route<T extends { request_id: string }>(
-    method: "POST" | "PUT" | "DELETE", name: "key" | "windows" | "capture" | "pick" | "region" | "inspect" | "preview" | "apply",
+    method: "POST" | "PUT" | "DELETE", name: "key" | "windows" | "capture" | "pick" | "region" | "inspect" | "preview" | "apply" | "refresh",
     schema: z.ZodType<T>, run: (ctx: Context, body: T) => unknown,
   ) {
     router.on(method, path + "/" + name, async (req, res) => {
@@ -110,9 +117,10 @@ export function registerVoiceDesk(router: Router, windows = voiceWindows, decide
         throw new HttpError(400, "Check the voice request, including its request_id.");
       }
       const body = parsed.data;
-      const desktop = name === "pick" || name === "capture" || name === "windows" || name === "apply" || "frameId" in body;
+      const desktop = name === "pick" || name === "capture" || name === "windows" || name === "apply" || name === "refresh" || "frameId" in body;
       if (!ctx.screen && (desktop || "image" in body)) {
         frames.delete(ctx.owner);
+        discardCheck(ctx.owner);
         throw new HttpError(403, "Computer use is set to Never. Change it in Settings before using the screen.");
       }
       if (desktop && !windows.available) throw new HttpError(409, "Open a local Windows server to use desktop controls.");
@@ -124,6 +132,7 @@ export function registerVoiceDesk(router: Router, windows = voiceWindows, decide
         if (busy.has(ctx.owner)) throw new HttpError(409, "Wait for the previous voice step to finish.");
         if (requests.size >= 512) throw new HttpError(429, "Too many voice requests. Try again in a minute.");
         busy.add(ctx.owner);
+        if (name === "capture" || name === "pick" || name === "apply") discardCheck(ctx.owner);
         const result = (async () => {
           try {
             const out = await run(ctx, body);
@@ -146,7 +155,7 @@ export function registerVoiceDesk(router: Router, windows = voiceWindows, decide
         expireRequest(key);
       }
       const out = await entry.result;
-      if (name !== "capture" && name !== "region" && name !== "pick") return out;
+      if (name !== "capture" && name !== "region" && name !== "pick" && name !== "refresh") return out;
       const { frameId, title, image, width, height } = current(ctx.owner, out);
       return { frameId, title, image, width, height } satisfies VoiceFrame;
     });
@@ -222,7 +231,20 @@ export function registerVoiceDesk(router: Router, windows = voiceWindows, decide
     const frame = frames.get(owner);
     if (!frame?.approval || frame.approval.id !== approval || frame.approval.expires <= Date.now() || frame.expires <= Date.now()) throw stale();
     frames.delete(owner);
-    await windows.act(frame.windowId, frame.stamp, frame.approval.step, frame.bounds);
-    return { ok: true };
+    const { windowId, bounds } = frame;
+    const identity = await windows.act(windowId, frame.stamp, frame.approval.step, bounds);
+    if (!bounds || !identity) return { ok: true };
+    const refreshId = randomUUID();
+    checks.set(refreshId, { owner, windowId, bounds, identity, expires: Date.now() + refreshLifetime });
+    setTimeout(() => checks.delete(refreshId), refreshLifetime).unref();
+    return { ok: true, refreshId };
+  });
+  route("POST", "refresh", refresh, async ({ owner }, { refreshId }) => {
+    const check = checks.get(refreshId);
+    checks.delete(refreshId);
+    if (!check || check.owner !== owner || check.expires <= Date.now()) throw stale();
+    const { windowId, bounds, identity } = check;
+    const frame = await windows.refresh(windowId, identity, bounds);
+    return keep(owner, { frame, windowId, bounds });
   });
 }

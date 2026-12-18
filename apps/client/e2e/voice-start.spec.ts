@@ -1,7 +1,7 @@
 import { expect, test } from "@playwright/test";
 import { person } from "./helpers";
 
-const shots = "../../docs/evidence/2026-12-17_voice-start";
+const shots = "../../docs/evidence/2026-12-17_voice-design";
 for (const colorScheme of ["light", "dark"] as const) {
   const theme = colorScheme === "light" ? "day" : "night";
   test("start a preview at the bottom mic and point without sending input by " + theme, async ({ browser }) => {
@@ -13,7 +13,15 @@ for (const colorScheme of ["light", "dark"] as const) {
       await page.goto("/?rafshim#/design/agents");
       const demo = page.locator(".voice-specimens [data-voice-desk]").nth(theme === "day" ? 0 : 1);
       await expect(demo.locator(".voice-start")).toBeVisible();
-      await demo.screenshot({path:shots+"/example-"+theme+".png"});
+      for (const w of [260,400,560]) {
+        await demo.evaluate((el, n) => { el.parentElement!.style.width = n+"px"; }, w);
+        expect(await demo.evaluate(el => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(1);
+        await demo.screenshot({path:shots+"/example-"+w+"-"+theme+".png"});
+      }
+      await demo.getByRole("button", { name: "Draw on desktop" }).click();
+      await expect(demo.locator(".voice-crop")).toBeVisible();
+      await demo.getByRole("button", { name: "Cancel" }).click();
+      await expect(demo.locator(".voice-start")).toBeVisible();
       await page.goto("/?rafshim&board=company");
       const image = await page.evaluate(() => {
         Object.assign(window, { recordings: 0, SpeechRecognition: class {
@@ -69,6 +77,7 @@ for (const colorScheme of ["light", "dark"] as const) {
       await words.fill("");
       await button("Ask about this grid").click();
       await expect(button("Ask the council")).toBeVisible();
+      await dialog.screenshot({path:shots+"/council-"+theme+".png"});
       await words.fill("Keep my draft");
       await button("Speak").click();
       await expect(words).toHaveValue("Fit the grid");
@@ -105,6 +114,7 @@ for (const colorScheme of ["light", "dark"] as const) {
         await launch.click();
         await expect(button("Draw on desktop")).toBeVisible();
         expect(await dialog.evaluate(el => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(1);
+        if (width === 280) await dialog.screenshot({path:shots+"/narrow-"+theme+".png"});
         await page.keyboard.press("Escape");
       }
       expect(steps).toEqual(["pick","preview","pick"]);

@@ -83,22 +83,26 @@ export function RegionPicker({ frame, onChange, disabled, initial }: {
 }
 
 export function BoxIcon() {
-  return <svg className="voice-box-icon" viewBox="0 0 52 40" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinejoin="round" strokeLinecap="round" aria-hidden>
-    <rect x="2" y="4" width="43" height="30" rx="4" />
-    <path d="M3 11h41M7 7.5h1m4 0h1M8 17h7m-7 5h4m-4 5h6" opacity=".55"/>
-    <rect x="20" y="15" width="19" height="13" rx="1" strokeDasharray="3 3" />
-    <path className="voice-pointer" d="M33 22l16 7-7 2-3 7z" fill="var(--color-raise)" />
+  return <svg className="voice-box-icon" viewBox="0 0 72 52" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinejoin="round" strokeLinecap="round" aria-hidden>
+    <rect x="7" y="9" width="52" height="35" rx="5" stroke="none" fill="var(--color-carrier-picked)" />
+    <rect x="7" y="6" width="52" height="35" rx="5" stroke="var(--color-dim)" fill="var(--color-abyss)" />
+    <path d="M8 15h50M13 10.5h.2m4 0h.2m4 0h.2M14 22h8m-8 6h5m-5 6h8" stroke="var(--color-dim)"/>
+    <rect x="28" y="20" width="24" height="16" rx="2" fill="var(--color-pulse-dim)" strokeDasharray="3 3" />
+    <g className="voice-pointer">
+      <path d="m45 27 21 8-10 3-3 10Z" fill="currentColor" stroke="var(--color-raise)" strokeWidth="4" />
+      <path d="m45 27 21 8-10 3-3 10Z" fill="currentColor" />
+    </g>
   </svg>;
 }
 
-const example = { width: 440, height: 156, title: "Example stock list",
+export const sampleFrame = { width: 440, height: 156, title: "Example stock list",
   image: "data:image/svg+xml,"+encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" width="440" height="156" fill="currentColor" font-family="sans-serif"><rect width="440" height="156" fill="white"/><text x="24" y="36" font-weight="bold">Inventory</text><path d="M24 52h392M24 98h392" stroke="currentColor" opacity=".2"/><text x="24" y="81">Aluminium</text><text x="348" y="81">16 kg</text><text x="24" y="128">Steel</text><text x="348" y="128">21 kg</text></svg>`),
 };
 export function RegionDemo() {
   const [result, set] = useState<VoiceRegion>();
   return <div className="voice-desk" data-region-demo>
     <header><strong>Choose an area</strong><span>Offline example</span></header>
-    <RegionPicker frame={example} initial={{ x: 14, y: 56, width: 409, height: 38 }} disabled={false} onChange={set} />
+    <RegionPicker frame={sampleFrame} initial={{ x: 14, y: 56, width: 409, height: 38 }} disabled={false} onChange={set} />
     {result && <p role="status">Selected {result.width} × {result.height} px. Nothing was sent.</p>}
   </div>;
 }

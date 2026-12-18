@@ -39,6 +39,7 @@ const otherSession = { authorization: "Bearer " + createSession(admin.id, 60_000
 const windowId = "42-7601";
 const image = "data:image/jpeg;base64,/9j/c3ludGhldGlj";
 const cropped = "data:image/jpeg;base64,/9j/Y3JvcA==";
+const checked = "data:image/jpeg;base64,/9j/Y2hlY2tlZA==";
 const region = { x: 10, y: 20, width: 80, height: 42 };
 const bounds = { x: 20, y: 40, width: 160, height: 84 };
 const step: DesktopStep = { kind: "click", x: 0.5, y: 0.3 };
@@ -69,10 +70,16 @@ function fixture() {
       assert.deepEqual([id, stamp, box, width, height], [windowId, "frame-stamp", region, 500, 200]);
       return selection;
     },
+    async refresh(id: string, identity: string, box: VoiceRegion) {
+      calls.push("refresh");
+      assert.deepEqual([id, identity, box], [windowId, "area-identity", bounds]);
+      return { ...selection.frame, image: checked, stamp: "fresh-stamp" };
+    },
     async act(id: string, stamp: string, action: DesktopStep, box?: VoiceRegion) {
-      assert.deepEqual([id, stamp], [windowId, "frame-stamp"]);
+      assert.deepEqual([id, stamp], [windowId, calls.at(-1) === "refresh" ? "fresh-stamp" : "frame-stamp"]);
       area.push(box);
       acted.push(action);
+      return box ? "area-identity" : undefined;
     },
   };
   registerVoiceDesk(router, windows, async (provider, secret, input) => {
@@ -109,7 +116,7 @@ test("only a local admin's person session on an active grid reaches any voice co
     await assert.rejects(call("/windows", {}, headers), (e) => e instanceof HttpError && [401, 403].includes(e.status));
   }
   await assert.rejects(call("", {}, signedIn, "missing"), /active grid/);
-  for (const path of ["", "/key", "/windows", "/capture", "/pick", "/region", "/preview", "/inspect", "/apply"]) {
+  for (const path of ["", "/key", "/windows", "/capture", "/pick", "/region", "/preview", "/inspect", "/apply", "/refresh"]) {
     assert.ok(localOnlyRefusal({ method: "POST", headers: {}, socket: { remoteAddress: "192.168.1.9" } } as Req, "/api/boards/company/voice" + path));
   }
   assert.deepEqual(calls, []);
@@ -298,6 +305,95 @@ test("cancelling a redraw does not extend the original crop's lifetime", async t
   now += 10_000;
   await assert.rejects(call("/region", original), /Capture/);
   await assert.rejects(call("/preview", { frameId: crop.frameId, provider: "local", text: "scroll down" }), /Capture/);
+});
+
+test("Check area captures only the approved crop once, with fresh pixels and no reusable approval", async () => {
+  const { call, calls, area, acted } = fixture();
+  const { frameId } = await call("/capture", { windowId });
+  const crop = await call("/region", { frameId, region });
+  const preview = { frameId: crop.frameId, provider: "local", text: "click 30 50" };
+  const { approval } = await call("/preview", preview);
+  const apply = { request_id: "click", approval, confirm: true };
+  const result = await call("/apply", apply);
+  const { refreshId } = result;
+  assert.equal(typeof refreshId, "string");
+  assert.deepEqual(result, { ok: true, refreshId });
+  assert.deepEqual(await call("/apply", apply), result);
+  assert.deepEqual(calls, ["capture", "region"]);
+  const request = { request_id: "check", refreshId };
+  for (const patch of [{ windowId }, { frameId }, { bounds }, { region }, { image }, { approval }, { refreshId: "bad" }]) {
+    await assert.rejects(call("/refresh", { ...request, ...patch }), { status: 400 });
+  }
+  const [a, b] = await Promise.all([call("/refresh", request), call("/refresh", request)]);
+  assert.deepEqual(a, b);
+  assert.notEqual(a.frameId, crop.frameId);
+  assert.deepEqual(a, { frameId: a.frameId, image: checked, title: "Synthetic window", width: bounds.width, height: bounds.height });
+  await assert.rejects(call("/refresh", { refreshId }), /Capture/);
+  await assert.rejects(call("/apply", { approval, confirm: true }), /Capture/);
+  await assert.rejects(call("/preview", preview), /Capture/);
+  await assert.rejects(call("/region", { frameId: a.frameId, region }), /original window/);
+  const next = await call("/preview", { ...preview, frameId: a.frameId });
+  assert.notEqual(next.approval, approval);
+  const again = await call("/apply", { approval: next.approval, confirm: true });
+  assert.notEqual(again.refreshId, refreshId);
+  await assert.rejects(call("/refresh", request), /Capture/);
+  assert.deepEqual(calls, ["capture", "region", "refresh"]);
+  assert.deepEqual(area, [bounds, bounds]);
+  assert.equal(acted.length, 2);
+  const records = JSON.stringify(db.prepare("select * from audit_log").all());
+  for (const secret of [refreshId, "area-identity", checked, "fresh-stamp"]) assert.equal(records.includes(String(secret)), false);
+});
+
+test("Check area expires and cannot survive another capture, a different scope or screen permission loss", async t => {
+  const { call, calls } = fixture();
+  const issue = async () => {
+    const { frameId } = await call("/pick");
+    const { approval } = await call("/preview", { frameId, provider: "local", text: "scroll down" });
+    const { refreshId } = await call("/apply", { approval, confirm: true });
+    return { refreshId };
+  };
+  const wrongSession = await issue();
+  await assert.rejects(call("/refresh", wrongSession, otherSession), /Capture/);
+  await assert.rejects(call("/refresh", wrongSession), /Capture/);
+  const wrongBoard = await issue();
+  await assert.rejects(call("/refresh", wrongBoard, signedIn, "other"), /Capture/);
+  await assert.rejects(call("/refresh", wrongBoard), /Capture/);
+  const replaced = await issue();
+  await call("/capture", { windowId });
+  await assert.rejects(call("/refresh", replaced), /Capture/);
+  const revoked = await issue();
+  setPref(admin.id, "computer_use", "never");
+  try { await assert.rejects(call("/refresh", revoked), /Never/); }
+  finally { setPref(admin.id, "computer_use", "ask"); }
+  await assert.rejects(call("/refresh", revoked), /Capture/);
+  const expired = await issue();
+  const then = Date.now() + 60_000;
+  t.mock.method(Date, "now", () => then);
+  await assert.rejects(call("/refresh", expired), /Capture/);
+  assert.equal(calls.includes("refresh"), false);
+});
+
+test("a changed window consumes the check, and a failed cropped action offers none", async () => {
+  const { call, windows, calls } = fixture();
+  const preview = async () => {
+    const { frameId } = await call("/pick");
+    const { approval } = await call("/preview", { frameId, provider: "local", text: "scroll up" });
+    return { approval, confirm: true };
+  };
+  const { refreshId } = await call("/apply", await preview());
+  let attempts = 0;
+  windows.refresh = async () => { attempts++; throw new HttpError(409, "The window changed."); };
+  const request = { request_id: "changed", refreshId };
+  await assert.rejects(call("/refresh", request), /window changed/);
+  await assert.rejects(call("/refresh", request), /window changed/);
+  await assert.rejects(call("/refresh", { refreshId }), /Capture/);
+  assert.equal(attempts, 1);
+  windows.act = async () => { throw new HttpError(409, "The window changed."); };
+  const failed = await preview();
+  await assert.rejects(call("/apply", failed), /window changed/);
+  await assert.rejects(call("/apply", failed), /Capture/);
+  await assert.rejects(call("/refresh", { refreshId: failed.approval }), /Capture/);
+  assert.deepEqual(calls, ["pick", "pick"]);
 });
 
 function readers() {
@@ -527,6 +623,7 @@ test("an agent, another session and a revoked person cannot use the person's pre
     await assert.rejects(call("/key", { confirm: true }, headers, "company", "DELETE"), /needs a person/);
     await assert.rejects(call("/capture", capture, headers), /needs a person/);
     await assert.rejects(call("/pick", {}, headers), /needs a person/);
+    await assert.rejects(call("/refresh", { refreshId: crypto.randomUUID() }, headers), /needs a person/);
     await assert.rejects(call("/region", { frameId, region }, headers), /needs a person/);
     await assert.rejects(call("/inspect", { seat: "reader", text, frameId, provider: "claude", confirm: true }, headers), /needs a person/);
     await assert.rejects(call("/preview", preview, headers), /needs a person/);

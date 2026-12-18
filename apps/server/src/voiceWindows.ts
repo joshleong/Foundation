@@ -24,6 +24,7 @@ export const voiceRegion = z.object({ x: offset, y: offset, width: extent, heigh
 const selection = z.object({ windowId: voiceWindowId, frame, bounds: voiceRegion });
 type Command = { op: "list" | "pick" } | { op: "capture"; id: string }
   | { op: "region"; id: string; stamp: string; bounds: VoiceRegion; width: number; height: number }
+  | { op: "refresh"; id: string; stamp: string; bounds: VoiceRegion }
   | { op: "act"; id: string; stamp: string; step: DesktopStep; bounds?: VoiceRegion };
 
 export const voiceWindows = {
@@ -33,8 +34,12 @@ export const voiceWindows = {
   pick: () => run({ op: "pick" }, selection),
   region: (id: string, stamp: string, bounds: VoiceRegion, width: number, height: number) =>
     run({ op: "region", id, stamp, bounds, width, height }, selection),
-  async act(id: string, stamp: string, step: DesktopStep, bounds?: VoiceRegion): Promise<void> {
-    await run({ op: "act", id, stamp, step, bounds }, z.literal("ok"));
+  refresh: (id: string, identity: string, bounds: VoiceRegion) =>
+    run({ op: "refresh", id, stamp: identity, bounds }, frame),
+  async act(id: string, stamp: string, step: DesktopStep, bounds?: VoiceRegion): Promise<string | undefined> {
+    const command = { op: "act" as const, id, stamp, step, bounds };
+    if (bounds) return run(command, frame.shape.stamp);
+    await run(command, z.literal("ok"));
   },
 };
 

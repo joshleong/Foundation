@@ -1,7 +1,7 @@
 import { test, expect } from "@playwright/test";
 import { person, waitLive } from "./helpers";
 
-const shots = "../../docs/evidence/2026-12-17_council-sight";
+const shots = "../../docs/evidence/2026-12-17_voice-design";
 for (const colorScheme of ["light", "dark"] as const) {
   const theme = colorScheme === "light" ? "day" : "night";
   test("isolate one area, ask a council seat and apply one reviewed pointer step by " + theme, async ({ browser }) => {
@@ -23,7 +23,7 @@ for (const colorScheme of ["light", "dark"] as const) {
       const { seat } = await posted.json();
       await page.goto("/?rafshim&board="+board);
       await waitLive(page);
-      const [image, crop] = await page.evaluate(() => {
+      const [image, crop, changed] = await page.evaluate(() => {
         const canvas = document.createElement("canvas");
         canvas.width = 640; canvas.height = 300;
         const g = canvas.getContext("2d")!;
@@ -34,7 +34,10 @@ for (const colorScheme of ["light", "dark"] as const) {
         g.fillText("Steel",48,266); g.fillText("21 kg",478,266);
         const part = document.createElement("canvas");
         part.width=600; part.height=96; part.getContext("2d")!.drawImage(canvas,-20,-120);
-        return [canvas.toDataURL("image/jpeg"), part.toDataURL("image/jpeg")];
+        const still = part.toDataURL("image/jpeg");
+        const g2 = part.getContext("2d")!;
+        g2.fillStyle = "black"; g2.font = "bold 24px sans-serif"; g2.fillText("Selected",280,55);
+        return [canvas.toDataURL("image/jpeg"), still, part.toDataURL("image/jpeg")];
       });
       const steps: string[] = [];
       const box = page.locator("[data-voice-desk]");
@@ -73,9 +76,13 @@ for (const colorScheme of ["light", "dark"] as const) {
           expect(body).toMatchObject({provider:"claude",frameId:"box",text:"Click Aluminium"});
           return r.fulfill({json:{choice:{kind:"click",x:0.17,y:0.5},approval:"once"}});
         }
+        if (op==="refresh") {
+          expect(body).toEqual({request_id:expect.any(String),refreshId:"after-click"});
+          return r.fulfill({json:{frameId:"updated",image:changed,width:600,height:96,title:"Inventory"}});
+        }
         expect(op).toBe("apply");
         expect(body).toEqual({request_id:expect.any(String),approval:"once",confirm:true});
-        return r.fulfill({json:{ok:true}});
+        return r.fulfill({json:{ok:true,refreshId:"after-click"}});
       });
       await page.locator("[data-council-open]").click();
       const council = page.locator(".council-place.is-board");
@@ -84,7 +91,7 @@ for (const colorScheme of ["light", "dark"] as const) {
       await council.locator("[data-council-sight]").click();
       await expect(words).toHaveValue("How much stock?");
       await expect(box.locator(".voice-pick")).toBeVisible();
-      await box.screenshot({path:shots+"/start-"+theme+".png"});
+      await box.screenshot({path:shots+"/draft-"+theme+".png"});
       await box.getByRole("combobox", {name:"Target"}).selectOption("window");
       await box.getByLabel("Capture a window").selectOption("3-7");
       await press("Draw a box");
@@ -122,6 +129,7 @@ for (const colorScheme of ["light", "dark"] as const) {
       await expect(box.getByRole("button", { name:"Preview",exact:true })).toHaveCount(0);
       expect(steps).toEqual(["windows","capture","region"]);
       await words.fill("How much stock?");
+      await box.screenshot({path:shots+"/ask-"+theme+".png"});
       await press("Send question");
       await expect(box).toContainText("Aluminium weighs 16 kg.");
       expect(steps).toEqual(["windows","capture","region","inspect"]);
@@ -140,6 +148,18 @@ for (const colorScheme of ["light", "dark"] as const) {
       await press("Apply once");
       await expect(box).toContainText("Step sent");
       await expect(box.getByRole("button", { name:"Redraw area" })).toBeVisible();
+      await expect(box.locator("img")).toHaveCount(0);
+      await expect(box.getByRole("button", { name:"Apply once" })).toHaveCount(0);
+      await box.screenshot({path:shots+"/sent-"+theme+".png"});
+      expect(steps.at(-1)).toBe("apply");
+      await press("Check area");
+      await expect(box.locator("img")).toHaveAttribute("src", changed);
+      await expect(words).toHaveValue("");
+      await expect(box.getByRole("button", { name:"Check area" })).toHaveCount(0);
+      await expect(box.getByRole("button", { name:"Apply once" })).toHaveCount(0);
+      await expect(box.getByRole("button", { name:"Capture again" })).toHaveCount(0);
+      await box.screenshot({path:shots+"/checked-"+theme+".png"});
+      await press("Remove");
       await model.selectOption("openai");
       await press("Use a separate key");
       await box.getByLabel("OpenAI Decisions API key").fill("mock-key-just-for-decisions");
@@ -169,7 +189,7 @@ for (const colorScheme of ["light", "dark"] as const) {
       await expect(box).toContainText("Selected area · Screen image");
       expect(await box.locator("img").evaluate(async (el:HTMLImageElement)=> { await el.decode(); return [el.naturalWidth, el.naturalHeight]; })).toEqual([632,312]);
       await expect(box.getByRole("button", { name:"Apply once" })).toHaveCount(0);
-      expect(steps).toEqual(["windows","capture","region","inspect","pick","preview","apply","key"]);
+      expect(steps).toEqual(["windows","capture","region","inspect","pick","preview","apply","refresh","key"]);
       expect(await page.evaluate(()=>JSON.stringify(localStorage))).not.toContain("mock-key-just-for-decisions");
     } finally { await context.close(); }
   });

@@ -83,6 +83,12 @@ the raised half of a two-way switch identifies the task. Show only the recipient
 Changing the task never sends the picture. A target ring in the picture previews one click.
 Drawing again replaces the selection only when the person finishes a new box.
 
+Keep target and model in one quiet strip. A row of illustrated keys leads into a single
+writing surface with speech and attachment controls under the draft. On review, put
+the proposed action and its one-use approval together below the picture. Keep the centre
+of the reticle legible on light and dark content. After a cropped step, release the
+picture. Offer one fresh look at the same area for a minute, only on a press.
+
 Use an ink line drawing beside a 600-weight `--text-16` heading to distinguish an assistant at work on
 the grid from a pointer in a bounded window. Give seats two columns of raised cards where they fit.
 Give decisions a row per provider with its next action. Keep key and model details folded until needed.
