@@ -53,9 +53,7 @@ const PANEL_DROP = ["huddle", "home", "sessionId", "machine", "vm", "status"] as
 
 /** a card as it goes on the clipboard, or why it can't (pure) */
 export function clipOf(obj: AnyObject, cells: Record<string, string> = {}, drawn: readonly CadNote[] = []): { clip: ClipCard } | { refuse: string } {
-  const base = { ...obj } as AnyObject & { createdBy?: string; pinned?: boolean; side?: "left" | "right" };
-  // the copy is the person's, not the agent's that made the first; pinning is one to a section, and a copy isn't
-  // docked to the side the first stands at
+  const base = { ...obj };
   delete base.createdBy;
   delete base.pinned;
   delete base.side;
@@ -97,10 +95,10 @@ export function placeFor(
   i: number,
   round: number,
 ): { sectionId: string; x: number; y: number; float: boolean } {
-  const d = PASTE_STEP * i;
-  if (target.at) return { sectionId: target.sectionId, x: Math.max(0, Math.round(target.at.x + d)), y: Math.max(0, Math.round(target.at.y + d)), float: true };
+  const step = PASTE_STEP * (i + Math.max(0, round - 1));
+  if (target.at) return { sectionId: target.sectionId, x: Math.max(0, Math.round(target.at.x)) + step, y: Math.max(0, Math.round(target.at.y)) + step, float: true };
   if (target.sectionId === origin.sectionId && origin.float) {
-    const k = PASTE_STEP * Math.max(1, round) + d;
+    const k = step + PASTE_STEP;
     return { sectionId: target.sectionId, x: origin.x + k, y: origin.y + k, float: true };
   }
   return { sectionId: target.sectionId, x: 0, y: 0, float: false };
@@ -137,7 +135,9 @@ export function pasteCards(
   for (const c of clips) ids.set(c.card.id, opts.id(prefix[c.kind]));
   return clips.map((c, i) => {
     const place = placeFor(c.card, target, i, opts.round);
-    const card = { ...c.card, ...place, id: ids.get(c.card.id)!, bornAt: opts.now } as AnyObject;
+    // Old clipboard entries can carry the source cell, which takes precedence over x and y in Grid mode.
+    const { cell: _cell, flowAt: _flowAt, modePlace: _modePlace, z: _z, ...source } = c.card;
+    const card = { ...source, ...place, id: ids.get(c.card.id)!, bornAt: opts.now };
     if (c.kind === "table") {
       const name = copyName(c.card.name, names);
       names.push(name);

@@ -227,7 +227,7 @@ export function CommandBar() {
       { id: "plan-grid", glyph: "▤", label: "Open the Plan grid", hint: "every open card of the plan, to pick, talk into and give feedback on", run: () => void openPlanGrid() },
       ...(sec ? [{ id: "character", glyph: "☺", label: "Add a character to this section", hint: "a card that draws, models and animates an avatar", run: () => void newCharacter(sec) }] : []),
       { id: "note", glyph: "¶", label: "Add a note", run: () => void addNote(sec) },
-      { id: "text", glyph: "T", label: "Add text", hint: "one line, set large, for showing", run: () => void addText(sec) },
+      { id: "text", glyph: "T", label: "Add text", hint: `Enter starts a line, ${keys("mod+Enter")} finishes`, run: () => void addText(sec) },
       // a voice or video note: the recorder opens on the section; the microphone or camera waits for Record
       ...(sec && getUi().role !== "viewer"
         ? [

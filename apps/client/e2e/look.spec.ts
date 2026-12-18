@@ -46,7 +46,7 @@ test.beforeAll(async ({ browser }) => {
   const a = await person(browser, "Admin", "admin@normal.dev");
   admin = a.page;
   ctx = a.context;
-  // these checks are of the wheel as it ships: it zooms
+  // Keep the explicit Zooms option covered, including small and fractional steps.
   await admin.evaluate(() => localStorage.setItem("foundation-wheel", "zoom"));
   // day, so ink on paper is dark and the room's white is told apart from it
   await admin.evaluate(() => localStorage.setItem("foundation-night", "0"));
@@ -174,7 +174,7 @@ test("the wheel zooms the grid around the pointer; Shift+wheel slides the paper;
   });
   await settle(admin, 900);
   expect(parseInt(await zoom(admin), 10)).toBeLessThan(above);
-  // Settings → General has the other choice
+  // Settings → General keeps the wheel choices together
   await admin.goto("/#/settings/general");
   await expect(admin.getByText("The wheel on a grid").first()).toBeVisible();
   await admin.goto("/?board=company#/board");

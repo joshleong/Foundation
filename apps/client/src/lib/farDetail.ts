@@ -77,7 +77,10 @@ export function watchFar(id: string, el: HTMLElement, fit: number): () => void {
   const e: Entry = { el, fit, far: false, farHead: false, k: 1, hk: 1 };
   sections.set(id, e);
   mark(e, camera.scale);
+  let scale = camera.scale;
   stop ??= onCamera((c) => {
+    if (scale === c.scale) return;
+    scale = c.scale;
     for (const s of sections.values()) mark(s, c.scale);
   });
   return () => {

@@ -1947,7 +1947,7 @@ function DesignSections() {
         <FormatBarDemo />
       </Section>
 
-      <Section title="Text" note={`2026-12-04 (components/TextView.tsx): one line set large, for showing, as a slide's text box rather than a note. Added from a section's tools (T) or ${keys("mod+K")} Add text; the maker's caret goes in. It stands on the section's own paper: no fill, edge or shadow by default; under the pointer, while it's written in and while it's carried, a dashed hairline (line-strong) shows its box, and its corner comes in 40 px above it so it never covers the words: ☺ an emoji at the caret (the chat picker; an emoji is one letter to every effect), ✦ the effect, ▭ paper (raised paper, the hairline, the sheet's shadow). Display face, 600, -0.02em, 1.2 line; 48 px when new; pulling its corner or an edge scales the type (12 to 480 px) and the box follows the words, never wrapping. Effects run on transform and opacity alone: the letters' (wave, rise, shimmer, typewriter) and particles on a canvas past the words (sparkle, embers, confetti), coloured from tokens, shying from the pointer and bouncing off the section's other cards, running only on screen and not at all for less motion. Two people write in it at once; it isn't listed in Notes, and an agent reading it is told it's text.`}>
+      <Section title="Text" note={`Press T or choose Add text from ${keys("mod+K")}. Double-click to edit. Enter adds a line and ${keys("mod+Enter")} finishes. The box fits the widest line. Pull a corner to resize the type. The controls above the words add emoji, effects or paper.`}>
         <TextDemo />
       </Section>
 

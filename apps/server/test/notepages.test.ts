@@ -256,7 +256,7 @@ test("a Text (one line, NoteDoc.line) isn't a note: Notes leaves it out, and rea
   assert.equal(read.markdown, "Launch day 🚀");
 });
 
-test("an agent makes a Text with add_text: one line, sized and animated within bounds, not a note; a viewer can't", async () => {
+test("add_text and update_card keep line breaks, size and animate a Text within bounds, and refuse a viewer", async () => {
   const { indexNotes } = await import("../src/noteindex.ts");
   const { gridNotesFor } = await import("../src/notes.ts");
   const doc = grid("g-add-text");
@@ -269,16 +269,16 @@ test("an agent makes a Text with add_text: one line, sized and animated within b
   assert.equal(o.px, 480, "held to the largest size");
   assert.equal(o.fx, "confetti");
   assert.equal(o.paper, true);
-  assert.equal(noteTextOf(doc, { id: out.id }), "Launch day 🚀", "a line break is a space");
+  assert.equal(noteTextOf(doc, { id: out.id }), "Launch\nday 🚀");
+  assert.equal(boardMaps(doc).objects.get(out.id)?.name, "Launch day 🚀", "the name stays on one line");
   assert.equal(boardMaps(doc).sections.get(o.sectionId)?.name, "Slides");
   assert.ok(o.w > o.h && o.h >= 480, "its box is about its words'");
-  // update_card: its size and effect; its words stay one line
-  await runTool(as(ada, "g-add-text"), "update_card", { id: out.id, size_px: 64, effect: "none", markdown: "Q1\r\nreview" });
+  await runTool(as(ada, "g-add-text"), "update_card", { id: out.id, size_px: 64, effect: "none", markdown: "Q1\r\n\r\nreview" });
   const u = boardMaps(doc).objects.get(out.id) as { px?: number; fx?: string; h: number };
   assert.equal(u.px, 64);
   assert.equal(u.fx, undefined);
-  assert.equal(u.h, Math.round(64 * 1.2));
-  assert.equal(noteTextOf(doc, { id: out.id }), "Q1 review");
+  assert.equal(u.h, Math.round(64 * 1.2 * 3));
+  assert.equal(noteTextOf(doc, { id: out.id }), "Q1\n\nreview");
   // a note's size isn't a px: size_px and effect are a Text's
   const note = (await runTool(as(ada, "g-add-text"), "add_note", { title: "Plain", markdown: "x" })) as { id: string };
   await assert.rejects(() => runTool(as(ada, "g-add-text"), "update_card", { id: note.id, effect: "wave" }), /a Text's/);

@@ -107,12 +107,31 @@ for (const browserName of ["webkit", "chromium"] as const) {
 for (const colorScheme of ["light", "dark"] as const) {
   test(`the specimen on the design page (${colorScheme})`, async ({ browser }) => {
     const { context, page } = await person(browser, "Ada Far", `ada-far-design-${colorScheme}@normal.dev`, "company", { colorScheme, deviceScaleFactor: 2 });
-    await page.goto("/#/design");
+    await page.goto("/#/design/cards");
     const demo = page.locator("[data-far-demo]");
     await demo.scrollIntoViewIfNeeded();
     await settle(page, 600);
     await expect(demo.locator(".cell-text").first()).toHaveCSS("text-decoration-line", "line-through");
     await demo.screenshot({ path: `${SHOTS}/design-${colorScheme}.png` });
+    const header = demo.locator(".table-header");
+    await header.hover();
+    expect(await header.evaluate(el => getComputedStyle(el, "::after").content)).toBe("none");
+    const panel = demo.locator(".panel-card");
+    await panel.evaluate(el => {
+      const field = document.createElement("input");
+      el.querySelector(".panel-body")!.append(field);
+      field.focus();
+    });
+    await expect(panel.locator(".far-name")).toBeHidden();
+    const field = panel.locator("input");
+    await expect(field).toBeFocused();
+    expect(await field.evaluate(el => getComputedStyle(el).webkitTextFillColor)).not.toBe("rgba(0, 0, 0, 0)");
+    await field.blur();
+    await expect(panel.locator(".far-name")).toBeVisible();
+    await panel.evaluate(el => el.requestFullscreen());
+    await expect(panel.locator(".far-name")).toBeHidden();
+    await expect(panel.locator(".panel-body")).not.toHaveCSS("text-decoration-line", "line-through");
+    await page.evaluate(() => document.exitFullscreen());
     await context.close();
   });
 }

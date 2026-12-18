@@ -12,7 +12,7 @@
 
 /* ---------- the section's own name row ---------- */
 [data-far-head] > .section-header > .section-name {
-  font-size: calc(14px * var(--far-hk, 1));
+  font-size: calc(var(--text-14) * var(--far-hk, 1));
   line-height: 1;
   white-space: nowrap;
   overflow: hidden;
@@ -53,27 +53,13 @@
   visibility: hidden;
 }
 /* the bar's name, drawn over the bar and its tools at a size that reads; it may cover a row or two of bars */
-[data-far] .table-anchor:not(.is-pinned) .table-header[data-far-name] {
+[data-far] .table-anchor:not(.is-pinned, :hover, :focus-within) .table-header[data-far-name] {
   z-index: 4;
 }
-[data-far] .table-anchor:not(.is-pinned) .table-header[data-far-name]::after {
+[data-far] .table-anchor:not(.is-pinned, :hover, :focus-within) .table-header[data-far-name]::after {
   content: attr(data-far-name);
-  position: absolute;
   inset: -1px -1px auto -1px;
-  box-sizing: border-box;
   min-height: calc(100% + 1px);
-  padding: calc(4px * var(--far-k, 1)) calc(6px * var(--far-k, 1));
-  border-radius: var(--radius-card) var(--radius-card) 0 0;
-  background: var(--carrier);
-  color: var(--ink);
-  font-size: calc(13px * var(--far-k, 1));
-  font-weight: 650;
-  line-height: 1.15;
-  letter-spacing: -0.01em;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  pointer-events: none;
 }
 
 /* ---------- a note: headings stay words (they are the largest thing on it), the rest is bars ---------- */
@@ -100,12 +86,12 @@
    here that must win over a component's own rule) and struck once, from the panel's body: the strike runs through
    every line that flows in it. A button or a chip keeps its fill as its shape; pictures, pages and screens are not
    touched. */
-[data-far] .panel-body :is(*, *::before, *::after) {
+[data-far] .panel-card:not(:focus-within, :fullscreen) > .panel-body :is(*, *::before, *::after) {
   color: transparent !important;
   -webkit-text-fill-color: transparent !important;
   caret-color: transparent;
 }
-[data-far] .panel-body {
+[data-far] .panel-card:not(:focus-within, :fullscreen) > .panel-body {
   color: transparent;
   text-decoration: line-through var(--far-bar);
   text-decoration-thickness: 0.5em;
@@ -114,18 +100,21 @@
 .far-name {
   display: none;
 }
-[data-far] .frame-card > .far-name {
+[data-far] .frame-card:not(:hover, :focus-within, :fullscreen) > .far-name {
   display: block;
-  position: absolute;
   z-index: 4;
-  inset: 0 0 auto 0;
-  box-sizing: border-box;
+  inset: 0 0 auto;
   max-height: 100%;
-  padding: calc(4px * var(--far-k, 1)) calc(6px * var(--far-k, 1));
+}
+[data-far] .table-anchor:not(.is-pinned, :hover, :focus-within) .table-header[data-far-name]::after,
+[data-far] .frame-card > .far-name {
+  position: absolute;
+  box-sizing: border-box;
+  padding: calc(var(--space-2) * var(--far-k, 1)) calc(var(--space-3) * var(--far-k, 1));
   border-radius: var(--radius-card) var(--radius-card) 0 0;
   background: var(--carrier);
   color: var(--ink);
-  font-size: calc(13px * var(--far-k, 1));
+  font-size: calc(var(--text-13) * var(--far-k, 1));
   font-weight: 650;
   line-height: 1.15;
   letter-spacing: -0.01em;
