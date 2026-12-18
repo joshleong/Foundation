@@ -154,7 +154,7 @@
 /* where it stands. A section's: on the section's top edge, over what's above it. The grid's: on the window's bottom edge */
 .council-place {
   position: absolute;
-  z-index: 60;
+  z-index: var(--z-council);
   height: 170px;
   pointer-events: none;
 }

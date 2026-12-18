@@ -295,7 +295,7 @@ body.is-viewer .frame-card.media-card {
 }
 .media-peel {
   position: fixed;
-  z-index: 80;
+  z-index: var(--z-present);
   overflow: hidden;
   border-radius: var(--radius-card);
   background: var(--color-panel);

@@ -371,6 +371,8 @@ Today and Settings are places in the shell: they fill the open paper above the g
 
 The board: grid paper (WebGL) → grid chrome → sections (hosted apps) → cards and section uploads → formula wires → **app wires + agent rings** → peer cursors → crew cursors → *(the floor's clip: cards stop at a pane's hairline)* → search pill and the voice sheet → crew guide → call chip → a carried card and a result in the hand → the floor (session, side pane, search, top bar) → repo drawer → presentation → **the council** (its bar and its one canvas) → ⌘K → toast → the sign-in page → the update card (it floats over sign-in too: an update can be what fixes signing in).
 
+The order is written once, as `--z-*` tokens in `packages/ui/src/tokens.css`, lowest first: place 35 · floor 40 · top bar 45 · search 50 · lifted wires and ports 54–55 · cursors, the council and sheets 60 · crew 61 · uploads and the neuron view 62 · wire chips 69 · drawer 70 · trail 75 · presentation 80 · a full view 90 · lightbox and ⌘K 100 · toast 120 · the meeting door 180 · menus 200–201 · the team room 620 · sign-in 900 · the server switch 905 · the update card 910 · window controls 920 · a carried card 950–960 · tips and a port's card 1000 · the skip link 1100 · the capture stage 2000. A layer of the page takes a token; a number in a component is local to its own card or pane. `apps/client/test/layers.test.ts` holds it: the tokens ascend, every one named exists and is used, a number of 35 or more is a token or is listed with its reason, and the count of local numbers (201 on 2026-12-18) may only fall. Two tokens with one value (cursors, the council and sheets at 60) are layers that have not yet been told apart: the values are the ones the app had, so nothing moved.
+
 A port's card (what a port carries, where it's wired) is on the page's top layer (z 1000, a child of the body), placed beside its pill each frame, at a constant size on screen: never under the next card, a section, a wire or an app's frame. A wire's chip rides the wire layer at a constant screen size. A pressed wire's bar sits just above the wires. (2026-11-24, shell/flow.css; `#/design` → What flows along a wire.)
 
 ## 9. Checklist for any new UI
@@ -379,6 +381,7 @@ A port's card (what a port carries, where it's wired) is on the page's top layer
 - [ ] Shown on `#/design` first
 - [ ] Day and night both checked
 - [ ] Narrowest width first; container queries; 260 / 400 / 560 checked for panels
+- [ ] Every control is whole and on top: inside its container and the window, nothing over its centre (`apps/client/e2e/geometry.spec.ts` reads `#/design` at two widths and a board with both panes at 260 / 400 / 560, at 100 % and zoomed out). A layer of the page takes a `--z-*` token (§8)
 - [ ] Moves on a spring or a named curve; no React state on a per-frame path
 - [ ] Says *offline / unknown / stub* when it is
 - [ ] Violet only if an agent is involved

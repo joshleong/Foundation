@@ -180,6 +180,49 @@
   /* what lies behind a sheet or a dialog, dimmed: ink at a tenth, so it follows day and night */
   --scrim: color-mix(in srgb, var(--color-frost) 10%, transparent);
 
+  /* layers (DESIGN.md §8): the page's order from the paper up, lowest first. A layer on the page takes one of these
+     names; a number in a component is local to its own card or pane (test/layers.test.ts counts those, and the
+     count may only fall). Two names with one value are two layers that have not yet been told apart. */
+  --z-place: 35;
+  --z-place-page: 36;
+  --z-floor: 40;
+  --z-floor-scrim: 41;
+  --z-floor-sheet: 42;
+  --z-top-bar: 45;
+  --z-search-pop: 50;
+  --z-wires-lifted: 54;
+  --z-ports-lifted: 55;
+  --z-cursors: 60;
+  --z-council: 60;
+  --z-sheet: 60;
+  --z-crew: 61;
+  --z-uploads: 62;
+  --z-neuron: 62;
+  --z-wire-chips: 69;
+  --z-drawer: 70;
+  --z-trail: 75;
+  --z-present: 80;
+  --z-view: 90;
+  --z-lightbox: 100;
+  --z-command: 100;
+  --z-image-view: 110;
+  --z-toast: 120;
+  --z-door: 180;
+  --z-menu-backdrop: 200;
+  --z-menu: 201;
+  --z-room: 620;
+  --z-bell: 900;
+  --z-sign-in: 900;
+  --z-server-switch: 905;
+  --z-update: 910;
+  --z-window-controls: 920;
+  --z-carry: 950;
+  --z-held: 960;
+  --z-tip: 1000;
+  --z-skip-link: 1100;
+  --z-stage: 2000;
+  --z-cell-ghost: 9000;
+
   /* shadows */
   --shadow-sheet: 0 4px 12px -6px rgb(15 18 22 / 0.12), 0 1px 0 0 rgb(15 18 22 / 0.05);
   --shadow-lift: 0 1px 0 rgb(255 255 255 / 0.6) inset, 0 1px 0 rgb(32 30 25 / 0.06), 0 14px 28px -12px rgb(32 30 25 / 0.3);
@@ -405,7 +448,7 @@ html[data-theme="room"] .window-controls:not(.f-day, .is-demo) {
   position: fixed;
   inset-block-start: var(--space-4);
   inset-inline-start: var(--space-4);
-  z-index: 2000;
+  z-index: var(--z-skip-link);
   width: 1px;
   height: 1px;
   padding: 0;
@@ -522,7 +565,7 @@ html[data-theme="room"] .window-controls:not(.f-day, .is-demo) {
 /* roll-over label (shell/Tip.tsx): one per app, in screen space, ink on paper */
 .f-tip {
   position: fixed;
-  z-index: 1000;
+  z-index: var(--z-tip);
   left: 0;
   top: 0;
   display: inline-flex;

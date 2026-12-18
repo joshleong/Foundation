@@ -16,7 +16,7 @@
 /* a message's picker is on the page, over the timeline and the composer, held inside the conversation's column */
 .chat-emoji-picker.is-on-page {
   position: fixed;
-  z-index: 70;
+  z-index: var(--z-drawer);
 }
 .chat-emoji-picker.is-over-composer {
   right: 0;

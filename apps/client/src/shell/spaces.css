@@ -85,7 +85,7 @@
 }
 .tab-new-menu {
   position: absolute;
-  z-index: 60;
+  z-index: var(--z-sheet);
   top: 36px;
   left: 0;
   width: 296px;
@@ -322,7 +322,7 @@
 
 .page-canvas {
   position: absolute;
-  z-index: 35;
+  z-index: var(--z-place);
   bottom: 68px;
   background: var(--color-void);
   border-bottom: 1px solid var(--color-line);
@@ -902,7 +902,7 @@
    with its mark, and a chevron that turns while its menu is open (2026-12-05) */
 .side-pane .pane-pick {
   position: relative;
-  z-index: 60;
+  z-index: var(--z-sheet);
 }
 .pane-more {
   flex: 1 1 auto;
@@ -937,7 +937,7 @@
 }
 .pane-more-menu {
   position: absolute;
-  z-index: 60;
+  z-index: var(--z-sheet);
   top: calc(100% - var(--space-2));
   left: var(--space-4);
   right: var(--space-4);

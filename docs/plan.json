@@ -341,7 +341,7 @@
       "kind": "plan",
       "milestone": "polish",
       "area": "design",
-      "status": "next",
+      "status": "review",
       "body": "Josh, 2026-12-10: \"I'd like to do a comprehensive look at our design language. I think we're not in a bad place with the overall design of foundation, but it's required multiple hand smithing to get it in the right place.\"\n\nFrom the audit of the design language of 2026-12-10 (counts measured by script over `apps/client/src` and `packages/ui/src`; 132 of his corrections read from the commit log and DESIGN.md and sorted into classes).\n\nClipped or covered things are the second class (19 of 132). There are 54 raw z-index values for a layer order DESIGN.md §8 writes as a sentence, and three unrelated layers share one value.\n\nDone when a browser check over `#/design` and a seeded board proves every visible control lies inside its container and the window and is on top at its centre, at 260, 400 and 560 px and two zooms; z-index is `--z-*` tokens with a count that may only fall.",
       "issue": 366
     },

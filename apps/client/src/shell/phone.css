@@ -42,7 +42,7 @@ html[data-keyboard] body {
 
 /* over the paper, on the paper's own ground, one at a time (state/ui.ts); it takes no width from the place */
 html[data-floor] .floor-pane {
-  z-index: 42;
+  z-index: var(--z-floor-sheet);
   max-width: calc(100% - var(--touch-min) - var(--space-4));
   background: var(--color-void);
   box-shadow: var(--shadow-pane);
@@ -61,14 +61,14 @@ html[data-floor] .floor-pane .floor-edge {
 /* what is behind an open sheet: dimmed, and a press on it puts the sheet away (Shell.tsx, SheetScrim) */
 .sheet-scrim {
   position: absolute;
-  z-index: 41;
+  z-index: var(--z-floor-scrim);
   inset: 44px 0 0 0;
   background: var(--scrim);
   touch-action: none;
 }
 /* On a phone the pane is a sheet over the grid, including the council standing on it. */
 html[data-floor] .council-place.is-board {
-  z-index: 40;
+  z-index: var(--z-floor);
 }
 /* the panes on the right arrive as the side menu does, mirrored: a short slide of their own region, and nothing
    else moves (transform and opacity only) */
