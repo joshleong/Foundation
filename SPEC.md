@@ -1802,6 +1802,8 @@ An app can also publish `/.well-known/foundation.json` (`{name, description, mcp
 
 ## 3. Feature status
 
+**Find a Grid by name (2026-12-17, #406, Review).** Open the command bar on Today or in a Grid, type part of a title and press Enter. The results use the current server’s confirmed All Grids list. Full servers also search contents and keep matching cards separate. [Day, night and access checks](docs/evidence/2026-12-17_grid-search/).
+
 **All Grids on a second computer (2026-12-17, #405, Review).** Foundation refreshes the list when the window returns to the foreground and every 30 seconds while Today is visible. Another client can import a Grid without interrupting an open Grid or a rename. [Two-client check](docs/evidence/2026-12-17_grid-list-refresh/).
 
 **Shared Grid history and offline edits (2026-12-17, #404, Review).** The selected Foundation server holds the live Grid. The shared Rust server keeps a replayable edit history with each Grid and shows saved Huddles beside the edits. Open the same Grid on another computer to pick up the saved work. On reconnect the client checks the account, role and Grid version before merging offline changes. An admin can [preview and transfer a local Grid](docs/shared-grids.md) with its referenced files and recorded edits, including media used only in the past. No real data was transferred. [Day and night, fresh account, transfer and reconnect checks](docs/evidence/2026-12-17_shared-grid-history/).
@@ -2281,6 +2283,8 @@ Every integration is off until its key exists; the server always starts. Copy `.
 ---
 
 ## 7. Known issues
+
+**Shared search (2026-12-17, #406).** Shared servers support Grid titles in the command bar. Full-text search across cards requires a full server. Title matches begin after the current account’s first successful list refresh and follow the same refresh schedule as All Grids.
 
 **Shared Grid list (2026-12-17, #405).** While working continuously in an open Grid, a new Grid on another computer appears on return to the window or the next visit to Today. The list uses the last successful read while offline. Board contents continue to sync separately.
 

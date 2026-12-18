@@ -4210,6 +4210,16 @@
       "body": "When a teammate imports a Grid, a person on Today should see it in All Grids without reloading the app. Check the list on return to the window as well. Keep the current Grid, ordering and unsaved work intact. Verify with a second client.",
       "status": "review",
       "issue": 405
+    },
+    {
+      "id": "find-imported-grids",
+      "title": "Open an imported Grid by title from the command bar",
+      "kind": "bug",
+      "milestone": "polish",
+      "area": "shell",
+      "body": "Use the Grids visible in All Grids to resolve a title immediately on the shared server, including when full-text search is unavailable. Keep the current account and server boundaries, deduplicate results and verify keyboard navigation with an imported title.",
+      "status": "review",
+      "issue": 406
     }
   ]
 }

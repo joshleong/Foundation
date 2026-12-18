@@ -10,6 +10,8 @@ import { MeetingSetup } from "./MeetingSetup";
 import { openNeuron } from "../neuron/open";
 import { goChat, goSettings, goToday, placeOf } from "../lib/place";
 import { useCapabilities } from "../lib/capabilities";
+import { KIND_GLYPH, KIND_NAME, isListedGrid, openGrid, parentOf, useConfirmedGrids } from "../lib/grids";
+import { isGridResult, matchGridTitles } from "../lib/gridSearch";
 import { openCouncil } from "../lib/councilOpen";
 import { newCharacter, openCharacterStudio } from "../lib/characterStudio";
 import { openPlanGrid } from "../plan/planLive";
@@ -136,6 +138,11 @@ export function CommandBar() {
   const input = useRef<HTMLInputElement>(null);
   const prevFocus = useRef<HTMLElement | null>(null);
   const board = activeBoard()?.boardId ?? "company";
+  const grids = useConfirmedGrids();
+  const shared = !FLOWFORM && caps.grids === "sync";
+  const listed = useMemo(() => grids?.filter(isListedGrid) ?? [], [grids]);
+  const matches = useMemo(() => ui.command && !FLOWFORM && !looksLikeUrl(q.trim())
+    ? matchGridTitles(listed, q) : [], [listed, q, ui.command]);
 
   useEffect(() => {
     if (ui.command) {
@@ -147,21 +154,21 @@ export function CommandBar() {
     }
   }, [ui.command]);
 
-  // local first, then everything
+  // Grid titles are already in the sidebar. Only full servers index contents.
   useEffect(() => {
     const term = q.trim();
-    if (!term || looksLikeUrl(term)) {
-      setHits([]);
-      return;
-    }
+    setHits([]);
+    setLoading(false);
+    if (!ui.command || shared || !term || looksLikeUrl(term)) return;
     const ctrl = new AbortController();
     const t = setTimeout(async () => {
       setLoading(true);
       try {
         const local = await search(term, board, false, ctrl.signal);
+        if (ctrl.signal.aborted) return;
         setHits(local.hits);
         const all = await search(term, board, true, ctrl.signal);
-        setHits(all.hits);
+        if (!ctrl.signal.aborted) setHits(all.hits);
       } catch {
         /* aborted */
       } finally {
@@ -172,7 +179,7 @@ export function CommandBar() {
       clearTimeout(t);
       ctrl.abort();
     };
-  }, [q, board]);
+  }, [q, board, ui.command, shared]);
 
   const close = (restore = false) => {
     setUi({ command: false });
@@ -268,8 +275,18 @@ export function CommandBar() {
   }, [q, board, ui.command, ui.role, caps]);
 
   const rows: Array<{ kind: "action"; a: Action } | { kind: "hit"; h: SearchHit }> = [
+    ...matches.map(grid => ({
+      kind: "action" as const,
+      a: {
+        id: "grid:" + grid.id,
+        label: grid.name,
+        glyph: KIND_GLYPH[grid.kind ?? "grid"],
+        hint: [KIND_NAME[grid.kind ?? "grid"], parentOf(grid, listed)?.name].filter(Boolean).join(" · "),
+        run: () => openGrid(grid.id),
+      },
+    })),
     ...actions.slice(0, q ? 4 : 20).map((a) => ({ kind: "action" as const, a })),
-    ...hits.slice(0, 14).map((h) => ({ kind: "hit" as const, h })),
+    ...hits.filter(h => !isGridResult(h, matches)).slice(0, 14).map((h) => ({ kind: "hit" as const, h })),
   ];
 
   const choose = (i: number) => {
@@ -292,7 +309,13 @@ export function CommandBar() {
       if (e.metaKey || e.ctrlKey) {
         close();
         askAgent(q);
-      } else choose(sel);
+      } else {
+        // A title may still be loading or have just disappeared. Plain Enter
+        // on a shared server must never submit that search as an agent task.
+        const row = rows[sel];
+        if (shared && row?.kind === "action" && row.a.id === "ask") return;
+        choose(sel);
+      }
     } else if (e.key === "Escape") {
       e.preventDefault();
       close(true);
@@ -377,7 +400,7 @@ export function CommandBar() {
                   </button>
                 ),
               )}
-              {q && !loading && hits.length === 0 && !looksLikeUrl(q) && <div className="cmd-empty">Nothing found yet — {keys("mod+enter")} asks the agent.</div>}
+              {q.trim() && !loading && !matches.length && !hits.length && !looksLikeUrl(q.trim()) && <div className="cmd-empty">{shared ? (grids ? "No matching Grids" : "Grid list unavailable") : "Nothing found yet"} — {keys("mod+enter")} asks the agent.</div>}
             </div>
           </motion.div>
         </motion.div>

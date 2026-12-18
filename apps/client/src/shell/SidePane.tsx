@@ -23,7 +23,7 @@ import { AnimatePresence, motion } from "motion/react";
 import type { UserInfo } from "@foundation/protocol";
 import { RAIL_W, WIDTHS, isRail, setUi, spaceOpenedAt, toast, useUi, type UiState } from "../state/ui";
 import { TimeGlyph } from "./glyphs";
-import { KIND_NAME, archiveGrid, archivedGrids, childrenOf, copyGrid, isNoteKind, isPageKind, fileGrid, parentOf, restoreGrid, wouldLoop, type BoardRow, type SpaceKind } from "../lib/grids";
+import { KIND_NAME, archiveGrid, archivedGrids, childrenOf, copyGrid, isListedGrid, isNoteKind, isPageKind, isSystemGrid, fileGrid, parentOf, restoreGrid, wouldLoop, type BoardRow, type SpaceKind } from "../lib/grids";
 import { openContextMenu } from "../components/ContextMenu";
 import type { MenuItem } from "../components/menuLayout";
 import { NOTE_PAGE_MIME } from "../notes/noteSync";
@@ -64,8 +64,7 @@ interface Props {
 
 export const paneSpring = { type: "spring", stiffness: 340, damping: 34 } as const;
 
-/** grids Foundation keeps for itself (the plan, the design language): reached from Settings, not listed */
-export const isSystemGrid = (id: string) => id.startsWith("foundation-");
+export { isSystemGrid };
 
 const DRAG = "application/x-foundation-grid";
 /** a kind group in the hand (its head dragged above or below another's) */
@@ -209,7 +208,7 @@ export function SidePane({ user, boards, current, place, onSwitch, onNew, onRena
   }, [more]);
 
   // grids, and note pages: notes are their own tree (Notes), never in Recent or All Grids (docs/notes.md)
-  const listed = useMemo(() => boards.filter((b) => !isSystemGrid(b.id) && !isNoteKind(b.kind)), [boards]);
+  const listed = useMemo(() => boards.filter(isListedGrid), [boards]);
   const notes = useMemo(() => boards.filter((b) => isNoteKind(b.kind)), [boards]);
   /** the tree a row (or the one being dragged) belongs to */
   const poolOf = (id: string | null) => (id && notes.some((b) => b.id === id) ? notes : listed);
@@ -421,7 +420,7 @@ export function SidePane({ user, boards, current, place, onSwitch, onNew, onRena
     if (err) return toast(err, "bad");
     toast(`${b.name} is archived, every card kept. Archived grids, at the foot of the list, brings it back`, "ok");
     if (b.id === current) {
-      const next = boards.find((x) => x.id !== b.id && !isNoteKind(x.kind) && !isSystemGrid(x.id));
+      const next = boards.find((x) => x.id !== b.id && isListedGrid(x));
       if (next) onSwitch(next.id);
     }
   };
