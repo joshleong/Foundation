@@ -114,7 +114,7 @@
       "milestone": "polish",
       "area": "grid",
       "status": "review",
-      "body": "Auto pans with two fingers and zooms on a pinch or mouse notch. It waits 24 ms only for a coarse first step that could start a swipe. Pasted cards appear where requested and repeated pastes step apart. Enter adds a line in Text. Command or Ctrl with Enter finishes. Checked with WebKit and Chromium in day and night, including cut, paste, undo and blank lines. Verified Auto and an open grid in the rebuilt Apple silicon app. Physical trackpad feel and native Windows input still need a hands-on check. See docs/evidence/2026-12-18_grid-edit/.",
+      "body": "Auto pans with two fingers and zooms on a pinch or mouse notch. It waits 24 ms only for a coarse first step that could start a swipe. Pasted cards appear where requested and repeated pastes step apart. Enter adds a line in Text. Command or Ctrl with Enter finishes. Checked with WebKit and Chromium in day and night, including cut, paste, undo and blank lines. Verified Auto and an open grid in the rebuilt Apple silicon app. Physical trackpad feel and native Windows input still need a hands-on check. See docs/evidence/2026-12-18_grid-edit/. On WebKit, label sizes refresh once zoom settles. Panning met the frame budget. Fast zoom on a dense studio and Chrome panning with live apps still drop frames. Timings and limits are in the evidence folder.",
       "issue": 409
     },
     {
