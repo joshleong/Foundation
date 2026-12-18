@@ -7,6 +7,8 @@
  * over the page (ClipBoard.tsx). Either way the pick ends here.
  */
 import { clipFileName, clipId, sourceOf, type Clip, type FrameInfo, type PickMode, type Rect, type ScreenWindow } from "./clip";
+import { openOne } from "../lib/media";
+import { videoLayout, type InsetSize, type Position } from "./videoLayout";
 import { crop, thumbnail } from "./marks";
 import { addClip, getClips } from "./store";
 import { withWebmDuration } from "../utils/webmDuration";
@@ -78,98 +80,214 @@ export interface Recording {
   stop(): void;
   /** stop and throw it away */
   discard(): void;
+  togglePause(): void;
+  status(): { phase: "starting" | "recording" | "paused" | "saving"; ms: number };
   /** the clip on the clipboard, or null if it was thrown away */
   done: Promise<Clip | null>;
 }
 
 const VIDEO_MIMES = ["video/webm;codecs=vp9,opus", "video/webm;codecs=vp8,opus", "video/webm"];
 
-/**
- * Record the screen, from the browser's own picker, until Stop. With `cropTo` (a region picked on
- * the shell's stage) only that part of the screen is kept, when what the person chose in the
- * picker is that same screen; anything else is recorded whole.
- */
-export async function recordVideo(opts: { info?: FrameInfo; pick?: Pick; mic: boolean; onStart?: () => void }): Promise<Recording> {
-  const screen = await navigator.mediaDevices.getDisplayMedia({ video: { frameRate: 30 }, audio: false });
-  const voice = opts.mic ? await navigator.mediaDevices.getUserMedia({ audio: true }).catch(() => null) : null;
-  const track = screen.getVideoTracks()[0];
-  const video = document.createElement("video");
-  video.srcObject = screen;
-  video.muted = true;
-  await video.play();
-  const [vw, vh] = [video.videoWidth, video.videoHeight];
+export interface VideoInputs {
+  mic: boolean;
+  camera?: { track: MediaStreamTrack; position: Position; size: InsetSize };
+}
 
-  // a region is cut out by drawing each frame of the screen into a canvas the size of the region
-  const { info, pick } = opts;
-  const sameScreen = !!info && Math.abs(vw / vh - info.width / info.height) < 0.02;
-  const cut = pick && info && pick.mode === "region" && sameScreen ? pick.rect : null;
-  let out: MediaStream = screen;
-  let stopDrawing = () => {};
-  let [width, height] = [vw, vh];
-  if (cut && info) {
-    const k = vw / info.width;
-    const canvas = document.createElement("canvas");
-    canvas.width = width = Math.max(2, Math.round(cut.w * k));
-    canvas.height = height = Math.max(2, Math.round(cut.h * k));
-    const ctx = canvas.getContext("2d")!;
-    let live = true;
-    const draw = () => {
-      if (!live) return;
-      ctx.drawImage(video, cut.x * k, cut.y * k, cut.w * k, cut.h * k, 0, 0, canvas.width, canvas.height);
-      video.requestVideoFrameCallback(draw);
-    };
-    draw();
-    stopDrawing = () => (live = false);
-    out = canvas.captureStream(30);
+interface VideoOptions extends VideoInputs {
+  info?: FrameInfo;
+  pick?: Pick;
+  beforeShare?: () => Promise<void>;
+  onLost: (name: string) => void;
+}
+
+/** One video track, even with a camera. A plain screen needs no canvas. */
+function compose(screen: HTMLVideoElement, cut: Rect | null, camera: HTMLVideoElement | null, placement?: VideoInputs["camera"]) {
+  const source = cut ?? { x: 0, y: 0, w: screen.videoWidth, h: screen.videoHeight };
+  const layout = camera && placement && videoLayout(source.w, source.h, camera.videoWidth, camera.videoHeight, placement.position, placement.size);
+  const width = Math.max(2, Math.round(layout?.width ?? source.w));
+  const height = Math.max(2, Math.round(layout?.height ?? source.h));
+  if (!camera && !cut) return { width, height, frame: screen, stream: screen.srcObject as MediaStream, close() {} };
+
+  const canvas = document.createElement("canvas");
+  canvas.width = width;
+  canvas.height = height;
+  const ctx = canvas.getContext("2d", { alpha: false })!;
+  const dest = layout ? layout.screen : { x: 0, y: 0, w: width, h: height };
+  function draw() {
+    ctx.drawImage(screen, source.x, source.y, source.w, source.h, dest.x, dest.y, dest.w, dest.h);
+    if (camera && layout) {
+      const { x, y, w, h } = layout.camera;
+      ctx.drawImage(camera, x, y, w, h);
+    }
   }
-  const stream = new MediaStream([...out.getVideoTracks(), ...(voice?.getAudioTracks() ?? [])]);
-  const mime = VIDEO_MIMES.find((m) => MediaRecorder.isTypeSupported(m)) ?? "";
-  const rec = new MediaRecorder(stream, { ...(mime ? { mimeType: mime } : {}), videoBitsPerSecond: 6_000_000 });
-  const chunks: Blob[] = [];
-  rec.ondataavailable = (e) => e.data.size && chunks.push(e.data);
-  const started = performance.now();
-  const first = await createImageBitmap(video).catch(() => null);
-  let keep = true;
-
-  const done = new Promise<Clip | null>((resolve, reject) => {
-    rec.onstop = async () => {
-      stopDrawing();
-      [...screen.getTracks(), ...(voice?.getTracks() ?? [])].forEach((t) => t.stop());
-      if (!keep || !chunks.length) return resolve(null);
-      try {
-        const ms = performance.now() - started;
-        const blob = await withWebmDuration(new Blob(chunks, { type: "video/webm" }), ms);
-        const at = Date.now();
-        const rect = cut ?? { x: 0, y: 0, w: info?.width ?? width, h: info?.height ?? height };
-        const from: FrameInfo = info ?? { id: at, kind: "video", width, height, x: 0, y: 0, scale: window.devicePixelRatio || 1, windows: [], front: null };
-        const shown = cut ? undefined : { ...rect, title: track.label, app: "" };
-        const clip: Clip = {
-          id: clipId(at, salt()),
-          kind: "video",
-          at,
-          width,
-          height,
-          name: clipFileName(at, "video", names()),
-          source: sourceOf(from, cut ? "region" : pick?.mode === "window" ? "window" : "screen", rect, shown),
-          note: "",
-          marks: [],
-          ms,
-        };
-        const thumb = first ? await thumbnail(cut ? await createImageBitmap(first, cut.x * (vw / from.width), cut.y * (vw / from.width), width, height) : first) : undefined;
-        await addClip(clip, { video: blob, ...(thumb ? { thumb } : {}) });
-        resolve(clip);
-      } catch (e) {
-        reject(e);
+  const stream = canvas.captureStream(30);
+  draw();
+  // A still desktop may deliver no callbacks. Draw on either input, at most once per display frame.
+  let painted = -1;
+  const cancel = [screen, ...(camera ? [camera] : [])].map((video) => {
+    const paint = (now: number) => {
+      if (!document.hidden && painted !== now) {
+        draw();
+        painted = now;
       }
+      id = video.requestVideoFrameCallback(paint);
     };
+    let id = video.requestVideoFrameCallback(paint);
+    return () => video.cancelVideoFrameCallback(id);
   });
-  const end = (kept: boolean) => {
-    keep = kept;
-    if (rec.state !== "inactive") rec.stop();
+  // Browsers can suspend presentation callbacks when the shared content is in another tab.
+  let timer: number | undefined;
+  const visibility = () => {
+    window.clearInterval(timer);
+    if (document.hidden) timer = window.setInterval(draw, 1000 / 30);
   };
-  // the browser's own "Stop sharing" ends it too, and keeps what was recorded
-  track.addEventListener("ended", () => end(true));
-  rec.start(1000);
-  opts.onStart?.();
-  return { stop: () => end(true), discard: () => end(false), done };
+  document.addEventListener("visibilitychange", visibility);
+  visibility();
+  return {
+    width, height, frame: canvas, stream,
+    close() {
+      document.removeEventListener("visibilitychange", visibility);
+      window.clearInterval(timer);
+      cancel.forEach((stop) => stop());
+      stream.getTracks().forEach((track) => track.stop());
+    },
+  };
+}
+
+/** Take ownership of the preview immediately. Cancel also works while a permission prompt is open. */
+export function recordVideo(opts: VideoOptions): Recording {
+  const { camera, info, pick } = opts;
+  const tracks = new Set<MediaStreamTrack>();
+  const players: HTMLVideoElement[] = [];
+  const abort = new AbortController();
+  const { signal } = abort;
+  let output: ReturnType<typeof compose> | undefined;
+  let recorder: MediaRecorder | undefined;
+  let keep = false;
+  let elapsed = 0;
+  let since = 0;
+  let pausedAt: number | null = null;
+  const duration = () => (pausedAt ?? performance.now()) - since;
+
+  function togglePause() {
+    if (!recorder || signal.aborted) return;
+    if (recorder.state === "recording") {
+      recorder.pause();
+      pausedAt = performance.now();
+    } else if (recorder.state === "paused" && pausedAt !== null) {
+      recorder.resume();
+      since += performance.now() - pausedAt;
+      pausedAt = null;
+    }
+  }
+
+  const status: Recording["status"] = () => {
+    if (signal.aborted) return { phase: "saving", ms: elapsed };
+    if (!recorder) return { phase: "starting", ms: 0 };
+    return { phase: pausedAt === null ? "recording" : "paused", ms: duration() };
+  };
+
+  function finish(save: boolean) {
+    if (signal.aborted) return;
+    keep = save && !!recorder;
+    elapsed = duration();
+    abort.abort();
+    if (recorder && recorder.state !== "inactive") recorder.stop();
+    output?.close();
+    tracks.forEach((t) => t.stop());
+    players.forEach((v) => { v.srcObject = null; });
+  }
+
+  function own(track: MediaStreamTrack, name: string) {
+    if (signal.aborted) return track.stop();
+    tracks.add(track);
+    const ended = () => {
+      if (name !== "Screen") opts.onLost(name);
+      finish(true);
+    };
+    if (track.readyState === "ended") ended();
+    else track.addEventListener("ended", ended, { once: true, signal });
+  }
+
+  async function play(track: MediaStreamTrack) {
+    const video = document.createElement("video");
+    players.push(video);
+    video.muted = true;
+    video.playsInline = true;
+    video.srcObject = new MediaStream([track]);
+    await video.play();
+    if (!video.videoWidth || !video.videoHeight) throw new Error("A video source has no picture.");
+    return video;
+  }
+
+  async function run() {
+    if (camera) own(camera.track, "Camera");
+    if (opts.beforeShare) await opts.beforeShare();
+    signal.throwIfAborted();
+    const screen = await navigator.mediaDevices.getDisplayMedia({ video: { frameRate: 30 }, audio: false });
+    screen.getTracks().forEach((t) => own(t, "Screen"));
+    signal.throwIfAborted();
+    const track = screen.getVideoTracks()[0];
+    if (!track) throw new Error("Choose a screen or window to record.");
+    const audio: MediaStreamTrack[] = [];
+    if (opts.mic) {
+      const voice = await openOne("mic");
+      if (!voice.track) throw new Error(voice.state.message ?? "Microphone unavailable. Try again with Voice off.");
+      own(voice.track, "Microphone");
+      audio.push(voice.track);
+    }
+    signal.throwIfAborted();
+    const [video, room] = await Promise.all([play(track), camera ? play(camera.track) : null]);
+    signal.throwIfAborted();
+    const vw = video.videoWidth, vh = video.videoHeight;
+    const region = pick?.mode === "region" ? pick.rect : null;
+    if (region && (!info || Math.abs(vw / vh - info.width / info.height) >= 0.02 ||
+        (track.getSettings().displaySurface && track.getSettings().displaySurface !== "monitor"))) {
+      throw new Error("Choose the same screen as your region and try again.");
+    }
+    const cut = region && info ? {
+      x: region.x * vw / info.width, y: region.y * vh / info.height,
+      w: region.w * vw / info.width, h: region.h * vh / info.height,
+    } : null;
+    output = compose(video, cut, room, camera);
+    const { width, height, frame, stream } = output;
+    const thumb = thumbnail(frame).catch(() => undefined);
+    const mime = VIDEO_MIMES.find((m) => MediaRecorder.isTypeSupported(m));
+    const rec = new MediaRecorder(new MediaStream([...stream.getVideoTracks(), ...audio]), {
+      ...(mime ? { mimeType: mime } : {}), videoBitsPerSecond: 6_000_000,
+    });
+    const chunks: Blob[] = [];
+    const stopped = new Promise<void>((resolve, reject) => {
+      rec.ondataavailable = (e) => { if (e.data.size) chunks.push(e.data); };
+      rec.onerror = () => reject(new Error("The video encoder stopped unexpectedly."));
+      rec.onstop = () => resolve();
+    });
+    since = performance.now();
+    rec.start(1000);
+    recorder = rec;
+    await stopped;
+    finish(true);
+    if (!keep) return null;
+    if (!chunks.length) throw new Error("No video frames were recorded.");
+    const blob = await withWebmDuration(new Blob(chunks, { type: "video/webm" }), elapsed);
+    const at = Date.now();
+    const rect = region ?? { x: 0, y: 0, w: vw, h: vh };
+    const from: FrameInfo = info ?? { id: at, kind: "video", width: vw, height: vh, x: 0, y: 0, scale: window.devicePixelRatio || 1, windows: [], front: null };
+    const shown = region ? undefined : { ...rect, title: track.label, app: "" };
+    const clip: Clip = {
+      id: clipId(at, salt()), kind: "video", at, width, height, name: clipFileName(at, "video", names()),
+      source: sourceOf(from, region ? "region" : pick?.mode === "window" ? "window" : "screen", rect, shown),
+      note: "", marks: [], ms: elapsed,
+      ...(camera ? { camera: camera.position } : {}),
+    };
+    await addClip(clip, { video: blob, thumb: await thumb });
+    return clip;
+  }
+
+  // A dismissed picker can resolve well after the window closes. own() stops any late grant.
+  const cancelled = new Promise<null>((resolve) => {
+    signal.addEventListener("abort", () => { if (!recorder) resolve(null); }, { once: true });
+  });
+  const done = Promise.race([run(), cancelled]).finally(() => finish(false));
+  return { stop: () => finish(true), discard: () => finish(false), togglePause, status, done };
 }

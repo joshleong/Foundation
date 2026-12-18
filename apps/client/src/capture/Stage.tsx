@@ -11,8 +11,9 @@
  */
 import { useEffect, useRef, useState } from "react";
 import { MIN_PICK, rectOf, windowAt, type ClipKind, type FrameInfo, type PickMode, type Rect } from "./clip";
-import type { Pick } from "./take";
-import { CameraGlyph, MicGlyph } from "../shell/glyphs";
+import type { Pick, VideoInputs } from "./take";
+import { useVideoInputs } from "./VideoInputs";
+import { CameraGlyph } from "../shell/glyphs";
 import { RegionGlyph, ScreenGlyph, VideoGlyph, WindowGlyph } from "./glyphs";
 
 const MODES: Array<{ id: PickMode; name: string; key: string; glyph: React.ReactNode; hint: string }> = [
@@ -21,10 +22,7 @@ const MODES: Array<{ id: PickMode; name: string; key: string; glyph: React.React
   { id: "screen", name: "Screen", key: "S", glyph: <ScreenGlyph />, hint: "Press anywhere for the whole screen" },
 ];
 
-export interface StagePick extends Pick {
-  kind: ClipKind;
-  mic: boolean;
-}
+export type StagePick = Pick & ({ kind: "image" } | ({ kind: "video" } & VideoInputs));
 
 export function Stage({
   info,
@@ -52,7 +50,7 @@ export function Stage({
   const root = useRef<HTMLDivElement>(null);
   const [mode, setMode] = useState<PickMode>(start?.mode ?? "region");
   const [kind, setKind] = useState<ClipKind>(video ? info.kind : "image");
-  const [mic, setMic] = useState(false);
+  const inputs = useVideoInputs(kind === "video" && !inPlace);
   /** the pointer, in the screen's pixels */
   const [at, setAt] = useState<{ x: number; y: number } | null>(start?.at ?? null);
   const [pull, setPull] = useState<{ ax: number; ay: number } | null>(null);
@@ -73,13 +71,20 @@ export function Stage({
   const whole: Rect = { x: 0, y: 0, w: info.width, h: info.height };
   const under = mode === "window" && at ? windowAt(info.windows, at.x, at.y) : null;
   const lit: Rect | null = mode === "region" ? held : mode === "window" ? under : whole;
-  const take = (m: PickMode, rect: Rect, win = under) => onPick({ kind, mic: kind === "video" && mic, mode: m, rect, win: m === "window" ? win : null });
+  const take = (mode: PickMode, rect: Rect, win = under) => {
+    const pick = { mode, rect, win: mode === "window" ? win : null };
+    if (kind === "image") return onPick({ ...pick, kind });
+    if (inPlace) return;
+    const sources = inputs.take();
+    if (sources) onPick({ ...pick, kind, ...sources });
+  };
 
   useEffect(() => {
     if (inPlace) return;
     const onKey = (e: KeyboardEvent) => {
       const k = e.key.toLowerCase();
       if (e.key === "Escape") return onCancel();
+      if (e.target instanceof HTMLElement && e.target.closest("button, select, input")) return;
       if (e.key === "Enter") return take("screen", whole);
       const m = MODES.find((x) => x.key.toLowerCase() === k);
       if (m) setMode(m.id);
@@ -99,6 +104,7 @@ export function Stage({
       className={`cap-stage is-${mode}${inPlace ? " is-in-place" : ""}${pull ? " is-pulling" : ""}`}
       data-capture-stage
       onPointerMove={(e) => {
+        if (!pull && (e.target as HTMLElement).closest("[data-capture-bar]")) return setAt(null);
         const p = px(e);
         setAt(p);
         if (pull) setHeld(rectOf(pull.ax, pull.ay, p.x, p.y, info.width, info.height));
@@ -140,7 +146,7 @@ export function Stage({
       <div className="cap-bar" data-capture-bar role="toolbar" aria-label="Capture">
         <div className="cap-seg" role="radiogroup" aria-label="What to capture">
           {MODES.map((m) => (
-            <button key={m.id} type="button" role="radio" aria-checked={mode === m.id} className={mode === m.id ? "is-on" : ""} onClick={() => setMode(m.id)} data-tip={`${m.hint} (${m.key})`}>
+            <button key={m.id} type="button" role="radio" aria-label={m.name} aria-checked={mode === m.id} className={mode === m.id ? "is-on" : ""} onClick={() => setMode(m.id)} data-tip={`${m.hint} (${m.key})`}>
               {m.glyph}
               <span>{m.name}</span>
             </button>
@@ -148,23 +154,19 @@ export function Stage({
         </div>
         {video && (
           <div className="cap-seg" role="radiogroup" aria-label="Keep it as">
-            <button type="button" role="radio" aria-checked={kind === "image"} className={kind === "image" ? "is-on" : ""} onClick={() => setKind("image")} data-tip="A picture">
+            <button type="button" role="radio" aria-label="Picture" aria-checked={kind === "image"} className={kind === "image" ? "is-on" : ""} onClick={() => setKind("image")} data-tip="A picture">
               <CameraGlyph />
               <span>Picture</span>
             </button>
-            <button type="button" role="radio" aria-checked={kind === "video"} className={kind === "video" ? "is-on" : ""} onClick={() => setKind("video")} data-tip="A video, until you press Stop (V)">
+            <button type="button" role="radio" aria-label="Video" aria-checked={kind === "video"} className={kind === "video" ? "is-on" : ""} onClick={() => setKind("video")} data-tip="A video, until you press Stop (V)">
               <VideoGlyph />
               <span>Video</span>
             </button>
           </div>
         )}
-        {kind === "video" && (
-          <button type="button" className={`cap-chip${mic ? " is-on" : ""}`} aria-pressed={mic} onClick={() => setMic((v) => !v)} data-tip="Record your voice with it">
-            <MicGlyph />
-            <span>{mic ? "Voice on" : "Voice off"}</span>
-          </button>
-        )}
-        <span className="cap-hint">{MODES.find((m) => m.id === mode)!.hint}</span>
+        {kind === "video" && !inPlace && inputs.controls}
+        {kind === "video" && inPlace && <span className="cap-hint">Try video on the board below</span>}
+        {(!inPlace || kind === "image") && <span className="cap-hint">{MODES.find((m) => m.id === mode)!.hint}</span>}
         <button type="button" className="cap-chip" onClick={onCancel} data-tip="Leave with nothing taken">
           <kbd>Esc</kbd>
         </button>

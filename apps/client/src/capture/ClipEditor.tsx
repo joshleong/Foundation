@@ -237,7 +237,15 @@ export function ClipEditor({ clip, onBack }: { clip: Clip; onBack: () => void })
           {original && <MarkSurface clip={clip} src={original} tool={tool} ink={ink} onMarks={(m) => void setMarks(m)} />}
         </>
       ) : (
-        video && <video className="ce-video" src={video} controls playsInline />
+        video && (
+          <>
+            <video className="ce-video" src={video} controls playsInline />
+            <div className="ce-export">
+              <span>{clip.width} × {clip.height} · WebM</span>
+              <a className="cb-act" href={video} download={clip.name}>Download video</a>
+            </div>
+          </>
+        )
       )}
       <textarea className="ce-note" value={note} onChange={(e) => setNote(e.target.value)} placeholder="A note that travels with it" rows={3} aria-label="Note" onKeyDown={(e) => e.stopPropagation()} />
       {clip.kind === "image" && <VoiceNote clip={clip} />}
