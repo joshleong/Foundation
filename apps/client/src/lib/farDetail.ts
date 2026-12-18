@@ -11,7 +11,8 @@
  * and two numbers beside them, `--far-hk` and `--far-k`: how much larger a name is drawn to stay readable, in a
  * few coarse steps so a zoom restyles the section a handful of times, never per frame.
  */
-import { camera, onCamera } from "../state/camera";
+import { camera, onCamera, paintsScaledLayersInFull } from "../state/camera";
+import { GESTURE_GAP_MS } from "./wheel";
 
 /** drawn under this, a card's words give way to bars; it comes back a little above, so a zoom resting here doesn't flicker */
 export const FAR_WORDS = 0.5;
@@ -72,17 +73,34 @@ function mark(e: Entry, scale: number) {
   }
 }
 
+function watchScale() {
+  const defer = paintsScaledLayersInFull();
+  let scale = camera.scale;
+  let timer = 0;
+  const paint = () => {
+    for (const s of sections.values()) mark(s, scale);
+  };
+  const unsubscribe = onCamera((c) => {
+    if (scale === c.scale) return;
+    scale = c.scale;
+    if (!defer) return paint();
+    // Changing the inherited type size at every step repaints the entire section in WebKit.
+    // Let the camera move immediately, then style the labels once at the final scale.
+    clearTimeout(timer);
+    timer = window.setTimeout(paint, GESTURE_GAP_MS);
+  });
+  return () => {
+    clearTimeout(timer);
+    unsubscribe();
+  };
+}
+
 /** a section's card, while it is on the grid: marked now and as the camera moves. Returns its removal */
 export function watchFar(id: string, el: HTMLElement, fit: number): () => void {
   const e: Entry = { el, fit, far: false, farHead: false, k: 1, hk: 1 };
   sections.set(id, e);
   mark(e, camera.scale);
-  let scale = camera.scale;
-  stop ??= onCamera((c) => {
-    if (scale === c.scale) return;
-    scale = c.scale;
-    for (const s of sections.values()) mark(s, c.scale);
-  });
+  stop ??= watchScale();
   return () => {
     if (sections.get(id) !== e) return;
     sections.delete(id);
