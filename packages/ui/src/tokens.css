@@ -232,6 +232,8 @@
   --card-linger: 140ms;
   --section-header-rest: 0.9;
 
+  /* reduced motion's length for everything: not 0, so animationend and transitionend still fire */
+  --dur-none: 1ms;
   --dur-press: 80ms;
   --dur-quick: 160ms;
   --dur-pane: 280ms;
@@ -584,11 +586,14 @@ html[data-theme="room"] .window-controls:not(.f-day, .is-demo) {
   }
 }
 
+/* reduced motion: every change lands at once (still firing its end events), and nothing loops: a breathing dot,
+   a spinner or a shimmer rests on its own still style */
 @media (prefers-reduced-motion: reduce) {
   *,
   *::before,
   *::after {
-    animation-duration: 1ms !important;
-    transition-duration: 1ms !important;
+    animation-duration: var(--dur-none) !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: var(--dur-none) !important;
   }
 }
