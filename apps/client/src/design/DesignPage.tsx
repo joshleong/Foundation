@@ -4,13 +4,17 @@
  * from the real tokens so it can't drift. New UI behaviour lands here first.
  */
 
+import { MenuArrangeDemo } from "./MenuArrangeDemo";
+import { GridOffsetChoice } from "../shell/Profile";
 import { ErrorCard } from "../components/ErrorCard";
+import { JevSetup } from "../shell/JevSetup";
+import { VoiceDesk } from "../shell/VoiceDesk";
 import { CouncilTalkView } from "../shell/CouncilTalk";
 import { CouncilDialogSpecimen } from "./CouncilDialogSpecimen";
 import { VmSetupView, VmStatusView } from "../panels/LocalVm";
 import { RemotePickerView, RemoteStatusView, type Tailnet } from "../panels/RemoteDesktop";
 import { RemoteKvmsView, RemoteSetupView } from "../settings/RemoteSetupTab";
-import { ProgressiveImageDemo } from "./ProgressiveImageDemo";
+import { ProgressiveImageDemo, SPECIMEN_ART } from "./ProgressiveImageDemo";
 import { PeopleSectionView, type ServerRole, type ServerUser } from "../settings/PeopleSection";
 import { CouncilView, type CouncilSeat } from "../characters/Council";
 import { AgentInfoBody } from "../characters/AgentInfo";
@@ -42,7 +46,8 @@ import { NightOrb } from "../shell/NightOrb";
 import { InfoGlyph } from "../shell/TopBar";
 import { WindowControls } from "../shell/WindowControls";
 import { SunGlyph, MicGlyph, SearchGlyph } from "../shell/glyphs";
-import { DEFAULT_BAR, GRID_TOOLS } from "../shell/gridTools";
+import { DEFAULT_BAR } from "../shell/gridTools";
+import { ToolStrip } from "../shell/GridToolbar";
 import { CouncilGlyph } from "../characters/CouncilGlyph";
 import { TrailSpecimen } from "../trail/TrailGrid";
 import { TraceView, type TraceRun } from "../characters/RunTrace";
@@ -73,6 +78,8 @@ import type { CompanyApp, CompanyGoal, FocusItem, Goal, Mood } from "../today/mo
 import { IS_NOTICE } from "../today/Today";
 import { NoticeList, todayNotices } from "../today/TodayNotices";
 import { TodayPanel, type TodayActions, type TodayPanelData } from "../today/TodayPanel";
+import { SavedHuddlesPicker } from "../today/SavedHuddlesPicker";
+import { ActiveGridsPanel } from "../today/ActiveGrids";
 import { BellButton } from "../chat/Bell";
 import type { Notice, Seen } from "../chat/notifyLogic";
 
@@ -184,6 +191,19 @@ function TodayDemo() {
         {/* the panel's tabs (2026-12-03): Overview, then Company (a super admin sets the goals and keeps the list of
             super admins), Todos (yours, and the ones given you; a super admin assigns), My goals (each may link a note),
             Notifications, Apps. Press a tab: the actions here change nothing */}
+        <ActiveGridsPanel onRestore={async () => {}} grids={[
+          { board: "studio", name: "Heat exchangers", portal: "pnl_review", huddles: 2, devices: 3, agents: 4,
+            review: { id: "recap_demo", at: Date.now() - 600000, savedAt: Date.now() - 540000, replies: 4, cards: 2 } },
+          { board: "samples", name: "Material samples", portal: "pnl_samples", huddles: 1, devices: 1, agents: 2,
+            restore: { id: "restore_sample", pending: false },
+            previousReview: { id: "recap_earlier", at: Date.now() - 90060000, savedAt: Date.now() - 90000000, replies: 8, cards: 3 } },
+          { board: "layout", name: "Studio layout", portal: "pnl_layout", huddles: 1, devices: 1, agents: 0,
+            restore: { id: "restore_wait", pending: true } },
+        ]} />
+        <SavedHuddlesPicker openGrid={() => {}} sample={[
+          { id: "studio", name: "Heat exchangers" }, { id: "samples", name: "Material samples", parent: "studio" },
+          { id: "layout", name: "Studio layout" }, { id: "review", name: "Prototype review and field notes" },
+        ]} />
         <div data-design-today-panel>
           <TodayPanel data={SAMPLE_PANEL} actions={DEMO_ACTIONS} initialTab="today" />
         </div>
@@ -261,6 +281,7 @@ import { WAY_WORDS, wayOf } from "../shell/wireWay";
 import "../panels/tool.css";
 import { NodeSpecimens } from "./NodeSpecimens";
 import { ToolSpecimens } from "./ToolSpecimens";
+import { VisionFace } from "../panels/VisionView";
 import { PageOpeningDemo } from "./PageOpeningDemo";
 import { ChecklistDemo, ChecklistFlowDemo } from "./ChecklistDemo";
 import { ReviewSpecimens } from "./ReviewSpecimens";
@@ -302,7 +323,13 @@ import { fan } from "../lib/pickupMath";
 import type { UploadItem } from "../lib/uploads";
 import { snippetHtml } from "../lib/snippet";
 import { RuneDesign } from "../rune/RendererTab";
+import { CardBar, CardButton, CardDock, CardMore, CardRemove } from "../components/CardChrome";
+import { ExpandGlyph } from "../components/Fullscreen";
+import { AppConnection, AppTrustTip } from "../panels/AppConnection";
 import { CardChromeDemo } from "./CardChromeDemo";
+import { FormatBarDemo } from "./FormatBarDemo";
+import { CardPaperPicker } from "../settings/CardPaperPicker";
+import type { CardPaper } from "../lib/cardPaper";
 import { CadLooksDemo } from "./CadLooksDemo";
 import { MediaStackDemo } from "./MediaStackDemo";
 import { SubGridDemo } from "./SubGridDemo";
@@ -316,6 +343,7 @@ import { UploaderDemo } from "./UploaderDemo";
 import { UsabilityDemo } from "./UsabilityDemo";
 import { AgentSetupDemo } from "./AgentSetupDemo";
 import { CadFeedDemo } from "./CadFeedDemo";
+import { CaptureDemo } from "./CaptureDemo";
 import { MediaNotesDemo } from "./MediaNotesDemo";
 import { TimelineDemo } from "../timeline/TimelineDesign";
 import { TextDemo } from "./TextDemo";
@@ -342,12 +370,12 @@ export const CHAPTER_SECTIONS: Record<DesignChapter, string[]> = {
   controls: ["Controls", "Key labels", "Panels that adapt"],
   motion: ["Motion", "Effects"],
   floor: ["The floor", "Chrome on call", "Timeline", "Server switch", "Signing in an app", "Desktop updates"],
-  cards: ["Using a card", "A card's menu, pinned and minimized", "Adding files", "Progressive cached images", "Note", "Voice and video notes", "Pictures and links from elsewhere", "Writing together"],
+  cards: ["Using a card", "A card's menu, pinned and minimized", "Adding files", "Progressive cached images", "Note", "Voice and video notes", "The capture clipboard", "Pictures and links from elsewhere", "Writing together"],
   search: ["Out of search, into the hand"],
   live: ["Huddles and Slack", "The Slack board"],
   chat: ["ChatForm"],
-  machines: ["Machines"],
-  agents: ["Running a job", "The crew", "Agents in a section", "Agents in the section"],
+  machines: ["Machines", "Vision desktop"],
+  agents: ["Running a job", "The crew", "Voice control", "Agents in a section", "Agents in the section", "Agent setup"],
   council: ["The council", "Behind the grid", "Trail on the grid", "Collections", "Foundation's avatars"],
   today: ["Today and the Shiba", "Today's row, what the Shiba says, adding an agent"],
   own: ["Settings, and grids inside grids", "People on a hosted server", "What agents may send outside", "Plan board", "Release notes", "Release page", "Rune renderer", "This computer"],
@@ -846,6 +874,20 @@ function DesignSections() {
         <ToolSpecimens />
       </Section>
 
+      <Section title="Vision desktop" note="The window stays on this computer. Projects, systems and CAD reach the grid only when someone publishes a list or adds a model. These examples use sample rows and never open Vision.">
+        <div data-design-vision-native style={{ display: "flex", flexWrap: "wrap", gap: "var(--space-4)" }}>
+          {([["window", 260], ["systems", 400], ["cad", 560]] as const).map(([tab, width]) => (
+            <div key={tab} style={{ width, height: 260, background: "var(--color-raise)", borderRadius: "var(--radius-card)", boxShadow: "var(--shadow-sheet)" }}>
+              <VisionFace initial={tab} title="Vision desktop" outputs={{
+                projects: [["id", "title"], ["p1", "Workshop gantry"]],
+                systems: [["id", "title", "components", "connections"], ["s1", "Gantry drive", 6, 8], ["s2", "Dust collection", 4, 3]],
+                cad: [["id", "title", "revisionNumber", "file"], ["d1", "Guide rail", 3, "rail.step"], ["d2", "Bearing block", 1, "bearing-block.stl"]],
+              }} />
+            </div>
+          ))}
+        </div>
+      </Section>
+
       <Section title="Review films" note="A review film made by Creation, shared to a grid so the creative team works through its timed notes. The film plays in a well at 16:9 (the deepest ground, day or night); under it, the film's length as its shots, each note a tick in its status tone and the playhead. Counts of open, to fix and resolved in tabular figures. The notes in film order: a press on a note's timecode plays the film from there; its shot, its words and who left it (here, when it was left on Foundation). Its status is one of three, Open, To fix and Resolved, pressed in place, and the tone is the note's edge (warn to fix, ok resolved, plain open), never a fill behind words; who set it and when follows. The note at the playhead is lifted. At the foot, a note at the current time with the shot it falls in. A viewer sees the status as a word and no controls. Here at 680 and 380, then a viewer's.">
         <ReviewSpecimens />
       </Section>
@@ -1082,7 +1124,11 @@ function DesignSections() {
         <div className="floor-demo-caption">Side pane (its foot: the server, Settings, day and night beside you) · a session (goal, steps; its cards ringed on the grid) · search, dragged from onto the grid · the tools at the top right</div>
         {/* the bottom bar (2026-12-10): search bottom left, the tool pill in the middle, talk, ⋯ and the council bottom right */}
         <ToolbarSpecimens />
-        <div className="floor-demo-caption">The bottom bar, in three places (2026-12-10, Josh: "the bottom bar that floats can be contextually relevant to the grid"): search an icon at the bottom left (its window opens over it); the tool pill in the middle, its tools for where you are in a faint tray (far out: a new section, the whole grid, present · a section: its tools, its neuron view, fill the screen · a card: Grid or Free float, its neuron view, full screen), then the bar of what you add (a default, each person's own: right-click a tool, or ⋯ → Customise), then their favourites (☆ until they pick some); at the bottom right, talk, ⋯ (present, commands, the zoom, all agents, the bar's settings) and the council, whose "speak to all" is the Ask line now (a tap of Space opens it with the caret in it)</div>
+        <div className="floor-demo-caption">Search stays on the left. The tools in the middle follow the grid, section or card you’re using. Right-click a tool to change the bar or pick favourites. As the room narrows, More tools (+) holds what no longer fits. Voice, More and the council stay on the right.</div>
+      </Section>
+
+      <Section title="All Grids, arranged by hand and sorted" note="2026-12-15, Josh: “I also don't see the left panel all grids section as movable or re-arrangle or re-sortable by different types.” Every row of All Grids that can move shows a grip under the pointer: six dim dots in its left gutter. A grid, a kind group by its name (Grids, Presentations, Apps, Web pages) and a section under a grid (Apps, Design…) are picked up whole; what's held fades to 40 %, a pulse line with a dot at its start draws out where it lands (above or below, at its depth), and on the drop the rows spring to their places (springs.drag). A grid's middle still takes it inside. Over the first group, a quiet line says how the list is sorted (Your order, Name or Recently changed; by kind or one list) and opens a menu to change it. Sorting never rewrites your order; moving a row while sorted makes what showed your order, and says so. All of it is yours, on every device, and writes no grid.">
+        <MenuArrangeDemo />
       </Section>
 
       <Section title="Your profile" note="2026-12-04, Josh: “I can't click on my sign in account at the bottom and go to my profile to see if I have the right account, or upload a photo.” You, at the side menu's foot, are one button: your photo (or initials on your colour), your name and your email under it in dim. Pressed, the profile rises above it on the spring, raised paper on the pane radius: your photo large (press it to add or change one: PNG, JPEG, WebP or GIF; a veil says Change), your name, your email in full, and your role and the server you are on in dim. Remove photo and Sign out are plain pills. Esc or a press elsewhere closes it. A photo is yours alone to set, and everyone on the server sees it where they see your name.">
@@ -1101,6 +1147,7 @@ function DesignSections() {
                   <span className="profile-email">josh@formindustries.co</span>
                   <span className="profile-meta">Admin · on localhost:4410</span>
                 </div>
+                <GridOffsetChoice initial={photo} minutes={345} />
                 <div className="profile-actions">
                   {photo && <span className="f-pill">Remove photo</span>}
                   <span className="f-pill">Sign out</span>
@@ -1180,7 +1227,7 @@ function DesignSections() {
                 </div>
               </div>
             </div>
-            <div className="effect-label">Section at rest: its panel. The name (press to rename), its place and count; top right, Grid, Flow or Free (its mode) and the section's menu. No grey, no tools</div>
+            <div className="effect-label">At rest the line separates the section name from the work below.</div>
           </div>
           <div className="oncall-cell" data-design-section-modes>
             <div className="section-card oncall-static oncall-section" style={{ width: 800, height: 44, marginBottom: 8 }} data-chrome="rest">
@@ -1226,7 +1273,7 @@ function DesignSections() {
             <div className="effect-label">A section's mode (2026-12-14): Grid, Flow, Free, three picks in one hairline. The one in force is filled with the select colour, its glyph and word in the ink that goes on a fill, and keeps its word at every width; the other two lose theirs under 620 (the last is 360 wide)</div>
           </div>
           <div className="oncall-cell" data-design-section-flow>
-            <div className="section-card oncall-static oncall-section active is-flow" style={{ width: 800, height: 420 }} data-chrome="rest">
+            <div className="section-card oncall-static oncall-section active ctx-active is-flow" style={{ width: 800, height: 420 }} data-chrome="rest">
               <div className="section-header" style={{ height: 42 }}>
                 <span className="section-name">Reading room</span>
                 <span className="section-count">9</span>
@@ -1301,7 +1348,7 @@ function DesignSections() {
                 </div>
               </div>
             </div>
-            <div className="effect-label">Grid, a card carried in it: Lands here is the cells it will take, under it as it goes; a card no bigger than it moves straight down out of them, just clear, and a bigger one never moves (the carried card lands in the nearest cells that cover none bigger). Letting go puts it there for everyone. Both docking bands show at the section's edges, and a chip says what letting go here does</div>
+            <div className="effect-label">Grid, a card carried in it: the cells it will take are filled under its ghost as it goes, over grid lines a light runs along, all of it inside the section; a card no bigger than it moves straight down out of them, just clear, and a bigger one never moves (the carried card lands in the nearest cells that cover none bigger). Letting go puts it there for everyone. Both docking bands show at the section's edges, and a chip says what letting go here does</div>
           </div>
           {SPEC_LAYOUTS.map((s) => (
             <div className="oncall-cell" key={s.label} data-design-section-layout>
@@ -1376,7 +1423,7 @@ function DesignSections() {
 
       <Section
         title="Using a card"
-        note={`No card takes the wheel: over a live app, a map, a terminal or a list, the wheel pans the grid and ${IS_MAC ? "⌘" : "Ctrl"}-wheel always zooms it. ${IS_MAC ? "⌥" : "Alt"}-wheel scrolls through a card with more in it than fits (a small mark on the card says so until you dismiss it). ${keys("mod+click")} puts a card in use (a 2 px blue ring; it alone takes the pointer and the wheel until Esc, a click elsewhere, or a pan). Holding ${IS_MAC ? "⌘" : "Ctrl"} rings the card a click would use. ${keys("mod+enter")} or ⤢ opens it full screen: the card itself, not a copy (an app doesn't reload), under a 44 px bar with its name and the way back. A card's bar (30 px, on hover) is given room: what's in the card moves down 38 px for it and nothing else moves. Scroll bars are a 2 px light line, 1 px in from the edge, there while the pointer is on the pane or it scrolls. A resize is said by the carrier: the side or corner of the rim under the pointer takes a darker step of its tone; nothing at rest, no gleam or handle on the face. A card that would lose something (a character) asks before it's removed.`}
+        note={`No card takes the wheel: over a live app, a map, a terminal or a list, the wheel pans the grid and ${IS_MAC ? "⌘" : "Ctrl"}-wheel always zooms it. ${IS_MAC ? "⌥" : "Alt"}-wheel scrolls through a card with more in it than fits (a small mark on the card says so until you dismiss it). ${keys("mod+click")} puts a card in use (a 2 px blue ring; it alone takes the pointer and the wheel until Esc, a click elsewhere, or a pan). Holding ${IS_MAC ? "⌘" : "Ctrl"} rings the card a click would use. ${keys("mod+enter")} or ⤢ opens it full screen: the card itself, not a copy (an app doesn't reload), under a 44 px bar with its name and the way back. A card keeps 36 px at the top for its controls. File tools use one 40 px row at the bottom. Both fade in without moving the content or covering nearby cards. Scroll bars are a 2 px light line, 1 px in from the edge, there while the pointer is on the pane or it scrolls. A resize is said by the carrier: the side or corner of the rim under the pointer takes a darker step of its tone; nothing at rest, no gleam or handle on the face. A card that would lose something (a character) asks before it's removed.`}
       >
         <div className="adapt-row">
           <div className="oncall-cell">
@@ -1396,11 +1443,26 @@ function DesignSections() {
             <div className="effect-label">At rest: the pointer on it shows how to use it; the wheel still pans</div>
           </div>
           <div className="oncall-cell" data-design-save-app>
-            <div style={{ display: "flex", gap: 12, alignItems: "center", height: 30 }}>
-              <button type="button" className="icon-btn panel-chip is-save">Save</button>
-              <button type="button" className="icon-btn panel-chip is-save is-asked">Trust 127.0.0.1:4460?</button>
-            </div>
-            <div className="effect-label">An app nobody saved: Save on its bar, then the question it asks. The second press is trust: the app keeps its own sign-in, and the grid sends it what its wires bring. Nothing shows once saved, or to a viewer</div>
+            {[
+              { state: "save" as const, inputs: ["reorder at"] },
+              { state: "trust" as const, origin: "https://stock-count.warehouse.inventory.example:8443" },
+              { state: "saved" as const, wires: 2 },
+            ].map((connection) => (
+              <div key={connection.state}>
+                <div className="frame-anchor bar-rise is-hover oncall-static" style={{ width: 400 }}>
+                  <div className="frame-card panel-card kind-app">
+                    <CardBar title="Stock count">
+                      <AppConnection {...connection} />
+                      <CardButton label="Full screen"><ExpandGlyph /></CardButton>
+                      <CardMore />
+                      <CardRemove />
+                    </CardBar>
+                  </div>
+                </div>
+                {connection.state === "trust" && <AppTrustTip origin={connection.origin} />}
+              </div>
+            ))}
+            <div className="effect-label">Stock count can send rows to a table. To receive the reorder level, save the app and confirm the host. Open the wire count to inspect both connections.</div>
           </div>
           <div className="oncall-cell">
             <div className="frame-card live-specimen" style={{ width: 360, height: 220, position: "relative" }}>
@@ -1432,7 +1494,7 @@ function DesignSections() {
         <PointerDemo />
       </Section>
 
-      <Section title="Adding files" note={`Drop files or whole folders on a section, paste onto the board (${keys("mod+V")}: they land where the pointer is), or pick them (${keys("mod+U")}). A folder comes in as a group, in path order, under a note that names it. Every upload goes through one glass tray at the bottom right: how many and how much in its head, a 3 px meter (blue while sending, green when everything landed, red when something didn't), then a row per file (its folder in dim, a percentage while it goes, ✓ when it's there). Three go at a time. It folds to its head, and goes by itself a beat after the last one lands. A failure keeps it open with Retry; its card waits until Retry or Close. Documents (PDF, Word, PowerPoint, Excel, OpenDocument) are searchable by what's inside them a moment after they land, and a result shows the words that matched.`}>
+      <Section title="Adding files" note={`Drop files or whole folders on a section, paste onto the board (${keys("mod+V")}: they land where the pointer is), or pick them (${keys("mod+U")}). A folder comes in as a group, in path order, under a note that names it. Each section keeps its own uploads. Pictures start folded to three small previews. Expand for names, sizes and progress. Three go at a time. It folds to its head, and goes by itself a beat after the last one lands. A failure keeps it open with Retry; its card waits until Retry or Close. Documents (PDF, Word, PowerPoint, Excel, OpenDocument) are searchable by what's inside them a moment after they land, and a result shows the words that matched.`}>
         <UploadsDemo />
       </Section>
       <Section
@@ -1811,6 +1873,17 @@ function DesignSections() {
         <CrewDemo />
       </Section>
 
+      <Section title="Voice control" note="Preview one spoken or typed step before applying it. Local rules work immediately. The Jev guide explains where to get a key, how it is stored and what a sample sends.">
+        <div className="voice-specimens">
+          <div className="f-day"><VoiceDesk /></div>
+          <div className="f-night"><VoiceDesk /></div>
+        </div>
+        <div className="voice-specimens" data-jev-demo>
+          <div className="f-day"><div className="voice-desk"><JevSetup /></div></div>
+          <div className="f-night"><div className="voice-desk"><JevSetup /></div></div>
+        </div>
+      </Section>
+
       <Section title="Agents in a section" note="Every section has an agent group: a paper tab that stands right above it, on its top edge, while the pointer is on the section, or always once it's pinned (the pin turns violet; a pin is this device's own). A face is an agent's initial on its own crew colour, with a ring that breathes while it works; done, it keeps its colour and sets back, with no ring; stopped is amber. The tab is drawn at screen size at any zoom, and when its section fills the view it comes down with the view instead of hiding under the top bar. A free agent that comes into the section joins the group on a spring, and leaves it when it moves on. A lead and the helpers it called in stand shoulder to shoulder and the tab says working together; separate asks stand apart and it counts the teams. Press a face to follow that agent. The last button opens the agents pane on the right, where search goes: every agent by the section it's in, what it's doing and the ask it's on, with each team held by a rule in its lead's colour. The section it was opened from comes first, in violet. At the pane's foot, this computer's agents: Foundation's own T3 instance, off until a person presses Start T3 (it's a third-party program). Running, each agent T3 has is a face with how it stands (an ok dot and its plan, amber for needs sign-in, set back on the panel well when it isn't installed) and the threads it's working on under a rule in its colour; the ones turned off in T3 are one dim line. The agents stand in two groups under small caps: In the cloud (what you ask goes to a service, on a plan or a key) and On this computer (a local model server: no key, nothing leaves it). Ask on a ready agent opens a composer on paper, ringed violet while it has focus: the model, a note that it runs supervised and on what, and Ask in violet, because an agent will act; the agent then joins the section's group under its own name. Its threads carry Open (T3's own page, for approvals and the transcript) and Stop. An admin adds Kimi or DeepSeek with a form on paper: which, and where it runs (two segmented controls), then the key (cloud only), the model and the address, with a line that says what a local model server answered.">
         <SectionCrewDemo />
       </Section>
@@ -1819,11 +1892,11 @@ function DesignSections() {
         <SectionAgentsDemo />
       </Section>
 
-      <Section title="Agent setup" note="Adding an agent starts with its kind, on a two-column grid of tiles: a mark, a name, one line of about five words and how it stands (2026-12-09). A kind's own page says in one sentence where it runs and who pays, and leads through its steps on an index (Way, Connect, Model, Character, Name): one step at a time, Back and Next in one place, Other ways under the main path, and errors, warnings and next steps as guide cards with a drawing that acts the step out. Claude has exactly three ways, run by Foundation itself: Claude account on this computer (the server starts Claude Code on the sign-in this computer already has; not a connection to a Claude Code window you have open), API key (straight to Anthropic, on the key's credits) and Federated identity (the organization's sign-in; the server's reason, and a stub says it's a stub, when it isn't set up). A T3 session is the other kind: T3 Code runs Claude, ChatGPT, Gemini, Kimi, DeepSeek or a local model, on whatever that agent is signed in to in T3. Each way shows how it stands: a dot (ok, warn, none) and the server's words. The key is a password field that is emptied the moment it is sent; stored, it is ••••last4 in the code face with Replace and Forget…, which asks in place on a bad-tinted well. The model is a list newest first, the newest marked Latest, with a dim line saying whether it is live from Anthropic or built in. A Claude Code you run yourself is an MCP client acting as you: Create a token, and the ready-to-paste command appears once, with Copy. Keys and tokens are a person's, so nothing here is violet. At 260, 400 and 560 px.">
+      <Section title="Agent setup" note="Review a ready assistant or choose one from the grid. Jev opens the voice guide separately. Each tile shows a mark, a name, one line of about five words and how it stands (2026-12-09). A kind's own page says in one sentence where it runs and who pays, and leads through its steps on an index (Way, Connect, Model, Character, Name): one step at a time, Back and Next in one place, Other ways under the main path, and errors, warnings and next steps as guide cards with a drawing that acts the step out. Claude has exactly three ways, run by Foundation itself: Claude account on this computer (the server starts Claude Code on the sign-in this computer already has; not a connection to a Claude Code window you have open), API key (straight to Anthropic, on the key's credits) and Federated identity (the organization's sign-in; the server's reason, and a stub says it's a stub, when it isn't set up). A T3 session is the other kind: T3 Code runs Claude, ChatGPT, Gemini, Kimi, DeepSeek or a local model, on whatever that agent is signed in to in T3. Each way shows how it stands: a dot (ok, warn, none) and the server's words. The key is a password field that is emptied the moment it is sent; stored, it is ••••last4 in the code face with Replace and Forget…, which asks in place on a bad-tinted well. The model is a list newest first, the newest marked Latest, with a dim line saying whether it is live from Anthropic or built in. A Claude Code you run yourself is an MCP client acting as you: Create a token, and the ready-to-paste command appears once, with Copy. Keys and tokens are a person's, so nothing here is violet. At 260, 400 and 560 px.">
         <AgentSetupDemo />
       </Section>
 
-      <Section title="The council" note="The agents that belong to a section, or to the whole grid, as characters standing on an edge, no panel (2026-11-24 pass). Each seat is as wide as its figure needs at 190 tall (a mesh avatar's picture is 896 × 1200, a 3D figure's frame 0.72, a still its own proportions): cut only at the edge it stands behind, never at the sides; six shrink evenly to fit the paper. Over each head, one opaque bar on raised paper with a hairline and the lift shadow: the model's mark, the name in full, a cloud or a computer, and a state dot (ok; breathing in the agent's colour at work; a pulled plug in red when it can't be reached). At work the same bar ringed in its colour says what it's doing behind three beating dots, a light running along its foot, with Follow, and Open and Stop for the one who asked. Beside the head, the run card: a chip with dots from the moment you send (Starting), then the plan (the goal, the steps, the active one breathing, done ones ticked) and the latest reasoning in dim italics; done is a ✓ chip for 2.4 s. Over each head, the bar stands at the figure's top-left corner. Pressing an agent at rest opens its pill into the line to it (the clip grows from the pill's outline on the spring, its mark staying put), opaque paper in any room, and opens its pane, where the same card shows in full. Beside the agents, one silhouette asleep (closed eyes, breathing), and peeking from behind it a small one with the ＋ that adds an agent">
+      <Section title="The council" note="Each name sits above its portrait. A working agent shows its thoughts above the name and its controls beside it. Press a portrait to speak to one agent, or the speaker on the right to raise the group onto a shared input. The small sleeping figure adds another agent.">
         <CouncilDemo />
         <CharacterStudioDemo />
       </Section>
@@ -1870,6 +1943,10 @@ function DesignSections() {
         <NoteDemo />
       </Section>
 
+      <Section title="Formatting, folded" note="2026-12-15, Josh: “please provide notes some level of top level formatting options for the notes, as well as the tables, you can make that menu collapsible to maintain the minimal look of the interface.” A note and a table keep their formatting folded to one button on their bar (Aa, beside the card's other view toggles). Pressed, it stays open for that person on every note and table and every device until pressed again: a note's row slides down out of its foot while it is written in, a table's while cells are picked, both on the carrier (Card chrome 3, 11). Folded, nothing shows under the card; ⌘B and ⌘I (and ⌘U in a note) still format, and a note's right-click menu still has every mark. A note's formatting is its markdown; a table's is its cells' look (cellFormat): bold, italic, the words' colour and the fill in the marks' five tones, left, centre or right, how a number shows (as typed, number, currency, percent, date), wrap, and a box round the cell. The words in a cell never change.">
+        <FormatBarDemo />
+      </Section>
+
       <Section title="Text" note={`2026-12-04 (components/TextView.tsx): one line set large, for showing, as a slide's text box rather than a note. Added from a section's tools (T) or ${keys("mod+K")} Add text; the maker's caret goes in. It stands on the section's own paper: no fill, edge or shadow by default; under the pointer, while it's written in and while it's carried, a dashed hairline (line-strong) shows its box, and its corner comes in 40 px above it so it never covers the words: ☺ an emoji at the caret (the chat picker; an emoji is one letter to every effect), ✦ the effect, ▭ paper (raised paper, the hairline, the sheet's shadow). Display face, 600, -0.02em, 1.2 line; 48 px when new; pulling its corner or an edge scales the type (12 to 480 px) and the box follows the words, never wrapping. Effects run on transform and opacity alone: the letters' (wave, rise, shimmer, typewriter) and particles on a canvas past the words (sparkle, embers, confetti), coloured from tokens, shying from the pointer and bouncing off the section's other cards, running only on screen and not at all for less motion. Two people write in it at once; it isn't listed in Notes, and an agent reading it is told it's text.`}>
         <TextDemo />
       </Section>
@@ -1880,6 +1957,10 @@ function DesignSections() {
 
       <Section title="Voice and video notes" note={`2026-11-25, Josh: "where you can leave a short video note for someone to play back." A section's microphone (its tools, next to the note), its right-click menu and ${keys("mod+K")} (Voice note, Video note) open the recorder: raised paper off the section's top-right, drawn on the screen, 300 wide. Voice or Video, then Record: the microphone (and camera) opens only then, and every track stops when the recording stops, is discarded or the recorder closes. While it records, the state colour (red by day, orange at night) breathes on a dot, a meter or the mirrored camera shows it's live, the time counts up in tabular figures to the cap (5 minutes of voice, 2 of video), and the last ten seconds count down in the waiting colour. Review: play it back, Leave it here (the one blue action), Record again, Discard. It uploads, then the card is put down whole (never a placeholder). An upload that fails keeps the clip, with Try again; closing over a clip asks first. A viewer has no microphone. A voice note is a player on paper, 320 × 100 (240 to 560 wide; its height is its own): play, the wave from its 48 steps with what's played in ink (press or drag to go there; arrows step 5 s), elapsed / total, who and when, and 1× · 1.5× · 2×. A video note is the clip at its own shape (320 on its long side) over its first frame, a round play button, who / when / how long under it; it never plays by itself and plays with its sound, in place or full screen. Both are picked up anywhere, and ask before they go: the clip stays in the archive.`}>
         <MediaNotesDemo />
+      </Section>
+
+      <Section title="The capture clipboard" note={`2026-12-17, Josh: "a better version of the screen snapshot tool I use every time to reticle select a portion of the screen, save the screenshot to my desktop, and then upload it". A press of the top bar's Clipboard tool, the tray's New capture, or Win+Shift+S once a person has made that Foundation's, holds the screen still under one dim sheet. A bar of glass at its top chooses Region (a reticle of two hairlines, then the pull), Window (the one under the pointer is lit and named) or Screen, and Picture or Video; the pick is at full light with a hairline and its size in tabular figures. Esc leaves with nothing taken. The capture lands on the board, newest first, and in the Screenshots folder: a picture at its own shape on panel paper, with what it shows and its size under it, and small tags for a video's length, a voice note and its marks. Pressed, it opens: a pen, an arrow, a box and words in six fixed inks that read on any screenshot, Undo, a note, and Talk over it (the microphone opens only on that press). Pulled off the board it goes faint where it was and travels as files: the picture with its marks drawn in, the voice note, and a notes file with the words and what the capture is.`}>
+        <CaptureDemo />
       </Section>
 
       <Section title="Pictures and links from elsewhere" note="Text an agent, a tool, Slack, a README or another app wrote is drawn as markdown, and what it points at stays put until a person chooses. A picture from any address but Foundation's own files (or one written into the text) is a dashed pill on raised paper: Image from and its host in ink, and Load image, which loads that one picture, this time; nothing is remembered. A link says where it really goes: its host in code type, dim 11, beside the words (unless the words already name it), and it opens in a new tab that can't reach back. Only web addresses become links.">
@@ -2449,28 +2530,21 @@ function NoteDemo() {
       )}
     </div>
   );
-  /** a note with its bar showing (risen above the card, 2026-11-25): which of its two buttons is on */
+  /** a note with its bar showing: which of its two buttons is on */
   const barred = (on: "markdown" | "bare", body: React.ReactNode, size = "m") => (
     <div className="frame-anchor chrome-bar bar-rise oncall-static is-hover" style={{ width: 400, marginTop: "var(--space-6)" }}>
-      <div className={`frame-card note-card${on === "bare" ? " is-bare" : ""}`}>
-        <div className="frame-header">
-          <div className="grip mini">
-            <span />
-            <span />
-          </div>
-          <span className="frame-title">Launch plan</span>
-          <div className="header-actions">
-            <span className={`icon-btn note-bare-btn${on === "bare" ? " is-on" : ""}`}>
-              <BareGlyph off={on === "bare"} />
-            </span>
-            <span className={`icon-btn note-md-btn${on === "markdown" ? " is-on" : ""}`}>
-              <MarkdownGlyph />
-            </span>
-            <span className="icon-btn">⛶</span>
-            <span className="icon-btn">⌗</span>
-            <span className="icon-btn">✕</span>
-          </div>
-        </div>
+      <div className={`frame-card note-card ctx-active${on === "bare" ? " is-bare" : ""}`}>
+        <CardBar title="Launch plan">
+          <CardButton className={`note-bare-btn${on === "bare" ? " is-on" : ""}`} label="Paper">
+            <BareGlyph off={on === "bare"} />
+          </CardButton>
+          <CardButton className={`note-md-btn${on === "markdown" ? " is-on" : ""}`} label="Markdown">
+            <MarkdownGlyph />
+          </CardButton>
+          <CardButton label="Full screen"><ExpandGlyph /></CardButton>
+          <CardDock />
+          <CardRemove />
+        </CardBar>
         <div className="frame-body note-body">
           <div className="note-inner card-fill" style={{ ["--h" as string]: "300px" }} data-size={size}>
             {body}
@@ -2584,16 +2658,11 @@ function NotePagesDemo() {
       </div>
       <div className="oncall-cell">
         <div className="frame-card note-card is-page oncall-static" style={{ position: "relative", width: 360 }}>
-          <div className="frame-header">
-            <span className="frame-title">Rotor plan</span>
-            <div className="header-actions">
-              <span className="icon-btn note-open-btn">
-                <PageGlyph />
-              </span>
-              <span className="icon-btn">⛶</span>
-              <span className="icon-btn">✕</span>
-            </div>
-          </div>
+          <CardBar title="Rotor plan" grip={false}>
+            <CardButton className="note-open-btn" label="Open the page"><PageGlyph /></CardButton>
+            <CardButton label="Full screen"><ExpandGlyph /></CardButton>
+            <CardRemove />
+          </CardBar>
           <div className="note-inner" style={{ height: 160 }}>
             <div className="note-rendered rich-text" dangerouslySetInnerHTML={{ __html: renderNote("- [x] Balance the rotor\n- [ ] Ask Acme for a quote\n\n> [!NOTE] The same note as the page: edit it here or there.").replace(/>\n</g, "><") }} />
           </div>
@@ -3047,6 +3116,7 @@ function TodayPartsDemo() {
 /** Settings' rows, a grid that stands for a child grid, and the provider beads */
 function SettingsDemo() {
   const [scheme, setScheme] = useState("system");
+  const [paper, setPaper] = useState<CardPaper>("grey");
   const [use, setUse] = useState("ask");
   return (
     <div className="design-settings" data-design-settings>
@@ -3064,6 +3134,9 @@ function SettingsDemo() {
               onChange={setScheme}
             />
           </Row>
+        </Group>
+        <Group title="Cards" note="Preview paper and ink in this light.">
+          <CardPaperPicker value={paper} select={setPaper} />
         </Group>
         <Group title="Agents on this computer" note="Nothing that runs code or spends money starts without a person.">
           <Row name="Using a machine's desktop" detail="An agent can drive a machine's desktop only after you allow it on that machine's card.">
@@ -3138,7 +3211,12 @@ function CouncilDemo() {
   return (
     <div data-design-council style={{ display: "flow-root" }}>
       <div data-design-council-main style={{ display: "flow-root" }}>
-        <CouncilView title="Supply" kind="section" seats={seats} ghost={others[3]} canAsk onSay={() => {}} onAdd={() => {}} onAbout={() => {}} onPanel={() => {}} onClose={() => {}} inline />
+        <CouncilView title="Supply" kind="section" seats={seats} ghost={others[3]} canAsk onSay={() => {}} onAdd={() => {}} onAbout={() => {}} onPanel={() => {}} onClose={() => {}} inline box="open" />
+      </div>
+      {/* 2026-12-15 (Josh): quiet glass over the grid, the tag right above the head, the box folded to the council's mark until pressed */}
+      <div className="f-eyebrow update-demo-label">Over the grid: every piece is quiet glass (the paper half through, blurred, a glass edge), so the work under it still shows and the council doesn't take the eye. Each tag stands centred right above its head, its thoughts over it; where a bar, a pane or the window's edge is in the way the whole head steps clear. The box is the council's mark until pressed (kept per window); open, it says what the council is (ⓘ), opens the conversation, speaks to all, closes</div>
+      <div className="design-council-over" data-design-council-box style={{ display: "flow-root" }}>
+        <CouncilView title="Supply" kind="section" seats={seats.slice(0, 3)} ghost={others[3]} canAsk onSay={() => {}} onAdd={() => {}} onAbout={() => {}} onPanel={() => {}} onClose={() => {}} inline box="about" />
       </div>
       {/* 2026-12-10 (Josh): two agents working together face each other, their thoughts one conversation between them */}
       {/* the step's act, from the tool: an eye and a thinking figure for a read, a pen and a working one for a write (2026-12-04) */}
@@ -3773,6 +3851,15 @@ const NET_STATES: Array<{ label: string; props: Partial<ServerSwitchViewProps> }
   },
   { label: "Use another server, unfolded", props: { info: INFO_BASE, network: NET_BASE, optionsOpen: true, now: NET_NOW } },
   {
+    label: "On the team's shared server (Vercel: grids and ChatForm; what it leaves out, in its own words)",
+    props: {
+      info: { ...INFO_BASE, kind: "hosted", you: "elsewhere", secure: true, version: "0.1.0", address: "https://foundation-chatserver.vercel.app", data: undefined, startedAt: undefined, network: undefined, canManage: false, people: 4, limits: "This server shares Grids, live Huddles, saved reviews, Council seats, files (4 MB each) and ChatForm. A local companion runs invited Council members. Grid edits have a shared timeline. Search and machines need a full Foundation server." },
+      current: "https://foundation-chatserver.vercel.app",
+      network: NET_BASE,
+      now: NET_NOW,
+    },
+  },
+  {
     label: "The server runs older code than this app: it says so, with Restart (started here)",
     props: { info: { ...INFO_BASE, build: "v0.3.12-2-g4f0c2a91" }, network: NET_BASE, now: NET_NOW, desktop: true, localListening: true, localOurs: true, local: "running", onRestart: () => {} },
   },
@@ -3814,8 +3901,8 @@ function ServerSwitchDemo() {
 
 const MB = 1024 * 1024;
 const TRAY_SENDING: UploadItem[] = [
-  { id: 1, name: "front.png", path: "Renders/front.png", size: 2.4 * MB, loaded: 2.4 * MB, state: "done" },
-  { id: 2, name: "side.png", path: "Renders/side.png", size: 2.1 * MB, loaded: 1.3 * MB, state: "sending" },
+  { id: 1, name: "front.png", preview: SPECIMEN_ART, path: "Renders/front.png", size: 2.4 * MB, loaded: 2.4 * MB, state: "done" },
+  { id: 2, name: "side.png", preview: SPECIMEN_ART, path: "Renders/side.png", size: 2.1 * MB, loaded: 1.3 * MB, state: "sending" },
   { id: 3, name: "shroud-rev-c.step", path: "Renders/CAD/shroud-rev-c.step", size: 18 * MB, loaded: 4 * MB, state: "sending" },
   { id: 4, name: "test-log.xlsx", path: "Renders/test-log.xlsx", size: 220 * 1024, loaded: 0, state: "waiting" },
   { id: 5, name: "intake-spec.pdf", path: "Renders/intake-spec.pdf", size: 1.1 * MB, loaded: 0, state: "waiting" },
@@ -4217,15 +4304,8 @@ function ToolbarSpecimens() {
     { name: "a section", tools: [["≡", "The section's tools"], ["⌬", "Neuron view"], ["⤢", "Fill the screen with it"]] },
     { name: "a card", tools: [["✥", "Free float"], ["⌬", "Neuron view"], ["⤢", "Full screen"]] },
   ];
-  const btn = (g: string, label: string) => (
-    <span key={label} className="tool-btn" aria-label={label} data-tip={label}>
-      <span className="tool-glyph" aria-hidden>
-        {g}
-      </span>
-    </span>
-  );
   return (
-    <div className="design-hud" data-design-hud style={{ display: "grid", gap: 12 }}>
+    <div className="design-hud" data-design-hud>
       {places.map((pl, i) => (
         <div key={pl.name} className="hud" style={{ position: "relative", inset: "auto", left: 0, right: 0 }} data-design-place={pl.name}>
           <div className="hud-left">
@@ -4233,15 +4313,12 @@ function ToolbarSpecimens() {
               <SearchGlyph size={16} />
             </span>
           </div>
-          <div className="tool-pill f-glass">
-            <div className="tool-run is-place">
-              <div className="tool-run-in">{pl.tools.map(([g, l]) => btn(g, l))}</div>
-            </div>
-            <span className="tool-sep" />
-            <div className="tool-run is-bar">{DEFAULT_BAR.map((id) => btn(GRID_TOOLS[id].glyph, GRID_TOOLS[id].label))}</div>
-            <span className="tool-sep" />
-            <div className="tool-run is-favs">{i === 2 ? [btn(GRID_TOOLS.table.glyph, "Table"), btn(GRID_TOOLS.voice.glyph, "Voice note")] : <span className="tool-btn is-empty"><span className="tool-glyph">☆</span></span>}</div>
-          </div>
+          <ToolStrip
+            place={pl.name}
+            here={pl.tools.map(([glyph, label]) => ({ id: label, label, glyph, run: () => {} }))}
+            bar={DEFAULT_BAR}
+            favs={i === 2 ? ["table", "voice"] : []}
+          />
           <div className="hud-right">
             <span className="hud-talk f-glass">
               <MicGlyph size={15} />

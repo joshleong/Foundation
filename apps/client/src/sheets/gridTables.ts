@@ -7,6 +7,7 @@
  */
 
 import { useEffect, useSyncExternalStore } from "react";
+import { useFullGridServer } from "../lib/capabilities";
 import { api } from "../lib/api";
 import { toGrid } from "../lib/openPlace";
 import { setUi } from "../state/ui";
@@ -26,6 +27,7 @@ export interface GridTable {
   bornAt: number;
 }
 
+const EMPTY: Record<string, GridTable[]> = {};
 const KEY = "foundation-grid-tables";
 let byGrid: Record<string, GridTable[]> = (() => {
   try {
@@ -50,8 +52,9 @@ export async function loadGridTables() {
 
 /** every grid's tables; reading them again while `live` (Tables is open) */
 export function useGridTables(live: boolean): Record<string, GridTable[]> {
+  const full = useFullGridServer();
   useEffect(() => {
-    if (!live) return;
+    if (!live || !full) return;
     void loadGridTables();
     const again = () => void loadGridTables();
     const t = setInterval(again, 20_000);
@@ -62,13 +65,13 @@ export function useGridTables(live: boolean): Record<string, GridTable[]> {
       window.removeEventListener("foundation:boards", again);
       window.removeEventListener("focus", again);
     };
-  }, [live]);
+  }, [full, live]);
   return useSyncExternalStore(
     (f) => {
       subs.add(f);
       return () => subs.delete(f);
     },
-    () => byGrid,
+    () => full ? byGrid : EMPTY,
   );
 }
 

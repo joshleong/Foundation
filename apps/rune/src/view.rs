@@ -15,7 +15,7 @@ use pulldown_cmark::{Event as MdEvent, HeadingLevel, Options, Parser, Tag, TagEn
 use rune_kit::markdown::{Markdown, MarkdownStyle};
 
 use crate::bridge::{Event, emit};
-use crate::paper::{MARK_DOTS, MARK_PAPER};
+use crate::paper::MARK_PAPER;
 use crate::scene::{Card, DropTarget, Empty, Kind, Rgba, Scene, Section, Tokens, Tool, color, tint};
 
 // DESIGN.md §4: radii, nothing in between
@@ -422,12 +422,11 @@ fn section(s: &Section, b: &Board) -> El {
 
     let id = s.id.clone();
     let mut card = el().key(format!("sec-{}", s.id)).absolute(s.x + dx, s.y + dy).size(s.w, s.h).radius(R_PANE).hover_group()
-        .fill(tint(t.raise, 72.0))
+        // App.css .section-card: solid paper keeps the grid's dots outside the section.
+        .fill(color(std::array::from_fn(|i| t.raise[i] * 0.72 + t.void[i] * 0.28)))
         .border(1.0, color(if s.active { t.dim } else { t.line_strong }))
         .shadow(1.0, 2.0, tint(t.frost, lift.0))
         .shadow(lift.2, lift.3, tint(t.frost, lift.1))
-        // App.css .section-body: the body's own dots, 28 px apart, frost at 13 %
-        .child(effect(MARK_DOTS).key("dots").absolute(0.0, SECTION_HEADER).size(s.w, (s.h - SECTION_HEADER).max(0.0)).effect_data([t.frost[0], t.frost[1], t.frost[2], t.frost[3] * 0.13]).inert())
         .child(header)
         .on_press_tx(move |b: &mut Board, _: &mut Tx| {
             b.end_edit();

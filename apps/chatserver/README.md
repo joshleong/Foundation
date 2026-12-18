@@ -3,8 +3,7 @@
 Josh, 2026-11-21: *"Host it on vercel for now. build a rust based server there."* This is ChatForm's server until it
 moves to HyperForm: accounts, channels, direct messages, messages and threads, files in messages, link previews,
 reactions, pins, read marks, search, the mentions list, who is on which grid, and the live socket, on Postgres. Its
-routes and JSON are the Node server's (`apps/server/src/chat.ts`), so ChatForm's client can talk to either. Grids,
-agents, huddle history, bridges and the Slack import stay on Foundation's own server.
+routes and JSON are the Node server's (`apps/server/src/chat.ts`), so ChatForm's client can talk to either. Shared Grids, live Huddles, posted Council seats and explicitly saved reviews run here. Media goes between devices. The desktop runs the local model. Bridges and Slack import stay on Foundation's own server.
 
 ## Joining a Foundation meeting
 
@@ -13,6 +12,12 @@ The desktop app uses the signed-in ChatForm account to host a link. `GET /api/me
 The host presses Admit to negotiate a WebRTC data channel. The two browsers exchange offers, answers and ICE candidates through transient notifications. No ChatForm messages or database rows store them. The guest leaves the chat socket after connection. The data channel carries live huddle signals, typed notes and agent speech. Cameras and microphones use the room's direct mesh. No grid files, old lines or recording endpoints go to the guest. Leaving the host closes the guest connection.
 
 Run `node apps/chatserver/tests/meeting.mjs` from the repository root with disposable loopback servers. Run ChatForm on 26555 with dev login, the @normal.dev allowlist and http://localhost:1437 allowed in CORS. Run Foundation with its client on 1437, dev login and `FOUNDATION_TEST_CHAT_ORIGIN=http://localhost:26555`. This override is for loopback with development login only.
+
+## Keeping a Huddle live during releases
+
+Desktop releases continue on every push to `main`. For this repository’s production ChatForm project, `ignore-build.mjs` checks the entire diff from [the previous successful deployment](https://vercel.com/docs/environment-variables/system-environment-variables#vercel_git_previous_sha). When the only changes are desktop files, local review or voice scripts, docs or server tests, the [Vercel ignore command](https://vercel.com/docs/project-configuration/vercel-json#ignorecommand) returns zero to keep the live server. Server code, settings in Git, unknown paths, unavailable history and a repeat deploy of the same commit all build. Previews keep their existing database guard. Test with `node --test apps/chatserver/tests/ignore-build.test.mjs` from the repository root.
+
+A new Vercel worker waits up to two seconds for its Postgres listener before publishing a Huddle seat or replacing the previous socket. The client can retry a 1013 close. The worker checks access again after waiting. Local servers keep their single-process fallback. The first worker for each version of the SQL schema records its digest in `chat_schema_migrations` in the same transaction as the schema changes. Later workers skip the table changes. See the [startup checks](../../docs/evidence/2026-12-16_huddle-startup/).
 
 ## What it is
 
@@ -27,6 +32,10 @@ browsers / the Foundation app ──▶ https://<project>.vercel.app   (vercel.j
                                         └─ uploaded files' bytes too (a function has no disk)
 ```
 
+- **Grids** (2026-12-14): the same server keeps and syncs grids, so the app can use it as its Foundation server
+  for shared work. Routes, the socket, the rules it keeps, where to plug in and what it leaves out are in
+  [`docs/shared-grids.md`](../../docs/shared-grids.md). Code: `src/grids.rs`; tests: `tests/grids.rs`,
+  `tests/grids.mjs`. See [Grid meetings](../../docs/grid-meetings.md) for the shared Huddle flow.
 - **A socket lives on one instance and closes at the function's time limit** (300 s on Hobby; up to 800 s on Pro,
   set by `maxDuration`). ChatForm's client reconnects and catches up, as after any drop.
 - **Live across instances** goes through Postgres `LISTEN/NOTIFY` on a direct connection (`DATABASE_URL_UNPOOLED`;
@@ -62,13 +71,36 @@ I can't sign in to Vercel, Google or Neon for you; these are the steps, about fi
    | `CHATFORM_TRUSTED_CLIENT_IDS` | optional: the Google client id(s) of Foundation's own sign-in, comma-separated, so being signed in to Foundation signs ChatForm in (see *The sign-in exchange*) |
    | `CHATFORM_PREVIEWS` | optional: `0` turns link previews off |
 
-5. **Deploy** (a push to `main`, or *Redeploy*). Open `https://<project>.vercel.app/api/health`: `"database": true`
+5. **Deploy** using a server change on `main` or *Redeploy* on the active server build for environment changes. Open `https://<project>.vercel.app/api/health`: `"database": true`
    and `"listening": true` mean it's up. Then `https://<project>.vercel.app` → *Sign in with Google*.
 
 6. **Point the app at it.** In Foundation: *Settings → General → ChatForm's server* → the address → **Use**. The window
    reloads; open ChatForm and press *Sign in with Google*. The app shows a code, Google opens in the browser, and the
    server's page shows the same code and asks *This is me*. (A build can name the server for everyone with
    `VITE_CHATFORM_SERVER`.)
+
+## Approve a Google account
+
+Sign in to the shared server as an admin and choose **Manage sign-in access** on its home page
+(`/admin/access`). Enter one email address and choose **Approve**. Google must verify that exact address
+when the person signs in. New accounts join as members. They can edit open grids and participate in
+open channels. Restricted grids, private conversations and staff meetings keep their own access checks.
+No invitation is sent. Choose **Revoke** and confirm to end the account's sessions across devices.
+
+Domain rules and configured accounts stay in `CHATFORM_ALLOWLIST`. Configure admins with
+`CHATFORM_ADMIN_EMAILS` and include their address or domain in `CHATFORM_ALLOWLIST` too. A member added
+to the admin list becomes an admin on their next sign-in. Individual approval never grants an admin role
+or enables local email-only login.
+
+An admin session can read `GET /api/admin/access` for the list of individually approved addresses
+(`{"emails":[...]}`). `POST /api/admin/access` accepts `{"action":"approve","email":"guest@example.org","request_id":"..."}`
+or `"action":"revoke"` with `"confirm":true`. Reuse a request ID only to retry the same decision.
+Postgres retains the decision, admin ID and timestamp. These changes take effect without redeploying.
+
+Run `cargo test --test flow only_an_admin_grants` with a disposable Postgres server as below. To exercise
+the page, start a local server on an empty test database with `CHATFORM_DEV_LOGIN=1`,
+`CHATFORM_PORT=26556`, `CHATFORM_PUBLIC_URL=http://127.0.0.1:26556`, `CHATFORM_ALLOWLIST=@formindustries.co`
+and `CHATFORM_ADMIN_EMAILS=boss@formindustries.co`. Run `node tests/access-browser.mjs` in this directory.
 
 ## An app signs in
 

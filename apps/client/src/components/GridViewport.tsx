@@ -36,7 +36,7 @@ import {
 } from "../state/store";
 import { SectionView } from "./SectionView";
 import { WireLayers } from "./WireLayer";
-import { camera, FAR_ZOOM, publishCamera, publishPointer } from "../state/camera";
+import { camera as viewport, FAR_ZOOM, paintsScaledLayersInFull, publishCamera, publishPointer, rasterStep, toWorld } from "../state/camera";
 import { publishGoal } from "../lib/viewAhead";
 import { isNight, onNight } from "@foundation/ui";
 import { TOP_BAR, floorInsets, getUi, useUi } from "../state/ui";
@@ -49,6 +49,7 @@ import { LevelBar } from "../shell/LevelBar";
 import { TrailLayer } from "../shell/TrailMarks";
 import { onContextMenuOpen, openContextMenu } from "./ContextMenu";
 import { PickedSections } from "./PickedSections";
+import { HuddleTray } from "../shell/HuddleTray";
 import { installTouchGrid } from "../lib/touch";
 import { activeBoard } from "../sync/board";
 
@@ -60,11 +61,10 @@ import { gridViewSlice, useStoreSlice } from "../state/slices";
 import { colName, gutterRuns } from "../lib/gridLines";
 import { GridGutters } from "./GridGutters";
 import { useRuneDrawing } from "../rune/engine";
-import { runeHost } from "../rune/host";
+import { runeImageSrc } from "../rune/imageSrc";
 import { hitWorld } from "../rune/scene";
 import { RuneMark, RuneSurface } from "../rune/RuneSurface";
 import { RuneIslands } from "../rune/RuneIslands";
-import { toWorld } from "../state/camera";
 
 /** a boundary's grab area runs the length of the section edge beside it: the sections sit this far in from their tracks */
 const GUTTER_INSET = SECTION_INSET;
@@ -139,7 +139,7 @@ function sectionFocusRect(grid: Parameters<typeof sectionCardRect>[0], s: Parame
   y1 = Math.min(card.y + card.h, Math.max(y1, card.y + 420));
   // the section's tools wait at its top-right corner: keep its full width in the frame unless it's far
   // wider than what it holds (then the cards matter more, and hover finds the tools after a pan)
-  const fitsAtCap = (card.x + card.w - x0) * 1.05 <= camera.width - floorInsets().left - floorInsets().right - 2 * SAFE_GAP;
+  const fitsAtCap = (card.x + card.w - x0) * 1.05 <= viewport.width - floorInsets().left - floorInsets().right - 2 * SAFE_GAP;
   if (fitsAtCap || card.x + card.w - x0 <= (x1 - x0) * 1.6) x1 = card.x + card.w;
   const rect = { x: x0, y: y0, w: x1 - x0, h: y1 - y0 };
   // only tighten when it actually helps
@@ -161,6 +161,8 @@ interface Rect {
  * alone, never the viewport: a mark on the viewport restyles every card under it. Written only when one flips.
  */
 const MOVING_REST_MS = 240;
+/** WebKit alone paints a scaled-down board in full: there it is painted at a step (camera.ts rasterStep) */
+const STEPS_RASTER = paintsScaledLayersInFull();
 let movingTimer = 0;
 let marked = { far: false, moving: false };
 function markLayers(el: HTMLElement, m: { far: boolean; moving: boolean }) {
@@ -215,7 +217,8 @@ export function GridViewport({ boardName }: { boardName?: string } = {}) {
   const runeHit = useCallback((clientX: number, clientY: number) => {
     const r = containerRef.current?.getBoundingClientRect();
     const w = toWorld(clientX - (r?.left ?? 0), clientY - (r?.top ?? 0));
-    return hitWorld(getState(), w.x, w.y);
+    const { engaged, role } = getUi();
+    return hitWorld(getState(), w.x, w.y, { imageSrc: runeImageSrc, engaged, readOnly: role === "viewer" || !!activeBoard()?.isReadOnly });
   }, []);
   const containerRef = useRef<HTMLDivElement>(null);
   const worldRef = useRef<HTMLDivElement>(null);
@@ -224,27 +227,55 @@ export function GridViewport({ boardName }: { boardName?: string } = {}) {
   // ----- camera springs -----
   const camera = useMemo(() => new Spring2D(0, 0, presets.camera), []);
   const zoom = useMemo(() => new Spring(0.5, presets.camera), []);
-  /** an instant camera move by screen px (a drag of the grid's near edge rides it: GridGutters) */
-  const panBy = useCallback((dx: number, dy: number) => camera.set(camera.x.value + dx, camera.y.value + dy), [camera]);
-
-  /** while a frame's worth of wheel events is applied at once, the springs' own echoes are held (one write, below) */
   const holdCamera = useRef(false);
-  const applyCamera = useCallback(() => {
-    if (holdCamera.current) return;
-    const el = worldRef.current;
-    if (el) {
-      el.style.transform = `translate3d(${camera.x.value}px, ${camera.y.value}px, 0) scale(${zoom.value})`;
+  /** the step the board is painted at (1 until it is drawn under 45 %) */
+  const raster = useRef(1);
+  const rasterRest = useRef(0);
+  const paintCamera = useCallback(
+    (moving: boolean) => {
+      if (holdCamera.current) return;
+      const el = worldRef.current;
+      if (el) {
+        // drawn small, the board is painted small: CSS zoom at a step, the transform for the rest (camera.ts rasterStep).
+        // A length in a zoomed element's own transform is zoomed too, so the offset is divided back
+        const q = STEPS_RASTER ? rasterStep(zoom.value, raster.current, moving) : 1;
+        if (q !== raster.current) {
+          raster.current = q;
+          el.style.zoom = q === 1 ? "" : String(q);
+        }
+        el.style.transform = q === 1 ? `translate3d(${camera.x.value}px, ${camera.y.value}px, 0) scale(${zoom.value})` : `translate3d(${camera.x.value / q}px, ${camera.y.value / q}px, 0) scale(${zoom.value / q})`;
+        // zoomed in past what it's painted at: it sharpens once the camera rests
+        clearTimeout(rasterRest.current);
+        if (moving && q < 1 && zoom.value > q) rasterRest.current = window.setTimeout(() => paintCamera(false), MOVING_REST_MS);
+      }
+      if (!moving) return;
+      const bg = bgRef.current;
+      if (bg) {
+        bg.uniforms.offsetX = camera.x.value;
+        bg.uniforms.offsetY = camera.y.value;
+        bg.uniforms.scale = zoom.value;
+      }
+      publishCamera(camera.x.value, camera.y.value, zoom.value, containerRef.current);
+      publishGoal(camera.x.goal, camera.y.goal, zoom.goal);
+      markCamera(containerRef.current, zoom.value);
+    },
+    [camera, zoom],
+  );
+  const applyCamera = useCallback(() => paintCamera(true), [paintCamera]);
+  useEffect(() => () => clearTimeout(rasterRest.current), []);
+
+  // Publish one complete position to the grid and its video portals, never an intermediate X-only move.
+  const setView = useCallback((x: number, y: number, scale = zoom.value) => {
+    holdCamera.current = true;
+    try {
+      if (scale !== zoom.value) zoom.set(scale);
+      camera.set(x, y);
+    } finally {
+      holdCamera.current = false;
     }
-    const bg = bgRef.current;
-    if (bg) {
-      bg.uniforms.offsetX = camera.x.value;
-      bg.uniforms.offsetY = camera.y.value;
-      bg.uniforms.scale = zoom.value;
-    }
-    publishCamera(camera.x.value, camera.y.value, zoom.value, containerRef.current);
-    publishGoal(camera.x.goal, camera.y.goal, zoom.goal);
-    markCamera(containerRef.current, zoom.value);
-  }, [camera, zoom]);
+    applyCamera();
+  }, [camera, zoom, applyCamera]);
+  const panBy = useCallback((dx: number, dy: number) => setView(camera.x.value + dx, camera.y.value + dy), [camera, setView]);
 
   useEffect(() => {
     // Pan X, pan Y and zoom step in one spring tick. Publish one complete
@@ -514,7 +545,7 @@ export function GridViewport({ boardName }: { boardName?: string } = {}) {
   useEffect(() => {
     const h = (e: KeyboardEvent) => {
       // a primitive already handled it (Rune's canvas claims every key's default: those still reach the grid)
-      if (e.defaultPrevented && !(runeRef.current && (e.target as HTMLElement | null)?.tagName === "CANVAS")) return;
+      if (e.defaultPrevented && !(runeRef.current && (e.target as HTMLElement | null)?.id === "foundation-rune")) return;
       const el = document.activeElement as HTMLElement | null;
       const tag = el?.tagName;
       if (tag === "INPUT" || tag === "SELECT" || tag === "TEXTAREA" || el?.isContentEditable)
@@ -634,7 +665,7 @@ export function GridViewport({ boardName }: { boardName?: string } = {}) {
     const held = e.button === 1 || e.button === 2;
     if (!spaceHeld.current && !held && target.closest(".section-card, button, input, select, .viewport-toolbar, .gutter")) return;
     // Rune's sections and cards take their own presses: only its paper pans
-    if (runeRef.current && !spaceHeld.current && !held && target.tagName === "CANVAS" && runeHit(e.clientX, e.clientY).section) return;
+    if (runeRef.current && !spaceHeld.current && !held && target.id === "foundation-rune" && runeHit(e.clientX, e.clientY).section) return;
     if (e.button !== 0 && !held) return;
     if (!held) setFocusGrid(); // clicking the void addresses the grid level
     const d = panDrag.current;
@@ -678,11 +709,10 @@ export function GridViewport({ boardName }: { boardName?: string } = {}) {
       const bg = bgRef.current;
       const container = containerRef.current;
       if (bg && container) {
-        const r = container.getBoundingClientRect();
-        bg.uniforms.pointerX = e.clientX - r.left;
-        bg.uniforms.pointerY = e.clientY - r.top;
+        bg.uniforms.pointerX = e.clientX - viewport.left;
+        bg.uniforms.pointerY = e.clientY - viewport.top;
         bg.pointerTarget = 1;
-        publishPointer(e.clientX - r.left, e.clientY - r.top);
+        publishPointer(bg.uniforms.pointerX, bg.uniforms.pointerY);
       }
       const d = panDrag.current;
       if (!d.active) return;
@@ -714,9 +744,9 @@ export function GridViewport({ boardName }: { boardName?: string } = {}) {
       d.lastX = e.clientX;
       d.lastY = e.clientY;
       d.lastT = now;
-      camera.set(camera.x.value + dx, camera.y.value + dy);
+      panBy(dx, dy);
     },
-    [camera, endPan],
+    [panBy, endPan],
   );
 
   const onPointerUp = useCallback(() => {
@@ -746,15 +776,8 @@ export function GridViewport({ boardName }: { boardName?: string } = {}) {
     if (!p) return;
     if (p.raf) cancelAnimationFrame(p.raf);
     wheelFrame.current = null;
-    holdCamera.current = true;
-    try {
-      if (p.s !== zoom.value) zoom.set(p.s);
-      camera.set(p.x, p.y);
-    } finally {
-      holdCamera.current = false;
-    }
-    applyCamera();
-  }, [camera, zoom, applyCamera]);
+    setView(p.x, p.y, p.s);
+  }, [setView]);
   const pendingWheel = useCallback(() => {
     let p = wheelFrame.current;
     if (!p) {
@@ -777,8 +800,8 @@ export function GridViewport({ boardName }: { boardName?: string } = {}) {
       // panning the grid ends a card's use, so it can't catch the wheel as it slides under the pointer;
       // a zoom keeps the card under the pointer, so a terminal or a desktop in use keeps the keys
       if (!zooming) releaseCard();
-      const r = container.getBoundingClientRect();
       if (zooming) {
+        const r = container.getBoundingClientRect();
         const cx = e.clientX - r.left;
         const cy = e.clientY - r.top;
         // trackpad pinch arrives as small ctrl-wheel deltas: follow the fingers 1:1;
@@ -905,6 +928,9 @@ export function GridViewport({ boardName }: { boardName?: string } = {}) {
     let calm = 0;
     const keyed = (e: WheelEvent) => e.ctrlKey || e.metaKey;
     const h = (e: WheelEvent) => {
+      if (!keyed(e) && !e.altKey && e.target instanceof Element && e.target.closest(".section-uploads")) return;
+      const seats = e.target instanceof Element && e.target.closest(".council-row");
+      if (seats && seats.scrollWidth > seats.clientWidth && !keyed(e) && !e.altKey) return;
       if (touchGesture(gesture, performance.now()) && inUse(e.target) && (!keyed(e) || fullscreenCard())) gesture.owner = "card";
       if (gesture.owner === "card" && (!keyed(e) || fullscreenCard())) return;
       e.preventDefault();
@@ -953,8 +979,20 @@ export function GridViewport({ boardName }: { boardName?: string } = {}) {
   const getScale = useCallback(() => zoom.value, [zoom]);
 
   // far out or not, for the tool pill's tools for the place (shell/gridTools.ts): a render only when it crosses
+  // (setting the value it already has still runs this component once more before React lets go, so the crossing is
+  // told here: a press, which settles the zoom where it was, costs no render)
   const [far, setFar] = useState(() => zoom.goal < FAR_ZOOM);
-  useEffect(() => zoom.onChange((v: number) => setFar(v < FAR_ZOOM)), [zoom]);
+  const farNow = useRef(far);
+  useEffect(
+    () =>
+      zoom.onChange((v: number) => {
+        const next = v < FAR_ZOOM;
+        if (next === farNow.current) return;
+        farNow.current = next;
+        setFar(next);
+      }),
+    [zoom],
+  );
 
   const zoomAroundCenter = useCallback(
     (factor: number) => {
@@ -1002,7 +1040,7 @@ export function GridViewport({ boardName }: { boardName?: string } = {}) {
       let rect: Rect | null = null;
       let cap = 1.05;
       // on Rune's canvas the same rule runs on what Rune drew there
-      const hit = runeRef.current && t.tagName === "CANVAS" ? runeHit(e.clientX, e.clientY) : null;
+      const hit = runeRef.current && t.id === "foundation-rune" ? runeHit(e.clientX, e.clientY) : null;
       const obj = hit ? (hit.object ? getObject(hit.object) : null) : objEl?.dataset.objId ? getObject(objEl.dataset.objId) : null;
       const hitSection = hit && !hit.object && hit.section ? st.sections[hit.section] : null;
       // a Text is written in where it stands: framed, one line would fill the screen (TextView's double-click)
@@ -1027,9 +1065,12 @@ export function GridViewport({ boardName }: { boardName?: string } = {}) {
           if (target.kind === "object") setActiveObject(target.id);
           else if (target.kind === "section") setActiveSection(target.id);
           requestSnap(target);
-        } else if (hit?.object && obj && "text" in obj && getUi().role !== "viewer") {
-          // already framed: the double-click goes through to the note, which opens for writing in Rune's own field
-          runeHost()?.beginEdit(hit.object);
+        } else if (hit?.object && obj && "text" in obj && getUi().role !== "viewer" && !activeBoard()?.isReadOnly) {
+          // A press can still become a drag. Only the framed double-click hands the note to its web editor.
+          e.preventDefault();
+          e.stopPropagation();
+          setActiveObject(hit.object);
+          putInUse(hit.object);
         }
         return;
       }
@@ -1069,7 +1110,7 @@ export function GridViewport({ boardName }: { boardName?: string } = {}) {
         const onLine = (e.ctrlKey || e.metaKey) && (e.target as HTMLElement).closest(".gutter-knob");
         if (!onLine && (spaceHeld.current || e.button === 1 || e.button === 2)) {
           // (Rune hears a right press on its canvas all the same: its sections answer a right-click themselves)
-          const runes = runeRef.current && e.button === 2 && (e.target as HTMLElement).tagName === "CANVAS";
+          const runes = runeRef.current && e.button === 2 && (e.target as HTMLElement).id === "foundation-rune";
           if (!runes) e.stopPropagation();
           onPointerDown(e);
         }
@@ -1211,8 +1252,17 @@ export function GridViewport({ boardName }: { boardName?: string } = {}) {
         <GridGutters grid={state.grid} sections={sections} xo={xo} yo={yo} inset={GUTTER_INSET} zoom={zoom} onPan={panBy} />
 
         </>)}
-        {/* the cards that are web content (apps, pages, machines, maps, video, the table in hand) stay the web's, over Rune's canvas */}
-        {rune && <RuneIslands sections={sections} grid={state.grid} getScale={getScale} zoomSpring={zoom} />}
+        {rune && (
+          <RuneIslands
+            sections={sections}
+            grid={state.grid}
+            activeSectionId={state.activeSectionId}
+            engaged={ui.engaged}
+            readOnly={ui.role === "viewer" || !!activeBoard()?.isReadOnly}
+            getScale={getScale}
+            zoomSpring={zoom}
+          />
+        )}
 
         <WireLayers />
         {/* what agents did: this window follows the grid's marks (the cards draw them), and one run's path */}
@@ -1233,7 +1283,15 @@ export function GridViewport({ boardName }: { boardName?: string } = {}) {
       {/* the bottom bar, in three places (2026-12-10, Josh: "the bottom bar that floats can be contextually relevant to the
           grid"; shell/GridToolbar.tsx): search bottom left, the tool pill in the middle, talk, the menu of the rest and the
           council bottom right. Its room is the open paper less the grid's council when it stands at the right */}
-      <div className="hud-room" style={{ left: insets.left, right: insets.right + (councilBoard ? ui.councilW : 0), bottom: insets.bottom }}>
+      <div className="hud-room" data-with-council={councilBoard || undefined} style={{
+        left: insets.left,
+        right: insets.right + (councilBoard ? ui.councilW : 0),
+        bottom: insets.bottom,
+        "--hud-top": `${insets.top}px`,
+        "--hud-bottom": `${insets.bottom}px`,
+        "--council-clearance": `${councilBoard && !ui.councilW ? Math.max(0, ui.councilH - 60) : 0}px`,
+        "--hud-rise": "var(--council-clearance)",
+      } as CSSProperties}>
       {/* sections picked together with Shift: merge or split them (PickedSections.tsx) */}
       <PickedSections />
       <motion.div
@@ -1247,7 +1305,10 @@ export function GridViewport({ boardName }: { boardName?: string } = {}) {
           <HudSearch />
           <RuneMark />
         </div>
-        <ToolPill far={far} />
+        <div className="tool-dock">
+          <ToolPill far={far} />
+          <HuddleTray docked />
+        </div>
         <HudRight zoomNow={() => zoom.goal} zoomTo100={() => zoomAroundCenter(1 / zoom.goal)} />
       </motion.div>
       </div>

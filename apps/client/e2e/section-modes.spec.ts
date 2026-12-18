@@ -19,7 +19,7 @@ import { test, expect, type Locator, type Page } from "@playwright/test";
 import { mkdirSync } from "node:fs";
 import { CLIENT, frame, noteMenuPick, person, settle, waitLive } from "./helpers";
 
-const SHOTS = "../../docs/evidence/2026-12-14_section-modes";
+const SHOTS = process.env.SECTION_MODE_SHOTS ?? "../../docs/evidence/2026-12-14_section-modes";
 let ada: Page;
 let close: Page;
 let A = "";
@@ -187,7 +187,7 @@ test("Flow wraps at 100 % and scrolls: its own bar, what is below, Ctrl + wheel,
   await expect(bar).toBeVisible();
   await expect(more).toBeVisible();
   await expect(more).toContainText(/\d+ more below/);
-  await expect(more).toContainText("Ctrl");
+  await expect(more).toContainText(process.platform === "darwin" ? "⌃" : "Ctrl"); // the key as this computer prints it (lib/keys.ts)
   await shot(ada, "03_flow-pinned-right-at-rest-night", card(ada, A));
 
   // Ctrl + wheel moves through the section and the grid does not zoom
@@ -338,7 +338,14 @@ test("between sections in different modes, the landing is drawn in the section a
   // Free (B) into Flow (A): its slot
   let moving = (await notesIn(ada, B))[0];
   const second = (await body(ada, (await wrapped(ada, A))[1].id).boundingBox())!;
+  await ada.evaluate(() => document.addEventListener("gotpointercapture", e => {
+    (e.target as HTMLElement).dataset.heldPointer = String(e.pointerId);
+  }, { once: true }));
   await lift(ada, moving.id, { x: second.x + 4, y: second.y + 4 });
+  const held = ada.locator(".is-carried [data-held-pointer]");
+  await expect(held).toHaveCSS("cursor", "grabbing");
+  expect(await held.evaluate(el => el.hasPointerCapture(Number(el.dataset.heldPointer)))).toBe(true);
+  await expect(card(ada, A)).not.toHaveCSS("cursor", "grabbing");
   let landing = card(ada, A).locator("[data-flow-carry]");
   await expect(landing).toHaveCount(1);
   expect(await H(ada, (h) => h.getState().flowCarry?.kind, null)).toBe("slot");
@@ -346,6 +353,7 @@ test("between sections in different modes, the landing is drawn in the section a
   await ada.screenshot({ path: `${SHOTS}/${"10_free-into-flow-held-night"}.png`, clip: { x: 200, y: 60, width: 1040, height: 760 } });
   await ada.mouse.up();
   await settle(ada, 1000);
+  await expect(ada.locator(".is-carried, .carry-ghost")).toHaveCount(0);
   expect((await notesIn(ada, A)).some((n) => n.id === moving.id)).toBe(true);
   expect(near((await body(ada, moving.id).boundingBox())!, shown, 3)).toBe(true);
 
@@ -382,6 +390,74 @@ test("between sections in different modes, the landing is drawn in the section a
   await settle(ada, 1200);
   expect((await H(ada, (h, id) => (h.getState().notes[id] as unknown as { cell: { c: number; r: number } }).cell, moving.id))).toEqual(cell);
   expect(ab.width).toBeGreaterThan(0);
+});
+
+test("the landing starts as the outline of the card in the hand, not at the section's corner", async () => {
+  // B is a Grid section here; the card furthest from its corner
+  const boxes = await Promise.all((await notesIn(ada, B)).map(async (n) => ({ id: n.id, b: (await body(ada, n.id).boundingBox())! })));
+  const far = boxes.sort((p, q) => q.b.x + q.b.y - (p.b.x + p.b.y))[0];
+  const sb = (await card(ada, B).locator(".section-body").boundingBox())!;
+  expect(far.b.x - sb.x + (far.b.y - sb.y)).toBeGreaterThan(150);
+  // the outline's rect on the frame it is first drawn, and the held card's on the same frame
+  await ada.evaluate(() => {
+    const w = window as unknown as { __landed?: { at: DOMRect; held: DOMRect | null } };
+    w.__landed = undefined;
+    const seen = new MutationObserver((list) => {
+      for (const m of list)
+        for (const n of m.addedNodes) {
+          const el = n instanceof HTMLElement ? (n.matches("[data-flow-carry]") ? n : n.querySelector<HTMLElement>("[data-flow-carry]")) : null;
+          if (!el || w.__landed) continue;
+          w.__landed = { at: el.getBoundingClientRect(), held: document.querySelector(".section-content .dragging")?.getBoundingClientRect() ?? null };
+          seen.disconnect();
+        }
+    });
+    seen.observe(document.body, { childList: true, subtree: true });
+  });
+  await lift(ada, far.id, { x: far.b.x + 40, y: far.b.y + 40 });
+  const first = await ada.evaluate(() => {
+    const l = (window as unknown as { __landed?: { at: DOMRect; held: DOMRect | null } }).__landed;
+    return l ? { at: { x: l.at.x, y: l.at.y, width: l.at.width, height: l.at.height }, held: l.held && { x: l.held.x, y: l.held.y, width: l.held.width, height: l.held.height } } : null;
+  });
+  expect(first, "the outline was drawn as its own element").not.toBeNull();
+  expect(first!.held, "a card was in the hand").not.toBeNull();
+  expect(near(first!.at, first!.held!, 4), `first drawn at ${JSON.stringify(first!.at)}, the card at ${JSON.stringify(first!.held)}`).toBe(true);
+  // and it ends on the cells
+  const landing = card(ada, B).locator("[data-flow-carry]");
+  await expect(landing).toHaveCount(1);
+  const cell = await H(ada, (h) => { const c = h.getState().flowCarry!; return { c: c.c, r: c.r }; }, null);
+  await ada.mouse.up();
+  await settle(ada, 1000);
+  expect((await H(ada, (h, id) => (h.getState().notes[id] as unknown as { cell: { c: number; r: number } }).cell, far.id))).toEqual(cell);
+});
+
+test("each mode keeps its own places: Grid, Free and back, every card where it was in each", async () => {
+  const ids = (await notesIn(ada, B)).map((n) => n.id);
+  const boxes = async () => Promise.all(ids.map(async (id) => (await body(ada, id).boundingBox())!));
+  const same = (a: Awaited<ReturnType<typeof boxes>>, b: Awaited<ReturnType<typeof boxes>>) => a.every((x, i) => near(x, b[i], 3));
+  const grid = await boxes();
+  await mode(ada, B, "free");
+  await settle(ada, 900);
+  // a card put somewhere of its own in Free
+  const sb = (await card(ada, B).locator(".section-body").boundingBox())!;
+  await lift(ada, ids[0], { x: sb.x + sb.width * 0.45, y: sb.y + sb.height * 0.4 });
+  await ada.mouse.up();
+  await settle(ada, 1000);
+  const free = await boxes();
+  expect(same(free, grid)).toBe(false);
+  await shot(ada, "33_free-as-left-night", card(ada, B));
+  await mode(ada, B, "grid");
+  await settle(ada, 900);
+  expect(same(await boxes(), grid), "Grid as it was left").toBe(true);
+  await shot(ada, "34_grid-as-left-night", card(ada, B));
+  await mode(ada, B, "free");
+  await settle(ada, 900);
+  expect(same(await boxes(), free), "Free as it was left").toBe(true);
+  // the other person sees the same places
+  const there = await Promise.all(ids.map(async (id) => H(close, (h, id) => { const n = h.getState().notes[id]; return { x: n.x, y: n.y, float: n.float }; }, id)));
+  const here = await Promise.all(ids.map(async (id) => H(ada, (h, id) => { const n = h.getState().notes[id]; return { x: n.x, y: n.y, float: n.float }; }, id)));
+  expect(there).toEqual(here);
+  await mode(ada, B, "grid");
+  await settle(ada, 900);
 });
 
 test("by day", async () => {

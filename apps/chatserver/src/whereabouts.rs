@@ -13,12 +13,16 @@
 //!   a row not refreshed for 60 s no longer counts, so a dead instance's people fade within about a minute. Every
 //!   instance looks again on its own heartbeat and tells its sockets if the picture changed.
 
-use std::{collections::BTreeMap, sync::atomic::Ordering, time::Duration};
+use std::{
+    collections::{BTreeMap, HashMap, HashSet},
+    sync::atomic::Ordering,
+    time::Duration,
+};
 
 use axum::{Json, extract::State, http::HeaderMap};
 use serde_json::{Map, Value, json};
 
-use crate::{St, auth::require_user, error::Result, hub, util::now_ms};
+use crate::{St, auth::User, auth::require_user, error::Result, hub, util::now_ms};
 
 /// a row not refreshed for this long is no longer there
 pub const WHERE_MS: i64 = 60_000;
@@ -70,17 +74,46 @@ pub fn picture_of(rows: &[Row]) -> Value {
     Value::Object(out)
 }
 
-/// who is on which grid now, across every instance
-pub async fn picture(st: &St) -> Result<Value> {
-    let rows: Vec<Row> =
-        sqlx::query_as("select w.board, w.name, u.id, u.name, u.color from chat_where w join users u on u.id = w.user_id where w.seen_at > $1 order by w.board, w.conn_id").bind(now_ms() - WHERE_MS).fetch_all(&st.db).await?;
-    Ok(picture_of(&rows))
+/// A socket's row with whose it is: the row, that person's address (lowercase) and their account's role
+pub type Said = (Row, String, String);
+/// the restricted grids on this server, each with the addresses it is for
+pub type Restricted = HashMap<String, HashSet<String>>;
+
+/// What one person is told. A board id is only a string the windows agree on, and most are grids on people's own
+/// computers; but a grid that lives on THIS server and is restricted stays with its people here too: nobody else
+/// is told it is open, what it is called or who is on it, and a window's claim to be on one its person can't see
+/// counts for nothing. (An admin sees every grid, as in grids.rs.)
+pub fn rows_for(rows: &[Said], restricted: &Restricted, email: &str, role: &str) -> Vec<Row> {
+    let may = |board: &str, email: &str, role: &str| restricted.get(board).is_none_or(|for_| role == "admin" || for_.contains(email));
+    rows.iter().filter(|(r, e, ro)| may(&r.0, email, role) && may(&r.0, e, ro)).map(|(r, _, _)| r.clone()).collect()
+}
+
+/// every socket's row, and this server's restricted grids, as they are now across every instance
+async fn gathered(st: &St) -> Result<(Vec<Said>, Restricted)> {
+    type Line = (String, Option<String>, String, String, String, String, String);
+    let rows: Vec<Line> =
+        sqlx::query_as("select w.board, w.name, u.id, u.name, u.color, lower(u.email), u.role from chat_where w join users u on u.id = w.user_id where w.seen_at > $1 order by w.board, w.conn_id").bind(now_ms() - WHERE_MS).fetch_all(&st.db).await?;
+    let mut restricted = Restricted::new();
+    let marked: Vec<(String, Option<String>)> = sqlx::query_as("select b.id, lower(m.email) from grid_boards b left join grid_members m on m.board_id = b.id where b.restricted").fetch_all(&st.db).await?;
+    for (board, email) in marked {
+        let for_ = restricted.entry(board).or_default();
+        if let Some(e) = email {
+            for_.insert(e);
+        }
+    }
+    Ok((rows.into_iter().map(|(b, n, id, name, color, email, role)| ((b, n, id, name, color), email, role)).collect(), restricted))
+}
+
+/// who is on which grid now, across every instance, as this person may know it
+pub async fn picture(st: &St, user: &User) -> Result<Value> {
+    let (rows, restricted) = gathered(st).await?;
+    Ok(picture_of(&rows_for(&rows, &restricted, &user.email.to_lowercase(), &user.role)))
 }
 
 /// GET /api/whereabouts → { boards }
 pub async fn route(State(st): State<St>, headers: HeaderMap) -> Result<Json<Value>> {
-    require_user(&st, &headers).await?;
-    Ok(Json(json!({ "boards": picture(&st).await? })))
+    let user = require_user(&st, &headers).await?;
+    Ok(Json(json!({ "boards": picture(&st, &user).await? })))
 }
 
 /// a window says where it is (or that it is nowhere); every instance is told to look
@@ -122,8 +155,11 @@ async fn tell_if_changed(st: &St) {
         *st.hub.where_last.lock().expect("where") = None;
         return;
     }
-    let Ok(now) = picture(st).await else { return };
-    let key = now.to_string();
+    let Ok((rows, restricted)) = gathered(st).await else { return };
+    // has anything changed at all: the whole picture, and who each restricted grid is for
+    let mut marks: Vec<(&String, Vec<&String>)> = restricted.iter().map(|(b, for_)| (b, { let mut v: Vec<&String> = for_.iter().collect(); v.sort(); v })).collect();
+    marks.sort();
+    let key = format!("{}{:?}", picture_of(&rows.iter().map(|r| r.0.clone()).collect::<Vec<_>>()), marks);
     {
         let mut last = st.hub.where_last.lock().expect("where");
         if last.as_deref() == Some(key.as_str()) {
@@ -131,7 +167,9 @@ async fn tell_if_changed(st: &St) {
         }
         *last = Some(key);
     }
+    // each socket is told what its own person may know
     for c in conns {
+        let now = picture_of(&rows_for(&rows, &restricted, &c.user.email.to_lowercase(), &c.user.role));
         c.send(json!({ "t": "where", "boards": now }));
     }
 }
@@ -184,6 +222,27 @@ mod tests {
         let a = picture_of(&[row("b", Some("One"), "u1", "A"), row("b", Some("Two"), "u2", "B")]);
         let b = picture_of(&[row("b", Some("Two"), "u2", "B"), row("b", Some("One"), "u1", "A")]);
         assert_eq!(a.to_string(), b.to_string());
+    }
+
+    #[test]
+    fn a_restricted_grid_on_this_server_is_told_only_to_its_people() {
+        let said = |board: &str, id: &str, email: &str, role: &str| -> Said { (row(board, Some("Title"), id, id), email.into(), role.into()) };
+        let rows = vec![
+            said("closed", "u_ada", "ada@x.co", "member"),
+            said("closed", "u_mal", "mal@x.co", "member"), // a window claiming a grid its person can't see
+            said("open", "u_mal", "mal@x.co", "member"),
+            said("b_elsewhere", "u_ada", "ada@x.co", "member"),
+        ];
+        let restricted: Restricted = HashMap::from([("closed".to_string(), HashSet::from(["ada@x.co".to_string(), "kai@x.co".to_string()]))]);
+        let boards = |email: &str, role: &str| -> Vec<String> { picture_of(&rows_for(&rows, &restricted, email, role)).as_object().unwrap().keys().cloned().collect() };
+        assert_eq!(boards("kai@x.co", "member"), ["b_elsewhere", "closed", "open"]);
+        assert_eq!(boards("boss@x.co", "admin"), ["b_elsewhere", "closed", "open"]);
+        assert_eq!(boards("mal@x.co", "member"), ["b_elsewhere", "open"], "nobody else is told it is open or who is on it");
+        assert_eq!(boards("new@x.co", "viewer"), ["b_elsewhere", "open"]);
+        // and to its people, the claim of someone who can't see it counts for nothing
+        let p = picture_of(&rows_for(&rows, &restricted, "kai@x.co", "member"));
+        assert_eq!(p["closed"]["people"].as_array().unwrap().len(), 1);
+        assert_eq!(p["closed"]["people"][0]["id"], "u_ada");
     }
 
     #[test]

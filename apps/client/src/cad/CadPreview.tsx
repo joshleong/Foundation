@@ -4,8 +4,8 @@
  * it goes back to a still a moment after the last, so one card at most is ever live.
  *
  * A drag turns the part; with Shift, or the middle button, it slides it. In use (⌘/Ctrl-click, or full screen) the wheel
- * brings it closer. On a grid card (`card`) the axis gizmo stands in its corner while the card is picked or pointed
- * at, the tray under it (panels/FileTray.tsx, cad/CadTools.tsx) cuts it and draws on it, and what people drew is on
+ * brings it closer. On a grid card the axis gizmo stands in its corner while the card is picked or pointed
+ * at, the bottom row (panels/FileTray.tsx, cad/CadTools.tsx) cuts it and draws on it, and what people drew is on
  * the still too. Where it is shown elsewhere (a message, a replay) it only turns.
  *
  * The view is this device's (view.ts); the notes are the board's (notes.ts).
@@ -15,6 +15,7 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode }
 import { isNight, onLook } from "@foundation/ui";
 import type { CadNote } from "@foundation/protocol";
 import { loadModel, type Model } from "./model";
+import type { CadPaper } from "./CadPaper";
 import { facingShare, stage, type Picked, type Stage, type StageView } from "./stage";
 import { sizeText, usualUp, type CadFacts, type CadLook } from "./look";
 import { eyeOf, frameWidth, lookFrom, project, type AxisEnd, type Vec3 } from "./camera";
@@ -22,12 +23,13 @@ import { cadHand, cadView, glideTo, gliding, moveCam, onCadView, setCadHand, sto
 import { cadNotes, dropCadNote, putCadNote, reviseCadNote, useCadNotes, useCanDraw } from "./notes";
 import { keptStroke, nearLine, rounded } from "./stroke";
 import { CadGizmo } from "./CadGizmo";
-import { CadSpecSheet } from "./CadTools";
+import { CadDetails, CadSpecSheet } from "./CadTools";
 import { CadNoteBar, CadVoicePlay, type NoteActs } from "./CadNoteBar";
 import { between3, middleOf, pinOf, says, shifted, toward } from "./move";
 import { toast } from "../state/ui";
 import { fetchFile } from "../lib/api";
-import { setActiveObject, uid } from "../state/store";
+import { setActiveObject, uid, type PanelMeta } from "../state/store";
+import { fileOf } from "../panels/fileCard";
 import { inUse } from "../lib/cardUse";
 import { useFullscreenCard } from "../components/Fullscreen";
 import "./cad.css";
@@ -46,22 +48,25 @@ export function CadPreview({
   url,
   name,
   look = "cad",
+  paper = "grey",
   onFacts,
-  card,
+  panel,
   model: given,
   dock,
 }: {
   url: string;
   name: string;
   look?: CadLook;
+  paper?: CadPaper;
   onFacts?(f: CadFacts): void;
   /** the grid card it is on: it gets the gizmo, the cut and the pen */
-  card?: string;
+  panel?: PanelMeta;
   /** a part made here, in place of a file (#/design) */
   model?: Model;
-  /** the card's tray, which full screen has no foot to slide out of: it stands under the part */
+  /** In full screen the same tools sit below the viewer. */
   dock?: ReactNode;
 }) {
+  const card = panel?.id;
   const own = useRef("");
   const id = card ?? (own.current ||= `loose-${++nth}`);
   const full = useFullscreenCard() === card && !!card;
@@ -69,6 +74,8 @@ export function CadPreview({
   fullRef.current = full;
   const lookRef = useRef(look);
   lookRef.current = look;
+  const paperRef = useRef(paper);
+  paperRef.current = paper;
   const box = useRef<HTMLDivElement>(null);
   const pins = useRef<HTMLDivElement>(null);
   const [model, setModel] = useState<Model | null>(given ?? null);
@@ -89,9 +96,10 @@ export function CadPreview({
   const hand = useCadHand(id);
   const notes = useCadNotes(id);
   const canDraw = useCanDraw(id) && !!card;
-  const tool = canDraw && hand.open === "note" ? hand.tool : "turn";
+  const editingNotes = canDraw && hand.open === "note";
+  const tool = editingNotes ? hand.tool : "turn";
   const said = useMemo(() => (notesOff ? NONE : notes.filter(says)), [notes, notesOff]);
-  const picked = canDraw && hand.open === "note" && !notesOff ? (notes.find((n) => n.id === hand.picked) ?? null) : null;
+  const picked = editingNotes && !notesOff ? (notes.find((n) => n.id === hand.picked) ?? null) : null;
   const pickedRef = useRef(picked);
   pickedRef.current = picked;
   /** a note being dragged: drawn moved by this much until it is let go */
@@ -115,7 +123,8 @@ export function CadPreview({
   const upOf = (m: Model): AxisEnd => cadView(id).up ?? usualUp(m.units);
   const seen = (m: Model): StageView => {
     const v = cadView(id);
-    return { look: lookRef.current, dark: isNight(), cam: v.cam, up: upOf(m), cut: v.cut, notes: v.notesOff ? NONE : notesNow(), picked: pickedRef.current?.id ?? null };
+    const dark = paperRef.current === "grey" ? isNight() : paperRef.current === "blue";
+    return { look: lookRef.current, dark, cam: v.cam, up: upOf(m), cut: v.cut, notes: v.notesOff ? NONE : notesNow(), picked: pickedRef.current?.id ?? null };
   };
 
   // ---------- at rest, and awake ----------
@@ -201,7 +210,7 @@ export function CadPreview({
   useEffect(() => {
     if (model) redraw();
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [look, notes, model, picked?.id]);
+  }, [look, paper, notes, model, picked?.id]);
   useEffect(() => {
     let t = 0;
     const off = onLook(() => {
@@ -546,6 +555,9 @@ export function CadPreview({
         {still && <img src={still} alt={`${name} in 3D`} draggable={false} />}
         {!still && !err && <div className="cad-loading">Reading {name}…</div>}
         {err && <div className="cad-error">{err}</div>}
+        {panel && !editingNotes && (full && model
+          ? <CadSpecSheet ext={fileOf(panel).ext} feed={panel.feed} facts={model} look={look} up={chosenUp ?? usualUp(model.units)} />
+          : <CadDetails panel={panel} ext={fileOf(panel).ext} facts={model} />)}
         <div ref={pins} className="cad-pins">
           {said.map((n) => (
             <div key={n.id} className={`cad-pin cad-over is-${n.ink}${n.kind === "ink" ? " is-on-stroke" : ""}${n.id === picked?.id ? " is-picked" : ""}`} data-cad-pin={n.id}>
@@ -573,7 +585,6 @@ export function CadPreview({
             }}
           />
         )}
-        {full && model && <CadSpecSheet ext={/\.([a-z0-9]+)$/i.exec(name)?.[1]?.toUpperCase() ?? "CAD"} facts={{ size: { x: model.size.x, y: model.size.y, z: model.size.z }, units: model.units, triangles: model.triangles }} look={look} up={chosenUp ?? usualUp(model.units)} />}
         {picked && model && <CadNoteBar key={picked.id} note={picked} acts={acts(picked)} />}
         {card && model && <CadGizmo card={id} up={chosenUp ?? usualUp(model.units)} box={model.box} aspect={aspect} />}
       </div>

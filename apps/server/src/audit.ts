@@ -170,6 +170,26 @@ export function audit(a: AuditInput): number | null {
   }
 }
 
+/**
+ * A person's press recorded around what it does (a cluster laid or started, a pod run, a machine's function, a
+ * public link): one row when it ends, `ok` or `error`, approved by that person. Arguments only as their hash.
+ */
+export async function auditPress<T>(
+  who: { id: string; name: string },
+  p: { board_id: string; action: string; target: string; provenance?: Provenance; service?: string | null; args?: unknown },
+  run: () => T | Promise<T>,
+): Promise<T> {
+  const row: AuditInput = { actor_kind: "person", actor_id: who.id, actor_name: who.name, board_id: p.board_id, door: "route", action: p.action, target: p.target, provenance: p.provenance ?? "ours-local", service: p.service ?? null, decision: "allowed", approved_by: who.id, args: p.args };
+  try {
+    const out = await run();
+    audit({ ...row, result: "ok" });
+    return out;
+  } catch (e) {
+    audit({ ...row, result: "error" });
+    throw e;
+  }
+}
+
 /** rows, oldest first: those after `after` (an id), for one board when given */
 export function readAudit(opts: { board?: string | null; after?: number; limit?: number } = {}): AuditRow[] {
   const limit = Math.max(1, Math.min(500, Math.floor(opts.limit ?? 100) || 100));

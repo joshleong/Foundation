@@ -16,7 +16,33 @@
   gap: var(--space-2);
   grid-auto-rows: minmax(0, 1fr);
 }
-.meeting-stack .huddle-stage.n-3 > .huddle-tile:first-child,
+/* Let the stage grow to two landscape rows in a tall card, without moving nearby Grid items. */
+@container meeting (max-aspect-ratio: 6 / 5) {
+  .meeting-stack .huddle-stage.n-2 { grid-template-columns: minmax(0, 1fr); }
+  .meeting-stack .huddle-stage.n-3 > .huddle-tile:first-child { grid-row: auto; grid-column: span 2; }
+}
+.shared-helpers { gap: var(--space-3); }
+.shared-helpers .meeting-agent-portrait { position: relative; }
+.shared-helpers .meeting-agent-portrait :is(.meeting-avatar, .meeting-face) {
+  width: 100%;
+  height: 100%;
+}
+.shared-helpers .meeting-agent-choice small {
+  display: block;
+  font: 400 var(--text-12) / 1.4 var(--font-sans);
+  color: var(--color-dim);
+}
+.shared-helpers > label {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  align-items: center;
+  justify-content: space-between;
+  font: 500 var(--text-12) / 1.4 var(--font-sans);
+}
+@container meeting (aspect-ratio > 6 / 5) {
+  .meeting-stack .huddle-stage.n-3 > .huddle-tile:first-child { grid-row: span 2; }
+}
 .meeting-stack .huddle-stage.n-5 > .huddle-tile:first-child {
   grid-row: span 2;
 }
@@ -123,6 +149,89 @@
   border: var(--ring-w) solid var(--glass-edge);
 }
 .meeting-pill > .huddle-controls { display: contents; }
+.meeting-devices {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: var(--space-1);
+}
+.meeting-devices .huddle-ctl {
+  position: relative;
+  width: var(--h-control);
+  height: var(--h-control);
+  padding: 0;
+}
+.meeting-devices .meeting-access {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-2);
+  width: auto;
+  min-width: var(--h-control);
+  padding-inline: var(--space-3);
+  border-radius: var(--radius-pill);
+  font: 500 var(--text-12) / 1 var(--font-sans);
+}
+.meeting-devices .meeting-access[aria-expanded="true"] { color: var(--color-pulse); }
+.meeting-devices .meeting-permissions { display: block; text-align: left; }
+@container meeting (min-width: 340px) {
+  .meeting-pill:has(.meeting-permissions) { position: relative; }
+  .meeting-devices .meeting-permissions {
+    left: 0;
+    right: auto;
+    max-height: calc(100cqh - 100% - var(--h-bar));
+  }
+}
+.meeting-permissions .meeting-info > span { display: block; }
+.meeting-permissions p, .meeting-permission-list {
+  margin: 0;
+  padding: var(--space-3);
+  color: var(--color-mist);
+  font: 400 var(--text-12) / 1.4 var(--font-sans);
+}
+.meeting-permission-list {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: var(--space-2);
+  padding-block: var(--space-2);
+}
+.meeting-permission-list b { text-align: right; color: var(--color-frost); font-weight: 500; }
+.meeting-blocked {
+  position: absolute;
+  right: 0;
+  top: 0;
+  width: var(--text-12);
+  border-radius: 50%;
+  font: 600 var(--text-11) / var(--text-12) var(--font-sans);
+  color: var(--color-on-fill);
+  background: var(--color-bad);
+}
+.meeting-transcription { position: relative; }
+.meeting-transcription select {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  opacity: 0;
+  cursor: pointer;
+}
+.meeting-transcription:focus-within { outline: var(--space-1) solid var(--color-pulse); }
+@container meeting (max-width: 490px) {
+  .meeting-devices .meeting-access span { display: none; }
+  .meeting-devices .meeting-access { padding: 0; }
+  .meeting-devices .huddle-ctl { height: var(--h-pill); min-width: var(--h-pill); width: var(--h-pill); }
+}
+@container meeting (max-width: 398px) {
+  .meeting-footbar:has(.meeting-devices) .meeting-state:has(> .huddle-status:only-child:not(.is-live)) { display: none; }
+  .meeting-pill:has(.meeting-devices) { margin-inline: auto; justify-content: center; }
+}
+@container meeting (max-width: 318px) {
+  .meeting-devices { flex-basis: 100%; justify-content: center; }
+}
+@media (pointer: coarse) {
+  .meeting-devices { flex-wrap: wrap; justify-content: center; max-width: 100%; }
+  .meeting-devices .meeting-transcription { width: var(--touch-min); height: var(--touch-min); }
+}
 .meeting-pill .huddle-ctl:not(.is-rec, .is-on, .is-off),
 .meeting-pill .huddle-leave,
 .meeting-pill .meeting-more,

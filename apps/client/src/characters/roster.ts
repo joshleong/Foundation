@@ -7,25 +7,37 @@
  */
 
 import { useSyncExternalStore } from "react";
-import { boardMaps, characterChoosable, seatCrew, type CharacterState } from "@foundation/protocol";
+import { boardMaps, type CharacterState } from "@foundation/protocol";
 import { api, fetchFile } from "../lib/api";
+import { fetchCapabilities } from "../lib/capabilities";
+import { FLOWFORM } from "../backend/line";
 import { cachedBytes } from "../lib/byteCache";
 import { withVersion } from "../lib/imageCache";
 import { activeBoard, onBoardChange } from "../sync/board";
+import { sharedAvatars } from "./seats";
 
 export interface RosterCharacter extends CharacterState {
   boardId: string;
   panelId: string;
+  /** Shared starter face. Keep it out of files so the Council never preloads every meeting rig. */
+  meetingRig?: string;
 }
 
 export interface Roster {
   characters: RosterCharacter[];
-  /** agent name → character id, where someone chose */
+  /** Agent name → character id. On shared Grids this also pins each member's starter portrait. */
   avatars: Record<string, string>;
   loaded: boolean;
 }
 
 let roster: Roster = { characters: [], avatars: {}, loaded: false };
+let starters: RosterCharacter[] | undefined;
+const bundledPortraits = new Map<string, string>();
+export async function starterCharacters() {
+  const { starters } = await import("./sharedPortraits");
+  for (const c of starters) if (c.files.portrait) bundledPortraits.set(c.id, c.files.portrait);
+  return starters;
+}
 const subs = new Set<() => void>();
 let loading: Promise<void> | null = null;
 let watched: ReturnType<typeof activeBoard> = null;
@@ -37,9 +49,24 @@ function set(next: Roster) {
   subs.forEach((f) => f());
 }
 
+function sharedRoster() {
+  if (!starters) return;
+  const b = activeBoard();
+  const avatars = sharedAvatars(starters, b ? boardMaps(b.doc).agents.values() : []);
+  set({ characters: starters, avatars, loaded: true });
+}
+
+async function loadRoster() {
+  if (!FLOWFORM && (await fetchCapabilities()).grids === "sync") {
+    starters = await starterCharacters();
+    return sharedRoster();
+  }
+  const { characters, avatars } = await api<Omit<Roster, "loaded">>("/api/characters");
+  set({ characters, avatars, loaded: true });
+}
+
 export function refreshRoster(): Promise<void> {
-  loading ??= api<{ characters: RosterCharacter[]; avatars: Record<string, string> }>("/api/characters")
-    .then((r) => set({ characters: r.characters, avatars: r.avatars, loaded: true }))
+  loading ??= loadRoster()
     .catch(() => set({ ...roster, loaded: true }))
     .finally(() => {
       loading = null;
@@ -54,14 +81,19 @@ function watch() {
   unwatch?.();
   watched = b;
   unwatch = null;
+  sharedRoster();
   if (!b) return;
-  const map = boardMaps(b.doc).characters;
+  const { characters, agents } = boardMaps(b.doc);
   const on = () => {
     window.clearTimeout(again);
     again = window.setTimeout(() => void refreshRoster(), 400);
   };
-  map.observe(on);
-  unwatch = () => map.unobserve(on);
+  characters.observe(on);
+  agents.observe(sharedRoster);
+  unwatch = () => {
+    characters.unobserve(on);
+    agents.unobserve(sharedRoster);
+  };
 }
 
 /** this server's avatars changed (chat/model.ts raises it from the chat socket): read them again */
@@ -84,16 +116,7 @@ export function useRoster(): Roster {
   return useSyncExternalStore(subscribe, () => roster);
 }
 
-/** the characters an agent can wear: finished and approved (protocol characterChoosable) */
-export const readyCharacters = (r: Roster) => r.characters.filter(characterChoosable);
-
-/** each agent name's character, for the agents in a room (protocol's seatCrew, over the ready ones) */
-export function seats(r: Roster, names: readonly string[]): Record<string, RosterCharacter | undefined> {
-  const ready = readyCharacters(r);
-  const byId = new Map(ready.map((c) => [c.id, c]));
-  const picked = seatCrew(names, ready.map((c) => c.id), r.avatars);
-  return Object.fromEntries(names.map((n) => [n, byId.get(picked[n])]));
-}
+export { meetingSeats, readyCharacters, seats } from "./seats";
 
 export async function chooseAvatar(name: string, character: string | null) {
   const out = await api<{ avatars: Record<string, string> }>("/api/characters/avatars", { method: "POST", json: { name, character } });
@@ -105,7 +128,8 @@ export async function chooseAvatar(name: string, character: string | null) {
  * file changes when a stage is pressed again, and a picture kept under the bare path would be shown for the new one
  * (lib/imageCache.ts withVersion). Pictures that are cached should always say it.
  */
-export const characterFilePath = (id: string, role: string, version?: string | null) => withVersion(`/api/characters/${encodeURIComponent(id)}/files/${role}`, version);
+export const characterFilePath = (id: string, role: string, version?: string | null) =>
+  (role === "portrait" && bundledPortraits.get(id) === version && version) || withVersion(`/api/characters/${encodeURIComponent(id)}/files/${role}`, version);
 
 // one download per file, however many seats and cards show it
 const bytes = new Map<string, Promise<ArrayBuffer>>();
@@ -114,12 +138,13 @@ export function characterBytes(id: string, role: string, fileId: string): Promis
   let p = bytes.get(key);
   if (!p) {
     // and kept between launches (lib/byteCache.ts): the key names the file, so a new one is fetched anew
-    p = cachedBytes(`character/${key}`, () =>
-      fetchFile(characterFilePath(id, role)).then((r) => {
-        if (!r.ok) throw new Error(`the character's ${role} didn't load (${r.status})`);
-        return r.arrayBuffer();
-      }),
-    );
+    const rig = role === "mavatar" && starters?.find(c => c.id === id)?.meetingRig;
+    p = cachedBytes(`character/${key}`, async () => {
+      // App assets live on the local client origin. Never route them through the shared server or attach its credentials.
+      const r = await (rig ? fetch(rig, { mode: "same-origin", credentials: "omit" }) : fetchFile(characterFilePath(id, role)));
+      if (!r.ok) throw new Error(`the character's ${role} didn't load (${r.status})`);
+      return r.arrayBuffer();
+    });
     p.catch(() => bytes.delete(key));
     bytes.set(key, p);
   }

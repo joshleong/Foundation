@@ -1,6 +1,7 @@
 /* Replay and the clock (ReplayView.tsx): the session's replay, the clock card, a section rewound. Tokens only; DESIGN.md §5 "Replay" and "Clock card". */
 
 .rp-wrap {
+  container: replay / inline-size;
   display: flex;
   flex-direction: column;
   gap: var(--space-3);
@@ -63,10 +64,19 @@
   gap: var(--space-3);
   min-height: 300px;
 }
-@media (max-width: 960px) {
+.rp-main.is-grid {
+  grid-template-columns: minmax(0, 1fr) minmax(240px, 28%);
+}
+@container replay (max-width: 720px) {
+  .rp-main.is-grid,
   .rp-main {
     grid-template-columns: minmax(0, 1fr);
   }
+  .rp-main.is-grid .rp-lines { max-height: calc(3 * var(--h-bar)); }
+}
+@container replay (max-width: 360px) {
+  .rp-transport:not(.is-compact) { flex-wrap: wrap; }
+  .rp-speeds { margin-left: auto; }
 }
 .rp-stage {
   display: flex;
@@ -88,17 +98,17 @@
 }
 /* Keep a recorded pair level with its transcript, even on a tall display. */
 @media (min-width: 961px) {
-  .meeting-replay .rp-main:has(.rp-stage.n-2:not(.is-sharing) .rp-tile.is-agent) {
+  .meeting-replay .rp-main:has(.rp-stage.n-2:not(.is-sharing, .rp-scene) .rp-tile.is-agent) {
     min-height: 0;
     grid-template-columns: minmax(0, 1.35fr) minmax(0, 1fr);
     grid-template-rows: clamp(14rem, 32dvh, 21rem);
   }
-  .meeting-replay .rp-stage.n-2:not(.is-sharing):has(.rp-tile.is-agent) .rp-faces {
+  .meeting-replay .rp-stage.n-2:not(.is-sharing, .rp-scene):has(.rp-tile.is-agent) .rp-faces {
     height: 100%;
     align-content: stretch;
     grid-template-rows: minmax(0, 1fr);
   }
-  .meeting-replay .rp-stage.n-2:not(.is-sharing):has(.rp-tile.is-agent) .rp-tile {
+  .meeting-replay .rp-stage.n-2:not(.is-sharing, .rp-scene):has(.rp-tile.is-agent) .rp-tile {
     aspect-ratio: auto;
     min-height: 0;
   }
@@ -393,6 +403,7 @@
 /* ---------- the grid as it was ---------- */
 
 .rp-take {
+  min-width: 0;
   display: flex;
   flex-direction: column;
   gap: var(--space-2);
@@ -408,14 +419,70 @@
   border: 1px solid var(--color-line);
   border-radius: var(--radius-card);
   background-color: var(--color-abyss);
-  background-image: radial-gradient(circle, color-mix(in srgb, var(--color-frost) 13%, transparent) 1.1px, transparent 1.4px);
-  background-size: 28px 28px;
 }
 .rp-take-content {
   position: absolute;
   left: 0;
   top: 0;
   transform-origin: 0 0;
+}
+.rp-take-box .rp-fit-section {
+  position: absolute;
+  z-index: 2;
+  inset: var(--space-2) var(--space-2) auto auto;
+  width: var(--h-pill);
+  padding: 0;
+  justify-content: center;
+  box-shadow: var(--shadow-sheet);
+}
+.rp-scene {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+.rp-scene .rp-tile {
+  position: absolute;
+  left: 0;
+  top: 0;
+  aspect-ratio: auto;
+  container-type: inline-size;
+}
+.rp-scene .rp-agent-figure { bottom: var(--space-3); }
+.rp-scene [data-rp-portal] {
+  z-index: 1;
+  box-shadow: var(--shadow-lift);
+  border-radius: var(--radius-pane);
+}
+.rp-scene [data-rp-portal] .rp-agent-figure { inset: 0; }
+.rp-scene .rp-tile.is-saying::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  border: 1px solid var(--color-pulse);
+}
+.rp-scene .rp-tile.is-agent.is-saying::after { border-color: var(--color-agent); }
+.rp-scene .is-agent.is-saying .rp-name {
+  color: var(--color-on-fill);
+  background: var(--color-agent);
+}
+.rp-scene .is-saying .rp-agent-mark { color: inherit; }
+@container (max-width: 150px) {
+  .rp-scene .rp-name .rp-agent-mark { display: none; }
+}
+.rp-scene .rp-screen,
+.rp-presentation {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  aspect-ratio: auto;
+  background: var(--color-abyss);
+  pointer-events: auto;
+}
+.rpdemo-model {
+  width: min(100%, 560px);
+  height: 320px;
 }
 .rp-slot {
   position: absolute;
@@ -655,8 +722,6 @@
   width: 20000px;
   height: 20000px;
   background-color: color-mix(in srgb, var(--color-abyss) 88%, var(--color-pulse));
-  background-image: radial-gradient(circle, color-mix(in srgb, var(--color-pulse) 26%, transparent) 1.1px, transparent 1.4px);
-  background-size: 28px 28px;
   animation: rp-in var(--dur-pane) var(--ease-out-soft);
 }
 .rp-rewind-cards {

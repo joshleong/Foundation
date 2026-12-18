@@ -20,7 +20,11 @@ import { decodeTake, TakePlayer, type HistoryHead, type ReplayTimeline, type Tim
 import { ApiError, api, fetchFile } from "../lib/api";
 import type { Clock } from "../panels/ReplayView";
 import { activeBoard, onBoardChange } from "../sync/board";
-import { hostOf } from "../state/store";
+import { getState, hostOf } from "../state/store";
+import { fetchCapabilities } from "../lib/capabilities";
+import { savedHistory, withSavedHuddles, type SavedHuddles } from "./savedHuddles";
+import { deviceSessions } from "./deviceHistory";
+import { savedLineOffset } from "./savedVoice";
 import { clampT, openingRange, playRate, rangeBounds, sectionMoment, type Range } from "./logic";
 
 // ---------- the playhead ----------
@@ -97,6 +101,7 @@ export class Playhead {
     this.recording = { clock, timeline, detach, leave };
     // Skip an unrecorded lead-in only on entry. Subsequent seeks can still reach the whole session.
     let offset = this.t === null ? 0 : this.t - start;
+    if (clock.notesOnly && offset === clock.duration) offset = savedLineOffset(offset, clock.duration);
     if (offset <= 0 || offset >= clock.duration) {
       let first = clock.duration;
       for (const m of timeline.media) {
@@ -215,7 +220,12 @@ export interface Timeline {
   skew: number;
   /** opening: the range is chosen once the grid's age is known (logic.ts openingRange) */
   auto?: boolean;
-  requestedMeeting?: { session: string; at: number; autoPlay: boolean };
+  /** Shared saves use their own replay source, even when the Grid also has history. */
+  saved?: Map<string, ReplayTimeline & { deviceId?: string }>;
+  /** Older servers and Today's archive can play calls beyond the Grid's retained history. */
+  huddlesOnly?: boolean;
+  savedWhy?: string;
+  requestedMeeting?: { session: string; at: number; autoPlay: boolean; accept?: (loaded: Timeline) => boolean };
 }
 
 const open = new Map<string, Timeline>();
@@ -280,6 +290,17 @@ const behind = new Set<string>();
 /** while at now, the history (up to tens of MB on a big grid) is fetched again at most this often; scrubbing catches it up */
 const HISTORY_EVERY_MS = 10_000;
 
+async function readHuddles(tl: Timeline, signal: AbortSignal, range: Range | undefined) {
+  const data = await api<SavedHuddles>(`/api/grids/${enc(tl.board)}/huddle-history`, { signal, cache: "no-store" });
+  signal.throwIfAborted();
+  const local = await deviceSessions(tl.board).catch(() => []);
+  signal.throwIfAborted();
+  const ended = tl.childName ? [] : Object.values(getState().panels).flatMap(p =>
+    p.panel === "huddle" && !p.transcriptOf && p.home !== "chat" && !p.meeting?.private && p.sectionId && p.huddle?.lastEndedAt
+      ? [{ portal: p.id, section: p.sectionId, name: p.name, at: p.huddle.lastEndedAt }] : []);
+  return savedHistory(data, tl.board, tl.section, range, tl.childName ? {} : getState().allSections, Date.now(), local, ended);
+}
+
 async function load(key: string, quiet = false, history = true) {
   const tl0 = open.get(key);
   if (!tl0) return;
@@ -291,13 +312,32 @@ async function load(key: string, quiet = false, history = true) {
   if (!quiet) patch(key, { sliceState: tl0.slice ? tl0.sliceState : "loading", historyState: "loading", from, to });
   const base = `/api/boards/${enc(tl0.board)}`;
   let slice: TimelineSlice;
+  let sharedCalls = false;
   try {
-    // a range ends now: the server's now (no `to`), so this computer's clock running ahead never asks for the future
-    slice = await api<TimelineSlice>(`${base}/timeline?from=${Math.max(0, Math.floor(from))}&limit=2000${tl0.section ? `&section=${enc(tl0.section)}` : ""}`, { signal: ctrl.signal });
+    const caps = await fetchCapabilities();
+    if (ctrl.signal.aborted) return;
+    sharedCalls = caps.grids === "sync" && !!caps.gridHuddleHistory;
+    // A range ends at the server's now. A device with a fast clock cannot move that edge.
+    const archive = sharedCalls && (!caps.timeline || tl0.huddlesOnly);
+    const grid = archive ? null : await api<TimelineSlice>(
+      `${base}/timeline?from=${Math.max(0, Math.floor(from))}&limit=2000${tl0.section ? `&section=${enc(tl0.section)}` : ""}`,
+      { signal: ctrl.signal, cache: "no-store" });
+    if (ctrl.signal.aborted) return;
+    if (!archive && (grid?.board !== tl0.board || grid.section !== tl0.section)) throw new Error("This timeline belongs to another Grid or section.");
+    if (!grid || (sharedCalls && tl0.requestedMeeting && tl0.requestedMeeting.at < grid.start)) {
+      const history = await readHuddles(tl0, ctrl.signal, tl0.auto ? undefined : tl0.range);
+      if (ctrl.signal.aborted || !open.has(key)) return;
+      tl0.head.window = { from: history.from, to: history.to, start: history.slice.start };
+      patch(key, { ...history, auto: false, skew: history.slice.now - Date.now(), sliceState: "ok", sliceWhy: null, historyState: "idle" });
+      return;
+    }
+    slice = grid;
   } catch (e) {
     if ((e as Error).name === "AbortError" || ctrl.signal.aborted) return;
     const w = why(e, "timeline");
-    patch(key, { sliceState: w.state, sliceWhy: w.why, historyState: "idle" });
+    tl0.player?.destroy();
+    patch(key, { saved: sharedCalls ? new Map() : undefined, savedWhy: undefined, slice: null, player: null, historyHead: null,
+      sliceState: w.state, sliceWhy: w.why, historyState: "idle" });
     return;
   }
   if (ctrl.signal.aborted || !open.has(key)) return;
@@ -317,9 +357,22 @@ async function load(key: string, quiet = false, history = true) {
   if (typeof slice.from === "number" && typeof slice.to === "number" && slice.from < slice.to) ({ from, to } = slice);
   // everything: from when keeping began
   if (tl0.range === "all") ({ from, to } = rangeBounds("all", slice.now ?? now, slice.start));
+  let saved: Timeline["saved"];
+  let savedWhy: string | undefined;
+  if (sharedCalls) {
+    try {
+      const calls = await readHuddles(tl0, ctrl.signal, "all");
+      ({ slice, saved } = withSavedHuddles(slice, calls));
+    } catch {
+      // Never reuse a previous reader's saves or fall through to a separate recording endpoint.
+      saved = new Map();
+      savedWhy = "Couldn’t load saved Huddles. Reopen the timeline to retry.";
+    }
+    if (ctrl.signal.aborted || !open.has(key)) return;
+  }
   const tl1 = open.get(key)!;
   tl1.head.window = { from, to, start: typeof slice.start === "number" ? slice.start : null };
-  patch(key, { slice, sliceState: "ok", sliceWhy: null, skew, from, to });
+  patch(key, { slice, saved, savedWhy, sliceState: "ok", sliceWhy: null, skew, from, to });
   // the events are new; the board as it was waits for a scrub, or the next slower read
   if (!history && open.get(key)?.player) {
     behind.add(key);
@@ -328,7 +381,7 @@ async function load(key: string, quiet = false, history = true) {
   // the board as it was, to scrub
   try {
     const hFrom = Math.max(from, typeof slice.start === "number" ? slice.start : from);
-    const res = await fetchFile(`${base}/history?from=${Math.floor(hFrom)}&to=${Math.ceil(to)}`, { signal: ctrl.signal });
+    const res = await fetchFile(`${base}/history?from=${Math.floor(hFrom)}&to=${Math.ceil(to)}`, { signal: ctrl.signal, cache: "no-store" });
     if (!res.ok) {
       let msg = res.statusText;
       try {
@@ -340,6 +393,7 @@ async function load(key: string, quiet = false, history = true) {
     }
     const frames = decodeTake(new Uint8Array(await res.arrayBuffer()));
     if (ctrl.signal.aborted || !open.has(key)) return;
+    if (frames.head.board !== tl0.board) throw new Error("This history belongs to another Grid.");
     const player = new TakePlayer(frames);
     const old = open.get(key)?.player;
     patch(key, { player, historyHead: frames.head as HistoryHead, historyState: "ok", historyWhy: null });
@@ -349,7 +403,8 @@ async function load(key: string, quiet = false, history = true) {
   } catch (e) {
     if ((e as Error).name === "AbortError" || ctrl.signal.aborted) return;
     const w = why(e, "history");
-    patch(key, { historyState: w.state, historyWhy: w.why });
+    tl0.player?.destroy();
+    patch(key, { player: null, historyHead: null, historyState: w.state, historyWhy: w.why });
   }
 }
 
@@ -365,8 +420,8 @@ function refresh(key: string) {
 }
 
 /** the server's nudge (sync/board.ts): every open timeline of that grid reads again, soon, if it's at now */
-if (typeof window !== "undefined")
-  window.addEventListener("foundation:timeline", (ev) => {
+if (typeof window !== "undefined") {
+  const nudge = (ev: Event) => {
     const board = (ev as CustomEvent<{ board: string }>).detail?.board;
     for (const tl of open.values()) {
       if (tl.board !== board) continue;
@@ -385,7 +440,10 @@ if (typeof window !== "undefined")
         }, wait),
       );
     }
-  });
+  };
+  window.addEventListener("foundation:timeline", nudge);
+  window.addEventListener("foundation:huddle-saved", nudge);
+}
 
 function schedule(key: string, ms = 160) {
   clearTimeout(timers.get(key));
@@ -411,7 +469,7 @@ function start(tl: Timeline) {
   let wasNow = true;
   tl.head.onMove(() => {
     const now = tl.head.t === null;
-    if (wasNow && !now && behind.has(tl.key) && open.get(tl.key) === tl) void load(tl.key, true, true);
+    if (wasNow && !now && behind.has(tl.key) && open.get(tl.key)?.head === tl.head) void load(tl.key, true, true);
     wasNow = now;
   });
   lastRead.set(tl.key, Date.now());
@@ -455,30 +513,37 @@ export function closeAll() {
 }
 
 /** the open grid's timeline */
-export function openGridTimeline() {
+export function openGridTimeline(archive?: "huddles") {
   const board = activeBoard()?.boardId;
   if (!board) return;
   const had = open.get(GRID);
   if (had && had.board === board) return;
   if (had) closeTimeline(GRID);
-  start(make(GRID, { scope: "grid", sectionId: null, board, section: null, childName: null }));
+  const tl = make(GRID, { scope: "grid", sectionId: null, board, section: null, childName: null });
+  tl.huddlesOnly = archive === "huddles";
+  start(tl);
 }
 /** A meeting can predate Grid history or fall outside the 2,000 visible events.
  * Its own replay endpoint still checks the viewer's access to the archive. */
-export function openMeetingTimeline(board: string, session: string, at: number, autoPlay = true) {
+export function openMeetingTimeline(board: string, session: string, at: number, autoPlay = true, accept?: (loaded: Timeline) => boolean) {
   if (activeBoard()?.boardId !== board || !session || !Number.isFinite(at)) return;
   const now = Date.now();
   const range = (["hour", "day", "week"] as const).find((r) => rangeBounds(r, now).from <= at) ?? "all";
   if (open.has(GRID)) closeTimeline(GRID);
   const tl = make(GRID, { scope: "grid", sectionId: null, board, section: null, childName: null }, range);
-  tl.requestedMeeting = { session, at, autoPlay };
+  tl.requestedMeeting = { session, at, autoPlay, accept };
   start(tl);
+  return tl.requestedMeeting;
 }
 
 export function takeMeetingRequest(tl: Timeline) {
   const request = tl.requestedMeeting;
   if (!request || open.get(GRID)?.requestedMeeting !== request || tl.sliceState === "loading") return null;
+  // Today can play only the saved exchange it advertised. Check this response
+  // before seeking or falling through to the unrelated recording endpoint.
+  const accepted = request.accept?.(tl) ?? true;
   patch(GRID, { requestedMeeting: undefined });
+  if (!accepted) return null;
   tl.head.pause();
   tl.head.seek(request.at);
   return request;
@@ -518,6 +583,7 @@ export function toggleSectionTimeline(sectionId: string, grid?: { board: string;
 export function setRange(key: string, range: Range) {
   const tl = open.get(key);
   if (!tl || tl.range === range) return;
+  ctrls.get(key)?.abort();
   const now = Date.now() + tl.skew;
   const { from, to } = rangeBounds(range, now, tl.slice?.start);
   tl.head.window = { ...tl.head.window, from, to };
@@ -564,13 +630,13 @@ export function momentOfSection(sectionId: string): { t: number; tl: Timeline } 
   const m = sectionMoment({ gridOpen: !!grid, gridT: grid?.head.t ?? null, sectionOpen: !!own, sectionT: own?.head.t ?? null, detached: !!own?.detached });
   if (m.t === null) return null;
   const tl = m.source === "section" ? own : grid;
-  if (!tl || (tl.scope === "section" && tl.childName)) return null;
+  if (!tl || tl.huddlesOnly || (tl.scope === "section" && tl.childName)) return null;
   return { t: m.t, tl };
 }
 
 /** some section is shown as it was (the keys that write stand down) */
 export function anyPast(): boolean {
-  for (const tl of open.values()) if (tl.head.t !== null && !(tl.scope === "section" && tl.childName)) return true;
+  for (const tl of open.values()) if (!tl.huddlesOnly && tl.head.t !== null && !(tl.scope === "section" && tl.childName)) return true;
   return false;
 }
 

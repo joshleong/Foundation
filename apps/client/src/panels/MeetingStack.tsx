@@ -2,9 +2,13 @@ import { useEffect, useId, useRef, useState, type ReactNode } from "react";
 import { IconEdit, IconLink, IconLock, IconMore } from "../chat/Icons";
 import { getState, requestSnap } from "../state/store";
 import { CamGlyph, MicGlyph, Portrait } from "./HuddleCall";
+import type { HuddleRoom, RoomView } from "../lib/huddle";
+import { api } from "../lib/api";
+import { toast } from "../state/ui";
 import { HelperFace } from "./MeetingAgents";
 import { DeviceChip } from "./DeviceChip";
 import { MeetingGlyph } from "./MeetingGlyph";
+import { TranscriptionControl } from "./MeetingTranscription";
 import { MeetingShare } from "./MeetingShare";
 import { MeetingReview } from "./MeetingReview";
 import "./meetingStack.css";
@@ -19,6 +23,10 @@ type DockProps = {
   status: ReactNode;
   when?: string;
   privateRoom?: boolean;
+  liveOnly?: boolean;
+  sharedSchedule?: boolean;
+  savedArchive?: boolean;
+  save?: {room: HuddleRoom; view: RoomView};
   canEdit: boolean;
   canReview?: boolean;
   said: number;
@@ -28,6 +36,7 @@ type DockProps = {
 /** The design book can exercise the disclosure without opening a connection or copying a real address. */
 export function MeetingStackSpecimen() {
   const [page, open] = useState<MeetingPage>("room");
+  const [mode, change] = useState<RoomView["transcription"]>("whisper");
   return <div className="meeting-stack-sample">
     <div className="huddle-body meeting-room meeting-stack">
       {page === "room" ? <div className="huddle-stage n-2">
@@ -45,6 +54,7 @@ export function MeetingStackSpecimen() {
         status={<span className="huddle-status is-live"><span className="f-dot is-ok" />Live · 2</span>}>
         <button className="huddle-ctl" disabled aria-label="Mute"><MicGlyph /></button>
         <button className="huddle-ctl" disabled aria-label="Camera off"><CamGlyph /></button>
+        <TranscriptionControl mode={mode} muted={false} whisper liveOnly change={change} />
         <DeviceChip sample />
         <button className="f-pill huddle-leave" disabled>Leave</button>
       </MeetingDock>
@@ -53,7 +63,7 @@ export function MeetingStackSpecimen() {
 }
 
 /** Keep people and their immediate call controls on the grid. The rest opens from the pill. */
-export function MeetingDock({ portal, name, page, open, status, when, privateRoom, canEdit, canReview, said, children }: DockProps) {
+export function MeetingDock({ portal, name, page, open, status, when, privateRoom, liveOnly, sharedSchedule, savedArchive, save, canEdit, canReview, said, children }: DockProps) {
   const [expanded, expand] = useState(false);
   const id = useId();
   const trigger = useRef<HTMLButtonElement>(null);
@@ -106,6 +116,8 @@ export function MeetingDock({ portal, name, page, open, status, when, privateRoo
           <strong>{name}</strong>
           {when && <span>{when}</span>}
           <span>{privateRoom ? "Invite only" : "Open to this grid"}</span>
+          {liveOnly && <span>{save ? "Save your notes and agent replies for Grid members. Device recordings stay private." :
+            savedArchive ? "Joining saves section changes and your notes on this device." : "Notes are live during this call."}</span>}
         </div>
         {transcript && <button type="button" onClick={() => {
           close();
@@ -114,8 +126,12 @@ export function MeetingDock({ portal, name, page, open, status, when, privateRoo
         <button type="button" onClick={() => select("notes")}>
           <IconEdit />{transcript ? "Notes" : "Notes and transcript"}{said > 0 && <span>{said}</span>}
         </button>
-        <button type="button" onClick={() => select("archive")}><MeetingGlyph name="clock" />Archive</button>
-        {canEdit && <>
+        {save && <SaveReview {...save} close={close} />}
+        {liveOnly && canEdit && sharedSchedule && <button type="button" onClick={() => select("schedule")}>
+          <IconLink />Share and schedule<MeetingGlyph name="next" />
+        </button>}
+        {(!liveOnly || savedArchive) && <button type="button" onClick={() => select("archive")}><MeetingGlyph name="clock" />Archive</button>}
+        {canEdit && !liveOnly && <>
           {canReview && <button type="button" onClick={() => select("review")}><MeetingGlyph name="review" />Agent review</button>}
           <button type="button" onClick={() => select("schedule")}><MeetingGlyph name="calendar" />Schedule</button>
           {portal ? <MeetingShare portal={portal} /> : <button type="button" disabled><IconLink />Copy link</button>}
@@ -123,4 +139,28 @@ export function MeetingDock({ portal, name, page, open, status, when, privateRoo
       </div>}
     </div>
   </div>;
+}
+
+function SaveReview({ room, view, close }: { room: HuddleRoom; view: RoomView; close: () => void }) {
+  const [busy, setBusy] = useState(false);
+  const eligible = view.lines.filter(l => l.source === "agent" || (view.you && l.peerId === view.you));
+  const last = eligible.at(-1)?.id;
+  const board = room.board;
+  async function save() {
+    if (!last || !view.you || busy) return;
+    setBusy(true);
+    try {
+      const result = await api<{ id: string }>("/api/grids/" + encodeURIComponent(board) + "/huddle-history", {
+        method: "POST", json: { portal: room.huddleId, peer: view.you, last, request_id: view.you + "_" + last },
+      });
+      room.linkReview(result.id);
+      window.dispatchEvent(new CustomEvent("foundation:huddle-saved", {detail: {board}}));
+      toast("Saved to the Grid timeline. Press H to replay.");
+      close();
+    } catch (e) { toast(e instanceof Error ? e.message : "Couldn’t save this review.", "bad"); }
+    finally { setBusy(false); }
+  }
+  return <button type="button" data-tip="Share your notes and agent replies with the Grid" disabled={busy || !last || view.status !== "live"} onClick={save}>
+    <MeetingGlyph name="clock" />{busy ? "Saving…" : "Save to timeline"}
+  </button>;
 }

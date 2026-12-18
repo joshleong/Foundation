@@ -114,11 +114,23 @@ const PictureView = memo(function PictureView({ item, pos, isActive, getScale }:
   // cropping: the crop being drawn, until Done (or Enter) keeps it and Esc drops it
   const [cropDraft, setCropDraft] = useState<Crop | null>(null);
   const cropping = cropDraft !== null;
+  // Only the crop editor needs a smaller preview. Measure in card pixels so the grips stay clear of Done and
+  // Cancel at every zoom, even when the crop reaches the picture's bottom edge.
+  const [cropHeight, setCropHeight] = useState(0);
+  useLayoutEffect(() => {
+    if (!cropping) return;
+    const bar = hostRef.current?.closest(".frame-card")?.querySelector<HTMLElement>(".frame-header");
+    if (bar) setCropHeight(Math.max(1, bar.offsetTop));
+  }, [cropping, item.w, item.h]);
+  const frame = cropping && cropHeight ? { w: item.w, h: cropHeight } : item;
   const natural = useNatural(image ? pic.src : null);
   // a picture is drawn from the smallest server/cached tier that's sharp at its drawn size,
   // reveals from a w=64 micro-preview on cold loads, and sheds VRAM after leaving the viewport
   // A 25% crop on a 500 px frame needs 2000 px of source. Use the same geometry as Picture.
-  const sourceWidth = image ? placePicture(item, natural.size, cropping ? WHOLE : pic.crop, cropping ? "contain" : pic.fit).image.width : 0;
+  const fit = cropping ? "contain" : pic.fit;
+  const crop = cropping ? undefined : pic.crop;
+  const placement = image ? placePicture(frame, natural.size, crop, fit) : null;
+  const sourceWidth = placement?.image.width ?? 0;
   const prog = useProgressiveMedia(image ? pic.src : null, pic.name, sourceWidth, hostRef);
   // a video only while it's near the screen: off screen it gives back its decoder and its frames
   // a video mounts once the camera is calm near it (lib/calm.ts), and lets go 5 s after it leaves
@@ -429,8 +441,7 @@ const PictureView = memo(function PictureView({ item, pos, isActive, getScale }:
       onMove={(x, y) => moveMedia(item.id, x, y)}
       onResize={(dw, dh) => resizeMedia(item.id, item.w + dw, item.h + dh)}
       onRemove={() => removeMedia(item.id)}
-      // a picture wears the bar every card wears (its name, the stack's place, frame it, full screen, remove) and is
-      // still picked up anywhere on it; a video keeps its corner icons (a tap on it plays)
+      // A picture's compact menu uses the frame's bar. A video keeps its corner icons.
       chrome={image ? "bar" : "icons"}
       // a picture, and a pile, is picked up anywhere on it (2026-12-09, Josh: "grabbing the stack anywhere should move
       // the stack"); a pile's top picture is taken out by its own handle (TakeHandle, peelHandlers)
@@ -441,8 +452,6 @@ const PictureView = memo(function PictureView({ item, pos, isActive, getScale }:
       headerExtras={
         image ? (
           <>
-            {/* a pile's bar is a small menu beside it (media-card.css): flip to the next picture, see them all full
-                screen (ObjectFrame's own button), and More */}
             {cropping && (
               <span className="media-crop-acts">
                 <button type="button" className="rich-btn is-word is-on" onClick={keepCrop} data-media-act="crop-done" data-tip="Keep this crop (Enter)">
@@ -469,8 +478,7 @@ const PictureView = memo(function PictureView({ item, pos, isActive, getScale }:
                 >
                   <FlipGlyph key={`f${at}`} />
                   <b key={at}>{at + 1}</b>
-                  <i>/</i>
-                  {all.length}
+                  <span className="media-total"><i>/</i>{all.length}</span>
                 </button>
                 <button type="button" className="icon-btn media-more" aria-label="More for this pile" aria-haspopup="menu" data-tip="More" data-media-act="more" onClick={more}>
                   <MoreDots />
@@ -508,17 +516,16 @@ const PictureView = memo(function PictureView({ item, pos, isActive, getScale }:
     >
       <div
         ref={hostRef}
-        className={"media-host" + (image && pic.fit === "contain" && !cropping ? " is-contain" : "") + (peel ? " is-peeled" : "")}
+        className={"media-host" + (image && fit === "contain" ? " is-contain" : "") + (peel ? " is-peeled" : "")}
         style={{ width: item.w, height: item.h }}
       >
         {item.media === "image" ? (
           shown && (
             <Picture
-              frame={{ w: item.w, h: item.h }}
+              frame={frame}
               natural={natural.size}
-              // cropping, the whole picture shows, fitted whole, under the crop being drawn
-              crop={cropping ? WHOLE : pic.crop}
-              fit={cropping ? "contain" : pic.fit}
+              crop={crop}
+              fit={fit}
             >
               {(size, how) => (
                 <img
@@ -554,9 +561,9 @@ const PictureView = memo(function PictureView({ item, pos, isActive, getScale }:
             playsInline
           />
         ) : null}
-        {cropping && cropDraft && (
+        {cropDraft && placement && (
           <CropEditor
-            box={placePicture({ w: item.w, h: item.h }, natural.size, WHOLE, "contain").clip}
+            box={placement.clip}
             crop={cropDraft}
             getScale={getScale}
             onChange={setCropDraft}

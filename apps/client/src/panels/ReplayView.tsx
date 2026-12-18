@@ -6,7 +6,7 @@
  *    1× 1.5× 2×; Space, ← → 5 s, J K L), every recording as a tile kept in sync with the transport's clock
  *    (each <video> seeks to t − its offset; a person with no recording at t is their portrait, pulsing while
  *    their line is said), a shared screen large, agents' avatars talking while their lines are said (and,
- *    when asked, said again by speechSynthesis), the transcript following and clickable, and the grid as it
+ *    when asked, read aloud by a local voice), the transcript following and clickable, and the grid as it
  *    was: each take's section drawn read-only at the transport's time.
  *  - ReplayBody: the clock card on a grid (`panel: "replay"`). Its transport off "now" rewinds the section
  *    it sits in, for this viewer only: SectionRewind draws the section as it was over the live one (whose
@@ -22,15 +22,22 @@ import { createPortal } from "react-dom";
 import { motion } from "motion/react";
 import * as Y from "yjs";
 import { boardMaps, readTracks, decodeTake, noteTextOf, tableCellsOf, TakePlayer, type HuddleLine, type ObjectDoc, type ReplayTimeline, type ReplayMedia, type Mood } from "@foundation/protocol";
+import { FLOWFORM } from "../backend/line";
 import { api, ApiError, fetchFile } from "../lib/api";
 import { useFileSrc } from "../lib/fileSrc";
 import { meetingAudio } from "../lib/meetingAudio";
+import { HuddleWork } from "./HuddleWork";
+import { spokenRows } from "../lib/spokenRows";
+import { playSharedVoice, useSharedVoice, type SharedVoice } from "../lib/sharedVoice";
+import { savedLineOffset, type savedVoice } from "../timeline/savedVoice";
 import { MeetingAvatar } from "./MeetingAgents";
-import { PortalFace } from "./MeetingPortals";
-import { CONTENT_PAD, SECTION_HEADER, sectionBaseRect, getState, objectPixelSize, sectionFlow, liveFit, type PanelMeta } from "../state/store";
+import { MeetingCad } from "./MeetingPortals";
+import { agentsAt, frameTake, sceneTiles, type ReplayScene } from "./replayScene";
+import { ExpandGlyph } from "../shell/glyphs";
+import { CONTENT_PAD, SECTION_HEADER, sectionBaseRect, getState, objectPixelSize, recordedSectionFlow, sectionFlow, liveFit, type PanelMeta, type SectionFlow, type AnyObject } from "../state/store";
 import { activeBoard } from "../sync/board";
 import { toast, useUi } from "../state/ui";
-import { seats, useRoster } from "../characters/roster";
+import { meetingSeats, useRoster } from "../characters/roster";
 import { CadPreview } from "../cad/CadPreview";
 import { MODEL_EXT } from "../cad/model";
 import { renderMarkdown } from "../utils/markdown";
@@ -97,11 +104,15 @@ export class Clock {
   playing = false;
   speed = 1;
   readonly duration: number;
+  /** Only saved notes can wait for a generated voice. Recordings always run at media speed. */
+  cues?: ReturnType<typeof savedVoice>;
+  skipPause?: (next: number) => number;
   private subs = new Set<() => void>();
   private raf = 0;
   private last = 0;
   version = 0;
-  constructor(duration: number, t = 0) {
+  seekVersion = 0; // a forward seek can cross cues just like a tick, even at the same speed
+  constructor(duration: number, t = 0, readonly notesOnly = false) {
     this.duration = duration;
     this.t = Math.min(duration, Math.max(0, t));
   }
@@ -115,15 +126,22 @@ export class Clock {
   }
   private tick = (now: number) => {
     if (!this.playing) return;
-    this.t = Math.min(this.duration, this.t + (now - this.last) * this.speed);
+    const at = this.t;
+    const speaking = this.cues?.speaking;
+    const next = Math.min(this.duration, this.t + (now - this.last) * this.speed);
+    const target = speaking ? next : this.skipPause?.(next) ?? next;
+    this.t = this.cues?.advance(target) ?? target;
     this.last = now;
     if (this.t >= this.duration) this.playing = false;
-    this.emit();
+    if (at !== this.t || speaking !== this.cues?.speaking || !this.playing) this.emit();
     if (this.playing) this.raf = requestAnimationFrame(this.tick);
   };
   play() {
     if (this.playing) return;
-    if (this.t >= this.duration - 50) this.t = 0;
+    if (this.t >= this.duration - (this.notesOnly ? 0 : 50)) {
+      this.t = 0;
+      this.cues?.reset(0);
+    }
     this.playing = true;
     this.last = performance.now();
     this.raf = requestAnimationFrame(this.tick);
@@ -131,6 +149,7 @@ export class Clock {
   }
   pause() {
     this.playing = false;
+    this.cues?.pause();
     cancelAnimationFrame(this.raf);
     this.emit();
   }
@@ -139,7 +158,9 @@ export class Clock {
     else this.play();
   }
   seek(t: number) {
+    this.seekVersion++;
     this.t = Math.min(this.duration, Math.max(0, t));
+    this.cues?.reset(this.t);
     this.last = performance.now();
     this.emit();
   }
@@ -155,7 +176,7 @@ export class Clock {
 
 /** re-render when the clock moves by at least `step` ms (or plays/pauses, or changes speed) */
 function useClock(clock: Clock, step = 0) {
-  const key = useCallback(() => `${step ? Math.floor(clock.t / step) : clock.t}|${clock.playing}|${clock.speed}`, [clock, step]);
+  const key = useCallback(() => `${step ? Math.floor(clock.t / step) : clock.t}|${clock.playing}|${clock.speed}|${clock.cues?.speaking ?? ""}`, [clock, step]);
   useSyncExternalStore(clock.subscribe, key);
   return clock;
 }
@@ -325,7 +346,9 @@ function SyncedVideo({ m, register }: { m: ReplayMedia; register: (id: string, e
 }
 
 /** The recording owns this sound. Scrubbing, replay and rate changes never run a synthesizer. */
-function RecordedVoice({ line, offset, clock }: { line: HuddleLine; offset: number; clock: Clock }) {
+function RecordedVoice({ line, offset, clock, sound, onDuration }: {
+  line: HuddleLine; offset: number; clock: Clock; sound: boolean; onDuration: (duration: number) => void;
+}) {
   const ref = useRef<HTMLAudioElement>(null);
   useEffect(() => {
     const el = ref.current!;
@@ -346,14 +369,15 @@ function RecordedVoice({ line, offset, clock }: { line: HuddleLine; offset: numb
       release();
     };
   }, [clock, offset, line.id]);
-  return <audio ref={ref} data-rp-voice={line.speaker} />;
+  return <audio ref={ref} muted={!sound} data-rp-voice={line.speaker} onLoadedMetadata={e => onDuration(e.currentTarget.duration * 1000)} />;
 }
 
 /** the session's people and agents at the clock's time: a tile each, a shared screen large */
-export function Stage({ clock, timeline, sound, small = false, srcFor }: { clock: Clock; timeline: ReplayTimeline; sound: boolean; small?: boolean; srcFor?: (m: ReplayMedia) => ReplayMedia }) {
+type StageProps = { clock: Clock; timeline: ReplayTimeline; sound: boolean; small?: boolean; srcFor?: (m: ReplayMedia) => ReplayMedia; scene?: ReplayScene };
+export function Stage({ clock, timeline, sound, small = false, srcFor, scene }: StageProps) {
   useClock(clock, 200);
   const roster = useRoster();
-  const chars = useMemo(() => seats(roster, timeline.agents), [roster, timeline.agents]);
+  const chars = useMemo(() => meetingSeats(roster, timeline.agents), [roster, timeline.agents]);
   const videos = useRef(new Map<string, { el: HTMLVideoElement; m: ReplayMedia }>());
   const register = useCallback((id: string, el: HTMLVideoElement | null, m: ReplayMedia) => {
     if (el) videos.current.set(id, { el, m });
@@ -363,17 +387,33 @@ export function Stage({ clock, timeline, sound, small = false, srcFor }: { clock
   const media = timeline.media.map((m) => (srcFor ? srcFor(m) : m));
   const at = timeline.session.startedAt + clock.t;
   const clips = useMemo(() => timeline.lines.filter((l) => l.audio).reverse(), [timeline]);
-  const currentVoice = clips.find((l) => l.at <= at);
-  const clip = sound && currentVoice;
+  const clip = clips.find((l) => l.at <= at);
+  const [length, setLength] = useState<{ id: string; ms: number }>();
   const covering = (m: ReplayMedia) => clock.t >= m.offset && clock.t <= m.offset + (m.endedAt - m.startedAt);
-  const saying = (who: string) => timeline.lines.some((l) => l.speaker === who && l.source !== "system" && at >= l.at && at <= l.at + sayMs(l));
+  const saying = (who: string, agent = false) => clock.playing && timeline.lines.some((l) =>
+    l.speaker === who && l.source !== "system" && (l.source === "agent") === agent && at >= l.at && (!l.audio || l === clip)
+    && at < l.at + (l.id === length?.id ? length.ms : sayMs(l)));
   const screen = media.find((m) => m.kind === "screen" && covering(m));
   const cams = media.filter((m) => m.kind !== "screen");
   const people = [...new Set([...timeline.people, ...cams.map((m) => m.person)])];
-  const tiles = people.map((p) => {
+  const seatedAgents = !FLOWFORM && timeline.session.home === "board" ? agentsAt(timeline, at) : timeline.agents;
+  const layout = scene && sceneTiles(scene, [
+    ...people.map(name => ({ name, agent: false })), ...seatedAgents.map(name => ({ name, agent: true })),
+  ], !!(scene.cad || screen));
+  function placement(i: number, name: string) {
+    const tile = layout?.tiles[i];
+    if (!tile) return {};
+    const { mode, ...bounds } = tile;
+    return {
+      "data-rp-portal": mode ? name : undefined, "data-mode": mode,
+      animate: bounds, initial: false as const,
+      transition: clock.playing ? { type: "spring" as const, stiffness: 420, damping: 38 } : { duration: 0 },
+    };
+  }
+  const tiles = people.map((p, i) => {
     const mine = cams.filter((m) => m.person === p);
     return (
-      <div key={p} className={`rp-tile${saying(p) ? " is-saying" : ""}`} data-rp-tile={p}>
+      <motion.div key={p} {...placement(i, p)} className={`rp-tile${saying(p) ? " is-saying" : ""}`} data-rp-tile={p}>
         {mine.map((m) => (
           <div key={m.fileId} className={`rp-video${covering(m) ? "" : " is-off"}`}>
             <SyncedVideo m={m} register={register} />
@@ -385,14 +425,14 @@ export function Stage({ clock, timeline, sound, small = false, srcFor }: { clock
           </span>
         )}
         <span className="rp-name">{p}</span>
-      </div>
+      </motion.div>
     );
   });
-  const agents = timeline.agents.map((a) => {
-    const talking = !people.length && clips.length ? currentVoice?.speaker === a && clock.playing : saying(a);
+  const agents = seatedAgents.map((a, i) => {
+    const talking = saying(a, true);
     const mood: Mood = talking ? "talking" : "idle";
     return (
-      <div key={a} className={`rp-tile is-agent${talking ? " is-saying" : ""}`} data-rp-agent={a} data-mood={mood}>
+      <motion.div key={a} {...placement(people.length + i, a)} className={`rp-tile is-agent${talking ? " is-saying" : ""}`} data-rp-agent={a} data-mood={mood}>
         <div className="rp-agent-figure">
           <MeetingAvatar name={a} character={chars[a]} mood={mood} />
         </div>
@@ -400,14 +440,15 @@ export function Stage({ clock, timeline, sound, small = false, srcFor }: { clock
           <span className="rp-agent-mark">Agent</span>
           {a}
         </span>
-      </div>
+      </motion.div>
     );
   });
   return (
-    <div className={`rp-stage${screen ? " is-sharing" : ""}${small ? " is-small" : ""} n-${Math.min(6, people.length + timeline.agents.length)}`} data-rp-stage>
-      {clip && <RecordedVoice line={clip} clock={clock} offset={clip.at - timeline.session.startedAt} />}
+    <div className={`rp-stage${scene ? " rp-scene" : ""}${screen ? " is-sharing" : ""}${small ? " is-small" : ""} n-${Math.min(6, people.length + seatedAgents.length)}`} data-rp-stage>
+      {clip && <RecordedVoice line={clip} clock={clock} sound={sound} offset={clip.at - timeline.session.startedAt} onDuration={ms => setLength({ id: clip.id, ms })} />}
+      {!screen && scene?.cad && <div className="rp-presentation" style={{ bottom: layout?.strip }}>{scene.cad}</div>}
       {screen && (
-        <div className="rp-screen">
+        <div className="rp-screen" style={{ bottom: layout?.strip }}>
           <SyncedVideo m={screen} register={register} />
           <span className="rp-name">{screen.person}'s screen</span>
         </div>
@@ -420,33 +461,57 @@ export function Stage({ clock, timeline, sound, small = false, srcFor }: { clock
   );
 }
 
-/** say an agent's line again as it comes round, when asked (speechSynthesis, here only) */
-function useSpeakAgents(clock: Clock, timeline: ReplayTimeline, on: boolean) {
-  const said = useRef(new Set<string>());
-  useEffect(() => {
-    if (!on || typeof speechSynthesis === "undefined") return;
-    let lastT = clock.t;
-    const off = clock.subscribe(() => {
-      const t = clock.t;
-      if (clock.playing && t > lastT) {
-        for (const l of timeline.lines) {
-          const o = l.at - timeline.session.startedAt;
-          if (l.source === "agent" && o > lastT && o <= t && !said.current.has(l.id)) {
-            said.current.add(l.id);
-            const u = new SpeechSynthesisUtterance(l.text);
-            u.rate = clock.speed;
-            speechSynthesis.speak(u);
-          }
-        }
-      } else if (!clock.playing) speechSynthesis.cancel();
-      if (t < lastT) said.current.clear();
-      lastT = t;
-    });
+// Older ChatForm sessions have no recorded voices. Their media clock must never wait for synthesis.
+function useSpeakAgents(clock: Clock, timeline: ReplayTimeline, voice: SharedVoice) {
+  useLayoutEffect(() => {
+    if (voice === "text") return;
+    const lines = timeline.lines.filter(l => l.source === "agent" && !l.audio && l.text.trim());
+    let next = 0;
+    let last = Infinity;
+    let seek = clock.seekVersion;
+    let speed = clock.speed;
+    let deadline = 0;
+    let stop: (() => void) | undefined;
+    const cancel = () => {
+      stop?.();
+      stop = undefined;
+    };
+    const sync = () => {
+      const now = timeline.session.startedAt + clock.t;
+      if (clock.seekVersion !== seek || clock.t < last) {
+        // The first tick, a scrub or a replay. Include an exact transcript click, skip crossed lines.
+        cancel();
+        next = 0;
+        while (next < lines.length && lines[next].at < now) next++;
+      } else if (stop && (!clock.playing || speed !== clock.speed)) {
+        cancel();
+        next--; // restart only the interrupted line on resume or a rate change
+      }
+      last = clock.t;
+      seek = clock.seekVersion;
+      speed = clock.speed;
+      if (!clock.playing) return;
+      const before = next;
+      while (next < lines.length && lines[next].at <= now) next++;
+      // A slow local request or a backgrounded tab must not queue old dialogue.
+      if (stop && now >= deadline) cancel();
+      if (next === before) return;
+      cancel();
+      const line = lines[next - 1];
+      deadline = line.at + sayMs(line);
+      if (now >= deadline) return;
+      const release = playSharedVoice(line.speaker, line.text, () => {
+        if (stop === release) stop = undefined;
+      }, speed);
+      stop = release;
+    };
+    const off = clock.subscribe(sync);
+    sync();
     return () => {
       off();
-      speechSynthesis.cancel();
+      cancel();
     };
-  }, [clock, timeline, on]);
+  }, [clock, timeline, voice]);
 }
 
 // ---------- the transcript, following ----------
@@ -457,16 +522,20 @@ export function ReplayTranscript({ clock, timeline }: { clock: Clock; timeline: 
   const rows = useMemo(
     () =>
       [
-        ...timeline.lines.map((l) => ({ id: l.id, at: l.at, who: l.speaker, text: l.text, kind: l.source })),
-        ...timeline.messages.filter((m) => m.type !== "huddle").map((m) => ({ id: m.id, at: m.createdAt, who: m.author, text: m.text || m.files.map((f) => f.name).join(", "), kind: "chat" as const })),
+        ...timeline.lines.map((l) => ({
+          id: l.id, at: l.at, who: l.speaker, kind: l.source, text: l.text,
+          card: clock.notesOnly && l.source === "agent" ? l.cardId : null,
+        })),
+        ...timeline.messages.filter((m) => m.type !== "huddle").map((m) => ({ id: m.id, at: m.createdAt, who: m.author, text: m.text || m.files.map((f) => f.name).join(", "), kind: "chat" as const, card: null })),
       ].sort((a, b) => a.at - b.at),
-    [timeline],
+    [timeline, clock.notesOnly],
   );
   const now = t0 + clock.t;
-  const current = rows.filter((r) => r.at <= now).at(-1)?.id;
+  const current = clock.cues?.speaking ?? rows.filter((r) => r.at <= now).at(-1)?.id;
   const box = useRef<HTMLDivElement>(null);
   useEffect(() => {
-    const el = box.current?.querySelector<HTMLElement>(`[data-rp-line="${current}"]`);
+    const line = box.current?.querySelector<HTMLElement>(`[data-rp-line="${CSS.escape(current ?? "")}"]`);
+    const el = line?.closest<HTMLElement>(".rp-work-row") ?? line;
     const b = box.current;
     if (!el || !b) return;
     const top = el.offsetTop - b.offsetTop;
@@ -475,8 +544,8 @@ export function ReplayTranscript({ clock, timeline }: { clock: Clock; timeline: 
   return (
     <div ref={box} className="rp-lines wheel-own" data-rp-transcript>
       {rows.length === 0 && <p className="rp-note">Nothing was said or typed.</p>}
-      {rows.map((r) => (
-        <button key={r.id} className={`rp-line is-${r.kind}${r.id === current ? " is-now" : ""}${r.at > now ? " is-later" : ""}`} onClick={() => clock.seek(r.at - t0)} data-rp-line={r.id}>
+      {rows.map((r) => {
+        const seek = <button key={r.id} className={`rp-line is-${r.kind}${r.id === current ? " is-now" : ""}${r.at > now ? " is-later" : ""}`} onClick={() => clock.seek(clock.notesOnly ? savedLineOffset(r.at - t0, clock.duration) : r.at - t0)} data-rp-line={r.id}>
           <time>{clockText(r.at - t0)}</time>
           {r.kind === "system" ? (
             <span className="rp-line-text">{r.text}</span>
@@ -487,54 +556,35 @@ export function ReplayTranscript({ clock, timeline }: { clock: Clock; timeline: 
                 {r.kind === "agent" && <i className="rp-agent-mark">Agent</i>}
                 {r.kind === "chat" && <i className="rp-chat-mark">in the channel</i>}
               </b>
-              <span className="rp-line-text">{r.text}</span>
+              <span className="rp-line-text">{r.card?.startsWith("tbl_") ? spokenRows(r.text) : r.text}</span>
             </>
           )}
-        </button>
-      ))}
+        </button>;
+        return r.card ? <div className="rp-work-row" key={r.id}>
+          {seek}
+          <HuddleWork card={r.card} board={timeline.session.board} />
+        </div> : seek;
+      })}
     </div>
   );
 }
 
 // ---------- the grid as it was: a section drawn read-only from a rebuilt document ----------
 
-const FLOW_GAP = 26;
+/** One layout for the saved cards and the faces on top of them. */
+function drawing(doc: Y.Doc, sectionId: string, rect: { w: number; h: number }, skip?: (o: ObjectDoc) => boolean) {
+  const maps = boardMaps(doc);
+  const sec = maps.sections.get(sectionId);
+  const objects = [...maps.objects.values()].filter(o => o.sectionId === sectionId
+    && !(o.kind === "panel" && o.panel === "replay") && !skip?.(o));
+  const flow = sec && recordedSectionFlow(sec, rect, objects as AnyObject[]);
+  return { objects, flow };
+}
 
-/** the section's cards' places, the grid's own flow (store.ts flowAt) on a rebuilt document */
-export function flowOf(objects: ObjectDoc[], availW: number, host?: string): Map<string, { x: number; y: number }> {
-  const out = new Map<string, { x: number; y: number }>();
-  const all = objects.filter((o) => o.id !== host);
-  const docked = all.filter((o) => !o.float).sort((a, b) => a.bornAt - b.bornAt);
-  const floaters = all.filter((o) => o.float).map((o) => ({ x: o.x, y: o.y, ...objectPixelSize(o as never) }));
-  const collide = (x: number, y: number, w: number, h: number) => floaters.find((f) => x < f.x + f.w + FLOW_GAP && x + w + FLOW_GAP > f.x && y < f.y + f.h + FLOW_GAP && y + h + FLOW_GAP > f.y);
-  let x = 0;
-  let y = 0;
-  let shelf = 0;
-  for (const o of docked) {
-    const { w, h } = objectPixelSize(o as never);
-    for (let g = 0; g < 80; g++) {
-      if (x > 0 && x + w > availW) {
-        x = 0;
-        y += shelf + FLOW_GAP;
-        shelf = 0;
-        continue;
-      }
-      const hit = collide(x, y, w, h);
-      if (!hit) break;
-      const nx = hit.x + hit.w + FLOW_GAP;
-      if (nx + w <= availW) x = nx;
-      else {
-        x = 0;
-        y = Math.max(y + FLOW_GAP, hit.y + hit.h + FLOW_GAP);
-        shelf = 0;
-      }
-    }
-    out.set(o.id, { x, y });
-    x += w + FLOW_GAP;
-    shelf = Math.max(shelf, h);
-  }
-  for (const o of all) if (o.float) out.set(o.id, { x: o.x, y: o.y });
-  return out;
+function cardSize(o: ObjectDoc, flow?: SectionFlow) {
+  const size = flow?.size.get(o.id) ?? objectPixelSize(o as AnyObject);
+  const scale = flow?.scale.get(o.id) ?? 1;
+  return { w: (flow?.wide.get(o.id) ?? size.w) * scale, h: (flow?.tall.get(o.id) ?? size.h) * scale };
 }
 
 const GLYPH: Record<string, string> = { note: "▤", table: "⊞", map: "◍", image: "▨", video: "▶", file: "▯", huddle: "◐", app: "◳", link: "↗", machine: "▣", agent: "✦", replay: "◷", chat: "#", grid: "▦" };
@@ -619,50 +669,50 @@ function OldNote({ o }: { o: Extract<ObjectDoc, { kind: "media" }> }) {
   );
 }
 
-type MeetingMoment = { timeline: ReplayTimeline; at: number };
+type MeetingMoment = { timeline: ReplayTimeline; at: number; stage?: boolean; focused?: boolean };
 
 /** A recording never subscribes to the live room or today's transcript. */
-function PastMeeting({ moment: { timeline, at }, transcript }: { moment: MeetingMoment; transcript: boolean }) {
-  const roster = useRoster();
-  const chars = useMemo(() => seats(roster, timeline.agents), [roster, timeline.agents]);
+function PastMeeting({ moment: { timeline, at, stage, focused }, transcript }: { moment: MeetingMoment; transcript: boolean }) {
   const lines = timeline.lines.filter((l) => l.at <= at && l.source !== "system");
   if (transcript) return <div className="rp-card meeting-past">
     <strong>Transcript · {timeline.session.name}</strong>
     {lines.slice(-5).map((l) => <p key={l.id}><b>{l.speaker}</b> {l.text}</p>)}
     {!lines.length && <p>Waiting for the first line…</p>}
   </div>;
-  const agents = new Set<string>();
-  for (const e of timeline.events) {
-    if (!e.by || e.at > at) continue;
-    if (e.type === "agent-in") agents.add(e.by);
-    if (e.type === "agent-out") agents.delete(e.by);
-  }
-  const last = lines.at(-1);
-  const speaking = last && at < last.at + sayMs(last) ? last.speaker : null;
   return <div className="rp-card meeting-past">
-    <strong>{timeline.session.name}</strong>
-    <div className="meeting-past-people">
-      {[...timeline.people, ...agents].map((name, i) => <div key={i} className={speaking === name ? "is-saying" : ""}>
-        {agents.has(name)
-          ? <MeetingAvatar name={name} character={chars[name]} mood={speaking === name ? "talking" : "idle"} />
-          : <Portrait name={name} size={48} />}
-        <span>{name}</span>
-      </div>)}
-    </div>
+    {!focused && <strong>{timeline.session.name}</strong>}
+    {!stage && <PastSeats timeline={timeline} at={at} line={lines.at(-1)} />}
+  </div>;
+}
+
+function PastSeats({ timeline, at, line }: MeetingMoment & { line?: HuddleLine }) {
+  const roster = useRoster();
+  const chars = useMemo(() => meetingSeats(roster, timeline.agents), [roster, timeline.agents]);
+  const agents = agentsAt(timeline, at);
+  const speaking = line && at < line.at + sayMs(line) ? line.speaker : null;
+  return <div className="meeting-past-people">
+    {[...timeline.people, ...agents].map((name, i) => <div key={i} className={speaking === name ? "is-saying" : ""}>
+      {i >= timeline.people.length
+        ? <MeetingAvatar name={name} character={chars[name]} mood={speaking === name ? "talking" : "idle"} />
+        : <Portrait name={name} size={48} />}
+      <span>{name}</span>
+    </div>)}
   </div>;
 }
 
 /** the cards of a section in a rebuilt document, at their places; they move on short springs between moments */
-export function OldCards({ doc, sectionId, availW, skip, cursors, origin, moment }: { doc: Y.Doc; sectionId: string; availW: number; skip?: (o: ObjectDoc) => boolean; cursors?: ReturnType<TakePlayer["cursorsAt"]>; origin?: { x: number; y: number; fit: number }; moment?: MeetingMoment }) {
-  const m = boardMaps(doc);
-  const sec = m.sections.get(sectionId);
-  const objects = [...m.objects.values()].filter((o) => o.sectionId === sectionId && !(o.kind === "panel" && o.panel === "replay") && !skip?.(o));
-  const pos = flowOf(objects, availW, sec?.host);
+export function OldCards({ doc, sectionId, availW, skip, cursors, origin, moment, layout }: {
+  doc: Y.Doc; sectionId: string; availW: number; skip?: (o: ObjectDoc) => boolean;
+  cursors?: ReturnType<TakePlayer["cursorsAt"]>; origin?: { x: number; y: number; fit: number };
+  moment?: MeetingMoment; layout?: ReturnType<typeof drawing>;
+}) {
+  const { objects, flow } = layout ?? drawing(doc, sectionId, { w: availW, h: 800 }, skip);
+  const pos = flow?.pos;
   return (
     <>
       {objects.map((o) => {
-        const p = pos.get(o.id) ?? { x: o.x, y: o.y };
-        const { w, h } = objectPixelSize(o as never);
+        const p = pos?.get(o.id) ?? o;
+        const { w, h } = cardSize(o, flow);
         return (
           <motion.div key={o.id} className="rp-slot" initial={false} animate={{ x: CONTENT_PAD + p.x, y: CONTENT_PAD + p.y }} transition={{ type: "spring", stiffness: 420, damping: 38 }} style={{ width: w, height: h }} data-rp-obj={o.id}>
             <OldCard o={o} doc={doc} moment={moment} />
@@ -670,10 +720,11 @@ export function OldCards({ doc, sectionId, availW, skip, cursors, origin, moment
         );
       })}
       {cursors?.map((c, i) => {
+        if (c.portal || c.cad) return null;
         let x: number | undefined;
         let y: number | undefined;
         if (c.t) {
-          const p = pos.get(c.t);
+          const p = pos?.get(c.t);
           if (p) {
             x = CONTENT_PAD + p.x + 24;
             y = CONTENT_PAD + p.y + 24;
@@ -683,16 +734,6 @@ export function OldCards({ doc, sectionId, availW, skip, cursors, origin, moment
           y = (c.y - origin.y) / origin.fit;
         }
         if (x === undefined || y === undefined || x < 0 || y < 0) return null;
-        if (c.portal) {
-          return (
-            <motion.div key={`face-${c.n}-${i}`} className="rp-slot" data-rp-portal={c.n} data-mode={c.portal} initial={false}
-              animate={{ x, y }} transition={{ type: "spring", stiffness: 300, damping: 30 }} style={{ pointerEvents: "none" }}>
-              <div style={{ transform: c.portal === "pin" ? "translate(-50%, -50%)" : "translate(var(--space-6), -100%)" }}>
-                <PortalFace mode={c.portal} face={{ name: c.n }} />
-              </div>
-            </motion.div>
-          );
-        }
         return (
           <motion.span key={`${c.n}${i}`} className={`rp-cursor${c.a ? " is-agent" : ""}`} initial={false} animate={{ x, y }} transition={{ type: "spring", stiffness: 300, damping: 30 }} style={c.c && !c.a ? { color: c.c } : undefined} data-rp-cursor={c.n}>
             <svg width="16" height="16" viewBox="0 0 16 16" aria-hidden>
@@ -711,7 +752,7 @@ function useDocAt(clock: Clock, player: TakePlayer | undefined, t0: number) {
   const key = useCallback(() => {
     if (!player) return "-";
     const at = t0 + clock.t;
-    return `${player.indexAt(at)}|${Math.floor(clock.t / 200)}`;
+    return `${player.indexAt(at)}|${clock.playing ? Math.floor(clock.t / 100) : clock.t}|${clock.playing}`;
   }, [clock, player, t0]);
   useSyncExternalStore(clock.subscribe, key);
   if (!player) return null;
@@ -720,47 +761,55 @@ function useDocAt(clock: Clock, player: TakePlayer | undefined, t0: number) {
 }
 
 /** a take's section, read-only, fitted into a box (the Huddles tab's view of the grid) */
-export function TakeView({ clock, timeline, takeId, player, data }: { clock: Clock; timeline: ReplayTimeline; takeId: string; player: TakePlayer; data: ReplayData }) {
+export function TakeView({ clock, timeline, takeId, player, playback }: { clock: Clock; timeline: ReplayTimeline; takeId: string; player: TakePlayer; playback?: Pick<StageProps, "sound" | "srcFor" | "small"> }) {
   const take = timeline.takes.find((t) => t.id === takeId)!;
   const at = useDocAt(clock, player, timeline.session.startedAt);
   const box = useRef<HTMLDivElement>(null);
-  const [w, setW] = useState(640);
+  const [overview, setOverview] = useState(false);
+  const [{ w, h }, setSize] = useState({ w: 640, h: 480 });
   useLayoutEffect(() => {
     const el = box.current;
     if (!el) return;
-    const ro = new ResizeObserver(() => setW(el.clientWidth));
+    const bounds = playback?.small && el.closest<HTMLElement>(".tl-meeting-takes");
+    const measure = () => {
+      if (el.clientWidth && (!bounds || bounds.clientHeight > 2)) {
+        setSize({ w: el.clientWidth, h: bounds ? bounds.clientHeight - 2 : 480 });
+      }
+    };
+    const ro = new ResizeObserver(measure);
     ro.observe(el);
-    setW(el.clientWidth);
+    if (bounds) ro.observe(bounds);
+    measure();
     return () => ro.disconnect();
-  }, []);
+  }, [playback?.small]);
   if (!at || !take.section) return null;
-  const availW = 1180;
-  const objects = [...boardMaps(at.doc).objects.values()].filter((o) => o.sectionId === take.section);
-  const pos = flowOf(objects, availW);
-  let extW = 360;
-  let extH = 200;
-  for (const o of objects) {
-    const p = pos.get(o.id)!;
-    const s = objectPixelSize(o as never);
-    extW = Math.max(extW, p.x + s.w + CONTENT_PAD * 2);
-    extH = Math.max(extH, p.y + s.h + CONTENT_PAD * 2);
-  }
-  const fit = Math.min(1, (w - 2) / extW, 480 / extH);
-  void data;
-  // The recorded section is fitted to a smaller box. Project its world points onto that drawing.
-  const sections = boardMaps(at.doc).sections;
-  const sec = sections.get(take.section);
+  const { objects: cards, sections } = boardMaps(at.doc);
+  const section = (playback && cards.get(timeline.session.huddleId)?.sectionId) ?? take.section;
+  const sec = sections.get(section);
   const tracks = sec?.parent ? sections.get(sec.parent)?.grid : readTracks(at.doc);
   const rect = sec && Array.isArray(tracks?.cols) && Array.isArray(tracks?.rows) ? sectionBaseRect(tracks, sec) : null;
+  const layout = drawing(at.doc, section, rect ?? { w: 1180, h: 800 });
+  const { objects, flow } = layout;
+  const extW = Math.max(360, flow?.extent.w ?? 0);
+  const extH = Math.max(200, flow?.extent.h ?? 0);
+  const fit = Math.max(0.01, Math.min(1, w / extW, h / extH));
+  const height = playback?.small ? h : Math.max(playback ? 320 : 0, Math.ceil(extH * fit));
+  // The recorded section is fitted to a smaller box. Project its world points onto that drawing.
   const origin = rect && rect.w > 2 && rect.h > SECTION_HEADER + 2
-    ? { x: rect.x + 1, y: rect.y + SECTION_HEADER + 1, fit: Math.min((rect.w - 2) / extW, (rect.h - SECTION_HEADER - 2) / extH) }
+    ? { x: rect.x + 1, y: rect.y + SECTION_HEADER + 1, fit: flow?.fit ?? 1 }
     : undefined;
+  const frame = playback?.small ? frameTake({ w, h: height }, { w: extW, h: extH },
+    meetingScene(cards, section, timeline.session.huddleId, flow, origin, at.cursors, 1, extW, extH), overview) : undefined;
+  const scene = frame?.scene ?? (playback && meetingScene(cards, section, timeline.session.huddleId, flow, origin, at.cursors, fit, w, height));
+  const transform = frame ? `translate(${frame.x}px, ${frame.y}px) scale(${frame.scale})` : `scale(${fit})`;
+  const switchView = overview ? "Focus Huddle" : "Fit section";
+  const sectionName = sec?.name ?? take.sectionName;
   return (
     <section className="rp-take" aria-label={`${take.boardName} as it was`} data-rp-take={take.id}>
-      <header className="rp-take-head">
+      {!playback?.small && <header className="rp-take-head">
         <span className="rp-take-where">
           {take.boardName}
-          {take.sectionName ? ` › ${take.sectionName}` : ""}
+          {sectionName ? ` › ${sectionName}` : ""}
         </span>
         <span className="rp-dim">
           as it was at {clockText(clock.t)} · {take.updates} {take.updates === 1 ? "change" : "changes"} kept
@@ -768,50 +817,91 @@ export function TakeView({ clock, timeline, takeId, player, data }: { clock: Clo
         <span className="rp-gap" />
         <button className="f-pill" onClick={(e) => {
           e.currentTarget.closest("dialog")?.close();
-          goToCard(take.board, take.section ?? "");
+          goToCard(take.board, playback ? timeline.session.huddleId : section);
         }}>
           Open the grid
         </button>
-      </header>
+      </header>}
       {take.truncated && <p className="rp-note is-warn">{take.truncated}.</p>}
-      <div ref={box} className="rp-take-box" style={{ height: Math.ceil(extH * fit) + 2 }} data-rp-section={take.section} data-rp-count={objects.length}>
-        <div className="rp-take-content" style={{ transform: `scale(${fit})` }}>
-          <OldCards doc={at.doc} sectionId={take.section} availW={availW} cursors={at.cursors} origin={origin}
-            moment={{ timeline, at: timeline.session.startedAt + clock.t }} />
+      <div ref={box} className="rp-take-box" style={{ height: height + 2 }} data-rp-section={section} data-rp-count={objects.length}>
+        <div className="rp-take-content" style={{ transform }}>
+          <OldCards doc={at.doc} sectionId={section} layout={layout} availW={extW} cursors={at.cursors} origin={origin}
+            moment={{ timeline, at: timeline.session.startedAt + clock.t, stage: !!playback, focused: frame?.canFocus && !overview }} />
         </div>
+        {playback && <Stage clock={clock} timeline={timeline} {...playback} scene={scene} />}
+        {frame?.canFocus && <button type="button" aria-label={switchView} data-tip={switchView}
+          className="rp-fit-section f-pill" onClick={() => setOverview(v => !v)}>
+          <ExpandGlyph size={14} inward={overview} />
+        </button>}
       </div>
     </section>
   );
 }
 
+function meetingScene(
+  cards: Y.Map<ObjectDoc>, section: string, portal: string, flow: SectionFlow | undefined,
+  origin: { x: number; y: number; fit: number } | undefined, cursors: ReturnType<TakePlayer["cursorsAt"]>,
+  fit: number, w: number, h: number,
+): ReplayScene {
+  const card = cards.get(portal);
+  const p = flow?.pos.get(portal);
+  const size = card && cardSize(card, flow);
+  const room = size && card?.kind === "panel" && p
+    ? { x: (p.x + CONTENT_PAD + 8) * fit, y: (p.y + CONTENT_PAD + 36) * fit,
+        w: (size.w - 16) * fit, h: (size.h - 44) * fit }
+    : { x: 0, y: 0, w, h };
+  const portals = origin ? cursors.filter(c => c.portal).map(c => ({
+    ...c, x: ((c.x ?? 0) - origin.x) / origin.fit * fit, y: ((c.y ?? 0) - origin.y) / origin.fit * fit,
+  })) : [];
+  const id = cursors.find(c => c.cad)?.cad;
+  const model = id && cards.get(id);
+  const cad = model && model.sectionId === section && model.kind === "panel" && model.panel === "file"
+    && model.fileId && MODEL_EXT.test(model.name) ? <MeetingCad card={model} /> : undefined;
+  return { w, h, room, portals, cad };
+}
+
+/** Only one take owns the session's sound, even when recording was stopped and restarted. */
+export function GridPlayback({ data, clock, sound, srcFor, small }: Pick<StageProps, "clock" | "sound" | "srcFor" | "small"> & { data: ReplayData }) {
+  useClock(clock, 100);
+  const { timeline, players } = data;
+  const now = timeline.session.startedAt + clock.t;
+  const takes = timeline.takes.filter(t => t.section && players.has(t.id));
+  const take = takes.filter(t => t.from <= now).at(-1) ?? takes[0];
+  return <TakeView clock={clock} timeline={timeline} takeId={take.id} player={players.get(take.id)!} playback={{ sound, srcFor, small }} />;
+}
+
 // ---------- the session's replay (the Huddles tab) ----------
 
-export function SessionReplay({ sessionId, readOnly = false, autoPlay = false }: { sessionId: string; readOnly?: boolean; autoPlay?: boolean }) {
+export function SessionReplay({ sessionId, readOnly = false, autoPlay = false, startAt }: { sessionId: string; readOnly?: boolean; autoPlay?: boolean; startAt?: number | null }) {
   // A meeting can still be receiving its last uploads when someone opens history.
   const { data, why, locked } = useReplay(sessionId, readOnly);
   if (!data) return <div className="rp-wrap">{why ? <p className="rp-note">{locked ? "This session isn't one you can replay." : why}</p> : <p className="rp-note">Opening the replay…</p>}</div>;
-  return <SessionReplayView data={data} still={readOnly} autoPlay={autoPlay} />;
+  return <SessionReplayView data={data} still={readOnly} autoPlay={autoPlay} startAt={startAt} />;
 }
 
 /** the whole replay, from data in hand (the design page hands it fixtures) */
-export function SessionReplayView({ data, srcFor, onClock, still, autoPlay }: { data: ReplayData; autoPlay?: boolean; srcFor?: (m: ReplayMedia) => ReplayMedia; onClock?: (c: Clock) => void; still?: boolean }) {
+export function SessionReplayView({ data, srcFor, onClock, still, autoPlay, startAt }: { data: ReplayData; autoPlay?: boolean; startAt?: number | null; srcFor?: (m: ReplayMedia) => ReplayMedia; onClock?: (c: Clock) => void; still?: boolean }) {
   const { timeline } = data;
-  const clock = useMemo(() => new Clock(durationOf(timeline)), [timeline]);
+  const clock = useMemo(() => new Clock(durationOf(timeline), startAt ? startAt - timeline.session.startedAt : 0), [timeline, startAt]);
+  const gridPlayback = !FLOWFORM && timeline.session.home === "board" && timeline.takes.some(t => t.section && data.players.has(t.id));
   useEffect(() => {
     if (autoPlay) {
       const first = timeline.lines.find((line) => line.audio);
-      if (first) clock.seek(Math.max(0, first.at - timeline.session.startedAt - 350));
+      const movement = [...data.players.values()].flatMap(p => p.frames.cursors.find(c => c.who.some(f => f.portal || f.cad))?.at ?? []);
+      if (first) clock.seek(Math.max(0, Math.min(first.at, ...movement) - timeline.session.startedAt - 350));
       clock.play();
     }
     onClock?.(clock);
     (window as unknown as { __replayClock?: Clock }).__replayClock = clock;
     return () => clock.destroy();
-  }, [clock, onClock, autoPlay, timeline]);
+  }, [clock, onClock, autoPlay, timeline, data]);
   const [sound, setSound] = useState(true);
   const spoken = timeline.lines.filter(l => l.audio).length;
   const [speak, setSpeak] = useState(false);
-  const legacySpeech = timeline.session.home === "chat" && !timeline.lines.some((l) => l.audio);
-  useSpeakAgents(clock, timeline, legacySpeech && speak && sound);
+  const legacySpeech = timeline.session.home === "chat" && !spoken && timeline.lines.some(l => l.source === "agent" && l.text.trim());
+  const voice = useSharedVoice(legacySpeech);
+  const canSpeak = sound && !voice.pending && voice.current !== "text";
+  useSpeakAgents(clock, timeline, speak && canSpeak ? voice.current : "text");
   const ui = useUi();
   const [putting, setPutting] = useState(false);
   const putClock = async (board: string, section: string | null) => {
@@ -840,7 +930,8 @@ export function SessionReplayView({ data, srcFor, onClock, still, autoPlay }: { 
           <input type="checkbox" checked={sound} onChange={(e) => setSound(e.target.checked)} /> Sound
         </label>
         {legacySpeech && <label className="rp-check">
-          <input type="checkbox" checked={speak} onChange={(e) => setSpeak(e.target.checked)} /> Say agents' lines aloud
+          <input type="checkbox" disabled={!canSpeak} checked={canSpeak && speak} onChange={(e) => setSpeak(e.target.checked)} />
+          {voice.pending ? "Checking local voices…" : voice.current === "text" ? "Agent lines · text only" : "Say agents' lines aloud"}
         </label>}
         {!still && ui.role !== "viewer" && grids.map(([board, section]) => (
           <button key={board} className="f-pill is-accent" disabled={putting} onClick={() => void putClock(board, section)} data-rp-put={board}>
@@ -848,15 +939,16 @@ export function SessionReplayView({ data, srcFor, onClock, still, autoPlay }: { 
           </button>
         ))}
       </div>
-      <div className="rp-main">
-        <Stage clock={clock} timeline={timeline} sound={sound} srcFor={srcFor} />
+      <div className={gridPlayback ? "rp-main is-grid" : "rp-main"}>
+        {gridPlayback ? <GridPlayback data={data} clock={clock} sound={sound} srcFor={srcFor} />
+          : <Stage clock={clock} timeline={timeline} sound={sound} srcFor={srcFor} />}
         <ReplayTranscript clock={clock} timeline={timeline} />
       </div>
       <Transport clock={clock} timeline={timeline} />
       {timeline.gridHidden && <p className="rp-note">{timeline.gridHidden}</p>}
-      {timeline.takes.map((t) => {
+      {!gridPlayback && timeline.takes.map((t) => {
         const p = data.players.get(t.id);
-        return p ? <TakeView key={t.id} clock={clock} timeline={timeline} takeId={t.id} player={p} data={data} /> : null;
+        return p ? <TakeView key={t.id} clock={clock} timeline={timeline} takeId={t.id} player={p} /> : null;
       })}
     </div>
   );
@@ -1013,21 +1105,23 @@ export function SectionRewind({ sectionId }: { sectionId: string }) {
       <style>{`[data-section-id="${sectionId}"] .section-content > .obj-slot:not([data-obj-id="${r.panelId}"]) { opacity: 0; pointer-events: none; } [data-section-id="${sectionId}"] { box-shadow: 0 0 0 2px var(--color-pulse), var(--shadow-pane); }`}</style>
       <span className="rp-rewind-ground" />
       <RewoundCards r={r} sectionId={sectionId} />
-      {createPortal(
-        <div className="rp-rewind-hud">
-          <RewindBanner r={r} sectionId={sectionId} />
-        </div>,
-        document.body,
-      )}
     </div>
   );
 }
 
 function RewoundCards({ r, sectionId }: { r: Rewind; sectionId: string }) {
   const player = r.takeId ? r.data.players.get(r.takeId) : undefined;
-  const at = useDocAt(r.clock, player, r.data.timeline.session.startedAt);
-  if (!at) return null;
-  return <PastSectionCards sectionId={sectionId} doc={at.doc} cursors={at.cursors} version={at.version} />;
+  const { timeline } = r.data;
+  const at = useDocAt(r.clock, player, timeline.session.startedAt);
+  const [sound, setSound] = useState(true);
+  const inSection = !FLOWFORM && timeline.session.home === "board" && !!at;
+  return <>
+    {at && <PastSectionCards sectionId={sectionId} doc={at.doc} cursors={at.cursors} version={at.version}
+      playback={inSection ? { timeline, clock: r.clock, sound } : undefined} />}
+    {createPortal(<div className="rp-rewind-hud">
+      <RewindBanner r={r} sectionId={sectionId} sound={sound} setSound={setSound} inSection={inSection} />
+    </div>, document.body)}
+  </>;
 }
 
 /**
@@ -1035,7 +1129,12 @@ function RewoundCards({ r, sectionId }: { r: Rewind; sectionId: string }) {
  * were in it (world points brought into the section's content). The clock card's rewind and the timeline both draw
  * the past with it (timeline/TimelinePast.tsx).
  */
-export function PastSectionCards({ sectionId, doc, cursors, version, only, moment }: { moment?: MeetingMoment; sectionId: string; doc: Y.Doc; cursors?: ReturnType<TakePlayer["cursorsAt"]>; version: number; only?: (c: ReturnType<TakePlayer["cursorsAt"]>[number], origin: { x: number; y: number; fit: number; w: number; h: number }) => boolean }) {
+export function PastSectionCards({ sectionId, doc, cursors, version, only, moment, playback }: {
+  sectionId: string; doc: Y.Doc; cursors?: ReturnType<TakePlayer["cursorsAt"]>; version: number;
+  only?: (c: ReturnType<TakePlayer["cursorsAt"]>[number], origin: { x: number; y: number; fit: number; w: number; h: number }) => boolean;
+  moment?: MeetingMoment;
+  playback?: StageProps;
+}) {
   const flow = sectionFlow(sectionId);
   const fit = liveFit.get(sectionId) ?? flow.fit;
   const st = getState();
@@ -1043,19 +1142,26 @@ export function PastSectionCards({ sectionId, doc, cursors, version, only, momen
   // world → this section's content: its body's corner, then its fit
   let origin: { x: number; y: number; fit: number } | undefined;
   const el = document.querySelector<HTMLElement>(`[data-section-id="${sectionId}"]`);
-  if (sec && el) origin = { x: el.offsetLeft + 1, y: el.offsetTop + 1 + 42, fit };
+  if (sec && el) origin = { x: el.offsetLeft + 1, y: el.offsetTop + 1 + SECTION_HEADER, fit };
   const shown = only && origin && el ? cursors?.filter((c) => only(c, { ...origin!, w: el.offsetWidth, h: el.offsetHeight })) : cursors;
+  const availW = Math.max(360, flow.availW);
+  const layout = drawing(doc, sectionId, { w: el?.offsetWidth ?? availW, h: el?.offsetHeight ?? 800 });
+  const scene = playback && el ? meetingScene(boardMaps(doc).objects, sectionId, playback.timeline.session.huddleId,
+    layout.flow, origin, shown ?? [], 1, (el.offsetWidth - 2) / fit, (el.offsetHeight - SECTION_HEADER - 2) / fit) : undefined;
   return (
-    <div className="rp-rewind-cards" data-rp-doc-version={version} data-rp-count={[...boardMaps(doc).objects.values()].filter((o) => o.sectionId === sectionId && !(o.kind === "panel" && o.panel === "replay")).length}>
-      <OldCards doc={doc} sectionId={sectionId} availW={Math.max(360, flow.availW)} cursors={shown} origin={origin} moment={moment} />
+    <div className="rp-rewind-cards" data-rp-doc-version={version} data-rp-count={layout.objects.length} style={scene && { width: scene.w, height: scene.h }}>
+      <OldCards doc={doc} sectionId={sectionId} layout={layout} availW={availW} cursors={shown} origin={origin}
+        moment={playback ? { timeline: playback.timeline, at: playback.timeline.session.startedAt + playback.clock.t, stage: true } : moment} />
+      {playback && <Stage {...playback} scene={scene} />}
     </div>
   );
 }
 
-export function RewindBanner({ r, sectionId }: { r: Rewind; sectionId: string }) {
+export function RewindBanner({ r, sectionId, sound, setSound, inSection }: {
+  r: Rewind; sectionId: string; sound: boolean; setSound: (sound: boolean) => void; inSection?: boolean;
+}) {
   const clock = useClock(r.clock, 250);
   const t = r.data.timeline;
-  const [sound, setSound] = useState(true);
   const at = t.session.startedAt + clock.t;
   const sectionName = getState().allSections?.[sectionId]?.name ?? t.takes.find((k) => k.id === r.takeId)?.sectionName ?? null;
   const line = t.lines.filter((l) => l.source !== "system" && l.at <= at && at <= l.at + Math.max(4000, sayMs(l))).at(-1);
@@ -1075,14 +1181,14 @@ export function RewindBanner({ r, sectionId }: { r: Rewind; sectionId: string })
           Back to now <kbd>Esc</kbd>
         </button>
       </div>
-      <div className="rp-floating" data-rp-floating>
-        <Stage clock={r.clock} timeline={t} sound={sound} small />
+      {(!inSection || line) && <div className="rp-floating" data-rp-floating>
+        {!inSection && <Stage clock={r.clock} timeline={t} sound={sound} small />}
         {line && (
           <p className="rp-floating-line">
             <b>{line.speaker}</b> {line.text}
           </p>
         )}
-      </div>
+      </div>}
     </>
   );
 }

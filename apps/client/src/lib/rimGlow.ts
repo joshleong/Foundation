@@ -9,7 +9,7 @@
  * pointer's place on the card (--rim-x, --rim-y, card px) and `is-rim-lit`; components/rim-glow.css draws it.
  */
 
-const CARD = ".frame-card, .table-card, .map-card";
+const CARD = ".frame-card, .table-card, .map-card, .meeting-flight";
 const EDGE = ".frame-edge, .map-resize";
 let lit: HTMLElement | null = null;
 

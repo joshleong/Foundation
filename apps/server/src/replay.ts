@@ -25,7 +25,7 @@ import { randomBytes } from "node:crypto";
 import { boardMaps, encodeTake, logActivity, noteTextOf, REPLAY_CARD, tableCellsOf, uid, type ObjectDoc, type PanelDoc, type ReplayTimeline, type TakeFrames, type UserInfo, type CursorSample } from "@foundation/protocol";
 import { all, db, one, run } from "./db.ts";
 import { editBoard, getBoard, listBoards, onBoardUpdate, socketUserId } from "./boards.ts";
-import { onHuddleSession, readSession, recordedPortals, sessionFor, type HuddleSession } from "./huddles.ts";
+import { onHuddleSession, onPresentationBoundary, readSession, recordedPortals, sessionFor, type HuddleSession } from "./huddles.ts";
 import { isPrivateMeeting } from "./meetingAccess.ts";
 import { HttpError, readJson, type Router } from "./http.ts";
 import { requireUser } from "./auth.ts";
@@ -97,7 +97,7 @@ interface Capture {
   bufLast: number;
   flushTimer: ReturnType<typeof setTimeout> | null;
   spanTimer: ReturnType<typeof setTimeout>;
-  cursorTimer?: ReturnType<typeof setInterval>;
+  cursorTimer: ReturnType<typeof setInterval>;
   lastCursors: string;
   seq: number;
   bytes: number;
@@ -162,9 +162,9 @@ function cursorsNow(boardId: string): CursorSample["who"] {
   return out;
 }
 
-function sampleCursors(c: Capture) {
+function sampleCursors(c: Capture, review = false) {
   try {
-    const who = cursorsNow(c.board);
+    const who = review ? [] : cursorsNow(c.board);
     who.push(...recordedPortals(c.session));
     const key = JSON.stringify(who);
     if (key === c.lastCursors) return;
@@ -194,17 +194,16 @@ function startCapture(session: string, boardId: string, section: string | null, 
     bufLast: at,
     flushTimer: null,
     spanTimer: setTimeout(() => stopCapture(c, `Stopped keeping the grid at ${spanWords(span)}`), span),
-    cursorTimer: review ? undefined : setInterval(() => sampleCursors(c), CURSOR_MS),
-    lastCursors: "",
+    cursorTimer: setInterval(() => sampleCursors(c, review), CURSOR_MS),
+    lastCursors: review ? "[]" : "",
     seq: 0,
     bytes: 0,
     updates: 0,
   };
   c.spanTimer.unref?.();
-  c.cursorTimer?.unref?.();
+  c.cursorTimer.unref?.();
   captures.set(take, c);
-  // Agent reviews have no human participants. Keep their opening section for
-  // replay without following bystanders' cursors, portals or subsequent edits.
+  // A review keeps its opening section and presentation, never subsequent board edits.
   if (review) return take;
   if (!byBoard.has(boardId)) byBoard.set(boardId, new Set());
   byBoard.get(boardId)!.add(c);
@@ -247,6 +246,10 @@ function gridsOf(s: HuddleSession, e?: { board?: string; section?: string }): Ar
 }
 
 const isRecording = (s: HuddleSession) => (s.recordings ?? []).some((r) => r.stoppedAt === null);
+
+onPresentationBoundary((session, review) => {
+  for (const c of captures.values()) if (c.session === session) sampleCursors(c, review);
+});
 
 onHuddleSession((e) => {
   try {

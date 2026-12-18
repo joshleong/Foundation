@@ -74,6 +74,62 @@ test("link the Calendar invitation, then hear both voices from the timeline with
   } finally { await context.close(); }
 });
 
+test("the shared room stays in one frame while it docks, pans and floats", async ({ browser }) => {
+  const user = { id: "ada", name: "Ada Test", email: "ada@normal.dev" };
+  const { context, page } = await person(browser, user.name, user.email);
+  const origin = "https://foundation-chatserver.vercel.app";
+  try {
+    await context.addInitScript(server => {
+      if (window === top) {
+        localStorage.setItem("chatform-server", server);
+        localStorage.setItem("chatform-bearer:" + server, "stand-in");
+      }
+    }, origin);
+    let loads = 0;
+    await context.route(origin + "/**", route => {
+      const path = new URL(route.request().url()).pathname;
+      if (path === "/grid/company/meetings") {
+        loads++;
+        return route.fulfill({ contentType: "text/html", body: "<p>Room</p>" });
+      }
+      const json = path === "/api/me" ? { user } : path === "/api/chat" ? { channels: [], people: [], agents: [], online: [] }
+        : path.startsWith("/api/sections/") ? { me: user, peers: [], lines: [] } : {};
+      return route.fulfill({ json, headers: { "Access-Control-Allow-Origin": CLIENT, "Access-Control-Allow-Headers": "authorization, content-type" } });
+    });
+    await context.routeWebSocket("wss://foundation-chatserver.vercel.app/**", () => {});
+    const { id } = await (await context.request.post(CLIENT + "/api/boards", { data: { name: "Dock test" } })).json();
+    await page.goto("/?board=" + id);
+    await waitLive(page);
+    const card = await create(page, { event: {
+      title: "Prototype review", start: "2027-01-15T09:00:00-10:00", end: "2027-01-15T09:30:00-10:00",
+      location: origin + "/grid/company/meetings", url: "https://www.google.com/calendar/event?eid=ZXhhbXBsZQ",
+      organizer: user.email, guests: [], notified: true,
+    } }, true);
+    await card.getByRole("button", { name: "Open room" }).click();
+    const room = page.getByRole("dialog", { name: "Form Industries meetings" });
+    await expect(page.frameLocator(".team-room iframe").getByText("Room")).toBeVisible();
+    await room.getByRole("button", { name: "Show on Grid" }).click();
+    const aligned = () => room.evaluate(el => {
+      const card = document.querySelector("[data-team-anchor]")!.closest(".meeting-stack")!.getBoundingClientRect();
+      const box = el.getBoundingClientRect();
+      return Math.max(Math.abs(box.x - card.x), Math.abs(box.y - card.y), Math.abs(box.width - card.width), Math.abs(box.height - card.height));
+    });
+    await expect.poll(aligned).toBeLessThan(1);
+    const start = (await room.boundingBox())!;
+    await page.mouse.move(120, 380);
+    await page.mouse.wheel(-30, 0);
+    await expect.poll(async () => (await room.boundingBox())!.x - start.x).toBeCloseTo(30, 0);
+    await expect.poll(aligned).toBeLessThan(1);
+    await page.mouse.wheel(2200, 0);
+    await expect(room).toHaveClass(/floating/);
+    await page.mouse.wheel(-2200, 0);
+    await expect.poll(aligned).toBeLessThan(1);
+    expect(loads).toBe(1);
+    await room.getByRole("button", { name: "Close" }).click();
+    await expect(room).toHaveCount(0);
+  } finally { await context.close(); }
+});
+
 /** Optional two-server check with the Rust service and a disposable Postgres.
  * Keep the compiled app intact. All ChatForm traffic goes to loopback. */
 test("a browser seat and notes appear on the Grid, then join there and keep the call while moving", async ({ playwright }) => {

@@ -61,6 +61,8 @@ before(async () => {
     FOUNDATION_ALLOWLIST: "@example.test",
     FOUNDATION_ADMIN_EMAILS: "boss@example.test",
     FOUNDATION_SERVICE_TOKEN: SERVICE,
+    // A request that reaches this stand-in fails locally without contacting Docker Hub.
+    FOUNDATION_DOCKER_HUB: "http://127.0.0.1:9",
   });
   child = spawn(process.execPath, ["--import", "tsx", "src/index.ts"], { cwd: serverDir, env, stdio: ["pipe", "pipe", "pipe"], windowsHide: true });
   child.stdout!.on("data", (d) => (said += d));
@@ -161,6 +163,28 @@ test("an agent's bearer can't reach a service through a read route; the refusal 
   const asked = log.json.rows.filter((x: any) => x.decision === "asked" && x.door === "route");
   assert.ok(asked.some((x: any) => x.action.startsWith("GET /api/repo") && x.service === "GitHub"), JSON.stringify(asked));
   assert.ok(asked.some((x: any) => x.action.startsWith("GET /api/search") && x.service === "GitHub"));
+});
+
+test("the image picker requires board permission for agent and service queries to Docker Hub", async () => {
+  for (const path of ["/api/machines/hub?q=redis&board=company", "/api/machines/hub/tags?repo=redis&board=company"]) {
+    const r = await call("GET", path, { bearer: adaAgent });
+    assert.equal(r.status, 403, r.text);
+    assert.match(r.json.error, /Nothing was sent to Docker Hub: a person has to allow/);
+    const svc = await call("GET", path, { bearer: SERVICE });
+    assert.equal(svc.status, 403, "nor the service token");
+  }
+  // a person's own search is their approval: it goes out (and the stand-in doesn't answer)
+  const own = await call("GET", "/api/machines/hub?q=redis", { cookie: ada });
+  assert.equal(own.status, 502, own.text);
+  assert.match(own.json.error, /Docker Hub didn't answer/);
+  const log = await call("GET", "/api/audit?limit=500", { cookie: boss });
+  assert.ok(log.json.rows.some((x: any) => x.decision === "asked" && x.action.startsWith("GET /api/machines/hub") && x.service === "Docker Hub"));
+  // a person who can edit can allow it, and then the agent's search goes out too
+  const on = await call("POST", EGRESS, { cookie: ada, body: { service: "Docker Hub", kind: "query" } });
+  assert.equal(on.status, 200, on.text);
+  const allowed = await call("GET", "/api/machines/hub?q=redis&board=company", { bearer: adaAgent });
+  assert.equal(allowed.status, 502, allowed.text);
+  assert.equal((await call("DELETE", EGRESS, { cookie: ada, body: { service: "Docker Hub", kind: "query" } })).status, 200);
 });
 
 test("the audit log: an admin in person reads it; a member, an admin's agent and the service token don't", async () => {

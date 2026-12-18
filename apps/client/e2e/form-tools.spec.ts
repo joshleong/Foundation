@@ -71,6 +71,25 @@ const bareSpot = (id: string, fromRight = 24) =>
     [id, fromRight] as const,
   );
 
+/**
+ * A section's right-click menu is paged (2026-12-09/10, components/menuLayout.ts menuPages): its top rows, then one
+ * panel at a time (add, live, machines, make, logic, tools) under an index of dots. Turns to a panel's first page
+ * and gives it back. (Local to this spec: e2e/helpers.ts could hold it.)
+ */
+async function menuPanel(page: Page, col: "add" | "live" | "machines" | "make" | "logic" | "tools") {
+  const menu = page.locator(".context-menu");
+  const pages = menu.locator(".menu-pages");
+  await expect(pages).toBeVisible();
+  const panel = menu.locator(`[data-menu-col="${col}"]`);
+  const n = Number(await pages.getAttribute("data-menu-pages"));
+  for (let i = 0; i < n && !(await panel.count()); i++) {
+    await menu.locator(`[data-menu-dot="${i}"]`).click();
+    await expect(pages).toHaveAttribute("data-menu-page", String(i));
+  }
+  await expect(panel).toBeVisible();
+  return panel;
+}
+
 /** a tool from the section's Vision tools column, as a person adds it */
 async function addFromMenu(label: string, toolId: string, fromRight = 60): Promise<Panel> {
   await snap(ada, "section", SEC);
@@ -81,11 +100,15 @@ async function addFromMenu(label: string, toolId: string, fromRight = 60): Promi
   // the first menu on a fresh page may still be reading the catalogue: it says so, and the next one has it
   for (let i = 0; i < 20; i++) {
     await ada.mouse.click(at!.x, at!.y, { button: "right" });
-    await expect(col).toBeVisible();
+    // (Vision's tools are the menu's last panel, one drawn at a time since 2026-12-09/10: turn to it)
+    await menuPanel(ada, "tools");
     if (!(await col.innerText()).includes("Reading Vision's tools")) break;
     await ada.keyboard.press("Escape");
     await settle(ada, 1000);
   }
+  // a long panel runs over several pages (four tools to a page): on to the one with this tool
+  const next = ada.locator(".context-menu").getByRole("button", { name: "The next page" });
+  while (!(await col.locator("button.menu-item", { hasText: label }).count()) && (await next.isEnabled())) await next.click();
   await col.locator("button.menu-item", { hasText: label }).click();
   await expect.poll(async () => Boolean(await toolCard(toolId))).toBe(true);
   await settle(ada, 600);
@@ -246,7 +269,7 @@ test("Vision · ShapeForm run, and its board on a CAD card in 3D", async ({ brow
   // the board drawn in 3D (a still), then turned by a drag as a person turns it (a live view while it's held)
   await expect(card(cad.id).locator(".cad-stage img")).toBeVisible({ timeout: 60_000 });
   // what the part is (its size, its triangles) is said by the card's tray, under its foot (DESIGN §5 Card chrome)
-  await expect(card(cad.id).locator(".file-tray [data-tray-fact='triangles']")).toHaveAttribute("data-tip", /triangles/);
+  await expect(card(cad.id).locator(".cad-stage [data-tray-fact='triangles']")).toHaveAttribute("data-tip", /triangles/);
   await snap(ada, "object", cad.id);
   await settle(ada, 1500);
   await shot("05_surfboard-on-a-cad-card-night");

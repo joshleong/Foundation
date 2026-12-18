@@ -16,7 +16,8 @@ import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore
 import { boardMaps, TABLE_PORT, tableCellsOf, toCsv, type FlowRecord, type Outlet, type TimelineEvent, type TimelineSlice } from "@foundation/protocol";
 import { api, SERVER } from "../lib/api";
 import { useFileSrc } from "../lib/fileSrc";
-import { closeCouncil, placeOf, answersBySeat, useCouncilLines, selectSeat, type CouncilScope } from "../lib/councilOpen";
+import { closeCouncil, openCouncil, placeOf, answersBySeat, useCouncilLines, selectSeat, type CouncilScope } from "../lib/councilOpen";
+import { FLOWFORM } from "../backend/line";
 import { CouncilView, ghostsFor, peekAt, sayToCouncil, useCouncilSeats } from "../characters/Council";
 import { useRoster, type RosterCharacter } from "../characters/roster";
 import { allowPagesLive } from "../panels/HostPage";
@@ -133,6 +134,7 @@ function NeuronLive({ subject, from, leaving }: { subject: NeuronSubject; from: 
   const board = snap.board;
   const canWrite = ui.role !== "viewer";
   const caps = useCapabilities();
+  const shared = !FLOWFORM && caps.grids === "sync";
 
   // the grid's own council steps aside: this view shows the place's council itself
   useEffect(() => closeCouncil(), []);
@@ -151,7 +153,7 @@ function NeuronLive({ subject, from, leaving }: { subject: NeuronSubject; from: 
   // ---- its council
   const scope = useMemo<CouncilScope>(() => (sectionId ? { kind: "section", id: sectionId.id } : { kind: "board" }), [sectionId?.id]); // eslint-disable-line react-hooks/exhaustive-deps
   const { seats, title } = useCouncilSeats(scope);
-  const kept = useCouncilLines(board || null, placeOf(scope));
+  const kept = useCouncilLines(shared ? null : board || null, placeOf(scope));
   const answers = useMemo(() => answersBySeat(kept.lines), [kept.lines]);
   const roster = useRoster();
   const ghostKey = seats.map((s) => s.character?.id ?? "").join("|");
@@ -510,7 +512,7 @@ function NeuronLive({ subject, from, leaving }: { subject: NeuronSubject; from: 
         onTemplate={onTemplate}
         apps={blankSection ? apps.map((a) => ({ id: a.id, name: a.name, says: a.description ?? undefined })) : undefined}
         onApp={onApp}
-        onAskBuild={blankSection && sec ? (text) => void sayToCouncil(scope, text, [], false, sec) : undefined}
+        onAskBuild={!shared && blankSection && sec ? (text) => void sayToCouncil(scope, text, [], false, sec) : undefined}
         model={model}
         crumbs={crumbs}
         // the council folds to a line while none of its agents is at work (it opens again by itself when one is)
@@ -525,9 +527,13 @@ function NeuronLive({ subject, from, leaving }: { subject: NeuronSubject; from: 
             ghost={ghost}
             canAsk={canWrite}
             answers={answers}
-            onSay={(text, to, all) => sayToCouncil(scope, text, to, all, sec)}
-            onAdd={() => setUi({ agents: true, agentsTab: "add" })}
+            onSay={shared ? undefined : (text, to, all) => sayToCouncil(scope, text, to, all, sec)}
+            onAdd={() => {
+              if (shared) openCouncil(scope);
+              setUi({ agents: true, agentsTab: "add" });
+            }}
             onAbout={(s) => {
+              if (shared) openCouncil(scope);
               peekAt(null);
               selectSeat(s.id, true);
               setUi({ agentInfo: true });
@@ -577,7 +583,7 @@ function NeuronLive({ subject, from, leaving }: { subject: NeuronSubject; from: 
           <NeuronTerminal
             node={model.title}
             seats={seats.map((s) => ({ id: s.id, name: s.name }))}
-            canAsk={canWrite}
+            canAsk={canWrite && !shared}
             canShell={ui.role === "admin" && caps.local.terminal}
             onSay={(text, seat) => {
               const to = seat ? seats.filter((s) => s.id === seat.id) : [];

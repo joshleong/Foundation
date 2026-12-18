@@ -1,7 +1,6 @@
 /* A picture card's fit, crop and stack (components/MediaView.tsx, lib/mediaStack.ts; 2026-12-09, Josh: "With
    images I would like to create a stack / gallery by dragging them on top of each other … and control their crop
-   and their fit inside the image frame"). Its tray keeps DESIGN §5 Card chrome: it slides down out of the foot on
-   the bar's clock, on the carrier, with the 4 px rim round the face while it is out. Tokens only. */
+   and their fit inside the image frame"). The menu fades with the other card controls. */
 
 /* ---------- how the picture sits in its frame ---------- */
 
@@ -64,7 +63,7 @@
   font-weight: 600;
   animation: media-count-roll var(--dur-pane) var(--ease-spring);
 }
-.media-stack-count > i {
+.media-stack-count i {
   font-style: normal;
   opacity: 0.5;
   padding: 0 1px;
@@ -203,7 +202,7 @@
   align-items: flex-start;
   row-gap: var(--space-6);
 }
-/* each specimen leaves room round it for its pile's corners and its pill under it */
+/* Each specimen leaves room for the pile's corners. */
 [data-media-demo] .oncall-cell {
   width: auto;
   min-width: 220px;
@@ -211,7 +210,7 @@
   padding: 44px var(--space-4) var(--space-2);
 }
 [data-media-demo] .frame-anchor {
-  margin-bottom: 56px;
+  margin-bottom: var(--space-6);
 }
 /* a company render (public/design-photos, on this machine only), or the frame's quiet ground where it's missing */
 .media-demo-host {
@@ -380,74 +379,36 @@ body.is-viewer .media-pile > i {
 
 /* ---------- a pile's menu: a small pill at its bottom right (2026-12-09, Josh: "the stack context menu can be pill
    shaped and floating at the bottom right, and have a ... menu for more features as well, let's keep it to 3 or 4 at
-   most, with the delete stack inside the ... menu") ----------
-   A pile has no bar over it, no line under it, no rim and no stroke. Its bar (ObjectFrame's own) is drawn as one
-   glass pill 10 px under its bottom edge, at its right: flip to the next picture, full screen, and More (the rest,
-   Delete last). It is there while the pointer is on the pile or the pill, while the pile is the
-   card that's held, and while a crop is drawn; it comes up on the spring. An unseen margin joins it to the pile so
-   the pointer can cross to it. The pile itself is picked up anywhere on it. */
+   most, with the delete stack inside the ... menu") ---------- */
 .frame-anchor.bar-rise > .frame-card.media-card.has-pill {
+  container: picture / inline-size;
   --ring-x: 0px !important;
-  --ring-top: 0px !important;
-  --ring-bottom: 0px !important;
 }
+/* Keep the bottom-right resize corner clear. A note on the picture keeps its own place below the menu. */
 .frame-anchor.bar-rise > .frame-card.media-card.has-pill > .frame-header {
-  top: calc(100% + 10px);
-  bottom: auto;
-  left: auto;
-  right: 0;
+  --pill-right: var(--space-6);
+  --pill-bottom: var(--space-3);
+  inset: auto var(--pill-right) clamp(0px, 100% - var(--card-bar-h), var(--pill-bottom)) auto;
   width: max-content;
-  max-width: none;
-  height: 36px;
-  gap: 2px;
+  max-width: calc(100% - var(--pill-right) - var(--space-2));
+  max-height: 100%;
+  overflow: clip;
+  gap: var(--space-1);
   padding: 0 var(--space-1);
   border: 1px solid var(--glass-edge);
   border-radius: var(--radius-pill);
   background: var(--glass-fill-strong);
-  -webkit-backdrop-filter: var(--glass-blur);
-  backdrop-filter: var(--glass-blur);
   box-shadow: var(--shadow-pill);
-  clip-path: none !important;
-  translate: 0 -8px !important;
-  opacity: 0;
-  visibility: hidden;
   cursor: default;
-  transition:
-    translate var(--dur-pane) var(--ease-spring) 140ms,
-    opacity var(--dur-land) var(--ease-land) 140ms,
-    visibility 0s linear calc(140ms + var(--dur-pane));
 }
-.frame-anchor.bar-rise:is(.is-hover, .dragging, .is-confirming, :focus-within, .bar-linger) > .frame-card.media-card.has-pill > .frame-header,
-.frame-anchor.bar-rise > .frame-card.media-card.has-pill:is(.ctx-active, .is-cropping) > .frame-header {
-  translate: 0 0 !important;
-  opacity: 1;
-  visibility: visible;
-  transition-delay: 0s;
+.frame-anchor.bar-rise > .frame-card.media-card.has-pill:not(.is-cropping):has(.cn-pill) > .frame-header {
+  --pill-bottom: calc(var(--h-pill) + var(--space-4));
 }
-@media (hover: hover) {
-  .frame-anchor.bar-rise:hover > .frame-card.media-card.has-pill > .frame-header {
-    translate: 0 0 !important;
-    opacity: 1;
-    visibility: visible;
-    transition-delay: 0s;
-  }
+.frame-anchor.bar-rise > .frame-card.media-card.has-pill.is-cropping > .frame-header {
+  --pill-right: var(--space-3);
 }
-@media (prefers-reduced-motion: reduce) {
-  .frame-anchor.bar-rise > .frame-card.media-card.has-pill > .frame-header {
-    transition: none;
-  }
-}
-/* the bridge back to the pile, over the gap and the pile's showing edges */
-.frame-anchor.bar-rise > .frame-card.media-card.has-pill > .frame-header::before {
-  content: "";
-  position: absolute;
-  /* just the gap to the pile, never over the picture (a crop's grip at its corner stays the crop's) */
-  inset: -11px -12px -10px -12px;
-  z-index: -1;
-}
-/* the pile that's held stays over its neighbours, its pill with it */
-.frame-anchor.bar-rise:has(> .frame-card.media-card.has-pill.ctx-active) {
-  z-index: 3;
+.frame-card.media-card.has-pill.is-cropping :is(.cn, .fs-open) {
+  display: none;
 }
 /* on it: flip, full screen (the picture, or the pile as a gallery), More. Neuron view is in More (2026-12-11, Josh:
    "Neuron icon should be in the more icons for stack of photos and photo, should be replaced with full-screen icon") */
@@ -458,11 +419,10 @@ body.is-viewer .media-pile > i {
 .frame-card.media-card.has-pill > .frame-header > .header-actions {
   margin-left: 0;
   align-items: center;
-  gap: 2px;
+  gap: var(--space-1);
+  flex-shrink: 1;
 }
 .frame-card.media-card.has-pill > .frame-header .icon-btn {
-  width: 30px;
-  height: 28px;
   border-radius: var(--radius-pill);
   color: var(--color-mist);
 }
@@ -471,11 +431,52 @@ body.is-viewer .media-pile > i {
 }
 .frame-card.media-card.has-pill > .frame-header .media-crop-acts {
   display: inline-flex;
-  gap: 2px;
+  gap: var(--space-1);
 }
 .frame-card.media-card.has-pill > .frame-header .media-crop-acts .rich-btn {
-  height: 28px;
+  height: var(--card-button);
   border-radius: var(--radius-pill);
+}
+/* At narrow widths keep the index still. Full screen is also available in More. */
+@container picture (width < 180px) {
+  .media-stack-count > .flip-mark {
+    display: none;
+  }
+}
+@container picture (width < 160px) {
+  .frame-card.media-card.has-pill.is-stack > .frame-header .fs-open {
+    display: none;
+  }
+  .media-crop-acts .rich-btn.is-word {
+    padding: 0 var(--space-2);
+  }
+}
+/* A single grid cell can be only 80 px wide. Keep both buttons beside the resize grip. */
+@container picture (width < 120px) {
+  .frame-anchor.bar-rise > .frame-card.media-card.has-pill > .frame-header {
+    --pill-right: calc(var(--space-6) - var(--space-1));
+    --pill-bottom: var(--space-2);
+    --card-button: var(--space-6);
+    --card-bar-h: var(--h-pill);
+    padding: 0;
+  }
+  .frame-anchor.bar-rise > .frame-card.media-card.has-pill.is-cropping > .frame-header {
+    --pill-right: var(--space-2);
+  }
+  .frame-card.media-card.has-pill > .frame-header .media-stack-count,
+  .media-crop-acts .rich-btn.is-word {
+    margin-right: 0;
+    padding: 0;
+    font-size: var(--text-11);
+  }
+  .frame-card.media-card.has-pill > .frame-header .media-stack-count {
+    min-width: var(--card-button);
+    height: var(--card-button);
+    justify-content: center;
+  }
+  .media-stack-count > .media-total {
+    display: none;
+  }
 }
 
 /* the top picture's own handle (MediaView .media-take): a grab bar at the middle of its top edge (2026-12-10, Josh: "the
@@ -675,16 +676,4 @@ body.is-viewer .media-pile > i {
   .media-grabber {
     transition: none;
   }
-}
-.frame-anchor.bar-rise > .frame-card.media-card.has-pill.is-cropping > .frame-header::before {
-  display: none;
-}
-
-/* a pile's pill sits close to the pile's corner (2026-12-13, Josh: "The stack icon I think should be a little closer to
-   the stack on the bottom right of the stack as well"): 4 px under the top picture, not 10, so it reads as the pile's */
-.frame-anchor.bar-rise > .frame-card.media-card.has-pill.is-stack > .frame-header {
-  top: calc(100% + 4px);
-}
-.frame-anchor.bar-rise > .frame-card.media-card.has-pill.is-stack > .frame-header::before {
-  inset: -5px -12px -10px -12px;
 }

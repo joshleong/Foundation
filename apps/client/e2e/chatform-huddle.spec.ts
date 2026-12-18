@@ -55,7 +55,9 @@ const watchFrames = (p: Page) =>
     let last = -1;
     const tick = () => {
       if (w.__hgap!.stop) return;
-      const v = document.querySelector<HTMLVideoElement>(".huddle-pip-face video");
+      // Once on the Grid the tool strip uses portraits. Follow the same peer's
+      // video on the card instead of requiring a second decoder in the tray.
+      const v = document.querySelector<HTMLVideoElement>('.huddle-tray-face video, [data-huddle-tile]:not([data-huddle-tile="self"]) video');
       const n = v?.getVideoPlaybackQuality?.().totalVideoFrames ?? -1;
       if (n !== last && n > 0) w.__hgap!.stamps.push(performance.now());
       last = n;
@@ -86,7 +88,7 @@ test("#/design: the huddle row of the ChatForm chapter, day and night", async ({
   for (const scheme of ["light", "dark"] as const) {
     const c = await browser.newContext({ viewport: { width: 1440, height: 1000 }, colorScheme: scheme });
     const p = await c.newPage();
-    await p.goto("/#/design");
+    await p.goto("/?rafshim#/design/chat");
     const row = p.locator(".hdemo");
     await row.scrollIntoViewIfNeeded();
     await expect(row.locator(".hcard")).toHaveCount(2);
@@ -203,8 +205,8 @@ test("a channel's huddle: start, join, video both ways, a line, a screen, an age
   await kai.page.screenshot({ path: `${SHOTS}huddle-04_channel-after-taking-it-day.png` });
 
   // leave: the card in the channel ends, with recordings and Replay
-  await kai.page.locator(".huddle-pip .huddle-leave").click();
-  await ada.page.locator(".huddle-pip .huddle-leave").click();
+  await kai.page.locator(".huddle-tray .huddle-leave").click();
+  await ada.page.locator(".huddle-tray .huddle-leave").click();
   await expect(kaiCard).toHaveAttribute("data-huddle-state", "ended", { timeout: 20_000 });
   await expect(kaiCard.locator("[data-huddle-replay]")).toBeVisible();
   await expect(kaiCard.locator("[data-huddle-recordings]")).toBeVisible({ timeout: 30_000 });
@@ -280,6 +282,6 @@ test("a private channel's huddle: a third person can't see it, join it, or read 
   await settle(noa.page, 800);
   await noa.page.screenshot({ path: `${SHOTS}huddle-09_locked-on-a-grid-day.png` });
 
-  await ada.page.locator(".huddle-pip .huddle-leave").click();
+  await ada.page.locator(".huddle-tray .huddle-leave").click();
   for (const x of [ada, kai, noa]) await x.context.close();
 });

@@ -652,6 +652,10 @@ a.today-chip:not(:disabled):active {
   justify-content: flex-end;
   padding: var(--space-6) var(--space-5) var(--space-6);
 }
+.today.is-narrow[data-shared] .today-words {
+  min-height: 0;
+  padding-top: var(--space-7);
+}
 .today.is-narrow .today-state {
   padding: var(--space-5);
   overflow: visible;
@@ -842,6 +846,108 @@ a.today-chip:not(:disabled):active {
 .today-state .today-row {
   grid-template-columns: 24px minmax(0, 1fr) auto;
 }
+/* Today reads one Grid's saved Huddles only after a person picks it. */
+.today-history .today-row {
+  align-items: center;
+  gap: var(--space-3);
+  border: 0;
+  background: var(--color-panel);
+  cursor: pointer;
+  text-align: start;
+}
+.today-history .today-row:is(:hover, :focus-visible, [aria-expanded="true"]) {
+  background: var(--color-raise);
+}
+.today-history .today-row svg {
+  justify-self: center;
+  color: var(--color-mist);
+}
+.today-history-list {
+  max-height: min(32dvh, 18rem);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: var(--space-1);
+}
+.today-history .today-field {
+  margin-bottom: var(--space-2);
+}
+.today-history .today-row-text {
+  overflow-wrap: anywhere;
+}
+.today-history .today-row-title {
+  color: var(--color-frost);
+}
+.today-history :is(.today-row, .today-replay):focus-visible {
+  outline: var(--ring-w) solid var(--color-pulse);
+  outline-offset: calc(-1 * var(--ring-w));
+}
+.today-active .today-row {
+  align-items: center;
+  gap: var(--space-3);
+}
+.today-active .today-row svg {
+  justify-self: center;
+  color: var(--color-mist);
+}
+.today-active .today-row-text {
+  overflow-wrap: anywhere;
+  font-variant-numeric: tabular-nums;
+}
+.today-active .today-row:is(:hover, :focus-visible) .today-card-more {
+  color: var(--color-frost);
+  transform: translateX(var(--space-1));
+}
+/* The live destination and its last saved exchange have separate focus targets.
+   Keep the play control in the same gutter as the live camera. */
+.today-active-grid + .today-active-grid {
+  border-top: 1px solid var(--color-line);
+  padding-top: var(--space-2);
+}
+.today-replay {
+  display: grid;
+  width: 100%;
+  grid-template-columns: 24px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: var(--space-3);
+  min-height: var(--h-pill);
+  padding: var(--space-2);
+  text-align: start;
+  color: var(--color-mist);
+  background: transparent;
+  border: 0;
+  border-radius: var(--radius-card);
+  cursor: pointer;
+  font: 400 var(--text-12) / 1.45 var(--font-sans);
+  font-variant-numeric: tabular-nums;
+}
+.today-replay svg {
+  justify-self: center;
+}
+.today-replay-work {
+  display: flex;
+  flex-wrap: wrap;
+  column-gap: var(--space-2);
+  text-wrap: pretty;
+}
+.today-replay strong {
+  font-weight: 600;
+}
+.today-replay strong, .today-replay svg {
+  color: var(--color-frost);
+}
+.today-replay time {
+  font-size: var(--text-11);
+}
+.today-replay:disabled {
+  cursor: default;
+}
+.today-replay:enabled:is(:hover, :focus-visible) {
+  background: var(--color-raise);
+}
+.today-active-grid :is(.today-replay, .today-row):focus-visible {
+  outline: 2px solid var(--color-pulse);
+  outline-offset: 1px;
+}
 .today-state .today-row-board {
   font-size: var(--text-11);
   line-height: 1.83;
@@ -849,6 +955,32 @@ a.today-chip:not(:disabled):active {
 .today-state .today-empty,
 .today-state .today-source {
   font-size: var(--text-12);
+}
+.today-restore-confirm {
+  padding: var(--space-3);
+  border-radius: var(--radius-card);
+  background: var(--color-raise);
+  color: var(--color-frost);
+  font: 400 var(--text-12) / 1.5 var(--font-sans);
+}
+/* The live Today panel sits over a picture. Its foreground is white even in day. */
+.today .today-restore-confirm {
+  background: color-mix(in srgb, var(--color-room-shade) 64%, transparent);
+  text-shadow: none;
+}
+.today .today-restore-confirm .f-pill.is-primary {
+  color: var(--color-room-shade);
+  background: var(--color-over-room);
+}
+.today-restore-confirm p {
+  margin: 0 0 var(--space-3);
+  text-wrap: pretty;
+}
+.today-restore-confirm > div {
+  display: flex;
+  justify-content: flex-end;
+  flex-wrap: wrap;
+  gap: var(--space-2);
 }
 /* Add a todo: white */
 .today .today-add input {

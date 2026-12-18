@@ -83,6 +83,9 @@ test("the design page draws faces, what was made and the deck, day and night", a
     await band.scrollIntoViewIfNeeded();
     await expect(band.locator('[data-tl-face="person"]').first()).toBeVisible();
     await expect(band.locator('[data-tl-face="agent"]').first()).toBeVisible();
+    await expect(band.locator('[data-tl-face="agent"] [data-figure-form="figure"] img').first()).toBeVisible();
+    await expect(band.locator('.tl-name svg')).toHaveCount(6);
+    await expect(band.locator('[data-tl-made-glyph="picture"] img').first()).toBeVisible();
     expect(await band.locator("[data-tl-made]").count()).toBeGreaterThanOrEqual(6);
     for (const g of ["note", "table", "picture", "chat"]) await expect(band.locator(`[data-tl-made-glyph="${g}"]`).first()).toBeVisible();
     await expect(band.locator("[data-tl-replay]")).toBeVisible();
@@ -176,13 +179,14 @@ test("a person and an agent build a grid: both faces, what each made, and Replay
   await expect(band.locator('[data-tl-face="agent"]').first()).toBeVisible();
   await expect(band.locator(".face.is-person.has-photo").first()).toBeVisible({ timeout: 10_000 });
   await expect.poll(() => band.locator("[data-tl-made]").count()).toBeGreaterThanOrEqual(5);
-  await expect(band.locator('[data-tl-made-glyph="picture"] img')).toBeVisible({ timeout: 10_000 });
-  await expect(band.locator('[data-tl-made-glyph="table"]')).toHaveClass(/is-agent/);
-  await expect(band.locator('[data-tl-made-glyph="cad"]')).toBeVisible();
+  await expect(track.locator('[data-tl-made-glyph="picture"] img')).toBeVisible({ timeout: 10_000 });
+  await expect(band.locator('[data-tl-moment] [data-tl-made-glyph="picture"] img')).toBeVisible();
+  await expect(track.locator('[data-tl-made-glyph="table"]')).toHaveClass(/is-agent/);
+  await expect(track.locator('[data-tl-made-glyph="cad"]')).toBeVisible();
   await settle(p, 600);
   await band.screenshot({ path: `${SHOTS}/10_grid-band-faces-night.png` });
   // the roll-over on the table Wren made: its name, Wren's face
-  const tb = (await band.locator('[data-tl-made-glyph="table"]').boundingBox())!;
+  const tb = (await track.locator('[data-tl-made-glyph="table"]').boundingBox())!;
   await p.mouse.move(tb.x + tb.width / 2, tb.y + tb.height / 2);
   const tip = band.locator("[data-tl-tip]");
   await expect(tip).toContainText("Rig results");

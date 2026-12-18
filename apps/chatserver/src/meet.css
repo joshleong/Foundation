@@ -13,8 +13,10 @@
   --text-12: 12px;
   --text-14: 14px;
   --space-2: 4px;
+  --space-3: 8px;
   --space-4: 12px;
   --space-6: 24px;
+  --ring-w: 1px;
   --radius-pane: 8px;
   --radius-pill: 999px;
 }

@@ -19,7 +19,7 @@
  *     npm run e2e -w @foundation/client -- sub-grid
  */
 
-import { expect, test, type Browser, type BrowserContext, type Page } from "@playwright/test";
+import { expect, test, type Browser, type BrowserContext, type Locator, type Page } from "@playwright/test";
 import { mkdirSync } from "node:fs";
 import { CLIENT, openSectionTools, settle, waitLive } from "./helpers";
 
@@ -201,6 +201,25 @@ test("⤢ asks once in place, then the section is a grid inside this one; the ot
   await waitLive(ada.page);
 });
 
+/**
+ * Drag a row of the side menu onto something, as a hand does when the list is longer than the pane: the row is picked
+ * up first, then what it goes onto is brought into view (a browser scrolls a list under a held drag at its edge; here
+ * it is scrolled into view), then it is let go there. locator.dragTo brings the target into view between the press and
+ * the first move, so in a long list (the whole suite's grids) the row under the pointer when the drag starts is
+ * another grid's. (Local to this spec: e2e/helpers.ts could hold it.)
+ */
+async function dragRow(page: Page, from: Locator, to: Locator) {
+  await from.scrollIntoViewIfNeeded();
+  const a = (await from.boundingBox())!;
+  await page.mouse.move(a.x + a.width / 2, a.y + a.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(a.x + a.width / 2 + 6, a.y + a.height / 2 + 6, { steps: 4 });
+  await to.scrollIntoViewIfNeeded();
+  const b = (await to.boundingBox())!;
+  await page.mouse.move(b.x + b.width / 2, b.y + b.height / 2, { steps: 8 });
+  await page.mouse.up();
+}
+
 test("pulled out to the top, then into another grid: the grid it was in keeps the preview and says where it went; the card opens it", async ({ browser }) => {
   await open(ada.page, parent);
   await ada.page.locator(".side-pane .pane-seg-btn", { hasText: "All Grids" }).click();
@@ -209,7 +228,7 @@ test("pulled out to the top, then into another grid: the grid it was in keeps th
   const sectionsBefore = await state(ada.page, (s) => Object.keys(s.sections).length);
 
   // to the top of All Grids
-  await row(child).dragTo(ada.page.locator(".side-pane .pane-seg-btn", { hasText: "All Grids" }));
+  await dragRow(ada.page, row(child), ada.page.locator(".side-pane .pane-seg-btn", { hasText: "All Grids" }));
   await expect.poll(async () => (await grids()).find((b) => b.id === child)!.parent).toBeNull();
   for (const p of [ada.page, ben.page]) {
     const link = p.locator(`[data-grid-link="${child}"]`);
@@ -227,7 +246,7 @@ test("pulled out to the top, then into another grid: the grid it was in keeps th
   await ada.page.screenshot({ path: `${SHOTS}/04_moved-to-top-night.png` });
 
   // into another grid: the old parent names it; the new one has its own card
-  await row(child).dragTo(row(motors));
+  await dragRow(ada.page, row(child), row(motors));
   await expect.poll(async () => (await grids()).find((b) => b.id === child)!.parent).toBe(motors);
   const left = ada.page.locator(`[data-grid-link="${child}"]`);
   await expect(left).toHaveAttribute("data-grid-moved", motors, { timeout: 15_000 });
@@ -338,7 +357,8 @@ test("#/design shows the question, the card with its preview, both moved states 
     await expect(demo.locator(".grid-preview")).toHaveCount(3);
     await expect(demo.locator(".grid-preview").first().locator(".gp-sec")).toHaveCount(4);
     await expect(demo.locator("[data-grid-where]")).toHaveCount(2);
-    await expect(demo.locator(".confirm-pop.grid-ask")).toContainText("Make Stator its own grid?");
+    // (the second ask on the page is the way back: Put it back)
+    await expect(demo.locator(".confirm-pop.grid-ask").first()).toContainText("Make Stator its own grid?");
     await expect(demo.locator(".level-bar")).toHaveCount(2);
     // every miniature section sits inside its preview
     const spill = await demo.locator(".grid-preview").evaluateAll((els) =>

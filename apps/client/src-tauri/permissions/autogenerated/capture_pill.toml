@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-capture-pill"
+description = "Enables the capture_pill command without any pre-configured scope."
+commands.allow = ["capture_pill"]
+
+[[permission]]
+identifier = "deny-capture-pill"
+description = "Denies the capture_pill command without any pre-configured scope."
+commands.deny = ["capture_pill"]

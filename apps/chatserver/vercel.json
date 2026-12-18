@@ -1,5 +1,9 @@
 {
   "$schema": "https://openapi.vercel.sh/vercel.json",
+  "ignoreCommand": "node ignore-build.mjs",
+  "functions": {
+    "api/chatform.rs": { "maxDuration": 800 }
+  },
   "rewrites": [
     {
       "source": "/(.*)",

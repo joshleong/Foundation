@@ -22,6 +22,7 @@ export const StageContext = createContext<AvatarStage | null>(null);
 interface Props {
   character: RosterCharacter | undefined;
   mood: Mood;
+  voiceLevel?: () => number;
   framing: Framing;
   /** lean toward something, in radians (a seat turns to the middle of the table) */
   turn?: number;
@@ -44,13 +45,13 @@ export function stillRole(c: Pick<RosterCharacter, "files" | "form">, framing: F
   return order.find((r) => f[r]) ?? null;
 }
 
-export function Avatar({ character, mood, framing, turn = 0, still = false, poster = false, near = true }: Props) {
+export function Avatar({ character, mood, framing, turn = 0, still = false, poster = false, near = true, voiceLevel }: Props) {
   if (!character) return <div className="avatar avatar-none" aria-hidden="true">✦</div>;
   if (poster) return <PosterAvatar character={character} mood={mood} framing={framing} turn={turn} still={still} near={near} />;
   if (still) return <Still character={character} role={stillRole(character, framing) ?? "thumb"} />;
   if (character.form === "model" && character.files.clips) return <ModelAvatar character={character} mood={mood} framing={framing} turn={turn} />;
   // a mesh avatar is its portrait; head to toe, it's the sheet standing still
-  if (character.form === "mesh" && character.files.mavatar && framing === "bust") return <MeshAvatarView character={character} mood={mood} />;
+  if (character.form === "mesh" && character.files.mavatar && framing === "bust") return <MeshAvatarView character={character} mood={mood} voiceLevel={voiceLevel} />;
   return <Still character={character} role={stillRole(character, framing) ?? "thumb"} mood={mood} />;
 }
 
@@ -230,7 +231,7 @@ function keepMesh(key: string, kept: KeptMesh) {
   }
 }
 
-function MeshAvatarView({ character, mood, bare = false, onState }: { character: RosterCharacter; mood: Mood } & LiveProps) {
+function MeshAvatarView({ character, mood, bare = false, onState, voiceLevel }: { character: RosterCharacter; mood: Mood; voiceLevel?: () => number } & LiveProps) {
   const host = useRef<HTMLDivElement>(null);
   const avatar = useRef<import("mesh-avatar").MeshAvatar | null>(null);
   const fileId = character.files.mavatar!;
@@ -297,7 +298,7 @@ function MeshAvatarView({ character, mood, bare = false, onState }: { character:
     };
   }, [character.id, fileId, key]);
 
-  // the mood's face; while talking, the mouth follows a made-up voice (there is no audio to follow)
+  // Follow local audio when available. System voices and silent previews have no readable samples.
   useEffect(() => {
     const a = avatar.current;
     if (!a || state !== "live") return;
@@ -309,13 +310,18 @@ function MeshAvatarView({ character, mood, bare = false, onState }: { character:
       a.setVoiceLevel(0);
       return;
     }
+    if (voiceLevel) {
+      a.setVoiceLevel(voiceLevel());
+      const id = window.setInterval(() => a.setVoiceLevel(voiceLevel()), 40);
+      return () => window.clearInterval(id);
+    }
     let t = 0;
     const id = window.setInterval(() => {
       t += 0.11;
       a.setVoiceLevel(Math.max(0, 0.45 + 0.4 * Math.sin(t * 7.1) * Math.sin(t * 2.3)));
     }, 60);
     return () => window.clearInterval(id);
-  }, [mood, state]);
+  }, [mood, state, voiceLevel]);
   useEffect(() => onState?.(state === "live"), [state]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // the canvas is the kept avatar's own (or a new one), put in by hand above: it outlives this card

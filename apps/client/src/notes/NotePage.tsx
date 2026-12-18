@@ -10,6 +10,7 @@
  */
 
 import { useEffect, useState } from "react";
+import { useFullGridServer } from "../lib/capabilities";
 import { NOTE_BODY } from "@foundation/protocol";
 import { requestSnap, useAppState } from "../state/store";
 import { floorInsets, getUi, setUi, toast, useUi } from "../state/ui";
@@ -211,7 +212,8 @@ export function GridNoteFull({ board, noteId, gridName }: { board: string; noteI
 function OnGrids({ page }: { page: string }) {
   const all = useGridNotes(false);
   const rows = useGrids();
-  useEffect(() => void loadGridNotes(), [page]);
+  const full = useFullGridServer();
+  useEffect(() => { if (full) void loadGridNotes(); }, [full, page]);
   const on = gridsShowing(page, all)
     .map((g) => rows.find((b) => b.id === g))
     .filter((b): b is BoardRow => !!b);

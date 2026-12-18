@@ -5,18 +5,24 @@
  * document's changes): no server.
  */
 
-import { useMemo } from "react";
+import { useLayoutEffect, useMemo, useRef, useState } from "react";
 import * as Y from "yjs";
 import { boardMaps, setNoteText, TakePlayer, type ObjectDoc, type ReplayTimeline, type TakeFrames } from "@foundation/protocol";
-import { ClockCardLocked, ClockCardView, Clock, OldCards, RewindBanner, SessionReplayView, type ReplayData } from "./ReplayView";
+import { ClockCardLocked, ClockCardView, Clock, OldCards, RewindBanner, SessionReplayView, Stage, type ReplayData } from "./ReplayView";
+import { MeetingCad } from "./MeetingPortals";
+import { hub } from "../design/CadLooksDemo";
 import "./replay.css";
 
 const MIN = 60_000;
 
-export function replayFixture(t0 = Date.now() - 3 * 60 * MIN): ReplayData {
+export function replayFixture(t0 = Date.now() - 3 * 60 * MIN, home: "chat" | "board" = "chat"): ReplayData {
   const doc = new Y.Doc();
   const m = boardMaps(doc);
   m.sections.set("s1", { id: "s1", name: "Shroud", c0: 0, r0: 0, c1: 0, r1: 0 });
+  if (home === "board") m.objects.set("hd_demo", {
+    id: "hd_demo", kind: "panel", panel: "huddle", sectionId: "s1", name: "Fan shroud review",
+    x: 0, y: 0, float: false, bornAt: t0 - 1, w: 560, h: 384, ports: [],
+  });
   m.objects.set("n1", { id: "n1", kind: "note", sectionId: "s1", name: "Brief", x: 0, y: 0, float: false, bornAt: t0, w: 300, h: 180 });
   setNoteText(doc, "n1", "Fan shroud, rev C\nWall 2 mm, PETG\nClearance to blade tip: 1.5 mm");
   m.objects.set("f1", { id: "f1", kind: "panel", panel: "file", sectionId: "s1", name: "shroud-revC.3mf", x: 0, y: 0, float: false, bornAt: t0 + 1, w: 300, h: 220, ports: [] });
@@ -41,7 +47,10 @@ export function replayFixture(t0 = Date.now() - 3 * 60 * MIN): ReplayData {
     cursors: [{ at: t0 + 2 * MIN, who: [{ n: "Wren", t: "n2", a: 1 }] }],
   };
   const timeline: ReplayTimeline = {
-    session: { id: "hs_demo", huddleId: "hd_demo", home: "chat", name: "Huddle in #fan-shroud", startedAt: t0, endedAt: t0 + 4 * MIN, channel: { id: "ch_shroud", name: "fan-shroud", kind: "open" } },
+    session: { id: "hs_demo", huddleId: "hd_demo", home, startedAt: t0, endedAt: t0 + 4 * MIN,
+      ...home === "board" ? { name: "Fan shroud review", board: "b_demo" } :
+        { name: "Huddle in #fan-shroud", channel: { id: "ch_shroud", name: "fan-shroud", kind: "open" } },
+    },
     people: ["Ada Lovelace", "Kai Moreno"],
     agents: ["Wren"],
     lines: [
@@ -61,7 +70,32 @@ export function replayFixture(t0 = Date.now() - 3 * 60 * MIN): ReplayData {
   return { timeline, players: new Map([["tk_demo", new TakePlayer(frames)]]) };
 }
 
+function PresentedModel({ timeline }: { timeline: ReplayTimeline }) {
+  const box = useRef<HTMLDivElement>(null);
+  const [w, setWidth] = useState(560);
+  const [visible, setVisible] = useState(false);
+  useLayoutEffect(() => {
+    const el = box.current!;
+    const ro = new ResizeObserver(() => setWidth(el.clientWidth));
+    const io = new IntersectionObserver(([entry]) => setVisible(entry.isIntersecting));
+    ro.observe(el);
+    io.observe(el);
+    return () => { ro.disconnect(); io.disconnect(); };
+  }, []);
+  const model = useMemo(hub, []);
+  const clock = useMemo(() => new Clock(18_000, 8000), []);
+  const sample = useMemo(() => ({ ...timeline, people: [], agents: ["Piper", "Sage"], lines: [] }), [timeline]);
+  return <div ref={box} className="rp-take-box rpdemo-model" data-design-presentation>
+    {visible && <Stage clock={clock} timeline={sample} sound={false} scene={{
+      room: { x: 0, y: 0, w, h: 318 }, w, h: 318,
+      portals: [{ n: "Piper", a: 1, portal: "pin", x: w * 0.15, y: 94 }, { n: "Sage", a: 1, portal: "pin", x: w * 0.85, y: 213 }],
+      cad: <MeetingCad card={{ id: "demo-hub", name: "Rim hub.step" }} model={model} />,
+    }} />}
+  </div>;
+}
+
 export function ReplayDemo() {
+  const [sound, setSound] = useState(true);
   const data = useMemo(replayFixture, []);
   const { timeline } = data;
   const atRest = useMemo(() => new Clock(4 * MIN, 4 * MIN), []);
@@ -94,11 +128,13 @@ export function ReplayDemo() {
             <div className="rpdemo-content">
               <OldCards doc={player.docAt(at)} sectionId="s1" availW={980} cursors={player.cursorsAt(at)} />
             </div>
-            <RewindBanner r={rewound} sectionId="s_demo" />
+            <RewindBanner r={rewound} sectionId="s_demo" sound={sound} setSound={setSound} />
           </div>
         </div>
       </div>
       <div className="rpdemo-full">
+        <p className="chat-demo-cap">Section playback · two avatars beside a presented model</p>
+        <PresentedModel timeline={timeline} />
         <p className="chat-demo-cap">The session's replay (Huddles tab): the transport and its marks, the people, the transcript following, the grid as it was</p>
         <SessionReplayView data={data} still />
       </div>

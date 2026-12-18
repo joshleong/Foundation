@@ -1,0 +1,53 @@
+Concurrent files and Huddles on Windows, 2026-12-16
+
+Archive
+Before the change, two imports of a Vision revision produced a Windows EPERM on the second rename. Other runs created one card but two active file rows. Reusing an import ID could also raise a unique-key error or leave a second revision on disk.
+After the change, the original Vision retry and the four new archive tests passed. They check the stored bytes, rows, retry IDs, separate Grid and chat access, and staging directory.
+From apps/server, run node --test --import tsx test/files-concurrent.test.ts test/formtools-route.test.ts.
+
+Browser
+The production client passed vision-native.spec.ts using an isolated Model Library and the real CAD import route. The window preview used a synthetic stream. The browser checked that the selected revision appeared with its file ID.
+
+Production
+Foundation on Windows updated from 0.3.189 to 0.3.190. The shared Grid Huddle stayed live for over five minutes with one participant. The microphone, camera and transcription were off. Today showed no active Huddles after leaving. A second physical device was not observed.
+
+Two clients on two local Rust instances built from a5dd3ee2 with synthetic media
+
+Separate accounts
+One shared Grid link in clipboard, desktop handoff, Google draft and .ics before joining
+Ada huddle ticket 200
+Kai huddle ticket 200
+Watch-only preview before joining
+Kai huddle ticket 200
+Audio and video both ways
+Camera off and back on
+Found the hidden peer from the seat, one live video and no change to the host view
+Ada huddle ticket 200
+New socket, same video and audio after disconnect
+Live notes reached the other client
+Remote portal restored on Grid
+Kai huddle ticket 200
+Grid cleared after everyone left
+No background reads of the Plan, trail marks, note or table indexes, Today or Vision tools
+
+Same account, five minutes of wall time
+One shared Grid link in clipboard, desktop handoff, Google draft and .ics before joining
+Ada huddle ticket 200
+Ada huddle ticket 200
+Second sign-in under the same account, live zoomed-out preview
+Watch-only preview before joining
+Ada huddle ticket 200
+Other-device audio muted by default, Listen toggles it
+Audio and video both ways
+Camera off and back on
+Found the hidden peer from the seat, one live video and no change to the host view
+Ada huddle ticket 200
+Ada huddle ticket 200
+Same peer IDs and continuous media after five minutes (wall time)
+Ada huddle ticket 200
+New socket, same video and audio after disconnect
+Live notes reached the other client
+Remote portal restored on Grid
+Ada huddle ticket 200
+Grid cleared after everyone left
+No background reads of the Plan, trail marks, note or table indexes, Today or Vision tools

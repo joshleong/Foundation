@@ -184,7 +184,7 @@ test("2 · Delete and the menu remove it; ⌘Z brings it back, ⇧⌘Z and Ctrl+
   await expect.poll(() => media(ada, PIC), { message: "⌘Z brings it back, where it was" }).toEqual(moved);
   await expect(slot(ada, PIC).locator("img")).toBeVisible();
   await expect.poll(() => media(bo, PIC), { message: "for everyone" }).toEqual(moved);
-  await ada.keyboard.press(`${MOD}+y`);
+  await ada.keyboard.press("Control+y"); // Ctrl+Y on every system: ⌘Y is the browser's own on a Mac
   await expect.poll(() => media(ada, PIC), { message: "Ctrl+Y takes it away again" }).toBeNull();
   await ada.keyboard.press(`${MOD}+z`);
   await expect.poll(() => media(ada, PIC)).toEqual(moved);

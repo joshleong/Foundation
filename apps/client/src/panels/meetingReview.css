@@ -287,6 +287,12 @@
   grid-column: 2;
   font: 400 var(--text-14) / 1.45 var(--font-sans);
 }
+.meeting-conversation .huddle-line > .huddle-work {
+  grid-column: 2;
+  justify-self: start;
+  margin-top: var(--space-2);
+  max-width: 100%;
+}
 .meeting-conversation .huddle-line.is-system { line-height: 1.45; color: var(--color-mist); }
 .meeting-conversation .huddle-say { display: flex; gap: var(--space-2); align-items: center; }
 .meeting-conversation .huddle-say input { flex: 1; min-width: 0; border-radius: var(--radius-bubble); }

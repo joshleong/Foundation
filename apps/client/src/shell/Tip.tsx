@@ -1,5 +1,17 @@
 import { useEffect, useRef } from "react";
 
+/** Keep labels in screen space, including a trust question opened by touch. */
+export function placeTip(el: HTMLElement, target: HTMLElement) {
+  const r = target.getBoundingClientRect();
+  const w = el.offsetWidth;
+  const h = el.offsetHeight;
+  const below = r.bottom + 8;
+  const top = below + h > window.innerHeight - 8 ? r.top - h - 8 : below;
+  const left = Math.min(window.innerWidth - w - 8, r.left + r.width / 2 - w / 2);
+  el.style.left = `${Math.round(Math.max(8, left))}px`;
+  el.style.top = `${Math.round(Math.max(8, top))}px`;
+}
+
 /**
  * One roll-over label for every chrome button. Anything with `data-tip` (and
  * optionally `data-kbd`) names itself here after a short pause; moving along a
@@ -34,15 +46,7 @@ export function Tip() {
         k.textContent = t.dataset.kbd;
         el.append(k);
       }
-      const r = t.getBoundingClientRect();
-      const w = el.offsetWidth;
-      const h = el.offsetHeight;
-      // under the button; above it when there's no room below
-      let top = r.bottom + 8;
-      if (top + h > window.innerHeight - 8) top = r.top - h - 8;
-      const left = Math.max(8, Math.min(window.innerWidth - w - 8, r.left + r.width / 2 - w / 2));
-      el.style.left = `${Math.round(left)}px`;
-      el.style.top = `${Math.round(top)}px`;
+      placeTip(el, t);
       el.classList.add("is-on");
     };
 

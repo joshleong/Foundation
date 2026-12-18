@@ -14,6 +14,7 @@
  *  - **Remote** — the JetKVMs on the company tailnet, and how to put one there (RemoteSetupTab).
  */
 
+import { CardPaperSetting } from "./CardPaperPicker";
 import { setWheelMode, wheelMode } from "../lib/wheel";
 import { setEmptyCardWhere, useEmptyCardWhere } from "../lib/sectionStart";
 import { useEffect, useState } from "react";
@@ -35,6 +36,7 @@ import { UpdatesSection } from "../update/UpdateCard";
 import { T3Block } from "../shell/AgentsPane";
 import { useClaude } from "../lib/claudeAgents";
 import { CLAUDE_WAYS, claudeAgentFor } from "../shell/AddAgent";
+import { AgentServers, COUNCIL_UPDATE, LOCAL_CLAUDE } from "../shell/SharedAgentForm";
 import { ClaudeKey, ClaudeModelPicker, Federation, McpConnect, Readiness, wayState } from "../shell/AgentSetup";
 import { VendorKey, VendorModelPicker } from "../shell/VendorSetup";
 import { setVendorModel, useVendors } from "../lib/vendorAgents";
@@ -97,10 +99,8 @@ export function SettingsSpace({ place, user }: { place: Extract<Place, { kind: "
             <ToBeImplemented surface={settingsSurface(place.tab)!} inline />
           ) : place.tab === "general" ? (
             <GeneralTab user={user} />
-          ) : place.tab === "agents" ? (
-            <AgentsTab user={user} />
-          ) : place.tab === "avatars" ? (
-            <AvatarsTab user={user} />
+          ) : place.tab === "agents" || place.tab === "avatars" ? (
+            <AgentSettings tab={place.tab} user={user} />
           ) : place.tab === "releases" ? (
             <ReleasesTab posts={POSTS} route={`#/settings/releases${place.rest ? `/${place.rest}` : ""}`} />
           ) : place.tab === "places" ? (
@@ -225,6 +225,10 @@ function GeneralTab({ user }: { user: UserInfo }) {
         </Row>
       </Group>
 
+      <Group title="Cards" note="Paper for notes, tables, checklists, text with a background and CAD on this device. Choose Grey to follow day and night. Individual CAD choices take priority.">
+        <CardPaperSetting />
+      </Group>
+
       {!FLOWFORM && <CalendarConnect />}
 
       <Group title="When Foundation opens" note="Kept on this device.">
@@ -334,15 +338,31 @@ function GeneralTab({ user }: { user: UserInfo }) {
 
 // ---------------------------------------------------------------- Agents
 
+function AgentSettings({ tab, user }: { tab: "agents" | "avatars"; user: UserInfo }) {
+  const caps = useCapabilities();
+  if (!FLOWFORM && !caps.loaded) return <p className="set-empty" role="status">Checking the server…</p>;
+  if (FLOWFORM || caps.grids !== "sync") return tab === "agents" ? <AgentsTab user={user} t3={caps.local.t3} /> : <AvatarsTab user={user} />;
+  if (tab === "avatars") return <SharedAvatars />;
+  return (
+    <div className="set-page" data-settings-shared-agents>
+      <Group title="Shared councils" note="This server can’t run agents or check what’s installed on your computer.">
+        <Row name="Add an agent" detail={caps.gridCouncil ? "Open the council on a grid or section and choose Add. Everyone on that grid can see the seat and its role." : COUNCIL_UPDATE} />
+        <Row name="Claude Code" detail={LOCAL_CLAUDE}>
+          <AgentServers />
+        </Row>
+      </Group>
+    </div>
+  );
+}
+
 interface Integrations {
   agent: { subscription: boolean; subscriptionNote?: string | null; api: boolean; model: string };
 }
 
-function AgentsTab({ user }: { user: UserInfo }) {
+function AgentsTab({ user, t3 }: { user: UserInfo; t3: boolean }) {
   const claude = useClaude();
   const available = useAvailable();
   const [s, setS] = useState<Integrations | null>(null);
-  const caps = useCapabilities();
   const admin = user.role === "admin";
   // an older server has no Claude routes: what it can say comes from its integrations, as before
   useEffect(() => {
@@ -402,7 +422,7 @@ function AgentsTab({ user }: { user: UserInfo }) {
           <h2>T3, a harness of its own</h2>
           <p>T3 Code, a program on this computer, runs agent programs (Claude Code, Codex, Antigravity, or Kimi, DeepSeek and local models on keys T3 keeps) in sessions Foundation starts, each on its own sign-in or key. Assign any of them to a section from that section's council.</p>
         </div>
-        {!caps.local.t3 ? (
+        {!t3 ? (
           <div className="set-rows">
             <Row name="Hosted server" detail="T3 runs on a local computer and is turned off on a hosted Foundation server. Connect your own Claude Code over MCP above, or use one of the three Claude ways." />
           </div>
@@ -446,6 +466,22 @@ function VendorsGroup({ admin }: { admin: boolean }) {
 }
 
 // ---------------------------------------------------------------- Avatars
+
+function SharedAvatars() {
+  const roster = useRoster();
+  const ready = readyCharacters(roster);
+  return (
+    <div className="set-page" data-settings-shared-avatars>
+      <section className="set-group">
+        <div className="set-group-head">
+          <h2>Council avatars</h2>
+          <p>Avatars on the shared grid are read-only.</p>
+        </div>
+        {!roster.loaded ? <p className="set-empty" role="status">Loading avatars…</p> : ready.length === 0 ? <p className="set-empty">No avatars on this grid yet.</p> : <CharacterGallery ready={ready} avatars={roster.avatars} />}
+      </section>
+    </div>
+  );
+}
 
 interface T3HostLite {
   agents?: Array<{ id: string; name: string; driver: string; where: "cloud" | "local"; added?: { preset: string } }>;
@@ -515,12 +551,18 @@ function AvatarsTab({ user }: { user: UserInfo }) {
           </button>
         </div>
         {roster.loaded && ready.length === 0 && <p className="set-empty">No characters yet. Open the Character studio: the starter set walks on by itself.</p>}
-        <div className="avatar-gallery">
-          {ready.map((c) => (
-            <CharacterTile key={c.id} c={c} wornBy={Object.entries(roster.avatars).filter(([, id]) => id === c.id).map(([n]) => n)} />
-          ))}
-        </div>
+        <CharacterGallery ready={ready} avatars={roster.avatars} />
       </section>
+    </div>
+  );
+}
+
+function CharacterGallery({ ready, avatars }: { ready: RosterCharacter[]; avatars: Record<string, string> }) {
+  return (
+    <div className="avatar-gallery">
+      {ready.map((c) => (
+        <CharacterTile key={c.id} c={c} wornBy={Object.entries(avatars).filter(([, id]) => id === c.id).map(([n]) => n)} />
+      ))}
     </div>
   );
 }

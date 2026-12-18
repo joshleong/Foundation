@@ -475,6 +475,11 @@ test("2. Hosted ChatForm: #general live, unread badge, thread, reaction, DM, ima
   await kai.waitForTimeout(350);
 
   // Add a reaction: Ada reacts on Kai's message; Kai sees reaction pill live
+  // "Coming from Slack?" (4fc3e46f; SlackGuide.tsx SlackNudge) stands in ChatForm's corner, over the newest message's
+  // hover bar, until a person says Not now or Slack is linked or brought in: Ada says Not now, as a person would
+  const nudge = ada.locator("[data-slack-nudge]");
+  if (await nudge.isVisible()) await nudge.locator("[data-nudge-later]").click();
+  await expect(nudge).toHaveCount(0);
   const secondMsg = message(ada, "Connected from the desktop bearer window");
   await secondMsg.scrollIntoViewIfNeeded();
   await secondMsg.hover();
@@ -638,7 +643,21 @@ test("3. Hosted local-feature boundaries: capabilities API, 403 route guards eve
     return { status: r.status, body: (await r.json()) as { error?: string } };
   });
   expect(termRes.status).toBe(403);
-  expect(termRes.body.error).toMatch(/turned off on a hosted Foundation server/);
+  // Ada's browser reaches the server by its public name, so it is not the server's own computer, and the network's
+  // door answers first (network.ts LOCAL_ONLY, 4fc3e46f and the security pass becf1c70: the host terminal and browser
+  // answer only a request from the server's computer). Asked at the server's own computer, with Ada's session, it is
+  // hosted's guard that refuses (hosted.ts): both doors are held
+  const NOT_HERE = /works only at the computer this server runs on/;
+  const HOSTED_OFF = /turned off on a hosted Foundation server/;
+  expect(termRes.body.error).toMatch(NOT_HERE);
+  const session = (await ada.context().cookies(hostedOrigin)).find((c) => c.name === "foundation_session")!.value;
+  const atTheServer = async (path: string) => {
+    const r = await fetch(`http://127.0.0.1:${new URL(hostedOrigin).port}${path}`, { method: "POST", headers: { "content-type": "application/json", cookie: `foundation_session=${session}`, origin: hostedOrigin }, body: "{}" });
+    return { status: r.status, body: (await r.json()) as { error?: string } };
+  };
+  const termHome = await atTheServer("/api/host-terminal");
+  expect(termHome.status).toBe(403);
+  expect(termHome.body.error).toMatch(HOSTED_OFF);
   hostedMetrics.hostTerminalStatus = termRes.status;
 
   const browserRes = await ada.evaluate(async () => {
@@ -650,7 +669,10 @@ test("3. Hosted local-feature boundaries: capabilities API, 403 route guards eve
     return { status: r.status, body: (await r.json()) as { error?: string } };
   });
   expect(browserRes.status).toBe(403);
-  expect(browserRes.body.error).toMatch(/turned off on a hosted Foundation server/);
+  expect(browserRes.body.error).toMatch(NOT_HERE);
+  const browserHome = await atTheServer("/api/host-browser");
+  expect(browserHome.status).toBe(403);
+  expect(browserHome.body.error).toMatch(HOSTED_OFF);
   hostedMetrics.hostBrowserStatus = browserRes.status;
 
   // 3. Open the Terminal tool in the UI on `#/board` and verify `[data-hosted-terminal]` shows with zero auto-POST

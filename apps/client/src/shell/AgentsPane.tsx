@@ -30,6 +30,9 @@
 import { openTrail } from "../trail/state";
 import { ErrorCard } from "../components/ErrorCard";
 import { CouncilTalk } from "./CouncilTalk";
+import { SharedCouncil } from "./SharedCouncil";
+import { useCapabilities } from "../lib/capabilities";
+import { FLOWFORM } from "../backend/line";
 import { AddAgent } from "./AddAgent";
 import { GuideCard } from "./GuideCard";
 import { errorGuide } from "../lib/keyGuides";
@@ -108,6 +111,8 @@ export function agentPlaces(rows: Array<{ row: AgentRowData; section: string | n
 
 export function AgentsPane() {
   const ui = useUi();
+  const caps = useCapabilities();
+  const shared = !FLOWFORM && caps.grids === "sync";
   const board = useActiveBoard();
   const crew = useCrew();
   const sections = useSyncExternalStore(subscribe, allSectionsOf);
@@ -119,13 +124,14 @@ export function AgentsPane() {
     ui.agentsAt,
   );
   // "tasks" was the Background tab: what it listed is in Activity now
-  const tab = ui.agentsTab === "tasks" ? "agents" : ui.agentsTab;
+  const tab = shared && (ui.agentsTab !== "add" || ui.role === "viewer") ? "council" : ui.agentsTab === "tasks" ? "agents" : ui.agentsTab;
+  const choices = (["council", "agents", "add"] as const).filter((t) => !shared || t === "council" || (t === "add" && ui.role !== "viewer"));
   const tabs = (
     <nav className="agents-tabs" role="tablist" aria-label="The agents panel">
       {/* three tabs (2026-12-09, Josh: "I'm not sure what the difference between background and At work is, perhaps we
           can consolidate"): the council's conversation under its own mark, everything that is running (Activity: the
           agents at work on this grid and the T3 sessions that stand for an agent), and adding one */}
-      {(["council", "agents", "add"] as const).map((t) => (
+      {choices.map((t) => (
         <button key={t} type="button" role="tab" aria-selected={tab === t} className={`agents-tab${tab === t ? " is-on" : ""}`} data-agents-tab={t} onClick={() => setUi({ agentsTab: t })}>
           {t === "council" && <CouncilGlyph size={14} />}
           {t === "council" ? "Council" : t === "agents" ? "Activity" : "＋ Add"}
@@ -142,7 +148,7 @@ export function AgentsPane() {
         <FloorEdge side="left" value={ui.agentsW} {...WIDTHS.agents} onChange={(w) => setUi({ agentsW: w })} label="Agents" />
         {tabs}
         {tab === "council" ? (
-          <CouncilTalk viewer={ui.role === "viewer"} />
+          shared ? <SharedCouncil /> : <CouncilTalk viewer={ui.role === "viewer"} />
         ) : (
           <div className="agents-scroll">
             <AddAgent onDone={() => setUi({ agentsTab: "council" })} />

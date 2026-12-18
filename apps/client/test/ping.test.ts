@@ -4,7 +4,7 @@
  */
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { addRecent, agoWords, filterGroups, pingGroups, pingText, RECENT_MAX } from "../src/chat/pingLogic";
+import { addRecent, agoWords, filterGroups, inviteRows, pingGroups, pingText, RECENT_MAX } from "../src/chat/pingLogic";
 import { sounds } from "../src/chat/notifyLogic";
 import type { WorkerDoc } from "@foundation/protocol";
 
@@ -92,4 +92,18 @@ test("the ping sounds for a mention or a direct message I'm not looking at; neve
   assert.equal(sounds("mention", { on: true, looking: true }), false);
   assert.equal(sounds("mention", { on: false, looking: false }), false);
   assert.equal(sounds(null, { on: true, looking: false }), false);
+});
+
+test("the call tray invites people only, recent first, none already in the call, six at most", () => {
+  const groups = pingGroups({
+    meId: "u_me",
+    recent: [{ id: "u_kai", name: "Kai Moreno", kind: "person", at: 2 }, { id: "agent:tern", name: "Tern", kind: "agent", at: 3 }],
+    here: { people: [{ id: "u_ada", name: "Ada Lovelace" }], agents: [{ name: "Scout" }] },
+    workers: [],
+    people: ["Bo", "Cy", "Di", "Ed", "Fa", "Gu"].map((n) => ({ id: `u_${n}`, name: n })),
+  });
+  const rows = inviteRows(groups, ["ada lovelace "]);
+  assert.deepEqual(rows.map((r) => r.name), ["Kai Moreno", "Bo", "Cy", "Di", "Ed", "Fa"]);
+  assert.ok(rows.every((r) => r.kind === "person"));
+  assert.equal(inviteRows(groups, [], 2).length, 2);
 });

@@ -48,11 +48,20 @@
 .meeting-drag-handle:is(:hover, :focus-visible) .meeting-drag-hint {
   background: var(--color-room-shade);
 }
-.meeting-floating {
+.meeting-flight {
   position: absolute;
   left: 0;
   top: 0;
   transform-origin: 0 0;
+  width: max-content;
+  pointer-events: none;
+}
+.meeting-flight.is-example { position: relative; }
+.meeting-flight:has(> [data-found]),
+.meeting-flight:focus-within { z-index: 1; }
+.meeting-flight[data-held] { z-index: 2; }
+.meeting-floating {
+  display: block;
   border: 0;
   padding: 0;
   background: none;
@@ -71,13 +80,23 @@
   outline: var(--space-1) solid var(--color-pulse);
   outline-offset: var(--space-1);
 }
+.meeting-floating[data-found] {
+  z-index: 1;
+  outline: var(--space-1) solid var(--color-pulse);
+  outline-offset: var(--space-1);
+  animation: meeting-found var(--dur-lift) var(--ease-out-soft) var(--dur-rise);
+}
+@keyframes meeting-found {
+  from { outline-color: var(--color-pulse); }
+  to { outline-color: transparent; }
+}
 @media (prefers-reduced-motion: no-preference) {
-  .meeting-floating[data-meeting-portal="peer"] {
+  .meeting-flight:has(> [data-meeting-portal="peer"]) {
     transition: transform var(--dur-press) linear;
   }
 }
 .meeting-portal.huddle-tile {
-  width: calc(3 * var(--h-bar));
+  width: var(--portal-width, calc(3 * var(--h-bar)));
   aspect-ratio: 3 / 2;
   box-shadow: var(--shadow-lift);
   border-radius: var(--radius-pane);
@@ -85,6 +104,233 @@
 }
 .meeting-portal[data-size="follow"] {
   width: calc(2 * var(--h-bar));
+}
+.meeting-portal.huddle-tile.is-agent {
+  background: color-mix(in srgb, var(--color-agent) 6%, var(--color-panel));
+  box-shadow: var(--shadow-lift);
+}
+.meeting-portal.is-talking .meeting-portal-name {
+  background: var(--color-agent);
+  color: var(--color-on-fill);
+}
+/* The card's resize rim. A floating face has no header so its top edge is free too. */
+.meeting-flight > .rim-glow { --radius-card: var(--radius-pane); }
+.meeting-resize {
+  padding: 0;
+  border: none;
+  background: transparent;
+  appearance: none;
+  pointer-events: auto;
+  touch-action: none;
+}
+.meeting-resize.map-resize[data-dir^="n"] { top: calc(-1 * var(--space-1)); bottom: auto; }
+.meeting-resize.map-resize[data-dir$="w"] { left: calc(-1 * var(--space-1)); right: auto; }
+.meeting-resize:is([data-dir="ne"], [data-dir="sw"]) { cursor: nesw-resize; }
+.meeting-resize.is-n {
+  top: calc(-1 * (var(--space-2) + var(--ring-w)));
+  inset-inline: var(--radius-bubble);
+  height: calc(var(--space-3) + var(--space-1));
+  cursor: ns-resize;
+}
+.meeting-resize:focus-visible { outline: none; }
+.meeting-flight:has(> .meeting-resize:focus-visible) .meeting-portal {
+  outline: var(--ring-w) solid var(--color-pulse);
+  outline-offset: var(--space-1);
+}
+.meeting-flight[data-held] .meeting-resize { visibility: hidden; }
+.meeting-flight[data-held] .meeting-floating { outline: none; }
+.meeting-flight[data-held] .meeting-portal { box-shadow: var(--shadow-picked); }
+@media (pointer: coarse) {
+  .meeting-resize::before {
+    content: "";
+    position: absolute;
+    inset: calc(-1 * var(--space-3));
+  }
+  .meeting-resize.map-resize::before {
+    inset: 50% auto auto 50%;
+    width: var(--touch-min);
+    height: var(--touch-min);
+    transform: translate(-50%, -50%);
+  }
+}
+/* The whole Huddle accepts its own face, even when a shared screen hides the seat. */
+.meeting-stack[data-portal-drop]::after {
+  content: "";
+  position: absolute;
+  inset: var(--space-1);
+  pointer-events: none;
+  border-radius: var(--radius-card);
+  border: var(--space-1) dashed var(--color-pulse);
+  background: color-mix(in srgb, var(--color-pulse) 9%, transparent);
+}
+.meeting-stack[data-portal-drop] .huddle-stage .huddle-tile[data-portal-seat] {
+  box-shadow: inset 0 0 0 var(--space-1) var(--color-pulse);
+  background: var(--color-pulse-dim);
+}
+.meeting-flight[data-docking]::after {
+  content: "Release to return";
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  translate: -50% -50%;
+  padding: var(--space-3) var(--space-4);
+  background: var(--color-pulse);
+  color: var(--color-on-fill);
+  box-shadow: var(--shadow-pill);
+  border-radius: var(--radius-pill);
+  font: 600 var(--text-12) / 1.2 var(--font-sans);
+  white-space: nowrap;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .meeting-stack[data-portal-drop]::after,
+  .meeting-flight[data-docking]::after { animation: meeting-land var(--dur-quick) var(--ease-out-soft); }
+}
+@keyframes meeting-land {
+  from { opacity: 0; scale: 0.94; }
+  to { opacity: 1; scale: 1; }
+}
+.meeting-stack .huddle-stage .huddle-tile.is-on-grid {
+  place-self: center;
+  width: min(100%, calc(3 * var(--h-bar)));
+  height: var(--h-control);
+  box-shadow: none;
+}
+.meeting-silhouette {
+  position: absolute;
+  inset: 0;
+  color: var(--color-mist);
+  pointer-events: none;
+}
+.meeting-person-portrait {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  container-type: size;
+  pointer-events: none;
+}
+.meeting-person-portrait > span {
+  display: grid;
+  place-items: center;
+  width: 65cqmin;
+  aspect-ratio: 1;
+  border: 1px solid var(--color-line);
+  border-radius: 50%;
+  background: var(--color-raise);
+  color: var(--color-frost);
+  box-shadow: var(--shadow-sheet);
+  font: 500 clamp(var(--text-11), 23cqmin, var(--text-24)) / 1 var(--font-sans);
+}
+.meeting-person-portrait .avatar-still {
+  object-fit: contain;
+  object-position: center bottom;
+  animation: none;
+}
+.meeting-silhouette .meeting-person-portrait {
+  opacity: .48;
+}
+/* Keep Find above the drag handle but below the open meeting menu. */
+.meeting-stack .huddle-stage { isolation: isolate; }
+/* The whole remote seat finds the face. On a movable seat leave its grip clear. */
+.meeting-find {
+  position: relative;
+  z-index: 1;
+  pointer-events: auto;
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-pill);
+  color: var(--color-mist);
+  background: none;
+  cursor: pointer;
+}
+.meeting-silhouette .meeting-find {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: start;
+  justify-content: end;
+  padding: var(--space-2);
+  border-radius: inherit;
+}
+.is-self .meeting-find {
+  inset: 0 0 auto auto;
+}
+.meeting-find > span {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-2);
+  min-height: var(--h-pill);
+  min-width: var(--h-pill);
+  padding-inline: var(--space-3);
+  border-radius: var(--radius-pill);
+  font: 500 var(--text-12) / 1 var(--font-sans);
+  white-space: nowrap;
+}
+.meeting-find:is(:hover, :focus-visible) > span {
+  color: var(--color-frost);
+  background: var(--color-raise);
+  box-shadow: var(--shadow-sheet);
+}
+.meeting-find:focus-visible { outline: none; }
+.meeting-find:focus-visible > span { outline: var(--space-1) solid var(--color-pulse); }
+.meeting-find:active > span { background: var(--color-pulse-dim); }
+@media (pointer: coarse) {
+  .meeting-find > span { min-width: var(--touch-min); min-height: var(--touch-min); }
+  .meeting-stack .huddle-stage .huddle-tile.is-on-grid,
+  .meeting-stack .huddle-stage .huddle-strip:not(:has(.huddle-tile:not(.is-on-grid))) { min-height: var(--touch-min); }
+}
+.meeting-silhouette ~ .meeting-drag-handle .meeting-drag-hint {
+  display: none;
+}
+@container face (max-height: 88px) or (max-width: 128px) {
+  .meeting-find > span { padding: 0; }
+  .meeting-find > span > span { display: none; }
+}
+.meeting-person-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.huddle-name > svg,
+.meeting-no-record { flex: none; }
+.meeting-no-record svg { display: none; }
+@container face (max-width: 180px) {
+  .meeting-no-record span { display: none; }
+  .meeting-no-record svg { display: block; }
+}
+.meeting-grid-seat {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  white-space: nowrap;
+  max-width: 100%;
+  padding-inline: var(--space-3);
+  color: var(--color-mist);
+  font: 500 var(--text-12) / 1.2 var(--font-sans);
+}
+.meeting-grid-seat b {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  font-weight: 600;
+  color: var(--color-frost);
+}
+.meeting-stack .is-on-grid .meeting-drag-hint { display: none; }
+.meeting-stack .huddle-stage .huddle-strip:not(:has(.huddle-tile:not(.is-on-grid))) {
+  height: var(--h-control);
+  justify-content: safe center;
+}
+.meeting-stack .huddle-stage .huddle-strip .huddle-agent-figure {
+  inset: 0;
+}
+.meeting-stack .huddle-strip .huddle-agent-mark,
+.meeting-stack .huddle-strip .huddle-name i {
+  display: none;
+}
+@container face (max-height: 124px) or (max-width: 128px) {
+  .meeting-drag-hint {
+    padding: var(--space-2);
+  }
+  .meeting-drag-hint > span { display: none; }
 }
 .meeting-portal .huddle-portrait {
   margin-bottom: var(--space-5);
@@ -112,4 +358,34 @@
   flex: none;
   width: var(--text-12);
   height: var(--text-12);
+}
+
+.meeting-cad {
+  position: relative;
+  display: flex;
+  align-self: stretch;
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+}
+.meeting-cad .cad-stage {
+  min-height: 0;
+}
+.meeting-cad .cad-info {
+  display: none;
+}
+.meeting-cad-name {
+  position: absolute;
+  top: var(--space-3);
+  left: var(--space-3);
+  max-width: calc(100% - var(--space-5));
+  padding: var(--space-2) var(--space-3);
+  background: var(--color-abyss);
+  color: var(--color-frost);
+  font: 600 var(--text-12) / 1.3 var(--font-sans);
+  border-radius: var(--radius-card);
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  overflow: hidden;
+  pointer-events: none;
 }

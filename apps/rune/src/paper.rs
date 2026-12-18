@@ -1,14 +1,12 @@
-//! The paper under the board, and the dots on a section's own paper.
+//! The paper under the board.
 //!
 //! Rune's web canvas can't be see-through (its web host never asks WebGPU for an alpha canvas),
 //! so the web renderer's paper can't show under it. This draws the same paper inside Rune's own
 //! frame: `PAPER` below is apps/client/src/gl/background.ts's fragment shader, line for line
 //! (the base and its diagonal, the film grain stepping twice a second, the dot grid that moves
-//! with the camera, the light that follows the pointer, the vignette), in WGSL. A section's
-//! body carries the CSS dots (App.css `.section-body`: 28 px, frost at 13 %).
+//! with the camera, the light that follows the pointer, the vignette), in WGSL.
 //!
-//! It hangs on Rune's compositor hook: the view marks where each goes with `El::effect`, and
-//! the hook paints there, in painter order, inside Rune's own pass.
+//! The view marks the paper with `El::effect` and Rune's compositor hook paints it once.
 
 use std::cell::Cell;
 
@@ -19,9 +17,6 @@ use crate::view::Board;
 
 /// The board's paper: one slot, the whole canvas.
 pub const MARK_PAPER: u32 = 0x5041_5001;
-/// A section body's dots: `effect_data` is their colour, straight sRGB with alpha.
-pub const MARK_DOTS: u32 = 0x5041_5002;
-
 /// What the page tells the paper that the scene doesn't carry: where the pointer is (canvas
 /// points), whether it's on the grid, and whether it's night.
 #[derive(Clone, Copy)]
@@ -59,25 +54,17 @@ pub fn set_time(seconds: f64) {
     LIGHT.with(|l| l.set(Light { time: (seconds % 4096.0) as f32, ..l.get() }));
 }
 
-/// Slots a frame can paint: the paper and a section body each take one.
-const SLOTS: usize = 128;
-/// Each slot's uniforms sit at their own offset (WebGPU's alignment for one is 256 bytes).
-const STRIDE: u64 = 256;
-/// `Uniforms` below: five vec4.
-const UNIFORM_BYTES: u64 = 80;
+/// `Uniforms` below: four vec4.
+const UNIFORM_BYTES: u64 = 64;
 
 const SHADER: &str = "
 struct Uniforms {
-    // paper: the camera's offset (css px) and zoom. dots: the slot's origin (device px), device px per point
-    place: vec4<f32>,   // x, y, scale, mode (0 paper, 1 dots)
-    // paper: the pointer (css px), its presence 0..1, seconds. dots: the slot's size (device px)
-    light: vec4<f32>,
+    place: vec4<f32>,   // camera offset (css px), zoom, unused
+    light: vec4<f32>,   // pointer (css px), presence 0..1, seconds
     // the canvas (css px), device px per css px, night 0..1
     canvas: vec4<f32>,
     // this pass's origin in the window (device px), 1 when colours blend sRGB-encoded
     pass_: vec4<f32>,
-    // dots: their colour, straight sRGB with alpha
-    ink: vec4<f32>,
 }
 @group(0) @binding(0) var<uniform> u: Uniforms;
 
@@ -104,22 +91,6 @@ fn encode(c: vec3<f32>) -> vec3<f32> {
 @fragment fn fs(@builtin(position) at: vec4<f32>) -> @location(0) vec4<f32> {
     let px = at.xy + u.pass_.xy;
 
-    if (u.place.w > 0.5) {
-        // a section's dots: CSS radial-gradient(circle, ink 1.1px, transparent 1.4px) every 28 px
-        let local = (px - u.place.xy) / u.place.z;
-        let size = u.light.xy / u.place.z;
-        if (local.x < 0.0 || local.y < 0.0 || local.x > size.x || local.y > size.y) { discard; }
-        let cell = local - 28.0 * floor(local / 28.0) - 14.0;
-        // on screen: solid to 1.1 px, gone by 1.4 px, times the zoom; the edge is never thinner than a
-        // device pixel, and a dot smaller than one fades by the share of the pixel it covers
-        let scale = u.place.z;
-        let mid = 1.25 * scale;
-        let half = max(0.15 * scale, 0.5);
-        let cover = min(1.0, (mid / 0.6) * (mid / 0.6));
-        let a = (1.0 - smoothstep(mid - half, mid + half, length(cell) * scale)) * cover * u.ink.a;
-        return vec4<f32>(encode(u.ink.rgb) * a, a);
-    }
-
     let dpr = u.canvas.z;
     let night = u.canvas.w;
     let res = u.canvas.xy;
@@ -140,12 +111,13 @@ fn encode(c: vec3<f32>) -> vec3<f32> {
     let spacing = 28.0;
     let cell = world - spacing * floor(world / spacing) - spacing * 0.5;
     let dist = length(cell) * scale;
-    let r = 1.1 * clamp(scale, 0.5, 1.6);
-    let dot_ = 1.0 - smoothstep(r - 0.7, r + 0.7, dist);
+    // Only the spacing zooms. Hold the radius in CSS pixels and the soft edge in device pixels.
+    let edge = 0.65 / dpr;
+    let dot_ = 1.0 - smoothstep(0.75 - edge, 0.75 + edge, dist);
     // fade dots out when zoomed way out
     let fade = smoothstep(0.25, 0.5, scale);
     let ink = mix(vec3<f32>(0.72, 0.71, 0.69), vec3<f32>(0.27, 0.27, 0.28), night);
-    paper = mix(paper, ink, dot_ * 0.55 * fade);
+    paper = mix(paper, ink, dot_ * 0.5 * fade);
 
     // pointer light: a soft warm glow that follows the cursor
     let d = length(css - u.light.xy);
@@ -153,7 +125,7 @@ fn encode(c: vec3<f32>) -> vec3<f32> {
     paper += glow;
     // brighten dots near the pointer
     let near = exp(-d * d / (2.0 * 140.0 * 140.0)) * u.light.z;
-    paper = mix(paper, mix(vec3<f32>(0.42, 0.40, 0.38), vec3<f32>(0.62, 0.62, 0.62), night), dot_ * near * 0.5 * fade);
+    paper = mix(paper, mix(vec3<f32>(0.42, 0.40, 0.38), vec3<f32>(0.62, 0.62, 0.62), night), dot_ * near * 0.22 * fade);
 
     // vignette
     let uv = css / res;
@@ -176,13 +148,13 @@ struct Gpu {
 impl Gpu {
     fn new(device: &wgpu::Device, key: DeviceKey) -> Gpu {
         let buffer = device.create_buffer(&wgpu::BufferDescriptor {
-            label: Some("foundation paper"), size: STRIDE * SLOTS as u64, usage: wgpu::BufferUsages::UNIFORM | wgpu::BufferUsages::COPY_DST, mapped_at_creation: false,
+            label: Some("foundation paper"), size: UNIFORM_BYTES, usage: wgpu::BufferUsages::UNIFORM | wgpu::BufferUsages::COPY_DST, mapped_at_creation: false,
         });
         let layout = device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
             label: Some("foundation paper"),
             entries: &[wgpu::BindGroupLayoutEntry {
                 binding: 0, visibility: wgpu::ShaderStages::FRAGMENT, count: None,
-                ty: wgpu::BindingType::Buffer { ty: wgpu::BufferBindingType::Uniform, has_dynamic_offset: true, min_binding_size: wgpu::BufferSize::new(UNIFORM_BYTES) },
+                ty: wgpu::BindingType::Buffer { ty: wgpu::BufferBindingType::Uniform, has_dynamic_offset: false, min_binding_size: wgpu::BufferSize::new(UNIFORM_BYTES) },
             }],
         });
         let group = device.create_bind_group(&wgpu::BindGroupDescriptor {
@@ -216,7 +188,7 @@ impl Gpu {
     }
 }
 
-/// Draws Rune's frame, painting the paper and the sections' dots where the view marked them.
+/// Draws Rune's frame, painting the paper where the view marked it.
 pub struct Paper {
     pan: Live<[f32; 2]>,
     zoom: Live<f32>,
@@ -264,40 +236,24 @@ impl Compositor<Board> for Paper {
         let canvas_px = (f.size.0 as f32, f.size.1 as f32);
 
         f.ui.prepare(device, queue, &mut f.rt.text.atlas, &f.rt.instances, f.size);
-        let mut slot = 0usize;
         f.ui.draw_with(f.encoder, f.target, clear, &mut |pass, site| {
-            if (site.mark != MARK_PAPER && site.mark != MARK_DOTS) || slot >= SLOTS {
+            if site.mark != MARK_PAPER {
                 return;
             }
             let blend = if site.srgb_blend { 1.0 } else { 0.0 };
-            let [x, y, w, h] = site.instance.rect;
-            let uniforms: [f32; 20] = if site.mark == MARK_PAPER {
-                let dpr = site.scale.max(0.01);
-                [
-                    pan_x, pan_y, zoom, 0.0,
-                    light.x, light.y, presence, t,
-                    canvas_px.0 / dpr, canvas_px.1 / dpr, dpr, night,
-                    site.origin[0], site.origin[1], blend, 0.0,
-                    0.0, 0.0, 0.0, 0.0,
-                ]
-            } else {
-                let [r, g, b, a] = site.data;
-                [
-                    x, y, site.scale.max(0.001), 1.0,
-                    w, h, 0.0, 0.0,
-                    0.0, 0.0, 0.0, 0.0,
-                    site.origin[0], site.origin[1], blend, 0.0,
-                    r, g, b, a,
-                ]
-            };
+            let dpr = site.scale.max(0.01);
+            let uniforms: [f32; 16] = [
+                pan_x, pan_y, zoom, 0.0,
+                light.x, light.y, presence, t,
+                canvas_px.0 / dpr, canvas_px.1 / dpr, dpr, night,
+                site.origin[0], site.origin[1], blend, 0.0,
+            ];
             let bytes: Vec<u8> = uniforms.iter().flat_map(|v| v.to_le_bytes()).collect();
-            let offset = slot as u64 * STRIDE;
-            queue.write_buffer(&gpu.buffer, offset, &bytes);
+            queue.write_buffer(&gpu.buffer, 0, &bytes);
             let i = gpu.pipeline(device, site.format);
             pass.set_pipeline(&gpu.pipelines[i].1);
-            pass.set_bind_group(0, &gpu.group, &[offset as u32]);
+            pass.set_bind_group(0, &gpu.group, &[]);
             pass.draw(0..3, 0..1);
-            slot += 1;
         });
     }
 

@@ -41,7 +41,7 @@ const kai = upsertUser("kai@formindustries.com", "Kai");
 const vic = upsertUser("vic@formindustries.com", "Vic");
 run("update users set role = 'viewer' where id = ?", vic.id);
 
-type CrewAw = { user: { name: string; agent: boolean }; crew: { id: string; asker: string; doing: string; act: "read" | "write" | null; target: { id: string; kind: string } | null; guide: { to: string; target: { id: string } } | null; status: string; lead?: string } };
+type CrewAw = import("../src/crew.ts").CrewState;
 function crewStates(boardId: string) {
   return [...getBoard(boardId).awareness.getStates().entries()]
     .filter(([, s]) => (s as CrewAw | null)?.crew)
@@ -69,6 +69,25 @@ test("two agents at once are two named presences, each with who asked", () => {
   leaveCrew(a, "done", 0);
   leaveCrew(b, "done", 0);
   assert.equal(crewStates("c1").length, 0, "left the board's awareness");
+});
+
+test("only a public Council run carries its seat id in Grid awareness", async () => {
+  const { markPrivate, setDoing } = await import("../src/crew.ts");
+  const opts = { boardId: "seat-grid", userId: ada.id, userName: ada.name, task: "notes", name: "Wren" };
+  const loose = joinCrew({ ...opts, runId: "free" });
+  const seated = joinCrew({ ...opts, runId: "assigned", seatId: "seat-a" });
+  const presence = (id: string) => crewStates(opts.boardId).find(s => s.crew.id === id)!.crew;
+  try {
+    assert.notEqual(loose.name, seated.name);
+    assert.equal(presence(loose.id).seatId, undefined);
+    assert.equal(presence(seated.id).seatId, "seat-a");
+    markPrivate(seated);
+    setDoing(seated, "reading");
+    assert.equal(presence(seated.id).seatId, undefined);
+  } finally {
+    leaveCrew(seated, "done", 0);
+    leaveCrew(loose, "done", 0);
+  }
 });
 
 test("an agent aims before it writes, and its writes carry its name", async () => {
@@ -207,6 +226,14 @@ test("arrange_section sets a section's mode; a card is pinned to a side only in 
   assert.equal(card(a.id).side, undefined);
   await runTool(ctx, "arrange_section", { section: "Read", mode: "grid" });
   assert.equal("mode" in sec() || "free" in sec(), false);
+  // each mode keeps its own places: back in flow, the card pinned there is pinned again, and nowhere else
+  assert.equal(card(a.id).side, undefined);
+  assert.equal(card(a.id).modePlace?.flow?.side, "left");
+  await runTool(ctx, "arrange_section", { section: "Read", mode: "flow" });
+  assert.equal(card(a.id).side, "left");
+  assert.equal(card(b.id).side, undefined);
+  await runTool(ctx, "arrange_section", { section: "Read", mode: "grid" });
+  assert.equal(card(a.id).side, undefined);
   await assert.rejects(runTool(ctx, "arrange_section", { section: "Read", mode: "sideways" }));
   // a viewer's agent changes nothing
   await assert.rejects(runTool({ boardId: "c7m", actor: "Vic's agent", userId: vic.id }, "arrange_section", { section: "Read", mode: "flow" }));

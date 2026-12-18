@@ -26,7 +26,7 @@
  * its own MediaStream, announced first so receivers know which stream is the
  * screen. Agents seated in the room answer what's said to them: every client
  * plays the same generated clip for a voiced grid seat. Legacy ChatForm
- * seats without a voice setting use the browser's speech synthesis.
+ * seats without recorded clips join the same local queue as shared helpers.
  *
  * One joined room at a time (module singleton), so a call survives moving
  * around Foundation; watch rooms belong to whatever is on screen.
@@ -38,16 +38,22 @@
 
 import { useSyncExternalStore } from "react";
 import type { HuddleLine, HuddleWire, MeetingPortal, MeetingSeat } from "@foundation/protocol";
-import { api, openSocket, uploadFile } from "./api";
+import { toast } from "../state/ui";
+import { api, ApiError, openSocket, uploadFile } from "./api";
 import { playVoice } from "./meetingAudio";
+import { addressedMember, councilAnswer, spokenAddress } from "./sharedCouncil";
+import { playSharedVoice } from "./sharedVoice";
 import { startWhisper } from "./meetingSpeech";
 import { withWebmDuration } from "../utils/webmDuration";
+import type { recordHuddle } from "../timeline/recordHuddle";
 import { canRelay, receiveRelay, sendRelay } from "./meetingRelay";
 import { loadChoice, openLocal, openOne, saveChoice, type DeviceKind, type DeviceState } from "./media";
 
-export type DeviceChoiceOnJoin = { mic: boolean; cam: boolean; transcription?: "browser" | "whisper" | "off" };
+export type Transcription = "browser" | "whisper" | "off";
+export type DeviceChoiceOnJoin = { mic: boolean; cam: boolean; transcription?: Transcription };
 
 export interface PeerView {
+  userId?: string;
   relay?: boolean;
   relayed?: boolean;
   id: string;
@@ -66,12 +72,17 @@ export interface PeerView {
 
 export type AgentSeat = MeetingSeat;
 
+// Connection ids are assigned per socket. An agent keeps one place across listeners.
+export const agentPortalId = (name: string) => "agent:" + name;
+
 export interface RoomView {
+  deviceHistory?: "actions" | "media";
   relay?: boolean;
   relayError?: string;
   status: "connecting" | "live" | "closed" | "error";
   error?: string;
   you?: string;
+  userId?: string;
   sending: boolean;
   local: MediaStream | null;
   muted: boolean;
@@ -85,9 +96,12 @@ export interface RoomView {
   recording: { by: string } | null;
   recordingSelf: boolean;
   uploads: number;
+  transcription: Transcription;
   speech: "on" | "off" | "unsupported" | "blocked" | "test" | "disabled" | "unavailable";
   /** who shares a screen now (one at a time) */
   sharing: { id: string; by: string; stream?: string } | null;
+  /** The file card this Grid meeting is presenting. */
+  cad?: string;
   /** my own shared screen */
   screen: MediaStream | null;
   /** I said "don't record me" */
@@ -97,6 +111,9 @@ export interface RoomView {
   review?: { sessionId: string; canStop: boolean } | null;
   /** the agent this browser is speaking aloud right now */
   talking: string | null;
+  /** Local playback only. Keep Stop available while the voice is being synthesized. */
+  voicePending?: boolean;
+  voiceLevel?: () => number;
   /** agents' answers spoken aloud here */
   voice: boolean;
   captionsOn: boolean;
@@ -106,7 +123,13 @@ export interface RoomView {
 
 /** what a call is called and where it lives, for the chip that follows you (and Back) */
 export interface HuddleMeta {
+  /** Open shared Grid, recording only this editor's own device. */
+  deviceHistory?: "actions" | "media";
+  startTake?: typeof recordHuddle;
   name?: string;
+  /** Shared Grid rooms have live media and notes, without host services or archives. */
+  liveOnly?: boolean;
+  sharedHelpers?: boolean;
   /** a ChatForm channel's huddle: its channel */
   channel?: string;
 }
@@ -145,15 +168,24 @@ type Recorder = { rec: MediaRecorder; chunks: Blob[]; startedAt: number; t0: num
 
 export class HuddleRoom {
   private ws: WebSocket | null = null;
+  private opening?: { socket?: WebSocket };
+  /** A public identifier for this room in this tab. Every socket still needs its own ticket. */
+  private readonly instance?: string;
+  private renewable = false;
+  private lease?: { delay: number; renew: ReturnType<typeof setTimeout>; expire: ReturnType<typeof setTimeout> };
+  private disconnectedTimer?: ReturnType<typeof setTimeout>;
+  private reconnectTimer?: ReturnType<typeof setTimeout>;
+  private joinTimeout?: ReturnType<typeof setTimeout>;
+  private retries = 0;
+  private resumePortal?: MeetingPortal;
   private peers = new Map<string, Peer>();
   private portals = new Map<string, MeetingPortal>();
   private portalListeners = new Set<(id: string) => void>();
-  private portalTimer?: ReturnType<typeof setTimeout>;
+  private portalTimers = new Map<string, ReturnType<typeof setTimeout>>();
   private subs = new Set<() => void>();
   private view: RoomView;
   private ice: RTCIceServer[] = [];
   private speechRec: SpeechRec | null = null;
-  private transcription: DeviceChoiceOnJoin["transcription"];
   private stopWhisper?: () => void;
   private captionTimers = new Map<string, ReturnType<typeof setTimeout>>();
   private lastCaption = 0;
@@ -165,6 +197,8 @@ export class HuddleRoom {
   private screenSenders = new Map<string, RTCRtpSender[]>();
   private signals: Promise<void> = Promise.resolve();
   private closed = false;
+  private deviceTake?: ReturnType<typeof recordHuddle>;
+  linkReview(id: string) { this.deviceTake?.saved(id); }
   private relayRequested = false;
   private stopRelay?: () => void;
   /** the stream peers receive my tracks on: one id for the whole call, so a track added later joins the same stream on their side */
@@ -181,6 +215,7 @@ export class HuddleRoom {
     meta: HuddleMeta = {},
   ) {
     this.meta = meta;
+    if (meta.liveOnly) this.instance = globalThis.crypto?.randomUUID?.();
     this.view = {
       status: "connecting",
       sending,
@@ -195,6 +230,7 @@ export class HuddleRoom {
       recording: null,
       recordingSelf: false,
       uploads: 0,
+      transcription: "off",
       speech: "off",
       sharing: null,
       screen: null,
@@ -220,8 +256,8 @@ export class HuddleRoom {
     this.view = {
       ...this.view,
       ...patch,
-      peers: [...this.peers.values()].map(({ id, name, color, sending, muted, camOff, noRec, stream, screen, state, relay, relayedStream }) => ({
-        id, name, color, sending, muted, camOff, noRec, screen, relay,
+      peers: [...this.peers.values()].map(({ id, userId, name, color, sending, muted, camOff, noRec, stream, screen, state, relay, relayedStream }) => ({
+        id, userId, name, color, sending, muted, camOff, noRec, screen, relay,
         relayed: !!relayedStream, stream: relayedStream ?? stream, state: relayedStream ? "connected" as const : state,
       })),
     };
@@ -230,7 +266,21 @@ export class HuddleRoom {
 
   // ---------- lifecycle ----------
 
+  private readonly depart = () => {
+    if (joined === this) leaveHuddle();
+    else this.stop();
+  };
+
+  private readonly onStorage = (event: StorageEvent) => {
+    if (!event.key || (event.key === "foundation-me" && !event.newValue)) this.depart();
+  };
+
   async start(opts: { recording?: boolean; devices?: DeviceChoiceOnJoin } = {}) {
+    if (typeof window !== "undefined") {
+      window.addEventListener("pagehide", this.depart);
+      window.addEventListener("foundation-signout", this.depart);
+      window.addEventListener("storage", this.onStorage);
+    }
     if (this.sending) {
       // each device on its own: a missing or refused camera never costs the microphone, and the
       // call goes ahead with whatever works (the device chip says what didn't, and asks again)
@@ -238,7 +288,7 @@ export class HuddleRoom {
       let mic: DeviceState;
       let cam: DeviceState;
       const devices = opts.devices ?? { mic: true, cam: true };
-      this.transcription = devices.transcription;
+      const transcription = devices.transcription ?? (this.meta.liveOnly ? "off" : "browser");
       if (fakeCam) {
         tracks = this.fakeStream().getTracks();
         mic = { state: "on", label: "Test tone" };
@@ -254,70 +304,193 @@ export class HuddleRoom {
       }
       this.sendStream = new MediaStream(tracks);
       for (const t of tracks) this.watchTrack(t.kind === "audio" ? "mic" : "cam", t);
-      this.emit({ local: new MediaStream(tracks), mic, cam, muted: !devices.mic || mic.state !== "on", camOff: !devices.cam || cam.state !== "on" });
+      this.emit({ local: new MediaStream(tracks), mic, cam, transcription, muted: !devices.mic || mic.state !== "on", camOff: !devices.cam || cam.state !== "on" });
     }
-    // the transcript so far (the live session, if there is one)
-    api<{ sessions: Array<{ ended_at: number | null; lines: HuddleLine[] }> }>(`/api/huddles/${this.huddleId}?board=${encodeURIComponent(this.board)}`)
+    void this.connect();
+    if (!this.meta.liveOnly) {
+      this.readTranscript();
+      if (this.sending) this.startSpeech();
+      // A Grid card is editable. Only the room's authenticated recording signal starts the camera recorder.
+      if (this.board === "chat" && this.sending && opts.recording) this.startRecorder("camera");
+    }
+  }
+
+  private readTranscript() {
+    const socket = this.ws;
+    api<{ sessions: Array<{ ended_at: number | null; lines: HuddleLine[] }> }>(`/api/huddles/${encodeURIComponent(this.huddleId)}?board=${encodeURIComponent(this.board)}`)
       .then((r) => {
+        if (this.closed || (socket && socket !== this.ws)) return;
         const live = r.sessions[0] && !r.sessions[0].ended_at ? r.sessions[0].lines : [];
         const seen = new Set(this.view.lines.map((l) => l.id));
         this.emit({ lines: [...live.filter((l) => !seen.has(l.id)), ...this.view.lines].sort((a, b) => a.at - b.at) });
         this.resumeReviewVoice();
       })
       .catch(() => {});
-    void this.connect();
-    if (this.sending) {
-      this.startSpeech();
-      // A Grid card is editable. Only the room's authenticated recording signal starts the camera recorder.
-      if (this.board === "chat" && opts.recording) this.startRecorder("camera");
+  }
+
+  private fail(error: string) {
+    this.stop();
+    this.emit({ status: "error", error });
+  }
+
+  // A new seat must negotiate from scratch. Never transfer a screen share to a new seat.
+  private resetSeat() {
+    this.stopSpeech();
+    this.hush();
+    this.shareWait?.reject(new Error("Connection lost while sharing."));
+    this.stopShare();
+    this.resumePortal ??= this.portalOf();
+    this.clearPeers();
+    this.emit({ status: "connecting", error: "Reconnecting…", you: undefined, sharing: null, captions: [], lines: [] });
+  }
+
+  // An open socket can go silent while the server expires our seat. Only the active
+  // socket's welcome or a confirmed lease extends these deadlines. Keep media through
+  // the handoff, but stop before the server's 75s expiry even if every retry stalls.
+  private watchLease(delay?: number) {
+    clearTimeout(this.lease?.renew);
+    clearTimeout(this.lease?.expire);
+    this.lease = undefined;
+    if (!this.renewable || delay === undefined || !Number.isInteger(delay) || delay < 30_000 || delay > 50_000) return;
+    this.lease = {
+      delay,
+      renew: setTimeout(() => void this.connect(), delay),
+      expire: setTimeout(() => this.fail("Connection lost. Try joining again."), delay + 20_000),
+    };
+  }
+
+  private reconnect() {
+    clearTimeout(this.joinTimeout);
+    clearTimeout(this.reconnectTimer);
+    // The replacement failed before the original socket expired. Keep the call live.
+    if (this.ws) {
+      this.reconnectTimer = setTimeout(() => void this.connect(), 5_000);
+      return;
     }
+    if (this.retries >= 4) return this.fail("Connection lost. Try joining again.");
+    if (this.renewable) {
+      this.stopSpeech();
+      this.emit({ status: "connecting", error: "Reconnecting…" });
+    } else this.resetSeat();
+    this.reconnectTimer = setTimeout(() => void this.connect(), 500 * 2 ** this.retries++);
   }
 
   private async connect() {
+    if (this.closed || this.opening) return;
+    const attempt: { socket?: WebSocket } = {};
+    this.opening = attempt;
+    if (this.meta.liveOnly) this.joinTimeout = setTimeout(() => {
+      this.opening = undefined;
+      attempt.socket?.close();
+      if (this.ws) this.reconnect();
+      else this.fail("The huddle server didn’t respond. Try joining again.");
+    }, 15_000);
     let ws: WebSocket;
     try {
-      ws = await openSocket(`/huddle/${encodeURIComponent(this.board)}/${encodeURIComponent(this.huddleId)}`, `send=${this.sending ? 1 : 0}&sessionMedia=1`);
-    } catch {
-      if (!this.closed) {
-        this.stop();
-        this.emit({ status: "error", error: "Couldn't reach the server" });
+      const query = `send=${this.sending ? 1 : 0}&sessionMedia=1` + (this.instance ? `&instance=${this.instance}` : "");
+      ws = await openSocket(`/huddle/${encodeURIComponent(this.board)}/${encodeURIComponent(this.huddleId)}`, query);
+    } catch (error) {
+      if (this.opening !== attempt) return;
+      this.opening = undefined;
+      if (error instanceof ApiError) {
+        if (error.status === 401) return this.fail("Sign in again to join this huddle.");
+        if (error.status === 403) return this.fail("You don’t have access to this huddle.");
+        if (error.status === 426) return this.fail("Update Foundation to join this huddle.");
+        if (error.status > 0 && error.status < 500) return this.fail(error.message);
       }
-      return;
+      if (this.meta.liveOnly) return this.reconnect();
+      return this.fail("Couldn't reach the server");
     }
-    if (this.closed) return void ws.close();
-    this.ws = ws;
-    ws.onmessage = (e) => void this.onWire(JSON.parse(String(e.data)) as HuddleWire);
-    ws.onclose = (e) => {
+    if (this.opening !== attempt) return void ws.close();
+    attempt.socket = ws;
+    ws.onmessage = (e) => {
       if (this.closed) return;
-      this.stop();
-      if (e.code === 4410 || this.view.ended) return this.emit({ status: "closed", ended: true, error: "This huddle has ended" });
-      if (e.code === 4403) return this.emit({ status: "error", error: this.board === "chat"
+      const m = JSON.parse(String(e.data)) as HuddleWire;
+      // Keep the old socket until the new server confirms the seat. Never send
+      // a leave on a superseded socket: it belongs to the same live call.
+      if (this.opening === attempt && m.t === "welcome") {
+        this.opening = undefined;
+        const old = this.ws;
+        this.ws = ws;
+        old?.close();
+      }
+      if (this.ws === ws) void this.onWire(m);
+    };
+    ws.onclose = (e) => {
+      if (this.closed || (this.ws !== ws && this.opening !== attempt)) return;
+      if (this.opening === attempt) this.opening = undefined;
+      if (this.ws === ws) {
+        this.ws = null;
+        this.watchLease();
+      }
+      if (this.meta.liveOnly && !this.view.ended && ((e.code < 4000 && e.code !== 1008) || (e.code === 4411 && this.opening))) {
+        // Bound media lifetime without a live signaling connection to less than
+        // the server's seat grace period. Access denials never take this path.
+        if (!this.ws && this.renewable) this.disconnectedTimer ??= setTimeout(() => this.fail("Connection lost. Try joining again."), 6_000);
+        if (!this.opening) this.reconnect();
+        return;
+      }
+      if (e.code === 4410 || this.view.ended) {
+        this.stop();
+        return this.emit({ status: "closed", ended: true, error: "This huddle has ended" });
+      }
+      if (e.code === 4401) return this.fail("Sign in again to join this huddle.");
+      if (e.code === 4426) return this.fail("Update Foundation to join this huddle.");
+      if (e.code === 4403) return this.fail(this.board === "chat"
         ? "This huddle belongs to a conversation you're not in"
-        : e.reason || "Sign in with an invited account to join this private meeting." });
-      this.emit({ status: e.code === 4404 ? "error" : "closed", error: e.code === 4404 ? "This huddle was removed" : "Connection lost" });
+        : e.reason || (this.meta.liveOnly ? "You don’t have access to this huddle." : "Sign in with an invited account to join this private meeting."));
+      this.fail(e.code === 4404 ? "This huddle was removed" : e.reason || "Connection lost");
     };
   }
 
   stop() {
     if (this.closed) return;
+    this.deviceTake?.stop();
+    this.deviceTake = undefined;
     this.closed = true;
+    this.watchLease();
+    clearTimeout(this.reconnectTimer);
+    clearTimeout(this.joinTimeout);
+    clearTimeout(this.disconnectedTimer);
+    if (typeof window !== "undefined") {
+      window.removeEventListener("pagehide", this.depart);
+      window.removeEventListener("foundation-signout", this.depart);
+      window.removeEventListener("storage", this.onStorage);
+    }
+    const pending = this.opening?.socket;
+    this.opening = undefined;
+    if (this.instance) {
+      this.send({ t: "leave" });
+      if (pending?.readyState === WebSocket.OPEN) pending.send(JSON.stringify({ t: "leave" }));
+    }
+    pending?.close();
     this.relayRequested = false;
     this.syncRelay();
     this.stopSpeech();
     this.stopRecorder();
+    this.thinking?.controller.abort();
+    this.invitations.clear();
     this.hush();
-    for (const p of this.peers.values()) p.pc?.close();
-    this.peers.clear();
-    clearTimeout(this.portalTimer);
-    this.portals.clear();
+    this.clearPeers();
     for (const t of this.sendStream?.getTracks() ?? []) t.stop();
     for (const t of this.view.local?.getTracks() ?? []) t.stop();
     for (const t of this.view.screen?.getTracks() ?? []) t.stop();
     this.stopFake?.();
     this.stopFakeScreen?.();
-    for (const t of this.captionTimers.values()) clearTimeout(t);
     this.ws?.close();
-    this.emit({ status: "closed", local: null, screen: null });
+    this.emit({ status: "closed", local: null, screen: null, cad: undefined });
+  }
+
+  private clearPeers() {
+    for (const p of this.peers.values()) p.pc?.close();
+    this.peers.clear();
+    this.screenSenders.clear();
+    this.signals = Promise.resolve();
+    for (const timer of this.portalTimers.values()) clearTimeout(timer);
+    this.portalTimers.clear();
+    this.portals.clear();
+    for (const t of this.captionTimers.values()) clearTimeout(t);
+    this.captionTimers.clear();
   }
 
   private send(m: Record<string, unknown>) {
@@ -336,27 +509,33 @@ export class HuddleRoom {
 
   private updatePortal(id: string, position: MeetingPortal | null) {
     const before = this.portals.get(id);
+    if (before && before.mode !== position?.mode) this.deviceTake?.capturePosition();
     if (position) this.portals.set(id, position);
     else this.portals.delete(id);
     if (before?.mode !== position?.mode) this.emit();
     else for (const fn of this.portalListeners) fn(id);
   }
 
-  setPortal(position: MeetingPortal | null) {
+  setPortal(position: MeetingPortal | null, agent?: string) {
     const { you, status } = this.view;
-    if (!you || status !== "live" || !this.sending || this.board === "chat") return;
-    const changed = this.portalOf()?.mode !== position?.mode;
-    this.updatePortal(you, position);
+    if (!you || status !== "live" || this.board === "chat") return;
+    if (!this.sending && !(agent && this.view.review?.canStop)) return;
+    const id = agent ? agentPortalId(agent) : you;
+    const changed = this.portalOf(id)?.mode !== position?.mode;
+    this.updatePortal(id, position);
+    const send = () => {
+      this.portalTimers.delete(id);
+      const at = this.portalOf(id) ?? null;
+      this.send(agent ? { t: "agent-portal", name: agent, position: at } : { t: "portal", position: at });
+    };
     if (changed) {
-      clearTimeout(this.portalTimer);
-      this.portalTimer = undefined;
-      this.send({ t: "portal", position });
-    } else {
-      this.portalTimer ??= setTimeout(() => {
-        this.portalTimer = undefined;
-        this.send({ t: "portal", position: this.portalOf() ?? null });
-      }, 50);
-    }
+      clearTimeout(this.portalTimers.get(id));
+      send();
+    } else if (!this.portalTimers.has(id)) this.portalTimers.set(id, setTimeout(send, 50));
+  }
+
+  presentCad(card: string | null) {
+    this.send({ t: "meeting-cad", card });
   }
 
   // This is a per-connection choice. Never send media before the server
@@ -407,6 +586,17 @@ export class HuddleRoom {
       case "portal":
         if (this.peers.get(m.id)?.sending) this.updatePortal(m.id, m.position);
         break;
+      case "agent-portal": {
+        const id = agentPortalId(m.name);
+        clearTimeout(this.portalTimers.get(id));
+        this.portalTimers.delete(id);
+        this.updatePortal(id, m.position);
+        break;
+      }
+      case "meeting-cad":
+        this.emit({ cad: m.card ?? undefined });
+        if (m.error) toast(m.error, "warn");
+        break;
       case "relay": {
         if (m.id === this.view.you) {
           this.emit({ relay: this.relayRequested && m.on });
@@ -429,26 +619,58 @@ export class HuddleRoom {
         p.receiver.push(m.packet);
         break;
       }
-      case "welcome":
+      case "lease":
+        if (this.lease) this.watchLease(this.lease.delay);
+        break;
+      case "welcome": {
+        clearTimeout(this.joinTimeout);
+        clearTimeout(this.reconnectTimer);
+        clearTimeout(this.disconnectedTimer);
+        this.disconnectedTimer = undefined;
+        this.retries = 0;
+        if (this.view.userId && m.userId !== this.view.userId) return this.fail("The signed-in account changed. Join again to share your devices.");
+        const resumed = m.resumed && this.view.you === m.you;
+        if (this.view.you && !resumed) this.resetSeat();
+        if (resumed) {
+          // A peer may have gone away between sockets. Reconcile the roster
+          // without renegotiating healthy connections or replacing their streams.
+          const present = new Set(m.peers.map((p) => p.id));
+          for (const id of this.peers.keys()) if (!present.has(id)) this.removePeer(id);
+        }
+        // Larger delays overflow a browser timer and can rotate the socket immediately.
+        const rotate = m.rotateAfterMs ?? 0;
+        this.renewable = !!this.instance && Number.isInteger(rotate) && rotate >= 10_000 && rotate <= 2_147_483_647;
+        this.watchLease(m.leaseAfterMs);
+        if (this.renewable) this.reconnectTimer = setTimeout(() => void this.connect(), rotate);
         this.ice = m.ice as RTCIceServer[];
-        this.emit({ status: "live", you: m.you });
-        for (const p of m.peers) this.addPeer(p.id, p.name, p.color, p.sending, p.noRec, p.muted, p.camOff);
+        this.emit({ status: "live", error: undefined, you: m.you, userId: m.userId });
+        // A text-only review has agent tiles and no WebRTC endpoint.
+        for (const p of m.peers) if (!p.reviewHost) this.addPeer(p.id, p.name, p.color, p.sending, p.noRec, p.muted, p.camOff, p.userId);
         this.send({ t: "state", sending: this.sending, muted: this.view.muted, camOff: this.view.camOff });
         if (this.view.noRec) this.send({ t: "optout", on: true });
-        break;
-      case "peer-joined":
-        this.addPeer(m.id, m.name, m.color, m.sending);
-        break;
-      case "peer-left": {
-        const p = this.peers.get(m.id);
-        p?.pc?.close();
-        p?.receiver?.stop();
-        this.peers.delete(m.id);
-        this.portals.delete(m.id);
-        this.syncRelay();
-        this.emit({ captions: this.view.captions.filter((c) => c.id !== m.id) });
+        if (this.meta.liveOnly) {
+          if (!this.deviceTake && this.meta.deviceHistory && this.sending) {
+            try {
+              this.deviceTake = this.meta.startTake?.(this, this.meta.deviceHistory === "media", deviceHistory => {
+                if (!this.closed && this.view.deviceHistory !== deviceHistory) this.emit({ deviceHistory });
+              });
+            }
+            catch { toast("Couldn’t start the device recording.", "warn"); }
+          }
+          this.readTranscript();
+          if (this.sending) this.startSpeech();
+          if (this.resumePortal) this.setPortal(this.resumePortal);
+          this.resumePortal = undefined;
+        }
         break;
       }
+      case "peer-joined":
+        if (m.reviewHost) break;
+        this.addPeer(m.id, m.name, m.color, m.sending, false, false, false, m.userId);
+        break;
+      case "peer-left":
+        this.removePeer(m.id);
+        break;
       case "peer-state": {
         const p = this.peers.get(m.id);
         if (p) {
@@ -469,7 +691,10 @@ export class HuddleRoom {
         break;
       }
       case "line":
-        if (!this.view.lines.some((l) => l.id === m.line.id)) this.emit({ lines: [...this.view.lines, m.line] });
+        if (!this.view.lines.some((l) => l.id === m.line.id)) {
+          this.emit({ lines: [...this.view.lines, m.line] });
+          if (this.meta.sharedHelpers && this.invitations.size) void this.consult(m.line);
+        }
         break;
       case "caption":
         this.showCaption(m.from, m.name, m.text);
@@ -491,16 +716,23 @@ export class HuddleRoom {
         this.emit({ review: m.sessionId ? { sessionId: m.sessionId, canStop: m.canStop } : null });
         break;
       case "agents":
+        if (this.thinking && !m.agents.some(a => a.invitation === this.thinking?.invitation)) this.thinking.controller.abort();
         this.emit({ agents: m.agents });
         break;
       case "agent-says":
-        if (!m.voice) {
-          if (this.board === "chat") this.speakAloud(m.name, m.text);
-        } else if (this.view.voice && m.voice !== "text") {
+        if (this.meta.sharedHelpers || (!m.voice && this.board === "chat")) {
+          if (!this.quiet && this.view.voice && this.pendingSpeech.length < 4) {
+            this.pendingSpeech.push({ name: m.name, text: m.text });
+            this.speakNext();
+          }
+          return;
+        }
+        if (!this.quiet && this.view.voice && m.voice && m.voice !== "text") {
           this.playAgent(m.id, m.name);
         }
         break;
       case "agent-hush":
+        this.thinking?.controller.abort();
         this.hush();
         break;
       case "ended":
@@ -509,10 +741,26 @@ export class HuddleRoom {
     }
   }
 
-  private addPeer(id: string, name: string, color: string, sending: boolean, noRec = false, muted = false, camOff = false) {
-    if (this.peers.has(id)) return;
+  private removePeer(id: string) {
+    const p = this.peers.get(id);
+    p?.pc?.close();
+    p?.receiver?.stop();
+    this.peers.delete(id);
+    this.portals.delete(id);
+    this.screenSenders.delete(id);
+    this.syncRelay();
+    this.emit({ captions: this.view.captions.filter((c) => c.id !== id) });
+  }
+
+  private addPeer(id: string, name: string, color: string, sending: boolean, noRec = false, muted = false, camOff = false, userId?: string) {
+    const existing = this.peers.get(id);
+    if (existing) {
+      Object.assign(existing, { userId, name, color, sending, muted, camOff, noRec });
+      this.emit();
+      return;
+    }
     const you = this.view.you ?? "";
-    const p: Peer = { id, name, color, sending, muted, camOff, noRec, stream: null, screen: null, state: "new", pc: null, polite: you < id, makingOffer: false, ignoreOffer: false, screenIds: new Set() };
+    const p: Peer = { id, userId, name, color, sending, muted, camOff, noRec, stream: null, screen: null, state: "new", pc: null, polite: you < id, makingOffer: false, ignoreOffer: false, screenIds: new Set() };
     if (this.view.sharing?.id === id && this.view.sharing.stream) p.screenIds.add(this.view.sharing.stream);
     this.peers.set(id, p);
     // a connection only where media flows one way or the other
@@ -725,6 +973,16 @@ export class HuddleRoom {
     this.emit({ captionsOn: on });
   }
 
+  get localName() { return this.me.name; }
+
+  private quiet = false;
+
+  /** The master Sound control also silences generated audio, preserving the separate agent preference. */
+  setQuiet(quiet: boolean) {
+    this.quiet = quiet;
+    if (quiet) this.hush();
+  }
+
   /** agents' answers, spoken aloud in this browser (or not) */
   setVoice(on: boolean) {
     if (!on) this.hush();
@@ -734,7 +992,7 @@ export class HuddleRoom {
 
   /** Listen in partway through the current recording, even in a one-line review. */
   private resumeReviewVoice() {
-    if (this.closed || !this.view.review || !this.view.voice || this.stopVoice) return;
+    if (this.closed || this.quiet || !this.view.review || !this.view.voice || this.stopVoice) return;
     const line = this.view.lines[this.view.lines.length - 1];
     if (line?.audio && this.view.agents.some((a) => a.name === line.speaker && a.state === "talking"))
       this.playAgent(line.id, line.speaker, line.at);
@@ -817,53 +1075,101 @@ export class HuddleRoom {
 
   // ---------- agents ----------
 
+  private invitations = new Set<string>();
+  private thinking?: { invitation: string; controller: AbortController };
+
+  private async consult(line: HuddleLine) {
+    const member = addressedMember(line, this.view.agents, this.view.you, this.invitations);
+    if (!member?.invitation || !this.sending) return;
+    if (this.thinking) return toast("The Council is still answering. Ask again in a moment.");
+    const controller = new AbortController();
+    this.thinking = { invitation: member.invitation, controller };
+    const mood = (state: "thinking" | "listening") => this.emit({
+      agents: this.view.agents.map(a => a.invitation === member.invitation ? { ...a, state } : a),
+    });
+    mood("thinking");
+    try {
+      const text = await councilAnswer(member, line, this.view.lines, this.board, this.huddleId, controller.signal);
+      if (controller.signal.aborted || !this.sending || this.closed) return;
+      if (this.ws?.readyState !== WebSocket.OPEN) throw new Error("Reconnecting. Ask again when the call resumes.");
+      this.send({ t: "council-answer", board: this.board, council: member.council, text,
+        invitation: member.invitation, request_id: line.id });
+    } catch (err) {
+      if (!controller.signal.aborted) toast(err instanceof Error ? err.message : "Council unavailable.", "bad");
+    } finally {
+      if (this.thinking?.controller === controller) {
+        this.thinking = undefined;
+        if (!this.closed) mood("listening");
+      }
+    }
+  }
+
+  private async changeHelper(t: "invite-helper" | "dismiss-helper", name: string) {
+    if (this.closed || !this.sending || this.ws?.readyState !== WebSocket.OPEN) throw new Error("Join the huddle first.");
+    if (t === "invite-helper") this.watchInvitation(name);
+    this.send({ t, name });
+  }
+
+  // Both Quick Add and the in-call picker need a roster acknowledgement on shared Grids.
+  // Forget it on leave, or as soon as the guest joins, even if they leave again immediately.
+  private watchInvitation(name: string, invitation?: string) {
+    const timer = setTimeout(() => {
+      unsubscribe();
+      if (this.closed || !this.sending || this.view.status !== "live") return;
+      toast(name + " hasn’t joined yet. Try inviting them again from the call bar.", "warn");
+    }, 6000);
+    const unsubscribe = this.subscribe(() => {
+      if (this.view.status === "live" && this.sending &&
+          !this.view.agents.some(a => invitation ? a.invitation === invitation : a.name === name)) return;
+      clearTimeout(timer);
+      unsubscribe();
+    });
+  }
+
   /** seat an agent in the room (a person's press) */
   inviteAgent(name: string, options?: Pick<AgentSeat, "helper" | "topics" | "voice" | "gridWork" | "council"> & { confirmVoice?: boolean }) {
+    if (this.meta.sharedHelpers && options?.council) {
+      if (this.closed || !this.sending || this.ws?.readyState !== WebSocket.OPEN) return Promise.reject(new Error("Join the huddle first."));
+      const request_id = crypto.randomUUID();
+      this.invitations.add(request_id);
+      this.watchInvitation(name, request_id);
+      this.send({ t: "invite-council", board: this.board, request_id, council: options.council });
+      return Promise.resolve();
+    }
+    if (this.meta.sharedHelpers) return this.changeHelper("invite-helper", name);
     return api(`/api/huddles/${this.huddleId}/agents`, { method: "POST", json: { board: this.board, name, ...options } });
   }
   dismissAgent(name: string) {
+    if (this.meta.sharedHelpers) return this.changeHelper("dismiss-helper", name);
     return api(`/api/huddles/${this.huddleId}/agents`, { method: "POST", json: { board: this.board, name, remove: true } });
   }
   /** Stop: the agent's turn ends and everyone stops speaking it */
   stopAgents() {
+    this.thinking?.controller.abort();
     this.hush();
     this.send({ t: "agent-stop" });
   }
 
-  private speakAloud(name: string, text: string) {
-    const synth = typeof window !== "undefined" ? window.speechSynthesis : undefined;
-    if (!this.view.voice || !synth || typeof SpeechSynthesisUtterance === "undefined") {
-      // no voice here: the avatar still talks for as long as it would take to say
-      this.emit({ talking: name });
-      const ms = Math.min(20_000, 800 + (text.split(/\s+/).length / 2.6) * 1000);
-      setTimeout(() => this.view.talking === name && this.emit({ talking: null }), ms);
-      return;
-    }
-    const u = new SpeechSynthesisUtterance(text);
-    const voices = synth.getVoices();
-    if (voices.length) {
-      // each agent its own voice, the same one every time
-      let h = 0;
-      for (const ch of name) h = (h * 31 + ch.charCodeAt(0)) >>> 0;
-      const local = voices.filter((v) => v.lang?.startsWith((navigator.language || "en").slice(0, 2)));
-      const pool = local.length ? local : voices;
-      u.voice = pool[h % pool.length];
-    }
-    u.onstart = () => this.emit({ talking: name });
-    u.onend = u.onerror = () => this.view.talking === name && this.emit({ talking: null });
-    synth.speak(u);
+  private stopVoice?: () => void;
+  private pendingSpeech: Array<{ name: string; text: string }> = [];
+
+  private speakNext() {
+    if (this.closed || this.quiet || !this.view.voice || this.stopVoice) return;
+    const line = this.pendingSpeech.shift();
+    if (!line) return;
+    this.emit({ voicePending: true });
+    this.stopVoice = playSharedVoice(line.name, line.text, () => {
+      this.stopVoice = undefined;
+      this.emit({ talking: null, voicePending: false, voiceLevel: undefined });
+      this.speakNext();
+    }, 1, voiceLevel => this.emit({ talking: line.name, voicePending: false, voiceLevel }));
   }
 
-  private stopVoice?: () => void;
   private hush() {
+    this.pendingSpeech = [];
     this.stopVoice?.();
     this.stopVoice = undefined;
-    try {
-      window.speechSynthesis?.cancel();
-    } catch {
-      /* no voice */
-    }
-    if (this.view.talking) this.emit({ talking: null });
+    if (this.view.talking || this.view.voicePending) this.emit({ talking: null, voicePending: false, voiceLevel: undefined });
   }
 
   // ---------- captions and transcript (this browser's own mic) ----------
@@ -878,17 +1184,32 @@ export class HuddleRoom {
     );
   }
 
+  /** Select a recognizer without opening a device. A muted participant must still press Unmute. */
+  setTranscription(transcription: Transcription) {
+    if (!this.sending || this.closed || this.view.status !== "live") return;
+    this.stopSpeech();
+    this.emit({ transcription, speech: "off" });
+    this.startSpeech();
+  }
+
+  private spokenLine(text: string) {
+    if (this.closed || !this.sending || this.view.muted || this.view.speech !== "on") return;
+    this.send({ t: "line", source: "speech", text: this.meta.sharedHelpers ? spokenAddress(text, this.view.agents) : text });
+  }
+
   private startSpeech() {
-    if (this.transcription === "off") return this.emit({ speech: "disabled" });
+    if (this.meta.liveOnly && this.view.status !== "live") return;
+    if (this.view.transcription === "off") return this.emit({ speech: "disabled" });
     if (this.speechRec || this.stopWhisper || this.view.muted || this.closed || fakeCam) {
       if (fakeCam) this.emit({ speech: "test" });
       return;
     }
-    if (this.transcription === "whisper" && this.view.local) {
+    if (this.view.transcription === "whisper") {
+      if (!this.view.local?.getAudioTracks().length) return this.emit({ speech: "unavailable" });
       this.emit({ speech: "on" });
       this.stopWhisper = startWhisper(this.view.local, this.board, this.huddleId,
-        (text) => this.send({ t: "line", text, source: "speech" }),
-        () => { this.stopWhisper = undefined; this.emit({ speech: "unavailable" }); });
+        (text) => this.spokenLine(text),
+        () => { this.stopWhisper = undefined; this.emit({ speech: "unavailable" }); }, this.meta.liveOnly);
       return;
     }
     const Ctor = speechCtor();
@@ -908,7 +1229,7 @@ export class HuddleRoom {
         const text = r[0].transcript.trim();
         if (!text) continue;
         if (r.isFinal) {
-          this.send({ t: "line", text, source: "speech" });
+          this.spokenLine(text);
           this.showCaption(this.view.you ?? "me", this.me.name, "");
         } else interim += `${text} `;
       }
@@ -919,10 +1240,9 @@ export class HuddleRoom {
       }
     };
     rec.onerror = (e) => {
-      if (e.error === "not-allowed" || e.error === "service-not-allowed") {
-        this.speechRec = null;
-        this.emit({ speech: "blocked" });
-      }
+      if (this.speechRec !== rec || e.error === "no-speech") return;
+      this.speechRec = null;
+      this.emit({ speech: e.error === "not-allowed" || e.error === "service-not-allowed" ? "blocked" : "unavailable" });
     };
     rec.onend = () => {
       // the engine stops after silence; keep listening while joined and unmuted
@@ -1126,7 +1446,7 @@ export function useJoinedRoom(): HuddleRoom | null {
 }
 
 export async function joinHuddle(board: string, huddleId: string, me: { name: string }, opts: { recording?: boolean; meta?: HuddleMeta; devices?: DeviceChoiceOnJoin } = {}) {
-  if (joined?.huddleId === huddleId && joined.board === board) {
+  if (joined?.huddleId === huddleId && joined.board === board && !["closed", "error"].includes(joined.snapshot().status)) {
     if (opts.meta) joined.meta = { ...joined.meta, ...opts.meta };
     return joined;
   }
@@ -1164,6 +1484,7 @@ const closedView: RoomView = {
   recording: null,
   recordingSelf: false,
   uploads: 0,
+  transcription: "off",
   speech: "off",
   sharing: null,
   screen: null,
@@ -1178,4 +1499,12 @@ const noop = () => () => {};
 
 export function useRoom(room: HuddleRoom | null): RoomView {
   return useSyncExternalStore(room ? room.subscribe : noop, room ? room.snapshot : () => closedView);
+}
+
+/** Nearby lobbies only need changes to the agents, never mic levels or interim captions. */
+export function useLiveAgents(room: HuddleRoom | null) {
+  return useSyncExternalStore(room ? room.subscribe : noop, () => {
+    const view = room?.snapshot();
+    return view?.status === "live" ? view.agents : closedView.agents;
+  });
 }

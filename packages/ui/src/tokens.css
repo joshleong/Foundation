@@ -64,6 +64,14 @@
   --color-carrier-picked: color-mix(in srgb, #36363a calc(var(--night) * 100%), #e0dcd3);
   /* the carrier while the interface is hidden (presenting): half way back to the face ("a more faded out version") */
   --color-carrier-faint: color-mix(in srgb, var(--color-carrier) 45%, var(--color-raise));
+  /* Card paper. The two dyes keep the same ink in either light. */
+  --cad-grey: color-mix(in srgb, #242528 calc(var(--night) * 100%), #efefee);
+  --cad-blue: #163b88;
+  --cad-yellow: #ffc324;
+  --card-on-blue: #fff;
+  --card-on-yellow: #782e09;
+  --shadow-cad: 0 21px 30px -15px rgb(0 0 0 / 0.38), 0 4px 8px -4px rgb(0 0 0 / 0.16);
+  --shadow-cad-lift: 0 26px 34px -16px rgb(0 0 0 / 0.45), 0 6px 12px -6px rgb(0 0 0 / 0.16);
 
   /* ink, lines and accents flip hard at the midpoint so contrast holds */
   --color-line: color-mix(in srgb, rgb(255 255 255 / 0.12) calc(var(--night-hard) * 100%), rgb(32 30 25 / 0.14));
@@ -181,6 +189,9 @@
   /* glass */
   --glass-fill: color-mix(in srgb, var(--color-abyss) 72%, transparent);
   --glass-fill-strong: color-mix(in srgb, var(--color-abyss) 86%, transparent);
+  /* quiet glass (2026-12-15, Josh: the council "glass morphism … more transparent for the backs"): what stands over
+     the grid without taking the eye, the paper half through; the blur keeps its words on a calm ground */
+  --glass-fill-quiet: color-mix(in srgb, var(--color-abyss) 48%, transparent);
   --glass-edge: color-mix(in srgb, var(--color-frost) 14%, transparent);
   --glass-blur: blur(18px) saturate(1.4);
   /* Keep card edges visible, with extra tint at night for white images behind light text. */
@@ -204,7 +215,7 @@
   /* What is selected on the canvas (2026-12-11, Josh: "remove blue stroke selection from primitive outlines. Need to
      lift primitives a bit when selected, provide some nuanced shadow, and potentially darken grey a bit"): a picked
      card comes up off the paper by --lift-picked on --shadow-picked (a contact shade, a near one and a wide soft one)
-     and its carrier takes --color-carrier-picked. Nothing is drawn round it. A section, a tab and a plan card lie in
+     and its carrier takes --color-carrier-picked. Nothing is drawn round it. A section lifts on the same shadow. A tab and a plan card lie in
      the paper and can't come up off it: theirs is one hairline in ink (--ring-ink), never the accent. */
   --lift-picked: -2px;
   /* the card under the pointer comes up as far, on a lighter shade, so the eye rests on it for a moment (2026-12-13, Josh:
@@ -218,6 +229,13 @@
   /* a small floating pill (a pile's menu): its glass edge, a contact shade under it and a soft one round it */
   --shadow-pill: inset 0 1px 0 rgb(255 255 255 / 0.12), 0 1px 1px color-mix(in srgb, var(--color-room-shade) 12%, transparent), 0 10px 26px -12px color-mix(in srgb, var(--color-room-shade) 34%, transparent);
   --shadow-pile: 0 1px 1px color-mix(in srgb, var(--color-room-shade) 12%, transparent), 0 10px 24px -10px color-mix(in srgb, var(--color-room-shade) 36%, transparent);
+  /* Controls that fade into the reserved rows of a grid card. */
+  --card-bar-h: 36px;
+  --card-button: 30px;
+  --card-tools-h: 40px;
+  --card-linger: 140ms;
+  --section-header-rest: 0.9;
+
   --dur-press: 80ms;
   --dur-quick: 160ms;
   --dur-pane: 280ms;
@@ -333,6 +351,7 @@ html[data-theme="room"] .window-controls:not(.f-day, .is-demo) {
   /* glass is mixed from the tokens, so it is mixed again wherever they change */
   --glass-fill: color-mix(in srgb, var(--color-abyss) 72%, transparent);
   --glass-fill-strong: color-mix(in srgb, var(--color-abyss) 86%, transparent);
+  --glass-fill-quiet: color-mix(in srgb, var(--color-abyss) 48%, transparent);
   --glass-edge: color-mix(in srgb, var(--color-frost) 14%, transparent);
 }
 
@@ -515,7 +534,8 @@ html[data-theme="room"] .window-controls:not(.f-day, .is-demo) {
   background: var(--color-frost);
   color: var(--color-void);
   font: 500 var(--text-12) / 1.2 var(--font-sans);
-  white-space: nowrap;
+  white-space: normal;
+  overflow-wrap: anywhere;
   box-shadow: 0 6px 16px -8px color-mix(in srgb, var(--color-frost) 60%, transparent);
   pointer-events: none;
   opacity: 0;

@@ -1,22 +1,15 @@
 /**
- * What a CAD card's tray holds that other files' trays don't (panels/FileTray.tsx): the part's facts as pills, how it is
- * drawn, the cut and the pen (2026-12-11, Josh: "convert features into pills shorten descriptions do better diagrams
- * and icons … also implement slicing, and drawing notes from vision").
- *
- * The tray is two lines and never grows (2026-12-13, Josh: "functions are on the left and tools, and specs like
- * triangles are actually on the right or in the pane"): the tools on the first line's left and the part's specs on its
- * right; what can be done with the file on the second's left, and what it is (its kind, the app feeding it) on its
- * right. The cut's or the pen's controls take the whole first line while one of them is in hand. In full screen the
- * specs are a sheet on the part (CadSpecSheet). Each button is an icon, its name in its tip and beside it where there
- * is room.
+ * A model's facts belong to its viewer. The file actions, cut and pen share one row
+ * with this device's view and paper choices. An active tool uses the whole row.
  */
 import type { ReactNode } from "react";
 import { CadSlider } from "./CadSlider";
+import { CadPaperPicker, type PaperChoice } from "./CadPaper";
 import { CAD_NOTE_INKS, type CadNoteInk } from "@foundation/protocol";
 import type { PanelMeta } from "../state/store";
 import { AXES, facing, type Axis } from "./camera";
 import { CUT_MAX, CUT_MIN, clampCut, cutFacing, type Cut } from "./section";
-import { CAD_LOOKS, countText, lengthText, setCadLook, usualUp, useCadLook, type CadFacts, type CadLook } from "./look";
+import { CAD_LOOKS, countText, lengthText, setCadLook, sizeText, usualUp, useCadLook, type CadFacts, type CadLook } from "./look";
 import { cadView, setCadHand, setCadView, useCadHand, useCadView, type CadTool } from "./view";
 import { useCadNotes, useCanDraw, writersOf } from "./notes";
 import { feedWords } from "./feedWords";
@@ -44,50 +37,31 @@ export function TrayTool({ icon, name, tip, on, act, onClick, className, childre
   );
 }
 
-/** the first line: the tools and the part's specs, or the controls of the tool in hand */
-export function CadLine({ panel, facts }: { panel: PanelMeta; facts?: CadFacts }) {
-  const hand = useCadHand(panel.id);
-  const cut = useCadView(panel.id, "cut");
-  const canDraw = useCanDraw(panel.id);
-  if (hand.open === "cut" && cut && facts) return <CutLine card={panel.id} cut={cut} facts={facts} />;
-  if (hand.open === "note" && canDraw) return <NoteLine card={panel.id} />;
+export function CadDetails({ panel, ext, facts }: { panel: PanelMeta; ext: string; facts: CadFacts | null }) {
+  const size = facts && sizeText(facts);
   return (
-    <div className="tray-line tray-top">
-      <CadTools card={panel.id} facts={facts} />
-      <span className="tray-gap" />
-      <span className="tray-specs" data-tray-facts>
-      {facts ? (
+    <div className="cad-details cad-over" data-tray-facts>
+      <Pill icon={<PartGlyph />} tip={`${ext} model`} data="kind">{ext}</Pill>
+      {facts && (
         <>
-          <Pill tip={`Size along X, Y and Z${facts.units === "mm" ? "" : ": the file doesn't say its unit"}`} data="size" className="is-size">
-            <i className="is-x">{lengthText(facts.size.x)}</i> × <i className="is-y">{lengthText(facts.size.y)}</i> × <i className="is-z">{lengthText(facts.size.z)}</i>
-            {facts.units === "mm" && <em>mm</em>}
+          <Pill tip={`Size along X, Y and Z · ${size}${facts.units === "mm" ? "" : " · the file doesn't say its unit"}`} data="size" className={size && size.length > 18 ? "is-size is-long" : "is-size"}>
+            <span className="cad-lengths">
+              <i className="is-x">{lengthText(facts.size.x)}</i> × <i className="is-y">{lengthText(facts.size.y)}</i> × <i className="is-z">{lengthText(facts.size.z)}</i>
+              {facts.units === "mm" && <em>mm</em>}
+            </span>
           </Pill>
           <Pill icon={<MeshGlyph />} tip={`${facts.triangles.toLocaleString()} triangles`} data="triangles">
             {countText(facts.triangles)}
           </Pill>
         </>
-      ) : (
-        <Pill data="reading">Reading…</Pill>
       )}
-      </span>
+      {isFed(panel) && <FeedPill panel={panel} />}
     </div>
   );
 }
 
-/** the second line's right: what the file is, and the app that feeds it */
-export function CadKind({ panel, ext }: { panel: PanelMeta; ext: string }) {
-  return (
-    <span className="tray-specs is-kind">
-      {isFed(panel) && <FeedPill panel={panel} />}
-      <Pill icon={<PartGlyph />} tip={`${ext} model`} data="kind">
-        {ext}
-      </Pill>
-    </span>
-  );
-}
-
 /** the part's specs as a sheet on it, in full screen, where there is room to say them whole */
-export function CadSpecSheet({ ext, facts, look, up }: { ext: string; facts: CadFacts; look: CadLook; up: string }) {
+export function CadSpecSheet({ ext, feed, facts, look, up }: { ext: string; feed: PanelMeta["feed"]; facts: CadFacts; look: CadLook; up: string }) {
   const u = facts.units === "mm" ? " mm" : "";
   const row = (k: string, v: ReactNode, axis?: string) => (
     <div className={axis ? `is-${axis}` : undefined}>
@@ -98,6 +72,7 @@ export function CadSpecSheet({ ext, facts, look, up }: { ext: string; facts: Cad
   return (
     <dl className="cad-specs cad-over" aria-label="The part" data-cad-specs>
       {row("Kind", `${ext} model`)}
+      {feed && row("From", feed.appName || "An app")}
       {row("X", `${lengthText(facts.size.x)}${u}`, "x")}
       {row("Y", `${lengthText(facts.size.y)}${u}`, "y")}
       {row("Z", `${lengthText(facts.size.z)}${u}`, "z")}
@@ -128,23 +103,20 @@ export function FeedTool({ panel }: { panel: FedPanel }) {
   return <TrayTool className={`cad-feed-refresh${busy ? " is-busy" : ""}`} icon={<RefreshGlyph />} tip={busy ? "Refreshing…" : `Ask ${panel.feed.appName || "the app"} for the model again`} onClick={refresh} />;
 }
 
-/** the second line's left: how it is drawn, the cut, the pen */
-export function CadTools({ card, facts }: { card: string; facts?: CadFacts }) {
+export function CadLine({ card, facts, paper, children }: { card: string; facts?: CadFacts; paper?: PaperChoice; children: ReactNode }) {
   const look = useCadLook(card);
   const hand = useCadHand(card);
   const cut = useCadView(card, "cut");
   const off = useCadView(card, "notesOff");
   const notes = useCadNotes(card);
   const canDraw = useCanDraw(card);
+  if (hand.open === "cut" && cut && facts) return <CutLine card={card} cut={cut} facts={facts} />;
+  if (hand.open === "note" && canDraw) return <NoteLine card={card} />;
   const next = CAD_LOOKS[(CAD_LOOKS.findIndex((l) => l.id === look) + 1) % CAD_LOOKS.length];
   const said = notes.length ? `${notes.length} ${notes.length === 1 ? "note" : "notes"} by ${writersOf(notes)}` : "";
 
   const pressCut = () => {
     if (!facts) return;
-    if (cut && hand.open === "cut") {
-      setCadView(card, { cut: null });
-      return setCadHand(card, { open: null });
-    }
     if (!cut) {
       const { cam, up } = cadView(card);
       const stands = up ?? usualUp(facts.units);
@@ -153,17 +125,8 @@ export function CadTools({ card, facts }: { card: string; facts?: CadFacts }) {
     setCadHand(card, { open: "cut" });
   };
   return (
-    <>
-      <span className="tray-seg tray-looks" role="radiogroup" aria-label="How the part is drawn">
-        {CAD_LOOKS.map((l) => (
-          <button key={l.id} type="button" role="radio" aria-checked={look === l.id} aria-label={l.label} data-tip={l.tip} data-cad-look={l.id} onClick={() => setCadLook(card, l.id)}>
-            <LookGlyph look={l.id} />
-          </button>
-        ))}
-      </span>
-      <TrayTool className="is-look-next" icon={<LookGlyph look={look} />} tip={`${CAD_LOOKS.find((l) => l.id === look)!.tip}. Press for ${next.label}`} onClick={() => setCadLook(card, next.id)} />
-      <span className="tray-sep" aria-hidden />
-      <TrayTool icon={<CutGlyph />} name="Cut" tip={cut && hand.open === "cut" ? "Make it whole again" : "Cut it open"} on={!!cut} act="cut" onClick={pressCut} />
+    <div className="tray-line tray-tools">
+      <TrayTool icon={<CutGlyph />} name="Cut" tip="Cut it open" on={!!cut} act="cut" onClick={pressCut} />
       {canDraw ? (
         <TrayTool
           icon={<PenGlyph />}
@@ -185,7 +148,19 @@ export function CadTools({ card, facts }: { card: string; facts?: CadFacts }) {
           </TrayTool>
         )
       )}
-    </>
+      <span className="tray-sep" aria-hidden />
+      {children}
+      <span className="tray-gap" />
+      <span className="tray-seg tray-looks" role="radiogroup" aria-label="How the part is drawn">
+        {CAD_LOOKS.map((l) => (
+          <button key={l.id} type="button" role="radio" aria-checked={look === l.id} aria-label={l.label} data-tip={l.tip} data-cad-look={l.id} onClick={() => setCadLook(card, l.id)}>
+            <LookGlyph look={l.id} />
+          </button>
+        ))}
+      </span>
+      <TrayTool className="is-look-next" icon={<LookGlyph look={look} />} tip={`${CAD_LOOKS.find((l) => l.id === look)!.tip}. Press for ${next.label}`} onClick={() => setCadLook(card, next.id)} />
+      {paper && <CadPaperPicker {...paper} />}
+    </div>
   );
 }
 

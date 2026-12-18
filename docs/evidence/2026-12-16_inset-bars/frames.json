@@ -1,0 +1,264 @@
+{
+  "when": "2026-12-17T01:20:06.447Z",
+  "machine": {
+    "viewport": "1440×900 @2x",
+    "browser": "chromium 159.0.4402.55 (headed)",
+    "wind": {
+      "renderer": "ANGLE (NVIDIA, NVIDIA GeForce RTX 5080 (0x00002C02) Direct3D11 vs_5_0 ps_5_0, D3D11)",
+      "canvas": "3458×2184",
+      "medianMs": 0,
+      "p90Ms": 0.1
+    },
+    "firstWindMs": 8989
+  },
+  "budget": "p95 ≤ 16.7 ms × 1.25; ≤ 5 % of frames over; the wind at ≥ 55 fps while it runs",
+  "results": [
+    {
+      "label": "sign-in: arriving (frame opens, wind reveals, 2.5 s)",
+      "frames": 158,
+      "p50": 16.6,
+      "p95": 16.8,
+      "max": 99.8,
+      "over": 7,
+      "overPct": 4.4,
+      "loaf": 3,
+      "loafBlockingMax": 87,
+      "loafTop": [
+        "155ms: /src/main.tsx main.tsx 130ms",
+        "114ms: TimerHandler:setTimeout asciiWind2.js 73ms",
+        "59ms: MessagePort.onmessage react-dom_client.js?v=03ea0232 27ms"
+      ],
+      "windState": {
+        "backoff": 0,
+        "suspended": false,
+        "settled": false,
+        "backoffs": []
+      },
+      "windFps": 10.7,
+      "windP95": 17.3
+    },
+    {
+      "label": "sign-in: at rest (4 s)",
+      "frames": 241,
+      "p50": 16.6,
+      "p95": 16.7,
+      "max": 16.8,
+      "over": 0,
+      "overPct": 0,
+      "loaf": 0,
+      "loafBlockingMax": 0,
+      "loafTop": [],
+      "windState": {
+        "backoff": 0,
+        "suspended": false,
+        "settled": false,
+        "backoffs": []
+      },
+      "windFps": 60.2,
+      "windP95": 17
+    },
+    {
+      "label": "sign-in: the cursor stirs the wind (3 s)",
+      "frames": 384,
+      "p50": 16.6,
+      "p95": 16.7,
+      "max": 16.8,
+      "over": 0,
+      "overPct": 0,
+      "loaf": 1,
+      "loafBlockingMax": 0,
+      "loafTop": [
+        "151ms: "
+      ],
+      "windState": {
+        "backoff": 0,
+        "suspended": false,
+        "settled": false,
+        "backoffs": []
+      },
+      "windFps": 60.1,
+      "windP95": 17.2
+    },
+    {
+      "label": "sign-in: presses ripple (3 s)",
+      "frames": 177,
+      "p50": 16.6,
+      "p95": 16.7,
+      "max": 19.8,
+      "over": 0,
+      "overPct": 0,
+      "loaf": 0,
+      "loafBlockingMax": 0,
+      "loafTop": [],
+      "windState": {
+        "backoff": 0,
+        "suspended": false,
+        "settled": false,
+        "backoffs": []
+      },
+      "windFps": 60.1,
+      "windP95": 16.9
+    },
+    {
+      "label": "sign-in: typing stirs the wind (name + email)",
+      "frames": 131,
+      "p50": 16.6,
+      "p95": 16.7,
+      "max": 16.8,
+      "over": 0,
+      "overPct": 0,
+      "loaf": 0,
+      "loafBlockingMax": 0,
+      "loafTop": [],
+      "windState": {
+        "backoff": 0,
+        "suspended": false,
+        "settled": false,
+        "backoffs": []
+      },
+      "windFps": 60.3,
+      "windP95": 17.5
+    },
+    {
+      "label": "sign-in: the board loads behind the page (wind keeps turning)",
+      "frames": 35,
+      "p50": 16.7,
+      "p95": 349.6,
+      "max": 615.8,
+      "over": 4,
+      "overPct": 11.4,
+      "loaf": 4,
+      "loafBlockingMax": 568,
+      "loafTop": [
+        "630ms: MessagePort.onmessage react-dom_client.js?v=03ea0232 613ms",
+        "382ms: DOMWebSocket.onmessage board.ts 215ms",
+        "139ms: IMG[src=\"/packages/ui/src/shiba/assets/profile-right.webp\"].onload shiba.ts 83ms"
+      ],
+      "windState": {
+        "backoff": 0,
+        "suspended": false,
+        "settled": false,
+        "backoffs": []
+      },
+      "windFps": 20.6,
+      "windP95": 372.8
+    },
+    {
+      "label": "sign-in: the page dissolves into the board",
+      "frames": 48,
+      "p50": 16.6,
+      "p95": 16.8,
+      "max": 99.8,
+      "over": 1,
+      "overPct": 2.1,
+      "loaf": 1,
+      "loafBlockingMax": 0,
+      "loafTop": [
+        "111ms: "
+      ],
+      "windFps": 55.1,
+      "windP95": 19.2
+    },
+    {
+      "label": "board: at rest (3 s)",
+      "frames": 180,
+      "p50": 16.6,
+      "p95": 16.7,
+      "max": 16.8,
+      "over": 0,
+      "overPct": 0,
+      "loaf": 0,
+      "loafBlockingMax": 0,
+      "loafTop": []
+    },
+    {
+      "label": "board: pan (trackpad scroll, 3 s)",
+      "frames": 575,
+      "p50": 16.6,
+      "p95": 16.7,
+      "max": 16.8,
+      "over": 0,
+      "overPct": 0,
+      "loaf": 0,
+      "loafBlockingMax": 0,
+      "loafTop": []
+    },
+    {
+      "label": "board: pinch zoom (ctrl + wheel, 3 s)",
+      "frames": 575,
+      "p50": 16.6,
+      "p95": 16.7,
+      "max": 83.1,
+      "over": 4,
+      "overPct": 0.7,
+      "loaf": 2,
+      "loafBlockingMax": 0,
+      "loafTop": [
+        "76ms: ",
+        "74ms: "
+      ]
+    },
+    {
+      "label": "board: drag a card (2 s)",
+      "frames": 396,
+      "p50": 16.6,
+      "p95": 16.8,
+      "max": 233,
+      "over": 17,
+      "overPct": 4.3,
+      "loaf": 9,
+      "loafBlockingMax": 27,
+      "loafTop": [
+        "230ms: ",
+        "229ms: ",
+        "84ms: DIV#root.onpointerdown react-dom_client.js?v=03ea0232 38ms"
+      ]
+    },
+    {
+      "label": "board: pan with live frames running (3 s)",
+      "frames": 550,
+      "p50": 16.6,
+      "p95": 16.8,
+      "max": 83.2,
+      "over": 25,
+      "overPct": 4.5,
+      "loaf": 8,
+      "loafBlockingMax": 0,
+      "loafTop": [
+        "74ms: ",
+        "73ms: ",
+        "73ms: "
+      ]
+    },
+    {
+      "label": "board: side pane, search and ⌘K open and close",
+      "frames": 255,
+      "p50": 16.6,
+      "p95": 16.8,
+      "max": 166.4,
+      "over": 11,
+      "overPct": 4.3,
+      "loaf": 8,
+      "loafBlockingMax": 108,
+      "loafTop": [
+        "165ms: DOMWindow.onkeydown Shell.tsx 150ms",
+        "156ms: DOMWindow.onkeydown Shell.tsx 138ms",
+        "148ms: Response.text.then api.ts 71ms"
+      ]
+    },
+    {
+      "label": "board: framing glides (0, ⇧1, F)",
+      "frames": 217,
+      "p50": 16.6,
+      "p95": 16.8,
+      "max": 83.2,
+      "over": 8,
+      "overPct": 3.7,
+      "loaf": 1,
+      "loafBlockingMax": 0,
+      "loafTop": [
+        "75ms: "
+      ]
+    }
+  ]
+}

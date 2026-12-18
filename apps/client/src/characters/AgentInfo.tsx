@@ -13,6 +13,8 @@ import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from "reac
 import { boardMaps, type ActivityEntry } from "@foundation/protocol";
 import { useCouncilLines, useCouncilOpen, useCouncilSelection, selectSeat, type CouncilLine } from "../lib/councilOpen";
 import { GRID_PLACE, unpostAgent } from "../lib/posted";
+import { useCapabilities } from "../lib/capabilities";
+import { FLOWFORM } from "../backend/line";
 import { FloorEdge } from "../shell/FloorEdge";
 import { followCrew, useFollowing } from "../shell/Crew";
 import { ago } from "../shell/SidePane";
@@ -72,7 +74,7 @@ export function AgentInfoPane() {
   let seat = sheet ? seats.find((s) => s.id === peeking) : (seats.find((s) => selected.includes(s.id)) ?? seats[0]);
   // an agent here for one ask leaves the council when it's done: its pane keeps it, so how it went can be read
   if (seat) kept.current = seat;
-  else if (!sheet && kept.current) seat = { ...kept.current, status: kept.current.status === "working" ? "done" : kept.current.status, crewId: undefined, doing: undefined, plan: null, thought: undefined };
+  else if (!sheet && kept.current && !kept.current.place) seat = { ...kept.current, status: kept.current.status === "working" ? "done" : kept.current.status, crewId: undefined, doing: undefined, plan: null, thought: undefined };
   if (sheet && !seat) return null;
   return (
     <aside
@@ -115,6 +117,9 @@ export function AgentInfoPane() {
 export function AgentInfoBody({ seat, seats, sectionId, viewer, still, lines }: { seat: CouncilSeat; seats: CouncilSeat[]; sectionId: string | null; viewer: boolean; still?: boolean; lines?: CouncilLine[] }) {
   const sections = useSyncExternalStore(subscribe, sectionsOf);
   const roster = useRoster();
+  const caps = useCapabilities();
+  const shared = !FLOWFORM && caps.grids === "sync";
+  const locked = viewer || (shared && !caps.gridCouncil);
   const following = useFollowing();
     const did = useDid(useMemo(() => [seat.name, ...(seat.agentName ? [seat.agentName] : [])], [seat.name, seat.agentName]));
   const section = sectionId ? sections[sectionId] : seat.place && seat.place !== GRID_PLACE ? sections[seat.place] : undefined;
@@ -125,7 +130,7 @@ export function AgentInfoBody({ seat, seats, sectionId, viewer, still, lines }: 
   // what was said to it on its council and what it said back (council.ts), its last few (plan council-conversation)
   const board = useActiveBoard();
   const place = seat.place && seat.place !== GRID_PLACE ? seat.place : (sectionId ?? "board");
-  const kept = useCouncilLines(still ? null : (board?.boardId ?? null), place);
+  const kept = useCouncilLines(still || shared ? null : (board?.boardId ?? null), place);
   const talk = useMemo(() => (lines ?? kept.lines).filter((l) => l.replies.some((r) => r.name === seat.name)).slice(-4), [lines, kept.lines, seat.name]);
   const assigned = seat.place ? `${seat.place === GRID_PLACE ? "To the whole grid" : `To ${sections[seat.place]?.name ?? "a section"}`}${seat.postedBy ? `, by ${seat.postedBy}` : ""}` : "Not assigned: it's here for one ask";
   const others = talk.filter((l) => !l.mine);
@@ -158,7 +163,7 @@ export function AgentInfoBody({ seat, seats, sectionId, viewer, still, lines }: 
                 {seat.alias ? `, seated here as ${seat.alias}` : ""}
               </span>
               <span className={`agent-profile-status is-${seat.status}`}>
-                <span className="council-dot" aria-hidden /> {SEAT_STATUS[seat.status]}
+                <span className="council-dot" aria-hidden /> {shared ? "Shared seat" : SEAT_STATUS[seat.status]}
                 {seat.doing && seat.status === "working" ? `: ${seat.doing}` : ""}
               </span>
             </div>
@@ -195,7 +200,7 @@ export function AgentInfoBody({ seat, seats, sectionId, viewer, still, lines }: 
                 <dd className="agent-info-role" data-agent-role={seat.role ?? "builder"}>
                   <RolePicker
                     value={seat.role ?? "builder"}
-                    disabled={viewer}
+                    disabled={locked}
                     onPick={(r) => {
                       const b = board?.boardId;
                       if (b && r !== (seat.role ?? "builder")) void setSeatRole(b, seat.place!, seat.seatId!, r).catch((e: Error) => toast(e.message, "bad"));
@@ -226,14 +231,14 @@ export function AgentInfoBody({ seat, seats, sectionId, viewer, still, lines }: 
               <>
                 <dt>Appears as</dt>
                 <dd>
-                  <select className="agent-info-pick" aria-label={`The character ${wearName} wears`} disabled={viewer} value={roster.avatars[wearName] ?? ""} onChange={(e) => void chooseAvatar(wearName, e.target.value || null).catch((err: Error) => toast(err.message, "bad"))}>
+                  {shared ? seat.character.name : <select className="agent-info-pick" aria-label={`The character ${wearName} wears`} disabled={viewer} value={roster.avatars[wearName] ?? ""} onChange={(e) => void chooseAvatar(wearName, e.target.value || null).catch((err: Error) => toast(err.message, "bad"))}>
                     <option value="">{roster.avatars[wearName] ? "Chosen by its name" : `${seat.character.name} (by its name)`}</option>
                     {ready.map((c) => (
                       <option key={c.id} value={c.id}>
                         {c.name} · {c.set}
                       </option>
                     ))}
-                  </select>
+                  </select>}
                 </dd>
               </>
             )}
@@ -256,8 +261,11 @@ export function AgentInfoBody({ seat, seats, sectionId, viewer, still, lines }: 
                 Stop
               </button>
             )}
-            {!viewer && seat.place && seat.agentKey && (
-              <button type="button" className="f-pill agent-info-off" onClick={() => void unpostAgent(seat.place!, seat.seatId ?? seat.agentKey!).catch((e: Error) => toast(e.message, "bad"))}>
+            {!locked && seat.place && seat.agentKey && (
+              <button type="button" className="f-pill agent-info-off" onClick={() => {
+                if (shared && !window.confirm(`Take ${seat.name} off this council for everyone on the grid?`)) return;
+                void unpostAgent(seat.place!, seat.seatId ?? seat.agentKey!).catch((e: Error) => toast(e.message, "bad"));
+              }}>
                 Take off this council
               </button>
             )}
@@ -305,9 +313,9 @@ export function AgentInfoBody({ seat, seats, sectionId, viewer, still, lines }: 
           </details>
         )}
 
-        {viewer ? seat.task && <p className="council-task">“{seat.task}”</p> : <Conversation seat={seat} />}
+        {viewer || shared ? seat.task && <p className="council-task">“{seat.task}”</p> : <Conversation seat={seat} />}
       </div>
-      {!viewer && <Composer seat={seat} sec={sec} />}
+      {!viewer && !shared && <Composer seat={seat} sec={sec} />}
     </div>
   );
 }

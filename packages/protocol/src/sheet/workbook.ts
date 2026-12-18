@@ -443,8 +443,10 @@ export class Workbook {
     if (!cell) return;
     if (!cell.raw.startsWith("=")) return; // literal, value already set
     if (!cell.ast) return; // parse error already recorded
-    const [homeTid] = splitKey(key);
+    const [homeTid, coord] = splitKey(key);
+    const [hereCol, hereRow] = parseCoord(coord);
     const ctx = {
+      here: { col: hereCol, row: hereRow },
       getName: (ref: NameRef): NameValue => this.resolveName(ref, homeTid),
       getCell: (ref: CellRef): CellValue => {
         const tid = this.resolveTableId(ref.table, homeTid);

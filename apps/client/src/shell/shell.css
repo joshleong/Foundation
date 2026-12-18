@@ -585,7 +585,9 @@ html[data-theme="room"] .window-controls:not(.f-day, .is-demo) .win-btn.is-close
   gap: var(--space-3);
   width: 100%;
   min-width: 0;
-  margin: calc(-1 * var(--space-2)) 0;
+  /* its padding is outside the foot's inset on the left too, so the avatar's edge stays on the Settings icon's
+     (DESIGN, Side menu, 2026-11-18) */
+  margin: calc(-1 * var(--space-2)) 0 calc(-1 * var(--space-2)) calc(-1 * var(--space-2));
   padding: var(--space-2);
   border: 0;
   border-radius: var(--radius-pane);
@@ -691,6 +693,15 @@ html[data-theme="room"] .window-controls:not(.f-day, .is-demo) .win-btn.is-close
 .profile-meta {
   font-size: var(--text-11);
   color: var(--color-dim);
+}
+.profile-grid-offset {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-height: var(--h-pill);
+  font-size: var(--text-12);
+  accent-color: var(--color-pulse);
+  cursor: pointer;
 }
 .profile-actions {
   display: flex;
@@ -1750,6 +1761,10 @@ body.is-dragging-hit * {
 /* A card carried out of its section (lib/carry.ts): a copy of it in screen
    space, lifted a little and leaning into the move, the card itself hidden
    where it was until it lands. Over a space's tab it shrinks toward it. */
+/* Card handles capture the pointer. Keep their cursor local as the card
+   crosses sections. Collection tiles and cell pictures use window listeners. */
+.is-carried,
+.is-carried *,
 body.is-carrying,
 body.is-carrying * {
   cursor: grabbing !important;
@@ -1835,6 +1850,8 @@ body.is-carrying * {
   container: hud / inline-size;
 }
 .hud {
+  --hud-extra-row: 0px;
+  --hud-panel-height: calc(100dvh - var(--hud-top) - var(--hud-bottom) - var(--hud-rise) - var(--hud-extra-row) - 88px);
   position: absolute;
   left: var(--space-5);
   right: var(--space-5);
@@ -1851,6 +1868,7 @@ body.is-carrying * {
 .hud-left,
 .hud-right {
   display: flex;
+  width: max-content;
   align-items: center;
   gap: var(--space-2);
 }
@@ -1906,6 +1924,8 @@ body.is-carrying * {
 }
 /* the tool pill */
 .tool-pill {
+  /* The two separators, context tray, padding and border together. ToolStrip measures the buttons. */
+  --tool-chrome: var(--space-6);
   height: 44px;
   display: flex;
   align-items: center;
@@ -1973,20 +1993,74 @@ body.is-carrying * {
 .tool-btn.is-empty {
   color: var(--color-dim);
 }
-/* the room narrows (a council at the right, a small window): the favourites go first, then the zoom-out mark */
+/* Only the hint and the decorative mark can disappear. ToolStrip keeps folded actions in More tools. */
 @container hud (max-width: 760px) {
-  .hud .tool-run.is-favs,
-  .hud .tool-run.is-favs + .tool-sep,
-  .hud .tool-sep:has(+ .tool-run.is-favs) {
+  .hud .hud-talk .f-kbd {
     display: none;
+  }
+  .hud .hud-talk {
+    width: 40px;
+    height: 40px;
+    padding: 0;
+    justify-content: center;
   }
 }
 @container hud (max-width: 600px) {
+  .hud {
+    left: var(--space-3);
+    right: var(--space-3);
+    gap: var(--space-3);
+  }
   .hud .rune-mark {
     display: none;
   }
   .hud .tool-btn {
     width: 32px;
+  }
+}
+@container hud (width < 320px) {
+  .hud {
+    gap: var(--space-2);
+  }
+}
+/* A wide pane can leave less than a phone's width of paper. Give the right buttons a second row. */
+@container hud (width < 260px) {
+  .hud {
+    grid-template-columns: 1fr auto;
+    --hud-extra-row: calc(2 * var(--space-6));
+    --hud-rise: max(0px, calc(var(--council-clearance) - var(--hud-extra-row)));
+  }
+  .hud-right {
+    grid-column: 1 / -1;
+  }
+  .hud-room[data-with-council] .hud {
+    right: calc(var(--space-7) + var(--space-6));
+    justify-content: center;
+    grid-template-columns: auto auto;
+  }
+  .hud-room[data-with-council] .hud-right {
+    justify-self: center;
+  }
+  .hud-room[data-with-council] .hud-search-slot {
+    position: static;
+  }
+  .hud-room[data-with-council] .talk-sheet {
+    left: calc(50% + var(--space-6));
+  }
+}
+/* When the pane effectively fills the window, return the controls when the pane closes. */
+@container hud (width < 160px) {
+  .hud, .picked-bar {
+    visibility: hidden;
+  }
+}
+/* A short window can only hold one open layer above the bar. Keep the draft and scroll position. */
+@media (max-height: 560px) {
+  .shell:has(.hud .search-pop, .hud .talk-sheet.is-open) .council-place.above-hud {
+    visibility: hidden;
+  }
+  .hud:has(.search-pop, .talk-sheet.is-open) {
+    --hud-rise: 0px;
   }
 }
 /* search as a window right above the bar's search pill (SearchPane.tsx, mode "pop"); the pin moves it to the right */
@@ -1998,9 +2072,9 @@ body.is-carrying * {
   position: absolute;
   z-index: 50;
   left: 0;
-  bottom: calc(100% + var(--space-3));
-  width: min(440px, calc(100vw - 32px));
-  height: min(560px, calc(100dvh - 140px));
+  bottom: calc(100% + var(--space-3) + var(--hud-rise));
+  width: min(440px, calc(100cqi - 2 * var(--space-5)));
+  height: min(560px, var(--hud-panel-height));
   display: flex;
   flex-direction: column;
   padding: 0;
@@ -2129,6 +2203,8 @@ body.is-presenting .track-label,
 body.is-presenting .gutter,
 body.is-presenting .gutter-trace,
 body.is-presenting .add-btn,
+body.is-presenting .table-bump,
+body.is-presenting .table-insert,
 body.is-presenting .empty-cell {
   opacity: 0 !important;
   pointer-events: none !important;
@@ -2496,11 +2572,46 @@ body.is-presenting .empty-cell {
 .icon-btn.panel-chip.is-mcp {
   color: var(--color-agent);
 }
-/* Save this app: quiet until pressed, then the question it asks (the second press is trust) */
-.icon-btn.panel-chip.is-save.is-asked {
+.icon-btn.app-connection {
+  height: var(--card-button);
+  gap: var(--space-2);
+  padding-inline: var(--space-3);
+  font: 600 var(--text-12) / 1 var(--font-sans);
+  letter-spacing: normal;
+  color: var(--ink-soft);
+  white-space: nowrap;
+}
+.icon-btn.app-connection:is(.is-waiting, [data-save-app=trust]) {
   color: var(--color-warn);
+  background: color-mix(in srgb, var(--color-warn) 10%, transparent);
+}
+.icon-btn.app-connection[data-save-app=trust] {
   background: color-mix(in srgb, var(--color-warn) 14%, transparent);
-  letter-spacing: 0.02em;
+}
+.f-tip.app-access-tip {
+  display: block;
+  line-height: 1.4;
+}
+.f-tip.app-access-tip strong {
+  display: block;
+  margin-bottom: var(--space-2);
+}
+[data-design-save-app] .app-access-tip {
+  position: static;
+  margin: var(--space-3) auto 0;
+  contain: inline-size;
+}
+@container cardhead (width < 310px) {
+  .icon-btn.app-connection {
+    font-size: var(--text-11);
+    padding-inline: var(--space-2);
+  }
+}
+[data-design-save-app] .frame-card {
+  height: calc(var(--card-bar-h) + var(--space-1));
+}
+[data-design-save-app] .frame-header {
+  border-radius: inherit;
 }
 .icon-btn.is-agent {
   color: var(--color-agent);
@@ -3786,6 +3897,30 @@ body.is-connecting .port-in.is-snap {
 .login-or:hover {
   color: var(--color-frost);
 }
+.login-team {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-4);
+  margin-bottom: var(--space-4);
+  cursor: pointer;
+}
+.login-team input {
+  flex: none;
+  width: var(--space-5);
+  height: var(--space-5);
+  margin: var(--space-1) 0 0;
+  accent-color: var(--color-pulse);
+}
+.login-team > span {
+  display: grid;
+  gap: var(--space-2);
+  color: var(--color-mist);
+  font: 400 var(--text-13) / 1.4 var(--font-sans);
+}
+.login-team strong {
+  color: var(--color-frost);
+  font: 600 var(--text-14) / 1.4 var(--font-sans);
+}
 .login-fields {
   display: flex;
   flex-direction: column;
@@ -5035,15 +5170,17 @@ body.is-connecting .port-in.is-snap {
 
 /* ---------- design page: the floor, composed from the real parts ---------- */
 
+/* Still views of the grid at 100%: same spacing and dot size as gl/background.ts. */
+.floor-demo,
+.crew-demo-board {
+  background: radial-gradient(circle, var(--color-line) 0.45px, transparent 1.05px) 0 0 / 28px 28px var(--color-void);
+}
 .floor-demo {
   position: relative;
   isolation: isolate;
   height: 380px;
   border-radius: var(--radius-pane);
   overflow: hidden;
-  background-color: var(--color-void);
-  background-image: radial-gradient(circle at 1px 1px, var(--color-line-strong) 1px, transparent 1.2px);
-  background-size: 24px 24px;
   box-shadow: 0 0 0 1px var(--color-line);
 }
 .floor-demo .floor-pane {
@@ -5360,19 +5497,22 @@ body.is-viewer .port {
   text-decoration: none;
 }
 
-/* ---------- the upload tray (passing chrome: glass), bottom right ---------- */
-
-.upload-tray-place {
-  position: fixed;
+/* Uploads stay within the visible part of their section, just below its header. */
+.section-uploads {
+  position: absolute;
   z-index: 62;
-  bottom: 16px;
-  width: min(340px, calc(100% - 32px));
+  left: 0;
+  top: 0;
+  transform-origin: top left;
+  overflow: auto;
+  overscroll-behavior: contain;
+  border-radius: var(--radius-pane);
 }
-/* above the call chip while you're in a huddle */
-.huddle-pip ~ .upload-tray-place {
-  bottom: 76px;
+.shell.is-place-grid .toast {
+  bottom: var(--grid-foot);
 }
 .upload-tray {
+  container: upload / inline-size;
   border-radius: var(--radius-pane);
   overflow: hidden;
   color: var(--color-frost);
@@ -5407,6 +5547,23 @@ body.is-viewer .port {
   border-top-color: var(--color-pulse);
   animation: spin 0.8s linear infinite;
 }
+.upload-previews {
+  display: flex;
+  flex: none;
+}
+.upload-previews img,
+.upload-thumb {
+  object-fit: cover;
+  width: var(--space-6);
+  height: var(--space-6);
+  border-radius: var(--radius-card);
+  background: var(--color-raise);
+  flex: none;
+}
+.upload-previews img + img {
+  margin-left: calc(-1 * var(--space-3));
+  box-shadow: 0 0 0 1px var(--color-raise);
+}
 .upload-title {
   min-width: 0;
   overflow: hidden;
@@ -5440,11 +5597,10 @@ body.is-viewer .port {
 }
 .upload-chev {
   display: inline-block;
-  margin-top: -4px;
   transition: transform var(--dur-quick) var(--ease-out-soft);
 }
 .upload-chev.is-up {
-  transform: rotate(180deg) translateY(-4px);
+  transform: rotate(180deg);
 }
 .upload-meter {
   height: 3px;
@@ -5488,7 +5644,7 @@ body.is-viewer .port {
   border-radius: var(--radius-card);
 }
 .upload-row-glyph {
-  width: 14px;
+  width: var(--space-6);
   flex: none;
   text-align: center;
   color: var(--color-dim);
@@ -5536,7 +5692,7 @@ body.is-viewer .port {
 }
 .upload-row-bar {
   position: absolute;
-  left: 30px;
+  left: calc(var(--space-6) + 2 * var(--space-3));
   right: var(--space-3);
   bottom: 3px;
   height: 2px;
@@ -5564,6 +5720,21 @@ body.is-viewer .port {
   border-top: 1px solid var(--color-line);
   color: var(--color-mist);
   font-size: var(--text-11);
+}
+@container upload (width < 328px) {
+  .upload-size { display: none; }
+  .upload-title { flex: 1; }
+}
+@container upload (width < 248px) {
+  .upload-previews img:not(:first-child) { display: none; }
+  .upload-head { gap: var(--space-2); }
+}
+@container upload (width < 208px) {
+  .upload-previews, .upload-state, .upload-row-glyph, .upload-thumb { display: none; }
+  .upload-row-bar { left: var(--space-3); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .upload-spin { animation: none; }
 }
 .upload-retry-all {
   margin-left: auto;
@@ -6253,8 +6424,10 @@ body.is-viewer .port {
 
 /* #/design: the bottom bar on its own, in the page's flow */
 .design-hud {
-  display: flex;
-  justify-content: center;
+  container: hud / inline-size;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-4);
   margin-top: var(--space-6);
   padding: var(--space-6) var(--space-5);
   border: 1px solid var(--color-line);

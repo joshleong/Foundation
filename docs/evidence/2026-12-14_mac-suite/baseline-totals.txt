@@ -1,0 +1,4 @@
+  62 failed
+  18 skipped
+  104 did not run
+  244 passed (1.1h)

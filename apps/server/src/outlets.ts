@@ -22,6 +22,7 @@
  */
 
 import type * as Y from "yjs";
+import { toRecords, VISION_NATIVE, VISION_LISTS } from "@foundation/protocol";
 import { hostedLists } from "./hostedapps.ts";
 import { appendSection, boardMaps, hostedOutlet, OUTLET_MAX_ROWS, outletOf, outletWords, pageInBrowser, pageOutletId, recordLists, setTableCells, TABLE_PORT, uid, type FlowRecord, type LinkDoc, type Outlet, type PanelDoc, type Port, type SectionDoc, type TableDoc } from "@foundation/protocol";
 import { editBoard, getBoard } from "./boards.ts";
@@ -39,7 +40,7 @@ export interface OutletAsker {
 
 interface Read {
   card: PanelDoc;
-  kind: "connector" | "page" | "file" | "machine" | "other";
+  kind: "connector" | "page" | "file" | "machine" | "snapshot" | "other";
   /** each outlet with all of its rows */
   lists: Array<{ outlet: Outlet; rows: FlowRecord[] }>;
   /** when there are none: why, and what would change that */
@@ -104,6 +105,15 @@ async function read(boardId: string, panelId: string, who: OutletAsker): Promise
   const card = cardOf(boardId, panelId);
   const portFor = (id: string, main: boolean) => (main ? card.ports.find((p) => p.dir === "out" && !p.outlet)?.id : card.ports.find((p) => p.dir === "out" && p.outlet === id)?.id);
   if (isConnector(card)) {
+    if (card.connector === VISION_NATIVE) {
+      const lists = VISION_LISTS.flatMap((id) => {
+        const value = card.outputs?.[id];
+        if (!Array.isArray(value) || portFor(id, false) !== id) return [];
+        const rows = toRecords(value, OUTLET_MAX_ROWS);
+        return [{ outlet: { ...outletOf(id, outletWords(id), card.name, rows), port: id }, rows }];
+      });
+      return { card, kind: "snapshot", lists, ...(!lists.length && { why: "Publish a list from Vision desktop to read it on this grid." }) };
+    }
     const state = await readConnectorForFlows(card.connector).catch((e: Error) => ({ ok: false, summary: `offline — ${e.message}`, name: card.name, detail: undefined }));
     if (!state.ok) return { card, kind: "connector", lists: [], why: `${card.name} is ${state.summary}` };
     const lists = recordLists(state.detail).map((l, i) => {
@@ -200,7 +210,7 @@ export async function pullOutlet(boardId: string, panelId: string, outletId: str
   const { outlet } = found;
   // its pictures archived, its files as files: in the table they're drawn, not their addresses
   // a hosted app's rows are its own data, written as it wrote them: nothing to fetch or archive
-  const rows = r.kind === "connector" || r.kind === "machine" ? found.rows : await richen(boardId, r, found.rows, who.userId);
+  const rows = r.kind === "page" || r.kind === "file" ? await richen(boardId, r, found.rows, who.userId) : found.rows;
   const made = editBoard(boardId, by.origin, (doc): Pulled => {
     const m = boardMaps(doc);
     const card = m.objects.get(panelId) as PanelDoc | undefined;
@@ -259,6 +269,7 @@ export async function pullOutlet(boardId: string, panelId: string, outletId: str
 export async function refreshOutlets(boardId: string, panelId: string, who: OutletAsker): Promise<{ refreshed: Array<{ outlet: string; rows: number }>; missing: string[]; why?: string }> {
   const card = cardOf(boardId, panelId);
   if (isConnector(card)) {
+    if (card.connector === VISION_NATIVE) return { refreshed: [], missing: [], why: "Publish a new snapshot from Vision desktop to update these tables." };
     await feedConnectors(boardId, true);
     const now = cardOf(boardId, panelId);
     return { refreshed: now.ports.filter((p) => p.dir === "out" && now.outputs?.[p.id] !== undefined).map((p) => ({ outlet: p.outlet ?? "out", rows: ((now.outputs?.[p.id] as { rows?: unknown[] } | undefined)?.rows ?? []).length })), missing: [] };

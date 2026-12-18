@@ -10,7 +10,7 @@ process.env.FOUNDATION_DATA_DIR = mkdtempSync(join(tmpdir(), "foundation-meeting
 process.env.FOUNDATION_HUDDLE_END_GRACE_MS = "0";
 const { upsertUser } = await import("../src/auth.ts");
 const { createBoardRow, closeBoards, editBoard } = await import("../src/boards.ts");
-const { attachHuddle, attachMeetingGuest, startChannelHuddle, placeChannelHuddle } = await import("../src/huddles.ts");
+const { attachHuddle, attachMeetingGuest, seatAgent, startChannelHuddle, placeChannelHuddle } = await import("../src/huddles.ts");
 after(closeBoards);
 
 const ada = upsertUser("ada@formindustries.com", "Ada");
@@ -19,6 +19,7 @@ const id = "pnl_review";
 const video = { kind: "video", key: true, time: 12345, data: "AQI=" };
 const audio = { ...video, kind: "audio", key: false };
 const enable = { t: "relay", on: true };
+const pinSage = { t: "agent-portal", name: "Sage", position: { mode: "pin", x: 120, y: 65 } };
 
 function grid() {
   const board = createBoardRow("Meeting");
@@ -73,6 +74,11 @@ test("admission requires the joined editor, keeps guest messages scoped and ends
   assert.equal(invite(ada, host.id, false).ws.readyState, 3);
   const guest = invite();
   assert.deepEqual(guest.messages.find(m => m.t === "welcome")?.ice, []);
+  seatAgent(ada, board, id, "Sage");
+  guest.send(pinSage);
+  assert.equal(host.messages.some(m => m.t === "agent-portal"), false);
+  host.send(pinSage);
+  assert.equal(guest.messages.some(m => m.t === "agent-portal"), false);
   guest.send({ t: "recording", on: true });
   guest.send({ t: "relay", on: true });
   guest.send({ t: "share", on: true });
@@ -195,6 +201,9 @@ test("a ChatForm room stays outside the relay even when placed on a grid", async
   assert.equal(chat.media().length, 0);
   panel.send({ t: "portal", position: { mode: "pin", x: 20, y: 30 } });
   assert.equal(chat.messages.some((m) => m.t === "portal"), false);
+  seatAgent(ada, "chat", huddle.id, "Sage");
+  panel.send(pinSage);
+  assert.equal(chat.messages.some((m) => m.t === "agent-portal"), false);
   chat.ws.close();
   panel.ws.close();
   await new Promise((done) => setTimeout(done, 5));
@@ -226,6 +235,49 @@ test("grid portals move only as their owner, clear on leaving, and reach just th
   assert.deepEqual(positions(connect(t, board)), []);
 });
 
+test("only pins have a width and a late join sees the last valid size", (t) => {
+  const board = grid();
+  const a = connect(t, board);
+  const b = connect(t, board, ben);
+  const pin = { mode: "pin", x: 20, y: 30 };
+  const positions = (peer: ReturnType<typeof connect>) => peer.messages.filter((m) => m.t === "portal");
+  for (const width of [120, 240, 480]) a.send({ t: "portal", position: { ...pin, width, height: 900 } });
+  for (const width of [119, 481, 128.5, "128", null]) a.send({ t: "portal", position: { ...pin, width } });
+  a.send({ t: "portal", position: { ...pin, mode: "follow", width: 240 } });
+  assert.deepEqual(positions(b), [120, 240, 480].map(width => ({ t: "portal", id: a.id, position: { ...pin, width } })));
+  assert.deepEqual(positions(connect(t, board)), positions(b).slice(-1));
+});
+
+test("a joined editor can move a seated agent, with bounded updates and no pin after dismissal", async (t) => {
+  const { run } = await import("../src/db.ts");
+  const board = grid();
+  const a = connect(t, board);
+  const b = connect(t, board, ben);
+  const viewer = upsertUser("viewer@example.test", "Vic");
+  run("update users set role='viewer' where id=?", viewer.id);
+  const watch = connect(t, board, ben, false);
+  const agent = connect(t, board, ada, true, false);
+  const service = connect(t, board, { ...ada, id: "agent" });
+  const pins = (peer: ReturnType<typeof connect>) => peer.messages.filter(m => m.t === "agent-portal");
+  seatAgent(ada, board, id, "Sage");
+  for (const denied of [watch, agent, service, connect(t, board, viewer)]) {
+    denied.send({ t: "state", sending: true });
+    denied.send({ ...pinSage, by: ada.id });
+  }
+  for (const position of [undefined, {}, { mode: "follow", x: 0, y: 1 }, { mode: "pin", x: 0, y: 1e13 }]) b.send({ ...pinSage, position });
+  assert.deepEqual(pins(a), []);
+  t.mock.timers.enable({ apis: ["Date"], now: Date.now() });
+  for (let n = 0; n < 60; n++) b.send({ ...pinSage, position: { ...pinSage.position, x: n, media: "forged" } });
+  assert.equal(pins(a).length, 40);
+  assert.deepEqual(pins(a).at(-1), { ...pinSage, position: { ...pinSage.position, x: 39 } });
+  assert.deepEqual(pins(agent), []);
+  assert.deepEqual(pins(service), []);
+  seatAgent(ada, board, id, "Sage", true);
+  assert.deepEqual(pins(a).at(-1), { ...pinSage, position: null });
+  seatAgent(ada, board, id, "Sage");
+  assert.deepEqual(pins(connect(t, board)), []);
+});
+
 test("recorded takes keep a stationary portal, sample moves and clears, and omit opted-out portals", async (t) => {
   const { liveTakes, readTake } = await import("../src/replay.ts");
   const { TakePlayer } = await import("@foundation/protocol");
@@ -253,4 +305,69 @@ test("recorded takes keep a stationary portal, sample moves and clears, and omit
   assert.deepEqual(player.cursorsAt(start + 3200), [{ n: "Ada", portal: "follow", x: 15, y: 2 }]);
   assert.deepEqual(player.cursorsAt(start + 3400), []);
   player.destroy();
+});
+
+test("a recorded portal keeps the last resize and return even just before recording stops", async (t) => {
+  const { liveTakes, readTake } = await import("../src/replay.ts");
+  const { TakePlayer } = await import("@foundation/protocol");
+  const board = grid();
+  const a = connect(t, board);
+  const b = connect(t, board, ben);
+  b.send({ t: "optout", on: true });
+  seatAgent(ada, board, id, "Sage");
+  t.mock.timers.enable({ apis: ["Date", "setInterval"], now: Date.now() });
+  a.send({ t: "recording", on: true });
+  const [take] = liveTakes();
+  const start = Date.now();
+  a.send({ t: "portal", position: { mode: "pin", x: 15, y: 20 } });
+  b.send({ t: "portal", position: { mode: "pin", x: 150, y: 200, width: 360 } });
+  t.mock.timers.tick(200);
+  a.send({ ...pinSage, position: { ...pinSage.position, width: 240 } });
+  a.send({ t: "portal", position: { mode: "pin", x: 50, y: 40, width: 216 } });
+  t.mock.timers.tick(50);
+  a.send({ t: "portal", position: null });
+  t.mock.timers.tick(50);
+  a.send({ t: "recording", on: false });
+  const player = new TakePlayer(readTake(take)!);
+  const sage = { n: "Sage", a: 1, portal: "pin", x: 120, y: 65, width: 240 };
+  assert.deepEqual(player.cursorsAt(start + 200), [{ n: "Ada", portal: "pin", x: 15, y: 20 }]);
+  assert.deepEqual(player.cursorsAt(start + 250), [{ n: "Ada", portal: "pin", x: 50, y: 40, width: 216 }, sage]);
+  assert.deepEqual(player.cursorsAt(start + 300), [sage]);
+  player.destroy();
+});
+
+test("a recorded call can present a new model until it leaves the section", async (t) => {
+  const { liveTakes, readTake } = await import("../src/replay.ts");
+  const { storeFile } = await import("../src/files.ts");
+  const board = grid();
+  const editor = connect(t, board);
+  const person = connect(t, board, ben);
+  const file = await storeFile(Buffer.from("solid frame\nendsolid frame"), { userId: ada.id, name: "Frame.STL", boardId: board, mime: "model/stl" });
+  t.mock.timers.enable({ apis: ["Date", "setInterval"], now: Date.now() });
+  editor.send({ t: "recording", on: true });
+  const [take] = liveTakes();
+  const card = "pnl_frame";
+  editBoard(board, "system", (doc) => {
+    const { objects } = boardMaps(doc);
+    const huddle = objects.get(id) as PanelDoc;
+    objects.set(card, { ...huddle, id: card, panel: "file", name: file.name, fileId: file.id });
+  });
+  seatAgent(ada, board, id, "Sage");
+  editor.send(pinSage);
+  person.send({ t: "portal", position: pinSage.position });
+  editor.send({ t: "meeting-cad", card });
+  t.mock.timers.tick(200);
+  assert.deepEqual(readTake(take)?.cursors.at(-1)?.who, [
+    { n: "Ben", portal: "pin", x: 120, y: 65 },
+    { n: "Sage", a: 1, portal: "pin", x: 120, y: 65 },
+    { n: "", cad: card },
+  ]);
+  editBoard(board, "system", (doc) => {
+    const { objects } = boardMaps(doc);
+    objects.set(card, { ...objects.get(card)!, sectionId: appendSection(doc, "Other").id });
+  });
+  assert.deepEqual(person.messages.filter(m => m.t === "meeting-cad").map(m => m.card), [card, null]);
+  t.mock.timers.tick(200);
+  editor.send({ t: "recording", on: false });
+  assert.equal(readTake(take)?.cursors.at(-1)?.who.some(p => p.cad), false);
 });

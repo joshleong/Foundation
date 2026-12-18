@@ -39,7 +39,7 @@ function Past({ sectionId, t, tl }: { sectionId: string; t: number; tl: Timeline
   // the live cards hide and take nothing; the header's tools that change the section rest (the clock stays)
   // the ground of the past is the body's own background (one element per section, not a layer the size of the grid:
   // with every section rewound at once, those ran out of tiles and drew white)
-  const ground = `${hide} > .section-body { background-color: color-mix(in srgb, var(--color-abyss) ${own ? 88 : 93}%, var(--color-pulse)); background-image: radial-gradient(circle, color-mix(in srgb, var(--color-pulse) 22%, transparent) 1.1px, transparent 1.4px); background-size: 28px 28px; }`;
+  const ground = `${hide} > .section-body { background-color: color-mix(in srgb, var(--color-abyss) ${own ? 88 : 93}%, var(--color-pulse)); }`;
   const css = `${ground}
 ${hide} .section-content > .obj-slot, ${hide} .section-body > .pinned-slot, ${hide} .section-body > .mini-grid, ${hide} > .section-empty, ${hide} .section-body > .section-empty { opacity: 0; pointer-events: none; }
 ${hide} .section-header .section-name, ${hide} .section-header .sec-layout, ${hide} .section-tools .sec-group:not(.sec-meta), ${hide} .sec-remove, ${hide} > .add-btn { pointer-events: none; opacity: 0.35; }${own ? `\n${hide} { box-shadow: 0 0 0 2px var(--color-pulse), var(--shadow-pane); }` : ""}`;

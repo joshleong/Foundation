@@ -21,7 +21,7 @@ import type { ReviewDoc, ReviewEvent } from "./reviews.ts";
 import type { CadNote } from "./cadnotes.ts";
 import type { CheckItem, ChecklistDoc } from "./checklists.ts";
 import type { MachineHosted } from "./hosted.ts";
-import type { GridPlace, SectionLayout } from "./layout.ts";
+import type { GridPlace, ModePlaces, SectionLayout } from "./layout.ts";
 export * from "./characters.ts";
 export * from "./layout.ts";
 export * from "./collections.ts";
@@ -35,8 +35,10 @@ export * from "./nodes.ts";
 export * from "./outlets.ts";
 export * from "./hosted.ts";
 export * from "./council.ts";
+export * from "./voice.ts";
 export * from "./plan.ts";
 export * from "./formtools.ts";
+export * from "./vision.ts";
 export * from "./reviews.ts";
 export * from "./checklists.ts";
 export * from "./cadnotes.ts";
@@ -47,8 +49,9 @@ export * from "./sheet/gridNames.ts";
 export * from "./schema7.ts";
 export * from "./placed.ts";
 export * from "./tablecells.ts";
+export * from "./cellformat.ts";
 export * from "./kept.ts";
-import type { CellMark, CellTest, ColumnType, MapPlace } from "./tablecells.ts";
+import type { CellMark, CellMerge, CellTest, ColumnType, MapPlace } from "./tablecells.ts";
 import type { MediaV7Fields, NoteV7Fields, ObjectV7Fields, PanelV7Fields, SectionV7Fields, TableV7Fields, ArrowDoc, Legacy } from "./schema7.ts";
 
 // ---------- board document layout ----------
@@ -114,6 +117,8 @@ export interface PostedAgent {
   alias?: string;
   /** what it plays when the council works in dialog (council.ts): lead, builder, challenger or reviewer; absent builds */
   role?: CouncilRole;
+  /** A starter portrait on a shared grid, independent of the source server's file ids. */
+  avatarKey?: string;
 }
 
 /** what an agent is, as the server knows it (docs/agent-harness.md §1) */
@@ -254,6 +259,11 @@ interface ObjectBaseDoc extends ObjectV7Fields {
    */
   cell?: GridPlace;
   /**
+   * Where it stood in the other modes of its section (2026-12-14; layout.ts ModePlaces, written by `modeSwitch`): a
+   * section back in a mode puts each card back where it was in it. Read through `modePlacesFrom`.
+   */
+  modePlace?: ModePlaces;
+  /**
    * Its place in the stack where cards lie over each other (a Free section, an unlocked card): higher is in front
    * (2026-12-13, Josh: "In free mode you should bring the object you are holding to the forefront by default").
    * Unset is 0, then the order they were made.
@@ -276,8 +286,10 @@ export interface TableDoc extends ObjectBaseDoc, TableV7Fields {
   cols: number;
   rows: number;
   /**
-   * the card's drawn size on the grid when a person pulled its corner (2026-12-06, Josh: "Tables are not-resizable
-   * on the grid"); its cells scroll inside. Unset: as large as its cells.
+   * Written by builds before 2026-12-14, when a pulled corner set the card's size and its cells scrolled inside. Now
+   * the corner scales the columns and rows themselves (2026-12-14, Josh: "Resizing the table should resize the whole
+   * table, not reveal more columns and rows or empty space"), so the card is always as large as its cells and this
+   * is no longer read.
    */
   w?: number;
   h?: number;
@@ -302,6 +314,8 @@ export interface TableDoc extends ObjectBaseDoc, TableV7Fields {
    */
   colWidths?: (number | null)[];
   rowHeights?: (number | null)[];
+  /** blocks of cells drawn as one, their top-left cell holding the words (tablecells.ts CellMerge; read with readMerges) */
+  merges?: CellMerge[];
   /**
    * Where its rows were copied from, when they were copied rather than wired (2026-12-10): a page an agent read, a
    * card on the grid. Who copied them is the session's (tools.ts add_table). A wired table says its source from its
@@ -991,16 +1005,27 @@ export interface HuddleLine {
   speaker: string;
   text: string;
   source: "speech" | "typed" | "system" | "agent";
+  peerId?: string;
+  replyTo?: string;
+  cardId?: string | null;
   /** Generated speech kept during a recorded stretch, served under the session's access rules. */
   audio?: boolean;
 }
+
+/** A pin stays the same size on screen as the Grid zooms. Follow is always compact. */
+export const PORTAL_WIDTH = { min: 120, initial: 144, max: 480 } as const;
 
 /** Grid world coordinates. A pin names the face's centre, follow names the pointer tip. */
 export interface MeetingPortal {
   mode: "pin" | "follow";
   x: number;
   y: number;
+  /** Whole CSS pixels, only on a resized pin. Height follows at 3:2. */
+  width?: number;
 }
+
+/** Files the CAD preview can render on a card or in a meeting. */
+export const MODEL_EXT = /\.(step|stp|iges|igs|stl|obj|glb|3mf)$/i;
 
 export const meetingHelpers = {
   Piper: { role: "Actions", topics: ["action item", "action items", "follow up", "follow-up", "I will", "I'll", "next steps"] },
@@ -1015,16 +1040,27 @@ export interface MeetingSeat {
   helper?: keyof typeof meetingHelpers;
   gridWork?: boolean;
   council?: { place: string; seatId: string };
+  /** A shared Council turn runs only at the device that accepted this invitation. */
+  hostPeer?: string;
+  invitation?: string;
+  role?: string;
   topics?: string[];
   voice?: MeetingVoice;
 }
 
 export type HuddleWire =
   | { t: "portal"; id: string; position: MeetingPortal | null }
+  | { t: "agent-portal"; name: string; position: MeetingPortal | null }
+  | { t: "meeting-cad"; card: string | null; error?: string }
   | { t: "relay"; id: string; on: boolean }
   | { t: "media"; from: string; packet: { kind: "video" | "audio"; key: boolean; time: number; data: string } }
-  | { t: "welcome"; you: string; peers: Array<{ id: string; name: string; color: string; sending: boolean; noRec?: boolean; muted?: boolean; camOff?: boolean }>; ice: unknown[] }
-  | { t: "peer-joined"; id: string; name: string; color: string; sending: boolean }
+  | { t: "welcome"; you: string; userId?: string; peers: Array<{ id: string; userId?: string; name: string; color: string; reviewHost?: boolean; sending: boolean; noRec?: boolean; muted?: boolean; camOff?: boolean }>; ice: unknown[];
+      /** A shared server can renew signaling while keeping the same authorized WebRTC peer. */
+      rotateAfterMs?: number; resumed?: boolean;
+      /** Renew early if the server stops confirming the seat, even while the socket is open. */
+      leaseAfterMs?: number }
+  | { t: "lease" }
+  | { t: "peer-joined"; id: string; userId?: string; reviewHost?: boolean; name: string; color: string; sending: boolean }
   | { t: "peer-left"; id: string }
   | { t: "peer-state"; id: string; sending: boolean; muted?: boolean; camOff?: boolean; /** "don't record me": their recorder never starts */ noRec?: boolean }
   | { t: "signal"; from: string; to: string; data: unknown }

@@ -1,19 +1,21 @@
 import { useEffect, useRef, useState } from "react";
-import { GRID_PLACE, meetingHelpers, postedAgentsOf, type MeetingSeat, type MeetingVoice, type Mood } from "@foundation/protocol";
+import { GRID_PLACE, meetingHelpers, type MeetingSeat, type MeetingVoice, type Mood } from "@foundation/protocol";
 import { Avatar } from "../characters/Avatar";
-import { seats, useRoster, type RosterCharacter } from "../characters/roster";
+import { meetingSeats, useRoster, type RosterCharacter } from "../characters/roster";
 import { playVoice } from "../lib/meetingAudio";
 import { api } from "../lib/api";
 import { PROVIDER_NAME, ProviderMark, providerOf } from "../characters/providers";
-import { refreshAvailable, useAvailable } from "../lib/agentsAvailable";
+import { refreshAvailable } from "../lib/agentsAvailable";
 import { openCouncil, selectSeat } from "../lib/councilOpen";
+import { selectSharedMember } from "../lib/openSharedMember";
+import { useCouncilNotice } from "../lib/posted";
 import type { HuddleRoom } from "../lib/huddle";
-import { usePosted } from "../lib/posted";
 import { useActiveBoard } from "../shell/Presence";
 import { getState, usePanel } from "../state/store";
 import { toast } from "../state/ui";
 import { activeBoard } from "../sync/board";
-import { meetingCouncil, workSection } from "./meetingCouncil";
+import { meetingCouncil, meetingMember, workSection } from "./meetingCouncil";
+import { useMeetingCouncil } from "./useMeetingCouncil";
 import "./meeting.css";
 
 type Options = { kokoro: boolean; elevenlabs: boolean };
@@ -82,23 +84,28 @@ export function VoiceChoice({ choice }: { choice?: ReturnType<typeof useVoiceCho
 
 /** Design specimen uses the same paired seats as a room with both helpers. */
 export function HelperFace({ name, talking }: { name: string; talking: boolean }) {
-  const chars = seats(useRoster(), Object.keys(meetingHelpers));
-  return <MeetingAvatar name={name} character={chars[name]} mood={talking ? "talking" : "idle"} />;
+  const chars = meetingSeats(useRoster(), Object.keys(meetingHelpers));
+  return <MeetingAvatar name={name} character={chars[name]} mood={talking ? "talking" : "idle"} still={!talking} />;
 }
 
 /** The roster owns the face. Keep the local animation until the canvas or its portrait can take over. */
-export function MeetingAvatar({ name, character, mood }: { name: string; character?: RosterCharacter; mood: Mood }) {
-  return <div className="meeting-avatar" data-meeting-avatar={name} data-mood={mood} aria-hidden="true">
-    {character && <Avatar key={character.id} character={character} mood={mood} framing="bust" />}
+export function MeetingAvatar({ name, character, mood, still, voiceLevel }: {
+  name: string; character?: RosterCharacter; mood: Mood; still?: boolean; voiceLevel?: () => number;
+}) {
+  const face = character?.meetingRig && !still
+    ? { ...character, files: { ...character.files, mavatar: character.meetingRig } } : character;
+  return <span className="meeting-avatar" data-meeting-avatar={name} data-mood={mood} aria-hidden="true">
+    {face && <Avatar key={face.id} character={face} mood={mood} framing="bust" still={still} voiceLevel={voiceLevel} />}
     <FallbackFace name={name} talking={mood === "talking"} />
-  </div>;
+  </span>;
 }
 
 function FallbackFace({ name, talking }: { name: string; talking: boolean }) {
   const sage = name === "Sage";
   const color = sage ? "var(--color-crew-2)" : name === "Piper" ? "var(--color-crew-1)" : "var(--color-agent)";
   return <svg className="meeting-face" viewBox="0 0 100 88" aria-hidden="true" fill={color}>
-    {sage ? <path d="M47 18Q35 3 23 9Q21 23 47 22M52 22Q57 2 77 5Q75 23 52 22" /> :
+    {sage ? <path d="M47 18Q35 3 23 9Q21 23 47 22M52 22Q57 2 77 5Q75 23 52 22" /> : name !== "Piper" ?
+      <path d="M10 44V10Q10 4 16 8L40 23H60L84 8Q90 4 90 10V44Z" /> :
       <><rect x="47" y="8" width="6" height="20" /><circle cx="50" cy="8" r="6" /><rect x="3" y="37" width="94" height="24" rx="10" /></>}
     <rect x="10" y="18" width="80" height="62" rx={sage ? 30 : 20} />
     <rect x="18" y="27" width="64" height="42" rx="18" fill="var(--color-panel)" />
@@ -160,48 +167,61 @@ const exampleSeats = meetingCouncil("sample", {
   [GRID_PLACE]: [{ ...sample, alias: "Rowan", key: "api:openai", provider: "chatgpt" }],
 }, { loaded: true, agents: [{ key: "claude", ready: true }, { key: "api:openai", ready: true }] }, []);
 
-function MeetingCouncil({ room, section, present, invite, close }: {
-  room: Room; section: string; present: MeetingSeat[]; invite?: Invite; close?: () => void;
+export function LocalCouncilSample() {
+  return <CouncilRows rows={exampleSeats} local="Qwen 2.5 · local" />;
+}
+
+export function MeetingCouncil({ room, section, present, invite, close, local, prepare }: {
+  room: Room; section: string; present: MeetingSeat[]; invite?: Invite; close?: () => void; local?: string | null;
+  prepare?: () => Promise<boolean>;
 }) {
-  const posted = usePosted();
-  const available = useAvailable();
+  const rows = useMeetingCouncil(section, present);
+  const notice = useCouncilNotice();
   useEffect(() => { void refreshAvailable(); }, []);
-  const rows = meetingCouncil(section, posted, available, present);
   function show(place: string, id?: string) {
     close?.();
+    if (local !== undefined && id) return selectSharedMember(place, id);
     openCouncil(place === GRID_PLACE ? { kind: "board" } : { kind: "section", id: place });
     if (id) selectSeat(place + ":" + id, true);
   }
-  function ask({ name, seatId, place }: Rows[number]) {
+  async function ask({ name, seatId, place }: Rows[number]) {
+    if (prepare && !await prepare()) return;
     const board = activeBoard();
     if (!board || workSection(room.board, board, getState().panels[room.huddleId]) !== section)
       return toast("Return to this meeting’s Grid to invite an agent.");
-    const current = postedAgentsOf(board.doc, place).find((a) => (a.id ?? a.key) === seatId);
-    if (!current || (current.alias?.trim() || current.name) !== name) return toast("That Council seat changed. Choose it again.");
+    if (!meetingMember(board.doc, section, { place, seatId }, name, local !== undefined))
+      return toast("That Council seat changed. Choose it again.");
     invite?.(name, { gridWork: true, council: { place, seatId } });
   }
+  if (!rows.length && notice) return <p className="huddle-pop-note" role="status">{notice}</p>;
   if (!rows.length) return <>
-    <p className="huddle-pop-note">No agents are assigned to this section or Grid yet.</p>
+    <p className="huddle-pop-note">No Council members are available for this Huddle.</p>
     <button type="button" className="f-pill" onClick={() => show(section)}>Open section Council</button>
   </>;
-  return <CouncilRows rows={rows} ask={invite && ask} show={show} />;
+  return <CouncilRows rows={rows} ask={invite && ask} show={show} local={local} />;
 }
 
-function CouncilRows({ rows, ask, show }: { rows: Rows; ask?: (row: Rows[number]) => void; show?: (place: string, id: string) => void }) {
-  const faces = seats(useRoster(), rows.map((row) => row.name));
+function CouncilRows({ rows, ask, show, local }: { rows: Rows; local?: string | null; ask?: (row: Rows[number]) => void; show?: (place: string, id: string) => void }) {
+  const faces = meetingSeats(useRoster(), rows.map((row) => row.name));
   return <>
-    <p className="huddle-pop-note">Start with the agent’s name. Only your requests can edit this section or Grid. Its configured model may use credits.</p>
+    <p className="huddle-pop-note">{local !== undefined ?
+      "Say a name to ask about a note, table or checklist. The local model uses recent discussion and excerpts from this section. Only you can ask it to add a card." :
+      "Start with the agent’s name. Only your requests can edit this section or Grid. Its configured model may use credits."}</p>
     {rows.map((row) => {
-      const { name, agent, place, seatId, status } = row;
+      const { name, agent, place, placeName, seatId, status } = row;
       const provider = providerOf(agent);
       const face = faces[name];
-      return <div key={place + ":" + seatId} className="meeting-agent-choice">
+      const offline = local === null || local === "";
+      const model = local === undefined ? PROVIDER_NAME[provider] : local || "Local model";
+      return <div key={JSON.stringify([place, seatId])} className="meeting-agent-choice">
         <div className="meeting-agent-portrait" aria-hidden="true">
           {face ? <Avatar character={face} mood="idle" framing="bust" still /> : <ProviderMark provider={provider} />}
         </div>
         <div>
           <strong>{name}</strong>
-          <p className="huddle-pop-note">{place === GRID_PLACE ? "Grid" : "Section"} · {PROVIDER_NAME[provider]} · {status}</p>
+          <p className="huddle-pop-note">{placeName} · {model} · {
+            status === "Ready" && offline ? local === null ? "Offline" : "Checking…" : status
+          }</p>
         </div>
         {status === "Council only" ? <button type="button" className="huddle-link" aria-label={"Open " + name + " in Council"}
           disabled={!show} onClick={() => show?.(place, seatId)}>Open Council</button> :

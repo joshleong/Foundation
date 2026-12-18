@@ -226,6 +226,7 @@ test("a take: placed while recording starts it, bursts merge, recording off stop
   assert.equal(frames.updates.length, rows[0].updates);
   assert.deepEqual(decodeTake(encodeTake(frames)).updates.map((u) => [u.at, u.update.length]), frames.updates.map((u) => [u.at, u.update.length]));
   const player = new TakePlayer(frames, 2);
+  assert.equal(boardMaps(player.docAt(frames.head.from)).huddles.get(h.id)?.people.length, 2, "the opening frame includes the live room");
   for (const s of snaps) assert.equal(stateOf(player.docAt(s.at)), s.state, `the board at +${s.at - frames.head.from} ms`);
   // backwards (from a checkpoint) and forwards again agree
   assert.equal(stateOf(player.docAt(snaps[0].at)), snaps[0].state);

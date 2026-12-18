@@ -19,8 +19,10 @@ async fn fresh_db() -> Option<String> {
     let admin = admin_url();
     let pool = match sqlx::PgPool::connect(&admin).await {
         Ok(p) => p,
-        Err(e) => {
-            eprintln!("skipped: no Postgres at {admin} ({e})");
+        Err(_) => {
+            let required = std::env::var("CHATSERVER_TEST_REQUIRE_DB").is_ok_and(|v| v == "1");
+            assert!(!required, "no Postgres for the required tests (CHATSERVER_TEST_ADMIN_URL)");
+            eprintln!("SKIPPED, NOT RUN: no Postgres to test against (CHATSERVER_TEST_ADMIN_URL)");
             return None;
         }
     };
@@ -28,6 +30,77 @@ async fn fresh_db() -> Option<String> {
     sqlx::query(&format!("create database {name}")).execute(&pool).await.expect("create database");
     let base = admin.rsplit_once('/').map(|(b, _)| b.to_string()).unwrap();
     Some(format!("{base}/{name}"))
+}
+
+#[tokio::test]
+async fn migration_two_starters_upgrade_a_legacy_huddle_once() {
+    let Some(db) = fresh_db().await else { return };
+    let one = chatserver::db::connect(&db).await.unwrap();
+    let two = chatserver::db::connect(&db).await.unwrap();
+    // A room from before the helpers column and the first migration receipt.
+    sqlx::raw_sql(
+        "create table grid_huddles (
+           board_id text not null, epoch text not null, portal text not null, peers jsonb not null,
+           session_id text, started_at bigint, lines jsonb not null default '[]',
+           primary key (board_id, epoch, portal)
+         );
+         insert into grid_huddles(board_id,epoch,portal,peers,session_id,lines)
+         values ('studio','v1','video','[]','meeting','[\"opening\"]')",
+    )
+    .execute(&one)
+    .await
+    .unwrap();
+    tokio::try_join!(chatserver::db::migrate(&one), chatserver::db::migrate(&two)).unwrap();
+    let (lines, helpers): (Value, Value) = sqlx::query_as("select lines, helpers from grid_huddles where session_id='meeting'")
+        .fetch_one(&one)
+        .await
+        .unwrap();
+    assert_eq!(lines, json!(["opening"]));
+    assert_eq!(helpers, json!([]));
+    let receipts: Vec<String> = sqlx::query_scalar("select digest from chat_schema_migrations").fetch_all(&two).await.unwrap();
+    assert_eq!(receipts, [chatserver::util::hash_token(chatserver::db::SCHEMA)]);
+}
+
+#[tokio::test]
+async fn migration_failure_leaves_no_receipt_and_can_be_retried() {
+    let Some(db) = fresh_db().await else { return };
+    let pool = chatserver::db::connect(&db).await.unwrap();
+    // Simulate a pre-existing relation that cannot accept the Grid schema.
+    sqlx::query("create view grid_boards as select 1 as id").execute(&pool).await.unwrap();
+    assert!(chatserver::db::migrate(&pool).await.is_err());
+    let rolled_back: bool = sqlx::query_scalar("select to_regclass('chat_schema_migrations') is null and to_regclass('users') is null")
+        .fetch_one(&pool).await.unwrap();
+    assert!(rolled_back);
+    sqlx::query("alter view grid_boards rename to old_view").execute(&pool).await.unwrap();
+    chatserver::db::migrate(&pool).await.unwrap();
+    let count: i64 = sqlx::query_scalar("select count(*) from grid_huddles").fetch_one(&pool).await.unwrap();
+    assert_eq!(count, 0);
+}
+
+#[tokio::test]
+async fn migration_repeat_does_not_wait_for_a_live_huddle() {
+    let Some(db) = fresh_db().await else { return };
+    let host = chatserver::db::connect(&db).await.unwrap();
+    let starter = chatserver::db::connect(&db).await.unwrap();
+    chatserver::db::migrate(&host).await.unwrap();
+    sqlx::raw_sql(
+        "insert into grid_boards(id,name,epoch,doc,created_at,updated_at) values ('studio','Studio','v1','',1,1);
+         insert into grid_huddles(board_id,epoch,portal,peers,session_id) values ('studio','v1','video','[]','meeting')",
+    )
+    .execute(&host)
+    .await
+    .unwrap();
+
+    // A lease renewal holds the Grid and room in this order until its changes are committed.
+    let mut live = host.begin().await.unwrap();
+    sqlx::query("select epoch from grid_boards where id='studio' for update").fetch_one(&mut *live).await.unwrap();
+    sqlx::query("select peers from grid_huddles where board_id='studio' and epoch='v1' and portal='video' for update")
+        .fetch_one(&mut *live)
+        .await
+        .unwrap();
+    let result = tokio::time::timeout(Duration::from_secs(2), chatserver::db::migrate(&starter)).await;
+    live.rollback().await.unwrap();
+    result.expect("a repeat start waited for an active Huddle transaction").unwrap();
 }
 
 fn config(db: &str) -> Config {
@@ -480,6 +553,80 @@ async fn an_app_sign_in_needs_google_set_up() {
     assert_eq!(res.status().as_u16(), 503);
     let cfg: Value = reqwest::get(format!("{base}/auth/config")).await.unwrap().json().await.unwrap();
     assert_eq!(cfg["app"], false);
+}
+
+#[tokio::test]
+async fn only_an_admin_grants_one_verified_account_and_revocation_ends_its_sessions() {
+    let Some(db) = fresh_db().await else { return };
+    let base = instance_with_google(&db).await;
+    let mut cfg = config(&db);
+    cfg.admins.push("owner@outside.example".into());
+    cfg.google_client_id = Some("trusted".into());
+    cfg.google_jwks_url = jwks_standin().await;
+    let other = serve(cfg).await;
+    let boss = sign_in(&base, "boss@formindustries.co", "Boss").await;
+    let member = sign_in(&base, "member@normallab.co", "Member").await;
+    let path = "/api/admin/access";
+    let grant = json!({"action":"approve", "email":" Guest@Outside.Example ", "request_id":"allow"});
+    let guest = "guest@outside.example";
+    let client = reqwest::Client::new();
+    for route in [path, "/admin/access"] {
+        assert_eq!(reqwest::get(format!("{base}{route}")).await.unwrap().status(), 401);
+        assert_eq!(call("GET", &base, route, &member, None).await.0, 403);
+        assert_eq!(call("GET", &base, route, &boss, None).await.0, 200);
+    }
+    let cookie = client.post(format!("{base}/auth/dev")).json(&json!({"email":"boss@formindustries.co"}))
+        .send().await.unwrap().headers()["set-cookie"].to_str().unwrap().split(';').next().unwrap().to_string();
+    let cross_site = client.post(format!("{base}{path}")).header("cookie", cookie).header("origin", "https://elsewhere.example")
+        .json(&grant).send().await.unwrap();
+    assert_eq!(cross_site.status(), 403);
+    assert_eq!(call("POST", &base, path, &member, Some(grant.clone())).await.0, 403);
+    for body in [
+        json!({"email":guest,"action":"approve","request_id":""}),
+        json!({"email":guest,"action":"approve","request_id":"admin","role":"admin"}),
+        json!({"email":"@outside.example","action":"approve","request_id":"domain"}),
+        json!({"email":"owner@outside.example","action":"approve","request_id":"owner"}),
+        json!({"email":"a@normallab.co","action":"approve","request_id":"configured"}),
+        json!({"email":"a@normallab.co","action":"revoke","request_id":"configured","confirm":true}),
+        json!({"email":guest,"action":"revoke","request_id":"unknown","confirm":true}),
+    ] {
+        assert!(matches!(call("POST", &other, path, &boss, Some(body)).await.0, 400 | 422));
+    }
+    assert_eq!(call("GET", &other, path, &boss, None).await.1["emails"], json!([]));
+    for server in [&base, &other] {
+        assert_eq!(call("POST", server, path, &boss, Some(grant.clone())).await.0, 200);
+    }
+    let collision = json!({"email":"else@outside.example","action":"approve","request_id":"allow"});
+    assert_eq!(call("POST", &base, path, &boss, Some(collision)).await.0, 409);
+    assert_eq!(call("GET", &other, path, &boss, None).await.1["emails"], json!([guest]));
+    let dev = client.post(format!("{base}/auth/dev")).json(&json!({"email":guest})).send().await.unwrap();
+    assert_eq!(dev.status(), 403, "a grant requires Google verification");
+    let token = |email: &str, verified: bool| json!({"id_token": id_token(test_key(), "standin-1", json!({
+        "iss":"accounts.google.com", "aud":"trusted", "exp":chatserver::util::now_ms()/1000 + 600,
+        "email":email, "email_verified":verified
+    }))});
+    assert_eq!(exchange(&other, token(guest, false)).await.0, 401);
+    assert_eq!(exchange(&other, token("else@outside.example", true)).await.0, 401);
+    let (status, got) = exchange(&other, token(guest, true)).await;
+    assert_eq!(status, 200);
+    assert_eq!(got["user"]["role"], "member");
+    let who = Who { id: got["user"]["id"].as_str().unwrap().into(), token: got["session"].as_str().unwrap().into() };
+    assert_eq!(call("GET", &base, "/api/me", &who, None).await.0, 200);
+    assert_eq!(call("GET", &base, "/api/sections/00000000-0000-0000-0000-000000000000", &who, None).await.0, 403);
+    let pending = begin(&base).await;
+    let (status, _, press_cookie) = back_from_google(&base, &pending.state, guest).await;
+    assert_eq!(status, 200);
+    assert_eq!(press(&base, "yes", press_cookie.as_deref(), Some(&base), Some("same-origin")).await.0, 200);
+    let mut revoke = json!({"email":guest,"action":"revoke","request_id":"revoke"});
+    assert_eq!(call("POST", &other, path, &boss, Some(revoke.clone())).await.0, 400);
+    assert_eq!(call("GET", &other, "/api/me", &who, None).await.0, 200);
+    revoke["confirm"] = json!(true);
+    assert_eq!(call("POST", &other, path, &boss, Some(revoke)).await.0, 200);
+    assert_eq!(call("GET", &base, "/api/me", &who, None).await.0, 401);
+    assert_eq!(poll(&base, &pending.poll).await.0, 403);
+    assert_eq!(call("POST", &base, path, &boss, Some(grant)).await.0, 200);
+    assert_eq!(call("GET", &base, path, &boss, None).await.1["emails"], json!([]), "a retried grant stays revoked");
+    assert_eq!(exchange(&other, token(guest, true)).await.0, 401);
 }
 
 // ---------------------------------------------------------------- files in messages (files.rs)

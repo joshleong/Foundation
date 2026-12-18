@@ -51,12 +51,13 @@ void main() {
   float spacing = 28.0;
   vec2 cell = mod(world, spacing) - spacing * 0.5;
   float distToDot = length(cell) * uScale;
-  float dotR = 1.1 * clamp(uScale, 0.5, 1.6);
-  float dot_ = 1.0 - smoothstep(dotR - 0.7, dotR + 0.7, distToDot);
+  // Only the spacing zooms. Hold the radius in CSS pixels and the soft edge in device pixels.
+  float edge = 0.65 / uDpr;
+  float dot_ = 1.0 - smoothstep(0.75 - edge, 0.75 + edge, distToDot);
   // fade dots out when zoomed way out
   float gridFade = smoothstep(0.25, 0.5, uScale);
   vec3 dotColor = mix(vec3(0.72, 0.71, 0.69), vec3(0.27, 0.27, 0.28), uNight);
-  paper = mix(paper, dotColor, dot_ * 0.55 * gridFade);
+  paper = mix(paper, dotColor, dot_ * 0.5 * gridFade);
 
   // ----- pointer light: a soft warm glow that follows the cursor -----
   float d = length(css - uPointer);
@@ -64,7 +65,7 @@ void main() {
   paper += light;
   // brighten dots near pointer for a "magnetic" feel
   float near = exp(-d * d / (2.0 * 140.0 * 140.0)) * uPointerIn;
-  paper = mix(paper, mix(vec3(0.42, 0.40, 0.38), vec3(0.62, 0.62, 0.62), uNight), dot_ * near * 0.5 * gridFade);
+  paper = mix(paper, mix(vec3(0.42, 0.40, 0.38), vec3(0.62, 0.62, 0.62), uNight), dot_ * near * 0.22 * gridFade);
 
   // ----- vignette -----
   vec2 uv = css / uResolution;

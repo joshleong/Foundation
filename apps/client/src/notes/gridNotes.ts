@@ -7,6 +7,7 @@
  */
 
 import { useEffect, useSyncExternalStore } from "react";
+import { useFullGridServer } from "../lib/capabilities";
 import { api } from "../lib/api";
 import { openGrid } from "../lib/grids";
 import { toGrid } from "../lib/openPlace";
@@ -23,6 +24,7 @@ export interface GridNote {
   bornAt: number;
 }
 
+const EMPTY: Record<string, GridNote[]> = {};
 const KEY = "foundation-grid-notes";
 let byGrid: Record<string, GridNote[]> = (() => {
   try {
@@ -47,8 +49,9 @@ export async function loadGridNotes() {
 
 /** every grid's notes; reading them again while `live` (Notes is open) */
 export function useGridNotes(live: boolean): Record<string, GridNote[]> {
+  const full = useFullGridServer();
   useEffect(() => {
-    if (!live) return;
+    if (!live || !full) return;
     void loadGridNotes();
     const again = () => void loadGridNotes();
     const t = setInterval(again, 20_000);
@@ -59,13 +62,13 @@ export function useGridNotes(live: boolean): Record<string, GridNote[]> {
       window.removeEventListener("foundation:boards", again);
       window.removeEventListener("focus", again);
     };
-  }, [live]);
+  }, [full, live]);
   return useSyncExternalStore(
     (f) => {
       subs.add(f);
       return () => subs.delete(f);
     },
-    () => byGrid,
+    () => full ? byGrid : EMPTY,
   );
 }
 

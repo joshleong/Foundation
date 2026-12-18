@@ -33,7 +33,7 @@
 import { randomBytes } from "node:crypto";
 import type { WebSocket } from "ws";
 import { boardMaps, huddleStateOf, logActivity, setHuddleState, type ChatHuddleState, type ChatMessage, type HuddleLine, type HuddleState, type HuddleWire, type PanelDoc } from "@foundation/protocol";
-import type { MeetingPortal, UserInfo } from "@foundation/protocol";
+import { MODEL_EXT, PORTAL_WIDTH, type CursorSample, type MeetingPortal, type ObjectDoc, type UserInfo } from "@foundation/protocol";
 import { all, db, indexDoc, one, run } from "./db.ts";
 import { editBoard, getBoard, listBoards } from "./boards.ts";
 import { HttpError, readBody, readJson, type Router } from "./http.ts";
@@ -168,6 +168,7 @@ interface Conn {
   user: UserInfo;
   sending: boolean;
   relay: boolean;
+  gridPerson: boolean;
   gridParticipant: boolean;
   guestOf?: string;
   portal?: MeetingPortal;
@@ -180,6 +181,7 @@ interface Conn {
 
 interface Seat extends MeetingSeat {
   byId: string;
+  portal?: MeetingPortal;
 }
 
 interface Room {
@@ -194,8 +196,9 @@ interface Room {
   recording: { by: string; since: number } | null;
   share: { conn: string; by: string; stream?: string } | null;
   agents: Map<string, Seat>;
+  cad?: string;
   turn: { name: string; ctrl: AbortController } | null;
-  review?: { owner: string; stop: () => void };
+  review?: { owner: string; stop: () => void; models: Map<string, string> };
   turnTimes: number[];
   endTimer: ReturnType<typeof setTimeout> | null;
   ended: boolean;
@@ -294,13 +297,17 @@ function huddlePanel(boardId: string, huddleId: string): PanelDoc | null {
 /** The server observes the portal itself. Moving within a section is ordinary grid history.
  * Only a change of section splits the session's timeline span. */
 function followPortal(room: Room) {
-  const objects = boardMaps(getBoard(room.boardId).doc).objects;
+  const { objects, sections } = boardMaps(getBoard(room.boardId).doc);
   const section = () => {
     const id = huddlePanel(room.boardId, room.huddleId)?.sectionId;
     return typeof id === "string" && id.length > 0 && id.length <= 200 ? id : null;
   };
   let current = section();
+  const checkCad = () => {
+    if (room.cad && !canPresent(room, room.cad)) setCad(room, null);
+  };
   const moved = (event: { keysChanged: Set<string> }) => {
+    if (room.cad && (event.keysChanged.has(room.cad) || event.keysChanged.has(room.huddleId))) checkCad();
     if (!event.keysChanged.has(room.huddleId)) return;
     const next = section();
     if (next === current) return;
@@ -308,7 +315,8 @@ function followPortal(room: Room) {
     if (room.sessionId) logEvent(room.sessionId, "section", null, room.boardId, current);
   };
   objects.observe(moved);
-  room.stopFollowing = () => objects.unobserve(moved);
+  sections.observe(checkCad);
+  room.stopFollowing = () => { objects.unobserve(moved); sections.unobserve(checkCad); };
   return current;
 }
 
@@ -325,35 +333,120 @@ function broadcast(room: Room, msg: HuddleWire, except?: string) {
   for (const c of room.conns.values()) if (c.id !== except) send(c.ws, msg);
 }
 
+function withinPortalBudget(conn: Conn) {
+  const now = Date.now();
+  if (!conn.portalBudget || now >= conn.portalBudget.until) conn.portalBudget = { until: now + 1000, left: 40 };
+  return conn.portalBudget.left-- > 0;
+}
+
+function readPortal(raw: unknown): MeetingPortal | null | undefined {
+  if (raw === null) return null;
+  if (!raw || typeof raw !== "object") return;
+  const { mode, x, y, width } = raw as Record<string, unknown>;
+  if (mode !== "pin" && mode !== "follow") return;
+  if (typeof x !== "number" || typeof y !== "number" || !(Math.abs(x) <= 1e7 && Math.abs(y) <= 1e7)) return;
+  if (width !== undefined) {
+    if (mode !== "pin" || typeof width !== "number" || !Number.isInteger(width) || width < PORTAL_WIDTH.min || width > PORTAL_WIDTH.max) return;
+    return { mode, x, y, width };
+  }
+  return { mode, x, y };
+}
+
+/** A return or the end of a recording can both fall between cursor ticks. */
+const presentationListeners = new Set<(session: string, review: boolean) => void>();
+export function onPresentationBoundary(fn: (session: string, review: boolean) => void) {
+  presentationListeners.add(fn);
+  return () => presentationListeners.delete(fn);
+}
+
+function keepPresentation(room: Room) {
+  if (!room.sessionId || !room.recording || room.home !== "board") return;
+  for (const fn of presentationListeners) fn(room.sessionId, !!room.review);
+}
+
 /** A portal belongs to the joining socket. Never trust an id, name or media on a move. */
 function movePortal(room: Room, conn: Conn, raw: unknown) {
   if (!conn.gridParticipant || !conn.sending) return;
-  if (raw === null) {
-    if (!conn.portal) return;
-    conn.portal = undefined;
-  } else {
-    if (!raw || typeof raw !== "object") return;
-    const { mode, x, y } = raw as Record<string, unknown>;
-    if (mode !== "pin" && mode !== "follow") return;
-    if (typeof x !== "number" || typeof y !== "number" || !(Math.abs(x) <= 1e7 && Math.abs(y) <= 1e7)) return;
-    const now = Date.now();
-    if (!conn.portalBudget || now >= conn.portalBudget.until) conn.portalBudget = { until: now + 1000, left: 40 };
-    if (conn.portalBudget.left-- <= 0) return;
-    conn.portal = { mode, x, y };
-  }
+  const position = readPortal(raw);
+  if (position === undefined || (position ? !withinPortalBudget(conn) : !conn.portal)) return;
+  if (conn.portal && !conn.noRec && conn.portal.mode !== position?.mode) keepPresentation(room);
+  conn.portal = position ?? undefined;
   for (const peer of room.conns.values()) {
     if (peer !== conn && peer.gridParticipant && peer.sending)
-      send(peer.ws, { t: "portal", id: conn.id, position: conn.portal ?? null });
+      send(peer.ws, { t: "portal", id: conn.id, position });
   }
 }
 
-/** Only the take of this call can keep its portals, under the same opt-out as its cameras. */
-export function recordedPortals(session: string) {
+function modelFile(o: ObjectDoc | undefined, section: string) {
+  if (o?.kind === "panel" && o.panel === "file" && o.sectionId === section && typeof o.fileId === "string" &&
+      typeof o.name === "string" && MODEL_EXT.test(o.name)) return o.fileId;
+}
+
+function canPresent(room: Room, card: string) {
+  const panel = huddlePanel(room.boardId, room.huddleId);
+  if (!panel || panel.home === "chat") return false;
+  const { sections, objects } = boardMaps(getBoard(room.boardId).doc);
+  const section = sections.get(panel.sectionId);
+  if (!section || section.archived) return false;
+  const file = modelFile(objects.get(card), panel.sectionId);
+  if (!file || (room.review && room.review.models.get(card) !== file)) return false;
+  return !!one("select 1 from files where id=? and (board_id=? or board_id is null) and archived_at is null", file, room.boardId);
+}
+
+function seesPresentation(room: Room, conn: Conn) {
+  return conn.gridPerson && canSeeBoard(conn.user, room.boardId) && mayEnterMeeting(conn.user, room.boardId, room.huddleId);
+}
+
+function setCad(room: Room, card: string | null) {
+  if ((room.cad ?? null) === card) return;
+  room.cad = card ?? undefined;
+  for (const c of room.conns.values()) if (seesPresentation(room, c)) send(c.ws, { t: "meeting-cad", card });
+}
+
+function pinAgent(room: Room, seat: Seat, position: MeetingPortal | null, sender?: Conn) {
+  if (!position && !seat.portal) return;
+  if (!position) keepPresentation(room);
+  seat.portal = position ?? undefined;
+  for (const c of room.conns.values()) {
+    if (c !== sender && seesPresentation(room, c)) send(c.ws, { t: "agent-portal", name: seat.name, position });
+  }
+}
+
+function present(room: Room, conn: Conn, msg: Record<string, unknown>) {
+  if (!room.sessionId || !seesPresentation(room, conn)) return;
+  const allowed = (room.review ? room.review.owner === conn.user.id : conn.gridParticipant && conn.sending) && canWrite(conn.user.id, room.boardId);
+  if (msg.t === "agent-portal") {
+    const seat = typeof msg.name === "string" && room.agents.get(msg.name);
+    if (!seat) return;
+    const pos = readPortal(msg.position);
+    if (!allowed || pos === undefined || pos?.mode === "follow" || (pos && !withinPortalBudget(conn)))
+      return send(conn.ws, { t: "agent-portal", name: seat.name, position: seat.portal ?? null });
+    return pinAgent(room, seat, pos, conn);
+  }
+  if (!allowed) return;
+  const card = msg.card;
+  if (card === null) return setCad(room, null);
+  if (typeof card !== "string" || card.length > 200 || !withinPortalBudget(conn)) return;
+  if (!canPresent(room, card)) {
+    const error = room.review ? "Choose a model that was in this section when the review started." : "Choose an available model in this section.";
+    return send(conn.ws, { t: "meeting-cad", card: room.cad ?? null, error });
+  }
+  setCad(room, card);
+}
+
+/** Only this call keeps its presentation. A review records explicit gestures only. */
+export function recordedPortals(session: string): CursorSample["who"] {
   for (const room of rooms.values()) {
     if (room.sessionId !== session || !room.recording) continue;
-    return [...room.conns.values()].flatMap((c) => c.portal && !c.noRec
-      ? [{ n: c.user.name, portal: c.portal.mode, x: Math.round(c.portal.x), y: Math.round(c.portal.y) }]
-      : []);
+    const who: CursorSample["who"] = [];
+    if (!room.review) for (const c of room.conns.values()) {
+      if (c.portal && !c.noRec) who.push({ n: c.user.name, portal: c.portal.mode, x: Math.round(c.portal.x), y: Math.round(c.portal.y), width: c.portal.width });
+    }
+    for (const { name, portal } of room.agents.values()) {
+      if (portal) who.push({ n: name, a: 1, portal: "pin", x: Math.round(portal.x), y: Math.round(portal.y), width: portal.width });
+    }
+    if (room.cad) who.push({ n: "", cad: room.cad });
+    return who;
   }
   return [];
 }
@@ -397,9 +490,8 @@ function peopleIn(room: Room): string[] {
   return [...new Set([...room.conns.values()].filter((c) => c.sending).map((c) => c.user.name))];
 }
 
-function newSession(room: Room, people: string[], channel: string | null): string {
+function newSession(room: Room, people: string[], channel: string | null, at = Date.now()): string {
   const id = `hs_${randomBytes(6).toString("hex")}`;
-  const at = Date.now();
   run("insert into huddle_sessions (id, huddle_id, board_id, started_at, people_json, channel, home) values (?, ?, ?, ?, ?, ?, ?)", id, room.huddleId, room.boardId, at, JSON.stringify(people), channel, room.home === "chat" ? "chat" : null);
   room.sessionId = id;
   const section = room.home === "board" ? followPortal(room) : null;
@@ -466,12 +558,15 @@ function settle(room: Room) {
 
 function endSession(room: Room) {
   if (!room.sessionId) return;
+  keepPresentation(room);
   const id = room.sessionId;
   room.sessionId = null;
   room.turn?.ctrl.abort();
   room.turn = null;
   room.turnTimes.length = 0;
+  setCad(room, null);
   if (room.agents.size) {
+    for (const seat of room.agents.values()) pinAgent(room, seat, null);
     room.agents.clear();
     broadcast(room, agentsWire(room));
   }
@@ -686,8 +781,9 @@ export function attachHuddle(boardId: string, huddleId: string, ws: WebSocket, u
   const maySend = () => !!guestOf || (person && user.id !== "agent" && canWrite(user.id, room!.boardId));
   sending = sending && maySend();
   if (room.review && sending) return ws.close(4409, "Listen in while the agent review is running.");
-  const gridParticipant = room.home === "board" && person && user.id !== "agent" && sending;
-  const conn: Conn = { id: `c_${randomBytes(5).toString("hex")}`, ws, user, sending, relay: false, gridParticipant,
+  const gridPerson = room.home === "board" && person && user.id !== "agent" && !guestOf;
+  const gridParticipant = gridPerson && sending;
+  const conn: Conn = { id: `c_${randomBytes(5).toString("hex")}`, ws, user, sending, relay: false, gridParticipant, gridPerson,
     ...(guestOf ? { guestOf, noRec: true } : {}) };
   send(ws, {
     t: "welcome",
@@ -702,6 +798,10 @@ export function attachHuddle(boardId: string, huddleId: string, ws: WebSocket, u
   if (room.share) send(ws, { t: "sharing", id: room.share.conn, by: room.share.by, ...(room.share.stream ? { stream: room.share.stream } : {}) });
   if (room.home === "board" && !sending) sendReview(room, conn);
   if (room.agents.size) send(ws, agentsWire(room));
+  if (seesPresentation(room, conn)) {
+    for (const { name, portal } of room.agents.values()) if (portal) send(ws, { t: "agent-portal", name, position: portal });
+    if (room.cad) send(ws, { t: "meeting-cad", card: room.cad });
+  }
   if (room.recording) send(ws, { t: "recording", on: true, by: room.recording.by, sessionId: room.sessionId ?? undefined });
   room.conns.set(conn.id, conn);
   broadcast(room, { t: "peer-joined", id: conn.id, name: user.name, color: user.color, sending }, conn.id);
@@ -715,8 +815,9 @@ export function attachHuddle(boardId: string, huddleId: string, ws: WebSocket, u
     } catch {
       return;
     }
-    if (r.review) return; // All sockets are listeners. They cannot start devices, add lines or change seats.
     if (!msg || r.conns.get(conn.id) !== conn) return;
+    if (msg.t === "agent-portal" || msg.t === "meeting-cad") return present(r, conn, msg);
+    if (r.review) return; // Listeners cannot start devices, add lines or change seats.
     if (guestOf) {
       const host = r.conns.get(guestOf);
       if (!host?.sending || !host.gridParticipant) return ws.close(4403);
@@ -783,6 +884,7 @@ export function attachHuddle(boardId: string, huddleId: string, ws: WebSocket, u
 
 function setRecording(room: Room, on: boolean, by: string) {
   const was = room.recording;
+  if (!on) keepPresentation(room);
   room.recording = on ? (was ?? { by, since: Date.now() }) : null;
   if (room.home === "board" && !isPrivateMeeting(room.boardId, room.huddleId)) {
     editBoard(room.boardId, "huddle", (doc) => {
@@ -1123,13 +1225,14 @@ export function placeChannelHuddle(user: UserInfo, huddleId: string, p: { board:
     const room = chatRoom(huddleId);
     const at = Date.now();
     run("insert or ignore into huddle_places (huddle_id, board_id, section_id, placed_at, placed_by, session_id, request_id) values (?, ?, ?, ?, ?, ?, ?)", huddleId, p.board, sec.id, at, user.name, room?.sessionId ?? null, p.requestId ?? null);
-    if (room?.sessionId) {
-      logEvent(room.sessionId, "placed", user.name, p.board, sec.id, at);
-      fire({ type: "placed", session: room.sessionId, huddleId, home: "chat", channel: ch.id, board: p.board, section: sec.id, by: user.name, at });
-    }
+    if (room?.sessionId) logEvent(room.sessionId, "placed", user.name, p.board, sec.id, at);
     const label = `${boardName} › ${sec.name}`;
     message = postMessage(ch.id, personParty(user), { type: "link", text: `${user.name} took the huddle to ${label}`, place: { board: p.board, boardName, section: sec.id, object: huddleId, label }, ...(p.requestId ? { requestId: `huddle-place:${p.requestId}` } : {}) });
     if (room) syncChat(room);
+    // Replay snapshots the board on placement. Include the room in its opening frame.
+    if (room?.sessionId) {
+      fire({ type: "placed", session: room.sessionId, huddleId, home: "chat", channel: ch.id, board: p.board, section: sec.id, by: user.name, at });
+    }
   }
   return { card, board: p.board, section: sec.id, message };
 }
@@ -1140,7 +1243,7 @@ const AGENT_TURNS_PER_MIN = 6;
 const AGENT_GAP_MS = 1500;
 
 function agentsWire(room: Room) {
-  return { t: "agents" as const, agents: [...room.agents.values()].map(({ byId, ...seat }) => seat) };
+  return { t: "agents" as const, agents: [...room.agents.values()].map(({ byId, portal, ...seat }) => seat) };
 }
 
 function setSeat(room: Room, name: string, state: Seat["state"]) {
@@ -1212,7 +1315,8 @@ export function openAgentReview(board: string, portal: string, user: UserInfo, s
   if (!voiceOptions().kokoro) throw new HttpError(503, "Install the local Kokoro voices before starting a review.");
 
   const ctrl = new AbortController();
-  const sessionId = newSession(room, [], null);
+  const started = Date.now();
+  const sessionId = newSession(room, [], null, started);
   function finish(reason?: string) {
     if (ctrl.signal.aborted) return;
     ctrl.abort();
@@ -1226,13 +1330,19 @@ export function openAgentReview(board: string, portal: string, user: UserInfo, s
     settle(room);
     if (!room.conns.size) rooms.delete(key);
   }
-  room.review = { owner: user.id, stop: () => finish("The organizer stopped this agent review.") };
+  const models = new Map<string, string>();
+  const section = huddlePanel(board, portal)?.sectionId;
+  if (section) for (const [card, o] of boardMaps(getBoard(board).doc).objects) {
+    const file = modelFile(o, section);
+    if (file) models.set(card, file);
+  }
+  room.review = { owner: user.id, models, stop: () => finish("The organizer stopped this agent review.") };
   rooms.set(key, room);
   try {
     run("insert into huddle_reviews (board,portal,actor,request_id,digest,session) values (?,?,?,?,?,?)", ...receipt, digest, sessionId);
     for (const name of new Set(speakers)) {
       room.agents.set(name, { name, by: user.name, byId: user.id, state: "listening", voice: "kokoro" });
-      logEvent(sessionId, "agent-in", name);
+      logEvent(sessionId, "agent-in", name, null, null, started);
     }
     if (!isPrivateMeeting(board, portal))
       editBoard(board, "huddle", (doc) => setHuddleState(doc, portal, { people: [], liveSince: Date.now() }));
@@ -1278,6 +1388,7 @@ export function seatAgent(user: UserInfo, boardId: string, huddleId: string, nam
   if (remove) {
     if (key) {
       if (room.turn?.name === key) room.turn.ctrl.abort();
+      pinAgent(room, room.agents.get(key)!, null);
       room.agents.delete(key);
       if (room.sessionId) logEvent(room.sessionId, "agent-out", key);
       if (room.sessionId) addSystemLine(room, `${user.name} let ${key} go`);

@@ -372,8 +372,6 @@
 .cardmenu-demo-body {
   position: relative;
   padding-bottom: var(--space-7);
-  background-image: radial-gradient(circle, color-mix(in srgb, var(--color-frost) 13%, transparent) 1.1px, transparent 1.4px);
-  background-size: 28px 28px;
 }
 .cardmenu-demo-body .table-anchor {
   position: static;

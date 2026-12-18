@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-start-meeting-models"
+description = "Enables the start_meeting_models command without any pre-configured scope."
+commands.allow = ["start_meeting_models"]
+
+[[permission]]
+identifier = "deny-start-meeting-models"
+description = "Denies the start_meeting_models command without any pre-configured scope."
+commands.deny = ["start_meeting_models"]

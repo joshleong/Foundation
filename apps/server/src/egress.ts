@@ -97,6 +97,13 @@ export const SERVICES: Array<{ service: string; configured: () => boolean; kinds
       read: "Requests to Flowform's own tools, to read your Flowform boards and files as you",
     },
   },
+  {
+    service: "Docker Hub",
+    configured: () => true,
+    kinds: {
+      query: "Search words or an image's name, to find machine images and their tags on Docker Hub",
+    },
+  },
 ];
 
 export function serviceKind(service: string, kind: string): { service: string; kind: SendKind } | null {
@@ -220,6 +227,8 @@ const ROUTE_SENDS: Array<{ method: string; path: RegExp; sends: Array<{ service:
   { method: "GET", path: /^\/api\/flowform\/(tools|rooms)(\/.*)?$/, sends: [{ service: "Flowform", kind: "read" }] },
   { method: "POST", path: /^\/api\/flowform\/(tools\/[^/]+|files\/[^/]+\/bring)$/, sends: [{ service: "Flowform", kind: "read" }] },
   { method: "GET", path: /^\/files\/flowform\//, sends: [{ service: "Flowform", kind: "read" }] },
+  // a machine card's image picker (machinehub.ts)
+  { method: "GET", path: /^\/api\/machines\/hub(\/tags)?$/, sends: [{ service: "Docker Hub", kind: "query" }] },
 ];
 
 /** the scope an agent's request to one of those routes runs in, or null (a person, or another route) */

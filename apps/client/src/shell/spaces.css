@@ -464,9 +464,167 @@
     0 0 0 6px var(--color-pulse-dim);
   background: var(--color-raise);
 }
+/* held over a row's top or bottom edge: a line where it would stand, at its depth (lib/gridOrder.ts). A dot at its
+   start and a line that draws out from it (2026-12-15, Josh: "I don't see … all grids as movable") */
+.space-row.is-before::before,
+.space-row.is-after::after,
+.grid-kind-head.is-before::before,
+.grid-kind-head.is-after::after,
+.grid-note-where.is-before::before,
+.grid-note-where.is-after::after {
+  content: "";
+  position: absolute;
+  z-index: 2;
+  left: calc(var(--space-2) + var(--depth, 0) * 16px);
+  right: var(--space-2);
+  height: 6px;
+  background:
+    radial-gradient(circle at 3px 50%, var(--color-pulse) 2.5px, transparent 3px),
+    linear-gradient(var(--color-pulse), var(--color-pulse)) 5px 50% / 100% 2px no-repeat;
+  transform-origin: left center;
+  animation: menu-drop-line var(--dur-quick) var(--ease-out-soft);
+  pointer-events: none;
+}
+.space-row.is-before::before,
+.grid-kind-head.is-before::before,
+.grid-note-where.is-before::before {
+  top: -3px;
+}
+.space-row.is-after::after,
+.grid-kind-head.is-after::after,
+.grid-note-where.is-after::after {
+  bottom: -3px;
+}
+.grid-note-where.is-before::before,
+.grid-note-where.is-after::after {
+  left: calc(var(--space-3) + var(--depth, 0) * 16px);
+}
+/* a section's name has room above it: its line stands there, clear of the row over it (lit when it is the open grid) */
+.grid-note-where.is-before::before {
+  top: 0;
+}
+@keyframes menu-drop-line {
+  from {
+    opacity: 0;
+    transform: scaleX(0.4);
+  }
+}
+/* the grip: six dots in a row's left gutter, out under the pointer; what's held fades where it was */
+.menu-grip {
+  position: absolute;
+  z-index: 2;
+  top: 50%;
+  left: calc(1px + var(--depth, 0) * 16px);
+  translate: 0 -50%;
+  color: var(--color-dim);
+  opacity: 0;
+  transition: opacity var(--dur-quick) var(--ease-out-soft);
+  pointer-events: none;
+}
+.grid-kind-head .menu-grip {
+  left: 1px;
+}
+@media (hover: hover) {
+  .space-row[draggable="true"]:hover > .menu-grip,
+  .grid-kind-head:hover > .menu-grip,
+  .grid-note-where-btn:hover > .menu-grip {
+    opacity: 1;
+  }
+}
+.menu-grip.is-shown {
+  opacity: 1;
+}
+.side-pane .grid-note-where {
+  position: relative;
+}
+.grid-kind.is-dragging,
+.grid-note-section.is-dragging {
+  opacity: 0.4;
+}
+@media (prefers-reduced-motion: reduce) {
+  .space-row::before,
+  .space-row::after,
+  .grid-kind-head::before,
+  .grid-kind-head::after,
+  .grid-note-where::before,
+  .grid-note-where::after {
+    animation: none;
+  }
+}
+/* All Grids, by kind: a group's name folds it */
+.grid-kind + .grid-kind {
+  margin-top: var(--space-2);
+}
+/* the caret hangs in the rows' caret column and the name starts where their marks do */
+.grid-kind-head {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: var(--space-1);
+  width: 100%;
+  height: 28px;
+  padding: 0 var(--space-3) 0 calc(var(--space-6) + var(--space-1));
+  border: 0;
+  border-radius: var(--radius-card);
+  background: none;
+  color: var(--color-dim);
+  font: 600 var(--text-11) / 1 var(--font-sans);
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  cursor: pointer;
+}
+.grid-kind-head:hover {
+  color: var(--color-frost);
+}
+.grid-kind-head:focus-visible {
+  outline: 2px solid var(--color-pulse);
+  outline-offset: -2px;
+}
+.side-pane .grid-kind-head .grid-caret {
+  left: var(--space-3);
+  height: 28px;
+  line-height: 28px;
+  cursor: inherit;
+}
+.grid-kind-name {
+  flex: 1;
+  text-align: left;
+}
+.grid-kind-head .pane-when {
+  letter-spacing: 0;
+  text-transform: none;
+}
 .pane-seg-btn.is-over {
   box-shadow: 0 0 0 2px var(--color-pulse);
   color: var(--color-frost);
+}
+/* how All Grids is sorted, said over its first group and pressed to change (2026-12-15) */
+.grid-sort-line {
+  display: flex;
+  padding: 0 var(--space-4) var(--space-2);
+}
+.grid-sort {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  height: 22px;
+  padding: 0 var(--space-3);
+  border: 0;
+  border-radius: var(--radius-pill);
+  background: transparent;
+  color: var(--color-dim);
+  font: 500 var(--text-11) / 1 var(--font-sans);
+  cursor: pointer;
+}
+@media (hover: hover) {
+  .grid-sort:hover {
+    background: var(--color-pulse-dim);
+    color: var(--color-frost);
+  }
+}
+.grid-sort:focus-visible {
+  outline: 2px solid var(--color-pulse);
+  outline-offset: -2px;
 }
 .grid-top-drop {
   margin: var(--space-3) var(--space-2) 0;
@@ -914,22 +1072,41 @@
     background: color-mix(in srgb, var(--color-frost) 6%, transparent);
   }
 }
-/* Keep the current row's contrasting fill even under the pointer. */
+/* The current grid keeps its solid fill when the pointer crosses its controls. */
 .side-pane .space-row.is-current .space-open,
 .side-pane .pane-place.is-current {
   background: var(--color-pulse);
   color: var(--color-on-fill);
 }
-/* The caret and the add button sit over the fill as siblings of the label. */
-.side-pane .space-row.is-current > .space-open :is(.pane-glyph, .pane-when),
+.side-pane .space-row.is-current:not(.chat-pin) :is(.grid-caret, .menu-grip, .pane-glyph, .pane-when, .here-more, .space-move) {
+  color: var(--color-on-fill);
+}
+.side-pane .space-row.is-current:not(.chat-pin) > :focus-visible {
+  outline-color: currentColor;
+  outline-offset: calc(-1 * var(--space-1));
+}
+/* The caret button rotates. Keep its focus ring square so it clears the grip and grid icon. */
+.side-pane .space-row.is-current > .grid-caret:focus-visible {
+  outline: none;
+}
+.side-pane .space-row.is-current > .grid-caret:focus-visible::after {
+  content: "";
+  box-sizing: border-box;
+  position: absolute;
+  inset: 0;
+  margin: auto;
+  height: var(--space-5);
+  border: var(--ring-w) solid currentColor;
+  border-radius: var(--radius-paper);
+}
 .side-pane .pane-place.is-current .pane-glyph {
   color: inherit;
 }
-.side-pane .space-row.is-current:has(> .space-open) > :is(.grid-caret, .space-move) {
-  color: var(--color-on-fill);
-}
 @media (hover: hover) {
-  .side-pane .space-row.is-current .space-open:hover,
+  .side-pane .space-row.is-current:not(.chat-pin) > .space-move:hover {
+    background: color-mix(in srgb, var(--color-on-fill) 12%, transparent);
+  }
+  .side-pane .space-row.is-current.chat-pin .space-open:hover,
   .side-pane .pane-place.is-current:hover {
     background: color-mix(in srgb, var(--color-pulse) 94%, var(--color-on-fill));
   }
@@ -1284,8 +1461,22 @@
   padding-right: var(--space-4);
 }
 /* the server switch's panel, when open (server.css): in flow between the grids and the Settings band */
+/* the server's panel takes the room the menu has above the Settings band and scrolls inside it: taller than that
+   room (a 900 px window, with company servers listed), its foot lay under the band where no scroll reached it */
 .side-pane .pane-server-slot {
-  flex: none;
+  flex: 0 1 auto;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+.side-pane .pane-server-slot > .server-switch-inline {
+  flex: 0 1 auto;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+.side-pane .pane-server-slot .server-switch-panel.is-inline {
+  flex: 0 1 auto;
   min-height: 0;
 }
 

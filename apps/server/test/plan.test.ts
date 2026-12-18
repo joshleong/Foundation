@@ -97,8 +97,18 @@ test("sync reads GitHub first, then sends only moved columns and new cards", asy
     labels: [{ name: "plan" }, { name: `kind: ${c.kind}` }, { name: `status: ${c.status}` }],
     milestone: null,
   }));
+  // A repo with hundreds of linked issues already has its labels and milestones.
+  // Leave one of each for sync to create through the real command path.
+  const missingLabel = "status: doing";
+  const labels = [...new Set([
+    "plan", "kind: bug", "kind: plan", "kind: hookup",
+    ...plan.columns.map((c) => `status: ${c.id}`),
+    ...plan.cards.map((c) => `area: ${c.area}`),
+  ])].filter((label) => label !== missingLabel);
+  const missingMilestone = plan.milestones.at(-1)!;
+  const milestones = plan.milestones.slice(0, -1).map((m, i) => ({ title: m.name, number: i + 1 }));
   const stateFile = join(dir, "gh.json");
-  writeFileSync(stateFile, JSON.stringify({ issues, labels: [], milestones: [] }));
+  writeFileSync(stateFile, JSON.stringify({ issues, labels, milestones }));
   process.env.FAKE_GH_STATE = stateFile;
   process.env.FOUNDATION_GH = fakeGh(stateFile);
 
@@ -112,6 +122,8 @@ test("sync reads GitHub first, then sends only moved columns and new cards", asy
   assert.equal(summary.created, fresh.length);
 
   const gh = JSON.parse(readFileSync(stateFile, "utf8"));
+  assert.deepEqual(gh.labels, [...labels, missingLabel], "only the missing label was created");
+  assert.deepEqual(gh.milestones, [...milestones, { title: missingMilestone.name, number: milestones.length + 1 }], "only the missing milestone was created");
   const patch = gh.calls.find((c: { method: string; number: number }) => c.method === "PATCH" && c.number === moving.issue);
   assert.deepEqual(Object.keys(patch.body).sort(), ["labels", "state"], "a moved card sends its column, never its title or body");
   assert.ok(patch.body.labels.includes("status: doing"));

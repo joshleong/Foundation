@@ -163,7 +163,7 @@ export function installScrollHint(viewport: HTMLElement): () => void {
   let y = 0;
   let down = false;
   const look = () => {
-    if (down || !hintWanted(load()) || document.body.classList.contains("is-carrying")) return put(null);
+    if (down || !hintWanted(load()) || document.body.matches(".is-carrying, .is-carrying-card")) return put(null);
     const el = document.elementFromPoint(x, y);
     if (!el || !viewport.contains(el)) return put(null);
     if (mark?.contains(el)) return; // on the mark itself: it stays

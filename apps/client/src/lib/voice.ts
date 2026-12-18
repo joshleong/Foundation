@@ -49,25 +49,37 @@ export function listen(on: { heard(text: string): void; done(text: string): void
   r.interimResults = true;
   r.continuous = false;
   let text = "";
-  let cancelled = false;
+  let ended = false;
   r.onresult = (e) => {
+    if (ended) return;
     text = Array.from(e.results)
       .map((x) => x[0].transcript)
       .join("");
     on.heard(text);
   };
   r.onerror = (e) => {
-    if (e.error === "aborted" || e.error === "no-speech") return;
+    if (ended) return;
+    ended = true;
+    if (e.error === "aborted" || e.error === "no-speech") return on.done("");
     on.failed(e.error === "not-allowed" ? "The browser didn't allow the microphone." : `Voice stopped: ${e.error}`);
   };
   r.onend = () => {
-    if (!cancelled) on.done(text.trim());
+    if (ended) return;
+    ended = true;
+    on.done(text.trim());
   };
-  r.start();
+  try {
+    r.start();
+  } catch {
+    ended = true;
+    on.failed("Couldn’t start speech recognition. Check microphone access or type the request.");
+    return null;
+  }
   return {
     stop: () => r.stop(),
     cancel: () => {
-      cancelled = true;
+      if (ended) return;
+      ended = true;
       r.abort();
     },
   };

@@ -15,11 +15,13 @@ import { CalendarSpecimen } from "../settings/CalendarConnect";
 import { PortalSpecimen } from "./MeetingPortals";
 import { MeetingStackSpecimen } from "./MeetingStack";
 import { HuddleCard } from "../chat/HuddleCard";
+import { SharedHelperPicker } from "./SharedHelperPicker";
 import { CallStage, MicGlyph, CamGlyph, ScreenGlyph } from "./HuddleCall";
 import { DeviceRow, SettingsGear } from "./DeviceChip";
 
 const dev = (deviceId: string, label: string): MediaDeviceInfo => ({ deviceId, kind: "audioinput", label, groupId: "", toJSON: () => ({}) });
 import "./huddlecall.css";
+import { CallTray, type CallTrayProps } from "../shell/HuddleTray";
 
 const NOW = Date.now();
 const card = (over: Partial<NonNullable<ChatMessage["huddle"]>>): ChatMessage => ({
@@ -61,6 +63,7 @@ const VIEW: RoomView = {
   recordingSelf: false,
   uploads: 0,
   speech: "off",
+  transcription: "off",
   sharing: null,
   screen: null,
   noRec: false,
@@ -75,10 +78,19 @@ export function HuddleDemo() {
   return (
     <div className="chat-demo-row hdemo">
       <div>
-        <p className="chat-demo-cap">Joining a meeting · device choices</p>
+        <p className="chat-demo-cap">The call extends the toolbar · select Invite to see people</p>
+        <TraySpecimen />
+        <p className="chat-demo-cap">Before joining · invite people and check permissions in the bar</p>
         <LobbySpecimen />
         <p className="chat-demo-cap">Live meeting · open the pill for the transcript and invitations</p>
         <MeetingStackSpecimen />
+        <p className="chat-demo-cap">Shared Grid · invite a Council member or meeting helper</p>
+        <div className="meeting-example"><SharedHelperPicker seats={[]} sample /></div>
+        <p className="chat-demo-cap">Shared Grid · one camera on the Grid, one in the room and a helper</p>
+        <div className="meeting-stack-sample"><div className="huddle-body meeting-room meeting-stack">
+          <CallStage view={{ ...VIEW, captions: [], agents: [{ name: "Sage", by: "Ada", state: "listening", helper: "Sage" }] }} me="Josh" inThis listen={false}
+            findPortal={(id) => id === "p1" ? () => document.querySelector(".meeting-portal-example [data-size=pin]")?.scrollIntoView({ block: "center" }) : undefined} />
+        </div></div>
         <p className="chat-demo-cap">Live transcript · speakers and notes</p>
         <TranscriptSpecimen />
         <MeetingSpecimen />
@@ -180,6 +192,45 @@ export function HuddleDemo() {
           </div>
         </div>
       </div>
+    </div>
+  );
+}
+
+/** the call tray standing on a sample of the bottom bar (shell/HuddleTray.tsx; DESIGN.md "Call tray") */
+function TraySpecimen() {
+  const none = () => {};
+  const on = { mic: none, cam: none, screen: none, sound: none, leave: none, back: none };
+  const base: Omit<CallTrayProps, "name" | "status" | "inCall" | "invite"> = { face: <span>2</span>, self: "Ari", mic: true, cam: false, screen: false, sound: true, on, docked: true };
+  const rows = [
+    { id: "u_noa", name: "Noa Berg", kind: "person" as const, detail: "pinged 2h ago" },
+    { id: "u_ivo", name: "Ivo Sato", kind: "person" as const, detail: "here now" },
+    { id: "u_lea", name: "Lea Okafor", kind: "person" as const, detail: "worked here yesterday" },
+    { id: "u_tom", name: "Tom Reyes", kind: "person" as const, detail: "online" },
+  ];
+  const states: Array<[string, CallTrayProps]> = [
+    ["two in the call, one invited", { ...base, name: "Design huddle", status: "Ada Lovelace, Kai Moreno", inCall: [{ name: "Ada Lovelace" }, { name: "Kai Moreno" }], invite: { rows, invited: new Set(["u_ivo"]), onInvite: none } }],
+    ["waiting, muted, recording, sound off", { ...base, face: <span>…</span>, mic: false, sound: false, cam: false, rec: "Recording — started by Ada Lovelace", name: "Strut review", status: "Waiting for others", inCall: [], invite: { rows: rows.slice(0, 3), invited: new Set(), onInvite: none } }],
+    ["your second device", { ...base, name: "Design huddle", status: "Your other device", listen: { on: false, toggle: none }, inCall: [{ name: "Ada Lovelace" }], invite: null }],
+    ["a channel's huddle, sharing the screen", { ...base, screen: true, cam: true, name: "#design", status: "Kai Moreno", inCall: [{ name: "Kai Moreno" }], invite: null }],
+  ];
+  return (
+    <div style={{ display: "grid", gap: 12 }} data-design-call-tray>
+      {states.map(([label, s]) => (
+        <div key={label} className="hud-room" aria-label={`Call tray: ${label} (design)`} style={{ position: "relative", inset: "auto", height: s.invite === null ? 165 : 196, pointerEvents: "auto" }}>
+          <div className="hud" style={{ left: 0, right: 0 }}>
+            <span />
+            <div className="tool-dock">
+              <div className="tool-pill f-glass">
+              {["⊞"].map((g) => (
+                <span key={g} className="tool-btn"><span className="tool-glyph" aria-hidden>{g}</span></span>
+              ))}
+              </div>
+              <CallTray {...s} />
+            </div>
+            <span />
+          </div>
+        </div>
+      ))}
     </div>
   );
 }

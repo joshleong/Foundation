@@ -56,3 +56,29 @@ test("unavailable and Council-only agents are distinct from duplicate names and 
   assert.deepEqual(rows.map((r) => r.status), ["In call", "Ready", "In call", "Council only", "Council only", "Council only", "Unavailable", "Unavailable"]);
   assert.equal(meetingCouncil("section", posted, { loaded: false, agents: [] }, [])[0]?.status, "Checking…");
 });
+
+test("the shared model can invite a named seat from another live section only on an upgraded server", () => {
+  const posted = {
+    later: [{ ...agent, id: "m", alias: "Mira", tools: false }],
+    old: [{ ...agent, id: "k", alias: "Kit" }],
+    unknown: [{ ...agent, id: "r", alias: "Reed" }],
+    [GRID_PLACE]: [{ ...agent, id: "g", alias: "Rose" }],
+    section: [{ ...agent, id: "h", alias: "Hazel" }],
+  };
+  const sections = {
+    later: { id: "later", name: "Studio" },
+    old: { id: "old", name: "Closed", archived: true as const },
+    section: { id: "section", name: "Test" },
+  };
+  const old = meetingCouncil("section", posted, ready, [], {});
+  assert.deepEqual(old.map(r => r.name), ["Hazel", "Rose"]);
+  const rows = meetingCouncil("section", posted, ready, [], { sections });
+  assert.deepEqual(rows.map(r => [r.name, r.place, r.seatId, r.placeName, r.status]), [
+    ["Hazel", "section", "h", "Section", "Ready"], ["Rose", "*", "g", "Grid", "Ready"],
+    ["Mira", "later", "m", "Studio", "Ready"],
+  ]);
+  const present = meetingCouncil("section", posted, ready, [{
+    name: "Mira", state: "listening", by: "Lee", council: { place: "later", seatId: "m" },
+  }], { sections });
+  assert.equal(present.at(-1)?.status, "In call");
+});

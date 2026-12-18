@@ -290,11 +290,14 @@ test("chat: a conversation's words reach only its members (an admin is no except
   assert.deepEqual(mine(kaiS).sort(), ["see the bracket", "the shroud goes to 3 mm"]);
   const m = kinds(kaiS, "chat.message").find((e) => e.ref?.id === said.id)!;
   assert.equal(m.section, cardSec.id, "where its chat card is");
+  assert.deepEqual(m.ref, { type: "chat", id: said.id, within: priv.id });
+  assert.deepEqual(m.data, { body: said.text, channelName: `#${priv.name}`, seq: said.seq });
   assert.deepEqual(m.actor, { kind: "person", id: ada.id, name: "Ada Lovelace" });
   assert.equal(kinds(kaiS, "chat.message").find((e) => e.ref?.id === linked.id)!.section, g.section, "a place link's section");
   // the admin: not in the private channel, so the event isn't there at all (not redacted)
   const bossS = await slice(C.boss, g.id);
   assert.deepEqual(mine(bossS), ["see the bracket"]);
+  assert.ok(!JSON.stringify(bossS).includes(priv.name));
   assert.ok(!bossS.events.some((e) => e.ref?.id === said.id || e.ref?.id === gone.id));
   // a section's timeline: only what was said there
   const talk = await slice(C.kai, g.id, `&section=${cardSec.id}`);
@@ -303,6 +306,24 @@ test("chat: a conversation's words reach only its members (an admin is no except
   // the tool, as Kai's agent: the words are there for Kai's agent, not for one working for the admin
   assert.match(String(await runTool({ boardId: g.id, actor: "Kai's agent", userId: kai.id }, "read_timeline", {})), /3 mm/);
   assert.doesNotMatch(String(await runTool({ boardId: g.id, actor: "Boss's agent", userId: boss.id }, "read_timeline", {})), /3 mm/);
+});
+
+test("a linked DM reply identifies the other person and the thread for each member", async () => {
+  const g = grid("Linked reply");
+  const dm = chat.openDirect([chat.personParty(ada), chat.personParty(kai)]);
+  const root = chat.postMessage(dm.id, chat.personParty(ada), { text: "Which bracket?" });
+  const reply = chat.postMessage(dm.id, chat.personParty(kai), {
+    text: "The short one", root: root.id, place: { board: g.id, section: g.section, label: "Brackets" },
+  });
+  const messages = async (cookie: string) => kinds(await slice(cookie, g.id, `&section=${g.section}`), "chat.message");
+  for (const [cookie, channelName] of [[C.ada, kai.name], [C.kai, ada.name]] as const) {
+    const events = await messages(cookie);
+    assert.equal(events.length, 1);
+    assert.deepEqual(events[0].ref, { type: "chat", id: reply.id, within: dm.id });
+    assert.deepEqual(events[0].data, { body: reply.text, channelName, seq: reply.seq, root: root.id });
+    assert.equal(events[0].text, "wrote in a direct conversation");
+  }
+  assert.deepEqual(await messages(C.boss), []);
 });
 
 function finish(run: ReturnType<typeof startRun>, userId: string) {
@@ -738,6 +759,13 @@ test("a person's everyday work is all on the timeline, in one order, and the boa
   assert.equal(kinds(await slice(C.ada, g.id), "card.place").filter((e) => e.object === n.id).length, 1);
   // read twice, the same order
   assert.deepEqual((await slice(C.kai, g.id)).events.map((e) => e.id), (await slice(C.kai, g.id)).events.map((e) => e.id));
+  // carried to another cell of a Grid section, only `cell` changes: that is a move, never an edit
+  const edits = kinds(await slice(C.ada, g.id), "card.edit").length;
+  p.edit((d) => boardMaps(d).objects.set(v.id, { ...boardMaps(d).objects.get(v.id)!, cell: { c: 3, r: 1 } } as ObjectDoc));
+  timeline.flushTimeline();
+  const carried = await slice(C.ada, g.id);
+  assert.equal(kinds(carried, "card.place").find((e) => e.object === v.id)?.text, "moved “Video note”");
+  assert.equal(kinds(carried, "card.edit").length, edits, "a carry in a Grid section is not an edit");
 
   // the board at each event's moment is exactly the board right after that step
   const frames = decodeTake((await ok(C.kai, "GET", `/api/boards/${g.id}/history?from=0&to=${Date.now() + 1000}`)).bytes);

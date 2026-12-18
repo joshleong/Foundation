@@ -316,7 +316,7 @@ async function takeTurn(s: SessionRow, d: Driving, phase: CouncilPhaseId, cast: 
   if (!d.agentSessions.has(cast.id)) d.agentSessions.set(cast.id, `ses_${randomBytes(6).toString("hex")}`);
   const agentSession = d.agentSessions.get(cast.id)!;
   const section = s.place === "board" ? null : s.place;
-  const r = startRun({ boardId: s.board_id, user: d.user, prompt, kind, model: seat.model, session: agentSession, as: seat.alias ?? seat.name, section, council: { reads: !p.writes, private: fedPrivate } });
+  const r = startRun({ boardId: s.board_id, user: d.user, prompt, kind, model: seat.model, session: agentSession, seatId: seat.id, as: seat.alias ?? seat.name, section, council: { reads: !p.writes, private: fedPrivate } });
   run("update council_turns set run_id = ?, agent_session = ? where session_id = ? and n = ?", r.id, agentSession, s.id, n);
   d.runs.add(r.id);
   // a Stop pressed while this run was being started reaches it too

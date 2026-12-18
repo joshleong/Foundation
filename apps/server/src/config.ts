@@ -12,7 +12,8 @@ import { dirname, join, resolve } from "node:path";
 // directory), so `.env` and `data/` are looked for there, never beside the program.
 const root = process.env.FOUNDATION_ROOT ? resolve(process.env.FOUNDATION_ROOT) : resolve(import.meta.dirname, "../../..");
 
-for (const file of [resolve(root, ".env"), resolve(root, "apps/server/.env")]) {
+// FOUNDATION_DOTENV=0: the environment is everything (the browser checks: a check never runs on this computer's keys)
+for (const file of process.env.FOUNDATION_DOTENV === "0" ? [] : [resolve(root, ".env"), resolve(root, "apps/server/.env")]) {
   if (!existsSync(file)) continue;
   for (const line of readFileSync(file, "utf8").split("\n")) {
     const m = /^\s*([A-Z0-9_]+)\s*=\s*(.*)\s*$/.exec(line);

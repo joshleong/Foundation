@@ -68,6 +68,42 @@ test("Whisper transcribes the mic on the host, stops on mute and refuses audio a
   }
 });
 
+test("a camera on the Grid leaves a named silhouette in the room at every width", async ({ browser }) => {
+  for (const colorScheme of ["light", "dark"] as const) {
+    const context = await browser.newContext({ viewport: { width: 1440, height: 1000 }, colorScheme, deviceScaleFactor: 2 });
+    const page = await context.newPage();
+    try {
+      await page.goto(CLIENT + "/?rafshim#/design/chat");
+      const card = page.locator(".meeting-stack-sample:has(.meeting-silhouette)");
+      await card.scrollIntoViewIfNeeded({ timeout: 30_000 });
+      const away = card.locator('[data-huddle-tile="Ada Lovelace"]');
+      await expect(away.locator(".meeting-silhouette")).toBeVisible();
+      await expect(card.locator('[data-huddle-tile="Kai Moreno"] .huddle-portrait')).toBeVisible();
+      for (const width of [260, 400, 560]) {
+        await card.evaluate((el, width) => { el.style.width = width + "px"; el.style.maxWidth = "none"; }, width);
+        for (const zoom of [1, 0.5]) {
+          await card.evaluate((el, zoom) => { el.style.transform = "scale(" + zoom + ")"; }, zoom);
+          const status = card.locator(".meeting-no-record");
+          await expect(status).toBeVisible();
+          expect(await status.evaluate(el => el.parentElement!.scrollWidth <= el.parentElement!.clientWidth)).toBe(true);
+          const find = away.getByRole("button", { name: "Find Ada Lovelace on the grid" });
+          const hit = (await find.boundingBox())!;
+          expect(Math.min(hit.width, hit.height)).toBeGreaterThanOrEqual(24);
+          const action = (await find.locator(":scope > span").boundingBox())!;
+          const label = (await away.locator(".huddle-name").boundingBox())!;
+          expect(action.y + action.height).toBeLessThan(label.y);
+          const tile = (await away.boundingBox())!;
+          expect(label.x + label.width).toBeLessThanOrEqual(tile.x + tile.width);
+          expect(label.y + label.height).toBeLessThanOrEqual(tile.y + tile.height);
+          if (process.env.MEETING_SHOTS) await card.screenshot({ path: shots + "/seat-" + colorScheme + "-" + width + "-" + zoom + ".jpg", quality: 90, animations: "disabled" });
+        }
+      }
+    } finally {
+      await context.close();
+    }
+  }
+});
+
 test("two people record a section, talk to agents, then play the meeting from history", async ({ browser }) => {
   test.setTimeout(135_000);
   const ada = await person(browser, "Ada Test", "ada@normal.dev", "company", {
@@ -152,6 +188,10 @@ test("two people record a section, talk to agents, then play the meeting from hi
     await card.getByRole("button", { name: "Record", exact: true }).click();
     await card.getByRole("button", { name: "Record everyone" }).click();
     await expect(guest.locator(".huddle-rec")).toBeVisible();
+    const say = (words: string, final = true) => kai.page.evaluate(([text, done]) =>
+      (window as unknown as { say: (text: string, done: boolean) => void }).say(text, done), [words, final] as const);
+    const beforeMove = "Could you move your video down a little?";
+    const afterMove = "Thanks, I can see the prototype now.";
     const place = async (label: string) => {
       await card.getByRole("button", { name: "Move my portal" }).click();
       await page.getByText(label, { exact: true }).click();
@@ -161,9 +201,13 @@ test("two people record a section, talk to agents, then play the meeting from hi
     const handle = card.getByRole("button", { name: "Drag my video to the grid" });
     await expect(handle).toContainText("Drag to grid");
     await expect(card.locator('[data-huddle-tile]:not([data-huddle-tile="self"]) .meeting-drag-handle')).toHaveCount(0);
+    const localSeat = card.locator('[data-huddle-tile="self"]');
+    const remoteSeat = guest.locator('[data-huddle-tile="Ada Test"]');
+    const audio = kai.page.locator("[data-huddle-audio]");
+    const remoteStream = await remoteSeat.locator("video").evaluateHandle((v: HTMLVideoElement) => v.srcObject as MediaStream);
     const source = (await handle.boundingBox())!;
-    const room = (await card.boundingBox())!;
-    const dropX = room.x >= 260 ? room.x - 108 : room.x + room.width + 108;
+    const room = (await card.locator(".huddle-body").boundingBox())!;
+    const dropX = room.x + room.width + 108;
     const dropY = source.y + source.height / 2;
     await page.mouse.move(source.x + source.width / 2, dropY);
     await page.mouse.down();
@@ -173,10 +217,24 @@ test("two people record a section, talk to agents, then play the meeting from hi
     const pin = (await mine.boundingBox())!;
     expect(Math.abs(pin.x + pin.width / 2 - dropX)).toBeLessThan(2);
     expect(Math.abs(pin.y + pin.height / 2 - dropY)).toBeLessThan(2);
-    await expect(card.locator('[data-huddle-tile="self"] video')).toBeVisible();
+    for (const seat of [localSeat, remoteSeat]) {
+      await expect(seat.locator(".meeting-silhouette")).toBeVisible();
+      await expect(seat.locator(".huddle-name")).toContainText("Ada Test");
+      await expect(seat.locator("video")).toHaveCount(0);
+    }
+    await expect.poll(() => remoteStream.evaluate(stream =>
+      [...document.querySelectorAll("video")].filter(v => v.srcObject === stream).length)).toBe(1);
+    expect(await audio.evaluate((a: HTMLAudioElement, stream) => a.srcObject === stream && !a.muted && !a.paused, remoteStream)).toBe(true);
+    await localSeat.getByRole("button", { name: "Find my portal on the grid" }).press("Enter");
+    await expect(mine).toBeFocused();
+    await expect(mine).toHaveAttribute("data-found", "");
     await expect(mine.locator("video")).toHaveJSProperty("muted", true);
     await expect(peer).toHaveAttribute("data-mode", "pin");
     await expect.poll(() => peer.locator("video").evaluate((v: HTMLVideoElement) => v.videoWidth)).toBeGreaterThan(0);
+    // Give the recorder a 200 ms position sample before marking each spot in the discussion.
+    await page.waitForTimeout(350);
+    await say(beforeMove);
+    await expect(page.locator(notes)).toContainText(beforeMove);
     const p = (await mine.boundingBox())!;
     const y0 = (await peer.boundingBox())!.y;
     await page.mouse.move(p.x + p.width / 2, p.y + p.height / 2);
@@ -185,18 +243,35 @@ test("two people record a section, talk to agents, then play the meeting from hi
     await page.mouse.up();
     await expect.poll(async () => Math.abs((await peer.boundingBox())!.y - y0)).toBeGreaterThan(40);
     await capture(kai.page, "portal-pinned");
+    if (process.env.MEETING_SHOTS) await capture(page, "portal-local");
+    await page.waitForTimeout(350);
+    await say(afterMove);
+    await expect(page.locator(notes)).toContainText(afterMove);
+    await page.waitForTimeout(1200);
     await place("Follow my cursor");
     await page.mouse.move(110, 220, { steps: 15 });
     await expect(peer).toHaveAttribute("data-mode", "follow");
     // Wait for the sample and peer transition, not just the first mode packet.
     await expect.poll(async () => Math.abs((await peer.boundingBox())!.x - (await mine.boundingBox())!.x)).toBeLessThan(4);
+    await remoteSeat.getByRole("button", { name: "Find Ada Test on the grid" }).click();
+    await expect(peer).toHaveAttribute("data-found", "");
+    await expect(peer).toHaveAttribute("data-mode", "follow");
+    const stationary = (await remoteSeat.boundingBox())!.x;
     const x1 = (await peer.boundingBox())!.x;
     await page.mouse.move(342, 371, { steps: 16 });
     await expect.poll(async () => (await peer.boundingBox())!.x - x1).toBeGreaterThan(100);
+    expect(Math.abs((await remoteSeat.boundingBox())!.x - stationary)).toBeLessThan(1);
+    await expect(remoteSeat.locator(".meeting-silhouette")).toBeVisible();
+    expect(await peer.locator("video").evaluate((v: HTMLVideoElement, stream) => v.srcObject === stream, remoteStream)).toBe(true);
     await capture(kai.page, "portal-follow");
     if (film) await page.waitForTimeout(1200);
     await place("Return to room");
     await expect(peer).toHaveCount(0);
+    await expect(localSeat.locator("video")).toBeVisible();
+    await expect(remoteSeat.locator(".meeting-silhouette")).toHaveCount(0);
+    await expect.poll(() => remoteSeat.locator("video").evaluate((v: HTMLVideoElement, stream) =>
+      v.srcObject === stream && v.videoWidth > 0, remoteStream)).toBe(true);
+    await remoteStream.dispose();
     // Keyboard users can open the same placement choices from the video.
     await handle.press("Enter");
     await page.getByText("Place on grid", { exact: true }).click();
@@ -218,8 +293,6 @@ test("two people record a section, talk to agents, then play the meeting from hi
       await expect(avatar.locator(face)).toBeVisible({ timeout: 15_000 });
       await expect(card.getByRole("dialog", { name: "Agents in the huddle" })).toHaveCount(0);
     }
-    const say = (words: string, final = true) => kai.page.evaluate(([text, done]) =>
-      (window as unknown as { say: (text: string, done: boolean) => void }).say(text, done), [words, final] as const);
     await say("We decided on", false);
     await expect(card.locator(".huddle-captions")).toContainText("We decided on");
     await expect(page.locator(notes)).not.toContainText("We decided on");
@@ -264,6 +337,39 @@ test("two people record a section, talk to agents, then play the meeting from hi
     await page.reload();
     await waitLive(page);
     await expect(page.locator(notes)).toContainText("Kai Test said");
+    const sectionClock = page.locator('[data-section-id="' + result.section + '"] .sec-time-head').first();
+    await sectionClock.click();
+    await page.locator('[data-tl-section="' + result.section + '"] [data-meeting-replay]').click();
+    const dialog = page.getByRole("dialog", { name: "Meeting replay" });
+    await expect(dialog.locator("[data-rp-video]")).toHaveCount(2);
+    await expect(dialog.locator("[data-rp-take]")).toBeVisible();
+    const agents = dialog.locator("[data-rp-agent] [data-meeting-avatar]");
+    await expect(agents).toHaveCount(0);
+    const moved = dialog.locator('[data-rp-portal="Ada Test"][data-mode="pin"] [data-rp-video="Ada Test"]');
+    await dialog.locator("[data-rp-line]").filter({ hasText: beforeMove }).click();
+    await expect(moved).toBeVisible();
+    await expect.poll(() => moved.evaluate((v: HTMLVideoElement) => !v.seeking && v.videoWidth > 0 && v.currentTime > 0)).toBe(true);
+    const first = (await moved.boundingBox())!;
+    const camera = await moved.elementHandle();
+    await dialog.locator("[data-rp-line]").filter({ hasText: afterMove }).click();
+    await expect.poll(async () => (await moved.boundingBox())!.y - first.y).toBeGreaterThan(10);
+    const time = await moved.evaluate((v: HTMLVideoElement) => v.currentTime);
+    await dialog.locator("[data-rp-play]").click();
+    await expect.poll(() => moved.evaluate((v: HTMLVideoElement) => !v.paused && v.readyState >= 2 ? v.currentTime : 0)).toBeGreaterThan(time + 0.1);
+    await dialog.locator("[data-rp-play]").click();
+    await expect(agents).toHaveCount(0);
+    await capture(page, "camera-replay");
+    await dialog.locator("[data-rp-line]").filter({ hasText: "We decided on the blue finish." }).first().click();
+    await expect(moved).toHaveCount(0);
+    await expect(dialog.locator('[data-rp-video="Ada Test"]')).toHaveCount(1);
+    expect(await camera.evaluate(v => v.isConnected)).toBe(true);
+    await expect(agents).toHaveCount(2);
+    for (const name of ["Piper", "Sage"]) {
+      await expect(dialog.locator('[data-rp-agent="' + name + '"]').locator(face)).toBeVisible({ timeout: 15_000 });
+    }
+    await page.keyboard.press("Escape");
+    await expect(dialog).toHaveCount(0);
+    await sectionClock.click();
     await page.locator("[data-tab-time]").click();
     const replay = page.locator("[data-tl-band] [data-meeting-replay]");
     await expect(replay).toBeVisible();
@@ -272,10 +378,7 @@ test("two people record a section, talk to agents, then play the meeting from hi
     const player = page.locator("[data-tl-band] [data-tl-meeting-player]");
     await expect(page.getByRole("dialog", { name: "Meeting replay" })).toHaveCount(0);
     await expect(player.locator("[data-rp-video]")).toHaveCount(2);
-    await expect(player.locator("[data-rp-agent] [data-meeting-avatar]")).toHaveCount(2);
-    for (const name of ["Piper", "Sage"]) {
-      await expect(player.locator('[data-rp-agent="' + name + '"]').locator(face)).toBeVisible({ timeout: 15_000 });
-    }
+    await expect(player.locator("[data-rp-agent]")).toHaveCount(0);
     await player.locator("[data-tl-meeting-grid]").click();
     await expect(player.locator("[data-rp-take]")).toBeVisible();
     await player.locator("[data-rp-play]").click();
@@ -284,6 +387,10 @@ test("two people record a section, talk to agents, then play the meeting from hi
     await expect(player.locator("[data-rp-play]")).toHaveAccessibleName("Play");
     await player.locator("[data-tl-meeting-grid]").click();
     await player.locator("[data-rp-line]").filter({ hasText: "We decided on the blue finish." }).first().click();
+    await expect(player.locator("[data-rp-agent] [data-meeting-avatar]")).toHaveCount(2);
+    for (const name of ["Piper", "Sage"]) {
+      await expect(player.locator('[data-rp-agent="' + name + '"]').locator(face)).toBeVisible({ timeout: 15_000 });
+    }
     await player.locator("[data-rp-play]").click();
     await expect.poll(() => player.locator("[data-rp-video]").evaluateAll((vs: HTMLVideoElement[]) =>
       vs.filter((v) => v.videoWidth && !v.paused && v.currentTime > 0).length)).toBe(2);

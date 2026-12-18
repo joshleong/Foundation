@@ -139,20 +139,30 @@ test("pictures dropped on another make a pile, each at its own tilt; its tray wa
   // at most four things on it and the rest, Delete last, under More
   await expect(page.locator(`[data-media-id="${a.id}"] .frame-tray`)).toHaveCount(0);
   const pill = page.locator(`[data-media-id="${a.id}"] .frame-header`);
+  const checkPill = async () => {
+    await expect(pill).toHaveCSS("opacity", "1");
+    const mb = (await pill.boundingBox())!;
+    const pb = (await A.boundingBox())!;
+    const corner = (await page.locator(`[data-media-id="${a.id}"] .map-resize`).boundingBox())!;
+    expect(mb.x).toBeGreaterThan(pb.x);
+    expect(mb.y).toBeGreaterThan(pb.y);
+    expect(mb.x + mb.width, "clear of the resize handle").toBeLessThan(corner.x);
+    expect(mb.x + mb.width, "near the right edge").toBeGreaterThan(corner.x - corner.width);
+    expect(mb.y + mb.height, "inside the bottom edge").toBeLessThan(pb.y + pb.height);
+    expect(mb.y + mb.height).toBeGreaterThan(corner.y);
+    return { mb, pb };
+  };
   await A.hover();
   await expect(pill).toHaveCSS("visibility", "visible");
-  const [mb, pb] = [(await pill.boundingBox())!, (await A.boundingBox())!];
-  expect(mb.y, "under the pile's bottom edge, close").toBeGreaterThan(pb.y + pb.height);
-  expect(mb.y - (pb.y + pb.height)).toBeLessThan(24);
-  expect(Math.abs(mb.x + mb.width - (pb.x + pb.width)), "at its right").toBeLessThan(6);
+  const { mb, pb } = await checkPill();
   expect(mb.height).toBeLessThan(44);
   const shown = await pill.locator("button").evaluateAll((els) => els.filter((el) => getComputedStyle(el).display !== "none").map((el) => el.getAttribute("data-media-act") ?? el.className));
   expect(shown.length, `three or four at most: ${shown}`).toBeLessThanOrEqual(4);
   expect(shown).toEqual(expect.arrayContaining(["flip", "more"]));
   expect(shown, "its data out is the neuron view's, not the bar's").not.toContain("data-out");
   await expect(pill.locator("[data-media-at]"), "no index yet").toHaveCount(0);
-  // it can be reached: the pointer goes from the pile down to the pill, slowly, and it is still there to press
-  await page.mouse.move(pb.x + pb.width - 40, pb.y + pb.height - 20);
+  // the pointer crosses the picture slowly and the pill stays available
+  await page.mouse.move(pb.x + pb.width / 2, pb.y + pb.height / 2);
   await page.mouse.move(mb.x + mb.width / 2, mb.y + mb.height / 2, { steps: 30 });
   await settle(page, 700);
   await expect(pill).toHaveCSS("visibility", "visible");
@@ -182,6 +192,7 @@ test("pictures dropped on another make a pile, each at its own tilt; its tray wa
   const grip = page.locator(`[data-media-id="${a.id}"] [data-crop-grip="se"]`);
   await expect(grip).toBeVisible();
   const g = (await grip.boundingBox())!;
+  expect(g.y + g.height, "the crop grip is clear of Done and Cancel").toBeLessThanOrEqual((await pill.boundingBox())!.y + 1);
   await page.mouse.move(g.x + g.width / 2, g.y + g.height / 2);
   await page.mouse.down();
   await page.mouse.move(g.x - 60, g.y - 40, { steps: 8 });
@@ -212,8 +223,7 @@ test("pictures dropped on another make a pile, each at its own tilt; its tray wa
   await page.mouse.move(2, 500);
   await settle(page, 700);
   await expect(pill).toHaveCSS("visibility", "visible");
-  const [mb2, pb2] = [(await pill.boundingBox())!, (await A.boundingBox())!];
-  expect(Math.abs(mb2.x + mb2.width - (pb2.x + pb2.width)), "it followed the pile").toBeLessThan(6);
+  await checkPill();
   await page.screenshot({ path: `${SHOTS}/06a_menu-follows-the-pile-night.png` });
   // no stroke round a picture that is held (2026-12-11: nothing draws one, it lifts); each card of the pile drops a shade on the one under it
   const look = await page.locator(`[data-media-id="${a.id}"] .frame-card`).evaluate((el) => ({ ring: getComputedStyle(el, "::after").content === "none" ? "0" : getComputedStyle(el, "::after").opacity, top: getComputedStyle(el.querySelector(".media-host")!).boxShadow, under: getComputedStyle(el.querySelector(".media-pile > i")!).boxShadow }));

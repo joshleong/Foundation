@@ -502,8 +502,12 @@ test("2. Persistent L2 cache across reload (0 network downloads), L1 instant rem
     window.location.hash = "#/settings/general";
   });
   await expect(page.locator(".settings-space")).toBeVisible();
-  await page.locator("[data-me]").click(); // Sign out is in your profile (2026-12-04)
-  await page.getByRole("button", { name: "Sign out" }).click();
+  // Sign out is in your profile, at the side menu's foot (b4e0865a, 2026-12-04): this window starts with the menu
+  // folded (its remembered floor, set above), so it is opened first
+  if (!(await page.locator("[data-me]").isVisible())) await page.locator(".pane-fold").first().click();
+  await page.locator("[data-me]").click();
+  // (Settings → General has a Sign out of its own too: the profile's is the one pressed)
+  await page.getByRole("dialog", { name: "Your profile" }).getByRole("button", { name: "Sign out" }).click();
   await expect(page.locator(".login")).toBeVisible({ timeout: 20_000 });
 
   const hasCacheAfterLogout = await page.evaluate(() => caches.has("foundation-image-cache-v3"));

@@ -1,0 +1,128 @@
+.voice-dialog {
+  position: fixed;
+  inset: auto var(--space-5) calc(var(--space-7) * 2 + var(--space-3)) auto;
+  width: min(calc(13 * var(--space-7)), 100vw - var(--space-7));
+  max-height: calc(100dvh - 3 * var(--space-7));
+  margin: 0;
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-pane);
+  background: var(--color-raise);
+  box-shadow: var(--shadow-lift);
+}
+.voice-dialog::backdrop { background: transparent; }
+.voice-desk {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-3);
+  padding: var(--space-4);
+  background: var(--color-raise);
+  color: var(--color-frost);
+  font: 500 var(--text-13)/1.4 var(--font-sans);
+  overflow-wrap: anywhere;
+  text-align: left;
+  border-radius: var(--radius-pane);
+}
+.voice-desk :is(header, figcaption, .voice-actions, .voice-options) {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-3);
+}
+.voice-desk :is(header, figcaption) { justify-content: space-between; }
+.voice-desk header strong { font-size: var(--text-16); }
+.voice-desk :is(label, p, figcaption, header span, .voice-result > span) {
+  color: var(--color-mist);
+  font-size: var(--text-12);
+  margin: 0;
+}
+.voice-desk label { display: grid; gap: var(--space-2); }
+.voice-options label, .voice-actions :is(select, input) {
+  min-width: 0;
+  flex: 1 1 calc(5 * var(--space-7));
+}
+.voice-desk :is(select, input, textarea) {
+  box-sizing: border-box;
+  min-width: 0;
+  width: 100%;
+  margin: 0;
+  min-height: var(--space-7);
+  padding: var(--space-2) var(--space-3);
+  color: var(--color-frost);
+  background: var(--color-panel);
+  border: 1px solid var(--color-line);
+  border-radius: var(--radius-card);
+  font: 500 var(--text-13)/1.4 var(--font-sans);
+}
+.voice-desk textarea { padding: var(--space-3); resize: vertical; }
+.voice-desk textarea::placeholder { color: var(--color-mist); }
+.voice-desk .f-pill { min-height: var(--space-7); }
+.voice-desk .is-accent { margin-inline-start: auto; }
+.voice-desk .voice-actions p { flex-basis: 100%; }
+.voice-desk figure { margin: 0; display: grid; gap: var(--space-2); }
+.voice-frame { position: relative; width: fit-content; max-width: 100%; margin: auto; }
+.voice-frame img { display: block; max-width: 100%; max-height: 36vh; }
+.voice-frame i {
+  position: absolute;
+  width: var(--space-5);
+  height: var(--space-5);
+  border: var(--space-1) solid var(--color-pulse);
+  border-radius: var(--radius-pill);
+  box-shadow: 0 0 0 var(--space-1) var(--color-on-fill);
+  translate: -50% -50%;
+}
+.voice-result:not(:empty) { border-top: 1px solid var(--color-line); padding-top: var(--space-3); }
+.voice-result:empty { display: none; }
+.voice-result > span { font-variant-numeric: tabular-nums; }
+.voice-result > span.voice-error { color: var(--color-bad); }
+.voice-specimens { display: flex; gap: var(--space-4); flex-wrap: wrap; }
+.voice-specimens > div { width: min(100%, calc(13 * var(--space-7))); }
+.voice-guide, .voice-guide ol, .voice-guide li, .voice-guide-heading {
+  display: grid;
+  min-width: 0;
+  gap: var(--space-2);
+}
+.voice-guide {
+  gap: var(--space-3);
+  padding: var(--space-3);
+  border-radius: var(--radius-card);
+  background: var(--color-panel);
+}
+.voice-guide ol {
+  list-style: none;
+  counter-reset: step;
+  margin: 0;
+  padding: 0;
+  gap: var(--space-4);
+}
+.voice-guide li {
+  position: relative;
+  counter-increment: step;
+  padding-inline-start: var(--space-6);
+}
+.voice-guide li::before {
+  content: counter(step);
+  position: absolute;
+  inset: 0 auto auto 0;
+  display: grid;
+  place-items: center;
+  width: var(--space-5);
+  height: var(--space-5);
+  background: var(--color-raise);
+  color: var(--color-mist);
+  border-radius: var(--radius-pill);
+  font-size: var(--text-12);
+  font-weight: 600;
+}
+.voice-guide li > button { justify-self: start; }
+.voice-guide input { background: var(--color-raise); }
+.voice-desk .voice-error { color: var(--color-bad); }
+.voice-guide strong { font-weight: 600; }
+.voice-guide-heading > strong { font-size: var(--text-14); }
+.voice-desk .voice-connection {
+  display: grid;
+  gap: var(--space-2);
+  padding-block: var(--space-3);
+  border-block: 1px solid var(--color-line);
+}
+.voice-connection strong { font-weight: 600; }

@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { uid } from "@foundation/protocol";
 import { openUrl } from "@tauri-apps/plugin-opener";
 import { api } from "../lib/api";
+import { useCapabilities } from "../lib/capabilities";
 import "./calendar-connect.css";
 
 type Calendar = { available: boolean; connected: boolean; managed: boolean; email: string; revision: string | null };
@@ -42,16 +43,35 @@ function CalendarControls({ status, offer, phase, error, connect, dismiss, disco
   </div>;
 }
 
+function SharedCalendar() {
+  return <section className="calendar-controls" aria-label="Google Calendar">
+    <h2>Google Calendar</h2>
+    <p role="status">In a Huddle, Grid editors can choose <b>Meeting actions → Share and schedule</b>.
+      {" "}Review and save the draft in Google Calendar or download an .ics file. Foundation doesn’t store calendar access on this server.</p>
+  </section>;
+}
+
 export function CalendarSpecimen() {
   return <div className="meeting-example">
     <p className="chat-demo-cap">After sign-in · sample account</p>
     <div className="calendar-sheet"><CalendarControls offer phase="ready" status={{
       available: true, managed: false, connected: false, email: "ada@example.test", revision: null,
     }} /></div>
+    <p className="chat-demo-cap">Settings · shared Grid</p>
+    <div className="calendar-sheet"><SharedCalendar /></div>
   </div>;
 }
 
 export function CalendarConnect({ onDismiss }: { onDismiss?: () => void }) {
+  const caps = useCapabilities();
+  if (!caps.loaded) return null;
+  if (caps.grids === "sync") {
+    return !onDismiss && caps.gridHuddles === "live" && caps.gridHuddleLinks ? <SharedCalendar /> : null;
+  }
+  return <CalendarAccount onDismiss={onDismiss} />;
+}
+
+function CalendarAccount({ onDismiss }: { onDismiss?: () => void }) {
   const [status, setStatus] = useState<Calendar>();
   const [phase, setPhase] = useState<Phase>("ready");
   const [error, setError] = useState("");

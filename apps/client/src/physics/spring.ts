@@ -43,6 +43,8 @@ export function prefersReducedMotion(): boolean {
 }
 
 const active = new Set<Spring>();
+const changedPairs = new Set<() => void>();
+let stepping: Spring | null = null;
 let rafId: number | null = null;
 let backupId: ReturnType<typeof setTimeout> | null = null;
 let scheduled = false;
@@ -64,7 +66,16 @@ function onFrame(now: number) {
   clearScheduled();
   const dt = Math.min((now - lastTime) / 1000, 1 / 20); // clamp to avoid tab-suspend blowups
   lastTime = now;
-  for (const s of active) s.step(dt);
+  // A moving pair publishes once after both axes step, even on the final rest frame.
+  try {
+    for (const s of active) {
+      stepping = s;
+      s.step(dt);
+    }
+  } finally {
+    stepping = null;
+    for (const publish of changedPairs) publish();
+  }
   if (active.size > 0) schedule();
 }
 
@@ -201,27 +212,51 @@ export class Spring2D {
   readonly x: Spring;
   readonly y: Spring;
   private listeners = new Set<(x: number, y: number) => void>();
+  private updating = false;
+  private dirty = false;
+
+  private publish = () => {
+    changedPairs.delete(this.publish);
+    for (const fn of this.listeners) fn(this.x.value, this.y.value);
+  };
 
   constructor(ix: number, iy: number, config: SpringConfig = presets.camera) {
     this.x = new Spring(ix, config);
     this.y = new Spring(iy, config);
-    this.x.onChange(() => this.emit());
-    this.y.onChange(() => this.emit());
+    const changed = () => {
+      if (this.updating) this.dirty = true;
+      else if (stepping === this.x || stepping === this.y) changedPairs.add(this.publish);
+      else this.publish();
+    };
+    this.x.onChange(changed);
+    this.y.onChange(changed);
+  }
+
+  // A jump or reduced-motion move is synchronous, even from a different spring's listener.
+  private update(method: "to" | "set" | "fling", x: number, y: number) {
+    this.updating = true;
+    try {
+      this.x[method](x);
+      this.y[method](y);
+    } finally {
+      this.updating = false;
+      if (this.dirty) {
+        this.dirty = false;
+        this.publish();
+      }
+    }
   }
 
   to(x: number, y: number) {
-    this.x.to(x);
-    this.y.to(y);
+    this.update("to", x, y);
   }
 
   set(x: number, y: number) {
-    this.x.set(x);
-    this.y.set(y);
+    this.update("set", x, y);
   }
 
   fling(vx: number, vy: number) {
-    this.x.fling(vx);
-    this.y.fling(vy);
+    this.update("fling", vx, vy);
   }
 
   setConfig(c: SpringConfig) {
@@ -232,9 +267,5 @@ export class Spring2D {
   onChange(fn: (x: number, y: number) => void): () => void {
     this.listeners.add(fn);
     return () => this.listeners.delete(fn);
-  }
-
-  private emit() {
-    for (const fn of this.listeners) fn(this.x.value, this.y.value);
   }
 }

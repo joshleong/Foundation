@@ -289,17 +289,6 @@
   }
 }
 
-/* the call chip and the upload tray share the corner: while the switch is there they sit above it */
-html[data-server-switch] .huddle-pip {
-  bottom: calc(var(--space-5) + var(--h-pill) + var(--space-4));
-}
-html[data-server-switch] .upload-tray-place {
-  bottom: calc(var(--space-5) + var(--h-pill) + var(--space-4));
-}
-html[data-server-switch] .huddle-pip ~ .upload-tray-place {
-  bottom: calc(76px + var(--h-pill) + var(--space-4));
-}
-
 /* ---------- in the top bar (signed in): a quiet pill, its panel dropping down from it ---------- */
 
 .server-switch-place.is-bar {

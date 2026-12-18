@@ -3,6 +3,7 @@
  * pinned to its section and a card minimized). Drawn from the real components and the real tokens.
  */
 
+import { CardBar, CardRestore } from "../components/CardChrome";
 import { THEMES, type ThemeId } from "@foundation/ui";
 import { MenuBody } from "../components/ContextMenu";
 import type { MenuItem } from "../components/menuLayout";
@@ -116,10 +117,12 @@ export function CardMenuDemo() {
         <div className="cardmenu-demo-body">
           <div className="table-anchor is-pinned" style={{ width: "100%" }}>
             <div className="table-card">
-              <div className="table-header" style={{ height: 44 }}>
-                <span className="table-name">Parts</span>
-                <span className="table-pinned-tag">5 × 4 · pinned to the section</span>
-              </div>
+              <CardBar kind="table" grip={false} title={
+                <>
+                  <span className="table-name">Parts</span>
+                  <span className="table-pinned-tag">5 × 4 · pinned to the section</span>
+                </>
+              } />
               <div className="sheet" style={{ gridTemplateColumns: `44px repeat(${COLS.length}, 1fr)`, gridTemplateRows: "28px repeat(4, 34px)" }}>
                 <div className="corner" style={{ gridColumn: 1, gridRow: 1 }} />
                 {COLS.map((c, i) => (
@@ -145,18 +148,9 @@ export function CardMenuDemo() {
           {/* a minimized card over the sheet: its bar alone */}
           <div className="frame-anchor chrome-bar is-folded cardmenu-demo-folded">
             <div className="frame-card">
-              <div className="frame-header" style={{ height: 30 }}>
-                <div className="grip mini">
-                  <span />
-                  <span />
-                </div>
-                <span className="frame-title">Supplier notes</span>
-                <div className="header-actions">
-                  <button type="button" className="icon-btn" data-tip="Restore" aria-label="Restore">
-                    ▢
-                  </button>
-                </div>
-              </div>
+              <CardBar title="Supplier notes">
+                <CardRestore />
+              </CardBar>
             </div>
           </div>
         </div>

@@ -11,8 +11,8 @@ This is the build document: what ChatForm is, the contract between its parts, an
 - **Nothing leaves the building without a person.** An agent may read a portal and draft a reply; sending a message to a mailbox, a phone or an Instagram account is a person's press (`requirePerson`). Same for joining a huddle with a camera.
 - **History comes with us.** Slack's export zip (and, where a token allows, Slack's API) is brought in with its authors, times, threads, reactions, pins and files; brought in twice, nothing is doubled. And ChatForm can be taken out again: every channel downloads as JSON and Markdown.
 - **Honest bridges.** Each service has one adapter with one state: off, needs setup (with the steps and which keys are missing), live, error. No adapter pretends. The official routes only: Gmail API, WhatsApp Business Cloud API, Instagram Messaging API, WeCom / WeChat Official Account. A stand-in adapter proves the framework in tests.
-- **A huddle is a message.** Starting one posts a card in the channel that everyone can join; when it ends the card holds who was there, the transcript, the recordings and **Replay**. *Take it to a grid* moves the same call onto a section, where what people do on the grid is recorded with it.
-- **Replay is a clock.** A recorded session is a timeline: each person's recording, each line said, each change to the grid. A clock card on a section scrubs that timeline: the videos seek, the transcript follows, the portraits and agents' avatars speak when their lines are said, and the section is drawn as it was at that moment. The live grid is never rewritten by looking back.
+- **Channel Huddles** on the full Foundation server post a card for channel members to join. *Take it to a grid* brings the same call into a section. Members can revisit the transcript and any recordings from the card.
+- **Replay** keeps available video, transcript and Grid changes on one clock. Looking back leaves the live Grid untouched. Shared Grids use [device recordings and published notes](timeline.md#shared-grid-huddles).
 
 ## 2. The parts
 
@@ -115,6 +115,12 @@ setChannelHuddle(channelId, state: ChatHuddleState | null): void
 ```
 
 ## 3. The place
+
+**Huddles on a Grid.** Before starting an open Huddle, press a silhouette to invite that person through ChatForm. Each invitation links to the Huddle on its Grid. Suggestions use the same order as the call tray, starting with recent pings on this device. A check marks an invited person. A private meeting uses its own invitation list. Open the shield in the bottom bar for access details or the gear for device choices. Mic, camera and transcription choices apply when you join.
+
+**Invite an agent.** Choose a Council member or helper with a waveform badge to join with camera and mic off and invite that agent. **Show all** reveals the remaining suggestions. On shared Grids, Council members need the local desktop companion. Unmute and enable transcription to speak to them, or type a note.
+
+**Keep or share a Huddle.** On a shared Grid, editors who join an open section Huddle get a private [device timeline](timeline.md#shared-grid-huddles). Choose **Record my media locally** before joining to include your own media. During the call, **Meeting actions** → **Save to timeline** publishes your notes, transcribed speech and agent replies to Grid members. Saving again adds new lines to your review, up to 600 lines. Other people’s notes and all recordings stay out of that publication. After leaving, choose **Previous huddles** → **Open on timeline**.
 
 `#/chat` (place kind `chat`, `#/chat/<tab>/<channel id>`), a button beside Today in the top bar's left corner with an unread badge (mentions and DMs count; the roll-over says how many of each). ⌘K → *Open ChatForm*; Ctrl/⌘+K inside ChatForm is the quick switcher's field.
 

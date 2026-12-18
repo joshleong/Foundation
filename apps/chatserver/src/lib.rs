@@ -3,7 +3,7 @@
 //! The same ChatForm the Foundation app draws, served from Vercel until it moves to HyperForm: accounts (the company's
 //! own Google client, an allowlist of work domains), channels, direct messages, messages and threads, reactions,
 //! read marks, search, and the live socket. Its routes and JSON are the Node server's (`apps/server/src/chat.ts`,
-//! `packages/protocol/src/chat.ts`), so the ChatForm client talks to either. Grids, agents, huddles, bridges and the
+//! `packages/protocol/src/chat.ts`), so the ChatForm client talks to either. Grids and their live huddles are shared here. Agents, bridges and the
 //! Slack import stay on Foundation's own server.
 //!
 //! - **Storage**: Postgres (`DATABASE_URL`; Neon on Vercel). A function's disk doesn't last.
@@ -21,6 +21,7 @@
 //! - **An app signs in like a device** (`app_signin.rs`): Google in the system browser, a code shown on both screens,
 //!   and a person's press on this server's own page before the app's poll gets a bearer, once.
 
+mod access;
 pub mod app_signin;
 pub mod auth;
 pub mod calendar;
@@ -30,6 +31,8 @@ pub mod db;
 pub mod error;
 pub mod exchange;
 pub mod files;
+mod grid_media;
+pub mod grids;
 pub mod hub;
 pub mod meet;
 mod section_page;
@@ -52,6 +55,8 @@ pub struct AppState {
     pub cfg: Config,
     pub db: sqlx::PgPool,
     pub hub: hub::Hub,
+    /// the grid sockets this instance holds (grids.rs)
+    pub grids: grids::Live,
     pub http: reqwest::Client,
     /// Google's signing keys, as last read (exchange.rs)
     pub jwks: tokio::sync::Mutex<exchange::Keys>,
@@ -64,6 +69,10 @@ pub type St = Arc<AppState>;
 /// connect to Postgres, bring the tables up to date, and start listening for other instances' events
 pub async fn state(cfg: Config) -> Result<St, error::Error> {
     let db = db::connect(&cfg.database_url).await?;
+    // a preview is checked against the database it reached before a single table is touched
+    if let Some(want) = Config::preview_database_here() {
+        db::must_be_named(&db, &want).await.map_err(error::Error::Other)?;
+    }
     db::migrate(&db).await?;
     let st = state_with(cfg, db)?;
     hub::start_listener(st.clone());
@@ -77,6 +86,7 @@ pub fn state_with(cfg: Config, db: sqlx::PgPool) -> Result<St, error::Error> {
     Ok(Arc::new(AppState {
         http: reqwest::Client::builder().timeout(std::time::Duration::from_secs(15)).build().map_err(|e| error::Error::Other(e.to_string()))?,
         hub: hub::Hub::default(),
+        grids: Default::default(),
         jwks: Default::default(),
         exchange_limit: Default::default(),
         decodes: tokio::sync::Semaphore::new(2),
@@ -96,6 +106,10 @@ pub fn app(st: St) -> Router {
         .expose_headers(["etag", "content-range", "accept-ranges", "content-disposition", "x-image-level", "x-image-natural-width", "x-image-natural-height", "x-image-width", "x-image-height", "x-image-alpha"].map(axum::http::HeaderName::from_static));
     Router::new()
         .route("/", get(chat::home))
+        .route("/admin/access", get(access::page))
+        .route("/admin/access.css", get(access::css))
+        .route("/admin/access.js", get(access::script))
+        .route("/api/admin/access", get(access::list).post(access::change))
         .route("/api/health", get(chat::health))
         .route("/auth/config", get(auth::config_route))
         .route("/auth/google/start", get(auth::google_start))
@@ -103,6 +117,10 @@ pub fn app(st: St) -> Router {
         .route("/auth/app/begin", post(app_signin::begin))
         .route("/auth/app/poll", post(app_signin::poll))
         .route("/auth/app/confirm/{answer}", post(app_signin::confirm))
+        // the Foundation app's own names for the same sign-in (lib/api.ts flowformBegin, flowformPoll): with this
+        // server as its Foundation server it signs in as it does to any other
+        .route("/auth/flowform/begin", post(app_signin::begin))
+        .route("/auth/flowform/poll", post(app_signin::poll))
         .route("/auth/exchange", post(exchange::exchange))
         .route("/auth/dev", post(auth::dev_login))
         .route("/auth/logout", post(auth::logout))
@@ -125,8 +143,37 @@ pub fn app(st: St) -> Router {
         .route("/files/{id}", get(files::serve))
         .route("/api/whereabouts", get(whereabouts::route))
         .route("/chat", get(ws::upgrade))
+        // grids (grids.rs): Foundation's own routes and sync socket, so the app shares a grid through this server
+        .route("/api/capabilities", get(grids::capabilities))
+        .route("/api/server", get(grids::server_info))
+        .route("/api/boards", get(grids::list).post(grids::create))
+        .route("/api/boards/import", post(grids::import).layer(axum::extract::DefaultBodyLimit::max(grids::IMPORT_MAX * 2)))
+        .route("/api/boards/{id}", post(grids::update))
+        .route("/api/boards/{id}/epoch", get(grids::epoch))
+        .route("/api/boards/{id}/people", get(grids::people).post(grids::set_role))
+        .route("/api/boards/{id}/presence", get(grids::presence))
+        .route("/api/boards/{id}/export", get(grids::export))
+        .route("/api/boards/{id}/import-media", post(grid_media::stage))
+        .route("/api/boards/{id}/timeline", get(grids::history::timeline))
+        .route("/api/boards/{id}/history", get(grids::history::frames))
+        .route("/api/boards/{id}/members", get(grids::members).post(grids::set_members))
+        .route("/api/boards/{id}/archive", post(grids::archive))
+        .route("/api/boards/{id}/restore", post(grids::restore))
+        .route("/api/agents/available", get(grids::council::available))
+        .route("/api/boards/{id}/agents", post(grids::council::add))
+        .route("/api/boards/{id}/agents/role", post(grids::council::role))
+        .route("/api/boards/{id}/agents/remove", post(grids::council::remove))
+        .route("/api/grids/archived", get(grids::archived))
+        .route("/api/grids/active", get(grids::active_grids::list))
+        .route("/api/grids/{board}/huddle-history", get(grids::huddles::history::list).post(grids::huddles::history::save))
+        .route("/api/grids/{board}/restore-review", post(grids::huddles::restore::request))
+        .route("/sync/{board}", get(grids::upgrade))
+        .route("/huddle/{board}/{id}", get(grids::huddles::upgrade))
+        .route("/api/huddles/{id}", get(grids::huddles::details))
         .route("/meet/{host}/{room}", get(meet::landing))
         .route("/grid/company/meetings", get(section_page::landing))
+        .route("/grid/huddle/{board}/{portal}", get(section_page::huddle))
+        .route("/grid/assets/huddle.css", get(section_page::huddle_css))
         .route("/grid/assets/meeting.js", get(section_page::client))
         .route("/grid/assets/peer.js", get(section_page::peer))
         .route("/grid/assets/meeting.css", get(section_page::css))

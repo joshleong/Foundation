@@ -27,7 +27,7 @@ export function CalendarDownload({ draft, link, disabled }: { draft: MeetingDraf
   </button>;
 }
 
-export function GoogleDraft({ draft, link }: { draft: MeetingDraft; link: string }) {
+export function GoogleDraft({ draft, link, disabled }: { draft: MeetingDraft; link: string; disabled?: boolean }) {
   function open() {
     const date = (t: number) => new Date(t).toISOString().replace(/[-:]/g, "").replace(".000", "");
     const dates = date(draft.startsAt) + "/" + date(draft.startsAt + draft.durationMinutes * 60_000);
@@ -39,7 +39,7 @@ export function GoogleDraft({ draft, link }: { draft: MeetingDraft; link: string
     if ("__TAURI_INTERNALS__" in window) void openUrl(url.href).catch(() => toast("Couldn’t open Google Calendar."));
     else window.open(url.href, "_blank", "noopener,noreferrer");
   }
-  return <button className="f-pill" type="button" onClick={open} aria-label="Open in Google Calendar">
+  return <button className="f-pill" type="button" onClick={open} disabled={disabled} aria-label="Open in Google Calendar">
     <span><span className="meeting-file-label">Open in </span>Google Calendar</span>
   </button>;
 }

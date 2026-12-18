@@ -15,7 +15,8 @@
  * - **past an edge of the board**: a new section opens along that whole side;
  * - **another space's tab** (or its row in the spaces pane): it moves to that
  *   board, into a section named for where it came from (server: send_to_board);
- * - **a table's cell**: the card stays, and the cell takes what it says (lib/cardInCell.ts), live where it can;
+ * - **a table's cell**: a picture moves into the cell and its card goes; any other card stays, and the cell takes
+ *   what it says (lib/cardInCell.ts), live where it can;
  * - **a conversation** (ChatForm's, the one pinned in the right panel, a chat card): the card stays and goes
  *   into that conversation's composer, a picture as itself and anything else as a link (chat/chatDrop.ts);
  * - anywhere else (a pane, the top bar): it flies back to where it was.
@@ -24,6 +25,7 @@
  * An expanded section is a grid on its own: its cards stay in it.
  */
 import { Spring2D, presets } from "../physics/spring";
+import { dragLean } from "./pickupMath";
 import {
   cellAtWorld,
   edgeAtWorld,
@@ -32,6 +34,7 @@ import {
   moveObjectToSection,
   newSectionAt,
   newSectionAtEdge,
+  removeMedia,
   sectionAtWorld,
   sectionCardRect,
   sectionCovering,
@@ -47,7 +50,7 @@ import { api } from "./api";
 import { activeBoard } from "../sync/board";
 import { toast } from "../state/ui";
 import { cardDropItems, chatZoneAt, dropOnChat } from "../chat/chatDrop";
-import { cardCellRaw, cellSlotOf } from "./cardInCell";
+import { cardCellRaw, cellSlotOf, movesIntoCell } from "./cardInCell";
 import { workbook } from "../engine/workbook";
 import { getUi } from "../state/ui";
 
@@ -61,8 +64,7 @@ type Target =
   | { kind: "tablecell"; table: string; c: number; r: number; el: HTMLElement }
   | { kind: "none" };
 
-/** how far the held card leans into its motion, at most (degrees): a little physicality, not a ton */
-export const MAX_LEAN = 2.5;
+export { MAX_LEAN } from "./pickupMath";
 /** how much a held card lifts */
 export const LIFT = 1.025;
 
@@ -87,9 +89,6 @@ export function startCarry(id: string, anchor: HTMLElement, card: HTMLElement, c
   let spring: Spring2D | null = null;
   let off: (() => void) | null = null;
   let target: Target = { kind: "home" };
-  let lean = 0;
-  let lastX = clientX;
-  let lastT = performance.now();
   // a card seen in miniature (inside a section that is a grid) moves only within its own section there
   const pinned = !home || !getState().sections[home];
   /** what this card would put in a table's cell, and whether this person can write one */
@@ -126,11 +125,13 @@ export function startCarry(id: string, anchor: HTMLElement, card: HTMLElement, c
       v.currentTime = vids[i]?.currentTime ?? 0;
     });
     document.body.appendChild(g);
-    document.body.classList.add("is-carrying");
+    document.body.classList.add("is-carrying-card");
     anchor.classList.add("is-carried");
-    spring = new Spring2D(r.left, r.top, presets.drag);
-    off = spring.onChange((x, y) => {
+    const follow = new Spring2D(r.left, r.top, presets.drag);
+    spring = follow;
+    off = follow.onChange((x, y) => {
       g.style.transform = `translate3d(${x}px, ${y}px, 0)`;
+      if (target.kind !== "home") g.style.setProperty("--lean", `${dragLean(follow.x.goal - x).toFixed(2)}deg`);
     });
     g.style.transform = `translate3d(${r.left}px, ${r.top}px, 0)`;
     // lifted on the next frame, so the scale eases in rather than jumping
@@ -144,7 +145,7 @@ export function startCarry(id: string, anchor: HTMLElement, card: HTMLElement, c
     spring = null;
     ghost?.remove();
     ghost = null;
-    document.body.classList.remove("is-carrying");
+    document.body.classList.remove("is-carrying-card");
   };
 
   const show = (t: Target) => {
@@ -268,16 +269,11 @@ export function startCarry(id: string, anchor: HTMLElement, card: HTMLElement, c
       // Josh: "Always visualize what is about to happen"; the ghost is the size it had where it came from)
       const land = t.kind === "section" ? landingIn(t.id, cx, cy) : null;
       setFlowCarry(id, land && t.kind === "section" ? { ...land, sectionId: t.id } : null);
-      const now = performance.now();
-      const vx = (cx - lastX) / Math.max(1, now - lastT);
-      lastX = cx;
-      lastT = now;
-      lean = lean * 0.8 + Math.max(-MAX_LEAN, Math.min(MAX_LEAN, vx * 2)) * 0.2;
-      ghost!.style.setProperty("--lean", `${lean.toFixed(2)}deg`);
       return true;
     },
     end(cx, cy) {
       if (!ghost) return false;
+      ghost.style.removeProperty("--lean");
       const t = target;
       // what was drawn is what happens: the landing shown in the section it is over is the one it takes
       const fc = getState().flowCarry;
@@ -319,8 +315,16 @@ export function startCarry(id: string, anchor: HTMLElement, card: HTMLElement, c
           return true;
         }
         case "tablecell": {
-          // shared, not moved: the cell takes what the card says, and the card flies home
-          if (cellText) workbook.setCell(t.table, t.c, t.r, cellText);
+          if (!cellText) return flyHome(), true;
+          workbook.setCell(t.table, t.c, t.r, cellText);
+          // a picture moves into the cell (2026-12-14, Josh: "when you move an image into the table it copies, it
+          // should just move it in there"): the card goes, and the cell is where it is now
+          if (movesIntoCell(id)) {
+            drop();
+            removeMedia(id);
+            return true;
+          }
+          // anything else is shared, not moved: the cell takes what the card says, live, and the card flies home
           flyHome();
           return true;
         }

@@ -35,7 +35,7 @@ function loadOcct(): Promise<Occt> {
   return occt;
 }
 
-export const MODEL_EXT = /\.(step|stp|iges|igs|stl|obj|glb|3mf)$/i;
+export { MODEL_EXT } from "@foundation/protocol";
 
 /** a part with no colour of its own is this grey */
 export const partGrey = () => new THREE.Color("#c9cdd3");

@@ -12,16 +12,18 @@
 //! any other localhost port). The bundled client still opens when
 //! the server is down, so the device's board copies keep working offline.
 
+mod capture;
 mod local_server;
 #[cfg(windows)]
 mod notify_permission;
 mod server;
 mod team_link;
+mod tucked;
 
 use std::net::TcpListener;
 use tauri::webview::{PermissionKind, PermissionResponse};
 use tauri::{Emitter, Manager, RunEvent, WebviewUrl, WebviewWindowBuilder};
-use team_link::TeamLink;
+use team_link::{Destination, TeamLink};
 
 /// The packaged window's origin. Fixed, because the origin keys the device's offline
 /// board copies (IndexedDB) and localStorage: change it and they're left behind.
@@ -67,14 +69,18 @@ fn port_free(port: u16) -> bool {
 }
 
 #[tauri::command]
-fn take_team_link(state: tauri::State<'_, TeamLink>) -> bool {
-    state.take()
+fn take_team_link(state: tauri::State<'_, TeamLink>) -> serde_json::Value {
+    match state.take() {
+        Some(Destination::Meetings) => serde_json::json!(true),
+        Some(Destination::Huddle { board, portal }) => serde_json::json!({ "board": board, "portal": portal }),
+        None => serde_json::json!(false),
+    }
 }
 
-fn reopen(app: &tauri::AppHandle, meetings: bool) {
-    if meetings {
-        app.state::<TeamLink>().request();
-        // A wake-up only. The page reads the pending flag after subscribing,
+fn reopen(app: &tauri::AppHandle, link: Option<Destination>) {
+    if let Some(link) = link {
+        app.state::<TeamLink>().request(link);
+        // A wake-up only. The page reads the pending destination after subscribing,
         // so a launch before the first webview loads is also handled.
         let _ = app.emit_to("main", "foundation-team-link", ());
     }
@@ -91,14 +97,14 @@ fn reopen(app: &tauri::AppHandle, meetings: bool) {
 pub fn run() {
     let dev = tauri::is_dev();
     let team_link = TeamLink::default();
-    if team_link::matches(std::env::args_os().skip(1)) {
-        team_link.request();
+    if let Some(link) = team_link::destination(std::env::args_os().skip(1)) {
+        team_link.request(link);
     }
     let mut builder = tauri::Builder::default()
         .manage(team_link)
         // a second launch shows the open window: two copies can't share the port
         .plugin(tauri_plugin_single_instance::init(|app, args, _cwd| {
-            reopen(app, team_link::matches(args.into_iter().skip(1)));
+            reopen(app, team_link::destination(args.into_iter().skip(1)));
         }))
         .plugin(tauri_plugin_opener::init())
         // updates (SPEC: Desktop updates): the page asks the signed feed and a person presses Update
@@ -106,12 +112,41 @@ pub fn run() {
         .plugin(tauri_plugin_process::init())
         // the server switch, bottom right: a person can start Foundation's server from a checkout here
         .manage(local_server::LocalServer::default())
+        .manage(local_server::MeetingModels::default())
+        // the capture clipboard: the tray, the stage over a screen, Win+Shift+S (src/capture.rs)
+        .manage(capture::Capture::default())
         .invoke_handler(tauri::generate_handler![
             take_team_link,
             local_server::local_server_status,
+            local_server::start_meeting_models,
             local_server::start_local_server,
-            local_server::stop_local_server
-        ]);
+            local_server::stop_local_server,
+            capture::capture_shell,
+            capture::capture_set_hotkey,
+            capture::capture_start,
+            capture::capture_info,
+            capture::capture_frame,
+            capture::capture_ready,
+            capture::capture_pill,
+            capture::capture_end,
+            capture::clip_save,
+            capture::clip_drag,
+            capture::clip_forget,
+            capture::clipboard_window,
+            capture::open_foundation
+        ])
+        // Closing the window puts Foundation in the tray, where its clipboard and the capture
+        // shortcut still answer; Quit is in the tray's menu. Without the tray (the port-taken
+        // page) a close is a close.
+        .on_window_event(|window, event| {
+            if let tauri::WindowEvent::CloseRequested { api, .. } = event {
+                if window.app_handle().tray_by_id("foundation").is_none() {
+                    return;
+                }
+                api.prevent_close();
+                let _ = window.hide();
+            }
+        });
     // the plugin's server panics on its own thread if it can't bind; check first and say why instead
     let port_free = dev || port_free(PORT);
     if !dev && port_free {
@@ -155,7 +190,15 @@ pub fn run() {
             // a Mac keeps its own lights, laid over the bar's left end
             #[cfg(target_os = "macos")]
             let win = if port_free { win.title_bar_style(tauri::TitleBarStyle::Overlay).hidden_title(true) } else { win };
+            // an update taken while Foundation sat in the tray comes back to the tray (tucked.rs)
+            let win = if port_free && tucked::take_start_hidden(app.handle()) { win.visible(false) } else { win };
             let win = win.build()?;
+            if port_free {
+                capture::setup(app.handle(), dev, PORT)?;
+                if !dev {
+                    tucked::watch_for_updates(app.handle().clone());
+                }
+            }
             // a refusal WebView2 saved before the window answered for itself is forgotten (notify_permission.rs)
             #[cfg(windows)]
             if port_free {
@@ -171,8 +214,8 @@ pub fn run() {
         .run(|app, event| {
             #[cfg(target_os = "macos")]
             if let RunEvent::Opened { urls } = &event {
-                if team_link::matches(urls.iter().map(|url| url.as_str())) {
-                    reopen(app, true);
+                if let Some(link) = team_link::destination(urls.iter().map(|url| url.as_str())) {
+                    reopen(app, Some(link));
                 }
             }
             // a server this app started goes when it quits

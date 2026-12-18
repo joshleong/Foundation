@@ -6,12 +6,17 @@ import { ChatSignIn } from "../chat/ChatServer";
 import { FLOWFORM } from "../backend/line";
 import { ApiError } from "../backend/errors";
 import { openExternal } from "../utils/media";
+import { camera, onCamera } from "../state/camera";
 import { getState, requestSnap } from "../state/store";
 import { activeBoard } from "../sync/board";
 import { goGrid } from "../lib/place";
+import { goToPlace } from "../lib/goPlace";
+import { joinedRoom } from "../lib/huddle";
+import { toast } from "../state/ui";
 import { grids, openGrid } from "../lib/grids";
 import { listenTeamLink } from "../shell/teamLink";
 import { MeetingGlyph } from "./MeetingGlyph";
+import { DesktopDownload } from "./MeetingLobby";
 import { openTeamSection, sectionPath, sectionRequest, teamPicture, teamRoute, teamStatus, type Person, type SectionSnapshot } from "./teamSection";
 import type { Invitation, InvitationProfile } from "./MeetingReceipt";
 import "./teamSection.css";
@@ -73,27 +78,37 @@ function useSharedFeed(account?: string) {
   useEffect(() => {
     show({});
     if (!account) return;
-    let stopped = false, pending = false, last = 0;
+    let stopped = false, pending = false, last = 0, timer = 0;
     const read = async () => {
-      if (!listeners.size || pending || document.hidden || view.clientId || window.navigator.onLine === false || Date.now() - last < 2200) return;
-      pending = true;
+      if (stopped || pending) return;
+      // A newly visible card can read between ticks. Count the next three seconds
+      // from that read so the cooldown cannot skip an entire polling cycle.
+      window.clearTimeout(timer);
       try {
+        if (!listeners.size || document.hidden || view.clientId || !navigator.onLine) return;
+        pending = true;
         const snapshot = await chatApi<SectionSnapshot>(sectionPath, { cache:"no-store", signal:AbortSignal.timeout(7500) });
         if (!stopped && !view.clientId && snapshot.me.id === account) show({snapshot, clientId:view.clientId});
       } catch (e) {
         if (!stopped) show({problem:e instanceof ApiError && [401,403].includes(e.status) ?
           "Use a Form Industries account" : "Reconnecting…"});
-      } finally { pending = false; last = Date.now(); }
+      } finally {
+        if (pending) last = Date.now();
+        pending = false;
+        if (!stopped) timer = window.setTimeout(read, 3000);
+      }
+    };
+    const visible = () => {
+      if (!document.hidden && Date.now() - last >= 2200) void read();
     };
     void read();
-    const timer = setInterval(read, 3000);
-    window.addEventListener("foundation:team-visible", read);
-    document.addEventListener("visibilitychange", read);
+    window.addEventListener("foundation:team-visible", visible);
+    document.addEventListener("visibilitychange", visible);
     return () => {
       stopped = true;
-      clearInterval(timer);
-      window.removeEventListener("foundation:team-visible", read);
-      document.removeEventListener("visibilitychange", read);
+      window.clearTimeout(timer);
+      window.removeEventListener("foundation:team-visible", visible);
+      document.removeEventListener("visibilitychange", visible);
     };
   }, [account]);
 }
@@ -134,7 +149,7 @@ function TeamTranscript({snapshot}:{snapshot:SectionSnapshot}) {
   </section>;
 }
 
-function TeamStrip({snapshot, problem, clientId, sample = false}:{sample?:boolean} & View) {
+function TeamStrip({snapshot, problem, clientId, transcript, sample = false}:{sample?:boolean; transcript?:boolean} & View) {
   const peers = snapshot?.peers ?? [];
   const label = snapshot ? teamStatus(snapshot, clientId) : problem || "Checking the room…";
   return <div className="team-strip">
@@ -142,11 +157,15 @@ function TeamStrip({snapshot, problem, clientId, sample = false}:{sample?:boolea
       {peers.map(p => <Photo key={p.id} person={p} />)}
     </div>}
     <span role="status" title={label} className={peers.length ? "is-live" : ""}>{label}</span>
+    {!transcript && !clientId && <DesktopDownload />}
     <button type="button" className="f-pill is-accent" onClick={sample ? undefined : openTeamSection}>
       Open room <MeetingGlyph name="next"/>
     </button>
   </div>;
 }
+
+let refreshAnchor: (() => void) | undefined;
+function anchorChanged() { refreshAnchor?.(); }
 
 export function TeamSectionLive({portal,transcript,children}:{
   portal:string; transcript:boolean; receipt?:Invitation; children:ReactNode;
@@ -156,8 +175,8 @@ export function TeamSectionLive({portal,transcript,children}:{
   const snapshot = state.snapshot?.me.id === account ? state.snapshot : undefined;
   return <>
     {transcript && snapshot ? <TeamTranscript snapshot={snapshot}/> : children}
-    {onTeamServer && <div data-team-anchor={transcript ? undefined : portal}>
-      <TeamStrip {...state} snapshot={snapshot} problem={sessionChanged ? "Reload to refresh your sign-in" : account ? state.problem : "Sign in to ChatForm for live updates"}/>
+    {onTeamServer && <div ref={transcript ? undefined : anchorChanged} data-team-anchor={transcript ? undefined : portal}>
+      <TeamStrip {...state} transcript={transcript} snapshot={snapshot} problem={sessionChanged ? "Reload to refresh your sign-in" : account ? state.problem : "Sign in to ChatForm for live updates"}/>
     </div>}
   </>;
 }
@@ -293,7 +312,17 @@ export function TeamSectionHost() {
         requestSnap({ kind:"section", id:card.sectionId });
       },160);
     };
-    const stop = listenTeamLink(locate);
+    const stop = listenTeamLink(locate, (board, portal) => {
+      // A link cannot dismiss an existing room or accept a microphone prompt.
+      if (panel.current) return toast("Close the team room and reopen this Huddle link.", "warn");
+      const room = joinedRoom();
+      if (room && (room.board !== board || room.huddleId !== portal) &&
+        !["closed", "error"].includes(room.snapshot().status)) {
+        return toast("You’re in another call. Reopen this link when you’re ready.", "warn");
+      }
+      clearInterval(timer);
+      goToPlace(board, portal);
+    });
     window.addEventListener("foundation:open-team-section",open);
     return () => {stop();clearInterval(timer);window.removeEventListener("storage",changed);window.removeEventListener("foundation:open-team-section",open);};
   }, []);
@@ -306,20 +335,69 @@ export function TeamSectionHost() {
   useLayoutEffect(() => {
     const el = panel.current;
     if (!el || mode !== "grid") return;
-    let handle = 0;
-    const fit = () => {
-      const rect = document.querySelector("[data-team-anchor]")?.closest(".meeting-stack")?.getBoundingClientRect();
-      const dock = rect && rect.width >= 390 && rect.height >= 330 && rect.left > 0 && rect.top > 40 &&
-        rect.right <= innerWidth && rect.bottom < innerHeight;
-      el.classList.toggle("floating",!dock);
-      if (dock) {
-        const next = "left:"+rect.x+"px;top:"+rect.y+"px;width:"+rect.width+"px;height:"+rect.height+"px";
-        if (el.getAttribute("style") !== next) el.setAttribute("style",next);
-      } else el.removeAttribute("style");
-      handle = requestAnimationFrame(fit);
+    let rect: DOMRect | undefined;
+    let docked: DOMRect | undefined;
+    let measuredAt = { ...camera };
+    const place = () => {
+      const dx = camera.x - measuredAt.x + camera.left - measuredAt.left;
+      const dy = camera.y - measuredAt.y + camera.top - measuredAt.top;
+      const next = rect && rect.width >= 390 && rect.height >= 330 && rect.left + dx > 0 && rect.top + dy > 40 &&
+        rect.right + dx <= innerWidth && rect.bottom + dy < innerHeight ? rect : undefined;
+      el.classList.toggle("floating", !next);
+      if (next) {
+        if (docked?.width !== next.width) el.style.width = next.width + "px";
+        if (docked?.height !== next.height) el.style.height = next.height + "px";
+        el.style.transform = `translate3d(${next.x + dx}px,${next.y + dy}px,0)`;
+      } else if (docked) el.removeAttribute("style");
+      docked = next;
     };
-    fit();
-    return () => {cancelAnimationFrame(handle); el.removeAttribute("style");};
+
+    // Only the card and its parents below the camera can move it in world space.
+    let frame = 0;
+    const path: Element[] = [];
+    const schedule = () => { frame ||= requestAnimationFrame(measure); };
+    const moves = new MutationObserver(schedule);
+    const sizes = new ResizeObserver(schedule);
+    const clear = () => {
+      moves.disconnect();
+      sizes.disconnect();
+      for (const node of path) node.removeEventListener("scroll", schedule);
+      path.length = 0;
+    };
+    function measure() {
+      frame = 0;
+      if (!path.length) {
+        let node = document.querySelector("[data-team-anchor]")?.closest(".meeting-stack");
+        while (node && !node.classList.contains("world")) {
+          path.push(node);
+          moves.observe(node, { attributeFilter: ["style", "class", "hidden"] });
+          node.addEventListener("scroll", schedule);
+          node = node.parentElement;
+        }
+        if (path.length) sizes.observe(path[0]);
+      }
+      rect = path[0]?.getBoundingClientRect();
+      measuredAt = { ...camera };
+      place();
+      if (path.some(node => node.getAnimations().some(a =>
+        a.playState === "running" && a.effect?.getTiming().iterations !== Infinity
+      ))) schedule();
+    }
+    refreshAnchor = () => { clear(); schedule(); };
+    const off = onCamera(() => {
+      if (!rect) return;
+      if (camera.scale !== measuredAt.scale) schedule();
+      else place();
+    });
+    measure();
+    return () => {
+      refreshAnchor = undefined;
+      off();
+      clear();
+      cancelAnimationFrame(frame);
+      el.removeAttribute("style");
+      el.classList.remove("floating");
+    };
   },[mode]);
   if (mode === "closed" || FLOWFORM) return null;
   return <section className={"team-room f-paper " + mode} ref={panel} role="dialog" aria-label="Form Industries meetings">
@@ -337,6 +415,6 @@ export function TeamSectionHost() {
       <p>Your ChatForm sign-in changed in another window.</p>
       <button type="button" className="f-pill is-accent" onClick={() => location.reload()}>Reload Foundation</button>
     </div> : account ? <MeetingFrame key={account} account={account}/> :
-      <div className="team-auth wheel-own"><ChatSignIn note="Use your Form Industries account to see who’s in the room."/></div>}
+      <div className="team-auth wheel-own"><ChatSignIn note="Use your Form Industries account to see who’s in the room." onDismiss={() => setMode("closed")} /></div>}
   </section>;
 }

@@ -230,7 +230,7 @@ pub async fn poll(State(st): State<St>, headers: HeaderMap) -> Result<Json<Value
     };
     let user = sqlx::query_as::<_, User>("select id, email, name, color, role from users where id = $1").bind(&user_id).fetch_optional(&st.db).await?;
     let Some(user) = user else { return Err(http(StatusCode::INTERNAL_SERVER_ERROR, "user vanished")) };
-    let session = create_session(&st, &user.id, "app").await?;
+    let session = create_session(&st, &user, "app").await?;
     Ok(Json(json!({ "status": "ok", "user": user, "session": session })))
 }
 

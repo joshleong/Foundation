@@ -15,6 +15,8 @@
 import { useEffect, useRef, useState } from "react";
 import { openUrl } from "@tauri-apps/plugin-opener";
 import { goSettings } from "../lib/place";
+import { chatServerName, FORM_CHAT_SERVER } from "./serverLogic";
+import { initAsciiWind2 } from "../login/asciiWind2";
 import { SignInCode } from "../login/SignInCode";
 import { CHAT_REMOTE, CHAT_SERVER_NAME, chatBegin, chatConfig, chatDevLogin, chatPoll, type ChatServerConfig } from "./server";
 import { chatSignedIn, useChat } from "./model";
@@ -49,25 +51,25 @@ export interface ChatSignInViewProps {
 export function ChatSignInView(p: ChatSignInViewProps) {
   const [email, setEmail] = useState("");
   const [name, setName] = useState("");
+  const team = p.server === chatServerName(FORM_CHAT_SERVER.origin);
   const canApp = !!p.config && (p.config.app ?? p.config.google);
   return (
     <div className="chat-tab-empty chat-signin" data-chat-signin>
-      <h2>Sign in to ChatForm</h2>
-      <p>
-        On this device ChatForm is on its own server, <strong>{p.server}</strong>. It has its own sign-in; your grids, files and agents stay on Foundation's server.
-      </p>
-      {p.note && !p.error && <p className="chat-signin-note">{p.note}</p>}
+      <div className="f-eyebrow">{team ? "Form Industries" : "Foundation"}</div>
+      <h2>{p.waiting ? "Check your code" : "Sign in to ChatForm"}</h2>
+      {!p.waiting && !p.error && (
+        <p>{p.note || (team ? "Use your Form Industries Google account for messages and video meetings." : "Your grids stay on Foundation.")}</p>
+      )}
       {p.waiting ? (
         <div className="chat-signin-wait" role="status">
-          <p>Waiting for Google in your browser. Check that the page there shows this code, then press <em>This is me</em>.</p>
           {p.code && <SignInCode code={p.code} />}
           <div className="chat-signin-acts">
             {p.link && (
-              <a className="f-pill" href={p.link} target="_blank" rel="noreferrer" data-chat-signin-link>
-                Open the sign-in page
+              <a className="f-pill login-btn" href={p.link} target="_blank" rel="noreferrer" data-chat-signin-link>
+                Reopen Google
               </a>
             )}
-            <button type="button" className="f-pill" onClick={p.onCancel}>
+            <button type="button" className="login-or" onClick={p.onCancel}>
               Cancel
             </button>
           </div>
@@ -79,20 +81,20 @@ export function ChatSignInView(p: ChatSignInViewProps) {
               {p.error}
             </p>
           )}
-          {!p.config && !p.error && <p className="chat-signin-note">Asking {p.server}…</p>}
+          {!p.config && !p.error && <p className="chat-signin-note" role="status">Checking sign-in options…</p>}
           <div className="chat-signin-acts">
             {canApp && (
-              <button type="button" className="f-pill is-accent" disabled={p.busy} onClick={p.onGoogle} data-chat-signin-google>
-                Sign in with Google
+              <button type="button" className="f-pill login-btn is-accent" disabled={p.busy} onClick={p.onGoogle} data-chat-signin-google>
+                {p.busy ? "Opening Google…" : "Sign in with Google"}
               </button>
             )}
             {!p.config && p.error && (
-              <button type="button" className="f-pill" onClick={p.onRetry}>
+              <button type="button" className="f-pill login-btn" onClick={p.onRetry}>
                 Try again
               </button>
             )}
-            <button type="button" className="f-pill" onClick={p.onSettings}>
-              Change ChatForm's server
+            <button type="button" className="login-or" onClick={p.onSettings}>
+              Change server
             </button>
           </div>
           {p.config && !canApp && !p.config.devLogin && <p className="chat-signin-note">Google sign-in isn't set up on {p.server} yet. Whoever runs it adds its Google client; then this button appears.</p>}
@@ -124,18 +126,19 @@ export function ChatSignInView(p: ChatSignInViewProps) {
           )}
         </>
       )}
+      <p className="chat-signin-note chat-signin-address">{p.server}</p>
     </div>
   );
 }
 
-export function ChatSignIn({ note }: { note?: string }) {
+export function ChatSignIn({ note, onDismiss }: { note?: string; onDismiss?: () => void }) {
+  const page = useRef<HTMLDivElement>(null);
+  useEffect(() => initAsciiWind2(page.current!), []);
   const [config, setConfig] = useState<ChatServerConfig | null>(null);
   const [error, setError] = useState("");
-  const [code, setCode] = useState<string | null>(null);
-  const [link, setLink] = useState<string | null>(null);
-  const [waiting, setWaiting] = useState(false);
-  const [busy, setBusy] = useState(false);
-  const cancel = useRef<(() => void) | null>(null);
+  const [step, setStep] = useState<"opening" | "dev" | { code: string; url: string } | null>(null);
+  const attempt = useRef<AbortController | null>(null);
+  const pending = step && typeof step === "object" ? step : null;
 
   const ask = () => {
     setError("");
@@ -144,77 +147,84 @@ export function ChatSignIn({ note }: { note?: string }) {
   useEffect(() => {
     ask();
     // leaving the panel ends the wait (the server's attempt expires by itself in five minutes)
-    return () => cancel.current?.();
+    return () => attempt.current?.abort();
   }, []);
 
+  const cancel = () => {
+    attempt.current?.abort();
+    attempt.current = null;
+    setStep(null);
+  };
+
   const google = async () => {
+    const controller = new AbortController();
+    attempt.current = controller;
+    const { signal } = controller;
     setError("");
-    setBusy(true);
-    // not the app: Google gets its own tab, opened in this press so the browser allows it
+    setStep("opening");
+    // Open within the click so browsers allow it. A blocked popup still has a link.
     const tab = inDesktop ? null : window.open("", "_blank");
-    let live = true;
-    cancel.current = () => {
-      live = false;
-      setWaiting(false);
-      setCode(null);
-      setLink(null);
-    };
+    if (tab) {
+      tab.opener = null;
+      signal.addEventListener("abort", () => tab.close(), { once: true });
+    }
     try {
-      const { url, poll, code, expiresIn } = await chatBegin();
-      setCode(code);
-      // the page's address stays on the panel: a browser that blocked the new tab, or a tab closed by mistake
-      setLink(url);
-      if (tab) tab.location.href = url;
+      const { url, poll, code, expiresIn } = await chatBegin(signal);
+      if (signal.aborted) return;
+      setStep({ code, url });
+      if (tab && !tab.closed) tab.location.replace(url);
       else if (inDesktop) await openUrl(url);
-      setWaiting(true);
       const until = Date.now() + expiresIn * 1000;
-      while (live && Date.now() < until) {
+      while (!signal.aborted && Date.now() < until) {
         await new Promise((ok) => setTimeout(ok, 1500));
-        if (!live) return;
-        const r = await chatPoll(poll);
+        if (signal.aborted) return;
+        const r = await chatPoll(poll, signal);
+        if (signal.aborted) return;
         if (r.status === "ok" && r.user) return chatSignedIn(r.user);
         if (r.status === "error") throw new Error(r.error ?? "The sign-in didn't finish.");
       }
-      if (live) throw new Error("The sign-in timed out. Try again.");
+      if (!signal.aborted) throw new Error("The sign-in timed out. Try again.");
     } catch (e) {
       tab?.close();
-      if (live) setError((e as Error).message);
+      if (!signal.aborted) setError((e as Error).message);
     } finally {
-      setBusy(false);
-      setWaiting(false);
-      setCode(null);
-      setLink(null);
+      if (attempt.current === controller) {
+        attempt.current = null;
+        setStep(null);
+      }
     }
   };
 
   const dev = async (email: string, name: string) => {
     setError("");
-    setBusy(true);
+    setStep("dev");
     try {
       chatSignedIn(await chatDevLogin(email, name));
     } catch (e) {
       setError((e as Error).message);
     } finally {
-      setBusy(false);
+      setStep(null);
     }
   };
 
   return (
-    <ChatSignInView
-      server={CHAT_SERVER_NAME}
-      config={config}
-      error={error}
-      note={note}
-      code={code}
-      link={link}
-      waiting={waiting}
-      busy={busy}
-      onGoogle={() => void google()}
-      onCancel={() => cancel.current?.()}
-      onDev={(e, n) => void dev(e, n)}
-      onRetry={ask}
-      onSettings={() => goSettings("general")}
-    />
+    <div ref={page} className="chat-signin-page ascii-wind" data-ascii-wind>
+      <ChatSignInView
+        server={CHAT_SERVER_NAME}
+        config={config}
+        error={error}
+        note={note}
+        code={pending?.code}
+        link={pending?.url}
+        waiting={!!pending}
+        busy={!!step}
+        onGoogle={() => void google()}
+        onCancel={cancel}
+        onDev={(e, n) => void dev(e, n)}
+        onRetry={ask}
+        onSettings={() => { onDismiss?.(); goSettings("general"); }}
+      />
+    </div>
   );
 }
 

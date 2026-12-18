@@ -167,10 +167,11 @@ test("the card's words are formatted text on the card: click and write, bold is 
   // a plain click writes: no double-click, no mode
   await words.click();
   await expect(c.locator(".char-words-bar .rich-bar")).toBeVisible();
-  await ada.keyboard.press("Control+a");
-  await ada.keyboard.press("Control+b");
+  // the platform's own key: ⌘ on a Mac, Ctrl elsewhere (lib/keys.ts)
+  await ada.keyboard.press("ControlOrMeta+a");
+  await ada.keyboard.press("ControlOrMeta+b");
   await ada.keyboard.type("Kuro");
-  await ada.keyboard.press("Control+b");
+  await ada.keyboard.press("ControlOrMeta+b");
   await ada.keyboard.type(" is a black shiba with a fox-like face.");
   await ada.keyboard.press("Enter");
   await c.locator('.char-words-bar [aria-label="Bulleted list"]').click();
@@ -186,7 +187,7 @@ test("the card's words are formatted text on the card: click and write, bold is 
   await settle(ada, 200);
   await ada.screenshot({ path: `${SHOTS}/03_card-writing-night.png` });
   // ⌘/Ctrl+Enter saves, and says so
-  await ada.keyboard.press("Control+Enter");
+  await ada.keyboard.press("ControlOrMeta+Enter");
   await expect(c.locator("[data-char-saved]")).toHaveAttribute("data-char-saved", "saved");
   await expect(c.locator("[data-char-saved]")).toHaveText("✓ saved");
   const kept = async () => ((await (await ctx.request.get(`${CLIENT}/api/characters`)).json()) as { characters: Array<{ name: string; identity: string }> }).characters.find((x) => x.name === "Kuro" || x.name === "Kuro the fox")!.identity;

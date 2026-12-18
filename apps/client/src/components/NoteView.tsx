@@ -1,10 +1,12 @@
 import { memo, useEffect, useMemo, useRef, useState } from "react";
+import { usePaperColor } from "../lib/cardPaper";
 import type { MenuItem } from "./menuLayout";
 import type { Placeholder } from "@foundation/protocol";
 import { AgentPill } from "../characters/AgentPill";
 import { Face } from "./Face";
 import { usePlacedBy } from "../lib/placedBy";
 import { ChannelNubs } from "./ChannelNubs";
+import { FormatToggle } from "./FormatToggle";
 import {
   NoteMeta,
   moveNote,
@@ -79,6 +81,7 @@ export const NoteView = memo(function NoteView({ note, pos, isActive, getScale }
   countRender("NoteView");
   const [source, setSource] = useState(false);
   const carets = useNoteCarets(note.id, note.text);
+  const paper = usePaperColor(!note.bare);
   const canWrite = getUi().role !== "viewer";
   // a card showing a note page (docs/notes.md): the words are the page's, under the page's own role
   const pageRow = useGrids().find((b) => b.id === note.ref);
@@ -134,8 +137,17 @@ export const NoteView = memo(function NoteView({ note, pos, isActive, getScale }
       onResize={(dw, dh) => resizeNote(note.id, note.w + dw, note.h + dh)}
       onRemove={() => removeNote(note.id)}
       barMenu={barMenu}
-      headerExtras={canWrite ? <BareButton bare={!!note.bare} onClick={() => setNoteBare(note.id, !note.bare)} /> : undefined}
+      // its formatting, folded to one button (2026-12-15, Josh: "make that menu collapsible"; lib/formatBar.ts), beside the eye
+      headerExtras={
+        canWrite ? (
+          <>
+            {!source && (!note.ref || !pageReadOnly) && <FormatToggle onOpen={writeIn} />}
+            <BareButton bare={!!note.bare} onClick={() => setNoteBare(note.id, !note.bare)} />
+          </>
+        ) : undefined
+      }
       onRename={rename}
+      data={paper ? { "card-paper": paper } : undefined}
       bodyClass="note-body"
       // schema 7: a card the migration kept but no client draws yet (floor plan, camera feed, board jump, …) is a
       // grayed-out note that says "To be implemented"; its original data stays on the card (protocol schema7.ts)
@@ -297,6 +309,16 @@ function boardCarets(board: BoardSync, noteId: string): CaretSource {
     subscribe: (fn) => board.onNoteCarets(noteId, fn),
     publish: (sel) => (sel ? board.setCaret(noteId, sel.anchor, sel.head) : board.setCaret(null)),
   };
+}
+
+/** the caret into a note's words, at their end, if it isn't there already (opening the formatting shows it there) */
+function writeIn(button: HTMLElement) {
+  const words = button.closest(".frame-card")?.querySelector<HTMLElement>(".rich-text[contenteditable=\"true\"]");
+  if (!words || words.contains(document.activeElement)) return;
+  words.focus({ preventScroll: true });
+  const sel = window.getSelection();
+  sel?.selectAllChildren(words);
+  sel?.collapseToEnd();
 }
 
 /** other people's carets in this note; re-renders only when one moves or the text changes */

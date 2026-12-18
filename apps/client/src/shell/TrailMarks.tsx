@@ -19,6 +19,7 @@ import { getObject, getState, gridSize, objectWorldRect, subscribe, type NoteMet
 import { CardNotes, shownNotes, useNotesAbout, useThread } from "./CardNotes";
 import { openTrail } from "../trail/state";
 import { EyeGlyph, PenGlyph } from "./glyphs";
+import { useFullGridServer } from "../lib/capabilities";
 import { useActiveBoard } from "./Presence";
 import { polyline, type P } from "./wireGeometry";
 import { ageStep, cardChips, markWords, runPath } from "./trailModel";
@@ -120,7 +121,7 @@ function Chip({ m, now }: { m: TrailMark; now: number }) {
 /** GridViewport: follows the open grid's marks, and draws the path of the run whose chip was pressed */
 export function TrailLayer() {
   const board = useActiveBoard();
-  const id = board?.boardId;
+  const id = useFullGridServer() ? board?.boardId : undefined;
   useEffect(() => (id ? followTrailMarks(id) : undefined), [id]);
   const path = useTrail((s) => s.path);
   return path ? <TrailPath run={path.run} agent={path.agent} crew={path.crew} /> : null;

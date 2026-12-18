@@ -86,6 +86,25 @@ const drag = async (p: Page, from: { x: number; y: number }, to: { x: number; y:
   await p.mouse.up();
 };
 
+/**
+ * A section's right-click menu is paged (2026-12-09/10, components/menuLayout.ts menuPages): its top rows, then one
+ * panel at a time (add, live, machines, make, logic, tools) under an index of dots. Turns to a panel's first page
+ * and gives it back. (Local to this spec: e2e/helpers.ts could hold it.)
+ */
+async function menuPanel(page: Page, col: "add" | "live" | "machines" | "make" | "logic" | "tools") {
+  const menu = page.locator(".context-menu");
+  const pages = menu.locator(".menu-pages");
+  await expect(pages).toBeVisible();
+  const panel = menu.locator(`[data-menu-col="${col}"]`);
+  const n = Number(await pages.getAttribute("data-menu-pages"));
+  for (let i = 0; i < n && !(await panel.count()); i++) {
+    await menu.locator(`[data-menu-dot="${i}"]`).click();
+    await expect(pages).toHaveAttribute("data-menu-page", String(i));
+  }
+  await expect(panel).toBeVisible();
+  return panel;
+}
+
 test.beforeAll(async ({ browser }) => {
   mkdirSync(SHOTS, { recursive: true });
   const a = await person(browser, "Ada Test", "ada@normal.dev");
@@ -111,9 +130,9 @@ test("Character pipeline, from a section's menu: the nine nodes and a collection
   expect(at, "a bare spot in Anime").not.toBeNull();
   await ada.mouse.click(at!.x, at!.y, { button: "right" });
   // (2026-12-11: a section's menu is a table menu's size; the pipeline is on the characters' page, named Pipeline)
-  const pages = ada.locator(".context-menu .menu-pages");
-  for (let i = 0; i < 8 && !(await ada.locator(".context-menu .menu-page button.menu-item", { hasText: /^.?s*Pipeline$/ }).count()); i++) await pages.dispatchEvent("menu-turn", { detail: 1 });
-  await ada.locator(".context-menu .menu-page button.menu-item", { hasText: /^.?s*Pipeline$/ }).click();
+  // (turned by the index's marks, as a person turns it: a "menu-turn" event sent from here carries no detail, which
+  // leaves the menu on no page at all)
+  await (await menuPanel(ada, "make")).locator("button.menu-item", { hasText: /^.?s*Pipeline$/ }).click();
   await expect.poll(() => sectionId(ada, "Pipeline · Anime")).toBe(anime);
   await snap(ada, { kind: "section", id: anime });
   await settle(ada, 1400);
@@ -193,13 +212,22 @@ test("expanded, a tile pulled onto another section is a copy there, where it was
   await ada.mouse.up();
   await expect.poll(async () => (await inSection(ada, mood)).characters.length, { timeout: 10_000 }).toBe(1);
   const copy = (await inSection(ada, mood)).characters[0];
-  expect(copy.float, "it floats where it was let go").toBe(true);
-  const fits = await ada.evaluate(({ c, sec }) => {
+  // the copy is written where it was let go (collection_copy's x and y), and Moodboard, a Grid section, stands it
+  // on its cells there (2026-12-13/14, SPEC §0.78: "Grid: cards stand in cells"; before the modes it floated at that point)
+  expect(copy.float, "it is written where it was let go").toBe(true);
+  const cell = await ada.evaluate(({ c, sec }) => {
+    const f = (window as unknown as { __foundation: { sectionFlow(id: string): { cells: Map<string, { c: number; r: number; w: number; h: number }>; grid: { cols: number } } } }).__foundation.sectionFlow(sec);
+    return { at: f.cells.get(c) ?? null, cols: f.grid.cols };
+  }, { c: copy.id, sec: mood });
+  expect(cell.at, "it stands on Moodboard's cells").not.toBeNull();
+  expect(cell.at!.c + cell.at!.w, "inside the cells across").toBeLessThanOrEqual(cell.cols);
+  // let go near the section's corner, it is kept inside: the section fits its cards to its body, on a spring
+  const fits = () => ada.evaluate(({ c, sec }) => {
     const card = document.querySelector(`[data-panel-id="${CSS.escape(c)}"]`)?.getBoundingClientRect();
     const body = document.querySelector(`.section-card[data-section-id="${CSS.escape(sec)}"]`)?.getBoundingClientRect();
     return card && body ? card.right <= body.right + 1 && card.bottom <= body.bottom + 1 : false;
   }, { c: copy.id, sec: mood });
-  expect(fits, "let go near the section's corner, the copy is kept inside it").toBe(true);
+  await expect.poll(fits, { message: "let go near the section's corner, the copy is kept inside it" }).toBe(true);
   await expect(ada.locator(".collection-ghost")).toHaveCount(0);
   await expect(collection(ada)).toHaveAttribute("data-coll-count", "2");
   await snap(ada, { kind: "object", id: copy.id });

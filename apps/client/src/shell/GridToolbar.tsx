@@ -11,9 +11,13 @@
  */
 
 import { AnimatePresence, motion } from "motion/react";
-import { useEffect } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { useActiveBoard } from "./Presence";
+import { VoiceDesk } from "./VoiceDesk";
 import { CouncilGlyph } from "../characters/CouncilGlyph";
 import { useCouncilSeats } from "../characters/Council";
+import { useCapabilities } from "../lib/capabilities";
+import { FLOWFORM } from "../backend/line";
 import { openContextMenu } from "../components/ContextMenu";
 import type { MenuItem } from "../components/menuLayout";
 import { toggleCouncil, useCouncilOpen } from "../lib/councilOpen";
@@ -21,11 +25,11 @@ import { COMMANDS_GLYPH, keys } from "../lib/keys";
 import { useOnLocalGrid } from "../panels/LocalView";
 import { useStoreSlice } from "../state/slices";
 import { leafSection, modeOf, type AppState } from "../state/store";
-import { setUi, toggleSearch, useUi } from "../state/ui";
-import { ComputerGlyph, SearchGlyph } from "./glyphs";
-import { GRID_TOOLS, TOOL_IDS, contextTools, getToolbar, resetToolbar, toggleFav, toggleOnBar, useToolbar, type ToolId, type ToolPlace } from "./gridTools";
+import { getUi, setUi, toggleSearch, useUi } from "../state/ui";
+import { ComputerGlyph, PlusGlyph, SearchGlyph } from "./glyphs";
+import { GRID_TOOLS, TOOL_IDS, contextTools, getToolbar, resetToolbar, toggleFav, toggleOnBar, useToolbar, type PlaceTool, type ToolId, type ToolPlace, type ToolbarPrefs } from "./gridTools";
 import { SearchPop } from "./SearchPane";
-import { TalkButton, syncGridSeats } from "./Talk";
+import { TalkButton, askGrid, cancelTalk, syncGridSeats } from "./Talk";
 import type { CouncilScope } from "../lib/councilOpen";
 
 const GRID: CouncilScope = { kind: "board" };
@@ -73,6 +77,60 @@ export function ToolPill({ far }: { far: boolean }) {
   // the run on the left changes as the place does: a new set slides in, the old one out
   const placeKey = `${far ? "far" : at.level}:${at.level === "object" ? at.objectId : at.level === "section" ? at.sectionId : ""}`;
   const add = (id: ToolId) => GRID_TOOLS[id].run(at.sectionId);
+  return <ToolStrip place={far ? "far" : at.level} placeKey={placeKey} here={here} bar={viewer ? [] : bar} favs={viewer ? [] : favs} viewer={viewer} add={add} />;
+}
+
+interface StripProps extends ToolbarPrefs {
+  here: PlaceTool[];
+  place: string;
+  placeKey?: string;
+  viewer?: boolean;
+  add?: (id: ToolId) => void;
+}
+
+export function ToolStrip({ here, place, placeKey = place, bar, favs, viewer, add }: StripProps) {
+  const strip = useRef<HTMLDivElement>(null);
+  const [slots, setSlots] = useState(1);
+  useLayoutEffect(() => {
+    const pill = strip.current!;
+    const hud = pill.closest<HTMLElement>(".hud")!;
+    const left = hud.querySelector<HTMLElement>(".hud-left")!;
+    const right = hud.querySelector<HTMLElement>(".hud-right")!;
+    const dock = pill.closest<HTMLElement>(".tool-dock");
+    const measure = () => {
+      const gap = parseFloat(getComputedStyle(hud).columnGap);
+      const available = hud.clientWidth - left.offsetWidth - right.offsetWidth - 2 * gap;
+      // Width of the extension only. Folding tools cannot change its allocation.
+      if (dock) dock.style.setProperty("--tool-room", Math.max(0, available) + "px");
+      const room = available - (dock ? dock.offsetWidth - pill.offsetWidth : 0);
+      const style = getComputedStyle(pill);
+      const step = pill.querySelector<HTMLElement>(".tool-btn")!.offsetWidth + parseFloat(style.columnGap);
+      // Allow the tray, both dividers and the pill's own padding. The count is independent of which tools folded.
+      const chrome = parseFloat(style.getPropertyValue("--tool-chrome"));
+      setSlots(Math.max(1, Math.floor((room - chrome) / step)));
+    };
+    const ro = new ResizeObserver(measure);
+    for (const el of [hud, left, right, dock, pill]) if (el) ro.observe(el);
+    measure();
+    return () => ro.disconnect();
+  }, []);
+  // When the runs won't fit, reclaim duplicate favourites before folding any unique action.
+  const unique = here.length + bar.length + favs.length > slots ? favs.filter((id) => !bar.includes(id)) : favs;
+  const count = here.length + bar.length + unique.length;
+  const limit = count > slots ? slots - 1 : slots;
+  const visible = here.slice(0, limit);
+  const onBar = bar.slice(0, Math.max(0, limit - here.length));
+  const favourites = unique.slice(0, Math.max(0, limit - here.length - bar.length));
+  const showStar = !viewer && !favs.length && count < slots;
+  const more = (e: React.MouseEvent<HTMLButtonElement>) => {
+    const r = e.currentTarget.getBoundingClientRect();
+    const remaining = [...bar.slice(onBar.length), ...unique.slice(favourites.length)];
+    openContextMenu(r.left, r.top - 8, [
+      // Tooltips explain the action after its name. The narrow menu only needs the name.
+      ...here.slice(visible.length).map((t) => ({ label: t.label.split(/[:,]/, 1)[0], icon: t.glyph, on: t.on, action: t.run })),
+      ...remaining.map((id) => ({ label: GRID_TOOLS[id].label, icon: GRID_TOOLS[id].glyph, action: () => add?.(id) })),
+    ]);
+  };
   const toolMenu = (e: React.MouseEvent, id: ToolId) => {
     e.preventDefault();
     const { bar: b, favs: f } = getToolbar();
@@ -85,41 +143,49 @@ export function ToolPill({ far }: { far: boolean }) {
     ]);
   };
   const tool = (id: ToolId, where: "bar" | "fav") => (
-    <button key={`${where}-${id}`} type="button" className="tool-btn" aria-label={GRID_TOOLS[id].label} data-tip={GRID_TOOLS[id].tip} data-tool-id={id} data-tool-where={where} onClick={() => add(id)} onContextMenu={(e) => toolMenu(e, id)}>
+    <button key={`${where}-${id}`} type="button" className="tool-btn" aria-label={GRID_TOOLS[id].label} data-tip={GRID_TOOLS[id].tip} data-tool-id={id} data-tool-where={where} onClick={() => add?.(id)} onContextMenu={add ? (e) => toolMenu(e, id) : undefined}>
       <span className="tool-glyph" aria-hidden>
         {GRID_TOOLS[id].glyph}
       </span>
     </button>
   );
   return (
-    <div className="tool-pill f-glass" role="toolbar" aria-label="Tools" data-tool-pill data-place={far ? "far" : at.level}>
-      <div className="tool-run is-place" aria-label="For where you are" data-tool-run="place">
-        <AnimatePresence initial={false} mode="popLayout">
-          <motion.div key={placeKey} className="tool-run-in" initial={{ opacity: 0, y: 6 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -6 }} transition={{ duration: 0.16, ease: [0.2, 0.8, 0.2, 1] }}>
-            {here.map((t) => (
-              <button key={t.id} type="button" className={"tool-btn" + (t.on ? " is-on" : "")} aria-label={t.label} aria-pressed={t.on} data-tip={t.label} data-place-tool={t.id} onClick={t.run}>
-                <span className="tool-glyph" aria-hidden>
-                  {t.glyph}
-                </span>
-              </button>
-            ))}
-          </motion.div>
-        </AnimatePresence>
-      </div>
-      {!viewer && (
+    <div ref={strip} className="tool-pill f-glass" role="toolbar" aria-label="Tools" data-tool-pill data-place={place}>
+      {visible.length > 0 && (
+        <div className="tool-run is-place" aria-label="For where you are" data-tool-run="place">
+          <AnimatePresence initial={false} mode="popLayout">
+            <motion.div key={placeKey} className="tool-run-in" initial={{ opacity: 0, y: 6 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -6 }} transition={{ duration: 0.16, ease: [0.2, 0.8, 0.2, 1] }}>
+              {visible.map((t) => (
+                <button key={t.id} type="button" className={"tool-btn" + (t.on ? " is-on" : "")} aria-label={t.label} aria-pressed={t.on} data-tip={t.label} data-place-tool={t.id} onClick={t.run}>
+                  <span className="tool-glyph" aria-hidden>
+                    {t.glyph}
+                  </span>
+                </button>
+              ))}
+            </motion.div>
+          </AnimatePresence>
+        </div>
+      )}
+      {onBar.length > 0 && (
         <>
           <span className="tool-sep" aria-hidden />
           <div className="tool-run is-bar" data-tool-run="bar">
-            {bar.map((id) => tool(id, "bar"))}
+            {onBar.map((id) => tool(id, "bar"))}
           </div>
+        </>
+      )}
+      {(favourites.length > 0 || showStar) && (
+        <>
           <span className="tool-sep" aria-hidden />
           <div className="tool-run is-favs" data-tool-run="favs" aria-label="Favourites">
-            {favs.length ? (
-              favs.map((id) => tool(id, "fav"))
+            {favourites.length ? (
+              favourites.map((id) => tool(id, "fav"))
             ) : (
               <button type="button" className="tool-btn is-empty" aria-label="Favourites: pick the tools you use most" data-tip="Your favourite tools go here: pick them" onClick={(e) => {
-                  const r = e.currentTarget.getBoundingClientRect();
-                  openContextMenu(r.left, r.top - 8, customiseItems());
+                  if (add) {
+                    const r = e.currentTarget.getBoundingClientRect();
+                    openContextMenu(r.left, r.top - 8, customiseItems());
+                  }
                 }}>
                 <span className="tool-glyph" aria-hidden>
                   ☆
@@ -129,6 +195,11 @@ export function ToolPill({ far }: { far: boolean }) {
           </div>
         </>
       )}
+      {count > slots && (
+        <button type="button" className="tool-btn" aria-label="More tools" data-tip="More tools" aria-haspopup="menu" data-tool-overflow onClick={more}>
+          <PlusGlyph size={16} />
+        </button>
+      )}
     </div>
   );
 }
@@ -136,11 +207,27 @@ export function ToolPill({ far }: { far: boolean }) {
 /** bottom right: talk, the menu of the rest, and the council */
 export function HudRight({ zoomNow, zoomTo100, onLocalIcon = true }: { zoomNow(): number; zoomTo100(): void; onLocalIcon?: boolean }) {
   const ui = useUi();
+  const caps = useCapabilities();
+  const shared = !FLOWFORM && caps.grids === "sync";
+  const voice = ui.voice;
+  const board = useActiveBoard();
+  const openVoice = !FLOWFORM && caps.loaded && !shared && board && board.user.role !== "viewer" && ui.role !== "viewer" ? (words = "") => {
+    cancelTalk();
+    setUi({ voice: { board: board.boardId, words } });
+  } : undefined;
+  useEffect(() => {
+    if (!voice) return;
+    cancelTalk();
+    if (!openVoice || voice.board !== board?.boardId) setUi({ voice: undefined });
+  }, [voice, board?.boardId, board?.user.role, ui.role, caps.loaded, shared]);
+  useEffect(() => () => {
+    if (getUi().voice) setUi({ voice: undefined });
+  }, []);
   const councilBoard = useCouncilOpen()?.kind === "board";
   const onLocal = useOnLocalGrid() && onLocalIcon;
   const { seats } = useCouncilSeats(GRID);
   // what Talk says goes to this grid's agents (Talk.tsx askGrid): the seats it reaches
-  useEffect(() => syncGridSeats(seats), [seats]);
+  useEffect(() => syncGridSeats(shared ? null : seats), [seats, shared]);
   const more = (e: React.MouseEvent<HTMLButtonElement>) => {
     const r = e.currentTarget.getBoundingClientRect();
     openContextMenu(r.right - 240, r.top - 8, [
@@ -149,6 +236,7 @@ export function HudRight({ zoomNow, zoomTo100, onLocalIcon = true }: { zoomNow()
       { divider: true },
       { icon: "⊙", label: `Zoom to 100%  (now ${Math.round(zoomNow() * 100)}%)`, hint: "1", action: zoomTo100 },
       { divider: true },
+      ...(openVoice ? [{ icon: "◎", label: "Voice control", action: () => openVoice() }] : []),
       { icon: "◨", label: ui.agents ? "Close the agents panel" : "All agents: the panel on the right", action: () => setUi({ agents: !ui.agents }) },
       { divider: true },
       { icon: "⚙", label: "Customise the tool bar…", action: () => openContextMenu(r.right - 240, r.top - 8, customiseItems()) },
@@ -156,7 +244,8 @@ export function HudRight({ zoomNow, zoomTo100, onLocalIcon = true }: { zoomNow()
   };
   return (
     <div className="hud-right" data-hud-right>
-      <TalkButton />
+      {!shared && <TalkButton openVoice={openVoice} />}
+      {voice && voice.board === board?.boardId && openVoice && <VoiceDesk board={voice.board} initial={voice.words} initialProvider={voice.provider} close={() => setUi({ voice: undefined })} ask={words => askGrid(words, seats)} />}
       <button type="button" className="hud-round f-glass" aria-label="More: present, commands, zoom, agents" aria-haspopup="menu" data-tip="Present, commands, the zoom, all agents, the tool bar" data-hud-more onClick={more}>
         <svg width="16" height="16" viewBox="0 0 16 16" aria-hidden fill="currentColor">
           <circle cx="3.5" cy="8" r="1.3" />
@@ -166,7 +255,7 @@ export function HudRight({ zoomNow, zoomTo100, onLocalIcon = true }: { zoomNow()
       </button>
       {/* open, the council stands in this corner itself, its own button at its foot: this one steps out of its way */}
       {!councilBoard && (
-        <button type="button" className={`hud-round hud-council f-glass${councilBoard ? " is-on" : ""}`} onClick={() => toggleCouncil({ kind: "board" })} aria-pressed={councilBoard} aria-label="Council" data-tip={onLocal ? "Council: this grid's agents. The grid is read from this computer, where its sessions run" : "Council: this grid's agents. Talk to them, ask all of them at once, add more"} data-council-open>
+        <button type="button" className={`hud-round hud-council f-glass${councilBoard ? " is-on" : ""}`} onClick={() => toggleCouncil({ kind: "board" })} aria-pressed={councilBoard} aria-label="Council" data-tip={shared ? "View this grid’s shared council" : onLocal ? "Council: this grid's agents. The grid is read from this computer, where its sessions run" : "Council: this grid's agents. Talk to them, ask all of them at once, add more"} data-council-open>
           <CouncilGlyph />
           {seats.length > 0 && (
             <span className="hud-council-n" aria-hidden>

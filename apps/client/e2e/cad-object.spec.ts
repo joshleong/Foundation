@@ -2,7 +2,7 @@
  * The CAD object (2026-12-11, Josh: "Cad object footer needs serious design help … implement the great 3D gizmos we
  * have in vision … slicing, and drawing notes"): on a STEP and an STL card of a grid, as a person uses it.
  *
- *  - its tray: facts as whole pills and tools as icons at 260, 400 and 560 px, nothing cut off, one height
+ *  - a single tool row below the viewer at 260, 400 and 560 px, with the part’s facts in the viewer
  *  - the axis gizmo: a press looks from that side, iso, perspective or parallel, fit, and stand it up; a drag turns
  *  - the cut: across an axis, moved, flipped, off; the part's picture changes with each
  *  - drawn on: a stroke and words, on the board, seen by someone else there, taken back with undo, rubbed out, and
@@ -50,24 +50,22 @@ async function point(p: Page, id: string) {
   await expect(card(p, id).locator(".file-tray")).toBeVisible();
   await settle(p, 350);
 }
-/** every line of the tray holds what it shows: no word or button past its edge */
+/** A single line inside the frame, including the picker, pen and cut controls. */
 const cutOff = (c: Locator) =>
   c.locator(".file-tray").evaluate((tray) => {
     const r = tray.getBoundingClientRect();
-    return [...tray.querySelectorAll<HTMLElement>(".tray-pill, .tray-tool, .tray-seg, .tray-slide, .tray-read, .tray-inks")].flatMap((el) => {
+    return [...tray.querySelectorAll<HTMLElement>(".tray-tool, .tray-seg, .tray-slide, .tray-read, .tray-inks, .cad-papers, .cad-paper-compact")].flatMap((el) => {
       const b = el.getBoundingClientRect();
-      const line = el.closest(".tray-line")!.getBoundingClientRect();
-      // a fact that wrapped to the hidden second line is absent, which is allowed
-      if (!b.width || b.top >= line.bottom - 1) return [];
-      return b.left < r.left - 0.5 || b.right > r.right + 0.5 || el.scrollWidth > el.clientWidth + 1 ? [el.textContent || el.getAttribute("aria-label") || el.className] : [];
+      if (!b.width) return [];
+      const offCentre = Math.abs(b.top + b.height / 2 - r.top - r.height / 2) > 1;
+      return offCentre || b.left < r.left - 0.5 || b.right > r.right + 0.5 || el.scrollWidth > el.clientWidth + 1 ? [el.textContent || el.getAttribute("aria-label") || el.className] : [];
     });
   });
 
-/** a card with its bar above and its tray under it, which hang outside its box */
+/** Keep a little space for the card's shadow. */
 async function shoot(c: Locator, path: string) {
   const b = (await c.locator(".frame-card").first().boundingBox())!;
-  const k = await c.locator(".frame-card").first().evaluate((el) => el.getBoundingClientRect().width / (el as HTMLElement).offsetWidth);
-  await c.page().screenshot({ path, clip: { x: Math.max(0, b.x - 16), y: Math.max(0, b.y - 48 * k), width: b.width + 32, height: b.height + (48 + 92) * k } });
+  await c.page().screenshot({ path, clip: { x: Math.max(0, b.x - 16), y: Math.max(0, b.y - 16), width: b.width + 32, height: b.height + 32 } });
 }
 
 let ada: Page;
@@ -99,7 +97,7 @@ test.afterAll(async () => {
   await ctx?.close();
 });
 
-test("cad object · the tray: facts are whole pills, tools are icons, one height at every width", async () => {
+test("cad object · facts in the viewer and one row of tools inside the card at every width", async () => {
   test.setTimeout(150_000);
   await frameCard(ada, step);
   // OpenCascade is a ~10 MB WebAssembly module: give the first read time
@@ -114,14 +112,35 @@ test("cad object · the tray: facts are whole pills, tools are icons, one height
     await frameCard(ada, step);
     await point(ada, step);
     const c = card(ada, step);
-    await expect(c.locator('[data-tray-fact="kind"]')).toHaveText("STEP");
-    await expect(c.locator('[data-tray-fact="size"]')).toHaveText(/^[\d.,]+ × [\d.,]+ × [\d.,]+mm$/);
+    const viewer = c.locator(".cad-stage");
+    await expect(viewer.locator('[data-tray-fact="kind"]')).toHaveText("STEP");
+    await expect(viewer.locator('[data-tray-fact="size"]')).toHaveText(/^[\d.,]+ × [\d.,]+ × [\d.,]+mm$/);
+    await expect(viewer.locator('[data-tray-fact="triangles"]')).toBeVisible();
+    await expect(c.locator(".frame-tray [data-tray-fact]")).toHaveCount(0);
+    await expect(c.locator(".frame-tray .tray-line")).toHaveCount(1);
     expect(await cutOff(c), `cut off at ${w}`).toEqual([]);
     const scale = await c.locator(".frame-card").evaluate((el) => el.getBoundingClientRect().width / (el as HTMLElement).offsetWidth);
-    expect(Math.abs((await c.locator(".frame-tray").boundingBox())!.height - 76 * scale)).toBeLessThan(1.5);
+    const face = (await c.locator(".frame-card").boundingBox())!;
+    const tray = (await c.locator(".frame-tray").boundingBox())!;
+    expect(Math.abs(tray.height - 40 * scale)).toBeLessThan(1.5);
+    expect(Math.abs(face.y + face.height - tray.y - tray.height)).toBeLessThan(2 * scale);
+    const paper = c.locator(".cad-papers:visible, .cad-paper-compact:visible");
+    const paperBox = (await paper.boundingBox())!;
+    expect(Math.abs(tray.x + tray.width - paperBox.x - paperBox.width - 24 * scale)).toBeLessThan(1.5);
+    expect(await paper.locator("input, select").last().evaluate(control => {
+      const box = control.getBoundingClientRect();
+      return document.elementFromPoint(box.x + box.width / 2, box.y + box.height / 2) === control;
+    })).toBe(true);
+    if (w === 260) {
+      const picker = paper.getByRole("combobox");
+      await picker.selectOption("blue");
+      await expect(c.locator(".frame-anchor")).toHaveAttribute("data-cad-paper", "blue");
+      await picker.selectOption("device");
+    }
     for (const act of ["cut", "note"]) {
-      await c.locator(`.tray-top [data-cad-act="${act}"]`).click();
+      await c.locator(`[data-cad-act="${act}"]`).click();
       await settle(ada, 200);
+      await expect(c.locator(".frame-tray .tray-line")).toHaveCount(1);
       expect(await cutOff(c), `${act} cut off at ${w}`).toEqual([]);
       await shoot(c, `${SHOTS}/tray-${w}-${act}-night.png`);
       await c.locator(`[data-cad-act="${act}-off"]`).click();
@@ -186,7 +205,7 @@ test("cad object · the cut: across an axis, moved, the other side, open or soli
   await point(ada, step);
   const c = card(ada, step);
   const whole = await stillOf(c);
-  await c.locator('.tray-top [data-cad-act="cut"]').click();
+  await c.locator('[data-cad-act="cut"]').click();
   const line = c.locator("[data-cad-cut]");
   await expect(line).toBeVisible();
   await line.getByRole("radio", { name: "X" }).click();
@@ -221,7 +240,7 @@ test("cad object · drawn on: a stroke and words on the board, seen by others, t
   const c = card(ada, block);
   await c.locator('[data-cad-view="iso"]').click();
   await settle(ada, 600);
-  await c.locator('.tray-top [data-cad-act="note"]').click();
+  await c.locator('[data-cad-act="note"]').click();
   await expect(c.locator("[data-cad-pen]")).toBeVisible();
   const b = (await c.locator(".cad-stage").boundingBox())!;
   const at = (x: number, y: number) => [b.x + b.width * x, b.y + b.height * y] as const;
@@ -317,7 +336,7 @@ test("cad object · a drawn note is picked and moved, across and in depth, laid 
   const c = card(p, block);
   await c.locator('[data-cad-view="iso"]').click();
   await settle(p, 600);
-  await c.locator('.tray-top [data-cad-act="note"], .tray-top [data-cad-act="note"]').first().click();
+  await c.locator('[data-cad-act="note"]').click();
   const b = (await c.locator(".cad-stage").boundingBox())!;
   const at = (x: number, y: number) => [b.x + b.width * x, b.y + b.height * y] as const;
   const before = (await notesOn(p, block)).length;
@@ -389,7 +408,7 @@ test("cad object · full screen has the gizmo, the cut and the pen too", async (
   await expect(c.locator("[data-cad-specs]")).toContainText("Triangles");
   await expect(c.locator("[data-cad-specs]")).toContainText("80 mm");
   await settle(ada, 800);
-  await c.locator('.cad-dock .tray-top [data-cad-act="cut"]').click();
+  await c.locator('.cad-dock [data-cad-act="cut"]').click();
   await settle(ada, 700);
   const was = (await viewOf(ada, step))!.cam.zoom;
   await c.locator(".cad-stage").hover();
@@ -399,6 +418,78 @@ test("cad object · full screen has the gizmo, the cut and the pen too", async (
   await ada.screenshot({ path: `${SHOTS}/full-screen-cut-night.png` });
   await c.locator('.cad-dock [data-cad-act="cut-off"]').click();
   await ada.evaluate(() => document.exitFullscreen());
+});
+
+test("cad object · the paper stays on this device and the bars fade without moving the part", async ({}, info) => {
+  await frameCard(ada, block);
+  const c = card(ada, block);
+  const anchor = c.locator(".frame-anchor");
+  const size = () => c.locator(".cad-stage").evaluate(el => [el.clientWidth, el.clientHeight]);
+  await expect(c.locator(".cad-stage img")).toHaveCount(1);
+  await ada.mouse.move(10, 10);
+  await expect(c.locator(".frame-tray")).toHaveCSS("opacity", "0");
+  const atRest = await size();
+  const view = await viewOf(ada, block);
+  const snapshot = () => ada.evaluate(id => (window as unknown as Win).__foundation.getState().panels[id], block);
+  const original = await snapshot();
+  await point(ada, block);
+  for (const bar of [".frame-header", ".frame-tray"]) {
+    await expect(c.locator(bar)).toHaveCSS("opacity", "1");
+    await expect(c.locator(bar)).toHaveCSS("transition-property", "opacity, visibility");
+    await expect(c.locator(bar)).toHaveCSS("transition-duration", "0.28s, 0s");
+    await expect(c.locator(bar)).toHaveCSS("translate", "none");
+    await expect(c.locator(bar)).toHaveCSS("clip-path", "none");
+  }
+  const picker = c.getByRole("radiogroup", { name: "CAD paper on this device" });
+  const follow = picker.getByRole("radio", { name: "Follow device" });
+  await expect(follow).toBeChecked();
+  await picker.getByRole("radio", { name: "Deep blue" }).check();
+  await expect(anchor).toHaveAttribute("data-cad-paper", "blue");
+  await c.locator(".cad-stage").hover();
+  await shoot(c, info.outputPath("blue.png"));
+  await ada.keyboard.press("ArrowRight");
+  await expect(anchor).toHaveAttribute("data-cad-paper", "yellow");
+  await shoot(c, info.outputPath("yellow.png"));
+  expect(await size()).toEqual(atRest);
+  expect(await viewOf(ada, block)).toEqual(view);
+  expect(await snapshot()).toEqual(original);
+  expect(await cutOff(c)).toEqual([]);
+  // A change in Settings on this device must not overwrite a card's explicit choice.
+  await ada.evaluate(() => localStorage.setItem("foundation.card-paper", "blue"));
+  await ada.reload();
+  await waitLive(ada);
+  await frameCard(ada, block);
+  await expect(anchor).toHaveAttribute("data-cad-paper", "yellow");
+  await ada.mouse.move(10, 10);
+  await expect(c.locator(".frame-tray")).toHaveCSS("opacity", "0");
+  await shoot(c, info.outputPath("yellow-rest.png"));
+  await ada.emulateMedia({ reducedMotion: "reduce" });
+  await point(ada, block);
+  await expect(c.locator(".frame-tray")).toHaveCSS("transition-property", "none");
+  await c.locator(".frame-header .fs-open").click();
+  await expect(c.locator(".cad-dock .cad-papers")).toBeVisible();
+  await picker.getByRole("radio", { name: "Grey" }).check();
+  await expect(anchor).toHaveAttribute("data-cad-paper", "grey");
+  await ada.evaluate(() => document.exitFullscreen());
+  await ada.emulateMedia({ reducedMotion: "no-preference" });
+  await ada.reload();
+  await waitLive(ada);
+  await frameCard(ada, block);
+  await point(ada, block);
+  await expect(anchor).toHaveAttribute("data-cad-paper", "grey");
+  await expect(picker.getByRole("radio", { name: "Grey" })).toBeChecked();
+  await follow.check();
+  await expect(anchor).toHaveAttribute("data-cad-paper", "blue");
+  // Another window changes the device preference. This card follows it again.
+  const other = await ctx.newPage();
+  try {
+    await other.goto("/foundation.svg");
+    await other.evaluate(() => localStorage.removeItem("foundation.card-paper"));
+    await expect(anchor).toHaveAttribute("data-cad-paper", "grey");
+    await expect(follow).toBeChecked();
+  } finally {
+    await other.close();
+  }
 });
 
 for (const scheme of ["light", "dark"] as const) {
@@ -418,7 +509,7 @@ for (const scheme of ["light", "dark"] as const) {
       await cell.scrollIntoViewIfNeeded();
       expect(await cutOff(cell)).toEqual([]);
       await settle(p, 200);
-      // the card with its bar and tray out, and what it says under it
+      // the card and its caption
       const a = (await cell.locator(".frame-anchor").boundingBox())!;
       const box = (await cell.boundingBox())!;
       const x = Math.max(0, a.x - 52), y = Math.max(0, a.y - 52);

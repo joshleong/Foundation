@@ -6,7 +6,7 @@
  * a list (a column's rows, an array on a port) is taken whole by a function.
  */
 
-import { FormulaError, type AstNode, type CellRef, type CellValue, type NameRef, type RangeRef } from "./formula.ts";
+import { FormulaError, colToName, type AstNode, type CellRef, type CellValue, type NameRef, type RangeRef } from "./formula.ts";
 
 /** what a name gives: one value, or a list (a column's rows, an array on a port) */
 export type NameValue = CellValue | CellValue[];
@@ -20,6 +20,8 @@ export interface EvalContext {
   getName?(ref: NameRef): NameValue;
   /** the clock, so TODAY and NOW can be tested */
   now?(): Date;
+  /** the cell the formula is in, for ROW() and COLUMN() */
+  here?: { col: number; row: number };
 }
 
 function toNum(v: CellValue): number {
@@ -814,6 +816,40 @@ export const MORE_FUNCTIONS: Record<string, { fn: Fn; args: string; about: strin
     },
     args: "range",
     about: "How many columns",
+  },
+  ROW: {
+    fn: (a, c) => {
+      if (a[0]?.kind === "ref") return a[0].ref.row + 1;
+      if (a[0]?.kind === "range") return a[0].range.r0 + 1;
+      if (a.length || !c.here) throw new FormulaError("#VALUE");
+      return c.here.row + 1;
+    },
+    args: "cell (optional)",
+    about: "The row's number: of the cell named, else of this cell",
+  },
+  COLUMN: {
+    fn: (a, c) => {
+      if (a[0]?.kind === "ref") return a[0].ref.col + 1;
+      if (a[0]?.kind === "range") return a[0].range.c0 + 1;
+      if (a.length || !c.here) throw new FormulaError("#VALUE");
+      return c.here.col + 1;
+    },
+    args: "cell (optional)",
+    about: "The column's number (A is 1): of the cell named, else of this cell",
+  },
+  ADDRESS: {
+    fn: (a, c) => {
+      const row = Math.floor(num(a, c, 0));
+      const col = Math.floor(num(a, c, 1));
+      if (row < 1 || col < 1) throw new FormulaError("#VALUE");
+      // 1 $A$1 · 2 A$1 · 3 $A1 · 4 A1, as spreadsheets number them
+      const mode = a.length > 2 ? Math.floor(num(a, c, 2)) : 1;
+      if (mode < 1 || mode > 4) throw new FormulaError("#VALUE");
+      const name = colToName(col - 1);
+      return `${mode === 1 || mode === 3 ? "$" : ""}${name}${mode <= 2 ? "$" : ""}${row}`;
+    },
+    args: "row, column, kind (1 $A$1 … 4 A1)",
+    about: "A cell's address as text",
   },
   N: { fn: (a, c) => numeric(one(a, c)) ?? (one(a, c) === true ? 1 : 0), args: "value", about: "It as a number, else 0" },
 

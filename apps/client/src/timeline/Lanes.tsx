@@ -7,11 +7,12 @@
 
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { onLook } from "@foundation/ui";
-import { TIMELINE_LANE_NAMES, type TimelineEvent } from "@foundation/protocol";
+import { TIMELINE_LANE_NAMES, type TimelineEvent, type TimelineLane } from "@foundation/protocol";
 import { getState, requestSnap } from "../state/store";
-import { densityLevels, faceOverlays, hitMark, hitOverlay, layoutLanes, madeGlyph, madeOverlays, marksOf, stepEvent, stepMs, tOf, tickLabel, ticks, whenWords, xOf, type Overlay } from "./logic";
+import { chipOverlays, densityLevels, faceOverlays, hitMark, hitOverlay, layoutLanes, madeGlyph, madeOverlays, marksOf, messageSource, stepEvent, stepMs, tOf, tickLabel, ticks, whenWords, xOf, type Overlay } from "./logic";
+import { CameraGlyph } from "../shell/glyphs";
 import { usePlayhead, type Playhead, type Timeline } from "./model";
-import { MadeChip, TlFace } from "./Who";
+import { LaneIcon, MadeChip, MadeDrawing, TlFace } from "./Who";
 
 /** frame what a mark names: its card if it's still here, else its section */
 export function frameEvent(e: TimelineEvent) {
@@ -26,10 +27,9 @@ interface Marker {
   head: Playhead;
 }
 
-/** the faces and made-chips over the lanes: 18 px in a 22 px lane */
-const FACE = 18;
+const FACE = 24;
 
-export function Lanes({ tl, rows = 0, names = true, axis = true, seek, markers = [], label, onPick }: { onPick?: (e: TimelineEvent) => void; tl: Timeline; rows?: 0 | 1 | 2; names?: boolean; axis?: boolean; seek: (t: number | null) => void; markers?: Marker[]; label: string }) {
+export function Lanes({ tl, rows = 0, names = true, axis = true, seek, markers = [], label, onPick, onLane, filter, onToggle }: { onToggle?: () => void; onLane?: (lane: TimelineLane) => void; filter?: string; onPick?: (e: TimelineEvent) => void; tl: Timeline; rows?: 0 | 1 | 2; names?: boolean; axis?: boolean; seek: (t: number | null) => void; markers?: Marker[]; label: string }) {
   const track = useRef<HTMLDivElement>(null);
   const canvas = useRef<HTMLCanvasElement>(null);
   const line = useRef<HTMLDivElement>(null);
@@ -39,10 +39,15 @@ export function Lanes({ tl, rows = 0, names = true, axis = true, seek, markers =
   const events = useMemo(() => tl.slice?.events ?? [], [tl.slice]);
   // the band draws who and what over its lanes; a section's condensed rows keep to marks
   const faces = !rows;
-  const layout = useMemo(() => layoutLanes(events, rows ? { rows, row: 10, line: 10, gap: 2 } : { row: 14, tall: FACE + 4, line: 5, gap: 4 }), [events, rows]);
+  const layout = useMemo(() => layoutLanes(events, rows ? { rows, row: 10, line: 10, gap: 2 }
+    : { row: 24, tall: FACE + 4, gap: 4, hideEmpty: !!filter || !!tl.huddlesOnly }), [events, rows, filter, tl.huddlesOnly]);
   const { from, to } = tl;
   const marks = useMemo(() => marksOf(events, layout.lanes, from, to, w, to), [events, layout, from, to, w]);
-  const over = useMemo(() => (faces && w ? [...faceOverlays(marks, FACE), ...madeOverlays(marks, w, FACE)] : []), [faces, marks, w]);
+  const over = useMemo(() => faces && w >= FACE ? [
+    ...faceOverlays(marks, FACE, 3, w), ...madeOverlays(marks, w, FACE),
+    ...chipOverlays(marks, "chat", w), ...chipOverlays(marks, "notes", w),
+  ] : [], [faces, marks, w]);
+  useEffect(() => setHover(null), [marks]);
   const start = tl.slice?.start ?? null;
   const begins = start !== null && start > from ? xOf(start, from, to, w) : null;
 
@@ -120,8 +125,9 @@ export function Lanes({ tl, rows = 0, names = true, axis = true, seek, markers =
     // a made card's tick is under its chip, an instant's mark under its face: the chip or face stands for it
     const spans = new Set(marks.filter((m) => m.x1 > m.x0 + 2).map((m) => m.id));
     const chipped = new Set(over.filter((o) => o.kind === "made" || !spans.has(o.event.id)).map((o) => o.event.id));
+    const noteIcons = over.some(o => o.lane === "notes");
     for (const m of marks) {
-      if (chipped.has(m.id)) continue;
+      if (chipped.has(m.id) || (noteIcons && m.lane === "notes")) continue;
       const color = m.tone === "agent" ? agent : m.tone === "person" ? resolve(m.color || pulse) : m.tone === "dim" ? dim : ink;
       const y = m.y;
       const h2 = m.h;
@@ -233,7 +239,7 @@ export function Lanes({ tl, rows = 0, names = true, axis = true, seek, markers =
     const o = hitOverlay(over, at.x, y);
     const m = o ? null : hitMark(marks, at.x, y);
     const id = o?.key ?? m?.id ?? null;
-    setHover((h) => (h?.id === id ? h : o ? { id: o.key, e: o.event, x: o.x, y: o.y + o.size + 4, hidden: o.hidden } : m ? { id: m.id, e: m.event, x: m.x0, y: m.y + m.h + 4, hidden: 0 } : null));
+    setHover((h) => (h?.id === id ? h : o ? { id: o.key, e: o.event, x: o.x + o.size / 2, y: o.y, hidden: o.hidden } : m ? { id: m.id, e: m.event, x: m.x0, y: m.y, hidden: 0 } : null));
   };
   const onKey = (e: React.KeyboardEvent) => {
     const span = to - from;
@@ -249,7 +255,8 @@ export function Lanes({ tl, rows = 0, names = true, axis = true, seek, markers =
     else if (e.key === " ") {
       e.preventDefault();
       e.stopPropagation();
-      tl.head.toggle();
+      if (onToggle) onToggle();
+      else tl.head.toggle();
       return;
     } else return;
     e.preventDefault();
@@ -263,11 +270,14 @@ export function Lanes({ tl, rows = 0, names = true, axis = true, seek, markers =
   return (
     <div className={`tl-lanes${names ? " has-names" : ""}${rows ? ` is-rows-${rows}` : ""}`} data-tl-lanes={tl.key}>
       {names && (
-        <div className="tl-names" style={{ height: layout.height }} aria-hidden>
-          {layout.lanes.map((l) => (
-            <span key={l.lane} className={`tl-name${l.empty ? " is-empty" : ""}`} style={{ top: l.y, height: l.empty ? undefined : l.h }}>
-              {l.empty ? null : TIMELINE_LANE_NAMES[l.lane]}
-            </span>
+        <div className="tl-legend" style={{ height: layout.height }} role="group" aria-label="Timeline lanes">
+          {layout.lanes.map(({ lane, y, h, empty }) => !empty && (
+            <button type="button" key={lane} className={`tl-name is-${lane}`} style={{ top: y, height: h }}
+              onClick={() => onLane?.(lane)} aria-label={TIMELINE_LANE_NAMES[lane]} aria-pressed={filter === lane}
+              data-tip={filter === lane ? "Show all activity" : `Show only ${TIMELINE_LANE_NAMES[lane]}`}>
+              <LaneIcon lane={lane} />
+              <span className="tl-name-words">{TIMELINE_LANE_NAMES[lane]}</span>
+            </button>
           ))}
         </div>
       )}
@@ -307,14 +317,14 @@ export function Lanes({ tl, rows = 0, names = true, axis = true, seek, markers =
             <span className="tl-playhead-knob" />
           </div>
           {hover && (
-            <div className={`tl-tip${hover.x > w - 260 ? " is-left" : ""}`} style={{ transform: `translateX(${hover.x}px)`, top: hover.y }} role="tooltip" data-tl-tip>
+            <div className="tl-tip" style={{ left: Math.max(0, Math.min(hover.x - 140, w - 280)), bottom: layout.height - hover.y + 6 }} role="tooltip" data-tl-tip>
               <TipBody e={hover.e} hidden={hover.hidden} />
             </div>
           )}
         </div>
         {axis && (
           <div className="tl-axis" aria-hidden>
-            {tk.map((k) => (
+            {tk.filter(k => k.x < w - 48).map((k) => (
               <span key={k.t} className={`tl-tick${k.day ? " is-day" : ""}`} style={{ transform: `translateX(${k.x}px)` }}>
                 {tickLabel(k.t, from, to)}
               </span>
@@ -328,18 +338,18 @@ export function Lanes({ tl, rows = 0, names = true, axis = true, seek, markers =
 
 /** the roll-over: who (their face), what, the words, what's held back, when; a card that was made, drawn bigger with its name */
 function TipBody({ e, hidden = 0 }: { e: TimelineEvent; hidden?: number }) {
-  const body = typeof e.data?.body === "string" ? (e.data.body as string) : null;
+  const body = !e.withheld && typeof e.data?.body === "string" ? e.data.body : null;
   const name = typeof e.data?.name === "string" && e.data.name ? (e.data.name as string) : null;
   return (
     <>
       {e.kind === "card.add" && (
         <span className="tl-tip-made">
-          <MadeChip e={e} glyph={madeGlyph(e.data?.card, e.data?.name)} size={36} />
+          <MadeChip e={e} glyph={madeGlyph(e.data?.card, e.data?.name)} size={48} />
           <span className="tl-tip-made-name">{name ?? "Untitled"}</span>
         </span>
       )}
       <span className="tl-tip-who">
-        {e.actor.kind !== "system" && <TlFace actor={e.actor} size={20} />}
+        {e.actor.kind !== "system" && <TlFace actor={e.actor} size={28} />}
         <span className="tl-tip-head">
           <b className={e.actor.kind === "agent" ? "is-agent" : undefined}>{e.actor.name}</b> {e.text}
         </span>
@@ -372,7 +382,13 @@ function Overlays({ items, tl }: { items: Overlay[]; tl: Timeline }) {
           data-tl-face={o.kind === "face" ? o.event.actor.kind : undefined}
           data-tl-made={o.kind === "made" ? (o.event.object ?? o.event.id) : undefined}
         >
-          {o.kind === "face" ? <TlFace actor={o.event.actor} size={o.size} /> : <MadeChip e={o.event} glyph={o.glyph!} size={o.size} />}
+          {o.kind === "face" ? <TlFace actor={o.event.actor} size={o.size} />
+            : o.kind === "made" ? <MadeChip e={o.event} glyph={o.glyph!} size={o.size} />
+            : <span className={`tl-symbol${o.event.actor.kind === "agent" ? " is-agent" : ""}`} style={{ width: o.label?.width ?? o.size, height: o.size }}>
+                {o.label ? <span className="tl-symbol-name">{o.label.name}</span>
+                  : o.event.kind === "huddle" ? <CameraGlyph size={15} />
+                  : messageSource(o.event)?.name.startsWith("#") ? "#" : <MadeDrawing glyph={o.glyph!} size={16} />}
+              </span>}
         </span>
       ))}
     </div>

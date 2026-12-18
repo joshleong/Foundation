@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-clipboard-window"
+description = "Enables the clipboard_window command without any pre-configured scope."
+commands.allow = ["clipboard_window"]
+
+[[permission]]
+identifier = "deny-clipboard-window"
+description = "Denies the clipboard_window command without any pre-configured scope."
+commands.deny = ["clipboard_window"]

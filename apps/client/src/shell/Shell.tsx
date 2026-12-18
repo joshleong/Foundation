@@ -37,14 +37,16 @@ import { toggleTalk } from "./Talk";
 import { Present } from "./Present";
 import { RepoDrawer } from "./RepoDrawer";
 import { TeamSectionHost } from "../panels/TeamSectionLive";
-import { HuddlePip } from "./HuddlePip";
-import { UploadTray } from "./UploadTray";
+import { HuddleSound, HuddleTray } from "./HuddleTray";
+import { usePasteIntake } from "./UploadTray";
 import { SidePane, isSystemGrid } from "./SidePane";
+import { useFullGridServer } from "../lib/capabilities";
 import { PlanTellLine } from "../panels/PlanCardView";
 import { Today } from "../today/Today";
 import { SettingsSpace, SETTINGS_GRIDS } from "../settings/SettingsSpace";
 import { ChatForm } from "../chat/ChatForm";
 import { goGrid, placeOf } from "../lib/place";
+import { shareGridOffset } from "../lib/gridOffset";
 import { isPageKind, loadGrids, useGrids, type SpaceKind } from "../lib/grids";
 import { setTheme } from "@foundation/ui";
 import { AppCanvas } from "./AppCanvas";
@@ -89,6 +91,7 @@ const lastGrid = () => new URLSearchParams(window.location.search).get("board") 
 
 export function Shell({ user, route, titleActive = true }: { user: UserInfo; route: string; titleActive?: boolean }) {
   const ui = useUi();
+  const full = useFullGridServer();
   const place = useMemo(() => placeOf(route), [route]);
   /** Settings' Plan and Design language are grids of Foundation's own: on those tabs the grid is what shows */
   const systemGrid = place.kind === "settings" ? (SETTINGS_GRIDS[place.tab] ?? null) : null;
@@ -118,12 +121,35 @@ export function Shell({ user, route, titleActive = true }: { user: UserInfo; rou
     };
   }, [user]); // eslint-disable-line react-hooks/exhaustive-deps
 
+  // Other clients don't send this window a foundation:boards event. Catch up on
+  // return, and while Today is visible, without switching the open board.
+  const onToday = TODAY_LIVE && place.kind === "today";
   useEffect(() => {
-    const load = () => void loadGrids();
+    if (!board?.boardId) return;
+    let timer: number | undefined;
+    const load = () => {
+      clearTimeout(timer);
+      void loadGrids();
+      if (onToday && !document.hidden) timer = window.setTimeout(load, 30_000);
+    };
+    const resume = () => {
+      clearTimeout(timer);
+      // Bringing a window forward can fire both visibilitychange and focus.
+      if (!document.hidden) timer = window.setTimeout(load, 150);
+    };
     load();
     window.addEventListener("foundation:boards", load);
-    return () => window.removeEventListener("foundation:boards", load);
-  }, [board?.boardId]);
+    if (!FLOWFORM) {
+      window.addEventListener("focus", resume);
+      document.addEventListener("visibilitychange", resume);
+    }
+    return () => {
+      clearTimeout(timer);
+      window.removeEventListener("foundation:boards", load);
+      window.removeEventListener("focus", resume);
+      document.removeEventListener("visibilitychange", resume);
+    };
+  }, [board?.boardId, onToday]);
 
   // Settings → Plan / Design language: Foundation's own grid takes the canvas (the server makes it the first
   // time), and the grid that was open comes back when the tab is left. It gets no tab and isn't remembered.
@@ -187,9 +213,9 @@ export function Shell({ user, route, titleActive = true }: { user: UserInfo; rou
   }, [board?.boardId]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const switchBoard = (id: string) => {
-    // a grid note open full size belongs to its own grid
-    if (getUi().noteOpen && getUi().noteOpen!.board !== id) setUi({ noteOpen: null });
-    if (getUi().tableOpen && getUi().tableOpen!.board !== id) setUi({ tableOpen: null });
+    // picking a grid shows the grid (2026-12-15, Josh: "when I select a grid again it doesn't go away"): a note or
+    // sheet open full size over it closes, its own grid included. openGridNote and openSheet open theirs after this
+    if (getUi().noteOpen || getUi().tableOpen) setUi({ noteOpen: null, tableOpen: null });
     goGrid();
     localStorage.setItem("foundation-board", id);
     const url = new URL(window.location.href);
@@ -238,7 +264,7 @@ export function Shell({ user, route, titleActive = true }: { user: UserInfo; rou
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       // the caret is in a machine's shell or desktop: every key is the machine's (lib/keysHeld.ts)
-      if (holdsKeys(e.target)) return;
+      if (holdsKeys(e.target) || getUi().voice) return;
       const mod = e.metaKey || e.ctrlKey;
       // in a text box, ⌘I and ⌘U are italic and underline, as in any word processor (a note's markdown too: ⌘I wraps *)
       const writing = !!(e.target as HTMLElement | null)?.closest?.(".rich-text, .chat-compose, .cm-editor");
@@ -294,12 +320,16 @@ export function Shell({ user, route, titleActive = true }: { user: UserInfo; rou
   // copy, cut and paste of cards (lib/cardClipboard.ts)
   useEffect(() => installCardClipboard(() => placeOf(window.location.hash).kind === "grid"), []);
 
+  usePasteIntake();
+
   // clicking anywhere else releases the card in use
   useEffect(() => {
     if (!ui.engaged) return;
     const off = (e: PointerEvent) => {
       // a ⌘/Ctrl press on another card moves the use there (lib/cardUse.ts); full screen keeps it
       if (modHeld(e) || fullscreenCard()) return;
+      // A note's pickers and menu open outside its slot. Keep its editor through the click.
+      if (ui.engaged && getState().notes[ui.engaged] && e.target instanceof Element && e.target.closest(".rich-emoji, .rich-kinds, .context-menu, .menu-backdrop")) return;
       if (cardOf(e.target) !== ui.engaged) setUi({ engaged: null });
     };
     window.addEventListener("pointerdown", off, true);
@@ -310,6 +340,9 @@ export function Shell({ user, route, titleActive = true }: { user: UserInfo; rou
   const space = boards.find((b) => b.id === current) ?? null;
   // away from the grids (Today, a Settings page), no grid is "the open one": its tab isn't current and its tools rest
   const onGrid = place.kind === "grid";
+  useEffect(() => {
+    if (!onGrid && board && !FLOWFORM) shareGridOffset(board, null);
+  }, [onGrid, board]);
   const away = !onGrid && !systemGrid;
   // ChatForm keeps the side menu as a rail of icons (state/ui.ts isRail): the floor is told before it paints
   const inChat = place.kind === "chat";
@@ -341,7 +374,11 @@ export function Shell({ user, route, titleActive = true }: { user: UserInfo; rou
   const MainWrap = place.kind === "today" ? "div" : "main";
 
   return (
-    <div className={`app shell is-place-${place.kind}${away ? " is-away" : ""}${isPageKind(space?.kind) ? " is-page-space" : ""}${ui.presenting ? " presenting" : ""}`} onContextMenu={(e) => e.preventDefault()}>
+    <div
+      className={`app shell is-place-${place.kind}${away ? " is-away" : ""}${isPageKind(space?.kind) ? " is-page-space" : ""}${ui.presenting ? " presenting" : ""}`}
+      style={onGrid ? { ["--grid-foot" as string]: `${ui.timelineH + Math.max(76, ui.councilH)}px` } : undefined}
+      onContextMenu={(e) => e.preventDefault()}
+    >
       {!ui.presenting && (
         <a
           href="#main-content"
@@ -396,12 +433,13 @@ export function Shell({ user, route, titleActive = true }: { user: UserInfo; rou
       {onGrid && <ImageViewLayer />}
       <ContextMenuView />
       <CommandBar />
-      <PlanTellLine />
+      {full && <PlanTellLine />}
       <Present />
       <RepoDrawer />
-      <HuddlePip />
+      {/* the call: its sound wherever you are; its tray grows out of the grid's bottom bar (GridViewport), else here */}
+      <HuddleSound />
+      <HuddleTray docked={false} gridShows={onGrid || !!systemGrid} />
       <TeamSectionHost />
-      <UploadTray />
       <Toast />
       <PingHost />
       <ShareHost me={user} />

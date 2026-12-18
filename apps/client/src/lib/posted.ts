@@ -4,8 +4,8 @@
  * and asks the server to put an agent on a place or take one off.
  */
 
-import { useSyncExternalStore } from "react";
-import { GRID_PLACE, boardMaps, type CouncilRole, type PostedAgent } from "@foundation/protocol";
+import { useCallback, useSyncExternalStore } from "react";
+import { GRID_PLACE, boardMaps, uid, type CouncilRole, type PostedAgent } from "@foundation/protocol";
 import { api } from "./api";
 import { activeBoard, onBoardChange } from "../sync/board";
 
@@ -68,13 +68,21 @@ export function usePosted(): Posted {
   return useSyncExternalStore(subscribe, () => now);
 }
 
+/** An empty map before the first sync is not evidence that the roster is empty. */
+export function useCouncilNotice() {
+  const board = useSyncExternalStore(onBoardChange, activeBoard);
+  const listen = useCallback((fn: () => void) => board?.subscribe(fn) ?? (() => {}), [board]);
+  const status = useSyncExternalStore(listen, () => board?.status);
+  return status === "live" ? undefined : status === "offline" ? "Reconnect to check the Council." : "Loading Council…";
+}
+
 /** seat an agent on a council: a new seat each time (the same agent can sit twice), with its own name; the seat comes back.
  * `model`: a Claude on the API (claude-api, claude-fed) may run a model of its own; without one it follows the default */
-export async function postAgent(place: string, agent: string, model?: string, as: { role?: CouncilRole; alias?: string } = {}): Promise<PostedAgent | null> {
+export async function postAgent(place: string, agent: string, model?: string, as: { role?: CouncilRole; alias?: string; request_id?: string } = {}): Promise<PostedAgent | null> {
   const board = activeBoard()?.boardId;
   if (!board) return null;
   const alias = as.alias?.trim();
-  const r = await api<{ agents: PostedAgent[]; seat: PostedAgent }>(`/api/boards/${encodeURIComponent(board)}/agents`, { method: "POST", json: { place, agent, ...(model ? { model } : {}), ...(as.role ? { role: as.role } : {}), ...(alias ? { alias } : {}) } });
+  const r = await api<{ agents: PostedAgent[]; seat: PostedAgent }>(`/api/boards/${encodeURIComponent(board)}/agents`, { method: "POST", json: { place, agent, request_id: as.request_id ?? uid("seat"), ...(model ? { model } : {}), ...(as.role ? { role: as.role } : {}), ...(alias ? { alias } : {}) } });
   return r.seat ?? null;
 }
 
@@ -82,5 +90,5 @@ export async function postAgent(place: string, agent: string, model?: string, as
 export async function unpostAgent(place: string, seatOrKey: string) {
   const board = activeBoard()?.boardId;
   if (!board) return;
-  await api(`/api/boards/${encodeURIComponent(board)}/agents/remove`, { method: "POST", json: { place, agent: seatOrKey } });
+  await api(`/api/boards/${encodeURIComponent(board)}/agents/remove`, { method: "POST", json: { place, agent: seatOrKey, request_id: uid("remove"), confirm: true } });
 }

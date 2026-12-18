@@ -160,7 +160,7 @@ async function sendVoice(channel: RTCDataChannel, id: string) {
 
 export function MeetingDoor() {
   const room = useJoinedRoom();
-  return CHAT_REMOTE && room && room.board !== "chat" ? <Admissions room={room} /> : null;
+  return CHAT_REMOTE && room && room.board !== "chat" && !room.meta.liveOnly ? <Admissions room={room} /> : null;
 }
 
 function Admissions({ room }: { room: HuddleRoom }) {

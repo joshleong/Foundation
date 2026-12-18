@@ -12,34 +12,44 @@ The company brain of Form Industries. It is one shared grid where people, the ap
 
 ## Run it locally
 
-```sh
-npm install
-npm run dev            # server :4410 + client :1430 → open http://localhost:1430
-```
-
-Sign in with **Continue with Google**, the same Google sign-in as the flowform client, through flowform-server (`FLOWFORM_URL`, default https://server.formresearch.ai), or with your name and an allowlisted email (dev login). To configure Slack, BomForm, API credits and more, copy `.env.example` to `.env`; see SPEC §6.
+Install Git and Node.js 22.16 or newer with npm. Older Node 22 releases lack the SQLite full-text search support Foundation needs. From a terminal on the new computer, run
 
 ```sh
-npm test               # server invariants (node:test)
-npm run typecheck      # every workspace
-npm run desktop        # the server + the desktop window (needs Rust; see below)
+git clone --branch main https://github.com/joshleong/Foundation.git
+cd Foundation
+npm ci
+npm run dev
 ```
+
+Open [localhost:1430](http://localhost:1430) and choose **Continue with Google**. The local server listens on port 4410. No `.env` file is required to start. On localhost, **Team chat and video** connects ChatForm separately. Your local grids stay on this computer. To work on an existing shared grid, choose the same Foundation **Server** and sign in with the same account.
+
+Git brings the source and the dependency lockfile. It leaves local grids, uploads, `data/`, desktop profiles, sessions, `.private/` and `.env` on the original machine. Keep that copy until you have verified any local data you need. Sign in to your providers on the new machine. For optional integrations, create a local `.env` from [the example](.env.example) and supply only the settings you need. See [SPEC §6](SPEC.md). Email-only development login is off by default and requires loopback, `FOUNDATION_DEV_LOGIN=1`, a nonempty `FOUNDATION_ALLOWLIST` and Foundation's T3 stopped.
+
+<details>
+<summary>Skip the screenshot archive on a smaller drive</summary>
+
+Use these commands in place of the first two above, then run `npm ci` and `npm run dev`. Keep the commit history for the change log and its tests.
+
+```sh
+git clone --no-checkout --filter=blob:none --single-branch --branch main https://github.com/joshleong/Foundation.git
+cd Foundation
+git sparse-checkout set --no-cone '/*' '!/docs/evidence/'
+git checkout main
+```
+
+Run `git sparse-checkout disable` to download the evidence later.
+
+</details>
+
+In a second terminal at the repository root, run `npm run check` for workspace type checks, tests and the security scan. For browser tests, install Chromium with `npx playwright install chromium` first.
 
 ### On Windows
 
-1. Install **Node 22.16 or newer** (nodejs.org, LTS) and **Git for Windows**. Older Node 22 releases ship a SQLite without full-text search (FTS5), and the server won't start on them.
-2. Clone and run, in PowerShell:
-   ```powershell
-   git clone https://github.com/joshleong/Foundation.git
-   cd Foundation
-   copy .env.example .env
-   npm install
-   npm run dev
-   ```
-   Open http://localhost:1430. Sign in with Google, or with your name and an allowlisted email (`.env` sets `FOUNDATION_ALLOWLIST`). Every ⌘ shortcut is Ctrl on Windows and Linux, and the app labels it that way there.
+1. Use Git for Windows and run the commands above in PowerShell.
+2. Every ⌘ shortcut is Ctrl on Windows and Linux, and the app labels it that way there.
 3. **The desktop window** also needs the Tauri toolchain: **Visual Studio Build Tools** with the *Desktop development with C++* workload, **Rust** from rustup.rs (the default MSVC toolchain), and **WebView2** (already on Windows 10 and 11). Then `npm run desktop`. The first build compiles the Rust side, which takes a few minutes.
    **An installer:** `npm run tauri build` writes `apps/client/src-tauri/target/release/bundle/nsis/Foundation_<version>_x64-setup.exe` (and an `.msi`). The installed app carries its own server and Node (`scripts/desktop-server.mjs` builds them into the installer): the server switch, bottom right, starts it on http://localhost:4410 when you pick **Built in** and press **Start**, with its data in `%APPDATA%\co.normallab.foundation`, so nothing else needs to be installed. **From a checkout** runs a Foundation checkout's server there instead, and a server already answering on :4410 (`npm run dev`) is simply used. It serves its own page from http://localhost:31440, and boards opened before still open when the server is down. To use a hosted server, the sign-in page's **Server** line.
-   **Updates:** an installed Foundation checks `latest.json` on the newest GitHub release a few seconds after it opens, and offers a newer version on a card; it installs only when you press **Update and restart**, and only an installer signed with Foundation's updater key. Releasing (on the machine that holds the key, `~/.tauri/foundation-updater.key`): write `docs/blog/<version>.md`, then `npm run release -- bump <version>`, `npm run release -- build`, push `main` and the tag, and `npm run release -- publish`.
+   **Updates:** an installed Foundation checks `latest.json` on the newest GitHub release a few seconds after it opens, and offers a newer version on a card; it installs only when you press **Update and restart**, and only an installer signed with Foundation's updater key. The [desktop release workflow](.github/workflows/desktop-release.yml) builds signed Windows and Apple silicon releases from main after checks pass. A development checkout needs no signing key.
 4. **The agent** runs on Claude Code: install it with Anthropic's native Windows installer so `claude.exe` is on your PATH (an npm-installed `claude.cmd` can't be started without a shell; point `FOUNDATION_CLAUDE_CLI` at a `claude.exe` instead), or set `ANTHROPIC_API_KEY` for the API runtime.
 
 Vision Code hand-offs look for Vision on macOS paths, and the reverse-engineering job starts `npx` directly, so neither starts on Windows yet (SPEC §7).

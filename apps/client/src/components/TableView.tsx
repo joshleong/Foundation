@@ -7,14 +7,18 @@ import {
   useRef,
   useState,
 } from "react";
+import { usePaperColor } from "../lib/cardPaper";
 import { TableFeed } from "./TableFeed";
+import { CardBar, CardButton, CardDock, CardRemove, CardRestore, isCardControl } from "./CardChrome";
 import { ChannelNubs } from "./ChannelNubs";
 import { CardTrail } from "../shell/TrailMarks";
 import { SheetGlyph } from "../sheets/GridTablesTree";
 import { useWayBack } from "../lib/wayBack";
 import { BackToGrid } from "./BackToGrid";
 import { getUi, setUi, toast } from "../state/ui";
-import { COLUMN_TYPES, columnTypeOf, isTicked, parsePlaceRaw, passesTest, placeRaw, readMarks, type CellMark, type ColumnType } from "@foundation/protocol";
+import { COLUMN_TYPES, columnTypeOf, growToMerges, isTicked, mergeAt, parsePlaceRaw, passesTest, placeRaw, readMarks, readMerges, type CellMark, type ColumnType } from "@foundation/protocol";
+import { pressCellPicture } from "./cellPictureDrag";
+import { heldPictureRaw, holdPicture, MARKER_TYPE } from "../lib/cardClipboard";
 import { TableRules, type RuleKind } from "./TableRules";
 import { fillCells, fromTsv, inRange, isOne, pasteCells, rangeOf, toTsv, type Pos, type Range } from "../sheets/sheetOps";
 import { lookUpAddress } from "./geocode";
@@ -36,7 +40,6 @@ import {
   setColWidth,
   setRowHeight,
   COLHEAD_H,
-  HEADER_H,
   ROWNUM_W,
   TableMeta,
   liveObjPos,
@@ -45,6 +48,11 @@ import {
   renameTable,
   requestSnap,
   resizeTable,
+  scaleTable,
+  standardTableSize,
+  tableTracks,
+  mergeTableCells,
+  unmergeTableCells,
   setActiveObject,
   setObjectFloat,
   setObjectFolded,
@@ -58,8 +66,6 @@ import {
   setTableHeaderRow,
   sortTableRows,
   visibleRows,
-  sizeTable,
-  tableCellsSize,
   tablePixelSize,
 } from "../state/store";
 import {
@@ -81,6 +87,11 @@ import { openContextMenu } from "./ContextMenu";
 import type { MenuItem } from "./menuLayout";
 import { formatValue } from "../lib/cellText";
 import { setTableRowPick } from "../state/tablePick";
+import { cellFormatAt, formatCellNumber } from "@foundation/protocol";
+import { FormatToggle } from "./FormatToggle";
+import { TableFormatBar, toggleCellFormat } from "./TableFormatBar";
+import { useFormatBarOpen } from "../lib/formatBar";
+import { formatKey } from "../lib/keys";
 
 interface Props {
   table: TableMeta;
@@ -112,20 +123,30 @@ interface Picked {
 let copied: { text: string; from: Pos } | null = null;
 
 export const TableView = memo(function TableView({ table, framePos, isActive, getScale }: Props) {
+  const paper = usePaperColor(!table.pinned);
   const rootRef = useRef<HTMLDivElement>(null);
   const sheetRef = useRef<HTMLDivElement>(null);
   const [, force] = useState(0);
   const [picked, setPicked] = useState<Picked | null>(null);
   /** the cell the keyboard writes in */
   const sel: Sel | null = picked ? { col: picked.a.c, row: picked.a.r } : null;
-  const range: Range | null = picked ? rangeOf(picked.a, picked.b) : null;
+  /** blocks of cells drawn as one (tablecells.ts CellMerge): a pick never cuts one in half, and its top-left cell is the one picked */
+  const merges = readMerges(table.merges);
+  const anchorOf = (c: number, r: number): Pos => {
+    const m = mergeAt(merges, c, r);
+    return m ? { c: m.c0, r: m.r0 } : { c, r };
+  };
+  const range: Range | null = picked ? (picked.kind === "cells" ? growToMerges(rangeOf(picked.a, picked.b), merges) : rangeOf(picked.a, picked.b)) : null;
   // the row picked here, for a card fed by this table to follow (a checklist lights that part in its model)
   const pickedRow = picked && picked.kind !== "cols" && picked.a.r === picked.b.r ? picked.a.r : null;
   useEffect(() => {
     setTableRowPick(table.id, pickedRow);
     return () => setTableRowPick(table.id, null);
   }, [table.id, pickedRow]);
-  const pick = (col: number, row: number) => setPicked({ a: { c: col, r: row }, b: { c: col, r: row }, kind: "cells" });
+  const pick = (col: number, row: number) => {
+    const a = anchorOf(col, row);
+    setPicked({ a, b: a, kind: "cells" });
+  };
   /** a drag across cells, row numbers or column letters, while the button is held */
   const sweeping = useRef<Picked["kind"] | null>(null);
   useEffect(() => {
@@ -147,6 +168,8 @@ export const TableView = memo(function TableView({ table, framePos, isActive, ge
   /** cells of a place column whose words found nothing (coord -> why), said on the cell */
   const placeMiss = useRef(new Map<string, string>());
   const canWrite = getUi().role !== "viewer";
+  /** the formatting row is out for this person (lib/formatBar.ts): it shows under the table while cells are picked */
+  const fmtOpen = useFormatBarOpen();
   const typeOf = (c: number): ColumnType => columnTypeOf(table.colTypes, c);
   /** the rows it shows (a column's filter hides the rest) and the grid line each is drawn on */
   const vis = visibleRows(table);
@@ -191,15 +214,15 @@ export const TableView = memo(function TableView({ table, framePos, isActive, ge
 
   const dragRef = useRef({ active: false, moved: false, fromFlow: false, startX: 0, startY: 0, origX: 0, origY: 0, carry: null as Carry | null });
 
-  // ----- its corner, pulled: the card's size on the grid, its cells scrolling inside (2026-12-06) -----
-  const sizing = useRef({ active: false, startX: 0, startY: 0, origW: 0, origH: 0 });
+  // ----- its corner, pulled: the whole table scales, its columns and rows by the same share (2026-12-14) -----
+  const sizing = useRef<{ startX: number; startY: number; origW: number; origH: number; from: ReturnType<typeof tableTracks> } | null>(null);
   const onSizeDown = useCallback(
     (e: React.PointerEvent) => {
       if (e.button !== 0) return;
       e.stopPropagation();
       setResizing(table.id);
       const now = tablePixelSize(table);
-      sizing.current = { active: true, startX: e.clientX, startY: e.clientY, origW: now.w, origH: now.h };
+      sizing.current = { startX: e.clientX, startY: e.clientY, origW: now.w, origH: now.h, from: tableTracks(table) };
       try {
         (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
       } catch { /* synthetic */ }
@@ -209,23 +232,22 @@ export const TableView = memo(function TableView({ table, framePos, isActive, ge
   const onSizeMove = useCallback(
     (e: React.PointerEvent) => {
       const d = sizing.current;
-      if (!d.active) return;
+      if (!d) return;
       const k = getScale();
-      sizeTable(table.id, d.origW + (e.clientX - d.startX) / k, d.origH + (e.clientY - d.startY) / k);
+      scaleTable(table.id, d.from, d.origW + (e.clientX - d.startX) / k, d.origH + (e.clientY - d.startY) / k);
     },
     [table.id, getScale],
   );
   const onSizeUp = useCallback(() => {
-    sizing.current.active = false;
+    sizing.current = null;
     setResizing(null);
   }, []);
-  const sized = !table.pinned && (table.w !== undefined || table.h !== undefined);
   const box = tablePixelSize(table);
 
   const onHeaderPointerDown = useCallback(
     (e: React.PointerEvent) => {
       if (e.button !== 0) return;
-      if ((e.target as HTMLElement).closest("button, input")) return;
+      if (isCardControl(e.target)) return;
       e.stopPropagation();
       if (table.pinned) return; // pinned: it is the section's ground, and moves with the section
       const d = dragRef.current;
@@ -297,9 +319,11 @@ export const TableView = memo(function TableView({ table, framePos, isActive, ge
   }, [pos, table.id]);
 
   // ----- editing -----
+  /** Esc pressed in the editor: the blur that follows as the keys go back to the sheet keeps nothing */
+  const cancelling = useRef(false);
   const commitEdit = useCallback(
     (move: "down" | "right" | "stay" | "none") => {
-      if (!editing) return;
+      if (!editing || cancelling.current) return;
       const { col, row } = editing;
       const words = editText.trim();
       const before = workbook.getCell(table.id, col, row)?.raw ?? "";
@@ -441,6 +465,13 @@ export const TableView = memo(function TableView({ table, framePos, isActive, ge
     if (editing || renaming) return;
     if (!picked || !sel || !range) return;
     const mod = e.ctrlKey || e.metaKey;
+    // ⌘B / ⌘I: the picked cells' look, whether the formatting row is out or not (TableFormatBar.tsx)
+    const fk = canWrite ? formatKey(e) : null;
+    if (fk === "bold" || fk === "italic") {
+      e.preventDefault();
+      toggleCellFormat(table, range, fk);
+      return;
+    }
     const move = (dc: number, dr: number) => {
       e.preventDefault();
       if (e.shiftKey && e.key !== "Tab") {
@@ -449,7 +480,11 @@ export const TableView = memo(function TableView({ table, framePos, isActive, ge
         setPicked({ ...picked, b, kind: "cells" });
         return;
       }
-      pick(Math.max(0, Math.min(table.cols - 1, sel.col + dc)), dr ? stepRow(sel.row, dr) : sel.row);
+      // out of a merged block from its far side in the direction of travel
+      const m = mergeAt(merges, sel.col, sel.row);
+      const fromC = m && dc > 0 ? m.c1 : sel.col;
+      const fromR = m && dr > 0 ? m.r1 : sel.row;
+      pick(Math.max(0, Math.min(table.cols - 1, fromC + dc)), dr ? stepRow(fromR, dr) : sel.row);
     };
     if (mod && e.key.toLowerCase() === "a") {
       e.preventDefault();
@@ -515,7 +550,8 @@ export const TableView = memo(function TableView({ table, framePos, isActive, ge
     if (editing) commitEdit("none");
     if (e.shiftKey && picked) setPicked({ ...picked, b: { c: col, r: row }, kind: "cells" });
     else pick(col, row);
-    sweeping.current = "cells";
+    // a press on a cell's picture may carry it (cellPictureDrag.ts), not sweep across cells
+    sweeping.current = (e.target as HTMLElement).closest(".cell-img-hit") ? null : "cells";
     sheetRef.current?.focus();
   };
   /** a drag across the cells, the row numbers or the letters takes in what it passes */
@@ -586,9 +622,9 @@ export const TableView = memo(function TableView({ table, framePos, isActive, ge
   const rangeFor = (col: number, row: number, kind: Picked["kind"] = "cells"): Range => {
     // a press inside what is picked keeps it, when it is the same kind (a cell pressed in a picked column is that cell)
     if (range && inRange(range, col, row) && picked?.kind === kind) return range;
-    const one = kind === "rows" ? { a: { c: 0, r: row }, b: { c: table.cols - 1, r: row } } : kind === "cols" ? { a: { c: col, r: 0 }, b: { c: col, r: table.rows - 1 } } : { a: { c: col, r: row }, b: { c: col, r: row } };
+    const one = kind === "rows" ? { a: { c: 0, r: row }, b: { c: table.cols - 1, r: row } } : kind === "cols" ? { a: { c: col, r: 0 }, b: { c: col, r: table.rows - 1 } } : { a: anchorOf(col, row), b: anchorOf(col, row) };
     setPicked({ ...one, kind });
-    return rangeOf(one.a, one.b);
+    return kind === "cells" ? growToMerges(rangeOf(one.a, one.b), merges) : rangeOf(one.a, one.b);
   };
   const editLine = (g: Range): MenuItem[] => [
     { row: "edit", icon: "✂", label: "Cut", disabled: !canWrite, action: () => void navigator.clipboard?.writeText(copyRange(g)).then(() => clearRange(g)) },
@@ -608,6 +644,31 @@ export const TableView = memo(function TableView({ table, framePos, isActive, ge
   ];
   const count = (n: number, one: string, many: string) => (n === 1 ? one : `${n} ${many}`);
 
+  // ----- merged cells (2026-12-14, Josh: "I'd like the ability to merge rows") -----
+  /** one cell as a person sees it: a single cell, or exactly one merged block */
+  const isCell = (g: Range) => isOne(g) || merges.some((m) => m.c0 === g.c0 && m.r0 === g.r0 && m.c1 === g.c1 && m.r1 === g.r1);
+  const touchesMerge = (g: Range) => merges.some((m) => m.c0 <= g.c1 && g.c0 <= m.c1 && m.r0 <= g.r1 && g.r0 <= m.r1);
+  const doMerge = (g: Range, each: "all" | "rows" | "cols") => () => {
+    const emptied = mergeTableCells(table.id, g, each);
+    toast(emptied ? `Merged. The top-left cell keeps its words; ${emptied === 1 ? "1 other cell was" : `${emptied} other cells were`} emptied` : "Merged");
+    if (each === "all") pick(g.c0, g.r0);
+  };
+  const mergeItems = (g: Range): MenuItem[] => {
+    const rows = g.r1 - g.r0 + 1;
+    const cols = g.c1 - g.c0 + 1;
+    const out: MenuItem[] = [];
+    if (!isCell(g)) {
+      if (rows > 1 && cols > 1) out.push({ icon: "⊞", label: "Merge all", hint: "One cell across the block; the top-left keeps its words", disabled: !canWrite, action: doMerge(g, "all") });
+      if (rows > 1) out.push({ icon: "⇕", label: cols > 1 ? "Merge rows in each column" : "Merge rows", hint: "Each column's cells down the block become one", disabled: !canWrite, action: doMerge(g, cols > 1 ? "rows" : "all") });
+      if (cols > 1) out.push({ icon: "⇔", label: rows > 1 ? "Merge across each row" : "Merge across", hint: "Each row's cells across the block become one", disabled: !canWrite, action: doMerge(g, rows > 1 ? "cols" : "all") });
+    }
+    if (touchesMerge(g)) out.push({ icon: "⊟", label: "Unmerge", hint: "Back to single cells; the words stay in the top-left one", disabled: !canWrite, action: () => unmergeTableCells(table.id, g) });
+    return out.length ? [{ divider: true }, ...out] : [];
+  };
+  const refused = (done: boolean) => {
+    if (!done) toast("Merged cells run across the rows or columns that would move. Unmerge them first", "warn");
+  };
+
   // ----- a cell's menu -----
   const onCellContextMenu = (e: React.MouseEvent, col: number, row: number) => {
     e.preventDefault();
@@ -625,7 +686,8 @@ export const TableView = memo(function TableView({ table, framePos, isActive, ge
       [
         ...(picture ? [{ icon: "⤢", label: "See the picture", action: () => setLightbox(picture) }, { divider: true as const }] : []),
         ...editLine(g),
-        ...(isOne(g) ? [{ divider: true as const }, ...insertItems(col, row)] : []),
+        ...mergeItems(g),
+        ...(isCell(g) ? [{ divider: true as const }, ...insertItems(g.c0, g.r0)] : []),
         { divider: true },
         { row: "rows", icon: "↑", label: `Insert ${count(rows, "a row", "rows")} above`, disabled: !canWrite, action: () => insertTableRows(table.id, g.r0, rows) },
         { row: "rows", icon: "↓", label: `Insert ${count(rows, "a row", "rows")} below`, disabled: !canWrite, action: () => insertTableRows(table.id, g.r1 + 1, rows) },
@@ -637,7 +699,7 @@ export const TableView = memo(function TableView({ table, framePos, isActive, ge
         { divider: true },
         { icon: "🗑", label: "Delete table", danger: true, disabled: !canWrite, action: () => removeTable(table.id) },
       ],
-      { kind: isOne(g) ? "Cell" : "Cells", name: `${isOne(g) ? `${colLabel}${row + 1}` : `${colToName(g.c0)}${g.r0 + 1}:${colToName(g.c1)}${g.r1 + 1}`} in ${table.name || "the table"}`, el: (e.target as HTMLElement).closest(".cell") ?? (e.currentTarget as HTMLElement) },
+      { kind: isOne(g) ? "Cell" : isCell(g) ? "Merged cell" : "Cells", name: `${isOne(g) ? `${colLabel}${row + 1}` : isCell(g) ? `${colToName(g.c0)}${g.r0 + 1}` : `${colToName(g.c0)}${g.r0 + 1}:${colToName(g.c1)}${g.r1 + 1}`} in ${table.name || "the table"}`, el: (e.target as HTMLElement).closest(".cell") ?? (e.currentTarget as HTMLElement) },
     );
   };
 
@@ -688,16 +750,17 @@ export const TableView = memo(function TableView({ table, framePos, isActive, ge
           },
         })),
         { divider: true },
-        { row: "order", icon: "↓", short: "A → Z", label: `Sort the rows by ${name}, A to Z and smallest first`, disabled: !canWrite, action: () => sortTableRows(table.id, col, "asc") },
-        { row: "order", icon: "↑", short: "Z → A", label: `Sort the rows by ${name}, Z to A and largest first`, disabled: !canWrite, action: () => sortTableRows(table.id, col, "desc") },
+        { row: "order", icon: "↓", short: "A → Z", label: `Sort the rows by ${name}, A to Z and smallest first`, disabled: !canWrite, action: () => refused(sortTableRows(table.id, col, "asc")) },
+        { row: "order", icon: "↑", short: "Z → A", label: `Sort the rows by ${name}, Z to A and largest first`, disabled: !canWrite, action: () => refused(sortTableRows(table.id, col, "desc")) },
         { icon: "⏷", label: filtered ? "Filter… (on)" : "Filter…", hint: "Show only the rows whose cell passes a test", on: filtered, disabled: !canWrite, action: () => setRules({ kind: "filter", col, at: below() }) },
         ...(filtered ? [{ icon: "◌", label: "Show all rows", disabled: !canWrite, action: () => setColumnFilter(table.id, col, null) }] : []),
         { icon: "◐", label: marked ? "Marks… (on)" : "Marks…", hint: "Colour the cells that pass a test", on: marked, disabled: !canWrite, action: () => setRules({ kind: "marks", col, at: below() }) },
         { divider: true },
         { row: "cols", icon: "⇤", label: `Insert ${count(n, "a column", "columns")} left`, disabled: !canWrite, action: () => insertTableCols(table.id, g.c0, n) },
         { row: "cols", icon: "⇥", label: `Insert ${count(n, "a column", "columns")} right`, disabled: !canWrite, action: () => insertTableCols(table.id, g.c1 + 1, n) },
-        { row: "cols", icon: "←", label: `Move ${these} left`, gap: true, disabled: !canWrite || g.c0 === 0, action: () => (moveTableCols(table.id, g.c0, n, g.c0 - 1), setPicked({ a: { c: g.c0 - 1, r: 0 }, b: { c: g.c1 - 1, r: table.rows - 1 }, kind: "cols" })) },
-        { row: "cols", icon: "→", label: `Move ${these} right`, disabled: !canWrite || g.c1 >= table.cols - 1, action: () => (moveTableCols(table.id, g.c0, n, g.c0 + 1), setPicked({ a: { c: g.c0 + 1, r: 0 }, b: { c: g.c1 + 1, r: table.rows - 1 }, kind: "cols" })) },
+        { row: "cols", icon: "←", label: `Move ${these} left`, gap: true, disabled: !canWrite || g.c0 === 0, action: () => moveTableCols(table.id, g.c0, n, g.c0 - 1) ? setPicked({ a: { c: g.c0 - 1, r: 0 }, b: { c: g.c1 - 1, r: table.rows - 1 }, kind: "cols" }) : refused(false) },
+        { row: "cols", icon: "→", label: `Move ${these} right`, disabled: !canWrite || g.c1 >= table.cols - 1, action: () => moveTableCols(table.id, g.c0, n, g.c0 + 1) ? setPicked({ a: { c: g.c0 + 1, r: 0 }, b: { c: g.c1 + 1, r: table.rows - 1 }, kind: "cols" }) : refused(false) },
+        ...(n > 1 ? mergeItems({ c0: g.c0, c1: g.c1, r0: header ? 1 : 0, r1: table.rows - 1 }).filter((m) => m.divider || m.label?.startsWith("Merge across") || m.label === "Unmerge") : []),
         { divider: true },
         ...editLine(g),
         { icon: "✕", label: `Delete ${these}`, disabled: !canWrite || table.cols <= n, action: () => deleteTableCols(table.id, g.c0, n) },
@@ -715,7 +778,7 @@ export const TableView = memo(function TableView({ table, framePos, isActive, ge
     const n = g.r1 - g.r0 + 1;
     const these = n === 1 ? `row ${g.r0 + 1}` : `rows ${g.r0 + 1}–${g.r1 + 1}`;
     const moveTo = (to: number) => () => {
-      moveTableRows(table.id, g.r0, n, to);
+      if (!moveTableRows(table.id, g.r0, n, to)) return refused(false);
       setPicked({ a: { c: 0, r: to }, b: { c: table.cols - 1, r: to + n - 1 }, kind: "rows" });
     };
     openContextMenu(
@@ -734,6 +797,7 @@ export const TableView = memo(function TableView({ table, framePos, isActive, ge
               { icon: header ? "✓" : "", label: "Row 1 is the header", hint: "A header stays at the top when the rows are sorted or filtered", on: header, disabled: !canWrite, action: () => setTableHeaderRow(table.id, !header) },
             ]
           : []),
+        ...mergeItems(g),
         { divider: true },
         ...editLine(g),
         { icon: "✕", label: `Delete ${these}`, disabled: !canWrite || table.rows <= n, action: () => deleteTableRows(table.id, g.r0, n) },
@@ -753,8 +817,10 @@ export const TableView = memo(function TableView({ table, framePos, isActive, ge
         commitEdit("right");
       } else if (e.key === "Escape") {
         e.preventDefault();
+        cancelling.current = true;
         setEditing(null);
         sheetRef.current?.focus();
+        cancelling.current = false;
       }
     },
     [commitEdit],
@@ -793,6 +859,13 @@ export const TableView = memo(function TableView({ table, framePos, isActive, ge
   const onSheetPaste = useCallback(
     (e: React.ClipboardEvent) => {
       if (editing || !sel) return;
+      // a picture card copied off the grid, or a picture copied from a cell: the picture itself (cardClipboard.ts)
+      const held = heldPictureRaw(e.clipboardData.getData(MARKER_TYPE) || e.clipboardData.getData("text/plain"));
+      if (held) {
+        e.preventDefault();
+        if (canWrite) workbook.setCell(table.id, sel.col, sel.row, held);
+        return;
+      }
       const item = [...e.clipboardData.items].find((i) => i.type.startsWith("image/"));
       if (item) {
         e.preventDefault();
@@ -814,6 +887,17 @@ export const TableView = memo(function TableView({ table, framePos, isActive, ge
     if (editing || !range) return;
     e.preventDefault();
     e.clipboardData.setData("text/plain", copyRange(range));
+    // one picture: held as a picture card too, so ⌘V on a section puts it there as one
+    const picture = isCell(range) ? parseImageRaw(rawAt(range.c0, range.r0)) : null;
+    if (picture) {
+      const img = sheetRef.current?.querySelector<HTMLImageElement>(`[data-cell-drop$=":${range.c0}:${range.r0}"] img`);
+      const marker = holdPicture(picture.name, picture.src, img?.naturalWidth ? { w: img.naturalWidth, h: img.naturalHeight } : { w: 320, h: 240 });
+      try {
+        e.clipboardData.setData(MARKER_TYPE, marker);
+      } catch {
+        /* an engine without a page's own types: the cell's text alone, for another cell */
+      }
+    }
     if (cut) clearRange(range);
   };
 
@@ -821,14 +905,31 @@ export const TableView = memo(function TableView({ table, framePos, isActive, ge
   const now = performance.now();
   const cells = [];
   const markOf = (c: number, r: number): CellMark | undefined => (header && r === 0 ? undefined : marks.find((m) => m.col === c && passesTest(m.test, cellShown(table.id, c, r))));
+  // where each cell is drawn: a merged block once, from its top-left cell, across its columns and the rows of it a
+  // filter leaves in sight; the rest of the block isn't drawn
+  const slots: Array<{ c: number; r: number; line: number; cs: number; ls: number }> = [];
   for (const r of vis) {
     for (let c = 0; c < table.cols; c++) {
+      const m = mergeAt(merges, c, r);
+      if (!m) {
+        slots.push({ c, r, line: lineOf.get(r)!, cs: 1, ls: 1 });
+        continue;
+      }
+      const shown = vis.filter((x) => x >= m.r0 && x <= m.r1);
+      if (c !== m.c0 || r !== shown[0]) continue;
+      slots.push({ c: m.c0, r: m.r0, line: lineOf.get(r)!, cs: Math.min(m.c1, table.cols - 1) - m.c0 + 1, ls: shown.length });
+    }
+  }
+  {
+    for (const { c, r, line, cs, ls } of slots) {
       const coord = `${c},${r}`;
       const cell = workbook.getCell(table.id, c, r);
       // whole rows or columns are one even tint: no cell in them is set apart
       const selected = picked?.kind === "cells" && sel?.col === c && sel?.row === r;
-      const inPick = !!range && !isOne(range) && inRange(range, c, r);
+      const inPick = !!range && !isCell(range) && inRange(range, c, r);
       const mark = markOf(c, r);
+      /** how a person formatted it (protocol cellformat.ts) */
+      const fmt = cellFormatAt(table.cellFormat, c, r);
       const isEditing = editing?.col === c && editing?.row === r;
       const pulseUntil = pulses.current.get(coord) ?? 0;
       const pulsing = pulseUntil > now;
@@ -861,7 +962,13 @@ export const TableView = memo(function TableView({ table, framePos, isActive, ge
       } else if (image) {
         content = (
           <>
-            <span className="cell-img-hit" onDoubleClick={(e) => (e.stopPropagation(), setLightbox(image))}>
+            {/* pulled, it carries the picture to another cell or out onto a section (cellPictureDrag.ts) */}
+            <span
+              className="cell-img-hit"
+              data-cell-picture
+              onPointerDown={(e) => pressCellPicture(e, { table: table.id, c, r, name: image.name, src: image.src })}
+              onDoubleClick={(e) => (e.stopPropagation(), setLightbox(image))}
+            >
               <CellPicture src={image.src} name={image.name} />
             </span>
             {/* the picture, full: a deliberate press (a click on the cell only selects it) */}
@@ -971,7 +1078,7 @@ export const TableView = memo(function TableView({ table, framePos, isActive, ge
           </motion.button>
         );
       } else {
-        content = <span className="cell-text">{display}</span>;
+        content = <span className="cell-text">{(fmt.num && cell && !cell.error && formatCellNumber(cell.value, fmt.num)) || display}</span>;
       }
 
       cells.push(
@@ -988,11 +1095,20 @@ export const TableView = memo(function TableView({ table, framePos, isActive, ge
             (isDrop ? " droppable" : "") +
             (inPick ? " in-pick" : "") +
             (header && r === 0 ? " is-head" : "") +
-            (rowHeightOf(table, r) > CELL_H ? " is-tall" : "")
+            (ls > 1 || rowHeightOf(table, r) > CELL_H ? " is-tall" : "") +
+            (cs > 1 || ls > 1 ? " is-merged" : "")
           }
-          style={{ gridColumn: c + 2, gridRow: lineOf.get(r) }}
+          style={{ gridColumn: cs > 1 ? `${c + 2} / span ${cs}` : c + 2, gridRow: ls > 1 ? `${line} / span ${ls}` : line }}
           data-col-type={type === "text" ? undefined : type}
           data-mark={mark?.tone}
+          data-bold={fmt.bold || undefined}
+          data-italic={fmt.italic || undefined}
+          data-align={fmt.align}
+          data-ink={fmt.ink}
+          data-fill={fmt.fill}
+          data-num={fmt.num}
+          data-wrap={fmt.wrap || undefined}
+          data-border={fmt.border || undefined}
           data-cell-drop={canWrite ? `${table.id}:${c}:${r}` : undefined}
           title={miss}
           onMouseDown={(e) => onCellMouseDown(e, c, r)}
@@ -1063,6 +1179,39 @@ export const TableView = memo(function TableView({ table, framePos, isActive, ge
         }}
       />
     ) : null;
+  // the line between two letters or two numbers, near its outer end: a pip comes up and a line runs where a new
+  // column or row would go, and a press puts it there (2026-12-14, Josh: "hovering over the edges between rows and
+  // columns should have a small insert telegraph animation")
+  const insertHint = (kind: "col" | "row", at: number) => {
+    if (!canWrite) return null;
+    const label = kind === "col" ? (at === 0 ? "Insert a column before A" : `Insert a column between ${colToName(at - 1)} and ${colToName(at)}`) : at === 0 ? "Insert a row above row 1" : `Insert a row between ${at} and ${at + 1}`;
+    return (
+      <button
+        type="button"
+        className={`table-insert is-${kind}`}
+        aria-label={label}
+        data-tip={label}
+        data-table-insert={`${kind}:${at}`}
+        onPointerDown={(e) => e.stopPropagation()}
+        onMouseDown={(e) => e.stopPropagation()}
+        onClick={(e) => {
+          e.stopPropagation();
+          if (kind === "col") {
+            insertTableCols(table.id, at, 1);
+            setPicked({ a: { c: at, r: 0 }, b: { c: at, r: table.rows - 1 }, kind: "cols" });
+          } else {
+            insertTableRows(table.id, at, 1);
+            setPicked({ a: { c: 0, r: at }, b: { c: table.cols - 1, r: at }, kind: "rows" });
+          }
+          sheetRef.current?.focus({ preventScroll: true });
+        }}
+      >
+        <span className="table-insert-pip" aria-hidden>
+          <PlusGlyph />
+        </span>
+      </button>
+    );
+  };
   const colHeads = [];
   for (let c = 0; c < table.cols; c++) {
     const type = typeOf(c);
@@ -1111,6 +1260,7 @@ export const TableView = memo(function TableView({ table, framePos, isActive, ge
           </button>
         )}
         {edge("col", c)}
+        {insertHint("col", c)}
       </div>,
     );
   }
@@ -1134,6 +1284,7 @@ export const TableView = memo(function TableView({ table, framePos, isActive, ge
       >
         {r + 1}
         {edge("row", r)}
+        {insertHint("row", r)}
       </div>,
     );
   }
@@ -1158,12 +1309,12 @@ export const TableView = memo(function TableView({ table, framePos, isActive, ge
   return (
     <div
       ref={rootRef}
-      className={"table-anchor" + (table.pinned ? " is-pinned" : "") + (table.folded ? " is-folded" : "") + (sized ? " is-sized" : "")}
+      data-card-paper={paper}
+      className={"table-anchor" + (table.pinned ? " is-pinned" : "") + (table.folded ? " is-folded" : "")}
       style={{ width: table.pinned ? ROWNUM_W + colLeft(table, table.cols) : box.w }}
     >
       <motion.div
         className={"table-card" + (isActive ? " ctx-active" : "")}
-        style={sized && !table.folded ? { height: box.h } : undefined}
         // pinned, it is part of the section's paper: it doesn't arrive like a card
         initial={table.pinned ? false : { scale: 0.55, opacity: 0, y: 60, rotate: -1.5 }}
         animate={{ scale: 1, opacity: 1, y: 0, rotate: 0 }}
@@ -1172,99 +1323,80 @@ export const TableView = memo(function TableView({ table, framePos, isActive, ge
       >
         <ChannelNubs id={table.id} />
         <CardTrail id={table.id} />
-        {/* header / drag handle */}
-        <div
-          className="table-header"
-          style={{ height: HEADER_H }}
+        <CardBar
+          kind="table"
+          grip={!table.pinned}
+          title={
+            <>
+              {renaming ? (
+                <input
+                  className="table-name-input"
+                  defaultValue={table.name}
+                  autoFocus
+                  spellCheck={false}
+                  onKeyDown={(e) => {
+                    e.stopPropagation();
+                    if (e.key === "Enter") {
+                      renameTable(table.id, (e.target as HTMLInputElement).value);
+                      setRenaming(false);
+                    } else if (e.key === "Escape") setRenaming(false);
+                  }}
+                  onBlur={(e) => {
+                    renameTable(table.id, e.target.value);
+                    setRenaming(false);
+                  }}
+                />
+              ) : (
+                <button className="table-name" onClick={() => setRenaming(true)} data-tip="Rename table">
+                  {table.name}
+                </button>
+              )}
+              {table.createdBy && (
+                <AgentPill name={table.createdBy} tip={`Made by ${table.createdBy}, an agent`} className="is-inline" />
+              )}
+              {table.pinned && <span className="table-pinned-tag">{table.cols} × {table.rows} · pinned to the section</span>}
+              {hidden > 0 && (
+                <button
+                  type="button"
+                  className="f-pill is-quiet table-filtered"
+                  data-tip="A filter hides them; press to show every row"
+                  onClick={() => (table.filters ?? []).forEach((f, c) => f && setColumnFilter(table.id, c, null))}
+                  data-table-unfilter
+                >
+                  <FunnelGlyph /> {hidden} hidden
+                </button>
+              )}
+            </>
+          }
           onPointerDown={onHeaderPointerDown}
           onPointerMove={onHeaderPointerMove}
           onPointerUp={onHeaderPointerUp}
           onPointerCancel={onHeaderPointerUp}
           onDoubleClick={(e) => {
-            if ((e.target as HTMLElement).closest("button, input")) return;
+            if (isCardControl(e.target)) return;
             requestSnap({ kind: "object", id: table.id });
           }}
         >
-          {!table.pinned && (
-            <div className="grip">
-              <span /><span /><span />
-            </div>
-          )}
-          {renaming ? (
-            <input
-              className="table-name-input"
-              defaultValue={table.name}
-              autoFocus
-              spellCheck={false}
-              onKeyDown={(e) => {
-                e.stopPropagation();
-                if (e.key === "Enter") {
-                  renameTable(table.id, (e.target as HTMLInputElement).value);
-                  setRenaming(false);
-                } else if (e.key === "Escape") setRenaming(false);
-              }}
-              onBlur={(e) => {
-                renameTable(table.id, e.target.value);
-                setRenaming(false);
-              }}
-            />
-          ) : (
-            <button className="table-name" onClick={() => setRenaming(true)} data-tip="Rename table">
-              {table.name}
-            </button>
-          )}
-          {table.createdBy && (
-            <AgentPill name={table.createdBy} tip={`Made by ${table.createdBy}, an agent`} className="is-inline" />
-          )}
-          {table.pinned && <span className="table-pinned-tag">{table.cols} × {table.rows} · pinned to the section</span>}
-          {hidden > 0 && (
-            <button
-              type="button"
-              className="f-pill is-quiet table-filtered"
-              data-tip="A filter hides them; press to show every row"
-              onClick={() => (table.filters ?? []).forEach((f, c) => f && setColumnFilter(table.id, c, null))}
-              data-table-unfilter
-            >
-              <FunnelGlyph /> {hidden} hidden
-            </button>
-          )}
-          <div className="header-actions">
-            {table.folded && (
-              <button className="icon-btn" data-tip="Restore" aria-label="Restore" onClick={() => setObjectFolded(table.id, false)} data-card-restore>
-                ▢
-              </button>
-            )}
-            {/* full size, as a sheet: the formula bar, many cells at once, what it reads and feeds (sheets/SheetPage.tsx) */}
-            <button className="icon-btn sheet-open-btn" data-tip="Open as a sheet" aria-label={`Open ${table.name} as a sheet`} onClick={() => openSheetHere(table.id)} data-table-sheet>
-              <SheetGlyph />
-            </button>
-            {/* pinned: it spans its section; unpinned, it is a card that docks or floats */}
-            <button className={"icon-btn pin-btn" + (table.pinned ? " is-on" : "")} data-tip={table.pinned ? "Unpin: back to a card" : "Pin to the section: span it"} aria-label={table.pinned ? "Unpin" : "Pin to the section"} aria-pressed={!!table.pinned} onClick={() => setObjectPinned(table.id, !table.pinned)} data-table-pin>
-              <PinGlyph />
-            </button>
-            {!table.pinned && (
-              <button
-                className={"icon-btn float-btn" + (table.float ? " floating" : "")}
-                data-tip={table.float ? "Dock into the section" : "Float freely"}
-                onClick={() => setObjectFloat(table.id, !table.float)}
-              >
-                {table.float ? "✥" : "⌗"}
-              </button>
-            )}
-            <button
-              className="icon-btn is-remove"
-              data-tip="Delete table"
-              onClick={() => removeTable(table.id)}
-            >
-              ✕
-            </button>
-          </div>
-        </div>
+          {table.folded && <CardRestore onClick={() => setObjectFolded(table.id, false)} />}
+          {/* its formatting, folded to one button (2026-12-15, Josh: "make that menu collapsible"; lib/formatBar.ts) */}
+          {canWrite && !table.folded && <FormatToggle onOpen={() => sheetRef.current?.focus({ preventScroll: true })} />}
+          {/* full size, as a sheet: the formula bar, many cells at once, what it reads and feeds (sheets/SheetPage.tsx) */}
+          <CardButton className="sheet-open-btn" tip="Open as a sheet" label={`Open ${table.name} as a sheet`} onClick={() => openSheetHere(table.id)} data-table-sheet>
+            <SheetGlyph />
+          </CardButton>
+          {/* pinned: it spans its section; unpinned, it is a card that docks or floats */}
+          <CardButton className={"pin-btn" + (table.pinned ? " is-on" : "")} tip={table.pinned ? "Unpin: back to a card" : "Pin to the section: span it"} label={table.pinned ? "Unpin" : "Pin to the section"} aria-pressed={!!table.pinned} onClick={() => setObjectPinned(table.id, !table.pinned)} data-table-pin>
+            <PinGlyph />
+          </CardButton>
+          {!table.pinned && <CardDock floating={table.float} onClick={() => setObjectFloat(table.id, !table.float)} />}
+          <CardRemove label="Delete table" onClick={() => removeTable(table.id)} />
+        </CardBar>
 
         {/* what's wired into it and its lens (shown only while it's fed) */}
         {!table.folded && <TableFeed table={table} />}
 
-        {/* spreadsheet grid (kept, not drawn, while minimized) */}
+        {/* spreadsheet grid (kept, not drawn, while minimized), and the bumps that add a column or a row */}
+        <div className="sheet-wrap" hidden={!!table.folded}>
         <div
           className="sheet"
           hidden={!!table.folded}
@@ -1275,6 +1407,9 @@ export const TableView = memo(function TableView({ table, framePos, isActive, ge
           style={{
             gridTemplateColumns: `${ROWNUM_W}px ${Array.from({ length: table.cols }, (_, c) => `${colWidthOf(table, c)}px`).join(" ")}`,
             gridTemplateRows: `${COLHEAD_H}px ${vis.map((r) => `${rowHeightOf(table, r)}px`).join(" ")}`,
+            // how far an insert's line runs (table-sizes.css .table-insert)
+            ["--sheet-w" as string]: `${ROWNUM_W + colLeft(table, table.cols)}px`,
+            ["--sheet-h" as string]: `${COLHEAD_H + vis.reduce((h, r) => h + rowHeightOf(table, r), 0)}px`,
           }}
           onCopy={(e) => onSheetCopy(e, false)}
           onCut={(e) => onSheetCopy(e, true)}
@@ -1296,6 +1431,20 @@ export const TableView = memo(function TableView({ table, framePos, isActive, ge
           {cells}
           {ring}
         </div>
+        {/* a column or a row more: a bump out of the letters' strip at its end, and out of the numbers' at their foot
+            (2026-12-14, Josh: "The add row or add column should extend from the grey interface as a bump"). A pinned
+            table's width is its section's: its menus add to it */}
+        {canWrite && !table.pinned && (
+          <>
+            <button type="button" className="table-bump is-col" style={{ height: COLHEAD_H }} aria-label="Add a column" data-tip="Add a column" data-table-add="col" onClick={() => resizeTable(table.id, table.cols + 1, table.rows)} disabled={table.cols >= 26}>
+              <PlusGlyph />
+            </button>
+            <button type="button" className="table-bump is-row" style={{ width: ROWNUM_W }} aria-label="Add a row" data-tip="Add a row" data-table-add="row" onClick={() => resizeTable(table.id, table.cols, table.rows + 1)} disabled={table.rows >= 200}>
+              <PlusGlyph />
+            </button>
+          </>
+        )}
+        </div>
         {rules && !table.folded && (
           <TableRules table={table} kind={rules.kind} col={rules.col} at={rules.at} checkbox={typeOf(rules.col) === "checkbox"} onClose={closeRules} />
         )}
@@ -1314,48 +1463,24 @@ export const TableView = memo(function TableView({ table, framePos, isActive, ge
           }}
         />
 
-        {/* add row / add column controls (a pinned table's width is its section's: its cells' menu adds to it) */}
+        {/* its formatting, under its foot on the carrier, while cells are picked and the row is open (TableFormatBar.tsx) */}
+        <TableFormatBar table={table} block={range} shown={fmtOpen && canWrite && isActive && !table.folded && !!range} />
         {/* the rim's glow where the pointer is on its corner (lib/rimGlow.ts) */}
         {!table.pinned && !table.folded && <i className="rim-glow" aria-hidden />}
-        {/* its corner: pull to size the card on the grid (its cells scroll inside) */}
+        {/* its corner: pull to scale the whole table, every column and row by the same share */}
         {!table.pinned && !table.folded && (
           <div
             className="map-resize table-resize"
             role="separator"
             aria-label={`Resize ${table.name}`}
-            data-tip="Pull to size the table; its cells scroll inside. Double-click: as large as its cells"
+            data-tip="Pull to scale the table. Double-click: standard sizes"
             onPointerDown={onSizeDown}
             onPointerMove={onSizeMove}
             onPointerUp={onSizeUp}
             onPointerCancel={onSizeUp}
-            onDoubleClick={() => {
-              const cells = tableCellsSize(table);
-              sizeTable(table.id, cells.w, cells.h);
-            }}
+            onDoubleClick={() => standardTableSize(table.id)}
           />
         )}
-        {!table.pinned && !table.folded && (<>
-        <motion.button
-          className="add-btn add-col"
-          whileHover={{ scale: 1.15 }}
-          whileTap={{ scale: 0.8 }}
-          transition={{ type: "spring", stiffness: 500, damping: 20 }}
-          title="Add column"
-          onClick={() => resizeTable(table.id, table.cols + 1, table.rows)}
-        >
-          +
-        </motion.button>
-        <motion.button
-          className="add-btn add-row"
-          whileHover={{ scale: 1.15 }}
-          whileTap={{ scale: 0.8 }}
-          transition={{ type: "spring", stiffness: 500, damping: 20 }}
-          title="Add row"
-          onClick={() => resizeTable(table.id, table.cols, table.rows + 1)}
-        >
-          +
-        </motion.button>
-        </>)}
       </motion.div>
 
       {/* a cell's picture, full: springs out of the cell; Back to the grid, Esc or a press on the scrim closes it */}
@@ -1476,6 +1601,15 @@ function FunnelGlyph() {
   return (
     <svg width="11" height="11" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
       <path d="M2.5 3h11l-4.2 5v4.5l-2.6 1.2V8z" />
+    </svg>
+  );
+}
+
+/** a plus, drawn: an insert's pip and the add bumps */
+function PlusGlyph() {
+  return (
+    <svg width="10" height="10" viewBox="0 0 10 10" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" aria-hidden>
+      <path d="M5 1.5v7M1.5 5h7" />
     </svg>
   );
 }

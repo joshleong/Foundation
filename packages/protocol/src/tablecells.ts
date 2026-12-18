@@ -248,3 +248,95 @@ export function compareForSort(a: unknown, b: unknown): number {
   if (nb !== null) return 1;
   return ta.localeCompare(tb, undefined, { sensitivity: "base", numeric: true });
 }
+
+// ---------- merged cells ----------
+
+/**
+ * A block of cells drawn as one (2026-12-14, Josh: "I'd like the ability to merge rows"). Its top-left cell is the one
+ * that holds the words and the one a formula names (A1 for A1:B2, as spreadsheets do); the rest of the block is
+ * empty and out of sight, and a reference to one of them reads empty. Kept on the table (`TableDoc.merges`), by
+ * index, inclusive, never overlapping, never one cell.
+ */
+export interface CellMerge {
+  c0: number;
+  r0: number;
+  c1: number;
+  r1: number;
+}
+
+/** a table's merges, read safely from a card a peer or an older build wrote: bad, single-cell and overlapping ones are dropped */
+export function readMerges(v: unknown): CellMerge[] {
+  if (!Array.isArray(v)) return [];
+  const out: CellMerge[] = [];
+  for (const m of v) {
+    if (!m || typeof m !== "object") continue;
+    const { c0, r0, c1, r1 } = m as Record<string, unknown>;
+    if (![c0, r0, c1, r1].every((n) => Number.isInteger(n) && (n as number) >= 0)) continue;
+    const g = { c0: Math.min(c0 as number, c1 as number), r0: Math.min(r0 as number, r1 as number), c1: Math.max(c0 as number, c1 as number), r1: Math.max(r0 as number, r1 as number) };
+    if (g.c0 === g.c1 && g.r0 === g.r1) continue;
+    if (out.some((o) => overlaps(o, g))) continue;
+    out.push(g);
+  }
+  return out;
+}
+
+const overlaps = (a: CellMerge, b: CellMerge) => a.c0 <= b.c1 && b.c0 <= a.c1 && a.r0 <= b.r1 && b.r0 <= a.r1;
+
+/** the merge a cell is in, if any */
+export function mergeAt(merges: readonly CellMerge[], c: number, r: number): CellMerge | undefined {
+  return merges.find((m) => c >= m.c0 && c <= m.c1 && r >= m.r0 && r <= m.r1);
+}
+
+/** a block grown until no merge sticks out of it (a pick, a merge or a copy never cuts one in half) */
+export function growToMerges<T extends CellMerge>(g: T, merges: readonly CellMerge[]): T {
+  let out = { ...g };
+  for (let changed = true; changed; ) {
+    changed = false;
+    for (const m of merges) {
+      if (!overlaps(m, out)) continue;
+      const next = { ...out, c0: Math.min(out.c0, m.c0), r0: Math.min(out.r0, m.r0), c1: Math.max(out.c1, m.c1), r1: Math.max(out.r1, m.r1) };
+      if (next.c0 !== out.c0 || next.r0 !== out.r0 || next.c1 !== out.c1 || next.r1 !== out.r1) {
+        out = next;
+        changed = true;
+      }
+    }
+  }
+  return out;
+}
+
+/** merges with `g` added: the ones it touches give way to it (a one-cell block adds nothing) */
+export function withMerge(merges: readonly CellMerge[], g: CellMerge): CellMerge[] {
+  const kept = merges.filter((m) => !overlaps(m, g));
+  return g.c0 === g.c1 && g.r0 === g.r1 ? kept : [...kept, { c0: g.c0, r0: g.r0, c1: g.c1, r1: g.r1 }];
+}
+
+/** merges with every one that touches `g` taken apart */
+export const withoutMerges = (merges: readonly CellMerge[], g: CellMerge): CellMerge[] => merges.filter((m) => !overlaps(m, g));
+
+/**
+ * Merges after rows (or columns) are put in or taken out at `at` (`count` > 0 puts in, < 0 takes out), as the cells
+ * move: a merge below moves, one the edit falls inside grows or shrinks, and one left a single cell goes.
+ */
+export function shiftMerges(merges: readonly CellMerge[], axis: "row" | "col", at: number, count: number): CellMerge[] {
+  const [lo, hi] = axis === "row" ? (["r0", "r1"] as const) : (["c0", "c1"] as const);
+  const out: CellMerge[] = [];
+  for (const m of merges) {
+    let a = m[lo];
+    let b = m[hi];
+    if (count > 0) {
+      if (at <= a) (a += count), (b += count);
+      else if (at <= b) b += count;
+    } else {
+      const n = -count;
+      const end = at + n; // the taken-out lines are [at, end)
+      const cut = (x: number) => (x < at ? x : x >= end ? x - n : at);
+      if (a >= at && b < end) continue; // all of it went
+      a = cut(a);
+      b = b >= end ? b - n : b >= at ? at - 1 : b;
+    }
+    const g = { ...m, [lo]: a, [hi]: b };
+    if (g.c0 === g.c1 && g.r0 === g.r1) continue;
+    out.push(g);
+  }
+  return out;
+}

@@ -10,9 +10,11 @@
  */
 
 import { TimeGlyph } from "../shell/glyphs";
+import { FLOWFORM } from "../backend/line";
+import { MeetingReplay } from "../panels/MeetingReplay";
 import { Lanes } from "./Lanes";
-import { Transport } from "./TimelineBar";
-import { GRID, childGridOf, closeTimeline, followGrid, getTimeline, sectionKey, seekSection, toggleSectionTimeline, useTimeline, useTimelines, type Timeline } from "./model";
+import { Transport, useTimelineFilter } from "./TimelineBar";
+import { GRID, childGridOf, closeTimeline, followGrid, getTimeline, openMeetingTimeline, sectionKey, seekSection, toggleSectionTimeline, usePlayhead, useTimeline, useTimelines, type Timeline } from "./model";
 import "./timeline.css";
 
 export function SectionTimeline({ sectionId }: { sectionId: string }) {
@@ -23,6 +25,7 @@ export function SectionTimeline({ sectionId }: { sectionId: string }) {
 
 export function SectionTimelineBar({ tl, still = false }: { tl: Timeline; still?: boolean }) {
   useTimelines();
+  const selection = useTimelineFilter(tl);
   const sectionId = tl.sectionId!;
   const seek = (t: number | null) => (still ? tl.head.seek(t) : seekSection(sectionId, t));
   // on the design page a detached fixture stands for a bar beside an open band
@@ -37,17 +40,40 @@ export function SectionTimelineBar({ tl, still = false }: { tl: Timeline; still?
       aria-label={`${title}: timeline`}
       data-tl-section={sectionId}
     >
-      <Transport tl={tl} seek={seek} onClose={() => closeTimeline(tl.key)} title={title} compact follow={tl.detached && gridOpen ? () => followGrid(sectionId) : undefined} />
+      <Transport tl={selection.view} selection={selection} seek={seek} onClose={() => closeTimeline(tl.key)} title={title} compact follow={tl.detached && gridOpen ? () => followGrid(sectionId) : undefined} />
       {tl.sliceState === "loading" && !tl.slice && <p className="tl-state">Reading its past…</p>}
       {(tl.sliceState === "missing" || tl.sliceState === "error") && (
         <p className={`tl-state is-${tl.sliceState}`} data-tl-why>
           {tl.sliceWhy}
         </p>
       )}
-      {tl.slice && <Lanes tl={tl} rows={2} names={false} axis={false} seek={seek} label={`Time in ${title}`} />}
+      {tl.huddlesOnly && !tl.slice?.events.length && tl.slice && <p className="tl-state">No saved Huddles in this range.</p>}
+      {tl.slice && (!tl.huddlesOnly || !!tl.slice.events.length) && <Lanes tl={selection.view} rows={2} names={false} axis={false} seek={seek} label={`Time in ${title}`} />}
+      {!FLOWFORM && tl.slice && <SectionMeeting tl={selection.view} still={still} />}
       {tl.childName && tl.head.t !== null && <p className="tl-state is-quiet">Its cards stay as they are here: open the grid to see it as it was.</p>}
     </div>
   );
+}
+
+function SectionMeeting({ tl, still }: { tl: Timeline; still: boolean }) {
+  usePlayhead(tl.head);
+  const t = tl.head.t ?? tl.to;
+  const meetings = tl.slice?.events.filter(e => e.kind === "huddle" && e.end && e.ref?.type === "huddle") ?? [];
+  const event = meetings.filter(e => e.at <= t).at(-1) ?? meetings[0];
+  if (event?.ref?.type !== "huddle") return null;
+  const id = event.ref.id;
+  return <div className="tl-section-meeting">
+    {tl.saved ? <button type="button" className="f-pill" data-meeting-replay={id} disabled={still} onClick={() => {
+      tl.head.pause();
+      openMeetingTimeline(tl.board, id, t >= event.at && t < event.end! ? t : event.at, false);
+    }}>{tl.saved.get(id)?.deviceId ? "Replay Huddle" : "Replay notes"}</button> : <MeetingReplay session={id} sample={still} fromTimeline={() => {
+      tl.head.pause();
+      const at = tl.head.t;
+      return at && event.end && at >= event.at && at < event.end ? at : null;
+    }} />}
+    <time>{new Date(event.at).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })}</time>
+    <span>{event.text}</span>
+  </div>;
 }
 
 /**

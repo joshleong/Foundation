@@ -92,6 +92,29 @@ test("a section at rest is its panel: its name, place and count, and top right i
   await page.screenshot({ path: `${SHOTS}/01_at-rest-night.png` });
 });
 
+test("the name row has a divider and lifts without outlining the selected section", async () => {
+  const { id } = await sectionBox(page, "Design");
+  const section = card(id);
+  const header = section.locator(":scope > .section-header");
+  const other = (await sectionIds()).find((key) => key !== id)!;
+  await card(other).locator(":scope > .section-header .section-coords").click();
+  await park();
+  await expect(header).toHaveCSS("border-bottom-style", "solid");
+  await expect(header).toHaveCSS("border-bottom-width", "1px");
+  await expect(header).toHaveCSS("opacity", "0.9");
+  const edge = await section.evaluate((el) => getComputedStyle(el).borderColor);
+  await header.locator(".section-coords").click();
+  await park();
+  await expect(section).toHaveClass(/ctx-active/);
+  await expect(header).toHaveCSS("opacity", "1");
+  await expect(header).toHaveCSS("translate", "0px -2px");
+  await expect(section).toHaveCSS("border-color", edge);
+  await expect.poll(() => section.evaluate((el) => {
+    const depth = getComputedStyle(el, "::after");
+    return depth.opacity === "1" && depth.boxShadow !== "none" && depth.borderStyle === "none";
+  })).toBe(true);
+});
+
 test("the menu pushes the head and foot out from behind the panel, inside its own rectangle; again, or Esc, puts them back", async () => {
   const { id } = await sectionBox(page, "Design");
   const before = (await card(id).boundingBox())!;
@@ -416,14 +439,19 @@ test("a section is a grid or free, switched on its face; the grid shows its cell
   // one card unlocked: it floats over the others, which close up under it
   const noteId = await state<string>(`(s) => Object.values(s.notes).find((n) => n.sectionId === ${JSON.stringify(design.id)} && !n.about).id`);
   const anchor = page.locator(`.obj-slot[data-obj-id="${noteId}"] .frame-anchor`);
-  await anchor.hover();
-  await settle(page, 500);
+  // a note's bar comes with its selection, not the pointer (2026-12-09, App.css "A note's chrome comes with its
+  // selection"): a press on the note picks it, and its bar is out
+  const pickNote = async () => {
+    await anchor.locator(".frame-card").first().click({ position: { x: 24, y: 24 } });
+    await expect(anchor.locator(".frame-header")).toBeVisible();
+    await settle(page, 500);
+  };
+  await pickNote();
   await anchor.locator(".frame-header .grip").click({ button: "right" });
   await page.locator(".context-menu").getByRole("button", { name: /Free float/ }).click();
   await expect(page.locator(".context-menu")).toHaveCount(0);
   expect(await state<{ float: boolean; free?: boolean }>(`(s) => ({ float: s.notes[${JSON.stringify(noteId)}].float, free: s.notes[${JSON.stringify(noteId)}].free })`)).toEqual({ float: true, free: true });
-  await anchor.hover();
-  await settle(page, 500);
+  await pickNote();
   await anchor.locator(".frame-header .grip").click({ button: "right" });
   await expect(page.locator(".context-menu").getByRole("button", { name: /^Grid/ })).toBeVisible();
   // it lies over the card the flow closed up under it

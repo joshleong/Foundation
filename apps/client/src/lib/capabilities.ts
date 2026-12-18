@@ -11,6 +11,7 @@
 
 import { useEffect, useState } from "react";
 import { api } from "./api";
+import { FLOWFORM } from "../backend/line";
 
 export type LocalFeature =
   | "terminal"
@@ -30,6 +31,21 @@ export interface ServerCapabilities {
   allowHostTools: boolean;
   local: Record<LocalFeature, boolean>;
   chat: boolean;
+  /** Shared grids and ChatForm (apps/chatserver) or a full Foundation server. */
+  grids: "all" | "sync";
+  /** A shared server must explicitly support live Grid calls. */
+  gridHuddles?: "live";
+  gridHuddleLinks?: boolean;
+  gridHuddleHelpers?: boolean;
+  gridHuddleCouncil?: boolean;
+  /** A named seat can join another section of this shared Grid. */
+  gridHuddleCouncilSections?: boolean;
+  gridHuddleHistory?: boolean;
+  /** Shared servers opt into Grid history separately from saved Huddles. */
+  timeline?: boolean;
+  activeGrids?: boolean;
+  /** A shared council can hold seats without running agents. */
+  gridCouncil?: "roster";
   images: {
     serverLevels: boolean;
     widths: number[];
@@ -53,6 +69,7 @@ export const DEFAULT_CAPABILITIES: ServerCapabilities = {
     factoryform: true,
   },
   chat: true,
+  grids: "all",
   images: {
     serverLevels: true,
     widths: [64, 256, 512, 1024, 2048],
@@ -76,32 +93,66 @@ export async function fetchCapabilities(force = false): Promise<ServerCapabiliti
         ...(raw.local ?? {}),
       },
       chat: raw.chat ?? true,
+      grids: raw.grids === "sync" ? "sync" : "all",
+      gridHuddles: raw.gridHuddles === "live" ? "live" : undefined,
+      gridHuddleLinks: raw.gridHuddleLinks === true,
+      gridHuddleHelpers: raw.gridHuddleHelpers === true,
+      gridHuddleCouncil: raw.gridHuddleCouncil === true,
+      gridHuddleCouncilSections: raw.gridHuddleCouncilSections === true,
+      gridHuddleHistory: raw.gridHuddleHistory === true,
+      timeline: raw.timeline === true,
+      activeGrids: raw.activeGrids === true,
+      gridCouncil: raw.gridCouncil === "roster" ? "roster" : undefined,
       images: {
         serverLevels: raw.images?.serverLevels ?? true,
         widths: Array.isArray(raw.images?.widths) && raw.images!.widths.length > 0 ? raw.images!.widths : DEFAULT_CAPABILITIES.images.widths,
       },
     }))
-    .catch((): ServerCapabilities => ({
+    .catch((e: unknown): ServerCapabilities => ({
       ...DEFAULT_CAPABILITIES,
-      loaded: true,
+      // only a server that says it has no such route (an older Foundation server) is taken as one with everything.
+      // A server that could not be asked (offline, starting, an error) has said nothing: that is not remembered as
+      // "a full Foundation server", and it is asked again
+      loaded: (e as { status?: number } | null)?.status === 404,
     }))
     .then((next) => {
-      cached = next;
+      cached = next.loaded ? next : null;
       inFlight = null;
       for (const fn of listeners) fn(next);
+      if (!next.loaded) askAgain();
       return next;
     });
   return inFlight;
 }
 
+let again: ReturnType<typeof setTimeout> | undefined;
+let waits = 0;
+/** the server didn't say: ask again, a little later each time (2 s to 30 s), until it does */
+function askAgain() {
+  clearTimeout(again);
+  again = setTimeout(() => void fetchCapabilities().then((c) => (waits = c.loaded ? 0 : waits)), Math.min(30_000, 2_000 * 2 ** waits++));
+}
+
+/** hear what the server says it supports, now if it is known and whenever it is learned (the chat model listens) */
+export function onCapabilities(fn: (c: ServerCapabilities) => void): () => void {
+  listeners.add(fn);
+  if (cached) fn(cached);
+  return () => void listeners.delete(fn);
+}
+
 export function useCapabilities(): ServerCapabilities {
   const [caps, setCaps] = useState<ServerCapabilities>(() => cached ?? DEFAULT_CAPABILITIES);
   useEffect(() => {
-    listeners.add(setCaps);
+    const off = onCapabilities(setCaps);
     void fetchCapabilities();
-    return () => {
-      listeners.delete(setCaps);
-    };
+    return off;
   }, []);
   return caps;
+}
+
+/** Wait for the server's answer before starting subscriptions and polls that
+ * belong to the full Foundation server. Shared Grids have their own activity. */
+export function useFullGridServer(): boolean {
+  const caps = useCapabilities();
+  return FLOWFORM || (caps.loaded && caps.grids === "all");
 }

@@ -202,11 +202,14 @@ export function resolveClaude(cli: string, rt: Runtime, exec: (cmd: string, args
 }
 
 let claude: ClaudeStart | null = null;
-/** Claude Code on this computer, checked once */
+let retryClaudeAt = 0;
+/** Keep a working command. After a miss, let the setup panel find a new install without restarting the server. */
 export function claudeStart(): ClaudeStart {
+  if (claude && (claude.ok || Date.now() < retryClaudeAt)) return claude;
   // `claude --version` gets what Claude Code needs to start at all (CLAUDE_CODE_ENV: where its config is,
   // and Git Bash on Windows), never a key
-  claude ??= resolveClaude(config.claudeCli, here(), (cmd, args) => execFileSyncChild(cmd, args, childOptions<ExecFileSyncOptions>({ extras: CLAUDE_CODE_ENV }, { stdio: "ignore", timeout: 5000, windowsHide: true })));
+  claude = resolveClaude(config.claudeCli, here(), (cmd, args) => execFileSyncChild(cmd, args, childOptions<ExecFileSyncOptions>({ extras: CLAUDE_CODE_ENV }, { stdio: "ignore", timeout: 5000, windowsHide: true })));
+  if (!claude.ok) retryClaudeAt = Date.now() + 15_000;
   return claude;
 }
 
@@ -429,7 +432,7 @@ export interface CouncilTurnOpts {
   meetingRequest?: string;
 }
 
-export function startRun(opts: Omit<Parameters<typeof runAgent>[0], "emit" | "signal" | "runId" | "crew"> & { lead?: CrewMember; council?: CouncilTurnOpts }): LiveRun {
+export function startRun(opts: Omit<Parameters<typeof runAgent>[0], "emit" | "signal" | "runId" | "crew"> & { lead?: CrewMember; council?: CouncilTurnOpts; seatId?: string }): LiveRun {
   // a helper runs as its lead does: the same kind, the same model
   const leadRun = opts.lead ? live.get(opts.lead.runId) : undefined;
   if (leadRun && !opts.kind) opts = { ...opts, kind: leadRun.kind, model: opts.model ?? leadRun.model };
@@ -458,10 +461,13 @@ export function startRun(opts: Omit<Parameters<typeof runAgent>[0], "emit" | "si
   // every board turn is someone you can see: a name, a colour, a cursor on the board.
   // The Shiba isn't on a board (it talks to one person on their Today), so it has no cursor
   let crew: CrewMember | undefined;
+  const askShown = opts.lead ? true : canWrite(opts.user.id, opts.boardId) && !opts.council?.private;
   if (opts.persona !== "shiba" && !opts.chat) {
     try {
       // a council turn's task on the grid is its first line (the phase and the ask), never the earlier turns' words under it
-      crew = joinCrew({ boardId: opts.boardId, userId: opts.user.id, userName: opts.user.name, runId: r.id, task: opts.council ? opts.prompt.split("\n")[0] : opts.prompt, lead: opts.lead, name: seatName(opts.as) });
+      crew = joinCrew({ boardId: opts.boardId, userId: opts.user.id, userName: opts.user.name, runId: r.id,
+        task: opts.council ? opts.prompt.split("\n")[0] : opts.prompt, lead: opts.lead, name: seatName(opts.as),
+        seatId: askShown ? opts.seatId : undefined });
       if (opts.council) {
         crew.councilTurn = opts.council.reads ? "reads" : "builds";
         if (opts.council.private) markPrivate(crew);
@@ -487,7 +493,6 @@ export function startRun(opts: Omit<Parameters<typeof runAgent>[0], "emit" | "si
   // the timeline (timeline.ts): a run on a grid is a span in the agents' lane, a person's ask and the answer are in its chat
   const tl = crew ? { board: opts.boardId, section: opts.section ?? null, runId: r.id, agent: { id: crew.id, name: crew.name }, user: { id: opts.user.id, name: opts.user.name } } : null;
   // a helper's brief is its lead's, not a person's ask; a viewer's ask isn't in the board's activity, so its words stay the asker's
-  const askShown = opts.lead ? true : canWrite(opts.user.id, opts.boardId) && !opts.council?.private;
   if (tl) runStarted({ ...tl, ...(opts.lead ? {} : { ask: { shown: askShown, body: opts.council?.meetingRequest } }) });
   const go = () => runAgent({ ...opts, prompt, crew, runId: r.id, emit: watch, signal: r.ctrl.signal });
   // runAgent ends every throw as an error event; this catch is the fence behind it, so nothing escapes as an unhandled rejection

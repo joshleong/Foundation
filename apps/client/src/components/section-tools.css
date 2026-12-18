@@ -135,7 +135,9 @@ body.is-connecting .section-foot,
 .picked-bar {
   position: absolute;
   left: 50%;
-  bottom: 72px;
+  bottom: calc(72px + var(--hud-rise));
+  max-width: calc(100cqi - 2 * var(--space-4));
+  overflow-x: auto;
   translate: -50% 0;
   z-index: 30;
   display: flex;

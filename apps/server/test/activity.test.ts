@@ -226,6 +226,8 @@ test("who has worked on a grid: people from their socket (typing too), agents fr
   // an agent acting for Ada, and a crew agent for Kai: agents, by name, with whom they worked for
   await runTool(httpToolCtx(B, ada, false), "add_note", { section: "Work", title: "From a script", markdown: "hi" });
   const m = joinCrew({ boardId: B, userId: kai.id, userName: "Kai", runId: "run_w1", task: "x" });
+  // (a moment apart, as above: two calls in the same millisecond have no most recent)
+  await new Promise((r) => setTimeout(r, 5));
   await runTool({ boardId: B, actor: m.name, userId: kai.id, crew: m.id }, "add_note", { section: "Work", title: "Crew", markdown: "hi" });
   leaveCrew(m, "done", 0);
   w = workersOf(getBoard(B).doc);

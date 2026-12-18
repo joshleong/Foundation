@@ -24,6 +24,9 @@ export const KIND_NAME: Record<SpaceKind, string> = { grid: "Grid", deck: "Prese
 export const isPageKind = (k?: SpaceKind) => k === "page" || k === "app" || k === "note";
 /** a note page (docs/notes.md): listed under Notes in the side menu, nested in other notes, never in All Grids */
 export const isNoteKind = (k?: SpaceKind) => k === "note";
+/** Foundation's own Grids (the plan, design language) are reached from Settings. */
+export const isSystemGrid = (id: string) => id.startsWith("foundation-");
+export const isListedGrid = (b: BoardRow) => !isSystemGrid(b.id) && !isNoteKind(b.kind);
 
 export interface BoardRow {
   id: string;
@@ -54,11 +57,24 @@ let rows: BoardRow[] = (() => {
 })();
 const subs = new Set<() => void>();
 const emit = () => subs.forEach((f) => f());
+let revision = 0;
+// The offline snapshot can predate sign-in or a server switch. Don't suggest
+// its titles until this server has returned the current person's list.
+let confirmed = false;
+function clearAccess() {
+  revision++;
+  confirmed = false;
+  rows = [];
+  try { localStorage.removeItem(KEY); } catch { /* private window */ }
+  emit();
+}
+if (typeof window !== "undefined") window.addEventListener("foundation-signout", clearAccess);
 
 export function grids(): BoardRow[] {
   return rows;
 }
 export function setGrids(next: BoardRow[]) {
+  revision++;
   rows = next;
   try {
     localStorage.setItem(KEY, JSON.stringify(next));
@@ -75,11 +91,27 @@ export function useGrids(): BoardRow[] {
   );
 }
 
+export function useConfirmedGrids(): BoardRow[] | null {
+  const list = useGrids();
+  return confirmed ? list : null;
+}
+
 export async function loadGrids() {
+  const read = ++revision;
   try {
-    const r = await api<{ boards: BoardRow[] }>("/api/boards");
-    setGrids(r.boards);
-  } catch { /* offline: the device's list stands */ }
+    const r = await api<{ boards: BoardRow[] }>("/api/boards", { cache: "no-store", signal: AbortSignal.timeout(10_000) });
+    // Ignore replies overtaken by a move or a newer read. Retain the list
+    // identity on an unchanged poll so the side menu doesn't reflow.
+    if (read === revision && (!confirmed || JSON.stringify(rows) !== JSON.stringify(r.boards))) {
+      confirmed = true;
+      setGrids(r.boards);
+    }
+  } catch (error) {
+    // Connection problems leave the device's list intact. An explicit
+    // refusal invalidates it, unless a newer request has already taken over.
+    const status = (error as { status?: number })?.status;
+    if (read === revision && (status === 401 || status === 403)) clearAccess();
+  }
 }
 
 /** a grid's parent, when that parent is one this person can see (a parent they can't see reads as the top) */

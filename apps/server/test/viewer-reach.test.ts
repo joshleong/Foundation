@@ -89,7 +89,9 @@ before(async () => {
   // up to two minutes: a loaded machine has taken a minute to boot it (tsx compiles on start)
   for (let i = 0; i < 1200 && child.exitCode === null; i++) {
     try {
-      if ((await fetch(`${base}/api/health`)).ok) return;
+      const health = await fetch(`${base}/api/health`, { headers: { connection: "close" } });
+      await health.text();
+      if (health.ok) return;
     } catch {
       /* not listening yet */
     }
@@ -104,7 +106,8 @@ after(() => {
 });
 
 async function call(method: string, path: string, opts: { cookie?: string; bearer?: string; body?: unknown } = {}) {
-  const headers: Record<string, string> = {};
+  // Importing the tool schemas can outlast the child server's idle socket.
+  const headers: Record<string, string> = { connection: "close" };
   if (opts.cookie) Object.assign(headers, { cookie: opts.cookie, origin: CLIENT });
   if (opts.bearer) headers.authorization = `Bearer ${opts.bearer}`;
   if (opts.body !== undefined) headers["content-type"] = "application/json";

@@ -53,6 +53,7 @@ import { handleMcp } from "./mcp.ts";
 import { seedCompanyBoard } from "./seed.ts";
 import { meetingRoutes } from "./meetings.ts";
 import { registerAgentReview } from "./agentReview.ts";
+import { registerVoiceDesk } from "./voiceDesk.ts";
 import { isPrivateMeeting } from "./meetingAccess.ts";
 import { meetingInviteRoutes } from "./meetingInvites.ts";
 import { huddleArchive, huddleForInvite, huddleRoutes, transcriptText, type NewHuddle } from "./huddles.ts";
@@ -94,14 +95,14 @@ import { addMachineStep, functionWiring, installExamples, readFunctions, runFunc
 import { addDesktop, setAgentsMay, stopDesktopInstall } from "./machinedesktop.ts";
 import { startMachineIo, tryOut } from "./machineio.ts";
 import { hostedMenu, prepareHosted, startHostedIo } from "./hostedapps.ts";
-import { listPrefsOf, prefsOf, setPref } from "./prefs.ts";
+import { listPrefsOf, mapPrefsOf, prefsOf, setPref } from "./prefs.ts";
 import { cookieOriginRefusal, desktopBearerAllowed, hostRefusal, originAllowed, originAllowedFor } from "./origins.ts";
 import { attachNetwork, isLocalRequest, networkFront, networkRoutes, networkUpgradeRefusal, signInDoors } from "./network.ts";
 import { serveClient } from "./clientfiles.ts";
 import { whereaboutsFor } from "./whereabouts.ts";
 import { gridOutline } from "./subgrids.ts";
 import { canSeeCardFile, canSeeChatFile, chatRoutes, publish as publishChat } from "./chat.ts";
-import { actorScope, audit, callScope, readAudit, verifyAudit, type ScopeActor } from "./audit.ts";
+import { actorScope, audit, auditPress, callScope, readAudit, verifyAudit, type ScopeActor } from "./audit.ts";
 import { egressState, routeScope, serviceKind, setAllowance } from "./egress.ts";
 import { listServerUsers, requireLocalFeature, serverCapabilities, setServerUserRole, type ServerRole } from "./hosted.ts";
 
@@ -707,9 +708,20 @@ r.post("/api/projects/import", async (req) => {
     throw e;
   }
 });
+// Both routes are LOCAL_ONLY. No token or private library data goes into a tool call.
+for (const action of ["live", "cad"]) {
+  r.post(`/api/boards/:id/vision/${action}`, async (req) => {
+    const user = requirePerson(req, "Connecting to Vision");
+    const { checkVisionAccess, liveVision, addVisionCad } = await import("./visionnative.ts");
+    checkVisionAccess(user, req.params.id);
+    const body = await readJson(req);
+    return action === "live" ? liveVision(body) : addVisionCad(user, req.params.id, body);
+  });
+}
 /** Vision's Model Library on this computer (visionlib.ts; LOCAL_ONLY): its designs, to pick from */
 r.get("/api/vision/modelform", async (req) => {
-  requireUser(req);
+  requirePerson(req, "Reading the Model Library");
+  requireLocalFeature("vision", "Vision desktop");
   const { readLibrary } = await import("./visionlib.ts");
   const { boardIdForProject } = await import("./projectpack.ts");
   const lib = readLibrary();
@@ -719,6 +731,7 @@ r.get("/api/vision/modelform", async (req) => {
 /** designs from Vision's Model Library as a grid: { designs: [id…], name? } */
 r.post("/api/vision/modelform/import", async (req) => {
   const u = requirePerson(req, "Importing from Vision");
+  requireLocalFeature("vision", "Vision desktop");
   const body = await readJson<{ designs?: unknown; name?: unknown }>(req);
   const ids = Array.isArray(body.designs) ? body.designs.filter((x): x is string => typeof x === "string").slice(0, 100) : [];
   if (!ids.length) throw new HttpError(400, "which designs?");
@@ -870,6 +883,7 @@ function huddleOn(boardId: string, id: string) {
 huddleRoutes(r);
 meetingRoutes(r);
 registerAgentReview(r);
+registerVoiceDesk(r);
 meetingInviteRoutes(r);
 (await import("./replay.ts")).replayRoutes(r); // replay: a recorded session's timeline and takes (the grid as it was); attaching from Vision and approved places in chat
 timelineRoutes(r); // a grid's timeline and its history (timeline.ts): reads only, for anyone who can see the grid
@@ -1081,11 +1095,11 @@ r.post("/api/boards/:id/machines/:panel/share", async (req) => {
   requireWriter(u, req.params.id);
   const b = await readJson<{ port?: number; close?: boolean }>(req);
   if (b.close) {
-    closePublicLinks(req.params.id, req.params.panel, b.port, u.name);
+    await auditPress(u, { board_id: req.params.id, action: "machine_link.public.close", target: `${req.params.panel}:${b.port ?? "all"}`, provenance: "external", service: "Cloudflare tunnel" }, () => closePublicLinks(req.params.id, req.params.panel, b.port, u.name));
     return { closed: true };
   }
   if (!Number.isInteger(b.port)) throw new HttpError(400, "which port?");
-  return { share: await openPublicLink(req.params.id, req.params.panel, b.port!, u.name) };
+  return { share: await auditPress(u, { board_id: req.params.id, action: "machine_link.public.open", target: `${req.params.panel}:${b.port}`, provenance: "external", service: "Cloudflare tunnel" }, () => openPublicLink(req.params.id, req.params.panel, b.port!, u.name)) };
 });
 // the company's apps a section can host (hosted/<name>/hosted.json, hostedapps.ts), and the recipes refused with why
 r.get("/api/hosted", async (req) => {
@@ -1173,12 +1187,12 @@ r.post("/api/boards/:id/clusters", async (req) => {
   requireWriter(u, req.params.id);
   const b = await readJson<{ section?: string; name?: string; workers?: number }>(req);
   if (!b.section) throw new HttpError(400, "which section?");
-  return layCluster(req.params.id, b.section, { name: b.name, workers: b.workers }, u.name);
+  return auditPress(u, { board_id: req.params.id, action: "cluster.lay", target: b.section, service: "Kubernetes (k3s)", args: { name: b.name, workers: b.workers } }, () => layCluster(req.params.id, b.section!, { name: b.name, workers: b.workers }, u.name));
 });
 r.post("/api/boards/:id/clusters/:cluster/start", async (req) => {
   const u = requirePerson(req, "Starting a Kubernetes cluster");
   requireWriter(u, req.params.id);
-  return startCluster(req.params.id, req.params.cluster, u.name);
+  return auditPress(u, { board_id: req.params.id, action: "cluster.start", target: req.params.cluster, service: "Kubernetes (k3s)" }, () => startCluster(req.params.id, req.params.cluster, u.name));
 });
 r.get("/api/boards/:id/clusters/:panel", async (req) => {
   requireBoard(requireUser(req), req.params.id);
@@ -1187,25 +1201,25 @@ r.get("/api/boards/:id/clusters/:panel", async (req) => {
 r.get("/api/boards/:id/clusters/:panel/kubeconfig", async (req) => {
   const u = requirePerson(req, "Reading a cluster's kubeconfig");
   requireWriter(u, req.params.id);
-  return { kubeconfig: await kubeconfig(req.params.id, req.params.panel) };
+  return { kubeconfig: await auditPress(u, { board_id: req.params.id, action: "cluster.kubeconfig.read", target: req.params.panel, service: "Kubernetes (k3s)" }, () => kubeconfig(req.params.id, req.params.panel)) };
 });
 r.post("/api/boards/:id/clusters/:panel/workers", async (req) => {
   const u = requirePerson(req, "Adding a worker to a cluster");
   requireWriter(u, req.params.id);
-  return addWorker(req.params.id, req.params.panel, u.name);
+  return auditPress(u, { board_id: req.params.id, action: "cluster.worker.add", target: req.params.panel, service: "Kubernetes (k3s)" }, () => addWorker(req.params.id, req.params.panel, u.name));
 });
 r.post("/api/boards/:id/clusters/:panel/pods", async (req) => {
   const u = requirePerson(req, "Running a pod");
   requireWriter(u, req.params.id);
   const b = await readJson<{ name?: string; image?: string; keep?: boolean }>(req);
   if (!b.image) throw new HttpError(400, "which image?");
-  return runPod(req.params.id, req.params.panel, { name: b.name, image: b.image, keep: b.keep === true }, u.name);
+  return auditPress(u, { board_id: req.params.id, action: "cluster.pod.run", target: req.params.panel, service: "Kubernetes (k3s)", args: { name: b.name, image: b.image, keep: b.keep === true } }, () => runPod(req.params.id, req.params.panel, { name: b.name, image: b.image!, keep: b.keep === true }, u.name));
 });
 r.post("/api/boards/:id/clusters/:panel/pods/delete", async (req) => {
   const u = requirePerson(req, "Deleting a pod");
   requireWriter(u, req.params.id);
   const b = await readJson<{ ns?: string; name?: string; confirm?: boolean }>(req);
-  return deletePod(req.params.id, req.params.panel, b.ns ?? "default", b.name ?? "", u.name, b.confirm === true);
+  return auditPress(u, { board_id: req.params.id, action: "cluster.pod.delete", target: req.params.panel, service: "Kubernetes (k3s)", args: { ns: b.ns ?? "default", name: b.name ?? "" } }, () => deletePod(req.params.id, req.params.panel, b.ns ?? "default", b.name ?? "", u.name, b.confirm === true));
 });
 r.post("/api/boards/:id/clusters/:panel/pods/open", async (req) => {
   const u = requireUser(req);
@@ -1224,13 +1238,13 @@ r.get("/api/boards/:id/machines/:panel/functions", async (req) => {
 r.post("/api/boards/:id/machines/:panel/functions/examples", async (req) => {
   const u = requirePerson(req, "Putting functions into a machine");
   requireWriter(u, req.params.id);
-  return installExamples(req.params.id, req.params.panel, u.name);
+  return auditPress(u, { board_id: req.params.id, action: "machine_functions.install", target: req.params.panel }, () => installExamples(req.params.id, req.params.panel, u.name));
 });
 r.post("/api/boards/:id/machines/:panel/functions/:name/run", async (req) => {
   const u = requirePerson(req, "Running a function in a machine");
   requireWriter(u, req.params.id);
   const b = await readJson<{ all?: boolean; text?: string }>(req);
-  return { run: await runFunction(req.params.id, req.params.panel, req.params.name, { all: b.all === true, text: typeof b.text === "string" ? b.text : undefined }, { name: u.name, id: u.id }) };
+  return { run: await auditPress(u, { board_id: req.params.id, action: "machine_function.run", target: `${req.params.panel}:${req.params.name}`, args: { all: b.all === true, text: b.text } }, () => runFunction(req.params.id, req.params.panel, req.params.name, { all: b.all === true, text: typeof b.text === "string" ? b.text : undefined }, { name: u.name, id: u.id })) };
 });
 // the studio's example: a machine and a second collection after a collection, wired through fn:trim-resize
 r.post("/api/boards/:id/collections/:panel/machine", async (req) => {
@@ -1258,7 +1272,7 @@ r.post("/api/boards/:id/machines/load", async (req) => {
 
 // ---------- a person's own preferences (prefs.ts) ----------
 
-r.get("/api/prefs", (req) => ({ prefs: prefsOf(requireUser(req).id), lists: listPrefsOf(requireUser(req).id) }));
+r.get("/api/prefs", (req) => ({ prefs: prefsOf(requireUser(req).id), lists: listPrefsOf(requireUser(req).id), maps: mapPrefsOf(requireUser(req).id) }));
 // theirs to change, from their own browser: an agent's token reads them and can't set them
 r.post("/api/prefs", async (req) => {
   const u = requirePerson(req, "Changing your preferences");
@@ -1722,7 +1736,7 @@ r.post("/api/agent", async (req, res) => {
   const send = sse(res);
   const session = body.session && /^ses_[a-z0-9]{6,24}$/.test(body.session) ? body.session : undefined;
   // the run lives on the server: closing this stream detaches, it doesn't stop it
-  const r = startRun({ boardId: body.board || "company", user, prompt: body.prompt, kind, model: seat?.model, session, persona: body.persona === "shiba" ? "shiba" : undefined, as: body.as, section, focus, picked });
+  const r = startRun({ boardId: body.board || "company", user, prompt: body.prompt, kind, model: seat?.model, session, persona: body.persona === "shiba" ? "shiba" : undefined, seatId: seat?.id, as: seat?.alias ?? body.as, section, focus, picked });
   await new Promise<void>((done) => {
     const detach = followRun(r.id, user.id, send, done);
     res.on("close", () => (detach?.(), done()));

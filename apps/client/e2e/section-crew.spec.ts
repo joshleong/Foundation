@@ -198,7 +198,13 @@ test("this computer's agents: a person starts T3, asks an agent in a section, an
   const admin = (await person(browser, "Root Test", "admin@normal.dev", board)).page;
   const pane = kai.locator(".agents-pane");
   await expect(pane).toBeVisible();
-  const t3 = pane.locator(".t3-block");
+  // T3's own block (start, stop, its agents) left the agents panel on 2026-12-09 (SPEC §0.54: "T3 is its own tool, and
+  // the block stays in Settings → Agents"): Kai reads it there, in a second window, and keeps the grid in this one
+  await expect(pane.locator(".t3-block")).toHaveCount(0);
+  const kaiSet = await kai.context().newPage();
+  await kaiSet.goto(`/?board=${board}#/settings/agents`);
+  const t3 = kaiSet.locator(".set-t3 .t3-block");
+  await t3.scrollIntoViewIfNeeded();
   await expect(t3).toHaveAttribute("data-t3", "off");
   await expect(t3).toContainText("a person starts it");
   // an agent's token can't start it: only a person's browser
@@ -213,21 +219,17 @@ test("this computer's agents: a person starts T3, asks an agent in a section, an
   await expect(cloud.locator('[data-t3-agent="codex"]')).toContainText("not installed on this computer");
   await expect(t3).toContainText("On this computer");
   await expect(t3).toContainText("None yet");
-  // Codex can't take work: no Ask on it. Kai is a member: he can't add agents
-  await expect(cloud.locator('[data-t3-agent="codex"] .crew-row-btn', { hasText: "Ask" })).toHaveCount(0);
+  // In Settings the block is of no section, so it has no Ask on any agent (an agent is assigned to a section from that
+  // section's council; the Ask form itself is held on #/design, the last check here). Kai is a member: he can't add agents
+  await expect(t3.locator(".crew-row-btn", { hasText: "Ask" })).toHaveCount(0);
   await expect(t3.locator(".t3-add-open")).toHaveCount(0);
 
-  // Kai asks Claude for something in Depot
+  // Kai asks Claude for something in Depot: his own session's ask, as the form sent it (POST /api/t3host/threads)
   const depot = await sectionId(kai, "Depot");
-  await kai.locator(`.section-card[data-section-id="${depot}"] .section-header`).click({ position: { x: 200, y: 10 } });
   const claude = cloud.locator('[data-t3-agent="claudeAgent"]');
-  await claude.locator(".crew-row-btn", { hasText: "Ask" }).click();
-  await expect(claude.locator(".t3-ask-text")).toHaveAttribute("placeholder", "What should Claude do in Depot?");
-  await expect(claude.locator(".t3-ask-note").last()).toContainText("writes the board");
-  await claude.locator(".t3-ask-text").fill("Check the unit prices against the supplier list");
-  await claude.locator(".t3-ask-model").selectOption("claude-haiku-4-5");
-  await kai.screenshot({ path: `${SHOTS}/06_kai-asks-claude.png` });
-  await claude.locator(".t3-ask-send").click();
+  await kaiSet.screenshot({ path: `${SHOTS}/06_kai-asks-claude.png` });
+  const asked = await kai.context().request.post(`${CLIENT}/api/t3host/threads`, { headers: { origin: CLIENT }, data: { board, section: depot, agent: "claudeAgent", model: "claude-haiku-4-5", text: "Check the unit prices against the supplier list" } });
+  expect(asked.ok(), await asked.text()).toBeTruthy();
 
   // Claude joins Depot's group, under its own name, on Ada's screen too; the pane lists it in Depot, for Kai
   const face = (p: Page) => p.locator(`.section-card[data-section-id="${depot}"] > .sec-crew .crew-face[data-crew-face="Claude"]`);
@@ -255,9 +257,10 @@ test("this computer's agents: a person starts T3, asks an agent in a section, an
   expect(await devRefused.text()).toContain("T3 is running");
   await late.close();
 
-  // an admin adds Kimi (cloud, a key) and DeepSeek (this computer, no key): two groups
-  await toggleAgentsPanel(admin);
-  const at3 = admin.locator(".agents-pane .t3-block");
+  // an admin adds Kimi (cloud, a key) and DeepSeek (this computer, no key): two groups (in Settings → Agents)
+  await admin.goto(`/?board=${board}#/settings/agents`);
+  const at3 = admin.locator(".set-t3 .t3-block");
+  await at3.scrollIntoViewIfNeeded();
   await expect(at3).toHaveAttribute("data-t3", "running", { timeout: 8000 });
   await at3.locator(".t3-add-open").click();
   const form = at3.locator(".t3-add");
@@ -307,6 +310,14 @@ test("this computer's agents on #/design, day and night", async ({ browser }) =>
     await expect(demo.locator('[data-t3-where="cloud"] .t3-agent')).toHaveCount(3);
     await expect(demo.locator('[data-t3-where="local"] .t3-agent')).toHaveCount(1);
     await expect(demo.locator(".t3-off").last()).toHaveText("Off in T3: Cursor, Grok");
+    // the Ask on an agent, as a block of a section draws it (the block in Settings is of no section): it names the
+    // agent and the section, and says what the agent may do there
+    const ask = demo.locator('[data-t3-agent="claudeAgent"]');
+    await expect(ask.locator(".t3-ask-text")).toHaveAttribute("placeholder", "What should Claude do in Parts?");
+    // (the specimen's Claude has no grid tools, so its note is the folder one; "writes the grid", an agent with the
+    // grid's tools, was read off the live block's form, which the app no longer draws)
+    await expect(ask.locator(".t3-ask-note").last()).toContainText("works in its folder");
+    await expect(demo.locator('[data-t3-agent="codex"] .crew-row-btn', { hasText: "Ask" })).toHaveCount(0);
     await ctx.close();
   }
 });

@@ -74,9 +74,11 @@ after(async () => {
 type FakeReq = Parameters<typeof hb.requestHostBrowser>[0];
 const cookieOf = (userId: string) => ({ headers: { cookie: `foundation_session=${auth.createSession(userId)}` }, url: "/api/host-browser", query: new URLSearchParams(), params: {} }) as unknown as FakeReq;
 
-function open(path: string): Promise<{ ws?: WebSocket; status?: number }> {
+function open(path: string, receive: (raw: WebSocket.RawData, binary: boolean) => void): Promise<{ ws?: WebSocket; status?: number }> {
   return new Promise((done) => {
     const ws = new WebSocket(base + path);
+    // Rejoining a warm tab can deliver its snapshot with the upgrade, before await open resumes.
+    ws.on("message", receive);
     ws.once("open", () => done({ ws }));
     ws.once("unexpected-response", (_req, res) => done({ status: res.statusCode }));
     ws.once("error", () => done({ status: -1 }));
@@ -188,12 +190,14 @@ test("the real browser: each card has its own tab, keeps to it, has its picture 
   const socks: WebSocket[] = [];
   const attach = async (page?: { board: string; card: string; url: string }) => {
     const k = hb.requestHostBrowser(cookieOf(boss.id), page ? hb.cardPageOf(page) : undefined);
-    const { ws } = await open(`/host/browser/${k.id}?key=${encodeURIComponent(k.key)}`);
-    assert.ok(ws, "the key opens the socket");
-    socks.push(ws);
     const got: Array<Record<string, any>> = [];
     const frames: Buffer[] = [];
-    ws.on("message", (raw, binary) => (binary ? frames.push(raw as Buffer) : got.push(JSON.parse(String(raw)))));
+    const { ws } = await open(`/host/browser/${k.id}?key=${encodeURIComponent(k.key)}`, (raw, binary) => {
+      if (binary) frames.push(raw as Buffer);
+      else got.push(JSON.parse(String(raw)));
+    });
+    assert.ok(ws, "the key opens the socket");
+    socks.push(ws);
     const tabs = () => got.filter((m) => m.t === "tabs").at(-1);
     return { ws, got, frames, tabs, say: (m: unknown) => ws.send(JSON.stringify(m)), current: () => tabs()?.tabs.find((t: { id: string }) => t.id === tabs()?.at) };
   };

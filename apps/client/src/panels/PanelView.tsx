@@ -10,6 +10,8 @@
  * once engaged (click), so panning the grid over them stays smooth.
  */
 
+import { useStoreSlice } from "../state/slices";
+import { usePaperColor } from "../lib/cardPaper";
 import { assetSrc, useFlowformSrc } from "../flowform/media";
 import { openNeuron } from "../neuron/open";
 import { JobWhat, type JobShown } from "./JobWhat";
@@ -18,6 +20,7 @@ import { CollectionBody } from "./CollectionView";
 import { LocalBody } from "./LocalView";
 import { NodeBody } from "./NodeView";
 import { ToolBody } from "./ToolView";
+import { VisionBody } from "./VisionView";
 import { ReviewBody } from "./ReviewView";
 import { ChecklistBody } from "./ChecklistView";
 import { UploaderBody } from "./UploaderView";
@@ -25,18 +28,22 @@ import { PortLabel, portHoverProps } from "../shell/portHover";
 import { DesignBody, GridLinkBody, KanbanBody } from "./SystemCards";
 import { PlanCardBody } from "./PlanCardView";
 import { CadPreview } from "../cad/CadPreview";
+import { useCadPaper, type PaperChoice } from "../cad/CadPaper";
 import { CadFeedStrip, isFed } from "../cad/CadFeedStrip";
 import { MODEL_EXT } from "../cad/model";
 import { setCadFacts, useCadLook } from "../cad/look";
 import { CAD, TABULAR, TEXTY, csvShape, fileOf, setCsvShape } from "./fileCard";
 import { FileTray } from "./FileTray";
 import { memo, useEffect, useMemo, useRef, useState } from "react";
+import { CardButton } from "../components/CardChrome";
+import type { MenuItem } from "../components/ContextMenu";
+import { AppConnection } from "./AppConnection";
 import { drawnScale, isHosted, emitPort, getState, subscribe, inputValue, movePanel, removePanel, requestSnap, resizePanel, sectionBodyRect, updatePanel, usePanel, type PanelMeta } from "../state/store";
 import { drawnScaleOf } from "./scaledMouse";
 import { ObjectFrame } from "../components/ObjectFrame";
 import { beginConnect, beginDetach, beginGather, usePortLayout } from "../shell/AgentLayer";
 import { landingsOf, toneOf } from "../shell/ports";
-import { CHARACTER_TYPE, pageInBrowser } from "@foundation/protocol";
+import { CHARACTER_TYPE, pageInBrowser, VISION_NATIVE } from "@foundation/protocol";
 import { api, fetchFile, uploadFile } from "../lib/api";
 import { fileLink, useFileSrc } from "../lib/fileSrc";
 import { ProgressiveImage } from "../components/ProgressiveImage";
@@ -106,6 +113,9 @@ export const PanelView = memo(function PanelView({ panel, pos, isActive, getScal
   countRender("PanelView");
   const layout = usePortLayout(panel);
   const fullscreen = useFullscreenCard() === panel.id;
+  const cad = panel.panel === "file" && panel.status !== "running" && CAD.test(fileOf(panel).name);
+  const tint = usePaperColor(panel.panel === "checklist");
+  const paper = useCadPaper(cad ? activeBoard()?.boardId : undefined, panel.id);
   const ports = (
     <>
       {panel.ports.map((p) => {
@@ -134,7 +144,8 @@ export const PanelView = memo(function PanelView({ panel, pos, isActive, getScal
 
   // a chat card can take its paper away, as a note can (2026-11-25)
   const chat = panel.panel === "chat";
-  const extras = (
+  const app = hasAppBridge(panel);
+  const extras = app ? <AppAccess key={panel.url} panel={panel} /> : (
     <>
       {chat && <ChatBareButton panel={panel} />}
       <PanelActions panel={panel} />
@@ -149,9 +160,11 @@ export const PanelView = memo(function PanelView({ panel, pos, isActive, getScal
     ) : panel.panel === "app" || panel.panel === "link" || panel.panel === "machine" ? (
       <LiveFrame panel={panel} />
     ) : panel.panel === "file" ? (
-      <FilePreview panel={panel} />
+      <FilePreview panel={panel} paper={paper} />
     ) : panel.panel === "connector" && panel.connector === TWIN_CONNECTOR ? (
       <TwinConnectorBody panel={panel} />
+    ) : panel.panel === "connector" && panel.connector === VISION_NATIVE ? (
+      <VisionBody panel={panel} />
     ) : panel.panel === "connector" ? (
       <ConnectorBody panel={panel} />
     ) : panel.panel === "ask" ? (
@@ -272,72 +285,83 @@ export const PanelView = memo(function PanelView({ panel, pos, isActive, getScal
       // character off every council with it; what was drawn stays in the archive)
       confirmRemove={panel.panel === "character" ? { name: panel.name, note: "Its pictures and files stay in the archive." } : undefined}
       headerExtras={extras}
+      barMenu={app ? () => [
+        ...panelShortcuts(panel),
+        { icon: "⛶", label: "Frame it", action: () => requestSnap({ kind: "object", id: panel.id }) },
+      ] : undefined}
       bodyClass={`panel-body panel-${panel.panel}`}
       cardClass={`panel-card kind-${panel.panel}${panel.status ? ` status-${panel.status}` : ""}${chat && panel.bare ? " is-bare" : ""}`}
-      // a file's details and what can be done with it slide out under it (FileTray.tsx); nothing in the card moves
-      tray={panel.panel === "file" && panel.status !== "running" ? <FileTray panel={panel} /> : undefined}
-      data={{ "panel-id": panel.id }}
+      // FileTray uses the reserved bottom row.
+      tray={panel.panel === "file" && panel.status !== "running" ? <FileTray panel={panel} paper={paper} /> : undefined}
+      data={{ "panel-id": panel.id, ...(tint && { "card-paper": tint }), ...(paper && { "cad-paper": paper.value }) }}
       openUrl={panel.url}
       overlay={panel.ports.length ? <div className="port-rail">{ports}</div> : null}
     >
-      <div style={{ height: panel.h }} className="panel-inner">
+      <div style={{ ["--h" as string]: `${panel.h}px` }} className="panel-inner card-fill">
         {body}
       </div>
     </ObjectFrame>
   );
 });
 
-/**
- * A panel's own actions: repo, MCP, open — in its hover bar, or in its host section's toolbar. No agent
- * button here (2026-11-15): agents work at the level of the section, and are spoken to on its council.
- */
+function hasAppBridge(panel: PanelMeta) {
+  return panel.panel === "app" && !!panel.url && !panel.fromMachine && !pageInBrowser(panel);
+}
+
+function panelShortcuts({ repo, mcp, url, name }: PanelMeta) {
+  const items: (MenuItem & { label: string; action: () => void })[] = [];
+  if (url) items.push({ icon: "↗", label: "Open in a browser tab", action: () => window.open(url, "_blank", "noopener") });
+  if (repo) items.push({ face: <GithubGlyph />, label: "Repository", sub: repo, action: () => openRepo(repo) });
+  if (mcp) items.push({ icon: "MCP", label: "MCP tools", sub: mcp, agent: true, action: () => askAgent(`List the MCP tools of “${name}” and tell me what it can do.`) });
+  return items;
+}
+
 export function PanelActions({ panel }: { panel: PanelMeta; ask?: boolean }) {
-  const tip = (label: string) => ({ "data-tip": label, "aria-label": label });
   return (
     <>
-      {panel.panel === "app" && panel.url && !panel.fromMachine && <SaveApp panel={panel} />}
-      {panel.repo && (
-        <button className="icon-btn panel-chip" {...tip(`Repository · ${panel.repo}`)} onClick={() => openRepo(panel.repo!)}>
-          <GithubGlyph />
-        </button>
-      )}
-      {panel.mcp && (
-        <button className="icon-btn panel-chip is-mcp" {...tip(`MCP tools · ${panel.mcp}`)} onClick={() => askAgent(`List the MCP tools of “${panel.name}” and tell me what it can do.`)}>
-          MCP
-        </button>
-      )}
-      {panel.url && (
-        <button className="icon-btn" {...tip("Open in a browser tab")} onClick={() => window.open(panel.url, "_blank", "noopener")}>
-          ↗
-        </button>
-      )}
-
+      {hasAppBridge(panel) && <AppAccess key={panel.url} panel={panel} />}
+      {panelShortcuts(panel).map((item) => (
+        <CardButton
+          key={item.label}
+          className={item.agent ? "panel-chip is-mcp" : item.sub ? "panel-chip" : undefined}
+          label={item.sub ? `${item.label} · ${item.sub}` : item.label}
+          onClick={item.action}
+        >
+          {item.face ?? item.icon}
+        </CardButton>
+      ))}
     </>
   );
 }
 
-/**
- * Save this app (2026-12-04): the one press that makes an address a saved app (the apps registry, POST /api/apps:
- * a person, at the server's computer, audited). Until then its frame is sent nothing by the grid, and an address on
- * this computer runs without an origin of its own (frameSandbox.ts). Two presses, since the second is trust: the
- * first says what saving gives. Nothing shows once it is saved, or to a viewer.
- */
-function SaveApp({ panel }: { panel: PanelMeta }) {
+function AppAccess({ panel }: { panel: PanelMeta }) {
   const ctx = useFrameContext();
   const viewer = useUi().role === "viewer";
-  const [asked, setAsked] = useState(false);
-  const [busy, setBusy] = useState(false);
-  const decision = useMemo(() => (panel.url ? frameFor(panel.url, ctx) : null), [panel.url, ctx, ctx.saved]);
+  const [state, setState] = useState<"save" | "trust" | "saving">("save");
+  const decision = useMemo(() => (panel.url ? frameFor(panel.url, ctx) : null), [panel.url, ctx]);
+  const links = useStoreSlice((s) => s.links, Object.is);
+  const { inputs, wires } = useMemo(() => {
+    const attached = Object.values(links).filter(({ from, to }) => from.panel === panel.id || to.panel === panel.id);
+    const inbound = new Set(attached.filter(({ to }) => to.panel === panel.id).map(({ to }) => to.port));
+    const inputs = panel.ports.filter((p) => p.dir === "in" && inbound.has(p.id)).map((p) => p.name);
+    return { inputs, wires: attached.length };
+  }, [links, panel.id, panel.ports]);
+
   useEffect(() => {
-    if (!asked) return;
-    const t = setTimeout(() => setAsked(false), 6000);
+    if (state !== "trust") return;
+    const t = setTimeout(() => setState("save"), 6000);
     return () => clearTimeout(t);
-  }, [asked]);
-  if (viewer || !ctx.ready || !decision?.ok || decision.trusted) return null;
-  const host = new URL(decision.url).host;
+  }, [state]);
+  if (viewer || !ctx.ready || !decision?.ok) return null;
+  if (decision.trusted) {
+    return <AppConnection state="saved" wires={wires} onPress={() => openNeuron({ kind: "card", id: panel.id })} />;
+  }
+  if (state === "save") return <AppConnection state="save" inputs={inputs} onPress={() => setState("trust")} />;
+
+  if (state === "saving") return <AppConnection state="saving" />;
+
   const save = async () => {
-    if (!asked) return setAsked(true);
-    setBusy(true);
+    setState("saving");
     try {
       await api("/api/apps", {
         method: "POST",
@@ -348,18 +372,10 @@ function SaveApp({ panel }: { panel: PanelMeta }) {
     } catch (e) {
       toast((e as Error).message || "Couldn't save this app", "bad");
     } finally {
-      setBusy(false);
-      setAsked(false);
+      setState("save");
     }
   };
-  const label = asked
-    ? `Trust ${host}: it keeps its own sign-in and storage, may ask for the camera and microphone, and is sent what its wires bring`
-    : "Save this app: wires can then send to it, and anyone can add it from search";
-  return (
-    <button className={`icon-btn panel-chip is-save${asked ? " is-asked" : ""}`} data-save-app={asked ? "asked" : ""} data-tip={label} aria-label={label} disabled={busy} onClick={() => void save()}>
-      {asked ? `Trust ${host}?` : "Save"}
-    </button>
-  );
+  return <AppConnection state={state} origin={decision.origin} onPress={save} onCancel={() => setState("save")} />;
 }
 
 export { GLYPH as PANEL_GLYPH };
@@ -544,17 +560,21 @@ function LiveFrame({ panel }: { panel: PanelMeta }) {
     return () => window.removeEventListener("message", onMsg);
   }, [panel.id]);
 
-  // deliver inputs whenever an upstream value changes
-  const inputs = panel.ports.filter((p) => p.dir === "in").map((p) => [p, inputValue(panel.id, p.id)] as const);
-  const inputKey = JSON.stringify(inputs.map(([p, v]) => [p.name, v]));
+  // A wire changes its source, not this card. Subscribe to the arriving values even while the Grid is idle.
+  // An opaque frame has no origin to name. Only read inputs for a loaded, trusted app.
+  const target = decision ? bridgeTarget(decision) : null;
+  const inputs = useStoreSlice(
+    () => !loaded || !target ? [] : panel.ports.filter((p) => p.dir === "in").map((p) => ({ port: p.name, value: inputValue(panel.id, p.id) })),
+    // Tables return fresh rows on each read. Equal data should not cause another delivery.
+    (a, b) => a.length === b.length && a.every(({ port, value }, i) =>
+      port === b[i].port && (Object.is(value, b[i].value) || JSON.stringify(value) === JSON.stringify(b[i].value))),
+  );
   useEffect(() => {
     const w = frame.current?.contentWindow;
-    // an opaque frame (not a saved app) has no origin to name, so it is sent nothing
-    const target = decision ? bridgeTarget(decision) : null;
     if (!w || !loaded || !target) return;
     w.postMessage({ type: "foundation:hello", panel: panel.id, ports: panel.ports.map(({ name, dir, type }) => ({ name, dir, type })) }, target);
-    for (const [p, v] of inputs) if (v !== undefined) w.postMessage({ type: "foundation:input", port: p.name, value: v }, target);
-  }, [inputKey, loaded, decision]); // eslint-disable-line react-hooks/exhaustive-deps
+    for (const { port, value } of inputs) if (value !== undefined) w.postMessage({ type: "foundation:input", port, value }, target);
+  }, [inputs, loaded, target, panel.id, panel.ports]);
 
   const shown = url ?? panel.url ?? "";
   const [domain, favicon] = useMemo(() => {
@@ -729,7 +749,7 @@ function MachineHold({ page, from, viewer }: { page: Exclude<MachinePage, { kind
 // ---------- files ----------
 
 /** the file itself: what it can be done with is in its tray (FileTray.tsx), under the card, not in it */
-function FilePreview({ panel }: { panel: PanelMeta }) {
+function FilePreview({ panel, paper }: { panel: PanelMeta; paper?: PaperChoice }) {
   const file = fileOf(panel);
   const { name, mime } = file;
   // flowform-server (the Beta line): the room's file, presigned (flowform/media.ts); else the file's own address
@@ -792,7 +812,7 @@ function FilePreview({ panel }: { panel: PanelMeta }) {
           {isFed(panel) && <CadFeedStrip panel={panel} />}
           {MODEL_EXT.test(name) && url && (live || seenLive) ? (
             // the part itself (OpenCascade for STEP/IGES, as Vision reads it)
-            <CadPreview url={url} name={name} look={look} card={panel.id} onFacts={(f) => setCadFacts(panel.id, f)} dock={<FileTray panel={panel} />} />
+            <CadPreview url={url} name={name} look={look} paper={paper?.value} panel={panel} onFacts={(f) => setCadFacts(panel.id, f)} dock={<FileTray panel={panel} paper={paper} />} />
           ) : (
             <>
               <div className="cad-glyph">

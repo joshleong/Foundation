@@ -1,5 +1,85 @@
 # Grid meetings
 
+## Two desktops on the shared server
+
+1. On both desktops, select **foundation-chatserver.vercel.app**. Sign in, open **Form Industries** and go to the same section. Both people need edit access to join. Two devices can use the same account.
+2. On the first desktop, add **Huddle** or open an existing Huddle. Choose devices and **Start the huddle**. People who can view this Grid can see the live video. Use headphones, or keep the second mic muted if both devices are together.
+3. On the second desktop, open that same card and choose **Join**. A second card creates a different room. Drag a video onto the Grid, share a screen, or type a note to check both directions.
+4. Leave on each device. Live notes and supported browser captions are available during the call. The server clears unsaved lines when the last participant leaves. Use **Meeting actions → Save to timeline** before leaving to keep your notes and agent replies. The shared server does not record camera or microphone media.
+
+For two devices signed into one account, the tile labeled **other device** gets its own video and counts as a second seat. Its audio starts muted here to avoid echo. Use headphones and open **Invite** in the toolbar, then choose **Listen** to hear it. Updates to the signaling connection keep both videos playing.
+
+A shared server confirms each renewable seat every 25 seconds after checking access. If those confirmations stop for 45 seconds, Foundation opens a replacement connection while keeping the call and video in place. After 65 seconds without confirmation the desktop releases the camera and microphone. Open the same card and choose **Join** to try again. Loss of access ends the call immediately. Older servers continue using scheduled connection renewal.
+
+### Start from a Huddle card
+
+**Grid access** shows who can join. On the shared server, viewers can watch and editors can join. Press a suggested person to send a ChatForm ping. An invitation alone does not grant Grid access. Mic and camera show the browser’s permission state when available. Neither opens in setup.
+
+**Start with agents** joins quietly with the camera, mic and transcription off. Pick a posted Council member and address them by name in Notes. Try “Rowan, what CAD files are in this section?” or “Rowan, list the table names” with the seat’s actual name. The list uses up to eight safe titles from that section. It does not inspect models. For a spoken question, choose transcription before a regular join.
+
+Select the overlapping portraits to return to the call. **Invite** opens suggestions. Sound mutes incoming participants and agent speech together. The phone icon leaves. Drag your video by its grip and resize a pinned video from a corner or with + and −. The return preview appears over the original Huddle before release. Escape cancels.
+
+**Previous huddles** lists this card’s saves. Open one on the timeline to read it paused. During a call, open **Meeting actions → Archive** to check earlier notes. Leave before playing an earlier save.
+
+### Catch up from Today
+
+**Active Grids** shows the live agent, device and Huddle counts in each Grid you can read. Choose the Grid name to visit its busiest Huddle. The row below it shows the latest save from that call, with the local save time, agent replies and distinct cards linked in those replies. Replies include agent greetings. The server leaves private text and participant names out of this list.
+
+Choose **Replay** to start at the last saved exchange on the Grid timeline. The Grid stays live and your camera and mic stay off. If you are already in a call, finish it before replaying. A natural local voice can read agent lines when available. Use **Show note on Grid** or **Show table on Grid** under a reply to see the current card without closing playback. A removed card can still be mentioned in the transcript.
+
+If the same Huddle starts a new call, **Replay earlier call** opens the last saved exchange from an earlier call on that card. The first save in the new call takes its place. The two calls stay separate on the Grid timeline. Both views draw from the 30 most recent saves on that Grid.
+
+### Find a Huddle after everyone leaves
+
+1. In **Today**, open **Saved Huddles** and choose a Grid. If you have more than six Grids, type part of its name to narrow the list. You can choose any Grid you can read, including one with no saves.
+2. The Grid opens with its timeline paused. Choose **All** for the widest range. Look for the day, line count, linked cards and agent names to find a conversation. Select the call to read it, then press **Play**. You can also press **Space** with the timeline track focused.
+3. **Replay from the start** plays the earliest saved call in the visible range. **Skip pauses** shortens long gaps. Local voices can read the saved agent lines aloud. These voices are generated from text. Shared saves contain notes and links to the current cards, without camera footage or original audio.
+
+### Send someone to the same card
+
+1. In a section, use an existing Huddle or open the command menu and choose **Add a Huddle**. On the shared Foundation service, editors can choose **Meeting actions → Share and schedule**. Check the Grid and section, then copy the link. The address stays with the card between calls.
+2. The person opening the page chooses **Open in Foundation**. Use an updated desktop signed in to the shared server. Foundation checks the selected account and opens that Huddle on its Grid. Grid members can watch. Editors can choose devices and join. Opening a link grants no new access and leaves the camera and microphone off. If you are already in a different call, finish it and open the link again.
+3. For later, choose **Add to calendar**. Enter the agenda, local time and guest addresses. **Review event** shows the same destination and a preview. Use **Open in Google Calendar** to review and save there or **Download .ics** to import the event elsewhere. Check that guests have Grid access before sending. Closing the panel discards its local draft. The shared service stores no Calendar connection for this action.
+
+### Invite a helper
+
+Before you join, select **Local Whisper · English** in **Transcription** if you want this computer to turn your speech into live notes. The shared lobby starts with transcription off. A browser transcription service may send speech off-device. You can leave transcription off and type instead.
+
+In the call, choose **Invite an agent** and invite **Sage** for decisions or **Piper** for follow-ups. Each gets a tile. They work from spoken captions and typed notes. Try “We decided to test Torotron today” followed by “Sage, what did we decide?” or “I will check the microphone” followed by “Piper, what are the next steps?” A helper can also flag a commitment or decision as you speak. These two helpers use phrase matching. They have no Grid tools or general question-answering model on this server.
+
+The voice selector applies to your device. A desktop with the Foundation voice models installed can run `node scripts/meeting-voice/companion.mjs` from its checkout to use local Kokoro and Whisper. Keep it running during the meeting. After a restart, launch it again. Local Kokoro is the default for new speech, including older ChatForm replies without audio. If unavailable the text stays visible. Choose **Natural device voice** explicitly to use a qualifying installed voice. A failed synthesis request never switches voices automatically. Read replies in Notes. **Stop** silences a spoken response for the room. **Let go** removes the helper.
+
+If an older window still says **Couldn't reach the server**, leave the failed call, update Foundation on both devices, then reopen the card. If people appear but the video stays blank, check device settings and network access for peer-to-peer media. The separate web team room below has its own participants.
+
+## Shared Council and review history
+
+1. On the desktop that will host the Council, run `npm run voice:install` if the meeting dependencies are missing. Run `node scripts/meeting-voice/install-council.mjs` once. This downloads a pinned, checksum-verified Qwen 2.5 1.5B model. On a trusted checkout with these models installed, run `npm run voice:register` once to let Foundation desktop start the Council and installed speech companion when you invite a Council member or press Retry. The checkout and Node path are stored in `~/.foundation/meeting-models.json`. Keep the checkout available. Remove that file to opt out. Nothing starts at login. The desktop stops its own models when it quits. You can also run `node scripts/meeting-voice/council.mjs` and the optional voice companion manually. Both listen only on loopback.
+2. Select the plus on a member’s silhouette to start muted with the camera off, or use **Invite an agent → Council** in a live Huddle. Up to three named members can join. The bottom-right Council lists members across this shared Grid, including those in other sections. If you enter a name already taken, choose **View** to open that member’s profile. A visiting member keeps its home and role. The inviting computer uses its own local model and only the current meeting’s section for Grid context and edits. No provider account is connected by choosing its icon. For speech, select local Whisper and unmute. Foundation retries while the local speech service starts. It keeps an explicit Off choice. Use Notes for typed questions or choose **Use local Whisper** in the agent menu when ready.
+3. Keep the Grid open and say “Rowan, what should we check first?” or type the question into Notes. A question starts with the name. “Rowan, what notes are in this section?” lists local note card titles directly from the Grid and counts repeated names. The short list skips page references, margin comments, Text and unsupported imports. It flags omitted or unreadable titles. The local model can use the recent discussion and excerpts from the live section, including note text, checklist ticks, table rows and rule titles. Treat generated words as drafts. Say “Rowan, write a checklist for testing both cameras” for editable checkboxes or “Rowan, make a table of checks and owners” for cells. “Rowan, create a note with a checklist” keeps the list in a note. Choose **Show table on Grid** or **Show note on Grid** below the answer. A participant can request an answer. Only the inviting device can ask that seat to add a card. Stop cancels a local turn. Let go dismisses the seat.
+4. **Save to timeline** keeps your own live lines and agent replies for Grid readers. Save again to include later lines. The live buffer has 120 lines and a saved review holds up to 600. **H** opens the Grid timeline. The section clock narrows it. Replay uses local voices for the agents and leaves the Grid live. For saved notes, **Skip pauses** shortens gaps longer than 15 seconds to four seconds. Clear it to play in real time. Today lists active Huddles. Click a row to enter its Grid.
+
+### Ask about an edit during the call
+
+After someone edits a checklist, try “Rowan, what is the first task on the current checklist?” For a particular table, say “Rowan, read row 3 in Bays.” With **Local Whisper** selected before joining, say the name first. You can also type in Notes. The inviting desktop quotes the synced row, names the card and reads any checkbox state. Row numbers follow the sheet. Task and item numbers skip the header.
+
+Use a unique table name if several match. A direct reading needs the full entry to fit in 500 characters with its labels. It covers tables up to eight columns wide and the first 40 rows. If a value is hidden or unavailable, check the sheet. The quote describes the recorded value. It cannot confirm a test result.
+
+For advice, ask “Rowan, what should we check about the first task?” This sends a short excerpt to the local model. To ask about the conversation instead, mention what was said earlier.
+
+This is a short reference, up to 1,100 characters from at most 12 cards in this section. A sheet contributes up to six rows from its first 40 rows and eight columns. The reader uses ordinary cells and checkbox states. It skips long cells, formulas, link and image fields, merged or filtered sheets and incoming data feeds. A rule card supplies its clauses and titles. Verify results on the original card. An agent cannot inspect a CAD file from its name or certify a design. Answers are shared in the call and can be saved to the timeline.
+
+### Hosting a bounded engineering review
+
+Run `node scripts/review-host.mjs <private-manifest.json> --run` on the host. Only an administrator can prepare restricted Grids. A local sign-in uses a disposable server, and the company server uses Foundation's normal Google flow. The manifest includes `base`, the expected `email`, an ISO `until` within 14 hours and `reviews`. Each review has a new Grid `id`, `name`, `brief`, a rectangular `rows` table including headers, absolute `files` paths, a new private `channel` slug, one to three `agents` with name, role and roster key (`agent`), and up to twenty `rounds` with `afterMinutes` and an `ask` starting with the agent’s name and a comma. The first image and optional off-call critique go to the requester’s private ChatForm conversation. Keep manifests outside source control.
+
+The standalone review host uses the prepared brief and selected rows from the manifest. Live section excerpts apply to seats invited from the desktop. The review publishes labelled model drafts in that conversation and saves the generated discussion to the Grid. The requesting account and server administrators can access the restricted Grid. The host never acquires a camera or microphone. Someone joining under that account may request a note, checklist or table. After an interruption, keep the private manifest and its adjacent `.round-*` files together. These files contain opaque line IDs. The host checks the live room and saved history before retrying delivery. An ambiguous write stops that round. Give the manifest an ISO `startedAt` to keep the original schedule across restarts. To end early create a file with `.stop` appended to the manifest path. The host leaves and signs out its session at the deadline. The host computer must stay awake. The host watches for the same seat confirmations as a desktop. Scheduled prompts wait for the handoff and a confirmed Council roster. A timed-out prompt with uncertain delivery is never resubmitted automatically.
+
+#### Recover missing Council members
+
+If the host reconnects after an outage and some members are missing, open **Today** with the same account. In **Active Grids**, check the Grid name and agent count. Choose **Restore Council** then **Invite again**. Leave the original host running. **Waiting for host** lasts until its next connection, normally within four minutes. Check the count again. An existing member keeps their seat and opening greeting. The retry leaves the timeline intact and sends no messages to people.
+
+The control only appears for an editor who owns the running review, with a single sending device, fewer than three agents and no discussion beyond their opening greetings. It can also appear when the original roster has only one or two members. The host can only retry the invitations it already had. If someone joins, starts a discussion or stops the agents first, the request lapses. A stopped host cannot be restored from Today.
+
 ## Form Industries team section
 
 Choose **Meetings** in Form Industries ChatForm or open [Form Industries / Meetings](https://foundation-chatserver.vercel.app/grid/company/meetings). Sign in with your company Google account. The web page shows the shared section, including its discussion and team transcript. The rest of your Grid stays in Foundation.
@@ -10,7 +90,9 @@ Turn on **Camera** to preview your video. This does not join the room. Choose th
 
 Members of Form Industries ChatForm can read the team notes and completed captions. The view shows the latest 200 entries. Up to six people can connect directly using WebRTC. Some networks block these connections. Video and audio in this shared room have no archive. To record a call, invite agents, play their voices back or limit access to specific people, use the Grid meeting below.
 
-## Meet in a section
+## Meet in a section on the full Foundation server
+
+In a Windows or Mac browser, **Get the desktop app** opens the [latest release](https://github.com/joshleong/Foundation/releases/latest) in a new tab. Look beside the access note before joining, or beside **Open room** on a linked team card. The installers are for Windows x64 and Apple silicon Macs. You can keep using the browser. Opening the download page leaves your meeting where it is.
 
 Add **Huddle** to a section. A meeting starts open to this Grid. Anyone who can open the Grid can see a live room, listen, join and drag their own video onto the Grid. The compact pill stays beside the videos. Click **…** for **Schedule**, **Copy link**, **Notes** and **Archive**. **Transcript** moves the view to the linked transcript card. Escape folds the menu. A scheduled meeting has a transcript card even when no one is there yet.
 
@@ -24,13 +106,23 @@ Use the **Device settings** gear to choose a camera, microphone and, when suppor
 
 ## Live portals and playback
 
+As you pan, nearby live previews start one at a time after the Grid settles. Once you join, you can move away without leaving the call. The Grid stops drawing the offscreen stage while the call pill keeps playing audio. Choose **Back to the huddle** to see the current cameras and shared screen again.
+
 Drag directly from your own camera onto the grid. The **Drag to grid** handle also opens the placement menu. Escape cancels a drag. The in-call and replay views use the same character roster as the grid. A fallback appears while an avatar loads or when the host has no character for that seat.
+
+After joining, select a teammate’s silhouette to find their camera on the Grid. For your own video, use **Find on grid** in the corner of your seat. The portal gets a brief outline. If it is out of view or behind the side menu, your Grid pans to show it at your current zoom. A teammate’s cursor can keep moving independently. Choose **Back to the huddle** in the call tray to return.
+
+In meetings that support moving agents, drag an agent from its seat onto the Grid. The target beside its name finds the avatar. To bring it back, open the avatar’s menu and choose **Return to room**. In a call, a joined editor can move agents. In a recorded agent review the organizer moves them. The starter roster uses the animated version of Ember for Sage. Its mouth moves during speech. An avatar chosen explicitly keeps its own animation.
+
+Put a supported CAD file in the meeting section before the review starts. Choose **Show CAD**, then choose a model if the section has several. People watching on the Grid see the same model. Each person can rotate and zoom their view. **Hide CAD** clears the presentation.
 
 **Move my portal** is beside the in-call controls. **Place on grid** puts your video beside the call. Drag it or use the arrow keys. Shift moves it farther. **Follow my cursor** tracks your pointer on the grid. **Return to room** removes the floating face. Each participant controls their own placement. Other joined people in the same room see its position. The floating video is muted because the call already carries the audio.
 
 Choose **Record → Record everyone** to start a recording. Everyone sees REC and can opt out with **Don't record me**. Opting out stops future media and portal samples for that person. It does not erase earlier clips, turn off transcription or hide your contributions to the grid. Choose **Off** for mic transcription before joining if you want to speak without transcribing your mic.
 
-Stop recording and let each browser finish uploading before closing it. When everyone leaves, the meeting becomes a single card in **Around this moment** on the Grid timeline. Choose **Play on timeline** in the meeting pill or its **Archive**. **Play review** uses the same timeline for an agent-only review. These buttons start playback at the first recording or stored voice. You can still scrub back to the beginning. Selecting the meeting on the timeline brings its location into view and waits for Play. To leave a shared clock in the section, editors can choose **Archive → Add clock to section**. The timeline stays beside the Grid and plays at the pace of the recording. Press **Play**, drag the time marker or choose a transcript line. **Recorded Grid** shows the section as it was then, with portrait markers for recorded portal positions. Switch back to **Transcript** to follow the words. **Sound** controls recorded microphones, screen shares and stored agent voices. Unrecorded stretches can still have notes. Seek outside the meeting or return to now to leave the recording. Private sessions stay in their access-controlled archive.
+Stop recording and let each browser finish uploading before closing it. When everyone leaves, the meeting becomes a single card in **Around this moment** on the Grid timeline. Choose **Play on timeline** in the meeting pill or its **Archive**. **Play review** uses the same timeline for an agent-only review. These buttons start playback at the first recording or stored voice. You can still scrub back to the beginning. Selecting the meeting on the timeline brings its location into view and waits for Play. To leave a shared clock in the section, editors can choose **Archive → Add clock to section**. The timeline stays beside the Grid and plays at the pace of the recording. Press **Play**, drag the time marker or choose a transcript line. **Recorded Grid** shows the section as it was then. A camera keeps playing as its tile moves and returns. A presented CAD model stays visible until the presenter hides it. The recorder samples positions and model visibility five times per second. Rotation and zoom stay local. Switch back to **Transcript** to follow the words. **Sound** controls recorded microphones, screen shares and stored agent voices. Unrecorded stretches can still have notes. Seek outside the meeting or return to now to leave the recording. Private sessions stay in their access-controlled archive.
+
+In the section header, open the clock and drag the playhead into the conversation. **Replay meeting** opens at that point. At the live edge it offers the latest finished meeting in the range. The section snapshot shows only the lines reached by the replay clock.
 
 ## Agents
 

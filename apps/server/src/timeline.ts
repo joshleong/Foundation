@@ -36,6 +36,7 @@ import {
   type MediaNoteInfo,
   type TakeFrames,
   type TimelineActor,
+  type TimelineChatMessageData,
   type TimelineEvent,
   type TimelineRef,
   type TimelineSlice,
@@ -49,7 +50,7 @@ import { all, db, one, run } from "./db.ts";
 import { getBoard, liveBoardIds, nudgeTimeline, onBoardOpen, onBoardsClosed, onBoardUpdate, socketUserId, whoIsOn, type Board } from "./boards.ts";
 import { actorScope, type ScopeActor } from "./audit.ts";
 import { canSeeBoard } from "./members.ts";
-import { canSeeChannel, getChannel } from "./chat.ts";
+import { canSeeChannel, channelNameFor, getChannel } from "./chat.ts";
 import { huddleHistoryFor } from "./huddles.ts";
 import { HttpError, type Router } from "./http.ts";
 import { requireUser } from "./auth.ts";
@@ -724,7 +725,7 @@ const KIND_WORD: Record<string, string> = { note: "a note", table: "a table", ma
 const kindWord = (k: string) => KIND_WORD[k] ?? `a ${k} card`;
 const q = (s: unknown) => `“${clip(s, 60) || "untitled"}”`;
 /** what about a card counts as an edit of its settings (not where it sits, its size, its name or section) */
-const LAYOUT = new Set(["x", "y", "w", "h", "float", "bornAt", "name", "sectionId", "z"]);
+const LAYOUT = new Set(["x", "y", "w", "h", "float", "cell", "bornAt", "name", "sectionId", "z"]);
 function settingsChanged(a: Record<string, unknown>, b: Record<string, unknown>) {
   for (const k of new Set([...Object.keys(a), ...Object.keys(b)])) {
     if (LAYOUT.has(k)) continue;
@@ -822,8 +823,8 @@ function eventFromChange(l: Live, c: Change, live: ReturnType<typeof boardMaps> 
   } else if (c.t === "asks") askEvents(l, c, live);
 }
 
-/** where a card sits and how big it is, inside its section (a move to another section is card.move) */
-const PLACE = ["x", "y", "w", "h", "float"] as const;
+/** where a card sits and how big it is, inside its section (a move to another section is card.move); `cell` is its place in a Grid section */
+const PLACE = ["x", "y", "w", "h", "float", "cell"] as const;
 function placeChanged(a: Record<string, unknown>, b: Record<string, unknown>) {
   return PLACE.some((k) => JSON.stringify(a[k]) !== JSON.stringify(b[k]));
 }
@@ -1502,8 +1503,8 @@ function chatMessages(reader: UserInfo, boardId: string, doc: Y.Doc, from: numbe
     if (o && o.kind === "panel" && o.panel === "chat" && ch && !o.chatServer && !cards.has(ch)) cards.set(ch, idOf(o.sectionId) ?? "");
   }
   const chans = [...cards.keys()];
-  const rows = all<{ id: string; channel_id: string; created_at: number; author_json: string; author_kind: string; text: string; extra_json: string | null; root_id: string | null }>(
-    `select id, channel_id, created_at, author_json, author_kind, text, extra_json, root_id from chat_messages
+  const rows = all<{ id: string; channel_id: string; created_at: number; author_json: string; seq: number; text: string; extra_json: string | null; root_id: string | null }>(
+    `select id, channel_id, created_at, author_json, seq, text, extra_json, root_id from chat_messages
       where deleted_at is null and type not in ('system', 'draft') and created_at > ? and created_at <= ?
         and (${chans.length ? `channel_id in (${chans.map(() => "?").join(", ")}) or ` : ""}(extra_json like ? escape '!' and json_extract(extra_json, '$.place.board') = ?))
       order by created_at desc limit ?`,
@@ -1514,12 +1515,17 @@ function chatMessages(reader: UserInfo, boardId: string, doc: Y.Doc, from: numbe
     boardId,
     limit,
   );
-  const seen = new Map<string, ReturnType<typeof getChannel> | null>();
+  const seen = new Map<string, { where: string; channelName: string } | null>();
   const out: TimelineEvent[] = [];
   for (const r of rows) {
     if (!seen.has(r.channel_id)) {
       const ch = getChannel(r.channel_id);
-      seen.set(r.channel_id, ch && canSeeChannel(reader, ch) ? ch : null);
+      if (!ch || !canSeeChannel(reader, ch)) {
+        seen.set(r.channel_id, null);
+        continue;
+      }
+      const where = ch.kind === "dm" || ch.kind === "group" ? "a direct conversation" : ch.name ? `#${ch.name}` : "a conversation";
+      seen.set(r.channel_id, { where, channelName: channelNameFor(ch, reader) });
     }
     const ch = seen.get(r.channel_id);
     if (!ch) continue; // not a member: the event isn't there at all
@@ -1537,7 +1543,6 @@ function chatMessages(reader: UserInfo, boardId: string, doc: Y.Doc, from: numbe
     } catch {
       /* the row's own */
     }
-    const where = ch.kind === "open" && ch.name ? `#${ch.name}` : ch.kind === "dm" || ch.kind === "group" ? "a direct conversation" : ch.name ? `#${ch.name}` : "a conversation";
     out.push({
       id: `chat:${r.id}`,
       board: boardId,
@@ -1545,9 +1550,9 @@ function chatMessages(reader: UserInfo, boardId: string, doc: Y.Doc, from: numbe
       at: r.created_at,
       kind: "chat.message",
       actor: { kind: author.kind === "person" ? "person" : author.kind === "agent" ? "agent" : "system", ...(author.id ? { id: author.id } : {}), name: author.name ?? "Someone" },
-      text: `wrote in ${where}`,
+      text: `wrote in ${ch.where}`,
       ref: { type: "chat", id: r.id, within: r.channel_id },
-      data: { body: r.text },
+      data: { body: r.text, channelName: ch.channelName, seq: r.seq, ...(r.root_id ? { root: r.root_id } : {}) } satisfies TimelineChatMessageData,
     });
   }
   return out;

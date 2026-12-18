@@ -1,20 +1,37 @@
 /* A section's layout (SectionLayoutEditor.tsx) and the lattice's own parts for it (FlowLattice.tsx).
    DESIGN §5 "How a section's cards lie". Tokens only. */
 
-/* a Grid section's cells (FlowLattice.tsx): quiet rounded squares of paper, every place a card can stand */
-.flow-cells {
+/* a Grid section's cells (FlowLattice.tsx): a 1 px line down the middle of every gap, and a light that runs slowly
+   along them (2026-12-15, Josh: "ephemeral shimmering grid lines"). The lines are a mask of the box, so the light,
+   which moves on transform alone, shows only on them */
+.flow-lines {
   position: absolute;
-  overflow: visible;
+  overflow: hidden;
+  background: color-mix(in srgb, var(--color-frost) 12%, transparent);
+  -webkit-mask-image: linear-gradient(to right, black 1px, transparent 1px), linear-gradient(to bottom, black 1px, transparent 1px);
+  mask-image: linear-gradient(to right, black 1px, transparent 1px), linear-gradient(to bottom, black 1px, transparent 1px);
 }
-.flow-cell {
-  fill: color-mix(in srgb, var(--color-frost) 3%, transparent);
-  stroke: color-mix(in srgb, var(--color-frost) 7%, transparent);
-  stroke-width: 1;
+.flow-shimmer {
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(105deg, transparent 35%, color-mix(in srgb, var(--color-frost) 45%, transparent) 50%, transparent 65%);
+  transform: translateX(-100%);
+  animation: flow-shimmer 2.4s var(--ease-move) infinite;
 }
-/* while a card is carried the cells come up a step, so where it can go is plain */
-.flow-lattice.is-carrying .flow-cell {
-  fill: color-mix(in srgb, var(--color-frost) 4%, transparent);
-  stroke: color-mix(in srgb, var(--color-frost) 10%, transparent);
+@keyframes flow-shimmer {
+  to {
+    transform: translateX(100%);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .flow-shimmer {
+    animation: none;
+    opacity: 0;
+  }
+}
+/* the light runs only while the lines show */
+.flow-lattice:not(.is-carrying, .is-sizing, .is-shown) .flow-shimmer {
+  animation-play-state: paused;
 }
 
 /* the lattice shows while the layout is being set, as it does while a card is carried */

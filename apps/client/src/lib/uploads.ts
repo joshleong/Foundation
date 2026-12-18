@@ -5,7 +5,7 @@
  * Retry; its card waits with it. Dismissing the tray gives up on what failed.
  */
 
-import { useSyncExternalStore } from "react";
+import { useCallback, useSyncExternalStore } from "react";
 import { uploadFile, type UploadedFile } from "./api";
 
 export type UploadState = "waiting" | "sending" | "done" | "failed";
@@ -15,22 +15,25 @@ export interface UploadItem {
   name: string;
   /** where it came from inside a dropped folder ("Renders/front.png") */
   path?: string;
+  /** Tiny local crop for this section’s receipt. Never published to the board. */
+  preview?: string;
   size: number;
   loaded: number;
   state: UploadState;
   error?: string;
 }
 
-export interface UploadTrayState {
+interface UploadTrayState {
   items: UploadItem[];
-  /** the tray is folded to its head row */
   folded: boolean;
 }
 
 const CONCURRENCY = 3;
+export const PREVIEW_LIMIT = 3;
 
 interface Job {
-  item: UploadItem;
+  scope: string;
+  id: number;
   file: File;
   board: string;
   onProgress?: (f: number) => void;
@@ -39,38 +42,42 @@ interface Job {
   reject: (e: Error) => void;
 }
 
-let state: UploadTrayState = { items: [], folded: false };
-const listeners = new Set<() => void>();
+// One network queue, independent receipts. An upload or a failure in one section
+// cannot hold another open or be abandoned by dismissing its neighbour.
+const trays = new Map<string, UploadTrayState>();
+const timers = new Map<string, ReturnType<typeof setTimeout>>();
+const listeners = new Map<string, Set<() => void>>();
 const jobs = new Map<number, Job>();
 const queue: Job[] = [];
 let active = 0;
 let seq = 0;
-let hideTimer: ReturnType<typeof setTimeout> | null = null;
-/** when the last batch finished (a new upload soon after joins it; later, it starts a new one) */
-let doneAt = 0;
 
-function emit(next: Partial<UploadTrayState>) {
-  state = { ...state, ...next };
-  for (const l of listeners) l();
+export const uploadScope = (board: string, section: string) => JSON.stringify([board, section]);
+
+function emit(scope: string, state?: UploadTrayState) {
+  if (state) trays.set(scope, state);
+  else trays.delete(scope);
+  listeners.get(scope)?.forEach((fn) => fn());
 }
 
-function patch(id: number, p: Partial<UploadItem>) {
-  emit({ items: state.items.map((it) => (it.id === id ? { ...it, ...p } : it)) });
+function patch({ scope, id }: Job, change: Partial<UploadItem>) {
+  const tray = trays.get(scope)!;
+  const items = tray.items.map((it) => it.id === id ? { ...it, ...change } : it);
+  emit(scope, { items, folded: change.state === "failed" ? false : tray.folded });
 }
 
-export function getUploads() {
-  return state;
-}
-
-export function onUploads(fn: () => void) {
-  listeners.add(fn);
-  return () => {
-    listeners.delete(fn);
-  };
-}
-
-export function useUploads() {
-  return useSyncExternalStore(onUploads, getUploads, getUploads);
+export function useUploads(scope: string) {
+  const subscribe = useCallback((fn: () => void) => {
+    const group = listeners.get(scope) ?? new Set();
+    listeners.set(scope, group);
+    group.add(fn);
+    return () => {
+      group.delete(fn);
+      if (!group.size) listeners.delete(scope);
+    };
+  }, [scope]);
+  const get = () => trays.get(scope);
+  return useSyncExternalStore(subscribe, get, get);
 }
 
 /** totals for the tray's head */
@@ -93,18 +100,24 @@ export function uploadTotals(items: UploadItem[]) {
  * Upload a file through the queue. Resolves when it lands; a failure waits
  * for Retry (the promise stays open) and rejects only when it's given up.
  */
-export function queueUpload(file: File, board: string, opts: { path?: string; onProgress?: (f: number) => void; onFail?: (error: string) => void } = {}): Promise<UploadedFile> {
-  if (hideTimer) {
-    clearTimeout(hideTimer);
-    hideTimer = null;
-  }
-  // a batch finished a while ago makes way for the next; one that just finished is still being added to
-  // (a folder's cards are made a tick apart, and small files land in between)
-  if (state.items.length && state.items.every((it) => it.state === "done") && Date.now() - doneAt > 1200) emit({ items: [] });
-  const item: UploadItem = { id: ++seq, name: file.name, path: opts.path, size: file.size, loaded: 0, state: "waiting" };
-  emit({ items: [...state.items, item] });
+export function queueUpload(file: File, board: string, opts: {
+  sectionId: string;
+  path?: string;
+  preview?: string;
+  onProgress?: (f: number) => void;
+  onFail?: (error: string) => void;
+}): Promise<UploadedFile> {
+  const scope = uploadScope(board, opts.sectionId);
+  clearTimeout(timers.get(scope));
+  timers.delete(scope);
+  const tray = trays.get(scope);
+  const previous = tray?.items ?? [];
+  const preview = opts.preview && previous.filter((it) => it.preview).length < PREVIEW_LIMIT ? opts.preview : undefined;
+  const item: UploadItem = { id: ++seq, name: file.name, path: opts.path, preview, size: file.size, loaded: 0, state: "waiting" };
+  const images = file.type.startsWith("image/");
+  emit(scope, { items: [...previous, item], folded: images && (tray?.folded ?? true) });
   return new Promise((resolve, reject) => {
-    const job: Job = { item, file, board, onProgress: opts.onProgress, onFail: opts.onFail, resolve, reject };
+    const job: Job = { scope, id: item.id, file, board, onProgress: opts.onProgress, onFail: opts.onFail, resolve, reject };
     jobs.set(item.id, job);
     queue.push(job);
     pump();
@@ -115,73 +128,67 @@ function pump() {
   while (active < CONCURRENCY && queue.length) {
     const job = queue.shift()!;
     active++;
-    patch(job.item.id, { state: "sending", loaded: 0, error: undefined });
+    patch(job, { state: "sending", loaded: 0, error: undefined });
     let last = 0;
     uploadFile(job.file, job.board, (f) => {
       const now = performance.now();
       // the tray redraws at most ~12 times a second per file
       if (now - last < 80 && f < 1) return;
       last = now;
-      patch(job.item.id, { loaded: Math.round(f * job.item.size) });
+      patch(job, { loaded: Math.round(f * job.file.size) });
       job.onProgress?.(f);
     })
       .then((up) => {
-        patch(job.item.id, { state: "done", loaded: job.item.size });
-        jobs.delete(job.item.id);
+        patch(job, { state: "done", loaded: job.file.size });
+        jobs.delete(job.id);
         job.resolve(up);
       })
       .catch((e: Error) => {
         // a refusal (view only, too big) won't change on retry; a dropped connection might
-        patch(job.item.id, { state: "failed", error: e.message || "upload failed" });
-        emit({ folded: false });
+        patch(job, { state: "failed", error: e.message || "upload failed" });
         job.onFail?.(e.message || "upload failed");
       })
       .finally(() => {
         active--;
         pump();
-        settle();
+        settle(job.scope);
       });
   }
 }
 
-/** all done and nothing failed: the tray goes after a beat */
-function settle() {
-  const t = uploadTotals(state.items);
-  if (t.busy || t.failed || !t.total) return;
-  doneAt = Date.now();
-  if (hideTimer) clearTimeout(hideTimer);
-  hideTimer = setTimeout(() => {
-    hideTimer = null;
-    if (state.items.every((it) => it.state === "done")) emit({ items: [] });
-  }, 2600);
+/** Successful receipts leave by themselves. A failed file keeps its own tray until retry or dismissal. */
+function settle(scope: string) {
+  const tray = trays.get(scope);
+  if (!tray || timers.has(scope) || !tray.items.every((it) => it.state === "done")) return;
+  timers.set(scope, setTimeout(() => dismissUploads(scope), 2600));
 }
 
 export function retryUpload(id: number) {
   const job = jobs.get(id);
-  if (!job || job.item.state !== "failed") return;
-  patch(id, { state: "waiting", loaded: 0, error: undefined });
+  if (!job || !trays.get(job.scope)?.items.some((it) => it.id === id && it.state === "failed")) return;
+  patch(job, { state: "waiting", loaded: 0, error: undefined });
   job.onProgress?.(0);
   queue.push(job);
   pump();
 }
 
-export function retryAllUploads() {
-  for (const it of state.items) if (it.state === "failed") retryUpload(it.id);
+export function foldUploads(scope: string, folded: boolean) {
+  const tray = trays.get(scope);
+  if (tray) emit(scope, { ...tray, folded });
 }
 
-export function foldUploads(folded: boolean) {
-  emit({ folded });
-}
-
-/** close the tray: what failed is given up (its card says so), what's still going carries on */
-export function dismissUploads() {
-  for (const it of state.items) {
+export function dismissUploads(scope: string) {
+  const tray = trays.get(scope);
+  if (!tray || tray.items.some((it) => it.state === "sending" || it.state === "waiting")) return;
+  clearTimeout(timers.get(scope));
+  timers.delete(scope);
+  for (const it of tray.items) {
     if (it.state !== "failed") continue;
     const job = jobs.get(it.id);
     jobs.delete(it.id);
     job?.reject(new Error(it.error ?? "upload failed"));
   }
-  emit({ items: state.items.filter((it) => it.state === "waiting" || it.state === "sending") });
+  emit(scope);
 }
 
 // ---------- a card's own upload (this screen only, never the board) ----------

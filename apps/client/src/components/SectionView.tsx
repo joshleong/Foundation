@@ -1,4 +1,6 @@
 import { CHAT_MESSAGE_MIME, landingOf, type DraggedMessage } from "../chat/chatDrop";
+import { CLIP_MIME } from "../capture/clip";
+import { dropClip } from "../capture/drop";
 import { CHAT_REMOTE } from "../chat/server";
 import { fetchFile } from "../lib/api";
 import { SectionCouncilChip } from "../characters/SectionCouncilChip";
@@ -64,6 +66,7 @@ import { TextView } from "./TextView";
 import { MediaView } from "./MediaView";
 import { PANEL_GLYPH, PanelView } from "../panels/PanelView";
 import { SlackMark } from "./SlackMark";
+import { UploadTray } from "../shell/UploadTray";
 import { SectionCrew } from "./SectionCrew";
 import { isHostable } from "@foundation/protocol";
 import { getObject, isPanel } from "../state/store";
@@ -103,6 +106,19 @@ interface Props {
 /** the store's sections at every depth, and every grid's tracks (stable objects until they change) */
 const allSectionsOf = () => getState().allSections;
 const gridsOf = () => getState().grids;
+
+// ----- right-click on a card: the card's own menu (components/cardMenu.ts) -----
+// A table's cells answer with their own (rows, columns) and stop the event before it gets here
+export function onCardContextMenu(e: React.MouseEvent, id: string) {
+  const items = cardMenuItems(id, { x: e.clientX, y: e.clientY });
+  if (!items) return;
+  e.preventDefault();
+  e.stopPropagation();
+  setActiveObject(id);
+  const o = getObject(id);
+  const at = e.currentTarget as HTMLElement;
+  openContextMenu(e.clientX, e.clientY, items, { kind: o ? cap(kindWord(o)) : "Card", name: o?.name || undefined, el: at.querySelector(".frame-card") ?? at.closest(".frame-card") ?? at });
+}
 
 export const SectionView = memo(function SectionView({
   section,
@@ -379,6 +395,12 @@ export const SectionView = memo(function SectionView({
       e.preventDefault();
       setDropping(false);
       // a message pulled out of a conversation (chat/chatDrop.ts): a note with who said it, and its pictures
+      // a clip pulled off the capture clipboard (capture/drop.ts): its picture, voice note and notes
+      const clip = e.dataTransfer.getData(CLIP_MIME);
+      if (clip) {
+        void dropClip(section.id, clip);
+        return;
+      }
       const said = e.dataTransfer.getData(CHAT_MESSAGE_MIME);
       if (said) {
         void dropMessage(section.id, said);
@@ -421,19 +443,6 @@ export const SectionView = memo(function SectionView({
     },
     [section.id, canRemove, host, hostable, worldPoint, section, isOpen, isGrid, view.picked],
   );
-
-  // ----- right-click on a card: the card's own menu (components/cardMenu.ts) -----
-  // A table's cells answer with their own (rows, columns) and stop the event before it gets here
-  const onCardContextMenu = useCallback((e: React.MouseEvent, id: string) => {
-    const items = cardMenuItems(id, { x: e.clientX, y: e.clientY });
-    if (!items) return;
-    e.preventDefault();
-    e.stopPropagation();
-    setActiveObject(id);
-    const o = getObject(id);
-    const at = e.currentTarget as HTMLElement;
-    openContextMenu(e.clientX, e.clientY, items, { kind: o ? cap(kindWord(o)) : "Card", name: o?.name || undefined, el: at.querySelector(".frame-card") ?? at.closest(".frame-card") ?? at });
-  }, []);
 
   // the card pinned to this section: it spans it, on the section's own paper, under the flow
   const pinned = view.pinned;
@@ -861,7 +870,7 @@ export const SectionView = memo(function SectionView({
         )}
         <div ref={contentRef} className={`section-content${dock ? " is-docking" : ""}${view.carry ? " is-carrying" : ""}`}>
           {/* a Grid section's cells; a Free one draws only where a card carried in from another section will stand */}
-          {lattice && (mode === "grid" || (mode === "free" && lattice.carry)) && <FlowLattice lattice={lattice} height={(rect.h - SECTION_HEADER) / Math.max(0.01, fit)} />}
+          {lattice && (mode === "grid" || (mode === "free" && lattice.carry)) && <FlowLattice lattice={lattice} height={(rect.h - SECTION_HEADER) / Math.max(0.01, fit)} width={rect.w / Math.max(0.01, fit)} />}
           {/* what letting go here does, said while a card is carried over the section (2026-12-13, Josh: "It could be more
               clear as to when something is in grid mode or free mode") */}
           {!mini && !host && !isGrid && (
@@ -1006,6 +1015,8 @@ export const SectionView = memo(function SectionView({
 
       {/* the foot bar: a VM, an app or page, out from behind the bottom edge with the head (SectionTools.tsx) */}
       {!mini && !isGrid && <SectionFoot section={section} host={host} hostable={hostable} open={footOut} />}
+
+      {!mini && <UploadTray board={activeBoard()?.boardId ?? "company"} sectionId={section.id} rect={rect} />}
 
       {/* the section's own timeline, unfolding from under its header (timeline/SectionTimeline.tsx) */}
       {!mini && <SectionTimeline sectionId={section.id} />}

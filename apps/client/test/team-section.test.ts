@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { sectionPath, sectionRequest, teamPicture, teamStatus, type SectionSnapshot } from "../src/panels/teamSection.ts";
+import { localTeamWindow, sectionPath, sectionRequest, teamPicture, teamStatus, type SectionSnapshot } from "../src/panels/teamSection.ts";
 
 test("the team frame has only its room and one-use signaling tickets", () => {
   for (const path of ["/api/me", "/auth/app", "../", "/presence/../notes", "/notes?token=x", "/profiles", "https://example.net", "/send"]) {
@@ -25,4 +25,11 @@ test("a browser seat appears on the Grid without a second publish", () => {
   assert.match(teamStatus(feed,"desktop"),/another window/);
   feed.me = {id:"2",name:"Chris"};
   assert.equal(teamStatus(feed),"Ari is here");
+});
+
+test("only the loopback origins accepted by the meeting embed open it in this window", () => {
+  for (const origin of ["http://localhost:1430", "http://127.0.0.1:31440"]) assert.equal(localTeamWindow(origin), true);
+  for (const origin of ["http://localhost", "https://localhost:1430", "http://localhost.example:1430", "http://example.com:1430", "http://[::1]:1430"]) {
+    assert.equal(localTeamWindow(origin), false);
+  }
 });

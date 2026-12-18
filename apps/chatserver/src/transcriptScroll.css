@@ -1,0 +1,22 @@
+/* Both hosted pages run outside the Foundation shell. Match its 2 px line
+   one pixel from the edge, with the full 8 px strip available to grab. */
+#lines::-webkit-scrollbar {
+  width: var(--space-3);
+  height: var(--space-3);
+  background: transparent;
+}
+#lines::-webkit-scrollbar-thumb {
+  --inset: calc(var(--space-2) + var(--ring-w));
+  border: solid transparent;
+  border-width: var(--inset) var(--ring-w) var(--ring-w) var(--inset);
+  border-radius: 0;
+  background-color: transparent;
+  background-clip: content-box;
+}
+#lines:is(:hover, .is-scrolling)::-webkit-scrollbar-thumb {
+  background-color: color-mix(in srgb, var(--color-frost) 28%, transparent);
+}
+@supports not selector(::-webkit-scrollbar) {
+  #lines { scrollbar-width: thin; scrollbar-color: transparent transparent; }
+  #lines:is(:hover, .is-scrolling) { scrollbar-color: color-mix(in srgb, var(--color-frost) 28%, transparent) transparent; }
+}

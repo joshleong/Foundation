@@ -17,19 +17,26 @@ export function placeKind(id: string): "section" | "object" | null {
   return null;
 }
 
+// A second destination supersedes a pending frame or replay, even on the same Grid.
+let navigation: AbortController | undefined;
+
 export function goToPlace(board: string, id?: string) {
+  navigation?.abort();
+  navigation = new AbortController();
+  const { signal } = navigation;
   goGrid();
   if (activeBoard()?.boardId === board) {
-    if (!id) return;
+    if (!id) return signal;
     // the grid comes back on screen first (from Today or ChatForm), then the camera moves
     const t0 = Date.now();
     const tick = () => {
+      if (signal.aborted || activeBoard()?.boardId !== board || !window.location.hash.startsWith("#/board")) return;
       const kind = placeKind(id);
       if (kind) requestSnap({ kind, id });
       else if (Date.now() - t0 < 5000) setTimeout(tick, 200);
     };
     requestAnimationFrame(() => requestAnimationFrame(tick));
-    return;
+    return signal;
   }
   if (id) {
     const u = new URL(window.location.href);
@@ -37,6 +44,7 @@ export function goToPlace(board: string, id?: string) {
     window.history.replaceState(window.history.state, "", u);
   }
   openGrid(board);
+  return signal;
 }
 
 /** a plain press on a link (not one opening a new tab or window) */

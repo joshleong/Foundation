@@ -14,6 +14,7 @@ import type { UserInfo } from "@foundation/protocol";
 import { ShibaRoom } from "./ShibaRoom";
 import { listen, voiceAvailable, type Listening } from "../lib/voice";
 import { api } from "../lib/api";
+import { useCapabilities } from "../lib/capabilities";
 import { floorInsets, useUi } from "../state/ui";
 import { openAppOnGrid } from "../lib/openApp";
 import { ask, assignTodo, findNotes, loadAssign, loadSuperAdmins, loadToday, readHyperForm, restoreConversation, saveCompanyGoal, saveGoal, setHeard, setSuperAdmin, stopAsking, useToday, wordsLevel, type CompanyApp, type CompanyGoal, type FocusItem, type Goal, type Mood } from "./model";
@@ -23,12 +24,15 @@ import { deployTone, deployWords, hyperformLine, shouldRead, type HyperFormState
 import { connectHyperForm } from "./hyperformConnect";
 import { goToPlace, plainPress } from "../lib/goPlace";
 import { goChat } from "../lib/place";
+import { openSavedHuddles, replayActiveReview } from "../lib/replayActiveReview";
 import { useChat } from "../chat/model";
 import { openNotice, seeAllNotices, useNotices as useChatNotices } from "../chat/notify";
 import { unseenCount } from "../chat/notifyLogic";
 import { setListFolded } from "../chat/pins";
 import { restOf } from "../chat/logic";
-import { placeHref, todayNotices, type TodayNotice } from "./TodayNotices";
+import { NoticeList, placeHref, todayNotices, type TodayNotice } from "./TodayNotices";
+import { SavedHuddlesPicker } from "./SavedHuddlesPicker";
+import { ActiveGridsPanel, restoreReview, useActiveGrids } from "./ActiveGrids";
 import "./today.css";
 
 // ---------- the Shiba ----------
@@ -254,6 +258,9 @@ function keptPanelW(): number | null {
 
 export function Today({ user }: { user: UserInfo }) {
   const t = useToday();
+  const caps = useCapabilities();
+  const shared = caps.grids === "sync";
+  const active = useActiveGrids(shared && !!caps.activeGrids);
   const insets = floorInsets(useUi());
   // the open paper's width: too little for the panel and the words, and the room goes on top (narrow, below)
   const room = useRef<HTMLDivElement>(null);
@@ -296,23 +303,26 @@ export function Today({ user }: { user: UserInfo }) {
   const input = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
+    if (!caps.loaded || shared) return;
     void loadToday();
     void restoreConversation();
     const i = setInterval(() => document.hidden || void loadToday(), 60_000);
     return () => clearInterval(i);
-  }, []);
+  }, [caps.loaded, shared]);
   // the person's HyperForm, read again on arrival when its last read is old (the server keeps it)
   useEffect(() => {
     if (shouldRead(t.today?.hyperform)) void readHyperForm();
   }, [t.today?.hyperform?.connected, t.today?.hyperform?.readAt]);
   // which apps answer (the company's connectors), once on arrival
   useEffect(() => {
+    if (!caps.loaded || shared) return;
     void api<{ connectors: Array<{ id: string; state: { ok: boolean } }> }>("/api/company")
       .then((c) => setStatus(Object.fromEntries(c.connectors.map((x) => [x.id, x.state.ok ? "ok" : "warn"]))))
       .catch(() => {});
-  }, []);
+  }, [caps.loaded, shared]);
   // "/" talks by typing; V by voice
   useEffect(() => {
+    if (shared) return;
     const key = (e: KeyboardEvent) => {
       const typing = (e.target as HTMLElement)?.closest?.("input, textarea, [contenteditable]");
       if (typing) return;
@@ -373,11 +383,33 @@ export function Today({ user }: { user: UserInfo }) {
     goToPlace(o.board, o.objectId);
   };
 
+  const inbox = {
+    rows: notices,
+    unseen,
+    busy: (!shared && !today) || (chatOn && said.busy && !said.list.length),
+    onOpen: openTodayNotice,
+    onAll: listed ? seeAllNotices : undefined,
+    onSeeAll: listed ? () => {
+      setListFolded(false);
+      goChat("chat", restOf({ view: "mentions" }));
+    } : undefined,
+  };
+
   // the words in the room
   let eyebrow = new Date().toLocaleDateString(undefined, { weekday: "long", day: "numeric", month: "long" });
   let line = today ? greeting(first, today.focus.filter((f) => f.kind !== "related").length) : `Hello, ${first}.`;
   let sub: string | null = "Ask me about your day, your goals, or anything on your grids. Press / to type, V to talk.";
-  if (t.heard !== null) {
+  if (shared) {
+    line = `Hello, ${first}.`;
+    sub = !caps.activeGrids ? "Your Grids and ChatForm are here."
+      : Array.isArray(active) && active.length
+        ? active.some(g => g.review || g.previousReview)
+          ? "Open a live Huddle or replay a saved exchange on the Grid timeline."
+          : "Open an active Grid to watch a Huddle or join the conversation."
+        : caps.gridHuddleHistory
+          ? "Browse saved Huddles by Grid or start a new one in a section."
+          : "Start a Huddle in a Grid section to bring people and agents together.";
+  } else if (t.heard !== null) {
     eyebrow = "Listening";
     line = t.heard || "I'm listening.";
     sub = "Stop talking and I'll answer. Esc drops it.";
@@ -402,10 +434,10 @@ export function Today({ user }: { user: UserInfo }) {
   }
   const earlier = t.exchanges.slice(-4, last ? -1 : undefined);
   // an answer is drawn as what it is (markdown, pictures, a plan, folded code and steps), not as one line of type
-  const rich = !!last && last.status !== "error" && !!last.answer && t.heard === null;
+  const rich = !shared && !!last && last.status !== "error" && !!last.answer && t.heard === null;
 
   return (
-    <div ref={room} className={`today${narrow ? " is-narrow" : ""}`} data-mood={t.mood} style={{ paddingLeft: insets.left, paddingTop: insets.top, paddingRight: insets.right, ["--today-w" as string]: `${panelW}px` }}>
+    <div ref={room} className={`today${narrow ? " is-narrow" : ""}`} data-shared={shared || undefined} data-mood={t.mood} style={{ paddingLeft: insets.left, paddingTop: insets.top, paddingRight: insets.right, ["--today-w" as string]: `${panelW}px` }}>
       <ShibaRoom mood={t.mood} levels={wordsLevel} />
       <div className="today-veil" aria-hidden />
 
@@ -413,7 +445,7 @@ export function Today({ user }: { user: UserInfo }) {
           over the room, which stays put behind it from edge to edge */}
       <div className="today-flow">
       <main className="today-words">
-        {earlier.length > 0 && (
+        {!shared && earlier.length > 0 && (
           <ol className="today-stream" aria-label="Earlier in this conversation">
             {earlier.map((x, i) => (
               <li key={x.id} style={{ ["--age" as string]: earlier.length - i }}>
@@ -437,7 +469,7 @@ export function Today({ user }: { user: UserInfo }) {
         )}
         {sub && <p className="today-sub">{sub}</p>}
 
-        <form
+        {!shared && <form
           className="today-composer"
           onSubmit={(e) => {
             e.preventDefault();
@@ -457,7 +489,7 @@ export function Today({ user }: { user: UserInfo }) {
           <button type="submit" className={`f-pill ${running ? "" : "is-agent"}`} disabled={!running && !draft.trim()}>
             {running ? "Stop" : "Ask"}
           </button>
-        </form>
+        </form>}
       </main>
 
       {/* the panel's left edge is the one you drag: a small handle shows on it (2026-12-05) */}
@@ -468,29 +500,18 @@ export function Today({ user }: { user: UserInfo }) {
       )}
       <aside className="today-state" aria-label="Today">
         <h2 className="today-panel-title">Today</h2>
-        <TodayPanel
-          data={{
-            today,
-            wants: todos,
-            notices: {
-              rows: notices,
-              unseen,
-              busy: !today || (chatOn && said.busy && !said.list.length),
-              onOpen: openTodayNotice,
-              onAll: listed ? seeAllNotices : undefined,
-              onSeeAll: listed
-                ? () => {
-                    setListFolded(false);
-                    goChat("chat", restOf({ view: "mentions" }));
-                  }
-                : undefined,
-            },
-            appStatus: status,
-            pointed,
-            hyperform: today?.hyperform,
-          }}
-          actions={TODAY_ACTIONS}
-        />
+        {shared ? (
+          <>
+            {caps.activeGrids && <ActiveGridsPanel grids={active} onOpen={goToPlace} onReplay={replayActiveReview} onRestore={restoreReview} />}
+            {caps.gridHuddleHistory && <SavedHuddlesPicker openGrid={openSavedHuddles} />}
+            {listed && <NoticeList {...inbox} empty="No new mentions or direct messages." />}
+          </>
+        ) : (
+          <TodayPanel
+            data={{ today, wants: todos, notices: inbox, appStatus: status, pointed, hyperform: today?.hyperform }}
+            actions={TODAY_ACTIONS}
+          />
+        )}
       </aside>
       </div>
     </div>
