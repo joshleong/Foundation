@@ -1,4 +1,6 @@
 import { CHAT_MESSAGE_MIME, landingOf, type DraggedMessage } from "../chat/chatDrop";
+import { CLIP_MIME } from "../capture/clip";
+import { dropClip } from "../capture/drop";
 import { CHAT_REMOTE } from "../chat/server";
 import { fetchFile } from "../lib/api";
 import { SectionCouncilChip } from "../characters/SectionCouncilChip";
@@ -393,6 +395,12 @@ export const SectionView = memo(function SectionView({
       e.preventDefault();
       setDropping(false);
       // a message pulled out of a conversation (chat/chatDrop.ts): a note with who said it, and its pictures
+      // a clip pulled off the capture clipboard (capture/drop.ts): its picture, voice note and notes
+      const clip = e.dataTransfer.getData(CLIP_MIME);
+      if (clip) {
+        void dropClip(section.id, clip);
+        return;
+      }
       const said = e.dataTransfer.getData(CHAT_MESSAGE_MIME);
       if (said) {
         void dropMessage(section.id, said);

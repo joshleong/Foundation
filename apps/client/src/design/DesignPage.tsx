@@ -343,6 +343,7 @@ import { UploaderDemo } from "./UploaderDemo";
 import { UsabilityDemo } from "./UsabilityDemo";
 import { AgentSetupDemo } from "./AgentSetupDemo";
 import { CadFeedDemo } from "./CadFeedDemo";
+import { CaptureDemo } from "./CaptureDemo";
 import { MediaNotesDemo } from "./MediaNotesDemo";
 import { TimelineDemo } from "../timeline/TimelineDesign";
 import { TextDemo } from "./TextDemo";
@@ -369,7 +370,7 @@ export const CHAPTER_SECTIONS: Record<DesignChapter, string[]> = {
   controls: ["Controls", "Key labels", "Panels that adapt"],
   motion: ["Motion", "Effects"],
   floor: ["The floor", "Chrome on call", "Timeline", "Server switch", "Signing in an app", "Desktop updates"],
-  cards: ["Using a card", "A card's menu, pinned and minimized", "Adding files", "Progressive cached images", "Note", "Voice and video notes", "Pictures and links from elsewhere", "Writing together"],
+  cards: ["Using a card", "A card's menu, pinned and minimized", "Adding files", "Progressive cached images", "Note", "Voice and video notes", "The capture clipboard", "Pictures and links from elsewhere", "Writing together"],
   search: ["Out of search, into the hand"],
   live: ["Huddles and Slack", "The Slack board"],
   chat: ["ChatForm"],
@@ -1956,6 +1957,10 @@ function DesignSections() {
 
       <Section title="Voice and video notes" note={`2026-11-25, Josh: "where you can leave a short video note for someone to play back." A section's microphone (its tools, next to the note), its right-click menu and ${keys("mod+K")} (Voice note, Video note) open the recorder: raised paper off the section's top-right, drawn on the screen, 300 wide. Voice or Video, then Record: the microphone (and camera) opens only then, and every track stops when the recording stops, is discarded or the recorder closes. While it records, the state colour (red by day, orange at night) breathes on a dot, a meter or the mirrored camera shows it's live, the time counts up in tabular figures to the cap (5 minutes of voice, 2 of video), and the last ten seconds count down in the waiting colour. Review: play it back, Leave it here (the one blue action), Record again, Discard. It uploads, then the card is put down whole (never a placeholder). An upload that fails keeps the clip, with Try again; closing over a clip asks first. A viewer has no microphone. A voice note is a player on paper, 320 × 100 (240 to 560 wide; its height is its own): play, the wave from its 48 steps with what's played in ink (press or drag to go there; arrows step 5 s), elapsed / total, who and when, and 1× · 1.5× · 2×. A video note is the clip at its own shape (320 on its long side) over its first frame, a round play button, who / when / how long under it; it never plays by itself and plays with its sound, in place or full screen. Both are picked up anywhere, and ask before they go: the clip stays in the archive.`}>
         <MediaNotesDemo />
+      </Section>
+
+      <Section title="The capture clipboard" note={`2026-12-17, Josh: "a better version of the screen snapshot tool I use every time to reticle select a portion of the screen, save the screenshot to my desktop, and then upload it". A press of the top bar's Clipboard tool, the tray's New capture, or Win+Shift+S once a person has made that Foundation's, holds the screen still under one dim sheet. A bar of glass at its top chooses Region (a reticle of two hairlines, then the pull), Window (the one under the pointer is lit and named) or Screen, and Picture or Video; the pick is at full light with a hairline and its size in tabular figures. Esc leaves with nothing taken. The capture lands on the board, newest first, and in the Screenshots folder: a picture at its own shape on panel paper, with what it shows and its size under it, and small tags for a video's length, a voice note and its marks. Pressed, it opens: a pen, an arrow, a box and words in six fixed inks that read on any screenshot, Undo, a note, and Talk over it (the microphone opens only on that press). Pulled off the board it goes faint where it was and travels as files: the picture with its marks drawn in, the voice note, and a notes file with the words and what the capture is.`}>
+        <CaptureDemo />
       </Section>
 
       <Section title="Pictures and links from elsewhere" note="Text an agent, a tool, Slack, a README or another app wrote is drawn as markdown, and what it points at stays put until a person chooses. A picture from any address but Foundation's own files (or one written into the text) is a dashed pill on raised paper: Image from and its host in ink, and Load image, which loads that one picture, this time; nothing is remembered. A link says where it really goes: its host in code type, dim 11, beside the words (unless the words already name it), and it opens in a new tab that can't reach back. Only web addresses become links.">

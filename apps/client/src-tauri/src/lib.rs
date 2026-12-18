@@ -12,11 +12,13 @@
 //! any other localhost port). The bundled client still opens when
 //! the server is down, so the device's board copies keep working offline.
 
+mod capture;
 mod local_server;
 #[cfg(windows)]
 mod notify_permission;
 mod server;
 mod team_link;
+mod tucked;
 
 use std::net::TcpListener;
 use tauri::webview::{PermissionKind, PermissionResponse};
@@ -111,13 +113,40 @@ pub fn run() {
         // the server switch, bottom right: a person can start Foundation's server from a checkout here
         .manage(local_server::LocalServer::default())
         .manage(local_server::MeetingModels::default())
+        // the capture clipboard: the tray, the stage over a screen, Win+Shift+S (src/capture.rs)
+        .manage(capture::Capture::default())
         .invoke_handler(tauri::generate_handler![
             take_team_link,
             local_server::local_server_status,
             local_server::start_meeting_models,
             local_server::start_local_server,
-            local_server::stop_local_server
-        ]);
+            local_server::stop_local_server,
+            capture::capture_shell,
+            capture::capture_set_hotkey,
+            capture::capture_start,
+            capture::capture_info,
+            capture::capture_frame,
+            capture::capture_ready,
+            capture::capture_pill,
+            capture::capture_end,
+            capture::clip_save,
+            capture::clip_drag,
+            capture::clip_forget,
+            capture::clipboard_window,
+            capture::open_foundation
+        ])
+        // Closing the window puts Foundation in the tray, where its clipboard and the capture
+        // shortcut still answer; Quit is in the tray's menu. Without the tray (the port-taken
+        // page) a close is a close.
+        .on_window_event(|window, event| {
+            if let tauri::WindowEvent::CloseRequested { api, .. } = event {
+                if window.app_handle().tray_by_id("foundation").is_none() {
+                    return;
+                }
+                api.prevent_close();
+                let _ = window.hide();
+            }
+        });
     // the plugin's server panics on its own thread if it can't bind; check first and say why instead
     let port_free = dev || port_free(PORT);
     if !dev && port_free {
@@ -161,7 +190,15 @@ pub fn run() {
             // a Mac keeps its own lights, laid over the bar's left end
             #[cfg(target_os = "macos")]
             let win = if port_free { win.title_bar_style(tauri::TitleBarStyle::Overlay).hidden_title(true) } else { win };
+            // an update taken while Foundation sat in the tray comes back to the tray (tucked.rs)
+            let win = if port_free && tucked::take_start_hidden(app.handle()) { win.visible(false) } else { win };
             let win = win.build()?;
+            if port_free {
+                capture::setup(app.handle(), dev, PORT)?;
+                if !dev {
+                    tucked::watch_for_updates(app.handle().clone());
+                }
+            }
             // a refusal WebView2 saved before the window answered for itself is forgotten (notify_permission.rs)
             #[cfg(windows)]
             if port_free {

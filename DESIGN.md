@@ -73,6 +73,8 @@ Full OS machines (2026-11-20): a new machine's **Container / Full OS / WildOS VM
 
 ## 5. Components
 
+**The capture clipboard (2026-12-17, Josh: "Please do it in the foundation style. make it integrated into windows").** The stage is the screen itself, held still under one dim sheet (`--color-room-shade` at 52 %); the pick is cut out of the sheet at full light with a 1 px hairline and its size in tabular figures. Its bar is glass (`--glass-fill-strong`), top centre, and leaves while a region is pulled. The reticle is two hairlines through the pointer. Marks are drawn in six fixed inks (`--axis-x`, `--cad-yellow`, `--axis-y`, `--axis-z`, `--color-over-room`, `--color-room-shade`): the same by day and night, because they are part of the picture. Their weight follows the capture's long side. A clip on the board is the picture at its own shape on panel paper; pulled off, it stays faint where it was. New capture is the one filled action on the board. `#/design` → The capture clipboard; `docs/capture.md`.
+
 **Vision desktop and server access (2026-12-15).** A Vision section shows the chosen window or one list at a time. A local preview stays private. A separate, named action shares a list or a CAD file with the grid. The grid keeps its last published rows when Vision disconnects. On the shared server, an admin sees one email field above the list of individual sign-in approvals. Revocation names the address and asks for confirmation. Domain and admin settings stay with the server operator.
 
 ### Shared council (2026-12-15)

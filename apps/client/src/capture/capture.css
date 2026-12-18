@@ -1,0 +1,671 @@
+/* The capture clipboard (docs/capture.md): the stage over a screen, the board of clips, a clip opened.
+   Tokens only. The same sheet styles the top bar's tool, the tray's small window and the stage window. */
+
+/* ---------- the stage: a grabbed screen to pick from (Stage.tsx) ---------- */
+
+.cap-stage {
+  position: fixed;
+  inset: 0;
+  z-index: 2000;
+  overflow: hidden;
+  background: var(--color-room-shade);
+  user-select: none;
+  touch-action: none;
+  cursor: crosshair;
+}
+.cap-stage.is-in-place {
+  position: relative;
+  inset: auto;
+  z-index: 0;
+  border-radius: var(--radius-pane);
+}
+.cap-stage.is-window,
+.cap-stage.is-screen {
+  cursor: default;
+}
+.cap-screen {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  /* the grab is the screen's own pixels: shown one for one, never smoothed */
+  image-rendering: pixelated;
+  pointer-events: none;
+}
+.cap-stage.is-in-place .cap-screen {
+  position: relative;
+  display: block;
+  height: auto;
+  image-rendering: auto;
+}
+/* the pick at full light; everything else under one dim sheet (the pick's very wide shadow) */
+.cap-lit {
+  position: absolute;
+  box-shadow:
+    0 0 0 1px var(--color-over-room),
+    0 0 0 200vmax color-mix(in srgb, var(--color-room-shade) 52%, transparent);
+  pointer-events: none;
+}
+.cap-lit.is-none {
+  left: 0;
+  top: 0;
+  width: 0;
+  height: 0;
+  box-shadow: 0 0 0 200vmax color-mix(in srgb, var(--color-room-shade) 52%, transparent);
+}
+.cap-stage.is-in-place .cap-lit {
+  /* inside a page the sheet must stop at the specimen's edge: the stage clips it */
+  box-shadow:
+    0 0 0 1px var(--color-over-room),
+    0 0 0 4000px color-mix(in srgb, var(--color-room-shade) 52%, transparent);
+}
+.cap-size,
+.cap-what {
+  position: absolute;
+  left: 0;
+  top: 100%;
+  margin-top: var(--space-3);
+  padding: var(--space-2) var(--space-3);
+  border-radius: var(--radius-card);
+  background: var(--color-room-shade);
+  color: var(--color-over-room);
+  font: 500 var(--text-12) / 1.2 var(--font-sans);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+/* a window's name sits inside its top corner, and a pick that reaches the screen's foot keeps its size
+   inside too: neither can fall off the screen */
+.cap-what {
+  top: var(--space-3);
+  left: var(--space-3);
+  margin: 0;
+  max-width: calc(100% - var(--space-5));
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.cap-lit.is-low .cap-size {
+  top: auto;
+  bottom: var(--space-3);
+  left: var(--space-3);
+  margin: 0;
+}
+/* the reticle: two hairlines through the pointer, until a pull begins */
+.cap-hair {
+  position: absolute;
+  background: color-mix(in srgb, var(--color-over-room) 70%, transparent);
+  pointer-events: none;
+  mix-blend-mode: difference;
+}
+.cap-hair.is-x {
+  left: 0;
+  right: 0;
+  height: 1px;
+}
+.cap-hair.is-y {
+  top: 0;
+  bottom: 0;
+  width: 1px;
+}
+.cap-bar {
+  position: absolute;
+  top: var(--space-6);
+  left: 50%;
+  transform: translateX(-50%);
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  padding: var(--space-2);
+  border: 1px solid var(--glass-edge);
+  border-radius: var(--radius-pane);
+  background: var(--glass-fill-strong);
+  backdrop-filter: var(--glass-blur);
+  box-shadow: var(--shadow-glass);
+  color: var(--color-frost);
+  cursor: default;
+  white-space: nowrap;
+  animation: cap-bar-in 220ms var(--ease-land) both;
+}
+@keyframes cap-bar-in {
+  from {
+    opacity: 0;
+    transform: translate(-50%, -8px);
+  }
+}
+.cap-stage.is-pulling .cap-bar {
+  opacity: 0;
+  pointer-events: none;
+}
+.cap-hint {
+  padding: 0 var(--space-3);
+  color: var(--color-mist);
+  font: 500 var(--text-12) / 1 var(--font-sans);
+}
+
+/* a row of choices where one is on: what to capture, picture or video, the editor's tools */
+.cap-seg {
+  display: inline-flex;
+  gap: var(--space-1);
+  padding: var(--space-1);
+  border-radius: var(--radius-card);
+  background: var(--color-pulse-dim);
+}
+.cap-seg button,
+.cap-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  height: var(--h-pill);
+  padding: 0 var(--space-3);
+  border: 0;
+  border-radius: var(--radius-paper);
+  background: transparent;
+  color: var(--color-mist);
+  font: 500 var(--text-12) / 1 var(--font-sans);
+  cursor: pointer;
+}
+.cap-seg button.is-on {
+  background: var(--color-raise);
+  color: var(--color-frost);
+  box-shadow: var(--shadow-pill);
+}
+.cap-chip.is-on {
+  background: var(--color-pulse);
+  color: var(--color-on-fill);
+}
+@media (hover: hover) {
+  .cap-seg button:not(.is-on):hover,
+  .cap-chip:not(.is-on):hover {
+    color: var(--color-frost);
+  }
+}
+.cap-seg button:focus-visible,
+.cap-chip:focus-visible,
+.cb-act:focus-visible,
+.clip-face:focus-visible,
+.ce-inks button:focus-visible {
+  outline: var(--ring-w) solid var(--ring-ink);
+  outline-offset: 2px;
+}
+.cap-bar kbd,
+.clipboard-board kbd {
+  padding: 2px var(--space-2);
+  border: 1px solid var(--color-line-strong);
+  border-radius: var(--radius-paper);
+  color: var(--color-mist);
+  font: 500 var(--text-11) / 1 var(--font-sans);
+}
+
+/* ---------- while a video records: the stage folded to a pill (captureWindow.tsx) ---------- */
+
+.cap-pill {
+  position: fixed;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  padding: 0 var(--space-4);
+  background: var(--color-abyss);
+  color: var(--color-frost);
+  font: 500 var(--text-13) / 1 var(--font-sans);
+  font-variant-numeric: tabular-nums;
+}
+.cap-pill-dot {
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  background: var(--color-bad);
+  animation: cap-live 1.4s ease-in-out infinite;
+}
+@keyframes cap-live {
+  50% {
+    opacity: 0.35;
+  }
+}
+.cap-pill-time {
+  flex: 1;
+}
+@media (prefers-reduced-motion: reduce) {
+  .cap-pill-dot,
+  .cap-bar {
+    animation: none;
+  }
+}
+
+/* ---------- the board (ClipBoard.tsx) ---------- */
+
+.clipboard-board,
+.clip-editor {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+  min-height: 0;
+  padding: var(--space-4);
+  overflow-y: auto;
+  color: var(--color-frost);
+  font: 400 var(--text-13) / 1.4 var(--font-sans);
+}
+.cb-acts {
+  display: flex;
+  gap: var(--space-3);
+}
+.cb-act {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-3);
+  height: var(--h-control);
+  padding: 0 var(--space-4);
+  border: 1px solid var(--color-line-strong);
+  border-radius: var(--radius-card);
+  background: var(--color-raise);
+  color: var(--color-frost);
+  font: 500 var(--text-13) / 1 var(--font-sans);
+  cursor: pointer;
+  white-space: nowrap;
+}
+.cb-act.is-main {
+  flex: 1;
+  border-color: transparent;
+  background: var(--color-pulse);
+  color: var(--color-on-fill);
+}
+.cb-act.is-main kbd {
+  margin-left: auto;
+  border-color: color-mix(in srgb, var(--color-on-fill) 40%, transparent);
+  color: var(--color-on-fill);
+}
+.cb-act.is-live {
+  border-color: transparent;
+  background: var(--color-bad);
+  color: var(--color-over-room);
+}
+.cb-act:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+.cb-act:active:not(:disabled) {
+  transform: scale(0.98);
+}
+.cb-offer {
+  display: flex;
+  align-items: center;
+  gap: var(--space-4);
+  padding: var(--space-3) var(--space-3) var(--space-3) var(--space-4);
+  border: 1px solid var(--color-line);
+  border-radius: var(--radius-card);
+  color: var(--color-mist);
+  font-size: var(--text-12);
+}
+.cb-offer span {
+  flex: 1;
+  text-wrap: pretty;
+}
+.cb-said {
+  margin: 0;
+  color: var(--color-warn);
+  font-size: var(--text-12);
+  text-wrap: pretty;
+}
+.cb-empty {
+  margin: var(--space-6) var(--space-3);
+  color: var(--color-dim);
+  font-size: var(--text-13);
+  line-height: 1.5;
+  text-align: center;
+  text-wrap: pretty;
+}
+.cb-where {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  margin: 0;
+  color: var(--color-dim);
+  font-size: var(--text-11);
+}
+.cb-clips {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+  gap: var(--space-4);
+}
+.clip {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  min-width: 0;
+  transition: transform 180ms var(--ease-settle), opacity 180ms ease;
+}
+/* pulled off the board: where it was stays, faint, until it lands or comes back */
+.clip.is-out {
+  opacity: 0.4;
+  transform: scale(0.97);
+}
+.clip-face {
+  position: relative;
+  display: block;
+  aspect-ratio: 4 / 3;
+  padding: 0;
+  border: 1px solid var(--color-line);
+  border-radius: var(--radius-card);
+  background: var(--color-panel);
+  overflow: hidden;
+  cursor: grab;
+  transition: transform 180ms var(--ease-settle), box-shadow 180ms ease;
+}
+.clip-face img {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  display: block;
+}
+.clip-blank {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+@media (hover: hover) {
+  .clip:hover .clip-face {
+    transform: translateY(var(--lift-picked));
+    box-shadow: var(--shadow-hover);
+  }
+  .clip:hover .clip-off {
+    opacity: 1;
+  }
+}
+.clip-face:active {
+  cursor: grabbing;
+}
+.clip-tags {
+  position: absolute;
+  left: var(--space-2);
+  bottom: var(--space-2);
+  display: flex;
+  gap: var(--space-2);
+}
+.clip-tags i {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  height: 18px;
+  padding: 0 var(--space-2);
+  border-radius: var(--radius-pill);
+  background: color-mix(in srgb, var(--color-room-shade) 72%, transparent);
+  color: var(--color-over-room);
+  font: 500 var(--text-11) / 1 var(--font-sans);
+  font-style: normal;
+  font-variant-numeric: tabular-nums;
+}
+.clip-line,
+.clip-note {
+  overflow: hidden;
+  color: var(--color-mist);
+  font-size: var(--text-11);
+  line-height: 1.3;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.clip-note {
+  color: var(--color-frost);
+  font-size: var(--text-12);
+}
+.clip-off {
+  position: absolute;
+  top: var(--space-2);
+  right: var(--space-2);
+  width: 20px;
+  height: 20px;
+  display: grid;
+  place-items: center;
+  border: 0;
+  border-radius: 50%;
+  background: color-mix(in srgb, var(--color-room-shade) 72%, transparent);
+  color: var(--color-over-room);
+  opacity: 0;
+  cursor: pointer;
+  transition: opacity 140ms ease;
+}
+.clip-off:focus-visible {
+  opacity: 1;
+}
+@media (hover: none) {
+  .clip-off {
+    opacity: 1;
+  }
+}
+
+/* ---------- a clip, opened (ClipEditor.tsx) ---------- */
+
+.ce-head,
+.ce-tools,
+.ce-voice {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+}
+.ce-name {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.ce-name b,
+.ce-name i {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  font-style: normal;
+}
+.ce-name b {
+  font: 600 var(--text-13) / 1.2 var(--font-sans);
+}
+.ce-name i {
+  color: var(--color-mist);
+  font-size: var(--text-11);
+}
+.ce-tools .cap-seg button {
+  padding: 0 var(--space-3);
+}
+.ce-inks {
+  display: flex;
+  gap: var(--space-2);
+  margin-right: auto;
+}
+/* an ink is a disc of its own colour; the one in hand wears a ring */
+.ce-inks button {
+  width: 18px;
+  height: 18px;
+  padding: 0;
+  border: 1px solid var(--color-line-strong);
+  border-radius: 50%;
+  background: currentColor;
+  cursor: pointer;
+}
+.ce-inks button.is-on {
+  box-shadow:
+    0 0 0 2px var(--color-abyss),
+    0 0 0 3.5px var(--color-frost);
+}
+.ce-surface {
+  position: relative;
+  container-type: inline-size;
+  width: 100%;
+  max-height: 62vh;
+  margin: 0 auto;
+  border: 1px solid var(--color-line);
+  border-radius: var(--radius-card);
+  background: var(--color-panel);
+  overflow: hidden;
+  cursor: crosshair;
+  flex-shrink: 0;
+}
+.ce-surface.is-text {
+  cursor: text;
+}
+.ce-surface img,
+.ce-surface canvas {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  display: block;
+  touch-action: none;
+}
+.ce-typing {
+  position: absolute;
+  min-width: 6ch;
+  padding: 0;
+  border: 0;
+  outline: 1px dashed var(--color-over-room);
+  outline-offset: 2px;
+  background: color-mix(in srgb, var(--color-room-shade) 35%, transparent);
+  font-family: var(--font-sans);
+  font-weight: 600;
+  line-height: 1.25;
+  resize: none;
+  field-sizing: content;
+}
+.ce-video {
+  width: 100%;
+  max-height: 62vh;
+  border-radius: var(--radius-card);
+  background: var(--color-room-shade);
+}
+.ce-note {
+  width: 100%;
+  min-height: 64px;
+  padding: var(--space-3) var(--space-4);
+  border: 1px solid var(--color-line);
+  border-radius: var(--radius-card);
+  background: var(--color-raise);
+  color: var(--color-frost);
+  font: 400 var(--text-13) / 1.45 var(--font-sans);
+  resize: vertical;
+  flex-shrink: 0;
+}
+.ce-note:focus {
+  outline: 0;
+  border-color: var(--color-pulse);
+}
+.ce-voice {
+  flex-wrap: wrap;
+}
+.ce-voice audio {
+  flex: 1;
+  min-width: 0;
+  height: var(--h-control);
+}
+.ce-voice.is-live {
+  position: relative;
+  padding: var(--space-3) var(--space-3) var(--space-3) var(--space-4);
+  border-radius: var(--radius-card);
+  background: var(--color-pulse-dim);
+  overflow: hidden;
+  font-variant-numeric: tabular-nums;
+}
+.ce-voice.is-live span {
+  flex: 1;
+}
+/* how loud, as a wash across the row from its start */
+.ce-level {
+  position: absolute;
+  inset: 0;
+  background: var(--color-pulse-dim);
+  transform-origin: left center;
+  transition: transform 90ms linear;
+  pointer-events: none;
+}
+
+/* ---------- the tray's small window (clipboardWindow.tsx): Foundation folded down to its clipboard ---------- */
+
+.clipboard-page,
+.capture-page {
+  height: 100%;
+  margin: 0;
+  overflow: hidden;
+  background: var(--color-void);
+}
+.clipboard-page body,
+.clipboard-page #root,
+.capture-page body,
+.capture-page #root {
+  height: 100%;
+  margin: 0;
+}
+.cw {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  border: 1px solid var(--color-line-strong);
+  background: var(--color-void);
+}
+.cw-head {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  height: var(--h-bar);
+  padding: 0 var(--space-3) 0 var(--space-4);
+  border-bottom: 1px solid var(--color-line);
+  color: var(--color-frost);
+  flex-shrink: 0;
+}
+.cw-head b {
+  flex: 1;
+  font: 600 var(--text-14) / 1 var(--font-display);
+}
+.cw-head img {
+  width: 18px;
+  height: 18px;
+}
+.cw .clipboard-board,
+.cw .clip-editor,
+.capture-tool > .clipboard-board,
+.capture-tool > .clip-editor {
+  flex: 1;
+}
+
+/* ---------- on the design page (design/CaptureDemo.tsx) ---------- */
+
+.capture-demo {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-6);
+}
+.capture-demo-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-6);
+  align-items: start;
+}
+.capture-demo-row.is-states {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+.capture-demo figure {
+  margin: 0;
+  min-width: 0;
+}
+.capture-demo figcaption {
+  margin-top: var(--space-3);
+  color: var(--color-dim);
+  font-size: var(--text-12);
+}
+.capture-demo-board {
+  max-width: 420px;
+}
+.capture-demo-board .clipboard-board,
+.capture-demo-board .clip-editor {
+  height: 460px;
+  border: 1px solid var(--color-line);
+  border-radius: var(--radius-pane);
+  background: var(--color-void);
+}
+/* three small stages: only the modes fit on their bars */
+.capture-demo-row.is-states .cap-hint,
+.capture-demo-row.is-states .cap-chip,
+.capture-demo-row.is-states .cap-seg + .cap-seg,
+.capture-demo-row.is-states .cap-seg span {
+  display: none;
+}
+.capture-demo-row.is-states .cap-bar {
+  top: var(--space-3);
+}

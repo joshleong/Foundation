@@ -108,6 +108,15 @@
   ],
   "cards": [
     {
+      "id": "capture-clipboard",
+      "title": "The capture clipboard: pick from the screen, mark up, talk over, drag out; in the tray with Win+Shift+S",
+      "kind": "plan",
+      "milestone": "polish",
+      "area": "desktop",
+      "status": "review",
+      "body": "Josh, 2026-12-17: \"a better version of the screen snapshot tool I use every time to reticle select a portion of the screen, save the screenshot to my desktop, and then upload it to something like chatgpt or claude\". Built (docs/capture.md, SPEC §3): the top bar's Clipboard tool, the stage (region, window, screen; picture or video), the board and a clip's editor (pen, arrow, box, words, note, voice), drag onto a grid or out to another app with the voice note and a notes file, the Screenshots folder, the tray with its small window, close to the tray, Win+Shift+S behind a person's switch, and updates taken while the window is closed. Checked: test/capture.test.ts, the shell's unit tests, e2e/capture.spec.ts by day and night, and a check copy of the shell on the Office PC (one real grab and pick, files written, refusals). For a person, in the installed app: press Win+Shift+S after switching it on, drag a clip into a chat in a browser and onto a grid, record a video from the stage, talk over a clip, and leave Foundation in the tray across a release. Open: one screen at a time; a voice note lands on a grid as a file card; the search pane's clipboard shares the name."
+    },
+    {
       "id": "shared-grid-source",
       "title": "Keep shared Grids, their media and their timeline on the server",
       "kind": "plan",

@@ -131,7 +131,7 @@ export function closeSheets() {
 }
 
 /** the built-in tools, at the top bar's right end (shell/Tools.tsx) */
-export type ToolId = "chat" | "terminal" | "browser" | "files" | "changes" | "t3";
+export type ToolId = "chat" | "capture" | "terminal" | "browser" | "files" | "changes" | "t3";
 
 export const TOP_BAR = 44;
 export const WIDTHS = {
