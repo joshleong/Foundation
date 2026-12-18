@@ -89,12 +89,33 @@ tray.
 
 ## Video
 
-The stage's Video records what the system's own picker is given, until Stop. A region picked on the
-stage is cut out of the screen as it records, when the screen chosen in the picker is the one the
-region was picked on; a window or a screen is recorded whole. Voice can be recorded with it.
+On Windows, open **Clipboard → Video**. On the stage, turn on **Camera**, check the live preview
+and choose any camera Windows makes available to the webview. Choose a corner and an inset size or
+**Side by side** to keep the screen unobstructed. Voice is a separate choice. Pick a region, window
+or screen, then confirm the source in the system picker. For a region, share the monitor the region
+came from. A window, tab or mismatched aspect ratio is refused for a region. Two monitors with the
+same shape cannot be distinguished reliably, so check the system picker.
+
+In the browser, choose the camera and voice directly on the Clipboard before pressing **Video**.
+The browser asks which screen, window or tab to use. Leaving Camera off records just the screen.
+
+Both paths reuse the preview track and compose one local WebM. The thumbnail comes from the
+same frame as the recording. A still screen does not stop movement in the camera view. Side by
+side fits both pictures at a common height within 3840 by 2160. On the board, **+ camera** marks
+these clips. Only the placement travels in the notes. Device IDs and camera labels stay in the
+picker. Pause holds both views and voice together. Resume continues the same file. A pause keeps
+the devices open and the recording timer excludes the pause. Stop and keep saves the clip. Open it
+and choose Download video for a copy of the WebM. The close button discards a take. Losing an input ends it
+and keeps the part already recorded. Switching away from the Clipboard tool ends a browser take.
+The desktop recording runs in its own window.
+
+The camera and microphone start off for every take. If the camera is blocked or in use, allow
+access or free the device and press **Retry**. **Screen only** explicitly cancels the camera request.
 
 ## Checked, and not
 
+- `apps/client/test/camera-layout.test.ts` checks inset bounds, aspect ratios, sizes and split geometry.
+- `apps/client/e2e/capture-camera.spec.ts` exercises playback with synthetic camera and display tracks.
 - `apps/client/test/capture.test.ts`: names, picks, the notes file, a stored clip read as untrusted.
 - `apps/client/src-tauri` unit tests: the two name patterns, what a drag carries, the BMP header.
 - `apps/client/e2e/capture.spec.ts`: the stage, the board and the editor in Chromium, day and night;

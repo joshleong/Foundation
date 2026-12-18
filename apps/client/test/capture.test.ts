@@ -93,3 +93,14 @@ test("the clipboard holds the newest clips; the oldest fall off its end", () => 
   assert.equal(kept[0].id, `c${CLIP_MAX + 2}`);
   assert.deepEqual(dropped.map((c) => c.id), ["c2", "c1", "c0"]);
 });
+
+test("only camera placement travels with a video", () => {
+  const movie = clip({ kind: "video", camera: "bottom-left" });
+  const kept = parseClip(movie)!;
+  assert.match(clipLine(kept), /\+ camera/);
+  assert.match(notesMarkdown(kept), /Camera: Bottom left/);
+  for (const camera of ["constructor", "private device ID", 1, null]) {
+    assert.equal(parseClip({ ...movie, camera })?.camera, undefined);
+  }
+  assert.equal(parseClip({ ...movie, kind: "image" })?.camera, undefined);
+});

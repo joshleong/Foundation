@@ -93,7 +93,7 @@ export function CaptureDemo() {
       </div>
       <figure className="capture-demo-board" data-capture-demo-board>
         <ClipBoard />
-        <figcaption>The board, as the top bar's tool and the tray's window hold it (420 wide)</figcaption>
+        <figcaption>Clipboard · Press Camera off to preview the room. Choose a position, then press Video to share a screen.</figcaption>
       </figure>
     </div>
   );

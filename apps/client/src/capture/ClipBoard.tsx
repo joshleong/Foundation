@@ -16,7 +16,9 @@ import { captureShell, dragClipOut, onShell, setHotkey, startCapture, type Shell
 import { Stage, type StagePick } from "./Stage";
 import { filesOf, removeClips, useClips, usePartUrl } from "./store";
 import { grabWithPicker, keepPicture, recordVideo, type Recording } from "./take";
-import { CloseGlyph, MicGlyph, PenGlyph, StopGlyph } from "../shell/glyphs";
+import { useVideoInputs } from "./VideoInputs";
+import { RecordingBar } from "./RecordingBar";
+import { CloseGlyph, MicGlyph, PenGlyph } from "../shell/glyphs";
 
 /** this shell's answers about captures, kept current when the tray's menu changes them */
 export function useCaptureShell(): ShellInfo | null {
@@ -127,12 +129,32 @@ function PageStage({ grab, onDone }: { grab: { info: FrameInfo; frame: ImageBitm
 }
 
 export function ClipBoard({ foot }: { foot?: React.ReactNode }) {
+  const host = useRef<HTMLDivElement>(null);
+  const [shown, setShown] = useState(true);
   const clips = useClips();
   const shell = useCaptureShell();
   const native = !!shell?.native;
   const [open, setOpen] = useState<string | null>(null);
   const [grab, setGrab] = useState<{ info: FrameInfo; frame: ImageBitmap } | null>(null);
-  const [rec, setRec] = useState<Recording | null>(null);
+  const inputs = useVideoInputs(shown && !native && !open && !grab);
+  const [rec, setRec] = useState<{ recording: Recording; camera: boolean } | null>(null);
+  const active = useRef<Recording | null>(null);
+  useEffect(() => {
+    // Switching tools hides the pane but leaves its children mounted.
+    const pane = host.current?.closest<HTMLElement>("[data-tool-body]");
+    const observer = new MutationObserver(() => setShown(!pane?.hidden));
+    if (pane) {
+      setShown(!pane.hidden);
+      observer.observe(pane, { attributes: true, attributeFilter: ["hidden"] });
+    }
+    const stop = () => active.current?.stop();
+    window.addEventListener("pagehide", stop);
+    return () => {
+      observer.disconnect();
+      window.removeEventListener("pagehide", stop);
+      stop();
+    };
+  }, [shown]);
   const [said, setSaid] = useState<string | null>(null);
   const canAsk = typeof navigator !== "undefined" && !!navigator.mediaDevices?.getDisplayMedia;
   const refused = (e: unknown) => (e as { name?: string })?.name === "NotAllowedError";
@@ -145,6 +167,7 @@ export function ClipBoard({ foot }: { foot?: React.ReactNode }) {
 
   const capture = async () => {
     setSaid(null);
+    inputs.off();
     if (native) return void startCapture("image").catch((e) => setSaid(String(e)));
     try {
       setGrab(await grabWithPicker());
@@ -153,29 +176,34 @@ export function ClipBoard({ foot }: { foot?: React.ReactNode }) {
       if (!refused(e)) setSaid(`The screen couldn't be read: ${(e as Error).message}`);
     }
   };
-  const record = async () => {
+  const record = () => {
+    if (active.current) return;
     setSaid(null);
     if (native) return void startCapture("video").catch((e) => setSaid(String(e)));
-    try {
-      const r = await recordVideo({ mic: false });
-      setRec(r);
-      void r.done.catch((e) => setSaid(`The video couldn't be kept: ${(e as Error).message}`)).finally(() => setRec(null));
-    } catch (e) {
-      if (!refused(e)) setSaid(`The screen couldn't be recorded: ${(e as Error).message}`);
-    }
+    const sources = inputs.take();
+    if (!sources) return;
+    const recording = recordVideo({
+      ...sources,
+      onLost: (name) => setSaid(`${name} disconnected. Recording stopped.`),
+    });
+    active.current = recording;
+    setRec({ recording, camera: !!sources.camera });
+    void recording.done.catch((e) => {
+      if (!refused(e)) setSaid(`Video stopped. ${(e as Error).message}`);
+    }).finally(() => {
+      active.current = null;
+      setRec(null);
+    });
   };
 
   const at = clips.find((c) => c.id === open);
   if (at) return <ClipEditor clip={at} onBack={() => setOpen(null)} />;
 
   return (
-    <div className="clipboard-board" data-clipboard>
+    <div ref={host} className="clipboard-board" data-clipboard>
       <div className="cb-acts">
         {rec ? (
-          <button type="button" className="cb-act is-live" onClick={() => rec.stop()}>
-            <StopGlyph />
-            <span>Stop and keep</span>
-          </button>
+          <RecordingBar {...rec} />
         ) : (
           <>
             <button type="button" className="cb-act is-main" onClick={() => void capture()} disabled={!native && !canAsk} data-capture-new>
@@ -183,13 +211,14 @@ export function ClipBoard({ foot }: { foot?: React.ReactNode }) {
               <span>New capture</span>
               {shell?.hotkey && <kbd>Win Shift S</kbd>}
             </button>
-            <button type="button" className="cb-act" onClick={() => void record()} disabled={!native && !canAsk} data-tip="Record a video of the screen">
+            <button type="button" className="cb-act" onClick={record} disabled={!native && (!canAsk || !inputs.ready)} data-tip="Record the screen with optional camera and voice">
               <VideoGlyph />
               <span>Video</span>
             </button>
           </>
         )}
       </div>
+      {!native && canAsk && !rec && shown && inputs.controls}
       {shell && !shell.hotkey && shell.native && (
         <div className="cb-offer">
           <span>
@@ -205,7 +234,7 @@ export function ClipBoard({ foot }: { foot?: React.ReactNode }) {
           {said}
         </p>
       )}
-      {clips.length === 0 ? (
+      {rec ? null : clips.length === 0 ? (
         <p className="cb-empty">
           Nothing captured yet. A capture lands here{shell ? " and in your Screenshots folder" : ""}; pull it onto the grid or into another app, with your notes and voice.
         </p>

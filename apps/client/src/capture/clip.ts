@@ -6,6 +6,8 @@
  * (Stage.tsx) and the board (ClipBoard.tsx) all read this one description.
  */
 
+import { positions, type Position } from "./videoLayout";
+
 export type ClipKind = "image" | "video";
 /** how the capture was picked: a pulled rectangle, a window, or the whole screen */
 export type PickMode = "region" | "window" | "screen";
@@ -77,6 +79,8 @@ export interface Clip {
   marks: Mark[];
   /** a voice note recorded over it */
   voice?: { ms: number; mime: string };
+  /** Camera placement only. Device IDs and labels never leave the picker. */
+  camera?: Position;
   /** a video's length */
   ms?: number;
 }
@@ -154,7 +158,7 @@ export function clock(ms: number): string {
 /** one line under a clip: what it shows and how big */
 export function clipLine(clip: Clip): string {
   const what = clip.source.title || (clip.source.mode === "screen" ? "Whole screen" : clip.source.mode === "window" ? "A window" : "A region");
-  return clip.kind === "video" ? `${what} · ${clock(clip.ms ?? 0)}` : `${what} · ${clip.width} × ${clip.height}`;
+  return clip.kind === "video" ? `${what}${clip.camera ? " + camera" : ""} · ${clock(clip.ms ?? 0)}` : `${what} · ${clip.width} × ${clip.height}`;
 }
 
 /**
@@ -170,6 +174,7 @@ export function notesMarkdown(clip: Clip): string {
     `- Taken: ${stamp}`,
     `- ${clip.kind === "video" ? "Video" : "Picture"}: ${clip.width} × ${clip.height} px${clip.kind === "video" ? `, ${clock(clip.ms ?? 0)}` : ""}`,
     `- Picked: ${s.mode === "screen" ? "the whole screen" : s.mode === "window" ? "a window" : "a region"} at ${s.rect.x}, ${s.rect.y} on a ${s.screen.w} × ${s.screen.h} screen (scale ${s.scale})`,
+    ...(clip.camera ? [`- Camera: ${positions[clip.camera]}`] : []),
     ...(s.title ? [`- Window: ${s.title}`] : []),
     ...(s.app ? [`- App: ${s.app}`] : []),
     ...(clip.marks.length ? [`- Marked up: ${clip.marks.length} mark${clip.marks.length === 1 ? "" : "s"}`] : []),
@@ -223,6 +228,7 @@ export function parseClip(v: unknown): Clip | null {
     note: typeof c.note === "string" ? c.note : "",
     marks: Array.isArray(c.marks) ? c.marks.filter(isMark) : [],
     ...(c.voice && typeof c.voice.ms === "number" ? { voice: { ms: c.voice.ms, mime: String(c.voice.mime ?? "audio/webm") } } : {}),
+    ...(c.kind === "video" && typeof c.camera === "string" && Object.prototype.hasOwnProperty.call(positions, c.camera) ? { camera: c.camera } : {}),
     ...(typeof c.ms === "number" ? { ms: c.ms } : {}),
   };
 }

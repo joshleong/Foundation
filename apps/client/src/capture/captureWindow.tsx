@@ -9,24 +9,27 @@ import "./capture.css";
 import { StrictMode, useEffect, useRef, useState } from "react";
 import { createRoot } from "react-dom/client";
 import { initNight } from "@foundation/ui";
-import { clock, type FrameInfo } from "./clip";
+import type { FrameInfo } from "./clip";
 import { captureEnd, captureFrame, captureInfo, capturePill, captureReady, onShell } from "./shell";
 import { Stage, type StagePick } from "./Stage";
 import { keepPicture, recordVideo, type Recording } from "./take";
-import { CloseGlyph, StopGlyph } from "../shell/glyphs";
+import { RecordingBar } from "./RecordingBar";
 
 initNight();
 
 function CaptureWindow() {
   const [grab, setGrab] = useState<{ info: FrameInfo; url: string; bitmap: ImageBitmap } | null>(null);
-  const [rec, setRec] = useState<{ recording: Recording; since: number } | null>(null);
-  const [, tick] = useState(0);
+  const [rec, setRec] = useState<{ recording: Recording; camera: boolean } | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const active = useRef<Recording | null>(null);
   const held = useRef<string | null>(null);
 
   const clear = () => {
     if (held.current) URL.revokeObjectURL(held.current);
     held.current = null;
     setGrab(null);
+    setError(null);
+    active.current = null;
     setRec(null);
   };
   const end = (showClipboard: boolean) => {
@@ -35,62 +38,80 @@ function CaptureWindow() {
   };
 
   useEffect(() => {
-    let off = () => {};
+    const listeners: Array<() => void> = [];
+    let gone = false;
+    const listen = (stop: () => void) => gone ? stop() : listeners.push(stop);
+    const close = () => {
+      if (active.current) active.current.stop();
+      else end(false);
+    };
+    void import("@tauri-apps/api/window").then(({ getCurrentWindow }) =>
+      getCurrentWindow().onCloseRequested((event) => {
+        event.preventDefault();
+        close();
+      }),
+    ).then(listen);
+    window.addEventListener("pagehide", close);
     const begin = async (info: FrameInfo) => {
       try {
         const blob = await captureFrame();
         const bitmap = await createImageBitmap(blob);
+        if (gone) return bitmap.close();
         if (held.current) URL.revokeObjectURL(held.current);
         held.current = URL.createObjectURL(blob);
         setRec(null);
         setGrab({ info, url: held.current, bitmap });
       } catch {
-        end(false);
+        if (!gone) end(false);
       }
     };
-    void onShell<FrameInfo>("capture-begin", (info) => void begin(info)).then((stop) => (off = stop));
+    void onShell<FrameInfo>("capture-begin", (info) => void begin(info)).then(listen);
     // a grab made before this page was listening
     void captureInfo().then((info) => info && void begin(info)).catch(() => {});
-    return () => off();
+    return () => {
+      gone = true;
+      window.removeEventListener("pagehide", close);
+      listeners.forEach((stop) => stop());
+      active.current?.stop();
+    };
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
-  useEffect(() => {
-    if (!rec) return;
-    const t = window.setInterval(() => tick((n) => n + 1), 500);
-    return () => window.clearInterval(t);
-  }, [rec]);
-
   const pick = async (p: StagePick) => {
-    if (!grab) return;
+    if (!grab || active.current) {
+      if (p.kind === "video") p.camera?.track.stop();
+      return;
+    }
     if (p.kind === "image") {
       await keepPicture(grab.info, grab.bitmap, p).catch(() => {});
       return end(true);
     }
+    let lost = "";
+    const recording = recordVideo({
+      info: grab.info, pick: p, mic: p.mic, camera: p.camera,
+      beforeShare: capturePill,
+      onLost: (name) => { lost = name; },
+    });
+    active.current = recording;
+    setRec({ recording, camera: !!p.camera });
     try {
-      // out of the way first: the system's own picker comes next, and the recording must not show the stage
-      await capturePill();
-      const recording = await recordVideo({ info: grab.info, pick: p, mic: p.mic });
-      setRec({ recording, since: performance.now() });
-      void recording.done.then((clip) => end(!!clip)).catch(() => end(false));
-    } catch {
-      end(false);
+      const clip = await recording.done;
+      if (lost) setError(`${lost} disconnected. ${clip ? "Clip saved." : "No clip."}`);
+      else end(!!clip);
+    } catch (e) {
+      if ((e as Error).name === "NotAllowedError") end(false);
+      else setError((e as Error).message || "Recording failed.");
+    } finally {
+      active.current = null;
     }
   };
 
-  if (rec)
-    return (
-      <div className="cap-pill" data-capture-pill>
-        <i className="cap-pill-dot" />
-        <span className="cap-pill-time">Recording · {clock(performance.now() - rec.since)}</span>
-        <button type="button" className="cb-act is-live" onClick={() => rec.recording.stop()}>
-          <StopGlyph />
-          <span>Stop and keep</span>
-        </button>
-        <button type="button" className="cap-chip" onClick={() => rec.recording.discard()} aria-label="Throw the video away">
-          <CloseGlyph />
-        </button>
-      </div>
-    );
+  if (error) return (
+    <div className="cap-pill">
+      <span className="cap-error" role="alert">{error}</span>
+      <button type="button" className="cb-act" onClick={() => end(true)}>Clipboard</button>
+    </div>
+  );
+  if (rec) return <div className="cap-pill" data-capture-pill><RecordingBar {...rec} /></div>;
   if (!grab) return null;
   return <Stage info={grab.info} frame={grab.url} onPick={(p) => void pick(p)} onCancel={() => end(false)} onPainted={() => void captureReady()} />;
 }
