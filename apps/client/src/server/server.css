@@ -5,7 +5,7 @@
 .server-switch-place {
   position: fixed;
   /* over the sign-in page (900), under the update card (910) and the window's own controls (920) */
-  z-index: 905;
+  z-index: var(--z-server-switch);
   bottom: var(--space-5);
   right: var(--space-5);
   pointer-events: none;
@@ -319,7 +319,7 @@
 .is-bar .server-switch-lift,
 .is-bar .server-switch[data-still] .server-switch-panel {
   position: absolute;
-  z-index: 70;
+  z-index: var(--z-drawer);
   top: calc(100% + var(--space-3));
   right: 0;
   transform-origin: top right;

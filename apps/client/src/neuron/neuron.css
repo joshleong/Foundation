@@ -14,7 +14,7 @@
   position: fixed;
   inset: 44px 0 0 0;
   /* over the grid, its bottom bar and its council (60); under the floor's panes, ⌘K and toasts */
-  z-index: 62;
+  z-index: var(--z-neuron);
   display: grid;
   grid-template-columns: minmax(0, 1fr);
   grid-template-rows: auto minmax(0, 1fr);
@@ -1167,7 +1167,7 @@ a.neuron-commit-sha:hover {
 .neuron-ghost {
   /* a copy of the subject as it looks on the grid, moved and scaled whole */
   position: fixed;
-  z-index: 63;
+  z-index: calc(var(--z-neuron) + 1);
   pointer-events: none;
   transform-origin: 0 0;
   will-change: transform, opacity;
@@ -1631,7 +1631,7 @@ a.neuron-commit-sha:hover {
 }
 .neuron-place-ghost {
   position: fixed;
-  z-index: 71;
+  z-index: calc(var(--z-drawer) + 1);
   translate: -50% -50%;
   pointer-events: none;
   box-shadow: var(--shadow-sheet);

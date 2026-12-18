@@ -254,7 +254,7 @@
   position: fixed;
   top: 0;
   left: 0;
-  z-index: 9000;
+  z-index: var(--z-cell-ghost);
   pointer-events: none;
   border-radius: var(--radius-paper);
   overflow: hidden;

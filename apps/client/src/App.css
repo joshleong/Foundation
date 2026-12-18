@@ -1422,7 +1422,7 @@ body.is-connecting .sec-face-tools,
   z-index: -1;
 }
 .wire-layer.is-lifted {
-  z-index: 54;
+  z-index: var(--z-wires-lifted);
 }
 
 /* sheet wires (table → map, formulas) are pipes — DESIGN.md §5.1; styles in shell.css.
@@ -1537,12 +1537,12 @@ body.rewiring {
 .menu-backdrop {
   position: fixed;
   inset: 0;
-  z-index: 200;
+  z-index: var(--z-menu-backdrop);
 }
 
 .context-menu {
   position: fixed;
-  z-index: 201;
+  z-index: var(--z-menu);
   min-width: 208px;
   padding: 6px;
   background: color-mix(in srgb, var(--color-raise) 94%, transparent);
@@ -1982,7 +1982,7 @@ body.rewiring {
 /* under the pointer as a menu opens: a ring blooms out and fades (ContextMenu.tsx) */
 .menu-bloom {
   position: fixed;
-  z-index: 200;
+  z-index: var(--z-menu-backdrop);
   width: 34px;
   height: 34px;
   margin: -17px 0 0 -17px;
@@ -2274,7 +2274,7 @@ body.rewiring {
 }
 .rich-kinds {
   position: fixed;
-  z-index: 70; /* over the card and the floor, as the emoji picker and the context menu are */
+  z-index: var(--z-drawer); /* over the card and the floor, as the emoji picker and the context menu are */
   display: flex;
   flex-direction: column;
   gap: 1px;
@@ -4095,7 +4095,7 @@ body.is-connecting :is(.table-card, .map-card) {
 .lightbox {
   position: fixed;
   inset: 0;
-  z-index: 100;
+  z-index: var(--z-lightbox);
   display: flex;
   flex-direction: column;
   align-items: center;

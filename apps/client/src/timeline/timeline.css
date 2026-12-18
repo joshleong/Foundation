@@ -22,7 +22,7 @@
 
 .tl-band {
   position: absolute;
-  z-index: 35;
+  z-index: var(--z-place);
   bottom: 0;
   display: flex;
   flex-direction: column;
@@ -1270,7 +1270,7 @@ body.is-looking-back .empty-cell-add {
 }
 .tl-banner {
   position: fixed;
-  z-index: 60;
+  z-index: var(--z-sheet);
   left: 50%;
   top: calc(var(--h-bar) + var(--space-3));
   transform: translateX(-50%);

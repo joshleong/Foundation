@@ -358,7 +358,7 @@ body.is-connecting .sec-crew,
   position: fixed;
   left: 0;
   top: 0;
-  z-index: 60;
+  z-index: var(--z-sheet);
   max-height: min(560px, calc(100dvh - 140px));
   display: flex;
   flex-direction: column;

@@ -47,7 +47,7 @@ body {
 
 .f-skip-link {
   position: fixed;
-  z-index: 1100;
+  z-index: var(--z-skip-link);
   top: var(--space-2);
   left: var(--space-3);
   padding: var(--space-2) var(--space-4);
@@ -128,7 +128,7 @@ body.is-presenting .world-mask {
 /* every floor surface: transparent on the paper, ink on the dots */
 .floor-pane {
   position: absolute;
-  z-index: 40;
+  z-index: var(--z-floor);
   top: 44px;
   bottom: 0;
   display: flex;
@@ -203,7 +203,7 @@ body.is-presenting .world-mask {
 
 .top-bar {
   position: absolute;
-  z-index: 45;
+  z-index: var(--z-top-bar);
   top: 0;
   left: 0;
   right: 0;
@@ -378,7 +378,7 @@ button.tab,
 }
 .window-controls {
   position: fixed;
-  z-index: 920;
+  z-index: var(--z-window-controls);
   top: 0;
   right: 0;
   height: 44px;
@@ -1323,7 +1323,7 @@ body.is-dragging-hit * {
 /* ---------- a result in the hand (lib/pickup.ts): screen space, over everything ---------- */
 .held {
   position: fixed;
-  z-index: 960;
+  z-index: var(--z-held);
   left: 0;
   top: 0;
   pointer-events: none;
@@ -1784,7 +1784,7 @@ body.is-carrying * {
 }
 .carry-ghost {
   position: fixed;
-  z-index: 950;
+  z-index: var(--z-carry);
   left: 0;
   top: 0;
   pointer-events: none;
@@ -2080,7 +2080,7 @@ body.is-carrying * {
 }
 .search-pane.search-pop {
   position: absolute;
-  z-index: 50;
+  z-index: var(--z-search-pop);
   left: 0;
   bottom: calc(100% + var(--space-3) + var(--hud-rise));
   width: min(440px, calc(100cqi - 2 * var(--space-5)));
@@ -2227,7 +2227,7 @@ body.is-presenting .empty-cell {
   position: absolute;
   inset: 0;
   pointer-events: none;
-  z-index: 60;
+  z-index: var(--z-cursors);
 }
 .peer-cursor {
   position: absolute;
@@ -2264,7 +2264,7 @@ body.is-presenting .empty-cell {
 }
 .port-layer.is-lifted,
 .port-layer.port-over {
-  z-index: 55;
+  z-index: var(--z-ports-lifted);
 }
 .port-layer.is-lifted:not(.is-dragging) .pipe:not(.is-hover):not(.is-selected),
 .wire-layer.is-lifted .pipe:not(.is-hover):not(.rebinding) {
@@ -2458,7 +2458,7 @@ body.is-presenting .empty-cell {
   position: absolute;
   left: 0;
   top: 0;
-  z-index: 70;
+  z-index: var(--z-drawer);
   margin: 14px 0 0 14px;
   display: flex;
   flex-direction: column;
@@ -3362,7 +3362,7 @@ body.is-connecting .port-in.is-snap {
 .cmd-scrim {
   position: fixed;
   inset: 0;
-  z-index: 100;
+  z-index: var(--z-command);
   background: color-mix(in srgb, var(--color-frost) 10%, transparent);
   display: flex;
   justify-content: center;
@@ -3509,7 +3509,7 @@ body.is-connecting .port-in.is-snap {
 
 .repo-drawer {
   position: absolute;
-  z-index: 70;
+  z-index: var(--z-drawer);
   top: 72px;
   right: 12px;
   bottom: 12px;
@@ -3647,7 +3647,7 @@ body.is-connecting .port-in.is-snap {
 }
 .toast {
   position: fixed;
-  z-index: 120;
+  z-index: var(--z-toast);
   left: 50%;
   bottom: 28px;
   translate: -50% 0;
@@ -3669,7 +3669,7 @@ body.is-connecting .port-in.is-snap {
 .present {
   position: absolute;
   inset: 0;
-  z-index: 80;
+  z-index: var(--z-present);
   pointer-events: none;
 }
 .present::before {
@@ -3839,7 +3839,7 @@ body.is-connecting .port-in.is-snap {
 .login {
   position: fixed;
   inset: 0;
-  z-index: 900;
+  z-index: var(--z-sign-in);
   overflow: hidden;
   color: var(--color-frost);
 }
@@ -5510,7 +5510,7 @@ body.is-viewer .port {
 /* Uploads stay within the visible part of their section, just below its header. */
 .section-uploads {
   position: absolute;
-  z-index: 62;
+  z-index: var(--z-uploads);
   left: 0;
   top: 0;
   transform-origin: top left;
