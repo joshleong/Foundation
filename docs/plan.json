@@ -113,8 +113,8 @@
       "kind": "plan",
       "milestone": "polish",
       "area": "grid",
-      "status": "review",
-      "body": "Josh, 2026-12-19. Give each type a consistent mark. Keep child grids and contents separate. Preserve table selections on expansion and keep corner controls visible when panning. See docs/evidence/2026-12-19_grid-navigator/README.md."
+      "status": "done",
+      "body": "Josh, 2026-12-19. Give each type a consistent mark. Keep child grids and contents separate. Preserve table selections on expansion and keep corner controls visible when panning. Passed all 21 browser cases in the navigation and corner tool run. See docs/evidence/2026-12-19_grid-navigator/README.md."
     },
     {
       "id": "primitive-corner-tools",
