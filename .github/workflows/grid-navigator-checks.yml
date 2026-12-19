@@ -1,0 +1,21 @@
+name: Grid navigator browser checks
+on:
+  push:
+    branches: [checks/grid-navigator-7b3e603]
+permissions:
+  contents: read
+jobs:
+  chromium:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v5
+        with:
+          node-version: "22"
+      - run: npm ci --no-audit --no-fund
+      - run: npx --no-install playwright install chromium
+      - name: Browser tests on isolated test boards
+        run: npm run e2e -w @foundation/client -- grid-navigator.spec.ts menu-arrange.spec.ts panel-dock.spec.ts way-back.spec.ts corner-tools.spec.ts
