@@ -18,4 +18,4 @@ jobs:
       - run: npm ci --no-audit --no-fund
       - run: npx --no-install playwright install chromium
       - name: Browser tests on isolated test boards
-        run: npm run e2e -w @foundation/client -- grid-navigator.spec.ts menu-arrange.spec.ts panel-dock.spec.ts way-back.spec.ts corner-tools.spec.ts
+        run: npm run e2e -w @foundation/client -- navigator-proof.spec.ts
