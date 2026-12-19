@@ -2,7 +2,7 @@
  * The timeline (docs/timeline.md §3), in a real browser against the real server:
  *
  *  - the design page draws the band, the section's bar and the moment from fixtures, day and night;
- *  - on a fresh grid: a note added, a second, the first removed (it asks first); the tab's clock opens the band,
+ *  - on a fresh grid: a note added, a second, the first removed through More; the tab's clock opens the band,
  *    which shows the three changes; scrubbing to between the second add and the removal draws the first note in
  *    its section while the live cards hide, for this person only, with the banner; Back to now restores;
  *  - a section's own clock scrubs only that section, and with the band open it detaches (its marker on the band,
@@ -13,7 +13,7 @@
  */
 
 import { test, expect, type Browser, type Page } from "@playwright/test";
-import { CLIENT, frame, openSectionTools, person, settle, waitLive } from "./helpers";
+import { CLIENT, frame, openSectionTools, person, selectCard, settle, waitLive } from "./helpers";
 
 const SHOTS = "../../docs/evidence/2026-11-25_timeline";
 
@@ -105,27 +105,11 @@ test("a grid's timeline: three changes, the first note drawn as it was, Back to 
   await settle(ada, 6000);
   second = (await tool("add_note", { title: "Second note", markdown: "The second" })).id;
   await settle(ada, 8000);
-  // remove the first the way a person does: its ✕, which asks first when there's something to lose
+  // Remove the first note through its own menu so the timeline sees the UI action.
   await frame(ada, "section", sec1);
   const slot = ada.locator(`.obj-slot[data-obj-id="${first}"]`);
-  const card = slot.locator(".frame-card").first();
-  if (await card.count()) {
-    const b = (await card.boundingBox())!;
-    await ada.mouse.move(b.x + b.width / 2, b.y + b.height * 0.6, { steps: 4 });
-    await settle(ada, 500);
-  }
-  const x = slot.locator(".frame-header .is-remove");
-  if (await x.isVisible().catch(() => false)) {
-    await x.click();
-    const pop = slot.locator(".frame-confirm");
-    await settle(ada, 300);
-    if (await pop.isVisible().catch(() => false)) await pop.locator(".confirm-btn.danger").click();
-  }
-  if (await slot.count()) {
-    // the card's chrome isn't there to press (another builder's card menu in flux): the tool, which also asks for confirm
-    const r = await a.context.request.post(`${CLIENT}/api/boards/${board}/tools/delete_card`, { data: { id: first, confirm: true } });
-    expect(r.ok()).toBe(true);
-  }
+  await (await selectCard(slot)).locator("[data-card-more]").click();
+  await ada.locator(".context-menu").getByRole("button", { name: /^Remove/ }).click();
   await expect(slot).toHaveCount(0, { timeout: 5000 });
   await settle(ada, 3000);
 

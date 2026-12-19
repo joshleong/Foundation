@@ -1802,7 +1802,9 @@ An app can also publish `/.well-known/foundation.json` (`{name, description, mcp
 
 ## 3. Feature status
 
-**Grid navigation and editing (2026-12-18, #409–411, Review).** In Settings → General, *The wheel on a grid* defaults to **Auto**. Pan with two fingers, pinch to zoom, or roll a mouse wheel to zoom at the pointer. A coarse first step waits up to 24 ms to tell a fast swipe from a notch. A saved **Pans** or **Zooms** choice stays in effect. On a selected object, use ⌘ or Ctrl with X, C and V. The context menu pastes at the click, and repeated pastes at one point step apart. Enter adds a line in Text. ⌘/Ctrl+Enter, Esc or a click away finishes. At low zoom, hover, keyboard focus and full screen restore the detail of a simplified card. WebKit updates type sizes once the zoom settles for 160 ms. The camera still follows the pinch on each frame. [Day and night, input checks and Mac verification](docs/evidence/2026-12-18_grid-edit/).
+**Corner tools (2026-12-18, Review).** Select a primitive to see its main action, Expand and More at the bottom right. For a stack, press the picture count to flip. Aa on notes and tables and File tools on models open a single row beside the pill, or a separate row on narrow cards. Expanded notes, sheets and models have dedicated ribbons. Files can expand inside a window that blocks native full screen. Moving the pointer over a card leaves its face unchanged. A translucent blue rim appears only during resize. [Browser checks and measurements](docs/evidence/2026-12-18_corner-tools/README.md).
+
+**Grid navigation and editing (2026-12-18, #409–411, Review).** In Settings → General, *The wheel on a grid* defaults to **Auto**. Pan with two fingers, pinch to zoom, or roll a mouse wheel to zoom at the pointer. A coarse first step waits up to 24 ms to tell a fast swipe from a notch. A saved **Pans** or **Zooms** choice stays in effect. On a selected object, use ⌘ or Ctrl with X, C and V. The context menu pastes at the click, and repeated pastes at one point step apart. Enter adds a line in Text. ⌘/Ctrl+Enter, Esc or a click away finishes. At low zoom, selection, keyboard focus and full screen restore the detail of a simplified card. WebKit updates type sizes once the zoom settles for 160 ms. The camera still follows the pinch on each frame. [Day and night, input checks and Mac verification](docs/evidence/2026-12-18_grid-edit/).
 
 **Find a Grid by name (2026-12-17, #406, Review).** Open the command bar on Today or in a Grid, type part of a title and press Enter. The results use the current server’s confirmed All Grids list. Full servers also search contents and keep matching cards separate. [Day, night and access checks](docs/evidence/2026-12-17_grid-search/).
 
@@ -2296,6 +2298,8 @@ Every integration is off until its key exists; the server always starts. Copy `.
 ---
 
 ## 7. Known issues
+
+**Corner tools (2026-12-18).** The in-app browser checks covered a scratch grid and both themes. Automated browser, performance and multi-user coverage still need a machine that can launch the test workers. The expanded sheet keeps its fixed row height, so long wrapped text can be clipped after two lines. The formula field shows the full value.
 
 **Frame times on dense boards (2026-12-18, #409).** Panning the Character studio met the 25 ms WebKit target at the 95th percentile. Rapid zoom on that board still drops frames. In Chrome on this Mac, a 200-card pan and pinch met the budget, but a pan while the embedded pages ran, framing, the sign-in transition and opening panes exceeded it. [Frame measurements](docs/evidence/2026-12-18_grid-edit/#frame-times).
 

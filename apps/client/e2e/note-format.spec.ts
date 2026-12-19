@@ -9,14 +9,14 @@
  *  2. Highlight and inline code wrap the words picked (the spaces at their ends stay outside), kept as ==…== and `…`.
  *  3. A picture pasted into the words is uploaded and goes in at the caret, kept as ![name](/files/…).
  *  4. The right-click in the words is theirs: marks, styles, lists, emoji and a picture, the clipboard; framing and the
- *     neuron view are on the card's bar, and its right-click there is the card's.
+ *     neuron view are in More. Right-click the title to open the card's menu.
  *
  *   npm run e2e -w @foundation/client -- note-format
  */
 
 import { test, expect, type Page } from "@playwright/test";
 import { mkdirSync } from "node:fs";
-import { CLIENT, person, settle } from "./helpers";
+import { CLIENT, person, selectCard, settle } from "./helpers";
 
 const SHOTS = "../../docs/evidence/2026-12-06_note-format";
 
@@ -110,15 +110,17 @@ test("1 · the style picker is a menu of marks, each style as itself; Checklist 
 
 test("2 · highlight and inline code wrap the words picked, the spaces outside, and come off again", async () => {
   await pick(page, id, "rev C ");
-  await page.locator('.rich-bar button[aria-label="Highlight the selected words"]').click();
+  const highlight = page.locator('.rich-bar button[aria-label="Highlight the selected words"]');
+  if (!(await highlight.isVisible())) await page.locator(".rich-bar [data-rich-more]").click();
+  await highlight.click();
   await expect.poll(() => text(page, id)).toContain("the ==rev C== drawing");
   await expect(page.locator(`[data-rich-note="${id}"] mark`)).toHaveText("rev C");
   // the caret in it: the button says so, and a second press takes it off
-  await expect(page.locator('.rich-bar button[aria-label="Highlight the selected words"]')).toHaveAttribute("aria-pressed", "true");
-  await page.locator('.rich-bar button[aria-label="Highlight the selected words"]').click();
+  await expect(highlight).toHaveAttribute("aria-pressed", "true");
+  await highlight.click();
   await expect.poll(() => text(page, id)).toContain("the rev C drawing");
   await pick(page, id, "rev C");
-  await page.locator('.rich-bar button[aria-label="Highlight the selected words"]').click();
+  await highlight.click();
   await expect.poll(() => text(page, id)).toContain("==rev C==");
   // inline code: in the line or under More
   await pick(page, id, "printer");
@@ -161,7 +163,7 @@ test("3 · a picture pasted into the words goes in at the caret as an archived u
   await page.screenshot({ path: `${SHOTS}/03_picture-and-marks-night.png` });
 });
 
-test("4 · the right-click in the words is theirs; framing and the neuron view are on the card's bar", async () => {
+test("4 · right-clicking words shows editing commands while More holds framing and Neuron view", async () => {
   await pick(page, id, "Shipping");
   const at = (await page.locator(`[data-rich-note="${id}"] h2`).boundingBox())!;
   await page.mouse.click(at.x + 20, at.y + at.height / 2, { button: "right" });
@@ -178,13 +180,15 @@ test("4 · the right-click in the words is theirs; framing and the neuron view a
   await page.keyboard.press("Escape");
   await expect(menu).toHaveCount(0);
 
-  // the card's bar (picked: a note's bar comes with its selection) is its name, full screen, ⋯ and ✕; Neuron view and
-  // Grid or Free float are in the ⋯ menu (2026-12-10), and its right-click is the card's own menu
+  // The pill keeps formatting and full screen in reach. Framing, Neuron view and placement are in More.
   const slot = page.locator(`.obj-slot[data-obj-id="${id}"]`);
-  await slot.locator(".frame-card").click({ position: { x: 24, y: 24 } });
-  await expect(slot.locator(".frame-header [data-card-more]")).toBeVisible();
-  await expect(slot.locator(".frame-header .frame-it-btn")).toHaveCount(0);
-  await slot.locator("[data-card-more]").click();
+  const pill = await selectCard(slot);
+  await expect(pill.locator("[data-format-toggle]")).toBeVisible();
+  await expect(pill.locator(".fs-open")).toBeVisible();
+  await expect(pill.getByRole("button")).toHaveCount(3);
+  const more = async () => (await selectCard(slot)).locator("[data-card-more]").click();
+  await more();
+  await expect(page.locator(".context-menu").getByRole("button", { name: /Frame it/ })).toBeVisible();
   await expect(page.locator(".context-menu").getByRole("button", { name: /Free float/ })).toBeVisible();
   await expect(page.locator(".context-menu").getByRole("button", { name: /Neuron view/ })).toBeVisible();
   // where it lies, in two words (2026-12-10, Josh: "it should be grid or free float so that the note can be placed above
@@ -200,12 +204,6 @@ test("4 · the right-click in the words is theirs; framing and the neuron view a
   expect(Math.abs(now.x - was.x)).toBeLessThan(2);
   await page.screenshot({ path: `${SHOTS}/05b_free-float-night.png` });
   await settle(page, 600);
-  const more = async () => {
-    // its bar takes the pointer once the card has it (a pointer reaches ⋯ over the card)
-    await slot.locator(".frame-card").first().hover({ position: { x: 24, y: 60 } });
-    if (!(await slot.locator("[data-card-more]").isVisible())) await slot.locator(".frame-card").first().click({ position: { x: 24, y: 24 } });
-    await slot.locator("[data-card-more]").click();
-  };
   await more();
   await expect(page.locator(".context-menu").getByRole("button", { name: /Free float/ })).toHaveAttribute("aria-pressed", "true");
   await page.locator(".context-menu").getByRole("button", { name: /^Grid/ }).click();

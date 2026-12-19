@@ -3,7 +3,7 @@
  * pinned to its section and a card minimized). Drawn from the real components and the real tokens.
  */
 
-import { CardBar, CardRestore } from "../components/CardChrome";
+import { CardBar, CardPill, CardMore, CardRestore } from "../components/CardChrome";
 import { THEMES, type ThemeId } from "@foundation/ui";
 import { MenuBody } from "../components/ContextMenu";
 import type { MenuItem } from "../components/menuLayout";
@@ -148,9 +148,11 @@ export function CardMenuDemo() {
           {/* a minimized card over the sheet: its bar alone */}
           <div className="frame-anchor chrome-bar is-folded cardmenu-demo-folded">
             <div className="frame-card">
-              <CardBar title="Supplier notes">
+              <CardBar title="Supplier notes" />
+              <CardPill>
                 <CardRestore />
-              </CardBar>
+                <CardMore />
+              </CardPill>
             </div>
           </div>
         </div>

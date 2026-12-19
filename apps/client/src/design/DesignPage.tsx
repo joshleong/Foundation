@@ -268,7 +268,7 @@ import { SlackMarkView } from "../components/SlackMark";
 import { SectionCrewView, type CrewFace } from "../components/SectionCrew";
 import { SectionAgentsChipView, SectionAgentsView } from "../components/SectionAgents";
 import { BlockKindRows, RichToolbar } from "../components/RichText";
-import { BareGlyph, MarkdownGlyph, PageGlyph } from "../components/NoteView";
+import { FormatGlyph } from "../components/FormatToggle";
 import { rankBlocks, renderNote } from "../notes/blocks";
 import "../notes/blocks.css";
 import { AgentRow, AgentsPaneBody, T3AddForm, T3BlockView, type AgentRowData, type AgentsPlace, type T3Host, type T3Preset } from "../shell/AgentsPane";
@@ -323,7 +323,7 @@ import { fan } from "../lib/pickupMath";
 import type { UploadItem } from "../lib/uploads";
 import { snippetHtml } from "../lib/snippet";
 import { RuneDesign } from "../rune/RendererTab";
-import { CardBar, CardButton, CardDock, CardMore, CardRemove } from "../components/CardChrome";
+import { CardBar, CardButton, CardMore, CardPill } from "../components/CardChrome";
 import { ExpandGlyph } from "../components/Fullscreen";
 import { AppConnection, AppTrustTip } from "../panels/AppConnection";
 import { CardChromeDemo } from "./CardChromeDemo";
@@ -1171,7 +1171,7 @@ function DesignSections() {
         </div>
       </Section>
 
-      <Section title="Chrome on call" note="The grid runs edge to edge. Everything else waits to be called: search is a small pill at the bottom, a card's bar drops in on hover, and an image's icons slide out from behind it.">
+      <Section title="Chrome on call" note="Search stays at the foot of the grid. Select a card to see its tools at the bottom right.">
         <div className="oncall-row">
           <div className="oncall-cell">
             <div className="oncall-hud">
@@ -1204,16 +1204,17 @@ function DesignSections() {
             <div className="effect-label">Talking: the words as they're heard; the pill sends them when you stop (Esc drops them)</div>
           </div>
           <div className="oncall-cell">
-            <div className="frame-anchor chrome-icons oncall-static is-hover" style={{ width: 200 }}>
-              <div className="frame-card">
+            <div className="frame-anchor chrome-icons oncall-static" style={{ width: 200, marginBottom: "var(--space-7)" }}>
+              <div className="frame-card ctx-active">
                 <div className="frame-body oncall-media" />
-                <div className="frame-corner">
-                  <span className="frame-icon is-on">♪</span>
-                  <span className="frame-icon">⤢</span>
-                </div>
+                <CardPill>
+                  <CardButton label="Mute">&#9834;</CardButton>
+                  <CardButton label="Full screen"><ExpandGlyph /></CardButton>
+                  <CardMore />
+                </CardPill>
               </div>
             </div>
-            <div className="effect-label">Video, hovered: mute and full screen in its top-right corner; the rest of it is the handle</div>
+            <div className="effect-label">Select a video to mute it, go full screen or open More.</div>
           </div>
           <div className="oncall-cell">
             <div className="section-card oncall-static oncall-section" style={{ width: 800, height: 120 }} data-chrome="rest">
@@ -1423,7 +1424,7 @@ function DesignSections() {
 
       <Section
         title="Using a card"
-        note={`No card takes the wheel: over a live app, a map, a terminal or a list, the wheel pans the grid and ${IS_MAC ? "⌘" : "Ctrl"}-wheel always zooms it. ${IS_MAC ? "⌥" : "Alt"}-wheel scrolls through a card with more in it than fits (a small mark on the card says so until you dismiss it). ${keys("mod+click")} puts a card in use (a 2 px blue ring; it alone takes the pointer and the wheel until Esc, a click elsewhere, or a pan). Holding ${IS_MAC ? "⌘" : "Ctrl"} rings the card a click would use. ${keys("mod+enter")} or ⤢ opens it full screen: the card itself, not a copy (an app doesn't reload), under a 44 px bar with its name and the way back. A card keeps 36 px at the top for its controls. File tools use one 40 px row at the bottom. Both fade in without moving the content or covering nearby cards. Scroll bars are a 2 px light line, 1 px in from the edge, there while the pointer is on the pane or it scrolls. A resize is said by the carrier: the side or corner of the rim under the pointer takes a darker step of its tone; nothing at rest, no gleam or handle on the face. A card that would lose something (a character) asks before it's removed.`}
+        note={`No card takes the wheel: over a live app, a map, a terminal or a list, the wheel pans the grid and ${IS_MAC ? "⌘" : "Ctrl"}-wheel always zooms it. ${IS_MAC ? "⌥" : "Alt"}-wheel scrolls through a card with more in it than fits (a small mark on the card says so until you dismiss it). ${keys("mod+click")} puts a card in use (a 2 px blue ring; it alone takes the pointer and the wheel until Esc, a click elsewhere, or a pan). Holding ${IS_MAC ? "⌘" : "Ctrl"} rings the card a click would use. ${keys("mod+enter")} or ⤢ opens it full screen: the card itself, not a copy (an app doesn't reload), under a 44 px bar with its name and the way back. Select a card to see its tools at the lower right. Open More for card actions, or expand for the full editor. A pale blue edge appears only while you resize. A card that would lose something (a character) asks before it's removed.`}
       >
         <div className="adapt-row">
           <div className="oncall-cell">
@@ -1440,7 +1441,7 @@ function DesignSections() {
                 </div>
               </div>
             </div>
-            <div className="effect-label">At rest: the pointer on it shows how to use it; the wheel still pans</div>
+            <div className="effect-label">Hold the modifier to see how to use the app. The wheel still pans.</div>
           </div>
           <div className="oncall-cell" data-design-save-app>
             {[
@@ -1449,14 +1450,14 @@ function DesignSections() {
               { state: "saved" as const, wires: 2 },
             ].map((connection) => (
               <div key={connection.state}>
-                <div className="frame-anchor bar-rise is-hover oncall-static" style={{ width: 400 }}>
+                <div className="frame-anchor bar-rise oncall-static" style={{ width: 400 }}>
                   <div className="frame-card panel-card kind-app">
-                    <CardBar title="Stock count">
+                    <CardBar title="Stock count" />
+                    <CardPill>
                       <AppConnection {...connection} />
                       <CardButton label="Full screen"><ExpandGlyph /></CardButton>
                       <CardMore />
-                      <CardRemove />
-                    </CardBar>
+                    </CardPill>
                   </div>
                 </div>
                 {connection.state === "trust" && <AppTrustTip origin={connection.origin} />}
@@ -1939,11 +1940,11 @@ function DesignSections() {
         <EgressDemo />
       </Section>
 
-      <Section title="Note" note={`One kind of note (2026-11-24: the text box and the markdown note are the same card). It is written as formatted text: what you see is what's kept. Click in it to write; a toolbar rides the card's foot while it has the caret (raised paper, card radius, 34 tall): the style (Body, Title, Heading, Subheading), the text size (a small A and a large A: a step smaller or larger, the whole note's, five sizes), bold, italic, underline, strikethrough, bulleted and numbered lists, quote, link, clear. A mark that's on is the pulse tint. ${keys("mod+B")}, ${keys("mod+I")} and ${keys("mod+U")} work as in any word processor. It is kept as markdown in the note's shared text, so search, agents and the other renderer read what was written; underline is kept as <u>. The card's bar carries two buttons of the note's own, at its right: Background (a sheet; dashed when the paper is off) takes the paper, edge and shadow away so the words stand on the section, and Markdown (the M and arrow) turns the card to its markdown, in the editor's mono on the abyss, and back. On, each is the pulse on its tint. From the right-click menu (Note), a section's toolbar, and an empty section's Write.`}>
+      <Section title="Note" note="Click in a note to write. Select Aa for text styles, lists, links and inline formatting. More lets you hide the background or edit the shared Markdown directly. Full screen opens the note with its complete writing ribbon.">
         <NoteDemo />
       </Section>
 
-      <Section title="Formatting, folded" note="2026-12-15, Josh: “please provide notes some level of top level formatting options for the notes, as well as the tables, you can make that menu collapsible to maintain the minimal look of the interface.” A note and a table keep their formatting folded to one button on their bar (Aa, beside the card's other view toggles). Pressed, it stays open for that person on every note and table and every device until pressed again: a note's row slides down out of its foot while it is written in, a table's while cells are picked, both on the carrier (Card chrome 3, 11). Folded, nothing shows under the card; ⌘B and ⌘I (and ⌘U in a note) still format, and a note's right-click menu still has every mark. A note's formatting is its markdown; a table's is its cells' look (cellFormat): bold, italic, the words' colour and the fill in the marks' five tones, left, centre or right, how a number shows (as typed, number, currency, percent, date), wrap, and a box round the cell. The words in a cell never change.">
+      <Section title="Formatting, folded" note="Aa opens one row of tools beside the corner pill, or below it on a narrow card. More formatting holds the commands that do not fit. Notes and tables remember the setting across devices. Keyboard shortcuts work with the row folded.">
         <FormatBarDemo />
       </Section>
 
@@ -2530,21 +2531,16 @@ function NoteDemo() {
       )}
     </div>
   );
-  /** a note with its bar showing: which of its two buttons is on */
+  /** The same selected note in Markdown and with a transparent background. */
   const barred = (on: "markdown" | "bare", body: React.ReactNode, size = "m") => (
-    <div className="frame-anchor chrome-bar bar-rise oncall-static is-hover" style={{ width: 400, marginTop: "var(--space-6)" }}>
+    <div className="frame-anchor chrome-bar bar-rise oncall-static" style={{ width: 400, marginBlock: "var(--space-7)" }}>
       <div className={`frame-card note-card ctx-active${on === "bare" ? " is-bare" : ""}`}>
-        <CardBar title="Launch plan">
-          <CardButton className={`note-bare-btn${on === "bare" ? " is-on" : ""}`} label="Paper">
-            <BareGlyph off={on === "bare"} />
-          </CardButton>
-          <CardButton className={`note-md-btn${on === "markdown" ? " is-on" : ""}`} label="Markdown">
-            <MarkdownGlyph />
-          </CardButton>
+        <CardBar title="Launch plan" />
+        <CardPill>
+          {on !== "markdown" && <CardButton label="Formatting"><FormatGlyph open={false} /></CardButton>}
           <CardButton label="Full screen"><ExpandGlyph /></CardButton>
-          <CardDock />
-          <CardRemove />
-        </CardBar>
+          <CardMore />
+        </CardPill>
         <div className="frame-body note-body">
           <div className="note-inner card-fill" style={{ ["--h" as string]: "300px" }} data-size={size}>
             {body}
@@ -2557,7 +2553,7 @@ function NoteDemo() {
     <div className="adapt-row note-demo">
       <div className="oncall-cell">
         {box(false)}
-        <div className="effect-label">At rest: the words alone on the note's paper. Writing in it, its bar and its formatting tray come out as one carrier (Using a card)</div>
+        <div className="effect-label">Select the note and press Aa to see formatting tools.</div>
       </div>
       <div className="oncall-cell">
         <div className="rich-kinds is-specimen" role="menu" aria-label="Text style">
@@ -2577,7 +2573,7 @@ function NoteDemo() {
       </div>
       <div className="oncall-cell">
         {barred("bare", <div className="note-rendered rich-text" dangerouslySetInnerHTML={{ __html: renderMarkdown("# Launch week\n\nEverything for **0.4** lives here.") }} />, "xl")}
-        <div className="effect-label">Background off, extra large: a label on the section's own paper (the dashed edge shows under the pointer)</div>
+        <div className="effect-label">With the background off, large text sits directly on the section.</div>
       </div>
     </div>
   );
@@ -2658,11 +2654,12 @@ function NotePagesDemo() {
       </div>
       <div className="oncall-cell">
         <div className="frame-card note-card is-page oncall-static" style={{ position: "relative", width: 360 }}>
-          <CardBar title="Rotor plan" grip={false}>
-            <CardButton className="note-open-btn" label="Open the page"><PageGlyph /></CardButton>
+          <CardBar title="Rotor plan" grip={false} />
+          <CardPill>
+            <CardButton label="Formatting"><FormatGlyph open={false} /></CardButton>
             <CardButton label="Full screen"><ExpandGlyph /></CardButton>
-            <CardRemove />
-          </CardBar>
+            <CardMore />
+          </CardPill>
           <div className="note-inner" style={{ height: 160 }}>
             <div className="note-rendered rich-text" dangerouslySetInnerHTML={{ __html: renderNote("- [x] Balance the rotor\n- [ ] Ask Acme for a quote\n\n> [!NOTE] The same note as the page: edit it here or there.").replace(/>\n</g, "><") }} />
           </div>

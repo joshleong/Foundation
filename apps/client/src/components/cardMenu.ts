@@ -24,10 +24,10 @@ import { openDetail } from "../lib/detail";
 import { openAppTab, openGrid } from "../lib/grids";
 import { makeNotePage } from "../notes/noteSync";
 import { IS_MAC, keys } from "../lib/keys";
-import { canPin, cardPlace, getObject, getState, hostOf, inGrid, isPanel, modeOf, objectsInSection, sideOf, raiseCard, removeObject, sectionById, setObjectFolded, setObjectPinned, setObjectPlace, setObjectSide, setSectionHost, updatePanel, type AnyObject } from "../state/store";
+import { canPin, cardPlace, getObject, getState, hostOf, inGrid, isPanel, modeOf, objectsInSection, sideOf, raiseCard, removeObject, requestSnap, sectionById, setObjectFolded, setObjectPinned, setObjectPlace, setObjectSide, setSectionHost, updatePanel, type AnyObject } from "../state/store";
 import { getUi, toast } from "../state/ui";
 import { activeBoard } from "../sync/board";
-import type { MenuItem } from "./menuLayout";
+import { openContextMenu, type MenuItem } from "./ContextMenu";
 import { pingAboutCard } from "../chat/ping";
 import { shareCard } from "../chat/Share";
 import { chatCan } from "../chat/serverLogic";
@@ -116,18 +116,69 @@ export function removeCard(id: string): boolean {
   return !getObject(id);
 }
 
+/** Attribution comes only from the server's placed map. */
+export function attributionItems(id: string): MenuItem[] {
+  const put = placedBy(id);
+  return put ? [{ label: placedWords(put), disabled: true }] : [];
+}
+
+/** Both entry points use the same placement rules. The pill already shows expand or restore. */
+function viewItems(o: AnyObject, viewer: boolean, pill: boolean): MenuItem[] {
+  const id = o.id;
+  const sec = getState().sections[o.sectionId];
+  const hosted = hostOf(o.sectionId)?.id === id;
+  const items: MenuItem[] = [];
+  if (pill) items.push({ icon: "⛶", label: "Frame it", action: () => requestSnap({ kind: "object", id }) });
+  items.push({ icon: "⌬", label: "Neuron view", hint: "What flows in and out", action: () => openNeuron({ kind: "card", id }) });
+  if (!pill) items.push({ icon: "⤢", label: `Full screen  ${keys("mod+enter")}`, action: () => void toggleFullscreen(id) });
+  if (!viewer && !hosted && !o.pinned && !("media" in o) && !("line" in o && o.line) && !(pill && o.folded))
+    items.push(o.folded ? { icon: "▢", label: "Restore", action: () => setObjectFolded(id, false) } : { icon: "▁", label: "Minimize", action: () => setObjectFolded(id, true) });
+
+  // where it sits, as one line of icons that name themselves on roll-over (2026-12-09, Josh: "the docking functionality
+  // in the context menu can just be a horizontal list of icons instead of pushing down the whole context menu")
+  if (!viewer) {
+    const place: MenuItem[] = [];
+    const add = (it: Omit<MenuItem, "row">) => place.push({ ...it, row: "place" });
+    if (canPin(o)) add(o.pinned ? { icon: "◱", label: "Unpin", action: () => setObjectPinned(id, false) } : { icon: "⊟", label: "Pin to section", action: () => setObjectPinned(id, true) });
+    if (isPanel(o) && isHostable(o.panel) && sec) {
+      if (hosted) add({ icon: "◱", label: "Show as a card", action: () => setSectionHost(o.sectionId, null) });
+      else if (objectsInSection(o.sectionId).length === 1) add({ icon: "◳", label: "Fill the section", action: () => setSectionHost(o.sectionId, id) });
+    }
+    // where it lies, and where it is among the cards it lies over (placeItems)
+    if (!hosted) items.push(...placeItems(o));
+    if (place.length) items.push({ divider: true }, ...place);
+  }
+  return items;
+}
+
+function removeItems(id: string, viewer: boolean): MenuItem[] {
+  return viewer ? [] : [{ divider: true }, { icon: "🗑", label: `Remove  ${keys(IS_MAC ? "⌫" : "Del")}`, danger: true, action: () => void removeCard(id) }];
+}
+
+/** Keep the card's own commands first. Clipboard, notes and sharing remain in the right-click menu. */
+export function openCardMore(id: string, button: HTMLElement, extras: MenuItem[] = []) {
+  const o = getObject(id);
+  if (!o) return;
+  const viewer = getUi().role === "viewer";
+  const items = attributionItems(id);
+  if (extras.length) items.push(...extras, { divider: true });
+  items.push(...viewItems(o, viewer, true), ...removeItems(id, viewer));
+  const r = button.getBoundingClientRect();
+  openContextMenu(r.left, r.bottom, items, {
+    kind: cap(kindWord(o)), name: o.name,
+    el: button.closest(".frame-card, .table-card, .map-card"),
+    onDismiss: () => button.focus({ preventScroll: true }),
+  });
+}
+
 /** the items for one card; `null` when it's gone */
 export function cardMenuItems(id: string, at?: { x: number; y: number }): MenuItem[] | null {
   const o = getObject(id);
   if (!o) return null;
   const viewer = getUi().role === "viewer";
-  const sec = getState().sections[o.sectionId];
-  const hosted = hostOf(o.sectionId)?.id === o.id;
   const word = kindWord(o);
   const items: MenuItem[] = [{ heading: o.name || word }];
-  // who put it here: the server's word (protocol placed.ts), a quiet line that does nothing
-  const put = placedBy(id);
-  if (put) items.push({ label: placedWords(put), disabled: true });
+  items.push(...attributionItems(id));
 
   // near the top, one line of icons (2026-12-09, Josh: "cut paste and undo and redo can also be another list of icons
   // near the top"): undo and redo the grid's own steps (sync/board.ts, the keys' lib/gridUndo.ts), then copy, cut and
@@ -157,25 +208,7 @@ export function cardMenuItems(id: string, at?: { x: number; y: number }): MenuIt
   // more conversations at once, with words of my own (chat/Share.tsx). A viewer shares too: it writes chat, not the grid
   const chat = getChat();
   if (chatCan(chat.remote, chat.features, "share")) items.push({ icon: "↗", label: "Share to chat…", hint: "A copy of it in one or more ChatForm conversations", action: () => shareCard(id) });
-  items.push({ icon: "⌬", label: "Neuron view", hint: "What flows in and out", action: () => openNeuron({ kind: "card", id }) });
-  items.push({ icon: "⤢", label: `Full screen  ${keys("mod+enter")}`, action: () => void toggleFullscreen(id) });
-  if (!viewer && !hosted && !o.pinned && !("media" in o))
-    items.push(o.folded ? { icon: "▢", label: "Restore", action: () => setObjectFolded(id, false) } : { icon: "▁", label: "Minimize", action: () => setObjectFolded(id, true) });
-
-  // where it sits, as one line of icons that name themselves on roll-over (2026-12-09, Josh: "the docking functionality
-  // in the context menu can just be a horizontal list of icons instead of pushing down the whole context menu")
-  if (!viewer) {
-    const place: MenuItem[] = [];
-    const add = (it: Omit<MenuItem, "row">) => place.push({ ...it, row: "place" });
-    if (canPin(o)) add(o.pinned ? { icon: "◱", label: "Unpin", action: () => setObjectPinned(id, false) } : { icon: "⊟", label: "Pin to section", action: () => setObjectPinned(id, true) });
-    if (isPanel(o) && isHostable(o.panel) && sec) {
-      if (hosted) add({ icon: "◱", label: "Show as a card", action: () => setSectionHost(o.sectionId, null) });
-      else if (objectsInSection(o.sectionId).length === 1) add({ icon: "◳", label: "Fill the section", action: () => setSectionHost(o.sectionId, id) });
-    }
-    // where it lies, and where it is among the cards it lies over (placeItems)
-    if (!hosted) items.push(...placeItems(o));
-    if (place.length) items.push({ divider: true }, ...place);
-  }
+  items.push(...viewItems(o, viewer, false));
 
   const more: MenuItem[] = [];
   // a note as a page of its own (docs/notes.md): a grid's note becomes one, a card showing one opens it
@@ -224,6 +257,6 @@ export function cardMenuItems(id: string, at?: { x: number; y: number }): MenuIt
   });
   items.push({ divider: true }, ...more);
 
-  if (!viewer) items.push({ divider: true }, { icon: "🗑", label: `Remove  ${keys(IS_MAC ? "⌫" : "Del")}`, danger: true, action: () => void removeCard(id) });
+  items.push(...removeItems(id, viewer));
   return items;
 }

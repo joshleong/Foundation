@@ -21,7 +21,7 @@
  */
 
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
-import { toCsv } from "@foundation/protocol";
+import { cellFormatAt, formatCellNumber, toCsv } from "@foundation/protocol";
 import { workbook, parseFileRaw, parseImageRaw, isLinkRaw, type Precedent } from "../engine/workbook";
 import { colToName, FUNCTIONS } from "../engine/formula";
 import { formatValue } from "../lib/cellText";
@@ -32,6 +32,8 @@ import { floorInsets, getUi, setUi, toast, useUi } from "../state/ui";
 import { openContextMenu } from "../components/ContextMenu";
 import { channelsOf } from "../components/ChannelNubs";
 import { TableFeed } from "../components/TableFeed";
+import { TableFormatBar, toggleCellFormat } from "../components/TableFormatBar";
+import { formatKey } from "../lib/keys";
 import { CellPicture } from "../components/TableView";
 import { a1, bracketName, ERROR_WORDS, fillCells, fromTsv, inRange, isOne, pasteCells, quoteName, rangeA1, rangeOf, statsOf, toTsv, typingAt, type Pos, type Range } from "./sheetOps";
 import { BackToGrid } from "../components/BackToGrid";
@@ -367,6 +369,13 @@ function Sheet({ board, table, st, close }: { board: string; table: TableMeta; s
   };
   const onKey = (e: React.KeyboardEvent) => {
     if (editing) return;
+    const format = canWrite ? formatKey(e) : null;
+    if (format === "bold" || format === "italic") {
+      e.preventDefault();
+      e.stopPropagation();
+      toggleCellFormat(table, sel, format);
+      return;
+    }
     const step = (dc: number, dr: number) => {
       e.preventDefault();
       if (e.shiftKey) {
@@ -524,6 +533,7 @@ function Sheet({ board, table, st, close }: { board: string; table: TableMeta; s
     const cells = [];
     for (let c = 0; c < table.cols; c++) {
       const cell = workbook.getCell(id, c, r);
+      const fmt = cellFormatAt(table.cellFormat, c, r);
       const isEdit = editing?.c === c && editing.r === r;
       let content: React.ReactNode = null;
       if (isEdit) content = editing.from === "bar" ? <span className="sheet-text">{text}</span> : null;
@@ -544,7 +554,7 @@ function Sheet({ board, table, st, close }: { board: string; table: TableMeta; s
               <span className="link-label">{linkLabel(cell.raw).label}</span>
             </button>
           );
-        else content = <span className="sheet-text">{cell.error ?? formatValue(cell.value)}</span>;
+        else content = <span className="sheet-text">{cell.error ?? ((fmt.num && formatCellNumber(cell.value, fmt.num)) || formatValue(cell.value))}</span>;
       }
       cells.push(
         <div
@@ -553,6 +563,13 @@ function Sheet({ board, table, st, close }: { board: string; table: TableMeta; s
           aria-selected={inRange(sel, c, r)}
           className={`sheet-cell${r === 0 ? " is-header" : ""}${cell?.error ? " is-err" : ""}${cell && typeof cell.value === "number" && !cell.error ? " is-num" : ""}${cell?.raw.startsWith("=") ? " is-formula" : ""}`}
           data-cell={a1(c, r)}
+          data-bold={fmt.bold || undefined}
+          data-italic={fmt.italic || undefined}
+          data-ink={fmt.ink}
+          data-fill={fmt.fill}
+          data-align={fmt.align}
+          data-wrap={fmt.wrap || undefined}
+          data-border={fmt.border || undefined}
           title={cell?.error ? ERROR_WORDS[cell.error] : undefined}
         >
           {content}
@@ -640,6 +657,7 @@ function Sheet({ board, table, st, close }: { board: string; table: TableMeta; s
           </button>
         </div>
         <TableFeed table={table} />
+        <TableFormatBar table={table} block={sel} shown={canWrite} />
 
         {/* the formula bar: the cell's name, its text as typed */}
         <div className="sheet-bar">

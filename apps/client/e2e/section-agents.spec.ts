@@ -101,7 +101,7 @@ test("a section's head wears its council's mark and the way to open it as a grid
   await own.locator("[data-sec-menu]").click();
   await expect(own).toHaveAttribute("data-chrome", "rest");
   // no card wears an agent button of its own: agents are the section's
-  await expect(ada.locator(".frame-header .icon-btn.is-agent")).toHaveCount(0);
+  await expect(ada.locator(".card-pill .icon-btn.is-agent")).toHaveCount(0);
 
   const box = (await ada.locator(`.section-card[data-section-id="${section.id}"]`).boundingBox())!;
   await ada.mouse.click(box.x + 40, box.y + 90, { button: "right" });
@@ -243,16 +243,9 @@ test("one note: its text size, its background and its markdown, for both people;
   expect(await richText(ada)).toBe(WRITTEN);
   await ada.keyboard.press("Escape");
 
-  // ---- background: the sheet button in the card's bar takes the paper away, for Kai too
-  // (an eye on its bar, beside full screen, since 2026-12-11; the bar comes with the note's selection)
-  const eye = async (tip: string) => {
-    const slot = ada.locator(".obj-slot:has(.note-card)").first();
-    const btn = slot.locator("[data-card-bare]");
-    if (!(await btn.isVisible())) await slot.locator(".frame-card").first().click({ position: { x: 24, y: 24 } });
-    await expect(btn).toHaveAttribute("data-tip", tip);
-    await btn.click();
-  };
-  await eye("Hide the background");
+  // More hides the background for both people.
+  const slot = ada.locator(".obj-slot:has(.note-card)").first();
+  await noteMenuPick(ada, slot, /Hide the background/);
   await expect.poll(() => card0(kai).then((c) => c.bare)).toBe(true);
   await away(kai);
   await expect(kai.locator(".note-card")).toHaveCSS("background-color", "rgba(0, 0, 0, 0)");
@@ -268,7 +261,7 @@ test("one note: its text size, its background and its markdown, for both people;
   expect(await richText(ada), "nor does the background touch the words").toBe(WRITTEN);
 
   // ---- markdown: the Markdown button turns the card to its markdown, the same shared text
-  await noteMenuPick(ada, ada.locator(".obj-slot:has(.note-card)").first(), /markdown/i);
+  await noteMenuPick(ada, slot, /markdown/i);
   const cm = ada.locator(".note-card .cm-content");
   await expect(cm).toBeVisible({ timeout: 10_000 });
   await expect(text).toHaveCount(0);
@@ -291,7 +284,7 @@ test("one note: its text size, its background and its markdown, for both people;
   await expect(text.locator("li")).toHaveCount(3);
 
   // ---- paper back, the usual size: nothing is left on the card
-  await eye("Show the background");
+  await noteMenuPick(ada, slot, /Show the background/);
   await text.locator("h1").click();
   await smaller.click();
   await smaller.click();

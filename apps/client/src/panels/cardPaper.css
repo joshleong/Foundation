@@ -31,7 +31,7 @@
 
 /* Scope ink to the printed content and bars, away from confirmation popovers, wires and badges. */
 :is([data-card-paper="blue"], [data-card-paper="yellow"]) > :is(.frame-card, .table-card):not(:fullscreen)
-  :is(.frame-header, .frame-corner, .rich-bar-slot, .table-header, .table-fmt-slot, .sheet-wrap,
+  :is(.frame-header, .table-header, .sheet-wrap,
       .note-rendered, .text-inner, .checklist-head, .checklist-add) {
   --color-frost: var(--card-print);
   --color-mist: var(--card-secondary);
@@ -52,18 +52,6 @@
   color: var(--card-print);
 }
 
-:is([data-card-paper="blue"], [data-card-paper="yellow"]) .frame-card:not(:fullscreen) > .frame-header,
-:is([data-card-paper="blue"], [data-card-paper="yellow"]) .frame-corner :is(.icon-btn, .frame-icon) {
-  background-color: var(--carrier);
-}
-:is([data-card-paper="blue"], [data-card-paper="yellow"]) :is(.frame-header, .table-header, .frame-corner) .icon-btn.is-on {
-  background-color: var(--card-well);
-  color: var(--card-print);
-}
-:is([data-card-paper="blue"], [data-card-paper="yellow"]) .icon-btn.is-remove:hover {
-  background-color: var(--color-bad);
-  color: var(--color-on-fill);
-}
 :is([data-card-paper="blue"], [data-card-paper="yellow"]) .frame-card:not(:fullscreen)
   :is(.card-maker.is-person, .note-locked, .checklist-group-name, .checklist-empty) {
   color: var(--card-secondary);

@@ -6,7 +6,7 @@
 
 import { test, expect, type Page } from "@playwright/test";
 import { mkdirSync } from "node:fs";
-import { CLIENT, person, settle, frame, waitLive } from "./helpers";
+import { CLIENT, person, selectCard, settle, frame, waitLive } from "./helpers";
 
 const SHOTS = "../../docs/evidence/2026-12-09_objects-together";
 let page: Page;
@@ -117,8 +117,11 @@ test("pictures dropped on another make a pile, each at its own tilt; its tray wa
   let m = (await media())[0];
   expect(m.id).toBe(a.id);
   expect(m.stack?.length).toBe(2);
-  await expect(page.locator(`[data-media-id="${a.id}"] .frame-header .media-stack-count`)).toHaveText(/^\d+\/\d+$/);
-  await page.mouse.move(2, 500);
+  const card = page.locator(`[data-media-id="${a.id}"]`);
+  const pill = await selectCard(card);
+  await expect(pill.locator(".media-stack-count")).toHaveText(/^\d+\/3$/);
+  await page.mouse.click(2, 500);
+  await expect(pill).toBeHidden();
   await settle(page, 900);
   // at rest it is a pile: the two pictures under the top one, each itself, each turned a little its own way
   const pile = page.locator(`[data-media-id="${a.id}"] .media-pile > i`);
@@ -135,10 +138,8 @@ test("pictures dropped on another make a pile, each at its own tilt; its tray wa
   await page.screenshot({ path: `${SHOTS}/03b_pile-close-up-night.png` });
   await frame(page, "all");
 
-  // a pile has no bar, no line, no rim and no stroke: a small pill floats at its bottom right (2026-12-09), with
-  // at most four things on it and the rest, Delete last, under More
+  // The stack counter, full screen and More cross the bottom edge. The corner stays clear for resizing.
   await expect(page.locator(`[data-media-id="${a.id}"] .frame-tray`)).toHaveCount(0);
-  const pill = page.locator(`[data-media-id="${a.id}"] .frame-header`);
   const checkPill = async () => {
     await expect(pill).toHaveCSS("opacity", "1");
     const mb = (await pill.boundingBox())!;
@@ -148,16 +149,19 @@ test("pictures dropped on another make a pile, each at its own tilt; its tray wa
     expect(mb.y).toBeGreaterThan(pb.y);
     expect(mb.x + mb.width, "clear of the resize handle").toBeLessThan(corner.x);
     expect(mb.x + mb.width, "near the right edge").toBeGreaterThan(corner.x - corner.width);
-    expect(mb.y + mb.height, "inside the bottom edge").toBeLessThan(pb.y + pb.height);
-    expect(mb.y + mb.height).toBeGreaterThan(corner.y);
+    expect(mb.y).toBeLessThan(pb.y + pb.height);
+    expect(mb.y + mb.height, "crosses the bottom edge").toBeGreaterThan(pb.y + pb.height);
     return { mb, pb };
   };
   await A.hover();
-  await expect(pill).toHaveCSS("visibility", "visible");
+  await expect(pill, "hover leaves the stack at rest").toBeHidden();
+  await selectCard(card);
+  await settle(page, 450);
   const { mb, pb } = await checkPill();
   expect(mb.height).toBeLessThan(44);
   const shown = await pill.locator("button").evaluateAll((els) => els.filter((el) => getComputedStyle(el).display !== "none").map((el) => el.getAttribute("data-media-act") ?? el.className));
-  expect(shown.length, `three or four at most: ${shown}`).toBeLessThanOrEqual(4);
+  expect(shown).toHaveLength(3);
+  await expect(pill.locator(".fs-open")).toBeVisible();
   expect(shown).toEqual(expect.arrayContaining(["flip", "more"]));
   expect(shown, "its data out is the neuron view's, not the bar's").not.toContain("data-out");
   await expect(pill.locator("[data-media-at]"), "no index yet").toHaveCount(0);
@@ -170,12 +174,12 @@ test("pictures dropped on another make a pile, each at its own tilt; its tray wa
   await page.screenshot({ path: `${SHOTS}/04_stack-tray-night.png` });
   await page.evaluate((id) => (window as unknown as { __foundation: { setState(p: object): void } }).__foundation.setState({ snapRequest: { kind: "object", id, nonce: Math.random() } }), a.id);
   await settle(page, 1400);
-  await A.hover();
+  await selectCard(card);
   await settle(page, 600);
   await page.screenshot({ path: `${SHOTS}/04b_stack-chrome-close-up-night.png` });
   await frame(page, "all");
   // flip: the next picture comes to the top
-  await A.hover();
+  await selectCard(card);
   const at0 = (await media())[0].stackAt ?? 0;
   await pill.locator('[data-media-act="flip"]').click();
   await expect.poll(async () => (await media())[0].stackAt ?? 0).not.toBe(at0);
@@ -205,7 +209,7 @@ test("pictures dropped on another make a pile, each at its own tilt; its tray wa
   await page.screenshot({ path: `${SHOTS}/06_cropped-night.png` });
 
   // grabbed anywhere, the pile moves whole: by its face, and by an edge showing under it
-  for (const from of [(b: { x: number; y: number; width: number; height: number }) => ({ x: b.x + b.width / 2, y: b.y + b.height / 2 }), (b: { x: number; y: number; width: number; height: number }) => ({ x: b.x + b.width / 2, y: b.y + b.height + 5 })]) {
+  for (const from of [(b: { x: number; y: number; width: number; height: number }) => ({ x: b.x + b.width / 2, y: b.y + b.height / 2 }), (b: { x: number; y: number; width: number; height: number }) => ({ x: b.x + b.width / 4, y: b.y + b.height + 5 })]) {
     const fb = (await A.boundingBox())!;
     const p0 = from(fb);
     await page.mouse.move(p0.x, p0.y);
@@ -232,7 +236,7 @@ test("pictures dropped on another make a pile, each at its own tilt; its tray wa
   expect(look.under).not.toBe("none");
 
   // the top picture's own handle takes that one picture out: it follows the pointer, the pile showing where it lay
-  await A.hover();
+  await selectCard(card);
   const take = page.locator(`[data-media-id="${a.id}"] [data-media-take]`);
   await expect(take).toBeVisible();
   const tb = (await take.boundingBox())!;
@@ -241,10 +245,13 @@ test("pictures dropped on another make a pile, each at its own tilt; its tray wa
   expect(tb.width).toBeLessThanOrEqual(80);
   expect(Math.abs(tb.x + tb.width / 2 - (face.x + face.width / 2)), "at its middle").toBeLessThan(4);
   expect(Math.abs(tb.y + tb.height / 2 - face.y), "on its top edge").toBeLessThan(14);
+  const lift = () => card.locator(".media-host").evaluate((el) => getComputedStyle(el).translate);
+  const resting = await lift();
   await page.mouse.move(tb.x + tb.width / 2, tb.y + tb.height / 2);
-  await expect.poll(() => page.locator(`[data-media-id="${a.id}"] .media-host`).evaluate((el) => getComputedStyle(el).translate)).not.toBe("none");
-  await page.mouse.move(tb.x + tb.width / 2, tb.y + tb.height / 2);
+  await settle(page, 350);
+  expect(await lift(), "the top picture stays still on hover").toBe(resting);
   await page.mouse.down();
+  await expect.poll(lift, { message: "the top picture lifts on press" }).not.toBe(resting);
   await page.mouse.move(tb.x + tb.width / 2 + 20, tb.y + tb.height / 2 + 20, { steps: 4 });
   await page.mouse.move(face.x + face.width + 260, face.y + face.height / 2 + 60, { steps: 12 });
   await expect(page.locator(".media-peel")).toBeVisible();
@@ -276,7 +283,7 @@ test("pictures dropped on another make a pile, each at its own tilt; its tray wa
   await settle(page, 900);
   await frame(page, "all");
   // and from More: the last one out, three cards again
-  await A.hover();
+  await selectCard(card);
   await pill.locator('[data-media-act="more"]').click();
   await menu.getByRole("button", { name: /Take this picture out/ }).click();
   await expect.poll(async () => (await media()).length).toBe(3);

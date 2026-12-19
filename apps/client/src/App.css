@@ -1473,15 +1473,12 @@ body.rewiring {
 
 /* ============ interaction context ============ */
 
-/* object level: the picked card, and a card whose menu is open, comes up off the paper (tokens.css --lift-picked,
-   --shadow-picked) and its carrier goes a step darker, its 4 px rim out for as long as it is picked. No line is drawn
-   round it (2026-12-11, Josh: "remove blue stroke selection from primitive outlines"). */
+/* Selection lifts the face without drawing a carrier. */
 :is(.table-card, .map-card, .frame-card):is(.ctx-active, [data-menu-for]) {
-  --carrier: var(--color-carrier-picked);
   translate: 0 var(--lift-picked);
   box-shadow: var(--shadow-picked);
 }
-:is(.table-card, .map-card, .frame-card):fullscreen {
+:is(.table-card, .map-card, .frame-card):is(:fullscreen, .is-expanded-file) {
   translate: none;
 }
 @media (prefers-reduced-motion: reduce) {
@@ -1489,13 +1486,6 @@ body.rewiring {
     transition: none;
   }
 }
-:is(.table-anchor:not(.is-pinned) > .table-card, .map-anchor > .map-card, .frame-anchor.bar-rise:not(.is-folded) > .frame-card):is(.ctx-active, [data-menu-for]) {
-  --ring-x: var(--table-rim, 4px);
-}
-.table-anchor:not(.is-pinned) > .table-card:is(.ctx-active, [data-menu-for]) {
-  border-color: var(--carrier);
-}
-
 .section-card.ctx-active > .section-header .section-coords {
   color: var(--ink);
 }
@@ -2080,25 +2070,6 @@ body.rewiring {
   justify-content: center;
   pointer-events: none;
 }
-/* Editing adds the formatting toolbar below the card. */
-.frame-card > .rich-bar-slot.is-under {
-  z-index: 5;
-  top: calc(100% + 1px);
-  bottom: auto;
-  inset-inline: calc(-1px - var(--space-2));
-  justify-content: stretch;
-}
-.frame-card > .rich-bar-slot.is-under .rich-bar {
-  flex: 1 1 auto;
-  max-width: none;
-  /* one line: a narrow note's last buttons wait under More (RichText.tsx, useToolbarFit) */
-  padding: 0 var(--space-3);
-  overflow: visible;
-  border: 0;
-  border-radius: 0 0 calc(var(--radius-card) + var(--space-2)) calc(var(--radius-card) + var(--space-2));
-  background: var(--carrier);
-  box-shadow: none;
-}
 /* writing in it: the card's ring is the one outline (the words draw none of their own) */
 .frame-card .rich-text:focus-visible,
 .frame-card .rich-text.is-writing {
@@ -2110,22 +2081,6 @@ body.rewiring {
   outline: none;
   background: color-mix(in srgb, var(--color-frost) 3%, transparent);
   animation: none;
-}
-.frame-card:fullscreen > .rich-bar-slot.is-under {
-  top: auto;
-  bottom: var(--space-3);
-  left: var(--space-3);
-  right: var(--space-3);
-  justify-content: center;
-}
-.frame-card:fullscreen > .rich-bar-slot.is-under .rich-bar {
-  flex: 0 1 auto;
-  padding: 0 var(--space-2);
-  border: 1px solid var(--line-strong);
-  border-radius: var(--radius-card);
-  background: var(--paper-raised);
-  box-shadow: var(--shadow-sheet);
-  clip-path: none;
 }
 .rich-bar-slot .rich-bar {
   height: var(--card-tools-h);
@@ -2621,166 +2576,166 @@ body.is-viewer .sec-rest-open.is-make {
   cursor: grabbing !important;
 }
 
-/* Card chrome. The saved height includes both rows, even when their controls are quiet.
-   Keep the sizing on the card itself so a carried copy has the same content box. */
-.frame-card:not(:fullscreen, .media-card):has(> .frame-header) {
+/* Selection reveals tools without moving the face. The name remains a drag handle. */
+.frame-card:not(:fullscreen, .is-expanded-file, .media-card):has(> .frame-header) {
   --card-head: var(--card-bar-h);
 }
-.frame-card:has(> .frame-tray) {
-  --card-foot: var(--card-tools-h);
-}
 .frame-card > .frame-body {
-  margin-block: var(--card-head, 0px) var(--card-foot, 0px);
+  margin-top: var(--card-head, 0px);
 }
 .frame-body > .card-fill {
-  height: calc(var(--h) - var(--card-head, 0px) - var(--card-foot, 0px));
-}
-.frame-header,
-.frame-tray {
-  position: absolute;
-  z-index: 4;
-  inset-inline: 0;
-  background: var(--carrier);
-  opacity: 0;
-  visibility: hidden;
-  transition:
-    opacity var(--dur-pane) var(--ease-move) var(--card-linger),
-    visibility 0s linear calc(var(--card-linger) + var(--dur-pane));
+  height: calc(var(--h) - var(--card-head, 0px));
 }
 .frame-header {
-  top: 0;
+  position: absolute;
+  inset: 0 0 auto;
+  z-index: 4;
   height: var(--card-bar-h);
   display: flex;
   align-items: center;
   gap: var(--space-3);
-  padding-inline: var(--space-3) var(--space-2);
+  padding-inline: var(--space-3);
   cursor: grab;
   user-select: none;
   border-radius: var(--radius-card) var(--radius-card) 0 0;
 }
-.frame-tray {
-  bottom: 0;
-  height: var(--card-tools-h);
-  border-radius: 0 0 var(--radius-card) var(--radius-card);
+.frame-header .frame-title {
+  font-size: var(--text-14);
+}
+.frame-anchor.is-folded .frame-header {
+  border-radius: inherit;
+}
+.frame-card.note-card.is-bare:not(.ctx-active, [data-menu-for]) > .frame-header:not(:focus-within) {
+  opacity: 0;
 }
 
-/* Notes wait for a selection. A picture keeps its compact tools while cropping.
-   Keep these selectors below the exceptions for dragging and wiring. */
-.frame-anchor:where(.is-hover, :hover) > .frame-card:where(:not(.note-card)) > :is(.frame-header, .frame-tray),
-.frame-anchor:where(.is-confirming, :focus-within) > .frame-card > :is(.frame-header, .frame-tray),
-.frame-anchor:where(.dragging, .is-folded) > .frame-card > .frame-header,
-.frame-card:where(.note-card.ctx-active, .media-card.has-pill:is(.ctx-active, .is-cropping)) > .frame-header {
-  visibility: visible;
-  opacity: 1;
-  transition-delay: 0s;
-}
-.frame-anchor.dragging > .frame-card > .frame-tray,
-body.is-connecting .frame-anchor > .frame-card > :is(.frame-header, .frame-tray) {
-  visibility: hidden;
-  transition: none;
-}
-.frame-anchor.bar-rise:is(.is-hover, :hover, .dragging, .is-confirming, :focus-within) > .frame-card:not(.note-card, .is-bare) {
-  --ring-x: var(--space-2);
-}
-.frame-anchor.bar-rise > .frame-card::before {
-  content: "";
+/* Only the selected card owns these tools. Float across the bottom edge,
+   leaving the last 24 px free for a diagonal resize even at reduced zoom. */
+.card-pill,
+.frame-tray,
+.map-tray {
   position: absolute;
-  z-index: -1;
-  inset: -1px;
-  border-radius: inherit;
-  pointer-events: none;
-  box-shadow: 0 0 0 var(--ring-x, 0px) var(--carrier);
-  transition: box-shadow var(--dur-pane) var(--ease-move) var(--card-linger);
-}
-.frame-anchor:is(:hover, .is-hover, .dragging, .is-confirming, :focus-within) > .frame-card::before,
-.frame-card.is-writing-bar::before {
-  transition-delay: 0s;
-}
-.frame-card:fullscreen::before {
-  display: none;
-}
-body.is-connecting .frame-card {
-  --ring-x: 0px !important;
-}
-@media (prefers-reduced-motion: reduce) {
-  .frame-anchor .frame-card > :is(.frame-header, .frame-tray, .frame-corner),
-  .frame-anchor.bar-rise > .frame-card::before {
-    transition: none;
-  }
-}
-.frame-anchor.bar-rise.is-folded .frame-header {
-  inset: 1px;
-  border-radius: var(--radius-card);
-}
-.frame-card:not(.media-card) > .frame-header,
-.table-header {
-  container: cardhead / inline-size;
-}
-.header-actions {
+  z-index: 7;
   display: flex;
-  gap: var(--space-2);
-  margin-left: auto;
-  min-width: 0;
-  flex-shrink: 0;
+  align-items: center;
+  gap: var(--space-1);
+  height: var(--card-tools-h);
+  box-sizing: border-box;
+  padding-inline: var(--space-2);
+  border: 1px solid var(--glass-edge);
+  border-radius: var(--radius-pill);
+  color: var(--color-frost);
+  background: var(--glass-fill-strong);
+  -webkit-backdrop-filter: var(--glass-blur);
+  backdrop-filter: var(--glass-blur);
+  box-shadow: var(--shadow-pill);
+  cursor: default;
 }
-/* Leave room to grab the card and scroll its actions when the row is full. */
-.table-header > .header-actions {
-  max-width: max(var(--space-6), calc(100% - 2 * var(--space-7)));
+.card-pill {
+  width: max-content;
+  right: calc(var(--space-6) / var(--tools-scale, 1));
+  bottom: calc(var(--space-3) - var(--card-tools-h));
+  zoom: var(--tools-scale, 1);
+  user-select: none;
 }
-.frame-card:not(.media-card) > .frame-header > .header-actions {
-  max-width: calc(100% - var(--space-7) - var(--space-2));
-}
-.frame-card:not(.media-card) > .frame-header > .header-actions,
-.table-header > .header-actions {
-  overflow-x: auto;
-  scrollbar-width: none;
-}
-/* Keep separate hit areas at every zoom, especially for Remove next to Dock. */
-.header-actions > .icon-btn {
-  flex-shrink: 0;
-  white-space: nowrap;
-}
-@container cardhead (width < 260px) {
-  .header-actions {
-    --card-button: var(--space-6);
-    gap: var(--space-1);
-  }
-}
-:is(.frame-header, .table-header) .icon-btn:not(.panel-chip) {
+.card-pill > :is(.icon-btn, .frame-icon):not(.panel-chip) {
+  flex: none;
   width: var(--card-button);
   height: var(--card-button);
-}
-:is(.frame-header, .table-header) .icon-btn:not(.panel-chip, .map-3d) {
+  border: 0;
+  border-radius: var(--radius-pill);
+  padding: 0;
+  color: var(--color-mist);
   font-size: var(--text-14);
+  background: transparent;
+  box-shadow: none;
 }
-.bar-rise .frame-header .icon-btn > svg {
-  scale: 1.2;
+.card-pill > :is(.icon-btn, .frame-icon):not(.panel-chip):is(:hover, :focus-visible, .is-on, [aria-pressed="true"]) {
+  color: var(--color-frost);
+  background: color-mix(in srgb, var(--color-frost) 10%, transparent);
 }
-.bar-rise .frame-header .frame-title {
-  font-size: var(--text-14);
+.card-pill > button:focus-visible {
+  outline: var(--space-1) solid var(--color-pulse);
+  outline-offset: calc(-1 * var(--space-1));
 }
-.bar-rise .frame-header .grip.mini {
-  gap: 3px;
+.card-pill > .icon-btn > svg {
+  width: var(--space-5);
+  height: var(--space-5);
 }
-.bar-rise .frame-header .grip.mini span {
-  width: 13px;
+.card-pill > :is(.media-more, .frame-more) {
+  order: 1;
 }
-.frame-anchor.bar-rise:is(:hover, .is-hover, :focus-within, .dragging, .is-confirming) {
-  z-index: 3;
-}
-.frame-anchor.bar-rise:is(:hover, .dragging) {
-  z-index: 4;
+.frame-tray:not(.is-out),
+.map-tray:not(.is-out),
+:is(.frame-card, .map-card, .table-card):is(:fullscreen, .is-expanded-file) > .card-pill,
+:is(.dragging, .is-resizing, .is-confirming) > :is(.frame-card, .map-card, .table-card) > :is(.card-pill, .frame-tray, .map-tray, .rich-bar-slot, .table-fmt-slot),
+:is(.carry-ghost, .is-connecting, .section-card.is-mini) :is(.card-pill, .frame-tray, .map-tray, .table-fmt-slot, .rich-bar-slot.is-under) {
+  display: none;
 }
 
-/* Only an explicitly opened formatting row needs space below the section. */
-.section-body:has(> .section-content > .obj-slot > .frame-anchor > .frame-card.is-writing-bar) {
-  overflow: visible;
-  clip-path: inset(0 0 calc(-1 * var(--card-tools-h) - var(--space-3)) 0 round 0 0 var(--radius-pane) var(--radius-pane));
+/* The expanded pill shares the baseline when there is room for the controls.
+   On narrow cards use a second line, without taking height from the content. */
+:is(.frame-card, .map-card, .table-card):not(:fullscreen, .is-expanded-file) > :is(.frame-tray, .map-tray, .rich-bar-slot.is-under, .table-fmt-slot) {
+  position: absolute;
+  z-index: 7;
+  inset: auto var(--tools-inset, var(--space-6)) calc(var(--space-3) - var(--card-tools-h)) var(--space-2);
+  zoom: var(--tools-scale, 1);
+  height: var(--card-tools-h);
+  justify-content: flex-end;
+}
+:is(.frame-card, .map-card, .table-card)[data-tools-wrap]:not(:fullscreen, .is-expanded-file) > :is(.frame-tray, .map-tray, .rich-bar-slot.is-under, .table-fmt-slot) {
+  inset: calc(100% + var(--card-tools-h)) 0 auto auto;
+  width: max(100%, calc(7 * var(--space-7) + var(--space-5)));
+}
+.frame-tray > .file-tray {
+  width: 100%;
+}
+:is(.frame-card, .map-card):is(:fullscreen, .is-expanded-file) > :is(.frame-tray, .map-tray) {
+  position: relative;
+  flex: none;
+  margin: var(--space-3) var(--space-4) var(--space-4);
+  height: calc(var(--card-tools-h) + var(--space-3));
+  border-radius: var(--radius-pane);
+}
+:is(.frame-anchor, .map-anchor, .table-anchor):is(.dragging, .is-confirming, .is-resizing, :has(> .ctx-active)) {
   z-index: 4;
 }
-.section-card:not(.expanded, .section-dragging):has(> .section-body > .section-content > .obj-slot > .frame-anchor > .frame-card.is-writing-bar) {
-  z-index: 6;
+/* The tools stay inside the section, including when a narrow model or a
+   pinned table sits against the edge of the paper. */
+[data-tools-overflow][data-tools-left] > .card-pill,
+[data-tools-wrap][data-tools-left]:not(:fullscreen, .is-expanded-file) > :is(.frame-tray, .map-tray, .rich-bar-slot.is-under, .table-fmt-slot) {
+  left: 0;
+  right: auto;
 }
+[data-tools-inside]:not(:fullscreen, .is-expanded-file) > .card-pill,
+[data-tools-inside]:not([data-tools-wrap], :fullscreen, .is-expanded-file) > :is(.frame-tray, .map-tray, .rich-bar-slot.is-under, .table-fmt-slot) {
+  bottom: var(--space-3);
+}
+[data-tools-wrap][data-tools-up]:not(:fullscreen, .is-expanded-file) > :is(.frame-tray, .map-tray, .rich-bar-slot.is-under, .table-fmt-slot) {
+  top: auto;
+  bottom: calc(var(--space-3) * 2);
+}
+[data-tools-wrap][data-tools-inside]:not(:fullscreen, .is-expanded-file) > :is(.frame-tray, .map-tray, .rich-bar-slot.is-under, .table-fmt-slot) {
+  bottom: calc(var(--card-tools-h) + var(--space-3) * 2);
+}
+
+/* A translucent band outside the saved frame. The centre is cut out so the
+   filter never blurs text, cell rules, or the picture being sized. */
+:is(.frame-anchor, .table-anchor, .map-anchor).is-resizing > :is(.frame-card, .table-card, .map-card)::before {
+  content: "";
+  position: absolute;
+  pointer-events: none;
+  z-index: 4;
+  inset: calc(-1 * var(--space-2) - 1px);
+  padding: var(--space-2);
+  border-radius: calc(var(--radius-card) + var(--space-2));
+  background: var(--card-resize-glass);
+  box-shadow: inset 0 0 0 1px var(--glass-light-edge);
+  -webkit-backdrop-filter: var(--glass-blur-thin);
+  backdrop-filter: var(--glass-blur-thin);
+  mask: linear-gradient(currentColor 0 0) content-box exclude, linear-gradient(currentColor 0 0);
+}
+
 /* the room the bar is given shows the card's own ground (what its content stands on), not the paper behind it */
 .panel-card .frame-body {
   background: var(--color-abyss);
@@ -2809,8 +2764,15 @@ body.is-connecting .frame-card {
 [data-card-chrome] .oncall-cell {
   width: 348px;
 }
-[data-card-chrome] .is-writing-demo .chrome-demo {
-  margin-bottom: calc(var(--space-7) + var(--space-3));
+[data-card-chrome] .chrome-demo:has(.card-pill),
+[data-media-demo] .frame-anchor:has(.card-pill),
+[data-card-chrome] .carrier-demo-table:has(.card-pill),
+[data-cad-looks] .chrome-demo {
+  margin-bottom: var(--space-7);
+}
+[data-card-chrome] .is-writing-demo .chrome-demo,
+[data-cad-looks] .chrome-demo:has([data-tools-wrap]) {
+  margin-bottom: calc(2 * var(--card-tools-h));
 }
 [data-card-chrome] .oncall-cell.is-chat-demo {
   width: auto;
@@ -2879,11 +2841,7 @@ body.is-connecting .frame-card {
   gap: 8px;
 }
 
-/* Images and video: no bar (2026-11-24, Josh: "Image cards and media cards need to be grabbable and movable
-   around the grid … The expansion icon should be in the top right of the card"). The picture is the handle:
-   a press anywhere on it picks it up (a tap on a video still plays it). Its few buttons wait in its top-right
-   corner, 8 px in, full screen last, and come in from the corner while the pointer is on it. No ✕: it goes
-   from its right-click menu or with Delete, and ⌘Z brings it back. */
+/* The picture itself is the drag handle. */
 .chrome-icons .frame-card {
   z-index: 1;
   cursor: grab;
@@ -2894,37 +2852,6 @@ body.is-connecting .frame-card {
 }
 body.is-viewer .chrome-icons .frame-card {
   cursor: default;
-}
-.frame-corner {
-  position: absolute;
-  z-index: 4;
-  top: 8px;
-  right: 8px;
-  display: flex;
-  gap: 6px;
-  opacity: 0;
-  pointer-events: none;
-  transition: opacity var(--dur-pane) var(--ease-move) var(--card-linger);
-}
-.frame-anchor.chrome-icons:is(:hover, .is-hover, :focus-within) .frame-corner {
-  opacity: 1;
-  margin-right: 0;
-  pointer-events: auto;
-  transition-delay: 0s;
-}
-/* held, the corner gets out of the way */
-.frame-anchor.chrome-icons.dragging .frame-corner,
-.carry-ghost .frame-corner {
-  opacity: 0;
-  pointer-events: none;
-}
-/* no pointer to hover with: the corner shows */
-@media (hover: none) {
-  .frame-corner {
-    opacity: 1;
-    margin-right: 0;
-    pointer-events: auto;
-  }
 }
 .frame-icon {
   position: relative;
@@ -2952,13 +2879,6 @@ body.is-viewer .chrome-icons .frame-card {
 .frame-icon.is-on {
   color: var(--color-pulse);
 }
-/* a 26 px press on the screen however small the card is drawn (as the bar's ✕, below) */
-.frame-corner .frame-icon::before {
-  content: "";
-  position: absolute;
-  inset: min(0px, calc((100% - 26px / var(--view-scale, 1)) / 2));
-}
-
 .frame-anchor.dragging .frame-header {
   cursor: grabbing;
 }
@@ -3146,7 +3066,7 @@ body.is-viewer .chrome-icons .frame-card {
   border-color: transparent;
   box-shadow: none;
 }
-.frame-anchor:is(:hover, .is-hover, .dragging, :focus-within) .frame-card.note-card.is-bare {
+.frame-anchor.dragging .frame-card.note-card.is-bare {
   border-color: var(--line-strong);
 }
 .frame-anchor .frame-card.note-card.is-bare:is(.ctx-active, [data-menu-for]) {
@@ -3372,91 +3292,9 @@ body.is-viewer .chrome-icons .frame-card {
   position: relative;
   isolation: isolate;
 }
-/* A table's and a map's head is their carrier, out at rest too (2026-12-09, Josh: "The table design should have the
-   grey background bar with the name of the table and the icons on it"): the grey bar with the name and the icons
-   on it, always there, as a section's head is, so the white headers under it stand clear of it. Under the pointer,
-   dragged or with focus inside, the 4 px rim grows round the card (::before, as a card's, on the cards' clock), so
-   the bar and the rim are one carrier and the cells are the face. Nothing in the table moves. A table pinned to its
-   section has no bar (its own rules, below). */
-:is(.table-anchor:not(.is-pinned), .map-anchor) .table-header::before {
-  content: "";
-  position: absolute;
-  z-index: -1;
-  inset: -1px -1px 0 -1px;
-  border-radius: var(--radius-card) var(--radius-card) 0 0;
-  background: var(--carrier);
-  pointer-events: none;
-}
-/* type on the carrier: the name in ink, quiet words in --ink-soft (--ink-faint is under 4.5:1 on the carrier) */
-:is(.table-anchor:not(.is-pinned), .map-anchor) .table-header .map-count {
+.map-header .map-count {
   color: var(--ink-soft);
 }
-/* its tools in ink (2026-12-09, Josh: "some of the icons can be a bit darker"): they read at a glance on the grey */
-:is(.table-anchor:not(.is-pinned), .map-anchor) .table-header .icon-btn:not(:hover, .is-on, .on) {
-  color: var(--ink);
-}
-:is(.table-anchor:not(.is-pinned) > .table-card, .map-anchor > .map-card)::before {
-  content: "";
-  position: absolute;
-  z-index: -1;
-  inset: -1px;
-  border-radius: var(--radius-card);
-  pointer-events: none;
-  /* the grey and, a pixel outside it, one faint line round the whole table, so it reads as one thing on any paper
-     (2026-12-12, Josh: "The table needs a clearer stroke around the table itself, possibly a larger grey around the
-     sides") */
-  box-shadow:
-    0 0 0 var(--ring-x, 0px) var(--carrier),
-    0 0 0 calc(var(--ring-x, 0px) + 1px) var(--table-edge, transparent);
-  transition: box-shadow var(--dur-land) var(--ease-land) var(--card-linger);
-}
-@media (hover: hover) {
-  :is(.table-anchor:not(.is-pinned), .map-anchor):hover > :is(.table-card, .map-card) {
-    --ring-x: var(--table-rim);
-  }
-  :is(.table-anchor:not(.is-pinned), .map-anchor):hover > :is(.table-card, .map-card)::before {
-    transition-delay: 0s;
-  }
-}
-:is(.table-anchor:not(.is-pinned), .map-anchor):is(.is-hover, .dragging, :focus-within) > :is(.table-card, .map-card) {
-  --ring-x: var(--table-rim);
-}
-/* a table's and a map's grey is wider than a card's: 7 px at its sides and foot (its bar is its top) */
-:is(.table-anchor:not(.is-pinned) > .table-card, .map-anchor > .map-card) {
-  --table-rim: 7px;
-}
-/* the faint line round the grey, while the grey is out */
-:is(.table-anchor:not(.is-pinned), .map-anchor):is(.is-hover, .dragging, :focus-within) > :is(.table-card, .map-card),
-:is(.table-anchor:not(.is-pinned) > .table-card, .map-anchor > .map-card):is(.ctx-active, [data-menu-for]) {
-  --table-edge: color-mix(in srgb, var(--color-frost) 14%, transparent);
-}
-@media (hover: hover) {
-  :is(.table-anchor:not(.is-pinned), .map-anchor):hover > :is(.table-card, .map-card) {
-    --table-edge: color-mix(in srgb, var(--color-frost) 14%, transparent);
-  }
-}
-/* with the grey rim round it, the table's own outline goes grey into it (2026-12-10, Josh: "I'd prefer for the stroke
-   around the table to go away when the grey background shows up"): one carrier, no line inside it */
-.table-anchor:not(.is-pinned):is(.is-hover, .dragging, :focus-within) > .table-card {
-  border-color: var(--carrier);
-  transition-delay: 0s;
-}
-@media (hover: hover) {
-  .table-anchor:not(.is-pinned):hover > .table-card {
-    border-color: var(--carrier);
-    transition-delay: 0s;
-  }
-}
-:is(.table-anchor:not(.is-pinned), .map-anchor):is(.is-hover, .dragging, :focus-within) > :is(.table-card, .map-card)::before {
-  transition-delay: 0s;
-}
-:is(.table-card, .map-card):fullscreen::before {
-  display: none;
-}
-body.is-connecting :is(.table-card, .map-card) {
-  --ring-x: 0px !important;
-}
-
 .table-anchor.dragging .table-header {
   cursor: grabbing;
 }
@@ -4181,51 +4019,10 @@ body.is-connecting :is(.table-card, .map-card) {
   color: var(--paper-raised);
 }
 
-/* Map search spans the same rim as the table's formatting row. */
 .map-tray {
-  position: absolute;
-  top: 100%;
-  inset-inline: calc(-1px - var(--table-rim));
-  z-index: 6;
-  height: var(--card-tools-h);
-  display: flex;
-  align-items: center;
   gap: var(--space-3);
-  padding: 0 var(--space-3) 0 var(--space-4);
-  background: var(--carrier);
-  border-radius: 0 0 calc(var(--radius-card) + var(--table-rim)) calc(var(--radius-card) + var(--table-rim));
+  padding-inline: var(--space-4);
   color: var(--ink-soft);
-  transform: translateY(-100%);
-  clip-path: inset(100% 0 0 0);
-  pointer-events: none;
-  transition:
-    transform var(--dur-land) var(--ease-land) var(--card-linger),
-    clip-path var(--dur-land) var(--ease-land) var(--card-linger);
-}
-@media (hover: hover) {
-  .map-anchor:hover .map-tray {
-    transform: none;
-    clip-path: inset(0);
-    pointer-events: auto;
-    transition-delay: 0s;
-  }
-}
-.map-anchor:focus-within .map-tray,
-.map-tray.is-out {
-  transform: none;
-  clip-path: inset(0);
-  pointer-events: auto;
-  transition-delay: 0s;
-}
-.map-anchor:has(.map-tray.is-out) > .map-card {
-  --ring-x: var(--table-rim);
-}
-@media (hover: none) {
-  .map-tray {
-    transform: none;
-    clip-path: inset(0);
-    pointer-events: auto;
-  }
 }
 .map-tray > svg {
   flex-shrink: 0;
@@ -4508,15 +4305,6 @@ body.is-connecting :is(.table-card, .map-card) {
   background: transparent;
 }
 
-@media (hover: hover) {
-  .map-shield:hover {
-    background: color-mix(in srgb, var(--color-frost) 5%, transparent);
-  }
-  .map-shield:hover .map-shield-hint {
-    opacity: 1;
-    transform: translateY(0);
-  }
-}
 .map-shield:focus-visible {
   outline: 2px solid var(--color-pulse);
   outline-offset: -2px;
@@ -4542,13 +4330,7 @@ body.is-connecting :is(.table-card, .map-card) {
     transform 0.35s var(--ease-spring);
 }
 
-/* Resizing reads on the carrier (2026-12-08, Josh: "we can use the dark grey background to also be the resize
-   visualization instead of the corner that we have right now"; it was a 1 px gleam on the corner, 2026-11-16, and on
-   the edges, 2026-11-26). The rim a card's chrome grows round its face is what you pull: under the pointer, the rim's
-   side or its corner takes --carrier-grab, a step past the carrier, 4 px wide on the face's own edge and concentric
-   with its corner, and keeps it while it is pulled. Nothing shows at rest, nothing is blue, and it is there at once
-   (a tone step, not a fade). The grab areas are what they were: the 22 px corner square, and a 10 px band on the
-   right and bottom edges (and, floating, the left one and the bottom-left corner; the top is the card's bar). */
+/* The grab targets stay in place even when the editing tools are open. */
 .map-resize {
   position: absolute;
   right: -2px;
@@ -4556,29 +4338,9 @@ body.is-connecting :is(.table-card, .map-card) {
   width: 22px;
   height: 22px;
   cursor: nwse-resize;
+  touch-action: none;
   user-select: none;
   z-index: 6;
-}
-.map-resize::after,
-.frame-edge::after {
-  content: "";
-  position: absolute;
-  opacity: 0;
-  pointer-events: none;
-  /* the side to pull fades up, softly (2026-12-12, Josh: "just highlight the area in a faded way to re-size it to make
-     it more elegant and thoughtful"): a step past the carrier at about half strength, on the quick clock */
-  --carrier-grab-soft: color-mix(in srgb, var(--carrier-grab) 55%, var(--carrier));
-  transition: opacity var(--dur-quick) var(--ease-out-soft);
-}
-.map-resize::after {
-  /* its outer edge is the rim's: 4 px outside the card's border */
-  right: -3px;
-  bottom: -3px;
-  width: 20px;
-  height: 20px;
-  border: solid var(--carrier-grab-soft);
-  border-width: 0 4px 4px 0;
-  border-bottom-right-radius: calc(var(--radius-card) + 4px);
 }
 .frame-edge {
   position: absolute;
@@ -4616,90 +4378,10 @@ body.is-connecting :is(.table-card, .map-card) {
   z-index: 6;
   cursor: nesw-resize;
 }
-/* a side: the rim along the whole of that side of the face, stopping where the rim's corner turns */
-.frame-edge:is(.is-e, .is-w)::after {
-  top: -14px;
-  bottom: calc(var(--radius-card) - 18px);
-  width: 4px;
-  background: var(--carrier-grab-soft);
-}
-.frame-edge.is-e::after {
-  right: 0;
-}
-.frame-edge.is-w::after {
-  left: 0;
-}
-.frame-edge.is-s::after {
-  left: calc(var(--radius-card) - 18px);
-  right: calc(var(--radius-card) - 18px);
-  bottom: 0;
-  height: 4px;
-  background: var(--carrier-grab-soft);
-}
-.frame-edge.is-sw::after {
-  left: -3px;
-  bottom: -3px;
-  width: 20px;
-  height: 20px;
-  border: solid var(--carrier-grab-soft);
-  border-width: 0 0 4px 4px;
-  border-bottom-left-radius: calc(var(--radius-card) + 4px);
-}
-@media (hover: hover) {
-  /* a picture has no rim at rest: with the pointer on an edge it puts the carrier out round itself, as every card
-     does, so the side being sized is a step in that grey and not a lone bar (2026-12-12, Josh: "If re-size happens it
-     would be nice to see the rest of the grey background like on other cards") */
-  .frame-anchor.bar-rise:has(> .frame-card > :is(.frame-edge, .map-resize):hover) > .frame-card.media-card.has-pill:not(.is-clear) {
-    --ring-x: 4px !important;
-  }
-  :is(.map-resize, .frame-edge):hover::after {
-    opacity: 1;
-  }
-}
-:is(.map-resize, .frame-edge):active::after {
-  opacity: 1;
-}
-.frame-anchor.bar-rise.is-resizing > .frame-card.media-card.has-pill:not(.is-clear) {
-  --ring-x: 4px !important;
-}
-/* a picture's rim comes out on the cards' clock, as their bar does */
-.frame-anchor.bar-rise > .frame-card.media-card.has-pill::before {
-  transition-delay: 0s;
-}
-/* no pointer to hover with: the corner shows */
-@media (hover: none) {
-  .map-resize::after {
-    opacity: 1;
-  }
-}
-/* #/design: the grab tone held for the specimen */
-:is(.map-resize, .frame-edge).is-grab-demo::after {
-  opacity: 1;
-}
 .carrier-demo-table {
   position: relative;
   margin: var(--space-2);
 }
-/* while a note is written in, its toolbar hangs under it and the box is that much taller: the bottom edge, the
-   corners and the sides' bands go with the box's foot, under the toolbar, instead of hiding (2026-12-04, Josh:
-   "It's hard to resize things on the mac while creating them, especially on notes"). Pulled, the words grow; the
-   toolbar stays under them. --rich-bar-h is the toolbar's height (.rich-bar-slot.is-under .rich-bar). */
-.frame-card:has(> .rich-bar-slot.is-under) {
-  --rich-bar-h: var(--card-tools-h);
-}
-.frame-card:has(> .rich-bar-slot.is-under) > :is(.frame-edge.is-s, .frame-edge.is-sw, .map-resize) {
-  z-index: 7;
-}
-.frame-card:has(> .rich-bar-slot.is-under) > .frame-edge.is-s {
-  bottom: calc(-5px - var(--rich-bar-h));
-}
-.frame-card:has(> .rich-bar-slot.is-under) > :is(.frame-edge.is-sw, .map-resize) {
-  bottom: calc(-2px - var(--rich-bar-h));
-}
-.frame-card:has(> .rich-bar-slot.is-under) > :is(.frame-edge.is-e, .frame-edge.is-w) {
-  bottom: calc(18px - var(--rich-bar-h));
-}
-
 /* The mark that says a card scrolls (lib/scrollHint.ts, 2026-11-17): on the card's right edge, by its scroll
    line, while the pointer rests on a card with more in it than fits. A 20 px light round with a wheel in it,
    "Alt" under it as a key, and a ✕ that puts the hint away for good. Solid fills (no blur inside the world);
@@ -4985,14 +4667,6 @@ body.is-connecting :is(.table-card, .map-card) {
 .pin-btn.is-on {
   color: var(--color-pulse);
 }
-/* its header's buttons wait for the pointer, like a section's tools */
-.table-anchor.is-pinned .header-actions {
-  opacity: 0;
-  transition: opacity var(--dur-quick) var(--ease-out-soft);
-}
-.table-anchor.is-pinned .table-header:is(:hover, :focus-within) .header-actions {
-  opacity: 1;
-}
 /* in a section drawn in miniature the pinned sheet is only its rules */
 .section-card.is-mini .table-anchor.is-pinned .header-actions {
   display: none;
@@ -5148,20 +4822,10 @@ body.is-connecting :is(.table-card, .map-card) {
     opacity var(--dur-quick) var(--ease-out-soft),
     scale var(--dur-quick) var(--ease-out-soft);
 }
-.frame-anchor:hover .yt-card .yt-play,
+.frame-card.yt-card.ctx-active .yt-play,
 .frame-card.yt-card.is-focused .yt-play {
   opacity: 1;
   scale: 1;
-}
-.frame-anchor.chrome-icons .frame-card.yt-card.is-focused .frame-corner {
-  opacity: 1;
-  margin-right: 0;
-  pointer-events: auto;
-  transition-delay: 0s;
-}
-.frame-anchor.chrome-icons.dragging .frame-card.yt-card .frame-corner {
-  opacity: 0;
-  pointer-events: none;
 }
 .yt-swap {
   position: absolute;
@@ -5213,47 +4877,6 @@ input.frame-title.frame-rename {
 .frame-card.note-card.is-bare > .frame-header {
   background: transparent;
 }
-.frame-card.note-card.is-bare::before {
-  display: none;
-}
-.frame-card.note-card.is-bare > .rich-bar-slot.is-under {
-  top: 100%;
-  left: -1px;
-  right: -1px;
-}
-.frame-card.note-card.is-bare.is-writing-bar {
-  border-bottom-left-radius: 0;
-  border-bottom-right-radius: 0;
-}
-.frame-card.note-card.is-bare:not(:fullscreen) > .rich-bar-slot.is-under .rich-bar {
-  padding: 0 var(--space-2);
-  /* no paper under its formatting either (2026-12-11, Josh: "should also remove background from editing context menu
-     below"): the dashes carried down round it */
-  border: 1px dashed var(--dash, var(--line-strong));
-  border-top-color: transparent;
-  border-radius: 0 0 var(--radius-card) var(--radius-card);
-  background: transparent;
-}
-.frame-card.note-card.is-bare:not(:fullscreen) > .rich-bar-slot.is-under .rich-kind-btn:not(:hover, :focus-visible) {
-  background: transparent;
-}
-.frame-card.note-card.is-bare > .frame-header :is(.icon-btn, .frame-title, .grip) {
-  border-radius: var(--radius-paper);
-}
-.frame-card.note-card.is-bare > .frame-header .frame-title {
-  padding: var(--space-1) var(--space-2);
-  margin-left: calc(var(--space-2) * -1);
-}
-.frame-card.note-card.is-bare > .frame-header :is(.icon-btn, .frame-title, .grip):is(:hover, :focus-visible) {
-  background: var(--paper-raised);
-  box-shadow: 0 0 0 1px var(--line-strong);
-  color: var(--ink);
-}
-/* a button that is on (the eye, here) says so in ink alone: its tint comes with the pointer */
-.frame-card.note-card.is-bare > .frame-header .icon-btn.is-on:not(:hover, :focus-visible) {
-  background: transparent;
-}
-
 /* A card docked to a side of its section (ObjectBase.side; store flowAt): its slot stands where the flow put it,
    at the left or right edge, and scales it to the section's height from its own top-left corner. */
 .obj-slot.side-slot {
@@ -5333,11 +4956,11 @@ body.is-file-drag :is(iframe, webview, embed, object) {
      order in the page, which stays as it is while one is carried */
   z-index: calc(2 + var(--rank, 0));
 }
-/* and the one under the pointer or in the hand is above every one of them, however many there are */
-.obj-slot[data-free] > .frame-anchor.bar-rise:is(:hover, .is-hover, :focus-within, .dragging, .is-confirming) {
+/* Only an intentional selection or gesture changes the free stack order. */
+.obj-slot[data-free] > :is(.frame-anchor, .map-anchor, .table-anchor):is(:has(> .ctx-active), .is-confirming, .is-resizing) {
   z-index: 10000;
 }
-.obj-slot[data-free] > :is(.frame-anchor.bar-rise:hover, .frame-anchor.dragging, .table-anchor.dragging, .map-anchor.dragging) {
+.obj-slot[data-free] > :is(.frame-anchor, .map-anchor, .table-anchor).dragging {
   z-index: 10001;
 }
 
@@ -5394,24 +5017,6 @@ body.is-file-drag :is(iframe, webview, embed, object) {
   width: 8px;
 }
 
-/* The card under the pointer comes up (2026-12-13, Josh: "the grey context menus that come up, need a light shadow
-   below them and to be brought up to the front so that it looks like we are focused on them … snappy, but soft on the
-   landing … bring up the card a little bit and focus on it for a moment when the mouse hovers over"): as its grey bar
-   and rim come out it rises by --lift-picked on --shadow-hover, over its neighbours (it is already lifted a layer), on
-   the chrome's own landing curve. A card with no paper, a clear picture and a
-   card full screen stay where they are. Picked wins (its shade is deeper). */
-@media (hover: hover) {
-  .frame-anchor.bar-rise:not(.is-folded, .dragging):hover > .frame-card:not(.is-bare, .is-clear, .text-card:not(.has-paper), :fullscreen),
-  .table-anchor:not(.is-pinned, .dragging):hover > .table-card,
-  .map-anchor:not(.dragging):hover > .map-card {
-    translate: 0 var(--lift-picked);
-  }
-  .frame-anchor.bar-rise:not(.is-folded, .dragging):hover > .frame-card:not(.is-bare, .is-clear, .text-card:not(.has-paper), :fullscreen, .ctx-active, [data-menu-for]),
-  .table-anchor:not(.is-pinned, .dragging):hover > .table-card:not(.ctx-active, [data-menu-for]),
-  .map-anchor:not(.dragging):hover > .map-card:not(.ctx-active, [data-menu-for]) {
-    box-shadow: var(--shadow-hover);
-  }
-}
 .table-anchor:not(.is-pinned, .dragging) > .table-card,
 .map-anchor:not(.dragging) > .map-card,
 .frame-anchor.bar-rise:not(.dragging) > .frame-card {

@@ -14,7 +14,7 @@
  */
 
 import { test, expect, type Browser, type BrowserContext, type Page } from "@playwright/test";
-import { CLIENT, openSectionTools, settle, waitLive } from "./helpers";
+import { CLIENT, openSectionTools, selectCard, settle, waitLive } from "./helpers";
 
 const SHOTS = process.env.TEXT_SHOTS ?? "../../docs/evidence/2026-12-04_text";
 
@@ -63,9 +63,10 @@ for (const scheme of ["dark", "light"] as const) {
     await expect(field).toBeFocused();
     await a.keyboard.type("Launch day ");
     // an emoji from the corner's picker, at the caret
-    const card = a.locator(".text-card").first();
-    await card.hover();
-    await a.locator(".text-emoji-btn").click();
+    const slot = a.locator(".obj-slot:has(.text-card)").first();
+    const card = slot.locator(".text-card").first();
+    const pill = await selectCard(slot);
+    await pill.locator(".text-emoji-btn").click();
     await a.locator(".chat-emoji-search").fill("rocket");
     await a.locator(".chat-emoji-cell").first().click();
     await expect(field).toHaveValue(/^Launch day \p{Extended_Pictographic}/u);
@@ -92,7 +93,7 @@ for (const scheme of ["dark", "light"] as const) {
 
     // pulling the corner sets its size: the type grows, the box follows, and for Kai too
     const before = await card.boundingBox();
-    await card.hover();
+    await selectCard(slot);
     const corner = card.locator(".map-resize");
     const cb = (await corner.boundingBox())!;
     await a.mouse.move(cb.x + cb.width / 2, cb.y + cb.height / 2);
@@ -108,8 +109,12 @@ for (const scheme of ["dark", "light"] as const) {
     await expect.poll(async () => (await texts(k))[0]?.px ?? 48, { timeout: 10_000 }).toBe(sized.px);
 
     // letters that wave: each its own span, the emoji kept whole
-    await card.hover();
-    await a.locator(".text-fx-btn").click();
+    const openEffect = async () => {
+      const tools = await selectCard(slot);
+      await tools.locator("[data-card-more]").click();
+      await a.locator(".context-menu").getByRole("button", { name: /Effect/ }).click();
+    };
+    await openEffect();
     await a.locator(".text-fx-row", { hasText: "Wave" }).click();
     const letters = a.locator(".text-card .fx-wave .text-letter");
     await expect(letters).toHaveCount([...new Intl.Segmenter().segment(t.text)].length);
@@ -120,8 +125,7 @@ for (const scheme of ["dark", "light"] as const) {
     await a.screenshot({ path: `${SHOTS}/01_wave-${night ? "night" : "day"}.png` });
 
     // particles: a canvas past the words that keeps drawing
-    await card.hover();
-    await a.locator(".text-fx-btn").click();
+    await openEffect();
     await a.locator(".text-fx-row", { hasText: "Sparkle" }).click();
     const canvas = a.locator(".text-card canvas.text-particles");
     await expect(canvas).toHaveCount(1);

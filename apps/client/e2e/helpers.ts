@@ -158,14 +158,21 @@ export async function frame(page: Page, kind: "all" | "section", id?: string) {
   await settle(page, 1200);
 }
 
-/**
- * A note's own items are in its bar's ⋯ menu (2026-12-10: its bar is its name, full screen, ⋯ and ✕; markdown, the
- * background, its page, Neuron view and Grid or Free float are in the menu). Picks the note (its bar comes with its
- * selection), opens ⋯ and chooses the item whose name matches.
- */
+/** Select without opening an editor or changing a cell range. Pictures have no title grip. */
+export async function selectCard(slot: Locator) {
+  const card = slot.locator(".frame-card, .table-card, .map-card").first();
+  const pill = card.locator(":scope > .card-pill");
+  if (!(await pill.isVisible())) {
+    const grip = card.locator(":scope > :is(.frame-header, .table-header) > .grip");
+    await ((await grip.isVisible()) ? grip : card).click();
+  }
+  await expect(pill).toBeVisible();
+  return pill;
+}
+
+/** Choose a note command through the selected card's More menu. */
 export async function noteMenuPick(page: Page, slot: Locator, label: RegExp) {
-  const more = slot.locator("[data-card-more]");
-  if (!(await more.isVisible())) await slot.locator(".frame-card").first().click({ position: { x: 24, y: 24 } });
-  await more.click();
+  const pill = await selectCard(slot);
+  await pill.locator("[data-card-more]").click();
   await page.locator(".context-menu").getByRole("button", { name: label }).click();
 }

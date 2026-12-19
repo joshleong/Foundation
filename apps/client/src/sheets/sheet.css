@@ -63,6 +63,15 @@
   white-space: nowrap;
 }
 
+/* Keep the full set of commands above the formula bar, beside the selected range. */
+.sheet-main > .table-fmt-slot {
+  position: relative;
+  inset: auto;
+  flex: none;
+  justify-content: flex-start;
+  z-index: 5;
+}
+
 /* the formula bar */
 .sheet-bar {
   flex: none;
@@ -235,9 +244,11 @@
 }
 .sheet-cell.is-header {
   font-weight: 600;
+}
+.sheet-cell.is-header:not([data-fill]) {
   background: color-mix(in srgb, var(--color-panel) 60%, transparent);
 }
-.sheet-cell.is-num {
+.sheet-cell.is-num:not([data-align]) {
   justify-content: flex-end;
   font-variant-numeric: tabular-nums;
 }
@@ -250,6 +261,16 @@
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
+}
+/* The sheet virtualizes fixed-height rows. Give wrapped cells two lines in that space. */
+.sheet-cell[data-wrap] .sheet-text {
+  overflow-wrap: anywhere;
+  white-space: normal;
+  line-height: 1.1;
+  max-height: 100%;
+}
+.sheet-cell[data-border] {
+  box-shadow: inset 0 0 0 1px var(--ink-soft);
 }
 /* a formula's cell wears a small mark of the formula tone in its corner: what is computed is told from what is typed */
 .sheet-cell.is-formula {

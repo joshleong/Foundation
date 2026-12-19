@@ -54,7 +54,7 @@ export function FileTray({ panel, paper }: { panel: PanelMeta; paper?: PaperChoi
     </>
   );
   return (
-    <div className="file-tray" data-file-tray={model ? "model" : table ? "table" : "file"} onPointerDown={(e) => e.stopPropagation()}>
+    <div className="file-tray" role="toolbar" aria-label={model ? "CAD tools" : "File tools"} data-file-tray={model ? "model" : table ? "table" : "file"} onPointerDown={(e) => e.stopPropagation()}>
       {model ? (
         <CadLine card={panel.id} facts={facts} paper={paper}>{actions}</CadLine>
       ) : (

@@ -214,15 +214,11 @@
   border-radius: 0 0 var(--radius-paper) var(--radius-paper);
   translate: 0 -100%;
 }
-.table-anchor:not(.is-pinned):is(.is-hover, :focus-within) .table-bump {
+.table-anchor:not(.is-pinned, .is-resizing) > .table-card.ctx-active .table-bump {
   opacity: 1;
   translate: 0 0;
 }
 @media (hover: hover) {
-  .table-anchor:not(.is-pinned):hover .table-bump {
-    opacity: 1;
-    translate: 0 0;
-  }
   .table-bump.is-col:hover {
     width: 29px;
   }

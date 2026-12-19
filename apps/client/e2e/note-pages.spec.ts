@@ -14,7 +14,7 @@
  */
 
 import { test, expect, type BrowserContext, type Page } from "@playwright/test";
-import { CLIENT, frame, settle, waitLive } from "./helpers";
+import { CLIENT, frame, selectCard, settle, waitLive } from "./helpers";
 
 const SHOTS = "../../docs/evidence/2026-11-26_note-pages";
 
@@ -225,8 +225,7 @@ test("a note card's full screen is the notes view, the same as opening it from N
   await expect(slot.locator(".note-rendered strong")).toHaveText("12 Nm");
   await slot.locator(".frame-card").click({ position: { x: 60, y: 60 } });
   await a.keyboard.press("Escape");
-  await slot.locator(".frame-card").hover();
-  await slot.locator(".frame-header .fs-open").click();
+  await (await selectCard(slot)).locator(".fs-open").click();
   const full = a.locator(`.note-page.is-grid-note[data-grid-note="${id}"]`);
   await expect(full).toBeVisible();
   expect(await a.evaluate(() => !!document.fullscreenElement)).toBe(false);

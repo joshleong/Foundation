@@ -13,7 +13,8 @@
  *     map, list or terminal takes the pointer and the wheel while the pointer
  *     is on it. Esc, a click elsewhere, or panning the grid ends it.
  *   - ⌘↵ / Ctrl+Enter, or ⤢ on the card, opens it **full screen**. Notes
- *     and pictures use their own views. Other cards use browser full screen.
+ *     and pictures use their own views. Files can expand in the window if
+ *     browser full screen is blocked.
  *
  * Holding the modifier shows which card a click would put in use.
  */
@@ -58,9 +59,39 @@ function fullscreenTarget(id: string): HTMLElement | null {
   return slot.matches(".fs-able") ? slot : slot.querySelector<HTMLElement>(".fs-able");
 }
 
+// In embedded browsers a file can still use the window. The top layer escapes the
+// grid's transforms and clipping without remounting the viewer or its canvas.
+const FILE_EXPANSION = "foundation:file-expansion";
+let expandedFile: HTMLElement | null = null;
+
+function expandFile(el: HTMLElement): boolean {
+  if (!el.matches(".frame-card.kind-file") || !el.isConnected || !el.showPopover || document.fullscreenElement || expandedFile) return false;
+  el.popover = "manual";
+  try {
+    el.showPopover();
+  } catch {
+    el.removeAttribute("popover");
+    return false;
+  }
+  expandedFile = el;
+  document.dispatchEvent(new Event(FILE_EXPANSION));
+  return true;
+}
+
+export function closeExpandedFile(el: HTMLElement) {
+  if (el !== expandedFile) return;
+  expandedFile = null;
+  if (el.matches(":popover-open")) el.hidePopover();
+  el.removeAttribute("popover");
+  document.dispatchEvent(new Event(FILE_EXPANSION));
+  requestAnimationFrame(() => {
+    if (el.isConnected && !fullscreenCard()) el.querySelector<HTMLButtonElement>(".fs-open")?.focus({ preventScroll: true });
+  });
+}
+
 /** the card that's full screen now, if one is */
 export function fullscreenCard(): string | null {
-  return cardOf(document.fullscreenElement);
+  return cardOf(document.fullscreenElement ?? expandedFile);
 }
 
 export async function toggleFullscreen(id: string) {
@@ -71,6 +102,7 @@ export async function toggleFullscreen(id: string) {
     return;
   }
   if (fullscreenCard() === id) {
+    if (expandedFile && !document.fullscreenElement) return closeExpandedFile(expandedFile);
     await document.exitFullscreen().catch(() => {});
     return;
   }
@@ -80,15 +112,14 @@ export async function toggleFullscreen(id: string) {
     if (board && (!note.ref || grids().some((g) => g.id === note.ref && g.kind === "note"))) return openGridNote(board, note);
   }
   const el = fullscreenTarget(id);
-  // (2026-12-10, Josh: "Full screen doesn't seem to work on the note"): a window that won't let a card go full screen
-  // (an embedded browser without the permission, no user gesture) says so, rather than nothing happening
-  const refused = () => toast("This window won't let a card go full screen. Open Foundation in its own window or a browser tab to use it", "warn");
-  if (!el?.requestFullscreen) return refused();
-  try {
-    await el.requestFullscreen({ navigationUI: "hide" });
-  } catch {
-    refused();
+  if (el?.requestFullscreen && document.fullscreenEnabled !== false) {
+    try {
+      await el.requestFullscreen({ navigationUI: "hide" });
+      return;
+    } catch { /* embedded browsers can deny browser full screen */ }
   }
+  if (el && expandFile(el)) return;
+  toast("This window won't let a card go full screen. Open Foundation in its own window or a browser tab to use it", "warn");
 }
 
 let installed = false;
@@ -131,6 +162,13 @@ export function installCardUse() {
   window.addEventListener(
     "keydown",
     (e) => {
+      if (e.key === "Escape" && expandedFile && !document.fullscreenElement) {
+        if ((e.target as Element | null)?.closest?.(".cad-field, .cad-note-bar input")) return;
+        e.preventDefault();
+        e.stopImmediatePropagation();
+        closeExpandedFile(expandedFile);
+        return;
+      }
       if (e.key === (IS_MAC ? "Meta" : "Control")) held(true);
       if (e.key === "Enter" && modHeld(e) && !e.shiftKey && !e.altKey) {
         const t = e.target as HTMLElement | null;
@@ -150,7 +188,7 @@ export function installCardUse() {
     if (e.key === "Control" || e.key === "Meta") held(false);
   });
   window.addEventListener("blur", () => held(false));
-  document.addEventListener("fullscreenchange", () => {
+  onFullscreen(() => {
     const id = fullscreenCard();
     if (id) setUi({ engaged: id });
     else if (getUi().engaged) setUi({ engaged: null });
@@ -161,5 +199,9 @@ export function installCardUse() {
 /** for components: re-render when a card enters or leaves full screen */
 export function onFullscreen(fn: () => void) {
   document.addEventListener("fullscreenchange", fn);
-  return () => document.removeEventListener("fullscreenchange", fn);
+  document.addEventListener(FILE_EXPANSION, fn);
+  return () => {
+    document.removeEventListener("fullscreenchange", fn);
+    document.removeEventListener(FILE_EXPANSION, fn);
+  };
 }

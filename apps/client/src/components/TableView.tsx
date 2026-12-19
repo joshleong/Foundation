@@ -9,7 +9,8 @@ import {
 } from "react";
 import { usePaperColor } from "../lib/cardPaper";
 import { TableFeed } from "./TableFeed";
-import { CardBar, CardButton, CardDock, CardRemove, CardRestore, isCardControl } from "./CardChrome";
+import { CardBar, CardButton, CardMore, CardPill, CardRestore, isCardControl } from "./CardChrome";
+import { openCardMore } from "./cardMenu";
 import { ChannelNubs } from "./ChannelNubs";
 import { CardTrail } from "../shell/TrailMarks";
 import { SheetGlyph } from "../sheets/GridTablesTree";
@@ -56,7 +57,6 @@ import {
   setActiveObject,
   setObjectFloat,
   setObjectFolded,
-  setObjectPinned,
   setColumnType,
   cellShown,
   hasHeaderRow,
@@ -220,6 +220,7 @@ export const TableView = memo(function TableView({ table, framePos, isActive, ge
     (e: React.PointerEvent) => {
       if (e.button !== 0) return;
       e.stopPropagation();
+      rootRef.current?.classList.add("is-resizing");
       setResizing(table.id);
       const now = tablePixelSize(table);
       sizing.current = { startX: e.clientX, startY: e.clientY, origW: now.w, origH: now.h, from: tableTracks(table) };
@@ -239,7 +240,9 @@ export const TableView = memo(function TableView({ table, framePos, isActive, ge
     [table.id, getScale],
   );
   const onSizeUp = useCallback(() => {
+    if (!sizing.current) return;
     sizing.current = null;
+    rootRef.current?.classList.remove("is-resizing");
     setResizing(null);
   }, []);
   const box = tablePixelSize(table);
@@ -249,32 +252,33 @@ export const TableView = memo(function TableView({ table, framePos, isActive, ge
       if (e.button !== 0) return;
       if (isCardControl(e.target)) return;
       e.stopPropagation();
-      if (table.pinned) return; // pinned: it is the section's ground, and moves with the section
+      if (!canWrite || table.pinned) return;
       const d = dragRef.current;
-      // in an organized section it stays in the flow while carried (lib/flowCarry.ts); anywhere else grabbing undocks it
-      d.fromFlow = carriesInFlow(table.id);
-      if (!table.float && !d.fromFlow) setObjectFloat(table.id, true);
-      if (!d.fromFlow) liftToFront(table.id);
       d.active = true;
       d.moved = false;
       d.startX = e.clientX;
       d.startY = e.clientY;
       d.origX = pos.x.goal;
       d.origY = pos.y.goal;
-      rootRef.current?.classList.add("dragging");
       try {
         (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
       } catch { /* synthetic events have no real pointer */ }
     },
-    [pos, table.id, table.float],
+    [pos, table.pinned, canWrite],
   );
 
   const onHeaderPointerMove = useCallback(
     (e: React.PointerEvent) => {
       const d = dragRef.current;
       if (!d.active) return;
-      if (!d.moved && Math.hypot(e.clientX - d.startX, e.clientY - d.startY) >= 4) {
+      if (!d.moved) {
+        // A tap selects the card and reveals its tools without moving or undocking it.
+        if (Math.hypot(e.clientX - d.startX, e.clientY - d.startY) < 4) return;
         d.moved = true;
+        rootRef.current?.classList.add("dragging");
+        d.fromFlow = carriesInFlow(table.id);
+        if (!table.float && !d.fromFlow) setObjectFloat(table.id, true);
+        if (!d.fromFlow) liftToFront(table.id);
         // off a side of a Flow section it is a card of the flow again, carried from where it stood
         const off = leaveSide(table.id);
         if (off) {
@@ -294,13 +298,14 @@ export const TableView = memo(function TableView({ table, framePos, isActive, ge
       if (d.fromFlow && d.moved) flowHover(table.id, nx, ny, pointerIn(rootRef.current, e.clientX, e.clientY));
       pos.to(nx, ny);
     },
-    [pos, getScale, table.id],
+    [pos, getScale, table.id, table.float],
   );
 
   const onHeaderPointerUp = useCallback((e: React.PointerEvent) => {
     const d = dragRef.current;
     if (!d.active) return;
     d.active = false;
+    if (!d.moved) return;
     rootRef.current?.classList.remove("dragging");
     const carry = d.carry;
     d.carry = null;
@@ -1305,6 +1310,8 @@ export const TableView = memo(function TableView({ table, framePos, isActive, ge
       />
     ) : null;
   const hidden = table.rows - vis.length;
+  const canFormat = canWrite && !table.folded && vis.length > 0;
+  const hasTarget = shownIn.length > 0;
 
   return (
     <div
@@ -1319,7 +1326,8 @@ export const TableView = memo(function TableView({ table, framePos, isActive, ge
         initial={table.pinned ? false : { scale: 0.55, opacity: 0, y: 60, rotate: -1.5 }}
         animate={{ scale: 1, opacity: 1, y: 0, rotate: 0 }}
         transition={{ type: "spring", stiffness: 230, damping: 19, mass: 1.05 }}
-        onPointerDown={() => setActiveObject(table.id)}
+        onPointerDownCapture={() => setActiveObject(table.id)}
+        onFocus={() => setActiveObject(table.id)}
       >
         <ChannelNubs id={table.id} />
         <CardTrail id={table.id} />
@@ -1347,11 +1355,11 @@ export const TableView = memo(function TableView({ table, framePos, isActive, ge
                     setRenaming(false);
                   }}
                 />
-              ) : (
+              ) : canWrite ? (
                 <button className="table-name" onClick={() => setRenaming(true)} data-tip="Rename table">
                   {table.name}
                 </button>
-              )}
+              ) : <span className="table-name">{table.name}</span>}
               {table.createdBy && (
                 <AgentPill name={table.createdBy} tip={`Made by ${table.createdBy}, an agent`} className="is-inline" />
               )}
@@ -1360,7 +1368,8 @@ export const TableView = memo(function TableView({ table, framePos, isActive, ge
                 <button
                   type="button"
                   className="f-pill is-quiet table-filtered"
-                  data-tip="A filter hides them; press to show every row"
+                  disabled={!canWrite}
+                  data-tip={canWrite ? "A filter hides them; press to show every row" : "A filter hides these rows"}
                   onClick={() => (table.filters ?? []).forEach((f, c) => f && setColumnFilter(table.id, c, null))}
                   data-table-unfilter
                 >
@@ -1377,21 +1386,25 @@ export const TableView = memo(function TableView({ table, framePos, isActive, ge
             if (isCardControl(e.target)) return;
             requestSnap({ kind: "object", id: table.id });
           }}
-        >
-          {table.folded && <CardRestore onClick={() => setObjectFolded(table.id, false)} />}
-          {/* its formatting, folded to one button (2026-12-15, Josh: "make that menu collapsible"; lib/formatBar.ts) */}
-          {canWrite && !table.folded && <FormatToggle onOpen={() => sheetRef.current?.focus({ preventScroll: true })} />}
-          {/* full size, as a sheet: the formula bar, many cells at once, what it reads and feeds (sheets/SheetPage.tsx) */}
-          <CardButton className="sheet-open-btn" tip="Open as a sheet" label={`Open ${table.name} as a sheet`} onClick={() => openSheetHere(table.id)} data-table-sheet>
-            <SheetGlyph />
-          </CardButton>
-          {/* pinned: it spans its section; unpinned, it is a card that docks or floats */}
-          <CardButton className={"pin-btn" + (table.pinned ? " is-on" : "")} tip={table.pinned ? "Unpin: back to a card" : "Pin to the section: span it"} label={table.pinned ? "Unpin" : "Pin to the section"} aria-pressed={!!table.pinned} onClick={() => setObjectPinned(table.id, !table.pinned)} data-table-pin>
-            <PinGlyph />
-          </CardButton>
-          {!table.pinned && <CardDock floating={table.float} onClick={() => setObjectFloat(table.id, !table.float)} />}
-          <CardRemove label="Delete table" onClick={() => removeTable(table.id)} />
-        </CardBar>
+        />
+        {(isActive || table.folded) && (
+          <CardPill label="Table tools" getScale={getScale}>
+            {canWrite && table.folded && <CardRestore onClick={() => setObjectFolded(table.id, false)} />}
+            {canFormat && (
+              <FormatToggle
+                hasTarget={hasTarget}
+                onOpen={() => {
+                  if (!hasTarget) pick(0, vis[0]);
+                  sheetRef.current?.focus({ preventScroll: true });
+                }}
+              />
+            )}
+            <CardButton className="sheet-open-btn" tip="Open as a sheet" label={`Open ${table.name} as a sheet`} onClick={() => openSheetHere(table.id)} data-table-sheet>
+              <SheetGlyph />
+            </CardButton>
+            <CardMore onClick={(e) => openCardMore(table.id, e.currentTarget)} />
+          </CardPill>
+        )}
 
         {/* what's wired into it and its lens (shown only while it's fed) */}
         {!table.folded && <TableFeed table={table} />}
@@ -1464,12 +1477,9 @@ export const TableView = memo(function TableView({ table, framePos, isActive, ge
           }}
         />
 
-        {/* its formatting, under its foot on the carrier, while cells are picked and the row is open (TableFormatBar.tsx) */}
-        <TableFormatBar table={table} block={range} shown={fmtOpen && canWrite && isActive && !table.folded && !!range} />
-        {/* the rim's glow where the pointer is on its corner (lib/rimGlow.ts) */}
-        {!table.pinned && !table.folded && <i className="rim-glow" aria-hidden />}
+        <TableFormatBar table={table} block={range} shown={fmtOpen && canFormat && isActive && hasTarget} />
         {/* its corner: pull to scale the whole table, every column and row by the same share */}
-        {!table.pinned && !table.folded && (
+        {canWrite && !table.pinned && !table.folded && (
           <div
             className="map-resize table-resize"
             role="separator"
@@ -1479,6 +1489,7 @@ export const TableView = memo(function TableView({ table, framePos, isActive, ge
             onPointerMove={onSizeMove}
             onPointerUp={onSizeUp}
             onPointerCancel={onSizeUp}
+            onLostPointerCapture={onSizeUp}
             onDoubleClick={() => standardTableSize(table.id)}
           />
         )}
@@ -1629,15 +1640,6 @@ export function PlaceGlyph() {
     <svg width="12" height="12" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
       <path d="M8 14.5s4.5-4.2 4.5-8a4.5 4.5 0 10-9 0c0 3.8 4.5 8 4.5 8z" />
       <circle cx="8" cy="6.5" r="1.6" />
-    </svg>
-  );
-}
-
-/** a pin: the card is held to its section */
-function PinGlyph() {
-  return (
-    <svg width="13" height="13" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
-      <path d="M9.6 2.2l4.2 4.2-2 .6-2.3 2.3.2 3.2-1.4 1.4-6-6 1.4-1.4 3.2.2L9 4.2zM5.2 10.8L2.4 13.6" />
     </svg>
   );
 }

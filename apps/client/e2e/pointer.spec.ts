@@ -6,7 +6,7 @@
  *     grid, or a top handle of a section or a menu": a plain left drag moves
  *     something only from the paper (pans), a section's header, or a card's
  *     own bar; an image or a video from anywhere on it (2026-11-24). A press on a
- *     card's body is the body's own, at 1.0, 0.6 and 0.3: a character's ✕ and
+ *     card's body is the body's own, at 1.0, 0.6 and 0.3: a character's More menu and
  *     its Remove / Keep, the buttons in it, a kanban's buttons, a note's
  *     words (they select), a table's cells.
  *  2. "Ctrl Zoom should always zoom and alt+scroll should scroll a card ->
@@ -20,7 +20,7 @@
 
 import { test, expect, type BrowserContext, type Locator, type Page } from "@playwright/test";
 import { mkdirSync } from "node:fs";
-import { CLIENT, person, settle, waitLive } from "./helpers";
+import { CLIENT, person, selectCard, settle, waitLive } from "./helpers";
 
 const SHOTS = "../../docs/evidence/2026-11-17_pointer";
 
@@ -197,9 +197,19 @@ test.beforeAll(async ({ browser }) => {
   await watchClicks(ada);
 });
 
-test("1 · a press on a card's body is the body's own, at 1.0, 0.6 and 0.3: buttons, ✕ and its Remove / Keep, words, cells", async () => {
+test("1 · a press on a card's body is the body's own at 1.0, 0.6 and 0.3 with More, Remove / Keep, words and cells", async () => {
+  const requestRemoval = async (slot: Locator) => {
+    const pill = await selectCard(slot);
+    const more = await mid(pill.locator("[data-card-more]"));
+    await click(ada, more.x, more.y);
+    const remove = ada.locator(".context-menu").getByRole("button", { name: /^Remove/ });
+    await expect(remove).toBeVisible();
+    await settle(ada, 250);
+    const command = await mid(remove);
+    await click(ada, command.x, command.y);
+  };
   for (const z of [1.0, 0.6, 0.3]) {
-    // ---- a character: a body that doesn't drag, a button in it, ✕, Keep
+    // A character's body doesn't drag. More opens the removal command.
     await show(ada, ids.Taro, z);
     const s = slot(ada, ids.Taro);
     const before = { o: await obj(ada, ids.Taro), w: await world(ada) };
@@ -213,7 +223,7 @@ test("1 · a press on a card's body is the body's own, at 1.0, 0.6 and 0.3: butt
     // (a press and release on it: the click arrives at that button; nothing in between took it)
     await ada.mouse.move(b!.x, b!.y, { steps: 6 });
     await ada.waitForTimeout(250);
-    const now = await bodyButton(ada, ids.Taro); // the bar has made room: the button is where it is now
+    const now = await bodyButton(ada, ids.Taro);
     await ada.mouse.move(now!.x, now!.y, { steps: 2 });
     await ada.mouse.down();
     await ada.mouse.up();
@@ -221,13 +231,9 @@ test("1 · a press on a card's body is the body's own, at 1.0, 0.6 and 0.3: butt
     await ada.keyboard.press("Escape");
     await settle(ada, 300);
 
-    const body = await mid(s.locator(".frame-card"));
-    await ada.mouse.move(body.x, body.y, { steps: 6 });
-    await settle(ada, 450);
-    const x = await mid(s.locator(".frame-header .is-remove"));
-    await click(ada, x.x, x.y);
+    await requestRemoval(s);
     const pop = s.locator(".frame-confirm");
-    await expect(pop, `z=${z}: ✕ asks (the ✕ is ${x.w.toFixed(1)} px on screen)`).toBeVisible();
+    await expect(pop, `z=${z}: Remove asks for confirmation`).toBeVisible();
     await settle(ada, 350);
     if (z === 0.3) await ada.screenshot({ path: `${SHOTS}/01_remove-asks-at-0.3-night.png` });
     const keep = await mid(pop.locator(".confirm-btn", { hasText: "Keep" }));
@@ -254,7 +260,7 @@ test("1 · a press on a card's body is the body's own, at 1.0, 0.6 and 0.3: butt
     await show(ada, ids.Words, z);
     const nb = { o: await obj(ada, ids.Words), w: await world(ada) };
     await ada.mouse.move(...(Object.values(await mid(card(ada, ids.Words))).slice(0, 2) as [number, number]), { steps: 4 });
-    await settle(ada, 500); // the bar has made room; the words are where they'll be
+    await settle(ada, 500);
     const line = (await slot(ada, ids.Words).locator(".note-rendered p").first().boundingBox())!;
     await drag(ada, { x: line.x + 3 * z, y: line.y + line.height * 0.3 }, { x: Math.min(line.width - 8 * z, 260 * z), y: 0 });
     const picked = await ada.evaluate(() => getSelection()?.toString() ?? "");
@@ -275,14 +281,10 @@ test("1 · a press on a card's body is the body's own, at 1.0, 0.6 and 0.3: butt
     await ada.keyboard.press("Escape");
   }
 
-  // and at the smallest: ✕, then Remove takes the character off the board
+  // At the smallest zoom, confirm removal.
   await show(ada, ids.Taro, 0.3);
   const s = slot(ada, ids.Taro);
-  const body = await mid(s.locator(".frame-card"));
-  await ada.mouse.move(body.x, body.y, { steps: 6 });
-  await settle(ada, 450);
-  const x = await mid(s.locator(".frame-header .is-remove"));
-  await click(ada, x.x, x.y);
+  await requestRemoval(s);
   await expect(s.locator(".frame-confirm")).toBeVisible();
   await settle(ada, 350);
   const rm = await mid(s.locator(".frame-confirm .confirm-btn.danger"));
@@ -295,10 +297,10 @@ test("1b · what a left drag does pick up: the paper pans, a card's bar moves it
   await show(ada, ids.Words, 0.8);
   const c = await mid(card(ada, ids.Words));
   await ada.mouse.move(c.x, c.y, { steps: 5 });
-  // (2026-12-09: a note's bar comes with its selection, not the pointer, so the note is picked by a press first)
-  await expect(slot(ada, ids.Words).locator(".frame-header")).toHaveCSS("visibility", "hidden");
+  const tools = slot(ada, ids.Words).locator(".card-pill");
+  await expect(tools).toBeHidden();
   await click(ada, c.x, c.y);
-  await expect(slot(ada, ids.Words).locator(".frame-header")).toHaveCSS("visibility", "visible");
+  await expect(tools).toBeVisible();
   await settle(ada, 450);
   const bar = await mid(slot(ada, ids.Words).locator(".frame-header .frame-title"));
   // its section is a Grid (a lattice of cells since 2026-12-13, DESIGN "How a section's cards lie": "Carried, it lands
@@ -312,10 +314,9 @@ test("1b · what a left drag does pick up: the paper pans, a card's bar moves it
   expect(now.o.cell, "and they are not the ones it was in").not.toEqual(was.o.cell ?? { c: 0, r: 0 });
   expect(Math.hypot(now.at.x - was.at.x, now.at.y - was.at.y), "and has moved").toBeGreaterThan(40);
 
-  // a near miss between the bar's buttons is not a grab
-  await ada.mouse.move((await mid(card(ada, ids.Words))).x, (await mid(card(ada, ids.Words))).y, { steps: 5 });
-  await settle(ada, 450);
-  const acts = (await slot(ada, ids.Words).locator(".frame-header .header-actions").boundingBox())!;
+  // A near miss between two buttons on the pill is not a grab.
+  const pill = await selectCard(slot(ada, ids.Words));
+  const acts = (await pill.boundingBox())!;
   const gap = await ada.evaluate(([l, t, w, h]) => {
     for (let x = l + 1; x < l + w; x += 1) {
       const el = document.elementFromPoint(x, t + h / 2);
@@ -326,20 +327,19 @@ test("1b · what a left drag does pick up: the paper pans, a card's bar moves it
   if (gap) {
     const at = (await obj(ada, ids.Words))!;
     await drag(ada, gap, { x: 60, y: 30 });
-    expect(await obj(ada, ids.Words), "a press in the gap between two of the bar's buttons moves nothing").toEqual(at);
+    expect(await obj(ada, ids.Words), "a press between buttons on the pill moves nothing").toEqual(at);
   }
 
-  // an image (2026-11-24): the picture itself is the handle. Since 2026-12-09 it wears the bar every card wears
-  // (Josh: "try to keep the UI unified"): nothing at rest, the bar above it under the pointer, full screen on the bar
+  // The picture itself is the handle. Selection shows its tools.
   await show(ada, ids.Picture, 0.8);
   const pic = slot(ada, ids.Picture);
   const pm = await mid(pic.locator(".frame-card"));
-  await expect(pic.locator(".frame-corner")).toHaveCount(0);
-  await expect(pic.locator(".frame-header")).toHaveCSS("visibility", "hidden"); // nothing at rest
+  await expect(pic.locator(".card-pill")).toBeHidden();
   await ada.mouse.move(pm.x, pm.y, { steps: 4 });
   await settle(ada, 500);
-  await expect(pic.locator(".frame-header")).toHaveCSS("visibility", "visible");
-  await expect(pic.locator('.frame-header [data-media-act="more"]')).toBeVisible();
+  await expect(pic.locator(".card-pill")).toBeHidden();
+  await click(ada, pm.x, pm.y);
+  await expect(pic.locator('.card-pill [data-media-act="more"]')).toBeVisible();
   const cb = (await pic.locator(".frame-card").boundingBox())!;
   await ada.screenshot({ path: `${SHOTS}/02_image-corner-night.png`, clip: { x: cb.x - 30, y: cb.y - 30, width: cb.width + 60, height: cb.height + 60 } });
   const p0 = { o: (await obj(ada, ids.Picture))!, at: await drawn(ada, ids.Picture), w: await world(ada) };
@@ -905,7 +905,7 @@ test("3c · a menu says what it's for and rings it; closed with nothing chosen, 
   const sm = await mid(card(ada, shortId));
   await click(ada, sm.x, sm.y);
   await ada.keyboard.press("Escape");
-  await expect(short.locator(".frame-header")).toHaveCSS("visibility", "visible");
+  await expect(short.locator(".frame-title")).toBeVisible();
   await settle(ada, 450);
   const title = await mid(short.locator(".frame-title"));
   await ada.mouse.click(title.x, title.y, { button: "right" });
@@ -943,9 +943,8 @@ test("day and night: the board and #/design", async ({ browser }) => {
     // an image's corner
     await show(p, ids.Picture, 1);
     const pm = await mid(card(p, ids.Picture));
-    await p.mouse.move(pm.x, pm.y, { steps: 4 });
+    await selectCard(slot(p, ids.Picture));
     await settle(p, 700);
-    await expect(slot(p, ids.Picture).locator(".frame-header")).toHaveCSS("visibility", "visible");
     await p.screenshot({ path: `${SHOTS}/12_image-corner-${tone}.png`, clip: { x: pm.left - 40, y: pm.top - 40, width: pm.w + 130, height: pm.h + 80 } });
 
     // a section's menu

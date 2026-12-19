@@ -31,7 +31,7 @@ export function FullscreenBar({ id, title, url }: { id: string; title: string; u
           Open in a tab ↗
         </button>
       )}
-      <button className="f-pill" onClick={() => void toggleFullscreen(id)} aria-label="Leave full screen">
+      <button className="f-pill" autoFocus={!document.fullscreenElement} onClick={() => void toggleFullscreen(id)} aria-label="Leave full screen">
         Back to the grid
       </button>
     </div>

@@ -16,7 +16,7 @@
  */
 import { test, expect, type Page } from "@playwright/test";
 import { mkdirSync } from "node:fs";
-import { CLIENT, person, settle, waitLive } from "./helpers";
+import { CLIENT, person, selectCard, settle, waitLive } from "./helpers";
 
 const SHOTS = "../../docs/evidence/2026-12-09_way-back";
 const PICTURE = `data:image/svg+xml;utf8,${encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="320" height="200"><rect width="320" height="200" fill="#6f8f6a"/><circle cx="160" cy="100" r="54" fill="#e9e4d8"/></svg>')}`;
@@ -144,11 +144,12 @@ test("2 · the neuron view: Esc and Back each leave, the keyboard back on the pr
 
 test("3 · a table as a sheet: it says Back to the grid; Esc leaves with the keyboard on the sheet or off it, and Back leaves", async () => {
   await snap("object", table);
-  const opener = page.locator(`.obj-slot[data-obj-id="${table}"] [data-table-sheet]`);
+  const pill = await selectCard(page.locator(`.obj-slot[data-obj-id="${table}"]`));
+  const opener = pill.locator("[data-table-sheet]");
   const sheet = page.locator(`.sheet-page[data-sheet="${table}"]`);
   for (const leave of ["Esc on the sheet", "Esc off it", "Back"] as const) {
     const before = await here();
-    await opener.click({ force: true });
+    await opener.click();
     await expect(sheet).toBeVisible();
     await expect(sheet.locator("[data-way-back]")).toHaveText(/Back to the grid/);
     if (leave === "Esc on the sheet") {
@@ -163,7 +164,7 @@ test("3 · a table as a sheet: it says Back to the grid; Esc leaves with the key
     expect(near(await camera(), before.cam), `a sheet left by ${leave}: the camera is where it was`).toBe(true);
   }
   // a cell being written lets go first: the first Esc ends the writing, the sheet stays
-  await opener.click({ force: true });
+  await opener.click();
   await sheet.locator(".sheet-scroll").focus();
   await page.keyboard.press("Enter");
   await page.keyboard.type("Ri");
@@ -220,7 +221,8 @@ test("5 · by day: the same pill on the sheet, the neuron view and a note", asyn
   await day.screenshot({ path: `${SHOTS}/05_neuron-view-day.png` });
   await day.keyboard.press("Escape");
   await expect(day.locator(".neuron [data-neuron-stage]")).toHaveCount(0, { timeout: 3000 });
-  await day.locator(`.obj-slot[data-obj-id="${table}"] [data-table-sheet]`).click({ force: true });
+  const pill = await selectCard(day.locator(`.obj-slot[data-obj-id="${table}"]`));
+  await pill.locator("[data-table-sheet]").click();
   await expect(day.locator("[data-way-back]")).toBeVisible();
   await settle(day, 500);
   await day.screenshot({ path: `${SHOTS}/06_sheet-day.png` });

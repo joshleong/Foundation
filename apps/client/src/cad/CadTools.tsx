@@ -155,6 +155,7 @@ export function CadLine({ card, facts, paper, children }: { card: string; facts?
         {CAD_LOOKS.map((l) => (
           <button key={l.id} type="button" role="radio" aria-checked={look === l.id} aria-label={l.label} data-tip={l.tip} data-cad-look={l.id} onClick={() => setCadLook(card, l.id)}>
             <LookGlyph look={l.id} />
+            <b>{l.label}</b>
           </button>
         ))}
       </span>

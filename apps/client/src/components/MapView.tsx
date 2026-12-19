@@ -1,12 +1,12 @@
 import { memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { motion } from "motion/react";
 import { ChannelNubs } from "./ChannelNubs";
-import { CardBar, CardButton, CardDock, CardRemove, CardTray, isCardControl } from "./CardChrome";
+import { CardBar, CardButton, CardMore, CardPill, CardRestore, CardTray, isCardControl } from "./CardChrome";
+import { openCardMore } from "./cardMenu";
 import maplibregl from "maplibre-gl";
 import "maplibre-gl/dist/maplibre-gl.css";
 import { workbook } from "../engine/workbook";
 import { parsePlaceRaw, readPlaces, type MapPlace, type VizSlot } from "@foundation/protocol";
-import { getUi } from "../state/ui";
 import { LOOKUP_SOURCE, LOOKUP_UNAVAILABLE, lookUpAddress, lookupAvailable } from "./geocode";
 import { PlaceGlyph } from "./TableView";
 import {
@@ -17,10 +17,10 @@ import {
   updateMapPlace,
   liveObjPos,
   moveMap,
-  removeMap,
   resizeMap,
   setActiveObject,
   setObjectFloat,
+  setObjectFolded,
   toggleMapPitch,
 } from "../state/store";
 import { parsePairs, tableOptionsSlice, useStoreSlice } from "../state/slices";
@@ -159,6 +159,10 @@ export const MapView = memo(function MapView({ map: meta, framePos, isActive, ge
   const markersRef = useRef<maplibregl.Marker[]>([]);
   const lastFitKey = useRef("");
   const [pointCount, setPointCount] = useState(0);
+  const ui = useUi();
+  const canWrite = ui.role !== "viewer";
+  const fullscreen = useFullscreenCard() === meta.id;
+  const folded = !!meta.folded && !fullscreen;
 
   // ----- drag by header (same spring physics as tables) -----
   const pos = useMemo(
@@ -191,30 +195,31 @@ export const MapView = memo(function MapView({ map: meta, framePos, isActive, ge
       if (e.button !== 0) return;
       if (isCardControl(e.target)) return;
       e.stopPropagation();
+      if (!canWrite || fullscreen) return;
       const d = dragRef.current;
-      // in an organized section it stays in the flow while carried (lib/flowCarry.ts); anywhere else grabbing undocks it
-      d.fromFlow = carriesInFlow(meta.id);
-      if (!meta.float && !d.fromFlow) setObjectFloat(meta.id, true);
-      if (!d.fromFlow) liftToFront(meta.id);
       d.active = true;
       d.moved = false;
       d.startX = e.clientX;
       d.startY = e.clientY;
       d.origX = pos.x.goal;
       d.origY = pos.y.goal;
-      rootRef.current?.classList.add("dragging");
       try {
         (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
       } catch { /* synthetic */ }
     },
-    [pos, meta.id, meta.float],
+    [pos, canWrite, fullscreen],
   );
   const onHeaderPointerMove = useCallback(
     (e: React.PointerEvent) => {
       const d = dragRef.current;
       if (!d.active) return;
-      if (!d.moved && Math.hypot(e.clientX - d.startX, e.clientY - d.startY) >= 4) {
+      if (!d.moved) {
+        if (Math.hypot(e.clientX - d.startX, e.clientY - d.startY) < 4) return;
         d.moved = true;
+        rootRef.current?.classList.add("dragging");
+        d.fromFlow = carriesInFlow(meta.id);
+        if (!meta.float && !d.fromFlow) setObjectFloat(meta.id, true);
+        if (!d.fromFlow) liftToFront(meta.id);
         // off a side of a Flow section it is a card of the flow again, carried from where it stood
         const off = leaveSide(meta.id);
         if (off) {
@@ -234,12 +239,13 @@ export const MapView = memo(function MapView({ map: meta, framePos, isActive, ge
       if (d.fromFlow && d.moved) flowHover(meta.id, nx, ny, pointerIn(rootRef.current, e.clientX, e.clientY));
       pos.to(nx, ny);
     },
-    [pos, getScale, meta.id],
+    [pos, getScale, meta.id, meta.float],
   );
   const onHeaderPointerUp = useCallback((e: React.PointerEvent) => {
     const d = dragRef.current;
     if (!d.active) return;
     d.active = false;
+    if (!d.moved) return;
     rootRef.current?.classList.remove("dragging");
     const carry = d.carry;
     d.carry = null;
@@ -261,7 +267,9 @@ export const MapView = memo(function MapView({ map: meta, framePos, isActive, ge
   const resizeRef = useRef({ active: false, startX: 0, startY: 0, origW: 0, origH: 0 });
   const onResizeDown = useCallback(
     (e: React.PointerEvent) => {
+      if (e.button !== 0) return;
       e.stopPropagation();
+      rootRef.current?.classList.add("is-resizing");
       setResizing(meta.id);
       const d = resizeRef.current;
       d.active = true;
@@ -273,7 +281,7 @@ export const MapView = memo(function MapView({ map: meta, framePos, isActive, ge
         (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
       } catch { /* synthetic */ }
     },
-    [meta.w, meta.h],
+    [meta.id, meta.w, meta.h],
   );
   const onResizeMove = useCallback(
     (e: React.PointerEvent) => {
@@ -289,7 +297,9 @@ export const MapView = memo(function MapView({ map: meta, framePos, isActive, ge
     [meta.id, getScale],
   );
   const onResizeUp = useCallback(() => {
+    if (!resizeRef.current.active) return;
     resizeRef.current.active = false;
+    rootRef.current?.classList.remove("is-resizing");
     setResizing(null);
   }, []);
 
@@ -331,14 +341,19 @@ export const MapView = memo(function MapView({ map: meta, framePos, isActive, ge
   // ----- its own places (protocol MapPlace), and the drawer that lists them -----
   const places = useMemo(() => readPlaces(meta.places), [meta.places]);
   const [picked, setPicked] = useState<string | null>(null);
-  const [drawer, setDrawer] = useState(false);
+  const [tools, setTools] = useState<"closed" | "search" | "list">("closed");
+  const toolsOut = fullscreen || (isActive && !folded && tools !== "closed");
+  const drawer = toolsOut && tools === "list";
   const focusNext = useRef<string | null>(null);
   const placeMarkers = useRef<maplibregl.Marker[]>([]);
-  const canWrite = getUi().role !== "viewer";
   const pick = useCallback((id: string | null) => {
     setPicked(id);
-    if (id) setDrawer(true);
+    if (id) setTools("list");
   }, []);
+  const closeList = () => {
+    setTools("search");
+    setPicked(null);
+  };
 
   /** frame every pin on it: its own places and the connected table's */
   const frame = useCallback(
@@ -443,8 +458,6 @@ export const MapView = memo(function MapView({ map: meta, framePos, isActive, ge
   }, []);
 
   // ----- in use: only when asked (⌘/Ctrl-click, or full screen), never by zooming close (lib/cardUse.ts) -----
-  const ui = useUi();
-  const fullscreen = useFullscreenCard() === meta.id;
   const engaged = ui.engaged === meta.id || fullscreen;
   void zoomSpring;
 
@@ -460,14 +473,15 @@ export const MapView = memo(function MapView({ map: meta, framePos, isActive, ge
   const tables = useMemo(() => parsePairs(tableOptions).map(([id, name]) => ({ id, name })), [tableOptions]);
 
   return (
-    <div ref={rootRef} className="map-anchor" style={{ width: meta.w }}>
+    <div ref={rootRef} className={"map-anchor" + (folded ? " is-folded" : "")} style={{ width: meta.w }}>
       <motion.div
         className={"map-card fs-able" + (isActive ? " ctx-active" : "")}
         style={{ width: meta.w }}
         initial={{ scale: 0.55, opacity: 0, y: 60, rotate: 1.5 }}
         animate={{ scale: 1, opacity: 1, y: 0, rotate: 0 }}
         transition={{ type: "spring", stiffness: 230, damping: 19, mass: 1.05 }}
-        onPointerDown={() => setActiveObject(meta.id)}
+        onPointerDownCapture={() => setActiveObject(meta.id)}
+        onFocus={() => setActiveObject(meta.id)}
       >
         <ChannelNubs id={meta.id} />
         {fullscreen && <FullscreenBar id={meta.id} title={meta.name} />}
@@ -478,6 +492,7 @@ export const MapView = memo(function MapView({ map: meta, framePos, isActive, ge
               <div className="table-name map-title">{meta.name}</div>
               <select
                 className="map-bind"
+                disabled={!canWrite}
                 value={meta.sourceTableId ?? ""}
                 onChange={(e) => bindMap(meta.id, e.target.value || null)}
                 onPointerDown={(e) => e.stopPropagation()}
@@ -505,21 +520,30 @@ export const MapView = memo(function MapView({ map: meta, framePos, isActive, ge
           onPointerMove={onHeaderPointerMove}
           onPointerUp={onHeaderPointerUp}
           onPointerCancel={onHeaderPointerUp}
-        >
-          <CardDock floating={meta.float} onClick={() => setObjectFloat(meta.id, !meta.float)} />
-          <FullscreenButton id={meta.id} />
-          <CardButton
-            className={"map-3d" + (meta.pitched ? " on" : "")}
-            label="Tilt into 3D"
-            aria-pressed={meta.pitched}
-            onClick={() => toggleMapPitch(meta.id)}
-          >
-            3D
-          </CardButton>
-          <CardRemove label="Delete map" onClick={() => removeMap(meta.id)} />
-        </CardBar>
+        />
+        {!fullscreen && (isActive || folded) && (
+          <CardPill label="Map tools" getScale={getScale}>
+            {folded && canWrite && <CardRestore onClick={() => setObjectFolded(meta.id, false)} />}
+            {!folded && (
+              <CardButton
+                label="Places"
+                tip="Search, frame and list places"
+                aria-expanded={toolsOut}
+                data-map-tools
+                onClick={() => {
+                  setTools(toolsOut ? "closed" : canWrite && lookupAvailable ? "search" : "list");
+                  setPicked(null);
+                }}
+              >
+                <PlaceGlyph />
+              </CardButton>
+            )}
+            <FullscreenButton id={meta.id} />
+            <CardMore onClick={(e) => openCardMore(meta.id, e.currentTarget)} />
+          </CardPill>
+        )}
 
-        <div className="map-body-wrap" style={{ height: meta.h }}>
+        <div className="map-body-wrap" hidden={folded} style={{ height: meta.h }}>
           <div ref={bodyRef} className="map-body" />
           {drawer && (
             <PlacesDrawer
@@ -531,10 +555,7 @@ export const MapView = memo(function MapView({ map: meta, framePos, isActive, ge
                 pick(p.id);
                 flyTo(p);
               }}
-              onClose={() => {
-                setDrawer(false);
-                setPicked(null);
-              }}
+              onClose={closeList}
               onRemoved={() => setPicked(null)}
             />
           )}
@@ -559,9 +580,7 @@ export const MapView = memo(function MapView({ map: meta, framePos, isActive, ge
           )}
         </div>
 
-        {/* its tray (Card chrome 13): what you do with what it holds, sliding out below while in use */}
-        <CardTray kind="map" className={drawer || query || said ? "is-out" : undefined} onPointerDown={(e) => e.stopPropagation()} data-map-tray>
-          <PlaceGlyph />
+        <CardTray kind="map" className={toolsOut ? "is-out" : undefined} inert={!toolsOut} onPointerDown={(e) => e.stopPropagation()} data-map-tray>
           <input
             className="map-search"
             type="search"
@@ -593,6 +612,16 @@ export const MapView = memo(function MapView({ map: meta, framePos, isActive, ge
             </span>
           )}
           <span className="map-tray-sep" aria-hidden />
+          {canWrite && (
+            <CardButton
+              className={"map-3d" + (meta.pitched ? " on" : "")}
+              label={meta.pitched ? "Return to 2D" : "Tilt into 3D"}
+              aria-pressed={meta.pitched}
+              onClick={() => toggleMapPitch(meta.id)}
+            >
+              3D
+            </CardButton>
+          )}
           <CardButton
             label="Frame every place"
             data-map-frame
@@ -607,21 +636,24 @@ export const MapView = memo(function MapView({ map: meta, framePos, isActive, ge
             label={`Places on this map: ${places.length}`}
             tip="The places on this map"
             data-map-places
-            onClick={() => (drawer ? (setDrawer(false), setPicked(null)) : setDrawer(true))}
+            onClick={() => (drawer ? closeList() : setTools("list"))}
           >
             <ListGlyph /> <span className="map-places-n">{places.length}</span>
           </CardButton>
         </CardTray>
 
-        <i className="rim-glow" aria-hidden />
-        <div
-          className="map-resize"
-          onPointerDown={onResizeDown}
-          onPointerMove={onResizeMove}
-          onPointerUp={onResizeUp}
-          onPointerCancel={onResizeUp}
-          title="Resize map"
-        />
+        {canWrite && !folded && !fullscreen && (
+          <div
+            className="map-resize"
+            role="separator"
+            aria-label={`Resize ${meta.name}`}
+            onPointerDown={onResizeDown}
+            onPointerMove={onResizeMove}
+            onPointerUp={onResizeUp}
+            onPointerCancel={onResizeUp}
+            onLostPointerCapture={onResizeUp}
+          />
+        )}
       </motion.div>
     </div>
   );

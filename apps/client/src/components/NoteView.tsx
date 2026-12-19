@@ -61,25 +61,15 @@ function warmNoteEditor() {
  * text, in place, with a toolbar (RichText.tsx), and it is kept as markdown in
  * the note's shared text.
  *
- * Its card's bar carries two buttons of its own, at the right:
- * - **Markdown** turns the card to its markdown and back: a CodeMirror editor
- *   bound to the same shared text, mounted only while it shows (a board of 180
- *   notes runs no editors). Every keystroke goes out as it's typed, so two
- *   people can write in one note at once, even in one word; you see where the
- *   others are writing (their caret and selection, named), and ⌘Z takes back
- *   only your own typing. Which side shows is this window's, not the board's:
- *   one person can read the markdown while another writes the formatted text.
- *   Esc, ⌘↵ or the button again goes back. A viewer can look, not write.
- * - **Background**, an eye beside full screen, takes the paper from behind the
- *   note, or gives it back (`bare`, kept on the card): the words stand on the
- *   section itself.
- *
- * How large its text is set (`size`) is in the toolbar, with the other
- * formatting.
+ * The pill opens formatting or the full editor. More holds the paper toggle,
+ * page navigation and a Markdown view. CodeMirror mounts on demand and writes
+ * to the same shared text. Each person chooses their own view and can undo
+ * their own changes while everyone sees the shared words.
  */
 export const NoteView = memo(function NoteView({ note, pos, isActive, getScale }: Props) {
   countRender("NoteView");
   const [source, setSource] = useState(false);
+  const [writing, setWriting] = useState(false);
   const carets = useNoteCarets(note.id, note.text);
   const paper = usePaperColor(!note.bare);
   const canWrite = getUi().role !== "viewer";
@@ -104,10 +94,12 @@ export const NoteView = memo(function NoteView({ note, pos, isActive, getScale }
             )
         : undefined;
 
-  // a note's bar is its name, full screen, ⋯ and ✕ (2026-12-10, Josh: "let's keep the header as simple and essential on
-  // notes as possible"): its markdown and its page are in the ⋯ menu, with Neuron view, and Grid or Free float. Its
-  // background is on the bar, an eye beside full screen (2026-12-11, Josh: "should be top level by full-screen")
-  const barMenu = (): MenuItem[] => [
+  const moreItems = (): MenuItem[] => [
+    ...(canWrite ? [{
+      face: <BareGlyph off={!!note.bare} />,
+      label: note.bare ? "Show the background" : "Hide the background",
+      action: () => setNoteBare(note.id, !note.bare),
+    }] : []),
     ...(note.ref && pageRow ? [{ icon: "▤", label: `Open ${pageRow.name}`, action: () => openGrid(note.ref!) }] : []),
     ...(!note.ref
       ? [
@@ -136,16 +128,8 @@ export const NoteView = memo(function NoteView({ note, pos, isActive, getScale }
       onMove={(x, y) => moveNote(note.id, x, y)}
       onResize={(dw, dh) => resizeNote(note.id, note.w + dw, note.h + dh)}
       onRemove={() => removeNote(note.id)}
-      barMenu={barMenu}
-      // its formatting, folded to one button (2026-12-15, Josh: "make that menu collapsible"; lib/formatBar.ts), beside the eye
-      headerExtras={
-        canWrite ? (
-          <>
-            {!source && (!note.ref || !pageReadOnly) && <FormatToggle onOpen={writeIn} />}
-            <BareButton bare={!!note.bare} onClick={() => setNoteBare(note.id, !note.bare)} />
-          </>
-        ) : undefined
-      }
+      moreItems={moreItems}
+      primary={canWrite && !source && (!note.ref || !pageReadOnly) && <FormatToggle hasTarget={writing} onOpen={writeIn} />}
       onRename={rename}
       data={paper ? { "card-paper": paper } : undefined}
       bodyClass="note-body"
@@ -173,13 +157,13 @@ export const NoteView = memo(function NoteView({ note, pos, isActive, getScale }
           ) : (
             <>
               {!pageRow && page?.status === "live" && <div className="note-page-gone">This note page was archived. Its words are kept, read-only.</div>}
-              <RichNote note={note} words={{ text: page?.text ?? "", write: (md) => page?.write(md), readOnly: pageReadOnly }} page={note.ref} />
+              <RichNote note={note} onWritingChange={setWriting} words={{ text: page?.text ?? "", write: (md) => page?.write(md), readOnly: pageReadOnly }} page={note.ref} />
             </>
           )
         ) : source ? (
           <NoteWriter noteId={note.id} text={note.text} readOnly={!canWrite} onDone={() => setSource(false)} />
         ) : (
-          <RichNote note={note} />
+          <RichNote note={note} onWritingChange={setWriting} />
         )}
       </div>
     </ObjectFrame>
@@ -239,7 +223,7 @@ export function BareGlyph({ off }: { off: boolean }) {
   );
 }
 
-/** a card's background, hidden and shown: the same eye on a note's bar and a chat card's */
+/** a card's background, hidden and shown: the same eye as a note's More menu */
 export function BareButton({ bare, onClick, ...data }: { bare: boolean; onClick(): void } & { [k: `data-${string}`]: string | boolean | undefined }) {
   return (
     <button type="button" className={"icon-btn note-bare-btn" + (bare ? " is-on" : "")} aria-pressed={bare} aria-label="No background" data-tip={bare ? "Show the background" : "Hide the background"} data-card-bare onClick={onClick} {...data}>

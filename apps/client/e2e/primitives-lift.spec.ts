@@ -1,14 +1,14 @@
 /**
  * What is picked on the canvas, as Josh asked for it on 2026-12-11: "remove blue stroke selection from primitive
  * outlines. Need to lift primitives a bit when selected, provide some nuanced shadow, and potentially darken grey a
- * bit". A picked card lifts on a soft shade and its carrier goes a step darker; nothing draws a blue line round it. A
- * menu opened on a cell draws no second ring; the table's head is one line; a note's background is an eye beside full
- * screen; a photo's pill has full screen and keeps Neuron view in its More; a section's menu is the size of a table's.
+ * bit". A picked card lifts on a soft shade and nothing draws a blue line round it. A menu opened on a cell draws no
+ * second ring. The table's head is one line. The corner pill keeps full screen beside More, with a note's background
+ * and a photo's Neuron view in that menu. A section's menu is the size of a table's.
  */
 
 import { test, expect, type Page } from "@playwright/test";
 import { mkdirSync } from "node:fs";
-import { CLIENT, person, settle, frame } from "./helpers";
+import { CLIENT, person, settle, frame, noteMenuPick, selectCard } from "./helpers";
 
 const TAG = process.env.SHOT_TAG ?? "after";
 const SHOTS = `../../docs/evidence/2026-12-11_primitives-lift/${TAG}`;
@@ -132,15 +132,16 @@ for (const scheme of ["light", "dark"] as const) {
     await settle(page, 700);
     await lifted(note, ".frame-card");
     await near("04_note-picked", `[data-obj-id="${note}"] .frame-card`, 60);
-    const eye = slot(note).locator("[data-card-bare]");
-    const [e, f] = [(await eye.boundingBox())!, (await slot(note).locator(".fs-open").boundingBox())!];
-    expect(f.x - (e.x + e.width), "the eye is beside full screen").toBeLessThan(12);
-    await eye.click();
-    await expect(eye).toHaveAttribute("aria-pressed", "true");
+    const notePill = await selectCard(slot(note));
+    await expect(notePill.locator("button")).toHaveCount(3);
+    await expect(notePill.locator(".fs-open + [data-card-more]")).toBeVisible();
+    await noteMenuPick(page, slot(note), /Hide the background/);
+    await expect(slot(note).locator(".frame-card")).toHaveClass(/is-bare/);
     await slot(note).locator(".frame-card").click({ position: { x: 60, y: 60 } });
     await settle(page, 700);
-    const bare = await slot(note).locator(".frame-card").evaluate((el) => ({ style: getComputedStyle(el).borderTopStyle, shade: getComputedStyle(el).boxShadow, bar: getComputedStyle(el.querySelector(".rich-bar")!).backgroundColor, head: getComputedStyle(el.querySelector(".frame-header")!).backgroundColor }));
-    expect(bare).toEqual({ style: "dashed", shade: "none", bar: "rgba(0, 0, 0, 0)", head: "rgba(0, 0, 0, 0)" });
+    await expect(slot(note).locator(".rich-bar")).toBeVisible();
+    const bare = await slot(note).locator(".frame-card").evaluate((el) => ({ style: getComputedStyle(el).borderTopStyle, shade: getComputedStyle(el).boxShadow, face: getComputedStyle(el).backgroundColor, head: getComputedStyle(el.querySelector(".frame-header")!).backgroundColor }));
+    expect(bare).toEqual({ style: "dashed", shade: "none", face: "rgba(0, 0, 0, 0)", head: "rgba(0, 0, 0, 0)" });
     await near("05_note-see-through", `[data-obj-id="${note}"] .frame-card`, 60);
     await page.keyboard.press("Escape");
 
@@ -154,9 +155,10 @@ for (const scheme of ["light", "dark"] as const) {
     }
     await frame(page, "all");
     const [first, ...rest] = await pics();
+    await selectCard(slot(rest[0].id));
     await slot(first.id).locator(".frame-card").hover();
-    await settle(page, 500);
-    const pill = slot(first.id).locator(".frame-header");
+    await expect(slot(first.id).locator(".card-pill"), "hover leaves tools on the selection").toBeHidden();
+    const pill = await selectCard(slot(first.id));
     await expect(pill.locator(".fs-open")).toBeVisible();
     await expect(pill.locator(".neuron-btn")).toBeHidden();
     for (const r of rest) {
@@ -171,13 +173,13 @@ for (const scheme of ["light", "dark"] as const) {
     }
     await expect.poll(async () => (await pics()).length).toBe(1);
     await snapTo(page, first.id);
-    await slot(first.id).locator(".frame-card").hover();
-    await slot(first.id).locator(".media-more").click();
+    await selectCard(slot(first.id));
+    await pill.locator(".media-more").click();
     await settle(page, 500);
     await expect(page.locator(".context-menu").getByRole("button", { name: /Neuron view/ })).toBeVisible();
     await shot("06_pile-more");
     await page.keyboard.press("Escape");
-    await slot(first.id).locator(".fs-open").click();
+    await pill.locator(".fs-open").click();
     await settle(page, 900);
     await expect(page.locator(".image-view-thumb")).toHaveCount(3);
     await page.keyboard.press("ArrowRight");

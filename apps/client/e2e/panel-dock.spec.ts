@@ -5,7 +5,7 @@
  *    and sheets, by section; a note opens from there.
  *  - In ChatForm the side menu is a rail of icons; un-collapsed it is the menu, and it folds back.
  *  - A note's name is changed by a double-click on it in its bar.
- *  - A note without its paper has a bar without paper: clear and outlined, each thing on it lit under the pointer.
+ *  - A bare note keeps its title transparent and shows tools on selection.
  *  - ⌘C with the caret in a note (nothing selected) copies the note's card and ⌘V pastes it; the card's menu has
  *    Copy, Cut and Paste.
  *  - Words copied out of one note keep their formatting in another; with Shift they arrive plain.
@@ -16,7 +16,7 @@
  */
 
 import { test, expect, type BrowserContext, type Page } from "@playwright/test";
-import { CLIENT, frame, settle, waitLive } from "./helpers";
+import { CLIENT, frame, selectCard, settle, waitLive } from "./helpers";
 
 const SHOTS = "../../docs/evidence/2026-12-04_side-menu-notes-dock";
 const MOD = process.platform === "darwin" ? "Meta" : "Control";
@@ -27,14 +27,7 @@ interface Store {
     sections: Record<string, { id: string; name: string }>;
   };
 }
-/** a note's bar comes with its selection, not the pointer (2026-12-09, App.css "A note's chrome comes with its selection"): a press on the card picks it */
-const pick = async (p: Page, id: string) => {
-  const slot = p.locator(`.obj-slot[data-obj-id="${id}"]`);
-  await slot.locator(".frame-card").first().click({ position: { x: 24, y: 24 } });
-  await expect(slot.locator(".frame-header")).toBeVisible();
-  // the bar unfolds upward out of the card: it takes the pointer once it has
-  await settle(p, 500);
-};
+const pick = (p: Page, id: string) => selectCard(p.locator(`.obj-slot[data-obj-id="${id}"]`));
 const notes = (p: Page) => p.evaluate(() => Object.values((window as unknown as { __foundation: Store }).__foundation.getState().notes).map((n) => ({ id: n.id, name: n.name, sectionId: n.sectionId, float: n.float, side: n.side ?? null, bare: !!n.bare })));
 
 let ctx: BrowserContext;
@@ -125,26 +118,21 @@ test("a note's name is changed by a double-click on its bar", async () => {
   await expect(anchor.locator(".frame-title")).toHaveText("Tolerances");
 });
 
-test("a note without its paper has a clear, outlined bar; what's on it lights under the pointer", async () => {
+test("a bare note shows its title and pill on selection and responds to hovering a button", async () => {
   const anchor = ada.locator(`.obj-slot[data-obj-id="${ids.bare}"] .frame-anchor`);
-  // rolled over, a note is only itself (2026-12-09): its bar is out once it is picked
   await anchor.locator(".note-rendered").hover();
   const header = anchor.locator(".frame-header");
-  await expect(header).toBeHidden();
-  await pick(ada, ids.bare);
-  await expect(header).toBeVisible();
-  await settle(ada, 400);
-  const look = await header.evaluate((el) => {
-    const cs = getComputedStyle(el);
-    return { bg: cs.backgroundColor, border: cs.borderTopStyle };
-  });
-  expect(look.bg).toBe("rgba(0, 0, 0, 0)");
-  expect(look.border).toBe("dashed");
+  await expect(header).toHaveCSS("opacity", "0");
+  await expect(anchor.locator(".card-pill")).toBeHidden();
+  const pill = await pick(ada, ids.bare);
+  await expect(header).toHaveCSS("opacity", "1");
+  await expect(header).toHaveCSS("background-color", "rgba(0, 0, 0, 0)");
+  await expect(anchor.locator(".note-card")).toHaveCSS("border-top-style", "dashed");
   await ada.screenshot({ path: `${SHOTS}/03_bare-note-bar-night.png` });
-  const btn = header.locator("[data-card-more]");
-  expect(await btn.evaluate((el) => getComputedStyle(el).backgroundColor)).toBe("rgba(0, 0, 0, 0)");
+  const btn = pill.locator("[data-card-more]");
+  await expect(btn).toHaveCSS("background-color", "rgba(0, 0, 0, 0)");
   await btn.hover();
-  expect(await btn.evaluate((el) => getComputedStyle(el).backgroundColor)).not.toBe("rgba(0, 0, 0, 0)");
+  await expect(btn).not.toHaveCSS("background-color", "rgba(0, 0, 0, 0)");
   await ada.screenshot({ path: `${SHOTS}/04_bare-note-bar-button-hover-night.png` });
 });
 

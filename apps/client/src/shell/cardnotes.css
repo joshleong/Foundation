@@ -20,6 +20,12 @@
   bottom: var(--space-2);
 }
 
+/* Leave the tool row and the corner handle clear while a card is selected. */
+:is(.frame-card, .table-card, .map-card):has(> .card-pill) .cn {
+  top: auto;
+  bottom: calc(var(--space-6) * var(--tools-scale, 1));
+}
+
 /* the pill */
 .cn-pill {
   position: relative;
