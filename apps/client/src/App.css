@@ -99,29 +99,14 @@ body.resizing-v {
 
 /* ============ sections — cells of the outer Grid ============ */
 
-/* Mask dots below the channels (−1), then quiet the wires with translucent paper.
-   Both layers use the same tone so lifting a section into its own stacking
-   context, where ::before paints above the face, keeps its paper unchanged. */
-.section-card:not(.expanded)::before {
-  content: "";
-  position: absolute;
-  inset: 0;
-  border-radius: inherit;
-  background: var(--section-paper);
-  pointer-events: none;
-  z-index: -2;
-}
+/* Keep the camera's dots continuous and the wires beneath the cards. A backdrop filter
+   here would erase the tiny dots and give each section its own stacking context. */
 .section-card {
   position: absolute;
-  --section-paper: color-mix(in srgb, var(--color-raise) 72%, var(--color-void));
-  background: color-mix(in srgb, var(--section-paper) 72%, transparent);
-  /* a section's line is the face's hairline (2026-12-08, Josh: "make the section lines a little more subtle and
-     clean"), and its one soft shadow. --sec-rim is its carrier's rim (below, with its head) */
-  border: 1px solid var(--face-line);
+  background: var(--glass-fill-quiet);
+  border: var(--ring-w) solid var(--face-line);
   border-radius: var(--radius-pane);
-  box-shadow:
-    0 0 0 var(--sec-rim, 0px) var(--carrier),
-    0 10px 30px color-mix(in srgb, var(--color-frost) 5%, transparent);
+  box-shadow: 0 0 0 var(--sec-rim, 0px) var(--carrier);
   /* Fade the soft shadow separately so a section never repaints its contents to lift. */
   transition:
     left 0.5s var(--ease-settle),
@@ -1211,26 +1196,12 @@ body.is-connecting .sec-face-tools,
   border-color: var(--select);
 }
 
-.gutter-line {
-  background: var(--face-line);
-}
-
-.gutter-col .gutter-line {
-  width: 1px;
-  height: 100%;
-}
-
-.gutter-row .gutter-line {
-  height: 1px;
-  width: 100%;
-}
-
 /* The line a resize moves (2026-12-04, Josh: "highlighting the whole section line that gets affected";
    2026-12-07: "a thinner blue line … very light and possibly dashed when showing over a section that is
    inbetween it, and it should be contiguous"). One hairline from the boundary's first track to its last,
    1.5 px on the screen at any zoom, over the sections and their cards: solid in the road between sections,
-   lighter and dashed across a section that spans it. It is the only thing that lights (the stretch's own
-   line stays at rest under it); lines picked to move together are the same hairline in the selection colour,
+   lighter and dashed across a section that spans it. It is the only thing that lights.
+   Lines picked to move together are the same hairline in the selection colour,
    with a soft edge (components/GridGutters.tsx) */
 .gutter-trace {
   position: absolute;
@@ -1274,7 +1245,7 @@ body.is-connecting .sec-face-tools,
   position: absolute;
   left: 0;
   top: 0;
-  border: 1.5px solid color-mix(in srgb, var(--color-frost) 14%, transparent);
+  border: var(--ring-w) solid var(--face-line);
   border-radius: var(--radius-pane);
   pointer-events: none;
   z-index: 0;
@@ -1283,20 +1254,19 @@ body.is-connecting .sec-face-tools,
 .grid-line-v,
 .grid-line-h {
   position: absolute;
+  background: var(--face-line);
   pointer-events: none;
   z-index: 0;
 }
 
 .grid-line-v {
   top: 0;
-  width: 0;
-  border-left: 1.5px dashed color-mix(in srgb, var(--color-frost) 10%, transparent);
+  width: var(--ring-w);
 }
 
 .grid-line-h {
   left: 0;
-  height: 0;
-  border-top: 1.5px dashed color-mix(in srgb, var(--color-frost) 10%, transparent);
+  height: var(--ring-w);
 }
 
 .track-label {

@@ -1,11 +1,11 @@
 /* Printed cards. The card's existing face, rim and controls carry the dye.
    Keep the room's palette for the source editor, data colours and status labels. */
-:is(.frame-anchor, .table-anchor)[data-card-paper="blue"] {
+:is(.frame-anchor, .table-anchor, .meeting-lobby)[data-card-paper="blue"] {
   --card-face: var(--cad-blue);
   --card-print: var(--card-on-blue);
   --card-secondary: color-mix(in srgb, var(--card-print) 82%, var(--card-face));
 }
-:is(.frame-anchor, .table-anchor)[data-card-paper="yellow"] {
+:is(.frame-anchor, .table-anchor, .meeting-lobby)[data-card-paper="yellow"] {
   --card-face: var(--cad-yellow);
   --card-print: var(--card-on-yellow);
   --card-secondary: color-mix(in srgb, var(--card-print) 95%, var(--card-face));

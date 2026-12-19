@@ -160,7 +160,6 @@ test("component CSS never transitions background or color (they lag the night fa
 const EDGE_LINES: Array<{ file: string; selector: string; why: string }> = [
   { file: "timeline/timeline.css", selector: ".tl-playhead", why: "the timeline's playhead: a line through time, not a card" },
   { file: "panels/review.css", selector: ".review-playhead", why: "a film's playhead: a line through time, not a card" },
-  { file: "App.css", selector: ".grid-line-v", why: "the grid's own dashed column line, not a card" },
   { file: "App.css", selector: ".flow-edge", why: "a dashed wire between flow nodes, not a card" },
   { file: "App.css", selector: ".rich-kind-label.is-quote", why: "a quote's mark in the style picker: the typographic quote bar" },
   { file: "App.css", selector: ".note-rendered blockquote", why: "a quoted passage in a note's words: the typographic quote bar" },

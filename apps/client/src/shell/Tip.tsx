@@ -6,7 +6,9 @@ export function placeTip(el: HTMLElement, target: HTMLElement) {
   const w = el.offsetWidth;
   const h = el.offsetHeight;
   const below = r.bottom + 8;
-  const top = below + h > window.innerHeight - 8 ? r.top - h - 8 : below;
+  const above = r.top - h - 8;
+  const preferAbove = above >= 8 && target.closest("[data-tip-above]");
+  const top = preferAbove || below + h > window.innerHeight - 8 ? above : below;
   const left = Math.min(window.innerWidth - w - 8, r.left + r.width / 2 - w / 2);
   el.style.left = `${Math.round(Math.max(8, left))}px`;
   el.style.top = `${Math.round(Math.max(8, top))}px`;

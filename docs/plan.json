@@ -157,6 +157,16 @@
       "issue": 404
     },
     {
+      "id": "section-glass-huddle-line",
+      "title": "The grid shows through sections and Huddle guests stand together above the controls",
+      "kind": "plan",
+      "milestone": "polish",
+      "area": "design",
+      "status": "review",
+      "body": "Show the grid faintly through a section with one clean resting boundary. Line up Huddle portraits along the meeting bar and crop them at the torso. Put each name and plus in a small pill above the portrait. Give people distinct illustrated profiles. Align the title and search on the left, with options in the upper right. Blend a solarpunk coast into the card paper in daylight and moonlight. Check the section edges through zoom, the narrow and wide layouts, invitations and device controls in both themes.",
+      "issue": 403
+    },
+    {
       "id": "development-checkout",
       "title": "Continue work from a fresh copy of main",
       "kind": "plan",

@@ -8,14 +8,15 @@ import { useMeetingCouncil } from "./useMeetingCouncil";
 import { agentActivity } from "./meetingActivity";
 import { usePanel } from "../state/store";
 import { workSection } from "./meetingCouncil";
-import { useEffect, useId, useRef, useState } from "react";
-import { InviteButtons, useInvite, type TrayInvite } from "../shell/HuddleTray";
+import { useEffect, useId, useLayoutEffect, useRef, useState } from "react";
+import { InviteButtons, InviteLabel, useInvite, type TrayInvite } from "../shell/HuddleTray";
+import { usePaperColor } from "../lib/cardPaper";
 import { FLOWFORM } from "../backend/line";
 import { inDesktopApp } from "../backend/native";
 import { speechHint, TranscriptionControl, useWhisper } from "./MeetingTranscription";
 import type { DeviceChoiceOnJoin, HuddleRoom, RoomView } from "../lib/huddle";
 import { MeetingDock } from "./MeetingStack";
-import { IconLock, IconPlus } from "../chat/Icons";
+import { IconClose, IconDownload, IconLock, IconSearch } from "../chat/Icons";
 import { DeviceChip } from "./DeviceChip";
 import { MeetingGlyph } from "./MeetingGlyph";
 import { canRelay } from "../lib/meetingRelay";
@@ -26,7 +27,9 @@ export function DesktopDownload() {
   const { platform, maxTouchPoints } = navigator;
   if (!/^Win/.test(platform) && !(/^Mac/.test(platform) && maxTouchPoints < 2)) return null;
   return <a className="meeting-download" href="https://github.com/joshleong/Foundation/releases/latest" target="_blank" rel="noopener noreferrer"
-    data-tip="Foundation for Windows and Apple silicon Macs · Opens in a new tab">Get the desktop app</a>;
+    aria-label="Get the desktop app" data-tip="Get the desktop app · Windows and Apple silicon Macs · Opens in a new tab">
+    <IconDownload /><span>Get the desktop app</span>
+  </a>;
 }
 
 // Querying the browser's permission state never opens a device or prompts the user.
@@ -72,17 +75,49 @@ function Suggestions({ board, portal, start, liveOnly }: Place & { start?: (agen
   const choices = start && section ? [...council, ...helpers] : [];
   const faces = meetingSeats(roster, choices.map(h => h.name));
   const agents = choices.map(h => ({ ...h, face: faces[h.name] }));
-  return <InviteGrid invite={invite && typeof invite !== "string" ? invite : undefined} agents={agents} start={start} local={liveOnly} />;
+  return <InviteLine invite={invite && typeof invite !== "string" ? invite : undefined} agents={agents} start={start} local={liveOnly} />;
 }
 
-function InviteGrid({ invite, agents, start, local }: { invite?: TrayInvite; agents: Agent[]; start?: (agent: QuickAgent) => void; local?: boolean }) {
+function InviteLine({ invite, agents, start, local }: { invite?: TrayInvite; agents: Agent[]; start?: (agent: QuickAgent) => void; local?: boolean }) {
   const effect = local ? "Starts the local model on this computer. Your requests can add cards here." :
     "Requests can edit this Grid and use configured model credits.";
   const [expanded, expand] = useState(false);
+  const [query, setQuery] = useState("");
+  const search = useRef<HTMLInputElement>(null);
+  const term = query.trim().toLocaleLowerCase();
+  const matches = ({ name }: { name: string }) => name.toLocaleLowerCase().includes(term);
   const people = invite?.rows ?? [];
   const total = people.length + agents.length;
-  const count = expanded ? people.length : Math.min(people.length, Math.max(3, 6 - agents.length));
-  const visibleAgents = expanded ? agents : agents.slice(0, 6 - count);
+  const preview = Math.min(people.length, Math.max(3, 6 - agents.length));
+  const visiblePeople = term ? people.filter(matches) : expanded ? people : people.slice(0, preview);
+  const visibleAgents = term ? agents.filter(matches) : expanded ? agents : agents.slice(0, 6 - preview);
+  const count = visiblePeople.length + visibleAgents.length;
+  const line = useRef<HTMLDivElement>(null);
+  const [edge, setEdge] = useState<"start" | "middle" | "end" | null>(null);
+  useLayoutEffect(() => {
+    const row = line.current;
+    if (!row) return;
+    const measure = () => {
+      const max = row.scrollWidth - row.clientWidth;
+      setEdge(max <= 1 ? null : row.scrollLeft < 1 ? "start" : row.scrollLeft >= max - 1 ? "end" : "middle");
+    };
+    const observer = new ResizeObserver(measure);
+    observer.observe(row);
+    row.addEventListener("scroll", measure);
+    measure();
+    return () => { observer.disconnect(); row.removeEventListener("scroll", measure); };
+  }, [count]);
+  useLayoutEffect(() => {
+    const row = line.current;
+    if (!row) return;
+    const firstNew = people.length > preview ? preview : 6;
+    const seat = row.children[firstNew] as HTMLElement | undefined;
+    row.scrollLeft = expanded && !term && seat ? seat.offsetLeft : 0;
+  }, [expanded, term]);
+  function page(direction: number) {
+    const row = line.current;
+    if (row) row.scrollBy({ left: direction * row.clientWidth });
+  }
   const [fallback, setFallback] = useState<RosterCharacter[]>([]);
   const needsFaces = agents.some(a => !a.face);
   useEffect(() => {
@@ -92,25 +127,38 @@ function InviteGrid({ invite, agents, start, local }: { invite?: TrayInvite; age
   if (!total) return null;
   return <div className="meeting-suggestions">
     <div className="meeting-suggestions-title">
-      <span>{agents.length ? people.length ? "People and agents" : "Agents" : "Invite via ChatForm"}</span>
-      {total > 6 && <button type="button" className="huddle-link" aria-expanded={expanded}
+      <div className="meeting-invite-search">
+        <IconSearch />
+        <input ref={search} type="text" aria-label="Find a suggestion" placeholder="Find by name"
+          value={query} onChange={e => setQuery(e.target.value)}
+          onKeyDown={e => {
+            if (e.key === "Escape" && query) { e.stopPropagation(); setQuery(""); }
+          }} />
+        {query && <button type="button" aria-label="Clear search" onClick={() => { setQuery(""); search.current?.focus(); }}><IconClose /></button>}
+      </div>
+      {!term && total > 6 && <button type="button" className="huddle-link" aria-expanded={expanded}
         onClick={() => expand(!expanded)}>{expanded ? "Show fewer" : "Show all " + total}</button>}
+      {edge && <>
+        <button type="button" className="meeting-line-arrow" aria-label="Previous suggestions" disabled={edge === "start"} onClick={() => page(-1)}><MeetingGlyph name="next" /></button>
+        <button type="button" className="meeting-line-arrow" aria-label="Next suggestions" disabled={edge === "end"} onClick={() => page(1)}><MeetingGlyph name="next" /></button>
+      </>}
     </div>
-    <div className="meeting-people" aria-label="Suggested people" role="group">
-      {invite && <InviteButtons invite={{ ...invite, rows: people.slice(0, count) }} seats />}
+    {!count && <p role="status" className="meeting-no-match">No matching suggestions</p>}
+    <div className="meeting-people" ref={line} aria-label="Suggested people" role="group" data-tip-above>
+      {invite && <InviteButtons invite={{ ...invite, rows: visiblePeople }} seats />}
       {visibleAgents.map(({ council, name, detail, face, active, action, home }) =>
         <button className="meeting-seat is-agent" type="button" key={JSON.stringify([council?.place, council?.seatId, name])} data-meeting-suggestion={name}
           aria-label={"Start muted to invite " + name}
           data-active={active || undefined} aria-description={[detail, action].filter(Boolean).join(" · ")}
-          data-tip={"Add " + name + " · " + (home || detail) + " · Join with mic and camera off" + (council ? " · " + effect : "")}
+          data-tip={"Add " + name + " · " + detail + " · Join with mic and camera off" + (council ? " · " + effect : "")}
           onClick={() => start?.({ name, council })}>
-          <span className="meeting-seat-image">
-            {action && <span key={action} className="meeting-work-echo" aria-hidden>{action}</span>}
-            <span className="meeting-figure"><CouncilSilhouette character={face ?? spares[name]} /></span>
-            <span className="huddle-tray-badge" aria-hidden><IconPlus /></span>
+          <span className="meeting-seat-detail">
+            {action ? <span className="meeting-work-echo">{action}</span> : home || detail}
           </span>
-          <span className="meeting-seat-name">{name}</span>
-          <span className="meeting-seat-detail">{detail}</span>
+          <InviteLabel name={name} />
+          <span className="meeting-seat-image">
+            <span className="meeting-figure"><CouncilSilhouette character={face ?? spares[name]} /></span>
+          </span>
         </button>)}
     </div>
   </div>;
@@ -130,23 +178,19 @@ export function MeetingLobby({ previous, council, start, place, invite, name, me
   privateRoom?: boolean;
   invitation?: React.ReactNode;
 }) {
-  return <div className="meeting-lobby wheel-own">
-    <div className="meeting-lobby-content">
+  const paper = usePaperColor(true);
+  return <div className="meeting-lobby wheel-own" data-card-paper={paper}>
+    <div className="meeting-lobby-head">
       <div className="meeting-identity">
-        <Portrait name={me} size={40} />
-        <div>
-          <strong className="meeting-title">{name}</strong>
-          <p>Joining as {me}</p>
-          {invitation}
-        </div>
+        <Portrait name={me} size={28} />
+        <p>Joining as <strong>{me}</strong></p>
       </div>
-      {!privateRoom && (invite ? <InviteGrid invite={invite} agents={[{ name: "Wren", detail: "Working on this Grid", active: true, action: "Reading the Grid" }, ...helpers]} /> :
-        place && <Suggestions {...place} start={start} liveOnly={liveOnly} />)}
       <div className="meeting-quick" role="group" aria-label="Huddle options">
-        {council && <button className="f-pill is-agent" onClick={council} data-tip={liveOnly ?
-          "Start with mic and camera off, then choose agents" : "Set up an agent review"}>
-          <MeetingGlyph name="review" />{liveOnly ? "Start with agents" : "Set up review"}</button>}
-        {previous && <button className="f-pill" onClick={previous}><MeetingGlyph name="clock" />Previous huddles</button>}
+        {council && <button className="f-pill is-agent" onClick={council} aria-label={liveOnly ? "Start with agents" : "Set up review"}
+          data-tip={liveOnly ? "Start with agents · Mic and camera off" : "Set up an agent review"}>
+          <MeetingGlyph name="review" /><span>{liveOnly ? "Start with agents" : "Set up review"}</span></button>}
+        {previous && <button className="f-pill" onClick={previous} aria-label="Previous huddles" data-tip="Previous huddles">
+          <MeetingGlyph name="clock" /><span>Previous huddles</span></button>}
         {capture && <label className="meeting-record-choice" data-tip="Section changes, your notes and agent replies stay on this device. Include your own camera, mic and shared screen too.">
           <input type="checkbox" checked={capture.media} onChange={e => capture.change(e.target.checked)} />
           Record my media locally
@@ -154,6 +198,12 @@ export function MeetingLobby({ previous, council, start, place, invite, name, me
         {!sample && <DesktopDownload />}
       </div>
     </div>
+    <div className="meeting-intro">
+      <strong className="meeting-title">{name}</strong>
+      {invitation}
+    </div>
+    {!privateRoom && (invite ? <InviteLine invite={invite} agents={[{ name: "Wren", detail: "Working on this Grid", active: true, action: "Reading the Grid" }, ...helpers]} /> :
+      place && <Suggestions {...place} start={start} liveOnly={liveOnly} />)}
   </div>;
 }
 

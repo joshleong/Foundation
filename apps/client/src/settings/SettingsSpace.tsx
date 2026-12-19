@@ -226,7 +226,7 @@ function GeneralTab({ user }: { user: UserInfo }) {
         </Row>
       </Group>
 
-      <Group title="Cards" note="Paper for notes, tables, checklists, text with a background and CAD on this device. Choose Grey to follow day and night. Individual CAD choices take priority.">
+      <Group title="Cards" note="Paper for Huddle lobbies, notes, tables, checklists, text with a background and CAD on this device. Choose Grey to follow day and night. Individual CAD choices take priority.">
         <CardPaperSetting />
       </Group>
 

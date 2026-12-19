@@ -5172,6 +5172,7 @@ body.is-connecting .port-in.is-snap {
 
 /* Still views of the grid at 100%: same spacing and dot size as gl/background.ts. */
 .floor-demo,
+.section-lines-demo,
 .crew-demo-board {
   background: radial-gradient(circle, var(--color-line) 0.45px, transparent 1.05px) 0 0 / 28px 28px var(--color-void);
 }

@@ -242,6 +242,15 @@ export function CallTray(p: CallTrayProps) {
   );
 }
 
+export function InviteLabel({ name, pending, done }: { name: string; pending?: boolean; done?: boolean }) {
+  return <span className="meeting-invite-label">
+    <span className="meeting-seat-name">{name}</span>
+    <span className="meeting-invite-mark" aria-hidden>
+      {pending ? "…" : done ? <MeetingGlyph name="check" /> : <IconPlus />}
+    </span>
+  </span>;
+}
+
 export function InviteButtons({ invite, seats = false }: { invite: CallTrayProps["invite"]; seats?: boolean }) {
   return <>
     {typeof invite === "string" ? (
@@ -265,17 +274,21 @@ export function InviteButtons({ invite, seats = false }: { invite: CallTrayProps
             disabled={done || pending}
             onClick={() => invite.onInvite(r)}
           >
-            <span className={seats ? "meeting-seat-image" : "huddle-tray-silhouette"}>
-              {seats ? <span className="meeting-figure"><Portrait name={r.name} size="suggestion" /></span>
-                : <Portrait name={r.name} size={36} />}
-              <span className="huddle-tray-badge" aria-hidden>
-                {pending ? "…" : done ? <MeetingGlyph name="check" /> : <IconPlus />}
-              </span>
-            </span>
             {seats ? <>
-              <span className="meeting-seat-name">{r.name}</span>
               <span className="meeting-seat-detail" title={r.zone ? "Shared UTC offset" : undefined}>{pending ? "Sending…" : done ? "Invited" : detail}</span>
-            </> : <span className="huddle-tray-name">{pending ? "Sending…" : done ? "Invited" : first(r.name)}</span>}
+              <InviteLabel name={r.name} pending={pending} done={done} />
+              <span className="meeting-seat-image">
+                <span className="meeting-figure"><Portrait name={r.name} size="suggestion" /></span>
+              </span>
+            </> : <>
+              <span className="huddle-tray-silhouette">
+                <Portrait name={r.name} size={36} />
+                <span className="huddle-tray-badge" aria-hidden>
+                  {pending ? "…" : done ? <MeetingGlyph name="check" /> : <IconPlus />}
+                </span>
+              </span>
+              <span className="huddle-tray-name">{pending ? "Sending…" : done ? "Invited" : first(r.name)}</span>
+            </>}
           </button>
         );
       })
