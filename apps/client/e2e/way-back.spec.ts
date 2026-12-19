@@ -179,6 +179,9 @@ test("4 · a note full size: it says Back to the grid; Esc lets go of the words 
   const full = page.locator(`.note-page.is-grid-note[data-grid-note="${note}"]`);
   const side = page.getByRole("button", { name: "Open side menu" });
   if (await side.isVisible()) await side.click();
+  const contents = page.locator(`[data-grid-reveal="${board}"]`);
+  await expect(contents).toBeVisible({ timeout: 10_000 });
+  if (await contents.getAttribute("aria-expanded") === "false") await contents.click();
   await expect(row).toBeVisible({ timeout: 10_000 });
   // the grid makes room for the side menu first
   await settle(page, 1200);

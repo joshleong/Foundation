@@ -18,6 +18,25 @@ export interface Range {
 }
 
 export const rangeOf = (a: Pos, b: Pos): Range => ({ c0: Math.min(a.c, b.c), r0: Math.min(a.r, b.r), c1: Math.max(a.c, b.c), r1: Math.max(a.r, b.r) });
+
+/** The card's active end, drag direction and full selection (which can include merged cells). */
+export interface SheetSelection {
+  anchor: Pos;
+  far: Pos;
+  range: Range;
+}
+
+/** A collaborator may have removed rows or columns since the pick. */
+export function openingSelection(anchor: Pos, far: Pos, range: Range, table: { cols: number; rows: number }): SheetSelection {
+  const col = (c: number) => Math.max(0, Math.min(c, table.cols - 1));
+  const row = (r: number) => Math.max(0, Math.min(r, table.rows - 1));
+  return {
+    anchor: { c: col(anchor.c), r: row(anchor.r) },
+    far: { c: col(far.c), r: row(far.r) },
+    range: { c0: col(range.c0), r0: row(range.r0), c1: col(range.c1), r1: row(range.r1) },
+  };
+}
+
 export const inRange = (g: Range, c: number, r: number) => c >= g.c0 && c <= g.c1 && r >= g.r0 && r <= g.r1;
 export const isOne = (g: Range) => g.c0 === g.c1 && g.r0 === g.r1;
 export const a1 = (c: number, r: number) => `${colToName(c)}${r + 1}`;

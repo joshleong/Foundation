@@ -1,6 +1,8 @@
 import { useLayoutEffect, useRef, type ButtonHTMLAttributes, type HTMLAttributes, type ReactNode } from "react";
-import { onCamera } from "../state/camera";
+import { camera, onCamera, toWorld } from "../state/camera";
 import { HEADER_H } from "../state/store";
+import { floorInsets, onUiChange } from "../state/ui";
+import { flowScrollOf, onFlowScroll } from "../lib/flowScroll";
 
 type BarProps = Omit<HTMLAttributes<HTMLDivElement>, "title" | "className" | "style"> & {
   kind?: "frame" | "table" | "map";
@@ -14,7 +16,7 @@ export function isCardControl(target: EventTarget) {
 }
 
 /** Table and map headers count towards the grid's layout even at rest. */
-export function CardBar({ kind = "frame", title, grip = true, ...props }: BarProps) {
+export function CardBar({ kind = "frame", title, grip = true, children, ...props }: BarProps) {
   const frame = kind === "frame";
   return (
     <div
@@ -30,6 +32,7 @@ export function CardBar({ kind = "frame", title, grip = true, ...props }: BarPro
         </div>
       )}
       {typeof title === "string" ? <span className={frame ? "frame-title" : "table-name"}>{title}</span> : title}
+      {children}
     </div>
   );
 }
@@ -46,56 +49,115 @@ export function CardPill({ children, label = "Card tools", getScale }: {
     const pill = ref.current;
     const card = pill?.parentElement;
     if (!pill || !card) return;
-    // Read geometry on layout changes only. Panning must never force grid layout.
+    // Read geometry on layout changes only. Track the corner in world coordinates
+    // so a same-zoom pan can move the controls without forcing grid layout.
     const section = card.closest(".section-body");
+    const grid = card.closest(".grid-viewport");
+    const hud = grid?.querySelector<HTMLElement>(".hud-room");
+    const dock = hud?.querySelector<HTMLElement>("[data-hud]");
+    const flow = card.closest("[data-flow-scroller]")?.closest<HTMLElement>("[data-section-id]")?.dataset.sectionId;
+    let floor = floorInsets();
     let width = 0;
+    let height = 0;
     let buttons = 0;
+    let row = 0;
+    let hudHeight = 0;
+    let corner = { x: 0, y: 0 };
+    let scroll = 0;
     let roomBelow = Infinity;
-    let last = 0;
+    let roomLeft = Infinity;
+    let roomRight = Infinity;
+    let previous: { scale: number; start: number; end: number; lift: number; inside: boolean; up: boolean; towardRight: boolean } | undefined;
     const fit = () => {
-      const scale = Math.min(2, Math.max(1, 0.8 / (getScale?.() || 1)));
-      if (scale === last) return;
-      last = scale;
-      // Leave the section's clipping intact. At its lower edge the second
-      // row can open upwards and the main pill can sit just inside the face.
-      card.toggleAttribute("data-tools-inside", roomBelow < scale * 32);
-      card.toggleAttribute("data-tools-up", roomBelow < scale * 80);
+      if (!width || !buttons) return;
+      const zoom = getScale?.() || 1;
+      const scale = Math.min(2, Math.max(1, 0.8 / zoom));
+      const dy = flow ? flowScrollOf(flow) - scroll : 0;
+      let left = roomLeft;
+      let right = roomRight;
+      let below = roomBelow + dy;
+      if (grid && camera.width && camera.height) {
+        const x = camera.x + corner.x * camera.scale;
+        const y = camera.y + corner.y * camera.scale - dy * zoom;
+        left = Math.min(left, (x - floor.left) / zoom);
+        right = Math.min(right, (camera.width - floor.right - x) / zoom - width);
+        below = Math.min(below, (camera.height - floor.bottom - hudHeight - y) / zoom);
+      }
+      // Never detach the controls when only a sliver is left. The pill leaves
+      // with the face and always reserves the 24 px diagonal resize grip.
+      const span = (width - 24) / scale;
+      const start = Math.max(0, Math.min(Math.ceil(-left / scale), span - buttons));
+      const end = Math.max(0, Math.min(Math.ceil(-right / scale), span - buttons));
+      const lift = Math.max(0, Math.min(Math.ceil(-below / scale), height / scale - row - 8));
+      const inside = below < scale * (row - 8);
+      const up = below < scale * row * 2;
+      const towardRight = left < right;
+      if (previous && previous.scale === scale && previous.start === start && previous.end === end &&
+        previous.lift === lift && previous.inside === inside && previous.up === up && previous.towardRight === towardRight) return;
+      previous = { scale, start, end, lift, inside, up, towardRight };
+      card.toggleAttribute("data-tools-inside", inside);
+      card.toggleAttribute("data-tools-up", up);
+      card.toggleAttribute("data-tools-left", towardRight);
+      card.style.setProperty("--tools-start", `${start}px`);
+      card.style.setProperty("--tools-end", `${end}px`);
+      card.style.setProperty("--tools-lift", `${lift}px`);
       card.style.setProperty("--tools-scale", String(scale));
       card.style.setProperty("--tools-inset", `calc(${buttons}px + var(--space-3) + var(--space-6) / ${scale})`);
       // Keep at least 240 logical pixels for a file tray. At smaller widths
       // give it its own line, even when the section has scaled the card down.
-      card.toggleAttribute("data-tools-wrap", (width - 24) / scale < buttons + 252);
-      card.toggleAttribute("data-tools-overflow", (width - 24) / scale < buttons);
+      const available = span - start - end;
+      card.toggleAttribute("data-tools-wrap", available < buttons + 252);
+      card.toggleAttribute("data-tools-overflow", available < buttons);
     };
     const measure = () => {
-      width = card.clientWidth;
+      width = card.offsetWidth;
+      height = card.clientHeight;
       buttons = pill.offsetWidth;
+      row = pill.offsetHeight;
+      // When the dock wraps, its first line sits above the usual bottom band.
+      hudHeight = (hud?.offsetHeight ?? 0) - Math.min(0, dock?.offsetTop ?? 0);
+      scroll = flow ? flowScrollOf(flow) : 0;
+      const face = card.getBoundingClientRect();
+      corner = toWorld(face.left - camera.left, face.bottom - camera.top);
       if (section) {
-        const face = card.getBoundingClientRect();
         const bounds = section.getBoundingClientRect();
-        const zoom = face.width / card.offsetWidth || 1;
+        const zoom = face.width / width || 1;
         roomBelow = (bounds.bottom - face.bottom) / zoom;
-        // When the tray is wider than its card, grow towards the section's centre.
-        card.toggleAttribute("data-tools-left", face.left - bounds.left < bounds.right - face.right);
+        roomLeft = (face.left - bounds.left) / zoom;
+        roomRight = (bounds.right - face.right) / zoom;
       }
-      last = 0;
+      previous = undefined;
       fit();
     };
     measure();
     const observer = new ResizeObserver(measure);
     if (section) observer.observe(section);
+    if (hud) observer.observe(hud);
+    if (dock) observer.observe(dock);
     observer.observe(card);
     observer.observe(pill);
     // A flow can scroll past a section edge without changing card dimensions.
     const edges = section && new IntersectionObserver(measure, { root: section, rootMargin: "0px 0px -72px", threshold: [0, 1] });
     edges?.observe(card);
     const off = getScale ? onCamera(fit) : undefined;
+    const offUi = grid && onUiChange((_, ui) => {
+      floor = floorInsets(ui);
+      fit();
+    });
+    const offFlow = flow && onFlowScroll((id, what) => {
+      if (id === flow && what === "shown") fit();
+    });
     return () => {
       off?.();
+      offUi?.();
+      if (offFlow) offFlow();
       observer.disconnect();
       edges?.disconnect();
       card.style.removeProperty("--tools-scale");
       card.style.removeProperty("--tools-inset");
+      card.style.removeProperty("--tools-start");
+      card.style.removeProperty("--tools-end");
+      card.style.removeProperty("--tools-lift");
       card.removeAttribute("data-tools-wrap");
       card.removeAttribute("data-tools-overflow");
       card.removeAttribute("data-tools-left");

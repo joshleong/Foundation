@@ -21,6 +21,7 @@ type ResizeDir = "e" | "s" | "w" | "sw" | "se";
 interface Props {
   id: string;
   title: string;
+  byline?: ReactNode;
   pos: { x: number; y: number };
   width: number;
   float: boolean;
@@ -101,6 +102,7 @@ export function FileToolsButton({ open, onClick }: { open: boolean; onClick?: ()
 export function ObjectFrame({
   id,
   title,
+  byline,
   pos,
   width,
   float,
@@ -497,7 +499,9 @@ export function ObjectFrame({
                   }
                 : undefined
             }
-          />
+          >
+            {byline}
+          </CardBar>
         )}
         <AnimatePresence>
           {confirming && confirmRemove && (

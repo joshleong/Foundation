@@ -16,6 +16,7 @@ import { PageGlyph } from "../components/NoteView";
 import { openGridNote, type GridNote } from "../notes/gridNotes";
 import { SheetGlyph } from "../sheets/GridTablesTree";
 import { openSheet, sayTable, type GridTable } from "../sheets/gridTables";
+import { ChevronGlyph, SectionGlyph, SpaceGlyph } from "./SpaceGlyph";
 import { PaneRename } from "./PaneRename";
 import { motion } from "motion/react";
 import { orderedPaths, parentPath, placePath, setOrder, useGridOrder, zoneOf, type Beside } from "../lib/gridOrder";
@@ -67,7 +68,7 @@ export function GridContents({ grid: g, depth, current, notes, tables, pages, ca
       {renaming === n.id ? (
         <PaneRename
           name={n.name}
-          glyph="▤"
+          glyph={<SpaceGlyph space={{ kind: "note" }} />}
           onDone={(name) => {
             setRenaming(null);
             if (name && n.ref) onRename(n.ref, name);
@@ -82,7 +83,7 @@ export function GridContents({ grid: g, depth, current, notes, tables, pages, ca
           data-tip={n.ref ? `${n.name} · a page, on ${g.name} as a card · opens the page${canRenameNote(n) ? " · double-click to rename" : ""}` : `${n.name} · a note on ${g.name}${n.sectionPath ? ` › ${n.sectionPath}` : ""}${n.preview ? ` · ${n.preview}` : ""}`}
         >
           <span className="pane-glyph" aria-hidden>
-            {n.ref ? "▤" : <PageGlyph />}
+            {n.ref ? <SpaceGlyph space={{ kind: "note" }} /> : <PageGlyph />}
           </span>
           <span className="pane-label" title={n.name}>
             {n.name || "A note"}
@@ -186,8 +187,9 @@ export function GridContents({ grid: g, depth, current, notes, tables, pages, ca
                 >
                   <Grip />
                   <span className={`grid-caret${open ? " is-open" : ""}`} aria-hidden>
-                    ›
+                    <ChevronGlyph />
                   </span>
+                  <SectionGlyph />
                   <span className="grid-note-where-name">{name}</span>
                   {!open && <span className="pane-when">{n}</span>}
                 </button>

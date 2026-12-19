@@ -108,13 +108,22 @@
   ],
   "cards": [
     {
+      "id": "grid-navigator",
+      "title": "Find grids, notes and tables from the left panel",
+      "kind": "plan",
+      "milestone": "polish",
+      "area": "grid",
+      "status": "review",
+      "body": "Josh, 2026-12-19. Give each type a consistent mark. Keep child grids and contents separate. Preserve table selections on expansion and keep corner controls visible when panning. See docs/evidence/2026-12-19_grid-navigator/README.md."
+    },
+    {
       "id": "primitive-corner-tools",
       "title": "Select a card to use its corner tools, expand for the full ribbon",
       "kind": "plan",
       "milestone": "polish",
       "area": "grid",
-      "status": "review",
-      "body": "Josh, 2026-12-18. Share a compact bottom-right pill across primitives. Keep the common actions in reach and the rest in More. Expand editing and CAD tools on demand. No rollover. Show the pale blue glass rim only during a resize. Checked on a scratch grid by day and night. See docs/evidence/2026-12-18_corner-tools/README.md for coverage and outstanding automated browser checks."
+      "status": "done",
+      "body": "Josh, 2026-12-18. Share a compact bottom-right pill across primitives. Keep the common actions in reach and the rest in More. Expand editing and CAD tools on demand. No rollover. Show the pale blue glass rim only during a resize. Checked on a scratch grid by day and night. See docs/evidence/2026-12-18_corner-tools/README.md for coverage and the 2026-12-19 grid navigation checks for browser coverage."
     },
     {
       "id": "grid-pan-edit",

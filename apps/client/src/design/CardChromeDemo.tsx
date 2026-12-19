@@ -11,6 +11,7 @@ import type { MessageActions } from "../chat/Message";
 import { ChatCardFrame, ChatCardHead } from "../panels/ChatCardView";
 import { BareButton } from "../components/NoteView";
 import { RichToolbar } from "../components/RichText";
+import { AgentPill } from "../characters/AgentPill";
 
 /** Grid components held in the states shown on the design page. */
 
@@ -31,7 +32,9 @@ function Card({ state, name, glyph, cardClass = "", extras, children, after, sty
   return (
     <div className={`frame-anchor chrome-bar bar-rise chrome-demo oncall-static${state ? ` ${state}` : ""}`} style={{ width: 300, ...style }}>
       <div className={`frame-card${cardClass ? ` ${cardClass}` : ""}`}>
-        <CardBar title={glyph ? `${glyph}  ${name}` : name} />
+        <CardBar title={glyph ? `${glyph}  ${name}` : name}>
+          {note && <AgentPill name="Wren" />}
+        </CardBar>
         {cardClass.includes("ctx-active") && <CardPill>
           {note && (
             <CardButton className={formatting ? "format-toggle is-on" : "format-toggle"} label="Formatting" aria-pressed={formatting}>
@@ -181,7 +184,7 @@ export function CardChromeDemo() {
         <Card name="Rim drive" cardClass="note-card ctx-active">
           <Note scrolling />
         </Card>
-        <div className="effect-label">Scroll without moving the tools.</div>
+        <div className="effect-label">The author stays beside the title while the text scrolls.</div>
       </div>
       <div className="oncall-cell" data-carrier-grab="side">
         <Card name="Rim drive" state="is-resizing" cardClass="note-card" grab="e">

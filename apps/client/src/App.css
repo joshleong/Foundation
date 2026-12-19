@@ -2605,7 +2605,7 @@ body.is-viewer .sec-rest-open.is-make {
 .frame-anchor.is-folded .frame-header {
   border-radius: inherit;
 }
-.frame-card.note-card.is-bare:not(.ctx-active, [data-menu-for]) > .frame-header:not(:focus-within) {
+.frame-card.note-card.is-bare:not(.ctx-active, [data-menu-for]) > .frame-header:not(:focus-within) > :is(.grip, .frame-title) {
   opacity: 0;
 }
 
@@ -2633,7 +2633,7 @@ body.is-viewer .sec-rest-open.is-make {
 }
 .card-pill {
   width: max-content;
-  right: calc(var(--space-6) / var(--tools-scale, 1));
+  right: calc(var(--space-6) / var(--tools-scale, 1) + var(--tools-end, 0px));
   bottom: calc(var(--space-3) - var(--card-tools-h));
   zoom: var(--tools-scale, 1);
   user-select: none;
@@ -2678,14 +2678,15 @@ body.is-viewer .sec-rest-open.is-make {
 :is(.frame-card, .map-card, .table-card):not(:fullscreen, .is-expanded-file) > :is(.frame-tray, .map-tray, .rich-bar-slot.is-under, .table-fmt-slot) {
   position: absolute;
   z-index: 7;
-  inset: auto var(--tools-inset, var(--space-6)) calc(var(--space-3) - var(--card-tools-h)) var(--space-2);
+  inset: auto calc(var(--tools-inset, var(--space-6)) + var(--tools-end, 0px))
+    calc(var(--space-3) - var(--card-tools-h)) calc(var(--space-2) + var(--tools-start, 0px));
   zoom: var(--tools-scale, 1);
   height: var(--card-tools-h);
   justify-content: flex-end;
 }
 :is(.frame-card, .map-card, .table-card)[data-tools-wrap]:not(:fullscreen, .is-expanded-file) > :is(.frame-tray, .map-tray, .rich-bar-slot.is-under, .table-fmt-slot) {
-  inset: calc(100% + var(--card-tools-h)) 0 auto auto;
-  width: max(100%, calc(7 * var(--space-7) + var(--space-5)));
+  inset: calc(100% + var(--card-tools-h)) var(--tools-end, 0px) auto auto;
+  width: max(100% - var(--tools-start, 0px) - var(--tools-end, 0px), 7 * var(--space-7) + var(--space-5));
 }
 .frame-tray > .file-tray {
   width: 100%;
@@ -2700,23 +2701,23 @@ body.is-viewer .sec-rest-open.is-make {
 :is(.frame-anchor, .map-anchor, .table-anchor):is(.dragging, .is-confirming, .is-resizing, :has(> .ctx-active)) {
   z-index: 4;
 }
-/* The tools stay inside the section, including when a narrow model or a
-   pinned table sits against the edge of the paper. */
+/* Stay in the visible part of the section, clear of the panes and bottom bar.
+   A tray wider than the card can grow towards the middle of the paper. */
 [data-tools-overflow][data-tools-left] > .card-pill,
 [data-tools-wrap][data-tools-left]:not(:fullscreen, .is-expanded-file) > :is(.frame-tray, .map-tray, .rich-bar-slot.is-under, .table-fmt-slot) {
-  left: 0;
+  left: var(--tools-start, 0px);
   right: auto;
 }
 [data-tools-inside]:not(:fullscreen, .is-expanded-file) > .card-pill,
 [data-tools-inside]:not([data-tools-wrap], :fullscreen, .is-expanded-file) > :is(.frame-tray, .map-tray, .rich-bar-slot.is-under, .table-fmt-slot) {
-  bottom: var(--space-3);
+  bottom: calc(var(--space-3) + var(--tools-lift, 0px));
 }
 [data-tools-wrap][data-tools-up]:not(:fullscreen, .is-expanded-file) > :is(.frame-tray, .map-tray, .rich-bar-slot.is-under, .table-fmt-slot) {
   top: auto;
   bottom: calc(var(--space-3) * 2);
 }
 [data-tools-wrap][data-tools-inside]:not(:fullscreen, .is-expanded-file) > :is(.frame-tray, .map-tray, .rich-bar-slot.is-under, .table-fmt-slot) {
-  bottom: calc(var(--card-tools-h) + var(--space-3) * 2);
+  bottom: calc(var(--card-tools-h) + var(--space-3) * 2 + var(--tools-lift, 0px));
 }
 
 /* A translucent band outside the saved frame. The centre is cut out so the

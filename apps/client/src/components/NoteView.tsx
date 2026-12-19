@@ -120,6 +120,7 @@ export const NoteView = memo(function NoteView({ note, pos, isActive, getScale }
     <ObjectFrame
       id={note.id}
       title={note.ref ? (pageRow?.name ?? note.name) : note.name}
+      byline={!source && <NoteByline note={note} />}
       pos={pos}
       width={note.w}
       float={note.float}
@@ -139,7 +140,6 @@ export const NoteView = memo(function NoteView({ note, pos, isActive, getScale }
     >
       <div style={{ ["--h" as string]: `${note.h}px` }} className="note-inner card-fill" data-size={note.size ?? "m"} data-tbi-kind={placeholder?.kind}>
         <ChannelNubs id={note.id} />
-        {!source && <NoteByline note={note} />}
         {!source && carets.length > 0 && (
           <div className="note-writers" aria-label="Writing here now">
             {dedupe(carets).map((c) => (
@@ -183,7 +183,7 @@ function NoteByline({ note }: { note: NoteMeta }) {
   return (
     <span className="card-maker has-face is-person" data-tip={`Written by ${put.name}`} data-note-by={put.name}>
       <Face who={{ kind: "person", id: put.by, name: put.name }} size={18} tip={false} />
-      {put.name}
+      <span className="card-maker-name">{put.name}</span>
     </span>
   );
 }

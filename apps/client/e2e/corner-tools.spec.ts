@@ -186,12 +186,27 @@ export async function checkCornerTools(browser: Browser, theme: Theme) {
     await table.locator("[data-format-toggle]").click();
     await table.locator("[data-table-sheet]").click();
     const sheet = page.locator(".sheet-page");
+    await expect(sheet.locator("[data-sheet-grid]")).toBeFocused();
+    await expect(sheet.locator(".sheet-name-box")).toHaveText("A2");
     await expect(sheet.locator('[data-cell="A2"]')).toHaveAttribute("data-bold", "true");
     await sheet.locator('[data-fmt="italic"]').click();
-    await expect(sheet.locator('[data-cell="A1"]')).toHaveAttribute("data-italic", "true");
+    await expect(sheet.locator('[data-cell="A2"]')).toHaveAttribute("data-italic", "true");
+    await expect(sheet.locator('[data-cell="A1"]')).not.toHaveAttribute("data-italic", "true");
     await shot("07-sheet-tools", sheet.locator("[data-table-format]"));
     await sheet.locator(".note-page-crumb.is-grid").click();
     await expect(sheet).toBeHidden();
+
+    // Extend backwards. B3 stays the active cell even though the range starts at A2.
+    await table.locator(".cell").nth(7).click();
+    await table.locator(".cell").nth(3).click({ modifiers: ["Shift"] });
+    await table.locator("[data-table-sheet]").click();
+    await expect(sheet.locator(".sheet-name-box")).toHaveText("A2:B3");
+    await expect(sheet.locator("[data-sheet-bar]")).toHaveValue("4");
+    await page.keyboard.press("Escape");
+    await expect(sheet.locator(".sheet-name-box")).toHaveText("B3");
+    await page.keyboard.press("Escape");
+    await expect(sheet).toBeHidden();
+    await expect(table.locator("[data-table-sheet]")).toBeFocused();
 
     const image = await choose(page, ids.picture, ".media-host");
     await page.mouse.move(4, 450);
@@ -238,6 +253,108 @@ for (const theme of ["day", "night"] as const) {
     await checkCornerTools(browser, theme);
   });
 }
+
+test("a note's byline stays clear of its text with and without paper, even after scrolling", async ({ browser }) => {
+  const { context, page } = await person(browser, "Ada Test", "ada-note-byline@normal.dev", "company", {
+    extraHTTPHeaders: { origin: CLIENT },
+  });
+  try {
+    // A person's socket attributes the card. HTTP fixtures don't have a byline.
+    const board = await context.request.post(CLIENT + "/api/boards", { data: { name: "Byline " + randomUUID() } });
+    const { id } = await board.json();
+    const made = await context.request.post(`${CLIENT}/api/boards/${id}/tools/add_section`, {
+      data: { name: "Log", request_id: randomUUID() },
+    });
+    const section = (await made.json()).result.id;
+    await page.goto(`/?board=${id}&rafshim`);
+    await waitLive(page);
+    await frame(page, "section", section);
+    const body = page.locator(`.section-card[data-section-id="${section}"] .section-body`).first();
+    await body.click({ button: "right" });
+    await page.locator(".context-menu").getByRole("button", { name: /(?:^|¶\s*)Note$/ }).click();
+    const note = body.locator(".note-card").first();
+    const words = note.locator("[data-rich-note]");
+    const leave = async () => {
+      await words.blur();
+      await page.evaluate(() => (window as unknown as GridWindow).__foundation.setState({
+        focusLevel: "section", activeObjectId: null,
+      }));
+      await settle(page, 350);
+    };
+    const maker = note.locator(".card-maker");
+    await words.fill("Listen for bearing noise at the rim. ".repeat(120));
+    await leave();
+    for (const bare of [false, true]) {
+      if (bare) {
+        await words.click();
+        await note.locator("[data-card-more]").click();
+        await page.locator(".context-menu").getByRole("button", { name: /Hide the background/ }).click();
+        await leave();
+        await expect(note).toHaveClass(/is-bare/);
+      }
+      await expect(note.locator(".card-pill")).toBeHidden();
+      await expect(maker).toBeVisible();
+      for (const end of [false, true]) {
+        const scroll = await words.evaluate((el, end) => {
+          el.scrollTop = end ? el.scrollHeight : 0;
+          return el.scrollTop;
+        }, end);
+        if (end) expect(scroll).toBeGreaterThan(0);
+        const badge = (await maker.boundingBox())!;
+        const text = (await words.boundingBox())!;
+        expect(badge.y + badge.height).toBeLessThanOrEqual(text.y);
+        expect(await maker.evaluate((el) => {
+          const r = el.getBoundingClientRect();
+          return el.contains(document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2));
+        })).toBeTruthy();
+      }
+    }
+  } finally {
+    await context.close();
+  }
+});
+
+test("the corner tools follow the visible face past the grid's right and bottom edges", async ({ browser }) => {
+  const { context, page } = await person(browser, "Ada Test", "ada-corners-pan@normal.dev", "company", {
+    extraHTTPHeaders: { origin: CLIENT },
+  });
+  try {
+    const ids = await fixtures(page);
+    const note = await choose(page, ids.note, "[data-rich-note]");
+    await note.locator("[data-format-toggle]").click();
+    const more = note.locator("[data-card-more]");
+    const tools = note.getByRole("toolbar", { name: "Text formatting" });
+    const hud = (await page.locator(".hud-room").boundingBox())!;
+    const before = (await note.boundingBox())!;
+    const dx = before.x + before.width - (hud.x + hud.width + 64);
+    const dy = before.y + before.height - (hud.y + 32);
+    await page.mouse.move(before.x + before.width / 2, before.y + before.height / 2);
+    await page.mouse.wheel(dx, dy);
+    await settle(page, 550);
+    const after = (await note.boundingBox())!;
+    expect(after.width).toBeCloseTo(before.width, 0);
+    expect(after.y + after.height).toBeGreaterThan(hud.y);
+    expect(after.x + after.width).toBeGreaterThan(hud.x + hud.width);
+    for (const el of [more, tools]) {
+      const box = (await el.boundingBox())!;
+      expect(box.y + box.height).toBeLessThanOrEqual(hud.y);
+      expect(box.x + box.width).toBeLessThanOrEqual(hud.x + hud.width + 1);
+    }
+    for (const button of [more, ...await tools.getByRole("button").all()]) {
+      expect(await button.evaluate((el) => {
+        const b = el.getBoundingClientRect();
+        return el.contains(document.elementFromPoint(b.x + b.width / 2, b.y + b.height / 2));
+      }), "each control receives its own press").toBeTruthy();
+    }
+    // Moving back restores the overlap and leaves the resize grip exposed.
+    await page.mouse.wheel(-dx, -dy);
+    await settle(page, 550);
+    await checkPill(note);
+    await note.locator(":scope > .map-resize").click({ trial: true });
+  } finally {
+    await context.close();
+  }
+});
 
 test("an embedded window can expand a model and return by Escape or the toolbar", async ({ browser }) => {
   const { context, page } = await person(browser, "Ada Test", "ada-corners-embedded@normal.dev", "company", {

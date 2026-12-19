@@ -21,7 +21,7 @@ import { COLUMN_TYPES, columnTypeOf, growToMerges, isTicked, mergeAt, parsePlace
 import { pressCellPicture } from "./cellPictureDrag";
 import { heldPictureRaw, holdPicture, MARKER_TYPE } from "../lib/cardClipboard";
 import { TableRules, type RuleKind } from "./TableRules";
-import { fillCells, fromTsv, inRange, isOne, pasteCells, rangeOf, toTsv, type Pos, type Range } from "../sheets/sheetOps";
+import { fillCells, fromTsv, inRange, isOne, openingSelection, pasteCells, rangeOf, toTsv, type Pos, type Range } from "../sheets/sheetOps";
 import { lookUpAddress } from "./geocode";
 import { activeBoard } from "../sync/board";
 import { AgentPill } from "../characters/AgentPill";
@@ -1399,7 +1399,7 @@ export const TableView = memo(function TableView({ table, framePos, isActive, ge
                 }}
               />
             )}
-            <CardButton className="sheet-open-btn" tip="Open as a sheet" label={`Open ${table.name} as a sheet`} onClick={() => openSheetHere(table.id)} data-table-sheet>
+            <CardButton className="sheet-open-btn" tip="Open as a sheet" label={`Open ${table.name} as a sheet`} onClick={() => openSheetHere(table, picked, range)} data-table-sheet>
               <SheetGlyph />
             </CardButton>
             <CardMore onClick={(e) => openCardMore(table.id, e.currentTarget)} />
@@ -1563,9 +1563,11 @@ function dateLabel(raw: string): string {
 }
 
 /** open this grid's table full size, over the grid it is on */
-function openSheetHere(table: string) {
+function openSheetHere(table: TableMeta, picked: Picked | null, range: Range | null) {
   const board = activeBoard()?.boardId;
-  if (board) setUi({ tableOpen: { board, table }, noteOpen: null });
+  if (!board) return;
+  const selection = picked && range ? openingSelection(picked.a, picked.b, range, table) : undefined;
+  setUi({ tableOpen: { board, table: table.id, selection }, noteOpen: null });
 }
 
 /**
