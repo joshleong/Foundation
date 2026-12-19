@@ -2,6 +2,8 @@ import { test, expect } from "@playwright/test";
 import { randomUUID } from "node:crypto";
 import { CLIENT, person, waitLive, settle } from "./helpers";
 
+let existing: { id: string; note: string } | undefined;
+test.describe.configure({ mode: "serial" });
 for (const scheme of ["light", "dark"] as const) test("Navigator proof " + scheme, async ({browser}) => {
   const {context,page} = await person(browser, "Ada Test", "ada-proof-" + scheme + "@normal.dev", "company",
     {colorScheme: scheme, deviceScaleFactor: 1, extraHTTPHeaders:{origin:CLIENT}});
@@ -12,6 +14,7 @@ for (const scheme of ["light", "dark"] as const) test("Navigator proof " + schem
       expect(r.ok(), await r.text()).toBeTruthy();
       return (await r.json()).id as string;
     };
+    if (!existing) {
     const id = await board("Material library");
     const child = await board("Colour studies");
     await api.post(CLIENT+"/api/boards/"+child, {data:{parent:id}});
@@ -26,6 +29,9 @@ for (const scheme of ["light", "dark"] as const) test("Navigator proof " + schem
     const section = await tool("add_section",{name:"Workshop"});
     const note = await tool("add_note",{title:"Finish samples",section,markdown:"## Birch and ash\n\nCompare both samples in daylight. Check the end grain against the original panel.\n\n- Sand one offcut from each board\n- Photograph both finishes side by side\n- Mark the preferred finish on the back"});
     await tool("add_table",{section,name:"Sample register",columns:["Finish","Wood","Coats"],rows:[["Natural","Ash",2],["Clear","Birch",1]]});
+    existing = {id, note};
+    }
+    const { id, note } = existing;
     await page.goto("/?board="+id+"&rafshim");
     await waitLive(page);
     const find = page.getByRole("combobox",{name:"Find in grids"});
