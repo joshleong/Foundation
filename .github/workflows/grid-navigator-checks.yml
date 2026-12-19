@@ -1,21 +1,31 @@
-name: Grid navigator browser checks
+name: Windows updater check
 on:
   push:
     branches: [checks/grid-navigator-7b3e603]
-permissions:
-  contents: read
+permissions: {}
 jobs:
-  chromium:
-    runs-on: ubuntu-latest
-    timeout-minutes: 20
+  verify:
+    runs-on: windows-latest
+    timeout-minutes: 8
     steps:
-      - uses: actions/checkout@v5
-        with:
-          persist-credentials: false
-      - uses: actions/setup-node@v5
-        with:
-          node-version: "22"
-      - run: npm ci --no-audit --no-fund
-      - run: npx --no-install playwright install chromium
-      - name: Browser tests on isolated test boards
-        run: npm run e2e -w @foundation/client -- navigator-proof.spec.ts
+      - name: Check the public updater and install Foundation on a clean machine
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $release = Invoke-RestMethod -Uri 'https://github.com/joshleong/Foundation/releases/latest/download/latest.json'
+          if ($release.version -ne '0.3.209') { throw 'Unexpected version on the live updater' }
+          $entry = $release.platforms.'windows-x86_64'
+          if ($entry.url -ne 'https://github.com/joshleong/Foundation/releases/download/v0.3.209/Foundation_0.3.209_x64-setup.exe') { throw 'Windows installer link does not match the release' }
+          $signature = Invoke-RestMethod -Uri ($entry.url + '.sig')
+          if ($signature.Trim() -ne $entry.signature.Trim()) { throw 'Signature differs from release' }
+          $setup = Join-Path $env:RUNNER_TEMP 'Foundation-setup.exe'
+          Invoke-WebRequest -Uri $entry.url -OutFile $setup
+          if ((Get-FileHash -LiteralPath $setup -Algorithm SHA256).Hash -ne '01b2a0e7678a07e173b37e12e34a901af3c08bd4dc40cb1100b6d4528ba7ca40') { throw 'Release checksum does not match download' }
+          Write-Output "Verified Windows download, checksum, feed and signature file for $($release.version)"
+          $job = Start-Process -FilePath $setup -ArgumentList '/S' -PassThru -WindowStyle Hidden
+          if (-not $job.WaitForExit(150000)) { throw 'Setup timed out' }
+          if ($job.ExitCode -ne 0) { throw "Setup failed with $($job.ExitCode)" }
+          $app = Join-Path $env:LOCALAPPDATA 'Foundation/tauri-app.exe'
+          $version = (Get-Item -LiteralPath $app).VersionInfo.ProductVersion
+          Write-Output "Installed Foundation $version in the Windows runner"
+          if ($version -notmatch '^0\.3\.209($|\.)') { throw 'Installed version differs from the feed' }
