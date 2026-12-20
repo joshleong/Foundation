@@ -32,21 +32,32 @@ function pathOf(sections: Map<string, SectionDoc>, id: string): string {
 const previewOf = (md: string) =>
   (md.split("\n").map((l) => l.replace(/^\s*(#{1,6}|[-*]|\d+[.)]|>|\[[ xX]\])\s*/, "").replace(/[*_~`#>[\]]/g, "").trim()).find((l) => l && !/^<\/?(details|summary)/i.test(l)) ?? "").slice(0, 120);
 
-/** the notes on one board, written over what was kept for it */
-export function indexNotes(boardId: string, doc: Y.Doc) {
+function noteRows(doc: Y.Doc): IndexedNote[] {
   const m = boardMaps(doc);
   const sections = new Map([...m.sections.entries()]);
-  const rows = [...m.objects.values()].filter((o) => o.kind === "note" && !o.line && m.sections.has(o.sectionId)); // a Text is not a note (protocol NoteDoc.line)
+  const rows: IndexedNote[] = [];
+  for (const o of m.objects.values()) {
+    if (o.kind !== "note" || o.line || !sections.has(o.sectionId)) continue;
+    rows.push({
+      id: o.id, name: o.name ?? "", section: o.sectionId, sectionPath: pathOf(sections, o.sectionId),
+      ref: o.ref ?? null, preview: o.ref ? "" : previewOf(noteTextOf(doc, o)), bornAt: o.bornAt ?? 0,
+    });
+  }
+  return rows;
+}
+
+/** the notes on one board, written over what was kept for it */
+export function indexNotes(boardId: string, doc: Y.Doc) {
+  const rows = noteRows(doc);
   // its own transaction, unless one is open (a write inside one is part of it)
   const own = !(db as unknown as { isTransaction?: boolean }).isTransaction;
   if (own) db.exec("begin");
   try {
     run("delete from note_index where board_id = ?", boardId);
-    for (const o of rows) {
-      if (o.kind !== "note") continue;
+    for (const row of rows) {
       run(
         "insert into note_index (board_id, note_id, name, section_id, section_path, ref, preview, born_at) values (?, ?, ?, ?, ?, ?, ?, ?)",
-        boardId, o.id, o.name ?? "", o.sectionId, pathOf(sections, o.sectionId), o.ref ?? null, o.ref ? "" : previewOf(noteTextOf(doc, o)), o.bornAt ?? 0,
+        boardId, row.id, row.name, row.section, row.sectionPath, row.ref, row.preview, row.bornAt,
       );
     }
     run("insert or replace into note_index_boards (board_id, at) values (?, ?)", boardId, Date.now());
@@ -85,10 +96,21 @@ export interface IndexedNote {
 }
 
 /** every grid's notes, grid by grid (only `grids`: the ones this person can see, and that are grids) */
-export function notesByGrid(grids: string[]): Record<string, IndexedNote[]> {
+export function notesByGrid(grids: string[], pendingDoc?: (id: string) => Y.Doc | undefined): Record<string, IndexedNote[]> {
   if (!grids.length) return {};
   const want = new Set(grids);
   const out: Record<string, IndexedNote[]> = {};
+  for (const id of grids) {
+    const doc = pendingDoc?.(id);
+    if (!doc) continue;
+    want.delete(id); // even a grid whose last note was removed supersedes its stored rows
+    const rows = noteRows(doc);
+    // Match SQLite's binary section_path order, then born_at.
+    if (rows.length) out[id] = rows.sort((a, b) => a.sectionPath === b.sectionPath
+      ? a.bornAt - b.bornAt
+      : Buffer.compare(Buffer.from(a.sectionPath), Buffer.from(b.sectionPath)));
+  }
+  if (!want.size) return out;
   for (const r of all<{ board_id: string; note_id: string; name: string; section_id: string; section_path: string; ref: string | null; preview: string; born_at: number }>(
     "select board_id, note_id, name, section_id, section_path, ref, preview, born_at from note_index order by section_path, born_at",
   )) {
