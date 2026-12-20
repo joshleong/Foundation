@@ -1802,6 +1802,8 @@ An app can also publish `/.well-known/foundation.json` (`{name, description, mcp
 
 ## 3. Feature status
 
+**Find in grids (2026-12-19, Review).** Narrow matches to Grids, Notes or Tables. The list scrolls independently of the field. Escape steps back through the type filter and then the query. Sort sits beside the field. The All Grids example now appears in the Floor chapter of Design. Named layers separate port details, text effects and the tooltip.
+
 **Grid navigation (2026-12-19, Review).** All Grids has a local search field for visible grid names and the notes and tables indexed by grid and section. The chevron opens child grids. The list button shows contents separately. Sheet expansion preserves the range and keyboard focus. Note authors share the header. The corner tools follow the visible card when the viewport cuts off an edge. [Checks](docs/evidence/2026-12-19_grid-navigator/README.md).
 
 **Corner tools (2026-12-18, Review).** Select a primitive to see its main action, Expand and More at the bottom right. For a stack, press the picture count to flip. Aa on notes and tables and File tools on models open a single row beside the pill, or a separate row on narrow cards. Expanded notes, sheets and models have dedicated ribbons. Files can expand inside a window that blocks native full screen. Moving the pointer over a card leaves its face unchanged. A translucent blue rim appears only during resize. [Browser checks and measurements](docs/evidence/2026-12-18_corner-tools/README.md).
@@ -2300,6 +2302,8 @@ Every integration is off until its key exists; the server always starts. Copy `.
 ---
 
 ## 7. Known issues
+
+**Navigator checks (2026-12-19, #366).** The new browser spec checks the All Grids examples and a seeded board at three widths and two zooms. Full design-library coverage is still open. Check real imports across clients and title search with `grid-list-refresh.spec.ts` and `grid-search.spec.ts` before closing #405 or #406. [Verification notes](docs/evidence/2026-12-19_grid-filters/README.md).
 
 **Corner tools (2026-12-18).** Automated browser checks covered the day and night corner tools, formatting, CAD, and viewport edges on a development build. Search covers names and paths in the local indexes. A section without a note or table has no search result. Large board performance and cross-device navigation still need a separate pass. The expanded sheet keeps its fixed row height, so long wrapped text can be clipped after two lines. The formula field shows the full value.
 
