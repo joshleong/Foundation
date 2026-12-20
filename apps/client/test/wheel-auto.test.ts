@@ -5,8 +5,13 @@ import { gestureAction, newGesture, touchGesture, wheelMode, type WheelLike } fr
 const ev = (deltaY: number, extra: Partial<WheelLike> = {}): WheelLike =>
   ({ deltaY, deltaX: 0, deltaMode: 0, ctrlKey: false, metaKey: false, shiftKey: false, ...extra });
 
-test("the default pans from a vertical start through a flick and its momentum", () => {
-  assert.equal(wheelMode(), "auto");
+test("the default zooms immediately on small steps and full notches in either direction", () => {
+  for (const dy of [-6.25, 0.5, -33, 33, -100, 120]) {
+    assert.equal(gestureAction(newGesture(), ev(dy), wheelMode()), "zoom", `deltaY = ${dy}`);
+  }
+});
+
+test("Auto pans from a vertical start through a flick and its momentum", () => {
   const g = newGesture();
   for (const dy of [2, 6.25, 45, 120, 100, 0.25]) assert.equal(gestureAction(g, ev(dy), "auto"), "pan");
   assert.equal(gestureAction(g, ev(-3, { ctrlKey: true }), "auto"), "zoom");

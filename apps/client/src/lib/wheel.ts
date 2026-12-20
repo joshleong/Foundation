@@ -8,9 +8,9 @@ const KEY = "foundation-wheel";
 export function wheelMode(): WheelMode {
   try {
     const mode = localStorage.getItem(KEY);
-    if (mode === "pan" || mode === "zoom") return mode;
+    if (mode === "pan" || mode === "auto") return mode;
   } catch { /* private window */ }
-  return "auto";
+  return "zoom";
 }
 
 export function setWheelMode(m: WheelMode) {
