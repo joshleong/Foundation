@@ -141,11 +141,15 @@ test("room theme --color-dim maintains legibility (>= 70% over-room mix)", () =>
 
 test("tokens.css defines baseline :focus-visible ring, forced-colors preservation, and accessibility primitives", () => {
   const clean = stripComments(TOKENS_CSS);
-  assert.match(clean, /:focus-visible\s*\{[^}]*outline\s*:\s*2px\s+solid\s+var\(--color-pulse\)[^}]*outline-offset\s*:\s*2px/s);
+  // the ring is spelled once, as tokens; what is drawn is still 2px solid --color-pulse, 2px off the control
+  assert.match(clean, /:focus-visible\s*\{[^}]*outline\s*:\s*var\(--focus-ring\)[^}]*outline-offset\s*:\s*var\(--focus-w\)/s);
+  assert.match(clean, /--focus-ring\s*:\s*var\(--focus-w\)\s+solid\s+var\(--focus-ink\s*,\s*var\(--color-pulse\)\)/);
+  assert.match(clean, /--focus-w\s*:\s*var\(--space-1\)/);
+  assert.match(clean, /--space-1\s*:\s*2px/);
   for (const sel of ["button", "a", "input", "textarea", "select", "[tabindex]", '[role="button"]', '[role="tab"]', '[role="menuitem"]']) {
     assert.ok(clean.includes(sel), `expected ${sel} in :focus-visible baseline`);
   }
-  assert.match(clean, /@media\s*\(\s*forced-colors\s*:\s*active\s*\)\s*\{[\s\S]*?outline\s*:\s*2px\s+solid\s+CanvasText/s);
+  assert.match(clean, /@media\s*\(\s*forced-colors\s*:\s*active\s*\)\s*\{[\s\S]*?--focus-ink\s*:\s*CanvasText/s);
   assert.match(clean, /\.f-sr-only\s*\{/);
   assert.match(clean, /\.f-skip-link\s*\{/);
   assert.match(clean, /\.f-skip-link:focus-visible\s*\{/);
